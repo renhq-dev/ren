@@ -405,14 +405,18 @@ export function createSkills(input: {
     const currentKey = key();
     return (currentKey && cache.read(currentKey)) || null;
   });
-  const items = createMemo(() => {
+  const allowed = createMemo(() => {
     const current = trigger();
     if (!current) return [];
     const list = skills() ?? [];
-    const allowed = current.position === "start" ? list : list.filter(isSkill);
-    return searchSkills(allowed, current.query);
+    return current.position === "start" ? list : list.filter(isSkill);
   });
-  const open = () => items().length > 0;
+  const items = createMemo(() => {
+    const current = trigger();
+    if (!current) return [];
+    return searchSkills(allowed(), current.query);
+  });
+  const open = () => allowed().length > 0;
   const { reset, ...list } = createSuggestionList(items, (skill) => skill.name);
 
   const sync = (text: string, caret: number, exclude: readonly TextRange[] = []) => {

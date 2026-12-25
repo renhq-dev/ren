@@ -70,6 +70,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
 
   let listEl: HTMLDivElement | undefined;
   let specialWrapEl: HTMLDivElement | undefined;
+  let searchInputEl: HTMLInputElement | undefined;
 
   const parentHarnessByAccountId = createMemo(() =>
     props.alternateAccounts ? buildParentHarnessByAccountId(props.alternateAccounts) : undefined,
@@ -209,14 +210,18 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
     el.scrollIntoView?.({ block: "nearest" });
   };
 
-  const onSearchKeyDown = (e: KeyboardEvent) => {
+  const onBodyKeyDown = (e: KeyboardEvent) => {
     if (isImeKeyEvent(e) || e.defaultPrevented) return;
     if (e.key === "Escape" && query().length > 0) {
       e.preventDefault();
       e.stopPropagation();
       setQuery("");
-      return;
+      searchInputEl?.focus({ preventScroll: true });
     }
+  };
+
+  const onSearchKeyDown = (e: KeyboardEvent) => {
+    if (isImeKeyEvent(e) || e.defaultPrevented) return;
     if (
       !e.metaKey &&
       !e.ctrlKey &&
@@ -340,7 +345,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   const panelId = `${pickerUid}-panel`;
 
   return (
-    <div class={styles.body}>
+    <div class={styles.body} onKeyDown={onBodyKeyDown}>
       <Show when={props.showHarnessTabs && props.specialOption}>
         {(special) => (
           <div
@@ -399,6 +404,9 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
           <div class={`${styles.search} ${hasTabsAboveList() ? "" : styles.searchTop}`}>
             <SearchField
               variant="inline"
+              inputRef={(el) => {
+                searchInputEl = el;
+              }}
               query={query()}
               onQuery={setQuery}
               placeholder="Search models"

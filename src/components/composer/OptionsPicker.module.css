@@ -129,3 +129,19 @@
 .singlePopover {
   width: min(248px, calc(100% - 16px));
 }
+
+.singleHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
+  padding: 10px var(--pad-surface-x) 6px;
+  flex-shrink: 0;
+}
+
+.singleTitle {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  color: var(--text-muted);
+}

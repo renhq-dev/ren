@@ -103,6 +103,8 @@ describe("createRovingFocus", () => {
     copy.focus();
     expect(press(copy, "ArrowDown").defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(reveal);
+    expect(copy.tabIndex).toBe(0);
+    expect(reveal.tabIndex).toBe(0);
     press(reveal, "ArrowDown");
     expect(document.activeElement).toBe(copy);
     press(copy, "r");

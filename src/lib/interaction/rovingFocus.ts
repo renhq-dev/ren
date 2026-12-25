@@ -80,10 +80,6 @@ export function createRovingFocus(options: RovingFocusOptions): (e: KeyboardEven
     e.preventDefault();
     const row = rows[next];
     if (!row) return;
-    for (const candidate of rows) {
-      const value = candidate === row ? 0 : -1;
-      if (candidate.tabIndex !== value) candidate.tabIndex = value;
-    }
     row.focus({ preventScroll: true });
     if (options.reveal) row.scrollIntoView?.({ block: "nearest" });
   };

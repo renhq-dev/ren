@@ -275,7 +275,12 @@ function SelectButton(props: {
         </>
       }
     >
-      <div class={list.heading}>{props.option.label}</div>
+      <div class={styles.singleHead}>
+        <div class={styles.singleTitle}>{props.option.label}</div>
+        <Show when={props.option.description}>
+          <div class={styles.desc}>{props.option.description}</div>
+        </Show>
+      </div>
       <PickerList label={props.option.label}>
         <Keyed each={props.option.choices} by={(entry) => entry.value}>
           {(entry) => (

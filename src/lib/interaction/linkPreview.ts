@@ -194,12 +194,16 @@ export function createPreviewIntent<T>(options: PreviewIntentOptions<T>): Previe
     leaveTimer = 0;
   };
 
-  const cancel = () => {
+  const cancelPending = () => {
     options.clearTimer(timer);
     timer = 0;
-    cancelLeave();
     pending = null;
     focusing = false;
+  };
+
+  const cancel = () => {
+    cancelPending();
+    cancelLeave();
   };
 
   const handoff = () => {
@@ -235,8 +239,8 @@ export function createPreviewIntent<T>(options: PreviewIntentOptions<T>): Previe
   const warm = () => shown !== null || channel.isWarm(options.now(), warmMs);
 
   const show = (target: T, instant: boolean, pointerY: number | null) => {
-    pending = null;
-    focusing = false;
+    cancelPending();
+    cancelLeave();
     if (options.open(target, instant, pointerY)) {
       shown = target;
       channel.activate(handoff);
@@ -248,8 +252,15 @@ export function createPreviewIntent<T>(options: PreviewIntentOptions<T>): Previe
   const settleFocus = (target: T) => {
     options.clearTimer(timer);
     timer = options.setTimer(() => {
-      if (options.stillFocused(target)) show(target, focusInstant, null);
-      else cancel();
+      timer = 0;
+      if (options.stillFocused(target)) {
+        show(target, focusInstant, null);
+      } else {
+        cancelPending();
+        if (shown !== null && !surfaceHovered && !options.stillFocused(shown) && !leaveTimer) {
+          scheduleLeave();
+        }
+      }
     }, focusDelayMs);
   };
 
@@ -257,11 +268,12 @@ export function createPreviewIntent<T>(options: PreviewIntentOptions<T>): Previe
     hover(target, pointerY) {
       surfaceHovered = false;
       if (target === shown) {
+        cancelPending();
         cancelLeave();
         return;
       }
       if (target === pending && !focusing) return;
-      cancel();
+      cancelPending();
       if (warm()) {
         show(target, true, pointerY);
         return;
@@ -271,17 +283,21 @@ export function createPreviewIntent<T>(options: PreviewIntentOptions<T>): Previe
     },
     focus(target) {
       if (target === shown) {
+        cancelPending();
         cancelLeave();
         return;
       }
-      cancel();
+      cancelPending();
       pending = target;
       focusing = true;
       settleFocus(target);
     },
     leave(target) {
       if (target === pending) {
-        cancel();
+        cancelPending();
+        if (shown !== null && !surfaceHovered && !options.stillFocused(shown) && !leaveTimer) {
+          scheduleLeave();
+        }
         return;
       }
       if (target === shown && !surfaceHovered) scheduleLeave();

@@ -290,6 +290,25 @@ describe("ModelField", () => {
 
     search.value = "Model 1";
     search.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    search.focus();
+    search.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement?.getAttribute("role")).toBe("option");
+
+    const escFromOption = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    document.activeElement!.dispatchEvent(escFromOption);
+    expect(escFromOption.defaultPrevented).toBe(true);
+    expect(search.value).toBe("");
+    expect(document.activeElement).toBe(search);
+    expect(document.querySelector('[role="dialog"] [data-popover]')).not.toBeNull();
+
+    search.value = "Model 1";
+    search.dispatchEvent(new InputEvent("input", { bubbles: true }));
     const workRadio = [...popover.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
       (el) => el.textContent?.includes("Work"),
     )!;

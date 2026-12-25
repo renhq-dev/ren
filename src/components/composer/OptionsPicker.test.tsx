@@ -54,11 +54,12 @@ describe("OptionsPicker", () => {
     expect(popover.textContent).toBe("OptionsFast mode");
   });
 
-  it("browses SelectButton options with arrows without closing and commits on click", async () => {
+  it("browses SelectButton options with arrows without closing, preserves option description, and commits on click", async () => {
     const verbosity = {
       key: "verbosity",
       type: "select",
       label: "Verbosity",
+      description: "Higher levels use more tokens.",
       choices: [
         { value: "low", label: "Low" },
         { value: "medium", label: "Medium" },
@@ -86,6 +87,9 @@ describe("OptionsPicker", () => {
     document.querySelector<HTMLElement>('[aria-haspopup="dialog"]')!.focus();
     setOpenKey("verbosity");
     await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(document.querySelector('[data-picker-popover="option"]')?.textContent).toContain(
+      "Higher levels use more tokens.",
+    );
     const options = [
       ...document.querySelectorAll<HTMLButtonElement>(
         '[data-picker-popover="option"] [role="option"]',

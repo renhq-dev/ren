@@ -47,6 +47,7 @@ const mount = (
   initialText = "",
   threads: RenAgent[] = [],
   locations: RenWorkspace[] = [],
+  options: { prediction?: () => string | null; predictionKey?: () => string | null } = {},
 ) => {
   const onSubmit = vi.fn();
   const [text, setText] = createSignal(initialText);
@@ -79,7 +80,8 @@ const mount = (
         held={false}
         canQueue={false}
         placeholder="Message"
-        prediction={PREDICTION}
+        prediction={options.prediction ? options.prediction() : PREDICTION}
+        predictionKey={options.predictionKey ? options.predictionKey() : "ep:1"}
         preview={null}
         transcribing={false}
         listening={false}
@@ -191,6 +193,28 @@ describe("ComposerInput prediction accept button", () => {
     view.textarea.dispatchEvent(tab);
     expect(tab.defaultPrevented).toBe(false);
     expect(view.text()).toBe("");
+  });
+
+  it("preserves prediction dismissal across a transient null prediction on the same reply and resets on a new reply", () => {
+    const [pred, setPred] = createSignal<string | null>(PREDICTION);
+    const [key, setKey] = createSignal<string | null>("ep:1");
+    const view = mount([], "", [], [], { prediction: pred, predictionKey: key });
+
+    view.textarea.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    expect(view.ghost()).toBeNull();
+
+    setPred(null);
+    setPred(PREDICTION);
+    expect(view.ghost()).toBeNull();
+
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    view.textarea.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(false);
+
+    setKey("ep:2");
+    expect(view.ghost()?.textContent).toBe(PREDICTION);
   });
 });
 
@@ -702,5 +726,36 @@ describe("ComposerInput skill list", () => {
     swapSkills(secondSkills);
     enter("/b");
     await vi.waitFor(() => expect(rows()).toEqual([["/beta", "Beta"]]));
+  });
+
+  it("keeps skill popover open on zero matches without acceptance hints or surprise Enter send", async () => {
+    const view = mount(ENTRIES);
+    await type(view, "/comp");
+    expect(rows()).toEqual([["/compact", "Compact the thread"]]);
+
+    view.textarea.value = "/compzz";
+    view.textarea.setSelectionRange(7, 7);
+    view.textarea.dispatchEvent(
+      new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+    );
+    await vi.waitFor(() => expect(list()?.textContent).toContain("No matching skills"));
+    expect(list()?.textContent).not.toContain("↑↓ ↵");
+
+    const arrow = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    });
+    view.textarea.dispatchEvent(arrow);
+    expect(arrow.defaultPrevented).toBe(false);
+
+    const enter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    view.textarea.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(view.onSubmit).not.toHaveBeenCalled();
   });
 });

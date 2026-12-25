@@ -895,6 +895,11 @@ export function Composer(props: ComposerProps) {
                     props.hostOffline ?? null,
                   )}
                   prediction={prediction()}
+                  predictionKey={
+                    props.latestReply && props.latestReply.threadId === threadId()
+                      ? props.latestReply.turnKey
+                      : null
+                  }
                   preview={dictation.preview()}
                   transcribing={dictation.transcribing()}
                   listening={dictation.listening()}

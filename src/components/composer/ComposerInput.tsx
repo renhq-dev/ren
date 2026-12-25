@@ -101,6 +101,7 @@ interface ComposerInputProps {
   menuOpen?: boolean;
   placeholder: string;
   prediction?: string | null;
+  predictionKey?: string | null;
   preview: ReturnType<typeof previewDictation> | null;
   transcribing: boolean;
   listening: boolean;
@@ -144,6 +145,7 @@ export function ComposerInput(props: ComposerInputProps) {
   const canQueue = createMemo(() => props.canQueue);
   const menuOpen = createMemo(() => Boolean(props.menuOpen));
   const prediction = createMemo(() => props.prediction ?? null);
+  const predictionKey = createMemo(() => props.predictionKey ?? null);
   const skills = createMemo(() => props.skills);
   const slashRanges = createMemo(() => findSkillTokens(text(), skills().skills(), mentions()));
   const hasTokens = () => mentions().length > 0 || slashRanges().length > 0;
@@ -162,13 +164,24 @@ export function ComposerInput(props: ComposerInputProps) {
   });
   const [dismissedPrediction, setDismissedPrediction] = createSignal<{
     session: string | null;
+    key: string | null;
     text: string;
   } | null>(null);
   createEffect(
     on(
-      [sessionKey, prediction],
+      sessionKey,
       () => {
         setDismissedPrediction(null);
+      },
+      { defer: true },
+    ),
+  );
+  createEffect(
+    on(
+      predictionKey,
+      (next) => {
+        const dismissed = dismissedPrediction();
+        if (next && dismissed && dismissed.key !== next) setDismissedPrediction(null);
       },
       { defer: true },
     ),
@@ -180,7 +193,14 @@ export function ComposerInput(props: ComposerInputProps) {
     const pred = prediction();
     if (!pred) return null;
     const dismissed = dismissedPrediction();
-    if (dismissed && dismissed.session === sessionKey() && dismissed.text === pred) return null;
+    if (
+      dismissed &&
+      dismissed.session === sessionKey() &&
+      dismissed.key === predictionKey() &&
+      dismissed.text === pred
+    ) {
+      return null;
+    }
     return pred;
   });
   const activeSuggestion = createMemo(() => {
@@ -740,7 +760,13 @@ export function ComposerInput(props: ComposerInputProps) {
               if (predictionAction === "dismiss") {
                 e.preventDefault();
                 const current = activePrediction();
-                if (current) setDismissedPrediction({ session: sessionKey(), text: current });
+                if (current) {
+                  setDismissedPrediction({
+                    session: sessionKey(),
+                    key: predictionKey(),
+                    text: current,
+                  });
+                }
                 return;
               }
               if (

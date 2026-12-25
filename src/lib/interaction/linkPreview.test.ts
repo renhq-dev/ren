@@ -213,6 +213,27 @@ describe("createPreviewIntent", () => {
     expect(t.intent.shown()).toBeNull();
   });
 
+  it("closes the original preview when keyboard focus passes briefly through a second link to a non-link", () => {
+    const t = setup();
+    t.focused.add("a");
+    t.intent.focus("a");
+    vi.advanceTimersByTime(PREVIEW_FOCUS_SETTLE_MS);
+    expect(t.intent.shown()).toBe("a");
+
+    t.focused.delete("a");
+    t.intent.leave("a");
+    vi.advanceTimersByTime(10);
+    t.focused.add("b");
+    t.intent.focus("b");
+    vi.advanceTimersByTime(10);
+    t.focused.delete("b");
+    t.intent.leave("b");
+
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + PREVIEW_FOCUS_SETTLE_MS);
+    expect(t.intent.shown()).toBeNull();
+    expect(t.close).toHaveBeenLastCalledWith(false);
+  });
+
   it("cancels a pending hover when the pointer leaves or the page scrolls", () => {
     const t = setup();
     t.intent.hover("a", 0);
