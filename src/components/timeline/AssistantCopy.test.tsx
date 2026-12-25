@@ -38,7 +38,7 @@ describe("copying an assistant reply", () => {
     copyMock.mockClear();
 
     const [provider] = [...menus.values()];
-    provider()
+    provider?.()
       .find((entry) => entry.action === "copy-message")!
       .run();
     expect(copyMock).toHaveBeenCalledExactlyOnceWith(text);
@@ -57,7 +57,7 @@ describe("copying an assistant reply", () => {
 
     const provider = menus.get(row)!;
     expect(provider().map((entry) => entry.action)).toEqual(["copy-message"]);
-    provider()[0].run();
+    provider?.()[0]?.run();
     expect(copyMock).toHaveBeenCalledExactlyOnceWith(text);
   });
 });

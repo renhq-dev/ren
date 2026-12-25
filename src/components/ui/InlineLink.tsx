@@ -18,7 +18,7 @@ export function InlineAction(
 export function InlineExternalLink(props: {
   href: string;
   muted?: boolean;
-  class?: string;
+  class?: string | undefined;
   children: JSX.Element;
 }) {
   const muted = () => Boolean(props.muted);

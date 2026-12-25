@@ -123,7 +123,8 @@ export default function DesignSystemPage() {
       if (el && el.getBoundingClientRect().top - top <= ACTIVE_OFFSET) current = section.id;
     }
     if (stageEl.scrollTop + stageEl.clientHeight >= stageEl.scrollHeight - 2) {
-      current = SECTIONS[SECTIONS.length - 1].id;
+      const last = SECTIONS.at(-1);
+      if (last) current = last.id;
     }
     if (current !== active()) {
       setActive(current);

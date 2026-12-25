@@ -115,7 +115,7 @@ export function ModelField(props: ModelFieldProps) {
     const active = props.value?.provider.trim().toLowerCase();
     const activeParent = active ? (resolveParentHarness(active) ?? active) : null;
     return Boolean(
-      groups.length === 1 && activeParent && groups[0].parentHarnessId !== activeParent,
+      groups.length === 1 && activeParent && groups[0]?.parentHarnessId !== activeParent,
     );
   });
 

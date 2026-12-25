@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import {
   createHostConfigStore,
@@ -209,12 +210,12 @@ describe("DictationSettings", () => {
     expect(choices(failed.container).map((i) => i.disabled)).toEqual([false, false, false]);
     expect(failed.container.querySelector('[role="switch"]')).toBeNull();
 
-    choices(failed.container)[1].click();
+    must(choices(failed.container)[1], "choice 1").click();
     await tick();
     expect(failed.container.textContent).toContain("Unsaved");
     btn(failed.container, "Discard")!.click();
     await tick();
-    expect([choices(failed.container)[0].checked, btn(failed.container, "Save")]).toEqual([
+    expect([choices(failed.container)[0]?.checked, btn(failed.container, "Save")]).toEqual([
       true,
       undefined,
     ]);
@@ -222,8 +223,8 @@ describe("DictationSettings", () => {
 
   it("stays calm while setting up Gemini, warns once it is saved without a key, and keeps Off disabled until host flag is known", async () => {
     const unknown = await open(false, { engine: "host" });
-    expect(choices(unknown.container)[2].disabled).toBe(true);
-    choices(unknown.container)[0].click();
+    expect(choices(unknown.container)[2]?.disabled).toBe(true);
+    must(choices(unknown.container)[0], "choice 0").click();
     await tick();
     expect(unknown.container.textContent).toContain("Falls back to Host");
     expect(unknown.container.textContent).not.toContain("No key yet");
@@ -247,7 +248,7 @@ describe("DictationSettings", () => {
     setHostFlag(true);
     host.refuse = "read-only";
     const { container } = await open(false, SAVED);
-    choices(container)[2].click();
+    must(choices(container)[2], "choice 2").click();
     await tick();
     btn(container, "Save")!.click();
     await settle();
@@ -269,7 +270,7 @@ describe("DictationSettings", () => {
     ]).toEqual([["host:false", "voice"], true, true]);
     btn(container, "Discard")!.click();
     await tick();
-    expect(choices(container)[0].checked).toBe(true);
+    expect(choices(container)[0]?.checked).toBe(true);
   });
 
   it("saves switching off Gemini even with an invalid hidden key, and surfaces inline field validation", async () => {
@@ -289,7 +290,7 @@ describe("DictationSettings", () => {
       "voice-gemini-key-error voice-gemini-key-hint",
       "voice-gemini-model-error",
     ]);
-    choices(container)[2].click();
+    must(choices(container)[2], "choice 2").click();
     await tick();
     btn(container, "Save")!.click();
     await settle();
@@ -324,9 +325,9 @@ describe("DictationSettings", () => {
     toggle(container, "Advanced").click();
     await tick();
     expect(modelField(container)).not.toBeNull();
-    choices(container)[1].click();
+    must(choices(container)[1], "choice 1").click();
     await tick();
-    choices(container)[0].click();
+    must(choices(container)[0], "choice 0").click();
     await tick();
     expect(modelField(container)?.value).toBe("bad model");
     await type("good-model");

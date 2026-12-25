@@ -32,25 +32,25 @@ const move = (el: Element) =>
 
 it("glides over settings button and link rows and skips disabled rows", () => {
   const card = document.createElement("div");
-  card.className = list.groupCard;
+  card.className = list.groupCard ?? "";
 
   const btn = document.createElement("button");
-  btn.className = list.row;
+  btn.className = list.row ?? "";
 
   const link = document.createElement("a");
-  link.className = list.row;
+  link.className = list.row ?? "";
   link.href = "https://example.com";
 
   const disabledBtn = document.createElement("button");
-  disabledBtn.className = list.row;
+  disabledBtn.className = list.row ?? "";
   disabledBtn.disabled = true;
 
   const ariaDisabledBtn = document.createElement("button");
-  ariaDisabledBtn.className = list.row;
+  ariaDisabledBtn.className = list.row ?? "";
   ariaDisabledBtn.setAttribute("aria-disabled", "true");
 
   const staticRow = document.createElement("div");
-  staticRow.className = list.row;
+  staticRow.className = list.row ?? "";
 
   card.append(btn, link, disabledBtn, ariaDisabledBtn, staticRow);
   host.append(card);

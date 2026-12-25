@@ -357,7 +357,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                   }}
                 >
                   <span class={rows.rowLeft}>
-                    <Eye size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                    <Eye size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                     <span class={rows.rowLabel}>Peek thread</span>
                   </span>
                   <ShortcutHint
@@ -380,7 +380,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                   }}
                 >
                   <span class={rows.rowLeft}>
-                    <Search size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                    <Search size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                     <span class={rows.rowLabel}>Find in thread</span>
                   </span>
                   <ShortcutHint
@@ -395,7 +395,7 @@ export function ThreadActions(props: ThreadActionsProps) {
               <Show when={!isPending()}>
                 <BaseButton role="menuitem" class={rows.row} onClick={rename}>
                   <span class={rows.rowLeft}>
-                    <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                    <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                     <span class={rows.rowLabel}>Rename</span>
                   </span>
                 </BaseButton>
@@ -418,9 +418,9 @@ export function ThreadActions(props: ThreadActionsProps) {
                   <span class={rows.rowLeft}>
                     <Show
                       when={shownPinned()}
-                      fallback={<Pin size={15} strokeWidth={1.85} class={rows.rowIcon} />}
+                      fallback={<Pin size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />}
                     >
-                      <PinOff size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                      <PinOff size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                     </Show>
                     <span class={rows.rowLabel}>{shownPinned() ? "Unpin" : "Pin"}</span>
                   </span>
@@ -442,7 +442,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                   }}
                 >
                   <span class={rows.rowLeft}>
-                    <CircleDot size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                    <CircleDot size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                     <span class={rows.rowLabel}>
                       {shownUnread() ? "Mark as read" : "Mark as unread"}
                     </span>
@@ -475,7 +475,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                   }}
                 >
                   <span class={rows.rowLeft}>
-                    <FolderInput size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                    <FolderInput size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                     <span class={rows.rowLabel}>Move to</span>
                   </span>
                   <span class={rows.rowMeta}>
@@ -498,7 +498,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 >
                   <span class={rows.rowLeft}>
                     {powerIcon("fork", () => (
-                      <Split size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                      <Split size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                     ))}
                     {powerLabel("fork")}
                   </span>
@@ -523,7 +523,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                       <RefreshCw
                         size={15}
                         strokeWidth={1.85}
-                        class={confirmReload() ? "" : rows.rowIcon}
+                        class={(confirmReload() ? "" : rows.rowIcon) ?? ""}
                       />
                     ))}
                     {powerLabel("reload", CONFIRM_RELOAD_LABEL)}
@@ -539,7 +539,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                   >
                     <span class={rows.rowLeft}>
                       {powerIcon("detach", () => (
-                        <LinkBroken size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                        <LinkBroken size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                       ))}
                       {powerLabel("detach")}
                     </span>
@@ -569,7 +569,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                       <Archive
                         size={15}
                         strokeWidth={1.85}
-                        class={confirmArchive() ? "" : rows.rowIcon}
+                        class={(confirmArchive() ? "" : rows.rowIcon) ?? ""}
                       />
                     ))}
                     <span class={rows.rowLabel}>

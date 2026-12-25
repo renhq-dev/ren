@@ -7,7 +7,7 @@ import styles from "./TargetLabel.module.css";
 interface TargetLabelProps {
   display: TargetDisplay;
   iconSize?: number;
-  class?: string;
+  class?: string | undefined;
 }
 
 export function TargetLabel(props: TargetLabelProps) {

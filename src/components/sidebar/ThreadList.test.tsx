@@ -298,7 +298,7 @@ describe("ThreadList contract", () => {
     const menu = document.querySelector<HTMLElement>('[role="menu"][aria-label="Thread actions"]')!;
     expect(menu.contains(document.activeElement)).toBe(true);
     const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-    items[0].focus();
+    items[0]?.focus();
     press("ArrowUp");
     expect(document.activeElement).toBe(items.at(-1));
     press("Home");
@@ -910,7 +910,7 @@ describe("ThreadList contract", () => {
             const folders = [...prev.folders];
             const from = folders.findIndex((f) => f.id === folderId);
             const [moved] = folders.splice(from, 1);
-            folders.splice(toIndex, 0, moved);
+            if (moved) folders.splice(toIndex, 0, moved);
             return { ...prev, folders };
           });
         },

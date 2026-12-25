@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PaneResizer } from "./PaneResizer";
+import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
 
 let dispose = () => {};
@@ -118,14 +119,14 @@ it("offers a single-pointer width step and reset menu on click/contextmenu witho
   const items = [...menu!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
   expect(items.map((el) => el.textContent?.trim())).toEqual(["Wider", "Narrower", "Reset width"]);
 
-  items[0].click();
+  must(items[0], "Wider").click();
   expect(separator.getAttribute("aria-valuenow")).toBe("332");
   expect(document.querySelector('[role="menu"][data-pane-resize-menu="left"]')).not.toBeNull();
 
-  items[1].click();
+  must(items[1], "Narrower").click();
   expect(separator.getAttribute("aria-valuenow")).toBe("300");
 
-  items[2].click();
+  must(items[2], "Reset width").click();
   expect(layout.resetPaneWidth).toHaveBeenCalledWith("left");
   expect(menu!.dataset.state).toBe("closed");
 });
@@ -153,11 +154,13 @@ it("keeps focus inside the width menu when Wider or Narrower reaches its limit",
   );
   const menu = document.querySelector<HTMLElement>('[role="menu"][data-pane-resize-menu="left"]')!;
   const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-  items[0].focus();
-  items[0].click();
+  const wider = must(items[0], "Wider");
+  const narrower = must(items[1], "Narrower");
+  wider.focus();
+  wider.click();
   expect(separator.getAttribute("aria-valuenow")).toBe("500");
-  expect(items[0].disabled).toBe(true);
-  expect(document.activeElement).toBe(items[1]);
+  expect(wider.disabled).toBe(true);
+  expect(document.activeElement).toBe(narrower);
 
   const heldEnter = new KeyboardEvent("keydown", {
     key: "Enter",
@@ -165,11 +168,11 @@ it("keeps focus inside the width menu when Wider or Narrower reaches its limit",
     bubbles: true,
     cancelable: true,
   });
-  items[1].dispatchEvent(heldEnter);
+  narrower.dispatchEvent(heldEnter);
   expect(heldEnter.defaultPrevented).toBe(true);
   window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
 
-  items[1].dispatchEvent(
+  narrower.dispatchEvent(
     new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
   );
   expect(document.activeElement).toBe(items[2]);

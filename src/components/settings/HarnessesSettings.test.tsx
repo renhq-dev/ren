@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { isDisabled } from "../../lib/interaction/disabled";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
@@ -101,8 +102,8 @@ describe("HarnessesSettings", () => {
     expect(loading.container.querySelector("[data-add-harness]")).not.toBeNull();
     expect(loading.container.querySelector('[data-harness-group="installed"]')).toBeNull();
     setHarnessList([
-      { ...harnesses[0], enabled: false },
-      { ...harnesses[1], enabled: true, status: "unavailable" },
+      { ...must(harnesses[0], "harness 0"), enabled: false },
+      { ...must(harnesses[1], "harness 1"), enabled: true, status: "unavailable" },
     ]);
     setDetails(
       new Map([
@@ -250,7 +251,9 @@ describe("HarnessesSettings", () => {
     s.container
       .querySelector<HTMLFormElement>("[data-add-account-form]")!
       .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
-    const { isActive } = addAccount.mock.calls[2][2] as { isActive: () => boolean };
+    const { isActive } = must(addAccount.mock.calls[2], "third addAccount call")[2] as {
+      isActive: () => boolean;
+    };
     finish({ ok: true });
     await vi.waitFor(() => expect(s.container.querySelector("[data-add-account-form]")).toBeNull());
     expect([s.title(), isActive()]).toEqual(["Claude", true]);
@@ -331,10 +334,11 @@ describe("HarnessesSettings", () => {
     const card = s.container.querySelector("[data-accounts-card]")!;
     const rows = card.querySelectorAll("[data-account-row]");
     expect(rows).toHaveLength(1);
-    expect(rows[0].getAttribute("data-account-row")).toBe("default");
-    expect(rows[0].textContent).toContain("Default");
-    expect(rows[0].textContent).toContain("~/.gemini/antigravity-cli");
-    expect(rows[0].textContent).toContain("Single account");
+    const firstRow = must(rows[0], "first account row");
+    expect(firstRow.getAttribute("data-account-row")).toBe("default");
+    expect(firstRow.textContent).toContain("Default");
+    expect(firstRow.textContent).toContain("~/.gemini/antigravity-cli");
+    expect(firstRow.textContent).toContain("Single account");
     expect(s.container.querySelector("[data-add-account]")).toBeNull();
 
     const infoBtn = s.container.querySelector<HTMLButtonElement>(

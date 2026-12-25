@@ -8,7 +8,7 @@ interface DisclosureChevronProps {
   down?: boolean;
   rest?: "open" | "hidden" | undefined;
   size?: number;
-  class?: string;
+  class?: string | undefined;
 }
 
 export function DisclosureChevron(props: DisclosureChevronProps) {

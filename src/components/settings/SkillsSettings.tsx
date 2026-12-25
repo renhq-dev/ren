@@ -93,8 +93,13 @@ function createSkillSwitches(store: HostSkillsStore, view: () => HTMLElement | u
       if (stillOwned) focus(name);
       return;
     }
-    if (!pressed?.isConnected && document.activeElement === document.body) {
-      focus(names[0]);
+    const firstName = names[0];
+    if (
+      firstName !== undefined &&
+      !pressed?.isConnected &&
+      document.activeElement === document.body
+    ) {
+      focus(firstName);
     }
   };
 

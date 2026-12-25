@@ -47,10 +47,10 @@ export const ACTIVITY_ROW_SELECTOR = `.${styles.navRow}:not(:disabled, [aria-dis
 type RowRole = "menuitem" | undefined;
 
 const INK_CLASSES: Record<ThreadInk, string> = {
-  primary: styles.navRowStrong,
-  secondary: styles.navRowSecondary,
-  muted: styles.navRowMuted,
-  danger: styles.navRowDanger,
+  primary: styles.navRowStrong ?? "",
+  secondary: styles.navRowSecondary ?? "",
+  muted: styles.navRowMuted ?? "",
+  danger: styles.navRowDanger ?? "",
 };
 
 const inkClass = (kind: ThreadStatusKind) => INK_CLASSES[THREAD_STATUS_INK[kind]];

@@ -43,7 +43,7 @@ export interface ComposerPopoverProps extends Pick<
   place?: Place | undefined;
   instantOpen?: boolean | undefined;
   initialFocus?: readonly string[] | undefined;
-  popoverClass?: string;
+  popoverClass?: string | undefined;
   popoverRole?: "dialog" | undefined;
   popoverLabel?: string | undefined;
   children: JSX.Element;
@@ -143,7 +143,7 @@ interface PickerProps extends Pick<
   haspopup?: "listbox" | "dialog" | undefined;
   popoverRole?: "dialog" | undefined;
   popoverLabel?: string | undefined;
-  popoverClass: string;
+  popoverClass?: string | undefined;
   children: JSX.Element;
 }
 

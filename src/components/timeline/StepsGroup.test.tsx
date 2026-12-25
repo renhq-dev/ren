@@ -5,6 +5,7 @@ import { toTimelineItem, type TimelineItem } from "../../lib/timeline/timeline";
 import { makeToolCall } from "../../test/builders";
 import { createStepsGroupOpenState } from "../../lib/timeline/stepsGroupOpen";
 import { StepsGroup } from "./StepsGroup";
+import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
 
 const shell = (
@@ -110,7 +111,7 @@ describe("StepsGroup", () => {
       return out;
     };
     await settle();
-    const content = rows()[1];
+    const content = must(rows()[1], "step content");
     view.setItems([read("r1"), shell("s1", "pnpm test", "running", "RUN v5\n✓ a.test.ts")]);
     const streamed = await settle();
     expect(inside(streamed, "[class*='stepContent']")).toEqual([]);
@@ -131,16 +132,15 @@ describe("StepsGroup", () => {
     expect(group.hasAttribute("data-single-step")).toBe(true);
     const buttons = host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]");
     expect(buttons).toHaveLength(1);
-    expect(buttons[0].textContent).toContain("Running");
-    expect(buttons[0].textContent).toContain("pnpm run verify");
-    expect(buttons[0].textContent).not.toContain("timeout");
-    expect(buttons[0].getAttribute("aria-expanded")).toBe("false");
-    expect(buttons[0].querySelector("[data-disclosure-chevron]")?.hasAttribute("data-rest")).toBe(
-      false,
-    );
+    const lone = must(buttons[0], "lone button");
+    expect(lone.textContent).toContain("Running");
+    expect(lone.textContent).toContain("pnpm run verify");
+    expect(lone.textContent).not.toContain("timeout");
+    expect(lone.getAttribute("aria-expanded")).toBe("false");
+    expect(lone.querySelector("[data-disclosure-chevron]")?.hasAttribute("data-rest")).toBe(false);
 
-    buttons[0].click();
-    await vi.waitFor(() => expect(buttons[0].getAttribute("aria-expanded")).toBe("true"));
+    lone.click();
+    await vi.waitFor(() => expect(lone.getAttribute("aria-expanded")).toBe("true"));
     expect(host.querySelector("[class*='detailCard']")?.textContent).toContain(raw);
   });
 
@@ -219,8 +219,8 @@ describe("StepsGroup", () => {
       (b) => b.querySelector("[data-step-icon]"),
     );
     expect(stepBtns).toHaveLength(2);
-    expect(stepBtns[0].getAttribute("aria-expanded")).toBe("true");
-    expect(stepBtns[1].getAttribute("aria-expanded")).toBe("false");
+    expect(stepBtns[0]?.getAttribute("aria-expanded")).toBe("true");
+    expect(stepBtns[1]?.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(stepBtns[0]);
 
     const resetHost = () => {
@@ -299,7 +299,7 @@ describe("StepsGroup", () => {
         .querySelector<HTMLElement>("[data-shimmer]")
         ?.style.getPropertyValue("--shimmer-delay"),
     ).toBe("-300ms");
-    expect(rows()[1].style.getPropertyValue("--shimmer-delay")).toBe("-300ms");
+    expect(rows()[1]?.style.getPropertyValue("--shimmer-delay")).toBe("-300ms");
 
     view.setPaused(true);
     expect(host.querySelector("[data-shimmer]")).toBeNull();
@@ -311,7 +311,7 @@ describe("StepsGroup", () => {
         .querySelector<HTMLElement>("[data-shimmer]")
         ?.style.getPropertyValue("--shimmer-delay"),
     ).toBe("-800ms");
-    expect(rows()[1].style.getPropertyValue("--shimmer-delay")).toBe("-800ms");
+    expect(rows()[1]?.style.getPropertyValue("--shimmer-delay")).toBe("-800ms");
   });
 
   it("skips inline swap animation under reduced motion", () => {
@@ -365,9 +365,11 @@ describe("StepsGroup", () => {
       ),
       host,
     );
-    const [shotBtn, readBtn] = [
+    const stepButtons = [
       ...host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]"),
     ].filter((b) => b.querySelector("[data-step-icon]"));
+    const shotBtn = must(stepButtons[0], "shotBtn");
+    const readBtn = must(stepButtons[1], "readBtn");
     expect(host.querySelector("img")).toBeNull();
     shotBtn.click();
     await vi.waitFor(() => expect(host.querySelectorAll("img")).toHaveLength(1));
@@ -424,7 +426,7 @@ describe("StepsGroup", () => {
       (b) => b.textContent === "Open subagent",
     );
     expect(actions).toHaveLength(1);
-    actions[0].click();
+    must(actions[0], "subagent action").click();
     expect(opened).toEqual(["sub-a"]);
   });
 
@@ -464,10 +466,10 @@ describe("StepsGroup", () => {
       host,
     );
     const stepRows = rows();
-    expect(stepRows[0].textContent).toContain("Haiku 4.5");
-    expect(stepRows[1].textContent).not.toContain("Haiku 4.5");
-    expect(stepRows[2].textContent).toContain("linear");
-    expect(stepRows[2].textContent).not.toContain("Should not override");
+    expect(stepRows[0]?.textContent).toContain("Haiku 4.5");
+    expect(stepRows[1]?.textContent).not.toContain("Haiku 4.5");
+    expect(stepRows[2]?.textContent).toContain("linear");
+    expect(stepRows[2]?.textContent).not.toContain("Should not override");
   });
 
   it("paces active group header updates at 900ms, coalesces bursts, flushes immediately when active ends, and commits 1->2 immediately", () => {

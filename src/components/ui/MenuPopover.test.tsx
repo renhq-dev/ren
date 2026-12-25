@@ -55,13 +55,13 @@ describe("MenuPopover", () => {
 
     const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
     expect(items).toHaveLength(2);
-    expect(items[0].tabIndex).toBe(0);
-    expect(items[1].tabIndex).toBe(-1);
+    expect(items[0]?.tabIndex).toBe(0);
+    expect(items[1]?.tabIndex).toBe(-1);
 
-    items[0].focus();
-    items[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    items[0]?.focus();
+    items[0]?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     expect(document.activeElement).toBe(items[1]);
-    expect(items[1].tabIndex).toBe(0);
-    expect(items[0].tabIndex).toBe(-1);
+    expect(items[1]?.tabIndex).toBe(0);
+    expect(items[0]?.tabIndex).toBe(-1);
   });
 });

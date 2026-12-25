@@ -174,14 +174,14 @@ describe("NewThreadCanvas", () => {
 
     setCentered(true);
     expect(stageObservers()).toHaveLength(1);
-    expect(stageObservers()[0].disconnected).toBe(false);
+    expect(stageObservers()[0]?.disconnected).toBe(false);
 
     setBottomInset(142);
     setBottomInset(190);
     expect(stageObservers()).toHaveLength(1);
-    expect(stageObservers()[0].disconnected).toBe(false);
+    expect(stageObservers()[0]?.disconnected).toBe(false);
 
     setCentered(false);
-    expect(stageObservers()[0].disconnected).toBe(true);
+    expect(stageObservers()[0]?.disconnected).toBe(true);
   });
 });

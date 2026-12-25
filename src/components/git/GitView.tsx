@@ -183,10 +183,8 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   const showDesktopHeader = createMemo(() => !isMobile() && props.state.files().length > 1);
   const topHeader = createMemo(() => {
     const ordered = props.state.ordered();
-    if (ordered.grouped) {
-      const first = ordered.groups[0];
-      return { label: first.label, count: String(first.files.length) };
-    }
+    const first = ordered.grouped ? ordered.groups[0] : undefined;
+    if (first) return { label: first.label, count: String(first.files.length) };
     return { label: "Files", count: String(ordered.files.length) };
   });
   const orderResetKey = createMemo(() => props.diff.mode());

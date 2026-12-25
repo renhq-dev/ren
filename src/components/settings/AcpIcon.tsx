@@ -10,7 +10,7 @@ interface AcpIconProps {
   svg?: string | null | undefined;
   size: number;
   monochrome?: boolean;
-  class?: string;
+  class?: string | undefined;
 }
 
 export function AcpIcon(props: AcpIconProps) {

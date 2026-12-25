@@ -80,7 +80,7 @@ export function LocationTriggerButton(props: LocationTriggerButtonProps) {
           </>
         }
       >
-        <Plus size={14} strokeWidth={1.85} class={styles.addProjectIcon} aria-hidden="true" />
+        <Plus size={14} strokeWidth={1.85} class={styles.addProjectIcon ?? ""} aria-hidden="true" />
         <span class={styles.selectorLabel}>Add project</span>
       </Show>
     </Button>

@@ -133,7 +133,7 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
 
   const renderLog = (
     state: () => NonNullable<ReturnType<typeof presence.value>>,
-    options: { disclosureClass: string; logClass: string },
+    options: { disclosureClass: string | undefined; logClass: string | undefined },
   ) => (
     <Disclosure open={setup.expanded()} class={options.disclosureClass}>
       <div
@@ -141,7 +141,7 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
           attachScrollFade(el);
         }}
         id={logId}
-        class={`${styles.log} ${options.logClass}`}
+        class={`${styles.log} ${options.logClass ?? ""}`}
         tabIndex={0}
         role="region"
         aria-label="Setup log"

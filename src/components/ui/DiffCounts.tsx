@@ -6,7 +6,7 @@ export interface DiffCountsProps {
   removed: number;
   hideZero?: boolean;
   format?: (count: number) => string;
-  class?: string;
+  class?: string | undefined;
 }
 
 export function DiffCounts(props: DiffCountsProps) {

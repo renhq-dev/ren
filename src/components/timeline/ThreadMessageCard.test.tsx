@@ -147,14 +147,14 @@ describe("thread message on a remote thread", () => {
     expect(link.dataset.threadId).toBe("s1");
     expect(fetchAgent).toHaveBeenCalledWith({ agentId: "s1" });
     expect(follow).toHaveBeenCalledTimes(1);
-    expect(follow.mock.calls[0][0]).toBe("s1");
-    expect(follow.mock.calls[0][2]).toBeUndefined();
+    expect(follow.mock.calls[0]?.[0]).toBe("s1");
+    expect(follow.mock.calls[0]?.[2]).toBeUndefined();
   });
 
   it("keys a sender from a third host on that host rather than the thread's", () => {
     const { fetchAgent, follow, link } = mountFollowing("srv_ci");
     expect(link.dataset.threadId).toBe("srv_ci:s1");
     expect(fetchAgent).toHaveBeenCalledWith({ agentId: "srv_ci:s1" });
-    expect(follow.mock.calls[0][0]).toBe("srv_ci:s1");
+    expect(follow.mock.calls[0]?.[0]).toBe("srv_ci:s1");
   });
 });

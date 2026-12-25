@@ -13,7 +13,7 @@ import styles from "./PickerList.module.css";
 
 interface PickerListProps {
   label: string;
-  class?: string;
+  class?: string | undefined;
   ref?: (el: HTMLDivElement) => void;
   children: JSX.Element;
 }
@@ -62,7 +62,7 @@ export function PickerOption(props: PickerOptionProps) {
     >
       {props.children}
       <Show when={props.selected}>
-        <Check size={16} strokeWidth={2} class={rows.rowCheck} />
+        <Check size={16} strokeWidth={2} class={rows.rowCheck ?? ""} />
       </Show>
     </button>
   );

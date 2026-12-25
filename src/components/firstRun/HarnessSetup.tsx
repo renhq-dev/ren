@@ -136,8 +136,10 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
       Open harnesses
     </Button>
   );
-  const blockedTitle = (harnesses: readonly Harness[]) =>
-    harnesses.length === 1 ? `${harnesses[0].label} isn't ready` : "No harness is ready";
+  const blockedTitle = (harnesses: readonly Harness[]) => {
+    const only = harnesses.length === 1 ? harnesses[0] : undefined;
+    return only ? `${only.label} isn't ready` : "No harness is ready";
+  };
   const blockedDetail = (harnesses: readonly Harness[]) =>
     harnesses.length === 1
       ? `ren can't use it on ${place()} yet. Fix the problem, then check again.`
@@ -233,7 +235,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                           <ExternalLink
                             size={14}
                             strokeWidth={1.85}
-                            class={list.chevron}
+                            class={list.chevron ?? ""}
                             aria-hidden="true"
                           />
                         </a>
@@ -316,7 +318,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                           <ChevronRight
                             size={15}
                             strokeWidth={1.85}
-                            class={list.chevron}
+                            class={list.chevron ?? ""}
                             aria-hidden="true"
                           />
                         </span>

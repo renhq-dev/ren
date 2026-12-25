@@ -100,7 +100,7 @@ export function QuickSwitcherButton(props: { onOpen: () => void }) {
 export function NewThreadButton(props: {
   navigation: ThreadNavigation;
   hasDraft?: boolean;
-  class?: string;
+  class?: string | undefined;
   inert?: boolean;
 }) {
   const hasDraft = createMemo(() => Boolean(props.hasDraft));

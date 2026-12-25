@@ -65,7 +65,12 @@ export function AddRow(props: AddRowProps) {
       fallback={
         <BaseButton {...button} class={`${list.row} ${local.class ?? ""}`}>
           {content()}
-          <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
+          <ChevronRight
+            size={15}
+            strokeWidth={1.85}
+            class={list.chevron ?? ""}
+            aria-hidden="true"
+          />
         </BaseButton>
       }
     >

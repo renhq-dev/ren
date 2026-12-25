@@ -47,7 +47,7 @@ function EntryRow(props: { entry: DirectoryEntry; onSelect: () => void }) {
         component={entryIcon(props.entry)}
         size={14}
         strokeWidth={1.85}
-        class={styles.icon}
+        class={styles.icon ?? ""}
         role={directory() ? "img" : undefined}
         aria-label={directory() ? "Directory" : undefined}
         aria-hidden={directory() ? undefined : "true"}
@@ -67,7 +67,7 @@ function EntryRow(props: { entry: DirectoryEntry; onSelect: () => void }) {
         component={isImageEntry(props.entry) ? ArrowUpRight : ChevronRight}
         size={14}
         strokeWidth={1.85}
-        class={styles.arrow}
+        class={styles.arrow ?? ""}
         aria-hidden="true"
       />
     </BaseButton>

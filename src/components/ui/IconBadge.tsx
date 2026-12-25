@@ -4,7 +4,7 @@ import styles from "./IconBadge.module.css";
 interface IconBadgeProps {
   badge?: JSX.Element;
   mark?: boolean;
-  class?: string;
+  class?: string | undefined;
   "data-state-glyph"?: string;
   children: JSX.Element;
 }

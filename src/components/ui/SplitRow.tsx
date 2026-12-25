@@ -18,7 +18,7 @@ export function SplitRow(props: SplitRowProps) {
       <BaseButton {...button} class={styles.open} />
       {local.control}
       {local.trailing ?? (
-        <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
+        <ChevronRight size={15} strokeWidth={1.85} class={list.chevron ?? ""} aria-hidden="true" />
       )}
     </div>
   );

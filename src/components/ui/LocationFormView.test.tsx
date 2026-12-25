@@ -158,13 +158,13 @@ describe("LocationFormView", () => {
     };
 
     expect(press("ArrowDown").defaultPrevented).toBe(true);
-    expect(input.getAttribute("aria-activedescendant")).toBe(options[0].id);
+    expect(input.getAttribute("aria-activedescendant")).toBe(options[0]?.id);
     expect(press("End").defaultPrevented).toBe(true);
-    expect(input.getAttribute("aria-activedescendant")).toBe(options[2].id);
+    expect(input.getAttribute("aria-activedescendant")).toBe(options[2]?.id);
     expect(press("Home").defaultPrevented).toBe(true);
-    expect(input.getAttribute("aria-activedescendant")).toBe(options[0].id);
+    expect(input.getAttribute("aria-activedescendant")).toBe(options[0]?.id);
     expect(press("ArrowUp").defaultPrevented).toBe(true);
-    expect(input.getAttribute("aria-activedescendant")).toBe(options[2].id);
+    expect(input.getAttribute("aria-activedescendant")).toBe(options[2]?.id);
 
     const esc = press("Escape");
     expect(esc.defaultPrevented).toBe(true);
@@ -172,7 +172,7 @@ describe("LocationFormView", () => {
 
     press("ArrowDown");
     press("ArrowDown");
-    expect(input.getAttribute("aria-activedescendant")).toBe(options[1].id);
+    expect(input.getAttribute("aria-activedescendant")).toBe(options[1]?.id);
     const enter = press("Enter");
     expect(enter.defaultPrevented).toBe(true);
     expect(input.value).toBe("/home/dev/beta");

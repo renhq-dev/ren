@@ -9,7 +9,7 @@ const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 const DETAILS_FIRST = ["[data-context-details]"];
 
 interface ContextMeterProps {
-  class?: string;
+  class?: string | undefined;
   lastUsage: RenAgent["lastUsage"] | null | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;

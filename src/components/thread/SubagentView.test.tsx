@@ -38,7 +38,7 @@ const SUBAGENT: HarnessSubagentInfo = {
 const page = (rows: Array<{ seq: number; item: Record<string, unknown> }>, hasOlder = false) => ({
   epoch: "e1",
   window: { maxSeq: rows.at(-1)?.seq ?? 0 },
-  startCursor: rows.length > 0 ? { epoch: "e1", seq: rows[0].seq } : null,
+  startCursor: rows[0] ? { epoch: "e1", seq: rows[0].seq } : null,
   rows: rows.map((r) => ({ ...r, timestamp: "2026-12-18T10:00:02.000Z" })),
   hasOlder,
 });
@@ -169,7 +169,7 @@ describe("SubagentView", () => {
     const region = await vi.waitFor(() => document.querySelector<HTMLElement>('[role="region"]')!);
     const column = region.firstElementChild as HTMLElement;
     const scroller = r.attachScroll(region);
-    expect(column.classList.contains(styles.columnHidden)).toBe(true);
+    expect(column.classList.contains(styles.columnHidden ?? "")).toBe(true);
 
     await vi.waitFor(() => expect(r.getResolve()).toBeDefined());
     r.getResolve()!(
@@ -180,7 +180,7 @@ describe("SubagentView", () => {
     await vi.waitFor(() => expect(region.textContent).toContain("Settled reply."));
     r.frames.flush();
     expect(scroller.getScrollTop()).toBe(1500);
-    expect(column.classList.contains(styles.columnReady)).toBe(true);
+    expect(column.classList.contains(styles.columnReady ?? "")).toBe(true);
 
     scroller.setScrollHeight(2200);
     r.frames.flush();
@@ -192,7 +192,7 @@ describe("SubagentView", () => {
     scroller.setScrollHeight(2400);
     r.frames.flush();
     expect(scroller.getScrollTop()).toBe(400);
-    expect(region.classList.contains(styles.bodyAnchored)).toBe(true);
+    expect(region.classList.contains(styles.bodyAnchored ?? "")).toBe(true);
 
     region.dispatchEvent(
       Object.assign(new Event("touchstart"), {

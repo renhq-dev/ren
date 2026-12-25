@@ -84,8 +84,8 @@ export function TerminalDialog(props: TerminalDialogProps) {
     const live = railMotion.stop();
     const railW =
       Number.parseFloat(getComputedStyle(host).getPropertyValue("--split-rail-w-open")) || 208;
-    const fromP = live ? live.value[0] : railCollapsed() ? 0 : 1;
-    const fromV = live ? live.velocity[0] : 0;
+    const fromP = live?.value[0] ?? (railCollapsed() ? 0 : 1);
+    const fromV = live?.velocity[0] ?? 0;
     const toP = nextCollapsed ? 0 : 1;
 
     if (!lockedXtermEl) {
@@ -107,25 +107,29 @@ export function TerminalDialog(props: TerminalDialogProps) {
     if (railEl) {
       layers.push({
         el: railEl,
-        pose: ([p]) => ({ transform: `translate3d(${(-((1 - p) * railW)).toFixed(2)}px, 0, 0)` }),
+        pose: ([p = toP]) => ({
+          transform: `translate3d(${(-((1 - p) * railW)).toFixed(2)}px, 0, 0)`,
+        }),
       });
     }
     if (railGlassEl) {
       layers.push({
         el: railGlassEl,
-        pose: ([p]) => ({ transform: `translate3d(${(-((1 - p) * railW)).toFixed(2)}px, 0, 0)` }),
+        pose: ([p = toP]) => ({
+          transform: `translate3d(${(-((1 - p) * railW)).toFixed(2)}px, 0, 0)`,
+        }),
       });
     }
     if (stageEl) {
       layers.push({
         el: stageEl,
-        pose: ([p]) => ({ transform: `translate3d(${(p * railW).toFixed(2)}px, 0, 0)` }),
+        pose: ([p = toP]) => ({ transform: `translate3d(${(p * railW).toFixed(2)}px, 0, 0)` }),
       });
     }
     if (stageCloseEl) {
       layers.push({
         el: stageCloseEl,
-        pose: ([p]) => ({ transform: `translate3d(${(-(p * railW)).toFixed(2)}px, 0, 0)` }),
+        pose: ([p = toP]) => ({ transform: `translate3d(${(-(p * railW)).toFixed(2)}px, 0, 0)` }),
       });
     }
 
@@ -178,7 +182,7 @@ export function TerminalDialog(props: TerminalDialogProps) {
                 <TerminalIcon
                   size={15}
                   strokeWidth={1.85}
-                  class={styles.signInIcon}
+                  class={styles.signInIcon ?? ""}
                   aria-hidden="true"
                 />
                 <span class={styles.signInTitle}>{`Sign in to ${props.signInSession.label}`}</span>

@@ -214,7 +214,7 @@ export function HarnessSwitchRule(props: {
           <TriangleAlert
             size={12}
             strokeWidth={2}
-            class={styles.ruleWarn}
+            class={styles.ruleWarn ?? ""}
             aria-hidden="true"
             data-rule-trimmed=""
           />
@@ -334,7 +334,12 @@ export function CompactionRule(props: {
     <Chapter itemKey={props.itemKey} arrival={props.arrival}>
       <div class={styles.rule}>
         <span class={styles.ruleLabel}>
-          <ArrowsToAxis size={13} strokeWidth={1.85} class={styles.ruleIcon} aria-hidden="true" />
+          <ArrowsToAxis
+            size={13}
+            strokeWidth={1.85}
+            class={styles.ruleIcon ?? ""}
+            aria-hidden="true"
+          />
           <span class={`${styles.ruleText} ${styles.ruleTo}`}>Context compacted</span>
           <Show when={props.preTokens}>
             {(tokens) => (
@@ -360,10 +365,20 @@ export function ApiKeyRule(props: {
           <Show
             when={on()}
             fallback={
-              <Undo2 size={13} strokeWidth={1.85} class={styles.ruleIcon} aria-hidden="true" />
+              <Undo2
+                size={13}
+                strokeWidth={1.85}
+                class={styles.ruleIcon ?? ""}
+                aria-hidden="true"
+              />
             }
           >
-            <KeyRound size={13} strokeWidth={1.85} class={styles.ruleIcon} aria-hidden="true" />
+            <KeyRound
+              size={13}
+              strokeWidth={1.85}
+              class={styles.ruleIcon ?? ""}
+              aria-hidden="true"
+            />
           </Show>
           <span class={`${styles.ruleText} ${styles.ruleTo}`}>{props.text}</span>
         </span>

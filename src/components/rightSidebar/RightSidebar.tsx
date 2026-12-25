@@ -101,7 +101,7 @@ interface RightSidebarProps {
   draftTarget?: DraftTarget | null;
   docked?: boolean | undefined;
   held?: boolean;
-  class: string;
+  class: string | undefined;
   onOpenSubagent: (
     subagentId: string,
     returnFocusEl?: HTMLElement | null,
@@ -180,7 +180,7 @@ function NavRow(props: NavRowProps) {
           component={props.icon}
           size={14}
           strokeWidth={1.85}
-          class={styles.gitIcon}
+          class={styles.gitIcon ?? ""}
           aria-hidden="true"
         />
         <span class={styles.gitLabel}>{props.label}</span>
@@ -525,7 +525,7 @@ export function RightSidebar(props: RightSidebarProps) {
                         <ExternalLink
                           size={13}
                           strokeWidth={1.85}
-                          class={styles.navArrow}
+                          class={styles.navArrow ?? ""}
                           aria-hidden="true"
                         />
                       </a>
@@ -568,7 +568,7 @@ export function RightSidebar(props: RightSidebarProps) {
                     <ChevronRight
                       size={13}
                       strokeWidth={1.85}
-                      class={styles.navArrow}
+                      class={styles.navArrow ?? ""}
                       aria-hidden="true"
                     />
                   }

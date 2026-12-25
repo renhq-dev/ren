@@ -22,7 +22,7 @@ import { MessageCard } from "./MessageCard";
 import styles from "./TimelineRow.module.css";
 import { TurnFooter } from "./TurnFooter";
 
-const THREAD_MESSAGE_TONES: Partial<Record<ThreadMessage["event"], string>> = {
+const THREAD_MESSAGE_TONES: Partial<Record<ThreadMessage["event"], string | undefined>> = {
   errored: styles.threadMessageVerbDanger,
   needs_input: styles.threadMessageVerbWarn,
 };

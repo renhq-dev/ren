@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import {
   resetRegisteredAlternateAccounts,
   setRegisteredAlternateAccounts,
@@ -164,18 +165,20 @@ describe("GeneralSettings contract", () => {
     const group = s.container.querySelector('[role="radiogroup"][aria-label="Surface"]')!;
     const radios = [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
     expect(radios.map((el) => el.textContent?.trim())).toEqual(["Slate", "Black"]);
-    expect(radios[0].getAttribute("aria-checked")).toBe("true");
-    expect(radios[1].getAttribute("aria-checked")).toBe("false");
+    const slateRadio = must(radios[0], "Slate radio");
+    const blackRadio = must(radios[1], "Black radio");
+    expect(slateRadio.getAttribute("aria-checked")).toBe("true");
+    expect(blackRadio.getAttribute("aria-checked")).toBe("false");
 
-    radios[1].click();
+    blackRadio.click();
     expect(surface()).toBe("amoled");
     expect(document.documentElement.dataset.surface).toBe("amoled");
-    expect(radios[1].getAttribute("aria-checked")).toBe("true");
+    expect(blackRadio.getAttribute("aria-checked")).toBe("true");
 
-    radios[0].click();
+    slateRadio.click();
     expect(surface()).toBe("slate");
     expect(document.documentElement.dataset.surface).toBeUndefined();
-    expect(radios[0].getAttribute("aria-checked")).toBe("true");
+    expect(slateRadio.getAttribute("aria-checked")).toBe("true");
     unbind();
   });
 

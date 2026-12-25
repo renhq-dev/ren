@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { Tabs } from "./Tabs";
 
 const ITEMS = [
@@ -66,20 +67,22 @@ describe("Tabs control grammar", () => {
       document.activeElement!.dispatchEvent(
         new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
       );
-    radios[1].focus();
+    const radio1 = must(radios[1], "radio 1");
+    const radio2 = must(radios[2], "radio 2");
+    radio1.focus();
     press("ArrowRight");
-    expect(document.activeElement).toBe(radios[2]);
+    expect(document.activeElement).toBe(radio2);
     expect(radios.map((radio) => radio.tabIndex)).toEqual([-1, -1, 0]);
-    radios[2].click();
+    radio2.click();
     expect(onChange).not.toHaveBeenCalled();
     press("ArrowLeft");
-    expect(document.activeElement).toBe(radios[1]);
+    expect(document.activeElement).toBe(radio1);
     expect(onChange).not.toHaveBeenCalled();
     expect(radios.map((radio) => radio.tabIndex)).toEqual([-1, 0, -1]);
     press("ArrowRight");
-    radios[2].blur();
+    radio2.blur();
     expect(radios.map((radio) => radio.tabIndex)).toEqual([-1, 0, -1]);
-    radios[1].focus();
+    radio1.focus();
     press("Home");
     expect(onChange.mock.calls).toEqual([["a"]]);
   });
@@ -93,7 +96,7 @@ describe("Tabs control grammar", () => {
       <Tabs variant="rail" items={items()} value="b" aria-label="Pick" onChange={() => {}} />
     ));
     const stops = () => [...host.querySelectorAll("button")].map((radio) => radio.tabIndex);
-    host.querySelectorAll("button")[2].focus();
+    must(host.querySelectorAll("button")[2], "third radio").focus();
     expect(stops()).toEqual([-1, -1, 0]);
     host.addEventListener("focusout", (e) => e.stopImmediatePropagation(), true);
     setItems([...ITEMS]);
@@ -123,10 +126,11 @@ describe("Tabs control grammar", () => {
       <Tabs variant="underline" items={ITEMS} value="a" aria-label="View" onChange={onChange} />
     ));
     const tabs = [...host.querySelectorAll("button")];
-    tabs[0].focus();
+    const firstTab = must(tabs[0], "first tab");
+    firstTab.focus();
     const ev = new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true });
     Object.defineProperty(ev, "keyCode", { value: 229 });
-    tabs[0].dispatchEvent(ev);
+    firstTab.dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(false);
     expect(onChange).not.toHaveBeenCalled();
   });

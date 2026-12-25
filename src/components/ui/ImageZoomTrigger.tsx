@@ -4,7 +4,7 @@ import { imageZoomLabel } from "../../lib/media/lightboxGallery";
 interface ImageZoomTriggerProps {
   active?: boolean;
   alt?: string | null;
-  class?: string;
+  class?: string | undefined;
   children: JSX.Element;
 }
 

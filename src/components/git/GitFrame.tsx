@@ -40,8 +40,10 @@ function GitNav(props: {
       "radiogroup",
     );
     if (next === null) return;
+    const nextItem = items[next];
+    if (!nextItem) return;
     e.preventDefault();
-    const key = items[next].id;
+    const key = nextItem.id;
     props.onSelect(key);
     navEl?.querySelector<HTMLElement>(`[data-git-view="${key}"]`)?.focus({ preventScroll: true });
   };
@@ -68,7 +70,7 @@ function GitNav(props: {
               id={props.tabId(item().id)}
               aria-controls={active() ? props.panelId : undefined}
               class={split.railRow}
-              classList={{ [split.railRowActive]: active() }}
+              classList={split.railRowActive ? { [split.railRowActive]: active() } : undefined}
               aria-selected={active()}
               tabIndex={active() ? 0 : -1}
               data-git-view={item().id}

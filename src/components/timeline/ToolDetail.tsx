@@ -55,7 +55,7 @@ export function ToolDetail(props: ToolDetailProps) {
   const keyed = createMemo(() => {
     const list = slots();
     const keys = toolSectionKeys(list);
-    return list.map((section, i) => ({ key: keys[i], section }));
+    return list.map((section, i) => ({ key: keys[i] ?? `${section.kind}:${i}`, section }));
   });
 
   onMount(() => {

@@ -74,7 +74,7 @@ function ViewRadioOption(props: {
     >
       <PickerOptionText label={props.label} description={props.description} />
       <Show when={selected()}>
-        <Check size={16} strokeWidth={2} class={rows.rowCheck} aria-hidden="true" />
+        <Check size={16} strokeWidth={2} class={rows.rowCheck ?? ""} aria-hidden="true" />
       </Show>
     </BaseButton>
   );
@@ -126,7 +126,7 @@ function DiffViewPicker(props: {
 
 export function DiffViewButton(props: {
   variant: "section" | "header";
-  class?: string;
+  class?: string | undefined;
   resetKey?: unknown;
 }) {
   const [open, setOpen] = createKeyedSignal(
@@ -261,16 +261,21 @@ export function railKeyDown(e: KeyboardEvent, container: HTMLElement, keys: Rail
     back: !!keys.back,
   });
   if (!intent) return;
-  e.preventDefault();
   if (intent.kind === "back") {
+    e.preventDefault();
     keys.back?.();
     return;
   }
   if (intent.kind === "drill") {
-    items[current].click();
+    const item = items[current];
+    if (!item) return;
+    e.preventDefault();
+    item.click();
     return;
   }
   const target = items[intent.index];
+  if (!target) return;
+  e.preventDefault();
   target.focus({ preventScroll: true });
   scrollRowIntoView(container, target, "auto");
   if (!keys.follow || target.getAttribute("aria-selected") === "true") return;
@@ -436,7 +441,12 @@ export function RailRow(props: {
         <span class={styles.rowEnd}>{end()}</span>
       </Show>
       <Show when={props.drill}>
-        <ChevronRight size={14} strokeWidth={1.85} class={styles.rowChevron} aria-hidden="true" />
+        <ChevronRight
+          size={14}
+          strokeWidth={1.85}
+          class={styles.rowChevron ?? ""}
+          aria-hidden="true"
+        />
       </Show>
     </button>
   );

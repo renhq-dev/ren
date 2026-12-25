@@ -33,8 +33,10 @@ export function splitMiddleText(text: string): { start: string; end: string } {
 
   const widths = graphemes.map(graphemeWidth);
   const suffixWidth = Array.from({ length: len + 1 }, () => 0);
-  for (let i = len - 1; i >= 0; i--) suffixWidth[i] = suffixWidth[i + 1] + widths[i];
-  const totalWidth = suffixWidth[0];
+  for (let i = len - 1; i >= 0; i--) {
+    suffixWidth[i] = (suffixWidth[i + 1] ?? 0) + (widths[i] ?? 0);
+  }
+  const totalWidth = suffixWidth[0] ?? 0;
   const maxShare = Math.floor(totalWidth * 0.45);
   if (maxShare < 2) return { start: text, end: "" };
 
@@ -46,7 +48,7 @@ export function splitMiddleText(text: string): { start: string; end: string } {
     }
   }
   if (lastSlash > 0) {
-    const leafWidth = suffixWidth[lastSlash];
+    const leafWidth = suffixWidth[lastSlash] ?? 0;
     if (leafWidth >= 2 && leafWidth <= Math.min(PATH_LEAF_MAX_WIDTH, maxShare)) {
       return {
         start: graphemes.slice(0, lastSlash).join(""),
@@ -58,10 +60,11 @@ export function splitMiddleText(text: string): { start: string; end: string } {
   const maxTail = Math.min(TAIL_MAX_WIDTH, maxShare);
   const minTail = Math.min(totalWidth >= 20 ? TAIL_LONG_MIN_WIDTH : TAIL_MIN_WIDTH, maxTail);
   for (let i = len - 1; i > 0; i--) {
-    const w = suffixWidth[i];
+    const w = suffixWidth[i] ?? 0;
     if (w < minTail) continue;
     if (w > maxTail) break;
-    if (SEPARATORS.has(graphemes[i])) {
+    const grapheme = graphemes[i];
+    if (grapheme !== undefined && SEPARATORS.has(grapheme)) {
       return {
         start: graphemes.slice(0, i).join(""),
         end: graphemes.slice(i).join(""),
@@ -71,7 +74,7 @@ export function splitMiddleText(text: string): { start: string; end: string } {
 
   const targetTail = Math.min(FALLBACK_TAIL_WIDTH, maxShare);
   let cut = len - 1;
-  while (cut > 1 && suffixWidth[cut - 1] <= targetTail) cut--;
+  while (cut > 1 && (suffixWidth[cut - 1] ?? 0) <= targetTail) cut--;
   return {
     start: graphemes.slice(0, cut).join(""),
     end: graphemes.slice(cut).join(""),
@@ -84,7 +87,7 @@ export interface MiddleTruncateProps extends Omit<
 > {
   text: string;
   tooltip?: boolean;
-  class?: string;
+  class?: string | undefined;
 }
 
 export function MiddleTruncate(props: MiddleTruncateProps) {

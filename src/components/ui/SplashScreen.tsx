@@ -51,8 +51,8 @@ interface SplashErrorCardProps {
   command?: string | null | undefined;
   hint?: string | null | undefined;
   retrying?: boolean | undefined;
-  class?: string;
-  bodyClass?: string;
+  class?: string | undefined;
+  bodyClass?: string | undefined;
   bodyRef?: (el: HTMLDivElement) => void;
   onRetry: () => void;
 }

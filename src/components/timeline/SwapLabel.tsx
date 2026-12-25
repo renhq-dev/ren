@@ -14,9 +14,9 @@ export function createSwapLabelTwin(): SwapLabelTwin {
 interface SwapLabelProps {
   text: string;
   resetKey?: unknown;
-  class: string;
-  textClass: string;
-  outClass: string;
+  class: string | undefined;
+  textClass: string | undefined;
+  outClass: string | undefined;
   twin?: SwapLabelTwin;
   mirror?: boolean;
   overflowTooltip?: boolean;
@@ -82,9 +82,9 @@ export function SwapLabel(props: SwapLabelProps) {
 interface SwapContentProps<T> {
   value: T;
   equals?: (a: T, b: T) => boolean;
-  class: string;
-  currentClass: string;
-  outClass: string;
+  class: string | undefined;
+  currentClass: string | undefined;
+  outClass: string | undefined;
   children: (value: Accessor<T>, exiting: boolean) => JSX.Element;
 }
 

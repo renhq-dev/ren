@@ -17,7 +17,7 @@ export interface RightSidebarContentProps {
   sameWorktreeThreads: readonly SidebarNode[];
   docked?: boolean;
   showEmpty?: boolean;
-  class: string;
+  class: string | undefined;
   onOpenSubagent: (
     subagentId: string,
     returnFocusEl?: HTMLElement | null,

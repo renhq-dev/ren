@@ -163,7 +163,7 @@ export function QueueBar(props: QueueBarProps) {
     connState: () => props.connState,
     locked: () => Boolean(props.locked),
     queue: () => props.queue,
-    ghostClass: styles.ghost,
+    ghostClass: styles.ghost ?? "",
   });
 
   useArmAnnouncement(
@@ -309,7 +309,7 @@ export function QueueBar(props: QueueBarProps) {
                         <Clock
                           size={13}
                           strokeWidth={1.85}
-                          class={styles.cueIcon}
+                          class={styles.cueIcon ?? ""}
                           aria-hidden="true"
                         />
                         <span class={styles.cue}>{queueCue(item())}</span>
@@ -409,7 +409,7 @@ export function QueueBar(props: QueueBarProps) {
                                           size={9}
                                           fill="currentColor"
                                           strokeWidth={0}
-                                          class={styles.videoThumbIcon}
+                                          class={styles.videoThumbIcon ?? ""}
                                         />
                                       </span>
                                     ) : undefined,
@@ -601,7 +601,12 @@ export function QueueBar(props: QueueBarProps) {
                 }}
               >
                 <span class={rows.rowLeft}>
-                  <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon} aria-hidden="true" />
+                  <Pencil
+                    size={15}
+                    strokeWidth={1.85}
+                    class={rows.rowIcon ?? ""}
+                    aria-hidden="true"
+                  />
                   <span class={rows.rowLabel}>Edit</span>
                 </span>
               </BaseButton>
@@ -622,7 +627,7 @@ export function QueueBar(props: QueueBarProps) {
                   <X
                     size={15}
                     strokeWidth={1.85}
-                    class={confirming() ? "" : rows.rowIcon}
+                    class={(confirming() ? "" : rows.rowIcon) ?? ""}
                     aria-hidden="true"
                   />
                   <span class={rows.rowLabel}>{confirming() ? "Confirm remove" : "Remove"}</span>

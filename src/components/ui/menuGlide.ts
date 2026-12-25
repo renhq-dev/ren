@@ -12,8 +12,8 @@ export function attachMenuGlide(
 ): HoverGlideHandle {
   return attachHoverGlide(list, {
     rows: `.${rows.row}:not(:disabled, [aria-disabled="true"]), .${collapse.toggle}`,
-    isSelected: (row) => row.classList.contains(rows.rowActive),
-    isDanger: (row) => row.classList.contains(rows.rowDanger),
+    isSelected: (row) => Boolean(rows.rowActive && row.classList.contains(rows.rowActive)),
+    isDanger: (row) => Boolean(rows.rowDanger && row.classList.contains(rows.rowDanger)),
     ...options,
   });
 }

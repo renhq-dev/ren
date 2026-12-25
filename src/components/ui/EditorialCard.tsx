@@ -174,7 +174,7 @@ export function EditorialPoints(props: { points: readonly EditorialPoint[] }) {
                   component={icon()}
                   size={16}
                   strokeWidth={1.85}
-                  class={styles.pointIcon}
+                  class={styles.pointIcon ?? ""}
                   aria-hidden="true"
                 />
               )}
@@ -233,7 +233,7 @@ export function EditorialSteps(props: {
 
 export function EditorialList(props: {
   ref?: (el: HTMLDivElement) => void;
-  class?: string;
+  class?: string | undefined;
   children: JSX.Element;
 }) {
   return (

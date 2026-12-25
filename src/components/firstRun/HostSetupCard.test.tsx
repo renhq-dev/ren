@@ -51,9 +51,9 @@ describe("HostSetupCard", () => {
     setSteps([harness, { id: "project", done: true }, { id: "remote-access", done: false }]);
     expect(root.textContent).toContain("2 of 3");
     const [dismiss, remote] = root.querySelectorAll("button");
-    remote.click();
+    remote?.click();
     expect(onOpen).toHaveBeenCalledWith("remote-access", remote);
-    dismiss.click();
+    dismiss?.click();
     expect(onDismiss).toHaveBeenCalledOnce();
 
     setSteps([harness, { id: "project", done: true }, { id: "remote-access", done: true }]);

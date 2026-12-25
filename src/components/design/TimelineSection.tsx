@@ -399,12 +399,15 @@ export function TimelineSection() {
     const count = queueCount();
     const start = queueStart();
     const rounds = queueRounds();
-    return Array.from({ length: count }, (_, offset) => {
+    const out: ReturnType<typeof queueItems> = [];
+    for (let offset = 0; offset < count; offset++) {
       const slot = (start + offset) % total;
       const item = base[slot];
-      const round = rounds[slot] + Math.floor((start + offset) / total);
-      return { ...item, id: `${item.id}-${round}` };
-    });
+      if (!item) continue;
+      const round = (rounds[slot] ?? 0) + Math.floor((start + offset) / total);
+      out.push({ ...item, id: `${item.id}-${round}` });
+    }
+    return out;
   });
   const showQueue = (value: string) => {
     const count = Number(value);

@@ -61,16 +61,16 @@ describe("HarnessFields", () => {
     const harnessId = mount(HARNESSES, "claude-work");
     expect(checked("schedule-account")).toBe("Work");
     const [claude] = radios("schedule-harness-label");
-    claude.focus();
-    claude.dispatchEvent(
+    claude?.focus();
+    claude?.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
     );
     expect(harnessId()).toBe("codex");
     expect(document.activeElement).toBe(radios("schedule-harness-label")[1]);
     expect(group("schedule-account")).toBeNull();
-    radios("schedule-harness-label")[0].click();
+    radios("schedule-harness-label")[0]?.click();
     expect(harnessId()).toBe("claude");
-    radios("schedule-account")[1].click();
+    radios("schedule-account")[1]?.click();
     expect(harnessId()).toBe("claude-work");
   });
 
@@ -84,7 +84,7 @@ describe("HarnessFields", () => {
   it("falls back to a labelled select while the catalog is empty", () => {
     mount([], "", "Choose a harness");
     const select = document.querySelector<HTMLButtonElement>("#schedule-harness")!;
-    expect(select.labels[0].textContent?.trim()).toBe("Harness");
+    expect(select.labels[0]?.textContent?.trim()).toBe("Harness");
     expect(select.getAttribute("aria-invalid")).toBe("true");
   });
 });

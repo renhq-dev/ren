@@ -279,7 +279,7 @@ function HarnessDetail(props: HarnessDetailProps) {
                       <ExternalLink
                         size={14}
                         strokeWidth={1.85}
-                        class={list.chevron}
+                        class={list.chevron ?? ""}
                         aria-hidden="true"
                       />
                     </a>
@@ -317,7 +317,7 @@ function HarnessDetail(props: HarnessDetailProps) {
                       <ArrowUpRight
                         size={14}
                         strokeWidth={1.85}
-                        class={list.chevron}
+                        class={list.chevron ?? ""}
                         aria-hidden="true"
                       />
                     </BaseButton>

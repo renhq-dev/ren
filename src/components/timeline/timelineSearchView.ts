@@ -134,7 +134,10 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
         const ranges = pattern && row ? findRowRanges(row, pattern) : [];
         return {
           count: ranges.length,
-          scrollTo: (occurrence) => scrollToRange(ranges[occurrence]),
+          scrollTo: (occurrence) => {
+            const range = ranges[occurrence];
+            if (range) scrollToRange(range);
+          },
         };
       },
       stopScroll: () => anchor.cancelReveal(),

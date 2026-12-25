@@ -5,7 +5,7 @@ import styles from "./Shimmer.module.css";
 interface ShimmerProps {
   active: boolean;
   primed?: boolean;
-  class?: string;
+  class?: string | undefined;
   delay?: string;
   children: (copy: boolean) => JSX.Element;
 }

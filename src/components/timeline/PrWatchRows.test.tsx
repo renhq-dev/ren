@@ -7,6 +7,7 @@ import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import { prWakeEvent } from "../../test/prWakeEvent";
 import PrTimelineRow, { QueuedPrWake } from "./PrWatchRows";
+import { must } from "../../test/assert";
 import { TimelineRow } from "./TimelineRow";
 
 let dispose: (() => void) | null = null;
@@ -91,14 +92,15 @@ describe("PR wake cards", () => {
       "#3 Add ready markeris ready to merge",
     ]);
     expect(document.querySelectorAll("[data-timeline-key]")).toHaveLength(1);
-    const link = cards()[0].querySelector("a[href]") as HTMLAnchorElement;
+    const firstCard = must(cards()[0], "first card");
+    const link = firstCard.querySelector("a[href]") as HTMLAnchorElement;
     expect(link.getAttribute("href")).toBe("https://github.com/acme/app/pull/12");
     expect(link.getAttribute("target")).toBe("_blank");
-    expect(cards()[0].querySelector("[class*='threadMessageVerbDanger']")?.textContent).toBe(
+    expect(firstCard.querySelector("[class*='threadMessageVerbDanger']")?.textContent).toBe(
       "failed a check",
     );
-    expect(cards()[1].querySelector("[class*='threadMessageVerbDanger']")).toBeNull();
-    expect(cards()[0].querySelector("[class*='threadMessagePreview']")?.textContent).toBe(
+    expect(cards()[1]?.querySelector("[class*='threadMessageVerbDanger']")).toBeNull();
+    expect(firstCard.querySelector("[class*='threadMessagePreview']")?.textContent).toBe(
       "test failed, 1 running",
     );
     expect(document.body.textContent).not.toContain("PR watch pw_a");
@@ -126,7 +128,9 @@ describe("PR wake cards", () => {
       ),
     );
     expect(cards().map((card) => card.getAttribute("data-expandable"))).toEqual(["true", null]);
-    const toggle = cards()[0].querySelector("button[aria-expanded]") as HTMLButtonElement;
+    const toggle = must(cards()[0], "first card").querySelector(
+      "button[aria-expanded]",
+    ) as HTMLButtonElement;
     expect(toggle.getAttribute("aria-label")).toBe("Show details for #4 Rename");
     toggle.click();
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
@@ -151,7 +155,7 @@ describe("PR wake cards", () => {
         ]),
       ),
     );
-    const card = cards()[0];
+    const card = must(cards()[0], "first card");
     expect(card.querySelector("[class*='threadMessagePreview']")?.textContent).toBe(
       "test failed, 2 running, conflicts",
     );
@@ -170,7 +174,7 @@ describe("PR wake cards", () => {
   it("falls back to a watch update card, never a You bubble, when the wake isn't known", () => {
     mount(wakeItem, null, arrivalMotion(wakeItem));
     expect(heads()).toEqual(["#12watch update"]);
-    expect(cards()[0].getAttribute("data-arrive")).toBe("settle");
+    expect(cards()[0]?.getAttribute("data-arrive")).toBe("settle");
     expect(document.querySelector("[class*='userBubble']")).toBeNull();
   });
 
@@ -193,7 +197,7 @@ describe("PR wake cards", () => {
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(cards()).toHaveLength(1);
-    expect(cards()[0].getAttribute("data-arrive")).toBe("settle");
+    expect(cards()[0]?.getAttribute("data-arrive")).toBe("settle");
   });
 });
 

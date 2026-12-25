@@ -725,7 +725,7 @@ export function Composer(props: ComposerProps) {
               </div>
               <Show when={fileDrop.active()}>
                 <div class={styles.dropOverlay}>
-                  <Upload size={16} strokeWidth={1.85} class={styles.dropIcon} />
+                  <Upload size={16} strokeWidth={1.85} class={styles.dropIcon ?? ""} />
                   <span>Drop files or images to attach</span>
                 </div>
               </Show>

@@ -10,7 +10,7 @@ export function UsageSourceIcon(props: {
   icon: string | null | undefined;
   size: number;
   monochrome?: boolean;
-  class?: string;
+  class?: string | undefined;
 }) {
   const customSvg = createMemo(() =>
     props.brand === "generic" ? sanitizeIconSvg(props.icon) : null,

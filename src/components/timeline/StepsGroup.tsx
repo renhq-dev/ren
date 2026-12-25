@@ -115,7 +115,7 @@ const STEP_ICONS: Record<StepIconKind, StepGlyph> = {
   mcp: Plug,
 };
 
-function StepSwap(props: { text: string; stepKey: string; class: string }) {
+function StepSwap(props: { text: string; stepKey: string; class: string | undefined }) {
   return (
     <SwapLabel
       text={props.text}
@@ -609,6 +609,7 @@ export function StepsGroup(props: StepsGroupProps) {
     if (e.target === e.currentTarget) setArriving(null);
   };
   const isSingle = () => props.items.length === 1;
+  const singleItem = createMemo(() => (isSingle() ? props.items[0] : undefined));
   const open = createMemo(() => isStepsGroupOpen(props.items.length, Boolean(props.open)));
   const paused = createMemo(() => Boolean(props.paused));
   const active = createMemo(() => Boolean(props.active));
@@ -671,7 +672,7 @@ export function StepsGroup(props: StepsGroupProps) {
         onAnimationCancel={settle}
       >
         <Show
-          when={isSingle()}
+          when={singleItem()}
           fallback={
             <>
               <StepsGroupHeaderRow
@@ -703,25 +704,27 @@ export function StepsGroup(props: StepsGroupProps) {
             </>
           }
         >
-          <StepRow
-            item={() => props.items[0]}
-            imagesByCall={imagesByCall}
-            hostId={props.hostId}
-            readFile={props.readFile}
-            connected={props.connected}
-            cwd={props.cwd}
-            threadNames={props.threadNames}
-            prWatches={props.prWatches}
-            subagentOpener={props.subagentOpener}
-            subagentModel={props.subagentModel}
-            paused={paused()}
-            open={open()}
-            standalone
-            onCleanupFocused={() => {
-              restoreFocusOnGrow = true;
-            }}
-            onToggle={() => props.onToggle()}
-          />
+          {(item) => (
+            <StepRow
+              item={item}
+              imagesByCall={imagesByCall}
+              hostId={props.hostId}
+              readFile={props.readFile}
+              connected={props.connected}
+              cwd={props.cwd}
+              threadNames={props.threadNames}
+              prWatches={props.prWatches}
+              subagentOpener={props.subagentOpener}
+              subagentModel={props.subagentModel}
+              paused={paused()}
+              open={open()}
+              standalone
+              onCleanupFocused={() => {
+                restoreFocusOnGrow = true;
+              }}
+              onToggle={() => props.onToggle()}
+            />
+          )}
         </Show>
       </div>
     </Show>

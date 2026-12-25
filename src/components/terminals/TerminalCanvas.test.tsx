@@ -156,6 +156,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     );
 
     const observer = observers[0];
+    if (!observer) throw new Error("expected resize observer");
     observer.callback([], {} as ResizeObserver);
     frames.flush();
     expect(fitMock).toHaveBeenCalledTimes(1);

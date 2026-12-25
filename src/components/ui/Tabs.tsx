@@ -45,7 +45,7 @@ interface TabsProps<T extends string> {
   stretch?: boolean;
   scrollable?: boolean;
   disabled?: boolean | undefined;
-  class?: string;
+  class?: string | undefined;
   "aria-label"?: string | undefined;
   "aria-labelledby"?: string;
   "aria-describedby"?: string | undefined;
@@ -165,8 +165,9 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
     const current = focused >= 0 ? focused : items.findIndex((item) => item.id === props.value);
     const next = resolveTabKey(e.key, items.map(reachable), current, role());
     if (next === null) return;
-    e.preventDefault();
     const target = items[next];
+    if (!target) return;
+    e.preventDefault();
     if (!enabled(target)) {
       buttons.get(target.id)?.focus();
       return;

@@ -380,7 +380,7 @@ describe("FilePreviewDialog directories", () => {
 
     row("deep").click();
     await vi.waitFor(() => expect(document.body.textContent).toContain("Empty directory"));
-    crumbs()[0].click();
+    crumbs()[0]?.click();
     await vi.waitFor(() => expect(names()).toContain("shot-2.png"));
     expect([title(), crumbs().length, document.activeElement === row("raw")]).toEqual([
       "evidence",

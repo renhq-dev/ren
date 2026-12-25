@@ -93,7 +93,12 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
               <Switch>
                 <Match when={step().done}>
                   <div class={`${list.row} ${styles.done}`}>
-                    <Check size={14} strokeWidth={2} class={styles.check} aria-hidden="true" />
+                    <Check
+                      size={14}
+                      strokeWidth={2}
+                      class={styles.check ?? ""}
+                      aria-hidden="true"
+                    />
                     <span class={list.body}>
                       <span class={list.title}>{DONE_TITLES[step().id]}</span>
                     </span>
@@ -131,7 +136,12 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
                         class={list.row}
                         onClick={(e) => props.onOpen(item, e.currentTarget)}
                       >
-                        <Icon size={18} strokeWidth={2} class={list.icon} aria-hidden="true" />
+                        <Icon
+                          size={18}
+                          strokeWidth={2}
+                          class={list.icon ?? ""}
+                          aria-hidden="true"
+                        />
                         <span class={list.body}>
                           <span class={list.title}>{title}</span>
                           <span class={list.subtitle}>{detail}</span>
@@ -139,7 +149,7 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
                         <ArrowUpRight
                           size={14}
                           strokeWidth={1.85}
-                          class={list.chevron}
+                          class={list.chevron ?? ""}
                           aria-hidden="true"
                         />
                       </BaseButton>

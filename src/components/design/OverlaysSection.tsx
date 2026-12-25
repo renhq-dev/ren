@@ -185,7 +185,7 @@ function RovingMenuBody(props: {
           onClick={(e) => onPick()(item.label, isKeyboardActivation(e))}
         >
           <span class={rows.rowLeft}>
-            <item.icon size={15} strokeWidth={1.85} class={rows.rowIcon} aria-hidden="true" />
+            <item.icon size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} aria-hidden="true" />
             <span class={rows.rowLabel}>{item.label}</span>
           </span>
         </button>
@@ -222,7 +222,7 @@ function LocalViewMenu(props: {
               >
                 <PickerOptionText label={opt.label} description={opt.description} />
                 <Show when={selected()}>
-                  <Check size={16} strokeWidth={2} class={rows.rowCheck} aria-hidden="true" />
+                  <Check size={16} strokeWidth={2} class={rows.rowCheck ?? ""} aria-hidden="true" />
                 </Show>
               </button>
             );
@@ -247,7 +247,7 @@ function LocalViewMenu(props: {
               >
                 <PickerOptionText label={opt.label} description={opt.description} />
                 <Show when={selected()}>
-                  <Check size={16} strokeWidth={2} class={rows.rowCheck} aria-hidden="true" />
+                  <Check size={16} strokeWidth={2} class={rows.rowCheck ?? ""} aria-hidden="true" />
                 </Show>
               </button>
             );
@@ -262,7 +262,7 @@ function FileTreeSpecimen() {
   const [layout, setLayout] = createSignal<DiffLayoutMode>("tree");
   const [order, setOrder] = createSignal<DiffOrderMode>("smart");
   const [collapsed, setCollapsed] = createSignal<ReadonlySet<string>>(new Set());
-  const [selectedPath, setSelectedPath] = createSignal<string>(SPECIMEN_TREE_FILES[0].path);
+  const [selectedPath, setSelectedPath] = createSignal<string>(SPECIMEN_TREE_FILES[0]?.path ?? "");
   const [focusedKey, setFocusedKey] = createSignal<string | null>(null);
   const [viewOpen, setViewOpen] = createSignal(false);
   const [viewByKeyboard, setViewByKeyboard] = createSignal(false);
@@ -708,7 +708,7 @@ function MentionDemo() {
         query=""
         selectedIndex={index()}
         selectionSource={selectionSource()}
-        currentThreadId={MENTION_CANDIDATES[0].id}
+        currentThreadId={MENTION_CANDIDATES[0]?.id ?? ""}
         onHoverIndex={(next) => {
           setSelectionSource("pointer");
           setIndex(next);
@@ -1003,7 +1003,7 @@ function HoverGlideDemo() {
       onClick={() => setPicked(id)}
     >
       <span class={rows.rowLeft}>
-        <Icon size={15} strokeWidth={1.85} class={rows.rowIcon} />
+        <Icon size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
         <span class={rows.rowLabel}>{label}</span>
       </span>
     </button>
@@ -1021,7 +1021,7 @@ function HoverGlideDemo() {
         )}
         <button type="button" class={rows.row} disabled>
           <span class={rows.rowLeft}>
-            <Search size={15} strokeWidth={1.85} class={rows.rowIcon} />
+            <Search size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
             <span class={rows.rowLabel}>Unavailable</span>
           </span>
         </button>
@@ -1331,7 +1331,7 @@ export function OverlaysSection() {
               class={s.panel}
             >
               <DialogHeader
-                title={trailTitle()}
+                title={trailTitle() ?? ""}
                 trail={trail()}
                 closeLabel="Close settings"
                 onClose={() => {}}

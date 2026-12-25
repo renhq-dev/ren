@@ -5,6 +5,7 @@ import { MENU_ITEM_FIRST, SELECTED_OPTION_FIRST } from "../../lib/interaction/me
 import { bindOverlay } from "../../lib/interaction/overlay";
 import type { Place } from "../../lib/interaction/placement";
 import { Popover, type VirtualAnchor } from "./Popover";
+import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
 
 let dispose: (() => void) | null = null;
@@ -111,6 +112,7 @@ function mount(initialFocus?: readonly string[]) {
     document.body,
   );
   const opts = () => [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+  const opt = (index: number) => must(opts()[index], `option[${index}]`);
   const tab = (shiftKey = false) => {
     const e = new KeyboardEvent("keydown", {
       key: "Tab",
@@ -121,7 +123,7 @@ function mount(initialFocus?: readonly string[]) {
     document.activeElement!.dispatchEvent(e);
     return e;
   };
-  return { open, setOpen, trigger, opts, tab };
+  return { open, setOpen, trigger, opts, opt, tab };
 }
 
 describe("Popover contract", () => {
@@ -130,28 +132,28 @@ describe("Popover contract", () => {
     m.trigger.focus();
     m.setOpen(true);
     await frame();
-    expect(document.activeElement).toBe(m.opts()[1]);
+    expect(document.activeElement).toBe(m.opt(1));
 
     const after = [...document.querySelectorAll("button")].find((b) => b.textContent === "After")!;
-    m.opts()[2].focus();
+    m.opt(2).focus();
     expect(m.tab().defaultPrevented).toBe(true);
     expect(m.open()).toBe(false);
     expect(document.activeElement).toBe(after);
 
     m.setOpen(true);
-    m.opts()[0].focus();
+    m.opt(0).focus();
     expect(m.tab(true).defaultPrevented).toBe(true);
     expect(m.open()).toBe(false);
     expect(document.activeElement).toBe(m.trigger);
 
     m.setOpen(true);
-    m.opts()[2].focus();
-    m.opts()[2].click();
+    m.opt(2).focus();
+    m.opt(2).click();
     await exit();
     expect(document.activeElement).toBe(m.trigger);
 
     m.setOpen(true);
-    m.opts()[0].focus();
+    m.opt(0).focus();
     after.focus();
     expect(m.open()).toBe(false);
     expect(document.activeElement).toBe(after);
@@ -162,7 +164,7 @@ describe("Popover contract", () => {
     const after = [...document.querySelectorAll("button")].find((b) => b.textContent === "After")!;
     m.setOpen(true);
     await frame();
-    const opt = m.opts()[0];
+    const opt = m.opt(0);
     opt.focus();
     opt.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     opt.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: after }));
@@ -182,7 +184,7 @@ describe("Popover contract", () => {
 
     m.setOpen(true);
     await frame();
-    m.opts()[0].focus();
+    m.opt(0).focus();
     after.focus();
     expect(m.open()).toBe(false);
   });
@@ -307,7 +309,7 @@ describe("Popover contract", () => {
   it("yields focus to a modal opened from inside, tracks virtual anchor moves, and stays inside modals on Tab", async () => {
     const m = mount();
     m.setOpen(true);
-    m.opts()[0].focus();
+    m.opt(0).focus();
     const panel = document.createElement("div");
     panel.tabIndex = -1;
     document.body.append(panel);
@@ -394,7 +396,7 @@ describe("Popover contract", () => {
         const m = mount();
         m.trigger.focus();
         m.setOpen(true);
-        m.opts()[1].focus();
+        m.opt(1).focus();
         document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
         expect(document.querySelector("[data-popover]")).toBeNull();
         expect(document.activeElement).toBe(document.body);
@@ -418,8 +420,8 @@ describe("Popover contract", () => {
       const pop = () => document.querySelector<HTMLElement>("[data-popover]");
       expect(pop()).not.toBeNull();
       for (const a of anims.splice(0)) a.finish();
-      m.opts()[1].focus();
-      expect(document.activeElement).toBe(m.opts()[1]);
+      m.opt(1).focus();
+      expect(document.activeElement).toBe(m.opt(1));
 
       anims.length = 0;
       m.setOpen(false);
@@ -429,7 +431,7 @@ describe("Popover contract", () => {
       expect(document.activeElement).toBe(document.body);
       expect(anims.length).toBeGreaterThan(0);
 
-      m.opts()[0].focus();
+      m.opt(0).focus();
       expect(pop()!.contains(document.activeElement)).toBe(false);
 
       for (const a of anims.splice(0)) a.finish();
@@ -439,7 +441,7 @@ describe("Popover contract", () => {
       anims.length = 0;
       m.setOpen(true);
       for (const a of anims.splice(0)) a.finish();
-      m.opts()[1].focus();
+      m.opt(1).focus();
       anims.length = 0;
       m.setOpen(false);
       expect(document.activeElement).toBe(document.body);
@@ -469,7 +471,7 @@ describe("Popover contract", () => {
 
       m.setOpen(true);
       for (const a of anims.splice(0)) a.finish();
-      m.opts()[2].focus();
+      m.opt(2).focus();
       anims.length = 0;
       const forwardFromLast = m.tab(false);
       expect(forwardFromLast.defaultPrevented).toBe(true);
@@ -496,12 +498,12 @@ describe("Popover contract", () => {
       const openWithFocus = (index: number) => {
         m.setOpen(true);
         settle();
-        m.opts()[index].focus();
+        m.opt(index).focus();
       };
 
       m.trigger.focus();
       openWithFocus(1);
-      m.opts()[1].click();
+      m.opt(1).click();
       expect(m.open()).toBe(false);
       await frame();
       expect(pop()?.getAttribute("data-popover-exiting")).toBe("true");
@@ -548,9 +550,9 @@ describe("Popover contract", () => {
       m.trigger.focus();
       m.setOpen(true);
       settle();
-      m.opts()[1].focus();
+      m.opt(1).focus();
 
-      m.opts()[1].click();
+      m.opt(1).click();
       expect(m.open()).toBe(false);
       await Promise.resolve();
       expect(document.activeElement).toBe(m.trigger);

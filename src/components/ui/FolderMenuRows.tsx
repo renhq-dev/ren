@@ -39,7 +39,7 @@ export function FolderMenuRows(props: FolderMenuRowsProps) {
           <span class={rows.rowLabel}>{label()}</span>
         </span>
         <Show when={chosen()}>
-          <Check size={16} strokeWidth={2} class={rows.rowCheck} />
+          <Check size={16} strokeWidth={2} class={rows.rowCheck ?? ""} />
         </Show>
       </button>
     );
@@ -51,7 +51,7 @@ export function FolderMenuRows(props: FolderMenuRowsProps) {
         null,
         () => "Inbox",
         () => (
-          <Inbox size={15} strokeWidth={1.85} class={rows.rowIcon} />
+          <Inbox size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
         ),
       )}
       <Keyed each={props.folders} by={(f) => f.id}>
@@ -66,7 +66,7 @@ export function FolderMenuRows(props: FolderMenuRowsProps) {
       <div class={rows.divider} role="separator" />
       <button type="button" role="menuitem" class={rows.row} onClick={() => props.onNewFolder()}>
         <span class={rows.rowLeft}>
-          <FolderPlus size={15} strokeWidth={1.85} class={rows.rowIcon} />
+          <FolderPlus size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
           <span class={rows.rowLabel}>New folder…</span>
         </span>
       </button>

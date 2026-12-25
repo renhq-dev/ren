@@ -35,8 +35,11 @@ describe("haptics in shared controls", () => {
     vi.unstubAllGlobals();
   });
 
-  const tap = (selector: string, index = 0) =>
-    root.querySelectorAll<HTMLElement>(selector)[index].click();
+  const tap = (selector: string, index = 0) => {
+    const el = root.querySelectorAll<HTMLElement>(selector)[index];
+    if (!el) throw new Error(`Expected element ${selector}[${index}]`);
+    el.click();
+  };
 
   it("ticks once when a value changes, and not when it stays the same", () => {
     dispose = render(() => {

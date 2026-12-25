@@ -268,7 +268,8 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
       (options) => {
         if (!open()) return;
         const current = active();
-        if (current >= 0 && current < options.length && !options[current].disabled) return;
+        const currentOption = options[current];
+        if (currentOption && !currentOption.disabled) return;
         setActive(initialSelectActive(options, props.value));
       },
       { defer: true },
@@ -284,7 +285,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
         setActive(next);
         if (!listEl) return;
         listEl.scrollTop = 0;
-        if (next >= 0 && visible()[next].value === props.value) reveal(next, true);
+        if (next >= 0 && visible()[next]?.value === props.value) reveal(next, true);
         else fadeHandle?.refresh();
       },
       { defer: true },
@@ -461,7 +462,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                               <Check
                                 size={16}
                                 strokeWidth={2}
-                                class={rows.rowCheck}
+                                class={rows.rowCheck ?? ""}
                                 aria-hidden="true"
                               />
                             </Show>

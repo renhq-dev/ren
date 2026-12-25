@@ -74,7 +74,7 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
               setHostOpen((v) => !v);
             }}
           >
-            <Server size={13} strokeWidth={1.85} class={styles.hostIcon} aria-hidden="true" />
+            <Server size={13} strokeWidth={1.85} class={styles.hostIcon ?? ""} aria-hidden="true" />
             <span class={styles.selectorLabel}>{hostPicker().label}</span>
             <DisclosureChevron down size={12} open={hostOpen()} class={styles.chev} />
           </Button>
@@ -123,13 +123,13 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
                         <Server
                           size={13}
                           strokeWidth={1.85}
-                          class={styles.hostIcon}
+                          class={styles.hostIcon ?? ""}
                           aria-hidden="true"
                         />
                         <span class={rows.rowLabel}>{opt().label}</span>
                       </span>
                       <Show when={active()}>
-                        <Check size={16} strokeWidth={2} class={styles.check} />
+                        <Check size={16} strokeWidth={2} class={styles.check ?? ""} />
                       </Show>
                     </BaseButton>
                   );

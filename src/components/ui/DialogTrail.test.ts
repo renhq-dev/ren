@@ -1,5 +1,6 @@
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import {
   bindTrailSlide,
   createDialogTrail,
@@ -187,8 +188,11 @@ describe("bindTrailSlide", () => {
     go(1, null);
     expect(animations).toHaveLength(0);
     go(2, "pointer");
-    expect(animations[0].frames[0]).toEqual({ opacity: "0", transform: "translate3d(18px, 0, 0)" });
-    expect(Number(animations[0].options.duration)).toBeLessThanOrEqual(280);
+    expect(animations[0]?.frames[0]).toEqual({
+      opacity: "0",
+      transform: "translate3d(18px, 0, 0)",
+    });
+    expect(Number(animations[0]?.options.duration)).toBeLessThanOrEqual(280);
     go(1, "keyboardClick");
     expect(animations).toHaveLength(1);
     go(0, "keydown");
@@ -196,7 +200,7 @@ describe("bindTrailSlide", () => {
     go(1, "pointer");
     expect(animations).toHaveLength(2);
     setOpen(false);
-    expect(animations[1].playState).toBe("idle");
+    expect(animations[1]?.playState).toBe("idle");
     dispose();
     expect([listeners.get("click")?.size ?? 0, listeners.get("keydown")?.size ?? 0]).toEqual([
       0, 0,
@@ -206,10 +210,10 @@ describe("bindTrailSlide", () => {
   it("reverses a slide from where it is", () => {
     const { animations, go } = setup();
     go(1);
-    animations[0].currentTime = 80;
+    must(animations[0], "first anim").currentTime = 80;
     go(0);
-    expect([animations[0].playState, animations[1].playState]).toEqual(["idle", "running"]);
-    const opacity = Number(animations[1].frames[0].opacity);
+    expect([animations[0]?.playState, animations[1]?.playState]).toEqual(["idle", "running"]);
+    const opacity = Number(animations[1]?.frames[0]?.opacity);
     expect(opacity).toBeGreaterThan(0);
     expect(opacity).toBeLessThan(1);
   });
@@ -218,10 +222,10 @@ describe("bindTrailSlide", () => {
     reduced = true;
     const { animations, go } = setup();
     go(1);
-    expect(animations[0].frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
-    expect(animations[0].options.duration).toBe(TRAIL_FADE_MS);
+    expect(animations[0]?.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+    expect(animations[0]?.options.duration).toBe(TRAIL_FADE_MS);
     liveOpacity = "0.4";
     go(0);
-    expect(animations[1].frames).toEqual([{ opacity: "0.4" }, { opacity: 1 }]);
+    expect(animations[1]?.frames).toEqual([{ opacity: "0.4" }, { opacity: 1 }]);
   });
 });

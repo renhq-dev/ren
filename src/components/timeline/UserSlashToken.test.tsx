@@ -61,7 +61,7 @@ describe("sent slash tokens in TimelineRow", () => {
       `button[data-thread-id="${THREAD.id}"]`,
     );
     expect(mention?.textContent).toBe("@Token audit");
-    expect(mention?.classList.contains(styles.slashToken)).toBe(false);
+    expect(mention?.classList.contains(styles.slashToken ?? "")).toBe(false);
 
     const userText = document.querySelector("[data-search-text]");
     expect(userText?.textContent).toBe("/review @Token audit then /my-yeet on /Users/sam/ren");
@@ -84,9 +84,9 @@ describe("sent slash tokens in TimelineRow", () => {
 
     const pills = [...document.querySelectorAll(`.${styles.slashToken}`)];
     expect(pills).toHaveLength(1);
-    expect(pills[0].className).toBe(styles.slashToken);
-    expect(pills[0].querySelector(`.${styles.slashPrefix}`)?.textContent).toBe("/");
-    expect(pills[0].textContent).toBe("/compact");
+    expect(pills[0]?.className).toBe(styles.slashToken);
+    expect(pills[0]?.querySelector(`.${styles.slashPrefix}`)?.textContent).toBe("/");
+    expect(pills[0]?.textContent).toBe("/compact");
 
     const full = findRowRanges(document.body, buildSearchPattern("/compact")!);
     expect(full.map((range) => range.toString())).toEqual(["/compact"]);

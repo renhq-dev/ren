@@ -191,7 +191,12 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
                 </span>
               )}
             </Show>
-            <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
+            <ChevronRight
+              size={15}
+              strokeWidth={1.85}
+              class={list.chevron ?? ""}
+              aria-hidden="true"
+            />
           </BaseButton>
         )}
       </Show>

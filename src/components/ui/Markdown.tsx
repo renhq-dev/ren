@@ -55,7 +55,9 @@ interface MarkdownProps {
 
 const FADE_ATTRS = new Set(["style", "data-scroll-fade", "tabindex", "role", "aria-label"]);
 
-function inlineReserveStyle(dims: ImageDims | null): Record<string, string> | undefined {
+function inlineReserveStyle(
+  dims: ImageDims | null,
+): { width: string; "aspect-ratio": string; "--media-ratio": string } | undefined {
   if (!dims || dims.w <= 0 || dims.h <= 0) return undefined;
   return {
     width: `${dims.w}px`,
@@ -347,7 +349,7 @@ function createMarkdownImages(
         continue;
       }
       const host = document.createElement("span");
-      host.className = styles.inlineImageHost;
+      host.className = styles.inlineImageHost ?? "";
       host.dataset.mdImageHost = "";
       img.replaceWith(host);
       const dispose = render(
@@ -473,9 +475,9 @@ export function Markdown(props: MarkdownProps) {
         const tableFades = createTableFades(root);
         const patch = createBlockPatcher(
           root,
-          styles.block,
-          styles.newWord,
-          styles.newChrome,
+          styles.block ?? "",
+          styles.newWord ?? "",
+          styles.newChrome ?? "",
           tableFades.ignoredAttrsFor,
         );
         onCleanup(patch.dispose);

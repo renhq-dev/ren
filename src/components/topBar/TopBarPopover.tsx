@@ -25,7 +25,7 @@ interface TopBarPopoverProps {
   triggerTooltipTone?: "warn" | "danger" | undefined;
   triggerTooltipOverflow?: boolean;
   triggerIcon?: boolean;
-  triggerClass?: string;
+  triggerClass?: string | undefined;
   triggerFocusKey?: string;
   triggerRef?: (el: HTMLButtonElement) => void;
   leading?: JSX.Element;

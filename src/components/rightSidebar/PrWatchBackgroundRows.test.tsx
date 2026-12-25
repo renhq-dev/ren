@@ -50,12 +50,14 @@ describe("PR watch Background rows", () => {
       "#10 PR 10test failed",
       "#4 PR 4In review",
     ]);
-    const link = cards[0].querySelector("a")!;
+    const firstCard = cards[0];
+    if (!firstCard) throw new Error("expected first card");
+    const link = firstCard.querySelector("a")!;
     expect(link.getAttribute("href")).toBe("https://github.com/acme/app/pull/10");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("data-tooltip")).toBe("Wakes on failures");
     expect(link.getAttribute("data-tooltip-detail")).toBe("Stops quietly on merge, wakes on close");
-    const labelSpan = cards[0].querySelector<HTMLElement>("[class*='bgLabel']")!;
+    const labelSpan = firstCard.querySelector<HTMLElement>("[class*='bgLabel']")!;
     vi.spyOn(labelSpan, "scrollWidth", "get").mockReturnValue(240);
     vi.spyOn(labelSpan, "clientWidth", "get").mockReturnValue(100);
     link.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
@@ -63,9 +65,9 @@ describe("PR watch Background rows", () => {
     expect(link.getAttribute("data-tooltip-detail")).toBe(
       "Wakes on failures\nStops quietly on merge, wakes on close",
     );
-    expect(cards[0].querySelector("[class*='bgDetailDanger']")?.textContent).toBe("test failed");
-    expect(cards[1].querySelector("[class*='bgDetailDanger']")).toBeNull();
-    const button = cards[0].querySelector("button")!;
+    expect(firstCard.querySelector("[class*='bgDetailDanger']")?.textContent).toBe("test failed");
+    expect(cards[1]?.querySelector("[class*='bgDetailDanger']")).toBeNull();
+    const button = firstCard.querySelector("button")!;
     expect(button.getAttribute("data-tooltip")).toBe("Stop watching");
     button.click();
     expect(stop).not.toHaveBeenCalled();

@@ -118,11 +118,13 @@ describe("createComposerDictation", () => {
     const text = "ping @Alpha now";
     const t = setup({ text, mentions: [{ start: 5, end: 11, label: "Alpha", threadId: "a1" }] }, 7);
     t.dictation.toggle(true);
-    const anchor = fake.start.mock.calls[0][0] as DictationAnchor;
+    const anchor = fake.start.mock.calls[0]?.[0] as DictationAnchor;
     expect(anchor.range).toEqual({ start: 5, end: 11 });
     fake.options!.onTranscript("hello", anchor);
     expect(t.field.replace).toHaveBeenCalledTimes(1);
-    const [replaced, inserted, next] = t.field.replace.mock.calls[0];
+    const replaceCall = t.field.replace.mock.calls[0];
+    if (!replaceCall) throw new Error("expected replace call");
+    const [replaced, inserted, next] = replaceCall;
     expect(replaced).toEqual({ start: 5, end: 11 });
     expect(next.text.slice(0, 5)).toBe("ping ");
     expect(next.text).toContain(inserted.trim());
@@ -154,7 +156,7 @@ describe("createComposerDictation", () => {
     const text = "hello";
     const t = setup({ text, mentions: [] }, 5);
     t.dictation.toggle(true);
-    const anchor = fake.start.mock.calls[0][0] as DictationAnchor;
+    const anchor = fake.start.mock.calls[0]?.[0] as DictationAnchor;
 
     t.setSessionKey("b");
     expect(fake.cancel).toHaveBeenCalledTimes(1);
@@ -170,7 +172,7 @@ describe("createComposerDictation", () => {
   it("cancels when the composer locks, drops a late transcript, and refuses to start while locked", () => {
     const t = setup({ text: "hello", mentions: [] }, 5);
     t.dictation.toggle(true);
-    const anchor = fake.start.mock.calls[0][0] as DictationAnchor;
+    const anchor = fake.start.mock.calls[0]?.[0] as DictationAnchor;
 
     t.setLocked(true);
     expect(fake.cancel).toHaveBeenCalledTimes(1);

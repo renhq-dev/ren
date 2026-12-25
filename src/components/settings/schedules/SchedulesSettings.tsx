@@ -135,7 +135,7 @@ function ScheduleRow(props: {
           </Show>
         </span>
       </span>
-      <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
+      <ChevronRight size={15} strokeWidth={1.85} class={list.chevron ?? ""} aria-hidden="true" />
     </BaseButton>
   );
 }

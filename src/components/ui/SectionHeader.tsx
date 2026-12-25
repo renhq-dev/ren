@@ -8,7 +8,7 @@ import styles from "./SectionHeader.module.css";
 interface SectionHeaderProps {
   as?: "h3";
   id?: string;
-  class?: string;
+  class?: string | undefined;
   "aria-hidden"?: boolean | "true" | "false";
   "data-flip-key"?: string;
   meta?: JSX.Element;

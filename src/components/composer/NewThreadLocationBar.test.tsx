@@ -213,11 +213,11 @@ describe("NewThreadLocationBar", () => {
       mount({ kind: "workspace", workspaceId, projectId }, { isMobile: false });
       const pills = document.querySelectorAll<HTMLButtonElement>("[data-pill]");
       expect(pills).toHaveLength(1);
-      expect(pills[0].dataset.pill).toBe("target");
-      expect(pills[0].textContent).toBe(text);
-      expect(pills[0].dataset.tooltip).toBe(tooltip);
-      expect(pills[0].dataset.tooltipDetail).toBeUndefined();
-      expect(pills[0].dataset.tooltipOverflowText).toBe(overflowText);
+      expect(pills[0]?.dataset.pill).toBe("target");
+      expect(pills[0]?.textContent).toBe(text);
+      expect(pills[0]?.dataset.tooltip).toBe(tooltip);
+      expect(pills[0]?.dataset.tooltipDetail).toBeUndefined();
+      expect(pills[0]?.dataset.tooltipOverflowText).toBe(overflowText);
     },
   );
 
@@ -456,8 +456,8 @@ describe("NewThreadLocationBar", () => {
     const rail = picker()!.querySelector("[data-host-picker]")!;
     const radios = [...rail.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
     expect(radios.map((r) => r.textContent)).toEqual(["Mac Studio", "GPU Box", "Lab Mini"]);
-    expect(radios[0].getAttribute("aria-checked")).toBe("true");
-    radios[1].click();
+    expect(radios[0]?.getAttribute("aria-checked")).toBe("true");
+    radios[1]?.click();
     expect(onChange).toHaveBeenCalledExactlyOnceWith("srv_gpu");
   });
 
@@ -540,8 +540,8 @@ describe("NewThreadLocationBar", () => {
     await frame();
     const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
     expect(document.activeElement).toBe(items[1]);
-    expect(items[1].tabIndex).toBe(0);
-    expect(items[0].tabIndex).toBe(-1);
+    expect(items[1]?.tabIndex).toBe(0);
+    expect(items[0]?.tabIndex).toBe(-1);
     press("ArrowUp");
     expect(document.activeElement).toBe(items[0]);
     press("ArrowUp");
@@ -550,7 +550,7 @@ describe("NewThreadLocationBar", () => {
     expect(document.activeElement).toBe(items[0]);
     press("l");
     expect(document.activeElement).toBe(items[2]);
-    items[0].click();
+    items[0]?.click();
     expect(onChange).toHaveBeenCalledExactlyOnceWith(PRIMARY_HOST_VALUE);
   });
 
@@ -607,7 +607,7 @@ describe("NewThreadLocationBar", () => {
     const radios = [
       ...picker()!.querySelectorAll<HTMLButtonElement>('[data-host-picker] [role="radio"]'),
     ];
-    radios[1].click();
+    radios[1]?.click();
     expect(onChange).toHaveBeenCalledExactlyOnceWith("srv_gpu");
   });
 
@@ -864,8 +864,8 @@ describe("NewThreadLocationBar", () => {
     const radios = [
       ...picker()!.querySelectorAll<HTMLButtonElement>('[data-host-picker] [role="radio"]'),
     ];
-    radios[1].click();
-    expect(radios[1].getAttribute("aria-checked")).toBe("true");
+    radios[1]?.click();
+    expect(radios[1]?.getAttribute("aria-checked")).toBe("true");
     expect(mapSpy).toHaveBeenCalledTimes(1);
   });
 

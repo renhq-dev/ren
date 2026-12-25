@@ -6,7 +6,7 @@ interface CollapseToggleProps {
   open: boolean;
   onToggle: () => void;
   bleed?: boolean;
-  class?: string;
+  class?: string | undefined;
   children: JSX.Element;
 }
 

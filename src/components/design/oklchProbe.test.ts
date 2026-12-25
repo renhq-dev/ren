@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { must } from "../../test/assert";
 import {
   buildNeutralChromaOverrides,
   contrastRatioHex,
@@ -11,8 +12,9 @@ describe("dev-only OKLCH neutral chroma probe", () => {
   it("returns no overrides at 100% and reduces chroma while preserving lightness and AA contrast", () => {
     expect(buildNeutralChromaOverrides(100)).toEqual({});
 
-    const baseCanvas = hexToOklch(NEUTRAL_PALETTE_BASE["--bg-canvas"]);
-    const neutralCanvasHex = scaleHexChroma(NEUTRAL_PALETTE_BASE["--bg-canvas"], 0);
+    const baseBgCanvas = must(NEUTRAL_PALETTE_BASE["--bg-canvas"], "--bg-canvas");
+    const baseCanvas = hexToOklch(baseBgCanvas);
+    const neutralCanvasHex = scaleHexChroma(baseBgCanvas, 0);
     const neutralCanvas = hexToOklch(neutralCanvasHex);
 
     expect(baseCanvas.c).toBeGreaterThan(0.01);
@@ -22,23 +24,32 @@ describe("dev-only OKLCH neutral chroma probe", () => {
     const overrides = buildNeutralChromaOverrides(35);
     expect(Object.keys(overrides)).toContain("--bg-canvas");
     expect(overrides["--surface-muted-ink"]).toBe(overrides["--text-muted"]);
-    expect(contrastRatioHex(overrides["--text-primary"], overrides["--bg-canvas"])).toBeGreaterThan(
-      14,
-    );
-    expect(contrastRatioHex(overrides["--text-muted"], overrides["--bg-canvas"])).toBeGreaterThan(
-      4.5,
-    );
     expect(
       contrastRatioHex(
-        NEUTRAL_PALETTE_BASE["--text-placeholder"],
-        NEUTRAL_PALETTE_BASE["--bg-surface"],
+        must(overrides["--text-primary"], "override --text-primary"),
+        must(overrides["--bg-canvas"], "override --bg-canvas"),
+      ),
+    ).toBeGreaterThan(14);
+    expect(
+      contrastRatioHex(
+        must(overrides["--text-muted"], "override --text-muted"),
+        must(overrides["--bg-canvas"], "override --bg-canvas"),
+      ),
+    ).toBeGreaterThan(4.5);
+    expect(
+      contrastRatioHex(
+        must(NEUTRAL_PALETTE_BASE["--text-placeholder"], "--text-placeholder"),
+        must(NEUTRAL_PALETTE_BASE["--bg-surface"], "--bg-surface"),
       ),
     ).toBeGreaterThanOrEqual(4.5);
     expect(
-      contrastRatioHex(overrides["--text-placeholder"], overrides["--bg-surface"]),
+      contrastRatioHex(
+        must(overrides["--text-placeholder"], "override --text-placeholder"),
+        must(overrides["--bg-surface"], "override --bg-surface"),
+      ),
     ).toBeGreaterThanOrEqual(4.5);
-    expect(hexToOklch(NEUTRAL_PALETTE_BASE["--text-placeholder"]).l).toBeLessThan(
-      hexToOklch(NEUTRAL_PALETTE_BASE["--text-muted"]).l,
-    );
+    expect(
+      hexToOklch(must(NEUTRAL_PALETTE_BASE["--text-placeholder"], "--text-placeholder")).l,
+    ).toBeLessThan(hexToOklch(must(NEUTRAL_PALETTE_BASE["--text-muted"], "--text-muted")).l);
   });
 });

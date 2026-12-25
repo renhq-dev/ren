@@ -308,7 +308,7 @@ export function ContextMenuHost() {
                   }}
                 >
                   <span class={rows.rowLeft}>
-                    <Icon size={14} strokeWidth={1.85} class={rows.rowIcon} />
+                    <Icon size={14} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                     <span class={rows.rowLabel}>{label}</span>
                   </span>
                 </BaseButton>

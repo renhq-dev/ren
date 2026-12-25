@@ -42,7 +42,7 @@ function PermissionsIcon(props: { icon?: string | null | undefined }) {
       component={PERMISSIONS_ICONS[props.icon ?? ""] ?? Shield}
       size={15}
       strokeWidth={1.85}
-      class={styles.icon}
+      class={styles.icon ?? ""}
     />
   );
 }

@@ -93,11 +93,11 @@ function PickRow(props: PickRowProps) {
         when={props.drill}
         fallback={
           <Show when={props.selected}>
-            <Check size={16} strokeWidth={2} class={styles.check} />
+            <Check size={16} strokeWidth={2} class={styles.check ?? ""} />
           </Show>
         }
       >
-        <ChevronRight size={14} strokeWidth={1.85} class={styles.drill} aria-hidden="true" />
+        <ChevronRight size={14} strokeWidth={1.85} class={styles.drill ?? ""} aria-hidden="true" />
       </Show>
     </BaseButton>
   );
@@ -123,7 +123,12 @@ export function LocationHostSelect(props: LocationHostSelectProps) {
             aria-label="Host"
             class={styles.hostSelect}
             icon={() => (
-              <Server size={13} strokeWidth={1.85} class={styles.hostIcon} aria-hidden="true" />
+              <Server
+                size={13}
+                strokeWidth={1.85}
+                class={styles.hostIcon ?? ""}
+                aria-hidden="true"
+              />
             )}
             onChange={(value) => {
               props.onResetQuery();
@@ -430,8 +435,10 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
         attachMenuGlide(el, {
           rows: `.${styles.rowWrap}, .${rows.row}:not(:disabled, [aria-disabled="true"]):not(.${styles.rowWrap} > *)`,
           isSelected: (row) =>
-            row.classList.contains(rows.rowActive) ||
-            Boolean(row.querySelector(`.${rows.rowActive}`)),
+            Boolean(
+              rows.rowActive &&
+              (row.classList.contains(rows.rowActive) || row.querySelector(`.${rows.rowActive}`)),
+            ),
         });
         onCleanup(() => props.onCleanupRef(el));
       }}

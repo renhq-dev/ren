@@ -5,7 +5,7 @@ import styles from "./VisualShadow.module.css";
 
 interface VisualShadowProps {
   visual: SanitizedVisual;
-  class?: string;
+  class?: string | undefined;
   ref?: (el: HTMLDivElement) => void;
 }
 

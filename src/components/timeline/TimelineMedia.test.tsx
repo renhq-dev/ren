@@ -80,8 +80,8 @@ describe("StandaloneImage", () => {
     expect(isZoomableImage(retryImg)).toBe(true);
     expect(getCachedImageDims(baseSrc)).toEqual({ w: 640, h: 360 });
     expect(getCachedImageDims(`${baseSrc}&_r=1`)).toBeNull();
-    expect(collectLightboxGallery(retryImg).items[0].src).toContain(baseSrc);
-    expect(collectLightboxGallery(retryImg).items[0].src).not.toContain("_r=");
+    expect(collectLightboxGallery(retryImg).items[0]?.src).toContain(baseSrc);
+    expect(collectLightboxGallery(retryImg).items[0]?.src).not.toContain("_r=");
     expect(resolveContextTarget(retryImg, () => undefined)).toMatchObject({
       kind: "image",
       src: baseSrc,
@@ -420,7 +420,7 @@ describe("Markdown inline images", () => {
     expect(host.textContent).not.toContain("Couldn't load image");
     expect(recovered.getAttribute("data-zoomable")).toBe("true");
     expect(isZoomableImage(recovered)).toBe(true);
-    expect(collectLightboxGallery(recovered).items[0].src).toBe(
+    expect(collectLightboxGallery(recovered).items[0]?.src).toBe(
       `${window.location.origin}/local-image?path=%2Ftmp%2Finline.png`,
     );
   });
@@ -698,7 +698,7 @@ describe("Markdown inline images", () => {
     expect(soloTrigger.getAttribute("aria-label")).toBe("View Solo shot");
     soloTrigger.click();
     expect(openLightbox).toHaveBeenCalledTimes(1);
-    expect(openLightbox.mock.calls[0][0].items[0].sourceEl).toBe(soloImg);
+    expect(openLightbox.mock.calls[0]?.[0].items[0]?.sourceEl).toBe(soloImg);
 
     const unlinkedImg = host.querySelector<HTMLImageElement>('img[alt="Unlinked"]')!;
     unlinkedImg.dispatchEvent(new Event("load"));
@@ -708,8 +708,8 @@ describe("Markdown inline images", () => {
     expect(unlinkedTrigger).not.toBeNull();
     unlinkedTrigger.click();
     expect(openLightbox).toHaveBeenCalledTimes(2);
-    const secondGallery = openLightbox.mock.calls[1][0];
-    expect(secondGallery.items[secondGallery.index].sourceEl).toBe(unlinkedImg);
+    const secondGallery = openLightbox.mock.calls[1]?.[0];
+    expect(secondGallery?.items[secondGallery.index]?.sourceEl).toBe(unlinkedImg);
     expect(secondGallery.items).toHaveLength(2);
 
     const linkedAnchor = host.querySelector<HTMLAnchorElement>('a[href="https://example.com"]')!;

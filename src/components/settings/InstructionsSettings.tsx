@@ -152,7 +152,7 @@ function RowButton(props: {
           {props.state}
         </span>
       </Show>
-      <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
+      <ChevronRight size={15} strokeWidth={1.85} class={list.chevron ?? ""} aria-hidden="true" />
     </BaseButton>
   );
 }
@@ -596,7 +596,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                               <ArrowUpRight
                                 size={14}
                                 strokeWidth={1.85}
-                                class={list.chevron}
+                                class={list.chevron ?? ""}
                                 aria-hidden="true"
                               />
                             </BaseButton>

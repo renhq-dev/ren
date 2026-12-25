@@ -101,7 +101,7 @@ describe("OptionsPicker", () => {
     expect(document.activeElement).toBe(options[1]);
     expect(options.map((el) => el.tabIndex)).toEqual([-1, 0, -1]);
 
-    options[1].dispatchEvent(
+    options[1]?.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
     expect(
@@ -111,7 +111,7 @@ describe("OptionsPicker", () => {
     expect(document.activeElement).toBe(options[2]);
     expect(options.map((el) => el.tabIndex)).toEqual([-1, -1, 0]);
 
-    options[2].click();
+    options[2]?.click();
     expect(onChange).toHaveBeenCalledWith({ verbosity: "high" });
     expect(document.querySelector('[aria-haspopup="dialog"]')?.getAttribute("aria-expanded")).toBe(
       "false",

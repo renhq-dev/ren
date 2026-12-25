@@ -62,7 +62,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
   const title = () => (
     <h2
       class={styles.title}
-      classList={{ [styles.truncated]: truncates() }}
+      classList={styles.truncated ? { [styles.truncated]: truncates() } : undefined}
       data-tooltip={truncates() ? props.title : undefined}
       data-tooltip-overflow={truncates() ? "true" : undefined}
     >
@@ -115,7 +115,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
                     <>
                       <BaseButton
                         class={styles.crumb}
-                        classList={{ [styles.ancestor]: !isParent() }}
+                        classList={styles.ancestor ? { [styles.ancestor]: !isParent() } : undefined}
                         data-crumb-back={isParent() ? "" : undefined}
                         disabled={crumb().disabled}
                         aria-label={isParent() ? `Back to ${crumb().label}` : undefined}
@@ -125,7 +125,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
                       >
                         <Show when={index === 0 || isParent()}>
                           <ChevronLeft
-                            class={index === 0 ? "" : styles.parentChevron}
+                            class={(index === 0 ? "" : styles.parentChevron) ?? ""}
                             size={16}
                             strokeWidth={1.85}
                             aria-hidden="true"

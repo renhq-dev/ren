@@ -203,7 +203,7 @@ const step = async (run: () => void) => {
   await settle();
 };
 const editVoice = () =>
-  step(() => dialog().querySelectorAll<HTMLElement>('input[name="voice-engine"]')[0].click());
+  step(() => dialog().querySelectorAll<HTMLElement>('input[name="voice-engine"]')[0]?.click());
 const openVoice = () =>
   step(() => dialog().querySelector<HTMLElement>("[data-dictation]")!.click());
 
@@ -593,7 +593,9 @@ describe("SettingsDialog", () => {
       },
     });
     const bare = () =>
-      all(`.${list.row}`).filter((el) => !el.parentElement!.classList.contains(list.groupCard));
+      all(`.${list.row}`).filter(
+        (el) => !el.parentElement!.classList.contains(list.groupCard ?? ""),
+      );
     const pages: [SettingsPage, string?][] = [
       ["general"],
       ["shortcuts"],

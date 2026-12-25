@@ -547,7 +547,7 @@ export function Popover<T>(props: PopoverProps<T>) {
       return;
     }
     const preset = open ? SPRING_OVERLAY_IN : SPRING_OVERLAY_OUT;
-    const opacity = ([p]: readonly number[]): Keyframe => ({ opacity: p.toFixed(4) });
+    const opacity = ([p = 0]: readonly number[]): Keyframe => ({ opacity: p.toFixed(4) });
     const els: (HTMLElement | undefined)[] = [panelEl, glassEl, bodyEl, rimEl];
     const animLayers: SpringLayer[] = [
       { el: panelEl, pseudoElement: "::before", pose: opacity },
@@ -558,7 +558,7 @@ export function Popover<T>(props: PopoverProps<T>) {
       const shift = Number.isFinite(rawShift) ? rawShift : 4;
       animLayers.unshift({
         el: panelEl,
-        pose: ([p]) => {
+        pose: ([p = 0]) => {
           const ty = (1 - p) * shift;
           const scale = 0.97 + p * 0.03;
           return { transform: `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})` };

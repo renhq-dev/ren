@@ -135,7 +135,7 @@ export function ReadingSpecimens() {
                 <LayoutPanelTop
                   size={14}
                   strokeWidth={1.85}
-                  class={visualDialog.headerIcon}
+                  class={visualDialog.headerIcon ?? ""}
                   aria-hidden="true"
                 />
               }

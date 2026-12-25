@@ -99,7 +99,7 @@ export function Callout(props: CalloutProps) {
 
 interface DiagnosticBlockProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "title"> {
   danger?: boolean;
-  class?: string;
+  class?: string | undefined;
   children: JSX.Element;
 }
 

@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { ModelPicker } from "./ModelPicker";
@@ -45,7 +46,7 @@ const mount = (props: Partial<Parameters<typeof ModelPicker>[0]> = {}) => {
         matchedProfileId={null}
         pending={false}
         entry={CLAUDE}
-        activeModel={CLAUDE.models[0]}
+        activeModel={must(CLAUDE.models[0], "claude opus model")}
         value="opus"
         onSelectModel={() => {}}
         onSelectProfile={() => {}}
@@ -67,7 +68,7 @@ describe("ModelPicker contract", () => {
       document.activeElement!.dispatchEvent(
         new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
       );
-    opts[0].focus();
+    must(opts[0], "first option").focus();
     press("ArrowDown");
     expect(document.activeElement).toBe(opts[1]);
     press("End");
@@ -100,11 +101,12 @@ describe("ModelPicker contract", () => {
     const tabs = [...document.querySelectorAll<HTMLElement>('[role="radiogroup"] [role="radio"]')];
     expect(tabs.map((t) => t.textContent?.trim())).toEqual(["Default", "Work"]);
     expect(tabs.some((t) => t.textContent?.includes("%"))).toBe(false);
-    tabs[1].click();
+    must(tabs[1], "Work tab").click();
     expect(onSelectModel).not.toHaveBeenCalled();
     const opts = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
-    expect(opts[0].getAttribute("aria-selected")).not.toBe("true");
-    opts[0].click();
+    const firstOpt = must(opts[0], "first work option");
+    expect(firstOpt.getAttribute("aria-selected")).not.toBe("true");
+    firstOpt.click();
     expect(onSelectModel).toHaveBeenCalledWith("claude-work", "sonnet");
   });
 
@@ -189,7 +191,7 @@ describe("ModelPicker contract", () => {
       const [applying, setApplying] = createSignal(true);
       mount({
         open: false,
-        activeModel: CLAUDE.models[1],
+        activeModel: must(CLAUDE.models[1], "claude sonnet model"),
         value: "sonnet",
         get applying() {
           return applying();
@@ -208,7 +210,7 @@ describe("ModelPicker contract", () => {
     mount({
       open: false,
       harnesses: [CLAUDE_WORK],
-      activeModel: CLAUDE.models[1],
+      activeModel: must(CLAUDE.models[1], "claude sonnet model"),
       value: "sonnet",
       alternateAccounts: [
         {

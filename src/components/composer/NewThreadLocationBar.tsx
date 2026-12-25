@@ -611,7 +611,12 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       <Show when={!props.hostOnly && props.onClearFolder ? props.folderName : null}>
         {(folder) => (
           <Pill class={styles.folderChip} data-folder-chip="">
-            <Folder size={13} strokeWidth={1.85} class={styles.folderChipIcon} aria-hidden="true" />
+            <Folder
+              size={13}
+              strokeWidth={1.85}
+              class={styles.folderChipIcon ?? ""}
+              aria-hidden="true"
+            />
             <span
               class={styles.folderChipLabel}
               data-tooltip={folder()}

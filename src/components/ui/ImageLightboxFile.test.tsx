@@ -9,6 +9,7 @@ import {
   type ImageFileTarget,
   type LightboxImage,
 } from "../../lib/media/lightboxGallery";
+import { must } from "../../test/assert";
 import { FakeAnimatable } from "../../test/waapi";
 import ImageLightboxView, { type ImageLightboxProps } from "./ImageLightboxView";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -67,7 +68,7 @@ function open(file: ImageFileTarget, initial: ReturnType<typeof vi.fn> | null) {
     ),
     host,
   );
-  setImage(imageFileGallery(file).items[0]);
+  setImage(must(imageFileGallery(file).items[0], "image item"));
   return {
     setImage,
     connect: (next: ReturnType<typeof vi.fn>) => setReadFile(() => next as unknown as ReadFile),
@@ -101,7 +102,7 @@ describe("ImageLightbox for a linked file", () => {
     await vi.waitFor(() => expect(dialog()).toBeNull());
     expect(live.size).toBe(0);
 
-    setImage(imageFileGallery(LOCAL).items[0]);
+    setImage(must(imageFileGallery(LOCAL).items[0], "local image item"));
     await shown();
     expect(readFile).toHaveBeenCalledTimes(2);
     dispose!();
@@ -232,10 +233,13 @@ describe("ImageLightbox for a linked file", () => {
     vi.mocked(fetch).mockClear();
     await reveal();
     setImage(
-      imageFileGallery({
-        path: "/home/ml/loss.png",
-        origin: { kind: "remote", hostId: asHostId("gpu") },
-      }).items[0],
+      must(
+        imageFileGallery({
+          path: "/home/ml/loss.png",
+          origin: { kind: "remote", hostId: asHostId("gpu") },
+        }).items[0],
+        "remote image item",
+      ),
     );
     refuse(new Response("Finder said no", { status: 500 }));
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -256,7 +260,7 @@ describe("ImageLightbox for a linked file", () => {
     settle();
     setImage(null);
     expect(dialog()!.dataset.closing).toBe("true");
-    setImage(imageFileGallery({ ...LOCAL }).items[0]);
+    setImage(must(imageFileGallery({ ...LOCAL }).items[0], "reopened image item"));
     expect(dialog()!.dataset.closing).toBeUndefined();
     expect(dialog()!.hasAttribute("inert")).toBe(false);
     settle();
@@ -274,20 +278,26 @@ describe("ImageLightbox for a linked file", () => {
     expect(dialog()!.dataset.hostId).toBe("");
 
     setImage(
-      imageFileGallery({
-        path: "/home/ml/loss.png",
-        origin: { kind: "remote", hostId: asHostId("gpu") },
-      }).items[0],
+      must(
+        imageFileGallery({
+          path: "/home/ml/loss.png",
+          origin: { kind: "remote", hostId: asHostId("gpu") },
+        }).items[0],
+        "remote image item",
+      ),
     );
     expect(button("File actions")).toBeNull();
     expect(button("Copy path /home/ml/loss.png")).not.toBeNull();
     expect(dialog()!.dataset.hostId).toBe("gpu");
 
     setImage(
-      imageFileGallery({
-        path: "/Users/me/a.png",
-        origin: { kind: "unresolved", readHostId: null },
-      }).items[0],
+      must(
+        imageFileGallery({
+          path: "/Users/me/a.png",
+          origin: { kind: "unresolved", readHostId: null },
+        }).items[0],
+        "unresolved image item",
+      ),
     );
     expect(button("File actions")).toBeNull();
     expect(dialog()!.dataset.hostId).toBeUndefined();
@@ -304,7 +314,7 @@ describe("ImageLightbox for a directory gallery", () => {
 
   function openGallery(readFile: ReturnType<typeof vi.fn>) {
     const gallery = () =>
-      names.map((name) => imageFileGallery({ ...LOCAL, path: `/shots/${name}` }).items[0]);
+      names.map((name) => must(imageFileGallery({ ...LOCAL, path: `/shots/${name}` }).items[0]));
     const [items, setItems] = createSignal(gallery());
     const host = document.createElement("div");
     document.body.append(host);
@@ -323,7 +333,7 @@ describe("ImageLightbox for a directory gallery", () => {
     );
     const show = (next: LightboxImage[]) => {
       setItems(next);
-      setImage(next[0]);
+      setImage(must(next[0], "first gallery item"));
     };
     show(gallery());
     return { open: () => show(gallery()), close: () => setImage(null) };

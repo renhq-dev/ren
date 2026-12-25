@@ -433,7 +433,7 @@ export default function TerminalView(props: TerminalViewProps) {
                     <TerminalIcon
                       size={15}
                       strokeWidth={1.85}
-                      class={styles.signInIcon}
+                      class={styles.signInIcon ?? ""}
                       aria-hidden="true"
                     />
                     <span class={styles.signInTitle}>{signInLabel()}</span>
@@ -475,7 +475,7 @@ export default function TerminalView(props: TerminalViewProps) {
                       <ChevronsUpDown
                         size={14}
                         strokeWidth={1.85}
-                        class={styles.switcherChevron}
+                        class={styles.switcherChevron ?? ""}
                         aria-hidden="true"
                       />
                     </BaseButton>
@@ -653,7 +653,12 @@ export default function TerminalView(props: TerminalViewProps) {
                 onClick={() => ctrl.actions.startRename(terminal())}
               >
                 <span class={rows.rowLeft}>
-                  <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon} aria-hidden="true" />
+                  <Pencil
+                    size={15}
+                    strokeWidth={1.85}
+                    class={rows.rowIcon ?? ""}
+                    aria-hidden="true"
+                  />
                   <span class={rows.rowLabel}>Rename</span>
                 </span>
                 <ShortcutHint variant="caps" keys={["F2"]} aria-hidden="true" />
@@ -677,7 +682,7 @@ export default function TerminalView(props: TerminalViewProps) {
                     size={12}
                     fill="currentColor"
                     strokeWidth={0}
-                    class={confirming() ? "" : rows.rowIcon}
+                    class={(confirming() ? "" : rows.rowIcon) ?? ""}
                     aria-hidden="true"
                   />
                   <span class={rows.rowLabel}>

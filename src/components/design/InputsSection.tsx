@@ -263,7 +263,7 @@ function AddRowCardSpecimen() {
               <Plus
                 size={18}
                 strokeWidth={2}
-                class={list.icon}
+                class={list.icon ?? ""}
                 style={{ color: "var(--text-muted)" }}
                 aria-hidden="true"
               />
@@ -489,13 +489,13 @@ export function InputsSection() {
         <div class={s.stack}>
           <ChoiceRow
             type="checkbox"
-            checked={checks().tests}
+            checked={Boolean(checks().tests)}
             label="Run tests"
             onChange={toggleCheck("tests")}
           />
           <ChoiceRow
             type="checkbox"
-            checked={checks().lint}
+            checked={Boolean(checks().lint)}
             label="Run lint"
             onChange={toggleCheck("lint")}
           />
@@ -522,7 +522,7 @@ export function InputsSection() {
           <ChoiceRow
             type="checkbox"
             card
-            checked={checks().card}
+            checked={Boolean(checks().card)}
             label="Keep the draft"
             onChange={toggleCheck("card")}
           />
@@ -570,7 +570,7 @@ export function InputsSection() {
             <div class={list.list}>
               <div class={list.groupCard}>
                 <label class={list.row}>
-                  <Sparkles size={18} strokeWidth={2} class={list.icon} />
+                  <Sparkles size={18} strokeWidth={2} class={list.icon ?? ""} />
                   <span class={list.body}>
                     <span class={list.title}>Visuals</span>
                     <span class={list.subtitle}>
@@ -580,7 +580,7 @@ export function InputsSection() {
                   <Switch checked={visuals()} onChange={setVisuals} aria-label="Visuals" />
                 </label>
                 <button type="button" class={list.row} data-a11y-state="settings-group-row">
-                  <Tags size={18} strokeWidth={2} class={list.icon} />
+                  <Tags size={18} strokeWidth={2} class={list.icon ?? ""} />
                   <span class={list.body}>
                     <span class={list.title}>Thread titles</span>
                     <span class={list.subtitle}>
@@ -594,7 +594,7 @@ export function InputsSection() {
                   <ChevronRight
                     size={15}
                     strokeWidth={1.85}
-                    class={list.chevron}
+                    class={list.chevron ?? ""}
                     aria-hidden="true"
                   />
                 </button>
@@ -602,7 +602,7 @@ export function InputsSection() {
                   <GitCompareArrows
                     size={18}
                     strokeWidth={2}
-                    class={list.icon}
+                    class={list.icon ?? ""}
                     aria-hidden="true"
                   />
                   <span class={list.body}>
@@ -615,12 +615,12 @@ export function InputsSection() {
                   <ArrowUpRight
                     size={14}
                     strokeWidth={1.85}
-                    class={list.chevron}
+                    class={list.chevron ?? ""}
                     aria-hidden="true"
                   />
                 </button>
                 <div class={`${list.row} ${list.off}`}>
-                  <Mic size={18} strokeWidth={2} class={list.icon} />
+                  <Mic size={18} strokeWidth={2} class={list.icon ?? ""} />
                   <span class={list.body}>
                     <span class={list.title}>Voice dictation</span>
                     <span class={list.subtitle}>Off on the primary host</span>
@@ -750,7 +750,7 @@ export function InputsSection() {
                   <ChevronRight
                     size={15}
                     strokeWidth={1.85}
-                    class={list.chevron}
+                    class={list.chevron ?? ""}
                     aria-hidden="true"
                   />
                 </button>
@@ -763,7 +763,7 @@ export function InputsSection() {
                   <ChevronRight
                     size={15}
                     strokeWidth={1.85}
-                    class={list.chevron}
+                    class={list.chevron ?? ""}
                     aria-hidden="true"
                   />
                 </button>

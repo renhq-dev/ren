@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Select } from "./Select";
 import rows from "./MenuRows.module.css";
 import { attachMenuGlide } from "./menuGlide";
+import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
 
 let host: HTMLDivElement;
@@ -58,7 +59,10 @@ it("glides over Select options, rests on the selected one, and hands off to the 
   const trigger = host.querySelector("button")!;
   trigger.click();
   const list = document.querySelector<HTMLElement>('[role="listbox"]')!;
-  const [a, b, c] = list.querySelectorAll('[role="option"]');
+  const options = list.querySelectorAll('[role="option"]');
+  const a = must(options[0], "option a");
+  const b = must(options[1], "option b");
+  const c = must(options[2], "option c");
   expect(list.getAttribute("data-hover-glide")).toBe("cursor");
   move(a);
   move(a);
@@ -83,14 +87,14 @@ it("glides over Select options, rests on the selected one, and hands off to the 
 it("turns danger when a menu row arms under the pointer", async () => {
   const list = document.createElement("div");
   const row = document.createElement("button");
-  row.className = rows.row;
+  row.className = must(rows.row, "rows.row");
   list.append(row);
   host.append(list);
   const handle = attachMenuGlide(list);
   move(row);
   const plane = list.querySelector<HTMLElement>("[data-hover-glide-plane]")!;
   expect(plane.dataset.tone).toBeUndefined();
-  row.classList.add(rows.rowDanger);
+  row.classList.add(must(rows.rowDanger, "rows.rowDanger"));
   await Promise.resolve();
   expect(plane.dataset.tone).toBe("danger");
   handle.stop();

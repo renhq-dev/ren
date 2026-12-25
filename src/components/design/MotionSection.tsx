@@ -119,19 +119,28 @@ function SpringLanes() {
     setSide(next);
     const rate = speedRate(speed());
     const live = motions.map(
-      (motion, i) => motion.stop() ?? { value: [resting[i]], velocity: [0] },
+      (motion, i) => motion.stop() ?? { value: [resting[i] ?? 0], velocity: [0] },
     );
     let maxDuration = 0;
     let anyRunning = false;
     for (let i = 0; i < LANES.length; i++) {
       const lane = LANES[i];
+      const puck = pucks[i];
+      const motion = motions[i];
+      const state = live[i];
+      if (!lane || !puck || !motion || !state) continue;
       resting[i] = next;
-      pucks[i].style.transform = pose(next);
-      const handle = motions[i].play({
+      puck.style.transform = pose(next);
+      const handle = motion.play({
         channels: [
-          { from: live[i].value[0], to: next, velocity: live[i].velocity[0], rest: REST_UNIT },
+          {
+            from: state.value[0] ?? 0,
+            to: next,
+            velocity: state.velocity[0] ?? 0,
+            rest: REST_UNIT,
+          },
         ],
-        layers: [{ el: pucks[i], pose: ([p]) => ({ transform: pose(p) }) }],
+        layers: [{ el: puck, pose: ([p = next]) => ({ transform: pose(p) }) }],
         preset: lane.preset,
         playbackRate: rate,
         onRest: () => {
@@ -233,13 +242,13 @@ function FlickPad() {
     ghost.dataset.visible = "true";
     const next = motion.play({
       channels: [
-        { from: live.value[0], to: x, velocity: live.velocity[0], rest: REST_PX },
-        { from: live.value[1], to: y, velocity: live.velocity[1], rest: REST_PX },
+        { from: live.value[0] ?? x, to: x, velocity: live.velocity[0] ?? 0, rest: REST_PX },
+        { from: live.value[1] ?? y, to: y, velocity: live.velocity[1] ?? 0, rest: REST_PX },
       ],
       layers: [
         {
           el: puck,
-          pose: ([px, py]) => ({
+          pose: ([px = x, py = y]) => ({
             transform: `translate3d(${band(px, limits.maxX).toFixed(2)}px, ${band(py, limits.maxY).toFixed(2)}px, 0)`,
           }),
         },
@@ -257,8 +266,8 @@ function FlickPad() {
   const throwFrom = (vx: number, vy: number, fromPos?: { x: number; y: number }) => {
     const { maxX, maxY } = bounds();
     const live = fromPos ? { value: [fromPos.x, fromPos.y], velocity: [vx, vy] } : readLive();
-    const x = live.value[0];
-    const y = live.value[1];
+    const x = live.value[0] ?? 0;
+    const y = live.value[1] ?? 0;
     setThrowSpeed(Math.round(Math.hypot(vx, vy)));
     send(clamp(projectMomentum(x, vx), maxX), clamp(projectMomentum(y, vy), maxY), SPRING_FLICK, {
       value: [x, y],
@@ -280,8 +289,8 @@ function FlickPad() {
     readout?.rest();
     const box = pad.getBoundingClientRect();
     const { maxX, maxY } = bounds();
-    const x = clamp(live.value[0], maxX);
-    const y = clamp(live.value[1], maxY);
+    const x = clamp(live.value[0] ?? 0, maxX);
+    const y = clamp(live.value[1] ?? 0, maxY);
     current = { x, y };
     target = { x, y };
     write();
@@ -409,7 +418,12 @@ function shuffled(rows: readonly Row[]): Row[] {
   while (next.every((row, i) => row === rows[i])) {
     for (let i = next.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
-      [next[i], next[j]] = [next[j], next[i]];
+      const a = next[i];
+      const b = next[j];
+      if (a && b) {
+        next[i] = b;
+        next[j] = a;
+      }
     }
   }
   return next;
@@ -434,9 +448,11 @@ function FlipList() {
       list.querySelector<HTMLButtonElement>(
         `[data-move="${CSS.escape(focusKey)}"]:not(:disabled, [aria-disabled="true"])`,
       ) ??
-      list.querySelector<HTMLButtonElement>(
-        `[data-move^="${CSS.escape(id)}:"]:not(:disabled, [aria-disabled="true"])`,
-      );
+      (id
+        ? list.querySelector<HTMLButtonElement>(
+            `[data-move^="${CSS.escape(id)}:"]:not(:disabled, [aria-disabled="true"])`,
+          )
+        : null);
     if (target) {
       ignoreHeldKey("Enter");
       target.focus({ preventScroll: true });
@@ -447,8 +463,11 @@ function FlipList() {
     const rows = [...order()];
     const from = rows.findIndex((row) => row.id === id);
     const to = from + delta;
-    if (from < 0 || to < 0 || to >= rows.length) return;
-    [rows[from], rows[to]] = [rows[to], rows[from]];
+    const fromRow = rows[from];
+    const toRow = rows[to];
+    if (!fromRow || !toRow) return;
+    rows[from] = toRow;
+    rows[to] = fromRow;
     commit(rows);
   };
 

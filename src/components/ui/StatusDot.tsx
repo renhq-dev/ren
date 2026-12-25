@@ -9,7 +9,7 @@ interface StatusDotProps extends Omit<
 > {
   tone?: StatusDotTone;
   pulse?: boolean;
-  class?: string;
+  class?: string | undefined;
   "aria-hidden"?: boolean | "true" | "false";
 }
 

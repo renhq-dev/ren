@@ -154,7 +154,7 @@ export function FileDiff(props: FileDiffProps) {
                       aria-hidden="true"
                     />
                     <VirtualRows
-                      class={styles.rows}
+                      class={styles.rows ?? ""}
                       items={virtual.visibleItems()}
                       render={(line) => <DiffRow line={line} />}
                     />

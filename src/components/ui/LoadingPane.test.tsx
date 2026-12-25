@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { COPY_ICON_EXIT_MS } from "../../lib/motion/copyIcon";
 import {
   ACTION_PENDING_DELAY_MS,
@@ -89,11 +90,15 @@ describe("PaneAction and BusyLabel", () => {
       ),
       document.body,
     );
-    const [retryBtn, createBtn] = [...document.body.querySelectorAll("button")];
-    expect(retryBtn.classList.contains(buttonStyles.secondary)).toBe(true);
-    expect(retryBtn.classList.contains(buttonStyles.primary)).toBe(false);
-    expect(createBtn.classList.contains(buttonStyles.primary)).toBe(true);
-    expect(createBtn.classList.contains(buttonStyles.secondary)).toBe(false);
+    const actionButtons = [...document.body.querySelectorAll("button")];
+    const retryBtn = must(actionButtons[0], "retryBtn");
+    const createBtn = must(actionButtons[1], "createBtn");
+    const secondary = must(buttonStyles.secondary, "buttonStyles.secondary");
+    const primary = must(buttonStyles.primary, "buttonStyles.primary");
+    expect(retryBtn.classList.contains(secondary)).toBe(true);
+    expect(retryBtn.classList.contains(primary)).toBe(false);
+    expect(createBtn.classList.contains(primary)).toBe(true);
+    expect(createBtn.classList.contains(secondary)).toBe(false);
   });
 
   it("hides BusyLabel children from assistive tech while its delayed spinner is shown", () => {

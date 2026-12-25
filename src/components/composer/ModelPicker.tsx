@@ -133,7 +133,7 @@ export function ModelPicker(props: ModelPickerProps) {
     const groups = parentGroups();
     if (groups.length > 1) return true;
     const parent = activeParent();
-    return Boolean(groups.length === 1 && parent && groups[0].parentHarnessId !== parent);
+    return Boolean(groups.length === 1 && parent && groups[0]?.parentHarnessId !== parent);
   });
 
   const hasAnyModels = createMemo(

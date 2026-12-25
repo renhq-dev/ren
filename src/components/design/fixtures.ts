@@ -184,24 +184,26 @@ export function specimenThread(title: string): RenAgent {
   } as unknown as RenAgent;
 }
 
-export const SPECIMEN_HARNESS_SUBAGENTS: readonly HarnessSubagentInfo[] = [
+export const SPECIMEN_HARNESS_SUBAGENTS: readonly HarnessSubagentInfo[] = (
   [
-    "running",
-    "Audit the radius tokens",
-    "claude",
-    "claude-haiku-4-5",
-    "Explore, High, 16.5k tokens",
-  ],
-  ["completed", "Map every card radius", "codex", "gpt-5.4", null],
-  ["failed", "Measure the iPad corners", "antigravity", "gemini-4-neon-high", null],
-  ["canceled", "Compare the old ladder", "claude", null, null],
-].map(([status, title, provider, model, subtitle]) => ({
+    [
+      "running",
+      "Audit the radius tokens",
+      "claude",
+      "claude-haiku-4-5",
+      "Explore, High, 16.5k tokens",
+    ],
+    ["completed", "Map every card radius", "codex", "gpt-5.4", null],
+    ["failed", "Measure the iPad corners", "antigravity", "gemini-4-neon-high", null],
+    ["canceled", "Compare the old ladder", "claude", null, null],
+  ] as const
+).map(([status, title, provider, model, subtitle]) => ({
   id: `design-harness-subagent-${status}`,
-  provider: provider ?? "claude",
+  provider,
   model,
-  title: title ?? "Subagent",
+  title,
   subtitle,
-  status: status ?? "running",
+  status,
   cwd: null,
   createdAt: "2026-12-14T04:00:00.000Z",
 }));
@@ -1168,7 +1170,7 @@ export const LINKED_IMAGE_PATH =
   "/Users/sam/dev/horizon/reports/2026-12-latency/frame-commit-latency-p50-p95-p99.svg";
 
 const linkedImageBytes = () =>
-  new TextEncoder().encode(decodeURIComponent(LIGHTBOX_PHOTOS[0].src.split(",")[1]));
+  new TextEncoder().encode(decodeURIComponent(LIGHTBOX_PHOTOS[0].src.split(",")[1] ?? ""));
 
 const failedRead = (message: string) => async () => {
   throw new Error(message);

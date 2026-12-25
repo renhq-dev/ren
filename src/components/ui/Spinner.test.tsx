@@ -26,8 +26,8 @@ describe("Spinner", () => {
     const paths = [...el.querySelectorAll("path")];
 
     expect(grads).toHaveLength(2);
-    expect(grads[0].id).not.toBe(grads[1].id);
-    expect(paths[0].getAttribute("stroke")).toBe(`url(#${grads[0].id})`);
-    expect(paths[1].getAttribute("stroke")).toBe(`url(#${grads[1].id})`);
+    expect(grads[0]?.id).not.toBe(grads[1]?.id);
+    expect(paths[0]?.getAttribute("stroke")).toBe(`url(#${grads[0]?.id})`);
+    expect(paths[1]?.getAttribute("stroke")).toBe(`url(#${grads[1]?.id})`);
   });
 });

@@ -278,7 +278,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
             </Match>
             <Match when={current().kind === "up-to-date"}>
               <div class={styles.statusRow} role="status">
-                <Check size={12} strokeWidth={2} class={styles.statusOk} aria-hidden="true" />
+                <Check size={12} strokeWidth={2} class={styles.statusOk ?? ""} aria-hidden="true" />
                 <span>Up to date</span>
               </div>
             </Match>

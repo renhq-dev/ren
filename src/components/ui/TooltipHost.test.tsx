@@ -138,11 +138,13 @@ describe("TooltipHost", () => {
       const match = /translate3d\(([-\d.]+)px,/.exec(String(frame.transform));
       return Number(match?.[1]);
     });
-    const dx = xs[0] - xs[xs.length - 1];
+    const firstX = xs[0] ?? 0;
+    const lastX = xs.at(-1) ?? 0;
+    const dx = firstX - lastX;
     expect(Number(glideAnim!.options.duration)).toBe(settleMs(SPRING_CONTROL, dx, 0, REST_PX));
     expect(Number(glideAnim!.options.duration)).toBeLessThan(settleMs(SPRING_UI, dx, 0, REST_PX));
-    const minX = Math.min(xs[0], xs[xs.length - 1]);
-    const maxX = Math.max(xs[0], xs[xs.length - 1]);
+    const minX = Math.min(firstX, lastX);
+    const maxX = Math.max(firstX, lastX);
     expect(xs.every((val) => val >= minX && val <= maxX)).toBe(true);
 
     move(b, far);

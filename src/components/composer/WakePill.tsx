@@ -5,7 +5,7 @@ import styles from "./WakePill.module.css";
 
 export const WAKE_PILL_RESERVE = 176;
 
-export function WakePill(props: { class?: string; pill: WakePillState }) {
+export function WakePill(props: { class?: string | undefined; pill: WakePillState }) {
   return (
     <Button
       type="button"

@@ -25,7 +25,7 @@ function acquireArmLiveRegion(): () => void {
   if (typeof document === "undefined") return () => {};
   if (!liveRegion) {
     const el = document.createElement("span");
-    el.className = styles.srOnly;
+    el.className = styles.srOnly ?? "";
     el.setAttribute("role", "status");
     el.setAttribute("aria-live", "polite");
     el.setAttribute("aria-atomic", "true");

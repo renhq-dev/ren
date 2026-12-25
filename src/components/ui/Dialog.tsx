@@ -53,7 +53,7 @@ import split from "./SplitDialog.module.css";
 
 type DialogTone = "canvas" | "surface";
 
-const TONE_CLASS: Record<DialogTone, string> = {
+const TONE_CLASS: Record<DialogTone, string | undefined> = {
   canvas: styles.toneCanvas,
   surface: styles.toneSurface,
 };
@@ -199,9 +199,9 @@ export function Dialog<T>(props: DialogProps<T>) {
   const dismissal = createDragDismissal(session.isOpen, () => close("dismiss"));
   const backdrop = registerDialogBackdrop({
     classes: {
-      scrim: styles.scrim,
-      backdrop: styles.backdrop,
-      backdropSheet: styles.backdropSheet,
+      scrim: styles.scrim ?? "",
+      backdrop: styles.backdrop ?? "",
+      backdropSheet: styles.backdropSheet ?? "",
     },
     sheet: () => local.sheet,
     motion: () => local.motion,
@@ -267,7 +267,8 @@ export function Dialog<T>(props: DialogProps<T>) {
         return;
       }
       const first = stops[0];
-      const last = stops[stops.length - 1];
+      const last = stops.at(-1);
+      if (!first || !last) return;
       if (
         !active ||
         active === document.body ||
@@ -374,10 +375,10 @@ export function Dialog<T>(props: DialogProps<T>) {
     lastModalTarget = target;
     const promote = exitKind === "promote";
     const preset = promote ? SPRING_UI : open ? SPRING_OVERLAY_IN : SPRING_OVERLAY_OUT;
-    const opacity = ([p]: readonly number[]): Keyframe => ({ opacity: p.toFixed(4) });
+    const opacity = ([p = 0]: readonly number[]): Keyframe => ({ opacity: p.toFixed(4) });
     const els: (HTMLElement | undefined)[] = scrimEl ? [scrimEl, panelEl] : [panelEl];
     const animLayers: SpringLayer[] = scrimEl ? [{ el: scrimEl, pose: opacity }] : [];
-    const panelPose = ([p]: readonly number[]): Keyframe => {
+    const panelPose = ([p = 0]: readonly number[]): Keyframe => {
       if (promote) {
         const scale = 1 + (1 - p) * 0.045;
         return { transform: `translate3d(0, 0, 0) scale(${scale.toFixed(4)})` };
@@ -389,7 +390,7 @@ export function Dialog<T>(props: DialogProps<T>) {
     if (isOpaqueModal()) {
       animLayers.push({
         el: panelEl,
-        pose: ([p]) => ({ ...panelPose([p]), opacity: p.toFixed(4) }),
+        pose: ([p = 0]) => ({ ...panelPose([p]), opacity: p.toFixed(4) }),
       });
     } else {
       animLayers.push({ el: panelEl, pose: panelPose });
@@ -448,7 +449,7 @@ export function Dialog<T>(props: DialogProps<T>) {
     return isSplit()
       ? `${styles.panelLayered} ${split.window}`
       : local.tone
-        ? TONE_CLASS[local.tone]
+        ? (TONE_CLASS[local.tone] ?? "")
         : "";
   };
   const sheetClass = () =>

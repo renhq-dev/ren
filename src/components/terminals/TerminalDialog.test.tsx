@@ -14,6 +14,7 @@ import { NameDialogHost } from "../ui/NameDialog";
 import { createKeybarState } from "../../lib/terminals/terminalKeybar";
 import { TerminalKeybar } from "./TerminalKeybar";
 import { TerminalDialog } from "./TerminalDialog";
+import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
 
 const paneAutofocusCalls: Array<{ terminalId: string; autofocus: boolean }> = [];
@@ -213,7 +214,7 @@ async function loadPanel() {
 const createButtons = (dialog: HTMLElement) => [
   ...dialog.querySelectorAll<HTMLButtonElement>('button[aria-label="New terminal"]'),
 ];
-const createButton = (dialog: HTMLElement) => createButtons(dialog)[0];
+const createButton = (dialog: HTMLElement) => must(createButtons(dialog)[0], "create button");
 const emptyCreate = (dialog: HTMLElement) =>
   dialog.querySelector<HTMLButtonElement>("[data-terminal-create]")!;
 const picker = () =>
@@ -322,7 +323,7 @@ describe("TerminalDialog behavior", () => {
       toggle.click();
       expect(departing?.inert).toBe(false);
       expect(anims.slice(0, 4).every((a) => a.cancelled)).toBe(true);
-      anims[4].onfinish?.();
+      anims[4]?.onfinish?.();
       expect(dialog.getAttribute("data-rail-gliding")).toBeNull();
     } finally {
       Reflect.deleteProperty(HTMLElement.prototype, "animate");
@@ -369,14 +370,15 @@ describe("TerminalDialog behavior", () => {
       local: [term("t1", { title: "one" }), term("t2", { title: "two" })],
     });
     const tabs = [...dialog.querySelectorAll<HTMLButtonElement>('button[aria-keyshortcuts="F2"]')];
-    tabs[0].focus();
+    const firstTab = must(tabs[0], "first tab");
+    firstTab.focus();
     paneAutofocusCalls.length = 0;
-    tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    firstTab.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     expect(document.activeElement).toBe(tabs[1]);
     expect(paneAutofocusCalls).toEqual([{ terminalId: "t2", autofocus: false }]);
 
-    tabs[0].focus();
-    tabs[0].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    firstTab.focus();
+    firstTab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     await new Promise((resolve) => requestAnimationFrame(resolve));
     const press = (key: string) =>
       document.activeElement!.dispatchEvent(
@@ -384,9 +386,9 @@ describe("TerminalDialog behavior", () => {
       );
     press("ArrowDown");
     press("Escape");
-    expect(document.activeElement).toBe(tabs[0]);
+    expect(document.activeElement).toBe(firstTab);
 
-    tabs[0].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    firstTab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     await new Promise((resolve) => requestAnimationFrame(resolve));
     [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
       .find((el) => el.textContent?.includes("Rename"))!
@@ -403,7 +405,7 @@ describe("TerminalDialog behavior", () => {
     );
     expect(onClose).not.toHaveBeenCalled();
 
-    tabs[0].dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    firstTab.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     const renameDialog = document.querySelector<HTMLElement>(
       '[role="dialog"][aria-label="Rename terminal"]',
     )!;
@@ -589,7 +591,7 @@ describe("TerminalDialog behavior", () => {
     expect(picker()).toBeNull();
     expect(create).not.toHaveBeenCalled();
     plus.click();
-    pickerRows()[0].click();
+    must(pickerRows()[0], "first picker row").click();
     expect(create).toHaveBeenCalledExactlyOnceWith(SCOPE);
     expect(picker()).toBeNull();
   });
@@ -620,7 +622,7 @@ describe("TerminalDialog behavior", () => {
     expect(createButtons(dialog)).toHaveLength(1);
     createButton(dialog).click();
     expect(createButton(dialog).getAttribute("aria-expanded")).toBe("true");
-    expect(pickerRows()[0].textContent).toContain("lawful-liger");
+    expect(pickerRows()[0]?.textContent).toContain("lawful-liger");
   });
 
   it("names the thread's location in the empty state and starts there in one press", () => {
@@ -933,7 +935,7 @@ describe("TerminalDialog phone switcher", () => {
     expect(picker()!.textContent).toContain("This thread");
     empty.setLocal(three());
     expect(createButton(empty.dialog).getAttribute("aria-expanded")).toBe("true");
-    pickerRows()[1].click();
+    must(pickerRows()[1], "second picker row").click();
     expect(empty.create).toHaveBeenCalledExactlyOnceWith(OWL_SCOPE);
     dispose?.();
 
@@ -1116,22 +1118,25 @@ describe("TerminalDialog phone switcher", () => {
     expect(rows.map((el) => el.tabIndex)).toEqual([0, -1, -1]);
     expect(stops.every((el) => el.tabIndex === -1)).toBe(true);
 
-    rows[1].focus();
-    rows[1].dispatchEvent(
+    const row1 = must(rows[1], "row 1");
+    const row2 = must(rows[2], "row 2");
+    const stop2 = must(stops[2], "stop 2");
+    row1.focus();
+    row1.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
     expect(activeId()).toBe("t3");
-    expect(document.activeElement).toBe(rows[2]);
+    expect(document.activeElement).toBe(row2);
 
-    rows[2].dispatchEvent(
+    row2.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
     );
-    expect(document.activeElement).toBe(stops[2]);
+    expect(document.activeElement).toBe(stop2);
 
-    stops[2].dispatchEvent(
+    stop2.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }),
     );
-    expect(document.activeElement).toBe(rows[2]);
+    expect(document.activeElement).toBe(row2);
   });
 
   it("roves TerminalKeybar horizontally with ArrowRight/ArrowLeft/Home/End while preserving PasteField text-editing keys", async () => {
@@ -1154,16 +1159,18 @@ describe("TerminalDialog phone switcher", () => {
     const toolbar = host.querySelector<HTMLElement>('[role="toolbar"]')!;
     const buttons = [...toolbar.querySelectorAll<HTMLButtonElement>("button")];
     expect(buttons.filter((b) => b.tabIndex === 0)).toHaveLength(1);
-    expect(buttons[0].tabIndex).toBe(0);
+    const firstBtn = must(buttons[0], "first keybar button");
+    const secondBtn = must(buttons[1], "second keybar button");
+    expect(firstBtn.tabIndex).toBe(0);
 
-    buttons[0].focus();
-    buttons[0].dispatchEvent(
+    firstBtn.focus();
+    firstBtn.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
     );
-    expect(document.activeElement).toBe(buttons[1]);
+    expect(document.activeElement).toBe(secondBtn);
     expect(buttons.map((b) => b.tabIndex)).toEqual(buttons.map((_, i) => (i === 1 ? 0 : -1)));
 
-    buttons[1].dispatchEvent(
+    secondBtn.dispatchEvent(
       new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }),
     );
     expect(document.activeElement).toBe(buttons.at(-1));
@@ -1213,7 +1220,7 @@ describe("TerminalDialog phone switcher", () => {
     plus.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     await frame();
 
-    const firstRow = pickerRows()[0];
+    const firstRow = must(pickerRows()[0], "first picker row");
     expect(document.activeElement).toBe(firstRow);
     const repeatOnLocation = new KeyboardEvent("keydown", {
       key: "Enter",

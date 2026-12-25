@@ -41,7 +41,7 @@ export function SearchField(props: SearchFieldProps) {
 
   return (
     <div class={`${styles.field} ${styles[local.variant]} ${local.class ?? ""}`}>
-      <Search size={iconSize()} strokeWidth={1.85} class={styles.icon} aria-hidden="true" />
+      <Search size={iconSize()} strokeWidth={1.85} class={styles.icon ?? ""} aria-hidden="true" />
       <input
         name="search"
         autocomplete="off"
@@ -78,7 +78,9 @@ export function SearchField(props: SearchFieldProps) {
         >
           <Show
             when={asText()}
-            fallback={<CircleX size={iconSize()} strokeWidth={1.85} class={styles.clearGlyph} />}
+            fallback={
+              <CircleX size={iconSize()} strokeWidth={1.85} class={styles.clearGlyph ?? ""} />
+            }
           >
             Clear
           </Show>

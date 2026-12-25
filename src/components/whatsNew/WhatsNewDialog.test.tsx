@@ -74,16 +74,18 @@ describe("WhatsNewDialog", () => {
     expect(dialog.querySelectorAll("h3 span")).toHaveLength(0);
 
     const items = [...dialog.querySelectorAll("li")];
-    expect(items[0].textContent).toBe("Markdown preview: open docs with ren.");
-    expect(items[0].querySelector("strong")?.textContent).toBe("Markdown preview:");
-    expect(items[0].querySelectorAll("p")).toHaveLength(0);
+    expect(items[0]?.textContent).toBe("Markdown preview: open docs with ren.");
+    expect(items[0]?.querySelector("strong")?.textContent).toBe("Markdown preview:");
+    expect(items[0]?.querySelectorAll("p")).toHaveLength(0);
 
-    expect(items[1].textContent).toBe("Ignore bad links.");
-    expect(items[1].querySelectorAll("p")).toHaveLength(0);
+    expect(items[1]?.textContent).toBe("Ignore bad links.");
+    expect(items[1]?.querySelectorAll("p")).toHaveLength(0);
 
-    const multiParagraphs = [...items[2].querySelectorAll("p")].map((el) => el.textContent);
+    const multiParagraphs = [...(items[2]?.querySelectorAll("p") ?? [])].map(
+      (el) => el.textContent,
+    );
     expect(multiParagraphs).toEqual(["Settings: calm layout.", "Second paragraph detail."]);
-    expect(items[2].querySelector("strong")?.textContent).toBe("Settings:");
+    expect(items[2]?.querySelector("strong")?.textContent).toBe("Settings:");
 
     expect([...dialog.querySelectorAll("code")].map((el) => el.textContent)).toEqual([
       "ren",

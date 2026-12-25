@@ -460,7 +460,7 @@ export function LinkPreview(props: LinkPreviewProps) {
         aria-hidden="true"
       >
         <span class={styles.glass} aria-hidden="true" />
-        <Switch fallback={<ExternalLink size={11} strokeWidth={2} class={styles.icon} />}>
+        <Switch fallback={<ExternalLink size={11} strokeWidth={2} class={styles.icon ?? ""} />}>
           <Match when={text()?.kind === "thread"}>
             <Show when={text()?.glyph}>
               {(glyph) => (
@@ -469,7 +469,7 @@ export function LinkPreview(props: LinkPreviewProps) {
             </Show>
           </Match>
           <Match when={text()?.kind === "file"}>
-            <FileIcon size={11} strokeWidth={2} class={styles.icon} />
+            <FileIcon size={11} strokeWidth={2} class={styles.icon ?? ""} />
           </Match>
         </Switch>
         <span class={styles.target}>

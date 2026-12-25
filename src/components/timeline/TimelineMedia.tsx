@@ -21,7 +21,9 @@ import styles from "./TimelineRow.module.css";
 
 const VIDEO_FALLBACK_DIMS: ImageDims = { w: 16, h: 9 };
 
-function imageReserveStyle(dims: ImageDims | null): Record<string, string> | undefined {
+function imageReserveStyle(
+  dims: ImageDims | null,
+): { width: string; "aspect-ratio": string; "--media-ratio": string } | undefined {
   if (!dims || dims.w <= 0 || dims.h <= 0) return undefined;
   return {
     width: `${dims.w}px`,
@@ -355,7 +357,7 @@ export function UserVideo(props: { file: UserFileRef; hostId?: string | null | u
           )}
         </Show>
         <span class={styles.videoPlayBadge} aria-hidden="true">
-          <Play size={11} fill="currentColor" strokeWidth={0} class={styles.videoPlayIcon} />
+          <Play size={11} fill="currentColor" strokeWidth={0} class={styles.videoPlayIcon ?? ""} />
         </span>
       </BaseButton>
     </div>

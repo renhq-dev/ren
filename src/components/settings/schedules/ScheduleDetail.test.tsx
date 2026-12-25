@@ -136,8 +136,10 @@ describe("ScheduleDetail run output", () => {
 
 describe("ScheduleDetail earlier runs", () => {
   it("fetches the runs the list left out and shows the next page", async () => {
+    const baseRun = schedule.runs[0];
+    if (!baseRun) throw new Error("expected seed run");
     const runs = Array.from({ length: 80 }, (_, index) => ({
-      ...schedule.runs[0],
+      ...baseRun,
       id: `r${index}`,
     }));
     const [current, setCurrent] = createSignal<Schedule>({

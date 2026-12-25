@@ -24,7 +24,7 @@ export interface IconButtonProps extends Omit<ButtonProps, "size" | "icon"> {
   size?: IconButtonSize | undefined;
 }
 
-const TONE_CLASSES: Record<ButtonTone, string> = {
+const TONE_CLASSES: Record<ButtonTone, string | undefined> = {
   accent: styles.toneAccent,
   warn: styles.toneWarn,
   danger: styles.toneDanger,

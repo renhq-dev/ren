@@ -42,7 +42,7 @@ describe("FileActionsMenu", () => {
     expect(document.activeElement).toBe(items[0]);
     expect(items.map((el) => el.tabIndex)).toEqual([0, -1, -1]);
 
-    items[0].dispatchEvent(
+    items[0]?.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
     expect(document.activeElement).toBe(items[1]);

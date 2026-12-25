@@ -76,7 +76,7 @@ function createTrailSlide() {
     const style = getComputedStyle(el);
     let from: string | number = 0;
     if (current?.el === el) {
-      if (current.motion?.isRunning()) from = clampOpacity(current.motion.state().value[1]);
+      if (current.motion?.isRunning()) from = clampOpacity(current.motion.state().value[1] ?? 0);
       else if (current.fade?.playState === "running") from = style.opacity;
     }
     cancel();
@@ -93,20 +93,27 @@ function createTrailSlide() {
   const slideIn = (el: HTMLElement, move: TrailMove) => {
     const live = current?.el === el && current.motion?.isRunning() ? current.motion.state() : null;
     cancel();
-    const start = live ?? {
-      value: [move === "push" ? TRAIL_SLIDE_PX : -TRAIL_SLIDE_PX, 0],
-      velocity: [0, 0],
-    };
+    const defaultFromX = move === "push" ? TRAIL_SLIDE_PX : -TRAIL_SLIDE_PX;
     const motion = animateSpring({
       channels: [
-        { from: start.value[0], to: 0, velocity: start.velocity[0], rest: REST_PX },
-        { from: start.value[1], to: 1, velocity: start.velocity[1], rest: REST_OVERLAY },
+        {
+          from: live?.value[0] ?? defaultFromX,
+          to: 0,
+          velocity: live?.velocity[0] ?? 0,
+          rest: REST_PX,
+        },
+        {
+          from: live?.value[1] ?? 0,
+          to: 1,
+          velocity: live?.velocity[1] ?? 0,
+          rest: REST_OVERLAY,
+        },
       ],
       preset: SPRING_CONTROL,
       layers: [
         {
           el,
-          pose: ([x, opacity]) => ({
+          pose: ([x = 0, opacity = 1]) => ({
             opacity: String(Number(clampOpacity(opacity).toFixed(4))),
             transform: `translate3d(${Number(x.toFixed(2))}px, 0, 0)`,
           }),

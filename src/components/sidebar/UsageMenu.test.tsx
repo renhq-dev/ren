@@ -357,7 +357,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
       ),
     ];
     expect(resets).toHaveLength(1);
-    expect(resets[0].textContent).not.toMatch(/Resets/);
+    expect(resets[0]?.textContent).not.toMatch(/Resets/);
     expect(dialogText()).toContain("Runs out in 1d");
     expect(dialogText()).toContain("Limit reached");
     expect(dialogText()).toContain("Updated 1h ago");

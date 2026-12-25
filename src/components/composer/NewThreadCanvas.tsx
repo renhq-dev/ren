@@ -95,7 +95,7 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
     const host = canvasEl?.parentElement;
     if (!centered() || !innerEl || !host) return;
     lingeringGhost?.();
-    lingeringGhost = ghostExit(innerEl, host, styles.ghost);
+    lingeringGhost = ghostExit(innerEl, host, styles.ghost ?? "");
   };
   untrack(() => props.exitRef?.(exit));
 

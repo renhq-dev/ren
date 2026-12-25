@@ -252,7 +252,7 @@ function VisualDialogContent(props: VisualDialogContentProps) {
           <LayoutPanelTop
             size={14}
             strokeWidth={1.85}
-            class={styles.headerIcon}
+            class={styles.headerIcon ?? ""}
             aria-hidden="true"
           />
         }

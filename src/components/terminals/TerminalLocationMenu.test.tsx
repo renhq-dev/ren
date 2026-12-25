@@ -63,8 +63,8 @@ describe("TerminalLocationMenu", () => {
     expect(svgsBefore).toHaveLength(2);
 
     const radios = [...picker.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
-    radios[1].click();
-    expect(radios[1].getAttribute("aria-checked")).toBe("true");
+    radios[1]?.click();
+    expect(radios[1]?.getAttribute("aria-checked")).toBe("true");
     expect(mapSpy).toHaveBeenCalledTimes(1);
 
     const renamedHosts = buildHostOptions({
@@ -130,14 +130,14 @@ describe("TerminalLocationMenu", () => {
     const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
     expect(items.map((el) => el.tabIndex)).toEqual([0, -1, -1]);
 
-    radios[0].focus();
-    radios[0].dispatchEvent(
+    radios[0]?.focus();
+    radios[0]?.dispatchEvent(
       new KeyboardEvent("keydown", { key: "b", bubbles: true, cancelable: true }),
     );
     expect(document.activeElement).toBe(radios[0]);
 
-    items[0].focus();
-    items[0].dispatchEvent(
+    items[0]?.focus();
+    items[0]?.dispatchEvent(
       new KeyboardEvent("keydown", { key: "b", bubbles: true, cancelable: true }),
     );
     expect(document.activeElement).toBe(items[1]);

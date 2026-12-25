@@ -44,7 +44,7 @@ interface TopChromeProps {
 }
 
 interface UnitProps {
-  class: string;
+  class: string | undefined;
   side: ChromeSide;
   collapsed: boolean;
   solo?: boolean;
@@ -56,7 +56,7 @@ interface UnitProps {
 function Unit(props: UnitProps) {
   return (
     <div
-      class={`${styles.unit} ${styles.glass} ${props.class} ${props.collapsed ? styles.frosted : styles.vibrant}`}
+      class={`${styles.unit} ${styles.glass} ${props.class ?? ""} ${props.collapsed ? styles.frosted : styles.vibrant}`}
       data-chrome-side={props.side}
       data-collapsed={props.collapsed ? "" : undefined}
       data-solo={props.solo ? "" : undefined}

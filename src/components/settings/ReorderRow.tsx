@@ -72,7 +72,12 @@ export function ReorderRow(props: ReorderRowProps) {
           <Show
             when={local.editing}
             fallback={
-              <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
+              <ChevronRight
+                size={15}
+                strokeWidth={1.85}
+                class={list.chevron ?? ""}
+                aria-hidden="true"
+              />
             }
           >
             <ReorderControls

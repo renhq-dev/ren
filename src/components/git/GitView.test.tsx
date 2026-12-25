@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { clearCopyAnnouncement, copyAnnouncement } from "../../lib/copyFeedback";
 import {
   DIFF_ORDER_STORAGE_KEY,
@@ -128,7 +129,7 @@ describe("GitView changes pane", () => {
 
     const groups = [...tree.querySelectorAll(':scope > [role="group"]')];
     expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Core", "Supporting"]);
-    expect(groups[1].firstElementChild?.textContent).toBe("Supporting3");
+    expect(groups[1]?.firstElementChild?.textContent).toBe("Supporting3");
     expect(
       [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')].map((el) => el.dataset.key),
     ).toEqual([
@@ -301,7 +302,7 @@ describe("GitView changes pane", () => {
       "AGENTS.md",
     ]);
 
-    const fileRow = rows()[1];
+    const fileRow = must(rows()[1], "file row");
     fileRow.focus();
     expect(stageTitle().textContent).toBe("src/a.ts+2−12 additions, 1 deletion");
 
@@ -309,15 +310,21 @@ describe("GitView changes pane", () => {
     expect(document.activeElement).toBe(rows()[2]);
     expect(stageTitle().textContent).toBe("src/a.ts+2−12 additions, 1 deletion");
 
-    rows()[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
-    expect(rows()[2].getAttribute("aria-expanded")).toBe("false");
+    must(rows()[2], "folder row").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+    );
+    expect(rows()[2]?.getAttribute("aria-expanded")).toBe("false");
     expect(host.querySelector('[data-key="src/a.test.ts"]')).toBeNull();
 
-    rows()[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    expect(rows()[2].getAttribute("aria-expanded")).toBe("true");
+    must(rows()[2], "folder row").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    );
+    expect(rows()[2]?.getAttribute("aria-expanded")).toBe("true");
     expect(host.querySelector('[data-key="src/a.test.ts"]')).not.toBeNull();
 
-    rows()[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    must(rows()[2], "folder row").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    );
     expect(document.activeElement).toBe(host.querySelector('[data-key="src/a.test.ts"]'));
     expect(stageTitle().textContent).toBe("src/a.test.ts+2−12 additions, 1 deletion");
 
@@ -523,8 +530,9 @@ describe("GitView changes pane", () => {
       ...host.querySelectorAll<HTMLButtonElement>('[aria-label="Changed files"] [role="option"]'),
     ];
     expect(mobileRows.map((el) => el.tabIndex)).toEqual([0, -1, -1]);
-    mobileRows[0].focus();
-    mobileRows[0].dispatchEvent(
+    const firstMobileRow = must(mobileRows[0], "first mobile row");
+    firstMobileRow.focus();
+    firstMobileRow.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
     expect(document.activeElement).toBe(mobileRows[1]);

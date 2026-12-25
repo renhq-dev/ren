@@ -259,10 +259,11 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       const base = currentIndex === -1 ? (delta > 0 ? 0 : list.length - 1) : currentIndex + delta;
       next = Math.max(0, Math.min(list.length - 1, base));
     }
-    if (next < 0) return;
-    setActiveKey(list[next].key);
+    const nextItem = list[next];
+    if (!nextItem) return;
+    setActiveKey(nextItem.key);
     if (next === 0) resetScrollTop();
-    else document.getElementById(optionId(list[next].key))?.scrollIntoView({ block: "nearest" });
+    else document.getElementById(optionId(nextItem.key))?.scrollIntoView({ block: "nearest" });
   };
 
   const closeManual = () => {
@@ -462,7 +463,12 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     }
     if (current.kind !== "thread") {
       return (
-        <Dynamic component={iconFor(current)} size={16} strokeWidth={1.85} class={styles.icon} />
+        <Dynamic
+          component={iconFor(current)}
+          size={16}
+          strokeWidth={1.85}
+          class={styles.icon ?? ""}
+        />
       );
     }
     const thread = () => item() as typeof current;

@@ -67,7 +67,7 @@ export function ThreadListDragOverlay(props: ThreadListDragOverlayProps) {
                 width: `${pin().rect.width}px`,
               }}
             >
-              <Pin size={14} strokeWidth={1.85} class={styles.floatingPinIcon} />
+              <Pin size={14} strokeWidth={1.85} class={styles.floatingPinIcon ?? ""} />
               <span>Drop to pin</span>
             </div>
           </Portal>

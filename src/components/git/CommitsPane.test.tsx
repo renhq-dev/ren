@@ -232,8 +232,8 @@ describe("CommitsPane", () => {
     ]);
 
     const rows = [...overview()!.querySelectorAll<HTMLElement>('[role="treeitem"]')];
-    rows[0].focus();
-    rows[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    rows[0]?.focus();
+    rows[0]?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     expect(document.activeElement).toBe(rows[1]);
 
     const viewTrigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;

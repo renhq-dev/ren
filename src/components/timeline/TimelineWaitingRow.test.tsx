@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { resolveWaitingActivity } from "../../lib/threads/activeWork";
 import type { HarnessSubagentInfo, RenDaemonClient } from "../../lib/daemon/daemon";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
@@ -326,9 +327,9 @@ describe("Timeline waiting row", () => {
     const btn = await vi.waitFor(() => (expect(rowButton()).not.toBeNull(), rowButton()!));
     btn.click();
     await vi.waitFor(() => expect(menu()?.querySelectorAll("[data-subagent-row]")).toHaveLength(2));
-    const [withModel, withoutModel] = [
-      ...menu()!.querySelectorAll<HTMLElement>("[data-subagent-row]"),
-    ];
+    const subagentRows = [...menu()!.querySelectorAll<HTMLElement>("[data-subagent-row]")];
+    const withModel = must(subagentRows[0], "withModel");
+    const withoutModel = must(subagentRows[1], "withoutModel");
     expect(withModel.textContent).toContain("claude-haiku-4-5");
     expect(withModel.textContent).not.toContain("working");
     expect(withModel.dataset.tooltip).toBe("Explore, High");
@@ -476,7 +477,7 @@ describe("Timeline waiting row", () => {
     expect(menu()!.getAttribute("role")).toBe("menu");
     expect(items().map((el) => el.tabIndex)).toEqual([0, -1]);
 
-    items()[0].dispatchEvent(
+    must(items()[0], "first item").dispatchEvent(
       new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }),
     );
     expect(mounted.peek).toHaveBeenCalledWith("c1", true, btn);

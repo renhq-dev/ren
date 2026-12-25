@@ -457,7 +457,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                         <ChevronRight
                           size={15}
                           strokeWidth={1.85}
-                          class={list.chevron}
+                          class={list.chevron ?? ""}
                           aria-hidden="true"
                         />
                       </BaseButton>

@@ -42,7 +42,9 @@ const PAGE_ROWS: Record<Exclude<GeneralPage, "list">, string> = {
 };
 
 function Chevron() {
-  return <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />;
+  return (
+    <ChevronRight size={15} strokeWidth={1.85} class={list.chevron ?? ""} aria-hidden="true" />
+  );
 }
 
 function SummaryTag(props: { harnessId: string | null }) {

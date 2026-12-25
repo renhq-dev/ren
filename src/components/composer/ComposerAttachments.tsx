@@ -44,7 +44,7 @@ function flipKeyForAttachment(att: QueueAttachment): string {
 }
 
 function RemoveButton(props: {
-  class: string;
+  class: string | undefined;
   label: string;
   tooltip?: string;
   onRemove: () => void;
@@ -338,7 +338,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                               size={11}
                               fill="currentColor"
                               strokeWidth={0}
-                              class={styles.thumbPlayIcon}
+                              class={styles.thumbPlayIcon ?? ""}
                             />
                           </span>
                         </BaseButton>

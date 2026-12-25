@@ -6,7 +6,7 @@ import styles from "./ReadingDialog.module.css";
 
 type ReadingKind = "transcript" | "visual" | "file";
 
-const WIDTH_CLASS: Record<ReadingKind, string> = {
+const WIDTH_CLASS: Record<ReadingKind, string | undefined> = {
   transcript: styles.transcriptWidth,
   visual: styles.visualWidth,
   file: styles.fileWidth,
@@ -26,7 +26,7 @@ export function ReadingDialog<T>(props: ReadingDialogProps<T>) {
       {...dialog}
       motion={dialog.motion ?? (dialog.byKeyboard ? "none" : undefined)}
       tone="canvas"
-      class={`${styles.panel} ${WIDTH_CLASS[local.kind]} ${props.sheet ? styles.sheet : ""}`}
+      class={`${styles.panel} ${WIDTH_CLASS[local.kind] ?? ""} ${props.sheet ? styles.sheet : ""}`}
     />
   );
 }

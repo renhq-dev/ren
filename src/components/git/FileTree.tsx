@@ -212,7 +212,12 @@ function TreeFileRow<T extends FileTreeFileDisplay>(props: {
         </Show>
       </span>
       <Show when={props.isMobile}>
-        <ChevronRight size={14} strokeWidth={1.85} class={styles.drillChevron} aria-hidden="true" />
+        <ChevronRight
+          size={14}
+          strokeWidth={1.85}
+          class={styles.drillChevron ?? ""}
+          aria-hidden="true"
+        />
       </Show>
     </button>
   );

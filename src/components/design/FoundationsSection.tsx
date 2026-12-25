@@ -742,19 +742,17 @@ function ChromaCard(props: { title: string; style?: Record<string, string> }) {
 function OklchNeutralChromaProbe() {
   const { chroma, setChroma, chromaScope, setChromaScope } = specimenSettings;
   const overrides = createMemo(() => buildNeutralChromaOverrides(chroma()));
-  const tunedHex = (token: string) => overrides()[token] ?? NEUTRAL_PALETTE_BASE[token];
+  const baseHex = (token: string) => NEUTRAL_PALETTE_BASE[token] ?? "#000000";
+  const tunedHex = (token: string) => overrides()[token] ?? baseHex(token);
   const baseRaisedPrimaryRatio = contrastRatioHex(
-    NEUTRAL_PALETTE_BASE["--text-primary"],
-    NEUTRAL_PALETTE_BASE["--bg-raised"],
+    baseHex("--text-primary"),
+    baseHex("--bg-raised"),
   );
   const baseRaisedMutedRatio = contrastRatioHex(
-    NEUTRAL_PALETTE_BASE["--text-muted-raised"],
-    NEUTRAL_PALETTE_BASE["--bg-raised"],
+    baseHex("--text-muted-raised"),
+    baseHex("--bg-raised"),
   );
-  const baseCanvasMutedRatio = contrastRatioHex(
-    NEUTRAL_PALETTE_BASE["--text-muted"],
-    NEUTRAL_PALETTE_BASE["--bg-canvas"],
-  );
+  const baseCanvasMutedRatio = contrastRatioHex(baseHex("--text-muted"), baseHex("--bg-canvas"));
   const tunedRaisedPrimaryRatio = createMemo(() =>
     contrastRatioHex(tunedHex("--text-primary"), tunedHex("--bg-raised")),
   );
@@ -767,7 +765,7 @@ function OklchNeutralChromaProbe() {
 
   const baseCardStyle: Record<string, string> = {
     ...NEUTRAL_PALETTE_BASE,
-    "--surface-muted-ink": NEUTRAL_PALETTE_BASE["--text-muted"],
+    "--surface-muted-ink": baseHex("--text-muted"),
   };
   const tunedCardStyle = createMemo<Record<string, string>>(() =>
     chroma() === 100 ? baseCardStyle : overrides(),

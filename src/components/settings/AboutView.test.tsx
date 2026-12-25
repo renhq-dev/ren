@@ -339,7 +339,7 @@ describe("AboutView", () => {
       `a[href="${CHANGELOG_URL}"]`,
     );
     expect(rootChangelogLinks).toHaveLength(1);
-    expect(rootChangelogLinks[0].textContent).toContain("Full changelog");
+    expect(rootChangelogLinks[0]?.textContent).toContain("Full changelog");
 
     const whatsNewRow = host.querySelector<HTMLButtonElement>("[data-whats-new]");
     expect(whatsNewRow).not.toBeNull();

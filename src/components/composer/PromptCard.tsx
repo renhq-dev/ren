@@ -397,19 +397,22 @@ function PromptBody(props: PromptBodyProps) {
 export function PromptCard(props: PromptCardProps) {
   let cardEl: HTMLDivElement | undefined;
   const presence = createPresenceValue(
-    () =>
-      props.requests.length > 0
+    () => {
+      const request = props.requests[0];
+      return request
         ? {
-            requests: props.requests,
+            request,
+            total: props.requests.length,
             cwd: props.cwd,
             hostId: props.hostId,
             readFile: props.readFile,
           }
-        : null,
+        : null;
+    },
     PRESENCE_EXIT_MS,
     () => props.threadId,
   );
-  const requestId = createMemo(() => presence.value()?.requests[0].id ?? null);
+  const requestId = createMemo(() => presence.value()?.request.id ?? null);
   const entered = createEnterPhase({
     mounted: () => presence.value() !== null,
     visible: presence.visible,
@@ -571,11 +574,11 @@ export function PromptCard(props: PromptCardProps) {
             <Show when={presence.value()}>
               {(snap) => (
                 <PromptBody
-                  request={snap().requests[0]}
+                  request={snap().request}
                   cwd={snap().cwd}
                   hostId={snap().hostId}
                   readFile={snap().readFile}
-                  total={snap().requests.length}
+                  total={snap().total}
                   disabled={props.disabled}
                   onRespond={respondWithFocus}
                 />

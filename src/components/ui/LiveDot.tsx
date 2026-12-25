@@ -2,7 +2,7 @@ import styles from "./LiveDot.module.css";
 
 interface LiveDotProps {
   label?: string;
-  class?: string;
+  class?: string | undefined;
 }
 
 export function LiveDot(props: LiveDotProps) {

@@ -312,7 +312,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                     }}
                   >
                     <span class={rows.rowLeft}>
-                      <SquarePen size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                      <SquarePen size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                       <span class={rows.rowLabel}>New thread in {folder().name}</span>
                     </span>
                   </BaseButton>
@@ -329,7 +329,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                 onClick={() => moveFolder(folder(), -1)}
               >
                 <span class={rows.rowLeft}>
-                  <ChevronUp size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                  <ChevronUp size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                   <span>Move up</span>
                 </span>
               </BaseButton>
@@ -343,7 +343,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                 onClick={() => moveFolder(folder(), 1)}
               >
                 <span class={rows.rowLeft}>
-                  <ChevronDown size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                  <ChevronDown size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                   <span>Move down</span>
                 </span>
               </BaseButton>
@@ -369,7 +369,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
               }}
             >
               <span class={rows.rowLeft}>
-                <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                 <span>Rename folder</span>
               </span>
             </BaseButton>
@@ -393,7 +393,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                   class={
                     deleteConfirm.isArmed() || folderBlink.blinkingKey() === "delete"
                       ? ""
-                      : rows.rowIcon
+                      : (rows.rowIcon ?? "")
                   }
                 />
                 <span>

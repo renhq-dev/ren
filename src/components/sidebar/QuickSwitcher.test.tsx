@@ -387,16 +387,16 @@ describe("QuickSwitcher search", () => {
     ];
     await vi.waitFor(() => expect(options()).toHaveLength(2));
 
-    options()[0].click();
-    expect(options()[0].getAttribute("aria-busy")).toBe("true");
-    expect(options()[1].getAttribute("aria-disabled")).toBe("true");
+    options()[0]?.click();
+    expect(options()[0]?.getAttribute("aria-busy")).toBe("true");
+    expect(options()[1]?.getAttribute("aria-disabled")).toBe("true");
 
     const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     expect(input.readOnly).toBe(true);
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
-    expect(options()[0].getAttribute("aria-selected")).toBe("true");
+    expect(options()[0]?.getAttribute("aria-selected")).toBe("true");
     tabNamed("Active").click();
     expect(tabNamed("Archived").getAttribute("aria-selected")).toBe("true");
 

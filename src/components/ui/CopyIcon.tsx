@@ -7,7 +7,7 @@ import styles from "./CopyIcon.module.css";
 interface CopyIconProps {
   copied: boolean;
   size?: number;
-  checkClass?: string;
+  checkClass?: string | undefined;
 }
 
 export function CopyIcon(props: CopyIconProps) {

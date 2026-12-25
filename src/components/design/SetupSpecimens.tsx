@@ -171,10 +171,10 @@ const HARNESSES = [
   harness("opencode", "OpenCode"),
 ];
 
-const DONE: readonly HostSetupStep[] = [
+const DONE = [
   { id: "harness", done: true },
   { id: "project", done: true },
-];
+] as const satisfies readonly HostSetupStep[];
 const NO_PROJECT: readonly HostSetupStep[] = [DONE[0], { id: "project", done: false }];
 const WITH_PROJECT: readonly HostSetupStep[] = [
   ...DONE,

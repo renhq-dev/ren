@@ -50,8 +50,8 @@ import styles from "./UsageMenu.module.css";
 
 const TONE_CLASS: Record<UsagePaceTone, string> = {
   default: "",
-  warning: styles.warning,
-  danger: styles.danger,
+  warning: styles.warning ?? "",
+  danger: styles.danger ?? "",
 };
 
 function ResetTime(props: { label: UsageResetLabel }) {
@@ -62,7 +62,7 @@ function ResetTime(props: { label: UsageResetLabel }) {
       aria-label={props.label.label}
       data-tooltip={props.label.tooltip}
     >
-      <TimerReset size={11} strokeWidth={2} class={styles.resetIcon} aria-hidden="true" />
+      <TimerReset size={11} strokeWidth={2} class={styles.resetIcon ?? ""} aria-hidden="true" />
       {props.label.compact}
     </span>
   );

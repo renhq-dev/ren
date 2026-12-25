@@ -239,7 +239,7 @@ function CommitTime(props: { commit: GitCommit }) {
   );
 }
 
-function Unpushed(props: { commit: GitCommit; class?: string }) {
+function Unpushed(props: { commit: GitCommit; class?: string | undefined }) {
   return (
     <Show when={!props.commit.isOnRemote}>
       <Pill size="sm" tone="neutral" class={props.class}>

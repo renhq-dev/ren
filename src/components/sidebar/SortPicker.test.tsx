@@ -27,7 +27,7 @@ describe("SortPicker", () => {
       document.activeElement!.dispatchEvent(
         new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
       );
-    options[0].focus();
+    options[0]?.focus();
     press("ArrowUp");
     expect(document.activeElement).toBe(options[2]);
     press("ArrowDown");

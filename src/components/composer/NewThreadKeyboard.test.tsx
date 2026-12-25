@@ -7,6 +7,7 @@ import { readTranslateY } from "../../lib/platform/keyboardFlight";
 import { bindVisualViewport } from "../../lib/platform/viewport";
 import { Composer, type ComposerProps } from "./Composer";
 import { NewThreadCanvas } from "./NewThreadCanvas";
+import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
 
 const DOCK = 108;
@@ -80,14 +81,16 @@ beforeEach(() => {
   Object.defineProperty(Element.prototype, "animate", {
     configurable: true,
     value(this: Element, frames: { translate?: string }[]) {
-      if (!frames[0].translate) return { onfinish: null, cancel() {}, currentTime: 0 };
+      const fromTranslate = frames[0]?.translate;
+      const toTranslate = frames[1]?.translate;
+      if (!fromTranslate || !toTranslate) return { onfinish: null, cancel() {}, currentTime: 0 };
       progress = 0;
       let resolve = () => {};
       const finished = new Promise<void>((done) => (resolve = done));
       const animation = { finished, cancel: () => void glides.delete(this) };
       glides.set(this, {
-        from: readTranslateY(frames[0].translate),
-        to: readTranslateY(frames[1].translate),
+        from: readTranslateY(fromTranslate),
+        to: readTranslateY(toTranslate),
         finish: resolve,
       });
       return animation;
@@ -232,7 +235,7 @@ const expectSteady = (samples: { composer: number; gap: number }[], direction: 1
   samples
     .slice(1)
     .forEach(({ composer }, i) =>
-      expect((composer - samples[i].composer) * direction).toBeGreaterThan(0),
+      expect((composer - must(samples[i], `sample[${i}]`).composer) * direction).toBeGreaterThan(0),
     );
 };
 
@@ -249,7 +252,7 @@ describe("new-thread composer under the native keyboard", () => {
     stage.keyboard(inset);
     expect(stage.lift()).toBe(restingLift);
     const opening = stage.sample();
-    expect(opening[0].composer).toBeCloseTo(resting, 5);
+    expect(opening[0]?.composer).toBeCloseTo(resting, 5);
     expectSteady(opening, -1);
     await stage.land();
     expect(stage.composerTop()).toBeCloseTo(opening.at(-1)!.composer, 5);
@@ -260,7 +263,7 @@ describe("new-thread composer under the native keyboard", () => {
     const open = stage.composerTop();
     stage.keyboard(0);
     const closing = stage.sample();
-    expect(closing[0].composer).toBeCloseTo(open, 5);
+    expect(closing[0]?.composer).toBeCloseTo(open, 5);
     expectSteady(closing, 1);
     await stage.land();
     expect(stage.composerTop()).toBeCloseTo(resting, 5);
@@ -275,7 +278,7 @@ describe("new-thread composer under the native keyboard", () => {
     const midOpen = stage.composerTop();
     stage.keyboard(0);
     const back = stage.sample();
-    expect(back[0].composer).toBeCloseTo(midOpen, 5);
+    expect(back[0]?.composer).toBeCloseTo(midOpen, 5);
     expectSteady(back, 1);
     expect(back.at(-1)!.composer).toBeCloseTo(resting, 5);
     await stage.land();
@@ -288,7 +291,7 @@ describe("new-thread composer under the native keyboard", () => {
     const midClose = stage.composerTop();
     stage.keyboard(KEYBOARD);
     const reopened = stage.sample();
-    expect(reopened[0].composer).toBeCloseTo(midClose, 5);
+    expect(reopened[0]?.composer).toBeCloseTo(midClose, 5);
     expectSteady(reopened, -1);
     await stage.land();
     expect(stage.composerTop()).toBeCloseTo(open, 5);
@@ -321,7 +324,7 @@ describe("new-thread composer under the native keyboard", () => {
     stage.send();
     await Promise.resolve();
     const samples = stage.sample();
-    expect(samples[0].composer).toBeCloseTo(844 - DOCK + travelled, 5);
+    expect(samples[0]?.composer).toBeCloseTo(844 - DOCK + travelled, 5);
     expect(samples.at(-1)!.composer).toBeCloseTo(844 - KEYBOARD + DROP - DOCK, 5);
     await stage.land();
     expect(stage.composerTop()).toBeCloseTo(844 - KEYBOARD + DROP - DOCK, 5);

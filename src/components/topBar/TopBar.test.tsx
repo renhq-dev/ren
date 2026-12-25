@@ -152,7 +152,11 @@ function mount(scene: {
     setRightSidebarSlot,
   };
 }
-const cluster = (i: 0 | 2) => host.querySelector("header")!.children[i];
+const cluster = (i: 0 | 2) => {
+  const el = host.querySelector("header")!.children[i];
+  if (!el) throw new Error(`Expected header cluster ${i}`);
+  return el;
+};
 const buttons = (i: 0 | 2) =>
   [...cluster(i).querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
 

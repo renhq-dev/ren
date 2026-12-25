@@ -654,10 +654,10 @@ describe("Composer", () => {
     });
     expect(column.style.transform).toBe("");
     expect(animate).toHaveBeenCalledTimes(1);
-    expect(animations[0].keyframes[0]).toEqual({ transform: "translate3d(0, -240px, 0)" });
-    expect(animations[0].keyframes.at(-1)).toEqual({ transform: "translate3d(0, 0px, 0)" });
+    expect(animations[0]?.keyframes[0]).toEqual({ transform: "translate3d(0, -240px, 0)" });
+    expect(animations[0]?.keyframes.at(-1)).toEqual({ transform: "translate3d(0, 0px, 0)" });
     expect(outer.dataset.lifted).toBe("true");
-    animations[0].onfinish?.();
+    animations[0]?.onfinish?.();
     expect(outer.dataset.lifted).toBeUndefined();
 
     batch(() => {
@@ -774,8 +774,8 @@ describe("Composer", () => {
     });
     expect(outer.dataset.anchored).toBeUndefined();
     expect(animate).toHaveBeenCalledTimes(1);
-    expect(animations[0].keyframes[0]).toEqual({ transform: "translate3d(0, -362px, 0)" });
-    expect(animations[0].keyframes.at(-1)).toEqual({ transform: "translate3d(0, 0px, 0)" });
+    expect(animations[0]?.keyframes[0]).toEqual({ transform: "translate3d(0, -362px, 0)" });
+    expect(animations[0]?.keyframes.at(-1)).toEqual({ transform: "translate3d(0, 0px, 0)" });
   });
 
   it("keeps focus continuity across composer buttons, dead space, and picker switches, and returns mouse picker focus to the textarea", async () => {

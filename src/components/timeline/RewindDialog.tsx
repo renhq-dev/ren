@@ -1,4 +1,4 @@
-import { createSignal, createUniqueId, For, Show, untrack } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import TriangleExclamationPoint from "lucide-solid/icons/triangle-exclamation-point";
 import { createDelayedPending } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
@@ -55,6 +55,7 @@ const MODE_COPY: Record<RewindMode, { label: string; description: string }> = {
 
 interface RewindPanelProps {
   target: RewindTarget;
+  initialMode: RewindMode;
   blocked: string | null;
   running: boolean;
   cancelRef: (el: HTMLButtonElement) => void;
@@ -64,7 +65,7 @@ interface RewindPanelProps {
 
 function RewindPanel(props: RewindPanelProps) {
   const radioName = createUniqueId();
-  const [mode, setMode] = createSignal<RewindMode>(untrack(() => props.target.modes[0]));
+  const [mode, setMode] = createSignal<RewindMode>(untrack(() => props.initialMode));
   const [error, setError] = createSignal<string | null>(null);
   const preview = () => props.target.preview.trim() || EMPTY_MESSAGE_LABEL;
   const blocked = () => (props.running ? null : props.blocked);
@@ -206,9 +207,15 @@ export function RewindDialog(props: RewindDialogProps) {
     if (!isRunning()) props.onClose();
   };
 
+  const activeTarget = createMemo(() => {
+    const target = props.target;
+    const initialMode = target?.modes[0];
+    return target && initialMode ? { target, initialMode } : null;
+  });
+
   return (
     <Dialog
-      when={props.target}
+      when={activeTarget()}
       sheet={props.sheet}
       class={styles.panel}
       aria-label="Rewind thread"
@@ -216,15 +223,16 @@ export function RewindDialog(props: RewindDialogProps) {
       canDismiss={() => !isRunning()}
       onClose={close}
     >
-      {(target) => (
+      {(entry) => (
         <RewindPanel
-          target={target()}
+          target={entry().target}
+          initialMode={entry().initialMode}
           blocked={props.blocked}
           running={isRunning()}
           cancelRef={(el) => {
             cancelEl = el;
           }}
-          onConfirm={(mode) => rewind(target(), mode)}
+          onConfirm={(mode) => rewind(entry().target, mode)}
           onClose={close}
         />
       )}

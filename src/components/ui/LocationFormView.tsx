@@ -70,7 +70,7 @@ function Rail<T extends string>(props: {
   tabs: readonly TabItem<T>[];
   value: T;
   disabled?: boolean;
-  class?: string;
+  class?: string | undefined;
   onChange: (id: T) => void;
 }) {
   return (
@@ -480,7 +480,7 @@ function LocationFormView(props: LocationFormViewProps) {
                     >
                       <span class={`${rows.rowLeft} ${styles.suggestionLeft} ${styles.addLeft}`}>
                         <span class={styles.addIcon}>
-                          <Plus size={14} strokeWidth={1.85} class={rows.rowIcon} />
+                          <Plus size={14} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                         </span>
                         <span class={styles.addText}>
                           <span class={`${rows.rowLabel} ${styles.suggestionLabel}`}>
@@ -523,7 +523,9 @@ function LocationFormView(props: LocationFormViewProps) {
                       <span class={`${rows.rowLeft} ${styles.suggestionLeft}`}>
                         <Show
                           when={suggestionKind()}
-                          fallback={<GitBranch size={14} strokeWidth={1.85} class={rows.rowIcon} />}
+                          fallback={
+                            <GitBranch size={14} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
+                          }
                         >
                           {(kind) => <LocationKindIcon kind={kind()} class={rows.rowIcon} />}
                         </Show>

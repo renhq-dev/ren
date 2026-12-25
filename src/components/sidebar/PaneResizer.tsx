@@ -180,7 +180,7 @@ export function PaneResizer(props: PaneResizerProps) {
               }}
             >
               <span class={rows.rowLeft}>
-                <Plus size={14} strokeWidth={1.85} class={rows.rowIcon} />
+                <Plus size={14} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                 <span class={rows.rowLabel}>Wider</span>
               </span>
             </BaseButton>
@@ -201,7 +201,7 @@ export function PaneResizer(props: PaneResizerProps) {
               }}
             >
               <span class={rows.rowLeft}>
-                <Minus size={14} strokeWidth={1.85} class={rows.rowIcon} />
+                <Minus size={14} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                 <span class={rows.rowLabel}>Narrower</span>
               </span>
             </BaseButton>
@@ -217,7 +217,7 @@ export function PaneResizer(props: PaneResizerProps) {
               }}
             >
               <span class={rows.rowLeft}>
-                <RotateCcw size={14} strokeWidth={1.85} class={rows.rowIcon} />
+                <RotateCcw size={14} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                 <span class={rows.rowLabel}>Reset width</span>
               </span>
             </BaseButton>

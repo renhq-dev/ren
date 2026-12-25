@@ -98,19 +98,21 @@ const GLYPH_MODELS: readonly { model: string; harness: string }[] = [
   { model: "kimi-k2", harness: "kimi" },
 ];
 
-const MODEL_BRANDS: readonly { brand: ModelBrand; label: string }[] = [
-  ["claude-opus-4-1", "Claude"],
-  ["gemini-2.5-pro", "Gemini"],
-  ["gpt-5-codex", "OpenAI"],
-  ["grok-4", "Grok"],
-  ["deepseek-v3", "DeepSeek"],
-  ["qwen3-coder", "Qwen"],
-  ["meta-llama/llama-4-maverick", "Llama"],
-  ["mistral-large", "Mistral"],
-  ["kimi-k2", "Kimi"],
-  ["glm-4.6", "Z.ai"],
-  ["phi-4", "Phi"],
-].map(([model, label]) => ({ brand: resolveModelBrand(model), label }));
+const MODEL_BRANDS: readonly { brand: ModelBrand; label: string }[] = (
+  [
+    ["claude-opus-4-1", "Claude"],
+    ["gemini-2.5-pro", "Gemini"],
+    ["gpt-5-codex", "OpenAI"],
+    ["grok-4", "Grok"],
+    ["deepseek-v3", "DeepSeek"],
+    ["qwen3-coder", "Qwen"],
+    ["meta-llama/llama-4-maverick", "Llama"],
+    ["mistral-large", "Mistral"],
+    ["kimi-k2", "Kimi"],
+    ["glm-4.6", "Z.ai"],
+    ["phi-4", "Phi"],
+  ] as const
+).map(([model, label]) => ({ brand: resolveModelBrand(model), label }));
 
 const HARNESS_BRANDS: readonly { brand: HarnessBrand; label: string }[] = [
   "claude",
@@ -273,7 +275,7 @@ function EditorialSpecimens() {
                     <ExternalLink
                       size={14}
                       strokeWidth={1.85}
-                      class={list.chevron}
+                      class={list.chevron ?? ""}
                       aria-hidden="true"
                     />
                   </a>
@@ -624,8 +626,8 @@ export function StatesSection() {
               onDismiss={() => setCalloutBanner(false)}
             >
               {copy(
-                CALLOUT_TONES[0].banner,
-                `${CALLOUT_TONES[0].banner} ECONNRESET_WITHOUT_BREAKS_FOR_NARROW_LAYOUT_TEST.`,
+                CALLOUT_TONES[0]?.banner ?? "",
+                `${CALLOUT_TONES[0]?.banner ?? ""} ECONNRESET_WITHOUT_BREAKS_FOR_NARROW_LAYOUT_TEST.`,
               )}
             </Callout>
           </Show>

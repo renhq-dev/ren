@@ -3,7 +3,7 @@ import { harnessSubagentKind } from "../../lib/threads/activeWork";
 import { GlyphSlot } from "./StateGlyph";
 import styles from "./SubagentStatusIcon.module.css";
 
-const ICON_CLASSES: Record<string, string> = {
+const ICON_CLASSES: Record<string, string | undefined> = {
   running: styles.iconBadged,
   waiting: styles.iconBadged,
   failed: styles.iconBadged,

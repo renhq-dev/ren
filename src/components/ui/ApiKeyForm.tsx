@@ -20,7 +20,7 @@ interface ApiKeyFormProps {
   hint?: string | undefined;
   disabled?: boolean;
   autofocus?: boolean;
-  class?: string;
+  class?: string | undefined;
   onSubmit: (apiKey: string) => Promise<void>;
   onCancel?: (() => void) | undefined;
   cancelLabel?: string;

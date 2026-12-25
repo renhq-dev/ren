@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 
-export function TerminalGlyph(props: { badge: boolean; size: number; class?: string }) {
+export function TerminalGlyph(props: { badge: boolean; size: number; class?: string | undefined }) {
   const stroke = () => (props.size >= 20 ? 1.75 : props.size <= 12 || props.size >= 17 ? 2 : 1.85);
   return (
     <svg

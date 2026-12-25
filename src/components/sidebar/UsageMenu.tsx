@@ -292,7 +292,7 @@ export function UsageMenu(props: UsageMenuProps) {
           when={sidebarSources().length > 0 || unlistedApiKeys().length > 0}
           fallback={
             <span class={styles.entryRow}>
-              <Gauge size={15} strokeWidth={1.85} class={styles.triggerFallbackIcon} />
+              <Gauge size={15} strokeWidth={1.85} class={styles.triggerFallbackIcon ?? ""} />
               <span>Usage</span>
             </span>
           }
@@ -331,7 +331,7 @@ export function UsageMenu(props: UsageMenuProps) {
                       <CircleExclamationPoint
                         size={12}
                         strokeWidth={2}
-                        class={styles.sourceErrorIcon}
+                        class={styles.sourceErrorIcon ?? ""}
                         aria-hidden="true"
                       />
                     </Show>

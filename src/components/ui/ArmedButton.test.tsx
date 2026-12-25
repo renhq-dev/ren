@@ -3,6 +3,7 @@ import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { COPY_ICON_EXIT_MS } from "../../lib/motion/copyIcon";
+import { must } from "../../test/assert";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 import { ArmedButton, CompactArmedButton } from "./ArmedButton";
 import { Button } from "./Button";
@@ -59,6 +60,7 @@ afterEach(() => {
 });
 
 const buttons = () => [...host.querySelectorAll("button")];
+const buttonAt = (index: number) => must(buttons()[index], `button[${index}]`);
 const labels = () =>
   buttons()
     .slice(0, 2)
@@ -66,23 +68,23 @@ const labels = () =>
 
 describe("ArmedButton", () => {
   it("acts on the second press, and only for the row that was armed", () => {
-    buttons()[0].click();
+    buttonAt(0).click();
     expect([labels(), removed]).toEqual([["Confirm a", "Remove b"], []]);
-    buttons()[1].click();
+    buttonAt(1).click();
     expect([labels(), removed]).toEqual([["Remove a", "Confirm b"], []]);
-    buttons()[1].click();
+    buttonAt(1).click();
     expect([labels(), removed]).toEqual([["Remove a", "Remove b"], ["b"]]);
   });
 
   it("disarms on Escape, on blur, and on a press elsewhere", () => {
     const disarms = [
       () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
-      () => buttons()[0].blur(),
+      () => buttonAt(0).blur(),
       () => document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })),
     ];
     for (const disarm of disarms) {
-      buttons()[0].focus();
-      buttons()[0].click();
+      buttonAt(0).focus();
+      buttonAt(0).click();
       expect(labels()[0]).toBe("Confirm a");
       disarm();
       expect(labels()[0]).toBe("Remove a");
@@ -96,7 +98,7 @@ describe("ArmedButton", () => {
   });
 
   it("morphs compact icon mode into Confirm label, drops tooltip once armed, and supports immediate bypass", () => {
-    const compact = buttons()[2];
+    const compact = buttonAt(2);
     expect(compact.getAttribute("aria-label")).toBe("Discard draft");
     expect(compact.getAttribute("data-tooltip")).toBe("Discard draft");
     expect(compact.querySelector('[data-icon="x"]')).not.toBeNull();
@@ -119,7 +121,7 @@ describe("ArmedButton", () => {
   });
 
   it("renders a spinner overlay and marks compact mode busy while pending", () => {
-    const compact = buttons()[2];
+    const compact = buttonAt(2);
     expect(compact.getAttribute("aria-busy")).toBeNull();
     expect(compact.querySelector('[data-status="pending"]')).toBeNull();
 
@@ -154,8 +156,8 @@ describe("ArmedButton", () => {
   });
 
   it("blocks repeated Enter on ArmedButton and announces arming politely without moving focus", () => {
-    const btn = buttons()[0];
-    const compact = buttons()[2];
+    const btn = buttonAt(0);
+    const compact = buttonAt(2);
     const live = () => document.body.querySelector<HTMLElement>("[data-arm-live]");
 
     btn.focus();
@@ -272,7 +274,10 @@ describe("ArmedButton", () => {
         );
       }, extra);
 
-      const [textArm, iconArm, saveBtn] = [...extra.querySelectorAll("button")];
+      const extraButtons = [...extra.querySelectorAll("button")];
+      const textArm = must(extraButtons[0], "textArm");
+      const iconArm = must(extraButtons[1], "iconArm");
+      const saveBtn = must(extraButtons[2], "saveBtn");
       textArm.click();
       expect(textArm.textContent).toBe("Confirm");
       expect(textArm.querySelector('[data-shown="false"]')?.textContent).toBe("Confirm");

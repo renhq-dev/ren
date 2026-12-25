@@ -101,7 +101,7 @@ describe("ModelField", () => {
             mode="single"
             id="mf-single"
             harnessId="claude"
-            entry={catalog[0]}
+            entry={catalog[0] ?? null}
             catalog={catalog}
             value=""
             onSelect={onSelect}
@@ -166,7 +166,7 @@ describe("ModelField", () => {
             mode="single"
             id="mf-motion"
             harnessId="claude"
-            entry={catalog[0]}
+            entry={catalog[0] ?? null}
             catalog={catalog}
             value=""
             onSelect={() => {}}
@@ -326,7 +326,7 @@ describe("ModelField", () => {
             mode="single"
             id="mf-ime"
             harnessId="claude"
-            entry={catalog[0]}
+            entry={catalog[0] ?? null}
             catalog={catalog}
             value=""
             onSelect={() => {}}
@@ -335,7 +335,7 @@ describe("ModelField", () => {
             mode="single"
             id="mf-disabled"
             harnessId="claude"
-            entry={catalog[0]}
+            entry={catalog[0] ?? null}
             catalog={catalog}
             value=""
             disabled

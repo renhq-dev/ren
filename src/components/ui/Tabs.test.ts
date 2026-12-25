@@ -76,9 +76,9 @@ describe("createTabIndicator", () => {
     ctrl.place({ x: 0, width: 60 }, true);
     expect(first.cancelled).toBe(true);
     const reversal = el.last()!;
-    const start = parseTransform(String(reversal.keyframes[0].transform));
+    const start = parseTransform(String(reversal.keyframes[0]?.transform));
     expect(start.x).toBeCloseTo(mid.x, 1);
-    expect(parseTransform(String(reversal.keyframes[1].transform)).x).toBeGreaterThan(start.x);
+    expect(parseTransform(String(reversal.keyframes[1]?.transform)).x).toBeGreaterThan(start.x);
     reversal.seek(1000 / 120);
     expect(ctrl.current()!.x).toBeGreaterThan(mid.x);
 

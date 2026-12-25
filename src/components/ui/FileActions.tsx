@@ -190,7 +190,12 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
               onClick={() => triggerOpenPath(true)}
             >
               <span class={rows.rowLeft}>
-                <FolderOpen size={15} strokeWidth={1.85} class={rows.rowIcon} aria-hidden="true" />
+                <FolderOpen
+                  size={15}
+                  strokeWidth={1.85}
+                  class={rows.rowIcon ?? ""}
+                  aria-hidden="true"
+                />
                 <span class={rows.rowLabel}>Reveal in Finder</span>
               </span>
             </button>
@@ -206,7 +211,7 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
                   <ExternalLink
                     size={15}
                     strokeWidth={1.85}
-                    class={rows.rowIcon}
+                    class={rows.rowIcon ?? ""}
                     aria-hidden="true"
                   />
                   <span class={rows.rowLabel}>Open in default app</span>

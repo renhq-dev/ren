@@ -1,5 +1,6 @@
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { actionFailure, clearActionFailures } from "../../lib/actionFailure";
 import { bindContextMenus } from "../../lib/interaction/contextMenu";
 import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
@@ -316,7 +317,10 @@ describe("ContextMenu instant open and selection blink", () => {
       const menuEl = document.querySelector<HTMLElement>("[data-context-menu]")!;
       expect(menuEl.hasAttribute("data-instant-open")).toBe(true);
 
-      const copyItem = document.querySelectorAll<HTMLElement>('[role="menuitem"]')[0];
+      const copyItem = must(
+        document.querySelectorAll<HTMLElement>('[role="menuitem"]')[0],
+        "copyItem",
+      );
       copyItem.click();
       expect(copyRun).toHaveBeenCalledTimes(1);
       expect(menuEl.dataset.blinking).toBe("true");
@@ -336,7 +340,10 @@ describe("ContextMenu instant open and selection blink", () => {
           clientY: 10,
         }),
       );
-      const rewindItem = document.querySelectorAll<HTMLElement>('[role="menuitem"]')[1];
+      const rewindItem = must(
+        document.querySelectorAll<HTMLElement>('[role="menuitem"]')[1],
+        "rewindItem",
+      );
       rewindItem.click();
       expect(rewindRun).toHaveBeenCalledTimes(1);
       expect(
@@ -354,7 +361,10 @@ describe("ContextMenu instant open and selection blink", () => {
         }),
       );
       const reducedMenu = document.querySelector<HTMLElement>("[data-context-menu]")!;
-      const reducedCopy = document.querySelectorAll<HTMLElement>('[role="menuitem"]')[0];
+      const reducedCopy = must(
+        document.querySelectorAll<HTMLElement>('[role="menuitem"]')[0],
+        "reducedCopy",
+      );
       reducedCopy.click();
       expect(copyRun).toHaveBeenCalledTimes(2);
       expect(reducedMenu.dataset.blinking).toBeUndefined();
@@ -477,7 +487,7 @@ describe("ContextMenu keyboard Shift+F10 and Copy thread ID", () => {
     try {
       copySpy.mockResolvedValueOnce(true);
       const { items } = await openThreadMenu();
-      items[2].click();
+      must(items[2], "copy thread ID item").click();
       await vi.waitFor(() => {
         expect(document.querySelector("[data-live-announce]")?.textContent?.trim()).toBe(
           "Copied thread ID",
@@ -491,7 +501,7 @@ describe("ContextMenu keyboard Shift+F10 and Copy thread ID", () => {
 
       copySpy.mockResolvedValueOnce(false);
       const next = await openThreadMenu();
-      next.items[2].click();
+      must(next.items[2], "next copy thread ID item").click();
       await vi.waitFor(() => {
         expect(actionFailure()).toBe("Couldn't copy");
       });

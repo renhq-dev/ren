@@ -371,8 +371,10 @@ export function ThreadList(props: ThreadListProps) {
         glide = attachHoverGlide(el, {
           rows: `.${styles.rowWrap}, .${styles.folderWrap}`,
           isSelected: (row) =>
-            row.classList.contains(styles.rowWrapActive) ||
-            row.classList.contains(styles.rowWrapMenuOpen),
+            Boolean(
+              (styles.rowWrapActive && row.classList.contains(styles.rowWrapActive)) ||
+              (styles.rowWrapMenuOpen && row.classList.contains(styles.rowWrapMenuOpen)),
+            ),
           suspended: () => flip.isCapturing() || flip.isActive() || dragBusy(),
         });
         dragController = createSidebarDragController({
@@ -528,7 +530,7 @@ export function ThreadList(props: ThreadListProps) {
             data-drop-active={isSectionDropActive("inbox") ? "true" : undefined}
             aria-hidden="true"
           >
-            <Inbox size={14} strokeWidth={1.85} class={styles.emptyDropIcon} />
+            <Inbox size={14} strokeWidth={1.85} class={styles.emptyDropIcon ?? ""} />
             <span>Drop in Inbox</span>
           </div>
         </Show>

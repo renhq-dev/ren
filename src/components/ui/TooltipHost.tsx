@@ -165,8 +165,8 @@ export function TooltipHost() {
     const viewport = { width: window.innerWidth, height: window.innerHeight };
     const placement = placeTooltip(rect, size, viewport);
     const live = glide?.state ?? (glide && currentPos ? glideMotion.current()?.state() : null);
-    const rawFromX = live ? live.value[0] : (currentPos?.left ?? placement.left);
-    const rawFromY = live ? live.value[1] : (currentPos?.top ?? placement.top);
+    const rawFromX = live?.value[0] ?? currentPos?.left ?? placement.left;
+    const rawFromY = live?.value[1] ?? currentPos?.top ?? placement.top;
     const maxLeft = Math.max(TOOLTIP_INSET, viewport.width - size.width - TOOLTIP_INSET);
     const maxTop = Math.max(TOOLTIP_INSET, viewport.height - size.height - TOOLTIP_INSET);
     const fromX = Math.max(TOOLTIP_INSET, Math.min(rawFromX, maxLeft));
@@ -195,7 +195,7 @@ export function TooltipHost() {
         layers: [
           {
             el: positionerEl,
-            pose: ([x, y]) => ({
+            pose: ([x = placement.left, y = placement.top]) => ({
               transform: `translate3d(${Math.round(x * 100) / 100}px, ${Math.round(y * 100) / 100}px, 0)`,
             }),
           },
@@ -234,17 +234,21 @@ export function TooltipHost() {
     lastPointer = null;
     const frozen = glideMotion.stop();
     if (!immediate && frozen) {
-      const x = Math.round(frozen.value[0] * 100) / 100;
-      const y = Math.round(frozen.value[1] * 100) / 100;
-      if (positionerEl) {
-        positionerEl.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      const fx = frozen.value[0];
+      const fy = frozen.value[1];
+      if (fx !== undefined && fy !== undefined) {
+        const x = Math.round(fx * 100) / 100;
+        const y = Math.round(fy * 100) / 100;
+        if (positionerEl) {
+          positionerEl.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        }
+        currentPos = { left: x, top: y };
+        handoffState = frozen;
+        handoffRaf = requestAnimationFrame(() => {
+          handoffRaf = 0;
+          handoffState = null;
+        });
       }
-      currentPos = { left: x, top: y };
-      handoffState = frozen;
-      handoffRaf = requestAnimationFrame(() => {
-        handoffRaf = 0;
-        handoffState = null;
-      });
     }
     morph.cancel();
     setInstant(immediate);

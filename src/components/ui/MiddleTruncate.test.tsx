@@ -74,7 +74,7 @@ describe("MiddleTruncate", () => {
     expect(el.getAttribute("data-tooltip")).toBe(fullPath);
     expect(el.getAttribute("data-tooltip-overflow")).toBe("true");
     expect(el.children).toHaveLength(2);
-    expect(el.children[1].textContent).toBe("cate.tsx");
+    expect(el.children[1]?.textContent).toBe("cate.tsx");
   });
 
   it("wires into CopyPathButton and FileChip with translate=no and full copy", async () => {

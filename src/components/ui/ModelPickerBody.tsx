@@ -57,7 +57,7 @@ export interface ModelPickerBodyProps {
   isModelDisabled?: ((harness: string, modelId: string) => boolean) | undefined;
   onSelectModel: (harnessId: string, modelId: string) => void;
   listLabel?: string;
-  listClass?: string;
+  listClass?: string | undefined;
 }
 
 export function ModelPickerBody(props: ModelPickerBodyProps) {

@@ -1,6 +1,7 @@
 import { createSignal, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { NoticeDismiss } from "./Callout";
 import { ImageErrorTile } from "./ImageErrorTile";
 import { ErrorBanner } from "./States";
@@ -14,6 +15,7 @@ afterEach(() => {
 
 const banner = () => document.querySelector<HTMLElement>('[role="alert"]');
 const buttons = () => [...(banner()?.querySelectorAll("button") ?? [])];
+const buttonAt = (index: number) => must(buttons()[index], `button[${index}]`);
 
 describe("ErrorBanner", () => {
   it("dismisses with a × alone when there's no verb to offer", () => {
@@ -25,8 +27,8 @@ describe("ErrorBanner", () => {
     expect(
       buttons().map((button) => button.getAttribute("aria-label") ?? button.textContent),
     ).toEqual(["Dismiss"]);
-    expect(buttons()[0].textContent).toBe("");
-    buttons()[0].click();
+    expect(buttonAt(0).textContent).toBe("");
+    buttonAt(0).click();
     expect(untrack(error)).toBeNull();
     expect(banner()).toBeNull();
   });
@@ -41,15 +43,15 @@ describe("ErrorBanner", () => {
     expect(
       buttons().map((button) => button.getAttribute("aria-label") ?? button.textContent),
     ).toEqual(["Retry", "Dismiss"]);
-    buttons()[0].click();
+    buttonAt(0).click();
     expect(retry).toHaveBeenCalledTimes(1);
 
-    buttons()[1].click();
+    buttonAt(1).click();
     expect(banner()).toBeNull();
     setError("Couldn't load usage. Timed out.");
     expect(banner()?.textContent).toContain("Timed out");
 
-    buttons()[1].click();
+    buttonAt(1).click();
     setError(null);
     setError("Couldn't load usage. Timed out.");
     expect(banner()).not.toBeNull();
@@ -61,7 +63,7 @@ describe("ErrorBanner", () => {
       () => <ErrorBanner message={error()} action="Retry" dismissible onAction={() => {}} />,
       document.body,
     );
-    buttons()[1].click();
+    buttonAt(1).click();
     setError("Not connected");
     setError("Request timed out");
     expect(banner()?.textContent).toContain("Request timed out");
@@ -82,7 +84,7 @@ describe("ErrorBanner", () => {
       ),
       document.body,
     );
-    buttons()[1].click();
+    buttonAt(1).click();
     expect(banner()).toBeNull();
     setActionError("Request timed out");
     expect(banner()?.textContent).toBe("Request timed out");
@@ -114,7 +116,7 @@ describe("ErrorBanner", () => {
       () => <ErrorBanner message={issue().message} action={issue().action} onAction={onAction} />,
       document.body,
     );
-    const actionBtn = buttons()[0];
+    const actionBtn = buttonAt(0);
     actionBtn.focus();
     expect(document.activeElement).toBe(actionBtn);
 
@@ -153,7 +155,7 @@ describe("ErrorBanner", () => {
       ),
       document.body,
     );
-    const dismiss = buttons()[0];
+    const dismiss = buttonAt(0);
     const input = document.querySelector<HTMLInputElement>("input")!;
     dismiss.focus();
     expect(document.activeElement).toBe(dismiss);

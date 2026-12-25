@@ -6,6 +6,7 @@ import {
   COPY_REANNOUNCE_DELAY_MS,
   createCopyFeedback,
 } from "../../lib/copyFeedback";
+import { must } from "../../test/assert";
 import { CopyAnnouncer, CopyButton } from "./CopyButton";
 
 let host: HTMLDivElement;
@@ -58,12 +59,14 @@ describe("CopyButton", () => {
 
     const announcers = document.body.querySelectorAll<HTMLElement>("[data-copy-announcer]");
     expect(announcers).toHaveLength(1);
-    const announcer = announcers[0];
+    const announcer = must(announcers[0], "announcer");
     expect(announcer.getAttribute("aria-live")).toBe("polite");
     expect(announcer.getAttribute("role")).toBe("status");
     expect(announcer.textContent).toBe("");
 
-    const [pathBtn, branchBtn] = [...host.querySelectorAll("button")];
+    const buttons = [...host.querySelectorAll("button")];
+    const pathBtn = must(buttons[0], "pathBtn");
+    const branchBtn = must(buttons[1], "branchBtn");
     expect(pathBtn.getAttribute("aria-label")).toBe("Copy path");
     expect(pathBtn.getAttribute("data-tooltip")).toBe("Copy path");
     expect(pathBtn.getAttribute("data-copied")).toBeNull();

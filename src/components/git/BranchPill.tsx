@@ -7,7 +7,7 @@ import { MiddleTruncate } from "../ui/MiddleTruncate";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./BranchPill.module.css";
 
-export function BranchPill(props: { branch: string; class?: string }) {
+export function BranchPill(props: { branch: string; class?: string | undefined }) {
   const copy = createCopyFeedback();
   const copied = () => copy.isCopied("branch");
   return (
@@ -19,7 +19,7 @@ export function BranchPill(props: { branch: string; class?: string }) {
       onClick={() => void copy.copy(props.branch, "branch", "Copied branch")}
     >
       <Show when={copied()} fallback={<GitBranch size={12} strokeWidth={2} aria-hidden="true" />}>
-        <Check size={12} strokeWidth={2} class={styles.copied} aria-hidden="true" />
+        <Check size={12} strokeWidth={2} class={styles.copied ?? ""} aria-hidden="true" />
       </Show>
       <MiddleTruncate text={props.branch} class={styles.name} />
     </BaseButton>

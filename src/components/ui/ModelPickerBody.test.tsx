@@ -175,8 +175,8 @@ describe("ModelPickerBody", () => {
 
     const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
     expect(options.map((el) => el.textContent)).toEqual(["Opus", "Sonnet", "Old Opus"]);
-    expect(options[1].disabled).toBe(true);
-    options[1].click();
+    expect(options[1]?.disabled).toBe(true);
+    options[1]?.click();
     expect(onSelectModel).not.toHaveBeenCalled();
   });
 

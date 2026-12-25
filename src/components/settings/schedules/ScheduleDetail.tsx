@@ -149,7 +149,12 @@ function RunRow(props: {
               <Show
                 when={failed()}
                 fallback={
-                  <Check size={12} strokeWidth={2} class={styles.runCheck} aria-hidden="true" />
+                  <Check
+                    size={12}
+                    strokeWidth={2}
+                    class={styles.runCheck ?? ""}
+                    aria-hidden="true"
+                  />
                 }
               >
                 <FailedGlyph size={10} />

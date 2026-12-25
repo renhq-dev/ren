@@ -154,7 +154,7 @@ export default function AboutView(props: AboutViewProps) {
                                 <Check
                                   size={12}
                                   strokeWidth={2}
-                                  class={styles.statusIcon}
+                                  class={styles.statusIcon ?? ""}
                                   aria-hidden="true"
                                 />
                                 <span>Up to date</span>
@@ -198,7 +198,7 @@ export default function AboutView(props: AboutViewProps) {
                       <ChevronRight
                         size={15}
                         strokeWidth={1.85}
-                        class={list.chevron}
+                        class={list.chevron ?? ""}
                         aria-hidden="true"
                       />
                     </BaseButton>

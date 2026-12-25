@@ -97,8 +97,8 @@ describe("an attached user video", () => {
 
     videoTrigger.click();
     expect(openLightbox).toHaveBeenCalledTimes(1);
-    const gallery = openLightbox.mock.calls[0][0];
-    expect(gallery.index).toBe(1);
+    const gallery = openLightbox.mock.calls[0]?.[0];
+    expect(gallery?.index).toBe(1);
     expect(gallery.items).toHaveLength(2);
     expect(gallery.items[0]).toMatchObject({
       kind: "image",

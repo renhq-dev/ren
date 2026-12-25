@@ -5,6 +5,7 @@ import { SHEEN_PROXIMITY_PX, SHEEN_QUERIES } from "../../lib/motion/glassSheen";
 import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { onTooltipDismiss } from "../../lib/interaction/tooltip";
 import { bindThemeColor } from "../../lib/platform/viewport";
+import { must } from "../../test/assert";
 import { Dialog } from "./Dialog";
 import overlay from "./Overlay.module.css";
 import split from "./SplitDialog.module.css";
@@ -73,7 +74,7 @@ describe("Dialog contract", () => {
   ] as const)(
     "mounts leaf rim span for %s surface and lights perimeter sheen only near edges",
     (surface, cls) => {
-      const { panel, rim } = mountSurface(surface, cls);
+      const { panel, rim } = mountSurface(surface, must(cls, "rim class"));
       movePointer(500, 400);
       expect(rim.style.getPropertyValue("--go")).toBe("");
       movePointer(100 + SHEEN_PROXIMITY_PX - 10, 400);
@@ -85,7 +86,7 @@ describe("Dialog contract", () => {
   );
 
   it("mounts leaf rim span for glass surface and lights only the leaf span", () => {
-    const { panel, rim } = mountSurface("glass", overlay.dialogRim);
+    const { panel, rim } = mountSurface("glass", must(overlay.dialogRim, "dialogRim"));
     movePointer(100 + SHEEN_PROXIMITY_PX - 10, 400);
     expect(rim.style.getPropertyValue("--go")).toBe("1");
     expect(panel.style.getPropertyValue("--go")).toBe("");
@@ -420,7 +421,7 @@ describe("Dialog contract", () => {
       anims.animations.length = 0;
       setOpen(false);
       const exitAnims = Array.from(anims.running);
-      const exitDur = Number(exitAnims[0].options.duration);
+      const exitDur = Number(must(exitAnims[0], "exit anim").options.duration);
       expect(exitDur).toBeGreaterThanOrEqual(145);
       expect(exitDur).toBeLessThan(170);
       expect(exitDur).toBeLessThan(enterDur);
@@ -430,11 +431,11 @@ describe("Dialog contract", () => {
       setOpen(true);
       expect(document.querySelector('[role="dialog"]')).not.toBeNull();
       expect(exitAnims.every((a) => a.cancelled)).toBe(true);
-      const reopenScrim = anims.animations[0];
+      const reopenScrim = must(anims.animations[0], "reopen scrim anim");
       const scrimFrames = reopenScrim.keyframes.map((frame) => Number(frame.opacity));
       expect(scrimFrames[0]).toBeGreaterThan(0.1);
       expect(scrimFrames[0]).toBeLessThan(0.5);
-      expect(scrimFrames[1]).toBeLessThan(scrimFrames[0]);
+      expect(scrimFrames[1]).toBeLessThan(must(scrimFrames[0], "scrim frame 0"));
       expect(scrimFrames.at(-1)).toBe(1);
     } finally {
       Element.prototype.animate = orig;
@@ -915,7 +916,7 @@ describe("Dialog contract", () => {
       const opacities = backdropReversal.keyframes.map((frame) => Number(frame.opacity));
       expect(opacities[0]).toBeGreaterThan(0.1);
       expect(opacities[0]).toBeLessThan(0.5);
-      expect(opacities[1]).toBeLessThan(opacities[0]);
+      expect(opacities[1]).toBeLessThan(must(opacities[0], "opacity 0"));
       expect(opacities.at(-1)).toBe(1);
       for (const a of Array.from(anims.running)) a.finish();
 
@@ -966,11 +967,13 @@ describe("Dialog contract", () => {
     setUpperOpen(true);
     const hosts = document.querySelectorAll<HTMLElement>("[data-dialog-host]");
     expect(hosts).toHaveLength(2);
-    expect(hosts[0].inert).toBe(true);
-    expect(hosts[0].querySelector(`.${overlay.scrim}`)).toBeNull();
-    const upperScrim = hosts[1].querySelector<HTMLElement>(`.${overlay.scrim}`)!;
+    const firstHost = must(hosts[0], "first host");
+    const secondHost = must(hosts[1], "second host");
+    expect(firstHost.inert).toBe(true);
+    expect(firstHost.querySelector(`.${overlay.scrim}`)).toBeNull();
+    const upperScrim = secondHost.querySelector<HTMLElement>(`.${overlay.scrim}`)!;
     expect(upperScrim).not.toBeNull();
-    expect(hosts[1].getAttribute("data-stacked")).toBe("true");
+    expect(secondHost.getAttribute("data-stacked")).toBe("true");
 
     backdrop.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
     backdrop.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -980,7 +983,7 @@ describe("Dialog contract", () => {
     upperScrim.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(closeUpper).toHaveBeenCalledTimes(1);
     expect(closeLower).not.toHaveBeenCalled();
-    expect(hosts[0].inert).toBe(false);
+    expect(firstHost.inert).toBe(false);
     expect(document.querySelector("[data-dialog-backdrop]")).toBe(backdrop);
     expect(backdrop.getAttribute("data-state")).toBe("open");
 

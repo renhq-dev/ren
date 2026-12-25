@@ -8,7 +8,7 @@ interface ModelIconProps {
   size?: number;
   monochrome?: boolean;
   label?: string;
-  class?: string;
+  class?: string | undefined;
 }
 
 const CLAUDE_PATH =

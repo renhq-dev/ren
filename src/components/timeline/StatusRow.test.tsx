@@ -2,6 +2,7 @@ import { batch, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StatusRow } from "./StatusRow";
+import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
 
 let host: HTMLDivElement;
@@ -72,7 +73,7 @@ describe("StatusRow header", () => {
     expect(targets.map((el) => [el.textContent, el.getAttribute("data-tooltip-overflow")])).toEqual(
       [["Working", "true"]],
     );
-    expect(view.copy()!.contains(targets[0])).toBe(false);
+    expect(view.copy()!.contains(must(targets[0], "tooltip target"))).toBe(false);
 
     view.setExpanded(true);
     expect(host.querySelectorAll("[data-tooltip]")).toHaveLength(0);
@@ -81,12 +82,12 @@ describe("StatusRow header", () => {
   it("keeps the copy's timer and label on the same text as the row", () => {
     const view = mount();
     vi.advanceTimersByTime(1_000);
-    expect(view.base()[1].textContent).toBe("24s");
-    expect(view.copy()!.children[1].textContent).toBe("24s");
+    expect(view.base()[1]?.textContent).toBe("24s");
+    expect(view.copy()!.children[1]?.textContent).toBe("24s");
 
     view.setLabel("Reading App.tsx");
-    expect(view.base()[0].textContent).toContain("Reading App.tsx");
-    expect(view.copy()!.children[0].textContent).toContain("Reading App.tsx");
+    expect(view.base()[0]?.textContent).toContain("Reading App.tsx");
+    expect(view.copy()!.children[0]?.textContent).toContain("Reading App.tsx");
   });
 
   it("holds the copy still while a running row pauses its shimmer and keeps the timer in place", () => {
@@ -114,7 +115,7 @@ describe("StatusRow header", () => {
     try {
       const view = mount({ shimmer: false, label: "Waiting for approval…" });
       expect(view.unit().hasAttribute("data-shimmer")).toBe(false);
-      expect(view.copy()?.children[0].textContent).toBe("Waiting for approval…");
+      expect(view.copy()?.children[0]?.textContent).toBe("Waiting for approval…");
 
       batch(() => {
         view.setShimmer(true);
@@ -127,7 +128,7 @@ describe("StatusRow header", () => {
         [false, "Thinking…"],
         [true, "Thinking…"],
       ]);
-      expect(view.copy()!.children[0].textContent).toContain("Waiting for approval…");
+      expect(view.copy()!.children[0]?.textContent).toContain("Waiting for approval…");
     } finally {
       Reflect.deleteProperty(Element.prototype, "animate");
     }

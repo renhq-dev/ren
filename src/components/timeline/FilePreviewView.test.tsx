@@ -72,15 +72,15 @@ describe("FilePreviewView CodeView DOM stability", () => {
       );
       await vi.waitFor(() => expect(host.querySelector('[data-line="5"]')).not.toBeNull());
       const linesBefore = [1, 2, 3, 4, 5].map((n) => host.querySelector(`[data-line="${n}"]`)!);
-      expect(linesBefore[1].getAttribute("data-highlighted")).toBe("true");
-      expect(linesBefore[3].getAttribute("data-highlighted")).toBeNull();
+      expect(linesBefore[1]?.getAttribute("data-highlighted")).toBe("true");
+      expect(linesBefore[3]?.getAttribute("data-highlighted")).toBeNull();
 
       setTarget({ path, line: 4, endLine: 5, origin: LOCAL_FILE_ORIGIN });
       const linesAfter = [1, 2, 3, 4, 5].map((n) => host.querySelector(`[data-line="${n}"]`)!);
       expect(linesAfter).toEqual(linesBefore);
-      expect(linesAfter[1].getAttribute("data-highlighted")).toBeNull();
-      expect(linesAfter[3].getAttribute("data-highlighted")).toBe("true");
-      expect(linesAfter[4].getAttribute("data-highlighted")).toBe("true");
+      expect(linesAfter[1]?.getAttribute("data-highlighted")).toBeNull();
+      expect(linesAfter[3]?.getAttribute("data-highlighted")).toBe("true");
+      expect(linesAfter[4]?.getAttribute("data-highlighted")).toBe("true");
     } finally {
       forgetPreview(previewCacheKey(path, null));
     }

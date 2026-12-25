@@ -217,7 +217,9 @@ function ComposerDictationSpecimen() {
       setOnScreen(true);
       return;
     }
-    const observer = new IntersectionObserver(([entry]) => setOnScreen(entry.isIntersecting));
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry) setOnScreen(entry.isIntersecting);
+    });
     observer.observe(stageEl);
     onCleanup(() => observer.disconnect());
   });
@@ -1039,7 +1041,7 @@ function ComposerToolbarSpecimen() {
 
   onMount(() => {
     const ro = new ResizeObserver((entries) => {
-      setColumnWidth(entries[0]?.contentBoxSize?.[0]?.inlineSize ?? columnEl.clientWidth);
+      setColumnWidth(entries[0]?.contentBoxSize[0]?.inlineSize ?? columnEl.clientWidth);
     });
     ro.observe(columnEl);
     onCleanup(() => ro.disconnect());

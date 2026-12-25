@@ -127,11 +127,13 @@ function RailGroups(props: {
             {(tab) => (
               <BaseButton
                 class={split.railRow}
-                classList={{ [split.railRowActive]: props.view === tab.id }}
+                classList={
+                  split.railRowActive ? { [split.railRowActive]: props.view === tab.id } : undefined
+                }
                 data-settings-tab={tab.id}
                 aria-current={props.view === tab.id ? "page" : undefined}
                 tabIndex={
-                  props.view === tab.id || (!props.isMainTab && tab.id === SETTINGS_TABS[0].id)
+                  props.view === tab.id || (!props.isMainTab && tab.id === SETTINGS_TABS[0]?.id)
                     ? 0
                     : -1
                 }
@@ -185,8 +187,10 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
       "radiogroup",
     );
     if (next === null) return;
+    const nextTab = SETTINGS_TABS[next];
+    if (!nextTab) return;
     e.preventDefault();
-    const tab = SETTINGS_TABS[next].id;
+    const tab = nextTab.id;
     props.onSelect(tab);
     if (props.view !== tab) return;
     const row = navEl?.querySelector<HTMLElement>(`[data-settings-tab="${tab}"]`);
@@ -242,7 +246,9 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
       <div class={split.railFooter}>
         <BaseButton
           class={`${split.railRow} ${styles.footerButton}`}
-          classList={{ [split.railRowActive]: props.view === "shortcuts" }}
+          classList={
+            split.railRowActive ? { [split.railRowActive]: props.view === "shortcuts" } : undefined
+          }
           data-settings-utility="shortcuts"
           aria-label="Keyboard shortcuts"
           aria-current={props.view === "shortcuts" ? "page" : undefined}
@@ -254,7 +260,9 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
         </BaseButton>
         <BaseButton
           class={`${split.railRow} ${styles.footerButton} ${styles.versionButton}`}
-          classList={{ [split.railRowActive]: props.view === "about" }}
+          classList={
+            split.railRowActive ? { [split.railRowActive]: props.view === "about" } : undefined
+          }
           data-settings-utility="about"
           aria-label={`About ren v${__REN_VERSION__}`}
           aria-current={props.view === "about" ? "page" : undefined}
@@ -308,7 +316,7 @@ function IndexGroups(props: {
                   <ChevronRight
                     size={15}
                     strokeWidth={1.85}
-                    class={list.chevron}
+                    class={list.chevron ?? ""}
                     aria-hidden="true"
                   />
                 </BaseButton>
@@ -355,7 +363,12 @@ export function SettingsIndex(props: SettingsNavProps) {
             <span class={list.body}>
               <span class={list.title}>Keyboard shortcuts</span>
             </span>
-            <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
+            <ChevronRight
+              size={15}
+              strokeWidth={1.85}
+              class={list.chevron ?? ""}
+              aria-hidden="true"
+            />
           </BaseButton>
           <BaseButton
             class={list.row}
@@ -369,7 +382,12 @@ export function SettingsIndex(props: SettingsNavProps) {
               <span class={list.title}>About ren</span>
             </span>
             <span class={list.state}>{`v${__REN_VERSION__}`}</span>
-            <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
+            <ChevronRight
+              size={15}
+              strokeWidth={1.85}
+              class={list.chevron ?? ""}
+              aria-hidden="true"
+            />
           </BaseButton>
         </div>
       </div>

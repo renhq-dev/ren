@@ -656,7 +656,7 @@ describe("QueueBar media attachment chips", () => {
     const gallery = collectLightboxGallery(videoChip);
     expect(gallery.index).toBe(1);
     expect(gallery.items).toHaveLength(2);
-    expect(gallery.items[0].kind).toBe("image");
+    expect(gallery.items[0]?.kind).toBe("image");
     expect(gallery.items[1]).toMatchObject({
       kind: "video",
       src: "/local-video?path=%2FUsers%2Fme%2Frecording.mp4",

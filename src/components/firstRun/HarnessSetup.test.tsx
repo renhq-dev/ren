@@ -87,12 +87,12 @@ describe("HarnessSetup", () => {
       [harness("claude"), harness("codex")],
       details("installed", "claude", "codex"),
     );
-    const [, codex] = switches(root);
-    codex.click();
+    const codex = switches(root)[1];
+    codex?.click();
     expect(setEnabled).toHaveBeenCalledWith("codex", true);
     setHarnesses([harness("claude"), harness("codex", { enabled: true, status: "loading" })]);
     expect(switches(root)[1]).toBe(codex);
-    expect(codex.getAttribute("aria-checked")).toBe("true");
+    expect(codex?.getAttribute("aria-checked")).toBe("true");
     leave();
     expect(onReady).toHaveBeenCalledOnce();
   });
@@ -244,8 +244,8 @@ describe("HarnessSetup", () => {
     const linksAfter = [...root.querySelectorAll<HTMLAnchorElement>("a")];
     expect(linksAfter).toEqual(linksBefore);
     expect(linksAfter.map((a) => a.querySelector("svg"))).toEqual(iconsBefore);
-    expect(linksAfter[0].href).toBe("https://claude.example/install");
-    expect(linksAfter[0].textContent).toContain("Install Claude CLI");
-    expect(linksAfter[1].textContent).toContain("Install Codex CLI");
+    expect(linksAfter[0]?.href).toBe("https://claude.example/install");
+    expect(linksAfter[0]?.textContent).toContain("Install Claude CLI");
+    expect(linksAfter[1]?.textContent).toContain("Install Codex CLI");
   });
 });
