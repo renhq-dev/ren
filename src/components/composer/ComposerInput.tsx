@@ -669,7 +669,11 @@ export function ComposerInput(props: ComposerInputProps) {
           <textarea
             ref={(el) => {
               textareaEl = el;
-              inputFade = attachScrollFade(el, { size: SCROLL_FADE_SM, observeMutations: false });
+              inputFade = attachScrollFade(el, {
+                size: SCROLL_FADE_SM,
+                observeMutations: false,
+                framedFocus: true,
+              });
             }}
             class={`${styles.input} ${styles.inputField} ${
               recording() ? styles.inputHidden : hasTokens() ? styles.inputLayered : ""

@@ -109,6 +109,7 @@
 
   .textarea {
     composes: thin from "../../styles/scroll.module.css";
+    --focus-ring-frame: 1;
     display: block;
     width: 100%;
     min-height: 58px;

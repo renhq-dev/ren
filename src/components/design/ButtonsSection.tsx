@@ -300,13 +300,14 @@ function ArmedDemo() {
 export function ButtonsSection() {
   const copy = useCopy();
   const label = (variant: ButtonVariant) => copy(LABELS[variant], STRESS_LABELS[variant]);
-  const [switches, setSwitches] = createSignal<Record<string, boolean>>({
+  const [switches, setSwitches] = createSignal({
     on: true,
+    off: false,
     focusSwitch: true,
     focusChoice: true,
     focusSplit: false,
   });
-  const flip = (key: string) => (next: boolean) =>
+  const flip = (key: keyof ReturnType<typeof switches>) => (next: boolean) =>
     setSwitches((prev) => ({ ...prev, [key]: next }));
   const [focusHarness, setFocusHarness] = createSignal("claude");
   const [focusTab, setFocusTab] = createSignal<"all" | "pinned">("all");

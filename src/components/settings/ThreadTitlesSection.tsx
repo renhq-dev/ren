@@ -204,7 +204,11 @@ function TitlesForm(props: TitlesFormProps) {
           <div class={form.textareaFrame}>
             <textarea
               ref={(el) => {
-                styleFade = attachScrollFade(el, { size: SCROLL_FADE_SM, observeMutations: false });
+                styleFade = attachScrollFade(el, {
+                  size: SCROLL_FADE_SM,
+                  observeMutations: false,
+                  framedFocus: true,
+                });
               }}
               id="thread-titles-style"
               class={form.textarea}

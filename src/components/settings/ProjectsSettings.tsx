@@ -505,6 +505,7 @@ function ProjectEditor(props: ProjectEditorProps) {
                       setupFade = attachScrollFade(el, {
                         size: SCROLL_FADE_SM,
                         observeMutations: false,
+                        framedFocus: true,
                       });
                     }}
                     id={`setup-${props.row.projectId}`}

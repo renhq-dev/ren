@@ -21,6 +21,7 @@ interface ScrollFadeOptions {
   observeMutations?: boolean;
   readMetrics?: () => ScrollFadeMetrics | null;
   focusLabel?: string;
+  framedFocus?: boolean;
 }
 
 export const SCROLL_FADE_SM = 16;
@@ -218,10 +219,10 @@ export function attachScrollFade(
 ): ScrollFadeHandle {
   const axis: ScrollFadeAxis = options.axis ?? "y";
   const maxFadePx = options.size ?? SCROLL_FADE_MD;
-  const { readMetrics, focusLabel } = options;
+  const { readMetrics, focusLabel, framedFocus = false } = options;
   let last: ScrollFadeState | null = null;
   let lastOverflows: boolean | null = null;
-  let maskSuspended = suspendsMaskOnFocus(el);
+  let maskSuspended = framedFocus ? false : suspendsMaskOnFocus(el);
 
   const applyMask = () => {
     if (!last || !last.active || maskSuspended) {
@@ -259,7 +260,7 @@ export function attachScrollFade(
           applyOverflowFocus(el, overflows, focusLabel);
         }
       }
-      const nextSuspended = suspendsMaskOnFocus(el);
+      const nextSuspended = framedFocus ? false : suspendsMaskOnFocus(el);
       const suspendedChanged = nextSuspended !== maskSuspended;
       maskSuspended = nextSuspended;
       const next = computeScrollFade(metrics, maxFadePx);
@@ -276,10 +277,12 @@ export function attachScrollFade(
       applyMask();
     },
     clear: () => {
-      el.removeEventListener("focus", onFocusChange);
-      el.removeEventListener("blur", onFocusChange);
-      el.removeEventListener("keydown", onKeyDown);
-      el.removeEventListener("pointerdown", onFocusChange);
+      if (!framedFocus) {
+        el.removeEventListener("focus", onFocusChange);
+        el.removeEventListener("blur", onFocusChange);
+        el.removeEventListener("keydown", onKeyDown);
+        el.removeEventListener("pointerdown", onFocusChange);
+      }
       clearScrollFadeStyles(el);
       if (focusLabel) {
         lastOverflows = null;
@@ -288,10 +291,12 @@ export function attachScrollFade(
     },
   });
 
-  el.addEventListener("focus", onFocusChange);
-  el.addEventListener("blur", onFocusChange);
-  el.addEventListener("keydown", onKeyDown);
-  el.addEventListener("pointerdown", onFocusChange);
+  if (!framedFocus) {
+    el.addEventListener("focus", onFocusChange);
+    el.addEventListener("blur", onFocusChange);
+    el.addEventListener("keydown", onKeyDown);
+    el.addEventListener("pointerdown", onFocusChange);
+  }
 
   return handle;
 }

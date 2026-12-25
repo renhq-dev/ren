@@ -273,6 +273,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
                   notesFade = attachScrollFade(el, {
                     size: SCROLL_FADE_SM,
                     observeMutations: false,
+                    framedFocus: true,
                   });
                 }}
                 id="profile-notes"
@@ -304,6 +305,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
                   promptFade = attachScrollFade(el, {
                     size: SCROLL_FADE_SM,
                     observeMutations: false,
+                    framedFocus: true,
                   });
                 }}
                 id="profile-prompt"

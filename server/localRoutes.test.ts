@@ -101,6 +101,7 @@ function runBridge(
       body,
       documentElement: html,
       fonts: { ready: fontsReady },
+      getElementById: () => null,
     },
     ResizeObserver,
   });

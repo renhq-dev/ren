@@ -5,6 +5,8 @@ import { closedTooltip } from "./tooltip";
 
 export const DEFAULT_ARM_TIMEOUT_MS = 4000;
 
+const cancelledArmEscapes = new WeakSet<KeyboardEvent>();
+
 interface ArmConfirmOptions {
   targetKey?: Accessor<string | null>;
   onConfirm: (key: string) => void | Promise<void>;
@@ -55,7 +57,14 @@ export function createArmConfirm(options: ArmConfirmOptions) {
       }
       return;
     }
-    if (e.key !== "Escape" || e.defaultPrevented || e.repeat || closedTooltip(e)) return;
+    if (
+      e.key !== "Escape" ||
+      (e.defaultPrevented && !cancelledArmEscapes.has(e)) ||
+      e.repeat ||
+      closedTooltip(e)
+    )
+      return;
+    cancelledArmEscapes.add(e);
     e.preventDefault();
     cancel();
   };

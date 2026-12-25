@@ -191,6 +191,18 @@ describe("createArmConfirm", () => {
     page.dispatchEvent(handled);
     expect(confirm.isArmed("a")).toBe(true);
 
+    let secondConfirm!: ReturnType<typeof createArmConfirm>;
+    const stopSecond = createRoot((end) => {
+      secondConfirm = createArmConfirm({ onConfirm: vi.fn() });
+      return end;
+    });
+    secondConfirm.press("b");
+    expect([confirm.isArmed("a"), secondConfirm.isArmed("b")]).toEqual([true, true]);
+    expect(key().defaultPrevented).toBe(true);
+    expect([confirm.isArmed("a"), secondConfirm.isArmed("b")]).toEqual([false, false]);
+    stopSecond();
+    confirm.press("a");
+
     const armedTarget = { closest: () => ({ dataset: { arm: "a" } }) };
     const otherTarget = { closest: () => null };
     const onArmed = Object.assign(new Event("keydown", { cancelable: true }), {

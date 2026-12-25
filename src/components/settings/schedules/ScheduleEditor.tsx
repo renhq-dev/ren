@@ -385,6 +385,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
                   promptFade = attachScrollFade(el, {
                     size: SCROLL_FADE_SM,
                     observeMutations: false,
+                    framedFocus: true,
                   });
                 }}
                 id={FIELD_IDS.prompt}

@@ -409,5 +409,19 @@ describe("scrollFade math & attachments", () => {
     expect(region.listeners.get("blur")?.size ?? 0).toBe(0);
     expect(region.listeners.get("keydown")?.size ?? 0).toBe(0);
     expect(region.listeners.get("pointerdown")?.size ?? 0).toBe(0);
+
+    frameFlag = "";
+    const framed = createFakeEl({ scrollTop: 80, scrollHeight: 480, clientHeight: 200 });
+    Object.assign(framed.el, { matches: (sel: string) => sel === ":focus-visible" });
+    const framedHandle = attachScrollFade(framed.el as unknown as HTMLElement, {
+      observeMutations: false,
+      framedFocus: true,
+    });
+    flush();
+    expect(framed.attrs.get("data-scroll-fade")).toBe("y");
+    expect(framed.styleProps.has("mask-image")).toBe(true);
+    expect(framed.listeners.get("focus")?.size ?? 0).toBe(0);
+    expect(framed.listeners.get("keydown")?.size ?? 0).toBe(0);
+    framedHandle.stop();
   });
 });
