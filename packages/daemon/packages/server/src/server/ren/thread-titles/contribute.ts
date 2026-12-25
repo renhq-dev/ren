@@ -1,4 +1,5 @@
 import type { PluginServerContext } from "@ren/plugin/server";
+import { THREAD_TITLES_PLUGIN_ID } from "@ren/protocol/ren/auto-model";
 import { handleAutoRpc } from "../auto-rpc.js";
 import {
   generateThreadTitle,
@@ -60,7 +61,7 @@ export function createThreadTitles(host: ThreadTitlesHost) {
     const removeCloseHook = server.addHook("agent.close.after", stopTitling);
     const removeArchiveHook = server.addHook("agent.archive.after", stopTitling);
 
-    handleAutoRpc(server, warmHelper, findCuratedFallbacks);
+    handleAutoRpc(server, THREAD_TITLES_PLUGIN_ID, warmHelper, findCuratedFallbacks);
 
     return () => {
       removeTurnHook();

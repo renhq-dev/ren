@@ -15,6 +15,7 @@ import {
   type WatchSnapshot,
   type WatchView,
 } from "@ren/protocol/ren/pr-watch";
+import { invokeRenRpc } from "../daemon/daemonRpc";
 import { parseHostKey } from "../daemon/hostRef";
 import { subscribePlugin, type PluginRpcClient } from "../daemon/pluginSubscription";
 import type { PrWatchStepState } from "./prWatchCore";
@@ -143,15 +144,11 @@ export function createPrWatchStore(options: {
     return found;
   };
 
-  const call = async (hostId: string | null | undefined, method: string, input: unknown) => {
+  const stop = async (hostId: string | null | undefined, watchId: string, pr?: string) => {
     const serverId = resolveHost(hostId);
     const client = options.hosts().find((host) => host.serverId === serverId)?.client;
     if (!client) throw new Error("This thread's host is offline.");
-    return client.invokePluginRpc(PR_WATCH_PLUGIN_ID, method, input);
-  };
-
-  const stop = async (hostId: string | null | undefined, watchId: string, pr?: string) => {
-    await call(hostId, "stop", pr ? { watchId, pr } : { watchId });
+    await invokeRenRpc(client, PR_WATCH_PLUGIN_ID, "stop", pr ? { watchId, pr } : { watchId });
   };
 
   return { hostState, watchById, stepState, wakeFor, watchesFor, watchedPrs, statusFor, stop };

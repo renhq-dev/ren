@@ -1,4 +1,5 @@
 import {
+  INSTRUCTIONS_PLUGIN_ID,
   MAX_INSTRUCTIONS,
   parseAppliedOpens,
   parseInstructionsFile,
@@ -6,9 +7,12 @@ import {
   type InstructionsChange,
   type InstructionsFile,
 } from "@ren/protocol/ren/instructions";
-import type { DaemonRpcClient } from "../daemon/daemonRpc";
-
-const PLUGIN_ID = "ren-instructions";
+import type {
+  RenPluginRpcInput,
+  RenPluginRpcMethod,
+  RenPluginRpcOutput,
+} from "@ren/protocol/ren/plugin-rpc";
+import { invokeRenRpc, type DaemonRpcClient } from "../daemon/daemonRpc";
 
 export interface InstructionsApi {
   load: () => Promise<InstructionsFile>;
@@ -17,10 +21,13 @@ export interface InstructionsApi {
 }
 
 export function createInstructionsApi(client: () => DaemonRpcClient | null): InstructionsApi {
-  const invoke = async (method: string, input: unknown): Promise<unknown> => {
+  const invoke = async <M extends RenPluginRpcMethod<typeof INSTRUCTIONS_PLUGIN_ID>>(
+    method: M,
+    input: RenPluginRpcInput<typeof INSTRUCTIONS_PLUGIN_ID, M>,
+  ): Promise<RenPluginRpcOutput<typeof INSTRUCTIONS_PLUGIN_ID, M>> => {
     const host = client();
     if (!host) throw new Error("Not connected to this host.");
-    return host.invokePluginRpc(PLUGIN_ID, method, input);
+    return invokeRenRpc(host, INSTRUCTIONS_PLUGIN_ID, method, input);
   };
 
   return {

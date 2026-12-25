@@ -1,5 +1,6 @@
-import type { AutoPick } from "@ren/protocol/ren/auto-model";
+import { AUTO_MODEL_PLUGIN_ID, type AutoPick } from "@ren/protocol/ren/auto-model";
 import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js";
+import { invokeRenRpc, type DaemonRpcClient } from "../daemon/daemonRpc";
 import {
   formatTargetDisplayText,
   resolveTargetDisplay,
@@ -8,21 +9,16 @@ import {
 } from "../harnesses/models";
 
 export const AUTO_RPC = "auto";
-const AUTO_MODEL_PLUGIN_ID = "ren-auto-model";
 export type { AutoPick };
 export type AutoPluginId = "ren-thread-titles" | "ren-prompt-predictions";
 
-type AutoRpcClient = {
-  invokePluginRpc(pluginId: string, method: string, input: unknown): Promise<unknown>;
-};
-
 export async function fetchAutoPick(
-  client: AutoRpcClient,
+  client: DaemonRpcClient,
   pluginId: AutoPluginId,
 ): Promise<AutoPick | null> {
-  for (const id of [pluginId, AUTO_MODEL_PLUGIN_ID]) {
+  for (const id of [pluginId, AUTO_MODEL_PLUGIN_ID] as const) {
     try {
-      return (await client.invokePluginRpc(id, AUTO_RPC, {})) as AutoPick;
+      return await invokeRenRpc(client, id, AUTO_RPC, {});
     } catch {
       continue;
     }

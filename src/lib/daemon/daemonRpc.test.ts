@@ -1,0 +1,123 @@
+import { describe, expect, it, vi } from "vitest";
+import type { AutoPick } from "@ren/protocol/ren/auto-model";
+import type { HarnessKeyChange, HarnessKeyView } from "@ren/protocol/ren/credentials";
+import type { AppliedOpen, InstructionsFile } from "@ren/protocol/ren/instructions";
+import type { WatchView } from "@ren/protocol/ren/pr-watch";
+import type { SidebarSaveResult, SidebarState } from "@ren/protocol/ren/sidebar";
+import type { HostSkills, HostSkillsChange } from "@ren/protocol/ren/skills";
+import {
+  daemonErrorText,
+  invokeRenAdminRpc,
+  invokeRenRpc,
+  type DaemonRpcClient,
+} from "./daemonRpc";
+
+describe("daemonRpc", () => {
+  it("forwards typed RPC calls directly and through admin", async () => {
+    const invokePluginRpc = vi.fn<DaemonRpcClient["invokePluginRpc"]>(async () => ({
+      kind: "none",
+    }));
+    const client: DaemonRpcClient = { invokePluginRpc };
+
+    const pick: AutoPick = await invokeRenRpc(client, "ren-auto-model", "auto", {});
+    expect(pick).toEqual({ kind: "none" });
+    expect(invokePluginRpc).toHaveBeenLastCalledWith("ren-auto-model", "auto", {});
+
+    invokePluginRpc.mockResolvedValueOnce({ body: "# ren" });
+    const skill: { body: string } = await invokeRenAdminRpc(
+      { admin: client },
+      "ren-skills",
+      "read",
+      { name: "ren" },
+    );
+    expect(skill).toEqual({ body: "# ren" });
+    expect(invokePluginRpc).toHaveBeenLastCalledWith("ren-skills", "read", { name: "ren" });
+  });
+
+  it("strips the Request failed prefix from daemon errors", () => {
+    expect(daemonErrorText(new Error("Request failed: disk full"))).toBe("disk full");
+    expect(daemonErrorText(new Error("plain error"))).toBe("plain error");
+  });
+
+  it("type-checks plugin IDs, method names, inputs, and outputs against RenPluginRpcMap", () => {
+    const check = (client: DaemonRpcClient, sidebar: SidebarState) => {
+      const stopResult: Promise<WatchView | null> = invokeRenRpc(client, "ren-pr-watch", "stop", {
+        watchId: "pw_1",
+      });
+      const autoResult: Promise<AutoPick> = invokeRenRpc(client, "ren-thread-titles", "auto", {});
+      const skillsResult: Promise<HostSkills> = invokeRenRpc(client, "ren-skills", "list", {});
+      const setSkillsResult: Promise<HostSkillsChange> = invokeRenAdminRpc(
+        { admin: client },
+        "ren-skills",
+        "set",
+        { names: ["ren"], on: true, confirmed: [] },
+      );
+      const instructionsResult: Promise<InstructionsFile> = invokeRenRpc(
+        client,
+        "ren-instructions",
+        "get",
+        {},
+      );
+      const appliedResult: Promise<AppliedOpen | null> = invokeRenRpc(
+        client,
+        "ren-instructions",
+        "applied",
+        { threadId: "t1" },
+      );
+      const sidebarResult: Promise<SidebarSaveResult> = invokeRenRpc(
+        client,
+        "ren-sidebar",
+        "save",
+        sidebar,
+      );
+      const keyViewResult: Promise<HarnessKeyView> = invokeRenAdminRpc(
+        { admin: client },
+        "ren-credentials",
+        "view",
+        { harness: "claude" },
+      );
+      const keyModeResult: Promise<HarnessKeyChange> = invokeRenAdminRpc(
+        { admin: client },
+        "ren-credentials",
+        "mode",
+        { harness: "antigravity", mode: "key" },
+      );
+
+      // @ts-expect-error unknown native plugin ID
+      void invokeRenRpc(client, "ren-unknown", "auto", {});
+
+      // @ts-expect-error unknown RPC method on ren-pr-watch
+      void invokeRenRpc(client, "ren-pr-watch", "cancel", { watchId: "pw_1" });
+
+      // @ts-expect-error mismatched input property on ren-skills read
+      void invokeRenRpc(client, "ren-skills", "read", { skill: "ren" });
+
+      void invokeRenAdminRpc({ admin: client }, "ren-credentials", "mode", {
+        // @ts-expect-error invalid harness literal on ren-credentials mode
+        harness: "codex",
+        mode: "key",
+      });
+
+      // @ts-expect-error unexpected input field on empty-input RPC
+      void invokeRenRpc(client, "ren-skills", "list", { extra: true });
+
+      // @ts-expect-error mismatched output type on ren-skills list
+      const wrongOutput: Promise<string> = invokeRenRpc(client, "ren-skills", "list", {});
+
+      return [
+        stopResult,
+        autoResult,
+        skillsResult,
+        setSkillsResult,
+        instructionsResult,
+        appliedResult,
+        sidebarResult,
+        keyViewResult,
+        keyModeResult,
+        wrongOutput,
+      ];
+    };
+
+    expect(typeof check).toBe("function");
+  });
+});

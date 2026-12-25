@@ -1,7 +1,7 @@
 import { batch, createSignal } from "solid-js";
-import { SKILLS_PLUGIN_ID, type HostSkills, type HostSkillsChange } from "@ren/protocol/ren/skills";
+import { SKILLS_PLUGIN_ID, type HostSkills } from "@ren/protocol/ren/skills";
 import type { RenDaemonClient } from "../daemon/daemon";
-import { daemonErrorText } from "../daemon/daemonRpc";
+import { daemonErrorText, invokeRenAdminRpc } from "../daemon/daemonRpc";
 
 export function createHostSkillsStore(client: RenDaemonClient) {
   const [skills, setSkills] = createSignal<HostSkills | null>(null);
@@ -11,9 +11,6 @@ export function createHostSkillsStore(client: RenDaemonClient) {
   const latest = new Map<string, number>();
   let revision = 0;
   let presses = 0;
-
-  const invoke = (method: string, input: unknown) =>
-    client.admin.invokePluginRpc(SKILLS_PLUGIN_ID, method, input);
 
   const show = (next: HostSkills) => {
     revision++;
@@ -43,13 +40,14 @@ export function createHostSkillsStore(client: RenDaemonClient) {
       const mine = ++revision;
       setLoadError(null);
       try {
-        const next = (await invoke("list", {})) as HostSkills;
+        const next = await invokeRenAdminRpc(client, SKILLS_PLUGIN_ID, "list", {});
         if (mine === revision) show(next);
       } catch (err) {
         if (mine === revision) setLoadError(daemonErrorText(err));
       }
     },
-    read: async (name: string) => ((await invoke("read", { name })) as { body: string }).body,
+    read: async (name: string) =>
+      (await invokeRenAdminRpc(client, SKILLS_PLUGIN_ID, "read", { name })).body,
     set: async (
       names: readonly string[],
       on: boolean,
@@ -61,7 +59,11 @@ export function createHostSkillsStore(client: RenDaemonClient) {
       markSwitching(names, on);
       setActionError(null);
       try {
-        const change = (await invoke("set", { names, on, confirmed })) as HostSkillsChange;
+        const change = await invokeRenAdminRpc(client, SKILLS_PLUGIN_ID, "set", {
+          names,
+          on,
+          confirmed,
+        });
         show(change.skills);
         return change.confirm.filter((name) => current().includes(name));
       } catch (err) {

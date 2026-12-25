@@ -1,6 +1,8 @@
 import { homedir } from "node:os";
 import type { PluginServerContext } from "@ren/plugin/server";
+import { SKILLS_PLUGIN_ID } from "@ren/protocol/ren/skills";
 import { resolveSkillTargets } from "../../orchestration-skills/internal/paths.js";
+import { handleRenRpcs, renRpc } from "../rpc.js";
 import { createSkillsManager, type SkillsHost } from "./manage.js";
 import { listRpc, readRpc, setRpc } from "./rpc.js";
 
@@ -13,8 +15,10 @@ export const contributeSkills = (host: SkillsHost) => (server: PluginServerConte
     env: process.env,
     targets: resolveSkillTargets(home),
   });
-  server.handle(listRpc, () => skills.list());
-  server.handle(readRpc, ({ name }) => skills.read(name));
-  server.handle(setRpc, ({ names, on, confirmed }) => skills.set(names, on, confirmed));
+  handleRenRpcs(server, SKILLS_PLUGIN_ID, {
+    list: renRpc(listRpc, () => skills.list()),
+    read: renRpc(readRpc, ({ name }) => skills.read(name)),
+    set: renRpc(setRpc, ({ names, on, confirmed }) => skills.set(names, on, confirmed)),
+  });
   return () => undefined;
 };

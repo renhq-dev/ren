@@ -1,3 +1,4 @@
+export const INSTRUCTIONS_PLUGIN_ID = "ren-instructions";
 export const MAX_INSTRUCTIONS = 4000;
 const APPLIED_LIMIT = 300;
 

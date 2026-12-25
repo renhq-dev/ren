@@ -1,5 +1,6 @@
 import { defineSubscription } from "@ren/plugin";
 import type { PluginServerContext } from "@ren/plugin/server";
+import { PROMPT_PREDICTIONS_PLUGIN_ID } from "@ren/protocol/ren/prompt-predictions";
 import { z } from "zod";
 import { generatePromptPredictions, LOG_PREFIX, shouldPredictHook } from "./predictor.js";
 import { handleAutoRpc } from "../auto-rpc.js";
@@ -77,7 +78,7 @@ export function createPromptPredictions(host: PromptPredictionsHost) {
       },
     );
 
-    handleAutoRpc(server, warmHelper, findCuratedFallbacks);
+    handleAutoRpc(server, PROMPT_PREDICTIONS_PLUGIN_ID, warmHelper, findCuratedFallbacks);
 
     server.handle(stateSubscription, async (_input, ctx) =>
       store.subscribe((changes) => void ctx.push(changes).catch(() => undefined)),

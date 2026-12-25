@@ -1,19 +1,17 @@
 import { homedir } from "node:os";
 import type { RenApi, RenProviderSnapshotResult } from "@ren/client";
-import { defineRpc } from "@ren/plugin";
 import type { PluginServerContext } from "@ren/plugin/server";
-import type { AutoPick } from "@ren/protocol/ren/auto-model";
+import {
+  AUTO_MODEL_PLUGIN_ID,
+  type AutoModelPluginId,
+  type AutoPick,
+} from "@ren/protocol/ren/auto-model";
 import { z } from "zod";
+import { defineRenRpc, handleRenRpcs, renRpc } from "./rpc.js";
 import { findCuratedModels, type ModelMatch } from "./warm-helper/curated-models.js";
 import type { WarmHelper } from "./warm-helper/warm-helper.js";
 
 const PROVIDER_READY_TIMEOUT_MS = 15_000;
-
-const autoRpc = defineRpc({
-  name: "auto",
-  input: z.object({}),
-  output: z.unknown(),
-});
 
 export async function loadSnapshot(ren: RenApi, cwd: string): Promise<RenProviderSnapshotResult> {
   try {
@@ -38,15 +36,23 @@ export function resolveAutoPick(
 
 export function handleAutoRpc(
   server: PluginServerContext,
+  pluginId: AutoModelPluginId,
   helper: Pick<WarmHelper, "skippedUntil"> | null,
   find?: (snapshot: RenProviderSnapshotResult) => ModelMatch[],
 ): void {
-  server.handle(autoRpc, async (_input, { ren }) =>
-    resolveAutoPick(await loadSnapshot(ren, homedir()), helper, find),
-  );
+  const autoRpc = defineRenRpc(pluginId, {
+    name: "auto",
+    input: z.object({}),
+    output: z.unknown(),
+  });
+  handleRenRpcs(server, pluginId, {
+    auto: renRpc(autoRpc, async (_input, { ren }) =>
+      resolveAutoPick(await loadSnapshot(ren, homedir()), helper, find),
+    ),
+  });
 }
 
 export function contributeAutoModel(server: PluginServerContext) {
-  handleAutoRpc(server, null);
+  handleAutoRpc(server, AUTO_MODEL_PLUGIN_ID, null);
   return () => undefined;
 }

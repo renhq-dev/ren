@@ -1,5 +1,7 @@
+import { AUTO_MODEL_PLUGIN_ID, THREAD_TITLES_PLUGIN_ID } from "@ren/protocol/ren/auto-model";
 import type { RenConfig, RenFeature } from "@ren/protocol/ren/config";
 import { CREDENTIALS_PLUGIN_ID } from "@ren/protocol/ren/credentials";
+import { INSTRUCTIONS_PLUGIN_ID } from "@ren/protocol/ren/instructions";
 import { PR_WATCH_PLUGIN_ID } from "@ren/protocol/ren/pr-watch";
 import { PROMPT_PREDICTIONS_PLUGIN_ID } from "@ren/protocol/ren/prompt-predictions";
 import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
@@ -57,15 +59,15 @@ export function createRenFeatures(host: RenHost): RenFeatures {
     prWatchesRestored: () => prWatch.restored(),
     plugins: [
       { id: CREDENTIALS_PLUGIN_ID, contribute: contributeCredentials },
-      { id: "ren-instructions", contribute: contributeInstructions },
+      { id: INSTRUCTIONS_PLUGIN_ID, contribute: contributeInstructions },
       { id: "ren-thread-links", contribute: contributeThreadLinks },
       { id: PR_WATCH_PLUGIN_ID, contribute: prWatch.contribute },
       { id: SIDEBAR_PLUGIN_ID, contribute: contributeSidebar(sidebar) },
       { id: SKILLS_PLUGIN_ID, contribute: contributeSkills(host) },
-      { id: "ren-auto-model", contribute: contributeAutoModel },
+      { id: AUTO_MODEL_PLUGIN_ID, contribute: contributeAutoModel },
       { id: "ren-visuals", contribute: contributeVisuals, isEnabled: () => isOn("visuals") },
       {
-        id: "ren-thread-titles",
+        id: THREAD_TITLES_PLUGIN_ID,
         contribute: createThreadTitles(host),
         isEnabled: () => isOn("threadTitles"),
       },

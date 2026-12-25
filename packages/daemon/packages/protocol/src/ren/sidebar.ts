@@ -48,6 +48,11 @@ export interface SidebarState {
   projectDefaults?: Record<string, ProjectDefault>;
 }
 
+export interface SidebarSaveResult {
+  saved: boolean;
+  state: SidebarState;
+}
+
 export const DEFAULT_SIDEBAR_STATE: SidebarState = {
   version: 1,
   rev: 0,

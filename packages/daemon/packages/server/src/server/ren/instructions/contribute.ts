@@ -1,5 +1,7 @@
 import type { PluginServerContext } from "@ren/plugin/server";
+import { INSTRUCTIONS_PLUGIN_ID } from "@ren/protocol/ren/instructions";
 import { modelFamily } from "@ren/protocol/ren/model-family";
+import { handleRenRpcs, renRpc } from "../rpc.js";
 import {
   appliedOpensFile,
   createInstructionsWriter,
@@ -16,9 +18,11 @@ export function contributeInstructions(server: PluginServerContext) {
   const appliedFile = appliedOpensFile();
   const update = createInstructionsWriter(file);
 
-  server.handle(getRpc, () => readInstructions(file));
-  server.handle(updateRpc, (change) => update(change));
-  server.handle(appliedRpc, ({ threadId }) => readAppliedOpen(threadId, appliedFile));
+  handleRenRpcs(server, INSTRUCTIONS_PLUGIN_ID, {
+    get: renRpc(getRpc, () => readInstructions(file)),
+    update: renRpc(updateRpc, (change) => update(change)),
+    applied: renRpc(appliedRpc, ({ threadId }) => readAppliedOpen(threadId, appliedFile)),
+  });
 
   return server.addHook(
     "agent.open.before",

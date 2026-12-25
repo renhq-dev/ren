@@ -6,6 +6,11 @@ import {
   type HarnessKeyMode,
   type HarnessKeyView,
 } from "@ren/protocol/ren/credentials";
+import type {
+  RenPluginRpcInput,
+  RenPluginRpcMethod,
+  RenPluginRpcOutput,
+} from "@ren/protocol/ren/plugin-rpc";
 import {
   ANTIGRAVITY_HARNESS_ID,
   API_KEY_SPANS_LABEL,
@@ -26,7 +31,7 @@ import {
   type HarnessKeySpec,
   type QuotaWindow,
 } from "./apiKeyFallback";
-import { daemonErrorText, type DaemonRpcClient } from "../daemon/daemonRpc";
+import { daemonErrorText, invokeRenAdminRpc, type DaemonRpcClient } from "../daemon/daemonRpc";
 import { errorText } from "../errorText";
 import { isRemoteHostKey } from "../daemon/hostRef";
 import type { TimelineItem } from "../timeline/timeline";
@@ -318,14 +323,14 @@ function createApiKeyStore<T extends ApiKeyThread>(
   const isLive = (thread: T) =>
     isThread(thread) && !thread.archivedAt && thread.status !== "closed";
 
-  const invoke = async (method: string, input: Record<string, unknown> = {}): Promise<unknown> => {
+  const invoke = async <M extends RenPluginRpcMethod<typeof CREDENTIALS_PLUGIN_ID>>(
+    method: M,
+    input: RenPluginRpcInput<typeof CREDENTIALS_PLUGIN_ID, M>,
+  ): Promise<RenPluginRpcOutput<typeof CREDENTIALS_PLUGIN_ID, M>> => {
     const client = options.client();
     if (!client || !options.connected()) throw new Error("Not connected to this host.");
     try {
-      return await client.admin.invokePluginRpc(CREDENTIALS_PLUGIN_ID, method, {
-        harness: spec.harness,
-        ...input,
-      });
+      return await invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, method, input);
     } catch (err) {
       throw new Error(daemonErrorText(err), { cause: err });
     }
@@ -345,7 +350,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
   const load = async (): Promise<HarnessKeyView | null> => {
     const seq = ++loadSeq;
     try {
-      const next = readable(parseKeyView(await invoke("view")));
+      const next = readable(parseKeyView(await invoke("view", { harness: spec.harness })));
       if (seq === loadSeq) commit(next);
       return next;
     } catch (err) {
@@ -360,7 +365,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
   };
 
   const putMode = async (mode: HarnessKeyMode) =>
-    apply(readable(parseKeyChange(await invoke("mode", { mode }))));
+    apply(readable(parseKeyChange(await invoke("mode", { harness: spec.harness, mode }))));
 
   const setContinuation = (threadId: string, state: ContinuationState | null) =>
     setContinuations((prev) => {
@@ -379,7 +384,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
   };
 
   const putKey = async (apiKey: string) =>
-    apply(readable(parseKeyView(await invoke("save", { apiKey }))));
+    apply(readable(parseKeyView(await invoke("save", { harness: spec.harness, apiKey }))));
 
   const planModeSwitch = async (): Promise<ModeSwitchPlan> => {
     const live = (await options.listThreads()).filter(isLive);
@@ -484,7 +489,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
 
   const removeKey = async () => {
     const result = await exclusive(async () => {
-      const removed = readable(parseKeyChange(await invoke("remove")));
+      const removed = readable(parseKeyChange(await invoke("remove", { harness: spec.harness })));
       apply(removed);
       return removed;
     });
