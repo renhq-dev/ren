@@ -378,11 +378,7 @@ pub fn run() {
         });
     #[cfg(target_os = "macos")]
     let builder = builder.manage(Arc::new(runtime::Runtime::new(runtime::Paths::standard())));
-    #[expect(
-        clippy::expect_used,
-        reason = "fatal startup failure building Tauri application"
-    )]
-    let app = builder
+    let built = builder
         .invoke_handler(tauri::generate_handler![
             probe_server,
             local_server,
@@ -401,8 +397,12 @@ pub fn run() {
             check_for_updates(app.handle());
             Ok(())
         })
-        .build(tauri::generate_context!())
-        .expect("error while building ren");
+        .build(tauri::generate_context!());
+    #[expect(
+        clippy::expect_used,
+        reason = "fatal startup failure building Tauri application"
+    )]
+    let app = built.expect("error while building ren");
     #[cfg(target_os = "ios")]
     let mut network_wake = ios::install_network_wake(&app);
     app.run(move |_handle, event| {

@@ -383,23 +383,37 @@ mod tests {
         len
     }
 
-    fn skip_lifetime_or_char(bytes: &[u8], start: usize) -> usize {
+    fn skip_lifetime_or_char(source: &str, start: usize) -> usize {
+        let bytes = source.as_bytes();
         let len = bytes.len();
-        let mut i = start + 1;
-        if i < len && bytes[i] == b'\\' {
+        let i = start + 1;
+        if i >= len {
+            return len;
+        }
+        if bytes[i] == b'\\' {
             return skip_quoted(bytes, i, b'\'');
         }
-        let ident_start = i;
-        while i < len && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
-            i += 1;
+        let rest = &source[i..];
+        let mut chars = rest.chars();
+        let Some(first) = chars.next() else {
+            return len;
+        };
+        let after_first = i + first.len_utf8();
+        if bytes.get(after_first) == Some(&b'\'') {
+            return after_first + 1;
         }
-        if i < len && bytes[i] == b'\'' {
-            return i + 1;
+        let mut cursor = if rest.starts_with("r#") { i + 2 } else { i };
+        for ch in source[cursor..].chars() {
+            if ch == '_' || ch.is_alphanumeric() {
+                cursor += ch.len_utf8();
+            } else {
+                break;
+            }
         }
-        if i == ident_start {
+        if cursor == i {
             return skip_quoted(bytes, i, b'\'');
         }
-        i
+        cursor
     }
 
     fn tokenize_rust(source: &str) -> Vec<Token> {
@@ -426,7 +440,7 @@ mod tests {
                 i = skip_quoted(bytes, i + 2, b'\'');
             } else if b == b'\'' {
                 tokens.push(Token::Other);
-                i = skip_lifetime_or_char(bytes, i);
+                i = skip_lifetime_or_char(source, i);
             } else if b == b'r'
                 && bytes.get(i + 1) == Some(&b'#')
                 && bytes
@@ -515,14 +529,80 @@ mod tests {
         None
     }
 
+    fn is_cfg_test_predicate(tokens: &[Token]) -> bool {
+        if tokens == [Token::Ident("test".into())] {
+            return true;
+        }
+        if tokens.first() == Some(&Token::Ident("all".into()))
+            && tokens.get(1) == Some(&Token::Punct('('))
+            && matching_delim(tokens, 1, '(', ')') == Some(tokens.len() - 1)
+        {
+            return split_top_level_commas(&tokens[2..tokens.len() - 1])
+                .into_iter()
+                .any(is_cfg_test_predicate);
+        }
+        false
+    }
+
     fn is_cfg_test_attr(attr_tokens: &[Token]) -> bool {
-        attr_tokens
-            == [
-                Token::Ident("cfg".into()),
-                Token::Punct('('),
-                Token::Ident("test".into()),
-                Token::Punct(')'),
-            ]
+        attr_tokens.first() == Some(&Token::Ident("cfg".into()))
+            && attr_tokens.get(1) == Some(&Token::Punct('('))
+            && matching_delim(attr_tokens, 1, '(', ')') == Some(attr_tokens.len() - 1)
+            && is_cfg_test_predicate(&attr_tokens[2..attr_tokens.len() - 1])
+    }
+
+    fn skip_cfg_test_item(tokens: &[Token], start: usize) -> Option<usize> {
+        let mut cursor = start;
+        while tokens.get(cursor) == Some(&Token::Punct('#'))
+            && tokens.get(cursor + 1) == Some(&Token::Punct('['))
+        {
+            let close = matching_delim(tokens, cursor + 1, '[', ']')?;
+            cursor = close + 1;
+        }
+        let mut needs_semicolon = false;
+        let mut saw_keyword = false;
+        while cursor < tokens.len() {
+            match &tokens[cursor] {
+                Token::Punct('(') => {
+                    cursor = matching_delim(tokens, cursor, '(', ')')? + 1;
+                }
+                Token::Punct('[') => {
+                    cursor = matching_delim(tokens, cursor, '[', ']')? + 1;
+                }
+                Token::Punct('{') => {
+                    let close = matching_delim(tokens, cursor, '{', '}')?;
+                    cursor = close + 1;
+                    if !needs_semicolon {
+                        return Some(cursor);
+                    }
+                }
+                Token::Punct(';') => {
+                    return Some(cursor + 1);
+                }
+                Token::Ident(kw) if !saw_keyword => {
+                    match kw.as_str() {
+                        "pub" | "async" | "unsafe" | "extern" | "default" => {}
+                        "const"
+                            if matches!(
+                                tokens.get(cursor + 1),
+                                Some(Token::Ident(next)) if next == "fn" || next == "unsafe"
+                            ) => {}
+                        "const" | "static" | "type" | "use" => {
+                            saw_keyword = true;
+                            needs_semicolon = true;
+                        }
+                        _ => {
+                            saw_keyword = true;
+                        }
+                    }
+                    cursor += 1;
+                }
+                _ => {
+                    cursor += 1;
+                }
+            }
+        }
+        None
     }
 
     fn strip_cfg_test_modules(tokens: &[Token]) -> Vec<Token> {
@@ -533,12 +613,9 @@ mod tests {
                 && tokens.get(i + 1) == Some(&Token::Punct('['))
                 && let Some(close) = matching_delim(tokens, i + 1, '[', ']')
                 && is_cfg_test_attr(&tokens[i + 2..close])
-                && tokens.get(close + 1) == Some(&Token::Ident("mod".into()))
-                && let Some(Token::Ident(_)) = tokens.get(close + 2)
-                && tokens.get(close + 3) == Some(&Token::Punct('{'))
-                && let Some(end_brace) = matching_delim(tokens, close + 3, '{', '}')
+                && let Some(after_item) = skip_cfg_test_item(tokens, close + 1)
             {
-                i = end_brace + 1;
+                i = after_item;
                 continue;
             }
             out.push(tokens[i].clone());
@@ -1198,20 +1275,26 @@ mod tests {
         false
     }
 
-    fn has_inner_forbid_unsafe_code(tokens: &[Token]) -> bool {
-        tokens.windows(8).any(|window| {
-            window
+    fn has_module_forbid_unsafe_code(tokens: &[Token]) -> bool {
+        let mut i = 0;
+        while tokens.get(i) == Some(&Token::Punct('#'))
+            && tokens.get(i + 1) == Some(&Token::Punct('!'))
+            && tokens.get(i + 2) == Some(&Token::Punct('['))
+            && let Some(close) = matching_delim(tokens, i + 2, '[', ']')
+        {
+            if tokens[i + 3..close]
                 == [
-                    Token::Punct('#'),
-                    Token::Punct('!'),
-                    Token::Punct('['),
                     Token::Ident("forbid".into()),
                     Token::Punct('('),
                     Token::Ident("unsafe_code".into()),
                     Token::Punct(')'),
-                    Token::Punct(']'),
                 ]
-        })
+            {
+                return true;
+            }
+            i = close + 1;
+        }
+        false
     }
 
     fn verify_unsafe_confinement(
@@ -1269,7 +1352,7 @@ mod tests {
             let source = by_file.get(leaf).expect("leaf module present in src/");
             let tokens = strip_cfg_test_modules(&tokenize_rust(source));
             assert!(
-                has_inner_forbid_unsafe_code(&tokens),
+                has_module_forbid_unsafe_code(&tokens),
                 "{leaf} must declare #![forbid(unsafe_code)]"
             );
         }
@@ -1294,34 +1377,67 @@ mod tests {
         ];
         assert_eq!(verify_unsafe_confinement(&valid, &["ffi.rs"]), Ok(()));
 
-        let injected_unsafe = vec![
+        for (label, sneaky_source) in [
+            ("plain unsafe", "pub fn sneak() { unsafe { let _ = 1; } }"),
             (
-                "ffi.rs".to_string(),
-                "pub fn call() { unsafe { let _ = 1; } }".to_string(),
+                "non-ASCII lifetime before unsafe",
+                "pub fn sneak<'名前>(x: &'名前 str) { unsafe { let _ = x; } }",
             ),
             (
-                "lib.rs".to_string(),
-                "pub fn sneak() { unsafe { let _ = 1; } }".to_string(),
+                "cfg(any(target_os, test)) unsafe",
+                "#[cfg(any(target_os = \"ios\", test))] pub fn sneak() { unsafe {} }",
             ),
-        ];
-        let err = verify_unsafe_confinement(&injected_unsafe, &["ffi.rs"]).unwrap_err();
-        assert!(
-            err.iter().any(|msg| msg.contains("lib.rs")),
-            "expected rejection for non-allowlisted unsafe: {err:?}"
-        );
+        ] {
+            let injected_unsafe = vec![
+                (
+                    "ffi.rs".to_string(),
+                    "pub fn call() { unsafe { let _ = 1; } }".to_string(),
+                ),
+                ("lib.rs".to_string(), sneaky_source.to_string()),
+            ];
+            let err = verify_unsafe_confinement(&injected_unsafe, &["ffi.rs"]).unwrap_err();
+            assert!(
+                err.iter().any(|msg| msg.contains("lib.rs")),
+                "expected rejection for {label}: {err:?}"
+            );
+        }
 
-        let stale_entry = vec![
+        for (label, stale_source) in [
             (
-                "ffi.rs".to_string(),
-                "pub fn clean() { let _ = \"unsafe\"; } #[cfg(test)] mod tests { fn t() { unsafe {} } }"
-                    .to_string(),
+                "cfg(test) mod only",
+                "pub fn clean() { let _ = \"unsafe\"; } #[cfg(test)] mod tests { fn t() { unsafe {} } }",
             ),
-        ];
-        let err = verify_unsafe_confinement(&stale_entry, &["ffi.rs"]).unwrap_err();
-        assert!(
-            err.iter().any(|msg| msg.contains("stale")),
-            "expected rejection for stale allowlist entry: {err:?}"
-        );
+            (
+                "standalone cfg(test) fn",
+                "pub fn clean() {} #[cfg(test)] fn helper() { unsafe {} }",
+            ),
+            (
+                "cfg(test) const fn",
+                "pub fn clean() {} #[cfg(test)] pub const fn helper() { unsafe {} }",
+            ),
+            (
+                "cfg(test) pub mod",
+                "pub fn clean() {} #[cfg(test)] pub mod tests { fn t() { unsafe {} } }",
+            ),
+            (
+                "cfg(all(test, target_os)) fn",
+                "pub fn clean() {} #[cfg(all(test, target_os = \"macos\"))] fn helper() { unsafe {} }",
+            ),
+        ] {
+            let stale_entry = vec![("ffi.rs".to_string(), stale_source.to_string())];
+            let err = verify_unsafe_confinement(&stale_entry, &["ffi.rs"]).unwrap_err();
+            assert!(
+                err.iter().any(|msg| msg.contains("stale")),
+                "expected rejection for {label}: {err:?}"
+            );
+        }
+
+        assert!(has_module_forbid_unsafe_code(&tokenize_rust(
+            "#![forbid(unsafe_code)]\npub fn ok() {}"
+        )));
+        assert!(!has_module_forbid_unsafe_code(&tokenize_rust(
+            "mod inner { #![forbid(unsafe_code)] }\npub fn ok() {}"
+        )));
 
         for snippet in [
             "#[allow(unsafe_code)] pub fn call() { unsafe {} }",
