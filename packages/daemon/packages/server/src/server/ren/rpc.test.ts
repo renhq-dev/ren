@@ -74,6 +74,68 @@ describe("typed ren daemon RPC registration", () => {
 
       defineRenRpc("ren-sidebar", {
         name: "save",
+        input: z.looseObject({
+          rev: z.number(),
+          recentDestinations: z.array(
+            z.discriminatedUnion("kind", [
+              z.object({
+                kind: z.literal("workspace"),
+                workspaceId: z.string(),
+                projectId: z.string().nullable().optional(),
+                label: z.string().optional(),
+              }),
+              z.object({
+                kind: z.literal("worktree"),
+                projectId: z.string(),
+                label: z.string().optional(),
+                serverId: z.string().optional(),
+              }),
+              z.object({
+                kind: z.literal("directory"),
+                projectId: z.string().nullable().optional(),
+                directoryPath: z.string(),
+                label: z.string().optional(),
+                serverId: z.string().optional(),
+              }),
+            ]),
+          ),
+        }),
+        output: z.unknown(),
+      });
+
+      defineRenRpc("ren-sidebar", {
+        name: "save",
+        // @ts-expect-error nested discriminated union omitting an optional variant field must fail
+        input: z.looseObject({
+          rev: z.number(),
+          recentDestinations: z.array(
+            z.discriminatedUnion("kind", [
+              z.object({
+                kind: z.literal("workspace"),
+                workspaceId: z.string(),
+                projectId: z.string().nullable().optional(),
+                label: z.string().optional(),
+              }),
+              z.object({
+                kind: z.literal("worktree"),
+                projectId: z.string(),
+                label: z.string().optional(),
+                serverId: z.string().optional(),
+              }),
+              z.object({
+                kind: z.literal("directory"),
+                projectId: z.string().nullable().optional(),
+                directoryPath: z.string(),
+                label: z.string().optional(),
+              }),
+            ]),
+          ),
+        }),
+        output: z.unknown(),
+      });
+
+      defineRenRpc("ren-sidebar", {
+        name: "save",
         // @ts-expect-error loose object schema declaring an unmapped field must fail
         input: z.looseObject({ rev: z.number(), unknownField: z.string().optional() }),
         output: z.unknown(),

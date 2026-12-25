@@ -48,50 +48,74 @@ type IsEmptyRecord<T> = string extends keyof T
     : false
   : false;
 
+type IsLooseRecordForObject<Actual, Expected> = Actual extends object
+  ? string extends keyof Actual
+    ? Expected extends object
+      ? string extends keyof Expected
+        ? false
+        : true
+      : false
+    : false
+  : false;
+
+type PreservesSingleMember<Actual, Expected> = Expected extends readonly (infer ExpectedItem)[]
+  ? Actual extends readonly (infer ActualItem)[]
+    ? PreservesMappedFields<ActualItem, ExpectedItem>
+    : false
+  : Expected extends object
+    ? IsEmptyRecord<Expected> extends true
+      ? keyof KnownKeys<Actual> extends never
+        ? true
+        : false
+      : Actual extends object
+        ? string extends keyof Actual
+          ? string extends keyof Expected
+            ? PreservesMappedFields<Actual[string], Expected[string]>
+            : Exclude<keyof KnownKeys<Actual>, keyof Expected> extends never
+              ? false extends {
+                  [K in keyof KnownKeys<Actual>]: K extends keyof Expected
+                    ? PreservesMappedFields<Actual[K], Expected[K]>
+                    : false;
+                }[keyof KnownKeys<Actual>]
+                ? false
+                : true
+              : false
+          : Exclude<keyof Expected, keyof Actual> extends never
+            ? Exclude<keyof Actual, keyof Expected> extends never
+              ? false extends {
+                  [K in keyof Expected & keyof Actual]: PreservesMappedFields<
+                    Actual[K],
+                    Expected[K]
+                  >;
+                }[keyof Expected & keyof Actual]
+                ? false
+                : true
+              : false
+            : false
+        : false
+    : true;
+
+type PreservesEachActual<ActualMember, ExpectedMember> = ActualMember extends unknown
+  ? IsLooseRecordForObject<ActualMember, ExpectedMember> extends true
+    ? PreservesSingleMember<ActualMember, ExpectedMember>
+    : WireShape<ActualMember> extends WireShape<ExpectedMember>
+      ? PreservesSingleMember<ActualMember, ExpectedMember>
+      : false
+  : never;
+
+type PreservesEachExpected<Actual, ExpectedMember> = ExpectedMember extends unknown
+  ? true extends PreservesEachActual<Actual, ExpectedMember>
+    ? true
+    : false
+  : never;
+
 type PreservesMappedFields<Actual, Expected> = unknown extends Actual
   ? true
   : [NonNullable<Expected>] extends [never]
     ? true
-    : NonNullable<Expected> extends readonly (infer ExpectedItem)[]
-      ? NonNullable<Actual> extends readonly (infer ActualItem)[]
-        ? PreservesMappedFields<ActualItem, ExpectedItem>
-        : false
-      : NonNullable<Expected> extends object
-        ? IsEmptyRecord<NonNullable<Expected>> extends true
-          ? keyof KnownKeys<NonNullable<Actual>> extends never
-            ? true
-            : false
-          : NonNullable<Actual> extends object
-            ? string extends keyof NonNullable<Actual>
-              ? string extends keyof NonNullable<Expected>
-                ? PreservesMappedFields<NonNullable<Actual>[string], NonNullable<Expected>[string]>
-                : Exclude<
-                      keyof KnownKeys<NonNullable<Actual>>,
-                      keyof NonNullable<Expected>
-                    > extends never
-                  ? false extends {
-                      [
-                        K in keyof KnownKeys<NonNullable<Actual>>
-                      ]: K extends keyof NonNullable<Expected>
-                        ? PreservesMappedFields<NonNullable<Actual>[K], NonNullable<Expected>[K]>
-                        : false;
-                    }[keyof KnownKeys<NonNullable<Actual>>]
-                    ? false
-                    : true
-                  : false
-              : Exclude<keyof NonNullable<Expected>, keyof NonNullable<Actual>> extends never
-                ? Exclude<keyof NonNullable<Actual>, keyof NonNullable<Expected>> extends never
-                  ? false extends {
-                      [
-                        K in keyof NonNullable<Expected> & keyof NonNullable<Actual>
-                      ]: PreservesMappedFields<NonNullable<Actual>[K], NonNullable<Expected>[K]>;
-                    }[keyof NonNullable<Expected> & keyof NonNullable<Actual>]
-                    ? false
-                    : true
-                  : false
-                : false
-            : false
-        : true;
+    : false extends PreservesEachExpected<NonNullable<Actual>, NonNullable<Expected>>
+      ? false
+      : true;
 
 type LooseKnownFieldsMatch<MapInput, SchemaOutput> = unknown extends SchemaOutput
   ? true
