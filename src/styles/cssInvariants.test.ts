@@ -1,31 +1,52 @@
 import { describe, expect, it } from "vitest";
-import { DRAWER_OVERSHOOT_LIMIT_PX, SHEET_OVERSHOOT_LIMIT_PX } from "../lib/motion/gestures";
-import { MOBILE_BREAKPOINT } from "../lib/shell/layout";
-import { SHIMMER_PERIOD_MS } from "../lib/timeline/statusRow";
+import { isNode, walk, type AstNode } from "../test/ast";
+import {
+  CSS_FILES,
+  CSS_SOURCES,
+  MATERIAL,
+  NON_TEST_SOURCES,
+  REDUCED_TRANSPARENCY,
+  RULES,
+  TOKENS,
+  collectCssModuleDefaultImports,
+  collectJsxOpeningElements,
+  collectJsxTagNames,
+  collectMaterialDecls,
+  decl,
+  findUngatedHoverOffenders,
+  hasSelectorAttribute,
+  hasStringLiteralInAst,
+  label,
+  parseRules,
+  parseSelectorTarget,
+  parseSelectors,
+  parseTsModule,
+  readExportedNumberConstant,
+  splitSelectorList,
+  splitTopLevel,
+  subjectClasses,
+  subjectCompound,
+  walkSelector,
+  walkSelectorPart,
+  type Rule,
+} from "./cssInvariants/parse";
 
-const fsMod = "node:fs";
-const pathMod = "node:path";
-const { readdirSync, readFileSync } = (await import(/* @vite-ignore */ fsMod)) as {
-  readdirSync: (dir: string, opts: { recursive: true; encoding: "utf8" }) => string[];
-  readFileSync: (file: string, encoding: "utf8") => string;
-};
-const path = (await import(/* @vite-ignore */ pathMod)) as {
-  join: (...parts: string[]) => string;
-};
-
-type Rule = {
-  file: string;
-  selector: string;
-  context: readonly string[];
-  entries: readonly (readonly [property: string, value: string])[];
-  decls: Map<string, string>;
-};
-
-const ROOT = decodeURIComponent(new URL("../..", import.meta.url).pathname);
-const SRC = path.join(ROOT, "src");
-const TOKENS = "src/styles/tokens.css";
-const REDUCED_TRANSPARENCY = "@media (prefers-reduced-transparency: reduce)";
-const HIGH_CONTRAST = "@media (prefers-contrast: more)";
+const DRAWER_OVERSHOOT_LIMIT_PX = readExportedNumberConstant(
+  "src/lib/motion/gestures.ts",
+  "DRAWER_OVERSHOOT_LIMIT_PX",
+);
+const SHEET_OVERSHOOT_LIMIT_PX = readExportedNumberConstant(
+  "src/lib/motion/gestures.ts",
+  "SHEET_OVERSHOOT_LIMIT_PX",
+);
+const MOBILE_BREAKPOINT = readExportedNumberConstant(
+  "src/lib/shell/layout.ts",
+  "MOBILE_BREAKPOINT",
+);
+const SHIMMER_PERIOD_MS = readExportedNumberConstant(
+  "src/lib/timeline/statusRow.ts",
+  "SHIMMER_PERIOD_MS",
+);
 
 const OVERLAY_LAYERS: Readonly<Record<string, readonly string[]>> = {
   "src/components/ui/Overlay.module.css": [
@@ -69,116 +90,6 @@ const SHEEN_PROP_LEAF_CLASSES = new Set([
   ".cardRim",
   ".rimGlint",
 ]);
-
-function toEntries(statements: readonly string[]): [string, string][] {
-  const entries: [string, string][] = [];
-  for (const statement of statements) {
-    const colon = statement.indexOf(":");
-    if (colon < 0) continue;
-    const property = statement.slice(0, colon).trim().toLowerCase();
-    const value = statement
-      .slice(colon + 1)
-      .replace(/!\s*important/i, "")
-      .trim()
-      .replace(/\s+/g, " ");
-    if (property) entries.push([property, value]);
-  }
-  return entries;
-}
-
-function parseRules(file: string, css: string): Rule[] {
-  const rules: Rule[] = [];
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const stack: { selector: string; statements: string[] }[] = [];
-  let buffer = "";
-  let quote = "";
-  let parens = 0;
-  const flush = () => {
-    if (stack.length > 0 && buffer.trim()) stack[stack.length - 1].statements.push(buffer);
-    buffer = "";
-  };
-  for (const ch of text) {
-    if (quote) {
-      if (ch === quote) quote = "";
-      buffer += ch;
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-      buffer += ch;
-    } else if (ch === "(") {
-      parens++;
-      buffer += ch;
-    } else if (ch === ")") {
-      parens = Math.max(0, parens - 1);
-      buffer += ch;
-    } else if (parens > 0) {
-      buffer += ch;
-    } else if (ch === "{") {
-      stack.push({ selector: buffer.trim().replace(/\s+/g, " "), statements: [] });
-      buffer = "";
-    } else if (ch === "}") {
-      flush();
-      const frame = stack.pop();
-      if (!frame) continue;
-      const entries = toEntries(frame.statements);
-      const context = stack.map((outer) => outer.selector);
-      if (entries.length > 0)
-        rules.push({ file, selector: frame.selector, context, entries, decls: new Map(entries) });
-    } else if (ch === ";") {
-      if (stack.length > 0) flush();
-      else buffer = "";
-    } else {
-      buffer += ch;
-    }
-  }
-  return rules;
-}
-
-function splitTopLevel(value: string, splitBrackets = false): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let brackets = 0;
-  let current = "";
-  for (const ch of value) {
-    if (ch === "(") depth++;
-    else if (ch === ")") depth = Math.max(0, depth - 1);
-    else if (splitBrackets && ch === "[") brackets++;
-    else if (splitBrackets && ch === "]") brackets = Math.max(0, brackets - 1);
-    if (ch === "," && depth === 0 && brackets === 0) {
-      if (current.trim()) parts.push(current.trim());
-      current = "";
-    } else {
-      current += ch;
-    }
-  }
-  if (current.trim()) parts.push(current.trim());
-  return parts;
-}
-
-function listSrcFiles(ext: RegExp): string[] {
-  return readdirSync(SRC, { recursive: true, encoding: "utf8" })
-    .map((f) => f.replace(/\\/g, "/"))
-    .filter((f) => ext.test(f))
-    .map((f) => `src/${f}`)
-    .slice()
-    .sort();
-}
-
-const CSS_FILES = listSrcFiles(/\.css$/);
-const CSS_SOURCES: Record<string, string> = Object.fromEntries(
-  CSS_FILES.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
-);
-const RULES = CSS_FILES.flatMap((file) => parseRules(file, CSS_SOURCES[file]));
-const NON_TEST_SOURCES: Record<string, string> = Object.fromEntries(
-  listSrcFiles(/\.(?:ts|tsx)$/)
-    .filter((file) => !/\.test\.tsx?$/.test(file))
-    .map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
-);
-const label = (r: Rule) => `${r.file} ${r.selector}`;
-const decl = (file: string, selector: string, property: string) =>
-  RULES.filter((r) => r.file === file && r.selector === selector)
-    .map((r) => r.decls.get(property))
-    .filter((value) => value !== undefined)
-    .at(-1);
 
 function hasTwinBefore(r: Rule, webkitProp: string, standardProp: string): boolean {
   const at = (prop: string) => r.entries.flatMap(([name], i) => (name === prop ? [i] : []));
@@ -263,51 +174,6 @@ const CO_APPLIED_CLIP_SHADOW_CLASSES: Readonly<Record<string, readonly (readonly
   ],
 };
 
-function parseSelectorTarget(part: string): { target: string; host: string | null } {
-  const stripModifiers = (compound: string): string => {
-    let out = "";
-    let depth = 0;
-    let inBracket = 0;
-    for (let i = 0; i < compound.length; i++) {
-      const ch = compound[i];
-      if (ch === "(") depth++;
-      else if (ch === ")") depth = Math.max(0, depth - 1);
-      else if (ch === "[") inBracket++;
-      else if (ch === "]") inBracket = Math.max(0, inBracket - 1);
-      else if (depth === 0 && inBracket === 0) {
-        if (ch === ":") {
-          while (i + 1 < compound.length && /[\w-]/.test(compound[i + 1])) i++;
-          continue;
-        }
-        out += ch;
-      }
-    }
-    return out.trim();
-  };
-  const pseudo = part.match(/(::[\w-]+)$/)?.[1] ?? "";
-  const withoutPseudo = pseudo ? part.slice(0, -pseudo.length).trim() : part.trim();
-  const segments: string[] = [];
-  let depth = 0;
-  let inBracket = 0;
-  let current = "";
-  for (const ch of withoutPseudo) {
-    if (ch === "(") depth++;
-    else if (ch === ")") depth = Math.max(0, depth - 1);
-    else if (ch === "[") inBracket++;
-    else if (ch === "]") inBracket = Math.max(0, inBracket - 1);
-    if (depth === 0 && inBracket === 0 && /[\s>+~]/.test(ch)) {
-      if (current.trim()) segments.push(current.trim());
-      current = "";
-    } else {
-      current += ch;
-    }
-  }
-  if (current.trim()) segments.push(current.trim());
-  const subject = stripModifiers(segments.at(-1) ?? "");
-  const primary = subject.match(/^(\.[\w-]+|[a-z][\w-]*)/i)?.[1] ?? subject;
-  return { target: `${primary}${pseudo}`, host: pseudo ? primary : null };
-}
-
 function hasOuterBoxShadow(value: string): boolean {
   if (!value || value === "none") return false;
   return splitTopLevel(value).some((layer) => {
@@ -379,12 +245,16 @@ function findCornerShapeClipShadowViolations(
       const overflowY = r.decls.get("overflow-y");
       const willChange = r.decls.get("will-change");
       const transform = r.decls.get("transform");
-      for (const part of splitTopLevel(r.selector, true)) {
-        if (/\[data-motion="none"\]|\[data-exit=/.test(part)) continue;
-        const { target, host } = parseSelectorTarget(part);
+      for (const sel of parseSelectors(r.selector)) {
+        if (
+          hasSelectorAttribute(sel, "data-motion", "none") ||
+          hasSelectorAttribute(sel, "data-exit")
+        )
+          continue;
+        const { target, host } = parseSelectorTarget(sel);
         if (!target) continue;
         const state = targets.get(target) ?? emptyState(host);
-        const isOpenState = /\[data-state="open"\]/.test(part);
+        const isOpenState = hasSelectorAttribute(sel, "data-state", "open");
         if (corner && corner !== "round" && corner !== "inherit") state.hasNonRoundCorner = true;
         if (corner === "inherit") state.inheritsCorner = true;
         if (radius === "var(--radius-full)") state.isRoundPill = true;
@@ -436,7 +306,7 @@ function findCornerShapeClipShadowViolations(
       if (isViolating(merged)) violations.push(`${file} ${group.join("+")}`);
     }
   }
-  return violations.slice().sort();
+  return violations.slice().sort((a, b) => a.localeCompare(b));
 }
 
 function findCornerShapeBlurShadowViolations(rules: readonly Rule[]): string[] {
@@ -457,8 +327,8 @@ function findCornerShapeBlurShadowViolations(rules: readonly Rule[]): string[] {
       const shadow = r.decls.get("box-shadow");
       const corner = r.decls.get("corner-shape");
       const radius = r.decls.get("border-radius");
-      for (const part of splitTopLevel(r.selector, true)) {
-        const { target, host } = parseSelectorTarget(part);
+      for (const sel of parseSelectors(r.selector)) {
+        const { target, host } = parseSelectorTarget(sel);
         if (!target) continue;
         const state = targets.get(target) ?? {
           hasBlur: false,
@@ -485,7 +355,7 @@ function findCornerShapeBlurShadowViolations(rules: readonly Rule[]): string[] {
       if (state.hasBlur && state.hasShadow && !isPill) violations.push(`${file} ${target}`);
     }
   }
-  return violations.slice().sort();
+  return violations.slice().sort((a, b) => a.localeCompare(b));
 }
 
 function hasEaseInCurve(value: string): boolean {
@@ -577,49 +447,36 @@ function findPaneGlideLayoutOffenders(source: string): string[] {
   return offenders;
 }
 
-function readJsxOpeningTag(source: string, startIndex: number): string {
-  let braceDepth = 0;
-  let quote = "";
-  let i = startIndex;
-  while (i < source.length) {
-    const ch = source[i];
-    if (quote) {
-      if (ch === "\\" && quote !== "`") {
-        i += 2;
-        continue;
-      }
-      if (ch === quote) quote = "";
-    } else if (ch === '"' || ch === "'" || ch === "`") {
-      quote = ch;
-    } else if (ch === "{") {
-      braceDepth++;
-    } else if (ch === "}") {
-      braceDepth = Math.max(0, braceDepth - 1);
-    } else if (ch === ">" && braceDepth === 0) {
-      return source.slice(startIndex, i + 1);
-    }
-    i++;
-  }
-  return source.slice(startIndex);
-}
-
 const DIALOG_SHELL_PROPERTY =
   /^(?:background|border|box-shadow|width|(?:min|max)-width|--edge-fade-surface$)/;
+const DIALOG_TAG_SET = new Set(["Dialog"]);
+const DL_TAG_SET = new Set(["dl", "dt", "dd"]);
 
-function dialogTags(source: string): string[] {
-  return [...source.matchAll(/<Dialog(?=[\s>])/g)].map((m) => readJsxOpeningTag(source, m.index));
-}
-
-function readJsxClass(tag: string): string {
-  const start = tag.search(/\sclass=\{/);
-  if (start < 0) return "";
-  const open = tag.indexOf("{", start);
-  let depth = 0;
-  for (let i = open; i < tag.length; i++) {
-    if (tag[i] === "{") depth++;
-    else if (tag[i] === "}" && --depth === 0) return tag.slice(open + 1, i);
-  }
-  return "";
+function collectCssModuleClassRefs(
+  expr: AstNode,
+  modules: ReadonlyMap<string, string>,
+): Array<[moduleFile: string, cls: string]> {
+  const refs: Array<[string, string]> = [];
+  walk(expr, (node) => {
+    if (node.type !== "MemberExpression" || !isNode(node.object) || !isNode(node.property)) return;
+    if (node.object.type !== "Identifier" || typeof node.object.name !== "string") return;
+    const moduleFile = modules.get(node.object.name);
+    if (!moduleFile) return;
+    if (
+      !node.computed &&
+      node.property.type === "Identifier" &&
+      typeof node.property.name === "string"
+    ) {
+      refs.push([moduleFile, node.property.name]);
+    } else if (
+      node.computed &&
+      node.property.type === "Literal" &&
+      typeof node.property.value === "string"
+    ) {
+      refs.push([moduleFile, node.property.value]);
+    }
+  });
+  return refs;
 }
 
 function findDialogShellOffenders(
@@ -628,29 +485,25 @@ function findDialogShellOffenders(
 ): string[] {
   const offenders = new Set<string>();
   for (const [file, source] of Object.entries(sources)) {
-    const modules = new Map(
-      [...source.matchAll(/import (\w+) from "(\.[^"]+\.module\.css)"/g)].map(([, name, from]) => [
-        name,
-        path.join(file, "..", from),
-      ]),
-    );
-    for (const tag of dialogTags(source)) {
-      const value = readJsxClass(tag);
-      const classes = [...value.matchAll(/\b(\w+)\.(\w+)\b/g)].filter(([, name]) =>
-        modules.has(name),
-      );
-      if (value && classes.length === 0)
-        offenders.add(`${file} passes <Dialog> a class this check can't resolve: ${value}`);
-      for (const [, name, cls] of classes) {
-        for (const r of rules.filter((rule) => rule.file === modules.get(name))) {
-          const paintsPanel = splitTopLevel(r.selector, true).some((part) => {
-            const subject =
-              part
-                .replace(/\([^)]*\)/g, "")
-                .split(/[\s>+~]+/)
-                .at(-1) ?? "";
-            return new RegExp(`\\.${cls}(?![\\w-])`).test(subject);
-          });
+    if (!source.includes("<Dialog")) continue;
+    const { program, modules } = collectCssModuleDefaultImports(file, source);
+    for (const { attrs } of collectJsxOpeningElements(program, DIALOG_TAG_SET)) {
+      const classAttr = attrs.get("class");
+      if (!classAttr || !isNode(classAttr.value)) continue;
+      const valueNode =
+        classAttr.value.type === "JSXExpressionContainer" && isNode(classAttr.value.expression)
+          ? classAttr.value.expression
+          : classAttr.value;
+      const classes = collectCssModuleClassRefs(valueNode, modules);
+      if (classes.length === 0) {
+        const raw = source.slice(valueNode.start, valueNode.end);
+        offenders.add(`${file} passes <Dialog> a class this check can't resolve: ${raw}`);
+      }
+      for (const [moduleFile, cls] of classes) {
+        for (const r of rules.filter((rule) => rule.file === moduleFile)) {
+          const paintsPanel = parseSelectors(r.selector).some((sel) =>
+            subjectClasses(sel).includes(`.${cls}`),
+          );
           if (!paintsPanel) continue;
           for (const [property] of r.entries) {
             if (DIALOG_SHELL_PROPERTY.test(property)) offenders.add(`${label(r)} ${property}`);
@@ -671,11 +524,16 @@ function findInheritedSheenTransitionOffenders(rules: readonly Rule[]): string[]
         /--g[oxy]\b/.test(value),
     );
     if (!transitionsSheen) continue;
-    for (const part of splitTopLevel(r.selector)) {
-      if (/::(?:before|after)$/.test(part)) continue;
-      const subject = part.split(/[\s>+~]+/).at(-1) ?? "";
-      const lastClass = subject.replace(/:not\([^)]*\)/g, "").match(/\.[\w-]+/)?.[0] ?? "";
-      if (!SHEEN_PROP_LEAF_CLASSES.has(lastClass)) offenders.push(`${label(r)} (${part})`);
+    for (const sel of parseSelectors(r.selector)) {
+      const subject = subjectCompound(sel);
+      const last = subject.at(-1);
+      if (last?.type === "pseudo" && (last.value === "::before" || last.value === "::after")) {
+        continue;
+      }
+      const firstClass = subjectClasses(sel)[0] ?? "";
+      if (!SHEEN_PROP_LEAF_CLASSES.has(firstClass)) {
+        offenders.push(`${label(r)} (${sel.toString().trim()})`);
+      }
     }
   }
   return offenders;
@@ -683,13 +541,107 @@ function findInheritedSheenTransitionOffenders(rules: readonly Rule[]): string[]
 
 function findUniversalHiddenDescendantOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
-  const pattern = /\[(?:aria-hidden|inert)[^\]]*\][^,{]*[\s>+~]\*(?=[\s>+~.:#[\]]|$)/i;
   for (const r of rules) {
-    for (const part of splitTopLevel(r.selector, true)) {
-      if (pattern.test(part)) offenders.push(`${label(r)} (${part})`);
+    for (const sel of parseSelectors(r.selector)) {
+      let seenHiddenAttr = false;
+      let seenCombinatorAfterAttr = false;
+      let matched = false;
+      for (const part of sel.nodes) {
+        if (part.type === "combinator") {
+          if (seenHiddenAttr) seenCombinatorAfterAttr = true;
+          continue;
+        }
+        if (seenCombinatorAfterAttr && part.type === "universal") {
+          matched = true;
+          break;
+        }
+        walkSelectorPart(part, (inner) => {
+          if (inner.type !== "attribute" || typeof inner.attribute !== "string") return;
+          const attr = inner.attribute.toLowerCase();
+          if (attr === "aria-hidden" || attr === "inert") seenHiddenAttr = true;
+        });
+      }
+      if (matched) offenders.push(`${label(r)} (${sel.toString().trim()})`);
     }
   }
   return offenders;
+}
+
+function hasUniversalSiblingSelector(selector: string): boolean {
+  return parseSelectors(selector).some((sel) => {
+    const nodes = sel.nodes.filter((n) => n.type !== "comment");
+    for (let i = 0; i + 2 < nodes.length; i++) {
+      if (
+        nodes[i].type === "universal" &&
+        nodes[i + 1].type === "combinator" &&
+        (nodes[i + 1].value?.trim() === "+" || nodes[i + 1].value?.trim() === "~") &&
+        nodes[i + 2].type === "universal"
+      ) {
+        return true;
+      }
+    }
+    return false;
+  });
+}
+
+function targetsBareImg(selector: string): boolean {
+  return parseSelectors(selector).some((sel) => {
+    const subject = subjectCompound(sel);
+    if (subject.length === 0) return false;
+    const first = subject[0];
+    if (first.type !== "tag" || first.value?.toLowerCase() !== "img") return false;
+    return subject
+      .slice(1)
+      .every(
+        (part) =>
+          part.type === "attribute" ||
+          (part.type === "pseudo" &&
+            typeof part.value === "string" &&
+            !part.value.startsWith("::")),
+      );
+  });
+}
+
+function isSimpleClassAfterSelector(selector: string): boolean {
+  return parseSelectors(selector).some((sel) => {
+    const nodes = sel.nodes.filter((n) => n.type !== "comment");
+    return (
+      nodes.length === 2 &&
+      nodes[0].type === "class" &&
+      nodes[1].type === "pseudo" &&
+      nodes[1].value === "::after"
+    );
+  });
+}
+
+function hasDefinitionListTag(selector: string): boolean {
+  return parseSelectors(selector).some((sel) => {
+    let found = false;
+    walkSelector(sel, (part) => {
+      if (
+        !found &&
+        part.type === "tag" &&
+        typeof part.value === "string" &&
+        DL_TAG_SET.has(part.value.toLowerCase())
+      ) {
+        found = true;
+      }
+    });
+    return found;
+  });
+}
+
+function hasHoverGlideRowHasSelector(selector: string): boolean {
+  return parseSelectors(selector).some((sel) => {
+    let found = false;
+    walkSelector(sel, (part) => {
+      if (found || part.type !== "pseudo" || part.value?.toLowerCase() !== ":has") return;
+      for (const inner of part.nodes ?? []) {
+        if (hasSelectorAttribute(inner, "data-hover-glide-row")) found = true;
+      }
+    });
+    return found;
+  });
 }
 
 const PHONE_MEDIA = `(max-width: ${MOBILE_BREAKPOINT - 1}px)`;
@@ -893,18 +845,16 @@ describe("CSS browser, minifier, and perf invariants", () => {
 
   it("bans universal sibling combinators, bare img inset shadows, plus-lighter, layered fading rims, and resets blur/rim/bevel under reduced transparency", () => {
     expect(
-      RULES.filter((r) => r.file.endsWith(".module.css") && /\*\s*[+~]\s*\*/.test(r.selector)).map(
-        label,
-      ),
+      RULES.filter(
+        (r) => r.file.endsWith(".module.css") && hasUniversalSiblingSelector(r.selector),
+      ).map(label),
       "Replace * + * / * ~ * universal sibling selectors in CSS modules with flex/grid gap or explicit sibling classes",
     ).toEqual([]);
     expect(
       RULES.filter(
         (r) =>
           r.file !== TOKENS &&
-          r.selector
-            .split(",")
-            .some((part) => /(^|[\s>+~])img(\[[^\]]*\]|:[\w-]+(\([^)]*\))?)*$/.test(part.trim())) &&
+          targetsBareImg(r.selector) &&
           /inset/.test(r.decls.get("box-shadow") ?? ""),
       ).map(label),
       "Apply inset box-shadow to a wrapper or pseudo-element rather than directly on an <img> element",
@@ -916,20 +866,17 @@ describe("CSS browser, minifier, and perf invariants", () => {
       "Do not use plus-lighter in TS/TSX; use standard color tokens from src/styles/tokens.css",
     ).toEqual([]);
     expect(
-      CSS_FILES.filter((file) =>
-        readFileSync(path.join(ROOT, file), "utf8").includes("plus-lighter"),
-      ),
+      CSS_FILES.filter((file) => CSS_SOURCES[file].includes("plus-lighter")),
       "Do not use plus-lighter in CSS; use standard color tokens from src/styles/tokens.css",
     ).toEqual([]);
 
-    const MATERIAL = "src/styles/material.module.css";
     const layeredFadingRims = RULES.filter(
       (r) =>
         r.file !== MATERIAL &&
         r.context.includes("@layer primitives") &&
         r.decls.has("transition") &&
         r.decls.get("transition")!.includes("opacity") &&
-        r.selector.split(",").some((part) => /^\.[\w-]+::after$/.test(part.trim())),
+        isSimpleClassAfterSelector(r.selector),
     );
     expect(
       layeredFadingRims.map(label),
@@ -1028,7 +975,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
       "Remove opacity from will-change on .modal:not(.panelLayered) in src/components/ui/Overlay.module.css so backdrop-filter stays intact",
     ).not.toMatch(/\bopacity\b/);
     expect(
-      readFileSync(path.join(ROOT, "src/components/composer/QueueBar.module.css"), "utf8"),
+      CSS_SOURCES["src/components/composer/QueueBar.module.css"],
       "Use color tokens from src/styles/tokens.css instead of rgb()/rgba() literals in src/components/composer/QueueBar.module.css",
     ).not.toMatch(/\brgba?\(/);
   });
@@ -1057,9 +1004,9 @@ describe("CSS browser, minifier, and perf invariants", () => {
         ),
       ),
     ).toEqual([
-      "synthetic/A.module.css .panel background",
-      "synthetic/A.module.css .panel::after box-shadow",
-      "synthetic/A.module.css .phone[data-short]:not(.x) max-width",
+      "synthetic/A.module.css:2 .panel background",
+      "synthetic/A.module.css:4 .panel::after box-shadow",
+      "synthetic/A.module.css:3 .phone[data-short]:not(.x) max-width",
       "synthetic/B.tsx passes <Dialog> a class this check can't resolve: panelClass()",
     ]);
   });
@@ -1067,15 +1014,17 @@ describe("CSS browser, minifier, and perf invariants", () => {
   it("draws every Settings fact list through FactList, so no page sets its own padding, columns, or inks", () => {
     const inSettings = (file: string) => file.startsWith("src/components/settings/");
     const markup = Object.entries(NON_TEST_SOURCES)
-      .filter(([file, source]) => inSettings(file) && /<(?:dl|dt|dd)\b/.test(source))
+      .filter(([file, source]) => {
+        if (!inSettings(file) || !file.endsWith(".tsx")) return false;
+        const tags = collectJsxTagNames(file, source);
+        return tags.has("dl") || tags.has("dt") || tags.has("dd");
+      })
       .map(([file]) => file);
     expect(
       markup,
       "Use FactList and FactRow from src/components/settings/SettingsParts.tsx instead of raw <dl>/<dt>/<dd> markup in settings pages",
     ).toEqual(["src/components/settings/SettingsParts.tsx"]);
-    const styled = RULES.filter(
-      (r) => inSettings(r.file) && /(?:^|[\s,>+~(])(?:dl|dt|dd)(?![\w-])/.test(r.selector),
-    );
+    const styled = RULES.filter((r) => inSettings(r.file) && hasDefinitionListTag(r.selector));
     expect(
       styled.map(label),
       "Use FactList and FactRow from src/components/settings/SettingsParts.tsx instead of styling dl/dt/dd directly in settings CSS",
@@ -1089,8 +1038,10 @@ describe("CSS browser, minifier, and perf invariants", () => {
       "src/components/timeline/FilePreviewDialog.tsx",
       "src/components/timeline/VisualDialog.tsx",
     ];
-    const uses = (tag: string) => (file: string) =>
-      new RegExp(`<${tag}(?=[\\s>])`).test(NON_TEST_SOURCES[file]);
+    const tagsByReader = new Map(
+      readers.map((file) => [file, collectJsxTagNames(file, NON_TEST_SOURCES[file])]),
+    );
+    const uses = (tag: string) => (file: string) => tagsByReader.get(file)?.has(tag) ?? false;
     expect(
       readers.filter(uses("ReadingDialog")),
       "Use ReadingDialog from src/components/ui/ReadingDialog.tsx for thread-reading dialogs",
@@ -1106,9 +1057,16 @@ describe("CSS browser, minifier, and perf invariants", () => {
   });
 
   it("keeps glass dialogs to the quick switcher", () => {
-    const glass = Object.entries(NON_TEST_SOURCES).filter(([, source]) =>
-      dialogTags(source).some((tag) => /\ssurface=(?:"glass"|\{[^}]*"glass"[^}]*\})/.test(tag)),
-    );
+    const glass = Object.entries(NON_TEST_SOURCES).filter(([file, source]) => {
+      if (!file.endsWith(".tsx") || !source.includes("<Dialog")) return false;
+      const { program } = parseTsModule(file, source);
+      return collectJsxOpeningElements(program, DIALOG_TAG_SET).some(({ attrs }) => {
+        const surface = attrs.get("surface");
+        return Boolean(
+          surface && isNode(surface.value) && hasStringLiteralInAst(surface.value, "glass"),
+        );
+      });
+    });
     expect(
       glass.map(([file]) => file),
       'Use the default opaque surface on <Dialog> (src/components/ui/Dialog.tsx); surface="glass" is reserved for QuickSwitcher',
@@ -1126,7 +1084,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
         RULES.filter(
           (r) =>
             r.file === file && r.context.includes(REDUCED) && r.decls.get("transform") === "none",
-        ).flatMap((r) => r.selector.split(",").map((part) => part.trim())),
+        ).flatMap((r) => splitSelectorList(r.selector)),
       );
       return required.filter((sel) => !selectors.has(sel));
     };
@@ -1152,7 +1110,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
       RULES.some(
         (r) =>
           r.file === file &&
-          splitTopLevel(r.selector, true).includes(selector) &&
+          splitSelectorList(r.selector).includes(selector) &&
           r.entries.some(([prop, val]) => prop === "composes" && val.includes(moduleName)),
       );
     expect(
@@ -1226,7 +1184,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
     ) =>
       rules.flatMap((r) => {
         const layers = layersByFile[r.file];
-        if (!layers || !splitTopLevel(r.selector).some((part) => targetsLayer(part, layers)))
+        if (!layers || !splitSelectorList(r.selector).some((part) => targetsLayer(part, layers)))
           return [];
         return r.entries
           .filter(([property]) => property === "transition" || property === "transition-property")
@@ -1269,9 +1227,9 @@ describe("CSS browser, minifier, and perf invariants", () => {
         { "synthetic/overlay.css": [".popover", ".popoverGlass"] },
       ),
     ).toEqual([
-      "synthetic/overlay.css .popover[inert] box-shadow",
-      'synthetic/overlay.css .popover[data-state="open"]::before border-color',
-      "synthetic/overlay.css .popoverGlass background",
+      "synthetic/overlay.css:2 .popover[inert] box-shadow",
+      'synthetic/overlay.css:3 .popover[data-state="open"]::before border-color',
+      "synthetic/overlay.css:4 .popoverGlass background",
     ]);
   });
 
@@ -1397,9 +1355,9 @@ describe("spring parity and compositor guardrails", () => {
       `,
     );
     expect(findBoxShadowTransitionOffenders(synthetic)).toEqual([
-      "synthetic/shadow.module.css .a 150ms ease box-shadow",
-      "synthetic/shadow.module.css .b ease 200ms box-shadow",
-      "synthetic/shadow.module.css .c transition-property: opacity, box-shadow",
+      "synthetic/shadow.module.css:2 .a 150ms ease box-shadow",
+      "synthetic/shadow.module.css:3 .b ease 200ms box-shadow",
+      "synthetic/shadow.module.css:4 .c transition-property: opacity, box-shadow",
     ]);
   });
 
@@ -1426,14 +1384,14 @@ describe("spring parity and compositor guardrails", () => {
         ),
       ),
     ).toEqual([
-      "synthetic/sheen.module.css .card (.card)",
-      "synthetic/sheen.module.css .panelGlass (.panelGlass)",
+      "synthetic/sheen.module.css:1 .card (.card)",
+      "synthetic/sheen.module.css:1 .panelGlass (.panelGlass)",
     ]);
   });
 
   it("bans container-wide :has([data-hover-glide-row]) selectors in CSS", () => {
     expect(
-      RULES.filter((r) => /:has\([^)]*\[data-hover-glide-row\]/.test(r.selector)).map(label),
+      RULES.filter((r) => hasHoverGlideRowHasSelector(r.selector)).map(label),
       "Do not use container-wide :has([data-hover-glide-row]) selectors; let HoverGlide (src/components/ui/HoverGlide.module.css) own row hover styling",
     ).toEqual([]);
   });
@@ -1474,9 +1432,9 @@ describe("spring parity and compositor guardrails", () => {
       `,
     );
     expect(findUniversalHiddenDescendantOffenders(synthetic)).toEqual([
-      'synthetic/hidden.module.css .popover[aria-hidden="true"] * (.popover[aria-hidden="true"] *)',
-      "synthetic/hidden.module.css .host[inert] > * (.host[inert] > *)",
-      "synthetic/hidden.module.css :global([inert]) .row * (:global([inert]) .row *)",
+      'synthetic/hidden.module.css:2 .popover[aria-hidden="true"] * (.popover[aria-hidden="true"] *)',
+      "synthetic/hidden.module.css:3 .host[inert] > * (.host[inert] > *)",
+      "synthetic/hidden.module.css:4 :global([inert]) .row * (:global([inert]) .row *)",
     ]);
   });
 
@@ -1514,2070 +1472,10 @@ describe("spring parity and compositor guardrails", () => {
     expect(
       findOverlayExitCurveOffenders(badOverlays, { "synthetic/overlay.module.css": [".popover"] }),
     ).toEqual([
-      "synthetic/overlay.module.css .popover transition: opacity 150ms ease-in",
-      "synthetic/overlay.module.css .modal transform uses exit curve: transform 180ms cubic-bezier(0.4, 0, 0.2, 1)",
-      "synthetic/overlay.module.css .sheet transform uses exit curve: transform 180ms var(--ease-exit)",
-      "synthetic/overlay.module.css .scrim transition: opacity 150ms cubic-bezier(0.4, 0, 1, 1)",
+      "synthetic/overlay.module.css:2 .popover transition: opacity 150ms ease-in",
+      "synthetic/overlay.module.css:3 .modal transform uses exit curve: transform 180ms cubic-bezier(0.4, 0, 0.2, 1)",
+      "synthetic/overlay.module.css:4 .sheet transform uses exit curve: transform 180ms var(--ease-exit)",
+      "synthetic/overlay.module.css:5 .scrim transition: opacity 150ms cubic-bezier(0.4, 0, 1, 1)",
     ]);
-  });
-});
-
-const SELECTED_RAIL_TARGETS = [
-  {
-    file: "src/components/sidebar/ThreadList.module.css",
-    base: ".rowWrap",
-    active: ".rowWrapActive",
-  },
-  {
-    file: "src/components/ui/SplitDialog.module.css",
-    base: ".railRow",
-    active: ".railRowActive",
-  },
-] as const;
-
-const SHARED_MATERIAL_TOKENS = [
-  "--bg-surface",
-  "--bg-card-soft",
-  "--bg-control",
-  "--bg-surface-3",
-  "--bg-surface-4",
-  "--bg-hover",
-  "--bg-active",
-  "--icon-well-bg",
-  "--border-subtle",
-  "--border-default",
-  "--border-strong",
-  "--text-secondary",
-  "--text-muted",
-  "--text-muted-raised",
-  "--text-placeholder",
-  "--row-edge",
-] as const;
-
-const ON_GLASS_ONLY_TOKENS = new Set(["--button-radius", "--button-corner"]);
-
-const GLASS_WITHOUT_ON_GLASS_ALLOWLIST = new Set([
-  "src/components/design/ChromeSection.module.css .barPill",
-  "src/components/design/FoundationsSection.module.css .materialMicro",
-  "src/components/design/FoundationsSection.module.css .materialPill",
-  "src/components/design/FoundationsSection.module.css .materialBar",
-  "src/components/design/FoundationsSection.module.css .materialSmoked",
-  "src/components/topBar/TopChrome.module.css .glass",
-]);
-
-const ACCENT_MIX_BG_ALLOWLIST = new Set([
-  "src/components/composer/Composer.module.css .inputLayered::selection",
-  "src/components/design/FoundationsSection.module.css .nestInner",
-  'src/components/sidebar/ThreadList.module.css .floatingPinSlot[data-drop-active="true"]',
-  "src/components/ui/SlashToken.module.css .slash",
-  "src/styles/base.css ::highlight(ren-search)",
-]);
-
-const SIGNAL_MIX_BG_ALLOWLIST = new Set([
-  'src/components/ui/FormControls.module.css .input[aria-invalid="true"]:focus-visible, .textareaFrame:has([aria-invalid="true"]):focus-within',
-]);
-
-const STATIC_DOT_EXEMPT_FILES = new Set([
-  "src/components/ui/StatusDot.module.css",
-  "src/components/ui/LiveDot.module.css",
-  "src/components/ui/HostGlyph.module.css",
-]);
-
-const STATIC_DOT_ALLOWLIST = new Set([
-  "src/components/design/FoundationsSection.module.css .dot",
-  "src/components/design/MotionSection.module.css .state::before",
-  "src/components/design/TimelineSection.module.css .stillDot",
-  "src/components/ui/DragIndicator.module.css .dropLine::before",
-  'src/components/ui/ChoiceRow.module.css .indicator[type="radio"]:checked::before',
-]);
-
-const RADIUS_FULL_BADGE_ALLOWLIST = new Set([
-  "src/components/design/DesignSystemPage.module.css .back",
-  "src/components/design/DesignSystemPage.module.css .navItem",
-  "src/components/design/FoundationsSection.module.css .materialChip",
-  "src/components/git/BranchPill.module.css .branch",
-  "src/components/ui/ArmedButton.module.css .compact",
-  "src/components/ui/ImageLightbox.module.css .counter",
-  "src/components/ui/ImageLightbox.module.css .fileInfo",
-  "src/components/ui/ImageLightbox.module.css .saveError",
-  "src/components/ui/SearchField.module.css .clear",
-  "src/components/ui/Switch.module.css .switch",
-]);
-
-const LITERAL_COLOR_EXEMPT_FILES = new Set([
-  TOKENS,
-  "src/styles/material.module.css",
-  "src/styles/base.css",
-]);
-
-const SYNTAX_PALETTE_FILE = "src/components/timeline/CodeBlock.module.css";
-const SYNTAX_PALETTE_SELECTORS = new Set([
-  ".keyword",
-  ".string",
-  ".constant",
-  ".type",
-  ".function",
-]);
-
-const SHEEN_GRADIENT_ALLOWLIST = new Set([
-  "src/App.module.css .railGlintBeam",
-  "src/components/design/FoundationsSection.module.css .rimGlint",
-]);
-
-const MASK_PROPERTIES = new Set(["mask", "-webkit-mask", "mask-image", "-webkit-mask-image"]);
-const LITERAL_COLOR_RE =
-  /(?:^|[^&\w-])#[0-9a-f]{3,8}\b|(?<![\w-])(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb|color)\(/i;
-
-const BORDER_RADIUS_PROP_RE =
-  /^border-(?:(?:top|bottom)-(?:left|right)-|(?:start|end)-(?:start|end)-)?radius$/;
-const LITERAL_LENGTH_RE =
-  /(?:^|[^\w-])(?:\d+(?:\.\d+)?|\.\d+)(?:px|r?em|ch|ex|lh|r?ic|cap|v[wh]|vmin|vmax|sv[wh]|dv[wh]|lv[wh]|c[qw][whib]|pt|pc|cm|mm|in|q)\b/i;
-
-const UNLAYERED_UI_FILES_ALLOWLIST = new Set([
-  "src/components/ui/ContextMenu.module.css",
-  "src/components/ui/FileActions.module.css",
-  "src/components/ui/ImageLightbox.module.css",
-  "src/components/ui/Markdown.module.css",
-  "src/components/ui/ReadingDialog.module.css",
-  "src/components/ui/SplashScreen.module.css",
-]);
-
-const BACKDROP_FILTER_OWNER_ALLOWLIST = new Set([
-  "src/App.module.css",
-  "src/components/composer/Composer.module.css",
-  "src/components/composer/QueueBar.module.css",
-  "src/components/topBar/TopChrome.module.css",
-  "src/components/ui/FloatingGlass.module.css",
-  "src/components/ui/GlassPillButton.module.css",
-  "src/components/ui/ImageLightbox.module.css",
-  "src/components/ui/MicroGlass.module.css",
-  "src/components/ui/Overlay.module.css",
-  "src/components/ui/SplitDialog.module.css",
-]);
-
-const RAW_CUBIC_BEZIER_ALLOWLIST = new Set([
-  "src/components/ui/Overlay.module.css .panel --promote-ease",
-]);
-
-const NON_TOKEN_FONT_SIZE_ALLOWLIST = new Set([
-  "src/App.module.css .brand",
-  "src/components/ui/BrandFrame.module.css .lettermark::after",
-  "src/components/ui/Markdown.module.css .prose :not(pre) > code, .prose :global(.ren-file-link)",
-  "src/components/ui/Pill.module.css .xs",
-  "src/components/whatsNew/WhatsNewDialog.module.css .code",
-]);
-
-const UNPAIRED_DISABLED_ALLOWLIST = new Set([
-  "src/components/composer/Composer.module.css .input:disabled",
-  "src/components/settings/SettingsNav.module.css .footerButton:hover:not(:disabled)",
-  "src/components/settings/SettingsNav.module.css .footerButton:active:not(:disabled)",
-  "src/components/thread/ThreadActions.module.css .powerRow:disabled",
-  "src/components/timeline/StatusRow.module.css .pillButton:active:not(:disabled)",
-  "src/components/timeline/StatusRow.module.css .pillButton:active:not(:disabled) .body",
-  "src/components/timeline/StepsGroup.module.css .groupHeader:active:not(:disabled)",
-  "src/components/timeline/StepsGroup.module.css .groupHeader:active:not(:disabled) .groupRunningShimmer",
-  "src/components/timeline/StepsGroup.module.css .stepBtn:active:not(:disabled)",
-  "src/components/timeline/StepsGroup.module.css .stepBtn:active:not(:disabled) .verb",
-  "src/components/timeline/StepsGroup.module.css .stepBtn:active:not(:disabled) .statusSlot:not(.statusSlotFailed, .statusSlotCanceled)",
-  "src/components/timeline/StepsGroup.module.css .stepBtn:active:not(:disabled) .statusSlotCanceled",
-  "src/components/timeline/StepsGroup.module.css .stepBtnRunning:active:not(:disabled) .stepContent",
-  "src/components/timeline/TimelineRow.module.css button.rule:active:not(:disabled) .ruleLabel",
-  "src/components/timeline/TimelineRow.module.css .threadMessageCard:has(.threadMessageToggle:active:not(:disabled))",
-  "src/components/timeline/VisualFrame.module.css .envelope:active:not(:disabled)",
-  "src/components/ui/ChoiceRow.module.css .row:hover:not(:has(:disabled)):where(:not([data-hover-glide] *))",
-  "src/components/ui/ChoiceRow.module.css .row:hover:not(:has(:disabled)) .description",
-  "src/components/ui/ChoiceRow.module.css .row:active:not(:has(:disabled))",
-  "src/components/ui/ChoiceRow.module.css .row:active:not(:has(:disabled)) .description",
-  "src/components/ui/ChoiceRow.module.css .row:has(:disabled)",
-  "src/components/ui/InlineLink.module.css .action:disabled",
-]);
-
-const ALLOWED_FONT_WEIGHTS = new Set(["400", "500", "600", "inherit", "normal"]);
-
-const BACKDROP_ANCESTOR_CLASSES: Readonly<Record<string, ReadonlySet<string>>> = {
-  "src/components/ui/Overlay.module.css": new Set([
-    ".panel",
-    ".modal",
-    ".panelLayered",
-    ".panelGlass",
-    ".popover",
-    ".sheet",
-    ".host",
-  ]),
-  "src/components/ui/ImageLightbox.module.css": new Set([".overlay", ".actions", ".fileBar"]),
-  "src/components/ui/SplitDialog.module.css": new Set([".window", ".railGlassClip"]),
-  "src/components/ui/FloatingGlass.module.css": new Set([".frame"]),
-  "src/components/ui/MicroGlass.module.css": new Set([".shell"]),
-  "src/components/ui/States.module.css": new Set([".floating"]),
-  "src/components/ui/SearchField.module.css": new Set([".bar"]),
-  "src/components/ui/TooltipHost.module.css": new Set([".positioner", ".tooltip"]),
-  "src/components/ui/LinkPreview.module.css": new Set([".preview"]),
-  "src/components/thread/WorktreeSetupBanner.module.css": new Set([".banner"]),
-};
-
-function selectorSubject(part: string): string {
-  let depth = 0;
-  let brackets = 0;
-  let current = "";
-  const segments: string[] = [];
-  for (const ch of part.trim()) {
-    if (ch === "(") depth++;
-    else if (ch === ")") depth = Math.max(0, depth - 1);
-    else if (ch === "[") brackets++;
-    else if (ch === "]") brackets = Math.max(0, brackets - 1);
-    if (depth === 0 && brackets === 0 && /[\s>+~]/.test(ch)) {
-      if (current.trim()) segments.push(current.trim());
-      current = "";
-    } else {
-      current += ch;
-    }
-  }
-  if (current.trim()) segments.push(current.trim());
-  return segments.at(-1) ?? "";
-}
-
-function subjectClasses(subject: string): string[] {
-  let out = "";
-  let depth = 0;
-  let brackets = 0;
-  for (const ch of subject) {
-    if (ch === "(") depth++;
-    else if (ch === ")") depth = Math.max(0, depth - 1);
-    else if (ch === "[") brackets++;
-    else if (ch === "]") brackets = Math.max(0, brackets - 1);
-    else if (depth === 0 && brackets === 0) out += ch;
-  }
-  return out.match(/\.[\w-]+/g) ?? [];
-}
-
-function findSelectedRailRowOffenders(rules: readonly Rule[]): string[] {
-  const offenders: string[] = [];
-  const filesPresent = new Set(rules.map((r) => r.file));
-  for (const { file, base, active } of SELECTED_RAIL_TARGETS) {
-    if (!filesPresent.has(file)) continue;
-    const fileRules = rules.filter((r) => r.file === file);
-    const hasMedia = (r: Rule) => r.context.some((c) => c.startsWith("@media"));
-    const baseRadius = fileRules
-      .filter((r) => !hasMedia(r) && splitTopLevel(r.selector, true).includes(base))
-      .map((r) => r.decls.get("border-radius"))
-      .filter((v): v is string => v !== undefined)
-      .at(-1);
-    if (baseRadius !== "var(--radius-md)") {
-      offenders.push(`${file} ${base} border-radius=${baseRadius ?? "missing"}`);
-    }
-    const activeBg = fileRules
-      .filter((r) => !hasMedia(r) && splitTopLevel(r.selector, true).includes(active))
-      .map((r) => r.decls.get("background"))
-      .filter((v): v is string => v !== undefined)
-      .at(-1);
-    if (activeBg !== "var(--bg-active)") {
-      offenders.push(`${file} ${active} background=${activeBg ?? "missing"}`);
-    }
-    for (const r of fileRules) {
-      const targetsActive = splitTopLevel(r.selector, true).some((part) =>
-        subjectClasses(selectorSubject(part)).includes(active),
-      );
-      if (!targetsActive) continue;
-      if (r.decls.get("background") === "var(--bg-control)") {
-        offenders.push(`${label(r)} background: var(--bg-control)`);
-      }
-      if (r.decls.get("box-shadow") === "var(--specular)") {
-        offenders.push(`${label(r)} box-shadow: var(--specular)`);
-      }
-    }
-    const dimSelector = `:root[data-window-active="false"] ${active}`;
-    const dimRules = fileRules.filter(
-      (r) => !hasMedia(r) && splitTopLevel(r.selector, true).includes(dimSelector),
-    );
-    const dimBg = dimRules
-      .map((r) => r.decls.get("background"))
-      .filter((v): v is string => v !== undefined)
-      .at(-1);
-    const dimShadow = dimRules
-      .map((r) => r.decls.get("box-shadow"))
-      .filter((v): v is string => v !== undefined)
-      .at(-1);
-    if (dimBg !== "var(--bg-hover)" || dimShadow !== "none") {
-      offenders.push(`${file} ${dimSelector} missing inactive-window dimming`);
-    }
-  }
-  for (const r of rules.filter(
-    (rule) =>
-      rule.file === "src/components/terminals/TerminalDialog.module.css" &&
-      splitTopLevel(rule.selector, true).some((part) =>
-        subjectClasses(selectorSubject(part)).includes(".railRowActive"),
-      ),
-  )) {
-    if (r.decls.get("background") === "var(--bg-control)") {
-      offenders.push(`${label(r)} background: var(--bg-control)`);
-    }
-    if (r.decls.get("box-shadow") === "var(--specular)") {
-      offenders.push(`${label(r)} box-shadow: var(--specular)`);
-    }
-  }
-  return offenders;
-}
-
-function collectMaterialDecls(
-  rules: readonly Rule[],
-  matcher: (selectorPart: string) => boolean,
-): Map<string, string> | null {
-  const MATERIAL = "src/styles/material.module.css";
-  const matched = rules.filter(
-    (r) => r.file === MATERIAL && splitTopLevel(r.selector, true).some(matcher),
-  );
-  if (matched.length === 0) return null;
-  const decls = new Map<string, string>();
-  for (const r of matched) {
-    for (const [prop, val] of r.entries) decls.set(prop, val);
-  }
-  return decls;
-}
-
-function findMaterialParityOffenders(rules: readonly Rule[]): string[] {
-  const MATERIAL = "src/styles/material.module.css";
-  const onGlass = collectMaterialDecls(rules, (part) => part === ".onGlass");
-  const onVibrancy = collectMaterialDecls(rules, (part) => part.endsWith(".onVibrancy"));
-  if (!onGlass || !onVibrancy) return [`${MATERIAL} missing .onGlass or .onVibrancy`];
-  const offenders: string[] = [];
-  for (const token of SHARED_MATERIAL_TOKENS) {
-    const g = onGlass.get(token);
-    const v = onVibrancy.get(token);
-    if (!g) offenders.push(`.onGlass missing ${token}`);
-    if (!v) offenders.push(`.onVibrancy missing ${token}`);
-    if (g && v && g !== v) offenders.push(`${token}: .onGlass=${g} vs .onVibrancy=${v}`);
-  }
-  const sharedGlassKeys = [...onGlass.keys()].filter(
-    (k) => k.startsWith("--") && !ON_GLASS_ONLY_TOKENS.has(k),
-  );
-  const vibrancyKeys = [...onVibrancy.keys()].filter((k) => k.startsWith("--"));
-  for (const key of new Set([...sharedGlassKeys, ...vibrancyKeys])) {
-    if ((SHARED_MATERIAL_TOKENS as readonly string[]).includes(key)) continue;
-    const g = onGlass.get(key);
-    const v = onVibrancy.get(key);
-    if (g !== v)
-      offenders.push(`${key}: .onGlass=${g ?? "missing"} vs .onVibrancy=${v ?? "missing"}`);
-  }
-  return offenders;
-}
-
-function findMissingReducedOnGlassOffenders(rules: readonly Rule[]): string[] {
-  const rootTokens = [
-    ...new Set(
-      rules
-        .filter((r) => r.file === TOKENS && r.selector === ":root" && r.context.length === 0)
-        .flatMap((r) => r.entries)
-        .map(([prop]) => prop)
-        .filter((prop) => prop.startsWith("--on-glass-")),
-    ),
-  ];
-  const reducedTokens = new Set(
-    rules
-      .filter(
-        (r) =>
-          r.file === TOKENS && r.selector === ":root" && r.context.includes(REDUCED_TRANSPARENCY),
-      )
-      .flatMap((r) => r.entries)
-      .map(([prop]) => prop)
-      .filter((prop) => prop.startsWith("--on-glass-")),
-  );
-  return rootTokens.filter((token) => !reducedTokens.has(token));
-}
-
-function findGlassWithoutOnGlassOffenders(
-  rules: readonly Rule[],
-  allowlist: ReadonlySet<string>,
-): { offenders: string[]; stale: string[] } {
-  const offenders: string[] = [];
-  const used = new Set<string>();
-  for (const r of rules) {
-    const composes = r.entries.filter(([p]) => p === "composes").map(([, v]) => v);
-    if (!composes.some((v) => /\bglass(?:Pill|Smoked|Bar|Micro)\b/.test(v))) continue;
-    if (composes.some((v) => /\bonGlass\b/.test(v))) continue;
-    const key = label(r);
-    if (allowlist.has(key)) used.add(key);
-    else offenders.push(key);
-  }
-  const stale = [...allowlist].filter((entry) => !used.has(entry));
-  return { offenders, stale };
-}
-
-function findLiteralColorOffenders(rules: readonly Rule[]): string[] {
-  const offenders: string[] = [];
-  for (const r of rules) {
-    if (LITERAL_COLOR_EXEMPT_FILES.has(r.file)) continue;
-    for (const [property, value] of r.entries) {
-      if (!LITERAL_COLOR_RE.test(value)) continue;
-      if (
-        r.file === SYNTAX_PALETTE_FILE &&
-        property === "color" &&
-        splitTopLevel(r.selector, true).every((part) => SYNTAX_PALETTE_SELECTORS.has(part))
-      ) {
-        continue;
-      }
-      let scrubbed = value;
-      if (MASK_PROPERTIES.has(property)) {
-        scrubbed = scrubbed
-          .replace(/#000(?:000)?\b/gi, "")
-          .replace(/\brgba?\(\s*0(?:\s*,\s*0\s*,\s*0\s*,|\s+0\s+0\s*\/)\s*[\d.%]+\s*\)/gi, "");
-      }
-      if (SHEEN_GRADIENT_ALLOWLIST.has(label(r))) {
-        scrubbed = scrubbed.replace(
-          /\brgba\(\s*var\(--glass-sheen-(?:peak|tail)\)\s*,/gi,
-          "sheen(",
-        );
-      }
-      if (LITERAL_COLOR_RE.test(scrubbed)) {
-        offenders.push(`${label(r)} ${property}: ${value}`);
-      }
-    }
-  }
-  return offenders;
-}
-
-function splitTopLevelTokens(value: string): string[] {
-  const tokens: string[] = [];
-  let depth = 0;
-  let current = "";
-  for (const ch of value) {
-    if (ch === "(") depth++;
-    else if (ch === ")") depth = Math.max(0, depth - 1);
-    if (depth === 0 && /[\s/]/.test(ch)) {
-      if (current) tokens.push(current);
-      current = "";
-    } else {
-      current += ch;
-    }
-  }
-  if (current) tokens.push(current);
-  return tokens;
-}
-
-function isTokenDerivedCalc(token: string): boolean {
-  return /^calc\(/i.test(token) && /var\(\s*--[\w-]+/.test(token);
-}
-
-function findLiteralBorderRadiusOffenders(rules: readonly Rule[]): string[] {
-  const offenders: string[] = [];
-  for (const r of rules) {
-    if (r.file === TOKENS || r.file.startsWith("src/components/design/")) continue;
-    for (const [property, value] of r.entries) {
-      if (!BORDER_RADIUS_PROP_RE.test(property)) continue;
-      const bad = splitTopLevelTokens(value).some((token) => {
-        if (isTokenDerivedCalc(token)) return false;
-        if (LITERAL_LENGTH_RE.test(token)) return true;
-        if (property === "border-radius" && token.endsWith("%")) return true;
-        return false;
-      });
-      if (bad) offenders.push(`${label(r)} ${property}: ${value}`);
-    }
-  }
-  return offenders;
-}
-
-function findUnlayeredUiPrimitiveOffenders(
-  rules: readonly Rule[],
-  fileAllowlist: ReadonlySet<string>,
-): { offenders: string[]; staleFiles: string[] } {
-  const offenders: string[] = [];
-  const usedFiles = new Set<string>();
-  for (const r of rules) {
-    if (!/^src\/components\/ui\/[^/]+\.module\.css$/.test(r.file)) continue;
-    if (r.context.some((c) => c.startsWith("@keyframes "))) continue;
-    if (r.context.includes("@layer primitives")) continue;
-    if (fileAllowlist.has(r.file)) usedFiles.add(r.file);
-    else offenders.push(label(r));
-  }
-  return {
-    offenders,
-    staleFiles: [...fileAllowlist].filter((f) => !usedFiles.has(f)),
-  };
-}
-
-function isAnyHoverMedia(context: string): boolean {
-  if (!context.startsWith("@media ")) return false;
-  const branches = splitTopLevel(context.slice("@media ".length));
-  return branches.length > 0 && branches.every((branch) => /\(any-hover:\s*hover\)/.test(branch));
-}
-
-function findUngatedHoverOffenders(rules: readonly Rule[]): string[] {
-  const offenders: string[] = [];
-  for (const r of rules) {
-    if (!r.selector.includes(":hover")) continue;
-    if (!r.context.some(isAnyHoverMedia)) {
-      offenders.push(label(r));
-    }
-  }
-  return offenders;
-}
-
-function compoundSliceAround(part: string, start: number, end: number): string {
-  let left = start;
-  let pDepth = 0;
-  let bDepth = 0;
-  for (let i = start - 1; i >= 0; i--) {
-    const ch = part[i];
-    if (ch === ")") pDepth++;
-    else if (ch === "(") {
-      if (pDepth === 0) break;
-      pDepth--;
-    } else if (ch === "]") bDepth++;
-    else if (ch === "[") {
-      if (bDepth === 0) break;
-      bDepth--;
-    } else if (pDepth === 0 && bDepth === 0 && /[\s>+~,]/.test(ch)) {
-      break;
-    }
-    left = i;
-  }
-  let right = end;
-  pDepth = 0;
-  bDepth = 0;
-  for (let i = end; i < part.length; i++) {
-    const ch = part[i];
-    if (ch === "(") pDepth++;
-    else if (ch === ")") {
-      if (pDepth === 0) break;
-      pDepth--;
-    } else if (ch === "[") bDepth++;
-    else if (ch === "]") {
-      if (bDepth === 0) break;
-      bDepth--;
-    } else if (pDepth === 0 && bDepth === 0 && /[\s>+~,]/.test(ch)) {
-      break;
-    }
-    right = i + 1;
-  }
-  return part.slice(left, right);
-}
-
-function hasUnpairedDisabled(part: string): boolean {
-  const disabledPattern = /:disabled(?![\w-])/g;
-  for (const match of part.matchAll(disabledPattern)) {
-    const idx = match.index;
-    const stack: { fn: string; fnStart: number; open: number }[] = [];
-    let paired = false;
-    for (let i = 0; i < part.length; i++) {
-      if (part[i] === "(") {
-        const fnMatch = part.slice(0, i).match(/:([a-z-]+)$/i);
-        const fn = fnMatch?.[1]?.toLowerCase() ?? "";
-        const fnStart = fnMatch ? i - fnMatch[0].length : i;
-        stack.push({ fn, fnStart, open: i });
-      } else if (part[i] === ")") {
-        const frame = stack.pop();
-        if (
-          frame &&
-          frame.open < idx &&
-          idx < i &&
-          (frame.fn === "is" || frame.fn === "not" || frame.fn === "where")
-        ) {
-          const inner = part.slice(frame.open + 1, i);
-          if (inner.includes('[aria-disabled="true"]')) {
-            paired = true;
-            break;
-          }
-          if (frame.fn === "not" && inner.trim() === ":disabled") {
-            const compound = compoundSliceAround(part, frame.fnStart, i + 1);
-            if (/:not\(\s*\[aria-disabled="true"\]\s*\)/.test(compound)) {
-              paired = true;
-              break;
-            }
-          }
-        }
-      }
-    }
-    if (!paired) return true;
-  }
-  return false;
-}
-
-function findUnpairedDisabledOffenders(
-  rules: readonly Rule[],
-  allowlist: ReadonlySet<string>,
-): { offenders: string[]; stale: string[] } {
-  const offenders: string[] = [];
-  const used = new Set<string>();
-  for (const r of rules) {
-    if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
-    for (const part of splitTopLevel(r.selector, true)) {
-      if (!/:disabled(?![\w-])/.test(part)) continue;
-      if (!hasUnpairedDisabled(part)) continue;
-      const key = `${r.file} ${part}`;
-      if (allowlist.has(key)) used.add(key);
-      else offenders.push(key);
-    }
-  }
-  return {
-    offenders,
-    stale: [...allowlist].filter((entry) => !used.has(entry)),
-  };
-}
-
-function findBackdropFilterOwnerOffenders(
-  rules: readonly Rule[],
-  allowlist: ReadonlySet<string>,
-): { offenders: string[]; stale: string[] } {
-  const offenders: string[] = [];
-  const used = new Set<string>();
-  for (const r of rules) {
-    if (r.file === TOKENS || r.file.startsWith("src/components/design/")) continue;
-    const hasNonNoneBlur = r.entries.some(
-      ([property, value]) =>
-        (property === "backdrop-filter" || property === "-webkit-backdrop-filter") &&
-        value.toLowerCase() !== "none",
-    );
-    if (!hasNonNoneBlur) continue;
-    if (allowlist.has(r.file)) used.add(r.file);
-    else offenders.push(label(r));
-  }
-  return {
-    offenders,
-    stale: [...allowlist].filter((entry) => !used.has(entry)),
-  };
-}
-
-function findDuplicateOpacityKeyframesOffenders(rules: readonly Rule[]): string[] {
-  const groups = new Map<string, { file: string; kf: string; rules: Rule[] }>();
-  for (const r of rules) {
-    if (r.file === "src/styles/base.css" || r.file.startsWith("src/components/design/")) continue;
-    const kf = r.context.find((c) => /^@keyframes\s+/i.test(c));
-    if (!kf) continue;
-    const key = `${r.file}::${r.context.join(" | ")}`;
-    const group = groups.get(key) ?? { file: r.file, kf, rules: [] };
-    group.rules.push(r);
-    groups.set(key, group);
-  }
-  const offenders: string[] = [];
-  for (const { file, kf, rules: kfRules } of groups.values()) {
-    let opacityOnly = true;
-    const stops = new Map<string, number>();
-    for (const r of kfRules) {
-      if (r.entries.length === 0 || r.entries.some(([prop]) => prop !== "opacity")) {
-        opacityOnly = false;
-        break;
-      }
-      const value = Number(r.entries[r.entries.length - 1][1]);
-      if (!Number.isFinite(value)) {
-        opacityOnly = false;
-        break;
-      }
-      for (const rawStop of splitTopLevel(r.selector)) {
-        const stop = rawStop.toLowerCase();
-        const normalized = stop === "0%" ? "from" : stop === "100%" ? "to" : stop;
-        if (normalized !== "from" && normalized !== "to") {
-          opacityOnly = false;
-          break;
-        }
-        stops.set(normalized, value);
-      }
-      if (!opacityOnly) break;
-    }
-    if (!opacityOnly) continue;
-    const isFadeIn =
-      (stops.size === 1 && stops.get("from") === 0) ||
-      (stops.size === 2 && stops.get("from") === 0 && stops.get("to") === 1);
-    const isFadeOut = stops.size === 2 && stops.get("from") === 1 && stops.get("to") === 0;
-    if (isFadeIn || isFadeOut) offenders.push(`${file} ${kf}`);
-  }
-  return offenders;
-}
-
-function findDurPressEaseOffenders(rules: readonly Rule[]): string[] {
-  const offenders: string[] = [];
-  for (const r of rules) {
-    if (r.file.startsWith("src/components/design/")) continue;
-    for (const [property, value] of r.entries) {
-      if (!/var\(\s*--dur-press\s*\)/.test(value)) continue;
-      for (const layer of splitTopLevel(value)) {
-        if (/var\(\s*--dur-press\s*\)/.test(layer) && /(?<![\w-])ease(?![\w-])/.test(layer)) {
-          offenders.push(`${label(r)} ${property}: ${layer}`);
-        }
-      }
-    }
-  }
-  return offenders;
-}
-
-function findRawCubicBezierOffenders(
-  rules: readonly Rule[],
-  allowlist: ReadonlySet<string>,
-): { offenders: string[]; stale: string[] } {
-  const offenders: string[] = [];
-  const used = new Set<string>();
-  for (const r of rules) {
-    if (r.file === TOKENS || r.file.startsWith("src/components/design/")) continue;
-    for (const [property, value] of r.entries) {
-      if (!/cubic-bezier\(/i.test(value)) continue;
-      const key = `${label(r)} ${property}`;
-      if (allowlist.has(key)) used.add(key);
-      else offenders.push(`${key}: ${value}`);
-    }
-  }
-  return {
-    offenders,
-    stale: [...allowlist].filter((entry) => !used.has(entry)),
-  };
-}
-
-function findNonTokenFontSizeOffenders(
-  rules: readonly Rule[],
-  allowlist: ReadonlySet<string>,
-): { offenders: string[]; stale: string[] } {
-  const offenders: string[] = [];
-  const used = new Set<string>();
-  for (const r of rules) {
-    if (r.file === TOKENS || r.file.startsWith("src/components/design/")) continue;
-    for (const [property, value] of r.entries) {
-      if (property !== "font-size") continue;
-      if (value === "inherit" || /^var\(\s*--text-[\w-]+\s*\)$/.test(value)) continue;
-      const key = label(r);
-      if (allowlist.has(key)) used.add(key);
-      else offenders.push(`${key} font-size: ${value}`);
-    }
-  }
-  return {
-    offenders,
-    stale: [...allowlist].filter((entry) => !used.has(entry)),
-  };
-}
-
-function findUnusedRootTokenOffenders(
-  rules: readonly Rule[],
-  sourcesByFile: Readonly<Record<string, string>>,
-): string[] {
-  const rootTokens = new Set<string>();
-  for (const r of rules) {
-    if (r.file !== TOKENS || r.selector !== ":root") continue;
-    for (const [property] of r.entries) {
-      if (property.startsWith("--")) rootTokens.add(property);
-    }
-  }
-  const referenced = new Set<string>();
-  for (const [file, raw] of Object.entries(sourcesByFile)) {
-    const content = file.endsWith(".css") ? raw.replace(/\/\*[\s\S]*?\*\//g, "") : raw;
-    for (const match of content.matchAll(/var\(\s*(--[\w-]+)(?=[\s,)])|["'`](--[\w-]+)["'`]/g)) {
-      referenced.add(match[1] ?? match[2]);
-    }
-  }
-  return [...rootTokens].filter((token) => !referenced.has(token)).sort();
-}
-
-function findMissingSmTrackingOffenders(rules: readonly Rule[]): string[] {
-  const offenders: string[] = [];
-  for (const r of rules) {
-    if (r.decls.get("font-size") !== "var(--text-sm)") continue;
-    if (r.decls.get("font-family") === "var(--font-mono)") continue;
-    if (r.decls.get("letter-spacing") !== "var(--text-sm-tracking)") {
-      offenders.push(label(r));
-    }
-  }
-  return offenders;
-}
-
-function findFontWeightOffenders(rules: readonly Rule[]): string[] {
-  const offenders: string[] = [];
-  for (const r of rules) {
-    for (const [property, value] of r.entries) {
-      if (property !== "font-weight") continue;
-      if (!ALLOWED_FONT_WEIGHTS.has(value)) {
-        offenders.push(`${label(r)} font-weight: ${value}`);
-        continue;
-      }
-      if (value === "600" && r.decls.get("font-size") === "var(--text-sm)") {
-        offenders.push(`${label(r)} font-weight: 600 with --text-sm`);
-      }
-      if (value === "600" && r.file === "src/components/ui/Button.module.css") {
-        offenders.push(`${label(r)} font-weight: 600 in Button.module.css`);
-      }
-    }
-  }
-  return offenders;
-}
-
-function findPillCornerShapeOffenders(rules: readonly Rule[]): string[] {
-  const parsePx = (v: string | undefined): number | null => {
-    const m = v?.match(/^(\d+(?:\.\d+)?)px$/);
-    return m ? Number(m[1]) : null;
-  };
-  const offenders: string[] = [];
-  for (const r of rules) {
-    const corner = r.decls.get("corner-shape");
-    if (!corner || corner === "round" || corner === "inherit") continue;
-    const radius = r.decls.get("border-radius");
-    if (radius === "var(--radius-full)") {
-      offenders.push(`${label(r)} border-radius: ${radius}; corner-shape: ${corner}`);
-      continue;
-    }
-    if (radius === "var(--radius-xl)") {
-      const h = parsePx(r.decls.get("height"));
-      const mh = parsePx(r.decls.get("min-height"));
-      if ((h !== null && h <= 40) || (mh !== null && mh <= 40)) {
-        offenders.push(`${label(r)} border-radius: ${radius}; corner-shape: ${corner}`);
-      }
-    }
-  }
-  return offenders;
-}
-
-const HOVER_LAYOUT_SHIFT_RE =
-  /^(?:margin(?:-(?:left|right|inline(?:-start|-end)?))?|padding(?:-(?:left|right|inline(?:-start|-end)?))?|(?:min-|max-)?width)$/;
-
-const RIGHT_RAIL_OVERLAY_TARGETS = [
-  {
-    file: "src/components/rightSidebar/RightSidebar.module.css",
-    selector: ".metaRow > .copyBtn",
-    context: "@media (any-hover: hover) and (min-width: 768px)",
-  },
-  {
-    file: "src/components/rightSidebar/RightSidebar.module.css",
-    selector: ".pathActions",
-    context: "@media (any-hover: hover) and (min-width: 768px)",
-  },
-  {
-    file: "src/components/composer/NewThreadLocationBar.module.css",
-    selector: ".rowWrap .rowActionQuiet",
-    context: "@media (any-hover: hover) and (min-width: 768px)",
-  },
-  {
-    file: "src/components/sidebar/ThreadList.module.css",
-    selector: ".rowWrap .rowAction",
-    context: "@media (any-hover: hover)",
-  },
-  {
-    file: "src/components/sidebar/ThreadList.module.css",
-    selector: ".folderWrap .rowAction",
-    context: "@media (any-hover: hover)",
-  },
-  {
-    file: "src/components/terminals/TerminalDialog.module.css",
-    selector: ".railRowWrap .railClose:not(.railCloseArmed)",
-    context: "@media (any-hover: hover)",
-  },
-] as const;
-
-function findHoverLayoutShiftOffenders(rules: readonly Rule[]): string[] {
-  const offenders: string[] = [];
-  for (const r of rules) {
-    if (!r.selector.includes(":hover")) continue;
-    for (const [property, value] of r.entries) {
-      if (HOVER_LAYOUT_SHIFT_RE.test(property)) {
-        offenders.push(`${label(r)} ${property}: ${value}`);
-      }
-    }
-  }
-  return offenders;
-}
-
-function findInFlowHoverHiddenOffenders(rules: readonly Rule[]): string[] {
-  const offenders: string[] = [];
-  const filesPresent = new Set(rules.map((r) => r.file));
-  for (const target of RIGHT_RAIL_OVERLAY_TARGETS) {
-    if (!filesPresent.has(target.file)) continue;
-    const position = rules
-      .filter(
-        (r) =>
-          r.file === target.file &&
-          r.context.join(" | ") === target.context &&
-          splitTopLevel(r.selector, true).includes(target.selector),
-      )
-      .map((r) => r.decls.get("position"))
-      .filter((value): value is string => value !== undefined)
-      .at(-1);
-    if (position !== "absolute") {
-      offenders.push(`${target.file} ${target.selector} position=${position ?? "missing"}`);
-    }
-  }
-  for (const r of rules) {
-    if (r.decls.get("color") !== "transparent") continue;
-    if (r.decls.get("-webkit-text-fill-color") === "transparent") continue;
-    if (r.selector.includes(".inputLayered")) continue;
-    const contextKey = r.context.join(" | ");
-    const classes = new Set(
-      splitTopLevel(r.selector, true).flatMap((part) => subjectClasses(selectorSubject(part))),
-    );
-    const sameContextMatches = rules.filter(
-      (other) =>
-        other.file === r.file &&
-        other.context.join(" | ") === contextKey &&
-        other.decls.has("position") &&
-        splitTopLevel(other.selector, true).some((part) =>
-          subjectClasses(selectorSubject(part)).some((cls) => classes.has(cls)),
-        ),
-    );
-    const hasAbsolute = sameContextMatches.some(
-      (other) => other.decls.get("position") === "absolute",
-    );
-    const nonAbsolute = sameContextMatches.filter(
-      (other) =>
-        other.decls.get("position") !== "absolute" && !other.selector.includes(".rowActionArmed"),
-    );
-    if (r.decls.get("pointer-events") !== "none") {
-      offenders.push(`${label(r)} missing pointer-events: none`);
-    }
-    if (!hasAbsolute) {
-      offenders.push(`${label(r)} missing position: absolute overlay`);
-    }
-    for (const bad of nonAbsolute) {
-      offenders.push(
-        `${label(bad)} non-absolute hover-hidden action (${bad.decls.get("position")})`,
-      );
-    }
-  }
-  return offenders;
-}
-
-const isFillProperty = (property: string) =>
-  property === "background" || property === "background-color" || property.endsWith("-bg");
-
-function findPillDriftOffenders(
-  rules: readonly Rule[],
-  accentMixAllowlist: ReadonlySet<string>,
-  badgeAllowlist: ReadonlySet<string>,
-): {
-  accentMixOffenders: string[];
-  staleAccentMix: string[];
-  badgeOffenders: string[];
-  staleBadges: string[];
-} {
-  const accentMixOffenders: string[] = [];
-  const usedAccentMix = new Set<string>();
-  const badgeOffenders: string[] = [];
-  const usedBadges = new Set<string>();
-  const ACCENT_MIX_RE = /color-mix\(\s*in\s+srgb\s*,\s*var\(--accent\)/i;
-
-  for (const r of rules) {
-    if (r.file !== TOKENS) {
-      for (const [property, value] of r.entries) {
-        if (isFillProperty(property) && ACCENT_MIX_RE.test(value)) {
-          const key = label(r);
-          if (accentMixAllowlist.has(key)) usedAccentMix.add(key);
-          else accentMixOffenders.push(`${key} ${property}: ${value}`);
-        }
-      }
-    }
-
-    if (r.file === "src/components/ui/Pill.module.css") continue;
-    if (r.decls.get("border-radius") !== "var(--radius-full)") continue;
-    const padding = r.decls.get("padding");
-    const hasHorizontalPadding =
-      (padding !== undefined && padding !== "0") ||
-      r.decls.has("padding-inline") ||
-      r.decls.has("padding-left") ||
-      r.decls.has("padding-right");
-    const hasFontSize = r.decls.has("font-size");
-    const isCircleIcon =
-      padding === "0" &&
-      r.decls.get("width") !== undefined &&
-      r.decls.get("width") === r.decls.get("height");
-    if (isCircleIcon || (!hasHorizontalPadding && !hasFontSize)) continue;
-
-    const key = label(r);
-    if (badgeAllowlist.has(key)) usedBadges.add(key);
-    else badgeOffenders.push(key);
-  }
-
-  return {
-    accentMixOffenders,
-    staleAccentMix: [...accentMixAllowlist].filter((entry) => !usedAccentMix.has(entry)),
-    badgeOffenders,
-    staleBadges: [...badgeAllowlist].filter((entry) => !usedBadges.has(entry)),
-  };
-}
-
-function findTintedButtonColorMixOffenders(rules: readonly Rule[]): string[] {
-  const offenders: string[] = [];
-  const MIX_RE = /color-mix\(\s*in\s+srgb\s*,\s*var\(--(?:accent|warn)\)/i;
-  const BUTTON_TONE_PROP_RE = /^(?:background(?:-color)?|border(?:-color)?)$/;
-  const BUTTON_INTERACTIVE_RE =
-    /(?:^|[\s>+~,(])button(?![\w-])|:(?:hover|active)(?![\w-])|\[aria-(?:expanded|pressed)="true"\]/i;
-
-  for (const r of rules) {
-    if (r.file === TOKENS || r.file.startsWith("src/components/ui/")) continue;
-    if (!BUTTON_INTERACTIVE_RE.test(r.selector)) continue;
-    for (const [property, value] of r.entries) {
-      if (BUTTON_TONE_PROP_RE.test(property) && MIX_RE.test(value)) {
-        offenders.push(`${label(r)} ${property}: ${value}`);
-      }
-    }
-  }
-  return offenders;
-}
-
-function findSignalMixBgOffenders(
-  rules: readonly Rule[],
-  allowlist: ReadonlySet<string>,
-): { offenders: string[]; stale: string[] } {
-  const offenders: string[] = [];
-  const used = new Set<string>();
-  const SIGNAL_MIX_RE = /color-mix\(\s*in\s+srgb\s*,\s*var\(--(?:warn|danger)\)/i;
-
-  for (const r of rules) {
-    if (r.file === TOKENS) continue;
-    for (const [property, value] of r.entries) {
-      if (isFillProperty(property) && SIGNAL_MIX_RE.test(value)) {
-        const key = label(r);
-        if (allowlist.has(key)) used.add(key);
-        else offenders.push(`${key} ${property}: ${value}`);
-      }
-    }
-  }
-
-  return {
-    offenders,
-    stale: [...allowlist].filter((entry) => !used.has(entry)),
-  };
-}
-
-function findStaticStatusDotOffenders(
-  rules: readonly Rule[],
-  allowlist: ReadonlySet<string>,
-): { offenders: string[]; stale: string[] } {
-  const offenders: string[] = [];
-  const used = new Set<string>();
-  const parsePx = (value: string | undefined): number | null => {
-    const match = value?.match(/^(\d+(?:\.\d+)?)px$/);
-    return match ? Number(match[1]) : null;
-  };
-
-  for (const r of rules) {
-    if (STATIC_DOT_EXEMPT_FILES.has(r.file)) continue;
-    const radius = r.decls.get("border-radius");
-    if (radius !== "var(--radius-full)" && radius !== "50%" && radius !== "9999px") continue;
-    const w = parsePx(r.decls.get("width"));
-    const h = parsePx(r.decls.get("height"));
-    if (w === null || h === null || w !== h) continue;
-    if (w > 10 || (w > 8 && !/(?:dot|notice)/i.test(r.selector))) continue;
-    if (r.decls.has("padding") || r.decls.has("font-size")) continue;
-    const key = label(r);
-    if (allowlist.has(key)) used.add(key);
-    else offenders.push(key);
-  }
-
-  return {
-    offenders,
-    stale: [...allowlist].filter((entry) => !used.has(entry)),
-  };
-}
-
-function findBackdropAncestorWillChangeOpacityOffenders(
-  rules: readonly Rule[],
-  ancestorsByFile: Readonly<Record<string, ReadonlySet<string>>> = BACKDROP_ANCESTOR_CLASSES,
-): string[] {
-  const offenders: string[] = [];
-  for (const r of rules) {
-    const ancestors = ancestorsByFile[r.file];
-    if (!ancestors) continue;
-    const wc = r.decls.get("will-change");
-    if (!wc || !/\bopacity\b/.test(wc)) continue;
-    const targetsAncestor = splitTopLevel(r.selector, true).some((part) => {
-      const subject = selectorSubject(part);
-      if (/::[\w-]+$/.test(subject)) return false;
-      return subjectClasses(subject).some((cls) => ancestors.has(cls));
-    });
-    if (targetsAncestor) offenders.push(`${label(r)} will-change: ${wc}`);
-  }
-  return offenders;
-}
-
-const INLINE_PROSE_RING_ALLOWLIST = new Set([
-  "src/components/timeline/TimelineRow.module.css .threadMessagePrLink:focus-visible",
-  "src/components/ui/InlineLink.module.css .link:focus-visible",
-  "src/components/ui/Markdown.module.css .prose :global(.ren-file-link):focus-visible",
-  "src/components/ui/Markdown.module.css .prose a[href]:focus-visible, .prose :global(.ren-thread-link):focus-visible",
-  "src/components/whatsNew/WhatsNewDialog.module.css .link:focus-visible",
-]);
-
-function findThinFocusRingOffenders(
-  rules: readonly Rule[],
-  allowlist: ReadonlySet<string>,
-): { offenders: string[]; stale: string[] } {
-  const offenders: string[] = [];
-  const used = new Set<string>();
-  const THIN_RING_RE = /^1\.5px\s+solid\s+var\(--ring\)$/i;
-  for (const r of rules) {
-    const outline = r.decls.get("outline");
-    if (!outline || !THIN_RING_RE.test(outline)) continue;
-    const key = label(r);
-    if (allowlist.has(key)) used.add(key);
-    else offenders.push(key);
-  }
-  return {
-    offenders,
-    stale: [...allowlist].filter((entry) => !used.has(entry)),
-  };
-}
-
-function findRawBorderColorMixOffenders(rules: readonly Rule[]): string[] {
-  const offenders: string[] = [];
-  const BORDER_PROP_RE =
-    /^(?:border(?:-(?:top|right|bottom|left|inline|block|color))?|outline(?:-color)?)$/;
-  for (const r of rules) {
-    if (r.file === TOKENS) continue;
-    for (const [property, value] of r.entries) {
-      if (BORDER_PROP_RE.test(property) && /color-mix\(/i.test(value)) {
-        offenders.push(`${label(r)} ${property}: ${value}`);
-      }
-    }
-  }
-  return offenders;
-}
-
-describe("design system CSS guardrails", () => {
-  it("keeps selected rail and sidebar rows aligned on --bg-active, --radius-md, and inactive-window dimming", () => {
-    expect(
-      findSelectedRailRowOffenders(RULES),
-      'Style selected rail/sidebar rows with border-radius: var(--radius-md), background: var(--bg-active), no --bg-control/--specular override, and :root[data-window-active="false"] dimming to var(--bg-hover) with box-shadow: none',
-    ).toEqual([]);
-    const bad = [
-      ...parseRules(
-        "src/components/sidebar/ThreadList.module.css",
-        `
-          .rowWrap { border-radius: var(--radius-sm); }
-          .rowWrapActive { background: var(--bg-control); box-shadow: var(--specular); }
-        `,
-      ),
-      ...parseRules(
-        "src/components/terminals/TerminalDialog.module.css",
-        `.railRowActive { background: var(--bg-control); box-shadow: var(--specular); }`,
-      ),
-    ];
-    expect(findSelectedRailRowOffenders(bad)).toEqual([
-      "src/components/sidebar/ThreadList.module.css .rowWrap border-radius=var(--radius-sm)",
-      "src/components/sidebar/ThreadList.module.css .rowWrapActive background=var(--bg-control)",
-      "src/components/sidebar/ThreadList.module.css .rowWrapActive background: var(--bg-control)",
-      "src/components/sidebar/ThreadList.module.css .rowWrapActive box-shadow: var(--specular)",
-      'src/components/sidebar/ThreadList.module.css :root[data-window-active="false"] .rowWrapActive missing inactive-window dimming',
-      "src/components/terminals/TerminalDialog.module.css .railRowActive background: var(--bg-control)",
-      "src/components/terminals/TerminalDialog.module.css .railRowActive box-shadow: var(--specular)",
-    ]);
-  });
-
-  it("keeps .onGlass and .onVibrancy material overrides in parity and resets every --on-glass-* token under reduced transparency", () => {
-    expect(
-      findMaterialParityOffenders(RULES),
-      "Keep shared material token overrides in parity between .onGlass and .onVibrancy in src/styles/material.module.css",
-    ).toEqual([]);
-    expect(
-      findMaterialParityOffenders(
-        parseRules(
-          "src/styles/material.module.css",
-          `
-            @layer primitives {
-              .onGlass {
-                --bg-surface: var(--on-glass-surface);
-                --bg-card-soft: var(--on-glass-card-soft);
-                --bg-control: var(--on-glass-control);
-                --bg-surface-3: var(--on-glass-surface-3);
-                --bg-surface-4: var(--on-glass-surface-4);
-                --bg-hover: var(--on-glass-hover);
-                --bg-active: var(--on-glass-active);
-                --icon-well-bg: var(--on-glass-control);
-                --border-subtle: var(--on-glass-border-subtle);
-                --border-default: var(--on-glass-border-default);
-                --border-strong: var(--on-glass-border-strong);
-                --text-secondary: var(--on-glass-text-secondary);
-                --text-muted: var(--on-glass-text-muted);
-                --text-muted-raised: var(--on-glass-text-muted-raised);
-                --text-placeholder: var(--on-glass-text-placeholder);
-                --row-edge: var(--shadow-row-edge);
-              }
-              .onVibrancy {
-                --bg-surface: var(--on-glass-surface);
-                --bg-card-soft: var(--on-glass-card-soft);
-                --bg-control: var(--on-glass-control);
-                --bg-surface-3: var(--on-glass-surface-3);
-                --bg-surface-4: var(--on-glass-surface-4);
-                --bg-hover: var(--on-glass-hover);
-                --bg-active: var(--on-glass-active);
-                --icon-well-bg: var(--on-glass-control);
-                --border-subtle: var(--on-glass-border-subtle);
-                --border-default: var(--on-glass-border-default);
-                --border-strong: var(--on-glass-border-strong);
-                --text-secondary: var(--on-glass-text-secondary);
-                --text-muted: var(--on-glass-text-muted);
-                --text-muted-raised: var(--on-glass-text-muted-raised);
-                --row-edge: var(--shadow-row-edge);
-              }
-            }
-          `,
-        ),
-      ),
-    ).toEqual([".onVibrancy missing --text-placeholder"]);
-    expect(
-      findMaterialParityOffenders(
-        parseRules(
-          "src/styles/material.module.css",
-          `
-            @layer primitives {
-              .onGlass,
-              :where(:root[data-vibrancy="true"]:not([data-fullscreen="true"])) .onVibrancy {
-                --bg-surface: var(--on-glass-surface);
-                --bg-card-soft: var(--on-glass-card-soft);
-                --bg-control: var(--on-glass-control);
-                --bg-surface-3: var(--on-glass-surface-3);
-                --bg-surface-4: var(--on-glass-surface-4);
-                --bg-hover: var(--on-glass-hover);
-                --bg-active: var(--on-glass-active);
-                --icon-well-bg: var(--on-glass-control);
-                --border-subtle: var(--on-glass-border-subtle);
-                --border-default: var(--on-glass-border-default);
-                --border-strong: var(--on-glass-border-strong);
-                --text-secondary: var(--on-glass-text-secondary);
-                --text-muted: var(--on-glass-text-muted);
-                --text-muted-raised: var(--on-glass-text-muted-raised);
-                --text-placeholder: var(--on-glass-text-placeholder);
-                --row-edge: var(--shadow-row-edge);
-              }
-              .onGlass {
-                --button-radius: var(--radius-full);
-                --button-corner: round;
-                --bg-hover: var(--bg-active);
-              }
-            }
-          `,
-        ),
-      ),
-    ).toEqual(["--bg-hover: .onGlass=var(--bg-active) vs .onVibrancy=var(--on-glass-hover)"]);
-
-    expect(
-      findMissingReducedOnGlassOffenders(RULES),
-      "Reset every --on-glass-* token inside @media (prefers-reduced-transparency: reduce) in src/styles/tokens.css",
-    ).toEqual([]);
-    expect(
-      findMissingReducedOnGlassOffenders(
-        parseRules(
-          TOKENS,
-          `
-            :root { --on-glass-surface: rgba(1, 2, 3, 0.1); --on-glass-extra: rgba(1, 2, 3, 0.2); }
-            @media (prefers-reduced-transparency: reduce) {
-              :root { --on-glass-surface: var(--bg-surface); }
-            }
-          `,
-        ),
-      ),
-    ).toEqual(["--on-glass-extra"]);
-  });
-
-  it("pairs glass* compositions with onGlass and bans literal colors outside tokens, material, syntax palette, masks, and sheen rims", () => {
-    const glassResult = findGlassWithoutOnGlassOffenders(RULES, GLASS_WITHOUT_ON_GLASS_ALLOWLIST);
-    expect(
-      glassResult.offenders,
-      "Pair composes: glassPill/glassSmoked/glassBar/glassMicro with composes: onGlass from src/styles/material.module.css",
-    ).toEqual([]);
-    expect(
-      glassResult.stale,
-      "Remove stale entries from GLASS_WITHOUT_ON_GLASS_ALLOWLIST in src/styles/cssInvariants.test.ts",
-    ).toEqual([]);
-    expect(
-      findGlassWithoutOnGlassOffenders(
-        parseRules(
-          "synthetic/panel.module.css",
-          `
-            .bad { composes: glassSmoked from "../../styles/material.module.css"; }
-            .ok { composes: onGlass from "../../styles/material.module.css"; composes: glassPill from "../../styles/material.module.css"; }
-          `,
-        ),
-        new Set(),
-      ).offenders,
-    ).toEqual(["synthetic/panel.module.css .bad"]);
-
-    expect(
-      findLiteralColorOffenders(RULES),
-      "Use semantic color tokens from src/styles/tokens.css instead of literal hex/rgb/hsl/oklch colors in CSS modules",
-    ).toEqual([]);
-    expect(
-      findLiteralColorOffenders(
-        parseRules(
-          "synthetic/colors.module.css",
-          `
-            .a { color: #eef0f5; }
-            .b { background: rgba(255, 255, 255, 0.08); }
-            .c { border-color: hsl(210 10% 30%); }
-            .d { mask-image: linear-gradient(to left, transparent, #000); }
-            .e { mask-image: linear-gradient(to left, transparent, #fff); }
-            .f { color: oklch(0.7 0.1 240); }
-            .g { color: oklab(0.7 -0.05 -0.1); }
-            .h { color: lab(70% 10 -20); }
-            .i { color: lch(70% 25 240); }
-            .j { color: hwb(210 10% 20%); }
-            .k { color: color(display-p3 0.2 0.4 0.8); }
-            .ok { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-          `,
-        ),
-      ),
-    ).toEqual([
-      "synthetic/colors.module.css .a color: #eef0f5",
-      "synthetic/colors.module.css .b background: rgba(255, 255, 255, 0.08)",
-      "synthetic/colors.module.css .c border-color: hsl(210 10% 30%)",
-      "synthetic/colors.module.css .e mask-image: linear-gradient(to left, transparent, #fff)",
-      "synthetic/colors.module.css .f color: oklch(0.7 0.1 240)",
-      "synthetic/colors.module.css .g color: oklab(0.7 -0.05 -0.1)",
-      "synthetic/colors.module.css .h color: lab(70% 10 -20)",
-      "synthetic/colors.module.css .i color: lch(70% 25 240)",
-      "synthetic/colors.module.css .j color: hwb(210 10% 20%)",
-      "synthetic/colors.module.css .k color: color(display-p3 0.2 0.4 0.8)",
-    ]);
-  });
-
-  it("bans literal border-radius values outside tokens.css and design specimens", () => {
-    expect(
-      findLiteralBorderRadiusOffenders(RULES),
-      "Use --radius-* tokens from src/styles/tokens.css (e.g. --radius-sm, --radius-md, --radius-lg, --radius-full) or 0/inherit instead of literal border-radius lengths or percentages",
-    ).toEqual([]);
-    expect(
-      findLiteralBorderRadiusOffenders([
-        ...parseRules(
-          "synthetic/radius.module.css",
-          `
-            .badPx { border-radius: 8px; }
-            .badMulti { border-radius: 0 6px 6px 0; }
-            .badRem { border-radius: 0.5rem; }
-            .badPct { border-radius: 50%; }
-            .badLonghand { border-top-left-radius: 4px; }
-            .badCalc { border-radius: calc(4px + 4px); }
-            .badFallback { border-radius: var(--radius-md, 8px); }
-            .okToken { border-radius: var(--radius-md); }
-            .okZero { border-radius: 0; }
-            .okInherit { border-radius: inherit; }
-            .okCalc { border-radius: calc(var(--radius-lg) - 1px); }
-            .okMulti { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
-            .okCornerPct { border-bottom-left-radius: 100%; }
-          `,
-        ),
-        ...parseRules(TOKENS, `:root { --radius-sm: 6px; }`),
-        ...parseRules(
-          "src/components/design/FoundationsSection.module.css",
-          `.spaceBar { border-radius: 2px; }`,
-        ),
-      ]),
-    ).toEqual([
-      "synthetic/radius.module.css .badPx border-radius: 8px",
-      "synthetic/radius.module.css .badMulti border-radius: 0 6px 6px 0",
-      "synthetic/radius.module.css .badRem border-radius: 0.5rem",
-      "synthetic/radius.module.css .badPct border-radius: 50%",
-      "synthetic/radius.module.css .badLonghand border-top-left-radius: 4px",
-      "synthetic/radius.module.css .badCalc border-radius: calc(4px + 4px)",
-      "synthetic/radius.module.css .badFallback border-radius: var(--radius-md, 8px)",
-    ]);
-  });
-
-  it("keeps UI primitives inside @layer primitives and prevents new unlayered src/components/ui CSS", () => {
-    const layered = findUnlayeredUiPrimitiveOffenders(RULES, UNLAYERED_UI_FILES_ALLOWLIST);
-    expect(
-      layered.offenders,
-      "Wrap rules in src/components/ui/*.module.css inside @layer primitives { ... } so consumer CSS Modules win cleanly",
-    ).toEqual([]);
-    expect(
-      layered.staleFiles,
-      "Remove stale files from UNLAYERED_UI_FILES_ALLOWLIST in src/styles/cssInvariants.test.ts",
-    ).toEqual([]);
-    expect(
-      findUnlayeredUiPrimitiveOffenders(
-        parseRules(
-          "src/components/ui/NewPrimitive.module.css",
-          `
-            @layer primitives { .ok { color: var(--text-primary); } }
-            .leaked { color: var(--text-secondary); }
-          `,
-        ),
-        new Set(),
-      ).offenders,
-    ).toEqual(["src/components/ui/NewPrimitive.module.css .leaked"]);
-  });
-
-  it("gates every :hover rule with @media (any-hover: hover) and rejects @media (hover: hover)", () => {
-    expect(
-      findUngatedHoverOffenders(RULES),
-      "Wrap every :hover rule in @media (any-hover: hover) (not @media (hover: hover) or an OR branch without any-hover: hover)",
-    ).toEqual([]);
-    expect(
-      findUngatedHoverOffenders(
-        parseRules(
-          "synthetic/hover.module.css",
-          `
-            .bare:hover { background: var(--bg-hover); }
-            @media (hover: hover) { .strict:hover { background: var(--bg-hover); } }
-            @media (any-hover: hover), (min-width: 768px) { .orBranch:hover { background: var(--bg-hover); } }
-            @media (any-hover: hover) { .ok:hover { background: var(--bg-hover); } }
-            @media (min-width: 768px) and (any-hover: hover) { .okWide:hover { background: var(--bg-hover); } }
-          `,
-        ),
-      ),
-    ).toEqual([
-      "synthetic/hover.module.css .bare:hover",
-      "synthetic/hover.module.css .strict:hover",
-      "synthetic/hover.module.css .orBranch:hover",
-    ]);
-  });
-
-  it('pairs :disabled with [aria-disabled="true"] across all non-design CSS modules', () => {
-    const disabled = findUnpairedDisabledOffenders(RULES, UNPAIRED_DISABLED_ALLOWLIST);
-    expect(
-      disabled.offenders,
-      'Pair :disabled with [aria-disabled="true"] (e.g. :is(:disabled, [aria-disabled="true"]) or :not(:disabled, [aria-disabled="true"])) so BaseButton/Button disabled tooltips style identically',
-    ).toEqual([]);
-    expect(
-      disabled.stale,
-      "Remove stale entries from UNPAIRED_DISABLED_ALLOWLIST in src/styles/cssInvariants.test.ts",
-    ).toEqual([]);
-    expect(
-      findUnpairedDisabledOffenders(
-        [
-          ...parseRules(
-            "src/components/ui/Button.module.css",
-            `
-              @layer primitives {
-                .bad:disabled { opacity: 0.45; }
-                .badActive:active:not(:disabled) { background: var(--bg-active); }
-                .mixed:is(:disabled, [aria-disabled="true"]), .sneaky:disabled { opacity: 0.45; }
-                .ok:is(:disabled, [aria-disabled="true"]) { opacity: 0.45; }
-                .okActive:active:not(:disabled, [aria-disabled="true"]) { background: var(--bg-active); }
-              }
-            `,
-          ),
-          ...parseRules(
-            "src/components/feature/Panel.module.css",
-            `
-              .featureBtn:disabled { opacity: 0.45; }
-              .splitCompound:not(:disabled) .child:not([aria-disabled="true"]) { opacity: 1; }
-              .pairedNot:active:not(:disabled):not([aria-disabled="true"]) { background: var(--bg-active); }
-            `,
-          ),
-          ...parseRules(
-            "src/components/design/Demo.module.css",
-            `.demo:disabled { opacity: 0.5; }`,
-          ),
-        ],
-        new Set(["src/components/feature/Stale.module.css .gone:disabled"]),
-      ),
-    ).toEqual({
-      offenders: [
-        "src/components/ui/Button.module.css .bad:disabled",
-        "src/components/ui/Button.module.css .badActive:active:not(:disabled)",
-        "src/components/ui/Button.module.css .sneaky:disabled",
-        "src/components/feature/Panel.module.css .featureBtn:disabled",
-        'src/components/feature/Panel.module.css .splitCompound:not(:disabled) .child:not([aria-disabled="true"])',
-      ],
-      stale: ["src/components/feature/Stale.module.css .gone:disabled"],
-    });
-  });
-
-  it("enforces --text-sm-tracking on non-mono --text-sm rules and bans off-spec or 600-on-small/button font weights", () => {
-    expect(
-      findMissingSmTrackingOffenders(RULES),
-      "Add letter-spacing: var(--text-sm-tracking) alongside font-size: var(--text-sm) on non-monospace rules (src/styles/tokens.css)",
-    ).toEqual([]);
-    expect(
-      findMissingSmTrackingOffenders(
-        parseRules(
-          "synthetic/type.module.css",
-          `
-            .bad { font-size: var(--text-sm); color: var(--text-muted); }
-            .ok { font-size: var(--text-sm); letter-spacing: var(--text-sm-tracking); }
-            .mono { font-size: var(--text-sm); font-family: var(--font-mono); }
-          `,
-        ),
-      ),
-    ).toEqual(["synthetic/type.module.css .bad"]);
-
-    expect(
-      findFontWeightOffenders(RULES),
-      "Use only font-weight 400, 500, 600, inherit, or normal; never use 600 with --text-sm or in src/components/ui/Button.module.css (use 500)",
-    ).toEqual([]);
-    expect(
-      findFontWeightOffenders([
-        ...parseRules(
-          "synthetic/weights.module.css",
-          `
-            .bold { font-weight: 700; }
-            .light { font-weight: 300; }
-            .kw { font-weight: bold; }
-            .smallBold { font-size: var(--text-sm); letter-spacing: var(--text-sm-tracking); font-weight: 600; }
-            .ok { font-weight: 500; }
-          `,
-        ),
-        ...parseRules(
-          "src/components/ui/Button.module.css",
-          "@layer primitives { .button { font-weight: 600; } }",
-        ),
-      ]),
-    ).toEqual([
-      "synthetic/weights.module.css .bold font-weight: 700",
-      "synthetic/weights.module.css .light font-weight: 300",
-      "synthetic/weights.module.css .kw font-weight: bold",
-      "synthetic/weights.module.css .smallBold font-weight: 600 with --text-sm",
-      "src/components/ui/Button.module.css .button font-weight: 600 in Button.module.css",
-    ]);
-  });
-
-  it("bans non-round corner-shape on pills", () => {
-    expect(
-      findPillCornerShapeOffenders(RULES),
-      "Use corner-shape: round (or omit corner-shape) on --radius-full pills and <=40px --radius-xl pills",
-    ).toEqual([]);
-    expect(
-      findPillCornerShapeOffenders(
-        parseRules(
-          "synthetic/pill.module.css",
-          `
-            .badFull { border-radius: var(--radius-full); corner-shape: var(--corner-shape, round); }
-            .badXl { border-radius: var(--radius-xl); height: 36px; corner-shape: superellipse(1.55); }
-            .badXlMin { border-radius: var(--radius-xl); min-height: 40px; corner-shape: var(--corner-shape, round); }
-            .okFull { border-radius: var(--radius-full); corner-shape: round; }
-            .okCard { border-radius: var(--radius-xl); min-height: 112px; corner-shape: var(--corner-shape, round); }
-          `,
-        ),
-      ),
-    ).toEqual([
-      "synthetic/pill.module.css .badFull border-radius: var(--radius-full); corner-shape: var(--corner-shape, round)",
-      "synthetic/pill.module.css .badXl border-radius: var(--radius-xl); corner-shape: superellipse(1.55)",
-      "synthetic/pill.module.css .badXlMin border-radius: var(--radius-xl); corner-shape: var(--corner-shape, round)",
-    ]);
-  });
-
-  it("keeps hover-only transparent actions out of flow and bans horizontal layout shifts on :hover", () => {
-    expect(
-      findHoverLayoutShiftOffenders(RULES),
-      "Do not change margin, padding, or width on :hover; overlay hover-only actions with position: absolute and toggle color (transparent -> visible) and pointer-events instead (avoid opacity: 0 on iOS)",
-    ).toEqual([]);
-    expect(
-      findHoverLayoutShiftOffenders(
-        parseRules(
-          "synthetic/hoverShift.module.css",
-          `
-            @media (any-hover: hover) {
-              .row:hover .tag { margin-right: 22px; }
-              .row:hover .label { padding-right: 52px; }
-              .row:hover .main { width: 120px; }
-              .row:hover .tagOk { opacity: 0; pointer-events: none; }
-            }
-          `,
-        ),
-      ),
-    ).toEqual([
-      "synthetic/hoverShift.module.css .row:hover .tag margin-right: 22px",
-      "synthetic/hoverShift.module.css .row:hover .label padding-right: 52px",
-      "synthetic/hoverShift.module.css .row:hover .main width: 120px",
-    ]);
-
-    expect(
-      findInFlowHoverHiddenOffenders(RULES),
-      "Keep hover-hidden transparent actions out of flow with position: absolute and pointer-events: none so rows never reflow",
-    ).toEqual([]);
-    expect(
-      findInFlowHoverHiddenOffenders([
-        ...parseRules(
-          "synthetic/hoverHidden.module.css",
-          `
-            @media (any-hover: hover) {
-              .inFlowBtn { color: transparent; }
-            }
-            @media (any-hover: hover) and (min-width: 768px) {
-              .noAbsBtn { color: transparent; pointer-events: none; }
-            }
-            @media (any-hover: hover) {
-              .okBtn { position: absolute; right: 3px; color: transparent; pointer-events: none; }
-            }
-            .gradientText { color: transparent; -webkit-text-fill-color: transparent; }
-          `,
-        ),
-        ...parseRules(
-          "src/components/sidebar/ThreadList.module.css",
-          `
-            @media (any-hover: hover) {
-              .rowAction { color: transparent; pointer-events: none; }
-              .rowWrap .rowAction { position: absolute; right: 0; }
-              .folderWrap .rowAction { position: relative; }
-            }
-          `,
-        ),
-        ...parseRules(
-          "src/components/rightSidebar/RightSidebar.module.css",
-          `
-            @media (any-hover: hover) and (min-width: 768px) {
-              .metaRow > .copyBtn { position: absolute; right: 3px; }
-              .copyBtn { color: transparent; pointer-events: none; }
-            }
-          `,
-        ),
-      ]),
-    ).toEqual([
-      "src/components/rightSidebar/RightSidebar.module.css .pathActions position=missing",
-      "src/components/sidebar/ThreadList.module.css .folderWrap .rowAction position=relative",
-      "synthetic/hoverHidden.module.css .inFlowBtn missing pointer-events: none",
-      "synthetic/hoverHidden.module.css .inFlowBtn missing position: absolute overlay",
-      "synthetic/hoverHidden.module.css .noAbsBtn missing position: absolute overlay",
-      "src/components/sidebar/ThreadList.module.css .folderWrap .rowAction non-absolute hover-hidden action (relative)",
-    ]);
-  });
-
-  it("routes inline pills through Pill.module.css and bans ad-hoc soft accent color-mix pill fills", () => {
-    const pillDrift = findPillDriftOffenders(
-      RULES,
-      ACCENT_MIX_BG_ALLOWLIST,
-      RADIUS_FULL_BADGE_ALLOWLIST,
-    );
-    expect(
-      pillDrift.accentMixOffenders,
-      "Use --accent-soft / --accent-soft-hover / --accent-soft-active from src/styles/tokens.css (or Pill in src/components/ui/Pill.tsx) instead of ad-hoc color-mix(in srgb, var(--accent) ...)",
-    ).toEqual([]);
-    expect(
-      pillDrift.staleAccentMix,
-      "Remove stale entries from ACCENT_MIX_BG_ALLOWLIST in src/styles/cssInvariants.test.ts",
-    ).toEqual([]);
-    expect(
-      pillDrift.badgeOffenders,
-      "Use Pill (src/components/ui/Pill.tsx / src/components/ui/Pill.module.css) instead of ad-hoc --radius-full inline pills/badges",
-    ).toEqual([]);
-    expect(
-      pillDrift.staleBadges,
-      "Remove stale entries from RADIUS_FULL_BADGE_ALLOWLIST in src/styles/cssInvariants.test.ts",
-    ).toEqual([]);
-
-    const synthetic = parseRules(
-      "synthetic/badges.module.css",
-      `
-        .adHocBadge { padding: 0 7px; border-radius: var(--radius-full); font-size: var(--text-sm); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-        .adHocCount { border-radius: var(--radius-full); padding: 2px 6px; background: var(--bg-control); }
-        .adHocCallout { --callout-bg: color-mix(in srgb, var(--accent) 12%, transparent); }
-        .dot { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--accent); }
-        .circleBtn { width: 32px; height: 32px; padding: 0; border-radius: var(--radius-full); }
-      `,
-    );
-    expect(findPillDriftOffenders(synthetic, new Set(), new Set())).toEqual({
-      accentMixOffenders: [
-        "synthetic/badges.module.css .adHocBadge background: color-mix(in srgb, var(--accent) 12%, transparent)",
-        "synthetic/badges.module.css .adHocCallout --callout-bg: color-mix(in srgb, var(--accent) 12%, transparent)",
-      ],
-      staleAccentMix: [],
-      badgeOffenders: [
-        "synthetic/badges.module.css .adHocBadge",
-        "synthetic/badges.module.css .adHocCount",
-      ],
-      staleBadges: [],
-    });
-  });
-
-  it("routes static status dots through StatusDot and bans ad-hoc warn/danger callout or diagnostic color-mix fills", () => {
-    const staticDots = findStaticStatusDotOffenders(RULES, STATIC_DOT_ALLOWLIST);
-    expect(
-      staticDots.offenders,
-      "Use StatusDot from src/components/ui/StatusDot.tsx (or LiveDot from src/components/ui/LiveDot.tsx for animated dots) instead of custom small circular status dots",
-    ).toEqual([]);
-    expect(
-      staticDots.stale,
-      "Remove stale entries from STATIC_DOT_ALLOWLIST in src/styles/cssInvariants.test.ts",
-    ).toEqual([]);
-    expect(
-      findStaticStatusDotOffenders(
-        [
-          ...parseRules(
-            "synthetic/dots.module.css",
-            `
-              .dot { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--accent); }
-              .notice { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
-              .iconBtn { width: 26px; height: 26px; border-radius: var(--radius-full); }
-            `,
-          ),
-          ...parseRules(
-            "src/components/ui/StatusDot.module.css",
-            `@layer primitives { .md { width: 6px; height: 6px; border-radius: var(--radius-full); } }`,
-          ),
-        ],
-        new Set(),
-      ),
-    ).toEqual({
-      offenders: ["synthetic/dots.module.css .dot", "synthetic/dots.module.css .notice"],
-      stale: [],
-    });
-
-    const signalMix = findSignalMixBgOffenders(RULES, SIGNAL_MIX_BG_ALLOWLIST);
-    expect(
-      signalMix.offenders,
-      "Use Callout or DiagnosticBlock (src/components/ui/Callout.tsx) or --warn-soft / --danger-soft tokens from src/styles/tokens.css instead of ad-hoc warn/danger color-mix backgrounds",
-    ).toEqual([]);
-    expect(
-      signalMix.stale,
-      "Remove stale entries from SIGNAL_MIX_BG_ALLOWLIST in src/styles/cssInvariants.test.ts",
-    ).toEqual([]);
-    expect(
-      findTintedButtonColorMixOffenders(RULES),
-      'Use Button tone="accent" | "warn" (src/components/ui/Button.tsx) or --accent-soft* / --warn-soft* tokens from src/styles/tokens.css instead of color-mix on button/interactive tones',
-    ).toEqual([]);
-    expect(
-      findTintedButtonColorMixOffenders(
-        parseRules(
-          "src/components/composer/CustomPicker.module.css",
-          `
-            button.active { border-color: color-mix(in srgb, var(--accent) 34%, transparent); }
-            @media (any-hover: hover) {
-              .trigger:hover { background: color-mix(in srgb, var(--warn) 22%, transparent); }
-            }
-            .trigger:active { border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
-            .trigger[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 20%, transparent); }
-            .card { border-color: color-mix(in srgb, var(--warn) 28%, var(--border-subtle)); }
-          `,
-        ),
-      ),
-    ).toEqual([
-      "src/components/composer/CustomPicker.module.css button.active border-color: color-mix(in srgb, var(--accent) 34%, transparent)",
-      "src/components/composer/CustomPicker.module.css .trigger:hover background: color-mix(in srgb, var(--warn) 22%, transparent)",
-      "src/components/composer/CustomPicker.module.css .trigger:active border-color: color-mix(in srgb, var(--warn) 45%, transparent)",
-      'src/components/composer/CustomPicker.module.css .trigger[aria-expanded="true"] background: color-mix(in srgb, var(--accent) 20%, transparent)',
-    ]);
-    expect(
-      findSignalMixBgOffenders(
-        parseRules(
-          "synthetic/callout.module.css",
-          `
-            .diagnostic { background: color-mix(in srgb, var(--danger) 7%, var(--bg-surface)); }
-            .banner { background-color: color-mix(in srgb, var(--warn) 10%, transparent); }
-            .warnToken { --callout-bg: color-mix(in srgb, var(--warn) 12%, transparent); }
-            .dangerToken { --callout-bg: color-mix(in srgb, var(--danger) 12%, transparent); }
-            .ok { background: var(--danger-soft); }
-          `,
-        ),
-        new Set(),
-      ),
-    ).toEqual({
-      offenders: [
-        "synthetic/callout.module.css .diagnostic background: color-mix(in srgb, var(--danger) 7%, var(--bg-surface))",
-        "synthetic/callout.module.css .banner background-color: color-mix(in srgb, var(--warn) 10%, transparent)",
-        "synthetic/callout.module.css .warnToken --callout-bg: color-mix(in srgb, var(--warn) 12%, transparent)",
-        "synthetic/callout.module.css .dangerToken --callout-bg: color-mix(in srgb, var(--danger) 12%, transparent)",
-      ],
-      stale: [],
-    });
-  });
-
-  it("bans will-change: opacity on modal, dialog, and overlay ancestors of backdrop-filter", () => {
-    expect(
-      findBackdropAncestorWillChangeOpacityOffenders(RULES),
-      "Remove will-change: opacity from modal, dialog, and overlay ancestors of backdrop-filter so glass compositing stays intact",
-    ).toEqual([]);
-    expect(
-      findBackdropAncestorWillChangeOpacityOffenders([
-        ...parseRules(
-          "src/components/ui/Overlay.module.css",
-          `
-            @layer primitives {
-              .panel { will-change: opacity; }
-              .modal:not(.panelLayered) { will-change: opacity; }
-              .modal { will-change: transform, opacity; }
-              .popover { will-change: opacity; }
-              .dialogGlass { will-change: opacity; }
-            }
-          `,
-        ),
-        ...parseRules(
-          "src/components/ui/ImageLightbox.module.css",
-          `
-            .overlay { will-change: opacity; }
-            .actions { will-change: opacity; }
-            .backdrop { will-change: opacity; }
-          `,
-        ),
-        ...parseRules(
-          "src/components/ui/SplitDialog.module.css",
-          `
-            @layer primitives {
-              .window { will-change: opacity; }
-              .railGlass { will-change: opacity; }
-            }
-          `,
-        ),
-      ]),
-    ).toEqual([
-      "src/components/ui/Overlay.module.css .panel will-change: opacity",
-      "src/components/ui/Overlay.module.css .modal:not(.panelLayered) will-change: opacity",
-      "src/components/ui/Overlay.module.css .modal will-change: transform, opacity",
-      "src/components/ui/Overlay.module.css .popover will-change: opacity",
-      "src/components/ui/ImageLightbox.module.css .overlay will-change: opacity",
-      "src/components/ui/ImageLightbox.module.css .actions will-change: opacity",
-      "src/components/ui/SplitDialog.module.css .window will-change: opacity",
-    ]);
-  });
-
-  it("steps up neutral border tokens under prefers-contrast: more, bans raw color-mix borders, and reserves 1.5px focus rings for inline prose links", () => {
-    const baseRoot = new Map(
-      RULES.filter(
-        (r) => r.file === TOKENS && r.selector === ":root" && r.context.length === 0,
-      ).flatMap((r) => r.entries),
-    );
-    const contrast = new Map(
-      RULES.filter(
-        (r) => r.file === TOKENS && r.selector === ":root" && r.context.includes(HIGH_CONTRAST),
-      ).flatMap((r) => r.entries),
-    );
-    expect(
-      contrast.get("--border-subtle"),
-      `Step --border-subtle up to base --border-default under ${HIGH_CONTRAST} in ${TOKENS}`,
-    ).toBe(baseRoot.get("--border-default"));
-    expect(
-      contrast.get("--border-default"),
-      `Step --border-default up to base --border-strong under ${HIGH_CONTRAST} in ${TOKENS}`,
-    ).toBe(baseRoot.get("--border-strong"));
-    expect(
-      contrast.get("--border-card"),
-      `Step --border-card up to var(--border-strong) under ${HIGH_CONTRAST} in ${TOKENS}`,
-    ).toBe("var(--border-strong)");
-    expect(
-      contrast.get("--border-divider"),
-      `Step --border-divider up to var(--border-subtle) under ${HIGH_CONTRAST} in ${TOKENS}`,
-    ).toBe("var(--border-subtle)");
-
-    expect(
-      findRawBorderColorMixOffenders(RULES),
-      "Use border tokens from src/styles/tokens.css (--border-subtle, --border-default, --border-strong, --border-card, --border-divider) instead of raw color-mix(...) borders or outlines",
-    ).toEqual([]);
-    expect(
-      findRawBorderColorMixOffenders(
-        parseRules(
-          "synthetic/border.module.css",
-          `
-            .card { border: 1px solid color-mix(in srgb, var(--border-default) 32%, transparent); }
-            .pending { outline: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
-            .ok { border: 1px solid var(--border-card); }
-          `,
-        ),
-      ),
-    ).toEqual([
-      "synthetic/border.module.css .card border: 1px solid color-mix(in srgb, var(--border-default) 32%, transparent)",
-      "synthetic/border.module.css .pending outline: 1px solid color-mix(in srgb, var(--accent) 30%, transparent)",
-    ]);
-
-    const thinRings = findThinFocusRingOffenders(RULES, INLINE_PROSE_RING_ALLOWLIST);
-    expect(
-      thinRings.offenders,
-      "Use outline: 2px solid var(--ring) for control focus rings; 1.5px solid var(--ring) is reserved for inline prose links",
-    ).toEqual([]);
-    expect(
-      thinRings.stale,
-      "Remove stale entries from INLINE_PROSE_RING_ALLOWLIST in src/styles/cssInvariants.test.ts",
-    ).toEqual([]);
-    expect(
-      findThinFocusRingOffenders(
-        parseRules(
-          "synthetic/focus.module.css",
-          `
-            .card:focus-visible { outline: 1.5px solid var(--ring); outline-offset: -1px; }
-            .btn:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-          `,
-        ),
-        new Set(),
-      ),
-    ).toEqual({
-      offenders: ["synthetic/focus.module.css .card:focus-visible"],
-      stale: [],
-    });
-  });
-
-  it("restricts non-none backdrop-filter rules to owned glass and edge-fade modules", () => {
-    const backdropOwners = findBackdropFilterOwnerOffenders(RULES, BACKDROP_FILTER_OWNER_ALLOWLIST);
-    expect(
-      backdropOwners.offenders,
-      "Use owned glass primitives (FloatingGlass.module.css, MicroGlass.module.css, GlassPillButton.module.css, Overlay.module.css) instead of adding backdrop-filter to feature CSS modules",
-    ).toEqual([]);
-    expect(
-      backdropOwners.stale,
-      "Remove stale files from BACKDROP_FILTER_OWNER_ALLOWLIST in src/styles/cssInvariants.test.ts",
-    ).toEqual([]);
-    expect(
-      findBackdropFilterOwnerOffenders(
-        [
-          ...parseRules(
-            "src/components/feature/AdHocGlass.module.css",
-            `
-              .shell { -webkit-backdrop-filter: var(--glass-smoked-blur); backdrop-filter: var(--glass-smoked-blur); }
-              .clear { -webkit-backdrop-filter: none; backdrop-filter: none; }
-            `,
-          ),
-          ...parseRules(
-            "src/components/design/Specimen.module.css",
-            `.preview { -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }`,
-          ),
-          ...parseRules(
-            "src/components/ui/FloatingGlass.module.css",
-            `@layer primitives { .backdrop { backdrop-filter: var(--glass-smoked-blur); } }`,
-          ),
-        ],
-        new Set([
-          "src/components/ui/FloatingGlass.module.css",
-          "src/components/ui/StaleGlass.module.css",
-        ]),
-      ),
-    ).toEqual({
-      offenders: ["src/components/feature/AdHocGlass.module.css .shell"],
-      stale: ["src/components/ui/StaleGlass.module.css"],
-    });
-  });
-
-  it("bans duplicate opacity-only fade @keyframes outside src/styles/base.css", () => {
-    expect(
-      findDuplicateOpacityKeyframesOffenders(RULES),
-      "Use global(ren-fade-in) or global(ren-fade-out) from src/styles/base.css instead of defining duplicate opacity-only @keyframes",
-    ).toEqual([]);
-    expect(
-      findDuplicateOpacityKeyframesOffenders([
-        ...parseRules(
-          "synthetic/fade.module.css",
-          `
-            @keyframes localFadeIn { from { opacity: 0; } }
-            @keyframes localFadeInFull { from { opacity: 0; } to { opacity: 1; } }
-            @keyframes localFadeOut { 0% { opacity: 1; } 100% { opacity: 0; } }
-            @keyframes ghostFade { to { opacity: 0; } }
-            @keyframes slideIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-            @keyframes pulse { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
-          `,
-        ),
-        ...parseRules("src/styles/base.css", `@keyframes ren-fade-in { from { opacity: 0; } }`),
-        ...parseRules(
-          "src/components/design/MotionSection.module.css",
-          `@keyframes demoFade { from { opacity: 0; } to { opacity: 1; } }`,
-        ),
-      ]),
-    ).toEqual([
-      "synthetic/fade.module.css @keyframes localFadeIn",
-      "synthetic/fade.module.css @keyframes localFadeInFull",
-      "synthetic/fade.module.css @keyframes localFadeOut",
-    ]);
-  });
-
-  it("bans --dur-press ease and raw cubic-bezier(...) outside tokens.css", () => {
-    expect(
-      findDurPressEaseOffenders(RULES),
-      "Pair var(--dur-press) with var(--ease-out) from src/styles/tokens.css instead of CSS ease",
-    ).toEqual([]);
-    expect(
-      findDurPressEaseOffenders([
-        ...parseRules(
-          "synthetic/motion.module.css",
-          `
-            .bad { transition: color var(--dur-press) ease; }
-            .badOrder { transition: background ease var(--dur-press), opacity var(--dur-press) var(--ease-out); }
-            .ok { transition: color var(--dur-press) var(--ease-out), opacity var(--dur-tooltip-out) var(--ease-exit); }
-            .okSplit { transition: color var(--dur-press) var(--ease-out), opacity 100ms ease; }
-          `,
-        ),
-        ...parseRules(
-          "src/components/design/MotionSection.module.css",
-          `.demo { transition: color var(--dur-press) ease; }`,
-        ),
-      ]),
-    ).toEqual([
-      "synthetic/motion.module.css .bad transition: color var(--dur-press) ease",
-      "synthetic/motion.module.css .badOrder transition: background ease var(--dur-press)",
-    ]);
-
-    const rawBeziers = findRawCubicBezierOffenders(RULES, RAW_CUBIC_BEZIER_ALLOWLIST);
-    expect(
-      rawBeziers.offenders,
-      "Use easing tokens from src/styles/tokens.css (--ease-out, --ease-exit, --ease-drawer, --ease-loader, --ease-activity, --ease-reveal) instead of raw cubic-bezier(...)",
-    ).toEqual([]);
-    expect(
-      rawBeziers.stale,
-      "Remove stale entries from RAW_CUBIC_BEZIER_ALLOWLIST in src/styles/cssInvariants.test.ts",
-    ).toEqual([]);
-    expect(
-      findRawCubicBezierOffenders(
-        [
-          ...parseRules(
-            "synthetic/curve.module.css",
-            `
-              .bad { transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-              .ok { transition: transform var(--dur-popover) var(--ease-out); }
-            `,
-          ),
-          ...parseRules(TOKENS, `:root { --ease-custom: cubic-bezier(0.2, 0.8, 0.2, 1); }`),
-          ...parseRules(
-            "src/components/design/MotionSection.module.css",
-            `.demo { transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }`,
-          ),
-          ...parseRules(
-            "src/components/ui/Overlay.module.css",
-            `.panel { --promote-ease: cubic-bezier(0.22, 1, 0.36, 1); }`,
-          ),
-        ],
-        new Set([
-          "src/components/ui/Overlay.module.css .panel --promote-ease",
-          "src/components/ui/Stale.module.css .gone transition",
-        ]),
-      ),
-    ).toEqual({
-      offenders: [
-        "synthetic/curve.module.css .bad transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1)",
-      ],
-      stale: ["src/components/ui/Stale.module.css .gone transition"],
-    });
-  });
-
-  it("enforces token-only font-size scale outside tokens.css and design specimens", () => {
-    const fontSizes = findNonTokenFontSizeOffenders(RULES, NON_TOKEN_FONT_SIZE_ALLOWLIST);
-    expect(
-      fontSizes.offenders,
-      "Use --text-* tokens from src/styles/tokens.css (--text-sm, --text-base, --text-title, --text-input, --text-prose-h1..h3) or inherit instead of literal font-size values",
-    ).toEqual([]);
-    expect(
-      fontSizes.stale,
-      "Remove stale entries from NON_TOKEN_FONT_SIZE_ALLOWLIST in src/styles/cssInvariants.test.ts",
-    ).toEqual([]);
-    expect(
-      findNonTokenFontSizeOffenders(
-        [
-          ...parseRules(
-            "synthetic/typeScale.module.css",
-            `
-              .badPx { font-size: 14px; }
-              .badRem { font-size: 0.875rem; }
-              .badVar { font-size: var(--custom-size); }
-              .okSm { font-size: var(--text-sm); }
-              .okInherit { font-size: inherit; }
-            `,
-          ),
-          ...parseRules("src/components/ui/Pill.module.css", `.xs { font-size: 11px; }`),
-          ...parseRules(
-            "src/components/design/FoundationsSection.module.css",
-            `.sample { font-size: 12px; }`,
-          ),
-        ],
-        new Set(["src/components/ui/Pill.module.css .xs", "src/components/ui/Stale.module.css .x"]),
-      ),
-    ).toEqual({
-      offenders: [
-        "synthetic/typeScale.module.css .badPx font-size: 14px",
-        "synthetic/typeScale.module.css .badRem font-size: 0.875rem",
-        "synthetic/typeScale.module.css .badVar font-size: var(--custom-size)",
-      ],
-      stale: ["src/components/ui/Stale.module.css .x"],
-    });
-  });
-
-  it("flags unused :root custom properties in src/styles/tokens.css", () => {
-    expect(
-      findUnusedRootTokenOffenders(RULES, { ...CSS_SOURCES, ...NON_TEST_SOURCES }),
-      "Remove unused :root custom properties from src/styles/tokens.css or reference them in src/",
-    ).toEqual([]);
-    const syntheticTokens = `
-      :root {
-        --used-css: 4px;
-        --used-internal: 8px;
-        --used-by-internal: var(--used-internal);
-        --used-js: 12px;
-        --dead-token: 16px;
-        --dead-override: 20px;
-      }
-      @media (prefers-contrast: more) {
-        :root {
-          --dead-override: 24px;
-        }
-      }
-    `;
-    expect(
-      findUnusedRootTokenOffenders(parseRules(TOKENS, syntheticTokens), {
-        [TOKENS]: syntheticTokens,
-        "synthetic/use.module.css": `.a { padding: var(--used-css); gap: var(--used-by-internal); /* var(--dead-token) */ }`,
-        "synthetic/use.ts": `export const v = style.getPropertyValue("--used-js");`,
-      }),
-    ).toEqual(["--dead-override", "--dead-token"]);
   });
 });

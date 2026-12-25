@@ -143,7 +143,6 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
 };
 
 const FS_SCAN_ALLOWLIST = new Set([
-  "src/styles/cssInvariants.test.ts",
   "src/components/settings/settingsBoundary.test.ts",
   "src/components/ui/TooltipHost.test.ts",
   "src/components/timeline/VisualDialog.test.ts",
@@ -429,7 +428,12 @@ describe("repoContracts", () => {
   const srcFiles = listDirTs(SRC, "src");
   const serverFiles = listDirTs(SERVER, "server");
   const testFiles = srcFiles.filter(isTest);
-  const shippedSrc = srcFiles.filter((file) => !isTest(file) && !file.startsWith("src/test/"));
+  const shippedSrc = srcFiles.filter(
+    (file) =>
+      !isTest(file) &&
+      !file.startsWith("src/test/") &&
+      !file.startsWith("src/styles/cssInvariants/"),
+  );
   const shippedServer = serverFiles.filter((file) => !isTest(file));
   const sources = new Map(
     [...shippedSrc, ...shippedServer].map((file) => [

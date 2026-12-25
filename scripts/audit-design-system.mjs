@@ -586,20 +586,29 @@ function analyzeNonTokenColorMix(rootDir) {
 }
 
 function analyzeCssInvariantAllowlists(rootDir) {
-  const file = "src/styles/cssInvariants.test.ts";
-  const code = fs.readFileSync(path.join(rootDir, file), "utf8");
-  const { program } = parseTsx(file, code);
+  const candidates = [
+    "src/styles/cssInvariants.test.ts",
+    ...listFiles(
+      path.join(rootDir, "src/styles/cssInvariants"),
+      "src/styles/cssInvariants",
+      (entry) => entry.endsWith(".ts"),
+    ),
+  ].filter((file) => fs.existsSync(path.join(rootDir, file)));
   const allowlists = [];
 
-  walk(program, (node) => {
-    if (node.type !== "VariableDeclarator") return;
-    if (node.id?.type !== "Identifier" || !node.id.name.endsWith("ALLOWLIST")) return;
-    if (node.init?.type !== "NewExpression" || node.init.callee?.name !== "Set") return;
-    const firstArg = node.init.arguments?.[0];
-    const count =
-      firstArg?.type === "ArrayExpression" ? (firstArg.elements ?? []).filter(Boolean).length : 0;
-    allowlists.push({ name: node.id.name, count });
-  });
+  for (const file of candidates) {
+    const code = fs.readFileSync(path.join(rootDir, file), "utf8");
+    const { program } = parseTsx(file, code);
+    walk(program, (node) => {
+      if (node.type !== "VariableDeclarator") return;
+      if (node.id?.type !== "Identifier" || !node.id.name.endsWith("ALLOWLIST")) return;
+      if (node.init?.type !== "NewExpression" || node.init.callee?.name !== "Set") return;
+      const firstArg = node.init.arguments?.[0];
+      const count =
+        firstArg?.type === "ArrayExpression" ? (firstArg.elements ?? []).filter(Boolean).length : 0;
+      allowlists.push({ name: node.id.name, count });
+    });
+  }
 
   allowlists.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   const totalEntries = allowlists.reduce((sum, item) => sum + item.count, 0);

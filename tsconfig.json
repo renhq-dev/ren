@@ -30,6 +30,8 @@
     "src/test/contracts/docsBudget.test.ts",
     "src/test/contracts/repoContracts.test.ts",
     "src/test/contracts/designSystem.test.ts",
+    "src/styles/cssInvariants.test.ts",
+    "src/styles/cssInvariants/**/*.ts",
     "src/components/settings/settingsBoundary.test.ts",
     "src/components/ui/TooltipHost.test.ts"
   ]
