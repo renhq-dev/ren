@@ -42,6 +42,57 @@ type StrictKeysMatch<MapInput, SchemaInput> =
         : false
       : false;
 
+type IsEmptyRecord<T> = string extends keyof T
+  ? [T[string]] extends [never]
+    ? true
+    : false
+  : false;
+
+type PreservesMappedFields<Actual, Expected> = unknown extends Actual
+  ? true
+  : [NonNullable<Expected>] extends [never]
+    ? true
+    : NonNullable<Expected> extends readonly (infer ExpectedItem)[]
+      ? NonNullable<Actual> extends readonly (infer ActualItem)[]
+        ? PreservesMappedFields<ActualItem, ExpectedItem>
+        : false
+      : NonNullable<Expected> extends object
+        ? IsEmptyRecord<NonNullable<Expected>> extends true
+          ? keyof KnownKeys<NonNullable<Actual>> extends never
+            ? true
+            : false
+          : NonNullable<Actual> extends object
+            ? string extends keyof NonNullable<Actual>
+              ? string extends keyof NonNullable<Expected>
+                ? PreservesMappedFields<NonNullable<Actual>[string], NonNullable<Expected>[string]>
+                : Exclude<
+                      keyof KnownKeys<NonNullable<Actual>>,
+                      keyof NonNullable<Expected>
+                    > extends never
+                  ? false extends {
+                      [
+                        K in keyof KnownKeys<NonNullable<Actual>>
+                      ]: K extends keyof NonNullable<Expected>
+                        ? PreservesMappedFields<NonNullable<Actual>[K], NonNullable<Expected>[K]>
+                        : false;
+                    }[keyof KnownKeys<NonNullable<Actual>>]
+                    ? false
+                    : true
+                  : false
+              : Exclude<keyof NonNullable<Expected>, keyof NonNullable<Actual>> extends never
+                ? Exclude<keyof NonNullable<Actual>, keyof NonNullable<Expected>> extends never
+                  ? false extends {
+                      [
+                        K in keyof NonNullable<Expected> & keyof NonNullable<Actual>
+                      ]: PreservesMappedFields<NonNullable<Actual>[K], NonNullable<Expected>[K]>;
+                    }[keyof NonNullable<Expected> & keyof NonNullable<Actual>]
+                    ? false
+                    : true
+                  : false
+                : false
+            : false
+        : true;
+
 type LooseKnownFieldsMatch<MapInput, SchemaOutput> = unknown extends SchemaOutput
   ? true
   : Exclude<keyof KnownKeys<SchemaOutput>, keyof MapInput> extends never
@@ -49,7 +100,7 @@ type LooseKnownFieldsMatch<MapInput, SchemaOutput> = unknown extends SchemaOutpu
         WireShape<MapInput>,
         keyof KnownKeys<SchemaOutput> & keyof WireShape<MapInput>
       >
-      ? true
+      ? PreservesMappedFields<SchemaOutput, MapInput>
       : false
     : false;
 
@@ -58,7 +109,7 @@ type IsCompatibleRpcInput<MapInput, Schema extends ZodType> =
     ? StrictKeysMatch<MapInput, ZodInput<Schema>> extends true
       ? IsStrictObject<ZodInput<Schema>> extends true
         ? WireShape<ZodOutput<Schema>> extends WireShape<MapInput>
-          ? true
+          ? PreservesMappedFields<ZodOutput<Schema>, MapInput>
           : false
         : LooseKnownFieldsMatch<MapInput, ZodOutput<Schema>>
       : false
@@ -109,6 +160,10 @@ type RequiredHandlerOutput<P extends RenPluginId, M extends RenPluginRpcMethod<P
   ? Output
   : never;
 
+interface RenRpcRegistrant {
+  register(server: PluginServerContext): void;
+}
+
 export interface RenRpcContract<
   P extends RenPluginId,
   M extends RenPluginRpcMethod<P>,
@@ -116,13 +171,15 @@ export interface RenRpcContract<
   OutputSchema extends ZodType = ZodType,
 > extends PluginRpcContract<InputSchema, OutputSchema> {
   readonly name: M;
-  readonly __renPlugin?: P;
+  readonly __renPlugin?: (plugin: P) => P;
 }
 
-export interface RenRpcBinding<P extends RenPluginId, M extends RenPluginRpcMethod<P>> {
-  readonly __renPlugin?: P;
-  readonly __renMethod?: M;
-  register(server: PluginServerContext): void;
+export interface RenRpcBinding<
+  P extends RenPluginId,
+  M extends RenPluginRpcMethod<P>,
+> extends RenRpcRegistrant {
+  readonly __renPlugin?: (plugin: P) => P;
+  readonly __renMethod?: (method: M) => M;
 }
 
 export function defineRenRpc<
@@ -167,7 +224,7 @@ export function handleRenRpcs<P extends RenPluginId>(
   _pluginId: P,
   handlers: { [M in RenPluginRpcMethod<P>]: RenRpcBinding<P, M> },
 ): void {
-  for (const binding of Object.values<RenRpcBinding<P, RenPluginRpcMethod<P>>>(handlers)) {
+  for (const binding of Object.values<RenRpcRegistrant>(handlers)) {
     binding.register(server);
   }
 }

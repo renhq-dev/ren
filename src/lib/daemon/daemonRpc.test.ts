@@ -108,6 +108,13 @@ describe("daemonRpc", () => {
       // @ts-expect-error renamed optional field in variable payload must fail exact input check
       void invokeRenRpc(client, "ren-pr-watch", "stop", renamedOptionalPayload);
 
+      const malformedUnionPayload: { watchId: string } | { watchId: string; prUrl: string } =
+        Math.random() > 0.5
+          ? { watchId: "pw_1" }
+          : { watchId: "pw_1", prUrl: "https://github.com/acme/app/pull/1" };
+      // @ts-expect-error union payload containing a malformed branch must fail exact input check
+      void invokeRenRpc(client, "ren-pr-watch", "stop", malformedUnionPayload);
+
       // @ts-expect-error mismatched output type on ren-skills list
       const wrongOutput: Promise<string> = invokeRenRpc(client, "ren-skills", "list", {});
 

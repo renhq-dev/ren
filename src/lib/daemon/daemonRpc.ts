@@ -8,17 +8,23 @@ import { errorText } from "../errorText";
 
 const REQUEST_FAILED = /^Request failed: /;
 
-type MatchesExactMember<Expected, ActualMember> = Expected extends unknown
-  ? ActualMember extends Expected
-    ? Exclude<keyof ActualMember, keyof Expected> extends never
-      ? ActualMember
-      : never
+type IsExactMember<Expected, ActualMember> = true extends (
+  Expected extends unknown
+    ? ActualMember extends Expected
+      ? Exclude<keyof ActualMember, keyof Expected> extends never
+        ? true
+        : false
+      : false
     : never
-  : never;
+)
+  ? true
+  : false;
 
-type ExactRpcInput<Expected, Actual> = Actual extends unknown
-  ? MatchesExactMember<Expected, Actual>
-  : never;
+type ExactRpcInput<Expected, Actual> = false extends (
+  Actual extends unknown ? IsExactMember<Expected, Actual> : never
+)
+  ? never
+  : Actual;
 
 export interface DaemonRpcClient {
   invokePluginRpc: (pluginId: string, method: string, input: unknown) => Promise<unknown>;

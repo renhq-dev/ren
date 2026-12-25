@@ -64,6 +64,16 @@ describe("typed ren daemon RPC registration", () => {
 
       defineRenRpc("ren-sidebar", {
         name: "save",
+        // @ts-expect-error loose object schema stripping nested optional fields must fail
+        input: z.looseObject({
+          rev: z.number(),
+          providerPrefs: z.record(z.string(), z.object({ modelId: z.string().optional() })),
+        }),
+        output: z.unknown(),
+      });
+
+      defineRenRpc("ren-sidebar", {
+        name: "save",
         // @ts-expect-error loose object schema declaring an unmapped field must fail
         input: z.looseObject({ rev: z.number(), unknownField: z.string().optional() }),
         output: z.unknown(),
@@ -78,6 +88,22 @@ describe("typed ren daemon RPC registration", () => {
 
       // @ts-expect-error union plugin handler must satisfy every plugin member output contract
       renRpc(sharedSaveContract, () => ({ saved: true, state: {} as never }));
+
+      const credentialsSaveContract = defineRenRpc("ren-credentials", {
+        name: "save",
+        input: z.object({ harness: z.enum(["antigravity", "claude"]), apiKey: z.string() }),
+        output: z.unknown(),
+      });
+
+      handleRenRpcs(server, sharedPluginId, {
+        // @ts-expect-error union registration must reject a single-plugin binding
+        save: renRpc(credentialsSaveContract, () => ({
+          hasKey: true,
+          hint: null,
+          mode: "subscription",
+          keySince: null,
+        })),
+      });
 
       defineRenRpc("ren-skills", {
         name: "read",
