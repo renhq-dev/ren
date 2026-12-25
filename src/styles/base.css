@@ -140,7 +140,7 @@ input[type="search"]::-webkit-search-cancel-button {
   ::highlight(ren-search-active) {
     background-color: Highlight;
     color: HighlightText;
-    text-decoration: underline;
+    text-decoration: underline dashed;
     text-decoration-thickness: 2px;
   }
 }
