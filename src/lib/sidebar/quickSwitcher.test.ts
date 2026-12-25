@@ -320,6 +320,41 @@ describe("quickSwitcher", () => {
       "terminal:term-alpha-1": "term-al",
       "terminal:term-beta-2": "term-be",
     });
+
+    const repeatedSuffixes = build({
+      agents: [
+        makeThread("1111aaaa-0000-4000-8000-000000000001", { title: "Matrix", workspaceId: "m1" }),
+        makeThread("2222bbbb-0000-4000-8000-000000000002", { title: "Matrix", workspaceId: "m2" }),
+        makeThread("3333cccc-0000-4000-8000-000000000003", { title: "Matrix", workspaceId: "m3" }),
+        makeThread("4444dddd-0000-4000-8000-000000000004", { title: "Matrix", workspaceId: "m4" }),
+        makeThread("5555eeee-0000-4000-8000-000000000005", { title: "Slash", workspaceId: "s1" }),
+        makeThread("6666ffff-0000-4000-8000-000000000006", { title: "Slash", workspaceId: "s2" }),
+      ],
+      workspaces: [
+        makeLocation("m1", { branch: "feature/design-system-contrast-buttons" }),
+        makeLocation("m2", { branch: "feature/design-system-contrast-tables" }),
+        makeLocation("m3", { branch: "feature/design-system-spacing-buttons" }),
+        makeLocation("m4", { branch: "feature/design-system-spacing-tables" }),
+        makeLocation("s1", { branch: "feature/design-system-contrast-buttons" }),
+        makeLocation("s2", { branch: "feature/design-system-contrast/buttons" }),
+      ],
+    });
+    const repeatedMap = (query: string) =>
+      Object.fromEntries(
+        searchQuickSwitcher(repeatedSuffixes, query)
+          .flatMap((g) => g.items)
+          .map((i) => [i.key, i.compactDetail ?? null]),
+      );
+    expect(repeatedMap("matrix")).toEqual({
+      "thread:1111aaaa-0000-4000-8000-000000000001": "1111aaaa-0000",
+      "thread:2222bbbb-0000-4000-8000-000000000002": "2222bbbb-0000",
+      "thread:3333cccc-0000-4000-8000-000000000003": "3333cccc-0000",
+      "thread:4444dddd-0000-4000-8000-000000000004": "4444dddd-0000",
+    });
+    expect(repeatedMap("slash")).toEqual({
+      "thread:5555eeee-0000-4000-8000-000000000005": "5555eeee-0000",
+      "thread:6666ffff-0000-4000-8000-000000000006": "6666ffff-0000",
+    });
   });
 
   it("ranks match tiers, requires all words, breaks ties deterministically, and caps empty suggestions", () => {

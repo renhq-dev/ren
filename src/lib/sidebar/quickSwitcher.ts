@@ -502,7 +502,10 @@ function commonPrefixLength(a: string, b: string): number {
   return i;
 }
 
-function compactSharedPrefixes(values: Map<string, string>): Map<string, string> {
+function compactSharedPrefixes(
+  values: Map<string, string>,
+  fallbackIds?: ReadonlyMap<string, string>,
+): Map<string, string> {
   const entries = [...values.entries()];
   const out = new Map<string, string>();
   for (const [key, value] of entries) {
@@ -543,7 +546,9 @@ function compactSharedPrefixes(values: Map<string, string>): Map<string, string>
     seen.set(norm, (seen.get(norm) ?? 0) + 1);
   }
   for (const [key, val] of out) {
-    if ((seen.get(val.trim().toLowerCase()) ?? 0) > 1) out.set(key, values.get(key)!);
+    if ((seen.get(val.trim().toLowerCase()) ?? 0) > 1) {
+      out.set(key, fallbackIds?.get(key) ?? values.get(key)!);
+    }
   }
   return out;
 }
@@ -596,7 +601,12 @@ function resolveThreadCompactDetails(
     const chosen = unique ? val : (shortIds.get(item.threadId) ?? val);
     if (chosen) raw.set(item.key, chosen);
   }
-  return compactSharedPrefixes(raw);
+  const fallbackByKey = new Map<string, string>();
+  for (const item of items) {
+    const id = shortIds.get(item.threadId);
+    if (id) fallbackByKey.set(item.key, id);
+  }
+  return compactSharedPrefixes(raw, fallbackByKey);
 }
 
 function resolveGenericCompactDetails(items: readonly QuickSwitcherItem[]): Map<string, string> {
@@ -619,7 +629,15 @@ function resolveGenericCompactDetails(items: readonly QuickSwitcherItem[]): Map<
       if (id) raw.set(item.key, id);
     }
   }
-  return compactSharedPrefixes(raw);
+  const fallbackByKey = new Map<string, string>();
+  if (terminalIds) {
+    for (const item of items) {
+      if (item.kind !== "terminal") continue;
+      const id = terminalIds.get(item.terminalId);
+      if (id) fallbackByKey.set(item.key, id);
+    }
+  }
+  return compactSharedPrefixes(raw, fallbackByKey);
 }
 
 function disambiguateVisibleForPhone(groups: QuickSwitcherGroup[]): QuickSwitcherGroup[] {
