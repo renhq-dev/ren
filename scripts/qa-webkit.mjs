@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs as parseFlags } from "node:util";
 import { webkit } from "playwright-core";
+import { formatQaScenarioList, getQaScenario, QA_SCENARIO_NAMES } from "./qa-scenarios/index.ts";
 import { cliArgs, parseChoice, readSandboxOptions, SANDBOX_OPTIONS } from "./sandbox/args.ts";
 
 const require = createRequire(import.meta.url);
@@ -79,6 +80,7 @@ export function parseArgs(argv) {
       axe: { type: "boolean", default: false },
       "wait-ms": { type: "string", default: "400" },
       script: { type: "string", default: "" },
+      scenario: { type: "string" },
       "full-page": { type: "boolean", default: false },
     },
   });
@@ -87,6 +89,7 @@ export function parseArgs(argv) {
     .map((name) => name.trim())
     .filter(Boolean);
   if (!names.length) throw new Error("qa-webkit: --viewports must list at least one preset");
+  const scenarioArg = values.scenario;
   const opts = {
     ...readSandboxOptions(values),
     url: values.url,
@@ -100,6 +103,7 @@ export function parseArgs(argv) {
     axe: values.axe,
     waitMs: Number(values["wait-ms"]),
     script: values.script,
+    ...(scenarioArg !== undefined ? { scenario: scenarioArg.trim() } : {}),
     fullPage: values["full-page"],
   };
   if (!Number.isInteger(opts.waitMs) || opts.waitMs < 0) {
@@ -107,11 +111,32 @@ export function parseArgs(argv) {
       `qa-webkit: --wait-ms must be a non-negative integer, got "${values["wait-ms"]}"`,
     );
   }
+  if (opts.scenario !== undefined) {
+    if (opts.url) {
+      throw new Error("qa-webkit: --scenario and --url are mutually exclusive");
+    }
+    if (opts.script) {
+      throw new Error("qa-webkit: --scenario and --script are mutually exclusive");
+    }
+    if (!opts.scenario) {
+      throw new Error(
+        `qa-webkit: --scenario requires a scenario name (available: ${QA_SCENARIO_NAMES.join(", ")})`,
+      );
+    }
+    if (opts.scenario === "list") return opts;
+    const scenario = getQaScenario(opts.scenario);
+    if (!scenario) {
+      throw new Error(
+        `qa-webkit: unknown --scenario "${opts.scenario}" (available: ${QA_SCENARIO_NAMES.join(", ")})`,
+      );
+    }
+    opts.preset = opts.preset ?? scenario.preset;
+  }
   if (opts.url && opts.preset) {
     throw new Error("qa-webkit: --url and --preset are mutually exclusive");
   }
   if (!opts.url && !opts.preset) {
-    throw new Error("qa-webkit: --url or --preset is required");
+    throw new Error("qa-webkit: --url or --preset is required (or pass --scenario <name>)");
   }
   if (
     !opts.preset &&
@@ -190,11 +215,16 @@ async function failHostProbe(page) {
 
 async function run() {
   const opts = parseArgs(process.argv.slice(2));
+  if (opts.scenario === "list") {
+    console.log(formatQaScenarioList());
+    return;
+  }
   const outDir = opts.out
     ? path.resolve(opts.out)
     : mkdtempSync(path.join(tmpdir(), "ren-webkit-qa-"));
   mkdirSync(outDir, { recursive: true });
-  const hook = opts.script ? await loadHook(opts.script) : null;
+  const scenario = opts.scenario ? getQaScenario(opts.scenario) : null;
+  const hook = scenario ? scenario.run : opts.script ? await loadHook(opts.script) : null;
   const axeSource = opts.axe ? readFileSync(require.resolve("axe-core/axe.min.js"), "utf8") : null;
 
   let sandbox = null;
@@ -217,6 +247,7 @@ async function run() {
     const targetOrigin = new URL(targetUrl).origin;
     summary = {
       url: targetUrl,
+      ...(scenario ? { scenario: scenario.name } : {}),
       ...(sandbox ? { preset: sandbox.manifest.preset, sandbox: sandbox.manifest } : {}),
       out: outDir,
       viewports: opts.viewports,
@@ -310,7 +341,8 @@ async function run() {
           }
         }
 
-        const shotPath = path.join(outDir, `${name}.png`);
+        const shotName = scenario ? `${scenario.name}-${name}.png` : `${name}.png`;
+        const shotPath = path.join(outDir, shotName);
         await page.screenshot({ path: shotPath, fullPage: opts.fullPage });
         summary.shots.push({
           viewport: name,

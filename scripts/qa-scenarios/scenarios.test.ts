@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { PRESET_NAMES } from "../sandbox/types.ts";
+import { formatQaScenarioList, getQaScenario, QA_SCENARIO_NAMES, QA_SCENARIOS } from "./index.ts";
+
+describe("qa-scenarios registry", () => {
+  it("registers valid, unique kebab-case scenarios backed by known sandbox presets", () => {
+    expect(QA_SCENARIOS.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(QA_SCENARIO_NAMES).size).toBe(QA_SCENARIOS.length);
+
+    const validPresets = new Set<string>(PRESET_NAMES);
+    for (const scenario of QA_SCENARIOS) {
+      expect(scenario.name).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+      expect(scenario.name).not.toBe("list");
+      expect(scenario.description.trim().length).toBeGreaterThan(0);
+      expect(validPresets.has(scenario.preset), scenario.name).toBe(true);
+      expect(typeof scenario.run).toBe("function");
+      expect(getQaScenario(scenario.name)).toBe(scenario);
+    }
+  });
+
+  it("includes the core named scenarios and returns undefined for unknown names", () => {
+    expect(QA_SCENARIO_NAMES).toEqual(
+      expect.arrayContaining([
+        "multi-host-provenance",
+        "host-settings-isolation",
+        "sidebar-and-keyboard-flow",
+      ]),
+    );
+    expect(getQaScenario("missing-scenario")).toBeUndefined();
+  });
+
+  it("formats a readable list containing every registered scenario and its default preset", () => {
+    const output = formatQaScenarioList();
+    for (const scenario of QA_SCENARIOS) {
+      expect(output).toContain(scenario.name);
+      expect(output).toContain(`[preset: ${scenario.preset}]`);
+      expect(output).toContain(scenario.description);
+    }
+  });
+});

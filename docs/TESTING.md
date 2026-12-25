@@ -9,10 +9,12 @@ Uses `playwright-core` with the cached macOS WebKit binary in `~/Library/Caches/
 ```sh
 pnpm run qa:webkit -- --preset default --viewports desktop,ipad,phone --axe --out /tmp/ren-qa
 pnpm run qa:webkit -- --preset stress --thread heavy --viewports desktop,narrow --out /tmp/ren-qa
+pnpm run qa:webkit -- --scenario multi-host-provenance --built --axe --out /tmp/ren-qa-scenarios
 pnpm run qa:webkit -- --url 'http://127.0.0.1:5181/?design' --out /tmp/ren-qa --viewports desktop,ipad,phone --axe
 ```
 
-- **Flags:** `--url <http/https>` or `--preset <name>` (mutually exclusive), `--thread <alias>` / `--path <suffix>` / `--entry <name>` / `--built` / `--state` / `--tailscale` / `--server-mode` (with `--preset`), `--out <dir>`, `--viewports <list>` (default `desktop,phone`), `--axe`, `--wait-ms <ms>` (default `400`), `--script <path>`, `--full-page`.
+- **Flags:** `--url <http/https>`, `--preset <name>`, or `--scenario <name>` (`--scenario` auto-selects its sandbox preset unless `--preset` overrides it, rejects `--url` and `--script`, and lists scenarios on `--scenario list`), `--thread <alias>` / `--path <suffix>` / `--entry <name>` / `--built` / `--state` / `--tailscale` / `--server-mode` (with `--preset` or `--scenario`), `--out <dir>`, `--viewports <list>` (default `desktop,phone`), `--axe`, `--wait-ms <ms>` (default `400`), `--script <path>`, `--full-page`.
+- **Named scenarios (`--scenario`):** Checked-in deterministic flows in `scripts/qa-scenarios/`: `multi-host-provenance` (`multi-host`), `host-settings-isolation` (`multi-host`), and `sidebar-and-keyboard-flow` (`default`). Run `--scenario list` to print descriptions.
 - **Single-session captures:** After `pnpm run verify` (or `pnpm run build`), pass `--built` and capture all needed viewports and states in one `qa:webkit --built --script ...` or `qa:sandbox --built` session instead of restarting Vite or the sandbox per screenshot.
 - **Hook (`--script`):** ESM module exporting a default or `run` async function receiving `{ page, viewport, name, sandbox }` (`sandbox` holds the seeded manifest under `--preset`) to drive real interactions before `--axe` and capture.
 - Inspect the generated 2×/3× PNGs before reporting UI changes done.

@@ -109,4 +109,34 @@ describe("ThreadTitleMenu", () => {
     await frame();
     expect(document.querySelector('[role="group"][aria-label="Subagent trail"]')).toBeNull();
   });
+
+  it("separates the host badge from the title text so visible text matches aria-label", () => {
+    const actions = {
+      isConnected: () => true,
+      powerState: () => null,
+      registerPowerMenu: () => () => {},
+    } as unknown as ThreadActionHandlers;
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(
+      () => (
+        <ThreadTitleMenu
+          thread={{ id: "r1", status: "idle", title: "Buildbox queue jitter fix" } as RenAgent}
+          isSubagent={false}
+          hostLabel="buildbox"
+          sidebarState={DEFAULT_SIDEBAR_STATE}
+          actions={actions}
+          onFindInThread={vi.fn()}
+          open={false}
+          onOpenChange={vi.fn()}
+        />
+      ),
+      host,
+    );
+
+    const trigger = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for Buildbox queue jitter fix, buildbox"]',
+    )!;
+    expect(trigger.textContent).toBe("Buildbox queue jitter fix buildbox");
+  });
 });

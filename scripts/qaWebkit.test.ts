@@ -144,6 +144,53 @@ describe("qa-webkit parseArgs", () => {
       /Unknown option/,
     );
   });
+
+  it("parses --scenario, auto-selects its default preset, allows preset override, and supports list", () => {
+    expect(parseArgs(["--scenario", "multi-host-provenance", "--built", "--axe"])).toEqual({
+      url: "",
+      preset: "multi-host",
+      scenario: "multi-host-provenance",
+      thread: "",
+      path: "",
+      built: true,
+      out: "",
+      viewports: ["desktop", "phone"],
+      axe: true,
+      waitMs: 400,
+      script: "",
+      fullPage: false,
+    });
+
+    expect(
+      parseArgs(["--scenario", "sidebar-and-keyboard-flow", "--preset", "stress"]),
+    ).toMatchObject({
+      scenario: "sidebar-and-keyboard-flow",
+      preset: "stress",
+    });
+
+    expect(parseArgs(["--scenario", "list"])).toMatchObject({
+      scenario: "list",
+    });
+  });
+
+  it("rejects unknown, empty, or conflicting --scenario combinations", () => {
+    expect(() => parseArgs(["--scenario", "nonexistent"])).toThrow(
+      /unknown --scenario "nonexistent".*multi-host-provenance/,
+    );
+    expect(() => parseArgs(["--scenario", "   "])).toThrow(/--scenario requires a scenario name/);
+    expect(() =>
+      parseArgs(["--scenario", "multi-host-provenance", "--url", "http://127.0.0.1:5181"]),
+    ).toThrow(/--scenario and --url are mutually exclusive/);
+    expect(() =>
+      parseArgs(["--scenario", "multi-host-provenance", "--script", "hook.mjs"]),
+    ).toThrow(/--scenario and --script are mutually exclusive/);
+    expect(() => parseArgs(["--scenario", "list", "--url", "http://127.0.0.1:5181"])).toThrow(
+      /--scenario and --url are mutually exclusive/,
+    );
+    expect(() => parseArgs(["--scenario", "list", "--script", "hook.mjs"])).toThrow(
+      /--scenario and --script are mutually exclusive/,
+    );
+  });
 });
 
 describe("qa-webkit resolvePresetTargetUrl", () => {

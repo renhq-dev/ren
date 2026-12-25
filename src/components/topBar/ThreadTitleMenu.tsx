@@ -74,7 +74,12 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
             )}
           </Show>
           <Show when={props.hostLabel}>
-            {(host) => <AccountTag label={host()} class={styles.hostTag} />}
+            {(host) => (
+              <>
+                {" "}
+                <AccountTag label={host()} class={styles.hostTag} />
+              </>
+            )}
           </Show>
           <Show when={props.interactive !== false}>
             <DisclosureChevron down open={props.open} class={styles.chevron} />
