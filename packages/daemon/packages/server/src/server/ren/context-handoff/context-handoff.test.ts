@@ -442,6 +442,7 @@ describe("compactHandoffWithTargetModel", () => {
       },
     });
 
+    const warn = vi.fn();
     const brief = await compactHandoffWithTargetModel({
       targetClient: client,
       targetConfig: { provider: "opencode", cwd: "/tmp/repo" },
@@ -452,6 +453,7 @@ describe("compactHandoffWithTargetModel", () => {
       toProvider: "opencode",
       timeoutMs: 500,
       teardownTimeoutMs: 50,
+      onWarn: warn,
     });
 
     expect(brief).toBeNull();
@@ -461,9 +463,13 @@ describe("compactHandoffWithTargetModel", () => {
     });
     expect(interrupted).toBe(true);
     expect(closed).toBe(true);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ toolViolation: true, timedOut: false }),
+      expect.any(String),
+    );
   });
 
-  it("overrides configured Claude tool approvals with deny-all lockdown and compacts arbitrary harnesses under generic guards", async () => {
+  it("overrides configured Claude tool approvals with deny-all lockdown, skips tool-capable unverified harnesses, and compacts non-tool harnesses generically", async () => {
     let seenClaudeConfig: AgentSessionConfig | undefined;
     const claudeClient = createFakeClient({
       onCreate(config) {
@@ -499,40 +505,62 @@ describe("compactHandoffWithTargetModel", () => {
       },
     });
 
-    let seenAgyConfig: AgentSessionConfig | undefined;
+    const agyCreateSpy = vi.fn();
     const agyClient = createFakeClient({
       onCreate(config) {
-        seenAgyConfig = config;
-        return {
-          async run() {
-            return { sessionId: "agy-1", finalText: "Antigravity brief", timeline: [] };
-          },
-        };
+        agyCreateSpy(config);
+        return {};
       },
     });
     const agyBrief = await compactHandoffWithTargetModel({
       targetClient: agyClient,
-      targetConfig: {
-        provider: "antigravity",
-        cwd: "/tmp/repo",
-        modeId: "bypass",
-        providerOptions: { yolo: true },
-      },
+      targetConfig: { provider: "antigravity", cwd: "/tmp/repo" },
       baseProvider: "antigravity",
       transcript: "[seq 1] text",
       nextGoal: "next",
       fromProvider: "claude",
       toProvider: "antigravity",
     });
-    expect(agyBrief).toBe("Antigravity brief");
-    expect(seenAgyConfig?.internal).toBe(true);
-    expect(seenAgyConfig?.modeId).toBeUndefined();
-    expect(seenAgyConfig?.providerOptions).toBeUndefined();
-    expect(seenAgyConfig?.cwd).toContain("ren-compact-");
-    expect(seenAgyConfig?.toolPolicy).toMatchObject({ unmatched: "deny", preapproved: [] });
+    expect(agyBrief).toBeNull();
+    expect(agyCreateSpy).not.toHaveBeenCalled();
+
+    let seenCustomConfig: AgentSessionConfig | undefined;
+    const noToolClient: AgentClient = {
+      ...createFakeClient({
+        onCreate(config) {
+          seenCustomConfig = config;
+          return {
+            async run() {
+              return { sessionId: "custom-1", finalText: "Custom brief", timeline: [] };
+            },
+          };
+        },
+      }),
+      capabilities: { ...BASE_CAPABILITIES, supportsToolInvocations: false },
+    };
+    const customBrief = await compactHandoffWithTargetModel({
+      targetClient: noToolClient,
+      targetConfig: {
+        provider: "custom-text-harness",
+        cwd: "/tmp/repo",
+        modeId: "bypass",
+        providerOptions: { yolo: true },
+      },
+      baseProvider: "custom-text-harness",
+      transcript: "[seq 1] text",
+      nextGoal: "next",
+      fromProvider: "claude",
+      toProvider: "custom-text-harness",
+    });
+    expect(customBrief).toBe("Custom brief");
+    expect(seenCustomConfig?.internal).toBe(true);
+    expect(seenCustomConfig?.modeId).toBeUndefined();
+    expect(seenCustomConfig?.providerOptions).toBeUndefined();
+    expect(seenCustomConfig?.cwd).toContain("ren-compact-");
+    expect(seenCustomConfig?.toolPolicy).toMatchObject({ unmatched: "deny", preapproved: [] });
   });
 
-  it("enforces ask mode + internal on omp, compacts pi with tool-abort safety, and avoids starting run when deadline expires during createSession", async () => {
+  it("enforces ask mode + internal on omp, skips compaction for pi, and avoids starting run when deadline expires during createSession", async () => {
     let seenOmpConfig: AgentSessionConfig | undefined;
     const ompClient = createFakeClient({
       onCreate(config) {
@@ -557,29 +585,11 @@ describe("compactHandoffWithTargetModel", () => {
     expect(seenOmpConfig?.modeId).toBe("ask");
     expect(seenOmpConfig?.internal).toBe(true);
 
-    let piInterrupted = false;
+    const piCreateSpy = vi.fn();
     const piClient = createFakeClient({
-      onCreate() {
-        return {
-          async run(_prompt, session) {
-            (session as AgentSession & { emit?: (e: AgentStreamEvent) => void }).emit?.({
-              type: "timeline",
-              provider: "pi",
-              item: {
-                type: "tool_call",
-                callId: "call-pi-1",
-                name: "shell",
-                status: "running",
-                error: null,
-                detail: { type: "shell", command: "ls" },
-              },
-            });
-            return new Promise<AgentRunResult>(() => {});
-          },
-          onInterrupt() {
-            piInterrupted = true;
-          },
-        };
+      onCreate(config) {
+        piCreateSpy(config);
+        return {};
       },
     });
     const piBrief = await compactHandoffWithTargetModel({
@@ -590,11 +600,9 @@ describe("compactHandoffWithTargetModel", () => {
       nextGoal: "next",
       fromProvider: "claude",
       toProvider: "pi",
-      timeoutMs: 500,
-      teardownTimeoutMs: 50,
     });
     expect(piBrief).toBeNull();
-    expect(piInterrupted).toBe(true);
+    expect(piCreateSpy).not.toHaveBeenCalled();
 
     let runInvoked = false;
     const slowCreateClient: AgentClient = {

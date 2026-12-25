@@ -56,10 +56,9 @@ export function resolveCompactionThinkingOption(
   return "low";
 }
 
-function buildProviderLockdownConfig(baseProvider: string): {
-  modeId?: string;
-  providerOptions?: ProviderOptions;
-} {
+function buildProviderLockdownConfig(
+  baseProvider: string,
+): { modeId?: string; providerOptions?: ProviderOptions } | null {
   switch (baseProvider) {
     case "codex":
       return {
@@ -97,7 +96,7 @@ function buildProviderLockdownConfig(baseProvider: string): {
         modeId: "ask",
       };
     default:
-      return {};
+      return null;
   }
 }
 
@@ -190,7 +189,12 @@ export async function compactHandoffWithTargetModel(
   input: CompactHandoffRunnerInput,
 ): Promise<string | null> {
   const baseProvider = input.baseProvider ?? input.targetConfig.provider;
-  const lockdown = buildProviderLockdownConfig(baseProvider);
+  const lockdown =
+    buildProviderLockdownConfig(baseProvider) ??
+    (input.targetClient.capabilities.supportsToolInvocations ? null : {});
+  if (lockdown === null) {
+    return null;
+  }
 
   const timeoutMs = input.timeoutMs ?? DEFAULT_COMPACTION_TIMEOUT_MS;
   const teardownTimeoutMs = input.teardownTimeoutMs ?? DEFAULT_COMPACTION_TEARDOWN_TIMEOUT_MS;

@@ -13,7 +13,9 @@ export async function writePrivateAtomic(
   const tmp = `${file}.${process.pid}.${Date.now()}.${randomBytes(4).toString("hex")}.tmp`;
   try {
     await writeFile(tmp, data, { mode });
-    if (process.platform !== "win32") await chmod(tmp, mode).catch(() => undefined);
+    if (process.platform !== "win32" && (mode & 0o077) === 0) {
+      await chmod(tmp, mode).catch(() => undefined);
+    }
     await rename(tmp, file);
   } catch (err) {
     await rm(tmp, { force: true }).catch(() => undefined);
