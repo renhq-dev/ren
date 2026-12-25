@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import ArrowDownWideNarrow from "lucide-solid/icons/arrow-down-wide-narrow";
 import Check from "lucide-solid/icons/check";
 import Ellipsis from "lucide-solid/icons/ellipsis";
@@ -20,7 +20,13 @@ import type { DiffOrderMode } from "../../lib/git/diffOrder";
 import type { DiffLayoutMode } from "../../lib/git/fileTree";
 import { resolveHarnessBrand } from "../../lib/harnesses/models";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
-import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import {
+  blockRepeatedEnter,
+  isImeKeyEvent,
+  isKeyboardActivation,
+} from "../../lib/interaction/keyGuards";
+import { announcePolite } from "../../lib/interaction/liveAnnouncement";
+import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
 import { placeClippedMenu, placeMenu } from "../../lib/interaction/placement";
 import {
   attachRovingTabIndex,
@@ -159,25 +165,21 @@ const SPECIMEN_TREE_FILES: readonly FileTreeFileDisplay[] = [
   { path: "docs/DESIGN_SYSTEM.md", additions: 42, deletions: 5, tag: null },
 ];
 
+const VIEW_MENU_INITIAL_FOCUS: readonly string[] = [
+  '[role="menuitemradio"][aria-checked="true"]',
+  MENU_ITEMS,
+];
+
 function RovingMenuBody(props: {
   items: readonly { label: string; icon: typeof Palette }[];
   onPick: (label: string, byKeyboard: boolean) => void;
 }) {
-  let listEl: HTMLDivElement | undefined;
   const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   const onPick = createMemo(() => props.onPick);
-
-  onMount(() => {
-    const raf = requestAnimationFrame(() => {
-      listEl?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
-    });
-    onCleanup(() => cancelAnimationFrame(raf));
-  });
 
   return (
     <div
       ref={(el) => {
-        listEl = el;
         attachMenuGlide(el);
         attachRovingTabIndex(el, { items: MENU_ITEMS });
       }}
@@ -212,22 +214,13 @@ function LocalViewMenu(props: {
   onSelectLayout: (mode: DiffLayoutMode, byKeyboard: boolean) => void;
   onSelectOrder: (mode: DiffOrderMode, byKeyboard: boolean) => void;
 }) {
-  let listEl: HTMLDivElement | undefined;
   const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   const onSelectLayout = createMemo(() => props.onSelectLayout);
   const onSelectOrder = createMemo(() => props.onSelectOrder);
 
-  onMount(() => {
-    const raf = requestAnimationFrame(() => {
-      listEl?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
-    });
-    onCleanup(() => cancelAnimationFrame(raf));
-  });
-
   return (
     <div
       ref={(el) => {
-        listEl = el;
         attachScrollFade(el);
         attachMenuGlide(el);
         attachRovingTabIndex(el, { items: MENU_ITEMS });
@@ -336,6 +329,11 @@ function FileTreeSpecimen() {
     });
   };
 
+  const viewInitialFocus = createMemo(() =>
+    viewByKeyboard() ? VIEW_MENU_INITIAL_FOCUS : undefined,
+  );
+  const viewMotion = createMemo(() => (viewByKeyboard() ? "none" : undefined));
+
   return (
     <div class={`${s.panel} ${styles.treePanel}`} data-file-tree-specimen="">
       <div class={split.railHeader}>
@@ -432,8 +430,9 @@ function FileTreeSpecimen() {
         place={placeClippedMenu}
         role="menu"
         aria-label="View files"
-        motion={viewByKeyboard() ? "none" : undefined}
+        motion={viewMotion()}
         byKeyboard={viewByKeyboard()}
+        initialFocus={viewInitialFocus()}
         instantOpen
         onClose={() => setViewOpen(false)}
         class={styles.menu}
@@ -446,13 +445,13 @@ function FileTreeSpecimen() {
               if (byKbd) ignoreHeldKey("Enter");
               setLayout(next);
               setViewOpen(false);
-              viewBtn?.focus({ preventScroll: true });
+              if (byKbd) viewBtn?.focus({ preventScroll: true });
             }}
             onSelectOrder={(next, byKbd) => {
               if (byKbd) ignoreHeldKey("Enter");
               setOrder(next);
               setViewOpen(false);
-              viewBtn?.focus({ preventScroll: true });
+              if (byKbd) viewBtn?.focus({ preventScroll: true });
             }}
           />
         )}
@@ -645,18 +644,83 @@ const MENTION_CANDIDATES: MentionCandidate[] = [
 function MentionDemo() {
   const [open, setOpen] = createSignal(false);
   const [index, setIndex] = createSignal(0);
+  const [selectionSource, setSelectionSource] = createSignal<"keyboard" | "pointer">("keyboard");
+  const [picked, setPicked] = createSignal<string | null>(null);
   let trigger!: HTMLButtonElement;
+
+  const openAt = (nextIndex: number) => {
+    setIndex(nextIndex);
+    setSelectionSource("keyboard");
+    setOpen(true);
+    const active = MENTION_CANDIDATES[nextIndex];
+    if (active) {
+      announcePolite(`${MENTION_CANDIDATES.length} thread suggestions. ${active.title}`);
+    }
+  };
+
+  const selectCandidate = (item: MentionCandidate) => {
+    setPicked(item.title);
+    setOpen(false);
+    announcePolite(`Selected ${item.title}`);
+  };
+
+  const onTriggerKeyDown = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || isImeKeyEvent(e)) return;
+    if (!open()) {
+      if (blockRepeatedEnter(e)) return;
+      if (
+        !e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.shiftKey &&
+        (e.key === "ArrowDown" || e.key === "ArrowUp")
+      ) {
+        e.preventDefault();
+        openAt(e.key === "ArrowUp" ? MENTION_CANDIDATES.length - 1 : 0);
+      }
+      return;
+    }
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const delta = e.key === "ArrowDown" ? 1 : -1;
+      const next = (index() + delta + MENTION_CANDIDATES.length) % MENTION_CANDIDATES.length;
+      setIndex(next);
+      setSelectionSource("keyboard");
+      const active = MENTION_CANDIDATES[next];
+      if (active) announcePolite(active.title);
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (e.repeat) return;
+      ignoreHeldKey("Enter");
+      const active = MENTION_CANDIDATES[index()];
+      if (active) selectCandidate(active);
+    }
+  };
+
   return (
     <>
       <Button
         ref={(el) => (trigger = el)}
         variant="secondary"
         size="md"
+        aria-haspopup="listbox"
         aria-expanded={open()}
-        onClick={() => setOpen((v) => !v)}
+        onKeyDown={onTriggerKeyDown}
+        onClick={(e) => {
+          if (open()) {
+            setOpen(false);
+            return;
+          }
+          if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
+          openAt(0);
+        }}
       >
         Open mention picker
       </Button>
+      <Show when={picked()}>{(title) => <Caption>{`Mentioned: @${title()}`}</Caption>}</Show>
       <MentionPopover
         open={open()}
         anchor={() => ({ element: trigger, rect: () => trigger.getBoundingClientRect() })}
@@ -664,10 +728,13 @@ function MentionDemo() {
         items={MENTION_CANDIDATES}
         query=""
         selectedIndex={index()}
-        selectionSource="keyboard"
+        selectionSource={selectionSource()}
         currentThreadId={MENTION_CANDIDATES[0].id}
-        onHoverIndex={setIndex}
-        onSelect={() => setOpen(false)}
+        onHoverIndex={(next) => {
+          setSelectionSource("pointer");
+          setIndex(next);
+        }}
+        onSelect={selectCandidate}
       />
     </>
   );
@@ -1012,9 +1079,15 @@ export function OverlaysSection() {
   });
   const [menuAnchor, setMenuAnchor] = createSignal<HTMLElement | null>(null);
   const [menuByKeyboard, setMenuByKeyboard] = createSignal(false);
+  const menuInitialFocus = createMemo(() => (menuByKeyboard() ? MENU_ITEM_FIRST : undefined));
+  const menuMotion = createMemo(() => (menuByKeyboard() ? "none" : undefined));
   const [lastMenuPick, setLastMenuPick] = createSignal<string | null>(null);
   const [dialogMenuAnchor, setDialogMenuAnchor] = createSignal<HTMLElement | null>(null);
   const [dialogMenuByKeyboard, setDialogMenuByKeyboard] = createSignal(false);
+  const dialogMenuInitialFocus = createMemo(() =>
+    dialogMenuByKeyboard() ? MENU_ITEM_FIRST : undefined,
+  );
+  const dialogMenuMotion = createMemo(() => (dialogMenuByKeyboard() ? "none" : undefined));
   const [dialog, setDialog] = createSignal<"modal" | "sheet" | null>(null);
   const [kind, setKind] = createSignal<"modal" | "sheet">("modal");
   const isSheet = () => kind() === "sheet" || phone();
@@ -1442,7 +1515,8 @@ export function OverlaysSection() {
           place={placeMenu}
           instantOpen
           byKeyboard={menuByKeyboard()}
-          motion={menuByKeyboard() ? "none" : undefined}
+          initialFocus={menuInitialFocus()}
+          motion={menuMotion()}
           onClose={() => setMenuAnchor(null)}
           class={styles.menu}
           role="menu"
@@ -1527,7 +1601,8 @@ export function OverlaysSection() {
                 portal="dialog"
                 instantOpen
                 byKeyboard={dialogMenuByKeyboard()}
-                motion={dialogMenuByKeyboard() ? "none" : undefined}
+                initialFocus={dialogMenuInitialFocus()}
+                motion={dialogMenuMotion()}
                 onClose={() => setDialogMenuAnchor(null)}
                 class={styles.menu}
                 role="menu"

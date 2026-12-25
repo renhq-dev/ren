@@ -3,6 +3,8 @@ import Plus from "lucide-solid/icons/plus";
 import Shuffle from "lucide-solid/icons/shuffle";
 import Sparkles from "lucide-solid/icons/sparkles";
 import { speedRate, type WorkbenchSpeedId } from "./workbenchUrl";
+import { isDisabled } from "../../lib/interaction/disabled";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { createTabIndicator, measureIndicator, resolveTabKey } from "../../lib/interaction/tabs";
 import { captureRects, playFlip, type FlipHandle } from "../../lib/motion/flip";
 import { rubberband } from "../../lib/motion/gestures";
@@ -660,7 +662,8 @@ function TabsClipPathProbe() {
   const enabledTabs = CLIP_TABS.map(() => true);
 
   const onRailKeyDown = (e: KeyboardEvent, buttons: Map<ClipTabId, HTMLButtonElement>) => {
-    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.defaultPrevented || isImeKeyEvent(e) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+      return;
     const current = CLIP_TABS.findIndex((item) => item.id === value());
     const nextIdx = resolveTabKey(e.key, enabledTabs, current, "radiogroup");
     if (nextIdx === null) return;
@@ -912,6 +915,8 @@ function FlickPad() {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || isImeKeyEvent(e) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+      return;
     const direction = ARROWS[e.key];
     if (!direction || grab) return;
     e.preventDefault();
@@ -1002,21 +1007,22 @@ function FlipList() {
 
   const commit = (next: readonly Row[]) => {
     const active = document.activeElement;
-    const focusKey =
-      active instanceof HTMLElement && list.contains(active) ? active.dataset.move : undefined;
+    const activeEl = active instanceof HTMLElement && list.contains(active) ? active : null;
+    const focusKey = activeEl?.dataset.move;
     const before = captureRects(list);
     setOrder(next);
     flip = playFlip(list, before);
-    if (!focusKey || document.activeElement === active) return;
+    if (!focusKey || !activeEl || (document.activeElement === activeEl && !isDisabled(activeEl)))
+      return;
     const [id] = focusKey.split(":");
     const target =
       list.querySelector<HTMLButtonElement>(
-        `[data-move="${focusKey}"]:not(:disabled, [aria-disabled="true"])`,
+        `[data-move="${CSS.escape(focusKey)}"]:not(:disabled, [aria-disabled="true"])`,
       ) ??
       list.querySelector<HTMLButtonElement>(
-        `[data-move^="${id}:"]:not(:disabled, [aria-disabled="true"])`,
+        `[data-move^="${CSS.escape(id)}:"]:not(:disabled, [aria-disabled="true"])`,
       );
-    target?.focus();
+    target?.focus({ preventScroll: true });
   };
 
   const move = (id: string, delta: -1 | 1) => {

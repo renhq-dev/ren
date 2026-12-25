@@ -201,6 +201,7 @@ function PendingDemo(props: { variant: ButtonVariant; label: string }) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(timer));
   const start = () => {
+    if (busy()) return;
     clearTimeout(timer);
     setDone(false);
     setBusy(true);
@@ -216,8 +217,9 @@ function PendingDemo(props: { variant: ButtonVariant; label: string }) {
       size="sm"
       pending={slow()}
       done={done()}
-      disabled={busy()}
+      aria-disabled={busy() ? "true" : undefined}
       aria-busy={busy() || undefined}
+      onKeyDown={(e) => void blockRepeatedEnter(e)}
       onClick={start}
     >
       {props.label}

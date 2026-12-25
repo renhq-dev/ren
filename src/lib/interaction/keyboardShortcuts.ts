@@ -290,8 +290,8 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
         keys: [["shift", "F10"], "or", ["Menu"]],
       },
       {
-        action: "Step, pan, or zoom in the image viewer",
-        subtitle: "Arrows pan when zoomed; + / − / 0 zooms",
+        action: "Step, pan, or zoom in the media viewer",
+        subtitle: "Arrows switch items or pan zoomed images; + / − / 0 zooms images",
         keys: [["←"], ["→"], "/", ["+"], ["−"], ["0"]],
       },
       { action: "Cancel a two-step action", subtitle: "A second press closes", keys: [ESC] },

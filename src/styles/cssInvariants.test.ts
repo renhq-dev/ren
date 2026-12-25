@@ -23,6 +23,7 @@ import {
   resolveCssModuleClassRefs,
   resolveStaticStringValues,
   ruleKey,
+  selectorCompounds,
   splitSelectorList,
   splitTopLevel,
   splitTopLevelTokens,
@@ -32,6 +33,7 @@ import {
   walkSelectorPart,
   type Rule,
   type SelectorNode,
+  type SelectorPartNode,
 } from "./cssInvariants/parse";
 
 const DRAWER_OVERSHOOT_LIMIT_PX = readExportedNumberConstant(
@@ -95,9 +97,13 @@ const SHEEN_PROP_LEAF_CLASSES = new Set([
 ]);
 
 const OUTLINE_NONE_SHELL_ALLOWLIST = new Set([
+  "src/components/composer/ContextMeter.module.css .details",
   "src/components/git/FileTree.module.css .tree",
   "src/components/git/GitView.module.css .list",
   "src/components/settings/RemoteAccessSettings.module.css .access:focus",
+  "src/components/timeline/TimelineRow.module.css .imageHidden",
+  "src/components/ui/ImageLightbox.module.css .overlay",
+  "src/components/ui/Markdown.module.css .prose .inlineImgHidden",
   "src/components/ui/Overlay.module.css .panel",
 ]);
 
@@ -115,9 +121,17 @@ function selectorHasPseudoName(selector: string, target: string): boolean {
 
 const ZERO_LENGTH_TOKEN_RE = /^0(?:\.0+)?(?:[a-z%]+)?$/i;
 const LENGTH_TOKEN_RE = /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[a-z%]+)?$/i;
+const FOCUS_REGION_OUTLINE_VAR_RE =
+  /^var\(\s*--focus-region-outline(?:\s*,\s*(?:none|hidden|0(?:\.0+)?(?:[a-z%]+)?))?\s*\)$/i;
+
+function stripImportant(val: string): string {
+  return val.replace(/\s*!important\s*$/i, "").trim();
+}
 
 function isNonPaintingStrokeOrFill(val: string): boolean {
-  const tokens = splitTopLevelTokens(val).map((t) => t.toLowerCase());
+  const cleaned = stripImportant(val);
+  if (FOCUS_REGION_OUTLINE_VAR_RE.test(cleaned)) return true;
+  const tokens = splitTopLevelTokens(cleaned).map((t) => t.toLowerCase());
   if (tokens.length === 0) return true;
   return tokens.some(
     (t) => t === "none" || t === "hidden" || t === "transparent" || ZERO_LENGTH_TOKEN_RE.test(t),
@@ -125,7 +139,7 @@ function isNonPaintingStrokeOrFill(val: string): boolean {
 }
 
 function boxShadowLayerPaints(layer: string): boolean {
-  const tokens = splitTopLevelTokens(layer).map((t) => t.toLowerCase());
+  const tokens = splitTopLevelTokens(stripImportant(layer)).map((t) => t.toLowerCase());
   if (tokens.length === 0) return false;
   if (tokens.some((t) => t === "none" || t === "transparent")) return false;
   const lengthTokens = tokens.filter((t) => LENGTH_TOKEN_RE.test(t));
@@ -135,12 +149,12 @@ function boxShadowLayerPaints(layer: string): boolean {
   return true;
 }
 
-function paintsFocusIndicator(r: Rule): boolean {
+function paintsFocusRing(r: Rule): boolean {
   for (const [prop, val] of r.entries) {
     if (/^outline(?:-(?:color|style|width))?$/.test(prop) && !isNonPaintingStrokeOrFill(val)) {
       return true;
     }
-    if (prop === "box-shadow" && splitTopLevel(val).some(boxShadowLayerPaints)) {
+    if (prop === "box-shadow" && splitTopLevel(stripImportant(val)).some(boxShadowLayerPaints)) {
       return true;
     }
     if (
@@ -149,12 +163,167 @@ function paintsFocusIndicator(r: Rule): boolean {
     ) {
       return true;
     }
+  }
+  return false;
+}
+
+function paintsFocusIndicator(r: Rule): boolean {
+  if (paintsFocusRing(r)) return true;
+  for (const [prop, val] of r.entries) {
     if (/^background(?:-color)?$/.test(prop) && !isNonPaintingStrokeOrFill(val)) {
       return true;
     }
     if (prop === "opacity") {
-      const parsed = Number.parseFloat(val.trim());
+      const parsed = Number.parseFloat(stripImportant(val));
       if (Number.isNaN(parsed) || parsed > 0) return true;
+    }
+  }
+  return false;
+}
+
+function isForcedColorsRule(r: Rule): boolean {
+  return r.context.some((c) => /forced-colors:\s*active/i.test(c));
+}
+
+function findClearedOutlineDecl(r: Rule): string | null {
+  const outline = r.decls.get("outline");
+  if (outline !== undefined) {
+    const cleaned = stripImportant(outline);
+    const tokens = splitTopLevelTokens(cleaned).map((t) => t.toLowerCase());
+    if (
+      FOCUS_REGION_OUTLINE_VAR_RE.test(cleaned) ||
+      tokens.some((t) => t === "none" || t === "hidden" || ZERO_LENGTH_TOKEN_RE.test(t))
+    ) {
+      return `outline: ${outline}`;
+    }
+  }
+  const outlineStyle = r.decls.get("outline-style");
+  if (outlineStyle !== undefined) {
+    const cleaned = stripImportant(outlineStyle).toLowerCase();
+    if (cleaned === "none" || cleaned === "hidden") return `outline-style: ${outlineStyle}`;
+  }
+  const outlineWidth = r.decls.get("outline-width");
+  if (outlineWidth !== undefined && ZERO_LENGTH_TOKEN_RE.test(stripImportant(outlineWidth))) {
+    return `outline-width: ${outlineWidth}`;
+  }
+  return null;
+}
+
+function extractCompoundTokens(parts: readonly SelectorPartNode[]): string[] {
+  const classes: string[] = [];
+  const fallback: string[] = [];
+  const collect = (list: readonly SelectorPartNode[]) => {
+    for (const part of list) {
+      if (part.type === "class" && typeof part.value === "string") {
+        classes.push(`.${part.value}`);
+      } else if (part.type === "id" && typeof part.value === "string") {
+        fallback.push(`#${part.value}`);
+      } else if (part.type === "tag" && typeof part.value === "string") {
+        fallback.push(part.value.toLowerCase());
+      } else if (part.type === "attribute" && typeof part.attribute === "string") {
+        fallback.push(`[${part.attribute.toLowerCase()}]`);
+      } else if (part.type === "pseudo" && part.value?.toLowerCase() === ":global") {
+        for (const inner of part.nodes ?? []) {
+          collect(inner.nodes);
+        }
+      }
+    }
+  };
+  collect(parts);
+  return [...new Set(classes.length > 0 ? classes : fallback)];
+}
+
+function compoundHasFocusVisible(parts: readonly SelectorPartNode[]): boolean {
+  for (const part of parts) {
+    if (part.type !== "pseudo" || typeof part.value !== "string") continue;
+    const name = part.value.toLowerCase();
+    if (name === ":focus-visible") return true;
+    if (name === ":is" || name === ":where") {
+      if ((part.nodes ?? []).some((inner) => compoundHasFocusVisible(inner.nodes))) return true;
+    }
+  }
+  return false;
+}
+
+interface FocusIndicatorTargets {
+  scopedTokenSets: string[][];
+  bareHasWrappers: { ancestorTokens: Set<string>; paintsRing: boolean }[];
+}
+
+function collectRuleFocusIndicatorTargets(r: Rule): FocusIndicatorTargets | null {
+  if (isForcedColorsRule(r) || !paintsFocusIndicator(r)) return null;
+  const scopedTokenSets: string[][] = [];
+  const bareHasWrappers: { ancestorTokens: Set<string>; paintsRing: boolean }[] = [];
+  const paintsRing = paintsFocusRing(r);
+
+  for (const sel of parseSelectors(r.selector)) {
+    const compounds = selectorCompounds(sel);
+    const allAncestorTokens = new Set<string>();
+    for (const compound of compounds) {
+      const tokens = extractCompoundTokens(compound);
+      for (const token of tokens) allAncestorTokens.add(token);
+      if (compoundHasFocusVisible(compound) && tokens.length > 0) {
+        scopedTokenSets.push(tokens);
+      }
+      for (const part of compound) {
+        if (part.type !== "pseudo" || part.value?.toLowerCase() !== ":has") continue;
+        for (const innerSel of part.nodes ?? []) {
+          for (const innerCompound of selectorCompounds(innerSel)) {
+            if (!compoundHasFocusVisible(innerCompound)) continue;
+            const innerTokens = extractCompoundTokens(innerCompound);
+            if (innerTokens.length > 0) {
+              scopedTokenSets.push(innerTokens);
+              if (tokens.length > 0) scopedTokenSets.push(tokens);
+            } else {
+              bareHasWrappers.push({
+                ancestorTokens: new Set(allAncestorTokens),
+                paintsRing,
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (scopedTokenSets.length === 0 && bareHasWrappers.length === 0) return null;
+  return { scopedTokenSets, bareHasWrappers };
+}
+
+const CO_APPLIED_FOCUS_ALIASES: Readonly<
+  Record<string, Readonly<Record<string, readonly string[]>>>
+> = {
+  "src/components/composer/Composer.module.css": {
+    ".input": [".inputField"],
+  },
+};
+
+function selectorHasPairedFocusIndicator(
+  sel: SelectorNode,
+  indicators: readonly FocusIndicatorTargets[],
+  aliases?: Readonly<Record<string, readonly string[]>>,
+): boolean {
+  const baseTokens = extractCompoundTokens(subjectCompound(sel));
+  if (baseTokens.length === 0) return false;
+  const targetTokens = [
+    ...new Set([...baseTokens, ...baseTokens.flatMap((token) => aliases?.[token] ?? [])]),
+  ];
+  for (const indicator of indicators) {
+    if (
+      indicator.scopedTokenSets.some(
+        (candTokens) =>
+          candTokens.length > 0 && candTokens.every((token) => targetTokens.includes(token)),
+      )
+    ) {
+      return true;
+    }
+    if (
+      indicator.bareHasWrappers.some(
+        (wrapper) =>
+          wrapper.paintsRing && !targetTokens.some((token) => wrapper.ancestorTokens.has(token)),
+      )
+    ) {
+      return true;
     }
   }
   return false;
@@ -171,19 +340,24 @@ function findOutlineNoneWithoutFocusIndicatorOffenders(
   }
   const offenders: string[] = [];
   const used = new Set<string>();
-  for (const fileRules of byFile.values()) {
-    const hasFocusIndicator = fileRules.some(
-      (r) =>
-        (selectorHasPseudoName(r.selector, ":focus-visible") && paintsFocusIndicator(r)) ||
-        r.entries.some(([, val]) => /--focus-region-outline\b/.test(val)),
-    );
+  for (const [file, fileRules] of byFile) {
+    const aliases = CO_APPLIED_FOCUS_ALIASES[file];
+    const indicators = fileRules
+      .map(collectRuleFocusIndicatorTargets)
+      .filter((entry): entry is FocusIndicatorTargets => entry !== null);
     for (const r of fileRules) {
-      const outline = r.decls.get("outline");
-      if (outline !== "none" && outline !== "0") continue;
-      if (hasFocusIndicator) continue;
+      if (isForcedColorsRule(r)) continue;
+      const cleared = findClearedOutlineDecl(r);
+      if (!cleared) continue;
+      if (selectorHasPseudoName(r.selector, ":focus-visible") && paintsFocusIndicator(r)) continue;
+      const selectors = parseSelectors(r.selector);
+      const covered =
+        selectors.length > 0 &&
+        selectors.every((sel) => selectorHasPairedFocusIndicator(sel, indicators, aliases));
+      if (covered) continue;
       const key = ruleKey(r);
       if (allowlist.has(key)) used.add(key);
-      else offenders.push(`${label(r)} outline: ${outline}`);
+      else offenders.push(`${label(r)} ${cleared}`);
     }
   }
   return {
@@ -1750,14 +1924,14 @@ describe("spring parity and compositor guardrails", () => {
     ]);
   });
 
-  it("requires a paired :focus-visible or --focus-region-outline for outline: none/0 and pairs hover-only action reveals with :focus-within/:focus-visible", () => {
+  it("requires a scoped :focus-visible indicator for outline removal and pairs hover-only action reveals with :focus-within/:focus-visible", () => {
     const outlines = findOutlineNoneWithoutFocusIndicatorOffenders(
       RULES,
       OUTLINE_NONE_SHELL_ALLOWLIST,
     );
     expect(
       outlines.offenders,
-      "Pair outline: none / outline: 0 in component CSS modules with a :focus-visible indicator or var(--focus-region-outline) in the same module",
+      "Pair outline removal (outline: none/0/0px, outline-style: none, outline-width: 0) in component CSS modules with a scoped default-theme :focus-visible indicator (not bare var(--focus-region-outline))",
     ).toEqual([]);
     expect(
       outlines.stale,
@@ -1768,6 +1942,46 @@ describe("spring parity and compositor guardrails", () => {
       ...parseRules(
         "synthetic/badOutline.module.css",
         `.btn { outline: none; } .other { outline: 0; }`,
+      ),
+      ...parseRules(
+        "synthetic/badVariants.module.css",
+        `
+          .a { outline: 0px; }
+          .b { outline: none !important; }
+          .c { outline-style: none; }
+          .d { outline-width: 0; }
+          .e { outline-width: 0px !important; }
+        `,
+      ),
+      ...parseRules(
+        "synthetic/badUnrelatedFocus.module.css",
+        `
+          .unrelated:focus-visible { outline: 2px solid var(--ring); }
+          .btn { outline: none; }
+        `,
+      ),
+      ...parseRules(
+        "synthetic/badBareRegionVar.module.css",
+        `
+          .region { outline: none; }
+          .region:focus-visible { outline: var(--focus-region-outline); }
+        `,
+      ),
+      ...parseRules(
+        "synthetic/badForcedColorsOnly.module.css",
+        `
+          .region { outline: none; }
+          @media (forced-colors: active) {
+            .region:focus-visible { outline: 2px solid Highlight; }
+          }
+        `,
+      ),
+      ...parseRules(
+        "synthetic/badOverlayChildHas.module.css",
+        `
+          .overlay { outline: none; }
+          .overlay .bar:has(:focus-visible) > * { opacity: 1; }
+        `,
       ),
       ...parseRules(
         "synthetic/badSelfReset.module.css",
@@ -1794,8 +2008,20 @@ describe("spring parity and compositor guardrails", () => {
         `.btn { outline: none; } .btn:focus-visible { box-shadow: 0 0 0 0 transparent, inset 0 0 0 2px var(--ring); }`,
       ),
       ...parseRules(
+        "synthetic/okWrapperHas.module.css",
+        `
+          .input { outline: none; }
+          .wrap:has(> .input:focus-visible) { border-color: var(--ring); }
+          .indicator { outline: none; }
+          .row:has(:focus-visible) { box-shadow: inset 0 0 0 2px var(--ring); }
+        `,
+      ),
+      ...parseRules(
         "synthetic/okRegion.module.css",
-        `.region { outline: none; } .region:focus-visible { outline: var(--focus-region-outline); }`,
+        `
+          .region { outline: none; }
+          .region:focus-visible { outline: var(--focus-region-outline); box-shadow: inset 0 0 0 2px var(--ring); }
+        `,
       ),
       ...parseRules("synthetic/shell.module.css", `.panel { outline: none; }`),
     ];
@@ -1808,6 +2034,16 @@ describe("spring parity and compositor guardrails", () => {
       offenders: [
         "synthetic/badOutline.module.css:1 .btn outline: none",
         "synthetic/badOutline.module.css:1 .other outline: 0",
+        "synthetic/badVariants.module.css:2 .a outline: 0px",
+        "synthetic/badVariants.module.css:3 .b outline: none",
+        "synthetic/badVariants.module.css:4 .c outline-style: none",
+        "synthetic/badVariants.module.css:5 .d outline-width: 0",
+        "synthetic/badVariants.module.css:6 .e outline-width: 0px",
+        "synthetic/badUnrelatedFocus.module.css:3 .btn outline: none",
+        "synthetic/badBareRegionVar.module.css:2 .region outline: none",
+        "synthetic/badBareRegionVar.module.css:3 .region:focus-visible outline: var(--focus-region-outline)",
+        "synthetic/badForcedColorsOnly.module.css:2 .region outline: none",
+        "synthetic/badOverlayChildHas.module.css:2 .overlay outline: none",
         "synthetic/badSelfReset.module.css:1 .scroller:focus-visible outline: none",
         "synthetic/badBorderZero.module.css:1 .button:focus-visible outline: none",
         "synthetic/badBorderSolidZero.module.css:1 .button:focus-visible outline: none",

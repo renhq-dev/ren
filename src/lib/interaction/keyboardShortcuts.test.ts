@@ -148,7 +148,7 @@ describe("SHORTCUT_GROUPS", () => {
     expect(row("Open item menu").keys).toEqual([["shift", "F10"], "or", ["Menu"]]);
     expect(row("Move within a terminal rail row").keys).toEqual([["←"], "/", ["→"]]);
     expect(row("Resize left or right sidebar").subtitle).toContain("Home or End for min/max");
-    expect(row("Step, pan, or zoom in the image viewer")).toBeDefined();
+    expect(row("Step, pan, or zoom in the media viewer")).toBeDefined();
     expect(row("Peek a thread in the quick switcher")).toBeDefined();
     expect(row("Peek or open a thread link")).toBeDefined();
     expect(row("Previous or next thread").subtitle).toContain("outside text fields");
@@ -187,120 +187,145 @@ describe("SHORTCUT_GROUPS parity with resolveShortcut and isTerminalFocusExitSho
       {
         id?: ShortcutId;
         actionTitle?: string;
-        sampleEvent: ShortcutInput;
-        mac: boolean;
+        macEvents: readonly ShortcutInput[];
+        otherEvents: readonly ShortcutInput[];
       }
     >
   > = {
     quickSwitcher: {
       id: "quickSwitcher",
-      sampleEvent: keyEvent({ key: "k", code: "KeyK", metaKey: true }),
-      mac: true,
+      macEvents: [keyEvent({ key: "k", code: "KeyK", metaKey: true })],
+      otherEvents: [keyEvent({ key: "k", code: "KeyK", ctrlKey: true })],
     },
     newThread: {
       id: "newThread",
-      sampleEvent: keyEvent({ key: "n", code: "KeyN", metaKey: true }),
-      mac: true,
+      macEvents: [
+        keyEvent({ key: "n", code: "KeyN", metaKey: true }),
+        keyEvent({ key: "O", code: "KeyO", metaKey: true, shiftKey: true }),
+      ],
+      otherEvents: [keyEvent({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true })],
     },
     archiveThread: {
       id: "archiveThread",
-      sampleEvent: keyEvent({ key: "E", code: "KeyE", metaKey: true, shiftKey: true }),
-      mac: true,
+      macEvents: [keyEvent({ key: "E", code: "KeyE", metaKey: true, shiftKey: true })],
+      otherEvents: [keyEvent({ key: "E", code: "KeyE", ctrlKey: true, shiftKey: true })],
     },
     toggleLeftSidebar: {
       id: "toggleLeftSidebar",
-      sampleEvent: keyEvent({ key: "b", code: "KeyB", metaKey: true }),
-      mac: true,
+      macEvents: [keyEvent({ key: "b", code: "KeyB", metaKey: true })],
+      otherEvents: [keyEvent({ key: "b", code: "KeyB", ctrlKey: true })],
     },
     toggleRightSidebar: {
       id: "toggleRightSidebar",
-      sampleEvent: keyEvent({ key: "∫", code: "KeyB", metaKey: true, altKey: true }),
-      mac: true,
+      macEvents: [keyEvent({ key: "∫", code: "KeyB", metaKey: true, altKey: true })],
+      otherEvents: [keyEvent({ key: "b", code: "KeyB", ctrlKey: true, altKey: true })],
     },
     toggleSettings: {
       id: "toggleSettings",
-      sampleEvent: keyEvent({ key: ",", code: "Comma", metaKey: true }),
-      mac: true,
+      macEvents: [keyEvent({ key: ",", code: "Comma", metaKey: true })],
+      otherEvents: [keyEvent({ key: ",", code: "Comma", ctrlKey: true })],
     },
     toggleTerminals: {
       id: "toggleTerminals",
-      sampleEvent: keyEvent({ key: "`", code: "Backquote", ctrlKey: true }),
-      mac: true,
+      macEvents: [keyEvent({ key: "`", code: "Backquote", ctrlKey: true })],
+      otherEvents: [keyEvent({ key: "`", code: "Backquote", ctrlKey: true })],
     },
     nextAttention: {
       id: "nextAttention",
-      sampleEvent: keyEvent({ key: "U", code: "KeyU", altKey: true, shiftKey: true }),
-      mac: true,
+      macEvents: [
+        keyEvent({ key: "U", code: "KeyU", altKey: true, shiftKey: true }),
+        keyEvent({ key: "¨", code: "KeyU", altKey: true, shiftKey: true }),
+      ],
+      otherEvents: [keyEvent({ key: "U", code: "KeyU", altKey: true, shiftKey: true })],
     },
     focusComposer: {
       id: "focusComposer",
-      sampleEvent: keyEvent({ key: "/", code: "Slash", metaKey: true }),
-      mac: true,
+      macEvents: [keyEvent({ key: "/", code: "Slash", metaKey: true })],
+      otherEvents: [keyEvent({ key: "/", code: "Slash", ctrlKey: true })],
     },
     stopTurn: {
       id: "stopTurn",
-      sampleEvent: keyEvent({ key: ".", code: "Period", metaKey: true }),
-      mac: true,
+      macEvents: [keyEvent({ key: ".", code: "Period", metaKey: true })],
+      otherEvents: [keyEvent({ key: ".", code: "Period", ctrlKey: true })],
     },
     toggleDictation: {
       id: "toggleDictation",
-      sampleEvent: keyEvent({ key: " ", code: "Space", altKey: true }),
-      mac: true,
+      macEvents: [
+        keyEvent({ key: " ", code: "Space", altKey: true }),
+        keyEvent({ key: "\u00a0", code: "Space", altKey: true }),
+      ],
+      otherEvents: [keyEvent({ key: " ", code: "Space", altKey: true })],
     },
     findInThread: {
       id: "findInThread",
-      sampleEvent: keyEvent({ key: "f", code: "KeyF", metaKey: true }),
-      mac: true,
+      macEvents: [keyEvent({ key: "f", code: "KeyF", metaKey: true })],
+      otherEvents: [keyEvent({ key: "f", code: "KeyF", ctrlKey: true })],
     },
     escape: {
       actionTitle: "Close the drawer or an empty draft",
-      sampleEvent: keyEvent({ key: "Escape", code: "Escape" }),
-      mac: true,
+      macEvents: [keyEvent({ key: "Escape", code: "Escape" })],
+      otherEvents: [keyEvent({ key: "Escape", code: "Escape" })],
     },
     previousThread: {
       actionTitle: "Previous or next thread",
-      sampleEvent: keyEvent({ key: "ArrowUp", code: "ArrowUp", altKey: true }),
-      mac: true,
+      macEvents: [keyEvent({ key: "ArrowUp", code: "ArrowUp", altKey: true })],
+      otherEvents: [keyEvent({ key: "ArrowUp", code: "ArrowUp", altKey: true })],
     },
     nextThread: {
       actionTitle: "Previous or next thread",
-      sampleEvent: keyEvent({ key: "ArrowDown", code: "ArrowDown", altKey: true }),
-      mac: true,
+      macEvents: [keyEvent({ key: "ArrowDown", code: "ArrowDown", altKey: true })],
+      otherEvents: [keyEvent({ key: "ArrowDown", code: "ArrowDown", altKey: true })],
     },
     previousSubagent: {
       actionTitle: "Previous or next subagent",
-      sampleEvent: keyEvent({ key: "ArrowUp", code: "ArrowUp", altKey: true, shiftKey: true }),
-      mac: true,
+      macEvents: [keyEvent({ key: "ArrowUp", code: "ArrowUp", altKey: true, shiftKey: true })],
+      otherEvents: [keyEvent({ key: "ArrowUp", code: "ArrowUp", altKey: true, shiftKey: true })],
     },
     nextSubagent: {
       actionTitle: "Previous or next subagent",
-      sampleEvent: keyEvent({ key: "ArrowDown", code: "ArrowDown", altKey: true, shiftKey: true }),
-      mac: true,
+      macEvents: [keyEvent({ key: "ArrowDown", code: "ArrowDown", altKey: true, shiftKey: true })],
+      otherEvents: [
+        keyEvent({ key: "ArrowDown", code: "ArrowDown", altKey: true, shiftKey: true }),
+      ],
     },
     historyBack: {
       actionTitle: "Back or forward",
-      sampleEvent: keyEvent({ key: "[", code: "BracketLeft", metaKey: true }),
-      mac: true,
+      macEvents: [keyEvent({ key: "[", code: "BracketLeft", metaKey: true })],
+      otherEvents: [keyEvent({ key: "ArrowLeft", code: "ArrowLeft", altKey: true })],
     },
     historyForward: {
       actionTitle: "Back or forward",
-      sampleEvent: keyEvent({ key: "]", code: "BracketRight", metaKey: true }),
-      mac: true,
+      macEvents: [keyEvent({ key: "]", code: "BracketRight", metaKey: true })],
+      otherEvents: [keyEvent({ key: "ArrowRight", code: "ArrowRight", altKey: true })],
     },
   };
 
-  it("documents every ShortcutAction emitted by resolveShortcut and resolves every shortcutLabelFor non-empty", () => {
+  it("documents every ShortcutAction emitted by resolveShortcut across both Mac and non-Mac chords and resolves every shortcutLabelFor non-empty", () => {
     const actions = Object.keys(ACTION_PARITY) as ShortcutAction[];
     for (const action of actions) {
       const spec = ACTION_PARITY[action];
-      expect(
-        resolveShortcut(spec.sampleEvent, {
-          overlayOpen: false,
-          otherModalOpen: false,
-          mac: spec.mac,
-        }),
-        `sample event for ${action}`,
-      ).toBe(action);
+      expect(spec.macEvents.length, `Mac events for ${action}`).toBeGreaterThan(0);
+      expect(spec.otherEvents.length, `Non-Mac events for ${action}`).toBeGreaterThan(0);
+      for (const sample of spec.macEvents) {
+        expect(
+          resolveShortcut(sample, {
+            overlayOpen: false,
+            otherModalOpen: false,
+            mac: true,
+          }),
+          `Mac sample event for ${action}`,
+        ).toBe(action);
+      }
+      for (const sample of spec.otherEvents) {
+        expect(
+          resolveShortcut(sample, {
+            overlayOpen: false,
+            otherModalOpen: false,
+            mac: false,
+          }),
+          `Non-Mac sample event for ${action}`,
+        ).toBe(action);
+      }
       const entry = spec.id ? SHORTCUT_BY_ID[spec.id] : row(spec.actionTitle!);
       const macLabel = spec.id ? shortcutLabelFor(spec.id, true) : formatShortcutLabel(entry, true);
       const otherLabel = spec.id
@@ -310,6 +335,42 @@ describe("SHORTCUT_GROUPS parity with resolveShortcut and isTerminalFocusExitSho
       expect(macLabel, `Mac label for ${action}`).not.toBe("");
       expect(otherLabel, `Non-Mac label for ${action}`).not.toBe("");
     }
+
+    expect(
+      resolveShortcut(keyEvent({ key: "n", code: "KeyN", ctrlKey: true }), {
+        overlayOpen: false,
+        otherModalOpen: false,
+        mac: false,
+      }),
+    ).toBeNull();
+    expect(
+      resolveShortcut(keyEvent({ key: "k", code: "KeyK", ctrlKey: true }), {
+        overlayOpen: false,
+        otherModalOpen: false,
+        mac: true,
+      }),
+    ).toBeNull();
+    expect(
+      resolveShortcut(keyEvent({ key: "k", code: "KeyK", metaKey: true }), {
+        overlayOpen: false,
+        otherModalOpen: false,
+        mac: false,
+      }),
+    ).toBeNull();
+    expect(
+      resolveShortcut(keyEvent({ key: "ArrowLeft", code: "ArrowLeft", altKey: true }), {
+        overlayOpen: false,
+        otherModalOpen: false,
+        mac: true,
+      }),
+    ).toBeNull();
+    expect(
+      resolveShortcut(keyEvent({ key: "[", code: "BracketLeft", ctrlKey: true }), {
+        overlayOpen: false,
+        otherModalOpen: false,
+        mac: false,
+      }),
+    ).toBeNull();
   });
 
   it("keeps isTerminalFocusExitShortcut aligned with the documented Leave terminal input row", () => {

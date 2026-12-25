@@ -106,7 +106,7 @@ The apps treat the page from the edge server as remote content. `ServerPin`, the
 - **Stage switch:** `createStageSwitch` separates the selected thread (the target) from the one the main tab and right sidebar show (the presented one). The left sidebar, the URL, focus, and loading follow the target at once. Everything else changes with the presented thread, in one batch with the timeline's rows.
   - The commit waits for the timeline, and for up to 150 ms from the switch for the right sidebar's data when it's visible. A timeline that stays slow brings the whole stage to its loading state. Drafts, launches, boot, and unreachable hosts commit at once.
   - Read per-thread values by the presented id. Read stores that hold only the target's data through `createHeld`, including the host, or the stage mixes two threads.
-  - While the stage holds, the composer, shortcuts, and right sidebar must not act, because the thread they show is no longer the selected one. Never use `inert` on the composer, or a switch from the keyboard while typing drops its focus.
+  - While the stage holds, the composer, thread-scoped shortcuts (keeping layout and thread-navigation shortcuts active), and right sidebar must not act, because the thread they show is no longer the selected one. Never use `inert` on the composer, or a switch from the keyboard while typing drops its focus.
   - Leaving a draft mounts the timeline offstage with `visibility: hidden`, because `display: none` would leave its rows unmeasured.
 
 ## Native Daemon Features

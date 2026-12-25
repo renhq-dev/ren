@@ -180,11 +180,9 @@ const RAW_IS_COMPOSING_ALLOWLIST: Readonly<
 };
 
 const FOCUSABLE_HELPER_OWNERS = new Set(["src/lib/interaction/overlay.ts"]);
-const FOCUSABLE_SELECTOR_OWNERS = new Set([
-  "src/lib/interaction/overlay.ts",
-  "src/lib/interaction/focusHandoff.ts",
-]);
-const FOCUSABLE_HELPER_NAME_RE = /^(?:canTakeFocus|tabbableIn|focusablesIn|isFocusable\w*)$/;
+const FOCUSABLE_SELECTOR_OWNERS = new Set(["src/lib/interaction/overlay.ts"]);
+const FOCUSABLE_HELPER_NAME_RE =
+  /^(?:canTakeFocus|tabbableIn|focusablesIn|isFocusable\w*|focusableCandidate\w*)$/;
 const FOCUSABLE_SELECTOR_RE =
   /\bbutton\b[\s\S]*\btextarea\b[\s\S]*\[tabindex|\btextarea\b[\s\S]*\bbutton\b[\s\S]*\[tabindex/;
 
@@ -560,7 +558,8 @@ function findDuplicateFocusabilityOffenders(files: ReadonlyMap<string, string>):
       !code.includes("canTakeFocus") &&
       !code.includes("tabbableIn") &&
       !code.includes("focusablesIn") &&
-      !code.includes("isFocusable")
+      !code.includes("isFocusable") &&
+      !code.includes("focusableCandidate")
     ) {
       continue;
     }
@@ -1243,10 +1242,24 @@ describe("repoContracts", () => {
       findDuplicateFocusabilityOffenders(shippedSources),
       "Delegate focusability checks to canTakeFocus / tabbableIn in src/lib/interaction/overlay.ts (or focusHandoff.ts helpers) instead of copying focusability selectors or helpers",
     ).toEqual([]);
+    const focusHandoff = sources.get("src/lib/interaction/focusHandoff.ts") ?? "";
     expect(
-      sources.get("src/lib/interaction/focusHandoff.ts"),
-      "focusHandoff.ts must delegate isFocusableTarget to canTakeFocus from overlay.ts",
+      focusHandoff,
+      "focusHandoff.ts must delegate isFocusableTarget and focusablesInScope to overlay.ts",
     ).toContain("canTakeFocus(");
+    expect(
+      focusHandoff,
+      "focusHandoff.ts must delegate focusablesInScope to tabbableIn from overlay.ts",
+    ).toContain("tabbableIn(");
+    const terminalViewActions = sources.get("src/lib/terminals/terminalViewActions.ts") ?? "";
+    expect(
+      terminalViewActions,
+      "terminalViewActions.ts must delegate focusability checks to canTakeFocus / firstFocusable from overlay.ts",
+    ).toContain("canTakeFocus(");
+    expect(
+      terminalViewActions,
+      "terminalViewActions.ts must not define a local focusableCandidate helper",
+    ).not.toContain("focusableCandidate");
 
     expect(
       findDuplicateFocusabilityOffenders(
@@ -1257,7 +1270,15 @@ describe("repoContracts", () => {
               const MY_FOCUSABLE = 'button:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
               function canTakeFocus(el: HTMLElement) { return Boolean(el); }
               const isFocusableControl = (el: HTMLElement) => Boolean(el);
-              export { MY_FOCUSABLE, canTakeFocus, isFocusableControl };
+              const focusableCandidate = (el: HTMLElement) => Boolean(el);
+              export { MY_FOCUSABLE, canTakeFocus, isFocusableControl, focusableCandidate };
+            `,
+          ],
+          [
+            "src/lib/interaction/focusHandoff.ts",
+            `
+              const COPY_SELECTOR = 'button:not(:disabled), textarea:not(:disabled), [tabindex]';
+              export function isFocusableTarget(el: HTMLElement) { return Boolean(el) && Boolean(COPY_SELECTOR); }
             `,
           ],
           [
@@ -1273,6 +1294,8 @@ describe("repoContracts", () => {
       "src/components/feature/DupFocus.tsx:2 selector MY_FOCUSABLE",
       "src/components/feature/DupFocus.tsx:3 function canTakeFocus",
       "src/components/feature/DupFocus.tsx:4 const isFocusableControl",
+      "src/components/feature/DupFocus.tsx:5 const focusableCandidate",
+      "src/lib/interaction/focusHandoff.ts:2 selector COPY_SELECTOR",
     ]);
   });
 

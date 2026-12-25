@@ -206,7 +206,7 @@ Tooltips come from `data-tooltip` and `TooltipHost`, never native HTML `title=` 
 
 Rules for all of them:
 
-- **Pass-through surfaces:** `TooltipHost` and `LinkPreview` stay strictly non-interactive (`pointer-events: none`) in every state so they never trap hover, swallow clicks, or hijack WebKit scroll latching.
+- **Pass-through surfaces:** `TooltipHost` and `LinkPreview` stay strictly pass-through (`pointer-events: none`) in every state so they never swallow clicks or hijack WebKit scroll latching; document-level pointer tracking over the rendered bubble rectangle and trigger-to-bubble transit bridge keeps them hoverable without capturing pointer events.
 - **Scroll suppression and warm timing:** `scroll` and `wheel` events dismiss active tooltips and link previews immediately and suppress reopening during the scroll cooldown. Warm instant-open (`SHARED_WARM_MS`) applies only to compact controls and links, never to `data-tooltip-overflow="true"` list rows, which always wait for the cold hover delay (`TOOLTIP_HOVER_DELAY_MS`).
 - **No prose paragraphs:** tooltips are for short labels, states, and single-line identifiers — never multi-sentence prose, descriptions, notes, or message bodies. Put long descriptions in 2-line inline previews (`.subtitleClamp2`) or click-to-open detail views instead.
 - **No duplicate visible info:** never fire a tooltip solely to expand `~` to a home path, repeat a visible button or picker label, or stack per-row path tooltips over items inside an open dropdown menu. When a control needs an action or hidden state at full width and its full label only when clipped or collapsed, use `data-tooltip-overflow-text` or `data-tooltip-overflow-detail`.
@@ -214,7 +214,7 @@ Rules for all of them:
 - **Hidden when redundant:** `TooltipHost` hides the tooltip of an open popup's trigger. Drop it yourself once an armed button shows `Confirm <verb>`.
 - **`aria-label` is specific, the tooltip is short:** `Close settings` and `Close`, `Remove foo.png` and `Remove`, `Copy branch feat/x` and `Copy branch`, then `Copied`.
 - **Pane toggles** say `Toggle <pane>`, and the `aria-label` names what happens: `Open` or `Close`, `Show` or `Hide`.
-- **Hoverable and dismissible:** tooltips and link previews stay visible while hovered or focused and dismiss on the first `Escape` before any underlying overlay (WCAG 1.4.13). Never place critical status or error copy solely on `data-tooltip` over a non-focusable element or native `disabled` button.
+- **Hoverable and dismissible:** tooltips and link previews stay visible while focused or while the pointer stays over the trigger, rendered bubble rectangle, or transit bridge (keeping `pointer-events: none` pass-through for clicks and scrolling), and dismiss on the first `Escape` before any underlying overlay (WCAG 1.4.13). Never place critical status or error copy solely on `data-tooltip` over a non-focusable element or native `disabled` button.
 - **Disabled controls keep their tooltip** only through `BaseButton`, which `Button` and the other shared buttons use. It swaps `disabled` for `aria-disabled` so hover and focus still reach it. Don't put `data-tooltip` on a raw `<button disabled>`. Style the state with `:is(:disabled, [aria-disabled="true"])`, and check it with `isDisabled`.
 
 ## Keyboard and Focus
@@ -239,9 +239,9 @@ Keyboard navigation, focus ownership, and assistive-technology parity are struct
 - **Reading regions, scroll clearance, and non-drag parity:**
   - Scrollable reading and warning containers expose named keyboard-focusable regions (`focusFrame`/`focusPane`, `focusRegion`, or `attachScrollFade` `focusLabel`).
   - Floating chrome (`jumpBtn`, `WorktreeSetupBanner`, `FloatingNotice`, `TimelineSearchBar`) is accounted for in `--timeline-scroll-pad-top`, `--timeline-scroll-pad-bottom`, and `searchViewport()` so focused elements and search matches never scroll underneath overlays (WCAG 2.4.11).
-  - Widgets that capture `Tab` or `Escape` (such as live terminals) visibly disclose their exit chord (`Ctrl+Shift+Esc` or `F6`) while focused on non-coarse pointers (WCAG 2.1.2).
+  - Widgets that capture `Tab` or `Escape` (such as live terminals) visibly disclose their exit chord (`Ctrl+Shift+Esc` or `F6`) while focused on fine pointers or whenever entered or used from a keyboard, including coarse-pointer devices with hardware keyboards (WCAG 2.1.2).
   - Every drag gesture (list reorder, sidebar resize, sheet/notice dismiss, lightbox pan/zoom) pairs with both a keyboard path and a single-pointer alternative (WCAG 2.5.7).
-  - Hover and focus tooltips (`TooltipHost`) and `LinkPreview` stay hoverable and dismiss on the first `Escape` (WCAG 1.4.13).
+  - Hover and focus tooltips (`TooltipHost`) and `LinkPreview` stay pass-through (`pointer-events: none`) for clicks and scrolling while tracking the rendered bubble rectangle and transit bridge so they remain hoverable and dismiss on the first `Escape` (WCAG 1.4.13).
 
 ## Motion
 

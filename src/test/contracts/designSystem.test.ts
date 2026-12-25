@@ -204,8 +204,9 @@ const STATIC_TOOLTIP_TAGS = new Set(["span", "div", "label", "p"]);
 const STATIC_TOOLTIP_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/composer/ComposerAttachments.tsx": 3,
   "src/components/git/CommitsPane.tsx": 3,
+  "src/components/git/gitNav.tsx": 1,
   "src/components/rightSidebar/ActivityRows.tsx": 1,
-  "src/components/rightSidebar/RightSidebar.tsx": 1,
+  "src/components/rightSidebar/RightSidebar.tsx": 3,
   "src/components/settings/AboutView.tsx": 1,
   "src/components/settings/PrimaryHostCard.tsx": 2,
   "src/components/settings/SettingsNav.tsx": 1,
@@ -653,6 +654,42 @@ function enclosingSemanticJsxElement(
   return null;
 }
 
+function attrRawSource(attr: AstNode | undefined, code: string): string | null {
+  if (!attr || !isNode(attr.value)) return null;
+  if (attr.value.type === "Literal" && typeof attr.value.value === "string") {
+    return JSON.stringify(attr.value.value);
+  }
+  if (attr.value.type === "JSXExpressionContainer" && isNode(attr.value.expression)) {
+    return exprSource(code, unwrapParens(attr.value.expression));
+  }
+  return null;
+}
+
+function findEnclosingRoleAncestor(
+  ancestors: readonly AstNode[],
+  selfOpening: AstNode,
+  targetRoles: ReadonlySet<string>,
+  stopRoles: ReadonlySet<string>,
+): { element: AstNode; role: string } | null {
+  for (let i = ancestors.length - 1; i >= 0; i--) {
+    const anc = ancestors[i];
+    if (!anc || anc.type !== "JSXElement" || !isNode(anc.openingElement)) continue;
+    if (anc.openingElement === selfOpening) continue;
+    const tag = jsxTagName(anc.openingElement);
+    if (tag && CONTROL_FLOW_TAGS.has(tag)) continue;
+    const roles = attrStringBranches(jsxAttributes(anc.openingElement).get("role")).literals;
+    const matched = roles.find((r) => targetRoles.has(r));
+    if (matched) return { element: anc, role: matched };
+    if (roles.some((r) => stopRoles.has(r))) return null;
+  }
+  return null;
+}
+
+const ALERT_DISALLOWED_ANCESTOR_ROLES = new Set(["option", "menu", "listbox"]);
+const DIALOG_BOUNDARY_ROLES = new Set(["dialog", "alertdialog"]);
+const LISTBOX_ONLY_ROLES = new Set(["listbox"]);
+const LISTBOX_GROUP_STOP_ROLES = new Set(["dialog", "alertdialog", "option"]);
+
 function findAlertInMenuOrListboxAndPopoverListboxOffenders(file: string, code: string): string[] {
   const offenders: string[] = [];
   const { program } = parseTsx(file, code);
@@ -665,16 +702,52 @@ function findAlertInMenuOrListboxAndPopoverListboxOffenders(file: string, code: 
     const isAlert =
       tag === "ErrorBanner" || attrStringBranches(attrs.get("role")).literals.includes("alert");
     if (isAlert) {
+      const ancestor = findEnclosingRoleAncestor(
+        ancestors,
+        node,
+        ALERT_DISALLOWED_ANCESTOR_ROLES,
+        DIALOG_BOUNDARY_ROLES,
+      );
+      if (ancestor) {
+        offenders.push(
+          `${file}:${lineAt(code, node.start)} <${tag}> inside role="${ancestor.role}"`,
+        );
+      }
+    }
+
+    if (tag === "div") {
       const parent = enclosingSemanticJsxElement(ancestors, node);
-      if (parent && isNode(parent.openingElement)) {
-        const parentRoles = attrStringBranches(
-          jsxAttributes(parent.openingElement).get("role"),
-        ).literals;
-        const matchedRole = parentRoles.find((r) => r === "menu" || r === "listbox");
-        if (matchedRole) {
-          offenders.push(
-            `${file}:${lineAt(code, node.start)} <${tag}> directly inside role="${matchedRole}"`,
+      if (
+        parent &&
+        isNode(parent.openingElement) &&
+        attrStringBranches(jsxAttributes(parent.openingElement).get("role")).literals.includes(
+          "group",
+        )
+      ) {
+        const listboxAncestor = findEnclosingRoleAncestor(
+          ancestors,
+          parent.openingElement,
+          LISTBOX_ONLY_ROLES,
+          LISTBOX_GROUP_STOP_ROLES,
+        );
+        if (listboxAncestor) {
+          const ownRoles = attrStringBranches(attrs.get("role")).literals;
+          const isValidChildRole =
+            ownRoles.includes("option") ||
+            ownRoles.includes("presentation") ||
+            ownRoles.includes("none");
+          const isHidden = isAriaHiddenTrue(attrs.get("aria-hidden"));
+          const groupLabelledBy = attrRawSource(
+            jsxAttributes(parent.openingElement).get("aria-labelledby"),
+            code,
           );
+          const ownId = attrRawSource(attrs.get("id"), code);
+          const isGroupHeading = Boolean(groupLabelledBy && ownId && groupLabelledBy === ownId);
+          if (!isValidChildRole && !isHidden && !isGroupHeading) {
+            offenders.push(
+              `${file}:${lineAt(code, node.start)} non-option <div> inside role="group" in role="listbox"`,
+            );
+          }
         }
       }
     }
@@ -766,7 +839,116 @@ function findRovingRefWithDynamicRoleOffenders(file: string, code: string): stri
   return offenders;
 }
 
-function hasOverflowTooltipAttr(attrs: ReadonlyMap<string, AstNode>): boolean {
+function extractSingleReturnExpr(fnNode: AstNode): AstNode | null {
+  const unwrapped = unwrapParens(fnNode);
+  if (
+    unwrapped.type === "CallExpression" &&
+    isNode(unwrapped.callee) &&
+    unwrapped.callee.type === "Identifier" &&
+    unwrapped.callee.name === "createMemo" &&
+    Array.isArray(unwrapped.arguments) &&
+    isNode(unwrapped.arguments[0])
+  ) {
+    return extractSingleReturnExpr(unwrapped.arguments[0]);
+  }
+  if (
+    (unwrapped.type === "ArrowFunctionExpression" || unwrapped.type === "FunctionExpression") &&
+    isNode(unwrapped.body)
+  ) {
+    if (unwrapped.body.type !== "BlockStatement") return unwrapParens(unwrapped.body);
+    const stmts = Array.isArray(unwrapped.body.body) ? unwrapped.body.body : [];
+    if (
+      stmts.length === 1 &&
+      isNode(stmts[0]) &&
+      stmts[0].type === "ReturnStatement" &&
+      isNode(stmts[0].argument)
+    ) {
+      return unwrapParens(stmts[0].argument);
+    }
+  }
+  return null;
+}
+
+function resolveZeroArgAccessorExpr(
+  expr: AstNode,
+  bindings: ReadonlyMap<string, AstNode | null>,
+): AstNode {
+  const unwrapped = unwrapParens(expr);
+  if (
+    unwrapped.type === "CallExpression" &&
+    isNode(unwrapped.callee) &&
+    unwrapped.callee.type === "Identifier" &&
+    typeof unwrapped.callee.name === "string" &&
+    Array.isArray(unwrapped.arguments) &&
+    unwrapped.arguments.length === 0
+  ) {
+    const target = bindings.get(unwrapped.callee.name);
+    const resolved = target ? extractSingleReturnExpr(target) : null;
+    if (resolved) return resolved;
+  }
+  return unwrapped;
+}
+
+function isTrueStringLiteral(node: AstNode): boolean {
+  const unwrapped = unwrapParens(node);
+  return unwrapped.type === "Literal" && (unwrapped.value === "true" || unwrapped.value === true);
+}
+
+function tooltipDisabledWhenCond(
+  tooltipExpr: AstNode,
+  cond: AstNode,
+  expectedWhenCondTruthy: boolean,
+  code: string,
+): boolean {
+  const tip = unwrapParens(tooltipExpr);
+  const condText = exprSource(code, unwrapParens(cond));
+  if (
+    tip.type === "ConditionalExpression" &&
+    isNode(tip.test) &&
+    isNode(tip.consequent) &&
+    isNode(tip.alternate)
+  ) {
+    const tipTestText = exprSource(code, unwrapParens(tip.test));
+    if (expectedWhenCondTruthy) {
+      if (tipTestText === condText && isNullishFallbackExpr(tip.alternate)) return true;
+      const condUnwrapped = unwrapParens(cond);
+      if (
+        condUnwrapped.type === "LogicalExpression" &&
+        condUnwrapped.operator === "&&" &&
+        isNode(condUnwrapped.left) &&
+        isNode(condUnwrapped.right) &&
+        tipTestText === exprSource(code, unwrapParens(condUnwrapped.left)) &&
+        exprSource(code, unwrapParens(tip.consequent)) ===
+          exprSource(code, unwrapParens(condUnwrapped.right)) &&
+        isNullishFallbackExpr(tip.alternate)
+      ) {
+        return true;
+      }
+    } else if (tipTestText === condText && isNullishFallbackExpr(tip.consequent)) {
+      return true;
+    }
+  }
+  if (expectedWhenCondTruthy) {
+    if (exprSource(code, tip) === condText) return true;
+    if (
+      tip.type === "LogicalExpression" &&
+      tip.operator === "||" &&
+      isNode(tip.left) &&
+      isNode(tip.right) &&
+      exprSource(code, unwrapParens(tip.left)) === condText &&
+      isNullishFallbackExpr(tip.right)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasOverflowTooltipAttr(
+  attrs: ReadonlyMap<string, AstNode>,
+  code: string,
+  bindings: ReadonlyMap<string, AstNode | null>,
+): boolean {
   const attr = attrs.get("data-tooltip-overflow");
   if (!attr) return false;
   const value = attr.value;
@@ -774,10 +956,100 @@ function hasOverflowTooltipAttr(attrs: ReadonlyMap<string, AstNode>): boolean {
   if (!isNode(value)) return false;
   if (value.type === "Literal") return value.value === "true" || value.value === true;
   if (value.type === "JSXExpressionContainer" && isNode(value.expression)) {
-    const { literals, dynamic } = collectExprStringLiterals(value.expression);
-    return dynamic || literals.includes("true");
+    const overflowExpr = resolveZeroArgAccessorExpr(value.expression, bindings);
+    const branches = collectExprStringLiterals(overflowExpr);
+    if (
+      !branches.dynamic &&
+      !branches.hasEmptyBranch &&
+      branches.literals.length > 0 &&
+      branches.literals.every((lit) => lit === "true")
+    ) {
+      return true;
+    }
+    const tooltipAttr = attrs.get("data-tooltip");
+    if (
+      !tooltipAttr ||
+      !isNode(tooltipAttr.value) ||
+      tooltipAttr.value.type !== "JSXExpressionContainer" ||
+      !isNode(tooltipAttr.value.expression)
+    ) {
+      return false;
+    }
+    const rawTooltipExpr = unwrapParens(tooltipAttr.value.expression);
+    const resolvedTooltipExpr = resolveZeroArgAccessorExpr(rawTooltipExpr, bindings);
+    const matchesCond = (cond: AstNode, expectedWhenCondTruthy: boolean) =>
+      tooltipDisabledWhenCond(rawTooltipExpr, cond, expectedWhenCondTruthy, code) ||
+      tooltipDisabledWhenCond(resolvedTooltipExpr, cond, expectedWhenCondTruthy, code);
+    if (
+      overflowExpr.type === "ConditionalExpression" &&
+      isNode(overflowExpr.test) &&
+      isNode(overflowExpr.consequent) &&
+      isNode(overflowExpr.alternate)
+    ) {
+      if (
+        isTrueStringLiteral(overflowExpr.consequent) &&
+        isNullishFallbackExpr(overflowExpr.alternate)
+      ) {
+        return matchesCond(overflowExpr.test, true);
+      }
+      if (
+        isNullishFallbackExpr(overflowExpr.consequent) &&
+        isTrueStringLiteral(overflowExpr.alternate)
+      ) {
+        return matchesCond(overflowExpr.test, false);
+      }
+    }
+    if (
+      overflowExpr.type === "LogicalExpression" &&
+      overflowExpr.operator === "&&" &&
+      isNode(overflowExpr.left) &&
+      isNode(overflowExpr.right) &&
+      isTrueStringLiteral(overflowExpr.right)
+    ) {
+      return matchesCond(overflowExpr.left, true);
+    }
+    return false;
   }
   return false;
+}
+
+function hasTabbableTabIndex(attrs: ReadonlyMap<string, AstNode>): boolean {
+  const attr = attrs.get("tabIndex") ?? attrs.get("tabindex");
+  if (!attr) return false;
+  const direct = numericLiteral(attr);
+  if (direct !== null) return direct >= 0;
+  const value = attr.value;
+  if (!isNode(value) || value.type !== "JSXExpressionContainer" || !isNode(value.expression)) {
+    return false;
+  }
+  let hasDynamic = false;
+  const values: number[] = [];
+  const collect = (node: AstNode) => {
+    const expr = unwrapParens(node);
+    if (expr.type === "Literal" && typeof expr.value === "number") {
+      values.push(expr.value);
+    } else if (expr.type === "Literal" && typeof expr.value === "string") {
+      const parsed = Number(expr.value);
+      if (Number.isFinite(parsed)) values.push(parsed);
+    } else if (
+      expr.type === "UnaryExpression" &&
+      expr.operator === "-" &&
+      isNode(expr.argument) &&
+      expr.argument.type === "Literal" &&
+      typeof expr.argument.value === "number"
+    ) {
+      values.push(-expr.argument.value);
+    } else if (isNullishFallbackExpr(expr)) {
+      return;
+    } else if (expr.type === "ConditionalExpression") {
+      if (isNode(expr.consequent)) collect(expr.consequent);
+      if (isNode(expr.alternate)) collect(expr.alternate);
+    } else {
+      hasDynamic = true;
+    }
+  };
+  collect(value.expression);
+  return hasDynamic || values.some((n) => n >= 0);
 }
 
 function findStaticTagTooltipOffenders(
@@ -792,6 +1064,18 @@ function findStaticTagTooltipOffenders(
     const code = sources.get(file);
     if (!code?.includes("data-tooltip")) continue;
     const { program } = parseTsx(file, code);
+    const bindings = new Map<string, AstNode | null>();
+    walk(program, (node) => {
+      if (
+        node.type === "VariableDeclarator" &&
+        isNode(node.id) &&
+        node.id.type === "Identifier" &&
+        typeof node.id.name === "string" &&
+        isNode(node.init)
+      ) {
+        bindings.set(node.id.name, bindings.has(node.id.name) ? null : node.init);
+      }
+    });
     const sites: string[] = [];
     walk(program, (node) => {
       if (node.type !== "JSXOpeningElement") return;
@@ -799,7 +1083,7 @@ function findStaticTagTooltipOffenders(
       if (!tag || !STATIC_TOOLTIP_TAGS.has(tag)) return;
       const attrs = jsxAttributes(node);
       if (!attrs.has("data-tooltip")) return;
-      if (hasOverflowTooltipAttr(attrs) || attrs.has("tabIndex") || attrs.has("tabindex")) return;
+      if (hasOverflowTooltipAttr(attrs, code, bindings) || hasTabbableTabIndex(attrs)) return;
       sites.push(`${file}:${lineAt(code, node.start)} <${tag} data-tooltip>`);
     });
     if (sites.length === 0) continue;
@@ -2070,20 +2354,20 @@ describe("design system TSX contracts", () => {
     });
   });
 
-  it('bans role="alert" / <ErrorBanner> directly inside role="menu" or role="listbox" and flags <Popover role="listbox"> wrapping non-option chrome', () => {
+  it('bans role="alert" / <ErrorBanner> inside role="menu", role="listbox", or role="option", non-option <div> inside role="group" in role="listbox", and <Popover role="listbox"> wrapping non-option chrome', () => {
     const offenders = tsxFiles.flatMap((file) =>
       findAlertInMenuOrListboxAndPopoverListboxOffenders(file, sources.get(file)!),
     );
     expect(
       offenders,
-      'Place alerts/ErrorBanner outside role="menu"/role="listbox" (e.g. sibling in a role="dialog" popover) and keep role="listbox" on the inner option list rather than a Popover wrapping chrome/empty states',
+      'Place alerts/ErrorBanner outside role="menu"/role="listbox"/role="option", keep only options or aria-hidden/presentation/labelledby headings inside role="group" in role="listbox", and keep role="listbox" on the inner option list rather than a Popover wrapping chrome/empty states',
     ).toEqual([]);
 
     expect(
       findAlertInMenuOrListboxAndPopoverListboxOffenders(
         "synthetic/Composite.tsx",
         `
-          export function Sample(props: { err: string | null }) {
+          export function Sample(props: { err: string | null; headingId: string }) {
             return (
               <>
                 <div role="menu" aria-label="Actions">
@@ -2091,6 +2375,25 @@ describe("design system TSX contracts", () => {
                 </div>
                 <div role="listbox" aria-label="Items">
                   <p role="alert">Failed</p>
+                </div>
+                <div role="listbox" aria-label="Items">
+                  <div role="option">
+                    <span><span role="alert">Option error</span></span>
+                  </div>
+                </div>
+                <div role="listbox" aria-label="Grouped">
+                  <div role="group" aria-label="This branch">
+                    <div class="note">No commits yet</div>
+                    <div role="option">Commit A</div>
+                  </div>
+                </div>
+                <div role="listbox" aria-label="Valid grouped">
+                  <div role="group" aria-labelledby={props.headingId}>
+                    <div id={props.headingId}>Heading</div>
+                    <div role="presentation">Divider</div>
+                    <div aria-hidden="true">Meta</div>
+                    <div role="option">Commit B</div>
+                  </div>
                 </div>
                 <Popover role="listbox" when={true}>
                   <InlineEmpty>Nothing here</InlineEmpty>
@@ -2107,9 +2410,11 @@ describe("design system TSX contracts", () => {
         `,
       ),
     ).toEqual([
-      'synthetic/Composite.tsx:6 <ErrorBanner> directly inside role="menu"',
-      'synthetic/Composite.tsx:9 <p> directly inside role="listbox"',
-      'synthetic/Composite.tsx:11 <Popover role="listbox"> wrapping non-option chrome',
+      'synthetic/Composite.tsx:6 <ErrorBanner> inside role="menu"',
+      'synthetic/Composite.tsx:9 <p> inside role="listbox"',
+      'synthetic/Composite.tsx:13 <span> inside role="option"',
+      'synthetic/Composite.tsx:18 non-option <div> inside role="group" in role="listbox"',
+      'synthetic/Composite.tsx:30 <Popover role="listbox"> wrapping non-option chrome',
     ]);
   });
 
@@ -2148,11 +2453,11 @@ describe("design system TSX contracts", () => {
     ]);
   });
 
-  it("bans data-tooltip on static non-interactive HTML tags without data-tooltip-overflow or tabIndex", () => {
+  it("bans data-tooltip on static non-interactive HTML tags without guaranteed data-tooltip-overflow or tabbable tabIndex", () => {
     const result = findStaticTagTooltipOffenders(tsxFiles, sources, STATIC_TOOLTIP_ALLOWLIST);
     expect(
       result.offenders,
-      'Do not attach data-tooltip to static <span>, <div>, <label>, or <p> elements without data-tooltip-overflow="true" or tabIndex; move tooltips onto focusable controls so keyboard users can reach them',
+      'Do not attach data-tooltip to static <span>, <div>, <label>, or <p> elements without guaranteed overflow-only data-tooltip-overflow="true" or tabbable tabIndex (>= 0); move tooltips onto focusable controls so keyboard users can reach them',
     ).toEqual([]);
     expect(
       result.stale,
@@ -2163,11 +2468,16 @@ describe("design system TSX contracts", () => {
       [
         "src/components/feature/BadTooltip.tsx",
         `
-          export function Sample() {
+          export function Sample(props: { cond: boolean; text?: string; flag?: string }) {
             return (
               <>
                 <span data-tooltip="Hidden from keyboard">Status</span>
                 <div data-tooltip="Also unreachable">Card</div>
+                <span data-tooltip="Dynamic overflow bypass" data-tooltip-overflow={props.cond ? "true" : undefined}>Bypass</span>
+                <span data-tooltip="Opaque overflow bypass" data-tooltip-overflow={props.flag}>Opaque</span>
+                <div data-tooltip="Negative tabIndex" tabIndex={-1}>Programmatic</div>
+                <span data-tooltip="Negative string tabIndex" tabIndex="-1">Programmatic2</span>
+                <span data-tooltip={props.cond ? props.text : undefined} data-tooltip-overflow={props.cond ? "true" : undefined}>Matched cond</span>
                 <span data-tooltip="Full path" data-tooltip-overflow="true">path</span>
                 <div data-tooltip="Focusable" tabIndex={0}>Box</div>
                 <button data-tooltip="Reachable">Action</button>
@@ -2185,6 +2495,10 @@ describe("design system TSX contracts", () => {
       offenders: [
         "src/components/feature/BadTooltip.tsx:5 <span data-tooltip>",
         "src/components/feature/BadTooltip.tsx:6 <div data-tooltip>",
+        "src/components/feature/BadTooltip.tsx:7 <span data-tooltip>",
+        "src/components/feature/BadTooltip.tsx:8 <span data-tooltip>",
+        "src/components/feature/BadTooltip.tsx:9 <div data-tooltip>",
+        "src/components/feature/BadTooltip.tsx:10 <span data-tooltip>",
       ],
       stale: ["src/components/feature/Stale.tsx: listed 1, found 0"],
     });
@@ -2197,16 +2511,16 @@ describe("design system TSX contracts", () => {
       singleCallerProps: 114,
       rawButtons: 71,
       nonTokenColorMix: 0,
-      allowlistEntries: 54,
+      allowlistEntries: 58,
       allowlistCounts: {
         BACKDROP_FILTER_OWNER_ALLOWLIST: 10,
         RADIUS_FULL_BADGE_ALLOWLIST: 10,
+        OUTLINE_NONE_SHELL_ALLOWLIST: 8,
         GLASS_WITHOUT_ON_GLASS_ALLOWLIST: 6,
         UNLAYERED_UI_FILES_ALLOWLIST: 6,
         INLINE_PROSE_RING_ALLOWLIST: 5,
         NON_TOKEN_FONT_SIZE_ALLOWLIST: 5,
         STATIC_DOT_ALLOWLIST: 5,
-        OUTLINE_NONE_SHELL_ALLOWLIST: 4,
         SHEEN_GRADIENT_ALLOWLIST: 2,
         RAW_CUBIC_BEZIER_ALLOWLIST: 1,
       },
@@ -2226,7 +2540,7 @@ describe("design system TSX contracts", () => {
         singleCallerProps: 114,
         rawButtons: 73,
         nonTokenColorMix: 2,
-        allowlistEntries: 55,
+        allowlistEntries: 59,
         allowlistCounts: { ...CEILINGS.allowlistCounts, STATIC_DOT_ALLOWLIST: 6 },
       },
       CEILINGS,
@@ -2235,7 +2549,7 @@ describe("design system TSX contracts", () => {
       "singleCallerUnions: 51 -> 52 (+1)",
       "rawButtons: 71 -> 73 (+2)",
       "nonTokenColorMix: 0 -> 2 (+2)",
-      "allowlistEntries: 54 -> 55 (+1)",
+      "allowlistEntries: 58 -> 59 (+1)",
       "allowlist.STATIC_DOT_ALLOWLIST: 5 -> 6 (+1)",
     ]);
     expect(syntheticDiff.improvements).toEqual(["zeroCallerStaticUnions: 30 -> 28 (-2)"]);
