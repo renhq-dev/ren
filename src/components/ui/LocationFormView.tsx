@@ -235,11 +235,18 @@ function LocationFormView(props: LocationFormViewProps) {
     const { source } = form();
     if (source === "directory") return "path";
     if (source === "create") {
-      return err.startsWith("Directory") || err.startsWith("No directory at ")
+      return err.startsWith("Directory") ||
+        err.startsWith("No directory at ") ||
+        err.startsWith("No permission to create ")
         ? "parentDirectory"
         : "directoryName";
     }
-    return err.startsWith("Directory") ? "targetDirectory" : "repository";
+    return err.startsWith("Directory") ||
+      err.startsWith("Checkout path ") ||
+      err.startsWith("No directory at ") ||
+      err.startsWith("No permission ")
+      ? "targetDirectory"
+      : "repository";
   });
 
   const field = (

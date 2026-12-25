@@ -255,5 +255,41 @@ describe("LocationFormView", () => {
     expect(document.getElementById(errorId)?.textContent).toContain("Invalid name");
     expect(parentDir.getAttribute("aria-invalid")).toBeNull();
     expect(parentDir.getAttribute("aria-describedby")).toBeNull();
+
+    (host.createDirectory as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error("No permission to create /tmp/demo."),
+    );
+    dirName.value = "demo2";
+    dirName.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    container
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(parentDir.getAttribute("aria-invalid")).toBe("true"));
+    expect(parentDir.getAttribute("aria-describedby")).toBe(errorId);
+    expect(dirName.getAttribute("aria-invalid")).toBeNull();
+    expect(dirName.getAttribute("aria-describedby")).toBeNull();
+
+    (host.cloneProject as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error("Checkout path already exists: /code/b"),
+    );
+    const cloneTab = [...container.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
+      (btn) => btn.textContent?.trim() === "Clone GitHub",
+    )!;
+    cloneTab.click();
+    const repoInput = container.querySelector<HTMLInputElement>('input[data-field="repository"]')!;
+    const targetInput = container.querySelector<HTMLInputElement>(
+      'input[data-field="targetDirectory"]',
+    )!;
+    repoInput.value = "a/b";
+    repoInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    targetInput.value = "/code";
+    targetInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    container
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(targetInput.getAttribute("aria-invalid")).toBe("true"));
+    expect(targetInput.getAttribute("aria-describedby")).toBe(errorId);
+    expect(repoInput.getAttribute("aria-invalid")).toBeNull();
+    expect(repoInput.getAttribute("aria-describedby")).toBeNull();
   });
 });
