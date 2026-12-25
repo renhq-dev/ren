@@ -117,6 +117,18 @@
   outline-offset: -2px;
 }
 
+@media (max-width: 767px) {
+  .backSegment::before {
+    inset: -3px 0 -3px -6px;
+  }
+
+  .splitTrigger::after {
+    content: "";
+    position: absolute;
+    inset: -3px -3px -3px 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .splitTrigger::before {
     transition: none;
