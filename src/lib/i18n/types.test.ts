@@ -45,14 +45,22 @@ describe("i18n generated TypeScript safety", () => {
 
     expect(typeof verifyTypeRejections).toBe("function");
 
+    type EqualParams<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
     type PlatformArgsMatch = {
-      [K in PlatformMessageKey]: [PlainMessageArgs[K]] extends [PlatformMessageArgs[K]]
-        ? [PlatformMessageArgs[K]] extends [PlainMessageArgs[K]]
-          ? true
-          : never
-        : never;
+      [K in PlatformMessageKey]: EqualParams<PlainMessageArgs[K], PlatformMessageArgs[K]>;
     };
-    const platformKeysVerified: Record<PlatformMessageKey, true> = {} as PlatformArgsMatch;
-    expect(platformKeysVerified).toBeDefined();
+    type MismatchedArgs = Omit<PlatformMessageArgs, "platform.probe.httpStatus"> & {
+      "platform.probe.httpStatus": { readonly host: string; readonly status: number };
+    };
+    type BadMatch = {
+      [K in PlatformMessageKey]: EqualParams<PlainMessageArgs[K], MismatchedArgs[K]>;
+    };
+    const assertAllTrue = <T extends Record<string, true>>(value: T) => value;
+    const verifyPlatformParity = (good: PlatformArgsMatch, bad: BadMatch) => {
+      assertAllTrue(good);
+      // @ts-expect-error mismatched parameter type must evaluate to false and fail assertAllTrue
+      assertAllTrue(bad);
+    };
+    expect(typeof verifyPlatformParity).toBe("function");
   });
 });

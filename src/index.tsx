@@ -239,6 +239,38 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
   const isDisposed = () => disposed;
   let disposeRender: (() => void) | null = null;
   let attemptSeq = 0;
+  let savedSplash: HTMLElement | null = null;
+  let savedSplashStyle: HTMLElement | null = null;
+
+  const detachBootSplash = () => {
+    const splash = doc.getElementById("ren-boot-splash");
+    if (splash) {
+      savedSplash = splash;
+      splash.remove();
+    }
+    const style = doc.getElementById("ren-boot-splash-style");
+    if (style) {
+      savedSplashStyle = style;
+      style.remove();
+    }
+  };
+
+  const restoreBootSplash = () => {
+    if (savedSplashStyle && !doc.getElementById("ren-boot-splash-style")) {
+      doc.head.append(savedSplashStyle);
+    }
+    if (savedSplash && !doc.getElementById("ren-boot-splash")) {
+      savedSplash.removeAttribute("data-phase");
+      savedSplash.removeAttribute("data-exit");
+      savedSplash.setAttribute("data-enter", "");
+      savedSplash.setAttribute("aria-busy", "true");
+      if (options.root.parentNode) {
+        options.root.parentNode.insertBefore(savedSplash, options.root);
+      } else {
+        doc.body.append(savedSplash);
+      }
+    }
+  };
 
   const mountRender = (view: () => JSX.Element) => {
     disposeRender?.();
@@ -249,6 +281,12 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
 
   const runAttempt = async (): Promise<void> => {
     const seq = ++attemptSeq;
+    const timeoutMs = options.timeoutMs ?? BOOTSTRAP_CATALOG_TIMEOUT_MS;
+    if (seq > 1) {
+      disposeRender?.();
+      disposeRender = null;
+      restoreBootSplash();
+    }
     const desiredLocale = resolveLocale();
     applyInitialBootLocale(doc, desiredLocale);
 
@@ -256,14 +294,14 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
       desiredLocale,
       init: initCatalog,
       fallbackEnglish,
-      timeoutMs: options.timeoutMs,
+      timeoutMs,
     });
 
     type ScreenLoad =
       | { readonly ok: true; readonly renderView: () => JSX.Element }
       | { readonly ok: false };
 
-    const screenPromise: Promise<ScreenLoad> = (async () => {
+    const loadScreen = async (): Promise<ScreenLoad> => {
       try {
         if (options.screen === "app") {
           if (options.design) {
@@ -300,13 +338,15 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
       } catch {
         return { ok: false };
       }
-    })();
+    };
+
+    const screenPromise = raceWithTimeout(loadScreen(), timeoutMs);
 
     const catalogResult = await catalogPromise;
     if (isDisposed() || seq !== attemptSeq) return;
 
     if (!catalogResult.ok) {
-      removeBootSplash(doc);
+      detachBootSplash();
       doc.documentElement.lang = desiredLocale;
       mountRender(() => (
         <StartupRecovery
@@ -323,8 +363,8 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
     const screenResult = await screenPromise;
     if (isDisposed() || seq !== attemptSeq) return;
 
-    if (!screenResult.ok) {
-      removeBootSplash(doc);
+    if (!screenResult?.ok) {
+      detachBootSplash();
       mountRender(() => (
         <StartupRecovery
           locale={catalogResult.locale}
@@ -349,6 +389,8 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
       attemptSeq++;
       disposeRender?.();
       disposeRender = null;
+      savedSplash = null;
+      savedSplashStyle = null;
     },
   };
 }

@@ -7,6 +7,7 @@ import {
   loadBootstrapCatalog,
   RootErrorBoundary,
 } from "./index";
+import { SplashScreen } from "./components/ui/SplashScreen";
 import { setLocale } from "./lib/i18n/runtime";
 import { startupText } from "./lib/i18n/startup";
 
@@ -17,6 +18,9 @@ function installSplash() {
   const splash = document.createElement("div");
   splash.id = "ren-boot-splash";
   splash.setAttribute("aria-label", "Loading ren");
+  const anchor = document.createElement("div");
+  anchor.className = "ren-boot-anchor";
+  splash.append(anchor);
   const splashStyle = document.createElement("style");
   splashStyle.id = "ren-boot-splash-style";
   document.head.append(splashStyle);
@@ -224,6 +228,79 @@ describe("zero-flash boot and bootstrap recovery", () => {
     });
     dispose = handle.dispose;
 
+    await handle.ready;
+
+    expect(document.getElementById("ren-boot-splash")).toBeNull();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      startupText("en", "startup.somethingWentWrong"),
+    );
+  });
+
+  it("restores #ren-boot-splash and stylesheet on Retry so macOS LocalStartup error cards render instead of a blank screen", async () => {
+    installSplash();
+    host = document.createElement("div");
+    document.body.append(host);
+
+    let attempt = 0;
+    const handle = bootClient({
+      root: host,
+      screen: "local",
+      resolveLocale: () => "en",
+      initCatalog: async () => {
+        attempt += 1;
+        if (attempt === 1) return { ok: false, stale: false, error: "offline" };
+        return { ok: true, locale: "en", formatLocale: "en" };
+      },
+      fallbackEnglish: async () => ({ ok: false, stale: false, error: "offline" }),
+      loadSetup: async () => () => (
+        <SplashScreen
+          phase="error"
+          error="Couldn't reach ren"
+          hint="Make sure ren is running on this Mac, then retry."
+          onRetry={() => {}}
+          onExited={() => {}}
+        />
+      ),
+    });
+    dispose = handle.dispose;
+
+    await handle.ready;
+    expect(document.getElementById("ren-boot-splash")).toBeNull();
+    expect(document.getElementById("ren-boot-splash-style")).toBeNull();
+
+    const retryBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent === startupText("en", "startup.retry"),
+    );
+    expect(retryBtn).toBeDefined();
+    retryBtn?.click();
+
+    await vi.waitFor(() => {
+      const restoredSplash = document.getElementById("ren-boot-splash");
+      expect(restoredSplash).not.toBeNull();
+      expect(document.getElementById("ren-boot-splash-style")).not.toBeNull();
+      expect(restoredSplash?.dataset.phase).toBe("error");
+      expect(restoredSplash?.querySelector("h1")?.textContent).toBe("Couldn't reach ren");
+    });
+  });
+
+  it("times out a hung lazy screen chunk instead of leaving the splash deadlocked", async () => {
+    vi.useFakeTimers();
+    installSplash();
+    host = document.createElement("div");
+    document.body.append(host);
+
+    const handle = bootClient({
+      root: host,
+      screen: "setup",
+      timeoutMs: 500,
+      resolveLocale: () => "en",
+      initCatalog: async () => ({ ok: true, locale: "en", formatLocale: "en" }),
+      fallbackEnglish: async () => ({ ok: true, locale: "en", formatLocale: "en" }),
+      loadSetup: () => new Promise(() => {}),
+    });
+    dispose = handle.dispose;
+
+    await vi.advanceTimersByTimeAsync(500);
     await handle.ready;
 
     expect(document.getElementById("ren-boot-splash")).toBeNull();
