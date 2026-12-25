@@ -179,6 +179,151 @@ const RUNTIME_REEXPORT_ALLOWLIST = new Set([
   "src/lib/voice/dictation.ts",
 ]);
 
+const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
+  "src/components/composer/ComposerToolbar.tsx": 1,
+  "src/components/composer/ContextMeter.tsx": 2,
+  "src/components/composer/DictationBar.tsx": 1,
+  "src/components/composer/LocationHostMenu.tsx": 1,
+  "src/components/composer/ModelPicker.tsx": 1,
+  "src/components/composer/NewThreadCanvas.tsx": 2,
+  "src/components/composer/OptionsPicker.tsx": 1,
+  "src/components/composer/PermissionsPicker.tsx": 1,
+  "src/components/composer/PromptCard.tsx": 3,
+  "src/components/composer/ReasoningPicker.tsx": 1,
+  "src/components/composer/SuggestionPopover.tsx": 2,
+  "src/components/composer/composerDictation.ts": 5,
+  "src/components/firstRun/HostSetupCard.tsx": 1,
+  "src/components/git/FileDiff.tsx": 1,
+  "src/components/git/GitDialog.tsx": 5,
+  "src/components/git/GitView.tsx": 3,
+  "src/components/git/gitNav.tsx": 3,
+  "src/components/rightSidebar/ActivityRows.tsx": 1,
+  "src/components/rightSidebar/PrWatchBackgroundRows.tsx": 1,
+  "src/components/rightSidebar/RightSidebar.tsx": 2,
+  "src/components/settings/ApiKeySection.tsx": 5,
+  "src/components/settings/DictationSettings.tsx": 3,
+  "src/components/settings/HostSystemActions.tsx": 1,
+  "src/components/settings/ModelField.tsx": 2,
+  "src/components/settings/ProfileList.tsx": 4,
+  "src/components/settings/ThreadTitlesSection.tsx": 1,
+  "src/components/settings/schedules/ScheduleEditor.tsx": 1,
+  "src/components/settings/schedules/SchedulesSettings.tsx": 1,
+  "src/components/setup/ServerSetup.tsx": 1,
+  "src/components/sidebar/QuickSwitcher.tsx": 3,
+  "src/components/sidebar/SwitcherHistory.tsx": 3,
+  "src/components/sidebar/ThreadList.tsx": 5,
+  "src/components/sidebar/ThreadListMenus.tsx": 3,
+  "src/components/sidebar/ThreadListRow.tsx": 1,
+  "src/components/sidebar/UsageMenu.tsx": 2,
+  "src/components/sidebar/UsageMenuView.tsx": 4,
+  "src/components/sidebar/UsageUnresolvedSection.tsx": 1,
+  "src/components/terminals/TerminalCanvas.tsx": 5,
+  "src/components/terminals/TerminalDialog.tsx": 2,
+  "src/components/thread/SubagentView.tsx": 1,
+  "src/components/thread/ThreadActions.tsx": 3,
+  "src/components/thread/ThreadPeekDialog.tsx": 3,
+  "src/components/thread/ThreadPeekView.tsx": 1,
+  "src/components/timeline/CodeBlock.tsx": 1,
+  "src/components/timeline/FilePreviewMarkdown.tsx": 2,
+  "src/components/timeline/OutOfQuotaTail.tsx": 1,
+  "src/components/timeline/StatusRow.tsx": 3,
+  "src/components/timeline/StepsGroup.tsx": 1,
+  "src/components/timeline/TimelineMedia.tsx": 4,
+  "src/components/timeline/TimelineSearchBar.tsx": 1,
+  "src/components/timeline/VisualDialog.tsx": 1,
+  "src/components/timeline/WaitingMenu.tsx": 2,
+  "src/components/timeline/timelineSearchView.ts": 5,
+  "src/components/timeline/timelineViewport.ts": 5,
+  "src/components/topBar/ThreadTitleMenu.tsx": 1,
+  "src/components/topBar/TopChrome.tsx": 1,
+};
+
+const COMPONENT_CREATE_EFFECT_MAX_FILES = 56;
+const COMPONENT_CREATE_EFFECT_MAX_CALLS = 122;
+
+function isFeatureComponentFile(file: string): boolean {
+  return (
+    file.startsWith("src/components/") &&
+    !file.startsWith("src/components/ui/") &&
+    !file.startsWith("src/components/design/") &&
+    !isTest(file) &&
+    !isFixture(file)
+  );
+}
+
+function findDisallowedComponentEffects(
+  files: ReadonlyMap<string, string>,
+  allowlist: Readonly<Record<string, number>>,
+): { offenders: string[]; stale: string[] } {
+  const offenders: string[] = [];
+  const counts = new Map<string, number>();
+
+  for (const [file, code] of files) {
+    if (!isFeatureComponentFile(file)) continue;
+    if (!code.includes("createEffect")) continue;
+    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+
+    const effectAliases = new Set<string>(["createEffect"]);
+    const solidNamespaces = new Set<string>();
+    for (const item of result.module.staticImports) {
+      if (item.moduleRequest.value !== "solid-js") continue;
+      for (const entry of item.entries) {
+        if (entry.isType) continue;
+        if (entry.importName.kind === "Name" && entry.importName.name === "createEffect") {
+          effectAliases.add(entry.localName.value);
+        } else if (entry.importName.kind === "NamespaceObject") {
+          solidNamespaces.add(entry.localName.value);
+        }
+      }
+    }
+
+    const hits: number[] = [];
+    walk(result.program as unknown as AstNode, (node) => {
+      if (node.type !== "CallExpression" || !isNode(node.callee)) return;
+      const callee = unwrapExpr(node.callee);
+      if (
+        callee.type === "Identifier" &&
+        typeof callee.name === "string" &&
+        effectAliases.has(callee.name)
+      ) {
+        hits.push(lineAt(code, node.start));
+        return;
+      }
+      if (
+        callee.type === "MemberExpression" &&
+        isNode(callee.object) &&
+        memberPropertyName(callee) === "createEffect"
+      ) {
+        const obj = unwrapExpr(callee.object);
+        if (
+          obj.type === "Identifier" &&
+          typeof obj.name === "string" &&
+          solidNamespaces.has(obj.name)
+        ) {
+          hits.push(lineAt(code, node.start));
+        }
+      }
+    });
+
+    counts.set(file, hits.length);
+    const allowed = Object.hasOwn(allowlist, file) ? (allowlist[file] ?? 0) : 0;
+    for (const line of hits.slice(allowed)) {
+      offenders.push(`${file}:${line}`);
+    }
+  }
+
+  const stale: string[] = [];
+  for (const [file, listed] of Object.entries(allowlist)) {
+    const found = counts.get(file) ?? 0;
+    if (listed <= 0 || found !== listed) {
+      stale.push(`${file}: listed ${listed}, found ${found}`);
+    }
+  }
+
+  return { offenders: offenders.sort(), stale: stale.sort() };
+}
+
 function listDirTs(dir: string, prefix: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: "utf8" })
     .map((entry) => entry.replace(/\\/g, "/"))
@@ -2860,13 +3005,114 @@ describe("repoContracts", () => {
       "Keep solid/reactivity overrides in .oxlintrc.json deduplicated and split between shipped and test files",
     ).toEqual([]);
     expect(
-      shipped.length,
-      "Fix reactive prop captures instead of adding shipped solid/reactivity overrides in .oxlintrc.json (budget: 5)",
-    ).toBeLessThanOrEqual(5);
+      shipped,
+      "Shipped solid/reactivity overrides in .oxlintrc.json are ratcheted to 0; fix reactive prop captures instead",
+    ).toEqual([]);
     expect(
       tests.length,
-      "Avoid adding test solid/reactivity overrides in .oxlintrc.json (budget: 21)",
-    ).toBeLessThanOrEqual(21);
+      "Avoid adding test solid/reactivity overrides in .oxlintrc.json (budget: 20)",
+    ).toBeLessThanOrEqual(20);
+  });
+
+  it("confines raw createEffect calls in feature src/components/ to the ratcheted allowlist", () => {
+    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
+    const result = findDisallowedComponentEffects(
+      shippedSources,
+      COMPONENT_CREATE_EFFECT_ALLOWLIST,
+    );
+    expect(
+      result.offenders,
+      "Do not add raw createEffect calls in feature src/components/; use audited primitives in src/lib/interaction/reactive.ts, src/lib/settings/hostResource.ts, or a controller in src/lib/",
+    ).toEqual([]);
+    expect(
+      result.stale,
+      "Tighten or remove stale entries in COMPONENT_CREATE_EFFECT_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
+    ).toEqual([]);
+
+    const allowlistEntries = Object.entries(COMPONENT_CREATE_EFFECT_ALLOWLIST);
+    const totalAllowedCalls = allowlistEntries.reduce((sum, [, count]) => sum + count, 0);
+    expect(
+      allowlistEntries.length,
+      `Do not expand COMPONENT_CREATE_EFFECT_ALLOWLIST beyond ${COMPONENT_CREATE_EFFECT_MAX_FILES} files`,
+    ).toBeLessThanOrEqual(COMPONENT_CREATE_EFFECT_MAX_FILES);
+    expect(
+      totalAllowedCalls,
+      `Do not expand COMPONENT_CREATE_EFFECT_ALLOWLIST beyond ${COMPONENT_CREATE_EFFECT_MAX_CALLS} calls`,
+    ).toBeLessThanOrEqual(COMPONENT_CREATE_EFFECT_MAX_CALLS);
+
+    const planted = new Map<string, string>([
+      [
+        "src/components/feature/NewBad.tsx",
+        `
+          import { createEffect as runFx } from "solid-js";
+          import * as solid from "solid-js";
+          export function Bad() {
+            createEffect(() => {});
+            runFx(() => {});
+            solid.createEffect(() => {});
+            return <span>createEffect()</span>;
+          }
+        `,
+      ],
+      [
+        "src/components/feature/OverBudget.tsx",
+        `
+          import { createEffect } from "solid-js";
+          export function Over() {
+            createEffect(() => {});
+            createEffect(() => {});
+            return null;
+          }
+        `,
+      ],
+      [
+        "src/components/ui/AllowedShell.tsx",
+        `
+          import { createEffect } from "solid-js";
+          export function Shell() {
+            createEffect(() => {});
+            return null;
+          }
+        `,
+      ],
+      [
+        "src/components/design/AllowedDesign.tsx",
+        `
+          import { createEffect } from "solid-js";
+          export function Specimen() {
+            createEffect(() => {});
+            return null;
+          }
+        `,
+      ],
+      [
+        "src/lib/interaction/allowedPrimitive.ts",
+        `
+          import { createEffect } from "solid-js";
+          export function bindThing() {
+            createEffect(() => {});
+          }
+        `,
+      ],
+    ]);
+    expect(
+      findDisallowedComponentEffects(planted, {
+        "src/components/feature/OverBudget.tsx": 1,
+        "src/components/feature/Stale.tsx": 2,
+      }),
+      "Component createEffect guardrail must catch bare, aliased, namespace, and over-budget feature-component calls plus stale allowlist entries while permitting src/components/ui/, src/components/design/, and src/lib/",
+    ).toEqual({
+      offenders: [
+        "src/components/feature/NewBad.tsx:5",
+        "src/components/feature/NewBad.tsx:6",
+        "src/components/feature/NewBad.tsx:7",
+        "src/components/feature/OverBudget.tsx:5",
+      ],
+      stale: [
+        "src/components/feature/OverBudget.tsx: listed 1, found 2",
+        "src/components/feature/Stale.tsx: listed 2, found 0",
+      ],
+    });
   });
 
   it("bans raw .isComposing accesses outside src/lib/interaction/ime.ts and its exact allowlist", () => {

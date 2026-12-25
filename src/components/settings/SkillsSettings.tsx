@@ -1,9 +1,7 @@
 import {
-  createEffect,
   createMemo,
   createSignal,
   Match,
-  on,
   onCleanup,
   Show,
   Switch,
@@ -22,6 +20,7 @@ import {
   filterHostSkills,
 } from "../../lib/settings/hostSkills";
 import { getHostSkillsStore, type HostSkillsStore } from "../../lib/settings/hostSkillsStore";
+import { bindHostResource, bindVanishedDetailFallback } from "../../lib/settings/hostResource";
 import { useCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { Keyed } from "../../lib/keyed";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
@@ -223,9 +222,12 @@ function SkillDetail(props: {
       if (!disposed) setProblem(`Couldn't load SKILL.md. ${daemonErrorText(err)}`);
     }
   };
-  createEffect(() => {
-    if (props.connected && body() === null) void load();
-  });
+  bindHostResource(
+    () => props.connected && body() === null,
+    () => {
+      void load();
+    },
+  );
 
   return (
     <>
@@ -291,11 +293,11 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
   const switches = createSkillSwitches(store, () => viewEl);
   const turningOn = createDelayedPending(() => store.switching().size > 1);
 
-  createEffect(
-    on(
-      () => props.connected,
-      (connected) => connected && void store.reload(),
-    ),
+  bindHostResource(
+    () => props.connected,
+    () => {
+      void store.reload();
+    },
   );
 
   const builtIn = createMemo(() => filterHostSkills(store.skills()?.builtIn ?? [], query()));
@@ -320,8 +322,11 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
     });
   };
 
-  createEffect(() => {
-    if (selected() !== null && store.skills() && !openSkill()) goBack();
+  bindVanishedDetailFallback({
+    inDetail: () => selected() !== null,
+    loaded: () => Boolean(store.skills()),
+    found: () => openSkill() !== null,
+    onVanished: goBack,
   });
 
   useCloseGuard(

@@ -286,20 +286,24 @@ export function createLocationFlow(options: LocationFlowOptions) {
   );
   const suggestions = createSuggestions(query, options.connected);
 
+  const buildProbeQuery = (hostScope: string, targetPath: string): SuggestionQuery => ({
+    scope: `${hostScope}:probe`,
+    text: targetPath,
+    load: async () => {
+      const found = await getHost().inspectPath(targetPath);
+      if (!found.isDirectory) return [];
+      return [
+        { value: targetPath, label: fileBaseName(targetPath), meta: describeDirectory(found) },
+      ];
+    },
+  });
+
   const probeQuery = createMemo<SuggestionQuery | null>(
     () => {
       if (view().kind !== "add" || !options.isOpen() || form().source !== "directory") return null;
-      const path = typedDirectoryPath(form().path);
-      if (!path) return null;
-      return {
-        scope: `${options.catalog().hostId ?? "self"}:probe`,
-        text: path,
-        load: async () => {
-          const found = await getHost().inspectPath(path);
-          if (!found.isDirectory) return [];
-          return [{ value: path, label: fileBaseName(path), meta: describeDirectory(found) }];
-        },
-      };
+      const targetPath = typedDirectoryPath(form().path);
+      if (!targetPath) return null;
+      return buildProbeQuery(options.catalog().hostId ?? "self", targetPath);
     },
     null,
     { equals: isSameQuery },
@@ -398,9 +402,10 @@ export function createLocationFlow(options: LocationFlowOptions) {
 
   const saveBase = (worktreeId: string) => {
     const ref = pickedRef() ?? form().baseRef.trim();
+    const existingBase = currentBase();
     const host = getHost();
     return run("Couldn't save the base branch", async (live) => {
-      if (ref !== currentBase()) await host.setWorktreeBaseBranch(worktreeId, ref);
+      if (ref !== existingBase) await host.setWorktreeBaseBranch(worktreeId, ref);
       if (live()) show(LIST);
     });
   };

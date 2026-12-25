@@ -1,0 +1,241 @@
+import { batch, createRoot, createSignal } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  bindDeferredFocus,
+  bindEvent,
+  bindObserver,
+  bindScrollReset,
+  createKeyedSignal,
+} from "./reactive";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("createKeyedSignal", () => {
+  it("resets synchronously when the key changes, including when returning to a previous key", () => {
+    createRoot((dispose) => {
+      const [key, setKey] = createSignal("a");
+      const [value, setValue] = createKeyedSignal<string | null, string>(key, () => null);
+
+      expect(value()).toBeNull();
+      setValue("draft-a");
+      expect(value()).toBe("draft-a");
+
+      setKey("b");
+      expect(value()).toBeNull();
+
+      setValue("draft-b");
+      expect(value()).toBe("draft-b");
+
+      setKey("a");
+      expect(value()).toBeNull();
+
+      dispose();
+    });
+  });
+
+  it("supports functional updates and preserves writes made after a key change in the same batch", () => {
+    createRoot((dispose) => {
+      const [key, setKey] = createSignal("k1");
+      const [count, setCount] = createKeyedSignal(key, (k) => k.length);
+
+      expect(count()).toBe(2);
+      setCount((prev) => prev + 3);
+      expect(count()).toBe(5);
+
+      batch(() => {
+        setKey("next");
+        setCount((prev) => prev + 10);
+      });
+      expect(count()).toBe(14);
+
+      dispose();
+    });
+  });
+
+  it("does not subscribe resets to signals read inside initial", () => {
+    createRoot((dispose) => {
+      const [key, setKey] = createSignal("a");
+      const [fallback, setFallback] = createSignal("init-1");
+      const [value, setValue] = createKeyedSignal(key, () => fallback());
+
+      expect(value()).toBe("init-1");
+      setValue("edited");
+      setFallback("init-2");
+      expect(value()).toBe("edited");
+
+      setKey("b");
+      expect(value()).toBe("init-2");
+
+      dispose();
+    });
+  });
+});
+
+describe("bindEvent", () => {
+  it("attaches, rebinds on target change, and removes listeners on cleanup", () => {
+    const a = new EventTarget();
+    const b = new EventTarget();
+    const received: string[] = [];
+    const onEvent = (e: Event) => received.push(e.type);
+
+    const { setTarget, dispose } = createRoot((stop) => {
+      const [target, setTarget] = createSignal<EventTarget | null>(a);
+      bindEvent(target, "ping", onEvent);
+      return { setTarget, dispose: stop };
+    });
+
+    a.dispatchEvent(new Event("ping"));
+    expect(received).toEqual(["ping"]);
+
+    setTarget(b);
+    a.dispatchEvent(new Event("ping"));
+    b.dispatchEvent(new Event("ping"));
+    expect(received).toEqual(["ping", "ping"]);
+
+    setTarget(null);
+    b.dispatchEvent(new Event("ping"));
+    expect(received).toEqual(["ping", "ping"]);
+
+    setTarget(a);
+    dispose();
+    a.dispatchEvent(new Event("ping"));
+    expect(received).toEqual(["ping", "ping"]);
+  });
+});
+
+describe("bindObserver", () => {
+  it("attaches when truthy, cleans up when switching or falsy, and ignores reads inside attach", () => {
+    const events: string[] = [];
+    const [inner, setInner] = createSignal(0);
+
+    const { setSource, dispose } = createRoot((stop) => {
+      const [source, setSource] = createSignal<string | null | false>(null);
+      bindObserver(source, (value) => {
+        events.push(`attach:${value}:${inner()}`);
+        return () => events.push(`detach:${value}`);
+      });
+      return { setSource, dispose: stop };
+    });
+
+    expect(events).toEqual([]);
+    setSource("one");
+    expect(events).toEqual(["attach:one:0"]);
+
+    setInner(1);
+    expect(events).toEqual(["attach:one:0"]);
+
+    setSource("two");
+    expect(events).toEqual(["attach:one:0", "detach:one", "attach:two:1"]);
+
+    setSource(false);
+    expect(events).toEqual(["attach:one:0", "detach:one", "attach:two:1", "detach:two"]);
+
+    setSource("three");
+    dispose();
+    expect(events).toEqual([
+      "attach:one:0",
+      "detach:one",
+      "attach:two:1",
+      "detach:two",
+      "attach:three:1",
+      "detach:three",
+    ]);
+  });
+
+  it("supports deferred binding to skip the initial value", () => {
+    const seen: string[] = [];
+    const { setSource, dispose } = createRoot((stop) => {
+      const [source, setSource] = createSignal<string | null>("initial");
+      bindObserver(
+        source,
+        (value) => {
+          seen.push(value);
+        },
+        { defer: true },
+      );
+      return { setSource, dispose: stop };
+    });
+
+    expect(seen).toEqual([]);
+    setSource("next");
+    expect(seen).toEqual(["next"]);
+    dispose();
+  });
+
+  it("does not re-attach when upstream signals change without changing the resolved value", () => {
+    const attach = vi.fn();
+    const { setDetail, dispose } = createRoot((stop) => {
+      const [connected] = createSignal(true);
+      const [detail, setDetail] = createSignal({ id: 1, ready: true });
+      bindObserver(
+        () => connected() && detail().ready,
+        () => {
+          attach();
+        },
+      );
+      return { setDetail, dispose: stop };
+    });
+
+    expect(attach).toHaveBeenCalledTimes(1);
+    setDetail({ id: 2, ready: true });
+    expect(attach).toHaveBeenCalledTimes(1);
+    dispose();
+  });
+});
+
+describe("bindDeferredFocus", () => {
+  it("schedules focus on change and cancels superseded or disposed frames", () => {
+    const queue: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      queue.push(cb);
+      return queue.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+      queue[id - 1] = () => {};
+    });
+
+    const first = { focus: vi.fn() } as unknown as HTMLElement;
+    const second = { focus: vi.fn() } as unknown as HTMLElement;
+
+    const { setDepth, dispose } = createRoot((stop) => {
+      const [depth, setDepth] = createSignal(0);
+      bindDeferredFocus(depth, (next, prev) =>
+        next > (prev ?? 0) ? (next === 1 ? first : second) : null,
+      );
+      return { setDepth, dispose: stop };
+    });
+
+    expect(queue).toHaveLength(0);
+    setDepth(1);
+    expect(queue).toHaveLength(1);
+    setDepth(2);
+    expect(queue).toHaveLength(2);
+
+    for (const cb of queue) cb(0);
+    expect(first.focus).not.toHaveBeenCalled();
+    expect(second.focus).toHaveBeenCalledWith({ preventScroll: true });
+
+    setDepth(3);
+    dispose();
+    queue.at(-1)?.(0);
+    expect(second.focus).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("bindScrollReset", () => {
+  it("resets scrollTop to 0 when the key changes", () => {
+    const el = { scrollTop: 120 } as unknown as HTMLElement;
+    const { setKey, dispose } = createRoot((stop) => {
+      const [key, setKey] = createSignal("c1");
+      bindScrollReset(() => el, key);
+      return { setKey, dispose: stop };
+    });
+
+    expect(el.scrollTop).toBe(120);
+    setKey("c2");
+    expect(el.scrollTop).toBe(0);
+    dispose();
+  });
+});

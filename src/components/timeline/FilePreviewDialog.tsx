@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, lazy, on, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, lazy, onCleanup, Show } from "solid-js";
 import CodeXml from "lucide-solid/icons/code-xml";
 import FileText from "lucide-solid/icons/file-text";
 import {
@@ -11,10 +11,14 @@ import {
   type FilePreviewTarget,
 } from "../../lib/media/filePreview";
 import type { LightboxGallery } from "../../lib/media/lightboxGallery";
-import { createPreviewNavigation, type PreviewNavigation } from "../../lib/media/previewNavigation";
+import {
+  createPreviewFocusReturn,
+  createPreviewNavigation,
+  type PreviewNavigation,
+} from "../../lib/media/previewNavigation";
 import { preloadSoon } from "../../lib/idle";
+import { bindDeferredFocus, createKeyedSignal } from "../../lib/interaction/reactive";
 import { fileBaseName, formatLineRange, isMacDesktop } from "../../lib/links";
-import { scheduleAnimationFrame } from "../../lib/platform/clock";
 import { haptic } from "../../lib/platform/platform";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { Button } from "../ui/Button";
@@ -64,7 +68,7 @@ function FilePreviewHeader(props: FilePreviewHeaderProps) {
   const isPreview = createMemo(() => props.mode === "preview");
   const toggleLabel = createMemo(() => (isPreview() ? "Show source" : "Show preview"));
   const toggleTooltip = createMemo(() => (isPreview() ? "Source" : "Preview"));
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createKeyedSignal<string | null, string>(path, () => null);
   const detail = () => {
     const range = formatLineRange(target());
     if (range) return `${target().endLine ? "Lines" : "Line"} ${range}`;
@@ -82,18 +86,8 @@ function FilePreviewHeader(props: FilePreviewHeaderProps) {
   );
   let headerEl: HTMLDivElement | undefined;
 
-  createEffect(on(path, () => setError(null), { defer: true }));
-  createEffect(
-    on(
-      depth,
-      (next, prev) => {
-        if (next <= (prev ?? 0)) return;
-        scheduleAnimationFrame(() =>
-          headerEl?.querySelector<HTMLElement>("[data-crumb-back]")?.focus({ preventScroll: true }),
-        );
-      },
-      { defer: true },
-    ),
+  bindDeferredFocus(depth, (next, prev) =>
+    next > (prev ?? 0) ? headerEl?.querySelector<HTMLElement>("[data-crumb-back]") : null,
   );
 
   return (
@@ -168,17 +162,6 @@ function FilePreviewHeader(props: FilePreviewHeaderProps) {
   );
 }
 
-interface ReturnOrigin {
-  path: string;
-  index: number;
-}
-
-function tryFocus(el: HTMLElement | null | undefined, preventScroll = true): boolean {
-  if (!el || !el.isConnected || el.matches(":disabled") || el.closest("[inert]")) return false;
-  el.focus({ preventScroll });
-  return document.activeElement === el;
-}
-
 export function FilePreviewDialog(props: FilePreviewDialogProps) {
   preloadSoon(() => FilePreviewView.preload());
   const navigation = createMemo<PreviewNavigation | null>(
@@ -187,84 +170,24 @@ export function FilePreviewDialog(props: FilePreviewDialogProps) {
   );
   const [listing, setListing] = createSignal<DirectoryListing | null>(null);
   const [markdownAvailable, setMarkdownAvailable] = createSignal(false);
-  const [modeOverride, setModeOverride] = createSignal<FilePreviewMode | null>(null);
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   const activeTarget = createMemo(() => (props.target ? (navigation()?.current() ?? null) : null));
+  const [modeOverride, setModeOverride] = createKeyedSignal<
+    FilePreviewMode | null,
+    FilePreviewTarget | null
+  >(activeTarget, () => null);
   const activeMode = createMemo<FilePreviewMode>(() => {
     const target = activeTarget();
     if (!target || !markdownAvailable()) return "source";
     return modeOverride() ?? defaultFilePreviewMode(target);
   });
-  createEffect(on(activeTarget, () => setModeOverride(null)));
-  const returnOrigins = new Map<number, ReturnOrigin>();
-  createEffect(on(navigation, () => returnOrigins.clear()));
   let bodyEl: HTMLDivElement | undefined;
-
-  const openNested = (nav: PreviewNavigation, target: FilePreviewTarget) => {
-    const level = nav.depth();
-    const selector = `[data-file-path="${CSS.escape(target.path)}"]`;
-    const links = bodyEl ? [...bodyEl.querySelectorAll<HTMLElement>(selector)] : [];
-    const active = document.activeElement;
-    const matchedIndex =
-      active instanceof HTMLElement
-        ? links.findIndex((el) => el === active || el.contains(active))
-        : -1;
-    if (links.length > 0) {
-      returnOrigins.set(level, { path: target.path, index: matchedIndex >= 0 ? matchedIndex : 0 });
-    } else {
-      returnOrigins.delete(level);
-    }
-    nav.open(target);
-  };
-
-  createEffect(
-    on(
-      () => navigation()?.depth() ?? 0,
-      (next, prev) => {
-        if (prev === undefined || next >= prev || !props.target) return;
-        for (const key of returnOrigins.keys()) {
-          if (key > next) returnOrigins.delete(key);
-        }
-        const origin = returnOrigins.get(next);
-        returnOrigins.delete(next);
-        let cancelled = false;
-        onCleanup(() => {
-          cancelled = true;
-        });
-        queueMicrotask(() => {
-          if (cancelled) return;
-          const panelEl = panel();
-          if (!panelEl?.isConnected) return;
-          const active = document.activeElement;
-          if (
-            active instanceof HTMLElement &&
-            bodyEl?.contains(active) &&
-            active.hasAttribute("data-entry")
-          )
-            return;
-          if (origin && bodyEl) {
-            const links = [
-              ...bodyEl.querySelectorAll<HTMLElement>(
-                `[data-file-path="${CSS.escape(origin.path)}"]`,
-              ),
-            ];
-            if (tryFocus(links[origin.index] ?? links[0], false)) return;
-          }
-          if (active instanceof HTMLElement && active !== panelEl && panelEl.contains(active)) {
-            return;
-          }
-          if (tryFocus(bodyEl?.querySelector<HTMLElement>('[role="region"][tabindex="0"]'))) return;
-          if (next > 0 && tryFocus(panelEl.querySelector<HTMLElement>("[data-crumb-back]"))) return;
-          tryFocus(
-            panelEl.querySelector<HTMLElement>(
-              'button:not(:disabled):not([aria-disabled="true"]), [tabindex="0"]',
-            ),
-          );
-        });
-      },
-      { defer: true },
-    ),
-  );
+  const { openNested } = createPreviewFocusReturn({
+    navigation,
+    isOpen: () => props.target !== null,
+    panel,
+    body: () => bodyEl,
+  });
   bindTrailSlide({
     host: panel,
     content: () => bodyEl,

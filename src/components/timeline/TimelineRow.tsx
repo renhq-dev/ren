@@ -1,6 +1,5 @@
 import {
   createComputed,
-  createEffect,
   createMemo,
   ErrorBoundary,
   For,
@@ -166,12 +165,13 @@ function UserMessageRow(props: {
     );
   }, []);
   const messageText = createMemo(() => formatUserMessageSegmentsText(userSegments()));
-  const rewind = () => {
-    const onRewind = props.row.onRewind;
-    return onRewind && props.row.rewindModes && canRewindTurn(item(), props.row.rewindModes)
-      ? () => onRewind(item(), messageText())
-      : undefined;
-  };
+  const canRewind = createMemo(() =>
+    Boolean(
+      props.row.onRewind && props.row.rewindModes && canRewindTurn(item(), props.row.rewindModes),
+    ),
+  );
+  const runRewind = () => props.row.onRewind?.(item(), messageText());
+  const rewind = createMemo(() => (canRewind() ? runRewind : undefined));
   const arrival = createArrival(untrack(() => props.row.arrival));
 
   return (
@@ -284,22 +284,33 @@ function AssistantMessageRow(props: {
 }) {
   const item = () => props.row.item;
   let wasHeld = untrack(() => Boolean(props.row.footerHeld));
-  let initialLive = untrack(() => props.row.arrival === "materialize");
   createComputed(() => {
     if (props.row.footerHeld) wasHeld = true;
   });
   const assistantText = createMemo(() => item().text ?? "");
-  const segments = createMemo<MessageSegment[]>(
-    (prev) =>
-      reconcileSegments(
-        prev,
-        parseMessageSegments(assistantText(), props.row.streaming ? prev : undefined),
-      ),
-    [],
+  const segmentsState = createMemo<{
+    items: MessageSegment[];
+    hasRendered: boolean;
+    initialLive: boolean;
+  }>(
+    (prev) => {
+      const items = reconcileSegments(
+        prev.items,
+        parseMessageSegments(assistantText(), props.row.streaming ? prev.items : undefined),
+      );
+      return {
+        items,
+        hasRendered: prev.hasRendered || items.length > 0,
+        initialLive: !prev.hasRendered && prev.initialLive,
+      };
+    },
+    {
+      items: [],
+      hasRendered: false,
+      initialLive: untrack(() => props.row.arrival === "materialize"),
+    },
   );
-  createEffect(() => {
-    if (segments().length > 0) initialLive = false;
-  });
+  const segments = () => segmentsState().items;
   const showFooter = createMemo(() => Boolean(props.row.isTurnEnd && !props.row.footerHeld));
 
   return (
@@ -315,7 +326,9 @@ function AssistantMessageRow(props: {
           <Keyed each={segments()} by={(s) => s.key}>
             {(s, segIndex) => {
               const live = untrack(
-                () => !props.row.hydrating && (Boolean(props.row.streaming) || initialLive),
+                () =>
+                  !props.row.hydrating &&
+                  (Boolean(props.row.streaming) || segmentsState().initialLive),
               );
               const isTailStreaming = createMemo(
                 () => Boolean(props.row.streaming) && segIndex() === segments().length - 1,
@@ -420,12 +433,13 @@ function ErrorBox(props: {
 
 export function TimelineRow(props: TimelineRowProps) {
   const item = () => props.item;
-  const forkAction = () => {
+  const forkBoundary = createMemo(() => (props.onFork ? resolveForkBoundary(item()) : null));
+  const runFork = () => {
     const onFork = props.onFork;
-    if (!onFork) return undefined;
-    const boundary = resolveForkBoundary(item());
-    return boundary ? () => onFork(boundary) : undefined;
+    const boundary = forkBoundary();
+    return onFork && boundary ? onFork(boundary) : Promise.resolve();
   };
+  const forkAction = createMemo(() => (forkBoundary() ? runFork : undefined));
   const harnessScope = useContext(HarnessScopeContext);
   const currentThread = createMemo(() =>
     props.threadId ? (props.threads?.find((t) => t.id === props.threadId) ?? null) : null,
@@ -451,18 +465,25 @@ export function TimelineRow(props: TimelineRowProps) {
   const onOpenHarnesses = createMemo(() => props.onOpenHarnesses);
   const onSignInHarness = createMemo(() => props.onSignInHarness);
   const canSignInHarness = createMemo(() => props.canSignInHarness);
-  const openSignInHarnesses = createMemo(() => {
-    const open = onOpenHarnesses();
-    if (!open) return undefined;
-    const targetId = harnessIdentity().parentId || null;
-    return (opener: HTMLElement) => open(targetId, opener);
-  });
+  const handleOpenSignInHarnesses = (opener: HTMLElement) =>
+    onOpenHarnesses()?.(harnessIdentity().parentId || null, opener);
+  const openSignInHarnesses = createMemo(() =>
+    onOpenHarnesses() ? handleOpenSignInHarnesses : undefined,
+  );
+  const handleStartSignIn = (opener: HTMLElement) => {
+    const signIn = onSignInHarness();
+    const harnessId = harnessIdentity().id;
+    const canSignIn = canSignInHarness();
+    if (!signIn || !harnessId || (canSignIn && !canSignIn(harnessId))) return;
+    signIn(harnessId, opener);
+  };
   const startSignIn = createMemo(() => {
     const signIn = onSignInHarness();
     const harnessId = harnessIdentity().id;
     const canSignIn = canSignInHarness();
-    if (!signIn || !harnessId || (canSignIn && !canSignIn(harnessId))) return undefined;
-    return (opener: HTMLElement) => signIn(harnessId, opener);
+    return signIn && harnessId && (!canSignIn || canSignIn(harnessId))
+      ? handleStartSignIn
+      : undefined;
   });
   const messageMenu: MessageMenuBuilder = (text, canFork, rewind) => {
     const forkNow = canFork && !fork.forking() ? forkAction() : undefined;

@@ -1,10 +1,7 @@
 import {
-  createComputed,
-  createEffect,
   createMemo,
   createSignal,
   getOwner,
-  on,
   onCleanup,
   runWithOwner,
   Show,
@@ -19,7 +16,9 @@ import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import { preloadSoon } from "../../lib/idle";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { bindHostResource } from "../../lib/settings/hostResource";
 import type { SchedulesStore } from "../../lib/settings/schedulesStore";
+import { bindSettingsDialogFocus } from "../../lib/settings/settingsDialogLifecycle";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import type { SchedulesSettingsData } from "./schedules/SchedulesSettings";
 import type { HostsSettingsData } from "./HostsSettings";
@@ -173,7 +172,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
   const schedulesStore = () => schedulesStores().get(hostScopeKey()) ?? null;
   let contentEl: HTMLDivElement | undefined;
   let headerEl: HTMLDivElement | undefined;
-  let hostScopeHadFocus = false;
   bindTrailSlide({
     host: panel,
     content: () => contentEl,
@@ -185,36 +183,16 @@ export function SettingsDialog(props: SettingsDialogProps) {
     open: () => props.open,
   });
 
-  createEffect(() => {
-    if (!props.open) trail.cancel();
+  bindSettingsDialogFocus({
+    open: () => props.open,
+    tab: () => props.tab,
+    isMobile: () => props.isMobile,
+    hostScopeKey,
+    panel,
+    header: () => headerEl,
+    content: () => contentEl,
+    cancelTrail: trail.cancel,
   });
-
-  createComputed(
-    on(
-      hostScopeKey,
-      () => {
-        hostScopeHadFocus =
-          isHostSettingsTab(props.tab) && Boolean(contentEl?.contains(document.activeElement));
-      },
-      { defer: true },
-    ),
-  );
-
-  createEffect(
-    on(
-      hostScopeKey,
-      () => {
-        if (!isHostSettingsTab(props.tab)) return;
-        trail.cancel();
-        if (!props.open || !hostScopeHadFocus) return;
-        hostScopeHadFocus = false;
-        if (!panel()?.contains(document.activeElement)) {
-          moveFocus(props.isMobile ? backEl() : navRow(props.tab));
-        }
-      },
-      { defer: true },
-    ),
-  );
 
   const keepSchedulesStore = (key: string, create: () => SchedulesStore) => {
     const kept = untrack(schedulesStores).get(key);
@@ -271,31 +249,46 @@ export function SettingsDialog(props: SettingsDialogProps) {
 
   for (const preload of SETTINGS_PRELOADERS) preloadSoon(preload);
 
-  createEffect(() => {
-    if (props.open) void preloadSettings().catch(() => {});
-  });
+  bindHostResource(
+    () => props.open,
+    () => {
+      void preloadSettings().catch(() => {});
+    },
+  );
 
-  createEffect(() => {
-    const primary = props.primaryClient;
-    if (!props.primaryConnected || !primary) return;
-    preloadSoon(() => loadSystem().then((mod) => mod.prime(primary)));
-  });
+  bindHostResource(
+    () => (props.primaryConnected ? props.primaryClient : null),
+    (primary) => {
+      preloadSoon(() => loadSystem().then((mod) => mod.prime(primary)));
+    },
+  );
 
-  createEffect(() => {
-    const client = props.client;
-    const key = hostScopeKey();
-    const remote = isRemoteHost();
-    if (!props.open || !props.connected || !client) return;
-    let live = true;
+  const activeHostWarmTarget = createMemo(
+    () =>
+      props.open && props.connected && props.client
+        ? { client: props.client, key: hostScopeKey(), remote: isRemoteHost() }
+        : null,
+    null,
+    {
+      equals: (a, b) =>
+        a === b ||
+        (a !== null &&
+          b !== null &&
+          a.client === b.client &&
+          a.key === b.key &&
+          a.remote === b.remote),
+    },
+  );
+  bindHostResource(activeHostWarmTarget, ({ client, key, remote }, isLive) => {
     const releases: Array<() => void> = [];
     void loadHarnesses()
       .then((mod) => {
-        if (live) releases.push(mod.warm(client, { syncGlobalRegistry: !remote }));
+        if (isLive()) releases.push(mod.warm(client, { syncGlobalRegistry: !remote }));
       })
       .catch(() => {});
     void loadSchedules()
       .then((mod) => {
-        if (live) {
+        if (isLive()) {
           const data = props.schedulesForHost(key);
           keepSchedulesStore(key, () =>
             mod.openSchedulesStore(data, () => props.open && hostScopeKey() === key),
@@ -303,11 +296,15 @@ export function SettingsDialog(props: SettingsDialogProps) {
         }
       })
       .catch(() => {});
-    onCleanup(() => {
-      live = false;
+    return () => {
       for (const release of releases) release();
-    });
+    };
   });
+
+  bindHostResource(
+    () => (props.open && props.primaryConnected ? props.primaryClient : null),
+    (primary) => loadSystem().then((mod) => mod.warm(primary)),
+  );
 
   const requestClose = (reason: "escape" | "close") => {
     const parent = reason === "escape" && props.isMobile && props.tab !== "index" ? "index" : null;
@@ -341,73 +338,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
     if (!isDialogInteractive()) return;
     onWhatsNewViewed()?.();
   };
-
-  const navRow = (tab: SettingsView) =>
-    panel()?.querySelector<HTMLElement>(
-      `[data-settings-tab="${tab}"], [data-settings-utility="${tab}"]`,
-    );
-  const backEl = () => headerEl?.querySelector<HTMLElement>("[data-crumb-back]");
-  const moveFocus = (target: HTMLElement | null | undefined) => {
-    (target ?? panel())?.focus({ preventScroll: true });
-    if (target?.dataset.settingsTab && typeof target.scrollIntoView === "function") {
-      target.scrollIntoView({ block: "nearest" });
-    }
-  };
-
-  createEffect(
-    on(
-      () => props.tab,
-      (tab, previous) => {
-        const active = document.activeElement;
-        if (!props.open || (active !== panel() && panel()?.contains(active))) return;
-        if (tab === "index") moveFocus(previous && navRow(previous));
-        else moveFocus(props.isMobile ? backEl() : null);
-      },
-      { defer: true },
-    ),
-  );
-
-  let focused: Element | null = null;
-  let crumbFocused = false;
-
-  createComputed(
-    on(
-      () => props.isMobile,
-      () => {
-        focused = document.activeElement;
-        crumbFocused =
-          !!focused?.closest('[aria-label="Breadcrumb"]') && !!headerEl?.contains(focused);
-      },
-      { defer: true },
-    ),
-  );
-
-  createEffect(
-    on(
-      () => props.isMobile,
-      (mobile) => {
-        if (!props.open || !focused || (focused.isConnected && !crumbFocused)) return;
-        moveFocus((mobile || crumbFocused ? backEl() : null) ?? navRow(props.tab));
-      },
-      { defer: true },
-    ),
-  );
-
-  createEffect(() => {
-    const primary = props.primaryClient;
-    if (!props.open || !props.primaryConnected || !primary) return;
-    let live = true;
-    let release: (() => void) | undefined;
-    void loadSystem()
-      .then((mod) => {
-        if (live) release = mod.warm(primary);
-      })
-      .catch(() => {});
-    onCleanup(() => {
-      live = false;
-      release?.();
-    });
-  });
 
   return (
     <Dialog

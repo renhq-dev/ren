@@ -1,6 +1,5 @@
 import {
   createComputed,
-  createEffect,
   createMemo,
   createSignal,
   on,
@@ -11,7 +10,7 @@ import {
 } from "solid-js";
 import CloudUpload from "lucide-solid/icons/cloud-upload";
 import { createCopyFeedback } from "../../lib/copyFeedback";
-import { createAnimationFrames, scheduleAnimationFrame } from "../../lib/platform/clock";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
 import {
   ancestorKeysForOrdered,
@@ -24,6 +23,7 @@ import {
 import { formatFileCount, gitBack, gitDepth, summarizeDiffFiles } from "../../lib/git/locationDiff";
 import {
   baseName,
+  bindGitHistoryFile,
   findCommitFile,
   groupCommits,
   resolveCommitSelection,
@@ -31,6 +31,12 @@ import {
   type GitCommit,
 } from "../../lib/git/gitHistory";
 import { Keyed } from "../../lib/keyed";
+import {
+  bindDeferredFocus,
+  bindObserver,
+  bindScrollReset,
+  createKeyedSignal,
+} from "../../lib/interaction/reactive";
 import { attachRovingTabIndex, LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
@@ -129,27 +135,18 @@ export function createCommitsState(props: GitViewProps) {
     return { additions: meta.additions, deletions: meta.deletions, tag: commitFileTag(meta) };
   });
 
-  createEffect(() => {
-    const sha = active() ? (commit()?.sha ?? null) : null;
-    const next = path();
-    const current = untrack(props.history.selected);
-    if (sha && next) {
-      if (current?.sha !== sha || current.path !== next)
-        void props.history.openFile({ sha, path: next });
-    } else if (current) {
-      props.history.closeFile();
-    }
+  bindGitHistoryFile({
+    history: () => props.history,
+    sha: () => (active() ? (commit()?.sha ?? null) : null),
+    path,
   });
-  onCleanup(() => props.history.closeFile());
 
   const commitsReturn = createRailReturn(() => (props.isMobile ? depth() : 0));
   const filesReturn = createRailReturn(overviewDepth);
 
-  createEffect(
-    on(path, (next) => {
-      if (next !== null && untrack(overviewDepth) === 1) filesReturn.remember(next, true);
-    }),
-  );
+  bindObserver(path, (next) => {
+    if (untrack(overviewDepth) === 1) filesReturn.remember(next, true);
+  });
 
   const focusStage = () =>
     frames.replace(() => {
@@ -360,17 +357,8 @@ export function CommitsHeader(props: CommitsPaneProps) {
     return props.state.path() ?? commit.shortSha;
   });
 
-  createEffect(
-    on(
-      drilled,
-      (next) => {
-        if (!next) return;
-        scheduleAnimationFrame(() =>
-          headerEl?.querySelector<HTMLElement>("[data-crumb-back]")?.focus({ preventScroll: true }),
-        );
-      },
-      { defer: true },
-    ),
+  bindDeferredFocus(drilled, (next) =>
+    next ? headerEl?.querySelector<HTMLElement>("[data-crumb-back]") : null,
   );
 
   return (
@@ -523,8 +511,24 @@ export function CommitsRail(props: CommitsPaneProps) {
 
 function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
   let filesEl: HTMLDivElement | undefined;
-  const [opened, setOpened] = createSignal<string | null>(null);
-  const [focusedKey, setFocusedKey] = createSignal<string | null>(null);
+  const openedState = createMemo<{ sha: string; path: string | null }>(
+    (prev) => {
+      const sha = props.commit.sha;
+      const next = props.state.path();
+      if (prev.sha !== sha) return { sha, path: next };
+      return next !== null ? { sha, path: next } : prev;
+    },
+    { sha: untrack(() => props.commit.sha), path: null },
+  );
+  const opened = () => openedState().path;
+  const focusResetKey = createMemo(() => `${openedState().sha}\0${openedState().path ?? ""}`);
+  const [focusedKey, setFocusedKey] = createKeyedSignal<string | null, string>(
+    focusResetKey,
+    () => {
+      const next = opened();
+      return next !== null ? fileNodeKey(next) : null;
+    },
+  );
   const isMobile = createMemo(() => props.isMobile);
   const isTree = createMemo(() => diffLayoutMode() === "tree");
   const grouped = createMemo(() => props.state.ordered().grouped);
@@ -569,27 +573,9 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
     ];
   });
 
-  createEffect(
-    on(
-      () => props.commit.sha,
-      () => {
-        setOpened(null);
-        setFocusedKey(null);
-        if (filesEl) filesEl.scrollTop = 0;
-      },
-      { defer: true },
-    ),
-  );
-  createEffect(
-    on(
-      () => props.state.path(),
-      (next) => {
-        if (next !== null) {
-          setOpened(next);
-          setFocusedKey(fileNodeKey(next));
-        }
-      },
-    ),
+  bindScrollReset(
+    () => filesEl,
+    () => props.commit.sha,
   );
 
   const renderFile = (file: Accessor<CommitFile>) => (

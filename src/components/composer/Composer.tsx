@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, Show, untrack } from "solid-js";
+import { createMemo, onCleanup, Show, untrack } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import Upload from "lucide-solid/icons/upload";
 import { createComposerCardHandlers } from "../../lib/composer/composerCardInteraction";
@@ -18,14 +18,10 @@ import {
   createComposerSettings,
   type NewThreadSettingsSource,
 } from "../../lib/composer/composerSettings";
-import {
-  focusFirstAvailable,
-  isFocusableTarget,
-  isFocusLost,
-} from "../../lib/interaction/focusHandoff";
+import { bindConfirmedSendReconciliation } from "../../lib/composer/composerInputLifecycle";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
-import { announcePolite } from "../../lib/interaction/liveAnnouncement";
+import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { errorText } from "../../lib/errorText";
 import { createFileDrop } from "../../lib/composer/fileDrop";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
@@ -130,7 +126,6 @@ export interface ComposerProps {
 
 export function Composer(props: ComposerProps) {
   const frames = createAnimationFrames();
-  const [openMenu, setOpenMenu] = createSignal<PickerMenuId | null>(null);
   let cardEl: HTMLFormElement | undefined;
   let errorBannerEl: HTMLDivElement | undefined;
   let toolbarEl: HTMLDivElement | undefined;
@@ -159,37 +154,17 @@ export function Composer(props: ComposerProps) {
     creating: isCreating,
   });
 
-  createEffect(() => {
-    const id = threadId();
-    if (!id) return;
-    const cur = drafts.snapshot(id);
-    if (!cur.rejectedSend && !cur.failedSend?.messageId) return;
-    const confirmed = props.optimistic.confirmedIdsFor(id);
-    if (confirmed.size === 0) return;
-    const clearedDraft =
-      cur.rejectedSend?.restoredIntoDraft && confirmed.has(cur.rejectedSend.messageId);
-    const banner = errorBannerEl;
-    const hadBanner = Boolean(untrack(bannerMessage));
-    const bannerOwned = Boolean(banner?.contains(document.activeElement));
-    if (untrack(() => drafts.reconcileConfirmed(id, confirmed))) {
-      if (clearedDraft) frames.schedule(() => field?.resize());
-      if (hadBanner && !untrack(bannerMessage)) {
-        announcePolite("Message sent");
-        if (bannerOwned) {
-          queueMicrotask(() => {
-            if (!isFocusLost(banner)) return;
-            const textarea = field?.element();
-            if (textarea && isFocusableTarget(textarea)) {
-              field?.focus();
-              return;
-            }
-            const scrollRegion =
-              cardEl?.closest("main")?.querySelector<HTMLElement>("[data-timeline-scroll]") ?? null;
-            focusFirstAvailable([scrollRegion]);
-          });
-        }
-      }
-    }
+  bindConfirmedSendReconciliation({
+    threadId,
+    optimistic: () => props.optimistic,
+    snapshot: drafts.snapshot,
+    reconcileConfirmed: drafts.reconcileConfirmed,
+    bannerMessage: () => bannerMessage(),
+    errorBanner: () => errorBannerEl,
+    card: () => cardEl,
+    textarea: () => field?.element(),
+    focusInput: () => field?.focus(),
+    resizeInput: () => field?.resize(),
   });
 
   const delivery = createComposerDelivery({
@@ -352,12 +327,26 @@ export function Composer(props: ComposerProps) {
     onError: drafts.setComposerError,
   });
 
-  createEffect(on([threadId, isDraftMode, draftFocusKey], () => setOpenMenu(null)));
-  createEffect(() => {
-    if (!held()) return;
-    setOpenMenu(null);
-    field?.closeSuggestions();
+  const hasComposer = createMemo(() => isDraftMode() || Boolean(threadId()));
+  const fileDrop = createFileDrop({
+    blocked: () => held() || !hasComposer() || inputLocked() || isCreating() || isModalOpen(),
+    onFiles: drafts.addFiles,
+    resetKey: sessionKey,
   });
+  const menuResetKey = createMemo(
+    () =>
+      `${threadId() ?? ""}:${isDraftMode()}:${draftFocusKey()}:${held() ? 1 : 0}:${fileDrop.active() ? 1 : 0}`,
+  );
+  const [openMenu, setOpenMenu] = createKeyedSignal<PickerMenuId | null, string>(
+    menuResetKey,
+    () => null,
+  );
+  bindObserver(
+    () => held() || fileDrop.active(),
+    () => {
+      field?.closeSuggestions();
+    },
+  );
   const blockWhileHeld = {
     capture: true,
     handleEvent: (e: Event) => {
@@ -367,25 +356,8 @@ export function Composer(props: ComposerProps) {
     },
   };
 
-  const hasComposer = createMemo(() => isDraftMode() || Boolean(threadId()));
-  const fileDrop = createFileDrop({
-    blocked: () => held() || !hasComposer() || inputLocked() || isCreating() || isModalOpen(),
-    onFiles: drafts.addFiles,
-  });
   const dropZone = createMemo(() => props.dropZone);
-  createEffect(() => {
-    const zone = dropZone();
-    if (!zone) return;
-    onCleanup(fileDrop.bind(zone, window));
-  });
-  createEffect(on(sessionKey, fileDrop.reset, { defer: true }));
-  createEffect(
-    on(fileDrop.active, (active) => {
-      if (!active) return;
-      setOpenMenu(null);
-      field?.closeSuggestions();
-    }),
-  );
+  bindObserver(dropZone, (zone) => fileDrop.bind(zone, window));
 
   const isMenuOpen = createMemo(() => openMenu() !== null);
   const setPickerOpen = (menu: PickerMenuId, open: boolean) => {

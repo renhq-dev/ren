@@ -79,8 +79,15 @@
       {
         "customReactiveFunctions": [
           "attachCustomKeyEventHandler",
+          "bindDeferredFocus",
+          "bindEvent",
+          "bindHostResource",
+          "bindObserver",
           "bindScrollFadeRefresh",
+          "bindScrollReset",
+          "bindVanishedDetailFallback",
           "createHeldMemo",
+          "createKeyedSignal",
           "createModeSwitch",
           "createRailReturn",
           "forwardKeyDown",
@@ -391,18 +398,6 @@
     },
     {
       "files": [
-        "src/components/composer/ComposerInput.tsx",
-        "src/components/timeline/TimelineBlocks.tsx",
-        "src/components/timeline/TimelineRow.tsx",
-        "src/lib/locations/locationFlow.ts",
-        "src/lib/shell/shellLayout.ts"
-      ],
-      "rules": {
-        "solid/reactivity": "off"
-      }
-    },
-    {
-      "files": [
         "src/components/composer/PickerLists.test.tsx",
         "src/components/composer/PromptCard.test.tsx",
         "src/components/settings/HarnessesSettings.add.test.tsx",
@@ -413,7 +408,6 @@
         "src/components/thread/ThreadPeekDialog.test.tsx",
         "src/components/timeline/OutOfQuotaTail.test.tsx",
         "src/components/timeline/RewindDialog.test.tsx",
-        "src/components/ui/DialogHeader.test.tsx",
         "src/components/ui/ErrorBanner.test.tsx",
         "src/components/ui/SearchField.test.tsx",
         "src/lib/harnesses/accountRegistry.test.ts",

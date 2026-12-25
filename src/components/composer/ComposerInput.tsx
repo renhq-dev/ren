@@ -1,13 +1,10 @@
 import {
   batch,
-  createEffect,
   createMemo,
   createSignal,
   createUniqueId,
   Index,
-  on,
   onCleanup,
-  onMount,
   Show,
   untrack,
   useContext,
@@ -20,7 +17,7 @@ import {
   submitModeForKey,
   suggestionActionForKey,
 } from "../../lib/composer/composerKeys";
-import { isCoarsePointer } from "../../lib/platform/media";
+import { bindComposerInputLifecycle } from "../../lib/composer/composerInputLifecycle";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import type { DeliveryMode } from "../../lib/composer/composerDelivery";
 import type { previewDictation } from "../../lib/voice/dictation";
@@ -28,6 +25,7 @@ import { isFileNameListing, readPastedFiles } from "../../lib/composer/fileAttac
 import { PrimaryHostContext } from "../../lib/daemon/hostRef";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { bindEvent, createKeyedSignal } from "../../lib/interaction/reactive";
 import {
   applyMentionSelection,
   coverTouchedMentions,
@@ -159,7 +157,6 @@ export function ComposerInput(props: ComposerInputProps) {
   let insertedMentions: DraftMentionBinding[] | null = null;
   let lastSelection: TextRange | null = null;
   let settledCaret: number | null = null;
-  let refocusThreadId: string | null = null;
 
   const text = createMemo(() => props.text);
   const mentions = createMemo(() => props.mentions);
@@ -189,30 +186,24 @@ export function ComposerInput(props: ComposerInputProps) {
       primaryHostId: primaryHostId(),
     }),
   });
-  const [dismissedPrediction, setDismissedPrediction] = createSignal<{
-    session: string | null;
-    key: string | null;
-    text: string;
-  } | null>(null);
-  createEffect(
-    on(
-      sessionKey,
-      () => {
-        setDismissedPrediction(null);
-      },
-      { defer: true },
-    ),
+  const predictionScope = createMemo<{ session: string | null; key: string | null }>(
+    (prev) => {
+      const session = sessionKey();
+      const nextKey = predictionKey();
+      if (prev.session !== session) return { session, key: nextKey };
+      return nextKey ? { session, key: nextKey } : prev;
+    },
+    { session: untrack(sessionKey), key: untrack(predictionKey) },
+    { equals: (a, b) => a.session === b.session && a.key === b.key },
   );
-  createEffect(
-    on(
-      predictionKey,
-      (next) => {
-        const dismissed = dismissedPrediction();
-        if (next && dismissed && dismissed.key !== next) setDismissedPrediction(null);
-      },
-      { defer: true },
-    ),
-  );
+  const [dismissedPrediction, setDismissedPrediction] = createKeyedSignal<
+    {
+      session: string | null;
+      key: string | null;
+      text: string;
+    } | null,
+    { session: string | null; key: string | null }
+  >(predictionScope, () => null);
   const activePrediction = createMemo<string | null>(() => {
     if (text().length > 0 || creating() || recording() || mentionList.open() || skills().open()) {
       return null;
@@ -364,10 +355,6 @@ export function ComposerInput(props: ComposerInputProps) {
   });
 
   const layered = createMemo(() => hasTokens() && !recording());
-  createEffect(() => {
-    if (layered()) sizing.syncMentionLayerScroll();
-  });
-  createEffect(on(text, sizing.scheduleSettle, { defer: true }));
 
   const replace = (range: TextRange, inserted: string, next: DraftText, caret: number) => {
     const prev = { text: text(), mentions: mentions() };
@@ -431,8 +418,6 @@ export function ComposerInput(props: ComposerInputProps) {
     };
 
   const recall = createPromptRecall<DraftText>();
-  createEffect(on(sessionKey, () => recall.reset(), { defer: true }));
-  createEffect(on(text, () => recall.noteEdit(), { defer: true }));
 
   const recallPrompt = (el: HTMLTextAreaElement, event: RecallKey): boolean => {
     const id = threadId();
@@ -454,62 +439,45 @@ export function ComposerInput(props: ComposerInputProps) {
     );
     if (!step) return false;
     const next = step.entry ?? { text: "", mentions: [] };
-    recall.apply(() =>
-      replace({ start: 0, end: el.value.length }, next.text, next, next.text.length),
-    );
+    recall.beginApply();
+    try {
+      replace({ start: 0, end: el.value.length }, next.text, next, next.text.length);
+    } finally {
+      recall.endApply();
+    }
     return true;
   };
 
-  createEffect(
-    on([threadId, draftMode, () => props.focusKey], ([, inDraft, key], prev) => {
-      closeSuggestions();
+  bindComposerInputLifecycle({
+    text,
+    layered,
+    sessionKey,
+    threadId,
+    draftMode,
+    focusKey: () => props.focusKey,
+    creating,
+    preview: () => props.preview,
+    transcribing: () => props.transcribing,
+    textarea: () => textareaEl,
+    dictationLayer: () => dictationLayerEl,
+    dictationCaret: () => dictationCaretEl,
+    dictationStatus: () => dictationStatusEl,
+    syncMentionLayerScroll: sizing.syncMentionLayerScroll,
+    scheduleSettle: sizing.scheduleSettle,
+    clearComposing: sizing.clearComposing,
+    closeSuggestions,
+    clearSelection: () => {
       lastSelection = null;
-      sizing.scheduleSettle();
-      if (!inDraft) return;
-      if (key < 0 && (!prev?.[1] || key !== prev[2])) {
-        if (document.activeElement === textareaEl) textareaEl.blur();
-        return;
-      }
-      if (isCoarsePointer() || key <= 0 || key === prev?.[2]) return;
-      const frame = requestAnimationFrame(() => {
-        textareaEl?.focus({ preventScroll: true });
-      });
-      onCleanup(() => cancelAnimationFrame(frame));
-    }),
-  );
-
-  createEffect(
-    on([threadId, creating], ([id, isCreating]) => {
-      if (isCreating) {
-        if (document.activeElement !== textareaEl) return;
-        refocusThreadId = id;
-        textareaEl.blur();
-        return;
-      }
-      const shouldRefocus = id !== null && id === refocusThreadId;
-      refocusThreadId = null;
-      if (shouldRefocus && !isCoarsePointer() && document.activeElement === document.body) {
-        textareaEl?.focus({ preventScroll: true });
-      }
-    }),
-  );
-
-  createEffect(
-    on(sessionKey, () => {
-      mentionHistory.clear();
-      sizing.clearComposing();
-    }),
-  );
-
-  createEffect(() => {
-    const anchor = props.transcribing ? dictationStatusEl : dictationCaretEl;
-    if (!props.preview || !dictationLayerEl || !anchor) return;
-    dictationLayerEl.scrollTop =
-      anchor.offsetTop + anchor.offsetHeight + SCROLL_FADE_SM + 8 - dictationLayerEl.clientHeight;
+    },
+    clearMentionHistory: () => mentionHistory.clear(),
+    resetRecall: () => recall.reset(),
+    noteRecallEdit: () => recall.noteEdit(),
   });
 
-  onMount(() => {
-    const onSelectionChange = () => {
+  bindEvent(
+    () => document,
+    "selectionchange",
+    () => {
       const el = textareaEl;
       if (!el || document.activeElement !== el) return;
       skills().followSelection(el.value, el.selectionStart, el.selectionEnd, mentions());
@@ -517,12 +485,8 @@ export function ComposerInput(props: ComposerInputProps) {
       const caret = el.selectionStart;
       settledCaret = snapCaretOutsideMention(caret, settledCaret, mentions());
       if (settledCaret !== caret) selectRange(el, settledCaret, settledCaret);
-    };
-    document.addEventListener("selectionchange", onSelectionChange);
-    onCleanup(() => {
-      document.removeEventListener("selectionchange", onSelectionChange);
-    });
-  });
+    },
+  );
 
   untrack(() =>
     props.ref({

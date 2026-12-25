@@ -1,14 +1,4 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-  Show,
-  untrack,
-  type JSX,
-} from "solid-js";
+import { createMemo, onCleanup, Show, untrack, type Accessor, type JSX } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import ArrowDown from "lucide-solid/icons/arrow-down";
 import WifiOff from "lucide-solid/icons/wifi-off";
@@ -28,6 +18,7 @@ import {
   focusFirstAvailable,
 } from "../../lib/interaction/focusHandoff";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { addFlightPart } from "../../lib/platform/keyboardFlight";
 import { prefersReducedMotion } from "../../lib/platform/media";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
@@ -53,13 +44,13 @@ import {
 } from "../../lib/threads/threadActions";
 import type { StageGate } from "../../lib/timeline/stageSwitch";
 import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
-import {
-  collectConfirmedMessageIds,
-  findMatchedOptimisticIds,
-  mergeOptimisticItems,
-  type TimelineItem,
-} from "../../lib/timeline/timeline";
+import { mergeOptimisticItems, type TimelineItem } from "../../lib/timeline/timeline";
 import { createTimelineActivity } from "../../lib/timeline/timelineActivity";
+import {
+  bindTimelineOptimisticConfirm,
+  createTimelineStatusArrival,
+  createTopOverlayInset,
+} from "../../lib/timeline/timelineEffects";
 import { createTimelineSession } from "../../lib/timeline/timelineSession";
 import {
   groupTimelineBlocks,
@@ -94,6 +85,8 @@ export interface TimelineHandle {
   focusSearch: () => void;
   readSentPrompts: (threadId: string) => readonly string[];
   forwardWheel: (e: WheelEvent) => void;
+  floatingNoticeOpen: Accessor<boolean>;
+  latestReply: Accessor<LatestReply | null>;
 }
 
 interface PaneState {
@@ -114,7 +107,6 @@ interface TimelineProps {
   hostOffline?: string | null;
   bottomInset: number;
   suppressFloatingError?: boolean;
-  onFloatingNoticeChange?: (shown: boolean) => void;
   creating?: boolean;
   creatingStatus?: string | null;
   creatingError?: string | null;
@@ -125,7 +117,6 @@ interface TimelineProps {
   onReadyChange?: (threadId: string | null) => void;
   onBeforeCachedWrite?: () => void;
   onAtBottomChange?: (atBottom: boolean) => void;
-  onLatestReplyChange?: (reply: LatestReply | null) => void;
   searchOpen: boolean;
   searchMotion?: "none";
   onCloseSearch: () => void;
@@ -149,7 +140,10 @@ interface TimelineProps {
 }
 
 export function Timeline(props: TimelineProps) {
-  const [rewindTarget, setRewindTarget] = createSignal<RewindTarget | null>(null);
+  const [rewindTarget, setRewindTarget] = createKeyedSignal<RewindTarget | null, string | null>(
+    () => props.threadId,
+    () => null,
+  );
   let scrollEl!: HTMLDivElement;
   let columnEl!: HTMLDivElement;
   let jumpEl: HTMLButtonElement | undefined;
@@ -198,14 +192,6 @@ export function Timeline(props: TimelineProps) {
     null,
   );
 
-  createEffect(
-    on(
-      () => props.threadId,
-      () => setRewindTarget(null),
-      { defer: true },
-    ),
-  );
-
   const displayedItems = createMemo<TimelineItem[]>(() =>
     mergeOptimisticItems(
       items(),
@@ -214,22 +200,12 @@ export function Timeline(props: TimelineProps) {
     ),
   );
 
-  createEffect(() => {
-    if (switching()) return;
-    const id = renderedThreadId();
-    if (!id || id !== session.activeThreadId()) return;
-    const serverItems = items();
-    props.optimistic?.confirmPromotedItems(id, serverItems);
-    const confirmed = collectConfirmedMessageIds(serverItems);
-    if (confirmed.length > 0) {
-      props.optimistic?.recordConfirmedIds(id, confirmed);
-    }
-    const pending = props.optimistic?.messagesFor(id) ?? [];
-    if (pending.length === 0) return;
-    const matched = findMatchedOptimisticIds(serverItems, pending);
-    if (matched.length > 0) {
-      props.optimistic?.confirmMessages(id, matched);
-    }
+  bindTimelineOptimisticConfirm({
+    switching,
+    renderedThreadId,
+    activeThreadId: session.activeThreadId,
+    items,
+    optimistic: () => props.optimistic,
   });
 
   viewport.bind(session, {
@@ -355,23 +331,6 @@ export function Timeline(props: TimelineProps) {
   });
   const { working, showWorking } = activity;
 
-  let shownThreadId: string | null = null;
-  createEffect(() => {
-    const id = renderedThreadId();
-    const visible = columnVisible();
-    if (!visible || !id) {
-      shownThreadId = null;
-      return;
-    }
-    if (shownThreadId !== id) {
-      queueMicrotask(() => {
-        if (untrack(renderedThreadId) === id && untrack(columnVisible)) {
-          shownThreadId = id;
-        }
-      });
-    }
-  });
-
   const liveStatusAnnouncement = () => {
     if (!columnVisible() || !showWorking()) return "";
     return activity.rowLabel();
@@ -411,28 +370,15 @@ export function Timeline(props: TimelineProps) {
   );
 
   const handoff = createMemo(() => Boolean(props.creating && !props.creatingError));
-  let handoffThreadId: string | null = null;
-  createEffect(() => {
-    const id = renderedThreadId();
-    if (handoff() && id) {
-      handoffThreadId = id;
-    } else if (id !== handoffThreadId || !working()) {
-      handoffThreadId = null;
-    }
+  const statusArrival = createTimelineStatusArrival({
+    renderedThreadId,
+    columnVisible,
+    handoff,
+    working,
+    switching,
+    hydratingSnapshot: session.hydratingSnapshot,
+    replyHandoff: activity.replyHandoff,
   });
-  const statusArrival = () => {
-    if (
-      handoff() ||
-      (handoffThreadId !== null && handoffThreadId === renderedThreadId()) ||
-      switching() ||
-      session.hydratingSnapshot() ||
-      activity.replyHandoff() ||
-      shownThreadId !== renderedThreadId()
-    ) {
-      return null;
-    }
-    return "materialize" as const;
-  };
   const arrivalFor = (block: TimelineBlock) => {
     const motion = viewport.arrivalFor(block);
     return motion === "lift" && handoff() ? "handoff" : motion;
@@ -493,12 +439,15 @@ export function Timeline(props: TimelineProps) {
     PRESENCE_EXIT_MS,
     shownThreadKey,
   );
-  createEffect(() =>
-    props.onFloatingNoticeChange?.(
-      errorPresence.value() !== null || divergedPresence.value() !== null,
-    ),
+  const floatingNoticeOpen = createMemo(
+    () => errorPresence.value() !== null || divergedPresence.value() !== null,
   );
-  onCleanup(() => props.onFloatingNoticeChange?.(false));
+  const latestReply = createMemo<LatestReply | null>(() => {
+    if (embedded) return null;
+    const id = renderedThreadId();
+    if (!id || id !== props.threadId || switching() || !ready() || working()) return null;
+    return findLatestReply(id, displayedItems());
+  });
   const jumpBtnPresence = viewport.jumpPresence;
   const jumpEntered = createEnterPhase({
     mounted: jumpBtnPresence.mounted,
@@ -517,109 +466,19 @@ export function Timeline(props: TimelineProps) {
             : [],
         ),
       forwardWheel: viewport.forwardWheel,
+      floatingNoticeOpen,
+      latestReply,
     }),
   );
   onCleanup(() => props.handleRef?.(null));
 
   let overlayLayerEl: HTMLDivElement | undefined;
-  const [topOverlayInset, setTopOverlayInset] = createSignal(0);
-  let syncTopOverlaysRef: (() => void) | undefined;
-
-  createEffect(
-    on(
-      () => props.bottomInset,
-      () => syncTopOverlaysRef?.(),
-      { defer: true },
-    ),
-  );
-
-  onMount(() => {
-    props.scrollRef?.(scrollEl, columnEl);
-    const scope = scrollEl.closest("main") ?? scrollEl.parentElement;
-    if (!scope) return;
-    const observed = new Set<HTMLElement>();
-    const observedBranches = new WeakSet<Element>();
-    const syncTopOverlays = () => {
-      const covered = measureTopOverlaysBottom(scrollEl);
-      const scrollRect = scrollEl.getBoundingClientRect();
-      const raw = Math.max(0, Math.ceil(covered - scrollRect.top));
-      const maxCap =
-        scrollEl.clientHeight > 0
-          ? Math.max(0, scrollEl.clientHeight - props.bottomInset - 48)
-          : raw;
-      setTopOverlayInset(Math.min(raw, maxCap));
-    };
-    syncTopOverlaysRef = syncTopOverlays;
-    const resizeObserver =
-      typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncTopOverlays) : null;
-    resizeObserver?.observe(scrollEl);
-    const observeBranch = (el: Element) => {
-      if (!mo || observedBranches.has(el) || el === scrollEl || el.contains(scrollEl)) return;
-      observedBranches.add(el);
-      mo.observe(el, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["inert", "data-worktree-setup", "data-floating-notice"],
-      });
-    };
-    const observeAncestors = () => {
-      for (
-        let cur: HTMLElement | null = scrollEl.parentElement;
-        cur;
-        cur = cur === scope ? null : cur.parentElement
-      ) {
-        if (mo && !observedBranches.has(cur)) {
-          observedBranches.add(cur);
-          mo.observe(cur, { childList: true });
-        }
-        for (const child of cur.children) observeBranch(child);
-      }
-      if (overlayLayerEl) observeBranch(overlayLayerEl);
-    };
-    const rebind = () => {
-      observeAncestors();
-      const current = new Set(
-        Array.from(
-          scope.querySelectorAll<HTMLElement>(
-            "[data-worktree-setup]:not([inert]), [data-floating-notice]:not([inert])",
-          ),
-        ).filter((el) => !el.closest("[data-worktree-setup-inline], [data-offstage], [inert]")),
-      );
-      for (const el of observed) {
-        if (!current.has(el)) {
-          resizeObserver?.unobserve(el);
-          observed.delete(el);
-        }
-      }
-      for (const el of current) {
-        if (!observed.has(el)) {
-          resizeObserver?.observe(el);
-          observed.add(el);
-        }
-      }
-      syncTopOverlays();
-    };
-    const mo = typeof MutationObserver !== "undefined" ? new MutationObserver(rebind) : null;
-    rebind();
-    onCleanup(() => {
-      syncTopOverlaysRef = undefined;
-      resizeObserver?.disconnect();
-      mo?.disconnect();
-    });
-  });
-
-  const latestReply = createMemo<LatestReply | null>(() => {
-    if (embedded) return null;
-    const id = renderedThreadId();
-    if (!id || id !== props.threadId || switching() || !ready() || working()) return null;
-    return findLatestReply(id, displayedItems());
-  });
-  createEffect(() => {
-    if (!embedded) props.onLatestReplyChange?.(latestReply());
-  });
-  onCleanup(() => {
-    if (!embedded) props.onLatestReplyChange?.(null);
+  const topOverlayInset = createTopOverlayInset({
+    scrollEl: () => scrollEl,
+    overlayLayerEl: () => overlayLayerEl,
+    bottomInset: () => props.bottomInset,
+    measureBottom: measureTopOverlaysBottom,
+    onMountScroll: () => props.scrollRef?.(scrollEl, columnEl),
   });
 
   const hostId = createMemo(() => hostIdFromKey(renderedThreadId() ?? shownThreadKey()));

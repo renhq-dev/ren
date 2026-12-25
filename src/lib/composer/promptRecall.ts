@@ -34,6 +34,8 @@ interface PromptRecall<T extends RecallEntry> {
     readAt: (index: number) => T | undefined,
   ) => RecallStep<T> | null;
   apply: (write: () => void) => void;
+  beginApply: () => void;
+  endApply: () => void;
   noteEdit: () => void;
   reset: () => void;
 }
@@ -92,6 +94,12 @@ export function createPromptRecall<T extends RecallEntry>(): PromptRecall<T> {
       } finally {
         applying = false;
       }
+    },
+    beginApply() {
+      applying = true;
+    },
+    endApply() {
+      applying = false;
     },
     noteEdit() {
       if (!applying) recalled = null;

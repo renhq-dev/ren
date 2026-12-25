@@ -1,5 +1,4 @@
 import {
-  createEffect,
   createMemo,
   createSignal,
   Match,
@@ -16,7 +15,9 @@ import type { InstructionsScope } from "@ren/protocol/ren/instructions";
 import { instructionsEntry, MAX_INSTRUCTIONS } from "@ren/protocol/ren/instructions";
 import { getHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { errorText } from "../../lib/errorText";
+import { bindHostResource } from "../../lib/settings/hostResource";
 import {
   addableModels,
   harnessRows,
@@ -391,10 +392,12 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
     void store?.reload();
   });
 
-  createEffect(() => {
-    const configStore = props.connected ? hostConfig() : null;
-    if (configStore) void configStore.refresh().catch(() => {});
-  });
+  bindHostResource(
+    () => (props.connected ? hostConfig() : null),
+    (configStore) => {
+      void configStore.refresh().catch(() => {});
+    },
+  );
 
   const focusRow = (id: string) =>
     frames.replace(() => {
@@ -435,10 +438,12 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
     return row ? { scope, key, label: row.label } : null;
   };
 
-  createEffect(() => {
-    const entry = props.entryPage;
-    if (!entry || (entry.scope !== "thread" && !file())) return;
-    untrack(() => {
+  bindObserver(
+    () => {
+      const entry = props.entryPage;
+      return entry && (entry.scope === "thread" || file()) ? entry : null;
+    },
+    (entry) => {
       props.onEntryPageShown?.();
       const target = editTarget(entry.scope, entry.key);
       if (entry.edit && target) {
@@ -450,8 +455,8 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
         setInactiveChoice(true);
       }
       focusRow(targetId(entry));
-    });
-  });
+    },
+  );
 
   const registerEditor = usePageCloseGuard((guard) => props.onRegisterCloseGuard(guard), {
     isNested: () => page().kind !== "list",

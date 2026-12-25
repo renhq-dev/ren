@@ -1,51 +1,41 @@
 import {
-  createEffect,
   createMemo,
   createSignal,
   Index,
   Match,
-  on,
   onCleanup,
   Show,
   Switch,
-  untrack,
   type Accessor,
   type JSX,
 } from "solid-js";
 import FileQuestion from "lucide-solid/icons/file-question-mark";
 import {
   clampLineRange,
-  classifyReadError,
-  defaultFilePreviewMode,
   fileReadHostId,
-  GRAMMAR_WAIT_MS,
   highlightLanguage,
-  MAX_PREVIEW_BYTES,
-  PREVIEW_TIMEOUT_MS,
   previewCacheKey,
-  previewLanguage,
   previewWindow,
-  readCachedPreview,
-  cachePreview,
-  forgetPreview,
-  reloadOnReconnect,
   sameLineRange,
   splitTokenLines,
-  toLocalFileRef,
   windowLineNumber,
   type FilePreviewMode,
   type FilePreviewTarget,
   type LocalFileRef,
   type PreviewFailure,
 } from "../../lib/media/filePreview";
-import { canPreviewMarkdown } from "../../lib/media/markdownDocument";
+import {
+  bindLineRangeScroll,
+  createFilePreviewLoader,
+  useHighlightLanguage,
+  type DirectoryListing,
+  type FilePreviewLoaded,
+} from "../../lib/media/filePreviewLoader";
 import { localVideoUrl } from "../../lib/platform/edgeContract";
 import {
-  childNameWithin,
   childTarget,
   directoryImageGallery,
   isImageEntry,
-  sortDirectoryEntries,
   type DirectoryEntry,
 } from "../../lib/media/directoryPreview";
 import type { LightboxGallery } from "../../lib/media/lightboxGallery";
@@ -60,19 +50,12 @@ import {
   focusFirstAvailable,
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { formatBytes } from "../../lib/composer/queue";
-import {
-  isLanguageLoaded,
-  loadLanguage,
-  raceGrammar,
-  tokenize,
-  type CodeToken,
-  type Language,
-} from "../../lib/timeline/highlight";
-import { fileBaseName, fileDirName, isVideoPath } from "../../lib/links";
+import { tokenize, type CodeToken } from "../../lib/timeline/highlight";
+import { fileBaseName } from "../../lib/links";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import {
-  computeLineRangeScrollTop,
   createVirtualLineScroller,
   LINE_HEIGHT_PX,
   lineColumns,
@@ -83,26 +66,12 @@ import code from "./CodeBlock.module.css";
 import { DirectoryView } from "./DirectoryView";
 import { FilePreviewMarkdown } from "./FilePreviewMarkdown";
 import styles from "./FilePreviewView.module.css";
-import { errorText } from "../../lib/errorText";
 
-type Loaded =
-  | { kind: "text"; text: string; size: number }
-  | { kind: "binary"; mime: string; size: number }
-  | { kind: "directory"; path: string; entries: readonly DirectoryEntry[] };
-
-type LoadState =
-  | { status: "loading" }
-  | { status: "ready"; cacheKey: string; file: Loaded }
-  | { status: "failed"; cacheKey: string; reason: PreviewFailure; message: string };
+export type { DirectoryListing };
 
 const CODE_PADDING_TOP_PX = 10;
 const CODE_PADDING_BOTTOM_PX = 14;
 const LINE_NUMBER_FORMAT = new Intl.NumberFormat("en-US");
-
-export interface DirectoryListing {
-  path: string;
-  count: number;
-}
 
 interface FilePreviewViewProps {
   target: FilePreviewTarget;
@@ -139,18 +108,7 @@ interface PreviewLineEntry {
 
 function CodeView(props: { text: string; size: number; target: FilePreviewTarget }) {
   const highlight = createMemo(() => highlightLanguage(props.target.path, props.size));
-  const [loaded, setLoaded] = createSignal<Language | null>(null);
-  createEffect(() => {
-    const language = highlight();
-    if (!language || isLanguageLoaded(language)) return;
-    void loadLanguage(language)
-      .then(() => setLoaded(language))
-      .catch(() => {});
-  });
-  const active = () => {
-    const language = highlight();
-    return language && (loaded() === language || isLanguageLoaded(language)) ? language : null;
-  };
+  const active = useHighlightLanguage(highlight);
   const lines = createMemo<CodeToken[][]>(() => splitTokenLines(tokenize(active(), props.text)));
   const lineCount = createMemo(() => lines().length);
   const view = createMemo(() => previewWindow(lineCount(), props.target), undefined, {
@@ -186,53 +144,16 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
     },
   });
 
-  createEffect(
-    on(
-      () => ({ target: viewTarget(), virtualized: virtual.virtualized() }),
-      ({ target: { identity, range: current }, virtualized: isVirt }, previous) => {
-        const scroller = virtual.element();
-        if (!scroller) return;
-        const fileChanged = previous !== undefined && previous.target.identity !== identity;
-        if (fileChanged) scroller.scrollLeft = 0;
-        if (!current) {
-          if (fileChanged) virtual.scrollTo(0);
-          return;
-        }
-        if (isVirt) {
-          const room = scroller.clientHeight || virtual.viewportHeight();
-          if (room !== virtual.viewportHeight()) virtual.setViewportHeight(room);
-          const nextTop = computeLineRangeScrollTop({
-            startLine: current.start - view().start,
-            endLine: current.end - view().start,
-            viewportHeight: room,
-            rowHeight: LINE_HEIGHT_PX,
-            paddingTop: CODE_PADDING_TOP_PX,
-          });
-          virtual.scrollTo(nextTop);
-          return;
-        }
-        const first = scroller.querySelector<HTMLElement>(`[data-line="${current.start}"]`);
-        const last = scroller.querySelector<HTMLElement>(`[data-line="${current.end}"]`) ?? first;
-        if (!first || !last) return;
-        const offsetIn = (el: HTMLElement) => {
-          let y = 0;
-          let node: Element | null = el;
-          while (node instanceof HTMLElement && node !== scroller) {
-            y += node.offsetTop;
-            node = node.offsetParent;
-          }
-          return y;
-        };
-        const top = offsetIn(first);
-        const span = offsetIn(last) + last.offsetHeight - top;
-        const room = scroller.clientHeight;
-        scroller.scrollTop = Math.max(
-          0,
-          span < room * 0.6 ? top - (room - span) / 3 : top - LINE_HEIGHT_PX * 2,
-        );
-      },
-    ),
-  );
+  bindLineRangeScroll({
+    viewTarget,
+    viewStart: () => view().start,
+    virtualized: virtual.virtualized,
+    element: virtual.element,
+    viewportHeight: virtual.viewportHeight,
+    setViewportHeight: virtual.setViewportHeight,
+    scrollTo: virtual.scrollTo,
+    paddingTop: CODE_PADDING_TOP_PX,
+  });
 
   const isHighlighted = (lineNumber: number) => {
     const current = range();
@@ -469,10 +390,8 @@ function VideoView(props: { file: LocalFileRef }) {
     restoreFocus = { sessionId: active.id, anchor };
   };
 
-  createEffect(() => {
-    const active = mountedSession();
-    if (!active || !videoEl) return;
-    if (videoEl.readyState >= 1) settleMetadata(active.id, active.src, videoEl, true);
+  bindObserver(mountedSession, (active) => {
+    if (videoEl && videoEl.readyState >= 1) settleMetadata(active.id, active.src, videoEl, true);
   });
 
   return (
@@ -536,238 +455,32 @@ function VideoView(props: { file: LocalFileRef }) {
 }
 
 export default function FilePreviewView(props: FilePreviewViewProps) {
-  const listings = new Map<string, { entries: readonly DirectoryEntry[]; scrollTop: number }>();
-  const listsDirectory = () => props.target.kind === "directory";
-  const readHostId = createMemo(() => fileReadHostId(props.target.origin));
-  const currentCacheKey = createMemo(() => previewCacheKey(props.target.path, readHostId()));
-  const cachedState = (): LoadState | null => {
-    const { path, origin } = props.target;
-    const key = previewCacheKey(path, fileReadHostId(origin));
-    if (listsDirectory()) {
-      const listing = listings.get(key);
-      return listing
-        ? {
-            status: "ready",
-            cacheKey: key,
-            file: { kind: "directory", path, entries: listing.entries },
-          }
-        : null;
-    }
-    const hit = readCachedPreview(key);
-    return hit ? { status: "ready", cacheKey: key, file: { kind: "text", ...hit } } : null;
-  };
-  const [state, setState] = createSignal<LoadState>(untrack(cachedState) ?? { status: "loading" });
-  const effectiveState = createMemo<LoadState>(() => {
-    const current = state();
-    if (current.status !== "loading" && current.cacheKey !== currentCacheKey()) {
-      return cachedState() ?? { status: "loading" };
-    }
-    return current;
+  const loader = createFilePreviewLoader({
+    target: () => props.target,
+    mode: () => props.mode,
+    readFile: () => props.readFile,
+    listDirectory: () => props.listDirectory,
+    connected: () => props.connected,
+    onListing: (listing) => props.onListing(listing),
+    onMarkdownAvailable: (available) => props.onMarkdownAvailable?.(available),
   });
-  const [cameFrom, setCameFrom] = createSignal<string | null>(null);
-  const [reveal, setReveal] = createSignal(false);
-  let token = 0;
-  let refreshPending = false;
-
-  onCleanup(() => {
-    token++;
-  });
-
-  const shownText = () => {
-    const current = state();
-    return current.status === "ready" &&
-      current.cacheKey === currentCacheKey() &&
-      current.file.kind === "text"
-      ? current.file
-      : null;
-  };
-
-  const load = async (refresh = false) => {
-    const current = ++token;
-    const path = props.target.path;
-    const hostId = fileReadHostId(props.target.origin);
-    const cacheKey = previewCacheKey(path, hostId);
-    if (!refresh) setState({ status: "loading" });
-    refreshPending = false;
-    const { readFile, listDirectory } = props;
-    const directory = listsDirectory();
-    const list = async (reader: RenDaemonClient["listDirectory"]) => ({
-      kind: "directory" as const,
-      path,
-      entries: sortDirectoryEntries((await reader(path, ".")).entries),
-    });
-    const read = async (reader: RenDaemonClient["readFile"]) => {
-      try {
-        return await reader(
-          fileDirName(path),
-          fileBaseName(path),
-          undefined,
-          MAX_PREVIEW_BYTES,
-          PREVIEW_TIMEOUT_MS,
-        );
-      } catch (err) {
-        if (current !== token || !listDirectory || classifyReadError(err) !== "not_file") throw err;
-        return list(listDirectory);
-      }
-    };
-    const fetchPreview = directory
-      ? listDirectory
-        ? () => list(listDirectory)
-        : null
-      : readFile
-        ? () => read(readFile)
-        : null;
-    if (!fetchPreview) {
-      if (refresh) refreshPending = true;
-      else
-        setState({
-          status: "failed",
-          cacheKey,
-          reason: "error",
-          message: hostId ? "Host is offline." : "Not connected.",
-        });
-      return;
-    }
-    const grammar = directory ? null : raceGrammar(previewLanguage(path), GRAMMAR_WAIT_MS);
-    try {
-      const result = await fetchPreview();
-      if (current !== token) return;
-      if (result.kind === "directory") {
-        forgetPreview(cacheKey);
-        listings.set(cacheKey, {
-          entries: result.entries,
-          scrollTop: listings.get(cacheKey)?.scrollTop ?? 0,
-        });
-        setReveal(state().status === "loading");
-        setState({ status: "ready", cacheKey, file: result });
-        return;
-      }
-      const waitForGrammar =
-        result.kind === "text" &&
-        highlightLanguage(path, result.size) !== null &&
-        !(
-          canPreviewMarkdown(path, result.size) &&
-          (props.mode ?? defaultFilePreviewMode(props.target)) === "preview"
-        );
-      if (waitForGrammar) {
-        await grammar;
-        if (current !== token) return;
-      }
-      setReveal(state().status === "loading");
-      if (result.kind === "text") {
-        const text = new TextDecoder().decode(result.bytes);
-        cachePreview(cacheKey, { text, size: result.size });
-        const shown = shownText();
-        if (shown?.text === text && shown.size === result.size) return;
-        setState({
-          status: "ready",
-          cacheKey,
-          file: { kind: "text", text, size: result.size },
-        });
-        return;
-      }
-      forgetPreview(cacheKey);
-      setState({
-        status: "ready",
-        cacheKey,
-        file: { kind: "binary", mime: result.mime, size: result.size },
-      });
-    } catch (err) {
-      if (current !== token) return;
-      const reason = classifyReadError(err);
-      if (reason !== "error") {
-        forgetPreview(cacheKey);
-        listings.delete(cacheKey);
-      }
-      if (refresh && reason === "error") {
-        refreshPending = true;
-        return;
-      }
-      setState({ status: "failed", cacheKey, reason, message: errorText(err) });
-    }
-  };
-
-  const localVideoFile = createMemo(() =>
-    !listsDirectory() && isVideoPath(props.target.path) ? toLocalFileRef(props.target) : null,
-  );
-  createEffect(
-    on(
-      () =>
-        [
-          props.target.path,
-          readHostId(),
-          props.connected,
-          props.readFile !== null,
-          localVideoFile() !== null,
-        ] as const,
-      ([path, hostId, connected, , isVideo], previous) => {
-        if (isVideo) return;
-        if (previous?.[0] === path && previous[1] === hostId && !previous[4]) {
-          const current = state();
-          const reload = reloadOnReconnect({
-            failedWithError: current.status === "failed" && current.reason === "error",
-            refreshPending,
-          });
-          if (connected && reload) void load(reload === "background");
-          return;
-        }
-        setCameFrom(previous ? childNameWithin(path, previous[0]) : null);
-        const cached = previous ? cachedState() : null;
-        if (cached) {
-          setReveal(false);
-          setState(cached);
-        }
-        void load(state().status === "ready" && (!previous || cached !== null));
-      },
-    ),
-  );
-
-  const ready = createMemo(() => {
-    const current = effectiveState();
-    return current.status === "ready" ? current.file : null;
-  });
-  const listing = createMemo(() => {
-    const file = ready();
-    return file?.kind === "directory" ? file : null;
-  });
-  const markdownAvailable = createMemo(() => {
-    const file = ready();
-    return file?.kind === "text" && canPreviewMarkdown(props.target.path, file.size);
-  });
-  const showMarkdown = createMemo(
-    () => markdownAvailable() && (props.mode ?? defaultFilePreviewMode(props.target)) === "preview",
-  );
-  createEffect(() => {
-    const shown = listing();
-    props.onListing(shown && { path: shown.path, count: shown.entries.length });
-  });
-  createEffect(() => {
-    props.onMarkdownAvailable?.(markdownAvailable());
-  });
-  onCleanup(() => {
-    props.onMarkdownAvailable?.(false);
-  });
-  const rememberScroll = (scrollTop: number) => {
-    const cached = listings.get(previewCacheKey(props.target.path, readHostId()));
-    if (cached) cached.scrollTop = scrollTop;
-  };
   const selectEntry = (entry: DirectoryEntry) => {
-    const shown = listing();
+    const shown = loader.listing();
     if (!shown) return;
     if (isImageEntry(entry))
       props.onOpenLightbox(directoryImageGallery(props.target, shown.entries, entry));
     else props.onOpen(childTarget(props.target, entry));
   };
-  const failureCopy = () => (listsDirectory() ? DIRECTORY_FAILURE_COPY : FAILURE_COPY);
+  const failureCopy = () => (loader.listsDirectory() ? DIRECTORY_FAILURE_COPY : FAILURE_COPY);
   const failure = () => {
-    const current = effectiveState();
+    const current = loader.effectiveState();
     return current.status === "failed" ? current : null;
   };
 
   return (
     <div class={styles.body}>
       <Switch>
-        <Match when={localVideoFile()}>{(file) => <VideoView file={file()} />}</Match>
+        <Match when={loader.localVideoFile()}>{(file) => <VideoView file={file()} />}</Match>
         <Match when={failure()}>
           {(failed) => (
             <MessagePane
@@ -777,27 +490,25 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
               detail={failureCopy()[failed().reason].detail ?? failed().message}
             >
               <Show when={failed().reason === "error"}>
-                <PaneAction onClick={() => void load()}>Retry</PaneAction>
+                <PaneAction onClick={() => void loader.load()}>Retry</PaneAction>
               </Show>
             </MessagePane>
           )}
         </Match>
-        <Match when={ready()}>
+        <Match when={loader.ready()}>
           {(file) => (
-            <div class={styles.content} data-reveal={reveal() ? "fade" : undefined}>
+            <div class={styles.content} data-reveal={loader.reveal() ? "fade" : undefined}>
               <Switch>
-                <Match when={listing()?.path}>
+                <Match when={loader.listing()?.path}>
                   {(path) => (
                     <Show when={path()} keyed>
                       {(shown) => (
                         <DirectoryView
                           path={shown}
-                          entries={listing()?.entries ?? []}
-                          scrollTop={
-                            listings.get(previewCacheKey(shown, readHostId()))?.scrollTop ?? 0
-                          }
-                          focusName={cameFrom()}
-                          onScroll={rememberScroll}
+                          entries={loader.listing()?.entries ?? []}
+                          scrollTop={loader.scrollTopFor(shown)}
+                          focusName={loader.cameFrom()}
+                          onScroll={loader.rememberScroll}
                           onSelect={selectEntry}
                         />
                       )}
@@ -805,11 +516,14 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
                   )}
                 </Match>
                 <Match
-                  when={file().kind === "text" && (file() as Extract<Loaded, { kind: "text" }>)}
+                  when={
+                    file().kind === "text" &&
+                    (file() as Extract<FilePreviewLoaded, { kind: "text" }>)
+                  }
                 >
                   {(text) => (
                     <Show
-                      when={showMarkdown()}
+                      when={loader.showMarkdown()}
                       fallback={
                         <CodeView text={text().text} size={text().size} target={props.target} />
                       }
@@ -825,7 +539,10 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
                   )}
                 </Match>
                 <Match
-                  when={file().kind === "binary" && (file() as Extract<Loaded, { kind: "binary" }>)}
+                  when={
+                    file().kind === "binary" &&
+                    (file() as Extract<FilePreviewLoaded, { kind: "binary" }>)
+                  }
                 >
                   {(binary) => (
                     <MessagePane
@@ -841,8 +558,8 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
             </div>
           )}
         </Match>
-        <Match when={effectiveState().status === "loading"}>
-          <LoadingPane label={listsDirectory() ? "Loading directory" : "Loading file"} />
+        <Match when={loader.effectiveState().status === "loading"}>
+          <LoadingPane label={loader.listsDirectory() ? "Loading directory" : "Loading file"} />
         </Match>
       </Switch>
     </div>

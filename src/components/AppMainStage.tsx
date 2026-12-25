@@ -1,9 +1,7 @@
 import {
-  createEffect,
   createMemo,
   createSignal,
   Match,
-  on,
   onCleanup,
   Show,
   Switch,
@@ -32,6 +30,7 @@ import {
   findNextNoticeAction,
   focusFirstAvailable,
 } from "../lib/interaction/focusHandoff";
+import { createKeyedSignal } from "../lib/interaction/reactive";
 import type { WorktreeSetupStore } from "../lib/locations/worktreeSetup";
 import { createPresence, PRESENCE_EXIT_MS } from "../lib/motion/presence";
 import { chromeDragRegion } from "../lib/platform/platform";
@@ -84,6 +83,7 @@ export interface AppMainStageHandle {
   toggleDictation: () => void;
   stopThread: (threadId: string) => Promise<void>;
   sendText: (threadId: string, text: string) => Promise<void>;
+  hasTimelineNotice: Accessor<boolean>;
 }
 
 interface AppMainStageStores {
@@ -140,7 +140,6 @@ interface AppMainStageActions {
   threadActions: ThreadActionHandlers;
   setDiverged: (threadId: string, diverged: boolean) => void;
   onReadyTimelineChange: (id: string | null) => void;
-  onTimelineNoticeChange: (open: boolean) => void;
   onOpenSubagent: (
     subagentId: string,
     returnFocusEl?: HTMLElement | null,
@@ -163,7 +162,10 @@ interface AppMainStageProps {
 }
 
 export function AppMainStage(props: AppMainStageProps) {
-  const [searchOpen, setSearchOpen] = createSignal(false);
+  const [searchOpen, setSearchOpen] = createKeyedSignal(
+    () => props.view.readyThreadId(),
+    () => false,
+  );
   const [searchMotion, setSearchMotion] = createSignal<"none" | undefined>(undefined);
   const searchPresence = createPresence(searchOpen, () =>
     searchMotion() === "none" ? 0 : PRESENCE_EXIT_MS,
@@ -177,15 +179,9 @@ export function AppMainStage(props: AppMainStageProps) {
   let composer: ComposerHandle | null = null;
   const [timeline, setTimeline] = createSignal<TimelineHandle | null>(null);
   const forwardTimelineWheel = () => timeline()?.forwardWheel ?? null;
-  const [latestReply, setLatestReply] = createSignal<LatestReply | null>(null);
+  const latestReply = createMemo<LatestReply | null>(() => timeline()?.latestReply() ?? null);
+  const hasTimelineNotice = createMemo(() => timeline()?.floatingNoticeOpen() ?? false);
   const [stageEl, setStageEl] = createSignal<HTMLDivElement>();
-
-  createEffect(
-    on(
-      () => props.view.readyThreadId(),
-      () => setSearchOpen(false),
-    ),
-  );
 
   const activityThreadId = () => props.view.readyThreadId() ?? null;
   const presentedPending = createMemo(() =>
@@ -425,6 +421,7 @@ export function AppMainStage(props: AppMainStageProps) {
       stopThread: (id) => composer?.stopThread(id) ?? Promise.resolve(),
       sendText: (threadId, text) =>
         composer ? composer.sendText(threadId, text) : Promise.reject(new Error("Not connected.")),
+      hasTimelineNotice,
     }),
   );
   onCleanup(() => props.handleRef(null));
@@ -601,7 +598,6 @@ export function AppMainStage(props: AppMainStageProps) {
                           props.stores.worktreeSetup.banner()?.status === "blocked" ||
                           props.stores.worktreeSetup.banner()?.status === "failed"))
                     }
-                    onFloatingNoticeChange={(open) => props.actions.onTimelineNoticeChange(open)}
                     creating={Boolean(props.stores.newThread.selectedPending())}
                     creatingStatus={creatingStatus()}
                     creatingError={presentedPending()?.error ?? null}
@@ -620,7 +616,6 @@ export function AppMainStage(props: AppMainStageProps) {
                     onReadyChange={(id) => props.actions.onReadyTimelineChange(id)}
                     onBeforeCachedWrite={() => composer?.flushHeight()}
                     onAtBottomChange={props.stores.attention.setTimelineAtBottom}
-                    onLatestReplyChange={setLatestReply}
                     isMobile={props.stores.layout.isMobile()}
                     refresh={props.view.timelineRefresh()}
                     historyDiverged={props.view

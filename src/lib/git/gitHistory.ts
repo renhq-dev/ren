@@ -481,3 +481,24 @@ export function createGitHistoryStore(options: {
     closeFile,
   };
 }
+
+export function bindGitHistoryFile(options: {
+  history: () => Pick<GitHistoryStore, "selected" | "openFile" | "closeFile">;
+  sha: Accessor<string | null>;
+  path: Accessor<string | null>;
+}): void {
+  createEffect(() => {
+    const history = options.history();
+    const sha = options.sha();
+    const next = options.path();
+    const current = untrack(history.selected);
+    if (sha && next) {
+      if (current?.sha !== sha || current.path !== next) {
+        void history.openFile({ sha, path: next });
+      }
+    } else if (current) {
+      history.closeFile();
+    }
+  });
+  onCleanup(() => options.history().closeFile());
+}

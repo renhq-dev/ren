@@ -1,6 +1,5 @@
 import {
   batch,
-  createEffect,
   createMemo,
   createRenderEffect,
   createSignal,
@@ -29,6 +28,12 @@ import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGu
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
+import {
+  bindDeferredFocus,
+  bindEvent,
+  bindObserver,
+  createKeyedSignal,
+} from "../../lib/interaction/reactive";
 import { createRovingFocus } from "../../lib/interaction/rovingFocus";
 import {
   buildProjectList,
@@ -123,9 +128,10 @@ type SheetStep = "projects" | "locations";
 
 export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const frames = createAnimationFrames();
-  const [open, setOpen] = createSignal(false);
+  const hostOnly = createMemo(() => Boolean(props.hostOnly));
+  const [open, setOpen] = createKeyedSignal(hostOnly, () => false);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
-  const [formOpen, setFormOpen] = createSignal(false);
+  const [formOpen, setFormOpen] = createKeyedSignal(hostOnly, () => false);
   const [isShort, setIsShort] = createSignal(readIsShort());
   const [query, setQuery] = createSignal("");
   const [showAllProjects, setShowAllProjects] = createSignal(false);
@@ -148,7 +154,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   let projectsEl: HTMLDivElement | undefined;
   let locationsEl: HTMLDivElement | undefined;
   let lastProjectEl: HTMLElement | null = null;
-  let lastLocationEl: HTMLElement | null = null;
+  let lastLocation: { id: string | null; el: HTMLElement } | null = null;
   let searchEl: HTMLInputElement | undefined;
   let formEl: HTMLFormElement | undefined;
   let wasTyping = false;
@@ -171,23 +177,13 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const baseFor = (id: string | null) => (id ? props.defaultBaseBranch(id) : null);
   const draftWorktreeOptions = createMemo(() => props.draftWorktreeOptions);
 
-  createEffect(() => {
-    if (!props.hostOnly) return;
-    setOpen(false);
-    setFormOpen(false);
-  });
-
+  const syncShort = () => {
+    setIsShort(readIsShort());
+    keyboardWasOpen = isKeyboardOpen();
+  };
+  bindEvent(() => window, "resize", syncShort);
   onMount(() => {
-    const syncShort = () => {
-      setIsShort(readIsShort());
-      keyboardWasOpen = isKeyboardOpen();
-    };
-    window.addEventListener("resize", syncShort);
-    const stopViewport = onVisualViewportResize(syncShort);
-    onCleanup(() => {
-      window.removeEventListener("resize", syncShort);
-      stopViewport();
-    });
+    onCleanup(onVisualViewportResize(syncShort));
   });
 
   const projects = createMemo(() => buildProjectList(props.catalog, query()));
@@ -221,23 +217,15 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       isCustomWorktree(draftWorktreeOptions(), baseFor(browseId())),
   );
 
+  const lastLocationEl = () => (lastLocation?.id === browseId() ? lastLocation.el : null);
+
   const changeQuery = (next: string) => {
     setQuery(next);
     lastProjectEl = null;
-    lastLocationEl = null;
+    lastLocation = null;
     if (projectsEl) projectsEl.scrollTop = 0;
     if (locationsEl) locationsEl.scrollTop = 0;
   };
-
-  createEffect(
-    on(
-      browseId,
-      () => {
-        lastLocationEl = null;
-      },
-      { defer: true },
-    ),
-  );
 
   const finishPicker = () => {
     setOpen(false);
@@ -297,8 +285,8 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     wasTyping = surface() !== null && isEditableElement(document.activeElement);
   });
 
-  createEffect(() => {
-    if (inList()) setFormOpen(false);
+  bindObserver(inList, () => {
+    setFormOpen(false);
   });
 
   const openForm = (show: () => void) =>
@@ -326,64 +314,37 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   };
   const listFocus = () =>
     (searchEl?.isConnected ? searchEl : undefined) ??
-    columnFocusTarget(locationsEl, lastLocationEl) ??
+    columnFocusTarget(locationsEl, lastLocationEl()) ??
     columnFocusTarget(projectsEl, lastProjectEl);
   const activeInput = () =>
     inList()
       ? listFocus()
       : formEl?.querySelector<HTMLInputElement>(`[data-field="${flow.field()}"]`);
 
-  createEffect(
-    on(
-      inList,
-      (isList) => {
-        if (!open()) return;
-        const raf = requestAnimationFrame(() => {
-          if (shouldAutoFocus()) activeInput()?.focus({ preventScroll: true });
-          else if (!isList)
-            sheetBodyEl
-              ?.querySelector<HTMLElement>("[data-crumb-back]")
-              ?.focus({ preventScroll: true });
-        });
-        onCleanup(() => cancelAnimationFrame(raf));
-      },
-      { defer: true },
-    ),
-  );
+  bindDeferredFocus(inList, (isList) => {
+    if (!open()) return null;
+    if (shouldAutoFocus()) return activeInput();
+    return !isList ? sheetBodyEl?.querySelector<HTMLElement>("[data-crumb-back]") : null;
+  });
 
-  createEffect(
-    on(
-      sheetDepth,
-      (depth, prev) => {
-        if (!sheetOpen() || depth === 2 || prev === 2 || prev === undefined) return;
-        if (searchEl && document.activeElement === searchEl) return;
-        const raf = requestAnimationFrame(() => {
-          const back =
-            depth === 1 ? sheetBodyEl?.querySelector<HTMLElement>("[data-crumb-back]") : null;
-          (
-            back ??
-            columnFocusTarget(
-              depth === 1 ? locationsEl : projectsEl,
-              depth === 1 ? lastLocationEl : lastProjectEl,
-            )
-          )?.focus({
-            preventScroll: true,
-          });
-        });
-        onCleanup(() => cancelAnimationFrame(raf));
-      },
-      { defer: true },
-    ),
-  );
+  bindDeferredFocus(sheetDepth, (depth, prev) => {
+    if (!sheetOpen() || depth === 2 || prev === 2 || prev === undefined) return null;
+    if (searchEl && document.activeElement === searchEl) return null;
+    const back = depth === 1 ? sheetBodyEl?.querySelector<HTMLElement>("[data-crumb-back]") : null;
+    return (
+      back ??
+      columnFocusTarget(
+        depth === 1 ? locationsEl : projectsEl,
+        depth === 1 ? lastLocationEl() : lastProjectEl,
+      )
+    );
+  });
 
-  createEffect(
-    on(
-      createMemo(() => `${flow.form().mode}:${flow.form().source}`),
-      () => {
-        if (open() && !inList() && shouldAutoFocus()) activeInput()?.focus({ preventScroll: true });
-      },
-      { defer: true },
-    ),
+  const formModeKey = createMemo(() => `${flow.form().mode}:${flow.form().source}`);
+  bindDeferredFocus(
+    formModeKey,
+    () => (open() && !inList() && shouldAutoFocus() ? activeInput() : null),
+    { sync: true },
   );
 
   const close = (reason?: OverlayCloseReason) => {
@@ -407,7 +368,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     }
     void preloadForm().catch(() => {});
     lastProjectEl = null;
-    lastLocationEl = null;
+    lastLocation = null;
     batch(() => {
       setOpenedByKeyboard(byKeyboard);
       setQuery("");
@@ -433,15 +394,13 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     else openPicker(isKeyboardActivation(e));
   };
 
-  createEffect(
-    on(
-      () => props.openRequest,
-      (req) => {
-        if (!req || props.hostOnly || open() || formOpen()) return;
-        openPicker(req.byKeyboard);
-      },
-      { defer: true },
-    ),
+  bindObserver(
+    () => props.openRequest,
+    (req) => {
+      if (props.hostOnly || open() || formOpen()) return;
+      openPicker(req.byKeyboard);
+    },
+    { defer: true },
   );
 
   const pick = (location: NewThreadLocation, selected: boolean) => {
@@ -482,7 +441,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     const target =
       e.key === "ArrowRight"
-        ? columnFocusTarget(locationsEl, lastLocationEl)
+        ? columnFocusTarget(locationsEl, lastLocationEl())
         : columnFocusTarget(projectsEl, lastProjectEl);
     if (!target || target.contains(e.target as Node)) return;
     e.preventDefault();
@@ -495,7 +454,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const searchArrowDown = (mode: LocationSurface) =>
     columnFocusTarget(
       mode === "sheet" && sheetDepth() === 0 ? projectsEl : locationsEl,
-      mode === "sheet" && sheetDepth() === 0 ? lastProjectEl : lastLocationEl,
+      mode === "sheet" && sheetDepth() === 0 ? lastProjectEl : lastLocationEl(),
     ) ?? columnFocusTarget(projectsEl, lastProjectEl);
 
   const projectsColumn = (mode: LocationSurface) => (
@@ -544,7 +503,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       onOpenBase={(locationId, title) => openForm(() => flow.openBase(locationId, title))}
       onKeyDown={onColumnKeyDown}
       onFocusRow={(row) => {
-        lastLocationEl = row;
+        lastLocation = { id: browseId(), el: row };
       }}
       onRef={(el) => {
         locationsEl = el;

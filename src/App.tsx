@@ -103,7 +103,7 @@ import type { PrWatchStore } from "./lib/prWatch/prWatchStore";
 import styles from "./App.module.css";
 
 export default function App() {
-  let mainStage: AppMainStageHandle | null = null;
+  const [mainStage, setMainStage] = createSignal<AppMainStageHandle | null>(null);
   const overlays = createAppOverlayStore();
   const [readyTimelineThreadId, setReadyTimelineThreadId] = createSignal<string | null>(null);
   const [hasBooted, setHasBooted] = createSignal(false);
@@ -196,7 +196,7 @@ export default function App() {
     harnessesSettled: harnessCatalog.loaded,
     locationsSettled: () => daemon.initialLoaded(),
     draftPresented: () => stageSwitch?.presented().kind === "draft",
-    onLaunch: () => mainStage?.armLaunch(),
+    onLaunch: () => mainStage()?.armLaunch(),
   });
   const workingThreadIds = createMemo<ReadonlySet<string>>(
     () => new Set(optimistic.startingThreadIds()),
@@ -234,7 +234,7 @@ export default function App() {
     },
   });
 
-  const [timelineNotice, setTimelineNotice] = createSignal(false);
+  const timelineNotice = createMemo(() => mainStage()?.hasTimelineNotice() ?? false);
 
   const selected = createSelectedThread({ daemon, newThread });
   const selectedThread = selected.thread;
@@ -477,7 +477,7 @@ export default function App() {
     );
   });
 
-  const findInThread = (byKeyboard = false) => mainStage?.findInThread(byKeyboard);
+  const findInThread = (byKeyboard = false) => mainStage()?.findInThread(byKeyboard);
 
   const hasRightSidebarContent = createMemo(
     () => Boolean(presentedReadyThread()) || details.draft() !== null,
@@ -605,7 +605,7 @@ export default function App() {
     updateThreadLabels: daemon.updateThreadLabels,
     refreshUsage: usage.refreshReport,
     sendText: (threadId, text) =>
-      mainStage ? mainStage.sendText(threadId, text) : Promise.reject(new Error("Not connected.")),
+      mainStage()?.sendText(threadId, text) ?? Promise.reject(new Error("Not connected.")),
   };
   const apiKeys = {
     antigravity: createAntigravityKeyStore(apiKeyStoreOptions),
@@ -662,7 +662,7 @@ export default function App() {
     holding: stage.holding,
     afterSwitch: stage.afterSwitch,
     connected: () => daemon.connState() === "connected" && threadClient() !== null,
-    stopThread: (id) => void mainStage?.stopThread(id),
+    stopThread: (id) => void mainStage()?.stopThread(id),
     archiveThread: (id) => threadActions.handlers.runPower(id, "archive"),
     dismissFailedThread: (id) => threadActions.handlers.dismissFailed(id),
     confirmArchiveRunningThread: (thread) => {
@@ -688,7 +688,7 @@ export default function App() {
     },
     findInThread: () => findInThread(true),
     canDictate: dictationAvailable,
-    toggleDictation: () => mainStage?.toggleDictation(),
+    toggleDictation: () => mainStage()?.toggleDictation(),
     mainEl: layout.main,
     sidebarEl: layout.aside,
     runWhenMainInteractive: layout.runWhenMainInteractive,
@@ -986,14 +986,13 @@ export default function App() {
                   threadActions: threadActions.handlers,
                   setDiverged,
                   onReadyTimelineChange: setReadyTimelineThreadId,
-                  onTimelineNoticeChange: setTimelineNotice,
                   onOpenSubagent: openUnifiedSubagent,
                   onSelectThread: selectSubagentThread,
                   onOpenFiles: openFiles,
                   onOpenTerminals: openTerminals,
                   onMainClick,
                 }}
-                handleRef={(handle) => (mainStage = handle)}
+                handleRef={setMainStage}
               />
 
               <Show when={layout.rightSidebarPresent()}>

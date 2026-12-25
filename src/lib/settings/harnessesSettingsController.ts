@@ -22,6 +22,7 @@ import { copyPendingText } from "../platform/clipboard";
 import { createAnimationFrames } from "../platform/clock";
 import { harnessInstructionsSummary, parentHarnessOf } from "./instructions";
 import { useInstructions } from "./instructionsStore";
+import { bindVanishedDetailFallback } from "./hostResource";
 import { usePageCloseGuard, type RegisterCloseGuard } from "./settingsDirtyGuard";
 
 export type HarnessesPage =
@@ -335,11 +336,14 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
     }
   });
 
-  createEffect(() => {
-    const current = page();
-    if (current.kind === "harness" && store.harnesses() && !openHarness()) {
-      untrack(() => leaveHarness(current));
-    }
+  bindVanishedDetailFallback({
+    inDetail: () => page().kind === "harness",
+    loaded: () => Boolean(store.harnesses()),
+    found: () => openHarness() !== null,
+    onVanished: () => {
+      const current = page();
+      if (current.kind === "harness") leaveHarness(current);
+    },
   });
 
   const registerDetail = usePageCloseGuard(options.registerCloseGuard, {

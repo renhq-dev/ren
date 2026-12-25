@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createEffect, createSignal, on, type Accessor } from "solid-js";
 import { dragCarriesFiles, readPastedFiles } from "./fileAttachments";
 
 type ListenerTarget = Pick<EventTarget, "addEventListener" | "removeEventListener">;
@@ -8,6 +8,7 @@ type FileDragEvent = Event & { dataTransfer?: DataTransfer | null };
 interface FileDropOptions {
   blocked: () => boolean;
   onFiles: (files: File[]) => void;
+  resetKey?: Accessor<unknown>;
 }
 
 interface FileDrop {
@@ -40,6 +41,9 @@ export function createFileDrop(options: FileDropOptions): FileDrop {
     entered.clear();
     setDepth(0);
   };
+  if (options.resetKey) {
+    createEffect(on(options.resetKey, reset, { defer: true }));
+  }
 
   const accept = (e: FileDragEvent) => {
     const open = !options.blocked();

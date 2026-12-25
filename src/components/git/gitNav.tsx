@@ -22,6 +22,7 @@ import { isImeComposing } from "../../lib/interaction/ime";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { placeClippedMenu } from "../../lib/interaction/placement";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
+import { bindEvent, createKeyedSignal } from "../../lib/interaction/reactive";
 import { haptic } from "../../lib/platform/platform";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -128,7 +129,10 @@ export function DiffViewButton(props: {
   class?: string;
   resetKey?: unknown;
 }) {
-  const [open, setOpen] = createSignal(false);
+  const [open, setOpen] = createKeyedSignal(
+    () => props.resetKey,
+    () => false,
+  );
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const trigger = createPressToggle(open);
   const popoverMotion = createMemo<"none" | undefined>(() =>
@@ -136,24 +140,14 @@ export function DiffViewButton(props: {
   );
   let triggerEl: HTMLButtonElement | undefined;
 
-  createEffect(
-    on(
-      () => props.resetKey,
-      () => setOpen(false),
-      { defer: true },
-    ),
+  bindEvent(
+    () => (open() ? document : null),
+    "scroll",
+    (e) => {
+      if (triggerEl && e.target instanceof Node && e.target.contains(triggerEl)) setOpen(false);
+    },
+    true,
   );
-
-  createEffect(() => {
-    if (!open()) return;
-    const trigger = triggerEl;
-    if (!trigger) return;
-    const onScroll = (e: Event) => {
-      if (e.target instanceof Node && e.target.contains(trigger)) setOpen(false);
-    };
-    document.addEventListener("scroll", onScroll, true);
-    onCleanup(() => document.removeEventListener("scroll", onScroll, true));
-  });
 
   const isSection = createMemo(() => props.variant === "section");
   const detail = createMemo(

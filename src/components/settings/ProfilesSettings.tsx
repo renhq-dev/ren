@@ -1,7 +1,8 @@
-import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
+import { createMemo, createSignal, Show, untrack } from "solid-js";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { focusFirstAvailable, pickNeighbor } from "../../lib/interaction/focusHandoff";
+import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { createDelayedPending } from "../../lib/pending";
 import { createProfileOptions } from "../../lib/settings/profileOptions";
 import {
@@ -101,11 +102,13 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
 
   const [opensNew, setOpensNew] = createSignal(untrack(() => props.entryPage) === "new-profile");
   if (untrack(() => props.entryPage)) untrack(() => props.onEntryPageShown?.());
-  createEffect(() => {
-    if (!opensNew() || !canMutate()) return;
-    setOpensNew(false);
-    if (!untrack(editor)) session.open(blankProfileDraft(untrack(() => props.harnessCatalog)));
-  });
+  bindObserver(
+    () => opensNew() && canMutate(),
+    () => {
+      setOpensNew(false);
+      if (!untrack(editor)) session.open(blankProfileDraft(untrack(() => props.harnessCatalog)));
+    },
+  );
 
   useCloseGuard((guard) => props.onRegisterCloseGuard(guard), session.guard);
 
@@ -118,12 +121,10 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
     newBtnEl = el;
   };
 
-  const [editing, setEditing] = createSignal(false);
   const canReorder = createMemo(() => props.profiles.list().length > 1);
+  const reorderLocked = createMemo(() => Boolean(editor()) || !canReorder());
+  const [editing, setEditing] = createKeyedSignal(reorderLocked, () => false);
   const reordering = createMemo(() => editing() && canReorder());
-  createEffect(() => {
-    if (editor() || !canReorder()) setEditing(false);
-  });
 
   useTrailRoot({
     action: () => (

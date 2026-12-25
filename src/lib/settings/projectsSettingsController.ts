@@ -33,6 +33,7 @@ import {
   type SettingsCloseGuard,
 } from "./settingsDirtyGuard";
 import { createSettingsDirtyForm, createSettingsListFocus } from "./settingsListPage";
+import { bindHostResource, bindVanishedDetailFallback } from "./hostResource";
 import { getSystemStore } from "./systemStore";
 
 export type ProjectsPage = { kind: "list" } | { kind: "add" } | { kind: "edit"; projectId: string };
@@ -139,10 +140,11 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
     }
   };
 
-  createEffect(
-    on(options.connected, (isConnected) => {
-      if (isConnected && options.row().isGit && snapshot() === null) void loadConfig();
-    }),
+  bindHostResource(
+    () => options.connected() && options.row().isGit && snapshot() === null,
+    () => {
+      void loadConfig();
+    },
   );
 
   const renamed = () => {
@@ -346,15 +348,14 @@ export function createProjectsViewController(options: ProjectsViewControllerOpti
     return client ? getSystemStore(client) : null;
   });
 
-  createEffect(
-    on(options.connected, (isConnected) => {
-      if (isConnected) host.refreshProjects();
-    }),
-  );
-  createEffect(
-    on([options.connected, system], ([isConnected, store]) => {
-      if (isConnected && store) void store.loadConfig();
-    }),
+  bindHostResource(options.connected, () => {
+    host.refreshProjects();
+  });
+  bindHostResource(
+    () => (options.connected() ? system() : null),
+    (store) => {
+      void store.loadConfig();
+    },
   );
 
   const rows = createMemo(() => toProjectRows(host.projects()));
@@ -431,10 +432,10 @@ export function createProjectsViewController(options: ProjectsViewControllerOpti
     return current.kind === "edit" && rowById(current.projectId) ? current.projectId : null;
   });
 
-  createEffect(() => {
-    if (view().kind === "edit" && !editingId()) {
-      showList(listFocus.takeNeighbor());
-    }
+  bindVanishedDetailFallback({
+    inDetail: () => view().kind === "edit",
+    found: () => editingId() !== null,
+    onVanished: () => showList(listFocus.takeNeighbor()),
   });
 
   let childGuard: SettingsCloseGuard | null = null;

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
 import { reportActionFailure } from "../actionFailure";
 import { errorText } from "../errorText";
@@ -17,6 +17,7 @@ import { getRemoteAccessStore } from "../platform/remoteAccessStore";
 import type { HostsSettingsData } from "./settingsData";
 import type { RegisterCloseGuard } from "./settingsDirtyGuard";
 import { createSettingsDirtyForm, createSettingsListFocus } from "./settingsListPage";
+import { bindHostResource, bindVanishedDetailFallback } from "./hostResource";
 import { daemonFacts } from "./systemAdmin";
 import { getSystemStore } from "./systemStore";
 
@@ -135,12 +136,10 @@ export function createEditHostController(options: EditHostControllerOptions) {
     return host.enabled && host.status === "online" && client ? getSystemStore(client) : null;
   });
   const liveSystem = createMemo(() => (options.connected() ? system() : null));
-  createEffect(
-    on(liveSystem, (store) => {
-      store?.dismissError();
-      void store?.refreshSummary();
-    }),
-  );
+  bindHostResource(liveSystem, (store) => {
+    store.dismissError();
+    void store.refreshSummary();
+  });
 
   const label = () => labelEdit() ?? options.host().label ?? "";
   const saving = () => pending() === "save";
@@ -349,10 +348,10 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     );
   };
 
-  createEffect(() => {
-    if (page().kind === "edit" && !editingHostId()) {
-      showList(listFocus.takeNeighbor());
-    }
+  bindVanishedDetailFallback({
+    inDetail: () => page().kind === "edit",
+    found: () => editingHostId() !== null,
+    onVanished: () => showList(listFocus.takeNeighbor()),
   });
 
   const listHidden = () =>
