@@ -112,7 +112,7 @@
     appearance: none;
     display: grid;
     place-items: center;
-    border: 1.5px solid var(--border-control);
+    border: 1.5px solid var(--border-control, var(--border-strong));
     border-radius: var(--radius-full);
     outline: none;
     cursor: inherit;

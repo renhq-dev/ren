@@ -223,10 +223,12 @@ it("announces visual iframe copy success politely and reports failure when clipb
   }
 });
 
-it("syncs Black surface into interactive iframe srcdoc and posts live surface updates after handshake", async () => {
+it("syncs Black surface into interactive iframe srcdoc before scripts and posts live surface updates after handshake", async () => {
   const { injectVisualBridge, VISUAL_CSP } = await import("../../lib/visuals/visualBridge");
   const raw =
     '<!DOCTYPE html><html><head><style id="ren-visual-theme">:root{--bg:#1a1f26}</style></head><body><script>1</script></body></html>';
+  document.documentElement.style.setProperty("--bg-raised", "#0f1217");
+  document.documentElement.style.setProperty("--bg-group-card", "#151920");
   setSurface("amoled", null);
   visualDocs.clear();
   vi.stubGlobal(
@@ -262,7 +264,11 @@ it("syncs Black surface into interactive iframe srcdoc and posts live surface up
     });
     const srcdoc = iframe.getAttribute("srcdoc") ?? "";
     const token = /var T="([^"]+)"/.exec(srcdoc)?.[1] ?? "";
-    expect(srcdoc).toContain(`var T="${token}",S=1`);
+    const surfaceStyleIdx = srcdoc.indexOf(
+      '<style id="ren-visual-surface">:root{--bg:#0f1217;--surface:#151920;}</style>',
+    );
+    expect(surfaceStyleIdx).toBeGreaterThan(srcdoc.indexOf('id="ren-visual-theme"'));
+    expect(srcdoc.indexOf("<script>1</script>")).toBeGreaterThan(surfaceStyleIdx);
 
     const postSpy = vi.fn();
     Object.defineProperty(iframe, "contentWindow", {
@@ -279,7 +285,12 @@ it("syncs Black surface into interactive iframe srcdoc and posts live surface up
     );
     await vi.waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith(
-        { type: "ren-visual:surface", token, surface: "amoled" },
+        {
+          type: "ren-visual:surface",
+          token,
+          surface: "amoled",
+          vars: { "--bg": "#0f1217", "--surface": "#151920" },
+        },
         "*",
       );
     });
@@ -287,11 +298,13 @@ it("syncs Black surface into interactive iframe srcdoc and posts live surface up
     setSurface("slate", null);
     await vi.waitFor(() => {
       expect(postSpy).toHaveBeenLastCalledWith(
-        { type: "ren-visual:surface", token, surface: "slate" },
+        { type: "ren-visual:surface", token, surface: "slate", vars: null },
         "*",
       );
     });
   } finally {
+    document.documentElement.style.removeProperty("--bg-raised");
+    document.documentElement.style.removeProperty("--bg-group-card");
     setSurface("slate", null);
     visualDocs.clear();
   }

@@ -19,6 +19,7 @@ import { topModalPanel } from "../../lib/interaction/overlay";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { surface } from "../../lib/surface";
 import { visualFrameSrc } from "../../lib/visuals/visualDocs";
+import { readBlackVisualThemeVars } from "../../lib/visuals/visualTheme";
 import { visualDocs, type VisualDoc } from "../../lib/visuals/visualStore";
 import {
   clampVisualHeight,
@@ -63,7 +64,12 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
   const interactive = createMemo(() => ready() && trusted());
   const [doc, setDoc] = createSignal<string | null | undefined>(
     untrack(() =>
-      visualDocs.cached(props.target.path, frameToken, props.target.hostId, surface()),
+      visualDocs.cached(
+        props.target.path,
+        frameToken,
+        props.target.hostId,
+        readBlackVisualThemeVars(document),
+      ),
     ) ?? undefined,
   );
 
@@ -115,7 +121,12 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
     const nextSurface = surface();
     if (!trusted()) return;
     frameEl?.contentWindow?.postMessage(
-      { type: "ren-visual:surface", token: frameToken, surface: nextSurface },
+      {
+        type: "ren-visual:surface",
+        token: frameToken,
+        surface: nextSurface,
+        vars: nextSurface === "amoled" ? readBlackVisualThemeVars(document) : null,
+      },
       "*",
     );
   });
@@ -127,7 +138,13 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
 
     if (doc() === undefined) {
       void visualDocs
-        .load(props.target.path, frameToken, docLoad.signal, remoteSource(), untrack(surface))
+        .load(
+          props.target.path,
+          frameToken,
+          docLoad.signal,
+          remoteSource(),
+          readBlackVisualThemeVars(document),
+        )
         .then((html) => {
           if (!disposed) setDoc(html);
         });

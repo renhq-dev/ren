@@ -1,7 +1,6 @@
 import { createByteLru } from "../byteLru";
-import { injectVisualBridge, VISUAL_CSP } from "./visualBridge";
-
-type VisualSurface = "slate" | "amoled";
+import { injectVisualBridge, stripVisualBridge, VISUAL_CSP } from "./visualBridge";
+import { formatVisualThemeCss, type VisualThemeVars } from "./visualTheme";
 
 export const VISUAL_DOC_LIMIT = 48;
 export const VISUAL_DOC_MAX_BYTES = 12 * 1024 * 1024;
@@ -41,13 +40,14 @@ const NOSCRIPT = /<noscript/i;
 
 interface ParsedElement {
   localName: string;
+  previousElementSibling?: ParsedElement | null;
   getAttribute(name: string): string | null;
 }
 
 interface ParsedVisual {
   compatMode: string;
   head: { firstElementChild: ParsedElement | null } | null;
-  querySelector(selector: string): unknown;
+  querySelector(selector: string): ParsedElement | null;
   querySelectorAll(selector: string): Iterable<ParsedElement>;
 }
 
@@ -56,6 +56,7 @@ type HtmlParser = new () => { parseFromString(html: string, type: "text/html"): 
 interface VisualDocTemplate {
   html: string;
   needle: string;
+  themeStyleEnd?: number | null;
 }
 
 export function visualFrameSrc(path: string, token: string): string {
@@ -130,6 +131,22 @@ function parsedVisualIsSafe(doc: ParsedVisual, policy: string): boolean {
   );
 }
 
+const THEME_STYLE_OPEN_RE =
+  /<style\b[^>]*\bid\s*=\s*(?:"ren-visual-theme"|'ren-visual-theme'|ren-visual-theme(?=\s|\/|>))[^>]*>/gi;
+const STYLE_CLOSE_RE = /<\/style\s*>/i;
+
+function findThemeStyleEnds(html: string): number[] {
+  const ends: number[] = [];
+  THEME_STYLE_OPEN_RE.lastIndex = 0;
+  let open: RegExpExecArray | null;
+  while ((open = THEME_STYLE_OPEN_RE.exec(html)) !== null) {
+    const afterOpen = open.index + open[0].length;
+    const close = STYLE_CLOSE_RE.exec(html.slice(afterOpen));
+    if (close) ends.push(afterOpen + close.index + close[0].length);
+  }
+  return ends;
+}
+
 export function prepareVisualDoc(
   html: string,
   csp: string | null,
@@ -144,18 +161,43 @@ export function prepareVisualDoc(
   const prepared = `${html.slice(0, doctypeEnd)}${meta}${html.slice(doctypeEnd)}`;
   const Parser = (globalThis as { DOMParser?: HtmlParser }).DOMParser;
   if (typeof Parser !== "function") return null;
-  const safe = parsedVisualIsSafe(new Parser().parseFromString(prepared, "text/html"), policy);
-  return safe ? { html: prepared, needle } : null;
+  const parser = new Parser();
+  const safe = parsedVisualIsSafe(parser.parseFromString(prepared, "text/html"), policy);
+  if (!safe) return null;
+
+  let themeStyleEnd: number | null = null;
+  const needleAt = prepared.indexOf(needle);
+  for (const candidateEnd of findThemeStyleEnds(prepared)) {
+    if (candidateEnd > needleAt) break;
+    const probed = `${prepared.slice(0, candidateEnd)}<style id="ren-visual-surface"></style>${prepared.slice(candidateEnd)}`;
+    const probedDoc = parser.parseFromString(probed, "text/html");
+    const probeStyle = probedDoc.querySelector("style#ren-visual-surface");
+    const prev = probeStyle?.previousElementSibling;
+    if (
+      parsedVisualIsSafe(probedDoc, policy) &&
+      prev?.localName === "style" &&
+      prev.getAttribute("id") === "ren-visual-theme"
+    ) {
+      themeStyleEnd = candidateEnd;
+      break;
+    }
+  }
+  return { html: prepared, needle, themeStyleEnd };
 }
 
 export function instantiateVisualDoc(
   template: VisualDocTemplate,
   token: string,
-  surface: VisualSurface = "slate",
+  themeVars?: VisualThemeVars | null,
 ): string {
-  const [before = "", after = ""] = template.html.split(template.needle);
-  const rest = surface === "amoled" && after.startsWith(",S=0") ? `,S=1${after.slice(4)}` : after;
-  return `${before}${bridgeNeedle(token)}${rest}`;
+  const surfaceCss = formatVisualThemeCss(":root", themeVars);
+  const end = template.themeStyleEnd ?? null;
+  const html =
+    surfaceCss && end !== null
+      ? `${template.html.slice(0, end)}<style id="ren-visual-surface">${surfaceCss}</style>${template.html.slice(end)}`
+      : template.html;
+  const [before = "", after = ""] = html.split(template.needle);
+  return `${before}${bridgeNeedle(token)}${after}`;
 }
 
 type Request = (
@@ -223,7 +265,11 @@ export function createVisualDocs<A extends object = object>(
       }
       const res = await request(visualFrameSrc(path, fetchToken), { signal });
       if (!res.ok) return null;
-      const html = await res.text();
+      const rawHtml = await res.text();
+      const needsSurfaceBridge =
+        !rawHtml.includes("ren-visual:surface") && findThemeStyleEnds(rawHtml).length > 0;
+      const stripped = needsSurfaceBridge ? stripVisualBridge(rawHtml, fetchToken) : null;
+      const html = stripped !== null ? injectVisualBridge(stripped, fetchToken) : rawHtml;
       const template = prepareVisualDoc(
         html,
         res.headers.get("Content-Security-Policy"),
@@ -288,23 +334,23 @@ export function createVisualDocs<A extends object = object>(
     });
   };
 
-  const instance = (doc: VisualDoc | null, token: string, surface: VisualSurface = "slate") =>
-    doc?.template ? instantiateVisualDoc(doc.template, token, surface) : null;
+  const instance = (doc: VisualDoc | null, token: string, themeVars?: VisualThemeVars | null) =>
+    doc?.template ? instantiateVisualDoc(doc.template, token, themeVars) : null;
 
   const cached = (
     path: string,
     token: string,
     hostId?: string | null,
-    surface: VisualSurface = "slate",
-  ): string | null => instance(peek(path, hostId), token, surface);
+    themeVars?: VisualThemeVars | null,
+  ): string | null => instance(peek(path, hostId), token, themeVars);
 
   const load = async (
     path: string,
     token: string,
     signal?: AbortSignal,
     remote?: RemoteVisualSource | null,
-    surface: VisualSurface = "slate",
-  ): Promise<string | null> => instance(await fetchDoc(path, signal, remote), token, surface);
+    themeVars?: VisualThemeVars | null,
+  ): Promise<string | null> => instance(await fetchDoc(path, signal, remote), token, themeVars);
 
   return {
     peek,

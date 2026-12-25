@@ -517,6 +517,9 @@ describe("visual Shadow DOM mount", () => {
   it("adapts #ren-visual-theme variables in Black mode, preserves author overrides, ignores unthemed visuals, and switches live", async () => {
     const doc = dom.window.document;
     doc.documentElement.dataset.surface = "amoled";
+    doc.documentElement.style.setProperty("--bg-raised", "#0f1217");
+    doc.documentElement.style.setProperty("--bg-group-card", "#151920");
+    doc.documentElement.style.setProperty("--bg-control", "#1b2028");
     const themed = sanitizeVisual(
       page("<p>Card</p>", "<style>:root{--bg:#201a16}.box{background:var(--surface)}</style>"),
       doc,
@@ -528,7 +531,9 @@ describe("visual Shadow DOM mount", () => {
     expect(host.shadowRoot!.querySelectorAll("style")).toHaveLength(2);
     const cssText = sheet.textContent ?? "";
     const themeIdx = cssText.indexOf(":host{--bg:#1b1f22}");
-    const blackIdx = cssText.indexOf(":host{--bg:#0f1217;--surface:#151920;");
+    const blackIdx = cssText.indexOf(
+      ":host{--bg:#0f1217;--surface:#151920;--surface-subtle:#1b2028;}",
+    );
     const authorIdx = cssText.indexOf(":host{--bg:#201a16}");
     expect(themeIdx).toBeGreaterThanOrEqual(0);
     expect(blackIdx).toBeGreaterThan(themeIdx);

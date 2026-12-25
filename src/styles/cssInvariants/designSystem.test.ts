@@ -2241,6 +2241,14 @@ describe("design system CSS guardrails", () => {
       'Exclude :not([data-surface="amoled"]) on every positive [data-vibrancy="true"] rule outside tokens.css so Black stays opaque over macOS vibrancy',
     ).toEqual([]);
 
+    expect(
+      baseRoot.get("--border-control"),
+      "Leave --border-control unset on :root so Slate .onGlass ChoiceRow indicators inherit remapped --border-strong",
+    ).toBeUndefined();
+    expect(decl("src/components/ui/ChoiceRow.module.css", ".indicator", "border")).toBe(
+      "1.5px solid var(--border-control, var(--border-strong))",
+    );
+
     const MD = "src/components/ui/Markdown.module.css";
     expect(decl(MD, ".prose table", "font-variant-numeric")).toBe("tabular-nums");
     expect(decl(MD, ".prose th", "font-weight")).toBe("500");

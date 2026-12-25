@@ -144,35 +144,54 @@ describe("visualDocs cache & multi-host loading", () => {
     expect([sized.size(), sized.bytes()]).toEqual([0, 0]);
   });
 
-  it("stamps initial Black surface on interactive templates from one cached entry without breaking CSP or bridge stripping", async () => {
+  it("upgrades legacy server bridges, injects pre-script Black styles after #ren-visual-theme, and sanitizes vars", async () => {
     const raw =
-      '<!DOCTYPE html><html><head><style id="ren-visual-theme">:root{--bg:#1a1f26}</style><style>:root{--accent:#ff0000}</style></head><body><script>1</script></body></html>';
+      '<!DOCTYPE html><html><head><!-- <style id="ren-visual-theme"></style> --><style id="ren-visual-theme">:root{--bg:#1a1f26}</style><style>:root{--accent:#ff0000}</style></head><body><script>1</script></body></html>';
     const bridged = injectVisualBridge(raw, "tok-init");
     expect(stripVisualBridge(bridged, "tok-init")).toBe(raw);
     const template = prepareVisualDoc(bridged, CSP, "tok-init");
     expect(template).not.toBeNull();
 
-    const slateHtml = instantiateVisualDoc(template!, "tok-1", "slate");
-    const blackHtml = instantiateVisualDoc(template!, "tok-2", "amoled");
-    expect(slateHtml).toContain('var T="tok-1",S=0');
-    expect(blackHtml).toContain('var T="tok-2",S=1');
+    const blackVars = {
+      "--bg": "#0f1217",
+      "--surface": "#151920",
+      "--ink": "red;}</style><script>alert(1)</script>",
+    };
+    const slateHtml = instantiateVisualDoc(template!, "tok-1", null);
+    const blackHtml = instantiateVisualDoc(template!, "tok-2", blackVars);
+    expect(slateHtml).not.toContain('<style id="ren-visual-surface">');
     expect(blackHtml.startsWith(`<!DOCTYPE html><meta http-equiv="Content-Security-Policy"`)).toBe(
       true,
     );
+    const themeIdx = blackHtml.indexOf('<style id="ren-visual-theme">:root{--bg:#1a1f26}</style>');
+    const surfaceIdx = blackHtml.indexOf(
+      '<style id="ren-visual-surface">:root{--bg:#0f1217;--surface:#151920;}</style>',
+    );
+    const authorIdx = blackHtml.indexOf("<style>:root{--accent:#ff0000}</style>");
+    const scriptIdx = blackHtml.indexOf("<script>1</script>");
+    expect(surfaceIdx).toBeGreaterThan(themeIdx);
+    expect(authorIdx).toBeGreaterThan(surfaceIdx);
+    expect(scriptIdx).toBeGreaterThan(authorIdx);
+    expect(blackHtml).not.toContain("alert(1)");
 
+    const legacyBridge = (token: string) =>
+      `<style id="ren-visual-fit">html,body{max-width:none!important}</style><script id="ren-visual-bridge">(function(){var T="${token}",CAP=4000;})();</script>`;
     const request = vi.fn(async (url: string, _init: { signal: AbortSignal }) => {
       const token = new URL(url, "http://ren.test").searchParams.get("token") ?? "";
       return {
         ok: true,
         headers: new Headers({ "Content-Security-Policy": CSP }),
-        text: async () => injectVisualBridge(raw, token),
+        text: async () => raw.replace("</body>", `${legacyBridge(token)}</body>`),
       };
     });
     const docs = createVisualDocs(VISUAL_DOC_LIMIT, request);
-    const loadedBlack = await docs.load("/v/theme.html", "t-black", undefined, null, "amoled");
-    const cachedSlate = docs.cached("/v/theme.html", "t-slate", null, "slate");
+    const loadedBlack = await docs.load("/v/theme.html", "t-black", undefined, null, {
+      "--bg": "#0f1217",
+    });
+    const cachedSlate = docs.cached("/v/theme.html", "t-slate", null, null);
     expect(request).toHaveBeenCalledTimes(1);
-    expect(loadedBlack).toContain('var T="t-black",S=1');
-    expect(cachedSlate).toContain('var T="t-slate",S=0');
+    expect(loadedBlack).toContain('<style id="ren-visual-surface">:root{--bg:#0f1217;}</style>');
+    expect(loadedBlack).toContain('e.data.type!=="ren-visual:surface"');
+    expect(cachedSlate).not.toContain('<style id="ren-visual-surface">');
   });
 });

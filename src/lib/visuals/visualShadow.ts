@@ -1,6 +1,7 @@
 import { openExternalUrl } from "../links";
 import { onSurfaceChange } from "../surface";
-import { BLACK_VISUAL_HOST_CSS, stripVisualBridge } from "./visualBridge";
+import { stripVisualBridge } from "./visualBridge";
+import { formatVisualThemeCss, readBlackVisualThemeVars } from "./visualTheme";
 import {
   cssValueIsSafe,
   isSafeCssUrl,
@@ -789,10 +790,13 @@ export function mountVisualShadow(host: HTMLElement, visual: SanitizedVisual): (
   base.textContent = BASE_CSS;
   const sheet = doc.createElement("style");
   const syncSurface = () => {
-    const isAmoled = doc.documentElement?.dataset?.surface === "amoled";
+    const blackCss =
+      visual.themeEnd !== undefined
+        ? formatVisualThemeCss(":host", readBlackVisualThemeVars(doc))
+        : null;
     sheet.textContent =
-      isAmoled && visual.themeEnd !== undefined
-        ? `${visual.css.slice(0, visual.themeEnd)}\n${BLACK_VISUAL_HOST_CSS}${visual.css.slice(visual.themeEnd)}`
+      blackCss && visual.themeEnd !== undefined
+        ? `${visual.css.slice(0, visual.themeEnd)}\n${blackCss}${visual.css.slice(visual.themeEnd)}`
         : visual.css;
   };
   syncSurface();

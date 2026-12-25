@@ -41,7 +41,6 @@
   --border-subtle: #232a32;
   --border-default: #2b323c;
   --border-strong: #3e4651;
-  --border-control: var(--border-strong);
   --border-card: color-mix(in srgb, var(--border-default) 32%, transparent);
   --border-divider: color-mix(in srgb, var(--border-subtle) 78%, transparent);
   --code-card-border: var(--border-default);
@@ -454,6 +453,11 @@
   --shadow-code-card: none;
   --shadow-user-bubble: none;
   --shadow-group-card: none;
+  --visual-fill-muted: #4a5468;
+  --visual-accent-soft: #1c2634;
+  --visual-success-soft: #1b292a;
+  --visual-warn-soft: #2b2823;
+  --visual-danger-soft: #2b2027;
 }
 
 :root[data-surface="amoled"][data-vibrancy="true"] {
@@ -562,7 +566,7 @@
     --glass-hover: var(--bg-control);
     --glass-active: var(--bg-active);
     --on-glass-hover: var(--bg-control);
-    --on-glass-text-placeholder: var(--text-placeholder);
+    --on-glass-text-placeholder: #7b8599;
     --glass-danger-bg: #261115;
     --edge-fade-top-bg: linear-gradient(
       to bottom,
