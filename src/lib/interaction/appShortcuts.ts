@@ -1,6 +1,6 @@
 import { createEffect, onCleanup, onMount } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import { isCoarsePointer } from "../composer/composerKeys";
+import { isCoarsePointer } from "../platform/media";
 import { createDeferredClose } from "./dialog";
 import { focusFirstAvailable, isFocusLost, queryComposerInput } from "./focusHandoff";
 import {
