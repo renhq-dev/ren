@@ -324,7 +324,7 @@ function parseTransitionLayer(layer: string): { property: string | null; duratio
 const isZeroDuration = (token: string) => /^0(?:\.0+)?(?:m?s)$/i.test(token.trim());
 
 const durationAt = (durations: readonly string[], index: number) =>
-  durations.length > 0 ? durations[index % durations.length] : "";
+  durations.length > 0 ? (durations[index % durations.length] ?? "") : "";
 
 const BANNED_FOCUS_OUTLINE_TRANSITION_PROPS = new Set([
   "outline",
@@ -350,7 +350,7 @@ function findFocusOutlineTransitionOffenders(rules: readonly Rule[]): string[] {
         const durations = splitTopLevel(r.decls.get("transition-duration") ?? "");
         const props = splitTopLevel(value);
         for (let i = 0; i < props.length; i++) {
-          const prop = props[i].toLowerCase();
+          const prop = (props[i] ?? "").toLowerCase();
           if (!BANNED_FOCUS_OUTLINE_TRANSITION_PROPS.has(prop)) continue;
           if (!isZeroDuration(durationAt(durations, i))) {
             offenders.push(`${label(r)} transition-property: ${value}`);
@@ -378,7 +378,7 @@ function findBoxShadowTransitionOffenders(rules: readonly Rule[]): string[] {
         const durations = splitTopLevel(r.decls.get("transition-duration") ?? "");
         const props = splitTopLevel(value);
         for (let i = 0; i < props.length; i++) {
-          if (props[i].toLowerCase() !== "box-shadow") continue;
+          if ((props[i] ?? "").toLowerCase() !== "box-shadow") continue;
           if (!isZeroDuration(durationAt(durations, i))) {
             offenders.push(`${label(r)} transition-property: ${value}`);
           }
