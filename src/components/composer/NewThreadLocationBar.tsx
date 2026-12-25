@@ -15,6 +15,7 @@ import Folder from "lucide-solid/icons/folder";
 import X from "lucide-solid/icons/x";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { isCoarsePointer } from "../../lib/platform/media";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import {
   COLUMN_ROWS,
   columnFocusTarget,
@@ -109,6 +110,7 @@ const isKeyboardOpen = () => document.documentElement.dataset.keyboardOpen === "
 type SheetStep = "projects" | "locations";
 
 export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
+  const frames = createAnimationFrames();
   const [open, setOpen] = createSignal(false);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const [formOpen, setFormOpen] = createSignal(false);
@@ -304,7 +306,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
   const focusFormField = () => {
     if (!shouldAutoFocus()) return;
-    requestAnimationFrame(() =>
+    frames.replace(() =>
       formEl
         ?.querySelector<HTMLInputElement>(`[data-field="${flow.field()}"]`)
         ?.focus({ preventScroll: true }),

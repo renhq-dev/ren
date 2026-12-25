@@ -21,6 +21,7 @@ import {
   suggestionActionForKey,
 } from "../../lib/composer/composerKeys";
 import { isCoarsePointer } from "../../lib/platform/media";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import type { DeliveryMode } from "../../lib/composer/composerDelivery";
 import type { previewDictation } from "../../lib/voice/dictation";
 import { isFileNameListing, readPastedFiles } from "../../lib/composer/fileAttachments";
@@ -143,6 +144,7 @@ export function ComposerInput(props: ComposerInputProps) {
   const primaryHostId = useContext(PrimaryHostContext);
   const suggestionUid = createUniqueId();
   const mentionListId = `composer-mentions-${suggestionUid}`;
+  const frames = createAnimationFrames();
   const skillListId = `composer-skills-${suggestionUid}`;
   const predictionHintId = `composer-prediction-${suggestionUid}`;
   let inputWrapEl: HTMLDivElement | undefined;
@@ -394,7 +396,7 @@ export function ComposerInput(props: ComposerInputProps) {
 
     mentionList.close();
     lastSelection = { start: applied.caret, end: applied.caret };
-    requestAnimationFrame(() => {
+    frames.replace(() => {
       sizing.sync();
       if (textareaEl) {
         textareaEl.focus({ preventScroll: true });

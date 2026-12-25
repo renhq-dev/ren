@@ -12,6 +12,7 @@ import type {
 } from "../../lib/threads/archiveWarnings";
 import { errorText } from "../../lib/errorText";
 import { createDelayedPending } from "../../lib/pending";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import { haptic } from "../../lib/platform/platform";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { Button } from "../ui/Button";
@@ -104,6 +105,7 @@ function ArchiveWarningPanel(props: {
   const bodyLabel = createMemo(() => (notice() ? "Archive notice" : `${copy().title} warnings`));
   const slow = createDelayedPending(() => props.running);
   const [error, setError] = createSignal<string | null>(null);
+  const frames = createAnimationFrames();
   let cancelEl: HTMLButtonElement | undefined;
   let closeEl: HTMLButtonElement | undefined;
   let disposed = false;
@@ -125,7 +127,7 @@ function ArchiveWarningPanel(props: {
       if (result.status === "kept") entry.settle(false);
       else if (result.leftBehind && !disposed) {
         props.onLeftBehind({ entry, leftBehind: result.leftBehind });
-        requestAnimationFrame(() => closeEl?.focus({ preventScroll: true }));
+        frames.replace(() => closeEl?.focus({ preventScroll: true }));
       } else entry.settle(true);
     } catch (err) {
       props.onRunning(entry, false);

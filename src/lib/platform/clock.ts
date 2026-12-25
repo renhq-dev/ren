@@ -9,24 +9,26 @@ import {
 } from "solid-js";
 
 function startInterval(fn: () => void, intervalMs: number): ReturnType<typeof setInterval> {
-  return typeof window !== "undefined"
+  return typeof window !== "undefined" && typeof window.setInterval === "function"
     ? window.setInterval(fn, intervalMs)
     : globalThis.setInterval(fn, intervalMs);
 }
 
 function stopInterval(id: ReturnType<typeof setInterval>): void {
-  if (typeof window !== "undefined") window.clearInterval(id);
+  if (typeof window !== "undefined" && typeof window.clearInterval === "function")
+    window.clearInterval(id);
   else globalThis.clearInterval(id);
 }
 
 function startTimeout(fn: () => void, delayMs?: number): ReturnType<typeof setTimeout> {
-  return typeof window !== "undefined"
+  return typeof window !== "undefined" && typeof window.setTimeout === "function"
     ? window.setTimeout(fn, delayMs)
     : globalThis.setTimeout(fn, delayMs);
 }
 
 function stopTimeout(id: ReturnType<typeof setTimeout>): void {
-  if (typeof window !== "undefined") window.clearTimeout(id);
+  if (typeof window !== "undefined" && typeof window.clearTimeout === "function")
+    window.clearTimeout(id);
   else globalThis.clearTimeout(id);
 }
 

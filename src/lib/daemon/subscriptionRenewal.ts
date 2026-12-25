@@ -19,7 +19,7 @@ export function subscribeWithRenewal(
   });
   start(false);
   return () => {
-    off();
+    if (typeof off === "function") off();
     close();
   };
 }

@@ -127,6 +127,7 @@ export type AdminClient = Pick<
   | "invokePluginRpc"
   | "observePluginRpc"
   | "subscribeConnectionStatus"
+  | "isConnected"
 >;
 
 export type RenThreadHandle = Pick<RenAgentHandle, "timeline" | "queue" | "backgroundWork">;

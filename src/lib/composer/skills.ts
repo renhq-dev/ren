@@ -1,4 +1,4 @@
-import { batch, createEffect, createMemo, createSignal, on, untrack } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import type { RenAgentCommandsResult } from "@ren/client";
 import type { TextRange } from "./mentions";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
@@ -353,8 +353,10 @@ export function createSkillCache() {
 
 export type SkillCache = ReturnType<typeof createSkillCache>;
 
+type SkillsClient = Pick<RenDaemonClient, "listCommands"> & Partial<Pick<RenDaemonClient, "admin">>;
+
 export function createSkills(input: {
-  client: () => Pick<RenDaemonClient, "listCommands"> | null;
+  client: () => SkillsClient | null;
   connState: () => DaemonConnState;
   session: () => string | null;
   source: () => SkillSource | null;
@@ -370,7 +372,22 @@ export function createSkills(input: {
   let dismissed = false;
 
   const [reconnectAttempt, setReconnectAttempt] = createSignal(0);
-  const connected = createMemo(() => input.connState() === "connected");
+  const [clientConnected, setClientConnected] = createSignal(true);
+  createEffect(() => {
+    const statusSource = input.client()?.admin;
+    if (!statusSource || typeof statusSource.subscribeConnectionStatus !== "function") {
+      setClientConnected(true);
+      return;
+    }
+    setClientConnected(
+      typeof statusSource.isConnected === "boolean" ? statusSource.isConnected : true,
+    );
+    const off = statusSource.subscribeConnectionStatus(({ status }) => {
+      setClientConnected(status === "connected");
+    });
+    if (typeof off === "function") onCleanup(off);
+  });
+  const connected = createMemo(() => input.connState() === "connected" && clientConnected());
   const key = createMemo(() => {
     const source = input.source();
     return source && sourceKey(source);

@@ -147,8 +147,11 @@ export function groupCommits(commits: readonly GitCommit[]): {
   };
 }
 
+type CheckoutStatusClient = Pick<GitHistoryClient, "getCheckoutStatus"> &
+  Partial<Pick<DaemonClient, "subscribeConnectionStatus" | "isConnected">>;
+
 export function createCheckoutStatusStore(options: {
-  client: Accessor<Pick<GitHistoryClient, "getCheckoutStatus"> | null>;
+  client: Accessor<CheckoutStatusClient | null>;
   clientEpoch: Accessor<number>;
   connState: Accessor<DaemonConnState>;
   cwd: Accessor<string | null>;
@@ -158,7 +161,20 @@ export function createCheckoutStatusStore(options: {
 }) {
   const [results, setResults] = createSignal<ReadonlyMap<string, CheckoutStatus | null>>(new Map());
   const [restoreEpoch, setRestoreEpoch] = createSignal(0);
-  const connected = createMemo(() => options.connState() === "connected");
+  const [clientConnected, setClientConnected] = createSignal(true);
+  createEffect(() => {
+    const client = options.client();
+    if (!client || typeof client.subscribeConnectionStatus !== "function") {
+      setClientConnected(true);
+      return;
+    }
+    setClientConnected(typeof client.isConnected === "boolean" ? client.isConnected : true);
+    const off = client.subscribeConnectionStatus(({ status }) => {
+      setClientConnected(status === "connected");
+    });
+    if (typeof off === "function") onCleanup(off);
+  });
+  const connected = createMemo(() => options.connState() === "connected" && clientConnected());
   let resolvedNullBranch: {
     epoch: number;
     restore: number;

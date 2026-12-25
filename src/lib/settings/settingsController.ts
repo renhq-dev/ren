@@ -64,11 +64,17 @@ export function createHarnessCatalogSync(daemon: Pick<DaemonStore, "getClient">)
     const isCurrent = () => !cancelled;
     current = { client, isCurrent };
     const syncCatalog = () => load(client, isCurrent);
+    let waitingForReady = false;
     const waitForReady = () => {
+      if (waitingForReady) return;
+      waitingForReady = true;
       void client.providers
         .waitForReady()
         .then(syncCatalog)
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          waitingForReady = false;
+        });
     };
     syncCatalog();
     const unsub = client.providers.subscribe(syncCatalog, {

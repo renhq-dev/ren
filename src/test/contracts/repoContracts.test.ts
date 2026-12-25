@@ -461,6 +461,47 @@ function findRawNavigatorClipboardUsages(files: ReadonlyMap<string, string>): st
   return offenders;
 }
 
+function isDiscardedCallResult(node: AstNode, ancestors: readonly AstNode[]): boolean {
+  let child = node;
+  for (let i = ancestors.length - 1; i >= 0; i--) {
+    const parent = ancestors[i];
+    if (!parent) return false;
+    if (
+      parent.type === "ParenthesizedExpression" ||
+      TS_RUNTIME_EXPRESSION_PARENTS.has(parent.type)
+    ) {
+      child = parent;
+      continue;
+    }
+    if (parent.type === "UnaryExpression" && parent.operator === "void") return true;
+    if (parent.type === "ExpressionStatement") return true;
+    if (
+      parent.type === "SequenceExpression" &&
+      Array.isArray(parent.expressions) &&
+      parent.expressions.at(-1) !== child
+    ) {
+      return true;
+    }
+    if (
+      parent.type === "ArrowFunctionExpression" &&
+      parent.expression === true &&
+      parent.body === child
+    ) {
+      const grandParent = ancestors[i - 1];
+      if (!grandParent) return false;
+      if (
+        grandParent.type === "CallExpression" ||
+        grandParent.type === "JSXExpressionContainer" ||
+        grandParent.type === "ExpressionStatement"
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+  return false;
+}
+
 function findUncancelledComponentTimers(
   files: ReadonlyMap<string, string>,
   startFn: "requestAnimationFrame" | "setTimeout",
@@ -472,14 +513,19 @@ function findUncancelledComponentTimers(
     const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
     if (result.errors.length > 0) throw new Error(`${file} does not parse`);
     const starts: number[] = [];
+    const discarded: number[] = [];
     let cancels = 0;
-    walk(result.program as unknown as AstNode, (node) => {
-      if (isGlobalCall(node, startFn)) starts.push(lineAt(code, node.start));
-      else if (isGlobalCall(node, cancelFn)) cancels++;
+    walkWithAncestors(result.program as unknown as AstNode, (node, ancestors) => {
+      if (isGlobalCall(node, startFn)) {
+        const line = lineAt(code, node.start);
+        starts.push(line);
+        if (isDiscardedCallResult(node, ancestors)) discarded.push(line);
+      } else if (isGlobalCall(node, cancelFn)) {
+        cancels++;
+      }
     });
-    if (starts.length > 0 && cancels === 0) {
-      for (const line of starts) offenders.push(`${file}:${line}`);
-    }
+    const flagged = cancels === 0 ? starts : discarded;
+    for (const line of flagged) offenders.push(`${file}:${line}`);
   }
   return offenders;
 }
@@ -2270,7 +2316,7 @@ describe("repoContracts", () => {
     ).toEqual([]);
     expect(
       findUncancelledComponentTimers(componentSources, "setTimeout", "clearTimeout"),
-      "Use createTimeouts / scheduleTimeout from src/lib/platform/clock.ts or pair every raw setTimeout with clearTimeout in shipped src/components/",
+      "Use createTimeouts from src/lib/platform/clock.ts or pair every raw setTimeout with clearTimeout in shipped src/components/",
     ).toEqual([]);
     expect(
       findUncancelledComponentTimers(
@@ -2295,12 +2341,29 @@ describe("repoContracts", () => {
               }
             `,
           ],
+          [
+            "src/components/feature/MixedRaf.tsx",
+            `
+              export function Mixed(onWrite: (cb: () => void) => void) {
+                const id = requestAnimationFrame(() => {});
+                cancelAnimationFrame(id);
+                requestAnimationFrame(() => {});
+                onWrite(() => requestAnimationFrame(() => {}));
+                return null;
+              }
+            `,
+          ],
         ]),
         "requestAnimationFrame",
         "cancelAnimationFrame",
       ),
-      "Uncancelled component rAF detector must flag files with requestAnimationFrame and no cancelAnimationFrame while allowing paired cancellation",
-    ).toEqual(["src/components/feature/BadRaf.tsx:3", "src/components/feature/BadRaf.tsx:4"]);
+      "Uncancelled component rAF detector must flag files with no cancelAnimationFrame and any call whose handle is discarded, while allowing paired cancellation",
+    ).toEqual([
+      "src/components/feature/BadRaf.tsx:3",
+      "src/components/feature/BadRaf.tsx:4",
+      "src/components/feature/MixedRaf.tsx:5",
+      "src/components/feature/MixedRaf.tsx:6",
+    ]);
     expect(
       findUncancelledComponentTimers(
         new Map([

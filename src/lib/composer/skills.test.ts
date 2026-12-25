@@ -370,4 +370,61 @@ describe("createSkills & createSkillCache", () => {
     await requests[2].settle([action("plan"), action("goal")]);
     expect(names()).toEqual(["plan", "goal"]);
   });
+
+  it("preserves cached skills and retries after an independent peer transport drop", async () => {
+    vi.useFakeTimers();
+    const statusListeners = new Set<(state: { status: string }) => void>();
+    const requests: Array<{
+      settle: (skills: SkillEntry[]) => Promise<void>;
+      fail: () => Promise<void>;
+    }> = [];
+    const flush = async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    };
+    const peerClient = {
+      listCommands: () =>
+        new Promise<SkillEntry[]>((resolve, reject) =>
+          requests.push({
+            settle: (list) => (resolve(list), flush()),
+            fail: () => (reject(new Error("peer disconnected")), flush()),
+          }),
+        ),
+      admin: {
+        isConnected: true,
+        subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
+          statusListeners.add(listener);
+          return () => statusListeners.delete(listener);
+        },
+      },
+    };
+    const skills = createRoot((d) => {
+      dispose = d;
+      return createSkills({
+        client: () => peerClient as never,
+        connState: () => "connected",
+        session: () => "srv_gpu:a1",
+        source: () => ({ threadId: "srv_gpu:a1", harnessId: "claude" }),
+      });
+    });
+
+    skills.sync("/", 1);
+    await requests[0].settle([action("plan")]);
+    expect(skills.items().map((c) => c.name)).toEqual(["plan"]);
+
+    vi.advanceTimersByTime(60_000);
+    skills.sync("", 0);
+    skills.sync("/", 1);
+    expect(requests).toHaveLength(2);
+
+    peerClient.admin.isConnected = false;
+    for (const listener of statusListeners) listener({ status: "disconnected" });
+    await requests[1].fail();
+    expect([skills.open(), skills.items().map((c) => c.name)]).toEqual([true, ["plan"]]);
+
+    peerClient.admin.isConnected = true;
+    for (const listener of statusListeners) listener({ status: "connected" });
+    expect(requests).toHaveLength(3);
+    await requests[2].settle([action("plan"), action("review")]);
+    expect(skills.items().map((c) => c.name)).toEqual(["plan", "review"]);
+  });
 });

@@ -17,6 +17,7 @@ import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createDelayedPending, RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import { onSurfaceChange } from "../../lib/surface";
 import { createKeybarState } from "../../lib/terminals/terminalKeybar";
 import { isTerminalFocusExitShortcut, isTerminalShortcut } from "../../lib/interaction/shortcuts";
@@ -73,6 +74,7 @@ export async function loadTerminalCanvas() {
 }
 
 function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRenderer }) {
+  const frames = createAnimationFrames();
   const [renderer, setRenderer] = createSignal<TerminalRenderer>();
   const [dismissed, setDismissed] = createSignal<TerminalStatus | null>(null);
   const [attempt, setAttempt] = createSignal(0);
@@ -287,7 +289,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   const reveal = () => {
     const term = renderer()?.term;
     if (!term || revealed()) return;
-    term.write("", () => requestAnimationFrame(() => setRevealed(true)));
+    term.write("", () => frames.replace(() => setRevealed(true)));
   };
 
   createEffect(() => {

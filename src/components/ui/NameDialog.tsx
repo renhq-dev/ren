@@ -3,6 +3,7 @@ import { errorText } from "../../lib/errorText";
 import { clearNameRequest, nameRequest, type NameRequest } from "../../lib/interaction/namePrompt";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { createDelayedPending } from "../../lib/pending";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { DialogFooter } from "./DialogFooter";
@@ -23,6 +24,7 @@ interface NameFormProps {
 }
 
 function NameForm(props: NameFormProps) {
+  const frames = createAnimationFrames();
   const initialValue = untrack(() => props.request.initialValue);
   const [value, setValue] = createSignal(initialValue);
   const saving = () => props.saving;
@@ -75,7 +77,7 @@ function NameForm(props: NameFormProps) {
       props.onSaving(false);
       if (disposed) return;
       setError(errorText(err, { fallback: props.request.errorFallback }));
-      requestAnimationFrame(() => {
+      frames.replace(() => {
         const activeEl = document.activeElement;
         if (!activeEl || activeEl === document.body) inputEl?.focus();
       });

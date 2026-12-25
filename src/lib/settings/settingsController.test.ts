@@ -202,6 +202,39 @@ describe("createHarnessCatalogSync", () => {
     expect(sync.loaded()).toBe(false);
     dispose();
   });
+
+  it("does not stack duplicate waitForReady calls when onRestored fires before discovery settles", async () => {
+    const restored = new Set<() => void>();
+    const waitResolvers: Array<() => void> = [];
+    const waitForReady = vi.fn(() => new Promise<void>((resolve) => waitResolvers.push(resolve)));
+    const client = {
+      providers: {
+        subscribe: (_fn: () => void, options?: { onRestored?: () => void }) => {
+          if (options?.onRestored) restored.add(options.onRestored);
+          return () => {
+            if (options?.onRestored) restored.delete(options.onRestored);
+          };
+        },
+        waitForReady,
+      },
+    } as unknown as RenDaemonClient;
+
+    const { dispose } = createRoot((dispose) => {
+      createHarnessCatalogSync(fakeDaemon({ getClient: () => client }));
+      return { dispose };
+    });
+
+    expect(waitForReady).toHaveBeenCalledTimes(1);
+    for (const fn of restored) fn();
+    for (const fn of restored) fn();
+    expect(waitForReady).toHaveBeenCalledTimes(1);
+
+    waitResolvers[0]();
+    await flush();
+    for (const fn of restored) fn();
+    expect(waitForReady).toHaveBeenCalledTimes(2);
+    dispose();
+  });
 });
 
 describe("createSettingsController", () => {

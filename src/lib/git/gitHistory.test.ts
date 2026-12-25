@@ -469,6 +469,77 @@ describe("createCheckoutStatusStore & scrollRowIntoView", () => {
     }
   });
 
+  it("handles independent peer transport drops without poisoning checkout status and retries on peer reconnect", async () => {
+    const statusListeners = new Set<(state: { status: string }) => void>();
+    let rejectNext: ((err: Error) => void) | null = null;
+    let baseRef = "refs/remotes/origin/main";
+    let calls = 0;
+    const peerClient = {
+      isConnected: true,
+      subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
+        statusListeners.add(listener);
+        return () => statusListeners.delete(listener);
+      },
+      getCheckoutStatus: vi.fn((cwd: string) => {
+        calls++;
+        if (calls === 1) {
+          return new Promise<Awaited<ReturnType<GitHistoryClient["getCheckoutStatus"]>>>(
+            (_resolve, reject) => {
+              rejectNext = reject;
+            },
+          );
+        }
+        return Promise.resolve({
+          cwd,
+          isGit: true,
+          currentBranch: "feat",
+          baseRef,
+        } as Awaited<ReturnType<GitHistoryClient["getCheckoutStatus"]>>);
+      }),
+    };
+
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createCheckoutStatusStore({
+        client: () => peerClient as never,
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        cwd: () => "/remote/repo",
+        hostId: () => "srv_gpu",
+        branch: () => "feat",
+        enabled: () => true,
+      }),
+      dispose,
+    }));
+
+    try {
+      expect(store.resolved()).toBe(false);
+      peerClient.isConnected = false;
+      for (const listener of statusListeners) listener({ status: "disconnected" });
+      rejectNext!(new Error("peer socket dropped"));
+      await flush();
+      expect(store.resolved()).toBe(false);
+
+      peerClient.isConnected = true;
+      for (const listener of statusListeners) listener({ status: "connected" });
+      await flush();
+      expect([store.resolved(), store.status()?.baseRef]).toEqual([
+        true,
+        "refs/remotes/origin/main",
+      ]);
+
+      baseRef = "refs/remotes/origin/release";
+      peerClient.isConnected = false;
+      for (const listener of statusListeners) listener({ status: "disconnected" });
+      expect(store.status()?.baseRef).toBe("refs/remotes/origin/main");
+      peerClient.isConnected = true;
+      for (const listener of statusListeners) listener({ status: "connected" });
+      await flush();
+      expect(store.status()?.baseRef).toBe("refs/remotes/origin/release");
+    } finally {
+      dispose();
+    }
+  });
+
   it("scrolls vertically only, never touches scrollLeft or scrollIntoView, and skips hidden/visible rows", () => {
     let scrollLeftWrites = 0;
     const scrollTo = vi.fn((opts: ScrollToOptions) => {
