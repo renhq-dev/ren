@@ -561,6 +561,7 @@
 }
 
 .prose :global(.ren-table-wrap) {
+  --focus-ring-frame: 0;
   min-width: 0;
   max-width: 100%;
   overflow-x: auto;

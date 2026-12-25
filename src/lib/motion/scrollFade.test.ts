@@ -386,6 +386,18 @@ describe("scrollFade math & attachments", () => {
     expect(region.attrs.get("data-scroll-fade")).toBe("y");
     expect(region.styleProps.has("mask-image")).toBe(true);
 
+    region.el.dispatch("focus");
+    expect(region.attrs.get("data-scroll-fade")).toBe("y");
+    focusVisible = true;
+    region.el.dispatch("keydown");
+    expect(region.attrs.has("data-scroll-fade")).toBe(false);
+    expect(region.styleProps.has("mask-image")).toBe(false);
+
+    focusVisible = false;
+    region.el.dispatch("pointerdown");
+    expect(region.attrs.get("data-scroll-fade")).toBe("y");
+    expect(region.styleProps.has("mask-image")).toBe(true);
+
     frameFlag = "1";
     focusVisible = true;
     region.el.dispatch("focus");
@@ -395,5 +407,7 @@ describe("scrollFade math & attachments", () => {
     handle.stop();
     expect(region.listeners.get("focus")?.size ?? 0).toBe(0);
     expect(region.listeners.get("blur")?.size ?? 0).toBe(0);
+    expect(region.listeners.get("keydown")?.size ?? 0).toBe(0);
+    expect(region.listeners.get("pointerdown")?.size ?? 0).toBe(0);
   });
 });

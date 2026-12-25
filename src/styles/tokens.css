@@ -4,6 +4,12 @@
   initial-value: 0;
 }
 
+@property --focus-ring-frame {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+
 :root {
   color-scheme: dark;
 

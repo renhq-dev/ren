@@ -231,17 +231,22 @@ export function attachScrollFade(
     applyScrollFadeStyles(el, axis, last);
   };
 
-  const onFocusChange = () => {
+  const syncFocusMask = () => {
     const nextSuspended = suspendsMaskOnFocus(el);
-    if (nextSuspended === maskSuspended) return;
+    if (nextSuspended === maskSuspended) return false;
     maskSuspended = nextSuspended;
     applyMask();
+    return true;
   };
 
-  el.addEventListener("focus", onFocusChange);
-  el.addEventListener("blur", onFocusChange);
+  const onFocusChange = () => {
+    syncFocusMask();
+  };
+  const onKeyDown = () => {
+    if (!syncFocusMask() && !maskSuspended) handle.update();
+  };
 
-  return observeScroll(el, {
+  const handle = observeScroll(el, {
     contentEl: options.contentEl,
     mutations: options.observeMutations ?? true,
     update: () => {
@@ -254,8 +259,12 @@ export function attachScrollFade(
           applyOverflowFocus(el, overflows, focusLabel);
         }
       }
+      const nextSuspended = suspendsMaskOnFocus(el);
+      const suspendedChanged = nextSuspended !== maskSuspended;
+      maskSuspended = nextSuspended;
       const next = computeScrollFade(metrics, maxFadePx);
       if (
+        !suspendedChanged &&
         last &&
         last.active === next.active &&
         last.startPx === next.startPx &&
@@ -269,6 +278,8 @@ export function attachScrollFade(
     clear: () => {
       el.removeEventListener("focus", onFocusChange);
       el.removeEventListener("blur", onFocusChange);
+      el.removeEventListener("keydown", onKeyDown);
+      el.removeEventListener("pointerdown", onFocusChange);
       clearScrollFadeStyles(el);
       if (focusLabel) {
         lastOverflows = null;
@@ -276,6 +287,13 @@ export function attachScrollFade(
       }
     },
   });
+
+  el.addEventListener("focus", onFocusChange);
+  el.addEventListener("blur", onFocusChange);
+  el.addEventListener("keydown", onKeyDown);
+  el.addEventListener("pointerdown", onFocusChange);
+
+  return handle;
 }
 
 interface EdgeFadeState {
