@@ -3,7 +3,7 @@ import { render } from "solid-js/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
 import { PANE_LOADING_DELAY_MS, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
 import { SWITCH_HOLD_MS, SWITCH_LEAVE_MS } from "../../lib/timeline/timelineSession";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -169,4 +169,85 @@ it("never lets the old thread's Retry reload the thread being opened, up to the 
   }
   expect(subscriptions.map(({ id }) => id)).toEqual(["loaded", "stalled"]);
   expect(retry()).toBeUndefined();
+});
+
+it("stays silent on bare visibilitychange and still catches up on subscription_restored and reconnect", async () => {
+  const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+  let fetchCount = 0;
+  const refetch = vi.fn(async () => {
+    fetchCount++;
+    return {
+      ...page,
+      entries: [
+        ...page.entries,
+        ...(fetchCount >= 2
+          ? [
+              {
+                seqStart: fetchCount,
+                seqEnd: fetchCount,
+                timestamp: "2026-12-19T10:01:00.000Z",
+                item: {
+                  type: "assistant_message",
+                  text: `Catch-up ${fetchCount}`,
+                  messageId: `a${fetchCount}`,
+                },
+              },
+            ]
+          : []),
+      ],
+      window: { maxSeq: fetchCount },
+    };
+  });
+  const localClient = {
+    agents: {
+      ref: (id: string) => ({
+        timeline: {
+          subscribe: (emit: (event: unknown) => void) => {
+            subscriptions.push({ id, emit });
+            return Object.assign(() => {}, { ready: Promise.resolve() });
+          },
+          refetch,
+        },
+      }),
+    },
+  } as unknown as RenDaemonClient;
+
+  dispose = render(
+    () => (
+      <Timeline
+        client={localClient}
+        threadId="loaded"
+        thread={{ status: "idle" } as RenAgent}
+        creating={false}
+        creatingStatus={null}
+        optimistic={createOptimisticStore()}
+        connState={connState()}
+        bottomInset={0}
+        searchOpen={false}
+        onCloseSearch={() => {}}
+        isMobile={false}
+        refresh={null}
+        historyDiverged={false}
+        onDismissHistoryDiverged={() => {}}
+        onRewind={() => Promise.resolve()}
+        onFork={() => Promise.resolve()}
+      />
+    ),
+    document.body,
+  );
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Loaded message"));
+  expect(refetch).toHaveBeenCalledTimes(1);
+
+  document.dispatchEvent(new Event("visibilitychange"));
+  await Promise.resolve();
+  expect(refetch).toHaveBeenCalledTimes(1);
+
+  subscriptions.at(-1)!.emit({ event: { type: "subscription_restored" } });
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Catch-up 2"));
+  expect(refetch).toHaveBeenCalledTimes(2);
+
+  setConnState("reconnecting");
+  setConnState("connected");
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Catch-up 3"));
+  expect(refetch).toHaveBeenCalledTimes(3);
 });

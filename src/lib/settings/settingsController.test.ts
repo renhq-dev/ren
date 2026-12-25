@@ -46,13 +46,28 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 function fakeClient() {
   let ready!: () => void;
   const listeners = new Set<() => void>();
+  const restored = new Set<() => void>();
   const client = {
     providers: {
-      subscribe: (fn: () => void) => (listeners.add(fn), () => listeners.delete(fn)),
+      subscribe: (fn: () => void, options?: { onRestored?: () => void }) => {
+        listeners.add(fn);
+        if (options?.onRestored) restored.add(options.onRestored);
+        return () => {
+          listeners.delete(fn);
+          if (options?.onRestored) restored.delete(options.onRestored);
+        };
+      },
       waitForReady: () => new Promise<void>((resolve) => (ready = resolve)),
     },
   } as unknown as RenDaemonClient;
-  return { client, listeners, ready: () => ready() };
+  return {
+    client,
+    listeners,
+    restore: () => {
+      for (const fn of restored) fn();
+    },
+    ready: () => ready(),
+  };
 }
 
 describe("createHarnessCatalogSync", () => {
@@ -60,49 +75,63 @@ describe("createHarnessCatalogSync", () => {
     catalogs.pending.length = 0;
   });
 
-  it("refreshes on connect/updates/ready and drops stale results after disconnect", async () => {
-    const { client, listeners, ready } = fakeClient();
-    const { sync, setConn, dispose } = createRoot((dispose) => {
+  it("refreshes on client attach, updates, ready, and restore without tearing down across connState drops", async () => {
+    const first = fakeClient();
+    const second = fakeClient();
+    const { sync, setClient, setConn, dispose } = createRoot((dispose) => {
+      const [client, setClient] = createSignal<RenDaemonClient | null>(null);
       const [conn, setConn] = createSignal<DaemonConnState>("connecting");
       return {
-        sync: createHarnessCatalogSync(fakeDaemon({ getClient: () => client, connState: conn })),
+        sync: createHarnessCatalogSync(fakeDaemon({ getClient: client, connState: conn })),
+        setClient,
         setConn,
         dispose,
       };
     });
     expect(catalogs.pending).toHaveLength(0);
-    setConn("connected");
+    setClient(first.client);
     catalogs.pending[0]([entry("claude")]);
     await flush();
     expect(sync.catalog()).toEqual([entry("claude")]);
 
-    for (const fn of listeners) fn();
-    ready();
+    for (const fn of first.listeners) fn();
+    first.ready();
     await flush();
     expect(catalogs.pending).toHaveLength(3);
 
     setConn("reconnecting");
-    expect(listeners.size).toBe(0);
-    catalogs.pending[1]([entry("stale")]);
-    await flush();
+    expect(first.listeners.size).toBe(1);
     expect(sync.catalog()).toEqual([entry("claude")]);
-    sync.refresh();
-    expect(catalogs.pending).toHaveLength(3);
 
-    setConn("connected");
-    sync.refresh();
-    catalogs.pending[4]([entry("codex")]);
+    first.restore();
+    catalogs.pending.at(-1)!([entry("codex")]);
     await flush();
     expect(sync.catalog()).toEqual([entry("codex")]);
+
+    setClient(null);
+    expect(first.listeners.size).toBe(0);
+    catalogs.pending[1]([entry("stale")]);
+    await flush();
+    expect(sync.catalog()).toEqual([entry("codex")]);
+    sync.refresh();
+    expect(catalogs.pending).toHaveLength(4);
+
+    setClient(second.client);
+    sync.refresh();
+    catalogs.pending.at(-1)!([entry("antigravity")]);
+    await flush();
+    expect(sync.catalog()).toEqual([entry("antigravity")]);
     dispose();
   });
 
-  it("reports a harness ready only once it has finished loading, and keeps it through a refresh", async () => {
+  it("reports a harness ready only once it has finished loading, keeps it through brief reconnects, and resets on client change", async () => {
     const { client, listeners } = fakeClient();
-    const { sync, setConn, dispose } = createRoot((dispose) => {
+    const { sync, setClient, setConn, dispose } = createRoot((dispose) => {
+      const [currentClient, setClient] = createSignal<RenDaemonClient | null>(client);
       const [conn, setConn] = createSignal<DaemonConnState>("connected");
       return {
-        sync: createHarnessCatalogSync(fakeDaemon({ getClient: () => client, connState: conn })),
+        sync: createHarnessCatalogSync(fakeDaemon({ getClient: currentClient, connState: conn })),
+        setClient,
         setConn,
         dispose,
       };
@@ -120,24 +149,29 @@ describe("createHarnessCatalogSync", () => {
     ]);
     expect(await update([entry("codex")], [])).toEqual(["codex"]);
     setConn("reconnecting");
+    expect(sync.ready().map((item) => item.provider)).toEqual(["codex"]);
+    setClient(null);
     expect(sync.ready()).toEqual([]);
     dispose();
   });
 
-  it("gates loaded() on a settled load from the active connection and ignores superseded or stale callbacks", async () => {
+  it("gates loaded() on a settled load from the active client and ignores superseded or stale callbacks", async () => {
     const readies: Array<() => void> = [];
     const listeners = new Set<() => void>();
-    const client = {
-      providers: {
-        subscribe: (fn: () => void) => (listeners.add(fn), () => listeners.delete(fn)),
-        waitForReady: () => new Promise<void>((resolve) => readies.push(resolve)),
-      },
-    } as unknown as RenDaemonClient;
-    const { sync, setConn, dispose } = createRoot((dispose) => {
-      const [conn, setConn] = createSignal<DaemonConnState>("connected");
+    const makeClient = () =>
+      ({
+        providers: {
+          subscribe: (fn: () => void) => (listeners.add(fn), () => listeners.delete(fn)),
+          waitForReady: () => new Promise<void>((resolve) => readies.push(resolve)),
+        },
+      }) as unknown as RenDaemonClient;
+    const firstClient = makeClient();
+    const secondClient = makeClient();
+    const { sync, setClient, dispose } = createRoot((dispose) => {
+      const [currentClient, setClient] = createSignal<RenDaemonClient | null>(firstClient);
       return {
-        sync: createHarnessCatalogSync(fakeDaemon({ getClient: () => client, connState: conn })),
-        setConn,
+        sync: createHarnessCatalogSync(fakeDaemon({ getClient: currentClient })),
+        setClient,
         dispose,
       };
     });
@@ -154,13 +188,13 @@ describe("createHarnessCatalogSync", () => {
 
     sync.refresh();
     const staleRefresh = catalogs.pending.at(-1)!;
-    setConn("reconnecting");
+    setClient(null);
     expect(sync.loaded()).toBe(false);
     staleRefresh([], true);
     await flush();
     expect(sync.loaded()).toBe(false);
 
-    setConn("connected");
+    setClient(secondClient);
     readies[0]();
     await flush();
     catalogs.pending.at(-1)!([entry("claude")], false);

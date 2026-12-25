@@ -1,6 +1,7 @@
 import { createMemo, createSignal, Match, Show, Switch, untrack } from "solid-js";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { createAutoPick, lacksFastModel, NO_FAST_MODEL } from "../../lib/settings/autoModel";
 import { summarizePromptPredictions, summarizeThreadTitles } from "../../lib/settings/systemAdmin";
@@ -64,6 +65,7 @@ interface GeneralSettingsProps extends AdminSettingsProps {
 }
 
 export default function GeneralSettings(props: GeneralSettingsProps) {
+  const frames = createAnimationFrames();
   const store = createMemo(() => (props.client ? getSystemStore(props.client) : null));
   const currentSurface = createMemo(() => surface());
   const voice = getVoiceConfigStore();
@@ -104,7 +106,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
     const from = page();
     if (from === "list") return;
     setPage("list");
-    requestAnimationFrame(() =>
+    frames.replace(() =>
       viewEl?.querySelector<HTMLElement>(PAGE_ROWS[from])?.focus({ preventScroll: true }),
     );
   };

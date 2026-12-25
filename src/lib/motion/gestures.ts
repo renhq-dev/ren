@@ -1,5 +1,6 @@
 import { clampUnit } from "../interaction/placement";
 import { prefersReducedMotion } from "../platform/media";
+import { onVisibilityChange } from "../platform/wake";
 import {
   animateSpring,
   projectMomentum,
@@ -543,10 +544,9 @@ function bindAxisDrag({
     },
     { signal },
   );
-  document.addEventListener(
-    "visibilitychange",
-    () => {
-      if (document.hidden) abort();
+  onVisibilityChange(
+    (hidden) => {
+      if (hidden) abort();
     },
     { signal },
   );

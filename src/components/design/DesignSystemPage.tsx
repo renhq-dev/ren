@@ -8,6 +8,7 @@ import {
   type WorkbenchSectionId,
 } from "./workbenchUrl";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { isPhoneViewport, PHONE_MEDIA_QUERY, subscribeMediaQuery } from "../../lib/platform/media";
 import { setSurface, surface } from "../../lib/surface";
 import { ContextMenuHost } from "../ui/ContextMenu";
 import { CopyAnnouncer } from "../ui/CopyButton";
@@ -53,7 +54,6 @@ const SURFACES = [
   { id: "amoled" as const, label: "Black" },
 ];
 
-const PHONE_QUERY = "(max-width: 767px)";
 const ACTIVE_OFFSET = 96;
 
 function appHref(): string {
@@ -91,8 +91,7 @@ export default function DesignSystemPage() {
     Partial<Record<WorkbenchSectionId, number>>
   >({});
   const currentSurface = createMemo(() => surface());
-  const phoneQuery = window.matchMedia(PHONE_QUERY);
-  setPhone(phoneQuery.matches);
+  setPhone(isPhoneViewport());
   let stageEl!: HTMLElement;
   let navEl!: HTMLElement;
   let frame = 0;
@@ -164,8 +163,7 @@ export default function DesignSystemPage() {
       measured[section.id] = sectionEl(section.id)?.querySelectorAll("[data-specimen]").length ?? 0;
     }
     setSectionCounts(measured);
-    const onPhone = (e: MediaQueryListEvent) => setPhone(e.matches);
-    phoneQuery.addEventListener("change", onPhone);
+    const offPhone = subscribeMediaQuery(PHONE_MEDIA_QUERY, setPhone);
     attachScrollFade(navEl, { axis: "x" });
     if (initial.specimen) {
       const target = stageEl.querySelector<HTMLElement>(`[data-specimen="${initial.specimen}"]`);
@@ -184,7 +182,7 @@ export default function DesignSystemPage() {
     }
     onCleanup(() => {
       cancelAnimationFrame(frame);
-      phoneQuery.removeEventListener("change", onPhone);
+      offPhone();
       document.title = previousTitle;
     });
   });

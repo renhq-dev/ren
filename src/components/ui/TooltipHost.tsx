@@ -25,7 +25,7 @@ import {
   SPRING_CONTROL,
   type SpringState,
 } from "../../lib/motion/spring";
-import { prefersReducedMotion } from "../../lib/platform/media";
+import { hasAnyHover, hasFinePointer, prefersReducedMotion } from "../../lib/platform/media";
 import { THREAD_LINK_CLASS } from "../../lib/threads/threadLinks";
 import {
   addDescribedBy,
@@ -265,7 +265,7 @@ export function TooltipHost() {
   const intent = createTooltipIntent<HTMLElement>({
     open: (target, immediate) => {
       if (scrolling) return false;
-      if (!navigating && !window.matchMedia("(any-hover: hover)").matches) return false;
+      if (!navigating && !hasAnyHover()) return false;
       if (!target.isConnected) return false;
       const content = resolveTooltipContent(target);
       if (!content) return false;
@@ -277,7 +277,7 @@ export function TooltipHost() {
       const el = untrack(panel);
       const glides = shouldGlideTooltip(anchorPos, target.getBoundingClientRect(), {
         warm: immediate,
-        finePointer: window.matchMedia("(any-pointer: fine)").matches,
+        finePointer: hasFinePointer(),
         reducedMotion: prefersReducedMotion(),
       });
       const glide = el && glides ? { content: untrack(cached), state: savedState } : null;

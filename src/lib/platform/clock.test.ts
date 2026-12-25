@@ -1,6 +1,12 @@
-import { createRoot, createSignal } from "solid-js";
+import { createEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createInterval, createSharedClock } from "./clock";
+import {
+  createAnimationFrames,
+  createInterval,
+  createSharedClock,
+  createTimeouts,
+  scheduleAnimationFrame,
+} from "./clock";
 
 describe("createInterval", () => {
   afterEach(() => {
@@ -148,6 +154,110 @@ describe("createSharedClock", () => {
 
     third.dispose();
     expect(clearIntervalSpy).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("createAnimationFrames & scheduleAnimationFrame", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("cancels scheduled and replaced frames on owner disposal", () => {
+    let nextId = 1;
+    const queue = new Map<number, FrameRequestCallback>();
+    const cancelled: number[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      const id = nextId++;
+      queue.set(id, cb);
+      return id;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+      cancelled.push(id);
+      queue.delete(id);
+    });
+
+    const ran: string[] = [];
+    const { frames, dispose } = createRoot((dispose) => ({
+      frames: createAnimationFrames(),
+      dispose,
+    }));
+
+    frames.schedule(() => ran.push("a"));
+    frames.schedule(() => ran.push("b"));
+    frames.replace(() => ran.push("r1"));
+    frames.replace(() => ran.push("r2"));
+    expect(cancelled).toEqual([3]);
+
+    const first = queue.get(1)!;
+    queue.delete(1);
+    first(16);
+    expect(ran).toEqual(["a"]);
+
+    dispose();
+    expect(cancelled).toEqual([3, 2, 4]);
+    expect(queue.size).toBe(0);
+
+    frames.schedule(() => ran.push("after-dispose"));
+    expect(queue.size).toBe(0);
+  });
+
+  it("cancels scheduleAnimationFrame on effect re-run and disposal", () => {
+    let nextId = 1;
+    const queue = new Map<number, FrameRequestCallback>();
+    const cancelled: number[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      const id = nextId++;
+      queue.set(id, cb);
+      return id;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+      cancelled.push(id);
+      queue.delete(id);
+    });
+
+    const ran: number[] = [];
+    const [tick, setTick] = createSignal(1);
+    const dispose = createRoot((d) => {
+      createEffect(() => {
+        const current = tick();
+        scheduleAnimationFrame(() => ran.push(current));
+      });
+      return d;
+    });
+
+    setTick(2);
+    expect(cancelled).toEqual([1]);
+    dispose();
+    expect(cancelled).toEqual([1, 2]);
+    expect(ran).toEqual([]);
+  });
+});
+
+describe("createTimeouts", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it("supports schedule, replace, and cancels pending timers on disposal", () => {
+    vi.useFakeTimers();
+    const ran: string[] = [];
+    const { timers, dispose } = createRoot((dispose) => ({
+      timers: createTimeouts(),
+      dispose,
+    }));
+
+    timers.schedule(() => ran.push("a"), 50);
+    timers.replace(() => ran.push("r1"), 100);
+    timers.replace(() => ran.push("r2"), 100);
+    vi.advanceTimersByTime(60);
+    expect(ran).toEqual(["a"]);
+
+    dispose();
+    vi.advanceTimersByTime(200);
+    expect(ran).toEqual(["a"]);
     expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -1,13 +1,20 @@
 import { getOwner, onCleanup } from "solid-js";
+import {
+  ANY_HOVER_QUERY,
+  REDUCED_MOTION_QUERY,
+  REDUCED_TRANSPARENCY_QUERY,
+  subscribeMediaQuery,
+  supportsMatchMedia,
+} from "../platform/media";
 
 export const SHEEN_PROXIMITY_PX = 140;
 const SHEEN_RAIL_RADIUS_PX = 175;
 export const SHEEN_SCROLL_COOLDOWN_MS = 150;
 
 export const SHEEN_QUERIES = {
-  hover: "(any-hover: hover)",
-  reducedMotion: "(prefers-reduced-motion: reduce)",
-  reducedTransparency: "(prefers-reduced-transparency: reduce)",
+  hover: ANY_HOVER_QUERY,
+  reducedMotion: REDUCED_MOTION_QUERY,
+  reducedTransparency: REDUCED_TRANSPARENCY_QUERY,
 } as const;
 
 type SheenStyle = {
@@ -67,7 +74,8 @@ interface GlassSheen {
 
 export function createGlassSheen(host: SheenHost): GlassSheen {
   const registered = new Map<SheenTarget, Lit>();
-  let queries: MediaQueryList[] = [];
+  let unsubs: (() => void)[] = [];
+  let mediaMatches = { hover: false, reducedMotion: false, reducedTransparency: false };
   let listening = false;
   let frame = 0;
   let pointer: { x: number; y: number } | null = null;
@@ -87,10 +95,8 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
     scrolling = false;
   };
 
-  const allowed = () => {
-    const [hover, reducedMotion, reducedTransparency] = queries;
-    return hover.matches && !reducedMotion.matches && !reducedTransparency.matches;
-  };
+  const allowed = () =>
+    mediaMatches.hover && !mediaMatches.reducedMotion && !mediaMatches.reducedTransparency;
 
   const schedule = () => {
     if (!frame) frame = host.requestAnimationFrame(flush);
@@ -248,12 +254,25 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
   };
 
   const watchMedia = (on: boolean) => {
-    if (on) queries = Object.values(SHEEN_QUERIES).map((query) => host.matchMedia(query));
-    for (const query of queries) {
-      if (on) query.addEventListener("change", sync);
-      else query.removeEventListener("change", sync);
+    if (on) {
+      let initialized = false;
+      const entries = Object.entries(SHEEN_QUERIES) as Array<[keyof typeof SHEEN_QUERIES, string]>;
+      unsubs = entries.map(([key, query]) =>
+        subscribeMediaQuery(
+          query,
+          (matches) => {
+            mediaMatches[key] = matches;
+            if (initialized) sync();
+          },
+          { host, immediate: true },
+        ),
+      );
+      initialized = true;
+      return;
     }
-    if (!on) queries = [];
+    for (const unsub of unsubs) unsub();
+    unsubs = [];
+    mediaMatches = { hover: false, reducedMotion: false, reducedTransparency: false };
   };
 
   return {
@@ -293,7 +312,7 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
 let shared: GlassSheen | undefined;
 
 export function glassSheen(el: HTMLElement, options?: SheenOptions): void {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+  if (!supportsMatchMedia()) return;
   shared ??= createGlassSheen(window);
   const release = shared.register(el, options);
   if (getOwner()) onCleanup(release);

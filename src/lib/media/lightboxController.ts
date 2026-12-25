@@ -13,6 +13,7 @@ import {
 import { isLightboxVideo, type LightboxGallery, type LightboxImage } from "./lightboxGallery";
 import { pinRemoteImageUrl } from "./remoteMedia";
 import { onVisualViewportResize } from "../platform/viewport";
+import { onVisibilityChange } from "../platform/wake";
 import {
   FIT_VIEW,
   isSettled,
@@ -270,13 +271,12 @@ export function createLightboxController(input: LightboxControllerInput) {
   );
 
   const onWindowBlur = () => gestures.cancelActivePointers();
-  const onVisibilityChange = () => {
-    if (document.hidden) gestures.cancelActivePointers();
-  };
 
   window.addEventListener("resize", stage.invalidateStage);
   window.addEventListener("blur", onWindowBlur);
-  document.addEventListener("visibilitychange", onVisibilityChange);
+  const stopVisibility = onVisibilityChange((hidden) => {
+    if (hidden) gestures.cancelActivePointers();
+  });
   const stopViewport = onVisualViewportResize(stage.invalidateStage);
 
   onCleanup(() => {
@@ -285,7 +285,7 @@ export function createLightboxController(input: LightboxControllerInput) {
     transitions.restoreConcealer();
     window.removeEventListener("resize", stage.invalidateStage);
     window.removeEventListener("blur", onWindowBlur);
-    document.removeEventListener("visibilitychange", onVisibilityChange);
+    stopVisibility();
     stopViewport();
   });
 

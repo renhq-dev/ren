@@ -30,7 +30,7 @@ import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { Keyed } from "../../lib/keyed";
 import { createDelayedPending } from "../../lib/pending";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
-import { createInterval } from "../../lib/platform/clock";
+import { createAnimationFrames, createInterval } from "../../lib/platform/clock";
 import type { NativeShell } from "../../lib/platform/platform";
 import { getRemoteAccessStore } from "../../lib/platform/remoteAccessStore";
 import {
@@ -242,11 +242,6 @@ function AddHostForm(props: {
   );
 }
 
-const focusDiagnostics = (view: HTMLElement | undefined) =>
-  requestAnimationFrame(() =>
-    view?.querySelector<HTMLElement>("[data-diagnostics]")?.focus({ preventScroll: true }),
-  );
-
 function EditHostView(props: {
   host: HostSummary;
   client: RenDaemonClient | null;
@@ -258,6 +253,11 @@ function EditHostView(props: {
   onDiscardClose: () => void;
   onRegisterCloseGuard: RegisterCloseGuard;
 }) {
+  const frames = createAnimationFrames();
+  const focusDiagnostics = (view: HTMLElement | undefined) =>
+    frames.replace(() =>
+      view?.querySelector<HTMLElement>("[data-diagnostics]")?.focus({ preventScroll: true }),
+    );
   const [labelEdit, setLabelEdit] = createSignal<string | null>(null);
   const [connection, setConnection] = createSignal("");
   const [connectionError, setConnectionError] = createSignal<string | null>(null);
@@ -510,6 +510,7 @@ function EditHostView(props: {
 }
 
 export default function HostsSettings(props: HostsSettingsProps) {
+  const frames = createAnimationFrames();
   const [page, setPage] = createSignal<HostsPage>(
     untrack(() => props.entryPage) === "remote-access"
       ? { kind: "remote-access" }
@@ -570,7 +571,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
 
   const showList = (focusId: string | null = null, fallbackId: string | null = null) => {
     setPage({ kind: "list" });
-    requestAnimationFrame(() => {
+    frames.replace(() => {
       if (listScrollEl) listScrollEl.scrollTop = listScrollTop;
       const dialog = viewEl?.closest<HTMLElement>('[role="dialog"]') ?? viewEl;
       const row = (id: string | null) =>
@@ -682,7 +683,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
             text={diagnosticsText() ?? ""}
             onBack={() => {
               setPage({ kind: "list" });
-              requestAnimationFrame(() => {
+              frames.replace(() => {
                 if (listScrollEl) listScrollEl.scrollTop = listScrollTop;
                 const target = viewEl?.querySelector<HTMLElement>("[data-diagnostics]");
                 focusFirstAvailable([target], { reveal: true });
@@ -696,7 +697,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
             store={remoteAccess}
             onBack={() => {
               setPage({ kind: "list" });
-              requestAnimationFrame(() => {
+              frames.replace(() => {
                 if (listScrollEl) listScrollEl.scrollTop = listScrollTop;
                 const target = viewEl?.querySelector<HTMLElement>("[data-remote-access]");
                 focusFirstAvailable([target], { reveal: true });

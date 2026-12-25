@@ -3,6 +3,7 @@ import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import type { ApiKeyStore } from "../lib/usage/apiKeyStore";
 import type { AppOverlayStore } from "../lib/interaction/appOverlays";
+import { createAnimationFrames } from "../lib/platform/clock";
 import type { AppUpdatesStore } from "../lib/platform/appUpdates";
 import type { CurrentReleaseNotes } from "../lib/platform/changelog";
 import type { BootPhase } from "../lib/boot";
@@ -89,6 +90,7 @@ interface AppOverlaysProps {
 }
 
 export function AppOverlays(props: AppOverlaysProps) {
+  const frames = createAnimationFrames();
   const lightboxImage = createMemo(() => {
     const gallery = props.overlays.lightboxGallery();
     return gallery ? (gallery.items[gallery.index] ?? null) : null;
@@ -155,7 +157,7 @@ export function AppOverlays(props: AppOverlaysProps) {
     } else if (!props.layout.isMobile() && !props.layout.leftSidebarOpen()) {
       props.layout.openLeftSidebar("shortcut");
     }
-    requestAnimationFrame(() => {
+    frames.schedule(() => {
       const aside = props.layout.aside();
       if (!aside) return;
       const current = aside.querySelector<HTMLElement>('[aria-current="page"]');
@@ -186,7 +188,7 @@ export function AppOverlays(props: AppOverlaysProps) {
     props.layout.closeMobileLeftSidebar({ restoreFocus: false, byKeyboard: true });
     props.layout.openRightSidebar("shortcut");
     if (props.layout.rightSidebarDockable()) {
-      requestAnimationFrame(() => {
+      frames.schedule(() => {
         const right = props.layout.rightAside();
         if (!right) return;
         focusFirstAvailable(focusablesInScope(right), { reveal: true });

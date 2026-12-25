@@ -1,6 +1,7 @@
 import { isImeKeyEvent } from "../interaction/keyGuards";
 import { topModalPanel } from "../interaction/overlay";
 import { prefersReducedMotion } from "../platform/media";
+import { onVisibilityChange } from "../platform/wake";
 import { Spring, type SpringPreset, type SpringRest } from "./spring";
 
 type ScrollMode = "follow" | "reading";
@@ -604,8 +605,8 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     report(distanceFromBottom(cur));
   };
 
-  const onVisibility = () => {
-    if (document.hidden) {
+  const onVisibility = (hidden: boolean) => {
+    if (hidden) {
       cancelTouch();
       return;
     }
@@ -633,9 +634,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   window.addEventListener("touchend", onTouchEnd, passive);
   window.addEventListener("touchcancel", onTouchEnd, passive);
   window.addEventListener("blur", cancelTouch, passive);
-  if (typeof document !== "undefined") {
-    document.addEventListener("visibilitychange", onVisibility, passive);
-  }
+  onVisibilityChange(onVisibility, passive);
   scrollEl.addEventListener("keydown", onKeyDown as EventListener, passive);
   scrollEl.addEventListener("scroll", onScroll, passive);
   scrollEl.addEventListener("scrollend", onScrollEnd, passive);

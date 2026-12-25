@@ -10,6 +10,7 @@ import {
   untrack,
 } from "solid-js";
 import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
+import { scheduleAnimationFrame } from "../../lib/platform/clock";
 import { diffLayoutMode, orderFilesForLayout } from "../../lib/git/fileTree";
 import {
   resolveCommitSelection,
@@ -238,7 +239,7 @@ function GitPhoneHeader(props: GitWindowProps) {
     const prev = prevDepth;
     prevDepth = next;
     if (next > prev) {
-      requestAnimationFrame(() =>
+      scheduleAnimationFrame(() =>
         headerEl?.querySelector<HTMLElement>("[data-crumb-back]")?.focus({ preventScroll: true }),
       );
       return;

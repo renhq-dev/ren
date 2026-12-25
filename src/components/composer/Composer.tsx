@@ -8,6 +8,7 @@ import {
   type DeliveryMode,
 } from "../../lib/composer/composerDelivery";
 import { createComposerDock } from "../../lib/composer/composerDock";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import {
   createComposerDrafts,
   type NewThreadDraftSource,
@@ -128,6 +129,7 @@ export interface ComposerProps {
 }
 
 export function Composer(props: ComposerProps) {
+  const frames = createAnimationFrames();
   const [openMenu, setOpenMenu] = createSignal<PickerMenuId | null>(null);
   let cardEl: HTMLFormElement | undefined;
   let errorBannerEl: HTMLDivElement | undefined;
@@ -170,7 +172,7 @@ export function Composer(props: ComposerProps) {
     const hadBanner = Boolean(untrack(bannerMessage));
     const bannerOwned = Boolean(banner?.contains(document.activeElement));
     if (untrack(() => drafts.reconcileConfirmed(id, confirmed))) {
-      if (clearedDraft) requestAnimationFrame(() => field?.resize());
+      if (clearedDraft) frames.schedule(() => field?.resize());
       if (hadBanner && !untrack(bannerMessage)) {
         announcePolite("Message sent");
         if (bannerOwned) {
@@ -207,7 +209,7 @@ export function Composer(props: ComposerProps) {
       field?.collapse();
     },
     onRejected: (id) => {
-      if (threadId() === id) requestAnimationFrame(() => field?.resize());
+      if (threadId() === id) frames.schedule(() => field?.resize());
     },
   });
   const textSender = createTextSender({
@@ -409,7 +411,7 @@ export function Composer(props: ComposerProps) {
 
   const restoreFailedSend = (e?: MouseEvent) => {
     if (e && isKeyboardActivation(e)) ignoreHeldKey("Enter");
-    if (drafts.restoreFailed()) requestAnimationFrame(() => field?.refocus(false));
+    if (drafts.restoreFailed()) frames.schedule(() => field?.refocus(false));
   };
 
   const dismissError = () => {
@@ -476,7 +478,7 @@ export function Composer(props: ComposerProps) {
     const merged = drafts.restoreMessage(targetId, message);
     if (!merged) return;
     if (threadId() === targetId) {
-      requestAnimationFrame(() => field?.refocus(true, merged.selectFrom ?? undefined));
+      frames.schedule(() => field?.refocus(true, merged.selectFrom ?? undefined));
     }
   };
 

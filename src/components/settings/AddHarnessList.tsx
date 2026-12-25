@@ -8,6 +8,7 @@ import {
 } from "../../lib/harnesses/acpHarnesses";
 import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
 import { Keyed } from "../../lib/keyed";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import { createDelayedPending } from "../../lib/pending";
 import { focusFirstAvailable, isFocusLost } from "../../lib/interaction/focusHandoff";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
@@ -47,6 +48,7 @@ interface AddHarnessListProps {
 }
 
 export default function AddHarnessList(props: AddHarnessListProps) {
+  const frames = createAnimationFrames();
   const [error, setError] = createSignal<string | null>(null);
   const results = createMemo(() =>
     buildAddHarnessRows(ACP_CATALOG, props.store.addedHarnessIds(), props.hosted, props.query),
@@ -59,7 +61,7 @@ export default function AddHarnessList(props: AddHarnessListProps) {
   let mounted = true;
 
   onMount(() =>
-    requestAnimationFrame(() => {
+    frames.schedule(() => {
       if (!listEl?.contains(document.activeElement)) searchEl?.focus({ preventScroll: true });
     }),
   );

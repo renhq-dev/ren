@@ -1,5 +1,6 @@
 import { createUniqueId, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { firstFocusable, tabbableIn } from "../../lib/interaction/overlay";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import { haptic } from "../../lib/platform/platform";
 import { Button } from "./Button";
 import styles from "./DialogFooter.module.css";
@@ -22,6 +23,7 @@ interface DialogFooterProps {
 }
 
 export function DialogFooter(props: DialogFooterProps) {
+  const frames = createAnimationFrames();
   let footerEl: HTMLDivElement | undefined;
   let dialogEl: HTMLElement | null = null;
   onMount(() => {
@@ -90,7 +92,7 @@ export function DialogFooter(props: DialogFooterProps) {
               </span>
               <div class={styles.end}>
                 <Button
-                  ref={(el) => requestAnimationFrame(() => el.focus({ preventScroll: true }))}
+                  ref={(el) => frames.schedule(() => el.focus({ preventScroll: true }))}
                   variant="ghost"
                   size="sm"
                   onClick={() => confirm().onKeep()}

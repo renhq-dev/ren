@@ -1,4 +1,5 @@
 import { MAX_TITLE_INSTRUCTIONS } from "@ren/protocol/ren/config";
+import { scheduleAnimationFrame } from "../../lib/platform/clock";
 import {
   batch,
   createEffect,
@@ -99,7 +100,7 @@ function TitlesForm(props: TitlesFormProps) {
   const text = () => props.draft.instructions;
 
   let styleFade: ScrollFadeHandle | undefined;
-  createEffect(on(text, () => requestAnimationFrame(() => styleFade?.update()), { defer: true }));
+  createEffect(on(text, () => scheduleAnimationFrame(() => styleFade?.update()), { defer: true }));
 
   const choose = (
     slot: "primary" | "fallback",

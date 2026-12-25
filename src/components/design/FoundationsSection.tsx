@@ -1,5 +1,9 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
-import { prefersReducedMotion } from "../../lib/platform/media";
+import {
+  HIGH_CONTRAST_QUERY,
+  prefersReducedMotion,
+  subscribeMediaQuery,
+} from "../../lib/platform/media";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { onSurfaceChange, surface } from "../../lib/surface";
 import {
@@ -344,12 +348,11 @@ export function FoundationsSection() {
   onMount(() => {
     setValues(readTokens(all));
     setLengths(measureLengths(lengthTokens));
-    const contrast = window.matchMedia("(prefers-contrast: more)");
     const refresh = () => setValues(readTokens(all));
-    contrast.addEventListener("change", refresh);
+    const offContrast = subscribeMediaQuery(HIGH_CONTRAST_QUERY, refresh);
     const offSurface = onSurfaceChange(refresh);
     onCleanup(() => {
-      contrast.removeEventListener("change", refresh);
+      offContrast();
       offSurface();
     });
   });

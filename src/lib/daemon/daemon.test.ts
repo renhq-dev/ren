@@ -865,7 +865,6 @@ describe("createDaemonStore", () => {
       const keys = createClaudeKeyStore({
         client: store.getClient,
         connected: () => store.connState() === "connected",
-        document: undefined,
         listThreads: async () => [],
         threads: () => [],
         reports: () => [],

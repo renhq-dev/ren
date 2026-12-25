@@ -11,6 +11,7 @@ import {
   type JSX,
 } from "solid-js";
 import { prefersReducedMotion } from "../../lib/platform/media";
+import { createTimeouts } from "../../lib/platform/clock";
 import {
   animateSpring,
   REST_OVERLAY,
@@ -126,15 +127,17 @@ function createTrailSlide() {
 }
 
 function createTrailIntent() {
+  const timers = createTimeouts();
   let marks = 0;
   return {
     mark: () => {
       const mark = ++marks;
-      setTimeout(() => {
+      timers.replace(() => {
         if (mark === marks) marks = 0;
-      });
+      }, 0);
     },
     clear: () => {
+      timers.cancel();
       marks = 0;
     },
     active: () => marks > 0,

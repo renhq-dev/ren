@@ -70,8 +70,7 @@ export function createHostScope(options: HostScopeOptions): HostScope {
   const enabled = createMemo(() => options.enabled?.() ?? true);
   createEffect(() => {
     const host = client();
-    const reachable =
-      enabled() && hostId() !== null && daemon.connState() === "connected" ? host : null;
+    const reachable = enabled() && hostId() !== null ? host : null;
     batch(() => {
       setRemoteCatalog(reachable ? hostHarnessCatalog(reachable).getCached() : []);
       setRemoteCatalogLoaded(false);
@@ -86,11 +85,11 @@ export function createHostScope(options: HostScopeOptions): HostScope {
           if (!result || !isCurrent()) return;
           batch(() => {
             setRemoteCatalog(result.entries);
-            setRemoteCatalogLoaded(true);
+            if (result.settled) setRemoteCatalogLoaded(true);
           });
         });
     };
-    const unsub = reachable.providers.subscribe(sync);
+    const unsub = reachable.providers.subscribe(sync, { onRestored: sync });
     sync();
     onCleanup(() => {
       cancelled = true;

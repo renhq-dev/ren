@@ -25,6 +25,7 @@ import { shortRefName } from "../../lib/git/gitHistory";
 import { shortDisplayPath } from "../../lib/locations/locationCatalog";
 import type { NewWorktreeMode } from "../../lib/locations/worktreeOptions";
 import { canPickLocalDirectory, pickLocalDirectory } from "../../lib/platform/platform";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import { parseGithubRepo, type CloneProtocol } from "../../lib/locations/projectOnboarding";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { LocationKind } from "../../lib/locations/location";
@@ -87,6 +88,7 @@ function Rail<T extends string>(props: {
 }
 
 function LocationFormView(props: LocationFormViewProps) {
+  const frames = createAnimationFrames();
   const flow = untrack(() => props.flow);
   const view = flow.formView;
   const form = flow.shownForm;
@@ -402,7 +404,7 @@ function LocationFormView(props: LocationFormViewProps) {
           <div
             id={errorId}
             ref={(el) => {
-              requestAnimationFrame(() => {
+              frames.schedule(() => {
                 if (typeof el.scrollIntoView === "function") {
                   el.scrollIntoView({ block: "nearest" });
                 }

@@ -9,6 +9,7 @@ import {
   untrack,
   type JSX,
 } from "solid-js";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import type { InstructionsScope } from "@ren/protocol/ren/instructions";
@@ -190,6 +191,7 @@ interface EditorProps {
 }
 
 function InstructionsEditor(props: EditorProps) {
+  const frames = createAnimationFrames();
   const [draft, setDraft] = createSignal<string | null>(null);
   const baseline = createMemo<string>(
     (prev) => (props.initial !== null && draft() === null ? props.initial : prev),
@@ -273,7 +275,7 @@ function InstructionsEditor(props: EditorProps) {
               <textarea
                 ref={(el) => {
                   fieldEl = el;
-                  requestAnimationFrame(() => fieldEl?.focus({ preventScroll: true }));
+                  frames.schedule(() => fieldEl?.focus({ preventScroll: true }));
                 }}
                 id="instructions-text"
                 class={`${form.textarea} ${styles.textarea}`}
@@ -332,6 +334,7 @@ function InstructionsEditor(props: EditorProps) {
 }
 
 export default function InstructionsSettings(props: InstructionsSettingsProps) {
+  const frames = createAnimationFrames();
   const store = useInstructions();
   const [page, setPage] = createSignal<Page>({ kind: "list" });
   const [inactiveChoice, setInactiveChoice] = createSignal<boolean | null>(null);
@@ -394,7 +397,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
   });
 
   const focusRow = (id: string) =>
-    requestAnimationFrame(() => {
+    frames.replace(() => {
       const find = (rowId: string) =>
         viewEl?.querySelector<HTMLElement>(`[data-instructions-row="${CSS.escape(rowId)}"]`);
       const row = find(id) ?? find(ADD_ROW);

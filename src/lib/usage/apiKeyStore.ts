@@ -113,7 +113,6 @@ export interface OutOfQuotaCard {
 export interface ApiKeyStoreOptions<T extends ApiKeyThread = ApiKeyThread> {
   client: () => { admin: DaemonRpcClient } | null;
   connected: () => boolean;
-  document?: Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">;
   now?: () => number;
   listThreads: () => Promise<readonly T[]>;
   threads: () => readonly T[];
@@ -300,7 +299,6 @@ function createApiKeyStore<T extends ApiKeyThread>(
   hooks: ApiKeyStoreHooks<T>,
 ): ApiKeyStore {
   const { isThread } = hooks;
-  const doc = options.document ?? (typeof document === "undefined" ? null : document);
   const now = options.now ?? Date.now;
   const [view, setView] = createSignal<HarnessKeyView | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
@@ -559,10 +557,6 @@ function createApiKeyStore<T extends ApiKeyThread>(
   const refresh = () => {
     if (options.client() && options.connected()) void untrack(load).catch(() => {});
   };
-  const onVisibility = () => {
-    if (doc?.visibilityState === "visible") refresh();
-  };
-  doc?.addEventListener("visibilitychange", onVisibility);
   createEffect(refresh);
 
   return {
@@ -582,7 +576,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
     planModeSwitch,
     switchMode,
     retrySwitch,
-    dispose: () => doc?.removeEventListener("visibilitychange", onVisibility),
+    dispose: () => {},
   };
 }
 

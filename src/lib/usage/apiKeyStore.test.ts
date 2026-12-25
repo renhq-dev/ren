@@ -80,7 +80,6 @@ describe("apiKeyStore", () => {
       return createAntigravityKeyStore({
         client: () => host,
         connected,
-        document: undefined,
         now: () => Date.now(),
         listThreads,
         threads,
@@ -280,7 +279,6 @@ describe("apiKeyStore", () => {
       return createClaudeKeyStore({
         client: () => host,
         connected: () => true,
-        document: undefined,
         now: () => START,
         listThreads: async () => list,
         threads: () => list,
@@ -353,7 +351,6 @@ describe("apiKeyStore", () => {
       return createClaudeKeyStore({
         client: () => host,
         connected: () => true,
-        document: undefined,
         now: () => START,
         listThreads: async () => list,
         threads: () => list,
@@ -404,5 +401,53 @@ describe("apiKeyStore", () => {
     });
     expect(order).toEqual(["mode:key", "refresh:c-1", "label:c-1", "send:c-1:continue"]);
     expect(refreshedUsage).toEqual(["claude:1.org-p"]);
+  });
+
+  it("stays silent on bare visibilitychange and refreshes on reconnect", async () => {
+    const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", doc);
+    try {
+      const server: FakeKeyState = { key: "AIzaSyKEY1234", mode: "subscription" };
+      const host = fakeKeyHost("antigravity", server);
+      const rpcSpy = vi.spyOn(host.admin, "invokePluginRpc");
+      const [connected, setConnected] = createSignal(true);
+      const store = createRoot((d) => {
+        disposers.push(d);
+        return createAntigravityKeyStore({
+          client: () => host,
+          connected,
+          now: () => Date.now(),
+          listThreads: async () => [],
+          threads: () => [],
+          reports: () => [],
+          refreshThread: async () => {},
+          updateThreadLabels: async () => {},
+          refreshUsage: () => {},
+          sendText: async () => {},
+        });
+      });
+      await settle();
+      expect(rpcSpy).toHaveBeenCalledTimes(1);
+      expect(store.view()?.hint).toBe("…1234");
+
+      server.key = "AIzaSyKEY9999";
+      doc.visibilityState = "hidden";
+      doc.dispatchEvent(new Event("visibilitychange"));
+      doc.visibilityState = "visible";
+      doc.dispatchEvent(new Event("visibilitychange"));
+      await settle();
+      expect(rpcSpy).toHaveBeenCalledTimes(1);
+      expect(store.view()?.hint).toBe("…1234");
+
+      setConnected(false);
+      await settle();
+      expect(store.view()?.hint).toBe("…1234");
+      setConnected(true);
+      await settle();
+      expect(rpcSpy).toHaveBeenCalledTimes(2);
+      expect(store.view()?.hint).toBe("…9999");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

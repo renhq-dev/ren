@@ -1,4 +1,13 @@
-import { batch, createEffect, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js";
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  untrack,
+  type Accessor,
+} from "solid-js";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import type { DaemonConnState } from "../daemon/daemon";
 import type { LocationDiffFile } from "./locationDiff";
@@ -148,8 +157,11 @@ export function createCheckoutStatusStore(options: {
   enabled: Accessor<boolean>;
 }) {
   const [results, setResults] = createSignal<ReadonlyMap<string, CheckoutStatus | null>>(new Map());
+  const [restoreEpoch, setRestoreEpoch] = createSignal(0);
+  const connected = createMemo(() => options.connState() === "connected");
   let resolvedNullBranch: {
     epoch: number;
+    restore: number;
     hostId: string | null;
     cwd: string;
     branch: string;
@@ -171,12 +183,23 @@ export function createCheckoutStatusStore(options: {
       return next;
     });
 
+  createEffect(
+    on(
+      connected,
+      (isConnected) => {
+        if (isConnected) setRestoreEpoch((n) => n + 1);
+      },
+      { defer: true },
+    ),
+  );
+
   createEffect(() => {
     const epoch = options.clientEpoch();
+    const restore = restoreEpoch();
     const client = options.client();
     const cwd = options.cwd();
     const hostId = options.hostId?.() ?? null;
-    if (!client || !cwd || !options.enabled() || options.connState() !== "connected") {
+    if (!client || !cwd || !options.enabled() || !untrack(connected)) {
       resolvedNullBranch = null;
       return;
     }
@@ -185,6 +208,7 @@ export function createCheckoutStatusStore(options: {
     if (
       branch !== null &&
       resolvedNullBranch?.epoch === epoch &&
+      resolvedNullBranch.restore === restore &&
       resolvedNullBranch.hostId === hostId &&
       resolvedNullBranch.cwd === cwd &&
       resolvedNullBranch.branch === branch &&
@@ -205,13 +229,13 @@ export function createCheckoutStatusStore(options: {
         if (!isActive()) return;
         const currentBranch = branch === null && status.currentBranch ? status.currentBranch : null;
         if (currentBranch) {
-          resolvedNullBranch = { epoch, hostId, cwd, branch: currentBranch };
+          resolvedNullBranch = { epoch, restore, hostId, cwd, branch: currentBranch };
           record([key, keyOf(hostId, cwd, currentBranch)], status);
         } else {
           record([key], status);
         }
       } catch {
-        if (isActive() && !untrack(results).has(key)) record([key], null);
+        if (isActive() && untrack(connected) && !untrack(results).has(key)) record([key], null);
       }
     })();
   });

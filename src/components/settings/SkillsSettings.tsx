@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 import type { BuiltInSkill, HostSkill } from "@ren/protocol/ren/skills";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
@@ -281,6 +282,7 @@ function SkillDetail(props: {
 }
 
 function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
+  const frames = createAnimationFrames();
   const client = untrack(() => props.client);
   const store = getHostSkillsStore(client);
   const [query, setQuery] = createSignal("");
@@ -308,7 +310,7 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
   const goBack = () => {
     const name = selected();
     setSelected(null);
-    requestAnimationFrame(() => {
+    frames.replace(() => {
       const row = name && viewEl?.querySelector<HTMLElement>(`[data-skill="${CSS.escape(name)}"]`);
       if (!row) return;
       row.focus({ preventScroll: true });

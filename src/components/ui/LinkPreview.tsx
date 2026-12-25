@@ -27,6 +27,7 @@ import {
   type LinkPreviewText,
 } from "../../lib/interaction/linkPreview";
 import { claimTooltipEscape } from "../../lib/interaction/tooltip";
+import { hasAnyHover } from "../../lib/platform/media";
 import { describeThreadLink, THREAD_LINK_CLASS } from "../../lib/threads/threadLinks";
 import { StateGlyph } from "./StateGlyph";
 import styles from "./LinkPreview.module.css";
@@ -179,7 +180,7 @@ export function LinkPreview(props: LinkPreviewProps) {
   const intent = createPreviewIntent<HTMLElement>({
     open: (link, immediate, pointerY) => {
       if (scrolling && pointerY !== null) return false;
-      if (pointerY !== null && !window.matchMedia("(any-hover: hover)").matches) return false;
+      if (pointerY !== null && !hasAnyHover()) return false;
       const next = link.isConnected ? previewSource(link) : null;
       if (!next) return false;
       setSource(next);

@@ -1,4 +1,5 @@
 import type { RenAgent } from "@ren/client";
+import { onVisibilityChange } from "../platform/wake";
 
 export const ACTIVE_IDLE_WINDOW_MS = 60_000;
 
@@ -102,7 +103,7 @@ export function createPresenceTracker(options: PresenceTrackerOptions): Presence
   const inputListener = { capture: true, passive: true } as const;
   for (const type of INPUT_EVENTS) win.addEventListener(type, onInput, inputListener);
   for (const type of WINDOW_EVENTS) win.addEventListener(type, onPresence);
-  doc.addEventListener("visibilitychange", onPresence);
+  const stopVisibility = onVisibilityChange(onPresence, { document: doc });
 
   return {
     visible: () => doc.visibilityState === "visible",
@@ -111,7 +112,7 @@ export function createPresenceTracker(options: PresenceTrackerOptions): Presence
     dispose: () => {
       for (const type of INPUT_EVENTS) win.removeEventListener(type, onInput, inputListener);
       for (const type of WINDOW_EVENTS) win.removeEventListener(type, onPresence);
-      doc.removeEventListener("visibilitychange", onPresence);
+      stopVisibility();
     },
   };
 }

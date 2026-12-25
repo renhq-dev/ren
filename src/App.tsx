@@ -530,7 +530,6 @@ export default function App() {
   const targetWorktreeSetup = createWorktreeSetupStore({
     client: () => daemon.getClient(),
     clientEpoch: () => daemon.clientEpoch(),
-    connState: () => daemon.connState(),
     worktreeId: setupWorktreeId,
   });
   const worktreeSetup: WorktreeSetupStore = {

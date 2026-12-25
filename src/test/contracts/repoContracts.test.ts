@@ -19,6 +19,9 @@ const REDUCED_MOTION_QUERY = /\(prefers-reduced-motion:\s*reduce\)/;
 const IS_RECORD_DEF = /\b(?:function\s+isRecord\b|(?:const|let|var)\s+isRecord\s*=)/;
 const ONLINE_LISTENER = /\baddEventListener\s*\(\s*(["'`])online\1\s*,|\bononline\s*=(?!=)/;
 const ONLINE_LISTENER_OWNER = "src/lib/platform/wake.ts";
+const VISIBILITY_LISTENER_OWNER = "src/lib/platform/wake.ts";
+const MATCH_MEDIA_OWNER = "src/lib/platform/media.ts";
+const CLIPBOARD_OWNER = "src/lib/platform/clipboard.ts";
 const SET_INTERVAL_OWNER = "src/lib/platform/clock.ts";
 const EDGE_CLIENT_OWNER = "src/lib/platform/edgeClient.ts";
 const EDGE_CONTRACT_OWNER = "src/lib/platform/edgeContract.ts";
@@ -178,11 +181,7 @@ const LIB_COMPONENT_RUNTIME_ALLOWLIST = new Set(["src/lib/motion/hoverGlide.ts"]
 
 const TOP_LEVEL_LIB_ALLOWLIST = new Set(["src/lib/memoryTrim.ts"]);
 
-const REDUCED_MOTION_ALLOWLIST = new Set([
-  "src/lib/platform/media.ts",
-  "src/lib/motion/glassSheen.ts",
-  "src/lib/motion/hoverGlide.ts",
-]);
+const REDUCED_MOTION_ALLOWLIST = new Set(["src/lib/platform/media.ts"]);
 
 const RAW_IS_COMPOSING_OWNER = "src/lib/interaction/ime.ts";
 
@@ -334,6 +333,153 @@ function findDirectOnlineListeners(files: ReadonlyMap<string, string>): string[]
   for (const [file, code] of files) {
     if (file === ONLINE_LISTENER_OWNER) continue;
     if (ONLINE_LISTENER.test(code)) offenders.push(file);
+  }
+  return offenders;
+}
+
+function findDirectVisibilityListeners(files: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of files) {
+    if (!code.includes("visibilitychange")) continue;
+    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+    walk(result.program as unknown as AstNode, (node) => {
+      if (node.type === "CallExpression" && isNode(node.callee)) {
+        const callee = unwrapExpr(node.callee);
+        const firstArg = Array.isArray(node.arguments) ? node.arguments[0] : undefined;
+        if (
+          callee.type === "MemberExpression" &&
+          memberPropertyName(callee) === "addEventListener" &&
+          isNode(firstArg) &&
+          staticStringValue(firstArg) === "visibilitychange"
+        ) {
+          offenders.push(`${file}:${lineAt(code, node.start)}`);
+        }
+        return;
+      }
+      if (
+        node.type === "AssignmentExpression" &&
+        isNode(node.left) &&
+        node.left.type === "MemberExpression" &&
+        memberPropertyName(node.left) === "onvisibilitychange"
+      ) {
+        offenders.push(`${file}:${lineAt(code, node.start)}`);
+      }
+    });
+  }
+  return offenders;
+}
+
+function findRawMatchMediaUsages(files: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of files) {
+    if (!code.includes("matchMedia")) continue;
+    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+    walkWithAncestors(result.program as unknown as AstNode, (node, ancestors) => {
+      if (isInsideTsType(node, ancestors)) return;
+      if (node.type === "Identifier" && node.name === "matchMedia") {
+        if (!isNonReferenceIdentifier(node, ancestors)) {
+          offenders.push(`${file}:${lineAt(code, node.start)}`);
+        }
+        return;
+      }
+      if (node.type === "MemberExpression" && memberPropertyName(node) === "matchMedia") {
+        offenders.push(`${file}:${lineAt(code, node.start)}`);
+        return;
+      }
+      if (node.type === "ObjectPattern" && Array.isArray(node.properties)) {
+        for (const prop of node.properties) {
+          if (
+            isNode(prop) &&
+            (prop.type === "Property" || prop.type === "ObjectProperty") &&
+            propertyKeyName(prop) === "matchMedia"
+          ) {
+            offenders.push(`${file}:${lineAt(code, prop.start)}`);
+          }
+        }
+      }
+    });
+  }
+  return offenders;
+}
+
+function isNavigatorExpr(node: AstNode): boolean {
+  const expr = unwrapExpr(node);
+  if (expr.type === "Identifier" && expr.name === "navigator") return true;
+  if (
+    expr.type === "MemberExpression" &&
+    isNode(expr.object) &&
+    isGlobalReceiverExpr(expr.object) &&
+    memberPropertyName(expr) === "navigator"
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function findRawNavigatorClipboardUsages(files: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of files) {
+    if (!code.includes("clipboard")) continue;
+    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+    walkWithAncestors(result.program as unknown as AstNode, (node, ancestors) => {
+      if (isInsideTsType(node, ancestors)) return;
+      if (
+        node.type === "MemberExpression" &&
+        isNode(node.object) &&
+        memberPropertyName(node) === "clipboard" &&
+        isNavigatorExpr(node.object)
+      ) {
+        offenders.push(`${file}:${lineAt(code, node.start)}`);
+        return;
+      }
+      if (node.type === "ObjectPattern" && Array.isArray(node.properties)) {
+        const parent = ancestors.at(-1);
+        const rhs =
+          parent?.type === "VariableDeclarator" && parent.id === node && isNode(parent.init)
+            ? parent.init
+            : (parent?.type === "AssignmentExpression" || parent?.type === "AssignmentPattern") &&
+                parent.left === node &&
+                isNode(parent.right)
+              ? parent.right
+              : null;
+        if (!rhs || !isNavigatorExpr(rhs)) return;
+        for (const prop of node.properties) {
+          if (
+            isNode(prop) &&
+            (prop.type === "Property" || prop.type === "ObjectProperty") &&
+            propertyKeyName(prop) === "clipboard"
+          ) {
+            offenders.push(`${file}:${lineAt(code, prop.start)}`);
+          }
+        }
+      }
+    });
+  }
+  return offenders;
+}
+
+function findUncancelledComponentTimers(
+  files: ReadonlyMap<string, string>,
+  startFn: "requestAnimationFrame" | "setTimeout",
+  cancelFn: "cancelAnimationFrame" | "clearTimeout",
+): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of files) {
+    if (!code.includes(startFn)) continue;
+    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+    const starts: number[] = [];
+    let cancels = 0;
+    walk(result.program as unknown as AstNode, (node) => {
+      if (isGlobalCall(node, startFn)) starts.push(lineAt(code, node.start));
+      else if (isGlobalCall(node, cancelFn)) cancels++;
+    });
+    if (starts.length > 0 && cancels === 0) {
+      for (const line of starts) offenders.push(`${file}:${line}`);
+    }
   }
   return offenders;
 }
@@ -1978,6 +2124,215 @@ describe("repoContracts", () => {
       ),
       'Direct "online" listener check in repoContracts.test.ts must flag non-owner listeners while allowing wake.ts and visibilitychange',
     ).toEqual(["src/lib/other.ts", "src/lib/handler.ts"]);
+  });
+
+  it('bans raw "visibilitychange" listeners in shipped src/ outside src/lib/platform/wake.ts', () => {
+    const checkedSources = new Map(
+      shippedSrc
+        .filter((file) => file !== VISIBILITY_LISTENER_OWNER)
+        .map((file) => [file, sources.get(file)!]),
+    );
+    expect(
+      findDirectVisibilityListeners(checkedSources),
+      'Use onWake (for wake recovery) or onVisibilityChange (for hide/presence/gesture cleanup) from src/lib/platform/wake.ts instead of raw "visibilitychange" listeners',
+    ).toEqual([]);
+    expect(
+      findDirectVisibilityListeners(
+        new Map([[VISIBILITY_LISTENER_OWNER, sources.get(VISIBILITY_LISTENER_OWNER) ?? ""]]),
+      ).length,
+      `Keep centralized "visibilitychange" listeners in ${VISIBILITY_LISTENER_OWNER}`,
+    ).toBeGreaterThan(0);
+    expect(
+      findDirectVisibilityListeners(
+        new Map([
+          [
+            "src/lib/badVisibility.ts",
+            `
+              export function bind(doc: Document, fn: () => void) {
+                doc.addEventListener("visibilitychange", fn);
+                doc?.addEventListener(\`visibilitychange\`, fn, { passive: true });
+                doc.onvisibilitychange = fn;
+                doc.addEventListener("focus", fn);
+              }
+            `,
+          ],
+        ]),
+      ),
+      'Direct "visibilitychange" listener check in repoContracts.test.ts must catch addEventListener and onvisibilitychange while ignoring other events',
+    ).toEqual([
+      "src/lib/badVisibility.ts:3",
+      "src/lib/badVisibility.ts:4",
+      "src/lib/badVisibility.ts:5",
+    ]);
+  });
+
+  it("bans raw matchMedia usages in shipped src/ outside src/lib/platform/media.ts", () => {
+    const checkedSources = new Map(
+      shippedSrc
+        .filter((file) => file !== MATCH_MEDIA_OWNER)
+        .map((file) => [file, sources.get(file)!]),
+    );
+    expect(
+      findRawMatchMediaUsages(checkedSources),
+      "Route media query reads and subscriptions through src/lib/platform/media.ts instead of calling matchMedia directly",
+    ).toEqual([]);
+    expect(
+      findRawMatchMediaUsages(new Map([[MATCH_MEDIA_OWNER, sources.get(MATCH_MEDIA_OWNER) ?? ""]]))
+        .length,
+      `Keep centralized matchMedia calls in ${MATCH_MEDIA_OWNER}`,
+    ).toBeGreaterThan(0);
+    expect(
+      findRawMatchMediaUsages(
+        new Map([
+          [
+            "src/lib/badMedia.ts",
+            `
+              export type Host = Pick<Window, "matchMedia">;
+              export function check(host: Host) {
+                const a = matchMedia("(pointer: coarse)").matches;
+                const b = window.matchMedia("(any-hover: hover)").matches;
+                const c = host.matchMedia("(prefers-contrast: more)").matches;
+                const { matchMedia: mm } = window;
+                return [a, b, c, mm];
+              }
+            `,
+          ],
+        ]),
+      ),
+      "Raw matchMedia detector in repoContracts.test.ts must catch bare calls, window/host member accesses, and destructuring while ignoring TS types",
+    ).toEqual([
+      "src/lib/badMedia.ts:4",
+      "src/lib/badMedia.ts:5",
+      "src/lib/badMedia.ts:6",
+      "src/lib/badMedia.ts:7",
+    ]);
+  });
+
+  it("bans raw navigator.clipboard accesses in shipped src/ outside src/lib/platform/clipboard.ts", () => {
+    const checkedSources = new Map(
+      shippedSrc
+        .filter((file) => file !== CLIPBOARD_OWNER)
+        .map((file) => [file, sources.get(file)!]),
+    );
+    expect(
+      findRawNavigatorClipboardUsages(checkedSources),
+      "Use copyText / copyPendingText / readClipboardText from src/lib/platform/clipboard.ts instead of accessing navigator.clipboard directly",
+    ).toEqual([]);
+    expect(
+      findRawNavigatorClipboardUsages(
+        new Map([[CLIPBOARD_OWNER, sources.get(CLIPBOARD_OWNER) ?? ""]]),
+      ).length,
+      `Keep centralized navigator.clipboard access in ${CLIPBOARD_OWNER}`,
+    ).toBeGreaterThan(0);
+    expect(
+      findRawNavigatorClipboardUsages(
+        new Map([
+          [
+            "src/lib/badClipboard.ts",
+            `
+              export type Clip = Navigator["clipboard"];
+              export function copy(other: { clipboard: string }) {
+                void navigator.clipboard.writeText("a");
+                void window.navigator?.clipboard?.readText();
+                void globalThis.navigator["clipboard"];
+                const { clipboard } = navigator;
+                return [other.clipboard, clipboard];
+              }
+            `,
+          ],
+        ]),
+      ),
+      "Raw navigator.clipboard detector in repoContracts.test.ts must catch direct, global-receiver, optional-chain, bracket, and destructured accesses while ignoring non-navigator objects and TS types",
+    ).toEqual([
+      "src/lib/badClipboard.ts:4",
+      "src/lib/badClipboard.ts:5",
+      "src/lib/badClipboard.ts:6",
+      "src/lib/badClipboard.ts:7",
+    ]);
+  });
+
+  it("bans uncancelled raw requestAnimationFrame and setTimeout calls in shipped src/components/", () => {
+    const componentSources = new Map(
+      shippedSrc
+        .filter(
+          (file) =>
+            file.startsWith("src/components/") && !file.startsWith("src/components/design/"),
+        )
+        .map((file) => [file, sources.get(file)!]),
+    );
+    expect(
+      findUncancelledComponentTimers(
+        componentSources,
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+      ),
+      "Use createAnimationFrames / scheduleAnimationFrame from src/lib/platform/clock.ts or pair every raw requestAnimationFrame with cancelAnimationFrame in shipped src/components/",
+    ).toEqual([]);
+    expect(
+      findUncancelledComponentTimers(componentSources, "setTimeout", "clearTimeout"),
+      "Use createTimeouts / scheduleTimeout from src/lib/platform/clock.ts or pair every raw setTimeout with clearTimeout in shipped src/components/",
+    ).toEqual([]);
+    expect(
+      findUncancelledComponentTimers(
+        new Map([
+          [
+            "src/components/feature/BadRaf.tsx",
+            `
+              export function Bad() {
+                requestAnimationFrame(() => {});
+                window.requestAnimationFrame(() => {});
+                return null;
+              }
+            `,
+          ],
+          [
+            "src/components/feature/GoodRaf.tsx",
+            `
+              export function Good() {
+                const id = requestAnimationFrame(() => {});
+                cancelAnimationFrame(id);
+                return null;
+              }
+            `,
+          ],
+        ]),
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+      ),
+      "Uncancelled component rAF detector must flag files with requestAnimationFrame and no cancelAnimationFrame while allowing paired cancellation",
+    ).toEqual(["src/components/feature/BadRaf.tsx:3", "src/components/feature/BadRaf.tsx:4"]);
+    expect(
+      findUncancelledComponentTimers(
+        new Map([
+          [
+            "src/components/feature/BadTimeout.tsx",
+            `
+              export function Bad() {
+                setTimeout(() => {}, 10);
+                globalThis.setTimeout(() => {}, 20);
+                return null;
+              }
+            `,
+          ],
+          [
+            "src/components/feature/GoodTimeout.tsx",
+            `
+              export function Good() {
+                const id = window.setTimeout(() => {}, 10);
+                window.clearTimeout(id);
+                return null;
+              }
+            `,
+          ],
+        ]),
+        "setTimeout",
+        "clearTimeout",
+      ),
+      "Uncancelled component setTimeout detector must flag files with setTimeout and no clearTimeout while allowing paired cancellation",
+    ).toEqual([
+      "src/components/feature/BadTimeout.tsx:3",
+      "src/components/feature/BadTimeout.tsx:4",
+    ]);
   });
 
   it("bans raw fetch() calls and global fetch references in shipped src/ outside edgeClient.ts and its explicit allowlist", () => {

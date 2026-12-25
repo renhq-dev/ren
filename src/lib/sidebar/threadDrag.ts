@@ -8,6 +8,7 @@ import {
 import { createSpringSlot, REST_PX, SPRING_UI, VelocityTracker } from "../motion/spring";
 import { prefersReducedMotion } from "../platform/media";
 import { haptic } from "../platform/platform";
+import { onVisibilityChange } from "../platform/wake";
 import type { SidebarSectionKey } from "./sidebar";
 
 export const TOUCH_LONG_PRESS_MS = 300;
@@ -867,10 +868,6 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
     }
   };
 
-  const onVisibilityChange = () => {
-    if (document.hidden) cancel(true);
-  };
-
   const onBlur = () => cancel(true);
 
   const { signal } = listeners;
@@ -881,7 +878,12 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
   window.addEventListener("pointercancel", onPointerCancel, { signal });
   window.addEventListener("blur", onBlur, { signal });
   window.addEventListener("keydown", onKeyDown, { capture: true, signal });
-  document.addEventListener("visibilitychange", onVisibilityChange, { signal });
+  onVisibilityChange(
+    (hidden) => {
+      if (hidden) cancel(true);
+    },
+    { signal },
+  );
 
   return {
     dispose: () => {

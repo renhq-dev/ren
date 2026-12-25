@@ -321,3 +321,70 @@ describe("subscribeArchivedThreads", () => {
     expect(peerRelease).toHaveBeenCalledOnce();
   });
 });
+
+describe("providers.subscribe renewal", () => {
+  it("renews on error and fires onRestored after offline start and reconnect snapshots", () => {
+    type EventObserver = {
+      snapshot?: () => void;
+      update?: (msg: unknown) => void;
+      error?: (err: unknown) => void;
+    };
+    const observers: EventObserver[] = [];
+    const statusListeners = new Set<(state: { status: string }) => void>();
+    const release = vi.fn(async () => {});
+    const observeEvents = vi.fn(() => ({
+      ready: Promise.resolve(),
+      subscribe: (observer: EventObserver) => {
+        observers.push(observer);
+        return vi.fn();
+      },
+      release,
+    }));
+    const daemon = {
+      isConnected: false,
+      subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
+        statusListeners.add(listener);
+        return () => statusListeners.delete(listener);
+      },
+    } as unknown as DaemonClient;
+    const client = createRenDaemonClient({
+      daemon,
+      api: {
+        config: {} as RenApi["config"],
+        agents: { ref: vi.fn() },
+        providers: {} as RenApi["providers"],
+        observeEvents,
+      } as unknown as RenApi,
+      projectsHost: {} as ProjectsHost,
+      confirmLocalThread: vi.fn(async () => {}),
+      mergeLocalOptions: vi.fn(() => ({ options: {} })),
+      upsertLocalThread: vi.fn(),
+    });
+
+    const onUpdate = vi.fn();
+    const onRestored = vi.fn();
+    const unsub = client.providers.subscribe(onUpdate, { onRestored });
+
+    expect(observeEvents).toHaveBeenCalledWith(["providers_snapshot_update"]);
+    observers[0].snapshot?.();
+    expect(onRestored).toHaveBeenCalledTimes(1);
+
+    observers[0].update?.({
+      type: "providers_snapshot_update",
+      payload: { entries: [] },
+    });
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+
+    observers[0].snapshot?.();
+    expect(onRestored).toHaveBeenCalledTimes(2);
+
+    observers[0].error?.(new Error("dropped"));
+    for (const listener of statusListeners) listener({ status: "connected" });
+    expect(observeEvents).toHaveBeenCalledTimes(2);
+    observers[1].snapshot?.();
+    expect(onRestored).toHaveBeenCalledTimes(3);
+
+    unsub();
+    expect(release).toHaveBeenCalledTimes(2);
+  });
+});

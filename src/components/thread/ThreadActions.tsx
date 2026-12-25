@@ -9,6 +9,7 @@ import {
   type JSX,
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import Archive from "lucide-solid/icons/archive";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import ChevronRight from "lucide-solid/icons/chevron-right";
@@ -99,6 +100,7 @@ const POWER_LABELS: Record<ThreadAction, string> = {
 const CONFIRM_RELOAD_LABEL = "Confirm reload (running)";
 
 export function ThreadActions(props: ThreadActionsProps) {
+  const frames = createAnimationFrames();
   const [view, setView] = createSignal<ThreadActionsView>("main");
   const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   const [interrupting, setInterrupting] = createSignal(false);
@@ -143,7 +145,7 @@ export function ThreadActions(props: ThreadActionsProps) {
   const switchView = (next: ThreadActionsView, focusTarget?: () => HTMLElement | undefined) => {
     setView(next);
     if (!focusTarget) return;
-    requestAnimationFrame(() => {
+    frames.replace(() => {
       const target = focusTarget();
       if (target?.isConnected) target.focus();
     });

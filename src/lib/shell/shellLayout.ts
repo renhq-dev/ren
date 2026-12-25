@@ -23,7 +23,13 @@ import {
   maxRightSidebarWidthForViewport,
   saveLayoutPrefs,
 } from "./layout";
-import { MOBILE_BREAKPOINT, prefersReducedMotion } from "../platform/media";
+import {
+  isCoarsePointer,
+  MOBILE_BREAKPOINT,
+  PHONE_MEDIA_QUERY,
+  prefersReducedMotion,
+  subscribeMediaQuery,
+} from "../platform/media";
 import {
   hasPopover,
   isModalOpen,
@@ -213,10 +219,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
       const toggle =
         queryHtml(chromeEl, '[data-focus-key="left-sidebar"]') ??
         queryHtml(mainEl, '[data-focus-key="left-sidebar"]');
-      const coarse =
-        typeof window !== "undefined" &&
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(pointer: coarse)").matches;
+      const coarse = isCoarsePointer();
       const allowOpener =
         Boolean(opener) &&
         !asideEl?.contains(opener) &&
@@ -540,17 +543,17 @@ export function createShellLayout(options: ShellLayoutOptions) {
     const unbindViewport = bindVisualViewport({
       instantKeyboard: () => isModalOpen() || (isMobile() && mobileLeftSidebarOpen()),
     });
-    const mq = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
-    const syncMobile = () => {
-      const mobile = mq.matches;
-      batch(() => {
-        if (mobile) stopGlides();
-        setIsMobile(mobile);
-        if (!mobile) changeMobileLeftSidebarOpen(false);
-      });
-    };
-    syncMobile();
-    mq.addEventListener("change", syncMobile);
+    const stopMobileQuery = subscribeMediaQuery(
+      PHONE_MEDIA_QUERY,
+      (mobile) => {
+        batch(() => {
+          if (mobile) stopGlides();
+          setIsMobile(mobile);
+          if (!mobile) changeMobileLeftSidebarOpen(false);
+        });
+      },
+      { immediate: true },
+    );
     const onResize = () => {
       if (window.innerWidth !== viewportWidth()) stopGlides();
       setViewportWidth(window.innerWidth);
@@ -591,7 +594,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
       activeDragCleanup?.();
       unbindViewport();
       unbindDrawerDrag?.();
-      mq.removeEventListener("change", syncMobile);
+      stopMobileQuery();
       window.removeEventListener("resize", onResize);
       window.removeEventListener("orientationchange", onResize);
       stopViewport();

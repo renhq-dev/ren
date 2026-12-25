@@ -29,12 +29,26 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function fakeClient() {
   const listeners = new Set<() => void>();
+  const restored = new Set<() => void>();
   const client = {
     providers: {
-      subscribe: (fn: () => void) => (listeners.add(fn), () => listeners.delete(fn)),
+      subscribe: (fn: () => void, options?: { onRestored?: () => void }) => {
+        listeners.add(fn);
+        if (options?.onRestored) restored.add(options.onRestored);
+        return () => {
+          listeners.delete(fn);
+          if (options?.onRestored) restored.delete(options.onRestored);
+        };
+      },
     },
   } as unknown as RenDaemonClient;
-  return { client, listeners };
+  return {
+    client,
+    listeners,
+    restore: () => {
+      for (const fn of restored) fn();
+    },
+  };
 }
 
 const daemonWithPeer = (client: RenDaemonClient) =>
@@ -214,6 +228,44 @@ describe("createHostScope", () => {
 
     setSelected(null);
     expect(peer.listeners.size).toBe(0);
+    dispose();
+  });
+
+  it("keeps remote catalog and subscription intact across brief connState drops and refreshes on restore", async () => {
+    const peer = fakeClient();
+    const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+    const { scope, dispose } = createRoot((dispose) => ({
+      scope: createHostScope({
+        daemon: fakeDaemon({
+          connState,
+          getClient: () => peer.client,
+          hostPool: fakeHostPool({ connectedChannels: () => [fakePeer("srv_gpu", peer.client)] }),
+        }),
+        hostId: () => "srv_gpu",
+        primaryCatalog: () => [],
+      }),
+      dispose,
+    }));
+
+    catalogs.pending[0]?.([entry("claude")], true);
+    await flush();
+    expect([scope.catalog(), scope.remoteCatalogLoaded(), peer.listeners.size]).toEqual([
+      [entry("claude")],
+      true,
+      1,
+    ]);
+
+    setConnState("reconnecting");
+    expect([scope.catalog(), scope.remoteCatalogLoaded(), peer.listeners.size]).toEqual([
+      [entry("claude")],
+      true,
+      1,
+    ]);
+
+    peer.restore();
+    catalogs.pending.at(-1)?.([entry("codex")], true);
+    await flush();
+    expect([scope.catalog(), scope.remoteCatalogLoaded()]).toEqual([[entry("codex")], true]);
     dispose();
   });
 });

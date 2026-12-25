@@ -12,6 +12,7 @@ import Gauge from "lucide-solid/icons/gauge";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import type { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { createFlipController, FLIP_KEY, rowLeavesScrollport } from "../../lib/motion/flip";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import {
   focusablesInScope,
   focusFirstAvailable,
@@ -63,6 +64,7 @@ interface UsageMenuViewProps extends UsageMenuProps {
 }
 
 export default function UsageMenuView(props: UsageMenuViewProps) {
+  const frames = createAnimationFrames();
   let scrollEl: HTMLDivElement | undefined;
   const [cardsEl, setCardsEl] = createSignal<HTMLDivElement>();
   let dragController: ListDragController | undefined;
@@ -221,8 +223,8 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     } else if (armed) {
       flip.commit(container);
     }
-    requestAnimationFrame(() => {
-      const ids = visibleReports().map((entry) => entry.id);
+    frames.replace(() => {
+      const ids = untrack(visibleReports).map((entry) => entry.id);
       focusMoved(scrollEl, reportId, delta, ids.indexOf(reportId), ids.length);
     });
   };

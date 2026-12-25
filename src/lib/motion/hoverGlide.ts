@@ -1,13 +1,17 @@
 import { getOwner, onCleanup } from "solid-js";
 import styles from "../../components/ui/HoverGlide.module.css";
+import {
+  ANY_HOVER_QUERY,
+  REDUCED_MOTION_QUERY,
+  subscribeMediaQuery,
+  supportsMatchMedia,
+} from "../platform/media";
 import { createSpringSlot, REST_PX, SPRING_CONTROL, type SpringPreset } from "./spring";
 
 export const HOVER_GLIDE_GRACE_MS = 120;
 export const HOVER_GLIDE_LEAVE_MS = 150;
 export const HOVER_GLIDE_SCROLL_COOLDOWN_MS = 150;
 
-const HOVER_QUERY = "(any-hover: hover)";
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 const DEFAULT_ROWS = ["button", '[role="option"]', '[role="menuitem"]']
   .map((row) => `${row}:not(:disabled):not([aria-disabled="true"])`)
   .join(", ");
@@ -85,7 +89,7 @@ export function attachHoverGlide(
   container: HTMLElement,
   options: HoverGlideOptions = {},
 ): HoverGlideHandle {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+  if (!supportsMatchMedia()) {
     return { reset() {}, stop() {} };
   }
 
@@ -94,8 +98,6 @@ export function attachHoverGlide(
   const isSelected = options.isSelected ?? ((el: HTMLElement) => el.matches(SELECTED));
   const isDanger = options.isDanger ?? ((el: HTMLElement) => el.dataset.hoverTone === "danger");
   const isSuspended = options.suspended ?? (() => false);
-  const hover = window.matchMedia(HOVER_QUERY);
-  const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
 
   const plane = document.createElement("span");
   plane.className = styles.plane;
@@ -185,7 +187,7 @@ export function attachHoverGlide(
       ],
       preset: options.preset ?? SPRING_CONTROL,
       playbackRate: options.playbackRate?.(),
-      reducedMotion: () => reducedMotion.matches,
+      reducedMotion: () => reducedMotion,
     });
   };
 
@@ -488,18 +490,36 @@ export function attachHoverGlide(
     container.removeAttribute("data-hover-glide");
   };
 
+  let canHover = false;
+  let reducedMotion = false;
+  let started = false;
   const syncEnabled = () => {
-    if (hover.matches && !reducedMotion.matches) enable();
+    if (canHover && !reducedMotion) enable();
     else disable();
   };
 
-  hover.addEventListener("change", syncEnabled);
-  reducedMotion.addEventListener("change", syncEnabled);
+  const offHover = subscribeMediaQuery(
+    ANY_HOVER_QUERY,
+    (matches) => {
+      canHover = matches;
+      if (started) syncEnabled();
+    },
+    { immediate: true },
+  );
+  const offReducedMotion = subscribeMediaQuery(
+    REDUCED_MOTION_QUERY,
+    (matches) => {
+      reducedMotion = matches;
+      if (started) syncEnabled();
+    },
+    { immediate: true },
+  );
+  started = true;
   syncEnabled();
 
   const stop = () => {
-    hover.removeEventListener("change", syncEnabled);
-    reducedMotion.removeEventListener("change", syncEnabled);
+    offHover();
+    offReducedMotion();
     disable();
   };
 

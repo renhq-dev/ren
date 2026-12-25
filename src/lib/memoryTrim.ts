@@ -2,6 +2,7 @@ import { MAX_PREVIEW_CACHE_BYTES, trimPreviewCache } from "./media/filePreview";
 import { MAX_DIFF_CACHE_BYTES, trimLocationDiffCache } from "./git/locationDiff";
 import { MARKDOWN_CACHE_MAX_BYTES, trimMarkdownCache } from "./timeline/markdown";
 import { REMOTE_IMAGE_CACHE_MAX_BYTES, trimRemoteImageCache } from "./media/remoteMedia";
+import { onVisibilityChange } from "./platform/wake";
 import { VISUAL_DOC_MAX_BYTES } from "./visuals/visualDocs";
 import { visualDocs } from "./visuals/visualStore";
 
@@ -43,25 +44,25 @@ export function createMemoryTrimCoordinator(options: MemoryTrimCoordinatorOption
     timer = null;
   };
 
-  const onVisibilityChange = () => {
-    if (!doc) return;
-    if (doc.visibilityState !== "hidden") {
-      cancel();
-      return;
-    }
-    if (timer !== null) return;
-    timer = setTimeout(() => {
-      timer = null;
-      if (doc.visibilityState === "hidden") onTrim();
-    }, delayMs);
-  };
-
-  doc?.addEventListener("visibilitychange", onVisibilityChange);
+  const stopVisibility = onVisibilityChange(
+    (hidden) => {
+      if (!hidden) {
+        cancel();
+        return;
+      }
+      if (timer !== null) return;
+      timer = setTimeout(() => {
+        timer = null;
+        if (doc?.visibilityState === "hidden") onTrim();
+      }, delayMs);
+    },
+    { document: doc },
+  );
 
   return {
     dispose() {
       cancel();
-      doc?.removeEventListener("visibilitychange", onVisibilityChange);
+      stopVisibility();
     },
     pending: () => timer !== null,
   };

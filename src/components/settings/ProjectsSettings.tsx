@@ -13,6 +13,7 @@ import {
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import FolderGit2 from "lucide-solid/icons/folder-git-2";
 import Plus from "lucide-solid/icons/plus";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import { requestArchiveConfirm } from "../../lib/threads/archiveConfirm";
 import { removeProjectSafely, worktreeDisplayName } from "../../lib/threads/archiveWarnings";
 import { createArmConfirm } from "../../lib/interaction/confirm";
@@ -111,6 +112,7 @@ interface ProjectEditorProps {
 }
 
 function ProjectEditor(props: ProjectEditorProps) {
+  const frames = createAnimationFrames();
   const host = untrack(() => props.host);
   const rootPath = untrack(() => props.row.rootPath);
   const [nameEdit, setNameEdit] = createSignal<string | null>(null);
@@ -186,7 +188,7 @@ function ProjectEditor(props: ProjectEditorProps) {
         setSavedSetup(next.saved);
         setSnapshot({ config: res.config, revision: res.revision });
       });
-      requestAnimationFrame(() => setupFade?.update());
+      frames.schedule(() => setupFade?.update());
     } catch (err) {
       if (isCurrent()) setConfigError(errorText(err));
     }
@@ -602,6 +604,7 @@ function ProjectEditor(props: ProjectEditorProps) {
 }
 
 function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
+  const frames = createAnimationFrames();
   const host = untrack(() => props.host);
   const [view, setView] = createSignal<ProjectsPage>({ kind: "list" });
   const connected = createMemo(() => props.connected);
@@ -630,7 +633,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
   };
 
   const focusRow = (projectId: string | null, fallbackId: string | null = null) =>
-    requestAnimationFrame(() => {
+    frames.replace(() => {
       if (listScrollEl) listScrollEl.scrollTop = listScrollTop;
       const row = (id: string | null) =>
         id ? listEl?.querySelector<HTMLElement>(`[data-project-row="${CSS.escape(id)}"]`) : null;

@@ -156,9 +156,13 @@ export interface RenDaemonClient extends HistoryClient {
     | "listModels"
     | "listModes"
     | "listControls"
-    | "subscribe"
     | "waitForReady"
-  >;
+  > & {
+    subscribe(
+      handler: Parameters<RenApi["providers"]["subscribe"]>[0],
+      options?: { onRestored?: () => void },
+    ): () => void;
+  };
   fetchAgent(options: { agentId: string }): Promise<{ agent: RenAgent } | null>;
   cancelAgent(threadId: string): Promise<void>;
   respondToPermission(
@@ -249,6 +253,7 @@ export interface ManagedSub {
 interface SubscriptionLifecycle {
   onRestored?: (() => void) | undefined;
   onFailed?: (() => void) | undefined;
+  restoreOnInitialConnect?: boolean | undefined;
 }
 
 interface HostSubscriptionLifecycle {
@@ -285,10 +290,16 @@ function subscribeRenewedEvent(
   api: RenApi,
   event: EventSubscriptionName,
   onUpdate: EventMessageHandler,
-  { onRestored, onFailed }: SubscriptionLifecycle,
+  { onRestored, onFailed, restoreOnInitialConnect = false }: SubscriptionLifecycle,
 ): { ready: Promise<unknown>; release: () => void } {
   let ready: Promise<unknown> = Promise.resolve();
-  const release = subscribeWithRenewal(daemon, (lost, renewed) => {
+  let disconnectedBeforeEstablish = restoreOnInitialConnect && !daemon.isConnected;
+  const offStatus = restoreOnInitialConnect
+    ? daemon.subscribeConnectionStatus(({ status }) => {
+        if (status !== "connected") disconnectedBeforeEstablish = true;
+      })
+    : null;
+  const releaseRenewal = subscribeWithRenewal(daemon, (lost, renewed) => {
     let established = renewed;
     const sub = subscribeScopedEvent(
       api,
@@ -299,14 +310,21 @@ function subscribeRenewedEvent(
         onFailed?.();
       },
       () => {
-        if (established) onRestored?.();
+        if (established || disconnectedBeforeEstablish) onRestored?.();
         established = true;
+        disconnectedBeforeEstablish = false;
       },
     );
     if (!renewed) ready = sub.ready;
     return sub.release;
   });
-  return { ready, release };
+  return {
+    ready,
+    release: () => {
+      offStatus?.();
+      releaseRenewal();
+    },
+  };
 }
 
 function isOptionalNullableNumber(value: unknown): boolean {
@@ -464,7 +482,16 @@ export function createRenDaemonClient({
       listModels: (...args) => api.providers.listModels(...args),
       listModes: (...args) => api.providers.listModes(...args),
       listControls: (...args) => api.providers.listControls(...args),
-      subscribe: (...args) => api.providers.subscribe(...args),
+      subscribe: (handler, options) =>
+        subscribeRenewedEvent(
+          daemon,
+          api,
+          "providers_snapshot_update",
+          (message) => {
+            if (message.type === "providers_snapshot_update") handler(message.payload);
+          },
+          { onRestored: options?.onRestored, restoreOnInitialConnect: true },
+        ).release,
       waitForReady: (...args) => api.providers.waitForReady(...args),
     },
     respondToPermission: async (threadId, requestId, response) => {

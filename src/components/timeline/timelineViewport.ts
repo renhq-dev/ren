@@ -189,9 +189,6 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
     bound = binding;
     onMount(() => {
       const scrollEl = options.scrollEl();
-      const onVisibility = () => {
-        if (!binding.creating() && document.visibilityState === "visible") session.resync();
-      };
       const onMediaLoad = (e: Event) => {
         const target = e.target as HTMLElement | null;
         if ((e.type === VISUAL_LOAD_EVENT || target?.tagName === "IMG") && session.ready()) {
@@ -201,14 +198,12 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
       };
       scrollEl.addEventListener("load", onMediaLoad, true);
       scrollEl.addEventListener(VISUAL_LOAD_EVENT, onMediaLoad);
-      document.addEventListener("visibilitychange", onVisibility);
 
       onCleanup(() => {
         threadArrival.cancel();
         session.dispose();
         scrollEl.removeEventListener("load", onMediaLoad, true);
         scrollEl.removeEventListener(VISUAL_LOAD_EVENT, onMediaLoad);
-        document.removeEventListener("visibilitychange", onVisibility);
         anchor.dispose();
       });
     });

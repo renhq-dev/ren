@@ -2,6 +2,7 @@ import { children, createEffect, createSignal, Index, on, Show, type JSX } from 
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import X from "lucide-solid/icons/x";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
+import { scheduleAnimationFrame } from "../../lib/platform/clock";
 import { revealScrollLeft } from "../../lib/interaction/tabs";
 import { BaseButton } from "./BaseButton";
 import { Button } from "./Button";
@@ -65,7 +66,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
   const drilled = () => (props.trail?.length ?? 0) > 0;
   const tabs = () => (drilled() ? undefined : props.tabs);
 
-  createEffect(on([() => props.tab, drilled], () => requestAnimationFrame(revealTab)));
+  createEffect(on([() => props.tab, drilled], () => scheduleAnimationFrame(revealTab)));
 
   const twoLine = () => subtitle.toArray().length > 0;
   const truncates = () => props.size === "sm" || twoLine();

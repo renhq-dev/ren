@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { recoverOnWake } from "../daemon/wakeRecovery";
 import type { DaemonConnState } from "../daemon/daemon";
-import { createWakeSource, IDLE_FOCUS_MS, NATIVE_WAKE_EVENT } from "./wake";
+import { createWakeSource, IDLE_FOCUS_MS, NATIVE_WAKE_EVENT, onVisibilityChange } from "./wake";
 
 function setup() {
   let at = 1_000_000;
@@ -143,5 +143,32 @@ describe("recoverOnWake", () => {
     t.emitNative("network");
     expect(daemon.connect).toHaveBeenCalledTimes(2);
     stop();
+  });
+});
+
+describe("onVisibilityChange", () => {
+  it("reports hidden state changes and respects unsubscribe and AbortSignal", () => {
+    const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    const seen: boolean[] = [];
+    const controller = new AbortController();
+    const stopA = onVisibilityChange((hidden) => seen.push(hidden), { document: doc as Document });
+    onVisibilityChange((hidden) => seen.push(hidden), {
+      document: doc as Document,
+      signal: controller.signal,
+    });
+
+    doc.visibilityState = "hidden";
+    doc.dispatchEvent(new Event("visibilitychange"));
+    expect(seen).toEqual([true, true]);
+
+    controller.abort();
+    doc.visibilityState = "visible";
+    doc.dispatchEvent(new Event("visibilitychange"));
+    expect(seen).toEqual([true, true, false]);
+
+    stopA();
+    doc.visibilityState = "hidden";
+    doc.dispatchEvent(new Event("visibilitychange"));
+    expect(seen).toEqual([true, true, false]);
   });
 });

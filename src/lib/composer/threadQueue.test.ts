@@ -110,7 +110,7 @@ describe("createThreadQueue", () => {
     await queue.withdraw("s2");
     setConnState("reconnecting");
     expect([listeners.size, ids(), queue.queuedSwitch()]).toEqual([
-      0,
+      1,
       ["s1"],
       { provider: "codex", modeId: "auto" },
     ]);
@@ -271,5 +271,76 @@ describe("createThreadQueue", () => {
       ),
     ).toEqual(["text:0", "file:u1", "file:u1:1"]);
     expect(keyQueueAttachments(undefined)).toEqual([]);
+  });
+
+  it("keeps the queue subscription open across brief reconnects and renews on error via subscribeWithRenewal", () => {
+    const statusListeners = new Set<(state: { status: string }) => void>();
+    const activeSubs: Array<{
+      push: (items: RenAgentQueueItem[]) => void;
+      fail: (err: unknown) => void;
+      closed: boolean;
+    }> = [];
+    const client = {
+      admin: {
+        subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
+          statusListeners.add(listener);
+          return () => statusListeners.delete(listener);
+        },
+      },
+      agents: {
+        ref: () => ({
+          queue: {
+            promote: vi.fn(),
+            withdraw: vi.fn(),
+            subscribe: (
+              listener: (s: { items: RenAgentQueueItem[] }) => void,
+              options?: { onError?: (err: unknown) => void },
+            ) => {
+              const entry = {
+                push: (items: RenAgentQueueItem[]) => listener({ items }),
+                fail: (err: unknown) => options?.onError?.(err),
+                closed: false,
+              };
+              activeSubs.push(entry);
+              return () => {
+                entry.closed = true;
+              };
+            },
+          },
+        }),
+      },
+    } as unknown as RenDaemonClient;
+
+    const result = createRoot((d) => {
+      dispose = d;
+      const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+      const optimistic = createOptimisticStore();
+      const queue = createThreadQueue({
+        client: () => client,
+        clientEpoch: () => 1,
+        connState,
+        threadId: () => "a",
+        optimistic,
+        running: () => false,
+        onEdit: vi.fn(),
+        onError: vi.fn(),
+        onEngage: vi.fn(),
+      });
+      return { queue, optimistic, setConnState };
+    });
+
+    activeSubs[0].push([item("m1")]);
+    expect(result.queue.items().map((it) => it.id)).toEqual(["m1"]);
+
+    result.setConnState("reconnecting");
+    expect([activeSubs.length, activeSubs[0].closed]).toEqual([1, false]);
+    expect(result.queue.items().map((it) => it.id)).toEqual(["m1"]);
+
+    activeSubs[0].fail(new Error("dropped"));
+    for (const listener of statusListeners) listener({ status: "connected" });
+    expect([activeSubs.length, activeSubs[0].closed]).toEqual([2, true]);
+    activeSubs[1].push([item("m1"), item("m2")]);
+    expect(result.queue.items().map((it) => it.id)).toEqual(["m1", "m2"]);
+    result.optimistic.dispose();
   });
 });

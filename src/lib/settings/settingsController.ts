@@ -7,6 +7,7 @@ import {
   getOwner,
   onCleanup,
   runWithOwner,
+  untrack,
 } from "solid-js";
 import type { RenWorkspace } from "@ren/client";
 import type { SchedulesSettingsData } from "../../components/settings/schedules/SchedulesSettings";
@@ -32,7 +33,7 @@ import type { SidebarStore } from "../sidebar/sidebarStore";
 
 type DaemonStore = ReturnType<typeof createDaemonStore>;
 
-export function createHarnessCatalogSync(daemon: Pick<DaemonStore, "getClient" | "connState">) {
+export function createHarnessCatalogSync(daemon: Pick<DaemonStore, "getClient">) {
   const [catalog, setCatalog] = createSignal(primaryHarnessCatalog.getCached());
   const [loaded, setLoaded] = createSignal(false);
   const [ready, setReady] = createSignal<HarnessCatalogEntry[]>([]);
@@ -58,19 +59,25 @@ export function createHarnessCatalogSync(daemon: Pick<DaemonStore, "getClient" |
 
   createEffect(() => {
     const client = daemon.getClient();
-    if (!client || daemon.connState() !== "connected") return;
+    if (!client) return;
     let cancelled = false;
     const isCurrent = () => !cancelled;
     current = { client, isCurrent };
     const syncCatalog = () => load(client, isCurrent);
+    const waitForReady = () => {
+      void client.providers
+        .waitForReady()
+        .then(syncCatalog)
+        .catch(() => {});
+    };
     syncCatalog();
-    const unsub = client.providers.subscribe(() => {
-      syncCatalog();
+    const unsub = client.providers.subscribe(syncCatalog, {
+      onRestored: () => {
+        syncCatalog();
+        if (!untrack(loaded)) waitForReady();
+      },
     });
-    void client.providers
-      .waitForReady()
-      .then(syncCatalog)
-      .catch(() => {});
+    waitForReady();
     onCleanup(() => {
       cancelled = true;
       current = null;

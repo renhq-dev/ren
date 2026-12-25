@@ -13,6 +13,7 @@ import GripVertical from "lucide-solid/icons/grip-vertical";
 import Plus from "lucide-solid/icons/plus";
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import { resolveHarnessIdentity } from "../../lib/harnesses/harnessAccounts";
 import { createFlipController, FLIP_KEY, rowLeavesScrollport } from "../../lib/motion/flip";
 import type { HoverGlideHandle } from "../../lib/motion/hoverGlide";
@@ -63,6 +64,7 @@ interface ProfileListProps {
 }
 
 export function ProfileList(props: ProfileListProps) {
+  const frames = createAnimationFrames();
   let listEl: HTMLDivElement | undefined;
   let listWrapEl: HTMLDivElement | undefined;
   const [itemsEl, setItemsEl] = createSignal<HTMLDivElement>();
@@ -210,10 +212,11 @@ export function ProfileList(props: ProfileListProps) {
       return;
     }
     const nextIdx = updated.findIndex((p) => p.id === profileId);
-    requestAnimationFrame(() => {
-      if (nextIdx === -1 || !editingList()) return;
+    const onFocusFallback = props.onFocusFallback;
+    frames.replace(() => {
+      if (nextIdx === -1 || !untrack(editingList)) return;
       if (!focusMoved(listEl, profileId, delta, nextIdx, updated.length)) {
-        props.onFocusFallback(profileId);
+        onFocusFallback(profileId);
       }
     });
   };

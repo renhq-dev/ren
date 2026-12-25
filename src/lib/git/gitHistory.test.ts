@@ -1,5 +1,6 @@
 import { batch, createEffect, createRoot, createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
+import type { DaemonConnState } from "../daemon/daemon";
 import {
   baseName,
   createCheckoutStatusStore,
@@ -394,6 +395,75 @@ describe("createCheckoutStatusStore & scrollRowIntoView", () => {
       });
       await flush();
       expect(getCheckoutStatus.mock.calls.length).toBe(4);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("keeps cached checkout status across brief reconnects, avoids poisoning cache on offline failure, and refreshes on restore", async () => {
+    let baseRef = "refs/remotes/origin/main";
+    let pending: { reject: (err: Error) => void } | null = null;
+    const getCheckoutStatus = vi.fn((cwd: string) => {
+      if (cwd === "/repo/offline") {
+        return new Promise<Awaited<ReturnType<GitHistoryClient["getCheckoutStatus"]>>>(
+          (_resolve, reject) => {
+            pending = { reject };
+          },
+        );
+      }
+      return Promise.resolve({
+        cwd,
+        isGit: true,
+        currentBranch: "one",
+        baseRef,
+      } as Awaited<ReturnType<GitHistoryClient["getCheckoutStatus"]>>);
+    });
+    const { store, setConn, setCwd, dispose } = createRoot((dispose) => {
+      const [conn, setConn] = createSignal<DaemonConnState>("connected");
+      const [cwd, setCwd] = createSignal<string | null>("/repo/a");
+      return {
+        store: createCheckoutStatusStore({
+          client: () => ({ getCheckoutStatus }),
+          clientEpoch: () => 1,
+          connState: conn,
+          cwd,
+          branch: () => "one",
+          enabled: () => true,
+        }),
+        setConn,
+        setCwd,
+        dispose,
+      };
+    });
+    try {
+      await flush();
+      expect([store.resolved(), store.status()?.baseRef]).toEqual([
+        true,
+        "refs/remotes/origin/main",
+      ]);
+
+      setConn("reconnecting");
+      expect([store.resolved(), store.status()?.baseRef]).toEqual([
+        true,
+        "refs/remotes/origin/main",
+      ]);
+      expect(getCheckoutStatus).toHaveBeenCalledTimes(1);
+
+      baseRef = "refs/remotes/origin/next";
+      setConn("connected");
+      await flush();
+      expect([store.resolved(), store.status()?.baseRef]).toEqual([
+        true,
+        "refs/remotes/origin/next",
+      ]);
+      expect(getCheckoutStatus).toHaveBeenCalledTimes(2);
+
+      setCwd("/repo/offline");
+      expect(store.resolved()).toBe(false);
+      setConn("reconnecting");
+      pending!.reject(new Error("socket dropped"));
+      await flush();
+      expect(store.resolved()).toBe(false);
     } finally {
       dispose();
     }

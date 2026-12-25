@@ -1,5 +1,6 @@
 import { createMemo, onMount, Show, type Accessor } from "solid-js";
 import { isCoarsePointer } from "../../lib/platform/media";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import type { ArmConfirm } from "../../lib/interaction/confirm";
 import { permissionsFieldOptions, reasoningFieldOptions } from "../../lib/harnesses/harnessFields";
 import { Keyed } from "../../lib/keyed";
@@ -49,6 +50,7 @@ interface ProfileEditorProps {
 }
 
 export function ProfileEditor(props: ProfileEditorProps) {
+  const frames = createAnimationFrames();
   const trail = useDialogTrail();
   const draft = () => props.draft();
   let nameInputEl: HTMLInputElement | undefined;
@@ -84,7 +86,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
   };
 
   onMount(() => {
-    requestAnimationFrame(() => {
+    frames.schedule(() => {
       if (isCoarsePointer()) trail?.backEl()?.focus({ preventScroll: true });
       else nameInputEl?.focus({ preventScroll: true });
     });

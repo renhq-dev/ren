@@ -1,4 +1,4 @@
-import { batch, createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, on, untrack } from "solid-js";
 import type { RenAgentCommandsResult } from "@ren/client";
 import type { TextRange } from "./mentions";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
@@ -369,6 +369,8 @@ export function createSkills(input: {
   const pending = new Set<string>();
   let dismissed = false;
 
+  const [reconnectAttempt, setReconnectAttempt] = createSignal(0);
+  const connected = createMemo(() => input.connState() === "connected");
   const key = createMemo(() => {
     const source = input.source();
     return source && sourceKey(source);
@@ -379,10 +381,21 @@ export function createSkills(input: {
   });
   const active = createMemo(() => trigger() !== null);
 
+  createEffect(
+    on(
+      connected,
+      (isConnected) => {
+        if (isConnected) setReconnectAttempt((n) => n + 1);
+      },
+      { defer: true },
+    ),
+  );
+
   createEffect(() => {
     const client = input.client();
     const currentKey = key();
-    if (!active() || !client || !currentKey || input.connState() !== "connected") return;
+    void reconnectAttempt();
+    if (!active() || !client || !currentKey || !untrack(connected)) return;
     const source = untrack(input.source);
     const isFresh = Date.now() - (fetchedAt.get(currentKey) ?? -Infinity) < REFRESH_AFTER_MS;
     if (!source || isFresh || pending.has(currentKey)) return;
@@ -394,7 +407,7 @@ export function createSkills(input: {
         if (loaded.length > 0) fetchedAt.set(currentKey, Date.now());
         show(loaded);
       } catch {
-        show([]);
+        if (untrack(connected)) show([]);
       } finally {
         pending.delete(currentKey);
       }

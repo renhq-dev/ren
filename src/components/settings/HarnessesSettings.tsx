@@ -9,6 +9,7 @@ import {
   Switch,
   untrack,
 } from "solid-js";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import Copy from "lucide-solid/icons/copy";
 import ExternalLink from "lucide-solid/icons/external-link";
@@ -176,6 +177,7 @@ interface HarnessDetailProps {
 }
 
 function HarnessDetail(props: HarnessDetailProps) {
+  const frames = createAnimationFrames();
   const harnessId = () => props.harness.provider;
   const detail = () => props.store.details().get(harnessId());
   const phase = () => props.store.phases().get(harnessId());
@@ -242,7 +244,7 @@ function HarnessDetail(props: HarnessDetailProps) {
 
   const closeAddAccount = () => {
     setAddingAccount(false);
-    requestAnimationFrame(() => {
+    frames.replace(() => {
       const row = viewEl?.querySelector<HTMLElement>("[data-add-account]");
       row?.focus({ preventScroll: true });
       if (row && typeof row.scrollIntoView === "function") {
@@ -547,6 +549,7 @@ type HarnessesPage =
   | { kind: "harness"; harnessId: string; fromAdd?: boolean };
 
 function HarnessesView(props: HarnessesViewProps) {
+  const frames = createAnimationFrames();
   const store = untrack(() => props.store);
   const initialEntry = untrack(() => props.entryPage);
   const [page, setPage] = createSignal<HarnessesPage>(
@@ -600,7 +603,7 @@ function HarnessesView(props: HarnessesViewProps) {
     store.loadError() ? `Couldn't load harnesses. ${store.loadError()}` : store.checkError();
 
   const focusInView = (selector: string, reveal = false) =>
-    requestAnimationFrame(() => {
+    frames.replace(() => {
       const target = viewEl?.querySelector<HTMLElement>(selector);
       target?.focus({ preventScroll: true });
       if (reveal && target && typeof target.scrollIntoView === "function") {

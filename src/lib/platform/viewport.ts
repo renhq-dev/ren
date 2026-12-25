@@ -1,6 +1,13 @@
 import { createSignal } from "solid-js";
 import { createKeyboardFlight, readFlightEasing } from "./keyboardFlight";
-import { isCoarsePointer, MOBILE_BREAKPOINT, prefersReducedMotion } from "./media";
+import {
+  isCoarsePointer,
+  PHONE_MEDIA_QUERY,
+  prefersReducedMotion,
+  subscribeMediaQuery,
+  supportsMatchMedia,
+  type MediaQueryHost,
+} from "./media";
 import { onSurfaceChange, type Surface } from "../surface";
 
 interface VisualViewportInput {
@@ -225,7 +232,6 @@ const PHONE_THEME_COLOR = "#151a20";
 const PHONE_SHEET_THEME_COLOR = "#0b0d10";
 const WIDE_THEME_COLOR = "#0d1116";
 const AMOLED_THEME_COLOR = "#000000";
-const PHONE_QUERY = `(max-width: ${MOBILE_BREAKPOINT - 1}px)`;
 
 function parseHexRgb(hex: string): [number, number, number] {
   const value = Number.parseInt(hex.slice(1), 16);
@@ -300,35 +306,42 @@ export function registerSheetThemeColor(): {
   };
 }
 
-type ThemeColorQuery = Pick<MediaQueryList, "matches" | "addEventListener" | "removeEventListener">;
-
 export function bindThemeColor(
   doc: {
     querySelector: (selector: string) => Element | null;
     documentElement?: { dataset?: { surface?: string } };
   },
-  win: { matchMedia?: (query: string) => ThemeColorQuery },
+  win: MediaQueryHost,
 ): () => void {
   const meta = doc.querySelector('meta[name="theme-color"]');
-  if (!meta || typeof win.matchMedia !== "function") return () => {};
-  const mq = win.matchMedia(PHONE_QUERY);
+  if (!meta || !supportsMatchMedia(win)) return () => {};
+  let isPhone = false;
   let last: string | null = null;
+  let ready = false;
   const sync = () => {
     const activeSurface: Surface =
       doc.documentElement?.dataset?.surface === "amoled" ? "amoled" : "slate";
-    const next = resolveThemeColor(mq.matches, activeSheetScrimProgress(), activeSurface);
+    const next = resolveThemeColor(isPhone, activeSheetScrimProgress(), activeSurface);
     if (next === last) return;
     last = next;
     meta.setAttribute("content", next);
   };
+  const offPhone = subscribeMediaQuery(
+    PHONE_MEDIA_QUERY,
+    (matches) => {
+      isPhone = matches;
+      if (ready) sync();
+    },
+    { host: win, immediate: true },
+  );
   themeColorSyncs.add(sync);
   const offSurface = onSurfaceChange(sync);
+  ready = true;
   sync();
-  mq.addEventListener("change", sync);
   return () => {
     themeColorSyncs.delete(sync);
     offSurface();
-    mq.removeEventListener("change", sync);
+    offPhone();
   };
 }
 

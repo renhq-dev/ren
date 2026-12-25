@@ -1,4 +1,5 @@
 import { LOCAL_MEDIA_PATHNAMES } from "../platform/edgeContract";
+import { isCoarsePointer } from "../platform/media";
 import { hasNativeMediaSave, saveNativeMedia } from "../platform/platform";
 
 export type MediaKind = "image" | "video";
@@ -182,7 +183,7 @@ export async function blobToBase64(blob: Blob): Promise<string> {
 function prefersShareSheet(): boolean {
   if (typeof window === "undefined" || !window.isSecureContext) return false;
   if (typeof navigator === "undefined" || typeof navigator.share !== "function") return false;
-  return typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  return isCoarsePointer();
 }
 
 function downloadBlob(blob: Blob, filename: string): void {

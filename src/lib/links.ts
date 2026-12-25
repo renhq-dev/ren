@@ -1,6 +1,7 @@
 import type { LocalFileRef } from "./media/filePreview";
 import { callEdgeRoute } from "./platform/edgeClient";
 import { localVideoUrl } from "./platform/edgeContract";
+import { isStandaloneDisplay } from "./platform/media";
 import { nativeShell } from "./platform/platform";
 
 export function isAppleTouchDevice(
@@ -17,11 +18,7 @@ function isAppleStandalonePwa(): boolean {
   if (typeof window === "undefined" || typeof navigator === "undefined") return false;
   if (!isAppleTouchDevice()) return false;
   const nav = navigator as Navigator & { standalone?: boolean };
-  return (
-    nav.standalone === true ||
-    (typeof window.matchMedia === "function" &&
-      window.matchMedia("(display-mode: standalone)").matches)
-  );
+  return nav.standalone === true || isStandaloneDisplay();
 }
 
 function normalizeExternalUrl(raw: string): string | null {

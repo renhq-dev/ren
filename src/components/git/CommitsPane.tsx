@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 import CloudUpload from "lucide-solid/icons/cloud-upload";
 import { createCopyFeedback } from "../../lib/copyFeedback";
+import { createAnimationFrames, scheduleAnimationFrame } from "../../lib/platform/clock";
 import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
 import {
   ancestorKeysForOrdered,
@@ -73,6 +74,7 @@ const commitFileTag = (file: CommitFile) =>
     : null;
 
 export function createCommitsState(props: GitViewProps) {
+  const frames = createAnimationFrames();
   const active = () => props.view.tab === "commits";
   const groups = createMemo(() => groupCommits(props.history.commits() ?? []));
   const selection = createMemo(() =>
@@ -150,8 +152,8 @@ export function createCommitsState(props: GitViewProps) {
   );
 
   const focusStage = () =>
-    requestAnimationFrame(() => {
-      const stage = stageEl();
+    frames.replace(() => {
+      const stage = untrack(stageEl);
       const target =
         stage?.querySelector<HTMLElement>(
           '[role="listbox"]:not([hidden] *) [role="option"][tabindex="0"], [role="tree"]:not([hidden] *) [role="treeitem"][tabindex="0"]',
@@ -363,7 +365,7 @@ export function CommitsHeader(props: CommitsPaneProps) {
       drilled,
       (next) => {
         if (!next) return;
-        requestAnimationFrame(() =>
+        scheduleAnimationFrame(() =>
           headerEl?.querySelector<HTMLElement>("[data-crumb-back]")?.focus({ preventScroll: true }),
         );
       },

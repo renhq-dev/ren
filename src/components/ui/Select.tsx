@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import { isCoarsePointer } from "../../lib/platform/media";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import {
   blockRepeatedEnter,
@@ -76,6 +77,7 @@ const FADE = 24;
 const placeSelect = createModelFieldPlacer({ maxHeight: 320, minBelow: 200 });
 
 export function Select<O extends SelectOption>(props: SelectProps<O>) {
+  const frames = createAnimationFrames();
   const uid = createUniqueId();
   const listId = `select-${uid}`;
   const optionId = (index: number) => `${listId}-${index}`;
@@ -375,7 +377,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                   inputRef={(el) => {
                     searchEl = el;
                     if (openedByKeyboard() || !isCoarsePointer()) {
-                      requestAnimationFrame(() => {
+                      frames.schedule(() => {
                         if (!searchEl) return;
                         searchEl.focus({ preventScroll: true });
                         const end = searchEl.value.length;
@@ -406,7 +408,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                   rows: `.${rows.row}:not([aria-disabled="true"])`,
                   cursor: '[data-active="true"]',
                 });
-                requestAnimationFrame(() => {
+                frames.schedule(() => {
                   if (active() >= 0) reveal(active(), true);
                 });
               }}

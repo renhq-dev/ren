@@ -1,7 +1,8 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 import { createAction } from "../../lib/actionStatus";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { formatBytes } from "../../lib/composer/queue";
+import { createTimeouts } from "../../lib/platform/clock";
 import { nativeShell } from "../../lib/platform/platform";
 import { useCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { diagnosticsFileName } from "../../lib/settings/systemAdmin";
@@ -32,13 +33,25 @@ export function HostDiagnosticsView(props: HostDiagnosticsViewProps) {
     setCopyFailed(!copied);
     return copied;
   });
+  const pendingUrls = new Set<string>();
+  const timers = createTimeouts();
+  const revokeUrl = (url: string) => {
+    if (!pendingUrls.delete(url)) return;
+    URL.revokeObjectURL(url);
+  };
+  onCleanup(() => {
+    timers.cancel();
+    for (const url of pendingUrls) URL.revokeObjectURL(url);
+    pendingUrls.clear();
+  });
   const download = () => {
     const url = URL.createObjectURL(new Blob([props.text], { type: "text/plain" }));
+    pendingUrls.add(url);
     const link = document.createElement("a");
     link.href = url;
     link.download = diagnosticsFileName(new Date());
     link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    timers.schedule(() => revokeUrl(url), 1000);
   };
 
   useCloseGuard(

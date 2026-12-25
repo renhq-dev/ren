@@ -1,6 +1,5 @@
 import { createEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DaemonConnState } from "../daemon/daemon";
 import {
   cleanSetupLog,
   createWorktreeSetupStore,
@@ -92,7 +91,9 @@ describe("observeWorktreeSetup", () => {
     let observer: {
       snapshot: (res: unknown) => void;
       update: (msg: unknown) => void;
+      error?: (err: unknown) => void;
     } | null = null;
+    const statusListeners = new Set<(state: { status: string }) => void>();
     const release = vi.fn(async () => {});
     const observe = vi.fn(() => ({
       subscribe: (next: typeof observer) => {
@@ -103,15 +104,22 @@ describe("observeWorktreeSetup", () => {
       },
       release,
     }));
+    const subscribeConnectionStatus = vi.fn((listener: (state: { status: string }) => void) => {
+      statusListeners.add(listener);
+      return () => statusListeners.delete(listener);
+    });
     return {
-      daemon: { observeWorkspaceSetup: observe } as unknown as Daemon,
+      daemon: { observeWorkspaceSetup: observe, subscribeConnectionStatus } as unknown as Daemon,
       observe,
       release,
       send: () => observer,
+      emitStatus: (status: string) => {
+        for (const listener of statusListeners) listener({ status });
+      },
     };
   };
 
-  it("follows the snapshot with live progress for the same worktree only", () => {
+  it("follows the snapshot with live progress for the same worktree only and renews after error without clearing state", () => {
     const fake = fakeDaemon();
     const seen: (Status | undefined)[] = [];
     const stop = observeWorktreeSetup(fake.daemon, "w1", (s) => seen.push(s?.status));
@@ -126,8 +134,16 @@ describe("observeWorktreeSetup", () => {
     progress("w1", "completed");
     expect(seen).toEqual([undefined, "running", "completed"]);
     expect(fake.observe).toHaveBeenCalledWith("w1");
+
+    fake.send()!.error?.(new Error("dropped"));
+    expect(seen).toEqual([undefined, "running", "completed"]);
+    fake.emitStatus("connected");
+    expect(fake.observe).toHaveBeenCalledTimes(2);
+    fake.send()!.snapshot({ snapshot: snap("failed") });
+    expect(seen).toEqual([undefined, "running", "completed", "failed"]);
+
     stop();
-    expect(fake.release).toHaveBeenCalledTimes(1);
+    expect(fake.release).toHaveBeenCalledTimes(2);
     expect(fake.send()).toBeNull();
   });
 });
@@ -136,7 +152,7 @@ describe("createWorktreeSetupStore", () => {
   const setup = () =>
     createRoot((dispose) => {
       const [workspaceId, setWorkspaceId] = createSignal<string | null>("w1");
-      const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+      const [epoch, setEpoch] = createSignal(1);
       const observers = new Map<string, (s: WorktreeSetupSnapshot | null) => void>();
       const runs: { resolve: () => void; reject: (err: Error) => void }[] = [];
       const client = {
@@ -149,11 +165,10 @@ describe("createWorktreeSetupStore", () => {
       };
       const store = createWorktreeSetupStore({
         client: () => client,
-        clientEpoch: () => 1,
-        connState,
+        clientEpoch: epoch,
         worktreeId: workspaceId,
       });
-      return { store, observers, runs, setWorkspaceId, setConnState, dispose };
+      return { store, observers, runs, setWorkspaceId, setEpoch, dispose };
     });
   let ctx: ReturnType<typeof setup>;
   beforeEach(() => {
@@ -171,8 +186,6 @@ describe("createWorktreeSetupStore", () => {
     expect(ctx.store.banner()).toBeNull();
     expect(ctx.store.expanded()).toBe(false);
     expect([...ctx.observers.keys()]).toEqual(["w2"]);
-    ctx.setConnState("reconnecting");
-    expect(ctx.observers.size).toBe(0);
   });
 
   it("keeps a dismissed failure hidden until setup runs again", () => {

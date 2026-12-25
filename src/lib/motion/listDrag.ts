@@ -3,6 +3,7 @@ import { suppressGhostClick } from "./gestures";
 import { createSpringSlot, REST_PX, SPRING_UI, VelocityTracker } from "./spring";
 import { prefersReducedMotion } from "../platform/media";
 import { haptic } from "../platform/platform";
+import { onVisibilityChange } from "../platform/wake";
 
 export const MOUSE_DRAG_THRESHOLD_PX = 6;
 export const AUTO_SCROLL_EDGE_PX = 40;
@@ -657,10 +658,6 @@ export function createListDragController(options: ListDragOptions): ListDragCont
     }
   };
 
-  const onVisibilityChange = () => {
-    if (document.hidden) cancel(true);
-  };
-
   const onBlur = () => cancel(true);
 
   const { signal } = listeners;
@@ -672,7 +669,12 @@ export function createListDragController(options: ListDragOptions): ListDragCont
   window.addEventListener("pointercancel", onPointerCancel, { signal });
   window.addEventListener("blur", onBlur, { signal });
   window.addEventListener("keydown", onKeyDown, { capture: true, signal });
-  document.addEventListener("visibilitychange", onVisibilityChange, { signal });
+  onVisibilityChange(
+    (hidden) => {
+      if (hidden) cancel(true);
+    },
+    { signal },
+  );
 
   return {
     dispose: () => {

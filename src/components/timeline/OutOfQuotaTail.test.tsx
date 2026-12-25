@@ -108,7 +108,6 @@ function mountAgy(
       createAntigravityKeyStore({
         client: () => keyHost,
         connected: () => true,
-        document: undefined,
         listThreads: async () => threads(),
         threads,
         reports: () => options.reports ?? [],
@@ -267,7 +266,6 @@ describe("out-of-quota tail (personal Claude)", () => {
         createAntigravityKeyStore({
           client: () => null,
           connected: () => true,
-          document: undefined,
           listThreads: async () => threads(),
           threads,
           reports: () => [],
@@ -285,7 +283,6 @@ describe("out-of-quota tail (personal Claude)", () => {
         createClaudeKeyStore({
           client: () => keyHost,
           connected: () => true,
-          document: undefined,
           listThreads: async () => threads(),
           threads,
           reports: () => [],

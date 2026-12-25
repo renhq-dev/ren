@@ -14,6 +14,7 @@ import type { LightboxGallery } from "../../lib/media/lightboxGallery";
 import { createPreviewNavigation, type PreviewNavigation } from "../../lib/media/previewNavigation";
 import { preloadSoon } from "../../lib/idle";
 import { fileBaseName, formatLineRange, isMacDesktop } from "../../lib/links";
+import { scheduleAnimationFrame } from "../../lib/platform/clock";
 import { haptic } from "../../lib/platform/platform";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { Button } from "../ui/Button";
@@ -87,7 +88,7 @@ function FilePreviewHeader(props: FilePreviewHeaderProps) {
       depth,
       (next, prev) => {
         if (next <= (prev ?? 0)) return;
-        requestAnimationFrame(() =>
+        scheduleAnimationFrame(() =>
           headerEl?.querySelector<HTMLElement>("[data-crumb-back]")?.focus({ preventScroll: true }),
         );
       },

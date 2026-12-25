@@ -9,7 +9,8 @@ import {
   type Accessor,
 } from "solid-js";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
-import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import type { RenDaemonClient } from "../daemon/daemon";
+import { subscribeWithRenewal } from "../daemon/subscriptionRenewal";
 import { errorText } from "../errorText";
 
 type SetupObservation = ReturnType<DaemonClient["observeWorkspaceSetup"]>;
@@ -29,23 +30,25 @@ interface WorktreeSetupBannerState {
 export const FINISHED_LINGER_MS = 6000;
 
 export function observeWorktreeSetup(
-  daemon: Pick<DaemonClient, "observeWorkspaceSetup">,
+  daemon: Pick<DaemonClient, "observeWorkspaceSetup" | "subscribeConnectionStatus">,
   worktreeId: string,
   onSnapshot: (snapshot: WorktreeSetupSnapshot | null) => void,
 ): () => void {
-  const sub = daemon.observeWorkspaceSetup(worktreeId);
-  const off = sub.subscribe({
-    snapshot: (res) => onSnapshot(res.snapshot),
-    update: (msg) => {
-      if (msg.type !== "workspace_setup_progress") return;
-      if (msg.payload.workspaceId === worktreeId) onSnapshot(msg.payload);
-    },
-    error: () => onSnapshot(null),
+  return subscribeWithRenewal(daemon, (lost) => {
+    const sub = daemon.observeWorkspaceSetup(worktreeId);
+    const off = sub.subscribe({
+      snapshot: (res) => onSnapshot(res.snapshot),
+      update: (msg) => {
+        if (msg.type !== "workspace_setup_progress") return;
+        if (msg.payload.workspaceId === worktreeId) onSnapshot(msg.payload);
+      },
+      error: () => lost(),
+    });
+    return () => {
+      off();
+      void sub.release().catch(() => {});
+    };
   });
-  return () => {
-    off();
-    void sub.release().catch(() => {});
-  };
 }
 
 export function cleanSetupLog(log: string | undefined): string {
@@ -107,7 +110,6 @@ export function describeWorktreeSetup(
 export function createWorktreeSetupStore(options: {
   client: Accessor<Pick<RenDaemonClient, "observeWorkspaceSetup" | "runWorkspaceSetup"> | null>;
   clientEpoch: Accessor<number>;
-  connState: Accessor<DaemonConnState>;
   worktreeId: Accessor<string | null>;
 }) {
   const [latest, setLatest] = createSignal<{
@@ -152,7 +154,7 @@ export function createWorktreeSetupStore(options: {
     const client = options.client();
     options.clientEpoch();
     observeEpoch();
-    if (!worktreeId || !client || options.connState() !== "connected") return;
+    if (!worktreeId || !client) return;
     onCleanup(
       client.observeWorkspaceSetup(worktreeId, (next) =>
         batch(() => {

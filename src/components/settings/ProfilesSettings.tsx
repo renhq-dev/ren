@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import { focusFirstAvailable, pickNeighbor } from "../../lib/interaction/focusHandoff";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { DaemonConnState, HostProfiles, RenDaemonClient } from "../../lib/daemon/daemon";
@@ -41,6 +42,7 @@ interface ProfilesSettingsProps extends ProfilesSettingsData {
 }
 
 export default function ProfilesSettings(props: ProfilesSettingsProps) {
+  const frames = createAnimationFrames();
   let containerEl: HTMLDivElement | undefined;
   let listScrollEl: HTMLDivElement | undefined;
   let listScrollTop = 0;
@@ -54,7 +56,7 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
   };
 
   const focusListTarget = (profileId: string | null) => {
-    requestAnimationFrame(() => {
+    frames.replace(() => {
       if (listScrollEl) listScrollEl.scrollTop = listScrollTop;
       const row = (id: string | null) =>
         id

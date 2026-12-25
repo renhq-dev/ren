@@ -82,3 +82,44 @@ export const onWake = createWakeSource(() => ({
   ...(typeof document === "undefined" ? {} : { document }),
   ...(typeof window === "undefined" ? {} : { window }),
 }));
+
+type VisibilityTarget = Pick<Document, "addEventListener" | "removeEventListener"> &
+  Partial<Pick<Document, "visibilityState" | "hidden">>;
+
+export interface VisibilityChangeOptions {
+  document?: VisibilityTarget | null;
+  signal?: AbortSignal;
+  passive?: boolean;
+}
+
+export function onVisibilityChange(
+  handler: (hidden: boolean) => void,
+  options: VisibilityChangeOptions = {},
+): () => void {
+  const doc =
+    options.document !== undefined
+      ? options.document
+      : typeof document === "undefined"
+        ? null
+        : document;
+  if (!doc || options.signal?.aborted) return () => {};
+  const listener = () => {
+    const hidden =
+      typeof doc.visibilityState === "string"
+        ? doc.visibilityState === "hidden"
+        : Boolean(doc.hidden);
+    handler(hidden);
+  };
+  const addOptions =
+    options.signal || options.passive
+      ? {
+          ...(options.passive ? { passive: true } : {}),
+          ...(options.signal ? { signal: options.signal } : {}),
+        }
+      : undefined;
+  if (addOptions) doc.addEventListener("visibilitychange", listener, addOptions);
+  else doc.addEventListener("visibilitychange", listener);
+  return () => {
+    doc.removeEventListener("visibilitychange", listener);
+  };
+}

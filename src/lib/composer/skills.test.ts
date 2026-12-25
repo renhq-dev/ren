@@ -348,4 +348,26 @@ describe("createSkills & createSkillCache", () => {
     cache.write(JSON.stringify(["codex", "a1"]), []);
     expect(cache.forThread(thread)?.map((c) => c.name)).toEqual(["draft"]);
   });
+
+  it("keeps cached skills on screen across brief disconnects and retries after reconnect", async () => {
+    vi.useFakeTimers();
+    const { skills, requests, setConnState, type, names } = setup();
+    type("/");
+    await requests[0].settle([action("plan"), action("review")]);
+    expect(names()).toEqual(["plan", "review"]);
+
+    vi.advanceTimersByTime(60_000);
+    type("");
+    type("/");
+    expect(requests).toHaveLength(2);
+
+    setConnState("reconnecting");
+    await requests[1].fail();
+    expect([skills.open(), names()]).toEqual([true, ["plan", "review"]]);
+
+    setConnState("connected");
+    expect(requests).toHaveLength(3);
+    await requests[2].settle([action("plan"), action("goal")]);
+    expect(names()).toEqual(["plan", "goal"]);
+  });
 });
