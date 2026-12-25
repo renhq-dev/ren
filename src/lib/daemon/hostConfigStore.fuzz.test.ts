@@ -12,6 +12,13 @@ const drain = async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
 };
 
+class InjectedFuzzError extends Error {}
+
+function absorbInjected(err: unknown): null {
+  if (err instanceof InjectedFuzzError) return null;
+  throw err;
+}
+
 function assertInvariant(condition: boolean, context: string, detail: string): void {
   if (!condition) {
     throw new Error(`HostConfigStore fuzz invariant failed (${context}): ${detail}`);
@@ -130,7 +137,7 @@ describe("createHostConfigStore state-machine fuzz", () => {
           } else if (roll < 32) {
             const beforeGets = gets.length;
             const hadActive = activeGetId !== null;
-            const refPromise = store.refresh().catch(() => null);
+            const refPromise = store.refresh().catch(absorbInjected);
             activePromises.push(refPromise);
             if (hadActive) {
               assertInvariant(
@@ -147,7 +154,7 @@ describe("createHostConfigStore state-machine fuzz", () => {
             const tag = `patch-${patchCounter + 1}`;
             modelSeq++;
             activeGetId = null;
-            const patchPromise = store.patch({ appendSystemPrompt: tag }).catch(() => null);
+            const patchPromise = store.patch({ appendSystemPrompt: tag }).catch(absorbInjected);
             activePromises.push(patchPromise);
             trace.push(`patch(${tag})`);
           } else if (roll < 66) {
@@ -164,7 +171,7 @@ describe("createHostConfigStore state-machine fuzz", () => {
                 g.resolve({ requestId: `req-get-${g.id}`, config: makeConfig(`get-${g.id}`) });
               } else {
                 trace.push(`getFail(${g.id},cur=${isCurrent})`);
-                g.reject(new Error(`get-${g.id}-failed`));
+                g.reject(new InjectedFuzzError(`get-${g.id}-failed`));
               }
               await drain();
               if (!isCurrent) {
@@ -205,7 +212,7 @@ describe("createHostConfigStore state-machine fuzz", () => {
                 }
               } else {
                 trace.push(`patchFail(${p.id})`);
-                p.reject(new Error(`patch-${p.id}-failed`));
+                p.reject(new InjectedFuzzError(`patch-${p.id}-failed`));
                 await drain();
                 assertInvariant(
                   store.config() === beforeCfg,
@@ -270,13 +277,13 @@ describe("createHostConfigStore state-machine fuzz", () => {
         for (const g of gets) {
           if (!g.settled) {
             g.settled = true;
-            g.reject(new Error("disconnect"));
+            g.reject(new InjectedFuzzError("disconnect"));
           }
         }
         for (const p of patches) {
           if (!p.settled) {
             p.settled = true;
-            p.reject(new Error("disconnect"));
+            p.reject(new InjectedFuzzError("disconnect"));
           }
         }
         await Promise.all(activePromises);
