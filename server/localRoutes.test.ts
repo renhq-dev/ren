@@ -5,6 +5,14 @@ import path from "node:path";
 import vm from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildVisualBridge, stripVisualBridge } from "../src/lib/visuals/visualBridge.ts";
+import {
+  createRouteDispatcher,
+  localMediaRead,
+  loopbackOnlyAction,
+  sameOriginRead,
+  sendJson,
+  strictJsonMutation,
+} from "./httpUtils.ts";
 import { createLocalRoutes } from "./localRoutes.ts";
 
 const bridgeScript = (token: string): string => {
@@ -498,5 +506,436 @@ describe("local restart route", () => {
     expect(body).toEqual({ ok: true, mode: "service" });
     await vi.waitFor(() => expect(restartService).toHaveBeenCalledTimes(1));
     expect(events).toEqual(["finish", "restart"]);
+  });
+});
+
+describe("edge route policy constructors", () => {
+  it("enforces mandatory origin, locality, method, body cap, and parser policies at compile time", () => {
+    const verifyCompileTimeConstraints = () => {
+      strictJsonMutation(
+        // @ts-expect-error maxBytes is mandatory on JSON mutations
+        {
+          path: "/api/missing-max-bytes",
+          method: "POST",
+          origin: "strict",
+          locality: "any",
+          parse: (raw: unknown) => raw,
+          invalidMessage: "Invalid",
+          handle: ({ res }) => sendJson(res, 200, { ok: true }),
+        },
+      );
+
+      strictJsonMutation(
+        // @ts-expect-error parse is mandatory on JSON mutations
+        {
+          path: "/api/missing-parse",
+          method: "POST",
+          origin: "strict",
+          locality: "any",
+          maxBytes: 1024,
+          invalidMessage: "Invalid",
+          handle: ({ res }) => sendJson(res, 200, { ok: true }),
+        },
+      );
+
+      strictJsonMutation(
+        // @ts-expect-error invalidMessage is mandatory on JSON mutations
+        {
+          path: "/api/missing-invalid-message",
+          method: "POST",
+          origin: "strict",
+          locality: "any",
+          maxBytes: 1024,
+          parse: (raw: unknown) => raw,
+          handle: ({ res }) => sendJson(res, 200, { ok: true }),
+        },
+      );
+
+      strictJsonMutation(
+        // @ts-expect-error origin is mandatory on JSON mutations
+        {
+          path: "/api/missing-origin",
+          method: "POST",
+          locality: "any",
+          maxBytes: 1024,
+          parse: (raw: unknown) => raw,
+          invalidMessage: "Invalid",
+          handle: ({ res }) => sendJson(res, 200, { ok: true }),
+        },
+      );
+
+      strictJsonMutation({
+        path: "/api/weak-origin",
+        method: "POST",
+        // @ts-expect-error JSON mutations cannot weaken origin to "allowed"
+        origin: "allowed",
+        locality: "any",
+        maxBytes: 1024,
+        parse: (raw: unknown) => raw,
+        invalidMessage: "Invalid",
+        handle: ({ res }) => sendJson(res, 200, { ok: true }),
+      });
+
+      strictJsonMutation(
+        // @ts-expect-error locality is mandatory on JSON mutations
+        {
+          path: "/api/missing-locality",
+          method: "POST",
+          origin: "strict",
+          maxBytes: 1024,
+          parse: (raw: unknown) => raw,
+          invalidMessage: "Invalid",
+          handle: ({ res }) => sendJson(res, 200, { ok: true }),
+        },
+      );
+
+      strictJsonMutation({
+        path: "/api/get-mutation",
+        // @ts-expect-error GET is not allowed on JSON mutations
+        method: "GET",
+        origin: "strict",
+        locality: "any",
+        maxBytes: 1024,
+        parse: (raw: unknown) => raw,
+        invalidMessage: "Invalid",
+        handle: ({ res }) => sendJson(res, 200, { ok: true }),
+      });
+
+      sameOriginRead({
+        path: "/api/post-read",
+        // @ts-expect-error sameOriginRead only accepts GET
+        method: "POST",
+        handle: ({ res }) => sendJson(res, 200, { ok: true }),
+      });
+
+      loopbackOnlyAction({
+        path: "/api/get-action",
+        // @ts-expect-error loopbackOnlyAction requires a mutation HTTP method
+        method: "GET",
+        handle: ({ res }) => sendJson(res, 200, { ok: true }),
+      });
+
+      localMediaRead({
+        path: "/local-empty",
+        // @ts-expect-error localMediaRead requires at least one read method
+        methods: [],
+        handle: () => {},
+      });
+
+      localMediaRead({
+        path: "/local-post",
+        // @ts-expect-error localMediaRead rejects mutation methods
+        methods: ["POST"],
+        handle: () => {},
+      });
+
+      localMediaRead({
+        // @ts-expect-error localMediaRead paths must stay under /local-*
+        path: "/api/not-media",
+        methods: ["GET"],
+        handle: () => {},
+      });
+
+      createRouteDispatcher([
+        // @ts-expect-error raw unbranded route objects cannot bypass policy constructors
+        {
+          path: "/api/unbranded",
+          methods: ["POST"],
+          policy: { origin: "strict", locality: "loopback", body: "none", maxBytes: null },
+          dispatch: () => {},
+        },
+      ]);
+
+      const readRoute = sameOriginRead({
+        path: "/api/read-only",
+        method: "GET",
+        handle: () => {},
+      });
+      createRouteDispatcher([
+        // @ts-expect-error spreading a read route cannot swap in a mutation method
+        { ...readRoute, methods: ["POST"] },
+      ]);
+
+      const mutationRoute = strictJsonMutation({
+        path: "/api/strict-mutation",
+        method: "POST",
+        origin: "strict",
+        locality: "loopback",
+        maxBytes: 1024,
+        parse: (raw: unknown) => raw,
+        invalidMessage: "Invalid",
+        handle: () => {},
+      });
+      createRouteDispatcher([
+        // @ts-expect-error spreading a JSON mutation cannot weaken its origin policy
+        { ...mutationRoute, policy: { ...mutationRoute.policy, origin: "allowed" } },
+      ]);
+    };
+
+    expect(typeof verifyCompileTimeConstraints).toBe("function");
+    for (const invalidCap of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() =>
+        strictJsonMutation({
+          path: "/api/bad-cap",
+          method: "POST",
+          origin: "strict",
+          locality: "any",
+          maxBytes: invalidCap,
+          parse: (raw: unknown) => raw,
+          invalidMessage: "Invalid",
+          handle: () => {},
+        }),
+      ).toThrow(/Invalid maxBytes/);
+    }
+
+    const dupRoute = sameOriginRead({ path: "/api/dup", method: "GET", handle: () => {} });
+    expect(() => createRouteDispatcher([dupRoute, dupRoute])).toThrow(
+      /Duplicate route registration: GET \/api\/dup/,
+    );
+  });
+});
+
+describe("registered edge route security matrix", () => {
+  const cleanups: (() => Promise<void>)[] = [];
+  afterEach(async () => {
+    while (cleanups.length > 0) await cleanups.pop()!();
+  });
+
+  async function startMatrixServer(options: { openLocal?: (() => Promise<void>) | null } = {}) {
+    const tmpRoot = await fsp.mkdtemp(path.join(os.tmpdir(), "ren-route-matrix-"));
+    const stateDir = path.join(tmpRoot, "state");
+    const visualsDir = path.join(stateDir, "visuals");
+    await fsp.mkdir(visualsDir, { recursive: true });
+    const imageFile = path.join(tmpRoot, "sample.png");
+    const videoFile = path.join(tmpRoot, "sample.mp4");
+    const visualFile = path.join(visualsDir, "sample.html");
+    await Promise.all([
+      fsp.writeFile(imageFile, Buffer.from("png")),
+      fsp.writeFile(videoFile, Buffer.alloc(64, 1)),
+      fsp.writeFile(visualFile, "<!doctype html><html><body><p>ok</p></body></html>"),
+    ]);
+    const mediaRequestPaths: Readonly<Record<string, string>> = {
+      "/local-image": `/local-image?path=${encodeURIComponent(imageFile)}`,
+      "/local-video": `/local-video?path=${encodeURIComponent(videoFile)}`,
+      "/local-visual": `/local-visual?path=${encodeURIComponent(visualFile)}&token=abcdef1234`,
+    };
+    const routes = createLocalRoutes({
+      stateDir,
+      allowedImageRoots: [tmpRoot],
+      openLocal: options.openLocal !== undefined ? options.openLocal : async () => {},
+      serverMode: "service",
+      platform: "darwin",
+      restartService: () => {},
+      releaseCheckEnabled: false,
+      bundleManifest: {
+        bundleId: "matrix-1",
+        builtAt: "2026-01-01T00:00:00.000Z",
+        minNativeApi: 1,
+        appVersion: "0.0.1",
+      },
+    });
+    const server = http.createServer((req, res) =>
+      routes.middleware(req, res, () => {
+        res.statusCode = 404;
+        res.end("next");
+      }),
+    );
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as { port: number }).port;
+    const origin = `http://127.0.0.1:${port}`;
+    cleanups.push(async () => {
+      routes.close();
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      });
+      await fsp.rm(tmpRoot, { recursive: true, force: true });
+    });
+
+    const rawRequest = (
+      method: string,
+      reqPath: string,
+      headers: Record<string, string> = {},
+      body?: string,
+    ): Promise<{ status: number; body: string }> =>
+      new Promise((resolve, reject) => {
+        const req = http.request(
+          { host: "127.0.0.1", port, path: reqPath, method, headers },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on("data", (c: Buffer) => chunks.push(c));
+            res.on("end", () =>
+              resolve({
+                status: res.statusCode ?? 0,
+                body: Buffer.concat(chunks).toString("utf8"),
+              }),
+            );
+          },
+        );
+        req.on("error", reject);
+        if (body !== undefined) req.write(body);
+        req.end();
+      });
+
+    return { port, origin, routes: routes.routes, mediaRequestPaths, rawRequest };
+  }
+
+  it("enforces origin, locality, method, content-type, and body-cap policies across every registered route", async () => {
+    const { port, origin, routes, mediaRequestPaths, rawRequest } = await startMatrixServer();
+    const requestTarget = (routePath: string) => mediaRequestPaths[routePath] ?? routePath;
+    const registeredPaths = [...new Set(routes.map((route) => route.path))].sort();
+    expect(registeredPaths).toEqual([
+      "/api/bundle-manifest",
+      "/api/daemon",
+      "/api/open-local",
+      "/api/release-check",
+      "/api/remote-access",
+      "/api/restart",
+      "/api/voice-config",
+      "/api/voice-config/test",
+      "/local-image",
+      "/local-video",
+      "/local-visual",
+    ]);
+
+    const mediaRoutes = routes.filter((route) => route.path.startsWith("/local-"));
+    expect(mediaRoutes).toHaveLength(3);
+    for (const route of mediaRoutes) {
+      const target = requestTarget(route.path);
+      for (const method of route.methods) {
+        const allowed = await rawRequest(method, target, { Origin: origin });
+        expect(allowed.status, `same-origin ${method} ${route.path} should succeed`).toBe(200);
+      }
+    }
+
+    const allMethods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] as const;
+    const allowedMethodsByPath = new Map<string, Set<string>>();
+    for (const route of routes) {
+      const methods = allowedMethodsByPath.get(route.path) ?? new Set<string>();
+      for (const method of route.methods) methods.add(method);
+      allowedMethodsByPath.set(route.path, methods);
+    }
+
+    for (const [routePath, allowedMethods] of allowedMethodsByPath) {
+      const disallowed = allMethods.filter((method) => !allowedMethods.has(method));
+      expect(disallowed.length).toBeGreaterThan(0);
+      for (const method of disallowed) {
+        const res = await rawRequest(method, requestTarget(routePath), { Origin: origin });
+        expect(res.status, `${method} ${routePath} should return 405`).toBe(405);
+      }
+    }
+
+    for (const route of routes) {
+      const target = requestTarget(route.path);
+      const jsonHeaders =
+        route.policy.body === "json" ? { "Content-Type": "application/json" } : {};
+      const jsonBody = route.policy.body === "json" ? "{}" : undefined;
+      for (const method of route.methods) {
+        const foreign = await rawRequest(
+          method,
+          target,
+          { ...jsonHeaders, Origin: "https://evil.example" },
+          jsonBody,
+        );
+        expect(foreign.status, `foreign Origin on ${method} ${route.path}`).toBe(403);
+      }
+    }
+
+    const strictRoutes = routes.filter((route) => route.policy.origin === "strict");
+    expect(strictRoutes.length).toBeGreaterThan(0);
+    for (const route of strictRoutes) {
+      const jsonHeaders =
+        route.policy.body === "json" ? { "Content-Type": "application/json" } : {};
+      const jsonBody = route.policy.body === "json" ? "{}" : undefined;
+      for (const method of route.methods) {
+        const missingOrigin = await rawRequest(method, route.path, jsonHeaders, jsonBody);
+        expect(missingOrigin.status, `missing Origin on ${method} ${route.path}`).toBe(403);
+
+        const wrongScheme = await rawRequest(
+          method,
+          route.path,
+          { ...jsonHeaders, Origin: `https://127.0.0.1:${port}` },
+          jsonBody,
+        );
+        expect(wrongScheme.status, `scheme mismatch on ${method} ${route.path}`).toBe(403);
+      }
+    }
+
+    const loopbackRoutes = routes.filter((route) => route.policy.locality === "loopback");
+    expect(loopbackRoutes.length).toBeGreaterThan(0);
+    for (const route of loopbackRoutes) {
+      const jsonHeaders =
+        route.policy.body === "json" ? { "Content-Type": "application/json" } : {};
+      const jsonBody = route.policy.body === "json" ? "{}" : undefined;
+      for (const method of route.methods) {
+        for (const [label, extraHeaders] of [
+          ["X-Forwarded-For", { Origin: origin, "X-Forwarded-For": "100.64.0.1" }],
+          ["Forwarded", { Origin: origin, Forwarded: "for=100.64.0.1" }],
+          ["Tailscale-User-Login", { Origin: origin, "Tailscale-User-Login": "qa@example.com" }],
+          [
+            "non-loopback Host",
+            {
+              Host: `mac.tail1234.ts.net:${port}`,
+              Origin: `http://mac.tail1234.ts.net:${port}`,
+            },
+          ],
+        ] as const) {
+          const blocked = await rawRequest(
+            method,
+            route.path,
+            { ...jsonHeaders, ...extraHeaders },
+            jsonBody,
+          );
+          expect(blocked.status, `${label} on ${method} ${route.path}`).toBe(403);
+        }
+      }
+    }
+
+    const jsonRoutes = routes.filter((route) => route.policy.body === "json");
+    expect(jsonRoutes.length).toBeGreaterThan(0);
+    for (const route of jsonRoutes) {
+      for (const method of route.methods) {
+        const plain = await rawRequest(
+          method,
+          route.path,
+          { Origin: origin, "Content-Type": "text/plain" },
+          "{}",
+        );
+        expect(plain.status, `text/plain on ${method} ${route.path}`).toBe(415);
+
+        const missingType = await rawRequest(method, route.path, { Origin: origin }, "{}");
+        expect(missingType.status, `missing Content-Type on ${method} ${route.path}`).toBe(415);
+
+        const malformed = await rawRequest(
+          method,
+          route.path,
+          { Origin: origin, "Content-Type": "application/json" },
+          "{",
+        );
+        expect(malformed.status, `malformed JSON on ${method} ${route.path}`).toBe(400);
+
+        const oversized = await rawRequest(
+          method,
+          route.path,
+          { Origin: origin, "Content-Type": "application/json" },
+          "x".repeat((route.policy.maxBytes ?? 0) + 1),
+        );
+        expect(oversized.status, `oversized body on ${method} ${route.path}`).toBe(413);
+      }
+    }
+
+    const unmatched = await rawRequest("GET", "/unregistered-route");
+    expect(unmatched).toEqual({ status: 404, body: "next" });
+  });
+
+  it("returns 501 on /api/open-local when no local opener is configured", async () => {
+    const { origin, rawRequest } = await startMatrixServer({ openLocal: null });
+    const res = await rawRequest(
+      "POST",
+      "/api/open-local",
+      { Origin: origin, "Content-Type": "application/json" },
+      JSON.stringify({ path: "/tmp/example.txt" }),
+    );
+    expect(res).toEqual({ status: 501, body: "Opening files is only available on macOS" });
   });
 });

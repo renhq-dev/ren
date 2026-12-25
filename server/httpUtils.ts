@@ -70,12 +70,16 @@ function readBody(req: http.IncomingMessage, maxBytes: number): Promise<Buffer> 
   });
 }
 
-export async function readJsonBody(req: http.IncomingMessage, maxBytes: number): Promise<unknown> {
+async function readJsonBody(req: http.IncomingMessage, maxBytes: number): Promise<unknown> {
   return JSON.parse((await readBody(req, maxBytes)).toString("utf8"));
 }
 
 export function abortOnClose(res: http.ServerResponse): AbortSignal {
   const controller = new AbortController();
+  if (res.closed && !res.writableFinished) {
+    controller.abort();
+    return controller.signal;
+  }
   res.on("close", () => {
     if (!res.writableFinished) controller.abort();
   });
@@ -111,7 +115,7 @@ export function isLocalRequest(req: http.IncomingMessage): boolean {
   );
 }
 
-export function isJsonContentType(header: string | undefined): boolean {
+function isJsonContentType(header: string | undefined): boolean {
   return ((header ?? "").split(";")[0] ?? "").trim().toLowerCase() === "application/json";
 }
 
@@ -167,7 +171,7 @@ export function sendCompressed(res: http.ServerResponse, body: string | Buffer):
   else zlib.gzip(raw, finish);
 }
 
-export function sendBodyError(res: http.ServerResponse, err: unknown, message: string): void {
+function sendBodyError(res: http.ServerResponse, err: unknown, message: string): void {
   if (res.writableEnded || res.destroyed) return;
   res.setHeader("Connection", "close");
   if (err instanceof PayloadTooLargeError) sendJson(res, 413, { error: "Too large" });
@@ -176,4 +180,219 @@ export function sendBodyError(res: http.ServerResponse, err: unknown, message: s
 
 export function writeJsonAtomic(file: string, value: unknown): Promise<void> {
   return writeAtomic(file, JSON.stringify(value, null, 2) + "\n");
+}
+
+const ROUTE_POLICY_BRAND: unique symbol = Symbol("ren.edgeRoute");
+
+type ReadMethod = "GET" | "HEAD";
+type MutationMethod = "POST" | "PUT" | "PATCH" | "DELETE";
+type RouteLocalityPolicy = "any" | "loopback";
+type RoutePath = `/${string}`;
+
+interface RouteRequestContext {
+  readonly req: http.IncomingMessage;
+  readonly res: http.ServerResponse;
+  readonly url: URL;
+}
+
+interface JsonMutationContext<T> extends RouteRequestContext {
+  readonly body: T;
+}
+
+type ReadRoute = {
+  readonly [ROUTE_POLICY_BRAND]: "read";
+  readonly path: RoutePath;
+  readonly methods: readonly ReadMethod[];
+  readonly policy: {
+    readonly origin: "allowed";
+    readonly locality: "any";
+    readonly body: "none";
+    readonly maxBytes: null;
+  };
+  readonly dispatch: (ctx: RouteRequestContext) => void | Promise<void>;
+};
+
+type LoopbackActionRoute = {
+  readonly [ROUTE_POLICY_BRAND]: "loopback-action";
+  readonly path: RoutePath;
+  readonly methods: readonly MutationMethod[];
+  readonly policy: {
+    readonly origin: "strict";
+    readonly locality: "loopback";
+    readonly body: "none";
+    readonly maxBytes: null;
+  };
+  readonly dispatch: (ctx: RouteRequestContext) => void | Promise<void>;
+};
+
+type JsonMutationRoute = {
+  readonly [ROUTE_POLICY_BRAND]: "json-mutation";
+  readonly path: RoutePath;
+  readonly methods: readonly MutationMethod[];
+  readonly policy: {
+    readonly origin: "strict";
+    readonly locality: RouteLocalityPolicy;
+    readonly body: "json";
+    readonly maxBytes: number;
+  };
+  readonly dispatch: (ctx: RouteRequestContext) => void | Promise<void>;
+};
+
+export type EdgeRoute = ReadRoute | LoopbackActionRoute | JsonMutationRoute;
+
+interface SameOriginReadOptions {
+  readonly path: RoutePath;
+  readonly method: "GET";
+  readonly handle: (ctx: RouteRequestContext) => void | Promise<void>;
+}
+
+interface LocalMediaReadOptions {
+  readonly path: `/local-${string}`;
+  readonly methods: readonly [ReadMethod, ...ReadMethod[]];
+  readonly handle: (ctx: RouteRequestContext) => void | Promise<void>;
+}
+
+interface LoopbackOnlyActionOptions {
+  readonly path: RoutePath;
+  readonly method: MutationMethod;
+  readonly handle: (ctx: RouteRequestContext) => void | Promise<void>;
+}
+
+interface StrictJsonMutationOptions<T> {
+  readonly path: RoutePath;
+  readonly method: MutationMethod;
+  readonly origin: "strict";
+  readonly locality: RouteLocalityPolicy;
+  readonly maxBytes: number;
+  readonly parse: (raw: unknown) => T | null;
+  readonly invalidMessage: string;
+  readonly handle: (ctx: JsonMutationContext<T>) => void | Promise<void>;
+}
+
+export function sameOriginRead(options: SameOriginReadOptions): ReadRoute {
+  return {
+    [ROUTE_POLICY_BRAND]: "read",
+    path: options.path,
+    methods: [options.method],
+    policy: { origin: "allowed", locality: "any", body: "none", maxBytes: null },
+    dispatch: options.handle,
+  };
+}
+
+export function localMediaRead(options: LocalMediaReadOptions): ReadRoute {
+  return {
+    [ROUTE_POLICY_BRAND]: "read",
+    path: options.path,
+    methods: [...options.methods],
+    policy: { origin: "allowed", locality: "any", body: "none", maxBytes: null },
+    dispatch: options.handle,
+  };
+}
+
+export function loopbackOnlyAction(options: LoopbackOnlyActionOptions): LoopbackActionRoute {
+  return {
+    [ROUTE_POLICY_BRAND]: "loopback-action",
+    path: options.path,
+    methods: [options.method],
+    policy: { origin: "strict", locality: "loopback", body: "none", maxBytes: null },
+    dispatch: options.handle,
+  };
+}
+
+export function strictJsonMutation<T>(options: StrictJsonMutationOptions<T>): JsonMutationRoute {
+  if (!Number.isSafeInteger(options.maxBytes) || options.maxBytes <= 0) {
+    throw new RangeError(`Invalid maxBytes for route ${options.path}: ${options.maxBytes}`);
+  }
+  return {
+    [ROUTE_POLICY_BRAND]: "json-mutation",
+    path: options.path,
+    methods: [options.method],
+    policy: {
+      origin: options.origin,
+      locality: options.locality,
+      body: "json",
+      maxBytes: options.maxBytes,
+    },
+    dispatch: async ({ req, res, url }) => {
+      if (!isJsonContentType(req.headers["content-type"])) {
+        sendText(res, 415, "Expected application/json");
+        return;
+      }
+      let raw: unknown;
+      try {
+        raw = await readJsonBody(req, options.maxBytes);
+      } catch (err) {
+        sendBodyError(res, err, options.invalidMessage);
+        return;
+      }
+      const body = options.parse(raw);
+      if (body === null) {
+        sendJson(res, 400, { error: options.invalidMessage });
+        return;
+      }
+      await options.handle({ req, res, url, body });
+    },
+  };
+}
+
+export function createRouteDispatcher(routes: readonly EdgeRoute[]): HttpMiddleware {
+  const byPath = new Map<string, Map<string, EdgeRoute>>();
+  for (const route of routes) {
+    let methodMap = byPath.get(route.path);
+    if (!methodMap) {
+      methodMap = new Map<string, EdgeRoute>();
+      byPath.set(route.path, methodMap);
+    }
+    for (const method of route.methods) {
+      if (methodMap.has(method)) {
+        throw new Error(`Duplicate route registration: ${method} ${route.path}`);
+      }
+      methodMap.set(method, route);
+    }
+  }
+
+  return (req, res, next) => {
+    let url: URL;
+    try {
+      url = new URL(req.url || "/", "http://localhost");
+    } catch {
+      sendText(res, 400, "Bad request");
+      return;
+    }
+
+    const methodMap = byPath.get(url.pathname);
+    if (!methodMap) {
+      next();
+      return;
+    }
+
+    const route = methodMap.get(req.method ?? "");
+    if (!route) {
+      sendText(res, 405, "Method not allowed");
+      return;
+    }
+
+    const originOk =
+      route.policy.origin === "strict" ? hasStrictOrigin(req) : hasAllowedOrigin(req);
+    if (!originOk) {
+      sendText(res, 403, "Forbidden");
+      return;
+    }
+
+    if (route.policy.locality === "loopback" && !isLocalRequest(req)) {
+      sendText(res, 403, "Forbidden");
+      return;
+    }
+
+    const pending = route.dispatch({ req, res, url });
+    if (pending) {
+      void pending.catch(() => {
+        if (!res.headersSent && !res.writableEnded && !res.destroyed) {
+          sendText(res, 500, "Internal error");
+        } else if (!res.writableEnded && !res.destroyed) {
+          res.destroy();
+        }
+      });
+    }
+  };
 }

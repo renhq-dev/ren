@@ -3,14 +3,15 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import type http from "node:http";
 import path from "node:path";
+import { isRecord } from "../src/lib/records.ts";
 import { injectVisualBridge, VISUAL_CSP } from "../src/lib/visuals/visualBridge.ts";
 import {
-  hasStrictOrigin,
-  isJsonContentType,
-  readJsonBody,
+  localMediaRead,
   sendCompressed,
   sendJson,
   sendText,
+  strictJsonMutation,
+  type EdgeRoute,
 } from "./httpUtils.ts";
 
 const TOKEN_RE = /^[0-9a-f-]{8,64}$/i;
@@ -225,163 +226,137 @@ async function resolveLocalFile(
   return real;
 }
 
-export function handleLocalMediaRoute(
-  url: URL,
-  req: http.IncomingMessage,
-  res: http.ServerResponse,
-  ctx: LocalMediaContext,
-): boolean {
-  if (url.pathname === "/local-image") {
-    if (req.method !== "GET" && req.method !== "HEAD") {
-      sendText(res, 405, "Method not allowed");
-      return true;
-    }
-    const rawPath = url.searchParams.get("path");
-    if (!rawPath) {
-      sendText(res, 403, "Forbidden");
-      return true;
-    }
-    void (async () => {
-      try {
-        const real = await resolveLocalFile(
-          res,
-          rawPath,
-          (file) =>
-            Boolean(imageMime(file)) && ctx.mediaRoots.some((root) => isInsideDir(file, root)),
-        );
-        if (!real) return;
-        const mime = imageMime(real);
-        if (!mime) {
-          sendText(res, 403, "Forbidden");
-          return;
-        }
-        const data = await fsp.readFile(real);
-        res.setHeader("Content-Type", mime);
-        res.setHeader("X-Content-Type-Options", "nosniff");
-        if (mime === "image/svg+xml") res.setHeader("Content-Security-Policy", "sandbox");
-        res.setHeader("Cache-Control", "public, max-age=3600, immutable");
-        sendCompressed(res, data);
-      } catch {
-        sendText(res, 500, "Internal error");
-      }
-    })();
-    return true;
-  }
+interface OpenLocalRequest {
+  path: string;
+  reveal: boolean;
+}
 
-  if (url.pathname === "/local-video") {
-    if (req.method !== "GET" && req.method !== "HEAD") {
-      sendText(res, 405, "Method not allowed");
-      return true;
-    }
-    const rawPath = url.searchParams.get("path");
-    if (!rawPath) {
-      sendText(res, 403, "Forbidden");
-      return true;
-    }
-    void (async () => {
-      try {
-        const real = await resolveLocalFile(
-          res,
-          rawPath,
-          (file) =>
-            Boolean(videoMime(file)) && ctx.mediaRoots.some((root) => isInsideDir(file, root)),
-        );
-        if (!real) return;
-        const mime = videoMime(real);
-        if (!mime) {
-          sendText(res, 403, "Forbidden");
-          return;
-        }
-        await sendVideo(req, res, real, mime);
-      } catch {
-        failVideo(res);
-      }
-    })();
-    return true;
-  }
+function parseOpenLocalRequest(raw: unknown): OpenLocalRequest | null {
+  if (!isRecord(raw) || typeof raw.path !== "string" || !raw.path) return null;
+  return { path: raw.path, reveal: raw.reveal === true };
+}
 
-  if (url.pathname === "/api/open-local") {
-    if (req.method !== "POST") {
-      sendText(res, 405, "Method not allowed");
-      return true;
-    }
-    if (!hasStrictOrigin(req)) {
-      sendText(res, 403, "Forbidden");
-      return true;
-    }
-    if (!isJsonContentType(req.headers["content-type"])) {
-      sendText(res, 415, "Expected application/json");
-      return true;
-    }
-    if (!ctx.openLocal) {
-      sendText(res, 501, "Opening files is only available on macOS");
-      return true;
-    }
-    const openLocal = ctx.openLocal;
-    void readJsonBody(req, MAX_OPEN_BODY_BYTES).then(
-      async (body) => {
-        const rec = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-        const rawPath = typeof rec.path === "string" ? rec.path : "";
-        const reveal = rec.reveal === true;
+export function createLocalMediaRoutes(ctx: LocalMediaContext): readonly EdgeRoute[] {
+  return [
+    localMediaRead({
+      path: "/local-image",
+      methods: ["GET", "HEAD"],
+      handle: async ({ res, url }) => {
+        const rawPath = url.searchParams.get("path");
         if (!rawPath) {
-          sendText(res, 400, "Missing path");
+          sendText(res, 403, "Forbidden");
           return;
         }
         try {
-          const target = await resolveOpenTarget(rawPath, reveal, ctx.allowedImageRoots);
+          const real = await resolveLocalFile(
+            res,
+            rawPath,
+            (file) =>
+              Boolean(imageMime(file)) && ctx.mediaRoots.some((root) => isInsideDir(file, root)),
+          );
+          if (!real) return;
+          const mime = imageMime(real);
+          if (!mime) {
+            sendText(res, 403, "Forbidden");
+            return;
+          }
+          const data = await fsp.readFile(real);
+          res.setHeader("Content-Type", mime);
+          res.setHeader("X-Content-Type-Options", "nosniff");
+          if (mime === "image/svg+xml") res.setHeader("Content-Security-Policy", "sandbox");
+          res.setHeader("Cache-Control", "public, max-age=3600, immutable");
+          sendCompressed(res, data);
+        } catch {
+          sendText(res, 500, "Internal error");
+        }
+      },
+    }),
+    localMediaRead({
+      path: "/local-video",
+      methods: ["GET", "HEAD"],
+      handle: async ({ req, res, url }) => {
+        const rawPath = url.searchParams.get("path");
+        if (!rawPath) {
+          sendText(res, 403, "Forbidden");
+          return;
+        }
+        try {
+          const real = await resolveLocalFile(
+            res,
+            rawPath,
+            (file) =>
+              Boolean(videoMime(file)) && ctx.mediaRoots.some((root) => isInsideDir(file, root)),
+          );
+          if (!real) return;
+          const mime = videoMime(real);
+          if (!mime) {
+            sendText(res, 403, "Forbidden");
+            return;
+          }
+          await sendVideo(req, res, real, mime);
+        } catch {
+          failVideo(res);
+        }
+      },
+    }),
+    strictJsonMutation({
+      path: "/api/open-local",
+      method: "POST",
+      origin: "strict",
+      locality: "any",
+      maxBytes: MAX_OPEN_BODY_BYTES,
+      parse: parseOpenLocalRequest,
+      invalidMessage: "Invalid open-local request",
+      handle: async ({ res, body }) => {
+        if (!ctx.openLocal) {
+          sendText(res, 501, "Opening files is only available on macOS");
+          return;
+        }
+        try {
+          const target = await resolveOpenTarget(body.path, body.reveal, ctx.allowedImageRoots);
           if (!("real" in target)) {
             sendText(res, target.status, target.message);
             return;
           }
-          await openLocal(reveal ? ["-R", target.real] : [target.real]);
+          await ctx.openLocal(body.reveal ? ["-R", target.real] : [target.real]);
           sendJson(res, 200, { ok: true });
         } catch {
           if (!res.headersSent) sendText(res, 500, "Couldn't open");
         }
       },
-      () => {
-        if (!res.writableEnded && !res.destroyed) sendText(res, 400, "Invalid payload");
+    }),
+    localMediaRead({
+      path: "/local-visual",
+      methods: ["GET", "HEAD"],
+      handle: async ({ res, url }) => {
+        const rawPath = url.searchParams.get("path");
+        const token = url.searchParams.get("token") || "";
+        if (!rawPath) {
+          sendText(res, 403, "Forbidden");
+          return;
+        }
+        if (!TOKEN_RE.test(token)) {
+          sendText(res, 400, "Invalid token");
+          return;
+        }
+        try {
+          const real = await resolveLocalFile(
+            res,
+            rawPath,
+            (file) => file.endsWith(".html") && isInsideDir(file, ctx.visualsRoot),
+          );
+          if (!real) return;
+          const rawHtml = await fsp.readFile(real, "utf8");
+          const html = injectVisualBridge(rawHtml, token);
+          res.setHeader("Content-Type", "text/html; charset=utf-8");
+          res.setHeader("X-Content-Type-Options", "nosniff");
+          res.setHeader("Content-Security-Policy", VISUAL_CSP);
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          sendCompressed(res, html);
+        } catch {
+          sendText(res, 500, "Internal error");
+        }
       },
-    );
-    return true;
-  }
-
-  if (url.pathname === "/local-visual") {
-    if (req.method !== "GET" && req.method !== "HEAD") {
-      sendText(res, 405, "Method not allowed");
-      return true;
-    }
-    const rawPath = url.searchParams.get("path");
-    const token = url.searchParams.get("token") || "";
-    if (!rawPath) {
-      sendText(res, 403, "Forbidden");
-      return true;
-    }
-    if (!TOKEN_RE.test(token)) {
-      sendText(res, 400, "Invalid token");
-      return true;
-    }
-    void (async () => {
-      try {
-        const real = await resolveLocalFile(
-          res,
-          rawPath,
-          (file) => file.endsWith(".html") && isInsideDir(file, ctx.visualsRoot),
-        );
-        if (!real) return;
-        const rawHtml = await fsp.readFile(real, "utf8");
-        const html = injectVisualBridge(rawHtml, token);
-        res.setHeader("Content-Type", "text/html; charset=utf-8");
-        res.setHeader("X-Content-Type-Options", "nosniff");
-        res.setHeader("Content-Security-Policy", VISUAL_CSP);
-        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-        sendCompressed(res, html);
-      } catch {
-        sendText(res, 500, "Internal error");
-      }
-    })();
-    return true;
-  }
-
-  return false;
+    }),
+  ];
 }
