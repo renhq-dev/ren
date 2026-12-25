@@ -6,6 +6,7 @@ import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";
 import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
+import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
@@ -77,15 +78,16 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
     const host = hostId();
     return store ? (watchId) => store.stepState(host, watchId) : undefined;
   });
+  const harnessScope = useContext(HarnessScopeContext);
   const invokedSubagents = useContext(InvokedSubagentContext);
   const subagentCatalog = createMemo(
-    () => invokedSubagents?.catalog?.() ?? primaryHarnessCatalog.getCached(),
+    () =>
+      harnessScope?.catalog() ?? invokedSubagents?.catalog?.() ?? primaryHarnessCatalog.getCached(),
   );
-  const subagentParentHarnesses = createMemo(() =>
-    invokedSubagents?.alternateAccounts
-      ? buildParentHarnessByAccountId(invokedSubagents.alternateAccounts())
-      : undefined,
-  );
+  const subagentParentHarnesses = createMemo(() => {
+    const accounts = harnessScope?.alternateAccounts?.() ?? invokedSubagents?.alternateAccounts?.();
+    return accounts ? buildParentHarnessByAccountId(accounts) : undefined;
+  });
   const subagentOpener = createMemo<StepSubagentOpener | undefined>(() => {
     const id = renderedId();
     const subs = invokedSubagents && id ? invokedSubagents.forThread(id) : [];
@@ -93,7 +95,7 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
     return (item) => {
       const subagentId = matchInvokedSubagent(item, subs);
       return subagentId
-        ? (el, byKeyboard) => invokedSubagents.open(subagentId, el, byKeyboard)
+        ? (el, byKeyboard) => invokedSubagents.open(subagentId, el, byKeyboard, id ?? undefined)
         : null;
     };
   });

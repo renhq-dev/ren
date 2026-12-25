@@ -8,6 +8,8 @@ export type ShortcutAction =
   | "escape"
   | "previousThread"
   | "nextThread"
+  | "previousSubagent"
+  | "nextSubagent"
   | "historyBack"
   | "historyForward";
 
@@ -56,11 +58,13 @@ export function resolveShortcut(
     overlayOpen,
     otherModalOpen,
     settingsTopModal = false,
+    subagentPeekTopModal = false,
     mac = isMac(),
   }: {
     overlayOpen: boolean;
     otherModalOpen: boolean;
     settingsTopModal?: boolean;
+    subagentPeekTopModal?: boolean;
     mac?: boolean;
   },
 ): ShortcutAction | null {
@@ -95,6 +99,19 @@ export function resolveShortcut(
     return otherModalOpen || e.repeat ? null : "toggleDictation";
   }
 
+  if (
+    subagentPeekTopModal &&
+    !e.repeat &&
+    e.altKey &&
+    e.shiftKey &&
+    !e.metaKey &&
+    !e.ctrlKey &&
+    !isEditableTarget(e.composedPath?.()[0] ?? e.target)
+  ) {
+    if (e.key === "ArrowUp") return "previousSubagent";
+    if (e.key === "ArrowDown") return "nextSubagent";
+  }
+
   if (overlayOpen || otherModalOpen || e.repeat) return null;
   if (mod) {
     if (e.altKey) return null;
@@ -109,7 +126,12 @@ export function resolveShortcut(
   if (!e.altKey || e.metaKey || e.ctrlKey || isEditableTarget(e.composedPath?.()[0] ?? e.target)) {
     return null;
   }
-  if (e.shiftKey) return e.code === "KeyU" ? "nextAttention" : null;
+  if (e.shiftKey) {
+    if (e.code === "KeyU") return "nextAttention";
+    if (e.key === "ArrowUp") return "previousSubagent";
+    if (e.key === "ArrowDown") return "nextSubagent";
+    return null;
+  }
   if (e.key === "ArrowUp") return "previousThread";
   if (e.key === "ArrowDown") return "nextThread";
   if (!mac) {

@@ -75,4 +75,38 @@ describe("ThreadTitleMenu", () => {
     findItem2.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     expect(onFindInThread).toHaveBeenLastCalledWith(false);
   });
+
+  it("shows the parent suffix in the title pill without duplicating a trail switcher in the menu", async () => {
+    const [open, setOpen] = createSignal(false);
+    const actions = {
+      isConnected: () => true,
+      powerState: () => null,
+      registerPowerMenu: () => () => {},
+    } as unknown as ThreadActionHandlers;
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(
+      () => (
+        <ThreadTitleMenu
+          thread={{ id: "retry", status: "idle", title: "retry-spec" } as RenAgent}
+          isSubagent
+          parentTitle="oauth-tests"
+          sidebarState={DEFAULT_SIDEBAR_STATE}
+          actions={actions}
+          onFindInThread={vi.fn()}
+          open={open()}
+          onOpenChange={setOpen}
+        />
+      ),
+      host,
+    );
+
+    const trigger = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for retry-spec in oauth-tests"]',
+    )!;
+    expect(trigger.textContent).toBe("retry-spec in oauth-tests");
+    trigger.click();
+    await frame();
+    expect(document.querySelector('[role="group"][aria-label="Subagent trail"]')).toBeNull();
+  });
 });

@@ -5,7 +5,12 @@ import type { HarnessCatalogEntry } from "../harnesses/models";
 
 export interface InvokedSubagents {
   forThread: (threadId: string) => readonly HarnessSubagentInfo[];
-  open: (subagentId: string, returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
+  open: (
+    subagentId: string,
+    returnFocusEl: HTMLElement,
+    byKeyboard?: boolean,
+    parentThreadId?: string,
+  ) => void;
   catalog?: () => readonly HarnessCatalogEntry[];
   alternateAccounts?: () => readonly RegisteredAlternateAccount[];
 }

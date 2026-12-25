@@ -37,9 +37,20 @@ export function resolvePeekTarget(input: {
 
 export const MAX_PEEK_DEPTH = 12;
 
-export function pushPeek(stack: readonly string[], threadId: string): readonly string[] {
-  if (stack.at(-1) === threadId) return stack;
-  const next = [...stack, threadId];
+export type PeekEntry =
+  | { kind: "thread"; threadId: string }
+  | { kind: "harness"; parentThreadId: string; subagentId: string };
+
+export function peekEntryKey(entry: PeekEntry): string {
+  return entry.kind === "thread"
+    ? `thread:${entry.threadId}`
+    : `harness:${entry.parentThreadId}:${entry.subagentId}`;
+}
+
+export function pushPeekEntry(stack: readonly PeekEntry[], entry: PeekEntry): readonly PeekEntry[] {
+  const top = stack.at(-1);
+  if (top && peekEntryKey(top) === peekEntryKey(entry)) return stack;
+  const next = [...stack, entry];
   return next.length > MAX_PEEK_DEPTH ? next.slice(-MAX_PEEK_DEPTH) : next;
 }
 
@@ -95,7 +106,7 @@ export function createThreadLookup(fetchThread: (threadId: string) => Promise<Re
 export type ThreadLookup = ReturnType<typeof createThreadLookup>;
 
 export function createThreadPeek() {
-  const [stack, setStack] = createSignal<readonly string[]>([]);
+  const [stack, setStack] = createSignal<readonly PeekEntry[]>([]);
   const [atBottom, setAtBottom] = createSignal(false);
   const [readyThreadId, setReadyThreadId] = createSignal<string | null>(null);
   const [panel, setPanel] = createSignal<HTMLElement>();
@@ -103,8 +114,17 @@ export function createThreadPeek() {
   const [exitVariant, setExitVariant] = createSignal<DialogExitVariant>("dismiss");
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   let openerEl: HTMLElement | null = null;
-  const threadId = createMemo(() => stack().at(-1) ?? null);
-  const previousThreadId = createMemo(() => stack().at(-2) ?? null);
+  const entry = createMemo(() => stack().at(-1) ?? null);
+  const previousEntry = createMemo(() => stack().at(-2) ?? null);
+  const open = () => stack().length > 0;
+  const threadId = createMemo(() => {
+    const top = entry();
+    return top?.kind === "thread" ? top.threadId : null;
+  });
+  const previousThreadId = createMemo(() => {
+    const prev = previousEntry();
+    return prev?.kind === "thread" ? prev.threadId : null;
+  });
   const depth = () => stack().length;
   const restoreFocus = () => exitVariant() !== "promote";
 
@@ -120,7 +140,11 @@ export function createThreadPeek() {
 
   onCleanup(cancelPromote);
 
-  const peek = (id: string, byKeyboard = false, returnFocusEl: HTMLElement | null = null) => {
+  const pushEntry = (
+    nextEntry: PeekEntry,
+    byKeyboard = false,
+    returnFocusEl: HTMLElement | null = null,
+  ) => {
     batch(() => {
       cancelPromote();
       setExitVariant("dismiss");
@@ -128,9 +152,33 @@ export function createThreadPeek() {
         setOpenedByKeyboard(byKeyboard);
         openerEl = returnFocusEl;
       }
-      setStack((prev) => (prev.length > 0 ? pushPeek(prev, id) : [id]));
+      setStack((prev) => (prev.length > 0 ? pushPeekEntry(prev, nextEntry) : [nextEntry]));
     });
   };
+
+  const peek = (id: string, byKeyboard = false, returnFocusEl: HTMLElement | null = null) =>
+    pushEntry({ kind: "thread", threadId: id }, byKeyboard, returnFocusEl);
+
+  const peekHarness = (
+    parentThreadId: string,
+    subagentId: string,
+    byKeyboard = false,
+    returnFocusEl: HTMLElement | null = null,
+  ) => pushEntry({ kind: "harness", parentThreadId, subagentId }, byKeyboard, returnFocusEl);
+
+  const stepHarness = (parentThreadId: string, subagentId: string, byKeyboard = false) => {
+    const nextEntry: PeekEntry = { kind: "harness", parentThreadId, subagentId };
+    batch(() => {
+      cancelPromote();
+      setExitVariant("dismiss");
+      if (stack().length === 0) {
+        setOpenedByKeyboard(byKeyboard);
+        openerEl = null;
+      }
+      setStack([nextEntry]);
+    });
+  };
+
   const back = () => {
     batch(() => {
       cancelPromote();
@@ -188,6 +236,9 @@ export function createThreadPeek() {
   };
 
   return {
+    open,
+    entry,
+    previousEntry,
     threadId,
     previousThreadId,
     depth,
@@ -197,10 +248,13 @@ export function createThreadPeek() {
     returnFocusEl: () => openerEl,
     restoreFocus,
     peek,
+    peekHarness,
+    stepHarness,
     back,
     close,
     promote,
     presence,
+    panel,
     setAtBottom,
     setReadyThreadId,
     setPanel,

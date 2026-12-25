@@ -406,4 +406,43 @@ describe("quickSwitcher", () => {
       action: "nextAttention",
     });
   });
+
+  it("surfaces subagents in the active thread tree on empty query and includes harness subagents in search", () => {
+    const root = makeThread("root", { title: "Auth overhaul", updatedAt: at(10) });
+    const child = makeThread("child", {
+      title: "Fix auth",
+      labels: { "ren.parent-agent-id": "root" },
+      updatedAt: at(11),
+    });
+    const other = makeThread("other", { title: "Other work", updatedAt: at(9) });
+    const items = buildQuickSwitcherItems({
+      sections: buildSidebarSections([root, child, other], [], DEFAULT_SIDEBAR_STATE),
+      threadFolders: {},
+      catalog: buildNewThreadCatalog([], [], [root, child, other]),
+      harnessSubagentsFor: (id) =>
+        id === "root"
+          ? [
+              {
+                id: "h1",
+                title: "Explore oauth",
+                subtitle: null,
+                status: "completed",
+                cwd: null,
+                provider: "claude",
+                model: null,
+                createdAt: at(12),
+              },
+            ]
+          : [],
+      terminals: [],
+      hasRightSidebarContent: false,
+      hasGit: false,
+    });
+
+    const suggested = searchQuickSwitcher(items, "", "root");
+    expect(suggested[0].label).toBe("In Auth overhaul");
+    expect(suggested[0].items.map((item) => item.title)).toEqual(["Fix auth", "Explore oauth"]);
+
+    expect(titles(items, "explore")).toEqual(["Explore oauth"]);
+  });
 });

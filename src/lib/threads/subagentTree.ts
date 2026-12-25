@@ -1,0 +1,178 @@
+import { crossHostLabel } from "../daemon/hostRef";
+import type { HarnessSubagentInfo } from "../daemon/daemon";
+import { getSidebarAncestorIds, type SidebarNode } from "../sidebar/sidebar";
+import { sortSubagents } from "./activeWork";
+import { sortHarnessSubagents } from "./harnessSubagents";
+import { threadDisplayName, type ThreadStatusKind } from "./threads";
+
+type SubagentTreeEntry =
+  | {
+      kind: "thread";
+      key: string;
+      node: SidebarNode;
+      depth: number;
+      isCurrent: boolean;
+      isRoot: boolean;
+      quiet: boolean;
+      hostLabel: string | null;
+    }
+  | {
+      kind: "harness";
+      key: string;
+      parentThreadId: string;
+      subagent: HarnessSubagentInfo;
+      depth: number;
+    };
+
+type HarnessSubagentTreeEntry = Extract<SubagentTreeEntry, { kind: "harness" }>;
+
+export interface SubagentTreeModel {
+  rootId: string | null;
+  rootTitle: string | null;
+  activeEntries: readonly SubagentTreeEntry[];
+  completedHarness: readonly HarnessSubagentTreeEntry[];
+  hasTree: boolean;
+  activeCount: number;
+  needsInput: boolean;
+}
+
+export function resolveRootThreadId(
+  nodeById: ReadonlyMap<string, SidebarNode>,
+  threadId: string | null,
+): string | null {
+  if (!threadId || !nodeById.has(threadId)) return threadId;
+  return getSidebarAncestorIds(nodeById, threadId).at(-1) ?? threadId;
+}
+
+function isActiveStatus(status: ThreadStatusKind): boolean {
+  return status === "working" || status === "waiting" || status === "needs_input";
+}
+
+export function buildSubagentTree(options: {
+  nodeById: ReadonlyMap<string, SidebarNode>;
+  threadId: string | null;
+  quietSubagentIds?: ReadonlySet<string>;
+  harnessForThread?: (threadId: string) => readonly HarnessSubagentInfo[];
+  hostLabelFor?: (hostId: string | null) => string | null;
+}): SubagentTreeModel {
+  const { nodeById, threadId, quietSubagentIds, harnessForThread, hostLabelFor } = options;
+  if (!threadId) {
+    return {
+      rootId: null,
+      rootTitle: null,
+      activeEntries: [],
+      completedHarness: [],
+      hasTree: false,
+      activeCount: 0,
+      needsInput: false,
+    };
+  }
+  const rootId = resolveRootThreadId(nodeById, threadId);
+  const rootNode = rootId ? (nodeById.get(rootId) ?? null) : null;
+  if (!rootNode) {
+    return {
+      rootId: null,
+      rootTitle: null,
+      activeEntries: [],
+      completedHarness: [],
+      hasTree: false,
+      activeCount: 0,
+      needsInput: false,
+    };
+  }
+
+  const activeEntries: SubagentTreeEntry[] = [];
+  const completedHarness: HarnessSubagentTreeEntry[] = [];
+  let activeCount = 0;
+  let needsInput = false;
+  let subagentTotal = 0;
+
+  const visit = (node: SidebarNode, depth: number) => {
+    const id = node.thread.id;
+    const isRoot = depth === 0;
+    if (!isRoot) {
+      subagentTotal++;
+      if (isActiveStatus(node.ownStatus)) activeCount++;
+      if (node.ownStatus === "needs_input") needsInput = true;
+    }
+    activeEntries.push({
+      kind: "thread",
+      key: `thread:${id}`,
+      node,
+      depth,
+      isCurrent: id === threadId,
+      isRoot,
+      quiet: !isRoot && Boolean(quietSubagentIds?.has(id)),
+      hostLabel: !isRoot && hostLabelFor ? crossHostLabel(id, threadId, hostLabelFor) : null,
+    });
+
+    const harnessSubs = sortHarnessSubagents(harnessForThread?.(id) ?? []);
+    for (const sub of harnessSubs) {
+      subagentTotal++;
+      const entry: HarnessSubagentTreeEntry = {
+        kind: "harness",
+        key: `harness:${id}:${sub.id}`,
+        parentThreadId: id,
+        subagent: sub,
+        depth: depth + 1,
+      };
+      if (sub.status === "running") {
+        activeCount++;
+        activeEntries.push(entry);
+      } else {
+        completedHarness.push(entry);
+      }
+    }
+
+    for (const child of sortSubagents(node.children)) {
+      visit(child, depth + 1);
+    }
+  };
+
+  visit(rootNode, 0);
+
+  return {
+    rootId: rootNode.thread.id,
+    rootTitle: threadDisplayName(rootNode.thread),
+    activeEntries,
+    completedHarness,
+    hasTree: subagentTotal > 0,
+    activeCount,
+    needsInput,
+  };
+}
+
+export type SubagentTreeTarget =
+  | { kind: "thread"; threadId: string }
+  | { kind: "harness"; parentThreadId: string; subagentId: string };
+
+export function findAdjacentSubagentTarget(
+  nodeById: ReadonlyMap<string, SidebarNode>,
+  threadId: string | null,
+  currentHarness: { parentThreadId: string; subagentId: string } | null,
+  harnessForThread: ((threadId: string) => readonly HarnessSubagentInfo[]) | undefined,
+  direction: "previous" | "next",
+): SubagentTreeTarget | null {
+  const anchorId = currentHarness?.parentThreadId ?? threadId;
+  if (!anchorId || !nodeById.has(anchorId)) return null;
+  const tree = buildSubagentTree({ nodeById, threadId: anchorId, harnessForThread });
+  if (!tree.hasTree || tree.activeEntries.length < 2) return null;
+
+  const index = currentHarness
+    ? tree.activeEntries.findIndex(
+        (entry) =>
+          entry.kind === "harness" &&
+          entry.parentThreadId === currentHarness.parentThreadId &&
+          entry.subagent.id === currentHarness.subagentId,
+      )
+    : tree.activeEntries.findIndex(
+        (entry) => entry.kind === "thread" && entry.node.thread.id === threadId,
+      );
+  if (index === -1) return null;
+
+  const next = tree.activeEntries[direction === "next" ? index + 1 : index - 1];
+  if (!next) return null;
+  return next.kind === "thread"
+    ? { kind: "thread", threadId: next.node.thread.id }
+    : { kind: "harness", parentThreadId: next.parentThreadId, subagentId: next.subagent.id };
+}

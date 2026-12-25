@@ -21,6 +21,8 @@ interface TopBarPopoverProps {
   label: string;
   triggerLabel: string;
   triggerTooltip: string;
+  triggerTooltipDetail?: string;
+  triggerTooltipTone?: "warn" | "danger";
   triggerTooltipOverflow?: boolean;
   triggerIcon?: boolean;
   triggerClass?: string;
@@ -67,6 +69,8 @@ export function TopBarPopover(props: TopBarPopoverProps) {
         aria-expanded={props.expanded ?? props.open}
         aria-label={props.triggerLabel}
         data-tooltip={props.triggerTooltip}
+        data-tooltip-detail={props.triggerTooltipDetail}
+        data-tooltip-tone={props.triggerTooltipTone}
         data-tooltip-overflow={props.triggerTooltipOverflow ? "true" : undefined}
       >
         {props.trigger}

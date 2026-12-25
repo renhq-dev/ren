@@ -3,10 +3,10 @@ import type { RenAgent } from "@ren/client";
 import { threadDisplayName } from "../../lib/threads/threads";
 import { createTitleReveal } from "../../lib/motion/titleReveal";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
+import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { TopBarPopover } from "./TopBarPopover";
 import { ThreadActions, type ThreadActionHandlers } from "../thread/ThreadActions";
 import { glassSheen } from "../../lib/motion/glassSheen";
-import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { STAGE_TITLE_FOCUS_KEY } from "../../lib/threads/mainFocus";
 import { AccountTag } from "../ui/AccountTag";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
@@ -42,7 +42,7 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
       onOpenChange={props.onOpenChange}
       align="center"
       label="Thread menu"
-      triggerLabel={`Actions for ${title()}${props.hostLabel ? `, ${props.hostLabel}` : ""}`}
+      triggerLabel={`Actions for ${title()}${props.parentTitle ? ` in ${props.parentTitle}` : ""}${props.hostLabel ? `, ${props.hostLabel}` : ""}`}
       triggerTooltip={props.parentTitle ? `${title()} in ${props.parentTitle}` : title()}
       triggerTooltipOverflow
       triggerClass={styles.trigger}
@@ -66,7 +66,12 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
             </Show>
           </span>
           <Show when={props.parentTitle}>
-            {(parent) => <span class={styles.parent}>in {parent()}</span>}
+            {(parent) => (
+              <span class={styles.parent}>
+                {" in "}
+                {parent()}
+              </span>
+            )}
           </Show>
           <Show when={props.hostLabel}>
             {(host) => <AccountTag label={host()} class={styles.hostTag} />}

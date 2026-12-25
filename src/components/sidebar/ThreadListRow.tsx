@@ -28,6 +28,7 @@ import styles from "./ThreadList.module.css";
 export interface ThreadListRowProps {
   node: SidebarNode;
   active: boolean;
+  peekable?: boolean;
   creating: boolean;
   hostLabel: string | null;
   menuActive: boolean;
@@ -50,6 +51,7 @@ export function ThreadListRow(props: ThreadListRowProps) {
   const key = createMemo(() => `thread:${id()}`);
   const kind = createMemo(() => props.node.effectiveStatus);
   const active = createMemo(() => props.active);
+  const peekable = createMemo(() => props.peekable ?? !props.active);
   const creating = createMemo(() => props.creating);
   const hostLabel = createMemo(() => props.hostLabel);
   const name = createMemo(() => threadDisplayName(props.node.thread));
@@ -101,7 +103,7 @@ export function ThreadListRow(props: ThreadListRowProps) {
         aria-label={`${name()}${hostLabel() ? `, ${hostLabel()}` : ""} (${THREAD_STATUS_LABELS[kind()]})`}
         onClick={(e) => {
           const peek = onPeek();
-          if (e.altKey && !active() && peek && !creating()) peek(id());
+          if (e.altKey && peekable() && peek && !creating()) peek(id());
           else onSelect()(id());
         }}
       >

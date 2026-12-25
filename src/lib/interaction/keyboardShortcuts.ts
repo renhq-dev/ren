@@ -158,6 +158,11 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
         keys: [["alt", "↑"], "/", ["alt", "↓"]],
       },
       {
+        action: "Previous or next subagent",
+        subtitle: "Walks the active subagent tree, outside text fields",
+        keys: [["alt", "shift", "↑"], "/", ["alt", "shift", "↓"]],
+      },
+      {
         id: "nextAttention",
         action: "Next finished or needs input",
         subtitle: "Across every folder, outside text fields",

@@ -20,10 +20,12 @@ import type { HarnessSubagentInfo, RenDaemonClient } from "../daemon/daemon";
 import { sortHarnessSubagents } from "./harnessSubagents";
 import type { SidebarNode } from "../sidebar/sidebar";
 import { resolveSubscriptionRows, type SubscriptionRows } from "./subscriptions";
+import { buildSubagentTree, type SubagentTreeModel } from "./subagentTree";
 
 export interface ThreadRelations {
   subagents: Accessor<SidebarNode[]>;
   subagentHostLabel: (threadId: string) => string | null;
+  subagentTree?: Accessor<SubagentTreeModel>;
   waitingPeers: Accessor<WaitingPeer[]>;
   subscriptions: Accessor<SubscriptionRows>;
   harnessSubagents: Accessor<HarnessSubagentInfo[]>;
@@ -44,10 +46,12 @@ const bgWorkCache = new Map<string, RenAgentBackgroundWorkItem[]>();
 interface ThreadRelationsOptions {
   threadId: Accessor<string | null>;
   node: Accessor<SidebarNode | null>;
+  nodeById?: Accessor<ReadonlyMap<string, SidebarNode>>;
   findNode: (threadId: string) => SidebarNode | undefined;
   primaryHostId: Accessor<string | null>;
   hostLabelFor: (hostId: string | null) => string | null;
   harnessSubagents: Accessor<readonly HarnessSubagentInfo[]>;
+  harnessSubagentsFor?: (threadId: string) => readonly HarnessSubagentInfo[];
 }
 
 export function createThreadRelations(options: ThreadRelationsOptions): ThreadRelations {
@@ -64,9 +68,35 @@ export function createThreadRelations(options: ThreadRelationsOptions): ThreadRe
   const runningHarnessSubagents = createMemo(() =>
     selectRunningHarnessSubagents(harnessSubagents()),
   );
+  const fallbackNodeMap = createMemo(() => {
+    const map = new Map<string, SidebarNode>();
+    const current = options.node();
+    const visit = (n: SidebarNode) => {
+      map.set(n.thread.id, n);
+      for (const child of n.children) visit(child);
+    };
+    if (current) visit(current);
+    return map;
+  });
+  const subagentTree = createMemo(() => {
+    const id = options.threadId();
+    const nodes = options.nodeById ? options.nodeById() : fallbackNodeMap();
+    const currentHarness = harnessSubagents();
+    const harnessFor =
+      options.harnessSubagentsFor ??
+      ((targetId: string) => (targetId === id ? currentHarness : []));
+    return buildSubagentTree({
+      nodeById: nodes,
+      threadId: id,
+      quietSubagentIds: subscriptions().quietSubagentIds,
+      harnessForThread: harnessFor,
+      hostLabelFor: options.hostLabelFor,
+    });
+  });
   return {
     subagents,
     subagentHostLabel,
+    subagentTree,
     waitingPeers,
     subscriptions,
     harnessSubagents,

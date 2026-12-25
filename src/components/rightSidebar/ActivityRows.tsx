@@ -59,23 +59,42 @@ interface ThreadRowProps {
   quiet?: boolean;
   hostLabel?: string | null;
   age?: string | null;
+  depth?: number;
+  active?: boolean;
   role?: RowRole;
   onPick?: (e: MouseEvent) => void;
+  onDirectSelect?: (threadId: string, handOff?: boolean) => void;
+  onPeek?: (threadId: string) => void;
 }
 
 export function ThreadRow(props: ThreadRowProps) {
   const pick = createMemo(() => props.onPick);
+  const directSelect = createMemo(() => props.onDirectSelect);
+  const peek = createMemo(() => props.onPeek);
   const threadId = createMemo(() => props.node.thread.id);
+  const clampedDepth = () => Math.min(Math.max(props.depth ?? 0, 0), 3);
   return (
     <button
       type="button"
       role={props.role}
-      class={`${styles.navRow} ${inkClass(props.node.effectiveStatus)}`}
+      class={`${styles.navRow} ${inkClass(props.node.effectiveStatus)} ${props.active ? styles.navRowActive : ""}`}
+      style={clampedDepth() > 0 ? { "--tree-depth": String(clampedDepth()) } : undefined}
+      aria-current={props.active ? "page" : undefined}
       data-tooltip={threadDisplayName(props.node.thread)}
       data-tooltip-detail={props.quiet ? "This thread gets no updates from it" : undefined}
       data-tooltip-overflow={props.quiet ? undefined : "true"}
-      data-thread-id={threadId()}
-      onClick={(e) => pick()?.(e)}
+      data-thread-id={props.active || directSelect() ? undefined : threadId()}
+      onClick={(e) => {
+        const select = directSelect();
+        if (select) {
+          if (!props.active) {
+            const onPeek = peek();
+            if (e.altKey && onPeek) onPeek(threadId());
+            else select(threadId(), e.currentTarget === document.activeElement);
+          }
+        }
+        pick()?.(e);
+      }}
     >
       <span class={rows.rowLeft}>
         <StateGlyph
@@ -123,16 +142,25 @@ export function ThreadRow(props: ThreadRowProps) {
 
 interface HarnessSubagentRowProps {
   subagent: HarnessSubagentInfo;
+  parentThreadId?: string;
   catalog?: readonly HarnessCatalogEntry[];
   parentHarnessByAccountId?: ReadonlyMap<string, string>;
   age?: string | null;
+  depth?: number;
   role?: RowRole;
-  onOpen: (subagentId: string, row: HTMLElement, byKeyboard?: boolean) => void;
+  onOpen: (
+    subagentId: string,
+    row: HTMLElement,
+    byKeyboard?: boolean,
+    parentThreadId?: string,
+  ) => void;
 }
 
 export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
   const open = createMemo(() => props.onOpen);
   const subagentId = createMemo(() => props.subagent.id);
+  const parentThreadId = createMemo(() => props.parentThreadId);
+  const clampedDepth = () => Math.min(Math.max(props.depth ?? 0, 0), 3);
   const modelLabel = createMemo(() =>
     formatHarnessSubagentModelLabel(
       props.subagent,
@@ -149,11 +177,12 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
       type="button"
       role={props.role}
       class={`${styles.navRow} ${inkClass(harnessSubagentKind(props.subagent.status))}`}
+      style={clampedDepth() > 0 ? { "--tree-depth": String(clampedDepth()) } : undefined}
       data-subagent-row="true"
       data-tooltip={subtitle() || undefined}
       onClick={(e) => {
-        if (isKeyboardActivation(e)) open()(subagentId(), e.currentTarget, true);
-        else open()(subagentId(), e.currentTarget);
+        if (isKeyboardActivation(e)) open()(subagentId(), e.currentTarget, true, parentThreadId());
+        else open()(subagentId(), e.currentTarget, false, parentThreadId());
       }}
     >
       <span class={rows.rowLeft}>

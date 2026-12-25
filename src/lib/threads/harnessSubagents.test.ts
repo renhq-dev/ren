@@ -162,19 +162,27 @@ describe("createHarnessSubagentStore", () => {
     await createRoot(async (dispose) => {
       const [connState, setConnState] = createSignal<DaemonConnState>("connected");
       const [activeId, setActiveId] = createSignal("a");
+      const [extraId, setExtraId] = createSignal<string | null>(null);
       const store = createHarnessSubagentStore({
         client: () => client,
         clientEpoch: () => 1,
         connState,
-        threads: () => [makeThread("a"), makeThread("shut", { status: "closed" })],
+        threads: () => [
+          makeThread("a"),
+          makeThread("shut", { status: "closed" }),
+          makeThread("peeked", { status: "closed" }),
+        ],
         activeThreadId: activeId,
+        extraThreadId: extraId,
         reconnect,
       });
       await flush();
       readies[0].resolve();
       setActiveId("shut");
+      setExtraId("peeked");
       await flush();
       expect(store.forThread("shut").map((s) => s.id)).toEqual(["shut-done"]);
+      expect(store.forThread("peeked").map((s) => s.id)).toEqual(["peeked-done"]);
 
       lifecycle.onFailed(null);
       const timeline = createSubagentTimeline({

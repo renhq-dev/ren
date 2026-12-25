@@ -35,7 +35,10 @@ interface TopBarProps {
     subagentId: string,
     returnFocusEl?: HTMLElement | null,
     byKeyboard?: boolean,
+    parentThreadId?: string,
   ) => void;
+  onSelectThread?: (threadId: string, handOff?: boolean) => void;
+  onPeekThread?: (threadId: string) => void;
   onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   newThreadOpen: boolean;
@@ -189,6 +192,8 @@ export function TopBar(props: TopBarProps) {
                       held={props.held}
                       newThreadOpen={props.newThreadOpen}
                       onOpenSubagent={props.onOpenSubagent}
+                      onSelectThread={props.onSelectThread}
+                      onPeekThread={props.onPeekThread}
                       onOpenGit={props.onOpenGit}
                       onOpenFiles={props.onOpenFiles}
                       thread={props.thread}

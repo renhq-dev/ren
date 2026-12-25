@@ -3,40 +3,68 @@ import {
   createMemo,
   createSignal,
   lazy,
+  Match,
   on,
   onCleanup,
   Show,
+  Switch,
   untrack,
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
+import type { HarnessSubagentInfo, RenDaemonClient } from "../../lib/daemon/daemon";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { preloadSoon } from "../../lib/idle";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { resolveModelBrand, resolveModelIconLabel } from "../../lib/harnesses/models";
 import { escapeStepsBack, type OverlayCloseReason } from "../../lib/interaction/overlay";
 import { isImeKeyEvent, isModKey } from "../../lib/interaction/keyGuards";
-import type { ThreadLookup, ThreadPeek } from "../../lib/threads/threadPeek";
+import { harnessSubagentStatusSentence } from "../../lib/threads/activeWork";
+import {
+  formatHarnessSubagentModelLabel,
+  type HarnessSubagentStore,
+  type HarnessSubagentSubscription,
+} from "../../lib/threads/harnessSubagents";
+import {
+  peekEntryKey,
+  type PeekEntry,
+  type ThreadLookup,
+  type ThreadPeek,
+} from "../../lib/threads/threadPeek";
 import { threadDisplayName, type ThreadStatusKind } from "../../lib/threads/threads";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import { bindTrailSlide } from "../ui/DialogTrail";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import { ModelIcon } from "../ui/ModelIcon";
+import { Pill } from "../ui/Pill";
 import { ReadingDialog, ReadingHeader } from "../ui/ReadingDialog";
 import { StateGlyph } from "../ui/StateGlyph";
+import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
+import { MessagePane } from "../ui/States";
 import type { ThreadPeekViewProps } from "./ThreadPeekView";
 import styles from "./ThreadPeekDialog.module.css";
 
 const loadPanel = () => import("./ThreadPeekView");
 const ThreadPeekView = lazy(loadPanel);
+const loadSubagentView = () => import("./SubagentView");
+const SubagentView = lazy(loadSubagentView);
 
 export interface ThreadPeekSummary {
   statusKind: ThreadStatusKind;
   context: string | null;
   modelLabel: string | null;
   accountTag?: string | null;
+}
+
+interface PeekHarnessBridge {
+  resolve: (parentThreadId: string, subagentId: string) => HarnessSubagentInfo | null;
+  clientFor: (parentThreadId: string) => RenDaemonClient | null;
+  cwdFor: (parentThreadId: string) => string | null;
+  subscriptionFor: (parentThreadId: string) => HarnessSubagentSubscription;
+  onTimeline: HarnessSubagentStore["onTimeline"];
+  onRecover: () => void;
 }
 
 interface ThreadPeekDialogProps extends Omit<
@@ -48,6 +76,7 @@ interface ThreadPeekDialogProps extends Omit<
   threads: readonly RenAgent[];
   isMobile: boolean;
   summarize: (thread: RenAgent) => ThreadPeekSummary;
+  harness?: PeekHarnessBridge;
   canOpen: (threadId: string) => boolean;
   onOpen: (threadId: string) => void;
   onClick: (e: MouseEvent) => void;
@@ -55,30 +84,45 @@ interface ThreadPeekDialogProps extends Omit<
 
 export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
   preloadSoon(loadPanel);
+  preloadSoon(loadSubagentView);
   const peek = untrack(() => props.peek);
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   let contentEl: HTMLDivElement | undefined;
   createEffect(() => peek.setPanel(panel()));
   createEffect(
-    on(peek.threadId, (id, previous) => {
-      const el = panel();
-      if (!id || !previous || !el) return;
-      const active = document.activeElement;
-      if (!el.contains(active) || active?.closest("[data-peek-body]"))
-        el.focus({ preventScroll: true });
-    }),
+    on(
+      () => {
+        const current = peek.entry();
+        return current ? peekEntryKey(current) : null;
+      },
+      (key, previous) => {
+        const el = panel();
+        if (!key || !previous || !el) return;
+        const active = document.activeElement;
+        if (!el.contains(active) || active?.closest("[data-peek-body]"))
+          el.focus({ preventScroll: true });
+      },
+    ),
   );
   bindTrailSlide({
     host: panel,
     content: () => contentEl,
     place: () => ({ tab: "peek", depth: peek.depth() }),
-    open: () => peek.threadId() !== null,
+    open: () => peek.open(),
   });
 
-  const displayThreadId = createMemo<string | null>((last) => peek.threadId() ?? last, null);
-  const displayDepth = createMemo<number>((last) => (peek.threadId() ? peek.depth() : last), 0);
-  const displayPreviousThreadId = createMemo<string | null>(
-    (last) => (peek.threadId() ? peek.previousThreadId() : last),
+  const displayEntry = createMemo<PeekEntry | null>((last) => peek.entry() ?? last, null);
+  const displayThreadId = createMemo<string | null>(() => {
+    const entry = displayEntry();
+    return entry?.kind === "thread" ? entry.threadId : null;
+  });
+  const displayHarnessEntry = createMemo<Extract<PeekEntry, { kind: "harness" }> | null>(() => {
+    const entry = displayEntry();
+    return entry?.kind === "harness" ? entry : null;
+  });
+  const displayDepth = createMemo<number>((last) => (peek.open() ? peek.depth() : last), 0);
+  const displayPreviousEntry = createMemo<PeekEntry | null>(
+    (last) => (peek.open() ? peek.previousEntry() : last),
     null,
   );
   const [restoring, setRestoring] = createSignal<RenAgent | null>(null);
@@ -113,6 +157,17 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     const thread = target();
     return thread && !thread.archivedAt ? thread : null;
   });
+  const harnessSubagent = createMemo(() => {
+    const entry = displayHarnessEntry();
+    if (!entry || !props.harness) return null;
+    return props.harness.resolve(entry.parentThreadId, entry.subagentId);
+  });
+  const harnessView = createMemo(() => {
+    const harness = displayHarnessEntry();
+    const sub = harnessSubagent();
+    const bridge = props.harness;
+    return harness && sub && bridge ? { harness, sub, bridge } : null;
+  });
   const parentHarnessByAccountId = createMemo(() =>
     buildParentHarnessByAccountId(props.scope.alternateAccounts()),
   );
@@ -120,11 +175,31 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     const thread = live();
     return thread ? props.summarize(thread) : null;
   });
+  const harnessModelInfo = createMemo(() => {
+    const sub = harnessSubagent();
+    if (!sub) return null;
+    const label = formatHarnessSubagentModelLabel(
+      sub,
+      props.scope.catalog(),
+      parentHarnessByAccountId(),
+    );
+    if (!label) return null;
+    return {
+      brand: resolveModelBrand(sub.model, sub.provider, parentHarnessByAccountId()),
+      label,
+    };
+  });
   const title = () => {
+    const sub = harnessSubagent();
+    if (sub) return sub.title;
+    if (displayHarnessEntry()) return "Subagent";
     const thread = target();
     return thread ? threadDisplayName(thread) : "Thread";
   };
-  const hasMeta = createMemo(() => Boolean(summary()?.context || summary()?.modelLabel));
+  const hasMeta = createMemo(() => {
+    if (displayHarnessEntry()) return true;
+    return Boolean(summary()?.context || summary()?.modelLabel);
+  });
   const modelIcon = createMemo(() => {
     const thread = live();
     if (!thread) return null;
@@ -139,8 +214,12 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     };
   });
   const previousTitle = () => {
-    const id = displayPreviousThreadId();
-    const thread = id ? props.threads.find((candidate) => candidate.id === id) : undefined;
+    const prev = displayPreviousEntry();
+    if (!prev) return "previous thread";
+    if (prev.kind === "harness") {
+      return props.harness?.resolve(prev.parentThreadId, prev.subagentId)?.title ?? "subagent";
+    }
+    const thread = props.threads.find((candidate) => candidate.id === prev.threadId);
     return thread ? threadDisplayName(thread) : "previous thread";
   };
   const showOpen = createMemo(() => {
@@ -182,16 +261,19 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     open();
   };
 
+  const entryTargetId = (entry: PeekEntry) =>
+    entry.kind === "thread" ? entry.threadId : entry.parentThreadId;
+
   return (
     <ReadingDialog
       kind="transcript"
-      when={peek.threadId()}
+      when={peek.entry()}
       sheet={props.isMobile}
       byKeyboard={peek.openedByKeyboard()}
       exitVariant={peek.exitVariant()}
       returnFocus={peek.returnFocusEl}
       restoreFocus={peek.restoreFocus()}
-      aria-label={`Peek: ${title()}`}
+      aria-label={displayHarnessEntry() ? `Subagent: ${title()}` : `Peek: ${title()}`}
       ref={setPanel}
       onKeyDown={onKeyDown}
       onClick={(e) => {
@@ -200,7 +282,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
       }}
       onClose={onClose}
     >
-      {(threadId) => (
+      {(entry) => (
         <div
           ref={(el) => {
             contentEl = el;
@@ -209,7 +291,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
             });
           }}
           class={styles.content}
-          data-host-id={hostIdFromKey(threadId()) ?? ""}
+          data-host-id={hostIdFromKey(entryTargetId(entry())) ?? ""}
         >
           <ReadingHeader
             title={title()}
@@ -228,18 +310,25 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                     <ChevronLeft size={16} strokeWidth={1.85} />
                   </Button>
                 </Show>
-                <Show when={live()}>
-                  {(thread) => (
-                    <span class={styles.glyph}>
-                      <StateGlyph
-                        kind={summary()?.statusKind ?? "idle"}
-                        model={thread().model}
-                        harness={thread().provider}
-                        catalog={props.scope.catalog()}
-                        parentHarnessByAccountId={parentHarnessByAccountId()}
-                      />
-                    </span>
-                  )}
+                <Show
+                  when={harnessSubagent()}
+                  fallback={
+                    <Show when={live()}>
+                      {(thread) => (
+                        <span class={styles.glyph}>
+                          <StateGlyph
+                            kind={summary()?.statusKind ?? "idle"}
+                            model={thread().model}
+                            harness={thread().provider}
+                            catalog={props.scope.catalog()}
+                            parentHarnessByAccountId={parentHarnessByAccountId()}
+                          />
+                        </span>
+                      )}
+                    </Show>
+                  }
+                >
+                  {(sub) => <SubagentStatusIcon status={sub().status} />}
                 </Show>
               </>
             }
@@ -247,46 +336,89 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
             subtitle={
               <Show when={hasMeta()}>
                 <div class={styles.meta}>
-                  <Show when={summary()?.context}>
-                    {(context) => (
-                      <span
-                        class={styles.metaPart}
-                        data-tooltip={context()}
-                        data-tooltip-overflow="true"
-                      >
-                        {context()}
-                      </span>
-                    )}
-                  </Show>
-                  <Show when={summary()?.modelLabel}>
-                    {(model) => (
-                      <span class={styles.metaModel}>
-                        <Show when={modelIcon()}>
-                          {(icon) => (
-                            <ModelIcon
-                              brand={icon().brand}
-                              label={icon().label}
-                              size={14}
-                              class={styles.metaIcon}
-                            />
+                  <Show
+                    when={harnessSubagent()}
+                    fallback={
+                      <>
+                        <Show when={summary()?.context}>
+                          {(context) => (
+                            <span
+                              class={styles.metaPart}
+                              data-tooltip={context()}
+                              data-tooltip-overflow="true"
+                            >
+                              {context()}
+                            </span>
                           )}
                         </Show>
-                        <span
-                          class={styles.metaPart}
-                          data-tooltip={model()}
-                          data-tooltip-overflow="true"
-                        >
-                          {model()}
+                        <Show when={summary()?.modelLabel}>
+                          {(model) => (
+                            <span class={styles.metaModel}>
+                              <Show when={modelIcon()}>
+                                {(icon) => (
+                                  <ModelIcon
+                                    brand={icon().brand}
+                                    label={icon().label}
+                                    size={14}
+                                    class={styles.metaIcon}
+                                  />
+                                )}
+                              </Show>
+                              <span
+                                class={styles.metaPart}
+                                data-tooltip={model()}
+                                data-tooltip-overflow="true"
+                              >
+                                {model()}
+                              </span>
+                            </span>
+                          )}
+                        </Show>
+                        <AccountTag label={summary()?.accountTag ?? null} />
+                      </>
+                    }
+                  >
+                    {(sub) => (
+                      <>
+                        <span class={styles.metaPart}>
+                          {harnessSubagentStatusSentence(sub().status)}
                         </span>
-                      </span>
+                        <Show when={harnessModelInfo()}>
+                          {(model) => (
+                            <span class={styles.metaModel}>
+                              <ModelIcon
+                                brand={model().brand}
+                                label={model().label}
+                                size={14}
+                                class={styles.metaIcon}
+                              />
+                              <span
+                                class={styles.metaPart}
+                                data-tooltip={model().label}
+                                data-tooltip-overflow="true"
+                              >
+                                {model().label}
+                              </span>
+                            </span>
+                          )}
+                        </Show>
+                      </>
                     )}
                   </Show>
-                  <AccountTag label={summary()?.accountTag ?? null} />
                 </div>
               </Show>
             }
             action={
-              <Show when={showOpen()}>
+              <Show
+                when={showOpen()}
+                fallback={
+                  <Show when={displayHarnessEntry()}>
+                    <Pill size="xs" tone="muted">
+                      Read-only
+                    </Pill>
+                  </Show>
+                }
+              >
                 <Button
                   variant="secondary"
                   size="sm"
@@ -299,20 +431,58 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                 </Button>
               </Show>
             }
-            closeLabel="Close peek"
+            closeLabel={displayHarnessEntry() ? "Close subagent" : "Close peek"}
             onClose={() => peek.close()}
           />
-          <LazyBoundary title="Couldn't load thread" label="Loading thread">
-            <ThreadPeekView
-              {...props}
-              threadId={threadId()}
-              thread={target()}
-              lookupPending={lookupPending()}
-              onReadyChange={peek.setReadyThreadId}
-              onAtBottomChange={peek.setAtBottom}
-              onRestore={restore}
-            />
-          </LazyBoundary>
+          <Switch
+            fallback={
+              <MessagePane
+                title="Subagent unavailable"
+                detail="This subagent transcript is no longer available."
+              />
+            }
+          >
+            <Match when={displayThreadId()}>
+              {(threadId) => (
+                <LazyBoundary title="Couldn't load thread" label="Loading thread">
+                  <ThreadPeekView
+                    {...props}
+                    threadId={threadId()}
+                    thread={target()}
+                    lookupPending={lookupPending()}
+                    onReadyChange={peek.setReadyThreadId}
+                    onAtBottomChange={peek.setAtBottom}
+                    onRestore={restore}
+                  />
+                </LazyBoundary>
+              )}
+            </Match>
+            <Match when={harnessView()}>
+              {(view) => (
+                <LazyBoundary title="Couldn't load subagent" label="Loading subagent">
+                  <SubagentView
+                    client={view().bridge.clientFor(view().harness.parentThreadId)}
+                    subscription={view().bridge.subscriptionFor(view().harness.parentThreadId)}
+                    parentThreadId={view().harness.parentThreadId}
+                    subagent={view().sub}
+                    shown={view().sub}
+                    cwd={view().bridge.cwdFor(view().harness.parentThreadId)}
+                    threads={props.threads}
+                    catalog={props.scope.catalog()}
+                    alternateAccounts={props.scope.alternateAccounts()}
+                    isMobile={props.isMobile}
+                    byKeyboard={peek.openedByKeyboard()}
+                    getReturnFocusEl={peek.returnFocusEl}
+                    restoreFocus={peek.restoreFocus()}
+                    onTimeline={view().bridge.onTimeline}
+                    onRecover={view().bridge.onRecover}
+                    onClick={props.onClick}
+                    onClose={() => peek.close()}
+                  />
+                </LazyBoundary>
+              )}
+            </Match>
+          </Switch>
         </div>
       )}
     </ReadingDialog>

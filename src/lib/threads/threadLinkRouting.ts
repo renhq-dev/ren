@@ -107,7 +107,7 @@ export function createThreadLinkRouting(options: ThreadLinkRoutingOptions) {
         threads: daemon.threads(),
         isSelectable: navigation.isSelectable,
         stageThreadId: daemon.selectedId(),
-        peeking: peek.threadId() !== null,
+        peeking: peek.open(),
       });
       if (route.kind === "open") openThread(route.threadId);
       else if (route.kind === "peek") {

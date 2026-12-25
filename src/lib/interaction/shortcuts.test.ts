@@ -17,6 +17,7 @@ type ResolveOpts = {
   overlayOpen?: boolean;
   otherModalOpen?: boolean;
   settingsTopModal?: boolean;
+  subagentPeekTopModal?: boolean;
   mac?: boolean;
 };
 const el = (tagName: string, isContentEditable = false) =>
@@ -116,6 +117,13 @@ describe("resolveShortcut & isEditableTarget", () => {
     expect(resolve(CMD_OPT_B, true, true)).toBeNull();
     expect(resolve(CMD_COMMA, true, true)).toBeNull();
     expect(resolve(CMD_COMMA, true, true, { settingsTopModal: true })).toBe("toggleSettings");
+    expect(resolve({ ...OPT_UP, shiftKey: true }, true, true)).toBeNull();
+    expect(resolve({ ...OPT_UP, shiftKey: true }, true, true, { subagentPeekTopModal: true })).toBe(
+      "previousSubagent",
+    );
+    expect(
+      resolve({ ...OPT_DOWN, shiftKey: true }, true, true, { subagentPeekTopModal: true }),
+    ).toBe("nextSubagent");
     expect(resolve({ ...CMD_SHIFT_O, altKey: true })).toBeNull();
     expect(resolve({ ...CMD_COMMA, altKey: true })).toBeNull();
     expect(resolve({ ...OPT_SPACE, ctrlKey: true })).toBeNull();

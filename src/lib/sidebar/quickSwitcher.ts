@@ -1,3 +1,5 @@
+import type { HarnessSubagentInfo } from "../daemon/daemon";
+import { sortHarnessSubagents } from "../threads/harnessSubagents";
 import { threadDisplayName, statusRank, type ThreadStatusKind } from "../threads/threads";
 import type { LocationKind } from "../locations/location";
 import {
@@ -45,6 +47,7 @@ interface ItemBase {
 interface QuickSwitcherThreadItem extends ItemBase {
   kind: "thread";
   threadId: string;
+  rootThreadId?: string;
   shortId: string | null;
   parentTitle: string | null;
   branch?: string | null;
@@ -53,6 +56,16 @@ interface QuickSwitcherThreadItem extends ItemBase {
   model: string | null;
   harness: string;
   latestActivityAt: string;
+  hostLabel?: string | null;
+}
+
+interface QuickSwitcherHarnessSubagentItem extends ItemBase {
+  kind: "harnessSubagent";
+  parentThreadId: string;
+  rootThreadId: string;
+  subagentId: string;
+  status: HarnessSubagentInfo["status"];
+  createdAt: string;
   hostLabel?: string | null;
 }
 
@@ -84,6 +97,7 @@ interface QuickSwitcherActionItem extends ItemBase {
 
 export type QuickSwitcherItem =
   | QuickSwitcherThreadItem
+  | QuickSwitcherHarnessSubagentItem
   | QuickSwitcherFolderItem
   | QuickSwitcherProjectItem
   | QuickSwitcherTerminalItem
@@ -130,6 +144,7 @@ interface QuickSwitcherInput {
   catalog: NewThreadCatalog;
   remoteCatalogs?: readonly QuickSwitcherRemoteCatalog[];
   hostLabelFor?: (key: string) => string | null;
+  harnessSubagentsFor?: (threadId: string) => readonly HarnessSubagentInfo[];
   terminals: readonly QuickSwitcherTerminal[];
   hasRightSidebarContent: boolean;
   hasGit: boolean;
@@ -153,10 +168,11 @@ const WORD_CHAR_RE = /[\p{L}\p{N}]/u;
 
 const KIND_ORDER: Record<QuickSwitcherItem["kind"], number> = {
   thread: 0,
-  folder: 1,
-  project: 2,
-  terminal: 3,
-  action: 4,
+  harnessSubagent: 1,
+  folder: 2,
+  project: 3,
+  terminal: 4,
+  action: 5,
 };
 
 function tokenize(query: string): string[] {
@@ -192,6 +208,7 @@ function buildThreadItems(
   nodes: readonly SidebarNode[],
   folderName: string | null,
   parentTitle: string | null,
+  rootThreadId: string | null,
   hostLabelFor?: (key: string) => string | null,
 ): QuickSwitcherThreadItem[] {
   return nodes.flatMap((node) => {
@@ -199,6 +216,7 @@ function buildThreadItems(
     const title = threadDisplayName(thread);
     const hostLabel = hostLabelFor?.(thread.id) ?? null;
     const described = describeThread(node, folderName, parentTitle);
+    const owningRootId = rootThreadId ?? thread.id;
     return [
       {
         kind: "thread" as const,
@@ -207,6 +225,7 @@ function buildThreadItems(
         detail: described.detail,
         keywords: hostLabel ? [...described.keywords, hostLabel] : described.keywords,
         threadId: thread.id,
+        rootThreadId: owningRootId,
         shortId: null,
         parentTitle,
         branch: described.branch,
@@ -217,7 +236,40 @@ function buildThreadItems(
         latestActivityAt: node.latestActivityAt,
         ...(hostLabel ? { hostLabel } : {}),
       },
-      ...buildThreadItems(node.children, folderName, title, hostLabelFor),
+      ...buildThreadItems(node.children, folderName, title, owningRootId, hostLabelFor),
+    ];
+  });
+}
+
+function buildHarnessSubagentItems(
+  nodes: readonly SidebarNode[],
+  rootThreadId: string | null,
+  harnessSubagentsFor?: (threadId: string) => readonly HarnessSubagentInfo[],
+  hostLabelFor?: (key: string) => string | null,
+): QuickSwitcherHarnessSubagentItem[] {
+  if (!harnessSubagentsFor) return [];
+  return nodes.flatMap((node) => {
+    const { thread } = node;
+    const owningRootId = rootThreadId ?? thread.id;
+    const ownerTitle = threadDisplayName(thread);
+    const hostLabel = hostLabelFor?.(thread.id) ?? null;
+    const subs = sortHarnessSubagents(harnessSubagentsFor(thread.id));
+    const ownItems: QuickSwitcherHarnessSubagentItem[] = subs.map((sub) => ({
+      kind: "harnessSubagent",
+      key: `harness:${thread.id}:${sub.id}`,
+      title: sub.title,
+      detail: `in ${ownerTitle}`,
+      keywords: presentStrings([ownerTitle, sub.subtitle, sub.status, hostLabel, "Subagent"]),
+      parentThreadId: thread.id,
+      rootThreadId: owningRootId,
+      subagentId: sub.id,
+      status: sub.status,
+      createdAt: sub.createdAt,
+      ...(hostLabel ? { hostLabel } : {}),
+    }));
+    return [
+      ...ownItems,
+      ...buildHarnessSubagentItems(node.children, owningRootId, harnessSubagentsFor, hostLabelFor),
     ];
   });
 }
@@ -369,13 +421,19 @@ export function buildQuickSwitcherItems(input: QuickSwitcherInput): QuickSwitche
     ...disambiguateThreads([
       ...pinned.flatMap((node) => {
         const folderName = folderNames.get(input.threadFolders[node.thread.id]) ?? null;
-        return buildThreadItems([node], folderName, null, input.hostLabelFor);
+        return buildThreadItems([node], folderName, null, null, input.hostLabelFor);
       }),
-      ...buildThreadItems(inbox, null, null, input.hostLabelFor),
+      ...buildThreadItems(inbox, null, null, null, input.hostLabelFor),
       ...folders.flatMap((group) =>
-        buildThreadItems(group.nodes, group.folder.name, null, input.hostLabelFor),
+        buildThreadItems(group.nodes, group.folder.name, null, null, input.hostLabelFor),
       ),
     ]),
+    ...buildHarnessSubagentItems(
+      [...pinned, ...inbox, ...folders.flatMap((group) => group.nodes)],
+      null,
+      input.harnessSubagentsFor,
+      input.hostLabelFor,
+    ),
     ...folders.map(({ folder, nodes }) => ({
       kind: "folder" as const,
       key: `folder:${folder.id}`,
@@ -466,9 +524,45 @@ function suggestItems(
   items: readonly QuickSwitcherItem[],
   currentThreadId: string | null,
 ): QuickSwitcherGroup[] {
-  const threads = items
-    .filter((item) => item.kind === "thread")
+  const threadItems = items.filter(
+    (item): item is QuickSwitcherThreadItem => item.kind === "thread",
+  );
+  const currentItem = currentThreadId
+    ? (threadItems.find((item) => item.threadId === currentThreadId) ?? null)
+    : null;
+  const currentRootId = currentItem ? (currentItem.rootThreadId ?? currentItem.threadId) : null;
+  const currentRoot = currentRootId
+    ? (threadItems.find((item) => item.threadId === currentRootId) ?? null)
+    : null;
+  const inTreeThreads = currentRootId
+    ? threadItems
+        .filter(
+          (item) =>
+            (item.rootThreadId ?? item.threadId) === currentRootId &&
+            item.threadId !== currentThreadId &&
+            (item.parentTitle !== null || item.threadId === currentRootId),
+        )
+        .slice()
+        .sort((a, b) => attentionTier(a) - attentionTier(b) || compareRecent(a, b))
+    : [];
+  const inTreeHarness = currentRootId
+    ? items
+        .filter(
+          (item): item is QuickSwitcherHarnessSubagentItem =>
+            item.kind === "harnessSubagent" && item.rootThreadId === currentRootId,
+        )
+        .slice()
+        .sort(
+          (a, b) =>
+            Number(a.status !== "running") - Number(b.status !== "running") ||
+            b.createdAt.localeCompare(a.createdAt),
+        )
+    : [];
+  const inTree: QuickSwitcherItem[] = [...inTreeThreads, ...inTreeHarness];
+
+  const threads = threadItems
     .filter((item) => item.parentTitle === null && item.threadId !== currentThreadId)
+    .filter((item) => !inTreeThreads.some((entry) => entry.threadId === item.threadId))
     .slice()
     .sort((a, b) => attentionTier(a) - attentionTier(b) || compareRecent(a, b))
     .slice(0, MAX_RECENT_THREADS);
@@ -478,6 +572,9 @@ function suggestItems(
     .sort(compareTerminals)
     .slice(0, MAX_SUGGESTED_TERMINALS);
   const groups: QuickSwitcherGroup[] = [
+    ...(currentRoot && inTree.length > 0
+      ? [{ label: `In ${currentRoot.title}`, items: inTree }]
+      : []),
     { label: "Threads", items: threads },
     { label: "Terminals", items: terminals },
     { label: "Actions", items: items.filter((item) => item.kind === "action") },
@@ -486,7 +583,10 @@ function suggestItems(
 }
 
 function hostLabelOf(item: QuickSwitcherItem): string {
-  return item.kind === "thread" || item.kind === "project" || item.kind === "terminal"
+  return item.kind === "thread" ||
+    item.kind === "harnessSubagent" ||
+    item.kind === "project" ||
+    item.kind === "terminal"
     ? (item.hostLabel ?? "")
     : "";
 }

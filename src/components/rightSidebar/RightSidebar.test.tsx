@@ -98,6 +98,8 @@ function mount(
     sameWorktreeThreads?: readonly SidebarNode[];
     worktreeBase?: DraftWorktreeBase | null;
     draftTarget?: DraftTarget | null;
+    onSelectThread?: (id: string, handOff?: boolean) => void;
+    onPeekThread?: (id: string) => void;
     onAct?: (action: string) => void;
   } = {},
 ) {
@@ -124,6 +126,8 @@ function mount(
       worktreeBase={opts.worktreeBase}
       draftTarget={opts.draftTarget}
       onOpenSubagent={(id) => opts.onAct?.(id)}
+      onSelectThread={opts.onSelectThread}
+      onPeekThread={opts.onPeekThread}
       onOpenGit={(tab) => opts.onAct?.(tab)}
       onOpenFiles={(path) => opts.onAct?.(path)}
     />
@@ -330,9 +334,9 @@ describe("RightSidebar", () => {
 
   it("shows only running harness subagents and hides the section when none run", () => {
     mount();
-    expect([...section("Subagents")!.querySelectorAll("button")]).toHaveLength(1);
+    expect([...section("Subagent tree")!.querySelectorAll("button")]).toHaveLength(1);
     mount({ activity: { runningHarnessSubagents: () => [] } });
-    expect(section("Subagents")).toBeNull();
+    expect(section("Subagent tree")).toBeNull();
   });
 
   it("marks only the subagents that send no updates and explains it in the row tooltip", () => {
@@ -354,7 +358,7 @@ describe("RightSidebar", () => {
         subscriptions: () => ({ peers: [], quietSubagentIds: new Set(["bench runner"]) }),
       },
     });
-    const [quiet, subscribed] = section("Subagents")!.querySelectorAll("button");
+    const [quiet, subscribed] = section("Subagent tree")!.querySelectorAll("button");
     expect(quiet.querySelector('[role="img"][aria-label="No updates"]')).not.toBeNull();
     expect(readTooltipContent(quiet)).toMatchObject({
       text: "bench runner",
@@ -644,5 +648,82 @@ describe("RightSidebar", () => {
       instructions: store,
     });
     expect(section("Instructions")).toBeNull();
+  });
+
+  it("switches directly on click and peeks on Option-click for Subagent tree rows", () => {
+    const onSelectThread = vi.fn();
+    const onPeekThread = vi.fn();
+    const rootNode: SidebarNode = {
+      thread: { ...thread, id: "root", title: "Root task" },
+      location: null,
+      parentId: null,
+      contextLabel: null,
+      ownStatus: "idle",
+      effectiveStatus: "working",
+      latestActivityAt: "2026-12-14T04:00:00.000Z",
+      children: [],
+    };
+    const childNode: SidebarNode = {
+      thread: { ...thread, id: "child", title: "Child task" },
+      location: null,
+      parentId: "root",
+      contextLabel: null,
+      ownStatus: "working",
+      effectiveStatus: "working",
+      latestActivityAt: "2026-12-14T04:01:00.000Z",
+      children: [],
+    };
+    mount({
+      onSelectThread,
+      onPeekThread,
+      activity: {
+        subagentTree: () => ({
+          rootId: "root",
+          rootTitle: "Root task",
+          hasTree: true,
+          activeCount: 1,
+          needsInput: false,
+          completedHarness: [],
+          activeEntries: [
+            {
+              kind: "thread",
+              key: "thread:root",
+              node: rootNode,
+              depth: 0,
+              isCurrent: true,
+              isRoot: true,
+              quiet: false,
+              hostLabel: null,
+            },
+            {
+              kind: "thread",
+              key: "thread:child",
+              node: childNode,
+              depth: 1,
+              isCurrent: false,
+              isRoot: false,
+              quiet: false,
+              hostLabel: null,
+            },
+          ],
+        }),
+      },
+    });
+
+    const [rootBtn, childBtn] = [...section("Subagent tree")!.querySelectorAll("button")];
+    expect(childBtn.getAttribute("data-thread-id")).toBeNull();
+    rootBtn.click();
+    expect(onSelectThread).not.toHaveBeenCalled();
+
+    childBtn.click();
+    expect(onSelectThread).toHaveBeenLastCalledWith("child", false);
+    expect(onPeekThread).not.toHaveBeenCalled();
+
+    childBtn.focus();
+    childBtn.click();
+    expect(onSelectThread).toHaveBeenLastCalledWith("child", true);
+
+    childBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
+    expect(onPeekThread).toHaveBeenCalledWith("child");
   });
 });

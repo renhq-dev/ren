@@ -2,7 +2,7 @@ import type { RenAgent, RenWorkspace } from "@ren/client";
 import { batch, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { buildSidebarSections } from "../../lib/sidebar/sidebar";
+import { buildSidebarSections, indexSidebarNodes } from "../../lib/sidebar/sidebar";
 import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import type { CollapsedSections } from "../../lib/sidebar/sidebarStore";
@@ -109,14 +109,7 @@ function mountList(
     o.threads ?? [makeThread("t1", "Inbox task")],
   );
   const sections = () => buildSidebarSections(threads(), [workspace], state());
-  const nodeById = () =>
-    new Map(
-      [
-        ...sections().pinned,
-        ...sections().folders.flatMap((g) => g.nodes),
-        ...sections().inbox,
-      ].map((n) => [n.thread.id, n]),
-    );
+  const nodeById = () => indexSidebarNodes(sections());
   const threadActions: ThreadActionHandlers = {
     ...noopActions,
     togglePin: o.onTogglePin ?? noopActions.togglePin,
@@ -1047,5 +1040,28 @@ describe("ThreadList contract", () => {
     expect(document.querySelector('[data-sort-menu][data-state="open"]')).toBeNull();
     expect(document.activeElement).toBe(sortBtn);
     outside.remove();
+  });
+
+  it("Option-clicks the owning root to peek while a descendant subagent is selected", () => {
+    const onSelect = vi.fn();
+    const onPeek = vi.fn();
+    const root = makeThread("root", "Parent task");
+    const child = {
+      ...makeThread("child", "Child task"),
+      labels: { "ren.parent-agent-id": "root" },
+    } as unknown as RenAgent;
+    mountList({
+      threads: [root, child],
+      selectedId: "child",
+      onSelect,
+      onPeek,
+    });
+    const rootBtn = listEl().querySelector<HTMLButtonElement>(
+      '[data-drag-key="thread:root"] > button:first-of-type',
+    )!;
+    expect(rootBtn.getAttribute("aria-current")).toBe("page");
+    rootBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
+    expect(onPeek).toHaveBeenCalledWith("root");
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

@@ -10,11 +10,13 @@ import { fakeDaemon } from "../../test/fakeDaemon";
 const overlays = vi.hoisted(() => ({
   open: false,
   modal: false,
+  popover: false,
   dismissTransientPopovers: vi.fn(),
 }));
 vi.mock("./overlay", () => ({
+  hasPopover: () => overlays.popover,
   isModalOpen: () => overlays.modal,
-  isOverlayOpen: () => overlays.open || overlays.modal,
+  isOverlayOpen: () => overlays.open || overlays.modal || overlays.popover,
   dismissTransientPopovers: () => overlays.dismissTransientPopovers(),
 }));
 
@@ -70,6 +72,7 @@ describe("createAppShortcuts", () => {
   afterEach(() => {
     overlays.open = false;
     overlays.modal = false;
+    overlays.popover = false;
     overlays.dismissTransientPopovers.mockReset();
     vi.unstubAllGlobals();
   });
@@ -88,6 +91,7 @@ describe("createAppShortcuts", () => {
       const [terminalOpen, setTerminalOpen] = createSignal(false);
       const [terminalTopModal, setTerminalTopModal] = createSignal(true);
       const [settingsTopModal, setSettingsTopModal] = createSignal(true);
+      const [subagentPeekTopModal, setSubagentPeekTopModal] = createSignal(false);
       const [canDictate, setCanDictate] = createSignal(true);
       const queued: (() => void)[] = [];
       const field: { current: { focus: () => void } | null } = { current: null };
@@ -104,6 +108,7 @@ describe("createAppShortcuts", () => {
         newThread: vi.fn(),
         toggleRightSidebar: vi.fn(),
         toggleLeftSidebar: vi.fn(),
+        stepSubagent: vi.fn(),
         selectThread: vi.fn(),
         focusDraftComposer: vi.fn(),
         beforeOpen: vi.fn(),
@@ -152,9 +157,11 @@ describe("createAppShortcuts", () => {
         toggleRightSidebar: spies.toggleRightSidebar,
         toggleLeftSidebar: spies.toggleLeftSidebar,
         isSettingsTopModal: () => settings.open() && settingsTopModal(),
+        isSubagentPeekTopModal: subagentPeekTopModal,
         toggleSettings: settings.toggle,
         nextAttentionThreadId: () => null,
         adjacentThreadId: () => null,
+        stepSubagent: spies.stepSubagent,
         selectThread: spies.selectThread,
       });
       return {
@@ -178,6 +185,7 @@ describe("createAppShortcuts", () => {
         setTerminalOpen,
         setTerminalTopModal,
         setSettingsTopModal,
+        setSubagentPeekTopModal,
         setCanDictate,
         dispose,
       };
@@ -427,6 +435,23 @@ describe("createAppShortcuts", () => {
     press(CMD_SLASH);
     expect(composerTextarea.focus).toHaveBeenCalledWith({ preventScroll: true });
     expect(promptTextarea.focus).not.toHaveBeenCalled();
+    ctx.dispose();
+  });
+
+  it("allows Option+Shift+Up/Down to step when a harness sheet is the top modal and blocks it under a popover", () => {
+    const ctx = setup();
+    const optShiftUp: Key = { key: "ArrowUp", code: "ArrowUp", altKey: true, shiftKey: true };
+    const optShiftDown: Key = { key: "ArrowDown", code: "ArrowDown", altKey: true, shiftKey: true };
+
+    overlays.modal = true;
+    ctx.setSubagentPeekTopModal(true);
+    expect(press(optShiftDown).defaultPrevented).toBe(true);
+    expect(press(optShiftUp).defaultPrevented).toBe(true);
+    expect(ctx.stepSubagent.mock.calls).toEqual([["next"], ["previous"]]);
+
+    overlays.popover = true;
+    expect(press(optShiftDown).defaultPrevented).toBe(false);
+    expect(ctx.stepSubagent).toHaveBeenCalledTimes(2);
     ctx.dispose();
   });
 });

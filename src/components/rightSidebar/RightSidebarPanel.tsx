@@ -22,7 +22,10 @@ export interface RightSidebarContentProps {
     subagentId: string,
     returnFocusEl?: HTMLElement | null,
     byKeyboard?: boolean,
+    parentThreadId?: string,
   ) => void;
+  onSelectThread?: (threadId: string, handOff?: boolean) => void;
+  onPeekThread?: (threadId: string) => void;
   onOpenGit: (tab: GitTab, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, byKeyboard?: boolean) => void;
 }
@@ -60,6 +63,8 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
         draftTarget={draftTarget()}
         docked={props.docked}
         onOpenSubagent={props.onOpenSubagent}
+        onSelectThread={props.onSelectThread}
+        onPeekThread={props.onPeekThread}
         onOpenGit={(git, byKeyboard) => onOpenGit()(git, byKeyboard)}
         onOpenFiles={(path, byKeyboard) => onOpenFiles()(path, byKeyboard)}
       />
@@ -78,7 +83,10 @@ interface RightSidebarPanelProps {
     subagentId: string,
     returnFocusEl?: HTMLElement | null,
     byKeyboard?: boolean,
+    parentThreadId?: string,
   ) => void;
+  onSelectThread?: (threadId: string, handOff?: boolean) => void;
+  onPeekThread?: (threadId: string) => void;
   onOpenGit: (tab: GitTab, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, byKeyboard?: boolean) => void;
   glide: "in" | "out" | undefined;
@@ -108,6 +116,8 @@ export function RightSidebarPanel(props: RightSidebarPanelProps) {
         docked
         showEmpty={props.newThreadOpen}
         onOpenSubagent={props.onOpenSubagent}
+        onSelectThread={props.onSelectThread}
+        onPeekThread={props.onPeekThread}
         onOpenGit={props.onOpenGit}
         onOpenFiles={props.onOpenFiles}
       />

@@ -25,6 +25,7 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .metaPart:first-child {
@@ -57,11 +58,14 @@
 
 .prompt {
   flex-shrink: 0;
-  padding: 0 var(--pad-surface-x) calc(var(--space-3) + var(--reading-safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--pad-surface-x) calc(var(--space-3) + var(--reading-safe-bottom));
 }
 
 .promptError {
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-1);
 }
 
 .prompt[data-empty] {

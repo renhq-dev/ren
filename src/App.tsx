@@ -25,6 +25,8 @@ import { createAppBoot } from "./lib/daemon/appBoot";
 import { createConnectionLifecycle } from "./lib/daemon/connectionLifecycle";
 import { RIGHT_SIDEBAR_MIN, LEFT_MAX, resolveTopBar } from "./lib/shell/layout";
 import { createReturnTarget } from "./lib/threads/returnTarget";
+import { focusOpenedThread } from "./lib/threads/mainFocus";
+import { findAdjacentSubagentTarget } from "./lib/threads/subagentTree";
 import { createNewThreadStore } from "./lib/threads/newThreadStore";
 import { createPromptPredictionsStore } from "./lib/settings/promptPredictionsStore";
 import { createConnectionConfigSync } from "./lib/settings/connectionConfig";
@@ -142,12 +144,14 @@ export default function App() {
   const optimistic = createOptimisticStore();
   const promptPredictions = createPromptPredictionsStore(primaryAdmin);
   const skillCache = createSkillCache();
+  const peek = createThreadPeek();
   const harnessSubagents = createHarnessSubagentStore({
     client: daemon.getClient,
     clientEpoch: () => daemon.clientEpoch() + daemon.hostPool.peerEpoch(),
     connState: daemon.connState,
     threads: daemon.threads,
     activeThreadId: () => activityThreadId(),
+    extraThreadId: () => peek.threadId(),
     reconnect: () => void daemon.connect(),
   });
   const primaryHostId = createMemo(() => daemon.hostPool.primaryHost()?.serverId ?? null);
@@ -288,10 +292,12 @@ export default function App() {
     clientEpoch: () => daemon.clientEpoch(),
     threadId: activityThreadId,
     node: () => navigation.selectedNode(),
+    nodeById: navigation.sidebarNodeMap,
     findNode: (threadId) => navigation.sidebarNodeMap().get(threadId),
     primaryHostId,
     hostLabelFor: daemon.hostPool.hostLabelFor,
     harnessSubagents: () => harnessSubagents.forThread(activityThreadId()),
+    harnessSubagentsFor: harnessSubagents.forThread,
   });
   const locationGit = createLocationGitStore({
     daemon,
@@ -305,10 +311,12 @@ export default function App() {
   const presentedRelations = createThreadRelations({
     threadId: presentedId,
     node: presentedNode,
+    nodeById: navigation.sidebarNodeMap,
     findNode: (threadId) => navigation.sidebarNodeMap().get(threadId),
     primaryHostId,
     hostLabelFor: daemon.hostPool.hostLabelFor,
     harnessSubagents: () => harnessSubagents.forThread(presentedId()),
+    harnessSubagentsFor: harnessSubagents.forThread,
   });
   const instructions = createInstructionsStore({
     api: createInstructionsApi(() => daemon.getClientForHost(null)?.admin ?? null),
@@ -338,7 +346,6 @@ export default function App() {
     onVerifySignIn: (page, hostId) =>
       settings.openSettings({ tab: "harnesses", page }, null, hostId),
   });
-  const peek = createThreadPeek();
   const threadLookup = createThreadLookup(async (threadId) => {
     const client = daemon.getClient();
     if (!client) throw new Error("Not connected");
@@ -349,13 +356,18 @@ export default function App() {
       defer: true,
     }),
   );
+  const peekTargetId = createMemo(() => {
+    const entry = peek.entry();
+    if (!entry) return null;
+    return entry.kind === "thread" ? entry.threadId : entry.parentThreadId;
+  });
   const peekThread = createMemo(() => {
     const id = peek.threadId();
     return id ? (daemon.threads().find((thread) => thread.id === id) ?? null) : null;
   });
-  const peekHostId = createMemo(() => hostIdFromKey(peek.threadId()));
+  const peekHostId = createMemo(() => hostIdFromKey(peekTargetId()));
   const peekClient = createMemo(() => {
-    const id = peek.threadId();
+    const id = peekTargetId();
     return id ? daemon.getClientForThread(id) : daemon.getClient();
   });
   const peekScope = createHostScope({
@@ -363,8 +375,22 @@ export default function App() {
     hostId: peekHostId,
     client: peekClient,
     primaryCatalog: harnessCatalog.catalog,
-    enabled: () => peek.threadId() !== null,
+    enabled: () => peek.open(),
   });
+  const openUnifiedSubagent = (
+    subagentId: string,
+    returnFocusEl?: HTMLElement | null,
+    byKeyboard = false,
+    parentThreadId?: string,
+  ) => {
+    const ownerId = parentThreadId ?? presentedId() ?? readyThreadId();
+    if (!ownerId) return;
+    peek.peekHarness(ownerId, subagentId, byKeyboard, returnFocusEl ?? null);
+  };
+  const selectSubagentThread = (id: string, handOff = false) => {
+    navigation.selectThread(id);
+    if (handOff) stage.afterSwitch(focusOpenedThread);
+  };
   const composerHostOffline = createMemo(() => composerScope().offlineNotice());
   const attention = createThreadAttention({
     doc: document,
@@ -632,9 +658,36 @@ export default function App() {
     toggleLeftSidebar: () => layout.toggleLeftSidebar("shortcut"),
     isSettingsTopModal: () =>
       settings.open() && Boolean(topModalPanel()?.hasAttribute("data-settings-dialog")),
+    isSubagentPeekTopModal: () => {
+      const top = peek.entry();
+      return Boolean(top?.kind === "harness" && peek.panel() && topModalPanel() === peek.panel());
+    },
     toggleSettings: settings.toggle,
     nextAttentionThreadId: navigation.nextAttentionThreadId,
     adjacentThreadId: navigation.adjacentThreadId,
+    stepSubagent: (direction) => {
+      const top = peek.entry();
+      const currentHarness =
+        top?.kind === "harness"
+          ? { parentThreadId: top.parentThreadId, subagentId: top.subagentId }
+          : null;
+      const target = findAdjacentSubagentTarget(
+        navigation.sidebarNodeMap(),
+        navigation.routeThreadId(),
+        currentHarness,
+        harnessSubagents.forThread,
+        direction,
+      );
+      if (!target) return;
+      if (target.kind === "harness") {
+        peek.stepHarness(target.parentThreadId, target.subagentId, true);
+        return;
+      }
+      if (peek.open()) peek.close();
+      if (target.threadId !== navigation.routeThreadId()) {
+        navigation.selectThread(target.threadId);
+      }
+    },
     selectThread: (id) => navigation.selectThread(id),
   });
 
@@ -708,9 +761,11 @@ export default function App() {
 
   const invokedSubagents: InvokedSubagents = {
     forThread: (threadId) =>
-      threadId === presentedId() ? harnessSubagents.forThread(threadId) : [],
-    open: (subagentId, returnFocusEl, byKeyboard) =>
-      threadDialogs.openSubagent(subagentId, returnFocusEl, byKeyboard),
+      threadId === presentedId() || threadId === peek.threadId()
+        ? harnessSubagents.forThread(threadId)
+        : [],
+    open: (subagentId, returnFocusEl, byKeyboard, parentThreadId) =>
+      openUnifiedSubagent(subagentId, returnFocusEl, byKeyboard, parentThreadId),
     catalog: () => threadScope.catalog(),
     alternateAccounts: () => threadScope.alternateAccounts(),
   };
@@ -751,7 +806,9 @@ export default function App() {
                   details={details}
                   held={stage.holding()}
                   afterSwitch={stage.afterSwitch}
-                  onOpenSubagent={threadDialogs.openSubagent}
+                  onOpenSubagent={openUnifiedSubagent}
+                  onSelectThread={selectSubagentThread}
+                  onPeekThread={peek.peek}
                   onOpenGit={locationGit.openGit}
                   onOpenFiles={openFiles}
                   newThreadOpen={draftPresented()}
@@ -874,6 +931,9 @@ export default function App() {
                 setDiverged={setDiverged}
                 onReadyTimelineChange={setReadyTimelineThreadId}
                 onTimelineNoticeChange={setTimelineNotice}
+                onOpenSubagent={openUnifiedSubagent}
+                onSelectThread={selectSubagentThread}
+                onPeekThread={peek.peek}
                 onOpenFiles={openFiles}
                 onOpenTerminals={openTerminals}
                 onMainClick={onMainClick}
@@ -899,7 +959,9 @@ export default function App() {
                     held={stage.holding()}
                     newThreadOpen={draftPresented()}
                     sameWorktreeThreads={sameWorktreeThreads()}
-                    onOpenSubagent={threadDialogs.openSubagent}
+                    onOpenSubagent={openUnifiedSubagent}
+                    onSelectThread={selectSubagentThread}
+                    onPeekThread={peek.peek}
                     onOpenFiles={(path, byKeyboard) => openFiles(path, null, byKeyboard)}
                     onOpenGit={(tab, byKeyboard) => locationGit.openGit(tab, null, byKeyboard)}
                     glide={

@@ -28,6 +28,7 @@ import {
   type SidebarSections,
 } from "../../lib/sidebar/sidebar";
 import type { CollapsedSections } from "../../lib/sidebar/sidebarStore";
+import { resolveRootThreadId } from "../../lib/threads/subagentTree";
 import {
   createSidebarDragController,
   type SidebarDragController,
@@ -36,6 +37,7 @@ import {
 import {
   captureRowRemovalFallback,
   DRAFT_KEY,
+  isThreadPeekable,
   nodeKey,
   resolveDraftFolderId,
   resolveShownDraft,
@@ -317,9 +319,12 @@ export function ThreadList(props: ThreadListProps) {
     ),
   );
 
-  const isSelectedThread = createSelector<string | null, string>(() =>
-    props.draftActive ? null : props.selectedId,
+  const selectedRootId = createMemo(() =>
+    props.draftActive ? null : resolveRootThreadId(props.nodeById, props.selectedId),
   );
+  const isSelectedThread = createSelector<string | null, string>(selectedRootId);
+  const isPeekableThread = (id: string) =>
+    isThreadPeekable(id, props.selectedId, props.draftActive, props.pendingThreadIds);
 
   const sortOn = createMemo(() => visibility().sortOn);
   const newFolderOn = createMemo(() => visibility().newFolderOn);
@@ -383,6 +388,7 @@ export function ThreadList(props: ThreadListProps) {
       <ThreadListRow
         node={node()}
         active={isSelectedThread(id())}
+        peekable={isPeekableThread(id())}
         creating={Boolean(props.creatingThreadIds?.has(id()))}
         hostLabel={props.hostLabelFor?.(id()) ?? null}
         menuActive={isThreadMenuOpen(id())}
@@ -533,6 +539,7 @@ export function ThreadList(props: ThreadListProps) {
                       discardConfirm={discardConfirm}
                       creatingThreadIds={props.creatingThreadIds}
                       isSelectedThread={isSelectedThread}
+                      isPeekableThread={isPeekableThread}
                       isThreadMenuOpen={isThreadMenuOpen}
                       dragSourcePhase={dragSourcePhase}
                       hostLabelFor={props.hostLabelFor}

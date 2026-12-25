@@ -11,6 +11,7 @@ import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { createSkillCache } from "../../lib/composer/skills";
 import { createThreadPeek, resolvePeekTarget } from "../../lib/threads/threadPeek";
 import { ThreadPeekDialog, type ThreadPeekSummary } from "./ThreadPeekDialog";
+import "./SubagentView";
 import "./ThreadPeekView";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -531,5 +532,88 @@ describe("ThreadPeekDialog", () => {
     expect(onOpen).toHaveBeenCalledWith(ID);
     peek.close();
     opener.remove();
+  });
+
+  it("switches cleanly from a harness subagent transcript to a parent thread without crashing", async () => {
+    const parent = liveThread({ title: "Parent thread" });
+    const harnessClient = {
+      ...fakeTimelineClient([{ type: "assistant_message", text: "Parent message" }]),
+      fetchProviderSubagentTimeline: () =>
+        Promise.resolve({
+          epoch: "e1",
+          reset: false,
+          staleCursor: false,
+          window: { maxSeq: 1 },
+          startCursor: { epoch: "e1", seq: 1 },
+          hasOlder: false,
+          rows: [
+            {
+              seq: 1,
+              seqStart: 1,
+              seqEnd: 1,
+              timestamp: "2026-12-25T00:00:00.000Z",
+              item: { type: "assistant_message", text: "Subagent message" },
+            },
+          ],
+        }),
+    } as unknown as RenDaemonClient;
+    const subagent = {
+      id: "sub-1",
+      title: "Explore repo",
+      subtitle: null,
+      status: "running" as const,
+      cwd: null,
+      provider: "claude",
+      model: null,
+      createdAt: "2026-12-25T00:00:00.000Z",
+    };
+    const scope: Parameters<typeof ThreadPeekDialog>[0]["scope"] = {
+      client: () => harnessClient,
+      epoch: () => 0,
+      catalog: () => [],
+      alternateAccounts: () => [],
+      hostLabel: () => null,
+      offlineNotice: () => null,
+    };
+    let peek!: ReturnType<typeof createThreadPeek>;
+    dispose = render(() => {
+      peek = createThreadPeek();
+      peek.peekHarness(ID, "sub-1");
+      return (
+        <ThreadPeekDialog
+          peek={peek}
+          lookup={{ get: () => parent, request: () => {}, reset: () => {} }}
+          scope={scope}
+          connState="connected"
+          threads={[parent]}
+          skillCache={createSkillCache()}
+          isMobile={false}
+          summarize={() => ({ statusKind: "idle", context: null, modelLabel: null })}
+          harness={{
+            resolve: (parentId, subId) => (parentId === ID && subId === "sub-1" ? subagent : null),
+            clientFor: () => harnessClient,
+            cwdFor: () => null,
+            subscriptionFor: () => "ready",
+            onTimeline: () => () => {},
+            onRecover: () => {},
+          }}
+          canOpen={() => true}
+          onOpen={() => {}}
+          onClick={() => {}}
+          onTurnStatusChange={() => {}}
+          onRespond={() => Promise.resolve()}
+          onRestore={() => Promise.resolve()}
+        />
+      );
+    }, host);
+
+    await vi.waitFor(() => {
+      expect(document.body.textContent).toContain("Subagent message");
+    });
+    peek.peek(ID);
+    await vi.waitFor(() => {
+      expect(document.body.textContent).toContain("Parent message");
+    });
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe("Parent thread");
   });
 });

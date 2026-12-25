@@ -2,6 +2,8 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
+import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import { makeToolCall } from "../../test/builders";
 import { groupTimelineBlocks, type TimelineBlock } from "../../lib/timeline/turns";
@@ -218,5 +220,79 @@ describe("TimelineBlocks", () => {
     expect(directReserves()).toHaveLength(0);
     expect(footer().querySelector('button[aria-label="Fork from here"]')).not.toBeNull();
     expect(footer().querySelector('button[aria-label="Rewind to here"]')).not.toBeNull();
+  });
+
+  it("names invoked subagent models from HarnessScopeContext instead of the outer stage catalog and passes parentThreadId on open", () => {
+    const open = vi.fn();
+    const step = toTimelineItem(
+      makeToolCall("call-1", {
+        name: "invoke_subagent",
+        status: "running",
+        detail: { type: "sub_agent", childSessionId: "sub-1" },
+      }),
+      "e1:1",
+    );
+    const blocks = groupTimelineBlocks([step]);
+    dispose = render(
+      () => (
+        <InvokedSubagentContext.Provider
+          value={{
+            forThread: () => [
+              {
+                id: "sub-1",
+                title: "Remote search",
+                subtitle: null,
+                status: "running",
+                cwd: null,
+                provider: "claude",
+                model: "m-custom",
+                createdAt: "2026-12-25T00:00:00Z",
+              },
+            ],
+            open,
+            catalog: () => [
+              {
+                provider: "claude",
+                label: "Claude Code",
+                models: [{ id: "m-custom", label: "Local model", thinkingOptions: [] }],
+                modes: [],
+              },
+            ],
+          }}
+        >
+          <HarnessScopeContext.Provider
+            value={{
+              catalog: () => [
+                {
+                  provider: "claude",
+                  label: "Claude Code",
+                  models: [{ id: "m-custom", label: "Remote model", thinkingOptions: [] }],
+                  modes: [],
+                },
+              ],
+            }}
+          >
+            <TimelineBlocks
+              {...baseProps}
+              blocks={blocks}
+              renderedId="srv_gpu:remote-1"
+              clientThreadId="srv_gpu:remote-1"
+            />
+          </HarnessScopeContext.Provider>
+        </InvokedSubagentContext.Provider>
+      ),
+      document.body,
+    );
+
+    expect(document.body.textContent).toContain("Remote model");
+    expect(document.body.textContent).not.toContain("Local model");
+    const stepTrigger = document.body.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    stepTrigger.click();
+    const openBtn = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "Open subagent",
+    )!;
+    expect(openBtn).toBeDefined();
+    openBtn.click();
+    expect(open).toHaveBeenCalledWith("sub-1", openBtn, true, "srv_gpu:remote-1");
   });
 });

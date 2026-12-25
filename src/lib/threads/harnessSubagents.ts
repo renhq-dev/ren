@@ -169,6 +169,7 @@ export function createHarnessSubagentStore(options: {
   connState: Accessor<DaemonConnState>;
   threads: Accessor<readonly RenAgent[]>;
   activeThreadId: Accessor<string | null>;
+  extraThreadId?: Accessor<string | null>;
   reconnect: () => void;
 }) {
   const [byThread, setByThread] = createSignal<HarnessSubagentsByThread>(new Map());
@@ -181,11 +182,14 @@ export function createHarnessSubagentStore(options: {
   const connected = createMemo(() => options.connState() === "connected");
   const timelineHandlers = new Set<(event: HarnessSubagentTimelineEvent) => void>();
 
-  const trackedThreadIds = () =>
-    options
+  const trackedThreadIds = () => {
+    const activeId = options.activeThreadId();
+    const extraId = options.extraThreadId?.() ?? null;
+    return options
       .threads()
-      .filter((a) => a.status !== "closed" || a.id === options.activeThreadId())
+      .filter((a) => a.status !== "closed" || a.id === activeId || a.id === extraId)
       .map((a) => a.id);
+  };
 
   const refreshTimelines = (hostId: string | null) => {
     for (const [threadId, subs] of untrack(byThread)) {

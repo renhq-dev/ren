@@ -267,6 +267,16 @@ describe("SHORTCUT_GROUPS parity with resolveShortcut and isTerminalFocusExitSho
       sampleEvent: keyEvent({ key: "ArrowDown", code: "ArrowDown", altKey: true }),
       mac: true,
     },
+    previousSubagent: {
+      actionTitle: "Previous or next subagent",
+      sampleEvent: keyEvent({ key: "ArrowUp", code: "ArrowUp", altKey: true, shiftKey: true }),
+      mac: true,
+    },
+    nextSubagent: {
+      actionTitle: "Previous or next subagent",
+      sampleEvent: keyEvent({ key: "ArrowDown", code: "ArrowDown", altKey: true, shiftKey: true }),
+      mac: true,
+    },
     historyBack: {
       actionTitle: "Back or forward",
       sampleEvent: keyEvent({ key: "[", code: "BracketLeft", metaKey: true }),

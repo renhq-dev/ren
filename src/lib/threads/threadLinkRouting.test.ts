@@ -49,6 +49,7 @@ function setup() {
     threads: [thread(LOCAL), thread(`gpu:${REMOTE}`)],
     selectable: true,
     peeking: null as string | null,
+    peekingHarness: false,
     scopeHost: null as string | null,
   };
   const routing = createThreadLinkRouting({
@@ -70,6 +71,7 @@ function setup() {
     },
     visibleLocations: () => [],
     peek: {
+      open: () => Boolean(state.peeking) || state.peekingHarness,
       threadId: () => state.peeking,
       peek: spies.peek,
       close: spies.close,
@@ -115,6 +117,11 @@ describe("createThreadLinkRouting", () => {
     ctx.state.peeking = REMOTE;
     ctx.linkHandler.follow(LOCAL, "peek");
     expect(ctx.close).toHaveBeenCalledTimes(1);
+
+    ctx.state.peeking = null;
+    ctx.state.peekingHarness = true;
+    ctx.linkHandler.follow(LOCAL, "peek");
+    expect(ctx.close).toHaveBeenCalledTimes(2);
   });
 
   it("names a remote model from its own host's catalog and never from this host's", () => {

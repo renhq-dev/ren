@@ -33,6 +33,7 @@ export interface ThreadListFolderProps {
   discardConfirm: ReturnType<typeof createArmConfirm>;
   creatingThreadIds?: ReadonlySet<string>;
   isSelectedThread: (id: string) => boolean;
+  isPeekableThread?: (id: string) => boolean;
   isThreadMenuOpen: (id: string) => boolean;
   dragSourcePhase: (key: string) => "dragging" | "settling" | undefined;
   hostLabelFor?: (threadId: string) => string | null;
@@ -195,6 +196,7 @@ export function ThreadListFolder(props: ThreadListFolderProps) {
                 <ThreadListRow
                   node={node()}
                   active={props.isSelectedThread(id())}
+                  peekable={props.isPeekableThread ? props.isPeekableThread(id()) : undefined}
                   creating={Boolean(props.creatingThreadIds?.has(id()))}
                   hostLabel={props.hostLabelFor?.(id()) ?? null}
                   menuActive={props.isThreadMenuOpen(id())}

@@ -135,6 +135,18 @@ interface AppMainStageProps {
   setDiverged: (threadId: string, diverged: boolean) => void;
   onReadyTimelineChange: (id: string | null) => void;
   onTimelineNoticeChange: (open: boolean) => void;
+  onOpenSubagent: (
+    subagentId: string,
+    returnFocusEl?: HTMLElement | null,
+    byKeyboard?: boolean,
+    parentThreadId?: string,
+  ) => void;
+  onSelectThread: (threadId: string, handOff?: boolean) => void;
+  onPeekThread: (
+    threadId: string,
+    byKeyboard?: boolean,
+    returnFocusEl?: HTMLElement | null,
+  ) => void;
   onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   onOpenTerminals: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
   onMainClick: (e: MouseEvent) => void;
@@ -335,7 +347,7 @@ export function AppMainStage(props: AppMainStageProps) {
     peek: (threadId, byKeyboard, returnFocusEl) =>
       props.peek.peek(threadId, byKeyboard, returnFocusEl),
     openSubagent: (subagentId, returnFocusEl, byKeyboard) =>
-      props.threadDialogs.openSubagent(subagentId, returnFocusEl, byKeyboard),
+      props.onOpenSubagent(subagentId, returnFocusEl, byKeyboard),
   };
 
   const presentedHarnessScope: HarnessScope = {
@@ -405,7 +417,9 @@ export function AppMainStage(props: AppMainStageProps) {
                 details={props.details}
                 held={props.stage.holding()}
                 afterSwitch={props.stage.afterSwitch}
-                onOpenSubagent={props.threadDialogs.openSubagent}
+                onOpenSubagent={props.onOpenSubagent}
+                onSelectThread={props.onSelectThread}
+                onPeekThread={props.onPeekThread}
                 onOpenGit={props.locationGit.openGit}
                 onOpenFiles={props.onOpenFiles}
                 newThreadOpen={props.draftPresented()}

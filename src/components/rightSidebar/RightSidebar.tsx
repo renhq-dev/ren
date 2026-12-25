@@ -63,6 +63,8 @@ import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
 import { DiffCounts } from "../ui/DiffCounts";
+import { Disclosure } from "../ui/Disclosure";
+import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { HostGlyph } from "../ui/HostGlyph";
 import { LocationKindIcon } from "../ui/LocationKindIcon";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
@@ -95,7 +97,10 @@ interface RightSidebarProps {
     subagentId: string,
     returnFocusEl?: HTMLElement | null,
     byKeyboard?: boolean,
+    parentThreadId?: string,
   ) => void;
+  onSelectThread?: (threadId: string, handOff?: boolean) => void;
+  onPeekThread?: (threadId: string) => void;
   onOpenGit: (tab: GitTab, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, byKeyboard?: boolean) => void;
 }
@@ -223,6 +228,7 @@ function firstLine(text: string | undefined): string | undefined {
 
 export function RightSidebar(props: RightSidebarProps) {
   const [revealError, setRevealError] = createSignal<string | null>(null);
+  const [completedOpen, setCompletedOpen] = createSignal(false);
   const copy = createCopyFeedback();
   let glide: HoverGlideHandle | undefined;
   const instructions = useInstructions();
@@ -271,6 +277,9 @@ export function RightSidebar(props: RightSidebarProps) {
   const subagents = createMemo(() => (props.thread ? props.activity.subagents() : []));
   const harnessSubagents = createMemo(() =>
     props.thread ? props.activity.runningHarnessSubagents() : [],
+  );
+  const subagentTree = createMemo(() =>
+    props.thread ? (props.activity.subagentTree?.() ?? null) : null,
   );
   const subscriptions = createMemo(() => props.activity.subscriptions());
   const instructionRows = createMemo(() => {
@@ -347,7 +356,11 @@ export function RightSidebar(props: RightSidebarProps) {
   const branchCopyTone = createMemo(() =>
     !copy.isCopied("branch") && behindCount() > 0 && updateBlocked() ? "warn" : undefined,
   );
-  const hasSubagents = createMemo(() => subagents().length > 0 || harnessSubagents().length > 0);
+  const hasSubagents = createMemo(
+    () =>
+      Boolean(subagentTree()?.hasTree) || subagents().length > 0 || harnessSubagents().length > 0,
+  );
+  const completedHarness = createMemo(() => subagentTree()?.completedHarness ?? []);
   const hasSubscribedTo = createMemo(() => threadId() !== null && subscriptions().peers.length > 0);
   const hasBackground = createMemo(
     () => bgItems().length > 0 || Boolean(stopError()) || prRows().length > 0,
@@ -363,6 +376,7 @@ export function RightSidebar(props: RightSidebarProps) {
       () => {
         copy.reset();
         setRevealError(null);
+        setCompletedOpen(false);
         glide?.reset();
       },
       { defer: true },
@@ -711,32 +725,110 @@ export function RightSidebar(props: RightSidebarProps) {
       </Show>
 
       <Show when={hasSubagents()}>
-        <section class={styles.section} aria-label="Subagents">
-          <SectionHeader>Subagents</SectionHeader>
+        <section class={styles.section} aria-label="Subagent tree">
+          <SectionHeader>Subagent tree</SectionHeader>
 
-          <Keyed each={subagents()} by={(n) => n.thread.id}>
-            {(n) => {
-              const quiet = createMemo(() => subscriptions().quietSubagentIds.has(n().thread.id));
-              return (
-                <ThreadRow
-                  node={n()}
-                  quiet={quiet()}
-                  hostLabel={props.activity.subagentHostLabel(n().thread.id)}
-                />
-              );
-            }}
-          </Keyed>
+          <Show
+            when={subagentTree()?.hasTree ? subagentTree() : null}
+            fallback={
+              <>
+                <Keyed each={subagents()} by={(n) => n.thread.id}>
+                  {(n) => {
+                    const quiet = createMemo(() =>
+                      subscriptions().quietSubagentIds.has(n().thread.id),
+                    );
+                    return (
+                      <ThreadRow
+                        node={n()}
+                        quiet={quiet()}
+                        hostLabel={props.activity.subagentHostLabel(n().thread.id)}
+                      />
+                    );
+                  }}
+                </Keyed>
 
-          <Keyed each={harnessSubagents()} by={(sub) => sub.id}>
-            {(sub) => (
-              <HarnessSubagentRow
-                subagent={sub()}
-                catalog={subagentCatalog()}
-                parentHarnessByAccountId={subagentParentHarnesses()}
-                onOpen={onOpenSubagent()}
-              />
+                <Keyed each={harnessSubagents()} by={(sub) => sub.id}>
+                  {(sub) => (
+                    <HarnessSubagentRow
+                      subagent={sub()}
+                      catalog={subagentCatalog()}
+                      parentHarnessByAccountId={subagentParentHarnesses()}
+                      onOpen={onOpenSubagent()}
+                    />
+                  )}
+                </Keyed>
+              </>
+            }
+          >
+            {(tree) => (
+              <>
+                <Keyed each={tree().activeEntries} by={(entry) => entry.key}>
+                  {(entry) => (
+                    <Show
+                      when={entry().kind === "thread"}
+                      fallback={(() => {
+                        const h = () =>
+                          entry() as Extract<ReturnType<typeof entry>, { kind: "harness" }>;
+                        return (
+                          <HarnessSubagentRow
+                            subagent={h().subagent}
+                            parentThreadId={h().parentThreadId}
+                            depth={h().depth}
+                            catalog={subagentCatalog()}
+                            parentHarnessByAccountId={subagentParentHarnesses()}
+                            onOpen={onOpenSubagent()}
+                          />
+                        );
+                      })()}
+                    >
+                      {(() => {
+                        const t = () =>
+                          entry() as Extract<ReturnType<typeof entry>, { kind: "thread" }>;
+                        return (
+                          <ThreadRow
+                            node={t().node}
+                            depth={t().depth}
+                            active={t().isCurrent}
+                            quiet={t().quiet}
+                            hostLabel={t().hostLabel}
+                            onDirectSelect={props.onSelectThread}
+                            onPeek={props.onPeekThread}
+                          />
+                        );
+                      })()}
+                    </Show>
+                  )}
+                </Keyed>
+
+                <Show when={completedHarness().length > 0}>
+                  <div class={styles.completedWrap}>
+                    <BaseButton
+                      class={styles.completedToggle}
+                      aria-expanded={completedOpen()}
+                      onClick={() => setCompletedOpen((open) => !open)}
+                    >
+                      <DisclosureChevron open={completedOpen()} />
+                      <span>Completed</span>
+                    </BaseButton>
+                    <Disclosure open={completedOpen()} class={styles.completedList}>
+                      <Keyed each={completedHarness()} by={(entry) => entry.key}>
+                        {(entry) => (
+                          <HarnessSubagentRow
+                            subagent={entry().subagent}
+                            parentThreadId={entry().parentThreadId}
+                            depth={1}
+                            catalog={subagentCatalog()}
+                            parentHarnessByAccountId={subagentParentHarnesses()}
+                            onOpen={onOpenSubagent()}
+                          />
+                        )}
+                      </Keyed>
+                    </Disclosure>
+                  </div>
+                </Show>
+              </>
             )}
-          </Keyed>
+          </Show>
         </section>
       </Show>
 

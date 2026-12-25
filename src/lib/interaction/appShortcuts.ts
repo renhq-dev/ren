@@ -2,7 +2,7 @@ import { createEffect, onCleanup, onMount } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { createDeferredClose } from "./dialog";
 import { queryComposerInput } from "./focusHandoff";
-import { dismissTransientPopovers, isModalOpen, isOverlayOpen } from "./overlay";
+import { dismissTransientPopovers, hasPopover, isModalOpen, isOverlayOpen } from "./overlay";
 import { resolveShortcut, type ShortcutAction } from "./shortcuts";
 import { isTurnActive } from "../threads/threadActions";
 
@@ -38,9 +38,11 @@ interface AppShortcutsOptions {
   toggleRightSidebar: () => void;
   toggleLeftSidebar: () => void;
   isSettingsTopModal?: () => boolean;
+  isSubagentPeekTopModal?: () => boolean;
   toggleSettings: (byKeyboard?: boolean) => void;
   nextAttentionThreadId: () => string | null;
   adjacentThreadId: (direction: "next" | "previous") => string | null;
+  stepSubagent?: (direction: "next" | "previous") => void;
   selectThread: (threadId: string) => void;
 }
 
@@ -82,7 +84,9 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     } else if (action === "focusComposer") focusComposer();
     else if (action === "historyBack") window.history.back();
     else if (action === "historyForward") window.history.forward();
-    else {
+    else if (action === "nextSubagent" || action === "previousSubagent") {
+      options.stepSubagent?.(action === "nextSubagent" ? "next" : "previous");
+    } else {
       const nextId =
         action === "nextAttention"
           ? options.nextAttentionThreadId()
@@ -101,6 +105,7 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
       overlayOpen: isOverlayOpen(),
       otherModalOpen: isModalOpen() && !switcherOpen,
       settingsTopModal: options.isSettingsTopModal?.() ?? false,
+      subagentPeekTopModal: (options.isSubagentPeekTopModal?.() ?? false) && !hasPopover(),
     });
     if (!action) return;
     if (action === "escape") {

@@ -61,6 +61,7 @@ import { ShortcutHint } from "../ui/Kbd";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import { SearchField } from "../ui/SearchField";
 import { StateGlyph } from "../ui/StateGlyph";
+import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
 import { InlineEmpty } from "../ui/States";
 import { LocationKindIcon } from "../ui/LocationKindIcon";
 import { TerminalGlyph } from "../ui/TerminalGlyph";
@@ -467,6 +468,10 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       const project = () => item() as typeof current;
       return <LocationKindIcon kind={project().locationKind} size={16} class={styles.icon} />;
     }
+    if (current.kind === "harnessSubagent") {
+      const subagent = () => item() as typeof current;
+      return <SubagentStatusIcon status={subagent().status} />;
+    }
     if (current.kind !== "thread") {
       return (
         <Dynamic component={iconFor(current)} size={16} strokeWidth={1.85} class={styles.icon} />
@@ -497,7 +502,10 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     };
     const hostLabel = () => {
       const current = item();
-      return current.kind === "thread" || current.kind === "project" || current.kind === "terminal"
+      return current.kind === "thread" ||
+        current.kind === "harnessSubagent" ||
+        current.kind === "project" ||
+        current.kind === "terminal"
         ? (current.hostLabel ?? null)
         : null;
     };

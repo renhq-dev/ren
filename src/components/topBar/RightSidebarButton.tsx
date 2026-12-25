@@ -1,4 +1,4 @@
-import { batch, createMemo } from "solid-js";
+import { batch, createMemo, Show } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import PanelRight from "lucide-solid/icons/panel-right";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
@@ -7,6 +7,7 @@ import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { StageDetails } from "../../lib/threads/stageDetails";
 import type { GitTab } from "../../lib/git/locationDiff";
 import rows from "../ui/MenuRows.module.css";
+import { StatusDot } from "../ui/StatusDot";
 import { TopBarPopover } from "./TopBarPopover";
 import { RightSidebarContent } from "../rightSidebar/RightSidebarPanel";
 import styles from "./RightSidebarButton.module.css";
@@ -24,7 +25,10 @@ interface RightSidebarButtonProps {
     subagentId: string,
     returnFocusEl?: HTMLElement | null,
     byKeyboard?: boolean,
+    parentThreadId?: string,
   ) => void;
+  onSelectThread?: (threadId: string, handOff?: boolean) => void;
+  onPeekThread?: (threadId: string) => void;
   onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
 }
@@ -35,6 +39,23 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
   let triggerEl: HTMLButtonElement | undefined;
   const open = () => props.layout.barPopover() === "rightSidebar";
   const expanded = () => (props.onToggle ? Boolean(props.docked) : open());
+  const subagentTree = createMemo(() =>
+    props.thread ? (props.details.activity.subagentTree?.() ?? null) : null,
+  );
+  const subagentBadgeTone = createMemo<"warn" | "accent" | null>(() => {
+    if (expanded()) return null;
+    const tree = subagentTree();
+    if (!tree || !tree.hasTree) return null;
+    if (tree.needsInput) return "warn";
+    return tree.activeCount > 0 ? "accent" : null;
+  });
+  const subagentTooltipDetail = createMemo(() => {
+    const tree = subagentTree();
+    if (expanded() || !tree || !tree.hasTree) return undefined;
+    if (tree.needsInput) return "Subagent needs input";
+    if (tree.activeCount > 0) return "Active subagents";
+    return undefined;
+  });
   const closePopover = () => props.layout.setBarPopoverOpen("rightSidebar", false);
   const openedByKeyboard = createMemo(() => props.layout.barPopoverByKeyboard?.() ?? false);
   const initialFocus = createMemo(() => (openedByKeyboard() ? POPOVER_INITIAL_FOCUS : undefined));
@@ -65,10 +86,19 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
       label="Right sidebar"
       triggerLabel={expanded() ? "Close right sidebar" : "Open right sidebar"}
       triggerTooltip="Toggle right sidebar"
+      triggerTooltipDetail={subagentTooltipDetail()}
+      triggerTooltipTone={subagentBadgeTone() === "warn" ? "warn" : undefined}
       triggerIcon
       triggerFocusKey="right-sidebar"
       triggerRef={(el) => (triggerEl = el)}
-      trigger={<PanelRight size={20} strokeWidth={1.75} />}
+      trigger={
+        <span class={styles.glyph} aria-hidden="true">
+          <PanelRight size={20} strokeWidth={1.75} />
+          <Show when={subagentBadgeTone()}>
+            {(tone) => <StatusDot tone={tone()} class={styles.badgeDot} />}
+          </Show>
+        </span>
+      }
     >
       <RightSidebarContent
         class={`${rows.scroll} ${styles.content}`}
@@ -77,12 +107,30 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
         held={props.held}
         newThreadOpen={props.newThreadOpen}
         sameWorktreeThreads={props.sameWorktreeThreads}
-        onOpenSubagent={(id, _row, byKeyboard) =>
+        onOpenSubagent={(id, _row, byKeyboard, parentThreadId) =>
           batch(() => {
-            if (byKeyboard) props.onOpenSubagent(id, triggerEl ?? null, true);
-            else props.onOpenSubagent(id, triggerEl ?? null);
+            if (byKeyboard) props.onOpenSubagent(id, triggerEl ?? null, true, parentThreadId);
+            else props.onOpenSubagent(id, triggerEl ?? null, false, parentThreadId);
             closePopover();
           })
+        }
+        onSelectThread={
+          props.onSelectThread
+            ? (id, handOff) =>
+                batch(() => {
+                  props.onSelectThread?.(id, handOff);
+                  closePopover();
+                })
+            : undefined
+        }
+        onPeekThread={
+          props.onPeekThread
+            ? (id) =>
+                batch(() => {
+                  props.onPeekThread?.(id);
+                  closePopover();
+                })
+            : undefined
         }
         onOpenGit={(git, byKeyboard) =>
           batch(() => {

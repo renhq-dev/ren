@@ -224,8 +224,8 @@ describe("TopBar & TopChrome", () => {
       returnTarget: { id: "origin", title: "Captain" },
     });
     expect(
-      host.querySelector('button[aria-label="Actions for Ship the release"]')?.textContent,
-    ).toBe("Ship the releasein Plan");
+      host.querySelector('button[aria-label="Actions for Ship the release in Plan"]')?.textContent,
+    ).toBe("Ship the release in Plan");
     calls.selectThread.mockImplementationOnce(() => {
       scene.setReturnTarget(null);
       scene.setSelected({ ...thread, id: "origin", title: "Captain" } as RenAgent);
@@ -236,7 +236,7 @@ describe("TopBar & TopChrome", () => {
     back.click();
     expect(calls.selectThread).toHaveBeenCalledWith("origin");
     await new Promise((r) => requestAnimationFrame(() => r(null)));
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Actions for Captain");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Actions for Captain in Plan");
   });
 
   it("renders desktop return × inside TopChrome outside TopBar and tracks docked/alone attributes", () => {

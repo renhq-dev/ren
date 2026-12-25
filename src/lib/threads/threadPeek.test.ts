@@ -5,7 +5,7 @@ import {
   createThreadLookup,
   createThreadPeek,
   MAX_PEEK_DEPTH,
-  pushPeek,
+  pushPeekEntry,
   resolvePeekTarget,
   routeThreadLink,
 } from "./threadPeek";
@@ -19,9 +19,22 @@ const threads = [{ id: A }, { id: B }, { id: C }];
 
 describe("threadPeek", () => {
   it("caps peek stack depth and routes thread links across peek/open/close/unknown", () => {
-    const stack = Array.from({ length: MAX_PEEK_DEPTH }, (_, i) => `t${i}`);
-    expect(pushPeek(stack, C)).toHaveLength(MAX_PEEK_DEPTH);
-    expect(pushPeek([A, B], B)).toEqual([A, B]);
+    const stack = Array.from({ length: MAX_PEEK_DEPTH }, (_, i) => ({
+      kind: "thread" as const,
+      threadId: `t${i}`,
+    }));
+    const capped = pushPeekEntry(stack, { kind: "thread", threadId: C });
+    expect(capped).toHaveLength(MAX_PEEK_DEPTH);
+    expect(capped.at(-1)).toEqual({ kind: "thread", threadId: C });
+    const pair = [
+      { kind: "thread" as const, threadId: A },
+      { kind: "thread" as const, threadId: B },
+    ];
+    expect(pushPeekEntry(pair, { kind: "thread", threadId: B })).toEqual(pair);
+    const harnessStack = [{ kind: "harness" as const, parentThreadId: A, subagentId: "s1" }];
+    expect(
+      pushPeekEntry(harnessStack, { kind: "harness", parentThreadId: A, subagentId: "s1" }),
+    ).toEqual(harnessStack);
 
     const base = { threads, isSelectable: () => true, stageThreadId: A, peeking: false };
     expect(routeThreadLink({ ...base, ref: "bbbbbbbb", intent: "peek" })).toEqual({
@@ -60,6 +73,29 @@ describe("threadPeek", () => {
       expect([peek.threadId(), peek.presence(() => panel)?.atBottom]).toEqual([A, false]);
       peek.close();
       expect(peek.depth()).toBe(0);
+      dispose();
+    }));
+
+  it("unifies thread and harness subagent entries on one back-stack with depth cap", () =>
+    createRoot((dispose) => {
+      const peek = createThreadPeek();
+      peek.peek(A);
+      peek.peekHarness(A, "sub-1");
+      peek.peekHarness(A, "sub-1");
+      expect(peek.open()).toBe(true);
+      expect(peek.depth()).toBe(2);
+      expect(peek.threadId()).toBeNull();
+      expect(peek.entry()).toEqual({ kind: "harness", parentThreadId: A, subagentId: "sub-1" });
+      peek.back();
+      expect(peek.threadId()).toBe(A);
+      expect(peek.depth()).toBe(1);
+      for (let i = 0; i < MAX_PEEK_DEPTH + 4; i++) {
+        peek.peek(`t-${i}`);
+      }
+      expect(peek.depth()).toBe(MAX_PEEK_DEPTH);
+      peek.stepHarness(A, "sub-2", true);
+      expect(peek.depth()).toBe(1);
+      expect(peek.entry()).toEqual({ kind: "harness", parentThreadId: A, subagentId: "sub-2" });
       dispose();
     }));
 

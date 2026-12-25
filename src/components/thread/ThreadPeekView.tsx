@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, Match, on, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, Match, on, onCleanup, Switch } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import WifiOff from "lucide-solid/icons/wifi-off";
 import { errorText } from "../../lib/errorText";
@@ -84,10 +84,17 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
   const connected = () => props.connState === "connected" && !props.scope.offlineNotice();
 
   const [respondError, setRespondError] = createSignal<string | null>(null);
+  let viewEpoch = 0;
+  onCleanup(() => {
+    viewEpoch++;
+  });
   createEffect(
     on(
       () => props.threadId,
-      () => setRespondError(null),
+      () => {
+        viewEpoch++;
+        setRespondError(null);
+      },
       { defer: true },
     ),
   );
@@ -106,11 +113,12 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
 
   const respond = async (requestId: string, response: RenAgentPermissionResponse) => {
     const threadId = props.threadId;
+    const epoch = viewEpoch;
     setRespondError(null);
     try {
       await props.onRespond(threadId, requestId, response);
     } catch (err) {
-      if (props.threadId === threadId) setRespondError(errorText(err));
+      if (viewEpoch === epoch && props.threadId === threadId) setRespondError(errorText(err));
       throw err;
     }
   };

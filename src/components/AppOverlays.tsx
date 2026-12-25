@@ -136,6 +136,7 @@ export function AppOverlays(props: AppOverlaysProps) {
             return hostId ? props.daemon.hostPool.hostLabelFor(hostId) : null;
           }
         : undefined,
+      harnessSubagentsFor: props.harnessSubagents.forThread,
       terminals: props.threadDialogs.terminals.list().map((terminal) => ({
         terminal,
         location: props.threadDialogs.terminals.summarizeLocation(terminal),
@@ -193,6 +194,8 @@ export function AppOverlays(props: AppOverlaysProps) {
   const runSwitcherItem = (item: QuickSwitcherItem, byKeyboard = false) => {
     if (item.kind === "thread") {
       props.navigation.selectThread(item.threadId, true);
+    } else if (item.kind === "harnessSubagent") {
+      props.peek.peekHarness(item.parentThreadId, item.subagentId, byKeyboard, null);
     } else if (item.kind === "folder") {
       props.sidebar.expandFolder(item.folderId);
       props.layout.revealFolder(item.folderId, { focus: true });
@@ -377,6 +380,17 @@ export function AppOverlays(props: AppOverlaysProps) {
         skillCache={props.skillCache}
         isMobile={props.layout.isMobile()}
         summarize={props.summarizeThread}
+        harness={{
+          resolve: (parentThreadId, subagentId) =>
+            props.harnessSubagents.forThread(parentThreadId).find((s) => s.id === subagentId) ??
+            null,
+          clientFor: (parentThreadId) => props.daemon.getClientForThread(parentThreadId),
+          cwdFor: (parentThreadId) =>
+            props.daemon.threads().find((t) => t.id === parentThreadId)?.cwd ?? selectedCwd(),
+          subscriptionFor: (parentThreadId) => props.harnessSubagents.subscription(parentThreadId),
+          onTimeline: props.harnessSubagents.onTimeline,
+          onRecover: props.harnessSubagents.recover,
+        }}
         canOpen={props.navigation.isSelectable}
         onOpen={props.onOpenPeekedThread}
         onTurnStatusChange={(id, status) => {
