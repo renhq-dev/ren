@@ -49,12 +49,7 @@ function isVisibleInScrollport(
     headerBottom,
     measureTopOverlaysBottom(scroll, { exclude }),
   );
-  const jumpBtn = scroll.parentElement?.querySelector<HTMLElement>(
-    '[data-timeline-jump]:not([tabindex="-1"])',
-  );
-  const jumpRect = jumpBtn?.getBoundingClientRect();
-  const jumpBottomLimit = jumpRect && jumpRect.height > 0 ? jumpRect.top : scrollRect.bottom;
-  const visibleBottom = Math.min(scrollRect.bottom - Math.max(0, bottomInset), jumpBottomLimit);
+  const visibleBottom = scrollRect.bottom - Math.max(0, bottomInset);
   if (visibleBottom <= visibleTop) return false;
   const visibleHeight = visibleBottom - visibleTop;
   const fitsY =
@@ -65,7 +60,20 @@ function isVisibleInScrollport(
     rect.width > scrollRect.width
       ? rect.right > scrollRect.left && rect.left < scrollRect.right
       : rect.left >= scrollRect.left && rect.right <= scrollRect.right;
-  return fitsY && fitsX;
+  const jumpBtn = scroll.parentElement?.querySelector<HTMLElement>(
+    '[data-timeline-jump]:not([tabindex="-1"])',
+  );
+  const jumpRect = jumpBtn?.getBoundingClientRect();
+  const overlapsJump = Boolean(
+    jumpRect &&
+    jumpRect.height > 0 &&
+    jumpRect.width > 0 &&
+    rect.right > jumpRect.left &&
+    rect.left < jumpRect.right &&
+    rect.bottom > jumpRect.top &&
+    rect.top < jumpRect.bottom,
+  );
+  return fitsY && fitsX && !overlapsJump;
 }
 
 export function TimelineSearchBar(props: TimelineSearchBarProps) {

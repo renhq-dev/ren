@@ -148,12 +148,19 @@ describe("TimelineSearchBar overlay persistence and focus return", () => {
       jumpBtn.setAttribute("data-timeline-jump", "");
       vi.spyOn(jumpBtn, "getBoundingClientRect").mockReturnValue(new DOMRect(382, 460, 36, 36));
       main.append(jumpBtn);
-      openerRect = new DOMRect(40, 470, 100, 32);
+      openerRect = new DOMRect(360, 470, 80, 32);
       opener.focus();
       setOpen(true);
       await frame();
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       expect(document.activeElement).toBe(scroll);
+
+      openerRect = new DOMRect(40, 470, 100, 32);
+      opener.focus();
+      setOpen(true);
+      await frame();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(document.activeElement).toBe(opener);
       jumpBtn.remove();
 
       openerRect = new DOMRect(40, 120, 100, 32);

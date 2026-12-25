@@ -517,13 +517,22 @@ export function Timeline(props: TimelineProps) {
 
   let overlayLayerEl: HTMLDivElement | undefined;
   const [topOverlayInset, setTopOverlayInset] = createSignal(0);
+  let syncTopOverlaysRef: (() => void) | undefined;
+
+  createEffect(
+    on(
+      () => props.bottomInset,
+      () => syncTopOverlaysRef?.(),
+      { defer: true },
+    ),
+  );
 
   onMount(() => {
     props.scrollRef?.(scrollEl, columnEl);
     const scope = scrollEl.closest("main") ?? scrollEl.parentElement;
     if (!scope) return;
     const observed = new Set<HTMLElement>();
-    const observedBranches = new Set<Element>();
+    const observedBranches = new WeakSet<Element>();
     const syncTopOverlays = () => {
       const covered = measureTopOverlaysBottom(scrollEl);
       const scrollRect = scrollEl.getBoundingClientRect();
@@ -534,8 +543,10 @@ export function Timeline(props: TimelineProps) {
           : raw;
       setTopOverlayInset(Math.min(raw, maxCap));
     };
+    syncTopOverlaysRef = syncTopOverlays;
     const resizeObserver =
       typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncTopOverlays) : null;
+    resizeObserver?.observe(scrollEl);
     const observeBranch = (el: Element) => {
       if (!mo || observedBranches.has(el) || el === scrollEl || el.contains(scrollEl)) return;
       observedBranches.add(el);
@@ -586,6 +597,7 @@ export function Timeline(props: TimelineProps) {
     const mo = typeof MutationObserver !== "undefined" ? new MutationObserver(rebind) : null;
     rebind();
     onCleanup(() => {
+      syncTopOverlaysRef = undefined;
       resizeObserver?.disconnect();
       mo?.disconnect();
     });

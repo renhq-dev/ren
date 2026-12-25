@@ -542,6 +542,7 @@ describe("Timeline bottom space and node stability", () => {
     document.body.append(main);
 
     const client = makeClient(() => [{ type: "user_message", text: "Hi", messageId: "u1" }]);
+    const [bottomInset, setBottomInset] = createSignal(140);
     dispose = render(
       () => (
         <Timeline
@@ -549,7 +550,7 @@ describe("Timeline bottom space and node stability", () => {
           threadId="t1"
           thread={{ status: "idle" } as RenAgent}
           connState="connected"
-          bottomInset={60}
+          bottomInset={bottomInset()}
           searchOpen={false}
           onCloseSearch={() => {}}
           isMobile={false}
@@ -575,6 +576,11 @@ describe("Timeline bottom space and node stability", () => {
     bannerWrap.append(banner);
     inner.append(bannerWrap);
 
+    await vi.waitFor(() =>
+      expect(scroll.style.getPropertyValue("--timeline-scroll-pad-top")).toContain("212px"),
+    );
+
+    setBottomInset(60);
     await vi.waitFor(() =>
       expect(scroll.style.getPropertyValue("--timeline-scroll-pad-top")).toContain("244px"),
     );
