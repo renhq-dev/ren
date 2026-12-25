@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { isDaemonInfoBody } from "./platform";
+import { callEdgeRoute } from "./edgeClient";
+import { parseDaemonInfo } from "./edgeContract";
 
 function hasIpc(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -20,16 +21,16 @@ export async function probeServer(url: string): Promise<void> {
     return;
   }
   const host = hostOf(url);
-  let response: Response;
-  try {
-    response = await fetch(`${url}/api/daemon`, { cache: "no-store", credentials: "omit" });
-  } catch {
-    throw new Error(`Couldn't reach ${host}.`);
-  }
-  if (!response.ok) throw new Error(`${host} answered ${response.status}.`);
-  if (!isDaemonInfoBody(await response.json().catch(() => null))) {
-    throw new Error(`${host} isn't running ren.`);
-  }
+  const result = await callEdgeRoute("daemon", {
+    baseUrl: url,
+    cache: "no-store",
+    credentials: "omit",
+    parse: parseDaemonInfo,
+  });
+  if (result.ok) return;
+  if (result.kind === "network") throw new Error(`Couldn't reach ${host}.`);
+  if (result.kind === "http") throw new Error(`${host} answered ${result.status}.`);
+  throw new Error(`${host} isn't running ren.`);
 }
 
 export async function attachLocalServer(): Promise<string> {

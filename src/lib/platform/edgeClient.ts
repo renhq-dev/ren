@@ -1,0 +1,134 @@
+import { isRecord } from "../records";
+import {
+  buildEdgeRouteUrl,
+  EDGE_ROUTES,
+  localVisualUrl,
+  type EdgeJsonRouteKey,
+  type EdgeJsonRouteMap,
+} from "./edgeContract";
+
+export type EdgeFetcher = (input: string, init?: RequestInit) => Promise<Response>;
+
+const defaultEdgeFetcher: EdgeFetcher = (input, init) => fetch(input, init);
+
+interface EdgeRequestBase<K extends EdgeJsonRouteKey> {
+  baseUrl?: string;
+  cache?: RequestInit["cache"];
+  credentials?: RequestInit["credentials"];
+  acceptJson?: boolean;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+  fetcher?: EdgeFetcher;
+  query?: EdgeJsonRouteMap[K]["query"];
+}
+
+type EdgeBodyOption<K extends EdgeJsonRouteKey> = EdgeJsonRouteMap[K]["body"] extends undefined
+  ? { body?: undefined }
+  : { body: EdgeJsonRouteMap[K]["body"] };
+
+export type EdgeRequestOptions<K extends EdgeJsonRouteKey> = EdgeRequestBase<K> & EdgeBodyOption<K>;
+
+export type EdgeCallOptions<
+  K extends EdgeJsonRouteKey,
+  T = EdgeJsonRouteMap[K]["response"],
+> = EdgeRequestOptions<K> & {
+  parse: (raw: unknown) => T | null;
+};
+
+export type EdgeCallResult<T> =
+  | { ok: true; status: number; data: T }
+  | { ok: false; kind: "network"; error: unknown }
+  | {
+      ok: false;
+      kind: "http";
+      status: number;
+      errorMessage: string | null;
+      text: string;
+      body: unknown;
+    }
+  | { ok: false; kind: "invalid"; status: number; body: unknown };
+
+function extractErrorMessage(body: unknown): string | null {
+  if (!isRecord(body) || typeof body.error !== "string") return null;
+  const trimmed = body.error.trim();
+  return trimmed ? trimmed : null;
+}
+
+function tryParseJson(raw: string): unknown {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function requestEdgeRoute<K extends EdgeJsonRouteKey>(
+  route: K,
+  options: EdgeRequestOptions<K> = {} as EdgeRequestOptions<K>,
+): Promise<Response> {
+  const url = buildEdgeRouteUrl(route, {
+    ...(options.baseUrl !== undefined ? { baseUrl: options.baseUrl } : {}),
+    ...(options.query !== undefined ? { query: options.query } : {}),
+  });
+  const init: RequestInit = {};
+  const method = EDGE_ROUTES[route].method;
+  if (method !== "GET") init.method = method;
+  if (options.cache !== undefined) init.cache = options.cache;
+  if (options.credentials !== undefined) init.credentials = options.credentials;
+  if (options.signal !== undefined) init.signal = options.signal;
+
+  const headers: Record<string, string> = {};
+  if (options.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(options.body);
+  }
+  if (options.acceptJson) headers.Accept = "application/json";
+  if (options.headers) Object.assign(headers, options.headers);
+  if (Object.keys(headers).length > 0) init.headers = headers;
+
+  const fetcher = options.fetcher ?? defaultEdgeFetcher;
+  return fetcher(url, init);
+}
+
+export async function callEdgeRoute<
+  K extends EdgeJsonRouteKey,
+  T = EdgeJsonRouteMap[K]["response"],
+>(route: K, options: EdgeCallOptions<K, T>): Promise<EdgeCallResult<T>> {
+  let res: Response;
+  try {
+    res = await requestEdgeRoute(route, options);
+  } catch (error) {
+    return { ok: false, kind: "network", error };
+  }
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    const body = tryParseJson(text);
+    return {
+      ok: false,
+      kind: "http",
+      status: res.status,
+      errorMessage: extractErrorMessage(body),
+      text,
+      body,
+    };
+  }
+
+  const body: unknown = await res.json().catch(() => null);
+  const parsed = options.parse(body);
+  if (parsed === null) {
+    return { ok: false, kind: "invalid", status: res.status, body };
+  }
+  return { ok: true, status: res.status, data: parsed };
+}
+
+export function fetchLocalVisual(
+  filePath: string,
+  token: string,
+  options: { signal: AbortSignal; fetcher?: EdgeFetcher },
+): Promise<Response> {
+  const fetcher = options.fetcher ?? defaultEdgeFetcher;
+  return fetcher(localVisualUrl(filePath, token), { signal: options.signal });
+}

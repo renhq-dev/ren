@@ -15,8 +15,8 @@ import {
   parseVoiceConfigUpdate,
   parseVoiceTestRequest,
 } from "../src/lib/voice/voiceConfig.ts";
-import { RELEASE_CHECK_URL } from "../src/lib/platform/releaseCheck.ts";
-import { parseRemoteAccessAction, REMOTE_ACCESS_URL } from "../src/lib/platform/remoteAccess.ts";
+import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
+import { parseRemoteAccessAction } from "../src/lib/platform/remoteAccess.ts";
 import { DEFAULT_DAEMON_URL, formatDaemonAddress, isAllowedHost } from "./devServer.ts";
 import {
   abortOnClose,
@@ -40,7 +40,6 @@ import { createVoiceLive, isVoiceLivePath, type ConnectUpstream } from "./voiceL
 import { createVoiceService } from "./voiceService.ts";
 import { rejectUpgrade } from "./webSocket.ts";
 
-const LOCAL_RESTART_URL = "/api/restart";
 const MAX_REMOTE_ACCESS_BODY_BYTES = 1024;
 
 export interface LocalRoutesOptions {
@@ -147,7 +146,7 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
 
   const routes: readonly EdgeRoute[] = [
     sameOriginRead({
-      path: REMOTE_ACCESS_URL,
+      path: EDGE_ROUTES.remoteAccessStatus.path,
       handle: async ({ req, res }) => {
         const port = req.socket.localPort;
         if (!port) {
@@ -162,8 +161,8 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       },
     }),
     strictJsonMutation({
-      path: REMOTE_ACCESS_URL,
-      method: "POST",
+      path: EDGE_ROUTES.remoteAccessAction.path,
+      method: EDGE_ROUTES.remoteAccessAction.method,
       origin: "strict",
       locality: "loopback",
       maxBytes: MAX_REMOTE_ACCESS_BODY_BYTES,
@@ -183,8 +182,8 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       },
     }),
     loopbackOnlyAction({
-      path: LOCAL_RESTART_URL,
-      method: "POST",
+      path: EDGE_ROUTES.localRestart.path,
+      method: EDGE_ROUTES.localRestart.method,
       handle: ({ res }) => {
         if (
           options.serverMode !== "service" ||
@@ -202,7 +201,7 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       },
     }),
     sameOriginRead({
-      path: "/api/bundle-manifest",
+      path: EDGE_ROUTES.bundleManifest.path,
       handle: async ({ res }) => {
         const manifest = await readBundleManifest();
         if (manifest) sendJson(res, 200, manifest);
@@ -210,13 +209,13 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       },
     }),
     sameOriginRead({
-      path: RELEASE_CHECK_URL,
+      path: EDGE_ROUTES.releaseCheck.path,
       handle: async ({ res, url }) => {
         sendJson(res, 200, await checkRelease(url.searchParams.get("force") === "1"));
       },
     }),
     sameOriginRead({
-      path: "/api/daemon",
+      path: EDGE_ROUTES.daemon.path,
       handle: ({ res }) => {
         sendJson(res, 200, {
           address: daemonAddress,
@@ -225,14 +224,14 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       },
     }),
     sameOriginRead({
-      path: "/api/voice-config",
+      path: EDGE_ROUTES.voiceConfigGet.path,
       handle: async ({ res }) => {
         sendJson(res, 200, await voice.view());
       },
     }),
     strictJsonMutation({
-      path: "/api/voice-config",
-      method: "PUT",
+      path: EDGE_ROUTES.voiceConfigPut.path,
+      method: EDGE_ROUTES.voiceConfigPut.method,
       origin: "strict",
       locality: "any",
       maxBytes: MAX_VOICE_CONFIG_BODY_BYTES,
@@ -247,8 +246,8 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       },
     }),
     strictJsonMutation({
-      path: "/api/voice-config/test",
-      method: "POST",
+      path: EDGE_ROUTES.voiceConfigTest.path,
+      method: EDGE_ROUTES.voiceConfigTest.method,
       origin: "strict",
       locality: "any",
       maxBytes: MAX_VOICE_CONFIG_BODY_BYTES,

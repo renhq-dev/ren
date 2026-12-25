@@ -1,8 +1,6 @@
 import { isRecord } from "../records.ts";
 import { SERVER_MODES, type ServerMode } from "./devServer.ts";
 
-export const REMOTE_ACCESS_URL = "/api/remote-access";
-
 const REMOTE_ACCESS_STATES = [
   "missing",
   "stopped",

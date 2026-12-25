@@ -1,9 +1,9 @@
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { EDGE_ROUTES } from "../platform/edgeContract";
 import {
   createReachProbe,
   createServerMode,
-  DAEMON_ADDRESS_URL,
   describeUnreachable,
   loadServerMode,
   probeServerMode,
@@ -21,7 +21,7 @@ describe("probeUnreachable", () => {
   it("blames the daemon only when ren's own server reports the address it proxies to", async () => {
     const fetcher = vi.fn(reply(JSON.stringify({ address: "127.0.0.1:6768" })));
     expect(await probeUnreachable(fetcher)).toEqual({ kind: "daemon", address: "127.0.0.1:6768" });
-    expect(fetcher).toHaveBeenCalledWith(DAEMON_ADDRESS_URL, { cache: "no-store" });
+    expect(fetcher).toHaveBeenCalledWith(EDGE_ROUTES.daemon.path, { cache: "no-store" });
   });
 
   it("blames ren's server when it can't be reached or something else answers", async () => {

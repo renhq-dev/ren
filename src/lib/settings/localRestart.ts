@@ -1,33 +1,31 @@
-import { LOCAL_RESTART_URL } from "../daemon/reachability";
+import { callEdgeRoute, type EdgeFetcher } from "../platform/edgeClient";
 import type { SystemStore } from "./systemStore";
 
-type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
+const acceptRestart = () => ({ ok: true as const, mode: "service" as const });
 
 export async function requestLocalServiceRestart(
-  fetcher: Fetcher = (input, init) => fetch(input, init),
+  fetcher?: EdgeFetcher,
 ): Promise<"restarted" | "unsupported"> {
-  const res = await fetcher(LOCAL_RESTART_URL, {
-    method: "POST",
+  const res = await callEdgeRoute("localRestart", {
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
+    fetcher,
+    parse: acceptRestart,
   });
-  if (res.status === 404 || res.status === 405 || res.status === 501) {
-    return "unsupported";
-  }
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
-    const message =
-      typeof body?.error === "string" && body.error.trim()
-        ? body.error.trim()
-        : `HTTP ${res.status}`;
-    throw new Error(message);
+  if (res.ok) return "restarted";
+  if (res.kind === "network") throw res.error;
+  if (res.kind === "http") {
+    if (res.status === 404 || res.status === 405 || res.status === 501) {
+      return "unsupported";
+    }
+    throw new Error(res.errorMessage ?? `HTTP ${res.status}`);
   }
   return "restarted";
 }
 
 export async function restartLocalService(
   store: Pick<SystemStore, "restart">,
-  fetcher?: Fetcher,
+  fetcher?: EdgeFetcher,
 ): Promise<boolean> {
   const state = { fallback: false };
   const ok = await store.restart(async () => {

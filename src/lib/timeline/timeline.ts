@@ -6,6 +6,7 @@ import type {
   ToolCallTimelineItem,
 } from "@ren/protocol/agent-types";
 import { isVideoPath } from "../links";
+import { localVideoUrl } from "../platform/edgeContract";
 
 export interface UserImageRef {
   id: string;
@@ -140,7 +141,7 @@ const MEDIA_URL_RE = /^(https?:\/\/|data:video\/|blob:)/i;
 export function userVideoSrc(file: UserFileRef): string | null {
   if (file.kind !== "video" || !file.path) return null;
   if (file.path.startsWith("/") && !file.path.startsWith("//")) {
-    return isVideoPath(file.path) ? `/local-video?path=${encodeURIComponent(file.path)}` : null;
+    return isVideoPath(file.path) ? localVideoUrl(file.path) : null;
   }
   return MEDIA_URL_RE.test(file.path) ? file.path : null;
 }

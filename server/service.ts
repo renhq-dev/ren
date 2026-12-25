@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
 import { readRecord } from "../src/lib/records.ts";
 import { writeAtomic } from "./fsAtomic.ts";
 import {
@@ -116,7 +117,9 @@ function renderPlist(input: {
 }
 
 export async function serverUp(server: string, fetcher?: typeof fetch): Promise<boolean> {
-  const daemon = await probe(`${server}/api/daemon`, "application/json", { fetcher });
+  const daemon = await probe(`${server}${EDGE_ROUTES.daemon.path}`, "application/json", {
+    fetcher,
+  });
   if (daemon === null) return false;
   try {
     const parsed: unknown = JSON.parse(daemon.body);

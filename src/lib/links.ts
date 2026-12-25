@@ -1,4 +1,6 @@
 import type { LocalFileRef } from "./media/filePreview";
+import { callEdgeRoute } from "./platform/edgeClient";
+import { localVideoUrl } from "./platform/edgeContract";
 import { nativeShell } from "./platform/platform";
 
 export function isAppleTouchDevice(
@@ -144,10 +146,9 @@ export function isAbsoluteFsPath(value: string): boolean {
 
 export function resolveVideoSrc(href: string): string | null {
   const file = parseFileHref(href);
-  if (file)
-    return isVideoPath(file.path) ? `/local-video?path=${encodeURIComponent(file.path)}` : null;
+  if (file) return isVideoPath(file.path) ? localVideoUrl(file.path) : null;
   if (isLocalPath(href)) {
-    return isVideoPath(href) ? `/local-video?path=${encodeURIComponent(href)}` : null;
+    return isVideoPath(href) ? localVideoUrl(href) : null;
   }
   if (!/^https?:\/\//i.test(href)) return null;
   try {
@@ -166,14 +167,17 @@ export function isMacDesktop(
   return /^Mac/i.test(platform) || /Macintosh/i.test(userAgent);
 }
 
+const acceptOpenLocal = () => ({ ok: true as const });
+
 export async function openLocalPath(file: LocalFileRef, reveal: boolean): Promise<void> {
-  const res = await fetch("/api/open-local", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ path: file.path, reveal }),
+  const res = await callEdgeRoute("openLocal", {
+    body: { path: file.path, reveal },
+    parse: acceptOpenLocal,
   });
-  if (!res.ok) {
-    const message = (await res.text().catch(() => "")).trim();
+  if (res.ok) return;
+  if (res.kind === "network") throw res.error;
+  if (res.kind === "http") {
+    const message = res.errorMessage ?? res.text.trim();
     throw new Error(message || `Couldn't open (${res.status}).`);
   }
 }

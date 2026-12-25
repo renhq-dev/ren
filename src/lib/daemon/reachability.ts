@@ -1,8 +1,8 @@
 import { createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
-import { SERVER_MODES, type ServerMode } from "../platform/devServer";
+import type { ServerMode } from "../platform/devServer";
+import { callEdgeRoute, type EdgeFetcher } from "../platform/edgeClient";
+import { parseDaemonInfo } from "../platform/edgeContract";
 
-export const DAEMON_ADDRESS_URL = "/api/daemon";
-export const LOCAL_RESTART_URL = "/api/restart";
 export const REACH_PROBE_MS = 5000;
 const DEV_START_COMMAND = "pnpm run up";
 const PROD_START_COMMAND = "ren restart";
@@ -10,34 +10,22 @@ const APP_DAEMON_PORT = "6767";
 
 export type Unreachable = { kind: "server" } | { kind: "daemon"; address: string };
 
-type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
-
-export async function probeUnreachable(
-  fetcher: Fetcher = (input, init) => fetch(input, init),
-): Promise<Unreachable> {
-  try {
-    const res = await fetcher(DAEMON_ADDRESS_URL, { cache: "no-store" });
-    const body: unknown = res.ok ? await res.json() : null;
-    const address = (body as { address?: unknown } | null)?.address;
-    if (typeof address === "string" && address.trim())
-      return { kind: "daemon", address: address.trim() };
-  } catch {
-    return { kind: "server" };
-  }
-  return { kind: "server" };
+export async function probeUnreachable(fetcher?: EdgeFetcher): Promise<Unreachable> {
+  const res = await callEdgeRoute("daemon", {
+    cache: "no-store",
+    fetcher,
+    parse: parseDaemonInfo,
+  });
+  return res.ok ? { kind: "daemon", address: res.data.address } : { kind: "server" };
 }
 
-export async function probeServerMode(
-  fetcher: Fetcher = (input, init) => fetch(input, init),
-): Promise<ServerMode | null> {
-  try {
-    const res = await fetcher(DAEMON_ADDRESS_URL, { cache: "no-store" });
-    const body: unknown = res.ok ? await res.json() : null;
-    const mode = (body as { serverMode?: unknown } | null)?.serverMode;
-    return SERVER_MODES.find((known) => known === mode) ?? null;
-  } catch {
-    return null;
-  }
+export async function probeServerMode(fetcher?: EdgeFetcher): Promise<ServerMode | null> {
+  const res = await callEdgeRoute("daemon", {
+    cache: "no-store",
+    fetcher,
+    parse: parseDaemonInfo,
+  });
+  return res.ok ? (res.data.serverMode ?? null) : null;
 }
 
 let serverModeRequest: Promise<ServerMode | null> | null = null;

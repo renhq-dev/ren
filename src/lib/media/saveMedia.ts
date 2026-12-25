@@ -1,3 +1,4 @@
+import { LOCAL_MEDIA_PATHNAMES } from "../platform/edgeContract";
 import { hasNativeMediaSave, saveNativeMedia } from "../platform/platform";
 
 export type MediaKind = "image" | "video";
@@ -9,7 +10,6 @@ interface SaveMediaResult {
 export const MAX_INLINE_MEDIA_BYTES = 32 * 1024 * 1024;
 
 const MAX_NAME_LENGTH = 200;
-const LOCAL_MEDIA_ROUTES = new Set(["/local-image", "/local-video"]);
 
 const EXTENSIONS: Record<string, string> = {
   "image/png": "png",
@@ -79,7 +79,7 @@ function sourceName(src: string, base: string): string {
     return "";
   }
   if (url.protocol === "data:" || url.protocol === "blob:") return "";
-  if (LOCAL_MEDIA_ROUTES.has(url.pathname)) return url.searchParams.get("path") ?? "";
+  if (LOCAL_MEDIA_PATHNAMES.has(url.pathname)) return url.searchParams.get("path") ?? "";
   const segments = url.pathname.split("/").filter(Boolean);
   return decodeSegment(segments[segments.length - 1] ?? "");
 }

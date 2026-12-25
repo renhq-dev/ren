@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { LOCAL_RESTART_URL } from "../daemon/reachability";
+import { EDGE_ROUTES } from "../platform/edgeContract";
 import { requestLocalServiceRestart, restartLocalService } from "./localRestart";
 
 describe("requestLocalServiceRestart", () => {
   it("posts to the local restart endpoint and returns restarted on success", async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 202 }));
     expect(await requestLocalServiceRestart(fetcher)).toBe("restarted");
-    expect(fetcher).toHaveBeenCalledWith(LOCAL_RESTART_URL, {
+    expect(fetcher).toHaveBeenCalledWith(EDGE_ROUTES.localRestart.path, {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },

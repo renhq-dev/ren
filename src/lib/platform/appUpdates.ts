@@ -2,6 +2,7 @@ import { localDateFormat } from "../dateFormat";
 import { errorText } from "../errorText";
 import { batch, createSignal, getOwner, onCleanup, type Accessor } from "solid-js";
 import { parseBundleManifest, type BundleManifest } from "./bundleManifest";
+import { callEdgeRoute, type EdgeFetcher } from "./edgeClient";
 import {
   checkNativeUpdate,
   getNativeUpdateStatus,
@@ -15,7 +16,6 @@ import {
   isNewerVersion,
   parseReleaseCheck,
   readReleaseVersion,
-  RELEASE_CHECK_URL,
   UPDATE_COMMAND,
   type ReleaseCheck,
 } from "./releaseCheck";
@@ -25,7 +25,6 @@ export const BACKGROUND_POLL_INTERVAL_MS = 30 * 60 * 1000;
 export const UP_TO_DATE_CLEAR_MS = 3000;
 export const TESTFLIGHT_URL = "https://testflight.apple.com/join/aHVaThwA";
 export const RELEASES_URL = "https://github.com/renhq-dev/ren/releases/latest";
-const BUNDLE_MANIFEST_URL = "/api/bundle-manifest";
 const READY_DISMISS_FALLBACK = "__ready__";
 
 type BundleState = "idle" | "up-to-date" | "update-ready" | "native-update-required" | "error";
@@ -276,29 +275,34 @@ export function formatBuildTimestampTitle(iso: string): string | null {
   return localDateFormat({ dateStyle: "full", timeStyle: "long" }).format(date);
 }
 
-export async function fetchBundleManifest(fetcher: typeof fetch = fetch): Promise<BundleManifest> {
-  const res = await fetcher(BUNDLE_MANIFEST_URL, {
+export async function fetchBundleManifest(fetcher?: EdgeFetcher): Promise<BundleManifest> {
+  const result = await callEdgeRoute("bundleManifest", {
     cache: "no-store",
-    headers: { Accept: "application/json" },
+    acceptJson: true,
+    fetcher,
+    parse: parseBundleManifest,
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const manifest = parseBundleManifest(await res.json());
-  if (!manifest) throw new Error("Invalid bundle manifest");
-  return manifest;
+  if (result.ok) return result.data;
+  if (result.kind === "network") throw result.error;
+  if (result.kind === "http") throw new Error(`HTTP ${result.status}`);
+  throw new Error("Invalid bundle manifest");
 }
 
 export async function fetchReleaseCheck(
   force: boolean,
-  fetcher: typeof fetch = fetch,
+  fetcher?: EdgeFetcher,
 ): Promise<ReleaseCheck> {
-  const res = await fetcher(force ? `${RELEASE_CHECK_URL}?force=1` : RELEASE_CHECK_URL, {
+  const result = await callEdgeRoute("releaseCheck", {
+    query: force ? { force: true } : undefined,
     cache: "no-store",
-    headers: { Accept: "application/json" },
+    acceptJson: true,
+    fetcher,
+    parse: parseReleaseCheck,
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const release = parseReleaseCheck(await res.json());
-  if (!release) throw new Error("Invalid release check");
-  return release;
+  if (result.ok) return result.data;
+  if (result.kind === "network") throw result.error;
+  if (result.kind === "http") throw new Error(`HTTP ${result.status}`);
+  throw new Error("Invalid release check");
 }
 
 type CheckOutcome = { seq: number; manifest: BundleManifest } | { seq: number; error: string };

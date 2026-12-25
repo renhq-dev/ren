@@ -1,6 +1,12 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { fileBaseName, isAbsoluteFsPath, isLocalPath, parseFileHref } from "../links";
+import {
+  isLocalImageUrl as isEdgeLocalImageUrl,
+  isLocalVideoUrl as isEdgeLocalVideoUrl,
+  localImageUrl,
+  parseLocalImageUrl,
+} from "../platform/edgeContract";
 import { onWake, type WakeSource } from "../platform/wake";
 import {
   evictRemoteImage,
@@ -42,79 +48,19 @@ export interface ImageLoadController {
   dispose: () => void;
 }
 
-function defaultPageOrigin(): string | null {
-  if (typeof location === "undefined" || !location.origin || location.origin === "null") {
-    return null;
-  }
-  return location.origin;
-}
-
-function defaultPageHref(): string {
-  if (typeof location !== "undefined" && location.href && /^https?:\/\//i.test(location.href)) {
-    return location.href;
-  }
-  return "http://ren.local/";
-}
-
-function parseLocalMediaUrl(
-  src: string,
-  expectedPath: "/local-image" | "/local-video",
-  origin?: string | null,
-): { url: URL; relative: boolean } | null {
-  const trimmed = src.trim();
-  if (!trimmed) return null;
-  if (/^(?:data|blob|file|javascript|mailto):/i.test(trimmed)) return null;
-  const isAbsoluteHttp = /^https?:\/\//i.test(trimmed);
-  const isProtocolRelative = trimmed.startsWith("//");
-  if (isAbsoluteHttp || isProtocolRelative) {
-    const resolvedOrigin = origin !== undefined ? origin : defaultPageOrigin();
-    if (!resolvedOrigin) return null;
-    try {
-      const base = resolvedOrigin.endsWith("/") ? resolvedOrigin : `${resolvedOrigin}/`;
-      const url = new URL(trimmed, base);
-      if (url.pathname !== expectedPath) return null;
-      if (url.origin !== new URL(base).origin) return null;
-      return { url, relative: false };
-    } catch {
-      return null;
-    }
-  }
-  try {
-    const base =
-      origin && /^https?:\/\//i.test(origin)
-        ? origin.endsWith("/")
-          ? origin
-          : `${origin}/`
-        : defaultPageHref();
-    const baseUrl = new URL(base);
-    const url = new URL(trimmed, baseUrl);
-    if (url.origin !== baseUrl.origin || url.pathname !== expectedPath) return null;
-    return { url, relative: true };
-  } catch {
-    return null;
-  }
-}
-
-function parseLocalImageUrl(
-  src: string,
-  origin?: string | null,
-): { url: URL; relative: boolean } | null {
-  return parseLocalMediaUrl(src, "/local-image", origin);
-}
-
 export function isLocalImageUrl(src: string, origin?: string | null): boolean {
-  return parseLocalImageUrl(src, origin) !== null;
+  return isEdgeLocalImageUrl(src, origin);
 }
 
 export function isLocalVideoUrl(src: string, origin?: string | null): boolean {
-  return parseLocalMediaUrl(src, "/local-video", origin) !== null;
+  return isEdgeLocalVideoUrl(src, origin);
 }
 
 export function resolveImageSrc(href: string, remote = false): string {
   const file = parseFileHref(href);
-  if (file) return remote ? "" : `/local-image?path=${encodeURIComponent(file.path)}`;
+  if (file) return remote ? "" : localImageUrl(file.path);
   if (isLocalPath(href)) {
-    return remote ? "" : `/local-image?path=${encodeURIComponent(href)}`;
+    return remote ? "" : localImageUrl(href);
   }
   if (remote && (isAbsoluteFsPath(href) || isLocalImageUrl(href))) return "";
   return href;

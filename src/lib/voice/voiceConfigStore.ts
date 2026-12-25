@@ -1,5 +1,7 @@
 import { batch, createRoot, createSignal, type Accessor } from "solid-js";
+import { callEdgeRoute, type EdgeFetcher } from "../platform/edgeClient";
 import { onWake, type WakeSource } from "../platform/wake";
+import { readRecord } from "../records";
 import {
   DEFAULT_VOICE_CONFIG_VIEW,
   isGeminiFailureCode,
@@ -11,17 +13,16 @@ import {
   usesGemini,
 } from "./voiceConfig";
 
-const CONFIG_ENDPOINT = "/api/voice-config";
-const TEST_ENDPOINT = "/api/voice-config/test";
-
-async function readJsonError(res: Response, fallback: string): Promise<string> {
-  try {
-    const body = (await res.json()) as { error?: unknown };
-    if (typeof body.error === "string" && body.error) return body.error;
-  } catch {
-    return fallback;
+function parseVoiceTestResult(raw: unknown): VoiceTestResult | null {
+  const body = readRecord(raw);
+  if (!body) return null;
+  if (body.ok === true && typeof body.model === "string" && typeof body.latencyMs === "number") {
+    return { ok: true, model: body.model, latencyMs: body.latencyMs };
   }
-  return fallback;
+  const error = typeof body.error === "string" ? body.error : "The test failed.";
+  return isGeminiFailureCode(body.code)
+    ? { ok: false, error, code: body.code }
+    : { ok: false, error };
 }
 
 export interface VoiceConfigStore {
@@ -37,13 +38,12 @@ export interface VoiceConfigStore {
 }
 
 interface VoiceConfigStoreOptions {
-  fetch?: typeof fetch;
+  fetch?: EdgeFetcher;
   onWake?: WakeSource;
 }
 
 export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}): VoiceConfigStore {
-  const doFetch =
-    options.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
+  const fetcher = options.fetch;
   const [config, setConfig] = createSignal<VoiceConfigView>(DEFAULT_VOICE_CONFIG_VIEW);
   const [engineKnown, setEngineKnown] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
@@ -63,22 +63,19 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}): V
     if (inflight) return inflight;
     const seq = ++loadSeq;
     inflight = (async () => {
-      let result: VoiceConfigView | string;
-      try {
-        const res = await doFetch(CONFIG_ENDPOINT, {
-          headers: { Accept: "application/json" },
-          cache: "no-store",
-        });
-        if (!res.ok) {
-          result = await readJsonError(res, `The host answered ${res.status}.`);
-        } else {
-          result =
-            parseVoiceConfigView(await res.json().catch(() => null)) ??
-            "The host sent settings ren can't read.";
-        }
-      } catch {
-        result = "Couldn't reach ren.";
-      }
+      const response = await callEdgeRoute("voiceConfigGet", {
+        cache: "no-store",
+        acceptJson: true,
+        fetcher,
+        parse: parseVoiceConfigView,
+      });
+      const result: VoiceConfigView | string = response.ok
+        ? response.data
+        : response.kind === "network"
+          ? "Couldn't reach ren."
+          : response.kind === "http"
+            ? (response.errorMessage ?? `The host answered ${response.status}.`)
+            : "The host sent settings ren can't read.";
       if (seq !== loadSeq) return;
       if (typeof result === "string") {
         batch(() => {
@@ -95,17 +92,23 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}): V
   };
 
   const save = async (update: VoiceConfigUpdate): Promise<VoiceConfigView> => {
-    const res = await doFetch(CONFIG_ENDPOINT, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(update),
+    const response = await callEdgeRoute("voiceConfigPut", {
+      body: update,
+      acceptJson: true,
+      fetcher,
+      parse: parseVoiceConfigView,
     });
-    if (!res.ok)
-      throw new Error(await readJsonError(res, `Couldn't save voice settings (${res.status}).`));
-    const view = parseVoiceConfigView(await res.json());
-    if (!view) throw new Error("Couldn't read the saved voice settings.");
-    apply(view);
-    return view;
+    if (response.ok) {
+      apply(response.data);
+      return response.data;
+    }
+    if (response.kind === "network") throw response.error;
+    if (response.kind === "http") {
+      throw new Error(
+        response.errorMessage ?? `Couldn't save voice settings (${response.status}).`,
+      );
+    }
+    throw new Error("Couldn't read the saved voice settings.");
   };
 
   const test = async (request: VoiceTestRequest): Promise<VoiceTestResult> => {
@@ -115,29 +118,21 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}): V
   };
 
   const runTest = async (request: VoiceTestRequest): Promise<VoiceTestResult> => {
-    try {
-      const res = await doFetch(TEST_ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(request),
-      });
-      if (!res.ok)
-        return { ok: false, error: await readJsonError(res, `The test failed (${res.status}).`) };
-      const body = (await res.json()) as Record<string, unknown>;
-      if (
-        body.ok === true &&
-        typeof body.model === "string" &&
-        typeof body.latencyMs === "number"
-      ) {
-        return { ok: true, model: body.model, latencyMs: body.latencyMs };
-      }
-      const error = typeof body.error === "string" ? body.error : "The test failed.";
-      return isGeminiFailureCode(body.code)
-        ? { ok: false, error, code: body.code }
-        : { ok: false, error };
-    } catch {
-      return { ok: false, error: "Couldn't reach ren." };
+    const response = await callEdgeRoute("voiceConfigTest", {
+      body: request,
+      acceptJson: true,
+      fetcher,
+      parse: parseVoiceTestResult,
+    });
+    if (response.ok) return response.data;
+    if (response.kind === "network") return { ok: false, error: "Couldn't reach ren." };
+    if (response.kind === "http") {
+      return {
+        ok: false,
+        error: response.errorMessage ?? `The test failed (${response.status}).`,
+      };
     }
+    return { ok: false, error: "The test failed." };
   };
 
   const dispose = (options.onWake ?? onWake)(() => void load());

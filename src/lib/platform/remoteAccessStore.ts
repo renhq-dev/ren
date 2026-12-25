@@ -1,11 +1,9 @@
 import { batch, createRoot, createSignal, type Accessor } from "solid-js";
-import { isRecord } from "../records";
+import { callEdgeRoute, type EdgeCallResult, type EdgeFetcher } from "./edgeClient";
 import {
   parseRemoteAccessResult,
   parseRemoteAccessStatus,
-  REMOTE_ACCESS_URL,
   type RemoteAccessAction,
-  type RemoteAccessResult,
   type RemoteAccessStatus,
 } from "./remoteAccess";
 import { onWake, type WakeSource } from "./wake";
@@ -27,13 +25,22 @@ export interface RemoteAccessStore {
 }
 
 interface RemoteAccessStoreOptions {
-  fetch?: typeof fetch;
+  fetch?: EdgeFetcher;
   onWake?: WakeSource;
 }
 
+function unwrapRemoteAccessResult<T>(result: EdgeCallResult<T>): T | string {
+  if (result.ok) return result.data;
+  if (result.kind === "network") return UNREACHABLE;
+  if (result.kind === "http") {
+    if (result.status === 404 || result.status === 405) return OUTDATED;
+    return result.errorMessage ?? `The host answered ${result.status}.`;
+  }
+  return OUTDATED;
+}
+
 export function createRemoteAccessStore(options: RemoteAccessStoreOptions = {}): RemoteAccessStore {
-  const doFetch =
-    options.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
+  const fetcher = options.fetch;
   const [status, setStatus] = createSignal<RemoteAccessStatus | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const [actionError, setActionError] = createSignal<string | null>(null);
@@ -47,30 +54,16 @@ export function createRemoteAccessStore(options: RemoteAccessStoreOptions = {}):
       setAdminUrl(null);
     });
 
-  const request = async <T>(
-    init: RequestInit,
-    parse: (body: unknown) => T | null,
-  ): Promise<T | string> => {
-    try {
-      const res = await doFetch(REMOTE_ACCESS_URL, { cache: "no-store", ...init });
-      const body: unknown = await res.json().catch(() => null);
-      if (!res.ok && res.status !== 404 && res.status !== 405) {
-        return isRecord(body) && typeof body.error === "string"
-          ? body.error
-          : `The host answered ${res.status}.`;
-      }
-      return parse(body) ?? OUTDATED;
-    } catch {
-      return UNREACHABLE;
-    }
-  };
-
   const load = async () => {
     if (pending()) return;
     const current = ++seq;
-    const result = await request<RemoteAccessStatus>(
-      { headers: { Accept: "application/json" } },
-      parseRemoteAccessStatus,
+    const result = unwrapRemoteAccessResult(
+      await callEdgeRoute("remoteAccessStatus", {
+        cache: "no-store",
+        acceptJson: true,
+        fetcher,
+        parse: parseRemoteAccessStatus,
+      }),
     );
     if (current !== seq) return;
     batch(() => {
@@ -91,13 +84,14 @@ export function createRemoteAccessStore(options: RemoteAccessStoreOptions = {}):
       setPending(action);
       dismissError();
     });
-    const result = await request<RemoteAccessResult>(
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ action }),
-      },
-      parseRemoteAccessResult,
+    const result = unwrapRemoteAccessResult(
+      await callEdgeRoute("remoteAccessAction", {
+        body: { action },
+        cache: "no-store",
+        acceptJson: true,
+        fetcher,
+        parse: parseRemoteAccessResult,
+      }),
     );
     batch(() => {
       setPending(null);

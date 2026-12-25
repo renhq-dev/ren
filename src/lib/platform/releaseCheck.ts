@@ -1,6 +1,5 @@
 import { isRecord } from "../records.ts";
 
-export const RELEASE_CHECK_URL = "/api/release-check";
 export const UPDATE_COMMAND = "ren update";
 
 export interface ReleaseCheck {

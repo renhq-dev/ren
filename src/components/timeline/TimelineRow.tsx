@@ -18,6 +18,7 @@ import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { reportActionFailure } from "../../lib/actionFailure";
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { copyText } from "../../lib/platform/clipboard";
+import { isLocalVideoUrl } from "../../lib/platform/edgeContract";
 import { messageMenuItems, type ContextMenuItem } from "../../lib/interaction/contextMenu";
 import { resolveHarnessIdentity } from "../../lib/harnesses/harnessAccounts";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
@@ -138,7 +139,7 @@ function UserMessageRow(props: {
   const videos = createMemo(() =>
     (item().files ?? []).filter((file) => {
       const src = userVideoSrc(file);
-      return Boolean(src && (!props.row.hostId || !src.startsWith("/local-video")));
+      return Boolean(src && (!props.row.hostId || !isLocalVideoUrl(src)));
     }),
   );
   const hasMedia = () => hasImages() || videos().length > 0;
@@ -348,9 +349,7 @@ function AssistantMessageRow(props: {
                     <Show
                       when={
                         !props.row.hostId ||
-                        !(s() as Extract<MessageSegment, { kind: "video" }>).src.startsWith(
-                          "/local-video",
-                        )
+                        !isLocalVideoUrl((s() as Extract<MessageSegment, { kind: "video" }>).src)
                       }
                     >
                       <StandaloneVideo

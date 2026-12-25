@@ -1,7 +1,8 @@
 import type { GeminiFailureCode } from "./voiceConfig";
+import { EDGE_WS_ROUTES } from "../platform/edgeContract.ts";
 import { readRecord } from "../records.ts";
 
-export const VOICE_LIVE_PATH = "/api/voice-live";
+export const VOICE_LIVE_PATH = EDGE_WS_ROUTES.voiceLive.path;
 export const VOICE_LIVE_SAMPLE_RATE = 16000;
 export const VOICE_LIVE_AUDIO_FORMAT = `audio/pcm;rate=${VOICE_LIVE_SAMPLE_RATE}`;
 const MAX_VOICE_LIVE_TEXT = 100000;

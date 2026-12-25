@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
 import { readRecord } from "../src/lib/records.ts";
 import {
   bin,
@@ -137,9 +138,13 @@ async function finishPackage(ctx: UpdateContext, from: string): Promise<void> {
       ? field(readJsonFile(path.join(layout.appSource, "manifest.json")), "bundleId")
       : "";
     const serving = async () => {
-      const result = await probe(`${paths.server}/api/bundle-manifest`, "application/json", {
-        fetcher: ctx.fetch,
-      });
+      const result = await probe(
+        `${paths.server}${EDGE_ROUTES.bundleManifest.path}`,
+        "application/json",
+        {
+          fetcher: ctx.fetch,
+        },
+      );
       if (result === null) return false;
       try {
         const parsed: unknown = JSON.parse(result.body);

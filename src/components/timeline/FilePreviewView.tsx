@@ -39,6 +39,7 @@ import {
   type PreviewFailure,
 } from "../../lib/media/filePreview";
 import { canPreviewMarkdown } from "../../lib/media/markdownDocument";
+import { localVideoUrl } from "../../lib/platform/edgeContract";
 import {
   childNameWithin,
   childTarget,
@@ -341,7 +342,7 @@ function initialVideoState(session: VideoSession): VideoLoadState {
 }
 
 function VideoView(props: { file: LocalFileRef }) {
-  const src = createMemo(() => `/local-video?path=${encodeURIComponent(props.file.path)}`);
+  const src = createMemo(() => localVideoUrl(props.file.path));
   const label = createMemo(() => fileBaseName(props.file.path));
   const [retryCount, setRetryCount] = createSignal(0);
   let sessionSeq = 0;

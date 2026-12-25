@@ -3,7 +3,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import type http from "node:http";
 import path from "node:path";
-import { isRecord } from "../src/lib/records.ts";
+import { EDGE_ROUTES, parseOpenLocalRequest } from "../src/lib/platform/edgeContract.ts";
 import { injectVisualBridge, VISUAL_CSP } from "../src/lib/visuals/visualBridge.ts";
 import {
   sameOriginRead,
@@ -219,21 +219,11 @@ async function resolveLocalFile<T>(
   return { real, value };
 }
 
-interface OpenLocalRequest {
-  path: string;
-  reveal: boolean;
-}
-
-function parseOpenLocalRequest(raw: unknown): OpenLocalRequest | null {
-  if (!isRecord(raw) || typeof raw.path !== "string" || !raw.path) return null;
-  return { path: raw.path, reveal: raw.reveal === true };
-}
-
 export function createLocalMediaRoutes(ctx: LocalMediaContext): readonly EdgeRoute[] {
   return [
     sameOriginRead({
-      path: "/local-image",
-      methods: ["GET", "HEAD"],
+      path: EDGE_ROUTES.localImage.path,
+      methods: EDGE_ROUTES.localImage.methods,
       handle: async ({ res, url }) => {
         const rawPath = url.searchParams.get("path");
         if (!rawPath) {
@@ -253,8 +243,8 @@ export function createLocalMediaRoutes(ctx: LocalMediaContext): readonly EdgeRou
       },
     }),
     sameOriginRead({
-      path: "/local-video",
-      methods: ["GET", "HEAD"],
+      path: EDGE_ROUTES.localVideo.path,
+      methods: EDGE_ROUTES.localVideo.methods,
       handle: async ({ req, res, url }) => {
         const rawPath = url.searchParams.get("path");
         if (!rawPath) {
@@ -273,8 +263,8 @@ export function createLocalMediaRoutes(ctx: LocalMediaContext): readonly EdgeRou
       },
     }),
     strictJsonMutation({
-      path: "/api/open-local",
-      method: "POST",
+      path: EDGE_ROUTES.openLocal.path,
+      method: EDGE_ROUTES.openLocal.method,
       origin: "strict",
       locality: "any",
       maxBytes: MAX_OPEN_BODY_BYTES,
@@ -299,8 +289,8 @@ export function createLocalMediaRoutes(ctx: LocalMediaContext): readonly EdgeRou
       },
     }),
     sameOriginRead({
-      path: "/local-visual",
-      methods: ["GET", "HEAD"],
+      path: EDGE_ROUTES.localVisual.path,
+      methods: EDGE_ROUTES.localVisual.methods,
       handle: async ({ res, url }) => {
         const rawPath = url.searchParams.get("path");
         const token = url.searchParams.get("token") || "";

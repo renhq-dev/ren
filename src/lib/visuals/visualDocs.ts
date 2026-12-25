@@ -1,4 +1,6 @@
 import { createByteLru } from "../byteLru";
+import { fetchLocalVisual } from "../platform/edgeClient";
+import { localVisualUrl } from "../platform/edgeContract";
 import { injectVisualBridge, stripVisualBridge, VISUAL_CSP } from "./visualBridge";
 import { formatVisualThemeCss, type VisualThemeVars } from "./visualTheme";
 
@@ -60,7 +62,7 @@ interface VisualDocTemplate {
 }
 
 export function visualFrameSrc(path: string, token: string): string {
-  return `/local-visual?path=${encodeURIComponent(path)}&token=${encodeURIComponent(token)}`;
+  return localVisualUrl(path, token);
 }
 
 const bridgeNeedle = (token: string) => `var T="${token}"`;
@@ -231,7 +233,7 @@ function estimateVisualDocBytes(template: VisualDocTemplate | null, rawHtml = ""
 
 export function createVisualDocs<A extends object = object>(
   limit = VISUAL_DOC_LIMIT,
-  request: Request = (url, init) => fetch(url, init),
+  request?: Request,
   analyze: Analyze<A> = () => ({}) as A,
   maxBytes = VISUAL_DOC_MAX_BYTES,
 ) {
@@ -279,7 +281,9 @@ export function createVisualDocs<A extends object = object>(
         remember(key, doc, estimateVisualDocBytes(template, html));
         return doc;
       }
-      const res = await request(visualFrameSrc(path, fetchToken), { signal });
+      const res = request
+        ? await request(visualFrameSrc(path, fetchToken), { signal })
+        : await fetchLocalVisual(path, fetchToken, { signal });
       if (!res.ok) return null;
       const rawHtml = await res.text();
       const hasTheme = findThemeStyleEnds(rawHtml, 1).length > 0;

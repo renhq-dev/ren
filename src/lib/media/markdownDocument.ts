@@ -9,6 +9,12 @@ import {
   parseFileHref,
 } from "../links";
 import {
+  isEdgeRoutePathname,
+  isLocalImageQueryUrl,
+  localImageUrl,
+  parseLocalVideoQueryPath,
+} from "../platform/edgeContract";
+import {
   escapeAttr,
   hasHtmlToken,
   renderFileLink,
@@ -66,7 +72,6 @@ const FLOW_CLOSE_LINE_RE = /^[ \t]*[\]}][ \t]*(?:#.*)?$/;
 const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
 const EXTERNAL_HREF_RE = /^(?:https?:\/\/|mailto:)/i;
 const EXTERNAL_IMAGE_RE = /^https?:\/\//i;
-const LOCAL_ROUTE_PATH_RE = /^\/(?:(?:local-image|local-video|local-visual)$|api\/)/i;
 const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/i;
 const FILE_LINE_SUFFIX_RE = /^([^/:]+\.[^/:]+):(\d+)(?:-(\d+)|:\d+)?$/;
 const LINE_SUFFIX_RE = /:(\d+)(?:-(\d+)|:\d+)?$/;
@@ -451,7 +456,7 @@ function isBlockedExternalImageUrl(rawUrl: string, hostMode: DocumentHostMode): 
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return true;
   if (hostMode === "local") return false;
-  if (LOCAL_ROUTE_PATH_RE.test(parsed.pathname)) return true;
+  if (isEdgeRoutePathname(parsed.pathname)) return true;
   const appOrigin =
     typeof window !== "undefined" && window.location.origin && window.location.origin !== "null"
       ? window.location.origin
@@ -474,7 +479,7 @@ export function resolveDocumentImage(
   if (SAFE_DATA_IMAGE_RE.test(trimmed)) {
     return { kind: "external", src: trimmed };
   }
-  if (trimmed.startsWith("/local-image?")) {
+  if (isLocalImageQueryUrl(trimmed)) {
     return hostMode === "local" ? { kind: "local", src: trimmed } : { kind: "blocked" };
   }
   if (trimmed.startsWith("//")) return { kind: "blocked" };
@@ -495,7 +500,7 @@ export function resolveDocumentImage(
     return { kind: "video", link: { path: resolvedPath, line: null, endLine: null } };
   }
   if (hostMode === "local") {
-    return { kind: "local", src: `/local-image?path=${encodeURIComponent(resolvedPath)}` };
+    return { kind: "local", src: localImageUrl(resolvedPath) };
   }
   if (hostMode === "remote") {
     return { kind: "remote", path: resolvedPath };
@@ -813,13 +818,15 @@ function segmentMarkdownDocument(
       mdParts.push(`![${seg.alt}](${seg.src})`);
     } else if (seg.kind === "visual") {
       mdParts.push(`[${seg.title}](file://${encodeFilePathUri(seg.path)})`);
-    } else if (seg.src.startsWith("/local-video?path=")) {
-      const videoPath = safeDecode(seg.src.slice("/local-video?path=".length));
-      mdParts.push(
-        `[${seg.caption || fileBaseName(videoPath)}](file://${encodeFilePathUri(videoPath)})`,
-      );
     } else {
-      mdParts.push(`[${seg.caption || seg.src}](${seg.src})`);
+      const videoPath = parseLocalVideoQueryPath(seg.src);
+      if (videoPath !== null) {
+        mdParts.push(
+          `[${seg.caption || fileBaseName(videoPath)}](file://${encodeFilePathUri(videoPath)})`,
+        );
+      } else {
+        mdParts.push(`[${seg.caption || seg.src}](${seg.src})`);
+      }
     }
   }
   flushMarkdown();

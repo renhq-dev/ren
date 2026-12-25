@@ -7,10 +7,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SANDBOX_DNS_NAME, seedHostStubs, writeHostStubs } from "../scripts/sandbox/host-stubs.ts";
 import type { TailscaleState } from "../scripts/sandbox/types.ts";
+import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
 import {
   parseRemoteAccessResult,
   parseRemoteAccessStatus,
-  REMOTE_ACCESS_URL,
 } from "../src/lib/platform/remoteAccess.ts";
 import { createLocalRoutes, type LocalRoutesOptions } from "./localRoutes.ts";
 import { describeTailscale, findAdminUrl, hasCompleteAdminUrl } from "./remoteAccess.ts";
@@ -85,7 +85,7 @@ async function start(
   const request = (method: string, headers: Headers, body?: string) =>
     new Promise<{ status: number; text: string }>((resolve, reject) => {
       const req = http.request(
-        { host: "127.0.0.1", port, path: REMOTE_ACCESS_URL, method, headers },
+        { host: "127.0.0.1", port, path: EDGE_ROUTES.remoteAccessStatus.path, method, headers },
         (res) => {
           let text = "";
           res.on("data", (chunk: Buffer) => (text += chunk.toString("utf8")));

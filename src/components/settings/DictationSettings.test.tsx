@@ -154,7 +154,7 @@ const open = async (outOfCredit: boolean, stored: StoredVoiceConfig = SAVED) => 
   server.outOfCredit = outOfCredit;
   server.stored = stored;
   server.loads = 0;
-  voice = createVoiceConfigStore({ fetch: fetchMock as never, onWake: () => () => {} });
+  voice = createVoiceConfigStore({ fetch: fetchMock, onWake: () => () => {} });
   await tick();
   return (view = mountSettings((onRegisterCloseGuard) => (
     <DictationSettings

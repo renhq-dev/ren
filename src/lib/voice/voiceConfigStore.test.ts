@@ -114,7 +114,7 @@ describe("createVoiceConfigStore", () => {
       if (init?.method === "PUT") return json(200, { ...view, engine: "host" });
       return json(200, view);
     });
-    const store = createVoiceConfigStore({ fetch: fetch as never, onWake: fakeWake().onWake });
+    const store = createVoiceConfigStore({ fetch, onWake: fakeWake().onWake });
     await settle();
     await store.save({ engine: "host" });
     expect(calls[1][0]).toBe("/api/voice-config");
@@ -132,7 +132,7 @@ describe("createVoiceConfigStore", () => {
         return json(200, { ok: false, error: "Gemini rejected the API key" });
       return json(200, view);
     });
-    const store = createVoiceConfigStore({ fetch: fetch as never, onWake: fakeWake().onWake });
+    const store = createVoiceConfigStore({ fetch, onWake: fakeWake().onWake });
     await settle();
     await expect(store.save({ engine: "gemini" })).rejects.toThrow("Invalid voice settings");
     expect(await store.test({})).toEqual({ ok: false, error: "Gemini rejected the API key" });
@@ -150,7 +150,7 @@ describe("createVoiceConfigStore", () => {
         gemini: { ...view.gemini, ...(outOfCredit ? { outOfCredit: true } : {}) },
       });
     });
-    const store = createVoiceConfigStore({ fetch: fetch as never, onWake: fakeWake().onWake });
+    const store = createVoiceConfigStore({ fetch, onWake: fakeWake().onWake });
     await settle();
     expect(store.config().gemini.outOfCredit).toBeUndefined();
     expect(await store.test({})).toEqual({ ok: false, error: "Out of credit", code: "quota" });

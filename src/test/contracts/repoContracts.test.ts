@@ -1,7 +1,11 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
+import { createLocalRoutes } from "../../../server/localRoutes";
+import { EDGE_ROUTES, EDGE_WS_ROUTES } from "../../lib/platform/edgeContract";
+import { VOICE_LIVE_PATH } from "../../lib/voice/voiceLiveProtocol";
 import { childNodes, isNode, walk, type AstNode } from "../ast";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -16,6 +20,19 @@ const IS_RECORD_DEF = /\b(?:function\s+isRecord\b|(?:const|let|var)\s+isRecord\s
 const ONLINE_LISTENER = /\baddEventListener\s*\(\s*(["'`])online\1\s*,|\bononline\s*=(?!=)/;
 const ONLINE_LISTENER_OWNER = "src/lib/platform/wake.ts";
 const SET_INTERVAL_OWNER = "src/lib/platform/clock.ts";
+const EDGE_CLIENT_OWNER = "src/lib/platform/edgeClient.ts";
+const EDGE_CONTRACT_OWNER = "src/lib/platform/edgeContract.ts";
+const INVOKE_PLUGIN_RPC_OWNER = "src/lib/daemon/daemonRpc.ts";
+const RAW_FETCH_ALLOWLIST = new Set(["src/lib/media/saveMedia.ts"]);
+const EDGE_PATH_LITERAL_RE = /^\/(?:api\/|local-)/i;
+const EDGE_HTTP_URL_LITERAL_RE = /^https?:\/\/[^/\s]+\/(?:api\/|local-)/i;
+const EDGE_ROUTE_REGEX_RE = /local-(?:image|video|visual)|\/api\\\//i;
+const SERVER_EDGE_ROUTE_FILES = [
+  "server/localRoutes.ts",
+  "server/localMediaRoutes.ts",
+  "server/service.ts",
+  "server/update.ts",
+] as const;
 const MAIN_ENTRY_FILE = "src/index.tsx";
 const BLOCKED_MAIN_ENTRY_PACKAGES = ["@xterm/*", "@tauri-apps/api", "zod"] as const;
 const NODE_EXT = /\.(?:ts|mjs|js|json)$/;
@@ -79,7 +96,7 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "lib/locations": ["lib/daemon", "lib/git", "lib/interaction", "lib/sidebar", "lib/threads"],
   "lib/media": ["lib/daemon", "lib/interaction", "lib/motion", "lib/platform", "lib/timeline"],
   "lib/motion": ["lib/interaction", "lib/platform"],
-  "lib/platform": ["lib/daemon", "lib/locations"],
+  "lib/platform": ["lib/daemon", "lib/locations", "lib/voice"],
   "lib/prWatch": ["lib/daemon", "lib/timeline"],
   "lib/settings": [
     "lib/composer",
@@ -140,7 +157,7 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
     "lib/visuals",
   ],
   "lib/usage": ["lib/daemon", "lib/harnesses", "lib/platform", "lib/sidebar", "lib/timeline"],
-  "lib/visuals": ["lib/daemon", "lib/timeline"],
+  "lib/visuals": ["lib/daemon", "lib/platform", "lib/timeline"],
   "lib/voice": ["lib/composer", "lib/daemon", "lib/platform"],
 };
 
@@ -352,6 +369,237 @@ function isGlobalCall(node: AstNode, target: string): boolean {
     return callee.property.value === target;
   }
   return false;
+}
+
+const TS_RUNTIME_EXPRESSION_PARENTS = new Set([
+  "TSAsExpression",
+  "TSSatisfiesExpression",
+  "TSTypeAssertion",
+  "TSNonNullExpression",
+  "TSInstantiationExpression",
+]);
+
+function isInsideTsType(node: AstNode, ancestors: readonly AstNode[]): boolean {
+  for (let i = 0; i < ancestors.length; i++) {
+    const anc = ancestors[i];
+    if (!anc?.type.startsWith("TS")) continue;
+    const child = ancestors[i + 1] ?? node;
+    if (TS_RUNTIME_EXPRESSION_PARENTS.has(anc.type) && anc.expression === child) {
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+function isInsideObjectPattern(ancestors: readonly AstNode[]): boolean {
+  for (let i = ancestors.length - 1; i >= 0; i--) {
+    const anc = ancestors[i];
+    if (!anc) continue;
+    if (anc.type === "ObjectPattern") return true;
+    if (anc.type !== "Property" && anc.type !== "ObjectProperty") return false;
+  }
+  return false;
+}
+
+function isNonReferenceIdentifier(node: AstNode, ancestors: readonly AstNode[]): boolean {
+  const parent = ancestors.at(-1);
+  if (!parent) return false;
+  if (parent.type === "MemberExpression") {
+    return !parent.computed && parent.property === node;
+  }
+  if (parent.type === "VariableDeclarator") return parent.id === node;
+  if (
+    parent.type === "FunctionDeclaration" ||
+    parent.type === "FunctionExpression" ||
+    parent.type === "ArrowFunctionExpression"
+  ) {
+    return parent.id === node || (Array.isArray(parent.params) && parent.params.includes(node));
+  }
+  if (parent.type === "AssignmentPattern") return parent.left === node;
+  if (parent.type === "RestElement") return parent.argument === node;
+  if (
+    parent.type === "ImportSpecifier" ||
+    parent.type === "ImportDefaultSpecifier" ||
+    parent.type === "ImportNamespaceSpecifier"
+  ) {
+    return true;
+  }
+  if (parent.type === "Property" || parent.type === "ObjectProperty") {
+    if (!parent.computed && parent.key === node) return true;
+    if (parent.value === node && isInsideObjectPattern(ancestors)) return true;
+  }
+  if (parent.type === "PropertyDefinition" || parent.type === "MethodDefinition") {
+    return !parent.computed && parent.key === node;
+  }
+  if (
+    parent.type === "LabeledStatement" ||
+    parent.type === "BreakStatement" ||
+    parent.type === "ContinueStatement"
+  ) {
+    return parent.label === node;
+  }
+  if (parent.type === "CatchClause") return parent.param === node;
+  if (parent.type === "ClassDeclaration" || parent.type === "ClassExpression") {
+    return parent.id === node;
+  }
+  if (parent.type === "ObjectPattern" || parent.type === "ArrayPattern") return true;
+  return false;
+}
+
+function findRawFetchUsages(files: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of files) {
+    if (!code.includes("fetch")) continue;
+    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+    walkWithAncestors(result.program as unknown as AstNode, (node, ancestors) => {
+      if (isInsideTsType(node, ancestors)) return;
+      if (node.type === "Identifier" && node.name === "fetch") {
+        if (!isNonReferenceIdentifier(node, ancestors)) {
+          offenders.push(`${file}:${lineAt(code, node.start)}`);
+        }
+        return;
+      }
+      if (node.type === "MemberExpression" && isNode(node.object)) {
+        const obj = unwrapParen(node.object);
+        if (
+          obj.type === "Identifier" &&
+          typeof obj.name === "string" &&
+          GLOBAL_RECEIVERS.has(obj.name) &&
+          memberPropertyName(node) === "fetch"
+        ) {
+          offenders.push(`${file}:${lineAt(code, node.start)}`);
+        }
+      }
+    });
+  }
+  return offenders;
+}
+
+function isModuleSpecifierNode(node: AstNode, ancestors: readonly AstNode[]): boolean {
+  const parent = ancestors.at(-1);
+  if (!parent) return false;
+  return (
+    (parent.type === "ImportDeclaration" ||
+      parent.type === "ExportNamedDeclaration" ||
+      parent.type === "ExportAllDeclaration") &&
+    parent.source === node
+  );
+}
+
+function matchesRawEdgePath(text: string): boolean {
+  return EDGE_PATH_LITERAL_RE.test(text) || EDGE_HTTP_URL_LITERAL_RE.test(text);
+}
+
+function findRawEdgeRouteLiterals(files: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of files) {
+    if (!/\/api\/|\/local-|local-(?:image|video|visual)/i.test(code)) continue;
+    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+    walkWithAncestors(result.program as unknown as AstNode, (node, ancestors) => {
+      if (isModuleSpecifierNode(node, ancestors)) return;
+      if (node.type === "Literal") {
+        if (typeof node.value === "string" && matchesRawEdgePath(node.value)) {
+          offenders.push(`${file}:${lineAt(code, node.start)} ${JSON.stringify(node.value)}`);
+        } else if (
+          node.regex &&
+          typeof node.regex === "object" &&
+          "pattern" in node.regex &&
+          typeof node.regex.pattern === "string" &&
+          EDGE_ROUTE_REGEX_RE.test(node.regex.pattern)
+        ) {
+          offenders.push(`${file}:${lineAt(code, node.start)} /${node.regex.pattern}/`);
+        }
+        return;
+      }
+      if (node.type === "TemplateElement" && node.value && typeof node.value === "object") {
+        const val = node.value as { cooked?: unknown; raw?: unknown };
+        const text =
+          typeof val.cooked === "string" ? val.cooked : typeof val.raw === "string" ? val.raw : "";
+        if (text && matchesRawEdgePath(text)) {
+          offenders.push(`${file}:${lineAt(code, node.start)} ${JSON.stringify(text)}`);
+        }
+      }
+    });
+  }
+  return offenders;
+}
+
+function propertyKeyName(prop: AstNode): string | null {
+  if (!isNode(prop.key)) return null;
+  if (!prop.computed && prop.key.type === "Identifier" && typeof prop.key.name === "string") {
+    return prop.key.name;
+  }
+  if (prop.key.type === "Literal" && typeof prop.key.value === "string") {
+    return prop.key.value;
+  }
+  return null;
+}
+
+function findDirectInvokePluginRpc(files: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of files) {
+    if (!code.includes("invokePluginRpc")) continue;
+    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+    walkWithAncestors(result.program as unknown as AstNode, (node, ancestors) => {
+      if (isInsideTsType(node, ancestors)) return;
+      if (node.type === "MemberExpression" && memberPropertyName(node) === "invokePluginRpc") {
+        offenders.push(`${file}:${lineAt(code, node.start)}`);
+        return;
+      }
+      if (node.type === "ObjectPattern" && Array.isArray(node.properties)) {
+        for (const prop of node.properties) {
+          if (
+            isNode(prop) &&
+            (prop.type === "Property" || prop.type === "ObjectProperty") &&
+            propertyKeyName(prop) === "invokePluginRpc"
+          ) {
+            offenders.push(`${file}:${lineAt(code, prop.start)}`);
+          }
+        }
+      }
+    });
+  }
+  return offenders;
+}
+
+interface RouteSpecLike {
+  readonly path: string;
+  readonly methods: readonly string[];
+}
+
+function findEdgeRouteParityProblems(
+  registered: readonly RouteSpecLike[],
+  contract: readonly RouteSpecLike[],
+): string[] {
+  const problems: string[] = [];
+  const collect = (label: string, list: readonly RouteSpecLike[]): Set<string> => {
+    const seen = new Set<string>();
+    for (const route of list) {
+      for (const method of route.methods) {
+        const key = `${method} ${route.path}`;
+        if (seen.has(key)) problems.push(`duplicate in ${label}: ${key}`);
+        seen.add(key);
+      }
+    }
+    return seen;
+  };
+  const registeredSet = collect("server routes", registered);
+  const contractSet = collect("EDGE_ROUTES", contract);
+  for (const key of [...registeredSet].sort()) {
+    if (!contractSet.has(key)) {
+      problems.push(`missing in EDGE_ROUTES (registered on server): ${key}`);
+    }
+  }
+  for (const key of [...contractSet].sort()) {
+    if (!registeredSet.has(key)) {
+      problems.push(`missing on server (declared in EDGE_ROUTES): ${key}`);
+    }
+  }
+  return problems;
 }
 
 function findGlobalCalls(files: ReadonlyMap<string, string>, target: string): string[] {
@@ -1690,44 +1938,202 @@ describe("repoContracts", () => {
     ).toEqual(["src/lib/other.ts", "src/lib/handler.ts"]);
   });
 
-  it("bans raw fetch() calls in shipped src/components/", () => {
-    const componentSources = new Map(
+  it("bans raw fetch() calls and global fetch references in shipped src/ outside edgeClient.ts and its explicit allowlist", () => {
+    const allowedFetchFiles = new Set([EDGE_CLIENT_OWNER, ...RAW_FETCH_ALLOWLIST]);
+    const checkedSources = new Map(
       shippedSrc
-        .filter(
-          (file) =>
-            file.startsWith("src/components/") && !file.startsWith("src/components/design/"),
-        )
+        .filter((file) => !allowedFetchFiles.has(file))
         .map((file) => [file, sources.get(file)!]),
     );
     expect(
-      findGlobalCalls(componentSources, "fetch"),
-      "Use a src/lib/ helper instead of raw fetch() in src/components/",
+      findRawFetchUsages(checkedSources),
+      "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling or referencing global fetch() directly in shipped src/",
     ).toEqual([]);
+    for (const file of allowedFetchFiles) {
+      expect(
+        findRawFetchUsages(new Map([[file, sources.get(file) ?? ""]])).length,
+        `Keep or prune ${file} in RAW_FETCH_ALLOWLIST / EDGE_CLIENT_OWNER in src/test/contracts/repoContracts.test.ts`,
+      ).toBeGreaterThan(0);
+    }
     expect(
-      findGlobalCalls(
+      findRawFetchUsages(
         new Map([
           [
             "src/components/feature/BadFetch.tsx",
             `
-              export function run(client: { fetch: (u: string) => void }) {
+              export type FetchFn = typeof fetch;
+              export function run(
+                client: { fetch: (u: string) => void },
+                fallback = fetch,
+              ) {
                 fetch("/a");
                 window.fetch("/b");
                 globalThis?.fetch?.("/c");
                 self["fetch"]("/d");
+                const alias = fetch;
+                const bound = window.fetch;
+                const obj = { fetch: 1 };
+                const shorthand = { fetch };
+                void (fetch("/e") as Promise<Response>);
                 client.fetch("/ok");
-                return <span>fetch("/ok")</span>;
+                return <span>fetch("/ok"){String(Boolean(fallback && alias && bound && obj && shorthand))}</span>;
               }
             `,
           ],
         ]),
-        "fetch",
       ),
-      "Raw fetch() detector in repoContracts.test.ts must catch bare and global-receiver calls while ignoring member methods and text",
+      "Raw fetch detector in repoContracts.test.ts must catch bare calls, global-receiver calls, default-param references, aliases, shorthand objects, and type-asserted calls while ignoring typeof fetch, member methods, property keys, and JSX text",
     ).toEqual([
-      "src/components/feature/BadFetch.tsx:3",
-      "src/components/feature/BadFetch.tsx:4",
       "src/components/feature/BadFetch.tsx:5",
-      "src/components/feature/BadFetch.tsx:6",
+      "src/components/feature/BadFetch.tsx:7",
+      "src/components/feature/BadFetch.tsx:8",
+      "src/components/feature/BadFetch.tsx:9",
+      "src/components/feature/BadFetch.tsx:10",
+      "src/components/feature/BadFetch.tsx:11",
+      "src/components/feature/BadFetch.tsx:12",
+      "src/components/feature/BadFetch.tsx:14",
+      "src/components/feature/BadFetch.tsx:15",
+    ]);
+  });
+
+  it("bans raw /api/* and /local-* route literals in shipped src/ and server route modules outside edgeContract.ts", () => {
+    const checkedSources = new Map(
+      [
+        ...shippedSrc.filter((file) => file !== EDGE_CONTRACT_OWNER),
+        ...SERVER_EDGE_ROUTE_FILES,
+      ].map((file) => [file, sources.get(file)!]),
+    );
+    expect(
+      findRawEdgeRouteLiterals(checkedSources),
+      "Import Edge HTTP and local media paths/builders from src/lib/platform/edgeContract.ts instead of hardcoding /api/* or /local-* literals",
+    ).toEqual([]);
+    expect(
+      findRawEdgeRouteLiterals(
+        new Map([[EDGE_CONTRACT_OWNER, sources.get(EDGE_CONTRACT_OWNER) ?? ""]]),
+      ).length,
+      `Keep canonical Edge route literals centralized in ${EDGE_CONTRACT_OWNER}`,
+    ).toBeGreaterThan(0);
+
+    expect(
+      findRawEdgeRouteLiterals(
+        new Map([
+          [
+            "src/lib/feature/badRoutes.ts",
+            `
+              import { invoke } from "@tauri-apps/api/core";
+              export const a = "/api/daemon";
+              export const b = "/local-video?path=/a.mp4";
+              export const c = (url: string) => \`\${url}/api/restart\`;
+              export const d = (p: string) => \`/local-image?path=\${p}\`;
+              export const e = "http://127.0.0.1:5173/api/bundle-manifest";
+              export const f = /^\\/(?:local-image|local-video)$/;
+              export const ok = ["https://example.com/assets/logo.png", invoke];
+            `,
+          ],
+        ]),
+      ),
+      "Edge route literal detector in repoContracts.test.ts must catch string literals, template literals, full-origin edge URLs, and local-media regexes while ignoring package imports and unrelated URLs",
+    ).toEqual([
+      'src/lib/feature/badRoutes.ts:3 "/api/daemon"',
+      'src/lib/feature/badRoutes.ts:4 "/local-video?path=/a.mp4"',
+      'src/lib/feature/badRoutes.ts:5 "/api/restart"',
+      'src/lib/feature/badRoutes.ts:6 "/local-image?path="',
+      'src/lib/feature/badRoutes.ts:7 "http://127.0.0.1:5173/api/bundle-manifest"',
+      "src/lib/feature/badRoutes.ts:8 /^\\/(?:local-image|local-video)$/",
+    ]);
+  });
+
+  it("keeps server/localRoutes.ts and server/localMediaRoutes.ts in exact parity with EDGE_ROUTES", () => {
+    const local = createLocalRoutes({
+      stateDir: os.tmpdir(),
+      releaseCheckEnabled: false,
+      env: {},
+    });
+    try {
+      const contractRoutes: RouteSpecLike[] = Object.values(EDGE_ROUTES).map((route) => ({
+        path: route.path,
+        methods: "methods" in route ? route.methods : [route.method],
+      }));
+      expect(
+        findEdgeRouteParityProblems(local.routes, contractRoutes),
+        "Every HTTP route and method registered by createLocalRoutes() must match EDGE_ROUTES in src/lib/platform/edgeContract.ts with zero drift",
+      ).toEqual([]);
+      expect(VOICE_LIVE_PATH).toBe(EDGE_WS_ROUTES.voiceLive.path);
+    } finally {
+      local.close();
+    }
+
+    expect(
+      findEdgeRouteParityProblems(
+        [
+          { path: "/api/daemon", methods: ["GET"] },
+          { path: "/api/extra", methods: ["POST"] },
+          { path: "/local-image", methods: ["GET"] },
+          { path: "/api/daemon", methods: ["GET"] },
+        ],
+        [
+          { path: "/api/daemon", methods: ["GET"] },
+          { path: "/api/missing", methods: ["PUT"] },
+          { path: "/local-image", methods: ["GET", "HEAD"] },
+        ],
+      ),
+      "Edge route parity checker in repoContracts.test.ts must report duplicates, unregistered contract routes, missing methods, and undeclared server routes",
+    ).toEqual([
+      "duplicate in server routes: GET /api/daemon",
+      "missing in EDGE_ROUTES (registered on server): POST /api/extra",
+      "missing on server (declared in EDGE_ROUTES): HEAD /local-image",
+      "missing on server (declared in EDGE_ROUTES): PUT /api/missing",
+    ]);
+  });
+
+  it("bans direct .invokePluginRpc accesses in shipped src/ outside src/lib/daemon/daemonRpc.ts", () => {
+    const checkedSources = new Map(
+      shippedSrc
+        .filter((file) => file !== INVOKE_PLUGIN_RPC_OWNER)
+        .map((file) => [file, sources.get(file)!]),
+    );
+    expect(
+      findDirectInvokePluginRpc(checkedSources),
+      "Route native plugin RPC calls through invokeRenRpc / invokeRenAdminRpc in src/lib/daemon/daemonRpc.ts instead of accessing .invokePluginRpc directly",
+    ).toEqual([]);
+    expect(
+      findDirectInvokePluginRpc(
+        new Map([[INVOKE_PLUGIN_RPC_OWNER, sources.get(INVOKE_PLUGIN_RPC_OWNER) ?? ""]]),
+      ).length,
+      `Keep centralized .invokePluginRpc calls in ${INVOKE_PLUGIN_RPC_OWNER}`,
+    ).toBeGreaterThan(0);
+
+    expect(
+      findDirectInvokePluginRpc(
+        new Map([
+          [
+            "src/lib/feature/badRpc.ts",
+            `
+              type OkPick = Pick<{ invokePluginRpc: () => void }, "invokePluginRpc">;
+              export function run(client: {
+                invokePluginRpc: (p: string, m: string, i: unknown) => Promise<unknown>;
+                admin?: { invokePluginRpc?: (p: string, m: string, i: unknown) => Promise<unknown> };
+              }) {
+                void client.invokePluginRpc("a", "b", {});
+                void (client.invokePluginRpc("a", "b", {}) as Promise<unknown>);
+                void client.admin?.invokePluginRpc?.("a", "b", {});
+                void client["invokePluginRpc"]("a", "b", {});
+                const ref = client.invokePluginRpc!;
+                const { invokePluginRpc } = client;
+                return [ref, invokePluginRpc] as unknown as OkPick;
+              }
+            `,
+          ],
+        ]),
+      ),
+      "Direct invokePluginRpc detector in repoContracts.test.ts must catch dot, type-asserted, optional-chain, bracket, non-null alias, and destructured accesses while ignoring Pick<..., 'invokePluginRpc'> type annotations",
+    ).toEqual([
+      "src/lib/feature/badRpc.ts:7",
+      "src/lib/feature/badRpc.ts:8",
+      "src/lib/feature/badRpc.ts:9",
+      "src/lib/feature/badRpc.ts:10",
+      "src/lib/feature/badRpc.ts:11",
+      "src/lib/feature/badRpc.ts:12",
     ]);
   });
 

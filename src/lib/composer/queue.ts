@@ -1,6 +1,7 @@
 import type { RenAgentQueueItem } from "@ren/client";
 import { isVideoPath } from "../links";
 import { resolveImageSrc } from "../media/imageLoad";
+import { isLocalVideoUrl } from "../platform/edgeContract";
 import { senderThreadKey } from "../daemon/hostRef";
 import {
   toThreadMessage,
@@ -144,8 +145,7 @@ export function describeQueueAttachment(
       }
       if (isVideo) {
         const rawSrc = userVideoSrc({ fileName: label, path: att.path, kind: "video" });
-        const videoSrc =
-          rawSrc && (!remote || !rawSrc.startsWith("/local-video")) ? rawSrc : undefined;
+        const videoSrc = rawSrc && (!remote || !isLocalVideoUrl(rawSrc)) ? rawSrc : undefined;
         return {
           kind: "video",
           label,
