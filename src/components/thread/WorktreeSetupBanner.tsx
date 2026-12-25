@@ -14,6 +14,7 @@ import X from "lucide-solid/icons/x";
 import { createEnterPhase } from "../../lib/interaction/dialog";
 import {
   findComposerInput,
+  focusablesInScope,
   focusFirstAvailable,
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
@@ -60,29 +61,26 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
     immediate: () => !presence.animated(),
   });
   let wrapEl: HTMLDivElement | undefined;
-  let prevMounted = false;
+  let prevBranch: "blocked" | "failed" | "pill" | null = null;
   let prevExiting = false;
-  let prevStatus: string | null = null;
   let handoffFrame = 0;
+
+  const branchOf = (status: string | null): "blocked" | "failed" | "pill" | null =>
+    status === null ? null : status === "blocked" || status === "failed" ? status : "pill";
 
   onCleanup(() => cancelAnimationFrame(handoffFrame));
 
   createComputed(() => {
     const val = presence.value();
-    const mounted = val !== null;
     const exiting = presence.exiting();
-    const status = val?.status ?? null;
+    const nextBranch = branchOf(val?.status ?? null);
     untrack(() => {
-      const departed = (prevMounted && !mounted) || (exiting && !prevExiting);
-      const switchedToBanner =
-        (prevStatus === "blocked" || prevStatus === "failed") &&
-        status !== null &&
-        status !== "blocked" &&
-        status !== "failed";
-      prevMounted = mounted;
+      const departed = (prevBranch !== null && nextBranch === null) || (exiting && !prevExiting);
+      const switchedBranch =
+        prevBranch !== null && nextBranch !== null && nextBranch !== prevBranch;
+      prevBranch = nextBranch;
       prevExiting = exiting;
-      prevStatus = status;
-      if (!departed && !switchedToBanner) return;
+      if (!departed && !switchedBranch) return;
       const host = wrapEl;
       if (!host?.contains(document.activeElement)) return;
       const scope =
@@ -93,9 +91,8 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
         if (!isFocusLost(host)) return;
         const composer = findComposerInput(scope);
         const timeline = scope?.querySelector<HTMLElement>("[data-timeline-scroll]") ?? null;
-        if (switchedToBanner) {
-          const toggle = host.querySelector<HTMLElement>("button:not(:disabled)");
-          focusFirstAvailable([toggle, composer, timeline]);
+        if (switchedBranch && !presence.exiting()) {
+          focusFirstAvailable([...focusablesInScope(host), composer, timeline]);
         } else {
           focusFirstAvailable([composer, timeline]);
         }

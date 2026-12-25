@@ -431,17 +431,29 @@ describe("KeySection contracts", () => {
     );
 
     const input = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    const helpBtn = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="How the API key works"]',
+    )!;
     input.focus();
     input.value = "AIza-first-key";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
     );
+    await Promise.resolve();
     host.querySelector<HTMLFormElement>("form")!.requestSubmit();
     await flush();
 
     const toggle = host.querySelector<HTMLButtonElement>("[role=switch]")!;
     expect(document.activeElement).toBe(toggle);
+    const repeatOnUnguarded = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    helpBtn.dispatchEvent(repeatOnUnguarded);
+    expect(repeatOnUnguarded.defaultPrevented).toBe(true);
     const repeatOnSwitch = new KeyboardEvent("keydown", {
       key: "Enter",
       repeat: true,
@@ -453,16 +465,46 @@ describe("KeySection contracts", () => {
     expect(switchMode).not.toHaveBeenCalled();
 
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    const replaceBtn = [...host.querySelectorAll("button")].find(
+      (el) => el.textContent?.trim() === "Replace",
+    )!;
+    replaceBtn.click();
+    const replaceInput = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    replaceInput.value = "AIza-second-key";
+    replaceInput.dispatchEvent(new Event("input", { bubbles: true }));
+    const saveBtn = [...host.querySelectorAll("button")].find(
+      (el) => el.textContent?.trim() === "Save",
+    )!;
+    saveBtn.focus();
+    saveBtn.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    await Promise.resolve();
+    saveBtn.click();
+    await flush();
+
+    const repeatAfterButtonSubmit = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    helpBtn.dispatchEvent(repeatAfterButtonSubmit);
+    expect(repeatAfterButtonSubmit.defaultPrevented).toBe(true);
+
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
     plan = { restart: 2, busy: 0 };
+    const nextToggle = host.querySelector<HTMLButtonElement>("[role=switch]")!;
+    nextToggle.focus();
     const deliberate = new KeyboardEvent("keydown", {
       key: "Enter",
       repeat: false,
       bubbles: true,
       cancelable: true,
     });
-    toggle.dispatchEvent(deliberate);
+    nextToggle.dispatchEvent(deliberate);
     expect(deliberate.defaultPrevented).toBe(false);
-    toggle.click();
+    nextToggle.click();
     await flush();
 
     const cancelBtn = [...host.querySelectorAll("button")].find(
@@ -540,5 +582,21 @@ describe("KeySection contracts", () => {
     );
     expect(cancelBtn).toBeTruthy();
     expect(document.activeElement).toBe(outside);
+
+    cancelBtn!.click();
+    await flush();
+    const reenteredToggle = host.querySelector<HTMLButtonElement>("[role=switch]")!;
+    reenteredToggle.focus();
+    reenteredToggle.click();
+    outside.focus();
+    reenteredToggle.focus();
+    resolvePlan({ restart: 2, busy: 0 });
+    await flush();
+
+    const reenteredCancel = [...host.querySelectorAll("button")].find(
+      (el) => el.textContent?.trim() === "Cancel",
+    );
+    expect(reenteredCancel).toBeTruthy();
+    expect(document.activeElement).toBe(reenteredCancel);
   });
 });

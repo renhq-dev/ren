@@ -176,7 +176,7 @@ describe("WorktreeSetupBanner", () => {
           error: "boom",
         });
         const [expanded, setExpanded] = createSignal(false);
-        const banner = createMemo(() => describeWorktreeSetup(snapshot(), { reran: false }));
+        const banner = createMemo(() => describeWorktreeSetup(snapshot(), { reran: true }));
         const setup: WorktreeSetupStore = {
           worktreeId: () => "wt-1",
           banner,
@@ -239,7 +239,7 @@ describe("WorktreeSetupBanner", () => {
       const rerun = vi.fn(async () => {
         setStarting(true);
       });
-      const banner = createMemo(() => describeWorktreeSetup(snapshot(), { reran: false }));
+      const banner = createMemo(() => describeWorktreeSetup(snapshot(), { reran: true }));
       const setup: WorktreeSetupStore = {
         worktreeId: () => "wt-1",
         banner,
@@ -287,10 +287,53 @@ describe("WorktreeSetupBanner", () => {
         worktreePath: "/w",
         branchName: "feat/x",
         log: "",
-        commands: [],
+        commands: [
+          {
+            index: 0,
+            command: "pnpm install",
+            cwd: "/w",
+            status: "running",
+            exitCode: null,
+            log: "",
+          },
+        ],
       },
       error: null,
     });
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    const runningLogToggle = slot.querySelector<HTMLButtonElement>(
+      'button[aria-label="Show setup log"]',
+    )!;
+    expect(runningLogToggle).not.toBeNull();
+    expect(document.activeElement).toBe(runningLogToggle);
+
+    controls.setSnapshot({
+      status: "failed",
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/w",
+        branchName: "feat/x",
+        log: "",
+        commands: [
+          {
+            index: 0,
+            command: "pnpm install",
+            cwd: "/w",
+            status: "failed",
+            exitCode: 1,
+            log: "ERR",
+          },
+        ],
+      },
+      error: null,
+    });
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    const failedCard = slot.querySelector<HTMLElement>('[data-worktree-setup="failed"]')!;
+    expect(failedCard).not.toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(failedCard.contains(document.activeElement)).toBe(true);
+
+    controls.setSnapshot(null);
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     expect(document.activeElement).toBe(composer);
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));

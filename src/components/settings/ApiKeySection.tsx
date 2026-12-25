@@ -155,8 +155,8 @@ export function ApiKeySection(props: {
       let owned = focusOwner === "saved" || Boolean(initiator && savedCardEl?.contains(initiator));
       let moved = false;
       const onFocusMove = (e: FocusEvent) => {
-        if (e.target !== initiator) moved = true;
-        if (!(e.target instanceof Node) || !savedCardEl?.contains(e.target)) owned = false;
+        moved = e.target !== initiator;
+        owned = e.target instanceof Node && Boolean(savedCardEl?.contains(e.target));
       };
       stopRemoveWatch?.();
       document.addEventListener("focusin", onFocusMove, true);
@@ -233,10 +233,9 @@ export function ApiKeySection(props: {
     let owned = Boolean(modeRow?.contains(active)) || isRestingFocus(modeRow);
     modeSwitchFocusOwned = owned;
     const onFocusMove = (ev: FocusEvent) => {
-      if (!(ev.target instanceof Node) || !modeRow?.contains(ev.target)) {
-        owned = false;
-        modeSwitchFocusOwned = false;
-      }
+      const inRow = ev.target instanceof Node && Boolean(modeRow?.contains(ev.target));
+      owned = inRow;
+      modeSwitchFocusOwned = inRow;
     };
     stopModeWatch?.();
     document.addEventListener("focusin", onFocusMove, true);

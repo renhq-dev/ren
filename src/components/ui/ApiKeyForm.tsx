@@ -36,7 +36,6 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
   let formEl: HTMLFormElement | undefined;
   let inputEl: HTMLInputElement | undefined;
   let submitBtnEl: HTMLButtonElement | undefined;
-  let enterSubmitting = false;
   let stopFocusWatch: (() => void) | null = null;
 
   onMount(() => {
@@ -49,8 +48,6 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
 
   const submit = async (e: SubmitEvent) => {
     e.preventDefault();
-    const fromEnter = enterSubmitting;
-    enterSubmitting = false;
     if (props.disabled || saving()) return;
     const apiKey = normalizeKey(value());
     if (!apiKey) {
@@ -58,7 +55,6 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
       inputEl?.focus();
       return;
     }
-    if (fromEnter) ignoreHeldKey("Enter");
     const initiator = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     let owned = Boolean(initiator && formEl?.contains(initiator));
     const onFocusMove = (ev: FocusEvent) => {
@@ -102,10 +98,9 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
         if (isImeKeyEvent(e) || e.key !== "Enter" || e.altKey || e.ctrlKey || e.metaKey) return;
         if (e.target !== inputEl && e.target !== submitBtnEl) return;
         if (blockRepeatedEnter(e)) return;
-        enterSubmitting = true;
-        queueMicrotask(() => {
-          enterSubmitting = false;
-        });
+        if (!props.disabled && !saving() && normalizeKey(value())) {
+          ignoreHeldKey("Enter");
+        }
       }}
       onSubmit={(e) => void submit(e)}
     >
