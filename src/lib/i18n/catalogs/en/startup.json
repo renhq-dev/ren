@@ -1,0 +1,26 @@
+{
+  "startup.splash.ariaLabel": {
+    "message": "Loading ren",
+    "description": "Accessible label for the initial app loading splash screen"
+  },
+  "startup.catalogLoadFailed": {
+    "message": "Couldn't load language pack.",
+    "description": "Error shown when a localized message catalog fails to load"
+  },
+  "startup.connectionFailed": {
+    "message": "Couldn't connect to ren server.",
+    "description": "Error shown when the client cannot reach ren server on startup"
+  },
+  "startup.somethingWentWrong": {
+    "message": "Something went wrong.",
+    "description": "Heading shown inside the top-level error boundary"
+  },
+  "startup.reload": {
+    "message": "Reload",
+    "description": "Button label to reload the app"
+  },
+  "startup.retry": {
+    "message": "Retry",
+    "description": "Button label to retry a failed startup operation"
+  }
+}

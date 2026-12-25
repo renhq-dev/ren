@@ -1,0 +1,29 @@
+{
+  "common.actions.cancel": "取消",
+  "common.actions.close": "關閉",
+  "common.actions.save": "儲存",
+  "common.actions.copy": "複製",
+  "common.actions.copied": "已複製",
+  "common.items.count": {
+    "plural": {
+      "other": "{count} 個項目"
+    }
+  },
+  "common.changes.summary": {
+    "plural": {
+      "other": "{count} 項變更"
+    },
+    "allowMissingCount": true
+  },
+  "common.location.opened": "已開啟 {name}",
+  "common.help.learnMore": {
+    "rich": true,
+    "message": "閱讀 {topic} 的<docs>文件</docs>。"
+  },
+  "common.help.docsOnly": {
+    "rich": true,
+    "message": "開啟<docs>ren 文件</docs>。"
+  },
+  "settings.language.title": "語言",
+  "settings.language.followSystem": "跟隨系統"
+}

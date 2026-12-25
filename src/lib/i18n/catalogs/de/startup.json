@@ -1,0 +1,8 @@
+{
+  "startup.splash.ariaLabel": "ren wird geladen",
+  "startup.catalogLoadFailed": "Sprachpaket konnte nicht geladen werden.",
+  "startup.connectionFailed": "Verbindung zu ren server konnte nicht hergestellt werden.",
+  "startup.somethingWentWrong": "Etwas ist schiefgelaufen.",
+  "startup.reload": "Neu laden",
+  "startup.retry": "Erneut versuchen"
+}

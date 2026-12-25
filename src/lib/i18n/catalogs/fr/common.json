@@ -1,0 +1,33 @@
+{
+  "common.actions.cancel": "Annuler",
+  "common.actions.close": "Fermer",
+  "common.actions.save": "Enregistrer",
+  "common.actions.copy": "Copier",
+  "common.actions.copied": "Copié",
+  "common.items.count": {
+    "plural": {
+      "one": "{count} élément",
+      "many": "{count} d'éléments",
+      "other": "{count} éléments"
+    }
+  },
+  "common.changes.summary": {
+    "plural": {
+      "one": "{count} modification",
+      "many": "{count} de modifications",
+      "other": "{count} modifications"
+    },
+    "allowMissingCount": true
+  },
+  "common.location.opened": "{name} ouvert",
+  "common.help.learnMore": {
+    "rich": true,
+    "message": "Consultez la <docs>documentation</docs> pour {topic}."
+  },
+  "common.help.docsOnly": {
+    "rich": true,
+    "message": "Ouvrir la <docs>documentation ren</docs>."
+  },
+  "settings.language.title": "Langue",
+  "settings.language.followSystem": "Suivre le système"
+}

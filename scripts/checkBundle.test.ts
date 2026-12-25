@@ -7,16 +7,30 @@ import { afterEach, describe, expect, it } from "vitest";
 const script = path.resolve(import.meta.dirname, "check-bundle.mjs");
 const dirs: string[] = [];
 
-function runWithEntry(bytes: number) {
+function createDist(files: Record<string, string | Buffer>, html: string) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "check-bundle-"));
   dirs.push(dir);
-  fs.mkdirSync(path.join(dir, "assets"));
-  fs.writeFileSync(
-    path.join(dir, "index.html"),
+  fs.mkdirSync(path.join(dir, "assets"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "index.html"), html);
+  for (const [rel, content] of Object.entries(files)) {
+    const full = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  }
+  return dir;
+}
+
+function runWithEntry(bytes: number) {
+  const dir = createDist(
+    { "assets/index-abc123.js": Buffer.alloc(bytes) },
     '<script type="module" crossorigin src="/assets/index-abc123.js"></script>',
   );
-  fs.writeFileSync(path.join(dir, "assets", "index-abc123.js"), Buffer.alloc(bytes));
   return spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
+}
+
+function paddedJs(prefix: string, targetBytes: number): string {
+  const padLen = Math.max(0, targetBytes - prefix.length - 4);
+  return `${prefix}\n"${"a".repeat(padLen)}";`;
 }
 
 afterEach(() => {
@@ -52,5 +66,47 @@ describe("check-bundle", () => {
     const result = runWithEntry(3_000_000);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("over the 3000.0 kB limit");
+  });
+
+  it("sums transitive static imports and modulepreload chunks while excluding dynamic imports", () => {
+    const dir = createDist(
+      {
+        "assets/index-abc123.js": paddedJs(
+          'import "./shared-111.js";\nexport const loadJa = () => import("./ja-lazy.js");',
+          1_000_000,
+        ),
+        "assets/shared-111.js": paddedJs('export * from "./extra-222.js";', 600_000),
+        "assets/extra-222.js": paddedJs("export const x = 1;", 600_000),
+        "assets/preloaded-333.js": paddedJs("export const y = 2;", 900_000),
+        "assets/ja-lazy.js": paddedJs("export const catalog = {};", 2_500_000),
+      },
+      [
+        '<link rel="modulepreload" crossorigin href="/assets/preloaded-333.js">',
+        '<script type="module" crossorigin src="/assets/index-abc123.js"></script>',
+      ].join("\n"),
+    );
+
+    const result = spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("assets/index-abc123.js (+ 3 static chunks)");
+    expect(result.stderr).toContain("over the 3000.0 kB limit");
+  });
+
+  it("ignores large dynamic chunks when the initial static graph is under budget", () => {
+    const dir = createDist(
+      {
+        "assets/index-abc123.js": paddedJs(
+          'export const loadJa = () => import("./ja-lazy.js");',
+          500_000,
+        ),
+        "assets/ja-lazy.js": paddedJs("export const catalog = {};", 3_500_000),
+      },
+      '<script type="module" crossorigin src="/assets/index-abc123.js"></script>',
+    );
+
+    const result = spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("assets/index-abc123.js is");
+    expect(result.stderr).toBe("");
   });
 });

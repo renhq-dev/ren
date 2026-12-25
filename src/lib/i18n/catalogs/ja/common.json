@@ -1,0 +1,29 @@
+{
+  "common.actions.cancel": "キャンセル",
+  "common.actions.close": "閉じる",
+  "common.actions.save": "保存",
+  "common.actions.copy": "コピー",
+  "common.actions.copied": "コピーしました",
+  "common.items.count": {
+    "plural": {
+      "other": "{count}件の項目"
+    }
+  },
+  "common.changes.summary": {
+    "plural": {
+      "other": "{count}件の変更"
+    },
+    "allowMissingCount": true
+  },
+  "common.location.opened": "{name}を開きました",
+  "common.help.learnMore": {
+    "rich": true,
+    "message": "{topic}の<docs>ドキュメント</docs>を読む。"
+  },
+  "common.help.docsOnly": {
+    "rich": true,
+    "message": "<docs>renドキュメント</docs>を開く。"
+  },
+  "settings.language.title": "言語",
+  "settings.language.followSystem": "システムに従う"
+}

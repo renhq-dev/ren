@@ -1,0 +1,56 @@
+{
+  "common.actions.cancel": "Cancel",
+  "common.actions.close": "Close",
+  "common.actions.save": "Save",
+  "common.actions.copy": "Copy",
+  "common.actions.copied": "Copied",
+  "common.items.count": {
+    "plural": {
+      "one": "{count} item",
+      "other": "{count} items"
+    },
+    "description": "Generic count of items in a list"
+  },
+  "common.changes.summary": {
+    "plural": {
+      "one": "One change",
+      "other": "{count} changes"
+    },
+    "allowMissingCount": true,
+    "description": "Summary count of pending changes"
+  },
+  "common.location.opened": {
+    "message": "Opened {name}",
+    "description": "Status text after opening a location",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Display name of the opened location"
+      }
+    }
+  },
+  "common.help.learnMore": {
+    "rich": true,
+    "message": "Read the <docs>documentation</docs> for {topic}.",
+    "description": "Help note linking to topic documentation",
+    "slots": {
+      "docs": "Link to documentation"
+    },
+    "placeholders": {
+      "topic": {
+        "type": "string",
+        "description": "Topic name"
+      }
+    }
+  },
+  "common.help.docsOnly": {
+    "rich": true,
+    "message": "Open <docs>ren docs</docs>.",
+    "description": "Short prompt linking to ren documentation",
+    "slots": {
+      "docs": "Link to ren documentation"
+    }
+  },
+  "settings.language.title": "Language",
+  "settings.language.followSystem": "Follow system"
+}

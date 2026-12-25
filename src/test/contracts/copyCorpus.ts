@@ -1,9 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { childNodes, isNode, parseProgram, walk, type AstNode } from "../ast";
+import { childNodes, isNode, parseProgram, walk, type AstNode } from "../ast.ts";
 
 const SRC = path.resolve(import.meta.dirname, "../..");
 const SELF = "test/contracts/copyCorpus.ts";
+const EXCLUDED_PREFIXES = ["lib/i18n/generated/", "lib/i18n/locales.ts"] as const;
 
 const COPY_NAME =
   /^(aria-(label|description|roledescription|valuetext)|title|subtitle|alt|placeholder|label|heading|description|detail|message|text|hint|note|meta|tooltip|triggerTooltip|data-tooltip|data-tooltip-detail|action|error|reason|notice|fallback|noun|summary|status|value)$/;
@@ -15,6 +16,18 @@ export interface Copy {
   text: string;
   line: number;
   name?: string;
+  context: string;
+}
+
+export interface CopyBaselineSnapshot {
+  readonly version: 1;
+  readonly files: Readonly<Record<string, Readonly<Record<string, number>>>>;
+}
+
+export interface CopyBaselineDiff {
+  readonly newFiles: readonly string[];
+  readonly increased: readonly string[];
+  readonly stale: readonly string[];
 }
 
 const nameOf = (value: unknown): string => {
@@ -113,6 +126,16 @@ function textRuns(children: readonly AstNode[]): { start: AstNode; raw: string }
   return runs;
 }
 
+function normalizeContext(
+  shape: string,
+  scope: string | undefined,
+  name: string | undefined,
+): string {
+  if (scope) return `${scope}:${shape}`;
+  if (name) return `named:${name}:${shape}`;
+  return shape;
+}
+
 export function collectCopy(file: string, code: string): Copy[] {
   const program = parseProgram(file, code);
   const found: Copy[] = [];
@@ -120,31 +143,62 @@ export function collectCopy(file: string, code: string): Copy[] {
   const fed = (id: unknown) =>
     isNode(id) && id.type === "Identifier" ? feeds.get(String(id.name)) : undefined;
 
-  const add = (node: AstNode, raw: string, inCopy: boolean, name?: string) => {
+  const add = (
+    node: AstNode,
+    raw: string,
+    inCopy: boolean,
+    shape: string,
+    name?: string,
+    scope?: string,
+  ) => {
     const text = raw.replace(/\s+/g, " ").trim();
     if (!text || (!inCopy && !looksLikeProse(raw))) return;
     const line = code.slice(0, node.start).split("\n").length;
-    found.push(name ? { text, line, name } : { text, line });
+    const context = normalizeContext(shape, scope, name);
+    found.push(name ? { text, line, name, context } : { text, line, context });
   };
 
-  const visitAll = (node: AstNode, inCopy: boolean, name?: string, returns?: string) => {
-    for (const child of childNodes(node)) visit(child, inCopy, name, returns);
+  const visitAll = (
+    node: AstNode,
+    inCopy: boolean,
+    name?: string,
+    returns?: string,
+    scope?: string,
+  ) => {
+    for (const child of childNodes(node)) visit(child, inCopy, name, returns, scope);
   };
 
-  const visit = (node: AstNode, inCopy: boolean, name?: string, returns?: string): void => {
+  const visit = (
+    node: AstNode,
+    inCopy: boolean,
+    name?: string,
+    returns?: string,
+    scope?: string,
+  ): void => {
     switch (node.type) {
       case "ImportDeclaration":
       case "ImportExpression":
       case "TSLiteralType":
         return;
       case "JSXText":
-        return add(node, String(node.value), true);
+        return add(node, String(node.value), true, "jsx-text");
       case "Literal":
-        return typeof node.value === "string" ? add(node, node.value, inCopy, name) : undefined;
+        return typeof node.value === "string"
+          ? add(node, node.value, inCopy, "literal", name, scope)
+          : undefined;
       case "TemplateLiteral": {
         const quasis = node.quasis as { value: { cooked: string } }[];
-        add(node, quasis.map(({ value }) => value.cooked).join("{}"), inCopy, name);
-        return (node.expressions as AstNode[]).forEach((item) => visit(item, inCopy, name));
+        add(
+          node,
+          quasis.map(({ value }) => value.cooked).join("{}"),
+          inCopy,
+          "template",
+          name,
+          scope,
+        );
+        return (node.expressions as AstNode[]).forEach((item) =>
+          visit(item, inCopy, name, undefined, scope),
+        );
       }
       case "JSXAttribute": {
         const attribute = nameOf(node.name);
@@ -153,31 +207,37 @@ export function collectCopy(file: string, code: string): Copy[] {
           !isNode(node.value)
         )
           return;
-        return visitAll({ ...node, name: null }, COPY_NAME.test(attribute), attribute);
+        return visitAll(
+          { ...node, name: null },
+          COPY_NAME.test(attribute),
+          attribute,
+          undefined,
+          `jsx-attr:${attribute}`,
+        );
       }
       case "JSXElement":
       case "JSXFragment": {
         if (isNode(node.openingElement)) visitAll(node.openingElement, false);
         const children = node.children as AstNode[];
-        for (const { start, raw } of textRuns(children)) add(start, raw, true);
-        return children.forEach((item) => visit(item, true));
+        for (const { start, raw } of textRuns(children)) add(start, raw, true, "jsx-run");
+        return children.forEach((item) => visit(item, true, undefined, undefined, "jsx-child"));
       }
       case "Property": {
         const key = nameOf(node.key);
-        return visit(node.value as AstNode, COPY_NAME.test(key), key);
+        return visit(node.value as AstNode, COPY_NAME.test(key), key, undefined, `prop:${key}`);
       }
       case "VariableDeclarator": {
         const feeding = fed(node.id);
         return feeding && isNode(node.init)
-          ? visit(node.init, true, feeding)
-          : visitAll(node, inCopy, name, returns);
+          ? visit(node.init, true, feeding, undefined, `var:${feeding}`)
+          : visitAll(node, inCopy, name, returns, scope);
       }
       case "FunctionDeclaration":
         return visitAll(node, false, undefined, fed(node.id));
       case "BinaryExpression": {
         const parts = concatParts(node);
         if (node.operator !== "+" || !parts.some(isStringPart)) return visitAll(node, false);
-        add(node, parts.map(partText).join(""), inCopy, name);
+        add(node, parts.map(partText).join(""), inCopy, "concat", name, scope);
         return parts.forEach((part) => {
           if (part.type === "TemplateLiteral")
             (part.expressions as AstNode[]).forEach((item) => visit(item, false));
@@ -192,27 +252,27 @@ export function collectCopy(file: string, code: string): Copy[] {
         const transparent =
           callee.type === "Identifier" && TRANSPARENT_CALL.test(String(callee.name));
         return (node.arguments as AstNode[]).forEach((item) =>
-          transparent ? visit(item, inCopy, name) : visit(item, false),
+          transparent ? visit(item, inCopy, name, undefined, scope) : visit(item, false),
         );
       }
       case "ConditionalExpression":
         visit(node.test as AstNode, false);
-        visit(node.consequent as AstNode, inCopy, name);
-        return visit(node.alternate as AstNode, inCopy, name);
+        visit(node.consequent as AstNode, inCopy, name, undefined, scope);
+        return visit(node.alternate as AstNode, inCopy, name, undefined, scope);
       case "SwitchCase":
         return (node.consequent as AstNode[]).forEach((item) =>
           visit(item, false, undefined, returns),
         );
       case "ReturnStatement":
-        return visitAll(node, true, returns);
+        return visitAll(node, true, returns, undefined, returns ? `return:${returns}` : "return");
       case "ArrowFunctionExpression":
-        return visit(node.body as AstNode, true, name, name);
+        return visit(node.body as AstNode, true, name, name, scope);
       case "BlockStatement":
         return visitAll(node, false, undefined, returns);
       case "FunctionExpression":
         return visitAll(node, false, undefined, name);
       default:
-        return visitAll(node, inCopy, name, returns);
+        return visitAll(node, inCopy, name, returns, scope);
     }
   };
 
@@ -220,14 +280,95 @@ export function collectCopy(file: string, code: string): Copy[] {
   return found;
 }
 
+export function computeCopyBaseline(
+  entries: readonly (Pick<Copy, "context"> & { readonly file: string })[],
+): CopyBaselineSnapshot {
+  const byFile = new Map<string, Map<string, number>>();
+  for (const { file, context } of entries) {
+    let counts = byFile.get(file);
+    if (!counts) {
+      counts = new Map<string, number>();
+      byFile.set(file, counts);
+    }
+    counts.set(context, (counts.get(context) ?? 0) + 1);
+  }
+
+  const files: Record<string, Record<string, number>> = {};
+  for (const file of [...byFile.keys()].sort((a, b) => a.localeCompare(b))) {
+    const counts = byFile.get(file)!;
+    const sortedCounts: Record<string, number> = {};
+    for (const ctx of [...counts.keys()].sort((a, b) => a.localeCompare(b))) {
+      sortedCounts[ctx] = counts.get(ctx)!;
+    }
+    files[file] = sortedCounts;
+  }
+
+  return { version: 1, files };
+}
+
+export function diffCopyBaseline(
+  baseline: CopyBaselineSnapshot,
+  current: CopyBaselineSnapshot,
+): CopyBaselineDiff {
+  const newFiles: string[] = [];
+  const increased: string[] = [];
+  const stale: string[] = [];
+
+  for (const [file, currentCounts] of Object.entries(current.files)) {
+    const baseCounts = baseline.files[file];
+    if (!baseCounts) {
+      const total = Object.values(currentCounts).reduce((sum, n) => sum + n, 0);
+      newFiles.push(`${file} (${total} raw copy entries)`);
+      continue;
+    }
+    for (const [context, count] of Object.entries(currentCounts)) {
+      const baseCount = baseCounts[context] ?? 0;
+      if (count > baseCount) {
+        increased.push(`${file} [${context}]: baseline ${baseCount}, found ${count}`);
+      }
+    }
+  }
+
+  for (const [file, baseCounts] of Object.entries(baseline.files)) {
+    const currentCounts = current.files[file];
+    if (!currentCounts) {
+      stale.push(`${file}: listed in baseline, found 0`);
+      continue;
+    }
+    for (const [context, baseCount] of Object.entries(baseCounts)) {
+      const currentCount = currentCounts[context] ?? 0;
+      if (currentCount < baseCount) {
+        stale.push(`${file} [${context}]: baseline ${baseCount}, found ${currentCount}`);
+      }
+    }
+  }
+
+  return {
+    newFiles: newFiles.sort((a, b) => a.localeCompare(b)),
+    increased: increased.sort((a, b) => a.localeCompare(b)),
+    stale: stale.sort((a, b) => a.localeCompare(b)),
+  };
+}
+
+function isIncludedSourceFile(relFromSrc: string): boolean {
+  const normalized = relFromSrc.replace(/\\/g, "/");
+  if (!/\.tsx?$/.test(normalized) || /\.test\.tsx?$/.test(normalized) || normalized === SELF) {
+    return false;
+  }
+  return !EXCLUDED_PREFIXES.some((prefix) => normalized.startsWith(prefix));
+}
+
 export const allCopy: readonly (Copy & { file: string })[] = readdirSync(SRC, {
   recursive: true,
   encoding: "utf8",
 })
-  .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file) && file !== SELF)
-  .flatMap((file) =>
-    collectCopy(file, readFileSync(path.join(SRC, file), "utf8")).map((copy) => ({
-      ...copy,
-      file: `src/${file}`,
-    })),
-  );
+  .filter(isIncludedSourceFile)
+  .flatMap((file) => {
+    const normalized = file.replace(/\\/g, "/");
+    return collectCopy(normalized, readFileSync(path.join(SRC, normalized), "utf8")).map(
+      (copy) => ({
+        ...copy,
+        file: `src/${normalized}`,
+      }),
+    );
+  });

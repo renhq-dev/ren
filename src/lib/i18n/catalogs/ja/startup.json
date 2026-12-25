@@ -1,0 +1,8 @@
+{
+  "startup.splash.ariaLabel": "ren を読み込み中",
+  "startup.catalogLoadFailed": "言語パックを読み込めませんでした。",
+  "startup.connectionFailed": "ren server に接続できませんでした。",
+  "startup.somethingWentWrong": "問題が発生しました。",
+  "startup.reload": "再読み込み",
+  "startup.retry": "再試行"
+}

@@ -1,0 +1,8 @@
+{
+  "startup.splash.ariaLabel": "正在載入 ren",
+  "startup.catalogLoadFailed": "無法載入語言套件。",
+  "startup.connectionFailed": "無法連線至 ren server。",
+  "startup.somethingWentWrong": "發生錯誤。",
+  "startup.reload": "重新載入",
+  "startup.retry": "重試"
+}

@@ -1,0 +1,31 @@
+{
+  "common.actions.cancel": "Abbrechen",
+  "common.actions.close": "Schließen",
+  "common.actions.save": "Speichern",
+  "common.actions.copy": "Kopieren",
+  "common.actions.copied": "Kopiert",
+  "common.items.count": {
+    "plural": {
+      "one": "{count} Element",
+      "other": "{count} Elemente"
+    }
+  },
+  "common.changes.summary": {
+    "plural": {
+      "one": "Eine Änderung",
+      "other": "{count} Änderungen"
+    },
+    "allowMissingCount": true
+  },
+  "common.location.opened": "{name} geöffnet",
+  "common.help.learnMore": {
+    "rich": true,
+    "message": "Lies die <docs>Dokumentation</docs> zu {topic}."
+  },
+  "common.help.docsOnly": {
+    "rich": true,
+    "message": "<docs>ren-Dokumentation</docs> öffnen."
+  },
+  "settings.language.title": "Sprache",
+  "settings.language.followSystem": "Systemsprache"
+}

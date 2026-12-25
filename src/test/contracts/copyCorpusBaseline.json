@@ -1,0 +1,3021 @@
+{
+  "version": 1,
+  "files": {
+    "src/App.tsx": {
+      "jsx-text": 1,
+      "literal": 4
+    },
+    "src/components/AppMainStage.tsx": {
+      "jsx-attr:aria-label:literal": 3,
+      "jsx-child:literal": 2,
+      "jsx-text": 5,
+      "literal": 1
+    },
+    "src/components/AppNewThreadStage.tsx": {
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:title:literal": 1,
+      "return:literal": 1
+    },
+    "src/components/AppOverlays.tsx": {
+      "literal": 1
+    },
+    "src/components/composer/Composer.tsx": {
+      "jsx-attr:action:literal": 2,
+      "jsx-text": 1,
+      "literal": 3,
+      "template": 2,
+      "var:message:literal": 1
+    },
+    "src/components/composer/ComposerAttachments.tsx": {
+      "jsx-attr:data-tooltip:literal": 2,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:label:template": 5,
+      "jsx-attr:removeLabel:literal": 1,
+      "jsx-attr:removeLabel:template": 2,
+      "jsx-attr:removeTooltip:literal": 1,
+      "jsx-attr:tooltip:literal": 2,
+      "literal": 3
+    },
+    "src/components/composer/composerDictation.ts": {
+      "literal": 2,
+      "prop:offlineHostMessage:literal": 1
+    },
+    "src/components/composer/ComposerInput.tsx": {
+      "jsx-attr:aria-label:literal": 2,
+      "jsx-child:literal": 3,
+      "jsx-child:template": 1,
+      "jsx-text": 1,
+      "literal": 12,
+      "prop:empty:literal": 2,
+      "prop:label:template": 1,
+      "prop:text:template": 1,
+      "template": 1,
+      "var:text:template": 1
+    },
+    "src/components/composer/composerSizing.ts": {
+      "return:template": 2
+    },
+    "src/components/composer/ComposerToolbar.tsx": {
+      "jsx-attr:aria-label:literal": 5,
+      "jsx-attr:data-tooltip:literal": 7
+    },
+    "src/components/composer/ComposerTransferBar.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-text": 1
+    },
+    "src/components/composer/ContextMeter.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:data-tooltip-detail:template": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-attr:popoverLabel:literal": 1,
+      "jsx-attr:transform:literal": 1,
+      "jsx-attr:viewBox:literal": 1,
+      "jsx-run": 3,
+      "jsx-text": 6
+    },
+    "src/components/composer/DictationBar.tsx": {
+      "jsx-attr:aria-label:literal": 4,
+      "jsx-attr:data-tooltip:literal": 2,
+      "literal": 1
+    },
+    "src/components/composer/LocationHostMenu.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:aria-label:template": 1,
+      "literal": 1
+    },
+    "src/components/composer/LocationPickerViews.tsx": {
+      "jsx-attr:aria-label:literal": 3,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-attr:title:literal": 2,
+      "jsx-attr:tooltip:literal": 1,
+      "jsx-run": 3,
+      "jsx-text": 8,
+      "literal": 1
+    },
+    "src/components/composer/LocationTriggerButton.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-text": 2
+    },
+    "src/components/composer/MentionPopover.tsx": {
+      "jsx-attr:empty:literal": 1,
+      "jsx-attr:heading:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-text": 1
+    },
+    "src/components/composer/ModelPicker.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:popoverClass:template": 1,
+      "jsx-attr:popoverLabel:literal": 1,
+      "jsx-child:literal": 1,
+      "jsx-child:template": 1,
+      "prop:label:literal": 2,
+      "return:label:template": 2,
+      "return:literal": 3,
+      "return:template": 2,
+      "template": 3,
+      "var:value:literal": 1
+    },
+    "src/components/composer/NewThreadCanvas.tsx": {
+      "jsx-attr:data-tooltip:template": 1,
+      "jsx-attr:fallback:literal": 1,
+      "jsx-text": 1
+    },
+    "src/components/composer/NewThreadLocationBar.tsx": {
+      "jsx-attr:aria-label:literal": 3,
+      "jsx-attr:closeLabel:literal": 1,
+      "jsx-attr:closeLabel:template": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:title:literal": 1,
+      "literal": 7,
+      "template": 1,
+      "var:title:template": 1
+    },
+    "src/components/composer/OptionsPicker.tsx": {
+      "jsx-attr:aria-label:template": 2,
+      "jsx-attr:data-tooltip-detail:literal": 2,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:popoverClass:template": 1,
+      "jsx-attr:popoverLabel:literal": 1,
+      "jsx-text": 1,
+      "return:data-tooltip:literal": 1,
+      "var:data-tooltip-detail:literal": 1,
+      "var:data-tooltip-detail:template": 1
+    },
+    "src/components/composer/PermissionsPicker.tsx": {
+      "jsx-attr:applyingLabel:template": 1,
+      "jsx-attr:applyingTooltip:literal": 1,
+      "jsx-attr:icon:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:tooltip:literal": 2,
+      "literal": 2,
+      "return:label:template": 1,
+      "return:literal": 2,
+      "return:template": 1,
+      "template": 3
+    },
+    "src/components/composer/PromptCard.tsx": {
+      "jsx-attr:aria-label:literal": 2,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:placeholder:literal": 2,
+      "jsx-run": 2,
+      "jsx-text": 5,
+      "literal": 4,
+      "return:literal": 2,
+      "return:template": 1,
+      "template": 1
+    },
+    "src/components/composer/QueueBar.tsx": {
+      "jsx-attr:aria-label:literal": 5,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:confirmLabel:literal": 1,
+      "jsx-attr:data-tooltip:literal": 3,
+      "jsx-attr:label:literal": 1,
+      "jsx-child:literal": 2,
+      "jsx-child:template": 1,
+      "jsx-text": 1,
+      "literal": 4,
+      "return:literal": 3,
+      "template": 1
+    },
+    "src/components/composer/ReasoningPicker.tsx": {
+      "jsx-attr:applyingLabel:template": 1,
+      "jsx-attr:applyingTooltip:literal": 1,
+      "jsx-attr:d:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:label:template": 1,
+      "jsx-attr:popoverClass:template": 1,
+      "jsx-attr:tooltip:literal": 1,
+      "jsx-attr:viewBox:literal": 1,
+      "jsx-text": 1,
+      "return:literal": 1
+    },
+    "src/components/composer/SkillPopover.tsx": {
+      "jsx-attr:data-tooltip:template": 1,
+      "jsx-attr:empty:literal": 1,
+      "jsx-attr:heading:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-run": 1,
+      "jsx-text": 1
+    },
+    "src/components/composer/SuggestionPopover.tsx": {
+      "jsx-text": 1
+    },
+    "src/components/design/AntigravitySpecimens.tsx": {
+      "jsx-attr:accountTag:literal": 1,
+      "jsx-attr:error:literal": 1,
+      "jsx-attr:note:literal": 3,
+      "jsx-attr:source:literal": 3,
+      "jsx-attr:title:literal": 3,
+      "jsx-text": 6,
+      "literal": 2,
+      "prop:hint:literal": 2,
+      "prop:label:literal": 11,
+      "prop:message:literal": 4,
+      "prop:message:template": 2
+    },
+    "src/components/design/ButtonsSection.tsx": {
+      "jsx-attr:aria-label:literal": 23,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:confirmLabel:literal": 3,
+      "jsx-attr:copiedLabel:literal": 2,
+      "jsx-attr:data-tooltip:literal": 12,
+      "jsx-attr:description:literal": 1,
+      "jsx-attr:label:literal": 14,
+      "jsx-attr:menuLabel:literal": 1,
+      "jsx-attr:note:literal": 10,
+      "jsx-attr:placeholder:literal": 1,
+      "jsx-attr:preview:literal": 1,
+      "jsx-attr:source:literal": 11,
+      "jsx-attr:text:literal": 4,
+      "jsx-attr:title:literal": 12,
+      "jsx-attr:toggleLabel:literal": 2,
+      "jsx-attr:toggleLabel:template": 1,
+      "jsx-child:literal": 18,
+      "jsx-run": 1,
+      "jsx-text": 44,
+      "literal": 6,
+      "prop:danger:literal": 2,
+      "prop:ghost:literal": 2,
+      "prop:label:literal": 5,
+      "prop:primary:literal": 2,
+      "prop:secondary:literal": 2,
+      "prop:value:literal": 3,
+      "var:text:literal": 4
+    },
+    "src/components/design/ChromeSection.tsx": {
+      "jsx-attr:aria-label:literal": 36,
+      "jsx-attr:data-tooltip:literal": 20,
+      "jsx-attr:note:literal": 6,
+      "jsx-attr:source:literal": 6,
+      "jsx-attr:title:literal": 7,
+      "jsx-child:literal": 2,
+      "jsx-child:template": 5,
+      "jsx-text": 9,
+      "literal": 16,
+      "prop:command:literal": 1,
+      "prop:description:literal": 2,
+      "prop:label:literal": 41,
+      "prop:name:literal": 3,
+      "prop:title:literal": 2,
+      "return:template": 1,
+      "template": 1
+    },
+    "src/components/design/DesignSystemPage.tsx": {
+      "jsx-attr:aria-label:literal": 4,
+      "jsx-attr:value:literal": 2,
+      "jsx-text": 3,
+      "literal": 1,
+      "prop:label:literal": 16,
+      "return:template": 1
+    },
+    "src/components/design/fixtures.ts": {
+      "literal": 39,
+      "prop:alt:literal": 3,
+      "prop:body:literal": 2,
+      "prop:command:literal": 8,
+      "prop:configEnvKey:literal": 1,
+      "prop:cron:literal": 1,
+      "prop:description:literal": 11,
+      "prop:fileName:literal": 4,
+      "prop:icon:literal": 5,
+      "prop:label:literal": 56,
+      "prop:name:literal": 21,
+      "prop:newString:literal": 4,
+      "prop:oldString:literal": 2,
+      "prop:output:literal": 5,
+      "prop:planLabel:literal": 2,
+      "prop:prompt:literal": 1,
+      "prop:ruleContent:literal": 1,
+      "prop:senderTitle:literal": 1,
+      "prop:status:literal": 33,
+      "prop:text:literal": 7,
+      "prop:text:template": 2,
+      "prop:title:literal": 6,
+      "prop:toolName:literal": 1,
+      "prop:value:literal": 12,
+      "return:template": 1,
+      "template": 10,
+      "var:status:literal": 2,
+      "var:title:literal": 2
+    },
+    "src/components/design/FoundationsSection.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:note:literal": 6,
+      "jsx-attr:source:literal": 11,
+      "jsx-attr:title:literal": 12,
+      "jsx-child:template": 17,
+      "jsx-text": 14,
+      "literal": 9,
+      "prop:bar:template": 1,
+      "prop:group:literal": 5,
+      "prop:label:literal": 4,
+      "prop:micro:template": 1,
+      "prop:name:literal": 15,
+      "prop:pill:template": 1,
+      "prop:role:literal": 12,
+      "prop:rows:literal": 5,
+      "prop:sample:literal": 7,
+      "prop:shape:literal": 1,
+      "prop:smoked:template": 1,
+      "prop:tier:literal": 9,
+      "prop:token:literal": 2,
+      "prop:use:literal": 29,
+      "return:template": 1,
+      "template": 1
+    },
+    "src/components/design/HostsSpecimen.tsx": {
+      "jsx-attr:closeLabel:literal": 1,
+      "jsx-attr:note:literal": 1,
+      "jsx-attr:source:literal": 1,
+      "jsx-attr:title:literal": 2,
+      "prop:label:literal": 7,
+      "prop:message:literal": 1,
+      "prop:status:literal": 8,
+      "prop:targetDescription:literal": 3
+    },
+    "src/components/design/InputsSection.tsx": {
+      "jsx-attr:aria-label:literal": 6,
+      "jsx-attr:description:literal": 5,
+      "jsx-attr:description:template": 1,
+      "jsx-attr:label:literal": 13,
+      "jsx-attr:note:literal": 8,
+      "jsx-attr:placeholder:literal": 9,
+      "jsx-attr:searchLabel:literal": 1,
+      "jsx-attr:source:literal": 10,
+      "jsx-attr:title:literal": 11,
+      "jsx-attr:value:literal": 2,
+      "jsx-child:literal": 13,
+      "jsx-child:template": 4,
+      "jsx-text": 34,
+      "literal": 1,
+      "prop:detail:literal": 1,
+      "prop:label:literal": 5,
+      "prop:notes:literal": 1,
+      "prop:subtitle:literal": 3,
+      "prop:title:literal": 3,
+      "prop:value:literal": 6
+    },
+    "src/components/design/MotionSection.tsx": {
+      "jsx-attr:aria-keyshortcuts:literal": 1,
+      "jsx-attr:aria-label:literal": 2,
+      "jsx-attr:note:literal": 4,
+      "jsx-attr:source:literal": 4,
+      "jsx-attr:title:literal": 5,
+      "jsx-child:literal": 2,
+      "jsx-child:template": 1,
+      "jsx-text": 6,
+      "literal": 3,
+      "prop:label:literal": 7,
+      "prop:name:literal": 3,
+      "prop:title:literal": 4,
+      "prop:transform:template": 1,
+      "prop:use:literal": 7,
+      "template": 6
+    },
+    "src/components/design/oklchProbe.ts": {
+      "prop:label:literal": 4,
+      "return:template": 1
+    },
+    "src/components/design/OverlaysSection.tsx": {
+      "jsx-attr:aria-label:literal": 27,
+      "jsx-attr:aria-label:template": 2,
+      "jsx-attr:ariaLabel:literal": 1,
+      "jsx-attr:closeLabel:literal": 8,
+      "jsx-attr:data-tooltip-detail:literal": 5,
+      "jsx-attr:data-tooltip:literal": 19,
+      "jsx-attr:label:literal": 3,
+      "jsx-attr:listClass:template": 1,
+      "jsx-attr:meta:literal": 3,
+      "jsx-attr:note:literal": 12,
+      "jsx-attr:notice:literal": 1,
+      "jsx-attr:source:literal": 13,
+      "jsx-attr:status:literal": 1,
+      "jsx-attr:subtitle:literal": 4,
+      "jsx-attr:tabsLabel:literal": 1,
+      "jsx-attr:title:literal": 22,
+      "jsx-child:literal": 10,
+      "jsx-child:template": 2,
+      "jsx-text": 40,
+      "literal": 39,
+      "prop:contextLabel:literal": 2,
+      "prop:count:literal": 2,
+      "prop:countLabel:literal": 2,
+      "prop:description:literal": 4,
+      "prop:label:literal": 27,
+      "prop:live:literal": 1,
+      "prop:message:literal": 1,
+      "prop:name:literal": 1,
+      "prop:reason:literal": 1,
+      "prop:status:literal": 2,
+      "prop:title:literal": 2,
+      "return:title:literal": 1,
+      "template": 4,
+      "var:text:literal": 1
+    },
+    "src/components/design/PrWatchSpecimens.tsx": {
+      "jsx-attr:note:literal": 2,
+      "jsx-attr:source:literal": 2,
+      "jsx-attr:title:literal": 2,
+      "jsx-text": 2,
+      "literal": 21,
+      "prop:excerpt:literal": 2,
+      "prop:mergeState:literal": 1,
+      "prop:message:literal": 1,
+      "prop:reply:literal": 5,
+      "prop:state:literal": 1,
+      "prop:status:literal": 2,
+      "prop:word:literal": 8,
+      "template": 1
+    },
+    "src/components/design/ReadingSpecimens.tsx": {
+      "jsx-attr:closeLabel:literal": 4,
+      "jsx-attr:status:literal": 1,
+      "jsx-attr:subtitle:literal": 3,
+      "jsx-attr:title:literal": 7,
+      "literal": 4,
+      "prop:text:literal": 2,
+      "template": 1
+    },
+    "src/components/design/ScenariosSection.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:copiedLabel:literal": 1,
+      "jsx-attr:detail:literal": 2,
+      "jsx-attr:label:literal": 3,
+      "jsx-attr:note:literal": 1,
+      "jsx-attr:source:literal": 2,
+      "jsx-attr:title:literal": 3,
+      "jsx-child:literal": 4,
+      "jsx-run": 1,
+      "jsx-text": 17,
+      "literal": 1,
+      "prop:command:literal": 1,
+      "prop:contextLabel:literal": 2,
+      "prop:description:literal": 1,
+      "prop:detail:literal": 2,
+      "prop:error:literal": 3,
+      "prop:hostLabel:literal": 1,
+      "prop:label:literal": 3,
+      "prop:name:literal": 1,
+      "prop:needs_input:literal": 1,
+      "prop:onImport:literal": 1,
+      "prop:onResume:literal": 1,
+      "prop:running:literal": 1,
+      "prop:status:literal": 5,
+      "prop:title:literal": 3,
+      "return:template": 1
+    },
+    "src/components/design/SetupSpecimens.tsx": {
+      "jsx-attr:accountTag:literal": 4,
+      "jsx-attr:diagnostic:literal": 3,
+      "jsx-attr:diagnostic:template": 2,
+      "jsx-attr:error:literal": 2,
+      "jsx-attr:error:template": 1,
+      "jsx-attr:harnessLabel:literal": 2,
+      "jsx-attr:hint:literal": 1,
+      "jsx-attr:label:literal": 3,
+      "jsx-attr:note:literal": 9,
+      "jsx-attr:notice:literal": 9,
+      "jsx-attr:source:literal": 9,
+      "jsx-attr:title:literal": 9,
+      "jsx-text": 38,
+      "literal": 8,
+      "prop:command:literal": 6,
+      "prop:detail:literal": 2,
+      "prop:error:literal": 2,
+      "prop:error:template": 1,
+      "prop:log:literal": 2,
+      "prop:serviceCommand:literal": 1,
+      "prop:status:literal": 13,
+      "prop:title:literal": 1,
+      "prop:worktreeId:literal": 1
+    },
+    "src/components/design/StatesSection.tsx": {
+      "jsx-attr:action:literal": 1,
+      "jsx-attr:alt:literal": 1,
+      "jsx-attr:aria-label:literal": 5,
+      "jsx-attr:aria-label:template": 2,
+      "jsx-attr:badge:literal": 1,
+      "jsx-attr:command:literal": 5,
+      "jsx-attr:data-tooltip-detail:literal": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-attr:detail:literal": 18,
+      "jsx-attr:detail:template": 2,
+      "jsx-attr:keys:literal": 2,
+      "jsx-attr:label:literal": 40,
+      "jsx-attr:message:literal": 4,
+      "jsx-attr:meta:literal": 1,
+      "jsx-attr:note:literal": 13,
+      "jsx-attr:removeLabel:literal": 1,
+      "jsx-attr:removeTooltip:literal": 1,
+      "jsx-attr:source:literal": 16,
+      "jsx-attr:text:literal": 1,
+      "jsx-attr:title:literal": 31,
+      "jsx-attr:tooltip:literal": 2,
+      "jsx-attr:viewBox:template": 1,
+      "jsx-child:literal": 7,
+      "jsx-child:template": 10,
+      "jsx-run": 1,
+      "jsx-text": 110,
+      "literal": 13,
+      "prop:banner:literal": 2,
+      "prop:detail:literal": 2,
+      "prop:filled:literal": 2,
+      "prop:sm:literal": 6,
+      "prop:title:literal": 2,
+      "prop:xs:literal": 5
+    },
+    "src/components/design/TimelineSection.tsx": {
+      "jsx-attr:aria-label:literal": 3,
+      "jsx-attr:label:literal": 8,
+      "jsx-attr:note:literal": 10,
+      "jsx-attr:source:literal": 11,
+      "jsx-attr:text:template": 2,
+      "jsx-attr:title:literal": 13,
+      "jsx-attr:tooltip:literal": 1,
+      "jsx-child:literal": 2,
+      "jsx-text": 33,
+      "literal": 12,
+      "prop:command:literal": 2,
+      "prop:detail:literal": 1,
+      "prop:fileName:literal": 2,
+      "prop:label:literal": 7,
+      "prop:log:literal": 2,
+      "prop:status:literal": 4,
+      "prop:title:literal": 1,
+      "prop:worktreeId:literal": 1,
+      "template": 9
+    },
+    "src/components/design/TurnRhythmSpecimen.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:statusLabel:literal": 1,
+      "prop:command:literal": 1,
+      "prop:name:literal": 3,
+      "prop:newString:literal": 1,
+      "prop:oldString:literal": 1,
+      "prop:status:literal": 3,
+      "prop:text:literal": 6
+    },
+    "src/components/design/workbenchUrl.ts": {
+      "return:literal": 1,
+      "return:template": 2
+    },
+    "src/components/firstRun/HarnessSetup.tsx": {
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:detail:template": 2,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:title:literal": 3,
+      "jsx-run": 1,
+      "jsx-text": 7,
+      "literal": 2,
+      "prop:detail:literal": 2,
+      "prop:title:literal": 1,
+      "prop:title:template": 1,
+      "return:title:literal": 1,
+      "return:title:template": 1,
+      "var:detail:template": 2
+    },
+    "src/components/firstRun/HostSetupCard.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:title:literal": 1,
+      "jsx-attr:title:template": 1,
+      "jsx-text": 3,
+      "prop:detail:literal": 3,
+      "prop:dictation:literal": 1,
+      "prop:harness:literal": 1,
+      "prop:project:literal": 1,
+      "prop:remote-access:literal": 1,
+      "prop:service:literal": 1,
+      "prop:title:literal": 3,
+      "template": 1
+    },
+    "src/components/git/BranchPill.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:data-tooltip:literal": 2,
+      "jsx-text": 1,
+      "literal": 1
+    },
+    "src/components/git/CommitsPane.tsx": {
+      "jsx-attr:action:literal": 1,
+      "jsx-attr:aria-label:literal": 5,
+      "jsx-attr:aria-label:template": 2,
+      "jsx-attr:ariaLabel:template": 1,
+      "jsx-attr:closeLabel:literal": 1,
+      "jsx-attr:data-tooltip:literal": 4,
+      "jsx-attr:fallback:literal": 2,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:primary:literal": 1,
+      "jsx-attr:title:literal": 4,
+      "jsx-child:literal": 3,
+      "jsx-child:template": 2,
+      "jsx-text": 6,
+      "literal": 3,
+      "prop:added:literal": 1,
+      "prop:deleted:literal": 1,
+      "prop:renamed:literal": 1,
+      "return:literal": 1,
+      "template": 3
+    },
+    "src/components/git/FileDiff.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:data-tooltip:template": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:title:literal": 1,
+      "jsx-text": 1
+    },
+    "src/components/git/FileTree.tsx": {
+      "jsx-run": 1,
+      "jsx-text": 1,
+      "literal": 1,
+      "template": 3
+    },
+    "src/components/git/git.fixtures.ts": {
+      "prop:authorName:literal": 1,
+      "prop:status:literal": 2,
+      "prop:subject:template": 1
+    },
+    "src/components/git/GitDialog.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:closeLabel:literal": 2,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:tabsLabel:literal": 1,
+      "jsx-attr:title:literal": 1,
+      "literal": 3,
+      "return:literal": 3,
+      "template": 1
+    },
+    "src/components/git/GitFrame.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:aria-label:template": 1,
+      "literal": 6,
+      "template": 1
+    },
+    "src/components/git/gitNav.tsx": {
+      "jsx-attr:aria-label:literal": 3,
+      "jsx-attr:data-tooltip:literal": 2,
+      "jsx-attr:data-tooltip:template": 1,
+      "jsx-text": 2,
+      "literal": 4,
+      "prop:description:literal": 4,
+      "prop:label:literal": 4,
+      "return:literal": 2,
+      "template": 3
+    },
+    "src/components/git/GitStepper.tsx": {
+      "jsx-attr:aria-label:literal": 3,
+      "jsx-attr:data-tooltip:literal": 2,
+      "jsx-run": 2,
+      "jsx-text": 3
+    },
+    "src/components/git/GitView.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:ariaLabel:literal": 1,
+      "jsx-attr:closeLabel:literal": 1,
+      "jsx-attr:tooltip:template": 1,
+      "prop:label:literal": 1,
+      "return:fallback:literal": 2,
+      "return:fallback:template": 1,
+      "template": 3
+    },
+    "src/components/rightSidebar/ActivityRows.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:data-tooltip-detail:literal": 1,
+      "jsx-attr:data-tooltip:literal": 2,
+      "template": 1,
+      "var:aria-label:template": 2
+    },
+    "src/components/rightSidebar/PrWatchBackgroundRows.tsx": {
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-child:template": 2,
+      "return:template": 3,
+      "template": 2,
+      "var:aria-label:template": 2
+    },
+    "src/components/rightSidebar/RepoHostMark.tsx": {
+      "literal": 2
+    },
+    "src/components/rightSidebar/RightSidebar.tsx": {
+      "jsx-attr:action:literal": 1,
+      "jsx-attr:aria-label:literal": 8,
+      "jsx-attr:by:template": 1,
+      "jsx-attr:copiedLabel:literal": 2,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-attr:label:literal": 8,
+      "jsx-attr:meta:literal": 1,
+      "jsx-attr:tooltip:literal": 3,
+      "jsx-child:template": 2,
+      "jsx-text": 8,
+      "literal": 4,
+      "return:data-tooltip:template": 1,
+      "return:literal": 1,
+      "return:template": 2,
+      "template": 1
+    },
+    "src/components/rightSidebar/RightSidebarPanel.tsx": {
+      "jsx-attr:aria-label:literal": 1
+    },
+    "src/components/settings/AboutView.tsx": {
+      "jsx-child:literal": 1,
+      "jsx-run": 3,
+      "jsx-text": 11,
+      "prop:label:literal": 1
+    },
+    "src/components/settings/AddAccountForm.tsx": {
+      "jsx-attr:placeholder:literal": 1,
+      "jsx-attr:placeholder:template": 1,
+      "jsx-text": 4,
+      "prop:label:literal": 1
+    },
+    "src/components/settings/AddHarnessList.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:aria-label:template": 2,
+      "jsx-attr:by:template": 1,
+      "jsx-attr:detail:literal": 1,
+      "jsx-attr:placeholder:literal": 1,
+      "jsx-attr:title:literal": 1,
+      "jsx-attr:title:template": 1,
+      "jsx-text": 2,
+      "literal": 2,
+      "prop:not_installed:literal": 1,
+      "prop:unavailable:literal": 1
+    },
+    "src/components/settings/ApiKeySection.tsx": {
+      "jsx-attr:action:literal": 2,
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:confirmLabel:literal": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-attr:hint:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:submitLabel:literal": 1,
+      "jsx-attr:title:literal": 1,
+      "jsx-child:literal": 2,
+      "jsx-text": 6,
+      "literal": 6,
+      "prop:heading:literal": 2,
+      "prop:steps:literal": 8,
+      "prop:subscriptionSubtitle:literal": 2,
+      "return:literal": 4,
+      "template": 2
+    },
+    "src/components/settings/DictationSettings.tsx": {
+      "jsx-attr:action:literal": 1,
+      "jsx-attr:aria-label:literal": 3,
+      "jsx-attr:aria-label:template": 2,
+      "jsx-attr:confirmLabel:literal": 1,
+      "jsx-attr:label:literal": 2,
+      "jsx-attr:message:template": 1,
+      "jsx-attr:placeholder:literal": 2,
+      "jsx-attr:status:literal": 1,
+      "jsx-attr:title:literal": 1,
+      "jsx-child:literal": 1,
+      "jsx-child:template": 1,
+      "jsx-run": 2,
+      "jsx-text": 24,
+      "literal": 1,
+      "prop:label:literal": 2,
+      "prop:targetKey:literal": 2,
+      "return:description:literal": 4,
+      "template": 2
+    },
+    "src/components/settings/GeneralSettings.tsx": {
+      "jsx-attr:aria-label:literal": 4,
+      "jsx-attr:label:literal": 1,
+      "jsx-text": 11,
+      "prop:label:literal": 2,
+      "prop:predictions:literal": 1,
+      "prop:titles:literal": 1
+    },
+    "src/components/settings/HarnessAccountsSection.tsx": {
+      "jsx-attr:confirmLabel:literal": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-attr:fallback:literal": 1,
+      "jsx-attr:heading:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:label:template": 1,
+      "jsx-attr:title:literal": 1,
+      "jsx-child:literal": 1,
+      "jsx-text": 19,
+      "prop:aria-label:template": 1,
+      "prop:data-tooltip:literal": 1,
+      "prop:label:literal": 2
+    },
+    "src/components/settings/HarnessesSettings.tsx": {
+      "jsx-attr:action:literal": 2,
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:aria-label:template": 3,
+      "jsx-attr:confirmLabel:literal": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-attr:detail:literal": 1,
+      "jsx-attr:detail:template": 1,
+      "jsx-attr:label:literal": 5,
+      "jsx-attr:title:literal": 6,
+      "jsx-child:literal": 1,
+      "jsx-child:template": 2,
+      "jsx-run": 2,
+      "jsx-text": 16,
+      "literal": 4,
+      "prop:label:literal": 1,
+      "return:template": 1,
+      "template": 2
+    },
+    "src/components/settings/HarnessFields.tsx": {
+      "jsx-attr:menuLabel:literal": 1,
+      "jsx-attr:placeholder:literal": 1,
+      "jsx-text": 3,
+      "template": 1
+    },
+    "src/components/settings/HostDiagnosticsView.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-text": 2,
+      "literal": 1,
+      "prop:label:literal": 1,
+      "var:notice:literal": 2
+    },
+    "src/components/settings/HostsSettings.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:confirmLabel:literal": 1,
+      "jsx-attr:label:literal": 3,
+      "jsx-attr:placeholder:literal": 3,
+      "jsx-child:literal": 1,
+      "jsx-text": 13,
+      "prop:label:literal": 1
+    },
+    "src/components/settings/HostSystemActions.tsx": {
+      "jsx-attr:confirmLabel:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-text": 1,
+      "literal": 1,
+      "template": 1
+    },
+    "src/components/settings/InstructionsSettings.tsx": {
+      "jsx-attr:action:literal": 1,
+      "jsx-attr:confirmLabel:literal": 1,
+      "jsx-attr:detail:literal": 1,
+      "jsx-attr:label:literal": 3,
+      "jsx-attr:message:template": 1,
+      "jsx-attr:state:literal": 1,
+      "jsx-attr:title:literal": 2,
+      "jsx-run": 2,
+      "jsx-text": 18,
+      "literal": 3,
+      "prop:family:literal": 1,
+      "prop:harness:literal": 1,
+      "prop:label:literal": 2,
+      "prop:model:literal": 1,
+      "prop:thread:literal": 1,
+      "return:literal": 1,
+      "return:template": 2,
+      "template": 5
+    },
+    "src/components/settings/ModelField.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:listLabel:literal": 1,
+      "literal": 3,
+      "prop:modelLabel:literal": 1,
+      "return:literal": 1,
+      "return:template": 2,
+      "var:label:literal": 1
+    },
+    "src/components/settings/PrimaryHostCard.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-child:template": 1,
+      "jsx-text": 2,
+      "literal": 2,
+      "prop:state:literal": 7,
+      "prop:subtitle:literal": 7,
+      "prop:subtitle:template": 1
+    },
+    "src/components/settings/ProfileEditor.tsx": {
+      "jsx-attr:action:literal": 1,
+      "jsx-attr:confirmLabel:literal": 1,
+      "jsx-attr:defaultLabel:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:menuLabel:literal": 3,
+      "jsx-attr:message:template": 1,
+      "jsx-attr:placeholder:literal": 3,
+      "jsx-child:literal": 2,
+      "jsx-text": 11,
+      "prop:label:literal": 1
+    },
+    "src/components/settings/ProfileList.tsx": {
+      "jsx-attr:detail:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:title:literal": 2,
+      "jsx-run": 1,
+      "jsx-text": 7
+    },
+    "src/components/settings/ProfilesSettings.tsx": {
+      "jsx-attr:action:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "prop:label:literal": 1
+    },
+    "src/components/settings/ProjectsSettings.tsx": {
+      "jsx-attr:action:literal": 1,
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:confirmLabel:literal": 1,
+      "jsx-attr:detail:literal": 1,
+      "jsx-attr:label:literal": 2,
+      "jsx-attr:menuLabel:literal": 1,
+      "jsx-attr:placeholder:literal": 2,
+      "jsx-attr:title:literal": 2,
+      "jsx-child:literal": 3,
+      "jsx-text": 11
+    },
+    "src/components/settings/PromptPredictionsSection.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:emptyLabel:literal": 1,
+      "jsx-attr:fallback:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:menuLabel:literal": 1,
+      "jsx-attr:title:literal": 1,
+      "jsx-text": 3,
+      "prop:label:literal": 1
+    },
+    "src/components/settings/RemoteAccessSettings.tsx": {
+      "jsx-attr:action:literal": 1,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:detail:literal": 2,
+      "jsx-attr:label:literal": 5,
+      "jsx-attr:note:literal": 1,
+      "jsx-attr:title:literal": 10,
+      "jsx-attr:viewBox:template": 1,
+      "jsx-child:literal": 4,
+      "jsx-child:template": 1,
+      "jsx-text": 15,
+      "prop:active:literal": 1,
+      "prop:conflict:literal": 1,
+      "prop:detail:literal": 22,
+      "prop:detail:template": 5,
+      "prop:label:literal": 1,
+      "prop:title:literal": 13,
+      "prop:title:template": 1,
+      "return:literal": 3
+    },
+    "src/components/settings/ReorderRow.tsx": {
+      "template": 2
+    },
+    "src/components/settings/schedules/ScheduleDetail.tsx": {
+      "jsx-attr:aria-label:literal": 3,
+      "jsx-attr:confirmLabel:literal": 1,
+      "jsx-attr:data-tooltip:literal": 2,
+      "jsx-attr:label:literal": 8,
+      "jsx-child:literal": 6,
+      "jsx-text": 7,
+      "literal": 2,
+      "return:literal": 3
+    },
+    "src/components/settings/schedules/ScheduleEditor.tsx": {
+      "jsx-attr:defaultLabel:literal": 1,
+      "jsx-attr:emptyLabel:literal": 1,
+      "jsx-attr:menuLabel:literal": 6,
+      "jsx-attr:placeholder:literal": 5,
+      "jsx-attr:searchLabel:literal": 2,
+      "jsx-attr:title:literal": 2,
+      "jsx-attr:value:literal": 2,
+      "jsx-child:literal": 2,
+      "jsx-text": 12,
+      "literal": 2,
+      "prop:label:literal": 2,
+      "template": 2,
+      "var:value:literal": 1
+    },
+    "src/components/settings/schedules/SchedulesSettings.tsx": {
+      "jsx-attr:action:literal": 1,
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-attr:detail:literal": 1,
+      "jsx-attr:label:literal": 2,
+      "jsx-attr:title:literal": 2,
+      "jsx-text": 5,
+      "prop:label:literal": 2
+    },
+    "src/components/settings/SettingsDialog.tsx": {
+      "jsx-attr:closeLabel:literal": 1,
+      "jsx-attr:label:template": 2,
+      "jsx-attr:title:template": 2,
+      "literal": 1,
+      "prop:live:literal": 1,
+      "return:label:literal": 2
+    },
+    "src/components/settings/settingsGlide.ts": {
+      "prop:rows:template": 1,
+      "template": 1
+    },
+    "src/components/settings/SettingsNav.tsx": {
+      "jsx-attr:aria-label:literal": 5,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-child:template": 2,
+      "jsx-text": 7,
+      "literal": 4
+    },
+    "src/components/settings/SettingsParts.tsx": {
+      "jsx-attr:action:literal": 1,
+      "jsx-child:literal": 1,
+      "return:message:template": 1
+    },
+    "src/components/settings/settingsTrail.fixtures.tsx": {
+      "jsx-child:literal": 1,
+      "template": 1
+    },
+    "src/components/settings/ShortcutsView.tsx": {
+      "jsx-attr:aria-label:literal": 1
+    },
+    "src/components/settings/SkillsSettings.tsx": {
+      "jsx-attr:action:literal": 2,
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:aria-label:template": 2,
+      "jsx-attr:detail:literal": 2,
+      "jsx-attr:label:literal": 4,
+      "jsx-attr:message:template": 1,
+      "jsx-attr:placeholder:literal": 1,
+      "jsx-attr:title:literal": 3,
+      "jsx-attr:title:template": 1,
+      "jsx-run": 1,
+      "jsx-text": 10,
+      "literal": 5,
+      "prop:label:literal": 1,
+      "template": 1
+    },
+    "src/components/settings/ThreadTitlesSection.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:emptyLabel:literal": 2,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:menuLabel:literal": 2,
+      "jsx-attr:placeholder:literal": 1,
+      "jsx-attr:status:literal": 1,
+      "jsx-attr:title:literal": 1,
+      "jsx-text": 7,
+      "prop:label:literal": 1
+    },
+    "src/components/setup/ServerSetup.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:detail:literal": 1,
+      "jsx-attr:placeholder:literal": 1,
+      "jsx-attr:title:literal": 3,
+      "jsx-text": 2,
+      "literal": 2,
+      "prop:detail:literal": 5,
+      "prop:fallback:literal": 2,
+      "prop:title:literal": 2,
+      "var:error:literal": 1,
+      "var:hint:literal": 1
+    },
+    "src/components/sidebar/ApiKeyTag.tsx": {
+      "jsx-child:literal": 2,
+      "literal": 2
+    },
+    "src/components/sidebar/LeftSidebar.tsx": {
+      "jsx-attr:aria-label:literal": 2,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-text": 2
+    },
+    "src/components/sidebar/PaneResizer.tsx": {
+      "jsx-attr:aria-label:literal": 2,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-text": 3,
+      "literal": 10
+    },
+    "src/components/sidebar/QuickSwitcher.tsx": {
+      "jsx-attr:aria-label:literal": 4,
+      "jsx-attr:busyLabel:literal": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:title:literal": 1,
+      "jsx-run": 2,
+      "jsx-text": 7,
+      "literal": 9,
+      "prop:active:literal": 2,
+      "prop:archived:literal": 2,
+      "prop:label:literal": 3,
+      "prop:sessions:literal": 2,
+      "template": 3
+    },
+    "src/components/sidebar/SidebarUpdateCard.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:data-tooltip:literal": 2,
+      "jsx-attr:label:literal": 1,
+      "jsx-run": 1,
+      "jsx-text": 5,
+      "literal": 1,
+      "prop:dismissLabel:literal": 2,
+      "prop:label:literal": 1,
+      "prop:subtitle:literal": 3,
+      "prop:subtitle:template": 1
+    },
+    "src/components/sidebar/SortPicker.tsx": {
+      "jsx-attr:label:literal": 1,
+      "jsx-text": 1,
+      "prop:description:literal": 1,
+      "prop:label:literal": 3,
+      "return:literal": 1
+    },
+    "src/components/sidebar/SwitcherHistory.tsx": {
+      "jsx-attr:action:literal": 1,
+      "jsx-attr:aria-label:literal": 2,
+      "jsx-attr:detail:literal": 2,
+      "jsx-attr:label:literal": 3,
+      "jsx-attr:label:template": 1,
+      "jsx-attr:title:literal": 2,
+      "jsx-child:literal": 2,
+      "jsx-child:template": 2,
+      "jsx-run": 1,
+      "jsx-text": 3,
+      "literal": 10,
+      "prop:action:literal": 3
+    },
+    "src/components/sidebar/ThreadList.tsx": {
+      "jsx-attr:action:literal": 1,
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:data-tooltip:literal": 2,
+      "jsx-text": 2,
+      "literal": 3
+    },
+    "src/components/sidebar/ThreadListDragOverlay.tsx": {
+      "jsx-text": 1
+    },
+    "src/components/sidebar/ThreadListFolder.tsx": {
+      "jsx-attr:aria-label:template": 2,
+      "jsx-attr:data-tooltip:literal": 2,
+      "jsx-text": 1,
+      "template": 1
+    },
+    "src/components/sidebar/ThreadListMenus.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-child:literal": 2,
+      "jsx-run": 1,
+      "jsx-text": 4,
+      "literal": 1,
+      "prop:errorFallback:literal": 1,
+      "prop:inputLabel:literal": 1,
+      "prop:placeholder:literal": 1,
+      "prop:submitLabel:literal": 1,
+      "prop:title:literal": 1,
+      "return:literal": 3,
+      "return:template": 1
+    },
+    "src/components/sidebar/ThreadListRow.tsx": {
+      "jsx-attr:aria-label:template": 3,
+      "jsx-attr:data-tooltip:literal": 1,
+      "template": 1
+    },
+    "src/components/sidebar/UsageMenu.tsx": {
+      "jsx-attr:aria-label:literal": 2,
+      "jsx-attr:closeLabel:literal": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:title:literal": 2,
+      "jsx-text": 2,
+      "literal": 1
+    },
+    "src/components/sidebar/UsageMenuControls.tsx": {
+      "jsx-attr:aria-label:template": 3,
+      "jsx-attr:data-tooltip:literal": 4
+    },
+    "src/components/sidebar/UsageMenuView.tsx": {
+      "jsx-attr:action:literal": 1,
+      "jsx-attr:aria-label:literal": 2,
+      "jsx-attr:closeLabel:literal": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-attr:detail:literal": 2,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:title:literal": 3,
+      "jsx-text": 3
+    },
+    "src/components/sidebar/UsageReportCard.tsx": {
+      "jsx-attr:action:literal": 1,
+      "jsx-attr:label:template": 6,
+      "jsx-attr:when:template": 1,
+      "jsx-child:template": 2,
+      "jsx-text": 5,
+      "literal": 1
+    },
+    "src/components/sidebar/UsageUnresolvedSection.tsx": {
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-text": 4,
+      "literal": 1
+    },
+    "src/components/terminals/TerminalCanvas.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "literal": 5,
+      "prop:label:literal": 1,
+      "prop:message:literal": 2
+    },
+    "src/components/terminals/TerminalDialog.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:closeLabel:literal": 3,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:title:literal": 4,
+      "jsx-attr:title:template": 1,
+      "jsx-child:template": 1,
+      "jsx-text": 2,
+      "literal": 1,
+      "prop:transform:template": 4
+    },
+    "src/components/terminals/TerminalKeybar.tsx": {
+      "jsx-attr:aria-label:literal": 2,
+      "jsx-attr:placeholder:literal": 1,
+      "jsx-text": 4,
+      "literal": 4,
+      "prop:label:literal": 7,
+      "prop:name:literal": 5
+    },
+    "src/components/terminals/TerminalLocationMenu.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-text": 3,
+      "literal": 1,
+      "var:aria-label:literal": 1
+    },
+    "src/components/terminals/TerminalView.tsx": {
+      "jsx-attr:aria-keyshortcuts:literal": 2,
+      "jsx-attr:aria-label:literal": 6,
+      "jsx-attr:closeLabel:literal": 1,
+      "jsx-attr:confirmLabel:literal": 1,
+      "jsx-attr:data-tooltip:literal": 2,
+      "jsx-attr:keys:literal": 1,
+      "jsx-attr:label:literal": 3,
+      "jsx-attr:title:literal": 3,
+      "jsx-child:literal": 4,
+      "jsx-text": 7,
+      "literal": 3,
+      "return:title:template": 1,
+      "template": 3,
+      "var:aria-label:template": 3
+    },
+    "src/components/terminals/TerminalViewEmpty.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-attr:detail:literal": 3,
+      "jsx-attr:fallback:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:title:literal": 4,
+      "jsx-child:template": 1,
+      "jsx-text": 1
+    },
+    "src/components/thread/ArchiveWarningDialog.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-text": 2,
+      "literal": 2,
+      "prop:closeLabel:literal": 3,
+      "prop:confirm:literal": 3,
+      "prop:fallbackError:literal": 3,
+      "prop:title:literal": 3,
+      "template": 1
+    },
+    "src/components/thread/SubagentView.tsx": {
+      "jsx-attr:action:literal": 2,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:message:literal": 1,
+      "jsx-attr:title:literal": 2,
+      "jsx-text": 2,
+      "template": 2
+    },
+    "src/components/thread/ThreadActions.tsx": {
+      "jsx-attr:aria-label:literal": 3,
+      "jsx-child:literal": 8,
+      "jsx-text": 5,
+      "literal": 7,
+      "prop:archive:literal": 1,
+      "prop:detach:literal": 1,
+      "prop:errorFallback:literal": 1,
+      "prop:fork:literal": 1,
+      "prop:inputLabel:literal": 1,
+      "prop:placeholder:literal": 1,
+      "prop:reload:literal": 1,
+      "prop:submitLabel:literal": 1,
+      "prop:title:literal": 1
+    },
+    "src/components/thread/ThreadPeekDialog.tsx": {
+      "jsx-attr:aria-label:template": 3,
+      "jsx-attr:closeLabel:literal": 2,
+      "jsx-attr:data-tooltip:template": 1,
+      "jsx-attr:detail:literal": 1,
+      "jsx-attr:label:literal": 2,
+      "jsx-attr:title:literal": 3,
+      "jsx-text": 1,
+      "literal": 4,
+      "return:literal": 3,
+      "return:title:literal": 2
+    },
+    "src/components/thread/ThreadPeekView.tsx": {
+      "jsx-attr:detail:literal": 3,
+      "jsx-attr:label:literal": 2,
+      "jsx-attr:title:literal": 3,
+      "jsx-text": 1,
+      "literal": 1,
+      "return:literal": 1,
+      "return:template": 1
+    },
+    "src/components/thread/WorktreeSetupBanner.tsx": {
+      "jsx-attr:aria-label:literal": 5,
+      "jsx-attr:data-tooltip:literal": 3,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:meta:literal": 1,
+      "jsx-child:literal": 5,
+      "jsx-child:template": 1,
+      "jsx-text": 1,
+      "literal": 4,
+      "prop:disclosureClass:template": 1,
+      "prop:focusLabel:literal": 2
+    },
+    "src/components/timeline/CodeBlock.tsx": {
+      "jsx-attr:label:literal": 1,
+      "jsx-child:literal": 1,
+      "literal": 3,
+      "template": 3
+    },
+    "src/components/timeline/DirectoryView.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:title:literal": 1,
+      "jsx-child:literal": 1
+    },
+    "src/components/timeline/FilePreviewDialog.tsx": {
+      "jsx-attr:aria-label:literal": 2,
+      "jsx-attr:closeLabel:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:title:literal": 1,
+      "literal": 4,
+      "prop:label:literal": 2,
+      "return:literal": 5,
+      "return:template": 2
+    },
+    "src/components/timeline/FilePreviewMarkdown.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:by:template": 1,
+      "template": 1
+    },
+    "src/components/timeline/FilePreviewView.tsx": {
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:detail:literal": 1,
+      "jsx-attr:label:literal": 3,
+      "jsx-attr:title:literal": 2,
+      "jsx-child:template": 1,
+      "jsx-text": 2,
+      "literal": 3,
+      "prop:detail:literal": 5,
+      "prop:status:literal": 5,
+      "prop:title:literal": 7,
+      "return:literal": 1
+    },
+    "src/components/timeline/MessageCard.tsx": {
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:data-tooltip:literal": 1
+    },
+    "src/components/timeline/OutOfQuotaCard.tsx": {
+      "jsx-attr:cancelLabel:literal": 1,
+      "jsx-attr:submitLabel:literal": 1,
+      "jsx-text": 3,
+      "literal": 5,
+      "return:literal": 5,
+      "return:template": 2
+    },
+    "src/components/timeline/PrWatchRows.tsx": {
+      "jsx-attr:data-tooltip:template": 2,
+      "jsx-attr:toggleLabel:literal": 2,
+      "jsx-attr:toggleLabel:template": 1,
+      "jsx-child:template": 6,
+      "jsx-text": 1,
+      "prop:verb:literal": 2,
+      "template": 1,
+      "var:data-tooltip:template": 4
+    },
+    "src/components/timeline/RewindDialog.tsx": {
+      "jsx-attr:aria-label:literal": 3,
+      "jsx-attr:closeLabel:literal": 1,
+      "jsx-attr:title:literal": 1,
+      "jsx-text": 3,
+      "prop:description:literal": 3,
+      "prop:label:literal": 3
+    },
+    "src/components/timeline/StatusRow.tsx": {
+      "literal": 3,
+      "return:literal": 3,
+      "return:template": 1
+    },
+    "src/components/timeline/StepsGroup.tsx": {
+      "jsx-run": 2,
+      "jsx-text": 4,
+      "literal": 2,
+      "prop:focusLabel:literal": 1,
+      "template": 1
+    },
+    "src/components/timeline/ThreadMessageCard.tsx": {
+      "jsx-attr:toggleLabel:literal": 2,
+      "jsx-attr:toggleLabel:template": 1,
+      "template": 1
+    },
+    "src/components/timeline/Timeline.tsx": {
+      "jsx-attr:action:literal": 2,
+      "jsx-attr:aria-label:literal": 2,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-attr:detail:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:title:literal": 3,
+      "jsx-text": 4,
+      "literal": 10,
+      "return:literal": 3,
+      "return:template": 2,
+      "template": 6
+    },
+    "src/components/timeline/TimelineBlocks.tsx": {
+      "jsx-attr:label:literal": 1,
+      "template": 1
+    },
+    "src/components/timeline/TimelineMarkers.tsx": {
+      "jsx-child:template": 1,
+      "jsx-text": 6,
+      "literal": 5,
+      "prop:error:literal": 1,
+      "prop:info:literal": 1,
+      "prop:warning:literal": 1,
+      "return:aria-label:template": 1,
+      "return:literal": 3,
+      "template": 5
+    },
+    "src/components/timeline/TimelineMedia.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:label:literal": 3,
+      "jsx-text": 2,
+      "literal": 3,
+      "prop:aspect-ratio:template": 1,
+      "return:literal": 1,
+      "return:template": 1,
+      "template": 1
+    },
+    "src/components/timeline/TimelineRow.tsx": {
+      "jsx-attr:harnessLabel:literal": 1,
+      "jsx-text": 1,
+      "literal": 3,
+      "var:alt:literal": 1
+    },
+    "src/components/timeline/TimelineSearchBar.tsx": {
+      "jsx-attr:aria-label:literal": 5,
+      "jsx-attr:busyLabel:literal": 2,
+      "jsx-attr:data-tooltip:literal": 3,
+      "jsx-attr:placeholder:literal": 1,
+      "jsx-text": 1,
+      "literal": 2,
+      "return:template": 1
+    },
+    "src/components/timeline/timelineSearchView.ts": {
+      "literal": 2
+    },
+    "src/components/timeline/timelineViewport.ts": {
+      "literal": 1,
+      "return:arrivalFor:literal": 1
+    },
+    "src/components/timeline/ToolDetail.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-child:literal": 2,
+      "jsx-child:template": 2,
+      "jsx-run": 1,
+      "jsx-text": 2,
+      "prop:add:literal": 1,
+      "prop:remove:literal": 1
+    },
+    "src/components/timeline/TurnFooter.tsx": {
+      "jsx-attr:aria-label:literal": 3,
+      "jsx-attr:data-tooltip:literal": 3,
+      "jsx-attr:label:literal": 1,
+      "return:template": 1
+    },
+    "src/components/timeline/VisualDialog.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:closeLabel:literal": 1,
+      "jsx-attr:detail:literal": 1,
+      "jsx-attr:label:literal": 2,
+      "jsx-attr:title:literal": 1,
+      "literal": 3,
+      "prop:focusLabel:literal": 1,
+      "prop:key:literal": 1,
+      "var:title:literal": 2
+    },
+    "src/components/timeline/VisualFrame.tsx": {
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-text": 2,
+      "literal": 1,
+      "var:aria-label:literal": 1,
+      "var:aria-label:template": 1,
+      "var:title:literal": 1
+    },
+    "src/components/timeline/WaitingMenu.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "literal": 1
+    },
+    "src/components/topBar/RightSidebarButton.tsx": {
+      "jsx-attr:label:literal": 1,
+      "jsx-attr:triggerLabel:literal": 2,
+      "jsx-attr:triggerTooltip:literal": 1,
+      "return:literal": 4
+    },
+    "src/components/topBar/ThreadTitleMenu.tsx": {
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-attr:label:literal": 1,
+      "jsx-child:literal": 1,
+      "template": 4
+    },
+    "src/components/topBar/topBarControls.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:d:literal": 2,
+      "jsx-attr:data-tooltip:literal": 4,
+      "jsx-attr:viewBox:literal": 1,
+      "literal": 8
+    },
+    "src/components/topBar/TopBarPopover.tsx": {
+      "literal": 1,
+      "prop:origin:template": 1
+    },
+    "src/components/ui/ApiKeyForm.tsx": {
+      "jsx-attr:aria-label:literal": 2,
+      "jsx-attr:placeholder:literal": 2,
+      "jsx-child:literal": 3,
+      "literal": 4,
+      "prop:fallback:literal": 1
+    },
+    "src/components/ui/BrandFrame.tsx": {
+      "jsx-attr:viewBox:literal": 1,
+      "return:template": 1
+    },
+    "src/components/ui/BrandMarks.tsx": {
+      "literal": 5,
+      "prop:d:literal": 5
+    },
+    "src/components/ui/Button.tsx": {
+      "literal": 2
+    },
+    "src/components/ui/Callout.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "literal": 1
+    },
+    "src/components/ui/ChoiceRow.tsx": {
+      "template": 2
+    },
+    "src/components/ui/ContextMenu.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "literal": 5,
+      "prop:copy:literal": 1,
+      "prop:copyId:literal": 1,
+      "prop:label:literal": 11,
+      "return:literal": 1
+    },
+    "src/components/ui/CopyButton.tsx": {
+      "jsx-attr:data-tooltip:literal": 1,
+      "literal": 1
+    },
+    "src/components/ui/Dialog.tsx": {
+      "literal": 6,
+      "prop:transform:template": 2,
+      "return:template": 2,
+      "template": 1
+    },
+    "src/components/ui/DialogFooter.tsx": {
+      "literal": 1
+    },
+    "src/components/ui/DialogHeader.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-text": 1
+    },
+    "src/components/ui/DialogTrail.ts": {
+      "prop:transform:template": 1,
+      "return:literal": 2
+    },
+    "src/components/ui/DiffCounts.tsx": {
+      "jsx-run": 2,
+      "jsx-text": 2,
+      "literal": 1,
+      "template": 2
+    },
+    "src/components/ui/EditorialCard.tsx": {
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:label:literal": 1,
+      "literal": 1
+    },
+    "src/components/ui/FileActions.tsx": {
+      "jsx-attr:aria-label:literal": 3,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:data-tooltip:literal": 3,
+      "jsx-child:literal": 2,
+      "jsx-text": 2,
+      "literal": 5
+    },
+    "src/components/ui/FileChip.tsx": {
+      "literal": 2,
+      "template": 1
+    },
+    "src/components/ui/FolderMenuRows.tsx": {
+      "jsx-text": 1,
+      "literal": 1,
+      "prop:errorFallback:literal": 1,
+      "prop:inputLabel:literal": 1,
+      "prop:placeholder:literal": 1,
+      "prop:submitLabel:literal": 1,
+      "prop:title:literal": 1
+    },
+    "src/components/ui/HarnessIcon.tsx": {
+      "literal": 26,
+      "prop:d:literal": 11,
+      "template": 1
+    },
+    "src/components/ui/ImageErrorTile.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:data-tooltip-detail:literal": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-text": 2
+    },
+    "src/components/ui/ImageLightbox.tsx": {
+      "literal": 1
+    },
+    "src/components/ui/ImageLightboxView.tsx": {
+      "jsx-attr:aria-label:literal": 10,
+      "jsx-attr:aria-label:template": 1,
+      "jsx-attr:data-tooltip:literal": 8,
+      "jsx-attr:label:literal": 1,
+      "jsx-run": 1,
+      "jsx-text": 3,
+      "literal": 19,
+      "prop:detail:literal": 5,
+      "prop:title:literal": 6,
+      "return:literal": 2,
+      "template": 3,
+      "var:title:literal": 1
+    },
+    "src/components/ui/LazyBoundary.tsx": {
+      "jsx-text": 1
+    },
+    "src/components/ui/LinkPreview.tsx": {
+      "literal": 1,
+      "template": 1
+    },
+    "src/components/ui/Localized.tsx": {
+      "return:template": 1
+    },
+    "src/components/ui/LocationFormView.tsx": {
+      "jsx-attr:action:literal": 1,
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:label:literal": 3,
+      "jsx-attr:label:template": 1,
+      "jsx-child:literal": 1,
+      "jsx-child:template": 1,
+      "jsx-run": 1,
+      "jsx-text": 5,
+      "literal": 30,
+      "prop:label:literal": 8,
+      "return:literal": 19,
+      "return:template": 1,
+      "template": 1
+    },
+    "src/components/ui/Markdown.tsx": {
+      "jsx-attr:label:literal": 1,
+      "literal": 2,
+      "prop:aspect-ratio:template": 1,
+      "prop:focusLabel:literal": 1
+    },
+    "src/components/ui/menuGlide.ts": {
+      "prop:rows:template": 1
+    },
+    "src/components/ui/ModelIcon.tsx": {
+      "literal": 6
+    },
+    "src/components/ui/ModelPickerBody.tsx": {
+      "jsx-attr:aria-label:literal": 5,
+      "jsx-attr:placeholder:literal": 1,
+      "jsx-child:literal": 2,
+      "jsx-run": 1,
+      "jsx-text": 2,
+      "literal": 13,
+      "template": 2
+    },
+    "src/components/ui/NameDialog.tsx": {
+      "jsx-attr:closeLabel:template": 1,
+      "jsx-text": 1
+    },
+    "src/components/ui/Popover.tsx": {
+      "literal": 2,
+      "prop:transform:template": 1,
+      "template": 1
+    },
+    "src/components/ui/ReleaseNotesContent.tsx": {
+      "jsx-attr:aria-label:literal": 1
+    },
+    "src/components/ui/ReorderControls.tsx": {
+      "jsx-attr:aria-label:template": 2,
+      "jsx-attr:data-tooltip:literal": 2,
+      "jsx-child:literal": 2
+    },
+    "src/components/ui/SearchField.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:data-tooltip:literal": 1,
+      "jsx-text": 1
+    },
+    "src/components/ui/Select.tsx": {
+      "jsx-attr:aria-label:literal": 2,
+      "jsx-attr:placeholder:literal": 1,
+      "jsx-child:literal": 1,
+      "literal": 11,
+      "template": 1
+    },
+    "src/components/ui/Spinner.tsx": {
+      "jsx-attr:viewBox:template": 1,
+      "template": 1
+    },
+    "src/components/ui/SplashScreen.tsx": {
+      "jsx-attr:label:literal": 1,
+      "jsx-child:literal": 1,
+      "jsx-text": 2,
+      "literal": 2,
+      "prop:detail:literal": 1,
+      "prop:title:literal": 3,
+      "return:literal": 1
+    },
+    "src/components/ui/StateGlyph.tsx": {
+      "jsx-attr:d:literal": 3,
+      "jsx-attr:viewBox:literal": 4
+    },
+    "src/components/ui/States.tsx": {
+      "literal": 2,
+      "template": 1
+    },
+    "src/components/ui/StopButton.tsx": {
+      "jsx-attr:confirmLabel:literal": 1
+    },
+    "src/components/ui/Tabs.tsx": {
+      "literal": 2
+    },
+    "src/components/ui/TerminalGlyph.tsx": {
+      "jsx-attr:d:literal": 2,
+      "jsx-attr:viewBox:literal": 1
+    },
+    "src/components/ui/TooltipHost.tsx": {
+      "literal": 2,
+      "prop:transform:template": 1,
+      "template": 3
+    },
+    "src/components/whatsNew/WhatsNewDialog.tsx": {
+      "jsx-attr:aria-label:literal": 1,
+      "jsx-attr:closeLabel:literal": 1,
+      "jsx-attr:title:literal": 1,
+      "jsx-run": 1,
+      "jsx-text": 3
+    },
+    "src/index.tsx": {
+      "jsx-text": 2,
+      "literal": 1
+    },
+    "src/lib/boot.ts": {
+      "return:literal": 5,
+      "return:template": 1
+    },
+    "src/lib/composer/composerCardInteraction.ts": {
+      "literal": 5
+    },
+    "src/lib/composer/composerDelivery.ts": {
+      "literal": 2,
+      "prop:fallback:literal": 1
+    },
+    "src/lib/composer/composerDock.ts": {
+      "return:template": 2
+    },
+    "src/lib/composer/composerDrafts.ts": {
+      "prop:fallback:literal": 1,
+      "prop:text:template": 1
+    },
+    "src/lib/composer/composerInputLifecycle.ts": {
+      "literal": 1
+    },
+    "src/lib/composer/composerKeys.ts": {
+      "literal": 7,
+      "return:literal": 8
+    },
+    "src/lib/composer/composerSettings.ts": {
+      "return:template": 1
+    },
+    "src/lib/composer/composerStage.ts": {
+      "prop:transform:template": 1
+    },
+    "src/lib/composer/fileAttachments.ts": {
+      "literal": 5,
+      "prop:error:template": 3,
+      "prop:fileName:literal": 1,
+      "return:template": 1
+    },
+    "src/lib/composer/firstRun.ts": {
+      "literal": 2
+    },
+    "src/lib/composer/images.ts": {
+      "template": 1
+    },
+    "src/lib/composer/locationTrigger.ts": {
+      "literal": 4,
+      "template": 2,
+      "var:hint:literal": 2
+    },
+    "src/lib/composer/mentions.ts": {
+      "literal": 1,
+      "prop:contextLabel:template": 2,
+      "prop:label:template": 1,
+      "return:literal": 1,
+      "return:template": 1,
+      "template": 2,
+      "var:label:literal": 1
+    },
+    "src/lib/composer/newThreadOptions.ts": {
+      "return:literal": 1
+    },
+    "src/lib/composer/optimistic.ts": {
+      "template": 1,
+      "var:error:literal": 1
+    },
+    "src/lib/composer/pendingHarnessSwitch.ts": {
+      "literal": 3,
+      "prop:error:template": 1,
+      "prop:label:literal": 3,
+      "prop:looserThan:template": 1,
+      "prop:title:literal": 2,
+      "prop:title:template": 1,
+      "return:template": 5,
+      "template": 6,
+      "var:label:literal": 1,
+      "var:label:template": 4
+    },
+    "src/lib/composer/promptRecall.ts": {
+      "literal": 4
+    },
+    "src/lib/composer/prompts.ts": {
+      "literal": 5,
+      "prop:glob:literal": 1,
+      "prop:grep:literal": 1,
+      "prop:label:literal": 3,
+      "prop:localSettings:literal": 1,
+      "prop:projectSettings:literal": 1,
+      "prop:session:literal": 1,
+      "prop:title:template": 1,
+      "prop:userSettings:literal": 1,
+      "prop:web_search:literal": 1,
+      "return:literal": 5,
+      "return:template": 2,
+      "return:title:literal": 7,
+      "template": 4
+    },
+    "src/lib/composer/queue.ts": {
+      "prop:label:literal": 2,
+      "prop:title:literal": 2,
+      "prop:title:template": 1,
+      "return:template": 3,
+      "var:label:literal": 2,
+      "var:title:template": 1
+    },
+    "src/lib/composer/queueBarController.ts": {
+      "literal": 7,
+      "return:literal": 1,
+      "template": 1
+    },
+    "src/lib/composer/queueDeckMotion.ts": {
+      "prop:transform:template": 1
+    },
+    "src/lib/composer/queueRows.ts": {
+      "return:literal": 2
+    },
+    "src/lib/composer/skills.ts": {
+      "template": 1
+    },
+    "src/lib/composer/threadQueue.ts": {
+      "literal": 1
+    },
+    "src/lib/copyFeedback.ts": {
+      "literal": 1,
+      "var:message:literal": 1
+    },
+    "src/lib/daemon/client.ts": {
+      "literal": 2,
+      "var:title:literal": 1
+    },
+    "src/lib/daemon/daemon.ts": {
+      "literal": 5,
+      "prop:fallback:literal": 1,
+      "return:template": 1
+    },
+    "src/lib/daemon/hostConfigStore.ts": {
+      "literal": 2,
+      "prop:status:literal": 4
+    },
+    "src/lib/daemon/hostOptions.ts": {
+      "literal": 1,
+      "prop:value:template": 1,
+      "var:value:literal": 1
+    },
+    "src/lib/daemon/hostPool.ts": {
+      "literal": 6,
+      "prop:status:literal": 2
+    },
+    "src/lib/daemon/hostRef.ts": {
+      "return:literal": 1
+    },
+    "src/lib/daemon/hostRouting.ts": {
+      "literal": 2
+    },
+    "src/lib/daemon/hostsAdmin.ts": {
+      "prop:duplicate_host:literal": 1,
+      "prop:label:literal": 10,
+      "prop:label:template": 1,
+      "prop:self_host:literal": 1,
+      "prop:server_id_mismatch:literal": 1,
+      "prop:unsupported_capability:literal": 1,
+      "prop:value:template": 1,
+      "return:literal": 2,
+      "return:template": 10
+    },
+    "src/lib/daemon/pluginNotices.ts": {
+      "literal": 1
+    },
+    "src/lib/daemon/profileRecords.ts": {
+      "return:template": 1
+    },
+    "src/lib/daemon/profiles.ts": {
+      "literal": 6
+    },
+    "src/lib/daemon/projectOnboarding.ts": {
+      "literal": 2,
+      "return:template": 1,
+      "template": 7
+    },
+    "src/lib/daemon/projects.ts": {
+      "literal": 2
+    },
+    "src/lib/daemon/reachability.ts": {
+      "literal": 2,
+      "prop:title:literal": 1,
+      "prop:title:template": 1,
+      "var:hint:literal": 2
+    },
+    "src/lib/daemon/threadLinks.ts": {
+      "return:template": 2
+    },
+    "src/lib/daemon/threads.ts": {
+      "prop:failed:literal": 1,
+      "prop:finished:literal": 1,
+      "prop:idle:literal": 1,
+      "prop:needs_input:literal": 2,
+      "prop:waiting:literal": 1,
+      "prop:working:literal": 1,
+      "return:literal": 10,
+      "return:template": 1
+    },
+    "src/lib/errorText.ts": {
+      "prop:fallback:literal": 1
+    },
+    "src/lib/git/diffOrder.ts": {
+      "literal": 4,
+      "prop:label:literal": 2,
+      "return:literal": 12
+    },
+    "src/lib/git/fileTree.ts": {
+      "literal": 11,
+      "return:literal": 4,
+      "return:template": 2
+    },
+    "src/lib/git/gitHistory.ts": {
+      "literal": 8,
+      "template": 2
+    },
+    "src/lib/git/lineDiff.ts": {
+      "literal": 1,
+      "prop:text:literal": 1
+    },
+    "src/lib/git/locationDiff.ts": {
+      "literal": 12,
+      "prop:fallback:literal": 2,
+      "prop:label:literal": 2,
+      "prop:label:template": 1,
+      "prop:rev:literal": 1,
+      "prop:tooltip:template": 1,
+      "return:literal": 13,
+      "return:template": 3,
+      "template": 4
+    },
+    "src/lib/git/locationGitStore.ts": {
+      "literal": 1,
+      "prop:secondary:template": 1,
+      "prop:text:template": 1,
+      "return:literal": 2,
+      "template": 1,
+      "var:text:template": 1
+    },
+    "src/lib/harnesses/accountRegistry.ts": {
+      "return:literal": 1
+    },
+    "src/lib/harnesses/acpHarnesses.ts": {
+      "literal": 1,
+      "return:template": 1,
+      "template": 1
+    },
+    "src/lib/harnesses/harnessAccounts.ts": {
+      "literal": 2,
+      "prop:envKey:literal": 2,
+      "prop:error:literal": 6,
+      "prop:label:literal": 2,
+      "prop:loginCommand:literal": 2,
+      "return:literal": 4,
+      "return:template": 3,
+      "var:label:literal": 1
+    },
+    "src/lib/harnesses/harnessesAdmin.ts": {
+      "literal": 2,
+      "prop:current:literal": 1,
+      "prop:note:literal": 2,
+      "prop:text:literal": 5,
+      "prop:text:template": 1,
+      "return:literal": 5,
+      "return:template": 2,
+      "return:text:literal": 5,
+      "template": 4
+    },
+    "src/lib/harnesses/harnessesStore.ts": {
+      "literal": 3,
+      "prop:error:literal": 3,
+      "prop:error:template": 1,
+      "prop:message:literal": 3,
+      "prop:message:template": 5,
+      "prop:status:literal": 1,
+      "var:message:template": 1
+    },
+    "src/lib/harnesses/modelPicker.ts": {
+      "literal": 1,
+      "prop:label:literal": 2
+    },
+    "src/lib/harnesses/models.ts": {
+      "prop:label:literal": 20,
+      "prop:meta:literal": 1,
+      "return:literal": 5,
+      "return:template": 2,
+      "template": 1
+    },
+    "src/lib/harnesses/options.ts": {
+      "return:literal": 4
+    },
+    "src/lib/harnesses/profiles.ts": {
+      "literal": 2,
+      "return:template": 1,
+      "template": 1
+    },
+    "src/lib/i18n/format.ts": {
+      "return:template": 1
+    },
+    "src/lib/i18n/messages.ts": {
+      "template": 10
+    },
+    "src/lib/i18n/startup.ts": {
+      "return:template": 1
+    },
+    "src/lib/interaction/confirm.ts": {
+      "literal": 2
+    },
+    "src/lib/interaction/contextMenu.ts": {
+      "literal": 4,
+      "prop:action:literal": 12
+    },
+    "src/lib/interaction/dialog.ts": {
+      "literal": 1,
+      "return:literal": 2
+    },
+    "src/lib/interaction/disabled.ts": {
+      "literal": 1
+    },
+    "src/lib/interaction/focusHandoff.ts": {
+      "literal": 2
+    },
+    "src/lib/interaction/heldEnter.ts": {
+      "literal": 1
+    },
+    "src/lib/interaction/keyboardShortcuts.ts": {
+      "literal": 1,
+      "prop:action:literal": 47,
+      "prop:alt:literal": 2,
+      "prop:ctrl:literal": 1,
+      "prop:enter:literal": 1,
+      "prop:keys:literal": 29,
+      "prop:label:literal": 5,
+      "prop:macKeys:literal": 2,
+      "prop:mod:literal": 1,
+      "prop:shift:literal": 1,
+      "prop:subtitle:literal": 33,
+      "return:template": 1
+    },
+    "src/lib/interaction/keyGuards.ts": {
+      "literal": 1
+    },
+    "src/lib/interaction/linkPreview.ts": {
+      "literal": 1,
+      "template": 1
+    },
+    "src/lib/interaction/liveAnnouncement.ts": {
+      "literal": 1,
+      "return:template": 1,
+      "template": 1
+    },
+    "src/lib/interaction/menuKeys.ts": {
+      "literal": 1
+    },
+    "src/lib/interaction/overlay.ts": {
+      "literal": 7,
+      "template": 1
+    },
+    "src/lib/interaction/overlayExit.ts": {
+      "literal": 1
+    },
+    "src/lib/interaction/placement.ts": {
+      "prop:origin:template": 6
+    },
+    "src/lib/interaction/rovingFocus.ts": {
+      "literal": 4,
+      "template": 1
+    },
+    "src/lib/interaction/select.ts": {
+      "literal": 1,
+      "return:literal": 5
+    },
+    "src/lib/interaction/shortcuts.ts": {
+      "literal": 27,
+      "return:literal": 24
+    },
+    "src/lib/interaction/tabs.ts": {
+      "literal": 2,
+      "prop:transform:template": 1,
+      "template": 1
+    },
+    "src/lib/interaction/tooltip.ts": {
+      "literal": 6,
+      "var:detail:template": 1
+    },
+    "src/lib/interaction/typeahead.ts": {
+      "literal": 1
+    },
+    "src/lib/links.ts": {
+      "literal": 1,
+      "return:literal": 4,
+      "return:template": 3,
+      "template": 1
+    },
+    "src/lib/locations/location.ts": {
+      "literal": 2,
+      "prop:aside:template": 1,
+      "prop:directory:literal": 1,
+      "prop:label:literal": 4,
+      "prop:main:literal": 1,
+      "prop:title:literal": 1,
+      "prop:tooltip:template": 1,
+      "prop:worktree:literal": 1,
+      "return:literal": 10,
+      "return:template": 1,
+      "template": 2
+    },
+    "src/lib/locations/locationCatalog.ts": {
+      "return:literal": 5,
+      "return:template": 2
+    },
+    "src/lib/locations/locationFlow.ts": {
+      "literal": 5,
+      "return:literal": 16,
+      "return:template": 2,
+      "template": 1
+    },
+    "src/lib/locations/locationSurface.ts": {
+      "return:literal": 5
+    },
+    "src/lib/locations/newThreadSidebar.ts": {
+      "literal": 1,
+      "prop:label:literal": 3,
+      "prop:pathLabel:literal": 1,
+      "prop:value:literal": 1,
+      "prop:value:template": 1
+    },
+    "src/lib/locations/projectOnboarding.ts": {
+      "literal": 6,
+      "return:literal": 2,
+      "return:template": 1
+    },
+    "src/lib/locations/worktreeOptions.ts": {
+      "literal": 2,
+      "prop:action:literal": 3,
+      "return:template": 6,
+      "template": 2
+    },
+    "src/lib/locations/worktreeSetup.ts": {
+      "literal": 1,
+      "prop:detail:literal": 3,
+      "prop:detail:template": 1,
+      "prop:rerunLabel:literal": 2,
+      "prop:title:literal": 4,
+      "return:template": 1,
+      "template": 1
+    },
+    "src/lib/media/directoryPreview.ts": {
+      "template": 1
+    },
+    "src/lib/media/filePreview.ts": {
+      "return:literal": 10,
+      "return:template": 1
+    },
+    "src/lib/media/filePreviewLoader.ts": {
+      "prop:message:literal": 2,
+      "prop:reason:literal": 1,
+      "prop:status:literal": 10
+    },
+    "src/lib/media/imageFile.ts": {
+      "prop:status:literal": 6
+    },
+    "src/lib/media/imageLoad.ts": {
+      "literal": 2,
+      "prop:status:literal": 14,
+      "return:template": 3,
+      "template": 1
+    },
+    "src/lib/media/lightboxController.ts": {
+      "literal": 7,
+      "template": 1
+    },
+    "src/lib/media/lightboxFlip.ts": {
+      "prop:transform:template": 1,
+      "return:literal": 8,
+      "return:template": 2
+    },
+    "src/lib/media/lightboxGallery.ts": {
+      "literal": 3,
+      "return:literal": 2,
+      "return:template": 2,
+      "template": 1
+    },
+    "src/lib/media/lightboxGestures.ts": {
+      "literal": 1,
+      "return:literal": 1
+    },
+    "src/lib/media/markdownDocument.ts": {
+      "literal": 4,
+      "return:template": 7,
+      "template": 1
+    },
+    "src/lib/media/previewNavigation.ts": {
+      "literal": 1
+    },
+    "src/lib/media/remoteMedia.ts": {
+      "return:template": 1
+    },
+    "src/lib/media/saveMedia.ts": {
+      "literal": 2,
+      "return:literal": 2,
+      "return:template": 2,
+      "template": 1
+    },
+    "src/lib/media/zoom.ts": {
+      "literal": 4
+    },
+    "src/lib/motion/axisDrag.ts": {
+      "literal": 1
+    },
+    "src/lib/motion/flip.ts": {
+      "prop:transform:template": 1,
+      "template": 1
+    },
+    "src/lib/motion/gestureMath.ts": {
+      "return:literal": 5,
+      "return:template": 2
+    },
+    "src/lib/motion/glassSheen.ts": {
+      "template": 1
+    },
+    "src/lib/motion/hoverGlide.ts": {
+      "literal": 12,
+      "prop:transform:template": 2,
+      "template": 3
+    },
+    "src/lib/motion/pointerDrag.ts": {
+      "literal": 1,
+      "prop:transform:template": 1,
+      "template": 1
+    },
+    "src/lib/motion/presence.ts": {
+      "prop:enter:literal": 1
+    },
+    "src/lib/motion/scrollAnchor.ts": {
+      "literal": 7,
+      "return:literal": 3
+    },
+    "src/lib/motion/scrollFade.ts": {
+      "literal": 5,
+      "return:template": 3,
+      "template": 3
+    },
+    "src/lib/motion/titleReveal.ts": {
+      "literal": 1
+    },
+    "src/lib/platform/appUpdates.ts": {
+      "literal": 6,
+      "prop:detail:literal": 9,
+      "prop:detail:template": 5,
+      "prop:fallback:literal": 3,
+      "prop:label:literal": 18,
+      "prop:message:literal": 4,
+      "prop:status:literal": 2,
+      "prop:title:literal": 10,
+      "prop:title:template": 4,
+      "return:literal": 12,
+      "return:template": 8,
+      "template": 2
+    },
+    "src/lib/platform/changelog.ts": {
+      "prop:timeZone:literal": 1,
+      "return:template": 1
+    },
+    "src/lib/platform/edgeClient.ts": {
+      "literal": 2
+    },
+    "src/lib/platform/edgeContract.ts": {
+      "prop:method:literal": 10,
+      "prop:methods:literal": 6,
+      "return:literal": 1,
+      "return:template": 6
+    },
+    "src/lib/platform/keyboardFlight.ts": {
+      "literal": 1,
+      "prop:translate:template": 2,
+      "return:literal": 3
+    },
+    "src/lib/platform/platform.ts": {
+      "literal": 2,
+      "prop:error:literal": 4,
+      "prop:fallback:literal": 1,
+      "prop:status:literal": 6,
+      "return:literal": 4,
+      "return:template": 2,
+      "var:error:literal": 1
+    },
+    "src/lib/platform/polyfills.ts": {
+      "return:template": 1
+    },
+    "src/lib/platform/qrCode.ts": {
+      "literal": 1,
+      "return:template": 1
+    },
+    "src/lib/platform/releaseCheck.ts": {
+      "literal": 1
+    },
+    "src/lib/platform/remoteAccessStore.ts": {
+      "literal": 2,
+      "return:template": 1
+    },
+    "src/lib/platform/shellBridge.ts": {
+      "literal": 1,
+      "template": 3
+    },
+    "src/lib/platform/viewport.ts": {
+      "literal": 6,
+      "return:literal": 1,
+      "return:template": 2
+    },
+    "src/lib/platform/wheelPassthrough.ts": {
+      "literal": 1
+    },
+    "src/lib/platform/windowActive.ts": {
+      "literal": 1
+    },
+    "src/lib/prWatch/prWakeCards.ts": {
+      "literal": 15,
+      "prop:verb:literal": 13,
+      "prop:verb:template": 4,
+      "return:literal": 11,
+      "return:template": 10,
+      "template": 15
+    },
+    "src/lib/prWatch/prWatchCore.ts": {
+      "literal": 9,
+      "prop:after_merge:literal": 1,
+      "prop:archived:literal": 1,
+      "prop:error:literal": 1,
+      "prop:replaced:literal": 1,
+      "prop:workflow_finished:literal": 1,
+      "return:template": 6,
+      "template": 4
+    },
+    "src/lib/prWatch/prWatchDetails.ts": {
+      "literal": 6,
+      "prop:word:literal": 8,
+      "prop:word:template": 3,
+      "return:literal": 4,
+      "return:template": 1
+    },
+    "src/lib/prWatch/prWatchStore.ts": {
+      "literal": 1
+    },
+    "src/lib/settings/autoModel.ts": {
+      "literal": 2,
+      "prop:text:literal": 2,
+      "prop:text:template": 1,
+      "return:literal": 2
+    },
+    "src/lib/settings/harnessesSettingsController.ts": {
+      "literal": 4,
+      "template": 5
+    },
+    "src/lib/settings/harnessFields.ts": {
+      "prop:label:literal": 2
+    },
+    "src/lib/settings/hostSkills.ts": {
+      "literal": 1,
+      "return:literal": 2,
+      "return:template": 2
+    },
+    "src/lib/settings/hostSkillsStore.ts": {
+      "literal": 1,
+      "template": 1
+    },
+    "src/lib/settings/hostsSettingsController.ts": {
+      "prop:fallback:literal": 4,
+      "template": 2
+    },
+    "src/lib/settings/instructions.ts": {
+      "literal": 1,
+      "return:template": 1
+    },
+    "src/lib/settings/instructionsApi.ts": {
+      "literal": 1,
+      "template": 1
+    },
+    "src/lib/settings/instructionsStore.ts": {
+      "return:template": 1
+    },
+    "src/lib/settings/localRestart.ts": {
+      "return:literal": 3,
+      "template": 1
+    },
+    "src/lib/settings/profileEditor.ts": {
+      "return:template": 1
+    },
+    "src/lib/settings/projectSettings.ts": {
+      "literal": 7,
+      "prop:label:literal": 4,
+      "prop:value:template": 2,
+      "return:literal": 4,
+      "return:template": 3,
+      "template": 3
+    },
+    "src/lib/settings/projectsSettingsController.ts": {
+      "template": 4
+    },
+    "src/lib/settings/promptPredictions.ts": {
+      "return:template": 1
+    },
+    "src/lib/settings/scheduleCron.ts": {
+      "literal": 18,
+      "prop:label:literal": 4,
+      "prop:lead:literal": 3,
+      "prop:lead:template": 2,
+      "prop:tail:template": 2,
+      "prop:text:template": 2,
+      "prop:timeZone:literal": 1,
+      "prop:zoneSeparator:literal": 2,
+      "return:label:literal": 4,
+      "return:label:template": 4,
+      "return:literal": 18,
+      "return:template": 13,
+      "template": 3
+    },
+    "src/lib/settings/scheduleDraft.ts": {
+      "literal": 5,
+      "prop:timeZone:literal": 1
+    },
+    "src/lib/settings/schedules.ts": {
+      "literal": 1,
+      "prop::literal": 3,
+      "prop:text:literal": 4,
+      "return:literal": 6,
+      "return:template": 4,
+      "return:text:template": 4,
+      "template": 2
+    },
+    "src/lib/settings/schedulesStore.ts": {
+      "literal": 4,
+      "prop:error:literal": 2,
+      "return:loadError:literal": 1
+    },
+    "src/lib/settings/settingsController.ts": {
+      "literal": 2,
+      "return:connState:literal": 2
+    },
+    "src/lib/settings/settingsDialogLifecycle.ts": {
+      "template": 1
+    },
+    "src/lib/settings/settingsDirtyGuard.ts": {
+      "prop:confirmLabel:literal": 1,
+      "prop:keepLabel:literal": 1,
+      "prop:prompt:literal": 1
+    },
+    "src/lib/settings/settingsTabs.ts": {
+      "literal": 3,
+      "prop:label:literal": 12
+    },
+    "src/lib/settings/systemAdmin.ts": {
+      "literal": 5,
+      "prop:detail:template": 1,
+      "prop:dev:literal": 1,
+      "prop:label:literal": 3,
+      "prop:service:literal": 1,
+      "prop:terminal:literal": 1,
+      "prop:text:literal": 1,
+      "prop:text:template": 3,
+      "prop:value:template": 1,
+      "return:literal": 4,
+      "return:template": 5,
+      "template": 1,
+      "var:value:template": 1
+    },
+    "src/lib/settings/systemStore.ts": {
+      "literal": 10,
+      "template": 6
+    },
+    "src/lib/shell/appDaemon.ts": {
+      "literal": 8,
+      "template": 1
+    },
+    "src/lib/shell/appNotices.ts": {
+      "return:literal": 4
+    },
+    "src/lib/shell/mobileDrawer.ts": {
+      "literal": 2
+    },
+    "src/lib/shell/paneGlide.ts": {
+      "prop:transform:template": 6,
+      "template": 1
+    },
+    "src/lib/shell/quickSwitcher.ts": {
+      "literal": 44,
+      "prop:detail:literal": 2,
+      "prop:detail:template": 2,
+      "prop:label:literal": 4,
+      "prop:label:template": 1,
+      "template": 4
+    },
+    "src/lib/shell/shellLayout.ts": {
+      "literal": 1
+    },
+    "src/lib/sidebar/sidebar.ts": {
+      "return:literal": 2
+    },
+    "src/lib/sidebar/sidebarNavigation.ts": {
+      "prop:reason:literal": 3
+    },
+    "src/lib/sidebar/sidebarStore.ts": {
+      "literal": 1
+    },
+    "src/lib/sidebar/switcherHistory.ts": {
+      "literal": 1,
+      "prop:label:template": 1
+    },
+    "src/lib/sidebar/threadDrag.ts": {
+      "literal": 2,
+      "return:template": 4
+    },
+    "src/lib/sidebar/threadListHelpers.ts": {
+      "literal": 6
+    },
+    "src/lib/surface.ts": {
+      "return:literal": 2
+    },
+    "src/lib/terminals/terminalLocations.ts": {
+      "prop:detail:literal": 1,
+      "prop:label:literal": 2,
+      "prop:label:template": 1,
+      "var:label:literal": 1
+    },
+    "src/lib/terminals/terminalPaste.ts": {
+      "literal": 2,
+      "return:literal": 2
+    },
+    "src/lib/terminals/terminalProtocol.ts": {
+      "prop:down:literal": 1,
+      "prop:left:literal": 1,
+      "prop:right:literal": 1,
+      "prop:up:literal": 1,
+      "return:literal": 7,
+      "return:template": 2
+    },
+    "src/lib/terminals/terminalRenderer.ts": {
+      "prop:scrollbarSliderActiveBackground:literal": 1,
+      "prop:scrollbarSliderBackground:literal": 1,
+      "prop:scrollbarSliderHoverBackground:literal": 1,
+      "prop:selectionBackground:literal": 1,
+      "template": 2
+    },
+    "src/lib/terminals/terminalsStore.ts": {
+      "literal": 10,
+      "prop:data:template": 1,
+      "return:literal": 2,
+      "return:template": 1
+    },
+    "src/lib/terminals/terminalViewActions.ts": {
+      "literal": 11,
+      "prop:errorFallback:literal": 1,
+      "prop:inputLabel:literal": 1,
+      "prop:placeholder:literal": 1,
+      "prop:submitLabel:literal": 1,
+      "prop:title:literal": 1,
+      "template": 2
+    },
+    "src/lib/terminals/terminalViewController.ts": {
+      "literal": 9,
+      "return:label:literal": 1,
+      "return:literal": 6,
+      "var:notice:literal": 1
+    },
+    "src/lib/threads/activeWork.ts": {
+      "literal": 8,
+      "prop:label:literal": 1,
+      "prop:label:template": 1,
+      "return:label:literal": 1,
+      "return:label:template": 3,
+      "return:literal": 6,
+      "return:template": 13,
+      "template": 3,
+      "var:label:template": 1
+    },
+    "src/lib/threads/archiveHistory.ts": {
+      "literal": 2,
+      "return:literal": 1,
+      "return:notice:template": 1,
+      "return:template": 2,
+      "var:title:literal": 1
+    },
+    "src/lib/threads/archiveWarnings.ts": {
+      "literal": 3,
+      "prop:action:literal": 4,
+      "prop:status:literal": 5,
+      "prop:text:literal": 1,
+      "return:literal": 8,
+      "template": 3
+    },
+    "src/lib/threads/harnessSubagents.ts": {
+      "return:literal": 3
+    },
+    "src/lib/threads/mainFocus.ts": {
+      "literal": 1,
+      "template": 1
+    },
+    "src/lib/threads/newThreadDerived.ts": {
+      "literal": 1
+    },
+    "src/lib/threads/newThreadResolution.ts": {
+      "prop:action:literal": 2,
+      "prop:message:literal": 1,
+      "prop:message:template": 2
+    },
+    "src/lib/threads/newThreadSubmit.ts": {
+      "literal": 4,
+      "template": 1
+    },
+    "src/lib/threads/pendingThreads.ts": {
+      "prop:status:literal": 3,
+      "return:title:literal": 1
+    },
+    "src/lib/threads/router.ts": {
+      "return:template": 2
+    },
+    "src/lib/threads/subagentTimeline.ts": {
+      "literal": 1,
+      "return:error:literal": 2
+    },
+    "src/lib/threads/subscriptions.ts": {
+      "prop:label:template": 1,
+      "prop:tooltip:template": 2,
+      "template": 1
+    },
+    "src/lib/threads/threadActions.ts": {
+      "literal": 2,
+      "prop:archive:literal": 1,
+      "prop:detach:literal": 1,
+      "prop:fork:literal": 1,
+      "prop:reload:literal": 1,
+      "prop:rewind:literal": 1,
+      "prop:title:template": 1,
+      "return:literal": 6,
+      "return:template": 1,
+      "template": 1,
+      "var:label:literal": 1
+    },
+    "src/lib/threads/threadAttention.ts": {
+      "return:template": 1
+    },
+    "src/lib/threads/threadDialogs.ts": {
+      "literal": 2,
+      "template": 1
+    },
+    "src/lib/threads/threadLinks.ts": {
+      "literal": 2,
+      "prop:detail:literal": 1,
+      "prop:title:literal": 2,
+      "return:literal": 3
+    },
+    "src/lib/threads/threadPeek.ts": {
+      "return:template": 2
+    },
+    "src/lib/timeline/arrivals.ts": {
+      "return:literal": 5
+    },
+    "src/lib/timeline/daemonTools.ts": {
+      "literal": 1,
+      "prop:action:literal": 1,
+      "prop:icon:literal": 2,
+      "prop:verbs:literal": 100,
+      "return:literal": 11,
+      "return:template": 4
+    },
+    "src/lib/timeline/highlight.ts": {
+      "literal": 2,
+      "return:literal": 3
+    },
+    "src/lib/timeline/imageErrorLayout.ts": {
+      "return:literal": 10
+    },
+    "src/lib/timeline/knownTools.ts": {
+      "literal": 4,
+      "prop:action:literal": 5,
+      "prop:verbs:literal": 24,
+      "return:literal": 18,
+      "return:template": 2,
+      "template": 2
+    },
+    "src/lib/timeline/markdown.ts": {
+      "literal": 5,
+      "return:literal": 1,
+      "return:template": 18,
+      "template": 6,
+      "var:description:template": 2
+    },
+    "src/lib/timeline/searchHighlight.ts": {
+      "literal": 1
+    },
+    "src/lib/timeline/statusRow.ts": {
+      "literal": 1,
+      "prop:transform:literal": 2,
+      "prop:transform:template": 2,
+      "return:template": 1
+    },
+    "src/lib/timeline/stepsSummary.ts": {
+      "literal": 9,
+      "return:literal": 6,
+      "return:template": 12,
+      "template": 1
+    },
+    "src/lib/timeline/streamFade.ts": {
+      "literal": 10
+    },
+    "src/lib/timeline/threadArrival.ts": {
+      "literal": 1,
+      "prop:transform:template": 1
+    },
+    "src/lib/timeline/timeline.ts": {
+      "literal": 1,
+      "prop:fileName:literal": 2,
+      "prop:message:literal": 1
+    },
+    "src/lib/timeline/timelineActivity.ts": {
+      "return:template": 1
+    },
+    "src/lib/timeline/timelineEffects.ts": {
+      "literal": 2,
+      "return:literal": 1
+    },
+    "src/lib/timeline/timelineReconcile.ts": {
+      "literal": 1,
+      "return:template": 1
+    },
+    "src/lib/timeline/timelineSearch.ts": {
+      "literal": 1,
+      "return:literal": 5,
+      "return:template": 1,
+      "var:error:literal": 1
+    },
+    "src/lib/timeline/toolCalls.ts": {
+      "prop:status:literal": 4,
+      "prop:text:literal": 1,
+      "prop:text:template": 1,
+      "prop:verb:literal": 3,
+      "return:literal": 3,
+      "return:template": 4,
+      "template": 1,
+      "var:text:literal": 1,
+      "var:text:template": 1
+    },
+    "src/lib/timeline/toolDescription.ts": {
+      "literal": 8,
+      "prop:action:literal": 4,
+      "prop:verbs:literal": 18
+    },
+    "src/lib/timeline/turnCards.ts": {
+      "literal": 1,
+      "prop:canceled:literal": 1,
+      "prop:message:literal": 1,
+      "prop:needs_input:literal": 1,
+      "return:literal": 4,
+      "return:template": 4,
+      "template": 1
+    },
+    "src/lib/timeline/turns.ts": {
+      "return:literal": 7,
+      "return:template": 8
+    },
+    "src/lib/timeline/turnStatus.ts": {
+      "literal": 1,
+      "prop:label:literal": 7,
+      "prop:label:template": 5,
+      "return:literal": 4
+    },
+    "src/lib/timeline/waitingActivity.ts": {
+      "literal": 8,
+      "return:label:template": 5,
+      "template": 1
+    },
+    "src/lib/usage/accountAuth.ts": {
+      "prop:message:literal": 1
+    },
+    "src/lib/usage/apiKeyFallback.ts": {
+      "prop:ineligibleMessage:literal": 2,
+      "prop:name:literal": 2,
+      "return:literal": 1,
+      "return:template": 2,
+      "template": 1,
+      "var:text:literal": 2
+    },
+    "src/lib/usage/apiKeyStore.ts": {
+      "literal": 6,
+      "prop:fallback:literal": 5,
+      "prop:message:template": 1,
+      "return:message:literal": 2,
+      "return:message:template": 1,
+      "template": 3
+    },
+    "src/lib/usage/turnFailure.ts": {
+      "literal": 3,
+      "prop:rate_limit_error:literal": 1,
+      "prop:rate_limit:literal": 1,
+      "return:literal": 4,
+      "template": 1,
+      "var:title:literal": 1
+    },
+    "src/lib/usage/usageCache.ts": {
+      "prop:text:literal": 17
+    },
+    "src/lib/usage/usageFormat.ts": {
+      "prop:currency:literal": 1,
+      "prop:runOutLabel:literal": 1,
+      "prop:runOutLabel:template": 1,
+      "return:literal": 4,
+      "return:template": 20,
+      "template": 4,
+      "var:tooltip:literal": 1,
+      "var:tooltip:template": 1
+    },
+    "src/lib/usage/usageIdentity.ts": {
+      "return:literal": 1
+    },
+    "src/lib/usage/usagePrefs.ts": {
+      "literal": 1,
+      "prop:label:literal": 2,
+      "return:template": 3
+    },
+    "src/lib/usage/usageSidebar.ts": {
+      "literal": 4,
+      "prop:detailLabel:template": 2,
+      "return:literal": 1,
+      "return:template": 2,
+      "template": 2
+    },
+    "src/lib/usage/usageStore.ts": {
+      "prop:fallback:literal": 2
+    },
+    "src/lib/usage/usageView.ts": {
+      "prop:detail:template": 1,
+      "prop:tooltip:template": 2,
+      "return:literal": 2
+    },
+    "src/lib/visuals/visualBridge.ts": {
+      "literal": 3,
+      "return:template": 3,
+      "template": 1
+    },
+    "src/lib/visuals/visualCss.ts": {
+      "literal": 5,
+      "return:literal": 7,
+      "return:template": 17
+    },
+    "src/lib/visuals/visualDocs.ts": {
+      "literal": 5,
+      "return:template": 2,
+      "template": 4
+    },
+    "src/lib/visuals/visualShadow.ts": {
+      "literal": 2,
+      "prop:label:literal": 1,
+      "return:literal": 5,
+      "template": 3
+    },
+    "src/lib/visuals/visualTheme.ts": {
+      "return:template": 2
+    },
+    "src/lib/voice/dictation.ts": {
+      "literal": 1,
+      "return:template": 1,
+      "template": 1
+    },
+    "src/lib/voice/dictationAudio.ts": {
+      "literal": 6,
+      "return:literal": 4,
+      "template": 1
+    },
+    "src/lib/voice/voiceChoice.ts": {
+      "prop:off:literal": 1,
+      "prop:problem:template": 1,
+      "return:literal": 1
+    },
+    "src/lib/voice/voiceConfig.ts": {
+      "literal": 1,
+      "prop:apiKey:literal": 1,
+      "prop:error:literal": 1,
+      "prop:gemini:literal": 1,
+      "prop:host:literal": 1,
+      "prop:model:literal": 1,
+      "return:literal": 4,
+      "return:template": 4
+    },
+    "src/lib/voice/voiceConfigStore.ts": {
+      "literal": 3,
+      "prop:error:literal": 2,
+      "prop:error:template": 1,
+      "template": 2,
+      "var:error:literal": 1
+    },
+    "src/lib/voice/voiceLiveClient.ts": {
+      "literal": 3,
+      "return:literal": 2,
+      "return:template": 1
+    },
+    "src/styles/cssInvariants/allowlists.ts": {
+      "literal": 30
+    },
+    "src/styles/cssInvariants/parse.ts": {
+      "literal": 62,
+      "return:template": 2,
+      "template": 8
+    },
+    "src/test/assert.ts": {
+      "template": 1
+    },
+    "src/test/ast.ts": {
+      "template": 1
+    },
+    "src/test/builders.ts": {
+      "prop:status:literal": 2
+    },
+    "src/test/fakeDaemon.ts": {
+      "literal": 1,
+      "prop:connState:literal": 1,
+      "prop:hostLabelFor:literal": 1,
+      "prop:label:literal": 1,
+      "prop:status:literal": 2
+    },
+    "src/test/fakeKeyHost.ts": {
+      "literal": 3,
+      "prop:hint:template": 1,
+      "template": 2
+    },
+    "src/test/fakePluginClient.ts": {
+      "prop:error:literal": 1
+    },
+    "src/test/prng.ts": {
+      "literal": 1,
+      "template": 2
+    },
+    "src/test/prWakeEvent.ts": {
+      "prop:mergeState:literal": 1,
+      "prop:title:template": 1
+    }
+  }
+}

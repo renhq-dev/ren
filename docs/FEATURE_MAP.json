@@ -3,6 +3,7 @@
     "src/test/contracts/copy.test.ts",
     "src/test/contracts/designSystem.test.ts",
     "src/test/contracts/docsBudget.test.ts",
+    "src/test/contracts/i18n.test.ts",
     "src/test/contracts/repoContracts.test.ts",
     "src/test/contracts/terminology.test.ts"
   ],
@@ -203,6 +204,9 @@
       ],
       "lib/harnesses": [
         "lib/daemon",
+        "lib/platform"
+      ],
+      "lib/i18n": [
         "lib/platform"
       ],
       "lib/interaction": [

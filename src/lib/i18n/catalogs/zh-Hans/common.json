@@ -1,0 +1,29 @@
+{
+  "common.actions.cancel": "取消",
+  "common.actions.close": "关闭",
+  "common.actions.save": "保存",
+  "common.actions.copy": "复制",
+  "common.actions.copied": "已复制",
+  "common.items.count": {
+    "plural": {
+      "other": "{count} 项"
+    }
+  },
+  "common.changes.summary": {
+    "plural": {
+      "other": "{count} 项更改"
+    },
+    "allowMissingCount": true
+  },
+  "common.location.opened": "已打开 {name}",
+  "common.help.learnMore": {
+    "rich": true,
+    "message": "阅读 {topic} 的<docs>文档</docs>。"
+  },
+  "common.help.docsOnly": {
+    "rich": true,
+    "message": "打开<docs>ren 文档</docs>。"
+  },
+  "settings.language.title": "语言",
+  "settings.language.followSystem": "跟随系统"
+}

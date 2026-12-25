@@ -1,0 +1,51 @@
+{
+  "locale": "en",
+  "terms": [
+    {
+      "source": "ren",
+      "target": "ren",
+      "doNotTranslate": true,
+      "notes": "Product name, always lowercase."
+    },
+    {
+      "source": "Thread",
+      "target": "Thread",
+      "notes": "Any navigable chat session in ren; never Agent or Conversation."
+    },
+    {
+      "source": "Subagent",
+      "target": "Subagent",
+      "notes": "Delegated worker spawned by a thread; never Child or Parent."
+    },
+    {
+      "source": "Harness",
+      "target": "Harness",
+      "notes": "Agent runtime or CLI such as Claude Code or Codex; never Provider."
+    },
+    {
+      "source": "Worktree",
+      "target": "Worktree",
+      "notes": "Isolated Git branch checkout; one word."
+    },
+    {
+      "source": "Host",
+      "target": "Host",
+      "notes": "Machine running ren server."
+    },
+    {
+      "source": "Schedule",
+      "target": "Schedule",
+      "notes": "Recurring task starting a new thread each run; never Cron or Automation."
+    },
+    {
+      "source": "Skill",
+      "target": "Skill",
+      "notes": "Composer slash entry; never Command or Slash command."
+    },
+    {
+      "source": "Quick switcher",
+      "target": "Quick switcher",
+      "notes": "Global search and navigation overlay; never Command palette."
+    }
+  ]
+}

@@ -75,6 +75,7 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "lib/daemon": ["lib/platform"],
   "lib/git": ["lib/daemon", "lib/locations", "lib/platform"],
   "lib/harnesses": ["lib/daemon", "lib/platform"],
+  "lib/i18n": ["lib/platform"],
   "lib/interaction": ["lib/motion", "lib/platform"],
   "lib/locations": ["lib/daemon", "lib/interaction"],
   "lib/media": ["lib/daemon", "lib/interaction", "lib/motion", "lib/platform", "lib/timeline"],
@@ -146,6 +147,7 @@ const FS_SCAN_ALLOWLIST = new Set([
   "src/test/contracts/repoContracts.test.ts",
   "src/test/contracts/designSystem.test.ts",
   "src/test/contracts/copy.test.ts",
+  "src/test/contracts/i18n.test.ts",
   "src/test/contracts/terminology.test.ts",
   "src/lib/platform/viewport.test.ts",
 ]);

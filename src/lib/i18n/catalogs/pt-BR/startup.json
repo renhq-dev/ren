@@ -1,0 +1,8 @@
+{
+  "startup.splash.ariaLabel": "Carregando ren",
+  "startup.catalogLoadFailed": "Não foi possível carregar o pacote de idioma.",
+  "startup.connectionFailed": "Não foi possível conectar ao ren server.",
+  "startup.somethingWentWrong": "Algo deu errado.",
+  "startup.reload": "Recarregar",
+  "startup.retry": "Tentar novamente"
+}

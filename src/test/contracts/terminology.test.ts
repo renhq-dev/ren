@@ -1,6 +1,10 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { allCopy, collectCopy, type Copy } from "./copyCorpus";
 import { THREAD_STATUS_LABELS } from "../../lib/daemon/threads";
+
+const EN_CATALOG_DIR = path.resolve(import.meta.dirname, "../../lib/i18n/catalogs/en");
 
 const BANNED: readonly [term: RegExp, use: string][] = [
   [/\bagents?\b/i, "Thread, or Subagent"],
@@ -97,9 +101,65 @@ const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
   },
 ];
 
-const findLeaks = (copy: readonly Copy[]) =>
+const ALLOWED_CATALOG: readonly { file: string; key: string; text: string; reason: string }[] = [];
+
+interface CatalogCopyEntry {
+  readonly file: string;
+  readonly key: string;
+  readonly text: string;
+}
+
+function stripRichTags(text: string): string {
+  return text.replace(/<\/?[a-z][a-zA-Z0-9_]*>/g, "");
+}
+
+function extractCatalogEntries(file: string, parsed: Record<string, unknown>): CatalogCopyEntry[] {
+  const entries: CatalogCopyEntry[] = [];
+  for (const [key, raw] of Object.entries(parsed)) {
+    if (typeof raw === "string") {
+      entries.push({ file, key, text: stripRichTags(raw) });
+      continue;
+    }
+    if (!raw || typeof raw !== "object") continue;
+    const record = raw as Record<string, unknown>;
+    if (typeof record.message === "string") {
+      entries.push({ file, key, text: stripRichTags(record.message) });
+    }
+    if (record.plural && typeof record.plural === "object") {
+      for (const [branch, text] of Object.entries(record.plural as Record<string, unknown>)) {
+        if (typeof text === "string") {
+          entries.push({ file, key: `${key}[${branch}]`, text: stripRichTags(text) });
+        }
+      }
+    }
+  }
+  return entries;
+}
+
+const englishCatalogCopy: readonly CatalogCopyEntry[] = readdirSync(EN_CATALOG_DIR)
+  .filter((name) => name.endsWith(".json"))
+  .sort((a, b) => a.localeCompare(b))
+  .flatMap((name) => {
+    const file = `src/lib/i18n/catalogs/en/${name}`;
+    const parsed = JSON.parse(readFileSync(path.join(EN_CATALOG_DIR, name), "utf8")) as Record<
+      string,
+      unknown
+    >;
+    return extractCatalogEntries(file, parsed);
+  });
+
+const findLeaks = (copy: readonly Pick<Copy, "text" | "line">[]) =>
   copy.flatMap(({ text, line }) =>
     BANNED.filter(([term]) => term.test(text)).map(([, use]) => ({ text, line, use })),
+  );
+
+const findCatalogLeaks = (entries: readonly CatalogCopyEntry[]) =>
+  entries.flatMap(({ file, key, text }) =>
+    ALLOWED_CATALOG.some((entry) => entry.file === file && entry.key === key && entry.text === text)
+      ? []
+      : BANNED.filter(([term]) => term.test(text)).map(
+          ([, use]) => `${file} (${key}) ${JSON.stringify(text)}, use ${use}`,
+        ),
   );
 
 const isAllowed = (file: string, text: string) =>
@@ -118,6 +178,35 @@ describe("user-facing terminology", () => {
       leaks,
       "Replace banned terms with canonical UI terms from docs/TERMINOLOGY.md (each entry below names its replacement)",
     ).toEqual([]);
+  });
+
+  it("validates English i18n catalog messages against docs/TERMINOLOGY.md", () => {
+    expect(englishCatalogCopy.length).toBeGreaterThan(0);
+    expect(
+      findCatalogLeaks(englishCatalogCopy),
+      "Replace banned terms in src/lib/i18n/catalogs/en/*.json with canonical UI terms from docs/TERMINOLOGY.md",
+    ).toEqual([]);
+
+    const planted = extractCatalogEntries("src/lib/i18n/catalogs/en/planted.json", {
+      "planted.error": "Failed to connect to the daemon.",
+      "planted.rich": {
+        rich: true,
+        message: "Open <docs>command palette</docs>.",
+      },
+      "planted.plural": {
+        plural: {
+          one: "{count} agent",
+          other: "{count} agents",
+        },
+      },
+    });
+    expect(findCatalogLeaks(planted)).toEqual([
+      'src/lib/i18n/catalogs/en/planted.json (planted.error) "Failed to connect to the daemon.", use Couldn\'t',
+      'src/lib/i18n/catalogs/en/planted.json (planted.error) "Failed to connect to the daemon.", use ren server, Host, or Background service',
+      'src/lib/i18n/catalogs/en/planted.json (planted.rich) "Open command palette.", use Quick switcher',
+      'src/lib/i18n/catalogs/en/planted.json (planted.plural[one]) "{count} agent", use Thread, or Subagent',
+      'src/lib/i18n/catalogs/en/planted.json (planted.plural[other]) "{count} agents", use Thread, or Subagent',
+    ]);
   });
 
   it("names every thread status with the word its code uses", () => {
@@ -139,6 +228,13 @@ describe("user-facing terminology", () => {
     expect(
       ALLOWED.filter(({ file, text }) => !used.has(`${file}\n${text}`)),
       "Remove unused entries from ALLOWED in src/test/contracts/terminology.test.ts",
+    ).toEqual([]);
+    const usedCatalog = new Set(
+      englishCatalogCopy.map(({ file, key, text }) => `${file}\n${key}\n${text}`),
+    );
+    expect(
+      ALLOWED_CATALOG.filter(({ file, key, text }) => !usedCatalog.has(`${file}\n${key}\n${text}`)),
+      "Remove unused entries from ALLOWED_CATALOG in src/test/contracts/terminology.test.ts",
     ).toEqual([]);
   });
 

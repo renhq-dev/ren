@@ -1,0 +1,29 @@
+{
+  "common.actions.cancel": "취소",
+  "common.actions.close": "닫기",
+  "common.actions.save": "저장",
+  "common.actions.copy": "복사",
+  "common.actions.copied": "복사됨",
+  "common.items.count": {
+    "plural": {
+      "other": "항목 {count}개"
+    }
+  },
+  "common.changes.summary": {
+    "plural": {
+      "other": "변경 사항 {count}개"
+    },
+    "allowMissingCount": true
+  },
+  "common.location.opened": "{name} 열림",
+  "common.help.learnMore": {
+    "rich": true,
+    "message": "{topic}에 대한 <docs>문서</docs>를 읽어보세요."
+  },
+  "common.help.docsOnly": {
+    "rich": true,
+    "message": "<docs>ren 문서</docs> 열기."
+  },
+  "settings.language.title": "언어",
+  "settings.language.followSystem": "시스템 설정 따르기"
+}
