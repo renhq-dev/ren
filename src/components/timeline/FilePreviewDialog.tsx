@@ -233,7 +233,7 @@ export function FilePreviewDialog(props: FilePreviewDialogProps) {
         queueMicrotask(() => {
           if (cancelled) return;
           const panelEl = panel();
-          if (!panelEl || !panelEl.isConnected) return;
+          if (!panelEl?.isConnected) return;
           const active = document.activeElement;
           if (
             active instanceof HTMLElement &&

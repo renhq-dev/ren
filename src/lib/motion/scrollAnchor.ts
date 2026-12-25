@@ -176,7 +176,7 @@ function isElementOverflowing(el: Element, deltaY: number): boolean {
 function parentAcrossShadow(node: Element): Element | null {
   if (node.parentElement) return node.parentElement;
   const root = node.parentNode as { host?: unknown } | null;
-  return root && root.host && typeof (root.host as Element).scrollHeight === "number"
+  return root?.host && typeof (root.host as Element).scrollHeight === "number"
     ? (root.host as Element)
     : null;
 }

@@ -140,7 +140,10 @@ describe("createAppShortcuts", () => {
         closeDraft: spies.closeDraft,
         readyThread: ready,
         holding,
-        afterSwitch: (run) => void (holding() ? queued.push(run) : run()),
+        afterSwitch: (run) => {
+          if (holding()) queued.push(run);
+          else run();
+        },
         connected,
         stopThread: spies.stopThread,
         archiveThread: spies.archiveThread,

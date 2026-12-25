@@ -130,6 +130,8 @@ function describeAccess(status: RemoteAccessStatus): AccessCopy {
         title: `Port ${status.servePort} is taken`,
         detail: `Tailscale already serves ${status.conflict ?? "something else"} there. Free the port, then check again.`,
       };
+    default:
+      return status.state satisfies never;
   }
 }
 

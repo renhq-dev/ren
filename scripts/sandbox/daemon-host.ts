@@ -90,7 +90,7 @@ async function createSeededDaemon(
   );
   await daemon.start();
   const listenTarget = daemon.getListenTarget();
-  if (!listenTarget || listenTarget.type !== "tcp") {
+  if (listenTarget?.type !== "tcp") {
     await daemon.stop().catch(() => undefined);
     throw new Error("Sandbox daemon failed to bind TCP listen target");
   }

@@ -23,7 +23,7 @@ export function isFocusLost(within?: Node | null): boolean {
   if (!active || active === document.body || ("isConnected" in active && !active.isConnected)) {
     return true;
   }
-  return Boolean(within && within.contains(active));
+  return Boolean(within?.contains(active));
 }
 
 export function isFocusableTarget(el: HTMLElement | null | undefined): el is HTMLElement {

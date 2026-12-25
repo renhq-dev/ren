@@ -50,7 +50,7 @@ export function createPromptRecall<T extends RecallEntry>(): PromptRecall<T> {
   let recalled: { index: number; text: string } | null = null;
   let applying = false;
 
-  const isShowing = (text: string) => recalled !== null && recalled.text === text;
+  const isShowing = (text: string) => recalled?.text === text;
 
   const show = (readAt: (index: number) => T | undefined, index: number): RecallStep<T> | null => {
     const entry = readAt(index);

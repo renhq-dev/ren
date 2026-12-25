@@ -202,9 +202,7 @@ export function createTimelineOlderLoader(deps: TimelineOlderLoaderDeps) {
         const prevBuffered = state.bufferedOlder;
         const cursor = state.olderCursor;
         const inBuffered = findLocationItem(prevBuffered, epoch, location) !== undefined;
-        const canNetworkReach = Boolean(
-          cursor && cursor.epoch === epoch && cursor.seq >= location.seq,
-        );
+        const canNetworkReach = cursor?.epoch === epoch && cursor.seq >= location.seq;
         if (!inBuffered && !canNetworkReach) return false;
         await loadOlder(location.seq, isCurrent);
         if (!isCurrent()) return false;

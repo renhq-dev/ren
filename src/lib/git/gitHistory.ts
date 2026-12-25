@@ -184,8 +184,7 @@ export function createCheckoutStatusStore(options: {
     const key = keyOf(hostId, cwd, branch);
     if (
       branch !== null &&
-      resolvedNullBranch &&
-      resolvedNullBranch.epoch === epoch &&
+      resolvedNullBranch?.epoch === epoch &&
       resolvedNullBranch.hostId === hostId &&
       resolvedNullBranch.cwd === cwd &&
       resolvedNullBranch.branch === branch &&

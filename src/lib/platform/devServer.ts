@@ -11,7 +11,7 @@ const COMPRESSIBLE_EXACT = new Set([
 const QVALUE_RE = /^q\s*=\s*(?:1(?:\.0{0,3})?|0(?:\.[0-9]{0,3})?)$/i;
 
 export function selectContentEncoding(acceptEncoding: string | undefined): ContentEncoding | null {
-  if (!acceptEncoding || !acceptEncoding.trim()) return null;
+  if (!acceptEncoding?.trim()) return null;
 
   let brQ: number | null = null;
   let gzipQ: number | null = null;

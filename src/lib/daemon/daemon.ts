@@ -116,8 +116,8 @@ function defaultDaemonWsUrl(): string {
 const SELECTED_THREAD_KEY = "ren.selectedAgent.v1";
 
 function loadSelectedThreadId(): string | null {
-  const raw = readStoredItem(SELECTED_THREAD_KEY);
-  return raw && raw.trim() ? raw.trim() : null;
+  const trimmed = readStoredItem(SELECTED_THREAD_KEY)?.trim();
+  return trimmed || null;
 }
 
 function saveSelectedThreadId(id: string | null): void {

@@ -143,7 +143,10 @@ export function createUsageStore(options: UsageStoreOptions) {
     try {
       const res = await client.listUsageReports({ forceRefresh }, (report) => {
         if (disposed || seq !== fullFetchSeq) return;
-        if (!initial) return applyStreamedReport(report);
+        if (!initial) {
+          applyStreamedReport(report);
+          return;
+        }
         streamedIds.add(report.id);
         bufferReport(report);
       });

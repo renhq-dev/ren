@@ -253,7 +253,7 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}): Que
     if (before && ghostLayerEl && exited.length > 0) {
       for (const { id, exit } of exited) {
         const snap = before.cards.get(id);
-        if (!snap || !snap.inViewport) continue;
+        if (!snap?.inViewport) continue;
         const clone = snap.el.cloneNode(true) as HTMLElement;
         clone.removeAttribute(FLIP_KEY);
         clone.removeAttribute("data-peek");

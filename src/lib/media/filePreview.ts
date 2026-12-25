@@ -54,7 +54,7 @@ export function fileReadHostId(origin: FileOrigin | null | undefined): HostId | 
 export function toLocalFileRef(
   target: { readonly path: string; readonly origin: FileOrigin } | null | undefined,
 ): LocalFileRef | null {
-  if (!target || target.origin.kind !== "local") return null;
+  if (target?.origin.kind !== "local") return null;
   return { path: target.path, origin: target.origin };
 }
 

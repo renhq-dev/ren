@@ -10,7 +10,7 @@ export function contributeThreadLinks(server: PluginServerContext) {
       request.purpose !== "interactive" ||
       !request.capabilities.appendSystemPrompt
     ) {
-      return;
+      return undefined;
     }
     return {
       ...request,

@@ -45,13 +45,13 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
   const subagentBadgeTone = createMemo<"warn" | "accent" | null>(() => {
     if (expanded()) return null;
     const tree = subagentTree();
-    if (!tree || !tree.hasTree) return null;
+    if (!tree?.hasTree) return null;
     if (tree.needsInput) return "warn";
     return tree.activeCount > 0 ? "accent" : null;
   });
   const subagentTooltipDetail = createMemo(() => {
     const tree = subagentTree();
-    if (expanded() || !tree || !tree.hasTree) return undefined;
+    if (expanded() || !tree?.hasTree) return undefined;
     if (tree.needsInput) return "Subagent needs input";
     if (tree.activeCount > 0) return "Active subagents";
     return undefined;

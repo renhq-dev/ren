@@ -440,8 +440,8 @@ export function getSystemStore(
   const existing = stores.get(client);
   if (
     existing &&
-    (options?.syncGlobalPredictions ?? existing.syncGlobalPredictions) ===
-      existing.syncGlobalPredictions
+    (options?.syncGlobalPredictions === undefined ||
+      options.syncGlobalPredictions === existing.syncGlobalPredictions)
   ) {
     return existing.store;
   }

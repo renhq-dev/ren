@@ -262,7 +262,13 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
 
   let latestFork = 0;
   createEffect(
-    on([daemon.selectedId, newThread.newThreadOpen], () => void latestFork++, { defer: true }),
+    on(
+      [daemon.selectedId, newThread.newThreadOpen],
+      () => {
+        latestFork++;
+      },
+      { defer: true },
+    ),
   );
 
   const forkThread = async (threadId: string, boundary?: ForkBoundary) => {

@@ -150,22 +150,36 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
 
   const remoteAccessRoute = (req: http.IncomingMessage, res: http.ServerResponse): void => {
     const port = req.socket.localPort;
-    if (!port) return sendText(res, 400, "Bad request");
+    if (!port) {
+      sendText(res, 400, "Bad request");
+      return;
+    }
     const sendFailure = (err: unknown) =>
       err instanceof CliError
         ? sendJson(res, 502, { error: err.message })
         : sendText(res, 500, "Internal error");
     if (req.method === "GET") {
-      if (!hasAllowedOrigin(req)) return sendText(res, 403, "Forbidden");
+      if (!hasAllowedOrigin(req)) {
+        sendText(res, 403, "Forbidden");
+        return;
+      }
       void remoteAccess
         .status(port, isLocalRequest(req))
         .then((status) => sendJson(res, 200, status), sendFailure);
       return;
     }
-    if (req.method !== "POST") return sendText(res, 405, "Method not allowed");
-    if (!hasStrictOrigin(req) || !isLocalRequest(req)) return sendText(res, 403, "Forbidden");
-    if (!isJsonContentType(req.headers["content-type"]))
-      return sendText(res, 415, "Expected application/json");
+    if (req.method !== "POST") {
+      sendText(res, 405, "Method not allowed");
+      return;
+    }
+    if (!hasStrictOrigin(req) || !isLocalRequest(req)) {
+      sendText(res, 403, "Forbidden");
+      return;
+    }
+    if (!isJsonContentType(req.headers["content-type"])) {
+      sendText(res, 415, "Expected application/json");
+      return;
+    }
     void (async () => {
       let body: unknown;
       try {
@@ -192,28 +206,46 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
     try {
       url = new URL(req.url || "/", "http://localhost");
     } catch {
-      return sendText(res, 400, "Bad request");
+      sendText(res, 400, "Bad request");
+      return;
     }
 
-    if (url.pathname === REMOTE_ACCESS_URL) return remoteAccessRoute(req, res);
+    if (url.pathname === REMOTE_ACCESS_URL) {
+      remoteAccessRoute(req, res);
+      return;
+    }
 
     if (url.pathname === LOCAL_RESTART_URL) {
-      if (req.method !== "POST") return sendText(res, 405, "Method not allowed");
-      if (!hasStrictOrigin(req) || !isLocalRequest(req)) return sendText(res, 403, "Forbidden");
+      if (req.method !== "POST") {
+        sendText(res, 405, "Method not allowed");
+        return;
+      }
+      if (!hasStrictOrigin(req) || !isLocalRequest(req)) {
+        sendText(res, 403, "Forbidden");
+        return;
+      }
       if (options.serverMode !== "service" || (options.platform ?? process.platform) !== "darwin") {
-        return sendJson(res, 501, {
+        sendJson(res, 501, {
           error: "Local background service restart isn't available on this host.",
         });
+        return;
       }
       res.once("finish", () => {
         void Promise.resolve(restartService()).catch(() => {});
       });
-      return sendJson(res, 202, { ok: true, mode: "service" });
+      sendJson(res, 202, { ok: true, mode: "service" });
+      return;
     }
 
     if (url.pathname === "/api/bundle-manifest") {
-      if (!hasAllowedOrigin(req)) return sendText(res, 403, "Forbidden");
-      if (req.method !== "GET") return sendText(res, 405, "Method not allowed");
+      if (!hasAllowedOrigin(req)) {
+        sendText(res, 403, "Forbidden");
+        return;
+      }
+      if (req.method !== "GET") {
+        sendText(res, 405, "Method not allowed");
+        return;
+      }
       void readBundleManifest().then((manifest) =>
         manifest ? sendJson(res, 200, manifest) : sendText(res, 404, "Not found"),
       );
@@ -221,8 +253,14 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
     }
 
     if (url.pathname === RELEASE_CHECK_URL) {
-      if (!hasAllowedOrigin(req)) return sendText(res, 403, "Forbidden");
-      if (req.method !== "GET") return sendText(res, 405, "Method not allowed");
+      if (!hasAllowedOrigin(req)) {
+        sendText(res, 403, "Forbidden");
+        return;
+      }
+      if (req.method !== "GET") {
+        sendText(res, 405, "Method not allowed");
+        return;
+      }
       void checkRelease(url.searchParams.get("force") === "1").then((release) =>
         sendJson(res, 200, release),
       );
@@ -230,27 +268,45 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
     }
 
     if (url.pathname === "/api/daemon") {
-      if (!hasAllowedOrigin(req)) return sendText(res, 403, "Forbidden");
-      if (req.method !== "GET") return sendText(res, 405, "Method not allowed");
-      return sendJson(res, 200, {
+      if (!hasAllowedOrigin(req)) {
+        sendText(res, 403, "Forbidden");
+        return;
+      }
+      if (req.method !== "GET") {
+        sendText(res, 405, "Method not allowed");
+        return;
+      }
+      sendJson(res, 200, {
         address: daemonAddress,
         ...(options.serverMode && { serverMode: options.serverMode }),
       });
+      return;
     }
 
     if (url.pathname === "/api/voice-config") {
       if (req.method === "GET") {
-        if (!hasAllowedOrigin(req)) return sendText(res, 403, "Forbidden");
+        if (!hasAllowedOrigin(req)) {
+          sendText(res, 403, "Forbidden");
+          return;
+        }
         void voice
           .view()
           .then((view) => sendJson(res, 200, view))
           .catch(() => sendText(res, 500, "Internal error"));
         return;
       }
-      if (req.method !== "PUT") return sendText(res, 405, "Method not allowed");
-      if (!hasStrictOrigin(req)) return sendText(res, 403, "Forbidden");
-      if (!isJsonContentType(req.headers["content-type"]))
-        return sendText(res, 415, "Expected application/json");
+      if (req.method !== "PUT") {
+        sendText(res, 405, "Method not allowed");
+        return;
+      }
+      if (!hasStrictOrigin(req)) {
+        sendText(res, 403, "Forbidden");
+        return;
+      }
+      if (!isJsonContentType(req.headers["content-type"])) {
+        sendText(res, 415, "Expected application/json");
+        return;
+      }
       void (async () => {
         let body: unknown;
         try {
@@ -274,10 +330,18 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
     }
 
     if (url.pathname === "/api/voice-config/test") {
-      if (req.method !== "POST") return sendText(res, 405, "Method not allowed");
-      if (!hasStrictOrigin(req)) return sendText(res, 403, "Forbidden");
-      if (!isJsonContentType(req.headers["content-type"]))
-        return sendText(res, 415, "Expected application/json");
+      if (req.method !== "POST") {
+        sendText(res, 405, "Method not allowed");
+        return;
+      }
+      if (!hasStrictOrigin(req)) {
+        sendText(res, 403, "Forbidden");
+        return;
+      }
+      if (!isJsonContentType(req.headers["content-type"])) {
+        sendText(res, 415, "Expected application/json");
+        return;
+      }
       const signal = abortOnClose(res);
       void (async () => {
         let body: unknown;

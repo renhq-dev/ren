@@ -451,7 +451,7 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
     }
 
     const foldersHeader = listEl.querySelector<HTMLElement>('[data-expand-section="folders"]');
-    if (foldersHeader && foldersHeader.dataset.collapsed === "true") {
+    if (foldersHeader?.dataset.collapsed === "true") {
       const rect = foldersHeader.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0 && pointInRect(pointerX, pointerY, rect)) {
         return { target: null, expandCandidate: { kind: "section", section: "folders" } };

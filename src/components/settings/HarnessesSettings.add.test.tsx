@@ -80,7 +80,7 @@ const removeHarness = vi.fn(async (provider: string, _label: string) => {
   setRemoving(null);
   return true;
 });
-const harnessStore = fakeStore<object>({
+const harnessStore = fakeStore({
   harnesses: harnessList,
   accounts: () => [],
   accountsSynced: () => true,

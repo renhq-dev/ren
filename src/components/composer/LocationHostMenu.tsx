@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, on, Show } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import Server from "lucide-solid/icons/server";
 import type { DraftHostPicker } from "../../lib/composer/locationTrigger";
@@ -80,10 +80,12 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
 
       <Popover
         when={Boolean(props.hostOnly) && hostOpen() && Boolean(props.hostPicker)}
-        anchor={() => {
-          void props.bottomInset;
-          return hostTriggerEl;
-        }}
+        anchor={() =>
+          on(
+            () => props.bottomInset,
+            () => hostTriggerEl,
+          )(undefined)
+        }
         place={placeLocationList}
         portal
         byKeyboard={hostByKeyboard()}

@@ -7,7 +7,7 @@ export const VISUAL_SRCDOC_REVEAL_FALLBACK_MS = 350;
 
 const VISUAL_DOUBLE_CLICK_MS = 250;
 
-interface PointerLike {
+interface PointerLike extends Event {
   pointerId: number;
   pointerType?: string;
   button: number;
@@ -16,11 +16,8 @@ interface PointerLike {
   clientY: number;
 }
 
-interface ClickLike {
+interface ClickLike extends Event {
   detail: number;
-  defaultPrevented: boolean;
-  composedPath?: () => EventTarget[];
-  target: EventTarget | null;
 }
 
 interface InspectTimers {
@@ -53,7 +50,7 @@ export function bindVisualInspect(cardEl: EventTarget, options: VisualInspectOpt
   };
 
   const onPointerDown = (event: Event) => {
-    const e = event as unknown as PointerLike;
+    const e = event as PointerLike;
     cancelPending();
     moved = false;
     press =
@@ -64,18 +61,18 @@ export function bindVisualInspect(cardEl: EventTarget, options: VisualInspectOpt
   };
 
   const onPointerMove = (event: Event) => {
-    const e = event as unknown as PointerLike;
+    const e = event as PointerLike;
     if (!press || e.pointerId !== press.id) return;
     if (Math.hypot(e.clientX - press.x, e.clientY - press.y) >= VISUAL_TAP_SLOP_PX) moved = true;
   };
 
   const onPointerCancel = (event: Event) => {
-    const e = event as unknown as PointerLike;
+    const e = event as PointerLike;
     if (press && e.pointerId === press.id) moved = true;
   };
 
   const onClick = (event: Event) => {
-    const e = event as unknown as ClickLike;
+    const e = event as ClickLike;
     const type = press?.type ?? "mouse";
     const dragged = moved;
     press = null;

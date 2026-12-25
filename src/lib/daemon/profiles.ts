@@ -1,6 +1,7 @@
 import { batch, createSignal, type Accessor } from "solid-js";
 import type { RenApi } from "@ren/client";
 import { errorText } from "../errorText";
+import { readRecord } from "../records";
 import {
   deleteProfile,
   generateProfileId,
@@ -229,16 +230,12 @@ export function createProfilesStore(
       "status.daemon_config_changed",
       (msg) => {
         if (!isCurrent() || msg.type !== "status") return;
-        const payload = msg.payload as unknown as Record<string, unknown> | undefined;
-        if (!payload || payload.status !== "daemon_config_changed") return;
-        const cfg = payload.config as Record<string, unknown> | undefined;
+        const payload = readRecord(msg.payload);
+        if (payload?.status !== "daemon_config_changed") return;
+        const cfg = readRecord(payload.config);
         if (!cfg) return;
         if ("providers" in cfg) {
-          const harnessConfigs =
-            cfg.providers && typeof cfg.providers === "object"
-              ? (cfg.providers as Record<string, unknown>)
-              : undefined;
-          onHarnessConfigs?.(harnessConfigs);
+          onHarnessConfigs?.(readRecord(cfg.providers) ?? undefined);
         }
         if (!("agentProfiles" in cfg)) return;
         const next = normalizeProfiles(cfg.agentProfiles);

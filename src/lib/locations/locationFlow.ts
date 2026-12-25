@@ -408,8 +408,14 @@ export function createLocationFlow(options: LocationFlowOptions) {
   const submit = () => {
     const current = view();
     if (busy() || !options.connected() || current.kind === "list") return;
-    if (current.kind === "add") return void addLocation();
-    if (current.kind === "base") return void saveBase(current.worktreeId);
+    if (current.kind === "add") {
+      void addLocation();
+      return;
+    }
+    if (current.kind === "base") {
+      void saveBase(current.worktreeId);
+      return;
+    }
     const parsed = parseWorktreeForm(form());
     if (parsed.error !== null) {
       setError(parsed.error);

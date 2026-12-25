@@ -70,6 +70,9 @@
     "typescript/prefer-promise-reject-errors": "error",
     "typescript/no-unsafe-class-instance-assignment": "error",
     "typescript/no-generated-empty-object-type": "error",
+    "typescript/no-unnecessary-type-parameters": "error",
+    "typescript/consistent-return": "error",
+    "typescript/prefer-optional-chain": "error",
     "solid/no-destructure": "error",
     "solid/reactivity": [
       "error",
@@ -169,7 +172,7 @@
     "oxc/approx-constant": "error",
     "oxc/misrefactored-assign-op": "error",
     "oxc/no-accumulating-spread": "error",
-    "typescript/no-meaningless-void-operator": "off",
+    "typescript/no-meaningless-void-operator": "error",
     "unicorn/require-post-message-target-origin": "error",
     "unicorn/no-abusive-eslint-disable": "error",
     "unicorn/no-instanceof-array": "error",

@@ -247,7 +247,7 @@ export function isLocationValid(
   if (location.kind === "worktree") {
     if ((location.serverId ?? null) !== catalogHost) return false;
     const p = catalog.projectById.get(location.projectId);
-    return Boolean(p && p.isGit);
+    return Boolean(p?.isGit);
   }
   if ((location.serverId ?? null) !== catalogHost) return false;
   return Boolean(location.directoryPath.trim());

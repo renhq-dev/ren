@@ -23,7 +23,7 @@ import { fakeStore } from "./settingsTrail.fixtures";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
 import { stubMatchMedia } from "../../test/domStubs";
 
-const systemStore = fakeStore<object>({
+const systemStore = fakeStore({
   loaded: () => true,
   open: () => () => {},
   dictation: () => ({ enabled: true }),
@@ -37,7 +37,7 @@ const systemStore = fakeStore<object>({
   savingPredictions: () => false,
   autoPick: async () => null,
 });
-const harnessStore = fakeStore<object>({
+const harnessStore = fakeStore({
   harnesses: () => [
     {
       provider: "claude",
@@ -59,7 +59,7 @@ const harnessStore = fakeStore<object>({
   refresh: async () => {},
   open: () => () => {},
 });
-const voiceStore = fakeStore<object>({
+const voiceStore = fakeStore({
   loaded: () => true,
   engineKnown: () => true,
   config: () => DEFAULT_VOICE_CONFIG_VIEW,
@@ -294,7 +294,10 @@ async function open(
         appUpdates={appUpdates}
         onShowUpdateInSidebar={onShowUpdateInSidebar}
         schedulesForHost={settings.schedulesForHost}
-        apiKeys={{ antigravity: fakeStore<ApiKeyStore>({}), claude: fakeStore<ApiKeyStore>({}) }}
+        apiKeys={{
+          antigravity: fakeStore({}) as unknown as ApiKeyStore,
+          claude: fakeStore({}) as unknown as ApiKeyStore,
+        }}
         profiles={settings.profiles}
       />
     );
@@ -817,7 +820,7 @@ describe("SettingsDialog", () => {
     systemStoreFor = (owner) => {
       if (stores.has(owner)) return stores.get(owner)!;
       const [loaded, setLoaded] = createSignal(false);
-      const store = fakeStore<object>({
+      const store = fakeStore({
         loaded,
         open: () => {
           setLoaded(true);

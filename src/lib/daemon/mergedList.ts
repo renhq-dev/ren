@@ -23,7 +23,7 @@ export function createMergedList<T extends object>(deps: MergedListDeps<T>) {
   const scopeItem = (item: T, hostId: HostId, primaryId: HostId | null): T => {
     const key = `${hostId}\0${primaryId ?? ""}`;
     const hit = scopedCache.get(item);
-    if (hit && hit.key === key) return hit.value;
+    if (hit?.key === key) return hit.value;
     const value = deps.scope(item, hostId, primaryId);
     scopedCache.set(item, { key, value });
     return value;
@@ -37,8 +37,7 @@ export function createMergedList<T extends object>(deps: MergedListDeps<T>) {
     const peers = channels.map((peer) => ({ hostId: peer.hostId, items: deps.peerItems(peer) }));
     const previous = last;
     if (
-      previous &&
-      previous.local === local &&
+      previous?.local === local &&
       previous.primaryId === primaryId &&
       previous.peers.length === peers.length &&
       previous.peers.every((p, i) => p.hostId === peers[i].hostId && p.items === peers[i].items)

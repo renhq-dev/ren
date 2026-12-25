@@ -42,6 +42,13 @@ describe("pr watch store", () => {
     expect(await loadState(file)).toEqual(state);
     await writeFile(file, "{nope");
     expect(await loadState(file)).toEqual(emptyState());
+    await writeFile(file, "[]");
+    expect(await loadState(file)).toEqual(emptyState());
+    await writeFile(
+      file,
+      JSON.stringify({ version: 1, watches: [null, { id: "incomplete" }, watch("pw_valid")] }),
+    );
+    expect((await loadState(file)).watches.map((entry) => entry.id)).toEqual(["pw_valid"]);
   });
 
   it("keeps active watches, drops old ended ones, and caps wake history", () => {

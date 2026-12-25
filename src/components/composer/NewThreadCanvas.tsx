@@ -1,4 +1,13 @@
-import { createEffect, createMemo, onCleanup, onMount, Show, untrack, type JSX } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  untrack,
+  type JSX,
+} from "solid-js";
 import {
   ghostExit,
   measureComposerAnchor,
@@ -59,10 +68,11 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
     }),
   );
 
-  createEffect(() => {
-    void props.bottomInset;
-    if (centered()) measure();
-  });
+  createEffect(
+    on([() => props.bottomInset, centered], ([, isCentered]) => {
+      if (isCentered) measure();
+    }),
+  );
 
   createEffect(() => {
     if (!centered()) {

@@ -323,7 +323,7 @@ export function detectWorkflow(
     .slice()
     .sort((a, b) => b.id - a.id);
   const latest = matching[0];
-  if (latest && latest.status === "completed" && latest.id !== cursor.workflowRunId) {
+  if (latest?.status === "completed" && latest.id !== cursor.workflowRunId) {
     cursor.workflowRunId = latest.id;
     cursor.done = true;
     return {

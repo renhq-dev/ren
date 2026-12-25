@@ -553,7 +553,7 @@ export function describeWorktreePill(
     const project = entry ? catalog.projectById.get(entry.projectId) : undefined;
     const path = normalizeFsPath(entry?.location.workspaceDirectory);
     const tooltip = path ? formatHomePath(path) : "";
-    if (entry && !entry.isWorktree && project && path === project.rootPath) {
+    if (entry && !entry.isWorktree && path === project?.rootPath) {
       return { kind: "main", label: LOCATION_KIND_LABELS.main, tooltip };
     }
     return {
@@ -569,7 +569,7 @@ export function describeWorktreePill(
   const project = location?.projectId ? catalog.projectById.get(location.projectId) : undefined;
   const path = normalizeFsPath(location?.directoryPath);
   const tooltip = path ? formatHomePath(path) : "";
-  if (project && path === project.rootPath)
+  if (path === project?.rootPath)
     return { kind: "main", label: LOCATION_KIND_LABELS.main, tooltip };
   return { kind: "worktree", label: pathBasename(path) || "Location", tooltip };
 }

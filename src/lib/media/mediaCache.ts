@@ -75,7 +75,7 @@ export function setCachedImageDims(src: string, w: number, h: number): void {
   }
   const map = ensureImageCache();
   const existing = map.get(src);
-  if (existing && existing.w === w && existing.h === h) return;
+  if (existing?.w === w && existing.h === h) return;
   setLru(map, src, { w: Math.round(w), h: Math.round(h) });
   schedulePersist();
 }

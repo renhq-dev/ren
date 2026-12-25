@@ -42,7 +42,7 @@ const addAccount = vi.fn(
     ok: true,
   }),
 );
-const harnessStore = fakeStore<object>({
+const harnessStore = fakeStore({
   harnesses: harnessList,
   accounts: storeAccounts,
   accountsSynced: () => true,
@@ -270,7 +270,11 @@ describe("HarnessesSettings", () => {
       ...emptyInstructions(),
       harnesses: { claude: { text: "Small commits.", updatedAt: "2026-12-19T10:00:00.000Z" } },
     };
-    const store = fakeStore<InstructionsStore>({ file: () => file, status: () => "ready", open });
+    const store = fakeStore({
+      file: () => file,
+      status: () => "ready",
+      open,
+    }) as unknown as InstructionsStore;
     view = mountSettings((onRegisterCloseGuard) => (
       <InstructionsContext.Provider value={store}>
         <HarnessesSettings

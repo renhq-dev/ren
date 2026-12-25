@@ -35,7 +35,8 @@ const workspace = (overrides: Partial<RenWorkspace> = {}) =>
     ...overrides,
   }) as RenWorkspace;
 
-const asDaemon = <T>(rpcs: Record<string, unknown>) => rpcs as unknown as T;
+const asLocalDaemon = (rpcs: Record<string, unknown>) => rpcs as unknown as LocalDaemon;
+const asCloneDaemon = (rpcs: Record<string, unknown>) => rpcs as unknown as CloneDaemon;
 type LocalDaemon = Parameters<typeof addLocalProject>[0];
 type CloneDaemon = Parameters<typeof cloneGithubRepo>[0];
 
@@ -110,7 +111,7 @@ describe("repository and path input", () => {
 describe("addLocalProject", () => {
   it("starts git projects in a worktree and other directories in place", async () => {
     const addProject = vi.fn(async () => ({ project: project(), error: null }));
-    const added = await addLocalProject(asDaemon<LocalDaemon>({ addProject }), "~/code/ren/");
+    const added = await addLocalProject(asLocalDaemon({ addProject }), "~/code/ren/");
     expect(addProject).toHaveBeenCalledWith("~/code/ren");
     expect(added.location).toEqual({ kind: "worktree", projectId: "p1", label: "ren" });
 
@@ -121,7 +122,7 @@ describe("addLocalProject", () => {
       projectKind: "directory",
     });
     const plain = await addLocalProject(
-      asDaemon<LocalDaemon>({ addProject: async () => ({ project: notes, error: null }) }),
+      asLocalDaemon({ addProject: async () => ({ project: notes, error: null }) }),
       "/notes",
     );
     expect(plain.location).toEqual({
@@ -135,7 +136,7 @@ describe("addLocalProject", () => {
   it("says when the directory is missing and passes other errors through", async () => {
     const reply = (payload: object) => {
       const rpc = async () => ({ project: null, error: null, ...payload });
-      return asDaemon<LocalDaemon>({ addProject: rpc });
+      return asLocalDaemon({ addProject: rpc });
     };
     const missing = reply({ error: "ENOENT", errorCode: "directory_not_found" });
     await expect(addLocalProject(missing, "/nope")).rejects.toThrow("No directory at /nope.");
@@ -149,14 +150,14 @@ describe("cloneGithubRepo", () => {
 
   it("lands on the cloned project", async () => {
     const cloneGithubProject = vi.fn(async () => ({ project: project(), error: null }));
-    const cloned = await cloneGithubRepo(asDaemon<CloneDaemon>({ cloneGithubProject }), request);
+    const cloned = await cloneGithubRepo(asCloneDaemon({ cloneGithubProject }), request);
     expect(cloneGithubProject).toHaveBeenCalledWith(request);
     expect(cloned.location).toEqual({ kind: "worktree", projectId: "p1", label: "ren" });
   });
 
   it("surfaces reported errors, empty replies, and dropped connections", async () => {
     const clone = (cloneGithubProject: () => Promise<unknown>) =>
-      cloneGithubRepo(asDaemon<CloneDaemon>({ cloneGithubProject }), request);
+      cloneGithubRepo(asCloneDaemon({ cloneGithubProject }), request);
     await expect(
       clone(async () => ({ project: null, error: "Checkout path already exists: /code/b" })),
     ).rejects.toThrow("already exists");

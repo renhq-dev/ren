@@ -850,7 +850,7 @@ export function parseUserMessageMentions(
   const pushText = (chunk: string) => {
     if (!chunk) return;
     const prev = segments[segments.length - 1];
-    if (prev && prev.kind === "text") {
+    if (prev?.kind === "text") {
       prev.text += chunk;
     } else {
       segments.push({ kind: "text", text: chunk });

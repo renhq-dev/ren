@@ -45,15 +45,27 @@ export function createDraftOptions(input: {
   let lastClient: unknown = null;
   let wasConnected = false;
 
+  const scope = createMemo<Scope | null>(
+    () => {
+      const target = input.target();
+      return target?.provider && target.modelId
+        ? [target.provider, target.modelId, target.cwd || "."]
+        : null;
+    },
+    null,
+    {
+      equals: (prev, next) =>
+        prev === next ||
+        (prev !== null &&
+          next !== null &&
+          prev[0] === next[0] &&
+          prev[1] === next[1] &&
+          prev[2] === next[2]),
+    },
+  );
   const key = createMemo(() => {
-    const target = input.target();
-    return target?.provider && target.modelId
-      ? JSON.stringify([target.provider, target.modelId, target.cwd || "."])
-      : null;
-  });
-  const scope = createMemo(() => {
-    const current = key();
-    return current ? (JSON.parse(current) as Scope) : null;
+    const current = scope();
+    return current ? JSON.stringify(current) : null;
   });
   const connected = createMemo(() => input.connState() === "connected");
   const generation = createMemo((prev: number) => {

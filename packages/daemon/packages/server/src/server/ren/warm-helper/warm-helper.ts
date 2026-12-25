@@ -153,7 +153,10 @@ export function createWarmHelper(options: WarmHelperOptions): WarmHelper {
   };
 
   const keepOrTeardown = async (entry: WarmEntry, ok: boolean): Promise<void> => {
-    if (!ok || warm || disposed.signal.aborted || entry.uses >= maxUses) return teardown(entry);
+    if (!ok || warm || disposed.signal.aborted || entry.uses >= maxUses) {
+      await teardown(entry);
+      return;
+    }
     warm = entry;
     idleTimer = setTimeout(() => void track(teardownWarm()), IDLE_MS);
     idleTimer.unref?.();

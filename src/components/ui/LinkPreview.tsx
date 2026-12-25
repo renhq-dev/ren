@@ -152,9 +152,7 @@ export function LinkPreview(props: LinkPreviewProps) {
   };
 
   const anchorBox = (link: HTMLElement): ClipBox =>
-    anchor && anchor.link === link
-      ? fragmentRect(link, anchor.fragment)
-      : link.getBoundingClientRect();
+    anchor?.link === link ? fragmentRect(link, anchor.fragment) : link.getBoundingClientRect();
 
   const isPointOverBubble = (point: PointerPoint): boolean => {
     const box = bubbleBox();
@@ -187,7 +185,7 @@ export function LinkPreview(props: LinkPreviewProps) {
       } else {
         setInstant(true);
         place(link, fragmentAt(link, pointerY));
-        void getComputedStyle(el).transform;
+        getComputedStyle(el).getPropertyValue("transform");
       }
       setInstant(immediate);
       setState("open");

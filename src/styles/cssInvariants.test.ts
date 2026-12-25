@@ -822,7 +822,7 @@ function targetsBareImg(selector: string): boolean {
     const subject = subjectCompound(sel);
     if (subject.length === 0) return false;
     const first = subject[0];
-    if (!first || first.type !== "tag" || first.value?.toLowerCase() !== "img") return false;
+    if (first?.type !== "tag" || first.value?.toLowerCase() !== "img") return false;
     return subject
       .slice(1)
       .every(

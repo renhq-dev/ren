@@ -197,7 +197,10 @@ export function createTimelinePresentation(deps: TimelinePresentationDeps) {
   };
 
   const showEmptyLoading = (threadId: string) => {
-    if (state.current?.error != null) return showLoadError(threadId);
+    if (state.current?.error != null) {
+      showLoadError(threadId);
+      return;
+    }
     batch(() => {
       showThread(threadId);
       deps.setReady(false);

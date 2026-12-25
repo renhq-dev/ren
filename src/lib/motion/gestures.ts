@@ -302,7 +302,7 @@ function bindAxisDrag({
       current.scrimEl.style.opacity = "";
       current.scrimEl.style.pointerEvents = "";
     }
-    void panelEl.offsetHeight;
+    panelEl.getBoundingClientRect();
     for (const el of current.layers) el.style.transition = "";
   };
 
@@ -405,10 +405,10 @@ function bindAxisDrag({
         ? completeDurationMs((restAt - applied) * released.direction, velocity / 1000)
         : snapBackDurationMs(applied - restAt);
     }
-    void panelEl.offsetHeight;
+    panelEl.getBoundingClientRect();
     delete panelEl.dataset.swiping;
     delete scrimEl?.dataset.swiping;
-    void panelEl.offsetHeight;
+    panelEl.getBoundingClientRect();
     if (!reduced) {
       setDuration(`${durationMs}ms`);
       afterRelease(durationMs, () => setDuration(""));
@@ -501,7 +501,7 @@ function bindAxisDrag({
     const top = target.scrollTop;
     const left = target.scrollLeft;
     const prev = scrollerState.get(target);
-    if (prev && prev.scrollTop === top && prev.scrollLeft !== left) {
+    if (prev?.scrollTop === top && prev.scrollLeft !== left) {
       prev.scrollLeft = left;
       return;
     }

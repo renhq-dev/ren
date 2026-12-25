@@ -140,7 +140,8 @@ export function prepareVisualDoc(
   if (!policy || doctypeEnd < 0) return null;
   const meta = `<meta http-equiv="Content-Security-Policy" content="${policy}">`;
   const prepared = `${html.slice(0, doctypeEnd)}${meta}${html.slice(doctypeEnd)}`;
-  const Parser = (globalThis as unknown as { DOMParser: HtmlParser }).DOMParser;
+  const Parser = (globalThis as { DOMParser?: HtmlParser }).DOMParser;
+  if (typeof Parser !== "function") return null;
   const safe = parsedVisualIsSafe(new Parser().parseFromString(prepared, "text/html"), policy);
   return safe ? { html: prepared, needle } : null;
 }

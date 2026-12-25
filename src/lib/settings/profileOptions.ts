@@ -88,7 +88,10 @@ export function createProfileOptions(input: {
     try {
       void client.providers.listControls({ provider: target, cwd }).then((res) => {
         if (stale) return;
-        if (res?.error) return fail(res.error);
+        if (res?.error) {
+          fail(res.error);
+          return;
+        }
         const mapped = mapOptions(res);
         const nextKeys = new Set(mapped.map((c) => c.key));
         const removed = previousKeys ? [...previousKeys].filter((k) => !nextKeys.has(k)) : [];

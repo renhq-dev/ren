@@ -17,7 +17,7 @@ const systemStore = (
   predictions: Partial<PromptPredictions> = {},
   extra: Record<string, unknown> = {},
 ) =>
-  fakeStore<object>({
+  fakeStore({
     togglePredictions,
     toggleTitles: () => {},
     autoPick: async (): Promise<AutoPick | null> => null,
@@ -39,7 +39,7 @@ const systemStore = (
     savingPredictions: () => false,
     ...extra,
   });
-const voiceStore = fakeStore<object>({
+const voiceStore = fakeStore({
   loaded: () => true,
   engineKnown: () => true,
   config: () => DEFAULT_VOICE_CONFIG_VIEW,

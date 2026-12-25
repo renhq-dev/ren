@@ -135,7 +135,7 @@ async function waitSandboxWebReady(
 }
 
 async function stopChild(child: ChildProcess | null | undefined): Promise<void> {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  if (child?.exitCode !== null || child.signalCode !== null) return;
   try {
     child.kill("SIGTERM");
   } catch {

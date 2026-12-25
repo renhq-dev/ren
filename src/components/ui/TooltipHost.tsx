@@ -222,7 +222,7 @@ export function TooltipHost() {
 
   const bubbleBox = (): ClipBox | null => {
     const el = untrack(panel);
-    if (!el || !el.isConnected) return null;
+    if (!el?.isConnected) return null;
     return el.getBoundingClientRect();
   };
 

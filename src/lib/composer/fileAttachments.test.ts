@@ -136,7 +136,10 @@ describe("fileAttachments", () => {
       onerror: (() => void) | null = null;
       readAsDataURL(blob: File) {
         void blob.text().then((text) => {
-          if (text === "unreadable") return this.onerror?.();
+          if (text === "unreadable") {
+            this.onerror?.();
+            return;
+          }
           this.result = `data:${blob.type};base64,${btoa(text)}`;
           this.onload?.();
         });

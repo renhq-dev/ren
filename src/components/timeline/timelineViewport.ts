@@ -293,7 +293,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
   const forwardWheel = (e: WheelEvent) => {
     if (!anchor || !options.ready()) return;
     const scrollEl = options.scrollEl();
-    if (!scrollEl || !scrollEl.isConnected) return;
+    if (!scrollEl?.isConnected) return;
     forwardWheelToScroller(e, {
       scrollEl,
       onWheel: anchor.wheel,

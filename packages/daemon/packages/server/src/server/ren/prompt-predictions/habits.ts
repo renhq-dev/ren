@@ -90,7 +90,7 @@ function isHabitPair(value: unknown): value is HabitPair {
 
 export async function readHabits(file: string): Promise<HabitPair[]> {
   try {
-    const parsed = JSON.parse(await readFile(file, "utf8")) as unknown;
+    const parsed: unknown = JSON.parse(await readFile(file, "utf8"));
     return Array.isArray(parsed) ? parsed.filter(isHabitPair).slice(-MAX_HABIT_PAIRS) : [];
   } catch {
     return [];

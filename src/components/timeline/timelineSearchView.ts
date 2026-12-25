@@ -37,7 +37,7 @@ export function measureTopOverlaysBottom(
   for (const el of scope.querySelectorAll<HTMLElement>(TOP_OVERLAY_SELECTOR)) {
     if (
       el === exclude ||
-      (exclude && exclude.contains(el)) ||
+      exclude?.contains(el) ||
       el.closest("[data-worktree-setup-inline], [data-offstage], [inert]")
     ) {
       continue;

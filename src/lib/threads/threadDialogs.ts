@@ -223,7 +223,7 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
         terminals.openDedicatedFailure("Couldn't find a directory to start sign-in.");
         return;
       }
-      const scope = (locs.home && locs.home.scope.cwd === targetCwd ? locs.home.scope : null) ??
+      const scope = (locs.home?.scope.cwd === targetCwd ? locs.home.scope : null) ??
         (locs.current?.scope.cwd === targetCwd ? locs.current.scope : null) ?? {
           locationId: null,
           cwd: targetCwd,

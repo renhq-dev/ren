@@ -54,7 +54,7 @@ export function toHostKey(
 ): HostKey {
   const cleanThread = threadId.trim();
   const cleanHostId = hostId?.trim() || null;
-  if (!cleanHostId || (primaryHostId && cleanHostId === primaryHostId.trim())) {
+  if (!cleanHostId || cleanHostId === primaryHostId?.trim()) {
     return brandHostKey(cleanThread);
   }
   return brandHostKey(`${cleanHostId}${HOST_KEY_SEPARATOR}${cleanThread}`);
@@ -127,7 +127,7 @@ export function scopeRemoteThread(
   primaryHostId?: HostIdInput | null,
 ): RenAgent {
   const cleanHostId = hostId?.trim() || null;
-  if (!cleanHostId || (primaryHostId && cleanHostId === primaryHostId.trim())) {
+  if (!cleanHostId || cleanHostId === primaryHostId?.trim()) {
     return thread;
   }
   const id = toHostKey(cleanHostId, thread.id, primaryHostId);
@@ -143,7 +143,7 @@ export function scopeRemoteLocation(
   primaryHostId?: HostIdInput | null,
 ): RenWorkspace {
   const cleanHostId = hostId?.trim() || null;
-  if (!cleanHostId || (primaryHostId && cleanHostId === primaryHostId.trim())) {
+  if (!cleanHostId || cleanHostId === primaryHostId?.trim()) {
     return location;
   }
   return {

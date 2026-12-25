@@ -451,7 +451,7 @@ export function selectSameWorktreeThreads(
   location: Pick<RenWorkspace, "id" | "workspaceKind"> | null,
   nodes: Iterable<SidebarNode>,
 ): SidebarNode[] {
-  if (!location || location.workspaceKind !== "worktree") return [];
+  if (location?.workspaceKind !== "worktree") return [];
   const siblings: SidebarNode[] = [];
   for (const node of nodes) {
     if (

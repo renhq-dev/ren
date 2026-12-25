@@ -610,7 +610,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
 
   const hostLabelFor = (hostId: HostIdInput | null): string => {
     const primary = primaryHost();
-    if (!hostId || (primary && hostId === primary.serverId)) {
+    if (!hostId || hostId === primary?.serverId) {
       return primary?.label?.trim() || PRIMARY_HOST_LABEL;
     }
     const peer = hostById().get(hostId);
@@ -619,7 +619,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
 
   const hostInfoFor = (hostId: HostIdInput | null): HostInfo | null => {
     const primary = primaryHost();
-    if (!hostId || (primary && hostId === primary.serverId)) {
+    if (!hostId || hostId === primary?.serverId) {
       return {
         hostId: primary?.serverId ?? "self",
         label: primary?.label?.trim() || PRIMARY_HOST_LABEL,

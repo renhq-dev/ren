@@ -1,5 +1,6 @@
 import type { HLJSApi, LanguageFn } from "highlight.js";
 import { createSignal, untrack } from "solid-js";
+import { isRecord, readRecord } from "../records";
 
 type TokenKind =
   | "comment"
@@ -201,13 +202,17 @@ function kindOf(node: ScopeNode, language: Language, parentScope?: string): Toke
   return KIND_BY_SCOPE.get(parts.slice(0, 2).join(".")) ?? KIND_BY_SCOPE.get(parts[0]) ?? null;
 }
 
+function isScopeNode(value: unknown): value is ScopeNode {
+  return isRecord(value) && Array.isArray(value.children);
+}
+
 function flatten(root: ScopeNode, language: Language): CodeToken[] {
   const tokens: CodeToken[] = [];
   const visit = (node: ScopeNode, parentScope?: string) => {
     const kind = kindOf(node, language, parentScope);
     for (const child of node.children) {
       if (typeof child !== "string") {
-        visit(child, node.scope);
+        if (isScopeNode(child)) visit(child, node.scope);
         continue;
       }
       const last = tokens.at(-1);
@@ -223,7 +228,8 @@ export function tokenize(language: Language | null, code: string): CodeToken[] {
   const plain: CodeToken[] = [{ kind: null, text: code }];
   if (!highlighter || !language || !untrack(loaded).has(language)) return plain;
   const result = highlighter.highlight(code, { language, ignoreIllegals: true });
-  const { rootNode } = result._emitter as unknown as { rootNode: ScopeNode };
-  const tokens = flatten(rootNode, language);
+  const emitter = readRecord(result._emitter);
+  if (!emitter || !isScopeNode(emitter.rootNode)) return plain;
+  const tokens = flatten(emitter.rootNode, language);
   return tokens.map((token) => token.text).join("") === code ? tokens : plain;
 }

@@ -212,13 +212,12 @@ export async function daemonStatus(layout: Layout, env: Env, home: string): Prom
   const result = await run([...layout.daemon, "daemon", "status", "--json", "--home", home], {
     env,
   });
-  const parsed = (() => {
-    try {
-      return JSON.parse(result.stdout) as unknown;
-    } catch {
-      return {};
-    }
-  })();
+  let parsed: unknown = {};
+  try {
+    parsed = JSON.parse(result.stdout);
+  } catch {
+    parsed = {};
+  }
   return {
     state: field(parsed, "localDaemon"),
     version: field(parsed, "daemonVersion"),

@@ -203,7 +203,10 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     });
     term.onData((typed) => {
       if (!isLive()) return;
-      if (created.isQueryReply()) return send({ type: "query_reply", data: typed });
+      if (created.isQueryReply()) {
+        send({ type: "query_reply", data: typed });
+        return;
+      }
       const controlled = keys.consumeCtrl(typed);
       ownership.input();
       send({ type: "input", data: controlled ? toControlInput(typed) : typed });

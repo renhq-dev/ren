@@ -136,7 +136,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
 
   const spec = createMemo(() => {
     const current = view();
-    if (!current || current.kind !== "notice") return null;
+    if (current?.kind !== "notice") return null;
     return sidebarUpdateSpec(current.notice, props.shell, {
       latestVersion: props.latestVersion,
       hostVersion: props.hostVersion,
@@ -194,7 +194,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
 
   const whatsNewModel = createMemo(() => {
     const current = view();
-    if (!current || current.kind !== "whats-new") return null;
+    if (current?.kind !== "whats-new") return null;
     const totalCount = countReleaseNoteItems(current.notes);
     return {
       version: current.notes.version,

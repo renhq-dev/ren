@@ -451,7 +451,7 @@ export function createBlockPatcher(
     for (let i = 0; i < blocks.length; i++) {
       const html = blocks[i];
       const existing = shown[i];
-      if (existing && existing.html === html) {
+      if (existing?.html === html) {
         parsed.push(null);
         next.push(existing);
       } else {

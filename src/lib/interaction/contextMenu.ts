@@ -105,6 +105,15 @@ interface NativeMenuEvent {
   composedPath?: readonly EventTarget[];
 }
 
+function hasMatches(value: EventTarget): value is EventTarget & Pick<ContextNode, "matches"> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "matches" in value &&
+    typeof value.matches === "function"
+  );
+}
+
 function keepsNativeMenu(
   target: Pick<ContextNode, "closest"> | null,
   composedPath?: readonly EventTarget[],
@@ -112,12 +121,7 @@ function keepsNativeMenu(
   if (target?.closest(KEEPS_NATIVE_MENU)) return true;
   if (!composedPath) return false;
   for (const node of composedPath) {
-    const candidate = node as unknown as Partial<ContextNode> | null;
-    if (
-      candidate &&
-      typeof candidate.matches === "function" &&
-      candidate.matches(KEEPS_NATIVE_MENU)
-    ) {
+    if (hasMatches(node) && node.matches(KEEPS_NATIVE_MENU)) {
       return true;
     }
   }

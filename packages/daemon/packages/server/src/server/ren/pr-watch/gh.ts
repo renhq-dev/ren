@@ -83,7 +83,10 @@ export const defaultRunner: GhRunner = (args, options = {}) =>
         env: { ...process.env, GH_PROMPT_DISABLED: "1", NO_COLOR: "1", GH_NO_UPDATE_NOTIFIER: "1" },
       },
       (error, stdout, stderr) => {
-        if (!error) return resolve(stdout);
+        if (!error) {
+          resolve(stdout);
+          return;
+        }
         const code = (error as NodeJS.ErrnoException).code;
         reject(classifyGhFailure(code, `${stderr || ""}\n${stdout || ""}`.trim() || error.message));
       },
@@ -102,7 +105,23 @@ reviewThreads(last:30){nodes{comments(last:10){nodes{databaseId author{login} bo
 type Json = Record<string, unknown>;
 
 function obj(value: unknown): Json {
-  return value && typeof value === "object" ? (value as Json) : {};
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Json) : {};
+}
+
+function parseJson(stdout: string): unknown {
+  try {
+    return JSON.parse(stdout);
+  } catch {
+    throw new GhError("transient", "GitHub returned an unreadable response.");
+  }
+}
+
+function parseJsonArray(stdout: string): Json[] {
+  const parsed = parseJson(stdout);
+  if (!Array.isArray(parsed)) {
+    throw new GhError("transient", "GitHub returned an unreadable response.");
+  }
+  return parsed.map(obj);
 }
 
 function str(value: unknown): string | null {
@@ -289,13 +308,7 @@ export async function fetchPr(
     ],
     { signal },
   );
-  let payload: unknown;
-  try {
-    payload = JSON.parse(stdout);
-  } catch {
-    throw new GhError("transient", "GitHub returned an unreadable response.");
-  }
-  return parsePrSnapshot(ref, payload);
+  return parsePrSnapshot(ref, parseJson(stdout));
 }
 
 export async function fetchWorkflowRuns(
@@ -322,7 +335,7 @@ export async function fetchWorkflowRuns(
     ],
     { signal },
   );
-  const rows = JSON.parse(stdout) as Json[];
+  const rows = parseJsonArray(stdout);
   return rows.map((row) => ({
     id: Number(row.databaseId),
     name: str(row.workflowName) ?? str(row.name) ?? workflow,
@@ -433,13 +446,7 @@ export async function fetchCommitTargets(
     ],
     { signal },
   );
-  let payload: unknown;
-  try {
-    payload = JSON.parse(stdout);
-  } catch {
-    throw new GhError("transient", "GitHub returned an unreadable response.");
-  }
-  return parseCommitTargets(payload);
+  return parseCommitTargets(parseJson(stdout));
 }
 
 export interface WorkflowInfo {
@@ -456,7 +463,7 @@ export async function listWorkflows(
     ["workflow", "list", "-R", repo, "--json", "name,path,state", "--limit", "1000"],
     { signal },
   );
-  const rows = JSON.parse(stdout) as Json[];
+  const rows = parseJsonArray(stdout);
   return rows
     .filter((row) => str(row.state) === null || str(row.state) === "active")
     .map((row) => ({ name: str(row.name) ?? "", path: str(row.path) ?? "" }))
@@ -470,7 +477,7 @@ export async function resolvePrNumber(
   signal?: AbortSignal,
 ): Promise<string> {
   const stdout = await run(["pr", "view", String(number), "--json", "url"], { cwd, signal });
-  const url = str(obj(JSON.parse(stdout)).url);
+  const url = str(obj(parseJson(stdout)).url);
   if (!url) throw new GhError("not_found", `Could not find pull request #${number} for ${cwd}.`);
   return url;
 }

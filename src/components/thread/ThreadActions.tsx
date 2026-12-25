@@ -216,7 +216,10 @@ export function ThreadActions(props: ThreadActionsProps) {
     view,
     onConfirm: (action) => {
       if (action === "archive") {
-        if (!props.isCreating) return void runPower("archive");
+        if (!props.isCreating) {
+          void runPower("archive");
+          return;
+        }
         props.actions.dismissFailed(props.thread.id);
         props.onClose();
         return;

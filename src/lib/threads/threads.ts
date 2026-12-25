@@ -92,6 +92,8 @@ export function statusRank(kind: ThreadStatusKind): number {
       return 3;
     case "idle":
       return 4;
+    default:
+      return kind satisfies never;
   }
 }
 

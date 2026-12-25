@@ -93,7 +93,7 @@ export function canTakeFocus(
     return !style || !view || isVisibleInTree(el, view);
   }
   return Boolean(
-    view && style && style.position === "fixed" && el.isConnected && isVisibleInTree(el, view),
+    view && style?.position === "fixed" && el.isConnected && isVisibleInTree(el, view),
   );
 }
 
@@ -379,7 +379,7 @@ export function bindOverlay(layer: OverlayLayer): void {
 }
 
 export function escapeStepsBack(reason: OverlayCloseReason, step: (() => boolean) | null): boolean {
-  return reason === "escape" && step !== null && step();
+  return reason === "escape" && step?.() === true;
 }
 
 export const isModalOpen = registry.hasModal;

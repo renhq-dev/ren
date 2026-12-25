@@ -54,6 +54,8 @@ import {
 } from "../../lib/platform/viewport";
 import styles from "./Overlay.module.css";
 
+const flushReflow = (_value: number) => {};
+
 const PRESSABLE =
   'button:not(:disabled, [aria-disabled="true"]), a[href], [role="button"]:not([aria-disabled="true"])';
 
@@ -510,7 +512,9 @@ export function Popover<T>(props: PopoverProps<T>) {
     if (!el || !session.isOpen()) return;
     const anchor = toVirtualAnchor(local.anchor());
     if (anchor) bindPlacement(el, anchor, local.place);
-    if (!canAnimate(panel()) && untrack(() => local.motion) !== "none") void el.offsetHeight;
+    if (!canAnimate(panel()) && untrack(() => local.motion) !== "none") {
+      flushReflow(el.offsetHeight);
+    }
     setPlaced(true);
   });
 
@@ -533,7 +537,7 @@ export function Popover<T>(props: PopoverProps<T>) {
     }
     const target = open ? 1 : 0;
     const prev = popoverMotion.current();
-    if (prev && prev.target()[0] === target) return;
+    if (prev?.target()[0] === target) return;
     if (!prev && !open && (!untrack(presence.exiting) || !hasEntered)) {
       if (untrack(presence.exiting)) presence.finishExit();
       return;

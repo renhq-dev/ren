@@ -374,8 +374,14 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
   const close = (reason?: OverlayCloseReason) => {
     const step = reason === "escape" ? locationEscapeStep(!inList(), query().length > 0) : "close";
-    if (step === "back") return flow.back();
-    if (step === "close") return setOpen(false);
+    if (step === "back") {
+      flow.back();
+      return;
+    }
+    if (step === "close") {
+      setOpen(false);
+      return;
+    }
     changeQuery("");
     listFocus()?.focus({ preventScroll: true });
   };
@@ -659,10 +665,12 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
       <Popover
         when={surface() === "popover"}
-        anchor={() => {
-          void props.bottomInset;
-          return triggerEl;
-        }}
+        anchor={() =>
+          on(
+            () => props.bottomInset,
+            () => triggerEl,
+          )(undefined)
+        }
         place={placeTargetPicker}
         portal
         byKeyboard={openedByKeyboard()}

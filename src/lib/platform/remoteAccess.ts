@@ -173,7 +173,7 @@ export function describeTailscale(input: {
     exposure: "none" as const,
   };
   const status = parseJson(input.status);
-  if (!status || status.BackendState !== "Running") {
+  if (status?.BackendState !== "Running") {
     return { ...base, state: "stopped", signedOut: status?.BackendState === "NeedsLogin" };
   }
   const serve = parseServeConfig(input.serve);

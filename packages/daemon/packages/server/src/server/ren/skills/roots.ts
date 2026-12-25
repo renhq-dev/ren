@@ -13,17 +13,24 @@ interface HarnessEnv {
   env: Readonly<Record<string, string | undefined>>;
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
 async function antigravityDirs(home: string): Promise<string[]> {
   const configDir = join(home, ".gemini", "config");
   const raw = await readFile(join(configDir, "skills.json"), "utf8").catch(() => "{}");
-  let entries: unknown;
+  let parsed: unknown;
   try {
-    entries = (JSON.parse(raw) as { entries?: unknown } | null)?.entries;
+    parsed = JSON.parse(raw);
   } catch {
-    entries = [];
+    parsed = null;
   }
+  const entries = asRecord(parsed)?.entries;
   const registered = (Array.isArray(entries) ? entries : []).flatMap((entry) => {
-    const path = (entry as { path?: unknown } | null)?.path;
+    const path = asRecord(entry)?.path;
     return typeof path === "string" && path ? [resolve(configDir, path)] : [];
   });
   return [join(configDir, "skills"), ...registered];

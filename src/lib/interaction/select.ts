@@ -66,7 +66,7 @@ export function selectSections<O extends SelectOption>(
   options.forEach((option, index) => {
     const group = (option.group && byId.get(option.group)) || null;
     const last = sections.at(-1);
-    if (last && last.group === group) last.items.push({ option, index });
+    if (last?.group === group) last.items.push({ option, index });
     else sections.push({ group, items: [{ option, index }] });
   });
   return sections;

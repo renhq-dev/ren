@@ -109,7 +109,7 @@ export function trackSubagentStreamingKey(
 ): SubagentStreamState {
   if (status !== "running") return INITIAL_SUBAGENT_STREAM;
   const last = items.at(-1);
-  if (!last || last.type !== "assistant_message") return INITIAL_SUBAGENT_STREAM;
+  if (last?.type !== "assistant_message") return INITIAL_SUBAGENT_STREAM;
   const text = last.text ?? "";
   if (prev.key !== last.key) return { key: last.key, text, streaming: false };
   return { key: last.key, text, streaming: prev.streaming || text.length > prev.text.length };
@@ -199,7 +199,10 @@ export function createSubagentTimelineLoader(options: {
   const loadChanges = async () => {
     const page = await options.fetchPage({ direction: "after", cursor: { epoch, seq: maxSeq } });
     if (disposed) return;
-    if (page.reset || page.epoch !== epoch) return loadTail();
+    if (page.reset || page.epoch !== epoch) {
+      await loadTail();
+      return;
+    }
     const { items } = mapRawPageEntries(toRawPage(page).entries, epoch);
     const loadedFrom = olderCursor?.seq ?? 0;
     const visible = items.filter((item) => (item.seqStart ?? 0) >= loadedFrom);
@@ -231,7 +234,10 @@ export function createSubagentTimelineLoader(options: {
   const applyPendingRows = async () => {
     const rows = pendingRows;
     pendingRows = [];
-    if (!state.loaded) return scheduleRefresh();
+    if (!state.loaded) {
+      scheduleRefresh();
+      return;
+    }
     const loadedFrom = olderCursor?.seq ?? 0;
     let items = state.items;
     let appliedSeq = maxSeq;
@@ -268,7 +274,10 @@ export function createSubagentTimelineLoader(options: {
       shouldContinue: () => !disposed,
     });
     if (disposed) return;
-    if (page.reset || page.staleCursor) return loadTail();
+    if (page.reset || page.staleCursor) {
+      await loadTail();
+      return;
+    }
     const nextItems = mergeSubagentItems(state.items, page.items);
     await options.prepare?.(nextItems);
     if (disposed) return;

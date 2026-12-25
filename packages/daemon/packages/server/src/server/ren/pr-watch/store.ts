@@ -16,6 +16,27 @@ export function emptyState(): WatchStateFile {
   return { version: 1, watches: [] };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isWatchRecord(value: unknown): value is Watch {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === "string" &&
+    typeof value.agentId === "string" &&
+    Array.isArray(value.prs) &&
+    Array.isArray(value.wakeOn) &&
+    Array.isArray(value.ignore) &&
+    typeof value.startedAt === "string" &&
+    (value.status === "active" || value.status === "ended") &&
+    typeof value.seq === "number" &&
+    isRecord(value.cursors) &&
+    isRecord(value.statuses) &&
+    Array.isArray(value.wakes)
+  );
+}
+
 export async function loadState(file: string): Promise<WatchStateFile> {
   let raw: string;
   try {
@@ -24,11 +45,13 @@ export async function loadState(file: string): Promise<WatchStateFile> {
     return emptyState();
   }
   try {
-    const parsed = JSON.parse(raw) as Partial<WatchStateFile>;
-    if (parsed?.version !== 1 || !Array.isArray(parsed.watches)) return emptyState();
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.watches)) {
+      return emptyState();
+    }
     return {
       version: 1,
-      watches: parsed.watches.filter((watch): watch is Watch => typeof watch?.id === "string"),
+      watches: parsed.watches.filter(isWatchRecord),
     };
   } catch {
     return emptyState();

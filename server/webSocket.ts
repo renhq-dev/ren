@@ -146,17 +146,36 @@ export function acceptWebSocket(
   };
 
   const deliver = (opcode: number, payload: Buffer) => {
-    if (opcode === OP_PING) return write(OP_PONG, payload);
+    if (opcode === OP_PING) {
+      write(OP_PONG, payload);
+      return;
+    }
     if (opcode === OP_PONG) return;
     if (opcode === OP_CLOSE) {
-      if (payload.length === 0) return close(WS_NORMAL);
-      if (payload.length === 1) return close(WS_PROTOCOL_ERROR);
+      if (payload.length === 0) {
+        close(WS_NORMAL);
+        return;
+      }
+      if (payload.length === 1) {
+        close(WS_PROTOCOL_ERROR);
+        return;
+      }
       const code = payload.readUInt16BE(0);
-      if (!validCloseCode(code)) return close(WS_PROTOCOL_ERROR);
-      if (!validUtf8(payload.subarray(2))) return close(WS_INVALID_DATA);
-      return close(code);
+      if (!validCloseCode(code)) {
+        close(WS_PROTOCOL_ERROR);
+        return;
+      }
+      if (!validUtf8(payload.subarray(2))) {
+        close(WS_INVALID_DATA);
+        return;
+      }
+      close(code);
+      return;
     }
-    if (opcode === OP_TEXT && !validUtf8(payload)) return close(WS_INVALID_DATA);
+    if (opcode === OP_TEXT && !validUtf8(payload)) {
+      close(WS_INVALID_DATA);
+      return;
+    }
     handlers.onMessage(payload, opcode === OP_BINARY);
   };
 
@@ -171,7 +190,10 @@ export function acceptWebSocket(
       const masked = (second & 0x80) !== 0;
       let length = second & 0x7f;
       let offset = 2;
-      if (!masked || (first & 0x70) !== 0) return close(WS_PROTOCOL_ERROR);
+      if (!masked || (first & 0x70) !== 0) {
+        close(WS_PROTOCOL_ERROR);
+        return;
+      }
       if (length === 126) {
         if (buffered.length < 4) return;
         length = buffered.readUInt16BE(2);
@@ -179,14 +201,26 @@ export function acceptWebSocket(
       } else if (length === 127) {
         if (buffered.length < 10) return;
         const big = buffered.readBigUInt64BE(2);
-        if (big > BigInt(maxMessageBytes)) return close(WS_TOO_LARGE);
+        if (big > BigInt(maxMessageBytes)) {
+          close(WS_TOO_LARGE);
+          return;
+        }
         length = Number(big);
         offset = 10;
       }
       const control = opcode >= OP_CLOSE;
-      if (opcode > OP_PONG) return close(WS_PROTOCOL_ERROR);
-      if (control && (!fin || length > MAX_CONTROL_PAYLOAD)) return close(WS_PROTOCOL_ERROR);
-      if (!control && fragmentBytes + length > maxMessageBytes) return close(WS_TOO_LARGE);
+      if (opcode > OP_PONG) {
+        close(WS_PROTOCOL_ERROR);
+        return;
+      }
+      if (control && (!fin || length > MAX_CONTROL_PAYLOAD)) {
+        close(WS_PROTOCOL_ERROR);
+        return;
+      }
+      if (!control && fragmentBytes + length > maxMessageBytes) {
+        close(WS_TOO_LARGE);
+        return;
+      }
       if (buffered.length < offset + 4 + length) return;
       const mask = buffered.subarray(offset, offset + 4);
       const payload = Buffer.from(buffered.subarray(offset + 4, offset + 4 + length));
@@ -200,14 +234,24 @@ export function acceptWebSocket(
         continue;
       }
       if (opcode === OP_CONTINUATION) {
-        if (fragments.length === 0) return close(WS_PROTOCOL_ERROR);
+        if (fragments.length === 0) {
+          close(WS_PROTOCOL_ERROR);
+          return;
+        }
       } else if (opcode === OP_TEXT || opcode === OP_BINARY) {
-        if (fragments.length > 0) return close(WS_PROTOCOL_ERROR);
+        if (fragments.length > 0) {
+          close(WS_PROTOCOL_ERROR);
+          return;
+        }
         fragmentBinary = opcode === OP_BINARY;
       } else {
-        return close(WS_PROTOCOL_ERROR);
+        close(WS_PROTOCOL_ERROR);
+        return;
       }
-      if (fragments.length >= MAX_FRAGMENTS) return close(WS_TOO_LARGE);
+      if (fragments.length >= MAX_FRAGMENTS) {
+        close(WS_TOO_LARGE);
+        return;
+      }
       fragments.push(payload);
       fragmentBytes += payload.length;
       if (!fin) continue;

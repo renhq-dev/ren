@@ -114,12 +114,7 @@ function parseSectionBody(body: string): { intro: string | null; groups: Changel
 
     const indent = leadingIndent(rawLine);
     const item = LIST_ITEM_RE.exec(rawLine);
-    if (
-      item &&
-      item[1] !== undefined &&
-      item[2] !== undefined &&
-      (!inListItem || indent < itemIndent)
-    ) {
+    if (item?.[1] !== undefined && item[2] !== undefined && (!inListItem || indent < itemIndent)) {
       currentGroup.items.push(item[2].trim());
       inListItem = true;
       sawBlankInItem = false;
@@ -356,7 +351,7 @@ function stripTrailingColon(nodes: readonly ChangelogInlineNode[]): {
   const copy = nodes.map((node) => ({ ...node }));
   for (let i = copy.length - 1; i >= 0; i--) {
     const node = copy[i];
-    if (!node || node.kind !== "text") return { nodes: copy, stripped: false };
+    if (node?.kind !== "text") return { nodes: copy, stripped: false };
     if (/:\s*$/.test(node.text)) {
       const trimmed = node.text.replace(/:\s*$/, "").trimEnd();
       if (trimmed) {
@@ -380,7 +375,7 @@ function trimLeadingNodes(
   let strippedColon = false;
   while (copy.length > 0) {
     const first = copy[0];
-    if (!first || first.kind !== "text") break;
+    if (first?.kind !== "text") break;
     let text = first.text;
     if (stripColon && !strippedColon) {
       const match = /^\s*:\s*/.exec(text);
@@ -407,7 +402,7 @@ function trimLeadingNodes(
 
 function capitalizeLeadingProse(nodes: ChangelogInlineNode[]): ChangelogInlineNode[] {
   const first = nodes[0];
-  if (!first || first.kind !== "text") return nodes;
+  if (first?.kind !== "text") return nodes;
   if (!/^[a-z]+(?:$|\s|[,.;:!?])/.test(first.text)) return nodes;
   return [
     { kind: "text", text: first.text.charAt(0).toUpperCase() + first.text.slice(1) },

@@ -78,7 +78,7 @@ const speechModel = (id: string, patch: Partial<SpeechModel> = {}): SpeechModel 
   status: "not_installed",
   ...patch,
 });
-const systemStore = fakeStore<SystemStore>({
+const systemStore = fakeStore({
   models,
   pendingModels: () => new Set<string>(),
   pendingDictation: () => null,
@@ -86,7 +86,7 @@ const systemStore = fakeStore<SystemStore>({
   loadError: () => null,
   dictation: () => (hostFlag() === null ? null : { enabled: hostFlag()! }),
   setDictationEnabled,
-});
+}) as unknown as SystemStore;
 vi.mock("../../lib/voice/voiceConfigStore", async (load) => ({
   ...(await load<object>()),
   getVoiceConfigStore: () => voice,

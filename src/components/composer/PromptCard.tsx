@@ -463,10 +463,8 @@ export function PromptCard(props: PromptCardProps) {
       prevExiting = nextExiting;
       if (!replaced && !startedExit) return;
       const card = cardEl;
-      const directOwned = Boolean(card && card.contains(document.activeElement));
-      const pendingOwned = Boolean(
-        pendingFocusOwner && pendingFocusOwner.requestId === previousId && isFocusLost(card),
-      );
+      const directOwned = Boolean(card?.contains(document.activeElement));
+      const pendingOwned = pendingFocusOwner?.requestId === previousId && isFocusLost(card);
       if (!directOwned && !pendingOwned) return;
       const scope =
         pendingFocusOwner?.scope ??

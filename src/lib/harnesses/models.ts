@@ -172,7 +172,7 @@ export function formatHarnessLabel(
     if (account.toLowerCase().startsWith(parentLabel.toLowerCase())) return account;
     return `${parentLabel} (${account})`;
   }
-  if (fallback && fallback.trim()) return fallback.trim();
+  if (fallback?.trim()) return fallback.trim();
   return harnessId ? harnessId.charAt(0).toUpperCase() + harnessId.slice(1) : "Harness";
 }
 

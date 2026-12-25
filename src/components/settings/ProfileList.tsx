@@ -97,7 +97,7 @@ export function ProfileList(props: ProfileListProps) {
   });
   const dragSourcePhase = (id: string): "dragging" | "settling" | undefined => {
     const active = activeDrag();
-    return active && active.id === id ? active.phase : undefined;
+    return active?.id === id ? active.phase : undefined;
   };
   const dragGhost = createMemo(() => {
     const active = activeDrag();

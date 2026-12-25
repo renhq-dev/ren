@@ -4,6 +4,7 @@ import {
   createSignal,
   createUniqueId,
   Match,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -156,10 +157,14 @@ export function PairServerView(props: PairServerViewProps) {
   const slow = createDelayedPending(() => props.busy);
   let errorEl: HTMLParagraphElement | undefined;
   const [errorOverflows, setErrorOverflows] = createSignal(false);
-  createEffect(() => {
-    void props.error;
-    setErrorOverflows(errorEl !== undefined && errorEl.scrollHeight > errorEl.clientHeight + 1);
-  });
+  createEffect(
+    on(
+      () => props.error,
+      () => {
+        setErrorOverflows(errorEl !== undefined && errorEl.scrollHeight > errorEl.clientHeight + 1);
+      },
+    ),
+  );
   return (
     <EditorialSplitCard
       as={props.as ?? "h1"}

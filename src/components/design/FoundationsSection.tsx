@@ -300,7 +300,7 @@ function MotionChip(props: { ease: string; dur: string; use: string; value: stri
       return;
     }
     dot.dataset.run = "false";
-    void dot.offsetWidth;
+    dot.getBoundingClientRect();
     dot.dataset.run = "true";
   };
   return (

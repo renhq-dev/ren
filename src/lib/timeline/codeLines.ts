@@ -87,14 +87,8 @@ export function computeCodeLines(
   language: Language | null,
   code: string,
 ): CodeLinesState {
-  if (prev && prev.language === language && prev.code === code) return prev;
-  if (
-    language === null &&
-    prev &&
-    prev.language === null &&
-    prev.code &&
-    code.startsWith(prev.code)
-  ) {
+  if (prev?.language === language && prev.code === code) return prev;
+  if (language === null && prev?.language === null && prev.code && code.startsWith(prev.code)) {
     const lastNewline = prev.code.lastIndexOf("\n");
     if (lastNewline !== -1) {
       const completeCount = countCodeLines(prev.code.slice(0, lastNewline + 1));

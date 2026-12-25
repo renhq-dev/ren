@@ -233,7 +233,7 @@ export function mergeSentMessage(
 export function parseSavedDrafts(raw: string | null): Record<string, string> {
   if (!raw) return {};
   try {
-    const parsed = JSON.parse(raw) as unknown;
+    const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) return {};
     const out: Record<string, string> = {};
     let count = 0;

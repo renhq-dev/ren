@@ -7,6 +7,7 @@ import { childNodes, isNode, walk, type AstNode } from "../ast";
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const SRC = path.join(ROOT, "src");
 const SERVER = path.join(ROOT, "server");
+const DAEMON_PACKAGES = path.join(ROOT, "packages/daemon/packages");
 const RAW_QUERY = new RegExp("\\?" + "raw\\b");
 const FS_SCAN_CALL = /\b(?:readFileSync|readdirSync)\b/;
 const DIRECT_LOCAL_STORAGE = /\blocalStorage\b/;
@@ -205,6 +206,23 @@ function listDirTs(dir: string, prefix: string): string[] {
 }
 
 const isTest = (file: string) => /\.test\.tsx?$/.test(file);
+const isFixture = (file: string) => /\.fixtures\.tsx?$/.test(file);
+
+function listDaemonRenTs(): string[] {
+  if (!existsSync(DAEMON_PACKAGES)) return [];
+  const files: string[] = [];
+  for (const pkg of readdirSync(DAEMON_PACKAGES, { withFileTypes: true })) {
+    if (!pkg.isDirectory()) continue;
+    const srcDir = path.join(DAEMON_PACKAGES, pkg.name, "src");
+    if (!existsSync(srcDir)) continue;
+    for (const file of listDirTs(srcDir, `packages/daemon/packages/${pkg.name}/src`)) {
+      if (!/(?:^|\/)ren\//.test(file)) continue;
+      if (isTest(file) || isFixture(file) || /(?:^|\/)testkit\.ts$/.test(file)) continue;
+      files.push(file);
+    }
+  }
+  return files.sort();
+}
 
 function parseModule(file: string, code: string) {
   const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
@@ -344,6 +362,108 @@ function findGlobalCalls(files: ReadonlyMap<string, string>, target: string): st
   return offenders;
 }
 
+function memberPropertyName(node: AstNode): string | null {
+  if (node.type !== "MemberExpression" || !isNode(node.property)) return null;
+  if (
+    !node.computed &&
+    node.property.type === "Identifier" &&
+    typeof node.property.name === "string"
+  ) {
+    return node.property.name;
+  }
+  if (
+    node.computed &&
+    node.property.type === "Literal" &&
+    typeof node.property.value === "string"
+  ) {
+    return node.property.value;
+  }
+  return null;
+}
+
+function isJsonObject(node: AstNode): boolean {
+  const target = unwrapParen(node);
+  if (target.type === "Identifier" && target.name === "JSON") return true;
+  if (target.type !== "MemberExpression" || !isNode(target.object)) return false;
+  const receiver = unwrapParen(target.object);
+  return (
+    receiver.type === "Identifier" &&
+    typeof receiver.name === "string" &&
+    GLOBAL_RECEIVERS.has(receiver.name) &&
+    memberPropertyName(target) === "JSON"
+  );
+}
+
+function isJsonParseCall(node: AstNode): boolean {
+  if (node.type !== "CallExpression" || !isNode(node.callee)) return false;
+  const callee = unwrapParen(node.callee);
+  return (
+    callee.type === "MemberExpression" &&
+    isNode(callee.object) &&
+    memberPropertyName(callee) === "parse" &&
+    isJsonObject(callee.object)
+  );
+}
+
+function findJsonParseCasts(files: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of files) {
+    if (!code.includes("JSON") || !code.includes("parse")) continue;
+    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+    walk(result.program as unknown as AstNode, (node) => {
+      if (
+        (node.type === "TSAsExpression" || node.type === "TSTypeAssertion") &&
+        isNode(node.expression) &&
+        isJsonParseCall(unwrapParen(node.expression))
+      ) {
+        offenders.push(`${file}:${lineAt(code, node.start)}`);
+      }
+    });
+  }
+  return offenders;
+}
+
+function unwrapTypeParen(node: AstNode): AstNode {
+  let current = node;
+  while (current.type === "TSParenthesizedType" && isNode(current.typeAnnotation)) {
+    current = current.typeAnnotation;
+  }
+  return current;
+}
+
+function findDoubleCasts(
+  files: ReadonlyMap<string, string>,
+  allowlist: Readonly<Record<string, number>> = {},
+): { offenders: string[]; stale: string[] } {
+  const offenders: string[] = [];
+  const counts = new Map<string, number>();
+  for (const [file, code] of files) {
+    if (!code.includes("unknown")) continue;
+    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+    let fileCount = 0;
+    const limit = allowlist[file] ?? 0;
+    walk(result.program as unknown as AstNode, (node) => {
+      if (node.type !== "TSAsExpression" || !isNode(node.expression)) return;
+      const inner = unwrapParen(node.expression);
+      if (
+        inner.type === "TSAsExpression" &&
+        isNode(inner.typeAnnotation) &&
+        unwrapTypeParen(inner.typeAnnotation).type === "TSUnknownKeyword"
+      ) {
+        fileCount++;
+        if (fileCount > limit) offenders.push(`${file}:${lineAt(code, node.start)}`);
+      }
+    });
+    if (fileCount > 0) counts.set(file, fileCount);
+  }
+  const stale = Object.entries(allowlist)
+    .filter(([file, expected]) => (counts.get(file) ?? 0) !== expected)
+    .map(([file, expected]) => `${file}: listed ${expected}, found ${counts.get(file) ?? 0}`);
+  return { offenders, stale };
+}
+
 function walkWithAncestors(
   node: AstNode,
   visit: (node: AstNode, ancestors: readonly AstNode[]) => void,
@@ -362,12 +482,7 @@ function isAllowedIsComposingSite(
   if (kind === "input-handler") {
     for (let i = ancestors.length - 1; i >= 0; i--) {
       const anc = ancestors[i];
-      if (
-        !anc ||
-        anc.type !== "JSXAttribute" ||
-        !isNode(anc.name) ||
-        anc.name.type !== "JSXIdentifier"
-      ) {
+      if (anc?.type !== "JSXAttribute" || !isNode(anc.name) || anc.name.type !== "JSXIdentifier") {
         continue;
       }
       return anc.name.name === "onBeforeInput" || anc.name.name === "onInput";
@@ -376,7 +491,7 @@ function isAllowedIsComposingSite(
   }
   for (let i = ancestors.length - 1; i >= 0; i--) {
     const anc = ancestors[i];
-    if (!anc || anc.type !== "CallExpression" || !isNode(anc.callee)) continue;
+    if (anc?.type !== "CallExpression" || !isNode(anc.callee)) continue;
     if (
       anc.callee.type !== "Identifier" ||
       (anc.callee.name !== "isImeKeyEvent" && anc.callee.name !== "isImeComposing")
@@ -604,11 +719,15 @@ describe("repoContracts", () => {
       !file.startsWith("src/styles/cssInvariants/"),
   );
   const shippedServer = serverFiles.filter((file) => !isTest(file));
+  const shippedDaemonRen = listDaemonRenTs();
   const sources = new Map(
     [...shippedSrc, ...shippedServer].map((file) => [
       file,
       readFileSync(path.join(ROOT, file), "utf8"),
     ]),
+  );
+  const daemonRenSources = new Map(
+    shippedDaemonRen.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
   );
   const specs = new Map(
     [...sources].map(([file, code]) => [file, collectModuleSpecifiers(file, code)]),
@@ -737,7 +856,7 @@ describe("repoContracts", () => {
     for (const file of shippedSrc.filter((entry) => entry.startsWith("src/lib/"))) {
       for (const spec of specs.get(file)!.runtimeImports) {
         const target = resolveRelative(file, spec);
-        if (!target || !target.startsWith("src/components/")) continue;
+        if (!target?.startsWith("src/components/")) continue;
         runtimeComponentImporters.add(file);
         if (!LIB_COMPONENT_RUNTIME_ALLOWLIST.has(file)) offenders.push(`${file} -> ${target}`);
       }
@@ -1155,6 +1274,77 @@ describe("repoContracts", () => {
       "src/components/feature/DupFocus.tsx:3 function canTakeFocus",
       "src/components/feature/DupFocus.tsx:4 const isFocusableControl",
     ]);
+  });
+
+  it("bans unchecked JSON.parse(...) as casts in shipped src/, server/, and daemon ren/ files", () => {
+    const shippedAll = new Map([...sources, ...daemonRenSources]);
+    expect(
+      findJsonParseCasts(shippedAll),
+      "Assign JSON.parse(...) to `unknown` (e.g. `const parsed: unknown = JSON.parse(...)`) and narrow with `isRecord` / `readRecord` or type guards instead of casting `JSON.parse(...) as T`",
+    ).toEqual([]);
+    expect(
+      findJsonParseCasts(
+        new Map([
+          [
+            "src/lib/badParse.ts",
+            `
+              export const a = JSON.parse("{}") as { id: string };
+              export const b = (globalThis.JSON.parse("{}") as { id?: unknown }).id;
+              export const c = JSON["parse"]("{}") as unknown;
+              const ok: unknown = JSON.parse("{}");
+              export { ok };
+            `,
+          ],
+        ]),
+      ),
+      "JSON.parse cast detector in repoContracts.test.ts must catch `JSON.parse(...) as` casts while allowing `const parsed: unknown = JSON.parse(...)`",
+    ).toEqual(["src/lib/badParse.ts:2", "src/lib/badParse.ts:3", "src/lib/badParse.ts:4"]);
+  });
+
+  it("bans `as unknown as` double casts in shipped non-fixture src/, server/, and daemon ren/ files", () => {
+    const runtimeFiles = new Map(
+      [...sources, ...daemonRenSources].filter(
+        ([file]) => !isFixture(file) && !file.startsWith("src/components/design/"),
+      ),
+    );
+    const result = findDoubleCasts(runtimeFiles);
+    expect(
+      result.offenders,
+      "Replace `as unknown as` double casts in shipped runtime code with proper typing, `readRecord`/`isRecord`, or a runtime type guard",
+    ).toEqual([]);
+    expect(
+      result.stale,
+      "Prune stale allowlist entries from the double-cast contract in src/test/contracts/repoContracts.test.ts",
+    ).toEqual([]);
+    expect(
+      findDoubleCasts(
+        new Map([
+          [
+            "src/lib/badCast.ts",
+            `
+              export const a = (1 as unknown) as string;
+              export const b = 2 as unknown as number;
+              export const ok = 3 as number;
+            `,
+          ],
+          [
+            "src/lib/allowedCast.ts",
+            `
+              export const a = 1 as unknown as string;
+              export const b = 2 as unknown as string;
+            `,
+          ],
+        ]),
+        { "src/lib/allowedCast.ts": 1, "src/lib/staleCast.ts": 1 },
+      ),
+      "Double-cast detector in repoContracts.test.ts must catch `as unknown as` casts, enforce exact allowlist counts, and flag stale entries",
+    ).toEqual({
+      offenders: ["src/lib/badCast.ts:2", "src/lib/badCast.ts:3", "src/lib/allowedCast.ts:3"],
+      stale: [
+        "src/lib/allowedCast.ts: listed 1, found 2",
+        "src/lib/staleCast.ts: listed 1, found 0",
+      ],
+    });
   });
 
   it("keeps release version strings synced with package.json across native and Homebrew manifests", () => {

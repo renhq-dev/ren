@@ -154,8 +154,10 @@ function show(state, [name]) {
   section("Applied by take:", of("copied"));
   section("Not applied by take, because ren has its own version or none:", of("by hand"));
   section(`Left out. To read these: git show ${short(row.sha)} -- <path>`, of("removed"));
-  if (row.isMerge)
-    return void process.stdout.write(raw(["show", "--remerge-diff", "--format=", row.sha]));
+  if (row.isMerge) {
+    process.stdout.write(raw(["show", "--remerge-diff", "--format=", row.sha]));
+    return;
+  }
   const places = row.places.filter(({ kind }) => kind !== "removed");
   const [before, after] = [`${row.sha}^`, row.sha].map((rev) => paseoFiles(rev, places));
   const from = commit(before, "before");
@@ -174,7 +176,8 @@ function take(state, args) {
   const names = args.filter((arg) => arg !== "--checked");
   if (names.some(isTag)) {
     if (names.length > 1) throw new Error("Take a release on its own");
-    return takeRelease(state, names[0], args.includes("--checked"));
+    takeRelease(state, names[0], args.includes("--checked"));
+    return;
   }
   requireClean();
   const decisions = openLog();
@@ -633,10 +636,14 @@ function main(argv) {
     });
     if (values.offline) process.env.GIT_NO_LAZY_FETCH = "1";
     else fetchRecorded(state);
-    return check(state, { offline: values.offline });
+    check(state, { offline: values.offline });
+    return;
   }
   fetchRecorded(state);
-  if (command !== "record") return commands[command](state, rest);
+  if (command !== "record") {
+    commands[command](state, rest);
+    return;
+  }
   const { positionals, values } = parseArgs({
     args: rest,
     allowPositionals: true,

@@ -277,7 +277,7 @@ export function createTurnFooterHold() {
     const held = tail(blocks, turn);
     if (keptKey !== null) {
       const kept = blocks.find((b) => b.key === keptKey);
-      if (!kept || kept.kind !== "item" || !kept.isTurnEnd || kept.key !== held) keptKey = null;
+      if (kept?.kind !== "item" || !kept.isTurnEnd || kept.key !== held) keptKey = null;
     }
     return { held, reserved: keptKey };
   };
@@ -526,7 +526,7 @@ export function isStreamingAssistantProse(
   boundary?: TurnBoundary,
 ): boolean {
   const tail = trailingAssistantProse(items, boundary);
-  return tail !== null && tail.key === streamingKey;
+  return tail?.key === streamingKey;
 }
 
 export function deriveWorkingStatus(

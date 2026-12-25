@@ -342,7 +342,7 @@ export function extractPredictionContext(
       messages.push({ role: "user", text: rawText, seqEnd });
     } else if (type === "assistant_message") {
       const prev = messages.at(-1);
-      if (prev && prev.role === "assistant" && !startsNewReply) {
+      if (prev?.role === "assistant" && !startsNewReply) {
         prev.text = `${prev.text}\n\n${rawText}`;
         prev.seqEnd = seqEnd;
       } else {
@@ -353,7 +353,7 @@ export function extractPredictionContext(
   }
 
   const last = messages.at(-1);
-  if (!last || last.role !== "assistant") return null;
+  if (last?.role !== "assistant") return null;
 
   const userMessages = messages.filter((m) => m.role === "user");
   const lastUserPrompt = userMessages.at(-1)?.text ?? null;

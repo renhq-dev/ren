@@ -66,22 +66,21 @@ export function scrubSecrets(
 }
 
 function upstreamError(body: string): { message: string; status?: string } {
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(body) as {
-      error?: { message?: unknown; status?: unknown } | string;
-      message?: unknown;
-    };
-    if (typeof parsed.error === "string") return { message: parsed.error };
-    if (parsed.error && typeof parsed.error === "object") {
-      const message = typeof parsed.error.message === "string" ? parsed.error.message : "";
-      return typeof parsed.error.status === "string"
-        ? { message, status: parsed.error.status }
-        : { message };
-    }
-    if (typeof parsed.message === "string") return { message: parsed.message };
+    parsed = JSON.parse(body);
   } catch {
     return { message: "" };
   }
+  if (!isRecord(parsed)) return { message: "" };
+  if (typeof parsed.error === "string") return { message: parsed.error };
+  if (isRecord(parsed.error)) {
+    const message = typeof parsed.error.message === "string" ? parsed.error.message : "";
+    return typeof parsed.error.status === "string"
+      ? { message, status: parsed.error.status }
+      : { message };
+  }
+  if (typeof parsed.message === "string") return { message: parsed.message };
   return { message: "" };
 }
 
@@ -127,8 +126,9 @@ async function readLimited(res: Response, max: number): Promise<string> {
 
 export function supportsLive(body: string): boolean {
   try {
-    const methods = (JSON.parse(body) as { supportedGenerationMethods?: unknown })
-      .supportedGenerationMethods;
+    const parsed: unknown = JSON.parse(body);
+    if (!isRecord(parsed)) return true;
+    const methods = parsed.supportedGenerationMethods;
     return !Array.isArray(methods) || methods.includes(LIVE_METHOD);
   } catch {
     return true;

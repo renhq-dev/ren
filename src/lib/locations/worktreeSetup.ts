@@ -94,10 +94,7 @@ export function describeWorktreeSetup(
     };
   }
   const failed = commands.find((c) => c.status === "failed");
-  const exitBadge =
-    failed && failed.exitCode !== null && failed.exitCode !== undefined
-      ? `Exit ${failed.exitCode}`
-      : "Failed";
+  const exitBadge = failed?.exitCode != null ? `Exit ${failed.exitCode}` : "Failed";
   return {
     ...base,
     title: "Worktree setup failed",

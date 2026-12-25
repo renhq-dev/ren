@@ -133,7 +133,7 @@ export function withImageRetryParam(src: string, attempt: number, origin?: strin
 export function stripImageRetryParam(src: string, origin?: string | null): string {
   if (!src) return src;
   const parsed = parseLocalImageUrl(src, origin);
-  if (!parsed || !parsed.url.searchParams.has(IMAGE_RETRY_PARAM)) return src;
+  if (!parsed?.url.searchParams.has(IMAGE_RETRY_PARAM)) return src;
   parsed.url.searchParams.delete(IMAGE_RETRY_PARAM);
   return parsed.relative
     ? `${parsed.url.pathname}${parsed.url.search}${parsed.url.hash}`
@@ -573,7 +573,7 @@ export function createImageLoad(input: CreateImageLoadInput) {
     img: HTMLImageElement | undefined,
     syncCached?: () => void,
   ) => {
-    if (!isCurrentMount(mountKey) || !img || !img.getAttribute("src")) return;
+    if (!isCurrentMount(mountKey) || !img?.getAttribute("src")) return;
     if (!img.complete) return;
     if (img.naturalWidth > 0) {
       syncCached?.();

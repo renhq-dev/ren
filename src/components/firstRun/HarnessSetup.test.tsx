@@ -45,14 +45,14 @@ const mount = (
   const refresh = vi.fn(async () => {});
   const onOpenHarness = vi.fn();
   const onReady = vi.fn();
-  const store = fakeStore<HarnessesStore>({
+  const store = fakeStore({
     harnesses,
     details: () => detail,
     switching: () => new Map(),
     setEnabled,
     refresh,
     ...fields,
-  });
+  }) as unknown as HarnessesStore;
   const root = document.createElement("div");
   document.body.append(root);
   const unmount = render(

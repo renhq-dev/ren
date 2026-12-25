@@ -27,6 +27,7 @@ import type { SkillEntry, SkillSource } from "../composer/skills";
 import type { UsageReportEntry } from "../usage/usageReconcile";
 import { normalizeFsPath } from "../locations/locationCatalog";
 import { observeWorktreeSetup, type WorktreeSetupSnapshot } from "../locations/worktreeSetup";
+import { isRecord, readRecord } from "../records";
 import type { ProjectsHost } from "./projects";
 import { subscribeWithRenewal } from "./subscriptionRenewal";
 
@@ -489,9 +490,10 @@ export function createRenDaemonClient({
         "status.usage_report_changed",
         (msg) => {
           if (msg.type !== "status") return;
-          const payload = msg.payload as unknown as Record<string, unknown>;
-          if (payload.status !== "usage_report_changed") return;
-          if (!payload.report || typeof payload.report !== "object") return;
+          const payload = readRecord(msg.payload);
+          if (payload?.status !== "usage_report_changed") return;
+          const report = readRecord(payload.report);
+          if (!report || typeof report.id !== "string" || !isRecord(report.report)) return;
           handler(payload.report as UsageReportEntry);
         },
         { onRestored },

@@ -405,7 +405,8 @@ export function createHarnessesStore(
     if (refreshDetails) pendingForceDetails = true;
     if (harnesses() === null && activeLoad) {
       queuedReload = true;
-      return activeLoad;
+      await activeLoad;
+      return;
     }
     const seq = ++listSeq;
     const current: { run?: Promise<void> } = {};

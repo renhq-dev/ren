@@ -279,7 +279,10 @@ export function createSchedulesStore(options: {
     loadError: () => (options.connState() === "error" ? "Not connected" : loadError()),
     clearActionError: () => setActionError(null),
     retry: () => {
-      if (options.connState() === "error") return options.reconnect();
+      if (options.connState() === "error") {
+        options.reconnect();
+        return;
+      }
       setLoadError(null);
       void refresh();
     },

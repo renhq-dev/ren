@@ -199,7 +199,7 @@ export function attachHoverGlide(
   };
 
   const isPressTarget = (target: EventTarget | null): boolean => {
-    if (!(target instanceof Element) || !marked || !marked.contains(target)) return false;
+    if (!(target instanceof Element) || !marked?.contains(target)) return false;
     if (marked.matches(PRESS_TARGET)) return true;
     const first = marked.firstElementChild;
     return first instanceof HTMLButtonElement && first.contains(target);
@@ -341,16 +341,28 @@ export function attachHoverGlide(
 
   function sync(layout: boolean) {
     if (phase === "idle" || !row || scrolling) return;
-    if (isSuspended()) return park();
+    if (isSuspended()) {
+      park();
+      return;
+    }
     const exiting = phase === "leaving" || phase === "fading";
     if (!exiting) {
-      if (cursor && !row.matches(cursor)) return yieldPlane();
-      if (!row.matches(rows)) return release();
+      if (cursor && !row.matches(cursor)) {
+        yieldPlane();
+        return;
+      }
+      if (!row.matches(rows)) {
+        release();
+        return;
+      }
     }
     if (layout) {
       mount();
       const next = measure(row);
-      if (!next) return park();
+      if (!next) {
+        park();
+        return;
+      }
       if (!samePose(pose, next)) snap(next);
     }
     if (exiting) return;

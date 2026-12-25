@@ -138,7 +138,7 @@ export function createComposerDock(options: ComposerDockOptions) {
 
   const flushHeight = () => {
     const el = outerEl();
-    if (!el || !el.isConnected) return;
+    if (!el?.isConnected) return;
     options.onHeightChange(options.measureHeight(el));
     options.onSettle();
   };

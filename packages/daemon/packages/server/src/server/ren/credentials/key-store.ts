@@ -71,14 +71,21 @@ export async function readStoredKey(harness: ApiKeyHarness): Promise<StoredKey> 
   return { key, mode: mode === "key" ? "key" : "subscription" };
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
 function upstreamMessage(body: string, apiKey: string): string {
-  let message: unknown;
+  let parsed: unknown;
   try {
-    const { error } = JSON.parse(body) as { error?: { message?: unknown } | string };
-    message = typeof error === "string" ? error : error?.message;
+    parsed = JSON.parse(body);
   } catch {
     return "";
   }
+  const error = asRecord(parsed)?.error;
+  const message = typeof error === "string" ? error : asRecord(error)?.message;
   if (typeof message !== "string") return "";
   const text = message.split(apiKey).join("…").replace(/\s+/g, " ").trim();
   return text.slice(0, MAX_ERROR_CHARS).replace(/[.\s]*$/, "");

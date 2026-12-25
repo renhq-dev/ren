@@ -5,6 +5,7 @@ import {
   fetchPr,
   fetchWorkflowRuns,
   GhError,
+  listWorkflows,
   parseCommitTargets,
   parsePrSnapshot,
 } from "./gh.js";
@@ -289,6 +290,12 @@ describe("gh calls", () => {
         headSha: "m1",
       },
     ]);
+    await expect(fetchWorkflowRuns(async () => "{}", "acme/app", "deploy", "m1")).rejects.toThrow(
+      "unreadable response",
+    );
+    await expect(listWorkflows(async () => "{bad", "acme/app")).rejects.toThrow(
+      "unreadable response",
+    );
   });
 
   it("classifies gh failures", () => {

@@ -1,4 +1,12 @@
-import { createEffect, createUniqueId, onCleanup, Show, type Accessor, type JSX } from "solid-js";
+import {
+  createEffect,
+  createUniqueId,
+  on,
+  onCleanup,
+  Show,
+  type Accessor,
+  type JSX,
+} from "solid-js";
 import { Keyed } from "../../lib/keyed";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { placeMentions } from "../../lib/interaction/placement";
@@ -40,13 +48,17 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
   let listEl: HTMLDivElement | undefined;
   let lastPointerPos: { x: number; y: number } | null = null;
 
-  createEffect(() => {
-    void props.query;
-    if (!props.open || props.selectionSource !== "keyboard") return;
-    listEl
-      ?.querySelector<HTMLElement>(`[data-index="${props.selectedIndex}"]`)
-      ?.scrollIntoView({ block: "nearest" });
-  });
+  createEffect(
+    on(
+      [() => props.query, () => props.open, () => props.selectionSource, () => props.selectedIndex],
+      ([, open, source, selectedIndex]) => {
+        if (!open || source !== "keyboard") return;
+        listEl
+          ?.querySelector<HTMLElement>(`[data-index="${selectedIndex}"]`)
+          ?.scrollIntoView({ block: "nearest" });
+      },
+    ),
+  );
 
   createEffect(() => {
     if (!props.open) lastPointerPos = null;

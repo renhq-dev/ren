@@ -109,7 +109,7 @@ function createChangesState(props: GitViewProps) {
   createComputed(
     on([path, diffLayoutMode, activeAncestors], ([nextPath, layout, ancestorsStr], prev) => {
       if (!nextPath || layout !== "tree" || !ancestorsStr) return;
-      if (prev && prev[0] === nextPath && prev[1] === layout && prev[2] === ancestorsStr) return;
+      if (prev?.[0] === nextPath && prev[1] === layout && prev[2] === ancestorsStr) return;
       collapse.expandMany(ancestorsStr.split("\0"));
     }),
   );

@@ -68,7 +68,7 @@ function createSkillSwitches(store: HostSkillsStore, view: () => HTMLElement | u
     onConfirm: (name) => {
       const pending = asking();
       if (!pending) return;
-      return press([name, ...pending.rest], pending.on, [name]);
+      void press([name, ...pending.rest], pending.on, [name]);
     },
     onCancel: focus,
   });

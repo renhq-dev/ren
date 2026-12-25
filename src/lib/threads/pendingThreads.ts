@@ -120,7 +120,21 @@ export function buildPendingThreadPreview(input: PendingThreadInput): {
     workspaceDirectory: input.rootPath,
   } as RenWorkspace;
 
-  const thread = {
+  const capabilities: RenAgent["capabilities"] = {
+    supportsStreaming: true,
+    supportsSessionPersistence: true,
+    supportsDynamicModes: true,
+    supportsMcpServers: true,
+    supportsReasoningStream: true,
+    supportsToolInvocations: true,
+  };
+  if (input.capabilities) {
+    for (const [key, value] of Object.entries(input.capabilities)) {
+      if (typeof value === "boolean") capabilities[key] = value;
+    }
+  }
+
+  const thread: RenAgent = {
     id: input.threadId,
     provider: input.harnessId,
     cwd: input.rootPath,
@@ -133,21 +147,13 @@ export function buildPendingThreadPreview(input: PendingThreadInput): {
     updatedAt: input.createdAt,
     lastUserMessageAt: input.createdAt,
     status: input.status ?? "initializing",
-    capabilities: {
-      supportsStreaming: true,
-      supportsSessionPersistence: true,
-      supportsDynamicModes: true,
-      supportsMcpServers: true,
-      supportsReasoningStream: true,
-      supportsToolInvocations: true,
-      ...input.capabilities,
-    },
+    capabilities,
     availableModes: [],
     pendingPermissions: [],
     persistence: null,
     labels: {},
     title: derivePendingThreadTitle(input.prompt),
-  } as unknown as RenAgent;
+  };
 
   return { thread, placeholderLocation };
 }

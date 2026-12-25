@@ -53,7 +53,7 @@ export type ConnectUpstream = (url: string, apiKey: string, handlers: UpstreamHa
 const connectGemini: ConnectUpstream = (url, apiKey, handlers) => {
   const socket = new WebSocket(url, {
     headers: { "x-goog-api-key": apiKey },
-  } as unknown as string[]);
+  });
   socket.binaryType = "arraybuffer";
   const decoder = new TextDecoder();
   let closed = false;
@@ -302,7 +302,10 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
         confirmed = true;
       }
       if (event.interim !== null || event.final !== null) send({ type: "partial", text: text() });
-      if (event.turnComplete && phase === "finishing") return complete();
+      if (event.turnComplete && phase === "finishing") {
+        complete();
+        return;
+      }
       if (
         phase === "finishing" &&
         (event.activity || event.interim !== null || event.final !== null)
@@ -314,8 +317,10 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
       if (phase === "done") return;
       if (binary) {
         if (phase !== "streaming" || data.length === 0 || data.length % 2 !== 0) return;
-        if ((upstream?.backlog?.() ?? 0) > maxBacklog)
-          return fail("Gemini isn't keeping up. Try again shortly.");
+        if ((upstream?.backlog?.() ?? 0) > maxBacklog) {
+          fail("Gemini isn't keeping up. Try again shortly.");
+          return;
+        }
         upstream?.send(geminiAudio(data));
         hadActivity = true;
         setTimer("idle", idleMs, finish);
@@ -347,9 +352,15 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
       .read()
       .then((stored) => {
         if (phase === "done") return;
-        if (stored.engine !== "gemini") return fail("Choose Gemini Live in Settings first.");
+        if (stored.engine !== "gemini") {
+          fail("Choose Gemini Live in Settings first.");
+          return;
+        }
         const target = resolveVoiceTarget(stored, options.env);
-        if ("error" in target) return fail(target.error);
+        if ("error" in target) {
+          fail(target.error);
+          return;
+        }
         apiKey = target.apiKey;
         upstream = connect(url, target.apiKey, {
           onOpen: () => upstream?.send(geminiSetup(target.model)),
@@ -357,7 +368,10 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
           onClose: (code, reason) => {
             upstream = null;
             if (phase === "done") return;
-            if (phase !== "connecting" && code === WS_NORMAL) return complete();
+            if (phase !== "connecting" && code === WS_NORMAL) {
+              complete();
+              return;
+            }
             const failure = describeUpstreamClose(code, reason, target.apiKey, target.model);
             fail(failure.message, failure.code);
           },

@@ -159,13 +159,12 @@ export function isDefaultClaudeThread(
     | null
     | undefined,
 ): boolean {
-  return Boolean(
-    thread &&
-    thread.provider === CLAUDE_HARNESS_ID &&
+  return (
+    thread?.provider === CLAUDE_HARNESS_ID &&
     !isRemoteHostKey(thread.id) &&
     !thread.background &&
     !thread.internal &&
-    Boolean(thread.workspaceId),
+    Boolean(thread.workspaceId)
   );
 }
 

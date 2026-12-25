@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
+import { readRecord } from "../src/lib/records.ts";
 import {
   bin,
   CliError,
@@ -138,7 +139,8 @@ async function finishPackage(ctx: UpdateContext, from: string): Promise<void> {
       const body = await probe(childEnv, `${paths.server}/api/bundle-manifest`, "application/json");
       if (body === null) return false;
       try {
-        return (JSON.parse(body) as { bundleId?: unknown }).bundleId === bundleId;
+        const parsed: unknown = JSON.parse(body);
+        return readRecord(parsed)?.bundleId === bundleId;
       } catch {
         return false;
       }

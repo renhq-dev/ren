@@ -441,13 +441,13 @@ export function renderStreamingMarkdownBlocks(
   options?: Pick<RenderMarkdownOptions, "remote">,
 ): StreamingMarkdownState {
   const remote = Boolean(options?.remote);
-  if (prev && prev.remote === remote && prev.source === markdown) return prev;
+  if (prev?.remote === remote && prev.source === markdown) return prev;
   if (markdown.includes("\r")) {
     const blocks = renderMarkdownBlocks(markdown, { remote, streaming: true });
     return { remote, source: markdown, stableRaw: "", settledRaw: "", stableBlocks: [], blocks };
   }
 
-  const canReuse = prev !== null && prev.remote === remote && markdown.startsWith(prev.settledRaw);
+  const canReuse = prev?.remote === remote && markdown.startsWith(prev.settledRaw);
   const baseRaw = canReuse ? prev.stableRaw : "";
   const baseBlocks = canReuse ? prev.stableBlocks : [];
   const tail = markdown.slice(baseRaw.length);
@@ -471,7 +471,7 @@ export function renderStreamingMarkdownBlocks(
       continue;
     }
     const sep = tailTokens[i + 1];
-    if (!sep || sep.type !== "space" || !BLANK_LINE_RE.test(sep.raw)) break;
+    if (sep?.type !== "space" || !BLANK_LINE_RE.test(sep.raw)) break;
     let afterIdx = i + 2;
     while (afterIdx < tailTokens.length && tailTokens[afterIdx].type === "space") afterIdx++;
     const nextMeaningful = tailTokens[afterIdx];

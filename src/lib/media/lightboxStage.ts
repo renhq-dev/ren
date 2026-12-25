@@ -118,7 +118,7 @@ export function createLightboxStage(deps: LightboxStageDeps) {
 
   const resolveActiveSource = (): HTMLImageElement | null => {
     const el = untrack(deps.activeItem)?.sourceEl;
-    return el && el.isConnected ? el : null;
+    return el?.isConnected ? el : null;
   };
 
   const activeNatural = (): Size | null => {

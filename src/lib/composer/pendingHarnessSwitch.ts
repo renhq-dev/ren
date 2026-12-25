@@ -62,7 +62,7 @@ export function offeredPermissions(
   thread: Pick<RenAgent, "provider" | "availableModes"> | null,
 ): readonly PermissionOption[] {
   const permissions = entry?.modes ?? [];
-  return thread && thread.provider === harnessId
+  return thread?.provider === harnessId
     ? mergeLivePermissions(thread.availableModes ?? [], permissions)
     : permissions;
 }

@@ -3,6 +3,7 @@ import { accessSync, constants, existsSync, readFileSync, realpathSync } from "n
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readRecord } from "../src/lib/records.ts";
 import {
   bin,
   CliError,
@@ -151,7 +152,8 @@ export async function serverUp(env: Env, server: string): Promise<boolean> {
   const daemon = await probe(env, `${server}/api/daemon`, "application/json");
   if (daemon === null) return false;
   try {
-    const address = (JSON.parse(daemon) as { address?: unknown })?.address;
+    const parsed: unknown = JSON.parse(daemon);
+    const address = readRecord(parsed)?.address;
     if (typeof address !== "string" || address.length === 0) return false;
   } catch {
     return false;
@@ -441,7 +443,10 @@ export async function runService(command: string | undefined, ctx: ServiceContex
     }
   };
 
-  if (command === "status") return status();
+  if (command === "status") {
+    await status();
+    return;
+  }
 
   if (command === "install") {
     if (layout.mode === "checkout" && !existsSync(path.join(paths.stateDir, "app/index.html"))) {
@@ -465,7 +470,8 @@ export async function runService(command: string | undefined, ctx: ServiceContex
     out(`service: installed ${paths.plist}`);
     if (!(await waitUp()))
       fail(`installed, but nothing answers at ${paths.server} yet; check ${paths.log}`);
-    return status();
+    await status();
+    return;
   }
 
   if (command === "uninstall") {

@@ -250,7 +250,7 @@ export function expandAccountConfigDir(
   const cleanHome = (homeDir ?? "").trim().replace(/\/+$/, "");
   let expanded: string;
   if (trimmed === "~" || trimmed.startsWith("~/")) {
-    if (!cleanHome || !cleanHome.startsWith("/")) {
+    if (!cleanHome?.startsWith("/")) {
       return { path: null, error: "Enter a full path starting with /." };
     }
     expanded = trimmed === "~" ? cleanHome : `${cleanHome}/${trimmed.slice(2)}`;
@@ -289,7 +289,7 @@ export function findAccountConfigDirConflict(
       }
     }
     const cleanHome = (homeDir ?? "").trim().replace(/\/+$/, "");
-    if (cleanHome && cleanHome.startsWith("/")) {
+    if (cleanHome.startsWith("/")) {
       const defaultAbs = normalizeDirForComparison(`${cleanHome}/${spec.defaultDir.slice(2)}`);
       if (target === defaultAbs) {
         return "That directory is already used by the Default account.";

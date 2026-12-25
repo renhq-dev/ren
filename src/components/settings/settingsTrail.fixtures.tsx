@@ -26,10 +26,10 @@ function TrailHeader(props: { trail: DialogTrail }) {
   );
 }
 
-export const fakeStore = <T,>(fields: Record<string, unknown>): T =>
+export const fakeStore = (fields: Record<string, unknown>): Record<string, unknown> =>
   new Proxy(fields, {
     get: (target, key: string) => (key in target ? target[key] : () => null),
-  }) as T;
+  });
 
 export interface MountedSettings {
   container: HTMLElement;

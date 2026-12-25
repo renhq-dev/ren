@@ -389,7 +389,7 @@ function collectLazyDefaultUiImports(rootDir, file, program, components, localTo
     });
     if (!importSpec) return;
     const target = resolveImportToFile(rootDir, file, importSpec);
-    if (!target || !target.startsWith("src/components/ui/")) return;
+    if (!target?.startsWith("src/components/ui/")) return;
     const compKey = `${target}#default`;
     if (components.has(compKey)) localToComp.set(node.id.name, compKey);
   });
@@ -434,7 +434,7 @@ function analyzeUiUsage(rootDir, components) {
     }
     for (const imp of module.staticImports ?? []) {
       const target = resolveImportToFile(rootDir, file, imp.moduleRequest.value);
-      if (!target || !target.startsWith("src/components/ui/")) continue;
+      if (!target?.startsWith("src/components/ui/")) continue;
       for (const entry of imp.entries ?? []) {
         if (entry.isType) continue;
         const local = entry.localName?.value;

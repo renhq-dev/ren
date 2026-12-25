@@ -199,7 +199,7 @@ export class VelocityTracker {
   add(x: number, y = 0, timeMs = performance.now()): void {
     const last = this.samples.at(-1);
     if (last && timeMs < last.t) this.samples = [];
-    if (last && timeMs === last.t) this.samples.pop();
+    if (timeMs === last?.t) this.samples.pop();
     this.samples.push({ x, y, t: timeMs });
     const cutoff = timeMs - this.windowMs;
     while (this.samples.length > 2 && this.samples[0].t < cutoff) this.samples.shift();
@@ -436,7 +436,7 @@ export interface OverlaySpringOptions {
 export function playOverlaySpring(options: OverlaySpringOptions): WaapiSpringHandle | null {
   const target = options.open ? 1 : 0;
   const current = options.slot.current();
-  if (current && current.target()[0] === target) return null;
+  if (current?.target()[0] === target) return null;
   const interrupted = options.slot.stop();
   const from = interrupted ? interrupted.value[0] : options.open ? 0 : 1;
   const velocity = interrupted

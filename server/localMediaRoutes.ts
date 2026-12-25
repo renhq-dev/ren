@@ -323,10 +323,16 @@ export function handleLocalMediaRoute(
         const rec = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
         const rawPath = typeof rec.path === "string" ? rec.path : "";
         const reveal = rec.reveal === true;
-        if (!rawPath) return sendText(res, 400, "Missing path");
+        if (!rawPath) {
+          sendText(res, 400, "Missing path");
+          return;
+        }
         try {
           const target = await resolveOpenTarget(rawPath, reveal, ctx.allowedImageRoots);
-          if (!("real" in target)) return sendText(res, target.status, target.message);
+          if (!("real" in target)) {
+            sendText(res, target.status, target.message);
+            return;
+          }
           await openLocal(reveal ? ["-R", target.real] : [target.real]);
           sendJson(res, 200, { ok: true });
         } catch {

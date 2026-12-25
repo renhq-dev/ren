@@ -305,7 +305,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   const peekActiveThread = () => {
     if (isActionLocked() || tab() !== "active" || !props.onPeekThread) return false;
     const item = activeItem();
-    if (!item || item.kind !== "thread" || item.threadId === props.currentThreadId) return false;
+    if (item?.kind !== "thread" || item.threadId === props.currentThreadId) return false;
     const opener = openedFromEl;
     batch(() => {
       setRestoreFocus(false);
@@ -430,12 +430,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       tab() === "active"
     ) {
       const item = activeItem();
-      if (
-        !item ||
-        item.kind !== "thread" ||
-        item.threadId === props.currentThreadId ||
-        !props.onPeekThread
-      )
+      if (item?.kind !== "thread" || item.threadId === props.currentThreadId || !props.onPeekThread)
         return;
       e.preventDefault();
       if (!isActionLocked()) activateOnEnter(e, peekActiveThread);

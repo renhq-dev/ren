@@ -159,7 +159,10 @@ describe("threadActions contract", () => {
     let mismatch = true;
     const refresh = createThreadRefresh({
       refreshThread: async () => ({ historyDiverged: mismatch }),
-      setDiverged: (id, v) => void (v ? diverged.add(id) : diverged.delete(id)),
+      setDiverged: (id, v) => {
+        if (v) diverged.add(id);
+        else diverged.delete(id);
+      },
       refreshTimeline,
     });
     await refresh.restartOnCredential("a");

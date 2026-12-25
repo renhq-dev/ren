@@ -62,6 +62,8 @@ function significance(event: WakeEvent): number {
       return 6;
     case "ready_to_merge":
       return 8;
+    default:
+      return event satisfies never;
   }
 }
 
@@ -104,6 +106,8 @@ function verbOf(event: WakeEvent): { verb: string; danger: boolean } {
       return afterMergeVerb(event);
     case "watch_error":
       return { verb: "stopped watching", danger: true };
+    default:
+      return event satisfies never;
   }
 }
 
@@ -189,6 +193,8 @@ function foldedPhrase(event: WakeEvent, events: readonly WakeEvent[]): string {
       return verbOf(event).verb;
     case "watch_error":
       return event.message;
+    default:
+      return event satisfies never;
   }
 }
 

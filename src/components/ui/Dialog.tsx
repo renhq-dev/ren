@@ -330,7 +330,7 @@ export function Dialog<T>(props: DialogProps<T>) {
     }
     const target = open ? 1 : 0;
     const prev = modalMotion.current();
-    if (prev && prev.target()[0] === target) return;
+    if (prev?.target()[0] === target) return;
     if (!prev && !open && (!untrack(presence.exiting) || !hasEntered)) {
       if (untrack(presence.exiting)) {
         presence.finishExit();

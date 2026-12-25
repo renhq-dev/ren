@@ -253,4 +253,12 @@ describe("pendingThreads & draft storage", () => {
       dispose();
     });
   });
+
+  it("falls back to an empty draft when stored JSON is non-object or malformed", () => {
+    for (const bad of ["null", "123", '["not","a","record"]', "{bad"]) {
+      const storage = memoryStorage();
+      storage.setItem(NEW_THREAD_DRAFT_STORAGE_KEY, bad);
+      expect(loadNewThreadDraft(storage)).toEqual(createEmptyNewThreadDraft());
+    }
+  });
 });

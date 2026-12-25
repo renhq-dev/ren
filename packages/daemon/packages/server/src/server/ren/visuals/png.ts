@@ -44,22 +44,37 @@ type Pending = {
   reject: (error: Error) => void;
 };
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
 class Cdp {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
 
   private constructor(private readonly socket: WebSocket) {
     socket.addEventListener("message", (event) => {
-      const message = JSON.parse(String(event.data)) as {
-        id?: number;
-        result?: Record<string, unknown>;
-        error?: { message: string };
-      };
-      const waiter = message.id === undefined ? undefined : this.pending.get(message.id);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(String(event.data));
+      } catch {
+        return;
+      }
+      const message = asRecord(parsed);
+      if (!message || typeof message.id !== "number") return;
+      const waiter = this.pending.get(message.id);
       if (!waiter) return;
-      this.pending.delete(message.id!);
-      if (message.error) waiter.reject(new Error(message.error.message));
-      else waiter.resolve(message.result ?? {});
+      this.pending.delete(message.id);
+      const error = asRecord(message.error);
+      if (error) {
+        waiter.reject(
+          new Error(typeof error.message === "string" ? error.message : "Chrome CDP error"),
+        );
+      } else {
+        waiter.resolve(asRecord(message.result) ?? {});
+      }
     });
     socket.addEventListener("close", () => {
       for (const waiter of this.pending.values())

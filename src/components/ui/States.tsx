@@ -342,20 +342,20 @@ export function FloatingNotice(props: FloatingNoticeProps) {
     immediate: () => !(props.animated ?? true),
   });
 
-  createEffect(() => {
-    const el = textEl();
-    void props.children;
-    if (!el || !swipeable()) {
-      setTextScrollable(false);
-      return;
-    }
-    const sync = () => setTextScrollable(el.scrollHeight > el.clientHeight + 1);
-    sync();
-    if (typeof ResizeObserver !== "function") return;
-    const observer = new ResizeObserver(sync);
-    observer.observe(el);
-    onCleanup(() => observer.disconnect());
-  });
+  createEffect(
+    on([textEl, swipeable, () => props.children], ([el, canSwipe]) => {
+      if (!el || !canSwipe) {
+        setTextScrollable(false);
+        return;
+      }
+      const sync = () => setTextScrollable(el.scrollHeight > el.clientHeight + 1);
+      sync();
+      if (typeof ResizeObserver !== "function") return;
+      const observer = new ResizeObserver(sync);
+      observer.observe(el);
+      onCleanup(() => observer.disconnect());
+    }),
+  );
 
   createEffect(() => {
     const el = noticeEl();

@@ -40,10 +40,10 @@ export function createSelectedThread(options: SelectedThreadOptions) {
       const location = live.workspaceId
         ? (newThread.visibleLocations().find((w) => w.id === live.workspaceId) ?? null)
         : null;
-      if (prev && prev.thread === live && prev.location === location) return prev;
+      if (prev?.thread === live && prev.location === location) return prev;
       return { thread: live, location };
     }
-    return prev && prev.thread.id === id ? prev : null;
+    return prev?.thread.id === id ? prev : null;
   }, null);
   const thread = createMemo(() => {
     const live = liveThread();

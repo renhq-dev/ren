@@ -292,7 +292,7 @@ export function RightSidebar(props: RightSidebarProps) {
     const target = thread
       ? { provider: thread.provider, model: thread.model ?? null }
       : (props.draftTarget ?? null);
-    if (!target || !instructions || instructions.status() !== "ready") return [];
+    if (!target || instructions?.status() !== "ready") return [];
     if (
       props.remote ||
       (props.host && !props.host.isPrimary) ||

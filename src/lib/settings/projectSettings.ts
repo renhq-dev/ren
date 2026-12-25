@@ -136,6 +136,8 @@ export function describeConfigError(error: ProjectConfigError): string {
       return "ren.json changed on the host. Save again to apply your edit to the new version.";
     case "write_failed":
       return "Couldn't write ren.json.";
+    default:
+      return error satisfies never;
   }
 }
 

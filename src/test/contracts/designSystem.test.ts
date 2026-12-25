@@ -644,7 +644,7 @@ function enclosingSemanticJsxElement(
 ): AstNode | null {
   for (let i = ancestors.length - 1; i >= 0; i--) {
     const anc = ancestors[i];
-    if (!anc || anc.type !== "JSXElement" || !isNode(anc.openingElement)) continue;
+    if (anc?.type !== "JSXElement" || !isNode(anc.openingElement)) continue;
     if (anc.openingElement === selfOpening) continue;
     const tag = jsxTagName(anc.openingElement);
     if (tag && CONTROL_FLOW_TAGS.has(tag)) continue;
@@ -681,7 +681,7 @@ function findAlertInMenuOrListboxAndPopoverListboxOffenders(file: string, code: 
 
     if (tag === "Popover" && attrStringBranches(attrs.get("role")).literals.includes("listbox")) {
       const parentEl = ancestors.at(-1);
-      if (!parentEl || parentEl.type !== "JSXElement") return;
+      if (parentEl?.type !== "JSXElement") return;
       let wrapsNonOptionChrome = false;
       walk(parentEl, (desc) => {
         if (wrapsNonOptionChrome || desc === node || desc.type !== "JSXOpeningElement") return;
@@ -790,7 +790,7 @@ function findStaticTagTooltipOffenders(
   for (const file of files) {
     if (!file.startsWith("src/components/")) continue;
     const code = sources.get(file);
-    if (!code || !code.includes("data-tooltip")) continue;
+    if (!code?.includes("data-tooltip")) continue;
     const { program } = parseTsx(file, code);
     const sites: string[] = [];
     walk(program, (node) => {
@@ -827,7 +827,7 @@ function findCopyIconImportOffenders(
   for (const file of files) {
     if (!file.startsWith("src/components/") || file.startsWith("src/components/design/")) continue;
     const code = sources.get(file);
-    if (!code || !code.includes("lucide-solid/icons/copy")) continue;
+    if (!code?.includes("lucide-solid/icons/copy")) continue;
     const { module } = parseTsx(file, code);
     const hasRuntimeImport = module.staticImports.some(
       (imp) =>
@@ -854,7 +854,7 @@ function findArmedButtonOffenders(
   for (const file of files) {
     if (!file.startsWith("src/components/") || file.startsWith("src/components/design/")) continue;
     const code = sources.get(file);
-    if (!code || !code.includes("data-arm")) continue;
+    if (!code?.includes("data-arm")) continue;
     const { program } = parseTsx(file, code);
     walk(program, (node) => {
       if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;

@@ -517,6 +517,9 @@ describe("voice service helpers", () => {
       false,
     );
     expect(supportsLive(JSON.stringify({ name: "models/x" }))).toBe(true);
+    expect(supportsLive("null")).toBe(true);
+    expect(supportsLive("[]")).toBe(true);
+    expect(supportsLive("42")).toBe(true);
   });
 
   it("scrubs secrets and bounds error text", () => {

@@ -21,7 +21,7 @@ afterEach(() => {
 
 const reply = (text: string) =>
   toTimelineItem({ type: "assistant_message", text, messageId: "m1" }, "e:1");
-const query = <T extends Element>(selector: string) => document.body.querySelector<T>(selector)!;
+const query = (selector: string) => document.body.querySelector(selector)!;
 
 describe("code inside a numbered step", () => {
   it("stays in its step with a copy button that copies the code without the step's indentation", () => {
@@ -33,7 +33,7 @@ describe("code inside a numbered step", () => {
       true,
       false,
     ]);
-    query<HTMLButtonElement>('li button[aria-label="Copy sh code"]').click();
+    document.body.querySelector<HTMLButtonElement>('li button[aria-label="Copy sh code"]')!.click();
     expect(copyMock).toHaveBeenCalledExactlyOnceWith("if true; then\n  ls\nfi");
   });
 

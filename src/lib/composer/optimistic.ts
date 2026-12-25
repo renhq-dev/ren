@@ -287,7 +287,10 @@ export function createOptimisticStore(): OptimisticStore {
     sendNowEntries.delete(entry.key);
   };
 
-  const landEchoes = <T extends TimelineItem>(threadId: string, items: readonly T[]) => {
+  const landEchoes = <T extends TimelineItem>(
+    threadId: string,
+    items: readonly T[],
+  ): { landed: T | null; replacedKeys: Set<string> } => {
     let landed: T | null = null;
     const replacedKeys = new Set<string>();
     batch(() => {
@@ -442,7 +445,7 @@ export function createOptimisticStore(): OptimisticStore {
     clearStarting(threadId) {
       setMessagesByThread((prev) => {
         const list = prev[threadId];
-        if (!list || !list.some((m) => m.startWorking)) return prev;
+        if (!list?.some((m) => m.startWorking)) return prev;
         return {
           ...prev,
           [threadId]: list.map((m) => (m.startWorking ? { ...m, startWorking: false } : m)),

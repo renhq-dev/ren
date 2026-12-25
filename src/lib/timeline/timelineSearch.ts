@@ -376,7 +376,10 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
     } catch (err) {
       if (!isCurrent()) return;
       fetchingRun = 0;
-      if (version !== historyVersion) return run(refreshing);
+      if (version !== historyVersion) {
+        await run(refreshing);
+        return;
+      }
       pending = null;
       const error = errorText(err);
       setState({ ...IDLE, phase: "error", error });
@@ -384,7 +387,10 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
     }
     if (!results || !isCurrent()) return;
     fetchingRun = 0;
-    if (version !== historyVersion) return run(refreshing);
+    if (version !== historyVersion) {
+      await run(refreshing);
+      return;
+    }
     searchedVersion = version;
     searchedLive = live;
     const { locations } = results;

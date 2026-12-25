@@ -328,7 +328,7 @@ export function Composer(props: ComposerProps) {
     }
     const id = threadId();
     const reply = props.latestReply;
-    return id && reply && reply.threadId === id ? reply : null;
+    return id && reply?.threadId === id ? reply : null;
   });
   const prediction = createMemo<string | null>(() => {
     const reply = predictionReply();

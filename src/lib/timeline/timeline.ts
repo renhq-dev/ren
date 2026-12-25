@@ -399,15 +399,11 @@ function splitsSteeredReply(items: readonly TimelineItem[], cut: number): boolea
   let right = cut;
   while (right < items.length && items[right].type === "user_message") right++;
   const rightItem = items[right];
-  if (!rightItem || rightItem.type !== "assistant_message" || !rightItem.messageId) return false;
+  if (rightItem?.type !== "assistant_message" || !rightItem.messageId) return false;
   let left = cut - 1;
   while (left >= 0 && items[left].type === "user_message") left--;
   const leftItem = items[left];
-  if (
-    !leftItem ||
-    leftItem.type !== "assistant_message" ||
-    leftItem.messageId !== rightItem.messageId
-  ) {
+  if (leftItem?.type !== "assistant_message" || leftItem.messageId !== rightItem.messageId) {
     return false;
   }
   let coveredThrough = leftItem.seqEnd ?? -1;
@@ -681,6 +677,8 @@ export function toTimelineItem(
       return { ...item, harnessSwitch: toHarnessSwitch(raw) };
     case "plugin":
       return item;
+    default:
+      return raw satisfies never;
   }
 }
 

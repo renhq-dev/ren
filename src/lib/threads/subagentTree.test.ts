@@ -188,7 +188,7 @@ describe("subagentTree", () => {
     const rootEntry = fromChild.activeEntries.find(
       (entry) => entry.kind === "thread" && entry.isRoot,
     );
-    expect(rootEntry && rootEntry.kind === "thread" ? rootEntry.hostLabel : null).toBe("GPU Box");
+    expect(rootEntry?.kind === "thread" ? rootEntry.hostLabel : null).toBe("GPU Box");
 
     const fromRoot = buildSubagentTree({
       nodeById: map,
@@ -201,9 +201,7 @@ describe("subagentTree", () => {
     const childFromRoot = fromRoot.activeEntries.find(
       (entry) => entry.kind === "thread" && !entry.isRoot,
     );
-    expect(rootSelf && rootSelf.kind === "thread" ? rootSelf.hostLabel : null).toBeNull();
-    expect(childFromRoot && childFromRoot.kind === "thread" ? childFromRoot.hostLabel : null).toBe(
-      "Mac",
-    );
+    expect(rootSelf?.kind === "thread" ? rootSelf.hostLabel : null).toBeNull();
+    expect(childFromRoot?.kind === "thread" ? childFromRoot.hostLabel : null).toBe("Mac");
   });
 });

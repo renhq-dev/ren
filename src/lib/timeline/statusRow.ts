@@ -59,6 +59,12 @@ export interface StatusAnimTarget {
   style?: { width: string; flexShrink?: string; maxWidth?: string };
 }
 
+function isSpringAnimatable(
+  target: StatusAnimTarget | undefined,
+): target is StatusAnimTarget & SpringAnimatable {
+  return typeof target?.animate === "function";
+}
+
 export interface StatusLabelMirror {
   currentEl?: StatusAnimTarget;
   exitingEl?: StatusAnimTarget;
@@ -216,7 +222,7 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
     }
 
     const inStart = Math.max(0, Math.min(1, input.inStartProgress ?? 0));
-    if (typeof currentEl.animate === "function" && inStart < 0.98) {
+    if (isSpringAnimatable(currentEl) && inStart < 0.98) {
       const pose = ([p]: readonly number[]) => {
         const q = Math.max(0, Math.min(1, p));
         const y = (1 - p) * 4;
@@ -227,20 +233,19 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
           filter: `blur(${blur.toFixed(2)}px)`,
         };
       };
-      const inEls =
-        typeof mirror?.currentEl?.animate === "function"
-          ? [currentEl, mirror.currentEl]
-          : [currentEl];
+      const inEls: SpringAnimatable[] = isSpringAnimatable(mirror?.currentEl)
+        ? [currentEl, mirror.currentEl]
+        : [currentEl];
       inMotion.play({
         channels: [{ from: inStart, to: 1, velocity: 0, rest: REST_UNIT }],
-        layers: inEls.map((el) => ({ el: el as unknown as SpringAnimatable, pose })),
+        layers: inEls.map((el) => ({ el, pose })),
         preset: SPRING_UI,
         reducedMotion: () => false,
       });
     }
 
     if (
-      typeof trackEl.animate === "function" &&
+      isSpringAnimatable(trackEl) &&
       fromWidth > 0 &&
       toWidth > 0 &&
       (Math.abs(toWidth - fromWidth) >= 0.5 || Math.abs(fromWidthVelocity) >= 2)
@@ -259,7 +264,7 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
         channels: [{ from: fromWidth, to: toWidth, velocity: fromWidthVelocity, rest: REST_PX }],
         layers: [
           {
-            el: trackEl as unknown as SpringAnimatable,
+            el: trackEl,
             pose: ([w]) => ({ width: `${Math.max(0, w).toFixed(2)}px` }),
           },
         ],

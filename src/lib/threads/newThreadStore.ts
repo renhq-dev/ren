@@ -1,6 +1,7 @@
 import { batch, createEffect, createMemo, createSignal } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { browserStorage } from "../platform/browserStorage";
+import { isRecord } from "../records";
 import { threadDisplayName } from "./threads";
 import { hostIdFromKey } from "../daemon/hostRef";
 import type { HarnessCatalogEntry } from "../harnesses/models";
@@ -79,8 +80,8 @@ export function loadNewThreadDraft(
   try {
     const raw = storage.getItem(NEW_THREAD_DRAFT_STORAGE_KEY);
     if (!raw) return empty;
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    if (!parsed || typeof parsed !== "object") return empty;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return empty;
     return parseNewThreadDraftRecord(parsed);
   } catch {
     return empty;
