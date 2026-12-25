@@ -89,10 +89,10 @@ describe("FileDiff contract", () => {
     expect(region.firstElementChild).toBe(secondLines);
   });
 
-  it("virtualizes diffs strictly over 1000 rows, updates on scroll, and preserves scroll when crossing 1000 -> 1001", () => {
+  it("virtualizes diffs strictly over 2500 rows, updates on scroll, and preserves scroll when crossing 2500 -> 2501", () => {
     const rows = (n: number) =>
       Array.from({ length: n }, (_, i) => ({ type: "context" as const, content: `row ${i + 1}` }));
-    const [active, setActive] = createSignal(diffFile("src/grow.ts", rows(1000)));
+    const [active, setActive] = createSignal(diffFile("src/grow.ts", rows(2500)));
     dispose = render(
       () => <FileDiff path={active().path} file={active()} loading={false} fallback="Empty" />,
       host,
@@ -100,16 +100,17 @@ describe("FileDiff contract", () => {
     const region = host.querySelector<HTMLElement>('[role="region"]')!;
     Object.defineProperty(region, "clientHeight", { value: 600, configurable: true });
     expect(region.getAttribute("data-virtualized")).toBeNull();
-    expect(region.querySelectorAll("[data-kind]").length).toBe(1000);
+    expect(region.querySelectorAll("[data-kind]").length).toBe(2500);
     region.scrollTop = 500 * 20;
 
-    setActive(diffFile("src/grow.ts", rows(1001)));
+    setActive(diffFile("src/grow.ts", rows(2501)));
     expect(region.getAttribute("data-virtualized")).toBe("true");
     expect(region.scrollTop).toBe(500 * 20);
     expect(region.querySelectorAll("[data-kind]").length).toBeLessThan(120);
     expect(region.textContent).toContain("row 501");
 
-    setActive(diffFile("src/other.ts", rows(1200)));
+    setActive(diffFile("src/other.ts", rows(2800)));
+    expect(region.getAttribute("data-virtualized")).toBe("true");
     expect(region.scrollTop).toBe(0);
     expect(region.textContent).toContain("row 1");
   });

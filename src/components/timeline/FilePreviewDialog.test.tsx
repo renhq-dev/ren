@@ -124,11 +124,11 @@ describe("FilePreviewDialog", () => {
     expect(document.activeElement).toBe(items.at(-1));
   });
 
-  it("windows files over 1000 lines, keeps row DOM identity on scroll, jumps to deep ranges, and resets scrollLeft on cached switch", async () => {
+  it("windows files over 2500 lines, keeps row DOM identity on scroll, jumps to deep ranges, and resets scrollLeft on cached switch", async () => {
     const aPath = "/Users/me/cache-a.txt";
     const bPath = "/Users/me/cache-b.txt";
-    const aText = numberedText(1200, "alpha");
-    const bText = numberedText(1200, "beta");
+    const aText = numberedText(2800, "alpha");
+    const bText = numberedText(2800, "beta");
     cachePreview(previewCacheKey(aPath, null), { text: aText, size: aText.length });
     cachePreview(previewCacheKey(bPath, null), { text: bText, size: bText.length });
     const readFile = vi.fn(async (_dir: string, name: string) => {
@@ -193,10 +193,10 @@ describe("FilePreviewDialog", () => {
     }
   });
 
-  it("keeps <=1000-line files non-virtualized and transitions cleanly when crossing 1001 lines", async () => {
+  it("keeps <=2500-line files non-virtualized and transitions cleanly when crossing 2501 lines", async () => {
     const path = "/Users/me/grow.txt";
-    const initialText = numberedText(1000, "grow");
-    const grownText = numberedText(1001, "grow");
+    const initialText = numberedText(2500, "grow");
+    const grownText = numberedText(2501, "grow");
     cachePreview(previewCacheKey(path, null), { text: initialText, size: initialText.length });
     let resolveRefresh!: (v: {
       kind: "text";
@@ -225,11 +225,11 @@ describe("FilePreviewDialog", () => {
         ),
         host,
       );
-      await vi.waitFor(() => expect(document.querySelector('[data-line="1000"]')).not.toBeNull());
+      await vi.waitFor(() => expect(document.querySelector('[data-line="2500"]')).not.toBeNull());
       const scroller = document.querySelector<HTMLElement>('[aria-label="grow.txt contents"]')!;
       Object.defineProperty(scroller, "clientHeight", { value: 600, configurable: true });
       expect(scroller.getAttribute("data-virtualized")).toBeNull();
-      expect(scroller.querySelectorAll("[data-line]").length).toBe(1000);
+      expect(scroller.querySelectorAll("[data-line]").length).toBe(2500);
       scroller.scrollTop = 500 * 20;
       resolveRefresh({
         kind: "text",

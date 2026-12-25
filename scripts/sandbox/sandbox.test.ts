@@ -106,8 +106,8 @@ describe("sandbox presets", () => {
     const heavy = stress.primary.threads.find((t) => t.alias === "heavy");
     expect(heavy?.timeline?.length ?? 0).toBeGreaterThanOrEqual(200);
 
-    const largeFile = generateLargeFixtureFile(1400, "after");
-    expect(largeFile.split("\n").length).toBeGreaterThan(1000);
+    const largeFile = generateLargeFixtureFile(2800, "after");
+    expect(largeFile.split("\n").length).toBeGreaterThan(2500);
 
     const multi = buildPresetHostPlans("multi-host", { peerServerId: "srv_peer_test" });
     expect(multi.peer?.threads.length).toBe(3);

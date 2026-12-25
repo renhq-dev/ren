@@ -464,7 +464,7 @@ export function buildPresetHostPlans(
         model: "claude-opus-4-6",
         thinkingOptionId: "high",
         modeId: "acceptEdits",
-        title: "Heavy 224-item timeline & 1400-line virtualized diff benchmark",
+        title: "Heavy 224-item timeline & 2800-line virtualized diff benchmark",
         repoKey: "stress",
         createdAgoMin: 400,
         updatedAgoMin: 1,

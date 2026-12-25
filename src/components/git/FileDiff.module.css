@@ -28,6 +28,7 @@
   composes: body from "../../styles/scroll.module.css";
   composes: focusRegion from "../../styles/scroll.module.css";
   --pad-compact-x: 18px;
+  overflow-x: hidden;
   touch-action: pan-y;
   padding: var(--space-2) 0 var(--space-3);
   font-family: var(--font-mono);

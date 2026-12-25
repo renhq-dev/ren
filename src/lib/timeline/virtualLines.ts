@@ -19,7 +19,7 @@ import {
   type ScrollFadeMetrics,
 } from "../motion/scrollFade";
 
-const VIRTUAL_LINE_THRESHOLD = 1000;
+const VIRTUAL_LINE_THRESHOLD = 2500;
 const VIRTUAL_LINE_SLACK_COLS = 4;
 export const LINE_HEIGHT_PX = 20;
 export const DIFF_META_HEIGHT_PX = 26;

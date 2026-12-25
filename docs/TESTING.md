@@ -26,7 +26,7 @@ Use seeded presets for daemon-backed UI QA instead of relying on `:6768`. Each p
 | --- | --- |
 | `empty` | 0 harnesses, 0 projects, 0 threads — onboarding & first-run cues, varied with `--state` |
 | `default` | 2 temp git repos (dirty worktree), 8 threads, folders/pins/subagents, static+interactive visuals, PR watch, schedules |
-| `stress` | 65 threads, 224-item heavy thread, 1,400-line diff (`> VIRTUAL_LINE_THRESHOLD`), long/CJK/RTL/emoji strings |
+| `stress` | 65 threads, 224-item heavy thread, 2,800-line diff (`> VIRTUAL_LINE_THRESHOLD`), long/CJK/RTL/emoji strings |
 | `live` | Active streaming turn, live approvable permission prompt, running subagent/bg work, queued follow-up, error banner |
 | `multi-host` | Primary + online peer (`buildbox`) + offline peer (`staging-gpu`) — host switchers, remote visuals/Git, `[data-host-id]` |
 

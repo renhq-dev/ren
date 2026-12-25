@@ -14,11 +14,11 @@ const evenOffsets = (count: number) =>
   buildRowOffsets(Array.from({ length: count }, () => LINE_HEIGHT_PX));
 
 describe("shouldVirtualizeLines", () => {
-  it("keeps files at or below 1000 lines non-virtualized and enables above 1000", () => {
+  it("keeps files at or below 2500 lines non-virtualized and enables above 2500", () => {
     expect(shouldVirtualizeLines(0)).toBe(false);
     expect(shouldVirtualizeLines(1)).toBe(false);
-    expect(shouldVirtualizeLines(1000)).toBe(false);
-    expect(shouldVirtualizeLines(1001)).toBe(true);
+    expect(shouldVirtualizeLines(2500)).toBe(false);
+    expect(shouldVirtualizeLines(2501)).toBe(true);
     expect(shouldVirtualizeLines(5000)).toBe(true);
   });
 });

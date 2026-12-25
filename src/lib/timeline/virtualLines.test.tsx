@@ -199,7 +199,7 @@ describe("VirtualRows", () => {
 describe("createVirtualLineScroller scrollFade metrics", () => {
   it("drives scrollFade from virtual metrics without reading scrollHeight/clientHeight on scroll and falls back when non-virtualized", () => {
     const { flush } = stubFrames();
-    const [items, setItems] = createSignal<readonly RowItem[]>(makeRows(1200));
+    const [items, setItems] = createSignal<readonly RowItem[]>(makeRows(2800));
     let scrollerEl!: HTMLDivElement;
     const clientHeight = 600;
     let scrollHeightReads = 0;
@@ -255,7 +255,7 @@ describe("createVirtualLineScroller scrollFade metrics", () => {
     expect(mask()).toContain("transparent 0");
     expect(mask()).toContain("transparent 100%");
 
-    const maxScroll = 1200 * LINE_HEIGHT_PX + 20 - clientHeight;
+    const maxScroll = 2800 * LINE_HEIGHT_PX + 20 - clientHeight;
     scrollerEl.scrollTop = maxScroll;
     scrollerEl.dispatchEvent(new Event("scroll"));
     flush();
@@ -289,7 +289,7 @@ describe("createVirtualLineScroller scrollFade metrics", () => {
       },
     );
 
-    const items = makeRows(1200);
+    const items = makeRows(2800);
     const totalScrollHeight = items.length * LINE_HEIGHT_PX + 20;
     let clientHeight = 600;
     let actualScrollTop = 0;
@@ -364,7 +364,7 @@ describe("createVirtualLineScroller scrollFade metrics", () => {
       },
     );
 
-    const items = makeRows(1200);
+    const items = makeRows(2800);
     let clientHeight = 600;
     let actualScrollTop = 10_000;
     let windowUpdates = 0;

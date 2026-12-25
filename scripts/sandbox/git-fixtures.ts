@@ -216,7 +216,7 @@ async function setupStressRepo(reposDir: string, homeDir: string): Promise<strin
       deepDir,
       "telemetry-table-with-an-unusually-long-unbroken-filename-for-overflow-checks.ts",
     ),
-    generateLargeFixtureFile(1400, "before"),
+    generateLargeFixtureFile(2800, "before"),
     "utf8",
   );
   runGit(repoDir, ["init", "-b", "main"], homeDir);
@@ -226,7 +226,7 @@ async function setupStressRepo(reposDir: string, homeDir: string): Promise<strin
     homeDir,
   );
   runGit(repoDir, ["add", "."], homeDir);
-  runGit(repoDir, ["commit", "-m", "Add 1400-line telemetry baseline"], homeDir);
+  runGit(repoDir, ["commit", "-m", "Add 2800-line telemetry baseline"], homeDir);
   runGit(
     repoDir,
     [
@@ -241,7 +241,7 @@ async function setupStressRepo(reposDir: string, homeDir: string): Promise<strin
       deepDir,
       "telemetry-table-with-an-unusually-long-unbroken-filename-for-overflow-checks.ts",
     ),
-    generateLargeFixtureFile(1400, "after"),
+    generateLargeFixtureFile(2800, "after"),
     "utf8",
   );
   return repoDir;
