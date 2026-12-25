@@ -16,7 +16,9 @@ const WEEKDAYS = [
   "Thursdays",
   "Fridays",
   "Saturdays",
-];
+] as const;
+
+const WEEKDAY_ABBREVS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 function joinWords(words: readonly string[]): string {
   return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
@@ -215,7 +217,7 @@ function formatCronDay(day: CronDaySchedule, locale?: string): { lead: string; t
       const names =
         day.weekdays.length === 1
           ? (WEEKDAYS[day.weekdays[0] ?? 0] ?? "")
-          : joinWords(day.weekdays.map((weekday) => (WEEKDAYS[weekday] ?? "").slice(0, 3)));
+          : joinWords(day.weekdays.map((weekday) => WEEKDAY_ABBREVS[weekday] ?? ""));
       return { lead: names, tail: names };
     }
     case "monthly_days": {
@@ -289,16 +291,32 @@ function describeCron(
   };
 }
 
+type IntervalUnit = "day" | "hour" | "minute" | "second";
+
+const INTERVAL_UNITS: readonly (readonly [IntervalUnit, number])[] = [
+  ["day", DAY_MS],
+  ["hour", 60 * MINUTE_MS],
+  ["minute", MINUTE_MS],
+];
+
 function describeInterval(everyMs: number): string {
-  const units: [string, number][] = [
-    ["day", DAY_MS],
-    ["hour", 60 * MINUTE_MS],
-    ["min", MINUTE_MS],
+  const [unit, size] = INTERVAL_UNITS.find(([, unitMs]) => everyMs % unitMs === 0) ?? [
+    "second" as const,
+    1000,
   ];
-  const [unit, size] = units.find(([, unitMs]) => everyMs % unitMs === 0) ?? ["sec", 1000];
   const count = Math.max(1, Math.round(everyMs / size));
-  if (count === 1) return `Every ${unit === "min" ? "minute" : unit === "sec" ? "second" : unit}`;
-  return `Every ${count} ${unit}${unit === "day" || unit === "hour" ? "s" : ""}`;
+  switch (unit) {
+    case "day":
+      return count === 1 ? "Every day" : `Every ${count} days`;
+    case "hour":
+      return count === 1 ? "Every hour" : `Every ${count} hours`;
+    case "minute":
+      return count === 1 ? "Every minute" : `Every ${count} min`;
+    case "second":
+      return count === 1 ? "Every second" : `Every ${count} sec`;
+    default:
+      return unit satisfies never;
+  }
 }
 
 export function scheduleTimeZone(cadence: ScheduleCadence): string | null {

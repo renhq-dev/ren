@@ -46,11 +46,11 @@ function readString(value: unknown): string | null {
 
 type Field = [key: string, value: unknown];
 
-type OperationKind = "shell" | "edit" | "delete" | "write" | "read" | "fetch" | "search";
+type PromptOperationKind = "shell" | "edit" | "delete" | "write" | "read" | "fetch" | "search";
 
-interface Operation {
-  kind: OperationKind;
-  title: string;
+interface PromptOperation {
+  kind: PromptOperationKind;
+  searchTool?: string | undefined;
   target: string;
   content?: string | undefined;
   headline: Record<string, unknown>;
@@ -108,7 +108,7 @@ function formatField([key, value]: Field): string {
   return key ? `${key}: ${text}` : text;
 }
 
-function readOperation(request: PromptRequest): Operation | null {
+export function readPromptOperation(request: PromptRequest): PromptOperation | null {
   const detail = request.detail;
   if (request.mcp) return null;
   switch (detail?.type) {
@@ -116,7 +116,6 @@ function readOperation(request: PromptRequest): Operation | null {
       const { command, output } = detail;
       return {
         kind: "shell",
-        title: "Run command",
         target: command,
         content: output,
         headline: { command, output },
@@ -124,10 +123,8 @@ function readOperation(request: PromptRequest): Operation | null {
     }
     case "edit": {
       const { filePath, oldString, newString, unifiedDiff } = detail;
-      const isDelete = request.name === "delete";
       return {
-        kind: isDelete ? "delete" : "edit",
-        title: isDelete ? "Delete file" : "Edit file",
+        kind: request.name === "delete" ? "delete" : "edit",
         target: filePath,
         content: unifiedDiff,
         headline: { filePath, oldString, newString, unifiedDiff },
@@ -138,7 +135,6 @@ function readOperation(request: PromptRequest): Operation | null {
       const { filePath, content } = detail;
       return {
         kind: detail.type,
-        title: detail.type === "write" ? "Write file" : "Read file",
         target: filePath,
         content,
         headline: { filePath, content },
@@ -148,7 +144,6 @@ function readOperation(request: PromptRequest): Operation | null {
       const { url, result } = detail;
       return {
         kind: "fetch",
-        title: "Fetch URL",
         target: url,
         content: result,
         headline: { url, result },
@@ -158,7 +153,7 @@ function readOperation(request: PromptRequest): Operation | null {
       const { query, content, toolName } = detail;
       return {
         kind: "search",
-        title: SEARCH_TITLES[toolName ?? ""] ?? "Search",
+        searchTool: toolName ?? undefined,
         target: query,
         content,
         headline: { query, content, toolName },
@@ -166,6 +161,27 @@ function readOperation(request: PromptRequest): Operation | null {
     }
     default:
       return null;
+  }
+}
+
+export function formatPromptOperationTitle(operation: PromptOperation): string {
+  switch (operation.kind) {
+    case "shell":
+      return "Run command";
+    case "delete":
+      return "Delete file";
+    case "edit":
+      return "Edit file";
+    case "write":
+      return "Write file";
+    case "read":
+      return "Read file";
+    case "fetch":
+      return "Fetch URL";
+    case "search":
+      return SEARCH_TITLES[operation.searchTool ?? ""] ?? "Search";
+    default:
+      return operation.kind satisfies never;
   }
 }
 
@@ -178,7 +194,7 @@ function readDetailArguments(detail: PromptRequest["detail"]): unknown {
 
 export function describePrompt(request: PromptRequest, threadCwd?: string | null): PromptSummary {
   const { detail, mcp } = request;
-  const operation = readOperation(request);
+  const operation = readPromptOperation(request);
   const toolCall = readRecord(readRecord(request.metadata?.rawRequest)?.toolCall);
   const paths = readRecords(toolCall?.locations).map((location) => location.path);
   const content = readRecords(toolCall?.content);
@@ -229,7 +245,9 @@ export function describePrompt(request: PromptRequest, threadCwd?: string | null
   return {
     title: mcp
       ? `${mcp.server}: ${mcp.tool}`
-      : (operation?.title ?? readString(request.title) ?? request.name),
+      : operation
+        ? formatPromptOperationTitle(operation)
+        : (readString(request.title) ?? request.name),
     description,
     body: body || null,
   };

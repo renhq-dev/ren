@@ -5,9 +5,11 @@ import {
   canSubmitAnswers,
   composerPlaceholder,
   describePrompt,
+  formatPromptOperationTitle,
   promptActions,
   promptStatusLabel,
   readPlanText,
+  readPromptOperation,
   readQuestions,
   type PromptRequest,
 } from "./prompts";
@@ -105,20 +107,21 @@ describe("prompts contract", () => {
     expect(describePrompt(fixture("opencode mcp with a command")).title).toBe("example: run");
     expect(describePrompt(fixture("codex bash"), "/repo").body).toBe("git push\n\ncwd: /elsewhere");
     expect(describePrompt(fixture("codex bash"), "/elsewhere").body).toBe("git push");
-    expect(
-      describePrompt(
-        {
-          id: "p-read-cwd",
-          provider: "claude",
-          name: "Read",
-          title: "Run command",
-          kind: "tool",
-          input: { file_path: "/repo/a.ts", cwd: "/repo" },
-          detail: { type: "read", filePath: "/repo/a.ts" },
-        },
-        "/repo",
-      ).body,
-    ).toContain("cwd: /repo");
+    const shellOp = readPromptOperation(fixture("codex bash"));
+    expect(shellOp).toMatchObject({ kind: "shell", target: "git push" });
+    expect("title" in shellOp!).toBe(false);
+    expect(formatPromptOperationTitle(shellOp!)).toBe("Run command");
+    const readWithCwd: PromptRequest = {
+      id: "p-read-cwd",
+      provider: "claude",
+      name: "Read",
+      title: "Run command",
+      kind: "tool",
+      input: { file_path: "/repo/a.ts", cwd: "/repo" },
+      detail: { type: "read", filePath: "/repo/a.ts" },
+    };
+    expect(readPromptOperation(readWithCwd)).toMatchObject({ kind: "read", target: "/repo/a.ts" });
+    expect(describePrompt(readWithCwd, "/repo").body).toContain("cwd: /repo");
     expect(describePrompt(fixture("acp move")).body).toContain("src: /a\ndst: /a");
     expect(
       describePrompt({

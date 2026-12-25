@@ -39,6 +39,10 @@ function rawReasoningHeading(text: string | undefined): string | null {
   return null;
 }
 
+function cleanStatusText(text: string): string {
+  return text.trim().replace(/[.:…]+$/, "");
+}
+
 export function extractReasoningHeading(text: string | undefined): string | null {
   const heading = rawReasoningHeading(text);
   return heading ? ensureEllipsis(heading) : null;
@@ -263,12 +267,17 @@ export function deriveWorkingStatus(
 
   const tail = turnItems.at(-1);
   if (tail?.type === "reasoning") {
-    const heading = extractReasoningHeading(tail.text);
-    return heading ? { kind: "reasoning", label: heading } : { kind: "thinking" };
+    const heading = rawReasoningHeading(tail.text);
+    if (!heading) return { kind: "thinking" };
+    const cleaned = cleanStatusText(heading);
+    return cleaned ? { kind: "reasoning", label: `${cleaned}…` } : { kind: "working" };
   }
 
   const todo = turnItems.findLast((item) => item.type === "todo")?.activeTodo;
-  if (todo) return { kind: "todo", label: ensureEllipsis(truncateText(todo, 42)) };
+  if (todo) {
+    const cleaned = cleanStatusText(truncateText(todo, 42));
+    return cleaned ? { kind: "todo", label: `${cleaned}…` } : { kind: "working" };
+  }
 
   if (turnItems.every((it) => it.type === "user_message")) {
     return { kind: "starting" };

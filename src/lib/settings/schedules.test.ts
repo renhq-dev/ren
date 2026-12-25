@@ -263,6 +263,15 @@ describe("cadence, time zones, and cron validation", () => {
     expect(describeCadence(cron("0 9 11,22 * *"), "en-GB")).toBe(
       "Monthly on the 11th and 22nd at 09:00",
     );
+    expect(describeCadence(cron("0 9 * * 1,3,5"), "en-GB")).toBe("Mon, Wed and Fri at 09:00");
+    expect(describeCadence(cron("0 9 * * 2"), "en-GB")).toBe("Tuesdays at 09:00");
+    expect(describeCadence({ type: "every", everyMs: 60_000 })).toBe("Every minute");
+    expect(describeCadence({ type: "every", everyMs: 5 * 60_000 })).toBe("Every 5 min");
+    expect(describeCadence({ type: "every", everyMs: 30_000 })).toBe("Every 30 sec");
+    expect(describeCadence({ type: "every", everyMs: 1_000 })).toBe("Every second");
+    expect(describeCadence({ type: "every", everyMs: 3_600_000 })).toBe("Every hour");
+    expect(describeCadence({ type: "every", everyMs: 24 * 3_600_000 })).toBe("Every day");
+    expect(describeCadence({ type: "every", everyMs: 48 * 3_600_000 })).toBe("Every 2 days");
     expect(describeCadence(cron("nonsense"), "en-GB")).toBe("nonsense");
     expect(describeCadence(cron("0 9 1 * 1"), "en-GB")).toBe("0 9 1 * 1");
     expect([

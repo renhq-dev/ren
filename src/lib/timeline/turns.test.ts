@@ -340,6 +340,17 @@ describe("working status and holds", () => {
     expect(statusText([u])).toBe("Starting…");
     expect(deriveWorkingStatus([u, r])).toEqual({ kind: "reasoning", label: "Evaluating…" });
     expect(statusText([u, r])).toBe("Evaluating…");
+    const punctReasoning = toTimelineItem({ type: "reasoning", text: "**...**" }, "2b");
+    expect(deriveWorkingStatus([u, punctReasoning])).toEqual({ kind: "working" });
+    expect(statusText([u, punctReasoning])).toBe("Working…");
+    const punctTodo = toTimelineItem(
+      {
+        type: "todo",
+        items: [{ id: "1", text: "...", completed: false, status: "in_progress" }],
+      },
+      "5d",
+    );
+    expect(deriveWorkingStatus([u, punctTodo, doneTool])).toEqual({ kind: "working" });
     expect(deriveWorkingStatus([u, r, todo, doneTool])).toEqual({
       kind: "todo",
       label: "Testing…",
