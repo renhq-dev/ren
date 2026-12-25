@@ -1,9 +1,10 @@
-import { batch } from "solid-js";
+import { batch, type Setter } from "solid-js";
 import { hasPendingUploads, isUploadPending, type FileDraft } from "../composer/fileAttachments";
 import type { HarnessCatalogEntry, ModelOption } from "../harnesses/models";
 import type { OptionValues } from "../harnesses/options";
 import type { Profile } from "../harnesses/profiles";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
+import type { NO_PROJECT_REASON, UNSET_PROJECT_REASON } from "./firstRun";
 import type { DraftTargetIssue, NewThreadDraft } from "./newThreadResolution";
 
 export interface NewThreadComposerBridgeDeps {
@@ -13,9 +14,9 @@ export interface NewThreadComposerBridgeDeps {
   files: () => Omit<FileDraft, "error">;
   setFiles: (next: Omit<FileDraft, "error">) => void;
   error: () => string | null;
-  setError: (error: string | null) => void;
+  setError: Setter<string | null>;
   targetIssue: () => DraftTargetIssue | null;
-  blockedReason: () => string | null;
+  blockedReason: () => typeof NO_PROJECT_REASON | typeof UNSET_PROJECT_REASON | null;
   needsLocation: () => boolean;
   draftHostOnline: () => boolean;
   locationValid: () => boolean;
@@ -30,7 +31,7 @@ export interface NewThreadComposerBridgeDeps {
   focusKey: () => number;
   editDraft: (patch?: Partial<NewThreadDraft>) => void;
   editChoice: (patch: Partial<NewThreadDraft>) => void;
-  requestLocation: (byKeyboard: boolean) => void;
+  requestLocation: (byKeyboard: boolean) => { seq: number; byKeyboard: boolean };
   changeModel: (nextHarness: string | null, nextModelId: string) => void;
   applyProfile: (profile: Profile) => void;
   submit: () => Promise<void>;

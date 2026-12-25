@@ -239,7 +239,6 @@ export function createLightboxStage(deps: LightboxStageDeps) {
   return {
     overlayEl: () => overlayEl,
     backdropEl: () => backdropEl,
-    stageEl: () => stageEl,
     trackEl: () => trackEl,
     setOverlayEl: (el: HTMLDivElement) => {
       overlayEl = el;
