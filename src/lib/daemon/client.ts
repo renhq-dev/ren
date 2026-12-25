@@ -523,85 +523,90 @@ export function createRenDaemonClient({
         },
       ),
     subscribeArchivedThreads: (handlers) => {
-      let disposed = false;
-      let snapshotGeneration = 0;
-      let byId = new Map<string, RenAgent>();
-      let dirtyIds = new Set<string>();
-      const sub = daemon.observeAgents({
-        filter: { archivedOnly: true },
-        page: { limit: 200 },
-      });
-      const isCurrent = (gen: number) => !disposed && gen === snapshotGeneration;
-      const loadRemaining = async (gen: number, initialCursor: string) => {
-        let cursor: string | null = initialCursor;
-        let pages = 0;
-        let changed = false;
-        while (cursor && pages < 50) {
-          if (!isCurrent(gen)) return;
-          pages++;
-          let page: Awaited<ReturnType<typeof daemon.fetchAgents>>;
-          try {
-            page = await daemon.fetchAgents({
-              filter: { archivedOnly: true },
-              page: { limit: 200, cursor },
-            });
-          } catch {
-            break;
-          }
-          if (!isCurrent(gen)) return;
-          for (const entry of page.entries) {
-            if (!entry.agent.archivedAt || dirtyIds.has(entry.agent.id)) continue;
-            byId.set(entry.agent.id, entry.agent);
-            changed = true;
-          }
-          const nextCursor = page.pageInfo.hasMore ? page.pageInfo.nextCursor : null;
-          if (!nextCursor || nextCursor === cursor) break;
-          cursor = nextCursor;
-        }
-        if (changed && isCurrent(gen)) {
-          handlers.onSnapshot("", [...byId.values()]);
-        }
-      };
-      const off = sub.subscribe({
-        snapshot: (snap) => {
-          if (disposed) return;
-          const gen = ++snapshotGeneration;
-          byId = new Map<string, RenAgent>();
-          dirtyIds = new Set<string>();
-          for (const entry of snap.entries) {
-            if (entry.agent.archivedAt) byId.set(entry.agent.id, entry.agent);
-          }
-          handlers.onSnapshot("", [...byId.values()]);
-          if (snap.pageInfo.hasMore && snap.pageInfo.nextCursor) {
-            void loadRemaining(gen, snap.pageInfo.nextCursor);
-          }
-        },
-        update: (msg) => {
-          if (disposed || msg.type !== "agent_update") return;
-          if (msg.payload.kind === "upsert") {
-            const agent = msg.payload.agent;
-            dirtyIds.add(agent.id);
-            if (agent.archivedAt) {
-              byId.set(agent.id, agent);
-              handlers.onUpsert("", agent);
-            } else if (byId.delete(agent.id)) {
-              handlers.onRemove("", agent.id);
+      const release = subscribeWithRenewal(daemon, (lost) => {
+        let disposed = false;
+        let snapshotGeneration = 0;
+        let byId = new Map<string, RenAgent>();
+        let dirtyIds = new Set<string>();
+        const sub = daemon.observeAgents({
+          filter: { archivedOnly: true },
+          page: { limit: 200 },
+        });
+        const isCurrent = (gen: number) => !disposed && gen === snapshotGeneration;
+        const loadRemaining = async (gen: number, initialCursor: string) => {
+          let cursor: string | null = initialCursor;
+          const seenCursors = new Set<string>([initialCursor]);
+          let changed = false;
+          while (cursor) {
+            if (!isCurrent(gen)) return;
+            let page: Awaited<ReturnType<typeof daemon.fetchAgents>>;
+            try {
+              page = await daemon.fetchAgents({
+                filter: { archivedOnly: true },
+                page: { limit: 200, cursor },
+              });
+            } catch {
+              break;
             }
-          } else {
-            dirtyIds.add(msg.payload.agentId);
-            byId.delete(msg.payload.agentId);
-            handlers.onRemove("", msg.payload.agentId);
+            if (!isCurrent(gen)) return;
+            for (const entry of page.entries) {
+              if (!entry.agent.archivedAt || dirtyIds.has(entry.agent.id)) continue;
+              byId.set(entry.agent.id, entry.agent);
+              changed = true;
+            }
+            const nextCursor = page.pageInfo.hasMore ? page.pageInfo.nextCursor : null;
+            if (!nextCursor || seenCursors.has(nextCursor)) break;
+            seenCursors.add(nextCursor);
+            cursor = nextCursor;
           }
-        },
-        error: () => {},
-      });
-      return {
-        hostKeys: [""],
-        release: () => {
+          if (changed && isCurrent(gen)) {
+            handlers.onSnapshot("", [...byId.values()]);
+          }
+        };
+        const off = sub.subscribe({
+          snapshot: (snap) => {
+            if (disposed) return;
+            const gen = ++snapshotGeneration;
+            byId = new Map<string, RenAgent>();
+            dirtyIds = new Set<string>();
+            for (const entry of snap.entries) {
+              if (entry.agent.archivedAt) byId.set(entry.agent.id, entry.agent);
+            }
+            handlers.onSnapshot("", [...byId.values()]);
+            if (snap.pageInfo.hasMore && snap.pageInfo.nextCursor) {
+              void loadRemaining(gen, snap.pageInfo.nextCursor);
+            }
+          },
+          update: (msg) => {
+            if (disposed || msg.type !== "agent_update") return;
+            if (msg.payload.kind === "upsert") {
+              const agent = msg.payload.agent;
+              dirtyIds.add(agent.id);
+              if (agent.archivedAt) {
+                byId.set(agent.id, agent);
+                handlers.onUpsert("", agent);
+              } else if (byId.delete(agent.id)) {
+                handlers.onRemove("", agent.id);
+              }
+            } else {
+              dirtyIds.add(msg.payload.agentId);
+              byId.delete(msg.payload.agentId);
+              handlers.onRemove("", msg.payload.agentId);
+            }
+          },
+          error: () => {
+            if (!disposed) lost();
+          },
+        });
+        return () => {
           disposed = true;
           off();
           void sub.release().catch(() => {});
-        },
+        };
+      });
+      return {
+        hostKeys: [""],
+        release,
       };
     },
     fetchProviderSubagentTimeline: (parentThreadId, subagentId, fetchOptions) =>

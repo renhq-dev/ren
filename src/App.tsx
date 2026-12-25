@@ -152,13 +152,20 @@ export default function App() {
   const promptPredictions = createPromptPredictionsStore(primaryAdmin);
   const skillCache = createSkillCache();
   const peek = createThreadPeek();
+  const archivedThreads = createArchivedThreadsStore({
+    client: () => daemon.getClient(),
+    clientEpoch: () => daemon.clientEpoch() + daemon.hostPool.peerEpoch(),
+  });
+  const [archivedTreeIds, setArchivedTreeIds] = createSignal<readonly string[]>([]);
   const harnessSubagents = createHarnessSubagentStore({
     client: daemon.getClient,
     clientEpoch: () => daemon.clientEpoch() + daemon.hostPool.peerEpoch(),
     connState: daemon.connState,
     threads: daemon.threads,
+    archivedThreads,
     activeThreadId: () => activityThreadId(),
     extraThreadId: () => peek.threadId(),
+    extraThreadIds: archivedTreeIds,
     reconnect: () => void daemon.connect(),
   });
   const primaryHostId = createMemo(() => daemon.hostPool.primaryHost()?.serverId ?? null);
@@ -325,10 +332,6 @@ export default function App() {
     rightSidebarVisible: layout.rightSidebarVisible,
     rightSidebarSlot: layout.rightSidebarSlot,
   });
-  const archivedThreads = createArchivedThreadsStore({
-    client: () => daemon.getClient(),
-    clientEpoch: () => daemon.clientEpoch() + daemon.hostPool.peerEpoch(),
-  });
   const presentedRelations = createThreadRelations({
     threadId: presentedId,
     node: presentedNode,
@@ -340,6 +343,17 @@ export default function App() {
     hostLabelFor: daemon.hostPool.hostLabelFor,
     harnessSubagents: () => harnessSubagents.forThread(presentedId()),
     harnessSubagentsFor: harnessSubagents.forThread,
+  });
+  createEffect(() => {
+    const next =
+      presentedRelations
+        .subagentTree?.()
+        .completedEntries.flatMap((entry) =>
+          entry.kind === "archived" ? [entry.thread.id] : [],
+        ) ?? [];
+    setArchivedTreeIds((prev) =>
+      prev.length === next.length && prev.every((id, i) => id === next[i]) ? prev : next,
+    );
   });
   const instructions = createInstructionsStore({
     api: createInstructionsApi(() => daemon.getClientForHost(null)?.admin ?? null),
@@ -717,6 +731,11 @@ export default function App() {
         currentHarness,
         harnessSubagents.forThread,
         direction,
+        {
+          threads: archivedThreads(),
+          locations: daemon.locations(),
+          primaryHostId: primaryHostId(),
+        },
       );
       if (!target) return;
       if (target.kind === "harness") {
@@ -1034,6 +1053,7 @@ export default function App() {
               peek={peek}
               peekScope={peekScope}
               threadLookup={threadLookup}
+              archivedThreads={archivedThreads}
               harnessSubagents={harnessSubagents}
               harnessCatalog={harnessCatalog}
               usage={usage}

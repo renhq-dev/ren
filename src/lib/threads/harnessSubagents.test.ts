@@ -313,6 +313,33 @@ describe("createHarnessSubagentStore", () => {
     });
   });
 
+  it("syncs and resolves settled harness subagents for archived extraThreadIds without marking them running", async () => {
+    const listProviderSubagents = vi.fn(async (id: string) =>
+      id === "arch-1" ? [sub("h-done", "completed"), sub("h-stale-run", "running")] : [],
+    );
+    const client = {
+      listProviderSubagents,
+      subscribeProviderSubagents: () => ({ ready: Promise.resolve(), release: () => {} }),
+    } as unknown as RenDaemonClient;
+    await createRoot(async (dispose) => {
+      const store = createHarnessSubagentStore({
+        client: () => client,
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        threads: () => [makeThread("root")],
+        archivedThreads: () => [makeThread("arch-1", { status: "closed" })],
+        activeThreadId: () => "root",
+        extraThreadIds: () => ["arch-1"],
+        reconnect: vi.fn(),
+      });
+      await flush();
+      expect(listProviderSubagents).toHaveBeenCalledWith("arch-1");
+      expect(store.forThread("arch-1").map((s) => s.id)).toEqual(["h-done"]);
+      expect([...store.runningThreadIds()]).toEqual([]);
+      dispose();
+    });
+  });
+
   it("matches native Antigravity subsessions by child session, then tool call, and nothing else", () => {
     const native = (detail: Record<string, unknown>, callId?: string) =>
       ({

@@ -98,7 +98,7 @@ export function buildSubagentTree(options: {
     harnessForThread,
     hostLabelFor,
   } = options;
-  if (!threadId) {
+  if (!threadId || !nodeById.has(threadId)) {
     return {
       rootId: null,
       rootTitle: null,
@@ -109,7 +109,89 @@ export function buildSubagentTree(options: {
       needsInput: false,
     };
   }
-  const rootId = resolveRootThreadId(nodeById, threadId);
+
+  const archivedById = new Map<string, RenAgent>();
+  if (threads) {
+    for (const thread of threads) {
+      if (thread.archivedAt && !nodeById.has(thread.id)) {
+        archivedById.set(thread.id, thread);
+      }
+    }
+  }
+
+  const locationById = new Map<string, RenWorkspace>();
+  if (archivedById.size > 0 && locations) {
+    for (const loc of locations) locationById.set(loc.id, loc);
+  }
+
+  const parentOf = (thread: RenAgent, fallbackLocation: RenWorkspace | null = null) => {
+    const location = thread.workspaceId
+      ? (locationById.get(thread.workspaceId) ?? fallbackLocation)
+      : fallbackLocation;
+    const parentId = readParentThreadId(thread, location, primaryHostId);
+    return parentId && parentId !== thread.id ? parentId : null;
+  };
+
+  const bridgedParentByLiveRoot = new Map<string, string>();
+  const bridgedChildrenByLiveId = new Map<string, SidebarNode[]>();
+
+  if (archivedById.size > 0) {
+    const rawBridgedParent = new Map<string, string>();
+    for (const node of nodeById.values()) {
+      if (node.parentId !== null) continue;
+      let cur = parentOf(node.thread, node.location);
+      const seen = new Set<string>([node.thread.id]);
+      while (cur && !seen.has(cur)) {
+        seen.add(cur);
+        if (nodeById.has(cur)) {
+          if (resolveRootThreadId(nodeById, cur) !== node.thread.id) {
+            rawBridgedParent.set(node.thread.id, cur);
+          }
+          break;
+        }
+        const archived = archivedById.get(cur);
+        if (!archived) break;
+        cur = parentOf(archived);
+      }
+    }
+
+    const createsBridgedCycle = (rootCandidateId: string, parentLiveId: string): boolean => {
+      let curRoot = resolveRootThreadId(nodeById, parentLiveId);
+      const seen = new Set<string>([rootCandidateId]);
+      while (curRoot) {
+        if (seen.has(curRoot)) return true;
+        seen.add(curRoot);
+        const nextParent = rawBridgedParent.get(curRoot);
+        if (!nextParent) break;
+        curRoot = resolveRootThreadId(nodeById, nextParent);
+      }
+      return false;
+    };
+
+    for (const [liveRootId, parentLiveId] of rawBridgedParent) {
+      if (createsBridgedCycle(liveRootId, parentLiveId)) continue;
+      const childNode = nodeById.get(liveRootId);
+      if (!childNode) continue;
+      bridgedParentByLiveRoot.set(liveRootId, parentLiveId);
+      const list = bridgedChildrenByLiveId.get(parentLiveId);
+      if (list) list.push(childNode);
+      else bridgedChildrenByLiveId.set(parentLiveId, [childNode]);
+    }
+  }
+
+  let rootId = resolveRootThreadId(nodeById, threadId);
+  if (rootId && bridgedParentByLiveRoot.size > 0) {
+    const seen = new Set<string>([rootId]);
+    while (rootId) {
+      const bridgedParent = bridgedParentByLiveRoot.get(rootId);
+      if (!bridgedParent) break;
+      const nextRoot = resolveRootThreadId(nodeById, bridgedParent);
+      if (!nextRoot || seen.has(nextRoot)) break;
+      seen.add(nextRoot);
+      rootId = nextRoot;
+    }
+  }
+
   const rootNode = rootId ? (nodeById.get(rootId) ?? null) : null;
   if (!rootNode) {
     return {
@@ -132,6 +214,7 @@ export function buildSubagentTree(options: {
 
   const visit = (node: SidebarNode, depth: number) => {
     const id = node.thread.id;
+    if (treeIds.has(id)) return;
     treeIds.add(id);
     const isRoot = depth === 0;
     if (!isRoot) {
@@ -168,78 +251,70 @@ export function buildSubagentTree(options: {
       }
     }
 
-    for (const child of sortSubagents(node.children)) {
+    const bridged = bridgedChildrenByLiveId.get(id);
+    const allChildren = bridged ? [...node.children, ...bridged] : node.children;
+    for (const child of sortSubagents(allChildren)) {
       visit(child, depth + 1);
     }
   };
 
   visit(rootNode, 0);
 
-  if (threads && threads.length > 0) {
-    const archivedById = new Map<string, RenAgent>();
-    for (const thread of threads) {
-      if (thread.archivedAt && !treeIds.has(thread.id)) {
-        archivedById.set(thread.id, thread);
-      }
+  if (archivedById.size > 0) {
+    const rootAncestors = new Set<string>();
+    let curRootAncestor = parentOf(rootNode.thread, rootNode.location);
+    while (curRootAncestor && !rootAncestors.has(curRootAncestor)) {
+      const archivedAncestor = archivedById.get(curRootAncestor);
+      if (!archivedAncestor) break;
+      rootAncestors.add(curRootAncestor);
+      curRootAncestor = parentOf(archivedAncestor);
     }
 
-    if (archivedById.size > 0) {
-      const locationById = new Map<string, RenWorkspace>();
-      if (locations) {
-        for (const loc of locations) locationById.set(loc.id, loc);
+    const membership = new Map<string, boolean>();
+    const belongsToTree = (id: string, visiting = new Set<string>()): boolean => {
+      const cached = membership.get(id);
+      if (cached !== undefined) return cached;
+      if (rootAncestors.has(id) || visiting.has(id)) {
+        membership.set(id, false);
+        return false;
       }
-
-      const parentOf = (thread: RenAgent, fallbackLocation: RenWorkspace | null = null) => {
-        const location = thread.workspaceId
-          ? (locationById.get(thread.workspaceId) ?? fallbackLocation)
-          : fallbackLocation;
-        const parentId = readParentThreadId(thread, location, primaryHostId);
-        return parentId && parentId !== thread.id ? parentId : null;
-      };
-
-      const rootAncestors = new Set<string>();
-      let curRootAncestor = parentOf(rootNode.thread, rootNode.location);
-      while (curRootAncestor && !rootAncestors.has(curRootAncestor)) {
-        const archivedAncestor = archivedById.get(curRootAncestor);
-        if (!archivedAncestor) break;
-        rootAncestors.add(curRootAncestor);
-        curRootAncestor = parentOf(archivedAncestor);
+      const thread = archivedById.get(id);
+      if (!thread) return false;
+      const parentId = parentOf(thread);
+      if (!parentId) {
+        membership.set(id, false);
+        return false;
       }
+      if (treeIds.has(parentId)) {
+        membership.set(id, true);
+        return true;
+      }
+      visiting.add(id);
+      const result = archivedById.has(parentId) ? belongsToTree(parentId, visiting) : false;
+      visiting.delete(id);
+      membership.set(id, result);
+      return result;
+    };
 
-      const membership = new Map<string, boolean>();
-      const belongsToTree = (id: string, visiting = new Set<string>()): boolean => {
-        const cached = membership.get(id);
-        if (cached !== undefined) return cached;
-        if (rootAncestors.has(id) || visiting.has(id)) {
-          membership.set(id, false);
-          return false;
-        }
-        const thread = archivedById.get(id);
-        if (!thread) return false;
-        const parentId = parentOf(thread);
-        if (!parentId) {
-          membership.set(id, false);
-          return false;
-        }
-        if (treeIds.has(parentId)) {
-          membership.set(id, true);
-          return true;
-        }
-        visiting.add(id);
-        const result = archivedById.has(parentId) ? belongsToTree(parentId, visiting) : false;
-        visiting.delete(id);
-        membership.set(id, result);
-        return result;
-      };
-
-      for (const thread of archivedById.values()) {
-        if (!belongsToTree(thread.id)) continue;
+    for (const thread of archivedById.values()) {
+      if (!belongsToTree(thread.id)) continue;
+      subagentTotal++;
+      completedEntries.push({
+        kind: "archived",
+        key: `archived:${thread.id}`,
+        thread,
+        hostLabel: hostLabelFor ? crossHostLabel(thread.id, threadId, hostLabelFor) : null,
+      });
+      const archivedHarnessSubs = sortHarnessSubagents(harnessForThread?.(thread.id) ?? []);
+      for (const sub of archivedHarnessSubs) {
+        if (sub.status === "running" || sub.status === "failed") continue;
         subagentTotal++;
         completedEntries.push({
-          kind: "archived",
-          key: `archived:${thread.id}`,
-          thread,
-          hostLabel: hostLabelFor ? crossHostLabel(thread.id, threadId, hostLabelFor) : null,
+          kind: "harness",
+          key: `harness:${thread.id}:${sub.id}`,
+          parentThreadId: thread.id,
+          subagent: sub,
+          depth: 1,
         });
       }
     }
@@ -268,10 +343,22 @@ export function findAdjacentSubagentTarget(
   currentHarness: { parentThreadId: string; subagentId: string } | null,
   harnessForThread: ((threadId: string) => readonly HarnessSubagentInfo[]) | undefined,
   direction: "previous" | "next",
+  archiveContext?: {
+    threads?: readonly RenAgent[];
+    locations?: readonly RenWorkspace[];
+    primaryHostId?: string | null;
+  },
 ): SubagentTreeTarget | null {
   const anchorId = currentHarness?.parentThreadId ?? threadId;
   if (!anchorId || !nodeById.has(anchorId)) return null;
-  const tree = buildSubagentTree({ nodeById, threadId: anchorId, harnessForThread });
+  const tree = buildSubagentTree({
+    nodeById,
+    threadId: anchorId,
+    threads: archiveContext?.threads,
+    locations: archiveContext?.locations,
+    primaryHostId: archiveContext?.primaryHostId,
+    harnessForThread,
+  });
   if (!tree.hasTree || tree.activeEntries.length < 2) return null;
 
   const index = currentHarness

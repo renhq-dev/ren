@@ -67,6 +67,7 @@ interface AppOverlaysProps {
   peek: ThreadPeek;
   peekScope: HostScope;
   threadLookup: ThreadLookup;
+  archivedThreads?: Accessor<readonly RenAgent[]>;
   harnessSubagents: HarnessSubagentStore;
   harnessCatalog: HarnessCatalogSync;
   usage: UsageStore;
@@ -388,7 +389,9 @@ export function AppOverlays(props: AppOverlaysProps) {
             null,
           clientFor: (parentThreadId) => props.daemon.getClientForThread(parentThreadId),
           cwdFor: (parentThreadId) =>
-            props.daemon.threads().find((t) => t.id === parentThreadId)?.cwd ?? selectedCwd(),
+            props.daemon.threads().find((t) => t.id === parentThreadId)?.cwd ??
+            props.archivedThreads?.().find((t) => t.id === parentThreadId)?.cwd ??
+            selectedCwd(),
           subscriptionFor: (parentThreadId) => props.harnessSubagents.subscription(parentThreadId),
           onTimeline: props.harnessSubagents.onTimeline,
           onRecover: props.harnessSubagents.recover,

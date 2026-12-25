@@ -191,7 +191,6 @@ describe("subagentTree", () => {
 
   it("includes direct and nested archived ren subagents in completedEntries, sets hasTree with zero active subagents, and never increments activeCount or needsInput", () => {
     const soloRoot = makeNode("solo", "Solo root", { ownStatus: "idle" });
-    const soloMap = new Map<string, SidebarNode>([["solo", soloRoot]]);
     const otherRoot = makeNode("other", "Other root", { ownStatus: "idle" });
     const directArchived = makeThread("arch-direct", "Direct archived", {
       status: "running",
@@ -263,7 +262,103 @@ describe("subagentTree", () => {
       "archived:arch-child-of-tests",
       "harness:root:h-cancel",
     ]);
-    expect(soloMap.has("solo")).toBe(true);
+  });
+
+  it("bridges restored live descendants across archived ancestors and keeps keyboard stepping aligned", () => {
+    const root = makeNode("root", "Root task", { ownStatus: "idle" });
+    const restoredGrandchild = makeNode("leaf", "Restored leaf", {
+      parentId: null,
+      ownStatus: "working",
+      labels: { [PARENT_AGENT_ID_LABEL]: "mid-archived" },
+      createdAt: "2026-12-25T00:05:00.000Z",
+    });
+    const archivedMiddle = makeThread("mid-archived", "Archived middle", {
+      archivedAt: "2026-12-25T02:00:00.000Z",
+      labels: { [PARENT_AGENT_ID_LABEL]: "root" },
+    });
+    const archivedUnderLeaf = makeThread("arch-under-leaf", "Archived under leaf", {
+      archivedAt: "2026-12-25T03:00:00.000Z",
+      labels: { [PARENT_AGENT_ID_LABEL]: "leaf" },
+    });
+    const map = new Map<string, SidebarNode>([
+      ["root", root],
+      ["leaf", restoredGrandchild],
+    ]);
+
+    const fromRoot = buildSubagentTree({
+      nodeById: map,
+      threadId: "root",
+      threads: [archivedMiddle, archivedUnderLeaf],
+    });
+    expect(fromRoot.rootId).toBe("root");
+    expect(fromRoot.hasTree).toBe(true);
+    expect(fromRoot.activeCount).toBe(1);
+    expect(fromRoot.activeEntries.map((entry) => entry.key)).toEqual([
+      "thread:root",
+      "thread:leaf",
+    ]);
+    expect(fromRoot.completedEntries.map((entry) => entry.key)).toEqual([
+      "archived:arch-under-leaf",
+      "archived:mid-archived",
+    ]);
+
+    const fromLeaf = buildSubagentTree({
+      nodeById: map,
+      threadId: "leaf",
+      threads: [archivedMiddle, archivedUnderLeaf],
+    });
+    expect(fromLeaf.rootId).toBe("root");
+    expect(fromLeaf.activeEntries.map((entry) => entry.key)).toEqual([
+      "thread:root",
+      "thread:leaf",
+    ]);
+    expect(
+      fromLeaf.activeEntries[1]?.kind === "thread" && fromLeaf.activeEntries[1].isCurrent,
+    ).toBe(true);
+
+    expect(
+      findAdjacentSubagentTarget(map, "root", null, undefined, "next", {
+        threads: [archivedMiddle, archivedUnderLeaf],
+      }),
+    ).toEqual({ kind: "thread", threadId: "leaf" });
+    expect(
+      findAdjacentSubagentTarget(map, "leaf", null, undefined, "previous", {
+        threads: [archivedMiddle, archivedUnderLeaf],
+      }),
+    ).toEqual({ kind: "thread", threadId: "root" });
+  });
+
+  it("includes settled harness subagents of archived ren subagents in completedEntries", () => {
+    const root = makeNode("root", "Root task", { ownStatus: "idle" });
+    const archivedChild = makeThread("arch-child", "Archived worker", {
+      status: "closed",
+      archivedAt: "2026-12-25T02:00:00.000Z",
+      labels: { [PARENT_AGENT_ID_LABEL]: "root" },
+    });
+    const map = new Map<string, SidebarNode>([["root", root]]);
+
+    const tree = buildSubagentTree({
+      nodeById: map,
+      threadId: "root",
+      threads: [archivedChild],
+      harnessForThread: (id) =>
+        id === "arch-child"
+          ? [
+              makeHarness("h-done", "explore", "completed", "2026-12-25T02:30:00.000Z"),
+              makeHarness("h-cancel", "aborted", "canceled", "2026-12-25T01:30:00.000Z"),
+              makeHarness("h-fail", "failed", "failed", "2026-12-25T02:45:00.000Z"),
+            ]
+          : [],
+    });
+
+    expect(tree.hasTree).toBe(true);
+    expect(tree.activeCount).toBe(0);
+    expect(tree.activeEntries.map((entry) => entry.key)).toEqual(["thread:root"]);
+    expect(tree.completedEntries.map((entry) => entry.key)).toEqual([
+      "harness:arch-child:h-done",
+      "archived:arch-child",
+      "harness:arch-child:h-cancel",
+    ]);
   });
 
   it("resolves cross-host archived parents, workspace metadata parents, and guards against cycles", () => {

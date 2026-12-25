@@ -172,7 +172,7 @@ describe("RenThreadHandle narrowing", () => {
 });
 
 describe("subscribeArchivedThreads", () => {
-  it("observes archived agents, paginates remaining pages without clobbering live deltas, and scopes peer hosts", async () => {
+  it("observes archived agents, paginates advancing cursors without clobbering live deltas, renews after failure, and scopes peer hosts", async () => {
     type SnapPayload = {
       entries: Array<{ agent: RenAgent }>;
       pageInfo: { hasMore: boolean; nextCursor: string | null };
@@ -180,28 +180,48 @@ describe("subscribeArchivedThreads", () => {
     type AgentUpdateMsg =
       | { type: "agent_update"; payload: { kind: "upsert"; agent: RenAgent } }
       | { type: "agent_update"; payload: { kind: "remove"; agentId: string } };
-    let listeners: {
+    type SubListeners = {
       snapshot?: (snap: SnapPayload) => void;
       update?: (msg: AgentUpdateMsg) => void;
-    } = {};
+      error?: (err: unknown) => void;
+    };
+    const subListeners: SubListeners[] = [];
+    const statusListeners = new Set<(state: { status: string }) => void>();
     const releasePrimary = vi.fn(async () => {});
-    const observeAgents = vi.fn(() => ({
-      subscribe: (next: typeof listeners) => {
-        listeners = next;
-        return vi.fn();
-      },
-      release: releasePrimary,
-    }));
+    const observeAgents = vi.fn(() => {
+      let current: SubListeners = {};
+      return {
+        subscribe: (next: SubListeners) => {
+          current = next;
+          subListeners.push(current);
+          return vi.fn();
+        },
+        release: releasePrimary,
+      };
+    });
+    const subscribeConnectionStatus = vi.fn((listener: (state: { status: string }) => void) => {
+      statusListeners.add(listener);
+      return () => statusListeners.delete(listener);
+    });
     let resolvePage2!: (value: SnapPayload) => void;
-    const fetchAgents = vi.fn(
-      () =>
-        new Promise<SnapPayload>((resolve) => {
+    const fetchAgents = vi.fn((opts?: { page?: { cursor?: string } }) => {
+      if (opts?.page?.cursor === "cursor-2") {
+        return new Promise<SnapPayload>((resolve) => {
           resolvePage2 = resolve;
-        }),
-    );
+        });
+      }
+      const index = Number(opts?.page?.cursor?.replace("cursor-", "") ?? "0");
+      return Promise.resolve({
+        entries: [{ agent: archived(`page-${index}`) }],
+        pageInfo:
+          index < 55
+            ? { hasMore: true, nextCursor: `cursor-${index + 1}` }
+            : { hasMore: false, nextCursor: null },
+      });
+    });
 
     const primary = createRenDaemonClient({
-      daemon: { observeAgents, fetchAgents } as unknown as DaemonClient,
+      daemon: { observeAgents, fetchAgents, subscribeConnectionStatus } as unknown as DaemonClient,
       api: {
         config: {} as RenApi["config"],
         agents: { ref: vi.fn() },
@@ -251,14 +271,14 @@ describe("subscribeArchivedThreads", () => {
     const archived = (id: string, archivedAt: string | null = "2026-12-25T01:00:00.000Z") =>
       ({ id, archivedAt, workspaceId: "ws-1" }) as unknown as RenAgent;
 
-    listeners.snapshot?.({
+    subListeners[0].snapshot?.({
       entries: [{ agent: archived("a1") }, { agent: archived("active", null) }],
       pageInfo: { hasMore: true, nextCursor: "cursor-2" },
     });
     expect(snapshots).toEqual([{ hostKey: "", ids: ["a1"] }]);
 
-    listeners.update?.({ type: "agent_update", payload: { kind: "remove", agentId: "a2" } });
-    listeners.update?.({
+    subListeners[0].update?.({ type: "agent_update", payload: { kind: "remove", agentId: "a2" } });
+    subListeners[0].update?.({
       type: "agent_update",
       payload: { kind: "upsert", agent: archived("a3", "2026-12-25T02:00:00.000Z") },
     });
@@ -271,12 +291,23 @@ describe("subscribeArchivedThreads", () => {
         { agent: archived("a3", "2026-12-25T00:30:00.000Z") },
         { agent: archived("a4") },
       ],
+      pageInfo: { hasMore: true, nextCursor: "cursor-3" },
+    });
+    await vi.waitFor(() => {
+      expect(snapshots.at(-1)?.ids).toContain("page-55");
+    });
+    expect(snapshots.at(-1)?.ids.slice(0, 4)).toEqual(["a1", "a3", "a4", "page-3"]);
+    expect(snapshots.at(-1)?.ids).not.toContain("a2");
+
+    subListeners[0].error?.(new Error("reconnect snapshot failed"));
+    for (const listener of statusListeners) listener({ status: "connected" });
+    expect(observeAgents).toHaveBeenCalledTimes(2);
+    expect(subListeners).toHaveLength(2);
+    subListeners[1].snapshot?.({
+      entries: [{ agent: archived("after-reconnect") }],
       pageInfo: { hasMore: false, nextCursor: null },
     });
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(snapshots.at(-1)).toEqual({ hostKey: "", ids: ["a1", "a3", "a4"] });
+    expect(snapshots.at(-1)).toEqual({ hostKey: "", ids: ["after-reconnect"] });
 
     peerHandlers!.onSnapshot("", [archived("p1")]);
     peerHandlers!.onUpsert("", archived("p2"));
@@ -286,7 +317,7 @@ describe("subscribeArchivedThreads", () => {
     expect(removes.at(-1)).toEqual({ hostKey: "srv_gpu", id: "srv_gpu:p1" });
 
     sub.release();
-    expect(releasePrimary).toHaveBeenCalledOnce();
+    expect(releasePrimary).toHaveBeenCalledTimes(2);
     expect(peerRelease).toHaveBeenCalledOnce();
   });
 });
