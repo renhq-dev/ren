@@ -3,7 +3,7 @@ import Plus from "lucide-solid/icons/plus";
 import Shuffle from "lucide-solid/icons/shuffle";
 import Sparkles from "lucide-solid/icons/sparkles";
 import { speedRate, type WorkbenchSpeedId } from "./workbenchUrl";
-import { createTabIndicator, measureIndicator } from "../../lib/interaction/tabs";
+import { createTabIndicator, measureIndicator, resolveTabKey } from "../../lib/interaction/tabs";
 import { captureRects, playFlip, type FlipHandle } from "../../lib/motion/flip";
 import { rubberband } from "../../lib/motion/gestures";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
@@ -655,6 +655,19 @@ function TabsClipPathProbe() {
     setValue(next);
   };
 
+  const enabledTabs = CLIP_TABS.map(() => true);
+
+  const onRailKeyDown = (e: KeyboardEvent, buttons: Map<ClipTabId, HTMLButtonElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const current = CLIP_TABS.findIndex((item) => item.id === value());
+    const nextIdx = resolveTabKey(e.key, enabledTabs, current, "radiogroup");
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const nextId = CLIP_TABS[nextIdx].id;
+    setValue(nextId);
+    buttons.get(nextId)?.focus();
+  };
+
   return (
     <div class={styles.abStack} data-tabs-clip-probe>
       <div class={styles.abGrid}>
@@ -668,6 +681,7 @@ function TabsClipPathProbe() {
             class={`${tabsStyles.tabs} ${tabsStyles.rail}`}
             role="radiogroup"
             aria-label="Production tabs rail probe"
+            onKeyDown={(e) => onRailKeyDown(e, prodTabEls)}
           >
             <span
               ref={(el) => (prodIndicatorEl = el)}
@@ -680,6 +694,7 @@ function TabsClipPathProbe() {
                   ref={(el) => prodTabEls.set(item.id, el)}
                   type="button"
                   role="radio"
+                  tabIndex={value() === item.id ? 0 : -1}
                   aria-checked={value() === item.id ? "true" : "false"}
                   class={`${tabsStyles.tab} ${value() === item.id ? tabsStyles.active : ""}`}
                   onClick={() => setValue(item.id)}
@@ -701,6 +716,7 @@ function TabsClipPathProbe() {
             class={styles.clipRail}
             role="radiogroup"
             aria-label="Experimental clip-path rail probe"
+            onKeyDown={(e) => onRailKeyDown(e, tabEls)}
           >
             <For each={CLIP_TABS}>
               {(item) => (
@@ -708,6 +724,7 @@ function TabsClipPathProbe() {
                   ref={(el) => tabEls.set(item.id, el)}
                   type="button"
                   role="radio"
+                  tabIndex={value() === item.id ? 0 : -1}
                   aria-checked={value() === item.id ? "true" : "false"}
                   class={styles.clipTab}
                   onClick={() => setValue(item.id)}

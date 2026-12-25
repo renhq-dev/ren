@@ -98,6 +98,21 @@ describe("design workbench sections and URL state", () => {
     const dampingInput = host.querySelector<HTMLInputElement>('input[aria-label="Spring damping"]');
     expect(Number(dampingInput!.max)).toBeGreaterThanOrEqual(155);
     expect(dampingInput!.value).toBe("154.9");
+
+    const prodRail = host.querySelector<HTMLElement>('[aria-label="Production tabs rail probe"]')!;
+    const prodRadios = [...prodRail.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    expect(prodRadios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1]);
+    prodRadios[0].focus();
+    prodRadios[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(prodRadios[1].getAttribute("aria-checked")).toBe("true");
+    expect(prodRadios.map((r) => r.tabIndex)).toEqual([-1, 0, -1, -1]);
+    expect(document.activeElement).toBe(prodRadios[1]);
+
+    const clipRail = host.querySelector<HTMLElement>(
+      '[aria-label="Experimental clip-path rail probe"]',
+    )!;
+    const clipRadios = [...clipRail.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    expect(clipRadios.map((r) => r.tabIndex)).toEqual([-1, 0, -1, -1]);
   });
 
   it("scopes the dev-only OKLCH neutral chroma probe to preview cards and pins reference card tokens", () => {
