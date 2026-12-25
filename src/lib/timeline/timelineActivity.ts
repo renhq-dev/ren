@@ -8,9 +8,12 @@ import { hasWaitingWork, withRunningCommands, type WaitingActivity } from "./wai
 import type { TimelineTurnFloor, TurnBoundary } from "./turns";
 import {
   deriveWorkingStatus,
+  formatWorkingStatus,
   hasLoadingCompactionInTurn,
   isStreamingAssistantProse,
   runningTurnCommands,
+  sameNullableWorkingStatus,
+  type WorkingStatus,
 } from "./turnStatus";
 
 interface TimelineActivityOptions {
@@ -20,7 +23,7 @@ interface TimelineActivityOptions {
   creating: () => boolean;
   handoffPending?: () => boolean;
   creatingError: () => string | null | undefined;
-  creatingStatus: () => string | null | undefined;
+  creatingStatus: () => WorkingStatus | null | undefined;
   threadStatus: () => RenAgent["status"] | null | undefined;
   turnStartedAt: () => string | null | undefined;
   promptStatus: () => string | null | undefined;
@@ -259,26 +262,41 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     false,
   );
 
-  const creatingLabel = createHeldMemo(() => options.creatingStatus() ?? null, null);
+  const creatingStatusHeld = createHeldMemo<WorkingStatus | null>(
+    () => options.creatingStatus() ?? null,
+    null,
+    sameNullableWorkingStatus,
+  );
 
-  const workingStatus = createHeldMemo<string | null>(() => {
-    if (!isWorking()) return null;
-    const creatingStatus = options.creatingStatus();
-    if (creatingStatus) return creatingStatus;
-    if (replyStreaming()) return null;
-    if (options.handoffPending?.() && options.threadStatus() !== "running") return "Starting…";
-    return deriveWorkingStatus(options.displayedItems(), {
-      threadStatus: options.threadStatus(),
-      boundary: turnBoundary(),
-    });
-  }, null);
+  const workingStatus = createHeldMemo<WorkingStatus | null>(
+    () => {
+      if (!isWorking()) return null;
+      const creatingStatus = options.creatingStatus();
+      if (creatingStatus) return creatingStatus;
+      if (replyStreaming()) return null;
+      if (options.handoffPending?.() && options.threadStatus() !== "running") {
+        return { kind: "starting" };
+      }
+      return deriveWorkingStatus(options.displayedItems(), {
+        threadStatus: options.threadStatus(),
+        boundary: turnBoundary(),
+      });
+    },
+    null,
+    sameNullableWorkingStatus,
+  );
 
   const heldWorkingStatus = createWorkingStatusHold({
     status: workingStatus,
     resetKey: options.renderedThreadId,
   });
 
-  const statusLabel = () => promptStatus() ?? heldWorkingStatus();
+  const statusLabel = () => {
+    const prompt = promptStatus();
+    if (prompt) return prompt;
+    const held = heldWorkingStatus();
+    return held ? formatWorkingStatus(held) : null;
+  };
 
   const rowBeforeProse = createMemo<boolean>(
     (prev) =>
@@ -337,7 +355,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
   const tailWaiting = createMemo(() => {
     const current = waiting();
     if (!working()) return current;
-    if (promptStatus() || streamingProse() || creatingLabel() || compacting()) return null;
+    if (promptStatus() || streamingProse() || creatingStatusHeld() || compacting()) return null;
     if (!hasWaitingWork(current)) return null;
     return withRunningCommands(current, runningCommands());
   });
@@ -353,7 +371,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
         tailWaiting()?.label ??
         statusLabel() ??
         (replyHandoff() ? lastStatusLabel() : null))
-      : waiting()?.label) ?? "Working…";
+      : waiting()?.label) ?? formatWorkingStatus({ kind: "working" });
 
   const statusStartMs = () => (working() ? turnStartMs() : (waiting()?.startedAtMs ?? null));
 

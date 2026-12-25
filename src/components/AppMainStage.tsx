@@ -58,6 +58,7 @@ import type { ThreadDialogs } from "../lib/threads/threadDialogs";
 import type { ThreadNavigation } from "../lib/threads/threadNavigation";
 import type { ThreadPeek } from "../lib/threads/threadPeek";
 import type { StageSwitch } from "../lib/timeline/stageSwitch";
+import type { WorkingStatus } from "../lib/timeline/turnStatus";
 import { AppNewThreadStage } from "./AppNewThreadStage";
 import { Composer, type ComposerHandle } from "./composer/Composer";
 import { WorktreeSetupBanner } from "./thread/WorktreeSetupBanner";
@@ -296,10 +297,10 @@ export function AppMainStage(props: AppMainStageProps) {
   const timelineMounted = createMemo(
     () => !props.view.draftPresented() || props.view.stage.target().kind === "thread",
   );
-  const creatingStatus = createMemo(() => {
+  const creatingStatus = createMemo<WorkingStatus | null>(() => {
     const pending = props.stores.newThread.selectedPending();
     if (!pending || pending.phase === "failed") return null;
-    return pending.phase === "worktree" ? "Creating worktree…" : "Starting…";
+    return pending.phase === "worktree" ? { kind: "creating_worktree" } : { kind: "starting" };
   });
   const noticeBelowBar = createMemo(() => {
     const bar = props.view.topBar();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TimelineItem } from "./timeline";
 import { describeStep, stepIconKind } from "./toolCalls";
-import { stepsGroupSummary } from "./turnStatus";
+import { formatStepsGroupHeader, stepsGroupSummary } from "./turnStatus";
 import { describeTool } from "./toolDescription";
 
 const call = (
@@ -202,7 +202,7 @@ describe("tool descriptions", () => {
       expect([
         row(describeStep(item)),
         row(describeStep(running)),
-        stepsGroupSummary([item]).label,
+        formatStepsGroupHeader(stepsGroupSummary([item])).label,
       ]).toEqual(expected);
       expect(stepsGroupSummary([running]).runningCount).toBe(1);
       expect([describeStep(item).action, describeStep(running).action, stepIconKind(item)]).toEqual(
@@ -221,7 +221,7 @@ describe("tool descriptions", () => {
     expect([
       describeStep(item).verb,
       describeStep(item).action,
-      stepsGroupSummary([item]).label,
+      formatStepsGroupHeader(stepsGroupSummary([item])).label,
     ]).toEqual(["Fetch page", undefined, "1 tool call"]);
   });
 

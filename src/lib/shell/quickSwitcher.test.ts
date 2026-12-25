@@ -443,11 +443,28 @@ describe("quickSwitcher", () => {
     });
 
     const suggested = searchQuickSwitcher(items, "", "root");
+    expect(must(suggested[0]).id).toBe("thread-tree:root");
     expect(must(suggested[0]).label).toBe("In Auth overhaul");
+    expect(suggested.map((group) => group.id)).toEqual(["thread-tree:root", "threads", "actions"]);
     expect(must(suggested[0]).items.map((item) => item.title)).toEqual([
       "Fix auth",
       "Explore oauth",
     ]);
+
+    const renamedItems = buildQuickSwitcherItems({
+      sections: buildSidebarSections(
+        [{ ...root, title: "Renamed root" }, child, other],
+        [],
+        DEFAULT_SIDEBAR_STATE,
+      ),
+      threadFolders: {},
+      catalog: buildNewThreadCatalog([], [], [{ ...root, title: "Renamed root" }, child, other]),
+      terminals: [],
+      hasRightSidebarContent: false,
+      hasGit: false,
+    });
+    expect(must(searchQuickSwitcher(renamedItems, "", "root")[0]).id).toBe("thread-tree:root");
+    expect(must(searchQuickSwitcher(items, "explore", "root")[0]).id).toBe("results");
 
     expect(titles(items, "explore")).toEqual(["Explore oauth"]);
   });

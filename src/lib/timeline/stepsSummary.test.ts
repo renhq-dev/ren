@@ -1,5 +1,10 @@
 import { expect, it, vi } from "vitest";
-import { summarizeFinishedSteps } from "./stepsSummary";
+import {
+  formatStepsSecondaryHeader,
+  formatStepsSecondaryTooltip,
+  formatStepsSummaryLabel,
+  summarizeFinishedSteps,
+} from "./stepsSummary";
 import type { TimelineItem } from "./timeline";
 import { describeStep } from "./toolCalls";
 import type * as ToolCallsModule from "./toolCalls";
@@ -36,5 +41,27 @@ it.each([
   ["Started 1 subagent", call("mcp__ren__create_agent", { type: "unknown", input: {} })],
 ])("summarizes %s whatever the row label says", (label, item) => {
   expect(describeStep(item).verb).toBe("Reworded");
-  expect(summarizeFinishedSteps([item])?.label).toBe(label);
+  const summary = summarizeFinishedSteps([item]);
+  expect(summary).not.toBeNull();
+  expect(formatStepsSummaryLabel(summary!)).toBe(label);
+});
+
+it("emits structured facts and formats header suffix and tooltip independently without punctuation slicing", () => {
+  const summary = summarizeFinishedSteps([
+    call("Edit", {
+      type: "edit",
+      filePath: "/w/src/app.ts",
+      unifiedDiff: "@@ -1 +1,2 @@\n-old\n+new\n+more\n",
+    }),
+    call("Bash", { type: "shell", command: "git status" }),
+    call("Bash", { type: "shell", command: "git diff" }),
+  ]);
+  expect(summary).toEqual({
+    primary: { kind: "edited", count: 1, fileName: "app.ts" },
+    secondary: { kind: "ran_commands", count: 2 },
+    diff: { added: 2, removed: 1 },
+  });
+  expect(formatStepsSummaryLabel(summary!)).toBe("Edited app.ts");
+  expect(formatStepsSecondaryHeader(summary!.secondary!)).toBe(", ran 2 commands");
+  expect(formatStepsSecondaryTooltip(summary!.secondary!)).toBe("ran 2 commands");
 });

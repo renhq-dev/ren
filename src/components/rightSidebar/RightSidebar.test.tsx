@@ -498,7 +498,7 @@ describe("RightSidebar", () => {
     const [loc, setLoc] = createSignal<Partial<ThreadLocationInfo>>({ rawCwd: "", branch: null });
     mount({
       thread: () => null,
-      worktreeBase: { label: "Pull request", value: "#42" },
+      worktreeBase: { kind: "pr", label: "Pull request", value: "#42" },
       loc,
       onAct: (action) => draftActs.push(action),
     });
@@ -522,6 +522,20 @@ describe("RightSidebar", () => {
     expect(section("Git")!.textContent).toContain("feat/pr-42");
     files()!.click();
     expect(draftActs).toEqual(["/Users/dev/wt/pr-42"]);
+
+    const baseIconSvg = (worktreeBase: DraftWorktreeBase) => {
+      mount({
+        thread: () => null,
+        worktreeBase,
+        loc: { rawCwd: "", branch: null },
+      });
+      return section("Git")!.querySelector('[role="img"] svg')!.innerHTML;
+    };
+    const prSvg = baseIconSvg({ kind: "pr", label: "Pull request", value: "#42" });
+    const branchSvg = baseIconSvg({ kind: "branch", label: "Branch", value: "main" });
+    expect(prSvg).not.toBe(branchSvg);
+    expect(baseIconSvg({ kind: "pr", label: "Branch", value: "#42" })).toBe(prSvg);
+    expect(baseIconSvg({ kind: "branch", label: "Pull request", value: "main" })).toBe(branchSvg);
   });
 
   it("preserves the PR worktreeBase icon and disabled rows across RightSidebarContent Draft -> Creating -> Ready", () => {
@@ -539,7 +553,7 @@ describe("RightSidebar", () => {
       locationRecord: null,
       projectId: "p1",
       projectLabel: "ren",
-      worktreeBase: { label: "Pull request", value: "#42" },
+      worktreeBase: { kind: "pr", label: "Pull request", value: "#42" },
     };
     const rightSidebar: RightSidebarState = {
       host: () => null,

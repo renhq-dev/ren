@@ -186,8 +186,7 @@ export function formatUsageReset(
     compact = monthDay;
   }
 
-  const relative = formatUsageDuration(diffMs);
-  const tooltip = relative === "<1m" ? "Resets soon" : `Resets in ${relative}`;
+  const tooltip = diffMs < 60_000 ? "Resets soon" : `Resets in ${formatUsageDuration(diffMs)}`;
   return { label, compact, tooltip };
 }
 

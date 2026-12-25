@@ -1,5 +1,12 @@
 import { readText } from "./daemonTools";
-import { summarizeFinishedSteps, type StepsDiffSummary } from "./stepsSummary";
+import {
+  formatStepsSecondaryHeader,
+  formatStepsSecondaryTooltip,
+  formatStepsSummaryLabel,
+  sameFinishedStepsSummary,
+  summarizeFinishedSteps,
+  type FinishedStepsSummary,
+} from "./stepsSummary";
 import { isThreadMessageItem, isToolRunning, type TimelineItem } from "./timeline";
 import { stepStartMs } from "./toolCalls";
 import { describeTool } from "./toolDescription";
@@ -178,49 +185,179 @@ export function isStreamingAssistantProse(
   return tail?.key === streamingKey;
 }
 
+export type WorkingStatus =
+  | { kind: "starting" }
+  | { kind: "thinking" }
+  | { kind: "working" }
+  | { kind: "compacting" }
+  | { kind: "creating_worktree" }
+  | { kind: "reasoning"; label: string }
+  | { kind: "todo"; label: string }
+  | { kind: "custom"; label: string };
+
+function isGenericWorkingStatus(status: WorkingStatus): boolean {
+  return status.kind === "starting" || status.kind === "thinking";
+}
+
+function sameWorkingStatus(a: WorkingStatus, b: WorkingStatus): boolean {
+  if (a.kind !== b.kind) return false;
+  switch (a.kind) {
+    case "reasoning":
+      return b.kind === "reasoning" && a.label === b.label;
+    case "todo":
+      return b.kind === "todo" && a.label === b.label;
+    case "custom":
+      return b.kind === "custom" && a.label === b.label;
+    case "starting":
+    case "thinking":
+    case "working":
+    case "compacting":
+    case "creating_worktree":
+      return true;
+    default:
+      return a satisfies never;
+  }
+}
+
+export function sameNullableWorkingStatus(
+  a: WorkingStatus | null,
+  b: WorkingStatus | null,
+): boolean {
+  return a === b || (a !== null && b !== null && sameWorkingStatus(a, b));
+}
+
+export function formatWorkingStatus(status: WorkingStatus): string {
+  switch (status.kind) {
+    case "starting":
+      return "Starting…";
+    case "thinking":
+      return "Thinking…";
+    case "working":
+      return "Working…";
+    case "compacting":
+      return COMPACTING_STATUS_LABEL;
+    case "creating_worktree":
+      return "Creating worktree…";
+    case "reasoning":
+    case "todo":
+    case "custom":
+      return status.label;
+    default:
+      return status satisfies never;
+  }
+}
+
 export function deriveWorkingStatus(
   items: readonly TimelineItem[],
   options: WorkingStatusOptions = {},
-): string {
+): WorkingStatus {
   const turnItems = currentTurnItems(items, options.boundary);
 
   if (hasLoadingCompaction(turnItems)) {
-    return COMPACTING_STATUS_LABEL;
+    return { kind: "compacting" };
   }
 
   if (lastRunningTool(turnItems)) {
-    return "Working…";
+    return { kind: "working" };
   }
 
   const tail = turnItems.at(-1);
   if (tail?.type === "reasoning") {
-    return extractReasoningHeading(tail.text) ?? "Thinking…";
+    const heading = extractReasoningHeading(tail.text);
+    return heading ? { kind: "reasoning", label: heading } : { kind: "thinking" };
   }
 
   const todo = turnItems.findLast((item) => item.type === "todo")?.activeTodo;
-  if (todo) return ensureEllipsis(truncateText(todo, 42));
+  if (todo) return { kind: "todo", label: ensureEllipsis(truncateText(todo, 42)) };
 
   if (turnItems.every((it) => it.type === "user_message")) {
-    return "Starting…";
+    return { kind: "starting" };
   }
 
-  return "Thinking…";
+  return { kind: "thinking" };
 }
 
-export interface StepsGroupHeader {
+export type StepsGroupHeader =
+  | { kind: "summary"; summary: FinishedStepsSummary; runningCount: number }
+  | { kind: "running_only"; runningCount: number }
+  | { kind: "tool_calls"; toolCount: number; runningCount: number }
+  | { kind: "tools_and_thoughts"; toolCount: number; thoughtCount: number; runningCount: 0 }
+  | { kind: "thoughts"; thoughtCount: number; runningCount: 0 };
+
+export interface FormattedStepsDiff {
+  added: number;
+  removed: number;
+  secondaryText: string | null;
+  secondaryTooltip: string | null;
+}
+
+export interface FormattedStepsGroupHeader {
   label: string;
   runningCount: number;
-  diff?: StepsDiffSummary;
+  diff?: FormattedStepsDiff;
+}
+
+export function formatStepsGroupHeader(header: StepsGroupHeader): FormattedStepsGroupHeader {
+  switch (header.kind) {
+    case "summary": {
+      const { summary, runningCount } = header;
+      const label = formatStepsSummaryLabel(summary);
+      if (!summary.diff) return { label, runningCount };
+      return {
+        label,
+        runningCount,
+        diff: {
+          added: summary.diff.added,
+          removed: summary.diff.removed,
+          secondaryText: summary.secondary ? formatStepsSecondaryHeader(summary.secondary) : null,
+          secondaryTooltip: summary.secondary
+            ? formatStepsSecondaryTooltip(summary.secondary)
+            : null,
+        },
+      };
+    }
+    case "running_only":
+      return { label: "", runningCount: header.runningCount };
+    case "tool_calls":
+      return {
+        label: `${header.toolCount} ${header.toolCount === 1 ? "tool call" : "tool calls"}`,
+        runningCount: header.runningCount,
+      };
+    case "tools_and_thoughts":
+      return {
+        label: `${header.toolCount} ${header.toolCount === 1 ? "tool" : "tools"}, ${header.thoughtCount} ${header.thoughtCount === 1 ? "thought" : "thoughts"}`,
+        runningCount: 0,
+      };
+    case "thoughts":
+      return {
+        label: header.thoughtCount === 1 ? "Thought" : `${header.thoughtCount} thoughts`,
+        runningCount: 0,
+      };
+    default:
+      return header satisfies never;
+  }
 }
 
 export function sameStepsGroupHeader(a: StepsGroupHeader, b: StepsGroupHeader): boolean {
-  return (
-    a.label === b.label &&
-    a.runningCount === b.runningCount &&
-    a.diff?.added === b.diff?.added &&
-    a.diff?.removed === b.diff?.removed &&
-    a.diff?.suffix === b.diff?.suffix
-  );
+  if (a.kind !== b.kind || a.runningCount !== b.runningCount) return false;
+  switch (a.kind) {
+    case "summary":
+      return b.kind === "summary" && sameFinishedStepsSummary(a.summary, b.summary);
+    case "running_only":
+      return true;
+    case "tool_calls":
+      return b.kind === "tool_calls" && a.toolCount === b.toolCount;
+    case "tools_and_thoughts":
+      return (
+        b.kind === "tools_and_thoughts" &&
+        a.toolCount === b.toolCount &&
+        a.thoughtCount === b.thoughtCount
+      );
+    case "thoughts":
+      return b.kind === "thoughts" && a.thoughtCount === b.thoughtCount;
+    default:
+      return a satisfies never;
+  }
 }
 
 export function isStepsGroupOpen(itemCount: number, open: boolean): boolean {
@@ -244,40 +381,26 @@ export function stepsGroupSummary(items: readonly TimelineItem[]): StepsGroupHea
     (it) => it.type === "tool_call" && isToolRunning(it.status),
   ).length;
   const summary = summarizeFinishedSteps(items);
-  if (summary) return { ...summary, runningCount };
+  if (summary) return { kind: "summary", summary, runningCount };
   if (runningCount > 0) {
     const doneToolCount = items.filter(
       (it) => it.type === "tool_call" && !isToolRunning(it.status),
     ).length;
-    return {
-      label:
-        doneToolCount > 0
-          ? `${doneToolCount} ${doneToolCount === 1 ? "tool call" : "tool calls"}`
-          : "",
-      runningCount,
-    };
+    return doneToolCount > 0
+      ? { kind: "tool_calls", toolCount: doneToolCount, runningCount }
+      : { kind: "running_only", runningCount };
   }
   const toolCount = items.filter((it) => it.type === "tool_call").length;
   const thoughtCount = items.filter((it) => it.type === "reasoning").length;
   if (toolCount > 0 && thoughtCount > 0) {
-    return {
-      label: `${toolCount} ${toolCount === 1 ? "tool" : "tools"}, ${thoughtCount} ${thoughtCount === 1 ? "thought" : "thoughts"}`,
-      runningCount: 0,
-    };
+    return { kind: "tools_and_thoughts", toolCount, thoughtCount, runningCount: 0 };
   }
   if (toolCount > 0) {
-    return {
-      label: `${toolCount} ${toolCount === 1 ? "tool call" : "tool calls"}`,
-      runningCount: 0,
-    };
+    return { kind: "tool_calls", toolCount, runningCount: 0 };
   }
-  return {
-    label: thoughtCount === 1 ? "Thought" : `${thoughtCount} thoughts`,
-    runningCount: 0,
-  };
+  return { kind: "thoughts", thoughtCount, runningCount: 0 };
 }
 
-const GENERIC_WORKING_LABELS = new Set(["Starting…", "Thinking…"]);
 export const ACTION_SWITCH_HOLD_MS = 900;
 const ACTION_TO_GENERIC_HOLD_MS = 4000;
 
@@ -367,18 +490,19 @@ export function createDwellHold<T>(options: DwellHoldOptions<T>): DwellHold<T> {
   };
 }
 
-function holdDurationFor(shown: string, next: string, minHoldMs: number): number {
-  if (GENERIC_WORKING_LABELS.has(shown)) return 0;
-  if (GENERIC_WORKING_LABELS.has(next)) return ACTION_TO_GENERIC_HOLD_MS;
+function holdDurationFor(shown: WorkingStatus, next: WorkingStatus, minHoldMs: number): number {
+  if (isGenericWorkingStatus(shown)) return 0;
+  if (isGenericWorkingStatus(next)) return ACTION_TO_GENERIC_HOLD_MS;
   return minHoldMs;
 }
 
 export function createStatusHold(
-  onChange: (status: string | null) => void,
+  onChange: (status: WorkingStatus | null) => void,
   minHoldMs = ACTION_SWITCH_HOLD_MS,
-): DwellHold<string> {
+): DwellHold<WorkingStatus> {
   return createDwellHold({
     onChange,
+    equals: sameWorkingStatus,
     holdMs: (shown, next) => holdDurationFor(shown, next, minHoldMs),
   });
 }

@@ -46,7 +46,10 @@ function readString(value: unknown): string | null {
 
 type Field = [key: string, value: unknown];
 
+type OperationKind = "shell" | "edit" | "delete" | "write" | "read" | "fetch" | "search";
+
 interface Operation {
+  kind: OperationKind;
   title: string;
   target: string;
   content?: string | undefined;
@@ -112,6 +115,7 @@ function readOperation(request: PromptRequest): Operation | null {
     case "shell": {
       const { command, output } = detail;
       return {
+        kind: "shell",
         title: "Run command",
         target: command,
         content: output,
@@ -120,8 +124,10 @@ function readOperation(request: PromptRequest): Operation | null {
     }
     case "edit": {
       const { filePath, oldString, newString, unifiedDiff } = detail;
+      const isDelete = request.name === "delete";
       return {
-        title: request.name === "delete" ? "Delete file" : "Edit file",
+        kind: isDelete ? "delete" : "edit",
+        title: isDelete ? "Delete file" : "Edit file",
         target: filePath,
         content: unifiedDiff,
         headline: { filePath, oldString, newString, unifiedDiff },
@@ -131,6 +137,7 @@ function readOperation(request: PromptRequest): Operation | null {
     case "read": {
       const { filePath, content } = detail;
       return {
+        kind: detail.type,
         title: detail.type === "write" ? "Write file" : "Read file",
         target: filePath,
         content,
@@ -139,11 +146,18 @@ function readOperation(request: PromptRequest): Operation | null {
     }
     case "fetch": {
       const { url, result } = detail;
-      return { title: "Fetch URL", target: url, content: result, headline: { url, result } };
+      return {
+        kind: "fetch",
+        title: "Fetch URL",
+        target: url,
+        content: result,
+        headline: { url, result },
+      };
     }
     case "search": {
       const { query, content, toolName } = detail;
       return {
+        kind: "search",
         title: SEARCH_TITLES[toolName ?? ""] ?? "Search",
         target: query,
         content,
@@ -188,7 +202,7 @@ export function describePrompt(request: PromptRequest, threadCwd?: string | null
   const isInHeadline = ([key, value]: Field): boolean => {
     if (!operation) return false;
     if (key === "timeout" || (value === false && ROUTINE_FLAGS.has(key))) return true;
-    if (key === "cwd" && operation.title === "Run command") return value === threadCwd;
+    if (key === "cwd" && operation.kind === "shell") return value === threadCwd;
     if (key === "description") return value === description;
     return operation.headline[HEADLINE_KEYS[key] ?? key] === value;
   };

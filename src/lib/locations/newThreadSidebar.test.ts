@@ -91,7 +91,11 @@ describe("resolveDraftDetails", () => {
       baseBranch: "develop",
     });
     expect(draft?.locationRecord).toBeNull();
-    expect(draft?.worktreeBase).toEqual({ label: "Base branch", value: "develop" });
+    expect(draft?.worktreeBase).toEqual({
+      kind: "branch",
+      label: "Base branch",
+      value: "develop",
+    });
     expect(draft?.location).toMatchObject({
       repoLabel: "ren",
       repoUrl: "https://github.com/acme/ren",
@@ -105,16 +109,23 @@ describe("resolveDraftDetails", () => {
   });
 
   it("names the base the way the location picker does", () => {
-    expect(draftWorktreeBase(null)).toEqual({ label: "Base branch", value: "Default branch" });
+    expect(draftWorktreeBase(null)).toEqual({
+      kind: "branch",
+      label: "Base branch",
+      value: "Default branch",
+    });
     expect(draftWorktreeBase({ mode: "branch-off", branchName: "fix" })).toEqual({
+      kind: "branch",
       label: "Base branch",
       value: "Default branch",
     });
     expect(draftWorktreeBase({ mode: "checkout-branch", branch: "feat/x" })).toEqual({
+      kind: "branch",
       label: "Branch",
       value: "feat/x",
     });
     expect(draftWorktreeBase({ mode: "checkout-pr", prNumber: 42 })).toEqual({
+      kind: "pr",
       label: "Pull request",
       value: "#42",
     });

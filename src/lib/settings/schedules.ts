@@ -18,9 +18,8 @@ export interface ScheduleRun {
   id: string;
   state: "running" | "succeeded" | "failed";
   startedAt: string;
-  duration: string;
+  durationMs: number | null;
   text: string;
-  snippet: string;
   threadId: string | null;
 }
 
@@ -77,17 +76,27 @@ export function formatRunSnippet(text: string): string {
     .slice(0, SNIPPET_LENGTH);
 }
 
+export function formatScheduleRunDuration(run: Pick<ScheduleRun, "durationMs">): string {
+  return run.durationMs === null ? "" : formatDuration(run.durationMs);
+}
+
+export function formatScheduleRunSnippet(run: Pick<ScheduleRun, "state" | "text">): string {
+  return formatRunSnippet(run.text) || (run.state === "failed" ? "Failed" : "No output");
+}
+
 function toScheduleRun(run: StoredSchedule["runs"][number]): ScheduleRun {
   const text = (run.status === "failed" ? (run.error ?? run.output) : run.output)?.trim() ?? "";
+  let durationMs: number | null = null;
+  if (run.endedAt) {
+    const diff = Date.parse(run.endedAt) - Date.parse(run.startedAt);
+    if (Number.isFinite(diff) && diff >= 0) durationMs = diff;
+  }
   return {
     id: run.id,
     state: run.status,
     startedAt: run.startedAt,
-    duration: run.endedAt
-      ? formatDuration(Date.parse(run.endedAt) - Date.parse(run.startedAt))
-      : "",
+    durationMs,
     text,
-    snippet: formatRunSnippet(text) || (run.status === "failed" ? "Failed" : "No output"),
     threadId: run.agentId,
   };
 }

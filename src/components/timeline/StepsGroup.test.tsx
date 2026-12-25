@@ -527,6 +527,8 @@ describe("StepsGroup", () => {
     expect(groupHeader().textContent).not.toContain("running");
     expect(groupHeader().textContent).toContain("Edited 2 files");
     expect(groupHeader().textContent).toContain(", ran tests");
+    const suffix = groupHeader().querySelector<HTMLElement>('[data-tooltip="ran tests"]');
+    expect(suffix?.textContent).toBe(", ran tests");
   });
 
   it("animates committed group header swaps via SwapContent without duplicating shimmer or tooltips on exiting copy and skips under reduced motion", () => {

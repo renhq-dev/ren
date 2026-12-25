@@ -11,7 +11,10 @@ import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 
 export const DRAFT_DETAILS_EMPTY = "Choose a location to see its details";
 
+type DraftWorktreeBaseKind = "pr" | "branch";
+
 export interface DraftWorktreeBase {
+  kind: DraftWorktreeBaseKind;
   label: "Base branch" | "Branch" | "Pull request";
   value: string;
 }
@@ -25,10 +28,13 @@ export interface DraftDetails {
 }
 
 export function draftWorktreeBase(options: NewWorktreeOptions | null): DraftWorktreeBase {
-  if (options?.mode === "checkout-branch") return { label: "Branch", value: options.branch };
-  if (options?.mode === "checkout-pr")
-    return { label: "Pull request", value: `#${options.prNumber}` };
-  return { label: "Base branch", value: options?.baseBranch || "Default branch" };
+  if (options?.mode === "checkout-branch") {
+    return { kind: "branch", label: "Branch", value: options.branch };
+  }
+  if (options?.mode === "checkout-pr") {
+    return { kind: "pr", label: "Pull request", value: `#${options.prNumber}` };
+  }
+  return { kind: "branch", label: "Base branch", value: options?.baseBranch || "Default branch" };
 }
 
 function projectRemote(catalog: NewThreadCatalog, projectId: string | null) {

@@ -4,15 +4,25 @@ import { fileBaseName } from "../links";
 import type { TimelineItem } from "./timeline";
 import { describeStep, stepSlot } from "./toolCalls";
 
-export interface StepsDiffSummary {
+export type StepsClause =
+  | { kind: "edited"; count: number; fileName?: string }
+  | { kind: "ran_tests" }
+  | { kind: "ran_commands"; count: number }
+  | { kind: "started_subagents"; count: number }
+  | { kind: "searched_web" }
+  | { kind: "fetched_pages"; count: number }
+  | { kind: "read"; count: number; fileName?: string }
+  | { kind: "searched_codebase" };
+
+interface StepsDiffCounts {
   added: number;
   removed: number;
-  suffix: string;
 }
 
 export interface FinishedStepsSummary {
-  label: string;
-  diff?: StepsDiffSummary;
+  primary: StepsClause;
+  secondary?: StepsClause;
+  diff?: StepsDiffCounts;
 }
 
 const TEST_COMMAND_BODY =
@@ -86,11 +96,114 @@ function unifiedDiffPaths(unifiedDiff: string): string[] {
   return paths;
 }
 
-function filesLabel(paths: ReadonlySet<string>): string {
+function singleFileName(paths: ReadonlySet<string>): string | undefined {
+  if (paths.size !== 1) return undefined;
   const [first] = paths;
+  const name = first !== undefined ? fileBaseName(first) : "";
+  return name || undefined;
+}
+
+function sameStepsClause(a: StepsClause | undefined, b: StepsClause | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  switch (a.kind) {
+    case "edited":
+      return b.kind === "edited" && a.count === b.count && a.fileName === b.fileName;
+    case "read":
+      return b.kind === "read" && a.count === b.count && a.fileName === b.fileName;
+    case "ran_commands":
+      return b.kind === "ran_commands" && a.count === b.count;
+    case "started_subagents":
+      return b.kind === "started_subagents" && a.count === b.count;
+    case "fetched_pages":
+      return b.kind === "fetched_pages" && a.count === b.count;
+    case "ran_tests":
+    case "searched_web":
+    case "searched_codebase":
+      return true;
+    default:
+      return a satisfies never;
+  }
+}
+
+function sameStepsDiffCounts(
+  a: StepsDiffCounts | undefined,
+  b: StepsDiffCounts | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.added === b.added && a.removed === b.removed;
+}
+
+export function sameFinishedStepsSummary(
+  a: FinishedStepsSummary,
+  b: FinishedStepsSummary,
+): boolean {
   return (
-    (paths.size === 1 && first !== undefined && fileBaseName(first)) || plural(paths.size, "file")
+    sameStepsClause(a.primary, b.primary) &&
+    sameStepsClause(a.secondary, b.secondary) &&
+    sameStepsDiffCounts(a.diff, b.diff)
   );
+}
+
+function formatStepsClauseLead(clause: StepsClause): string {
+  switch (clause.kind) {
+    case "edited":
+      return `Edited ${clause.fileName ?? plural(clause.count, "file")}`;
+    case "ran_tests":
+      return "Ran tests";
+    case "ran_commands":
+      return `Ran ${plural(clause.count, "command")}`;
+    case "started_subagents":
+      return `Started ${plural(clause.count, "subagent")}`;
+    case "searched_web":
+      return "Searched the web";
+    case "fetched_pages":
+      return `Fetched ${plural(clause.count, "page")}`;
+    case "read":
+      return `Read ${clause.fileName ?? plural(clause.count, "file")}`;
+    case "searched_codebase":
+      return "Searched codebase";
+    default:
+      return clause satisfies never;
+  }
+}
+
+function formatStepsClauseContinuation(clause: StepsClause): string {
+  switch (clause.kind) {
+    case "edited":
+      return `edited ${clause.fileName ?? plural(clause.count, "file")}`;
+    case "ran_tests":
+      return "ran tests";
+    case "ran_commands":
+      return `ran ${plural(clause.count, "command")}`;
+    case "started_subagents":
+      return `started ${plural(clause.count, "subagent")}`;
+    case "searched_web":
+      return "searched the web";
+    case "fetched_pages":
+      return `fetched ${plural(clause.count, "page")}`;
+    case "read":
+      return `read ${clause.fileName ?? plural(clause.count, "file")}`;
+    case "searched_codebase":
+      return "searched codebase";
+    default:
+      return clause satisfies never;
+  }
+}
+
+export function formatStepsSummaryLabel(summary: FinishedStepsSummary): string {
+  const lead = formatStepsClauseLead(summary.primary);
+  if (summary.diff || !summary.secondary) return lead;
+  return `${lead}, ${formatStepsClauseContinuation(summary.secondary)}`;
+}
+
+export function formatStepsSecondaryHeader(clause: StepsClause): string {
+  return `, ${formatStepsClauseContinuation(clause)}`;
+}
+
+export function formatStepsSecondaryTooltip(clause: StepsClause): string {
+  return formatStepsClauseContinuation(clause);
 }
 
 export function summarizeFinishedSteps(
@@ -139,22 +252,28 @@ export function summarizeFinishedSteps(
     }
   }
 
-  const clauses = [
-    edited.size > 0 && `edited ${filesLabel(edited)}`,
-    counts.tests > 0 && "ran tests",
-    counts.command > 0 && `ran ${plural(counts.command, "command")}`,
-    counts.subagent > 0 && `started ${plural(counts.subagent, "subagent")}`,
-    counts.web > 0 && "searched the web",
-    counts.fetch > 0 && `fetched ${plural(counts.fetch, "page")}`,
-    read.size > 0 && `read ${filesLabel(read)}`,
-    counts.search > 0 && "searched codebase",
-  ].filter((clause) => clause !== false);
-  const firstClause = clauses[0];
-  if (!firstClause) return null;
+  const clauses: StepsClause[] = [];
+  if (edited.size > 0) {
+    const fileName = singleFileName(edited);
+    clauses.push({ kind: "edited", count: edited.size, ...(fileName ? { fileName } : {}) });
+  }
+  if (counts.tests > 0) clauses.push({ kind: "ran_tests" });
+  if (counts.command > 0) clauses.push({ kind: "ran_commands", count: counts.command });
+  if (counts.subagent > 0) clauses.push({ kind: "started_subagents", count: counts.subagent });
+  if (counts.web > 0) clauses.push({ kind: "searched_web" });
+  if (counts.fetch > 0) clauses.push({ kind: "fetched_pages", count: counts.fetch });
+  if (read.size > 0) {
+    const fileName = singleFileName(read);
+    clauses.push({ kind: "read", count: read.size, ...(fileName ? { fileName } : {}) });
+  }
+  if (counts.search > 0) clauses.push({ kind: "searched_codebase" });
 
-  const lead = (firstClause[0] ?? "").toUpperCase() + firstClause.slice(1);
-  const suffix = clauses.length > 1 ? `, ${clauses[1]}` : "";
-  return added || removed
-    ? { label: lead, diff: { added, removed, suffix } }
-    : { label: `${lead}${suffix}` };
+  const primary = clauses[0];
+  if (!primary) return null;
+  const secondary = clauses[1];
+  return {
+    primary,
+    ...(secondary ? { secondary } : {}),
+    ...(added || removed ? { diff: { added, removed } } : {}),
+  };
 }

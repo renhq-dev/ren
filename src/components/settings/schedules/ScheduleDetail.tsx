@@ -23,6 +23,8 @@ import {
   describeEnds,
   describeNextRun,
   formatRunTime,
+  formatScheduleRunDuration,
+  formatScheduleRunSnippet,
   type Schedule,
   type ScheduleRun,
   type TimeContext,
@@ -106,6 +108,8 @@ function RunRow(props: {
 }) {
   const [expanded, setExpanded] = createSignal(false);
   const failed = () => props.run.state === "failed";
+  const snippet = createMemo(() => formatScheduleRunSnippet(props.run));
+  const duration = createMemo(() => formatScheduleRunDuration(props.run));
   const threadId = () =>
     props.run.threadId && props.canOpenThread(props.run.threadId) ? props.run.threadId : null;
   const when = () => (
@@ -163,9 +167,9 @@ function RunRow(props: {
             {when()}
           </span>
           <span class={`${styles.runSnippet} ${failed() ? styles.runSnippetFailed : ""}`}>
-            {props.run.snippet}
+            {snippet()}
           </span>
-          <span class={styles.runDuration}>{props.run.duration}</span>
+          <span class={styles.runDuration}>{duration()}</span>
         </span>
       </BaseButton>
       <Disclosure open={expanded()} class={styles.runDisclosure}>
@@ -177,12 +181,12 @@ function RunRow(props: {
                 when={failed()}
                 fallback={
                   <p class={styles.outputText} data-selectable="true">
-                    {props.run.text || props.run.snippet}
+                    {props.run.text || snippet()}
                   </p>
                 }
               >
                 <DiagnosticBlock danger class={styles.outputDiagnostic}>
-                  {props.run.text || props.run.snippet}
+                  {props.run.text || snippet()}
                 </DiagnosticBlock>
               </Show>
             }
@@ -316,7 +320,7 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
               <FactRow label="Repeats">
                 <span class={`${styles.factLine} ${styles.factLineWrap}`}>
                   <Show
-                    when={cadence().label !== cadence().source}
+                    when={!cadence().isRaw}
                     fallback={
                       <span class={parts.mono} translate="no">
                         {cadence().label}

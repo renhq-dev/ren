@@ -11,7 +11,12 @@ import {
   syncShimmerPhase,
   type StatusAnimTarget,
 } from "./statusRow";
-import { sameStepsGroupHeader, type StepsGroupHeader } from "./turnStatus";
+import {
+  formatStepsGroupHeader,
+  sameStepsGroupHeader,
+  type StepsGroupHeader,
+  type WorkingStatus,
+} from "./turnStatus";
 import { must } from "../../test/assert";
 
 afterEach(() => vi.useRealTimers());
@@ -192,11 +197,33 @@ describe("statusRow", () => {
 
   it("supports custom equality in generic createStatusLabelState and paces createWorkingStatusHold and createStepsHeaderHold", () => {
     vi.useFakeTimers();
+    const readOne: StepsGroupHeader = {
+      kind: "summary",
+      summary: { primary: { kind: "read", count: 1, fileName: "a.ts" } },
+      runningCount: 1,
+    };
+    const readTwo: StepsGroupHeader = {
+      kind: "summary",
+      summary: { primary: { kind: "read", count: 2 } },
+      runningCount: 1,
+    };
+    const readThreeRunning: StepsGroupHeader = {
+      kind: "summary",
+      summary: { primary: { kind: "read", count: 3 } },
+      runningCount: 2,
+    };
+    const readThreeDone: StepsGroupHeader = {
+      kind: "summary",
+      summary: { primary: { kind: "read", count: 3 } },
+      runningCount: 0,
+    };
+    const editedOne: StepsGroupHeader = {
+      kind: "summary",
+      summary: { primary: { kind: "edited", count: 1, fileName: "a.ts" } },
+      runningCount: 0,
+    };
     const ctx = createRoot((dispose) => {
-      const [header, setHeader] = createSignal<StepsGroupHeader>({
-        label: "Read a.ts",
-        runningCount: 1,
-      });
+      const [header, setHeader] = createSignal<StepsGroupHeader>(readOne);
       const [active, setActive] = createSignal(true);
       const paced = createStepsHeaderHold({ header, active });
 
@@ -212,50 +239,50 @@ describe("statusRow", () => {
         exitingEl = swap.exiting() !== null ? (exitingEl ?? fakeTarget()) : undefined;
       });
 
-      const [status, setStatus] = createSignal<string | null>("Starting…");
+      const [status, setStatus] = createSignal<WorkingStatus | null>({ kind: "starting" });
       const [scope, setScope] = createSignal("s1");
       const held = createWorkingStatusHold({ status, resetKey: scope });
       return { setHeader, setActive, paced, swap, setStatus, setScope, held, dispose };
     });
 
-    expect(ctx.paced()).toEqual({ label: "Read a.ts", runningCount: 1 });
+    expect(ctx.paced()).toEqual(readOne);
 
     vi.advanceTimersByTime(200);
-    ctx.setHeader({ label: "Read 2 files", runningCount: 1 });
-    ctx.setHeader({ label: "Read 3 files", runningCount: 2 });
-    expect(ctx.paced()).toEqual({ label: "Read a.ts", runningCount: 1 });
+    ctx.setHeader(readTwo);
+    ctx.setHeader(readThreeRunning);
+    expect(ctx.paced()).toEqual(readOne);
 
     vi.advanceTimersByTime(699);
-    expect(ctx.paced()).toEqual({ label: "Read a.ts", runningCount: 1 });
+    expect(ctx.paced()).toEqual(readOne);
     vi.advanceTimersByTime(1);
-    expect(ctx.paced()).toEqual({ label: "Read 3 files", runningCount: 2 });
-    expect([ctx.swap.displayed()?.label, ctx.swap.exiting()?.label]).toEqual([
-      "Read 3 files",
-      "Read a.ts",
-    ]);
+    expect(ctx.paced()).toEqual(readThreeRunning);
+    expect([
+      formatStepsGroupHeader(ctx.swap.displayed()!).label,
+      formatStepsGroupHeader(ctx.swap.exiting()!).label,
+    ]).toEqual(["Read 3 files", "Read a.ts"]);
 
     vi.advanceTimersByTime(100);
-    ctx.setHeader({ label: "Read 3 files", runningCount: 0 });
-    expect(ctx.paced()).toEqual({ label: "Read 3 files", runningCount: 2 });
+    ctx.setHeader(readThreeDone);
+    expect(ctx.paced()).toEqual(readThreeRunning);
     ctx.setActive(false);
-    expect(ctx.paced()).toEqual({ label: "Read 3 files", runningCount: 0 });
+    expect(ctx.paced()).toEqual(readThreeDone);
 
-    ctx.setHeader({ label: "Edited a.ts", runningCount: 0 });
-    expect(ctx.paced()).toEqual({ label: "Edited a.ts", runningCount: 0 });
+    ctx.setHeader(editedOne);
+    expect(ctx.paced()).toEqual(editedOne);
 
-    expect(ctx.held()).toBe("Starting…");
-    ctx.setStatus("Working…");
-    expect(ctx.held()).toBe("Working…");
+    expect(ctx.held()).toEqual({ kind: "starting" });
+    ctx.setStatus({ kind: "working" });
+    expect(ctx.held()).toEqual({ kind: "working" });
     vi.advanceTimersByTime(200);
-    ctx.setStatus("Checking…");
-    expect(ctx.held()).toBe("Working…");
+    ctx.setStatus({ kind: "reasoning", label: "Checking…" });
+    expect(ctx.held()).toEqual({ kind: "working" });
     vi.advanceTimersByTime(700);
-    expect(ctx.held()).toBe("Checking…");
+    expect(ctx.held()).toEqual({ kind: "reasoning", label: "Checking…" });
     batch(() => {
       ctx.setScope("s2");
-      ctx.setStatus("Reading…");
+      ctx.setStatus({ kind: "reasoning", label: "Reading…" });
     });
-    expect(ctx.held()).toBe("Reading…");
+    expect(ctx.held()).toEqual({ kind: "reasoning", label: "Reading…" });
     ctx.setStatus(null);
     expect(ctx.held()).toBeNull();
 
@@ -271,6 +298,34 @@ describe("statusRow", () => {
       "Edited 2 files": 260,
       "Edited 2 files, ran tests": 180,
     };
+    const editedStepsRunning: StepsGroupHeader = {
+      kind: "summary",
+      summary: { primary: { kind: "edited", count: 1, fileName: "StepsGroup.tsx" } },
+      runningCount: 1,
+    };
+    const editedStepsTestsDone: StepsGroupHeader = {
+      kind: "summary",
+      summary: {
+        primary: { kind: "edited", count: 1, fileName: "StepsGroup.tsx" },
+        secondary: { kind: "ran_tests" },
+      },
+      runningCount: 0,
+    };
+    const editedTwoRunning: StepsGroupHeader = {
+      kind: "summary",
+      summary: { primary: { kind: "edited", count: 2 } },
+      runningCount: 1,
+    };
+    const editedTwoTestsDone: StepsGroupHeader = {
+      kind: "summary",
+      summary: { primary: { kind: "edited", count: 2 }, secondary: { kind: "ran_tests" } },
+      runningCount: 0,
+    };
+    const editedTwoTestsRunning: StepsGroupHeader = {
+      kind: "summary",
+      summary: { primary: { kind: "edited", count: 2 }, secondary: { kind: "ran_tests" } },
+      runningCount: 1,
+    };
     let readWidth = () => 64;
     const track = fakeTarget(() => readWidth());
     const current = fakeTarget(() => readWidth());
@@ -281,7 +336,7 @@ describe("statusRow", () => {
 
     const ctx = createRoot((dispose) => {
       const [header, setHeader] = createSignal<StepsGroupHeader>({
-        label: "",
+        kind: "running_only",
         runningCount: 2,
       });
       let exitingEl: StatusAnimTarget | undefined;
@@ -298,25 +353,28 @@ describe("statusRow", () => {
       createRenderEffect(() => {
         exitingEl = swap.exiting() !== null ? exitingTarget : undefined;
       });
-      readWidth = () => widths[swap.displayed()?.label ?? ""] ?? 64;
+      readWidth = () => {
+        const displayed = swap.displayed();
+        return widths[displayed ? formatStepsGroupHeader(displayed).label : ""] ?? 64;
+      };
       return { setHeader, swap, dispose };
     });
 
-    ctx.setHeader({ label: "Edited StepsGroup.tsx", runningCount: 1 });
-    expect([ctx.swap.displayed()?.label, ctx.swap.exiting()?.runningCount]).toEqual([
-      "Edited StepsGroup.tsx",
-      2,
-    ]);
+    ctx.setHeader(editedStepsRunning);
+    expect([
+      formatStepsGroupHeader(ctx.swap.displayed()!).label,
+      ctx.swap.exiting()?.runningCount,
+    ]).toEqual(["Edited StepsGroup.tsx", 2]);
     expect(exitingTarget.style.maxWidth).toBe("64px");
     const firstOut = must(exitingTarget.calls[0]).anim;
     must(current.calls[0]).anim.currentTime = 16;
     must(track.calls[0]).anim.currentTime = 16;
 
-    ctx.setHeader({ label: "Edited StepsGroup.tsx, ran tests", runningCount: 0 });
-    expect([ctx.swap.displayed()?.label, ctx.swap.exiting()?.runningCount]).toEqual([
-      "Edited StepsGroup.tsx, ran tests",
-      2,
-    ]);
+    ctx.setHeader(editedStepsTestsDone);
+    expect([
+      formatStepsGroupHeader(ctx.swap.displayed()!).label,
+      ctx.swap.exiting()?.runningCount,
+    ]).toEqual(["Edited StepsGroup.tsx, ran tests", 2]);
     expect(firstOut.cancelled).toBe(false);
     expect(exitingTarget.calls).toHaveLength(1);
     expect(exitingTarget.style.maxWidth).toBe("64px");
@@ -326,12 +384,12 @@ describe("statusRow", () => {
     expect(ctx.swap.exiting()).toBeNull();
     expect(exitingTarget.style.maxWidth).toBe("");
 
-    ctx.setHeader({ label: "Edited 2 files", runningCount: 1 });
+    ctx.setHeader(editedTwoRunning);
     current.calls.at(-1)!.anim.currentTime = 80;
     track.calls.at(-1)!.anim.currentTime = 80;
 
-    ctx.setHeader({ label: "Edited 2 files, ran tests", runningCount: 0 });
-    expect(ctx.swap.exiting()?.label).toBe("Edited 2 files");
+    ctx.setHeader(editedTwoTestsDone);
+    expect(formatStepsGroupHeader(ctx.swap.exiting()!).label).toBe("Edited 2 files");
     expect(exitingTarget.style.maxWidth).toBe("260px");
     const startOpacity = Number(must(exitingTarget.calls.at(-1)!.frames[0]).opacity);
     expect(startOpacity).toBeGreaterThan(0.35);
@@ -341,12 +399,12 @@ describe("statusRow", () => {
     current.calls.at(-1)!.anim.finish();
     track.calls.at(-1)!.anim.finish();
     const beforeReversal = current.calls.length;
-    ctx.setHeader({ label: "Edited 2 files, ran tests", runningCount: 1 });
+    ctx.setHeader(editedTwoTestsRunning);
     exitingTarget.calls.at(-1)!.anim.currentTime = 37;
     current.calls.at(-1)!.anim.currentTime = 37;
     track.calls.at(-1)!.anim.currentTime = 37;
 
-    ctx.setHeader({ label: "Edited 2 files, ran tests", runningCount: 0 });
+    ctx.setHeader(editedTwoTestsDone);
     expect(ctx.swap.exiting()).toBeNull();
     expect(current.calls.length).toBe(beforeReversal + 2);
     const restoredStartOpacity = Number(must(current.calls.at(-1)!.frames[0]).opacity);

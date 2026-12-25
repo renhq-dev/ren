@@ -4,6 +4,7 @@ import type { RenAgent } from "@ren/client";
 import type { WaitingActivity } from "./waitingActivity";
 import { toTimelineItem, type TimelineItem } from "./timeline";
 import type { TimelineTurnFloor } from "./turns";
+import type { WorkingStatus } from "./turnStatus";
 import { makeToolCall } from "../../test/builders";
 import { REPLY_HANDOFF_MS, REPLY_SETTLE_MS } from "./statusRow";
 import { createTimelineActivity, nextStartupOrigin, resolveTurnStartMs } from "./timelineActivity";
@@ -22,7 +23,7 @@ function mount() {
   const [clockResets, setClockResets] = createSignal(0);
   const [threadStatus, setThreadStatus] = createSignal<RenAgent["status"] | null>(null);
   const [turnStartedAt, setTurnStartedAt] = createSignal<string | null>(null);
-  const [creatingStatus, setCreatingStatus] = createSignal<string | null>(null);
+  const [creatingStatus, setCreatingStatus] = createSignal<WorkingStatus | null>(null);
   const [creating, setCreating] = createSignal(false);
   const [promptStatus, setPromptStatus] = createSignal<string | null>(null);
   const [waiting, setWaiting] = createSignal<WaitingActivity | null>(null);
@@ -178,7 +179,7 @@ describe("createTimelineActivity", () => {
     const turn2Live = Date.parse("2026-12-19T05:40:05.000Z");
     t.setItems([userAt("u1", sendTs)]);
     t.setCreating(true);
-    t.setCreatingStatus("Creating worktree…");
+    t.setCreatingStatus({ kind: "creating_worktree" });
     t.setCreating(false);
     t.setCreatingStatus(null);
     t.setThreadStatus("running");

@@ -65,108 +65,227 @@ function evenStep(values: readonly number[], size: number): number | null {
   return values.every((value, i) => value === first + i * step) ? step : null;
 }
 
-function describeDays(
+type CronDaySchedule =
+  | { kind: "daily" }
+  | { kind: "weekdays" }
+  | { kind: "weekends" }
+  | { kind: "days_of_week"; weekdays: readonly number[] }
+  | { kind: "monthly_days"; days: readonly number[] }
+  | { kind: "annual_date"; month: number; day: number };
+
+type CronTimeSchedule =
+  | { kind: "every_minute" }
+  | { kind: "every_n_minutes"; step: number }
+  | { kind: "hourly"; minute: number }
+  | {
+      kind: "minute_range";
+      step: number;
+      startHour: number;
+      startMinute: number;
+      endHour: number;
+      endMinute: number;
+    }
+  | {
+      kind: "hourly_range";
+      startHour: number;
+      startMinute: number;
+      endHour: number;
+      endMinute: number;
+    }
+  | { kind: "every_n_hours"; step: number; startHour: number; startMinute: number }
+  | { kind: "times_per_day"; count: number }
+  | { kind: "at_times"; times: readonly { hour: number; minute: number }[] };
+
+export type ParsedCronCadence =
+  | { kind: "parsed"; day: CronDaySchedule; time: CronTimeSchedule }
+  | { kind: "unsupported"; raw: string };
+
+function parseCronDay(
   days: readonly number[],
   months: readonly number[],
   weekdays: readonly number[],
-  locale?: string,
-): { lead: string; tail: string } | null {
+): CronDaySchedule | null {
   const everyDay = days.length === 31;
   const everyMonth = months.length === 12;
   const everyWeekday = weekdays.length === 7;
-  if (everyDay && everyMonth && everyWeekday) return { lead: "Daily", tail: "" };
+  if (everyDay && everyMonth && everyWeekday) return { kind: "daily" };
   if (everyDay && everyMonth) {
     const key = weekdays.join();
-    if (key === "1,2,3,4,5") return { lead: "Weekdays", tail: "weekdays" };
-    if (key === "0,6") return { lead: "Weekends", tail: "weekends" };
-    const names =
-      weekdays.length === 1
-        ? (WEEKDAYS[weekdays[0] ?? 0] ?? "")
-        : joinWords(weekdays.map((weekday) => (WEEKDAYS[weekday] ?? "").slice(0, 3)));
-    return { lead: names, tail: names };
+    if (key === "1,2,3,4,5") return { kind: "weekdays" };
+    if (key === "0,6") return { kind: "weekends" };
+    return { kind: "days_of_week", weekdays };
   }
   if (!everyWeekday || days.length > 3) return null;
-  if (everyMonth) {
-    const dates = joinWords(days.map(ordinal));
-    return { lead: `Monthly on the ${dates}`, tail: `on the ${dates} of each month` };
-  }
+  if (everyMonth) return { kind: "monthly_days", days };
   if (months.length > 1 || days.length > 1) return null;
   const firstMonth = months[0];
   const firstDay = days[0];
   if (firstMonth === undefined || firstDay === undefined) return null;
-  const date = dateFormat(locale, {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(Date.UTC(2024, firstMonth - 1, firstDay));
-  return { lead: `On ${date}`, tail: `on ${date}` };
+  return { kind: "annual_date", month: firstMonth, day: firstDay };
 }
 
-function describeTimes(
+function parseCronTime(
   minutes: readonly number[],
   hours: readonly number[],
   hourSource: string,
-  locale?: string,
-): { text: string; isClock: boolean } {
-  const clock = (hour: number, minute: number) =>
-    formatClock(Date.UTC(2000, 0, 1, hour, minute), "UTC", locale);
+): CronTimeSchedule {
   const firstMinute = minutes[0] ?? 0;
   const firstHour = hours[0] ?? 0;
   const lastHour = hours[hours.length - 1] ?? firstHour;
   const lastMinute = minutes[minutes.length - 1] ?? firstMinute;
   const minuteStep = firstMinute === 0 && minutes.length > 1 ? evenStep(minutes, 60) : null;
-  const atMinute = firstMinute > 0 ? ` at :${String(firstMinute).padStart(2, "0")}` : "";
   const isHourRange = hours.length > 2 && hours.every((hour, i) => hour === firstHour + i);
-  const interval = (text: string) => ({ text, isClock: false });
-  const minutePace = minuteStep === 1 ? "Every minute" : `Every ${minuteStep} min`;
 
   if (hours.length === 24) {
-    if (minuteStep) return interval(minutePace);
-    if (minutes.length === 1) return interval(`Hourly${atMinute}`);
-  } else if (isHourRange && (minuteStep || minutes.length === 1)) {
-    const pace = minuteStep ? minutePace : "Hourly";
-    const last = clock(lastHour, lastMinute);
-    return interval(`${pace}, ${clock(firstHour, firstMinute)} to ${last}`);
+    if (minuteStep !== null) {
+      return minuteStep === 1
+        ? { kind: "every_minute" }
+        : { kind: "every_n_minutes", step: minuteStep };
+    }
+    if (minutes.length === 1) return { kind: "hourly", minute: firstMinute };
+  } else if (isHourRange && (minuteStep !== null || minutes.length === 1)) {
+    if (minuteStep !== null) {
+      return {
+        kind: "minute_range",
+        step: minuteStep,
+        startHour: firstHour,
+        startMinute: firstMinute,
+        endHour: lastHour,
+        endMinute: lastMinute,
+      };
+    }
+    return {
+      kind: "hourly_range",
+      startHour: firstHour,
+      startMinute: firstMinute,
+      endHour: lastHour,
+      endMinute: lastMinute,
+    };
   } else if (minutes.length === 1) {
     const hourStep =
       hours.length > 2 || (hours.length === 2 && hourSource.startsWith("*/"))
         ? evenStep(hours, 24)
         : null;
-    if (hourStep) {
-      const start = firstHour > 0 ? ` from ${clock(firstHour, firstMinute)}` : atMinute;
-      return interval(`Every ${hourStep} hours${start}`);
+    if (hourStep !== null) {
+      return {
+        kind: "every_n_hours",
+        step: hourStep,
+        startHour: firstHour,
+        startMinute: firstMinute,
+      };
     }
   }
   const count = minutes.length * hours.length;
-  if (count > 3) return interval(`${count} times a day`);
-  const times = hours.flatMap((hour) => minutes.map((minute) => clock(hour, minute)));
-  return { text: joinWords(times), isClock: true };
+  if (count > 3) return { kind: "times_per_day", count };
+  return {
+    kind: "at_times",
+    times: hours.flatMap((hour) => minutes.map((minute) => ({ hour, minute }))),
+  };
 }
 
-function describeCron(
-  expression: string,
-  locale?: string,
-): { text: string; zoneSeparator: string } {
-  const raw = { text: expression, zoneSeparator: ", " };
+export function parseCronCadence(expression: string): ParsedCronCadence {
   const fields = expression.trim().split(/\s+/);
-  if (fields.length !== 5) return raw;
+  if (fields.length !== 5) return { kind: "unsupported", raw: expression };
   const [minuteField = "", hourField = "", dayField = "", monthField = "", weekdayField = ""] =
     fields;
   const matchesEitherDay = !dayField.startsWith("*") && !weekdayField.startsWith("*");
-  if (matchesEitherDay) return raw;
+  if (matchesEitherDay) return { kind: "unsupported", raw: expression };
   const minutes = parseCronField(minuteField, 0, 59);
   const hours = parseCronField(hourField, 0, 23);
   const days = parseCronField(dayField, 1, 31);
   const months = parseCronField(monthField, 1, 12);
   const weekdays = parseCronField(weekdayField, 0, 6);
-  if (!minutes || !hours || !days || !months || !weekdays) return raw;
-  const dayLabel = describeDays(days, months, weekdays, locale);
-  if (!dayLabel) return raw;
-  const times = describeTimes(minutes, hours, hourField, locale);
-  if (times.isClock) return { text: `${dayLabel.lead} at ${times.text}`, zoneSeparator: " " };
+  if (!minutes || !hours || !days || !months || !weekdays) {
+    return { kind: "unsupported", raw: expression };
+  }
+  const day = parseCronDay(days, months, weekdays);
+  if (!day) return { kind: "unsupported", raw: expression };
+  return { kind: "parsed", day, time: parseCronTime(minutes, hours, hourField) };
+}
+
+function formatCronDay(day: CronDaySchedule, locale?: string): { lead: string; tail: string } {
+  switch (day.kind) {
+    case "daily":
+      return { lead: "Daily", tail: "" };
+    case "weekdays":
+      return { lead: "Weekdays", tail: "weekdays" };
+    case "weekends":
+      return { lead: "Weekends", tail: "weekends" };
+    case "days_of_week": {
+      const names =
+        day.weekdays.length === 1
+          ? (WEEKDAYS[day.weekdays[0] ?? 0] ?? "")
+          : joinWords(day.weekdays.map((weekday) => (WEEKDAYS[weekday] ?? "").slice(0, 3)));
+      return { lead: names, tail: names };
+    }
+    case "monthly_days": {
+      const dates = joinWords(day.days.map(ordinal));
+      return { lead: `Monthly on the ${dates}`, tail: `on the ${dates} of each month` };
+    }
+    case "annual_date": {
+      const date = dateFormat(locale, {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      }).format(Date.UTC(2024, day.month - 1, day.day));
+      return { lead: `On ${date}`, tail: `on ${date}` };
+    }
+    default:
+      return day satisfies never;
+  }
+}
+
+function formatCronTime(time: CronTimeSchedule, locale?: string): string {
+  const clock = (hour: number, minute: number) =>
+    formatClock(Date.UTC(2000, 0, 1, hour, minute), "UTC", locale);
+  const atMinute = (minute: number) =>
+    minute > 0 ? ` at :${String(minute).padStart(2, "0")}` : "";
+  switch (time.kind) {
+    case "every_minute":
+      return "Every minute";
+    case "every_n_minutes":
+      return `Every ${time.step} min`;
+    case "hourly":
+      return `Hourly${atMinute(time.minute)}`;
+    case "minute_range": {
+      const pace = time.step === 1 ? "Every minute" : `Every ${time.step} min`;
+      return `${pace}, ${clock(time.startHour, time.startMinute)} to ${clock(time.endHour, time.endMinute)}`;
+    }
+    case "hourly_range":
+      return `Hourly, ${clock(time.startHour, time.startMinute)} to ${clock(time.endHour, time.endMinute)}`;
+    case "every_n_hours": {
+      const start =
+        time.startHour > 0
+          ? ` from ${clock(time.startHour, time.startMinute)}`
+          : atMinute(time.startMinute);
+      return `Every ${time.step} hours${start}`;
+    }
+    case "times_per_day":
+      return `${time.count} times a day`;
+    case "at_times":
+      return joinWords(time.times.map((entry) => clock(entry.hour, entry.minute)));
+    default:
+      return time satisfies never;
+  }
+}
+
+function describeCron(
+  expression: string,
+  locale?: string,
+): { text: string; zoneSeparator: string; isRaw: boolean } {
+  const parsed = parseCronCadence(expression);
+  if (parsed.kind === "unsupported") {
+    return { text: parsed.raw, zoneSeparator: ", ", isRaw: true };
+  }
+  const dayLabel = formatCronDay(parsed.day, locale);
+  const timeText = formatCronTime(parsed.time, locale);
+  if (parsed.time.kind === "at_times") {
+    return { text: `${dayLabel.lead} at ${timeText}`, zoneSeparator: " ", isRaw: false };
+  }
   return {
-    text: dayLabel.tail ? `${times.text}, ${dayLabel.tail}` : times.text,
+    text: dayLabel.tail ? `${timeText}, ${dayLabel.tail}` : timeText,
     zoneSeparator: ", ",
+    isRaw: false,
   };
 }
 
@@ -222,10 +341,15 @@ export function cadenceSource(cadence: ScheduleCadence): string {
 export function describeRepeats(
   cadence: ScheduleCadence,
   locale?: string,
-): { label: string; source: string | null } {
+): { label: string; source: string | null; isRaw: boolean } {
+  if (cadence.type === "every") {
+    return { label: describeInterval(cadence.everyMs), source: null, isRaw: false };
+  }
+  const described = describeCron(cadence.expression, locale);
   return {
-    label: describeCadence(cadence, locale),
-    source: cadence.type === "cron" ? cadenceSource(cadence) : null,
+    label: described.text,
+    source: cadenceSource(cadence),
+    isRaw: described.isRaw,
   };
 }
 
@@ -310,7 +434,7 @@ export function describeCronPreview(
 ): string | null {
   if (validateCronExpression(expression) !== null) return null;
   const normalized = normalizeCronExpression(expression);
-  if (describeCron(normalized, context.locale).text === normalized) return null;
+  if (parseCronCadence(normalized).kind === "unsupported") return null;
   return describeCadenceInZone(
     { type: "cron", expression: normalized, timezone: timeZone },
     context,

@@ -214,6 +214,18 @@ describe("usage merge and reconcile", () => {
         timeZone: "America/New_York",
       })?.compact,
     ).toBe("Tue 01:30");
+    expect(
+      formatUsageReset("2026-12-14T04:00:59.999Z", Date.parse("2026-12-14T04:00:00.000Z"), {
+        locale: "en-GB",
+        timeZone: "UTC",
+      })?.tooltip,
+    ).toBe("Resets soon");
+    expect(
+      formatUsageReset("2026-12-14T04:01:00.000Z", Date.parse("2026-12-14T04:00:00.000Z"), {
+        locale: "en-GB",
+        timeZone: "UTC",
+      })?.tooltip,
+    ).toBe("Resets in 1m");
   });
 });
 

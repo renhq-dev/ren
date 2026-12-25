@@ -24,7 +24,11 @@ import {
   sameTurnFooterState,
   type TimelineBlock,
 } from "../../lib/timeline/turns";
-import { deriveWorkingStatus } from "../../lib/timeline/turnStatus";
+import {
+  deriveWorkingStatus,
+  formatWorkingStatus,
+  sameNullableWorkingStatus,
+} from "../../lib/timeline/turnStatus";
 import { preloadVisuals } from "../../lib/visuals/visualPreload";
 import { TurnStatusRow } from "../timeline/StatusRow";
 import { StepsGroup } from "../timeline/StepsGroup";
@@ -72,12 +76,19 @@ function Transcript(props: TranscriptProps) {
   const blocks = createMemo<TimelineBlock[]>((prev) => groupSubagentBlocks(prev, items()), []);
   const showWorking = () =>
     loaded() && props.subagent.status === "running" && streamingKey() === null;
-  const rawWorkingStatus = createMemo(() => (showWorking() ? deriveWorkingStatus(items()) : null));
+  const rawWorkingStatus = createMemo(
+    () => (showWorking() ? deriveWorkingStatus(items()) : null),
+    undefined,
+    { equals: sameNullableWorkingStatus },
+  );
   const heldWorkingStatus = createWorkingStatusHold({
     status: rawWorkingStatus,
     resetKey: () => props.subagent.id,
   });
-  const workingLabel = () => heldWorkingStatus() ?? "Working…";
+  const workingLabel = () => {
+    const held = heldWorkingStatus();
+    return held ? formatWorkingStatus(held) : formatWorkingStatus({ kind: "working" });
+  };
   const footerHold = createTurnFooterHold();
   const turnFooter = createMemo(
     () =>

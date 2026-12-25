@@ -123,7 +123,8 @@ export function claimsQuickSwitcherFocus(item: QuickSwitcherItem): boolean {
   );
 }
 
-interface QuickSwitcherGroup {
+export interface QuickSwitcherGroup {
+  id: string;
   label: string;
   items: QuickSwitcherItem[];
 }
@@ -590,11 +591,17 @@ function suggestItems(
     .slice(0, MAX_SUGGESTED_TERMINALS);
   const groups: QuickSwitcherGroup[] = [
     ...(currentRoot && inTree.length > 0
-      ? [{ label: `In ${currentRoot.title}`, items: inTree }]
+      ? [
+          {
+            id: `thread-tree:${currentRoot.threadId}`,
+            label: `In ${currentRoot.title}`,
+            items: inTree,
+          },
+        ]
       : []),
-    { label: "Threads", items: threads },
-    { label: "Terminals", items: terminals },
-    { label: "Actions", items: items.filter((item) => item.kind === "action") },
+    { id: "threads", label: "Threads", items: threads },
+    { id: "terminals", label: "Terminals", items: terminals },
+    { id: "actions", label: "Actions", items: items.filter((item) => item.kind === "action") },
   ];
   return groups.filter((group) => group.items.length > 0);
 }
@@ -816,6 +823,6 @@ export function searchQuickSwitcher(
     .slice(0, MAX_RESULTS)
     .map(({ item }) => item);
   return results.length > 0
-    ? disambiguateVisibleForPhone([{ label: "Results", items: results }])
+    ? disambiguateVisibleForPhone([{ id: "results", label: "Results", items: results }])
     : [];
 }

@@ -1,5 +1,5 @@
 import type { RenAgent } from "@ren/client";
-import { activeStatusLabel, threadDisplayName, type ThreadStatusKind } from "../daemon/threads";
+import { activeStatusSentence, threadDisplayName, type ThreadStatusKind } from "../daemon/threads";
 import { isImeKeyEvent, isKeyboardActivation, isModKey } from "../interaction/keyGuards";
 import type { ThreadLinkInfo } from "../links";
 
@@ -38,10 +38,7 @@ export function describeThreadTarget({
     return { title: pending ? "Loading thread" : "Unknown thread", detail: "", glyph: null };
   const title = threadDisplayName(thread);
   if (thread.archivedAt) return { title, detail: "Archived thread", glyph: null };
-  const status = activeStatusLabel(statusKind);
-  const detail = [status && status.charAt(0).toUpperCase() + status.slice(1), context]
-    .filter(Boolean)
-    .join(", ");
+  const detail = [activeStatusSentence(statusKind), context].filter(Boolean).join(", ");
   return {
     title,
     detail,

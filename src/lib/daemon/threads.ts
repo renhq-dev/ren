@@ -47,6 +47,15 @@ export const THREAD_STATUS_LABELS: Record<ThreadStatusKind, string> = {
   idle: "idle",
 };
 
+const THREAD_STATUS_SENTENCE_LABELS: Record<ThreadStatusKind, string> = {
+  needs_input: "Needs input",
+  failed: "Failed",
+  working: "Working",
+  waiting: "Waiting",
+  finished: "Finished",
+  idle: "Idle",
+};
+
 export type ThreadInk = "primary" | "secondary" | "muted" | "danger";
 
 export const THREAD_STATUS_INK: Record<ThreadStatusKind, ThreadInk> = {
@@ -60,6 +69,10 @@ export const THREAD_STATUS_INK: Record<ThreadStatusKind, ThreadInk> = {
 
 export function activeStatusLabel(kind: ThreadStatusKind): string | null {
   return kind === "idle" ? null : THREAD_STATUS_LABELS[kind];
+}
+
+export function activeStatusSentence(kind: ThreadStatusKind): string | null {
+  return kind === "idle" ? null : THREAD_STATUS_SENTENCE_LABELS[kind];
 }
 
 export function getThreadStatusKind(

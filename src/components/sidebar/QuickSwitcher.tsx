@@ -670,7 +670,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
             }
           >
             <div id={listId} role="listbox" aria-label="Results">
-              <Keyed each={groups()} by={(group) => group.label}>
+              <Keyed each={groups()} by={(group) => group.id}>
                 {(group) => (
                   <div role="group" aria-label={group().label} class={styles.group}>
                     <Show when={!query().trim()}>

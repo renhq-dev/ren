@@ -11,6 +11,7 @@ import {
   detectCadencePreset,
   foreignTimeZone,
   listTimeZones,
+  parseCronCadence,
   scheduleTimeZone,
   validateCronExpression,
 } from "./scheduleCron";
@@ -36,8 +37,11 @@ import {
   describeNextRun,
   formatRunSnippet,
   formatRunTime,
+  formatScheduleRunDuration,
+  formatScheduleRunSnippet,
   formatScheduleState,
   isThreadSchedule,
+  keepEarlierRuns,
   sortSchedules,
   toSchedule,
   type Schedule,
@@ -174,7 +178,57 @@ describe("schedule mapping, sorting, and run status", () => {
       isRunning: true,
     });
     expect(schedule({ runs: [run("a"), run("b")] }).runs.map((r) => r.id)).toEqual(["b", "a"]);
-    expect(must(schedule({ runs: [failed] }).runs[0]).text).toBe("Out of credits");
+    const mappedFailed = must(schedule({ runs: [failed] }).runs[0]);
+    expect(mappedFailed).toMatchObject({
+      id: "failed",
+      state: "failed",
+      durationMs: 86_652_000,
+      text: "Out of credits",
+    });
+    expect(formatScheduleRunDuration(mappedFailed)).toBe("1d");
+    expect(formatScheduleRunSnippet(mappedFailed)).toBe("Out of credits");
+    const mappedOk = must(schedule({ runs: [run("ok")] }).runs[0]);
+    expect(mappedOk.durationMs).toBe(252_000);
+    expect(formatScheduleRunDuration(mappedOk)).toBe("4m 12s");
+    const emptyFailed = must(
+      schedule({ runs: [run("empty-fail", { status: "failed", output: "", error: null })] })
+        .runs[0],
+    );
+    const emptyOk = must(
+      schedule({ runs: [run("empty-ok", { output: "", endedAt: null })] }).runs[0],
+    );
+    expect(formatScheduleRunSnippet(emptyFailed)).toBe("Failed");
+    expect(formatScheduleRunSnippet(emptyOk)).toBe("No output");
+    expect(formatScheduleRunDuration(emptyOk)).toBe("");
+    const fullHistory = schedule({
+      hasEarlierRuns: false,
+      runs: [
+        run("r1", {
+          startedAt: "2026-12-14T06:00:00.000Z",
+          endedAt: "2026-12-14T06:01:30.000Z",
+          output: "",
+          status: "failed",
+          error: null,
+        }),
+        run("r2", { startedAt: "2026-12-15T06:00:00.000Z", endedAt: "2026-12-15T06:02:00.000Z" }),
+      ],
+    });
+    const pagedUpdate = schedule({
+      hasEarlierRuns: true,
+      runs: [
+        run("r2", { startedAt: "2026-12-15T06:00:00.000Z", endedAt: "2026-12-15T06:02:00.000Z" }),
+        run("r3", { startedAt: "2026-12-16T06:00:00.000Z", endedAt: "2026-12-16T06:00:45.000Z" }),
+      ],
+    });
+    const merged = keepEarlierRuns(pagedUpdate, fullHistory);
+    expect(merged.hasEarlierRuns).toBe(false);
+    expect(
+      merged.runs.map((r) => ({ id: r.id, state: r.state, durationMs: r.durationMs })),
+    ).toEqual([
+      { id: "r3", state: "succeeded", durationMs: 45_000 },
+      { id: "r2", state: "succeeded", durationMs: 120_000 },
+      { id: "r1", state: "failed", durationMs: 90_000 },
+    ]);
     expect(formatRunSnippet("# Report\n- [log](https://x.dev/a_b) `some_file.ts`")).toBe(
       "Report log some_file.ts",
     );
@@ -216,9 +270,27 @@ describe("cadence, time zones, and cron validation", () => {
       cadenceSource({ type: "every", everyMs: 6 * 3_600_000 }),
       scheduleTimeZone({ type: "every", everyMs: 60_000 }),
     ]).toEqual(["Every 6 hours", "6h", null]);
+    expect(parseCronCadence("0 7 * * *")).toEqual({
+      kind: "parsed",
+      day: { kind: "daily" },
+      time: { kind: "at_times", times: [{ hour: 7, minute: 0 }] },
+    });
+    expect(parseCronCadence("0 9 1 * 1")).toEqual({ kind: "unsupported", raw: "0 9 1 * 1" });
+    expect(parseCronCadence("nonsense")).toEqual({ kind: "unsupported", raw: "nonsense" });
     expect(describeRepeats({ type: "every", everyMs: 6 * 3_600_000 })).toEqual({
       label: "Every 6 hours",
       source: null,
+      isRaw: false,
+    });
+    expect(describeRepeats(cron("0 7 * * *"), "en-GB")).toEqual({
+      label: "Daily at 07:00",
+      source: "0 7 * * *",
+      isRaw: false,
+    });
+    expect(describeRepeats(cron("0 9 1 * 1"), "en-GB")).toEqual({
+      label: "0 9 1 * 1",
+      source: "0 9 1 * 1",
+      isRaw: true,
     });
     expect(
       describeCadenceInZone(cron("0 7 * * *", "America/New_York"), {
@@ -265,6 +337,9 @@ describe("cadence, time zones, and cron validation", () => {
     ).toBe("Weekdays at 09:00 New York time");
     expect(
       describeCronPreview("0 9 31 2 *", "UTC", { timeZone: "Europe/Madrid", locale: "en-GB" }),
+    ).toBeNull();
+    expect(
+      describeCronPreview("0 9 1 * 1", "UTC", { timeZone: "Europe/Madrid", locale: "en-GB" }),
     ).toBeNull();
   });
 

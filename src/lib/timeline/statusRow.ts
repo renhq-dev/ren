@@ -10,8 +10,10 @@ import {
   ACTION_SWITCH_HOLD_MS,
   createDwellHold,
   createStatusHold,
+  sameNullableWorkingStatus,
   sameStepsGroupHeader,
   type StepsGroupHeader,
+  type WorkingStatus,
 } from "./turnStatus";
 
 const STATUS_LABEL_OUT_MS = 150;
@@ -442,11 +444,13 @@ export function createStatusLabelState<T = string>(options: StatusLabelStateOpti
 }
 
 export function createWorkingStatusHold(options: {
-  status: () => string | null;
+  status: () => WorkingStatus | null;
   resetKey?: () => unknown;
-}): () => string | null {
+}): () => WorkingStatus | null {
   const initial = untrack(options.status);
-  const [held, setHeld] = createSignal<string | null>(initial);
+  const [held, setHeld] = createSignal<WorkingStatus | null>(initial, {
+    equals: sameNullableWorkingStatus,
+  });
   const hold = createStatusHold(setHeld);
   let prevResetKey = untrack(() => options.resetKey?.());
   if (initial !== null) hold.update(initial);

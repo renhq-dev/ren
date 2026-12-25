@@ -60,14 +60,15 @@ import {
   type ToolStep,
 } from "../../lib/timeline/toolCalls";
 import type { StepIconKind } from "../../lib/timeline/toolDescription";
-import type { StepsDiffSummary } from "../../lib/timeline/stepsSummary";
 import { createStepsHeaderHold } from "../../lib/timeline/statusRow";
 import { formatElapsedSeconds, readToolImage, type ToolImage } from "../../lib/timeline/turns";
 import {
   computeStepRevealDelta,
+  formatStepsGroupHeader,
   isStepsGroupOpen,
   sameStepsGroupHeader,
   stepsGroupSummary,
+  type FormattedStepsDiff,
   type StepsGroupHeader,
 } from "../../lib/timeline/turnStatus";
 import { DiffCounts } from "../ui/DiffCounts";
@@ -167,23 +168,26 @@ function StepResult(props: { result: NonNullable<ToolStep["result"]>; arriving: 
   );
 }
 
-function HeaderDiff(props: { diff: StepsDiffSummary; exiting?: boolean | undefined }) {
-  const suffix = () => props.diff.suffix.replace(/^, /, "");
-  const tooltip = createMemo(() => (props.exiting ? undefined : suffix()));
+function HeaderDiff(props: { diff: FormattedStepsDiff; exiting?: boolean | undefined }) {
+  const tooltip = createMemo(() =>
+    props.exiting ? undefined : (props.diff.secondaryTooltip ?? undefined),
+  );
   const overflow = createMemo(() => (props.exiting ? undefined : "true"));
   return (
     <span class={styles.headerDiff}>
       <span class={styles.result}>
         <DiffCounts added={props.diff.added} removed={props.diff.removed} />
       </span>
-      <Show when={props.diff.suffix}>
-        <span
-          class={styles.headerSuffix}
-          data-tooltip={tooltip()}
-          data-tooltip-overflow={overflow()}
-        >
-          {props.diff.suffix}
-        </span>
+      <Show when={props.diff.secondaryText}>
+        {(text) => (
+          <span
+            class={styles.headerSuffix}
+            data-tooltip={tooltip()}
+            data-tooltip-overflow={overflow()}
+          >
+            {text()}
+          </span>
+        )}
       </Show>
     </span>
   );
@@ -195,28 +199,30 @@ function StepsGroupHeaderContent(props: {
   paused: boolean;
   exiting?: boolean;
 }) {
+  const formatted = createMemo(() => formatStepsGroupHeader(props.header));
+  const hasLead = () => props.header.kind !== "running_only";
   const labelTooltip = createMemo(() =>
-    !props.exiting && !props.open ? props.header.label : undefined,
+    !props.exiting && !props.open ? formatted().label : undefined,
   );
   const labelOverflow = createMemo(() => (!props.exiting && !props.open ? "true" : undefined));
   const shimmerActive = createMemo(() => !props.paused);
   return (
     <>
-      <Show when={props.header.label}>
+      <Show when={hasLead()}>
         <span
           class={styles.groupLabel}
           data-tooltip={labelTooltip()}
           data-tooltip-overflow={labelOverflow()}
         >
-          {props.header.label}
+          {formatted().label}
         </span>
       </Show>
-      <Show when={props.header.diff}>
+      <Show when={formatted().diff}>
         {(diff) => <HeaderDiff diff={diff()} exiting={props.exiting} />}
       </Show>
       <Show when={props.header.runningCount > 0}>
         <span class={styles.groupRunning}>
-          <Show when={props.header.label}>
+          <Show when={hasLead()}>
             <span class={styles.groupComma}>, </span>
           </Show>
           <Show when={!props.exiting} fallback={<span>{props.header.runningCount} running</span>}>

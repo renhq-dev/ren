@@ -33,12 +33,16 @@ import {
   createStatusHold,
   deriveWorkingStatus,
   extractReasoningHeading,
+  formatStepsGroupHeader,
+  formatWorkingStatus,
   isStepsGroupOpen,
   isStreamingAssistantProse,
   runningTurnCommands,
   sameStepsGroupHeader,
   stepsGroupSummary,
   trailingAssistantProse,
+  type StepsGroupHeader,
+  type WorkingStatus,
 } from "./turnStatus";
 import { must } from "../../test/assert";
 
@@ -287,11 +291,13 @@ describe("timeline turn grouping & footer holds", () => {
     expect(blocks[2]).toMatchObject({ isTurnStart: true });
     const block2 = must(blocks[2]);
     expect(
-      deriveWorkingStatus([
-        user("1"),
-        tool("2", "running"),
-        block2.kind === "item" ? block2.item : tool("3"),
-      ]),
+      formatWorkingStatus(
+        deriveWorkingStatus([
+          user("1"),
+          tool("2", "running"),
+          block2.kind === "item" ? block2.item : tool("3"),
+        ]),
+      ),
     ).toBe("Starting…");
   });
 });
@@ -324,10 +330,21 @@ describe("working status and holds", () => {
     const compactDone = toTimelineItem({ type: "compaction", status: "completed" }, "7");
     const a = reply("8", "Here it is");
 
-    expect(deriveWorkingStatus([u], { threadStatus: "closed" })).toBe("Starting…");
-    expect(deriveWorkingStatus([u])).toBe("Starting…");
-    expect(deriveWorkingStatus([u, r])).toBe("Evaluating…");
-    expect(deriveWorkingStatus([u, r, todo, doneTool])).toBe("Testing…");
+    const statusText = (
+      items: readonly TimelineItem[],
+      options?: Parameters<typeof deriveWorkingStatus>[1],
+    ) => formatWorkingStatus(deriveWorkingStatus(items, options));
+
+    expect(deriveWorkingStatus([u], { threadStatus: "closed" })).toEqual({ kind: "starting" });
+    expect(statusText([u], { threadStatus: "closed" })).toBe("Starting…");
+    expect(statusText([u])).toBe("Starting…");
+    expect(deriveWorkingStatus([u, r])).toEqual({ kind: "reasoning", label: "Evaluating…" });
+    expect(statusText([u, r])).toBe("Evaluating…");
+    expect(deriveWorkingStatus([u, r, todo, doneTool])).toEqual({
+      kind: "todo",
+      label: "Testing…",
+    });
+    expect(statusText([u, r, todo, doneTool])).toBe("Testing…");
     const agyTodo = toTimelineItem(
       {
         type: "todo",
@@ -339,11 +356,14 @@ describe("working status and holds", () => {
       },
       "5b",
     );
-    expect(deriveWorkingStatus([u, r, agyTodo, doneTool])).toBe("Run tests…");
-    expect(deriveWorkingStatus([u, r, compactStart])).toBe("Compacting context…");
-    expect(deriveWorkingStatus([u, compactStart, compactDone])).toBe("Thinking…");
-    expect(deriveWorkingStatus([u, compactStart, runningTool])).toBe("Working…");
-    expect(deriveWorkingStatus([u, r, a])).toBe("Thinking…");
+    expect(statusText([u, r, agyTodo, doneTool])).toBe("Run tests…");
+    expect(deriveWorkingStatus([u, r, compactStart])).toEqual({ kind: "compacting" });
+    expect(statusText([u, r, compactStart])).toBe("Compacting context…");
+    expect(deriveWorkingStatus([u, compactStart, compactDone])).toEqual({ kind: "thinking" });
+    expect(statusText([u, compactStart, compactDone])).toBe("Thinking…");
+    expect(deriveWorkingStatus([u, compactStart, runningTool])).toEqual({ kind: "working" });
+    expect(statusText([u, compactStart, runningTool])).toBe("Working…");
+    expect(statusText([u, r, a])).toBe("Thinking…");
     const todoDone = toTimelineItem(
       {
         type: "todo",
@@ -353,7 +373,7 @@ describe("working status and holds", () => {
       },
       "5c",
     );
-    expect(deriveWorkingStatus([u, todo, doneTool, todoDone, a])).toBe("Thinking…");
+    expect(statusText([u, todo, doneTool, todoDone, a])).toBe("Thinking…");
 
     expect(isStreamingAssistantProse([u, a], "8")).toBe(true);
     expect(isStreamingAssistantProse([u, a], null)).toBe(false);
@@ -383,11 +403,11 @@ describe("working status and holds", () => {
     const interim2 = reply("a2", "Checking mobile too.");
     const steer2 = user("steer-2", "and narrow");
     expect(runningTurnCommands([u, runningCmd, a, steer])).toHaveLength(1);
-    expect(deriveWorkingStatus([u, runningCmd, a, steer])).toBe("Working…");
+    expect(statusText([u, runningCmd, a, steer])).toBe("Working…");
     expect(trailingAssistantProse([u, runningCmd, a, steer])).toBeNull();
     expect(runningTurnCommands([u, runningCmd, steer, interim2, steer2])).toHaveLength(1);
-    expect(deriveWorkingStatus([u, runningCmd, steer, interim2, steer2])).toBe("Working…");
-    expect(deriveWorkingStatus([u, doneTool, a, steer])).toBe("Starting…");
+    expect(statusText([u, runningCmd, steer, interim2, steer2])).toBe("Working…");
+    expect(statusText([u, doneTool, a, steer])).toBe("Starting…");
 
     const seqItem = (item: TimelineItem, seq: number, timestamp: string): TimelineItem => ({
       ...item,
@@ -432,49 +452,61 @@ describe("working status and holds", () => {
       }).map((c) => c.command),
     ).toEqual(["sleep 2"]);
     expect(
-      deriveWorkingStatus(multiTurn.slice(0, 5), {
+      statusText(multiTurn.slice(0, 5), {
         boundary: { floor: { epoch: "e1", seq: 4 } },
       }),
     ).toBe("Starting…");
   });
 
-  it("uses asymmetric createStatusHold dwell (0ms from generic, 900ms action switch, 4000ms to generic) without delaying null clear", () => {
+  it("uses asymmetric createStatusHold dwell (0ms from generic, 900ms action switch, 4000ms to generic) off semantic kinds without delaying null clear", () => {
     vi.useFakeTimers();
-    const seen: Array<string | null> = [];
+    const seen: Array<WorkingStatus | null> = [];
+    const seenLabels = () => seen.map((v) => (v ? formatWorkingStatus(v) : null));
     const hold = createStatusHold((v) => seen.push(v));
 
-    hold.update("Starting…");
-    hold.update("Thinking…");
-    expect(seen).toEqual(["Starting…", "Thinking…"]);
-    hold.update("Reading App.tsx…");
-    expect(seen).toEqual(["Starting…", "Thinking…", "Reading App.tsx…"]);
+    hold.update({ kind: "starting" });
+    hold.update({ kind: "thinking" });
+    expect(seenLabels()).toEqual(["Starting…", "Thinking…"]);
+    hold.update({ kind: "reasoning", label: "Reading App.tsx…" });
+    expect(seenLabels()).toEqual(["Starting…", "Thinking…", "Reading App.tsx…"]);
 
     vi.advanceTimersByTime(100);
-    hold.update("Editing Timeline.tsx…");
-    expect(seen).toEqual(["Starting…", "Thinking…", "Reading App.tsx…"]);
+    hold.update({ kind: "reasoning", label: "Editing Timeline.tsx…" });
+    expect(seenLabels()).toEqual(["Starting…", "Thinking…", "Reading App.tsx…"]);
     vi.advanceTimersByTime(799);
-    expect(seen.at(-1)).toBe("Reading App.tsx…");
+    expect(seenLabels().at(-1)).toBe("Reading App.tsx…");
     vi.advanceTimersByTime(1);
-    expect(seen.at(-1)).toBe("Editing Timeline.tsx…");
+    expect(seenLabels().at(-1)).toBe("Editing Timeline.tsx…");
 
     vi.advanceTimersByTime(500);
-    hold.update("Thinking…");
-    expect(seen.at(-1)).toBe("Editing Timeline.tsx…");
+    hold.update({ kind: "thinking" });
+    expect(seenLabels().at(-1)).toBe("Editing Timeline.tsx…");
     vi.advanceTimersByTime(3499);
-    expect(seen.at(-1)).toBe("Editing Timeline.tsx…");
+    expect(seenLabels().at(-1)).toBe("Editing Timeline.tsx…");
     vi.advanceTimersByTime(1);
-    expect(seen.at(-1)).toBe("Thinking…");
+    expect(seenLabels().at(-1)).toBe("Thinking…");
 
-    hold.update("Searching turns.ts…");
-    expect(seen.at(-1)).toBe("Searching turns.ts…");
+    hold.update({ kind: "todo", label: "Searching turns.ts…" });
+    expect(seenLabels().at(-1)).toBe("Searching turns.ts…");
     vi.advanceTimersByTime(100);
-    hold.update("Starting…");
-    expect(seen.at(-1)).toBe("Searching turns.ts…");
-    hold.update("Running vitest…");
+    hold.update({ kind: "starting" });
+    expect(seenLabels().at(-1)).toBe("Searching turns.ts…");
+    hold.update({ kind: "todo", label: "Running vitest…" });
     vi.advanceTimersByTime(799);
-    expect(seen.at(-1)).toBe("Searching turns.ts…");
+    expect(seenLabels().at(-1)).toBe("Searching turns.ts…");
     vi.advanceTimersByTime(1);
-    expect(seen.at(-1)).toBe("Running vitest…");
+    expect(seenLabels().at(-1)).toBe("Running vitest…");
+
+    vi.advanceTimersByTime(100);
+    hold.update({ kind: "custom", label: "Starting…" });
+    expect(seenLabels().at(-1)).toBe("Running vitest…");
+    vi.advanceTimersByTime(800);
+    expect(seen.at(-1)).toEqual({ kind: "custom", label: "Starting…" });
+    vi.advanceTimersByTime(100);
+    hold.update({ kind: "working" });
+    expect(seen.at(-1)).toEqual({ kind: "custom", label: "Starting…" });
+    vi.advanceTimersByTime(800);
+    expect(seen.at(-1)).toEqual({ kind: "working" });
 
     hold.update(null);
     expect(seen.at(-1)).toBeNull();
@@ -547,7 +579,7 @@ describe("working status and holds", () => {
     ];
     expect(groupTimelineBlocks(items).map((b) => b.kind)).toEqual(["item", "steps"]);
     expect(isStreamingAssistantProse(items, "e:3")).toBe(false);
-    expect(deriveWorkingStatus(items)).toBe("Thinking…");
+    expect(formatWorkingStatus(deriveWorkingStatus(items))).toBe("Thinking…");
   });
 });
 
@@ -594,22 +626,42 @@ describe("labels, headers, and time formatting", () => {
     const running2 = tool("2", "running", { type: "shell", command: "pnpm lint" }, "shell");
     const completedRead = tool("3", "completed", { type: "read", filePath: "/w/a.ts" }, "Read");
     const unknownDone = tool("4", "completed", { type: "unknown", input: {} }, "mcp__linear__get");
-    expect(stepsGroupSummary([running, running2])).toEqual({
+    expect(formatStepsGroupHeader(stepsGroupSummary([running, running2]))).toEqual({
       label: "",
       runningCount: 2,
     });
-    expect(stepsGroupSummary([completedRead, running])).toEqual({
+    expect(formatStepsGroupHeader(stepsGroupSummary([completedRead, running]))).toEqual({
       label: "Read a.ts",
       runningCount: 1,
     });
-    expect(stepsGroupSummary([unknownDone, running])).toEqual({
+    expect(formatStepsGroupHeader(stepsGroupSummary([unknownDone, running]))).toEqual({
       label: "1 tool call",
       runningCount: 1,
     });
     expect(
       sameStepsGroupHeader(
-        { label: "Read a.ts", runningCount: 1 },
-        { label: "Read a.ts", runningCount: 0 },
+        {
+          kind: "summary",
+          summary: { primary: { kind: "read", count: 1, fileName: "a.ts" } },
+          runningCount: 1,
+        },
+        {
+          kind: "summary",
+          summary: { primary: { kind: "read", count: 1, fileName: "a.ts" } },
+          runningCount: 0,
+        },
+      ),
+    ).toBe(false);
+    expect(
+      sameStepsGroupHeader(
+        { kind: "tool_calls", toolCount: 2, runningCount: 0 },
+        { kind: "tool_calls", toolCount: 2, runningCount: 0 },
+      ),
+    ).toBe(true);
+    expect(
+      sameStepsGroupHeader(
+        { kind: "tool_calls", toolCount: 2, runningCount: 0 },
+        { kind: "thoughts", thoughtCount: 2, runningCount: 0 },
       ),
     ).toBe(false);
     expect([
@@ -633,18 +685,20 @@ describe("labels, headers, and time formatting", () => {
       tool(key, "completed", { type: "search", query: "coalesce" }, "Grep");
     const thought = (key: string) => toTimelineItem({ type: "reasoning", text: "hmm" }, key);
     const plusTwoMinusOne = "@@ -1,2 +1,3 @@\n keep\n-old\n+new\n+more\n";
+    const formattedHeader = (items: readonly TimelineItem[]) =>
+      formatStepsGroupHeader(stepsGroupSummary(items));
 
     it("names a single edited file with its diff counts", () => {
-      expect(stepsGroupSummary([edit("1", "/w/src/coalescer.ts", plusTwoMinusOne)])).toEqual({
+      expect(formattedHeader([edit("1", "/w/src/coalescer.ts", plusTwoMinusOne)])).toEqual({
         label: "Edited coalescer.ts",
-        diff: { added: 2, removed: 1, suffix: "" },
+        diff: { added: 2, removed: 1, secondaryText: null, secondaryTooltip: null },
         runningCount: 0,
       });
-      expect(stepsGroupSummary([edit("1", "/w/src/coalescer.ts")])).toEqual({
+      expect(formattedHeader([edit("1", "/w/src/coalescer.ts")])).toEqual({
         label: "Edited coalescer.ts",
         runningCount: 0,
       });
-      expect(stepsGroupSummary([edit("1", "")]).label).toBe("Edited 1 file");
+      expect(formattedHeader([edit("1", "")]).label).toBe("Edited 1 file");
     });
 
     it("counts distinct paths, sums every diff, and skips edits that failed", () => {
@@ -654,9 +708,9 @@ describe("labels, headers, and time formatting", () => {
         edit("3", "/w/a/index.ts", plusTwoMinusOne),
         edit("4", "/w/c/index.ts", plusTwoMinusOne, "failed"),
       ];
-      expect(stepsGroupSummary(items)).toMatchObject({
+      expect(formattedHeader(items)).toMatchObject({
         label: "Edited 2 files",
-        diff: { added: 6, removed: 3, suffix: "" },
+        diff: { added: 6, removed: 3, secondaryText: null, secondaryTooltip: null },
       });
     });
 
@@ -678,9 +732,9 @@ describe("labels, headers, and time formatting", () => {
         "rename from old.txt",
         "rename to renamed.txt",
       ].join("\n");
-      expect(stepsGroupSummary([edit("1", "alpha.txt", multiPatch)])).toEqual({
+      expect(formattedHeader([edit("1", "alpha.txt", multiPatch)])).toEqual({
         label: "Edited 3 files",
-        diff: { added: 2, removed: 2, suffix: "" },
+        diff: { added: 2, removed: 2, secondaryText: null, secondaryTooltip: null },
         runningCount: 0,
       });
       const plainMulti = [
@@ -695,9 +749,9 @@ describe("labels, headers, and time formatting", () => {
         "-c",
         "+d",
       ].join("\n");
-      expect(stepsGroupSummary([edit("2", "first.ts", plainMulti)])).toEqual({
+      expect(formattedHeader([edit("2", "first.ts", plainMulti)])).toEqual({
         label: "Edited 2 files",
-        diff: { added: 2, removed: 2, suffix: "" },
+        diff: { added: 2, removed: 2, secondaryText: null, secondaryTooltip: null },
         runningCount: 0,
       });
     });
@@ -705,7 +759,7 @@ describe("labels, headers, and time formatting", () => {
     it("adds one more clause after edits", () => {
       const edited = edit("1", "/w/a.ts", plusTwoMinusOne);
       expect(
-        stepsGroupSummary([
+        formattedHeader([
           read("2", "/w/b.ts"),
           edited,
           run("3", "cd /w && pnpm vitest run a.test.ts"),
@@ -713,13 +767,15 @@ describe("labels, headers, and time formatting", () => {
         ]),
       ).toMatchObject({
         label: "Edited a.ts",
-        diff: { suffix: ", ran tests" },
+        diff: { secondaryText: ", ran tests", secondaryTooltip: "ran tests" },
       });
       expect(
-        stepsGroupSummary([edited, run("3", "git status"), run("4", "git diff", "failed")]).diff
-          ?.suffix,
-      ).toBe(", ran 2 commands");
-      expect(stepsGroupSummary([edit("1", "/w/a.ts"), read("2", "/w/b.ts")]).label).toBe(
+        formattedHeader([edited, run("3", "git status"), run("4", "git diff", "failed")]).diff,
+      ).toMatchObject({
+        secondaryText: ", ran 2 commands",
+        secondaryTooltip: "ran 2 commands",
+      });
+      expect(formattedHeader([edit("1", "/w/a.ts"), read("2", "/w/b.ts")]).label).toBe(
         "Edited a.ts, read b.ts",
       );
     });
@@ -762,7 +818,7 @@ describe("labels, headers, and time formatting", () => {
         ],
       ],
     ])("summarizes %s", (label, items) => {
-      expect(stepsGroupSummary(items)).toEqual({ label, runningCount: 0 });
+      expect(formattedHeader(items)).toEqual({ label, runningCount: 0 });
     });
 
     it("falls back to counts for thoughts and tools it doesn't know", () => {
@@ -772,26 +828,42 @@ describe("labels, headers, and time formatting", () => {
         { type: "unknown", input: {} },
         "mcp__linear__list_issues",
       );
-      expect(stepsGroupSummary([thought("1")]).label).toBe("Thought");
-      expect(stepsGroupSummary([thought("1"), thought("2")]).label).toBe("2 thoughts");
-      expect(stepsGroupSummary([unknown]).label).toBe("1 tool call");
-      expect(stepsGroupSummary([unknown, unknown, thought("2")]).label).toBe("2 tools, 1 thought");
+      expect(formattedHeader([thought("1")]).label).toBe("Thought");
+      expect(formattedHeader([thought("1"), thought("2")]).label).toBe("2 thoughts");
+      expect(formattedHeader([unknown]).label).toBe("1 tool call");
+      expect(formattedHeader([unknown, unknown, thought("2")]).label).toBe("2 tools, 1 thought");
     });
 
     it("compares diff counts and combines completed summary with running count", () => {
       const items = [edit("1", "/w/a.ts", plusTwoMinusOne), run("2", "pnpm test")];
       const header = stepsGroupSummary(items);
+      expect(header.kind).toBe("summary");
+      if (header.kind !== "summary") return;
       expect(sameStepsGroupHeader(header, stepsGroupSummary(items))).toBe(true);
-      for (const change of [{ added: 9 }, { removed: 9 }, { suffix: "" }]) {
-        expect(
-          sameStepsGroupHeader(header, { ...header, diff: { ...header.diff!, ...change } }),
-        ).toBe(false);
+      const variants: StepsGroupHeader[] = [
+        {
+          ...header,
+          summary: { ...header.summary, diff: { added: 9, removed: header.summary.diff!.removed } },
+        },
+        {
+          ...header,
+          summary: { ...header.summary, diff: { added: header.summary.diff!.added, removed: 9 } },
+        },
+        {
+          ...header,
+          summary: { primary: header.summary.primary, diff: header.summary.diff! },
+        },
+        {
+          ...header,
+          summary: { primary: header.summary.primary, secondary: header.summary.secondary! },
+        },
+      ];
+      for (const variant of variants) {
+        expect(sameStepsGroupHeader(header, variant)).toBe(false);
       }
-      const { diff: _removed, ...withoutDiff } = header;
-      expect(sameStepsGroupHeader(header, withoutDiff)).toBe(false);
-      expect(stepsGroupSummary([...items, run("3", "pnpm run test:daemon", "running")])).toEqual({
+      expect(formattedHeader([...items, run("3", "pnpm run test:daemon", "running")])).toEqual({
         label: "Edited a.ts",
-        diff: { added: 2, removed: 1, suffix: ", ran tests" },
+        diff: { added: 2, removed: 1, secondaryText: ", ran tests", secondaryTooltip: "ran tests" },
         runningCount: 1,
       });
     });

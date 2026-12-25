@@ -890,4 +890,44 @@ describe("QuickSwitcher search", () => {
     menu.remove();
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
+
+  it("keeps the contextual thread group mounted when its display label changes", () => {
+    const [rootTitle, setRootTitle] = createSignal("Auth overhaul");
+    const items = () => [
+      { ...thread("root", null, null, rootTitle()), rootThreadId: "root" },
+      {
+        ...thread("child", null, null, "Fix auth"),
+        rootThreadId: "root",
+        parentTitle: rootTitle(),
+      },
+    ];
+    dispose = render(
+      () => (
+        <QuickSwitcher
+          open
+          isMobile={false}
+          items={items()}
+          currentThreadId="root"
+          history={{
+            client: null,
+            onResume: async () => "",
+            onRestore: async () => null,
+            onImport: async () => "",
+            onOpenThread: () => {},
+            onOpenWorktree: () => {},
+          }}
+          onClose={() => {}}
+          onSelect={() => {}}
+        />
+      ),
+      document.body,
+    );
+    const groupBefore = document.querySelector<HTMLElement>('[role="group"]');
+    expect(groupBefore?.getAttribute("aria-label")).toBe("In Auth overhaul");
+
+    setRootTitle("Auth cleanup");
+    const groupAfter = document.querySelector<HTMLElement>('[role="group"]');
+    expect(groupAfter).toBe(groupBefore);
+    expect(groupAfter?.getAttribute("aria-label")).toBe("In Auth cleanup");
+  });
 });

@@ -599,7 +599,7 @@ export function RightSidebar(props: RightSidebarProps) {
               <Show when={props.worktreeBase}>
                 {(base) => {
                   const baseIcon = createMemo(() =>
-                    base().label === "Pull request" ? GitPullRequest : GitBranch,
+                    base().kind === "pr" ? GitPullRequest : GitBranch,
                   );
                   return (
                     <MetaRow

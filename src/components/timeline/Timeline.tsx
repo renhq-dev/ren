@@ -62,6 +62,7 @@ import {
   sameTurnFooterState,
   type TimelineBlock,
 } from "../../lib/timeline/turns";
+import type { WorkingStatus } from "../../lib/timeline/turnStatus";
 import { Button } from "../ui/Button";
 import { NoticeDismiss } from "../ui/Callout";
 import {
@@ -109,7 +110,7 @@ interface TimelineProps {
   bottomInset: number;
   suppressFloatingError?: boolean;
   creating?: boolean;
-  creatingStatus?: string | null;
+  creatingStatus?: WorkingStatus | null;
   creatingError?: string | null;
   onRetryCreate?: () => void;
   onDismissCreate?: () => void;
