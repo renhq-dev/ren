@@ -530,10 +530,6 @@ button.railRowMain::after {
 }
 
 @media (max-width: 767px) {
-  .exitHint {
-    display: none;
-  }
-
   .switcher::before {
     content: "";
     position: absolute;

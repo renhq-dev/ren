@@ -237,9 +237,10 @@ describe("ThreadActions Move to", () => {
           };
         }),
     );
+    const [connected, setConnected] = createSignal(true);
     const actions = {
       moveToFolder,
-      isConnected: () => true,
+      isConnected: connected,
       powerState: () => powerState(),
       registerPowerMenu: () => () => {},
       clearPowerError: () => setPowerState(null),
@@ -259,13 +260,21 @@ describe("ThreadActions Move to", () => {
       root,
     );
 
+    const tabbableMenuItems = () =>
+      [...root.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')].filter(
+        (el) => el.tabIndex === 0,
+      );
+
     const forkBtn = button("Fork");
     forkBtn.focus();
     forkBtn.click();
+    await Promise.resolve();
     expect(runPower).toHaveBeenCalledTimes(1);
     expect(forkBtn.disabled).toBe(false);
     expect(forkBtn.getAttribute("aria-disabled")).toBe("true");
     expect(document.activeElement).toBe(forkBtn);
+    expect(tabbableMenuItems()).toHaveLength(1);
+    expect(forkBtn.tabIndex).toBe(-1);
 
     forkBtn.click();
     expect(runPower).toHaveBeenCalledTimes(1);
@@ -274,6 +283,12 @@ describe("ThreadActions Move to", () => {
     await Promise.resolve();
     expect(forkBtn.getAttribute("aria-disabled")).toBeNull();
     expect(document.activeElement).toBe(forkBtn);
+    expect(tabbableMenuItems()).toEqual([forkBtn]);
+
+    setConnected(false);
+    await Promise.resolve();
+    expect(tabbableMenuItems()).toHaveLength(1);
+    expect(forkBtn.tabIndex).toBe(-1);
 
     const alert = root.querySelector<HTMLElement>('[role="alert"]')!;
     expect(alert).not.toBeNull();

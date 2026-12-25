@@ -109,25 +109,30 @@ function PromptBody(props: PromptBodyProps) {
     () => props.disabled || (!inFlight() && !canSubmitAnswers(questions(), currentAnswers())),
   );
 
+  let submitting = false;
   const respond = async (
     key: string,
     response: RenAgentPermissionResponse,
     byKeyboard = false,
     trigger?: HTMLElement | null,
   ) => {
-    if (blocked()) return;
+    if (blocked() || submitting) return;
     if (byKeyboard) ignoreHeldKey("Enter");
     const initiator =
       trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     haptic("commit");
-    setBusy(key);
+    submitting = true;
     try {
-      await onRespond()(request().id, response);
+      const pending = onRespond()(request().id, response);
+      setBusy(key);
+      await pending;
     } catch {
       setBusy(null);
       if (initiator?.isConnected && isFocusLost()) {
         initiator.focus({ preventScroll: true });
       }
+    } finally {
+      submitting = false;
     }
   };
 

@@ -46,9 +46,14 @@ describe("Markdown streaming wide table focus", () => {
     wrap.focus();
     expect(document.activeElement).toBe(wrap);
 
+    const removeAttr = vi.spyOn(wrap, "removeAttribute");
     setText(
       "| Col A | Col B | Col C |\n| --- | --- | --- |\n| one | two | three |\n| four | five | six |",
     );
+    const removedFocusAttrs = removeAttr.mock.calls
+      .map(([name]) => name)
+      .filter((name) => name === "tabindex" || name === "role" || name === "aria-label");
+    expect(removedFocusAttrs).toEqual([]);
     expect(document.body.querySelector(".ren-table-wrap")).toBe(wrap);
     expect(document.activeElement).toBe(wrap);
     expect(wrap.getAttribute("tabindex")).toBe("0");

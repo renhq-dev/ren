@@ -284,6 +284,17 @@ describe("KeySection contracts", () => {
     expect(t.button("Cancel")).not.toBeNull();
 
     document.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        repeat: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await flush();
+    expect(t.button("Cancel")).not.toBeNull();
+
+    document.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
     await flush();

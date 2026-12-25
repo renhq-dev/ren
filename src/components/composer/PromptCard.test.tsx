@@ -731,4 +731,85 @@ describe("PromptCard responses", () => {
     alwaysSecond.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     expect(onRespond).toHaveBeenCalledTimes(2);
   });
+
+  it("records focus ownership before fieldset disabling blurs Other input so replacement prompt receives focus", async () => {
+    const q1: PromptRequest = {
+      id: "perm-other-1",
+      provider: "claude",
+      name: "AskUserQuestion",
+      kind: "question",
+      input: {
+        questions: [{ header: "Note", question: "Why?", options: [], allowOther: true }],
+      },
+    };
+    const nextPrompt: PromptRequest = {
+      id: "perm-other-2",
+      provider: "claude",
+      name: "Bash",
+      kind: "tool",
+      title: "Follow-up prompt",
+      input: { command: "echo ok" },
+    };
+    const [requests, setRequests] = createSignal<readonly PromptRequest[]>([q1, nextPrompt]);
+    let resolveFirst!: () => void;
+    const onRespond = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFirst = () => {
+            setRequests([nextPrompt]);
+            resolve();
+          };
+        }),
+    );
+    dispose = render(
+      () => (
+        <PromptCard
+          threadId="t"
+          hostId={null}
+          readFile={null}
+          cwd={null}
+          threads={[]}
+          requests={requests()}
+          disabled={false}
+          onRespond={onRespond}
+        />
+      ),
+      document.body,
+    );
+
+    const fieldset = document.body.querySelector<HTMLFieldSetElement>("fieldset")!;
+    const input = document.body.querySelector<HTMLInputElement>('input[type="text"]')!;
+    const origDisabledDesc = Object.getOwnPropertyDescriptor(
+      HTMLFieldSetElement.prototype,
+      "disabled",
+    )!;
+    Object.defineProperty(fieldset, "disabled", {
+      configurable: true,
+      get() {
+        return origDisabledDesc.get!.call(this);
+      },
+      set(val: boolean) {
+        origDisabledDesc.set!.call(this, val);
+        if (val && this.contains(document.activeElement)) {
+          (document.activeElement as HTMLElement).blur();
+        }
+      },
+    });
+
+    input.focus();
+    input.value = "My reason";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    expect(onRespond).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(document.body);
+
+    resolveFirst();
+    await Promise.resolve();
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    const group = document.body.querySelector<HTMLElement>('[role="group"][tabindex="-1"]')!;
+    expect(document.activeElement).toBe(group);
+    expect(group.getAttribute("aria-label")).toBe("Follow-up prompt");
+  });
 });

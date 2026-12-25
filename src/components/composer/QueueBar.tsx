@@ -28,7 +28,6 @@ import {
   findComposerInput,
   focusablesInScope,
   focusFirstAvailable,
-  isFocusLost,
   pickNeighbor,
 } from "../../lib/interaction/focusHandoff";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
@@ -490,17 +489,7 @@ export function QueueBar(props: QueueBarProps) {
       armFocusAction(messageId, actionKind);
       void props.queue
         .withdraw(messageId)
-        .catch(() => {
-          if (pendingFocusAction?.itemId !== messageId) return;
-          clearPendingFocusAction();
-          queueMicrotask(() => {
-            if (!isFocusLost(zoneEl)) return;
-            const surviving = listEl?.querySelector<HTMLElement>(
-              `[data-flip-key="${CSS.escape(messageId)}"]:not([inert]) [data-queue-action="${actionKind}"]`,
-            );
-            focusFirstAvailable([surviving], { reveal: true });
-          });
-        })
+        .catch(() => {})
         .finally(() => {
           if (pendingFocusAction?.itemId === messageId) clearPendingFocusAction();
         });

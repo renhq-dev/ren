@@ -49,7 +49,12 @@ function isVisibleInScrollport(
     headerBottom,
     measureTopOverlaysBottom(scroll, { exclude }),
   );
-  const visibleBottom = scrollRect.bottom - Math.max(0, bottomInset);
+  const jumpBtn = scroll.parentElement?.querySelector<HTMLElement>(
+    '[data-timeline-jump]:not([tabindex="-1"])',
+  );
+  const jumpRect = jumpBtn?.getBoundingClientRect();
+  const jumpBottomLimit = jumpRect && jumpRect.height > 0 ? jumpRect.top : scrollRect.bottom;
+  const visibleBottom = Math.min(scrollRect.bottom - Math.max(0, bottomInset), jumpBottomLimit);
   if (visibleBottom <= visibleTop) return false;
   const visibleHeight = visibleBottom - visibleTop;
   const fitsY =

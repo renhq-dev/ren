@@ -95,11 +95,21 @@ export function attachRovingTabIndex(
   options: RovingTabIndexOptions,
 ): () => void {
   const preferred = options.preferred ?? DEFAULT_PREFERRED;
+  const disabledSelector = options.items.includes(':not([aria-disabled="true"])')
+    ? options.items
+        .replaceAll(":not(:disabled)", "")
+        .replaceAll(':not([aria-disabled="true"])', '[aria-disabled="true"]')
+    : null;
   let lastActive: HTMLElement | null = null;
   let disposed = false;
 
   const sync = () => {
     if (disposed) return;
+    if (disabledSelector) {
+      for (const el of container.querySelectorAll<HTMLElement>(disabledSelector)) {
+        if (el.tabIndex !== -1) el.tabIndex = -1;
+      }
+    }
     const rows = [...container.querySelectorAll<HTMLElement>(options.items)].filter(isVisibleItem);
     if (rows.length === 0) return;
     const focused = document.activeElement;

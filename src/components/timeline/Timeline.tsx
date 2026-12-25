@@ -523,16 +523,45 @@ export function Timeline(props: TimelineProps) {
     const scope = scrollEl.closest("main") ?? scrollEl.parentElement;
     if (!scope) return;
     const observed = new Set<HTMLElement>();
+    const observedBranches = new Set<Element>();
     const syncTopOverlays = () => {
       const covered = measureTopOverlaysBottom(scrollEl);
       const scrollRect = scrollEl.getBoundingClientRect();
       const raw = Math.max(0, Math.ceil(covered - scrollRect.top));
-      const maxCap = scrollEl.clientHeight > 0 ? Math.floor(scrollEl.clientHeight * 0.5) : raw;
+      const maxCap =
+        scrollEl.clientHeight > 0
+          ? Math.max(0, scrollEl.clientHeight - props.bottomInset - 48)
+          : raw;
       setTopOverlayInset(Math.min(raw, maxCap));
     };
     const resizeObserver =
       typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncTopOverlays) : null;
+    const observeBranch = (el: Element) => {
+      if (!mo || observedBranches.has(el) || el === scrollEl || el.contains(scrollEl)) return;
+      observedBranches.add(el);
+      mo.observe(el, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["inert", "data-worktree-setup", "data-floating-notice"],
+      });
+    };
+    const observeAncestors = () => {
+      for (
+        let cur: HTMLElement | null = scrollEl.parentElement;
+        cur;
+        cur = cur === scope ? null : cur.parentElement
+      ) {
+        if (mo && !observedBranches.has(cur)) {
+          observedBranches.add(cur);
+          mo.observe(cur, { childList: true });
+        }
+        for (const child of cur.children) observeBranch(child);
+      }
+      if (overlayLayerEl) observeBranch(overlayLayerEl);
+    };
     const rebind = () => {
+      observeAncestors();
       const current = new Set(
         Array.from(
           scope.querySelectorAll<HTMLElement>(
@@ -555,15 +584,6 @@ export function Timeline(props: TimelineProps) {
       syncTopOverlays();
     };
     const mo = typeof MutationObserver !== "undefined" ? new MutationObserver(rebind) : null;
-    mo?.observe(scope, { childList: true });
-    if (overlayLayerEl) {
-      mo?.observe(overlayLayerEl, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["inert"],
-      });
-    }
     rebind();
     onCleanup(() => {
       resizeObserver?.disconnect();
@@ -846,6 +866,7 @@ export function Timeline(props: TimelineProps) {
             glassSheen(el);
           }}
           class={styles.jumpBtn}
+          data-timeline-jump=""
           data-state={jumpEntered() ? "open" : "closed"}
           tabIndex={jumpBtnPresence.exiting() ? -1 : 0}
           style={{

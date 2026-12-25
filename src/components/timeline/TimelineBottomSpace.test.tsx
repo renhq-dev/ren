@@ -530,4 +530,63 @@ describe("Timeline bottom space and node stability", () => {
     jumpBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     expect(document.activeElement).toBe(scroll);
   });
+
+  it("updates --timeline-scroll-pad-top for dynamically mounted nested setup banners under main without capping at 50% and bumps --timeline-scroll-pad-bottom for jumpBtn", async () => {
+    const main = document.createElement("main");
+    const edge = document.createElement("div");
+    const inner = document.createElement("div");
+    const timelineSlot = document.createElement("div");
+    inner.append(timelineSlot);
+    edge.append(inner);
+    main.append(edge);
+    document.body.append(main);
+
+    const client = makeClient(() => [{ type: "user_message", text: "Hi", messageId: "u1" }]);
+    dispose = render(
+      () => (
+        <Timeline
+          client={client}
+          threadId="t1"
+          thread={{ status: "idle" } as RenAgent}
+          connState="connected"
+          bottomInset={60}
+          searchOpen={false}
+          onCloseSearch={() => {}}
+          isMobile={false}
+          refresh={null}
+          historyDiverged={false}
+          onDismissHistoryDiverged={() => {}}
+          onRewind={() => Promise.resolve()}
+          onFork={() => Promise.resolve()}
+        />
+      ),
+      timelineSlot,
+    );
+    await vi.waitFor(() => expect(timelineSlot.textContent).toContain("Hi"));
+
+    const scroll = timelineSlot.querySelector<HTMLDivElement>("[data-timeline-scroll]")!;
+    Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 400 });
+    vi.spyOn(scroll, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 800, 400));
+
+    const bannerWrap = document.createElement("div");
+    const banner = document.createElement("div");
+    banner.setAttribute("data-worktree-setup", "failed");
+    vi.spyOn(banner, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 12, 500, 232));
+    bannerWrap.append(banner);
+    inner.append(bannerWrap);
+
+    await vi.waitFor(() =>
+      expect(scroll.style.getPropertyValue("--timeline-scroll-pad-top")).toContain("244px"),
+    );
+
+    Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 2000 });
+    scroll.scrollTop = 0;
+    scroll.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
+    scroll.dispatchEvent(new Event("scroll"));
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    await vi.waitFor(() =>
+      expect(scroll.style.getPropertyValue("--timeline-scroll-pad-bottom")).toContain("+ 36px"),
+    );
+    main.remove();
+  });
 });

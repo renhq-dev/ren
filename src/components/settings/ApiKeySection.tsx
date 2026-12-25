@@ -258,6 +258,7 @@ export function ApiKeySection(props: {
       if (
         e.key !== "Escape" ||
         e.defaultPrevented ||
+        e.repeat ||
         closedTooltip(e) ||
         isImeKeyEvent(e) ||
         hasPopover()

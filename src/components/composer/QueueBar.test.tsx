@@ -724,14 +724,14 @@ describe("QueueBar held-Enter, remove failure focus, and narrow row menu arm ann
 
   it("keeps focus on Remove via aria-disabled across a failed withdrawal and announces narrow rowMenu arming", async () => {
     const [actionId, setActionId] = createSignal<string | null>(null);
-    let rejectWithdraw!: (err: Error) => void;
+    let settleFailedWithdraw!: () => void;
     const withdraw = vi.fn(
       (id: string) =>
-        new Promise<void>((_, reject) => {
+        new Promise<void>((resolve) => {
           setActionId(id);
-          rejectWithdraw = (err) => {
+          settleFailedWithdraw = () => {
             setActionId(null);
-            reject(err);
+            resolve();
           };
         }),
     );
@@ -764,9 +764,10 @@ describe("QueueBar held-Enter, remove failure focus, and narrow row menu arm ann
     expect(removeBtn.getAttribute("aria-disabled")).toBe("true");
     expect(document.activeElement).toBe(removeBtn);
 
-    rejectWithdraw(new Error("failed"));
+    settleFailedWithdraw();
     await Promise.resolve();
     await Promise.resolve();
+    expect(removeBtn.getAttribute("aria-disabled")).toBeNull();
     expect(document.activeElement).toBe(removeBtn);
 
     document.body
