@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenTool, RenToolContext } from "../tools.js";
 import { VISUAL_GUIDE } from "./guide.js";
+import { injectTheme } from "./html.js";
 import { createVisualTools } from "./tools.js";
 
 const context: RenToolContext = { agentId: "t1", signal: new AbortController().signal };
@@ -105,5 +106,47 @@ describe("visual tools", () => {
     expect(VISUAL_GUIDE).toContain('`mode: "interactive"`');
     expect(VISUAL_GUIDE).toContain("`<details>` and `<summary>`");
     expect(VISUAL_GUIDE).toContain("`:checked` toggles");
+    expect(VISUAL_GUIDE).toContain("Missing vs. observed zero");
+    expect(VISUAL_GUIDE).toContain("Denominator and rate honesty");
+    expect(VISUAL_GUIDE).toContain("Square data marks");
+    expect(VISUAL_GUIDE).toContain("Interactive prototype state");
+    expect(VISUAL_GUIDE).toContain("Reject generated-design reflexes");
+    expect(VISUAL_GUIDE).toContain('refX="0"');
+  });
+
+  it("documents every injected theme token and public class with no stale symbols", () => {
+    const themed = injectTheme("<p>x</p>");
+    const style = /<style id="ren-visual-theme">([\s\S]*?)<\/style>/.exec(themed)?.[1] ?? "";
+    const themeTokens = new Set<string>();
+    for (const [, name] of style.matchAll(/(--[a-z][a-z0-9-]*)/g)) {
+      themeTokens.add(name);
+    }
+    const themeClasses = new Set<string>();
+    const selectorsOnly = style.replace(/\{[^{}]*\}/g, " ");
+    for (const [, name] of selectorsOnly.matchAll(/\.([a-z][a-z0-9-]*)/g)) {
+      themeClasses.add(`.${name}`);
+    }
+
+    const missingTokens = [...themeTokens].filter(
+      (token) => !VISUAL_GUIDE.includes(`\`${token}\``),
+    );
+    const missingClasses = [...themeClasses].filter((cls) => !VISUAL_GUIDE.includes(`\`${cls}\``));
+    expect(missingTokens).toEqual([]);
+    expect(missingClasses).toEqual([]);
+
+    const helpersSection =
+      /## Theme tokens and helpers([\s\S]*?)## Craft/.exec(VISUAL_GUIDE)?.[1] ?? "";
+    const documentedTokens = new Set<string>();
+    for (const [, name] of helpersSection.matchAll(/`(--[a-z][a-z0-9-]*)`/g)) {
+      documentedTokens.add(name);
+    }
+    const documentedClasses = new Set<string>();
+    for (const [, name] of helpersSection.matchAll(/`(\.[a-z][a-z0-9-]*)`/g)) {
+      documentedClasses.add(name);
+    }
+    const staleTokens = [...documentedTokens].filter((token) => !themeTokens.has(token));
+    const staleClasses = [...documentedClasses].filter((cls) => !themeClasses.has(cls));
+    expect(staleTokens).toEqual([]);
+    expect(staleClasses).toEqual([]);
   });
 });

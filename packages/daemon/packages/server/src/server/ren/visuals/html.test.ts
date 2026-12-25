@@ -1,11 +1,12 @@
-import { mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   assertSandboxSafe,
   buildVisualHtml,
+  CANVAS_WIDTH,
   detectVisualMode,
   injectTheme,
   MAX_HTML_BYTES,
@@ -15,6 +16,19 @@ import {
 } from "./html.js";
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+const APP_TOKENS_PATH = resolve(
+  import.meta.dirname,
+  "../../../../../../../../src/styles/tokens.css",
+);
+
+function extractRootVars(css: string): Record<string, string> {
+  const root = /:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+  const vars: Record<string, string> = {};
+  for (const [, name, value] of root.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)) {
+    vars[name] = value.trim();
+  }
+  return vars;
+}
 
 describe("assertSandboxSafe", () => {
   it("accepts self-contained HTML with outbound links and data images", () => {
@@ -136,16 +150,84 @@ describe("injectTheme", () => {
     expect(twice.match(/id="ren-visual-links"/g)).toHaveLength(1);
   });
 
-  it("sizes bar rows so wide values and long labels stay inside the card", () => {
+  it("locks bar rows onto a shared subgrid track with square blue marks and mobile wrapping", () => {
     const html = injectTheme("<p>x</p>");
+    const bars = /:where\(\.bars\) \{([^}]*)\}/.exec(html)?.[1] ?? "";
     const row = /:where\(\.bar-row\) \{([^}]*)\}/.exec(html)?.[1] ?? "";
+    const subgridRow = /:where\(\.bars > \.bar-row\) \{([^}]*)\}/.exec(html)?.[1] ?? "";
     const label = /:where\(\.bar-row > :first-child\) \{([^}]*)\}/.exec(html)?.[1] ?? "";
-    expect(row).toContain(
-      "grid-template-columns: minmax(0, var(--bar-label, 116px)) minmax(0, 1fr) minmax(var(--bar-val, 68px), auto);",
+    const track = /:where\(\.bar-track\) \{([^}]*)\}/.exec(html)?.[1] ?? "";
+    const fill = /:where\(\.bar-fill\) \{([^}]*)\}/.exec(html)?.[1] ?? "";
+    expect(bars).toContain(
+      "grid-template-columns: minmax(0, var(--bar-label, 116px)) minmax(0, 1fr) minmax(var(--bar-val, 68px), max-content);",
     );
+    expect(row).not.toMatch(/minmax\([^)]*,\s*auto\)/);
     expect(row).toContain("font-size: 13px;");
+    expect(subgridRow).toContain("grid-template-columns: subgrid;");
     expect(label).toContain("min-width: 0;");
     expect(label).toContain("overflow-wrap: anywhere;");
+    expect(track).toContain("border-radius: 0;");
+    expect(fill).toContain("border-radius: 0;");
+    expect(fill).toContain("background: var(--accent);");
+    expect(fill).toContain("z-index: 1;");
+    expect(CANVAS_WIDTH).toBe(640);
+    expect(html).toContain("--canvas-width: 640px;");
+    expect(html).toContain("max-width: 640px;");
+  });
+
+  it("matches semantic and surface tokens with src/styles/tokens.css", async () => {
+    const appVars = extractRootVars(await readFile(APP_TOKENS_PATH, "utf8"));
+    const visualVars = extractRootVars(injectTheme("<p>x</p>"));
+    expect(visualVars["--accent"]).toBe(appVars["--accent"]);
+    expect(visualVars["--accent"]).toBe("#6ca3e8");
+    expect(visualVars["--success"]).toBe(appVars["--success"]);
+    expect(visualVars["--success"]).toBe("#65b89e");
+    expect(visualVars["--warn"]).toBe(appVars["--warn"]);
+    expect(visualVars["--danger"]).toBe(appVars["--danger"]);
+    expect(visualVars["--ring"]).toBe(appVars["--ring"]);
+    expect(visualVars["--bg"]).toBe(appVars["--bg-raised"]);
+    expect(visualVars["--surface"]).toBe(appVars["--bg-control"]);
+    expect(visualVars["--surface-subtle"]).toBe(appVars["--bg-surface-3"]);
+    expect(visualVars["--ink"]).toBe(appVars["--text-primary"]);
+    expect(visualVars["--muted"]).toBe(appVars["--text-secondary"]);
+    expect(visualVars["--hairline"]).toBe(appVars["--border-default"]);
+    expect(visualVars["--blue"]).toBe("var(--accent)");
+    expect(visualVars["--blue-soft"]).toBe("var(--accent-soft)");
+  });
+
+  it("emits table, stat-strip, delta-row, reference-line, and dark-control primitives that pass sandbox checks", async () => {
+    const html = injectTheme("<p>x</p>");
+    expect(() => assertSandboxSafe(html)).not.toThrow();
+
+    const th = /:where\(th\) \{([^}]*)\}/.exec(html)?.[1] ?? "";
+    const td = /:where\(td\) \{([^}]*)\}/.exec(html)?.[1] ?? "";
+    expect(th).toContain("vertical-align: bottom;");
+    expect(th).toContain("font-weight: 500;");
+    expect(td).toContain("vertical-align: baseline;");
+    expect(td).toContain("font-variant-numeric: tabular-nums;");
+    expect(html).toContain(":where(.table-wrap)");
+    expect(html).toContain(":where(.num)");
+    expect(html).toContain(':where(th[align="right" i], td[align="right" i])');
+    expect(html).toContain(":where(.stat-strip)");
+    expect(html).toContain(":where(.stat)");
+    expect(html).toContain(":where(.deltas)");
+    expect(html).toContain(":where(.delta-row)");
+    expect(html).toContain(":where(.delta-arrow)");
+    expect(html).toContain(":where(.ref-line)");
+    expect(html).toContain(":where(.ref-line-h)");
+    expect(html).toContain(":where(.field-unit)");
+    expect(html).toContain("outline: 2px solid var(--ring);");
+
+    const specimen = [
+      '<div class="stat-strip"><div class="stat"><span class="stat-label">P95</span><span class="stat-value">142 ms</span><span class="stat-note">n = 1,240</span></div></div>',
+      '<div class="bars"><div class="bar-row"><span>API</span><div class="bar-track"><div class="ref-line" style="left:50%"></div><div class="bar-fill" style="width:65%"></div></div><span class="bar-val">142 ms</span></div></div>',
+      '<div class="table-wrap"><table><thead><tr><th>Route</th><th align="right">P95</th></tr></thead><tbody><tr><td>/api</td><td class="num">142 ms</td></tr></tbody></table></div>',
+      '<div class="deltas"><div class="delta-row"><span class="delta-label">Cold start</span><span class="delta-before">420 ms</span><span class="delta-arrow">→</span><span class="delta-after">180 ms</span><span class="delta-diff">−57%</span></div></div>',
+      '<div class="field-unit"><input type="text" value="120"><span class="unit">ms</span></div><select><option>a</option></select><button type="button">Apply</button>',
+    ].join("");
+    const built = await buildVisualHtml(specimen, "static");
+    expect(() => assertSandboxSafe(built)).not.toThrow();
+    expect(detectVisualMode(built)).toBe("static");
   });
 
   it("keeps the link bridge message ren's frame listens for", () => {

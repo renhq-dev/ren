@@ -61,40 +61,67 @@ ren renders inline visuals up to ${CANVAS_WIDTH}px wide (${CANVAS_WIDTH - 32}px 
 
 Injected automatically. Use the token names instead of hardcoded hex colors.
 
-- Surfaces and text: \`--bg\`, \`--surface\`, \`--surface-subtle\`, \`--ink\`, \`--muted\`, \`--hairline\`, \`--fill-muted\`, \`--font-sans\`, \`--font-mono\`. Keep \`--font-mono\` for code, paths, commands, timestamps, and raw IDs, and keep text at 13px or larger. Text in static visuals is selectable. In interactive prototypes it is off by default; opt in with \`-webkit-user-select: text; user-select: text\`.
-- Accents: \`--accent\` / \`--accent-soft\` (positive or recommended), \`--blue\` / \`--blue-soft\` (neutral or info), \`--warn\` / \`--warn-soft\`, \`--danger\` / \`--danger-soft\`. They also work as distinct series colors.
+- Surfaces, ink, and layout: \`--canvas-width\` (${CANVAS_WIDTH}px), \`--bg\`, \`--surface\`, \`--surface-subtle\`, \`--ink\`, \`--muted\`, \`--hairline\`, \`--fill-muted\`, \`--ring\` (focus outline), \`--font-sans\`, \`--font-mono\` (also applied by \`.mono\`). Keep \`--font-mono\` for code, paths, commands, timestamps, and raw IDs, and keep text at 13px or larger. Text in static visuals is selectable. In interactive prototypes it is off by default; opt in with \`-webkit-user-select: text; user-select: text\`.
+- Signals and series: \`--accent\` / \`--accent-soft\` (blue, default series, primary actions, links, and recommended highlights), \`--success\` / \`--success-soft\` (green, positive gains or passing states), \`--warn\` / \`--warn-soft\`, \`--danger\` / \`--danger-soft\`, and \`--blue\` / \`--blue-soft\` (aliases of \`--accent\` / \`--accent-soft\`). Use \`--fill-muted\` for neutral baselines alongside semantic series colors.
 - \`.cols-2\`: a two-column grid with \`minmax(0, 1fr)\` that becomes one column at 480px and below. Prefer it over hand-rolled two-column grids.
-- \`.bars\` > \`.bar-row\` > label, \`.bar-track\` > \`.bar-fill\`, and \`.bar-val\`: horizontal bars with tunable \`--bar-label\` and \`--bar-val\` widths that wrap to two lines on phones.
+- \`.bars\` > \`.bar-row\` > label, \`.bar-track\` > \`.bar-fill\`, and \`.bar-val\`: horizontal bars locked onto one shared CSS \`subgrid\` track so long value labels never shift individual bars off the zero-based scale. Tune \`--bar-label\` (default \`116px\`) and minimum \`--bar-val\` (default \`68px\`). Marks are square (\`border-radius: 0\`) and default to \`--accent\` blue; rows wrap cleanly to two lines on phones (\`<= 480px\`).
+- \`.table-wrap\` and semantic \`<table>\`: horizontal overflow guard with clean dark borders, \`th\` bottom-aligned at weight \`500\`, \`td\` baseline-aligned with \`tabular-nums\`, \`.num\` for right-aligned nowrap numbers, and \`align="left" | "center" | "right"\` support on \`th\`/\`td\`.
+- \`.stat-strip\` > \`.stat\` (\`.stat-label\`, \`.stat-value\`, \`.stat-note\`): hairline-bounded metric strip with \`tabular-nums\` that stacks vertically at 480px and below.
+- \`.deltas\` > \`.delta-row\` (\`.delta-label\`, \`.delta-before\`, \`.delta-arrow\`, \`.delta-after\`, optional \`.delta-diff\`): before-to-after comparison rows with a shared \`subgrid\` and a dedicated centered \`24px\` arrow lane; stacks the label above the values on phones.
+- \`.ref-line\` (vertical), \`.ref-line-h\` (horizontal), and \`.ref-label\`: centered 1px dashed threshold or event line spanning behind data marks (\`z-index: 0\` in positioned HTML containers such as \`.bar-track\` or plot frames, and \`stroke-dasharray\` on SVG \`<line>\`).
+- Native dark controls: \`input\`, \`select\`, \`textarea\`, \`button\`, \`.field-unit\` (inline input + \`.unit\` suffix/prefix), \`aria-invalid="true"\` danger border, and \`--ring\` \`:focus-visible\` outlines styled automatically for interactive prototypes.
 - \`.desktop-only\` and \`.mobile-only\` switch at 480px.
 
 \`\`\`html
 <div class="bars" style="--bar-label: 160px">
   <div class="bar-row">
-    <span>Label</span>
-    <div class="bar-track"><div class="bar-fill" style="width: 60%; background: var(--blue)"></div></div>
-    <span class="bar-val">60</span>
+    <span>Baseline</span>
+    <div class="bar-track"><div class="bar-fill" style="width: 80%; background: var(--fill-muted)"></div></div>
+    <span class="bar-val">420 ms</span>
+  </div>
+  <div class="bar-row">
+    <span>After cache</span>
+    <div class="bar-track">
+      <div class="ref-line" style="left: 50%"></div>
+      <div class="bar-fill" style="width: 34%"></div>
+    </div>
+    <span class="bar-val">180 ms</span>
   </div>
 </div>
 \`\`\`
 
 ## Craft
 
-- Pick the geometry that fits the idea: bars on a shared zero-based scale, timelines and waterfalls, curves, scatters and quadrants, routed SVG flows, zoomable scales or what-if sliders, motion demos, or \`Before | After\` UI mockups, all with direct labels. Draw a threshold or reference line only with a direct label, spanning behind the series. Keep one frame of reference rather than mixing superseded baselines with new estimates, unless the comparison is the point.
+- Pick the geometry that fits the idea: bars on a shared zero-based scale, timelines and waterfalls, curves, scatters and quadrants, routed SVG flows, zoomable scales or what-if sliders, motion demos, or \`Before | After\` UI mockups, all with direct labels. Draw a threshold or event line centered on its coordinate behind the marks, with a direct label. Keep one frame of reference rather than mixing superseded baselines with new estimates, unless the comparison is the point.
+- Missing vs. observed zero: show missing or unmeasured data as \`—\` in tables and readouts, breaks/gaps in line charts, and dashed empty cells in grids — never \`0\`, \`N/A\`, \`null\`, or a silent blank. Reserve \`0\` strictly for an observed zero.
+- Denominator and rate honesty: always state the denominator (\`n = …\`, sample window, or unit base) next to percentages and rates, and never mix incompatible denominators on one scale.
+- Square data marks: keep \`border-radius: 0\` on quantitative bars, stacked segments, and columns; reserve border radius for containers, badges, and controls.
+- Interactive prototype state: store one canonical state in full floating-point precision and format only on render (never re-parse formatted output back into state). When the user types an empty, partial, or invalid value, preserve their raw input string, flag it with \`aria-invalid="true"\` and an inline hint, and keep showing the last valid result instead of silently clamping or overwriting the field.
 - Thread-native, with no slide chrome: no title banners, all-caps kickers, header rules, takeaway boxes, or KPI footers. Keep labels to 1–5 words (a short interaction hint is fine) and put no prose sentences inside the graphic.
 - No double bookkeeping: never restate in the reply the numbers, timelines, or breakdowns the visual already shows. Leave links, caveats, action items, and a one-sentence takeaway.
 - No boxes of text: never render grids of uniform bordered text cards that encode no magnitude or dependency; that is Markdown's job. Each visual earns its place with geometry, state, or interaction. When mocking a set of UI changes, cover all of them.
 - Never combine \`border-radius\` with a single-side accent border (\`border-left\` and friends); the corner bends it into a tapered claw. Use a small colored dot, a quiet badge, a uniform 1px border, or a straight unrounded rule instead.
 - Monochrome first: keep about 90% of surfaces neutral (\`--surface\` with a 1px \`--hairline\`) and use calm semantic accents and small status dots. Inside UI mockups, use the target app's real colors.
 - Decision comparisons: put the recommended option first, marked \`Recommended\` (matching the option name in your reply) with a subtle uniform 1px \`--accent\` border.
-- SVG connectors: plain nodes (0–4px radius, 1px border), right-angle connectors that never cross nodes or labels, at least 16px of air around arrow labels, and legible phone labels (a \`viewBox\` width of 420 or less, percentage \`x\` coordinates, or separate \`.desktop-only\` and \`.mobile-only\` SVGs).
+- SVG connectors: plain nodes (0–4px radius, 1px border), right-angle connectors that never cross nodes or labels, at least 16px of air around arrow labels, proportional arrowheads (\`3×\` stroke width wide by \`4×\` stroke width long, with the line ending at the arrowhead base so the stroke never pokes through the tip), and legible phone labels (a \`viewBox\` width of 420 or less, percentage \`x\` coordinates, or separate \`.desktop-only\` and \`.mobile-only\` SVGs).
 
 \`\`\`html
 <svg viewBox="0 0 ${CANVAS_WIDTH - 32} 160" width="100%">
   <defs>
-    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0,1 L7,4 L0,7 Z" fill="var(--accent)" />
+    <marker id="arr" viewBox="0 0 4 3" refX="0" refY="1.5" markerWidth="4" markerHeight="3" orient="auto">
+      <path d="M0,0 L4,1.5 L0,3 Z" fill="var(--accent)" />
     </marker>
   </defs>
+  <line class="ref-line" x1="304" y1="16" x2="304" y2="144" />
+  <line x1="120" y1="80" x2="298" y2="80" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#arr)" />
 </svg>
 \`\`\`
+
+## Reject generated-design reflexes
+
+- No rounded bars or quantitative data marks (\`border-radius: 0\` on bars and segments).
+- No green-by-default bars (default series is \`--accent\` blue or \`--fill-muted\`; reserve \`--success\` green for positive outcomes).
+- No per-row bar widths (keep every bar on one shared zero-based track inside \`.bars\`).
+- No decorative KPI boxes (use \`.stat-strip\` with hairlines instead of grids of boxed metric cards).
+- No invented metrics, placeholder numbers, or fabricated states (use \`—\` for missing values and label hypothetical inputs explicitly).
 `;
