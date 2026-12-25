@@ -19,7 +19,6 @@ import { findSkillTokens, type SkillEntry } from "../composer/skills";
 import { errorText } from "../errorText";
 import type { GeminiFailureCode } from "./voiceConfig";
 
-export { createDownsampler };
 export const DICTATION_FORMAT = `audio/pcm;rate=${DICTATION_SAMPLE_RATE};bits=16`;
 
 const CHUNK_SAMPLES = DICTATION_SAMPLE_RATE / 5;

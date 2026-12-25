@@ -14,6 +14,7 @@ import type {
 } from "../daemon/daemon";
 import type { HarnessSubagentSubscription } from "./harnessSubagents";
 import {
+  isToolRunning,
   toTimelineItem,
   type RawTimelinePageResult,
   type TimelineCursor,
@@ -24,7 +25,6 @@ import { fetchTimelineMessagePage, mapRawPageEntries } from "../timeline/timelin
 import { mergeTimelineItem, reconcileTimelineItems } from "../timeline/timelineReconcile";
 import {
   groupTimelineBlocks,
-  isToolRunning,
   reconcileTimelineBlocks,
   type TimelineBlock,
 } from "../timeline/turns";

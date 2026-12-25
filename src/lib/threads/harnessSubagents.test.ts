@@ -15,7 +15,8 @@ import {
   sortHarnessSubagents,
   type HarnessSubagentsByThread,
 } from "./harnessSubagents";
-import { buildSidebarSections, DEFAULT_SIDEBAR_STATE } from "../sidebar/sidebar";
+import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
+import { buildSidebarSections } from "../sidebar/sidebar";
 import { makeThread } from "../../test/builders";
 import { must } from "../../test/assert";
 

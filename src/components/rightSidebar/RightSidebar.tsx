@@ -28,9 +28,8 @@ import ScrollText from "lucide-solid/icons/scroll-text";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { createKeyedSignal } from "../../lib/interaction/reactive";
+import { formatFileCount, formatGitCount } from "../../lib/git/locationDiff";
 import {
-  formatFileCount,
-  formatGitCount,
   resolveRepoRow,
   type ChangesLine,
   type DraftTarget,

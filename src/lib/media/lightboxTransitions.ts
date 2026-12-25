@@ -1,13 +1,12 @@
 import { untrack } from "solid-js";
 import { prefersReducedMotion } from "../platform/media";
+import { createDecodeGate, createSourceConcealer } from "./lightboxFlip";
 import {
-  createDecodeGate,
-  createSourceConcealer,
   poseToSpringRect,
   sourceSpringRect,
   targetSpringRect,
   transformSpringRect,
-} from "./lightboxFlip";
+} from "./lightboxGeometry";
 import { SPRING_FLICK, SPRING_UI, type SpringRectValue } from "../motion/spring";
 import { FIT_VIEW, type PanState } from "./zoom";
 import {

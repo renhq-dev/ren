@@ -12,8 +12,8 @@ import {
   BACKGROUND_POLL_INTERVAL_MS,
   createAppUpdatesStore,
   createManualUpdateCheck,
-  updateDotTone,
 } from "../platform/appUpdates";
+import { updateDotTone } from "../platform/appUpdateState";
 import type { BundleManifest } from "../platform/bundleManifest";
 import {
   markWhatsNewSeen,

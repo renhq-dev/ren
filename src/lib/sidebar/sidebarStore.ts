@@ -1,5 +1,5 @@
 import { batch, createEffect, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
-import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
+import { normalizeSidebarState, SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
 import { reportActionFailure } from "../actionFailure";
 import { invokeRenRpc } from "../daemon/daemonRpc";
 import { readStoredJson, writeStoredJson } from "../platform/browserStorage";
@@ -22,7 +22,6 @@ import {
   moveAndUnpinThread,
   moveSidebarFolder,
   moveThreadToFolder,
-  normalizeSidebarState,
   recordHarnessPref,
   recordNewThreadChoice,
   renameSidebarFolder,

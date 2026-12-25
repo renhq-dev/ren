@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HarnessCatalogEntry } from "../harnesses/models";
-import { formatBuildTooltip } from "../platform/appUpdates";
+import { formatBuildTooltip } from "../platform/appUpdateState";
 import {
   applyTitlesEdit,
   assignModel,

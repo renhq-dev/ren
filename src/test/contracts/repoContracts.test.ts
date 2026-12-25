@@ -174,12 +174,7 @@ const FOCUSABLE_HELPER_NAME_RE =
 const FOCUSABLE_SELECTOR_RE =
   /\bbutton\b[\s\S]*\btextarea\b[\s\S]*\[tabindex|\btextarea\b[\s\S]*\bbutton\b[\s\S]*\[tabindex/;
 
-const RUNTIME_REEXPORT_ALLOWLIST = new Set([
-  "src/lib/git/locationGitStore.ts",
-  "src/lib/sidebar/sidebar.ts",
-  "src/lib/timeline/turns.ts",
-  "src/lib/voice/dictation.ts",
-]);
+const RUNTIME_REEXPORT_ALLOWLIST = new Set<string>();
 
 const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/composer/ComposerToolbar.tsx": 1,

@@ -6,7 +6,7 @@ import {
 } from "../harnesses/models";
 import type { AdminClient, RenDaemonClient } from "../daemon/daemon";
 import type { DaemonConfig } from "../daemon/hostConfigStore";
-import { formatBuildTooltip } from "../platform/appUpdates";
+import { formatBuildTooltip } from "../platform/appUpdateState";
 import type { ServerMode } from "../platform/devServer";
 import { formatBytes } from "../composer/queue";
 import { arePromptPredictionsOn } from "./promptPredictions";

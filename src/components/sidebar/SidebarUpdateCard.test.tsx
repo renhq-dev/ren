@@ -6,7 +6,7 @@ import {
   TESTFLIGHT_URL,
   type AppUpdateNotice,
   type ManualCheckFeedback,
-} from "../../lib/platform/appUpdates";
+} from "../../lib/platform/appUpdateState";
 import { CHANGELOG_URL, type CurrentReleaseNotes } from "../../lib/platform/changelog";
 import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";
 import { SidebarUpdateCard, type SidebarUpdateCardProps } from "./SidebarUpdateCard";

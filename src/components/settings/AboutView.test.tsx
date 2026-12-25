@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTION_PENDING_DELAY_MS, PENDING_MIN_VISIBLE_MS } from "../../lib/pending";
 import {
   createAppUpdatesStore,
-  formatBuildTooltip,
   UP_TO_DATE_CLEAR_MS,
   type AppUpdatesStore,
 } from "../../lib/platform/appUpdates";
+import { formatBuildTooltip } from "../../lib/platform/appUpdateState";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import { CHANGELOG_URL, type CurrentReleaseNotes } from "../../lib/platform/changelog";
 import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";

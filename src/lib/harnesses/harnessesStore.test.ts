@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registeredAlternateAccounts, setRegisteredAlternateAccounts } from "./accountRegistry";
 import { canUpdateHarness } from "./harnessesAdmin";
-import { createHarnessesStore, getHarnessesStore, SIGNED_IN_LINGER_MS } from "./harnessesStore";
+import { SIGNED_IN_LINGER_MS } from "./harnessAccountFlow";
+import { createHarnessesStore, getHarnessesStore } from "./harnessesStore";
 import type { RenDaemonClient } from "../daemon/daemon";
 import type { UsageReportEntry } from "../daemon/client";
 import { must } from "../../test/assert";

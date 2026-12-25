@@ -1,18 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeAnimatable } from "../../test/waapi";
 import {
-  CAROUSEL_GAP_PX,
-  carouselBoundaryVelocity,
-  carouselOffset,
-  carouselStride,
-  CLIP_MIN_INSET_PX,
-  containRect,
   createCarouselTrack,
   createDecodeGate,
   createLightboxFlight,
   createMeasureCache,
   createSourceConcealer,
   createZoomSpring,
+} from "./lightboxFlip";
+import {
+  CAROUSEL_GAP_PX,
+  carouselBoundaryVelocity,
+  carouselOffset,
+  carouselStride,
+  CLIP_MIN_INSET_PX,
+  containRect,
   dismissDragPose,
   fallbackDismissRect,
   gestureOnDrag,
@@ -36,7 +38,7 @@ import {
   type FlightPose,
   type Rect,
   type Size,
-} from "./lightboxFlip";
+} from "./lightboxGeometry";
 import { collectLightboxGallery } from "./lightboxGallery";
 import { projectMomentum, SPRING_FLICK, VelocityTracker } from "../motion/spring";
 import { must } from "../../test/assert";

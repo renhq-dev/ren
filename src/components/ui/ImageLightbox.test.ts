@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
+import { createDecodeGate } from "../../lib/media/lightboxFlip";
 import {
-  createDecodeGate,
   gestureOnDrag,
   gestureOnPointerDown,
   lightboxWheel,
   swipeProgress,
   type Gesture,
-} from "../../lib/media/lightboxFlip";
+} from "../../lib/media/lightboxGeometry";
 
 const CTRL_WHEEL = { ctrlKey: true, metaKey: false, deltaX: 0, deltaY: -40, deltaMode: 0 };
 

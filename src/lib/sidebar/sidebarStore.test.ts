@@ -4,7 +4,7 @@ import { DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
 import type { PluginRpcClient } from "../daemon/pluginSubscription";
-import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "./sidebar";
+import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import { createSidebarStore } from "./sidebarStore";
 import type { UsageReportEntry } from "../usage/usageReconcile";
 import { moveUsageReport, toggleUsageHidden, toggleUsagePin } from "../usage/usageSidebar";

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createDictation,
   createDictationAnchor,
-  createDownsampler,
   createWaveform,
   DICTATION_FORMAT,
   encodePcm16Base64,
@@ -13,6 +12,7 @@ import {
 } from "./dictation";
 import {
   canDictate,
+  createDownsampler,
   describeMicrophoneError,
   openMicrophone,
   type AudioCaptureHandlers,

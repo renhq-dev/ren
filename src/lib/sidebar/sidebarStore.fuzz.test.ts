@@ -7,12 +7,14 @@ import { dismissActionFailure } from "../actionFailure";
 import type { PluginRpcClient } from "../daemon/pluginSubscription";
 import {
   DEFAULT_SIDEBAR_STATE,
+  normalizeSidebarState,
+  type SidebarState,
+} from "@ren/protocol/ren/sidebar";
+import {
   addSidebarFolder,
   deleteSidebarFolder,
-  normalizeSidebarState,
   setSidebarSortMode,
   setThreadPinned,
-  type SidebarState,
 } from "./sidebar";
 import { createSidebarStore } from "./sidebarStore";
 

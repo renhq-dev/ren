@@ -4,9 +4,12 @@ import {
   BACKGROUND_CHECK_INTERVAL_MS,
   createAppUpdatesStore,
   createManualUpdateCheck,
-  evaluateBundleUpdate,
   fetchBundleManifest,
   fetchReleaseCheck,
+  UP_TO_DATE_CLEAR_MS,
+} from "./appUpdates";
+import {
+  evaluateBundleUpdate,
   formatAboutVersion,
   formatBuildTimestampTitle,
   formatBuildTooltip,
@@ -17,9 +20,8 @@ import {
   RELEASES_URL,
   sidebarUpdateSpec,
   TESTFLIGHT_URL,
-  UP_TO_DATE_CLEAR_MS,
   updateDotTone,
-} from "./appUpdates";
+} from "./appUpdateState";
 import { createBundleManifest, parseBundleManifest, type BundleManifest } from "./bundleManifest";
 import type { NativeShell, NativeUpdateStatus } from "./platform";
 import { isNewerVersion, parseReleaseCheck, type ReleaseCheck } from "./releaseCheck";

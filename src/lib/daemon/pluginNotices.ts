@@ -1,7 +1,7 @@
 import type { RenApi } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { reportActionFailure } from "../actionFailure";
-import { subscribeScopedEvent } from "./client";
+import { subscribeScopedEvent } from "./clientSubscriptions";
 import { subscribeWithRenewal } from "./subscriptionRenewal";
 
 const firstLine = (text: string) => text.trim().split("\n", 1)[0];

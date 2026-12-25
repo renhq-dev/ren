@@ -1,13 +1,6 @@
 import { localDateFormat } from "../dateFormat";
 import { parseMessageSegments } from "./segments";
-import {
-  API_KEY_SWITCH_TYPE,
-  isThreadMessageItem,
-  isToolRunning,
-  type TimelineItem,
-} from "./timeline";
-
-export { isToolRunning };
+import { API_KEY_SWITCH_TYPE, isThreadMessageItem, type TimelineItem } from "./timeline";
 
 export function truncateText(text: string, maxLen: number): string {
   const clean = text.replace(/\s+/g, " ").trim();

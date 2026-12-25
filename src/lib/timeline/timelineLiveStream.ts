@@ -1,10 +1,9 @@
 import { batch, untrack } from "solid-js";
 import type { RenThreadHandle } from "../daemon/client";
-import { shouldRefetchOnEvent, toTimelineItem } from "./timeline";
+import { isToolRunning, shouldRefetchOnEvent, toTimelineItem } from "./timeline";
 import { FIRST_TAIL_REQUEST } from "./timelinePaging";
 import { pruneRetiredTimelineItems } from "./timelineReconcile";
 import { cacheTimeline, readCachedTimeline } from "./timelineCache";
-import { isToolRunning } from "./turns";
 import { computeTimelineFloor } from "./timelineTailCommit";
 import type {
   EarlyTail,

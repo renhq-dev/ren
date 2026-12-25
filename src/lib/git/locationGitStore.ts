@@ -10,7 +10,6 @@ import type { NewWorktreeOptions } from "../locations/worktreeOptions";
 import {
   createLocationDiffStore,
   defaultDiffMode,
-  formatFileCount,
   formatGitCount,
   summarizeDiffFiles,
   type ChangesView,
@@ -21,8 +20,6 @@ import {
 } from "./locationDiff";
 import type { createDaemonStore } from "../daemon/daemon";
 import { AMBIENT_LOADING_DELAY_MS, createDelayedPending } from "../pending";
-
-export { formatFileCount, formatGitCount };
 
 interface ShownChanges {
   source: DiffSource;

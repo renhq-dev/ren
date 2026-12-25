@@ -7,14 +7,13 @@ import {
   createDelayedPending,
   PENDING_MIN_VISIBLE_MS,
 } from "../../lib/pending";
+import { createManualUpdateCheck, type AppUpdatesStore } from "../../lib/platform/appUpdates";
 import {
-  createManualUpdateCheck,
   formatAboutVersion,
   formatBuildTooltip,
   formatManualCheckError,
-  type AppUpdatesStore,
   type ManualCheckFeedback,
-} from "../../lib/platform/appUpdates";
+} from "../../lib/platform/appUpdateState";
 import {
   CHANGELOG_URL,
   formatReleaseDate,

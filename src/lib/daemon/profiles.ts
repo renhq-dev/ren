@@ -13,7 +13,7 @@ import {
   upsertProfile,
   type Profile,
 } from "./profileRecords";
-import { subscribeScopedEvent, type ManagedSub } from "./client";
+import { subscribeScopedEvent, type ManagedSub } from "./clientSubscriptions";
 
 export type ProfileInput = Omit<Profile, "id" | "icon" | "color" | "extra"> & { id?: string };
 

@@ -1,5 +1,6 @@
 import { onCleanup, untrack } from "solid-js";
 import { prefersReducedMotion } from "../platform/media";
+import type { ZoomSpringGlideOptions } from "./lightboxFlip";
 import {
   carouselBoundaryVelocity,
   carouselOffset,
@@ -17,8 +18,7 @@ import {
   transformSpringRect,
   type Gesture,
   type SwipeGrab,
-  type ZoomSpringGlideOptions,
-} from "./lightboxFlip";
+} from "./lightboxGeometry";
 import {
   projectMomentum,
   SPRING_FLICK,

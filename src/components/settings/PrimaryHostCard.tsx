@@ -4,7 +4,7 @@ import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
 import type { HostDirectory } from "@ren/client";
 import { PRIMARY_HOST_LABEL } from "../../lib/daemon/hostOptions";
 import { createServerMode } from "../../lib/daemon/reachability";
-import { formatBuildTooltip, isIosShell } from "../../lib/platform/appUpdates";
+import { formatBuildTooltip, isIosShell } from "../../lib/platform/appUpdateState";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import { isLoopbackHost } from "../../lib/platform/devServer";
 import { setupUrl, type NativeShell } from "../../lib/platform/platform";

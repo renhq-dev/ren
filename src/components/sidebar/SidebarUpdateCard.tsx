@@ -15,7 +15,7 @@ import {
   type AppUpdateNotice,
   type ManualCheckFeedback,
   type SidebarUpdateActionKind,
-} from "../../lib/platform/appUpdates";
+} from "../../lib/platform/appUpdateState";
 import {
   changelogUrlForVersion,
   countReleaseNoteItems,

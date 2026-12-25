@@ -19,13 +19,11 @@ import {
   type SidebarState,
 } from "@ren/protocol/ren/sidebar";
 
-export {
-  DEFAULT_SIDEBAR_STATE,
-  normalizeSidebarState,
-  type HarnessDraftPref,
-  type ProjectDefault,
-  type SidebarSortMode,
-  type SidebarState,
+export type {
+  HarnessDraftPref,
+  ProjectDefault,
+  SidebarSortMode,
+  SidebarState,
 } from "@ren/protocol/ren/sidebar";
 
 export function addSidebarFolder(

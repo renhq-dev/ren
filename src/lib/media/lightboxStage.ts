@@ -1,16 +1,18 @@
 import { createSignal, onCleanup, untrack } from "solid-js";
 import {
   createMeasureCache,
-  isRectVisible,
-  poseTransform,
-  sourceFitOf,
   type createCarouselTrack,
   type createLightboxFlight,
   type createZoomSpring,
+} from "./lightboxFlip";
+import {
+  isRectVisible,
+  poseTransform,
+  sourceFitOf,
   type Rect,
   type Size,
   type SourceFrame,
-} from "./lightboxFlip";
+} from "./lightboxGeometry";
 import { isLightboxVideo, type LightboxGallery, type LightboxImage } from "./lightboxGallery";
 import { FIT_VIEW, type PanState, type Viewport } from "./zoom";
 

@@ -2,7 +2,7 @@ import type { Accessor, Setter } from "solid-js";
 import type { RenAgent, RenApi, RenProject, RenProjectUpdate, RenWorkspace } from "@ren/client";
 import type { DaemonClient, PathInspection } from "@ren/client/internal/daemon-client";
 import { rawIdFromKey, type HostId, type HostKeyInput } from "./hostRef";
-import { subscribeScopedEvent, type ManagedSub } from "./client";
+import { subscribeScopedEvent, type ManagedSub } from "./clientSubscriptions";
 import {
   addLocalProject,
   cloneGithubRepo,

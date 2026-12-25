@@ -6,10 +6,9 @@ import {
   createCarouselTrack,
   createLightboxFlight,
   createZoomSpring,
-  poseTransform,
-  visibleSlideIndices,
   type ZoomSpringGlideOptions,
 } from "./lightboxFlip";
+import { poseTransform, visibleSlideIndices } from "./lightboxGeometry";
 import { isLightboxVideo, type LightboxGallery, type LightboxImage } from "./lightboxGallery";
 import { pinRemoteImageUrl } from "./remoteMedia";
 import { onVisualViewportResize } from "../platform/viewport";
