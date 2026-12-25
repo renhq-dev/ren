@@ -17,7 +17,6 @@ import {
 } from "../../lib/platform/appUpdates";
 import {
   CHANGELOG_URL,
-  changelogUrlForVersion,
   formatReleaseDate,
   type CurrentReleaseNotes,
 } from "../../lib/platform/changelog";
@@ -233,17 +232,16 @@ export default function AboutView(props: AboutViewProps) {
         {(notes) => (
           <ReleaseNotesContent notes={notes()}>
             <div class={styles.whatsNewMeta}>
-              <div class={styles.whatsNewRelease}>
-                <Pill size="xs" tone="neutral">
-                  v{notes().version}
-                </Pill>
-                <Show when={formatReleaseDate(notes().date)}>
-                  {(date) => <span class={styles.whatsNewDate}>{date()}</span>}
-                </Show>
-              </div>
-              <InlineExternalLink href={changelogUrlForVersion(notes().version)} tone="muted">
-                Full changelog
-              </InlineExternalLink>
+              <span class={styles.whatsNewVersion} translate="no">
+                v{notes().version}
+              </span>
+              <Show when={formatReleaseDate(notes().date)}>
+                {(date) => (
+                  <time class={styles.whatsNewDate} dateTime={notes().date ?? undefined}>
+                    {date()}
+                  </time>
+                )}
+              </Show>
             </div>
           </ReleaseNotesContent>
         )}

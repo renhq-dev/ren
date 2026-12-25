@@ -335,6 +335,12 @@ describe("AboutView", () => {
       groups: [{ heading: "Added", items: ["**Feature:** open [docs](https://renhq.dev/docs)."] }],
     };
     const { onWhatsNewViewed, getCloseGuard } = mountAbout({ whatsNew: notes });
+    const rootChangelogLinks = host.querySelectorAll<HTMLAnchorElement>(
+      `a[href="${CHANGELOG_URL}"]`,
+    );
+    expect(rootChangelogLinks).toHaveLength(1);
+    expect(rootChangelogLinks[0].textContent).toContain("Full changelog");
+
     const whatsNewRow = host.querySelector<HTMLButtonElement>("[data-whats-new]");
     expect(whatsNewRow).not.toBeNull();
     expect(whatsNewRow!.textContent).toContain("Dec 24, 2026");
@@ -349,16 +355,19 @@ describe("AboutView", () => {
     expect(region!.dataset.selectable).toBe("true");
     expect(region!.textContent).toContain("v0.2.0");
     expect(region!.textContent).toContain("Dec 24, 2026");
-    expect(region!.textContent).toContain("Feature");
-    expect(region!.textContent).toContain("Open docs.");
+    expect([...region!.querySelectorAll("h3")].map((el) => el.textContent?.trim())).toEqual([
+      "Added",
+    ]);
+    const item = region!.querySelector("li")!;
+    expect(item.textContent).toBe("Feature: open docs.");
+    expect(item.querySelector("strong")?.textContent).toBe("Feature:");
     expect(
       [...host.querySelectorAll("button")].find((el) => el.textContent?.trim() === "Done"),
     ).toBeUndefined();
-    const drillChangelogLink = region!.querySelector<HTMLAnchorElement>(
-      `a[href="${CHANGELOG_URL}#v0.2.0"]`,
-    );
-    expect(drillChangelogLink).not.toBeNull();
-    expect(drillChangelogLink!.textContent).toContain("Full changelog");
+    expect(host.querySelector(`a[href^="${CHANGELOG_URL}"]`)).toBeNull();
+    expect(
+      [...host.querySelectorAll("a")].filter((el) => el.textContent?.includes("Full changelog")),
+    ).toHaveLength(0);
 
     expect(getCloseGuard()?.("close")).toBe(false);
     expect(getCloseGuard()?.("escape")).toBe(true);

@@ -23,7 +23,7 @@
   .intro {
     margin: 0;
     font-size: var(--text-sm);
-    line-height: 1.5;
+    line-height: var(--text-sm-prose-leading);
     letter-spacing: var(--text-sm-tracking);
     color: var(--text-secondary);
     text-wrap: pretty;
@@ -33,73 +33,52 @@
   .group {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--gap-row);
   }
 
   .groupHeading {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-2);
     margin: 0;
-    padding-bottom: var(--space-2);
-    border-bottom: 1px solid var(--border-subtle);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm-leading);
-    letter-spacing: var(--text-sm-tracking);
-    font-weight: 500;
+    font-family: var(--font-display);
+    font-size: var(--text-prose-h3);
+    line-height: var(--text-prose-h3-leading);
+    letter-spacing: var(--text-prose-h3-tracking);
+    font-weight: 600;
     color: var(--text-primary);
-  }
-
-  .groupCount {
-    flex-shrink: 0;
-    font-weight: 400;
-    color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
+    text-wrap: balance;
   }
 
   .items {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: var(--gap-row);
     margin: 0;
-    padding: 0;
-    list-style: none;
+    padding-left: var(--space-4);
+    list-style: disc;
   }
 
   .entry {
-    display: flex;
-    flex-direction: column;
-    gap: var(--gap-list);
-  }
-
-  .entryTitle {
-    margin: 0;
     font-size: var(--text-sm);
-    line-height: var(--text-sm-leading);
-    letter-spacing: var(--text-sm-tracking);
-    font-weight: 500;
-    color: var(--text-primary);
-    text-wrap: pretty;
-    overflow-wrap: anywhere;
-  }
-
-  .entryDesc {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: 1.5;
+    line-height: var(--text-sm-prose-leading);
     letter-spacing: var(--text-sm-tracking);
     color: var(--text-secondary);
     text-wrap: pretty;
     overflow-wrap: anywhere;
   }
 
-  .entryDesc + .entryDesc {
-    margin-top: calc(var(--space-2) - var(--gap-list));
+  .entry::marker {
+    color: var(--text-muted);
+  }
+
+  .entryParagraph {
+    margin: 0;
+  }
+
+  .entryParagraph + .entryParagraph {
+    margin-top: var(--gap-inline);
   }
 
   .strong {
-    font-weight: 500;
+    font-weight: 600;
     color: var(--text-primary);
   }
 

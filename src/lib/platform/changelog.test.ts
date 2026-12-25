@@ -6,7 +6,6 @@ import {
   formatReleaseDate,
   markWhatsNewSeen,
   parseCurrentReleaseNotes,
-  parseReleaseNoteEntry,
   resolvePostUpdateRelease,
   tokenizeInlineMarkdown,
   WHATS_NEW_SEEN_VERSION_KEY,
@@ -205,90 +204,6 @@ Unrelated unindented trailing note.
       groups: [],
     };
     expect(countReleaseNoteItems(introOnly)).toBe(0);
-  });
-
-  it("splits structured **Lead:** entries while preserving inline markdown, technical casing, multi-paragraph items, and plain fallbacks", () => {
-    expect(
-      parseReleaseNoteEntry("**Markdown file preview:** render Markdown files with `ren`."),
-    ).toEqual({
-      title: [{ kind: "text", text: "Markdown file preview" }],
-      paragraphs: [
-        [
-          { kind: "text", text: "Render Markdown files with " },
-          { kind: "code", text: "ren" },
-          { kind: "text", text: "." },
-        ],
-      ],
-    });
-
-    expect(
-      parseReleaseNoteEntry("**Local daemon (`@renhq/daemon`):** runs on `127.0.0.1:6768`."),
-    ).toEqual({
-      title: [
-        { kind: "text", text: "Local daemon (" },
-        { kind: "code", text: "@renhq/daemon" },
-        { kind: "text", text: ")" },
-      ],
-      paragraphs: [
-        [
-          { kind: "text", text: "Runs on " },
-          { kind: "code", text: "127.0.0.1:6768" },
-          { kind: "text", text: "." },
-        ],
-      ],
-    });
-
-    expect(parseReleaseNoteEntry("**Lead**: `ren restart` reloads the service.")).toEqual({
-      title: [{ kind: "text", text: "Lead" }],
-      paragraphs: [
-        [
-          { kind: "code", text: "ren restart" },
-          { kind: "text", text: " reloads the service." },
-        ],
-      ],
-    });
-
-    expect(parseReleaseNoteEntry("**Mobile:** iOS keyboard stays clear.")).toEqual({
-      title: [{ kind: "text", text: "Mobile" }],
-      paragraphs: [[{ kind: "text", text: "iOS keyboard stays clear." }]],
-    });
-
-    expect(parseReleaseNoteEntry("**Desktop:** macOS chrome aligns.")).toEqual({
-      title: [{ kind: "text", text: "Desktop" }],
-      paragraphs: [[{ kind: "text", text: "macOS chrome aligns." }]],
-    });
-
-    expect(
-      parseReleaseNoteEntry(
-        "**Migration:** Back up your data.\n\nRestart the server before reconnecting.",
-      ),
-    ).toEqual({
-      title: [{ kind: "text", text: "Migration" }],
-      paragraphs: [
-        [{ kind: "text", text: "Back up your data." }],
-        [{ kind: "text", text: "Restart the server before reconnecting." }],
-      ],
-    });
-
-    expect(parseReleaseNoteEntry("Fixed scroll anchor.")).toEqual({
-      title: null,
-      paragraphs: [[{ kind: "text", text: "Fixed scroll anchor." }]],
-    });
-
-    expect(parseReleaseNoteEntry("**ren** now starts faster.")).toEqual({
-      title: null,
-      paragraphs: [
-        [
-          { kind: "strong", children: [{ kind: "text", text: "ren" }] },
-          { kind: "text", text: " now starts faster." },
-        ],
-      ],
-    });
-
-    expect(parseReleaseNoteEntry("**Heading only:**")).toEqual({
-      title: null,
-      paragraphs: [[{ kind: "strong", children: [{ kind: "text", text: "Heading only:" }] }]],
-    });
   });
 
   it("handles seenVersion transitions for fresh install, upgrade, downgrade, mismatch, and dismiss", () => {

@@ -1,7 +1,6 @@
 import { createMemo, For, Match, Show, Switch, type JSX } from "solid-js";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import {
-  parseReleaseNoteEntry,
   tokenizeInlineMarkdown,
   type ChangelogInlineNode,
   type CurrentReleaseNotes,
@@ -21,7 +20,11 @@ function InlineNodes(props: { nodes: readonly ChangelogInlineNode[] }) {
         <Switch>
           <Match when={node.kind === "text" ? node : null}>{(text) => text().text}</Match>
           <Match when={node.kind === "code" ? node : null}>
-            {(code) => <code class={styles.code}>{code().text}</code>}
+            {(code) => (
+              <code class={styles.code} translate="no">
+                {code().text}
+              </code>
+            )}
           </Match>
           <Match when={node.kind === "strong" ? node : null}>
             {(strong) => (
@@ -79,30 +82,27 @@ export function ReleaseNotesContent(props: ReleaseNotesContentProps) {
         <For each={props.notes.groups}>
           {(group) => (
             <section class={styles.group}>
-              <h3 class={styles.groupHeading}>
-                <span>{group.heading}</span>
-                <span class={styles.groupCount}>{group.items.length}</span>
-              </h3>
+              <h3 class={styles.groupHeading}>{group.heading}</h3>
               <ul class={styles.items}>
                 <For each={group.items}>
                   {(item) => {
-                    const entry = parseReleaseNoteEntry(item);
+                    const paragraphs = item.split(/\n\n+/).filter(Boolean);
                     return (
                       <li class={styles.entry}>
-                        <Show when={entry.title}>
-                          {(title) => (
-                            <p class={styles.entryTitle}>
-                              <InlineNodes nodes={title()} />
-                            </p>
-                          )}
+                        <Show
+                          when={paragraphs.length > 1}
+                          fallback={
+                            <InlineNodes nodes={tokenizeInlineMarkdown(paragraphs[0] ?? "")} />
+                          }
+                        >
+                          <For each={paragraphs}>
+                            {(paragraph) => (
+                              <p class={styles.entryParagraph}>
+                                <InlineNodes nodes={tokenizeInlineMarkdown(paragraph)} />
+                              </p>
+                            )}
+                          </For>
                         </Show>
-                        <For each={entry.paragraphs}>
-                          {(paragraph) => (
-                            <p class={styles.entryDesc}>
-                              <InlineNodes nodes={paragraph} />
-                            </p>
-                          )}
-                        </For>
                       </li>
                     );
                   }}

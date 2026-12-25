@@ -52,7 +52,7 @@ afterEach(() => {
 });
 
 describe("WhatsNewDialog", () => {
-  it("renders 16px header with version pill and date, group counts, two-line entries, and footer controls", () => {
+  it("renders 16px header with version pill and date, uncounted headings, inline bulleted entries, and footer controls", () => {
     const onClose = vi.fn();
     dispose = render(
       () => <WhatsNewDialog open notes={NOTES} isMobile={false} onClose={onClose} />,
@@ -69,26 +69,21 @@ describe("WhatsNewDialog", () => {
     expect(dialog.textContent).not.toContain("·");
     expect(dialog.querySelector("select, [role='tablist'], [role='combobox']")).toBeNull();
 
-    const headings = [...dialog.querySelectorAll("h3")].map((el) =>
-      [...el.querySelectorAll("span")].map((span) => span.textContent?.trim()),
-    );
-    expect(headings).toEqual([
-      ["Added", "2"],
-      ["Changed", "1"],
-      ["Fixed", "1"],
-      ["Removed", "1"],
-    ]);
+    const headings = [...dialog.querySelectorAll("h3")].map((el) => el.textContent?.trim());
+    expect(headings).toEqual(["Added", "Changed", "Fixed", "Removed"]);
+    expect(dialog.querySelectorAll("h3 span")).toHaveLength(0);
 
     const items = [...dialog.querySelectorAll("li")];
-    const firstParagraphs = [...items[0].querySelectorAll("p")].map((el) => el.textContent);
-    expect(firstParagraphs).toEqual(["Markdown preview", "Open docs with ren."]);
-    expect(items[0].textContent).not.toContain("Markdown preview:");
+    expect(items[0].textContent).toBe("Markdown preview: open docs with ren.");
+    expect(items[0].querySelector("strong")?.textContent).toBe("Markdown preview:");
+    expect(items[0].querySelectorAll("p")).toHaveLength(0);
 
-    const plainParagraphs = [...items[1].querySelectorAll("p")].map((el) => el.textContent);
-    expect(plainParagraphs).toEqual(["Ignore bad links."]);
+    expect(items[1].textContent).toBe("Ignore bad links.");
+    expect(items[1].querySelectorAll("p")).toHaveLength(0);
 
     const multiParagraphs = [...items[2].querySelectorAll("p")].map((el) => el.textContent);
-    expect(multiParagraphs).toEqual(["Settings", "Calm layout.", "Second paragraph detail."]);
+    expect(multiParagraphs).toEqual(["Settings: calm layout.", "Second paragraph detail."]);
+    expect(items[2].querySelector("strong")?.textContent).toBe("Settings:");
 
     expect([...dialog.querySelectorAll("code")].map((el) => el.textContent)).toEqual([
       "ren",
