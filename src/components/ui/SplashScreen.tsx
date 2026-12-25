@@ -105,7 +105,8 @@ export function SplashScreen(props: SplashScreenProps) {
   const isError = () => props.phase === "error";
 
   const shimmerDelay = () =>
-    loaderPhaseDelay(splash?.querySelector(".ren-boot-shimmer")?.getAnimations?.()[0]) ?? "0ms";
+    loaderPhaseDelay(splash?.querySelector(".ren-boot-shimmer-copy")?.getAnimations?.()[0]) ??
+    "0ms";
 
   createEffect(() => {
     if (!splash) return;
