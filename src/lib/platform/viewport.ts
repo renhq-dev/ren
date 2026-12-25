@@ -3,6 +3,7 @@ import { isCoarsePointer } from "../composer/composerKeys";
 import { prefersReducedMotion } from "../motion/gestures";
 import { createKeyboardFlight, readFlightEasing } from "./keyboardFlight";
 import { MOBILE_BREAKPOINT } from "../shell/layout";
+import { onSurfaceChange, type Surface } from "../surface";
 
 interface VisualViewportInput {
   innerHeight: number;
@@ -225,6 +226,7 @@ export function isTouchKeyboardOpen(): boolean {
 const PHONE_THEME_COLOR = "#151a20";
 const PHONE_SHEET_THEME_COLOR = "#0b0d10";
 const WIDE_THEME_COLOR = "#0d1116";
+const AMOLED_THEME_COLOR = "#000000";
 const PHONE_QUERY = `(max-width: ${MOBILE_BREAKPOINT - 1}px)`;
 
 function parseHexRgb(hex: string): [number, number, number] {
@@ -254,7 +256,12 @@ export function blendPhoneThemeColor(scrimProgress: number): string {
   );
 }
 
-export function resolveThemeColor(isPhone: boolean, scrimProgress = 0): string {
+export function resolveThemeColor(
+  isPhone: boolean,
+  scrimProgress = 0,
+  surface: Surface = "slate",
+): string {
+  if (surface === "amoled") return AMOLED_THEME_COLOR;
   return isPhone ? blendPhoneThemeColor(scrimProgress) : WIDE_THEME_COLOR;
 }
 
@@ -298,7 +305,10 @@ export function registerSheetThemeColor(): {
 type ThemeColorQuery = Pick<MediaQueryList, "matches" | "addEventListener" | "removeEventListener">;
 
 export function bindThemeColor(
-  doc: { querySelector: (selector: string) => Element | null },
+  doc: {
+    querySelector: (selector: string) => Element | null;
+    documentElement?: { dataset?: { surface?: string } };
+  },
   win: { matchMedia?: (query: string) => ThemeColorQuery },
 ): () => void {
   const meta = doc.querySelector('meta[name="theme-color"]');
@@ -306,16 +316,20 @@ export function bindThemeColor(
   const mq = win.matchMedia(PHONE_QUERY);
   let last: string | null = null;
   const sync = () => {
-    const next = resolveThemeColor(mq.matches, activeSheetScrimProgress());
+    const activeSurface: Surface =
+      doc.documentElement?.dataset?.surface === "amoled" ? "amoled" : "slate";
+    const next = resolveThemeColor(mq.matches, activeSheetScrimProgress(), activeSurface);
     if (next === last) return;
     last = next;
     meta.setAttribute("content", next);
   };
   themeColorSyncs.add(sync);
+  const offSurface = onSurfaceChange(sync);
   sync();
   mq.addEventListener("change", sync);
   return () => {
     themeColorSyncs.delete(sync);
+    offSurface();
     mq.removeEventListener("change", sync);
   };
 }

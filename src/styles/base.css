@@ -44,8 +44,8 @@ body {
   }
 }
 
-:root[data-vibrancy="true"],
-:root[data-vibrancy="true"] body {
+:root[data-vibrancy="true"]:not([data-surface="amoled"]),
+:root[data-vibrancy="true"]:not([data-surface="amoled"]) body {
   background: transparent;
 }
 

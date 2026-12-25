@@ -4,7 +4,11 @@ import type { RenProject, RenWorkspace } from "@ren/client";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
 import { hostHomeDir } from "../daemon/client";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
-import { ARCTIC_INK_TERMINAL_COLORS, type TerminalInfo } from "./terminalProtocol";
+import {
+  AMOLED_TERMINAL_COLORS,
+  ARCTIC_INK_TERMINAL_COLORS,
+  type TerminalInfo,
+} from "./terminalProtocol";
 import {
   createTerminalsStore,
   draftTerminalScope,
@@ -196,7 +200,10 @@ describe("hostHomeDir", () => {
 
 describe("createTerminalsStore", () => {
   let dispose = () => {};
-  afterEach(() => dispose());
+  afterEach(() => {
+    dispose();
+    vi.unstubAllGlobals();
+  });
 
   const makeApi = (created: TerminalInfo = local("new")) => {
     let obs: Observer | undefined;
@@ -460,6 +467,16 @@ describe("createTerminalsStore", () => {
       defaultColors: ARCTIC_INK_TERMINAL_COLORS,
     });
     expect(store.activeId()).toBe("home");
+
+    vi.stubGlobal("document", { documentElement: { dataset: { surface: "amoled" } } });
+    api.createTerminal.mockResolvedValueOnce({
+      terminal: terminal("amoled-home", { cwd: "/home/me" }),
+      error: null,
+    });
+    await store.create(home);
+    expect(api.createTerminal).toHaveBeenLastCalledWith("/home/me", undefined, undefined, {
+      defaultColors: AMOLED_TERMINAL_COLORS,
+    });
   });
 
   it("never starts a terminal on opening empty, before or after the list loads, and still selects one that exists", () => {

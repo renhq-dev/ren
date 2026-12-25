@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { glassSheen } from "../../lib/motion/glassSheen";
+import { onSurfaceChange } from "../../lib/surface";
 import {
   buildNeutralChromaOverrides,
   contrastRatioHex,
@@ -346,7 +347,11 @@ export function FoundationsSection() {
     const contrast = window.matchMedia("(prefers-contrast: more)");
     const refresh = () => setValues(readTokens(all));
     contrast.addEventListener("change", refresh);
-    onCleanup(() => contrast.removeEventListener("change", refresh));
+    const offSurface = onSurfaceChange(refresh);
+    onCleanup(() => {
+      contrast.removeEventListener("change", refresh);
+      offSurface();
+    });
   });
   const value = (token: string) => values()[token] ?? "";
   const length = (token: string) => lengths()[token] ?? "";

@@ -12,6 +12,7 @@ import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createDelayedPending, RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
+import { onSurfaceChange } from "../../lib/surface";
 import { createKeybarState } from "../../lib/terminals/terminalKeybar";
 import { isTerminalFocusExitShortcut, isTerminalShortcut } from "../../lib/interaction/shortcuts";
 import {
@@ -118,7 +119,8 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     attempt,
     attach: (client, term, onStatus) => {
       ownership.attach({ rows: term.rows, cols: term.cols }, { foreground: document.hasFocus() });
-      return attachTerminal({
+      const offSurface = onSurfaceChange(() => ownership.palette());
+      const detach = attachTerminal({
         client: {
           observeTerminal: (terminalId, receive, options) =>
             client.observeTerminal(
@@ -134,6 +136,10 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
         screen: term,
         onStatus,
       });
+      return () => {
+        offSurface();
+        detach();
+      };
     },
   });
   const status = stream.status;

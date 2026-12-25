@@ -9,7 +9,7 @@
   overflow: hidden;
 }
 
-:root[data-vibrancy="true"] .panel {
+:root[data-vibrancy="true"]:not([data-surface="amoled"]) .panel {
   background: transparent;
 }
 

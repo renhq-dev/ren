@@ -276,15 +276,15 @@
   gap: var(--space-1);
 }
 
-:root[data-vibrancy="true"]:not([data-fullscreen="true"]) .shell {
+:root[data-vibrancy="true"]:not([data-fullscreen="true"]):not([data-surface="amoled"]) .shell {
   background: transparent;
 }
 
-:root[data-vibrancy="true"] .pane:not(.isDrawer) {
+:root[data-vibrancy="true"]:not([data-surface="amoled"]) .pane:not(.isDrawer) {
   --pane-bg: transparent;
 }
 
-:root[data-vibrancy="true"] .mainWrap {
+:root[data-vibrancy="true"]:not([data-surface="amoled"]) .mainWrap {
   background: transparent;
 }
 

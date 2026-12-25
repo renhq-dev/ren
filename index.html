@@ -10,8 +10,29 @@
     <meta name="theme-color" content="#0d1116" />
     <script>
       (function () {
+        function parse(v) {
+          if (typeof v !== "string") return null;
+          var s = v.trim().toLowerCase();
+          return s === "slate" || s === "amoled" ? s : null;
+        }
+        var query = null;
+        try {
+          query = new URLSearchParams(location.search).get("surface");
+        } catch (e) {}
+        var stored = null;
+        try {
+          stored = localStorage.getItem("ren:surface");
+        } catch (e) {}
+        var surface = parse(query) || parse(stored) || "slate";
+        if (surface === "amoled") document.documentElement.dataset.surface = "amoled";
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta && window.matchMedia && window.matchMedia("(max-width: 767px)").matches) meta.setAttribute("content", "#151a20");
+        if (meta) {
+          if (surface === "amoled") {
+            meta.setAttribute("content", "#000000");
+          } else if (window.matchMedia && window.matchMedia("(max-width: 767px)").matches) {
+            meta.setAttribute("content", "#151a20");
+          }
+        }
       })();
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -25,6 +46,7 @@
         @media (max-width: 767px) {
           html, body { background: #151a20; }
         }
+        html[data-surface="amoled"], html[data-surface="amoled"] body { background: #000; }
         body { position: fixed; top: 0; left: 0; right: 0; }
         @media (any-pointer: coarse) and (display-mode: standalone), (any-pointer: coarse) and (display-mode: fullscreen) {
           html, body { height: 100vh; }
@@ -42,6 +64,18 @@
         align-items: center;
         background: #151a20;
         contain: layout style paint;
+      }
+      html[data-surface="amoled"] #ren-boot-splash {
+        background: #000;
+      }
+      html[data-surface="amoled"] #ren-boot-splash .ren-boot-mark {
+        color: #8f99ad;
+      }
+      html[data-surface="amoled"] #ren-boot-splash .ren-boot-shimmer-copy {
+        color: #e6eaf2;
+      }
+      html[data-surface="amoled"] #ren-boot-splash[data-phase="error"] .ren-boot-mark {
+        color: #aab2c2;
       }
       #ren-boot-splash::before {
         content: "";
@@ -191,6 +225,9 @@
         #ren-boot-splash .ren-boot-mark {
           color: #eef0f5;
           scale: none;
+        }
+        html[data-surface="amoled"] #ren-boot-splash .ren-boot-mark {
+          color: #e6eaf2;
         }
         #ren-boot-splash .ren-boot-shimmer,
         #ren-boot-splash .ren-boot-shimmer-copy {

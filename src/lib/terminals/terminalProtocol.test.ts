@@ -1,7 +1,9 @@
 import { createRoot, createSignal } from "solid-js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../daemon/daemon";
 import {
+  activeTerminalColors,
+  AMOLED_TERMINAL_COLORS,
   ARCTIC_INK_TERMINAL_COLORS,
   attachTerminal,
   createTerminalOwnership,
@@ -31,6 +33,10 @@ const queuedScreen = () => {
 };
 
 describe("terminalProtocol", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("replays snapshot then live bytes, drops stale pre-replay output, distinguishes exit/error, and ignores post-detach events", () => {
     type Observe = RenDaemonClient["observeTerminal"];
     type Observer = Parameters<ReturnType<Observe>["subscribe"]>[0];
@@ -166,5 +172,38 @@ describe("terminalProtocol", () => {
     expect(encodeTerminalKey("up", { ctrl: false, applicationCursor: true })).toBe("\x1bOA");
     expect(encodeTerminalKey("left", { ctrl: true, applicationCursor: true })).toBe("\x1b[1;5D");
     expect(encodeTerminalKey("interrupt", { ctrl: false, applicationCursor: false })).toBe("\x03");
+  });
+
+  it("resolves activeTerminalColors for Slate and AMOLED and sends ownership-preserving palette updates", () => {
+    expect(activeTerminalColors()).toEqual(ARCTIC_INK_TERMINAL_COLORS);
+
+    const dataset: Record<string, string | undefined> = { surface: "amoled" };
+    vi.stubGlobal("document", { documentElement: { dataset } });
+    expect(activeTerminalColors()).toEqual(AMOLED_TERMINAL_COLORS);
+
+    const sent: unknown[] = [];
+    const own = createTerminalOwnership((m) => sent.push(m));
+    own.palette();
+    expect(sent).toEqual([]);
+
+    own.attach({ rows: 24, cols: 80 }, { foreground: true });
+    expect(sent.splice(0)).toEqual([
+      { type: "resize", rows: 24, cols: 80, intent: "claim" },
+      { type: "palette", defaultColors: AMOLED_TERMINAL_COLORS, intent: "update" },
+    ]);
+
+    delete dataset.surface;
+    expect(activeTerminalColors()).toEqual(ARCTIC_INK_TERMINAL_COLORS);
+    own.palette();
+    expect(sent.splice(0)).toEqual([
+      { type: "palette", defaultColors: ARCTIC_INK_TERMINAL_COLORS, intent: "update" },
+    ]);
+
+    dataset.surface = "amoled";
+    own.focus();
+    expect(sent.splice(0)).toEqual([
+      { type: "resize", rows: 24, cols: 80, intent: "claim" },
+      { type: "palette", defaultColors: AMOLED_TERMINAL_COLORS, intent: "claim" },
+    ]);
   });
 });

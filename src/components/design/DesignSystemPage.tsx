@@ -8,6 +8,7 @@ import {
   type WorkbenchSectionId,
 } from "./workbenchUrl";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { setSurface, surface } from "../../lib/surface";
 import { ContextMenuHost } from "../ui/ContextMenu";
 import { CopyAnnouncer } from "../ui/CopyButton";
 import { Tabs } from "../ui/Tabs";
@@ -47,6 +48,11 @@ const COPY = [
   { id: "stress" as const, label: "Stress" },
 ];
 
+const SURFACES = [
+  { id: "slate" as const, label: "Slate" },
+  { id: "amoled" as const, label: "AMOLED" },
+];
+
 const PHONE_QUERY = "(max-width: 767px)";
 const ACTIVE_OFFSET = 96;
 
@@ -81,6 +87,7 @@ export default function DesignSystemPage() {
   setFocusedSpecimen(initial.specimen);
 
   const [active, setActive] = createSignal<WorkbenchSectionId>(initial.section ?? "foundations");
+  const currentSurface = createMemo(() => surface());
   const phoneQuery = window.matchMedia(PHONE_QUERY);
   setPhone(phoneQuery.matches);
   let stageEl!: HTMLElement;
@@ -186,6 +193,13 @@ export default function DesignSystemPage() {
           <span class={styles.brandTag}>Design system</span>
         </span>
         <div class={styles.tools}>
+          <Tabs
+            variant="rail"
+            aria-label="Surface"
+            items={SURFACES}
+            value={currentSurface()}
+            onChange={setSurface}
+          />
           <Tabs
             variant="rail"
             aria-label="Width frame"

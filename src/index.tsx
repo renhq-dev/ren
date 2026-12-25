@@ -5,6 +5,7 @@ import "./styles/global.css";
 import App from "./App";
 import { nativeShell, previewShell, startScreen } from "./lib/platform/platform";
 import { bindThemeColor } from "./lib/platform/viewport";
+import { bindSurface } from "./lib/surface";
 import { bindContextMenus } from "./lib/interaction/contextMenu";
 import { bindWindowActive } from "./lib/platform/windowActive";
 
@@ -77,6 +78,7 @@ export function RootErrorBoundary(props: { children: JSX.Element; onReload?: () 
 const root = document.getElementById("root");
 if (root) {
   document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+  bindSurface(document, window);
   bindThemeColor(document, window);
   bindWindowActive(document, window);
   bindContextMenus(window, document);

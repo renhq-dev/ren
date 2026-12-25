@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isTooShortForPopover } from "../locations/locationSurface";
+import { bindSurface, setSurface } from "../surface";
 import { addFlightPart, readTranslateY } from "./keyboardFlight";
 import {
   bindThemeColor,
@@ -562,5 +563,57 @@ describe("bindVisualViewport & keyboard.js", () => {
     mq.matches = true;
     target.dispatchEvent(new Event("change"));
     expect(attrs.get("content")).toBe("#0d1116");
+  });
+
+  it("holds theme-color at #000000 under AMOLED across desktop, phone, and phone sheets and reverts on switch back to slate", () => {
+    expect([
+      resolveThemeColor(false, 0, "amoled"),
+      resolveThemeColor(true, 0, "amoled"),
+      resolveThemeColor(true, 0.5, "amoled"),
+      resolveThemeColor(true, 1, "amoled"),
+    ]).toEqual(["#000000", "#000000", "#000000", "#000000"]);
+
+    const attrs = new Map([["content", "#0d1116"]]);
+    const dataset: Record<string, string | undefined> = {};
+    const target = new EventTarget();
+    const mq = {
+      matches: false,
+      addEventListener: target.addEventListener.bind(target),
+      removeEventListener: target.removeEventListener.bind(target),
+    };
+    const doc = {
+      documentElement: { dataset },
+      querySelector: (s: string) =>
+        s === 'meta[name="theme-color"]'
+          ? ({ setAttribute: (k: string, v: string) => attrs.set(k, v) } as unknown as Element)
+          : null,
+    };
+    const unbindSurface = bindSurface(doc, { location: { search: "" } }, null);
+    const unbindTheme = bindThemeColor(doc, { matchMedia: () => mq });
+
+    expect(attrs.get("content")).toBe("#0d1116");
+    setSurface("amoled", null);
+    expect(attrs.get("content")).toBe("#000000");
+
+    mq.matches = true;
+    target.dispatchEvent(new Event("change"));
+    expect(attrs.get("content")).toBe("#000000");
+
+    const sheet = registerSheetThemeColor();
+    sheet.setProgress(1);
+    expect(attrs.get("content")).toBe("#000000");
+
+    setSurface("slate", null);
+    expect(attrs.get("content")).toBe("#0b0d10");
+
+    sheet.dispose();
+    expect(attrs.get("content")).toBe("#151a20");
+
+    mq.matches = false;
+    target.dispatchEvent(new Event("change"));
+    expect(attrs.get("content")).toBe("#0d1116");
+
+    unbindTheme();
+    unbindSurface();
   });
 });

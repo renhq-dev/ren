@@ -5,6 +5,7 @@ import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { createAutoPick, lacksFastModel, NO_FAST_MODEL } from "../../lib/settings/autoModel";
 import { summarizePromptPredictions, summarizeThreadTitles } from "../../lib/settings/systemAdmin";
 import { getSystemStore } from "../../lib/settings/systemStore";
+import { setSurface, surface, type Surface } from "../../lib/surface";
 import { VOICE_CHOICE_LABELS } from "../../lib/voice/voiceChoice";
 import { voiceChoice } from "../../lib/voice/voiceConfig";
 import { usePageCloseGuard } from "../../lib/settings/settingsDirtyGuard";
@@ -15,6 +16,7 @@ import { glideSettingsRows, glideSplitRows } from "./settingsGlide";
 import list from "../ui/SettingsList.module.css";
 import { InlineEmpty, InlineLoading } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
+import { Tabs, type TabItem } from "../ui/Tabs";
 import DictationSettings from "./DictationSettings";
 import { PromptPredictionsSection } from "./PromptPredictionsSection";
 import type { AdminSettingsProps, GeneralEntryPage } from "./SettingsDialog";
@@ -25,6 +27,11 @@ import split from "../ui/SplitRow.module.css";
 import { ThreadTitlesSection } from "./ThreadTitlesSection";
 
 type GeneralPage = "list" | "titles" | "predictions" | GeneralEntryPage;
+
+const SURFACE_ITEMS: readonly TabItem<Surface>[] = [
+  { id: "slate", label: "Slate" },
+  { id: "amoled", label: "AMOLED" },
+];
 
 const PAGE_ROWS: Record<Exclude<GeneralPage, "list">, string> = {
   dictation: "[data-dictation]",
@@ -58,6 +65,7 @@ interface GeneralSettingsProps extends AdminSettingsProps {
 
 export default function GeneralSettings(props: GeneralSettingsProps) {
   const store = createMemo(() => (props.client ? getSystemStore(props.client) : null));
+  const currentSurface = createMemo(() => surface());
   const voice = getVoiceConfigStore();
   const [page, setPage] = createSignal<GeneralPage>(untrack(() => props.entryPage) ?? "list");
   if (untrack(() => props.entryPage)) untrack(() => props.onEntryPageShown());
@@ -130,6 +138,21 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
               <div class={list.list}>
                 <SectionHeader as="h3">Reading &amp; input</SectionHeader>
                 <div ref={glideSettingsRows} class={list.groupCard}>
+                  <div class={list.row} data-surface-row="">
+                    <div class={list.body}>
+                      <span class={list.title}>Surface</span>
+                      <span class={list.subtitle}>
+                        Soft cool gray or pure black for OLED screens
+                      </span>
+                    </div>
+                    <Tabs
+                      variant="rail"
+                      aria-label="Surface"
+                      items={SURFACE_ITEMS}
+                      value={currentSurface()}
+                      onChange={setSurface}
+                    />
+                  </div>
                   <Show when={store()?.visuals()}>
                     {(visuals) => (
                       <div class={list.row}>

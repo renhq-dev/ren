@@ -22,11 +22,7 @@ import {
 import { resolvePendingLocation } from "../threads/pendingThreads";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
-import {
-  ARCTIC_INK_TERMINAL_COLORS,
-  type TerminalInfo,
-  type TerminalList,
-} from "./terminalProtocol";
+import { activeTerminalColors, type TerminalInfo, type TerminalList } from "./terminalProtocol";
 import {
   buildTerminalLocations,
   summarizeTerminalLocation,
@@ -522,7 +518,7 @@ export function createTerminalsStore(options: {
       if (!host) throw new Error(targetHostId ? "Host is offline." : "Not connected");
       const res = await host.createTerminal(scope.cwd, createOptions?.name, undefined, {
         ...(scope.locationId ? { workspaceId: rawIdFromKey(scope.locationId) } : {}),
-        defaultColors: ARCTIC_INK_TERMINAL_COLORS,
+        defaultColors: activeTerminalColors(),
       });
       const { terminal: rawTerminal } = res;
       if (!rawTerminal) throw new Error(res.error ?? "Couldn't start a terminal.");

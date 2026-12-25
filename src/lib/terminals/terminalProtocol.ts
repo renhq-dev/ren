@@ -35,6 +35,18 @@ export const ARCTIC_INK_TERMINAL_COLORS = {
   cursor: "#6ca3e8",
 };
 
+export const AMOLED_TERMINAL_COLORS = {
+  background: "#090b0f",
+  foreground: "#e6eaf2",
+  cursor: "#6ca3e8",
+};
+
+export function activeTerminalColors() {
+  return typeof document !== "undefined" && document.documentElement?.dataset?.surface === "amoled"
+    ? AMOLED_TERMINAL_COLORS
+    : ARCTIC_INK_TERMINAL_COLORS;
+}
+
 const RECLAIM_INTERVAL_MS = 5000;
 
 const ARROW_FINALS: Partial<Record<TerminalKey, string>> = {
@@ -136,7 +148,7 @@ export function createTerminalOwnership(
     send({ type: "resize", rows: size.rows, cols: size.cols, intent });
   };
   const sendPalette = (intent: "claim" | "update") =>
-    send({ type: "palette", defaultColors: ARCTIC_INK_TERMINAL_COLORS, intent });
+    send({ type: "palette", defaultColors: activeTerminalColors(), intent });
   const claim = () => {
     claimedAt = now();
     sendSize("claim");
@@ -156,6 +168,9 @@ export function createTerminalOwnership(
     layout(next: TerminalSize) {
       size = next;
       if (sent?.rows !== next.rows || sent.cols !== next.cols) sendSize("update");
+    },
+    palette() {
+      if (attached) sendPalette("update");
     },
     focus: claim,
     input() {

@@ -2,15 +2,14 @@ import type { FitAddon } from "@xterm/addon-fit";
 import type { ITheme, Terminal } from "@xterm/xterm";
 import { openExternalUrl } from "../links";
 import { prefersReducedMotion } from "../motion/spring";
-import { ARCTIC_INK_TERMINAL_COLORS } from "./terminalProtocol";
+import { onSurfaceChange } from "../surface";
+import { activeTerminalColors } from "./terminalProtocol";
 
 const SCROLLBACK_LINES = 5000;
 const TOUCH_SCROLL_SLOP_PX = 6;
 const COLOR_SCHEME_REPORTING_MODE = 2031;
 
-const THEME: ITheme = {
-  ...ARCTIC_INK_TERMINAL_COLORS,
-  cursorAccent: "#11151b",
+const BASE_THEME: ITheme = {
   selectionBackground: "rgba(108, 163, 232, 0.32)",
   scrollbarSliderBackground: "rgba(123, 135, 158, 0.24)",
   scrollbarSliderHoverBackground: "rgba(123, 135, 158, 0.4)",
@@ -32,6 +31,15 @@ const THEME: ITheme = {
   brightCyan: "#a6dde5",
   brightWhite: "#ffffff",
 };
+
+function terminalTheme(): ITheme {
+  const colors = activeTerminalColors();
+  return {
+    ...BASE_THEME,
+    ...colors,
+    cursorAccent: colors.background,
+  };
+}
 
 export interface TerminalRenderer {
   term: Terminal;
@@ -118,7 +126,7 @@ export async function loadTerminalRenderer() {
     const term = new Terminal({
       fontFamily,
       fontSize: parseFloat(fontSize),
-      theme: THEME,
+      theme: terminalTheme(),
       scrollback: SCROLLBACK_LINES,
       cursorBlink: !prefersReducedMotion(),
       linkHandler: { activate: openLink },
@@ -129,11 +137,15 @@ export async function loadTerminalRenderer() {
     const isQueryReply = watchQueryReplies(term);
     term.open(mount);
     fit.fit();
+    const offSurface = onSurfaceChange(() => {
+      term.options.theme = terminalTheme();
+    });
     return {
       term,
       fit,
       isQueryReply,
       dispose: () => {
+        offSurface();
         term.dispose();
         mount.remove();
       },

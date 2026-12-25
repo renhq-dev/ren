@@ -8,6 +8,7 @@ import { fetchAutoPick, type AutoPick, type AutoPluginId } from "../../lib/setti
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { PromptPredictions, ThreadTitles } from "../../lib/settings/systemAdmin";
+import { bindSurface, surface } from "../../lib/surface";
 import { DEFAULT_VOICE_CONFIG_VIEW } from "../../lib/voice/voiceConfig";
 import { fakeStore, mountSettings, type MountedSettings } from "./settingsTrail.fixtures";
 
@@ -60,6 +61,8 @@ afterEach(() => {
   view = null;
   stores.clear();
   resetRegisteredAlternateAccounts();
+  const off = bindSurface(document, { location: { search: "" } }, null);
+  off();
 });
 const makeClient = () => ({ projects: { projects: () => [] } }) as unknown as RenDaemonClient;
 const [client, setClient] = createSignal(makeClient());
@@ -148,6 +151,34 @@ describe("GeneralSettings contract", () => {
     ).toBeNull();
     expect(s.container.querySelector("[data-shortcuts]")).toBeNull();
     expect(s.container.textContent).not.toContain("Paseo");
+  });
+
+  it("renders the Surface rail first in Reading & input and toggles between Slate and AMOLED", () => {
+    const unbind = bindSurface(document, { location: { search: "" } }, null);
+    const s = mount();
+    const firstCard = s.container.querySelector("[data-surface-row]")!.parentElement!;
+    expect(firstCard.firstElementChild?.hasAttribute("data-surface-row")).toBe(true);
+    expect(firstCard.firstElementChild?.textContent).toContain("Surface");
+    expect(firstCard.firstElementChild?.textContent).toContain(
+      "Soft cool gray or pure black for OLED screens",
+    );
+
+    const group = s.container.querySelector('[role="radiogroup"][aria-label="Surface"]')!;
+    const radios = [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    expect(radios.map((el) => el.textContent?.trim())).toEqual(["Slate", "AMOLED"]);
+    expect(radios[0].getAttribute("aria-checked")).toBe("true");
+    expect(radios[1].getAttribute("aria-checked")).toBe("false");
+
+    radios[1].click();
+    expect(surface()).toBe("amoled");
+    expect(document.documentElement.dataset.surface).toBe("amoled");
+    expect(radios[1].getAttribute("aria-checked")).toBe("true");
+
+    radios[0].click();
+    expect(surface()).toBe("slate");
+    expect(document.documentElement.dataset.surface).toBeUndefined();
+    expect(radios[0].getAttribute("aria-checked")).toBe("true");
+    unbind();
   });
 
   it("summarizes Prompt predictions with alternate account tag, queries Auto model on the subpage, and degrades gracefully without auto RPC", async () => {
