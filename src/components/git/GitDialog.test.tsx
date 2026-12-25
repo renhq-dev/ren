@@ -324,6 +324,31 @@ describe("GitDialog on a phone", () => {
     expect(document.activeElement).toBe(control('[role="tab"][aria-selected="true"]'));
   });
 
+  it("recovers focus when crossing from desktop to phone with a file already selected and protects branch/path breadcrumbs from translation", async () => {
+    const { setMobile, view, diff } = await open(false, {
+      start: { tab: "changes", path: "src/a.ts", sha: null },
+    });
+    control('[data-git-view="branch"]').click();
+    control('[aria-label="Changed files"] [data-key="src/a.ts"]').click();
+
+    setMobile(true);
+    expect(control('[data-crumb-back] [translate="no"]')?.textContent).toBe("vs main");
+    expect(control("h2 button")?.getAttribute("translate")).toBe("no");
+
+    const nextBtn = control('[aria-label="Next file"]');
+    nextBtn.focus();
+    expect(document.activeElement).toBe(nextBtn);
+
+    diff.setBranch([fixtureFile("src/a.ts")]);
+    expect(view()).toEqual({ tab: "changes", path: "src/a.ts", sha: null });
+    expect(document.activeElement).toBe(control("[data-crumb-back]"));
+
+    diff.setBranch([]);
+    await Promise.resolve();
+    expect(view()).toEqual({ tab: "changes", path: null, sha: null });
+    expect(document.activeElement).toBe(control('[role="tab"][aria-selected="true"]'));
+  });
+
   it("names the commit and steps between its files at the deepest level", async () => {
     const { view } = await open(true, {
       start: { tab: "commits", sha: OWN.sha, path: "src/a.ts" },

@@ -7,6 +7,7 @@ import {
   on,
   onCleanup,
   Show,
+  untrack,
 } from "solid-js";
 import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
 import { diffLayoutMode, orderFilesForLayout } from "../../lib/git/fileTree";
@@ -136,11 +137,16 @@ function GitPhoneHeader(props: GitWindowProps) {
     if (depth() === 0) return undefined;
     const root = () => props.onViewChange({ tab: props.view.tab, path: null, sha: null });
     const crumbs: Crumb[] = [
-      { label: gitViewLabel(value(), props.diff.baseRef()), onSelect: root },
+      {
+        label: gitViewLabel(value(), props.diff.baseRef()),
+        noTranslate: value() === "branch",
+        onSelect: root,
+      },
     ];
     if (depth() === 2) {
       crumbs.push({
         label: shortSha(),
+        noTranslate: true,
         onSelect: () => props.onViewChange(gitBack(props.view, true)),
       });
     }
@@ -192,26 +198,21 @@ function GitPhoneHeader(props: GitWindowProps) {
     () => `${value()}:${depth()}:${git.selection()?.commit?.sha ?? ""}`,
   );
   let headerEl: HTMLDivElement | undefined;
+  let prevStepper = untrack(stepper);
   let focusWasInStepper = false;
 
-  createComputed(
-    on(
-      stepper,
-      (next, prev) => {
-        if (prev && !next) {
-          const active = document.activeElement;
-          focusWasInStepper = Boolean(
-            active &&
-            headerEl?.contains(active) &&
-            active.closest('[aria-label="Step through files"]'),
-          );
-        } else {
-          focusWasInStepper = false;
-        }
-      },
-      { defer: true },
-    ),
-  );
+  createComputed(() => {
+    const next = stepper();
+    if (prevStepper && !next) {
+      const active = document.activeElement;
+      focusWasInStepper = Boolean(
+        active && headerEl?.contains(active) && active.closest('[aria-label="Step through files"]'),
+      );
+    } else if (next) {
+      focusWasInStepper = false;
+    }
+    prevStepper = next;
+  });
 
   createEffect(
     on(
@@ -231,33 +232,29 @@ function GitPhoneHeader(props: GitWindowProps) {
     ),
   );
 
-  createEffect(
-    on(
-      depth,
-      (next, prev) => {
-        if (next > (prev ?? 0)) {
-          requestAnimationFrame(() =>
-            headerEl
-              ?.querySelector<HTMLElement>("[data-crumb-back]")
-              ?.focus({ preventScroll: true }),
-          );
-          return;
-        }
-        if (next === 0 && (prev ?? 0) > 0) {
-          queueMicrotask(() => {
-            const dialog = headerEl?.closest<HTMLElement>('[role="dialog"]');
-            const active = document.activeElement;
-            if (active && active !== document.body && dialog?.contains(active)) return;
-            const fallback =
-              headerEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
-              headerEl?.querySelector<HTMLElement>('[aria-label="Close Git"]');
-            fallback?.focus({ preventScroll: true });
-          });
-        }
-      },
-      { defer: true },
-    ),
-  );
+  let prevDepth = untrack(depth);
+  createEffect(() => {
+    const next = depth();
+    const prev = prevDepth;
+    prevDepth = next;
+    if (next > prev) {
+      requestAnimationFrame(() =>
+        headerEl?.querySelector<HTMLElement>("[data-crumb-back]")?.focus({ preventScroll: true }),
+      );
+      return;
+    }
+    if (next === 0 && prev > 0) {
+      queueMicrotask(() => {
+        const dialog = headerEl?.closest<HTMLElement>('[role="dialog"]');
+        const active = document.activeElement;
+        if (active && active !== document.body && dialog?.contains(active)) return;
+        const fallback =
+          headerEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
+          headerEl?.querySelector<HTMLElement>('[aria-label="Close Git"]');
+        fallback?.focus({ preventScroll: true });
+      });
+    }
+  });
 
   return (
     <DialogHeader<GitViewKey>

@@ -1,11 +1,14 @@
 import { createMemo, Show, splitProps, type JSX } from "solid-js";
 import styles from "./MiddleTruncate.module.css";
 
-const TAIL_MIN = 4;
-const TAIL_MAX = 12;
-const PATH_LEAF_MAX = 20;
-const FALLBACK_TAIL = 8;
+const TAIL_MIN_WIDTH = 4;
+const TAIL_LONG_MIN_WIDTH = 6;
+const TAIL_MAX_WIDTH = 10;
+const PATH_LEAF_MAX_WIDTH = 14;
+const FALLBACK_TAIL_WIDTH = 8;
 const SEPARATORS = new Set(["/", "-", "_", "."]);
+const WIDE_GRAPHEME_RE =
+  /[\p{Extended_Pictographic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
 const graphemeSegmenter =
   typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
@@ -19,12 +22,22 @@ function splitGraphemes(text: string): string[] {
   return out;
 }
 
+function graphemeWidth(grapheme: string): number {
+  return WIDE_GRAPHEME_RE.test(grapheme) ? 2 : 1;
+}
+
 export function splitMiddleText(text: string): { start: string; end: string } {
   const graphemes = splitGraphemes(text);
   const len = graphemes.length;
   if (len <= 6) return { start: text, end: "" };
 
-  const half = Math.floor(len / 2);
+  const widths = graphemes.map(graphemeWidth);
+  const suffixWidth = Array.from({ length: len + 1 }, () => 0);
+  for (let i = len - 1; i >= 0; i--) suffixWidth[i] = suffixWidth[i + 1] + widths[i];
+  const totalWidth = suffixWidth[0];
+  const maxShare = Math.floor(totalWidth * 0.45);
+  if (maxShare < 2) return { start: text, end: "" };
+
   let lastSlash = -1;
   for (let i = len - 1; i > 0; i--) {
     if (graphemes[i] === "/") {
@@ -33,8 +46,8 @@ export function splitMiddleText(text: string): { start: string; end: string } {
     }
   }
   if (lastSlash > 0) {
-    const leafLen = len - lastSlash;
-    if (leafLen >= 2 && leafLen <= Math.min(PATH_LEAF_MAX, half)) {
+    const leafWidth = suffixWidth[lastSlash];
+    if (leafWidth >= 2 && leafWidth <= Math.min(PATH_LEAF_MAX_WIDTH, maxShare)) {
       return {
         start: graphemes.slice(0, lastSlash).join(""),
         end: graphemes.slice(lastSlash).join(""),
@@ -42,9 +55,12 @@ export function splitMiddleText(text: string): { start: string; end: string } {
     }
   }
 
-  const maxTail = Math.min(TAIL_MAX, half);
-  const minTail = Math.min(TAIL_MIN, maxTail);
-  for (let i = len - minTail; i >= Math.max(1, len - maxTail); i--) {
+  const maxTail = Math.min(TAIL_MAX_WIDTH, maxShare);
+  const minTail = Math.min(totalWidth >= 20 ? TAIL_LONG_MIN_WIDTH : TAIL_MIN_WIDTH, maxTail);
+  for (let i = len - 1; i > 0; i--) {
+    const w = suffixWidth[i];
+    if (w < minTail) continue;
+    if (w > maxTail) break;
     if (SEPARATORS.has(graphemes[i])) {
       return {
         start: graphemes.slice(0, i).join(""),
@@ -53,10 +69,12 @@ export function splitMiddleText(text: string): { start: string; end: string } {
     }
   }
 
-  const tail = Math.min(FALLBACK_TAIL, half);
+  const targetTail = Math.min(FALLBACK_TAIL_WIDTH, maxShare);
+  let cut = len - 1;
+  while (cut > 1 && suffixWidth[cut - 1] <= targetTail) cut--;
   return {
-    start: graphemes.slice(0, len - tail).join(""),
-    end: graphemes.slice(len - tail).join(""),
+    start: graphemes.slice(0, cut).join(""),
+    end: graphemes.slice(cut).join(""),
   };
 }
 

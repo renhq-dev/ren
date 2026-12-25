@@ -12,6 +12,7 @@ import styles from "./DialogHeader.module.css";
 export interface Crumb {
   label: string;
   disabled?: boolean;
+  noTranslate?: boolean;
   onSelect: (byKeyboard: boolean) => void;
 }
 
@@ -140,7 +141,12 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
                             aria-hidden="true"
                           />
                         </Show>
-                        <span class={styles.crumbLabel}>{crumb().label}</span>
+                        <span
+                          class={styles.crumbLabel}
+                          translate={crumb().noTranslate ? "no" : undefined}
+                        >
+                          {crumb().label}
+                        </span>
                       </BaseButton>
                       <span class={styles.separator} aria-hidden="true">
                         /
@@ -165,6 +171,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
                     <button
                       type="button"
                       class={styles.titlePath}
+                      translate="no"
                       aria-expanded={pathShown()}
                       onClick={() => setPathShown((shown) => !shown)}
                     >
