@@ -120,32 +120,39 @@ function findBrokenHeadingAnchors(
   };
 
   const broken: string[] = [];
+  const checkAnchor = (relPath: string, targetRef: string, rawFragment: string) => {
+    const targetPath = targetRef
+      ? path.posix.normalize(path.posix.join(path.posix.dirname(relPath), targetRef))
+      : relPath;
+    if (targetRef && !/\.(?:md|markdown)$/i.test(targetPath)) return;
+    if (!rawFragment) {
+      broken.push(`${relPath}: ${targetRef}#`);
+      return;
+    }
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(rawFragment);
+    } catch {
+      broken.push(`${relPath}: ${targetRef}#${rawFragment}`);
+      return;
+    }
+    const targetSlugs = slugsFor(targetPath);
+    if (!targetSlugs?.has(decoded)) {
+      broken.push(`${relPath}: ${targetRef}#${rawFragment}`);
+    }
+  };
+
   for (const [relPath, markdown] of docs) {
     const searchable = stripInlineCode(withoutFences(markdown));
     for (const match of searchable.matchAll(
       /\]\((?![a-z][a-z0-9+.-]*:)([^)\s]*?)#([^)\s]*)(?:[ \t]+(?:"[^"]*"|'[^']*'))?\)/gi,
     )) {
-      const targetRef = match[1] ?? "";
-      const rawFragment = match[2] ?? "";
-      const targetPath = targetRef
-        ? path.posix.normalize(path.posix.join(path.posix.dirname(relPath), targetRef))
-        : relPath;
-      if (targetRef && !/\.(?:md|markdown)$/i.test(targetPath)) continue;
-      if (!rawFragment) {
-        broken.push(`${relPath}: ${targetRef}#`);
-        continue;
-      }
-      let decoded: string;
-      try {
-        decoded = decodeURIComponent(rawFragment);
-      } catch {
-        broken.push(`${relPath}: ${targetRef}#${rawFragment}`);
-        continue;
-      }
-      const targetSlugs = slugsFor(targetPath);
-      if (!targetSlugs?.has(decoded)) {
-        broken.push(`${relPath}: ${targetRef}#${rawFragment}`);
-      }
+      checkAnchor(relPath, match[1] ?? "", match[2] ?? "");
+    }
+    for (const match of searchable.matchAll(
+      /<a\b[^>]*\bhref=(["'])(?![a-z][a-z0-9+.-]*:)([^"'#\s]*?)#([^"'\s]*)\1/gi,
+    )) {
+      checkAnchor(relPath, match[2] ?? "", match[3] ?? "");
     }
   }
   return broken;
@@ -318,11 +325,14 @@ describe("doc budget and anti-drift contracts", () => {
           '[titled](b.md#target-heading "Title"), [external](https://example.com/x#nope),',
           "and [code line](../src/app.ts#L12).",
           "",
-          "Inline code `[ignored](#missing-inline)` is skipped.",
+          'Inline code `[ignored](#missing-inline)` and `<a href="#ignored-html">x</a>` are skipped.',
+          "",
+          '<a href="#overview">Valid HTML</a> <a href="b.md#target-heading">Cross HTML</a> <a href="https://example.com#ext">Ext</a>',
           "",
           "```md",
           "## Fenced Heading",
           "[ignored in fence](#also-missing)",
+          '<a href="#fenced-html">Fenced</a>',
           "```",
           "",
           "~~~md",
@@ -335,7 +345,8 @@ describe("doc budget and anti-drift contracts", () => {
           "",
           "Broken: [missing](#nope), [third](#setup-2), [fenced](#fenced-heading),",
           "[tilde](#tilde-fenced), [cross missing](b.md#gone), [empty](#),",
-          "[bad uri](#%ZZ), [missing file](missing.md#intro).",
+          "[bad uri](#%ZZ), [missing file](missing.md#intro),",
+          '<a href="#broken-html">Bad HTML</a>, <a href="b.md#missing-html">Bad cross</a>.',
         ].join("\n"),
       ],
       [
@@ -353,6 +364,8 @@ describe("doc budget and anti-drift contracts", () => {
       "docs/a.md: #",
       "docs/a.md: #%ZZ",
       "docs/a.md: missing.md#intro",
+      "docs/a.md: #broken-html",
+      "docs/a.md: b.md#missing-html",
     ]);
   });
 

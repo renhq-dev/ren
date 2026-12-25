@@ -258,13 +258,28 @@ function registerComponent(components, key, file, compName, decl, ctx, resolver)
 
 const UI_CATALOG_INTERNAL_HELPER_ALLOWLIST = new Set([
   "CompactArmedButton",
+  "DeepSeekMark",
+  "GeminiMark",
   "GlyphSlot",
+  "GrokMark",
   "ImageLightboxView",
   "Lettermark",
   "LocationFormView",
+  "MistralMark",
+  "QwenMark",
   "SplashErrorCard",
   "WaitingGlyph",
 ]);
+
+const PASCAL_COMPONENT_NAME = /^[A-Z][A-Za-z0-9]*[a-z]/;
+
+function isComponentVariableInit(init) {
+  return (
+    init?.type === "ArrowFunctionExpression" ||
+    init?.type === "FunctionExpression" ||
+    init?.type === "CallExpression"
+  );
+}
 
 function collectUiComponents(rootDir) {
   const uiDir = path.join(rootDir, "src/components/ui");
@@ -284,11 +299,7 @@ function collectUiComponents(rootDir) {
         localFunctions.set(stmt.id.name, stmt);
       } else if (stmt.type === "VariableDeclaration") {
         for (const decl of stmt.declarations ?? []) {
-          if (
-            decl.id?.type === "Identifier" &&
-            (decl.init?.type === "ArrowFunctionExpression" ||
-              decl.init?.type === "FunctionExpression")
-          ) {
+          if (decl.id?.type === "Identifier" && isComponentVariableInit(decl.init)) {
             localFunctions.set(decl.id.name, decl.init);
           }
         }
@@ -312,9 +323,8 @@ function collectUiComponents(rootDir) {
           for (const varDecl of decl.declarations ?? []) {
             if (
               varDecl.id?.type === "Identifier" &&
-              /^[A-Z]/.test(varDecl.id.name) &&
-              (varDecl.init?.type === "ArrowFunctionExpression" ||
-                varDecl.init?.type === "FunctionExpression")
+              PASCAL_COMPONENT_NAME.test(varDecl.id.name) &&
+              isComponentVariableInit(varDecl.init)
             ) {
               registerComponent(
                 components,
@@ -338,7 +348,7 @@ function collectUiComponents(rootDir) {
           const localName = spec.local?.name;
           const exportedName = spec.exported?.name ?? spec.exported?.value;
           const targetFn = localName ? localFunctions.get(localName) : null;
-          if (targetFn && exportedName && /^[A-Z]/.test(exportedName)) {
+          if (targetFn && exportedName && PASCAL_COMPONENT_NAME.test(exportedName)) {
             registerComponent(
               components,
               `${file}#${exportedName}`,
@@ -359,7 +369,7 @@ function collectUiComponents(rootDir) {
           }
         } else if (decl.type === "Identifier") {
           const targetFn = localFunctions.get(decl.name);
-          if (targetFn && /^[A-Z]/.test(decl.name)) {
+          if (targetFn && PASCAL_COMPONENT_NAME.test(decl.name)) {
             registerComponent(
               components,
               `${file}#default`,
@@ -988,7 +998,10 @@ if (isMain) {
     if (diff) printBaselineDiff(diff);
   }
 
-  if (failOnRegression && diff && diff.regressions.length > 0) {
+  const hasCatalogViolations =
+    report.primitiveCatalog.uncataloged.length > 0 ||
+    report.primitiveCatalog.staleAllowlist.length > 0;
+  if (hasCatalogViolations || (failOnRegression && diff && diff.regressions.length > 0)) {
     process.exit(1);
   }
 }
