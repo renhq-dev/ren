@@ -39,6 +39,7 @@
     "lint:css": "stylelint \"src/**/*.css\"",
     "lint:css-modules": "node scripts/check-css-modules.mjs",
     "lint:unused": "knip",
+    "static": "node scripts/run-parallel.mjs static",
     "verify": "node scripts/run-parallel.mjs verify",
     "test": "vitest run",
     "test:daemon": "node scripts/test-daemon.mjs",
