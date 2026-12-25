@@ -159,7 +159,11 @@ export function createTerminalOwnership(
     attach(next: TerminalSize, { foreground }: { foreground: boolean }) {
       size = next;
       claimedAt = null;
-      if (attached) return sendSize("update");
+      if (attached) {
+        sendSize("update");
+        sendPalette("update");
+        return;
+      }
       attached = true;
       if (!foreground) return;
       sendSize("claim");

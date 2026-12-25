@@ -149,7 +149,10 @@ describe("terminalProtocol", () => {
     expect(sent.filter((m) => (m as { type: string }).type === "resize")).toHaveLength(2);
     sent.length = 0;
     own.attach({ rows: 31, cols: 101 }, { foreground: true });
-    expect(sent.splice(0)).toEqual([{ type: "resize", rows: 31, cols: 101, intent: "update" }]);
+    expect(sent.splice(0)).toEqual([
+      { type: "resize", rows: 31, cols: 101, intent: "update" },
+      { type: "palette", defaultColors: ARCTIC_INK_TERMINAL_COLORS, intent: "update" },
+    ]);
 
     createTerminalOwnership(
       (m) => sent.push(m),
@@ -200,6 +203,12 @@ describe("terminalProtocol", () => {
     ]);
 
     dataset.surface = "amoled";
+    own.attach({ rows: 24, cols: 80 }, { foreground: true });
+    expect(sent.splice(0)).toEqual([
+      { type: "resize", rows: 24, cols: 80, intent: "update" },
+      { type: "palette", defaultColors: AMOLED_TERMINAL_COLORS, intent: "update" },
+    ]);
+
     own.focus();
     expect(sent.splice(0)).toEqual([
       { type: "resize", rows: 24, cols: 80, intent: "claim" },

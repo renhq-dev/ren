@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
@@ -11,6 +11,7 @@ import { stubFrames } from "../../test/domStubs";
 const fitMock = vi.fn();
 const layoutMock = vi.fn();
 const focusMock = vi.fn();
+const attachMock = vi.fn();
 const paletteMock = vi.fn();
 const observers: Array<{ callback: ResizeObserverCallback; el: Element }> = [];
 let keyHandler: ((e: KeyboardEvent) => boolean) | null = null;
@@ -56,7 +57,7 @@ vi.mock("../../lib/terminals/terminalRenderer", () => ({
 vi.mock("../../lib/terminals/terminalProtocol", () => ({
   attachTerminal: () => () => {},
   createTerminalOwnership: () => ({
-    attach() {},
+    attach: attachMock,
     input() {},
     focus() {},
     palette: paletteMock,
@@ -71,7 +72,7 @@ vi.mock("../../lib/terminals/terminalProtocol", () => ({
     createEffect(() => {
       const client = options.client();
       const screen = options.screen();
-      if (!client || !screen || !options.open()) return;
+      if (!client || !screen || !untrack(options.open)) return;
       onCleanup(options.attach(client, screen, () => {}));
     });
     return {
@@ -93,6 +94,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     fitMock.mockClear();
     layoutMock.mockClear();
     focusMock.mockClear();
+    attachMock.mockClear();
     paletteMock.mockClear();
     keyHandler = null;
     lastTextarea = null;
@@ -364,19 +366,19 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     expect(freshEnter.defaultPrevented).toBe(false);
   });
 
-  it("pushes live ownership.palette() on surface change while attached and unsubscribes on detach", async () => {
+  it("pushes live ownership.palette() while attached, unsubscribes on disconnect and cleanup, and reattaches on reconnect", async () => {
     const unbindSurface = bindSurface(document, { location: { search: "" } }, null);
     const { default: TerminalCanvas } = await (
       await import("./TerminalCanvas")
     ).loadTerminalCanvas();
-    const [open, setOpen] = createSignal(true);
     const fakeClient = {} as RenDaemonClient;
+    const [client, setClient] = createSignal<RenDaemonClient | null>(fakeClient);
 
     dispose = render(
       () => (
         <TerminalCanvas
-          open={open()}
-          client={fakeClient}
+          open
+          client={client()}
           terminalId="t1"
           label="dev"
           keybar={false}
@@ -386,13 +388,25 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
       host,
     );
 
+    expect(attachMock).toHaveBeenCalledTimes(1);
     expect(paletteMock).not.toHaveBeenCalled();
+
     setSurface("amoled", null);
     expect(paletteMock).toHaveBeenCalledTimes(1);
 
-    setOpen(false);
+    setClient(null);
     setSurface("slate", null);
     expect(paletteMock).toHaveBeenCalledTimes(1);
+
+    setClient(fakeClient);
+    expect(attachMock).toHaveBeenCalledTimes(2);
+    setSurface("amoled", null);
+    expect(paletteMock).toHaveBeenCalledTimes(2);
+
+    dispose();
+    dispose = null;
+    setSurface("slate", null);
+    expect(paletteMock).toHaveBeenCalledTimes(2);
 
     unbindSurface();
   });
