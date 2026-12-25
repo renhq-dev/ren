@@ -84,6 +84,7 @@ function mountComposer(
     thread?: RenAgent | null;
     threads?: RenAgent[];
     client?: RenDaemonClient;
+    optimistic?: ReturnType<typeof createOptimisticStore>;
     draft?: ComposerProps["newThread"];
     catalog?: ComposerProps["harnessCatalog"];
     creating?: boolean;
@@ -111,7 +112,7 @@ function mountComposer(
         unreadThreadIds={new Set()}
         workingThreadIds={new Set()}
         connState="connected"
-        optimistic={createOptimisticStore()}
+        optimistic={opts.optimistic ?? createOptimisticStore()}
         creating={opts.creating ?? false}
         newThread={opts.draft ?? null}
         harnessCatalog={opts.catalog ?? []}
@@ -1124,5 +1125,55 @@ describe("Composer", () => {
     frames.flush();
     expect(inputReads).toBe(1);
     expect(frames.pending()).toBe(0);
+  });
+
+  it("clears an untouched restored draft and error banner once the timeline confirms its messageId", async () => {
+    const optimistic = createOptimisticStore();
+    let capturedMessageId = "";
+    const sendAgentMessage = vi.fn((_id: string, _text: string, opts?: { messageId?: string }) => {
+      capturedMessageId = opts?.messageId ?? "";
+      return Promise.reject(new Error("Transport closed (code 1006)"));
+    });
+    const client = new Proxy(
+      { sendAgentMessage },
+      {
+        get(target, key) {
+          if (key in target) return target[key as keyof typeof target];
+          return idle();
+        },
+      },
+    ) as unknown as RenDaemonClient;
+    const thread = {
+      id: "t-reconcile",
+      provider: "claude",
+      model: "haiku",
+      status: "idle",
+      title: "Fitness",
+      cwd: "/repo",
+    } as unknown as RenAgent;
+
+    const container = mountComposer({
+      thread,
+      client,
+      optimistic,
+      catalog: [entry("claude", "Claude")],
+    });
+    const textarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
+    textarea.value = "2 kurumafu large";
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    container
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+
+    await vi.waitFor(() => expect(container.textContent).toContain("Transport closed (code 1006)"));
+    expect(textarea.value).toBe("2 kurumafu large");
+    expect(capturedMessageId).toBeTruthy();
+
+    optimistic.recordConfirmedIds("t-reconcile", [capturedMessageId]);
+    await vi.waitFor(() =>
+      expect(container.textContent).not.toContain("Transport closed (code 1006)"),
+    );
+    expect(textarea.value).toBe("");
+    optimistic.dispose();
   });
 });

@@ -49,6 +49,7 @@ import {
 import type { StageGate } from "../../lib/threads/stageSwitch";
 import { buildThreadNameMap, sameThreadNames } from "../../lib/threads/threads";
 import {
+  collectConfirmedMessageIds,
   findMatchedOptimisticIds,
   mergeOptimisticItems,
   type TimelineItem,
@@ -214,6 +215,10 @@ export function Timeline(props: TimelineProps) {
     if (!id || id !== session.activeThreadId()) return;
     const serverItems = items();
     props.optimistic?.confirmPromotedItems(id, serverItems);
+    const confirmed = collectConfirmedMessageIds(serverItems);
+    if (confirmed.length > 0) {
+      props.optimistic?.recordConfirmedIds(id, confirmed);
+    }
     const pending = props.optimistic?.messagesFor(id) ?? [];
     if (pending.length === 0) return;
     const matched = findMatchedOptimisticIds(serverItems, pending);

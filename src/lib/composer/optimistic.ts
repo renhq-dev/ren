@@ -79,6 +79,8 @@ export interface OptimisticStore {
   rejectSend(threadId: string, id: string): void;
   confirmMessages(threadId: string, ids: readonly string[]): void;
   confirmPromotedItems(threadId: string, items: readonly TimelineItem[]): void;
+  recordConfirmedIds(threadId: string, ids: readonly string[]): void;
+  confirmedIdsFor(threadId: string | null): ReadonlySet<string>;
   clearStarting(threadId: string): void;
   startQueue(options: {
     id: string;
@@ -151,6 +153,9 @@ export function createOptimisticStore(): OptimisticStore {
   const [queueByThread, setQueueByThread] = createSignal<Record<string, RenAgentQueueItem[]>>({});
   const [sendSeqByThread, setSendSeqByThread] = createSignal<Record<string, number>>({});
   const [sendingNowMaskByThread, setSendingNowMaskByThread] = createSignal<
+    Record<string, ReadonlySet<string>>
+  >({});
+  const [confirmedByThread, setConfirmedByThread] = createSignal<
     Record<string, ReadonlySet<string>>
   >({});
 
@@ -299,6 +304,24 @@ export function createOptimisticStore(): OptimisticStore {
     return { landed, replacedKeys };
   };
 
+  const recordConfirmedIds = (threadId: string, ids: readonly string[]) => {
+    if (ids.length === 0) return;
+    setConfirmedByThread((prev) => {
+      const existing = prev[threadId];
+      let hasNew = false;
+      for (const id of ids) {
+        if (!existing?.has(id)) {
+          hasNew = true;
+          break;
+        }
+      }
+      if (!hasNew) return prev;
+      const next = new Set(existing);
+      for (const id of ids) next.add(id);
+      return { ...prev, [threadId]: next };
+    });
+  };
+
   return {
     messagesFor(threadId) {
       if (!threadId) return [];
@@ -411,6 +434,11 @@ export function createOptimisticStore(): OptimisticStore {
       });
     },
     confirmPromotedItems: (threadId, items) => void landEchoes(threadId, items),
+    recordConfirmedIds,
+    confirmedIdsFor(threadId) {
+      if (!threadId) return EMPTY_MASK;
+      return confirmedByThread()[threadId] ?? EMPTY_MASK;
+    },
     clearStarting(threadId) {
       setMessagesByThread((prev) => {
         const list = prev[threadId];
@@ -462,6 +490,7 @@ export function createOptimisticStore(): OptimisticStore {
       removeQueueIds(threadId, new Set([id]));
     },
     confirmQueueIds(threadId, ids) {
+      recordConfirmedIds(threadId, ids);
       for (const id of ids) {
         observedQueueIds.delete(id);
         observedQueueIds.add(id);
@@ -484,6 +513,7 @@ export function createOptimisticStore(): OptimisticStore {
       timers.clear();
       sendNowEntries.clear();
       setSendingNowMaskByThread({});
+      setConfirmedByThread({});
       sentImagesById.clear();
     },
   };

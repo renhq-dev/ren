@@ -277,4 +277,34 @@ describe("composerDelivery contract", () => {
     await tx;
     expect(t.ops.onEngage).toHaveBeenCalledWith("a");
   });
+
+  it("tracks rejected messageId for reconciliation and always releases sendState on transport failure", async () => {
+    const t = setup();
+    const delivery = t.delivery.deliver(
+      t.request({ draft: { ...EMPTY_DRAFT, text: "2 kurumafu" } }),
+    );
+    const sentArgs = t.client.sendAgentMessage.mock.calls[0] as unknown as [
+      string,
+      string,
+      { messageId: string },
+    ];
+    const sentId = sentArgs[2].messageId;
+    expect(t.delivery.sendState("a")).toBe("ordinary");
+
+    t.sends[0].reject(new Error("Transport closed (code 1006)"));
+    await delivery;
+    expect(t.delivery.sendState("a")).toBe("idle");
+    expect(t.drafts.a).toMatchObject({
+      text: "2 kurumafu",
+      error: "Transport closed (code 1006)",
+      failedSend: null,
+      rejectedSend: { messageId: sentId, restoredIntoDraft: true },
+    });
+
+    const next = t.delivery.deliver(t.request({ draft: t.drafts.a }));
+    expect(t.drafts.a.rejectedSend).toBeNull();
+    t.sends[1].resolve({ messageId: "ok" });
+    await next;
+    expect(t.delivery.sendState("a")).toBe("idle");
+  });
 });

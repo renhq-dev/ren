@@ -6,6 +6,7 @@ import {
   EMPTY_DRAFT,
   joinDrafts,
   parseSavedDrafts,
+  reconcileConfirmedSend,
   restoreFailedSend,
   restoreRejectedSend,
   serializeDrafts,
@@ -150,6 +151,73 @@ describe("composerDrafts contract", () => {
         "boom",
       ),
     ).toMatchObject({ text: "", error: "boom", failedSend: sent });
+  });
+
+  it("reconciles confirmed messageIds without losing user edits or unrelated errors", () => {
+    const sent = {
+      text: "2 kurumafu large",
+      mentions: [],
+      images: [image("img-1")],
+      attachments: [report],
+      messageId: "m-1",
+    };
+
+    const restored = restoreRejectedSend(EMPTY_DRAFT, sent, "Transport closed (code 1006)");
+    expect(restored.rejectedSend).toEqual({ messageId: "m-1", restoredIntoDraft: true });
+    expect(reconcileConfirmedSend(restored, new Set(["other"]))).toBe(restored);
+    expect(reconcileConfirmedSend(restored, new Set(["m-1"]))).toMatchObject({
+      text: "",
+      mentions: [],
+      images: [],
+      attachments: [],
+      error: null,
+      failedSend: null,
+      rejectedSend: null,
+    });
+
+    const besideNewer = restoreRejectedSend(
+      { ...EMPTY_DRAFT, text: "next prompt" },
+      sent,
+      "Transport closed (code 1006)",
+    );
+    expect(reconcileConfirmedSend(besideNewer, new Set(["m-1"]))).toMatchObject({
+      text: "next prompt",
+      error: null,
+      failedSend: null,
+      rejectedSend: null,
+    });
+
+    const t = setup();
+    t.drafts.update("a", (cur) => restoreRejectedSend(cur, sent, "Transport closed (code 1006)"));
+    t.drafts.commitText("2 kurumafu large plus egg", []);
+    expect(t.drafts.reconcileConfirmed("a", new Set(["m-1"]))).toBe(false);
+    expect(t.drafts.snapshot("a")).toMatchObject({
+      text: "2 kurumafu large plus egg",
+      error: null,
+    });
+
+    t.drafts.update("a", () =>
+      restoreRejectedSend(EMPTY_DRAFT, sent, "Transport closed (code 1006)"),
+    );
+    t.drafts.dropAttachment(report);
+    expect(t.drafts.reconcileConfirmed("a", new Set(["m-1"]))).toBe(true);
+    expect(t.drafts.snapshot("a")).toMatchObject({
+      text: "2 kurumafu large",
+      attachments: [],
+      error: null,
+      rejectedSend: null,
+    });
+
+    t.drafts.update("a", () =>
+      restoreRejectedSend({ ...EMPTY_DRAFT, text: "typed" }, sent, "Transport closed (code 1006)"),
+    );
+    t.drafts.setError("a", "thread is not running");
+    expect(t.drafts.reconcileConfirmed("a", new Set(["m-1"]))).toBe(true);
+    expect(t.drafts.snapshot("a")).toMatchObject({
+      text: "typed",
+      error: "thread is not running",
+      failedSend: null,
+    });
   });
 
   it("isolates drafts, image reads, failed sends, and stop errors across thread switches", async () => {

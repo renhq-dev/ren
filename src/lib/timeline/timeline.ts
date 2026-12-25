@@ -1046,6 +1046,16 @@ export function findMatchedOptimisticIds(
     .map(({ id }) => id);
 }
 
+export function collectConfirmedMessageIds(serverItems: readonly TimelineItem[]): string[] {
+  const ids: string[] = [];
+  for (const item of serverItems) {
+    if (item.type !== "user_message") continue;
+    if (item.clientMessageId) ids.push(item.clientMessageId);
+    if (item.messageId && item.messageId !== item.clientMessageId) ids.push(item.messageId);
+  }
+  return ids;
+}
+
 const previewedItemCache = new WeakMap<TimelineItem, TimelineItem>();
 
 type ImagePreviews = (id: string) => readonly UserImageRef[] | undefined;

@@ -400,4 +400,19 @@ describe("send now", () => {
     push(note);
     expect(rows()).toEqual(["n1"]);
   });
+
+  it("tracks confirmed timeline and queue message ids per thread and clears them on dispose", () => {
+    const { optimistic } = setup();
+    expect(optimistic.confirmedIdsFor("t1").size).toBe(0);
+    optimistic.recordConfirmedIds("t1", ["m1", "m2"]);
+    const firstSet = optimistic.confirmedIdsFor("t1");
+    expect([...firstSet]).toEqual(["m1", "m2"]);
+    optimistic.recordConfirmedIds("t1", ["m1"]);
+    expect(optimistic.confirmedIdsFor("t1")).toBe(firstSet);
+    optimistic.confirmQueueIds("t1", ["q1"]);
+    expect(optimistic.confirmedIdsFor("t1").has("q1")).toBe(true);
+    expect(optimistic.confirmedIdsFor("t2").size).toBe(0);
+    optimistic.dispose();
+    expect(optimistic.confirmedIdsFor("t1").size).toBe(0);
+  });
 });

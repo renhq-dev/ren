@@ -45,6 +45,7 @@ import {
 } from "./sync/index.js";
 import * as ren from "./ren/requests.js";
 export type { PathInspection } from "./ren/requests.js";
+import { runWithSendReconnectRecovery } from "./ren/send-recovery.js";
 import { terminalList, type TerminalListObservation } from "./ren/terminal-list.js";
 export type { TerminalListObservation };
 import type { JsonValue } from "@ren/protocol/agent-types";
@@ -1524,6 +1525,7 @@ export class DaemonClientCore {
   private waiters: Set<Waiter<unknown>> = new Set();
   private checkoutStatusInFlight: Map<string, Promise<CheckoutStatusPayload>> = new Map();
   private connectionListeners: Set<(status: ConnectionState) => void> = new Set();
+  private reconnectDisabledListeners: Set<() => void> = new Set();
   private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
   private connectionAttempt: ConnectionAttempt | null = null;
   private pendingGenericTransportErrorTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -1871,6 +1873,7 @@ export class DaemonClientCore {
     this.rejectPendingSendQueue(new Error("Daemon client closed"));
     this.rejectPingProbe(new Error("Daemon client closed"));
     this.terminalStreams.clearSlots();
+    this.reconnectDisabledListeners.clear();
   }
 
   ensureConnected(options?: { verify?: boolean }): void {
@@ -4046,35 +4049,37 @@ export class DaemonClientCore {
       throw new Error("Update the ren host to send messages with a qualified agent address.");
     }
     const activeTurnBehavior = this.activeTurnBehaviorForHost(options);
-    const requestId = this.createRequestId();
     const messageId = options.messageId ?? crypto.randomUUID();
-    const message = this.codec.parseInbound({
-      type: "send_agent_message_request",
-      requestId,
-      agentId,
-      text,
-      sourceAgentId: options.sourceAgentId,
-      sourceAgentServerId: options.sourceAgentServerId,
-      sessionMode: options.sessionMode,
-      ...(messageId ? { messageId } : {}),
-      activeTurnBehavior,
-      images: options.images,
-      attachments: options.attachments,
-    });
-    const payload = await this.sendRequest({
-      requestId,
-      message,
-      timeout: SEND_AGENT_MESSAGE_TIMEOUT_MS,
-      options: { skipQueue: true },
-      select: (msg) => {
-        if (msg.type !== "send_agent_message_response") {
-          return null;
-        }
-        if (msg.payload.requestId !== requestId) {
-          return null;
-        }
-        return msg.payload;
-      },
+    const payload = await this.runIdempotentSend(SEND_AGENT_MESSAGE_TIMEOUT_MS, (timeout) => {
+      const requestId = this.createRequestId();
+      const message = this.codec.parseInbound({
+        type: "send_agent_message_request",
+        requestId,
+        agentId,
+        text,
+        sourceAgentId: options.sourceAgentId,
+        sourceAgentServerId: options.sourceAgentServerId,
+        sessionMode: options.sessionMode,
+        ...(messageId ? { messageId } : {}),
+        activeTurnBehavior,
+        images: options.images,
+        attachments: options.attachments,
+      });
+      return this.sendRequest({
+        requestId,
+        message,
+        timeout,
+        options: { skipQueue: true },
+        select: (msg) => {
+          if (msg.type !== "send_agent_message_response") {
+            return null;
+          }
+          if (msg.payload.requestId !== requestId) {
+            return null;
+          }
+          return msg.payload;
+        },
+      });
     });
     if (!payload.accepted) {
       throw new Error(payload.error ?? "sendAgentMessage rejected");
@@ -4096,41 +4101,47 @@ export class DaemonClientCore {
     }
     // An older host drops the field and switches right away, so require the queue.
     if (options.activeTurnBehavior === "queue") this.assertAgentMessageQueueSupported();
-    const requestId = this.createRequestId();
     const messageId = options.messageId ?? crypto.randomUUID();
-    const message = this.codec.parseInbound({
-      type: "agent.provider.switch.request",
-      requestId,
-      agentId,
-      provider: options.provider,
-      ...(options.model !== undefined ? { model: options.model } : {}),
-      ...(options.modeId !== undefined ? { modeId: options.modeId } : {}),
-      ...(options.thinkingOptionId !== undefined
-        ? { thinkingOptionId: options.thinkingOptionId }
-        : {}),
-      ...(options.providerOptions !== undefined
-        ? { providerOptions: options.providerOptions }
-        : {}),
-      text: options.text,
-      messageId,
-      images: options.images,
-      attachments: options.attachments,
-      ...(options.activeTurnBehavior ? { activeTurnBehavior: options.activeTurnBehavior } : {}),
-    });
-    const payload: AgentProviderSwitchResponseMessage["payload"] = await this.sendRequest({
-      requestId,
-      message,
-      options: { skipQueue: true },
-      select: (msg) => {
-        if (msg.type !== "agent.provider.switch.response") {
-          return null;
-        }
-        if (msg.payload.requestId !== requestId) {
-          return null;
-        }
-        return msg.payload;
+    const payload: AgentProviderSwitchResponseMessage["payload"] = await this.runIdempotentSend(
+      DEFAULT_SESSION_RPC_TIMEOUT_MS,
+      (timeout) => {
+        const requestId = this.createRequestId();
+        const message = this.codec.parseInbound({
+          type: "agent.provider.switch.request",
+          requestId,
+          agentId,
+          provider: options.provider,
+          ...(options.model !== undefined ? { model: options.model } : {}),
+          ...(options.modeId !== undefined ? { modeId: options.modeId } : {}),
+          ...(options.thinkingOptionId !== undefined
+            ? { thinkingOptionId: options.thinkingOptionId }
+            : {}),
+          ...(options.providerOptions !== undefined
+            ? { providerOptions: options.providerOptions }
+            : {}),
+          text: options.text,
+          messageId,
+          images: options.images,
+          attachments: options.attachments,
+          ...(options.activeTurnBehavior ? { activeTurnBehavior: options.activeTurnBehavior } : {}),
+        });
+        return this.sendRequest({
+          requestId,
+          message,
+          timeout,
+          options: { skipQueue: true },
+          select: (msg) => {
+            if (msg.type !== "agent.provider.switch.response") {
+              return null;
+            }
+            if (msg.payload.requestId !== requestId) {
+              return null;
+            }
+            return msg.payload;
+          },
+        });
       },
-    });
+    );
     if (!payload.accepted) {
       throw new AgentProviderSwitchError(
         payload.error ?? "switchAgentProvider rejected",
@@ -4141,6 +4152,34 @@ export class DaemonClientCore {
       ...(payload.agent ? { agent: payload.agent } : {}),
       ...(payload.deliveryStatus ? { deliveryStatus: payload.deliveryStatus } : {}),
     };
+  }
+
+  private runIdempotentSend<T>(
+    totalTimeoutMs: number,
+    attempt: (timeoutMs: number) => Promise<T>,
+  ): Promise<T> {
+    return runWithSendReconnectRecovery(
+      {
+        totalTimeoutMs,
+        getStatus: () => this.connectionState.status,
+        canReconnect: () =>
+          this.connectionState.status !== "disposed" &&
+          this.connectionState.status !== "idle" &&
+          this.shouldReconnect &&
+          this.config.reconnect?.enabled !== false &&
+          !this.helloRejectionValue,
+        getTerminalError: () =>
+          this.helloRejectionValue ? createHelloRejectedError(this.helloRejectionValue) : null,
+        subscribeStatus: (listener) => this.subscribeConnectionStatus(listener),
+        subscribeReconnectDisabled: (listener) => {
+          this.reconnectDisabledListeners.add(listener);
+          return () => {
+            this.reconnectDisabledListeners.delete(listener);
+          };
+        },
+      },
+      attempt,
+    );
   }
 
   /** The behavior to put on the wire for this host. */
@@ -6639,9 +6678,16 @@ export class DaemonClientCore {
 
   setReconnectEnabled(enabled: boolean): void {
     this.config = { ...this.config, reconnect: { ...this.config.reconnect, enabled } };
-    if (!enabled && this.reconnectTimeout) {
-      clearTimeout(this.reconnectTimeout);
-      this.reconnectTimeout = null;
+    if (!enabled) {
+      if (this.reconnectTimeout) {
+        clearTimeout(this.reconnectTimeout);
+        this.reconnectTimeout = null;
+      }
+      for (const listener of this.reconnectDisabledListeners) {
+        try {
+          listener();
+        } catch {}
+      }
     }
   }
 

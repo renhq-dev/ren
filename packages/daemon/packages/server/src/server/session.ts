@@ -8375,8 +8375,15 @@ export class Session {
         ...(clientUploadedImages.length > 0 ? { uploadedImages: clientUploadedImages } : {}),
       };
       if (msg.activeTurnBehavior === "queue") {
-        await this.queueProviderSwitch(agentId, msg, providerSwitch, request, attachments);
+        const queued = await this.queueProviderSwitch(
+          agentId,
+          msg,
+          providerSwitch,
+          request,
+          attachments,
+        );
         await this.agentQueue.flush({ agentId });
+        if (this.delivery.requestSignal.aborted) return;
         const queuedAgent = await this.getAgentPayloadById(agentId);
         this.emitForSource(
           {
@@ -8385,8 +8392,12 @@ export class Session {
               requestId: msg.requestId,
               agentId,
               accepted: true,
-              deliveryStatus: "queued",
-              messageId: msg.messageId,
+              ...(queued
+                ? {
+                    deliveryStatus: "queued" as const,
+                    messageId: msg.messageId,
+                  }
+                : {}),
               ...(queuedAgent ? { agent: queuedAgent } : {}),
               error: null,
             },
@@ -8439,12 +8450,7 @@ export class Session {
         }
         if (switched.disposition === "turn_started") {
           try {
-            await waitForAgentRunStartWithTimeout(
-              this.agentManager,
-              agentId,
-              switched.started,
-              this.delivery.requestSignal,
-            );
+            await waitForAgentRunStartWithTimeout(this.agentManager, agentId, switched.started);
           } catch (startError) {
             const liveAgent = this.agentManager.getAgent(agentId) ?? switched.agent;
             throw new AgentProviderSwitchStartError(liveAgent, startError);
@@ -8453,6 +8459,7 @@ export class Session {
       };
 
       await this.messageReceipts.send({ agentId, messageId: msg.messageId, request, send });
+      if (this.delivery.requestSignal.aborted) return;
 
       const agentPayload = await this.getAgentPayloadById(agentId);
       this.emitForSource(
@@ -8521,12 +8528,14 @@ export class Session {
     providerSwitch: QueuedProviderSwitch,
     request: Record<string, unknown>,
     attachments: AgentAttachment[],
-  ): Promise<void> {
+  ): Promise<boolean> {
+    let admitted = false;
     await this.messageReceipts.accept({
       agentId,
       messageId: msg.messageId,
       request,
       admit: async () => {
+        admitted = true;
         await this.prepareAgentMessage(agentId, msg.text);
         const receipt = await this.agentMessages.enqueue({
           recipientId: agentId,
@@ -8544,6 +8553,7 @@ export class Session {
         });
       },
     });
+    return admitted;
   }
 
   private async handleSendAgentMessageRequest(
@@ -8663,7 +8673,7 @@ export class Session {
             this.agentManager,
             agentId,
             result.started,
-            this.delivery.requestSignal,
+            msg.messageId ? undefined : this.delivery.requestSignal,
           );
         }
       };
@@ -8683,6 +8693,8 @@ export class Session {
       } else {
         await send(async () => {});
       }
+
+      if (this.delivery.requestSignal.aborted) return;
 
       this.emit({
         type: "send_agent_message_response",

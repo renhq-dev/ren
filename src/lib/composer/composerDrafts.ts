@@ -36,10 +36,17 @@ export interface DraftContent {
 interface FailedSendSnapshot extends DraftContent {
   images: ImageAttachment[];
   attachments: QueueAttachment[];
+  messageId?: string;
+}
+
+interface RejectedSendReceipt {
+  messageId: string;
+  restoredIntoDraft: boolean;
 }
 
 export interface ThreadDraft extends FileDraft, DraftContent {
   failedSend: FailedSendSnapshot | null;
+  rejectedSend?: RejectedSendReceipt | null;
 }
 
 export interface NewThreadDraftSource extends FileDraft {
@@ -72,6 +79,7 @@ export const EMPTY_DRAFT: ThreadDraft = {
   uploads: [],
   error: null,
   failedSend: null,
+  rejectedSend: null,
 };
 
 function shiftMentions(
@@ -130,6 +138,7 @@ export function restoreFailedSend(cur: ThreadDraft): ThreadDraft {
     attachments: mergeQueueAttachments(failed.attachments, cur.attachments),
     error: null,
     failedSend: null,
+    rejectedSend: null,
   };
 }
 
@@ -143,10 +152,56 @@ export function restoreRejectedSend(
     cur.images.length === 0 &&
     cur.attachments.length === 0 &&
     !hasPendingUploads(cur);
+  const rejectedSend = sent.messageId
+    ? { messageId: sent.messageId, restoredIntoDraft: draftIsEmpty }
+    : null;
   if (draftIsEmpty) {
-    return { ...sent, uploads: [], error, failedSend: null };
+    return {
+      text: sent.text,
+      mentions: sent.mentions,
+      images: sent.images,
+      attachments: sent.attachments,
+      uploads: [],
+      error,
+      failedSend: null,
+      rejectedSend,
+    };
   }
-  return { ...cur, error, failedSend: sent };
+  return { ...cur, error, failedSend: sent, rejectedSend };
+}
+
+export function reconcileConfirmedSend(
+  cur: ThreadDraft,
+  confirmedIds: ReadonlySet<string>,
+): ThreadDraft {
+  if (confirmedIds.size === 0) return cur;
+  const rejectedMatch =
+    cur.rejectedSend !== null &&
+    cur.rejectedSend !== undefined &&
+    confirmedIds.has(cur.rejectedSend.messageId);
+  const failedMatch =
+    cur.failedSend?.messageId !== undefined && confirmedIds.has(cur.failedSend.messageId);
+  if (!rejectedMatch && !failedMatch) return cur;
+
+  if (rejectedMatch && cur.rejectedSend!.restoredIntoDraft) {
+    return {
+      ...cur,
+      text: "",
+      mentions: [],
+      images: [],
+      attachments: [],
+      error: null,
+      failedSend: failedMatch ? null : cur.failedSend,
+      rejectedSend: null,
+    };
+  }
+
+  return {
+    ...cur,
+    error: rejectedMatch ? null : cur.error,
+    failedSend: failedMatch ? null : cur.failedSend,
+    rejectedSend: rejectedMatch ? null : cur.rejectedSend,
+  };
 }
 
 export interface SentMessage {
@@ -170,6 +225,7 @@ export function mergeSentMessage(
       mentions: merged.mentions,
       attachments: mergeQueueAttachments(cur.attachments, message.attachments ?? []),
       error: null,
+      rejectedSend: null,
     },
     selectFrom: appended ? merged.text.length - incoming.length : null,
   };
@@ -307,12 +363,29 @@ export function createComposerDrafts(input: {
       content: read,
       files: read,
       failedSend: () => read().failedSend,
-      commit: (text, mentions) => patch(() => ({ text, mentions, error: null })),
-      setError: (error) => patch(() => ({ error })),
-      dismissError: () => patch(() => ({ failedSend: null, error: null })),
+      commit: (text, mentions) =>
+        patch(() => ({ text, mentions, error: null, rejectedSend: null })),
+      setError: (error) => patch(() => ({ error, rejectedSend: null })),
+      dismissError: () => patch(() => ({ failedSend: null, error: null, rejectedSend: null })),
       fileTarget: () =>
         id && !input.creating()
-          ? { update: patch, isPending: (uploadId) => isUploadPending(snapshot(id), uploadId) }
+          ? {
+              update: (updater) =>
+                patch((cur) => {
+                  const next = updater(cur);
+                  if (cur.rejectedSend?.restoredIntoDraft) {
+                    return {
+                      ...next,
+                      rejectedSend: {
+                        messageId: cur.rejectedSend.messageId,
+                        restoredIntoDraft: false,
+                      },
+                    };
+                  }
+                  return next;
+                }),
+              isPending: (uploadId) => isUploadPending(snapshot(id), uploadId),
+            }
           : null,
     };
   };
@@ -343,7 +416,15 @@ export function createComposerDrafts(input: {
     text().trim().length > 0 || images().length > 0 || attachments().length > 0 || uploading();
 
   const setError = (id: string, message: string | null) => {
-    update(id, (cur) => ({ ...cur, error: message }));
+    update(id, (cur) => ({ ...cur, error: message, rejectedSend: null }));
+  };
+
+  const reconcileConfirmed = (id: string, confirmedIds: ReadonlySet<string>): boolean => {
+    const cur = snapshot(id);
+    const next = reconcileConfirmedSend(cur, confirmedIds);
+    if (next === cur) return false;
+    update(id, (latest) => reconcileConfirmedSend(latest, confirmedIds));
+    return true;
   };
 
   const [stoppingIds, setStoppingIds] = createSignal<ReadonlySet<string>>(new Set());
@@ -477,5 +558,6 @@ export function createComposerDrafts(input: {
     restoreFailed,
     dismissError,
     restoreMessage,
+    reconcileConfirmed,
   };
 }

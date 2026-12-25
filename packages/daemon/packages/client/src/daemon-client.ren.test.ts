@@ -1,5 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { DaemonClient, type DaemonTransport } from "./daemon-client.js";
+import {
+  AgentProviderSwitchError,
+  DaemonClient,
+  DaemonConnectionError,
+  DaemonRpcError,
+  type DaemonTransport,
+} from "./daemon-client.js";
 
 const clients: DaemonClient[] = [];
 
@@ -151,4 +157,285 @@ it("inspectPath returns the inspection and throws when the host could not look",
   const denied = client.inspectPath("/srv/app");
   answer(1, "EACCES: permission denied");
   await expect(denied).rejects.toThrow("EACCES: permission denied");
+});
+
+function createReconnectableClient(reconnect: {
+  enabled: boolean;
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+}) {
+  const attempts: Array<{
+    sent: Record<string, unknown>[];
+    triggerOpen: (features?: Record<string, boolean>) => void;
+    triggerMessage: (message: unknown) => void;
+    triggerClose: (event?: { code?: number; reason?: string }) => void;
+  }> = [];
+
+  const client = new DaemonClient({
+    url: "ws://test",
+    clientId: "ren_reconnect_test",
+    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    reconnect,
+    transportFactory: () => {
+      const sent: Record<string, unknown>[] = [];
+      let receive: (data: unknown, binary: boolean) => void | Promise<void> = () => {};
+      let opened = () => {};
+      let closed: (event: { code?: number; reason?: string }) => void = () => {};
+      const triggerMessage = (message: unknown) => {
+        void receive(JSON.stringify({ type: "session", message }), false);
+      };
+      const triggerOpen = (
+        features: Record<string, boolean> = {
+          ownedSubscriptions: true,
+          providerSwitching: true,
+        },
+      ) => {
+        opened();
+        triggerMessage({
+          type: "status",
+          payload: {
+            status: "server_info",
+            serverId: "srv_test",
+            hostname: null,
+            version: null,
+            features,
+          },
+        });
+      };
+      const triggerClose = (event: { code?: number; reason?: string } = { code: 1006 }) => {
+        closed(event);
+      };
+      attempts.push({ sent, triggerOpen, triggerMessage, triggerClose });
+      const transport: DaemonTransport = {
+        send: (data) => {
+          const raw = typeof data === "string" ? data : new TextDecoder().decode(data);
+          const frame = JSON.parse(raw);
+          if (frame.type === "session") sent.push(frame.message);
+        },
+        close: () => {},
+        onMessage: (handler) => {
+          receive = handler;
+          return () => {};
+        },
+        onOpen: (handler) => {
+          opened = handler;
+          return () => {};
+        },
+        onClose: (handler) => {
+          closed = handler;
+          return () => {};
+        },
+        onError: () => () => {},
+      };
+      return transport;
+    },
+  });
+  clients.push(client);
+  return { client, attempts };
+}
+
+it("retries sendAgentMessage with the same messageId after a transient code 1006 disconnect", async () => {
+  vi.useFakeTimers();
+  try {
+    const { client, attempts } = createReconnectableClient({
+      enabled: true,
+      baseDelayMs: 50,
+      maxDelayMs: 100,
+    });
+    const connecting = client.connect();
+    attempts[0].triggerOpen();
+    await connecting;
+
+    const send = client.sendAgentMessage("agent-1", "2 kurumafu large", {
+      messageId: "msg-1006",
+      activeTurnBehavior: "steer",
+    });
+    const first = attempts[0].sent[0];
+    expect(first).toMatchObject({
+      type: "send_agent_message_request",
+      agentId: "agent-1",
+      text: "2 kurumafu large",
+      messageId: "msg-1006",
+      activeTurnBehavior: "steer",
+    });
+
+    attempts[0].triggerClose({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(attempts).toHaveLength(2);
+    attempts[1].triggerOpen();
+    await vi.waitFor(() => expect(attempts[1].sent).toHaveLength(1));
+
+    const retry = attempts[1].sent[0];
+    expect(retry).toMatchObject({
+      type: "send_agent_message_request",
+      agentId: "agent-1",
+      text: "2 kurumafu large",
+      messageId: "msg-1006",
+      activeTurnBehavior: "steer",
+    });
+    expect(retry.requestId).not.toBe(first.requestId);
+
+    attempts[1].triggerMessage({
+      type: "send_agent_message_response",
+      payload: {
+        requestId: retry.requestId,
+        agentId: "agent-1",
+        accepted: true,
+        error: null,
+      },
+    });
+    await expect(send).resolves.toEqual({});
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("retries switchAgentProvider on code 1006 and does not retry AgentProviderSwitchError", async () => {
+  vi.useFakeTimers();
+  try {
+    const { client, attempts } = createReconnectableClient({
+      enabled: true,
+      baseDelayMs: 50,
+      maxDelayMs: 100,
+    });
+    const connecting = client.connect();
+    attempts[0].triggerOpen();
+    await connecting;
+
+    const sw = client.switchAgentProvider("agent-1", {
+      provider: "codex",
+      model: "gpt-5.4",
+      text: "continue",
+      messageId: "sw-1006",
+    });
+    const first = attempts[0].sent[0];
+    attempts[0].triggerClose({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(50);
+    attempts[1].triggerOpen();
+    await vi.waitFor(() => expect(attempts[1].sent).toHaveLength(1));
+
+    const retry = attempts[1].sent[0];
+    expect(retry).toMatchObject({
+      type: "agent.provider.switch.request",
+      messageId: "sw-1006",
+      provider: "codex",
+    });
+    expect(retry.requestId).not.toBe(first.requestId);
+    attempts[1].triggerMessage({
+      type: "agent.provider.switch.response",
+      payload: { requestId: retry.requestId, agentId: "agent-1", accepted: true, error: null },
+    });
+    await expect(sw).resolves.toEqual({});
+
+    const rejected = client.switchAgentProvider("agent-1", {
+      provider: "codex",
+      text: "fail",
+      messageId: "sw-reject",
+    });
+    const rejectReq = attempts[1].sent[1];
+    attempts[1].triggerMessage({
+      type: "agent.provider.switch.response",
+      payload: {
+        requestId: rejectReq.requestId,
+        agentId: "agent-1",
+        accepted: false,
+        error: "provider rejected",
+      },
+    });
+    await expect(rejected).rejects.toBeInstanceOf(AgentProviderSwitchError);
+    expect(attempts[1].sent).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("rejects sendAgentMessage cleanly when reconnect is disabled, timed out, closed, or server rejects", async () => {
+  vi.useFakeTimers();
+  try {
+    const disabled = createReconnectableClient({ enabled: false });
+    const c1 = disabled.client.connect();
+    disabled.attempts[0].triggerOpen();
+    await c1;
+    const sendDisabled = disabled.client.sendAgentMessage("agent-1", "hi", { messageId: "m-off" });
+    disabled.attempts[0].triggerClose({ code: 1006 });
+    await expect(sendDisabled).rejects.toMatchObject({
+      code: "DAEMON_CONNECTION_LOST",
+      message: "Transport closed (code 1006)",
+    });
+
+    const timedOut = createReconnectableClient({
+      enabled: true,
+      baseDelayMs: 60_000,
+      maxDelayMs: 60_000,
+    });
+    const c2 = timedOut.client.connect();
+    timedOut.attempts[0].triggerOpen();
+    await c2;
+    const sendTimeout = timedOut.client
+      .sendAgentMessage("agent-1", "hi", { messageId: "m-timeout" })
+      .catch((err: unknown) => err);
+    timedOut.attempts[0].triggerClose({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(15_000);
+    const timeoutErr = await sendTimeout;
+    expect(timeoutErr).toBeInstanceOf(DaemonConnectionError);
+    expect(timeoutErr).toMatchObject({
+      code: "DAEMON_CONNECTION_LOST",
+      message: "Transport closed (code 1006)",
+    });
+
+    const closedMidWait = createReconnectableClient({
+      enabled: true,
+      baseDelayMs: 60_000,
+      maxDelayMs: 60_000,
+    });
+    const c3 = closedMidWait.client.connect();
+    closedMidWait.attempts[0].triggerOpen();
+    await c3;
+    const sendClosed = closedMidWait.client
+      .sendAgentMessage("agent-1", "hi", { messageId: "m-close" })
+      .catch((err: unknown) => err);
+    closedMidWait.attempts[0].triggerClose({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(1);
+    await closedMidWait.client.close();
+    expect(await sendClosed).toMatchObject({ message: "Daemon client closed" });
+
+    const disabledMidWait = createReconnectableClient({
+      enabled: true,
+      baseDelayMs: 60_000,
+      maxDelayMs: 60_000,
+    });
+    const c3b = disabledMidWait.client.connect();
+    disabledMidWait.attempts[0].triggerOpen();
+    await c3b;
+    const sendDisabledMidWait = disabledMidWait.client
+      .sendAgentMessage("agent-1", "hi", { messageId: "m-disable-mid" })
+      .catch((err: unknown) => err);
+    disabledMidWait.attempts[0].triggerClose({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(1);
+    disabledMidWait.client.setReconnectEnabled(false);
+    expect(await sendDisabledMidWait).toMatchObject({
+      code: "DAEMON_CONNECTION_LOST",
+      message: "Transport closed (code 1006)",
+    });
+
+    const rpcFail = createReconnectableClient({ enabled: true, baseDelayMs: 50, maxDelayMs: 100 });
+    const c4 = rpcFail.client.connect();
+    rpcFail.attempts[0].triggerOpen();
+    await c4;
+    const sendRpcErr = rpcFail.client.sendAgentMessage("agent-1", "hi", { messageId: "m-rpc" });
+    const req = rpcFail.attempts[0].sent[0];
+    rpcFail.attempts[0].triggerMessage({
+      type: "rpc_error",
+      payload: {
+        requestId: req.requestId,
+        requestType: "send_agent_message_request",
+        error: "conflict",
+        code: "conflict",
+      },
+    });
+    await expect(sendRpcErr).rejects.toBeInstanceOf(DaemonRpcError);
+    expect(rpcFail.attempts[0].sent).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });

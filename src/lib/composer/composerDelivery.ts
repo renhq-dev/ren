@@ -106,6 +106,7 @@ export function createComposerDelivery(ops: DeliveryOps) {
       images: [],
       attachments: [],
       error: null,
+      rejectedSend: null,
     }));
 
     const uploadedPreviewImages = imagePreviewRefs(attached);
@@ -216,6 +217,7 @@ export function createComposerDelivery(ops: DeliveryOps) {
         mentions: shown.mentions,
         images: attached,
         attachments: attachedFiles,
+        messageId,
       };
       const msg = errorText(err, { fallback: "Couldn't send message." });
       ops.updateDraft(targetId, (cur) => restoreRejectedSend(cur, sent, msg));

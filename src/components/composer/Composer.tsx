@@ -202,6 +202,20 @@ export function Composer(props: ComposerProps) {
     creating: isCreating,
   });
 
+  createEffect(() => {
+    const id = threadId();
+    if (!id) return;
+    const cur = drafts.snapshot(id);
+    if (!cur.rejectedSend && !cur.failedSend?.messageId) return;
+    const confirmed = props.optimistic.confirmedIdsFor(id);
+    if (confirmed.size === 0) return;
+    const clearedDraft =
+      cur.rejectedSend?.restoredIntoDraft && confirmed.has(cur.rejectedSend.messageId);
+    if (untrack(() => drafts.reconcileConfirmed(id, confirmed)) && clearedDraft) {
+      requestAnimationFrame(() => field?.resize());
+    }
+  });
+
   const createBusy = createMemo(() => isCreatePending() && drafts.hasContent());
   const createSlow = createDelayedPending(createBusy);
 
