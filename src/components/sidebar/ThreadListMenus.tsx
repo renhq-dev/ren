@@ -69,6 +69,9 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
   let threadMenuEscape: (() => boolean) | null = null;
   let peekingThread = false;
 
+  const openMenu = createMemo(() => props.openMenu);
+  const sidebarFolders = createMemo(() => props.sidebarState.folders);
+  const sortMode = createMemo(() => props.sidebarState.sortMode);
   const moveInFolderMenu = createRovingFocus({ items: MENU_ITEMS });
   const getListEl = createMemo(() => props.getListEl);
   const onCloseMenuProp = createMemo(() => props.onCloseMenu);
@@ -86,7 +89,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
 
   createEffect(
     on(
-      () => props.openMenu,
+      openMenu,
       () => {
         folderBlink.clear();
       },
@@ -94,22 +97,22 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
     ),
   );
 
-  const menuFocus = createMemo(() => (props.openMenu?.byKeyboard ? MENU_ITEM_FIRST : undefined));
+  const menuFocus = createMemo(() => (openMenu()?.byKeyboard ? MENU_ITEM_FIRST : undefined));
   const menuMotion = createMemo<"none" | undefined>((prev) => {
-    const cur = props.openMenu;
+    const cur = openMenu();
     return cur ? (cur.byKeyboard ? "none" : undefined) : prev;
   });
 
   const threadMenu = createMemo(() => {
-    const menu = props.openMenu;
+    const menu = openMenu();
     const node = menu?.kind === "agent" ? props.nodeById.get(menu.threadId) : undefined;
     return menu && node ? { menu, thread: node.thread } : null;
   });
 
   const folderMenu = createMemo<SidebarFolder | undefined>((prev) => {
-    const menu = props.openMenu;
+    const menu = openMenu();
     if (menu?.kind !== "folder") return undefined;
-    const found = props.sidebarState.folders.find((f) => f.id === menu.folderId);
+    const found = sidebarFolders().find((f) => f.id === menu.folderId);
     if (found) return found;
     return folderBlink.isBlinking() && prev?.id === menu.folderId ? prev : undefined;
   });
@@ -122,23 +125,23 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
   const folderPosition = createMemo(() => {
     const current = folderMenu();
     if (!current) return { index: -1, count: 0 };
-    const folders = props.sidebarState.folders;
+    const folders = sidebarFolders();
     return { index: folders.findIndex((f) => f.id === current.id), count: folders.length };
   });
 
   const sortMenu = createMemo(() => {
-    const menu = props.openMenu;
+    const menu = openMenu();
     return menu?.kind === "sort" ? menu : null;
   });
 
   createEffect(() => {
-    if (props.openMenu && (!props.visible || !(threadMenu() || folderMenu() || sortMenu()))) {
+    if (openMenu() && (!props.visible || !(threadMenu() || folderMenu() || sortMenu()))) {
       onCloseMenuProp()();
     }
   });
 
   const closeSortMenu = () => {
-    const trigger = props.openMenu?.anchor.element;
+    const trigger = openMenu()?.anchor.element;
     onCloseMenuProp()();
     trigger?.focus({ preventScroll: true });
   };
@@ -161,7 +164,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
   const moveFolder = (folder: SidebarFolder, delta: -1 | 1) => {
     const reorder = onReorderFolder();
     if (folderBlink.isBlinking() || !reorder) return;
-    const folders = props.sidebarState.folders;
+    const folders = sidebarFolders();
     const fromIndex = folders.findIndex((f) => f.id === folder.id);
     const toIndex = fromIndex + delta;
     if (fromIndex < 0 || toIndex < 0 || toIndex >= folders.length) return;
@@ -208,11 +211,11 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
     <>
       <Popover
         when={threadMenu()}
-        anchor={() => props.openMenu?.anchor}
+        anchor={() => openMenu()?.anchor}
         place={placeMenu}
         portal
         motion={menuMotion()}
-        byKeyboard={Boolean(props.openMenu?.byKeyboard)}
+        byKeyboard={Boolean(openMenu()?.byKeyboard)}
         instantOpen
         initialFocus={menuFocus()}
         onClose={(reason) => {
@@ -257,7 +260,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                     : undefined
                 }
                 onClose={() => {
-                  if (props.openMenu === menu) onCloseMenuProp()();
+                  if (openMenu() === menu) onCloseMenuProp()();
                 }}
                 onRegisterEscape={(step) => {
                   threadMenuEscape = step;
@@ -270,11 +273,11 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
 
       <Popover
         when={folderMenu()}
-        anchor={() => props.openMenu?.anchor}
+        anchor={() => openMenu()?.anchor}
         place={placeMenu}
         portal
         motion={menuMotion()}
-        byKeyboard={Boolean(props.openMenu?.byKeyboard)}
+        byKeyboard={Boolean(openMenu()?.byKeyboard)}
         instantOpen
         initialFocus={menuFocus()}
         onClose={closeMenu}
@@ -410,11 +413,11 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
 
       <Popover
         when={sortMenu()}
-        anchor={() => props.openMenu?.anchor}
+        anchor={() => openMenu()?.anchor}
         place={placeMenu}
         portal
         motion={menuMotion()}
-        byKeyboard={Boolean(props.openMenu?.byKeyboard)}
+        byKeyboard={Boolean(openMenu()?.byKeyboard)}
         instantOpen
         onClose={() => onCloseMenuProp()()}
         class={`${styles.menu} ${styles.menuSort}`}
@@ -423,11 +426,11 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
       >
         {() => (
           <SortPicker
-            value={props.sidebarState.sortMode}
-            byKeyboard={Boolean(props.openMenu?.byKeyboard)}
+            value={sortMode()}
+            byKeyboard={Boolean(openMenu()?.byKeyboard)}
             onSelect={(mode) => {
               closeSortMenu();
-              if (mode !== props.sidebarState.sortMode) onSortChange()(mode);
+              if (mode !== sortMode()) onSortChange()(mode);
             }}
           />
         )}
