@@ -238,6 +238,14 @@
     .row[data-selected-blink="true"],
     .rowDanger[data-selected-blink="true"] {
       forced-color-adjust: none;
+      --row-muted: HighlightText;
+      --surface-muted-ink: HighlightText;
+      --text-primary: HighlightText;
+      --text-secondary: HighlightText;
+      --text-muted: HighlightText;
+      --text-muted-raised: HighlightText;
+      --forced-indicator-fg: HighlightText;
+      --forced-indicator-bg: Highlight;
       background: Highlight;
       color: HighlightText;
     }
@@ -253,10 +261,20 @@
     }
 
     .row:is(:disabled, [aria-disabled="true"]) {
+      --row-muted: GrayText;
+      --surface-muted-ink: GrayText;
       color: GrayText;
     }
 
     .row.rowActive:is(:disabled, [aria-disabled="true"]) {
+      --row-muted: GrayText;
+      --surface-muted-ink: GrayText;
+      --text-primary: GrayText;
+      --text-secondary: GrayText;
+      --text-muted: GrayText;
+      --text-muted-raised: GrayText;
+      --forced-indicator-fg: GrayText;
+      --forced-indicator-bg: Canvas;
       background: Canvas;
       color: GrayText;
     }
@@ -273,6 +291,14 @@
 
   @media (forced-colors: active) and (any-hover: hover) {
     .row.rowActive:hover:where(:not(:disabled, [aria-disabled="true"])) {
+      --row-muted: HighlightText;
+      --surface-muted-ink: HighlightText;
+      --text-primary: HighlightText;
+      --text-secondary: HighlightText;
+      --text-muted: HighlightText;
+      --text-muted-raised: HighlightText;
+      --forced-indicator-fg: HighlightText;
+      --forced-indicator-bg: Highlight;
       background: Highlight;
       color: HighlightText;
     }

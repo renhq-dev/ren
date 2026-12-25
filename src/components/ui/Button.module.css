@@ -368,6 +368,8 @@
     .primary:active:not(:disabled, [aria-disabled="true"]),
     .primary.toneDanger:active:not(:disabled, [aria-disabled="true"]) {
       forced-color-adjust: none;
+      --forced-indicator-fg: HighlightText;
+      --forced-indicator-bg: Highlight;
       background: Highlight;
       border: 1px solid Highlight;
       color: HighlightText;
@@ -396,6 +398,8 @@
 
     .primary:is(:disabled, [aria-disabled="true"]):not(.covered, [aria-busy="true"]),
     .primary.toneDanger:is(:disabled, [aria-disabled="true"]):not(.covered, [aria-busy="true"]) {
+      --forced-indicator-fg: GrayText;
+      --forced-indicator-bg: Canvas;
       background: Canvas;
       border-color: GrayText;
       color: GrayText;

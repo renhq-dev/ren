@@ -373,6 +373,12 @@
       forced-color-adjust: none;
       --row-muted: HighlightText;
       --surface-muted-ink: HighlightText;
+      --text-primary: HighlightText;
+      --text-secondary: HighlightText;
+      --text-muted: HighlightText;
+      --text-muted-raised: HighlightText;
+      --forced-indicator-fg: HighlightText;
+      --forced-indicator-bg: Highlight;
       background: Highlight;
       color: HighlightText;
     }
@@ -388,6 +394,12 @@
     .railRowActive:hover {
       --row-muted: HighlightText;
       --surface-muted-ink: HighlightText;
+      --text-primary: HighlightText;
+      --text-secondary: HighlightText;
+      --text-muted: HighlightText;
+      --text-muted-raised: HighlightText;
+      --forced-indicator-fg: HighlightText;
+      --forced-indicator-bg: Highlight;
       background: Highlight;
       color: HighlightText;
     }

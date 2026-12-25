@@ -53,25 +53,25 @@
   @media (forced-colors: active) {
     .dot {
       forced-color-adjust: none;
-      background: CanvasText;
-      border: 1px solid CanvasText;
+      background: var(--forced-indicator-fg, CanvasText);
+      border: 1px solid var(--forced-indicator-fg, CanvasText);
     }
 
     .neutral {
-      background: Canvas;
-      border: 1.5px solid CanvasText;
+      background: var(--forced-indicator-bg, Canvas);
+      border: 1.5px solid var(--forced-indicator-fg, CanvasText);
     }
 
     .accent,
     .pulse {
-      background: Highlight;
-      border-color: Highlight;
+      background: var(--forced-indicator-fg, Highlight);
+      border-color: var(--forced-indicator-fg, Highlight);
     }
   }
 
   @media (forced-colors: active) and (prefers-reduced-motion: reduce) {
     .pulse {
-      outline: 1px solid Highlight;
+      outline: 1px solid var(--forced-indicator-fg, Highlight);
       outline-offset: 1px;
     }
   }

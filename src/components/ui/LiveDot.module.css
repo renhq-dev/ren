@@ -95,8 +95,8 @@
   @media (forced-colors: active) {
     .dot {
       forced-color-adjust: none;
-      background: Highlight;
-      border: 1px solid Highlight;
+      background: var(--forced-indicator-fg, Highlight);
+      border: 1px solid var(--forced-indicator-fg, Highlight);
     }
 
     .dot::before,
@@ -107,7 +107,7 @@
 
   @media (forced-colors: active) and (prefers-reduced-motion: reduce) {
     .dot {
-      outline: 1px solid Highlight;
+      outline: 1px solid var(--forced-indicator-fg, Highlight);
       outline-offset: 1px;
     }
   }
