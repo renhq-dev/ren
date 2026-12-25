@@ -561,4 +561,23 @@ describe("visual Shadow DOM mount", () => {
     );
     unmountUnthemed();
   });
+
+  it("handles overflowing non-HTML MathML descendants without throwing when style is absent", () => {
+    let roCb: (() => void) | null = null;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          roCb = cb;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const { root } = mount("<math><mi>x</mi></math>");
+    const mathEl = root.querySelector("math")!;
+    Object.defineProperty(mathEl, "clientWidth", { configurable: true, get: () => 100 });
+    Object.defineProperty(mathEl, "scrollWidth", { configurable: true, get: () => 250 });
+    expect(() => roCb!()).not.toThrow();
+  });
 });

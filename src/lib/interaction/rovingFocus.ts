@@ -78,7 +78,7 @@ export function createRovingFocus(options: RovingFocusOptions): (e: KeyboardEven
     const next = rovingFocusIndex(e, rows.map(rowLabel), current, typeahead, options);
     if (next === null) return;
     e.preventDefault();
-    const row = rows.at(next);
+    const row = next >= 0 ? rows.at(next) : undefined;
     if (!row) return;
     row.focus({ preventScroll: true });
     if (options.reveal !== false && typeof row.scrollIntoView === "function") {

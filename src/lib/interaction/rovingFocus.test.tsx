@@ -170,6 +170,17 @@ describe("createRovingFocus", () => {
     expect(document.activeElement).toBe(option);
   });
 
+  it("keeps focus on a non-option control when typeahead finds no match", () => {
+    const { list, press } = mount(
+      `<button role="option">Alpha</button><button role="option">Beta</button><button type="button">Earlier models</button>`,
+      LISTBOX_OPTIONS,
+    );
+    const toggle = list.querySelector<HTMLElement>('button[type="button"]')!;
+    toggle.focus();
+    press(toggle, "z");
+    expect(document.activeElement).toBe(toggle);
+  });
+
   it("manages single roving tabIndex and supports horizontal toolbar navigation without typeahead", async () => {
     const bar = document.createElement("div");
     bar.innerHTML = `<button type="button">Esc</button><button type="button" disabled>Tab</button><button type="button">Ctrl</button><button type="button">Paste</button>`;

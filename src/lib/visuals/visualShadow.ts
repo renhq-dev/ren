@@ -827,7 +827,8 @@ export function mountVisualShadow(host: HTMLElement, visual: SanitizedVisual): (
         : null;
   const isHorizontallyScrollable = (el: HTMLElement): boolean => {
     if (el === visualRoot) return true;
-    const inlineX = el.style.overflowX || el.style.overflow;
+    const style = (el as { style?: CSSStyleDeclaration }).style;
+    const inlineX = style?.overflowX || style?.overflow;
     if (inlineX === "auto" || inlineX === "scroll" || inlineX === "overlay") return true;
     if (!readComputed) return false;
     const ox = readComputed(el).overflowX;
