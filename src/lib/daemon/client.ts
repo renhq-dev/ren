@@ -65,6 +65,12 @@ export type HarnessSubagentUpdate =
   | { kind: "upsert"; parentAgentId: string; subagent: HarnessSubagentInfo }
   | { kind: "remove"; parentAgentId: string; subagentId: string };
 
+interface ArchivedThreadsHandlers {
+  onSnapshot: (hostKey: string, threads: RenAgent[]) => void;
+  onUpsert: (hostKey: string, thread: RenAgent) => void;
+  onRemove: (hostKey: string, threadId: string) => void;
+}
+
 function toHarnessSubagentInfo(raw: {
   id: string;
   provider?: string;
@@ -173,6 +179,10 @@ export interface RenDaemonClient extends HistoryClient {
     lifecycle?: HostSubscriptionLifecycle,
   ): {
     ready: Promise<unknown>;
+    release: () => void;
+  };
+  subscribeArchivedThreads(handlers: ArchivedThreadsHandlers): {
+    hostKeys: readonly string[];
     release: () => void;
   };
   fetchProviderSubagentTimeline: DaemonClient["fetchProviderSubagentTimeline"];
@@ -512,6 +522,88 @@ export function createRenDaemonClient({
           onFailed: () => lifecycle?.onFailed(null),
         },
       ),
+    subscribeArchivedThreads: (handlers) => {
+      let disposed = false;
+      let snapshotGeneration = 0;
+      let byId = new Map<string, RenAgent>();
+      let dirtyIds = new Set<string>();
+      const sub = daemon.observeAgents({
+        filter: { archivedOnly: true },
+        page: { limit: 200 },
+      });
+      const isCurrent = (gen: number) => !disposed && gen === snapshotGeneration;
+      const loadRemaining = async (gen: number, initialCursor: string) => {
+        let cursor: string | null = initialCursor;
+        let pages = 0;
+        let changed = false;
+        while (cursor && pages < 50) {
+          if (!isCurrent(gen)) return;
+          pages++;
+          let page: Awaited<ReturnType<typeof daemon.fetchAgents>>;
+          try {
+            page = await daemon.fetchAgents({
+              filter: { archivedOnly: true },
+              page: { limit: 200, cursor },
+            });
+          } catch {
+            break;
+          }
+          if (!isCurrent(gen)) return;
+          for (const entry of page.entries) {
+            if (!entry.agent.archivedAt || dirtyIds.has(entry.agent.id)) continue;
+            byId.set(entry.agent.id, entry.agent);
+            changed = true;
+          }
+          const nextCursor = page.pageInfo.hasMore ? page.pageInfo.nextCursor : null;
+          if (!nextCursor || nextCursor === cursor) break;
+          cursor = nextCursor;
+        }
+        if (changed && isCurrent(gen)) {
+          handlers.onSnapshot("", [...byId.values()]);
+        }
+      };
+      const off = sub.subscribe({
+        snapshot: (snap) => {
+          if (disposed) return;
+          const gen = ++snapshotGeneration;
+          byId = new Map<string, RenAgent>();
+          dirtyIds = new Set<string>();
+          for (const entry of snap.entries) {
+            if (entry.agent.archivedAt) byId.set(entry.agent.id, entry.agent);
+          }
+          handlers.onSnapshot("", [...byId.values()]);
+          if (snap.pageInfo.hasMore && snap.pageInfo.nextCursor) {
+            void loadRemaining(gen, snap.pageInfo.nextCursor);
+          }
+        },
+        update: (msg) => {
+          if (disposed || msg.type !== "agent_update") return;
+          if (msg.payload.kind === "upsert") {
+            const agent = msg.payload.agent;
+            dirtyIds.add(agent.id);
+            if (agent.archivedAt) {
+              byId.set(agent.id, agent);
+              handlers.onUpsert("", agent);
+            } else if (byId.delete(agent.id)) {
+              handlers.onRemove("", agent.id);
+            }
+          } else {
+            dirtyIds.add(msg.payload.agentId);
+            byId.delete(msg.payload.agentId);
+            handlers.onRemove("", msg.payload.agentId);
+          }
+        },
+        error: () => {},
+      });
+      return {
+        hostKeys: [""],
+        release: () => {
+          disposed = true;
+          off();
+          void sub.release().catch(() => {});
+        },
+      };
+    },
     fetchProviderSubagentTimeline: (parentThreadId, subagentId, fetchOptions) =>
       daemon.fetchProviderSubagentTimeline(parentThreadId, subagentId, fetchOptions),
     setAgentModel: (threadId, modelId) =>
@@ -775,6 +867,31 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
             ]).then(() => undefined);
       return {
         ready: allReady,
+        release: () => {
+          primarySub.release();
+          for (const sub of peerSubs) sub.release();
+        },
+      };
+    },
+    subscribeArchivedThreads: (handlers) => {
+      const primarySub = deps.primary.subscribeArchivedThreads(handlers);
+      const primaryId = deps.resolvePrimaryHostId();
+      const peers = deps.listPeerClients();
+      const peerSubs = peers.map(({ serverId, client }) =>
+        client.subscribeArchivedThreads({
+          onSnapshot: (_hostKey, threads) =>
+            handlers.onSnapshot(
+              serverId,
+              threads.map((thread) => scopeRemoteThread(thread, serverId, primaryId)),
+            ),
+          onUpsert: (_hostKey, thread) =>
+            handlers.onUpsert(serverId, scopeRemoteThread(thread, serverId, primaryId)),
+          onRemove: (_hostKey, threadId) =>
+            handlers.onRemove(serverId, toHostKey(serverId, threadId, primaryId)),
+        }),
+      );
+      return {
+        hostKeys: ["", ...peers.map((peer) => peer.serverId)],
         release: () => {
           primarySub.release();
           for (const sub of peerSubs) sub.release();

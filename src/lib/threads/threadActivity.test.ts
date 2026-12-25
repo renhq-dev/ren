@@ -1,9 +1,9 @@
 import { createRoot, createSignal } from "solid-js";
 import { expect, it, vi } from "vitest";
-import type { RenAgentBackgroundWorkItem } from "@ren/client";
+import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import type { RenDaemonClient } from "../daemon/daemon";
 import type { SidebarNode } from "../sidebar/sidebar";
-import { createThreadActivityStore } from "./threadActivity";
+import { createArchivedThreadsStore, createThreadActivityStore } from "./threadActivity";
 
 it("follows one thread's background work and shows its last known items at once on return", () => {
   const subs: {
@@ -162,4 +162,53 @@ it("clears stale cached background work on return when the node reports none wit
 
   dispose();
   expect(subs.every((sub) => vi.mocked(sub.release).mock.calls.length === 1)).toBe(true);
+});
+
+it("tracks archived threads across hosts, prunes disconnected peers on epoch change, and clears on disconnect", () => {
+  type Handlers = Parameters<RenDaemonClient["subscribeArchivedThreads"]>[0];
+  let currentHandlers: Handlers | null = null;
+  let hostKeys: string[] = ["", "srv_gpu"];
+  const releases: Array<ReturnType<typeof vi.fn>> = [];
+  const client = {
+    subscribeArchivedThreads: (handlers: Handlers) => {
+      currentHandlers = handlers;
+      const release = vi.fn();
+      releases.push(release);
+      return { hostKeys: [...hostKeys], release };
+    },
+  } as unknown as RenDaemonClient;
+  const archived = (id: string) =>
+    ({ id, archivedAt: "2026-12-25T01:00:00.000Z" }) as unknown as RenAgent;
+
+  const { archivedThreads, setConnected, setEpoch, dispose } = createRoot((d) => {
+    const [connected, setConnected] = createSignal(true);
+    const [epoch, setEpoch] = createSignal(1);
+    const archivedThreads = createArchivedThreadsStore({
+      client: () => (connected() ? client : null),
+      clientEpoch: epoch,
+    });
+    return { archivedThreads, setConnected, setEpoch, dispose: d };
+  });
+
+  const ids = () => archivedThreads().map((thread) => thread.id);
+  currentHandlers!.onSnapshot("", [archived("a1")]);
+  currentHandlers!.onSnapshot("srv_gpu", [archived("srv_gpu:p1")]);
+  expect(ids()).toEqual(["a1", "srv_gpu:p1"]);
+
+  currentHandlers!.onUpsert("", archived("a2"));
+  expect(ids()).toEqual(["a1", "a2", "srv_gpu:p1"]);
+
+  currentHandlers!.onRemove("", "a1");
+  expect(ids()).toEqual(["a2", "srv_gpu:p1"]);
+
+  hostKeys = [""];
+  setEpoch(2);
+  expect(releases[0]).toHaveBeenCalledOnce();
+  expect(ids()).toEqual(["a2"]);
+
+  setConnected(false);
+  expect(releases[1]).toHaveBeenCalledOnce();
+  expect(ids()).toEqual([]);
+
+  dispose();
 });

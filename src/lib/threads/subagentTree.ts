@@ -1,6 +1,7 @@
+import type { RenAgent, RenWorkspace } from "@ren/client";
 import { crossHostLabel } from "../daemon/hostRef";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
-import { getSidebarAncestorIds, type SidebarNode } from "../sidebar/sidebar";
+import { getSidebarAncestorIds, readParentThreadId, type SidebarNode } from "../sidebar/sidebar";
 import { sortSubagents } from "./activeWork";
 import { sortHarnessSubagents } from "./harnessSubagents";
 import { threadDisplayName, type ThreadStatusKind } from "./threads";
@@ -26,11 +27,20 @@ type SubagentTreeEntry =
 
 type HarnessSubagentTreeEntry = Extract<SubagentTreeEntry, { kind: "harness" }>;
 
+interface ArchivedSubagentTreeEntry {
+  kind: "archived";
+  key: string;
+  thread: RenAgent;
+  hostLabel: string | null;
+}
+
+type CompletedSubagentTreeEntry = HarnessSubagentTreeEntry | ArchivedSubagentTreeEntry;
+
 export interface SubagentTreeModel {
   rootId: string | null;
   rootTitle: string | null;
   activeEntries: readonly SubagentTreeEntry[];
-  completedHarness: readonly HarnessSubagentTreeEntry[];
+  completedEntries: readonly CompletedSubagentTreeEntry[];
   hasTree: boolean;
   activeCount: number;
   needsInput: boolean;
@@ -48,20 +58,52 @@ function isActiveStatus(status: ThreadStatusKind): boolean {
   return status === "working" || status === "waiting" || status === "needs_input";
 }
 
+function completedTimestamp(entry: CompletedSubagentTreeEntry): string {
+  return entry.kind === "archived"
+    ? entry.thread.archivedAt || entry.thread.updatedAt || entry.thread.createdAt
+    : entry.subagent.createdAt;
+}
+
+function compareCompletedNewestFirst(
+  a: CompletedSubagentTreeEntry,
+  b: CompletedSubagentTreeEntry,
+): number {
+  const aTime = completedTimestamp(a);
+  const bTime = completedTimestamp(b);
+  const aMs = Date.parse(aTime);
+  const bMs = Date.parse(bTime);
+  if (Number.isFinite(aMs) && Number.isFinite(bMs) && aMs !== bMs) {
+    return bMs - aMs;
+  }
+  return bTime.localeCompare(aTime) || a.key.localeCompare(b.key);
+}
+
 export function buildSubagentTree(options: {
   nodeById: ReadonlyMap<string, SidebarNode>;
   threadId: string | null;
+  threads?: readonly RenAgent[];
+  locations?: readonly RenWorkspace[];
+  primaryHostId?: string | null;
   quietSubagentIds?: ReadonlySet<string>;
   harnessForThread?: (threadId: string) => readonly HarnessSubagentInfo[];
   hostLabelFor?: (hostId: string | null) => string | null;
 }): SubagentTreeModel {
-  const { nodeById, threadId, quietSubagentIds, harnessForThread, hostLabelFor } = options;
+  const {
+    nodeById,
+    threadId,
+    threads,
+    locations,
+    primaryHostId,
+    quietSubagentIds,
+    harnessForThread,
+    hostLabelFor,
+  } = options;
   if (!threadId) {
     return {
       rootId: null,
       rootTitle: null,
       activeEntries: [],
-      completedHarness: [],
+      completedEntries: [],
       hasTree: false,
       activeCount: 0,
       needsInput: false,
@@ -74,7 +116,7 @@ export function buildSubagentTree(options: {
       rootId: null,
       rootTitle: null,
       activeEntries: [],
-      completedHarness: [],
+      completedEntries: [],
       hasTree: false,
       activeCount: 0,
       needsInput: false,
@@ -82,13 +124,15 @@ export function buildSubagentTree(options: {
   }
 
   const activeEntries: SubagentTreeEntry[] = [];
-  const completedHarness: HarnessSubagentTreeEntry[] = [];
+  const completedEntries: CompletedSubagentTreeEntry[] = [];
+  const treeIds = new Set<string>();
   let activeCount = 0;
   let needsInput = false;
   let subagentTotal = 0;
 
   const visit = (node: SidebarNode, depth: number) => {
     const id = node.thread.id;
+    treeIds.add(id);
     const isRoot = depth === 0;
     if (!isRoot) {
       subagentTotal++;
@@ -116,11 +160,11 @@ export function buildSubagentTree(options: {
         subagent: sub,
         depth: depth + 1,
       };
-      if (sub.status === "running") {
-        activeCount++;
+      if (sub.status === "running" || sub.status === "failed") {
+        if (sub.status === "running") activeCount++;
         activeEntries.push(entry);
       } else {
-        completedHarness.push(entry);
+        completedEntries.push(entry);
       }
     }
 
@@ -131,11 +175,83 @@ export function buildSubagentTree(options: {
 
   visit(rootNode, 0);
 
+  if (threads && threads.length > 0) {
+    const archivedById = new Map<string, RenAgent>();
+    for (const thread of threads) {
+      if (thread.archivedAt && !treeIds.has(thread.id)) {
+        archivedById.set(thread.id, thread);
+      }
+    }
+
+    if (archivedById.size > 0) {
+      const locationById = new Map<string, RenWorkspace>();
+      if (locations) {
+        for (const loc of locations) locationById.set(loc.id, loc);
+      }
+
+      const parentOf = (thread: RenAgent, fallbackLocation: RenWorkspace | null = null) => {
+        const location = thread.workspaceId
+          ? (locationById.get(thread.workspaceId) ?? fallbackLocation)
+          : fallbackLocation;
+        const parentId = readParentThreadId(thread, location, primaryHostId);
+        return parentId && parentId !== thread.id ? parentId : null;
+      };
+
+      const rootAncestors = new Set<string>();
+      let curRootAncestor = parentOf(rootNode.thread, rootNode.location);
+      while (curRootAncestor && !rootAncestors.has(curRootAncestor)) {
+        const archivedAncestor = archivedById.get(curRootAncestor);
+        if (!archivedAncestor) break;
+        rootAncestors.add(curRootAncestor);
+        curRootAncestor = parentOf(archivedAncestor);
+      }
+
+      const membership = new Map<string, boolean>();
+      const belongsToTree = (id: string, visiting = new Set<string>()): boolean => {
+        const cached = membership.get(id);
+        if (cached !== undefined) return cached;
+        if (rootAncestors.has(id) || visiting.has(id)) {
+          membership.set(id, false);
+          return false;
+        }
+        const thread = archivedById.get(id);
+        if (!thread) return false;
+        const parentId = parentOf(thread);
+        if (!parentId) {
+          membership.set(id, false);
+          return false;
+        }
+        if (treeIds.has(parentId)) {
+          membership.set(id, true);
+          return true;
+        }
+        visiting.add(id);
+        const result = archivedById.has(parentId) ? belongsToTree(parentId, visiting) : false;
+        visiting.delete(id);
+        membership.set(id, result);
+        return result;
+      };
+
+      for (const thread of archivedById.values()) {
+        if (!belongsToTree(thread.id)) continue;
+        subagentTotal++;
+        completedEntries.push({
+          kind: "archived",
+          key: `archived:${thread.id}`,
+          thread,
+          hostLabel: hostLabelFor ? crossHostLabel(thread.id, threadId, hostLabelFor) : null,
+        });
+      }
+    }
+  }
+
+  completedEntries.sort(compareCompletedNewestFirst);
+
   return {
     rootId: rootNode.thread.id,
     rootTitle: threadDisplayName(rootNode.thread),
     activeEntries,
-    completedHarness,
+    completedEntries,
     hasTree: subagentTotal > 0,
     activeCount,
     needsInput,

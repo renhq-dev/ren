@@ -7,7 +7,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
-import type { RenAgentBackgroundWorkItem } from "@ren/client";
+import type { RenAgent, RenAgentBackgroundWorkItem, RenWorkspace } from "@ren/client";
 import {
   resolveWaitingPeers,
   selectRunningHarnessSubagents,
@@ -47,6 +47,8 @@ interface ThreadRelationsOptions {
   threadId: Accessor<string | null>;
   node: Accessor<SidebarNode | null>;
   nodeById?: Accessor<ReadonlyMap<string, SidebarNode>>;
+  threads?: Accessor<readonly RenAgent[]>;
+  locations?: Accessor<readonly RenWorkspace[]>;
   findNode: (threadId: string) => SidebarNode | undefined;
   primaryHostId: Accessor<string | null>;
   hostLabelFor: (hostId: string | null) => string | null;
@@ -96,6 +98,9 @@ export function createThreadRelations(options: ThreadRelationsOptions): ThreadRe
       return buildSubagentTree({
         nodeById: nodes,
         threadId: id,
+        threads: options.threads?.(),
+        locations: options.locations?.(),
+        primaryHostId: options.primaryHostId(),
         quietSubagentIds: subscriptions().quietSubagentIds,
         harnessForThread: harnessFor,
         hostLabelFor: options.hostLabelFor,
@@ -198,4 +203,86 @@ export function createThreadActivityStore(
     stopError,
     clearStopError: () => setStopError(null),
   };
+}
+
+export function createArchivedThreadsStore(options: {
+  client: Accessor<RenDaemonClient | null>;
+  clientEpoch: Accessor<number>;
+}): Accessor<readonly RenAgent[]> {
+  const [byHost, setByHost] = createSignal<ReadonlyMap<string, ReadonlyMap<string, RenAgent>>>(
+    new Map(),
+  );
+
+  createEffect(() => {
+    void options.clientEpoch();
+    const client = options.client();
+    if (!client) {
+      setByHost(new Map());
+      return;
+    }
+
+    const sub = client.subscribeArchivedThreads({
+      onSnapshot: (hostKey, threads) => {
+        const hostMap = new Map<string, RenAgent>();
+        for (const thread of threads) {
+          if (thread.archivedAt) hostMap.set(thread.id, thread);
+        }
+        setByHost((prev) => {
+          const next = new Map(prev);
+          next.set(hostKey, hostMap);
+          return next;
+        });
+      },
+      onUpsert: (hostKey, thread) => {
+        if (!thread.archivedAt) return;
+        setByHost((prev) => {
+          const next = new Map(prev);
+          const hostMap = new Map(prev.get(hostKey));
+          hostMap.set(thread.id, thread);
+          next.set(hostKey, hostMap);
+          return next;
+        });
+      },
+      onRemove: (hostKey, threadId) => {
+        setByHost((prev) => {
+          const existing = prev.get(hostKey);
+          if (!existing?.has(threadId)) return prev;
+          const next = new Map(prev);
+          const hostMap = new Map(existing);
+          hostMap.delete(threadId);
+          next.set(hostKey, hostMap);
+          return next;
+        });
+      },
+    });
+
+    const allowedHosts = new Set(sub.hostKeys);
+    setByHost((prev) => {
+      let pruned = false;
+      for (const key of prev.keys()) {
+        if (!allowedHosts.has(key)) {
+          pruned = true;
+          break;
+        }
+      }
+      if (!pruned) return prev;
+      const next = new Map<string, ReadonlyMap<string, RenAgent>>();
+      for (const [key, value] of prev) {
+        if (allowedHosts.has(key)) next.set(key, value);
+      }
+      return next;
+    });
+
+    onCleanup(() => {
+      sub.release();
+    });
+  });
+
+  return createMemo(() => {
+    const out: RenAgent[] = [];
+    for (const hostMap of byHost().values()) {
+      for (const thread of hostMap.values()) out.push(thread);
+    }
+    return out;
+  });
 }

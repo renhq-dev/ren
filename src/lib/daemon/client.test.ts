@@ -170,3 +170,123 @@ describe("RenThreadHandle narrowing", () => {
     expect(typeof checkRejections).toBe("function");
   });
 });
+
+describe("subscribeArchivedThreads", () => {
+  it("observes archived agents, paginates remaining pages without clobbering live deltas, and scopes peer hosts", async () => {
+    type SnapPayload = {
+      entries: Array<{ agent: RenAgent }>;
+      pageInfo: { hasMore: boolean; nextCursor: string | null };
+    };
+    type AgentUpdateMsg =
+      | { type: "agent_update"; payload: { kind: "upsert"; agent: RenAgent } }
+      | { type: "agent_update"; payload: { kind: "remove"; agentId: string } };
+    let listeners: {
+      snapshot?: (snap: SnapPayload) => void;
+      update?: (msg: AgentUpdateMsg) => void;
+    } = {};
+    const releasePrimary = vi.fn(async () => {});
+    const observeAgents = vi.fn(() => ({
+      subscribe: (next: typeof listeners) => {
+        listeners = next;
+        return vi.fn();
+      },
+      release: releasePrimary,
+    }));
+    let resolvePage2!: (value: SnapPayload) => void;
+    const fetchAgents = vi.fn(
+      () =>
+        new Promise<SnapPayload>((resolve) => {
+          resolvePage2 = resolve;
+        }),
+    );
+
+    const primary = createRenDaemonClient({
+      daemon: { observeAgents, fetchAgents } as unknown as DaemonClient,
+      api: {
+        config: {} as RenApi["config"],
+        agents: { ref: vi.fn() },
+        providers: {} as RenApi["providers"],
+      } as unknown as RenApi,
+      projectsHost: {} as ProjectsHost,
+      confirmLocalThread: vi.fn(async () => {}),
+      mergeLocalOptions: vi.fn(() => ({ options: {} })),
+      upsertLocalThread: vi.fn(),
+    });
+
+    let peerHandlers: Parameters<RenDaemonClient["subscribeArchivedThreads"]>[0] | null = null;
+    const peerRelease = vi.fn();
+    const peer = {
+      subscribeArchivedThreads: vi.fn(
+        (handlers: Parameters<RenDaemonClient["subscribeArchivedThreads"]>[0]) => {
+          peerHandlers = handlers;
+          return { hostKeys: [""], release: peerRelease };
+        },
+      ),
+    } as unknown as RenDaemonClient;
+
+    const routed = createRoutedRenDaemonClient({
+      primary,
+      resolveHostClient: (hostId) => (hostId === asHostId("srv_gpu") ? peer : primary),
+      resolvePrimaryHostId: () => asHostId("srv_mac"),
+      listPeerClients: () => [{ serverId: asHostId("srv_gpu"), client: peer }],
+    });
+
+    const snapshots: Array<{ hostKey: string; ids: string[] }> = [];
+    const upserts: Array<{ hostKey: string; id: string }> = [];
+    const removes: Array<{ hostKey: string; id: string }> = [];
+
+    const sub = routed.subscribeArchivedThreads({
+      onSnapshot: (hostKey, threads) =>
+        snapshots.push({ hostKey, ids: threads.map((thread) => thread.id) }),
+      onUpsert: (hostKey, thread) => upserts.push({ hostKey, id: thread.id }),
+      onRemove: (hostKey, threadId) => removes.push({ hostKey, id: threadId }),
+    });
+
+    expect(sub.hostKeys).toEqual(["", "srv_gpu"]);
+    expect(observeAgents).toHaveBeenCalledWith({
+      filter: { archivedOnly: true },
+      page: { limit: 200 },
+    });
+
+    const archived = (id: string, archivedAt: string | null = "2026-12-25T01:00:00.000Z") =>
+      ({ id, archivedAt, workspaceId: "ws-1" }) as unknown as RenAgent;
+
+    listeners.snapshot?.({
+      entries: [{ agent: archived("a1") }, { agent: archived("active", null) }],
+      pageInfo: { hasMore: true, nextCursor: "cursor-2" },
+    });
+    expect(snapshots).toEqual([{ hostKey: "", ids: ["a1"] }]);
+
+    listeners.update?.({ type: "agent_update", payload: { kind: "remove", agentId: "a2" } });
+    listeners.update?.({
+      type: "agent_update",
+      payload: { kind: "upsert", agent: archived("a3", "2026-12-25T02:00:00.000Z") },
+    });
+    expect(upserts).toEqual([{ hostKey: "", id: "a3" }]);
+    expect(removes).toEqual([{ hostKey: "", id: "a2" }]);
+
+    resolvePage2({
+      entries: [
+        { agent: archived("a2") },
+        { agent: archived("a3", "2026-12-25T00:30:00.000Z") },
+        { agent: archived("a4") },
+      ],
+      pageInfo: { hasMore: false, nextCursor: null },
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(snapshots.at(-1)).toEqual({ hostKey: "", ids: ["a1", "a3", "a4"] });
+
+    peerHandlers!.onSnapshot("", [archived("p1")]);
+    peerHandlers!.onUpsert("", archived("p2"));
+    peerHandlers!.onRemove("", "p1");
+    expect(snapshots.at(-1)).toEqual({ hostKey: "srv_gpu", ids: ["srv_gpu:p1"] });
+    expect(upserts.at(-1)).toEqual({ hostKey: "srv_gpu", id: "srv_gpu:p2" });
+    expect(removes.at(-1)).toEqual({ hostKey: "srv_gpu", id: "srv_gpu:p1" });
+
+    sub.release();
+    expect(releasePrimary).toHaveBeenCalledOnce();
+    expect(peerRelease).toHaveBeenCalledOnce();
+  });
+});

@@ -51,7 +51,11 @@ import { actionFailure, reportActionFailure } from "./lib/actionFailure";
 import { createSidebarStore } from "./lib/sidebar/sidebarStore";
 import { createStageDetails } from "./lib/threads/stageDetails";
 import { createStageSwitch, type StageSwitch } from "./lib/threads/stageSwitch";
-import { createThreadActivityStore, createThreadRelations } from "./lib/threads/threadActivity";
+import {
+  createArchivedThreadsStore,
+  createThreadActivityStore,
+  createThreadRelations,
+} from "./lib/threads/threadActivity";
 import {
   createThreadActionState,
   createThreadRefresh,
@@ -321,10 +325,16 @@ export default function App() {
     rightSidebarVisible: layout.rightSidebarVisible,
     rightSidebarSlot: layout.rightSidebarSlot,
   });
+  const archivedThreads = createArchivedThreadsStore({
+    client: () => daemon.getClient(),
+    clientEpoch: () => daemon.clientEpoch() + daemon.hostPool.peerEpoch(),
+  });
   const presentedRelations = createThreadRelations({
     threadId: presentedId,
     node: presentedNode,
     nodeById: navigation.sidebarNodeMap,
+    threads: archivedThreads,
+    locations: daemon.locations,
     findNode: (threadId) => navigation.sidebarNodeMap().get(threadId),
     primaryHostId,
     hostLabelFor: daemon.hostPool.hostLabelFor,

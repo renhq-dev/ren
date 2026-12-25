@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, Show, type Accessor } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import type { RenAgentBackgroundWorkItem } from "@ren/client";
+import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import Activity from "lucide-solid/icons/activity";
 import BellOff from "lucide-solid/icons/bell-off";
 import Clock from "lucide-solid/icons/clock";
@@ -136,6 +136,51 @@ export function ThreadRow(props: ThreadRowProps) {
           )}
         </Show>
       </span>
+    </button>
+  );
+}
+
+interface ArchivedSubagentRowProps {
+  thread: RenAgent;
+  hostLabel?: string | null;
+  catalog?: readonly HarnessCatalogEntry[];
+  parentHarnessByAccountId?: ReadonlyMap<string, string>;
+  depth?: number;
+  role?: RowRole;
+  onPeek?: (threadId: string) => void;
+}
+
+export function ArchivedSubagentRow(props: ArchivedSubagentRowProps) {
+  const peek = createMemo(() => props.onPeek);
+  const threadId = createMemo(() => props.thread.id);
+  const clampedDepth = () => Math.min(Math.max(props.depth ?? 0, 0), 3);
+  return (
+    <button
+      type="button"
+      role={props.role}
+      class={`${styles.navRow} ${styles.navRowMuted}`}
+      style={clampedDepth() > 0 ? { "--tree-depth": String(clampedDepth()) } : undefined}
+      data-tooltip={threadDisplayName(props.thread)}
+      data-tooltip-overflow="true"
+      onClick={() => peek()?.(threadId())}
+    >
+      <span class={rows.rowLeft}>
+        <StateGlyph
+          kind="idle"
+          model={props.thread.model}
+          harness={props.thread.provider}
+          catalog={props.catalog}
+          parentHarnessByAccountId={props.parentHarnessByAccountId}
+        />
+        <span class={`${rows.rowLabel} ${styles.navLabel}`}>{threadDisplayName(props.thread)}</span>
+      </span>
+      <Show when={props.hostLabel}>
+        {(host) => (
+          <span class={rows.rowMeta}>
+            <AccountTag label={host()} class={styles.navHostTag} />
+          </span>
+        )}
+      </Show>
     </button>
   );
 }

@@ -1,8 +1,39 @@
 import { describe, expect, it } from "vitest";
-import type { RenAgent } from "@ren/client";
+import type { RenAgent, RenWorkspace } from "@ren/client";
+import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@ren/protocol/agent-labels";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
 import type { SidebarNode } from "../sidebar/sidebar";
 import { buildSubagentTree, findAdjacentSubagentTarget, resolveRootThreadId } from "./subagentTree";
+
+function makeThread(
+  id: string,
+  title: string,
+  opts: {
+    status?: RenAgent["status"];
+    createdAt?: string;
+    updatedAt?: string;
+    archivedAt?: string | null;
+    workspaceId?: string | null;
+    labels?: Record<string, string>;
+    requiresAttention?: boolean;
+    attentionReason?: RenAgent["attentionReason"];
+  } = {},
+): RenAgent {
+  const createdAt = opts.createdAt ?? "2026-12-25T00:00:00.000Z";
+  return {
+    id,
+    title,
+    status: opts.status ?? "idle",
+    provider: "claude",
+    createdAt,
+    updatedAt: opts.updatedAt ?? createdAt,
+    archivedAt: opts.archivedAt ?? null,
+    workspaceId: opts.workspaceId ?? null,
+    labels: opts.labels ?? {},
+    requiresAttention: opts.requiresAttention ?? false,
+    attentionReason: opts.attentionReason ?? null,
+  } as unknown as RenAgent;
+}
 
 function makeNode(
   id: string,
@@ -12,19 +43,17 @@ function makeNode(
     ownStatus?: SidebarNode["ownStatus"];
     createdAt?: string;
     children?: SidebarNode[];
+    labels?: Record<string, string>;
+    location?: RenWorkspace | null;
   } = {},
 ): SidebarNode {
   const createdAt = opts.createdAt ?? "2026-12-25T00:00:00.000Z";
   return {
-    thread: {
-      id,
-      title,
-      status: "idle",
-      provider: "claude",
+    thread: makeThread(id, title, {
       createdAt,
-      updatedAt: createdAt,
-    } as unknown as RenAgent,
-    location: null,
+      labels: opts.labels,
+    }),
+    location: opts.location ?? null,
     parentId: opts.parentId ?? null,
     contextLabel: null,
     ownStatus: opts.ownStatus ?? "idle",
@@ -38,6 +67,7 @@ function makeHarness(
   id: string,
   title: string,
   status: HarnessSubagentInfo["status"],
+  createdAt = "2026-12-25T01:00:00.000Z",
 ): HarnessSubagentInfo {
   return {
     id,
@@ -47,7 +77,7 @@ function makeHarness(
     cwd: null,
     provider: "claude",
     model: null,
-    createdAt: "2026-12-25T01:00:00.000Z",
+    createdAt,
   };
 }
 
@@ -90,7 +120,7 @@ describe("subagentTree", () => {
     expect(resolveRootThreadId(map, "root")).toBe("root");
   });
 
-  it("builds a full Subagent tree separating running and completed harness subagents", () => {
+  it("builds a full Subagent tree separating active entries and completed entries", () => {
     const { map } = makeTreeMap();
     const tree = buildSubagentTree({
       nodeById: map,
@@ -112,14 +142,201 @@ describe("subagentTree", () => {
       "thread:tests",
       "thread:retry",
     ]);
-    expect(tree.completedHarness.map((entry) => entry.key)).toEqual(["harness:root:h1"]);
+    expect(tree.completedEntries.map((entry) => entry.key)).toEqual(["harness:root:h1"]);
   });
 
-  it("steps cleanly through daemon and running harness entries in Subagent tree order", () => {
+  it("keeps idle unarchived ren subagents and failed harness subagents in activeEntries without counting failed harness as active", () => {
+    const idleChild = makeNode("idle-child", "Idle review", {
+      parentId: "root",
+      ownStatus: "idle",
+      createdAt: "2026-12-25T00:01:00.000Z",
+    });
+    const root = makeNode("root", "Main task", {
+      ownStatus: "idle",
+      children: [idleChild],
+    });
+    const map = new Map<string, SidebarNode>([
+      ["root", root],
+      ["idle-child", idleChild],
+    ]);
+
+    const tree = buildSubagentTree({
+      nodeById: map,
+      threadId: "root",
+      harnessForThread: (id) =>
+        id === "root"
+          ? [
+              makeHarness("h-run", "live-scan", "running", "2026-12-25T01:03:00.000Z"),
+              makeHarness("h-fail", "broken-scan", "failed", "2026-12-25T01:02:00.000Z"),
+              makeHarness("h-done", "done-scan", "completed", "2026-12-25T01:01:00.000Z"),
+              makeHarness("h-cancel", "canceled-scan", "canceled", "2026-12-25T01:04:00.000Z"),
+            ]
+          : [],
+    });
+
+    expect(tree.hasTree).toBe(true);
+    expect(tree.activeCount).toBe(1);
+    expect(tree.needsInput).toBe(false);
+    expect(tree.activeEntries.map((entry) => entry.key)).toEqual([
+      "thread:root",
+      "harness:root:h-run",
+      "harness:root:h-fail",
+      "thread:idle-child",
+    ]);
+    expect(tree.completedEntries.map((entry) => entry.key)).toEqual([
+      "harness:root:h-cancel",
+      "harness:root:h-done",
+    ]);
+  });
+
+  it("includes direct and nested archived ren subagents in completedEntries, sets hasTree with zero active subagents, and never increments activeCount or needsInput", () => {
+    const soloRoot = makeNode("solo", "Solo root", { ownStatus: "idle" });
+    const soloMap = new Map<string, SidebarNode>([["solo", soloRoot]]);
+    const otherRoot = makeNode("other", "Other root", { ownStatus: "idle" });
+    const directArchived = makeThread("arch-direct", "Direct archived", {
+      status: "running",
+      requiresAttention: true,
+      attentionReason: "permission",
+      createdAt: "2026-12-25T00:05:00.000Z",
+      archivedAt: "2026-12-25T02:00:00.000Z",
+      labels: { [PARENT_AGENT_ID_LABEL]: "solo" },
+    });
+    const nestedArchived = makeThread("arch-nested", "Nested archived", {
+      createdAt: "2026-12-25T00:06:00.000Z",
+      archivedAt: "2026-12-25T03:00:00.000Z",
+      labels: { [PARENT_AGENT_ID_LABEL]: "arch-direct" },
+    });
+    const unrelatedArchived = makeThread("arch-other", "Other archived", {
+      archivedAt: "2026-12-25T04:00:00.000Z",
+      labels: { [PARENT_AGENT_ID_LABEL]: "other" },
+    });
+
+    const soloTree = buildSubagentTree({
+      nodeById: new Map<string, SidebarNode>([
+        ["solo", soloRoot],
+        ["other", otherRoot],
+      ]),
+      threadId: "solo",
+      threads: [
+        soloRoot.thread,
+        otherRoot.thread,
+        directArchived,
+        nestedArchived,
+        unrelatedArchived,
+      ],
+    });
+
+    expect(soloTree.hasTree).toBe(true);
+    expect(soloTree.activeCount).toBe(0);
+    expect(soloTree.needsInput).toBe(false);
+    expect(soloTree.activeEntries.map((entry) => entry.key)).toEqual(["thread:solo"]);
+    expect(soloTree.completedEntries.map((entry) => entry.key)).toEqual([
+      "archived:arch-nested",
+      "archived:arch-direct",
+    ]);
+
+    const { map } = makeTreeMap();
+    const descendantArchived = makeThread("arch-child-of-tests", "Archived under tests", {
+      archivedAt: "2026-12-25T01:30:00.000Z",
+      labels: { [PARENT_AGENT_ID_LABEL]: "tests" },
+    });
+    const nestedUnderDescendant = makeThread("arch-grandchild", "Archived grandchild", {
+      archivedAt: "2026-12-25T02:30:00.000Z",
+      labels: { [PARENT_AGENT_ID_LABEL]: "arch-child-of-tests" },
+    });
+    const fullTree = buildSubagentTree({
+      nodeById: map,
+      threadId: "tests",
+      threads: [descendantArchived, nestedUnderDescendant],
+      harnessForThread: (id) =>
+        id === "root"
+          ? [
+              makeHarness("h-done", "explore", "completed", "2026-12-25T02:00:00.000Z"),
+              makeHarness("h-cancel", "aborted", "canceled", "2026-12-25T01:00:00.000Z"),
+            ]
+          : [],
+    });
+
+    expect(fullTree.completedEntries.map((entry) => entry.key)).toEqual([
+      "archived:arch-grandchild",
+      "harness:root:h-done",
+      "archived:arch-child-of-tests",
+      "harness:root:h-cancel",
+    ]);
+    expect(soloMap.has("solo")).toBe(true);
+  });
+
+  it("resolves cross-host archived parents, workspace metadata parents, and guards against cycles", () => {
+    const root = makeNode("root", "Local root", {
+      labels: { [PARENT_AGENT_ID_LABEL]: "arch-cycle-root" },
+    });
+    const remoteRoot = makeNode("srv_remote:remote-root", "Remote root");
+    const map = new Map<string, SidebarNode>([
+      ["root", root],
+      ["srv_remote:remote-root", remoteRoot],
+    ]);
+    const hostLabelFor = (hostId: string | null) => (hostId === "srv_remote" ? "GPU Box" : "Mac");
+
+    const remoteArchivedChild = makeThread("srv_remote:arch-remote", "Remote archived", {
+      archivedAt: "2026-12-25T05:00:00.000Z",
+      labels: {
+        [PARENT_AGENT_ID_LABEL]: "root",
+        [PARENT_SERVER_ID_LABEL]: "srv_local",
+      },
+    });
+    const workspaceArchivedChild = makeThread("arch-ws", "Workspace parent archived", {
+      archivedAt: "2026-12-25T04:00:00.000Z",
+      workspaceId: "ws-child",
+    });
+    const selfLoop = makeThread("arch-self", "Self loop", {
+      archivedAt: "2026-12-25T06:00:00.000Z",
+      labels: { [PARENT_AGENT_ID_LABEL]: "arch-self" },
+    });
+    const cycleA = makeThread("arch-cycle-a", "Cycle A", {
+      archivedAt: "2026-12-25T06:01:00.000Z",
+      labels: { [PARENT_AGENT_ID_LABEL]: "arch-cycle-b" },
+    });
+    const cycleB = makeThread("arch-cycle-b", "Cycle B", {
+      archivedAt: "2026-12-25T06:02:00.000Z",
+      labels: { [PARENT_AGENT_ID_LABEL]: "arch-cycle-a" },
+    });
+    const rootCycle = makeThread("arch-cycle-root", "Root cycle", {
+      archivedAt: "2026-12-25T06:03:00.000Z",
+      labels: { [PARENT_AGENT_ID_LABEL]: "root" },
+    });
+    const location = {
+      id: "ws-child",
+      metadata: { parentAgentId: "root" },
+    } as unknown as RenWorkspace;
+
+    const tree = buildSubagentTree({
+      nodeById: map,
+      threadId: "root",
+      primaryHostId: "srv_local",
+      hostLabelFor,
+      locations: [location],
+      threads: [remoteArchivedChild, workspaceArchivedChild, selfLoop, cycleA, cycleB, rootCycle],
+    });
+
+    expect(tree.completedEntries.map((entry) => entry.key)).toEqual([
+      "archived:srv_remote:arch-remote",
+      "archived:arch-ws",
+    ]);
+    const remoteEntry = tree.completedEntries[0];
+    const localEntry = tree.completedEntries[1];
+    expect(remoteEntry?.kind === "archived" ? remoteEntry.hostLabel : null).toBe("GPU Box");
+    expect(localEntry?.kind === "archived" ? localEntry.hostLabel : null).toBeNull();
+  });
+
+  it("steps cleanly through active entries and skips completedEntries", () => {
     const { map } = makeTreeMap();
     const harnessFor = (id: string) =>
       id === "root"
-        ? [makeHarness("h-done", "done", "completed"), makeHarness("h-live", "live", "running")]
+        ? [
+            makeHarness("h-done", "done", "completed"),
+            makeHarness("h-cancel", "canceled", "canceled"),
+            makeHarness("h-live", "live", "running"),
+          ]
         : [];
     expect(findAdjacentSubagentTarget(map, "root", null, harnessFor, "next")).toEqual({
       kind: "harness",
@@ -153,6 +370,10 @@ describe("subagentTree", () => {
 
     const soloRoot = makeNode("solo", "solo-root");
     const soloMap = new Map<string, SidebarNode>([["solo", soloRoot]]);
+    const soloCompletedOnly = (id: string) =>
+      id === "solo" ? [makeHarness("h1", "explore", "completed")] : [];
+    expect(findAdjacentSubagentTarget(soloMap, "solo", null, soloCompletedOnly, "next")).toBeNull();
+
     const soloHarness = (id: string) =>
       id === "solo" ? [makeHarness("h1", "explore", "running")] : [];
     expect(findAdjacentSubagentTarget(soloMap, "solo", null, soloHarness, "next")).toEqual({

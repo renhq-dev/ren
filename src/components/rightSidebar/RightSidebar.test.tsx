@@ -704,7 +704,7 @@ describe("RightSidebar", () => {
           hasTree: true,
           activeCount: 1,
           needsInput: false,
-          completedHarness: [],
+          completedEntries: [],
           activeEntries: [
             {
               kind: "thread",
@@ -746,5 +746,107 @@ describe("RightSidebar", () => {
 
     childBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
     expect(onPeekThread).toHaveBeenCalledWith("child");
+  });
+
+  it("keeps Completed collapsed by default, expands to show archived ren and completed harness subagents, peeks archived rows, and resets on thread change", () => {
+    const onSelectThread = vi.fn();
+    const onPeekThread = vi.fn();
+    const onAct = vi.fn();
+    const [current, setCurrent] = createSignal<RenAgent | null>(thread);
+    const rootNode: SidebarNode = {
+      thread,
+      location: null,
+      parentId: null,
+      contextLabel: null,
+      ownStatus: "idle",
+      effectiveStatus: "idle",
+      latestActivityAt: "2026-12-14T04:00:00.000Z",
+      children: [],
+    };
+    const archivedSub = {
+      ...thread,
+      id: "srv_remote:arch-1",
+      title: "Cache review",
+      status: "running",
+      archivedAt: "2026-12-14T05:00:00.000Z",
+    } as unknown as RenAgent;
+
+    mount({
+      thread: current,
+      onSelectThread,
+      onPeekThread,
+      onAct,
+      activity: {
+        runningHarnessSubagents: () => [],
+        subagentTree: () => ({
+          rootId: thread.id,
+          rootTitle: "Parent",
+          hasTree: true,
+          activeCount: 0,
+          needsInput: false,
+          activeEntries: [
+            {
+              kind: "thread",
+              key: `thread:${thread.id}`,
+              node: rootNode,
+              depth: 0,
+              isCurrent: true,
+              isRoot: true,
+              quiet: false,
+              hostLabel: null,
+            },
+          ],
+          completedEntries: [
+            {
+              kind: "archived",
+              key: "archived:srv_remote:arch-1",
+              thread: archivedSub,
+              hostLabel: "GPU Box",
+            },
+            {
+              kind: "harness",
+              key: "harness:t1:h-done",
+              parentThreadId: thread.id,
+              subagent: sub("completed"),
+              depth: 1,
+            },
+          ],
+        }),
+      },
+    });
+
+    const toggle = () =>
+      [...section("Subagent tree")!.querySelectorAll("button")].find((btn) =>
+        btn.textContent?.includes("Completed"),
+      )!;
+    const findRow = (label: string) =>
+      [...section("Subagent tree")!.querySelectorAll("button")].find((btn) =>
+        btn.textContent?.includes(label),
+      );
+
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(findRow("Cache review")).toBeUndefined();
+    expect(findRow("Subagent completed")).toBeUndefined();
+
+    toggle().click();
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    const archivedBtn = findRow("Cache review")!;
+    const harnessBtn = findRow("Subagent completed")!;
+    expect(archivedBtn).toBeDefined();
+    expect(harnessBtn).toBeDefined();
+    expect(archivedBtn.getAttribute("data-thread-id")).toBeNull();
+    expect(archivedBtn.textContent).toContain("GPU Box");
+    expect(archivedBtn.textContent).not.toContain("working");
+    expect(archivedBtn.textContent).not.toContain("finished");
+
+    archivedBtn.click();
+    expect(onPeekThread).toHaveBeenCalledWith("srv_remote:arch-1");
+    expect(onSelectThread).not.toHaveBeenCalled();
+
+    harnessBtn.click();
+    expect(onAct).toHaveBeenCalledWith("completed");
+
+    setCurrent({ ...thread, id: "t2", title: "Other" });
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
   });
 });
