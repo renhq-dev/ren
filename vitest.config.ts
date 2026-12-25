@@ -2,11 +2,17 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Plugin } from "vite";
 import solid from "vite-plugin-solid";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import pkg from "./package.json" with { type: "json" };
 import { parseCurrentReleaseNotes } from "./src/lib/platform/changelog.ts";
 
 const SRC = path.join(import.meta.dirname, "src") + path.sep;
+const HEAVY_SCRIPT_TESTS = [
+  "scripts/paseo/**/*.test.ts",
+  "scripts/sandbox/sandbox.test.ts",
+  "scripts/deployIos.test.ts",
+  "scripts/pack.test.ts",
+];
 const WHATS_NEW = (() => {
   try {
     const markdown = fs.readFileSync(path.join(import.meta.dirname, "CHANGELOG.md"), "utf8");
@@ -64,7 +70,15 @@ export default defineConfig({
         test: {
           name: "node",
           include: ["{src,server,scripts}/**/*.test.ts"],
+          exclude: [...configDefaults.exclude, ...HEAVY_SCRIPT_TESTS],
           server: { deps: { inline: [/solid-js/] } },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "scripts",
+          include: HEAVY_SCRIPT_TESTS,
         },
       },
       {

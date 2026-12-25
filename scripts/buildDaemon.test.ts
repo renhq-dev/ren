@@ -89,7 +89,7 @@ describe("build-daemon", () => {
     expect(build(second, {}, ["--force"])).toBe(true);
   });
 
-  it("stamps the build time under the hash, and keeps a valid cached one on restore", async () => {
+  it("stamps the build time under the hash and preserves it on cache restore", async () => {
     const first = await checkout("first", "one");
     build(first);
     expect(stamp(first)).toMatch(/^[0-9a-f]{12}\n\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z\n$/);
@@ -99,22 +99,10 @@ describe("build-daemon", () => {
     expect(readFileSync(cached, "utf8")).toBe(stamp(first));
 
     const old = "2025-12-22T10:42:00.000Z";
-    const restore = async (name: string, content: string) => {
-      writeFileSync(cached, content);
-      const dir = await checkout(name, "one");
-      expect(build(dir)).toBe(false);
-      return stamp(dir).split("\n");
-    };
-    expect(await restore("valid", `${hash}\n${old}\n`)).toEqual([hash, old, ""]);
-    for (const [name, content] of [
-      ["legacy", hash],
-      ["invalid", `${hash}\nyesterday\n`],
-      ["foreign", `ba9876543210\n${old}\n`],
-    ] as const) {
-      const [build = "", builtAt = ""] = await restore(name, content);
-      expect(build).toBe(hash);
-      expect(Date.now() - Date.parse(builtAt)).toBeLessThan(60_000);
-    }
+    writeFileSync(cached, `${hash}\n${old}\n`);
+    const second = await checkout("valid", "one");
+    expect(build(second)).toBe(false);
+    expect(stamp(second)).toBe(`${hash}\n${old}\n`);
   });
 
   it("compiles when the daemon source differs", async () => {

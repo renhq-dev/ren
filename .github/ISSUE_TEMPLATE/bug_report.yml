@@ -56,7 +56,7 @@ body:
     attributes:
       label: Version
       description: Output of `ren --version`, or the commit SHA of your checkout, plus OS and browser versions if relevant.
-      placeholder: "ren 0.1.0 on macOS 26 in Safari"
+      placeholder: "ren x.y.z on macOS 26 in Safari"
   - type: input
     id: harness
     attributes:

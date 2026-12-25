@@ -1,11 +1,8 @@
-import { execFile } from "node:child_process";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 
 const repo = path.resolve(import.meta.dirname, "..");
-const exec = promisify(execFile);
 
 const USAGE_KEYS = [
   "NSCameraUsageDescription",
@@ -14,53 +11,65 @@ const USAGE_KEYS = [
   "NSLocalNetworkUsageDescription",
 ] as const;
 
-interface YamlLine {
-  indent: number;
-  text: string;
-}
+type PlistValue = string | boolean | PlistValue[] | { [key: string]: PlistValue };
 
-type YamlValue = string | boolean | string[] | Record<string, unknown>;
+const unescapeXml = (value: string) =>
+  value
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&apos;", "'")
+    .replaceAll("&amp;", "&");
 
-async function readXmlPlist(relativePath: string): Promise<Record<string, unknown>> {
-  const fullPath = path.join(repo, relativePath);
-  const { stdout } = await exec("python3", [
-    "-I",
-    "-B",
-    "-c",
-    "import json, plistlib, sys; print(json.dumps(plistlib.loads(open(sys.argv[1], 'rb').read())))",
-    fullPath,
-  ]);
-  return JSON.parse(stdout) as Record<string, unknown>;
-}
+function parsePlistXml(xml: string): Record<string, PlistValue> {
+  const tokens = [...xml.matchAll(/<(\/?)(dict|array|key|string|true|false)\s*(\/?)>([^<]*)/g)].map(
+    (m) => ({ close: m[1] === "/", tag: m[2] ?? "", selfClose: m[3] === "/", text: m[4] ?? "" }),
+  );
+  let cursor = 0;
 
-function toYamlLines(source: string): YamlLine[] {
-  const result: YamlLine[] = [];
-  for (const rawLine of source.split(/\r?\n/)) {
-    const trimmed = rawLine.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const indent = rawLine.length - rawLine.trimStart().length;
-    result.push({ indent, text: trimmed });
-  }
-  return result;
-}
-
-function findYamlBlock(lines: YamlLine[], key: string): YamlLine[] {
-  const first = lines[0];
-  if (!first) throw new Error(`Missing YAML block: ${key}`);
-  const baseIndent = first.indent;
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (!line || line.indent !== baseIndent) continue;
-    if (line.text !== `${key}:`) continue;
-    const block: YamlLine[] = [];
-    for (let j = i + 1; j < lines.length; j += 1) {
-      const next = lines[j];
-      if (!next || next.indent <= baseIndent) break;
-      block.push(next);
+  const readValue = (): PlistValue => {
+    const token = tokens[cursor++];
+    if (!token || token.close) throw new Error("Unexpected XML plist token");
+    if (token.tag === "true") return true;
+    if (token.tag === "false") return false;
+    if (token.tag === "string") {
+      if (token.selfClose) return "";
+      const close = tokens[cursor++];
+      if (!close?.close || close.tag !== "string") throw new Error("Expected </string>");
+      return unescapeXml(token.text);
     }
-    return block;
+    if (token.tag === "array") {
+      const items: PlistValue[] = [];
+      while (!token.selfClose && cursor < tokens.length) {
+        const next = tokens[cursor];
+        if (next?.close && next.tag === "array") return (cursor++, items);
+        items.push(readValue());
+      }
+      return items;
+    }
+    if (token.tag === "dict") {
+      const dict: Record<string, PlistValue> = {};
+      while (!token.selfClose && cursor < tokens.length) {
+        const next = tokens[cursor++];
+        if (!next || (next.close && next.tag === "dict")) return dict;
+        const closeKey = tokens[cursor++];
+        if (next.close || next.tag !== "key" || !closeKey?.close || closeKey.tag !== "key") {
+          throw new Error(`Expected <key>...</key>, got ${next.tag}`);
+        }
+        const key = unescapeXml(next.text);
+        if (Object.hasOwn(dict, key)) throw new Error(`Duplicate plist key: ${key}`);
+        dict[key] = readValue();
+      }
+      return dict;
+    }
+    throw new Error(`Unsupported XML plist tag: ${token.tag}`);
+  };
+
+  const root = readValue();
+  if (typeof root !== "object" || root === null || Array.isArray(root)) {
+    throw new Error("Expected root <dict> in plist");
   }
-  throw new Error(`Missing YAML block: ${key}`);
+  return root;
 }
 
 function parseYamlScalar(raw: string): string | boolean {
@@ -72,50 +81,53 @@ function parseYamlScalar(raw: string): string | boolean {
   return (commentIndex >= 0 ? raw.slice(0, commentIndex) : raw).trim();
 }
 
-function parseYamlMapping(lines: YamlLine[]): Record<string, YamlValue> {
-  const record: Record<string, YamlValue> = {};
-  const first = lines[0];
-  if (!first) return record;
-  const baseIndent = first.indent;
+async function readXmlPlist(relativePath: string): Promise<Record<string, PlistValue>> {
+  return parsePlistXml(await fsp.readFile(path.join(repo, relativePath), "utf8"));
+}
+
+async function readProjectProperties(): Promise<Record<string, PlistValue>> {
+  const source = await fsp.readFile(path.join(repo, "src-tauri/gen/apple/project.yml"), "utf8");
+  let lines = source
+    .split(/\r?\n/)
+    .map((line) => ({ indent: line.length - line.trimStart().length, text: line.trim() }))
+    .filter((line) => line.text.length > 0 && !line.text.startsWith("#"));
+
+  for (const key of ["targets", "ren_iOS", "info", "properties"]) {
+    const baseIndent = lines[0]?.indent;
+    const start = lines.findIndex((line) => line.indent === baseIndent && line.text === `${key}:`);
+    if (start < 0 || baseIndent === undefined) throw new Error(`Missing YAML block: ${key}`);
+    let end = start + 1;
+    while (end < lines.length && (lines[end]?.indent ?? -1) > baseIndent) end += 1;
+    lines = lines.slice(start + 1, end);
+  }
+
+  const baseIndent = lines[0]?.indent;
+  const props: Record<string, PlistValue> = {};
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (!line || line.indent !== baseIndent) continue;
     const colon = line.text.indexOf(":");
-    if (colon <= 0) throw new Error(`Expected YAML mapping entry: ${line.text}`);
+    if (colon <= 0) continue;
     const key = line.text.slice(0, colon).trim();
-    if (Object.hasOwn(record, key)) throw new Error(`Duplicate YAML key: ${key}`);
+    if (Object.hasOwn(props, key)) throw new Error(`Duplicate YAML key: ${key}`);
     const rest = line.text.slice(colon + 1).trim();
     if (rest.length > 0) {
-      record[key] = parseYamlScalar(rest);
+      props[key] = parseYamlScalar(rest);
       continue;
     }
-    const nested: YamlLine[] = [];
-    while (i + 1 < lines.length) {
-      const next = lines[i + 1];
-      if (!next || next.indent <= baseIndent) break;
-      i += 1;
-      nested.push(next);
+    const nested: Record<string, PlistValue> = {};
+    while (i + 1 < lines.length && (lines[i + 1]?.indent ?? -1) > baseIndent) {
+      const child = lines[++i];
+      const childColon = child?.text.indexOf(":") ?? -1;
+      if (!child || child.text.startsWith("- ") || childColon <= 0) continue;
+      const childRest = child.text.slice(childColon + 1).trim();
+      if (childRest.length > 0) {
+        nested[child.text.slice(0, childColon).trim()] = parseYamlScalar(childRest);
+      }
     }
-    const firstNested = nested[0];
-    if (!firstNested) {
-      record[key] = "";
-    } else if (firstNested.text.startsWith("- ")) {
-      record[key] = nested.map((entry) => entry.text);
-    } else {
-      record[key] = parseYamlMapping(nested);
-    }
+    props[key] = nested;
   }
-  return record;
-}
-
-async function readProjectProperties(): Promise<Record<string, YamlValue>> {
-  const source = await fsp.readFile(path.join(repo, "src-tauri/gen/apple/project.yml"), "utf8");
-  const lines = toYamlLines(source);
-  const targets = findYamlBlock(lines, "targets");
-  const iosTarget = findYamlBlock(targets, "ren_iOS");
-  const info = findYamlBlock(iosTarget, "info");
-  const properties = findYamlBlock(info, "properties");
-  return parseYamlMapping(properties);
+  return props;
 }
 
 describe("iOS Info.plist contract", () => {
@@ -128,16 +140,15 @@ describe("iOS Info.plist contract", () => {
 
     for (const key of USAGE_KEYS) {
       const overlayVal = iosOverlay[key];
-      const generatedVal = generatedPlist[key];
-      const projectVal = projectProps[key];
-
       expect(typeof overlayVal, `Info.ios.plist ${key}`).toBe("string");
       expect(
         (overlayVal as string).trim().length,
         `Info.ios.plist ${key} non-empty`,
       ).toBeGreaterThan(0);
-      expect(generatedVal, `ren_iOS/Info.plist ${key} matches Info.ios.plist`).toBe(overlayVal);
-      expect(projectVal, `project.yml ${key} matches Info.ios.plist`).toBe(overlayVal);
+      expect(generatedPlist[key], `ren_iOS/Info.plist ${key} matches Info.ios.plist`).toBe(
+        overlayVal,
+      );
+      expect(projectProps[key], `project.yml ${key} matches Info.ios.plist`).toBe(overlayVal);
     }
   });
 

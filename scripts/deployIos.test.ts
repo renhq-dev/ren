@@ -1,13 +1,22 @@
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+  AscNetworkError,
+  distributeBuild,
+  findAppId,
+  findExternalGroupId,
+  HttpError,
+  main as ascMain,
+  makeToken,
+  nextBuildNumber,
+  waitForValidBuild,
+} from "./asc-build.mjs";
 
 const repo = path.resolve(import.meta.dirname, "..");
-const exec = promisify(execFile);
 const PLIST = "src-tauri/gen/apple/ren_iOS/Info.plist";
 const P12_PASS = "p12-pass-not-for-logs";
 const ORIGINAL_KEYCHAINS = [
@@ -64,8 +73,8 @@ echo ipa > src-tauri/gen/apple/build/arm64/ren.ipa
   xcrun: `#!/bin/sh
 echo "xcrun $*" >> "$STUB_DIR/calls.log"
 `,
-  python3: `#!/bin/sh
-echo "python3 $*" >> "$STUB_DIR/calls.log"
+  node: `#!/bin/sh
+echo "node $*" >> "$STUB_DIR/calls.log"
 echo 42
 `,
 };
@@ -221,7 +230,7 @@ describe("scripts/deploy-ios.sh", () => {
     const { code, calls } = await run([]);
     expect(code).toBe(0);
     expect(calls).toContain(
-      `python3 -I scripts/asc_build.py next-build <root>/signing/AuthKey_${KEY}.p8 ${KEY} ${ISSUER} ${APP_ID}`,
+      `node scripts/asc-build.mjs next-build <root>/signing/AuthKey_${KEY}.p8 ${KEY} ${ISSUER} ${APP_ID}`,
     );
     expect(calls.some((call) => call.includes('"bundleVersion":"42"'))).toBe(true);
   });
@@ -317,7 +326,7 @@ describe("scripts/deploy-ios.sh", () => {
     expect(code).toBe(0);
     expect(calls).toContain(`env ${KEY} ${ISSUER} ${TEAM}`);
     expect(calls).toContain(
-      `python3 -I scripts/asc_build.py next-build <root>/signing/AuthKey_${KEY}.p8 ${KEY} ${ISSUER} ${APP_ID}`,
+      `node scripts/asc-build.mjs next-build <root>/signing/AuthKey_${KEY}.p8 ${KEY} ${ISSUER} ${APP_ID}`,
     );
   });
 
@@ -385,38 +394,20 @@ describe("scripts/deploy-ios.sh", () => {
   });
 });
 
-const python = (code: string) =>
-  exec("python3", [
-    "-I",
-    "-B",
-    "-c",
-    `import sys\nsys.path.insert(0, ${JSON.stringify(path.join(repo, "scripts"))})\n${code}`,
-  ]);
-
-describe("scripts/asc_build.py", () => {
+describe("scripts/asc-build.mjs", () => {
   let dir = "";
   afterEach(() => fsp.rm(dir, { recursive: true, force: true }));
 
-  it("converts DER ECDSA signatures to 64-byte r||s, padding short and trimming signed integers", async () => {
-    const r = "00" + "ff".repeat(32);
-    const s = "01".repeat(31);
-    const der = `30${(4 + 33 + 31).toString(16)}0221${r}021f${s}`;
-    const { stdout } = await python(
-      `import asc_build\nprint(asc_build.der_to_raw(bytes.fromhex("${der}")).hex())`,
-    );
-    expect(stdout.trim()).toBe("ff".repeat(32) + "00" + "01".repeat(31));
-  });
-
-  it("signs an ES256 token that verifies against the key's public half", async () => {
+  it("signs an RFC 7515 ES256 token that verifies against the key's public half and rejects tampering", async () => {
     dir = await fsp.mkdtemp(path.join(os.tmpdir(), "ren-asc-"));
     const { privateKey, publicKey } = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
     const keyPath = path.join(dir, "AuthKey_TEST.p8");
     await fsp.writeFile(keyPath, privateKey.export({ type: "pkcs8", format: "pem" }));
-    const { stdout } = await python(
-      `import asc_build\nprint(asc_build.make_token(${JSON.stringify(keyPath)}, "KEY123", "issuer-1", now=1000))`,
-    );
-    const [header, payload, signature] = stdout.trim().split(".");
+
+    const token = makeToken(keyPath, "KEY123", "issuer-1", 1000);
+    const [header, payload, signature] = token.split(".");
     if (!header || !payload || !signature) throw new Error("Expected 3 JWT segments");
+    expect(token).not.toContain("=");
     expect(JSON.parse(Buffer.from(header, "base64url").toString())).toEqual({
       alg: "ES256",
       kid: "KEY123",
@@ -438,115 +429,158 @@ describe("scripts/asc_build.py", () => {
         raw,
       ),
     ).toBe(true);
+    expect(
+      crypto.verify(
+        "sha256",
+        Buffer.from(`${header}.${payload}x`),
+        { key: publicKey, dsaEncoding: "ieee-p1363" },
+        raw,
+      ),
+    ).toBe(false);
   });
 
-  it("increments the latest build number and starts at 1 when there is none", async () => {
-    const { stdout } = await python(
-      [
-        "import asc_build",
-        'print(asc_build.next_build_number({"data": []}))',
-        'print(asc_build.next_build_number({"data": [{"attributes": {"version": "2"}}]}))',
-        "try:",
-        '    asc_build.next_build_number({"data": [{"attributes": {"version": "1.2"}}]})',
-        "except ValueError:",
-        '    print("rejected")',
-      ].join("\n"),
+  it("increments the latest build number and starts at 1 when there is none", () => {
+    expect(nextBuildNumber({ data: [] })).toBe(1);
+    expect(nextBuildNumber({ data: [{ attributes: { version: "2" } }] })).toBe(3);
+    expect(() => nextBuildNumber({ data: [{ attributes: { version: "1.2" } }] })).toThrow(
+      /not a positive integer/,
     );
-    expect(stdout.trim().split("\n")).toEqual(["1", "3", "rejected"]);
   });
 
   it("finds app IDs and external TestFlight groups while ignoring internal groups", async () => {
-    const { stdout } = await python(
-      [
-        "import asc_build",
-        "def fake(method, path, query=None, body=None):",
-        '    if path == "/v1/apps":',
-        '        return {"data": [{"id": "app-1"}]}',
-        '    return {"data": [',
-        '        {"id": "grp-int", "attributes": {"name": "Public Beta", "isInternalGroup": True}},',
-        '        {"id": "grp-ext", "attributes": {"name": "Public Beta", "isInternalGroup": False}},',
-        "    ]}",
-        'print(asc_build.find_app_id(fake, "dev.renhq.ren"))',
-        'print(asc_build.find_external_group_id(fake, "app-1", "Public Beta"))',
-        "try:",
-        '    asc_build.find_external_group_id(fake, "app-1", "Missing")',
-        "except ValueError:",
-        '    print("missing-group")',
-      ].join("\n"),
+    const fake = async (_method: string, apiPath: string) => {
+      if (apiPath === "/v1/apps") return { data: [{ id: "app-1" }] };
+      return {
+        data: [
+          { id: "grp-int", attributes: { name: "Public Beta", isInternalGroup: true } },
+          { id: "grp-ext", attributes: { name: "Public Beta", isInternalGroup: false } },
+        ],
+      };
+    };
+    expect(await findAppId(fake, "dev.renhq.ren")).toBe("app-1");
+    expect(await findExternalGroupId(fake, "app-1", "Public Beta")).toBe("grp-ext");
+    await expect(findExternalGroupId(fake, "app-1", "Missing")).rejects.toThrow(
+      /no external TestFlight group named: Missing/,
     );
-    expect(stdout.trim().split("\n")).toEqual(["app-1", "grp-ext", "missing-group"]);
   });
 
-  it("polls until a build becomes VALID, refreshes tokens per poll, retries transient HTTP errors, and fails fast on FAILED uploads or builds", async () => {
-    const { stdout } = await python(
-      [
-        "import urllib.error, asc_build",
-        "clock = [0]",
-        "sleeps = []",
-        "polls = [0]",
-        "def sleep(dt):",
-        "    sleeps.append(dt)",
-        "    clock[0] += dt",
-        "def make_poll():",
-        "    polls[0] += 1",
-        "    n = polls[0]",
-        "    def req(method, path, query=None, body=None):",
-        "        if n == 1:",
-        '            if path == "/v1/builds": return {"data": []}',
-        '            return {"data": [{"attributes": {"cfBundleShortVersionString": "0.1.0", "cfBundleVersion": "1", "state": {"state": "PROCESSING"}}}]}',
-        "        if n == 2:",
-        '            raise urllib.error.HTTPError("u", 503, "unavailable", {}, None)',
-        "        if n == 3:",
-        '            return {"data": [{"id": "b-1", "attributes": {"processingState": "PROCESSING"}}]}',
-        '        return {"data": [{"id": "b-1", "attributes": {"processingState": "VALID"}}]}',
-        "    return req",
-        'bid = asc_build.wait_for_valid_build(make_poll, "app-1", "0.1.0", "1", timeout_sec=300, interval_sec=60, now=lambda: clock[0], sleep=sleep)',
-        "print(bid, polls[0], sleeps)",
-        "def failed_upload():",
-        "    def req(method, path, query=None, body=None):",
-        '        if path == "/v1/builds": return {"data": []}',
-        '        return {"data": [{"attributes": {"cfBundleShortVersionString": "0.1.0", "cfBundleVersion": "1", "state": {"state": "FAILED"}}}]}',
-        "    return req",
-        "try:",
-        '    asc_build.wait_for_valid_build(failed_upload, "app-1", "0.1.0", "1", timeout_sec=60, interval_sec=10, now=lambda: 0, sleep=lambda _: None)',
-        "except RuntimeError:",
-        '    print("upload-failed")',
-        "def invalid_build():",
-        '    return lambda m, p, query=None, body=None: {"data": [{"id": "b-2", "attributes": {"processingState": "INVALID"}}]}',
-        "try:",
-        '    asc_build.wait_for_valid_build(invalid_build, "app-1", "0.1.0", "1", timeout_sec=60, interval_sec=10, now=lambda: 0, sleep=lambda _: None)',
-        "except RuntimeError:",
-        '    print("build-invalid")',
-      ].join("\n"),
-    );
-    expect(stdout.trim().split("\n")).toEqual([
-      "b-1 4 [60, 60, 60]",
-      "upload-failed",
-      "build-invalid",
-    ]);
+  it("polls until a build becomes VALID, refreshes tokens per poll, retries transient HTTP and network errors, and fails fast on FAILED uploads or builds", async () => {
+    let clock = 0;
+    const sleeps: number[] = [];
+    let polls = 0;
+    const sleep = async (dt: number) => {
+      sleeps.push(dt);
+      clock += dt;
+    };
+    const makePoll = () => {
+      polls += 1;
+      const n = polls;
+      return async (_method: string, apiPath: string) => {
+        if (n === 1) {
+          if (apiPath === "/v1/builds") return { data: [] };
+          return {
+            data: [
+              {
+                attributes: {
+                  cfBundleShortVersionString: "0.1.0",
+                  cfBundleVersion: "1",
+                  state: { state: "PROCESSING" },
+                },
+              },
+            ],
+          };
+        }
+        if (n === 2) throw new HttpError(503);
+        if (n === 3) throw new AscNetworkError(new TypeError("fetch failed"));
+        if (n === 4)
+          return { data: [{ id: "b-1", attributes: { processingState: "PROCESSING" } }] };
+        return { data: [{ id: "b-1", attributes: { processingState: "VALID" } }] };
+      };
+    };
+
+    const bid = await waitForValidBuild(makePoll, "app-1", "0.1.0", "1", {
+      timeoutSec: 300,
+      intervalSec: 60,
+      now: () => clock,
+      sleep,
+    });
+    expect(bid).toBe("b-1");
+    expect(polls).toBe(5);
+    expect(sleeps).toEqual([60, 60, 60, 60]);
+
+    const failedUpload = () => async (_method: string, apiPath: string) => {
+      if (apiPath === "/v1/builds") return { data: [] };
+      return {
+        data: [
+          {
+            attributes: {
+              cfBundleShortVersionString: "0.1.0",
+              cfBundleVersion: "1",
+              state: { state: "FAILED" },
+            },
+          },
+        ],
+      };
+    };
+    await expect(
+      waitForValidBuild(failedUpload, "app-1", "0.1.0", "1", {
+        timeoutSec: 60,
+        intervalSec: 10,
+        now: () => 0,
+        sleep: async () => {},
+      }),
+    ).rejects.toThrow(/failed in App Store Connect/);
+
+    const invalidBuild = () => async () => ({
+      data: [{ id: "b-2", attributes: { processingState: "INVALID" } }],
+    });
+    await expect(
+      waitForValidBuild(invalidBuild, "app-1", "0.1.0", "1", {
+        timeoutSec: 60,
+        intervalSec: 10,
+        now: () => 0,
+        sleep: async () => {},
+      }),
+    ).rejects.toThrow(/ended in INVALID/);
+
+    const unauthorized = () => async () => {
+      throw new HttpError(401);
+    };
+    await expect(
+      waitForValidBuild(unauthorized, "app-1", "0.1.0", "1", {
+        timeoutSec: 60,
+        intervalSec: 10,
+        now: () => 0,
+        sleep: async () => {},
+      }),
+    ).rejects.toThrow(/HTTP 401/);
   });
 
   it("attaches a build to the external group and treats HTTP 409 on review submission as already submitted", async () => {
-    const { stdout } = await python(
-      [
-        "import urllib.error, asc_build",
-        "calls = []",
-        "def req_ok(method, path, query=None, body=None):",
-        "    calls.append((method, path, body))",
-        "    return None",
-        'print(asc_build.distribute_build(req_ok, "b-1", "grp-1"))',
-        "print(len(calls), calls[0][1], calls[1][1])",
-        "def req_conflict(method, path, query=None, body=None):",
-        '    if path == "/v1/betaAppReviewSubmissions":',
-        '        raise urllib.error.HTTPError("u", 409, "conflict", {}, None)',
-        "    return None",
-        'print(asc_build.distribute_build(req_conflict, "b-1", "grp-1"))',
-      ].join("\n"),
-    );
-    expect(stdout.trim().split("\n")).toEqual([
-      "submitted",
-      "2 /v1/betaGroups/grp-1/relationships/builds /v1/betaAppReviewSubmissions",
-      "already-submitted",
-    ]);
+    const calls: [string, string, unknown][] = [];
+    const reqOk = async (method: string, apiPath: string, options?: { body?: unknown }) => {
+      calls.push([method, apiPath, options?.body]);
+      return null;
+    };
+    expect(await distributeBuild(reqOk, "b-1", "grp-1")).toBe("submitted");
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.[1]).toBe("/v1/betaGroups/grp-1/relationships/builds");
+    expect(calls[1]?.[1]).toBe("/v1/betaAppReviewSubmissions");
+
+    const reqConflict = async (_method: string, apiPath: string) => {
+      if (apiPath === "/v1/betaAppReviewSubmissions") throw new HttpError(409);
+      return null;
+    };
+    expect(await distributeBuild(reqConflict, "b-1", "grp-1")).toBe("already-submitted");
+  });
+
+  it("returns exit code 2 for invalid CLI arguments", async () => {
+    const errors: string[] = [];
+    const io = { out: () => {}, err: (line: string) => void errors.push(line) };
+    expect(await ascMain([], io)).toBe(2);
+    expect(await ascMain(["next-build", "only-one"], io)).toBe(2);
+    expect(await ascMain(["distribute", "too-few"], io)).toBe(2);
+    expect(await ascMain(["unknown"], io)).toBe(2);
+    expect(errors.every((line) => line.startsWith("usage: asc-build.mjs"))).toBe(true);
   });
 });

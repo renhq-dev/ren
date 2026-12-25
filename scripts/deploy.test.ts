@@ -4,11 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { runDeploy } from "./deploy.ts";
 
 const repo = path.resolve(import.meta.dirname, "..");
 const exec = promisify(execFile);
 
-describe("scripts/deploy.sh", () => {
+describe("scripts/deploy.ts", () => {
   let tmpRoot = "";
   let stubDir = "";
   let stateDir = "";
@@ -22,39 +23,14 @@ describe("scripts/deploy.sh", () => {
     await fsp.mkdir(stubDir, { recursive: true });
     await fsp.mkdir(stateDir, { recursive: true });
 
-    const writeStub = async (name: string, body: string) => {
-      const target = path.join(stubDir, name);
-      await fsp.writeFile(target, body, { mode: 0o755 });
-    };
-
-    await writeStub(
-      "git",
+    await fsp.writeFile(
+      path.join(stubDir, "git"),
       `#!/bin/sh
 if [ "$1" = "fetch" ] || [ "$1" = "status" ]; then exit 0; fi
 if [ "$1" = "rev-parse" ]; then echo "deadbeef"; exit 0; fi
 exit 0
 `,
-    );
-    await writeStub(
-      "pnpm",
-      `#!/bin/sh
-if [ "$1" = "exec" ] && [ "$2" = "vite" ]; then
-  out=""
-  while [ "$#" -gt 0 ]; do
-    if [ "$1" = "--outDir" ]; then out="$2"; shift 2; continue; fi
-    shift
-  done
-  cp -R "$DEPLOY_FIXTURE/." "$out/"
-fi
-exit 0
-`,
-    );
-    await writeStub(
-      "node",
-      `#!/bin/sh
-if [ "$1" = "scripts/check-bundle.mjs" ]; then exit 0; fi
-exec "${process.execPath}" "$@"
-`,
+      { mode: 0o755 },
     );
   });
 
@@ -62,7 +38,27 @@ exec "${process.execPath}" "$@"
     await fsp.rm(tmpRoot, { recursive: true, force: true });
   });
 
-  const deploy = async (assets: Record<string, string>, html = "<html>v</html>") => {
+  const testEnv = (): NodeJS.ProcessEnv => ({
+    ...process.env,
+    PATH: `${stubDir}:${process.env.PATH ?? ""}`,
+    REN_STATE_DIR: stateDir,
+  });
+
+  const copyFixtureStep = (buildDir: string): [string, string[]] => [
+    process.execPath,
+    [
+      "-e",
+      `const fs = require("node:fs"); fs.cpSync(${JSON.stringify(fixtureDir)}, ${JSON.stringify(buildDir)}, { recursive: true });`,
+    ],
+  ];
+
+  const noopStep: [string, string[]] = [process.execPath, ["-e", ""]];
+
+  const deploy = async (
+    assets: Record<string, string>,
+    html = "<html>v</html>",
+    tscStep: [string, string[]] = noopStep,
+  ) => {
     await fsp.rm(fixtureDir, { recursive: true, force: true });
     await fsp.mkdir(path.join(fixtureDir, "assets"), { recursive: true });
     await fsp.writeFile(path.join(fixtureDir, "index.html"), html);
@@ -72,14 +68,20 @@ exec "${process.execPath}" "$@"
       await fsp.mkdir(path.dirname(full), { recursive: true });
       await fsp.writeFile(full, content);
     }
-    await exec("/bin/sh", [path.join(repo, "scripts/deploy.sh")], {
-      env: {
-        ...process.env,
-        PATH: `${stubDir}:${process.env.PATH ?? ""}`,
-        REN_STATE_DIR: stateDir,
-        DEPLOY_FIXTURE: fixtureDir,
-      },
+    const logs: string[] = [];
+    const errs: string[] = [];
+    await runDeploy({
+      cwd: repo,
+      env: testEnv(),
+      createTaskMap: (buildDir) => ({
+        "build:daemon": [noopStep],
+        "tsc:app": [tscStep],
+        "vite:build": [copyFixtureStep(buildDir)],
+      }),
+      log: (line) => logs.push(line),
+      err: (line) => errs.push(line),
     });
+    return { logs, errs };
   };
 
   const exists = async (rel: string) => {
@@ -92,7 +94,8 @@ exec "${process.execPath}" "$@"
   };
 
   it("publishes the build and keeps the assets it supersedes", async () => {
-    await deploy({ "lazy-v1.js": "v1", "shared.js": "shared" }, "v1");
+    const first = await deploy({ "lazy-v1.js": "v1", "shared.js": "shared" }, "v1");
+    expect(first.logs).toContain("deployed deadbeef");
     await deploy({ "lazy-v2.js": "v2", "shared.js": "shared" }, "v2");
     expect(await fsp.readFile(path.join(stateDir, "app/index.html"), "utf8")).toBe("v2");
     for (const rel of ["lazy-v1.js", "lazy-v2.js", "shared.js"])
@@ -103,51 +106,78 @@ exec "${process.execPath}" "$@"
   });
 
   it("aborts without publishing when parallel tsc fails", async () => {
+    await expect(
+      deploy({ "v1.js": "v1" }, "v1", [process.execPath, ["-e", "process.exit(2)"]]),
+    ).rejects.toThrow("deploy: build failed");
+    expect(await exists("v1.js")).toBe(false);
+  });
+
+  it("refuses to deploy when the checkout is dirty or HEAD moves during the build", async () => {
     await fsp.writeFile(
-      path.join(stubDir, "pnpm"),
+      path.join(stubDir, "git"),
       `#!/bin/sh
-if [ "$1" = "exec" ] && [ "$2" = "tsc" ]; then exit 2; fi
-if [ "$1" = "exec" ] && [ "$2" = "vite" ]; then
-  out=""
-  while [ "$#" -gt 0 ]; do
-    if [ "$1" = "--outDir" ]; then out="$2"; shift 2; continue; fi
-    shift
-  done
-  cp -R "$DEPLOY_FIXTURE/." "$out/"
+if [ "$1" = "status" ]; then echo " M package.json"; exit 0; fi
+if [ "$1" = "rev-parse" ]; then echo "deadbeef"; exit 0; fi
+exit 0
+`,
+      { mode: 0o755 },
+    );
+    await expect(
+      exec(process.execPath, [path.join(repo, "scripts/deploy.ts")], {
+        cwd: repo,
+        env: testEnv(),
+      }),
+    ).rejects.toThrow(/checkout must be clean and at origin\/main/);
+
+    const counterFile = path.join(tmpRoot, "rev-count");
+    await fsp.writeFile(
+      path.join(stubDir, "git"),
+      `#!/bin/sh
+if [ "$1" = "fetch" ] || [ "$1" = "status" ]; then exit 0; fi
+if [ "$1" = "rev-parse" ]; then
+  if [ -f "${counterFile}" ]; then echo "cafebabe"; else echo "deadbeef"; fi
+  exit 0
 fi
 exit 0
 `,
       { mode: 0o755 },
     );
-    await expect(deploy({ "v1.js": "v1" }, "v1")).rejects.toThrow(/Command failed/);
+    await expect(
+      deploy({ "v1.js": "v1" }, "v1", [
+        process.execPath,
+        ["-e", `require("node:fs").writeFileSync(${JSON.stringify(counterFile)}, "1")`],
+      ]),
+    ).rejects.toThrow("deploy: HEAD moved during the build");
     expect(await exists("v1.js")).toBe(false);
   });
 
   it("terminates and reaps parallel tsc and vite processes on SIGINT", async () => {
     const tscPidFile = path.join(tmpRoot, "tsc.pid");
     const vitePidFile = path.join(tmpRoot, "vite.pid");
+    const runner = path.join(tmpRoot, "run-deploy.ts");
+    const deployModule = path.join(repo, "scripts/deploy.ts");
     await fsp.writeFile(
-      path.join(stubDir, "pnpm"),
-      `#!/bin/sh
-if [ "$1" = "exec" ] && [ "$2" = "tsc" ]; then
-  echo $$ > "${tscPidFile}"
-  exec sleep 30
-fi
-if [ "$1" = "exec" ] && [ "$2" = "vite" ]; then
-  echo $$ > "${vitePidFile}"
-  exec sleep 30
-fi
-exit 0
+      runner,
+      `import { runDeploy } from ${JSON.stringify(deployModule)};
+const sleepStep = (pidFile) => [
+  "/bin/sh",
+  ["-c", \`echo $$ > "\${pidFile}"; exec sleep 30\`],
+];
+const { signal } = await runDeploy({
+  cwd: ${JSON.stringify(repo)},
+  createTaskMap: () => ({
+    "build:daemon": [[process.execPath, ["-e", ""]]],
+    "tsc:app": [sleepStep(${JSON.stringify(tscPidFile)})],
+    "vite:build": [sleepStep(${JSON.stringify(vitePidFile)})],
+  }),
+});
+if (signal) process.exit(signal === "SIGINT" ? 130 : 143);
 `,
-      { mode: 0o755 },
     );
 
-    const child = spawn("/bin/sh", [path.join(repo, "scripts/deploy.sh")], {
-      env: {
-        ...process.env,
-        PATH: `${stubDir}:${process.env.PATH ?? ""}`,
-        REN_STATE_DIR: stateDir,
-      },
+    const child = spawn(process.execPath, [runner], {
+      cwd: repo,
+      env: testEnv(),
       stdio: "ignore",
     });
 
@@ -166,7 +196,10 @@ exit 0
     expect(vitePid).toBeGreaterThan(0);
 
     child.kill("SIGINT");
-    await new Promise<void>((resolve) => child.once("exit", () => resolve()));
+    const exitCode = await new Promise<number | null>((resolve) =>
+      child.once("exit", (code) => resolve(code)),
+    );
+    expect(exitCode).toBe(130);
 
     for (const pid of [tscPid, vitePid]) {
       let alive = true;

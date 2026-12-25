@@ -38,9 +38,10 @@ A deploy restarts nothing. [What to restart](ARCHITECTURE.md#what-to-restart) co
 
 Pushing a `v*` tag matching `package.json`'s `version` triggers `.github/workflows/release.yml`:
 
-- **`macos-release`:** runs `pnpm run check`, extracts the matching section from `CHANGELOG.md` (`scripts/release-notes.mjs`), builds Apple silicon `ren.app`, signs and notarizes it, and publishes a GitHub release with those notes, `.dmg`, signed `.app.tar.gz`, and `latest.json`. Installed Mac apps fetch `releases/latest/download/latest.json` without credentials, so auto-updates work only while the repo (or mirror) is public.
+- **`check`:** runs on `ubuntu-latest`, matches the tag to `package.json`, and runs `pnpm run verify`, `pnpm run test`, `pnpm run test:scripts`, and `pnpm run a11y -- --built`.
+- **`macos-release`:** waits for `check`, extracts the matching section from `CHANGELOG.md` (`scripts/release-notes.mjs`), builds Apple silicon `ren.app`, signs and notarizes it, and publishes a GitHub release with those notes, `.dmg`, signed `.app.tar.gz`, and `latest.json`. Installed Mac apps fetch `releases/latest/download/latest.json` without credentials, so auto-updates work only while the repo (or mirror) is public.
 - **`ios-testflight`:** builds a signed IPA with build number `GITHUB_RUN_NUMBER` and uploads it to TestFlight.
-- **`ios-testflight-distribute`:** runs on `ubuntu-latest` after `ios-testflight` on tagged releases, waits for App Store Connect to mark the uploaded build `VALID`, attaches it to the `Public Beta` external group, and submits it for Beta App Review (`scripts/asc_build.py distribute`).
+- **`ios-testflight-distribute`:** runs on `ubuntu-latest` after `ios-testflight` on tagged releases, waits for App Store Connect to mark the uploaded build `VALID`, attaches it to the `Public Beta` external group, and submits it for Beta App Review (`scripts/asc-build.mjs distribute`).
 - **`npm-publish`:** runs `pnpm run build` and `node scripts/pack.mjs`, installs both tarballs into a scratch prefix and boots their daemon, then publishes `@renhq/daemon` and `renhq` with `--provenance` through npm Trusted Publishing (OIDC, no token), skipping a version npm already has.
 - **`homebrew-tap`:** hashes the release's `ren_<version>_aarch64.dmg`, renders [packaging/homebrew/ren.rb](../packaging/homebrew/ren.rb) into `Casks/ren.rb` in `renhq-dev/homebrew-tap`, and pushes it.
 
@@ -53,7 +54,7 @@ Run `workflow_dispatch` from the Actions tab for a dry run (builds workflow arti
 - Reads `apple-dist.p12`, `apple-dist.pass`, and `AuthKey_<APPLE_API_KEY>.p8` from `~/.local/state/ren/signing` (`REN_SIGNING_DIR`, else `<stateDir>/signing`).
 - Imports the cert into a temporary keychain placed first in the search list, stages the API key in `~/.appstoreconnect/private_keys` only if absent, builds via `pnpm tauri ios build`, and uploads with `xcrun altool`.
 - On exit (success or failure), restores the keychain search list, deletes the temp keychain, removes any key it staged, and restores `src-tauri/gen/apple/ren_iOS/Info.plist` (refuses to start if that file has uncommitted changes).
-- Pass a build number (`pnpm run deploy:ios 12`) or omit it to pick `latest + 1` from App Store Connect (`scripts/asc_build.py`). Avoid collisions with `GITHUB_RUN_NUMBER`.
+- Pass a build number (`pnpm run deploy:ios 12`) or omit it to pick `latest + 1` from App Store Connect (`scripts/asc-build.mjs`). Avoid collisions with `GITHUB_RUN_NUMBER`.
 
 Required variables (set in the environment or `<signingDir>/deploy.env`; env wins):
 

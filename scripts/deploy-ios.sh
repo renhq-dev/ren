@@ -78,7 +78,7 @@ plist_status="$(git status --porcelain -- "$plist")" || fail "couldn't read the 
 [ -z "$plist_status" ] || fail "$plist has uncommitted changes; commit or discard them first"
 
 if [ -z "$build_num" ]; then
-  build_num="$(python3 -I scripts/asc_build.py next-build "$api_key" "$APPLE_API_KEY" "$APPLE_API_ISSUER" "$REN_ASC_APP_ID")"
+  build_num="$(node scripts/asc-build.mjs next-build "$api_key" "$APPLE_API_KEY" "$APPLE_API_ISSUER" "$REN_ASC_APP_ID")"
 fi
 echo "deploy:ios: building ren build $build_num"
 

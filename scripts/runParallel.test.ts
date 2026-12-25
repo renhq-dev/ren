@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { GROUPS, runPlan, runTask } from "./run-parallel.mjs";
+import { GROUPS, runPlan, runTask, TASKS } from "./run-parallel.mjs";
 
 const nodeEval = (code: string): [string, string[]] => [process.execPath, ["-e", code]];
 
@@ -67,5 +69,19 @@ describe("scripts/run-parallel.mjs", () => {
     expect(GROUPS.verify.parallel).toContain("knip");
     expect(GROUPS.typecheck.parallel).toContain("tsc:daemon-ren-tests");
     expect(GROUPS.static.parallel).toContain("tsc:daemon-ren-tests");
+    expect(GROUPS["fmt:check"].parallel).toEqual(["oxfmt"]);
+  });
+
+  it("derives oxfmt, oxlint, stylelint, and knip targets from package.json", () => {
+    const pkg = JSON.parse(
+      readFileSync(path.resolve(import.meta.dirname, "../package.json"), "utf8"),
+    ) as { scripts: Record<string, string> };
+    expect(TASKS.oxfmt[0]?.[1]).toEqual([
+      "--check",
+      ...(pkg.scripts.fmt ?? "").split(/\s+/).slice(1),
+    ]);
+    expect(TASKS.oxlint[0]?.[1]).toEqual((pkg.scripts["lint:oxlint"] ?? "").split(/\s+/).slice(1));
+    expect(TASKS.stylelint[0]?.[1]).toEqual(["src/**/*.css"]);
+    expect(TASKS.knip[0]?.[1]).toEqual([]);
   });
 });

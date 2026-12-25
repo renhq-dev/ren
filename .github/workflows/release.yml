@@ -21,7 +21,29 @@ env:
   PUBLISH: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Match the tag to package.json
+        if: env.PUBLISH == 'true'
+        run: |
+          version="v$(node -p 'require("./package.json").version')"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME doesn't match package.json $version" >&2
+            exit 1
+          fi
+      - run: pnpm run verify
+      - run: pnpm run test
+      - run: pnpm run test:scripts
+      - run: pnpm run a11y -- --built
+
   macos-release:
+    needs: check
     runs-on: xcode-27
     environment: release
     permissions:
@@ -40,19 +62,10 @@ jobs:
           workspaces: src-tauri -> target
           save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
       - run: pnpm run build:daemon
-      - name: Match the tag to package.json
-        if: env.PUBLISH == 'true'
-        run: |
-          version="v$(node -p 'require("./package.json").version')"
-          if [ "$version" != "$GITHUB_REF_NAME" ]; then
-            echo "Tag $GITHUB_REF_NAME doesn't match package.json $version" >&2
-            exit 1
-          fi
       - name: Extract release notes
         id: release-notes
         if: env.PUBLISH == 'true'
         run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" --github-output body
-      - run: pnpm run check
       - name: Write the App Store Connect API key
         env:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
@@ -186,6 +199,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
       - name: Write the App Store Connect API key
         env:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
@@ -203,8 +219,8 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           version="${GITHUB_REF_NAME#v}"
-          bundle_id="$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["identifier"])')"
-          python3 -I scripts/asc_build.py distribute \
+          bundle_id="$(node -p 'require("./src-tauri/tauri.conf.json").identifier')"
+          node scripts/asc-build.mjs distribute \
             "$APPLE_API_KEY_PATH" "$APPLE_API_KEY" "$APPLE_API_ISSUER" \
             "$bundle_id" "$version" "$GITHUB_RUN_NUMBER" "Public Beta"
       - name: Remove the App Store Connect API key

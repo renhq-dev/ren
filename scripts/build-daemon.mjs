@@ -61,13 +61,6 @@ function writeStamp(file, value) {
   renameSync(temp, file);
 }
 
-function stampBuild() {
-  const [build, builtAt = ""] = readStamp(REN_BUILD)?.split("\n") ?? [];
-  const at = new Date(builtAt);
-  if (build === renBuild && !Number.isNaN(at.getTime()) && at.toISOString() === builtAt) return;
-  writeStamp(REN_BUILD, `${renBuild}\n${new Date().toISOString()}\n`);
-}
-
 function copyOutputs(from, to) {
   for (const output of OUTPUTS) {
     cpSync(path.join(from, output), path.join(to, output), {
@@ -113,7 +106,6 @@ if (fresh && !force) {
     const now = new Date();
     utimesSync(entry, now, now);
     copyOutputs(entry, PACKAGES);
-    stampBuild();
     console.log(`build-daemon: restored ${renBuild} from ${CACHE}`);
   } else {
     for (const { packages, script } of STEPS) {
@@ -122,7 +114,7 @@ if (fresh && !force) {
       const filters = packages.flatMap((name) => ["--filter", `@ren/${name}`]);
       execFileSync("pnpm", [...filters, "run", script], { cwd: ROOT, stdio: "inherit" });
     }
-    stampBuild();
+    writeStamp(REN_BUILD, `${renBuild}\n${new Date().toISOString()}\n`);
     if (!present.length) {
       try {
         const after = readSources();

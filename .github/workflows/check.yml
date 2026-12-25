@@ -46,23 +46,19 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm run verify
       - run: pnpm run test
+      - run: pnpm run test:scripts
       - run: pnpm run paseo check --offline
 
   a11y:
-    name: a11y (${{ matrix.viewport }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        viewport: [desktop, phone]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: pnpm run build:daemon
-      - run: pnpm run a11y -- --built --viewport ${{ matrix.viewport }}
+      - run: pnpm run a11y -- --built
 
   pack:
     runs-on: ubuntu-latest
