@@ -1,5 +1,6 @@
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SERVER_URL_KEY } from "../../lib/platform/platform";
 
 const probe = vi.hoisted(() => vi.fn<(url: string) => Promise<void>>());
 const attachLocal = vi.hoisted(() => vi.fn<() => Promise<string>>());
@@ -16,6 +17,9 @@ afterEach(() => {
   dispose?.();
   dispose = null;
   document.body.replaceChildren();
+  localStorage.clear();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   probe.mockReset();
   attachLocal.mockReset();
 });
@@ -86,5 +90,94 @@ describe("ServerSetup", () => {
     expect(splash.querySelector("h1")?.textContent).toBe("Couldn't reach ren");
     expect(splash.textContent).toContain("Make sure ren is running on this Mac, then retry.");
     expect(splash.textContent).toContain("probe failed: connect ECONNREFUSED 127.0.0.1:5173");
+  });
+
+  it("retries once behind the splash screen when a saved host transiently fails on cold launch", async () => {
+    vi.useFakeTimers();
+    const saved = "https://mac.tail0a1b2c.ts.net:5173";
+    localStorage.setItem(SERVER_URL_KEY, saved);
+    const replace = vi.fn();
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: Object.create(originalLocation, {
+        search: { value: "" },
+        replace: { value: replace },
+      }),
+    });
+    try {
+      probe
+        .mockRejectedValueOnce(new Error("Couldn't reach mac.tail0a1b2c.ts.net."))
+        .mockResolvedValueOnce(undefined);
+      const root = document.createElement("div");
+      document.body.append(root);
+      dispose = render(() => <ServerSetup screen="setup" />, root);
+
+      await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(1));
+      expect(root.querySelector("form")).toBeNull();
+      expect(replace).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1_500);
+      await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(2));
+      expect(replace).toHaveBeenCalledWith(saved);
+      expect(root.querySelector("form")).toBeNull();
+    } finally {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
+  });
+
+  it("falls back to the pairing form after the cold-launch transient retry also fails", async () => {
+    vi.useFakeTimers();
+    const saved = "https://mac.tail0a1b2c.ts.net:5173";
+    localStorage.setItem(SERVER_URL_KEY, saved);
+    probe
+      .mockRejectedValueOnce(new Error("Couldn't reach mac.tail0a1b2c.ts.net."))
+      .mockRejectedValueOnce(new Error("Couldn't reach mac.tail0a1b2c.ts.net."));
+    const root = document.createElement("div");
+    document.body.append(root);
+    dispose = render(() => <ServerSetup screen="setup" />, root);
+
+    await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(1));
+    expect(root.querySelector("form")).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.waitFor(() => expect(root.querySelector("form")).not.toBeNull());
+    expect(probe).toHaveBeenCalledTimes(2);
+    expect(root.querySelector("#server-setup-error")!.textContent).toContain("Couldn't reach");
+    expect(root.querySelector<HTMLInputElement>("input")!.value).toBe(saved);
+  });
+
+  it("skips the cold-launch retry for non-transient server errors", async () => {
+    vi.useFakeTimers();
+    const saved = "https://mac.tail0a1b2c.ts.net:5173";
+    localStorage.setItem(SERVER_URL_KEY, saved);
+    probe.mockRejectedValueOnce(new Error("mac.tail0a1b2c.ts.net isn't running ren."));
+    const root = document.createElement("div");
+    document.body.append(root);
+    dispose = render(() => <ServerSetup screen="setup" />, root);
+
+    await vi.waitFor(() => expect(root.querySelector("form")).not.toBeNull());
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(root.querySelector("#server-setup-error")!.textContent).toContain("isn't running ren");
+  });
+
+  it("cancels a pending cold-launch retry if unmounted during backoff", async () => {
+    vi.useFakeTimers();
+    const saved = "https://mac.tail0a1b2c.ts.net:5173";
+    localStorage.setItem(SERVER_URL_KEY, saved);
+    probe.mockRejectedValue(new Error("Couldn't reach mac.tail0a1b2c.ts.net."));
+    const root = document.createElement("div");
+    document.body.append(root);
+    dispose = render(() => <ServerSetup screen="setup" />, root);
+
+    await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(1));
+    dispose();
+    dispose = null;
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(probe).toHaveBeenCalledTimes(1);
   });
 });

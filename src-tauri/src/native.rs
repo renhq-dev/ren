@@ -234,8 +234,8 @@ impl NativeUpdateState {
     }
 }
 
-#[cfg(any(desktop, test))]
-pub fn notify_native_update<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
+#[cfg(any(desktop, target_os = "ios", test))]
+fn eval_authorized<R: Runtime>(app: &tauri::AppHandle<R>, script: &str) -> bool {
     let Some(window) = app.get_webview_window("main") else {
         return false;
     };
@@ -247,7 +247,20 @@ pub fn notify_native_update<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
     if !caller_allowed(&page, pinned.as_ref(), &home, tauri::is_dev()) {
         return false;
     }
-    window.eval(NATIVE_UPDATE_EVENT_SCRIPT).is_ok()
+    window.eval(script).is_ok()
+}
+
+#[cfg(any(desktop, test))]
+pub fn notify_native_update<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    eval_authorized(app, NATIVE_UPDATE_EVENT_SCRIPT)
+}
+
+#[cfg(any(target_os = "ios", test))]
+pub fn notify_native_wake<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    reason: crate::navigation::NativeWakeReason,
+) -> bool {
+    eval_authorized(app, crate::navigation::native_wake_script(reason))
 }
 
 #[cfg(desktop)]
@@ -1428,6 +1441,32 @@ mod tests {
         assert!(notify_native_update(app.handle()));
         main.navigate(url("tauri://localhost/")).unwrap();
         assert!(!notify_native_update(app.handle()));
+    }
+
+    #[test]
+    fn notify_native_wake_checks_caller_allowed_before_notifying() {
+        use crate::navigation::NativeWakeReason;
+
+        let app = app();
+        assert!(!notify_native_wake(
+            app.handle(),
+            NativeWakeReason::Foreground
+        ));
+        let main = window(&app, "http://127.0.0.1:5173/");
+        assert!(!notify_native_wake(app.handle(), NativeWakeReason::Network));
+        pin(&app, "https://mac.tail1234.ts.net");
+        assert!(!notify_native_wake(
+            app.handle(),
+            NativeWakeReason::Foreground
+        ));
+        pin(&app, "http://127.0.0.1:5173");
+        assert!(notify_native_wake(
+            app.handle(),
+            NativeWakeReason::Foreground
+        ));
+        assert!(notify_native_wake(app.handle(), NativeWakeReason::Network));
+        main.navigate(url("tauri://localhost/")).unwrap();
+        assert!(!notify_native_wake(app.handle(), NativeWakeReason::Network));
     }
 
     #[test]

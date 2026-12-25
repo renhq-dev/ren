@@ -51,6 +51,7 @@ tauri-plugin-dialog = "2"
 tauri-plugin-haptics = "2"
 objc2 = "0.6"
 block2 = "0.6"
+dispatch2 = { version = "0.3", default-features = false, features = ["std", "objc2"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSDictionary", "NSError", "NSNotification", "NSOperation", "NSArray", "NSString", "NSURL", "NSValue"] }
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "objc2-core-foundation", "UIColor", "UIDevice", "UIEvent", "UIGestureRecognizer", "UIPinchGestureRecognizer", "UIResponder", "UIView", "UIScrollView", "UIWindow", "UIGeometry", "UIScreen", "block2", "UIActivity", "UIActivityViewController", "UIViewController", "UIPresentationController", "UIPopoverPresentationController", "UIPopoverSupport"] }

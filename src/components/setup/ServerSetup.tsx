@@ -46,6 +46,12 @@ const BEFORE_YOU_CONNECT = [
   },
 ];
 
+const RESUME_RETRY_DELAY_MS = 1_500;
+
+function isTransientProbeError(message: string): boolean {
+  return message.startsWith("Couldn't reach ") || /\banswered 5\d\d\.?$/.test(message);
+}
+
 const CHECKS = [
   { detail: "Tailscale is connected on this device and on the host, on the same network." },
   { detail: "ren is running on the host, and the host is awake." },
@@ -277,6 +283,13 @@ function PairServer() {
 
   let pending: string | null = null;
   let inputEl: HTMLInputElement | undefined;
+  let retryTimer: number | undefined;
+  let disposed = false;
+  const isDisposed = () => disposed;
+  onCleanup(() => {
+    disposed = true;
+    window.clearTimeout(retryTimer);
+  });
   const focusInput = () => inputEl?.focus({ preventScroll: true });
 
   const fail = (url: string, message: string) => {
@@ -292,7 +305,16 @@ function PairServer() {
     focusInput();
   };
 
-  const connect = async (raw: string) => {
+  const waitRetryDelay = () =>
+    new Promise<boolean>((resolve) => {
+      window.clearTimeout(retryTimer);
+      retryTimer = window.setTimeout(() => {
+        retryTimer = undefined;
+        resolve(!isDisposed());
+      }, RESUME_RETRY_DELAY_MS);
+    });
+
+  const connect = async (raw: string, options?: { retryTransient?: boolean }) => {
     const parsed = parseServerUrl(raw);
     if (parsed.error !== undefined) {
       setError(parsed.error);
@@ -302,13 +324,31 @@ function PairServer() {
     const { url } = parsed;
     setBusy(true);
     setError(null);
-    try {
+    const attempt = async () => {
       await probeServer(url);
+      if (isDisposed()) return;
       saveServerUrl(store, url);
       pending = url;
       window.location.replace(url);
+    };
+    try {
+      await attempt();
     } catch (err) {
-      fail(url, errorText(err, { fallback: "Couldn't reach that address." }));
+      if (isDisposed()) return;
+      const message = errorText(err, { fallback: "Couldn't reach that address." });
+      if (options?.retryTransient && isTransientProbeError(message)) {
+        const shouldContinue = await waitRetryDelay();
+        if (!shouldContinue || isDisposed()) return;
+        try {
+          await attempt();
+          return;
+        } catch (retryErr) {
+          if (isDisposed()) return;
+          fail(url, errorText(retryErr, { fallback: "Couldn't reach that address." }));
+          return;
+        }
+      }
+      fail(url, message);
     }
   };
 
@@ -322,7 +362,7 @@ function PairServer() {
   onMount(() => {
     if (!resuming || !saved) return;
     splash.wait();
-    void connect(saved);
+    void connect(saved, { retryTransient: true });
   });
 
   return (

@@ -3,6 +3,8 @@ mod capability;
 mod keyboard;
 mod native;
 mod navigation;
+#[cfg(any(target_os = "ios", test))]
+mod network;
 mod probe;
 #[cfg(target_os = "macos")]
 mod runtime;
@@ -14,7 +16,7 @@ mod vibrancy;
 #[cfg(any(target_os = "macos", test))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use navigation::Navigation;
 use tauri::utils::config::WindowConfig;
@@ -50,6 +52,134 @@ impl FullscreenSync {
         let was_known = self.known.swap(true, Ordering::AcqRel);
         let prev = self.fullscreen.swap(next, Ordering::AcqRel);
         force || !was_known || prev != next
+    }
+}
+
+#[cfg(any(target_os = "ios", test))]
+const FOREGROUND_WAKE_DEDUP: Duration = Duration::from_millis(500);
+
+#[cfg(any(target_os = "ios", test))]
+#[derive(Default)]
+struct ForegroundWakeInner {
+    last_wake: Option<Instant>,
+    in_flight: bool,
+}
+
+#[cfg(any(target_os = "ios", test))]
+#[derive(Default)]
+struct ForegroundWakeGate {
+    inner: Mutex<ForegroundWakeInner>,
+}
+
+#[cfg(any(target_os = "ios", test))]
+impl ForegroundWakeGate {
+    fn try_wake_at(&self, now: Instant, dispatch: impl FnOnce() -> bool) -> bool {
+        {
+            let mut inner = lock_unpoisoned(&self.inner);
+            if inner.in_flight
+                || inner
+                    .last_wake
+                    .is_some_and(|prev| now.saturating_duration_since(prev) < FOREGROUND_WAKE_DEDUP)
+            {
+                return false;
+            }
+            inner.in_flight = true;
+        }
+        let dispatched = dispatch();
+        let mut inner = lock_unpoisoned(&self.inner);
+        inner.in_flight = false;
+        if dispatched {
+            inner.last_wake = Some(now);
+        }
+        dispatched
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+const TERMINATE_COOLDOWN: Duration = Duration::from_secs(5);
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+const TERMINATE_BURST_WINDOW: Duration = Duration::from_secs(60);
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+const TERMINATE_BURST_LIMIT: usize = 3;
+
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+#[derive(Default)]
+struct TerminateRecoveryGuard {
+    recent: Mutex<Vec<Instant>>,
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+impl TerminateRecoveryGuard {
+    fn allow_at(&self, now: Instant) -> bool {
+        let mut recent = lock_unpoisoned(&self.recent);
+        recent.retain(|ts| now.saturating_duration_since(*ts) < TERMINATE_BURST_WINDOW);
+        if recent
+            .last()
+            .is_some_and(|last| now.saturating_duration_since(*last) < TERMINATE_COOLDOWN)
+        {
+            return false;
+        }
+        if recent.len() >= TERMINATE_BURST_LIMIT {
+            return false;
+        }
+        recent.push(now);
+        true
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+#[derive(Debug, PartialEq, Eq)]
+enum TerminateAction {
+    Reload,
+    Navigate(Url),
+    Ignore,
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+fn terminate_recovery_action(
+    page: Option<&Url>,
+    pinned: Option<&Url>,
+    home: &Url,
+    dev: bool,
+) -> TerminateAction {
+    match page {
+        Some(url) if native::caller_allowed(url, pinned, home, dev) => TerminateAction::Reload,
+        Some(url) if navigation::same_origin(url, home) => TerminateAction::Reload,
+        None => pinned.map_or_else(
+            || TerminateAction::Navigate(home.clone()),
+            |server| TerminateAction::Navigate(server.clone()),
+        ),
+        Some(url) if url.as_str() == "about:blank" => pinned.map_or_else(
+            || TerminateAction::Navigate(home.clone()),
+            |server| TerminateAction::Navigate(server.clone()),
+        ),
+        Some(_) => TerminateAction::Ignore,
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn recover_terminated_webview(webview: &tauri::Webview) {
+    let page = webview.url().ok();
+    let pinned = lock_unpoisoned(&webview.state::<ServerPin>().0).clone();
+    let home = home_url(webview.config());
+    let action = terminate_recovery_action(page.as_ref(), pinned.as_ref(), &home, tauri::is_dev());
+    if matches!(action, TerminateAction::Ignore) {
+        return;
+    }
+    if !webview
+        .state::<TerminateRecoveryGuard>()
+        .allow_at(Instant::now())
+    {
+        return;
+    }
+    match action {
+        TerminateAction::Reload => {
+            let _ = webview.reload();
+        }
+        TerminateAction::Navigate(target) => {
+            let _ = webview.navigate(target);
+        }
+        TerminateAction::Ignore => {}
     }
 }
 
@@ -211,7 +341,7 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
     });
     let window = builder.build()?;
     attach_window_handlers(
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
         app,
         &window,
         #[cfg(target_os = "macos")]
@@ -220,7 +350,7 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
 }
 
 fn attach_window_handlers(
-    #[cfg(target_os = "macos")] app: &tauri::App,
+    #[cfg(any(target_os = "macos", target_os = "ios"))] app: &tauri::App,
     window: &tauri::WebviewWindow,
     #[cfg(target_os = "macos")] fullscreen_sync: Arc<FullscreenSync>,
 ) -> tauri::Result<()> {
@@ -240,6 +370,32 @@ fn attach_window_handlers(
     window.with_webview(keyboard::observe)?;
     #[cfg(target_os = "ios")]
     window.with_webview(trackpad::observe)?;
+    #[cfg(target_os = "ios")]
+    if let Some(monitor) = network::observe(app.handle().clone()) {
+        app.manage(monitor);
+    }
+    #[cfg(target_os = "ios")]
+    window.on_window_event({
+        let handle = app.handle().clone();
+        let gate = Arc::new(ForegroundWakeGate::default());
+        move |event| {
+            if matches!(
+                event,
+                tauri::WindowEvent::Resumed | tauri::WindowEvent::Focused(true)
+            ) {
+                let handle = handle.clone();
+                let gate = gate.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    gate.try_wake_at(Instant::now(), || {
+                        native::notify_native_wake(
+                            &handle,
+                            navigation::NativeWakeReason::Foreground,
+                        )
+                    });
+                });
+            }
+        }
+    });
     #[cfg(target_os = "macos")]
     if let Some(mtm) = objc2::MainThreadMarker::new() {
         app.manage(vibrancy::observe(window.clone(), mtm));
@@ -390,6 +546,18 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init());
     #[cfg(target_os = "ios")]
     let builder = builder.plugin(tauri_plugin_haptics::init());
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let builder = builder
+        .manage(TerminateRecoveryGuard::default())
+        .on_web_content_process_terminate(|webview| {
+            if webview.label() != "main" {
+                return;
+            }
+            let webview = webview.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                recover_terminated_webview(&webview);
+            });
+        });
     #[cfg(target_os = "macos")]
     let builder = builder.manage(Arc::new(runtime::Runtime::new(runtime::Paths::standard())));
     builder
@@ -417,8 +585,18 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{FullscreenSync, chrome_bg_rgb, main_window_config};
+    use super::{
+        FOREGROUND_WAKE_DEDUP, ForegroundWakeGate, FullscreenSync, TERMINATE_BURST_WINDOW,
+        TERMINATE_COOLDOWN, TerminateAction, TerminateRecoveryGuard, chrome_bg_rgb,
+        main_window_config, terminate_recovery_action,
+    };
+    use std::time::{Duration, Instant};
+    use tauri::Url;
     use tauri::utils::config::{Color, WindowConfig};
+
+    fn url(raw: &str) -> Url {
+        Url::parse(raw).unwrap()
+    }
 
     #[test]
     fn fullscreen_sync_only_fires_on_first_sample_transitions_or_forced_resync() {
@@ -473,5 +651,88 @@ mod tests {
             chrome_bg_rgb(false),
             (21.0 / 255.0, 26.0 / 255.0, 32.0 / 255.0)
         );
+    }
+
+    #[test]
+    fn foreground_wake_gate_deduplicates_back_to_back_events_and_ignores_denied_dispatches() {
+        let gate = ForegroundWakeGate::default();
+        let t0 = Instant::now();
+        assert!(!gate.try_wake_at(t0, || false));
+        assert!(gate.try_wake_at(t0 + Duration::from_millis(50), || true));
+        assert!(!gate.try_wake_at(t0 + Duration::from_millis(200), || true));
+        assert!(!gate.try_wake_at(
+            t0 + Duration::from_millis(50)
+                + FOREGROUND_WAKE_DEDUP.saturating_sub(Duration::from_millis(1)),
+            || true
+        ));
+        assert!(gate.try_wake_at(
+            t0 + Duration::from_millis(50) + FOREGROUND_WAKE_DEDUP,
+            || true
+        ));
+        assert!(!gate.try_wake_at(
+            t0 + Duration::from_millis(50) + FOREGROUND_WAKE_DEDUP * 2,
+            || {
+                assert!(!gate.try_wake_at(
+                    t0 + Duration::from_millis(50) + FOREGROUND_WAKE_DEDUP * 2,
+                    || true
+                ));
+                false
+            }
+        ));
+    }
+
+    #[test]
+    fn terminate_recovery_enforces_server_pin_and_recovers_blank_or_lost_urls() {
+        let home = url("tauri://localhost");
+        let server = url("https://mac.tail1234.ts.net:5173");
+        let thread = url("https://mac.tail1234.ts.net:5173/?thread=abc");
+        let foreign = url("https://evil.example/phish");
+        let blank = url("about:blank");
+
+        assert_eq!(
+            terminate_recovery_action(Some(&thread), Some(&server), &home, false),
+            TerminateAction::Reload
+        );
+        assert_eq!(
+            terminate_recovery_action(Some(&home), None, &home, false),
+            TerminateAction::Reload
+        );
+        assert_eq!(
+            terminate_recovery_action(None, Some(&server), &home, false),
+            TerminateAction::Navigate(server.clone())
+        );
+        assert_eq!(
+            terminate_recovery_action(Some(&blank), Some(&server), &home, false),
+            TerminateAction::Navigate(server.clone())
+        );
+        assert_eq!(
+            terminate_recovery_action(None, None, &home, false),
+            TerminateAction::Navigate(home.clone())
+        );
+        assert_eq!(
+            terminate_recovery_action(Some(&blank), None, &home, false),
+            TerminateAction::Navigate(home.clone())
+        );
+        assert_eq!(
+            terminate_recovery_action(Some(&foreign), Some(&server), &home, false),
+            TerminateAction::Ignore
+        );
+        assert_eq!(
+            terminate_recovery_action(Some(&thread), None, &home, false),
+            TerminateAction::Ignore
+        );
+    }
+
+    #[test]
+    fn terminate_recovery_guard_rate_limits_and_breaks_crash_loops() {
+        let guard = TerminateRecoveryGuard::default();
+        let t0 = Instant::now();
+        assert!(guard.allow_at(t0));
+        assert!(!guard.allow_at(t0 + Duration::from_secs(1)));
+        assert!(!guard.allow_at(t0 + TERMINATE_COOLDOWN.saturating_sub(Duration::from_millis(1))));
+        assert!(guard.allow_at(t0 + TERMINATE_COOLDOWN));
+        assert!(guard.allow_at(t0 + TERMINATE_COOLDOWN * 2));
+        assert!(!guard.allow_at(t0 + TERMINATE_COOLDOWN * 3));
+        assert!(guard.allow_at(t0 + TERMINATE_BURST_WINDOW));
     }
 }

@@ -111,6 +111,14 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Guard:** `src/lib/media/imageLoad.test.ts`, `src/components/ui/ImageLightbox.test.tsx`
 - **Removable when:** Bug `325301` is fixed in every supported Safari, iOS, and iPadOS release.
 
+### Native iOS wake, network path, and WebContent termination bridge
+- **Symptom:** On iOS, `WKWebView` can miss or delay `visibilitychange` across lock and switcher transitions, never fires `online` when cellular stays up across Wi-Fi/cellular handoffs or Tailscale tunnel rebuilds, and leaves a blank view if the OS terminates its WebContent process in the background.
+- **Upstream:** none linked
+- **Workaround:** `lib.rs` bridges `WindowEvent::Resumed` and `WindowEvent::Focused` (with deduplication) and `network.rs` bridges Apple's `nw_path_monitor_create` path transitions (with burst coalescing) to `ren-native-wake` events gated by `caller_allowed` in `native.rs`, while `on_web_content_process_terminate` reloads or restores the pinned server with a loop-breaker. `ServerSetup.tsx` retries once on transient cold-launch probe errors while keeping the splash screen up.
+- **Files:** `src-tauri/src/lib.rs`, `src-tauri/src/navigation.rs`, `src-tauri/src/native.rs`, `src-tauri/src/network.rs`, `src/components/setup/ServerSetup.tsx`, `src/lib/platform/wake.ts`
+- **Guard:** `src/components/setup/ServerSetup.test.tsx`, `src/lib/platform/wake.test.ts`, and the unit tests in `src-tauri/src/network.rs`, `src-tauri/src/navigation.rs`, `src-tauri/src/native.rs`, and `src-tauri/src/lib.rs`
+- **Removable when:** Every supported iOS `WKWebView` release reliably delivers `visibilitychange` on foreground, surfaces route/VPN transitions to WebSocket connections without leaving wedged sockets, and recovers terminated WebContent processes automatically.
+
 ## Build & Dependencies
 
 ### Declaration order for the production CSS minifier

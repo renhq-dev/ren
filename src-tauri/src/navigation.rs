@@ -94,6 +94,25 @@ pub fn window_active_script(active: bool) -> &'static str {
     }
 }
 
+#[cfg(any(target_os = "ios", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NativeWakeReason {
+    Foreground,
+    Network,
+}
+
+#[cfg(any(target_os = "ios", test))]
+pub fn native_wake_script(reason: NativeWakeReason) -> &'static str {
+    match reason {
+        NativeWakeReason::Foreground => {
+            "window.dispatchEvent(new CustomEvent('ren-native-wake',{detail:{reason:'foreground'}}))"
+        }
+        NativeWakeReason::Network => {
+            "window.dispatchEvent(new CustomEvent('ren-native-wake',{detail:{reason:'network'}}))"
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -368,6 +387,18 @@ mod tests {
         assert!(
             shell_script("macos", &url("http://127.0.0.1:5174/"), &[])
                 .contains("home:\"http://127.0.0.1:5174\"")
+        );
+    }
+
+    #[test]
+    fn native_wake_script_dispatches_the_expected_event_and_reason() {
+        assert_eq!(
+            native_wake_script(NativeWakeReason::Foreground),
+            "window.dispatchEvent(new CustomEvent('ren-native-wake',{detail:{reason:'foreground'}}))"
+        );
+        assert_eq!(
+            native_wake_script(NativeWakeReason::Network),
+            "window.dispatchEvent(new CustomEvent('ren-native-wake',{detail:{reason:'network'}}))"
         );
     }
 }
