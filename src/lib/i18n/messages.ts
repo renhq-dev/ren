@@ -62,6 +62,7 @@ export interface Translator {
   readonly locale: RuntimeLocale;
   readonly formatLocale: string;
   readonly t: TranslateFn;
+  readonly formatKey: (key: string, params?: MessageParams) => string;
   readonly format: LocaleFormatters;
   readonly resolveRichTemplate: (key: RichMessageKey) => string;
   readonly hasKey: (key: string) => boolean;
@@ -349,15 +350,16 @@ export function createTranslator(options: CreateTranslatorOptions): Translator {
     return undefined;
   };
 
+  const formatKey = (key: string, params?: MessageParams): string => {
+    const resolved = lookup(key);
+    if (resolved === undefined) return key;
+    return formatCompiledMessage(resolved.locale, effectiveFormatLocale, resolved.entry, params);
+  };
+
   const translate: TranslateFn = <K extends PlainMessageKey>(
     key: K,
     ...args: PlainTranslateArgs<K>
-  ): string => {
-    const resolved = lookup(key);
-    if (resolved === undefined) return key;
-    const params = args[0] as MessageParams | undefined;
-    return formatCompiledMessage(resolved.locale, effectiveFormatLocale, resolved.entry, params);
-  };
+  ): string => formatKey(key, args[0] as MessageParams | undefined);
 
   const resolveRichTemplate = (key: RichMessageKey): string => {
     const resolved = lookup(key);
@@ -371,6 +373,7 @@ export function createTranslator(options: CreateTranslatorOptions): Translator {
     locale,
     formatLocale: effectiveFormatLocale,
     t: translate,
+    formatKey,
     format,
     resolveRichTemplate,
     hasKey,

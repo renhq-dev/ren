@@ -1,5 +1,6 @@
 import { batch, createRoot, createSignal, type Accessor } from "solid-js";
 import { callEdgeRoute, type EdgeCallResult, type EdgeFetcher } from "./edgeClient";
+import { pt } from "./platformText";
 import {
   parseRemoteAccessResult,
   parseRemoteAccessStatus,
@@ -7,10 +8,6 @@ import {
   type RemoteAccessStatus,
 } from "./remoteAccess";
 import { onWake, type WakeSource } from "./wake";
-
-const UNREACHABLE = "Couldn't reach ren.";
-const OUTDATED =
-  "ren on the host is older than this page. Restart ren on the host, then try again.";
 
 export interface RemoteAccessStore {
   status: Accessor<RemoteAccessStatus | null>;
@@ -31,12 +28,15 @@ interface RemoteAccessStoreOptions {
 
 function unwrapRemoteAccessResult<T>(result: EdgeCallResult<T>): T | string {
   if (result.ok) return result.data;
-  if (result.kind === "network") return UNREACHABLE;
+  if (result.kind === "network") return pt("platform.remoteAccess.unreachable");
   if (result.kind === "http") {
-    if (result.status === 404 || result.status === 405) return OUTDATED;
-    return result.errorMessage ?? `The host answered ${result.status}.`;
+    if (result.status === 404 || result.status === 405) return pt("platform.remoteAccess.outdated");
+    return (
+      result.errorMessage ??
+      pt("platform.remoteAccess.httpStatus", { status: String(result.status) })
+    );
   }
-  return OUTDATED;
+  return pt("platform.remoteAccess.outdated");
 }
 
 export function createRemoteAccessStore(options: RemoteAccessStoreOptions = {}): RemoteAccessStore {

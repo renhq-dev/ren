@@ -66,6 +66,25 @@ done
 [ "${#missing[@]}" -eq 0 ] || fail "missing ${missing[*]}; set them in the environment or in $deploy_env"
 
 plist="src-tauri/gen/apple/ren_iOS/Info.plist"
+expected_locales=(en ja es zh-Hans zh-Hant ko de fr pt-BR)
+
+verify_ipa() {
+  local ipa_path="$1"
+  local inspect_dir="$work/ipa-verify"
+  rm -rf "$inspect_dir"
+  mkdir -p "$inspect_dir"
+  unzip -q "$ipa_path" -d "$inspect_dir" || fail "couldn't unpack IPA $ipa_path"
+  local app_dir="$inspect_dir/Payload/ren.app"
+  [ -d "$app_dir" ] || fail "IPA missing Payload/ren.app"
+  [ -f "$app_dir/Info.plist" ] || fail "IPA missing Payload/ren.app/Info.plist"
+  plutil -lint "$app_dir/Info.plist" >/dev/null || fail "IPA Payload/ren.app/Info.plist failed plutil -lint"
+  local locale strings_file
+  for locale in "${expected_locales[@]}"; do
+    strings_file="$app_dir/${locale}.lproj/InfoPlist.strings"
+    [ -f "$strings_file" ] || fail "IPA missing Payload/ren.app/${locale}.lproj/InfoPlist.strings"
+    plutil -lint "$strings_file" >/dev/null || fail "IPA Payload/ren.app/${locale}.lproj/InfoPlist.strings failed plutil -lint"
+  done
+}
 p12="$signing_dir/apple-dist.p12"
 p12_pass_file="$signing_dir/apple-dist.pass"
 api_key="$signing_dir/AuthKey_${APPLE_API_KEY}.p8"
@@ -169,6 +188,8 @@ pnpm tauri ios build --ci --export-method app-store-connect \
 
 ipa="$(find src-tauri/gen/apple/build -name '*.ipa' -type f -print -quit 2>/dev/null || true)"
 [ -n "$ipa" ] || fail "no IPA was built"
+
+verify_ipa "$ipa"
 
 xcrun altool --upload-app --type ios --file "$ipa" --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
 echo "deploy:ios: uploaded ren build $build_num to TestFlight"

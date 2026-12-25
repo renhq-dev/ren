@@ -3,6 +3,7 @@ import { Portal } from "solid-js/web";
 import CircleExclamationPoint from "lucide-solid/icons/circle-exclamation-point";
 import { loaderPhaseDelay, scheduleSplashExit, type BootPhase } from "../../lib/boot";
 import { isDiagnosticText } from "../../lib/errorText";
+import { t } from "../../lib/i18n/runtime";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { Button } from "./Button";
 import { DiagnosticBlock } from "./Callout";
@@ -24,22 +25,23 @@ export function resolveSplashError(input: {
   const rawError = input.error?.trim() || null;
   const rawHint = input.hint?.trim() || null;
   const explicitDiag = input.diagnostic?.trim() || null;
+  const fallbackTitle = t("platform.splash.unreachableTitle");
   if (rawError && !explicitDiag && isSplashDiagnostic(rawError)) {
     return {
-      title: "Couldn't reach ren",
-      detail: rawHint || "Check that ren is running on the primary host, then retry.",
+      title: fallbackTitle,
+      detail: rawHint || t("platform.splash.unreachableDetail"),
       diagnostic: rawError,
     };
   }
   if (rawHint && !explicitDiag && isSplashDiagnostic(rawHint)) {
     return {
-      title: rawError || "Couldn't reach ren",
+      title: rawError || fallbackTitle,
       detail: null,
       diagnostic: rawHint,
     };
   }
   return {
-    title: rawError || "Couldn't reach ren",
+    title: rawError || fallbackTitle,
     detail: rawHint,
     diagnostic: explicitDiag,
   };
@@ -62,11 +64,13 @@ function SplashErrorCard(props: SplashErrorCardProps) {
   const resolved = createMemo(() => resolveSplashError(props));
   const detail = createMemo(() => resolved().detail ?? undefined);
   const meta = createMemo(() =>
-    props.retrying ? <EditorialStatus live>Retrying…</EditorialStatus> : undefined,
+    props.retrying ? (
+      <EditorialStatus live>{t("platform.splash.retrying")}</EditorialStatus>
+    ) : undefined,
   );
   const actions = createMemo(() => (
     <Button variant="secondary" size="sm" onClick={() => onRetry()()}>
-      Retry
+      {t("startup.retry")}
     </Button>
   ));
 
@@ -84,7 +88,9 @@ function SplashErrorCard(props: SplashErrorCardProps) {
       actions={actions()}
     >
       <Show when={props.command}>
-        {(command) => <EditorialCommand label="Start it with" command={command()} />}
+        {(command) => (
+          <EditorialCommand label={t("platform.splash.startCommandLabel")} command={command()} />
+        )}
       </Show>
       <Show when={resolved().diagnostic}>
         {(text) => <DiagnosticBlock>{text()}</DiagnosticBlock>}
@@ -122,7 +128,10 @@ export function SplashScreen(props: SplashScreenProps) {
     if (!splash) return;
     splash.dataset.phase = props.phase;
     splash.setAttribute("aria-busy", String(props.phase !== "ready" && !isError()));
-    splash.setAttribute("aria-label", isError() ? "Connection error" : "Loading ren");
+    splash.setAttribute(
+      "aria-label",
+      isError() ? t("platform.splash.errorAriaLabel") : t("startup.splash.ariaLabel"),
+    );
   });
 
   createEffect(() => {
@@ -147,7 +156,7 @@ export function SplashScreen(props: SplashScreenProps) {
             fallback={
               <div class={styles.statusSlot}>
                 <Shimmer active class={styles.hint} delay={shimmerDelay()}>
-                  {() => "Still connecting…"}
+                  {() => t("platform.splash.stillConnecting")}
                 </Shimmer>
               </div>
             }

@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 import Server from "lucide-solid/icons/server";
 import { SLOW_BOOT_MS, type BootPhase } from "../../lib/boot";
+import { t } from "../../lib/i18n/runtime";
 import { browserStorage } from "../../lib/platform/browserStorage";
 import { errorText } from "../../lib/errorText";
 import {
@@ -28,6 +29,7 @@ import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { createDelayedPending } from "../../lib/pending";
 import {
   attachLocalServer,
+  isTransientSetupError,
   onNavigationBlocked,
   probeServer,
 } from "../../lib/platform/shellBridge";
@@ -38,24 +40,17 @@ import forms from "../ui/FormControls.module.css";
 import { isSplashDiagnostic, SplashScreen } from "../ui/SplashScreen";
 import styles from "./ServerSetup.module.css";
 
-const BEFORE_YOU_CONNECT = [
-  { title: "On your host", detail: "Open Settings › Hosts › Remote access and copy the address." },
-  {
-    title: "On this device",
-    detail: "Sign in to the same Tailscale network, then paste the address here.",
-  },
+const beforeYouConnectSteps = () => [
+  { title: t("platform.setup.stepHostTitle"), detail: t("platform.setup.stepHostDetail") },
+  { title: t("platform.setup.stepDeviceTitle"), detail: t("platform.setup.stepDeviceDetail") },
 ];
 
 const RESUME_RETRY_DELAY_MS = 1_500;
 
-function isTransientProbeError(message: string): boolean {
-  return message.startsWith("Couldn't reach ") || /\banswered 5\d\d\.?$/.test(message);
-}
-
-const CHECKS = [
-  { detail: "Tailscale is connected on this device and on the host, on the same network." },
-  { detail: "ren is running on the host, and the host is awake." },
-  { detail: "Remote access is on, and the address matches it, including the number at the end." },
+const troubleshootingChecks = () => [
+  { detail: t("platform.setup.checkTailscale") },
+  { detail: t("platform.setup.checkRunning") },
+  { detail: t("platform.setup.checkRemoteAccess") },
 ];
 
 function createBootSplash(initial: BootPhase) {
@@ -90,16 +85,15 @@ function useNavigationBlocked(listener: (target: string) => void) {
   });
 }
 
-const LOCAL_SERVER_TITLE = "Couldn't reach ren";
-const LOCAL_SERVER_HINT = "Make sure ren is running on this Mac, then retry.";
-
 function classifyLocalError(message: string): { hint: string | null; diagnostic: string | null } {
+  const title = t("platform.splash.unreachableTitle");
+  const defaultHint = t("platform.setup.localHint");
   const trimmed = message.trim();
-  if (!trimmed || trimmed === `${LOCAL_SERVER_TITLE}.`) {
-    return { hint: LOCAL_SERVER_HINT, diagnostic: null };
+  if (!trimmed || trimmed === `${title}.`) {
+    return { hint: defaultHint, diagnostic: null };
   }
   if (isSplashDiagnostic(trimmed)) {
-    return { hint: LOCAL_SERVER_HINT, diagnostic: trimmed };
+    return { hint: defaultHint, diagnostic: trimmed };
   }
   return { hint: trimmed, diagnostic: null };
 }
@@ -134,7 +128,7 @@ function LocalStartup() {
   return (
     <SplashScreen
       phase={splash.phase()}
-      error={failure() ? LOCAL_SERVER_TITLE : null}
+      error={failure() ? t("platform.splash.unreachableTitle") : null}
       hint={failure()?.hint ?? null}
       diagnostic={failure()?.diagnostic ?? null}
       onRetry={() => void start()}
@@ -176,8 +170,8 @@ export function PairServerView(props: PairServerViewProps) {
       as={props.as ?? "h1"}
       class={styles.card}
       icon={<Server size={18} strokeWidth={1.85} aria-hidden="true" />}
-      title="Connect to your host"
-      detail="Pair this device with the computer running ren."
+      title={t("platform.setup.title")}
+      detail={t("platform.setup.detail")}
       asideDanger={props.troubled}
       aside={
         <div class={styles.panels}>
@@ -186,14 +180,20 @@ export function PairServerView(props: PairServerViewProps) {
             data-shown={!props.troubled}
             aria-hidden={props.troubled ? "true" : "false"}
           >
-            <EditorialSteps title="Before you connect" steps={BEFORE_YOU_CONNECT} />
+            <EditorialSteps
+              title={t("platform.setup.beforeConnectTitle")}
+              steps={beforeYouConnectSteps()}
+            />
           </div>
           <div
             class={styles.panel}
             data-shown={props.troubled}
             aria-hidden={props.troubled ? "false" : "true"}
           >
-            <EditorialSteps title="Check that" steps={CHECKS} />
+            <EditorialSteps
+              title={t("platform.setup.checksTitle")}
+              steps={troubleshootingChecks()}
+            />
           </div>
         </div>
       }
@@ -219,8 +219,8 @@ export function PairServerView(props: PairServerViewProps) {
           autocorrect="off"
           spellcheck="false"
           enterkeyhint="go"
-          placeholder="https://your-host.tailnet.ts.net:5173"
-          aria-label="Host address"
+          placeholder={t("platform.setup.addressPlaceholder")}
+          aria-label={t("platform.setup.addressLabel")}
           aria-invalid={props.error ? "true" : undefined}
           aria-describedby={errorId()}
           value={props.address}
@@ -249,7 +249,7 @@ export function PairServerView(props: PairServerViewProps) {
               disabled={props.busy}
               onClick={() => props.onCancel()}
             >
-              Cancel
+              {t("common.actions.cancel")}
             </Button>
           </Show>
           <Button
@@ -261,7 +261,7 @@ export function PairServerView(props: PairServerViewProps) {
             pending={slow()}
             aria-busy={props.busy || undefined}
           >
-            Connect
+            {t("platform.setup.connect")}
           </Button>
         </div>
       </form>
@@ -335,8 +335,9 @@ function PairServer() {
       await attempt();
     } catch (err) {
       if (isDisposed()) return;
-      const message = errorText(err, { fallback: "Couldn't reach that address." });
-      if (options?.retryTransient && isTransientProbeError(message)) {
+      const fallback = t("platform.setup.unreachableAddress");
+      const message = errorText(err, { fallback });
+      if (options?.retryTransient && isTransientSetupError(err)) {
         const shouldContinue = await waitRetryDelay();
         if (!shouldContinue || isDisposed()) return;
         try {
@@ -344,7 +345,7 @@ function PairServer() {
           return;
         } catch (retryErr) {
           if (isDisposed()) return;
-          fail(url, errorText(retryErr, { fallback: "Couldn't reach that address." }));
+          fail(url, errorText(retryErr, { fallback }));
           return;
         }
       }

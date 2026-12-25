@@ -48,15 +48,49 @@ pub fn blocks_setup(page: Option<&Url>, target: &Url, home: &Url) -> bool {
     matches!(target.scheme(), "http" | "https") && page.is_none_or(|page| same_origin(page, home))
 }
 
-pub fn shell_script(platform: &str, home: &Url, commands: &[&str]) -> String {
+pub fn normalize_bundle_locale(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 64 || trimmed.eq_ignore_ascii_case("base") {
+        return None;
+    }
+    let mut segments = trimmed.split(['-', '_']);
+    let language = segments.next()?;
+    if !(2..=3).contains(&language.len()) || !language.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return None;
+    }
+    for subtag in segments {
+        if !(1..=8).contains(&subtag.len()) || !subtag.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            return None;
+        }
+    }
+    Some(trimmed.to_string())
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+pub fn preferred_bundle_locale() -> Option<String> {
+    let bundle = objc2_foundation::NSBundle::mainBundle();
+    let preferred = bundle.preferredLocalizations();
+    preferred
+        .iter()
+        .find_map(|entry| normalize_bundle_locale(&entry.to_string()))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+pub fn preferred_bundle_locale() -> Option<String> {
+    None
+}
+
+pub fn shell_script(platform: &str, home: &Url, commands: &[&str], locale: Option<&str>) -> String {
     let home = home.as_str().trim_end_matches('/');
+    let locale_value = locale.map_or(serde_json::Value::Null, serde_json::Value::from);
     format!(
-        "Object.defineProperty(window,\"__REN_SHELL__\",{{value:Object.freeze({{platform:{},home:{},nativeApi:{},appVersion:{},commands:Object.freeze({})}})}});",
+        "Object.defineProperty(window,\"__REN_SHELL__\",{{value:Object.freeze({{platform:{},home:{},nativeApi:{},appVersion:{},commands:Object.freeze({}),locale:{}}})}});",
         serde_json::Value::from(platform),
         serde_json::Value::from(home),
         APP_NATIVE_API,
         serde_json::Value::from(APP_VERSION),
-        serde_json::Value::from(commands)
+        serde_json::Value::from(commands),
+        locale_value
     )
 }
 
@@ -373,21 +407,36 @@ mod tests {
     }
 
     #[test]
-    fn the_shell_script_names_platform_home_native_api_version_and_commands() {
+    fn the_shell_script_names_platform_home_native_api_version_commands_and_locale() {
         assert_eq!(
             shell_script(
                 "ios",
                 &url("tauri://localhost"),
-                &["clipboard_read", "haptic_tap"]
+                &["clipboard_read", "haptic_tap"],
+                Some("ja")
             ),
             format!(
-                "Object.defineProperty(window,\"__REN_SHELL__\",{{value:Object.freeze({{platform:\"ios\",home:\"tauri://localhost\",nativeApi:1,appVersion:\"{APP_VERSION}\",commands:Object.freeze([\"clipboard_read\",\"haptic_tap\"])}})}});"
+                "Object.defineProperty(window,\"__REN_SHELL__\",{{value:Object.freeze({{platform:\"ios\",home:\"tauri://localhost\",nativeApi:1,appVersion:\"{APP_VERSION}\",commands:Object.freeze([\"clipboard_read\",\"haptic_tap\"]),locale:\"ja\"}})}});"
             )
         );
-        assert!(
-            shell_script("macos", &url("http://127.0.0.1:5174/"), &[])
-                .contains("home:\"http://127.0.0.1:5174\"")
+        assert_eq!(
+            shell_script("macos", &url("http://127.0.0.1:5174/"), &[], None),
+            format!(
+                "Object.defineProperty(window,\"__REN_SHELL__\",{{value:Object.freeze({{platform:\"macos\",home:\"http://127.0.0.1:5174\",nativeApi:1,appVersion:\"{APP_VERSION}\",commands:Object.freeze([]),locale:null}})}});"
+            )
         );
+    }
+
+    #[test]
+    fn normalize_bundle_locale_filters_base_and_invalid_tags() {
+        assert_eq!(normalize_bundle_locale("en"), Some("en".into()));
+        assert_eq!(normalize_bundle_locale(" zh-Hans "), Some("zh-Hans".into()));
+        assert_eq!(normalize_bundle_locale("pt_BR"), Some("pt_BR".into()));
+        assert_eq!(normalize_bundle_locale("Base"), None);
+        assert_eq!(normalize_bundle_locale("base"), None);
+        assert_eq!(normalize_bundle_locale(""), None);
+        assert_eq!(normalize_bundle_locale("en/../../etc"), None);
+        assert_eq!(normalize_bundle_locale("system"), None);
     }
 
     #[test]

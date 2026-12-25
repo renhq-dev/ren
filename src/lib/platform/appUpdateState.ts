@@ -6,6 +6,7 @@ import {
   type NativeShell,
   type NativeUpdateStatus,
 } from "./platform";
+import { pt } from "./platformText";
 import {
   isNewerVersion,
   readReleaseVersion,
@@ -140,10 +141,16 @@ export function reduceNativeChannel(
     case "apply-check": {
       if (prev.kind === "installing") return prev;
       if (event.manual && event.status.status === "error") {
+        const fallback =
+          event.status.code === "updater_unavailable"
+            ? pt("platform.updates.updaterUnavailable")
+            : event.status.code === "install_failed"
+              ? pt("platform.updates.installFailed")
+              : pt("platform.updates.checkNativeFailed");
         return {
           kind: "error",
           status: event.status,
-          message: event.status.message.trim() || "Couldn't check for app updates.",
+          message: event.status.message.trim() || fallback,
         };
       }
       return { kind: "idle", status: event.status, noticeError: null };
@@ -322,9 +329,9 @@ export function isNoticeDismissed(
 export function formatAboutVersion(serverVersion: string, shell: NativeShell | null): string {
   const clientVersion = shell?.appVersion?.trim() || null;
   if (clientVersion && clientVersion !== serverVersion) {
-    return `ren server v${serverVersion}, ren client v${clientVersion}`;
+    return pt("platform.updates.aboutServerAndClient", { serverVersion, clientVersion });
   }
-  return `ren server v${serverVersion}`;
+  return pt("platform.updates.aboutServerOnly", { serverVersion });
 }
 
 export function updateDotTone(notice: AppUpdateNotice | null): "accent" | "warn" | null {
@@ -381,66 +388,94 @@ export function sidebarUpdateSpec(
       null;
     return {
       tone: "accent",
-      title: "ren client ready",
+      title: pt("platform.updates.clientReadyTitle"),
       detail: version
-        ? `ren client v${version} downloaded. Threads keep running.`
-        : "ren client downloaded. Threads keep running.",
+        ? pt("platform.updates.clientReadyDetailVersion", { version })
+        : pt("platform.updates.clientReadyDetail"),
       command: null,
-      action: { kind: "relaunch-app", label: "Restart app", variant: "primary" },
-      secondaryAction: { kind: "open-changelog", label: "What's new", version },
+      action: {
+        kind: "relaunch-app",
+        label: pt("platform.updates.actionRestartApp"),
+        variant: "primary",
+      },
+      secondaryAction: {
+        kind: "open-changelog",
+        label: pt("platform.updates.actionWhatsNew"),
+        version,
+      },
     };
   }
   if (notice === "update-ready") {
     return {
       tone: "accent",
-      title: "Update ready",
+      title: pt("platform.updates.bundleReadyTitle"),
       detail: hostVersion
-        ? `ren server is on v${hostVersion}. Reload to finish.`
-        : "Reload to finish.",
+        ? pt("platform.updates.bundleReadyDetailVersion", { version: hostVersion })
+        : pt("platform.updates.bundleReadyDetail"),
       command: null,
-      action: { kind: "reload", label: "Reload", variant: "primary" },
-      secondaryAction: { kind: "open-changelog", label: "What's new", version: hostVersion },
+      action: { kind: "reload", label: pt("startup.reload"), variant: "primary" },
+      secondaryAction: {
+        kind: "open-changelog",
+        label: pt("platform.updates.actionWhatsNew"),
+        version: hostVersion,
+      },
     };
   }
   if (notice === "native-update-required") {
     if (ios) {
       return {
         tone: "warn",
-        title: "Update in TestFlight",
+        title: pt("platform.updates.testFlightTitle"),
         detail: hostVersion
-          ? `ren server requires a newer iOS client (v${hostVersion}).`
-          : "ren server requires a newer iOS client.",
+          ? pt("platform.updates.iosRequiredDetailVersion", { version: hostVersion })
+          : pt("platform.updates.iosRequiredDetail"),
         command: null,
-        action: { kind: "open-testflight", label: "Open TestFlight", variant: "primary" },
+        action: {
+          kind: "open-testflight",
+          label: pt("platform.updates.actionOpenTestFlight"),
+          variant: "primary",
+        },
         secondaryAction: null,
       };
     }
     if (options.nativeStatus?.status === "ready") {
       return {
         tone: "warn",
-        title: "Update ren client",
-        detail: "ren server requires a newer ren client.",
+        title: pt("platform.updates.updateClientTitle"),
+        detail: pt("platform.updates.clientRequiredDetail"),
         command: null,
-        action: { kind: "relaunch-app", label: "Restart app", variant: "primary" },
-        secondaryAction: { kind: "open-releases", label: "Releases ↗" },
+        action: {
+          kind: "relaunch-app",
+          label: pt("platform.updates.actionRestartApp"),
+          variant: "primary",
+        },
+        secondaryAction: { kind: "open-releases", label: pt("platform.updates.actionReleases") },
       };
     }
     if (hasNativeUpdater(shell)) {
       return {
         tone: "warn",
-        title: "Update ren client",
-        detail: "ren server requires a newer ren client.",
+        title: pt("platform.updates.updateClientTitle"),
+        detail: pt("platform.updates.clientRequiredDetail"),
         command: null,
-        action: { kind: "install-native-update", label: "Install & restart", variant: "primary" },
-        secondaryAction: { kind: "open-releases", label: "Releases ↗" },
+        action: {
+          kind: "install-native-update",
+          label: pt("platform.updates.actionInstallAndRestart"),
+          variant: "primary",
+        },
+        secondaryAction: { kind: "open-releases", label: pt("platform.updates.actionReleases") },
       };
     }
     return {
       tone: "warn",
-      title: "Update ren client",
-      detail: "ren server requires a newer ren client.",
+      title: pt("platform.updates.updateClientTitle"),
+      detail: pt("platform.updates.clientRequiredDetail"),
       command: null,
-      action: { kind: "open-releases", label: "Releases ↗", variant: "primary" },
+      action: {
+        kind: "open-releases",
+        label: pt("platform.updates.actionReleases"),
+        variant: "primary",
+      },
       secondaryAction: null,
     };
   }
@@ -449,42 +484,85 @@ export function sidebarUpdateSpec(
     if (ios) {
       return {
         tone: "accent",
-        title: available ? `ren client v${available}` : "Update in TestFlight",
-        detail: "Update in TestFlight to match ren server.",
+        title: available
+          ? pt("platform.updates.clientVersionTitle", { version: available })
+          : pt("platform.updates.testFlightTitle"),
+        detail: pt("platform.updates.iosAvailableDetail"),
         command: null,
-        action: { kind: "open-testflight", label: "Open TestFlight", variant: "primary" },
-        secondaryAction: { kind: "open-changelog", label: "What's new", version: available },
+        action: {
+          kind: "open-testflight",
+          label: pt("platform.updates.actionOpenTestFlight"),
+          variant: "primary",
+        },
+        secondaryAction: {
+          kind: "open-changelog",
+          label: pt("platform.updates.actionWhatsNew"),
+          version: available,
+        },
       };
     }
     return {
       tone: "accent",
-      title: available ? `ren client v${available}` : "Update ren client",
+      title: available
+        ? pt("platform.updates.clientVersionTitle", { version: available })
+        : pt("platform.updates.updateClientTitle"),
       detail: available
-        ? `Quit and reopen ren to update, or download v${available}.`
-        : "Quit and reopen ren to update.",
+        ? pt("platform.updates.macAvailableDetailVersion", { version: available })
+        : pt("platform.updates.macAvailableDetail"),
       command: null,
-      action: { kind: "open-releases", label: "Releases ↗", variant: "primary" },
-      secondaryAction: { kind: "open-changelog", label: "What's new", version: available },
+      action: {
+        kind: "open-releases",
+        label: pt("platform.updates.actionReleases"),
+        variant: "primary",
+      },
+      secondaryAction: {
+        kind: "open-changelog",
+        label: pt("platform.updates.actionWhatsNew"),
+        version: available,
+      },
     };
   }
   const latest = options.latestVersion?.trim() || null;
   if (ios) {
     return {
       tone: "accent",
-      title: latest ? `ren server v${latest}` : "ren server update",
-      detail: `Run ${UPDATE_COMMAND} on ${hostName ?? "your host"}, then check again.`,
+      title: latest
+        ? pt("platform.updates.serverVersionTitle", { version: latest })
+        : pt("platform.updates.serverUpdateTitle"),
+      detail: pt("platform.updates.iosServerUpdateDetail", {
+        command: UPDATE_COMMAND,
+        host: hostName ?? pt("platform.updates.defaultHostName"),
+      }),
       command: null,
-      action: { kind: "check-again", label: "Check again", variant: "secondary" },
-      secondaryAction: { kind: "open-changelog", label: "What's new", version: latest },
+      action: {
+        kind: "check-again",
+        label: pt("platform.updates.actionCheckAgain"),
+        variant: "secondary",
+      },
+      secondaryAction: {
+        kind: "open-changelog",
+        label: pt("platform.updates.actionWhatsNew"),
+        version: latest,
+      },
     };
   }
   return {
     tone: "accent",
-    title: latest ? `ren server v${latest}` : "ren server update",
+    title: latest
+      ? pt("platform.updates.serverVersionTitle", { version: latest })
+      : pt("platform.updates.serverUpdateTitle"),
     detail: null,
     command: UPDATE_COMMAND,
-    action: { kind: "copy-command", label: "Copy command", variant: "primary" },
-    secondaryAction: { kind: "open-changelog", label: "What's new", version: latest },
+    action: {
+      kind: "copy-command",
+      label: pt("platform.updates.actionCopyCommand"),
+      variant: "primary",
+    },
+    secondaryAction: {
+      kind: "open-changelog",
+      label: pt("platform.updates.actionWhatsNew"),
+      version: latest,
+    },
   };
 }
 
@@ -561,7 +639,11 @@ export function classifyManualCheckResult(input: {
   nativeError: string | null;
 }): ClassifiedManualCheck {
   if (input.hostError !== null) {
-    return { outcome: "error", title: "Couldn't check for updates", detail: input.hostError };
+    return {
+      outcome: "error",
+      title: pt("platform.updates.checkFailedTitle"),
+      detail: input.hostError,
+    };
   }
   if (
     input.nextState === "native-update-required" ||
@@ -571,17 +653,21 @@ export function classifyManualCheckResult(input: {
     return { outcome: "offered" };
   }
   if (input.releaseFailed && input.nativeFailed) {
-    return { outcome: "error", title: "Couldn't check for updates", detail: input.nativeError };
+    return {
+      outcome: "error",
+      title: pt("platform.updates.checkFailedTitle"),
+      detail: input.nativeError,
+    };
   }
   if (input.nativeFailed) {
     return {
       outcome: "error",
-      title: "Couldn't check for app updates",
+      title: pt("platform.updates.checkNativeFailedTitle"),
       detail: input.nativeError,
     };
   }
   if (input.releaseFailed) {
-    return { outcome: "error", title: "Couldn't reach npm", detail: null };
+    return { outcome: "error", title: pt("platform.updates.npmUnreachable"), detail: null };
   }
   if (isUpdateOffered(input.nextState)) {
     return { outcome: "offered" };

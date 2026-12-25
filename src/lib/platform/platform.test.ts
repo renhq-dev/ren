@@ -77,6 +77,12 @@ describe("platform", () => {
     expect(readNativeShell({ ...MAC, commands: ["pick_directory", "rm_rf", 3] })?.commands).toEqual(
       ["pick_directory"],
     );
+    expect(readNativeShell({ ...IOS, locale: " ja " })?.locale).toBe("ja");
+    expect(readNativeShell({ ...IOS, locale: "zh-Hans" })?.locale).toBe("zh-Hans");
+    expect(readNativeShell({ ...IOS, locale: "pt_BR" })?.locale).toBe("pt_BR");
+    for (const invalidLocale of [null, "", "Base", "system", "../etc", "a".repeat(65), 42]) {
+      expect(readNativeShell({ ...IOS, locale: invalidLocale })?.locale).toBeUndefined();
+    }
     expect(previewShell("?ren-shell=ios", "http://127.0.0.1:5181")).toEqual({
       platform: "ios",
       home: "http://127.0.0.1:5181",
@@ -189,6 +195,8 @@ describe("platform", () => {
       parseNativeUpdateStatus({ status: "installing", version: "0.29.0" }),
       parseNativeUpdateStatus({ status: "ready", version: "0.29.0" }),
       parseNativeUpdateStatus({ status: "error", message: "offline" }),
+      parseNativeUpdateStatus({ status: "error", message: "offline", code: "check_failed" }),
+      parseNativeUpdateStatus({ status: "error", message: "offline", code: "unknown_code" }),
       parseNativeUpdateStatus({ status: "ready" }),
       parseNativeUpdateStatus({ status: "unknown" }),
       parseNativeUpdateStatus(null),
@@ -197,6 +205,8 @@ describe("platform", () => {
       { status: "checking" },
       { status: "installing", version: "0.29.0" },
       { status: "ready", version: "0.29.0" },
+      { status: "error", message: "offline" },
+      { status: "error", message: "offline", code: "check_failed" },
       { status: "error", message: "offline" },
       null,
       null,

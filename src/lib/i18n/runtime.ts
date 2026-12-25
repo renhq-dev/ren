@@ -1,6 +1,7 @@
 import { createSignal, type Accessor } from "solid-js";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
-import { isRecord } from "../records";
+import { nativeShell } from "../platform/platform";
+import { registerPlatformTranslator } from "../platform/platformText";
 import { CATALOG_LOADERS, PSEUDO_CATALOG_LOADER } from "./generated/loaders.ts";
 import type { PlainMessageKey } from "./generated/types.ts";
 import {
@@ -12,6 +13,7 @@ import {
   type LanguagePreference,
   type Locale,
   type LocaleResolutionSource,
+  type ResolvedLocale,
   type RuntimeLocale,
 } from "./locales.ts";
 import {
@@ -57,6 +59,7 @@ export interface I18nRuntime {
   readonly status: Accessor<I18nLoadStatus>;
   readonly error: Accessor<string | null>;
   readonly source: Accessor<LocaleResolutionSource>;
+  readonly resolveInitialLocale: () => ResolvedLocale;
   readonly init: () => Promise<I18nSwitchResult>;
   readonly setLocale: (locale: RuntimeLocale, formatLocale?: string) => Promise<I18nSwitchResult>;
   readonly setLanguagePreference: (preference: LanguagePreference) => Promise<I18nSwitchResult>;
@@ -74,11 +77,7 @@ function defaultReadSearch(): string | null {
 }
 
 function defaultReadNativeLocale(): string | null {
-  if (typeof window === "undefined") return null;
-  const shell: unknown = Reflect.get(window, "__REN_SHELL__");
-  if (!isRecord(shell)) return null;
-  const raw = shell.locale;
-  return typeof raw === "string" && raw.trim() ? raw : null;
+  return nativeShell()?.locale ?? null;
 }
 
 function defaultReadNavigatorLanguages(): readonly string[] | null {
@@ -230,6 +229,10 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
     });
   }
 
+  function resolveInitialLocale(): ResolvedLocale {
+    return resolveFromEnvironment();
+  }
+
   async function init(): Promise<I18nSwitchResult> {
     const stored = readStorage();
     const pref = parseLanguagePreference(stored, enabledLocales) ?? "system";
@@ -271,6 +274,7 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
     status,
     error,
     source,
+    resolveInitialLocale,
     init,
     setLocale,
     setLanguagePreference,
@@ -278,12 +282,14 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
 }
 
 const defaultRuntime = createI18nRuntime();
+registerPlatformTranslator((key, params) => defaultRuntime.i18n().formatKey(key, params));
 
 export const i18n = defaultRuntime.i18n;
 export const t = defaultRuntime.t;
 export const localePreference = defaultRuntime.preference;
 export const i18nStatus = defaultRuntime.status;
 export const i18nError = defaultRuntime.error;
+export const resolveInitialLocale = defaultRuntime.resolveInitialLocale;
 export const initI18n = defaultRuntime.init;
 export const setLocale = defaultRuntime.setLocale;
 export const setLanguagePreference = defaultRuntime.setLanguagePreference;

@@ -68,7 +68,27 @@ if [ -f "$STUB_DIR/lock-keys" ]; then
   chmod 500 "$(dirname "$APPLE_API_KEY_PATH")"
 fi
 mkdir -p src-tauri/gen/apple/build/arm64
-echo ipa > src-tauri/gen/apple/build/arm64/ren.ipa
+ipa_dest="$(pwd)/src-tauri/gen/apple/build/arm64/ren.ipa"
+stage="$STUB_DIR/ipa-stage"
+rm -rf "$stage"
+mkdir -p "$stage/Payload/ren.app"
+cat > "$stage/Payload/ren.app/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>CFBundleName</key><string>ren</string></dict></plist>
+PLIST
+for locale in en ja es zh-Hans zh-Hant ko de fr pt-BR; do
+  if [ -f "$STUB_DIR/missing-locale" ] && [ "$locale" = "ja" ]; then
+    continue
+  fi
+  mkdir -p "$stage/Payload/ren.app/\${locale}.lproj"
+  if [ -f "$STUB_DIR/bad-strings" ] && [ "$locale" = "fr" ]; then
+    printf 'not valid strings' > "$stage/Payload/ren.app/\${locale}.lproj/InfoPlist.strings"
+  else
+    printf '"NSMicrophoneUsageDescription" = "Mic";\n' > "$stage/Payload/ren.app/\${locale}.lproj/InfoPlist.strings"
+  fi
+done
+(cd "$stage" && zip -qr "$ipa_dest" Payload)
 `,
   xcrun: `#!/bin/sh
 echo "xcrun $*" >> "$STUB_DIR/calls.log"
@@ -391,6 +411,22 @@ describe("scripts/deploy-ios.sh", () => {
     expect(code).toBe(1);
     expect(output).toContain("build number must be a positive integer");
     expect(calls).toEqual([]);
+  });
+
+  it("aborts before upload when the built IPA is missing a locale InfoPlist.strings", async () => {
+    const { code, calls, output } = await run(["7"], { flags: ["missing-locale"] });
+    expect(code).toBe(1);
+    expect(output).toContain("IPA missing Payload/ren.app/ja.lproj/InfoPlist.strings");
+    expect(calls.some((call) => call.startsWith("xcrun altool"))).toBe(false);
+    expect(calls.at(-1)).toBe(`git checkout -- ${PLIST}`);
+  });
+
+  it("aborts before upload when a localized InfoPlist.strings inside the IPA fails plutil -lint", async () => {
+    const { code, calls, output } = await run(["7"], { flags: ["bad-strings"] });
+    expect(code).toBe(1);
+    expect(output).toContain("Payload/ren.app/fr.lproj/InfoPlist.strings failed plutil -lint");
+    expect(calls.some((call) => call.startsWith("xcrun altool"))).toBe(false);
+    expect(calls.at(-1)).toBe(`git checkout -- ${PLIST}`);
   });
 });
 

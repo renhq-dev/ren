@@ -1,0 +1,56 @@
+{
+  "en": {
+    "NSCameraUsageDescription": "ren uses the camera to capture photos and videos for composer attachments.",
+    "NSMicrophoneUsageDescription": "ren uses the microphone for voice dictation in the composer.",
+    "NSPhotoLibraryAddUsageDescription": "ren saves images and videos to your Photos library when you tap Save.",
+    "NSLocalNetworkUsageDescription": "ren connects to the ren server on your Mac over your local network or tailnet."
+  },
+  "ja": {
+    "NSCameraUsageDescription": "ren uses the camera to capture photos and videos for composer attachments.",
+    "NSMicrophoneUsageDescription": "ren uses the microphone for voice dictation in the composer.",
+    "NSPhotoLibraryAddUsageDescription": "ren saves images and videos to your Photos library when you tap Save.",
+    "NSLocalNetworkUsageDescription": "ren connects to the ren server on your Mac over your local network or tailnet."
+  },
+  "es": {
+    "NSCameraUsageDescription": "ren uses the camera to capture photos and videos for composer attachments.",
+    "NSMicrophoneUsageDescription": "ren uses the microphone for voice dictation in the composer.",
+    "NSPhotoLibraryAddUsageDescription": "ren saves images and videos to your Photos library when you tap Save.",
+    "NSLocalNetworkUsageDescription": "ren connects to the ren server on your Mac over your local network or tailnet."
+  },
+  "zh-Hans": {
+    "NSCameraUsageDescription": "ren uses the camera to capture photos and videos for composer attachments.",
+    "NSMicrophoneUsageDescription": "ren uses the microphone for voice dictation in the composer.",
+    "NSPhotoLibraryAddUsageDescription": "ren saves images and videos to your Photos library when you tap Save.",
+    "NSLocalNetworkUsageDescription": "ren connects to the ren server on your Mac over your local network or tailnet."
+  },
+  "zh-Hant": {
+    "NSCameraUsageDescription": "ren uses the camera to capture photos and videos for composer attachments.",
+    "NSMicrophoneUsageDescription": "ren uses the microphone for voice dictation in the composer.",
+    "NSPhotoLibraryAddUsageDescription": "ren saves images and videos to your Photos library when you tap Save.",
+    "NSLocalNetworkUsageDescription": "ren connects to the ren server on your Mac over your local network or tailnet."
+  },
+  "ko": {
+    "NSCameraUsageDescription": "ren uses the camera to capture photos and videos for composer attachments.",
+    "NSMicrophoneUsageDescription": "ren uses the microphone for voice dictation in the composer.",
+    "NSPhotoLibraryAddUsageDescription": "ren saves images and videos to your Photos library when you tap Save.",
+    "NSLocalNetworkUsageDescription": "ren connects to the ren server on your Mac over your local network or tailnet."
+  },
+  "de": {
+    "NSCameraUsageDescription": "ren uses the camera to capture photos and videos for composer attachments.",
+    "NSMicrophoneUsageDescription": "ren uses the microphone for voice dictation in the composer.",
+    "NSPhotoLibraryAddUsageDescription": "ren saves images and videos to your Photos library when you tap Save.",
+    "NSLocalNetworkUsageDescription": "ren connects to the ren server on your Mac over your local network or tailnet."
+  },
+  "fr": {
+    "NSCameraUsageDescription": "ren uses the camera to capture photos and videos for composer attachments.",
+    "NSMicrophoneUsageDescription": "ren uses the microphone for voice dictation in the composer.",
+    "NSPhotoLibraryAddUsageDescription": "ren saves images and videos to your Photos library when you tap Save.",
+    "NSLocalNetworkUsageDescription": "ren connects to the ren server on your Mac over your local network or tailnet."
+  },
+  "pt-BR": {
+    "NSCameraUsageDescription": "ren uses the camera to capture photos and videos for composer attachments.",
+    "NSMicrophoneUsageDescription": "ren uses the microphone for voice dictation in the composer.",
+    "NSPhotoLibraryAddUsageDescription": "ren saves images and videos to your Photos library when you tap Save.",
+    "NSLocalNetworkUsageDescription": "ren connects to the ren server on your Mac over your local network or tailnet."
+  }
+}

@@ -168,6 +168,21 @@ jobs:
             exit 1
           fi
           echo "REN_IPA=$ipa" >> "$GITHUB_ENV"
+      - name: Verify IPA plists and localizations
+        run: |
+          inspect_dir="$RUNNER_TEMP/ipa-verify"
+          rm -rf "$inspect_dir"
+          mkdir -p "$inspect_dir"
+          unzip -q "$REN_IPA" -d "$inspect_dir"
+          app_dir="$inspect_dir/Payload/ren.app"
+          test -f "$app_dir/Info.plist"
+          plutil -lint "$app_dir/Info.plist"
+          for locale in en ja es zh-Hans zh-Hant ko de fr pt-BR; do
+            strings_file="$app_dir/${locale}.lproj/InfoPlist.strings"
+            test -f "$strings_file"
+            plutil -lint "$strings_file"
+          done
+          rm -rf "$inspect_dir"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ren-ios-${{ github.run_number }}

@@ -34,6 +34,14 @@ pub fn is_update_check_disabled() -> bool {
     is_update_check_disabled_value(std::env::var("REN_NO_UPDATE_CHECK").ok().as_deref())
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum NativeUpdateErrorCode {
+    UpdaterUnavailable,
+    CheckFailed,
+    InstallFailed,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "status", rename_all = "lowercase")]
 pub enum NativeUpdateStatus {
@@ -48,6 +56,8 @@ pub enum NativeUpdateStatus {
     },
     Error {
         message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<NativeUpdateErrorCode>,
     },
 }
 
@@ -251,6 +261,7 @@ async fn execute_native_update_check<R: Runtime>(
                 Err(err) => {
                     return NativeUpdateStatus::Error {
                         message: err.to_string(),
+                        code: Some(NativeUpdateErrorCode::UpdaterUnavailable),
                     };
                 }
             };
@@ -260,6 +271,7 @@ async fn execute_native_update_check<R: Runtime>(
                 Err(err) => {
                     return NativeUpdateStatus::Error {
                         message: err.to_string(),
+                        code: Some(NativeUpdateErrorCode::CheckFailed),
                     };
                 }
             };
@@ -270,6 +282,7 @@ async fn execute_native_update_check<R: Runtime>(
                 Ok(()) => NativeUpdateStatus::Ready { version },
                 Err(err) => NativeUpdateStatus::Error {
                     message: err.to_string(),
+                    code: Some(NativeUpdateErrorCode::InstallFailed),
                 },
             }
         })
@@ -472,13 +485,15 @@ mod tests {
         let err_outcome = tauri::async_runtime::block_on(state.run_serialized(|| async {
             NativeUpdateStatus::Error {
                 message: "offline".into(),
+                code: Some(NativeUpdateErrorCode::CheckFailed),
             }
         }));
         assert_eq!(
             err_outcome,
             (
                 NativeUpdateStatus::Error {
-                    message: "offline".into()
+                    message: "offline".into(),
+                    code: Some(NativeUpdateErrorCode::CheckFailed),
                 },
                 true
             )
@@ -582,13 +597,15 @@ mod tests {
             runs.fetch_add(1, Ordering::SeqCst);
             NativeUpdateStatus::Error {
                 message: "offline".into(),
+                code: None,
             }
         }));
         assert_eq!(
             forced,
             (
                 NativeUpdateStatus::Error {
-                    message: "offline".into()
+                    message: "offline".into(),
+                    code: None,
                 },
                 true
             )
@@ -652,6 +669,7 @@ mod tests {
                     let _ = release_rx.recv().await;
                     NativeUpdateStatus::Error {
                         message: "offline".into(),
+                        code: None,
                     }
                 })
                 .await
@@ -679,6 +697,7 @@ mod tests {
 
         let offline = NativeUpdateStatus::Error {
             message: "offline".into(),
+            code: None,
         };
         assert_eq!(first, (offline.clone(), true));
         assert_eq!(retry, (NativeUpdateStatus::Idle, true));

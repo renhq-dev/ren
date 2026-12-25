@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SPLASH_EXIT_MS, type BootPhase } from "../../lib/boot";
 import { COPY_FEEDBACK_MS } from "../../lib/copyFeedback";
 import { describeUnreachable } from "../../lib/daemon/reachability";
+import { setLocale } from "../../lib/i18n/runtime";
 import { SplashScreen } from "./SplashScreen";
 
 let dispose: (() => void) | null = null;
@@ -27,7 +28,7 @@ beforeEach(() => {
     <div id="root"></div>`;
 });
 
-afterEach(() => {
+afterEach(async () => {
   dispose?.();
   dispose = null;
   vi.useRealTimers();
@@ -35,6 +36,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   document.head.innerHTML = "";
   document.body.innerHTML = "";
+  await setLocale("en", "en");
 });
 
 const splash = () => document.getElementById("ren-boot-splash");
@@ -242,5 +244,15 @@ describe("SplashScreen", () => {
     expect(text).toContain("Retrying…");
     retryButton()!.click();
     expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("renders localized splash labels and error controls from src/lib/i18n/", async () => {
+    await setLocale("en-XA", "en");
+    const { setPhase } = mount("slow");
+    expect(splash()?.getAttribute("aria-label")?.startsWith("[")).toBe(true);
+    expect(splash()?.textContent?.includes("[")).toBe(true);
+    setPhase("error");
+    expect(splash()?.getAttribute("aria-label")?.startsWith("[")).toBe(true);
+    expect(splash()?.querySelector("h1")?.textContent?.startsWith("[")).toBe(true);
   });
 });

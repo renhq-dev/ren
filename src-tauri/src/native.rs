@@ -311,6 +311,7 @@ mod tests {
         let main = window(&app, "tauri://localhost/");
         let failed = invoke(&main, "probe_server", json!({ "url": "not an address" })).unwrap_err();
         assert!(!failed.contains("not allowed"), "{failed}");
+        assert!(failed.contains("\"invalid_address\""), "{failed}");
         assert_eq!(
             invoke(&main, "haptic_tap", tap()),
             Err(format!("{DENIED:?}"))
@@ -363,6 +364,7 @@ mod tests {
             },
             NativeUpdateStatus::Error {
                 message: "offline".into(),
+                code: None,
             },
         ] {
             app.state::<NativeUpdateState>().set_for_test(status);
@@ -397,6 +399,19 @@ mod tests {
         assert_eq!(
             invoke_json(&main, "native_update_status", json!({})),
             Ok(json!({ "status": "ready", "version": "0.29.0" }))
+        );
+        app.state::<NativeUpdateState>()
+            .set_for_test(NativeUpdateStatus::Error {
+                message: "offline".into(),
+                code: Some(updater::NativeUpdateErrorCode::CheckFailed),
+            });
+        assert_eq!(
+            invoke_json(&main, "native_update_status", json!({})),
+            Ok(json!({
+                "status": "error",
+                "message": "offline",
+                "code": "check_failed"
+            }))
         );
     }
 }

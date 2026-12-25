@@ -1,19 +1,26 @@
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "../../lib/i18n/runtime";
 import { SERVER_URL_KEY } from "../../lib/platform/platform";
+import { isTransientSetupError, SetupCommandError } from "../../lib/platform/shellBridge";
+import type * as ShellBridge from "../../lib/platform/shellBridge";
 
 const probe = vi.hoisted(() => vi.fn<(url: string) => Promise<void>>());
 const attachLocal = vi.hoisted(() => vi.fn<() => Promise<string>>());
-vi.mock("../../lib/platform/shellBridge", () => ({
-  attachLocalServer: attachLocal,
-  onNavigationBlocked: async () => () => {},
-  probeServer: probe,
-}));
+vi.mock("../../lib/platform/shellBridge", async (importOriginal) => {
+  const actual = await importOriginal<typeof ShellBridge>();
+  return {
+    ...actual,
+    attachLocalServer: attachLocal,
+    onNavigationBlocked: async () => () => {},
+    probeServer: probe,
+  };
+});
 
 const { default: ServerSetup } = await import("./ServerSetup");
 
 let dispose: (() => void) | null = null;
-afterEach(() => {
+afterEach(async () => {
   dispose?.();
   dispose = null;
   document.body.replaceChildren();
@@ -22,6 +29,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   probe.mockReset();
   attachLocal.mockReset();
+  await setLocale("en", "en");
 });
 
 const mount = () => {
@@ -179,5 +187,28 @@ describe("ServerSetup", () => {
 
     await vi.advanceTimersByTimeAsync(2_000);
     expect(probe).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries structured transient errors even when the localized message is non-English", async () => {
+    vi.useFakeTimers();
+    await setLocale("en-XA", "en");
+    const saved = "https://mac.tail0a1b2c.ts.net:5173";
+    localStorage.setItem(SERVER_URL_KEY, saved);
+    const localizedErr = new SetupCommandError("ホストに接続できませんでした。", {
+      code: "unreachable",
+      transient: true,
+    });
+    expect(isTransientSetupError(localizedErr)).toBe(true);
+    probe.mockRejectedValueOnce(localizedErr).mockRejectedValueOnce(localizedErr);
+
+    const root = document.createElement("div");
+    document.body.append(root);
+    dispose = render(() => <ServerSetup screen="setup" />, root);
+
+    await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.waitFor(() => expect(root.querySelector("form")).not.toBeNull());
+    expect(probe).toHaveBeenCalledTimes(2);
+    expect(root.querySelector("h1")?.textContent?.startsWith("[")).toBe(true);
   });
 });

@@ -10,6 +10,7 @@ import {
   type NativeShell,
   type NativeUpdateStatus,
 } from "./platform";
+import { pt } from "./platformText";
 import { parseReleaseCheck, type ReleaseCheck } from "./releaseCheck";
 import {
   classifyManualCheckResult,
@@ -68,7 +69,7 @@ export async function fetchBundleManifest(
   if (result.ok) return result.data;
   if (result.kind === "network") throw result.error;
   if (result.kind === "http") throw new Error(`HTTP ${result.status}`);
-  throw new Error("Invalid bundle manifest");
+  throw new Error(pt("platform.updates.invalidManifest"));
 }
 
 export async function fetchReleaseCheck(
@@ -87,7 +88,7 @@ export async function fetchReleaseCheck(
   if (result.ok) return result.data;
   if (result.kind === "network") throw result.error;
   if (result.kind === "http") throw new Error(`HTTP ${result.status}`);
-  throw new Error("Invalid release check");
+  throw new Error(pt("platform.updates.invalidReleaseCheck"));
 }
 
 type CheckOutcome = { seq: number; manifest: BundleManifest } | { seq: number; error: string };
@@ -254,7 +255,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     try {
       return await triggerNativeCheck(automatic ? { automatic: true } : undefined).catch((err) => ({
         status: "error" as const,
-        message: errorText(err, { fallback: "Couldn't check for app updates." }),
+        message: errorText(err, { fallback: pt("platform.updates.checkNativeFailed") }),
       }));
     } finally {
       dispatchNative({ type: "end-check" });
@@ -369,7 +370,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     } catch (err) {
       dispatchNative({
         type: "install-notice",
-        message: errorText(err, { fallback: "Couldn't restart ren." }),
+        message: errorText(err, { fallback: pt("platform.updates.restartFailed") }),
       });
     }
   };
@@ -388,7 +389,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
       if (!result) {
         dispatchNative({
           type: "install-notice",
-          message: "App updater is unavailable. Download from Releases.",
+          message: pt("platform.updates.updaterUnavailable"),
         });
         return;
       }
@@ -399,22 +400,26 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
         return;
       }
       if (result.status === "error") {
+        const fallback =
+          result.code === "updater_unavailable"
+            ? pt("platform.updates.updaterUnavailable")
+            : pt("platform.updates.installFailed");
         dispatchNative({
           type: "install-error",
           status: result,
-          message: result.message.trim() || "Couldn't install the app update.",
+          message: result.message.trim() || fallback,
         });
         return;
       }
       dispatchNative({
         type: "install-notice",
         status: result,
-        message: "No newer app build is published yet.",
+        message: pt("platform.updates.noNewerBuild"),
       });
     } catch (err) {
       dispatchNative({
         type: "install-error",
-        message: errorText(err, { fallback: "Couldn't install the app update." }),
+        message: errorText(err, { fallback: pt("platform.updates.installFailed") }),
       });
     }
   };

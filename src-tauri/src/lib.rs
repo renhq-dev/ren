@@ -99,9 +99,17 @@ pub(crate) fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub(crate) struct ServerPin(pub(crate) Mutex<Option<Url>>);
 
 impl ServerPin {
-    fn set<R: Runtime>(&self, app: &AppHandle<R>, server: &str) -> Result<(), String> {
-        let url = Url::parse(server).map_err(|_| format!("{server} isn't a valid address."))?;
-        capability::grant_server(app, &url)?;
+    fn set<R: Runtime>(&self, app: &AppHandle<R>, server: &str) -> Result<(), probe::SetupError> {
+        let url = Url::parse(server).map_err(|_| {
+            probe::SetupError::with_params(
+                "invalid_address",
+                format!("{server} isn't a valid address."),
+                [("server", server)],
+            )
+        })?;
+        capability::grant_server(app, &url).map_err(|detail| {
+            probe::SetupError::with_params("pin_failed", detail.clone(), [("detail", detail)])
+        })?;
         *lock_unpoisoned(&self.0) = Some(url);
         Ok(())
     }
@@ -119,7 +127,7 @@ async fn probe_server<R: Runtime>(
     app: AppHandle<R>,
     url: String,
     pin: tauri::State<'_, ServerPin>,
-) -> Result<(), String> {
+) -> Result<(), probe::SetupError> {
     probe::probe(&url, Duration::from_secs(8)).await?;
     pin.set(&app, &url)
 }
@@ -130,19 +138,25 @@ async fn local_server(
     app: AppHandle,
     runtime: tauri::State<'_, Arc<runtime::Runtime>>,
     pin: tauri::State<'_, ServerPin>,
-) -> Result<String, String> {
+) -> Result<String, probe::SetupError> {
     let runtime = runtime.inner().clone();
     let server = tauri::async_runtime::spawn_blocking(move || runtime.ensure())
         .await
-        .map_err(|err| err.to_string())??;
+        .map_err(|err| {
+            let detail = err.to_string();
+            probe::SetupError::with_params("internal", detail.clone(), [("detail", detail)])
+        })??;
     pin.set(&app, &server)?;
     Ok(server)
 }
 
 #[cfg(not(target_os = "macos"))]
 #[tauri::command]
-async fn local_server() -> Result<String, String> {
-    Err("ren only attaches to a local server on macOS.".into())
+async fn local_server() -> Result<String, probe::SetupError> {
+    Err(probe::SetupError::new(
+        "local_server_unsupported",
+        "ren only attaches to ren server on macOS.",
+    ))
 }
 
 fn main_window_config(window: WindowConfig) -> WindowConfig {
@@ -207,6 +221,7 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
             .expect("main window config"),
     );
     let home = home_url(app.config());
+    let locale = navigation::preferred_bundle_locale();
     #[cfg(target_os = "macos")]
     let fullscreen_sync = Arc::new(macos::FullscreenSync::new());
     let builder = WebviewWindowBuilder::from_config(app.handle(), &config)?
@@ -214,6 +229,7 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
             PLATFORM,
             &home,
             native::SHELL_COMMANDS,
+            locale.as_deref(),
         ))
         .on_page_load({
             let handle = app.handle().clone();

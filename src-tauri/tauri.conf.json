@@ -50,7 +50,18 @@
     ],
     "macOS": {
       "minimumSystemVersion": "14.0",
-      "entitlements": "./Entitlements.plist"
+      "entitlements": "./Entitlements.plist",
+      "files": {
+        "Resources/en.lproj/InfoPlist.strings": "lproj/macos/en.lproj/InfoPlist.strings",
+        "Resources/ja.lproj/InfoPlist.strings": "lproj/macos/ja.lproj/InfoPlist.strings",
+        "Resources/es.lproj/InfoPlist.strings": "lproj/macos/es.lproj/InfoPlist.strings",
+        "Resources/zh-Hans.lproj/InfoPlist.strings": "lproj/macos/zh-Hans.lproj/InfoPlist.strings",
+        "Resources/zh-Hant.lproj/InfoPlist.strings": "lproj/macos/zh-Hant.lproj/InfoPlist.strings",
+        "Resources/ko.lproj/InfoPlist.strings": "lproj/macos/ko.lproj/InfoPlist.strings",
+        "Resources/de.lproj/InfoPlist.strings": "lproj/macos/de.lproj/InfoPlist.strings",
+        "Resources/fr.lproj/InfoPlist.strings": "lproj/macos/fr.lproj/InfoPlist.strings",
+        "Resources/pt-BR.lproj/InfoPlist.strings": "lproj/macos/pt-BR.lproj/InfoPlist.strings"
+      }
     },
     "iOS": {
       "developmentTeam": "93G3LD2DVJ",

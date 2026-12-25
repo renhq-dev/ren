@@ -1,28 +1,44 @@
 import { lazy, Suspense, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RootErrorBoundary } from "./index";
+import {
+  applyInitialBootLocale,
+  bootClient,
+  loadBootstrapCatalog,
+  RootErrorBoundary,
+} from "./index";
+import { setLocale } from "./lib/i18n/runtime";
+import { startupText } from "./lib/i18n/startup";
 
 let host: HTMLDivElement;
 let dispose: (() => void) | null = null;
 
-afterEach(() => {
+function installSplash() {
+  const splash = document.createElement("div");
+  splash.id = "ren-boot-splash";
+  splash.setAttribute("aria-label", "Loading ren");
+  const splashStyle = document.createElement("style");
+  splashStyle.id = "ren-boot-splash-style";
+  document.head.append(splashStyle);
+  document.body.append(splash);
+  return splash;
+}
+
+afterEach(async () => {
   dispose?.();
   dispose = null;
   host?.remove();
   document.getElementById("ren-boot-splash")?.remove();
   document.getElementById("ren-boot-splash-style")?.remove();
+  document.documentElement.lang = "en";
+  vi.useRealTimers();
   vi.restoreAllMocks();
+  await setLocale("en", "en");
 });
 
 describe("RootErrorBoundary", () => {
   it("renders a Reload fallback and clears the boot splash on an uncaught render error", () => {
-    const splash = document.createElement("div");
-    splash.id = "ren-boot-splash";
-    const splashStyle = document.createElement("style");
-    splashStyle.id = "ren-boot-splash-style";
-    document.head.append(splashStyle);
-    document.body.append(splash);
+    installSplash();
 
     host = document.createElement("div");
     document.body.append(host);
@@ -77,5 +93,149 @@ describe("RootErrorBoundary", () => {
     expect(reload?.textContent).toBe("Reload");
     reload?.click();
     expect(onReload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("zero-flash boot and bootstrap recovery", () => {
+  it("updates <html lang> and #ren-boot-splash aria-label synchronously before catalog load resolves, loading screen and catalog concurrently", async () => {
+    const splash = installSplash();
+    host = document.createElement("div");
+    document.body.append(host);
+
+    let resolveCatalog!: (value: { ok: true; locale: "ja"; formatLocale: "ja" }) => void;
+    let resolveScreen!: (value: () => JSX.Element) => void;
+    let screenStarted = false;
+    let mounted = false;
+
+    const handle = bootClient({
+      root: host,
+      screen: "setup",
+      resolveLocale: () => "ja",
+      initCatalog: () =>
+        new Promise((resolve) => {
+          resolveCatalog = resolve;
+        }),
+      fallbackEnglish: async () => ({ ok: true, locale: "en", formatLocale: "en" }),
+      loadSetup: () => {
+        screenStarted = true;
+        return new Promise((resolve) => {
+          resolveScreen = resolve;
+        });
+      },
+    });
+    dispose = handle.dispose;
+
+    expect(document.documentElement.lang).toBe("ja");
+    expect(splash.getAttribute("aria-label")).toBe(startupText("ja", "startup.splash.ariaLabel"));
+    expect(screenStarted).toBe(true);
+    expect(host.children.length).toBe(0);
+
+    resolveScreen(() => {
+      mounted = true;
+      return <div data-test="setup-mounted">ready</div>;
+    });
+    await Promise.resolve();
+    expect(mounted).toBe(false);
+
+    resolveCatalog({ ok: true, locale: "ja", formatLocale: "ja" });
+    await handle.ready;
+    expect(mounted).toBe(true);
+    expect(host.querySelector('[data-test="setup-mounted"]')?.textContent).toBe("ready");
+    expect(document.getElementById("ren-boot-splash")).not.toBeNull();
+  });
+
+  it("falls back to English once when the desired locale catalog times out or fails", async () => {
+    vi.useFakeTimers();
+    const fallbackEnglish = vi
+      .fn()
+      .mockResolvedValue({ ok: true as const, locale: "en" as const, formatLocale: "en" });
+    const promise = loadBootstrapCatalog({
+      desiredLocale: "ja",
+      init: () => new Promise(() => {}),
+      fallbackEnglish,
+      timeoutMs: 500,
+    });
+
+    await vi.advanceTimersByTimeAsync(500);
+    const result = await promise;
+    expect(result).toEqual({ ok: true, locale: "en", fellBackToEnglish: true });
+    expect(fallbackEnglish).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the splash and renders localized startup recovery UI when both primary and English fallback fail, and recovers on Retry", async () => {
+    vi.useFakeTimers();
+    installSplash();
+    host = document.createElement("div");
+    document.body.append(host);
+
+    let attempt = 0;
+    const initCatalog = vi.fn(() => {
+      attempt += 1;
+      if (attempt === 1)
+        return Promise.resolve({ ok: false as const, stale: false as const, error: "boom" });
+      return Promise.resolve({ ok: true as const, locale: "ja" as const, formatLocale: "ja" });
+    });
+    const fallbackEnglish = vi
+      .fn()
+      .mockResolvedValue({ ok: false as const, stale: false as const, error: "en boom" });
+
+    const handle = bootClient({
+      root: host,
+      screen: "app",
+      resolveLocale: () => "ja",
+      initCatalog,
+      fallbackEnglish,
+      loadApp: async () => () => <div data-test="app-mounted">ok</div>,
+    });
+    dispose = handle.dispose;
+
+    await handle.ready;
+
+    expect(fallbackEnglish).toHaveBeenCalledTimes(1);
+    expect(document.getElementById("ren-boot-splash")).toBeNull();
+    expect(document.getElementById("ren-boot-splash-style")).toBeNull();
+    const alert = host.querySelector<HTMLElement>('[role="alert"]');
+    expect(alert?.textContent).toContain(startupText("ja", "startup.catalogLoadFailed"));
+
+    const retryBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent === startupText("ja", "startup.retry"),
+    );
+    expect(retryBtn).toBeDefined();
+    retryBtn?.click();
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test="app-mounted"]')?.textContent).toBe("ok");
+    });
+    expect(initCatalog).toHaveBeenCalledTimes(2);
+  });
+
+  it("recovers cleanly instead of deadlocking the splash when a lazy screen chunk fails to load", async () => {
+    installSplash();
+    host = document.createElement("div");
+    document.body.append(host);
+
+    const handle = bootClient({
+      root: host,
+      screen: "setup",
+      resolveLocale: () => "en",
+      initCatalog: async () => ({ ok: true, locale: "en", formatLocale: "en" }),
+      fallbackEnglish: async () => ({ ok: true, locale: "en", formatLocale: "en" }),
+      loadSetup: () => Promise.reject(new Error("offline chunk")),
+    });
+    dispose = handle.dispose;
+
+    await handle.ready;
+
+    expect(document.getElementById("ren-boot-splash")).toBeNull();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      startupText("en", "startup.somethingWentWrong"),
+    );
+  });
+
+  it("localizes #ren-boot-splash aria-label via applyInitialBootLocale", () => {
+    const splash = installSplash();
+    applyInitialBootLocale(document, "es");
+    expect(document.documentElement.lang).toBe("es");
+    expect(splash.getAttribute("aria-label")).toBe(startupText("es", "startup.splash.ariaLabel"));
   });
 });

@@ -1,17 +1,20 @@
 import { errorText } from "../errorText";
 import { isRecord } from "../records";
 import { isLoopbackHost } from "./devServer";
+import { pt } from "./platformText";
 
 type NativePlatform = "macos" | "ios";
 
 export const NATIVE_UPDATE_EVENT = "ren-native-update";
+
+type NativeUpdateErrorCode = "updater_unavailable" | "check_failed" | "install_failed";
 
 export type NativeUpdateStatus =
   | { status: "idle" }
   | { status: "checking" }
   | { status: "installing"; version: string }
   | { status: "ready"; version: string }
-  | { status: "error"; message: string };
+  | { status: "error"; message: string; code?: NativeUpdateErrorCode };
 
 export interface NativeShell {
   platform: NativePlatform;
@@ -19,6 +22,14 @@ export interface NativeShell {
   nativeApi?: number;
   appVersion?: string;
   commands?: NativeCommand[];
+  locale?: string;
+}
+
+const NATIVE_LOCALE_RE = /^[a-zA-Z]{2,3}(?:[-_][a-zA-Z0-9]{1,8})*$/;
+const NATIVE_LOCALE_MAX_LEN = 64;
+
+function isNativeUpdateErrorCode(value: unknown): value is NativeUpdateErrorCode {
+  return value === "updater_unavailable" || value === "check_failed" || value === "install_failed";
 }
 
 export type LaunchScreen = "app" | "local" | "setup";
@@ -36,13 +47,27 @@ function isPlatform(value: unknown): value is NativePlatform {
 
 export function readNativeShell(value: unknown): NativeShell | null {
   if (!value || typeof value !== "object") return null;
-  const { platform, home, nativeApi, appVersion, commands } = value as Record<string, unknown>;
+  const { platform, home, nativeApi, appVersion, commands, locale } = value as Record<
+    string,
+    unknown
+  >;
   if (!isPlatform(platform) || typeof home !== "string" || !home) return null;
   const shell: NativeShell = { platform, home };
   if (typeof nativeApi === "number" && Number.isInteger(nativeApi) && nativeApi >= 1)
     shell.nativeApi = nativeApi;
   if (typeof appVersion === "string" && appVersion) shell.appVersion = appVersion;
   if (Array.isArray(commands)) shell.commands = commands.filter(isNativeCommand);
+  if (typeof locale === "string") {
+    const trimmed = locale.trim();
+    if (
+      trimmed &&
+      trimmed.length <= NATIVE_LOCALE_MAX_LEN &&
+      trimmed.toLowerCase() !== "base" &&
+      NATIVE_LOCALE_RE.test(trimmed)
+    ) {
+      shell.locale = trimmed;
+    }
+  }
   return shell;
 }
 
@@ -90,8 +115,6 @@ export function chromeDragRegion(platform: string | undefined): "deep" | undefin
 
 type ServerUrlResult = { url: string; error?: undefined } | { url?: undefined; error: string };
 
-const PLAIN_HTTP_ERROR = "Use https:// for Tailscale or remote addresses.";
-
 function allowsPlainHttp(hostname: string): boolean {
   if (isLoopbackHost(hostname)) return true;
   const octets = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(hostname)?.slice(1).map(Number);
@@ -108,20 +131,20 @@ function allowsPlainHttp(hostname: string): boolean {
 
 export function parseServerUrl(raw: string): ServerUrlResult {
   const text = raw.trim();
-  if (!text) return { error: "Enter your host's address." };
+  if (!text) return { error: pt("platform.serverUrl.empty") };
   const candidate = /^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`;
   let url: URL;
   try {
     url = new URL(candidate);
   } catch {
-    return { error: "Enter an http or https address." };
+    return { error: pt("platform.serverUrl.invalidScheme") };
   }
   if (url.protocol !== "https:" && url.protocol !== "http:")
-    return { error: "Enter an http or https address." };
+    return { error: pt("platform.serverUrl.invalidScheme") };
   if (!url.hostname || url.username || url.password)
-    return { error: "Enter an http or https address." };
+    return { error: pt("platform.serverUrl.invalidScheme") };
   if (url.protocol === "http:" && !allowsPlainHttp(url.hostname))
-    return { error: PLAIN_HTTP_ERROR };
+    return { error: pt("platform.serverUrl.httpsRequired") };
   return { url: url.origin };
 }
 
@@ -165,7 +188,7 @@ export function blockedNavigationText(server: string, target: string): string {
       return raw;
     }
   };
-  return `${host(server)} redirected to ${host(target)}. Enter the address ren runs on.`;
+  return pt("platform.serverUrl.redirected", { server: host(server), target: host(target) });
 }
 
 export function setupUrl(shell: NativeShell): string {
@@ -332,13 +355,13 @@ export function hasNativeMediaSave(): boolean {
 
 export async function saveNativeMedia(request: NativeMediaSave): Promise<{ saved: boolean }> {
   const result = await invokeNative("save_media", request);
-  if (!result.available) throw new Error("This app can't save media.");
+  if (!result.available) throw new Error(pt("platform.native.saveMediaUnavailable"));
   return result.value;
 }
 
 export function parseNativeUpdateStatus(value: unknown): NativeUpdateStatus | null {
   if (!value || typeof value !== "object") return null;
-  const { status, version, message } = value as Record<string, unknown>;
+  const { status, version, message, code } = value as Record<string, unknown>;
   if (status === "idle") return { status: "idle" };
   if (status === "checking") return { status: "checking" };
   if (status === "installing" && typeof version === "string") {
@@ -348,7 +371,9 @@ export function parseNativeUpdateStatus(value: unknown): NativeUpdateStatus | nu
     return { status: "ready", version };
   }
   if (status === "error" && typeof message === "string") {
-    return { status: "error", message };
+    const parsed: Extract<NativeUpdateStatus, { status: "error" }> = { status: "error", message };
+    if (isNativeUpdateErrorCode(code)) parsed.code = code;
+    return parsed;
   }
   return null;
 }
@@ -391,12 +416,12 @@ export async function checkNativeUpdate(options?: {
   } catch (err) {
     return {
       status: "error",
-      message: errorText(err, { fallback: "Couldn't check for app updates." }),
+      message: errorText(err, { fallback: pt("platform.updates.checkNativeFailed") }),
     };
   }
 }
 
 export async function relaunchNativeApp(): Promise<void> {
   const result = await invokeNative("relaunch_app", {});
-  if (!result.available) throw new Error("This app can't restart itself.");
+  if (!result.available) throw new Error(pt("platform.native.relaunchUnavailable"));
 }

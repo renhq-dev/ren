@@ -1360,18 +1360,7 @@
       "prop:label:literal": 1
     },
     "src/components/setup/ServerSetup.tsx": {
-      "jsx:Button:jsx-text": 2,
-      "jsx:EditorialSplitCard:jsx-attr:detail:literal": 1,
-      "jsx:EditorialSplitCard:jsx-attr:title:literal": 1,
-      "jsx:EditorialSteps:jsx-attr:title:literal": 2,
-      "jsx:input:jsx-attr:aria-label:literal": 1,
-      "jsx:input:jsx-attr:placeholder:literal": 1,
-      "literal": 2,
-      "prop:detail:literal": 5,
-      "prop:fallback:literal": 2,
-      "prop:title:literal": 2,
-      "var:error:literal": 1,
-      "var:hint:literal": 1
+      "literal": 1
     },
     "src/components/sidebar/ApiKeyTag.tsx": {
       "jsx:Pill:literal": 2,
@@ -2121,13 +2110,6 @@
       "template": 1
     },
     "src/components/ui/SplashScreen.tsx": {
-      "jsx:Button:jsx-text": 1,
-      "jsx:EditorialCommand:jsx-attr:label:literal": 1,
-      "jsx:EditorialStatus:jsx-text": 1,
-      "jsx:Shimmer:literal": 1,
-      "literal": 2,
-      "prop:detail:literal": 1,
-      "prop:title:literal": 3,
       "return:literal": 1
     },
     "src/components/ui/StateGlyph.tsx": {
@@ -2163,8 +2145,6 @@
       "jsx:Pill:jsx-text": 1
     },
     "src/index.tsx": {
-      "jsx:button:jsx-text": 1,
-      "jsx:p:jsx-text": 1,
       "literal": 1
     },
     "src/lib/boot.ts": {
@@ -2726,22 +2706,13 @@
       "literal": 1
     },
     "src/lib/platform/appUpdates.ts": {
-      "literal": 2,
-      "prop:fallback:literal": 3,
-      "prop:message:literal": 3,
       "prop:status:literal": 2,
       "return:literal": 3,
       "template": 2
     },
     "src/lib/platform/appUpdateState.ts": {
-      "prop:detail:literal": 9,
-      "prop:detail:template": 5,
-      "prop:label:literal": 18,
-      "prop:message:literal": 1,
-      "prop:title:literal": 14,
-      "prop:title:template": 4,
       "return:literal": 5,
-      "return:template": 8
+      "return:template": 6
     },
     "src/lib/platform/changelog.ts": {
       "prop:timeZone:literal": 1,
@@ -2762,13 +2733,9 @@
       "return:literal": 3
     },
     "src/lib/platform/platform.ts": {
-      "literal": 2,
-      "prop:error:literal": 4,
-      "prop:fallback:literal": 1,
       "prop:status:literal": 6,
       "return:literal": 4,
-      "return:template": 2,
-      "var:error:literal": 1
+      "return:template": 1
     },
     "src/lib/platform/polyfills.ts": {
       "return:template": 1
@@ -2779,14 +2746,6 @@
     },
     "src/lib/platform/releaseCheck.ts": {
       "literal": 1
-    },
-    "src/lib/platform/remoteAccessStore.ts": {
-      "literal": 2,
-      "return:template": 1
-    },
-    "src/lib/platform/shellBridge.ts": {
-      "literal": 1,
-      "template": 3
     },
     "src/lib/platform/viewport.ts": {
       "literal": 6,

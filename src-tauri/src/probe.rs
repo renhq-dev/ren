@@ -1,8 +1,45 @@
+use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use serde::Serialize;
 use tauri::Url;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SetupError {
+    pub code: &'static str,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub params: Option<BTreeMap<String, String>>,
+}
+
+impl SetupError {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            params: None,
+        }
+    }
+
+    pub fn with_params<I, K, V>(code: &'static str, message: impl Into<String>, params: I) -> Self
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: Into<String>,
+        V: Into<String>,
+    {
+        let map: BTreeMap<String, String> = params
+            .into_iter()
+            .map(|(k, v)| (k.into(), v.into()))
+            .collect();
+        Self {
+            code,
+            message: message.into(),
+            params: (!map.is_empty()).then_some(map),
+        }
+    }
+}
 
 pub fn is_daemon_info(body: &[u8]) -> bool {
     serde_json::from_slice::<serde_json::Value>(body)
@@ -46,16 +83,34 @@ pub fn allows_plain_http(host: &str) -> bool {
     }
 }
 
-pub fn daemon_url(server: &str) -> Result<Url, String> {
-    let base = Url::parse(server).map_err(|_| format!("{server} isn't a valid address."))?;
+pub fn daemon_url(server: &str) -> Result<Url, SetupError> {
+    let base = Url::parse(server).map_err(|_| {
+        SetupError::with_params(
+            "invalid_address",
+            format!("{server} isn't a valid address."),
+            [("server", server)],
+        )
+    })?;
     if !matches!(base.scheme(), "http" | "https") || base.host_str().is_none() {
-        return Err(format!("{server} isn't an http or https address."));
+        return Err(SetupError::with_params(
+            "invalid_scheme",
+            format!("{server} isn't an http or https address."),
+            [("server", server)],
+        ));
     }
     if base.scheme() == "http" && !base.host_str().is_some_and(allows_plain_http) {
-        return Err("Use https:// for Tailscale or remote addresses.".into());
+        return Err(SetupError::new(
+            "https_required",
+            "Use https:// for Tailscale or remote addresses.",
+        ));
     }
-    base.join("/api/daemon")
-        .map_err(|_| format!("{server} isn't a valid address."))
+    base.join("/api/daemon").map_err(|_| {
+        SetupError::with_params(
+            "invalid_address",
+            format!("{server} isn't a valid address."),
+            [("server", server)],
+        )
+    })
 }
 
 #[expect(deprecated)]
@@ -89,15 +144,40 @@ pub fn is_html(content_type: Option<&str>) -> bool {
     })
 }
 
-pub async fn probe(server: &str, timeout: Duration) -> Result<(), String> {
+pub async fn probe(server: &str, timeout: Duration) -> Result<(), SetupError> {
     let target = daemon_url(server)?;
     let host = target.host_str().unwrap_or(server).to_string();
-    let unreachable = || format!("Couldn't reach {host}.");
-    let not_ren = || format!("{host} isn't running ren.");
-    let client = no_redirect_client()?;
-    let page = target
-        .join("/")
-        .map_err(|_| format!("{server} isn't a valid address."))?;
+    let unreachable = || {
+        SetupError::with_params(
+            "unreachable",
+            format!("Couldn't reach {host}."),
+            [("host", host.as_str())],
+        )
+    };
+    let not_ren = || {
+        SetupError::with_params(
+            "not_ren_server",
+            format!("{host} isn't running ren."),
+            [("host", host.as_str())],
+        )
+    };
+    let http_status = |code: u16| {
+        SetupError::with_params(
+            "http_status",
+            format!("{host} answered {code}."),
+            [("host", host.clone()), ("status", code.to_string())],
+        )
+    };
+    let client = no_redirect_client().map_err(|detail| {
+        SetupError::with_params("client_init_failed", detail.clone(), [("detail", detail)])
+    })?;
+    let page = target.join("/").map_err(|_| {
+        SetupError::with_params(
+            "invalid_address",
+            format!("{server} isn't a valid address."),
+            [("server", server)],
+        )
+    })?;
     let response = client
         .get(target)
         .timeout(timeout)
@@ -107,7 +187,7 @@ pub async fn probe(server: &str, timeout: Duration) -> Result<(), String> {
         .map_err(|_| unreachable())?;
     let status = response.status();
     if !status.is_success() {
-        return Err(format!("{host} answered {}.", status.as_u16()));
+        return Err(http_status(status.as_u16()));
     }
     let body = response.bytes().await.map_err(|_| unreachable())?;
     if !is_daemon_info(&body) {
@@ -122,10 +202,14 @@ pub async fn probe(server: &str, timeout: Duration) -> Result<(), String> {
         .map_err(|_| unreachable())?;
     let status = response.status();
     if status.is_redirection() {
-        return Err(format!("{host} redirects away from ren."));
+        return Err(SetupError::with_params(
+            "redirect_blocked",
+            format!("{host} redirects away from ren."),
+            [("host", host.as_str())],
+        ));
     }
     if !status.is_success() {
-        return Err(format!("{host} answered {}.", status.as_u16()));
+        return Err(http_status(status.as_u16()));
     }
     let content_type = response
         .headers()
@@ -163,7 +247,7 @@ mod tests {
 
     const DAEMON_INFO: &str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 28\r\nConnection: close\r\n\r\n{\"address\":\"127.0.0.1:6768\"}";
 
-    fn run(server: &str) -> Result<(), String> {
+    fn run(server: &str) -> Result<(), SetupError> {
         tauri::async_runtime::block_on(probe(server, Duration::from_secs(2)))
     }
 
@@ -234,7 +318,10 @@ mod tests {
         ] {
             assert_eq!(
                 daemon_url(server),
-                Err("Use https:// for Tailscale or remote addresses.".into()),
+                Err(SetupError::new(
+                    "https_required",
+                    "Use https:// for Tailscale or remote addresses.",
+                )),
                 "{server}"
             );
         }
@@ -264,7 +351,11 @@ mod tests {
         ]);
         assert_eq!(
             run(&server),
-            Err("127.0.0.1 redirects away from ren.".into())
+            Err(SetupError::with_params(
+                "redirect_blocked",
+                "127.0.0.1 redirects away from ren.",
+                [("host", "127.0.0.1")],
+            ))
         );
     }
 
@@ -274,22 +365,50 @@ mod tests {
             DAEMON_INFO,
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
         ]);
-        assert_eq!(run(&server), Err("127.0.0.1 isn't running ren.".into()));
+        assert_eq!(
+            run(&server),
+            Err(SetupError::with_params(
+                "not_ren_server",
+                "127.0.0.1 isn't running ren.",
+                [("host", "127.0.0.1")],
+            ))
+        );
         let missing = serve(&[
             DAEMON_INFO,
             "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         ]);
-        assert_eq!(run(&missing), Err("127.0.0.1 answered 404.".into()));
+        assert_eq!(
+            run(&missing),
+            Err(SetupError::with_params(
+                "http_status",
+                "127.0.0.1 answered 404.",
+                [("host", "127.0.0.1"), ("status", "404")],
+            ))
+        );
     }
 
     #[test]
     fn rejects_other_servers() {
         let html =
             serve(&["HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\n<html>"]);
-        assert_eq!(run(&html), Err("127.0.0.1 isn't running ren.".into()));
+        assert_eq!(
+            run(&html),
+            Err(SetupError::with_params(
+                "not_ren_server",
+                "127.0.0.1 isn't running ren.",
+                [("host", "127.0.0.1")],
+            ))
+        );
         let forbidden =
             serve(&["HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"]);
-        assert_eq!(run(&forbidden), Err("127.0.0.1 answered 403.".into()));
+        assert_eq!(
+            run(&forbidden),
+            Err(SetupError::with_params(
+                "http_status",
+                "127.0.0.1 answered 403.",
+                [("host", "127.0.0.1"), ("status", "403")],
+            ))
+        );
     }
 
     #[test]
@@ -301,7 +420,11 @@ mod tests {
             .port();
         assert_eq!(
             run(&format!("http://127.0.0.1:{port}")),
-            Err("Couldn't reach 127.0.0.1.".into())
+            Err(SetupError::with_params(
+                "unreachable",
+                "Couldn't reach 127.0.0.1.",
+                [("host", "127.0.0.1")],
+            ))
         );
     }
 }

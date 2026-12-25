@@ -4,9 +4,11 @@ use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use crate::probe::probe;
+use crate::probe::{SetupError, probe};
 
 const LABEL: &str = "dev.renhq.server";
+const INSTALL_COMMAND: &str = "npm install --global renhq";
+const SERVICE_COMMAND: &str = "ren service install";
 
 pub struct Paths {
     pub plist: PathBuf,
@@ -102,25 +104,41 @@ impl Runtime {
         tauri::async_runtime::block_on(probe(url, Duration::from_secs(2))).is_ok()
     }
 
-    pub fn ensure(&self) -> Result<String, String> {
+    fn missing_error(code: &'static str, port: u16) -> SetupError {
+        SetupError::with_params(
+            code,
+            format!(
+                "ren server isn't running on localhost:{port}. In Terminal, run {INSTALL_COMMAND} (needs Node 22.16+), then {SERVICE_COMMAND}."
+            ),
+            [
+                ("port", port.to_string()),
+                ("installCommand", INSTALL_COMMAND.to_string()),
+                ("serviceCommand", SERVICE_COMMAND.to_string()),
+            ],
+        )
+    }
+
+    pub fn ensure(&self) -> Result<String, SetupError> {
         let _gate = crate::lock_unpoisoned(&self.gate);
         let port = self.effective_port();
         let url = Self::url_for(port);
         if Self::healthy(&url) {
             return Ok(url);
         }
-        if self.paths.plist.is_file() && self.kickstart() {
-            let deadline = Instant::now() + self.paths.wait_limit;
-            while Instant::now() < deadline {
-                sleep(Duration::from_millis(250));
-                if Self::healthy(&url) {
-                    return Ok(url);
-                }
+        if !self.paths.plist.is_file() {
+            return Err(Self::missing_error("local_server_not_installed", port));
+        }
+        if !self.kickstart() {
+            return Err(Self::missing_error("local_server_kickstart_failed", port));
+        }
+        let deadline = Instant::now() + self.paths.wait_limit;
+        while Instant::now() < deadline {
+            sleep(Duration::from_millis(250));
+            if Self::healthy(&url) {
+                return Ok(url);
             }
         }
-        Err(format!(
-            "ren server isn't running on localhost:{port}. In Terminal, run npm install --global renhq (needs Node 22.16+), then ren service install."
-        ))
+        Err(Self::missing_error("local_server_timeout", port))
     }
 
     fn kickstart(&self) -> bool {
@@ -217,9 +235,17 @@ mod tests {
             .port()
     }
 
-    fn missing(port: u16) -> String {
-        format!(
-            "ren server isn't running on localhost:{port}. In Terminal, run npm install --global renhq (needs Node 22.16+), then ren service install."
+    fn missing(code: &'static str, port: u16) -> SetupError {
+        SetupError::with_params(
+            code,
+            format!(
+                "ren server isn't running on localhost:{port}. In Terminal, run {INSTALL_COMMAND} (needs Node 22.16+), then {SERVICE_COMMAND}."
+            ),
+            [
+                ("port", port.to_string()),
+                ("installCommand", INSTALL_COMMAND.to_string()),
+                ("serviceCommand", SERVICE_COMMAND.to_string()),
+            ],
         )
     }
 
@@ -322,7 +348,10 @@ mod tests {
         let port = free_port();
         let runtime = fixture.runtime(port);
         let started = Instant::now();
-        assert_eq!(runtime.ensure(), Err(missing(port)));
+        assert_eq!(
+            runtime.ensure(),
+            Err(missing("local_server_kickstart_failed", port))
+        );
         assert!(
             started.elapsed() < Duration::from_secs(3),
             "kickstart failure should not spin for wait_limit ({:?})",
@@ -335,7 +364,10 @@ mod tests {
     fn explains_a_missing_server_without_a_launch_agent() {
         let fixture = Fixture::new("missing", true);
         let port = free_port();
-        assert_eq!(fixture.runtime(port).ensure(), Err(missing(port)));
+        assert_eq!(
+            fixture.runtime(port).ensure(),
+            Err(missing("local_server_not_installed", port))
+        );
         assert_eq!(fixture.calls(), "");
     }
 
@@ -347,7 +379,7 @@ mod tests {
         let mut runtime = fixture.runtime(port);
         runtime.paths.wait_limit = Duration::from_millis(600);
         let started = Instant::now();
-        assert_eq!(runtime.ensure(), Err(missing(port)));
+        assert_eq!(runtime.ensure(), Err(missing("local_server_timeout", port)));
         assert!(started.elapsed() < Duration::from_secs(5));
         assert_eq!(fixture.calls(), format!("kickstart gui/501/{LABEL}\n"));
     }

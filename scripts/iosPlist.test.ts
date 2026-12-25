@@ -1,15 +1,20 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
+import {
+  checkNativePlistFiles,
+  escapeStringsValue,
+  IOS_INFO_PLIST_KEYS,
+  IOS_LPROJ_ROOT_REL,
+  MACOS_INFO_PLIST_KEYS,
+  MACOS_LPROJ_ROOT_REL,
+  NATIVE_INFO_PLIST_SOURCE_REL,
+  parseStringsFile,
+  renderStringsFile,
+} from "./i18n/nativePlist.mjs";
 
 const repo = path.resolve(import.meta.dirname, "..");
-
-const USAGE_KEYS = [
-  "NSCameraUsageDescription",
-  "NSMicrophoneUsageDescription",
-  "NSPhotoLibraryAddUsageDescription",
-  "NSLocalNetworkUsageDescription",
-] as const;
 
 type PlistValue = string | boolean | PlistValue[] | { [key: string]: PlistValue };
 
@@ -88,6 +93,12 @@ function parseYamlScalar(raw: string): string | boolean {
   return (commentIndex >= 0 ? raw.slice(0, commentIndex) : raw).trim();
 }
 
+function parseYamlInlineArray(raw: string): PlistValue[] {
+  const inner = raw.slice(1, -1).trim();
+  if (!inner) return [];
+  return inner.split(",").map((item) => parseYamlScalar(item.trim()));
+}
+
 async function readXmlPlist(relativePath: string): Promise<Record<string, PlistValue>> {
   return parsePlistXml(await fsp.readFile(path.join(repo, relativePath), "utf8"));
 }
@@ -119,14 +130,28 @@ async function readProjectProperties(): Promise<Record<string, PlistValue>> {
     if (Object.hasOwn(props, key)) throw new Error(`Duplicate YAML key: ${key}`);
     const rest = line.text.slice(colon + 1).trim();
     if (rest.length > 0) {
-      props[key] = parseYamlScalar(rest);
+      props[key] =
+        rest.startsWith("[") && rest.endsWith("]")
+          ? parseYamlInlineArray(rest)
+          : parseYamlScalar(rest);
+      continue;
+    }
+    const children: { indent: number; text: string }[] = [];
+    while (i + 1 < lines.length && (lines[i + 1]?.indent ?? -1) > baseIndent) {
+      const child = lines[++i];
+      if (child) children.push(child);
+    }
+    const firstChild = children[0];
+    if (firstChild?.text.startsWith("- ")) {
+      props[key] = children
+        .filter((child) => child.indent === firstChild.indent && child.text.startsWith("- "))
+        .map((child) => parseYamlScalar(child.text.slice(2).trim()));
       continue;
     }
     const nested: Record<string, PlistValue> = {};
-    while (i + 1 < lines.length && (lines[i + 1]?.indent ?? -1) > baseIndent) {
-      const child = lines[++i];
-      const childColon = child?.text.indexOf(":") ?? -1;
-      if (!child || child.text.startsWith("- ") || childColon <= 0) continue;
+    for (const child of children) {
+      const childColon = child.text.indexOf(":");
+      if (child.text.startsWith("- ") || childColon <= 0) continue;
       const childRest = child.text.slice(childColon + 1).trim();
       if (childRest.length > 0) {
         nested[child.text.slice(0, childColon).trim()] = parseYamlScalar(childRest);
@@ -137,15 +162,77 @@ async function readProjectProperties(): Promise<Record<string, PlistValue>> {
   return props;
 }
 
-describe("iOS Info.plist contract", () => {
-  it("keeps all required privacy usage descriptions present, non-empty, and synced across all three iOS plist sources", async () => {
-    const [iosOverlay, generatedPlist, projectProps] = await Promise.all([
+function parsePbxVariantGroup(pbxproj: string): {
+  groupId: string | null;
+  locales: string[];
+  inResourcesPhase: boolean;
+  knownRegions: string[];
+  fileRefs: Map<string, string>;
+} {
+  const variantMatch =
+    /([A-F0-9]+)\s*\/\*\s*InfoPlist\.strings\s*\*\/\s*=\s*\{\s*isa = PBXVariantGroup;\s*children = \(([\s\S]*?)\);\s*name = InfoPlist\.strings;/.exec(
+      pbxproj,
+    );
+  const groupId = variantMatch?.[1] ?? null;
+  const childEntries = variantMatch?.[2]
+    ? [...variantMatch[2].matchAll(/([A-F0-9]+)\s*\/\*\s*([^*]+?)\s*\*\//g)].map((m) => ({
+        id: m[1] ?? "",
+        name: (m[2] ?? "").trim(),
+      }))
+    : [];
+
+  const fileRefs = new Map<string, string>();
+  for (const child of childEntries) {
+    const refRe = new RegExp(
+      `${child.id}\\s*/\\*[^*]*\\*/\\s*=\\s*\\{[^}]*path\\s*=\\s*"?([^";\\n]+)"?;`,
+    );
+    const refMatch = refRe.exec(pbxproj);
+    if (refMatch?.[1]) {
+      fileRefs.set(child.name, refMatch[1].trim());
+    }
+  }
+
+  const buildFileMatch = groupId
+    ? new RegExp(
+        `([A-F0-9]+)\\s*/\\*\\s*InfoPlist\\.strings in Resources\\s*\\*/\\s*=\\s*\\{[^}]*fileRef\\s*=\\s*${groupId}\\b`,
+      ).exec(pbxproj)
+    : null;
+  const buildFileId = buildFileMatch?.[1] ?? null;
+  const resourcesPhaseMatch = /isa = PBXResourcesBuildPhase;[\s\S]*?files = \(([\s\S]*?)\);/.exec(
+    pbxproj,
+  );
+  const inResourcesPhase =
+    buildFileId !== null && Boolean(resourcesPhaseMatch?.[1]?.includes(buildFileId));
+
+  const regionsMatch = /knownRegions = \(([\s\S]*?)\);/.exec(pbxproj);
+  const knownRegions = regionsMatch?.[1]
+    ? regionsMatch[1]
+        .split(/\r?\n/)
+        .map((line) => line.trim().replace(/,$/, "").replace(/^"|"$/g, ""))
+        .filter(Boolean)
+    : [];
+
+  return {
+    groupId,
+    locales: childEntries.map((child) => child.name).sort((a, b) => a.localeCompare(b)),
+    inResourcesPhase,
+    knownRegions,
+    fileRefs,
+  };
+}
+
+describe("iOS & macOS Info.plist and .lproj localization contract", () => {
+  it("keeps all required privacy usage descriptions present, non-empty, and synced across all three iOS plist sources and canonical native source", async () => {
+    const [iosOverlay, generatedPlist, projectProps, macPlist, canonicalRaw] = await Promise.all([
       readXmlPlist("src-tauri/Info.ios.plist"),
       readXmlPlist("src-tauri/gen/apple/ren_iOS/Info.plist"),
       readProjectProperties(),
+      readXmlPlist("src-tauri/Info.plist"),
+      fsp.readFile(path.join(repo, NATIVE_INFO_PLIST_SOURCE_REL), "utf8"),
     ]);
+    const canonical = JSON.parse(canonicalRaw) as Record<string, Record<string, string>>;
 
-    for (const key of USAGE_KEYS) {
+    for (const key of IOS_INFO_PLIST_KEYS) {
       const overlayVal = iosOverlay[key];
       expect(typeof overlayVal, `Info.ios.plist ${key}`).toBe("string");
       expect(
@@ -156,14 +243,22 @@ describe("iOS Info.plist contract", () => {
         overlayVal,
       );
       expect(projectProps[key], `project.yml ${key} matches Info.ios.plist`).toBe(overlayVal);
+      expect(canonical.en?.[key], `infoPlist.json en.${key} matches Info.ios.plist`).toBe(
+        overlayVal,
+      );
+    }
+
+    for (const key of MACOS_INFO_PLIST_KEYS) {
+      expect(macPlist[key], `Info.plist ${key} matches canonical en`).toBe(canonical.en?.[key]);
     }
   });
 
-  it("keeps ITSAppUsesNonExemptEncryption and NSAppTransportSecurity synced across all three iOS plist sources", async () => {
-    const [iosOverlay, generatedPlist, projectProps] = await Promise.all([
+  it("keeps ITSAppUsesNonExemptEncryption, NSAppTransportSecurity, and CFBundleLocalizations synced across iOS and macOS manifests", async () => {
+    const [iosOverlay, generatedPlist, projectProps, macPlist] = await Promise.all([
       readXmlPlist("src-tauri/Info.ios.plist"),
       readXmlPlist("src-tauri/gen/apple/ren_iOS/Info.plist"),
       readProjectProperties(),
+      readXmlPlist("src-tauri/Info.plist"),
     ]);
 
     for (const [label, source] of [
@@ -177,7 +272,88 @@ describe("iOS Info.plist contract", () => {
       expect(source.NSAppTransportSecurity, `${label} NSAppTransportSecurity`).toEqual({
         NSAllowsLocalNetworking: true,
       });
+      expect(source.CFBundleLocalizations, `${label} CFBundleLocalizations`).toEqual([
+        ...SUPPORTED_LOCALES,
+      ]);
     }
+
+    expect(macPlist.CFBundleDevelopmentRegion).toBe("en");
+    expect(macPlist.CFBundleLocalizations).toEqual([...SUPPORTED_LOCALES]);
+  });
+
+  it("keeps all 9 iOS and macOS .lproj/InfoPlist.strings files in sync with canonical source and valid .strings syntax", async () => {
+    const check = checkNativePlistFiles(repo);
+    expect(check.errors, 'Run "pnpm run i18n:gen" to sync native InfoPlist.strings').toEqual([]);
+    expect(check.ok).toBe(true);
+
+    const canonical = JSON.parse(
+      await fsp.readFile(path.join(repo, NATIVE_INFO_PLIST_SOURCE_REL), "utf8"),
+    ) as Record<string, Record<string, string>>;
+
+    for (const locale of SUPPORTED_LOCALES) {
+      const iosRaw = await fsp.readFile(
+        path.join(repo, IOS_LPROJ_ROOT_REL, `${locale}.lproj/InfoPlist.strings`),
+        "utf8",
+      );
+      const iosParsed: Record<string, string> = parseStringsFile(iosRaw);
+      expect(Object.keys(iosParsed)).toEqual([...IOS_INFO_PLIST_KEYS]);
+      for (const key of IOS_INFO_PLIST_KEYS) {
+        expect(iosParsed[key], `iOS ${locale} ${key}`).toBe(canonical[locale]?.[key]);
+      }
+
+      const macRaw = await fsp.readFile(
+        path.join(repo, MACOS_LPROJ_ROOT_REL, `${locale}.lproj/InfoPlist.strings`),
+        "utf8",
+      );
+      const macParsed: Record<string, string> = parseStringsFile(macRaw);
+      expect(Object.keys(macParsed)).toEqual([...MACOS_INFO_PLIST_KEYS]);
+      for (const key of MACOS_INFO_PLIST_KEYS) {
+        expect(macParsed[key], `macOS ${locale} ${key}`).toBe(canonical[locale]?.[key]);
+      }
+    }
+
+    const roundTrip = renderStringsFile(
+      { NSMicrophoneUsageDescription: 'Say "hi" \\ now\nnext\tline' },
+      ["NSMicrophoneUsageDescription"],
+    );
+    expect(parseStringsFile(roundTrip)).toEqual({
+      NSMicrophoneUsageDescription: 'Say "hi" \\ now\nnext\tline',
+    });
+    expect(escapeStringsValue('a"b\\c\nd')).toBe('a\\"b\\\\c\\nd');
+    expect(() => parseStringsFile('"KEY" = "unterminated')).toThrow(/Unterminated/);
+    expect(() => parseStringsFile('"KEY" = "a";\n"KEY" = "b";\n')).toThrow(/Duplicate key/);
+  });
+
+  it("wires macOS bundle.macOS.files without shared bundle.resources and registers all 9 locales in project.pbxproj", async () => {
+    const [tauriConfRaw, pbxproj] = await Promise.all([
+      fsp.readFile(path.join(repo, "src-tauri/tauri.conf.json"), "utf8"),
+      fsp.readFile(path.join(repo, "src-tauri/gen/apple/ren.xcodeproj/project.pbxproj"), "utf8"),
+    ]);
+
+    const tauriConf = JSON.parse(tauriConfRaw) as {
+      bundle?: { resources?: unknown; macOS?: { files?: Record<string, string> } };
+    };
+    expect(tauriConf.bundle?.resources).toBeUndefined();
+    const expectedMacFiles = Object.fromEntries(
+      SUPPORTED_LOCALES.map((locale) => [
+        `Resources/${locale}.lproj/InfoPlist.strings`,
+        `lproj/macos/${locale}.lproj/InfoPlist.strings`,
+      ]),
+    );
+    expect(tauriConf.bundle?.macOS?.files).toEqual(expectedMacFiles);
+
+    const variant = parsePbxVariantGroup(pbxproj);
+    const expectedSorted = [...SUPPORTED_LOCALES].sort((a, b) => a.localeCompare(b));
+    expect(variant.groupId).not.toBeNull();
+    expect(variant.locales).toEqual(expectedSorted);
+    expect(variant.inResourcesPhase).toBe(true);
+    for (const locale of SUPPORTED_LOCALES) {
+      expect(variant.knownRegions, `knownRegions includes ${locale}`).toContain(locale);
+      expect(variant.fileRefs.get(locale), `PBXFileReference for ${locale}`).toBe(
+        `${locale}.lproj/InfoPlist.strings`,
+      );
+    }
+    expect(pbxproj).not.toContain("libapp.a in Resources");
   });
 
   it("ignores XML comments in plists and rejects unclosed comments", () => {

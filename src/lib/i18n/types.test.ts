@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { catalog as enCatalog } from "./generated/catalogs/en.ts";
-import type { MessageKey } from "./generated/types.ts";
+import type { MessageKey, PlainMessageArgs } from "./generated/types.ts";
 import { createTranslator, type CompiledMessage, type TranslateFn } from "./messages.ts";
 import type { CatalogLoader, I18nLoadStatus, I18nSwitchResult } from "./runtime";
+import type { PlatformMessageArgs, PlatformMessageKey } from "../platform/platformText.ts";
 
 describe("i18n generated TypeScript safety", () => {
   it("enforces disjoint plain and rich key maps and strict parameter types", () => {
@@ -43,5 +44,15 @@ describe("i18n generated TypeScript safety", () => {
     };
 
     expect(typeof verifyTypeRejections).toBe("function");
+
+    type PlatformArgsMatch = {
+      [K in PlatformMessageKey]: [PlainMessageArgs[K]] extends [PlatformMessageArgs[K]]
+        ? [PlatformMessageArgs[K]] extends [PlainMessageArgs[K]]
+          ? true
+          : never
+        : never;
+    };
+    const platformKeysVerified: Record<PlatformMessageKey, true> = {} as PlatformArgsMatch;
+    expect(platformKeysVerified).toBeDefined();
   });
 });
