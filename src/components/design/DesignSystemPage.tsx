@@ -1,6 +1,7 @@
 import { createSignal, For, onCleanup, onMount } from "solid-js";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import { ContextMenuHost } from "../ui/ContextMenu";
+import { CopyAnnouncer } from "../ui/CopyButton";
 import { TooltipHost } from "../ui/TooltipHost";
 import { Tabs } from "../ui/Tabs";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
@@ -18,7 +19,7 @@ import styles from "./DesignSystemPage.module.css";
 const SECTIONS = [
   { id: "foundations", label: "Foundations", count: 10 },
   { id: "motion", label: "Motion", count: 4 },
-  { id: "buttons", label: "Buttons", count: 6 },
+  { id: "buttons", label: "Buttons", count: 7 },
   { id: "inputs", label: "Inputs & Lists", count: 6 },
   { id: "overlays", label: "Overlays & Navigation", count: 9 },
   { id: "states", label: "States & Icons", count: 23 },
@@ -173,6 +174,7 @@ export default function DesignSystemPage() {
         </main>
       </div>
       <ContextMenuHost />
+      <CopyAnnouncer />
       <TooltipHost />
     </div>
   );

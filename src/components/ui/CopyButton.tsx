@@ -1,8 +1,38 @@
-import { createMemo, splitProps } from "solid-js";
-import { createCopyFeedback, type CopyFeedback } from "../../lib/copyFeedback";
+import { createMemo, onCleanup, splitProps } from "solid-js";
+import { Portal } from "solid-js/web";
+import {
+  clearCopyAnnouncement,
+  copyAnnouncement,
+  createCopyFeedback,
+  type CopyFeedback,
+} from "../../lib/copyFeedback";
 import { Button, type ButtonProps } from "./Button";
 import { CopyIcon } from "./CopyIcon";
 import styles from "./CopyButton.module.css";
+
+let announcerMounts = 0;
+
+export function CopyAnnouncer() {
+  announcerMounts++;
+  onCleanup(() => {
+    announcerMounts = Math.max(0, announcerMounts - 1);
+    if (announcerMounts === 0) clearCopyAnnouncement();
+  });
+
+  return (
+    <Portal>
+      <div
+        class={styles.srOnly}
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-copy-announcer=""
+      >
+        {copyAnnouncement()?.message ?? ""}
+      </div>
+    </Portal>
+  );
+}
 
 export interface CopyButtonProps extends Omit<
   ButtonProps,
@@ -32,6 +62,7 @@ export function CopyButton(props: CopyButtonProps) {
   const feedback = createMemo(() => local.feedback ?? own);
   const text = createMemo(() => local.text);
   const copyKey = createMemo(() => local.copyKey ?? "");
+  const copiedLabel = createMemo(() => local.copiedLabel ?? "Copied");
   const copied = createMemo(() => feedback().isCopied(copyKey()));
 
   return (
@@ -42,8 +73,8 @@ export function CopyButton(props: CopyButtonProps) {
       variant="ghost"
       class={`${styles.btn} ${local.reveal === "hover" ? styles.hoverReveal : ""} ${copied() ? styles.copied : ""} ${local.class ?? ""}`}
       data-copied={copied() ? "true" : undefined}
-      onClick={() => void feedback().copy(text(), copyKey())}
-      aria-label={copied() ? (local.copiedLabel ?? "Copied") : (local["aria-label"] ?? local.label)}
+      onClick={() => void feedback().copy(text(), copyKey(), copiedLabel())}
+      aria-label={copied() ? copiedLabel() : (local["aria-label"] ?? local.label)}
       data-tooltip={copied() ? "Copied" : (local["data-tooltip"] ?? local.label)}
     >
       <CopyIcon copied={copied()} size={14} />

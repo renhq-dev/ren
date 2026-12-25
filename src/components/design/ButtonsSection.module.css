@@ -212,3 +212,21 @@
   padding: 4px 0 6px;
   color: var(--text-secondary);
 }
+
+.focusBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-surface);
+}
+
+.focusInline {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-secondary);
+}

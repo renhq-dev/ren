@@ -647,10 +647,10 @@ export function StatesSection() {
 
       <Specimen
         title="Status dots"
-        source="StatusDot.tsx"
-        note="Static 6px indicator dots across five semantic tones, plus an optional recording pulse. Active background work stays on LiveDot."
+        source="StatusDot.tsx LiveDot.tsx"
+        note="Static 6px indicator dots across five semantic tones, plus a recording pulse. Active background work stays on LiveDot; under reduced motion, both active states hold a steady soft halo so they remain distinct from static dots."
       >
-        <div class={s.row}>
+        <div class={s.row} data-status-dots-specimen="">
           <For each={STATUS_DOT_TONES}>
             {(tone) => (
               <span class={styles.mark}>
@@ -662,6 +662,44 @@ export function StatesSection() {
           <span class={styles.mark}>
             <StatusDot tone="danger" pulse />
             <Caption>pulse</Caption>
+          </span>
+        </div>
+        <Caption>Active vs static</Caption>
+        <div class={s.row} data-live-vs-static-specimen="">
+          <span class={styles.mark}>
+            <LiveDot />
+            <Caption>LiveDot</Caption>
+          </span>
+          <span class={styles.mark}>
+            <StatusDot tone="accent" />
+            <Caption>Static accent</Caption>
+          </span>
+          <span class={styles.mark}>
+            <StatusDot tone="danger" pulse />
+            <Caption>Recording pulse</Caption>
+          </span>
+          <span class={styles.mark}>
+            <StatusDot tone="danger" />
+            <Caption>Static danger</Caption>
+          </span>
+        </div>
+        <Caption>Reduced-motion steady halo</Caption>
+        <div class={s.row} data-reduced-halo-specimen="">
+          <span class={styles.mark}>
+            <LiveDot class={styles.reducedLive} />
+            <Caption>LiveDot halo</Caption>
+          </span>
+          <span class={styles.mark}>
+            <StatusDot tone="accent" />
+            <Caption>Static accent</Caption>
+          </span>
+          <span class={styles.mark}>
+            <StatusDot tone="danger" pulse class={styles.reducedPulse} />
+            <Caption>Recording halo</Caption>
+          </span>
+          <span class={styles.mark}>
+            <StatusDot tone="danger" />
+            <Caption>Static danger</Caption>
           </span>
         </div>
       </Specimen>

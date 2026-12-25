@@ -1,4 +1,8 @@
 @layer primitives {
+  .srOnly {
+    composes: srOnly from "../../styles/layout.module.css";
+  }
+
   button.btn {
     color: var(--text-muted);
   }

@@ -1,6 +1,12 @@
 import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { COPY_FEEDBACK_MS, createCopyFeedback } from "./copyFeedback";
+import {
+  clearCopyAnnouncement,
+  COPY_FEEDBACK_MS,
+  COPY_REANNOUNCE_DELAY_MS,
+  copyAnnouncement,
+  createCopyFeedback,
+} from "./copyFeedback";
 
 describe("createCopyFeedback", () => {
   let dispose = () => {};
@@ -13,33 +19,57 @@ describe("createCopyFeedback", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    clearCopyAnnouncement();
   });
 
   afterEach(() => {
+    clearCopyAnnouncement();
     dispose();
     vi.useRealTimers();
   });
 
   it("shows copied for the feedback window, then clears", async () => {
     const feedback = setup();
-    await feedback.copy("a/b", "path");
+    await feedback.copy("a/b", "path", "Copied path");
     expect(feedback.isCopied("path")).toBe(true);
     expect(feedback.isCopied("branch")).toBe(false);
+    expect(copyAnnouncement()?.message).toBe("Copied path");
     vi.advanceTimersByTime(COPY_FEEDBACK_MS - 1);
     expect(feedback.isCopied("path")).toBe(true);
+    expect(copyAnnouncement()?.message).toBe("Copied path");
     vi.advanceTimersByTime(1);
     expect(feedback.isCopied("path")).toBe(false);
+    expect(copyAnnouncement()).toBeNull();
   });
 
-  it("restarts the window on a second copy instead of clearing early", async () => {
+  it("restarts the window on a second copy and cycles repeated identical announcements", async () => {
     const feedback = setup();
-    await feedback.copy("x");
+    await feedback.copy("x", "", "Copied code");
+    const firstId = copyAnnouncement()?.id;
+    expect(copyAnnouncement()?.message).toBe("Copied code");
+
     vi.advanceTimersByTime(COPY_FEEDBACK_MS - 100);
-    await feedback.copy("x");
+    await feedback.copy("x", "", "Copied code");
+    expect(copyAnnouncement()).toBeNull();
+
+    vi.advanceTimersByTime(COPY_REANNOUNCE_DELAY_MS);
+    expect(copyAnnouncement()?.message).toBe("Copied code");
+    expect(copyAnnouncement()?.id).not.toBe(firstId);
+
     vi.advanceTimersByTime(200);
     expect(feedback.isCopied()).toBe(true);
     vi.advanceTimersByTime(COPY_FEEDBACK_MS);
     expect(feedback.isCopied()).toBe(false);
+    expect(copyAnnouncement()).toBeNull();
+  });
+
+  it("announces a different label immediately without clearing first", async () => {
+    const feedback = setup();
+    await feedback.copy("a/b", "path", "Copied path");
+    expect(copyAnnouncement()?.message).toBe("Copied path");
+
+    await feedback.copy("main", "branch", "Copied branch");
+    expect(copyAnnouncement()?.message).toBe("Copied branch");
   });
 
   it("stays quiet when the write fails or the text is empty", async () => {
@@ -47,24 +77,28 @@ describe("createCopyFeedback", () => {
     const feedback = setup(write);
     expect(await feedback.copy("")).toBe(false);
     expect(write).not.toHaveBeenCalled();
+    expect(copyAnnouncement()).toBeNull();
     expect(await feedback.copy("x")).toBe(false);
     expect(feedback.isCopied()).toBe(false);
+    expect(copyAnnouncement()).toBeNull();
   });
 
   it("ignores a copy that resolves after a reset or dispose", async () => {
     let resolve = (_ok: boolean) => {};
     const feedback = setup(() => new Promise<boolean>((r) => (resolve = r)));
-    const pending = feedback.copy("x", "path");
+    const pending = feedback.copy("x", "path", "Copied path");
     feedback.reset();
     resolve(true);
     await pending;
     expect(feedback.isCopied("path")).toBe(false);
+    expect(copyAnnouncement()).toBeNull();
 
-    const late = feedback.copy("y", "path");
+    const late = feedback.copy("y", "path", "Copied path");
     dispose();
     resolve(true);
     await late;
     expect(feedback.isCopied("path")).toBe(false);
+    expect(copyAnnouncement()).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
   });
 });

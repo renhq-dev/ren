@@ -200,6 +200,11 @@
   transition: color var(--dur-press) var(--ease-out);
 }
 
+.prose a[href]:not(:has([data-md-image-host], > code)) {
+  margin-inline: -2px;
+  padding-inline: 2px;
+}
+
 @media (any-hover: hover) {
   .prose a[href]:hover {
     text-decoration: underline;
@@ -216,8 +221,8 @@
 
 .prose :global(.ren-thread-link) {
   display: inline;
-  margin: 0;
-  padding: 0;
+  margin: 0 -2px;
+  padding: 0 2px;
   border: none;
   background: transparent;
   font: inherit;
@@ -245,6 +250,7 @@
   transition-duration: var(--dur-press-in);
 }
 
+.prose a[href]:not(:has([data-md-image-host])):focus-visible,
 .prose :global(.ren-thread-link):focus-visible {
   outline: 1.5px solid var(--ring);
   outline-offset: 2px;
@@ -393,6 +399,10 @@
   padding: 0;
   background: transparent;
   box-shadow: none;
+}
+
+.prose a:has([data-md-image-host]):focus-visible {
+  border-radius: var(--radius-lg);
 }
 
 .prose :global(.ren-file-link):has([data-md-image-host])::before {

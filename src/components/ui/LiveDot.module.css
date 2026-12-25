@@ -80,10 +80,15 @@
       animation: none;
     }
 
-    .dot::before,
+    .dot::before {
+      animation: none;
+      opacity: 0.22;
+    }
+
     .dot::after {
       animation: none;
-      opacity: 0;
+      opacity: 1;
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
     }
   }
 }

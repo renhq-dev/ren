@@ -18,6 +18,8 @@ import { CollapseToggle } from "../ui/CollapseToggle";
 import { CopyButton } from "../ui/CopyButton";
 import { CopyIcon } from "../ui/CopyIcon";
 import { Disclosure } from "../ui/Disclosure";
+import { InlineAction, InlineExternalLink } from "../ui/InlineLink";
+import { Markdown } from "../ui/Markdown";
 import { MessageCard } from "../timeline/MessageCard";
 import { StatusRow } from "../timeline/StatusRow";
 import { StopButton } from "../ui/StopButton";
@@ -497,6 +499,36 @@ export function ButtonsSection() {
             <CopyIcon copied={copied()} />
           </Button>
           <Caption>{copied() ? "Copied path" : "Copy path"}</Caption>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="Focus rings"
+        source="reset.css InlineLink.module.css Markdown.module.css"
+        note="Buttons and cards wear 2px solid var(--ring); inline prose links wear 1.5px solid var(--ring) with 2px horizontal breathing and zero layout shift. Tab across the samples to compare."
+      >
+        <div class={styles.focusBox} data-focus-parity-specimen="">
+          <div class={s.row}>
+            <Button variant="secondary" size="sm">
+              Action button
+            </Button>
+            <CopyButton text="pnpm run verify" label="Copy verify command" />
+          </div>
+          <Markdown
+            compact
+            text={copy(
+              "Read the [design guide](https://renhq.dev) or inspect [`copyFeedback.ts`](https://renhq.dev/copy) inline.",
+              "Read the [design guide for keyboard focus parity](https://renhq.dev) or inspect [`src/lib/copyFeedback.ts`](https://renhq.dev/copy) inline across narrow widths.",
+            )}
+          />
+          <p class={styles.focusInline}>
+            Need another path? <InlineAction onClick={() => {}}>Open instructions</InlineAction> or
+            browse{" "}
+            <InlineExternalLink href="https://renhq.dev/changelog">
+              Release notes
+            </InlineExternalLink>
+            .
+          </p>
         </div>
       </Specimen>
     </Section>

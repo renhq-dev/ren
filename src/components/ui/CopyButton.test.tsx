@@ -1,7 +1,12 @@
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { COPY_FEEDBACK_MS, createCopyFeedback } from "../../lib/copyFeedback";
-import { CopyButton } from "./CopyButton";
+import {
+  clearCopyAnnouncement,
+  COPY_FEEDBACK_MS,
+  COPY_REANNOUNCE_DELAY_MS,
+  createCopyFeedback,
+} from "../../lib/copyFeedback";
+import { CopyAnnouncer, CopyButton } from "./CopyButton";
 
 let host: HTMLDivElement;
 let dispose: () => void;
@@ -9,19 +14,21 @@ let copiedTexts: string[];
 
 beforeEach(() => {
   vi.useFakeTimers();
+  clearCopyAnnouncement();
   copiedTexts = [];
   host = document.createElement("div");
   document.body.append(host);
 });
 
 afterEach(() => {
+  clearCopyAnnouncement();
   dispose?.();
   host.remove();
   vi.useRealTimers();
 });
 
 describe("CopyButton", () => {
-  it("copies text, updates labels and tooltip, and coordinates shared feedback keys", async () => {
+  it("copies text, updates labels and tooltip, coordinates shared keys, and announces politely", async () => {
     const shared = createCopyFeedback(async (text) => {
       copiedTexts.push(text);
       return true;
@@ -29,6 +36,7 @@ describe("CopyButton", () => {
     dispose = render(
       () => (
         <>
+          <CopyAnnouncer />
           <CopyButton
             text="/Users/dev/ren"
             label="Copy path"
@@ -50,11 +58,19 @@ describe("CopyButton", () => {
       host,
     );
 
+    const announcers = document.body.querySelectorAll<HTMLElement>("[data-copy-announcer]");
+    expect(announcers).toHaveLength(1);
+    const announcer = announcers[0];
+    expect(announcer.getAttribute("aria-live")).toBe("polite");
+    expect(announcer.getAttribute("role")).toBe("status");
+    expect(announcer.textContent).toBe("");
+
     const [pathBtn, branchBtn] = [...host.querySelectorAll("button")];
     expect(pathBtn.getAttribute("aria-label")).toBe("Copy path");
     expect(pathBtn.getAttribute("data-tooltip")).toBe("Copy path");
     expect(pathBtn.getAttribute("data-copied")).toBeNull();
 
+    pathBtn.focus();
     pathBtn.click();
     await Promise.resolve();
     expect(copiedTexts).toEqual(["/Users/dev/ren"]);
@@ -62,6 +78,8 @@ describe("CopyButton", () => {
     expect(pathBtn.getAttribute("data-tooltip")).toBe("Copied");
     expect(pathBtn.getAttribute("data-copied")).toBe("true");
     expect(branchBtn.getAttribute("data-copied")).toBeNull();
+    expect(announcer.textContent).toBe("Copied path");
+    expect(document.activeElement).toBe(pathBtn);
 
     branchBtn.click();
     await Promise.resolve();
@@ -70,10 +88,18 @@ describe("CopyButton", () => {
     expect(branchBtn.getAttribute("aria-label")).toBe("Copied branch");
     expect(branchBtn.getAttribute("data-tooltip")).toBe("Copied");
     expect(branchBtn.getAttribute("data-copied")).toBe("true");
+    expect(announcer.textContent).toBe("Copied branch");
+
+    branchBtn.click();
+    await Promise.resolve();
+    expect(announcer.textContent).toBe("");
+    await vi.advanceTimersByTimeAsync(COPY_REANNOUNCE_DELAY_MS);
+    expect(announcer.textContent).toBe("Copied branch");
 
     await vi.advanceTimersByTimeAsync(COPY_FEEDBACK_MS);
     expect(branchBtn.getAttribute("data-copied")).toBeNull();
     expect(branchBtn.getAttribute("aria-label")).toBe("Copy branch");
     expect(branchBtn.getAttribute("data-tooltip")).toBe("Copy branch");
+    expect(announcer.textContent).toBe("");
   });
 });

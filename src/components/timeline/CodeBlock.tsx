@@ -39,6 +39,12 @@ function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean }) {
 
 export function CodeBlock(props: CodeBlockProps) {
   const language = createMemo(() => normalizeLanguage(props.lang));
+  const langLabel = createMemo(() => props.lang.trim());
+  const regionLabel = createMemo(() => (langLabel() ? `${langLabel()} code` : "Code"));
+  const copyAriaLabel = createMemo(() => (langLabel() ? `Copy ${langLabel()} code` : "Copy code"));
+  const copiedAriaLabel = createMemo(() =>
+    langLabel() ? `Copied ${langLabel()} code` : "Copied code",
+  );
   const state = createCodeBlockLines({
     code: () => props.code,
     language,
@@ -55,6 +61,8 @@ export function CodeBlock(props: CodeBlockProps) {
   return (
     <div
       class={styles.card}
+      role="region"
+      aria-label={regionLabel()}
       data-arrive={state.arriving() ? "materialize" : undefined}
       onAnimationEnd={state.settle}
       onAnimationCancel={state.settle}
@@ -62,12 +70,18 @@ export function CodeBlock(props: CodeBlockProps) {
       <div class={styles.header} data-search-skip="">
         <span
           class={styles.lang}
-          data-tooltip={props.lang || undefined}
+          aria-hidden="true"
+          data-tooltip={langLabel() || undefined}
           data-tooltip-overflow="true"
         >
-          {props.lang || "text"}
+          {langLabel() || "text"}
         </span>
-        <CopyButton text={props.code} label="Copy code" />
+        <CopyButton
+          text={props.code}
+          label="Copy code"
+          aria-label={copyAriaLabel()}
+          copiedLabel={copiedAriaLabel()}
+        />
       </div>
       <pre class={styles.pre} data-selectable="true" data-search-text="">
         <code class={styles.code}>

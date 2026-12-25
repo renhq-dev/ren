@@ -118,6 +118,7 @@ import { WorktreeSetupBanner } from "./components/thread/WorktreeSetupBanner";
 import { setVisualDialogHandler } from "./lib/visuals/visualInteract";
 import { guardFileDrops } from "./lib/composer/fileDrop";
 import { NoticeDismiss } from "./components/ui/Callout";
+import { CopyAnnouncer } from "./components/ui/CopyButton";
 import { FloatingNotice, NoticeAction } from "./components/ui/States";
 import { bindWheelPassthrough } from "./lib/platform/wheelPassthrough";
 import { HarnessScopeContext } from "./lib/harnesses/harnessScopeContext";
@@ -1515,6 +1516,7 @@ export default function App() {
                 </>
               </Show>
             </div>
+            <CopyAnnouncer />
             <AppOverlays
               daemon={daemon}
               sidebar={sidebar}

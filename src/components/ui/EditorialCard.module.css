@@ -311,6 +311,7 @@
 
   .step::before {
     content: counter(step);
+    content: counter(step) / "";
     color: var(--text-muted-raised);
     font-variant-numeric: tabular-nums;
   }

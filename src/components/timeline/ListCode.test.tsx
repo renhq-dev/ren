@@ -33,7 +33,7 @@ describe("code inside a numbered step", () => {
       true,
       false,
     ]);
-    query<HTMLButtonElement>('li button[aria-label="Copy code"]').click();
+    query<HTMLButtonElement>('li button[aria-label="Copy sh code"]').click();
     expect(copyMock).toHaveBeenCalledExactlyOnceWith("if true; then\n  ls\nfi");
   });
 

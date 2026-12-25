@@ -2,8 +2,59 @@ import { createSignal, getOwner, onCleanup } from "solid-js";
 import { copyText } from "./platform/clipboard";
 
 export const COPY_FEEDBACK_MS = 1500;
+export const COPY_REANNOUNCE_DELAY_MS = 50;
 
 export type CopyFeedback = ReturnType<typeof createCopyFeedback>;
+
+const [copyAnnouncement, setCopyAnnouncement] = createSignal<{
+  id: number;
+  message: string;
+} | null>(null);
+let announcementSeq = 0;
+let announcementClearTimer: ReturnType<typeof setTimeout> | undefined;
+let announcementDelayTimer: ReturnType<typeof setTimeout> | undefined;
+
+export { copyAnnouncement };
+
+function stopAnnouncementTimers(): void {
+  if (announcementDelayTimer !== undefined) {
+    clearTimeout(announcementDelayTimer);
+    announcementDelayTimer = undefined;
+  }
+  if (announcementClearTimer !== undefined) {
+    clearTimeout(announcementClearTimer);
+    announcementClearTimer = undefined;
+  }
+}
+
+function announceCopy(message = "Copied"): void {
+  const text = message.trim() || "Copied";
+  const current = copyAnnouncement();
+  const needsClearCycle = current?.message === text || announcementDelayTimer !== undefined;
+  stopAnnouncementTimers();
+  const id = ++announcementSeq;
+  const commit = () => {
+    setCopyAnnouncement({ id, message: text });
+    announcementClearTimer = setTimeout(() => {
+      announcementClearTimer = undefined;
+      if (copyAnnouncement()?.id === id) setCopyAnnouncement(null);
+    }, COPY_FEEDBACK_MS);
+  };
+  if (needsClearCycle) {
+    setCopyAnnouncement(null);
+    announcementDelayTimer = setTimeout(() => {
+      announcementDelayTimer = undefined;
+      commit();
+    }, COPY_REANNOUNCE_DELAY_MS);
+    return;
+  }
+  commit();
+}
+
+export function clearCopyAnnouncement(): void {
+  stopAnnouncementTimers();
+  setCopyAnnouncement(null);
+}
 
 export function createCopyFeedback(write: (text: string) => Promise<boolean> = copyText) {
   const [copiedKey, setCopiedKey] = createSignal<string | null>(null);
@@ -22,13 +73,14 @@ export function createCopyFeedback(write: (text: string) => Promise<boolean> = c
     setCopiedKey(null);
   };
 
-  const copy = async (text: string, key = ""): Promise<boolean> => {
+  const copy = async (text: string, key = "", announcement?: string): Promise<boolean> => {
     if (!text || disposed) return false;
     reset();
     const current = token;
     const ok = await write(text);
     if (!ok || disposed || current !== token) return ok;
     setCopiedKey(key);
+    announceCopy(announcement);
     timer = setTimeout(() => {
       if (current !== token) return;
       timer = undefined;
