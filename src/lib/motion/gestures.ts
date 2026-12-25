@@ -180,14 +180,20 @@ interface AxisDragSurface {
   hostEl: HTMLElement;
   panelEl: HTMLElement;
   getScrimEl: () => HTMLElement | undefined;
+  onScrimClaim?: () => void;
   begin: (e: PointerEvent, inFlight: boolean) => AxisDrag | null;
   onFlightRest?: () => void;
 }
 
+export interface BottomSheetDragHandle {
+  detachScrim: () => { progress: number; velocity: number } | null;
+}
+
 interface AxisDragControl {
   dispose: () => void;
-  glide: (drag: AxisDrag, from: number, to: number) => void;
+  glide: (drag: AxisDrag, from: number, to: number, includeScrim?: boolean) => void;
   stop: () => void;
+  detachScrim: () => { progress: number; velocity: number } | null;
   isFlying: () => boolean;
   isHolding: () => boolean;
 }
@@ -205,6 +211,7 @@ function bindAxisDrag({
   hostEl,
   panelEl,
   getScrimEl,
+  onScrimClaim,
   begin,
   onFlightRest,
 }: AxisDragSurface): AxisDragControl {
@@ -213,6 +220,7 @@ function bindAxisDrag({
   const scrollerState = new WeakMap<HTMLElement, ScrollerTopState>();
 
   let drag: AxisDrag | null = null;
+  let dragScrimEl: HTMLElement | undefined;
   let committed = false;
   let stopSuppressing: (() => void) | undefined;
   let finishRelease: (() => void) | undefined;
@@ -311,8 +319,9 @@ function bindAxisDrag({
     const live = current.motion.state();
     const from = current.drag.bound?.(live.value[0]) ?? live.value[0];
     const flying = current.drag;
+    const includeScrim = to === flying.cancelAt() ? current.scrimEl !== undefined : true;
     retire(current);
-    fly(flying, from, live.velocity[0], to, preset);
+    fly(flying, from, live.velocity[0], to, preset, undefined, includeScrim);
   };
 
   const fly = (
@@ -322,8 +331,10 @@ function bindAxisDrag({
     to: number,
     preset: SpringPreset,
     beforeStart?: () => void,
+    includeScrim = true,
   ) => {
-    const scrimEl = getScrimEl();
+    const scrimEl = includeScrim ? getScrimEl() : undefined;
+    if (scrimEl) onScrimClaim?.();
     const layers = scrimEl ? [panelEl, scrimEl] : [panelEl];
     for (const el of layers) {
       el.style.transition = "none";
@@ -371,7 +382,8 @@ function bindAxisDrag({
   };
 
   const release = (released: AxisDrag, completed: boolean, velocity: number, disposing = false) => {
-    const scrimEl = getScrimEl();
+    const scrimEl = dragScrimEl ?? getScrimEl();
+    dragScrimEl = undefined;
     const reduced = prefersReducedMotion();
     const restAt = completed ? released.completeAt() : released.cancelAt();
     if (!reduced && !disposing) {
@@ -406,6 +418,8 @@ function bindAxisDrag({
     const measured = committing.start();
     base = held ? (committing.bound?.(held.state.value[0]) ?? held.state.value[0]) : measured;
     const scrimEl = getScrimEl();
+    dragScrimEl = scrimEl;
+    if (scrimEl) onScrimClaim?.();
     panelEl.dataset.swiping = "true";
     if (scrimEl) scrimEl.dataset.swiping = "true";
     for (const el of held?.layers ?? []) el.style.transition = "";
@@ -573,9 +587,11 @@ function bindAxisDrag({
       else if (flight) retarget(restingAlong(flight), SPRING_UI);
       else if (!panelEl.style.transform) finishRelease?.();
     },
-    glide: (gliding, from, to) => {
+    glide: (gliding, from, to, includeScrim = true) => {
       if (flight) retarget(to, SPRING_UI);
-      else if (Math.abs(to - from) > REST_PX.restDelta) fly(gliding, from, 0, to, SPRING_UI);
+      else if (Math.abs(to - from) > REST_PX.restDelta) {
+        fly(gliding, from, 0, to, SPRING_UI, undefined, includeScrim);
+      }
     },
     stop: () => {
       if (drag && committed) {
@@ -583,7 +599,34 @@ function bindAxisDrag({
         release(drag, false, 0, true);
       }
       drag = null;
+      dragScrimEl = undefined;
       land();
+    },
+    detachScrim: () => {
+      const current = flight;
+      if (current?.scrimEl) {
+        const prevScrim = current.scrimEl;
+        const live = current.motion.state();
+        const from = current.drag.bound?.(live.value[0]) ?? live.value[0];
+        const progress = current.drag.scrimAt(from);
+        const slope = (current.drag.scrimAt(from + 1) - current.drag.scrimAt(from - 1)) / 2;
+        const velocity = slope * live.velocity[0];
+        retire(current);
+        prevScrim.style.transition = "";
+        prevScrim.style.opacity = "";
+        prevScrim.style.pointerEvents = "";
+        fly(current.drag, from, live.velocity[0], current.target, SPRING_UI, undefined, false);
+        return { progress, velocity };
+      }
+      if (drag && committed && dragScrimEl) {
+        const prevScrim = dragScrimEl;
+        dragScrimEl = undefined;
+        delete prevScrim.dataset.swiping;
+        prevScrim.style.opacity = "";
+        prevScrim.style.pointerEvents = "";
+        return { progress: drag.scrimAt(position), velocity: 0 };
+      }
+      return null;
     },
     isFlying: () => flight !== null,
     isHolding: () => drag !== null && committed,
@@ -597,7 +640,11 @@ function isPointInside(el: HTMLElement, x: number, y: number): boolean {
 
 interface BottomSheetDragOptions {
   sheetEl: HTMLElement;
-  scrimEl: HTMLElement;
+  scrimEl?: HTMLElement;
+  getScrimEl?: () => HTMLElement | undefined;
+  animateScrimOnEnter?: () => boolean;
+  onScrimClaim?: () => void;
+  onControl?: (control: BottomSheetDragHandle | null) => void;
   isOpen?: () => boolean;
   onDismiss: (durationMs: number) => void;
   onRest?: (open: boolean) => void;
@@ -616,6 +663,10 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
   const {
     sheetEl,
     scrimEl,
+    getScrimEl,
+    animateScrimOnEnter,
+    onScrimClaim,
+    onControl,
     onDismiss,
     onRest,
     onScrimProgress,
@@ -627,6 +678,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     dragHandle,
     grabber,
   } = options;
+  const resolveScrimEl = () => (getScrimEl ? getScrimEl() : scrimEl);
   const isOpen = options.isOpen ?? (() => sheetEl.dataset.state === "open");
   let shownOpen = isOpen();
   let measured = 0;
@@ -674,7 +726,8 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     render: (y) => {
       const progress = scrimAt(y);
       sheetEl.style.transform = translateAlong("y", applied(y));
-      scrimEl.style.opacity = progress.toFixed(3);
+      const activeScrim = resolveScrimEl();
+      if (activeScrim) activeScrim.style.opacity = progress.toFixed(3);
       onScrimProgress?.(progress);
     },
     completeAt: height,
@@ -705,13 +758,15 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
   const control = bindAxisDrag({
     hostEl: sheetEl,
     panelEl: sheetEl,
-    getScrimEl: () => scrimEl,
+    getScrimEl: resolveScrimEl,
+    onScrimClaim,
     onFlightRest: () => onRest?.(isOpen()),
     begin: (e, inFlight) => {
       if (inFlight && !isOpen() && canStart(e)) return guarded;
       return canStart(e) && (isDismissing?.() || !hasActiveSelection()) ? guarded : null;
     },
   });
+  onControl?.({ detachScrim: control.detachScrim });
 
   const watcher = new MutationObserver(() => {
     const open = isOpen();
@@ -723,11 +778,13 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     }
     if (control.isHolding() || prefersReducedMotion() || sheetEl.dataset.motion === "none") return;
     measure();
-    control.glide(guarded, open ? height() : 0, open ? 0 : height());
+    const includeScrim = open ? (animateScrimOnEnter?.() ?? true) : true;
+    control.glide(guarded, open ? height() : 0, open ? 0 : height(), includeScrim);
   });
   watcher.observe(sheetEl, { attributes: true, attributeFilter: ["class", "data-state"] });
 
   return () => {
+    onControl?.(null);
     watcher.disconnect();
     control.dispose();
   };

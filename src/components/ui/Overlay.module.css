@@ -159,6 +159,14 @@
     z-index: calc(var(--z-dialog) - 1);
   }
 
+  .host[data-stacked="true"][aria-hidden="true"] {
+    z-index: calc(var(--z-dialog) + 1);
+  }
+
+  .host:not([data-stacked="true"])[aria-hidden="true"] {
+    z-index: calc(var(--z-dialog) - 1);
+  }
+
   .hostSheet {
     --scrim-enter: var(--dur-drawer) var(--ease-drawer);
     --scrim-exit: var(--dur-drawer) var(--ease-drawer);
@@ -186,6 +194,39 @@
     -webkit-app-region: no-drag;
     app-region: no-drag;
     transition: opacity var(--scrim-enter);
+  }
+
+  .backdrop {
+    --scrim-enter: var(--dur-popover) var(--ease-out);
+    --scrim-exit: var(--dur-popover) var(--ease-exit);
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-dialog) - 2);
+  }
+
+  .backdropSheet {
+    --scrim-enter: var(--dur-drawer) var(--ease-drawer);
+    --scrim-exit: var(--dur-drawer) var(--ease-drawer);
+  }
+
+  .backdrop[data-active="true"] {
+    pointer-events: auto;
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  .scrim.backdrop[data-passive="true"] {
+    pointer-events: none;
+  }
+
+  .backdrop[data-exit="promote"] {
+    --scrim-exit: 200ms var(--ease-exit);
+  }
+
+  .backdrop[data-motion="none"] {
+    --scrim-enter: 0ms;
+    --scrim-exit: 0ms;
+    transition: none;
   }
 
   .host:not([inert]):not([aria-hidden="true"]) > :is(.scrim, .panel) {
@@ -543,7 +584,13 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .hostSheet {
+    .backdrop:not(.backdropSheet) {
+      --scrim-enter: 0ms;
+      --scrim-exit: 0ms;
+    }
+
+    .hostSheet,
+    .backdropSheet {
       --scrim-enter: var(--dur-press) var(--ease-out);
       --scrim-exit: var(--dur-press) var(--ease-out);
     }
@@ -571,7 +618,8 @@
       transform: none !important;
     }
 
-    .host[data-exit="promote"] {
+    .host[data-exit="promote"],
+    .backdrop[data-exit="promote"] {
       --scrim-exit: 0ms;
     }
 
