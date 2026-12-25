@@ -854,7 +854,7 @@ describe("Dialog contract", () => {
       pointer(window, "pointerup", 60, 340, 1);
 
       expect(backdrop.getAttribute("data-state")).toBe("closed");
-      expect(backdrop.hasAttribute("data-active")).toBe(false);
+      expect(backdrop.getAttribute("data-active")).toBe("true");
 
       vi.runAllTimers();
       await Promise.resolve();
@@ -1175,42 +1175,84 @@ describe("Dialog contract", () => {
       await Promise.resolve();
       expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
 
-      const pointer = (target: EventTarget, type: string, x: number, y: number, pointerId = 1) => {
-        const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
-        Object.defineProperty(e, "pointerId", { value: pointerId });
-        Object.defineProperty(e, "isPrimary", { value: true });
-        Object.defineProperty(e, "pointerType", { value: "touch" });
-        target.dispatchEvent(e);
-      };
-      setSheetA(true);
-      batch(() => {
-        setSheetA(false);
-        setSheetB(true);
-      });
-      frames.flush();
-      frames.flush();
-      const panelB2 = document.querySelector<HTMLElement>(
-        '[role="dialog"][aria-label="Animated B"]',
-      )!;
-      const backdrop2 = document.querySelector<HTMLElement>("[data-dialog-backdrop]")!;
-      Object.defineProperty(panelB2, "offsetHeight", { value: 400, configurable: true });
-      await Promise.resolve();
-      const enterAnim2 = Array.from(anims.running).find((a) => animTargets.get(a) === panelB2)!;
-      enterAnim2.seek(100);
+      let now = 1000;
+      const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
+      try {
+        const pointer = (
+          target: EventTarget,
+          type: string,
+          x: number,
+          y: number,
+          pointerId = 1,
+        ) => {
+          const e = new MouseEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            clientX: x,
+            clientY: y,
+          });
+          Object.defineProperty(e, "pointerId", { value: pointerId });
+          Object.defineProperty(e, "isPrimary", { value: true });
+          Object.defineProperty(e, "pointerType", { value: "touch" });
+          target.dispatchEvent(e);
+        };
+        setSheetA(true);
+        batch(() => {
+          setSheetA(false);
+          setSheetB(true);
+        });
+        frames.flush();
+        frames.flush();
+        const panelB2 = document.querySelector<HTMLElement>(
+          '[role="dialog"][aria-label="Animated B"]',
+        )!;
+        const backdrop2 = document.querySelector<HTMLElement>("[data-dialog-backdrop]")!;
+        Object.defineProperty(panelB2, "offsetHeight", { value: 400, configurable: true });
+        await Promise.resolve();
+        const enterAnim2 = Array.from(anims.running).find((a) => animTargets.get(a) === panelB2)!;
+        enterAnim2.seek(100);
 
-      pointer(panelB2, "pointerdown", 60, 200, 7);
-      pointer(window, "pointermove", 60, 224, 7);
-      frames.flush();
-      expect(Number(backdrop2.style.opacity)).toBeGreaterThanOrEqual(0.85);
-      pointer(window, "pointerup", 60, 224, 7);
-      for (const a of Array.from(anims.running)) a.finish();
+        pointer(panelB2, "pointerdown", 60, 200, 7);
+        now += 16;
+        pointer(window, "pointermove", 60, 224, 7);
+        frames.flush();
+        expect(Number(backdrop2.style.opacity)).toBeGreaterThanOrEqual(0.85);
+        now += 48;
+        pointer(window, "pointermove", 60, 340, 7);
+        frames.flush();
+        now += 16;
+        pointer(window, "pointerup", 60, 340, 7);
 
-      setSheetB(false);
-      await Promise.resolve();
-      for (const a of Array.from(anims.running)) a.finish();
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
+        const dismissAnims = Array.from(anims.running);
+        for (const a of dismissAnims) a.seek(40);
+
+        now += 40;
+        pointer(panelB2, "pointerdown", 60, 340, 8);
+        const caughtOpacity = Number(backdrop2.style.opacity);
+        expect(caughtOpacity).toBeGreaterThan(0);
+        expect(caughtOpacity).toBeLessThan(0.95);
+        now += 32;
+        pointer(window, "pointermove", 60, 120, 8);
+        frames.flush();
+        const midOpacity = Number(backdrop2.style.opacity);
+        expect(midOpacity).toBeGreaterThan(caughtOpacity + 0.1);
+        now += 32;
+        pointer(window, "pointermove", 60, -40, 8);
+        frames.flush();
+        expect(Number(backdrop2.style.opacity)).toBeGreaterThanOrEqual(0.99);
+        now += 16;
+        pointer(window, "pointerup", 60, -40, 8);
+        for (const a of Array.from(anims.running)) a.finish();
+
+        setSheetB(false);
+        await Promise.resolve();
+        for (const a of Array.from(anims.running)) a.finish();
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
+      } finally {
+        nowSpy.mockRestore();
+      }
     } finally {
       Element.prototype.animate = origAnimate;
     }

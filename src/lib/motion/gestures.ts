@@ -232,7 +232,12 @@ function bindAxisDrag({
 
   let drag: AxisDrag | null = null;
   let dragScrimEl: HTMLElement | undefined;
-  let dragScrimAnchor: { base: number; startOpacity: number; completeAt: number } | null = null;
+  let dragScrimAnchor: {
+    base: number;
+    startOpacity: number;
+    completeAt: number;
+    cancelAt: number;
+  } | null = null;
   let committed = false;
   let stopSuppressing: (() => void) | undefined;
   let finishRelease: (() => void) | undefined;
@@ -252,11 +257,18 @@ function bindAxisDrag({
 
   const anchoredScrim = (pos: number): number | undefined => {
     if (!dragScrimAnchor) return undefined;
-    const { base: anchorBase, startOpacity, completeAt } = dragScrimAnchor;
-    const remaining = completeAt - anchorBase;
-    if (Math.abs(remaining) < 1) return startOpacity;
-    const ratio = clampUnit((pos - anchorBase) / remaining);
-    return clampUnit(startOpacity * (1 - ratio));
+    const { base: anchorBase, startOpacity, completeAt, cancelAt } = dragScrimAnchor;
+    const span = completeAt - cancelAt;
+    const delta = pos - anchorBase;
+    if (delta === 0 || Math.abs(span) < 1) return startOpacity;
+    if (delta * span > 0) {
+      const toComplete = completeAt - anchorBase;
+      if (toComplete * span <= 1) return 0;
+      return clampUnit(startOpacity * (1 - clampUnit(delta / toComplete)));
+    }
+    const toCancel = cancelAt - anchorBase;
+    if (toCancel * span >= -1) return 1;
+    return clampUnit(startOpacity + (1 - startOpacity) * clampUnit(delta / toCancel));
   };
 
   const paint = () => {
@@ -496,12 +508,22 @@ function bindAxisDrag({
       if (!held.hadScrim) {
         const startOpacity = readLiveOpacity(scrimEl);
         if (Math.abs(startOpacity - committing.scrimAt(base)) > 0.01) {
-          dragScrimAnchor = { base, startOpacity, completeAt: committing.completeAt() };
+          dragScrimAnchor = {
+            base,
+            startOpacity,
+            completeAt: committing.completeAt(),
+            cancelAt: committing.cancelAt(),
+          };
         }
       } else if (held.hasScrimChannel) {
         const startOpacity = clampUnit(held.state.value[1] ?? committing.scrimAt(base));
         if (Math.abs(startOpacity - committing.scrimAt(base)) > 0.01) {
-          dragScrimAnchor = { base, startOpacity, completeAt: committing.completeAt() };
+          dragScrimAnchor = {
+            base,
+            startOpacity,
+            completeAt: committing.completeAt(),
+            cancelAt: committing.cancelAt(),
+          };
         }
       }
     }

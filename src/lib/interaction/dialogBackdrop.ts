@@ -550,7 +550,7 @@ export function createDialogBackdropCoordinator(
           sheet: state.sheet,
           motion: state.motion,
           state: dismissing ? "closed" : "open",
-          active: !dismissing,
+          active: true,
           passive: false,
         });
         if (state.sheet && state.visualOpen && !backdropMotion.current()) {

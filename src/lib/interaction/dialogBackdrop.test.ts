@@ -338,7 +338,7 @@ describe("createDialogBackdropCoordinator", () => {
       makeState({ isOpen: true, mounted: true, visualOpen: false, dismissing: true, sheet: true }),
     );
     expect(el.dataset.state).toBe("closed");
-    expect(el.dataset.active).toBeUndefined();
+    expect(el.dataset.active).toBe("true");
 
     b.syncState(
       makeState({ isOpen: true, mounted: true, visualOpen: true, dismissing: false, sheet: true }),
