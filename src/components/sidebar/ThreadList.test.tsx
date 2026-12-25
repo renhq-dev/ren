@@ -65,6 +65,7 @@ function mountList(
     initialState?: SidebarState;
     threads?: RenAgent[];
     creatingThreadIds?: ReadonlySet<string>;
+    pendingThreadIds?: ReadonlySet<string>;
     selectedId?: string | null;
     findInThreadId?: string | null;
     draftActive?: boolean;
@@ -75,9 +76,11 @@ function mountList(
     onCreateFolder?: (name: string) => void;
     onTogglePin?: (threadId: string) => void;
     onMoveToFolder?: (threadId: string, folderId: string | null) => void;
+    onDismissFailed?: (threadId: string) => void;
     onPinThread?: (threadId: string) => void;
     onSelect?: (threadId: string) => void;
     onPeek?: (threadId: string) => void;
+    onFindInThread?: () => void;
     runPower?: ThreadActionHandlers["runPower"];
     hostLabelFor?: (id: string) => string | null;
     onRegisterFlip?: (run: (<T>(fn: () => T) => T) | null) => void;
@@ -88,6 +91,12 @@ function mountList(
   const [draftActive, setDraftActive] = createSignal(o.draftActive ?? false);
   const [collapsed, setCollapsed] = createSignal<Record<string, boolean>>({});
   const [collapsedSections, setCollapsedSections] = createSignal<CollapsedSections>({});
+  const [creatingThreadIds, setCreatingThreadIds] = createSignal<ReadonlySet<string> | undefined>(
+    o.creatingThreadIds,
+  );
+  const [pendingThreadIds, setPendingThreadIds] = createSignal<ReadonlySet<string> | undefined>(
+    o.pendingThreadIds,
+  );
   const [threads, setThreads] = createSignal<RenAgent[]>(
     o.threads ?? [makeThread("t1", "Inbox task")],
   );
@@ -98,6 +107,7 @@ function mountList(
     togglePin: o.onTogglePin ?? noopActions.togglePin,
     createFolder: o.onCreateFolder ?? noopActions.createFolder,
     moveToFolder: o.onMoveToFolder ?? noopActions.moveToFolder,
+    dismissFailed: o.onDismissFailed ?? noopActions.dismissFailed,
     runPower: o.runPower ?? noopActions.runPower,
   };
   dispose = render(
@@ -106,7 +116,8 @@ function mountList(
         <ThreadList
           sections={sections()}
           nodeById={nodeById()}
-          creatingThreadIds={o.creatingThreadIds}
+          creatingThreadIds={creatingThreadIds()}
+          pendingThreadIds={pendingThreadIds()}
           selectedId={selectedId()}
           connState="connected"
           initialLoaded
@@ -132,6 +143,7 @@ function mountList(
           hostLabelFor={o.hostLabelFor}
           onRegisterFlip={o.onRegisterFlip}
           findInThreadId={o.findInThreadId}
+          onFindInThread={o.onFindInThread}
           threadActions={threadActions}
         />
         <NameDialogHost sheet={false} />
@@ -146,6 +158,8 @@ function mountList(
     setDraftActive,
     setCollapsed,
     setCollapsedSections,
+    setCreatingThreadIds,
+    setPendingThreadIds,
   };
 }
 
@@ -433,7 +447,7 @@ describe("ThreadList contract", () => {
     const onReorderFolder = vi.fn();
     const onSelect = vi.fn();
     const onPeek = vi.fn();
-    const { setState } = mountList({
+    const { setState, setCreatingThreadIds, setPendingThreadIds } = mountList({
       initialState: {
         ...DEFAULT_SIDEBAR_STATE,
         folders: [
@@ -448,6 +462,7 @@ describe("ThreadList contract", () => {
         makeThread("c1", "Creating task"),
       ],
       creatingThreadIds: new Set(["c1"]),
+      pendingThreadIds: new Set(["c1"]),
       onMoveToFolder,
       onPinThread,
       onReorderFolder,
@@ -531,8 +546,41 @@ describe("ThreadList contract", () => {
     const c1Row = listEl().querySelector<HTMLElement>('[data-drag-key="thread:c1"]')!;
     fire(c1Row, "pointerdown", 100, 294);
     fire(window, "pointermove", 100, 146);
-    expect(document.querySelector('[data-drag-ghost="true"]')).toBeNull();
+    expect(document.querySelector('[data-drag-ghost="true"]')).not.toBeNull();
+    expect(c1Row.getAttribute("data-drag-source")).toBe("dragging");
     fire(window, "pointerup", 100, 146);
+    expect(onMoveToFolder).toHaveBeenCalledWith("c1", "f2");
+
+    fire(c1Row, "pointerdown", 100, 294);
+    fire(window, "pointermove", 100, 20);
+    expect(
+      document.querySelector('[data-floating-pin="true"]')?.getAttribute("data-drop-active"),
+    ).toBe("true");
+    fire(window, "pointerup", 100, 20);
+    expect(onPinThread).toHaveBeenCalledWith("c1");
+
+    onMoveToFolder.mockClear();
+    fire(c1Row, "pointerdown", 100, 294);
+    fire(window, "pointermove", 100, 146);
+    expect(document.querySelector('[data-drag-ghost="true"]')).not.toBeNull();
+    batch(() => {
+      setCreatingThreadIds(new Set<string>());
+      setPendingThreadIds(new Set<string>());
+    });
+    expect(document.querySelector('[data-drag-ghost="true"]')).not.toBeNull();
+    fire(window, "pointerup", 100, 146);
+    expect(onMoveToFolder).toHaveBeenCalledExactlyOnceWith("c1", "f2");
+
+    setCreatingThreadIds(new Set(["c1"]));
+    setPendingThreadIds(new Set(["c1"]));
+    onSelect.mockClear();
+    onPeek.mockClear();
+    fire(c1Row, "pointerdown", 100, 294, { altKey: true });
+    c1Row
+      .querySelector("button")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
+    expect(onPeek).not.toHaveBeenCalled();
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("c1");
 
     t1Row
       .querySelector("button")!
@@ -1039,5 +1087,67 @@ describe("ThreadList contract", () => {
 
     expect(await openMenuFor("Other task")).toEqual([]);
     expect(await openMenuFor("Current task")).toEqual(["⇧", "⌘", "E"]);
+  });
+
+  it("opens starting-safe row menus via button and right-click, and keeps Archive on failed pending threads", async () => {
+    const onTogglePin = vi.fn();
+    const onMoveToFolder = vi.fn();
+    const onDismissFailed = vi.fn();
+    const onPeek = vi.fn();
+    const onFindInThread = vi.fn();
+    mountList({
+      initialState: {
+        ...DEFAULT_SIDEBAR_STATE,
+        folders: [{ id: "f1", name: "Work" }],
+      },
+      threads: [
+        { ...makeThread("s1", "Starting task"), status: "initializing" },
+        { ...makeThread("e1", "Failed task"), status: "error" },
+      ],
+      creatingThreadIds: new Set(["s1"]),
+      pendingThreadIds: new Set(["s1", "e1"]),
+      selectedId: "s1",
+      findInThreadId: "s1",
+      onTogglePin,
+      onMoveToFolder,
+      onDismissFailed,
+      onPeek,
+      onFindInThread,
+    });
+
+    const startingBtn = listEl().querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for Starting task"]',
+    )!;
+    expect(startingBtn).not.toBeNull();
+    startingBtn.click();
+    await new Promise((r) => requestAnimationFrame(r));
+    const menuLabels = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].map((el) =>
+        el.textContent?.trim(),
+      );
+    expect(menuLabels()).toEqual(["Pin", "Move toInbox"]);
+    expect(document.querySelectorAll('[role="menu"] [role="separator"]')).toHaveLength(0);
+
+    startingBtn.click();
+    const startingRow = listEl().querySelector<HTMLElement>('[data-drag-key="thread:s1"]')!;
+    startingRow.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 24, clientY: 24 }),
+    );
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(menuLabels()).toEqual(["Pin", "Move toInbox"]);
+    [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+      .find((el) => el.textContent?.includes("Pin"))!
+      .click();
+    expect(onTogglePin).toHaveBeenCalledExactlyOnceWith("s1");
+
+    const failedBtn = listEl().querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for Failed task"]',
+    )!;
+    failedBtn.click();
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(menuLabels()).toEqual(["Pin", "Mark as unread", "Move toInbox", "Archive"]);
+    expect(document.querySelectorAll('[role="menu"] [role="separator"]')).toHaveLength(1);
+    document.querySelector<HTMLButtonElement>('[data-arm="archive"]')!.click();
+    expect(onDismissFailed).toHaveBeenCalledExactlyOnceWith("e1");
   });
 });

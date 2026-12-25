@@ -25,7 +25,6 @@ export interface ThreadListFolderProps {
   menuActive: boolean;
   dragBusy: boolean;
   dragPhase: "dragging" | "settling" | undefined;
-  creatingThreadIds?: ReadonlySet<string>;
   isSelectedThread: (id: string) => boolean;
   isPeekableThread?: (id: string) => boolean;
   isThreadMenuOpen: (id: string) => boolean;
@@ -177,7 +176,6 @@ export function ThreadListFolder(props: ThreadListFolderProps) {
                   node={node()}
                   active={props.isSelectedThread(id())}
                   peekable={props.isPeekableThread ? props.isPeekableThread(id()) : undefined}
-                  creating={Boolean(props.creatingThreadIds?.has(id()))}
                   hostLabel={props.hostLabelFor?.(id()) ?? null}
                   menuActive={props.isThreadMenuOpen(id())}
                   dragBusy={props.dragBusy}

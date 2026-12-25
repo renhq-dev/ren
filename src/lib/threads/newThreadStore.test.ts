@@ -26,7 +26,13 @@ import type { CreateThreadOptions, DaemonConnState, RenDaemonClient } from "../d
 import { toHostKey } from "../daemon/hostRef";
 import type { Profile } from "../harnesses/profiles";
 import type { QueueAttachment } from "../composer/queue";
-import { moveThreadToFolder, recordNewThreadChoice, setProjectDefault } from "../sidebar/sidebar";
+import {
+  moveThreadToFolder,
+  recordNewThreadChoice,
+  setProjectDefault,
+  setThreadPinned,
+  setThreadUnread,
+} from "../sidebar/sidebar";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
 
@@ -195,6 +201,10 @@ function setup(
         state: sidebarState,
         moveThreadToFolder: (threadId, folderId) =>
           void setSidebarState((cur) => moveThreadToFolder(cur, threadId, folderId)),
+        setThreadPinned: (threadId, pinned) =>
+          void setSidebarState((cur) => setThreadPinned(cur, threadId, pinned)),
+        setThreadUnread: (threadId, unread) =>
+          void setSidebarState((cur) => setThreadUnread(cur, threadId, unread)),
         recordNewThreadChoice: (input) =>
           void setSidebarState((cur) => recordNewThreadChoice(cur, input)),
         expandFolder,
@@ -1226,5 +1236,57 @@ describe("newThreadStore", () => {
     ctx.calls[0].resolve();
     await expect(submitted).rejects.toThrow("local");
     expect(ctx.store.selectedPending()?.error).toBeNull();
+  });
+
+  it("keeps a thread pinned without re-expanding its folder on finalize, persists folder moves while starting, and clears sidebar ids on dismissFailed", async () => {
+    ctx.setSidebarState((s) => ({
+      ...s,
+      folders: [
+        { id: "f1", name: "Work" },
+        { id: "f2", name: "Next" },
+      ],
+    }));
+
+    ctx.store.openDraft("", "f1");
+    const first = ctx.startThread("Pinned while starting");
+    const firstId = first.options.rawThreadId;
+    ctx.expandFolder.mockClear();
+    ctx.setSidebarState((s) => setThreadPinned(s, firstId, true));
+    ctx.setAgents((prev) => [agent(firstId), ...prev]);
+    first.resolve();
+    await settle();
+    expect(ctx.sidebarState().pinnedIds).toContain(firstId);
+    expect(ctx.sidebarState().agentFolders[firstId]).toBe("f1");
+    expect(ctx.expandFolder).not.toHaveBeenCalled();
+
+    ctx.store.openDraft("", "f1");
+    const moved = ctx.startThread("Moved while starting");
+    const movedId = moved.options.rawThreadId;
+    ctx.store.movePendingToFolder(movedId, "f2");
+    expect(ctx.store.effectiveSidebarState().agentFolders[movedId]).toBe("f2");
+    ctx.expandFolder.mockClear();
+    ctx.setAgents((prev) => [agent(movedId), ...prev]);
+    moved.resolve();
+    await settle();
+    expect(ctx.sidebarState().agentFolders[movedId]).toBe("f2");
+    expect(ctx.expandFolder).toHaveBeenCalledWith("f2");
+
+    ctx.store.openDraft("", "f1");
+    const failed = ctx.startThread("Pinned then failed");
+    const failedId = failed.options.rawThreadId;
+    ctx.setSidebarState((s) => setThreadUnread(setThreadPinned(s, failedId, true), failedId, true));
+    failed.reject(new Error("boom"));
+    await settle();
+    ctx.expandFolder.mockClear();
+    ctx.expandSection.mockClear();
+    ctx.store.selectedPending()!.onRetry!();
+    expect(ctx.expandSection).toHaveBeenCalledWith("pinned");
+    expect(ctx.expandFolder).not.toHaveBeenCalled();
+    ctx.calls.at(-1)!.reject(new Error("still down"));
+    await settle();
+    ctx.store.dismissFailed(failedId);
+    expect(ctx.sidebarState().pinnedIds).not.toContain(failedId);
+    expect(ctx.sidebarState().unreadIds).not.toContain(failedId);
+    expect(ctx.store.pendingThreadIds().has(failedId)).toBe(false);
   });
 });

@@ -71,11 +71,13 @@ export interface ThreadActionHandlers {
   registerPowerMenu: (threadId: string) => () => void;
 }
 
+export type ThreadPendingState = "starting" | "failed";
+
 interface ThreadActionsProps {
   thread: RenAgent;
   sidebarState: SidebarState;
   isSubagent?: boolean;
-  isCreating?: boolean;
+  pendingState?: ThreadPendingState;
   showArchiveShortcut?: boolean;
   actions: ThreadActionHandlers;
   onFindInThread?: (byKeyboard?: boolean) => void;
@@ -103,6 +105,10 @@ export function ThreadActions(props: ThreadActionsProps) {
   const peekClose = createDeferredClose();
   const blink = createMenuSelectionBlink();
   const threadId = createMemo(() => props.thread.id);
+  const pendingState = createMemo(() => props.pendingState);
+  const isPending = createMemo(() => pendingState() !== undefined);
+  const isStarting = createMemo(() => pendingState() === "starting");
+  const isFailedPending = createMemo(() => pendingState() === "failed");
   let disposed = false;
   let moveToEl: HTMLButtonElement | undefined;
   let mainEl: HTMLDivElement | undefined;
@@ -183,6 +189,7 @@ export function ThreadActions(props: ThreadActionsProps) {
   };
 
   createEffect(() => {
+    if (isPending()) return;
     const id = threadId();
     const actions = props.actions;
     let shownError: ThreadActionState | null = null;
@@ -217,14 +224,15 @@ export function ThreadActions(props: ThreadActionsProps) {
     view,
     onConfirm: (action) => {
       if (action === "archive") {
-        if (!props.isCreating) {
-          void runPower("archive");
+        if (isFailedPending()) {
+          props.actions.dismissFailed(props.thread.id);
+          props.onClose();
           return;
         }
-        props.actions.dismissFailed(props.thread.id);
-        props.onClose();
+        if (!isPending()) void runPower("archive");
         return;
       }
+      if (isPending()) return;
       setInterrupting(isRunning());
       void runPower("reload").finally(() => setInterrupting(false));
     },
@@ -356,7 +364,7 @@ export function ThreadActions(props: ThreadActionsProps) {
               aria-label="Thread actions"
               onKeyDown={moveInMenu}
             >
-              <Show when={props.canPeek}>
+              <Show when={props.canPeek && !isPending()}>
                 <button
                   role="menuitem"
                   type="button"
@@ -381,7 +389,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 </button>
                 <div class={rows.divider} role="separator" />
               </Show>
-              <Show when={props.onFindInThread}>
+              <Show when={props.onFindInThread && !isPending()}>
                 <button
                   role="menuitem"
                   type="button"
@@ -406,7 +414,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 <div class={rows.divider} role="separator" />
               </Show>
 
-              <Show when={!props.isCreating}>
+              <Show when={!isPending()}>
                 <button type="button" role="menuitem" class={rows.row} onClick={rename}>
                   <span class={rows.rowLeft}>
                     <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon} />
@@ -442,27 +450,29 @@ export function ThreadActions(props: ThreadActionsProps) {
                 </button>
               </Show>
 
-              <button
-                role="menuitem"
-                type="button"
-                class={rows.row}
-                data-selected-blink={blink.blinkingKey() === "unread" ? "true" : undefined}
-                onClick={() => {
-                  blink.trigger(
-                    "unread",
-                    () => props.actions.setUnread(props.thread.id, !isUnread()),
-                    () => props.onClose(),
-                    bodyEl,
-                  );
-                }}
-              >
-                <span class={rows.rowLeft}>
-                  <CircleDot size={15} strokeWidth={1.85} class={rows.rowIcon} />
-                  <span class={rows.rowLabel}>
-                    {shownUnread() ? "Mark as read" : "Mark as unread"}
+              <Show when={!isStarting()}>
+                <button
+                  role="menuitem"
+                  type="button"
+                  class={rows.row}
+                  data-selected-blink={blink.blinkingKey() === "unread" ? "true" : undefined}
+                  onClick={() => {
+                    blink.trigger(
+                      "unread",
+                      () => props.actions.setUnread(props.thread.id, !isUnread()),
+                      () => props.onClose(),
+                      bodyEl,
+                    );
+                  }}
+                >
+                  <span class={rows.rowLeft}>
+                    <CircleDot size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                    <span class={rows.rowLabel}>
+                      {shownUnread() ? "Mark as read" : "Mark as unread"}
+                    </span>
                   </span>
-                </span>
-              </button>
+                </button>
+              </Show>
 
               <Show when={!props.isSubagent}>
                 <button
@@ -502,7 +512,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 </button>
               </Show>
 
-              <Show when={!props.isCreating}>
+              <Show when={!isPending()}>
                 <div class={rows.divider} role="separator" />
 
                 <button
@@ -547,7 +557,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                   </span>
                 </button>
 
-                <Show when={canDetachThread(props.thread, props.isCreating)}>
+                <Show when={canDetachThread(props.thread, isPending())}>
                   <button
                     role="menuitem"
                     type="button"
@@ -565,45 +575,47 @@ export function ThreadActions(props: ThreadActionsProps) {
                 </Show>
               </Show>
 
-              <div class={rows.divider} role="separator" />
+              <Show when={!isStarting()}>
+                <div class={rows.divider} role="separator" />
 
-              <button
-                role="menuitem"
-                type="button"
-                class={`${rows.row} ${styles.powerRow} ${confirmArchive() ? rows.rowDanger : ""}`}
-                data-arm="archive"
-                aria-disabled={!props.isCreating && powerDisabled() ? "true" : undefined}
-                onKeyDown={(e) => {
-                  blockRepeatedEnter(e);
-                }}
-                onClick={() => {
-                  if (!props.isCreating && powerDisabled()) return;
-                  confirm.press("archive");
-                }}
-                onBlur={confirm.blur}
-              >
-                <span class={rows.rowLeft}>
-                  {powerIcon("archive", () => (
-                    <Archive
-                      size={15}
-                      strokeWidth={1.85}
-                      class={confirmArchive() ? undefined : rows.rowIcon}
-                    />
-                  ))}
-                  <span class={rows.rowLabel}>
-                    {confirmArchive() ? "Confirm archive (running)" : "Archive"}
+                <button
+                  role="menuitem"
+                  type="button"
+                  class={`${rows.row} ${styles.powerRow} ${confirmArchive() ? rows.rowDanger : ""}`}
+                  data-arm="archive"
+                  aria-disabled={!isFailedPending() && powerDisabled() ? "true" : undefined}
+                  onKeyDown={(e) => {
+                    blockRepeatedEnter(e);
+                  }}
+                  onClick={() => {
+                    if (!isFailedPending() && powerDisabled()) return;
+                    confirm.press("archive");
+                  }}
+                  onBlur={confirm.blur}
+                >
+                  <span class={rows.rowLeft}>
+                    {powerIcon("archive", () => (
+                      <Archive
+                        size={15}
+                        strokeWidth={1.85}
+                        class={confirmArchive() ? undefined : rows.rowIcon}
+                      />
+                    ))}
+                    <span class={rows.rowLabel}>
+                      {confirmArchive() ? "Confirm archive (running)" : "Archive"}
+                    </span>
                   </span>
-                </span>
-                <Show when={props.showArchiveShortcut && !props.isCreating && !confirmArchive()}>
-                  <ShortcutHint
-                    variant="caps"
-                    keys={shortcutKeysFor("archiveThread")}
-                    aria-hidden="true"
-                  />
-                </Show>
-              </button>
+                  <Show when={props.showArchiveShortcut && !isPending() && !confirmArchive()}>
+                    <ShortcutHint
+                      variant="caps"
+                      keys={shortcutKeysFor("archiveThread")}
+                      aria-hidden="true"
+                    />
+                  </Show>
+                </button>
+              </Show>
             </div>
-            <Show when={!props.isCreating}>
+            <Show when={!isPending()}>
               <ErrorBanner
                 class={styles.powerError}
                 message={powerState()?.error}

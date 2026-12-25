@@ -22,7 +22,6 @@ export interface ThreadListRowProps {
   node: SidebarNode;
   active: boolean;
   peekable?: boolean;
-  creating: boolean;
   hostLabel: string | null;
   menuActive: boolean;
   dragBusy: boolean;
@@ -45,7 +44,6 @@ export function ThreadListRow(props: ThreadListRowProps) {
   const kind = createMemo(() => props.node.effectiveStatus);
   const active = createMemo(() => props.active);
   const peekable = createMemo(() => props.peekable ?? !props.active);
-  const creating = createMemo(() => props.creating);
   const hostLabel = createMemo(() => props.hostLabel);
   const name = createMemo(() => threadDisplayName(props.node.thread));
   const titleReveal = createTitleReveal({
@@ -80,7 +78,7 @@ export function ThreadListRow(props: ThreadListRowProps) {
       data-thread-row-active={active() ? "true" : undefined}
       class={`${styles.rowWrap} ${ink() === "muted" ? styles.rowWrapIdle : ""} ${active() ? styles.rowWrapActive : ""} ${menuActive() ? styles.rowWrapMenuOpen : ""}`}
       onContextMenu={(e) => {
-        if (creating() || dragBusy()) return;
+        if (dragBusy()) return;
         e.preventDefault();
         const { anchorEl, rect, byKeyboard } = resolveContextMenuAnchor(
           e,
@@ -96,7 +94,7 @@ export function ThreadListRow(props: ThreadListRowProps) {
         aria-label={`${name()}${hostLabel() ? `, ${hostLabel()}` : ""} (${THREAD_STATUS_LABELS[kind()]})`}
         onClick={(e) => {
           const peek = onPeek();
-          if (e.altKey && peekable() && peek && !creating()) peek(id());
+          if (e.altKey && peekable() && peek) peek(id());
           else onSelect()(id());
         }}
       >
@@ -133,36 +131,34 @@ export function ThreadListRow(props: ThreadListRowProps) {
         </Show>
       </button>
 
-      <Show when={!creating()}>
-        <Button
-          ref={(el) => {
-            actionEl = el;
-            if (menuActive()) onAdoptMenuTrigger()(el);
-          }}
-          icon
-          size="xs"
-          variant="ghost"
-          class={styles.rowAction}
-          data-drag-ignore="true"
-          aria-label={`Actions for ${name()}`}
-          data-tooltip="Thread actions"
-          aria-haspopup="dialog"
-          aria-expanded={menuActive()}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (menuActive()) onCloseMenu()();
-            else
-              onOpenMenu()(
-                { kind: "agent", threadId: id() },
-                e.currentTarget,
-                undefined,
-                isKeyboardActivation(e),
-              );
-          }}
-        >
-          <Ellipsis size={14} strokeWidth={1.85} />
-        </Button>
-      </Show>
+      <Button
+        ref={(el) => {
+          actionEl = el;
+          if (menuActive()) onAdoptMenuTrigger()(el);
+        }}
+        icon
+        size="xs"
+        variant="ghost"
+        class={styles.rowAction}
+        data-drag-ignore="true"
+        aria-label={`Actions for ${name()}`}
+        data-tooltip="Thread actions"
+        aria-haspopup="dialog"
+        aria-expanded={menuActive()}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (menuActive()) onCloseMenu()();
+          else
+            onOpenMenu()(
+              { kind: "agent", threadId: id() },
+              e.currentTarget,
+              undefined,
+              isKeyboardActivation(e),
+            );
+        }}
+      >
+        <Ellipsis size={14} strokeWidth={1.85} />
+      </Button>
     </div>
   );
 }

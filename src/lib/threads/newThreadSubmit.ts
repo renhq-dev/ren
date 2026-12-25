@@ -31,7 +31,7 @@ export interface NewThreadSubmitDeps {
     ReturnType<typeof createDaemonStore>,
     "threads" | "connState" | "setSelectedId" | "createThread"
   >;
-  sidebar: Pick<SidebarStore, "recordNewThreadChoice" | "expandFolder" | "expandSection">;
+  sidebar: Pick<SidebarStore, "state" | "recordNewThreadChoice" | "expandFolder" | "expandSection">;
   optimistic: OptimisticStore;
   pendingThreads: ReturnType<typeof createPendingThreadsOverlay>;
   primaryHostId: () => string | null;
@@ -167,6 +167,7 @@ export async function submitNewThreadDraft(deps: NewThreadSubmitDeps): Promise<v
         (target.kind === "workspace" && isRemoteHostKey(target.workspaceId)) ||
         (target.kind !== "workspace" && Boolean(target.serverId));
       const finalFolderId = pendingThreads.pendingCreations()[threadId]?.folderId ?? null;
+      const isPinned = sidebar.state().pinnedIds.includes(threadId);
       sidebar.recordNewThreadChoice({
         location: isRemoteTarget ? null : target,
         threadId,
@@ -174,7 +175,7 @@ export async function submitNewThreadDraft(deps: NewThreadSubmitDeps): Promise<v
         harness: harnessId,
         pref,
       });
-      if (finalFolderId) sidebar.expandFolder(finalFolderId);
+      if (finalFolderId && !isPinned) sidebar.expandFolder(finalFolderId);
 
       pendingThreads.clearPending(threadId);
     });
@@ -188,7 +189,8 @@ export async function submitNewThreadDraft(deps: NewThreadSubmitDeps): Promise<v
 
   const attempt = async () => {
     const attemptFolderId = pendingThreads.pendingCreations()[threadId]?.folderId ?? null;
-    if (attemptFolderId) sidebar.expandFolder(attemptFolderId);
+    if (sidebar.state().pinnedIds.includes(threadId)) sidebar.expandSection("pinned");
+    else if (attemptFolderId) sidebar.expandFolder(attemptFolderId);
     else sidebar.expandSection("inbox");
 
     try {

@@ -160,7 +160,13 @@ interface NewThreadStoreOptions {
     HostScopeDaemon;
   sidebar: Pick<
     SidebarStore,
-    "state" | "moveThreadToFolder" | "recordNewThreadChoice" | "expandFolder" | "expandSection"
+    | "state"
+    | "moveThreadToFolder"
+    | "setThreadPinned"
+    | "setThreadUnread"
+    | "recordNewThreadChoice"
+    | "expandFolder"
+    | "expandSection"
   > & {
     initialSettled?: () => boolean;
   };
@@ -203,6 +209,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     setSelectedId: daemon.setSelectedId,
     sidebarState: sidebar.state,
     moveThreadToFolder: sidebar.moveThreadToFolder,
+    setThreadPinned: sidebar.setThreadPinned,
+    setThreadUnread: sidebar.setThreadUnread,
     optimistic,
     fallbackThreadId: options.fallbackThreadId,
     clearDraftIfFor: clearNewThreadDraftIfFor,

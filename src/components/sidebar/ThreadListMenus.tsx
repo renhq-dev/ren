@@ -27,7 +27,11 @@ import {
   restoreFocusAfterRemoval,
   type ThreadListMenuTarget,
 } from "../../lib/sidebar/threadListHelpers";
-import { ThreadActions, type ThreadActionHandlers } from "../thread/ThreadActions";
+import {
+  ThreadActions,
+  type ThreadActionHandlers,
+  type ThreadPendingState,
+} from "../thread/ThreadActions";
 import { useArmAnnouncement } from "../ui/ArmedButton";
 import { attachMenuGlide } from "../ui/menuGlide";
 import rows from "../ui/MenuRows.module.css";
@@ -48,6 +52,7 @@ export interface ThreadListMenusProps {
   sidebarState: SidebarState;
   selectedId: string | null;
   draftActive?: boolean;
+  creatingThreadIds?: ReadonlySet<string>;
   pendingThreadIds?: ReadonlySet<string>;
   findInThreadId?: string | null;
   menuActions: ThreadActionHandlers;
@@ -102,6 +107,12 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
     const cur = openMenu();
     return cur ? (cur.byKeyboard ? "none" : undefined) : prev;
   });
+
+  const pendingStateFor = (threadId: string): ThreadPendingState | undefined => {
+    if (props.creatingThreadIds?.has(threadId)) return "starting";
+    if (props.pendingThreadIds?.has(threadId)) return "failed";
+    return undefined;
+  };
 
   const threadMenu = createMemo(() => {
     const menu = openMenu();
@@ -233,14 +244,14 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
               <ThreadActions
                 thread={m().thread}
                 sidebarState={props.sidebarState}
-                isCreating={props.pendingThreadIds?.has(m().thread.id)}
+                pendingState={pendingStateFor(m().thread.id)}
                 showArchiveShortcut={
-                  props.findInThreadId === m().thread.id &&
-                  !props.pendingThreadIds?.has(m().thread.id)
+                  props.findInThreadId === m().thread.id && !pendingStateFor(m().thread.id)
                 }
                 actions={props.menuActions}
                 canPeek={
                   Boolean(props.onPeek) &&
+                  !pendingStateFor(m().thread.id) &&
                   isThreadPeekable(
                     m().thread.id,
                     props.selectedId,
@@ -258,8 +269,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                   }
                 }}
                 onFindInThread={
-                  props.findInThreadId === m().thread.id &&
-                  !props.pendingThreadIds?.has(m().thread.id)
+                  props.findInThreadId === m().thread.id && !pendingStateFor(m().thread.id)
                     ? props.onFindInThread
                     : undefined
                 }

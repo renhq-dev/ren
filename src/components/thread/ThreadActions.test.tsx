@@ -3,7 +3,7 @@ import { batch, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
-import { ThreadActions, type ThreadActionHandlers } from "./ThreadActions";
+import { ThreadActions, type ThreadActionHandlers, type ThreadPendingState } from "./ThreadActions";
 import { stubMatchMedia } from "../../test/domStubs";
 
 describe("ThreadActions Move to", () => {
@@ -50,8 +50,14 @@ describe("ThreadActions Move to", () => {
     pinnedIds: string[],
     options: {
       status?: RenAgent["status"];
-      isCreating?: boolean;
+      pendingState?: ThreadPendingState;
       showArchiveShortcut?: boolean;
+      canPeek?: boolean;
+      onFindInThread?: () => void;
+      connected?: boolean;
+      powerError?: string | null;
+      onClose?: () => void;
+      dismissFailed?: ReturnType<typeof vi.fn>;
     } = {},
   ) => {
     const [state, setState] = createSignal<SidebarState>({
@@ -63,23 +69,27 @@ describe("ThreadActions Move to", () => {
       agentFolders: { t1: "f1" },
       pinnedIds,
     });
+    const dismissFailed = options.dismissFailed ?? vi.fn();
     const actions = {
       moveToFolder,
-      isConnected: () => true,
-      powerState: () => null,
+      isConnected: () => options.connected ?? true,
+      powerState: () => (options.powerError ? { pending: null, error: options.powerError } : null),
       registerPowerMenu: () => () => {},
+      clearPowerError: vi.fn(),
       runPower: vi.fn(async () => true),
-      dismissFailed: vi.fn(),
+      dismissFailed,
     } as unknown as ThreadActionHandlers;
     dispose = render(
       () => (
         <ThreadActions
           thread={{ id: "t1", status: options.status ?? "idle" } as RenAgent}
           sidebarState={state()}
-          isCreating={options.isCreating}
+          pendingState={options.pendingState}
           showArchiveShortcut={options.showArchiveShortcut}
+          canPeek={options.canPeek}
+          onFindInThread={options.onFindInThread}
           actions={actions}
-          onClose={() => {}}
+          onClose={options.onClose ?? (() => {})}
         />
       ),
       root,
@@ -142,9 +152,58 @@ describe("ThreadActions Move to", () => {
     expect(caps()).toEqual([]);
 
     dispose();
-    mount([], { isCreating: true, showArchiveShortcut: true });
+    mount([], { pendingState: "failed", showArchiveShortcut: true });
     expect(caps()).toEqual([]);
     vi.unstubAllGlobals();
+  });
+
+  it("distinguishes starting vs failed pending menus without dangling separators", () => {
+    const dismissFailed = vi.fn();
+    const onClose = vi.fn();
+    mount([], {
+      status: "initializing",
+      pendingState: "starting",
+      canPeek: true,
+      onFindInThread: vi.fn(),
+      showArchiveShortcut: true,
+      powerError: "Should stay hidden",
+      dismissFailed,
+      onClose,
+    });
+    const labels = () =>
+      [...root.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].map((el) =>
+        el.textContent?.trim(),
+      );
+    expect(labels()).toEqual(["Pin", "Move toWork"]);
+    expect(root.querySelectorAll('[role="separator"]')).toHaveLength(0);
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    button("Move to").click();
+    expect(
+      [...root.querySelectorAll<HTMLElement>('[role="menu"] button')].map((el) =>
+        el.textContent?.trim(),
+      ),
+    ).toContain("New folder…");
+
+    dispose();
+    mount([], {
+      status: "error",
+      pendingState: "failed",
+      canPeek: true,
+      onFindInThread: vi.fn(),
+      showArchiveShortcut: true,
+      connected: false,
+      powerError: "Should stay hidden",
+      dismissFailed,
+      onClose,
+    });
+    expect(labels()).toEqual(["Pin", "Mark as unread", "Move toWork", "Archive"]);
+    expect(root.querySelectorAll('[role="separator"]')).toHaveLength(1);
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    const archiveBtn = root.querySelector<HTMLButtonElement>('[data-arm="archive"]')!;
+    expect(archiveBtn.getAttribute("aria-disabled")).toBeNull();
+    archiveBtn.click();
+    expect(dismissFailed).toHaveBeenCalledExactlyOnceWith("t1");
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("re-registers power menu and clears each thread's own shown error across batched switches", () => {

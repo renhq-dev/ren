@@ -23,7 +23,7 @@ import {
 } from "./newThreadStore";
 import { createOptimisticStore } from "../composer/optimistic";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
-import { moveThreadToFolder } from "../sidebar/sidebar";
+import { moveThreadToFolder, setThreadPinned, setThreadUnread } from "../sidebar/sidebar";
 import { makeThread } from "../../test/builders";
 
 const memoryStorage = () => {
@@ -225,6 +225,10 @@ describe("pendingThreads & draft storage", () => {
         sidebarState,
         moveThreadToFolder: (threadId, folderId) =>
           setSidebarState(moveThreadToFolder(sidebarState(), threadId, folderId)),
+        setThreadPinned: (threadId, pinned) =>
+          setSidebarState(setThreadPinned(sidebarState(), threadId, pinned)),
+        setThreadUnread: (threadId, unread) =>
+          setSidebarState(setThreadUnread(sidebarState(), threadId, unread)),
         optimistic,
         fallbackThreadId: () => "fallback",
         clearDraftIfFor,
@@ -252,6 +256,91 @@ describe("pendingThreads & draft storage", () => {
       expect(overlay.pendingThreadIds().size).toBe(0);
       expect(sidebarState().agentFolders["ag-p"]).toBe("f1");
       expect(clearDraftIfFor).toHaveBeenCalledWith("ag-p");
+      dispose();
+    });
+  });
+
+  it("clears pinned and unread sidebar ids when dismissing a failed pending thread without touching them when absent or starting", () => {
+    const input: PendingThreadInput = {
+      threadId: "ag-fail",
+      locationId: null,
+      projectId: "p1",
+      projectLabel: "ren",
+      rootPath: "/ren",
+      isGit: true,
+      workspaceKind: "worktree",
+      harnessId: "claude",
+      modelId: "opus",
+      thinkingOptionId: null,
+      permissionId: null,
+      prompt: "Ship it",
+      createdAt: "2026-12-20T00:00:00.000Z",
+    };
+    const clearDraftIfFor = vi.fn();
+    createRoot((dispose) => {
+      const [threads] = createSignal<RenAgent[]>([]);
+      const [locations] = createSignal<RenWorkspace[]>([]);
+      const [selectedId, setSelectedId] = createSignal<string | null>("ag-fail");
+      const [sidebarState, setSidebarState] = createSignal({
+        ...DEFAULT_SIDEBAR_STATE,
+        pinnedIds: ["ag-fail", "keep-pin"],
+        unreadIds: ["ag-fail", "keep-unread"],
+      });
+      const setPinnedSpy = vi.fn((threadId: string, pinned: boolean) =>
+        setSidebarState((cur) => setThreadPinned(cur, threadId, pinned)),
+      );
+      const setUnreadSpy = vi.fn((threadId: string, unread: boolean) =>
+        setSidebarState((cur) => setThreadUnread(cur, threadId, unread)),
+      );
+      const optimistic = createOptimisticStore();
+      const overlay = createPendingThreadsOverlay({
+        threads,
+        locations,
+        selectedId,
+        setSelectedId,
+        sidebarState,
+        moveThreadToFolder: (threadId, folderId) =>
+          setSidebarState((cur) => moveThreadToFolder(cur, threadId, folderId)),
+        setThreadPinned: setPinnedSpy,
+        setThreadUnread: setUnreadSpy,
+        optimistic,
+        fallbackThreadId: () => "fallback",
+        clearDraftIfFor,
+      });
+
+      overlay.register({
+        threadId: "ag-fail",
+        clientMessageId: "m1",
+        folderId: null,
+        phase: "starting",
+        error: null,
+        input,
+      });
+      overlay.dismissFailed("ag-fail");
+      expect(overlay.pendingThreadIds().has("ag-fail")).toBe(true);
+      expect(setPinnedSpy).not.toHaveBeenCalled();
+      expect(setUnreadSpy).not.toHaveBeenCalled();
+
+      overlay.patchPending("ag-fail", { phase: "failed", error: "boom" });
+      overlay.dismissFailed("ag-fail");
+      expect(overlay.pendingThreadIds().size).toBe(0);
+      expect(sidebarState().pinnedIds).toEqual(["keep-pin"]);
+      expect(sidebarState().unreadIds).toEqual(["keep-unread"]);
+      expect(selectedId()).toBe("fallback");
+
+      setPinnedSpy.mockClear();
+      setUnreadSpy.mockClear();
+      overlay.register({
+        threadId: "ag-clean",
+        clientMessageId: "m2",
+        folderId: null,
+        phase: "failed",
+        error: "boom",
+        input: { ...input, threadId: "ag-clean" },
+      });
+      overlay.dismissFailed("ag-clean");
+      expect(setPinnedSpy).not.toHaveBeenCalled();
+      expect(setUnreadSpy).not.toHaveBeenCalled();
       dispose();
     });
   });

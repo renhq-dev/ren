@@ -294,7 +294,8 @@ export function ThreadList(props: ThreadListProps) {
   );
   const isSelectedThread = createSelector<string | null, string>(selectedRootId);
   const isPeekableThread = (id: string) =>
-    isThreadPeekable(id, props.selectedId, props.draftActive, props.pendingThreadIds);
+    isThreadPeekable(id, props.selectedId, props.draftActive, props.pendingThreadIds) &&
+    !props.creatingThreadIds?.has(id);
 
   const sortOn = createMemo(() => visibility().sortOn);
   const newFolderOn = createMemo(() => visibility().newFolderOn);
@@ -359,7 +360,6 @@ export function ThreadList(props: ThreadListProps) {
         node={node()}
         active={isSelectedThread(id())}
         peekable={isPeekableThread(id())}
-        creating={Boolean(props.creatingThreadIds?.has(id()))}
         hostLabel={props.hostLabelFor?.(id()) ?? null}
         menuActive={isThreadMenuOpen(id())}
         dragBusy={dragBusy()}
@@ -392,7 +392,6 @@ export function ThreadList(props: ThreadListProps) {
             !props.searchActive &&
             props.visible &&
             Boolean(props.initialLoaded),
-          isCreatingThread: (threadId) => Boolean(props.creatingThreadIds?.has(threadId)),
           resolveThreadBucket: (threadId) => resolveThreadBucket(props.sidebarState, threadId),
           resolveFolderIndex: (folderId) =>
             sections().folders.findIndex((g) => g.folder.id === folderId),
@@ -490,7 +489,6 @@ export function ThreadList(props: ThreadListProps) {
                       menuActive={isFolderMenuOpen(fid())}
                       dragBusy={dragBusy()}
                       dragPhase={dragSourcePhase(`folder:${fid()}`)}
-                      creatingThreadIds={props.creatingThreadIds}
                       isSelectedThread={isSelectedThread}
                       isPeekableThread={isPeekableThread}
                       isThreadMenuOpen={isThreadMenuOpen}
@@ -563,6 +561,7 @@ export function ThreadList(props: ThreadListProps) {
         sidebarState={props.sidebarState}
         selectedId={props.selectedId}
         draftActive={props.draftActive}
+        creatingThreadIds={props.creatingThreadIds}
         pendingThreadIds={props.pendingThreadIds}
         findInThreadId={props.findInThreadId}
         menuActions={menuActions}

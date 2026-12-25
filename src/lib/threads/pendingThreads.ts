@@ -165,6 +165,8 @@ interface PendingThreadsOverlayOptions {
   setSelectedId: (id: string | null) => void;
   sidebarState: Accessor<SidebarState>;
   moveThreadToFolder: (threadId: string, folderId: string | null) => void;
+  setThreadPinned: (threadId: string, pinned: boolean) => void;
+  setThreadUnread: (threadId: string, unread: boolean) => void;
   optimistic: OptimisticStore;
   fallbackThreadId: Accessor<string | null>;
   clearDraftIfFor: (threadId: string) => void;
@@ -290,7 +292,10 @@ export function createPendingThreadsOverlay(options: PendingThreadsOverlayOption
     if (entry?.phase !== "failed") return;
     options.clearDraftIfFor(threadId);
     options.optimistic.rejectSend(threadId, entry.clientMessageId);
+    const sidebar = options.sidebarState();
     batch(() => {
+      if (sidebar.pinnedIds.includes(threadId)) options.setThreadPinned(threadId, false);
+      if (sidebar.unreadIds.includes(threadId)) options.setThreadUnread(threadId, false);
       clearPending(threadId);
       if (options.selectedId() === threadId) {
         options.setSelectedId(options.fallbackThreadId());

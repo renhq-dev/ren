@@ -79,7 +79,6 @@ interface SidebarDragOptions {
   listEl: HTMLElement;
   getScrollEl?: () => HTMLElement | undefined;
   canStart: () => boolean;
-  isCreatingThread: (threadId: string) => boolean;
   resolveThreadBucket: (threadId: string) => ThreadDropBucket;
   resolveFolderIndex: (folderId: string) => number;
   getFolderCount: () => number;
@@ -698,7 +697,7 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
     const kind = dragEl.dataset.dragKind;
     if (kind === "thread") {
       const threadId = dragEl.dataset.dragId;
-      if (!threadId || options.isCreatingThread(threadId)) return null;
+      if (!threadId) return null;
       return {
         sourceEl: dragEl,
         item: {
