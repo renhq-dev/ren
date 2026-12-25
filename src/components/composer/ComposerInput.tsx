@@ -7,6 +7,7 @@ import {
   onCleanup,
   onMount,
   Show,
+  untrack,
   useContext,
   type JSX,
 } from "solid-js";
@@ -111,7 +112,6 @@ interface ComposerInputProps {
 }
 
 export function ComposerInput(props: ComposerInputProps) {
-  const skills = props.skills;
   const primaryHostId = useContext(PrimaryHostContext);
   const suggestionUid = createUniqueId();
   const mentionListId = `composer-mentions-${suggestionUid}`;
@@ -141,7 +141,8 @@ export function ComposerInput(props: ComposerInputProps) {
   const canQueue = createMemo(() => props.canQueue);
   const menuOpen = createMemo(() => Boolean(props.menuOpen));
   const prediction = createMemo(() => props.prediction ?? null);
-  const slashRanges = createMemo(() => findSkillTokens(text(), skills.skills(), mentions()));
+  const skills = createMemo(() => props.skills);
+  const slashRanges = createMemo(() => findSkillTokens(text(), skills().skills(), mentions()));
   const hasTokens = () => mentions().length > 0 || slashRanges().length > 0;
 
   const mentionList = createMentions({
@@ -157,7 +158,7 @@ export function ComposerInput(props: ComposerInputProps) {
     }),
   });
   const activePrediction = createMemo<string | null>(() => {
-    if (text().length > 0 || creating() || recording() || mentionList.open() || skills.open()) {
+    if (text().length > 0 || creating() || recording() || mentionList.open() || skills().open()) {
       return null;
     }
     return prediction();
@@ -172,9 +173,9 @@ export function ComposerInput(props: ComposerInputProps) {
           idx >= 0 && idx < items.length ? suggestionOptionId(mentionListId, idx) : undefined,
       };
     }
-    if (skills.open()) {
-      const items = skills.items();
-      const idx = skills.selectedIndex();
+    if (skills().open()) {
+      const items = skills().items();
+      const idx = skills().selectedIndex();
       return {
         listId: skillListId,
         optionId: idx >= 0 && idx < items.length ? suggestionOptionId(skillListId, idx) : undefined,
@@ -185,7 +186,7 @@ export function ComposerInput(props: ComposerInputProps) {
 
   const closeSuggestions = () => {
     mentionList.close();
-    skills.close();
+    skills().close();
   };
 
   const captureSelection = (el?: HTMLTextAreaElement) => {
@@ -204,8 +205,8 @@ export function ComposerInput(props: ComposerInputProps) {
   ) => {
     if (recording()) return;
     mentionList.sync(value, caret, bindings);
-    if (mentionList.trigger()) skills.close();
-    else skills.sync(value, caret, bindings);
+    if (mentionList.trigger()) skills().close();
+    else skills().sync(value, caret, bindings);
   };
 
   const syncSuggestionsFromSelection = (el: HTMLTextAreaElement) => {
@@ -280,7 +281,7 @@ export function ComposerInput(props: ComposerInputProps) {
   };
 
   const selectSkill = (skill: SkillEntry) => {
-    const trig = skills.trigger();
+    const trig = skills().trigger();
     if (!trig || creating()) return;
     const applied = applySkill(text(), trig, skill);
     const nextMentions = reconcileMentionBindings(text(), applied.text, mentions(), {
@@ -309,17 +310,19 @@ export function ComposerInput(props: ComposerInputProps) {
 
   const recallPrompt = (el: HTMLTextAreaElement, event: RecallKey): boolean => {
     const id = threadId();
-    if (!id || recording() || creating() || mentionList.trigger() || skills.open()) {
+    if (!id || recording() || creating() || mentionList.trigger() || skills().open()) {
       return false;
     }
     let sent: readonly string[] | undefined;
+    const readSentPrompts = props.readSentPrompts;
+    const threads = props.threads;
     const step = recall.handleKey(
       event,
       { text: el.value, selectionStart: el.selectionStart, selectionEnd: el.selectionEnd },
       (index) => {
-        const wire = (sent ??= props.readSentPrompts(id))[index];
+        const wire = (sent ??= readSentPrompts(id))[index];
         if (wire === undefined) return undefined;
-        const hydrated = hydrateDraftFromWireText(wire, props.threads);
+        const hydrated = hydrateDraftFromWireText(wire, threads);
         return { text: hydrated.text, mentions: hydrated.bindings };
       },
     );
@@ -378,7 +381,7 @@ export function ComposerInput(props: ComposerInputProps) {
     const onSelectionChange = () => {
       const el = textareaEl;
       if (!el || document.activeElement !== el) return;
-      skills.followSelection(el.value, el.selectionStart, el.selectionEnd, mentions());
+      skills().followSelection(el.value, el.selectionStart, el.selectionEnd, mentions());
       if (el.selectionStart !== el.selectionEnd) return;
       const caret = el.selectionStart;
       settledCaret = snapCaretOutsideMention(caret, settledCaret, mentions());
@@ -390,34 +393,36 @@ export function ComposerInput(props: ComposerInputProps) {
     });
   });
 
-  props.ref({
-    element: () => textareaEl,
-    selection: () =>
-      textareaEl ? { start: textareaEl.selectionStart, end: textareaEl.selectionEnd } : null,
-    replace,
-    focus: () => textareaEl?.focus({ preventScroll: true }),
-    focusRange,
-    refocus: (toEnd, selectFrom) => {
-      sizing.sync();
-      if (!textareaEl) return;
-      textareaEl.focus({ preventScroll: true });
-      if (toEnd) {
-        const pos = textareaEl.value.length;
-        textareaEl.setSelectionRange(selectFrom ?? pos, pos);
-      }
-      captureSelection();
-    },
-    resize: sizing.sync,
-    settle: sizing.scheduleSettle,
-    collapse: sizing.collapse,
-    closeSuggestions,
-    reset: () => {
-      closeSuggestions();
-      mentionHistory.clear();
-      recall.reset();
-      sizing.clearComposing();
-    },
-  });
+  untrack(() =>
+    props.ref({
+      element: () => textareaEl,
+      selection: () =>
+        textareaEl ? { start: textareaEl.selectionStart, end: textareaEl.selectionEnd } : null,
+      replace,
+      focus: () => textareaEl?.focus({ preventScroll: true }),
+      focusRange,
+      refocus: (toEnd, selectFrom) => {
+        sizing.sync();
+        if (!textareaEl) return;
+        textareaEl.focus({ preventScroll: true });
+        if (toEnd) {
+          const pos = textareaEl.value.length;
+          textareaEl.setSelectionRange(selectFrom ?? pos, pos);
+        }
+        captureSelection();
+      },
+      resize: sizing.sync,
+      settle: sizing.scheduleSettle,
+      collapse: sizing.collapse,
+      closeSuggestions,
+      reset: () => {
+        closeSuggestions();
+        mentionHistory.clear();
+        recall.reset();
+        sizing.clearComposing();
+      },
+    }),
+  );
 
   const segmentClass = (seg: { mention?: unknown; slash?: unknown }) =>
     seg.mention ? styles.mention : seg.slash ? slash.slash : undefined;
@@ -439,14 +444,14 @@ export function ComposerInput(props: ComposerInputProps) {
       />
       <SkillPopover
         listId={skillListId}
-        open={skills.open()}
+        open={skills().open()}
         anchor={suggestionAnchor}
-        onClose={(reason) => skills.close({ dismiss: reason === "escape" })}
-        items={skills.items()}
-        query={skills.trigger()?.query ?? ""}
-        selectedIndex={skills.selectedIndex()}
-        selectionSource={skills.selectionSource()}
-        onHoverIndex={skills.hover}
+        onClose={(reason) => skills().close({ dismiss: reason === "escape" })}
+        items={skills().items()}
+        query={skills().trigger()?.query ?? ""}
+        selectedIndex={skills().selectedIndex()}
+        selectionSource={skills().selectionSource()}
+        onHoverIndex={(index) => skills().hover(index)}
         onSelect={selectSkill}
       />
       <div class={styles.body}>
@@ -589,7 +594,7 @@ export function ComposerInput(props: ComposerInputProps) {
             }}
             onBlur={() => {
               props.onFocusChange(false);
-              if (skills.trigger() && !skills.open()) skills.close();
+              if (skills().trigger() && !skills().open()) skills().close();
             }}
             onSelect={(e) => {
               captureSelection(e.currentTarget);
@@ -669,14 +674,14 @@ export function ComposerInput(props: ComposerInputProps) {
                 else if (mention) selectMentionCandidate(mention);
                 return;
               }
-              const skill = skills.selected();
+              const skill = skills().selected();
               if (action && skill) {
                 e.preventDefault();
-                if (action !== "accept") skills.move(action);
+                if (action !== "accept") skills().move(action);
                 else selectSkill(skill);
                 return;
               }
-              if (e.key === "Escape" && !isImeComposing(e) && skills.dismissPending()) {
+              if (e.key === "Escape" && !isImeComposing(e) && skills().dismissPending()) {
                 e.preventDefault();
                 return;
               }

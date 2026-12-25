@@ -1,4 +1,13 @@
-import { batch, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  onMount,
+  untrack,
+} from "solid-js";
 import { createDeferredClose } from "../interaction/dialog";
 import { isImeComposing } from "../interaction/ime";
 import { bindMobileDrawerDrag, prefersReducedMotion } from "../motion/gestures";
@@ -92,8 +101,8 @@ export function createShellLayout(options: ShellLayoutOptions) {
   let mobileLeftSidebarSettleTimer: ReturnType<typeof setTimeout> | undefined;
   let inertMain: HTMLElement | null = null;
   let pendingMainFocus: (() => void) | null = null;
-  let lastMobileLeftSidebarOpen = mobileLeftSidebarOpen();
-  let lastIsMobile = isMobile();
+  let lastMobileLeftSidebarOpen = untrack(mobileLeftSidebarOpen);
+  let lastIsMobile = untrack(isMobile);
   let dragTravel = 0;
 
   const setAriaHidden = (el: HTMLElement | undefined, hidden: boolean) => {

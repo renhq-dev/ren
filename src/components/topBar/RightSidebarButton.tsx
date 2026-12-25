@@ -28,11 +28,7 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
   let triggerEl: HTMLButtonElement | undefined;
   const open = () => props.layout.barPopover() === "rightSidebar";
   const expanded = () => (props.onToggle ? Boolean(props.docked) : open());
-  const openDialog = (run: (returnFocusEl: HTMLElement | null) => void) =>
-    batch(() => {
-      run(triggerEl ?? null);
-      props.layout.setBarPopoverOpen("rightSidebar", false);
-    });
+  const closePopover = () => props.layout.setBarPopoverOpen("rightSidebar", false);
 
   return (
     <TopBarPopover
@@ -57,9 +53,24 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
         held={props.held}
         newThreadOpen={props.newThreadOpen}
         sameWorktreeThreads={props.sameWorktreeThreads}
-        onOpenSubagent={(id) => openDialog((el) => props.onOpenSubagent(id, el))}
-        onOpenGit={(git) => openDialog((el) => props.onOpenGit(git, el))}
-        onOpenFiles={(path) => openDialog((el) => props.onOpenFiles(path, el))}
+        onOpenSubagent={(id) =>
+          batch(() => {
+            props.onOpenSubagent(id, triggerEl ?? null);
+            closePopover();
+          })
+        }
+        onOpenGit={(git) =>
+          batch(() => {
+            props.onOpenGit(git, triggerEl ?? null);
+            closePopover();
+          })
+        }
+        onOpenFiles={(path) =>
+          batch(() => {
+            props.onOpenFiles(path, triggerEl ?? null);
+            closePopover();
+          })
+        }
       />
     </TopBarPopover>
   );

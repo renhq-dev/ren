@@ -1,5 +1,5 @@
 import type { RenAgent } from "@ren/client";
-import { createSignal } from "solid-js";
+import { batch, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
@@ -123,5 +123,60 @@ describe("ThreadActions Move to", () => {
     dispose();
     mount([], { isCreating: true });
     expect(caps()).toEqual([]);
+  });
+
+  it("re-registers power menu and clears each thread's own shown error across batched switches", () => {
+    const [thread, setThread] = createSignal({ id: "t1", status: "idle" } as RenAgent);
+    const firstError = { pending: null, error: "First failed" };
+    const secondError = { pending: null, error: "Second failed" };
+    const [errors, setErrors] = createSignal<Record<string, { pending: null; error: string }>>({
+      t1: firstError,
+    });
+    const events: string[] = [];
+    const clearPowerError = vi.fn((id: string, shown?: { pending: null; error: string }) => {
+      events.push(`clear:${id}:${shown?.error ?? "all"}`);
+    });
+    const actions = {
+      moveToFolder,
+      isConnected: () => true,
+      powerState: (id: string) => errors()[id] ?? null,
+      registerPowerMenu: (id: string) => {
+        events.push(`register:${id}`);
+        return () => events.push(`unregister:${id}`);
+      },
+      clearPowerError,
+      runPower: vi.fn(async () => true),
+      dismissFailed: vi.fn(),
+    } as unknown as ThreadActionHandlers;
+
+    dispose = render(
+      () => (
+        <ThreadActions
+          thread={thread()}
+          sidebarState={DEFAULT_SIDEBAR_STATE}
+          actions={actions}
+          onClose={() => {}}
+        />
+      ),
+      root,
+    );
+
+    expect(events).toEqual(["register:t1"]);
+
+    batch(() => {
+      setErrors({ t1: firstError, t2: secondError });
+      setThread({ id: "t2", status: "idle" } as RenAgent);
+    });
+    expect(events).toEqual([
+      "register:t1",
+      "clear:t1:First failed",
+      "unregister:t1",
+      "register:t2",
+    ]);
+    expect(clearPowerError).toHaveBeenCalledWith("t1", firstError);
+
+    root.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click();
+    expect(clearPowerError).toHaveBeenLastCalledWith("t2");
+    setErrors({});
   });
 });

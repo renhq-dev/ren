@@ -209,14 +209,16 @@ export function createSystemStore(
     problem: string,
     accepted: SpeechModel["status"],
     send: () => Promise<void>,
-    settle?: () => Promise<void>,
+    refreshAfter?: boolean,
   ) => {
     if (pendingModels().has(id)) return;
     setPendingModels((prev) => new Set(prev).add(id));
+    const settle = () =>
+      refreshAfter ? Promise.allSettled([refreshDictation(), loadModels()]) : loadModels();
     if (await act(problem, send)) {
       setModels((prev) => prev?.map((m) => (m.id === id ? { ...m, status: accepted } : m)) ?? null);
-      await (settle ?? loadModels)().catch(() => {});
-    } else if (settle) {
+      await settle().catch(() => {});
+    } else if (refreshAfter) {
       await settle().catch(() => {});
     }
     setPendingModels((prev) => {
@@ -400,9 +402,7 @@ export function createSystemStore(
             `Couldn't delete ${model.label}.`,
             "not_installed",
             () => deleteInUse(model),
-            async () => {
-              await Promise.allSettled([refreshDictation(), loadModels()]);
-            },
+            true,
           )
         : changeModel(model.id, `Couldn't delete ${model.label}.`, "not_installed", () =>
             deleteFromHost(model),

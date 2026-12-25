@@ -472,4 +472,84 @@ describe("ComposerInput skill list", () => {
       "/gh-make-pr",
     ]);
   });
+
+  it("tracks a swapped skills store prop reactively", async () => {
+    const [text, setText] = createSignal("");
+    host = document.createElement("div");
+    document.body.append(host);
+    let swapSkills!: (next: ReturnType<typeof createSkills>) => void;
+    let secondSkills!: ReturnType<typeof createSkills>;
+    dispose = render(() => {
+      const firstSkills = createSkills({
+        client: () => ({
+          listCommands: async () => [
+            { name: "alpha", description: "Alpha", argumentHint: "", kind: "skill" },
+          ],
+        }),
+        connState: () => "connected",
+        session: () => "thread-1",
+        source: () => ({ threadId: "thread-1", harnessId: "codex" }),
+      });
+      secondSkills = createSkills({
+        client: () => ({
+          listCommands: async () => [
+            { name: "beta", description: "Beta", argumentHint: "", kind: "skill" },
+          ],
+        }),
+        connState: () => "connected",
+        session: () => "thread-1",
+        source: () => ({ threadId: "thread-1", harnessId: "codex" }),
+      });
+      const [skills, setSkills] = createSignal(firstSkills);
+      swapSkills = setSkills;
+      return (
+        <ComposerInput
+          ref={() => {}}
+          text={text()}
+          mentions={[]}
+          sessionKey="thread-1"
+          threadId="thread-1"
+          draftMode={false}
+          focusKey={0}
+          threads={[]}
+          locations={[]}
+          unreadThreadIds={new Set()}
+          workingThreadIds={new Set()}
+          skills={skills()}
+          creating={false}
+          recording={false}
+          held={false}
+          canQueue={false}
+          placeholder="Message"
+          prediction={null}
+          preview={null}
+          transcribing={false}
+          listening={false}
+          anchorRect={() => new DOMRect()}
+          readSentPrompts={() => []}
+          onCommit={(next: string) => setText(next)}
+          onFiles={() => {}}
+          onSubmit={() => {}}
+          onFocusChange={() => {}}
+        >
+          {null}
+        </ComposerInput>
+      );
+    }, host);
+
+    const textarea = host.querySelector<HTMLTextAreaElement>("textarea")!;
+    const enter = (value: string) => {
+      textarea.focus();
+      textarea.value = value;
+      textarea.setSelectionRange(value.length, value.length);
+      textarea.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
+    };
+
+    enter("/");
+    await vi.waitFor(() => expect(rows()).toEqual([["/alpha", "Alpha"]]));
+
+    swapSkills(secondSkills);
+    enter("/b");
+    await vi.waitFor(() => expect(rows()).toEqual([["/beta", "Beta"]]));
+  });
 });

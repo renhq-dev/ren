@@ -241,18 +241,18 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     });
   };
 
-  const promote = (commit: () => void): boolean =>
-    deferredClose.handoff(commit, () => {
-      batch(() => {
-        setRestoreFocus(false);
-        props.onClose(true);
-      });
+  const closePromoted = () =>
+    batch(() => {
+      setRestoreFocus(false);
+      props.onClose(true);
     });
+
+  const promote = (commit: () => void): boolean => deferredClose.handoff(commit, closePromoted);
 
   const select = (item: QuickSwitcherItem, byKeyboard = false) => {
     if (isActionLocked()) return;
     if (defersQuickSwitcherClose(item)) {
-      promote(() => props.onSelect(item, byKeyboard));
+      deferredClose.handoff(() => props.onSelect(item, byKeyboard), closePromoted);
       return;
     }
     props.onClose();

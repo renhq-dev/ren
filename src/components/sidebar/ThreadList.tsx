@@ -6,6 +6,7 @@ import {
   on,
   onCleanup,
   Show,
+  untrack,
   type Accessor,
 } from "solid-js";
 import { Portal } from "solid-js/web";
@@ -191,7 +192,7 @@ export function ThreadList(props: ThreadListProps) {
     if (!props.visible || props.searchActive) cancelFlip();
   });
 
-  props.onRegisterFlip?.(runExplicitFlip);
+  untrack(() => props.onRegisterFlip?.(runExplicitFlip));
   onCleanup(() => {
     props.onRegisterFlip?.(null);
     cancelFlip();

@@ -90,11 +90,10 @@ export function ThreadActions(props: ThreadActionsProps) {
   const [interrupting, setInterrupting] = createSignal(false);
   const peekClose = createDeferredClose();
   const blink = createMenuSelectionBlink();
-  const threadId = props.thread.id;
+  const threadId = createMemo(() => props.thread.id);
   let disposed = false;
   let moveToEl: HTMLButtonElement | undefined;
   let mainEl: HTMLDivElement | undefined;
-  let shownError: ThreadActionState | null = null;
   let foldersBackEl: HTMLButtonElement | undefined;
   let bodyEl: HTMLDivElement | undefined;
   bindTrailSlide({
@@ -171,21 +170,27 @@ export function ThreadActions(props: ThreadActionsProps) {
   };
 
   createEffect(() => {
-    const state = powerState();
-    if (
-      state?.error &&
-      view() === "main" &&
-      !mainEl?.closest('[inert], [data-popover-exiting="true"]')
-    ) {
-      shownError = state;
-    }
+    const id = threadId();
+    const actions = props.actions;
+    let shownError: ThreadActionState | null = null;
+    const unregisterPowerMenu = actions.registerPowerMenu(id);
+    createEffect(() => {
+      const state = actions.powerState(id);
+      if (
+        state?.error &&
+        view() === "main" &&
+        !mainEl?.closest('[inert], [data-popover-exiting="true"]')
+      ) {
+        shownError = state;
+      }
+    });
+    onCleanup(() => {
+      if (shownError) actions.clearPowerError(id, shownError);
+      unregisterPowerMenu();
+    });
   });
-
-  const unregisterPowerMenu = props.actions.registerPowerMenu(threadId);
   onCleanup(() => {
     disposed = true;
-    if (shownError) props.actions.clearPowerError(threadId, shownError);
-    unregisterPowerMenu();
   });
 
   const runPower = async (action: ThreadAction) => {
@@ -467,7 +472,7 @@ export function ThreadActions(props: ThreadActionsProps) {
               <ErrorBanner
                 class={styles.powerError}
                 message={powerState()?.error}
-                onDismiss={() => props.actions.clearPowerError(threadId)}
+                onDismiss={() => props.actions.clearPowerError(threadId())}
               />
             </Show>
 

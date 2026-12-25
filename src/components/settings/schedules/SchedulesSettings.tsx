@@ -1,4 +1,13 @@
-import { batch, createEffect, createMemo, createSignal, on, Show, type Accessor } from "solid-js";
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  Show,
+  untrack,
+  type Accessor,
+} from "solid-js";
 import CalendarClock from "lucide-solid/icons/calendar-clock";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Pencil from "lucide-solid/icons/pencil";
@@ -158,7 +167,10 @@ export const openSchedulesStore = (data: SchedulesSettingsData, isOpen: () => bo
   });
 
 export default function SchedulesSettings(props: SchedulesSettingsProps) {
-  const store = props.keepStore(() => openSchedulesStore(props, () => props.open));
+  const store = untrack(() => {
+    const keepStore = props.keepStore;
+    return keepStore(() => openSchedulesStore(props, () => props.open));
+  });
   const trail = useDialogTrail();
   const [openId, setOpenId] = createSignal<string | null>(null);
   const [editing, setEditing] = createSignal<{ id: string | null } | null>(null);
@@ -279,18 +291,21 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
     },
   });
 
-  useCloseGuard(props.onRegisterCloseGuard, (reason, departing) => {
-    if (editing()) {
-      if (reason === "close") return editorGuard?.("close", departing) ?? true;
-      exitByKeyboard = true;
-      editorGuard?.("escape");
-      exitByKeyboard = editorStep?.confirming() ?? false;
+  useCloseGuard(
+    (guard) => props.onRegisterCloseGuard(guard),
+    (reason, departing) => {
+      if (editing()) {
+        if (reason === "close") return editorGuard?.("close", departing) ?? true;
+        exitByKeyboard = true;
+        editorGuard?.("escape");
+        exitByKeyboard = editorStep?.confirming() ?? false;
+        return true;
+      }
+      if (reason !== "escape" || !selected()) return false;
+      back(true);
       return true;
-    }
-    if (reason !== "escape" || !selected()) return false;
-    back(true);
-    return true;
-  });
+    },
+  );
 
   createEffect(
     on(selected, (current, previous) => {

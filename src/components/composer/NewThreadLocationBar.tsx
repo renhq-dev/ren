@@ -782,7 +782,11 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
           aside={customLabel()}
           selected={customWorktree()}
           drill
-          onClick={() => openForm(() => flow.openWorktree(browseId()!, browseLabel()))}
+          onClick={() => {
+            const id = browseId()!;
+            const label = browseLabel();
+            openForm(() => flow.openWorktree(id, label));
+          }}
         />
         <Show when={list().total > 0}>
           <div class={rows.divider} />

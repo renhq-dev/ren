@@ -68,14 +68,23 @@
       "error",
       {
         "customReactiveFunctions": [
+          "attachCustomKeyEventHandler",
           "bindOfflineRetryClock",
           "bindScrollFadeRefresh",
           "createHeldMemo",
           "createModeSwitch",
           "createRailReturn",
           "forwardKeyDown",
+          "handoff",
+          "onData",
+          "openSchedulesStore",
+          "requestNewFolder",
           "retain",
-          "revealSelected"
+          "revealSelected",
+          "runExplicitFlip",
+          "schedule",
+          "subscribe",
+          "trigger"
         ]
       }
     ],
@@ -330,29 +339,28 @@
     },
     {
       "files": [
-        "src/components/AppOverlays.tsx",
         "src/components/composer/ComposerInput.tsx",
-        "src/components/composer/NewThreadLocationBar.tsx",
+        "src/components/timeline/TimelineBlocks.tsx",
+        "src/components/timeline/TimelineRow.tsx",
+        "src/lib/locations/locationFlow.ts",
+        "src/lib/shell/shellLayout.ts"
+      ],
+      "rules": {
+        "solid/reactivity": "off"
+      }
+    },
+    {
+      "files": [
         "src/components/composer/PickerLists.test.tsx",
         "src/components/composer/PromptCard.test.tsx",
-        "src/components/settings/schedules/SchedulesSettings.tsx",
         "src/components/settings/HarnessesSettings.add.test.tsx",
         "src/components/settings/HostsSettings.test.tsx",
         "src/components/settings/ProfilesSettings.test.tsx",
         "src/components/settings/SettingsDialog.test.tsx",
-        "src/components/settings/SettingsDialog.tsx",
-        "src/components/sidebar/QuickSwitcher.tsx",
-        "src/components/sidebar/SwitcherHistory.tsx",
-        "src/components/sidebar/ThreadList.tsx",
-        "src/components/topBar/RightSidebarButton.tsx",
-        "src/components/terminals/TerminalCanvas.tsx",
         "src/components/terminals/TerminalDialog.test.tsx",
-        "src/components/thread/ThreadActions.tsx",
         "src/components/thread/ThreadPeekDialog.test.tsx",
         "src/components/timeline/OutOfQuotaTail.test.tsx",
         "src/components/timeline/RewindDialog.test.tsx",
-        "src/components/timeline/TimelineBlocks.tsx",
-        "src/components/timeline/TimelineRow.tsx",
         "src/components/ui/DialogHeader.test.tsx",
         "src/components/ui/ErrorBanner.test.tsx",
         "src/components/ui/SearchField.test.tsx",
@@ -360,15 +368,10 @@
         "src/lib/usage/apiKeyStore.test.ts",
         "src/lib/threads/archiveHistory.test.ts",
         "src/lib/interaction/dialog.test.ts",
-        "src/lib/harnesses/harnessesStore.ts",
         "src/lib/daemon/hostPool.test.ts",
         "src/lib/locations/locationFlow.test.ts",
-        "src/lib/locations/locationFlow.ts",
         "src/lib/threads/pendingThreads.test.ts",
-        "src/lib/prWatch/prWatchStore.test.ts",
-        "src/lib/motion/scrollFade.test.ts",
-        "src/lib/shell/shellLayout.ts",
-        "src/lib/settings/systemStore.ts"
+        "src/lib/prWatch/prWatchStore.test.ts"
       ],
       "rules": {
         "solid/reactivity": "off"

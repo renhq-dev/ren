@@ -1,5 +1,6 @@
 import {
   batch,
+  createComputed,
   createEffect,
   createMemo,
   createSignal,
@@ -150,7 +151,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     if (step.search === "now") runSearch();
     else searchTimer = window.setTimeout(runSearch, SEARCH_DELAY_MS);
   };
-  apply({ tab: props.tab, query: props.query });
+  createComputed(on(() => ({ tab: props.tab, query: props.query }), apply));
 
   const searchSlow = createDelayedPending(isSearching, PANE_LOADING_DELAY_MS, useLoadingStart());
   const isHolding = () => isSearching() && !searchSlow();
@@ -184,8 +185,6 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
   createEffect(() => props.onBusy(isSearching() && !isEmpty(), searchSlow()));
   createEffect(() => props.onActionPending(pendingKey() !== null));
 
-  createEffect(on(() => ({ tab: props.tab, query: props.query }), apply, { defer: true }));
-
   createEffect(
     on(
       () => props.open,
@@ -212,8 +211,9 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
       const threadId = await action();
       options?.onSuccess?.();
       if (disposed || !props.open) return;
+      const openThread = props.onOpenThread;
       promoted = props.onPromote(() => {
-        if (threadId) props.onOpenThread(threadId);
+        if (threadId) openThread(threadId);
         else options?.openWithout?.();
       });
     } catch (err) {
@@ -239,10 +239,12 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     action: "Resume",
     unavailableReason: thread.unavailableReason ?? null,
     isCurrent: () => threads.isCurrent(query(), thread.id),
-    run: () =>
-      void run(`thread:${thread.id}`, () => props.onResume(thread), {
+    run: () => {
+      const onResume = props.onResume;
+      void run(`thread:${thread.id}`, () => onResume(thread), {
         onSuccess: () => pruneResumedThread(props.client, thread),
-      }),
+      });
+    },
   });
 
   const worktreeOption = (worktree: ArchivedWorktree): HistoryOption => ({
@@ -260,11 +262,13 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     action: "Restore",
     unavailableReason: null,
     isCurrent: () => worktrees.isCurrent(query(), worktree.id),
-    run: () =>
-      void run(`worktree:${worktree.id}`, () => props.onRestore(worktree), {
+    run: () => {
+      const onRestore = props.onRestore;
+      void run(`worktree:${worktree.id}`, () => onRestore(worktree), {
         onSuccess: () => pruneRestoredWorktree(props.client, worktree),
         openWithout: () => props.onOpenWorktree(worktree),
-      }),
+      });
+    },
   });
 
   const sessionOption = (session: RecentSession): HistoryOption => ({
@@ -289,7 +293,10 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     action: "Import",
     unavailableReason: null,
     isCurrent: () => sessions.isCurrent(query(), session.id),
-    run: () => void run(`session:${session.id}`, () => props.onImport(session)),
+    run: () => {
+      const onImport = props.onImport;
+      void run(`session:${session.id}`, () => onImport(session));
+    },
   });
 
   const threadOptionFor = cachedOption(threadOption);
@@ -343,7 +350,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
       return true;
     },
   };
-  props.register(nav);
+  untrack(() => props.register(nav));
 
   onCleanup(() => {
     disposed = true;
@@ -491,7 +498,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
       </Show>
       <div id={id} role="listbox" aria-label={label}>
         <Keyed each={rows()} by={(option) => option.key}>
-          {renderOption}
+          {(option) => renderOption(option)}
         </Keyed>
       </div>
       {renderFooter(list)}

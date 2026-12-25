@@ -456,6 +456,41 @@ describe("repoContracts", () => {
     expect(problems).toEqual([]);
   });
 
+  it("keeps solid/reactivity overrides split between shipped and test files and within budget", () => {
+    const config = JSON.parse(readFileSync(path.join(ROOT, ".oxlintrc.json"), "utf8")) as {
+      overrides?: { files?: string[]; rules?: Record<string, unknown> }[];
+    };
+    const reactivityOverrides = (config.overrides ?? []).filter(
+      (override) => override.rules?.["solid/reactivity"] === "off",
+    );
+    const isTestPath = (entry: string) => /\.test\.tsx?$/.test(entry);
+    const shipped: string[] = [];
+    const tests: string[] = [];
+    const seen = new Set<string>();
+    const problems: string[] = [];
+
+    for (const [index, override] of reactivityOverrides.entries()) {
+      const files = override.files ?? [];
+      const hasShipped = files.some((entry) => !isTestPath(entry));
+      const hasTests = files.some(isTestPath);
+      if (hasShipped && hasTests) {
+        problems.push(`solid/reactivity override[${index}] mixes shipped and test files`);
+      }
+      for (const entry of files) {
+        if (seen.has(entry)) {
+          problems.push(`duplicate solid/reactivity override entry: ${entry}`);
+        }
+        seen.add(entry);
+        if (isTestPath(entry)) tests.push(entry);
+        else shipped.push(entry);
+      }
+    }
+
+    expect(problems).toEqual([]);
+    expect(shipped.length).toBeLessThanOrEqual(5);
+    expect(tests.length).toBeLessThanOrEqual(21);
+  });
+
   it("keeps release version strings synced with package.json across native and Homebrew manifests", () => {
     const pkg = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")) as {
       version: string;
