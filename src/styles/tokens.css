@@ -41,7 +41,7 @@
   --border-subtle: #232a32;
   --border-default: #2b323c;
   --border-strong: #3e4651;
-  --border-control: #626f81;
+  --border-control: #6d7a8e;
   --border-card: color-mix(in srgb, var(--border-default) 32%, transparent);
   --border-divider: color-mix(in srgb, var(--border-subtle) 78%, transparent);
   --code-card-border: var(--border-subtle);
@@ -543,7 +543,7 @@
     --on-glass-border-strong: var(--border-strong);
     --on-glass-text-secondary: var(--text-secondary);
     --on-glass-text-pill: var(--text-secondary);
-    --on-glass-text-muted: var(--text-muted);
+    --on-glass-text-muted: var(--text-muted-raised);
     --on-glass-text-muted-raised: var(--text-muted-raised);
     --on-glass-text-placeholder: var(--text-placeholder);
     --shadow-row-edge: none;
@@ -567,6 +567,7 @@
     --glass-hover: var(--bg-control);
     --glass-active: var(--bg-active);
     --on-glass-hover: var(--bg-control);
+    --on-glass-text-muted: var(--text-muted);
     --on-glass-text-placeholder: #7b8599;
     --glass-danger-bg: #261115;
     --edge-fade-top-bg: linear-gradient(

@@ -2253,6 +2253,20 @@ describe("design system CSS guardrails", () => {
       contrast.get("--code-card-border"),
       `Step --code-card-border up under ${HIGH_CONTRAST} in ${TOKENS}`,
     ).toBe("var(--border-default)");
+    const slateReduced = new Map(
+      RULES.filter(
+        (r) =>
+          r.file === TOKENS && r.selector === ":root" && r.context.includes(REDUCED_TRANSPARENCY),
+      ).flatMap((r) => r.entries),
+    );
+    expect(
+      slateReduced.get("--on-glass-text-muted"),
+      `Step --on-glass-text-muted up to var(--text-muted-raised) under ${REDUCED_TRANSPARENCY} in ${TOKENS} so muted ink clears 4.5:1 over --bg-group-card`,
+    ).toBe("var(--text-muted-raised)");
+    expect(
+      amoledReduced.get("--on-glass-text-muted"),
+      `Preserve Black --on-glass-text-muted mapping under ${REDUCED_TRANSPARENCY} in ${TOKENS}`,
+    ).toBe("var(--text-muted)");
     expect(decl("src/components/ui/ChoiceRow.module.css", ".indicator", "border")).toBe(
       "1.5px solid var(--border-control)",
     );
