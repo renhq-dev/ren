@@ -345,7 +345,19 @@ export function createSchedulesStore(options: {
       if (error) throw new Error(error);
       const full = schedule && toSchedule(schedule);
       if (!full) throw new Error("Schedule not found");
-      setSchedules((prev) => prev?.map((entry) => (entry.id === id ? full : entry)) ?? null);
+      setSchedules(
+        (prev) =>
+          prev?.map((entry) => {
+            if (entry.id !== id) return entry;
+            const fullIds = new Set(full.runs.map((run) => run.id));
+            const unchanged =
+              entry.revision === full.revision &&
+              entry.status === full.status &&
+              entry.isRunning === full.isRunning &&
+              entry.runs.every((run) => fullIds.has(run.id));
+            return unchanged ? full : keepEarlierRuns(entry, full);
+          }) ?? null,
+      );
       dispatchRunsLoad({ type: "finish" });
       return true;
     } catch (err) {
