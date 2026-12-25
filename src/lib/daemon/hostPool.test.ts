@@ -102,7 +102,10 @@ function makeFakePeer() {
       },
     } as unknown as DaemonClient,
     api: {
-      agents: { list: async () => ({ entries: [] }), ref: vi.fn() },
+      agents: {
+        list: async () => ({ entries: [] }),
+        ref: vi.fn(() => ({ timeline: {}, queue: {}, backgroundWork: {} })),
+      },
       workspaces: { list: async () => ({ entries: [] }) },
       projects: { list: listProjects },
       config: { get: async () => ({ config: {} }), patch: async () => ({ config: {} }) },

@@ -1,6 +1,7 @@
 import { batch, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import type { RenThreadHandle } from "../daemon/client";
+import type { DaemonConnState } from "../daemon/daemon";
 import type { StageGate } from "../threads/stageSwitch";
 import {
   fetchTimelineMessagePage,
@@ -38,7 +39,7 @@ export interface LoadSession {
 
 export interface EarlyTail {
   turnEpoch: number;
-  page: ReturnType<ReturnType<RenDaemonClient["agents"]["ref"]>["timeline"]["refetch"]>;
+  page: ReturnType<RenThreadHandle["timeline"]["refetch"]>;
 }
 
 export interface TimelineSessionView {
@@ -131,7 +132,7 @@ export function computeTimelineFloor(
 }
 
 export interface TimelineTailCommitDeps {
-  handle: ReturnType<RenDaemonClient["agents"]["ref"]>;
+  handle: RenThreadHandle;
   threadId: string;
   session: LoadSession;
   state: TimelineBufferState;

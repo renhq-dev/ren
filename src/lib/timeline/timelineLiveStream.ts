@@ -1,7 +1,7 @@
 import { batch, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type { OptimisticStore } from "../composer/optimistic";
-import type { RenDaemonClient } from "../daemon/daemon";
+import type { RenThreadHandle } from "../daemon/client";
 import {
   FIRST_TAIL_REQUEST,
   pruneRetiredTimelineItems,
@@ -28,7 +28,7 @@ function dropRetired(entries: PendingLiveEntry[], retireFrom: number) {
 }
 
 export interface TimelineLiveStreamDeps {
-  handle: ReturnType<RenDaemonClient["agents"]["ref"]>;
+  handle: RenThreadHandle;
   threadId: string;
   session: LoadSession;
   state: TimelineBufferState;

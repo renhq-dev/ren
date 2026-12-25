@@ -1,6 +1,7 @@
 import type {
   RenAgent,
   RenAgentBackgroundWorkItem,
+  RenAgentHandle,
   RenAgentPermissionResponse,
   RenApi,
 } from "@ren/client";
@@ -122,13 +123,25 @@ export type AdminClient = Pick<
   | "subscribeConnectionStatus"
 >;
 
+export type RenThreadHandle = Pick<RenAgentHandle, "timeline" | "queue" | "backgroundWork">;
+
+function narrowThreadHandle(handle: RenThreadHandle): RenThreadHandle {
+  return {
+    timeline: handle.timeline,
+    queue: handle.queue,
+    backgroundWork: handle.backgroundWork,
+  };
+}
+
 export interface RenDaemonClient extends HistoryClient {
   admin: AdminClient;
   projects: ProjectsHost;
   config: RenApi["config"];
   git: GitHistoryClient;
   schedules: SchedulesClient;
-  agents: Pick<RenApi["agents"], "ref">;
+  agents: {
+    ref(thread: Parameters<RenApi["agents"]["ref"]>[0]): RenThreadHandle;
+  };
   providers: Pick<
     RenApi["providers"],
     | "snapshot"
@@ -433,7 +446,7 @@ export function createRenDaemonClient({
     config: api.config,
     git: daemon,
     schedules: daemon,
-    agents: { ref: (...args) => api.agents.ref(...args) },
+    agents: { ref: (...args) => narrowThreadHandle(api.agents.ref(...args)) },
     providers: {
       snapshot: (...args) => api.providers.snapshot(...args),
       refresh: (...args) => api.providers.refresh(...args),
@@ -665,7 +678,7 @@ export type RoutedRenDaemonClient = Omit<
   [K in RoutedIdFirstMethod]: WithHostKeyFirstArg<RenDaemonClient[K]>;
 } & {
   agents: {
-    ref(thread: RoutedAgentRefInput): ReturnType<RenApi["agents"]["ref"]>;
+    ref(thread: RoutedAgentRefInput): RenThreadHandle;
   };
   fetchAgent(options: { agentId: HostKeyInput }): Promise<{ agent: RenAgent } | null>;
   listCommands(source: RoutedSkillSource): Promise<SkillEntry[]>;
@@ -705,10 +718,10 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
       ref: (thread) => {
         if (typeof thread === "string") {
           const { rawId, client } = route(thread);
-          return client.agents.ref(rawId);
+          return narrowThreadHandle(client.agents.ref(rawId));
         }
         const { rawId, client } = route(thread.id);
-        return client.agents.ref({ ...thread, id: rawId });
+        return narrowThreadHandle(client.agents.ref({ ...thread, id: rawId }));
       },
     },
     fetchAgent: async (fetchOptions) => {
