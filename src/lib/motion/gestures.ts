@@ -37,6 +37,17 @@ export function rubberband(overshoot: number, dimension: number): number {
   );
 }
 
+export function invertRubberband(displayed: number, dimension: number): number {
+  const absY = Math.min(Math.abs(displayed), dimension * 0.99);
+  const raw = (absY * dimension) / (RUBBERBAND_CONSTANT * (dimension - absY));
+  return Math.sign(displayed) * raw;
+}
+
+export function rubberbandSlope(overshoot: number, dimension: number): number {
+  const denom = dimension + RUBBERBAND_CONSTANT * Math.abs(overshoot);
+  return (RUBBERBAND_CONSTANT * dimension * dimension) / (denom * denom);
+}
+
 function dismissThreshold(dimension: number): number {
   return Math.max(48, dimension * DISMISS_RATIO);
 }

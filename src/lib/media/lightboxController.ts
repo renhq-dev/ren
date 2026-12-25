@@ -29,6 +29,7 @@ import {
   createLightboxStage,
   resetSlideImg,
   sameGalleryItems,
+  type LightboxRuntime,
 } from "./lightboxStage";
 import { createLightboxTransitions } from "./lightboxTransitions";
 import { createLightboxGestures } from "./lightboxGestures";
@@ -61,7 +62,7 @@ export function createLightboxController(input: LightboxControllerInput) {
     immediate: () => false,
   });
 
-  let pose: PanState = FIT_VIEW;
+  const pose = { current: FIT_VIEW };
 
   const isOpen = createMemo(() => input.image() !== null);
   const activeItems = createMemo(() => shown()?.items ?? []);
@@ -90,7 +91,7 @@ export function createLightboxController(input: LightboxControllerInput) {
   };
 
   const setPose = (next: PanState) => {
-    pose = next;
+    pose.current = next;
     const el = stage.activeImgEl();
     if (el) el.style.transform = poseTransform(next);
   };
@@ -104,7 +105,7 @@ export function createLightboxController(input: LightboxControllerInput) {
     (frame) => {
       const el = stage.activeImgEl();
       if (el) {
-        pose = { scale: frame.pose.scale, x: frame.pose.x, y: frame.pose.y };
+        pose.current = { scale: frame.pose.scale, x: frame.pose.x, y: frame.pose.y };
         el.style.transform = poseTransform(frame.pose);
         el.style.clipPath = frame.clip ?? "";
         el.style.borderRadius =
@@ -143,7 +144,7 @@ export function createLightboxController(input: LightboxControllerInput) {
       clearFlightInlineStyles(el);
     }
     if (zoomSpring.isRunning()) commitView(zoomSpring.stop());
-    return pose;
+    return pose.current;
   };
 
   const glideTo = (target: PanState, glideOptions?: ZoomSpringGlideOptions) => {
@@ -160,14 +161,14 @@ export function createLightboxController(input: LightboxControllerInput) {
   const settle = () => {
     transitions.restoreBackdrop();
     const v = stage.viewport();
-    if (isSettled(pose, v)) {
-      commitView(pose);
+    if (isSettled(pose.current, v)) {
+      commitView(pose.current);
       return;
     }
-    glideTo(settleView(pose, v));
+    glideTo(settleView(pose.current, v));
   };
 
-  const transitions = createLightboxTransitions({
+  const runtime: LightboxRuntime = {
     stage,
     flight,
     carousel,
@@ -179,10 +180,10 @@ export function createLightboxController(input: LightboxControllerInput) {
     closing,
     swiping,
     awaitingFile,
-    getPose: () => pose,
-    setPoseValue: (next) => {
-      pose = next;
-    },
+    view,
+    chromeHidden,
+    pose,
+    setPose,
     commitView,
     setShown,
     setClosing,
@@ -191,49 +192,23 @@ export function createLightboxController(input: LightboxControllerInput) {
     setChromeHidden,
     setAwaitingFile,
     setHoldsPage,
+    onIndexChange: input.onIndexChange,
+    onSlideReset: input.onSlideReset,
+  };
+
+  const transitions = createLightboxTransitions(runtime, {
     hasActiveGesture: () => gestures.hasActiveGesture(),
     resetGesture: () => gestures.resetGesture(),
-    clearGestureForClose: () => gestures.clearForClose(),
+    clearForClose: () => gestures.clearForClose(),
     clearTapTimer: () => gestures.clearTapTimer(),
-    onIndexChange: input.onIndexChange,
-    onSlideReset: input.onSlideReset,
   });
 
-  const gestures = createLightboxGestures({
-    stage,
-    flight,
-    carousel,
-    zoomSpring,
-    activeItems,
-    activeIndex,
-    activeIsVideo,
-    closing,
-    view,
-    chromeHidden,
-    getPose: () => pose,
-    setPoseValue: (next) => {
-      pose = next;
-    },
-    setPose,
-    commitView,
-    stopMotion,
-    glideTo,
-    settle,
-    restoreBackdrop: transitions.restoreBackdrop,
-    revealPending: transitions.revealPending,
-    canChangeSlide: transitions.canChangeSlide,
-    setShown,
-    setDragging,
-    setSwiping,
-    setChromeHidden,
-    setDismissCarry: transitions.setDismissCarry,
-    awaitActiveFile: transitions.awaitActiveFile,
-    syncActiveConcealer: transitions.syncActiveConcealer,
-    finishFlightRest: transitions.finishFlightRest,
+  const gestures = createLightboxGestures(
+    runtime,
+    { stopMotion, glideTo, settle },
+    transitions,
     requestClose,
-    onIndexChange: input.onIndexChange,
-    onSlideReset: input.onSlideReset,
-  });
+  );
 
   createEffect(() => {
     const nextImage = input.image();
@@ -330,7 +305,7 @@ export function createLightboxController(input: LightboxControllerInput) {
 
   const panBy = (direction: LightboxPanDirection, animate = true) => {
     if (!canZoom()) return;
-    const targetView = zoomSpring.isRunning() ? untrack(view) : pose;
+    const targetView = zoomSpring.isRunning() ? untrack(view) : pose.current;
     if (!isZoomed(targetView)) return;
     const next = panByKey(targetView, direction, stage.viewport());
     if (!next) return;
@@ -376,7 +351,7 @@ export function createLightboxController(input: LightboxControllerInput) {
         e.key === "ArrowUp" ||
         e.key === "ArrowDown")
     ) {
-      const targetView = zoomSpring.isRunning() ? untrack(view) : pose;
+      const targetView = zoomSpring.isRunning() ? untrack(view) : pose.current;
       if (isZoomed(targetView)) {
         stopMotion();
         const next = panByKey(targetView, e.key, stage.viewport());

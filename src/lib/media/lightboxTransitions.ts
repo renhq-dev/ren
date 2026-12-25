@@ -3,15 +3,11 @@ import { prefersReducedMotion } from "../platform/media";
 import {
   createDecodeGate,
   createSourceConcealer,
+  poseToSpringRect,
   sourceSpringRect,
   targetSpringRect,
   transformSpringRect,
-  poseToSpringRect,
-  type createCarouselTrack,
-  type createLightboxFlight,
-  type createZoomSpring,
 } from "./lightboxFlip";
-import type { LightboxGallery, LightboxImage } from "./lightboxGallery";
 import { SPRING_FLICK, SPRING_UI, type SpringRectValue } from "../motion/spring";
 import { FIT_VIEW, type PanState } from "./zoom";
 import {
@@ -20,7 +16,7 @@ import {
   measureSource,
   naturalOf,
   resetSlideImg,
-  type LightboxStage,
+  type LightboxRuntime,
 } from "./lightboxStage";
 
 export interface DismissCarry {
@@ -32,40 +28,20 @@ export interface DismissCarry {
 const LOAD_WAIT_MS = 400;
 const CLOSE_SAFETY_MS = 1500;
 
-interface LightboxTransitionsDeps {
-  stage: LightboxStage;
-  flight: ReturnType<typeof createLightboxFlight>;
-  carousel: ReturnType<typeof createCarouselTrack>;
-  zoomSpring: ReturnType<typeof createZoomSpring>;
-  activeItems: () => readonly LightboxImage[];
-  activeIndex: () => number;
-  activeItem: () => LightboxImage | null;
-  activeIsVideo: () => boolean;
-  closing: () => boolean;
-  swiping: () => boolean;
-  awaitingFile: () => boolean;
-  getPose: () => PanState;
-  setPoseValue: (next: PanState) => void;
-  commitView: (next: PanState) => void;
-  setShown: (
-    next: LightboxGallery | null | ((cur: LightboxGallery | null) => LightboxGallery | null),
-  ) => void;
-  setClosing: (value: boolean) => void;
-  setDragging: (value: boolean) => void;
-  setSwiping: (value: boolean) => void;
-  setChromeHidden: (value: boolean) => void;
-  setAwaitingFile: (value: boolean) => void;
-  setHoldsPage: (value: boolean) => void;
+interface LightboxGestureHooks {
   hasActiveGesture: () => boolean;
   resetGesture: () => void;
-  clearGestureForClose: () => void;
+  clearForClose: () => void;
   clearTapTimer: () => void;
-  onIndexChange?: (index: number) => void;
-  onSlideReset?: () => void;
 }
 
-export function createLightboxTransitions(deps: LightboxTransitionsDeps) {
-  const { stage, flight, carousel, zoomSpring } = deps;
+export type LightboxTransitions = ReturnType<typeof createLightboxTransitions>;
+
+export function createLightboxTransitions(
+  runtime: LightboxRuntime,
+  gestures: LightboxGestureHooks,
+) {
+  const { stage, flight, carousel, zoomSpring } = runtime;
   const concealer = createSourceConcealer();
   const decoder = createDecodeGate();
 
@@ -75,19 +51,20 @@ export function createLightboxTransitions(deps: LightboxTransitionsDeps) {
   let loadTimer: ReturnType<typeof setTimeout> | undefined;
 
   const revealPending = () =>
-    untrack(deps.awaitingFile) || pendingFlight !== null || decoder.pending();
-  const canChangeSlide = () => untrack(deps.awaitingFile) || !revealPending();
+    untrack(runtime.awaitingFile) || pendingFlight !== null || decoder.pending();
+  const canChangeSlide = () => untrack(runtime.awaitingFile) || !revealPending();
 
   const restoreBackdrop = () => {
     const backdropEl = stage.backdropEl();
-    if (!backdropEl || untrack(deps.closing) || untrack(deps.swiping) || revealPending()) return;
+    if (!backdropEl || untrack(runtime.closing) || untrack(runtime.swiping) || revealPending())
+      return;
     if (backdropEl.style.opacity === "" || backdropEl.style.opacity === "1") return;
     backdropEl.style.opacity = "";
   };
 
   const clearTimers = () => {
     clearTimeout(closeTimer);
-    deps.clearTapTimer();
+    gestures.clearTapTimer();
     clearTimeout(loadTimer);
     closeTimer = loadTimer = undefined;
   };
@@ -109,7 +86,7 @@ export function createLightboxTransitions(deps: LightboxTransitionsDeps) {
 
   const finishFlightRest = () => {
     clearFlightInlineStyles(stage.activeImgEl());
-    deps.commitView(FIT_VIEW);
+    runtime.commitView(FIT_VIEW);
   };
 
   const revealFallback = () => {
@@ -119,14 +96,14 @@ export function createLightboxTransitions(deps: LightboxTransitionsDeps) {
     if (prefersReducedMotion()) {
       clearFlightInlineStyles(el);
       backdropEl.style.opacity = "";
-      deps.commitView(FIT_VIEW);
+      runtime.commitView(FIT_VIEW);
       return;
     }
     const target = stage.targetRect();
     if (target.width <= 0 || target.height <= 0) {
       clearFlightInlineStyles(el);
       backdropEl.style.opacity = "";
-      deps.commitView(FIT_VIEW);
+      runtime.commitView(FIT_VIEW);
       return;
     }
     flight.fadeIn(targetSpringRect(target, stage.settledRadius()), target, {
@@ -135,8 +112,8 @@ export function createLightboxTransitions(deps: LightboxTransitionsDeps) {
   };
 
   const awaitFile = (el: HTMLImageElement, scrimFrom: number) => {
-    stage.applyNaturalTo(el, untrack(deps.activeIndex), null);
-    deps.setAwaitingFile(true);
+    stage.applyNaturalTo(el, untrack(runtime.activeIndex), null);
+    runtime.setAwaitingFile(true);
     if (prefersReducedMotion()) {
       const backdropEl = stage.backdropEl();
       if (backdropEl) backdropEl.style.opacity = "";
@@ -148,18 +125,18 @@ export function createLightboxTransitions(deps: LightboxTransitionsDeps) {
 
   const awaitActiveFile = () => {
     decoder.cancel();
-    if (deps.activeIsVideo()) {
-      deps.setAwaitingFile(false);
-      deps.setChromeHidden(false);
+    if (runtime.activeIsVideo()) {
+      runtime.setAwaitingFile(false);
+      runtime.setChromeHidden(false);
       if (document.activeElement === document.body)
         stage.overlayEl()?.focus({ preventScroll: true });
       return;
     }
     const el = stage.activeImgEl();
     const nat = naturalOf(el);
-    if (nat) stage.applyNaturalTo(el, untrack(deps.activeIndex), nat);
+    if (nat) stage.applyNaturalTo(el, untrack(runtime.activeIndex), nat);
     const loaded = el !== undefined && el.complete && el.naturalWidth > 0;
-    deps.setAwaitingFile(untrack(deps.activeItem)?.file !== undefined && !loaded);
+    runtime.setAwaitingFile(untrack(runtime.activeItem)?.file !== undefined && !loaded);
     if (document.activeElement === document.body) stage.overlayEl()?.focus({ preventScroll: true });
   };
 
@@ -178,7 +155,7 @@ export function createLightboxTransitions(deps: LightboxTransitionsDeps) {
         onRest: finishFlightRest,
       });
     }
-    deps.setAwaitingFile(false);
+    runtime.setAwaitingFile(false);
   };
 
   const flyIn = (source: HTMLImageElement): boolean => {
@@ -204,7 +181,7 @@ export function createLightboxTransitions(deps: LightboxTransitionsDeps) {
   };
 
   const reveal = (source: HTMLImageElement) => {
-    if (deps.hasActiveGesture() || !flyIn(source)) revealFallback();
+    if (gestures.hasActiveGesture() || !flyIn(source)) revealFallback();
   };
 
   const openImage = () => {
@@ -212,30 +189,30 @@ export function createLightboxTransitions(deps: LightboxTransitionsDeps) {
     stopAll();
     stage.pauseVideos();
     concealer.restore();
-    deps.resetGesture();
-    deps.setChromeHidden(false);
-    deps.onSlideReset?.();
+    gestures.resetGesture();
+    runtime.setChromeHidden(false);
+    runtime.onSlideReset?.();
     carousel.setOffset(0);
     const backdropEl = stage.backdropEl();
-    if (deps.activeIsVideo()) {
-      deps.setAwaitingFile(false);
+    if (runtime.activeIsVideo()) {
+      runtime.setAwaitingFile(false);
       if (backdropEl) backdropEl.style.opacity = "";
-      deps.commitView(FIT_VIEW);
+      runtime.commitView(FIT_VIEW);
       return;
     }
     const el = stage.activeImgEl();
     if (!el || !backdropEl) return;
     clearFlightInlineStyles(el);
     stage.captureSettledRadius(el);
-    deps.commitView(FIT_VIEW);
-    if (untrack(deps.activeItem)?.file) {
+    runtime.commitView(FIT_VIEW);
+    if (untrack(runtime.activeItem)?.file) {
       awaitFile(el, scrimFrom);
       return;
     }
-    deps.setAwaitingFile(false);
+    runtime.setAwaitingFile(false);
     const source = stage.resolveActiveSource();
     const nat = naturalOf(el) ?? naturalOf(source);
-    stage.applyNaturalTo(el, untrack(deps.activeIndex), nat);
+    stage.applyNaturalTo(el, untrack(runtime.activeIndex), nat);
     if (prefersReducedMotion()) {
       if (source && measureSource(source)) concealer.hide(source);
       backdropEl.style.opacity = "";
@@ -261,21 +238,21 @@ export function createLightboxTransitions(deps: LightboxTransitionsDeps) {
   };
 
   const jumpToSlide = (nextIndex: number) => {
-    const items = untrack(deps.activeItems);
+    const items = untrack(runtime.activeItems);
     const clamped = clampIndex(nextIndex, items.length);
-    if (clamped === untrack(deps.activeIndex)) return;
+    if (clamped === untrack(runtime.activeIndex)) return;
     stopAll();
     stage.pauseVideos(clamped);
     stage.restoreFocusFromSlide();
-    deps.resetGesture();
+    gestures.resetGesture();
     const prevEl = stage.activeImgEl();
     resetSlideImg(prevEl);
     carousel.setOffset(0);
-    deps.setShown((cur) => (cur ? { ...cur, index: clamped } : null));
+    runtime.setShown((cur) => (cur ? { ...cur, index: clamped } : null));
     awaitActiveFile();
-    deps.onIndexChange?.(clamped);
-    deps.onSlideReset?.();
-    deps.commitView(FIT_VIEW);
+    runtime.onIndexChange?.(clamped);
+    runtime.onSlideReset?.();
+    runtime.commitView(FIT_VIEW);
     stage.stageGeometry.invalidate();
     const backdropEl = stage.backdropEl();
     if (backdropEl) backdropEl.style.opacity = "";
@@ -291,27 +268,27 @@ export function createLightboxTransitions(deps: LightboxTransitionsDeps) {
     stage.pauseVideos();
     concealer.restore();
     stage.clearSlides();
-    deps.setHoldsPage(false);
-    deps.setShown(null);
-    deps.setClosing(false);
+    runtime.setHoldsPage(false);
+    runtime.setShown(null);
+    runtime.setClosing(false);
   };
 
   const beginClose = () => {
     stage.pauseVideos();
     const el = stage.activeImgEl();
     const backdrop = stage.backdropEl();
-    const item = untrack(deps.activeItem);
-    const waiting = !untrack(deps.awaitingFile) && (pendingFlight !== null || decoder.pending());
+    const item = untrack(runtime.activeItem);
+    const waiting = !untrack(runtime.awaitingFile) && (pendingFlight !== null || decoder.pending());
     const flightPhase = flight.phase();
     const trackState = carousel.stop();
-    if (zoomSpring.isRunning()) deps.setPoseValue(zoomSpring.stop());
+    if (zoomSpring.isRunning()) runtime.pose.current = zoomSpring.stop();
     clearTimers();
     decoder.cancel();
     pendingFlight = null;
-    deps.setClosing(true);
-    deps.setDragging(false);
-    deps.setSwiping(false);
-    deps.clearGestureForClose();
+    runtime.setClosing(true);
+    runtime.setDragging(false);
+    runtime.setSwiping(false);
+    gestures.clearForClose();
     stage.stageGeometry.release();
     if (!el || !backdrop || !item) {
       finishClose();
@@ -339,7 +316,7 @@ export function createLightboxTransitions(deps: LightboxTransitionsDeps) {
     const carry = dismissCarry;
     dismissCarry = null;
 
-    deps.setHoldsPage(false);
+    runtime.setHoldsPage(false);
     const trackEl = stage.trackEl();
     if (trackEl) trackEl.style.transform = "";
     if (waiting || reduced) {
@@ -360,7 +337,7 @@ export function createLightboxTransitions(deps: LightboxTransitionsDeps) {
         onRest: finishClose,
       });
     } else {
-      const pose = deps.getPose();
+      const pose = runtime.pose.current;
       const foldedPose =
         Math.abs(trackState.offset) >= 0.5 ? { ...pose, x: pose.x + trackState.offset } : pose;
       const baseRect = carry?.caughtRect
@@ -382,16 +359,16 @@ export function createLightboxTransitions(deps: LightboxTransitionsDeps) {
     }
 
     closeTimer = setTimeout(() => {
-      if (untrack(deps.closing)) finishClose();
+      if (untrack(runtime.closing)) finishClose();
     }, CLOSE_SAFETY_MS);
   };
 
   const onSlideImageLoad = (index: number, el: HTMLImageElement) => {
     const nat = naturalOf(el);
     if (nat) stage.applyNaturalTo(el, index, nat);
-    if (index !== untrack(deps.activeIndex)) return;
-    if (untrack(deps.awaitingFile)) {
-      if (!untrack(deps.closing)) decoder.run(el, revealFile);
+    if (index !== untrack(runtime.activeIndex)) return;
+    if (untrack(runtime.awaitingFile)) {
+      if (!untrack(runtime.closing)) decoder.run(el, revealFile);
       return;
     }
     const source = pendingFlight;
@@ -399,24 +376,24 @@ export function createLightboxTransitions(deps: LightboxTransitionsDeps) {
     pendingFlight = null;
     clearTimeout(loadTimer);
     loadTimer = undefined;
-    if (untrack(deps.closing)) revealFallback();
-    else if (deps.hasActiveGesture()) reveal(source);
+    if (untrack(runtime.closing)) revealFallback();
+    else if (gestures.hasActiveGesture()) reveal(source);
     else decoder.run(el, () => reveal(source));
   };
 
   const onSlideImageError = (index: number, el: HTMLImageElement) => {
-    if (index !== untrack(deps.activeIndex)) return;
+    if (index !== untrack(runtime.activeIndex)) return;
     pendingFlight = null;
     decoder.cancel();
     clearTimeout(loadTimer);
     loadTimer = undefined;
     concealer.restore();
     flight.stop();
-    if (!untrack(deps.closing)) {
+    if (!untrack(runtime.closing)) {
       clearFlightInlineStyles(el);
       const backdropEl = stage.backdropEl();
       if (backdropEl) backdropEl.style.opacity = "";
-      deps.commitView(FIT_VIEW);
+      runtime.commitView(FIT_VIEW);
     }
   };
 

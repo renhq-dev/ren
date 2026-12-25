@@ -11,66 +11,65 @@ import {
   type Accessor,
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import { resolveWaitingActivity } from "../lib/threads/activeWork";
-import { threadDisplayName } from "../lib/daemon/threads";
-import { hostIdFromKey } from "../lib/daemon/hostRef";
-import type { HostScope } from "../lib/harnesses/hostScope";
-import { hostHomeDir } from "../lib/daemon/client";
-import type { AppDaemonStore } from "../lib/shell/appDaemon";
-import type { resolveTopBar } from "../lib/shell/layout";
-import type { ShellLayout } from "../lib/shell/shellLayout";
-import { parentReturnTarget, type ReturnTarget } from "../lib/threads/returnTarget";
-import { chromeDragRegion } from "../lib/platform/platform";
-import { bindWheelPassthrough } from "../lib/platform/wheelPassthrough";
-import type { createNewThreadStore } from "../lib/threads/newThreadStore";
-import type { LatestReply } from "../lib/settings/promptPredictions";
-import type { PromptPredictionsStore } from "../lib/settings/promptPredictionsStore";
-import type { SkillCache } from "../lib/composer/skills";
-import type { OptimisticStore } from "../lib/composer/optimistic";
-import type { ComposerStageAnchor } from "../lib/composer/composerStage";
-import { createPresence, PRESENCE_EXIT_MS } from "../lib/motion/presence";
-import type { SidebarNode } from "../lib/sidebar/sidebar";
 import { dismissActionFailure } from "../lib/actionFailure";
-import type { SidebarStore } from "../lib/sidebar/sidebarStore";
-import type { StageDetails } from "../lib/threads/stageDetails";
-import type { StageSwitch } from "../lib/timeline/stageSwitch";
-import type { ThreadActivityStore } from "../lib/threads/threadActivity";
-import type { WorktreeSetupStore } from "../lib/locations/worktreeSetup";
-import type { ThreadNavigation } from "../lib/threads/threadNavigation";
-import type { createThreadAttention } from "../lib/threads/threadAttention";
+import type { ComposerStageAnchor } from "../lib/composer/composerStage";
+import type { OptimisticStore } from "../lib/composer/optimistic";
+import type { SkillCache } from "../lib/composer/skills";
+import { hostHomeDir } from "../lib/daemon/client";
+import { hostIdFromKey } from "../lib/daemon/hostRef";
+import { threadDisplayName } from "../lib/daemon/threads";
 import type { LocationGitStore } from "../lib/git/locationGitStore";
-import type { ThreadDialogs } from "../lib/threads/threadDialogs";
-import type { ThreadPeek } from "../lib/threads/threadPeek";
 import {
   canResolveHarnessSignIn,
   resolveHarnessIdentity,
   resolveHarnessSignInRequest,
 } from "../lib/harnesses/harnessAccounts";
-import { createInlineNotice, type createAppNotices } from "../lib/shell/appNotices";
+import { HarnessScopeContext, type HarnessScope } from "../lib/harnesses/harnessScopeContext";
+import type { HostScope } from "../lib/harnesses/hostScope";
 import {
   dismissFloatingNotice,
   findComposerInput,
   findNextNoticeAction,
   focusFirstAvailable,
 } from "../lib/interaction/focusHandoff";
-import type { createThreadActionHandlers } from "../lib/threads/threadActionHandlers";
+import type { WorktreeSetupStore } from "../lib/locations/worktreeSetup";
+import { createPresence, PRESENCE_EXIT_MS } from "../lib/motion/presence";
+import { chromeDragRegion } from "../lib/platform/platform";
+import { bindWheelPassthrough } from "../lib/platform/wheelPassthrough";
+import type { LatestReply } from "../lib/settings/promptPredictions";
+import type { PromptPredictionsStore } from "../lib/settings/promptPredictionsStore";
 import type {
   createHarnessCatalogSync,
   SettingsController,
 } from "../lib/settings/settingsController";
-import { HarnessScopeContext, type HarnessScope } from "../lib/harnesses/harnessScopeContext";
+import type { AppDaemonStore } from "../lib/shell/appDaemon";
+import { createInlineNotice, type createAppNotices } from "../lib/shell/appNotices";
+import type { resolveTopBar } from "../lib/shell/layout";
+import type { ShellLayout } from "../lib/shell/shellLayout";
+import type { SidebarNode } from "../lib/sidebar/sidebar";
+import type { SidebarStore } from "../lib/sidebar/sidebarStore";
+import { resolveWaitingActivity } from "../lib/threads/activeWork";
+import type { createNewThreadStore } from "../lib/threads/newThreadStore";
+import { parentReturnTarget, type ReturnTarget } from "../lib/threads/returnTarget";
+import type { StageDetails } from "../lib/threads/stageDetails";
+import type { createThreadActionHandlers } from "../lib/threads/threadActionHandlers";
+import type { ThreadActivityStore } from "../lib/threads/threadActivity";
+import type { createThreadAttention } from "../lib/threads/threadAttention";
+import type { ThreadDialogs } from "../lib/threads/threadDialogs";
+import type { ThreadNavigation } from "../lib/threads/threadNavigation";
+import type { ThreadPeek } from "../lib/threads/threadPeek";
+import type { StageSwitch } from "../lib/timeline/stageSwitch";
 import { AppNewThreadStage } from "./AppNewThreadStage";
-import { Timeline, type TimelineHandle } from "./timeline/Timeline";
-import type { WaitingActions } from "./timeline/StatusRow";
-import type { createOutOfQuotaTail } from "./timeline/OutOfQuotaTail";
 import { Composer, type ComposerHandle } from "./composer/Composer";
-import { TopBar } from "./topBar/TopBar";
 import { WorktreeSetupBanner } from "./thread/WorktreeSetupBanner";
+import type { createOutOfQuotaTail } from "./timeline/OutOfQuotaTail";
+import type { WaitingActions } from "./timeline/StatusRow";
+import { Timeline, type TimelineHandle } from "./timeline/Timeline";
+import { TopBar } from "./topBar/TopBar";
 import { NoticeDismiss } from "./ui/Callout";
 import { FloatingNotice, NoticeAction } from "./ui/States";
 import styles from "../App.module.css";
 
-type DaemonStore = AppDaemonStore;
 type NewThreadStore = ReturnType<typeof createNewThreadStore>;
 type HarnessCatalogSync = ReturnType<typeof createHarnessCatalogSync>;
 type ThreadAttention = ReturnType<typeof createThreadAttention>;
@@ -87,8 +86,8 @@ export interface AppMainStageHandle {
   sendText: (threadId: string, text: string) => Promise<void>;
 }
 
-interface AppMainStageProps {
-  daemon: DaemonStore;
+interface AppMainStageStores {
+  daemon: AppDaemonStore;
   sidebar: SidebarStore;
   layout: ShellLayout;
   navigation: ThreadNavigation;
@@ -103,30 +102,28 @@ interface AppMainStageProps {
   promptPredictions: PromptPredictionsStore;
   harnessCatalog: HarnessCatalogSync;
   threadActivity: ThreadActivityStore;
+  worktreeSetup: WorktreeSetupStore;
+  outOfQuotaTail: OutOfQuotaTail;
+}
+
+interface AppMainStageScopes {
+  thread: HostScope;
+  presented: HostScope;
+  composer: Accessor<HostScope>;
+}
+
+interface AppMainStageView {
   stage: StageSwitch;
   details: StageDetails;
-  worktreeSetup: WorktreeSetupStore;
-  notices: AppNotices;
-  threadActions: ThreadActionHandlers;
-  outOfQuotaTail: OutOfQuotaTail;
-  threadScope: HostScope;
-  presentedScope: HostScope;
-  composerScope: Accessor<HostScope>;
   hasBooted: Accessor<boolean>;
   selectedThread: Accessor<RenAgent | null>;
   readyThreadId: Accessor<string | undefined>;
-  activityThreadId: Accessor<string | null>;
   hostOffline: Accessor<boolean>;
   draftPresented: Accessor<boolean>;
   presentedId: Accessor<string | null>;
   presentedThread: Accessor<RenAgent | null>;
-  presentedReadyThread: Accessor<RenAgent | null>;
-  presentedPending: Accessor<ReturnType<NewThreadStore["pendingFor"]>>;
-  presentedPendingThread: Accessor<RenAgent | null>;
   presentedNode: Accessor<SidebarNode | null>;
   presentedReturnTarget: Accessor<ReturnTarget | null>;
-  threadHostLabel: Accessor<string | null>;
-  composerHostOffline: Accessor<string | null>;
   harnessBlocked: Accessor<boolean>;
   hasRightSidebarContent: Accessor<boolean>;
   topBar: Accessor<TopBarLayout>;
@@ -137,6 +134,10 @@ interface AppMainStageProps {
   waitingThreadIds: Accessor<ReadonlySet<string>>;
   timelineRefresh: Accessor<{ threadId: string } | null>;
   divergedIds: Accessor<ReadonlySet<string>>;
+}
+
+interface AppMainStageActions {
+  threadActions: ThreadActionHandlers;
   setDiverged: (threadId: string, diverged: boolean) => void;
   onReadyTimelineChange: (id: string | null) => void;
   onTimelineNoticeChange: (open: boolean) => void;
@@ -147,14 +148,17 @@ interface AppMainStageProps {
     parentThreadId?: string,
   ) => void;
   onSelectThread: (threadId: string, handOff?: boolean) => void;
-  onPeekThread: (
-    threadId: string,
-    byKeyboard?: boolean,
-    returnFocusEl?: HTMLElement | null,
-  ) => void;
   onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   onOpenTerminals: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
   onMainClick: (e: MouseEvent) => void;
+}
+
+interface AppMainStageProps {
+  stores: AppMainStageStores;
+  scopes: AppMainStageScopes;
+  view: AppMainStageView;
+  notices: AppNotices;
+  actions: AppMainStageActions;
   handleRef: (handle: AppMainStageHandle | null) => void;
 }
 
@@ -178,34 +182,55 @@ export function AppMainStage(props: AppMainStageProps) {
 
   createEffect(
     on(
-      () => props.readyThreadId(),
+      () => props.view.readyThreadId(),
       () => setSearchOpen(false),
     ),
   );
 
+  const activityThreadId = () => props.view.readyThreadId() ?? null;
+  const presentedPending = createMemo(() =>
+    props.stores.newThread.pendingFor(props.view.presentedId()),
+  );
+  const presentedReadyThread = createMemo(() =>
+    presentedPending() ? null : props.view.presentedThread(),
+  );
+  const presentedPendingThread = createMemo(() => {
+    const pending = presentedPending();
+    return pending && pending.phase !== "failed" ? props.view.presentedThread() : null;
+  });
+  const threadHostLabel = createMemo(() =>
+    props.view.details.remote() ? (props.view.details.host()?.label ?? null) : null,
+  );
+  const composerHostOffline = createMemo(() => props.scopes.composer().offlineNotice());
+
   const presentedParentTitle = createMemo(
     () =>
-      parentReturnTarget(props.navigation.sidebarNodeMap(), props.presentedId(), (node) =>
-        threadDisplayName(node.thread),
+      parentReturnTarget(
+        props.stores.navigation.sidebarNodeMap(),
+        props.view.presentedId(),
+        (node) => threadDisplayName(node.thread),
       )?.title ?? null,
   );
 
   let timelineSignInBusy = false;
   const canSignInFromTimeline = (harnessId: string) => {
-    if (hostIdFromKey(props.daemon.selectedId()) || !props.daemon.getClientForHost(null)) {
+    if (
+      hostIdFromKey(props.stores.daemon.selectedId()) ||
+      !props.stores.daemon.getClientForHost(null)
+    ) {
       return false;
     }
-    return canResolveHarnessSignIn(harnessId, props.presentedScope.alternateAccounts());
+    return canResolveHarnessSignIn(harnessId, props.scopes.presented.alternateAccounts());
   };
   const openTimelineHarnesses = (harnessId: string | null, opener: HTMLElement) =>
-    props.settings.openSettings(
+    props.stores.settings.openSettings(
       harnessId ? { tab: "harnesses", page: { harnessId } } : "harnesses",
       opener,
-      hostIdFromKey(props.daemon.selectedId()),
+      hostIdFromKey(props.stores.daemon.selectedId()),
     );
   const startTimelineSignIn = async (harnessId: string, opener: HTMLElement) => {
-    if (timelineSignInBusy || hostIdFromKey(props.daemon.selectedId())) return;
-    const primaryClient = props.daemon.getClientForHost(null);
+    if (timelineSignInBusy || hostIdFromKey(props.stores.daemon.selectedId())) return;
+    const primaryClient = props.stores.daemon.getClientForHost(null);
     if (!primaryClient) return;
     timelineSignInBusy = true;
     try {
@@ -216,22 +241,22 @@ export function AppMainStage(props: AppMainStageProps) {
         homeDir: hostHomeDir(primaryClient),
       });
       if (request) {
-        props.threadDialogs.startSignIn(request, null);
+        props.stores.threadDialogs.startSignIn(request, null);
         return;
       }
       const parentId =
         resolveHarnessIdentity(
           harnessId,
-          props.presentedScope.catalog(),
-          props.presentedScope.alternateAccounts(),
+          props.scopes.presented.catalog(),
+          props.scopes.presented.alternateAccounts(),
         ).parentId || null;
       openTimelineHarnesses(parentId, opener);
     } catch {
       const parentId =
         resolveHarnessIdentity(
           harnessId,
-          props.presentedScope.catalog(),
-          props.presentedScope.alternateAccounts(),
+          props.scopes.presented.catalog(),
+          props.scopes.presented.alternateAccounts(),
         ).parentId || null;
       openTimelineHarnesses(parentId, opener);
     } finally {
@@ -239,15 +264,20 @@ export function AppMainStage(props: AppMainStageProps) {
     }
   };
 
-  const composerNoHarnesses = createMemo(() => props.draftPresented() && props.harnessBlocked());
+  const composerNoHarnesses = createMemo(
+    () => props.view.draftPresented() && props.view.harnessBlocked(),
+  );
   const composerCentered = createMemo(
-    () => props.draftPresented() && !props.layout.isMobile() && !props.harnessBlocked(),
+    () =>
+      props.view.draftPresented() &&
+      !props.stores.layout.isMobile() &&
+      !props.view.harnessBlocked(),
   );
   const composerAnchor = createMemo(() => (composerCentered() ? canvasAnchor() : null));
 
   const findInThread = (byKeyboard = false) => {
-    if (props.stage.holding()) return;
-    props.layout.closeMobileLeftSidebar();
+    if (props.view.stage.holding()) return;
+    props.stores.layout.closeMobileLeftSidebar();
     if (searchOpen()) {
       timeline()?.focusSearch();
     } else {
@@ -256,51 +286,53 @@ export function AppMainStage(props: AppMainStageProps) {
     }
   };
 
-  const composerCreating = createMemo(() => Boolean(props.presentedPending()));
+  const composerCreating = createMemo(() => Boolean(presentedPending()));
   const upcomingThread = createMemo(() => {
-    const { kind, threadId } = props.stage.target();
-    if (!props.stage.holding() || kind !== "thread") return null;
+    const { kind, threadId } = props.view.stage.target();
+    if (!props.view.stage.holding() || kind !== "thread") return null;
     return {
       threadId,
-      client: props.threadScope.client(),
-      clientEpoch: props.threadScope.epoch(),
+      client: props.scopes.thread.client(),
+      clientEpoch: props.scopes.thread.epoch(),
     };
   });
-  const composerReply = untrack(() => props.stage.createHeld(latestReply));
+  const composerReply = untrack(() => props.view.stage.createHeld(latestReply));
   const timelineMounted = createMemo(
-    () => !props.draftPresented() || props.stage.target().kind === "thread",
+    () => !props.view.draftPresented() || props.view.stage.target().kind === "thread",
   );
   const creatingStatus = createMemo(() => {
-    const pending = props.newThread.selectedPending();
+    const pending = props.stores.newThread.selectedPending();
     if (!pending || pending.phase === "failed") return null;
     return pending.phase === "worktree" ? "Creating worktree…" : "Starting…";
   });
   const noticeBelowBar = createMemo(() => {
-    const bar = props.topBar();
+    const bar = props.view.topBar();
     if (!bar) return false;
-    return bar.title || ((bar.start || bar.end) && props.layout.widthBesideLeftSidebar() < 820);
+    return (
+      bar.title || ((bar.start || bar.end) && props.stores.layout.widthBesideLeftSidebar() < 820)
+    );
   });
 
-  const connIsError = createMemo(() => props.daemon.connState() === "error");
+  const connIsError = createMemo(() => props.stores.daemon.connState() === "error");
   const reconnectAction = createMemo(() => props.notices.reconnectAction());
   const hasConnectionAction = createMemo(() => connIsError() || reconnectAction() !== "none");
   const retryConnection = () => {
     if (!connIsError()) props.notices.noteReconnectRetry();
-    void props.daemon.connect();
+    void props.stores.daemon.connect();
   };
   const reloadPage = () => {
     window.location.reload();
   };
 
   const inlineNotice = createInlineNotice({
-    isMobile: () => props.layout.isMobile(),
-    hasBarTitle: () => props.topBar()?.title ?? false,
-    hasReturn: () => props.presentedReturnTarget() !== null,
-    connState: () => props.daemon.connState(),
+    isMobile: () => props.stores.layout.isMobile(),
+    hasBarTitle: () => props.view.topBar()?.title ?? false,
+    hasReturn: () => props.view.presentedReturnTarget() !== null,
+    connState: () => props.stores.daemon.connState(),
     hasConnectionAction,
     connection: untrack(() => props.notices.connection),
     offline: untrack(() => props.notices.offline),
-    offlineConnecting: () => props.composerScope().offlineConnecting(),
+    offlineConnecting: () => props.scopes.composer().offlineConnecting(),
   });
   const connectionNotice = (inline: boolean) => (
     <FloatingNotice
@@ -329,55 +361,57 @@ export function AppMainStage(props: AppMainStageProps) {
         </Switch>
       }
     >
-      {connIsError() ? props.daemon.error() || "Disconnected" : "Reconnecting…"}
+      {connIsError() ? props.stores.daemon.error() || "Disconnected" : "Reconnecting…"}
     </FloatingNotice>
   );
   const offlineNotice = (inline: boolean) => (
     <FloatingNotice
       inline={inline}
-      busy={props.composerScope().offlineBusy()}
+      busy={props.scopes.composer().offlineBusy()}
       state={props.notices.offline.visible() ? "open" : "closed"}
       animated={props.notices.offline.animated()}
       inert={props.notices.offline.exiting()}
       action={
-        <Show when={!props.composerScope().offlineConnecting()}>
-          <NoticeAction onClick={(e) => props.settings.openSettings("hosts", e.currentTarget)}>
+        <Show when={!props.scopes.composer().offlineConnecting()}>
+          <NoticeAction
+            onClick={(e) => props.stores.settings.openSettings("hosts", e.currentTarget)}
+          >
             Open Hosts
           </NoticeAction>
         </Show>
       }
     >
-      {props.composerHostOffline()}
+      {composerHostOffline()}
     </FloatingNotice>
   );
   const composerOfflinePlaceholder = createMemo(() => {
-    const notice = props.composerHostOffline();
+    const notice = composerHostOffline();
     if (!notice || !props.notices.offline.mounted()) return notice;
-    return props.composerScope().offlinePlaceholder();
+    return props.scopes.composer().offlinePlaceholder();
   });
 
   const waitingActivity = createMemo(() =>
     resolveWaitingActivity(
-      props.navigation.selectedNode(),
-      props.threadActivity.runningHarnessSubagents(),
-      props.threadActivity.bgItems(),
-      props.threadActivity.waitingPeers(),
+      props.stores.navigation.selectedNode(),
+      props.stores.threadActivity.runningHarnessSubagents(),
+      props.stores.threadActivity.bgItems(),
+      props.stores.threadActivity.waitingPeers(),
     ),
   );
   const waitingActions: WaitingActions = {
-    activity: untrack(() => props.threadActivity),
+    activity: untrack(() => props.stores.threadActivity),
     get threadId() {
-      return props.activityThreadId();
+      return activityThreadId();
     },
     peek: (threadId, byKeyboard, returnFocusEl) =>
-      props.peek.peek(threadId, byKeyboard, returnFocusEl),
+      props.stores.peek.peek(threadId, byKeyboard, returnFocusEl),
     openSubagent: (subagentId, returnFocusEl, byKeyboard) =>
-      props.onOpenSubagent(subagentId, returnFocusEl, byKeyboard),
+      props.actions.onOpenSubagent(subagentId, returnFocusEl, byKeyboard),
   };
 
   const presentedHarnessScope: HarnessScope = {
-    catalog: () => props.presentedScope.catalog(),
-    alternateAccounts: () => props.presentedScope.alternateAccounts(),
+    catalog: () => props.scopes.presented.catalog(),
+    alternateAccounts: () => props.scopes.presented.alternateAccounts(),
   };
 
   untrack(() =>
@@ -399,16 +433,16 @@ export function AppMainStage(props: AppMainStageProps) {
     <main
       id="main-content"
       tabIndex={-1}
-      aria-label={props.draftPresented() ? "New thread" : "Thread"}
-      ref={props.layout.refs.main}
+      aria-label={props.view.draftPresented() ? "New thread" : "Thread"}
+      ref={props.stores.layout.refs.main}
       class={styles.mainWrap}
-      data-glide={props.layout.mainGliding() ? "" : undefined}
-      data-top-bar={props.topBar() ? "" : undefined}
-      data-top-bar-title={props.topBar()?.title ? "" : undefined}
+      data-glide={props.stores.layout.mainGliding() ? "" : undefined}
+      data-top-bar={props.view.topBar() ? "" : undefined}
+      data-top-bar-title={props.view.topBar()?.title ? "" : undefined}
       data-notice-below-bar={noticeBelowBar() ? "" : undefined}
       data-search-open={searchPresence.mounted() ? "" : undefined}
       data-setup-banner={props.notices.setupBannerOpen() ? "" : undefined}
-      onClick={(e) => props.onMainClick(e)}
+      onClick={(e) => props.actions.onMainClick(e)}
     >
       <Show when={chromeDrag}>
         <div
@@ -422,53 +456,53 @@ export function AppMainStage(props: AppMainStageProps) {
       <div
         ref={setStageEl}
         class={styles.main}
-        data-glide={props.layout.mainGliding() ? "" : undefined}
+        data-glide={props.stores.layout.mainGliding() ? "" : undefined}
       >
         <div
-          ref={props.layout.refs.mainLeftEdge}
+          ref={props.stores.layout.refs.mainLeftEdge}
           class={styles.mainLeftEdge}
-          data-border-left={props.layout.leftSidebarResizer() ? "" : undefined}
+          data-border-left={props.stores.layout.leftSidebarResizer() ? "" : undefined}
         >
           <div
-            ref={props.layout.refs.mainRightEdge}
+            ref={props.stores.layout.refs.mainRightEdge}
             class={styles.mainRightEdge}
-            data-border-right={props.layout.rightSidebarResizer() ? "" : undefined}
+            data-border-right={props.stores.layout.rightSidebarResizer() ? "" : undefined}
           >
-            <div ref={props.layout.refs.mainInner} class={styles.mainInner}>
+            <div ref={props.stores.layout.refs.mainInner} class={styles.mainInner}>
               <TopBar
-                bar={props.topBar()}
-                layout={props.layout}
-                navigation={props.navigation}
-                details={props.details}
-                held={props.stage.holding()}
-                afterSwitch={props.stage.afterSwitch}
-                onOpenSubagent={props.onOpenSubagent}
-                onSelectThread={props.onSelectThread}
-                onPeekThread={props.onPeekThread}
-                onOpenGit={props.locationGit.openGit}
-                onOpenFiles={props.onOpenFiles}
-                newThreadOpen={props.draftPresented()}
-                hasDraft={props.newThread.hasContent()}
-                hasRightSidebarContent={props.hasRightSidebarContent()}
-                thread={props.presentedReadyThread()}
-                pendingThread={props.presentedPendingThread()}
-                isSubagent={Boolean(props.presentedNode()?.parentId)}
+                bar={props.view.topBar()}
+                layout={props.stores.layout}
+                navigation={props.stores.navigation}
+                details={props.view.details}
+                held={props.view.stage.holding()}
+                afterSwitch={props.view.stage.afterSwitch}
+                onOpenSubagent={props.actions.onOpenSubagent}
+                onSelectThread={props.actions.onSelectThread}
+                onPeekThread={props.stores.peek.peek}
+                onOpenGit={props.stores.locationGit.openGit}
+                onOpenFiles={props.actions.onOpenFiles}
+                newThreadOpen={props.view.draftPresented()}
+                hasDraft={props.stores.newThread.hasContent()}
+                hasRightSidebarContent={props.view.hasRightSidebarContent()}
+                thread={presentedReadyThread()}
+                pendingThread={presentedPendingThread()}
+                isSubagent={Boolean(props.view.presentedNode()?.parentId)}
                 parentTitle={presentedParentTitle()}
-                hostLabel={props.threadHostLabel()}
-                returnTarget={props.presentedReturnTarget()}
-                sidebarState={props.newThread.effectiveSidebarState()}
-                sameWorktreeThreads={props.sameWorktreeThreads()}
-                hasTerminals={props.threadDialogs.terminals.hasTerminals()}
-                updateDot={props.collapsedUpdateDot()}
+                hostLabel={threadHostLabel()}
+                returnTarget={props.view.presentedReturnTarget()}
+                sidebarState={props.stores.newThread.effectiveSidebarState()}
+                sameWorktreeThreads={props.view.sameWorktreeThreads()}
+                hasTerminals={props.stores.threadDialogs.terminals.hasTerminals()}
+                updateDot={props.view.collapsedUpdateDot()}
                 notice={
                   <Switch>
                     <Match when={inlineNotice() === "connection"}>{connectionNotice(true)}</Match>
                     <Match when={inlineNotice() === "offline"}>{offlineNotice(true)}</Match>
                   </Switch>
                 }
-                threadActions={props.threadActions}
+                threadActions={props.actions.threadActions}
                 onFindInThread={findInThread}
-                onOpenTerminals={props.onOpenTerminals}
+                onOpenTerminals={props.actions.onOpenTerminals}
                 onWheelForward={forwardTimelineWheel()}
               />
 
@@ -479,7 +513,7 @@ export function AppMainStage(props: AppMainStageProps) {
               <Show
                 when={
                   props.notices.offline.mounted() &&
-                  props.composerHostOffline() &&
+                  composerHostOffline() &&
                   inlineNotice() !== "offline"
                 }
               >
@@ -521,20 +555,20 @@ export function AppMainStage(props: AppMainStageProps) {
               </Show>
 
               <WorktreeSetupBanner
-                setup={props.worktreeSetup}
+                setup={props.stores.worktreeSetup}
                 open={props.notices.setupBannerOpen()}
               />
 
-              <Show when={props.draftPresented()}>
+              <Show when={props.view.draftPresented()}>
                 <AppNewThreadStage
-                  daemon={props.daemon}
-                  layout={props.layout}
-                  newThread={props.newThread}
-                  settings={props.settings}
-                  harnessCatalog={props.harnessCatalog}
-                  stage={props.stage}
-                  composerScope={props.composerScope}
-                  harnessBlocked={props.harnessBlocked}
+                  daemon={props.stores.daemon}
+                  layout={props.stores.layout}
+                  newThread={props.stores.newThread}
+                  settings={props.stores.settings}
+                  harnessCatalog={props.stores.harnessCatalog}
+                  stage={props.view.stage}
+                  composerScope={props.scopes.composer}
+                  harnessBlocked={props.view.harnessBlocked}
                   composerHeight={composerHeight}
                   composerCentered={composerCentered}
                   onAnchor={setCanvasAnchor}
@@ -544,127 +578,131 @@ export function AppMainStage(props: AppMainStageProps) {
               <Show when={timelineMounted()}>
                 <HarnessScopeContext.Provider value={presentedHarnessScope}>
                   <Timeline
-                    client={props.threadScope.client()}
-                    clientEpoch={props.threadScope.epoch()}
-                    threadId={props.daemon.selectedId()}
-                    thread={props.selectedThread()}
-                    threads={props.daemon.threads()}
-                    skillCache={props.skillCache}
+                    client={props.scopes.thread.client()}
+                    clientEpoch={props.scopes.thread.epoch()}
+                    threadId={props.stores.daemon.selectedId()}
+                    thread={props.view.selectedThread()}
+                    threads={props.stores.daemon.threads()}
+                    skillCache={props.stores.skillCache}
                     waitingActivity={waitingActivity()}
                     waitingActions={waitingActions}
-                    connState={props.hostOffline() ? "reconnecting" : props.daemon.connState()}
-                    hostOffline={props.threadScope.offlineNotice()}
+                    connState={
+                      props.view.hostOffline() ? "reconnecting" : props.stores.daemon.connState()
+                    }
+                    hostOffline={props.scopes.thread.offlineNotice()}
                     bottomInset={composerHeight()}
                     suppressFloatingError={
-                      !props.hasBooted() ||
+                      !props.view.hasBooted() ||
                       props.notices.reconnecting() ||
-                      props.daemon.connState() === "error" ||
-                      props.hostOffline() ||
+                      props.stores.daemon.connState() === "error" ||
+                      props.view.hostOffline() ||
                       (props.notices.setupBannerOpen() &&
-                        (props.worktreeSetup.expanded() ||
-                          props.worktreeSetup.banner()?.status === "blocked" ||
-                          props.worktreeSetup.banner()?.status === "failed"))
+                        (props.stores.worktreeSetup.expanded() ||
+                          props.stores.worktreeSetup.banner()?.status === "blocked" ||
+                          props.stores.worktreeSetup.banner()?.status === "failed"))
                     }
-                    onFloatingNoticeChange={(open) => props.onTimelineNoticeChange(open)}
-                    creating={Boolean(props.newThread.selectedPending())}
+                    onFloatingNoticeChange={(open) => props.actions.onTimelineNoticeChange(open)}
+                    creating={Boolean(props.stores.newThread.selectedPending())}
                     creatingStatus={creatingStatus()}
-                    creatingError={props.presentedPending()?.error ?? null}
-                    onRetryCreate={() => props.presentedPending()?.onRetry?.()}
+                    creatingError={presentedPending()?.error ?? null}
+                    onRetryCreate={() => presentedPending()?.onRetry?.()}
                     onDismissCreate={() => {
-                      const id = props.presentedPending()?.threadId;
-                      if (id) props.newThread.dismissFailed(id);
+                      const id = presentedPending()?.threadId;
+                      if (id) props.stores.newThread.dismissFailed(id);
                     }}
                     searchOpen={searchOpen()}
                     searchMotion={searchMotion()}
                     onCloseSearch={() => setSearchOpen(false)}
                     handleRef={setTimeline}
-                    stage={props.stage.gate}
-                    offstage={props.draftPresented()}
-                    optimistic={props.optimistic}
-                    onReadyChange={(id) => props.onReadyTimelineChange(id)}
+                    stage={props.view.stage.gate}
+                    offstage={props.view.draftPresented()}
+                    optimistic={props.stores.optimistic}
+                    onReadyChange={(id) => props.actions.onReadyTimelineChange(id)}
                     onBeforeCachedWrite={() => composer?.flushHeight()}
-                    onAtBottomChange={props.attention.setTimelineAtBottom}
+                    onAtBottomChange={props.stores.attention.setTimelineAtBottom}
                     onLatestReplyChange={setLatestReply}
-                    isMobile={props.layout.isMobile()}
-                    refresh={props.timelineRefresh()}
-                    historyDiverged={props.divergedIds().has(props.daemon.selectedId() ?? "")}
+                    isMobile={props.stores.layout.isMobile()}
+                    refresh={props.view.timelineRefresh()}
+                    historyDiverged={props.view
+                      .divergedIds()
+                      .has(props.stores.daemon.selectedId() ?? "")}
                     onDismissHistoryDiverged={() =>
-                      props.setDiverged(props.daemon.selectedId() ?? "", false)
+                      props.actions.setDiverged(props.stores.daemon.selectedId() ?? "", false)
                     }
-                    onRewind={props.daemon.rewindThread}
+                    onRewind={props.stores.daemon.rewindThread}
                     onRewound={(threadId, message) => composer?.restoreMessage(threadId, message)}
-                    onFork={props.navigation.forkThread}
+                    onFork={props.stores.navigation.forkThread}
                     onOpenHarnesses={openTimelineHarnesses}
                     canSignInHarness={canSignInFromTimeline}
                     onSignInHarness={(harnessId, opener) => {
                       void startTimelineSignIn(harnessId, opener);
                     }}
-                    tail={props.outOfQuotaTail}
+                    tail={props.stores.outOfQuotaTail}
                     onTurnStatusChange={(status) => {
-                      const id = props.daemon.selectedId();
-                      if (id && !props.newThread.pendingThreadIds().has(id))
-                        props.daemon.patchThreadStatus(id, status);
+                      const id = props.stores.daemon.selectedId();
+                      if (id && !props.stores.newThread.pendingThreadIds().has(id))
+                        props.stores.daemon.patchThreadStatus(id, status);
                     }}
                   />
                 </HarnessScopeContext.Provider>
               </Show>
               <Composer
-                client={props.composerScope().client()}
-                dictationClient={props.daemon.getClient()}
-                hostId={props.composerScope().hostId()}
-                clientEpoch={props.composerScope().epoch()}
-                thread={props.presentedThread()}
-                threads={props.daemon.threads()}
-                locations={props.daemon.locations()}
-                unreadThreadIds={props.unreadThreadIds()}
-                workingThreadIds={props.workingThreadIds()}
-                waitingThreadIds={props.waitingThreadIds()}
-                connState={props.daemon.connState()}
+                client={props.scopes.composer().client()}
+                dictationClient={props.stores.daemon.getClient()}
+                hostId={props.scopes.composer().hostId()}
+                clientEpoch={props.scopes.composer().epoch()}
+                thread={props.view.presentedThread()}
+                threads={props.stores.daemon.threads()}
+                locations={props.stores.daemon.locations()}
+                unreadThreadIds={props.view.unreadThreadIds()}
+                workingThreadIds={props.view.workingThreadIds()}
+                waitingThreadIds={props.view.waitingThreadIds()}
+                connState={props.stores.daemon.connState()}
                 hostOffline={composerOfflinePlaceholder()}
-                hostLabel={props.draftPresented() ? null : props.threadHostLabel()}
-                optimistic={props.optimistic}
-                promptPredictions={props.promptPredictions}
+                hostLabel={props.view.draftPresented() ? null : threadHostLabel()}
+                optimistic={props.stores.optimistic}
+                promptPredictions={props.stores.promptPredictions}
                 latestReply={composerReply()}
                 creating={composerCreating()}
-                held={props.stage.holding()}
+                held={props.view.stage.holding()}
                 upcoming={upcomingThread()}
-                newThread={props.newThread.composerDraft()}
-                harnessCatalog={props.composerScope().catalog()}
-                alternateAccounts={props.composerScope().alternateAccounts()}
-                profiles={props.composerScope().profiles()}
-                harnessPrefs={props.sidebar.state().providerPrefs}
+                newThread={props.stores.newThread.composerDraft()}
+                harnessCatalog={props.scopes.composer().catalog()}
+                alternateAccounts={props.scopes.composer().alternateAccounts()}
+                profiles={props.scopes.composer().profiles()}
+                harnessPrefs={props.stores.sidebar.state().providerPrefs}
                 onHarnessSwitched={(harnessId, pref) =>
-                  props.sidebar.recordHarnessPref(harnessId, pref)
+                  props.stores.sidebar.recordHarnessPref(harnessId, pref)
                 }
                 noHarnesses={composerNoHarnesses()}
                 onHeightChange={setComposerHeight}
                 centerAnchor={composerAnchor()}
                 handleRef={(handle) => (composer = handle)}
                 readSentPrompts={(threadId) => timeline()?.readSentPrompts(threadId) ?? []}
-                skillCache={props.skillCache}
-                onEngage={props.attention.markThreadRead}
+                skillCache={props.stores.skillCache}
+                onEngage={props.stores.attention.markThreadRead}
                 dropZone={stageEl()}
               />
             </div>
           </div>
         </div>
       </div>
-      <Show when={props.layout.leftSidebarGliding()}>
+      <Show when={props.stores.layout.leftSidebarGliding()}>
         <div
           ref={(el) => {
-            props.layout.refs.leftDivider(el);
-            onCleanup(() => props.layout.refs.leftDivider(undefined));
+            props.stores.layout.refs.leftDivider(el);
+            onCleanup(() => props.stores.layout.refs.leftDivider(undefined));
           }}
           class={`${styles.glideDivider} ${styles.glideDividerLeft}`}
           data-glide-divider="left"
           aria-hidden="true"
         />
       </Show>
-      <Show when={props.layout.rightSidebarGliding()}>
+      <Show when={props.stores.layout.rightSidebarGliding()}>
         <div
           ref={(el) => {
-            props.layout.refs.rightDivider(el);
-            onCleanup(() => props.layout.refs.rightDivider(undefined));
+            props.stores.layout.refs.rightDivider(el);
+            onCleanup(() => props.stores.layout.refs.rightDivider(undefined));
           }}
           class={`${styles.glideDivider} ${styles.glideDividerRight}`}
           data-glide-divider="right"

@@ -1,17 +1,4 @@
-import {
-  createComputed,
-  createEffect,
-  createMemo,
-  createSignal,
-  ErrorBoundary,
-  lazy,
-  on,
-  onCleanup,
-  Show,
-  Suspense,
-  untrack,
-  useContext,
-} from "solid-js";
+import { createMemo, ErrorBoundary, lazy, onCleanup, Show, Suspense, useContext } from "solid-js";
 import type { RenAgent, RenAgentQueueItem } from "@ren/client";
 import ArrowUp from "lucide-solid/icons/arrow-up";
 import Clock from "lucide-solid/icons/clock";
@@ -19,30 +6,24 @@ import Ellipsis from "lucide-solid/icons/ellipsis";
 import Pencil from "lucide-solid/icons/pencil";
 import Play from "lucide-solid/icons/play";
 import X from "lucide-solid/icons/x";
+import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
+import { stripMentionIdsForDisplay } from "../../lib/composer/mentions";
+import {
+  canRoundTripEdit,
+  describeQueueAttachment,
+  queuedThreadMessage,
+} from "../../lib/composer/queue";
+import {
+  createQueueBarController,
+  type QueueBarQueue,
+} from "../../lib/composer/queueBarController";
+import { keyQueueAttachments } from "../../lib/composer/threadQueue";
+import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
+import { hostIdFromKey, isRemoteHostKey, PrimaryHostContext } from "../../lib/daemon/hostRef";
 import {
   catalogDisabledBaseHarnesses,
   type RegisteredAlternateAccount,
 } from "../../lib/harnesses/accountRegistry";
-import { createArmConfirm } from "../../lib/interaction/confirm";
-import {
-  findComposerInput,
-  focusablesInScope,
-  focusFirstAvailable,
-  pickNeighbor,
-} from "../../lib/interaction/focusHandoff";
-import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
-import {
-  blockRepeatedEnter,
-  isImeKeyEvent,
-  isKeyboardActivation,
-} from "../../lib/interaction/keyGuards";
-import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
-import { prefersReducedMotion } from "../../lib/platform/media";
-import { glassSheen } from "../../lib/motion/glassSheen";
-import { isRemoteHostKey, PrimaryHostContext, hostIdFromKey } from "../../lib/daemon/hostRef";
-import { Keyed } from "../../lib/keyed";
-import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
-import { stripMentionIdsForDisplay } from "../../lib/composer/mentions";
 import {
   formatTargetDisplayText,
   resolveModelBrand,
@@ -50,30 +31,24 @@ import {
   resolveTargetDisplay,
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
-import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
-import {
-  canRoundTripEdit,
-  describeQueueAttachment,
-  queuedThreadMessage,
-} from "../../lib/composer/queue";
-import { createDelayedPending } from "../../lib/pending";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
+import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { placeMenu } from "../../lib/interaction/placement";
-import { createQueueDeckMotion } from "../../lib/composer/queueDeckMotion";
-import { diffQueueItems, resolveQueueDeck, type QueueItemExit } from "../../lib/composer/queueRows";
+import { Keyed } from "../../lib/keyed";
 import { isAbsoluteFsPath } from "../../lib/links";
 import { imageZoomLabel, videoPlayLabel } from "../../lib/media/lightboxGallery";
-import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
+import { glassSheen } from "../../lib/motion/glassSheen";
+import { createDelayedPending } from "../../lib/pending";
 import { createSenderModel } from "../../lib/threads/senderLookup";
-import { keyQueueAttachments, type ThreadQueue } from "../../lib/composer/threadQueue";
 import type { ThreadMessage } from "../../lib/timeline/timeline";
 import {
   THREAD_MESSAGE_VERBS,
   threadMessagePreview,
   threadSenderName,
 } from "../../lib/timeline/turns";
-import { BaseButton } from "../ui/BaseButton";
 import { AccountTag } from "../ui/AccountTag";
 import { ArmedButton, useArmAnnouncement } from "../ui/ArmedButton";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { FileChip } from "../ui/FileChip";
 import { HarnessIcon } from "../ui/HarnessIcon";
@@ -82,9 +57,7 @@ import { MenuPopover } from "../ui/MenuPopover";
 import rows from "../ui/MenuRows.module.css";
 import { ModelIcon } from "../ui/ModelIcon";
 import { Pill } from "../ui/Pill";
-import type { VirtualAnchor } from "../ui/Popover";
 import { ThreadLink } from "../ui/ThreadLink";
-import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
 import styles from "./QueueBar.module.css";
 
 const QueuedPrWake = lazy(() =>
@@ -98,17 +71,7 @@ export interface QueueBarProps {
   threads: readonly RenAgent[];
   connState: DaemonConnState;
   locked?: boolean;
-  queue: Pick<
-    ThreadQueue,
-    | "items"
-    | "animateIn"
-    | "intents"
-    | "isPending"
-    | "actionFor"
-    | "sendNow"
-    | "editItem"
-    | "withdraw"
-  >;
+  queue: QueueBarQueue;
   harnessCatalog?: readonly HarnessCatalogEntry[];
   alternateAccounts?: readonly RegisteredAlternateAccount[];
 }
@@ -191,457 +154,101 @@ function QueuedThreadMessage(props: {
   );
 }
 
-interface QueueRowMenuState {
-  id: string;
-  anchor: VirtualAnchor;
-  byKeyboard: boolean;
-}
-
-interface PendingCommit {
-  enteredIds: Set<string>;
-  exited: QueueItemExit<RenAgentQueueItem>[];
-  animateEnter: boolean;
-  fanOutFromDeck: boolean;
-  skip: boolean;
-}
-
 export function QueueBar(props: QueueBarProps) {
   const primaryHostId = useContext(PrimaryHostContext);
-  let zoneEl: HTMLDivElement | undefined;
-  let barEl: HTMLDivElement | undefined;
-  let listEl: HTMLDivElement | undefined;
-  let ghostLayerEl: HTMLDivElement | undefined;
-  let collapseBtnEl: HTMLButtonElement | undefined;
-  let deckHitEl: HTMLButtonElement | undefined;
-
-  const [brokenImages, setBrokenImages] = createSignal<Record<string, boolean>>({});
-  const [expanded, setExpanded] = createSignal(false);
-  const [lockedHeight, setLockedHeight] = createSignal<number | null>(null);
-  const [hasGhosts, setHasGhosts] = createSignal(false);
-  const locked = createMemo(() => Boolean(props.locked));
-  createComputed(() => {
-    if (locked()) setExpanded(false);
+  const ctrl = createQueueBarController({
+    client: () => props.client,
+    clientEpoch: () => props.clientEpoch,
+    threadId: () => props.threadId,
+    connState: () => props.connState,
+    locked: () => Boolean(props.locked),
+    queue: () => props.queue,
+    ghostClass: styles.ghost,
   });
 
-  const [listNode, setListNode] = createSignal<HTMLDivElement | undefined>(undefined);
-
-  const deckMotion = createQueueDeckMotion({
-    reducedMotion: prefersReducedMotion,
-    onGhostsChange: (count) => setHasGhosts(count > 0),
-    onRest: () => scrollFadeHandle?.refresh(),
-  });
-
-  createEffect(
-    on(
-      [() => props.client, () => props.clientEpoch, () => props.threadId, () => props.connState],
-      () => setBrokenImages({}),
-    ),
-  );
-
-  const isOffline = () => props.connState !== "connected";
-  const scope = createMemo(() => `${props.clientEpoch}:${props.threadId ?? ""}`);
-  const leadId = createMemo(() => props.queue.items()[0]?.id ?? null);
-  const deck = createMemo(() => resolveQueueDeck(props.queue.items(), expanded()));
-
-  const handOffQueueFocus = (targetId: string | null, actionKind: string | null) => {
-    const scope = zoneEl;
-    queueMicrotask(() => {
-      const active = document.activeElement;
-      const stillValid =
-        active instanceof HTMLElement &&
-        active !== document.body &&
-        active.isConnected &&
-        !active.closest("[inert]");
-      if (stillValid) return;
-      const targetCard = targetId
-        ? listEl?.querySelector<HTMLElement>(
-            `[data-flip-key="${CSS.escape(targetId)}"]:not([inert])`,
-          )
-        : null;
-      const matchingAction =
-        targetCard && actionKind
-          ? targetCard.querySelector<HTMLElement>(`[data-queue-action="${actionKind}"]`)
-          : null;
-      const firstRowControl = targetCard ? focusablesInScope(targetCard)[0] : null;
-      const firstAnyControl = listEl ? focusablesInScope(listEl)[0] : null;
-      focusFirstAvailable(
-        [matchingAction, firstRowControl, deckHitEl, firstAnyControl, findComposerInput(scope)],
-        { reveal: true },
-      );
-    });
-  };
-
-  let prevScope: string | symbol = Symbol();
-  let prevItems: readonly RenAgentQueueItem[] = [];
-  let hadVisibleItems = false;
-  let prevExpanded = false;
-  let pendingCommit: PendingCommit | null = null;
-  let scrollFadeHandle: ReturnType<typeof attachScrollFade> | undefined;
-  let pendingFocusAction: {
-    itemId: string;
-    actionKind: string | null;
-    prevIds: string[];
-  } | null = null;
-  let deferredMenuHandoff: { targetId: string | null; actionKind: string | null } | null = null;
-
-  const onPendingFocusMove = (e: FocusEvent) => {
-    if (!pendingFocusAction) return;
-    const next = e.target;
-    if (!(next instanceof Node)) return;
-    if (zoneEl?.contains(next) || rowMenuEl?.contains(next)) return;
-    pendingFocusAction = null;
-    document.removeEventListener("focusin", onPendingFocusMove, true);
-  };
-
-  const clearPendingFocusAction = () => {
-    pendingFocusAction = null;
-    document.removeEventListener("focusin", onPendingFocusMove, true);
-  };
-
-  const armFocusAction = (itemId: string, actionKind: string | null) => {
-    const active = document.activeElement;
-    if (!active || (!zoneEl?.contains(active) && !rowMenuEl?.contains(active))) return;
-    pendingFocusAction = {
-      itemId,
-      actionKind,
-      prevIds: props.queue.items().map((entry) => entry.id),
-    };
-    document.addEventListener("focusin", onPendingFocusMove, true);
-  };
-
-  createComputed(() => {
-    const currentScope = scope();
-    const nextItems = props.queue.items();
-    const nextExpanded = expanded();
-    const animateIn = props.queue.animateIn();
-
-    untrack(() => {
-      if (currentScope !== prevScope) {
-        prevScope = currentScope;
-        prevItems = nextItems;
-        hadVisibleItems = nextItems.length > 0;
-        prevExpanded = false;
-        clearPendingFocusAction();
-        deferredMenuHandoff = null;
-        props.queue.intents.clear();
-        deckMotion.reset();
-        setHasGhosts(false);
-        setLockedHeight(null);
-        if (nextExpanded) setExpanded(false);
-        pendingCommit = {
-          enteredIds: new Set(),
-          exited: [],
-          animateEnter: false,
-          fanOutFromDeck: false,
-          skip: true,
-        };
-        return;
-      }
-
-      const effectiveExpanded = nextItems.length > 1 && nextExpanded;
-      if (nextItems === prevItems && effectiveExpanded === prevExpanded) {
-        if (nextItems.length <= 1 && nextExpanded) setExpanded(false);
-        return;
-      }
-
-      const { enteredIds, exited } = diffQueueItems(prevItems, nextItems, props.queue.intents.map);
-      const activeEl =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      const exitedIds = new Set(exited.map((entry) => entry.id));
-      const activeCard = activeEl?.closest<HTMLElement>("[data-flip-key]") ?? null;
-      const activeCardId = activeCard?.dataset.flipKey ?? null;
-      const openRowMenu = rowMenu();
-      const menuForExited = Boolean(
-        openRowMenu && exitedIds.has(openRowMenu.id) && rowMenuEl?.contains(activeEl),
-      );
-      const pendingOwned = Boolean(
-        pendingFocusAction &&
-        exitedIds.has(pendingFocusAction.itemId) &&
-        (!activeEl ||
-          activeEl === document.body ||
-          !activeEl.isConnected ||
-          zoneEl?.contains(activeEl) ||
-          rowMenuEl?.contains(activeEl)),
-      );
-      const collapseOwned =
-        nextItems.length <= 1 &&
-        prevExpanded &&
-        Boolean(collapseBtnEl && activeEl === collapseBtnEl);
-      if (
-        (activeCardId && exitedIds.has(activeCardId)) ||
-        menuForExited ||
-        pendingOwned ||
-        collapseOwned
-      ) {
-        const saved = pendingOwned ? pendingFocusAction : null;
-        if (saved) clearPendingFocusAction();
-        const lostId =
-          menuForExited && openRowMenu ? openRowMenu.id : (saved?.itemId ?? activeCardId);
-        const prevIds = saved?.prevIds ?? prevItems.map((entry) => entry.id);
-        const targetId = lostId
-          ? pickNeighbor(prevIds, prevIds.indexOf(lostId))
-          : (nextItems[0]?.id ?? null);
-        const actionKind = menuForExited
-          ? "menu"
-          : (saved?.actionKind ??
-            activeEl?.closest<HTMLElement>("[data-queue-action]")?.dataset.queueAction ??
-            null);
-        if (rowMenuBlink.isBlinking() && rowMenu()?.id === lostId) {
-          deferredMenuHandoff = { targetId, actionKind };
-        } else {
-          handOffQueueFocus(targetId, actionKind);
-        }
-      }
-      const reduced = prefersReducedMotion();
-      const canAnimate = !reduced && (hadVisibleItems || animateIn);
-      const fanOutFromDeck = !prevExpanded && effectiveExpanded && prevItems.length > 1;
-      const captured = !reduced && deckMotion.capture(barEl, listEl, prevExpanded);
-      if (effectiveExpanded) {
-        if (!prevExpanded && zoneEl) {
-          const h = zoneEl.getBoundingClientRect().height || zoneEl.offsetHeight;
-          setLockedHeight(h > 0 ? h : null);
-        }
-      } else if (lockedHeight() !== null) {
-        setLockedHeight(null);
-      }
-      const willSpawnGhost =
-        captured && exited.some((entry) => deckMotion.hasCapturedCard(entry.id));
-
-      if (willSpawnGhost) setHasGhosts(true);
-      if (nextItems.length > 0) hadVisibleItems = true;
-      else if (animateIn) hadVisibleItems = false;
-
-      prevItems = nextItems;
-      prevExpanded = effectiveExpanded;
-      pendingCommit = {
-        enteredIds,
-        exited,
-        animateEnter: canAnimate,
-        fanOutFromDeck,
-        skip: reduced,
-      };
-      if (nextItems.length <= 1 && nextExpanded) {
-        setExpanded(false);
-      }
-    });
-  });
-
-  createEffect(
-    on(
-      [scope, () => props.queue.items(), expanded],
-      () => {
-        const commit = pendingCommit;
-        pendingCommit = null;
-        if (!commit || commit.skip) {
-          if (commit?.skip) deckMotion.reset();
-          if (deckMotion.ghostCount() === 0 && untrack(hasGhosts)) setHasGhosts(false);
-          return;
-        }
-        deckMotion.commit({
-          zoneEl: barEl,
-          listEl,
-          ghostLayerEl,
-          enteredIds: commit.enteredIds,
-          exited: commit.exited,
-          animateEnter: commit.animateEnter,
-          fanOutFromDeck: commit.fanOutFromDeck,
-          ghostClass: styles.ghost,
-        });
-        if (deckMotion.ghostCount() === 0 && untrack(hasGhosts)) setHasGhosts(false);
-        scrollFadeHandle?.refresh();
-      },
-      { defer: false },
-    ),
-  );
-
-  createEffect(() => {
-    const el = listNode();
-    if (!el || !deck().expanded) {
-      scrollFadeHandle = undefined;
-      return;
-    }
-    const fade = attachScrollFade(el, { size: SCROLL_FADE_SM });
-    scrollFadeHandle = fade;
-    onCleanup(() => {
-      fade.stop();
-      if (scrollFadeHandle === fade) scrollFadeHandle = undefined;
-    });
-  });
-
-  onCleanup(() => {
-    clearPendingFocusAction();
-    deferredMenuHandoff = null;
-    deckMotion.reset();
-    setLockedHeight(null);
-  });
-
-  const removal = createArmConfirm({
-    targetKey: () => props.threadId,
-    onConfirm: (messageId) => {
-      const actionKind = rowMenuEl?.contains(document.activeElement) ? "menu" : "remove";
-      armFocusAction(messageId, actionKind);
-      void props.queue
-        .withdraw(messageId)
-        .catch(() => {})
-        .finally(() => {
-          if (pendingFocusAction?.itemId === messageId) clearPendingFocusAction();
-        });
-    },
-  });
-
-  const expandDeck = (moveFocus: boolean) => {
-    if (!deck().collapsed || locked()) return;
-    if (moveFocus) ignoreHeldKey("Enter");
-    setExpanded(true);
-    if (moveFocus) queueMicrotask(() => collapseBtnEl?.focus());
-  };
-
-  const collapseDeck = (returnFocus: boolean) => {
-    if (!expanded()) return;
-    if (returnFocus) ignoreHeldKey("Enter");
-    setExpanded(false);
-    if (returnFocus) queueMicrotask(() => deckHitEl?.focus());
-  };
-
-  const onZoneKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || e.defaultPrevented || isImeKeyEvent(e) || !expanded()) return;
-    e.preventDefault();
-    e.stopPropagation();
-    collapseDeck(true);
-  };
-
-  const onCardClick = (e: MouseEvent, isInteractiveFront: boolean) => {
-    if (!isInteractiveFront) return;
-    const target = e.target as HTMLElement | null;
-    if (target?.closest("button, a, [data-zoomable='true']")) return;
-    expandDeck(false);
-  };
-
-  const mounted = createMemo(() => props.queue.items().length > 0 || hasGhosts());
-  const [rowMenu, setRowMenu] = createSignal<QueueRowMenuState | null>(null);
-  const rowMenuBlink = createMenuSelectionBlink();
-  let rowMenuEl: HTMLDivElement | undefined;
   useArmAnnouncement(
     () => {
-      const menu = rowMenu();
-      return Boolean(menu && removal.isArmed(menu.id));
+      const menu = ctrl.rowMenu();
+      return Boolean(menu && ctrl.removal.isArmed(menu.id));
     },
     () => "Confirm remove",
   );
-  const closeRowMenu = () => {
-    const deferred = deferredMenuHandoff;
-    deferredMenuHandoff = null;
-    rowMenuBlink.clear();
-    setRowMenu(null);
-    if (deferred) handOffQueueFocus(deferred.targetId, deferred.actionKind);
-  };
-  const rowMenuItem = createMemo<RenAgentQueueItem | null>((prev) => {
-    const id = rowMenu()?.id;
-    if (!id) return null;
-    const found = props.queue.items().find((entry) => entry.id === id);
-    if (found) return found;
-    return rowMenuBlink.isBlinking() && prev?.id === id ? prev : null;
-  }, null);
-  const rowMenuFocus = createMemo(() => (rowMenu()?.byKeyboard ? MENU_ITEM_FIRST : undefined));
-  const rowMenuMotion = createMemo<"none" | undefined>((prev) => {
-    const cur = rowMenu();
-    return cur ? (cur.byKeyboard ? "none" : undefined) : prev;
-  });
-  createEffect(() => {
-    if (rowMenu() && !rowMenuItem()) setRowMenu(null);
-  });
 
   return (
     <>
-      <Show when={mounted()}>
+      <Show when={ctrl.mounted()}>
         <div
           ref={(el) => {
-            zoneEl = el;
-            onCleanup(() => {
-              if (zoneEl === el) zoneEl = undefined;
-            });
+            ctrl.setZoneEl(el);
+            onCleanup(() => ctrl.setZoneEl(undefined));
           }}
           class={`${styles.zone} ${props.queue.items().length === 0 ? styles.zoneEmpty : ""}`}
           style={{
-            height: deck().expanded && lockedHeight() !== null ? `${lockedHeight()}px` : undefined,
+            height:
+              ctrl.deck().expanded && ctrl.lockedHeight() !== null
+                ? `${ctrl.lockedHeight()}px`
+                : undefined,
           }}
-          data-peek-count={deck().peekCount > 0 ? String(deck().peekCount) : undefined}
-          data-expanded={deck().expanded ? "true" : undefined}
-          data-locked={locked() ? "true" : undefined}
-          onKeyDown={onZoneKeyDown}
+          data-peek-count={ctrl.deck().peekCount > 0 ? String(ctrl.deck().peekCount) : undefined}
+          data-expanded={ctrl.deck().expanded ? "true" : undefined}
+          data-locked={ctrl.locked() ? "true" : undefined}
+          onKeyDown={ctrl.onZoneKeyDown}
         >
           <div
             ref={(el) => {
-              barEl = el;
-              onCleanup(() => {
-                if (barEl === el) barEl = undefined;
-              });
+              ctrl.setBarEl(el);
+              onCleanup(() => ctrl.setBarEl(undefined));
             }}
             class={styles.surface}
           >
             <div
               ref={(el) => {
-                ghostLayerEl = el;
-                onCleanup(() => {
-                  if (ghostLayerEl === el) ghostLayerEl = undefined;
-                });
+                ctrl.setGhostLayerEl(el);
+                onCleanup(() => ctrl.setGhostLayerEl(undefined));
               }}
               class={styles.ghostLayer}
               aria-hidden="true"
             />
-            <Show when={deck().expanded}>
+            <Show when={ctrl.deck().expanded}>
               <div class={styles.deckBar}>
                 <Button
                   ref={(el) => {
-                    collapseBtnEl = el;
+                    ctrl.setCollapseBtnEl(el);
                     glassSheen(el);
-                    onCleanup(() => {
-                      if (collapseBtnEl === el) collapseBtnEl = undefined;
-                    });
+                    onCleanup(() => ctrl.setCollapseBtnEl(undefined));
                   }}
                   size="sm"
                   variant="ghost"
                   class={styles.deckToggle}
                   aria-expanded="true"
-                  onClick={(e) => collapseDeck(isKeyboardActivation(e))}
+                  onClick={(e) => ctrl.collapseDeck(isKeyboardActivation(e))}
                 >
-                  {`Collapse stack (${deck().total})`}
+                  {`Collapse stack (${ctrl.deck().total})`}
                 </Button>
               </div>
             </Show>
             <div
-              ref={(el) => {
-                listEl = el;
-                setListNode(el);
-                const onScroll = () => deckMotion.cancelLive();
-                el.addEventListener("scroll", onScroll, { passive: true });
-                onCleanup(() => {
-                  el.removeEventListener("scroll", onScroll);
-                  if (listEl === el) listEl = undefined;
-                  setListNode((current) => (current === el ? undefined : current));
-                  deckMotion.cancelLive();
-                });
-              }}
-              class={`${styles.list} ${deck().expanded ? styles.listExpanded : ""}`}
+              ref={ctrl.bindListEl}
+              class={`${styles.list} ${ctrl.deck().expanded ? styles.listExpanded : ""}`}
             >
-              <Keyed each={deck().cards} by={(entry) => entry.item.id}>
+              <Keyed each={ctrl.deck().cards} by={(entry) => entry.item.id}>
                 {(entry) => {
                   const item = () => entry().item;
                   const depth = () => entry().depth;
                   const isPeek = () => entry().isPeek;
                   const isFront = () => entry().isFront;
-                  const isInteractiveFront = () => deck().collapsed && isFront();
+                  const isInteractiveFront = () => ctrl.deck().collapsed && isFront();
                   const displayText = () => stripMentionIdsForDisplay(item().text, props.threads);
+                  const rowAction = () => props.queue.actionFor(item().id);
                   const busy = () =>
-                    isOffline() ||
+                    ctrl.isOffline() ||
                     rowAction() !== null ||
                     isDispatching(item()) ||
                     props.queue.isPending(item().id);
                   const threadMessage = createMemo(() =>
                     queuedThreadMessage(item(), hostIdFromKey(props.threadId), primaryHostId()),
                   );
-                  const removeArmed = () => removal.isArmed(item().id);
-                  const rowAction = () => props.queue.actionFor(item().id);
+                  const removeArmed = () => ctrl.removal.isArmed(item().id);
                   const removePending = () => rowAction() === "remove";
                   const rowSlow = createDelayedPending(() => rowAction() !== null);
                   const prWake = createMemo(() => parseWakeMessageId(item().id) !== null);
@@ -662,18 +269,18 @@ export function QueueBar(props: QueueBarProps) {
                     });
                   });
                   const editable = () => !threadMessage() && !prWake() && canRoundTripEdit(item());
-                  const canSendNow = () => item().id === leadId() && !isDispatching(item());
+                  const canSendNow = () => item().id === ctrl.leadId() && !isDispatching(item());
                   const hasText = () => item().text.trim().length > 0;
                   const attachments = createMemo(() => keyQueueAttachments(item().attachments));
                   return (
                     <div
                       class={`${styles.card} ${isInteractiveFront() ? styles.cardInteractive : ""}`}
                       data-flip-key={item().id}
-                      data-front={deck().collapsed && isFront() ? "true" : undefined}
+                      data-front={ctrl.deck().collapsed && isFront() ? "true" : undefined}
                       data-peek={isPeek() ? String(depth()) : undefined}
                       aria-hidden={isPeek() ? "true" : undefined}
                       inert={isPeek()}
-                      onClick={(e) => onCardClick(e, isInteractiveFront())}
+                      onClick={(e) => ctrl.onCardClick(e, isInteractiveFront())}
                     >
                       <span class={styles.glass} aria-hidden="true" />
                       <span
@@ -681,20 +288,18 @@ export function QueueBar(props: QueueBarProps) {
                         class={styles.cardRim}
                         aria-hidden="true"
                       />
-                      <Show when={isInteractiveFront() && !locked()}>
+                      <Show when={isInteractiveFront() && !ctrl.locked()}>
                         <BaseButton
                           ref={(el) => {
-                            deckHitEl = el;
-                            onCleanup(() => {
-                              if (deckHitEl === el) deckHitEl = undefined;
-                            });
+                            ctrl.setDeckHitEl(el);
+                            onCleanup(() => ctrl.setDeckHitEl(undefined));
                           }}
                           class={styles.deckHit}
                           aria-expanded="false"
-                          aria-label={`Show all ${deck().total} queued messages`}
+                          aria-label={`Show all ${ctrl.deck().total} queued messages`}
                           onClick={(e) => {
                             e.stopPropagation();
-                            expandDeck(isKeyboardActivation(e));
+                            ctrl.expandDeck(isKeyboardActivation(e));
                           }}
                         />
                       </Show>
@@ -711,7 +316,7 @@ export function QueueBar(props: QueueBarProps) {
                         <div class={styles.content}>
                           <Show when={isInteractiveFront()}>
                             <Pill size="sm" tone="accent" aria-hidden="true">
-                              {deck().total}
+                              {ctrl.deck().total}
                             </Pill>
                           </Show>
                           <Show when={threadMessage()}>
@@ -773,7 +378,7 @@ export function QueueBar(props: QueueBarProps) {
                                     () =>
                                       meta().kind === "image" &&
                                       Boolean(meta().imageSrc) &&
-                                      !brokenImages()[brokenKey()],
+                                      !ctrl.brokenImages()[brokenKey()],
                                   );
                                   const showVideo = createMemo(
                                     () => meta().kind === "video" && Boolean(meta().videoSrc),
@@ -793,12 +398,7 @@ export function QueueBar(props: QueueBarProps) {
                                         alt={meta().label}
                                         data-zoomable="true"
                                         decoding="async"
-                                        onError={() =>
-                                          setBrokenImages((prev) => ({
-                                            ...prev,
-                                            [brokenKey()]: true,
-                                          }))
-                                        }
+                                        onError={() => ctrl.markBrokenImage(brokenKey())}
                                       />
                                     ) : undefined,
                                   );
@@ -908,17 +508,7 @@ export function QueueBar(props: QueueBarProps) {
                               }}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
-                                const target = item();
-                                armFocusAction(target.id, "send-now");
-                                void props.queue
-                                  .sendNow(target)
-                                  .catch(() => {})
-                                  .finally(() => {
-                                    if (pendingFocusAction?.itemId === target.id) {
-                                      clearPendingFocusAction();
-                                    }
-                                  });
+                                ctrl.sendNow(item(), isKeyboardActivation(e));
                               }}
                               aria-label="Send now"
                               data-tooltip="Send now"
@@ -927,7 +517,7 @@ export function QueueBar(props: QueueBarProps) {
                             </Button>
                           </Show>
                           <ArmedButton
-                            confirm={removal}
+                            confirm={ctrl.removal}
                             armKey={item().id}
                             data-queue-action="remove"
                             icon={<X size={14} strokeWidth={1.85} />}
@@ -949,7 +539,7 @@ export function QueueBar(props: QueueBarProps) {
                               disabled={busy()}
                               pending={rowSlow() && rowAction() !== "sendNow"}
                               aria-haspopup="menu"
-                              aria-expanded={rowMenu()?.id === item().id}
+                              aria-expanded={ctrl.rowMenu()?.id === item().id}
                               aria-label="Queued message actions"
                               data-tooltip="Message actions"
                               onKeyDown={(e) => {
@@ -957,30 +547,11 @@ export function QueueBar(props: QueueBarProps) {
                               }}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                const id = item().id;
-                                const trigger = e.currentTarget;
-                                const byKeyboard = isKeyboardActivation(e);
-                                if (byKeyboard) ignoreHeldKey("Enter");
-                                let lastRect = trigger.getBoundingClientRect();
-                                const next: QueueRowMenuState = {
-                                  id,
-                                  anchor: {
-                                    element: trigger,
-                                    rect: () => {
-                                      if (trigger.isConnected) {
-                                        lastRect = trigger.getBoundingClientRect();
-                                      }
-                                      return lastRect;
-                                    },
-                                  },
-                                  byKeyboard,
-                                };
-                                if (rowMenuBlink.isBlinking()) {
-                                  rowMenuBlink.clear();
-                                  setRowMenu(next);
-                                  return;
-                                }
-                                setRowMenu((cur) => (cur?.id === id ? null : next));
+                                ctrl.toggleRowMenu(
+                                  item().id,
+                                  e.currentTarget,
+                                  isKeyboardActivation(e),
+                                );
                               }}
                             >
                               <Ellipsis size={14} strokeWidth={1.85} />
@@ -994,28 +565,26 @@ export function QueueBar(props: QueueBarProps) {
               </Keyed>
             </div>
           </div>
-          <LinkPreview root={() => barEl} />
+          <LinkPreview root={ctrl.getBarEl} />
         </div>
       </Show>
       <MenuPopover
-        when={rowMenuItem()}
-        anchor={() => rowMenu()?.anchor}
+        when={ctrl.rowMenuItem()}
+        anchor={() => ctrl.rowMenu()?.anchor}
         place={placeMenu}
         portal
-        motion={rowMenuMotion()}
-        byKeyboard={Boolean(rowMenu()?.byKeyboard)}
-        initialFocus={rowMenuFocus()}
-        onClose={closeRowMenu}
+        motion={ctrl.rowMenuMotion()}
+        byKeyboard={Boolean(ctrl.rowMenu()?.byKeyboard)}
+        initialFocus={ctrl.rowMenuFocus()}
+        onClose={ctrl.closeRowMenu}
         class={styles.menu}
-        data-blinking={rowMenuBlink.isBlinking() ? "true" : undefined}
+        data-blinking={ctrl.rowMenuBlink.isBlinking() ? "true" : undefined}
         aria-label="Queued message actions"
-        listRef={(el) => {
-          rowMenuEl = el;
-        }}
+        listRef={ctrl.setRowMenuEl}
       >
         {(target) => {
           const confirming = () =>
-            removal.isArmed(target().id) || rowMenuBlink.blinkingKey() === "remove";
+            ctrl.removal.isArmed(target().id) || ctrl.rowMenuBlink.blinkingKey() === "remove";
           return (
             <>
               <BaseButton
@@ -1027,7 +596,7 @@ export function QueueBar(props: QueueBarProps) {
                 onClick={(e) => {
                   if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
                   const chosen = target();
-                  closeRowMenu();
+                  ctrl.closeRowMenu();
                   void props.queue.editItem(chosen);
                 }}
               >
@@ -1039,27 +608,15 @@ export function QueueBar(props: QueueBarProps) {
               <BaseButton
                 role="menuitem"
                 data-arm={target().id}
-                data-selected-blink={rowMenuBlink.blinkingKey() === "remove" ? "true" : undefined}
+                data-selected-blink={
+                  ctrl.rowMenuBlink.blinkingKey() === "remove" ? "true" : undefined
+                }
                 class={`${rows.row} ${confirming() ? rows.rowDanger : ""}`}
                 onKeyDown={(e) => {
                   blockRepeatedEnter(e);
                 }}
-                onClick={(e) => {
-                  if (rowMenuBlink.isBlinking()) return;
-                  const id = target().id;
-                  if (removal.isArmed(id)) {
-                    if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
-                    rowMenuBlink.trigger(
-                      "remove",
-                      () => removal.press(id),
-                      closeRowMenu,
-                      rowMenuEl,
-                    );
-                    return;
-                  }
-                  removal.press(id);
-                }}
-                onBlur={removal.blur}
+                onClick={(e) => ctrl.pressMenuRemove(target().id, e)}
+                onBlur={ctrl.removal.blur}
               >
                 <span class={rows.rowLeft}>
                   <X

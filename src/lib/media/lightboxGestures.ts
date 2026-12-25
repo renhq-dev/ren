@@ -15,14 +15,10 @@ import {
   TAP_SLOP_PX,
   targetSpringRect,
   transformSpringRect,
-  type createCarouselTrack,
-  type createLightboxFlight,
-  type createZoomSpring,
   type Gesture,
   type SwipeGrab,
   type ZoomSpringGlideOptions,
 } from "./lightboxFlip";
-import type { LightboxGallery, LightboxImage } from "./lightboxGallery";
 import {
   projectMomentum,
   SPRING_FLICK,
@@ -42,8 +38,8 @@ import {
   settleView,
   type PanState,
 } from "./zoom";
-import { clearFlightInlineStyles, resetSlideImg, type LightboxStage } from "./lightboxStage";
-import type { DismissCarry } from "./lightboxTransitions";
+import { clearFlightInlineStyles, resetSlideImg, type LightboxRuntime } from "./lightboxStage";
+import type { LightboxTransitions } from "./lightboxTransitions";
 
 type ActiveGesture =
   | { kind: "idle" }
@@ -103,44 +99,19 @@ function gestureKind(active: ActiveGesture): Gesture {
   return active.kind === "idle" ? "none" : active.kind;
 }
 
-interface LightboxGesturesDeps {
-  stage: LightboxStage;
-  flight: ReturnType<typeof createLightboxFlight>;
-  carousel: ReturnType<typeof createCarouselTrack>;
-  zoomSpring: ReturnType<typeof createZoomSpring>;
-  activeItems: () => readonly LightboxImage[];
-  activeIndex: () => number;
-  activeIsVideo: () => boolean;
-  closing: () => boolean;
-  view: () => PanState;
-  chromeHidden: () => boolean;
-  getPose: () => PanState;
-  setPoseValue: (next: PanState) => void;
-  setPose: (next: PanState) => void;
-  commitView: (next: PanState) => void;
+interface LightboxMotionHooks {
   stopMotion: () => PanState;
   glideTo: (target: PanState, glideOptions?: ZoomSpringGlideOptions) => void;
   settle: () => void;
-  restoreBackdrop: () => void;
-  revealPending: () => boolean;
-  canChangeSlide: () => boolean;
-  setShown: (
-    next: LightboxGallery | null | ((cur: LightboxGallery | null) => LightboxGallery | null),
-  ) => void;
-  setDragging: (value: boolean) => void;
-  setSwiping: (value: boolean) => void;
-  setChromeHidden: (value: boolean) => void;
-  setDismissCarry: (carry: DismissCarry | null) => void;
-  awaitActiveFile: () => void;
-  syncActiveConcealer: () => void;
-  finishFlightRest: () => void;
-  requestClose: () => void;
-  onIndexChange?: (index: number) => void;
-  onSlideReset?: () => void;
 }
 
-export function createLightboxGestures(deps: LightboxGesturesDeps) {
-  const { stage, flight, carousel, zoomSpring } = deps;
+export function createLightboxGestures(
+  runtime: LightboxRuntime,
+  motion: LightboxMotionHooks,
+  transitions: LightboxTransitions,
+  requestClose: () => void,
+) {
+  const { stage, flight, carousel, zoomSpring } = runtime;
   const pointers = new Map<number, { x: number; y: number }>();
   const velocityTracker = new VelocityTracker();
 
@@ -162,10 +133,10 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
     pressRevealed = true;
     lastTapTime = 0;
     webkitPinch = { active: false, scale: 1 };
-    deps.setDismissCarry(null);
+    transitions.setDismissCarry(null);
     stage.stageGeometry.release();
-    deps.setDragging(false);
-    deps.setSwiping(false);
+    runtime.setDragging(false);
+    runtime.setSwiping(false);
   };
 
   const clearForClose = () => {
@@ -178,8 +149,8 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
     commitable: boolean,
   ) => {
     const { vx } = velocityTracker.velocity(performance.now());
-    const items = untrack(deps.activeItems);
-    const idx = untrack(deps.activeIndex);
+    const items = untrack(runtime.activeItems);
+    const idx = untrack(runtime.activeIndex);
     const stride = carouselStride(stage.trackEl()?.clientWidth || window.innerWidth);
     const delta = commitable
       ? planCarouselSnap(ended.dragOffset, vx, stride, idx, items.length)
@@ -194,33 +165,33 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
       stage.pauseVideos(nextIndex);
       stage.restoreFocusFromSlide();
       const rebased = ended.dragOffset + delta * stride;
-      deps.setShown((cur) => (cur ? { ...cur, index: nextIndex } : null));
-      deps.awaitActiveFile();
-      deps.onIndexChange?.(nextIndex);
-      deps.onSlideReset?.();
-      deps.commitView(FIT_VIEW);
+      runtime.setShown((cur) => (cur ? { ...cur, index: nextIndex } : null));
+      transitions.awaitActiveFile();
+      runtime.onIndexChange?.(nextIndex);
+      runtime.onSlideReset?.();
+      runtime.commitView(FIT_VIEW);
       stage.stageGeometry.invalidate();
-      deps.syncActiveConcealer();
+      transitions.syncActiveConcealer();
       carousel.rebaseAndSettle(rebased, vx);
       return;
     }
     const boundedVx = carouselBoundaryVelocity(ended.rawDx, vx, idx, items.length, stride);
     carousel.animateTo(0, boundedVx);
-    if (!flight.isRunning()) deps.settle();
+    if (!flight.isRunning()) motion.settle();
   };
 
   const finishSwipe = (ended: Extract<ActiveGesture, { kind: "swipe" }>, dismissable: boolean) => {
     const { vx, vy } = velocityTracker.velocity(performance.now());
     if (dismissable && shouldDismissLightboxDrag(ended.dy, vy, stage.viewport().vh)) {
-      deps.setDismissCarry({
+      transitions.setDismissCarry({
         velocity: { vx, vy },
         caughtRect: ended.caughtRect,
         grabPose: ended.grab.pose,
       });
-      deps.requestClose();
+      requestClose();
       return;
     }
-    deps.setSwiping(false);
+    runtime.setSwiping(false);
     const target = stage.targetRect();
     const radius = stage.settledRadius();
     const backdropEl = stage.backdropEl();
@@ -228,10 +199,10 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
     if (prefersReducedMotion() || target.width <= 0 || target.height <= 0) {
       clearFlightInlineStyles(stage.activeImgEl());
       if (backdropEl) backdropEl.style.opacity = "";
-      deps.commitView(FIT_VIEW);
+      runtime.commitView(FIT_VIEW);
       return;
     }
-    const pose = deps.getPose();
+    const pose = runtime.pose.current;
     const fromRect = ended.caughtRect
       ? transformSpringRect(ended.caughtRect, ended.grab.pose, pose)
       : poseToSpringRect(pose, target, radius);
@@ -241,13 +212,13 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
       target,
       { vx, vy },
       scrimFrom,
-      deps.finishFlightRest,
+      transitions.finishFlightRest,
     );
   };
 
   const finishPan = (ended: Extract<ActiveGesture, { kind: "pan" }>) => {
     const v = stage.viewport();
-    const pose = deps.getPose();
+    const pose = runtime.pose.current;
     const rawVel = prefersReducedMotion()
       ? { vx: 0, vy: 0 }
       : velocityTracker.velocity(performance.now());
@@ -271,14 +242,14 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
         v.cw,
         v.ch,
       );
-      deps.glideTo({ scale: pose.scale, ...projected }, { vx, vy, preset: SPRING_FLICK });
+      motion.glideTo({ scale: pose.scale, ...projected }, { vx, vy, preset: SPRING_FLICK });
     } else if (plan.kind === "rebound") {
       const clamped = clampPan(panRaw.x, panRaw.y, pose.scale, v.vw, v.vh, v.cw, v.ch);
-      deps.glideTo({ scale: pose.scale, ...clamped });
+      motion.glideTo({ scale: pose.scale, ...clamped });
     } else if (plan.kind === "settle") {
-      deps.settle();
+      motion.settle();
     } else {
-      deps.commitView(pose);
+      runtime.commitView(pose);
     }
   };
 
@@ -289,10 +260,10 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
     velocityTracker.reset();
     activeGesture = { kind: "idle" };
     stage.stageGeometry.release();
-    deps.setDragging(false);
+    runtime.setDragging(false);
     if (ended.kind === "swipe") finishSwipe(ended, false);
     else if (ended.kind === "carousel") finishCarousel(ended, false);
-    else if (ended.kind === "pan" || ended.kind === "pinch") deps.settle();
+    else if (ended.kind === "pan" || ended.kind === "pinch") motion.settle();
   };
 
   const zoomAt = (
@@ -302,8 +273,8 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
     animate: boolean,
     from?: PanState,
   ) => {
-    const stopped = deps.stopMotion();
-    deps.restoreBackdrop();
+    const stopped = motion.stopMotion();
+    transitions.restoreBackdrop();
     const v = stage.viewport();
     const base = from ?? stopped;
     const current = base.scale < 1 ? settleView(base, v) : base;
@@ -320,20 +291,20 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
       v.cw,
       v.ch,
     );
-    if (animate) deps.glideTo(next);
-    else deps.commitView(next);
+    if (animate) motion.glideTo(next);
+    else runtime.commitView(next);
   };
 
   const zoomAtCenter = (factor: number, animate = true) => {
     const center = stage.stageCenter();
-    const from = zoomSpring.isRunning() ? untrack(deps.view) : undefined;
+    const from = zoomSpring.isRunning() ? untrack(runtime.view) : undefined;
     zoomAt(factor, center.x, center.y, animate, from);
   };
 
   const toggleDoubleTap = (clientX: number, clientY: number) => {
-    const current = deps.stopMotion();
-    deps.restoreBackdrop();
-    if (isZoomed(current)) deps.glideTo(FIT_VIEW);
+    const current = motion.stopMotion();
+    transitions.restoreBackdrop();
+    if (isZoomed(current)) motion.glideTo(FIT_VIEW);
     else zoomAt(DOUBLE_TAP_SCALE / Math.max(1, current.scale), clientX, clientY, true);
   };
 
@@ -349,7 +320,7 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
     if (!pair) return;
     const [a, b] = pair;
     stage.stageGeometry.capture();
-    const pose = deps.getPose();
+    const pose = runtime.pose.current;
     activeGesture = {
       kind: "pinch",
       startView: pose.scale < 1 ? settleView(pose, stage.viewport()) : pose,
@@ -359,7 +330,7 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
   };
 
   const onPointerDown = (e: PointerEvent) => {
-    if (untrack(deps.closing)) return;
+    if (untrack(runtime.closing)) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if ((e.target as HTMLElement | null)?.closest("button, video")) return;
     try {
@@ -368,24 +339,24 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
       void 0;
     }
     const caughtCarousel = carousel.isRunning() ? carousel.stop() : { offset: 0, velocity: 0 };
-    if (zoomSpring.isRunning()) deps.commitView(zoomSpring.stop());
+    if (zoomSpring.isRunning()) runtime.commitView(zoomSpring.stop());
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const videoSlide = deps.activeIsVideo();
+    const videoSlide = runtime.activeIsVideo();
     const revealed =
-      videoSlide || (!deps.revealPending() && (pointers.size === 1 || pressRevealed));
+      videoSlide || (!transitions.revealPending() && (pointers.size === 1 || pressRevealed));
     const rawNext = gestureOnPointerDown(pointers.size, gestureKind(activeGesture), revealed);
     const next = videoSlide && rawNext === "pinch" ? "ignore" : rawNext;
 
     if (next === "pinch") {
       if (activeGesture.kind === "swipe") {
-        deps.setSwiping(false);
-        deps.restoreBackdrop();
+        runtime.setSwiping(false);
+        transitions.restoreBackdrop();
       }
-      deps.stopMotion();
-      deps.restoreBackdrop();
+      motion.stopMotion();
+      transitions.restoreBackdrop();
       carousel.setOffset(0);
       startPinch();
-      deps.setDragging(true);
+      runtime.setDragging(true);
     } else if (next === "ignore") {
       carousel.setOffset(0);
       activeGesture = { kind: "ignore" };
@@ -394,18 +365,18 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
       stage.stageGeometry.capture();
       velocityTracker.reset();
       velocityTracker.add(e.clientX, e.clientY, performance.now());
-      const pose = deps.getPose();
+      const pose = runtime.pose.current;
       if (
-        deps.canChangeSlide() &&
+        transitions.canChangeSlide() &&
         !isZoomed(pose) &&
-        untrack(deps.activeItems).length > 1 &&
+        untrack(runtime.activeItems).length > 1 &&
         Math.abs(caughtCarousel.offset) >= 1
       ) {
         const stride = carouselStride(stage.trackEl()?.clientWidth || window.innerWidth);
         const startOffset = invertCarouselOffset(
           caughtCarousel.offset,
-          untrack(deps.activeIndex),
-          untrack(deps.activeItems).length,
+          untrack(runtime.activeIndex),
+          untrack(runtime.activeItems).length,
           stride,
         );
         activeGesture = {
@@ -416,7 +387,7 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
           dragOffset: caughtCarousel.offset,
         };
         clearTapTimer();
-        deps.setDragging(true);
+        runtime.setDragging(true);
       } else {
         activeGesture = {
           kind: "pending",
@@ -426,9 +397,9 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
           moved: false,
           downOnImage: !videoSlide && revealed && stage.isPointInsideImage(e.clientX, e.clientY),
           pressRevealed: revealed,
-          canChangeSlide: deps.canChangeSlide(),
+          canChangeSlide: transitions.canChangeSlide(),
         };
-        if (isZoomed(pose)) deps.setDragging(true);
+        if (isZoomed(pose)) runtime.setDragging(true);
       }
     }
   };
@@ -441,7 +412,7 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
       stage.viewport().vh,
       swipe.baseScrim,
     );
-    deps.setPose(dragged.pose);
+    runtime.setPose(dragged.pose);
     const backdropEl = stage.backdropEl();
     if (backdropEl) backdropEl.style.opacity = dragged.scrim.toFixed(3);
   };
@@ -455,7 +426,7 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
       if (!pair) return;
       const [a, b] = pair;
       const mid = stage.toStageOffset((a.x + b.x) / 2, (a.y + b.y) / 2);
-      deps.setPose(
+      runtime.setPose(
         pinchZoomElastic(
           activeGesture.startView,
           activeGesture.startMid.x,
@@ -482,7 +453,7 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
     if (activeGesture.kind === "pan") {
       activeGesture.rawX = activeGesture.startPose.x + (e.clientX - activeGesture.startX);
       activeGesture.rawY = activeGesture.startPose.y + (e.clientY - activeGesture.startY);
-      deps.setPose({
+      runtime.setPose({
         scale: activeGesture.startPose.scale,
         ...elasticPan(
           activeGesture.rawX,
@@ -499,8 +470,8 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
       activeGesture.rawDx = activeGesture.startOffset + (e.clientX - activeGesture.startX);
       activeGesture.dragOffset = carouselOffset(
         activeGesture.rawDx,
-        untrack(deps.activeIndex),
-        untrack(deps.activeItems).length,
+        untrack(runtime.activeIndex),
+        untrack(runtime.activeItems).length,
         stride,
       );
       carousel.setOffset(activeGesture.dragOffset);
@@ -523,10 +494,10 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
       dy,
       zoomed,
       revealed: activeGesture.pressRevealed || activeGesture.canChangeSlide,
-      hasMultiple: untrack(deps.activeItems).length > 1,
+      hasMultiple: untrack(runtime.activeItems).length > 1,
     });
     if (!activeGesture.pressRevealed && next !== "carousel") return;
-    if (deps.activeIsVideo() && next !== "carousel") return;
+    if (runtime.activeIsVideo() && next !== "carousel") return;
 
     if (next === "pan") {
       const rawX = activeGesture.startPose.x + dx;
@@ -539,7 +510,7 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
         rawX,
         rawY,
       };
-      deps.setPose({
+      runtime.setPose({
         scale: activeGesture.startPose.scale,
         ...elasticPan(rawX, rawY, activeGesture.startPose.scale, stage.viewport()),
       });
@@ -548,12 +519,12 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
 
     if (next === "carousel") {
       clearTapTimer();
-      deps.setDragging(true);
+      runtime.setDragging(true);
       const stride = carouselStride(stage.trackEl()?.clientWidth || window.innerWidth);
       const dragOffset = carouselOffset(
         dx,
-        untrack(deps.activeIndex),
-        untrack(deps.activeItems).length,
+        untrack(runtime.activeIndex),
+        untrack(runtime.activeItems).length,
         stride,
       );
       activeGesture = {
@@ -583,7 +554,7 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
           el.style.opacity = "";
         }
         const caughtPose = { scale: caught.pose.scale, x: caught.pose.x, y: caught.pose.y };
-        deps.setPoseValue(caughtPose);
+        runtime.pose.current = caughtPose;
         baseScrim = caught.scrim;
         caughtRect = caught.rect;
         grabPose = caughtPose;
@@ -608,16 +579,16 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
         caughtRect,
       };
       activeGesture = swipe;
-      deps.setSwiping(true);
-      deps.setDragging(true);
+      runtime.setSwiping(true);
+      runtime.setDragging(true);
       applySwipeDrag(swipe);
     }
   };
 
   const handleTap = (e: PointerEvent, downOnImage: boolean) => {
-    if (!downOnImage && !isZoomed(deps.getPose())) {
+    if (!downOnImage && !isZoomed(runtime.pose.current)) {
       clearTapTimer();
-      deps.requestClose();
+      requestClose();
       return;
     }
     const now = performance.now();
@@ -631,7 +602,7 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
     clearTimeout(tapTimer);
     tapTimer = setTimeout(() => {
       tapTimer = undefined;
-      const hide = !untrack(deps.chromeHidden);
+      const hide = !untrack(runtime.chromeHidden);
       const overlayEl = stage.overlayEl();
       if (
         hide &&
@@ -639,9 +610,9 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
         overlayEl?.contains(document.activeElement)
       )
         overlayEl.focus({ preventScroll: true });
-      deps.setChromeHidden(hide);
+      runtime.setChromeHidden(hide);
     }, DOUBLE_TAP_MS);
-    if (!flight.isRunning()) deps.settle();
+    if (!flight.isRunning()) motion.settle();
   };
 
   const releasePointer = (e: PointerEvent, cancelled: boolean) => {
@@ -649,20 +620,21 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
     pointers.delete(e.pointerId);
 
     if (pointers.size >= 2) {
-      if (activeGesture.kind === "pinch" && !deps.revealPending() && pressRevealed) startPinch();
+      if (activeGesture.kind === "pinch" && !transitions.revealPending() && pressRevealed)
+        startPinch();
       return;
     }
     if (pointers.size === 1) {
       if (activeGesture.kind !== "pinch") return;
-      const pose = deps.getPose();
+      const pose = runtime.pose.current;
       const v = stage.viewport();
       if (!isSettled(pose, v)) {
-        deps.settle();
+        motion.settle();
         activeGesture = { kind: "ignore" };
-        deps.setDragging(false);
+        runtime.setDragging(false);
         return;
       }
-      deps.commitView(pose);
+      runtime.commitView(pose);
       const [rest] = Array.from(pointers.values());
       velocityTracker.reset();
       velocityTracker.add(rest.x, rest.y, performance.now());
@@ -682,28 +654,28 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
     const ended = activeGesture;
     activeGesture = { kind: "idle" };
     stage.stageGeometry.release();
-    deps.setDragging(false);
+    runtime.setDragging(false);
     if (ended.kind === "swipe") finishSwipe(ended, !cancelled);
     else if (ended.kind === "carousel") finishCarousel(ended, !cancelled);
     else if (ended.kind === "pan") finishPan(ended);
     else if (ended.kind === "pending" && !ended.moved && !cancelled)
       handleTap(e, ended.downOnImage);
-    else if (!flight.isRunning()) deps.settle();
+    else if (!flight.isRunning()) motion.settle();
   };
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
-    if (untrack(deps.closing) || pointers.size > 0 || deps.activeIsVideo()) return;
-    const intent = lightboxWheel(e, isZoomed(deps.getPose()), !deps.revealPending());
+    if (untrack(runtime.closing) || pointers.size > 0 || runtime.activeIsVideo()) return;
+    const intent = lightboxWheel(e, isZoomed(runtime.pose.current), !transitions.revealPending());
     if (intent.kind === "none") return;
     if (intent.kind === "pinch") {
       if (!webkitPinch.active) zoomAt(intent.factor, e.clientX, e.clientY, false);
     } else if (intent.kind === "step") {
       zoomAt(intent.factor, e.clientX, e.clientY, true);
     } else {
-      const current = deps.stopMotion();
-      deps.restoreBackdrop();
-      deps.commitView(
+      const current = motion.stopMotion();
+      transitions.restoreBackdrop();
+      runtime.commitView(
         settleView(
           { ...current, x: current.x + intent.dx, y: current.y + intent.dy },
           stage.viewport(),
@@ -714,15 +686,20 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
 
   const onWebkitGestureStart = (e: Event) => {
     e.preventDefault();
-    if (pointers.size > 0 || deps.revealPending() || deps.activeIsVideo()) return;
+    if (pointers.size > 0 || transitions.revealPending() || runtime.activeIsVideo()) return;
     webkitPinch = { active: true, scale: 1 };
-    deps.stopMotion();
-    deps.restoreBackdrop();
+    motion.stopMotion();
+    transitions.restoreBackdrop();
   };
 
   const onWebkitGestureChange = (e: Event) => {
     e.preventDefault();
-    if (!webkitPinch.active || pointers.size > 0 || untrack(deps.closing) || deps.activeIsVideo())
+    if (
+      !webkitPinch.active ||
+      pointers.size > 0 ||
+      untrack(runtime.closing) ||
+      runtime.activeIsVideo()
+    )
       return;
     const g = e as WebKitGestureEvent;
     if (!(g.scale > 0)) return;

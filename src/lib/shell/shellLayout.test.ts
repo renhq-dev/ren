@@ -10,6 +10,8 @@ vi.mock("../platform/viewport", async (importOriginal) => ({
 }));
 
 const { createShellLayout } = await import("./shellLayout");
+const { INITIAL_BAR_POPOVER, reduceBarPopover } = await import("./barPopover");
+const { reduceMobileDrawerPhase } = await import("./mobileDrawer");
 const { bindOverlay } = await import("../interaction/overlay");
 const { isPaneGliding, livePaneWidth, PANE_GLIDE_MS, stopChromeGlide, stopPaneGlide } =
   await import("./paneGlide");
@@ -753,5 +755,38 @@ describe("createShellLayout", () => {
     expect(layout.rightSidebarSlot()).toBe(false);
     setHasThread(true);
     expect(layout.rightSidebarSlot()).toBe(true);
+  });
+
+  it("enforces BarPopoverState and MobileDrawerPhase reducer transitions", () => {
+    const opened = reduceBarPopover(INITIAL_BAR_POPOVER, {
+      type: "open",
+      name: "rightSidebar",
+      motion: "none",
+      byKeyboard: true,
+      returnFocus: null,
+    });
+    expect(reduceBarPopover(opened, { type: "close", name: "title" })).toBe(opened);
+    const closed = reduceBarPopover(opened, { type: "close", name: "rightSidebar" });
+    expect(closed).toEqual({
+      kind: "closed",
+      motion: "none",
+      lastByKeyboard: true,
+      lastReturnFocus: null,
+    });
+
+    const openDrawer = reduceMobileDrawerPhase(
+      { kind: "closed", motion: undefined },
+      { type: "open", motion: "none" },
+    );
+    expect(reduceMobileDrawerPhase(openDrawer, { type: "settle" })).toBe(openDrawer);
+    const closingDrawer = reduceMobileDrawerPhase(openDrawer, {
+      type: "close-animated",
+      motion: undefined,
+    });
+    expect(closingDrawer).toEqual({ kind: "closing", motion: undefined });
+    expect(reduceMobileDrawerPhase(closingDrawer, { type: "settle" })).toEqual({
+      kind: "closed",
+      motion: undefined,
+    });
   });
 });

@@ -1,4 +1,9 @@
-import { DRAG_HYSTERESIS_PX, rubberband } from "../motion/gestures";
+import {
+  DRAG_HYSTERESIS_PX,
+  invertRubberband,
+  rubberband,
+  rubberbandSlope,
+} from "../motion/gestures";
 import { clampUnit } from "../math";
 import {
   createSpringSlot,
@@ -50,7 +55,6 @@ const DISMISS_DRAG_RATIO = 0.22;
 const DISMISS_REVERSE_VELOCITY_PX_S = 250;
 
 const SWIPE_FULL_RATIO = 0.5;
-const RUBBERBAND_CONSTANT = 0.55;
 const CAROUSEL_SNAP_RATIO = 0.35;
 const CAROUSEL_SNAP_MAX_PX = 220;
 const CAROUSEL_RUBBERBAND_MAX_PX = 220;
@@ -267,10 +271,7 @@ export function invertCarouselOffset(
   const inLeftBound = (count <= 1 || index <= 0) && displayedOffset > 0;
   const inRightBound = (count <= 1 || index >= count - 1) && displayedOffset < 0;
   if (!inLeftBound && !inRightBound) return displayedOffset;
-  const dim = carouselRubberbandDimension(stride);
-  const absY = Math.min(Math.abs(displayedOffset), dim * 0.99);
-  const raw = (absY * dim) / (RUBBERBAND_CONSTANT * (dim - absY));
-  return Math.sign(displayedOffset) * raw;
+  return invertRubberband(displayedOffset, carouselRubberbandDimension(stride));
 }
 
 export function carouselBoundaryVelocity(
@@ -283,10 +284,7 @@ export function carouselBoundaryVelocity(
   const pushingLeftBound = index <= 0 && rawDx > 0 && vxPxPerSec > 0;
   const pushingRightBound = index >= count - 1 && rawDx < 0 && vxPxPerSec < 0;
   if (!pushingLeftBound && !pushingRightBound) return vxPxPerSec;
-  const dim = carouselRubberbandDimension(stride);
-  const denom = dim + RUBBERBAND_CONSTANT * Math.abs(rawDx);
-  const slope = (RUBBERBAND_CONSTANT * dim * dim) / (denom * denom);
-  return vxPxPerSec * slope;
+  return vxPxPerSec * rubberbandSlope(rawDx, carouselRubberbandDimension(stride));
 }
 
 export function planCarouselSnap(

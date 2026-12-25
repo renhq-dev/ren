@@ -1,61 +1,60 @@
 import { batch, createMemo, Show, type Accessor } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
-import type { ApiKeyStore } from "../lib/usage/apiKeyStore";
-import type { AppOverlayStore } from "../lib/shell/appOverlays";
-import { createAnimationFrames } from "../lib/platform/clock";
-import type { AppUpdatesStore } from "../lib/platform/appUpdates";
-import type { CurrentReleaseNotes } from "../lib/platform/changelog";
 import type { BootPhase } from "../lib/boot";
-import type { HarnessSubagentStore } from "../lib/threads/harnessSubagents";
+import type { SkillCache } from "../lib/composer/skills";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
-import { fileReadHostId, type FileOrigin } from "../lib/media/filePreview";
-import type { HostScope } from "../lib/harnesses/hostScope";
 import type { LocationGitStore } from "../lib/git/locationGitStore";
-import { buildNewThreadCatalog } from "../lib/locations/locationCatalog";
-import type { createNewThreadStore } from "../lib/threads/newThreadStore";
-import type { AppDaemonStore } from "../lib/shell/appDaemon";
-import { buildQuickSwitcherItems, type QuickSwitcherItem } from "../lib/shell/quickSwitcher";
+import type { HostScope } from "../lib/harnesses/hostScope";
 import {
   focusablesInScope,
   focusFirstAvailable,
   queryComposerInput,
 } from "../lib/interaction/focusHandoff";
+import { buildNewThreadCatalog } from "../lib/locations/locationCatalog";
+import { fileReadHostId, type FileOrigin } from "../lib/media/filePreview";
+import type { AppUpdatesStore } from "../lib/platform/appUpdates";
+import type { CurrentReleaseNotes } from "../lib/platform/changelog";
+import { createAnimationFrames } from "../lib/platform/clock";
 import type {
   createHarnessCatalogSync,
   SettingsController,
 } from "../lib/settings/settingsController";
+import type { AppDaemonStore } from "../lib/shell/appDaemon";
+import type { AppOverlayStore } from "../lib/shell/appOverlays";
+import { buildQuickSwitcherItems, type QuickSwitcherItem } from "../lib/shell/quickSwitcher";
 import type { ShellLayout } from "../lib/shell/shellLayout";
 import type { createSidebarStore } from "../lib/sidebar/sidebarStore";
-import type { SkillCache } from "../lib/composer/skills";
+import type { HarnessSubagentStore } from "../lib/threads/harnessSubagents";
+import type { createNewThreadStore } from "../lib/threads/newThreadStore";
 import type { createThreadAttention } from "../lib/threads/threadAttention";
+import type { ThreadDialogs } from "../lib/threads/threadDialogs";
 import type { ThreadNavigation } from "../lib/threads/threadNavigation";
 import type { ThreadLookup, ThreadPeek } from "../lib/threads/threadPeek";
+import type { ApiKeyStore } from "../lib/usage/apiKeyStore";
 import type { createUsageStore } from "../lib/usage/usageStore";
-import type { ThreadDialogs } from "../lib/threads/threadDialogs";
-import { QuickSwitcher } from "./sidebar/QuickSwitcher";
-import { SettingsDialog } from "./settings/SettingsDialog";
 import { GitDialog } from "./git/GitDialog";
-import { NameDialogHost } from "./ui/NameDialog";
-import { ArchiveWarningDialogHost } from "./thread/ArchiveWarningDialog";
+import { SettingsDialog } from "./settings/SettingsDialog";
+import { QuickSwitcher } from "./sidebar/QuickSwitcher";
 import { TerminalDialog } from "./terminals/TerminalDialog";
+import { ArchiveWarningDialogHost } from "./thread/ArchiveWarningDialog";
 import { ThreadPeekDialog, type ThreadPeekSummary } from "./thread/ThreadPeekDialog";
 import { FilePreviewDialog } from "./timeline/FilePreviewDialog";
 import { VisualDialog } from "./timeline/VisualDialog";
 import { ContextMenuHost } from "./ui/ContextMenu";
 import { ImageLightbox } from "./ui/ImageLightbox";
+import { NameDialogHost } from "./ui/NameDialog";
 import { SplashScreen } from "./ui/SplashScreen";
 import { TooltipHost } from "./ui/TooltipHost";
 import { WhatsNewDialog } from "./whatsNew/WhatsNewDialog";
 
 type ThreadAttention = ReturnType<typeof createThreadAttention>;
-type DaemonStore = AppDaemonStore;
 type NewThreadStore = ReturnType<typeof createNewThreadStore>;
 type HarnessCatalogSync = ReturnType<typeof createHarnessCatalogSync>;
 type UsageStore = ReturnType<typeof createUsageStore>;
 
-interface AppOverlaysProps {
-  daemon: DaemonStore;
+interface AppOverlaysShell {
+  daemon: AppDaemonStore;
   sidebar: Pick<ReturnType<typeof createSidebarStore>, "expandFolder">;
   layout: ShellLayout;
   navigation: ThreadNavigation;
@@ -64,6 +63,10 @@ interface AppOverlaysProps {
   threadDialogs: ThreadDialogs;
   settings: SettingsController;
   attention: ThreadAttention;
+  overlays: AppOverlayStore;
+}
+
+interface AppOverlaysThreads {
   peek: ThreadPeek;
   peekScope: HostScope;
   threadLookup: ThreadLookup;
@@ -73,99 +76,117 @@ interface AppOverlaysProps {
   usage: UsageStore;
   apiKeys: Record<ApiKeyHarness, ApiKeyStore>;
   skillCache: SkillCache;
+  readyThread: Accessor<RenAgent | null>;
+  selectedThread: Accessor<RenAgent | null>;
+  summarizeThread: (thread: RenAgent) => ThreadPeekSummary;
+  onOpenPeekedThread: (id: string) => void;
+}
+
+interface AppOverlaysUpdates {
   appUpdates: AppUpdatesStore;
   whatsNew: CurrentReleaseNotes | null;
   onCheckForUpdates: () => void;
   onShowUpdateInSidebar: () => void;
   onWhatsNewViewed: () => void;
   getWhatsNewReturnFocus: () => HTMLElement | null;
-  readyThread: Accessor<RenAgent | null>;
-  selectedThread: Accessor<RenAgent | null>;
-  overlays: AppOverlayStore;
-  bootPhase: Accessor<BootPhase>;
+}
+
+interface AppOverlaysBoot {
+  phase: Accessor<BootPhase>;
   splashError: Accessor<{ title: string | null; command: string | null; hint: string | null }>;
-  summarizeThread: (thread: RenAgent) => ThreadPeekSummary;
-  onOpenPeekedThread: (id: string) => void;
+}
+
+interface AppOverlaysProps {
+  shell: AppOverlaysShell;
+  threads: AppOverlaysThreads;
+  updates: AppOverlaysUpdates;
+  boot: AppOverlaysBoot;
   onDialogClick: (e: MouseEvent) => void;
 }
 
 export function AppOverlays(props: AppOverlaysProps) {
   const frames = createAnimationFrames();
   const lightboxImage = createMemo(() => {
-    const gallery = props.overlays.lightboxGallery();
+    const gallery = props.shell.overlays.lightboxGallery();
     return gallery ? (gallery.items[gallery.index] ?? null) : null;
   });
   const fileClient = (target: { origin: FileOrigin } | null | undefined) => {
     if (!target) return null;
     const hostId = fileReadHostId(target.origin);
-    return hostId ? props.daemon.getClientForHost(hostId) : props.daemon.getClient();
+    return hostId ? props.shell.daemon.getClientForHost(hostId) : props.shell.daemon.getClient();
   };
   const lightboxReadFile = createMemo(() => {
     const file = lightboxImage()?.file;
-    if (!fileReadHostId(file?.origin) && props.daemon.connState() !== "connected") return null;
+    if (!fileReadHostId(file?.origin) && props.shell.daemon.connState() !== "connected") {
+      return null;
+    }
     return fileClient(file)?.readFile ?? null;
   });
-  const filePreviewClient = createMemo(() => fileClient(props.overlays.filePreview()));
+  const filePreviewClient = createMemo(() => fileClient(props.shell.overlays.filePreview()));
   const filePreviewReadFile = createMemo(() => filePreviewClient()?.readFile ?? null);
   const filePreviewListDirectory = createMemo(() => filePreviewClient()?.listDirectory ?? null);
   const filePreviewConnected = createMemo(
     () =>
-      props.daemon.connState() === "connected" &&
-      (!fileReadHostId(props.overlays.filePreview()?.origin) || filePreviewClient() !== null),
+      props.shell.daemon.connState() === "connected" &&
+      (!fileReadHostId(props.shell.overlays.filePreview()?.origin) || filePreviewClient() !== null),
   );
-  const primaryConnected = createMemo(() => props.daemon.connState() === "connected");
-  const selectedCwd = createMemo(() => props.selectedThread()?.cwd ?? null);
-  const reconnecting = createMemo(() => props.daemon.connState() === "reconnecting");
+  const primaryConnected = createMemo(() => props.shell.daemon.connState() === "connected");
+  const selectedCwd = createMemo(() => props.threads.selectedThread()?.cwd ?? null);
+  const reconnecting = createMemo(() => props.shell.daemon.connState() === "reconnecting");
   const quickSwitcherItems = createMemo(() => {
-    if (!props.overlays.quickSwitcherOpen()) return [];
+    if (!props.shell.overlays.quickSwitcherOpen()) return [];
+    const daemon = props.shell.daemon;
     return buildQuickSwitcherItems({
-      sections: props.navigation.sidebarSections(),
-      threadFolders: props.newThread.effectiveSidebarState().agentFolders,
-      catalog: props.newThread.primaryCatalog(),
-      remoteCatalogs: props.daemon.hostPool.multiHost()
-        ? props.daemon.hostPool.connectedChannels().map((channel) => ({
+      sections: props.shell.navigation.sidebarSections(),
+      threadFolders: props.shell.newThread.effectiveSidebarState().agentFolders,
+      catalog: props.shell.newThread.primaryCatalog(),
+      remoteCatalogs: daemon.hostPool.multiHost()
+        ? daemon.hostPool.connectedChannels().map((channel) => ({
             serverId: channel.hostId,
-            hostLabel: props.daemon.hostPool.hostLabelFor(channel.hostId),
+            hostLabel: daemon.hostPool.hostLabelFor(channel.hostId),
             catalog: buildNewThreadCatalog(
               channel.projects(),
-              props.daemon.locations().filter((w) => hostIdFromKey(w.id) === channel.hostId),
-              props.daemon.threads().filter((a) => hostIdFromKey(a.id) === channel.hostId),
+              daemon.locations().filter((w) => hostIdFromKey(w.id) === channel.hostId),
+              daemon.threads().filter((a) => hostIdFromKey(a.id) === channel.hostId),
               channel.hostId,
             ),
           }))
         : undefined,
-      hostLabelFor: props.daemon.hostPool.multiHost()
+      hostLabelFor: daemon.hostPool.multiHost()
         ? (key) => {
             const hostId = hostIdFromKey(key);
-            return hostId ? props.daemon.hostPool.hostLabelFor(hostId) : null;
+            return hostId ? daemon.hostPool.hostLabelFor(hostId) : null;
           }
         : undefined,
-      harnessSubagentsFor: props.harnessSubagents.forThread,
-      terminals: props.threadDialogs.terminals.list().map((terminal) => ({
+      harnessSubagentsFor: props.threads.harnessSubagents.forThread,
+      terminals: props.shell.threadDialogs.terminals.list().map((terminal) => ({
         terminal,
-        location: props.threadDialogs.terminals.summarizeLocation(terminal),
+        location: props.shell.threadDialogs.terminals.summarizeLocation(terminal),
       })),
-      hasRightSidebarContent: Boolean(props.readyThread()) || props.locationGit.draft() !== null,
-      hasGit: props.locationGit.hasGit(),
-      hasThread: Boolean(props.readyThread()),
-      canFocusComposer: queryComposerInput(props.layout.main()) !== null,
+      hasRightSidebarContent:
+        Boolean(props.threads.readyThread()) || props.shell.locationGit.draft() !== null,
+      hasGit: props.shell.locationGit.hasGit(),
+      hasThread: Boolean(props.threads.readyThread()),
+      canFocusComposer: queryComposerInput(props.shell.layout.main()) !== null,
     });
   });
+
   const focusThreadsPane = () => {
-    if (props.layout.isMobile() && !props.layout.mobileLeftSidebarOpen()) {
-      props.layout.toggleLeftSidebar("shortcut");
-    } else if (!props.layout.isMobile() && !props.layout.leftSidebarOpen()) {
-      props.layout.openLeftSidebar("shortcut");
+    const layout = props.shell.layout;
+    if (layout.isMobile() && !layout.mobileLeftSidebarOpen()) {
+      layout.toggleLeftSidebar("shortcut");
+    } else if (!layout.isMobile() && !layout.leftSidebarOpen()) {
+      layout.openLeftSidebar("shortcut");
     }
     frames.schedule(() => {
-      const aside = props.layout.aside();
+      const aside = layout.aside();
       if (!aside) return;
       const current = aside.querySelector<HTMLElement>('[aria-current="page"]');
       focusFirstAvailable([current, ...focusablesInScope(aside)], { reveal: true });
     });
   };
   const focusTimelinePane = () => {
-    const layout = props.layout;
+    const layout = props.shell.layout;
     layout.closeMobileLeftSidebar({ restoreFocus: false, byKeyboard: true });
     layout.runWhenMainInteractive(() => {
       const main = layout.main();
@@ -174,8 +195,8 @@ export function AppOverlays(props: AppOverlaysProps) {
     });
   };
   const focusComposerPane = () => {
-    const layout = props.layout;
-    const newThread = props.newThread;
+    const layout = props.shell.layout;
+    const newThread = props.shell.newThread;
     layout.closeMobileLeftSidebar({ restoreFocus: false, byKeyboard: true });
     layout.runWhenMainInteractive(() => {
       if (newThread.newThreadOpen()) newThread.focusComposer();
@@ -185,11 +206,12 @@ export function AppOverlays(props: AppOverlaysProps) {
     });
   };
   const focusDetailsPane = () => {
-    props.layout.closeMobileLeftSidebar({ restoreFocus: false, byKeyboard: true });
-    props.layout.openRightSidebar("shortcut");
-    if (props.layout.rightSidebarDockable()) {
+    const layout = props.shell.layout;
+    layout.closeMobileLeftSidebar({ restoreFocus: false, byKeyboard: true });
+    layout.openRightSidebar("shortcut");
+    if (layout.rightSidebarDockable()) {
       frames.schedule(() => {
-        const right = props.layout.rightAside();
+        const right = layout.rightAside();
         if (!right) return;
         focusFirstAvailable(focusablesInScope(right), { reveal: true });
       });
@@ -197,62 +219,66 @@ export function AppOverlays(props: AppOverlaysProps) {
   };
   const runSwitcherItem = (item: QuickSwitcherItem, byKeyboard = false) => {
     if (item.kind === "thread") {
-      props.navigation.selectThread(item.threadId, true);
+      props.shell.navigation.selectThread(item.threadId, true);
     } else if (item.kind === "harnessSubagent") {
-      props.peek.peekHarness(item.parentThreadId, item.subagentId, byKeyboard, null);
+      props.threads.peek.peekHarness(item.parentThreadId, item.subagentId, byKeyboard, null);
     } else if (item.kind === "folder") {
-      props.sidebar.expandFolder(item.folderId);
-      props.layout.revealFolder(item.folderId, { focus: true });
-    } else if (item.kind === "project") props.navigation.openLocation(item.location);
+      props.shell.sidebar.expandFolder(item.folderId);
+      props.shell.layout.revealFolder(item.folderId, { focus: true });
+    } else if (item.kind === "project") props.shell.navigation.openLocation(item.location);
     else if (item.kind === "terminal")
-      props.threadDialogs.openTerminal(item.terminalId, null, byKeyboard);
+      props.shell.threadDialogs.openTerminal(item.terminalId, null, byKeyboard);
     else if (item.action === "openTerminals")
-      props.threadDialogs.openTerminal(null, null, byKeyboard);
-    else if (item.action === "newThread") props.navigation.openNewThread();
+      props.shell.threadDialogs.openTerminal(null, null, byKeyboard);
+    else if (item.action === "newThread") props.shell.navigation.openNewThread();
     else if (item.action === "focusThreads") focusThreadsPane();
     else if (item.action === "focusTimeline") focusTimelinePane();
     else if (item.action === "focusComposer") focusComposerPane();
     else if (item.action === "focusDetails") focusDetailsPane();
-    else if (item.action === "toggleLeftSidebar") props.layout.toggleLeftSidebar();
-    else if (item.action === "toggleRightSidebar") props.layout.toggleRightSidebar();
+    else if (item.action === "toggleLeftSidebar") props.shell.layout.toggleLeftSidebar();
+    else if (item.action === "toggleRightSidebar") props.shell.layout.toggleRightSidebar();
     else if (item.action === "openGitChanges")
-      props.locationGit.openGit("changes", null, byKeyboard);
+      props.shell.locationGit.openGit("changes", null, byKeyboard);
     else if (item.action === "openSchedules")
-      props.settings.openSettings("schedules", null, undefined, byKeyboard);
+      props.shell.settings.openSettings("schedules", null, undefined, byKeyboard);
     else if (item.action === "openShortcuts")
-      props.settings.openSettings("shortcuts", null, undefined, byKeyboard);
-    else if (item.action === "checkForUpdates") props.onCheckForUpdates();
+      props.shell.settings.openSettings("shortcuts", null, undefined, byKeyboard);
+    else if (item.action === "checkForUpdates") props.updates.onCheckForUpdates();
     else if (item.action === "openSettings")
-      props.settings.openSettings(null, null, undefined, byKeyboard);
+      props.shell.settings.openSettings(null, null, undefined, byKeyboard);
     else {
-      const nextId = props.navigation.nextAttentionThreadId();
-      if (nextId) props.navigation.selectThread(nextId, true);
+      const nextId = props.shell.navigation.nextAttentionThreadId();
+      if (nextId) props.shell.navigation.selectThread(nextId, true);
     }
   };
-  const gitBranch = createMemo(() => props.locationGit.location()?.branch ?? null);
-  const aheadCount = createMemo(() => props.locationGit.location()?.aheadCount ?? 0);
-  const behindCount = createMemo(() => props.locationGit.location()?.behindCount ?? 0);
+
+  const gitBranch = createMemo(() => props.shell.locationGit.location()?.branch ?? null);
+  const aheadCount = createMemo(() => props.shell.locationGit.location()?.aheadCount ?? 0);
+  const behindCount = createMemo(() => props.shell.locationGit.location()?.behindCount ?? 0);
   const historyBinding = {
     get client() {
-      return props.daemon.getClient();
+      return props.shell.daemon.getClient();
     },
-    onResume: (thread: Parameters<DaemonStore["resumeThread"]>[0]) =>
-      props.daemon.resumeThread(thread),
-    onRestore: (worktree: Parameters<DaemonStore["restoreWorktree"]>[0]) =>
-      props.daemon.restoreWorktree(worktree),
-    onImport: (session: Parameters<DaemonStore["importSession"]>[0]) =>
-      props.daemon.importSession(session),
-    onOpenThread: (id: string) => props.navigation.selectThread(id, true),
+    onResume: (thread: Parameters<AppDaemonStore["resumeThread"]>[0]) =>
+      props.shell.daemon.resumeThread(thread),
+    onRestore: (worktree: Parameters<AppDaemonStore["restoreWorktree"]>[0]) =>
+      props.shell.daemon.restoreWorktree(worktree),
+    onImport: (session: Parameters<AppDaemonStore["importSession"]>[0]) =>
+      props.shell.daemon.importSession(session),
+    onOpenThread: (id: string) => props.shell.navigation.selectThread(id, true),
     onOpenWorktree: (worktree: { id: string }) =>
-      props.navigation.openLocation({ kind: "workspace", workspaceId: worktree.id }),
+      props.shell.navigation.openLocation({ kind: "workspace", workspaceId: worktree.id }),
     get hostLabel() {
-      return props.daemon.hostPool.multiHost() ? props.daemon.hostPool.hostLabelFor(null) : null;
+      return props.shell.daemon.hostPool.multiHost()
+        ? props.shell.daemon.hostPool.hostLabelFor(null)
+        : null;
     },
   };
-  const daemon = createMemo(() => props.daemon);
-  const attention = createMemo(() => props.attention);
-  const harnessCatalog = createMemo(() => props.harnessCatalog);
-  const usage = createMemo(() => props.usage);
+
+  const daemon = createMemo(() => props.shell.daemon);
+  const attention = createMemo(() => props.shell.attention);
+  const harnessCatalog = createMemo(() => props.threads.harnessCatalog);
+  const usage = createMemo(() => props.threads.usage);
   const respondToPeekPermission = async (
     id: string,
     requestId: string,
@@ -263,7 +289,7 @@ export function AppOverlays(props: AppOverlaysProps) {
     attention().markThreadRead(id);
     await client.respondToPermission(id, requestId, response);
   };
-  const restorePeekThread = async (thread: Parameters<DaemonStore["resumeThread"]>[0]) => {
+  const restorePeekThread = async (thread: Parameters<AppDaemonStore["resumeThread"]>[0]) => {
     await daemon().resumeThread(thread);
   };
   const refreshAccounts = async () => {
@@ -277,158 +303,162 @@ export function AppOverlays(props: AppOverlaysProps) {
       <TooltipHost />
       <ImageLightbox
         image={lightboxImage()}
-        items={props.overlays.lightboxGallery()?.items}
-        index={props.overlays.lightboxGallery()?.index}
+        items={props.shell.overlays.lightboxGallery()?.items}
+        index={props.shell.overlays.lightboxGallery()?.index}
         readFile={lightboxReadFile()}
-        onIndexChange={props.overlays.showLightboxImage}
-        onClose={props.overlays.closeLightbox}
+        onIndexChange={props.shell.overlays.showLightboxImage}
+        onClose={props.shell.overlays.closeLightbox}
       />
       <FilePreviewDialog
-        target={props.overlays.filePreview()}
-        isMobile={props.layout.isMobile()}
-        byKeyboard={props.overlays.filePreviewByKeyboard()}
+        target={props.shell.overlays.filePreview()}
+        isMobile={props.shell.layout.isMobile()}
+        byKeyboard={props.shell.overlays.filePreviewByKeyboard()}
         readFile={filePreviewReadFile()}
         listDirectory={filePreviewListDirectory()}
         connected={filePreviewConnected()}
-        getReturnFocusEl={props.overlays.filePreviewReturnFocus}
-        onOpenLightbox={props.overlays.openLightbox}
-        onClose={props.overlays.closeFilePreview}
+        getReturnFocusEl={props.shell.overlays.filePreviewReturnFocus}
+        onOpenLightbox={props.shell.overlays.openLightbox}
+        onClose={props.shell.overlays.closeFilePreview}
       />
       <VisualDialog
-        target={props.overlays.visualDialog()}
-        isMobile={props.layout.isMobile()}
-        onClose={props.overlays.closeVisualDialog}
+        target={props.shell.overlays.visualDialog()}
+        isMobile={props.shell.layout.isMobile()}
+        onClose={props.shell.overlays.closeVisualDialog}
       />
       <WhatsNewDialog
-        open={props.overlays.whatsNewOpen()}
-        notes={props.whatsNew}
-        isMobile={props.layout.isMobile()}
-        getReturnFocusEl={props.getWhatsNewReturnFocus}
+        open={props.shell.overlays.whatsNewOpen()}
+        notes={props.updates.whatsNew}
+        isMobile={props.shell.layout.isMobile()}
+        getReturnFocusEl={props.updates.getWhatsNewReturnFocus}
         onClick={props.onDialogClick}
-        onClose={props.overlays.closeWhatsNew}
+        onClose={props.shell.overlays.closeWhatsNew}
       />
       <QuickSwitcher
-        open={props.overlays.quickSwitcherOpen()}
-        isMobile={props.layout.isMobile()}
+        open={props.shell.overlays.quickSwitcherOpen()}
+        isMobile={props.shell.layout.isMobile()}
         items={quickSwitcherItems()}
-        currentThreadId={props.navigation.routeThreadId()}
+        currentThreadId={props.shell.navigation.routeThreadId()}
         history={historyBinding}
         onClose={(promoted) => {
-          props.overlays.setQuickSwitcherOpen(false);
-          if (promoted && props.newThread.newThreadOpen()) props.newThread.focusComposer();
+          props.shell.overlays.setQuickSwitcherOpen(false);
+          if (promoted && props.shell.newThread.newThreadOpen()) {
+            props.shell.newThread.focusComposer();
+          }
         }}
         onSelect={runSwitcherItem}
         onPeekThread={(threadId, byKeyboard, returnFocusEl) =>
-          props.peek.peek(threadId, byKeyboard, returnFocusEl)
+          props.threads.peek.peek(threadId, byKeyboard, returnFocusEl)
         }
       />
       <GitDialog
-        view={props.locationGit.changesView()}
-        diff={props.locationGit.locationDiff}
-        history={props.locationGit.gitHistory}
+        view={props.shell.locationGit.changesView()}
+        diff={props.shell.locationGit.locationDiff}
+        history={props.shell.locationGit.gitHistory}
         branch={gitBranch()}
         ahead={aheadCount()}
         behind={behindCount()}
-        isMobile={props.layout.isMobile()}
-        motion={props.locationGit.changesMotion()}
-        getReturnFocusEl={props.locationGit.changesReturnFocus}
-        onViewChange={props.locationGit.setChangesView}
-        onClose={props.locationGit.closeChanges}
+        isMobile={props.shell.layout.isMobile()}
+        motion={props.shell.locationGit.changesMotion()}
+        getReturnFocusEl={props.shell.locationGit.changesReturnFocus}
+        onViewChange={props.shell.locationGit.setChangesView}
+        onClose={props.shell.locationGit.closeChanges}
       />
       <TerminalDialog
-        store={props.threadDialogs.terminals}
-        isMobile={props.layout.isMobile()}
-        motion={props.threadDialogs.terminalMotion()}
-        signInSession={props.threadDialogs.pendingSignIn()}
-        onRetrySignIn={props.threadDialogs.retrySignIn}
-        getReturnFocusEl={props.threadDialogs.terminalReturnFocus}
-        onClose={props.threadDialogs.closeTerminal}
+        store={props.shell.threadDialogs.terminals}
+        isMobile={props.shell.layout.isMobile()}
+        motion={props.shell.threadDialogs.terminalMotion()}
+        signInSession={props.shell.threadDialogs.pendingSignIn()}
+        onRetrySignIn={props.shell.threadDialogs.retrySignIn}
+        getReturnFocusEl={props.shell.threadDialogs.terminalReturnFocus}
+        onClose={props.shell.threadDialogs.closeTerminal}
       />
       <ThreadPeekDialog
-        peek={props.peek}
-        lookup={props.threadLookup}
-        scope={props.peekScope}
-        connState={props.daemon.connState()}
-        threads={props.daemon.threads()}
-        skillCache={props.skillCache}
-        isMobile={props.layout.isMobile()}
-        summarize={props.summarizeThread}
+        peek={props.threads.peek}
+        lookup={props.threads.threadLookup}
+        scope={props.threads.peekScope}
+        connState={props.shell.daemon.connState()}
+        threads={props.shell.daemon.threads()}
+        skillCache={props.threads.skillCache}
+        isMobile={props.shell.layout.isMobile()}
+        summarize={props.threads.summarizeThread}
         harness={{
           resolve: (parentThreadId, subagentId) =>
-            props.harnessSubagents.forThread(parentThreadId).find((s) => s.id === subagentId) ??
-            null,
-          clientFor: (parentThreadId) => props.daemon.getClientForThread(parentThreadId),
+            props.threads.harnessSubagents
+              .forThread(parentThreadId)
+              .find((s) => s.id === subagentId) ?? null,
+          clientFor: (parentThreadId) => props.shell.daemon.getClientForThread(parentThreadId),
           cwdFor: (parentThreadId) =>
-            props.daemon.threads().find((t) => t.id === parentThreadId)?.cwd ??
-            props.archivedThreads?.().find((t) => t.id === parentThreadId)?.cwd ??
+            props.shell.daemon.threads().find((t) => t.id === parentThreadId)?.cwd ??
+            props.threads.archivedThreads?.().find((t) => t.id === parentThreadId)?.cwd ??
             selectedCwd(),
-          subscriptionFor: (parentThreadId) => props.harnessSubagents.subscription(parentThreadId),
-          onTimeline: props.harnessSubagents.onTimeline,
-          onRecover: props.harnessSubagents.recover,
+          subscriptionFor: (parentThreadId) =>
+            props.threads.harnessSubagents.subscription(parentThreadId),
+          onTimeline: props.threads.harnessSubagents.onTimeline,
+          onRecover: props.threads.harnessSubagents.recover,
         }}
-        canOpen={props.navigation.isSelectable}
-        onOpen={props.onOpenPeekedThread}
+        canOpen={props.shell.navigation.isSelectable}
+        onOpen={props.threads.onOpenPeekedThread}
         onTurnStatusChange={(id, status) => {
-          if (!props.newThread.pendingThreadIds().has(id))
-            props.daemon.patchThreadStatus(id, status);
+          if (!props.shell.newThread.pendingThreadIds().has(id))
+            props.shell.daemon.patchThreadStatus(id, status);
         }}
         onRespond={respondToPeekPermission}
         onRestore={restorePeekThread}
         onClick={props.onDialogClick}
       />
       <SettingsDialog
-        open={props.settings.open()}
-        isMobile={props.layout.isMobile()}
-        motion={props.settings.motion()}
-        tab={props.settings.tab()}
-        onTabChange={props.settings.setTab}
-        onClose={props.settings.close}
-        getReturnFocusEl={props.settings.returnFocus}
-        restoreFocus={props.settings.restoreFocus()}
-        onBeforeClose={props.settings.guard}
-        onRequestDialogClose={props.settings.completeDiscard}
-        harnessCatalog={props.settings.harnessCatalog()}
-        primaryHarnessCatalog={props.harnessCatalog.catalog()}
-        alternateAccounts={props.settings.alternateAccounts()}
-        usageReports={props.usage.reports()}
-        apiKeys={props.apiKeys}
-        hosts={props.settings.hosts}
-        hostScope={props.settings.hostScope()}
-        primaryClient={props.settings.primaryClient()}
+        open={props.shell.settings.open()}
+        isMobile={props.shell.layout.isMobile()}
+        motion={props.shell.settings.motion()}
+        tab={props.shell.settings.tab()}
+        onTabChange={props.shell.settings.setTab}
+        onClose={props.shell.settings.close}
+        getReturnFocusEl={props.shell.settings.returnFocus}
+        restoreFocus={props.shell.settings.restoreFocus()}
+        onBeforeClose={props.shell.settings.guard}
+        onRequestDialogClose={props.shell.settings.completeDiscard}
+        harnessCatalog={props.shell.settings.harnessCatalog()}
+        primaryHarnessCatalog={props.threads.harnessCatalog.catalog()}
+        alternateAccounts={props.shell.settings.alternateAccounts()}
+        usageReports={props.threads.usage.reports()}
+        apiKeys={props.threads.apiKeys}
+        hosts={props.shell.settings.hosts}
+        hostScope={props.shell.settings.hostScope()}
+        primaryClient={props.shell.settings.primaryClient()}
         primaryConnected={primaryConnected()}
         onSignInAccount={(request) => {
-          const scopeHost = props.settings.hostScope();
+          const scopeHost = props.shell.settings.hostScope();
           const targetHostId = scopeHost?.isRemote ? scopeHost.value : null;
           batch(() => {
-            props.settings.close();
-            props.threadDialogs.startSignIn(request, targetHostId);
+            props.shell.settings.close();
+            props.shell.threadDialogs.startSignIn(request, targetHostId);
           });
         }}
         onAccountsChanged={refreshAccounts}
-        entryPage={props.settings.entryPage()}
-        onEntryPageShown={props.settings.clearEntryPage}
-        projectDefaults={props.settings.projectDefaults}
-        client={props.settings.client()}
-        connected={props.settings.connected()}
-        onRegisterCloseGuard={props.settings.registerCloseGuard}
-        appUpdates={props.appUpdates}
-        onShowUpdateInSidebar={props.onShowUpdateInSidebar}
-        onWhatsNewViewed={props.onWhatsNewViewed}
+        entryPage={props.shell.settings.entryPage()}
+        onEntryPageShown={props.shell.settings.clearEntryPage}
+        projectDefaults={props.shell.settings.projectDefaults}
+        client={props.shell.settings.client()}
+        connected={props.shell.settings.connected()}
+        onRegisterCloseGuard={props.shell.settings.registerCloseGuard}
+        appUpdates={props.updates.appUpdates}
+        onShowUpdateInSidebar={props.updates.onShowUpdateInSidebar}
+        onWhatsNewViewed={props.updates.onWhatsNewViewed}
         onClick={props.onDialogClick}
-        schedulesForHost={props.settings.schedulesForHost}
-        profiles={props.settings.profiles}
+        schedulesForHost={props.shell.settings.schedulesForHost}
+        profiles={props.shell.settings.profiles}
       />
-      <NameDialogHost sheet={props.layout.isMobile()} />
-      <ArchiveWarningDialogHost sheet={props.layout.isMobile()} />
-      <Show when={props.overlays.splashMounted()}>
+      <NameDialogHost sheet={props.shell.layout.isMobile()} />
+      <ArchiveWarningDialogHost sheet={props.shell.layout.isMobile()} />
+      <Show when={props.shell.overlays.splashMounted()}>
         <SplashScreen
-          phase={props.bootPhase()}
-          error={props.splashError().title}
-          command={props.splashError().command}
-          hint={props.splashError().hint}
+          phase={props.boot.phase()}
+          error={props.boot.splashError().title}
+          command={props.boot.splashError().command}
+          hint={props.boot.splashError().hint}
           retrying={reconnecting()}
-          onRetry={() => void props.daemon.connect()}
-          onExited={props.overlays.removeSplash}
+          onRetry={() => void props.shell.daemon.connect()}
+          onExited={props.shell.overlays.removeSplash}
         />
       </Show>
     </>

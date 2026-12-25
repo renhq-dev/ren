@@ -4,12 +4,15 @@ import {
   isRectVisible,
   poseTransform,
   sourceFitOf,
+  type createCarouselTrack,
+  type createLightboxFlight,
+  type createZoomSpring,
   type Rect,
   type Size,
   type SourceFrame,
 } from "./lightboxFlip";
-import { isLightboxVideo, type LightboxImage } from "./lightboxGallery";
-import { FIT_VIEW, type Viewport } from "./zoom";
+import { isLightboxVideo, type LightboxGallery, type LightboxImage } from "./lightboxGallery";
+import { FIT_VIEW, type PanState, type Viewport } from "./zoom";
 
 export interface StageGeometry {
   center: { x: number; y: number };
@@ -87,7 +90,7 @@ interface LightboxStageDeps {
   activeItem: () => LightboxImage | null;
 }
 
-export type LightboxStage = ReturnType<typeof createLightboxStage>;
+type LightboxStage = ReturnType<typeof createLightboxStage>;
 
 export function createLightboxStage(deps: LightboxStageDeps) {
   let overlayEl: HTMLDivElement | undefined;
@@ -279,4 +282,34 @@ export function createLightboxStage(deps: LightboxStageDeps) {
     bindSlideImg,
     bindSlideVideo,
   };
+}
+
+export interface LightboxRuntime {
+  stage: LightboxStage;
+  flight: ReturnType<typeof createLightboxFlight>;
+  carousel: ReturnType<typeof createCarouselTrack>;
+  zoomSpring: ReturnType<typeof createZoomSpring>;
+  activeItems: () => readonly LightboxImage[];
+  activeIndex: () => number;
+  activeItem: () => LightboxImage | null;
+  activeIsVideo: () => boolean;
+  closing: () => boolean;
+  swiping: () => boolean;
+  awaitingFile: () => boolean;
+  view: () => PanState;
+  chromeHidden: () => boolean;
+  pose: { current: PanState };
+  setPose: (next: PanState) => void;
+  commitView: (next: PanState) => void;
+  setShown: (
+    next: LightboxGallery | null | ((cur: LightboxGallery | null) => LightboxGallery | null),
+  ) => void;
+  setClosing: (value: boolean) => void;
+  setDragging: (value: boolean) => void;
+  setSwiping: (value: boolean) => void;
+  setChromeHidden: (value: boolean) => void;
+  setAwaitingFile: (value: boolean) => void;
+  setHoldsPage: (value: boolean) => void;
+  onIndexChange?: (index: number) => void;
+  onSlideReset?: () => void;
 }

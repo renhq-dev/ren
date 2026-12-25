@@ -2,7 +2,11 @@ import { createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DaemonConnState } from "../daemon/daemon";
 import type { SchedulesClient, StoredSchedule } from "./schedules";
-import { createSchedulesStore } from "./schedulesStore";
+import {
+  createSchedulesStore,
+  reduceScheduleMutation,
+  reduceSchedulesLoad,
+} from "./schedulesStore";
 
 const START = Date.parse("2026-12-15T10:00:00.000Z");
 const stored = (id: string, over: Partial<StoredSchedule> = {}): StoredSchedule => ({
@@ -365,5 +369,31 @@ describe("createSchedulesStore", () => {
     await settle();
     expect(api.scheduleList).toHaveBeenCalledTimes(2);
     expect(store.nowMs()).toBe(START + 20_000);
+  });
+
+  it("rejects concurrent schedule mutations and guards invalid load transitions", () => {
+    const idleLoad = { kind: "idle" as const };
+    expect(reduceSchedulesLoad(idleLoad, { type: "cancel" })).toBe(idleLoad);
+    expect(reduceSchedulesLoad(idleLoad, { type: "clear-error" })).toBe(idleLoad);
+    const failedLoad = reduceSchedulesLoad(idleLoad, { type: "fail", message: "boom" });
+    expect(reduceSchedulesLoad(failedLoad, { type: "cancel" })).toBe(failedLoad);
+    expect(reduceSchedulesLoad(failedLoad, { type: "clear-error" })).toEqual({ kind: "idle" });
+
+    const idleMutation = { kind: "idle" as const, error: null };
+    const saving = reduceScheduleMutation(idleMutation, { type: "start-save" });
+    expect(saving).toEqual({ kind: "saving" });
+    expect(reduceScheduleMutation(saving, { type: "start-act", id: "a", action: "pause" })).toBe(
+      saving,
+    );
+    expect(reduceScheduleMutation(saving, { type: "start-run", id: "a" })).toBe(saving);
+    expect(reduceScheduleMutation(saving, { type: "start-load-runs", id: "a" })).toBe(saving);
+    const failed = reduceScheduleMutation(saving, {
+      type: "fail",
+      error: { id: "a", title: "A", message: "nope" },
+    });
+    expect(reduceScheduleMutation(failed, { type: "clear-error" })).toEqual({
+      kind: "idle",
+      error: null,
+    });
   });
 });

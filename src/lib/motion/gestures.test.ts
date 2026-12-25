@@ -6,10 +6,12 @@ import {
   bindMobileDrawerDrag,
   classifyAxisDrag,
   DRAWER_OVERSHOOT_LIMIT_PX,
+  invertRubberband,
   NOTICE_OVERSHOOT_LIMIT_PX,
   parseTranslate,
   releaseCompletes,
   rubberband,
+  rubberbandSlope,
   SCROLL_TOP_COOLDOWN_MS,
   SHEET_OVERSHOOT_LIMIT_PX,
   visibleExtent,
@@ -109,6 +111,10 @@ describe("gestures", () => {
       Math.abs(rubberband(-100_000, SHEET_OVERSHOOT_LIMIT_PX)) < SHEET_OVERSHOOT_LIMIT_PX,
       rubberband(100_000, DRAWER_OVERSHOOT_LIMIT_PX) < DRAWER_OVERSHOOT_LIMIT_PX,
     ]).toEqual([0, true, true]);
+    expect(invertRubberband(rubberband(140, 220), 220)).toBeCloseTo(140, 5);
+    expect(invertRubberband(rubberband(-95, 220), 220)).toBeCloseTo(-95, 5);
+    expect(rubberbandSlope(0, 220)).toBeCloseTo(0.55, 6);
+    expect(rubberbandSlope(220, 220)).toBeLessThan(0.55);
     expect([visibleExtent(420, 100, 300), visibleExtent(90, 130, 360)]).toEqual([320, 1]);
     expect([releaseCompletes(160, 400, 0), releaseCompletes(14, 400, 3000)]).toEqual([true, false]);
     expect([

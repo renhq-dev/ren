@@ -1,46 +1,24 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  Match,
-  on,
-  onCleanup,
-  onMount,
-  Show,
-  Switch,
-  untrack,
-} from "solid-js";
+import { createMemo, Match, Show, Switch } from "solid-js";
 import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
-import { createArmConfirm } from "../../lib/interaction/confirm";
-import { focusFirstAvailable, pickNeighbor } from "../../lib/interaction/focusHandoff";
-import { reportActionFailure } from "../../lib/actionFailure";
-import { errorText } from "../../lib/errorText";
 import { PRIMARY_HOST_LABEL } from "../../lib/daemon/hostOptions";
 import { hostDisplayLabel } from "../../lib/daemon/hostRef";
 import {
-  buildHostFacts,
   describeHostError,
   describeHostStatus,
   describeVersionDrift,
-  hasPendingRetryCountdown,
-  normalizeHostConnection,
-  validateHostConnection,
 } from "../../lib/daemon/hostsAdmin";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { Keyed } from "../../lib/keyed";
-import { createDelayedPending } from "../../lib/pending";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
-import { createAnimationFrames, createInterval } from "../../lib/platform/clock";
 import type { NativeShell } from "../../lib/platform/platform";
-import { getRemoteAccessStore } from "../../lib/platform/remoteAccessStore";
+import type { RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
+import type { HostsSettingsData } from "../../lib/settings/settingsData";
 import {
-  createDirtyGuard,
-  useCloseGuard,
-  type RegisterCloseGuard,
-  type SettingsCloseGuard,
-} from "../../lib/settings/settingsDirtyGuard";
-import { daemonFacts } from "../../lib/settings/systemAdmin";
-import { getSystemStore } from "../../lib/settings/systemStore";
+  createAddHostController,
+  createEditHostController,
+  createHostsSettingsController,
+} from "../../lib/settings/hostsSettingsController";
+import { ArmedButton } from "../ui/ArmedButton";
 import { Button } from "../ui/Button";
 import { DialogFooter } from "../ui/DialogFooter";
 import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
@@ -48,9 +26,10 @@ import formControls from "../ui/FormControls.module.css";
 import { HostGlyph } from "../ui/HostGlyph";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
+import { SplitRow } from "../ui/SplitRow";
+import split from "../ui/SplitRow.module.css";
 import { ErrorBanner, InlineEmpty, InlineLoading } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
-import { ArmedButton } from "../ui/ArmedButton";
 import { HostDiagnosticsView } from "./HostDiagnosticsView";
 import { HostSystemActions } from "./HostSystemActions";
 import { PrimaryHostCard } from "./PrimaryHostCard";
@@ -59,9 +38,6 @@ import type { HostsEntryPage } from "./SettingsDialog";
 import { FactList, HeaderAddButton, HostBanner, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import { glideSplitRows } from "./settingsGlide";
-import { SplitRow } from "../ui/SplitRow";
-import split from "../ui/SplitRow.module.css";
-import type { HostsSettingsData } from "../../lib/settings/settingsData";
 import styles from "./HostsSettings.module.css";
 
 export type { HostsSettingsData };
@@ -79,13 +55,6 @@ interface HostsSettingsProps {
   onRequestDialogClose: () => void;
 }
 
-type HostsPage =
-  | { kind: "list" }
-  | { kind: "add" }
-  | { kind: "edit"; registrationId: string }
-  | { kind: "diagnostics"; text: string }
-  | { kind: "remote-access" };
-
 function AddHostForm(props: {
   connected: boolean;
   onAddHost: (input: HostAdd) => Promise<HostSummary>;
@@ -93,73 +62,30 @@ function AddHostForm(props: {
   onDiscardClose: () => void;
   onRegisterCloseGuard: RegisterCloseGuard;
 }) {
-  const [connection, setConnection] = createSignal("");
-  const [label, setLabel] = createSignal("");
-  const [connectionError, setConnectionError] = createSignal<string | null>(null);
-  const [error, setError] = createSignal<string | null>(null);
-  const [submitting, setSubmitting] = createSignal(false);
-  const slowSubmit = createDelayedPending(submitting);
-  let connectionInputEl: HTMLInputElement | undefined;
-
-  const dirty = () => connection().trim().length > 0 || label().trim().length > 0;
-  const leaving = createDirtyGuard({
-    dirty,
-    saving: submitting,
-    back: () => props.onDone(),
-    close: () => props.onDiscardClose(),
+  const ctrl = createAddHostController({
+    onAddHost: (input) => props.onAddHost(input),
+    onDone: (focusId) => props.onDone(focusId),
+    onDiscardClose: () => props.onDiscardClose(),
+    registerCloseGuard: (guard) => props.onRegisterCloseGuard(guard),
   });
-
-  useCloseGuard((guard) => props.onRegisterCloseGuard(guard), leaving.guard);
 
   useTrailStep({
     label: () => "Add host",
-    busy: submitting,
-    confirming: leaving.confirming,
-    back: leaving.back,
+    busy: ctrl.submitting,
+    confirming: ctrl.leaving.confirming,
+    back: ctrl.leaving.back,
   });
 
-  const submit = async (e: SubmitEvent) => {
-    e.preventDefault();
-    if (submitting()) return;
-    const validation = validateHostConnection(connection());
-    if (validation) {
-      setConnectionError(validation);
-      setError(null);
-      connectionInputEl?.focus();
-      return;
-    }
-    setSubmitting(true);
-    setConnectionError(null);
-    setError(null);
-    let failed = false;
-    try {
-      const trimmedLabel = label().trim();
-      const added = await props.onAddHost({
-        connection: normalizeHostConnection(connection()),
-        ...(trimmedLabel ? { label: trimmedLabel } : {}),
-      });
-      props.onDone(added.registrationId);
-    } catch (err) {
-      failed = true;
-      setError(errorText(err, { fallback: "Couldn't add this host." }));
-    } finally {
-      setSubmitting(false);
-    }
-    if (failed) connectionInputEl?.focus();
-  };
-
   return (
-    <form class={parts.view} onSubmit={(e) => void submit(e)}>
-      <ErrorBanner class={parts.banner} message={error()} onDismiss={() => setError(null)} />
+    <form class={parts.view} onSubmit={(e) => void ctrl.submit(e)}>
+      <ErrorBanner class={parts.banner} message={ctrl.error()} onDismiss={ctrl.clearError} />
       <SettingsScroll class={parts.form}>
         <div class={formControls.field}>
           <label class={formControls.label} for="ren-host-connection">
             Connection
           </label>
           <input
-            ref={(el) => {
-              connectionInputEl = el;
-            }}
+            ref={ctrl.setConnectionInputEl}
             id="ren-host-connection"
             type="text"
             class={formControls.input}
@@ -167,21 +93,17 @@ function AddHostForm(props: {
             autocomplete="off"
             autocapitalize="off"
             spellcheck="false"
-            value={connection()}
-            disabled={submitting()}
-            aria-invalid={connectionError() ? "true" : undefined}
+            value={ctrl.connection()}
+            disabled={ctrl.submitting()}
+            aria-invalid={ctrl.connectionError() ? "true" : undefined}
             aria-describedby={
-              connectionError()
+              ctrl.connectionError()
                 ? "ren-host-connection-error ren-host-connection-hint"
                 : "ren-host-connection-hint"
             }
-            onInput={(e) => {
-              setConnection(e.currentTarget.value);
-              setConnectionError(null);
-              setError(null);
-            }}
+            onInput={(e) => ctrl.onConnectionInput(e.currentTarget.value)}
           />
-          <Show when={connectionError()}>
+          <Show when={ctrl.connectionError()}>
             {(message) => (
               <p id="ren-host-connection-error" class={formControls.fieldError} role="alert">
                 {message()}
@@ -203,20 +125,20 @@ function AddHostForm(props: {
             class={formControls.input}
             placeholder="Optional display name"
             maxLength={64}
-            value={label()}
-            disabled={submitting()}
-            onInput={(e) => setLabel(e.currentTarget.value)}
+            value={ctrl.label()}
+            disabled={ctrl.submitting()}
+            onInput={(e) => ctrl.setLabel(e.currentTarget.value)}
           />
         </div>
       </SettingsScroll>
 
-      <DialogFooter confirm={leaving.confirm()}>
+      <DialogFooter confirm={ctrl.leaving.confirm()}>
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          disabled={submitting()}
-          onClick={leaving.back}
+          disabled={ctrl.submitting()}
+          onClick={ctrl.leaving.back}
         >
           Cancel
         </Button>
@@ -224,9 +146,9 @@ function AddHostForm(props: {
           type="submit"
           variant="primary"
           size="sm"
-          disabled={!props.connected || submitting() || !connection().trim()}
-          pending={slowSubmit()}
-          aria-busy={submitting() || undefined}
+          disabled={!props.connected || ctrl.submitting() || !ctrl.connection().trim()}
+          pending={ctrl.slowSubmit()}
+          aria-busy={ctrl.submitting() || undefined}
         >
           Add
         </Button>
@@ -246,144 +168,35 @@ function EditHostView(props: {
   onDiscardClose: () => void;
   onRegisterCloseGuard: RegisterCloseGuard;
 }) {
-  const frames = createAnimationFrames();
-  const focusDiagnostics = (view: HTMLElement | undefined) =>
-    frames.replace(() =>
-      view?.querySelector<HTMLElement>("[data-diagnostics]")?.focus({ preventScroll: true }),
-    );
-  const [labelEdit, setLabelEdit] = createSignal<string | null>(null);
-  const [connection, setConnection] = createSignal("");
-  const [connectionError, setConnectionError] = createSignal<string | null>(null);
-  const [saving, setSaving] = createSignal(false);
-  const [removing, setRemoving] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
-  const [diagnostics, setDiagnostics] = createSignal<string | null>(null);
-  let viewEl: HTMLDivElement | undefined;
-  let connectionInputEl: HTMLInputElement | undefined;
-
-  const system = createMemo(() =>
-    props.host.enabled && props.host.status === "online" && props.client
-      ? getSystemStore(props.client)
-      : null,
-  );
-  const liveSystem = createMemo(() => (props.connected ? system() : null));
-  createEffect(
-    on(liveSystem, (store) => {
-      store?.dismissError();
-      void store?.refreshSummary();
-    }),
-  );
-
-  const label = () => labelEdit() ?? props.host.label ?? "";
-  const busy = () => saving() || removing();
-  const slowSave = createDelayedPending(saving);
-  const slowRemove = createDelayedPending(removing);
-  const dirty = () => {
-    const labelChanged = label().trim() !== (props.host.label ?? "").trim();
-    return labelChanged || connection().trim().length > 0;
-  };
-
-  const leaving = createDirtyGuard({
-    dirty,
-    saving: busy,
-    back: () => props.onDone(),
-    close: () => props.onDiscardClose(),
+  const ctrl = createEditHostController({
+    host: () => props.host,
+    client: () => props.client,
+    nowMs: () => props.nowMs,
+    connected: () => props.connected,
+    onUpdateHost: (registrationId, patch) => props.onUpdateHost(registrationId, patch),
+    onRemoveHost: (registrationId) => props.onRemoveHost(registrationId),
+    onDone: (removed) => props.onDone(removed),
+    onDiscardClose: () => props.onDiscardClose(),
+    registerCloseGuard: (guard) => props.onRegisterCloseGuard(guard),
   });
-
-  let diagnosticsGuard: SettingsCloseGuard | null = null;
-  useCloseGuard(
-    (guard) => props.onRegisterCloseGuard(guard),
-    (reason, departing) => {
-      if (diagnosticsGuard?.(reason, departing)) return true;
-      const isHeld = leaving.guard(reason, departing);
-      if (isHeld) setDiagnostics(null);
-      return isHeld;
-    },
-  );
-
-  const leaveDiagnostics = () => {
-    setDiagnostics(null);
-    focusDiagnostics(viewEl);
-  };
 
   useTrailStep({
     label: () => hostDisplayLabel(props.host),
-    busy,
-    confirming: leaving.confirming,
-    back: leaving.back,
+    busy: ctrl.busy,
+    confirming: ctrl.leaving.confirming,
+    back: ctrl.leaving.back,
   });
-
-  const removeConfirm = createArmConfirm({
-    targetKey: () => props.host.registrationId,
-    onConfirm: async () => {
-      if (busy()) return;
-      setRemoving(true);
-      setError(null);
-      try {
-        await props.onRemoveHost(props.host.registrationId);
-        props.onDone(true);
-      } catch (err) {
-        setError(errorText(err, { fallback: "Couldn't remove this host." }));
-      } finally {
-        setRemoving(false);
-      }
-    },
-  });
-
-  const facts = createMemo(() =>
-    buildHostFacts(props.host, props.nowMs, daemonFacts(system()?.summary() ?? null)),
-  );
-
-  const submit = async (e: SubmitEvent) => {
-    e.preventDefault();
-    if (busy() || !dirty()) return;
-    const nextConn = normalizeHostConnection(connection());
-    if (nextConn) {
-      const validation = validateHostConnection(nextConn);
-      if (validation) {
-        setConnectionError(validation);
-        setError(null);
-        connectionInputEl?.focus();
-        return;
-      }
-    }
-    setSaving(true);
-    setConnectionError(null);
-    setError(null);
-    let failed = false;
-    try {
-      const patch: HostUpdate = {};
-      const nextLabel = label().trim();
-      if (nextLabel !== (props.host.label ?? "").trim()) {
-        patch.label = nextLabel || null;
-      }
-      if (nextConn) {
-        patch.connection = nextConn;
-      }
-      await props.onUpdateHost(props.host.registrationId, patch);
-      props.onDone();
-    } catch (err) {
-      failed = true;
-      setError(errorText(err, { fallback: "Couldn't update this host." }));
-    } finally {
-      setSaving(false);
-    }
-    if (failed && nextConn) connectionInputEl?.focus();
-  };
 
   return (
-    <div ref={(el) => (viewEl = el)} class={parts.view}>
+    <div ref={ctrl.setViewEl} class={parts.view}>
       <Show
-        when={diagnostics() !== null}
+        when={ctrl.diagnostics() !== null}
         fallback={
-          <form class={parts.view} onSubmit={(e) => void submit(e)}>
+          <form class={parts.view} onSubmit={(e) => void ctrl.submit(e)}>
             <ErrorBanner
               class={parts.banner}
-              message={error() ?? system()?.actionError()}
-              onDismiss={() => {
-                setError(null);
-                system()?.dismissError();
-              }}
+              message={ctrl.error() ?? ctrl.system()?.actionError()}
+              onDismiss={ctrl.dismissBanner}
             />
             <SettingsScroll class={parts.form}>
               <div class={formControls.field}>
@@ -396,9 +209,9 @@ function EditHostView(props: {
                   class={formControls.input}
                   placeholder={props.host.targetDescription}
                   maxLength={64}
-                  value={label()}
-                  disabled={busy()}
-                  onInput={(e) => setLabelEdit(e.currentTarget.value)}
+                  value={ctrl.label()}
+                  disabled={ctrl.busy()}
+                  onInput={(e) => ctrl.setLabelEdit(e.currentTarget.value)}
                 />
               </div>
 
@@ -407,9 +220,7 @@ function EditHostView(props: {
                   Connection
                 </label>
                 <input
-                  ref={(el) => {
-                    connectionInputEl = el;
-                  }}
+                  ref={ctrl.setConnectionInputEl}
                   id="ren-edit-host-connection"
                   type="text"
                   class={formControls.input}
@@ -417,19 +228,15 @@ function EditHostView(props: {
                   autocomplete="off"
                   autocapitalize="off"
                   spellcheck="false"
-                  value={connection()}
-                  disabled={busy()}
-                  aria-invalid={connectionError() ? "true" : undefined}
+                  value={ctrl.connection()}
+                  disabled={ctrl.busy()}
+                  aria-invalid={ctrl.connectionError() ? "true" : undefined}
                   aria-describedby={
-                    connectionError() ? "ren-edit-host-connection-error" : undefined
+                    ctrl.connectionError() ? "ren-edit-host-connection-error" : undefined
                   }
-                  onInput={(e) => {
-                    setConnection(e.currentTarget.value);
-                    setConnectionError(null);
-                    setError(null);
-                  }}
+                  onInput={(e) => ctrl.onConnectionInput(e.currentTarget.value)}
                 />
-                <Show when={connectionError()}>
+                <Show when={ctrl.connectionError()}>
                   {(message) => (
                     <p
                       id="ren-edit-host-connection-error"
@@ -443,29 +250,29 @@ function EditHostView(props: {
               </div>
 
               <div class={`${list.groupCard} ${parts.formCard}`}>
-                <FactList facts={facts()} />
-                <Show when={system()}>
+                <FactList facts={ctrl.facts()} />
+                <Show when={ctrl.system()}>
                   <HostSystemActions
-                    store={liveSystem()}
+                    store={ctrl.liveSystem()}
                     hostKey={props.host.registrationId}
-                    disabled={busy()}
-                    onDiagnostics={setDiagnostics}
+                    disabled={ctrl.busy()}
+                    onDiagnostics={ctrl.setDiagnostics}
                   />
                 </Show>
               </div>
             </SettingsScroll>
 
             <DialogFooter
-              confirm={leaving.confirm()}
+              confirm={ctrl.leaving.confirm()}
               start={
                 <ArmedButton
-                  disabled={!props.connected || busy()}
-                  pending={slowRemove()}
-                  confirm={removeConfirm}
+                  disabled={!props.connected || ctrl.busy()}
+                  pending={ctrl.slowRemove()}
+                  confirm={ctrl.removeConfirm}
                   armKey={props.host.registrationId}
                   label="Remove"
                   confirmLabel="Confirm remove"
-                  acting={removing()}
+                  acting={ctrl.removing()}
                 />
               }
             >
@@ -473,8 +280,8 @@ function EditHostView(props: {
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={busy()}
-                onClick={leaving.back}
+                disabled={ctrl.busy()}
+                onClick={ctrl.leaving.back}
               >
                 Cancel
               </Button>
@@ -482,9 +289,9 @@ function EditHostView(props: {
                 type="submit"
                 variant="primary"
                 size="sm"
-                disabled={!props.connected || busy() || !dirty()}
-                pending={slowSave()}
-                aria-busy={saving() || undefined}
+                disabled={!props.connected || ctrl.busy() || !ctrl.dirty()}
+                pending={ctrl.slowSave()}
+                aria-busy={ctrl.saving() || undefined}
               >
                 Save
               </Button>
@@ -493,9 +300,9 @@ function EditHostView(props: {
         }
       >
         <HostDiagnosticsView
-          text={diagnostics() ?? ""}
-          onBack={leaveDiagnostics}
-          onRegisterCloseGuard={(guard) => (diagnosticsGuard = guard)}
+          text={ctrl.diagnostics() ?? ""}
+          onBack={ctrl.leaveDiagnostics}
+          onRegisterCloseGuard={ctrl.registerChildGuard}
         />
       </Show>
     </div>
@@ -503,218 +310,85 @@ function EditHostView(props: {
 }
 
 export default function HostsSettings(props: HostsSettingsProps) {
-  const frames = createAnimationFrames();
-  const [page, setPage] = createSignal<HostsPage>(
-    untrack(() => props.entryPage) === "remote-access"
-      ? { kind: "remote-access" }
-      : { kind: "list" },
-  );
-  const [toggling, setToggling] = createSignal<ReadonlyMap<string, boolean>>(new Map());
-  const [actionError, setActionError] = createSignal<string | null>(null);
-  const [nowMs, setNowMs] = createSignal(Date.now());
-  const remoteAccess = getRemoteAccessStore();
-  const primaryStore = createMemo(() =>
-    props.primaryClient ? getSystemStore(props.primaryClient) : null,
-  );
-
-  onMount(() => onCleanup(remoteAccess.open()));
-
-  createEffect(() => {
-    if (props.entryPage !== "remote-access") return;
-    untrack(() => {
-      props.onEntryPageShown?.();
-      setPage({ kind: "remote-access" });
-    });
+  const ctrl = createHostsSettingsController({
+    data: () => props.data,
+    primaryClient: () => props.primaryClient,
+    entryPage: () => props.entryPage,
+    onEntryPageShown: () => props.onEntryPageShown?.(),
   });
-
-  const needsCountdown = createMemo(() => hasPendingRetryCountdown(props.data.hosts, nowMs()));
-
-  createInterval(() => setNowMs(Date.now()), 1000, { when: needsCountdown, immediate: true });
-
-  const findHost = (registrationId: string) =>
-    props.data.hosts.find((h) => h.registrationId === registrationId);
-  const hostClient = (registrationId: string) => {
-    const serverId = findHost(registrationId)?.serverId;
-    return serverId ? (props.data.getHostClient?.(serverId) ?? null) : null;
-  };
-  const diagnosticsText = createMemo(() => {
-    const current = page();
-    return current.kind === "diagnostics" ? current.text : null;
-  });
-  const editingHostId = createMemo(() => {
-    const current = page();
-    return current.kind === "edit"
-      ? (findHost(current.registrationId)?.registrationId ?? null)
-      : null;
-  });
-
-  let disposed = false;
-  let viewEl: HTMLDivElement | undefined;
-  let listScrollEl: HTMLDivElement | undefined;
-  let addHostBtnEl: HTMLButtonElement | undefined;
-  let listScrollTop = 0;
-  let editNeighborId: string | null = null;
-  onCleanup(() => {
-    disposed = true;
-  });
-
-  const saveListScroll = () => {
-    listScrollTop = listScrollEl?.scrollTop ?? 0;
-  };
-
-  const showList = (focusId: string | null = null, fallbackId: string | null = null) => {
-    setPage({ kind: "list" });
-    frames.replace(() => {
-      if (listScrollEl) listScrollEl.scrollTop = listScrollTop;
-      const dialog = viewEl?.closest<HTMLElement>('[role="dialog"]') ?? viewEl;
-      const row = (id: string | null) =>
-        id
-          ? (viewEl?.querySelector<HTMLElement>(
-              `[data-host-row="${CSS.escape(id)}"] button:not([role="switch"])`,
-            ) ?? viewEl?.querySelector<HTMLElement>(`[data-host-row="${CSS.escape(id)}"]`))
-          : null;
-      const addBtn = addHostBtnEl ?? dialog?.querySelector<HTMLElement>("[data-add-host]") ?? null;
-      focusFirstAvailable([row(focusId), row(fallbackId), addBtn], { reveal: true });
-    });
-  };
-
-  createEffect(() => {
-    if (page().kind === "edit" && !editingHostId()) {
-      showList(editNeighborId);
-      editNeighborId = null;
-    }
-  });
-
-  const showAddHost = createMemo(() => page().kind === "list");
 
   useTrailRoot({
     action: () => (
-      <Show when={showAddHost()}>
+      <Show when={ctrl.showAddHost()}>
         <HeaderAddButton
-          ref={(el) => {
-            addHostBtnEl = el;
-          }}
+          ref={ctrl.setAddHostBtnEl}
           label="Add host"
           data-add-host=""
           isMobile={props.isMobile}
           disabled={!props.connected}
-          onClick={() => {
-            saveListScroll();
-            setActionError(null);
-            setPage({ kind: "add" });
-          }}
+          onClick={ctrl.openAdd}
         />
       </Show>
     ),
   });
-  const listHidden = () =>
-    disposed ||
-    !viewEl?.isConnected ||
-    viewEl.closest('[data-dialog-host][aria-hidden="true"]') !== null;
-
-  const toggleHost = async (host: HostSummary, enabled: boolean) => {
-    if (toggling().has(host.registrationId)) return;
-    setActionError(null);
-    setToggling((prev) => new Map(prev).set(host.registrationId, enabled));
-    try {
-      await props.data.onUpdateHost(host.registrationId, { enabled });
-    } catch (err) {
-      const message = errorText(err, { fallback: "Couldn't update this host." });
-      if (listHidden())
-        reportActionFailure(`Couldn't update “${hostDisplayLabel(host)}”. ${message}`);
-      else setActionError(message);
-    } finally {
-      setToggling((prev) => {
-        const next = new Map(prev);
-        next.delete(host.registrationId);
-        return next;
-      });
-    }
-  };
 
   return (
-    <div ref={(el) => (viewEl = el)} class={parts.view}>
+    <div ref={ctrl.setViewEl} class={parts.view}>
       <Switch>
-        <Match when={page().kind === "add"}>
+        <Match when={ctrl.page().kind === "add"}>
           <AddHostForm
             connected={props.connected}
             onAddHost={props.data.onAddHost}
-            onDone={(createdId) => showList(createdId ?? null)}
+            onDone={(createdId) => ctrl.showList(createdId ?? null)}
             onDiscardClose={props.onRequestDialogClose}
             onRegisterCloseGuard={props.onRegisterCloseGuard}
           />
         </Match>
-        <Match when={editingHostId()} keyed>
+        <Match when={ctrl.editingHostId()} keyed>
           {(registrationId) => {
-            const initial = findHost(registrationId);
+            const initial = ctrl.findHost(registrationId);
             if (!initial) return null;
             return (
               <EditHostView
-                host={findHost(registrationId) ?? initial}
-                client={hostClient(registrationId)}
-                nowMs={nowMs()}
+                host={ctrl.findHost(registrationId) ?? initial}
+                client={ctrl.hostClient(registrationId)}
+                nowMs={ctrl.nowMs()}
                 connected={props.connected}
                 onUpdateHost={props.data.onUpdateHost}
-                onRemoveHost={(id) => {
-                  const ids = props.data.hosts.map((h) => h.registrationId);
-                  editNeighborId = pickNeighbor(ids, ids.indexOf(id));
-                  return props.data.onRemoveHost(id);
-                }}
-                onDone={(removed) => {
-                  const neighbor = editNeighborId;
-                  editNeighborId = null;
-                  showList(removed ? neighbor : registrationId, neighbor);
-                }}
+                onRemoveHost={ctrl.removeEditedHost}
+                onDone={(removed) => ctrl.finishEdit(registrationId, removed)}
                 onDiscardClose={props.onRequestDialogClose}
                 onRegisterCloseGuard={props.onRegisterCloseGuard}
               />
             );
           }}
         </Match>
-        <Match when={diagnosticsText() !== null}>
+        <Match when={ctrl.diagnosticsText() !== null}>
           <HostDiagnosticsView
-            text={diagnosticsText() ?? ""}
-            onBack={() => {
-              setPage({ kind: "list" });
-              frames.replace(() => {
-                if (listScrollEl) listScrollEl.scrollTop = listScrollTop;
-                const target = viewEl?.querySelector<HTMLElement>("[data-diagnostics]");
-                focusFirstAvailable([target], { reveal: true });
-              });
-            }}
+            text={ctrl.diagnosticsText() ?? ""}
+            onBack={ctrl.backFromDiagnostics}
             onRegisterCloseGuard={props.onRegisterCloseGuard}
           />
         </Match>
-        <Match when={page().kind === "remote-access"}>
+        <Match when={ctrl.page().kind === "remote-access"}>
           <RemoteAccessPage
-            store={remoteAccess}
-            onBack={() => {
-              setPage({ kind: "list" });
-              frames.replace(() => {
-                if (listScrollEl) listScrollEl.scrollTop = listScrollTop;
-                const target = viewEl?.querySelector<HTMLElement>("[data-remote-access]");
-                focusFirstAvailable([target], { reveal: true });
-              });
-            }}
+            store={ctrl.remoteAccess}
+            onBack={ctrl.backFromRemoteAccess}
             onRegisterCloseGuard={props.onRegisterCloseGuard}
           />
         </Match>
         <Match when={true}>
           <HostBanner
-            store={primaryStore()}
+            store={ctrl.primaryStore()}
             connected={props.connected}
             sources={["status", "clients"]}
           />
           <ErrorBanner
             class={parts.banner}
-            message={actionError()}
-            onDismiss={() => setActionError(null)}
+            message={ctrl.actionError()}
+            onDismiss={ctrl.clearActionError}
           />
-          <SettingsScroll
-            ref={(el) => {
-              listScrollEl = el;
-            }}
-          >
+          <SettingsScroll ref={ctrl.setListScrollEl}>
             <div class={list.list}>
               <p class={parts.lead}>
                 Computers running ren. Connect another Mac or server to run threads and projects
@@ -725,19 +399,13 @@ export default function HostsSettings(props: HostsSettingsProps) {
                 <SectionHeader as="h3">{PRIMARY_HOST_LABEL}</SectionHeader>
                 <PrimaryHostCard
                   host={props.data.primaryHost}
-                  store={primaryStore()}
+                  store={ctrl.primaryStore()}
                   connected={props.connected}
                   current={props.current}
                   shell={props.shell}
-                  remoteAccessStatus={remoteAccess.status()}
-                  onOpenRemoteAccess={() => {
-                    saveListScroll();
-                    setPage({ kind: "remote-access" });
-                  }}
-                  onDiagnostics={(text) => {
-                    saveListScroll();
-                    setPage({ kind: "diagnostics", text });
-                  }}
+                  remoteAccessStatus={ctrl.remoteAccess.status()}
+                  onOpenRemoteAccess={ctrl.openRemoteAccess}
+                  onDiagnostics={ctrl.openDiagnostics}
                 />
               </section>
 
@@ -764,7 +432,9 @@ export default function HostsSettings(props: HostsSettingsProps) {
                       <div class={list.groupCard} ref={glideSplitRows}>
                         <Keyed each={props.data.hosts} by={(h) => h.registrationId}>
                           {(host) => {
-                            const status = createMemo(() => describeHostStatus(host(), nowMs()));
+                            const status = createMemo(() =>
+                              describeHostStatus(host(), ctrl.nowMs()),
+                            );
                             const note = () =>
                               (status().tone === "error" && describeHostError(host().error)) ||
                               null;
@@ -773,31 +443,23 @@ export default function HostsSettings(props: HostsSettingsProps) {
                             const retry = () =>
                               status().tone === "retrying" ? status().label : null;
                             const drift = () =>
-                              describeVersionDrift(host(), primaryStore()?.summary()?.version);
+                              describeVersionDrift(host(), ctrl.primaryStore()?.summary()?.version);
                             const name = () => hostDisplayLabel(host());
-                            const busy = () => toggling().has(host().registrationId);
+                            const busy = () => ctrl.toggling().has(host().registrationId);
                             const enabled = () =>
-                              toggling().get(host().registrationId) ?? host().enabled;
+                              ctrl.toggling().get(host().registrationId) ?? host().enabled;
                             return (
                               <SplitRow
                                 off={!enabled()}
                                 rowData={{ "data-host-row": host().registrationId }}
-                                onClick={() => {
-                                  saveListScroll();
-                                  const ids = props.data.hosts.map((h) => h.registrationId);
-                                  editNeighborId = pickNeighbor(
-                                    ids,
-                                    ids.indexOf(host().registrationId),
-                                  );
-                                  setPage({ kind: "edit", registrationId: host().registrationId });
-                                }}
+                                onClick={() => ctrl.openEdit(host().registrationId)}
                                 control={
                                   <Toggle
                                     class={split.control}
                                     checked={enabled()}
                                     disabled={!props.connected || busy()}
                                     aria-label={`Enable ${name()}`}
-                                    onChange={(enabled) => void toggleHost(host(), enabled)}
+                                    onChange={(next) => void ctrl.toggleHost(host(), next)}
                                   />
                                 }
                               >

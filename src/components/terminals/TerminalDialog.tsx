@@ -18,8 +18,6 @@ import { preloadTerminalCanvas } from "./terminalPaneLoader";
 const loadPanel = () => import("./TerminalView");
 const TerminalView = lazy(loadPanel);
 
-export type { TerminalSignInSession };
-
 export interface TerminalDialogProps {
   store: TerminalsStore;
   isMobile: boolean;

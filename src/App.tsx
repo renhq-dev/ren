@@ -275,10 +275,6 @@ export default function App() {
   );
   const presentedPending = createMemo(() => newThread.pendingFor(presentedId()));
   const presentedReadyThread = createMemo(() => (presentedPending() ? null : presentedThread()));
-  const presentedPendingThread = createMemo(() => {
-    const pending = presentedPending();
-    return pending && pending.phase !== "failed" ? presentedThread() : null;
-  });
   const presentedReturnTarget = stage.createHeld(returnTarget.target);
   const presentedClient = createMemo(() => daemon.getClientForThread(presentedId()));
   const presentedScope = createHostScope({
@@ -369,9 +365,6 @@ export default function App() {
     prWatch,
   });
   const { details } = stageDetails;
-  const threadHostLabel = createMemo(() =>
-    details.remote() ? (details.host()?.label ?? null) : null,
-  );
   const threadDialogs = createThreadDialogs({
     daemon,
     newThread,
@@ -496,7 +489,10 @@ export default function App() {
         isMobile: layout.isMobile(),
         leftSidebarVisible: layout.leftSidebarVisible(),
         rightSidebarSlot: layout.rightSidebarSlot(),
-        hasThread: Boolean(presentedReadyThread() ?? presentedPendingThread()),
+        hasThread: Boolean(
+          presentedReadyThread() ??
+          (presentedPending() && presentedPending()?.phase !== "failed" ? presentedThread() : null),
+        ),
         isSubagent: Boolean(presentedNode()?.parentId),
         hasReturn: Boolean(presentedReturnTarget()),
       }),
@@ -938,64 +934,65 @@ export default function App() {
               </Show>
 
               <AppMainStage
-                daemon={daemon}
-                sidebar={sidebar}
-                layout={layout}
-                navigation={navigation}
-                newThread={newThread}
-                locationGit={locationGit}
-                threadDialogs={threadDialogs}
-                settings={settings}
-                attention={attention}
-                peek={peek}
-                skillCache={skillCache}
-                optimistic={optimistic}
-                promptPredictions={promptPredictions}
-                harnessCatalog={harnessCatalog}
-                threadActivity={threadActivity}
-                stage={stage}
-                details={details}
-                worktreeSetup={worktreeSetup}
+                stores={{
+                  daemon,
+                  sidebar,
+                  layout,
+                  navigation,
+                  newThread,
+                  locationGit,
+                  threadDialogs,
+                  settings,
+                  attention,
+                  peek,
+                  skillCache,
+                  optimistic,
+                  promptPredictions,
+                  harnessCatalog,
+                  threadActivity,
+                  worktreeSetup,
+                  outOfQuotaTail,
+                }}
+                scopes={{
+                  thread: threadScope,
+                  presented: presentedScope,
+                  composer: composerScope,
+                }}
+                view={{
+                  stage,
+                  details,
+                  hasBooted,
+                  selectedThread,
+                  readyThreadId,
+                  hostOffline: selected.hostOffline,
+                  draftPresented,
+                  presentedId,
+                  presentedThread,
+                  presentedNode,
+                  presentedReturnTarget,
+                  harnessBlocked,
+                  hasRightSidebarContent,
+                  topBar,
+                  sameWorktreeThreads,
+                  collapsedUpdateDot: updates.collapsedUpdateDot,
+                  unreadThreadIds,
+                  workingThreadIds,
+                  waitingThreadIds,
+                  timelineRefresh,
+                  divergedIds,
+                }}
                 notices={notices}
-                threadActions={threadActions.handlers}
-                outOfQuotaTail={outOfQuotaTail}
-                threadScope={threadScope}
-                presentedScope={presentedScope}
-                composerScope={composerScope}
-                hasBooted={hasBooted}
-                selectedThread={selectedThread}
-                readyThreadId={readyThreadId}
-                activityThreadId={activityThreadId}
-                hostOffline={selected.hostOffline}
-                draftPresented={draftPresented}
-                presentedId={presentedId}
-                presentedThread={presentedThread}
-                presentedReadyThread={presentedReadyThread}
-                presentedPending={presentedPending}
-                presentedPendingThread={presentedPendingThread}
-                presentedNode={presentedNode}
-                presentedReturnTarget={presentedReturnTarget}
-                threadHostLabel={threadHostLabel}
-                composerHostOffline={composerHostOffline}
-                harnessBlocked={harnessBlocked}
-                hasRightSidebarContent={hasRightSidebarContent}
-                topBar={topBar}
-                sameWorktreeThreads={sameWorktreeThreads}
-                collapsedUpdateDot={updates.collapsedUpdateDot}
-                unreadThreadIds={unreadThreadIds}
-                workingThreadIds={workingThreadIds}
-                waitingThreadIds={waitingThreadIds}
-                timelineRefresh={timelineRefresh}
-                divergedIds={divergedIds}
-                setDiverged={setDiverged}
-                onReadyTimelineChange={setReadyTimelineThreadId}
-                onTimelineNoticeChange={setTimelineNotice}
-                onOpenSubagent={openUnifiedSubagent}
-                onSelectThread={selectSubagentThread}
-                onPeekThread={peek.peek}
-                onOpenFiles={openFiles}
-                onOpenTerminals={openTerminals}
-                onMainClick={onMainClick}
+                actions={{
+                  threadActions: threadActions.handlers,
+                  setDiverged,
+                  onReadyTimelineChange: setReadyTimelineThreadId,
+                  onTimelineNoticeChange: setTimelineNotice,
+                  onOpenSubagent: openUnifiedSubagent,
+                  onSelectThread: selectSubagentThread,
+                  onOpenFiles: openFiles,
+                  onOpenTerminals: openTerminals,
+                  onMainClick,
+                }}
                 handleRef={(handle) => (mainStage = handle)}
               />
 
@@ -1037,37 +1034,45 @@ export default function App() {
             </div>
             <CopyAnnouncer />
             <AppOverlays
-              daemon={daemon}
-              sidebar={sidebar}
-              layout={layout}
-              navigation={navigation}
-              newThread={newThread}
-              locationGit={locationGit}
-              threadDialogs={threadDialogs}
-              settings={settings}
-              attention={attention}
-              peek={peek}
-              peekScope={peekScope}
-              threadLookup={threadLookup}
-              archivedThreads={archivedThreads}
-              harnessSubagents={harnessSubagents}
-              harnessCatalog={harnessCatalog}
-              usage={usage}
-              apiKeys={apiKeys}
-              skillCache={skillCache}
-              appUpdates={updates.appUpdates}
-              whatsNew={__REN_WHATS_NEW__}
-              onCheckForUpdates={() => updates.checkForUpdates(true)}
-              onShowUpdateInSidebar={updates.showUpdateInSidebar}
-              onWhatsNewViewed={updates.markWhatsNewViewed}
-              getWhatsNewReturnFocus={updates.whatsNewReturnFocus}
-              readyThread={readyThread}
-              selectedThread={selectedThread}
-              overlays={overlays}
-              bootPhase={boot.phase}
-              splashError={boot.splashError}
-              summarizeThread={threadLinks.summarizeThread}
-              onOpenPeekedThread={threadLinks.openThread}
+              shell={{
+                daemon,
+                sidebar,
+                layout,
+                navigation,
+                newThread,
+                locationGit,
+                threadDialogs,
+                settings,
+                attention,
+                overlays,
+              }}
+              threads={{
+                peek,
+                peekScope,
+                threadLookup,
+                archivedThreads,
+                harnessSubagents,
+                harnessCatalog,
+                usage,
+                apiKeys,
+                skillCache,
+                readyThread,
+                selectedThread,
+                summarizeThread: threadLinks.summarizeThread,
+                onOpenPeekedThread: threadLinks.openThread,
+              }}
+              updates={{
+                appUpdates: updates.appUpdates,
+                whatsNew: __REN_WHATS_NEW__,
+                onCheckForUpdates: () => updates.checkForUpdates(true),
+                onShowUpdateInSidebar: updates.showUpdateInSidebar,
+                onWhatsNewViewed: updates.markWhatsNewViewed,
+                getWhatsNewReturnFocus: updates.whatsNewReturnFocus,
+              }}
+              boot={{
+                phase: boot.phase,
+                splashError: boot.splashError,
+              }}
               onDialogClick={onDialogClick}
             />
           </InvokedSubagentContext.Provider>

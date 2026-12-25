@@ -1,0 +1,392 @@
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { createAction } from "../actionStatus";
+import { createCopyFeedback } from "../copyFeedback";
+import { errorText } from "../errorText";
+import type { HostAddHarness } from "../harnesses/acpHarnesses";
+import { groupHarnessesByParent, type AlternateAccount } from "../harnesses/harnessAccounts";
+import {
+  canUpdateHarness,
+  describeHarnessProblems,
+  describeHarnessVersion,
+  harnessInstallUrl,
+  isActiveHarness,
+  placeHarness,
+  type Harness,
+} from "../harnesses/harnessesAdmin";
+import type { HarnessesStore } from "../harnesses/harnessesStore";
+import { createSettledToggles } from "../harnesses/harnessToggles";
+import type { HarnessCatalogEntry } from "../harnesses/models";
+import { createArmConfirm } from "../interaction/confirm";
+import { createDelayedPending } from "../pending";
+import { copyPendingText } from "../platform/clipboard";
+import { createAnimationFrames } from "../platform/clock";
+import { harnessInstructionsSummary, parentHarnessOf } from "./instructions";
+import { useInstructions } from "./instructionsStore";
+import { usePageCloseGuard, type RegisterCloseGuard } from "./settingsDirtyGuard";
+
+export type HarnessesPage =
+  | { kind: "list" }
+  | { kind: "add" }
+  | { kind: "harness"; harnessId: string; fromAdd?: boolean };
+
+interface HarnessesEntryTarget {
+  harnessId: string;
+  verifyAccountId?: string;
+}
+
+type AddAccountInput = Parameters<HarnessesStore["addAccount"]>[1];
+type AccountVerifyContext = NonNullable<Parameters<HarnessesStore["verifyAccountSignIn"]>[2]>;
+type EvaluateAuthFn = AccountVerifyContext["evaluateAuth"];
+type UsageReportsReader = AccountVerifyContext["getUsageReports"];
+
+interface HarnessDetailControllerOptions {
+  store: HarnessesStore;
+  harness: () => Harness;
+  accounts: () => readonly AlternateAccount[];
+  connected: () => boolean;
+  instructionsCatalog: () => readonly HarnessCatalogEntry[] | undefined;
+  getUsageReports: UsageReportsReader;
+  evaluateAuth: EvaluateAuthFn;
+  onRemoved: (harnessId: string) => void;
+  onAccountsChanged?: () => void | Promise<void>;
+}
+
+export function createHarnessDetailController(options: HarnessDetailControllerOptions) {
+  const frames = createAnimationFrames();
+  const { store } = options;
+  const harnessId = () => options.harness().provider;
+  const detail = () => store.details().get(harnessId());
+  const phase = () => store.phases().get(harnessId());
+  const slow = createDelayedPending(() => phase() === "updating");
+  const switching = () => store.switching().get(harnessId());
+  const updatable = () => isActiveHarness(options.harness()) && canUpdateHarness(detail());
+  const version = createMemo(() => describeHarnessVersion(detail()));
+  const problems = createMemo(
+    () => describeHarnessProblems(options.harness(), detail()).join("\n") || null,
+  );
+  const [copyError, setCopyError] = createSignal<string | null>(null);
+  const [addingAccount, setAddingAccount] = createSignal(false);
+  let viewEl: HTMLDivElement | undefined;
+  let detailMounted = true;
+
+  const instructions = useInstructions();
+  const instructionsSummary = createMemo(() => {
+    const catalog = options.instructionsCatalog();
+    if (!catalog || !instructions) return null;
+    return {
+      parent: parentHarnessOf(harnessId()),
+      ...harnessInstructionsSummary(instructions.file(), catalog, harnessId()),
+    };
+  });
+
+  const removable = createMemo(() => store.isAcpHarness(harnessId()));
+  const removing = () => store.removingHarness() === harnessId();
+  const removingSlow = createDelayedPending(removing);
+  const removal = createArmConfirm({
+    targetKey: () => (options.connected() && removable() ? harnessId() : null),
+    onConfirm: async () => {
+      const id = harnessId();
+      if (await store.removeHarness(id, options.harness().label)) options.onRemoved(id);
+    },
+  });
+  const removalArmed = () => removal.isArmed() || removing();
+
+  const installLink = createMemo(() => {
+    const inspection = detail()?.installation?.inspection?.status;
+    const notInstalled =
+      inspection !== "installed" &&
+      (options.harness().status === "unavailable" || version().current === "Not installed");
+    if (!notInstalled) return null;
+    return harnessInstallUrl(options.harness(), detail());
+  });
+
+  const copyFeedback = createCopyFeedback(() => copyPendingText(store.diagnostic(harnessId())));
+  const copy = createAction(async (isCurrent) => {
+    setCopyError(null);
+    try {
+      const copied = await copyFeedback.copy(harnessId(), "diagnostic", "Copied diagnostic");
+      if (!copied && isCurrent()) setCopyError("Couldn't copy the diagnostic. Try again.");
+      return copied;
+    } catch (err) {
+      if (isCurrent()) setCopyError(`Couldn't run the diagnostic. ${errorText(err)}`);
+      return false;
+    }
+  });
+
+  const takenDirs = createMemo(() => [
+    store.defaultConfigDirs().get(harnessId().trim().toLowerCase()),
+    ...options
+      .accounts()
+      .filter((a) => a.parentHarnessId === harnessId())
+      .map((a) => a.configDir),
+  ]);
+
+  const addAccount = (input: AddAccountInput) =>
+    store.addAccount(harnessId(), input, {
+      sync: options.onAccountsChanged,
+      getUsageReports: options.getUsageReports,
+      evaluateAuth: options.evaluateAuth,
+      isActive: () => detailMounted,
+    });
+
+  const closeAddAccount = () => {
+    setAddingAccount(false);
+    frames.replace(() => {
+      const row = viewEl?.querySelector<HTMLElement>("[data-add-account]");
+      row?.focus({ preventScroll: true });
+      if (row && typeof row.scrollIntoView === "function") {
+        row.scrollIntoView({ block: "nearest" });
+      }
+    });
+  };
+
+  onCleanup(() => {
+    detailMounted = false;
+    store.clearTransientAccountStates(harnessId());
+  });
+
+  return {
+    harnessId,
+    phase,
+    slow,
+    switching,
+    updatable,
+    version,
+    problems,
+    copyError,
+    clearCopyError: () => setCopyError(null),
+    addingAccount,
+    setAddingAccount,
+    instructions,
+    instructionsSummary,
+    removable,
+    removing,
+    removingSlow,
+    removal,
+    removalArmed,
+    installLink,
+    copy,
+    takenDirs,
+    addAccount,
+    closeAddAccount,
+    setViewEl: (el: HTMLDivElement | undefined) => {
+      viewEl = el;
+    },
+  };
+}
+
+interface HarnessesViewControllerOptions {
+  store: HarnessesStore;
+  accounts: () => readonly AlternateAccount[] | undefined;
+  entryPage: () => HarnessesEntryTarget | null | undefined;
+  onEntryPageShown?: () => void;
+  onAccountsChanged?: () => void | Promise<void>;
+  getUsageReports: UsageReportsReader;
+  evaluateAuth: EvaluateAuthFn;
+  registerCloseGuard: RegisterCloseGuard;
+}
+
+export function createHarnessesViewController(options: HarnessesViewControllerOptions) {
+  const frames = createAnimationFrames();
+  const { store } = options;
+  const initialEntry = untrack(options.entryPage);
+  const [page, setPage] = createSignal<HarnessesPage>(
+    initialEntry ? { kind: "harness", harnessId: initialEntry.harnessId } : { kind: "list" },
+  );
+  const [addQuery, setAddQuery] = createSignal("");
+  const refresh = createAction(async () => {
+    await store.refresh();
+    await options.onAccountsChanged?.();
+  });
+  let viewEl: HTMLDivElement | undefined;
+  let viewMounted = true;
+
+  const accounts = createMemo(() =>
+    store.accountsSynced() ? store.accounts() : (options.accounts() ?? store.accounts()),
+  );
+  const grouped = createMemo(() => groupHarnessesByParent(store.harnesses() ?? [], accounts()));
+  const harnesses = () => grouped().topLevel;
+  const accountsByParent = () => grouped().accountsByParent;
+  const placement = (harness: Harness) =>
+    placeHarness(harness, store.details().get(harness.provider));
+  const listed = createMemo(() => harnesses().filter((h) => placement(h) === "list"));
+  const disabledCount = createMemo(() => listed().filter((h) => !h.enabled).length);
+  const hosted = createMemo<readonly HostAddHarness[]>(() =>
+    harnesses().flatMap((h) => {
+      const where = placement(h);
+      if (where === "list") return [];
+      return [
+        {
+          harnessId: h.provider,
+          label: h.label,
+          description: h.description,
+          placement: where,
+          installUrl: harnessInstallUrl(h, store.details().get(h.provider)),
+          iconSvg: h.iconSvg,
+        },
+      ];
+    }),
+  );
+  const find = (harnessId: string) => harnesses().find((h) => h.provider === harnessId);
+  const isListed = (harnessId: string) => {
+    const harness = find(harnessId);
+    return harness !== undefined && placement(harness) === "list";
+  };
+  const openHarness = createMemo(() => {
+    const current = page();
+    return current.kind === "harness" ? (find(current.harnessId) ?? null) : null;
+  });
+  const openHarnessId = createMemo(() => openHarness()?.provider ?? null);
+  const loadProblem = () =>
+    store.loadError() ? `Couldn't load harnesses. ${store.loadError()}` : store.checkError();
+
+  const focusInView = (selector: string, reveal = false) =>
+    frames.replace(() => {
+      const target = viewEl?.querySelector<HTMLElement>(selector);
+      target?.focus({ preventScroll: true });
+      if (reveal && target && typeof target.scrollIntoView === "function") {
+        target.scrollIntoView({ block: "nearest" });
+      }
+    });
+
+  const openList = () => {
+    setPage({ kind: "list" });
+    setAddQuery("");
+  };
+
+  const goBack = () => {
+    const from = page();
+    if (from.kind === "list") return;
+    if (from.kind === "add") {
+      openList();
+      focusInView("[data-add-harness]");
+      return;
+    }
+    if (from.fromAdd && !isListed(from.harnessId)) {
+      setPage({ kind: "add" });
+      focusInView(`[data-add-row="${CSS.escape(from.harnessId)}"] [data-add-focus]`, true);
+      return;
+    }
+    openList();
+    focusInView(
+      isListed(from.harnessId)
+        ? `[data-harness="${CSS.escape(from.harnessId)}"]`
+        : "[data-add-harness]",
+      true,
+    );
+  };
+
+  const showHarness = (harnessId: string) => {
+    if (!isListed(harnessId)) {
+      setAddQuery("");
+      focusInView(`[data-add-row="${CSS.escape(harnessId)}"] [data-add-focus]`, true);
+      return;
+    }
+    openList();
+    focusInView(`[data-harness="${CSS.escape(harnessId)}"]`, true);
+  };
+
+  const leaveHarness = (from: { harnessId: string; fromAdd?: boolean }) => {
+    if (from.fromAdd) {
+      setPage({ kind: "add" });
+      focusInView(`[data-add-row="${CSS.escape(from.harnessId)}"] [data-add-focus]`, true);
+      return;
+    }
+    openList();
+    focusInView("[data-add-harness]");
+  };
+
+  const leaveRemoved = (harnessId: string) => {
+    const current = page();
+    if (current.kind === "harness" && current.harnessId === harnessId) leaveHarness(current);
+  };
+
+  const watchToggle = createSettledToggles(store.switching, (harnessIds) => {
+    if (!viewEl?.contains(document.activeElement)) {
+      const harnessId = harnessIds.at(-1);
+      if (!harnessId) return;
+      focusInView(
+        isListed(harnessId)
+          ? `[data-harness-switch="${CSS.escape(harnessId)}"]`
+          : "[data-add-harness]",
+      );
+    }
+  });
+  const toggleHarness = (harnessId: string, enabled: boolean) => {
+    void store.setEnabled(harnessId, enabled);
+    watchToggle(harnessId);
+  };
+
+  createEffect(() => {
+    const entry = options.entryPage();
+    if (!entry) return;
+    setPage({ kind: "harness", harnessId: entry.harnessId });
+    options.onEntryPageShown?.();
+    if (entry.verifyAccountId) {
+      void store.verifyAccountSignIn(entry.harnessId, entry.verifyAccountId, {
+        sync: options.onAccountsChanged,
+        getUsageReports: options.getUsageReports,
+        evaluateAuth: options.evaluateAuth,
+        isActive: () => {
+          const current = page();
+          return viewMounted && current.kind === "harness" && current.harnessId === entry.harnessId;
+        },
+      });
+    }
+  });
+
+  createEffect(() => {
+    const current = page();
+    if (current.kind === "harness" && store.harnesses() && !openHarness()) {
+      untrack(() => leaveHarness(current));
+    }
+  });
+
+  const registerDetail = usePageCloseGuard(options.registerCloseGuard, {
+    isNested: () => page().kind !== "list",
+    back: () => {
+      if (page().kind === "add" && addQuery()) {
+        const searchEl = viewEl?.querySelector<HTMLInputElement>('input[type="search"]') ?? null;
+        const clearEl = viewEl?.querySelector<HTMLElement>('button[aria-label="Clear search"]');
+        const restoreSearch = Boolean(clearEl && document.activeElement === clearEl);
+        setAddQuery("");
+        if (restoreSearch) searchEl?.focus({ preventScroll: true });
+        return;
+      }
+      goBack();
+    },
+  });
+
+  onCleanup(() => {
+    viewMounted = false;
+    store.clearTransientAccountStates();
+  });
+
+  return {
+    page,
+    setPage,
+    addQuery,
+    setAddQuery,
+    refresh,
+    accounts,
+    accountsByParent,
+    listed,
+    disabledCount,
+    hosted,
+    find,
+    openHarnessId,
+    loadProblem,
+    goBack,
+    showHarness,
+    leaveRemoved,
+    toggleHarness,
+    registerDetail,
+    isAddStepActive: () => {
+      const current = page();
+      return current.kind === "add" || (current.kind === "harness" && current.fromAdd === true);
+    },
+    setViewEl: (el: HTMLDivElement | undefined) => {
+      viewEl = el;
+    },
+  };
+}

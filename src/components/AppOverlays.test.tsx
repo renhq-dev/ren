@@ -36,19 +36,17 @@ describe("AppOverlays", () => {
     dispose = render(
       () => (
         <AppOverlays
-          daemon={daemon as never}
-          sidebar={{ expandFolder: () => {} }}
-          layout={
-            {
+          shell={{
+            daemon: daemon as never,
+            sidebar: { expandFolder: () => {} },
+            layout: {
               isMobile: () => false,
               main: () => undefined,
               revealFolder: () => {},
               toggleLeftSidebar: () => {},
               toggleRightSidebar: () => {},
-            } as never
-          }
-          navigation={
-            {
+            } as never,
+            navigation: {
               sidebarSections: sections,
               routeThreadId: () => null,
               selectThread: () => {},
@@ -56,19 +54,15 @@ describe("AppOverlays", () => {
               openNewThread: () => {},
               nextAttentionThreadId: () => null,
               isSelectable: () => true,
-            } as never
-          }
-          newThread={
-            {
+            } as never,
+            newThread: {
               effectiveSidebarState: () => DEFAULT_SIDEBAR_STATE,
               primaryCatalog: () => emptyCatalog,
               newThreadOpen: () => false,
               focusComposer: () => {},
               pendingThreadIds: () => new Set<string>(),
-            } as never
-          }
-          locationGit={
-            {
+            } as never,
+            locationGit: {
               draft: () => null,
               hasGit,
               location: () => null,
@@ -102,10 +96,8 @@ describe("AppOverlays", () => {
               setChangesView: () => {},
               closeChanges: () => {},
               openGit: () => {},
-            } as never
-          }
-          threadDialogs={
-            {
+            } as never,
+            threadDialogs: {
               terminals: {
                 isOpen: () => false,
                 activeId: () => null,
@@ -121,10 +113,8 @@ describe("AppOverlays", () => {
               closeTerminal: () => {},
               openTerminal: () => {},
               startSignIn: () => {},
-            } as never
-          }
-          settings={
-            {
+            } as never,
+            settings: {
               open: () => false,
               motion: () => undefined,
               tab: () => "general",
@@ -152,11 +142,12 @@ describe("AppOverlays", () => {
               openSettings: () => {},
               schedulesForHost: () => ({}) as never,
               profiles: {} as never,
-            } as never
-          }
-          attention={{ markThreadRead: () => {} } as never}
-          peek={
-            {
+            } as never,
+            attention: { markThreadRead: () => {} } as never,
+            overlays,
+          }}
+          threads={{
+            peek: {
               open: () => false,
               entry: () => null,
               previousEntry: () => null,
@@ -175,48 +166,45 @@ describe("AppOverlays", () => {
               close: () => {},
               peek: () => {},
               peekHarness: () => {},
-            } as never
-          }
-          peekScope={
-            {
+            } as never,
+            peekScope: {
               catalog: () => [],
               alternateAccounts: () => [],
               hostInfo: () => null,
               hostId: () => null,
               offlineNotice: () => null,
-            } as never
-          }
-          threadLookup={
-            {
+            } as never,
+            threadLookup: {
               get: () => null,
               byId: () => null,
               request: () => {},
-            } as never
-          }
-          harnessSubagents={
-            {
+            } as never,
+            harnessSubagents: {
               subscription: () => null,
               recover: () => {},
               onTimeline: () => {},
-            } as never
-          }
-          harnessCatalog={{ catalog: () => [], refresh: () => {} } as never}
-          usage={{ reports: () => [], refreshAll: async () => {} } as never}
-          apiKeys={{} as never}
-          skillCache={{} as never}
-          appUpdates={{} as never}
-          whatsNew={null}
-          onCheckForUpdates={() => {}}
-          onShowUpdateInSidebar={() => {}}
-          onWhatsNewViewed={() => {}}
-          getWhatsNewReturnFocus={() => null}
-          readyThread={() => null}
-          selectedThread={() => null}
-          overlays={overlays}
-          bootPhase={() => "ready"}
-          splashError={() => ({ title: null, command: null, hint: null })}
-          summarizeThread={() => ({}) as never}
-          onOpenPeekedThread={() => {}}
+            } as never,
+            harnessCatalog: { catalog: () => [], refresh: () => {} } as never,
+            usage: { reports: () => [], refreshAll: async () => {} } as never,
+            apiKeys: {} as never,
+            skillCache: {} as never,
+            readyThread: () => null,
+            selectedThread: () => null,
+            summarizeThread: () => ({}) as never,
+            onOpenPeekedThread: () => {},
+          }}
+          updates={{
+            appUpdates: {} as never,
+            whatsNew: null,
+            onCheckForUpdates: () => {},
+            onShowUpdateInSidebar: () => {},
+            onWhatsNewViewed: () => {},
+            getWhatsNewReturnFocus: () => null,
+          }}
+          boot={{
+            phase: () => "ready",
+            splashError: () => ({ title: null, command: null, hint: null }),
+          }}
           onDialogClick={() => {}}
         />
       ),

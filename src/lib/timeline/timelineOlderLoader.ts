@@ -11,7 +11,7 @@ import {
 } from "./timeline";
 import { cacheTimeline } from "./timelineCache";
 import { findLocationItem, type SearchLocation } from "./timelineSearch";
-import type { LoadSession, TimelineBufferState, TimelineSessionView } from "./timelineTailCommit";
+import type { LoadSession, TimelineSessionCore } from "./timelineState";
 
 const SEARCH_MAX_LOADS = 12;
 
@@ -47,33 +47,24 @@ function peelBufferedOlder(
   };
 }
 
-interface TimelineOlderLoaderDeps {
-  state: TimelineBufferState;
+interface TimelineOlderLoaderOptions {
+  core: TimelineSessionCore;
   client: () => RenDaemonClient | null;
-  view: Pick<TimelineSessionView, "measure" | "holdOffset">;
-  items: () => TimelineItem[];
-  loadingOlder: () => boolean;
-  olderError: () => string | null;
-  setLoadingOlder: (value: boolean) => void;
-  setOlderError: (value: string | null) => void;
-  setHasOlder: (value: boolean) => void;
-  hasAnyOlder: () => boolean;
-  fullCachedItems: (visible: TimelineItem[]) => TimelineItem[];
   commitItems: (session: LoadSession, updater: (prev: TimelineItem[]) => TimelineItem[]) => void;
   commitPendingLive: () => void;
 }
 
-export function createTimelineOlderLoader(deps: TimelineOlderLoaderDeps) {
-  const { state, view } = deps;
+export function createTimelineOlderLoader(options: TimelineOlderLoaderOptions) {
+  const { core } = options;
+  const { state, view } = core;
   let olderTask: Promise<void> | null = null;
 
   const fetchOlder = async (untilSeq?: number, isWanted: () => boolean = () => true) => {
     const session = state.current;
-    if (!session || deps.loadingOlder()) return;
-    if (state.bufferedOlder.length === 0 && (!deps.client() || !state.olderCursor)) return;
+    if (!session || core.olderPage().kind === "loading") return;
+    if (state.bufferedOlder.length === 0 && (!options.client() || !state.olderCursor)) return;
     const { threadId } = session;
-    deps.setLoadingOlder(true);
-    deps.setOlderError(null);
+    core.dispatchOlder({ type: "start-load" });
     state.pagedOlder = true;
     try {
       if (state.bufferedOlder.length > 0) {
@@ -83,7 +74,7 @@ export function createTimelineOlderLoader(deps: TimelineOlderLoaderDeps) {
           await view.measure(chunk, threadId);
         } catch (err) {
           if (isWanted() && session.isCurrent() && state.bufferedOlder === beforeBuffer) {
-            deps.setOlderError(errorText(err));
+            core.dispatchOlder({ type: "fail-load", message: errorText(err) });
           }
           return;
         }
@@ -94,8 +85,8 @@ export function createTimelineOlderLoader(deps: TimelineOlderLoaderDeps) {
           batch(() => {
             state.bufferedOlder = remaining;
             state.expandedOlder = true;
-            deps.setHasOlder(deps.hasAnyOlder());
-            deps.commitItems(session, (prev) => {
+            core.dispatchOlder({ type: "sync-availability", hasOlder: core.hasAnyOlder() });
+            options.commitItems(session, (prev) => {
               const safeChunk = stripReplacedTimelineKeys(chunk, prev);
               return reconcileTimelineItems(prev, [...safeChunk, ...prev]);
             });
@@ -104,7 +95,7 @@ export function createTimelineOlderLoader(deps: TimelineOlderLoaderDeps) {
         if (reachedUntil) return;
       }
 
-      const client = deps.client();
+      const client = options.client();
       const cursor = state.olderCursor;
       if (!client || !cursor || !isWanted() || !session.isCurrent()) return;
       const handle = client.agents.ref(threadId);
@@ -145,20 +136,20 @@ export function createTimelineOlderLoader(deps: TimelineOlderLoaderDeps) {
           view.holdOffset(() =>
             batch(() => {
               state.expandedOlder = true;
-              deps.commitItems(session, (prev) => {
+              options.commitItems(session, (prev) => {
                 const safeChunk = stripReplacedTimelineKeys(peeled.chunk, prev);
                 const next = reconcileTimelineItems(prev, [...safeChunk, ...prev]);
                 state.bufferedOlder = stripReplacedTimelineKeys(peeled.remaining, next);
-                deps.setHasOlder(deps.hasAnyOlder());
+                core.dispatchOlder({ type: "sync-availability", hasOlder: core.hasAnyOlder() });
                 return next;
               });
             }),
           );
         } else {
-          deps.setHasOlder(deps.hasAnyOlder());
+          core.dispatchOlder({ type: "sync-availability", hasOlder: core.hasAnyOlder() });
           cacheTimeline(
             threadId,
-            deps.fullCachedItems(untrack(deps.items)),
+            core.fullCachedItems(untrack(core.items)),
             state.olderCursor,
             state.hasNetworkOlder,
             state.expandedOlder,
@@ -169,11 +160,13 @@ export function createTimelineOlderLoader(deps: TimelineOlderLoaderDeps) {
         }
       } catch (err) {
         if (isWanted() && session.isCurrent() && sameTimelineCursor(state.olderCursor, cursor)) {
-          deps.setOlderError(errorText(err));
+          core.dispatchOlder({ type: "fail-load", message: errorText(err) });
         }
       }
     } finally {
-      if (session.isCurrent()) deps.setLoadingOlder(false);
+      if (session.isCurrent()) {
+        core.dispatchOlder({ type: "finish-load", hasOlder: core.hasAnyOlder() });
+      }
     }
   };
 
@@ -191,8 +184,8 @@ export function createTimelineOlderLoader(deps: TimelineOlderLoaderDeps) {
     epoch: string,
     isCurrent: () => boolean,
   ): boolean | Promise<boolean> => {
-    deps.commitPendingLive();
-    const isLoaded = () => findLocationItem(deps.items(), epoch, location) !== undefined;
+    options.commitPendingLive();
+    const isLoaded = () => findLocationItem(core.items(), epoch, location) !== undefined;
     if (isLoaded()) return true;
     return (async () => {
       for (let i = 0; i < SEARCH_MAX_LOADS; i++) {
@@ -208,7 +201,7 @@ export function createTimelineOlderLoader(deps: TimelineOlderLoaderDeps) {
         if (!isCurrent()) return false;
         if (isLoaded()) return true;
         if (
-          untrack(deps.olderError) !== null ||
+          untrack(core.olderPage).kind === "error" ||
           (state.bufferedOlder === prevBuffered && sameTimelineCursor(state.olderCursor, cursor))
         ) {
           return false;

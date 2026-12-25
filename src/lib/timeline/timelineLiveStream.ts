@@ -1,25 +1,21 @@
 import { batch, untrack } from "solid-js";
-import type { RenAgent } from "@ren/client";
 import type { RenThreadHandle } from "../daemon/client";
 import {
   FIRST_TAIL_REQUEST,
   pruneRetiredTimelineItems,
   shouldRefetchOnEvent,
   toTimelineItem,
-  type TimelineItem,
-  type TimelineOptimisticStore,
 } from "./timeline";
 import { cacheTimeline, readCachedTimeline } from "./timelineCache";
-import { isToolRunning, type TimelineTurnFloor } from "./turns";
-import {
-  computeTimelineFloor,
-  type EarlyTail,
-  type LoadRunState,
-  type LoadSession,
-  type PendingLiveEntry,
-  type TimelineBufferState,
-  type TimelineSessionView,
-} from "./timelineTailCommit";
+import { isToolRunning } from "./turns";
+import { computeTimelineFloor } from "./timelineTailCommit";
+import type {
+  EarlyTail,
+  LoadRunState,
+  LoadSession,
+  PendingLiveEntry,
+  TimelineSessionCore,
+} from "./timelineState";
 
 function dropRetired(entries: PendingLiveEntry[], retireFrom: number) {
   for (let k = entries.length - 1; k >= 0; k--) {
@@ -27,49 +23,37 @@ function dropRetired(entries: PendingLiveEntry[], retireFrom: number) {
   }
 }
 
-export interface TimelineLiveStreamDeps {
+export interface TimelineLiveStreamContext {
+  core: TimelineSessionCore;
   handle: RenThreadHandle;
   threadId: string;
   session: LoadSession;
-  state: TimelineBufferState;
   run: LoadRunState;
   skippedPrevious: boolean;
-  view: Pick<TimelineSessionView, "isStuck" | "holdReadingAnchor">;
-  items: () => TimelineItem[];
-  optimistic: () => TimelineOptimisticStore | undefined;
-  hasAnyOlder: () => boolean;
   dropSubscription: () => void;
   flushPendingLive: (session: LoadSession) => void;
   enqueueLiveEntry: (session: LoadSession, entry: PendingLiveEntry) => void;
   clearStartingIfSettled: (threadId: string) => void;
   setSessionError: (session: LoadSession, error: string | null) => void;
   setSessionBehind: (session: LoadSession, isBehind: boolean) => void;
-  setHasOlder: (value: boolean) => void;
-  setTurnFloor: (
-    next: TimelineTurnFloor | null | ((prev: TimelineTurnFloor | null) => TimelineTurnFloor | null),
-  ) => void;
-  setStreamingItemKey: (value: string | null) => void;
-  setLiveTurnStartMs: (value: number | null) => void;
-  setStreamBusy: (value: boolean) => void;
-  incrementTurnCompletions: () => void;
-  onTurnStatusChange: (status: RenAgent["status"]) => void;
   refetch: (early?: EarlyTail | null) => Promise<void>;
 }
 
-export async function attachTimelineSubscription(deps: TimelineLiveStreamDeps): Promise<void> {
-  const { handle, threadId, session, state, run, view } = deps;
+export async function attachTimelineSubscription(ctx: TimelineLiveStreamContext): Promise<void> {
+  const { core, handle, threadId, session, run } = ctx;
+  const { state, view } = core;
 
   const currentTimelineFloor = () =>
     computeTimelineFloor(
       state.confirmedEpoch,
       state.confirmedMaxSeq,
-      untrack(deps.items),
+      untrack(core.items),
       state.pendingLive,
       run.earlyEvents,
     );
 
   const requestEarlyTail = async () => {
-    if (deps.skippedPrevious) return;
+    if (ctx.skippedPrevious) return;
     await Promise.resolve();
     if (!session.isCurrent() || session.subscribed || run.earlyTail) return;
     const early: EarlyTail = {
@@ -83,12 +67,12 @@ export async function attachTimelineSubscription(deps: TimelineLiveStreamDeps): 
   };
 
   state.activeRefetch = async (missedEvents) => {
-    if (missedEvents) deps.setSessionBehind(session, true);
+    if (missedEvents) ctx.setSessionBehind(session, true);
     if (!session.subscribed) {
       await requestEarlyTail();
       return;
     }
-    await deps.refetch();
+    await ctx.refetch();
   };
 
   const sub = handle.timeline.subscribe((ev) => {
@@ -97,10 +81,10 @@ export async function attachTimelineSubscription(deps: TimelineLiveStreamDeps): 
 
     if (inner.type === "error") {
       session.live = false;
-      deps.dropSubscription();
+      ctx.dropSubscription();
       batch(() => {
-        deps.setSessionError(session, inner.error);
-        deps.setSessionBehind(session, true);
+        ctx.setSessionError(session, inner.error);
+        ctx.setSessionBehind(session, true);
       });
       return;
     }
@@ -108,35 +92,35 @@ export async function attachTimelineSubscription(deps: TimelineLiveStreamDeps): 
     if (inner.type === "turn_started") {
       run.turnEpoch++;
       state.newTurnBoundary = true;
-      deps.setTurnFloor(currentTimelineFloor());
-      deps.setStreamingItemKey(null);
-      deps.setLiveTurnStartMs(Date.now());
-      deps.setStreamBusy(true);
-      deps.optimistic()?.clearStarting(threadId);
-      deps.onTurnStatusChange("running");
+      core.setTurnFloor(currentTimelineFloor());
+      core.setStreamingItemKey(null);
+      core.setLiveTurnStartMs(Date.now());
+      core.setStreamBusy(true);
+      core.optimistic()?.clearStarting(threadId);
+      core.onTurnStatusChange("running");
     } else if (
       inner.type === "turn_completed" ||
       inner.type === "turn_failed" ||
       inner.type === "turn_canceled"
     ) {
       run.turnEpoch++;
-      if (state.pendingLive.length > 0) deps.flushPendingLive(session);
+      if (state.pendingLive.length > 0) ctx.flushPendingLive(session);
       const nextPending = inner.type !== "turn_failed" && Boolean(inner.nextTurnPending);
       const settleTurn = () => {
         batch(() => {
-          deps.setTurnFloor(currentTimelineFloor());
-          deps.setStreamingItemKey(null);
-          deps.incrementTurnCompletions();
+          core.setTurnFloor(currentTimelineFloor());
+          core.setStreamingItemKey(null);
+          core.incrementTurnCompletions();
           if (!nextPending) {
-            deps.setLiveTurnStartMs(null);
-            deps.setStreamBusy(false);
+            core.setLiveTurnStartMs(null);
+            core.setStreamBusy(false);
           } else {
-            deps.setLiveTurnStartMs(Date.now());
+            core.setLiveTurnStartMs(Date.now());
           }
         });
         if (!nextPending) {
-          deps.clearStartingIfSettled(threadId);
-          deps.onTurnStatusChange(inner.type === "turn_failed" ? "error" : "idle");
+          ctx.clearStartingIfSettled(threadId);
+          core.onTurnStatusChange(inner.type === "turn_failed" ? "error" : "idle");
         }
       };
       if (!view.isStuck() && view.holdReadingAnchor) {
@@ -151,10 +135,10 @@ export async function attachTimelineSubscription(deps: TimelineLiveStreamDeps): 
       if (inner.type === "replacement") {
         state.confirmedEpoch = "";
         state.confirmedMaxSeq = -1;
-        deps.setTurnFloor(null);
+        core.setTurnFloor(null);
         state.bufferedOlder = [];
         state.expandedOlder = false;
-        deps.setHasOlder(deps.hasAnyOlder());
+        core.dispatchOlder({ type: "sync-availability", hasOlder: core.hasAnyOlder() });
         run.pendingRetirements.length = 0;
         state.pendingLive = [];
         run.earlyEvents.length = 0;
@@ -164,11 +148,11 @@ export async function attachTimelineSubscription(deps: TimelineLiveStreamDeps): 
         const retirement = { seq, retireFromSeq: retireFrom };
         run.pendingRetirements.push(retirement);
         state.bufferedOlder = pruneRetiredTimelineItems(state.bufferedOlder, [retirement]);
-        deps.setHasOlder(deps.hasAnyOlder());
+        core.dispatchOlder({ type: "sync-availability", hasOlder: core.hasAnyOlder() });
         if (state.confirmedMaxSeq >= retireFrom) {
           state.confirmedMaxSeq = retireFrom > 0 ? retireFrom - 1 : -1;
         }
-        deps.setTurnFloor((prev) =>
+        core.setTurnFloor((prev) =>
           prev && prev.seq >= retireFrom
             ? retireFrom > 0
               ? { epoch: prev.epoch, seq: retireFrom - 1 }
@@ -208,7 +192,7 @@ export async function attachTimelineSubscription(deps: TimelineLiveStreamDeps): 
       session.error !== null
     ) {
       run.retriedInitial = true;
-      void deps.refetch();
+      void ctx.refetch();
     }
 
     if (inner.type === "timeline" && "timestamp" in ev) {
@@ -221,7 +205,7 @@ export async function attachTimelineSubscription(deps: TimelineLiveStreamDeps): 
         ...(inner.rejected ? { rejected: true } : {}),
       });
       if (nextItem.type === "tool_call" && isToolRunning(nextItem.status)) {
-        deps.setStreamBusy(true);
+        core.setStreamBusy(true);
       }
 
       const allowAppend = !state.newTurnBoundary;
@@ -246,7 +230,7 @@ export async function attachTimelineSubscription(deps: TimelineLiveStreamDeps): 
       if (!run.initialDone) {
         run.earlyEvents.push(entry);
       } else {
-        deps.enqueueLiveEntry(session, entry);
+        ctx.enqueueLiveEntry(session, entry);
       }
     }
   });
@@ -258,11 +242,11 @@ export async function attachTimelineSubscription(deps: TimelineLiveStreamDeps): 
     await sub.ready;
   } catch (err) {
     if (!session.isCurrent()) return;
-    deps.dropSubscription();
+    ctx.dropSubscription();
     throw err;
   }
   if (!session.isCurrent()) return;
 
   session.subscribed = true;
-  await deps.refetch(run.earlyTail);
+  await ctx.refetch(run.earlyTail);
 }

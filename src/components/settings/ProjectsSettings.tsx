@@ -1,93 +1,52 @@
-import {
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  Match,
-  on,
-  onCleanup,
-  Show,
-  Switch,
-  untrack,
-} from "solid-js";
+import { Match, Show, Switch, untrack } from "solid-js";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import FolderGit2 from "lucide-solid/icons/folder-git-2";
 import Plus from "lucide-solid/icons/plus";
-import { createAnimationFrames } from "../../lib/platform/clock";
-import { requestArchiveConfirm } from "../../lib/threads/archiveConfirm";
-import { removeProjectSafely, worktreeDisplayName } from "../../lib/threads/archiveWarnings";
-import { createArmConfirm } from "../../lib/interaction/confirm";
-import { focusFirstAvailable, pickNeighbor } from "../../lib/interaction/focusHandoff";
-import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
+import type { ProjectsHost } from "../../lib/daemon/daemon";
 import { resolveHarnessIdentity, type AlternateAccount } from "../../lib/harnesses/harnessAccounts";
-import { Keyed } from "../../lib/keyed";
-import { createLocationFlow, retainedAddProject } from "../../lib/locations/locationFlow";
 import {
   resolveHarnessBrand,
   resolveModelBrand,
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
-import { buildNewThreadCatalog } from "../../lib/locations/locationCatalog";
-import type { ProjectsHost } from "../../lib/daemon/daemon";
-import { createDelayedPending } from "../../lib/pending";
 import type { Profile } from "../../lib/harnesses/profiles";
+import { Keyed } from "../../lib/keyed";
+import { projectLocationKind } from "../../lib/locations/location";
+import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import {
-  buildProjectDefaultOptions,
   decodeProjectDefault,
-  describeConfigError,
   describeRemoval,
   encodeProjectDefault,
-  guardAddProject,
-  nextCustomName,
-  readSetupCommand,
-  rebaseSetupCommand,
-  sameSetupCommand,
-  toProjectRows,
-  writeSetupCommand,
-  type ProjectConfigSnapshot,
   type ProjectDefaultOption,
   type ProjectRow,
-  type SetupCommand,
 } from "../../lib/settings/projectSettings";
 import {
-  attachScrollFade,
-  SCROLL_FADE_SM,
-  type ScrollFadeHandle,
-} from "../../lib/motion/scrollFade";
-import { sameProjectDefault, type ProjectDefault } from "../../lib/sidebar/sidebar";
-import { BaseButton } from "../ui/BaseButton";
-import LocationFormView from "../ui/LocationFormView";
+  createProjectEditorController,
+  createProjectsViewController,
+} from "../../lib/settings/projectsSettingsController";
+import type { RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { AccountTag } from "../ui/AccountTag";
+import { ArmedButton } from "../ui/ArmedButton";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { DialogFooter } from "../ui/DialogFooter";
 import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
 import formControls from "../ui/FormControls.module.css";
 import { HarnessIcon } from "../ui/HarnessIcon";
+import LocationFormView from "../ui/LocationFormView";
+import { LocationKindIcon } from "../ui/LocationKindIcon";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { ModelIcon } from "../ui/ModelIcon";
-import { Select } from "../ui/Select";
 import { SectionHeader } from "../ui/SectionHeader";
-import { ArmedButton } from "../ui/ArmedButton";
-import { glideSettingsRows } from "./settingsGlide";
+import { Select } from "../ui/Select";
 import list from "../ui/SettingsList.module.css";
 import { ErrorBanner, MessagePane, PaneAction } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
-import { LocationKindIcon } from "../ui/LocationKindIcon";
 import type { AdminSettingsProps, ProjectDefaults } from "./SettingsDialog";
 import { HeaderAddButton, HostBanner, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
+import { glideSettingsRows } from "./settingsGlide";
 import styles from "./ProjectsSettings.module.css";
-import { errorText } from "../../lib/errorText";
-import { projectLocationKind } from "../../lib/locations/location";
-import { getSystemStore } from "../../lib/settings/systemStore";
-import {
-  createDirtyGuard,
-  useCloseGuard,
-  type RegisterCloseGuard,
-  type SettingsCloseGuard,
-} from "../../lib/settings/settingsDirtyGuard";
-
-type ProjectsPage = { kind: "list" } | { kind: "add" } | { kind: "edit"; projectId: string };
 
 interface ProjectsSettingsProps extends AdminSettingsProps {
   defaults: ProjectDefaults;
@@ -113,230 +72,24 @@ interface ProjectEditorProps {
 }
 
 function ProjectEditor(props: ProjectEditorProps) {
-  const frames = createAnimationFrames();
-  const host = untrack(() => props.host);
-  const rootPath = untrack(() => props.row.rootPath);
-  const [nameEdit, setNameEdit] = createSignal<string | null>(null);
-  const name = () => nameEdit() ?? props.row.customName ?? props.row.name;
-  const savedBase = () => props.row.defaultBaseBranch;
-  const [baseEdit, setBaseEdit] = createSignal<string | null>(null);
-  const baseBranch = () => baseEdit() ?? savedBase();
-  const savedDefault = () => props.defaults.harnesses[props.row.projectId] ?? null;
-  const [defaultEdit, setDefaultEdit] = createSignal<ProjectDefault | null | undefined>(undefined);
-  const defaultHarness = () => {
-    const edited = defaultEdit();
-    return edited === undefined ? savedDefault() : edited;
-  };
-  const parentHarnessByAccountId = createMemo(() =>
-    buildParentHarnessByAccountId(props.alternateAccounts),
-  );
-  const defaultMenu = createMemo(() =>
-    buildProjectDefaultOptions({
-      harnesses: props.harnessCatalog,
-      profiles: props.profiles,
-      accounts: props.alternateAccounts,
-      current: defaultHarness(),
-    }),
-  );
-  const [setup, setSetup] = createSignal("");
-  const [savedSetup, setSavedSetup] = createSignal<SetupCommand | null>(null);
-  const [snapshot, setSnapshot] = createSignal<ProjectConfigSnapshot | null>(null);
-  const [configError, setConfigError] = createSignal<string | null>(null);
-  const [error, setError] = createSignal<string | null>(null);
-  const [nameError, setNameError] = createSignal<string | null>(null);
-  const [baseError, setBaseError] = createSignal<string | null>(null);
-  const [setupError, setSetupError] = createSignal<string | null>(null);
-  const [pending, setPending] = createSignal<"save" | "remove" | null>(null);
-  const loadingConfig = createMemo(
-    () => props.row.isGit && snapshot() === null && configError() === null,
-  );
-  const slow = createDelayedPending(() => pending() !== null);
-  let nameInputEl: HTMLInputElement | undefined;
-  let baseInputEl: HTMLInputElement | undefined;
-  let setupInputEl: HTMLTextAreaElement | undefined;
-  let setupFade: ScrollFadeHandle | undefined;
-  let disposed = false;
-  onCleanup(() => {
-    disposed = true;
+  const ctrl = createProjectEditorController({
+    host: untrack(() => props.host),
+    defaults: () => props.defaults,
+    harnessCatalog: () => props.harnessCatalog,
+    profiles: () => props.profiles,
+    alternateAccounts: () => props.alternateAccounts,
+    row: () => props.row,
+    connected: () => props.connected,
+    onDone: () => props.onDone(),
+    onDiscardClose: () => props.onDiscardClose(),
+    registerCloseGuard: (guard) => props.onRegisterCloseGuard(guard),
   });
-
-  const threadCount = createMemo(() => {
-    const ids = new Set(
-      host
-        .locations()
-        .filter((w) => w.projectId === props.row.projectId)
-        .map((w) => w.id),
-    );
-    return host.threads().filter((t) => t.workspaceId && ids.has(t.workspaceId)).length;
-  });
-  let removeEl: HTMLButtonElement | undefined;
-
-  let configSeq = 0;
-  const loadConfig = async () => {
-    const seq = ++configSeq;
-    const isCurrent = () => !disposed && seq === configSeq;
-    setConfigError(null);
-    try {
-      const res = await host.readProjectConfig(rootPath);
-      if (!isCurrent()) return;
-      if (!res.ok) {
-        setConfigError(describeConfigError(res.error));
-        return;
-      }
-      const next = rebaseSetupCommand(setup(), savedSetup(), readSetupCommand(res.config));
-      batch(() => {
-        setSetup(next.draft);
-        setSavedSetup(next.saved);
-        setSnapshot({ config: res.config, revision: res.revision });
-      });
-      frames.schedule(() => setupFade?.update());
-    } catch (err) {
-      if (isCurrent()) setConfigError(errorText(err));
-    }
-  };
-
-  const connected = createMemo(() => props.connected);
-  createEffect(
-    on(connected, (isConnected) => {
-      if (isConnected && props.row.isGit && snapshot() === null) void loadConfig();
-    }),
-  );
-
-  const renamed = () => {
-    const edited = nameEdit();
-    return edited === null ? undefined : nextCustomName(props.row, edited);
-  };
-  const setupChanged = () => {
-    const saved = savedSetup();
-    return saved !== null && !sameSetupCommand(setup(), saved);
-  };
-  const baseChanged = () => {
-    const edited = baseEdit();
-    return props.row.isGit && edited !== null && edited.trim() !== savedBase();
-  };
-  const defaultChanged = () =>
-    defaultEdit() !== undefined && !sameProjectDefault(defaultEdit(), savedDefault());
-  const dirty = () =>
-    renamed() !== undefined || setupChanged() || baseChanged() || defaultChanged();
-
-  const writeSetup = async (): Promise<string | null> => {
-    const snap = snapshot();
-    const saved = savedSetup();
-    if (!snap || !saved) return null;
-    const res = await host.writeProjectConfig(
-      rootPath,
-      writeSetupCommand(snap.config, setup(), saved.kind),
-      snap.revision,
-    );
-    if (res.ok) {
-      const command = readSetupCommand(res.config);
-      batch(() => {
-        setSnapshot({ config: res.config, revision: res.revision });
-        setSavedSetup(command);
-      });
-      return null;
-    }
-    if (res.error.code === "stale_project_config") await loadConfig();
-    return describeConfigError(res.error);
-  };
-
-  const save = async () => {
-    if (pending() || !dirty() || !props.connected) return;
-    const customName = renamed();
-    const editedBase = baseChanged() ? baseEdit() : null;
-    if (defaultChanged()) props.defaults.setHarness(props.row.projectId, defaultEdit() ?? null);
-    batch(() => {
-      setPending("save");
-      setError(null);
-      setNameError(null);
-      setBaseError(null);
-      setSetupError(null);
-    });
-    const [renameProblem, baseProblem, setupProblem] = await Promise.all([
-      customName === undefined
-        ? null
-        : host.renameProject(props.row.projectId, customName).then(
-            () => null,
-            (err: unknown) => `Couldn't rename the project. ${errorText(err)}`,
-          ),
-      editedBase === null
-        ? null
-        : host.setDefaultBaseBranch(props.row.projectId, editedBase).then(
-            () => null,
-            (err: unknown) => `Couldn't save the base branch. ${errorText(err)}`,
-          ),
-      setupChanged()
-        ? writeSetup().catch((err: unknown) => `Couldn't save the setup command. ${errorText(err)}`)
-        : null,
-    ]);
-    if (disposed) return;
-    batch(() => {
-      setPending(null);
-      setNameError(renameProblem);
-      setBaseError(baseProblem);
-      setSetupError(setupProblem);
-    });
-    if (!renameProblem && !baseProblem && !setupProblem) {
-      props.onDone();
-      return;
-    }
-    if (renameProblem) nameInputEl?.focus();
-    else if (baseProblem) baseInputEl?.focus();
-    else if (setupProblem) setupInputEl?.focus();
-  };
-
-  const remove = async () => {
-    batch(() => {
-      setPending("remove");
-      setError(null);
-    });
-    try {
-      const outcome = await removeProjectSafely({
-        remove: (options) => host.removeProject(props.row.projectId, options),
-        name: props.row.name,
-        worktreeName: (worktreeId) => {
-          const worktree = host.locations().find((w) => w.id === worktreeId);
-          return worktree ? worktreeDisplayName(worktree) : null;
-        },
-        confirm: (request) => {
-          if (!disposed) setPending(null);
-          return requestArchiveConfirm(request);
-        },
-        returnFocus: () => removeEl,
-      });
-      if (outcome === "kept") {
-        if (!disposed) setPending(null);
-        return;
-      }
-      props.defaults.setHarness(props.row.projectId, null);
-      if (!disposed) props.onDone();
-    } catch (err) {
-      if (disposed) return;
-      batch(() => {
-        setPending(null);
-        setError(`Couldn't remove the project. ${errorText(err)}`);
-      });
-    }
-  };
-
-  const removal = createArmConfirm({
-    targetKey: () => (props.connected && !pending() ? props.row.projectId : null),
-    onConfirm: () => void remove(),
-  });
-
-  const leaving = createDirtyGuard({
-    saving: () => pending() !== null,
-    dirty,
-    back: () => props.onDone(),
-    close: () => props.onDiscardClose(),
-  });
-  useCloseGuard((guard) => props.onRegisterCloseGuard(guard), leaving.guard);
 
   useTrailStep({
     label: () => props.row.name,
-    back: leaving.back,
-    busy: () => pending() !== null,
-    confirming: leaving.confirming,
+    back: ctrl.leaving.back,
+    busy: () => ctrl.pending() !== null,
+    confirming: ctrl.leaving.confirming,
   });
 
   return (
@@ -344,10 +97,10 @@ function ProjectEditor(props: ProjectEditorProps) {
       class={parts.view}
       onSubmit={(e) => {
         e.preventDefault();
-        void save();
+        void ctrl.save();
       }}
     >
-      <ErrorBanner class={parts.banner} message={error()} onDismiss={() => setError(null)} />
+      <ErrorBanner class={parts.banner} message={ctrl.error()} onDismiss={ctrl.clearError} />
       <SettingsScroll class={parts.form}>
         <p
           class={`${styles.editorPath} ${parts.mono}`}
@@ -363,26 +116,21 @@ function ProjectEditor(props: ProjectEditorProps) {
               Display name
             </label>
             <input
-              ref={(el) => {
-                nameInputEl = el;
-              }}
+              ref={ctrl.setNameInputEl}
               id={`project-name-${props.row.projectId}`}
               class={formControls.input}
-              value={name()}
+              value={ctrl.name()}
               placeholder={props.row.name}
-              disabled={pending() !== null}
-              aria-invalid={nameError() ? "true" : undefined}
+              disabled={ctrl.pending() !== null}
+              aria-invalid={ctrl.nameError() ? "true" : undefined}
               aria-describedby={
-                nameError() ? `project-name-${props.row.projectId}-error` : undefined
+                ctrl.nameError() ? `project-name-${props.row.projectId}-error` : undefined
               }
               autocomplete="off"
               spellcheck="false"
-              onInput={(e) => {
-                setNameEdit(e.currentTarget.value);
-                setNameError(null);
-              }}
+              onInput={(e) => ctrl.onNameInput(e.currentTarget.value)}
             />
-            <Show when={nameError()}>
+            <Show when={ctrl.nameError()}>
               {(message) => (
                 <p
                   id={`project-name-${props.row.projectId}-error`}
@@ -400,27 +148,22 @@ function ProjectEditor(props: ProjectEditorProps) {
                 Default base branch
               </label>
               <input
-                ref={(el) => {
-                  baseInputEl = el;
-                }}
+                ref={ctrl.setBaseInputEl}
                 id={`project-base-${props.row.projectId}`}
                 class={`${formControls.input} ${parts.mono}`}
-                value={baseBranch()}
+                value={ctrl.baseBranch()}
                 placeholder="Repository default"
-                disabled={pending() !== null}
-                aria-invalid={baseError() ? "true" : undefined}
+                disabled={ctrl.pending() !== null}
+                aria-invalid={ctrl.baseError() ? "true" : undefined}
                 aria-describedby={
-                  baseError() ? `project-base-${props.row.projectId}-error` : undefined
+                  ctrl.baseError() ? `project-base-${props.row.projectId}-error` : undefined
                 }
                 autocomplete="off"
                 autocapitalize="off"
                 spellcheck="false"
-                onInput={(e) => {
-                  setBaseEdit(e.currentTarget.value);
-                  setBaseError(null);
-                }}
+                onInput={(e) => ctrl.onBaseInput(e.currentTarget.value)}
               />
-              <Show when={baseError()}>
+              <Show when={ctrl.baseError()}>
                 {(message) => (
                   <p
                     id={`project-base-${props.row.projectId}-error`}
@@ -440,10 +183,10 @@ function ProjectEditor(props: ProjectEditorProps) {
           </label>
           <Select<ProjectDefaultOption>
             id={`default-harness-${props.row.projectId}`}
-            value={encodeProjectDefault(defaultHarness())}
-            options={defaultMenu().options}
-            groups={defaultMenu().groups}
-            disabled={pending() !== null}
+            value={encodeProjectDefault(ctrl.defaultHarness())}
+            options={ctrl.defaultMenu().options}
+            groups={ctrl.defaultMenu().groups}
+            disabled={ctrl.pending() !== null}
             menuLabel="Select default harness"
             icon={(option) =>
               option.kind === "profile" ? (
@@ -451,14 +194,14 @@ function ProjectEditor(props: ProjectEditorProps) {
                   brand={resolveModelBrand(
                     option.model,
                     option.harnessId,
-                    parentHarnessByAccountId(),
+                    ctrl.parentHarnessByAccountId(),
                   )}
                   label={option.label}
                   size={14}
                 />
               ) : option.kind === "harness" ? (
                 <HarnessIcon
-                  brand={resolveHarnessBrand(option.harnessId, parentHarnessByAccountId())}
+                  brand={resolveHarnessBrand(option.harnessId, ctrl.parentHarnessByAccountId())}
                   label={option.label}
                   size={14}
                 />
@@ -481,7 +224,7 @@ function ProjectEditor(props: ProjectEditorProps) {
                 />
               ) : null
             }
-            onChange={(value) => setDefaultEdit(decodeProjectDefault(value))}
+            onChange={(value) => ctrl.setDefaultEdit(decodeProjectDefault(value))}
           />
         </div>
         <Show when={props.row.isGit}>
@@ -490,13 +233,13 @@ function ProjectEditor(props: ProjectEditorProps) {
               Worktree setup command
             </label>
             <Switch>
-              <Match when={configError()}>
+              <Match when={ctrl.configError()}>
                 {(problem) => (
                   <ErrorBanner
                     message={problem()}
                     action="Retry"
                     disabled={!props.connected}
-                    onAction={() => void loadConfig()}
+                    onAction={() => void ctrl.loadConfig()}
                   />
                 )}
               </Match>
@@ -504,38 +247,34 @@ function ProjectEditor(props: ProjectEditorProps) {
                 <div class={formControls.textareaFrame}>
                   <textarea
                     ref={(el) => {
-                      setupInputEl = el;
-                      setupFade = attachScrollFade(el, {
+                      const fade = attachScrollFade(el, {
                         size: SCROLL_FADE_SM,
                         observeMutations: false,
                         framedFocus: true,
                       });
+                      ctrl.setSetupInputEl(el, () => fade.update());
                     }}
                     id={`setup-${props.row.projectId}`}
                     class={`${formControls.textarea} ${parts.mono}`}
                     rows={2}
-                    value={setup()}
+                    value={ctrl.setup()}
                     placeholder="pnpm install"
-                    readOnly={savedSetup()?.editable === false}
-                    disabled={pending() !== null || loadingConfig()}
-                    aria-busy={loadingConfig() || undefined}
-                    aria-invalid={setupError() ? "true" : undefined}
+                    readOnly={ctrl.savedSetup()?.editable === false}
+                    disabled={ctrl.pending() !== null || ctrl.loadingConfig()}
+                    aria-busy={ctrl.loadingConfig() || undefined}
+                    aria-invalid={ctrl.setupError() ? "true" : undefined}
                     aria-describedby={
-                      setupError()
+                      ctrl.setupError()
                         ? `setup-${props.row.projectId}-error setup-${props.row.projectId}-hint`
                         : `setup-${props.row.projectId}-hint`
                     }
                     autocomplete="off"
                     autocapitalize="off"
                     spellcheck="false"
-                    onInput={(e) => {
-                      setSetup(e.currentTarget.value);
-                      setSetupError(null);
-                      setupFade?.update();
-                    }}
+                    onInput={(e) => ctrl.onSetupInput(e.currentTarget.value)}
                   />
                 </div>
-                <Show when={setupError()}>
+                <Show when={ctrl.setupError()}>
                   {(message) => (
                     <p
                       id={`setup-${props.row.projectId}-error`}
@@ -547,9 +286,9 @@ function ProjectEditor(props: ProjectEditorProps) {
                   )}
                 </Show>
                 <p id={`setup-${props.row.projectId}-hint`} class={formControls.hint}>
-                  {savedSetup()?.editable === false
+                  {ctrl.savedSetup()?.editable === false
                     ? "Some steps span several lines, so edit them in ren.json."
-                    : savedSetup()?.kind === "string"
+                    : ctrl.savedSetup()?.kind === "string"
                       ? "Saved to ren.json as one script."
                       : "One command per line, saved to ren.json."}
                 </p>
@@ -560,23 +299,21 @@ function ProjectEditor(props: ProjectEditorProps) {
       </SettingsScroll>
       <DialogFooter
         notice={
-          removal.isArmed()
-            ? describeRemoval({ threads: threadCount(), isGit: props.row.isGit })
+          ctrl.removal.isArmed()
+            ? describeRemoval({ threads: ctrl.threadCount(), isGit: props.row.isGit })
             : null
         }
-        confirm={leaving.confirm()}
+        confirm={ctrl.leaving.confirm()}
         start={
           <ArmedButton
-            ref={(el) => {
-              removeEl = el;
-            }}
-            disabled={!props.connected || pending() !== null}
-            pending={pending() === "remove" && slow()}
-            confirm={removal}
+            ref={ctrl.setRemoveEl}
+            disabled={!props.connected || ctrl.pending() !== null}
+            pending={ctrl.pending() === "remove" && ctrl.slow()}
+            confirm={ctrl.removal}
             armKey={props.row.projectId}
             label="Remove"
             confirmLabel="Confirm remove"
-            acting={pending() === "remove"}
+            acting={ctrl.pending() === "remove"}
           />
         }
       >
@@ -584,8 +321,8 @@ function ProjectEditor(props: ProjectEditorProps) {
           type="button"
           variant="ghost"
           size="sm"
-          disabled={pending() !== null}
-          onClick={leaving.back}
+          disabled={ctrl.pending() !== null}
+          onClick={ctrl.leaving.back}
         >
           Cancel
         </Button>
@@ -593,9 +330,9 @@ function ProjectEditor(props: ProjectEditorProps) {
           type="submit"
           variant="primary"
           size="sm"
-          disabled={!dirty() || !props.connected || pending() !== null}
-          pending={pending() === "save" && slow()}
-          aria-busy={pending() === "save" || undefined}
+          disabled={!ctrl.dirty() || !props.connected || ctrl.pending() !== null}
+          pending={ctrl.pending() === "save" && ctrl.slow()}
+          aria-busy={ctrl.pending() === "save" || undefined}
         >
           Save
         </Button>
@@ -605,113 +342,23 @@ function ProjectEditor(props: ProjectEditorProps) {
 }
 
 function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
-  const frames = createAnimationFrames();
   const host = untrack(() => props.host);
-  const [view, setView] = createSignal<ProjectsPage>({ kind: "list" });
-  const connected = createMemo(() => props.connected);
-  const system = createMemo(() => (props.client ? getSystemStore(props.client) : null));
-  createEffect(
-    on(connected, (isConnected) => {
-      if (isConnected) host.refreshProjects();
-    }),
-  );
-  createEffect(
-    on([connected, system], ([isConnected, store]) => {
-      if (isConnected && store) void store.loadConfig();
-    }),
-  );
-  const rows = createMemo(() => toProjectRows(host.projects()));
-  const catalog = createMemo(() =>
-    buildNewThreadCatalog(host.projects(), host.locations(), host.threads()),
-  );
-  let listEl: HTMLDivElement | undefined;
-  let listScrollEl: HTMLDivElement | undefined;
-  let listScrollTop = 0;
-  let editNeighborId: string | null = null;
-
-  const saveListScroll = () => {
-    listScrollTop = listScrollEl?.scrollTop ?? 0;
-  };
-
-  const focusRow = (projectId: string | null, fallbackId: string | null = null) =>
-    frames.replace(() => {
-      if (listScrollEl) listScrollEl.scrollTop = listScrollTop;
-      const row = (id: string | null) =>
-        id ? listEl?.querySelector<HTMLElement>(`[data-project-row="${CSS.escape(id)}"]`) : null;
-      const addBtn =
-        (listEl?.closest<HTMLElement>('[role="dialog"]') ?? listEl)?.querySelector<HTMLElement>(
-          "[data-add-project]",
-        ) ?? null;
-      focusFirstAvailable([row(projectId), row(fallbackId), addBtn], { reveal: true });
-    });
-
-  const showList = (focusId: string | null = null, fallbackId: string | null = null) => {
-    setView({ kind: "list" });
-    focusRow(focusId, fallbackId);
-  };
-
-  const flow = createLocationFlow({
+  const ctrl = createProjectsViewController({
     host,
-    retainAdd: retainedAddProject,
-    catalog,
-    location: () => null,
-    chosenLocation: () => null,
-    worktreeOptions: () => null,
+    client: () => props.client,
     connected: () => props.connected,
-    isOpen: () => view().kind === "add",
-    onSelect: () => {},
-    onDone: () => {},
+    registerCloseGuard: (guard) => props.onRegisterCloseGuard(guard),
   });
-
-  createEffect(
-    on(
-      () => flow.view().kind,
-      (kind) => {
-        if (kind === "list" && view().kind === "add") showList();
-      },
-      { defer: true },
-    ),
-  );
-
-  const openAdd = () => {
-    saveListScroll();
-    editNeighborId = null;
-    flow.openAdd();
-    setView({ kind: "add" });
-  };
-
-  const rowById = (projectId: string) => rows().find((row) => row.projectId === projectId);
-  const editingId = createMemo(() => {
-    const current = view();
-    return current.kind === "edit" && rowById(current.projectId) ? current.projectId : null;
-  });
-
-  createEffect(() => {
-    if (view().kind === "edit" && !editingId()) {
-      const neighbor = editNeighborId;
-      editNeighborId = null;
-      showList(neighbor);
-    }
-  });
-
-  let childGuard: SettingsCloseGuard | null = null;
-  useCloseGuard(
-    (guard) => props.onRegisterCloseGuard(guard),
-    (reason, departing) => {
-      if (childGuard?.(reason, departing)) return true;
-      return view().kind === "add" && guardAddProject(reason, flow);
-    },
-  );
 
   useTrailRoot({
     action: () => (
-      <Show when={rows().length > 0}>
+      <Show when={ctrl.rows().length > 0}>
         <HeaderAddButton
           label="Add project"
           isMobile={props.isMobile}
           data-add-project
           disabled={!props.connected}
-          onClick={openAdd}
+          onClick={ctrl.openAdd}
         />
       </Show>
     ),
@@ -719,12 +366,12 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
 
   return (
     <Switch>
-      <Match when={view().kind === "add"}>
-        <LocationFormView flow={flow} surface="settings" allowBrowse={props.allowBrowse} />
+      <Match when={ctrl.view().kind === "add"}>
+        <LocationFormView flow={ctrl.flow} surface="settings" allowBrowse={props.allowBrowse} />
       </Match>
-      <Match when={editingId()} keyed>
+      <Match when={ctrl.editingId()} keyed>
         {(projectId) => {
-          const initial = rowById(projectId);
+          const initial = ctrl.rowById(projectId);
           if (!initial) return null;
           return (
             <ProjectEditor
@@ -733,41 +380,26 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
               harnessCatalog={props.harnessCatalog}
               profiles={props.profiles}
               alternateAccounts={props.alternateAccounts}
-              row={rowById(projectId) ?? initial}
+              row={ctrl.rowById(projectId) ?? initial}
               connected={props.connected}
-              onDone={() => {
-                const neighbor = editNeighborId;
-                editNeighborId = null;
-                showList(projectId, neighbor);
-              }}
+              onDone={() => ctrl.finishEdit(projectId)}
               onDiscardClose={props.onRequestDialogClose}
-              onRegisterCloseGuard={(guard) => {
-                childGuard = guard;
-              }}
+              onRegisterCloseGuard={ctrl.registerChildGuard}
             />
           );
         }}
       </Match>
       <Match when={true}>
-        <div
-          ref={(el) => {
-            listEl = el;
-          }}
-          class={parts.view}
-        >
+        <div ref={ctrl.setListEl} class={parts.view}>
           <HostBanner
-            store={system()}
+            store={ctrl.system()}
             connected={props.connected}
             sources={["config"]}
-            onRetry={() => void system()?.loadConfig()}
+            onRetry={() => void ctrl.system()?.loadConfig()}
           />
-          <SettingsScroll
-            ref={(el) => {
-              listScrollEl = el;
-            }}
-          >
+          <SettingsScroll ref={ctrl.setListScrollEl}>
             <Show
-              when={rows().length > 0}
+              when={ctrl.rows().length > 0}
               fallback={
                 <MessagePane
                   icon={<FolderGit2 size={18} strokeWidth={1.85} aria-hidden="true" />}
@@ -778,7 +410,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                     primary
                     data-add-project
                     disabled={!props.connected}
-                    onClick={openAdd}
+                    onClick={ctrl.openAdd}
                   >
                     <Plus size={15} strokeWidth={1.85} aria-hidden="true" />
                     Add project
@@ -792,17 +424,12 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                   worktree setup command per project.
                 </p>
                 <div ref={glideSettingsRows} class={list.groupCard}>
-                  <Keyed each={rows()} by={(row) => row.projectId}>
+                  <Keyed each={ctrl.rows()} by={(row) => row.projectId}>
                     {(row) => (
                       <BaseButton
                         class={list.row}
                         data-project-row={row().projectId}
-                        onClick={() => {
-                          saveListScroll();
-                          const ids = rows().map((entry) => entry.projectId);
-                          editNeighborId = pickNeighbor(ids, ids.indexOf(row().projectId));
-                          setView({ kind: "edit", projectId: row().projectId });
-                        }}
+                        onClick={() => ctrl.openEdit(row().projectId)}
                       >
                         <LocationKindIcon
                           kind={projectLocationKind(row().isGit)}
@@ -833,7 +460,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                     )}
                   </Keyed>
                 </div>
-                <Show when={system()?.mainCheckoutAutoUpdate()}>
+                <Show when={ctrl.system()?.mainCheckoutAutoUpdate()}>
                   {(autoUpdate) => (
                     <>
                       <SectionHeader as="h3">Git</SectionHeader>
@@ -847,13 +474,14 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                           </div>
                           <Toggle
                             checked={
-                              system()?.pendingMainCheckoutAutoUpdate() ?? autoUpdate().enabled
+                              ctrl.system()?.pendingMainCheckoutAutoUpdate() ?? autoUpdate().enabled
                             }
                             aria-label="Keep main checkout up to date"
                             disabled={
-                              system()?.pendingMainCheckoutAutoUpdate() !== null || !props.connected
+                              ctrl.system()?.pendingMainCheckoutAutoUpdate() !== null ||
+                              !props.connected
                             }
-                            onChange={() => void system()?.toggleMainCheckoutAutoUpdate()}
+                            onChange={() => void ctrl.system()?.toggleMainCheckoutAutoUpdate()}
                           />
                         </div>
                       </div>

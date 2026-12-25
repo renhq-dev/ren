@@ -399,3 +399,96 @@ export function isScrollKeyBlocked(e: KeyboardEvent, scrollEl: HTMLElement): boo
   const modal = topModalPanel();
   return Boolean(modal && typeof modal.contains === "function" && !modal.contains(scrollEl));
 }
+
+export interface FocusTrapOptions {
+  allowed: () => HTMLElement | undefined;
+  blocked: () => HTMLElement | undefined;
+  onReachesPage?: () => void;
+  reveal?: (el: HTMLElement) => void;
+}
+
+export function attachFocusTrap(options: FocusTrapOptions): () => void {
+  if (typeof document.addEventListener !== "function") return () => {};
+  const reveal =
+    options.reveal ??
+    ((el: HTMLElement) => {
+      if (typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" });
+    });
+
+  const onFocusIn = (e: FocusEvent) => {
+    if (isModalOpen()) return;
+    const target = e.target as Node | null;
+    const blockedEl = options.blocked();
+    if (!target || !blockedEl?.contains(target)) return;
+    if (target instanceof HTMLElement) target.blur();
+    const allowedEl = options.allowed();
+    if (allowedEl && !allowedEl.inert) {
+      const first = tabbableIn(allowedEl).at(0);
+      if (first) {
+        first.focus({ preventScroll: true });
+        reveal(first);
+      }
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || isImeKeyEvent(e)) return;
+    if (options.onReachesPage && reachesPage(e)) {
+      options.onReachesPage();
+      return;
+    }
+    if (e.key !== "Tab" || isModalOpen()) return;
+    const allowedEl = options.allowed();
+    if (!allowedEl || allowedEl.inert) return;
+    const stops = tabbableIn(allowedEl);
+    if (stops.length === 0) return;
+    const active = document.activeElement as HTMLElement | null;
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    if (
+      hasPopover() &&
+      active &&
+      !allowedEl.contains(active) &&
+      !options.blocked()?.contains(active)
+    ) {
+      const popover = topPopover();
+      const popoverPanel = popover?.panel?.();
+      if (
+        !popover ||
+        !popoverPanel ||
+        !popoverPanel.contains(active) ||
+        !tabLeaves(popoverPanel, e.shiftKey, active)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      const opener = popover.opener?.();
+      popover.close("dismiss");
+      const openerIdx = opener && allowedEl.contains(opener) ? stops.indexOf(opener) : -1;
+      const next =
+        openerIdx >= 0
+          ? e.shiftKey
+            ? stops[openerIdx]
+            : stops[(openerIdx + 1) % stops.length]
+          : e.shiftKey
+            ? last
+            : first;
+      next.focus({ preventScroll: true });
+      reveal(next);
+      return;
+    }
+    if (!active || !allowedEl.contains(active) || active === (e.shiftKey ? first : last)) {
+      e.preventDefault();
+      const next = e.shiftKey ? last : first;
+      next.focus({ preventScroll: true });
+      reveal(next);
+    }
+  };
+
+  document.addEventListener("focusin", onFocusIn, true);
+  document.addEventListener("keydown", onKeyDown, true);
+  return () => {
+    document.removeEventListener("focusin", onFocusIn, true);
+    document.removeEventListener("keydown", onKeyDown, true);
+  };
+}

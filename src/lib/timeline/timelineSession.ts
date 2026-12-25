@@ -1,4 +1,4 @@
-import { batch, createEffect, createSignal, on, untrack } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, on, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { errorText } from "../errorText";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
@@ -20,18 +20,31 @@ import {
 import type { TimelineTurnFloor } from "./turns";
 import { createTimelineOlderLoader } from "./timelineOlderLoader";
 import { createTimelinePresentation } from "./timelinePresentation";
+import { fetchTimelineTail } from "./timelineTailCommit";
+import { attachTimelineSubscription } from "./timelineLiveStream";
 import {
-  fetchTimelineTail,
+  phaseIsLeaving,
+  phaseIsLoading,
+  phaseIsReady,
+  phaseIsSwitching,
+  phaseLoadError,
+  phaseRenderedThreadId,
+  reduceOlderPage,
+  reduceTimelinePhase,
   type EarlyTail,
   type LoadRunState,
   type LoadSession,
+  type OlderPageEvent,
+  type OlderPageState,
   type PendingLiveEntry,
   type TimelineBufferState,
+  type TimelinePhase,
+  type TimelinePhaseEvent,
+  type TimelineSessionCore,
   type TimelineSessionView,
-} from "./timelineTailCommit";
-import { attachTimelineSubscription } from "./timelineLiveStream";
+} from "./timelineState";
 
-export type { TimelineSessionView } from "./timelineTailCommit";
+export type { OlderPageState, TimelinePhase, TimelineSessionView } from "./timelineState";
 
 interface TimelineSessionOptions {
   client: () => RenDaemonClient | null;
@@ -88,15 +101,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   const { view } = options;
   const stage = options.stage ?? OPEN_STAGE_GATE;
   const [items, setItems] = createSignal<TimelineItem[]>([]);
-  const [renderedThreadId, setRenderedThreadId] = createSignal<string | null>(null);
-  const [loading, setLoading] = createSignal(false);
-  const [switching, setSwitching] = createSignal(false);
-  const [leaving, setLeaving] = createSignal(false);
-  const [loadingOlder, setLoadingOlder] = createSignal(false);
-  const [olderError, setOlderError] = createSignal<string | null>(null);
-  const [hasOlder, setHasOlder] = createSignal(false);
-  const [loadError, setLoadError] = createSignal<string | null>(null);
-  const [ready, setReady] = createSignal(false);
+  const [phase, setPhase] = createSignal<TimelinePhase>({ kind: "idle" });
+  const [olderPage, setOlderPage] = createSignal<OlderPageState>({ kind: "exhausted" });
   const [streamBusy, setStreamBusy] = createSignal(false);
   const [handoffPending, setHandoffPending] = createSignal(false);
   const [hydratingSnapshot, setHydratingSnapshot] = createSignal(false);
@@ -107,6 +113,24 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   const [historyVersion, setHistoryVersion] = createSignal("");
   const [clockResets, setClockResets] = createSignal(0);
   const [behind, setBehind] = createSignal(false);
+
+  const dispatchPhase = (event: TimelinePhaseEvent) =>
+    setPhase((prev) => reduceTimelinePhase(prev, event));
+  const dispatchOlder = (event: OlderPageEvent) =>
+    setOlderPage((prev) => reduceOlderPage(prev, event));
+
+  const renderedThreadId = createMemo(() => phaseRenderedThreadId(phase()));
+  const loading = createMemo(() => phaseIsLoading(phase()));
+  const switching = createMemo(() => phaseIsSwitching(phase()));
+  const leaving = createMemo(() => phaseIsLeaving(phase()));
+  const ready = createMemo(() => phaseIsReady(phase()));
+  const loadError = createMemo(() => phaseLoadError(phase()));
+  const hasOlder = createMemo(() => olderPage().kind !== "exhausted");
+  const loadingOlder = createMemo(() => olderPage().kind === "loading");
+  const olderError = createMemo(() => {
+    const current = olderPage();
+    return current.kind === "error" ? current.message : null;
+  });
 
   const state: TimelineBufferState = {
     current: null,
@@ -135,36 +159,46 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   const fullCachedItems = (visible: TimelineItem[]) =>
     state.bufferedOlder.length > 0 ? [...state.bufferedOlder, ...visible] : visible;
 
-  const presentation = createTimelinePresentation({
+  const core: TimelineSessionCore = {
     state,
     view,
     stage,
-    switchHoldMs: SWITCH_HOLD_MS,
-    switchLeaveMs: SWITCH_LEAVE_MS,
-    reconnectHoldMs: RECONNECT_HOLD_MS,
     connState: options.connState,
     threadStatus: options.threadStatus,
     optimistic: options.optimistic,
     items,
     setItems,
+    phase,
+    dispatchPhase,
+    olderPage,
+    dispatchOlder,
     renderedThreadId,
-    setRenderedThreadId,
     ready,
-    setReady,
     switching,
-    setSwitching,
     leaving,
-    setLeaving,
-    setLoading,
-    setLoadingOlder,
-    setOlderError,
-    setHasOlder,
-    setLoadError,
-    setBehind,
+    streamBusy,
+    setStreamBusy,
+    streamingItemKey,
+    setStreamingItemKey,
+    setLiveTurnStartMs,
+    setTurnFloor,
+    setHydratingSnapshot,
     setHandoffPending,
+    setBehind,
+    setHistoryVersion,
+    incrementTurnCompletions: () => setTurnCompletions((n) => n + 1),
     hasAnyOlder,
+    fullCachedItems,
     getDroppedAt: () => droppedAt,
     onReadyChange: options.onReadyChange,
+    onTurnStatusChange: options.onTurnStatusChange,
+  };
+
+  const presentation = createTimelinePresentation({
+    core,
+    switchHoldMs: SWITCH_HOLD_MS,
+    switchLeaveMs: SWITCH_LEAVE_MS,
+    reconnectHoldMs: RECONNECT_HOLD_MS,
   });
 
   const beginSession = (threadId: string, creating = false): LoadSession => {
@@ -184,7 +218,9 @@ export function createTimelineSession(options: TimelineSessionOptions) {
 
   const setSessionError = (session: LoadSession, error: string | null) => {
     session.error = error;
-    if (untrack(renderedThreadId) === session.threadId) setLoadError(error);
+    if (untrack(renderedThreadId) === session.threadId) {
+      dispatchPhase({ type: "set-error", error });
+    }
   };
 
   const setSessionBehind = (session: LoadSession, isBehind: boolean) => {
@@ -258,7 +294,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
         const deduped = stripReplacedTimelineKeys(state.bufferedOlder, next);
         if (deduped !== state.bufferedOlder) {
           state.bufferedOlder = deduped;
-          setHasOlder(hasAnyOlder());
+          dispatchOlder({ type: "sync-availability", hasOlder: hasAnyOlder() });
         }
         return next;
       });
@@ -300,17 +336,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   };
 
   const olderLoader = createTimelineOlderLoader({
-    state,
+    core,
     client: options.client,
-    view,
-    items,
-    loadingOlder,
-    olderError,
-    setLoadingOlder,
-    setOlderError,
-    setHasOlder,
-    hasAnyOlder,
-    fullCachedItems,
     commitItems,
     commitPendingLive,
   });
@@ -340,10 +367,12 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     session.behind = wasBehind;
     if (stillShown) setBehind(wasBehind);
     setSessionError(session, stillShown ? untrack(loadError) : null);
-    setOlderError(null);
     if (!sameThread || !wasReady) setStreamingItemKey(null);
     olderLoader.resetOlderTask();
-    if (threadId === untrack(renderedThreadId)) setLoadingOlder(false);
+    if (threadId === untrack(renderedThreadId)) {
+      dispatchOlder({ type: "finish-load", hasOlder: hasAnyOlder() });
+    }
+    dispatchOlder({ type: "clear-error", hasOlder: hasAnyOlder() });
 
     const bridgeInitial = presentation.prepareLoadPresentation({
       threadId,
@@ -372,46 +401,20 @@ export function createTimelineSession(options: TimelineSessionOptions) {
 
     detachSession = () => releaseThreadSession(threadId, session);
 
-    const tailDeps = {
+    const tailCtx = {
+      core,
+      presentation,
       handle,
       threadId,
       session,
-      state,
       run,
       bridgeInitial,
-      view,
-      stage,
-      connState: options.connState,
-      items,
-      renderedThreadId,
-      ready,
-      switching,
-      streamBusy,
-      streamingItemKey,
-      reportedReadyThreadId: presentation.reportedReadyThreadId,
       applyLiveBatch,
-      hasAnyOlder,
-      showsRows: presentation.showsRows,
-      stageOpened: presentation.stageOpened,
-      cancelSwitchHold: presentation.cancelSwitchHold,
       cancelLiveFlush,
-      takeArrival: presentation.takeArrival,
       clearStartingIfSettled,
       commitItems,
-      revealAtBottom: presentation.revealAtBottom,
       setSessionBehind,
       setSessionError,
-      setHydratingSnapshot,
-      setStreamBusy,
-      setReady,
-      setOlderError,
-      setHasOlder,
-      setTurnFloor,
-      setStreamingItemKey,
-      setLoading,
-      setHandoffPending,
-      setHistoryVersion,
-      onTurnStatusChange: options.onTurnStatusChange,
     };
 
     const refetch = async (early: EarlyTail | null = null) => {
@@ -420,7 +423,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       const startTurnEpoch = early?.turnEpoch ?? run.turnEpoch;
       run.activeRefetches++;
       try {
-        await fetchTimelineTail(tailDeps, myRefetch, startTurnEpoch, early?.page);
+        await fetchTimelineTail(tailCtx, myRefetch, startTurnEpoch, early?.page);
       } catch (err) {
         if (!session.isCurrent() || myRefetch !== run.refetchSeq) return;
         if (run.initialDone && !session.behind) return;
@@ -438,29 +441,18 @@ export function createTimelineSession(options: TimelineSessionOptions) {
 
     try {
       await attachTimelineSubscription({
+        core,
         handle,
         threadId,
         session,
-        state,
         run,
         skippedPrevious,
-        view,
-        items,
-        optimistic: options.optimistic,
-        hasAnyOlder,
         dropSubscription,
         flushPendingLive,
         enqueueLiveEntry,
         clearStartingIfSettled,
         setSessionError,
         setSessionBehind,
-        setHasOlder,
-        setTurnFloor,
-        setStreamingItemKey,
-        setLiveTurnStartMs,
-        setStreamBusy,
-        incrementTurnCompletions: () => setTurnCompletions((n) => n + 1),
-        onTurnStatusChange: options.onTurnStatusChange,
         refetch,
       });
     } catch (err) {
@@ -468,7 +460,9 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       setSessionBehind(session, true);
       presentation.failLoad(session, errorText(err));
     } finally {
-      if (session.isCurrent() && run.activeRefetches === 0) setLoading(false);
+      if (session.isCurrent() && run.activeRefetches === 0) {
+        dispatchPhase({ type: "stop-loading" });
+      }
     }
   };
 
@@ -531,8 +525,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       cleanupSub();
       presentation.showThread(null);
       setItems([]);
-      setLoading(false);
-      setReady(false);
+      dispatchPhase({ type: "reset" });
       presentation.reportReady(null);
       return;
     }
@@ -543,9 +536,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       cleanupSub();
       presentation.showThread(threadId);
       setItems([]);
-      setHasOlder(false);
-      setLoading(false);
-      setReady(true);
+      dispatchOlder({ type: "reset" });
+      dispatchPhase({ type: "mark-ready", threadId });
       view.stick();
       return;
     }
@@ -590,6 +582,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
 
   return {
     items,
+    phase,
+    olderPage,
     renderedThreadId,
     activeThreadId: () => state.current?.threadId ?? null,
     clockResets,

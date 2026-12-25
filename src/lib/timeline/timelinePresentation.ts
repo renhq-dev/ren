@@ -1,49 +1,20 @@
 import { batch, untrack } from "solid-js";
-import type { RenAgent } from "@ren/client";
-import type { DaemonConnState } from "../daemon/daemon";
 import { isTurnActive } from "../daemon/threads";
-import type { StageGate } from "./stageSwitch";
 import { arrivesWithMotion, threadArrivalStartOpacity, type ThreadWait } from "./threadArrival";
 import {
   reconcileTimelineItems,
   sliceCachedTimelineTail,
   TIMELINE_BATCH_LIMIT,
   type TimelineItem,
-  type TimelineOptimisticStore,
 } from "./timeline";
 import { readCachedTimeline, touchCachedTimeline, type CachedTimeline } from "./timelineCache";
-import type { LoadSession, TimelineBufferState, TimelineSessionView } from "./timelineTailCommit";
+import type { LoadSession, TimelineSessionCore } from "./timelineState";
 
-interface TimelinePresentationDeps {
-  state: TimelineBufferState;
-  view: TimelineSessionView;
-  stage: StageGate;
+interface TimelinePresentationOptions {
+  core: TimelineSessionCore;
   switchHoldMs: number;
   switchLeaveMs: number;
   reconnectHoldMs: number;
-  connState: () => DaemonConnState | undefined;
-  threadStatus: () => RenAgent["status"] | null | undefined;
-  optimistic: () => TimelineOptimisticStore | undefined;
-  items: () => TimelineItem[];
-  setItems: (next: TimelineItem[] | ((prev: TimelineItem[]) => TimelineItem[])) => void;
-  renderedThreadId: () => string | null;
-  setRenderedThreadId: (id: string | null) => void;
-  ready: () => boolean;
-  setReady: (value: boolean) => void;
-  switching: () => boolean;
-  setSwitching: (value: boolean) => void;
-  leaving: () => boolean;
-  setLeaving: (value: boolean) => void;
-  setLoading: (value: boolean) => void;
-  setLoadingOlder: (value: boolean) => void;
-  setOlderError: (value: string | null) => void;
-  setHasOlder: (value: boolean) => void;
-  setLoadError: (value: string | null) => void;
-  setBehind: (value: boolean) => void;
-  setHandoffPending: (value: boolean) => void;
-  hasAnyOlder: () => boolean;
-  getDroppedAt: () => number | null;
-  onReadyChange: (threadId: string | null) => void;
 }
 
 export interface LoadPresentationInput {
@@ -57,8 +28,11 @@ export interface LoadPresentationInput {
   preservedExpandedOlder: boolean;
 }
 
-export function createTimelinePresentation(deps: TimelinePresentationDeps) {
-  const { state, view, stage } = deps;
+export type TimelinePresentation = ReturnType<typeof createTimelinePresentation>;
+
+export function createTimelinePresentation(options: TimelinePresentationOptions) {
+  const { core } = options;
+  const { state, view, stage } = core;
 
   let switchClearTimer: ReturnType<typeof setTimeout> | undefined;
   let switchStartedAt = 0;
@@ -66,28 +40,27 @@ export function createTimelinePresentation(deps: TimelinePresentationDeps) {
   let reportedReadyThreadId: string | null = null;
 
   const showThread = (threadId: string | null) => {
-    if (untrack(deps.renderedThreadId) !== threadId) {
-      deps.setHasOlder(false);
-      deps.setLoadingOlder(false);
-      deps.setOlderError(null);
+    if (untrack(core.renderedThreadId) !== threadId) {
+      core.dispatchOlder({ type: "reset" });
     }
-    deps.setLoadError(state.current?.error ?? null);
-    deps.setBehind(state.current?.behind ?? false);
-    deps.setSwitching(false);
-    deps.setLeaving(false);
-    deps.setRenderedThreadId(threadId);
+    core.setBehind(state.current?.behind ?? false);
+    core.dispatchPhase({
+      type: "show-thread",
+      threadId,
+      error: state.current?.error ?? null,
+    });
     if (threadId) stage.commit(threadId);
   };
 
   const stageOpened = (): Promise<void> | null => {
-    const state = { opened: false };
+    const gate = { opened: false };
     const promise = new Promise<void>((resolve) =>
       stage.whenOpen(() => {
-        state.opened = true;
+        gate.opened = true;
         resolve();
       }),
     );
-    return state.opened ? null : promise;
+    return gate.opened ? null : promise;
   };
 
   const whenStageOpens = (session: LoadSession, run: () => void) =>
@@ -96,12 +69,12 @@ export function createTimelinePresentation(deps: TimelinePresentationDeps) {
     });
 
   const showsRows = (threadId: string) =>
-    untrack(deps.renderedThreadId) === threadId && untrack(deps.items).length > 0;
+    untrack(core.renderedThreadId) === threadId && untrack(core.items).length > 0;
 
   const reportReady = (id: string | null) => {
     if (reportedReadyThreadId === id) return;
     reportedReadyThreadId = id;
-    deps.onReadyChange(id);
+    core.onReadyChange(id);
   };
 
   const beginWait = () => {
@@ -132,7 +105,7 @@ export function createTimelinePresentation(deps: TimelinePresentationDeps) {
     view.reveal(
       session.isCurrent,
       () => {
-        deps.setReady(true);
+        core.dispatchPhase({ type: "mark-ready", threadId: session.threadId });
         reportReady(session.threadId);
       },
       arrival.arrive,
@@ -162,11 +135,11 @@ export function createTimelinePresentation(deps: TimelinePresentationDeps) {
     const arrive = takeArrival(threadId);
     batch(() => {
       showThread(threadId);
-      deps.setHasOlder(deps.hasAnyOlder());
+      core.dispatchOlder({ type: "sync-availability", hasOlder: core.hasAnyOlder() });
       view.stick();
-      deps.setItems(visible);
-      deps.setReady(true);
-      deps.setLoading(false);
+      core.setItems(visible);
+      core.dispatchPhase({ type: "mark-ready", threadId });
+      core.dispatchPhase({ type: "stop-loading" });
     });
     view.grace(450);
     queueMicrotask(() => {
@@ -188,11 +161,15 @@ export function createTimelinePresentation(deps: TimelinePresentationDeps) {
   const showLoadError = (threadId: string) => {
     wait = null;
     batch(() => {
-      if (untrack(deps.renderedThreadId) !== threadId) deps.setItems([]);
+      if (untrack(core.renderedThreadId) !== threadId) core.setItems([]);
       showThread(threadId);
-      deps.setLoading(false);
-      deps.setReady(true);
-      reportReady(deps.connState() === "connected" || showsRows(threadId) ? threadId : null);
+      const err = state.current?.error;
+      if (err != null) {
+        core.dispatchPhase({ type: "show-error", threadId, error: err });
+      } else {
+        core.dispatchPhase({ type: "mark-ready", threadId });
+      }
+      reportReady(core.connState() === "connected" || showsRows(threadId) ? threadId : null);
     });
   };
 
@@ -203,11 +180,10 @@ export function createTimelinePresentation(deps: TimelinePresentationDeps) {
     }
     batch(() => {
       showThread(threadId);
-      deps.setReady(false);
+      core.dispatchPhase({ type: "start-loading", threadId });
       reportReady(null);
-      deps.setLoading(true);
       view.stick();
-      deps.setItems([]);
+      core.setItems([]);
     });
   };
 
@@ -216,25 +192,25 @@ export function createTimelinePresentation(deps: TimelinePresentationDeps) {
       if (!session.isCurrent()) return;
       if (session.landing === "arrived") {
         session.landing = "extended";
-        holdSwitch(session, deps.switchHoldMs, leave);
+        holdSwitch(session, options.switchHoldMs, leave);
         return;
       }
       if (showFallback(session) || !leave) return;
-      if (untrack(deps.items).length === 0) {
+      if (untrack(core.items).length === 0) {
         showEmptyLoading(session.threadId);
         return;
       }
       if (wait) wait.left = true;
-      deps.setLeaving(true);
+      core.dispatchPhase({ type: "start-leaving" });
       switchClearTimer = setTimeout(() => {
         if (session.isCurrent()) showEmptyLoading(session.threadId);
-      }, deps.switchLeaveMs);
+      }, options.switchLeaveMs);
     }, delay);
   };
 
   const failLoad = (session: LoadSession, errText: string) => {
     cancelSwitchHold();
-    deps.setHandoffPending(false);
+    core.setHandoffPending(false);
     session.error = errText;
     whenStageOpens(session, () =>
       batch(() => {
@@ -247,27 +223,25 @@ export function createTimelinePresentation(deps: TimelinePresentationDeps) {
   const holdForStage = (session: LoadSession, cached: CachedTimeline) => {
     adoptCache(session.threadId, cached);
     beginWait();
-    deps.setSwitching(true);
-    deps.setLoading(false);
+    core.dispatchPhase({ type: "start-switching" });
     whenStageOpens(session, () => {
-      if (untrack(deps.renderedThreadId) === session.threadId) return;
+      if (untrack(core.renderedThreadId) === session.threadId) return;
       showCached(session, readCachedTimeline(session.threadId) ?? cached);
     });
   };
 
   const resumeShown = (threadId: string, cached: CachedTimeline): boolean => {
-    const firstKey = untrack(deps.items)[0]?.key;
+    const firstKey = untrack(core.items)[0]?.key;
     const start = cached.items.findIndex((item) => item.key === firstKey);
     if (start < 0) return false;
     adoptCache(threadId, cached);
     state.bufferedOlder = cached.items.slice(0, start);
     wait = null;
     batch(() => {
-      deps.setItems((prev) => reconcileTimelineItems(prev, cached.items.slice(start)));
-      deps.setHasOlder(deps.hasAnyOlder());
-      deps.setSwitching(false);
-      deps.setLeaving(false);
-      deps.setLoading(false);
+      core.setItems((prev) => reconcileTimelineItems(prev, cached.items.slice(start)));
+      core.dispatchOlder({ type: "sync-availability", hasOlder: core.hasAnyOlder() });
+      core.dispatchPhase({ type: "cancel-switching" });
+      core.dispatchPhase({ type: "stop-loading" });
     });
     return true;
   };
@@ -285,19 +259,19 @@ export function createTimelinePresentation(deps: TimelinePresentationDeps) {
     } = input;
     const cached = readCachedTimeline(threadId);
     const showing = showsRows(threadId);
-    const hasPending = untrack(() => (deps.optimistic()?.messagesFor(threadId) ?? []).length > 0);
-    const droppedAt = deps.getDroppedAt();
+    const hasPending = untrack(() => (core.optimistic()?.messagesFor(threadId) ?? []).length > 0);
+    const droppedAt = core.getDroppedAt();
     const offline =
-      untrack(deps.connState) !== "connected" &&
+      untrack(core.connState) !== "connected" &&
       droppedAt !== null &&
-      performance.now() - droppedAt > deps.reconnectHoldMs;
+      performance.now() - droppedAt > options.reconnectHoldMs;
     const usableCache =
       cached !== undefined &&
       cached.items.length > 0 &&
       (showing ||
         hasPending ||
         offline ||
-        !(cached.stale || isTurnActive(untrack(deps.threadStatus))));
+        !(cached.stale || isTurnActive(untrack(core.threadStatus))));
     const reloadingFallback = sameThread && showing && state.showingFallback;
     state.showingFallback = reloadingFallback;
     const bridgeInitial = usableCache && !reloadingFallback;
@@ -305,38 +279,38 @@ export function createTimelinePresentation(deps: TimelinePresentationDeps) {
       adoptCache(threadId, cached);
       state.bufferedOlder = preservedBufferedOlder;
       state.expandedOlder = cached.expandedOlder || preservedExpandedOlder;
-      deps.setHasOlder(deps.hasAnyOlder());
-      deps.setLoading(false);
+      core.dispatchOlder({ type: "sync-availability", hasOlder: core.hasAnyOlder() });
+      core.dispatchPhase({ type: "stop-loading" });
     } else if (usableCache && returning && resumeShown(threadId, cached)) {
       reportReady(threadId);
     } else if (
       returning &&
-      untrack(deps.items).length === 0 &&
+      untrack(core.items).length === 0 &&
       (session.error !== null || cached?.items.length === 0)
     ) {
       wait = null;
-      deps.setSwitching(false);
-      deps.setLoading(false);
+      core.dispatchPhase({ type: "cancel-switching" });
+      core.dispatchPhase({ type: "stop-loading" });
       reportReady(threadId);
     } else if (usableCache) {
       if (untrack(stage.holding)) holdForStage(session, cached);
       else showCached(session, cached);
-    } else if (sameThread && untrack(deps.switching) && !untrack(deps.leaving)) {
+    } else if (sameThread && untrack(core.switching) && !untrack(core.leaving)) {
       holdSwitch(
         session,
-        Math.max(0, switchStartedAt + deps.switchHoldMs - performance.now()),
+        Math.max(0, switchStartedAt + options.switchHoldMs - performance.now()),
         true,
       );
-    } else if (sameThread && wasReady && !untrack(deps.switching) && !retryingEmpty) {
-      deps.setLoading(false);
+    } else if (sameThread && wasReady && !untrack(core.switching) && !retryingEmpty) {
+      core.dispatchPhase({ type: "stop-loading" });
     } else {
       const holdsShown =
         !sameThread &&
         !hasPending &&
         untrack(
           () =>
-            !deps.leaving() &&
-            ((deps.renderedThreadId() !== null && deps.items().length > 0) ||
+            !core.leaving() &&
+            ((core.renderedThreadId() !== null && core.items().length > 0) ||
               returning ||
               stage.holding()),
         );
@@ -344,12 +318,11 @@ export function createTimelinePresentation(deps: TimelinePresentationDeps) {
       else beginWait();
       if (holdsShown) {
         switchStartedAt = performance.now();
-        deps.setSwitching(true);
-        deps.setLoading(false);
-        holdSwitch(session, deps.switchHoldMs, true);
+        core.dispatchPhase({ type: "start-switching" });
+        holdSwitch(session, options.switchHoldMs, true);
       } else {
         whenStageOpens(session, () => showEmptyLoading(threadId));
-        holdSwitch(session, deps.switchHoldMs, false);
+        holdSwitch(session, options.switchHoldMs, false);
       }
     }
     return bridgeInitial;
@@ -358,14 +331,13 @@ export function createTimelinePresentation(deps: TimelinePresentationDeps) {
   const prepareForSentTurn = (threadId: string): boolean => {
     if (state.current?.threadId !== threadId) return false;
     wait = null;
-    if (untrack(deps.switching) || untrack(deps.renderedThreadId) !== threadId) {
+    if (untrack(core.switching) || untrack(core.renderedThreadId) !== threadId) {
       cancelSwitchHold();
       if (showFallback(state.current)) return true;
       batch(() => {
         showThread(threadId);
-        deps.setReady(false);
-        deps.setLoading(true);
-        deps.setItems([]);
+        core.dispatchPhase({ type: "start-loading", threadId });
+        core.setItems([]);
         view.stick();
       });
     }

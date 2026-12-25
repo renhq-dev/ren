@@ -40,6 +40,150 @@ export type AppUpdateNotice =
   | "release-available"
   | "native-update-available";
 
+export type BundleChannelState =
+  | { kind: "idle" }
+  | { kind: "up-to-date"; hostManifest: BundleManifest }
+  | { kind: "update-ready"; hostManifest: BundleManifest; checkError: string | null }
+  | { kind: "native-update-required"; hostManifest: BundleManifest; checkError: string | null }
+  | { kind: "error"; hostManifest: BundleManifest | null; error: string };
+
+export type BundleChannelEvent =
+  | {
+      type: "manifest";
+      current: BundleManifest;
+      manifest: BundleManifest;
+      shell: NativeShell | null;
+    }
+  | { type: "error"; error: string; manual: boolean };
+
+export function reduceBundleChannel(
+  prev: BundleChannelState,
+  event: BundleChannelEvent,
+): BundleChannelState {
+  if (event.type === "manifest") {
+    const next = evaluateBundleUpdate(event.current, event.manifest, event.shell);
+    if (next === "up-to-date") return { kind: "up-to-date", hostManifest: event.manifest };
+    return { kind: next, hostManifest: event.manifest, checkError: null };
+  }
+  if (!event.manual) return prev;
+  if (prev.kind === "update-ready" || prev.kind === "native-update-required") {
+    return { ...prev, checkError: event.error };
+  }
+  return {
+    kind: "error",
+    hostManifest: prev.kind === "idle" ? null : prev.hostManifest,
+    error: event.error,
+  };
+}
+
+export type ReleaseChannelState =
+  | { kind: "idle"; latestVersion: null }
+  | { kind: "loaded"; latestVersion: string | null }
+  | { kind: "error"; latestVersion: string | null };
+
+export type ReleaseChannelEvent =
+  | { type: "network-error"; manual: boolean }
+  | { type: "response"; release: ReleaseCheck; manual: boolean };
+
+export function reduceReleaseChannel(
+  prev: ReleaseChannelState,
+  event: ReleaseChannelEvent,
+): ReleaseChannelState {
+  if (event.type === "network-error") {
+    return event.manual ? { kind: "error", latestVersion: prev.latestVersion } : prev;
+  }
+  const latestVersion =
+    event.release.latestVersion || event.release.error === undefined
+      ? event.release.latestVersion
+      : prev.latestVersion;
+  if (event.manual && event.release.error !== undefined) {
+    return { kind: "error", latestVersion };
+  }
+  return { kind: "loaded", latestVersion };
+}
+
+export type NativeChannelState =
+  | { kind: "idle"; status: NativeUpdateStatus; noticeError: string | null }
+  | { kind: "checking"; status: NativeUpdateStatus; automatic: boolean }
+  | { kind: "installing"; status: NativeUpdateStatus }
+  | { kind: "error"; status: NativeUpdateStatus; message: string };
+
+export type NativeChannelEvent =
+  | { type: "sync"; status: NativeUpdateStatus }
+  | { type: "start-check"; automatic: boolean }
+  | { type: "end-check" }
+  | { type: "apply-check"; status: NativeUpdateStatus; manual: boolean }
+  | { type: "start-install" }
+  | { type: "install-status"; status: NativeUpdateStatus }
+  | { type: "finish-install"; status?: NativeUpdateStatus }
+  | { type: "install-notice"; message: string; status?: NativeUpdateStatus }
+  | { type: "install-error"; message: string; status?: NativeUpdateStatus };
+
+export function reduceNativeChannel(
+  prev: NativeChannelState,
+  event: NativeChannelEvent,
+): NativeChannelState {
+  switch (event.type) {
+    case "sync": {
+      if (prev.kind === "checking" || prev.kind === "installing") {
+        return { ...prev, status: event.status };
+      }
+      if (event.status.status === "ready") {
+        return { kind: "idle", status: event.status, noticeError: null };
+      }
+      if (prev.kind === "error") {
+        return { ...prev, status: event.status };
+      }
+      return { kind: "idle", status: event.status, noticeError: prev.noticeError };
+    }
+    case "start-check":
+      if (prev.kind === "installing") return prev;
+      return { kind: "checking", status: prev.status, automatic: event.automatic };
+    case "end-check":
+      if (prev.kind !== "checking") return prev;
+      return { kind: "idle", status: prev.status, noticeError: null };
+    case "apply-check": {
+      if (prev.kind === "installing") return prev;
+      if (event.manual && event.status.status === "error") {
+        return {
+          kind: "error",
+          status: event.status,
+          message: event.status.message.trim() || "Couldn't check for app updates.",
+        };
+      }
+      return { kind: "idle", status: event.status, noticeError: null };
+    }
+    case "start-install":
+      if (prev.kind === "installing") return prev;
+      return { kind: "installing", status: prev.status };
+    case "install-status":
+      return prev.kind === "installing" ? { kind: "installing", status: event.status } : prev;
+    case "finish-install":
+      if (prev.kind !== "installing") return prev;
+      return { kind: "idle", status: event.status ?? prev.status, noticeError: null };
+    case "install-notice":
+      return { kind: "idle", status: event.status ?? prev.status, noticeError: event.message };
+    case "install-error":
+      return { kind: "error", status: event.status ?? prev.status, message: event.message };
+    default:
+      return prev;
+  }
+}
+
+interface DismissedUpdates {
+  bundleId: string | null;
+  releaseVersion: string | null;
+  nativeVersion: string | null;
+  nativeAvailableVersion: string | null;
+}
+
+const INITIAL_DISMISSED: DismissedUpdates = {
+  bundleId: null,
+  releaseVersion: null,
+  nativeVersion: null,
+  nativeAvailableVersion: null,
+};
+
 export type ManualCheckFeedback =
   | { kind: "idle" }
   | { kind: "checking" }
@@ -310,6 +454,9 @@ type CheckOutcome = { seq: number; manifest: BundleManifest } | { seq: number; e
 export interface AppUpdatesStore {
   current: BundleManifest;
   shell: NativeShell | null;
+  bundleChannel: Accessor<BundleChannelState>;
+  releaseChannel: Accessor<ReleaseChannelState>;
+  nativeChannel: Accessor<NativeChannelState>;
   state: Accessor<AppUpdateState>;
   manualChecking: Accessor<boolean>;
   manualCheckSeq: Accessor<number>;
@@ -363,26 +510,60 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   const relaunchNative =
     options.relaunchNativeApp ?? (nativeSupported ? () => relaunchNativeApp() : null);
   const now = options.now ?? Date.now;
-  const [bundleState, setBundleState] = createSignal<BundleState>("idle");
-  const [manualChecking, setManualChecking] = createSignal(false);
-  const [manualCheckSeq, setManualCheckSeq] = createSignal(0);
-  const [hostManifest, setHostManifest] = createSignal<BundleManifest | null>(null);
-  const [error, setError] = createSignal<string | null>(null);
-  const [dismissedBundleId, setDismissedBundleId] = createSignal<string | null>(null);
-  const [latestVersion, setLatestVersion] = createSignal<string | null>(null);
-  const [releaseFailed, setReleaseFailed] = createSignal(false);
-  const [dismissedReleaseVersion, setDismissedReleaseVersion] = createSignal<string | null>(null);
-  const [nativeUpdateStatus, setNativeUpdateStatus] = createSignal<NativeUpdateStatus>({
-    status: "idle",
+  const [bundleChannel, setBundleChannel] = createSignal<BundleChannelState>({ kind: "idle" });
+  const [releaseChannel, setReleaseChannel] = createSignal<ReleaseChannelState>({
+    kind: "idle",
+    latestVersion: null,
   });
-  const [nativeChecking, setNativeChecking] = createSignal(false);
-  const [nativeInstalling, setNativeInstalling] = createSignal(false);
-  const [nativeFailed, setNativeFailed] = createSignal(false);
-  const [nativeError, setNativeError] = createSignal<string | null>(null);
-  const [dismissedNativeVersion, setDismissedNativeVersion] = createSignal<string | null>(null);
-  const [dismissedNativeAvailableVersion, setDismissedNativeAvailableVersion] = createSignal<
-    string | null
-  >(null);
+  const [nativeChannel, setNativeChannel] = createSignal<NativeChannelState>({
+    kind: "idle",
+    status: { status: "idle" },
+    noticeError: null,
+  });
+  const [manualCheck, setManualCheck] = createSignal<{ checking: boolean; seq: number }>({
+    checking: false,
+    seq: 0,
+  });
+  const [dismissed, setDismissed] = createSignal<DismissedUpdates>(INITIAL_DISMISSED);
+
+  const dispatchBundle = (event: BundleChannelEvent) =>
+    setBundleChannel((prev) => reduceBundleChannel(prev, event));
+  const dispatchRelease = (event: ReleaseChannelEvent) =>
+    setReleaseChannel((prev) => reduceReleaseChannel(prev, event));
+  const dispatchNative = (event: NativeChannelEvent) =>
+    setNativeChannel((prev) => reduceNativeChannel(prev, event));
+
+  const bundleState = (): BundleState => bundleChannel().kind;
+  const manualChecking = () => manualCheck().checking;
+  const manualCheckSeq = () => manualCheck().seq;
+  const hostManifest = (): BundleManifest | null => {
+    const channel = bundleChannel();
+    return channel.kind === "idle" ? null : channel.hostManifest;
+  };
+  const error = (): string | null => {
+    const channel = bundleChannel();
+    if (channel.kind === "error") return channel.error;
+    if (channel.kind === "update-ready" || channel.kind === "native-update-required") {
+      return channel.checkError;
+    }
+    return null;
+  };
+  const latestVersion = () => releaseChannel().latestVersion;
+  const releaseFailed = () => releaseChannel().kind === "error";
+  const nativeUpdateStatus = () => nativeChannel().status;
+  const nativeInstalling = () => nativeChannel().kind === "installing";
+  const nativeFailed = () => nativeChannel().kind === "error";
+  const nativeError = (): string | null => {
+    const channel = nativeChannel();
+    if (channel.kind === "error") return channel.message;
+    if (channel.kind === "idle") return channel.noticeError;
+    return null;
+  };
+  const dismissedBundleId = () => dismissed().bundleId;
+  const dismissedReleaseVersion = () => dismissed().releaseVersion;
+  const dismissedNativeVersion = () => dismissed().nativeVersion;
+  const dismissedNativeAvailableVersion = () => dismissed().nativeAvailableVersion;
+
   let releaseSeq = 0;
   let manualReleaseSeq = 0;
   let manualReleasePending = 0;
@@ -426,9 +607,12 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   };
 
   const nativeBusy = (): boolean => {
-    const status = nativeUpdateStatus().status;
+    const channel = nativeChannel();
     return (
-      nativeInstalling() || nativeChecking() || status === "checking" || status === "installing"
+      channel.kind === "installing" ||
+      channel.kind === "checking" ||
+      channel.status.status === "checking" ||
+      channel.status.status === "installing"
     );
   };
 
@@ -476,25 +660,19 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     if (!readNativeStatus) return;
     const next = await readNativeStatus().catch(() => null);
     if (!next) return;
-    batch(() => {
-      setNativeUpdateStatus(next);
-      if (next.status === "ready") {
-        setNativeFailed(false);
-        setNativeError(null);
-      }
-    });
+    dispatchNative({ type: "sync", status: next });
   };
 
   const requestNativeCheck = async (automatic = false): Promise<NativeUpdateStatus | null> => {
     if (!triggerNativeCheck) return null;
-    setNativeChecking(true);
+    dispatchNative({ type: "start-check", automatic });
     try {
       return await triggerNativeCheck(automatic ? { automatic: true } : undefined).catch((err) => ({
         status: "error" as const,
         message: errorText(err, { fallback: "Couldn't check for app updates." }),
       }));
     } finally {
-      setNativeChecking(false);
+      dispatchNative({ type: "end-check" });
     }
   };
 
@@ -508,13 +686,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     const seq = ++nativeActionSeq;
     void requestNativeCheck(true).then((result) => {
       if (!result || seq !== nativeActionSeq) return;
-      batch(() => {
-        setNativeUpdateStatus(result);
-        if (result.status === "ready") {
-          setNativeFailed(false);
-          setNativeError(null);
-        }
-      });
+      dispatchNative({ type: "apply-check", status: result, manual: false });
     });
   };
 
@@ -533,15 +705,10 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
       if (force) manualReleasePending--;
       if (seq !== releaseSeq || (!force && seq < manualReleaseSeq)) return;
       if (!release.ok) {
-        if (force) setReleaseFailed(true);
+        dispatchRelease({ type: "network-error", manual: force });
         return;
       }
-      batch(() => {
-        setReleaseFailed(force && release.value.error !== undefined);
-        if (release.value.latestVersion || release.value.error === undefined) {
-          setLatestVersion(release.value.latestVersion);
-        }
-      });
+      dispatchRelease({ type: "response", release: release.value, manual: force });
     };
   };
 
@@ -563,23 +730,21 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     if (outcome.seq < appliedManifestSeq) return;
     if ("manifest" in outcome) {
       appliedManifestSeq = outcome.seq;
-      setHostManifest(outcome.manifest);
-      setError(null);
-      setBundleState(evaluateBundleUpdate(options.current, outcome.manifest, options.shell));
+      dispatchBundle({
+        type: "manifest",
+        current: options.current,
+        manifest: outcome.manifest,
+        shell: options.shell,
+      });
       return;
     }
     if (!manual) return;
     appliedManifestSeq = outcome.seq;
-    setError(outcome.error);
-    if (bundleState() !== "update-ready" && bundleState() !== "native-update-required")
-      setBundleState("error");
+    dispatchBundle({ type: "error", error: outcome.error, manual: true });
   };
 
   const checkNow = async () => {
-    batch(() => {
-      setManualCheckSeq((n) => n + 1);
-      setManualChecking(true);
-    });
+    setManualCheck((prev) => ({ checking: true, seq: prev.seq + 1 }));
     const startDismissSeq = dismissSeq;
     const shouldCheckNative = Boolean(triggerNativeCheck) && !nativeInstalling();
     const nativeSeq = shouldCheckNative ? ++nativeActionSeq : 0;
@@ -592,24 +757,17 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
       apply(outcome, true);
       applyRelease();
       if (nativeOutcome && nativeSeq === nativeActionSeq) {
-        setNativeUpdateStatus(nativeOutcome);
-        if (nativeOutcome.status === "error") {
-          setNativeFailed(true);
-          setNativeError(nativeOutcome.message.trim() || "Couldn't check for app updates.");
-        } else {
-          setNativeFailed(false);
-          setNativeError(null);
-        }
+        dispatchNative({ type: "apply-check", status: nativeOutcome, manual: true });
       }
       if (dismissSeq === startDismissSeq) {
-        if ("manifest" in outcome) setDismissedBundleId(null);
-        if (!releaseFailed()) setDismissedReleaseVersion(null);
-        if (!nativeFailed()) {
-          setDismissedNativeVersion(null);
-          setDismissedNativeAvailableVersion(null);
-        }
+        setDismissed((prev) => ({
+          bundleId: "manifest" in outcome ? null : prev.bundleId,
+          releaseVersion: !releaseFailed() ? null : prev.releaseVersion,
+          nativeVersion: !nativeFailed() ? null : prev.nativeVersion,
+          nativeAvailableVersion: !nativeFailed() ? null : prev.nativeAvailableVersion,
+        }));
       }
-      setManualChecking(false);
+      setManualCheck((prev) => ({ ...prev, checking: false }));
     });
     return state();
   };
@@ -617,50 +775,60 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   const relaunchApp = async () => {
     if (nativeInstalling() || !relaunchNative) return;
     nativeActionSeq++;
-    setNativeInstalling(true);
-    setNativeFailed(false);
-    setNativeError(null);
+    dispatchNative({ type: "start-install" });
     try {
       await relaunchNative();
+      dispatchNative({ type: "finish-install" });
     } catch (err) {
-      setNativeError(errorText(err, { fallback: "Couldn't restart ren." }));
-    } finally {
-      setNativeInstalling(false);
+      dispatchNative({
+        type: "install-notice",
+        message: errorText(err, { fallback: "Couldn't restart ren." }),
+      });
     }
   };
 
   const installNativeUpdate = async () => {
     if (nativeInstalling() || !triggerNativeCheck || !relaunchNative) return;
     nativeActionSeq++;
-    setNativeInstalling(true);
-    setNativeFailed(false);
-    setNativeError(null);
+    dispatchNative({ type: "start-install" });
     try {
       if (nativeUpdateStatus().status === "ready") {
         await relaunchNative();
+        dispatchNative({ type: "finish-install" });
         return;
       }
       const result = await triggerNativeCheck();
       if (!result) {
-        setNativeError("App updater is unavailable. Download from Releases.");
+        dispatchNative({
+          type: "install-notice",
+          message: "App updater is unavailable. Download from Releases.",
+        });
         return;
       }
-      setNativeUpdateStatus(result);
+      dispatchNative({ type: "install-status", status: result });
       if (result.status === "ready") {
         await relaunchNative();
+        dispatchNative({ type: "finish-install", status: result });
         return;
       }
       if (result.status === "error") {
-        setNativeFailed(true);
-        setNativeError(result.message.trim() || "Couldn't install the app update.");
+        dispatchNative({
+          type: "install-error",
+          status: result,
+          message: result.message.trim() || "Couldn't install the app update.",
+        });
         return;
       }
-      setNativeError("No newer app build is published yet.");
+      dispatchNative({
+        type: "install-notice",
+        status: result,
+        message: "No newer app build is published yet.",
+      });
     } catch (err) {
-      setNativeFailed(true);
-      setNativeError(errorText(err, { fallback: "Couldn't install the app update." }));
-    } finally {
-      setNativeInstalling(false);
+      dispatchNative({
+        type: "install-error",
+        message: errorText(err, { fallback: "Couldn't install the app update." }),
+      });
     }
   };
 
@@ -673,11 +841,11 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
       return;
     }
     reloading = true;
-    setManualChecking(true);
+    setManualCheck((prev) => ({ ...prev, checking: true }));
     const outcome = await request();
     batch(() => {
       apply(outcome, true);
-      setManualChecking(false);
+      setManualCheck((prev) => ({ ...prev, checking: false }));
     });
     const compatible =
       "manifest" in outcome &&
@@ -713,6 +881,9 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   return {
     current: options.current,
     shell: options.shell,
+    bundleChannel,
+    releaseChannel,
+    nativeChannel,
     state,
     manualChecking,
     manualCheckSeq,
@@ -741,11 +912,15 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
       dismissSeq++;
       const current = notice();
       if (!current) return;
-      if (current === "native-update-ready") setDismissedNativeVersion(nativeDismissKey());
-      else if (current === "release-available") setDismissedReleaseVersion(latestVersion());
-      else if (current === "native-update-available")
-        setDismissedNativeAvailableVersion(nativeAvailableVersion());
-      else setDismissedBundleId(hostManifest()?.bundleId ?? null);
+      if (current === "native-update-ready") {
+        setDismissed((prev) => ({ ...prev, nativeVersion: nativeDismissKey() }));
+      } else if (current === "release-available") {
+        setDismissed((prev) => ({ ...prev, releaseVersion: latestVersion() }));
+      } else if (current === "native-update-available") {
+        setDismissed((prev) => ({ ...prev, nativeAvailableVersion: nativeAvailableVersion() }));
+      } else {
+        setDismissed((prev) => ({ ...prev, bundleId: hostManifest()?.bundleId ?? null }));
+      }
     },
     reload,
   };

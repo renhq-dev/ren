@@ -11,6 +11,9 @@ import {
   formatBuildTimestampTitle,
   formatBuildTooltip,
   formatManualCheckError,
+  reduceBundleChannel,
+  reduceNativeChannel,
+  reduceReleaseChannel,
   RELEASES_URL,
   sidebarUpdateSpec,
   TESTFLIGHT_URL,
@@ -1008,5 +1011,70 @@ describe("macOS native updater bridge", () => {
     pendingInstall.resolve({ status: "idle" });
     await install;
     expect(overlap.store.nativeError()).toBe("No newer app build is published yet.");
+  });
+
+  it("enforces pure channel state-machine transitions for bundle, release, and native updates", () => {
+    const idleBundle = { kind: "idle" as const };
+    expect(
+      reduceBundleChannel(idleBundle, { type: "error", error: "bg failure", manual: false }),
+    ).toBe(idleBundle);
+
+    const offered = reduceBundleChannel(idleBundle, {
+      type: "manifest",
+      current: CURRENT,
+      manifest: manifest("next-build"),
+      shell: null,
+    });
+    expect(offered.kind).toBe("update-ready");
+    const offeredWithError = reduceBundleChannel(offered, {
+      type: "error",
+      error: "offline",
+      manual: true,
+    });
+    expect(offeredWithError).toEqual({
+      kind: "update-ready",
+      hostManifest: manifest("next-build"),
+      checkError: "offline",
+    });
+
+    const loadedRelease = reduceReleaseChannel(
+      { kind: "idle", latestVersion: null },
+      { type: "response", release: published("1.2.3"), manual: false },
+    );
+    expect(reduceReleaseChannel(loadedRelease, { type: "network-error", manual: false })).toBe(
+      loadedRelease,
+    );
+    expect(reduceReleaseChannel(loadedRelease, { type: "network-error", manual: true })).toEqual({
+      kind: "error",
+      latestVersion: "1.2.3",
+    });
+
+    const installing = reduceNativeChannel(
+      { kind: "idle", status: { status: "idle" }, noticeError: null },
+      { type: "start-install" },
+    );
+    expect(installing.kind).toBe("installing");
+    expect(reduceNativeChannel(installing, { type: "start-check", automatic: false })).toBe(
+      installing,
+    );
+    expect(
+      reduceNativeChannel(installing, {
+        type: "apply-check",
+        status: { status: "idle" },
+        manual: true,
+      }),
+    ).toBe(installing);
+    expect(reduceNativeChannel(installing, { type: "end-check" })).toBe(installing);
+
+    const errored = reduceNativeChannel(installing, {
+      type: "install-error",
+      message: "Signature failed",
+    });
+    expect(
+      reduceNativeChannel(errored, {
+        type: "sync",
+        status: { status: "ready", version: "1.3.0" },
+      }),
+    ).toEqual({ kind: "idle", status: { status: "ready", version: "1.3.0" }, noticeError: null });
   });
 });

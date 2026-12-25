@@ -174,7 +174,6 @@ const ARMED_BUTTON_ALLOWLIST = new Set([
 ]);
 
 const RAW_COPY_IMPORT_ALLOWLIST = new Set([
-  "src/components/settings/HarnessesSettings.tsx",
   "src/components/timeline/TimelineRow.tsx",
   "src/components/timeline/VisualDialog.tsx",
   "src/components/ui/ContextMenu.tsx",
