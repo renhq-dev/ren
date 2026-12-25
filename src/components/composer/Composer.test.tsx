@@ -2,6 +2,7 @@ import { batch, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { isDisabled } from "../../lib/interaction/disabled";
+import { DaemonConnectionError } from "@ren/client/internal/daemon-client";
 import type { RenAgent } from "@ren/client";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
@@ -1127,12 +1128,16 @@ describe("Composer", () => {
     expect(frames.pending()).toBe(0);
   });
 
-  it("clears an untouched restored draft and error banner once the timeline confirms its messageId", async () => {
+  it("clears an untouched restored draft on transport confirmation but preserves genuine provider rejections", async () => {
     const optimistic = createOptimisticStore();
     let capturedMessageId = "";
+    let nextFailure: Error = new DaemonConnectionError(
+      "Transport closed (code 1006)",
+      "DAEMON_CONNECTION_LOST",
+    );
     const sendAgentMessage = vi.fn((_id: string, _text: string, opts?: { messageId?: string }) => {
       capturedMessageId = opts?.messageId ?? "";
-      return Promise.reject(new Error("Transport closed (code 1006)"));
+      return Promise.reject(nextFailure);
     });
     const client = new Proxy(
       { sendAgentMessage },
@@ -1174,6 +1179,20 @@ describe("Composer", () => {
       expect(container.textContent).not.toContain("Transport closed (code 1006)"),
     );
     expect(textarea.value).toBe("");
+
+    nextFailure = new Error("provider start failed");
+    textarea.value = "retry me";
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    container
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(container.textContent).toContain("harness start failed"));
+    expect(textarea.value).toBe("retry me");
+
+    optimistic.recordConfirmedIds("t-reconcile", [capturedMessageId]);
+    await Promise.resolve();
+    expect(container.textContent).toContain("harness start failed");
+    expect(textarea.value).toBe("retry me");
     optimistic.dispose();
   });
 });

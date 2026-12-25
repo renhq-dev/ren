@@ -1526,6 +1526,7 @@ export class DaemonClientCore {
   private checkoutStatusInFlight: Map<string, Promise<CheckoutStatusPayload>> = new Map();
   private connectionListeners: Set<(status: ConnectionState) => void> = new Set();
   private reconnectDisabledListeners: Set<() => void> = new Set();
+  private connectionGeneration = 0;
   private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
   private connectionAttempt: ConnectionAttempt | null = null;
   private pendingGenericTransportErrorTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -4049,22 +4050,30 @@ export class DaemonClientCore {
       throw new Error("Update the ren host to send messages with a qualified agent address.");
     }
     const activeTurnBehavior = this.activeTurnBehaviorForHost(options);
-    const messageId = options.messageId ?? crypto.randomUUID();
-    const payload = await this.runIdempotentSend(SEND_AGENT_MESSAGE_TIMEOUT_MS, (timeout) => {
-      const requestId = this.createRequestId();
-      const message = this.codec.parseInbound({
+    const messageId =
+      typeof options.messageId === "string" && options.messageId.trim().length > 0
+        ? options.messageId
+        : crypto.randomUUID();
+    const initialRequestId = this.createRequestId();
+    const template = structuredClone(
+      this.codec.parseInbound({
         type: "send_agent_message_request",
-        requestId,
+        requestId: initialRequestId,
         agentId,
         text,
         sourceAgentId: options.sourceAgentId,
         sourceAgentServerId: options.sourceAgentServerId,
         sessionMode: options.sessionMode,
-        ...(messageId ? { messageId } : {}),
+        messageId,
         activeTurnBehavior,
         images: options.images,
         attachments: options.attachments,
-      });
+      }),
+    );
+    let attemptIndex = 0;
+    const payload = await this.runIdempotentSend(SEND_AGENT_MESSAGE_TIMEOUT_MS, (timeout) => {
+      const requestId = attemptIndex++ === 0 ? initialRequestId : this.createRequestId();
+      const message = requestId === initialRequestId ? template : { ...template, requestId };
       return this.sendRequest({
         requestId,
         message,
@@ -4101,30 +4110,38 @@ export class DaemonClientCore {
     }
     // An older host drops the field and switches right away, so require the queue.
     if (options.activeTurnBehavior === "queue") this.assertAgentMessageQueueSupported();
-    const messageId = options.messageId ?? crypto.randomUUID();
+    const messageId =
+      typeof options.messageId === "string" && options.messageId.trim().length > 0
+        ? options.messageId
+        : crypto.randomUUID();
+    const initialRequestId = this.createRequestId();
+    const template = structuredClone(
+      this.codec.parseInbound({
+        type: "agent.provider.switch.request",
+        requestId: initialRequestId,
+        agentId,
+        provider: options.provider,
+        ...(options.model !== undefined ? { model: options.model } : {}),
+        ...(options.modeId !== undefined ? { modeId: options.modeId } : {}),
+        ...(options.thinkingOptionId !== undefined
+          ? { thinkingOptionId: options.thinkingOptionId }
+          : {}),
+        ...(options.providerOptions !== undefined
+          ? { providerOptions: options.providerOptions }
+          : {}),
+        text: options.text,
+        messageId,
+        images: options.images,
+        attachments: options.attachments,
+        ...(options.activeTurnBehavior ? { activeTurnBehavior: options.activeTurnBehavior } : {}),
+      }),
+    );
+    let attemptIndex = 0;
     const payload: AgentProviderSwitchResponseMessage["payload"] = await this.runIdempotentSend(
       DEFAULT_SESSION_RPC_TIMEOUT_MS,
       (timeout) => {
-        const requestId = this.createRequestId();
-        const message = this.codec.parseInbound({
-          type: "agent.provider.switch.request",
-          requestId,
-          agentId,
-          provider: options.provider,
-          ...(options.model !== undefined ? { model: options.model } : {}),
-          ...(options.modeId !== undefined ? { modeId: options.modeId } : {}),
-          ...(options.thinkingOptionId !== undefined
-            ? { thinkingOptionId: options.thinkingOptionId }
-            : {}),
-          ...(options.providerOptions !== undefined
-            ? { providerOptions: options.providerOptions }
-            : {}),
-          text: options.text,
-          messageId,
-          images: options.images,
-          attachments: options.attachments,
-          ...(options.activeTurnBehavior ? { activeTurnBehavior: options.activeTurnBehavior } : {}),
-        });
+        const requestId = attemptIndex++ === 0 ? initialRequestId : this.createRequestId();
+        const message = requestId === initialRequestId ? template : { ...template, requestId };
         return this.sendRequest({
           requestId,
           message,
@@ -4162,6 +4179,7 @@ export class DaemonClientCore {
       {
         totalTimeoutMs,
         getStatus: () => this.connectionState.status,
+        getGeneration: () => this.connectionGeneration,
         canReconnect: () =>
           this.connectionState.status !== "disposed" &&
           this.connectionState.status !== "idle" &&
@@ -6906,6 +6924,7 @@ export class DaemonClientCore {
         if (this.connectionState.status === "connecting") {
           this.clearConnectionAttempt();
           this.reconnectAttempt = 0;
+          this.connectionGeneration += 1;
           this.updateConnectionState({ status: "connected" }, { event: "HELLO_SERVER_INFO" });
           this.startLivenessHeartbeat();
           this.diffStreams.connected(true);

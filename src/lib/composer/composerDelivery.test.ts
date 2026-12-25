@@ -1,5 +1,5 @@
 import { createRoot } from "solid-js";
-import { DaemonRpcError } from "@ren/client/internal/daemon-client";
+import { DaemonConnectionError, DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { imageAttachment, pdfUpload } from "./attachments.fixtures";
 import {
@@ -278,7 +278,7 @@ describe("composerDelivery contract", () => {
     expect(t.ops.onEngage).toHaveBeenCalledWith("a");
   });
 
-  it("tracks rejected messageId for reconciliation and always releases sendState on transport failure", async () => {
+  it("tracks rejected messageId only for ambiguous transport/unknown outcomes and always releases sendState", async () => {
     const t = setup();
     const delivery = t.delivery.deliver(
       t.request({ draft: { ...EMPTY_DRAFT, text: "2 kurumafu" } }),
@@ -291,7 +291,9 @@ describe("composerDelivery contract", () => {
     const sentId = sentArgs[2].messageId;
     expect(t.delivery.sendState("a")).toBe("ordinary");
 
-    t.sends[0].reject(new Error("Transport closed (code 1006)"));
+    t.sends[0].reject(
+      new DaemonConnectionError("Transport closed (code 1006)", "DAEMON_CONNECTION_LOST"),
+    );
     await delivery;
     expect(t.delivery.sendState("a")).toBe("idle");
     expect(t.drafts.a).toMatchObject({
@@ -303,8 +305,14 @@ describe("composerDelivery contract", () => {
 
     const next = t.delivery.deliver(t.request({ draft: t.drafts.a }));
     expect(t.drafts.a.rejectedSend).toBeNull();
-    t.sends[1].resolve({ messageId: "ok" });
+    t.sends[1].reject(new Error("provider start failed"));
     await next;
     expect(t.delivery.sendState("a")).toBe("idle");
+    expect(t.drafts.a).toMatchObject({
+      text: "2 kurumafu",
+      error: "harness start failed",
+      failedSend: null,
+      rejectedSend: null,
+    });
   });
 });

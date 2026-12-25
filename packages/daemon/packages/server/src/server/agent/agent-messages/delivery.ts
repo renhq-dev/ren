@@ -715,7 +715,9 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     await removed;
   }
 
-  async function recordDelivered(messages: Admitted[]): Promise<void> {
+  async function recordDelivered(
+    messages: readonly Pick<Admitted, "recipientId" | "id" | "fingerprint">[],
+  ): Promise<void> {
     for (const message of messages)
       try {
         await dependencies.onDelivered?.(message);
@@ -727,7 +729,11 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
   /** These can never be delivered. They leave the queue so later messages are not stuck. */
   async function discard(recipientId: string, messages: Admitted[], error: unknown): Promise<void> {
     const ids = idsOf(messages);
-    const removed = write(store.remove(recipientId, ids), recipientId, ids);
+    const removed = write(
+      recordDelivered(messages).then(() => store.remove(recipientId, ids)),
+      recipientId,
+      ids,
+    );
     for (const message of messages) fail(message, error);
     report(error, recipientId, ids);
     await removed;
@@ -1573,6 +1579,11 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       const result = await store.withdraw(recipientId, messageId);
       const message = inboxes.get(recipientId)?.messages.find((entry) => entry.id === messageId);
       if (result.status === "withdrawn") {
+        if (result.item.fingerprint) {
+          await recordDelivered([
+            { recipientId, id: messageId, fingerprint: result.item.fingerprint },
+          ]);
+        }
         if (message) withdrawFromInbox(message, "withdrawn");
         holdIfNothingReopensIt(recipientId);
         changed(recipientId);
@@ -1635,6 +1646,29 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
         clearFailed = true;
         throw error;
       } finally {
+        const fingerprinted = new Map<
+          string,
+          Pick<Admitted, "recipientId" | "id" | "fingerprint">
+        >();
+        for (const message of inboxMessages) {
+          if (message.fingerprint) {
+            fingerprinted.set(message.id, {
+              recipientId,
+              id: message.id,
+              fingerprint: message.fingerprint,
+            });
+          }
+        }
+        for (const record of removed) {
+          if (record.fingerprint && !fingerprinted.has(record.id)) {
+            fingerprinted.set(record.id, {
+              recipientId,
+              id: record.id,
+              fingerprint: record.fingerprint,
+            });
+          }
+        }
+        if (fingerprinted.size) await recordDelivered([...fingerprinted.values()]);
         const sourcesById = new Map<string, AgentPromptSource | null>();
         for (const message of inboxMessages) sourcesById.set(message.id, message.source);
         for (const record of removed) {
@@ -1674,7 +1708,11 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       if (!withdrawn.length) return 0;
       for (const message of withdrawn) withdrawFromInbox(message, "withdrawn");
       const ids = idsOf(withdrawn);
-      void write(store.remove(recipientId, ids), recipientId, ids);
+      void write(
+        recordDelivered(withdrawn).then(() => store.remove(recipientId, ids)),
+        recipientId,
+        ids,
+      );
       for (const message of withdrawn)
         void announceWithdrawn(recipientId, message.id, "withdrawn", message.source);
       holdIfNothingReopensIt(recipientId);

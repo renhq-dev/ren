@@ -373,7 +373,11 @@ export function createComposerDrafts(input: {
               update: (updater) =>
                 patch((cur) => {
                   const next = updater(cur);
-                  if (cur.rejectedSend?.restoredIntoDraft) {
+                  if (!cur.rejectedSend) return next;
+                  if (next.error !== cur.error) {
+                    return { ...next, rejectedSend: null };
+                  }
+                  if (cur.rejectedSend.restoredIntoDraft) {
                     return {
                       ...next,
                       rejectedSend: {

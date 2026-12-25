@@ -439,3 +439,124 @@ it("rejects sendAgentMessage cleanly when reconnect is disabled, timed out, clos
     vi.useRealTimers();
   }
 });
+
+it("generates a messageId for empty input, snapshots mutable options, and waits for a new generation on closing-socket send failure", async () => {
+  vi.useFakeTimers();
+  try {
+    const attempts: Array<{
+      sent: Record<string, unknown>[];
+      triggerOpen: () => void;
+      triggerMessage: (message: unknown) => void;
+      triggerClose: (event?: { code?: number; reason?: string }) => void;
+      failNextSend: () => void;
+    }> = [];
+
+    const client = new DaemonClient({
+      url: "ws://test",
+      clientId: "ren_edge_cases_test",
+      logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      reconnect: { enabled: true, baseDelayMs: 50, maxDelayMs: 100 },
+      transportFactory: () => {
+        const sent: Record<string, unknown>[] = [];
+        let receive: (data: unknown, binary: boolean) => void | Promise<void> = () => {};
+        let opened = () => {};
+        let closed: (event: { code?: number; reason?: string }) => void = () => {};
+        let closing = false;
+        const triggerMessage = (message: unknown) => {
+          void receive(JSON.stringify({ type: "session", message }), false);
+        };
+        const triggerOpen = () => {
+          opened();
+          triggerMessage({
+            type: "status",
+            payload: {
+              status: "server_info",
+              serverId: "srv_test",
+              hostname: null,
+              version: null,
+              features: { ownedSubscriptions: true, providerSwitching: true },
+            },
+          });
+        };
+        const triggerClose = (event: { code?: number; reason?: string } = { code: 1006 }) => {
+          closed(event);
+        };
+        attempts.push({
+          sent,
+          triggerOpen,
+          triggerMessage,
+          triggerClose,
+          failNextSend: () => {
+            closing = true;
+          },
+        });
+        const transport: DaemonTransport = {
+          send: (data) => {
+            if (closing) {
+              throw new DaemonConnectionError(
+                "WebSocket not open (readyState=2)",
+                "DAEMON_CONNECTION_LOST",
+              );
+            }
+            const raw = typeof data === "string" ? data : new TextDecoder().decode(data);
+            const frame = JSON.parse(raw);
+            if (frame.type === "session") sent.push(frame.message);
+          },
+          close: () => {},
+          onMessage: (handler) => {
+            receive = handler;
+            return () => {};
+          },
+          onOpen: (handler) => {
+            opened = handler;
+            return () => {};
+          },
+          onClose: (handler) => {
+            closed = handler;
+            return () => {};
+          },
+          onError: () => () => {},
+        };
+        return transport;
+      },
+    });
+    clients.push(client);
+
+    const connecting = client.connect();
+    attempts[0].triggerOpen();
+    await connecting;
+
+    const mutableOptions: { messageId: string; sessionMode: string } = {
+      messageId: "",
+      sessionMode: "plan",
+    };
+    attempts[0].failNextSend();
+    const send = client.sendAgentMessage("agent-1", "keep payload", mutableOptions);
+    mutableOptions.sessionMode = "auto";
+
+    await vi.advanceTimersByTimeAsync(10);
+    expect(attempts).toHaveLength(1);
+
+    attempts[0].triggerClose({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(attempts).toHaveLength(2);
+    attempts[1].triggerOpen();
+    await vi.waitFor(() => expect(attempts[1].sent).toHaveLength(1));
+
+    const retry = attempts[1].sent[0];
+    expect(retry).toMatchObject({
+      type: "send_agent_message_request",
+      sessionMode: "plan",
+    });
+    expect(typeof retry.messageId).toBe("string");
+    expect((retry.messageId as string).length).toBeGreaterThan(0);
+
+    attempts[1].triggerMessage({
+      type: "send_agent_message_response",
+      payload: { requestId: retry.requestId, agentId: "agent-1", accepted: true, error: null },
+    });
+    await expect(send).resolves.toEqual({});
+  } finally {
+    vi.useRealTimers();
+  }
+});

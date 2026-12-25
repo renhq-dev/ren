@@ -613,6 +613,152 @@ describe("send reconnect recovery (daemon server)", () => {
     }
   });
 
+  it("never resurrects a withdrawn queued message or provider switch on reconnect retry", async () => {
+    const receiptDir = makeTempDir("ren-withdrawn-retry-");
+    const listeners = new Set<(id: string) => void>();
+    let running = true;
+    const dispatched: string[] = [];
+    const receipts = new MessageReceipts(receiptDir);
+    const agentMessages = createAgentMessageDelivery({
+      store: createMemoryAgentMessageQueueStore(),
+      renHome: receiptDir,
+      isRunning: () => running,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      onDelivered: async ({ recipientId, id, fingerprint }) => {
+        if (fingerprint) {
+          await receipts.complete({ agentId: recipientId, messageId: id, fingerprint });
+        }
+      },
+      dispatch: async (batch) => {
+        dispatched.push(...batch.messageIds);
+        return "turn_started";
+      },
+      onError: (error) => {
+        throw error;
+      },
+    });
+    const targeted: Array<{ source: object; message: SessionOutboundMessage }> = [];
+    const github = { invalidate: vi.fn() };
+    const session = new Session({
+      workspaceRuntimeStore: createWorkspaceRuntimeStore(),
+      messageReceipts: receipts,
+      agentMessages,
+      creationService: createTestCreationService(),
+      ...createTestProjectConfigResources(),
+      clientId: "test-withdrawn-retry",
+      onMessage: () => {},
+      onMessageToSource: (source, message) => targeted.push({ source, message }),
+      logger: pino({ level: "silent" }),
+      renHome: receiptDir,
+      agentManager: asAgentManager({
+        listAgents: vi.fn(() => []),
+        listProviderAvailability: vi.fn(async () => []),
+        invalidateProviderAvailability: vi.fn(),
+        subscribe: vi.fn(() => () => {}),
+        waitForAgentClose: vi.fn(async () => undefined),
+        getAgent: (id: string) =>
+          id === "agent-1" ? makeManagedAgent({ status: running ? "running" : "idle" }) : undefined,
+        setTitle: vi.fn(async () => {}),
+      }),
+      agentStorage: asAgentStorage({
+        get: vi.fn(async () => ({ id: "agent-1", title: "Fitness", lastUserMessageAt: null })),
+        list: vi.fn(async () => []),
+      }),
+      projectRegistry: {
+        list: vi.fn(async () => []),
+        get: vi.fn(),
+        getOrCreateActiveByRoot: vi.fn(),
+        upsert: vi.fn(),
+        archive: vi.fn(),
+        remove: vi.fn(),
+        initialize: vi.fn(),
+      },
+      workspaceRegistry: {
+        listActive: async () => [],
+        get: vi.fn(),
+        list: vi.fn(async () => []),
+      },
+      scheduleService: asScheduleService(),
+      checkoutDiffManager: asCheckoutDiffManager({}),
+      github: asGitHubService(github),
+      workspaceGitService: asWorkspaceGitService({
+        getCheckout: vi.fn(),
+        getSnapshot: vi.fn(),
+        suggestBranchesForCwd: vi.fn(),
+        resolveRepoRoot: vi.fn(),
+        getWorkspaceGitMetadata: vi.fn(),
+        resolveForge: vi.fn(async () => ({ forge: "github", service: github })),
+        invalidateForge: vi.fn(),
+      }),
+      daemonConfigStore: asDaemonConfigStore({
+        readServicePorts: async () => undefined,
+        get: vi.fn(() => ({ mcp: { enabled: true }, providers: {} })),
+        onChange: vi.fn(() => () => {}),
+      }),
+      terminalManager: null,
+      providerSnapshotManager: createProviderSnapshotManagerStub().manager,
+      permissions: OWNER_PERMISSIONS,
+    });
+
+    const source = { id: "ws-w" };
+    session.updateClientCapabilities({ owned_subscriptions: true }, source);
+    const queuedMsg = {
+      type: "send_agent_message_request" as const,
+      agentId: "agent-1",
+      text: "withdraw me",
+      messageId: "msg-withdrawn-1",
+      activeTurnBehavior: "queue" as const,
+    };
+    const queuedSwitch = {
+      type: "agent.provider.switch.request" as const,
+      agentId: "agent-1",
+      provider: "codex" as const,
+      model: "gpt-5.4",
+      text: "withdraw switch",
+      messageId: "sw-withdrawn-1",
+      activeTurnBehavior: "queue" as const,
+    };
+
+    try {
+      await session.handleMessage({ ...queuedMsg, requestId: "req-w1" }, source);
+      await session.handleMessage({ ...queuedSwitch, requestId: "req-w2" }, source);
+      expect((await agentMessages.list("agent-1")).items).toHaveLength(2);
+
+      await expect(agentMessages.withdraw("agent-1", "msg-withdrawn-1")).resolves.toMatchObject({
+        status: "withdrawn",
+      });
+      await expect(agentMessages.withdraw("agent-1", "sw-withdrawn-1")).resolves.toMatchObject({
+        status: "withdrawn",
+      });
+      expect((await agentMessages.list("agent-1")).items).toHaveLength(0);
+
+      targeted.length = 0;
+      await session.handleMessage({ ...queuedMsg, requestId: "req-w1-retry" }, source);
+      await session.handleMessage({ ...queuedSwitch, requestId: "req-w2-retry" }, source);
+
+      expect((await agentMessages.list("agent-1")).items).toHaveLength(0);
+      expect(
+        (targeted[0]?.message as { payload?: { deliveryStatus?: string } })?.payload
+          ?.deliveryStatus,
+      ).toBeUndefined();
+      expect(
+        (targeted[1]?.message as { payload?: { deliveryStatus?: string } })?.payload
+          ?.deliveryStatus,
+      ).toBeUndefined();
+
+      running = false;
+      for (const listener of listeners) listener("agent-1");
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(dispatched).toEqual([]);
+    } finally {
+      await session.cleanup();
+      await agentMessages.close();
+    }
+  });
+
   it(
     "recovers end to end across a real WebSocket 1006 drop mid-send without duplicating the turn",
     { timeout: 20_000 },

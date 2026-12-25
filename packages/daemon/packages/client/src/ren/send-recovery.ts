@@ -8,6 +8,7 @@ export interface SendReconnectRecoveryDeps {
   readonly totalTimeoutMs: number;
   readonly reconnectTimeoutMs?: number;
   readonly getStatus: () => ConnectionState["status"];
+  readonly getGeneration: () => number;
   readonly canReconnect: () => boolean;
   readonly getTerminalError?: () => Error | null;
   readonly subscribeStatus: (listener: (state: ConnectionState) => void) => () => void;
@@ -20,11 +21,12 @@ function isRecoverableConnectionLoss(error: unknown): error is DaemonConnectionE
 
 function waitForReconnect(
   deps: SendReconnectRecoveryDeps,
+  afterGeneration: number,
   timeoutMs: number,
   lastError: Error,
 ): Promise<void> {
   const status = deps.getStatus();
-  if (status === "connected") return Promise.resolve();
+  if (status === "connected" && deps.getGeneration() > afterGeneration) return Promise.resolve();
   if (status === "disposed") return Promise.reject(new Error("Daemon client closed"));
   if (!deps.canReconnect()) return Promise.reject(deps.getTerminalError?.() ?? lastError);
 
@@ -55,7 +57,7 @@ function waitForReconnect(
     };
 
     const checkState = (nextStatus: ConnectionState["status"]) => {
-      if (nextStatus === "connected") {
+      if (nextStatus === "connected" && deps.getGeneration() > afterGeneration) {
         succeed();
       } else if (nextStatus === "disposed") {
         fail(new Error("Daemon client closed"));
@@ -86,6 +88,7 @@ export async function runWithSendReconnectRecovery<T>(
         "DAEMON_REQUEST_TIMEOUT",
       );
     }
+    const attemptGeneration = deps.getGeneration();
     try {
       return await attempt(remainingMs);
     } catch (error) {
@@ -101,7 +104,7 @@ export async function runWithSendReconnectRecovery<T>(
         throw error;
       }
       const waitStartedAt = Date.now();
-      await waitForReconnect(deps, waitBudgetMs, error);
+      await waitForReconnect(deps, attemptGeneration, waitBudgetMs, error);
       recoveryBudgetMs -= Date.now() - waitStartedAt;
       retries += 1;
     }

@@ -12,7 +12,7 @@ import {
   serializeDrafts,
   type NewThreadDraftSource,
 } from "./composerDrafts";
-import { attachImages } from "./fileAttachments";
+import { attachFiles, attachImages } from "./fileAttachments";
 import type * as FileAttachmentsModule from "./fileAttachments";
 import type { ImageAttachment } from "./images";
 import type { QueueAttachment } from "./queue";
@@ -217,6 +217,20 @@ describe("composerDrafts contract", () => {
       text: "typed",
       error: "thread is not running",
       failedSend: null,
+    });
+
+    vi.mocked(attachFiles).mockImplementationOnce(async (_c, _f, target) => {
+      target.update((draft) => ({ ...draft, error: "File is too large" }));
+    });
+    t.drafts.update("a", () =>
+      restoreRejectedSend(EMPTY_DRAFT, sent, "Transport closed (code 1006)"),
+    );
+    t.drafts.addFiles([new File(["x"], "huge.pdf", { type: "application/pdf" })]);
+    expect(t.drafts.reconcileConfirmed("a", new Set(["m-1"]))).toBe(false);
+    expect(t.drafts.snapshot("a")).toMatchObject({
+      text: "2 kurumafu large",
+      error: "File is too large",
+      rejectedSend: null,
     });
   });
 

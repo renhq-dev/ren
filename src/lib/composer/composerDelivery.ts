@@ -1,5 +1,8 @@
 import { batch, createSignal } from "solid-js";
-import { AgentProviderSwitchError } from "@ren/client/internal/daemon-client";
+import {
+  AgentProviderSwitchError,
+  DaemonConnectionError,
+} from "@ren/client/internal/daemon-client";
 import {
   EMPTY_DRAFT,
   restoreRejectedSend,
@@ -65,6 +68,13 @@ export function deliveryPlan(
   prompts: readonly PromptRequest[],
 ): TransferPlan | null {
   return prompts.length > 0 ? null : plan;
+}
+
+function isAmbiguousDeliveryError(err: unknown): boolean {
+  return (
+    err instanceof DaemonConnectionError ||
+    (err instanceof Error && err.message === "agent_request_outcome_unknown")
+  );
 }
 
 export function createComposerDelivery(ops: DeliveryOps) {
@@ -217,7 +227,7 @@ export function createComposerDelivery(ops: DeliveryOps) {
         mentions: shown.mentions,
         images: attached,
         attachments: attachedFiles,
-        messageId,
+        ...(isAmbiguousDeliveryError(err) ? { messageId } : {}),
       };
       const msg = errorText(err, { fallback: "Couldn't send message." });
       ops.updateDraft(targetId, (cur) => restoreRejectedSend(cur, sent, msg));
