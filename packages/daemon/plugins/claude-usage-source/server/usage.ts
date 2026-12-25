@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
 import {
+  CLAUDE_ISOLATING_FLAGS,
   hashAccountKey,
   isWrapperLaunch,
   toneFromUsedPct,
@@ -831,7 +832,7 @@ function hasNonEmpty(value: string | undefined): boolean {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-export const CLAUDE_ISOLATING_FLAGS = ["--settings", "--setting-sources", "--bare"] as const;
+export { CLAUDE_ISOLATING_FLAGS };
 
 /**
  * Suppresses reading default local `~/.claude` / Keychain credentials when the provider or session

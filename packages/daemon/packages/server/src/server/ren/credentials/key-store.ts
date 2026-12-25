@@ -7,8 +7,10 @@ import {
   type HarnessKeyMode,
   type HarnessKeyView,
 } from "@ren/protocol/ren/credentials";
+import { asRecord } from "@ren/protocol/ren/records";
 import { writePrivateFileAtomic } from "../../private-files.js";
 import { renStateDir } from "../state-dir.js";
+import { createSerialQueue } from "../utils.js";
 import { useGeminiForApiKey } from "./antigravity-settings.js";
 
 const VALIDATE_TIMEOUT_MS = 15_000;
@@ -71,12 +73,6 @@ export async function readStoredKey(harness: ApiKeyHarness): Promise<StoredKey> 
   return { key, mode: mode === "key" ? "key" : "subscription" };
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
 function upstreamMessage(body: string, apiKey: string): string {
   let parsed: unknown;
   try {
@@ -127,13 +123,7 @@ async function validateKey(issuer: KeyIssuer, apiKey: string): Promise<void> {
 export function createKeyStore(harness: ApiKeyHarness): KeyStore {
   const issuer = ISSUERS[harness];
   const files = keyFiles(harness);
-  let queue: Promise<unknown> = Promise.resolve();
-
-  const serialize = <Result>(run: () => Promise<Result>): Promise<Result> => {
-    const next = queue.then(run);
-    queue = next.catch(() => undefined);
-    return next;
-  };
+  const serialize = createSerialQueue();
 
   const modeSince = async (): Promise<string | null> => {
     const written = await stat(files.mode).catch(() => null);

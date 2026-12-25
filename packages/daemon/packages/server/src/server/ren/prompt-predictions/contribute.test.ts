@@ -1,5 +1,7 @@
 import type { PluginHookAgent, PluginServerContext, PluginTurnOutcome } from "@ren/plugin/server";
 import { describe, expect, it, vi } from "vitest";
+import { contributeAutoModel } from "../auto-rpc.js";
+import { createLimitSkips, type LimitSkips } from "../warm-helper/limits.js";
 import type * as PredictorModule from "./predictor.js";
 
 const generatePromptPredictions = vi.hoisted(() => vi.fn());
@@ -32,7 +34,7 @@ const snapshotRen = {
   providers: { waitForReady: async () => autoSnapshot, snapshot: async () => autoSnapshot },
 };
 
-function mount() {
+function mount(limits?: LimitSkips) {
   let beforeHook: BeforeHook | null = null;
   let afterHook: AfterHook | null = null;
   const removeBefore = vi.fn();
@@ -55,7 +57,8 @@ function mount() {
       throw new Error(`unexpected hook ${name}`);
     },
   } as unknown as PluginServerContext;
-  const dispose = createPromptPredictions({ deleteThread: async () => undefined })(server);
+  const dispose = createPromptPredictions({ deleteThread: async () => undefined }, limits)(server);
+  const disposeAuto = contributeAutoModel(limits)(server);
   const makeAgent = (agent: Partial<PluginHookAgent> = {}): PluginHookAgent => ({
     id: "t1",
     workspaceId: "w1",
@@ -74,7 +77,10 @@ function mount() {
       agent: Partial<PluginHookAgent> = {},
       outcome: PluginTurnOutcome = { kind: "completed" },
     ) => afterHook!({ agent: makeAgent(agent), turnId: "turn-1", outcome }, { ren: {} }),
-    dispose,
+    dispose: async () => {
+      disposeAuto();
+      await dispose();
+    },
     removeBefore,
     removeAfter,
     rpcs,
@@ -82,7 +88,7 @@ function mount() {
 }
 
 describe("prompt predictions plugin hooks", () => {
-  it("answers the auto RPC with the model its next prediction would use in fallback order", async () => {
+  it("shares cooldowns with ren-auto-model in fallback order", async () => {
     generatePromptPredictions.mockReset();
     let capturedHelper: {
       run: (
@@ -124,7 +130,8 @@ describe("prompt predictions plugin hooks", () => {
     const multiRen = {
       providers: { waitForReady: async () => multiSnapshot, snapshot: async () => multiSnapshot },
     };
-    const { rpcs, fireAfter, dispose } = mount();
+    const limits = createLimitSkips();
+    const { rpcs, fireAfter, dispose } = mount(limits);
     expect(await rpcs.get("auto")!({}, { ren: snapshotRen })).toEqual({
       kind: "model",
       provider: "claude",

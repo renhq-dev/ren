@@ -1,17 +1,24 @@
+import { defineSubscription } from "@ren/plugin";
 import type { PluginServerContext, PluginServerContribution } from "@ren/plugin/server";
 import { PR_WATCH_PLUGIN_ID, prWatchWorkId, type WatchView } from "@ren/protocol/ren/pr-watch";
+import { z } from "zod";
 import type {
   DaemonBackgroundWorkInput,
   DaemonBackgroundWorkKey,
 } from "../../agent/background-work/index.js";
-import { handleRenRpcs, renRpc } from "../rpc.js";
+import { handleRenRpcs } from "../rpc.js";
 import type { RenTool } from "../tools.js";
 import { defaultRunner } from "./gh.js";
 import { parsePrInput, prLabel, prUrl, refFromUrl, samePr } from "./pr-ref.js";
-import { stateSubscription, stopRpc } from "./rpc.js";
 import { createWatchService, fileStorage, type WatchService } from "./service.js";
 import { defaultStateFile } from "./store.js";
 import { createPrWatchTools } from "./tools.js";
+
+const stateSubscription = defineSubscription({
+  name: "state",
+  input: z.object({ agentId: z.string().min(1).optional() }),
+  event: z.unknown(),
+});
 
 export interface PrWatchHost {
   threadCwd(threadId: string): string | null;
@@ -121,14 +128,14 @@ export function createPrWatch(host: PrWatchHost): PrWatch {
     });
 
     handleRenRpcs(server, PR_WATCH_PLUGIN_ID, {
-      stop: renRpc(stopRpc, async (input) => {
+      stop: async (input) => {
         if (!input.pr) return stop(input.watchId, null);
         const parsed = parsePrInput(input.pr);
         if (parsed.kind !== "ref") {
           throw new Error(`"${input.pr}" isn't a pull request URL or owner/repo#N.`);
         }
         return stop(input.watchId, prUrl(parsed.ref));
-      }),
+      },
     });
 
     server.handle(stateSubscription, async (input, ctx) => {

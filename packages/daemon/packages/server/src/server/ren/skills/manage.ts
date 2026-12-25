@@ -1,6 +1,7 @@
 import type { HostSkills, HostSkillsChange } from "@ren/protocol/ren/skills";
 import type { OrchestrationSkills, SkillsSnapshot } from "../../orchestration-skills/index.js";
 import type { SkillTargets } from "../../orchestration-skills/internal/operations.js";
+import { createSerialQueue } from "../utils.js";
 import { findSkills, readBundledSkills, type FoundSkill } from "./catalog.js";
 import { findEdited } from "./edits.js";
 import { resolveSkillRoots, type SkillProviders } from "./roots.js";
@@ -73,20 +74,17 @@ export function createSkillsManager(host: SkillsHost, at: SkillsEnv) {
     return { skills: await describe(saved), confirm };
   };
 
-  let changes: Promise<unknown> = Promise.resolve();
+  const enqueue = createSerialQueue();
 
   return {
-    list: () => changes.then(async () => describe(await host.builtInSkills.getStatus())),
+    list: () => enqueue(async () => describe(await host.builtInSkills.getStatus())),
     read: async (name: string) => {
       const skill =
         (await find()).get(name) ?? (await readBundledSkills(at.targets.sourceDir)).get(name);
       if (!skill) throw new Error(`${name} is no longer on this host.`);
       return { body: skill.body };
     },
-    set: (names: readonly string[], on: boolean, confirmed: readonly string[]) => {
-      const change = changes.then(() => apply(names, on, confirmed));
-      changes = change.catch(() => undefined);
-      return change;
-    },
+    set: (names: readonly string[], on: boolean, confirmed: readonly string[]) =>
+      enqueue(() => apply(names, on, confirmed)),
   };
 }

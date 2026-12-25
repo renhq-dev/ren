@@ -21,7 +21,6 @@ const BILLING_AUTH_PATTERNS: readonly RegExp[] = [
   /\b(?:authentication_error|invalid_api_key|API_KEY_INVALID|invalid_grant|refresh_token_reused|UNAUTHENTICATED|insufficient_quota|billing_not_active)\b/,
 ];
 
-const HELPER_JSON_OUTPUT_RE = /(?:^```|\{\s*"(?:predictions|title)"\s*:)/i;
 const JSON_ERROR_OBJECT_RE = /^\{\s*"(?:type"\s*:\s*"error"|error"\s*:)/;
 const IDLE_DIAGNOSTIC_PREFIX_RE =
   /^(?:\[[^\]]*error[^\]]*\]|(?:api\s+)?error\s*:|request failed\b|http\s+4(?:01|02|29)\b|4(?:01|02|29)\b|claude code can(?:'t|not) use your\b|your (?:credit balance|[\w ]+ account|access token)\b|you(?:'ve| have)? (?:hit your|exceeded your|exhausted your)\b|claude ai usage limit\b|\d+[- ]hour limit reached\b|credit balance is too low\b|(?:you are |[\w-]+(?: [\w-]+){0,2} is )?not (?:logged|signed) in\b|(?:you are |[\w-]+(?: [\w-]+){0,2} is )?not authenticated\b|(?:invalid|incorrect|expired|missing) (?:api[ -]?key|oauth|access token|refresh token|auth(?:entication)?|credentials)\b|(?:oauth|access|refresh|auth(?:entication)?) token\b|authentication (?:failed|required)\b|failed to authenticate\b|login required\b|sign[- ]in required\b|please (?:run \/login|log ?in|sign in|re-?authenticate)\b|run [`'"]?(?:\/login|[\w-]+ login)[`'"]?\b)/i;
@@ -44,7 +43,7 @@ export function skipReasonForError(text: string | null | undefined): SkipReason 
 
 function isIdleDiagnostic(text: string): boolean {
   const trimmed = text.trim();
-  if (!trimmed || HELPER_JSON_OUTPUT_RE.test(trimmed)) return false;
+  if (!trimmed) return false;
   if (trimmed.startsWith("{")) return JSON_ERROR_OBJECT_RE.test(trimmed);
   return IDLE_DIAGNOSTIC_PREFIX_RE.test(trimmed);
 }
@@ -59,7 +58,7 @@ interface LimitSkipEntry {
   reason: SkipReason;
 }
 
-interface LimitSkips {
+export interface LimitSkips {
   record(key: string, error: string | null, nowMs: number): number | null;
   recordReason(key: string, reason: SkipReason, nowMs: number): number;
   skipped(key: string, nowMs: number): LimitSkipEntry | null;

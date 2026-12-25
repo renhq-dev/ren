@@ -1,3 +1,5 @@
+import { isRecord } from "./records.js";
+
 export const INSTRUCTIONS_PLUGIN_ID = "ren-instructions";
 export const MAX_INSTRUCTIONS = 4000;
 const APPLIED_LIMIT = 300;
@@ -52,9 +54,6 @@ export const emptyInstructions = (): InstructionsFile => ({
   families: {},
   models: {},
 });
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value);
 
 const isKey = (key: unknown): key is string =>
   typeof key === "string" &&

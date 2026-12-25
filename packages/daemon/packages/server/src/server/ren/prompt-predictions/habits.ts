@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
+import { isRecord } from "@ren/protocol/ren/records";
 import { writeJsonAtomic } from "../json-file.js";
+import { createSerialQueue, type SerialQueue } from "../utils.js";
 
 export const MAX_HABIT_PAIRS = 60;
 export const MAX_HABIT_EXAMPLES = 8;
@@ -7,7 +9,6 @@ export const MAX_SAME_THREAD_HABITS = 2;
 const MAX_SAME_REPLY = 2;
 const MAX_REPLY_CHARS = 140;
 const MAX_ENDING_CHARS = 180;
-const HABITS_FILE_MODE = 0o600;
 
 const ENVELOPE = /<ren-message\b|^Agent [0-9a-f]{8}-[0-9a-f-]{27}\b/i;
 const SECRET =
@@ -31,7 +32,20 @@ export interface HabitPair {
   recordedAt: string;
 }
 
-let habitsWriteChain: Promise<void> = Promise.resolve();
+const fileQueues = new Map<string, { enqueue: SerialQueue; pending: number }>();
+
+function enqueueForFile<T>(file: string, task: () => Promise<T>): Promise<T> {
+  let entry = fileQueues.get(file);
+  if (!entry) {
+    entry = { enqueue: createSerialQueue(), pending: 0 };
+    fileQueues.set(file, entry);
+  }
+  entry.pending += 1;
+  return entry.enqueue(task).finally(() => {
+    entry.pending -= 1;
+    if (entry.pending === 0) fileQueues.delete(file);
+  });
+}
 
 export function normalizeComparable(text: string): string {
   return text
@@ -81,10 +95,9 @@ export function createHabitPair(
 }
 
 function isHabitPair(value: unknown): value is HabitPair {
-  if (!value || typeof value !== "object") return false;
-  const pair = value as Record<string, unknown>;
+  if (!isRecord(value)) return false;
   return ["id", "threadId", "cwd", "assistantEnding", "userReply", "recordedAt"].every(
-    (key) => typeof pair[key] === "string" && pair[key] !== "",
+    (key) => typeof value[key] === "string" && value[key] !== "",
   );
 }
 
@@ -98,15 +111,13 @@ export async function readHabits(file: string): Promise<HabitPair[]> {
 }
 
 export function recordHabit(file: string, pair: HabitPair): Promise<void> {
-  const next = habitsWriteChain.then(async () => {
+  return enqueueForFile(file, async () => {
     const existing = await readHabits(file);
     const recorded = existing.find((entry) => entry.id === pair.id);
     if (recorded?.userReply === pair.userReply) return;
     const kept = existing.filter((entry) => entry.id !== pair.id);
-    await writeJsonAtomic(file, [...kept, pair].slice(-MAX_HABIT_PAIRS), HABITS_FILE_MODE);
+    await writeJsonAtomic(file, [...kept, pair].slice(-MAX_HABIT_PAIRS));
   });
-  habitsWriteChain = next.catch(() => undefined);
-  return next;
 }
 
 export function selectHabitExamples(

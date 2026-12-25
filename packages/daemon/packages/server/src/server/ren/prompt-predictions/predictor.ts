@@ -4,20 +4,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { RenAgent, RenApi, RenProviderSnapshotResult } from "@ren/client";
 import type { PluginHookAgent, PluginTurnOutcome } from "@ren/plugin/server";
 import {
-  findCuratedFallbacks,
-  type ModelMatch,
-  type ProviderModelEntry,
-  type ProviderSnapshotEntry,
-  selectableModels,
-} from "../warm-helper/curated-models.js";
-import {
-  describeCandidate,
   type HelperCandidate,
   readJsonReply,
-  runJsonHelper,
-  selectSafeModeId,
+  resolvePinnedCandidates,
+  runJsonHelperWithFallback,
 } from "../warm-helper/json-helper.js";
-import { filterUnskipped, type WarmHelper } from "../warm-helper/warm-helper.js";
+import type { WarmHelper } from "../warm-helper/warm-helper.js";
 import {
   createHabitPair,
   type HabitPair,
@@ -152,75 +144,12 @@ export function isInteractiveTopLevelThread(
   return !thread.labels[PARENT_AGENT_LABEL] && !thread.labels[SCHEDULE_LABEL];
 }
 
-function selectThinkingOption(model: ProviderModelEntry): string | undefined {
-  const options = model.thinkingOptions ?? [];
-  return ["off", "low"].find((id) => options.some((option) => option.id === id));
-}
-
-function toCandidate(match: ModelMatch): HelperCandidate {
-  const thinkingOptionId = selectThinkingOption(match.model);
-  const modeId = selectSafeModeId(match.entry);
-  return {
-    provider: match.entry.provider,
-    model: match.model.id,
-    ...(thinkingOptionId ? { thinkingOptionId } : {}),
-    ...(modeId ? { modeId } : {}),
-  };
-}
-
-function findExactModel(
-  entries: readonly ProviderSnapshotEntry[],
-  provider: string,
-  modelId: string,
-): ModelMatch | null {
-  const lowerProvider = provider.toLowerCase();
-  const lowerModel = modelId.toLowerCase();
-  const direct = selectableModels(entries).find(
-    ({ entry, model }) =>
-      entry.provider.toLowerCase() === lowerProvider && model.id.toLowerCase() === lowerModel,
-  );
-  if (direct) return direct;
-  const nested = `${lowerProvider}/${lowerModel}`;
-  return selectableModels(entries).find(({ model }) => model.id.toLowerCase() === nested) ?? null;
-}
-
-function dedupeCandidates(candidates: readonly HelperCandidate[]): HelperCandidate[] {
-  const seen = new Set<string>();
-  return candidates.filter((candidate) => {
-    const key = describeCandidate(candidate).toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
 export function resolvePredictionCandidates(
   snapshot: RenProviderSnapshotResult,
   configuredModel: string | null,
   helper: Pick<WarmHelper, "skippedUntil">,
 ): HelperCandidate[] {
-  if (configuredModel) {
-    const slash = configuredModel.indexOf("/");
-    if (slash <= 0 || slash >= configuredModel.length - 1) return [];
-    const provider = configuredModel.slice(0, slash);
-    const modelId = configuredModel.slice(slash + 1);
-    const enabled = snapshot.entries.filter(
-      (entry) => entry.enabled && (entry.models?.length ?? 0) > 0,
-    );
-    const match = findExactModel(enabled, provider, modelId);
-    const modeId = match
-      ? undefined
-      : selectSafeModeId(enabled.find((entry) => entry.provider === provider));
-    const pinned: HelperCandidate = match
-      ? toCandidate(match)
-      : { provider, model: modelId, ...(modeId ? { modeId } : {}) };
-    return filterUnskipped(
-      dedupeCandidates([pinned, ...findCuratedFallbacks(snapshot).map(toCandidate)]),
-      helper,
-    );
-  }
-
-  return filterUnskipped(dedupeCandidates(findCuratedFallbacks(snapshot).map(toCandidate)), helper);
+  return resolvePinnedCandidates(snapshot, configuredModel, helper);
 }
 
 function clipTail(text: string, maxChars: number): string {
@@ -567,30 +496,22 @@ export async function generatePromptPredictions(
   if (candidates.length === 0) return;
 
   const prompt = buildPredictionPrompt(context, habits);
-  let predictions: string[] | null = null;
-  for (const candidate of candidates) {
-    if (isCancelled()) return;
-    try {
-      predictions = await runJsonHelper(
-        ren,
-        warmHelper,
-        {
-          feature: "prompt-predictions",
-          title: "prompt predictor",
-          candidate,
-          systemPrompt: PREDICTIONS_SYSTEM_PROMPT,
-          schema: PREDICTIONS_OUTPUT_SCHEMA,
-          prompt,
-          parse: (raw) => parsePredictionsOutput(raw, context.lastUserPrompt),
-        },
-        signal,
-      );
-      if (predictions !== null) break;
-    } catch (error) {
-      if (isCancelled()) return;
-      console.error(`${LOG_PREFIX} Candidate ${describeCandidate(candidate)} threw:`, error);
-    }
-  }
+  const predictions = await runJsonHelperWithFallback(
+    ren,
+    warmHelper,
+    {
+      candidates,
+      feature: "prompt-predictions",
+      title: "prompt predictor",
+      logPrefix: LOG_PREFIX,
+      systemPrompt: PREDICTIONS_SYSTEM_PROMPT,
+      schema: PREDICTIONS_OUTPUT_SCHEMA,
+      prompt,
+      parse: (raw) => parsePredictionsOutput(raw, context.lastUserPrompt),
+      isCancelled,
+    },
+    signal,
+  );
   if (predictions === null || isCancelled()) return;
 
   const latest = (await ref.refresh())?.agent;

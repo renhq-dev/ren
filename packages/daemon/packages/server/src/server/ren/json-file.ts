@@ -1,19 +1,30 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-export async function writeJsonAtomic(
+const PRIVATE_FILE_MODE = 0o600;
+
+export async function writePrivateAtomic(
   file: string,
-  payload: unknown,
-  mode?: number,
+  data: string | Uint8Array,
+  mode = PRIVATE_FILE_MODE,
 ): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${Date.now()}.${randomBytes(4).toString("hex")}.tmp`;
   try {
-    await writeFile(tmp, `${JSON.stringify(payload, null, 2)}\n`, { encoding: "utf8", mode });
+    await writeFile(tmp, data, { mode });
+    if (process.platform !== "win32") await chmod(tmp, mode).catch(() => undefined);
     await rename(tmp, file);
   } catch (err) {
     await rm(tmp, { force: true }).catch(() => undefined);
     throw err;
   }
+}
+
+export function writeJsonAtomic(
+  file: string,
+  payload: unknown,
+  mode = PRIVATE_FILE_MODE,
+): Promise<void> {
+  return writePrivateAtomic(file, `${JSON.stringify(payload, null, 2)}\n`, mode);
 }

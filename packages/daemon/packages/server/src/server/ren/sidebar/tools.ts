@@ -6,6 +6,7 @@ import {
 } from "@ren/protocol/ren/sidebar";
 import { z } from "zod";
 import { defineRenTool, type RenTool } from "../tools.js";
+import { errorText } from "../utils.js";
 import { generateFolderId, type SidebarStore } from "./store.js";
 
 export interface SidebarToolOptions {
@@ -18,10 +19,6 @@ function jsonResult(data: unknown): AgentToolResult {
     text: JSON.stringify(data, null, 2),
     structuredContent: data,
   };
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function formatFolderList(folders: readonly SidebarFolder[]): string {

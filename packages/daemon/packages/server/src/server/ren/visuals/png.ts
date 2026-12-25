@@ -1,8 +1,12 @@
 import { spawn } from "node:child_process";
-import { access, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
+import { access, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
+import { asRecord } from "@ren/protocol/ren/records";
+import { withTimeout } from "../../../utils/promise-timeout.js";
+import { writePrivateAtomic } from "../json-file.js";
+import { raceAbort } from "../utils.js";
 import { CANVAS_WIDTH } from "./html.js";
 
 interface PngResult {
@@ -19,17 +23,40 @@ const MAX_HEIGHT = 4000;
 const LAUNCH_TIMEOUT_MS = 15_000;
 const EXPORT_TIMEOUT_MS = 30_000;
 
-const CHROME_CANDIDATES = [
+const MACOS_CHROME_CANDIDATES = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/Applications/Chromium.app/Contents/MacOS/Chromium",
   "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
   "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
 ];
 
-export async function findChrome(candidates = CHROME_CANDIDATES): Promise<string | null> {
+const PATH_CHROME_BINARIES = [
+  "google-chrome",
+  "google-chrome-stable",
+  "chromium",
+  "chromium-browser",
+  "microsoft-edge",
+  "brave-browser",
+];
+
+export function pathChromeCandidates(pathEnv = process.env.PATH): string[] {
+  if (!pathEnv) return [];
+  const dirs = [...new Set(pathEnv.split(delimiter).filter(Boolean))];
+  return PATH_CHROME_BINARIES.flatMap((binary) => dirs.map((dir) => join(dir, binary)));
+}
+
+export async function findChrome(
+  candidates?: readonly string[],
+  pathEnv = process.env.PATH,
+): Promise<string | null> {
   const override = process.env.REN_VISUALS_CHROME?.trim();
-  for (const candidate of override ? [override] : candidates) {
+  const list = override
+    ? [override]
+    : (candidates ?? [...MACOS_CHROME_CANDIDATES, ...pathChromeCandidates(pathEnv)]);
+  for (const candidate of list) {
     try {
+      const info = await stat(candidate);
+      if (!info.isFile()) continue;
       await access(candidate, constants.X_OK);
       return candidate;
     } catch {
@@ -43,12 +70,6 @@ type Pending = {
   resolve: (value: Record<string, unknown>) => void;
   reject: (error: Error) => void;
 };
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
 
 class Cdp {
   private nextId = 1;
@@ -136,24 +157,16 @@ function waitForEndpoint(child: ReturnType<typeof spawn>): Promise<string> {
   });
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> {
+async function runWithBudget<T>(promise: Promise<T>, ms: number, signal?: AbortSignal): Promise<T> {
   if (signal?.aborted) {
     void promise.catch(() => undefined);
-    return Promise.reject(new Error("PNG export was canceled"));
+    throw new Error("PNG export was canceled");
   }
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let onAbort: (() => void) | undefined;
-  return Promise.race([
-    promise,
-    new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new Error("PNG export timed out")), ms);
-      onAbort = () => reject(new Error("PNG export was canceled"));
-      signal?.addEventListener("abort", onAbort, { once: true });
-    }),
-  ]).finally(() => {
-    clearTimeout(timer);
-    if (onAbort) signal?.removeEventListener("abort", onAbort);
-  });
+  const timed = withTimeout(promise, ms, "PNG export timed out");
+  if (!signal) return timed;
+  const result = await raceAbort(timed, signal);
+  if (signal.aborted) throw new Error("PNG export was canceled");
+  return result as T;
 }
 
 const SETTLE = `(async () => {
@@ -237,9 +250,8 @@ export const exportPng: PngExporter = async (htmlPath, signal) => {
   );
   let cdp: Cdp | null = null;
   const pngPath = htmlPath.replace(/\.html?$/i, "") + ".png";
-  const tmp = `${pngPath}.${process.pid}.${Date.now()}.tmp`;
   try {
-    const { data, height } = await withTimeout(
+    const { data, height } = await runWithBudget(
       (async () => {
         cdp = await Cdp.open(await waitForEndpoint(child));
         return capture(cdp, html);
@@ -247,13 +259,11 @@ export const exportPng: PngExporter = async (htmlPath, signal) => {
       EXPORT_TIMEOUT_MS,
       signal,
     );
-    await writeFile(tmp, Buffer.from(data, "base64"));
-    await rename(tmp, pngPath);
+    await writePrivateAtomic(pngPath, Buffer.from(data, "base64"));
     return { path: pngPath, width: CANVAS_WIDTH * SCALE, height: height * SCALE };
   } finally {
     (cdp as Cdp | null)?.close();
     child.kill("SIGKILL");
-    await rm(tmp, { force: true });
     await rm(profile, { recursive: true, force: true }).catch(() => undefined);
   }
 };

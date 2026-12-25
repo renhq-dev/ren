@@ -44,7 +44,7 @@ describe("daemonRpc", () => {
       const stopResult: Promise<WatchView | null> = invokeRenRpc(client, "ren-pr-watch", "stop", {
         watchId: "pw_1",
       });
-      const autoResult: Promise<AutoPick> = invokeRenRpc(client, "ren-thread-titles", "auto", {});
+      const autoResult: Promise<AutoPick> = invokeRenRpc(client, "ren-auto-model", "auto", {});
       const skillsResult: Promise<HostSkills> = invokeRenRpc(client, "ren-skills", "list", {});
       const setSkillsResult: Promise<HostSkillsChange> = invokeRenAdminRpc(
         { admin: client },

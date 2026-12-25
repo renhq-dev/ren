@@ -28,19 +28,10 @@ const catalog = [
 ] as unknown as HarnessCatalogEntry[];
 
 describe("fetchAutoPick", () => {
-  it("asks the plugin's auto RPC, asks the always-on plugin when the feature is off, and reads a missing RPC as unknown", async () => {
+  it("asks the canonical always-on auto-model RPC and reads a missing RPC as unknown", async () => {
     const invokePluginRpc = vi.fn(async () => ({ kind: "none" }));
     expect(await fetchAutoPick({ invokePluginRpc }, "ren-thread-titles")).toEqual({ kind: "none" });
-    expect(invokePluginRpc).toHaveBeenCalledWith("ren-thread-titles", AUTO_RPC, {});
-
-    const turnedOff = vi.fn(async (pluginId: string) => {
-      if (pluginId === "ren-thread-titles") throw new Error("Unknown plugin RPC: auto");
-      return { kind: "none" };
-    });
-    expect(await fetchAutoPick({ invokePluginRpc: turnedOff }, "ren-thread-titles")).toEqual({
-      kind: "none",
-    });
-    expect(turnedOff).toHaveBeenLastCalledWith("ren-auto-model", AUTO_RPC, {});
+    expect(invokePluginRpc).toHaveBeenCalledWith("ren-auto-model", AUTO_RPC, {});
 
     const missing = {
       invokePluginRpc: async () => Promise.reject(new Error("Unknown plugin RPC: auto")),

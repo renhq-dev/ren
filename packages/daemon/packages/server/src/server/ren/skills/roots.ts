@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { asRecord } from "@ren/protocol/ren/records";
 
 export type SkillProviders = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
@@ -11,12 +12,6 @@ export interface SkillRoot {
 interface HarnessEnv {
   home: string;
   env: Readonly<Record<string, string | undefined>>;
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
 }
 
 async function antigravityDirs(home: string): Promise<string[]> {

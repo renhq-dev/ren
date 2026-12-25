@@ -425,13 +425,10 @@ describe("native ren features", () => {
   }, 60_000);
 
   it("titles a thread in process and deletes the helper it used", async () => {
-    expect(await client.invokePluginRpc("ren-thread-titles", "auto", {})).toMatchObject({
+    expect(await client.invokePluginRpc("ren-auto-model", "auto", {})).toMatchObject({
       kind: "model",
       provider: "codex",
     });
-    expect(await client.invokePluginRpc("ren-prompt-predictions", "auto", {})).toHaveProperty(
-      "kind",
-    );
     await client.patchDaemonConfig({
       ren: { threadTitles: { enabled: true, instructions: "Prefer Linear keys." } },
     });
@@ -453,14 +450,11 @@ describe("native ren features", () => {
     expect(await helpers()).toHaveLength(1);
     await client.patchDaemonConfig({ ren: { threadTitles: { enabled: false } } });
     await expect.poll(helpers, { timeout: 20_000 }).toEqual([]);
-    await expect(client.invokePluginRpc("ren-thread-titles", "auto", {})).rejects.toThrow(
-      /ren-thread-titles|not found|not running|unknown/i,
-    );
     expect(await client.invokePluginRpc("ren-auto-model", "auto", {})).toMatchObject({
       kind: "model",
       provider: "codex",
     });
     await client.patchDaemonConfig({ ren: { threadTitles: { enabled: true } } });
-    expect(await client.invokePluginRpc("ren-thread-titles", "auto", {})).toHaveProperty("kind");
+    expect(await client.invokePluginRpc("ren-auto-model", "auto", {})).toHaveProperty("kind");
   }, 60_000);
 });

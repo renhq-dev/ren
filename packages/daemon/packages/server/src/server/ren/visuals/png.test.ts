@@ -1,8 +1,8 @@
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { exportPng, findChrome } from "./png.js";
+import { exportPng, findChrome, pathChromeCandidates } from "./png.js";
 
 describe("findChrome", () => {
   let dir = "";
@@ -33,6 +33,17 @@ describe("findChrome", () => {
     expect(await findChrome([join(dir, "other")])).toBe(runnable);
     vi.stubEnv("REN_VISUALS_CHROME", join(dir, "missing"));
     expect(await findChrome([runnable])).toBeNull();
+  });
+
+  it("finds chromium or google-chrome on PATH when macOS bundles are absent and skips directories", async () => {
+    const binDir = join(dir, "bin");
+    await mkdir(join(binDir, "google-chrome"), { recursive: true });
+    const chromium = join(binDir, "chromium");
+    await writeFile(chromium, "");
+    await chmod(chromium, 0o755);
+    vi.stubEnv("REN_VISUALS_CHROME", "");
+    expect(await findChrome([join(binDir, "google-chrome"), chromium])).toBe(chromium);
+    expect(await findChrome(pathChromeCandidates(binDir))).toBe(chromium);
   });
 
   it("fails the export with a clear reason when no browser is available", async () => {

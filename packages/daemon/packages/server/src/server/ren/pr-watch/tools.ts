@@ -1,6 +1,7 @@
 import { WAKE_EVENTS, type PrStatus, type WatchView } from "@ren/protocol/ren/pr-watch";
 import { z } from "zod";
 import { defineRenTool, type RenTool } from "../tools.js";
+import { errorText } from "../utils.js";
 import { GhError, listWorkflows, resolvePrNumber, type GhRunner } from "./gh.js";
 import { targetLabel } from "./detect.js";
 import { endingLabel, shortSha, wakeSummary } from "./message.js";
@@ -58,10 +59,6 @@ function describeWatch(watch: WatchView): string {
     ...ignore,
     ...watch.statuses.map(describeStatus),
   ].join("\n");
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function afterMergeTargets(watch: WatchView): string[] | null {

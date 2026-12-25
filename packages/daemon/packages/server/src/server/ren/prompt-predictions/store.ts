@@ -5,8 +5,10 @@ import type {
   PromptPredictions,
   PromptPredictionsEvent,
 } from "@ren/protocol/ren/prompt-predictions";
+import { isRecord } from "@ren/protocol/ren/records";
 import { writeJsonAtomic } from "../json-file.js";
 import { renStateDir } from "../state-dir.js";
+import { createSerialQueue } from "../utils.js";
 
 const MAX_THREADS = 100;
 
@@ -20,19 +22,18 @@ export function defaultPredictionsFile(): string {
 }
 
 function isPredictionEntry(value: unknown): value is PromptPredictionEntry {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const record = value as Record<string, unknown>;
+  if (!isRecord(value)) return false;
   return (
-    typeof record.turnKey === "string" &&
-    Array.isArray(record.predictions) &&
-    typeof record.updatedAt === "string"
+    typeof value.turnKey === "string" &&
+    Array.isArray(value.predictions) &&
+    typeof value.updatedAt === "string"
   );
 }
 
 function newestEntries(raw: unknown): PromptPredictions {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  if (!isRecord(raw)) return {};
   return Object.fromEntries(
-    Object.entries(raw as Record<string, unknown>)
+    Object.entries(raw)
       .filter(
         (entry): entry is [string, PromptPredictionEntry] =>
           Boolean(entry[0]) && isPredictionEntry(entry[1]),
@@ -44,13 +45,7 @@ function newestEntries(raw: unknown): PromptPredictions {
 
 export function createPredictionStore(file: string): PredictionStore {
   const listeners = new Set<(event: PromptPredictionsEvent) => void>();
-  let queue: Promise<unknown> = Promise.resolve();
-
-  const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
-    const run = queue.then(task);
-    queue = run.catch(() => undefined);
-    return run;
-  };
+  const enqueue = createSerialQueue();
 
   const read = async (): Promise<PromptPredictions> => {
     try {

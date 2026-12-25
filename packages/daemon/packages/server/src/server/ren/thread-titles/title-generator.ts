@@ -5,18 +5,11 @@ import type { PluginHookAgent } from "@ren/plugin/server";
 import { deriveProvisionalAgentTitle } from "@ren/protocol/agent-title-limits";
 import { loadSnapshot } from "../auto-rpc.js";
 import {
-  findCuratedFallbacks,
-  type ModelMatch,
-  type ProviderModelEntry,
-  type ProviderSnapshotEntry,
-  selectableModels,
-} from "../warm-helper/curated-models.js";
-import {
-  describeCandidate,
+  type ConfiguredCandidate,
   type HelperCandidate,
   readJsonReply,
-  runJsonHelper,
-  selectSafeModeId,
+  resolveConfiguredCandidates,
+  runJsonHelperWithFallback,
 } from "../warm-helper/json-helper.js";
 import type { WarmHelper } from "../warm-helper/warm-helper.js";
 
@@ -57,12 +50,6 @@ const TITLE_OUTPUT_SCHEMA: Record<string, unknown> = {
   required: ["title"],
   additionalProperties: false,
 };
-
-interface ConfiguredProvider {
-  provider: string;
-  model?: string;
-  thinkingOptionId?: string;
-}
 
 interface FirstPrompt {
   prompt: string | null;
@@ -115,106 +102,11 @@ async function readFirstPrompt(
   return { prompt: null, isFirstTurn: true };
 }
 
-function selectDefaultModel(models: readonly ProviderModelEntry[]): ProviderModelEntry | undefined {
-  return models.find((model) => model.isDefault) ?? models[0];
-}
-
-function resolveThinkingOptionId(
-  model: ProviderModelEntry | undefined,
-  requested: string | undefined,
-): string | undefined {
-  if (!requested) return undefined;
-  return model?.thinkingOptions?.some((option) => option.id === requested) ? requested : undefined;
-}
-
-function findNestedProviderModel(
-  entries: readonly ProviderSnapshotEntry[],
-  providerPrefix: string,
-  modelId: string,
-): ModelMatch | null {
-  const composite = `${providerPrefix}/${modelId}`.toLowerCase();
-  return (
-    selectableModels(entries).find(({ model }) => model.id.toLowerCase() === composite) ?? null
-  );
-}
-
-function dedupeCandidates(candidates: readonly HelperCandidate[]): HelperCandidate[] {
-  const seen = new Set<string>();
-  return candidates.filter((candidate) => {
-    const key = `${candidate.provider}\0${candidate.model ?? ""}\0${candidate.thinkingOptionId ?? ""}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-function resolveConfiguredCandidate(
-  configured: ConfiguredProvider,
-  modelEntries: readonly ProviderSnapshotEntry[],
-  byProvider: ReadonlyMap<string, ProviderSnapshotEntry>,
-): HelperCandidate | null {
-  const provider = configured.provider.trim();
-  if (!provider) return null;
-  const configuredModel = configured.model?.trim();
-  const topLevel = byProvider.get(provider);
-
-  if (topLevel) {
-    const models = topLevel.models ?? [];
-    const modelEntry = configuredModel
-      ? models.find((model) => model.id === configuredModel)
-      : selectDefaultModel(models);
-    const modelId = configuredModel ?? modelEntry?.id;
-    const thinkingOptionId = resolveThinkingOptionId(modelEntry, configured.thinkingOptionId);
-    const modeId = selectSafeModeId(topLevel);
-    return {
-      provider,
-      ...(modelId ? { model: modelId } : {}),
-      ...(thinkingOptionId ? { thinkingOptionId } : {}),
-      ...(modeId ? { modeId } : {}),
-    };
-  }
-
-  if (configuredModel) {
-    const nested = findNestedProviderModel(modelEntries, provider, configuredModel);
-    if (nested) {
-      const thinkingOptionId = resolveThinkingOptionId(nested.model, configured.thinkingOptionId);
-      const modeId = selectSafeModeId(nested.entry);
-      return {
-        provider: nested.entry.provider,
-        model: nested.model.id,
-        ...(thinkingOptionId ? { thinkingOptionId } : {}),
-        ...(modeId ? { modeId } : {}),
-      };
-    }
-  }
-
-  return {
-    provider,
-    ...(configuredModel ? { model: configuredModel } : {}),
-    ...(configured.thinkingOptionId ? { thinkingOptionId: configured.thinkingOptionId } : {}),
-  };
-}
-
 export function resolveCandidates(
   snapshot: RenProviderSnapshotResult,
-  configuredProviders: readonly ConfiguredProvider[],
+  configuredProviders: readonly ConfiguredCandidate[],
 ): HelperCandidate[] {
-  const enabledEntries = snapshot.entries.filter((entry) => entry.enabled);
-  const modelEntries = enabledEntries.filter((entry) => (entry.models?.length ?? 0) > 0);
-  const byProvider = new Map(enabledEntries.map((entry) => [entry.provider, entry]));
-
-  if (configuredProviders.length > 0) {
-    return dedupeCandidates(
-      configuredProviders.flatMap(
-        (configured) => resolveConfiguredCandidate(configured, modelEntries, byProvider) ?? [],
-      ),
-    );
-  }
-
-  return findCuratedFallbacks(snapshot).map(({ entry, model }) => {
-    const modeId = selectSafeModeId(entry);
-    return { provider: entry.provider, model: model.id, ...(modeId ? { modeId } : {}) };
-  });
+  return resolveConfiguredCandidates(snapshot, configuredProviders);
 }
 
 export function buildTitlePrompt(
@@ -344,30 +236,22 @@ export async function generateThreadTitle(
   const style = config.ren.threadTitles.instructions?.trim();
   const prompt = buildTitlePrompt(first.prompt, style);
 
-  let generatedTitle: string | null = null;
-  for (const candidate of candidates) {
-    if (signal.aborted) return;
-    try {
-      generatedTitle = await runJsonHelper(
-        ren,
-        warmHelper,
-        {
-          feature: "thread-titles",
-          title: "title generator",
-          candidate,
-          systemPrompt: TITLE_SYSTEM_PROMPT,
-          style,
-          schema: TITLE_OUTPUT_SCHEMA,
-          prompt,
-          parse: parseGeneratedTitle,
-        },
-        signal,
-      );
-      if (generatedTitle) break;
-    } catch (error) {
-      console.error(`${LOG_PREFIX} Candidate ${describeCandidate(candidate)} threw:`, error);
-    }
-  }
+  const generatedTitle = await runJsonHelperWithFallback(
+    ren,
+    warmHelper,
+    {
+      candidates,
+      feature: "thread-titles",
+      title: "title generator",
+      logPrefix: LOG_PREFIX,
+      systemPrompt: TITLE_SYSTEM_PROMPT,
+      style,
+      schema: TITLE_OUTPUT_SCHEMA,
+      prompt,
+      parse: parseGeneratedTitle,
+    },
+    signal,
+  );
   if (!generatedTitle || signal.aborted) return;
 
   const latest = (await ref.refresh())?.agent;

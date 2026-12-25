@@ -2,7 +2,11 @@ import { stat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ProviderAuthStatus } from "@ren/protocol/agent-types";
 import { execCommand } from "../../utils/spawn.js";
-import { isWrapperLaunch } from "@ren/plugin/server/usage";
+import {
+  CLAUDE_ISOLATING_FLAGS,
+  CODEX_ISOLATING_FLAGS,
+  isWrapperLaunch,
+} from "@ren/plugin/server/usage";
 import {
   buildProviderUsageLaunch,
   createProviderEnv,
@@ -11,20 +15,6 @@ import {
 } from "./provider-launch-config.js";
 
 const AUTH_STATUS_TIMEOUT_MS = 10_000;
-
-const CLAUDE_ISOLATING_FLAGS = ["--settings", "--setting-sources", "--bare"] as const;
-
-const CODEX_ISOLATING_FLAGS = [
-  "-c",
-  "--config",
-  "-p",
-  "--profile",
-  "--oss",
-  "--local-provider",
-  "--remote",
-  "--remote-auth-token-env",
-  "--startup-sign-out",
-] as const;
 
 function hasNonEmpty(value: string | undefined): boolean {
   return typeof value === "string" && value.trim().length > 0;

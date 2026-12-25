@@ -13,19 +13,24 @@ export const VISUALS_PLUGIN_ID = "ren-visuals";
 export const NATIVE_REN_PLUGIN_IDS = [
   CREDENTIALS_PLUGIN_ID,
   INSTRUCTIONS_PLUGIN_ID,
-  THREAD_LINKS_PLUGIN_ID,
   PR_WATCH_PLUGIN_ID,
   SIDEBAR_PLUGIN_ID,
   SKILLS_PLUGIN_ID,
   AUTO_MODEL_PLUGIN_ID,
-  VISUALS_PLUGIN_ID,
   THREAD_TITLES_PLUGIN_ID,
   PROMPT_PREDICTIONS_PLUGIN_ID,
 ] as const;
 
-export type NativeRenPluginId = (typeof NATIVE_REN_PLUGIN_IDS)[number];
+export const RESERVED_REN_PLUGIN_IDS = [
+  ...NATIVE_REN_PLUGIN_IDS,
+  THREAD_LINKS_PLUGIN_ID,
+  VISUALS_PLUGIN_ID,
+] as const;
 
-const NATIVE_REN_PLUGIN_ID_SET: ReadonlySet<string> = new Set(NATIVE_REN_PLUGIN_IDS);
+export type NativeRenPluginId = (typeof NATIVE_REN_PLUGIN_IDS)[number];
+export type ReservedRenPluginId = (typeof RESERVED_REN_PLUGIN_IDS)[number];
+
+const RESERVED_REN_PLUGIN_ID_SET: ReadonlySet<string> = new Set(RESERVED_REN_PLUGIN_IDS);
 
 export const DEFAULT_REN_CONFIG: Required<RenConfig> = {
   threadTitles: { enabled: true },
@@ -34,8 +39,8 @@ export const DEFAULT_REN_CONFIG: Required<RenConfig> = {
   mainCheckoutAutoUpdate: { enabled: true },
 };
 
-export function isNativeRenPluginId(pluginId: string): pluginId is NativeRenPluginId {
-  return NATIVE_REN_PLUGIN_ID_SET.has(pluginId);
+export function isNativeRenPluginId(pluginId: string): pluginId is ReservedRenPluginId {
+  return RESERVED_REN_PLUGIN_ID_SET.has(pluginId);
 }
 
 export function resolveRenConfig(stored: RenConfigPatch | undefined): Required<RenConfig> {

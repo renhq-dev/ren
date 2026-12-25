@@ -21,13 +21,8 @@ interface Fake {
 function fakeRen(fake: Fake): RenApi {
   return {
     config: {
-      get: async () => ({
-        requestId: "r",
-        config: {
-          providers: Object.fromEntries(
-            Object.entries(fake.extendsMap ?? {}).map(([id, parent]) => [id, { extends: parent }]),
-          ),
-        },
+      get: vi.fn(async () => {
+        throw new Error("should not call ren.config.get");
       }),
     },
     providers: {
@@ -73,25 +68,31 @@ function request(overrides: Partial<PluginSessionOpenRequest> = {}): PluginSessi
   };
 }
 
-function mount(file: InstructionsFile | Error = FILE) {
+function mount(
+  file: InstructionsFile | Error = FILE,
+  extraNudges?: Array<(request: PluginSessionOpenRequest) => string | null>,
+) {
   const opens: Array<[string, AppliedOpen]> = [];
   const log = vi.fn();
   const reads = { count: 0 };
-  const hook = createOpenHook({
-    readInstructions: async () => {
-      reads.count++;
-      if (file instanceof Error) throw file;
-      return file;
-    },
-    recordOpen: async (id, open) => {
-      opens.push([id, open]);
-    },
-    familyOf: modelFamily,
-    now: () => (reads.count ? "late" : NOW),
-    log,
-  });
-  const open = (overrides: Partial<PluginSessionOpenRequest>, fake: Fake = {}) =>
-    hook({ request: request(overrides) }, { ren: fakeRen(fake) });
+  const open = (overrides: Partial<PluginSessionOpenRequest>, fake: Fake = {}) => {
+    const hook = createOpenHook({
+      readInstructions: async () => {
+        reads.count++;
+        if (file instanceof Error) throw file;
+        return file;
+      },
+      recordOpen: async (id, opened) => {
+        opens.push([id, opened]);
+      },
+      parentHarness: (provider) => fake.extendsMap?.[provider] ?? provider,
+      extraNudges,
+      familyOf: modelFamily,
+      now: () => (reads.count ? "late" : NOW),
+      log,
+    });
+    return hook({ request: request(overrides) }, { ren: fakeRen(fake) });
+  };
   return { open, opens, log };
 }
 
@@ -129,7 +130,7 @@ describe("instructions open hook", () => {
     expect(unknown?.appendSystemPrompt).toEqual(["Thread links nudge.", "Claude Code text."]);
   });
 
-  it("keys the harness layer by the parent harness for an extra account", async () => {
+  it("keys the harness layer synchronously by the parent harness for an extra account without config IPC", async () => {
     const { open, opens } = mount();
     const result = await open(
       { provider: "claude-work", model: "claude-sonnet-5-5" },
@@ -165,9 +166,10 @@ describe("instructions open hook", () => {
     expect(await open({ workspaceId: null })).toBeDefined();
   });
 
-  it("never fails the open when the file can't be read", async () => {
-    const { open, log } = mount(new Error("EACCES"));
-    expect(await open({})).toBeUndefined();
+  it("never fails the open when the file can't be read and still appends extra nudges", async () => {
+    const { open, log } = mount(new Error("EACCES"), [() => "Extra nudge."]);
+    const result = await open({});
+    expect(result?.appendSystemPrompt).toEqual(["Thread links nudge.", "Extra nudge."]);
     expect(log).toHaveBeenCalled();
   });
 });

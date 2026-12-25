@@ -1,13 +1,11 @@
 import type { PluginServerContext } from "@ren/plugin/server";
-import { THREAD_TITLES_PLUGIN_ID } from "@ren/protocol/ren/auto-model";
-import { handleAutoRpc } from "../auto-rpc.js";
 import {
   generateThreadTitle,
   HELPER_TIMEOUT_MS,
   LOG_PREFIX,
   shouldTitle,
 } from "./title-generator.js";
-import { findCuratedFallbacks } from "../warm-helper/curated-models.js";
+import type { LimitSkips } from "../warm-helper/limits.js";
 import { createWarmHelper } from "../warm-helper/warm-helper.js";
 
 const HELPER_MAX_USES = 15;
@@ -17,13 +15,14 @@ interface ThreadTitlesHost {
   deleteThread(threadId: string): Promise<void>;
 }
 
-export function createThreadTitles(host: ThreadTitlesHost) {
+export function createThreadTitles(host: ThreadTitlesHost, limits?: LimitSkips) {
   return (server: PluginServerContext) => {
     const warmHelper = createWarmHelper({
       logPrefix: LOG_PREFIX,
       timeoutMs: HELPER_TIMEOUT_MS,
       maxUses: HELPER_MAX_USES,
       deleteThread: (threadId) => host.deleteThread(threadId),
+      limits,
     });
     const inFlight = new Map<string, AbortController>();
 
@@ -60,8 +59,6 @@ export function createThreadTitles(host: ThreadTitlesHost) {
     };
     const removeCloseHook = server.addHook("agent.close.after", stopTitling);
     const removeArchiveHook = server.addHook("agent.archive.after", stopTitling);
-
-    handleAutoRpc(server, THREAD_TITLES_PLUGIN_ID, warmHelper, findCuratedFallbacks);
 
     return () => {
       removeTurnHook();

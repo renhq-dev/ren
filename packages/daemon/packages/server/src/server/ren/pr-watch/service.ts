@@ -23,6 +23,7 @@ import { fetchCommitTargets, fetchPr, fetchWorkflowRuns, GhError, type GhRunner 
 import { formatWake } from "./message.js";
 import { prUrl, refFromUrl, samePr } from "./pr-ref.js";
 import { loadState, prune, saveState } from "./store.js";
+import { createSerialQueue, errorText } from "../utils.js";
 import type {
   CommitTargets,
   PrCursor,
@@ -149,7 +150,7 @@ export function createWatchService(deps: WatchServiceDeps) {
     ((message: string, error?: unknown) => console.error(`[ren-pr-watch] ${message}`, error ?? ""));
   let state: WatchStateFile = { version: 1, watches: [] };
   let disposed = false;
-  let saving: Promise<void> = Promise.resolve();
+  const enqueueSave = createSerialQueue();
   const pollers = new Map<string, Poller>();
   const batchTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -159,11 +160,9 @@ export function createWatchService(deps: WatchServiceDeps) {
   const save = () => {
     state = prune(state, now());
     const snapshot = state;
-    saving = saving.then(
-      () => deps.storage.save(snapshot),
-      () => deps.storage.save(snapshot),
+    return enqueueSave(() => deps.storage.save(snapshot)).catch((error) =>
+      log("Couldn't save watches", error),
     );
-    return saving.catch((error) => log("Couldn't save watches", error));
   };
 
   const snapshot = (agentId?: string): WatchSnapshot => ({
@@ -382,7 +381,7 @@ export function createWatchService(deps: WatchServiceDeps) {
           done = result.done ?? done;
           error = result.error;
         } catch (failure) {
-          const message = failure instanceof Error ? failure.message : String(failure);
+          const message = errorText(failure);
           const kind = failure instanceof GhError ? failure.kind : "transient";
           if (kind === "not_found") error = message;
           else {
@@ -809,7 +808,7 @@ export function createWatchService(deps: WatchServiceDeps) {
     retryTimers.clear();
     if (notifyTimer) clearTimeout(notifyTimer);
     subscribers.clear();
-    await saving.catch(() => undefined);
+    await enqueueSave(async () => undefined);
   };
 
   return {

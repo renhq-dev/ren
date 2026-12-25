@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -31,6 +31,7 @@ describe("instructions files", () => {
     const file = join(dir, "instructions-applied.json");
     const record = createOpenRecorder(file);
     await record("t1", { provider: "claude", at: "2026-12-20T00:00:00.000Z" });
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
     expect(JSON.parse(await readFile(file, "utf8"))).toEqual({
       t1: { provider: "claude", at: "2026-12-20T00:00:00.000Z" },
     });
@@ -70,6 +71,7 @@ describe("createInstructionsWriter", () => {
       update({ scope: "model", key: "kimi-k3", text: "" }),
     ]);
     const saved = await readInstructions(file);
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
     expect(saved.harnesses.claude.text).toBe("Prefer small diffs.");
     expect(saved.families.opus.text).toBe("Stop after the plan.");
     expect(saved.models["kimi-k3"].text).toBe("");

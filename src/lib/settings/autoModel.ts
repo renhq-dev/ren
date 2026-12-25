@@ -14,16 +14,13 @@ export type AutoPluginId = "ren-thread-titles" | "ren-prompt-predictions";
 
 export async function fetchAutoPick(
   client: DaemonRpcClient,
-  pluginId: AutoPluginId,
+  _pluginId?: AutoPluginId,
 ): Promise<AutoPick | null> {
-  for (const id of [pluginId, AUTO_MODEL_PLUGIN_ID] as const) {
-    try {
-      return await invokeRenRpc(client, id, AUTO_RPC, {});
-    } catch {
-      continue;
-    }
+  try {
+    return await invokeRenRpc(client, AUTO_MODEL_PLUGIN_ID, AUTO_RPC, {});
+  } catch {
+    return null;
   }
-  return null;
 }
 
 export function lacksFastModel(chosen: object | null, pick: AutoPick | null): boolean {

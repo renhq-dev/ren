@@ -1,0 +1,413 @@
+import { z } from "zod";
+import type { AutoPick } from "./auto-model.js";
+import {
+  API_KEY_HARNESSES,
+  HARNESS_KEY_MODES,
+  type HarnessKeyChange,
+  type HarnessKeyView,
+} from "./credentials.js";
+import {
+  MAX_INSTRUCTIONS,
+  type AppliedOpen,
+  type InstructionsChange,
+  type InstructionsFile,
+} from "./instructions.js";
+import {
+  END_REASONS,
+  WAKE_EVENTS,
+  type CheckBrief,
+  type PrStatus,
+  type WakeEvent,
+  type WakeView,
+  type WatchView,
+} from "./pr-watch.js";
+import type { SidebarSaveResult, SidebarState } from "./sidebar.js";
+import type { HostSkills, HostSkillsChange } from "./skills.js";
+
+export const EmptyRpcInputSchema = z.strictObject({});
+
+export const AutoPickSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("model"), provider: z.string(), model: z.string() }),
+  z.object({ kind: z.literal("none") }),
+  z.object({ kind: z.literal("loading") }),
+  z.object({ kind: z.literal("not-installed") }),
+]) satisfies z.ZodType<AutoPick>;
+
+export const ApiKeyHarnessSchema = z.enum(API_KEY_HARNESSES);
+export const HarnessKeyModeSchema = z.enum(HARNESS_KEY_MODES);
+
+export const HarnessKeyViewSchema = z.object({
+  hasKey: z.boolean(),
+  hint: z.string().nullable(),
+  mode: HarnessKeyModeSchema,
+  keySince: z.string().nullable(),
+}) satisfies z.ZodType<HarnessKeyView>;
+
+export const HarnessKeyChangeSchema = HarnessKeyViewSchema.extend({
+  changed: z.boolean(),
+}) satisfies z.ZodType<HarnessKeyChange>;
+
+const MAX_INSTRUCTION_KEY_LENGTH = 200;
+
+export const InstructionsScopeSchema = z.enum(["harness", "family", "model"]);
+
+const InstructionKeySchema = z
+  .string()
+  .max(MAX_INSTRUCTION_KEY_LENGTH)
+  .refine((key) => key.trim().length > 0 && key !== "__proto__");
+
+export const InstructionsEntrySchema = z.object({
+  text: z.string(),
+  updatedAt: z.string(),
+});
+
+export const InstructionsFileSchema = z.object({
+  harnesses: z.record(z.string(), InstructionsEntrySchema),
+  families: z.record(z.string(), InstructionsEntrySchema),
+  models: z.record(z.string(), InstructionsEntrySchema),
+}) satisfies z.ZodType<InstructionsFile>;
+
+export const InstructionsChangeSchema = z.union(
+  [
+    z.object({
+      scope: InstructionsScopeSchema,
+      key: InstructionKeySchema,
+      remove: z.literal(true),
+    }),
+    z.object({
+      scope: InstructionsScopeSchema,
+      key: InstructionKeySchema,
+      text: z.string().max(MAX_INSTRUCTIONS),
+    }),
+  ],
+  { error: "Invalid instructions change" },
+) satisfies z.ZodType<InstructionsChange>;
+
+export const AppliedOpenSchema = z.object({
+  provider: z.string(),
+  at: z.string(),
+}) satisfies z.ZodType<AppliedOpen>;
+
+export const CheckStateSchema = z.enum([
+  "pending",
+  "success",
+  "failure",
+  "neutral",
+  "skipped",
+  "cancelled",
+]);
+
+export const PrStateSchema = z.enum(["open", "merged", "closed"]);
+export const PrActivityTypeSchema = z.enum(["review", "review_comment", "comment"]);
+export const WakeEventKindSchema = z.enum(WAKE_EVENTS);
+export const EndReasonSchema = z.enum(END_REASONS);
+
+const EventRefFields = {
+  repo: z.string(),
+  number: z.number(),
+  title: z.string(),
+};
+
+export const TargetBriefSchema = z.object({
+  name: z.string(),
+  url: z.string().nullable(),
+});
+
+export const CheckBriefSchema = z.object({
+  name: z.string(),
+  url: z.string().nullable(),
+  description: z.string().nullable(),
+}) satisfies z.ZodType<CheckBrief>;
+
+export const WakeEventSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("check_failed"),
+    ...EventRefFields,
+    headSha: z.string().nullable(),
+    pending: z.number(),
+    check: CheckBriefSchema,
+  }),
+  z.object({
+    kind: z.literal("checks_finished"),
+    ...EventRefFields,
+    headSha: z.string().nullable(),
+    passed: z.number(),
+    failed: z.array(CheckBriefSchema),
+    other: z.array(CheckBriefSchema.extend({ state: CheckStateSchema })),
+  }),
+  z.object({
+    kind: z.literal("review_or_comment"),
+    ...EventRefFields,
+    author: z.string(),
+    type: PrActivityTypeSchema,
+    state: z.string().nullable(),
+    path: z.string().nullable(),
+    line: z.number().nullable(),
+    url: z.string().nullable(),
+    excerpt: z.string(),
+  }),
+  z.object({
+    kind: z.literal("ready_to_merge"),
+    ...EventRefFields,
+    headSha: z.string().nullable(),
+    mergeState: z.string(),
+  }),
+  z.object({
+    kind: z.literal("conflicts"),
+    ...EventRefFields,
+    headSha: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal("merged_or_closed"),
+    ...EventRefFields,
+    state: z.enum(["merged", "closed"]),
+    mergeCommitSha: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal("workflow_finished"),
+    ...EventRefFields,
+    workflow: z.string(),
+    conclusion: z.string(),
+    runId: z.number(),
+    url: z.string().nullable(),
+    sha: z.string(),
+  }),
+  z.object({
+    kind: z.literal("after_merge"),
+    ...EventRefFields,
+    target: z.string(),
+    sha: z.string(),
+    finished: z.array(TargetBriefSchema),
+    failed: z.array(TargetBriefSchema),
+    missing: z.array(z.string()),
+  }),
+  z.object({
+    kind: z.literal("watch_error"),
+    ...EventRefFields,
+    message: z.string(),
+  }),
+]) satisfies z.ZodType<WakeEvent>;
+
+export const PrStatusSchema = z.object({
+  url: z.string(),
+  repo: z.string(),
+  number: z.number(),
+  title: z.string(),
+  state: PrStateSchema,
+  isDraft: z.boolean(),
+  headSha: z.string().nullable(),
+  checks: z.object({
+    total: z.number(),
+    passed: z.number(),
+    pending: z.number(),
+    failed: z.array(CheckBriefSchema),
+    other: z.number(),
+    ignored: z.number(),
+  }),
+  reviewDecision: z.string().nullable(),
+  comments: z.number(),
+  mergeStateStatus: z.string().nullable(),
+  mergeable: z.string().nullable(),
+  autoMerge: z.boolean(),
+  inMergeQueue: z.boolean(),
+  workflowRun: z
+    .object({
+      name: z.string(),
+      status: z.string(),
+      conclusion: z.string().nullable(),
+      url: z.string().nullable(),
+    })
+    .nullable(),
+  fetchedAt: z.string(),
+  error: z.string().nullable(),
+}) satisfies z.ZodType<PrStatus>;
+
+export const WakeViewSchema = z.object({
+  seq: z.number(),
+  messageId: z.string(),
+  at: z.string(),
+  events: z.array(WakeEventSchema),
+  ending: EndReasonSchema.nullable(),
+}) satisfies z.ZodType<WakeView>;
+
+export const WatchedStatusSchema = PrStatusSchema.extend({
+  watching: z.boolean(),
+  afterMerge: z.array(z.string()).nullable(),
+});
+
+export const WatchViewSchema = z.object({
+  id: z.string(),
+  agentId: z.string(),
+  prs: z.array(z.string()),
+  wakeOn: z.array(WakeEventKindSchema),
+  workflow: z.string().nullable(),
+  ignore: z.array(z.string()),
+  startedAt: z.string(),
+  status: z.enum(["active", "ended"]),
+  endReason: EndReasonSchema.nullable(),
+  endedAt: z.string().nullable(),
+  endDetail: z.string().nullable(),
+  statuses: z.array(WatchedStatusSchema),
+  wakes: z.array(WakeViewSchema),
+}) satisfies z.ZodType<WatchView>;
+
+const SidebarFolderSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+});
+
+const SidebarSortModeSchema = z.enum(["attention", "recent", "name"]);
+
+const NewThreadLocationSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("workspace"),
+    workspaceId: z.string(),
+    projectId: z.string().nullable().optional(),
+    label: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal("worktree"),
+    projectId: z.string(),
+    label: z.string().optional(),
+    serverId: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal("directory"),
+    projectId: z.string().nullable().optional(),
+    directoryPath: z.string(),
+    label: z.string().optional(),
+    serverId: z.string().optional(),
+  }),
+]);
+
+const HarnessDraftPrefSchema = z.object({
+  modelId: z.string().optional(),
+  thinkingOptionId: z.string().nullable().optional(),
+  modeId: z.string().nullable().optional(),
+});
+
+const ProjectDefaultSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("harness"), provider: z.string() }),
+  z.object({ kind: z.literal("profile"), profileId: z.string() }),
+]);
+
+export const SidebarStateSchema = z.object({
+  version: z.literal(1),
+  rev: z.number(),
+  folders: z.array(SidebarFolderSchema),
+  agentFolders: z.record(z.string(), z.string()),
+  pinnedIds: z.array(z.string()),
+  unreadIds: z.array(z.string()),
+  sortMode: SidebarSortModeSchema,
+  recentDestinations: z.array(NewThreadLocationSchema),
+  lastProvider: z.string().nullable(),
+  providerPrefs: z.record(z.string(), HarnessDraftPrefSchema),
+  usagePins: z.array(z.string()).optional(),
+  usageUnpinned: z.array(z.string()).optional(),
+  usageOrder: z.array(z.string()).optional(),
+  usageHidden: z.array(z.string()).optional(),
+  projectDefaults: z.record(z.string(), ProjectDefaultSchema).optional(),
+}) satisfies z.ZodType<SidebarState>;
+
+export const SidebarSaveInputSchema = SidebarStateSchema.partial().extend({
+  rev: z.number(),
+});
+
+export const SidebarSaveResultSchema = z.object({
+  saved: z.boolean(),
+  state: SidebarStateSchema,
+}) satisfies z.ZodType<SidebarSaveResult>;
+
+export const HostSkillSchema = z.object({
+  name: z.string(),
+  description: z.string(),
+  paths: z.array(z.string()),
+  providers: z.array(z.string()),
+  modelInvocable: z.boolean(),
+  userInvocable: z.boolean(),
+});
+
+export const BuiltInSkillSchema = HostSkillSchema.extend({
+  on: z.boolean(),
+});
+
+export const HostSkillsSchema = z.object({
+  builtIn: z.array(BuiltInSkillSchema),
+  personal: z.array(HostSkillSchema),
+}) satisfies z.ZodType<HostSkills>;
+
+export const HostSkillsChangeSchema = z.object({
+  skills: HostSkillsSchema,
+  confirm: z.array(z.string()),
+}) satisfies z.ZodType<HostSkillsChange>;
+
+export const REN_PLUGIN_RPC_SCHEMAS = {
+  "ren-pr-watch": {
+    stop: {
+      input: z.object({ watchId: z.string().min(1), pr: z.string().min(1).optional() }),
+      output: WatchViewSchema.nullable(),
+    },
+  },
+  "ren-auto-model": {
+    auto: {
+      input: EmptyRpcInputSchema,
+      output: AutoPickSchema,
+    },
+  },
+  "ren-skills": {
+    list: {
+      input: EmptyRpcInputSchema,
+      output: HostSkillsSchema,
+    },
+    read: {
+      input: z.object({ name: z.string().min(1) }),
+      output: z.object({ body: z.string() }),
+    },
+    set: {
+      input: z.object({
+        names: z.array(z.string().min(1)).min(1).readonly(),
+        on: z.boolean(),
+        confirmed: z.array(z.string()).readonly(),
+      }),
+      output: HostSkillsChangeSchema,
+    },
+  },
+  "ren-instructions": {
+    get: {
+      input: EmptyRpcInputSchema,
+      output: InstructionsFileSchema,
+    },
+    update: {
+      input: InstructionsChangeSchema,
+      output: InstructionsFileSchema,
+    },
+    applied: {
+      input: z.object({ threadId: z.string().min(1) }),
+      output: AppliedOpenSchema.nullable(),
+    },
+  },
+  "ren-sidebar": {
+    save: {
+      input: SidebarSaveInputSchema,
+      output: SidebarSaveResultSchema,
+    },
+  },
+  "ren-credentials": {
+    view: {
+      input: z.object({ harness: ApiKeyHarnessSchema }),
+      output: HarnessKeyViewSchema,
+    },
+    save: {
+      input: z.object({ harness: ApiKeyHarnessSchema, apiKey: z.string() }),
+      output: HarnessKeyViewSchema,
+    },
+    remove: {
+      input: z.object({ harness: ApiKeyHarnessSchema }),
+      output: HarnessKeyChangeSchema,
+    },
+    mode: {
+      input: z.object({ harness: ApiKeyHarnessSchema, mode: HarnessKeyModeSchema }),
+      output: HarnessKeyChangeSchema,
+    },
+  },
+} as const;

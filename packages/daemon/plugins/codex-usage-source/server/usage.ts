@@ -11,6 +11,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   balanceToneFromRemaining,
+  CODEX_ISOLATING_FLAGS,
   hashAccountKey,
   isWrapperLaunch,
   unavailable,
@@ -323,17 +324,7 @@ function hasNonEmpty(value: string | undefined): boolean {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-export const CODEX_ISOLATING_FLAGS = [
-  "-c",
-  "--config",
-  "-p",
-  "--profile",
-  "--oss",
-  "--local-provider",
-  "--remote",
-  "--remote-auth-token-env",
-  "--startup-sign-out",
-] as const;
+export { CODEX_ISOLATING_FLAGS };
 
 /**
  * Suppresses reading default local `~/.codex/auth.json` credentials when the provider or session

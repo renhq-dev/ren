@@ -1,3 +1,5 @@
+import { asRecord, isRecord } from "./records.js";
+
 export const SIDEBAR_PLUGIN_ID = "ren-sidebar";
 export const MAX_FOLDER_ID_LEN = 64;
 export const MAX_FOLDER_NAME_LEN = 48;
@@ -72,16 +74,8 @@ const MAX_HARNESS_PREFS = 16;
 const MAX_USAGE_KEYS = 64;
 const MAX_PROJECT_DEFAULTS = 256;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
-function readRecord(value: unknown): Record<string, unknown> | null {
-  return isRecord(value) ? value : null;
-}
-
 function normalizeProjectDefault(raw: unknown): ProjectDefault | null {
-  const rec = readRecord(raw);
+  const rec = asRecord(raw);
   if (!rec) return null;
   if (rec.kind === "harness") {
     const harnessId = cleanStr(rec.provider, 64);
@@ -126,7 +120,7 @@ function normalizeKeyList(raw: unknown, keep: "first" | "last"): string[] | unde
 }
 
 export function normalizeLocation(raw: unknown): NewThreadLocation | null {
-  const rec = readRecord(raw);
+  const rec = asRecord(raw);
   if (!rec) return null;
   const kind = rec.kind;
   const projectId = cleanStr(rec.projectId, 128);
@@ -257,7 +251,7 @@ export function normalizeSidebarState(raw: unknown, revOverride?: number): Sideb
     let count = 0;
     for (const [harnessId, rawPref] of Object.entries(obj.providerPrefs)) {
       const cleanHarnessId = cleanStr(harnessId, 64);
-      const p = readRecord(rawPref);
+      const p = asRecord(rawPref);
       if (!cleanHarnessId || !p) continue;
       const modelId = cleanStr(p.modelId, 160);
       const hasReasoning =

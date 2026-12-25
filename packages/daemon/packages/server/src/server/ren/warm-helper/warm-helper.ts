@@ -1,7 +1,9 @@
 import type { RenAgentHandle, RenApi } from "@ren/client";
+import { errorText, raceAbort } from "../utils.js";
 import {
   createLimitSkips,
   limitKey,
+  type LimitSkips,
   type SkipReason,
   skipReasonForError,
   skipReasonForIdleOutput,
@@ -27,6 +29,7 @@ interface WarmHelperOptions {
   timeoutMs: number;
   maxUses: number;
   deleteThread: (threadId: string) => Promise<void>;
+  limits?: LimitSkips;
   now?: () => number;
 }
 
@@ -61,23 +64,6 @@ export function filterUnskipped<T extends { provider: string }>(
   return candidates.filter((candidate) => helper.skippedUntil(candidate.provider) === null);
 }
 
-function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | null> {
-  if (signal.aborted) {
-    void promise.catch(() => undefined);
-    return Promise.resolve(null);
-  }
-  let onAbort: (() => void) | undefined;
-  return Promise.race([
-    promise,
-    new Promise<null>((resolve) => {
-      onAbort = () => resolve(null);
-      signal.addEventListener("abort", onAbort, { once: true });
-    }),
-  ]).finally(() => {
-    if (onAbort) signal.removeEventListener("abort", onAbort);
-  });
-}
-
 function buildCreateOptions(spec: WarmHelperSpec, prompt: string) {
   return {
     config: {
@@ -107,8 +93,14 @@ function resultSkipReason(result: WarmHelperRunResult): SkipReason | null {
 }
 
 export function createWarmHelper(options: WarmHelperOptions): WarmHelper {
-  const { logPrefix, timeoutMs, maxUses, deleteThread, now = Date.now } = options;
-  const limits = createLimitSkips();
+  const {
+    logPrefix,
+    timeoutMs,
+    maxUses,
+    deleteThread,
+    limits = createLimitSkips(),
+    now = Date.now,
+  } = options;
   const disposed = new AbortController();
   const inFlight = new Set<Promise<unknown>>();
   let warm: WarmEntry | null = null;
@@ -190,7 +182,7 @@ export function createWarmHelper(options: WarmHelperOptions): WarmHelper {
         (error: unknown) => ({
           status: "error",
           lastMessage: null,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorText(error),
         }),
       );
       if (!result || isOk(result) || resultSkipReason(result) !== null) return result;
@@ -232,7 +224,7 @@ export function createWarmHelper(options: WarmHelperOptions): WarmHelper {
       if (result && !isOk(result)) noteSkip(resultSkipReason(result));
       return result;
     } catch (error) {
-      noteSkip(skipReasonForError(error instanceof Error ? error.message : String(error)));
+      noteSkip(skipReasonForError(errorText(error)));
       throw error;
     }
   };

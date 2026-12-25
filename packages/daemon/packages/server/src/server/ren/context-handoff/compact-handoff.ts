@@ -12,6 +12,7 @@ import type {
   AgentSessionConfig,
   AgentStreamEvent,
 } from "../../agent/agent-sdk-types.js";
+import { withTimeout } from "../../../utils/promise-timeout.js";
 
 export const DEFAULT_COMPACTION_TIMEOUT_MS = 45_000;
 export const DEFAULT_COMPACTION_TEARDOWN_TIMEOUT_MS = 2_000;
@@ -55,9 +56,10 @@ export function resolveCompactionThinkingOption(
   return "low";
 }
 
-function buildProviderLockdownConfig(
-  baseProvider: string,
-): { modeId?: string; providerOptions?: ProviderOptions } | null {
+function buildProviderLockdownConfig(baseProvider: string): {
+  modeId?: string;
+  providerOptions?: ProviderOptions;
+} {
   switch (baseProvider) {
     case "codex":
       return {
@@ -95,7 +97,7 @@ function buildProviderLockdownConfig(
         modeId: "ask",
       };
     default:
-      return null;
+      return {};
   }
 }
 
@@ -158,29 +160,12 @@ function raceDeadline<T>(promise: Promise<T>, remainingMs: number, message: stri
   if (remainingMs <= 0) {
     return Promise.reject(new Error(message));
   }
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([
-    promise,
-    new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new Error(message)), remainingMs);
-      timer.unref();
-    }),
-  ]).finally(() => {
-    clearTimeout(timer);
-  });
+  return withTimeout(promise, remainingMs, message);
 }
 
 async function boundedIgnore(promise: Promise<unknown>, timeoutMs: number): Promise<void> {
   void promise.catch(() => undefined);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    promise.catch(() => undefined),
-    new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, timeoutMs);
-      timer.unref();
-    }),
-  ]);
-  clearTimeout(timer);
+  await withTimeout(promise, timeoutMs, "Compaction teardown timed out").catch(() => undefined);
 }
 
 export interface CompactHandoffRunnerInput {
@@ -206,9 +191,6 @@ export async function compactHandoffWithTargetModel(
 ): Promise<string | null> {
   const baseProvider = input.baseProvider ?? input.targetConfig.provider;
   const lockdown = buildProviderLockdownConfig(baseProvider);
-  if (lockdown === null) {
-    return null;
-  }
 
   const timeoutMs = input.timeoutMs ?? DEFAULT_COMPACTION_TIMEOUT_MS;
   const teardownTimeoutMs = input.teardownTimeoutMs ?? DEFAULT_COMPACTION_TEARDOWN_TIMEOUT_MS;

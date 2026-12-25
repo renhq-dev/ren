@@ -15,31 +15,10 @@ type Hook = (
   context: { ren: unknown },
 ) => Promise<void>;
 
-type RpcHandler = (input: unknown, context: { ren: unknown }) => Promise<unknown>;
-
-const autoSnapshot = {
-  entries: [
-    {
-      provider: "claude",
-      enabled: true,
-      models: [{ id: "claude-haiku-5-5", label: "Haiku 5.5" }],
-      modes: [],
-    },
-  ],
-};
-const snapshotRen = {
-  providers: { waitForReady: async () => autoSnapshot, snapshot: async () => autoSnapshot },
-};
-
 function mount() {
   const hooks = new Map<string, Hook>();
   const removeHook = vi.fn();
-  const rpcs = new Map<string, RpcHandler>();
   const server = {
-    handle: (rpc: { name: string }, handler: RpcHandler) => {
-      rpcs.set(rpc.name, handler);
-      return () => undefined;
-    },
     addHook: (name: string, handler: Hook) => {
       hooks.set(name, handler);
       return removeHook;
@@ -67,20 +46,10 @@ function mount() {
       },
       { ren: {} },
     );
-  return { fire, dispose, removeHook, rpcs };
+  return { fire, dispose, removeHook };
 }
 
 describe("thread titles hook", () => {
-  it("answers the auto RPC with the model its next title would use", async () => {
-    const { rpcs, dispose } = mount();
-    expect(await rpcs.get("auto")!({}, { ren: snapshotRen })).toEqual({
-      kind: "model",
-      provider: "claude",
-      model: "claude-haiku-5-5",
-    });
-    await dispose();
-  });
-
   it("skips background threads and threads already titled", async () => {
     generateThreadTitle.mockReset();
     const { fire } = mount();

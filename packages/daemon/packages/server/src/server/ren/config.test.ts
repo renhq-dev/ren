@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isNativeRenPluginId, NATIVE_REN_PLUGIN_IDS, resolveRenConfig } from "./config.js";
+import {
+  isNativeRenPluginId,
+  NATIVE_REN_PLUGIN_IDS,
+  RESERVED_REN_PLUGIN_IDS,
+  resolveRenConfig,
+} from "./config.js";
 import { createRenFeatures, type RenHost } from "./features.js";
 
 const on = { enabled: true };
@@ -52,9 +57,11 @@ describe("isNativeRenPluginId", () => {
 
     expect(new Set(registeredIds).size).toBe(registeredIds.length);
     expect(registeredIds).toEqual([...NATIVE_REN_PLUGIN_IDS]);
-    for (const id of registeredIds) {
+    for (const id of RESERVED_REN_PLUGIN_IDS) {
       expect(isNativeRenPluginId(id)).toBe(true);
     }
+    expect(isNativeRenPluginId("ren-thread-links")).toBe(true);
+    expect(isNativeRenPluginId("ren-visuals")).toBe(true);
     expect(isNativeRenPluginId("my-plugin")).toBe(false);
     expect(isNativeRenPluginId("ren-unknown")).toBe(false);
     expect(isNativeRenPluginId("")).toBe(false);

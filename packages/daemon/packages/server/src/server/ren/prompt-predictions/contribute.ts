@@ -1,10 +1,8 @@
 import { defineSubscription } from "@ren/plugin";
 import type { PluginServerContext } from "@ren/plugin/server";
-import { PROMPT_PREDICTIONS_PLUGIN_ID } from "@ren/protocol/ren/prompt-predictions";
 import { z } from "zod";
 import { generatePromptPredictions, LOG_PREFIX, shouldPredictHook } from "./predictor.js";
-import { handleAutoRpc } from "../auto-rpc.js";
-import { findCuratedFallbacks } from "../warm-helper/curated-models.js";
+import type { LimitSkips } from "../warm-helper/limits.js";
 import { createWarmHelper } from "../warm-helper/warm-helper.js";
 import { createPredictionStore, defaultPredictionsFile } from "./store.js";
 
@@ -21,13 +19,14 @@ const stateSubscription = defineSubscription({
   event: z.unknown(),
 });
 
-export function createPromptPredictions(host: PromptPredictionsHost) {
+export function createPromptPredictions(host: PromptPredictionsHost, limits?: LimitSkips) {
   return (server: PluginServerContext) => {
     const warmHelper = createWarmHelper({
       logPrefix: LOG_PREFIX,
       timeoutMs: HELPER_TIMEOUT_MS,
       maxUses: HELPER_MAX_USES,
       deleteThread: (threadId) => host.deleteThread(threadId),
+      limits,
     });
     const store = createPredictionStore(defaultPredictionsFile());
     const generations = new Map<string, number>();
@@ -77,8 +76,6 @@ export function createPromptPredictions(host: PromptPredictionsHost) {
           });
       },
     );
-
-    handleAutoRpc(server, PROMPT_PREDICTIONS_PLUGIN_ID, warmHelper, findCuratedFallbacks);
 
     server.handle(stateSubscription, async (_input, ctx) =>
       store.subscribe((changes) => void ctx.push(changes).catch(() => undefined)),

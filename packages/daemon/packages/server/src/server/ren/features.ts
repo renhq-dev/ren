@@ -10,13 +10,7 @@ import type { ProviderRenToolsPolicy } from "@ren/protocol/provider-config";
 import { isRenToolEnabled } from "../agent/ren-tool-policy.js";
 import type { NativePlugin } from "../plugins/native-plugin.js";
 import { contributeAutoModel } from "./auto-rpc.js";
-import {
-  NATIVE_REN_PLUGIN_IDS,
-  resolveRenConfig,
-  THREAD_LINKS_PLUGIN_ID,
-  VISUALS_PLUGIN_ID,
-  type NativeRenPluginId,
-} from "./config.js";
+import { NATIVE_REN_PLUGIN_IDS, resolveRenConfig, type NativeRenPluginId } from "./config.js";
 import { contributeCredentials } from "./credentials/contribute.js";
 import { launchCredentials, type LaunchCredentialSource } from "./credentials/launch.js";
 import { contributeInstructions } from "./instructions/contribute.js";
@@ -26,11 +20,10 @@ import { contributeSidebar } from "./sidebar/contribute.js";
 import { createSidebarStore, defaultStateFile } from "./sidebar/store.js";
 import { createSidebarTools } from "./sidebar/tools.js";
 import { contributeSkills, type SkillsHost } from "./skills/contribute.js";
-import { contributeThreadLinks } from "./thread-links/contribute.js";
 import { createThreadTitles } from "./thread-titles/contribute.js";
 import type { RenTool } from "./tools.js";
-import { contributeVisuals } from "./visuals/contribute.js";
 import { createVisualTools } from "./visuals/tools.js";
+import { createLimitSkips } from "./warm-helper/limits.js";
 
 export interface RenHost extends PrWatchHost, SkillsHost {
   config(): RenConfig | undefined;
@@ -52,6 +45,7 @@ export interface RenFeatures {
 
 export function createRenFeatures(host: RenHost): RenFeatures {
   const isOn = (feature: RenFeature) => resolveRenConfig(host.config())[feature].enabled;
+  const limits = createLimitSkips();
   const prWatch = createPrWatch(host);
   const visualTools = createVisualTools();
   const sidebar = createSidebarStore(defaultStateFile());
@@ -62,19 +56,22 @@ export function createRenFeatures(host: RenHost): RenFeatures {
 
   const pluginsById = {
     [CREDENTIALS_PLUGIN_ID]: { contribute: contributeCredentials },
-    [INSTRUCTIONS_PLUGIN_ID]: { contribute: contributeInstructions },
-    [THREAD_LINKS_PLUGIN_ID]: { contribute: contributeThreadLinks },
+    [INSTRUCTIONS_PLUGIN_ID]: {
+      contribute: contributeInstructions({
+        providers: () => host.providers(),
+        isVisualsEnabled: () => isOn("visuals"),
+      }),
+    },
     [PR_WATCH_PLUGIN_ID]: { contribute: prWatch.contribute },
     [SIDEBAR_PLUGIN_ID]: { contribute: contributeSidebar(sidebar) },
     [SKILLS_PLUGIN_ID]: { contribute: contributeSkills(host) },
-    [AUTO_MODEL_PLUGIN_ID]: { contribute: contributeAutoModel },
-    [VISUALS_PLUGIN_ID]: { contribute: contributeVisuals, isEnabled: () => isOn("visuals") },
+    [AUTO_MODEL_PLUGIN_ID]: { contribute: contributeAutoModel(limits) },
     [THREAD_TITLES_PLUGIN_ID]: {
-      contribute: createThreadTitles(host),
+      contribute: createThreadTitles(host, limits),
       isEnabled: () => isOn("threadTitles"),
     },
     [PROMPT_PREDICTIONS_PLUGIN_ID]: {
-      contribute: createPromptPredictions(host),
+      contribute: createPromptPredictions(host, limits),
       isEnabled: () => isOn("promptPredictions"),
     },
   } satisfies Record<NativeRenPluginId, Omit<NativePlugin, "id">>;

@@ -6,8 +6,10 @@ import {
   normalizeSidebarState,
   type SidebarState,
 } from "@ren/protocol/ren/sidebar";
+import { isRecord } from "@ren/protocol/ren/records";
 import { writeJsonAtomic } from "../json-file.js";
 import { renStateDir } from "../state-dir.js";
+import { createSerialQueue } from "../utils.js";
 
 interface SidebarMutationResult<T> {
   result: T;
@@ -37,13 +39,7 @@ export function generateFolderId(existingIds: ReadonlySet<string>): string {
 
 export function createSidebarStore(file: string): SidebarStore {
   const listeners = new Set<(state: SidebarState) => void>();
-  let queue: Promise<unknown> = Promise.resolve();
-
-  const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
-    const run = queue.then(task);
-    queue = run.catch(() => undefined);
-    return run;
-  };
+  const enqueue = createSerialQueue();
 
   const read = async (): Promise<SidebarState> => {
     const text = await readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
@@ -51,7 +47,7 @@ export function createSidebarStore(file: string): SidebarStore {
       throw error;
     });
     const raw: unknown = text.trim() ? JSON.parse(text) : {};
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    if (!isRecord(raw)) {
       throw new Error("sidebar.json must contain a JSON object.");
     }
     return normalizeSidebarState(raw);
@@ -59,7 +55,7 @@ export function createSidebarStore(file: string): SidebarStore {
 
   const write = async (next: unknown, rev: number): Promise<SidebarState> => {
     const state = normalizeSidebarState(next, rev);
-    await writeJsonAtomic(file, state, 0o600);
+    await writeJsonAtomic(file, state);
     for (const listener of listeners) listener(state);
     return state;
   };

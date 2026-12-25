@@ -12,6 +12,7 @@ import {
 } from "@ren/protocol/ren/instructions";
 import { writeJsonAtomic } from "../json-file.js";
 import { renStateDir } from "../state-dir.js";
+import { createSerialQueue } from "../utils.js";
 
 export const instructionsFile = (stateDir = renStateDir()) => join(stateDir, "instructions.json");
 export const appliedOpensFile = (stateDir = renStateDir()) =>
@@ -48,17 +49,8 @@ export async function readAppliedOpen(
   return Object.hasOwn(opens, threadId) ? opens[threadId] : null;
 }
 
-function createQueue() {
-  let tail: Promise<unknown> = Promise.resolve();
-  return <T>(run: () => Promise<T>): Promise<T> => {
-    const next = tail.then(run);
-    tail = next.catch(() => undefined);
-    return next;
-  };
-}
-
 export function createInstructionsWriter(file = instructionsFile()) {
-  const enqueue = createQueue();
+  const enqueue = createSerialQueue();
   return async (raw: unknown): Promise<InstructionsFile> => {
     const change = parseInstructionsChange(raw);
     if (!change) throw new Error("Invalid instructions change");
@@ -76,7 +68,7 @@ export function createInstructionsWriter(file = instructionsFile()) {
 }
 
 export function createOpenRecorder(file = appliedOpensFile()) {
-  const enqueue = createQueue();
+  const enqueue = createSerialQueue();
   return (threadId: string, open: AppliedOpen): Promise<void> =>
     enqueue(async () => {
       const opens = parseAppliedOpens(await readJson(file));

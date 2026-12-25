@@ -283,6 +283,20 @@ export function unavailable(problem: UsageProblem): UsageReport {
   return { status: "unavailable", problem };
 }
 
+export const CLAUDE_ISOLATING_FLAGS = ["--settings", "--setting-sources", "--bare"] as const;
+
+export const CODEX_ISOLATING_FLAGS = [
+  "-c",
+  "--config",
+  "-p",
+  "--profile",
+  "--oss",
+  "--local-provider",
+  "--remote",
+  "--remote-auth-token-env",
+  "--startup-sign-out",
+] as const;
+
 export interface WrapperLaunchCheckInput {
   readonly launch: Pick<ProviderLaunch, "command" | "args"> | undefined;
   readonly expectedBinary: string;
