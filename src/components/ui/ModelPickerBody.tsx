@@ -342,7 +342,6 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
     );
   };
 
-  const hasTabsAboveList = () => props.showHarnessTabs || accountTabs().length > 1;
   const legacyOpen = () => searching() || showLegacy();
   const hasPrimaryRows = () => inlineSpecialVisible() || filteredPrimary().length > 0;
   const hasAnyVisibleRow = () => hasPrimaryRows() || filteredLegacy().length > 0;
@@ -408,7 +407,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
         </Show>
 
         <Show when={showSearch()}>
-          <div class={`${styles.search} ${hasTabsAboveList() ? "" : styles.searchTop}`}>
+          <div class={styles.search}>
             <SearchField
               variant="inline"
               inputRef={(el) => {
@@ -430,7 +429,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
             attachMenuGlide(el);
             attachRovingTabIndex(el, { items: LISTBOX_OPTIONS });
           }}
-          class={`${pickerList.scroll} ${styles.list} ${!hasTabsAboveList() && !showSearch() ? styles.listTop : ""} ${props.listClass ?? ""}`}
+          class={`${pickerList.scroll} ${styles.list} ${props.listClass ?? ""}`}
           onKeyDown={onListKeyDown}
         >
           <Show when={hasPrimaryRows()}>

@@ -52,10 +52,6 @@
   max-height: calc(var(--vv-height, 100dvh) - var(--safe-top) - 24px);
 }
 
-.viewMenu {
-  padding-top: var(--pad-popover-frame);
-}
-
 .viewHeading {
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);

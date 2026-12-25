@@ -111,7 +111,7 @@ function DiffViewPicker(props: {
         attachMenuGlide(el);
         attachRovingTabIndex(el, { items: MENU_ITEMS });
       }}
-      class={`${picker.scroll} ${styles.viewMenu}`}
+      class={picker.scroll}
       onKeyDown={moveInList}
     >
       <div class={styles.viewHeading} aria-hidden="true">

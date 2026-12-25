@@ -4,7 +4,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    padding: 10px var(--pad-surface-x) 6px;
+    padding: 10px var(--pad-surface-x) 0;
     flex-shrink: 0;
   }
 
@@ -19,7 +19,7 @@
     letter-spacing: var(--text-sm-tracking);
     font-weight: 500;
     color: var(--text-muted);
-    padding: 10px var(--pad-surface-x) 6px;
+    padding: 10px var(--pad-surface-x) 0;
     flex-shrink: 0;
   }
 
@@ -35,11 +35,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap-list);
-    padding: 0 var(--pad-popover-frame) var(--pad-popover-frame);
-  }
-
-  .headingRow:has([role="tablist"]) + .scroll {
-    padding-top: var(--pad-popover-frame);
+    padding: var(--pad-popover-frame);
   }
 
   button.optionTop,

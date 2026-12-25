@@ -9,7 +9,7 @@
 
   .specialWrap {
     flex-shrink: 0;
-    padding: var(--pad-popover-frame) var(--pad-popover-frame) 6px;
+    padding: var(--pad-popover-frame);
     border-bottom: 1px solid var(--border-subtle);
   }
 
@@ -21,7 +21,6 @@
 
   .harnessTabs {
     flex-shrink: 0;
-    margin-bottom: 6px;
   }
 
   .harnessTabs > [role="tablist"] {
@@ -30,7 +29,7 @@
 
   .accountTabs {
     flex-shrink: 0;
-    margin: 0 var(--pad-popover-frame) 6px;
+    margin: var(--pad-popover-frame) var(--pad-popover-frame) 0;
   }
 
   .body .accountTabs,
@@ -40,15 +39,11 @@
 
   .search {
     flex-shrink: 0;
-    padding: 0 var(--pad-popover-frame) 6px;
+    padding: var(--pad-popover-frame) var(--pad-popover-frame) 0;
   }
 
   .body .search > div {
     border-radius: var(--radius-lg);
-  }
-
-  .searchTop {
-    padding-top: var(--pad-popover-frame);
   }
 
   .list {
@@ -61,10 +56,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap-list);
-  }
-
-  div.listTop {
-    padding-top: var(--pad-popover-frame);
   }
 
   .brandIcon {

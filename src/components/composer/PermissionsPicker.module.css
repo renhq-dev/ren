@@ -17,6 +17,6 @@ button.unresolved {
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
   color: var(--text-muted);
-  padding: 0 var(--pad-surface-x) 8px;
+  padding: var(--space-1) var(--pad-surface-x) 2px;
   flex-shrink: 0;
 }
