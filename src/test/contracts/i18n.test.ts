@@ -106,6 +106,10 @@ function inspectNodePurity(fileRel: string, code: string): string[] {
     const spec = quoteMatch?.[1] ?? templateSpec;
     if (spec !== undefined) {
       checkRelativeSpecifier(fileRel, "dynamic import", spec, issues);
+    } else {
+      issues.push(
+        `${fileRel}: Node-shared i18n module must not use dynamic import with non-literal specifier ${raw}`,
+      );
     }
   }
 
@@ -127,6 +131,39 @@ function inspectNodePurity(fileRel: string, code: string): string[] {
     if (node.type === "MetaProperty") {
       issues.push(`${fileRel}: Node-shared i18n module must not reference import.meta`);
       return;
+    }
+    if (node.type === "ObjectPattern" && Array.isArray(node.properties)) {
+      const rhs =
+        parent?.type === "VariableDeclarator" && parent.id === node && isNode(parent.init)
+          ? parent.init
+          : (parent?.type === "AssignmentExpression" || parent?.type === "AssignmentPattern") &&
+              parent.left === node &&
+              isNode(parent.right)
+            ? parent.right
+            : null;
+      if (
+        rhs?.type === "Identifier" &&
+        typeof rhs.name === "string" &&
+        GLOBAL_RECEIVERS.has(rhs.name)
+      ) {
+        for (const prop of node.properties) {
+          if (!isNode(prop) || (prop.type !== "Property" && prop.type !== "ObjectProperty")) {
+            continue;
+          }
+          const keyNode = prop.key;
+          const keyName =
+            isNode(keyNode) && keyNode.type === "Identifier" && typeof keyNode.name === "string"
+              ? keyNode.name
+              : isNode(keyNode) && keyNode.type === "Literal" && typeof keyNode.value === "string"
+                ? keyNode.value
+                : null;
+          if (keyName && BROWSER_GLOBALS.has(keyName)) {
+            issues.push(
+              `${fileRel}: Node-shared i18n module destructures browser global "${rhs.name}.${keyName}"`,
+            );
+          }
+        }
+      }
     }
     if (node.type === "MemberExpression" && isNode(node.object)) {
       const obj = node.object;
@@ -239,18 +276,22 @@ describe("i18n contracts", () => {
       [
         'import { x } from "./locales";',
         'export const load = () => import("./locales");',
+        "export const dyn = (l: string) => import(`./generated/catalogs/${l}`);",
         'export const ok = { location: "en" };',
         "export const y = window.location.href;",
         "export const lang = globalThis.navigator.language;",
+        "export const { localStorage: store } = globalThis;",
         "export const z = import.meta.env;",
       ].join("\n"),
     );
     expect(plantedIssues).toEqual([
       'src/lib/i18n/planted.ts: relative runtime import "./locales" must include an explicit .ts/.mjs/.js/.json extension',
       'src/lib/i18n/planted.ts: relative dynamic import "./locales" must include an explicit .ts/.mjs/.js/.json extension',
+      "src/lib/i18n/planted.ts: Node-shared i18n module must not use dynamic import with non-literal specifier `./generated/catalogs/${l}`",
       'src/lib/i18n/planted.ts: Node-shared i18n module accesses browser global "window.location"',
       'src/lib/i18n/planted.ts: Node-shared i18n module references browser global "window"',
       'src/lib/i18n/planted.ts: Node-shared i18n module accesses browser global "globalThis.navigator"',
+      'src/lib/i18n/planted.ts: Node-shared i18n module destructures browser global "globalThis.localStorage"',
       "src/lib/i18n/planted.ts: Node-shared i18n module must not reference import.meta",
     ]);
   });
@@ -305,6 +346,25 @@ describe("i18n contracts", () => {
       newFiles: [],
       increased: ["src/demo.tsx [jsx:h1:jsx-text]: baseline 0, found 1"],
       stale: ["src/demo.tsx [jsx:button:jsx-text]: baseline 1, found 0"],
+    });
+
+    const btnAttr = collectCopy(
+      "demo.tsx",
+      'export const A = () => <button aria-label="Save changes" />;',
+    );
+    const inputAttr = collectCopy(
+      "demo.tsx",
+      'export const A = () => <input aria-label="Search messages" />;',
+    );
+    expect(
+      diffCopyBaseline(
+        computeCopyBaseline(btnAttr.map((entry) => ({ ...entry, file: "src/demo.tsx" }))),
+        computeCopyBaseline(inputAttr.map((entry) => ({ ...entry, file: "src/demo.tsx" }))),
+      ),
+    ).toEqual({
+      newFiles: [],
+      increased: ["src/demo.tsx [jsx:input:jsx-attr:aria-label:literal]: baseline 0, found 1"],
+      stale: ["src/demo.tsx [jsx:button:jsx-attr:aria-label:literal]: baseline 1, found 0"],
     });
 
     const syntheticBase: CopyBaselineSnapshot = {

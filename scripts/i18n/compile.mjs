@@ -11,6 +11,7 @@ import { pseudoLocalizePlain, pseudoLocalizePlural, pseudoLocalizeRich } from ".
 
 const SEMANTIC_KEY_RE = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/;
 const FORBIDDEN_MARKUP_RE = /<\/?[a-zA-Z][a-zA-Z0-9_-]*(?:\s[^<>]*|\/)?>/;
+const FORBIDDEN_MARKDOWN_LINK_RE = /\[[^\]]+\]\([^)\s][^)]*\)/;
 const ALLOWED_ENTRY_KEYS = new Set([
   "message",
   "plural",
@@ -66,6 +67,11 @@ function parseCatalogEntry(locale, fileRel, key, raw, errors) {
     if (FORBIDDEN_MARKUP_RE.test(raw)) {
       errors.push(
         `${fileRel}: plain key "${key}" contains markup; mark rich keys with "rich": true`,
+      );
+    }
+    if (FORBIDDEN_MARKDOWN_LINK_RE.test(raw)) {
+      errors.push(
+        `${fileRel}: plain key "${key}" contains Markdown link syntax; use a rich <slot> instead`,
       );
     }
     let params = [];
@@ -159,6 +165,11 @@ function parseCatalogEntry(locale, fileRel, key, raw, errors) {
   }
 
   if (isRich) {
+    if (FORBIDDEN_MARKDOWN_LINK_RE.test(raw.message)) {
+      errors.push(
+        `${fileRel}: rich key "${key}" contains Markdown link syntax; use a named <slot> instead`,
+      );
+    }
     let structure = { params: [], slots: [] };
     try {
       structure = extractRichStructure(raw.message);
@@ -207,6 +218,11 @@ function parseCatalogEntry(locale, fileRel, key, raw, errors) {
         `${fileRel}: plain key "${key}" contains markup; mark rich keys with "rich": true`,
       );
     }
+    if (FORBIDDEN_MARKDOWN_LINK_RE.test(raw.message)) {
+      errors.push(
+        `${fileRel}: plain key "${key}" contains Markdown link syntax; use a rich <slot> instead`,
+      );
+    }
     let params = [];
     try {
       params = [...extractPlainParams(raw.message)];
@@ -251,6 +267,11 @@ function parseCatalogEntry(locale, fileRel, key, raw, errors) {
     }
     if (FORBIDDEN_MARKUP_RE.test(branch)) {
       errors.push(`${fileRel}: plural key "${key}" branch "${category}" contains markup`);
+    }
+    if (FORBIDDEN_MARKDOWN_LINK_RE.test(branch)) {
+      errors.push(
+        `${fileRel}: plural key "${key}" branch "${category}" contains Markdown link syntax`,
+      );
     }
     try {
       const branchParams = extractPlainParams(branch);

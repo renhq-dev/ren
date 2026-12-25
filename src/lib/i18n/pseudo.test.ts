@@ -80,6 +80,14 @@ describe("en-XA pseudo-locale and catalog validator", () => {
     expect(technical.startsWith("[")).toBe(true);
     expect(technical.endsWith("]")).toBe(true);
 
+    const cmdWithProse = pseudoLocalizePlain("Run git checkout {branch} to switch branches");
+    expect(cmdWithProse).toContain("git checkout {branch}");
+    expect(cmdWithProse).not.toContain("to switch branches");
+
+    const placeholderFile = pseudoLocalizePlain("Open {name}.json now");
+    expect(placeholderFile).toContain("{name}.json");
+    expect(placeholderFile).not.toContain("{name}.jšööñ");
+
     const rich = pseudoLocalizeRich("Read the <docs>documentation</docs> for {topic}.");
     expect(rich).toContain("<docs>");
     expect(rich).toContain("</docs>");
@@ -102,6 +110,11 @@ describe("en-XA pseudo-locale and catalog validator", () => {
         "Bad Key": "Not dotted",
         "common.plain.withSlot": "Hello <docs>world</docs>",
         "common.plain.withHtml": 'Click <a href="about:blank">here</a>',
+        "common.plain.withMdLink": "Read [docs](https://example.org/save)",
+        "common.rich.withMdLink": {
+          rich: true,
+          message: "Open <docs>[documentation](https://example.org/docs)</docs>.",
+        },
         "common.plural.noCount": {
           plural: {
             one: "One item",
@@ -151,6 +164,16 @@ describe("en-XA pseudo-locale and catalog validator", () => {
     ).toBe(true);
     expect(
       errors.some((e: string) => e.includes('plain key "common.plain.withHtml" contains markup')),
+    ).toBe(true);
+    expect(
+      errors.some((e: string) =>
+        e.includes('plain key "common.plain.withMdLink" contains Markdown link syntax'),
+      ),
+    ).toBe(true);
+    expect(
+      errors.some((e: string) =>
+        e.includes('rich key "common.rich.withMdLink" contains Markdown link syntax'),
+      ),
     ).toBe(true);
     expect(
       errors.some((e: string) => e.includes('omits {count} without "allowMissingCount": true')),

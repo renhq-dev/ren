@@ -219,18 +219,20 @@ export function collectCopy(file: string, code: string): Copy[] {
           !isNode(node.value)
         )
           return;
+        const attrScope = scope ? `${scope}:jsx-attr:${attribute}` : `jsx-attr:${attribute}`;
         return visitAll(
           { ...node, name: null },
           COPY_NAME.test(attribute),
           attribute,
           undefined,
-          `jsx-attr:${attribute}`,
+          attrScope,
         );
       }
       case "JSXElement": {
-        if (isNode(node.openingElement)) visitAll(node.openingElement, false);
         const tag = isNode(node.openingElement) ? jsxTagName(node.openingElement.name) : "element";
         const jsxScope = `jsx:${tag}`;
+        if (isNode(node.openingElement))
+          visitAll(node.openingElement, false, undefined, undefined, jsxScope);
         const children = node.children as AstNode[];
         for (const { start, raw } of textRuns(children))
           add(start, raw, true, "jsx-run", undefined, jsxScope);

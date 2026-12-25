@@ -24,7 +24,7 @@ const ACCENT_MAP = new Map([
 const VOWELS = new Set(["a", "e", "i", "o", "u", "A", "E", "I", "O", "U"]);
 
 const PRESERVED_SPAN_RE =
-  /`[^`\n]+`|https?:\/\/[^\s<>"{}|\\^`[\]]+|\b(?:pnpm|npm|git|cargo|node)(?:\s+(?:run|[a-z0-9:./_\uE000\uE001-]+))+(?:\s+--?[a-z0-9-]+)*|\bren\s+(?:up|service|start|stop|restart|status|deploy)(?:\s+[a-z0-9:./_\uE000\uE001-]+)*|\B--[a-z0-9][a-z0-9-]*\b|(?:[a-zA-Z0-9._\uE000\uE001-]+\/)+[a-zA-Z0-9._\uE000\uE001-]+|\b[a-zA-Z0-9_\uE000\uE001-]+\.(?:ts|tsx|js|mjs|cjs|json|md|css|html|toml|yml|yaml|sh|rs|swift|lproj)\b|\uE000\d+\uE001/g;
+  /`[^`\n]+`|https?:\/\/[^\s<>"{}|\\^`[\]]+|\bpnpm\s+(?:run\s+[a-z0-9:._-]+|install|vitest|test|build)(?:\s+(?:--?[a-z0-9-]+|\uE000\d+\uE001))*|\bnpm\s+(?:run\s+[a-z0-9:._-]+|install|test)(?:\s+--?[a-z0-9-]+)*|\bgit\s+(?:status|checkout|pull|push|rebase|merge|diff|log|commit|branch|worktree|stash|fetch|clone)(?:\s+(?:--?[a-z0-9-]+|\uE000\d+\uE001))*|\bcargo\s+(?:build|test|clippy|check|run)(?:\s+--?[a-z0-9-]+)*|\bnode\s+(?:(?:[a-zA-Z0-9._-]|\uE000\d+\uE001)+\/)+(?:[a-zA-Z0-9._-]|\uE000\d+\uE001)+|\bren\s+(?:up|service(?:\s+(?:install|uninstall|restart|status))?|start|stop|restart|status|deploy)\b|\B--[a-z0-9][a-z0-9-]*\b|(?:(?:[a-zA-Z0-9._-]|\uE000\d+\uE001)+\/)+(?:[a-zA-Z0-9._-]|\uE000\d+\uE001)+|(?<![a-zA-Z0-9_])(?:[a-zA-Z0-9_-]|\uE000\d+\uE001)+\.(?:ts|tsx|js|mjs|cjs|json|md|css|html|toml|yml|yaml|sh|rs|swift|lproj)\b|\uE000\d+\uE001/g;
 
 const SENTINEL_RE = /\uE000(\d+)\uE001/g;
 
