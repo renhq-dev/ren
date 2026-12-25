@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::OnceLock;
@@ -77,7 +79,14 @@ pub fn allows_plain_http(host: &str) -> bool {
         Err(_) => {
             host.eq_ignore_ascii_case("localhost")
                 || host.rsplit_once('.').is_some_and(|(prefix, tld)| {
-                    !prefix.is_empty() && tld.eq_ignore_ascii_case("local")
+                    !prefix.is_empty()
+                        && tld.eq_ignore_ascii_case("local")
+                        && prefix.split('.').all(|label| {
+                            !label.is_empty()
+                                && label
+                                    .bytes()
+                                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                        })
                 })
         }
     }
@@ -95,6 +104,13 @@ pub fn daemon_url(server: &str) -> Result<Url, SetupError> {
         return Err(SetupError::with_params(
             "invalid_scheme",
             format!("{server} isn't an http or https address."),
+            [("server", server)],
+        ));
+    }
+    if !base.username().is_empty() || base.password().is_some() {
+        return Err(SetupError::with_params(
+            "invalid_address",
+            format!("{server} isn't a valid address."),
             [("server", server)],
         ));
     }
@@ -426,5 +442,289 @@ mod tests {
                 [("host", "127.0.0.1")],
             ))
         );
+    }
+
+    #[test]
+    fn daemon_url_rejects_userinfo_and_allows_plain_http_rejects_malformed_mdns() {
+        for with_userinfo in [
+            "http://user:pass@127.0.0.1:5173",
+            "http://user@127.0.0.1:5173",
+            "http://user:@127.0.0.1:5173",
+            "http://:pass@127.0.0.1:5173",
+            "https://user:pass@mac.tail1234.ts.net:5173",
+            "https://user@example.com",
+        ] {
+            assert_eq!(
+                daemon_url(with_userinfo).unwrap_err().code,
+                "invalid_address",
+                "{with_userinfo}"
+            );
+        }
+        for bad_mdns in [
+            "..local",
+            "a..local",
+            ".a.local",
+            "user@host.local",
+            "a/b.local",
+            "a b.local",
+        ] {
+            assert!(!allows_plain_http(bad_mdns), "{bad_mdns}");
+        }
+    }
+
+    fn oracle_allows_plain_http(host: &str) -> bool {
+        let stripped = host
+            .strip_prefix('[')
+            .and_then(|rest| rest.strip_suffix(']'))
+            .filter(|inner| !inner.is_empty());
+        if let Some(ip) = stripped
+            .or_else(|| (!host.contains(['[', ']'])).then_some(host))
+            .and_then(|raw| raw.parse::<Ipv6Addr>().ok())
+        {
+            return ip == Ipv6Addr::LOCALHOST;
+        }
+        if let Ok(ip) = host.parse::<Ipv4Addr>() {
+            let [a, b, c, d] = ip.octets();
+            return (a, b, c, d) == (127, 0, 0, 1)
+                || a == 10
+                || (a == 192 && b == 168)
+                || (a == 172 && (16..=31).contains(&b))
+                || (a == 100 && (64..=127).contains(&b));
+        }
+        if host.eq_ignore_ascii_case("localhost") {
+            return true;
+        }
+        let Some((prefix, tld)) = host.rsplit_once('.') else {
+            return false;
+        };
+        !prefix.is_empty()
+            && tld.eq_ignore_ascii_case("local")
+            && prefix.split('.').all(|label| {
+                !label.is_empty()
+                    && label
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            })
+    }
+
+    fn fuzz_probe_host(rng: &mut crate::tests::FuzzRng) -> String {
+        const FIXED_HOSTS: &[&str] = &[
+            "localhost",
+            "LOCALHOST",
+            "127.0.0.1",
+            "127.0.0.2",
+            "127.1",
+            "0.0.0.0",
+            "8.8.8.8",
+            "1.1.1.1",
+            "10.0.0.1",
+            "172.15.255.255",
+            "172.16.0.1",
+            "172.31.255.255",
+            "172.32.0.1",
+            "192.168.0.1",
+            "192.169.0.1",
+            "100.63.255.255",
+            "100.64.0.1",
+            "100.127.255.255",
+            "100.128.0.1",
+            "169.254.1.1",
+            "[::1]",
+            "[0:0:0:0:0:0:0:1]",
+            "::1",
+            "[::2]",
+            "[::ffff:127.0.0.1]",
+            "[::ffff:10.0.0.1]",
+            "[fe80::1]",
+            "[fc00::1]",
+            "[fd00::1]",
+            "[2001:db8::1]",
+            "[::1",
+            "studio.local",
+            "sub.studio-1.LOCAL",
+            ".local",
+            "..local",
+            "a..local",
+            "local",
+            "localhost.example.com",
+            "mac.tail1234.ts.net",
+            "example.com",
+            "user@studio.local",
+            "",
+        ];
+        match rng.next_usize(3) {
+            0 => (*rng.choose(FIXED_HOSTS)).to_string(),
+            1 => format!(
+                "{}.{}.{}.{}",
+                rng.next_u8(),
+                rng.next_u8(),
+                rng.next_u8(),
+                rng.next_u8()
+            ),
+            _ => {
+                let bytes = rng.next_bytes(32);
+                String::from_utf8_lossy(&bytes).into_owned()
+            }
+        }
+    }
+
+    #[test]
+    fn fuzz_daemon_url_and_allows_plain_http() {
+        const SCHEMES: &[&str] = &[
+            "http://",
+            "https://",
+            "HTTP://",
+            "HTTPS://",
+            "ftp://",
+            "file://",
+            "javascript:",
+            "data:",
+            "ws://",
+            "wss://",
+            "tauri://",
+            "about:",
+            "",
+        ];
+        const USERINFOS: &[&str] = &["", "user@", "user:pass@", ":pass@", ":@", "a%40b:c@"];
+        const PORTS: &[&str] = &["", ":80", ":443", ":5173", ":0", ":65535", ":99999", ":abc"];
+        const SUFFIXES: &[&str] = &[
+            "",
+            "/",
+            "/x/?a=1#frag",
+            "/../../api/daemon",
+            "\r\nX-Injected: 1",
+            "\\evil.example",
+            "/?q=\r\n",
+        ];
+
+        let mut rng = crate::tests::FuzzRng::new(0x5072_6f62_655f_0001);
+        let mut ok_http = 0usize;
+        let mut ok_https = 0usize;
+        let mut err_https_required = 0usize;
+        let mut err_invalid_address = 0usize;
+        let mut err_invalid_scheme = 0usize;
+
+        for _ in 0..4_000 {
+            let host = fuzz_probe_host(&mut rng);
+            assert_eq!(
+                allows_plain_http(&host),
+                oracle_allows_plain_http(&host),
+                "allows_plain_http mismatch on {host:?}"
+            );
+
+            let candidate = if rng.next_usize(5) == 0 {
+                let raw = rng.next_bytes(64);
+                String::from_utf8_lossy(&raw).into_owned()
+            } else {
+                format!(
+                    "{}{}{}{}{}",
+                    rng.choose(SCHEMES),
+                    rng.choose(USERINFOS),
+                    host,
+                    rng.choose(PORTS),
+                    rng.choose(SUFFIXES)
+                )
+            };
+
+            match daemon_url(&candidate) {
+                Ok(parsed) => {
+                    assert!(matches!(parsed.scheme(), "http" | "https"), "{parsed}");
+                    assert!(
+                        parsed.username().is_empty() && parsed.password().is_none(),
+                        "userinfo leaked in {parsed} from {candidate:?}"
+                    );
+                    assert_eq!(parsed.path(), "/api/daemon");
+                    assert!(!parsed.as_str().contains(['\r', '\n']), "{parsed}");
+                    let parsed_host = parsed.host_str().unwrap();
+                    if parsed.scheme() == "http" {
+                        assert!(
+                            oracle_allows_plain_http(parsed_host),
+                            "plain http allowed for {parsed_host:?} from {candidate:?}"
+                        );
+                        ok_http += 1;
+                    } else {
+                        ok_https += 1;
+                    }
+                }
+                Err(err) => {
+                    assert!(
+                        matches!(
+                            err.code,
+                            "https_required" | "invalid_address" | "invalid_scheme"
+                        ),
+                        "unexpected SetupError code {} for {candidate:?}",
+                        err.code
+                    );
+                    match err.code {
+                        "https_required" => err_https_required += 1,
+                        "invalid_address" => err_invalid_address += 1,
+                        _ => err_invalid_scheme += 1,
+                    }
+                }
+            }
+        }
+
+        assert!(ok_http > 0);
+        assert!(ok_https > 0);
+        assert!(err_https_required > 0);
+        assert!(err_invalid_address > 0);
+        assert!(err_invalid_scheme > 0);
+    }
+
+    #[test]
+    fn fuzz_is_daemon_info() {
+        let mut rng = crate::tests::FuzzRng::new(0x5072_6f62_655f_0002);
+        let mut accepted = 0usize;
+        let mut rejected = 0usize;
+
+        let deep_open = "[".repeat(256) + &"]".repeat(256);
+        assert!(!is_daemon_info(deep_open.as_bytes()));
+        let oversized = format!("{{\"address\":\"{}\"}}", "a".repeat(65_536));
+        assert!(is_daemon_info(oversized.as_bytes()));
+        let oversized_bad = format!("{{\"other\":\"{}\"}}", "a".repeat(65_536));
+        assert!(!is_daemon_info(oversized_bad.as_bytes()));
+
+        for _ in 0..2_000 {
+            let body: Vec<u8> = match rng.next_usize(6) {
+                0 => rng.next_bytes(256),
+                1 => {
+                    let addr = String::from_utf8_lossy(&rng.next_bytes(24)).into_owned();
+                    serde_json::json!({ "address": addr })
+                        .to_string()
+                        .into_bytes()
+                }
+                2 => br#"{"address":""}"#.to_vec(),
+                3 => serde_json::json!({ "address": rng.next_u64() })
+                    .to_string()
+                    .into_bytes(),
+                4 => serde_json::json!([{"address": "127.0.0.1:6768"}])
+                    .to_string()
+                    .into_bytes(),
+                _ => {
+                    let mut buf = br#"{"address":"127.0.0.1:6768"}"#.to_vec();
+                    let cut = rng.next_usize(buf.len() + 1);
+                    buf.truncate(cut);
+                    buf
+                }
+            };
+            let actual = is_daemon_info(&body);
+            let expected =
+                serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(&body)
+                    .ok()
+                    .and_then(|map| {
+                        map.get("address")
+                            .and_then(serde_json::Value::as_str)
+                            .map(|address| !address.is_empty())
+                    })
+                    .unwrap_or(false);
+            assert_eq!(actual, expected, "mismatch on {body:?}");
+            if actual {
+                accepted += 1;
+            } else {
+                rejected += 1;
+            }
+        }
+        assert!(accepted > 0);
+        assert!(rejected > 0);
     }
 }

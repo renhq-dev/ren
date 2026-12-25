@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 #[cfg(any(desktop, test))]
 use std::time::{Duration, SystemTime};
 

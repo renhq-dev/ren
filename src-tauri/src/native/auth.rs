@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 use tauri::{Manager, Runtime, Url, Webview};
 
 use crate::ServerPin;

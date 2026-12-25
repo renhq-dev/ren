@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -345,5 +347,98 @@ mod tests {
             false
         ));
         assert!(!is_trusted_recovery_commit(&server, None, &home, false));
+    }
+
+    #[test]
+    fn fuzz_terminate_recovery_guard_state_machine() {
+        let mut rng = crate::tests::FuzzRng::new(0x5265_636f_7665_0001);
+        let (mut now_permits, mut defer_permits, mut deny_permits, mut taken_deferred) =
+            (0usize, 0usize, 0usize, 0usize);
+
+        for _ in 0..100 {
+            let guard = TerminateRecoveryGuard::default();
+            let mut now = Instant::now();
+            let mut pending = false;
+            let mut recent: Vec<Instant> = Vec::new();
+            let mut deferred_gen: Option<u64> = None;
+            let mut highest_gen = 0u64;
+
+            for _ in 0..80 {
+                now += Duration::from_millis(u64::from(rng.next_u8()) * 120);
+                match rng.next_usize(6) {
+                    0 => {
+                        guard.mark_pending();
+                        pending = true;
+                        assert!(guard.has_pending());
+                    }
+                    1 => {
+                        guard.clear_pending();
+                        guard.clear_pending();
+                        pending = false;
+                        assert!(!guard.has_pending());
+                        if let Some(old) = deferred_gen.take() {
+                            assert!(!guard.take_deferred(old));
+                        }
+                    }
+                    2..=4 => {
+                        recent.retain(|ts| {
+                            now.saturating_duration_since(*ts) < TERMINATE_BURST_WINDOW
+                        });
+                        let permit = guard.request_at(now);
+                        if !pending || recent.len() >= super::TERMINATE_BURST_LIMIT {
+                            assert_eq!(permit, RecoveryPermit::Deny);
+                            deferred_gen = None;
+                            deny_permits += 1;
+                        } else if let Some(&last) = recent.last()
+                            && now.saturating_duration_since(last) < TERMINATE_COOLDOWN
+                        {
+                            let elapsed = now.saturating_duration_since(last);
+                            if deferred_gen.is_some() {
+                                assert_eq!(permit, RecoveryPermit::Deny);
+                                deny_permits += 1;
+                            } else {
+                                assert!(
+                                    matches!(permit, RecoveryPermit::Defer { .. }),
+                                    "expected Defer, got {permit:?}"
+                                );
+                                if let RecoveryPermit::Defer { delay, generation } = permit {
+                                    assert_eq!(delay, TERMINATE_COOLDOWN.saturating_sub(elapsed));
+                                    assert!(delay > Duration::ZERO && delay <= TERMINATE_COOLDOWN);
+                                    assert!(generation > highest_gen);
+                                    highest_gen = generation;
+                                    deferred_gen = Some(generation);
+                                    defer_permits += 1;
+                                }
+                            }
+                        } else {
+                            assert_eq!(permit, RecoveryPermit::Now);
+                            if let Some(old) = deferred_gen.take() {
+                                assert!(!guard.take_deferred(old));
+                            }
+                            recent.push(now);
+                            now_permits += 1;
+                        }
+                    }
+                    _ => {
+                        let target = if rng.next_bool() {
+                            deferred_gen.unwrap_or(highest_gen.saturating_add(1))
+                        } else {
+                            highest_gen.saturating_sub(1)
+                        };
+                        let ok = guard.take_deferred(target);
+                        if pending && deferred_gen == Some(target) {
+                            assert!(ok);
+                            assert!(!guard.take_deferred(target));
+                            deferred_gen = None;
+                            taken_deferred += 1;
+                        } else {
+                            assert!(!ok);
+                        }
+                    }
+                }
+            }
+        }
+
+        assert!(now_permits > 0 && defer_permits > 0 && deny_permits > 0 && taken_deferred > 0);
     }
 }

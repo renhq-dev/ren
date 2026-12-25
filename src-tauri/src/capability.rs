@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 use std::collections::HashSet;
 use std::sync::Mutex;
 
@@ -1123,5 +1125,219 @@ mod tests {
             verify_server_command_auth(&valid, &["allow-secret-op"]),
             Ok(())
         );
+    }
+
+    const UNSAFE_FFI_ALLOWLIST: &[&str] = &[
+        "ios.rs",
+        "keyboard.rs",
+        "native/media.rs",
+        "network.rs",
+        "runtime.rs",
+        "trackpad.rs",
+        "vibrancy.rs",
+    ];
+
+    const FORBID_UNSAFE_LEAF_MODULES: &[&str] = &[
+        "capability.rs",
+        "macos.rs",
+        "main.rs",
+        "native/auth.rs",
+        "native/updater.rs",
+        "navigation.rs",
+        "probe.rs",
+        "recovery.rs",
+    ];
+
+    fn attr_overrides_unsafe_lint(attr_tokens: &[Token]) -> bool {
+        let mut i = 0;
+        while i < attr_tokens.len() {
+            if matches!(
+                attr_tokens.get(i),
+                Some(Token::Ident(name)) if name == "allow" || name == "expect"
+            ) && attr_tokens.get(i + 1) == Some(&Token::Punct('('))
+                && let Some(close) = matching_delim(attr_tokens, i + 1, '(', ')')
+            {
+                let args = &attr_tokens[i + 2..close];
+                if args.iter().any(|token| {
+                    matches!(
+                        token,
+                        Token::Ident(lint)
+                            if lint == "unsafe_code" || lint == "unsafe_op_in_unsafe_fn"
+                    )
+                }) {
+                    return true;
+                }
+            }
+            i += 1;
+        }
+        false
+    }
+
+    fn has_forbidden_unsafe_attr(tokens: &[Token]) -> bool {
+        let mut i = 0;
+        while i < tokens.len() {
+            if tokens[i] == Token::Punct('#') {
+                let bracket_idx = if tokens.get(i + 1) == Some(&Token::Punct('[')) {
+                    Some(i + 1)
+                } else if tokens.get(i + 1) == Some(&Token::Punct('!'))
+                    && tokens.get(i + 2) == Some(&Token::Punct('['))
+                {
+                    Some(i + 2)
+                } else {
+                    None
+                };
+                if let Some(open) = bracket_idx
+                    && let Some(close) = matching_delim(tokens, open, '[', ']')
+                    && attr_overrides_unsafe_lint(&tokens[open + 1..close])
+                {
+                    return true;
+                }
+            }
+            i += 1;
+        }
+        false
+    }
+
+    fn has_inner_forbid_unsafe_code(tokens: &[Token]) -> bool {
+        tokens.windows(8).any(|window| {
+            window
+                == [
+                    Token::Punct('#'),
+                    Token::Punct('!'),
+                    Token::Punct('['),
+                    Token::Ident("forbid".into()),
+                    Token::Punct('('),
+                    Token::Ident("unsafe_code".into()),
+                    Token::Punct(')'),
+                    Token::Punct(']'),
+                ]
+        })
+    }
+
+    fn verify_unsafe_confinement(
+        files: &[(String, String)],
+        allowlist: &[&str],
+    ) -> Result<(), Vec<String>> {
+        let allowed = unique_set(allowlist, "UNSAFE_FFI_ALLOWLIST");
+        let mut observed_unsafe = BTreeSet::new();
+        let mut errors = Vec::new();
+
+        for (file, source) in files {
+            let tokens = strip_cfg_test_modules(&tokenize_rust(source));
+            if has_forbidden_unsafe_attr(&tokens) {
+                errors.push(format!(
+                    "{file}: forbidden unsafe lint override in production code"
+                ));
+            }
+            if tokens.contains(&Token::Ident("unsafe".into())) {
+                observed_unsafe.insert(file.clone());
+                if !allowed.contains(file.as_str()) {
+                    errors.push(format!(
+                        "{file}: production unsafe is forbidden outside the FFI allowlist"
+                    ));
+                }
+            }
+        }
+
+        for entry in &allowed {
+            if !observed_unsafe.contains(entry.as_str()) {
+                errors.push(format!(
+                    "{entry}: stale FFI allowlist entry contains no production unsafe"
+                ));
+            }
+        }
+
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
+    }
+
+    #[test]
+    fn production_unsafe_is_confined_to_the_ffi_allowlist_and_leaf_modules_forbid_it() {
+        let sources = crate_rs_sources();
+        assert_eq!(
+            verify_unsafe_confinement(&sources, UNSAFE_FFI_ALLOWLIST),
+            Ok(())
+        );
+        let by_file: BTreeMap<&str, &str> = sources
+            .iter()
+            .map(|(file, src)| (file.as_str(), src.as_str()))
+            .collect();
+        for &leaf in FORBID_UNSAFE_LEAF_MODULES {
+            let source = by_file.get(leaf).expect("leaf module present in src/");
+            let tokens = strip_cfg_test_modules(&tokenize_rust(source));
+            assert!(
+                has_inner_forbid_unsafe_code(&tokens),
+                "{leaf} must declare #![forbid(unsafe_code)]"
+            );
+        }
+    }
+
+    #[test]
+    fn unsafe_confinement_contract_rejects_violations_stale_entries_and_lint_overrides() {
+        let valid = vec![
+            (
+                "ffi.rs".to_string(),
+                "pub fn call() { unsafe { let _ = 1; } }".to_string(),
+            ),
+            (
+                "pure.rs".to_string(),
+                concat!(
+                    "#![forbid(unsafe_code)]\n",
+                    "pub fn safe() -> &'static str { \"unsafe\" }\n",
+                    "#[cfg(test)] mod tests { fn t() { unsafe {} } }\n",
+                )
+                .to_string(),
+            ),
+        ];
+        assert_eq!(verify_unsafe_confinement(&valid, &["ffi.rs"]), Ok(()));
+
+        let injected_unsafe = vec![
+            (
+                "ffi.rs".to_string(),
+                "pub fn call() { unsafe { let _ = 1; } }".to_string(),
+            ),
+            (
+                "lib.rs".to_string(),
+                "pub fn sneak() { unsafe { let _ = 1; } }".to_string(),
+            ),
+        ];
+        let err = verify_unsafe_confinement(&injected_unsafe, &["ffi.rs"]).unwrap_err();
+        assert!(
+            err.iter().any(|msg| msg.contains("lib.rs")),
+            "expected rejection for non-allowlisted unsafe: {err:?}"
+        );
+
+        let stale_entry = vec![
+            (
+                "ffi.rs".to_string(),
+                "pub fn clean() { let _ = \"unsafe\"; } #[cfg(test)] mod tests { fn t() { unsafe {} } }"
+                    .to_string(),
+            ),
+        ];
+        let err = verify_unsafe_confinement(&stale_entry, &["ffi.rs"]).unwrap_err();
+        assert!(
+            err.iter().any(|msg| msg.contains("stale")),
+            "expected rejection for stale allowlist entry: {err:?}"
+        );
+
+        for snippet in [
+            "#[allow(unsafe_code)] pub fn call() { unsafe {} }",
+            "#![allow(unsafe_code)] pub fn call() { unsafe {} }",
+            "#[allow(unsafe_op_in_unsafe_fn)] pub fn call() { unsafe {} }",
+            "#[expect(unsafe_code)] pub fn call() { unsafe {} }",
+            "#[expect(unsafe_op_in_unsafe_fn)] pub fn call() { unsafe {} }",
+            "#[allow(dead_code, unsafe_code)] pub fn call() { unsafe {} }",
+            "#[cfg_attr(target_os = \"ios\", allow(unsafe_code))] pub fn call() { unsafe {} }",
+        ] {
+            let files = vec![("ffi.rs".to_string(), snippet.to_string())];
+            let err = verify_unsafe_confinement(&files, &["ffi.rs"]).unwrap_err();
+            assert!(
+                err.iter().any(|msg| msg.contains("forbidden unsafe lint")),
+                "must reject lint override {snippet:?}, got {err:?}"
+            );
+        }
     }
 }

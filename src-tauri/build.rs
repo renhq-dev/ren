@@ -11,10 +11,10 @@ const COMMANDS: &[&str] = &[
     "relaunch_app",
 ];
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     tauri_build::try_build(
         tauri_build::Attributes::new()
             .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)),
-    )
-    .expect("failed to run tauri-build");
+    )?;
+    Ok(())
 }
