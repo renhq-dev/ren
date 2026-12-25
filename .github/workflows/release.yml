@@ -31,26 +31,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - id: daemon
-        run: echo "tree=$(git rev-parse HEAD:packages/daemon)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            packages/daemon/packages/*/dist
-            packages/daemon/packages/protocol/src/generated/validation/message-defaults.ts
-          key: daemon-dist-v2-${{ runner.os }}-${{ steps.daemon.outputs.tree }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/build-daemon.mjs') }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 26
-          cache: pnpm
+      - uses: ./.github/actions/setup
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: aarch64-apple-darwin
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri -> target
-      - run: pnpm install --frozen-lockfile
+          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
       - run: pnpm run build:daemon
       - name: Match the tag to package.json
         if: env.PUBLISH == 'true'
@@ -111,26 +99,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - id: daemon
-        run: echo "tree=$(git rev-parse HEAD:packages/daemon)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            packages/daemon/packages/*/dist
-            packages/daemon/packages/protocol/src/generated/validation/message-defaults.ts
-          key: daemon-dist-v2-${{ runner.os }}-${{ steps.daemon.outputs.tree }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/build-daemon.mjs') }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 26
-          cache: pnpm
+      - uses: ./.github/actions/setup
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: aarch64-apple-ios
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri -> target
-      - run: pnpm install --frozen-lockfile
+          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
       - run: pnpm run build:daemon
       - name: Install Xcode project tools
         run: |
@@ -246,45 +222,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - id: daemon
-        run: echo "tree=$(git rev-parse HEAD:packages/daemon)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            packages/daemon/packages/*/dist
-            packages/daemon/packages/protocol/src/generated/validation/message-defaults.ts
-          key: daemon-dist-v2-${{ runner.os }}-${{ steps.daemon.outputs.tree }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/build-daemon.mjs') }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm run build
       - run: node scripts/pack.mjs
       - name: Smoke-test the tarballs
-        run: |
-          version="$(node -p 'require("./package.json").version')"
-          prefix="$RUNNER_TEMP/npm-smoke"
-          home="$RUNNER_TEMP/daemon-home"
-          npm install --global --prefix "$prefix" --no-fund --no-audit \
-            ".release/renhq-daemon-$version.tgz" ".release/renhq-$version.tgz"
-          if [ -e "$prefix/lib/node_modules/@renhq/daemon/node_modules/react" ]; then
-            echo "@renhq/daemon installed react" >&2
-            exit 1
-          fi
-          "$prefix/bin/ren" --version
-          "$prefix/bin/ren-daemon" --version
-          "$prefix/bin/ren-daemon" daemon config set daemon.listen 127.0.0.1:6790 --string --home "$home"
-          "$prefix/bin/ren-daemon" daemon start --home "$home"
-          status="$("$prefix/bin/ren-daemon" daemon status --json --home "$home")"
-          "$prefix/bin/ren-daemon" daemon stop --home "$home"
-          printf '%s' "$status" | node -e '
-            const s = JSON.parse(require("fs").readFileSync(0, "utf8"));
-            if (s.localDaemon !== "running" || !/^[0-9a-f]{12}$/.test(s.renBuild ?? "")) {
-              console.error(JSON.stringify(s));
-              process.exit(1);
-            }'
+        run: node scripts/smoke-pack.mjs
       - name: Publish to npm
         run: |
           version="$(node -p 'require("./package.json").version')"

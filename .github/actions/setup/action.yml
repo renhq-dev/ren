@@ -1,0 +1,27 @@
+name: Setup Node and pnpm
+description: Restore daemon build and pnpm caches, set up Node and pnpm, and install dependencies
+inputs:
+  node-version:
+    description: Node.js major version
+    required: false
+    default: "26"
+
+runs:
+  using: composite
+  steps:
+    - id: daemon
+      shell: bash
+      run: echo "tree=$(git rev-parse HEAD:packages/daemon)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          packages/daemon/packages/*/dist
+          packages/daemon/packages/protocol/src/generated/validation/message-defaults.ts
+        key: daemon-dist-v2-${{ runner.os }}-${{ steps.daemon.outputs.tree }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/build-daemon.mjs') }}
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: pnpm
+    - shell: bash
+      run: pnpm install --frozen-lockfile

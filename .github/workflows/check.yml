@@ -43,46 +43,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - id: daemon
-        run: echo "tree=$(git rev-parse HEAD:packages/daemon)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            packages/daemon/packages/*/dist
-            packages/daemon/packages/protocol/src/generated/validation/message-defaults.ts
-          key: daemon-dist-v2-${{ runner.os }}-${{ steps.daemon.outputs.tree }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/build-daemon.mjs') }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm run verify
       - run: pnpm run test
 
   a11y:
+    name: a11y (${{ matrix.viewport }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        viewport: [desktop, phone]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - id: daemon
-        run: echo "tree=$(git rev-parse HEAD:packages/daemon)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            packages/daemon/packages/*/dist
-            packages/daemon/packages/protocol/src/generated/validation/message-defaults.ts
-          key: daemon-dist-v2-${{ runner.os }}-${{ steps.daemon.outputs.tree }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/build-daemon.mjs') }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm run build:daemon
-      - run: pnpm run a11y -- --built
+      - run: pnpm run a11y -- --built --viewport ${{ matrix.viewport }}
 
   pack:
     runs-on: ubuntu-latest
@@ -91,81 +70,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - id: daemon
-        run: echo "tree=$(git rev-parse HEAD:packages/daemon)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      - uses: ./.github/actions/setup
         with:
-          path: |
-            packages/daemon/packages/*/dist
-            packages/daemon/packages/protocol/src/generated/validation/message-defaults.ts
-          key: daemon-dist-v2-${{ runner.os }}-${{ steps.daemon.outputs.tree }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/build-daemon.mjs') }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          node-version: "22"
       - run: pnpm run build
       - run: node scripts/pack.mjs
       - name: Smoke-test the tarballs
-        run: |
-          version="$(node -p 'require("./package.json").version')"
-          prefix="$RUNNER_TEMP/npm-smoke"
-          home="$RUNNER_TEMP/daemon-home"
-          npm install --global --prefix "$prefix" --no-fund --no-audit \
-            ".release/renhq-daemon-$version.tgz" ".release/renhq-$version.tgz"
-          if [ -e "$prefix/lib/node_modules/@renhq/daemon/node_modules/react" ]; then
-            echo "@renhq/daemon installed react" >&2
-            exit 1
-          fi
-          "$prefix/bin/ren" --version
-          "$prefix/bin/ren-daemon" --version
-          "$prefix/bin/ren-daemon" daemon config set daemon.listen 127.0.0.1:6790 --string --home "$home"
-          "$prefix/bin/ren-daemon" daemon start --home "$home"
-          status="$("$prefix/bin/ren-daemon" daemon status --json --home "$home")"
-          "$prefix/bin/ren-daemon" daemon stop --home "$home"
-          printf '%s' "$status" | node -e '
-            const s = JSON.parse(require("fs").readFileSync(0, "utf8"));
-            if (s.localDaemon !== "running" || !/^[0-9a-f]{12}$/.test(s.renBuild ?? "")) {
-              console.error(JSON.stringify(s));
-              process.exit(1);
-            }'
-
-  daemon:
-    name: daemon (${{ matrix.label }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - label: core
-            args: protocol client plugin plugins cli
-          - label: server
-            args: server
-          - label: providers
-            args: providers
-          - label: e2e 1/2
-            args: e2e --shard 1/2
-          - label: e2e 2/2
-            args: e2e --shard 2/2
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - id: daemon
-        run: echo "tree=$(git rev-parse HEAD:packages/daemon)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            packages/daemon/packages/*/dist
-            packages/daemon/packages/protocol/src/generated/validation/message-defaults.ts
-          key: daemon-dist-v2-${{ runner.os }}-${{ steps.daemon.outputs.tree }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/build-daemon.mjs') }}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run build:daemon
-      - run: pnpm run test:daemon ${{ matrix.args }}
+        run: node scripts/smoke-pack.mjs

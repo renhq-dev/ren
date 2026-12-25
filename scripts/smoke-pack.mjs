@@ -1,0 +1,98 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { parseArgs } from "node:util";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const addr = server.address();
+      if (!addr || typeof addr === "string") {
+        server.close(() => reject(new Error("smoke-pack: failed to allocate loopback port")));
+        return;
+      }
+      const { port } = addr;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+function run(cmd, args, options = {}) {
+  return execFileSync(cmd, args, { encoding: "utf8", ...options });
+}
+
+async function main() {
+  const { values } = parseArgs({
+    args: process.argv.slice(2),
+    options: { dir: { type: "string", default: path.join(ROOT, ".release") } },
+  });
+  const releaseDir = path.resolve(values.dir);
+  const { version } = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8"));
+  const daemonTgz = path.join(releaseDir, `renhq-daemon-${version}.tgz`);
+  const appTgz = path.join(releaseDir, `renhq-${version}.tgz`);
+  for (const file of [daemonTgz, appTgz]) {
+    if (!existsSync(file)) throw new Error(`smoke-pack: missing ${file}`);
+  }
+
+  const work = mkdtempSync(path.join(os.tmpdir(), "ren-npm-smoke-"));
+  const prefix = path.join(work, "prefix");
+  const home = path.join(work, "daemon-home");
+  const renBin = path.join(prefix, "bin/ren");
+  const daemonBin = path.join(prefix, "bin/ren-daemon");
+  let startAttempted = false;
+  let stopped = false;
+
+  try {
+    run(
+      "npm",
+      ["install", "--global", "--prefix", prefix, "--no-fund", "--no-audit", daemonTgz, appTgz],
+      { stdio: "inherit" },
+    );
+    if (existsSync(path.join(prefix, "lib/node_modules/@renhq/daemon/node_modules/react"))) {
+      throw new Error("smoke-pack: @renhq/daemon installed react");
+    }
+    run(renBin, ["--version"], { stdio: "inherit" });
+    run(daemonBin, ["--version"], { stdio: "inherit" });
+
+    const port = await getFreePort();
+    run(daemonBin, [
+      "daemon",
+      "config",
+      "set",
+      "daemon.listen",
+      `127.0.0.1:${port}`,
+      "--string",
+      "--home",
+      home,
+    ]);
+    startAttempted = true;
+    run(daemonBin, ["daemon", "start", "--home", home], { stdio: "inherit" });
+    const raw = run(daemonBin, ["daemon", "status", "--json", "--home", home]);
+    const status = JSON.parse(raw);
+    if (status.localDaemon !== "running" || !/^[0-9a-f]{12}$/.test(status.renBuild ?? "")) {
+      throw new Error(`smoke-pack: unexpected daemon status: ${JSON.stringify(status)}`);
+    }
+    run(daemonBin, ["daemon", "stop", "--home", home], { stdio: "inherit" });
+    stopped = true;
+    console.log(`smoke-pack: ok (renhq@${version}, renBuild=${status.renBuild})`);
+  } finally {
+    if (startAttempted && !stopped) {
+      try {
+        run(daemonBin, ["daemon", "stop", "--home", home]);
+      } catch (error) {
+        console.error(
+          `smoke-pack: failed to stop daemon during cleanup: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+await main();

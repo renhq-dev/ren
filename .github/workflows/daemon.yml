@@ -1,0 +1,66 @@
+name: Daemon
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "packages/daemon/**"
+      - "!packages/daemon/AGENTS.md"
+      - "!packages/daemon/UPSTREAM.md"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - "scripts/build-daemon.mjs"
+      - "scripts/test-daemon.mjs"
+      - "scripts/stop-processes-in.mjs"
+      - ".github/actions/setup/**"
+      - ".github/workflows/daemon.yml"
+  pull_request:
+    paths:
+      - "packages/daemon/**"
+      - "!packages/daemon/AGENTS.md"
+      - "!packages/daemon/UPSTREAM.md"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - "scripts/build-daemon.mjs"
+      - "scripts/test-daemon.mjs"
+      - "scripts/stop-processes-in.mjs"
+      - ".github/actions/setup/**"
+      - ".github/workflows/daemon.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  daemon:
+    name: daemon (${{ matrix.label }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: core
+            args: protocol client plugin plugins cli
+          - label: server 1/2
+            args: server --shard 1/2
+          - label: server 2/2
+            args: server --shard 2/2
+          - label: providers
+            args: providers
+          - label: e2e 1/2
+            args: e2e --shard 1/2
+          - label: e2e 2/2
+            args: e2e --shard 2/2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm run build:daemon
+      - run: pnpm run test:daemon ${{ matrix.args }}

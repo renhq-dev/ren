@@ -446,11 +446,33 @@ async function serveGallery(built) {
   }
 }
 
+function selectViewports(raw) {
+  if (!raw) return VIEWPORTS;
+  const names = raw
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+  if (!names.length) return VIEWPORTS;
+  const byName = new Map(VIEWPORTS.map((viewport) => [viewport.name, viewport]));
+  const unknown = names.filter((name) => !byName.has(name));
+  if (unknown.length) {
+    throw new Error(
+      `check-a11y: unknown --viewport "${unknown.join(", ")}" (expected: ${VIEWPORTS.map((v) => v.name).join(", ")})`,
+    );
+  }
+  return [...new Set(names)].map((name) => byName.get(name));
+}
+
 async function main() {
   const { values: args } = parseArgs({
     args: cliArgs(process.argv.slice(2)),
-    options: { json: { type: "string" }, built: { type: "boolean", default: false } },
+    options: {
+      json: { type: "string" },
+      built: { type: "boolean", default: false },
+      viewport: { type: "string" },
+    },
   });
+  const viewports = selectViewports(args.viewport);
   const executablePath = process.env.CHROME_PATH;
   const browser = await chromium.launch({
     ...(executablePath ? { executablePath } : { channel: "chrome" }),
@@ -465,7 +487,7 @@ async function main() {
     gallery = await serveGallery(args.built);
     const { origin } = gallery;
     const results = await Promise.all(
-      VIEWPORTS.map((viewport) => runViewport(browser, origin, viewport)),
+      viewports.map((viewport) => runViewport(browser, origin, viewport)),
     );
     for (const key of Object.keys(report)) report[key] = results.flatMap((result) => result[key]);
   } finally {
