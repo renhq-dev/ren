@@ -18,6 +18,8 @@ import { canonicalPath, formatHost, resolveStateDir } from "./layout.ts";
 import { isInsideDir } from "./localMediaRoutes.ts";
 import { createLocalRoutes, type LocalRoutesOptions } from "./localRoutes.ts";
 
+const DOCUMENT_CSP = "frame-ancestors 'none'; object-src 'none'; base-uri 'none'";
+
 const STATIC_MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
@@ -196,6 +198,7 @@ export function createRenServer(options: RenServerOptions = {}): {
       const ext = path.extname(resolved.filePath).toLowerCase();
       const mime = STATIC_MIME[ext] ?? "application/octet-stream";
       const etag = `"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+      const isHtmlDocument = resolved.isIndex || ext === ".html";
       const isHashedAsset = !resolved.isIndex && pathname.startsWith("/assets/");
 
       res.setHeader("Content-Type", mime);
@@ -205,6 +208,11 @@ export function createRenServer(options: RenServerOptions = {}): {
         "Cache-Control",
         isHashedAsset ? "public, max-age=31536000, immutable" : "no-cache",
       );
+      if (isHtmlDocument) {
+        res.setHeader("Content-Security-Policy", DOCUMENT_CSP);
+        res.setHeader("X-Frame-Options", "DENY");
+        res.setHeader("Referrer-Policy", "no-referrer");
+      }
 
       if (matchesIfNoneMatch(req.headers["if-none-match"], etag)) {
         if (isCompressibleContentType(mime)) res.setHeader("Vary", "Accept-Encoding");

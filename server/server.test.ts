@@ -324,6 +324,106 @@ describe("standalone ren server", () => {
     ]);
   });
 
+  it("applies Stage A security headers strictly to main HTML responses without leaking to assets or media routes", async () => {
+    const expectedCsp = "frame-ancestors 'none'; object-src 'none'; base-uri 'none'";
+    const expectDocumentHeaders = (headers: http.IncomingHttpHeaders) => {
+      expect(headers["content-security-policy"]).toBe(expectedCsp);
+      expect(headers["x-frame-options"]).toBe("DENY");
+      expect(headers["referrer-policy"]).toBe("no-referrer");
+      expect(headers["x-content-type-options"]).toBe("nosniff");
+      expect(headers["cross-origin-opener-policy"]).toBeUndefined();
+      expect(headers["cross-origin-resource-policy"]).toBeUndefined();
+      expect(headers["cross-origin-embedder-policy"]).toBeUndefined();
+      expect(headers["permissions-policy"]).toBeUndefined();
+    };
+
+    await fsp.writeFile(path.join(appDir, "standalone.html"), "<!doctype html><p>extra</p>");
+    await fsp.writeFile(path.join(appDir, "app.css"), "body { color: inherit; }");
+    await fsp.writeFile(path.join(appDir, "logo.svg"), "<svg></svg>");
+    await fsp.writeFile(path.join(appDir, "site.webmanifest"), '{"name":"ren"}');
+
+    const rootRes = await httpRequest(port, "/");
+    expect(rootRes.status).toBe(200);
+    expectDocumentHeaders(rootRes.headers);
+
+    const indexRes = await httpRequest(port, "/index.html");
+    expect(indexRes.status).toBe(200);
+    expectDocumentHeaders(indexRes.headers);
+
+    const spaRes = await httpRequest(port, "/threads/abc");
+    expect(spaRes.status).toBe(200);
+    expectDocumentHeaders(spaRes.headers);
+
+    const staticHtmlRes = await httpRequest(port, "/standalone.html");
+    expect(staticHtmlRes.status).toBe(200);
+    expectDocumentHeaders(staticHtmlRes.headers);
+
+    const headRoot = await httpRequest(port, "/", { method: "HEAD" });
+    expect(headRoot.status).toBe(200);
+    expect(headRoot.body.length).toBe(0);
+    expectDocumentHeaders(headRoot.headers);
+
+    const headSpa = await httpRequest(port, "/threads/abc", { method: "HEAD" });
+    expect(headSpa.status).toBe(200);
+    expect(headSpa.body.length).toBe(0);
+    expectDocumentHeaders(headSpa.headers);
+
+    const rootEtag = String(rootRes.headers["etag"]);
+    for (const [reqPath, method, ifNoneMatch] of [
+      ["/", "GET", rootEtag],
+      ["/", "GET", `W/${rootEtag}`],
+      ["/index.html", "GET", rootEtag],
+      ["/threads/abc", "GET", rootEtag],
+      ["/", "HEAD", rootEtag],
+    ] as const) {
+      const notModified = await httpRequest(port, reqPath, {
+        method,
+        headers: { "If-None-Match": ifNoneMatch },
+      });
+      expect(notModified.status).toBe(304);
+      expect(notModified.body.length).toBe(0);
+      expectDocumentHeaders(notModified.headers);
+    }
+
+    for (const assetPath of [
+      "/assets/app-abc123.js",
+      "/app.css",
+      "/logo.svg",
+      "/site.webmanifest",
+    ]) {
+      const assetRes = await httpRequest(port, assetPath);
+      expect(assetRes.status).toBe(200);
+      expect(assetRes.headers["x-content-type-options"]).toBe("nosniff");
+      expect(assetRes.headers["content-security-policy"]).toBeUndefined();
+      expect(assetRes.headers["x-frame-options"]).toBeUndefined();
+      expect(assetRes.headers["referrer-policy"]).toBeUndefined();
+    }
+
+    await fsp.mkdir(path.join(stateDir, "visuals"), { recursive: true });
+    const visPath = path.join(stateDir, "visuals", "diagram.html");
+    await fsp.writeFile(visPath, "<html><body><p>visual</p></body></html>");
+    const visRes = await httpRequest(
+      port,
+      `/local-visual?path=${encodeURIComponent(visPath)}&token=abcdef1234`,
+    );
+    expect(visRes.status).toBe(200);
+    expect(visRes.headers["x-content-type-options"]).toBe("nosniff");
+    expect(visRes.headers["content-security-policy"]).toBe(
+      "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'",
+    );
+    expect(visRes.headers["x-frame-options"]).toBeUndefined();
+    expect(visRes.headers["referrer-policy"]).toBeUndefined();
+
+    const svgPath = path.join(imageDir, "preview.svg");
+    await fsp.writeFile(svgPath, "<svg></svg>");
+    const svgRes = await httpRequest(port, `/local-image?path=${encodeURIComponent(svgPath)}`);
+    expect(svgRes.status).toBe(200);
+    expect(svgRes.headers["x-content-type-options"]).toBe("nosniff");
+    expect(svgRes.headers["content-security-policy"]).toBe("sandbox");
+    expect(svgRes.headers["x-frame-options"]).toBeUndefined();
+    expect(svgRes.headers["referrer-policy"]).toBeUndefined();
+  });
+
   it("identifies itself as ren through /api/daemon", async () => {
     const forbidden = await httpRequest(port, "/api/daemon", {
       headers: { Origin: "https://evil.example" },
