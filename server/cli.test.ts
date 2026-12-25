@@ -203,7 +203,7 @@ describe("ren CLI", () => {
     );
   });
 
-  it("omits --home injection on ren daemon when REN_DAEMON_HOST is set", async () => {
+  it("omits --home injection only for ren daemon status when REN_DAEMON_HOST is set", async () => {
     const stub = path.join(root, "ren-daemon");
     const log = path.join(root, "calls.log");
     await fsp.writeFile(
@@ -212,17 +212,40 @@ describe("ren CLI", () => {
       { mode: 0o755 },
     );
     const state = path.join(root, "state");
-    const { code } = await capture(
-      ["daemon", "status", "--json"],
-      path.join(pkgRoot, "bin/ren.mjs"),
+    const daemonHome = path.join(state, "daemon");
+    const cases = [
       {
+        argv: ["daemon", "status", "--json"],
+        expected: `${state}||box:6768|daemon status --json`,
+      },
+      {
+        argv: ["daemon", "-o", "json", "status"],
+        expected: `${state}||box:6768|daemon -o json status`,
+      },
+      {
+        argv: ["daemon", "config", "get"],
+        expected: `${state}||box:6768|daemon config get --home ${daemonHome}`,
+      },
+      {
+        argv: ["daemon", "stop"],
+        expected: `${state}||box:6768|daemon stop --home ${daemonHome}`,
+      },
+      {
+        argv: ["daemon", "restart"],
+        expected: `${state}||box:6768|daemon restart --home ${daemonHome}`,
+      },
+    ];
+    for (const item of cases) {
+      const { code } = await capture(item.argv, path.join(pkgRoot, "bin/ren.mjs"), {
         REN_DAEMON_BIN: stub,
         REN_STATE_DIR: state,
         REN_DAEMON_HOST: "box:6768",
-      },
+      });
+      expect(code).toBe(0);
+    }
+    expect((await fsp.readFile(log, "utf8")).trimEnd().split("\n")).toEqual(
+      cases.map((item) => item.expected),
     );
-    expect(code).toBe(0);
-    expect(await fsp.readFile(log, "utf8")).toBe(`${state}||box:6768|daemon status --json\n`);
   });
 
   it("keeps forwarded daemon commands in sync with packages/daemon/packages/cli/src/cli.ts", async () => {

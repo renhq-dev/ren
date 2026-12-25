@@ -47,6 +47,7 @@ async function main() {
   const renBin = path.join(prefix, "bin/ren");
   const daemonBin = path.join(prefix, "bin/ren-daemon");
   const smokeEnv = { ...process.env, REN_STATE_DIR: stateDir };
+  delete smokeEnv.REN_DAEMON_BIN;
   delete smokeEnv.REN_DAEMON_HOME;
   delete smokeEnv.REN_DAEMON_HOST;
   let startAttempted = false;

@@ -76,6 +76,19 @@ export function forwardedDaemonEnv(env: Env, stateDir: string): Env {
   return { ...env, REN_STATE_DIR: stateDir, REN_DAEMON_HOME: path.join(stateDir, "daemon") };
 }
 
+function daemonSubcommand(args: readonly string[]): string | undefined {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "--") return undefined;
+    if (arg === "-o" || arg === "--format" || arg === "--home" || arg === "--host") {
+      i++;
+      continue;
+    }
+    if (!arg.startsWith("-")) return arg;
+  }
+  return undefined;
+}
+
 export function daemonArgs(args: readonly string[], home: string): string[] {
   const targeted = args.some((arg) => /^--(home|host)(=|$)/.test(arg));
   const help = args.some((arg) => arg === "--help" || arg === "-h");
@@ -162,9 +175,10 @@ export async function main(argv: readonly string[], options: CliOptions = {}): P
         return 0;
       case "daemon": {
         const stateDir = stateDirOf(env);
-        const args = env.REN_DAEMON_HOST
-          ? ["daemon", ...rest]
-          : daemonArgs(rest, path.join(stateDir, "daemon"));
+        const args =
+          env.REN_DAEMON_HOST && daemonSubcommand(rest) === "status"
+            ? ["daemon", ...rest]
+            : daemonArgs(rest, path.join(stateDir, "daemon"));
         const result = await run([...layout.daemon, ...args], {
           env: { ...env, REN_STATE_DIR: stateDir },
           inherit: true,

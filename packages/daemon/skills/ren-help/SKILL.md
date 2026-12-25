@@ -47,7 +47,7 @@ ren provider diagnostic <provider> --json
 
 `ren service status` reports the LaunchAgent, the web server, and the daemon on macOS.
 
-`ren <command>` targets `<REN_STATE_DIR>/daemon` (default `~/.local/state/ren/daemon`) automatically from any shell. Inside ren's terminals, `ren-daemon` is also on `PATH` with `REN_DAEMON_HOME` inherited; calling `ren-daemon` directly outside ren without `--home` or `REN_DAEMON_HOME` uses `~/.ren-daemon`, which is not the home that `ren up` uses. `REN_STATE_DIR` moves the whole state directory, so for a second instance pass `REN_STATE_DIR` or `--home` with the `daemon home` that `ren service status` prints.
+`ren <command>` targets `<REN_STATE_DIR>/daemon` (default `~/.local/state/ren/daemon`) automatically from any shell when `REN_DAEMON_HOME` and `REN_DAEMON_HOST` are unset. Inside ren's terminals, `ren-daemon` is also on `PATH` with `REN_DAEMON_HOME` inherited (which takes precedence over `REN_STATE_DIR`); calling `ren-daemon` directly outside ren without `--home` or `REN_DAEMON_HOME` uses `~/.ren-daemon`, which is not the home that `ren up` uses. For a second instance, pass `--home` with the `daemon home` that `ren service status` prints, or pass its parent state directory in `REN_STATE_DIR` with `REN_DAEMON_HOME` and `REN_DAEMON_HOST` unset.
 
 Do not restart the daemon, edit config, update software, or expose a network listener without the user's explicit permission. A daemon restart can interrupt the agent doing the diagnosis.
 
