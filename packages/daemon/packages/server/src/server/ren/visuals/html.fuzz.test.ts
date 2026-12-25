@@ -236,6 +236,7 @@ describe("daemon visuals html adversarial security fuzzing", () => {
       "<svg></p><![CDATA[><canvas></canvas>]]>",
       "<svg></br><![CDATA[><script>alert(1)</script>]]>",
       "<div><svg></div><![CDATA[><canvas></canvas>]]>",
+      "<svg><text><![CDATA[> <!--]]></text></svg><canvas></canvas>",
     ]) {
       expect(detectVisualMode(html), html).toBe("interactive");
       await expect(buildVisualHtml(html, "static"), html).rejects.toThrow(VisualValidationError);
@@ -243,8 +244,9 @@ describe("daemon visuals html adversarial security fuzzing", () => {
 
     const deepSvg = `${"<svg>".repeat(4000)}${"</g>".repeat(4000)}${"</svg>".repeat(4000)}`;
     const perfStart = performance.now();
-    expect(detectVisualMode(deepSvg)).toBe("static");
-    expect(performance.now() - perfStart).toBeLessThan(200);
+    expect(detectVisualMode(deepSvg)).toBe("interactive");
+    expect(() => assertSandboxSafe(deepSvg)).toThrow(VisualValidationError);
+    expect(performance.now() - perfStart).toBeLessThan(100);
 
     expect(detectVisualMode("<svg><![CDATA[plain text]]></svg>")).toBe("static");
     expect(
@@ -265,6 +267,7 @@ describe("daemon visuals html adversarial security fuzzing", () => {
       '<img src="ht&#10;tps://evil.test/x.png">',
       "<svg><style>.a{background:url(https://evil.test/x.png)}</style></svg>",
       '<svg><style><!-- " --> .a{background:url(https://evil.test/x.png)}</style></svg>',
+      "<svg><style><![CDATA[<!-- .a{background:url(https://evil.test/x.png)} -->]]></style></svg>",
     ]) {
       expect(() => assertSandboxSafe(unsafe), unsafe).toThrow(VisualValidationError);
     }

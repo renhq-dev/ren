@@ -2,50 +2,33 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { extname, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  defaultTreeAdapter,
+  parse,
+  type DefaultTreeAdapterMap,
+  type DefaultTreeAdapterTypes,
+  type ParserOptions,
+} from "parse5";
 
 export const CANVAS_WIDTH = 640;
 export const MAX_HTML_BYTES = 8 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_HTML_DEPTH = 512;
 
 export class VisualValidationError extends Error {}
+class HtmlDepthError extends Error {}
 
 export type VisualModeOption = "auto" | "static" | "interactive";
 export type VisualMode = "static" | "interactive";
 
+const HTML_NS = "http://www.w3.org/1999/xhtml";
 const MODE_META = '<meta name="ren-visual-mode" content="interactive">';
 const DATA_SCRIPT_TYPES = new Set(["application/json", "application/ld+json"]);
 
-interface Attr {
-  name: string;
-  start: number;
-  end: number;
-  value: string;
-}
-
-type Token =
-  | { kind: "doctype"; start: number; end: number }
-  | { kind: "start-tag"; tag: string; start: number; end: number; attrs: Attr[] }
-  | {
-      kind: "raw-element";
-      tag: string;
-      start: number;
-      end: number;
-      bodyStart: number;
-      bodyEnd: number;
-      attrs: Attr[];
-      foreign?: boolean;
-    };
-
-const RAW_TEXT_TAGS = new Set([
-  "script",
-  "style",
-  "textarea",
-  "title",
-  "iframe",
-  "noembed",
-  "noframes",
-  "xmp",
-]);
+type HtmlNode = DefaultTreeAdapterTypes.Node;
+type HtmlElement = DefaultTreeAdapterTypes.Element;
+type HtmlTemplate = DefaultTreeAdapterTypes.Template;
+type HtmlDocumentType = DefaultTreeAdapterTypes.DocumentType;
 
 const IMAGE_MIME: Record<string, string> = {
   ".png": "image/png",
@@ -69,54 +52,6 @@ const CSS_URL_FUNCS = new Set([
   "cross-fade",
   "-webkit-cross-fade",
 ]);
-const FOREIGN_BREAKOUT_TAGS = new Set([
-  "b",
-  "big",
-  "blockquote",
-  "body",
-  "br",
-  "center",
-  "code",
-  "dd",
-  "div",
-  "dl",
-  "dt",
-  "em",
-  "embed",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "head",
-  "hr",
-  "i",
-  "img",
-  "li",
-  "listing",
-  "menu",
-  "meta",
-  "nobr",
-  "ol",
-  "p",
-  "pre",
-  "ruby",
-  "s",
-  "small",
-  "span",
-  "strong",
-  "strike",
-  "sub",
-  "sup",
-  "table",
-  "tt",
-  "u",
-  "ul",
-  "var",
-]);
-const SVG_HTML_INTEGRATION = new Set(["foreignobject", "desc", "title"]);
-const MATHML_TEXT_INTEGRATION = new Set(["mtext", "mi", "mo", "mn", "ms"]);
 const SVG_ANIMATIONS = new Set(["animate", "animatetransform", "animatemotion", "set"]);
 const SMIL_CLOCK =
   /^[+-]?(?:(?:\d+:)?\d{1,2}:\d{2}(?:\.\d+)?|(?:\d+(?:\.\d+)?|\.\d+)(?:h|min|ms|s)?)$/i;
@@ -275,306 +210,72 @@ document.addEventListener("click", function (event) {
 });
 </script>`;
 
-function decodeHtmlEntities(raw: string): string {
-  return raw.replace(
-    /&(?:#(\d+);?|#x([0-9a-f]+);?|(?:amp|quot|apos|lt|gt);)/gi,
-    (match, dec: string | undefined, hex: string | undefined) => {
-      const code =
-        dec !== undefined
-          ? Number.parseInt(dec, 10)
-          : hex !== undefined
-            ? Number.parseInt(hex, 16)
-            : null;
-      if (code !== null) return code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
-      const named: Record<string, string> = {
-        "&amp;": "&",
-        "&quot;": '"',
-        "&apos;": "'",
-        "&lt;": "<",
-        "&gt;": ">",
-      };
-      return named[match.toLowerCase()] ?? match;
-    },
-  );
-}
-
-function isHtmlSpace(ch: string): boolean {
-  return ch === " " || ch === "\t" || ch === "\n" || ch === "\f" || ch === "\r";
-}
-
-function forwardFinder(source: string, needle: string): (from: number) => number {
-  let at = -1;
-  return (from: number) => {
-    if (at < from) {
-      const found = source.indexOf(needle, from);
-      at = found < 0 ? Infinity : found;
-    }
-    return at;
-  };
-}
-
-function scanTagAttributes(
-  source: string,
-  from: number,
-): { openEnd: number; selfClosing: boolean; attrs: Attr[] } {
-  const attrs: Attr[] = [];
-  const len = source.length;
-  let i = from;
-  let selfClosing = false;
-  while (i < len) {
-    while (i < len && isHtmlSpace(source.charAt(i))) i += 1;
-    if (i >= len) break;
-    const ch = source.charAt(i);
-    if (ch === ">") {
-      i += 1;
-      break;
-    }
-    if (ch === "/") {
-      i += 1;
-      if (i < len && source.charAt(i) === ">") {
-        selfClosing = true;
-        i += 1;
-        break;
-      }
-      selfClosing = false;
-      continue;
-    }
-    selfClosing = false;
-    const nameStart = i;
-    while (i < len) {
-      const c = source.charAt(i);
-      if (isHtmlSpace(c) || c === "=" || c === "/" || c === ">") break;
-      i += 1;
-    }
-    if (i === nameStart) {
-      i += 1;
-      continue;
-    }
-    const name = source.slice(nameStart, i).toLowerCase();
-    let j = i;
-    while (j < len && isHtmlSpace(source.charAt(j))) j += 1;
-    if (j < len && source.charAt(j) === "=") {
-      j += 1;
-      while (j < len && isHtmlSpace(source.charAt(j))) j += 1;
-      if (j < len && (source.charAt(j) === '"' || source.charAt(j) === "'")) {
-        const quote = source.charAt(j);
-        const valueStart = j + 1;
-        let k = valueStart;
-        while (k < len && source.charAt(k) !== quote) k += 1;
-        const attrEnd = k < len ? k + 1 : len;
-        attrs.push({ name, start: nameStart, end: attrEnd, value: source.slice(valueStart, k) });
-        i = attrEnd;
-      } else {
-        const valueStart = j;
-        while (j < len && !isHtmlSpace(source.charAt(j)) && source.charAt(j) !== ">") j += 1;
-        attrs.push({ name, start: nameStart, end: j, value: source.slice(valueStart, j) });
-        i = j;
-      }
-    } else {
-      attrs.push({ name, start: nameStart, end: i, value: "" });
-      i = j;
-    }
-  }
-  return { openEnd: i, selfClosing, attrs };
-}
-
-function findRawTextClose(
+function parseHtml(
   html: string,
-  tag: string,
-  from: number,
-): { bodyEnd: number; end: number } {
-  const len = html.length;
-  const closeRe = new RegExp(`<\\/${tag}(?=[\\t\\n\\f\\r />]|$)`, "gi");
-  closeRe.lastIndex = from;
-  const match = closeRe.exec(html);
-  if (!match) return { bodyEnd: len, end: len };
-  const afterName = match.index + match[0].length;
-  const { openEnd } = scanTagAttributes(html, afterName);
-  return { bodyEnd: match.index, end: openEnd };
+  options?: Omit<ParserOptions<DefaultTreeAdapterMap>, "treeAdapter">,
+): DefaultTreeAdapterTypes.Document {
+  const depths = new WeakMap<object, number>();
+  const recordDepth = (parent: object, child: object) => {
+    const depth = (depths.get(parent) ?? 0) + 1;
+    if (depth > MAX_HTML_DEPTH) throw new HtmlDepthError();
+    depths.set(child, depth);
+  };
+  const treeAdapter = {
+    ...defaultTreeAdapter,
+    appendChild(
+      parentNode: DefaultTreeAdapterTypes.ParentNode,
+      newNode: DefaultTreeAdapterTypes.ChildNode,
+    ) {
+      recordDepth(parentNode, newNode);
+      defaultTreeAdapter.appendChild(parentNode, newNode);
+    },
+    insertBefore(
+      parentNode: DefaultTreeAdapterTypes.ParentNode,
+      newNode: DefaultTreeAdapterTypes.ChildNode,
+      referenceNode: DefaultTreeAdapterTypes.ChildNode,
+    ) {
+      recordDepth(parentNode, newNode);
+      defaultTreeAdapter.insertBefore(parentNode, newNode, referenceNode);
+    },
+  };
+  return parse(html, { ...options, treeAdapter });
 }
 
-function isForeignBreakout(tag: string, attrs: readonly Attr[]): boolean {
-  if (FOREIGN_BREAKOUT_TAGS.has(tag)) return true;
-  if (tag === "font") {
-    return attrs.some(
-      (attr) => attr.name === "color" || attr.name === "face" || attr.name === "size",
-    );
+function isHtmlElement(node: HtmlNode): node is HtmlElement {
+  return "tagName" in node;
+}
+
+function isDocumentType(node: HtmlNode): node is HtmlDocumentType {
+  return node.nodeName === "#documentType";
+}
+
+function* iterElements(root: HtmlNode, includeTemplates: boolean): IterableIterator<HtmlElement> {
+  const stack: HtmlNode[] = [root];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!node) break;
+    if (isHtmlElement(node)) {
+      yield node;
+      if (includeTemplates && node.tagName === "template" && node.namespaceURI === HTML_NS) {
+        stack.push((node as HtmlTemplate).content);
+      }
+    }
+    if ("childNodes" in node) {
+      const children = node.childNodes;
+      for (let i = children.length - 1; i >= 0; i -= 1) {
+        const child = children.at(i);
+        if (child) stack.push(child);
+      }
+    }
   }
-  return false;
 }
 
-type HtmlScope =
-  | { mode: "html" }
-  | { mode: "foreign"; tag: "svg" | "math" }
-  | { mode: "integration"; tag: string };
-
-function stripHtmlComments(raw: string): string {
-  const len = raw.length;
-  const dashClose = forwardFinder(raw, "-->");
-  const bangClose = forwardFinder(raw, "--!>");
+function styleTextContent(el: HtmlElement): string {
   let out = "";
-  let i = 0;
-  while (i < len) {
-    const open = raw.indexOf("<!--", i);
-    if (open === -1) {
-      out += raw.slice(i);
-      break;
-    }
-    out += raw.slice(i, open);
-    const body = open + 4;
-    if (raw.startsWith(">", body)) i = body + 1;
-    else if (raw.startsWith("->", body)) i = body + 2;
-    else {
-      const next = Math.min(dashClose(body) + 3, bangClose(body) + 4);
-      i = next === Infinity ? len : next;
-    }
+  for (const child of el.childNodes) {
+    if (child.nodeName === "#text" && "value" in child) out += child.value;
   }
   return out;
-}
-
-function scanHtml(html: string): Token[] {
-  const tokens: Token[] = [];
-  const len = html.length;
-  const dashClose = forwardFinder(html, "-->");
-  const bangClose = forwardFinder(html, "--!>");
-  const scopes: HtmlScope[] = [{ mode: "html" }];
-  const scopeCounts = new Map<string, number>();
-  const pushScope = (scope: Exclude<HtmlScope, { mode: "html" }>) => {
-    scopes.push(scope);
-    scopeCounts.set(scope.tag, (scopeCounts.get(scope.tag) ?? 0) + 1);
-  };
-  const popScope = () => {
-    const popped = scopes.pop();
-    if (popped && popped.mode !== "html") {
-      const next = (scopeCounts.get(popped.tag) ?? 1) - 1;
-      if (next <= 0) scopeCounts.delete(popped.tag);
-      else scopeCounts.set(popped.tag, next);
-    }
-  };
-  const exitForeign = () => {
-    while (scopes.length > 1 && scopes.at(-1)?.mode === "foreign") popScope();
-  };
-  let foreignStyleEnd = 0;
-  let i = 0;
-  while (i < len) {
-    const lt = html.indexOf("<", i);
-    if (lt === -1) break;
-    const top = scopes.at(-1) ?? { mode: "html" as const };
-    if (html.startsWith("<!--", lt)) {
-      const body = lt + 4;
-      if (html.startsWith(">", body)) i = body + 1;
-      else if (html.startsWith("->", body)) i = body + 2;
-      else {
-        const next = Math.min(dashClose(body) + 3, bangClose(body) + 4);
-        i = next === Infinity ? len : next;
-      }
-      continue;
-    }
-    if (/^<!doctype\b/i.test(html.slice(lt, lt + 12))) {
-      const gt = html.indexOf(">", lt + 9);
-      const end = gt === -1 ? len : gt + 1;
-      tokens.push({ kind: "doctype", start: lt, end });
-      i = end;
-      continue;
-    }
-    if (html[lt + 1] === "/") {
-      const closeMatch = /^<\/([a-z][a-z0-9:-]*)(?=[\t\n\f\r />]|$)/i.exec(html.slice(lt, lt + 64));
-      if (closeMatch?.[1]) {
-        const closeTag = closeMatch[1].toLowerCase();
-        const { openEnd } = scanTagAttributes(html, lt + 2 + closeMatch[1].length);
-        if (top.mode === "foreign" && (closeTag === "p" || closeTag === "br")) {
-          exitForeign();
-        } else if ((scopeCounts.get(closeTag) ?? 0) > 0) {
-          while (scopes.length > 1) {
-            const entry = scopes.at(-1);
-            popScope();
-            if (entry && entry.mode !== "html" && entry.tag === closeTag) break;
-          }
-        }
-        i = openEnd;
-        continue;
-      }
-      const gt = html.indexOf(">", lt + 2);
-      i = gt === -1 ? len : gt + 1;
-      continue;
-    }
-    if (html[lt + 1] === "!" || html[lt + 1] === "?") {
-      const gt = html.indexOf(">", lt + 2);
-      i = gt === -1 ? len : gt + 1;
-      continue;
-    }
-    const nameMatch = /^<([a-z][a-z0-9:-]*)(?=[\t\n\f\r />]|$)/i.exec(html.slice(lt, lt + 64));
-    const rawTag = nameMatch?.[1];
-    if (!rawTag) {
-      i = lt + 1;
-      continue;
-    }
-    const tag = rawTag.toLowerCase();
-    const attrStart = lt + 1 + rawTag.length;
-    const { openEnd, selfClosing, attrs } = scanTagAttributes(html, attrStart);
-    if (top.mode === "foreign" && isForeignBreakout(tag, attrs)) {
-      exitForeign();
-    }
-    const current = scopes.at(-1) ?? { mode: "html" as const };
-    if (current.mode === "foreign") {
-      if (!selfClosing) {
-        if (tag === "svg" || tag === "math") {
-          pushScope({ mode: "foreign", tag });
-        } else if (current.tag === "svg" && SVG_HTML_INTEGRATION.has(tag)) {
-          pushScope({ mode: "integration", tag });
-        } else if (current.tag === "math" && MATHML_TEXT_INTEGRATION.has(tag)) {
-          pushScope({ mode: "integration", tag });
-        } else if (current.tag === "math" && tag === "annotation-xml") {
-          const enc = attrs.find((a) => a.name === "encoding");
-          const encVal = enc ? decodeHtmlEntities(enc.value).trim().toLowerCase() : "";
-          if (encVal === "text/html" || encVal === "application/xhtml+xml") {
-            pushScope({ mode: "integration", tag });
-          }
-        } else if (tag === "style" && lt >= foreignStyleEnd) {
-          const close = findRawTextClose(html, "style", openEnd);
-          foreignStyleEnd = close.end;
-          tokens.push({
-            kind: "raw-element",
-            tag: "style",
-            start: lt,
-            bodyStart: openEnd,
-            bodyEnd: close.bodyEnd,
-            end: close.end,
-            attrs,
-            foreign: true,
-          });
-          i = openEnd;
-          continue;
-        }
-      }
-      tokens.push({ kind: "start-tag", tag, start: lt, end: openEnd, attrs });
-      i = openEnd;
-      continue;
-    }
-    if ((tag === "svg" || tag === "math") && !selfClosing) {
-      pushScope({ mode: "foreign", tag });
-      tokens.push({ kind: "start-tag", tag, start: lt, end: openEnd, attrs });
-      i = openEnd;
-      continue;
-    }
-    if (RAW_TEXT_TAGS.has(tag)) {
-      const close = findRawTextClose(html, tag, openEnd);
-      tokens.push({
-        kind: "raw-element",
-        tag,
-        start: lt,
-        bodyStart: openEnd,
-        bodyEnd: close.bodyEnd,
-        end: close.end,
-        attrs,
-      });
-      i = close.end;
-      continue;
-    }
-    tokens.push({ kind: "start-tag", tag, start: lt, end: openEnd, attrs });
-    i = openEnd;
-  }
-  return tokens;
 }
 
 interface AssetRefs {
@@ -731,6 +432,14 @@ function scanCssSecurity(css: string, refs: AssetRefs): string | null {
       i = end < 0 ? len : end + 2;
       continue;
     }
+    if (c === "<" && s.startsWith("<!--", i)) {
+      i += 4;
+      continue;
+    }
+    if (c === "-" && at(1) === "-" && at(2) === ">") {
+      i += 3;
+      continue;
+    }
     if (isWs(c)) {
       i++;
       continue;
@@ -865,29 +574,39 @@ function isUrlAttribute(tag: string, name: string): boolean {
 
 export function assertSandboxSafe(html: string): void {
   const refs: AssetRefs = { external: new Set(), unresolved: new Set() };
-  for (const token of scanHtml(html)) {
-    if (token.kind === "doctype") continue;
-    if (token.kind === "raw-element" && token.tag === "style") {
-      const rawCss = html.slice(token.bodyStart, token.bodyEnd);
-      const css = token.foreign ? stripHtmlComments(rawCss) : rawCss;
-      const unit = scanCssSecurity(css, refs);
+  let doc: DefaultTreeAdapterTypes.Document;
+  try {
+    doc = parseHtml(html);
+  } catch (err) {
+    if (err instanceof HtmlDepthError) {
+      throw new VisualValidationError(`HTML nesting depth exceeds ${MAX_HTML_DEPTH} levels.`);
+    }
+    throw err;
+  }
+  for (const el of iterElements(doc, true)) {
+    const tag = el.tagName.toLowerCase();
+    if (tag === "style") {
+      const unit = scanCssSecurity(styleTextContent(el), refs);
       if (unit) throw viewportError(unit);
     }
-    for (const attr of token.attrs) {
-      const value = decodeHtmlEntities(attr.value).trim();
-      if (attr.name === "style") {
+    for (const attr of el.attrs) {
+      const name = attr.prefix
+        ? `${attr.prefix}:${attr.name}`.toLowerCase()
+        : attr.name.toLowerCase();
+      const value = attr.value.trim();
+      if (name === "style") {
         const unit = scanCssSecurity(value, refs);
         if (unit) throw viewportError(unit);
-      } else if (attr.name === "height" || attr.name === "width") {
+      } else if (name === "height" || name === "width") {
         const match = VIEWPORT_HEIGHT_UNIT.exec(value);
         if (match) throw viewportError(match[0]);
-      } else if (attr.name === "srcset" && (token.tag === "img" || token.tag === "source")) {
+      } else if (name === "srcset" && (tag === "img" || tag === "source")) {
         for (const url of srcsetUrls(value)) checkAssetRef(url, refs, false);
-      } else if (token.tag === "img" && attr.name === "src") {
+      } else if (tag === "img" && name === "src") {
         const normalized = normalizeUrlCandidate(value);
         if (EXTERNAL_URL_RE.test(normalized)) refs.external.add(normalized);
-      } else if (isUrlAttribute(token.tag, attr.name)) {
-        checkAssetRef(value, refs, token.tag === "use");
+      } else if (isUrlAttribute(tag, name)) {
+        checkAssetRef(value, refs, tag === "use");
       }
     }
   }
@@ -977,25 +696,33 @@ function budgetError(): VisualValidationError {
 }
 
 async function inlineLocalImages(html: string): Promise<string> {
+  const candidates: { start: number; end: number; value: string }[] = [];
+  const doc = parseHtml(html, { sourceCodeLocationInfo: true });
+  for (const el of iterElements(doc, true)) {
+    if (el.tagName !== "img" || el.namespaceURI !== HTML_NS) continue;
+    const src = el.attrs.find((attr) => !attr.prefix && attr.name === "src");
+    const loc = el.sourceCodeLocation?.attrs?.src;
+    if (!src || !loc) continue;
+    const value = src.value.trim();
+    if (!value || /^data:/i.test(value)) continue;
+    candidates.push({ start: loc.startOffset, end: loc.endOffset, value });
+  }
+  candidates.sort((a, b) => a.start - b.start);
   const edits: { start: number; end: number; text: string }[] = [];
   const loaded = new Map<string, string>();
   let projected = Buffer.byteLength(html, "utf8");
-  for (const token of scanHtml(html)) {
-    if (token.kind !== "start-tag" || token.tag !== "img") continue;
-    const src = token.attrs.find((attr) => attr.name === "src");
-    if (!src) continue;
-    const value = decodeHtmlEntities(src.value).trim();
-    if (!value || /^data:/i.test(value)) continue;
-    const image = await inlineImage(value);
+  for (const candidate of candidates) {
+    const image = await inlineImage(candidate.value);
     let uri = loaded.get(image.file);
     if (uri === undefined) {
       uri = await image.load();
       loaded.set(image.file, uri);
     }
     const text = `src="${uri}"`;
-    projected += text.length - Buffer.byteLength(html.slice(src.start, src.end), "utf8");
+    projected +=
+      text.length - Buffer.byteLength(html.slice(candidate.start, candidate.end), "utf8");
     if (projected > MAX_HTML_BYTES) throw budgetError();
-    edits.push({ start: src.start, end: src.end, text });
+    edits.push({ start: candidate.start, end: candidate.end, text });
   }
   let out = "";
   let cursor = 0;
@@ -1006,77 +733,107 @@ async function inlineLocalImages(html: string): Promise<string> {
   return out + html.slice(cursor);
 }
 
-function isBootstrap(token: Token): boolean {
-  if (token.kind !== "raw-element") return false;
-  const id = token.attrs.find((attr) => attr.name === "id");
-  const value = id ? decodeHtmlEntities(id.value).trim() : "";
+function attrValue(el: HtmlElement, name: string): string | null {
+  const attr = el.attrs.find((entry) => !entry.prefix && entry.name.toLowerCase() === name);
+  return attr ? attr.value.trim().toLowerCase() : null;
+}
+
+function isBootstrap(el: HtmlElement): boolean {
+  if (el.namespaceURI !== HTML_NS) return false;
+  const id = el.attrs.find((attr) => !attr.prefix && attr.name === "id")?.value.trim() ?? "";
   return (
-    (token.tag === "style" && value === "ren-visual-theme") ||
-    (token.tag === "script" && value === "ren-visual-links")
+    (el.tagName === "style" && id === "ren-visual-theme") ||
+    (el.tagName === "script" && id === "ren-visual-links")
   );
 }
 
-function attrValue(token: Token, name: string): string | null {
-  if (token.kind === "doctype") return null;
-  const attr = token.attrs.find((entry) => entry.name === name);
-  return attr ? decodeHtmlEntities(attr.value).trim().toLowerCase() : null;
-}
-
 export function detectVisualMode(raw: string): VisualMode {
-  for (const token of scanHtml(raw)) {
-    if (token.kind === "doctype") continue;
-    if (token.attrs.some((attr) => attr.name.startsWith("on"))) return "interactive";
-    if (token.tag === "canvas") return "interactive";
+  let doc: DefaultTreeAdapterTypes.Document;
+  try {
+    doc = parseHtml(raw);
+  } catch (err) {
+    if (err instanceof HtmlDepthError) return "interactive";
+    throw err;
+  }
+  for (const el of iterElements(doc, false)) {
+    const tag = el.tagName.toLowerCase();
+    if (el.attrs.some((attr) => attr.name.toLowerCase().startsWith("on"))) return "interactive";
+    if (tag === "canvas") return "interactive";
     if (
-      token.tag === "meta" &&
-      attrValue(token, "name") === "ren-visual-mode" &&
-      attrValue(token, "content") === "interactive"
+      tag === "meta" &&
+      attrValue(el, "name") === "ren-visual-mode" &&
+      attrValue(el, "content") === "interactive"
     ) {
       return "interactive";
     }
-    if (SVG_ANIMATIONS.has(token.tag)) {
-      const target = attrValue(token, "attributename") ?? "";
+    if (SVG_ANIMATIONS.has(tag)) {
+      const target = attrValue(el, "attributename") ?? "";
       if (target && (target.startsWith("on") || target === "href" || target === "xlink:href")) {
         return "interactive";
       }
       if (
-        !isSafeSmilTimingList(attrValue(token, "begin")) ||
-        !isSafeSmilTimingList(attrValue(token, "end"))
+        !isSafeSmilTimingList(attrValue(el, "begin")) ||
+        !isSafeSmilTimingList(attrValue(el, "end"))
       ) {
         return "interactive";
       }
     }
-    if (token.tag === "script" && !isBootstrap(token)) {
-      if (!DATA_SCRIPT_TYPES.has(attrValue(token, "type") ?? "")) return "interactive";
+    if (tag === "script" && !isBootstrap(el)) {
+      if (!DATA_SCRIPT_TYPES.has(attrValue(el, "type") ?? "")) return "interactive";
     }
   }
   return "static";
 }
 
 export function injectTheme(raw: string, interactive = false): string {
+  const stripRanges: { start: number; end: number }[] = [];
+  const rawDoc = parseHtml(raw, { sourceCodeLocationInfo: true });
+  for (const el of iterElements(rawDoc, false)) {
+    if (!isBootstrap(el)) continue;
+    const loc = el.sourceCodeLocation;
+    if (!loc) continue;
+    stripRanges.push({ start: loc.startOffset, end: loc.endOffset });
+  }
+  stripRanges.sort((a, b) => a.start - b.start);
   let html = "";
   let cursor = 0;
-  for (const token of scanHtml(raw)) {
-    if (!isBootstrap(token)) continue;
-    let end = token.end;
+  for (const range of stripRanges) {
+    if (range.start < cursor) continue;
+    let end = range.end;
     while (end < raw.length && (raw[end] === "\n" || raw[end] === "\r")) end += 1;
-    html += raw.slice(cursor, token.start);
+    html += raw.slice(cursor, range.start);
     cursor = end;
   }
   html += raw.slice(cursor);
 
-  const tokens = scanHtml(html);
+  const doc = parseHtml(html, { sourceCodeLocationInfo: true });
+  let headEnd: number | null = null;
+  let rootEnd: number | null = null;
+  let doctypeEnd: number | null = null;
+  for (const child of doc.childNodes) {
+    if (isDocumentType(child) && child.sourceCodeLocation) {
+      doctypeEnd = child.sourceCodeLocation.endOffset;
+      break;
+    }
+  }
+  for (const el of iterElements(doc, false)) {
+    if (el.namespaceURI !== HTML_NS) continue;
+    const startTag = el.sourceCodeLocation?.startTag;
+    if (!startTag) continue;
+    if (el.tagName === "head" && headEnd === null) headEnd = startTag.endOffset;
+    if (el.tagName === "html" && rootEnd === null) rootEnd = startTag.endOffset;
+  }
+
   const preamble = `<meta charset="utf-8">\n${interactive ? `${MODE_META}\n` : ""}${THEME_STYLE}`;
-  const head = tokens.find((token) => token.kind === "start-tag" && token.tag === "head");
-  if (head) {
-    const rest = html.slice(head.end).replace(/^\r?\n/, "");
-    return `${html.slice(0, head.end)}\n${preamble}\n${rest}`;
+  if (headEnd !== null) {
+    const rest = html.slice(headEnd).replace(/^\r?\n/, "");
+    return `${html.slice(0, headEnd)}\n${preamble}\n${rest}`;
   }
   const headBlock = `<head>\n${preamble}\n</head>`;
-  const root = tokens.find((token) => token.kind === "start-tag" && token.tag === "html");
-  if (root) return `${html.slice(0, root.end)}${headBlock}${html.slice(root.end)}`;
-  const doctype = tokens.find((token) => token.kind === "doctype");
-  if (doctype) return `${html.slice(0, doctype.end)}${headBlock}${html.slice(doctype.end)}`;
+  if (rootEnd !== null) return `${html.slice(0, rootEnd)}${headBlock}${html.slice(rootEnd)}`;
+  if (doctypeEnd !== null) {
+    return `${html.slice(0, doctypeEnd)}${headBlock}${html.slice(doctypeEnd)}`;
+  }
   return `<!DOCTYPE html><html>${headBlock}<body>${html}</body></html>`;
 }
 
