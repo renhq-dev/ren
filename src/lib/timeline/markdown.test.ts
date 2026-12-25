@@ -76,8 +76,9 @@ describe("markdown rendering & security", () => {
     expect(must(blocks[1]).trim()).toMatch(
       /^<div class="ren-table-wrap"><table>[\s\S]*<\/table><\/div>$/,
     );
-    expect(blocks[1]).toContain('<th align="center">Role</th>');
-    expect(blocks[1]).toContain('<th align="right">Size</th>');
+    expect(blocks[1]).toContain('<th scope="col" align="left">Name</th>');
+    expect(blocks[1]).toContain('<th scope="col" align="center">Role</th>');
+    expect(blocks[1]).toContain('<th scope="col" align="right">Size</th>');
     expect(blocks[1]).toContain('<td align="center">core</td>');
     expect(blocks[1]).toContain('<td align="right"><code>src/a.ts</code></td>');
     expect(
@@ -332,6 +333,25 @@ describe("file links & thread links", () => {
         '[Docs](https://example.com "caption") ![Alt](https://example.com/a.png "img") <a href="https://example.com" title="raw">x</a>',
       ).join("\n");
       expect(noTitles).not.toContain("title=");
+
+      const scoped = renderMarkdownBlocks(
+        [
+          "| Plain | Aligned |",
+          "| --- | ---: |",
+          "| a | 1 |",
+          "",
+          '<table><tr><th scope="ROW">R</th><th scope="bad" onclick="alert(1)" data-evil="1">X</th><td scope="col">D</td></tr></table><div scope="col">N</div>',
+        ].join("\n"),
+      ).join("\n");
+      expect(scoped).toContain('<th scope="col">Plain</th>');
+      expect(scoped).toContain('<th scope="col" align="right">Aligned</th>');
+      expect(scoped).toContain('<th scope="row">R</th>');
+      expect(scoped).toContain("<th>X</th>");
+      expect(scoped).toContain("<td>D</td>");
+      expect(scoped).toContain("<div>N</div>");
+      expect(scoped).not.toContain('scope="bad"');
+      expect(scoped).not.toContain("onclick");
+      expect(scoped).not.toContain("data-evil");
     } finally {
       clearMarkdownCache();
       vi.unstubAllGlobals();

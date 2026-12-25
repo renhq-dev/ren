@@ -501,6 +501,31 @@ describe("renderMarkdownDocument", () => {
     expect(localHtml).not.toContain("javascript:");
     expect(localHtml).not.toContain("data-word");
 
+    const tableDoc = renderMarkdownDocument(
+      [
+        "| Field | Value |",
+        "| --- | ---: |",
+        "| a | 1 |",
+        "",
+        '<table><tr><th scope="ROW">R</th><th scope="invalid" onclick="alert(1)" data-evil="1">X</th><td scope="col">D</td></tr></table><div scope="col">N</div>',
+      ].join("\n"),
+      {
+        filePath: "/Users/me/ren/docs/README.md",
+        origin: LOCAL_FILE_ORIGIN,
+      },
+    );
+    const tableHtml =
+      tableDoc.segments[0]?.kind === "markdown" ? tableDoc.segments[0].blocks.join("\n") : "";
+    expect(tableHtml).toContain('<th scope="col">Field</th>');
+    expect(tableHtml).toContain('<th scope="col" align="right">Value</th>');
+    expect(tableHtml).toContain('<th scope="row">R</th>');
+    expect(tableHtml).toContain("<th>X</th>");
+    expect(tableHtml).toContain("<td>D</td>");
+    expect(tableHtml).toContain("<div>N</div>");
+    expect(tableHtml).not.toContain('scope="invalid"');
+    expect(tableHtml).not.toContain("onclick");
+    expect(tableHtml).not.toContain("data-evil");
+
     const remoteDoc = renderMarkdownDocument("![Diagram](./diagram.png)", {
       filePath: "/home/dev/docs/README.md",
       origin: { kind: "remote", hostId: asHostId("srv_gpu") },

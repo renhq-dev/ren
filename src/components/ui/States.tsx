@@ -232,6 +232,7 @@ export function InlineEmpty(props: {
 
 interface ErrorBannerProps {
   ref?: ((el: HTMLDivElement | undefined) => void) | undefined;
+  messageId?: string | undefined;
   message: string | null | undefined;
   title?: string | null | undefined;
   action?: string | undefined;
@@ -311,7 +312,7 @@ export function ErrorBanner(props: ErrorBannerProps) {
           action={action()}
           onDismiss={onDismiss()}
         >
-          <span class={styles.noticeText} data-selectable="true">
+          <span id={props.messageId} class={styles.noticeText} data-selectable="true">
             <Show when={props.title}>
               <span class={styles.noticeTitle}>{props.title}</span>
             </Show>

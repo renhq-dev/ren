@@ -150,6 +150,7 @@ const DOCUMENT_SANITIZE_CONFIG = {
     "align",
     "colspan",
     "rowspan",
+    "scope",
     "open",
     "type",
     "disabled",

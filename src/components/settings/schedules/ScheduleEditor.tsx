@@ -8,7 +8,7 @@ import {
   untrack,
 } from "solid-js";
 import { isCoarsePointer } from "../../../lib/platform/media";
-import { isKeyboardActivation } from "../../../lib/interaction/keyGuards";
+import { isImeKeyEvent, isKeyboardActivation } from "../../../lib/interaction/keyGuards";
 import {
   permissionsFieldOptions,
   reasoningFieldOptions,
@@ -270,6 +270,8 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
 
   const submit = async (e: SubmitEvent) => {
     e.preventDefault();
+    const viaKeyboard = submitByKeyboard;
+    submitByKeyboard = false;
     if (store.saving() || !store.connected()) return;
     setSubmitted(true);
     if (Object.keys(errors()).length > 0) {
@@ -278,8 +280,6 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
     }
     setError(null);
     leaving.keep();
-    const viaKeyboard = submitByKeyboard;
-    submitByKeyboard = false;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     let result;
     if (schedule) {
@@ -322,8 +322,14 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
       }}
       class={parts.view}
       novalidate
+      onPointerDown={() => {
+        submitByKeyboard = false;
+      }}
       onKeyDown={(e) => {
-        if (e.key === "Enter" && !e.shiftKey) submitByKeyboard = true;
+        if (isImeKeyEvent(e) || e.defaultPrevented) return;
+        if (e.key === "Enter" && !e.shiftKey && !(e.target instanceof HTMLTextAreaElement)) {
+          submitByKeyboard = true;
+        }
       }}
       onSubmit={(e) => void submit(e)}
     >
@@ -348,6 +354,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
                 class={form.input}
                 type="text"
                 autocomplete="off"
+                enterkeyhint="done"
                 placeholder="Optional"
                 value={draft().name}
                 onInput={(e) => patch({ name: e.currentTarget.value })}
@@ -442,7 +449,9 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
                 inputmode="text"
                 autocomplete="off"
                 autocapitalize="off"
+                autocorrect="off"
                 spellcheck="false"
+                enterkeyhint="done"
                 placeholder="minute hour day month weekday"
                 value={draft().expression}
                 aria-invalid={invalid("expression")}

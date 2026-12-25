@@ -138,6 +138,14 @@ export function createBaseMarkdownRenderer(): Renderer {
   next.table = function (token) {
     return `<div class="ren-table-wrap">${baseTableRenderer.table.call(this, token).trimEnd()}</div>\n`;
   };
+  next.tablecell = function ({ tokens, header, align }) {
+    const content = this.parser.parseInline(tokens);
+    const tag = header ? "th" : "td";
+    const attrs = [header ? 'scope="col"' : "", align ? `align="${escapeAttr(align)}"` : ""].filter(
+      Boolean,
+    );
+    return `<${tag}${attrs.length > 0 ? ` ${attrs.join(" ")}` : ""}>${content}</${tag}>\n`;
+  };
   next.checkbox = ({ checked }) =>
     `<input type="checkbox" aria-label="Task" disabled=""${checked ? ' checked=""' : ""}>`;
   next.list = function ({ ordered, start, items }) {
@@ -211,9 +219,21 @@ const RENDERED_DATA_ATTRS = [
   "data-lang",
 ];
 
+const SAFE_TABLE_SCOPES = new Set(["col", "row", "colgroup", "rowgroup"]);
+
+function sanitizeTableScope(node: Element): void {
+  if (!node.hasAttribute("scope")) return;
+  const value = node.getAttribute("scope")?.trim().toLowerCase() ?? "";
+  if (node.tagName === "TH" && SAFE_TABLE_SCOPES.has(value)) {
+    node.setAttribute("scope", value);
+    return;
+  }
+  node.removeAttribute("scope");
+}
+
 const SANITIZE_CONFIG = {
   ALLOW_DATA_ATTR: false,
-  ADD_ATTR: ["target", "rel", "decoding", ...RENDERED_DATA_ATTRS],
+  ADD_ATTR: ["target", "rel", "decoding", "scope", ...RENDERED_DATA_ATTRS],
   ADD_URI_SAFE_ATTR: [...RENDERED_DATA_ATTRS],
   FORBID_ATTR: ["title"],
 };
@@ -241,12 +261,14 @@ export function createWindowSanitizer<Ctx = undefined>(options: {
     const single = DOMPurify(window);
     if (!single.isSupported) return null;
     if (!options.postProcessFragment) single.setConfig(options.config);
-    if (options.afterSanitizeAttributes) {
-      single.addHook("afterSanitizeAttributes", options.afterSanitizeAttributes);
-    }
+    const onAfterSanitizeAttributes = (node: Element) => {
+      sanitizeTableScope(node);
+      options.afterSanitizeAttributes?.(node);
+    };
+    single.addHook("afterSanitizeAttributes", onAfterSanitizeAttributes);
     const batch = options.postProcessFragment ? single : DOMPurify(window);
-    if (batch !== single && options.afterSanitizeAttributes) {
-      batch.addHook("afterSanitizeAttributes", options.afterSanitizeAttributes);
+    if (batch !== single) {
+      batch.addHook("afterSanitizeAttributes", onAfterSanitizeAttributes);
     }
     cached = { window, single, batch };
     return cached;

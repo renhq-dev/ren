@@ -1,4 +1,12 @@
-import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  onCleanup,
+  onMount,
+  untrack,
+} from "solid-js";
 import { errorText } from "../../lib/errorText";
 import { clearNameRequest, nameRequest, type NameRequest } from "../../lib/interaction/namePrompt";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
@@ -25,6 +33,7 @@ interface NameFormProps {
 
 function NameForm(props: NameFormProps) {
   const frames = createAnimationFrames();
+  const errorId = createUniqueId();
   const initialValue = untrack(() => props.request.initialValue);
   const [value, setValue] = createSignal(initialValue);
   const saving = () => props.saving;
@@ -109,9 +118,11 @@ function NameForm(props: NameFormProps) {
           }}
           type="text"
           class={form.input}
+          enterkeyhint="done"
           maxLength={props.request.maxLength}
           placeholder={props.request.placeholder}
           aria-label={props.request.inputLabel}
+          aria-describedby={error() ? errorId : undefined}
           disabled={saving()}
           value={value()}
           onInput={(e) => {
@@ -120,7 +131,7 @@ function NameForm(props: NameFormProps) {
             if (error()) setError(null);
           }}
         />
-        <ErrorBanner message={error()} onDismiss={() => setError(null)} />
+        <ErrorBanner messageId={errorId} message={error()} onDismiss={() => setError(null)} />
       </div>
       <DialogFooter
         confirm={

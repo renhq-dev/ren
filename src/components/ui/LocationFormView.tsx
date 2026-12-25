@@ -273,6 +273,7 @@ function LocationFormView(props: LocationFormViewProps) {
       <label class={styles.field}>
         <span class={styles.fieldLabel}>{label}</span>
         <input
+          enterkeyhint="done"
           {...attrs}
           name={name}
           data-field={name}

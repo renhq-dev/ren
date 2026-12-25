@@ -113,7 +113,9 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
         type="password"
         autocomplete="off"
         autocapitalize="off"
+        autocorrect="off"
         spellcheck="false"
+        enterkeyhint="done"
         placeholder={isClaude() ? "sk-ant-…" : "Paste a Gemini API key…"}
         aria-label={isClaude() ? "Claude API key" : "Gemini API key"}
         aria-invalid={Boolean(error()) || undefined}

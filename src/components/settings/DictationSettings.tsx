@@ -292,6 +292,8 @@ function GeminiForm(props: GeminiFormProps) {
           class={form.input}
           type="password"
           autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
           spellcheck="false"
           placeholder={
             saved().source === "saved" && !props.draft.clearKey
@@ -363,6 +365,7 @@ function GeminiForm(props: GeminiFormProps) {
               type="text"
               autocomplete="off"
               autocapitalize="off"
+              autocorrect="off"
               spellcheck="false"
               placeholder={DEFAULT_GEMINI_MODEL}
               value={props.draft.model}

@@ -68,17 +68,20 @@ describe("TimelineSearchBar overlay persistence and focus return", () => {
     );
 
     await frame();
-    expect(document.querySelector('[role="search"]')).not.toBeNull();
+    const searchEl = document.querySelector("search");
+    expect(searchEl).not.toBeNull();
+    expect(searchEl?.getAttribute("role")).toBeNull();
+    expect(searchEl?.getAttribute("aria-label")).toBe("Search this thread");
     setMenuOpen(true);
-    expect(document.querySelector('[role="search"]')).not.toBeNull();
+    expect(document.querySelector("search")).not.toBeNull();
     expect(document.querySelector("[data-test-menu]")).not.toBeNull();
 
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(document.querySelector("[data-test-menu]")).toBeNull();
-    expect(document.querySelector('[role="search"]')).not.toBeNull();
+    expect(document.querySelector("search")).not.toBeNull();
 
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    expect(document.querySelector('[role="search"]')).toBeNull();
+    expect(document.querySelector("search")).toBeNull();
   });
 
   it("returns focus to visible opener directly, falls back to timeline region when opener scrolled offscreen, and does not steal external focus", async () => {

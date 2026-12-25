@@ -368,4 +368,89 @@ describe("ScheduleEditor keyboard focus and exit forwarding", () => {
       [null, true],
     ]);
   });
+
+  it("ignores IME composition Enter and resets submit modality on pointer submit", async () => {
+    const exits: [string | null, boolean | undefined][] = [];
+    const editorStore = {
+      ...store,
+      saving: () => false,
+      create: async () => ({ id: "s-new", error: null }),
+      update: async () => ({ id: "s1", error: null }),
+    } as unknown as SchedulesStore;
+
+    dispose = render(
+      () => (
+        <ScheduleEditor
+          schedule={schedule}
+          store={editorStore}
+          profiles={[]}
+          projects={[{ path: "/repo", label: "repo", isGit: true }]}
+          harnessCatalog={[]}
+          timeZone="UTC"
+          onRegisterCloseGuard={() => {}}
+          onRegisterStep={() => {}}
+          onExit={(id, byKeyboard) => exits.push([id, byKeyboard])}
+          onCloseDialog={() => {}}
+        />
+      ),
+      host,
+    );
+
+    const formEl = host.querySelector("form");
+    const nameInput = host.querySelector("#schedule-name");
+    const exprInput = host.querySelector("#schedule-expression");
+    const saveBtn = [...host.querySelectorAll("button")].find((b) => b.textContent === "Save");
+    expect(formEl).toBeInstanceOf(HTMLFormElement);
+    expect(nameInput).toBeInstanceOf(HTMLInputElement);
+    expect(exprInput).toBeInstanceOf(HTMLInputElement);
+    expect(saveBtn).toBeInstanceOf(HTMLButtonElement);
+    if (
+      !(formEl instanceof HTMLFormElement) ||
+      !(nameInput instanceof HTMLInputElement) ||
+      !(exprInput instanceof HTMLInputElement) ||
+      !(saveBtn instanceof HTMLButtonElement)
+    ) {
+      return;
+    }
+
+    expect(exprInput.getAttribute("autocorrect")).toBe("off");
+    expect(exprInput.getAttribute("enterkeyhint")).toBe("done");
+    expect(nameInput.getAttribute("autocorrect")).toBeNull();
+    expect(nameInput.getAttribute("enterkeyhint")).toBe("done");
+
+    nameInput.value = "Nightly updated";
+    nameInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
+
+    const submitForm = async () => {
+      formEl.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+
+    nameInput.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }),
+    );
+    await submitForm();
+
+    const webkitImeEnter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true });
+    Object.defineProperty(webkitImeEnter, "keyCode", { value: 229 });
+    nameInput.dispatchEvent(webkitImeEnter);
+    await submitForm();
+
+    nameInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    saveBtn.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    saveBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    nameInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await submitForm();
+
+    expect(exits).toEqual([
+      ["s1", false],
+      ["s1", false],
+      ["s1", false],
+      ["s1", true],
+    ]);
+  });
 });

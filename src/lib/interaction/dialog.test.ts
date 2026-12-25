@@ -37,6 +37,7 @@ class FakeElement {
   hidden = false;
   tabIndex: number;
   #inert = false;
+  #events = new EventTarget();
   readonly tagName: string;
   readonly attributes: Record<string, number | string | true>;
   constructor(tagName: string, attributes: Record<string, number | string | true> = {}) {
@@ -111,6 +112,23 @@ class FakeElement {
   }
   blur() {
     if (active === this) active = body;
+  }
+  addEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject,
+    options?: boolean | AddEventListenerOptions,
+  ) {
+    this.#events.addEventListener(type, listener, options);
+  }
+  removeEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject,
+    options?: boolean | EventListenerOptions,
+  ) {
+    this.#events.removeEventListener(type, listener, options);
+  }
+  dispatchEvent(event: Event) {
+    return this.#events.dispatchEvent(event);
   }
 }
 
@@ -406,6 +424,46 @@ describe("bindDialog focus and stacking", () => {
     const bad = mountDialog({ initialFocus: () => outside });
     bad.open();
     expect(active).toBe(bad.panel);
+  });
+
+  it("ignores IME composition keys (isComposing and keyCode 229) when tracking panel keyboard intent", () => {
+    const field = focusIn(root, "TEXTAREA");
+    coarse = true;
+    const dialog = mountDialog();
+    const panelKey = (name: string, init: { isComposing?: boolean; keyCode?: number } = {}) => {
+      dialog.panel.dispatchEvent(
+        Object.assign(new Event("keydown", { cancelable: true }), { key: name, ...init }),
+      );
+    };
+
+    dialog.open();
+    panelKey("Enter", { isComposing: true });
+    dialog.close();
+    expect(active).toBe(body);
+
+    field.focus();
+    dialog.open();
+    panelKey("Enter", { keyCode: 229 });
+    dialog.close();
+    expect(active).toBe(body);
+
+    field.focus();
+    dialog.open();
+    panelKey(" ", { keyCode: 229 });
+    dialog.close();
+    expect(active).toBe(body);
+
+    field.focus();
+    dialog.open();
+    panelKey("Enter", { isComposing: false, keyCode: 13 });
+    dialog.close();
+    expect(active).toBe(field);
+
+    dialog.open();
+    panelKey("Enter", { isComposing: false, keyCode: 13 });
+    dialog.panel.dispatchEvent(new Event("pointerdown"));
+    dialog.close();
+    expect(active).toBe(body);
   });
 });
 

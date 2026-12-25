@@ -37,7 +37,7 @@ interface TimelineSearchBarProps {
   motion?: "none" | undefined;
   search: TimelineSearch;
   onClose: () => void;
-  barRef: (el: HTMLDivElement) => void;
+  barRef: (el: HTMLElement) => void;
   focusRef?: (focus: () => void) => void;
   scrollEl?: () => HTMLElement | undefined;
   bottomInset?: () => number;
@@ -109,7 +109,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
   const canRetry = createMemo(() => canRetrySearch(bar.state()));
   const busy = () => ["searching", "loading"].includes(bar.state().phase);
   const canStep = () => bar.state().active !== null && bar.state().phase !== "searching";
-  let barEl: HTMLDivElement | undefined;
+  let barEl: HTMLElement | undefined;
   let inputEl: HTMLInputElement | undefined;
   let retryBtnEl: HTMLButtonElement | undefined;
   let previousFocus: HTMLElement | null = null;
@@ -201,7 +201,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
 
   return (
     <Show when={bar.mounted()}>
-      <div
+      <search
         ref={(el) => {
           barEl = el;
           props.barRef(el);
@@ -210,7 +210,6 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
           });
         }}
         class={styles.wrap}
-        role="search"
         aria-label="Search this thread"
         inert={bar.exiting()}
       >
@@ -319,7 +318,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
             </SearchField>
           </div>
         </div>
-      </div>
+      </search>
     </Show>
   );
 }

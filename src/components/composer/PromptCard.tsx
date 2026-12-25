@@ -333,6 +333,10 @@ function PromptBody(props: PromptBodyProps) {
                       (question().options.length > 0 ? "Other…" : "Answer…")
                     }
                     autocomplete="off"
+                    autocapitalize={question().secret ? "off" : undefined}
+                    autocorrect={question().secret ? "off" : undefined}
+                    spellcheck={question().secret ? false : undefined}
+                    enterkeyhint="send"
                     readOnly={inFlight()}
                     aria-disabled={inFlight() ? "true" : undefined}
                     value={answerAt(index).other}

@@ -128,6 +128,7 @@ function ProjectEditor(props: ProjectEditorProps) {
               }
               autocomplete="off"
               spellcheck="false"
+              enterkeyhint="done"
               onInput={(e) => ctrl.onNameInput(e.currentTarget.value)}
             />
             <Show when={ctrl.nameError()}>
@@ -160,7 +161,9 @@ function ProjectEditor(props: ProjectEditorProps) {
                 }
                 autocomplete="off"
                 autocapitalize="off"
+                autocorrect="off"
                 spellcheck="false"
+                enterkeyhint="done"
                 onInput={(e) => ctrl.onBaseInput(e.currentTarget.value)}
               />
               <Show when={ctrl.baseError()}>
@@ -270,6 +273,7 @@ function ProjectEditor(props: ProjectEditorProps) {
                     }
                     autocomplete="off"
                     autocapitalize="off"
+                    autocorrect="off"
                     spellcheck="false"
                     onInput={(e) => ctrl.onSetupInput(e.currentTarget.value)}
                   />

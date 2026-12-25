@@ -92,7 +92,9 @@ function AddHostForm(props: {
             placeholder="ssh://user@host, host:port, or wss://…"
             autocomplete="off"
             autocapitalize="off"
+            autocorrect="off"
             spellcheck="false"
+            enterkeyhint="done"
             value={ctrl.connection()}
             disabled={ctrl.submitting()}
             aria-invalid={ctrl.connectionError() ? "true" : undefined}
@@ -123,6 +125,7 @@ function AddHostForm(props: {
             id="ren-host-label"
             type="text"
             class={formControls.input}
+            enterkeyhint="done"
             placeholder="Optional display name"
             maxLength={64}
             value={ctrl.label()}
@@ -207,6 +210,7 @@ function EditHostView(props: {
                   id="ren-edit-host-label"
                   type="text"
                   class={formControls.input}
+                  enterkeyhint="done"
                   placeholder={props.host.targetDescription}
                   maxLength={64}
                   value={ctrl.label()}
@@ -227,7 +231,9 @@ function EditHostView(props: {
                   placeholder="Leave blank to keep current connection"
                   autocomplete="off"
                   autocapitalize="off"
+                  autocorrect="off"
                   spellcheck="false"
+                  enterkeyhint="done"
                   value={ctrl.connection()}
                   disabled={ctrl.busy()}
                   aria-invalid={ctrl.connectionError() ? "true" : undefined}

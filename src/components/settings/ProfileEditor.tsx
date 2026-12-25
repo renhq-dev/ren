@@ -129,6 +129,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
               id="profile-name"
               type="text"
               class={form.input}
+              enterkeyhint="done"
               placeholder="e.g. Opus Extra"
               disabled={locked()}
               value={draft().name}

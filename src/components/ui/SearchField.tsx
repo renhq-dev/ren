@@ -46,6 +46,7 @@ export function SearchField(props: SearchFieldProps) {
         name="search"
         autocomplete="off"
         autocapitalize="off"
+        autocorrect="off"
         spellcheck="false"
         enterkeyhint="search"
         {...rest}

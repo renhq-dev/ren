@@ -28,7 +28,10 @@ const strip = () => document.body.textContent?.includes("Discard unsaved changes
 const button = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label);
 
-const open = async (initialValue: string) => {
+const open = async (
+  initialValue: string,
+  onSubmit: (value: string) => void | Promise<void> = () => {},
+) => {
   requestName({
     title: "Rename folder",
     inputLabel: "Folder name",
@@ -38,7 +41,7 @@ const open = async (initialValue: string) => {
     submitLabel: "Save",
     errorFallback: "Couldn't rename the folder.",
     normalize: (value) => value.trim() || null,
-    onSubmit: () => {},
+    onSubmit,
   });
   await settle();
 };
@@ -99,5 +102,46 @@ describe("NameDialog", () => {
     expect(dialog()).toBeNull();
     expect(warn.mock.calls.flat().join(" ")).not.toContain("createRoot");
     warn.mockRestore();
+  });
+
+  it("associates async save errors via aria-describedby without setting aria-invalid", async () => {
+    await open("Work", () => Promise.reject(new Error("Host unreachable")));
+    const input = document.querySelector('[role="dialog"] input');
+    const formEl = document.querySelector('[role="dialog"] form');
+    expect(input).toBeInstanceOf(HTMLInputElement);
+    expect(formEl).toBeInstanceOf(HTMLFormElement);
+    if (!(input instanceof HTMLInputElement) || !(formEl instanceof HTMLFormElement)) return;
+
+    expect(input.getAttribute("enterkeyhint")).toBe("done");
+    expect(input.getAttribute("autocorrect")).toBeNull();
+    expect(input.getAttribute("aria-describedby")).toBeNull();
+    expect(input.getAttribute("aria-invalid")).toBeNull();
+
+    type("Clients");
+    formEl.requestSubmit();
+    await settle();
+
+    const alert = document.querySelector('[role="dialog"] [role="alert"]');
+    expect(alert).not.toBeNull();
+    const describedBy = input.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    const messageEl = describedBy ? document.getElementById(describedBy) : null;
+    expect(messageEl).not.toBeNull();
+    expect(alert?.contains(messageEl)).toBe(true);
+    expect(messageEl?.textContent).toBe("Host unreachable");
+    expect(input.getAttribute("aria-invalid")).toBeNull();
+
+    const dismissBtn = document.querySelector('[role="dialog"] button[aria-label="Dismiss"]');
+    expect(dismissBtn).toBeInstanceOf(HTMLButtonElement);
+    if (dismissBtn instanceof HTMLButtonElement) dismissBtn.click();
+    await settle();
+    expect(document.querySelector('[role="dialog"] [role="alert"]')).toBeNull();
+    expect(input.getAttribute("aria-describedby")).toBeNull();
+
+    formEl.requestSubmit();
+    await settle();
+    expect(input.getAttribute("aria-describedby")).toBeTruthy();
+    type("Clients 2");
+    expect(input.getAttribute("aria-describedby")).toBeNull();
   });
 });

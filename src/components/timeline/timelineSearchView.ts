@@ -78,7 +78,7 @@ interface TimelineSearchViewOptions {
 export function createTimelineSearchView(options: TimelineSearchViewOptions) {
   const { session, anchor } = options;
   const [activeSearchKey, setActiveSearchKey] = createSignal<string>();
-  let barEl: HTMLDivElement | undefined;
+  let barEl: HTMLElement | undefined;
   let searchPaint: { results: unknown; ranges: Map<number, Range[]> } | null = null;
   let repaintTimer = 0;
 
@@ -234,7 +234,7 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
   const isActiveRow = createSelector(activeSearchKey);
   return {
     search,
-    barRef: (el: HTMLDivElement) => {
+    barRef: (el: HTMLElement) => {
       barEl = el;
     },
     isActiveRow,

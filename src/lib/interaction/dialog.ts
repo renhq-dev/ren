@@ -10,7 +10,7 @@ import {
   type Accessor,
   type JSX,
 } from "solid-js";
-import { isKeyboardActivation } from "./keyGuards";
+import { isImeKeyEvent, isKeyboardActivation } from "./keyGuards";
 import { bindOverlay, canTakeFocus, popoverOpener, type OverlayCloseReason } from "./overlay";
 import {
   afterFirstPaint,
@@ -226,6 +226,7 @@ export function bindDialog(dialog: DialogBinding): (reason: OverlayCloseReason) 
       keyboardAction = false;
     };
     const onPanelKeyDown = (e: KeyboardEvent) => {
+      if (isImeKeyEvent(e)) return;
       if (e.key === "Enter" || e.key === " ") keyboardAction = true;
     };
     const onPanelClick = (e: MouseEvent) => {
