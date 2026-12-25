@@ -263,7 +263,7 @@ function BackgroundPane() {
   const armed = (number: number) => number === 9;
   return (
     <div class={styles.rightSidebar}>
-      <Caption>Details › Background</Caption>
+      <Caption>Right sidebar › Background</Caption>
       <div class={styles.pane}>
         <SectionHeader>Background</SectionHeader>
         <For each={rows()}>

@@ -18,7 +18,7 @@ export interface InstructionsApi {
 export function createInstructionsApi(client: () => DaemonRpcClient | null): InstructionsApi {
   const connected = () => {
     const host = client();
-    if (!host) throw new Error("Not connected to this host.");
+    if (!host) throw new Error("Not connected to the primary host.");
     return host;
   };
 

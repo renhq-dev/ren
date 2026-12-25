@@ -488,7 +488,7 @@ export function queueItems(senderTitle: string, stress: boolean): RenAgentQueueI
         agentId: SENDER_ID,
         title: senderTitle,
         event: "finished",
-        body: "Folded the context meter into Details and kept the composer input symmetric on every thread.",
+        body: "Folded the context meter into the right sidebar and kept the composer input symmetric on every thread.",
       },
     },
     {

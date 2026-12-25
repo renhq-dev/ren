@@ -401,7 +401,7 @@ export function HarnessesOffWarningCard(props: {
   const badge = createMemo(() => `${props.count} off`);
   const detail = createMemo(() => {
     const subject = props.count === 1 ? "1 harness is" : `${props.count} harnesses are`;
-    const host = props.hostLabel?.trim() || "this host";
+    const host = props.hostLabel?.trim() || "the primary host";
     return `${subject} installed on ${host}, but turned off. Turn one on below to start threads.`;
   });
   const actions = createMemo(() => (
@@ -503,6 +503,8 @@ function HarnessesView(props: HarnessesViewProps) {
     />
   );
 
+  const hostPlace = () => props.hostLabel?.trim() || "the primary host";
+
   const harnessList = () => (
     <Show
       when={store.harnesses()}
@@ -536,7 +538,7 @@ function HarnessesView(props: HarnessesViewProps) {
           <MessagePane
             icon={<SquareCode size={18} strokeWidth={1.85} aria-hidden="true" />}
             title="No harnesses"
-            detail="Install a supported CLI harness on this host, then refresh."
+            detail={`Install a supported CLI harness on ${hostPlace()}, then refresh.`}
           >
             <div class={styles.emptyActions}>
               <PaneAction
@@ -563,8 +565,8 @@ function HarnessesView(props: HarnessesViewProps) {
         <SettingsScroll>
           <div class={list.list}>
             <p class={parts.lead}>
-              The coding CLIs ren runs on this host. Turn them on, keep them updated, or connect
-              extra accounts.
+              The coding CLIs ren runs on {hostPlace()}. Turn them on, keep them updated, or add
+              alternate accounts.
             </p>
             <Show when={needsHarnessTurnedOn(ctrl.listed())}>
               <HarnessesOffWarningCard

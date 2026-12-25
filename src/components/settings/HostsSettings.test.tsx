@@ -353,7 +353,7 @@ describe("HostsSettings contract", () => {
     });
     expect(container.querySelector("[data-self-host]")?.textContent).toContain("Not connected");
     expect(button("Change")).toBeDefined();
-    expect(container.textContent).toContain("Reconnect to this host to manage remote hosts");
+    expect(container.textContent).toContain("Reconnect to the primary host to manage remote hosts");
   });
 
   it("disables and disarms remote host actions when the primary connection drops", async () => {

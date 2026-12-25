@@ -129,7 +129,7 @@ describe("ModelPicker contract", () => {
     ];
     expect(lines()).toEqual(["Claude", null]);
     setState({ harness: "claude", pending: true, applying: false });
-    expect(lines()).toEqual(["Applying updated settings on next message", null]);
+    expect(lines()).toEqual(["New settings on next message", null]);
     setState({ harness: "codex", pending: true, applying: false });
     expect(lines()).toEqual(["Switching to Codex on next message", null]);
     setState({ harness: "codex", pending: true, applying: true });

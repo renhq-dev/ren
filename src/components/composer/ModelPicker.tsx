@@ -218,7 +218,7 @@ export function ModelPicker(props: ModelPickerProps) {
   const pendingStatus = () => {
     if (props.applying || !props.pending) return "";
     const harness = activeModelId() ? harnessLabel() : "";
-    if (settingsOnly()) return "Applying updated settings on next message";
+    if (settingsOnly()) return "New settings on next message";
     return harness ? `Switching to ${harness} on next message` : "Switching on next message";
   };
 
@@ -252,7 +252,7 @@ export function ModelPicker(props: ModelPickerProps) {
     const full = provLabel ? (activeModelId() ? `${provLabel} / ${label}` : provLabel) : label;
     if (!props.pending) return full;
     if (settingsOnly()) {
-      return `Applying updated settings (${full}) on next message`;
+      return `New settings (${full}) on next message`;
     }
     return `Switching to ${full} on next message`;
   };

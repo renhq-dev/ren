@@ -56,7 +56,7 @@ const mount = (
   document.body.append(host);
   dispose = render(() => {
     const skills = createSkills({
-      client: () => ({ listCommands: async () => entries }),
+      client: () => ({ listSkills: async () => entries }),
       connState: () => "connected",
       session: () => "thread-1",
       source: () => ({ threadId: "thread-1", harnessId: "codex" }),
@@ -120,7 +120,7 @@ describe("ComposerInput refocus", () => {
     document.body.append(host);
     dispose = render(() => {
       const skills = createSkills({
-        client: () => ({ listCommands: async () => [] }),
+        client: () => ({ listSkills: async () => [] }),
         connState: () => "connected",
         session: () => "draft",
         source: () => ({ threadId: "draft", harnessId: "codex" }),
@@ -862,7 +862,7 @@ describe("ComposerInput skill list", () => {
     dispose = render(() => {
       const firstSkills = createSkills({
         client: () => ({
-          listCommands: async () => [
+          listSkills: async () => [
             { name: "alpha", description: "Alpha", argumentHint: "", kind: "skill" },
           ],
         }),
@@ -872,7 +872,7 @@ describe("ComposerInput skill list", () => {
       });
       secondSkills = createSkills({
         client: () => ({
-          listCommands: async () => [
+          listSkills: async () => [
             { name: "beta", description: "Beta", argumentHint: "", kind: "skill" },
           ],
         }),

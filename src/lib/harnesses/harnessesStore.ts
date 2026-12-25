@@ -840,7 +840,7 @@ export function createHarnessesStore(
       });
       try {
         const patch = buildAcpRemovePatch(harnessId, await readHarnessConfigs());
-        if (!patch) throw new Error("It isn't an added harness on this host.");
+        if (!patch) throw new Error("It isn't an added harness.");
         await patchHarnessConfigs(patch);
         diagnostics.delete(harnessId);
         invalidateDetail(harnessId);

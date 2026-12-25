@@ -224,7 +224,7 @@ function setup(initial: SkillSource | null = claude, cache = createSkillCache())
   const flush = async () => {
     for (let i = 0; i < 5; i++) await Promise.resolve();
   };
-  const listCommands = (source: SkillSource) =>
+  const listSkills = (source: SkillSource) =>
     new Promise<SkillEntry[]>((resolve, reject) =>
       requests.push({
         source,
@@ -238,7 +238,7 @@ function setup(initial: SkillSource | null = claude, cache = createSkillCache())
     const [session, setSession] = createSignal("a1");
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
     const skills = createSkills({
-      client: () => ({ listCommands }),
+      client: () => ({ listSkills }),
       connState,
       session,
       source,
@@ -382,7 +382,7 @@ describe("createSkills & createSkillCache", () => {
       for (let i = 0; i < 5; i++) await Promise.resolve();
     };
     const peerClient = {
-      listCommands: () =>
+      listSkills: () =>
         new Promise<SkillEntry[]>((resolve, reject) =>
           requests.push({
             settle: (list) => (resolve(list), flush()),

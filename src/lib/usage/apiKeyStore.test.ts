@@ -120,7 +120,7 @@ describe("apiKeyStore", () => {
 
     t.setConnected(false);
     t.server.key = null;
-    await expect(t.store.load()).rejects.toThrow("Not connected to this host.");
+    await expect(t.store.load()).rejects.toThrow("Not connected to the primary host.");
     expect(t.store.view()?.hasKey).toBe(true);
     t.setConnected(true);
     await settle();
@@ -375,7 +375,7 @@ describe("apiKeyStore", () => {
     await settle();
     for (const threadId of ["w-work", "srv_peer:c1", "c-bg", "c-no-ws", "missing"]) {
       await expect(store.continueThread({ threadId, turnKey: "k1", after: null })).rejects.toThrow(
-        "Only threads on this host's default Claude Code account can continue on the API key.",
+        "Only threads on the primary host's default Claude Code account can continue on the API key.",
       );
     }
     expect(order).toEqual([]);

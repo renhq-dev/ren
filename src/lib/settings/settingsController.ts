@@ -301,7 +301,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
     const known = schedulesByHost.get(hostId);
     if (known) return known;
     const data = runWithOwner(owner, () => createSchedulesData(hostId));
-    if (!data) throw new Error("Failed to initialize schedules data");
+    if (!data) throw new Error("Couldn't initialize schedules data");
     schedulesByHost.set(hostId, data);
     return data;
   };

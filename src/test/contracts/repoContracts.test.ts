@@ -3447,9 +3447,9 @@ describe("repoContracts", () => {
             /const PHONE_SHEET_THEME_COLOR = "[^"]+";/,
             'const PHONE_SHEET_THEME_COLOR = "#0a0c0f";',
           )
-          .replace(/const AMOLED_THEME_COLOR = "[^"]+";/, 'const AMOLED_THEME_COLOR = "#000000";'),
+          .replace(/const BLACK_THEME_COLOR = "[^"]+";/, 'const BLACK_THEME_COLOR = "#000000";'),
       }),
-      "Boot-color sync check must leave AMOLED #000000 and dynamically blended phone sheet chrome as intentional variants",
+      "Boot-color sync check must leave Black #000000 and dynamically blended phone sheet chrome as intentional variants",
     ).toEqual([]);
   });
 });

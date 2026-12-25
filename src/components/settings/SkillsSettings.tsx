@@ -428,7 +428,7 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
               when={personal().length > 0}
               fallback={
                 <InlineEmpty class={parts.listInset}>
-                  Skills you add to a harness on this host show up here.
+                  Skills you add to a harness show up here.
                 </InlineEmpty>
               }
             >

@@ -50,7 +50,7 @@ import type { SidebarStore } from "../lib/sidebar/sidebarStore";
 import { resolveWaitingActivity } from "../lib/threads/activeWork";
 import type { createNewThreadStore } from "../lib/threads/newThreadStore";
 import { parentReturnTarget, type ReturnTarget } from "../lib/threads/returnTarget";
-import type { StageDetails } from "../lib/threads/stageDetails";
+import type { RightSidebarState } from "../lib/threads/stageDetails";
 import type { createThreadActionHandlers } from "../lib/threads/threadActionHandlers";
 import type { ThreadActivityStore } from "../lib/threads/threadActivity";
 import type { createThreadAttention } from "../lib/threads/threadAttention";
@@ -114,7 +114,7 @@ interface AppMainStageScopes {
 
 interface AppMainStageView {
   stage: StageSwitch;
-  details: StageDetails;
+  rightSidebar: RightSidebarState;
   hasBooted: Accessor<boolean>;
   selectedThread: Accessor<RenAgent | null>;
   readyThreadId: Accessor<string | undefined>;
@@ -195,7 +195,7 @@ export function AppMainStage(props: AppMainStageProps) {
     return pending && pending.phase !== "failed" ? props.view.presentedThread() : null;
   });
   const threadHostLabel = createMemo(() =>
-    props.view.details.remote() ? (props.view.details.host()?.label ?? null) : null,
+    props.view.rightSidebar.remote() ? (props.view.rightSidebar.host()?.label ?? null) : null,
   );
   const composerHostOffline = createMemo(() => props.scopes.composer().offlineNotice());
 
@@ -470,7 +470,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 bar={props.view.topBar()}
                 layout={props.stores.layout}
                 navigation={props.stores.navigation}
-                details={props.view.details}
+                rightSidebar={props.view.rightSidebar}
                 held={props.view.stage.holding()}
                 afterSwitch={props.view.stage.afterSwitch}
                 onOpenSubagent={props.actions.onOpenSubagent}

@@ -359,7 +359,7 @@ export function describeSendButton(state: {
     return { label, title: label };
   }
   if (!running && !plan.switchQueued) {
-    const label = "Apply updated settings and send";
+    const label = "Send with new settings";
     return { label, title: label };
   }
   const label = `Queue switch to ${harness}`;
@@ -401,20 +401,14 @@ export function describeTransferBar(input: {
     choose,
   });
   if (executing) {
-    return view(
-      "accent",
-      plan.sameHarness ? "Applying updated settings…" : `Switching to ${target}…`,
-    );
+    return view("accent", plan.sameHarness ? "Updating settings…" : `Switching to ${target}…`);
   }
   if (plan.issue === "permissions") return view("warn", `${target} needs permissions`, true);
   if (plan.issue === "model") return view("warn", `${target} is unavailable`);
   if (plan.issue === "noPermissions") return view("warn", `${target} has no permissions`);
   const queued = running || plan.switchQueued;
   if (plan.sameHarness) {
-    return view(
-      "accent",
-      queued ? "Queued settings update" : "Applying updated settings on next message",
-    );
+    return view("accent", queued ? "Queued settings update" : "New settings on next message");
   }
   return view(
     "accent",

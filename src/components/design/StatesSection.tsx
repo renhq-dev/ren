@@ -157,7 +157,7 @@ const REMOTE_QR_SIZE = REMOTE_QR.length + REMOTE_QR_QUIET * 2;
 const REMOTE_POINTS = [
   {
     icon: Server,
-    title: "Runs on this host",
+    title: "Runs on the primary host",
     detail: "Your threads and files stay where they are.",
   },
   {
@@ -241,7 +241,7 @@ function EditorialSpecimens() {
         class={styles.harnessCard}
         icon={<SquareCode size={18} strokeWidth={1.85} aria-hidden="true" />}
         title="Install a harness to start"
-        detail={`Install a coding CLI on ${copy("this host", "aleksandra-wisniewska-kowalczyk-build-machine.tail0a1b2c.ts.net")}, sign in to it, then check again.`}
+        detail={`Install a coding CLI on ${copy("the primary host", "aleksandra-wisniewska-kowalczyk-build-machine.tail0a1b2c.ts.net")}, sign in to it, then check again.`}
         actions={
           <>
             <Button
@@ -420,7 +420,7 @@ function EditorialSpecimens() {
           tone="danger"
           icon={<CircleAlert size={15} strokeWidth={1.85} aria-hidden="true" />}
           title="Couldn't reach ren"
-          detail="ren isn't running on this host."
+          detail="ren isn't running on the primary host."
           meta={<EditorialStatus live>Retrying…</EditorialStatus>}
           actions={
             <Button variant="secondary" size="sm">
@@ -524,7 +524,7 @@ export function StatesSection() {
               <MessagePane
                 title={copy(
                   "No schedules yet",
-                  "No schedules on this host for any project or worktree yet",
+                  "No schedules on the primary host for any project or worktree yet",
                 )}
                 detail="Create one here, or ask a thread to repeat a task, like “look for flaky tests every morning”."
                 icon={<CalendarClock size={18} strokeWidth={1.85} aria-hidden="true" />}

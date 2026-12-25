@@ -116,11 +116,13 @@ describe("HarnessesSettings", () => {
       ]),
     );
     expect(loading.container.textContent).toContain("1 off");
-    expect(loading.container.textContent).toContain("1 harness is installed on this host");
+    expect(loading.container.textContent).toContain("1 harness is installed on the primary host");
     setDetails(new Map());
     setHarnessList(harnesses.map((h) => ({ ...h, enabled: false })));
     expect(loading.container.textContent).toContain("Turn on a harness to start threads");
-    expect(loading.container.textContent).toContain("2 harnesses are installed on this host");
+    expect(loading.container.textContent).toContain(
+      "2 harnesses are installed on the primary host",
+    );
     const refreshBtn = [...loading.container.querySelectorAll("button")].find(
       (b) => b.textContent?.trim() === "Refresh",
     )!;

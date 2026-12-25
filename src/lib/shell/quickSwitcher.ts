@@ -348,14 +348,14 @@ function buildActionItems(input: QuickSwitcherInput): QuickSwitcherActionItem[] 
     ],
     [
       "focusComposer",
-      "Focus message",
+      "Focus composer",
       "focusComposer",
       input.canFocusComposer ?? true,
       ["Message", "Composer", "Reply", "Input"],
     ],
     [
       "focusDetails",
-      "Focus details",
+      "Focus right sidebar",
       null,
       input.hasRightSidebarContent,
       ["Details", "Right sidebar", "Inspector"],

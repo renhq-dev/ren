@@ -147,7 +147,7 @@ const DIALOG_MENU_ITEMS = [
 ] as const;
 
 const TREE_LAYOUT_OPTIONS: readonly { id: DiffLayoutMode; label: string; description: string }[] = [
-  { id: "tree", label: "Tree", description: "Grouped by folder" },
+  { id: "tree", label: "Tree", description: "Grouped by directory" },
   { id: "list", label: "List", description: "Flat file rows" },
 ];
 
@@ -1041,7 +1041,7 @@ function HoverGlideDemo() {
 export function OverlaysSection() {
   const copy = useCopy();
   const { phone } = specimenSettings;
-  const [view, setView] = createSignal<"details" | "changes" | "commits">("changes");
+  const [view, setView] = createSignal<"overview" | "changes" | "commits">("changes");
   const [diff, setDiff] = createSignal<"uncommitted" | "branch">("uncommitted");
   const [repeat, setRepeat] = createSignal<"hourly" | "daily" | "weekdays" | "custom">("daily");
   const [harness, setHarness] = createSignal<string>("claude");
@@ -1079,15 +1079,15 @@ export function OverlaysSection() {
   let popoverTrigger!: HTMLButtonElement;
   let dialogMenuTrigger: HTMLButtonElement | undefined;
 
-  const viewTabs = (): TabItem<"details" | "changes" | "commits">[] => [
-    { id: "details", label: "Details" },
+  const viewTabs = (): TabItem<"overview" | "changes" | "commits">[] => [
+    { id: "overview", label: "Overview" },
     { id: "changes", label: "Changes", dot: true },
     { id: "commits", label: "Commits", count: copy("3 ahead", "128 ahead") },
   ];
 
   const trail = (): Crumb[] =>
     TRAIL.slice(0, depth() - 1).map((label, index) => ({
-      label: index === 1 ? copy(label, "Projects on this host") : label,
+      label: index === 1 ? copy(label, "Projects on the primary host") : label,
       onSelect: () => setDepth(index + 1),
     }));
   const trailTitle = () => {
@@ -1114,7 +1114,7 @@ export function OverlaysSection() {
                 items={viewTabs()}
                 value={view()}
                 onChange={setView}
-                aria-label="Details view"
+                aria-label="Section view"
               />
             </div>
             <div class={styles.rails}>

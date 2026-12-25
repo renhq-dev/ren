@@ -179,8 +179,8 @@ describe("hostRef tuple addressing", () => {
       void routing.getClientForThread(k)?.sendAgentMessage(k, "hello");
       void routed.fetchAgent({ agentId: k });
       routed.agents.ref(k);
-      void routed.listCommands({ threadId: k, harnessId: "codex" });
-      void routed.listCommands({ harnessId: "codex", model: "gpt", cwd: "/" });
+      void routed.listSkills({ threadId: k, harnessId: "codex" });
+      void routed.listSkills({ harnessId: "codex", model: "gpt", cwd: "/" });
       void routed.searchAgentTimeline({ agentId: k, query: "x" });
       void daemon.renameThread(k, "x");
       daemon.setSelectedId(k);
@@ -193,11 +193,11 @@ describe("hostRef tuple addressing", () => {
       void routed.fetchAgent({ agentId: r });
       // @ts-expect-error RawId cannot be passed to routed agents.ref
       routed.agents.ref(r);
-      // @ts-expect-error RawId cannot be passed to routed listCommands
-      void routed.listCommands({ threadId: r, harnessId: "codex" });
+      // @ts-expect-error RawId cannot be passed to routed listSkills
+      void routed.listSkills({ threadId: r, harnessId: "codex" });
       const mixedSkillSource = { harnessId: "codex", model: "gpt", cwd: "/", threadId: r };
-      // @ts-expect-error draft-shaped payload with RawId threadId cannot be passed to routed listCommands
-      void routed.listCommands(mixedSkillSource);
+      // @ts-expect-error draft-shaped payload with RawId threadId cannot be passed to routed listSkills
+      void routed.listSkills(mixedSkillSource);
       // @ts-expect-error RawId cannot be passed to routed searchAgentTimeline
       void routed.searchAgentTimeline({ agentId: r, query: "x" });
       // @ts-expect-error RawId cannot be passed to resumeThread

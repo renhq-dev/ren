@@ -281,7 +281,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       {
         action: "Browse Git changes and commits",
         subtitle:
-          "Arrows move lists; Right expands or opens, Left collapses or moves up a folder, Backspace steps back before Left in mobile trees, Esc steps back",
+          "Arrows move lists; Right expands or opens, Left collapses or moves up a directory, Backspace steps back before Left in mobile trees, Esc steps back",
         keys: [["↑"], ["↓"], "/", ["←"], ["→"], "/", ["Backspace"], "/", ESC],
       },
       {

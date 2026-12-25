@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import type { LocationDiffStore } from "../git/locationDiff";
 import type { DraftDetails } from "../locations/newThreadSidebar";
-import { createStageDetails } from "./stageDetails";
+import { createRightSidebarState } from "./stageDetails";
 import { createStageSwitch, STAGE_SETTLE_MS } from "../timeline/stageSwitch";
 import type { ThreadActivityStore, ThreadRelations } from "./threadActivity";
 
@@ -61,9 +61,9 @@ function scene() {
       sentThreadId: () => null,
       hasBooted: () => true,
       reachable: () => true,
-      settled: () => stageDetails.settled(),
+      settled: () => rightSidebarState.settled(),
     });
-    const stageDetails = createStageDetails({
+    const rightSidebarState = createRightSidebarState({
       stage,
       thread: target,
       shown,
@@ -100,14 +100,14 @@ function scene() {
         setBgKnown(opts.known ?? true);
         setHost(opts.host ?? null);
       });
-    const { details } = stageDetails;
+    const { rightSidebar } = rightSidebarState;
     const shownIds = () => [
       stage.presented().threadId,
-      details.draft()?.projectLabel,
-      details.draftTarget()?.model,
-      details.activity.bgItems()[0]?.id,
-      details.activity.subagentHostLabel("x"),
-      details.host(),
+      rightSidebar.draft()?.projectLabel,
+      rightSidebar.draftTarget()?.model,
+      rightSidebar.activity.bgItems()[0]?.id,
+      rightSidebar.activity.subagentHostLabel("x"),
+      rightSidebar.host(),
     ];
     const land = () => {
       const id = selectedId();
@@ -115,7 +115,7 @@ function scene() {
     };
     return {
       stage,
-      stageDetails,
+      rightSidebarState,
       go,
       land,
       shownIds,
@@ -128,8 +128,8 @@ function scene() {
   });
 }
 
-describe("createStageDetails", () => {
-  it("prefetches the next thread's details and keeps every shown value, host included, on the previous one", () => {
+describe("createRightSidebarState", () => {
+  it("prefetches the next thread's right sidebar state and keeps every shown value, host included, on the previous one", () => {
     const s = scene();
     expect(s.loadApplied.mock.lastCall).toEqual(["a"]);
     s.go("b", { known: false });
@@ -137,7 +137,7 @@ describe("createStageDetails", () => {
     s.land();
     expect(s.shownIds()).toEqual(["a", "draft-a", "model-a", "loop-a", "host-a", null]);
     s.setBgKnown(true);
-    expect([s.stageDetails.settled(), s.stage.presented().threadId]).toEqual([false, "a"]);
+    expect([s.rightSidebarState.settled(), s.stage.presented().threadId]).toEqual([false, "a"]);
     s.setApplied({ a: null, b: null });
     expect(s.shownIds()).toEqual(["b", "draft-b", "model-b", "loop-b", "host-b", null]);
 
@@ -170,7 +170,7 @@ describe("createStageDetails", () => {
     s.setShown(false);
     s.loadApplied.mockClear();
     s.go("b", { known: false });
-    expect(s.stageDetails.settled()).toBe(true);
+    expect(s.rightSidebarState.settled()).toBe(true);
     s.land();
     expect(s.stage.presented().threadId).toBe("b");
     expect(s.loadApplied).not.toHaveBeenCalled();

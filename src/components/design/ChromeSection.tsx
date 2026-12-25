@@ -973,7 +973,7 @@ function RightSidebarSpecimen() {
           value={mode()}
           onChange={setMode}
           variant="rail"
-          aria-label="Details state"
+          aria-label="Right sidebar state"
         />
       </div>
       <div class={styles.shell}>
@@ -1335,7 +1335,7 @@ export function ChromeSection() {
       <Specimen
         title="Stage bar"
         source="App.tsx resolveTopBar ThreadTitleMenu TerminalsButton"
-        note="The full-height four-corner stage on the deeper frame, its 28px corners concentric with the 38px bar buttons 8px inside its edge. With the panes closed, the quiet floating bar holds the sidebar toggle in its own glass circle, Search and New thread in one shared glass capsule separated by spacing alone, the real frosted title menu with its ThreadActions centered between equal side tracks, and Terminals in its own glass circle before the Details circle on the right, while a phone groups its 44px buttons into two capsules around the title (Sidebar and New thread left, Terminals and Details right). Stage-level Back integrates as a leading ‹ segment inside the unified ThreadTitleMenu capsule with a 3px concentric inset and a 6px left hover/active/focus bleed on the title segment so the text keeps 12px visual clearance without widening the resting gap or overlapping hit targets: subagents hide ‹ while Subagent tree is docked in the right sidebar and show the split pill when undocked or on phone, while link/Peek returns keep ‹ visible even with panes open. With both panes open on a top-level thread the stage carries no bar at all, and the Details header mirrors the sidebar's around the stage. Pin, Mark as unread, and Move to update this page only."
+        note="The full-height four-corner stage on the deeper frame, its 28px corners concentric with the 38px bar buttons 8px inside its edge. With the panes closed, the quiet floating bar holds the sidebar toggle in its own glass circle, Search and New thread in one shared glass capsule separated by spacing alone, the real frosted title menu with its ThreadActions centered between equal side tracks, and Terminals in its own glass circle before the right sidebar circle on the right, while a phone groups its 44px buttons into two capsules around the title (Sidebar and New thread left, Terminals and Right sidebar right). Stage-level Back integrates as a leading ‹ segment inside the unified ThreadTitleMenu capsule with a 3px concentric inset and a 6px left hover/active/focus bleed on the title segment so the text keeps 12px visual clearance without widening the resting gap or overlapping hit targets: subagents hide ‹ while Subagent tree is docked in the right sidebar and show the split pill when undocked or on phone, while link/Peek returns keep ‹ visible even with panes open. With both panes open on a top-level thread the stage carries no bar at all, and the right sidebar header mirrors the left sidebar's around the stage. Pin, Mark as unread, and Move to update this page only."
         wide
       >
         <ThreadHeaderSpecimen />
@@ -1348,9 +1348,9 @@ export function ChromeSection() {
         <LeftSidebarFooterSpecimen />
       </Specimen>
       <Specimen
-        title="Details"
+        title="Right sidebar"
         source="RightSidebarPanel.tsx RightSidebar.tsx"
-        note="The docked panel beside the stage edge, with no tabs: Terminals at the header's inner edge and the Details toggle at its outer edge, then one scroll of Location, Git, Subagents, Background, and Same worktree. A completed harness subagent shows no status text, and Background shows no count. A remote project renders as a full clickable row ending in a softly visible ExternalLink (0.55 lifting to 1 on hover), while quiet navigation rows (Changes, Commits, Instructions, Subagents, Same worktree, Recent) carry no trailing arrow so metadata sits flush on the right ink rail at rest and on hover. Info rows with utility buttons (worktree/path, local Project, Branch) never trigger hoverGlide or a whole-row hover pill: values stay drag-selectable and unmasked while quiet in-flow utility buttons sit permanently on the right ink rail across desktop and touch, stepping up on row hover, focus-within, and high contrast. Git holds three rows: the branch with a persistent focusable behind count (owning its own tooltip and warn tone when auto-update is blocked) beside Copy branch, then Changes and Commits rows that open the Git dialog's two tabs. When a draft has no chosen location yet, the docked pane shows one line that says to choose one."
+        note="The docked panel beside the stage edge, with no tabs: Terminals at the header's inner edge and the right sidebar toggle at its outer edge, then one scroll of Location, Git, Subagents, Background, and Same worktree. A completed harness subagent shows no status text, and Background shows no count. A remote project renders as a full clickable row ending in a softly visible ExternalLink (0.55 lifting to 1 on hover), while quiet navigation rows (Changes, Commits, Instructions, Subagents, Same worktree, Recent) carry no trailing arrow so metadata sits flush on the right ink rail at rest and on hover. Info rows with utility buttons (worktree/path, local Project, Branch) never trigger hoverGlide or a whole-row hover pill: values stay drag-selectable and unmasked while quiet in-flow utility buttons sit permanently on the right ink rail across desktop and touch, stepping up on row hover, focus-within, and high contrast. Git holds three rows: the branch with a persistent focusable behind count (owning its own tooltip and warn tone when auto-update is blocked) beside Copy branch, then Changes and Commits rows that open the Git dialog's two tabs. When a draft has no chosen location yet, the docked pane shows one line that says to choose one."
         wide
       >
         <WidthFrame>

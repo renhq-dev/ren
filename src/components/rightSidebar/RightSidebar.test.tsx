@@ -14,7 +14,7 @@ import {
 import type { ThreadLocationInfo } from "../../lib/locations/location";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { DraftDetails, DraftWorktreeBase } from "../../lib/locations/newThreadSidebar";
-import type { StageDetails } from "../../lib/threads/stageDetails";
+import type { RightSidebarState } from "../../lib/threads/stageDetails";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { isDisabled } from "../../lib/interaction/disabled";
 import { ACTIVITY_ROW_SELECTOR } from "./ActivityRows";
@@ -538,7 +538,7 @@ describe("RightSidebar", () => {
       projectLabel: "ren",
       worktreeBase: { label: "Pull request", value: "#42" },
     };
-    const details: StageDetails = {
+    const rightSidebar: RightSidebarState = {
       host: () => null,
       remote: () => false,
       draft: () => (currentThread() ? null : draft),
@@ -559,7 +559,7 @@ describe("RightSidebar", () => {
         <RightSidebarContent
           class=""
           thread={currentThread()}
-          details={details}
+          rightSidebar={rightSidebar}
           held={false}
           newThreadOpen={newThreadOpen()}
           sameWorktreeThreads={[]}

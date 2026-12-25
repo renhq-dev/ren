@@ -142,6 +142,10 @@ describe("quickSwitcher", () => {
       action: "checkForUpdates",
       title: "Check for updates",
     });
+    expect(find(items, "action:focusComposer")).toMatchObject({ title: "Focus composer" });
+    expect(find(items, "action:focusDetails")).toMatchObject({ title: "Focus right sidebar" });
+    expect(titles(items, "details")).toContain("Focus right sidebar");
+    expect(titles(items, "inspector")).toContain("Focus right sidebar");
     expect(titles(items, "unread")[0]).toContain("finished or needs input");
     expect(titles(items, "~/repo")).toContain("ren");
     expect(items.filter(defersQuickSwitcherClose).map((i) => i.key)).toEqual([

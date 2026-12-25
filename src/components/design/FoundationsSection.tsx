@@ -518,7 +518,7 @@ export function FoundationsSection() {
       <Specimen
         title="Gestalt proximity"
         source="--gap-list --gap-inline --gap-row --gap-section --space-8"
-        note="Proximity binds a group, whitespace separates groups, and a hairline marks only a chrome seam. Sidebar and Details rows are 32px from 768px up, 2px apart, and 44px on a phone."
+        note="Proximity binds a group, whitespace separates groups, and a hairline marks only a chrome seam. Left and right sidebar rows are 32px from 768px up, 2px apart, and 44px on a phone."
         wide
       >
         <div class={styles.proximityGrid}>

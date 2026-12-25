@@ -533,7 +533,7 @@ export function InputsSection() {
             name="design-engine"
             checked={engine() === "host"}
             label={VOICE_ENGINE_LABELS.host}
-            description="Transcribes locally on this host after you finish speaking"
+            description="Transcribes locally on the primary host after you finish speaking"
             onChange={() => setEngine("host")}
           />
           <ChoiceRow
@@ -621,7 +621,7 @@ export function InputsSection() {
                   <Mic size={18} strokeWidth={2} class={list.icon} />
                   <span class={list.body}>
                     <span class={list.title}>Voice dictation</span>
-                    <span class={list.subtitle}>Off on this host</span>
+                    <span class={list.subtitle}>Off on the primary host</span>
                   </span>
                 </div>
               </div>
@@ -801,7 +801,7 @@ export function InputsSection() {
                   <HarnessIcon brand="cursor" label="Cursor" size={18} class={list.icon} />
                   <span class={list.body}>
                     <span class={list.title}>Cursor</span>
-                    <span class={list.subtitle}>Unavailable on this host</span>
+                    <span class={list.subtitle}>Unavailable</span>
                   </span>
                 </div>
               </div>

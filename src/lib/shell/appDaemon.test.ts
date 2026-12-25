@@ -659,9 +659,9 @@ describe("createDaemonStore", () => {
       commands: [{ name: "plan", description: "", argumentHint: "" }],
       error: null,
     });
-    await client.listCommands({ threadId: "a1", harnessId: "claude" });
+    await client.listSkills({ threadId: "a1", harnessId: "claude" });
     expect(mockState.listCommands).toHaveBeenLastCalledWith({ agentId: "a1" });
-    await client.listCommands({ harnessId: "codex", model: "astra", cwd: "/ren" });
+    await client.listSkills({ harnessId: "codex", model: "astra", cwd: "/ren" });
     expect(mockState.listCommands).toHaveBeenLastCalledWith({
       draftConfig: { provider: "codex", model: "astra", cwd: "/ren" },
     });

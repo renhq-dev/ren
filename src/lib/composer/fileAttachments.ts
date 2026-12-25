@@ -179,7 +179,7 @@ export async function attachFiles(
       } catch (err) {
         update((draft) =>
           settleUpload(draft, upload.id, {
-            error: `${upload.fileName} failed to upload: ${failureReason(err)}`,
+            error: `Couldn't upload ${upload.fileName}: ${failureReason(err)}`,
           }),
         );
       }
@@ -236,7 +236,7 @@ export async function attachImages(
       } catch (err) {
         update((draft) =>
           settleImage(draft, image.id, {
-            error: `${image.name} failed to upload: ${failureReason(err)}`,
+            error: `Couldn't upload ${image.name}: ${failureReason(err)}`,
           }),
         );
       }

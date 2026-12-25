@@ -41,7 +41,7 @@ export const ARCTIC_INK_TERMINAL_COLORS = {
   cursor: "#6ca3e8",
 };
 
-export const AMOLED_TERMINAL_COLORS = {
+export const BLACK_TERMINAL_COLORS = {
   background: "#090b0e",
   foreground: "#e6eaf2",
   cursor: "#6ca3e8",
@@ -49,7 +49,7 @@ export const AMOLED_TERMINAL_COLORS = {
 
 export function activeTerminalColors() {
   return typeof document !== "undefined" && document.documentElement.dataset.surface === "amoled"
-    ? AMOLED_TERMINAL_COLORS
+    ? BLACK_TERMINAL_COLORS
     : ARCTIC_INK_TERMINAL_COLORS;
 }
 

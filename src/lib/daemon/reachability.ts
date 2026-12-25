@@ -68,8 +68,8 @@ export function createServerMode(
   return mode;
 }
 
-const DAEMON_HINT = "Start ren on this host and try again.";
-const START_HINT = "Check that ren is running on this host, then retry.";
+const DAEMON_HINT = "Start ren on the primary host and try again.";
+const START_HINT = "Check that ren is running on the primary host, then retry.";
 
 export interface UnreachableCopy {
   title: string;

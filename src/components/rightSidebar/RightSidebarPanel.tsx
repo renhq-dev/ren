@@ -2,7 +2,7 @@ import { createMemo, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { DRAFT_DETAILS_EMPTY } from "../../lib/locations/newThreadSidebar";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
-import type { StageDetails } from "../../lib/threads/stageDetails";
+import type { RightSidebarState } from "../../lib/threads/stageDetails";
 import type { GitTab } from "../../lib/git/locationDiff";
 import { chromeDragRegion } from "../../lib/platform/platform";
 import { InlineEmpty } from "../ui/States";
@@ -11,7 +11,7 @@ import styles from "./RightSidebarPanel.module.css";
 
 export interface RightSidebarContentProps {
   thread: RenAgent | null;
-  details: StageDetails;
+  rightSidebar: RightSidebarState;
   held: boolean;
   newThreadOpen?: boolean;
   sameWorktreeThreads: readonly SidebarNode[];
@@ -31,13 +31,13 @@ export interface RightSidebarContentProps {
 }
 
 export function RightSidebarContent(props: RightSidebarContentProps) {
-  const details = untrack(() => props.details);
-  const hasContent = createMemo(() => Boolean(props.thread || details.draft()));
+  const rightSidebar = untrack(() => props.rightSidebar);
+  const hasContent = createMemo(() => Boolean(props.thread || rightSidebar.draft()));
   const showEmpty = createMemo(() => props.showEmpty ?? true);
   const worktreeBase = createMemo(() =>
-    props.thread ? null : (details.draft()?.worktreeBase ?? null),
+    props.thread ? null : (rightSidebar.draft()?.worktreeBase ?? null),
   );
-  const draftTarget = createMemo(() => (props.thread ? null : details.draftTarget()));
+  const draftTarget = createMemo(() => (props.thread ? null : rightSidebar.draftTarget()));
   const onOpenGit = createMemo(() => props.onOpenGit);
   const onOpenFiles = createMemo(() => props.onOpenFiles);
 
@@ -53,10 +53,10 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
       <RightSidebar
         class={props.class}
         thread={props.thread}
-        host={details.host()}
-        remote={details.remote()}
-        view={details.view}
-        activity={details.activity}
+        host={rightSidebar.host()}
+        remote={rightSidebar.remote()}
+        view={rightSidebar.view}
+        activity={rightSidebar.activity}
         held={props.held}
         sameWorktreeThreads={props.sameWorktreeThreads}
         worktreeBase={worktreeBase()}
@@ -75,7 +75,7 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
 interface RightSidebarPanelProps {
   ref?: (el: HTMLElement) => void;
   thread: RenAgent | null;
-  details: StageDetails;
+  rightSidebar: RightSidebarState;
   held: boolean;
   newThreadOpen: boolean;
   sameWorktreeThreads: readonly SidebarNode[];
@@ -99,7 +99,7 @@ export function RightSidebarPanel(props: RightSidebarPanelProps) {
       ref={props.ref}
       class={styles.panel}
       data-glide={props.glide}
-      aria-label="Details"
+      aria-label="Right sidebar"
       onClick={(e) => props.onClick(e)}
     >
       <div
@@ -109,7 +109,7 @@ export function RightSidebarPanel(props: RightSidebarPanelProps) {
       <RightSidebarContent
         class={styles.scroll}
         thread={props.thread}
-        details={props.details}
+        rightSidebar={props.rightSidebar}
         held={props.held}
         newThreadOpen={props.newThreadOpen}
         sameWorktreeThreads={props.sameWorktreeThreads}

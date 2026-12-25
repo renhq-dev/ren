@@ -604,7 +604,10 @@ export function ButtonsSection() {
           toggleLabel={(open) => `${open ? "Hide" : "Show"} card details`}
           head={
             <span class={styles.cardTitle}>
-              {copy("Lint sweep finished", "Lint sweep across every package on this host finished")}
+              {copy(
+                "Lint sweep finished",
+                "Lint sweep across every package on the primary host finished",
+              )}
             </span>
           }
           preview="No issues in 214 files"
@@ -619,7 +622,10 @@ export function ButtonsSection() {
               class={styles.collapseTrigger}
               onToggle={() => setOpen((v) => !v)}
             >
-              {copy("Earlier models (3)", "Earlier models from every harness on this host (1,284)")}
+              {copy(
+                "Earlier models (3)",
+                "Earlier models from every harness on the primary host (1,284)",
+              )}
             </CollapseToggle>
             <Disclosure open={open()}>
               <div class={styles.collapsed}>
@@ -744,7 +750,7 @@ export function ButtonsSection() {
             >
               <span class={list.body}>
                 <span class={list.title}>Remote access</span>
-                <span class={list.subtitle}>Reach this host over Tailscale</span>
+                <span class={list.subtitle}>Reach the primary host over Tailscale</span>
               </span>
             </SplitRow>
           </div>

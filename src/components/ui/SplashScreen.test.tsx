@@ -182,7 +182,7 @@ describe("SplashScreen", () => {
     );
     const text = splash()?.textContent ?? "";
     expect(text).toContain("Couldn't reach ren at 127.0.0.1:6768");
-    expect(text).toContain("Check that ren is running on this host, then retry.");
+    expect(text).toContain("Check that ren is running on the primary host, then retry.");
     expect(text).not.toContain("pnpm run up");
     expect(splash()?.querySelector("code")?.textContent).toBe("ren restart");
     expect(splash()?.querySelector('button[aria-label="Copy ren restart"]')).not.toBeNull();

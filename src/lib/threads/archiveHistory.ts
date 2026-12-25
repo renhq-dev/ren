@@ -92,7 +92,7 @@ function toSearchText(...values: (string | null | undefined)[]): string {
 }
 
 function describeUnavailable(thread: RenAgent, harness: string): string | null {
-  if (thread.providerUnavailable) return `${harness} isn't available on this host`;
+  if (thread.providerUnavailable) return `${harness} isn't available`;
   if (!thread.persistence) return "Nothing to resume, no session was saved";
   return null;
 }

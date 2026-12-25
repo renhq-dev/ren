@@ -131,7 +131,7 @@ const mount = (
           } as unknown as ShellLayout
         }
         thread={null}
-        details={{
+        rightSidebar={{
           host: () => null,
           remote: () => remote,
           draft: () => draft,
@@ -208,7 +208,7 @@ describe("RightSidebarButton", () => {
         <RightSidebarButton
           layout={layoutStub}
           thread={null}
-          details={{
+          rightSidebar={{
             host: () => null,
             remote: () => false,
             draft: () => draft,
@@ -267,7 +267,7 @@ describe("RightSidebarButton", () => {
             } as unknown as ShellLayout
           }
           thread={activeThread}
-          details={{
+          rightSidebar={{
             host: () => null,
             remote: () => false,
             draft: () => null,

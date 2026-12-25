@@ -4,7 +4,7 @@ import PanelRight from "lucide-solid/icons/panel-right";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
-import type { StageDetails } from "../../lib/threads/stageDetails";
+import type { RightSidebarState } from "../../lib/threads/stageDetails";
 import type { GitTab } from "../../lib/git/locationDiff";
 import rows from "../ui/MenuRows.module.css";
 import { IconBadge } from "../ui/IconBadge";
@@ -17,7 +17,7 @@ import styles from "./RightSidebarButton.module.css";
 interface RightSidebarButtonProps {
   layout: ShellLayout;
   thread: RenAgent | null;
-  details: StageDetails;
+  rightSidebar: RightSidebarState;
   held: boolean;
   newThreadOpen?: boolean;
   sameWorktreeThreads: readonly SidebarNode[];
@@ -42,7 +42,7 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
   const open = () => props.layout.barPopover() === "rightSidebar";
   const expanded = () => (props.onToggle ? Boolean(props.docked) : open());
   const subagentTree = createMemo(() =>
-    props.thread ? (props.details.activity.subagentTree?.() ?? null) : null,
+    props.thread ? (props.rightSidebar.activity.subagentTree?.() ?? null) : null,
   );
   const subagentBadgeKind = createMemo<"needs_input" | "working" | null>(() => {
     if (expanded()) return null;
@@ -108,7 +108,7 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
       <RightSidebarContent
         class={`${rows.scroll} ${styles.content}`}
         thread={props.thread}
-        details={props.details}
+        rightSidebar={props.rightSidebar}
         held={props.held}
         newThreadOpen={props.newThreadOpen}
         sameWorktreeThreads={props.sameWorktreeThreads}

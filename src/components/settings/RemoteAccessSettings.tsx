@@ -45,7 +45,8 @@ const DEVICE_STEPS = [
 const TAILSCALE_STEPS = [
   {
     title: "Private connection",
-    detail: "Your devices reach this host over your own Tailscale network, not the open internet.",
+    detail:
+      "Your devices reach the primary host over your own Tailscale network, not the open internet.",
   },
   {
     title: "Automatic HTTPS",
@@ -79,17 +80,17 @@ function describeAccess(status: RemoteAccessStatus): AccessCopy {
       return {
         title: "Tailscale isn't installed",
         detail:
-          "ren uses Tailscale to reach this host from your other devices. Install it here first.",
+          "ren uses Tailscale to reach the primary host from your other devices. Install it here first.",
       };
     case "stopped":
       return status.signedOut
         ? {
             title: "Tailscale is signed out",
-            detail: "Sign in to Tailscale on this host, then check again.",
+            detail: "Sign in to Tailscale on the primary host, then check again.",
           }
         : {
             title: "Tailscale isn't connected",
-            detail: "Open Tailscale on this host and connect, then check again.",
+            detail: "Open Tailscale on the primary host and connect, then check again.",
           };
     case "no_https":
       return {
@@ -240,7 +241,7 @@ function conflictSteps(status: RemoteAccessStatus) {
     {
       detail:
         status.exposure === "public"
-          ? `Turn off Tailscale Funnel for port ${status.servePort} on this host.`
+          ? `Turn off Tailscale Funnel for port ${status.servePort} on the primary host.`
           : `Remove what Tailscale serves on port ${status.servePort}.`,
     },
     { detail: "Come back here and check again." },
@@ -272,10 +273,10 @@ function AccessAside(props: { status: RemoteAccessStatus }) {
         <EditorialSteps
           title="Make ren private again"
           steps={[
-            { detail: "Turn off remote access here, or run the command on this host." },
+            { detail: "Turn off remote access here, or run the command on the primary host." },
             {
               detail:
-                "If ren is still public after that, turn off Tailscale Funnel on this host too.",
+                "If ren is still public after that, turn off Tailscale Funnel on the primary host too.",
             },
           ]}
         />

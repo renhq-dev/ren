@@ -415,7 +415,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                   when={props.connected || props.data.loaded}
                   fallback={
                     <InlineEmpty class={parts.pending}>
-                      Reconnect to this host to manage remote hosts
+                      Reconnect to the primary host to manage remote hosts
                     </InlineEmpty>
                   }
                 >
@@ -426,7 +426,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                     <Show
                       when={props.data.hosts.length > 0}
                       fallback={
-                        <InlineEmpty class={parts.pending}>No other hosts connected</InlineEmpty>
+                        <InlineEmpty class={parts.pending}>No remote hosts yet</InlineEmpty>
                       }
                     >
                       <div class={list.groupCard} ref={glideSplitRows}>

@@ -187,7 +187,7 @@ export function ClaudeKeySpecimen() {
     <Specimen
       title="Claude API key"
       source="ApiKeySection.tsx"
-      note="Default Claude Code account's harness detail on this host: applies only to threads on the default Claude Code account, never alternate accounts."
+      note="Default Claude Code account's harness detail on the primary host: applies only to threads on the default Claude Code account, never alternate accounts."
       wide
     >
       <WidthFrame>

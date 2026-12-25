@@ -5,7 +5,7 @@ import { buildNewThreadCatalog } from "../locations/locationCatalog";
 import { hostHomeDir } from "../daemon/client";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import {
-  AMOLED_TERMINAL_COLORS,
+  BLACK_TERMINAL_COLORS,
   ARCTIC_INK_TERMINAL_COLORS,
   type TerminalInfo,
 } from "./terminalProtocol";
@@ -478,7 +478,7 @@ describe("createTerminalsStore", () => {
     });
     await store.create(home);
     expect(api.createTerminal).toHaveBeenLastCalledWith("/home/me", undefined, undefined, {
-      defaultColors: AMOLED_TERMINAL_COLORS,
+      defaultColors: BLACK_TERMINAL_COLORS,
     });
   });
 

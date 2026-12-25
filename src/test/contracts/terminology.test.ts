@@ -20,7 +20,24 @@ const BANNED: readonly [term: RegExp, use: string][] = [
   [/\b(work|personal)\s+accounts?\b/i, "Default account or Alternate account"],
   [/\bpersonal\s+claude\b/i, "default Claude Code account"],
   [/\bextended\s+accounts?\b/i, "Alternate account"],
-  [/\b(toggle|open|close|resize)\s+details\b/i, "Toggle/Open/Close/Resize right sidebar"],
+  [/\bextra\s+accounts?\b/i, "Alternate account"],
+  [
+    /\b(toggle|open|close|resize|focus)\s+details\b/i,
+    "Toggle/Open/Close/Resize/Focus right sidebar",
+  ],
+  [/^details$/i, "Right sidebar (or a specific noun)"],
+  [/\bfocus\s+message\b/i, "Focus composer"],
+  [/\bgrouped\s+by\s+folder\b/i, "Grouped by directory"],
+  [
+    /\b(apply|applying)\s+updated\s+settings\b/i,
+    "Send with new settings, Updating settings…, or New settings on next message",
+  ],
+  [/\bfailed\s+to\b/i, "Couldn't"],
+  [/\bthis\s+host\b/i, "Primary host, the selected host's label, or drop the qualifier"],
+  [/\bother\s+hosts\b/i, "Remote hosts"],
+  [/\b(AMOLED|Amoled)\b/, "Black"],
+  [/\bcommand\s+palette\b/i, "Quick switcher"],
+  [/\bghost\s+text\b/i, "Suggested reply"],
   [
     /\b(toggle|open|close|resize)\s+sidebar\b/i,
     "Toggle/Open/Close/Resize left sidebar or right sidebar",
@@ -41,6 +58,11 @@ const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
     file: "src/lib/shell/quickSwitcher.ts",
     text: "Cron",
     reason: "Quick switcher keyword that finds Schedules, and is never shown",
+  },
+  {
+    file: "src/lib/shell/quickSwitcher.ts",
+    text: "Details",
+    reason: "Quick switcher keyword that finds Right sidebar, and is never shown",
   },
   {
     file: "src/lib/interaction/overlay.ts",

@@ -97,7 +97,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
     }
     return provider;
   };
-  const place = () => props.hostLabel ?? "this host";
+  const place = () => props.hostLabel ?? "the primary host";
   const check = createAction(() => props.store.refresh());
   let rootEl: HTMLDivElement | undefined;
   let turnedOn = false;

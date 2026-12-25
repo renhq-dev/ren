@@ -559,7 +559,7 @@ export function Timeline(props: TimelineProps) {
             bottomInset={props.bottomInset}
             icon={<WifiOff size={18} strokeWidth={1.85} aria-hidden="true" />}
             title={offline()}
-            detail="Messages will resume automatically when this host reconnects."
+            detail="Messages will resume automatically when the host reconnects."
           />
         )}
       </Show>

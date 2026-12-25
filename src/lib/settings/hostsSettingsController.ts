@@ -82,7 +82,7 @@ export function createAddHostController(options: AddHostControllerOptions) {
       options.onDone(added.registrationId);
     } catch (err) {
       failed = true;
-      setError(errorText(err, { fallback: "Couldn't add this host." }));
+      setError(errorText(err, { fallback: "Couldn't add the host." }));
     } finally {
       setSubmitting(false);
     }
@@ -178,7 +178,7 @@ export function createEditHostController(options: EditHostControllerOptions) {
         await options.onRemoveHost(options.host().registrationId);
         options.onDone(true);
       } catch (err) {
-        setError(errorText(err, { fallback: "Couldn't remove this host." }));
+        setError(errorText(err, { fallback: "Couldn't remove the host." }));
       } finally {
         setPending(null);
       }
@@ -230,7 +230,7 @@ export function createEditHostController(options: EditHostControllerOptions) {
       options.onDone();
     } catch (err) {
       failed = true;
-      setError(errorText(err, { fallback: "Couldn't update this host." }));
+      setError(errorText(err, { fallback: "Couldn't update the host." }));
     } finally {
       setPending(null);
     }
@@ -366,7 +366,7 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     try {
       await options.data().onUpdateHost(host.registrationId, { enabled });
     } catch (err) {
-      const message = errorText(err, { fallback: "Couldn't update this host." });
+      const message = errorText(err, { fallback: "Couldn't update the host." });
       if (listHidden()) {
         reportActionFailure(`Couldn't update “${hostDisplayLabel(host)}”. ${message}`);
       } else {

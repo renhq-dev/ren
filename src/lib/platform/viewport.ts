@@ -239,7 +239,7 @@ export function isTouchKeyboardOpen(): boolean {
 const PHONE_THEME_COLOR = "#151a20";
 const PHONE_SHEET_THEME_COLOR = "#0b0d10";
 const WIDE_THEME_COLOR = "#0d1116";
-const AMOLED_THEME_COLOR = "#000000";
+const BLACK_THEME_COLOR = "#000000";
 
 function parseHexRgb(hex: string): [number, number, number] {
   const value = Number.parseInt(hex.slice(1), 16);
@@ -273,7 +273,7 @@ export function resolveThemeColor(
   scrimProgress = 0,
   surface: Surface = "slate",
 ): string {
-  if (surface === "amoled") return AMOLED_THEME_COLOR;
+  if (surface === "amoled") return BLACK_THEME_COLOR;
   return isPhone ? blendPhoneThemeColor(scrimProgress) : WIDE_THEME_COLOR;
 }
 

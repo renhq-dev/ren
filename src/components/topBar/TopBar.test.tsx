@@ -99,7 +99,7 @@ function mount(scene: {
       setBarPopoverOpen: calls.setBarPopoverOpen,
     },
     navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
-    details: {
+    rightSidebar: {
       host: () => null,
       remote: () => false,
       draft,
@@ -316,7 +316,7 @@ describe("TopBar & TopChrome", () => {
               setBarPopoverOpen: calls.setBarPopoverOpen,
             },
             navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
-            details: {
+            rightSidebar: {
               host: () => null,
               remote: () => false,
               draft: () => null,
@@ -391,7 +391,7 @@ describe("TopBar & TopChrome", () => {
               setBarPopoverOpen: calls.setBarPopoverOpen,
             },
             navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
-            details: {
+            rightSidebar: {
               host: () => null,
               remote: () => false,
               draft: () => null,
@@ -459,7 +459,7 @@ describe("TopBar & TopChrome", () => {
               setBarPopoverOpen: calls.setBarPopoverOpen,
             },
             navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
-            details: {
+            rightSidebar: {
               host: () => null,
               remote: () => false,
               draft: () => null,

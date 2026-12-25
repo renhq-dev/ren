@@ -108,10 +108,10 @@ export function describeVersionDrift(
 }
 
 const HOST_ERROR_MESSAGES: Partial<Record<string, string>> = {
-  server_id_mismatch: "Host identity changed. Verify this host and replace its connection.",
+  server_id_mismatch: "Host identity changed. Verify the host and replace its connection.",
   self_host: "This connection reaches the primary host. Remove it or replace the connection.",
-  duplicate_host: "Another entry already connects to this host. Remove the duplicate.",
-  unsupported_capability: "Update ren on this host to connect it. Retrying automatically.",
+  duplicate_host: "Another entry already connects to the same host. Remove the duplicate.",
+  unsupported_capability: "Update ren on the remote host to connect it. Retrying automatically.",
 };
 
 export function describeHostError(error: HostSummary["error"] | null | undefined): string | null {

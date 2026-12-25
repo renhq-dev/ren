@@ -34,7 +34,7 @@ const asHost = (row: AddHarnessRow): HostRow | null => (row.kind === "host" ? ro
 
 const PLACEMENT_TEXT: Record<HostAddHarness["placement"], string> = {
   not_installed: "Not installed",
-  unavailable: "Unavailable on this host",
+  unavailable: "Unavailable",
 };
 
 interface AddHarnessListProps {

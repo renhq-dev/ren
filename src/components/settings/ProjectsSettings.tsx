@@ -420,7 +420,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
             >
               <div class={list.list}>
                 <p class={parts.lead}>
-                  Repositories and directories on this host. Set a default harness, base branch, or
+                  Registered repositories and directories. Set a default harness, base branch, or
                   worktree setup command per project.
                 </p>
                 <div ref={glideSettingsRows} class={list.groupCard}>

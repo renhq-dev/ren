@@ -9,7 +9,7 @@ import { focusOpenedThread } from "../../lib/threads/mainFocus";
 import { resolveStageBackTarget, type ReturnTarget } from "../../lib/threads/returnTarget";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { SidebarNode, SidebarState } from "../../lib/sidebar/sidebar";
-import type { StageDetails } from "../../lib/threads/stageDetails";
+import type { RightSidebarState } from "../../lib/threads/stageDetails";
 import type { GitTab } from "../../lib/git/locationDiff";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
@@ -23,7 +23,7 @@ interface TopBarProps {
   bar: TopBarSlots | null;
   layout: ShellLayout;
   navigation: ThreadNavigation;
-  details: StageDetails;
+  rightSidebar: RightSidebarState;
   held: boolean;
   afterSwitch: (run: () => void) => void;
   onOpenSubagent: (
@@ -58,10 +58,10 @@ interface TopBarProps {
 
 export function TopBar(props: TopBarProps) {
   const chromeDrag = chromeDragRegion(document.documentElement.dataset.shell);
-  const { layout, navigation, details } = untrack(() => ({
+  const { layout, navigation, rightSidebar } = untrack(() => ({
     layout: props.layout,
     navigation: props.navigation,
-    details: props.details,
+    rightSidebar: props.rightSidebar,
   }));
   const showRightSidebarControl = createMemo(() => props.hasRightSidebarContent);
   const draftDot = createMemo(() => !props.newThreadOpen && Boolean(props.hasDraft));
@@ -176,7 +176,7 @@ export function TopBar(props: TopBarProps) {
                   <Show when={props.hasRightSidebarContent}>
                     <RightSidebarButton
                       layout={layout}
-                      details={details}
+                      rightSidebar={rightSidebar}
                       held={props.held}
                       newThreadOpen={props.newThreadOpen}
                       onOpenSubagent={props.onOpenSubagent}

@@ -89,7 +89,7 @@ export const HARNESS_KEY_SPECS: Record<ApiKeyHarness, HarnessKeySpec> = {
     harnessId: CLAUDE_HARNESS_ID,
     name: "Claude",
     ineligibleMessage:
-      "Only threads on this host's default Claude Code account can continue on the API key.",
+      "Only threads on the primary host's default Claude Code account can continue on the API key.",
     spendUrl: CLAUDE_SPEND_URL,
   },
 };

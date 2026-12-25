@@ -37,7 +37,7 @@ import split from "../ui/SplitDialog.module.css";
 import styles from "./GitView.module.css";
 
 const DIFF_LAYOUT_OPTIONS: readonly { id: DiffLayoutMode; label: string; description: string }[] = [
-  { id: "tree", label: "Tree", description: "Grouped by folder" },
+  { id: "tree", label: "Tree", description: "Grouped by directory" },
   { id: "list", label: "List", description: "Flat file rows" },
 ];
 

@@ -52,6 +52,24 @@ export const sidebarAndKeyboardFlowScenario: QaScenario = {
     await waitForHidden(switcher);
     await waitForVisible(main.getByText("Replaced the per-token array copy"));
 
+    const aliasSwitcher = await openQuickSwitcher(page, isMobile);
+    const aliasInput = aliasSwitcher.getByRole("combobox");
+    await waitForVisible(aliasInput);
+    await aliasInput.fill("Details");
+    const aliasResults = aliasSwitcher.getByRole("listbox", { name: "Results" });
+    await waitForVisible(aliasResults.getByRole("option", { name: /Focus right sidebar/ }));
+    await aliasInput.fill("Focus composer");
+    await waitForVisible(aliasResults.getByRole("option", { name: /Focus composer/ }));
+    await page.keyboard.press("Escape");
+    await waitForHidden(aliasSwitcher);
+    if (!isMobile) {
+      const rightAside = page.locator('aside[aria-label="Right sidebar"]');
+      if ((await rightAside.count()) === 0) {
+        await page.getByRole("button", { name: "Open right sidebar" }).click();
+      }
+      await waitForVisible(rightAside);
+    }
+
     const switcherAgain = await openQuickSwitcher(page, isMobile);
     const searchAgain = switcherAgain.getByRole("combobox");
     await waitForVisible(searchAgain);

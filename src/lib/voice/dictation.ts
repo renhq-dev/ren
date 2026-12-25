@@ -31,7 +31,7 @@ export const WAVEFORM_BARS = 72;
 const WAVEFORM_COLUMN_SECONDS = 0.075;
 const SILENT_WAVEFORM: readonly number[] = Array.from({ length: WAVEFORM_BARS }, () => 0);
 export const LIVE_QUOTA_FALLBACK =
-  "Gemini's API key is out of credit, so this take was transcribed on this host. Add credit in Google AI Studio to use Gemini Live again.";
+  "Gemini's API key is out of credit, so this take was transcribed on the primary host. Add credit in Google AI Studio to use Gemini Live again.";
 
 const NO_SPACE_AFTER_RE = /[\s([{<“‘/]$|(?:^|\s)["'`]$/;
 const NO_SPACE_BEFORE_RE = /^(?:[\s,.;:!?…%)\]}>”’]|["'`](?:$|[\s,.;:!?)]))/;

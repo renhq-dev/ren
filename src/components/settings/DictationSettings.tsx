@@ -171,7 +171,7 @@ function DaemonDictation(props: { store: SystemStore; connected: boolean }) {
       <Show when={empty() && !store.loadError()}>
         <Switch>
           <Match when={store.loaded()}>
-            <InlineEmpty class={parts.pending}>Not set up on this host</InlineEmpty>
+            <InlineEmpty class={parts.pending}>Not set up on the primary host</InlineEmpty>
           </Match>
           <Match when={props.connected}>
             <InlineLoading class={parts.pending} label="Loading voice dictation" />
@@ -335,7 +335,7 @@ function GeminiForm(props: GeminiFormProps) {
           <Match when={keyStatus() === "out-of-credit"}>
             <p id={fieldId("key-hint")} class={`${form.hint} ${styles.hint}`} role="status">
               <span class={parts.danger}>
-                This key is out of credit, so dictation falls back to this host
+                This key is out of credit, so dictation falls back to the primary host
               </span>
               <InlineExternalLink href={GEMINI_BILLING_URL}>Add credit</InlineExternalLink>
             </p>
@@ -497,7 +497,7 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
 
   const engineNote = (id: VoiceChoice) => {
     if (id === "host")
-      return "Runs offline on this host after you finish speaking. Private, no API key needed.";
+      return "Runs offline on the primary host after you finish speaking. Private, no API key needed.";
     if (id === "off") return "No microphone in the composer";
     return voice.engineKnown()
       ? "Streams words as you speak and handles code and technical terms much better than local models. Needs a Gemini API key."

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../daemon/daemon";
 import {
   activeTerminalColors,
-  AMOLED_TERMINAL_COLORS,
+  BLACK_TERMINAL_COLORS,
   ARCTIC_INK_TERMINAL_COLORS,
   attachTerminal,
   createTerminalOwnership,
@@ -182,7 +182,7 @@ describe("terminalProtocol", () => {
 
     const dataset: Record<string, string | undefined> = { surface: "amoled" };
     vi.stubGlobal("document", { documentElement: { dataset } });
-    expect(activeTerminalColors()).toEqual(AMOLED_TERMINAL_COLORS);
+    expect(activeTerminalColors()).toEqual(BLACK_TERMINAL_COLORS);
 
     const sent: unknown[] = [];
     const own = createTerminalOwnership((m) => sent.push(m));
@@ -192,7 +192,7 @@ describe("terminalProtocol", () => {
     own.attach({ rows: 24, cols: 80 }, { foreground: true });
     expect(sent.splice(0)).toEqual([
       { type: "resize", rows: 24, cols: 80, intent: "claim" },
-      { type: "palette", defaultColors: AMOLED_TERMINAL_COLORS, intent: "update" },
+      { type: "palette", defaultColors: BLACK_TERMINAL_COLORS, intent: "update" },
     ]);
 
     delete dataset.surface;
@@ -206,13 +206,13 @@ describe("terminalProtocol", () => {
     own.attach({ rows: 24, cols: 80 }, { foreground: true });
     expect(sent.splice(0)).toEqual([
       { type: "resize", rows: 24, cols: 80, intent: "update" },
-      { type: "palette", defaultColors: AMOLED_TERMINAL_COLORS, intent: "update" },
+      { type: "palette", defaultColors: BLACK_TERMINAL_COLORS, intent: "update" },
     ]);
 
     own.focus();
     expect(sent.splice(0)).toEqual([
       { type: "resize", rows: 24, cols: 80, intent: "claim" },
-      { type: "palette", defaultColors: AMOLED_TERMINAL_COLORS, intent: "claim" },
+      { type: "palette", defaultColors: BLACK_TERMINAL_COLORS, intent: "claim" },
     ]);
   });
 });

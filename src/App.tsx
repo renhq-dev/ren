@@ -49,7 +49,7 @@ import { dictationAvailable } from "./lib/voice/hostDictation";
 import { getSidebarAncestorIds, type SidebarNode } from "./lib/sidebar/sidebar";
 import { actionFailure, reportActionFailure } from "./lib/actionFailure";
 import { createSidebarStore } from "./lib/sidebar/sidebarStore";
-import { createStageDetails } from "./lib/threads/stageDetails";
+import { createRightSidebarState } from "./lib/threads/stageDetails";
 import { createStageSwitch, type StageSwitch } from "./lib/timeline/stageSwitch";
 import {
   createArchivedThreadsStore,
@@ -259,7 +259,7 @@ export default function App() {
     sentThreadId: newThread.sentThreadId,
     hasBooted,
     reachable: () => threadClient() !== null,
-    settled: () => stageDetails.settled(),
+    settled: () => rightSidebarState.settled(),
   });
   stageSwitch = stage;
   const draftPresented = createMemo(() => stage.presented().kind === "draft");
@@ -354,7 +354,7 @@ export default function App() {
     hostConfig: primaryHostConfigStore,
     open: (page, opener) => settings.openSettings({ tab: "instructions", page }, opener),
   });
-  const stageDetails = createStageDetails({
+  const rightSidebarState = createRightSidebarState({
     stage,
     thread: readyThread,
     shown: () => layout.rightSidebarVisible() || layout.rightSidebarSlot(),
@@ -364,7 +364,7 @@ export default function App() {
     instructions,
     prWatch,
   });
-  const { details } = stageDetails;
+  const { rightSidebar } = rightSidebarState;
   const threadDialogs = createThreadDialogs({
     daemon,
     newThread,
@@ -480,7 +480,7 @@ export default function App() {
   const findInThread = (byKeyboard = false) => mainStage()?.findInThread(byKeyboard);
 
   const hasRightSidebarContent = createMemo(
-    () => Boolean(presentedReadyThread()) || details.draft() !== null,
+    () => Boolean(presentedReadyThread()) || rightSidebar.draft() !== null,
   );
 
   const topBar = createMemo(
@@ -509,7 +509,7 @@ export default function App() {
     if (!thread) {
       return selectSameWorktreeThreads(
         new Set(),
-        details.draft()?.locationRecord ?? null,
+        rightSidebar.draft()?.locationRecord ?? null,
         map.values(),
       );
     }
@@ -859,7 +859,7 @@ export default function App() {
                 <TopChrome
                   layout={layout}
                   navigation={navigation}
-                  details={details}
+                  rightSidebar={rightSidebar}
                   held={stage.holding()}
                   onOpenSubagent={openUnifiedSubagent}
                   onSelectThread={selectSubagentThread}
@@ -960,7 +960,7 @@ export default function App() {
                 }}
                 view={{
                   stage,
-                  details,
+                  rightSidebar,
                   hasBooted,
                   selectedThread,
                   readyThreadId,
@@ -1010,7 +1010,7 @@ export default function App() {
                   <RightSidebarPanel
                     ref={layout.refs.rightAside}
                     thread={presentedReadyThread()}
-                    details={details}
+                    rightSidebar={rightSidebar}
                     held={stage.holding()}
                     newThreadOpen={draftPresented()}
                     sameWorktreeThreads={sameWorktreeThreads()}

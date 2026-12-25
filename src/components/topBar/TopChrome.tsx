@@ -4,7 +4,7 @@ import { glassSheen } from "../../lib/motion/glassSheen";
 import type { ChromeSide } from "../../lib/shell/paneGlide";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
-import type { StageDetails } from "../../lib/threads/stageDetails";
+import type { RightSidebarState } from "../../lib/threads/stageDetails";
 import type { GitTab } from "../../lib/git/locationDiff";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import {
@@ -19,7 +19,7 @@ import styles from "./TopChrome.module.css";
 interface TopChromeProps {
   layout: ShellLayout;
   navigation: ThreadNavigation;
-  details: StageDetails;
+  rightSidebar: RightSidebarState;
   held: boolean;
   onOpenSubagent: (
     subagentId: string,
@@ -78,10 +78,10 @@ function Unit(props: UnitProps) {
 }
 
 export function TopChrome(props: TopChromeProps) {
-  const { layout, navigation, details } = untrack(() => ({
+  const { layout, navigation, rightSidebar } = untrack(() => ({
     layout: props.layout,
     navigation: props.navigation,
-    details: props.details,
+    rightSidebar: props.rightSidebar,
   }));
   const leftCollapsed = createMemo(() => !layout.leftSidebarOpen());
   const rightCollapsed = createMemo(() => !layout.rightSidebarSlot());
@@ -130,7 +130,7 @@ export function TopChrome(props: TopChromeProps) {
       >
         <RightSidebarButton
           layout={layout}
-          details={details}
+          rightSidebar={rightSidebar}
           held={props.held}
           newThreadOpen={props.newThreadOpen}
           onOpenSubagent={props.onOpenSubagent}

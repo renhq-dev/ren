@@ -232,7 +232,7 @@ export interface RenDaemonClient extends HistoryClient {
     text: string,
     options?: SendMessageOptions,
   ): Promise<AgentMessageReceipt>;
-  listCommands(source: SkillSource): Promise<SkillEntry[]>;
+  listSkills(source: SkillSource): Promise<SkillEntry[]>;
   listProviderSubagents(threadId: string): Promise<HarnessSubagentInfo[]>;
   subscribeProviderSubagents(
     handler: (event: HarnessSubagentUpdate) => void,
@@ -446,7 +446,7 @@ export function createRenDaemonClient({
     },
     sendAgentMessage: (threadId, text, sendOptions) =>
       daemon.sendAgentMessage(threadId, text, sendOptions),
-    listCommands: async (source) => {
+    listSkills: async (source) => {
       const res = await daemon.listCommands(
         "threadId" in source
           ? { agentId: source.threadId }
@@ -741,7 +741,7 @@ type RoutedIdFirstMethod =
 
 export type RoutedRenDaemonClient = Omit<
   RenDaemonClient,
-  RoutedIdFirstMethod | "agents" | "fetchAgent" | "listCommands" | "searchAgentTimeline"
+  RoutedIdFirstMethod | "agents" | "fetchAgent" | "listSkills" | "searchAgentTimeline"
 > & {
   [K in RoutedIdFirstMethod]: WithHostKeyFirstArg<RenDaemonClient[K]>;
 } & {
@@ -749,7 +749,7 @@ export type RoutedRenDaemonClient = Omit<
     ref(thread: RoutedAgentRefInput): RenThreadHandle;
   };
   fetchAgent(options: { agentId: HostKeyInput }): Promise<{ agent: RenAgent } | null>;
-  listCommands(source: RoutedSkillSource): Promise<SkillEntry[]>;
+  listSkills(source: RoutedSkillSource): Promise<SkillEntry[]>;
   searchAgentTimeline(
     options: Omit<Parameters<DaemonClient["searchAgentTimeline"]>[0], "agentId"> & {
       agentId: HostKeyInput;
@@ -798,12 +798,12 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
     cancelAgent: routed("cancelAgent"),
     respondToPermission: routed("respondToPermission"),
     sendAgentMessage: routed("sendAgentMessage"),
-    listCommands: (source) => {
+    listSkills: (source) => {
       if ("threadId" in source && source.threadId !== undefined) {
         const { rawId, client } = route(source.threadId);
-        return client.listCommands({ ...source, threadId: rawId });
+        return client.listSkills({ ...source, threadId: rawId });
       }
-      return base.listCommands(source);
+      return base.listSkills(source);
     },
     listProviderSubagents: routed("listProviderSubagents"),
     subscribeProviderSubagents: (handler, onTimeline, lifecycle) => {

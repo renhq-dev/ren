@@ -297,7 +297,8 @@ export function createSystemStore(client: RenDaemonClient) {
       };
     },
     setDictationEnabled: async (enabled: boolean) => {
-      if (pendingDictation() !== null) throw new Error("Dictation is still changing on this host.");
+      if (pendingDictation() !== null)
+        throw new Error("Dictation is still changing on the primary host.");
       setPendingDictation(enabled);
       try {
         await writeDictation(enabled);

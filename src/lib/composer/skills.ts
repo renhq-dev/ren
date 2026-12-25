@@ -349,7 +349,7 @@ export function createSkillCache() {
 
 export type SkillCache = ReturnType<typeof createSkillCache>;
 
-type SkillsClient = Pick<RenDaemonClient, "listCommands"> & Partial<Pick<RenDaemonClient, "admin">>;
+type SkillsClient = Pick<RenDaemonClient, "listSkills"> & Partial<Pick<RenDaemonClient, "admin">>;
 
 export function createSkills(input: {
   client: () => SkillsClient | null;
@@ -416,7 +416,7 @@ export function createSkills(input: {
     pending.add(currentKey);
     void (async () => {
       try {
-        const loaded = await client.listCommands(source);
+        const loaded = await client.listSkills(source);
         if (loaded.length > 0) fetchedAt.set(currentKey, Date.now());
         show(loaded);
       } catch {

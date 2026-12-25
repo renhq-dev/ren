@@ -392,7 +392,7 @@ export function Composer(props: ComposerProps) {
 
   const bannerMessage = () =>
     drafts.error() ||
-    (drafts.failedSend() ? "Previous message failed to send." : settings.optionsError());
+    (drafts.failedSend() ? "Couldn't send the previous message." : settings.optionsError());
   const draftIssue = createMemo(() => (bannerMessage() ? null : (props.newThread?.issue ?? null)));
   const resolveIssue = (e?: MouseEvent) => {
     const issue = draftIssue();

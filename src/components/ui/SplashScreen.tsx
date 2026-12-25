@@ -27,7 +27,7 @@ export function resolveSplashError(input: {
   if (rawError && !explicitDiag && isSplashDiagnostic(rawError)) {
     return {
       title: "Couldn't reach ren",
-      detail: rawHint || "Check that ren is running on this host, then retry.",
+      detail: rawHint || "Check that ren is running on the primary host, then retry.",
       diagnostic: rawError,
     };
   }

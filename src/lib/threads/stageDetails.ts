@@ -19,7 +19,7 @@ interface StageInstructionsView {
   loadApplied: (threadId: string) => Promise<void>;
 }
 
-interface StageDetailsOptions {
+interface RightSidebarStateOptions {
   stage: Pick<StageSwitch, "createHeld">;
   thread: Accessor<RenAgent | null>;
   shown: Accessor<boolean>;
@@ -33,9 +33,9 @@ interface StageDetailsOptions {
   prWatch: Accessor<Pick<PrWatchStore, "hostState"> | null>;
 }
 
-export type StageDetails = ReturnType<typeof createStageDetails>["details"];
+export type RightSidebarState = ReturnType<typeof createRightSidebarState>["rightSidebar"];
 
-export function createStageDetails(options: StageDetailsOptions) {
+export function createRightSidebarState(options: RightSidebarStateOptions) {
   const { locationGit, activity, instructions } = options;
   const { createHeld } = options.stage;
   const next = createRightSidebarView({
@@ -90,7 +90,7 @@ export function createStageDetails(options: StageDetailsOptions) {
 
   return {
     settled,
-    details: {
+    rightSidebar: {
       view,
       activity: shownActivity,
       host: createHeld(locationGit.host),

@@ -123,9 +123,9 @@ describe("fileAttachments", () => {
     await d2;
     expect(hasPendingUploads(read("a"))).toBe(false);
     expect(read("a").error?.split("; ").slice().sort()).toEqual([
+      "Couldn't upload x.log: boom",
+      "Couldn't upload y.log: Disk full",
       "big.zip exceeds the 25 MB limit",
-      "x.log failed to upload: boom",
-      "y.log failed to upload: Disk full",
     ]);
   });
 
@@ -169,7 +169,7 @@ describe("fileAttachments", () => {
       await attachImages(null, [png("off.png")], target("t2"));
       expect(read("t2")).toMatchObject({
         images: [],
-        error: "off.png failed to upload: Not connected",
+        error: "Couldn't upload off.png: Not connected",
       });
     });
   });

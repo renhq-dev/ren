@@ -77,7 +77,7 @@ const COPY: Record<
     steps: [
       "Threads run on your Claude subscription as usual.",
       "When one runs out, Continue on API key picks up in the same thread, billed per token.",
-      "Turn Use API key on or off here anytime. It applies to threads on this host's default Claude Code account.",
+      "Turn Use API key on or off here anytime. It applies to threads on the primary host's default Claude Code account.",
       "Alternate accounts stay on their own sign-in.",
     ],
     subscriptionSubtitle: "Using your Claude subscription",

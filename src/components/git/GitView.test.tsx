@@ -168,7 +168,7 @@ describe("GitView changes pane", () => {
       ),
     ];
     expect(options.map((opt) => [opt.textContent, opt.getAttribute("aria-checked")])).toEqual([
-      ["TreeGrouped by folder", "true"],
+      ["TreeGrouped by directory", "true"],
       ["ListFlat file rows", "false"],
       ["SmartCore first, supporting below", "true"],
       ["PathAlphabetical by path", "false"],

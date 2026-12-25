@@ -289,7 +289,7 @@ function restartFailure(count: number, target: HarnessKeyMode): string {
 }
 
 function readable<T>(value: T | null): T {
-  if (!value) throw new Error("This host sent settings ren can't read.");
+  if (!value) throw new Error("The primary host sent settings ren can't read.");
   return value;
 }
 
@@ -319,7 +319,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
     call: (client: { admin: DaemonRpcClient }) => Promise<R>,
   ): Promise<R> => {
     const client = options.client();
-    if (!client || !options.connected()) throw new Error("Not connected to this host.");
+    if (!client || !options.connected()) throw new Error("Not connected to the primary host.");
     try {
       return await call(client);
     } catch (err) {
@@ -351,7 +351,8 @@ function createApiKeyStore<T extends ApiKeyThread>(
       if (seq === loadSeq) commit(next);
       return next;
     } catch (err) {
-      if (seq === loadSeq) setLoadError(errorText(err, { fallback: "Couldn't reach this host." }));
+      if (seq === loadSeq)
+        setLoadError(errorText(err, { fallback: "Couldn't reach the primary host." }));
       throw err;
     }
   };
