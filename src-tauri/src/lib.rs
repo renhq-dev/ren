@@ -13,7 +13,7 @@ mod vibrancy;
 
 #[cfg(any(target_os = "macos", test))]
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use navigation::Navigation;
@@ -60,6 +60,10 @@ fn home_url(config: &tauri::Config) -> Url {
     }
 }
 
+pub(crate) fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 #[derive(Default)]
 struct ServerPin(Mutex<Option<Url>>);
 
@@ -67,7 +71,7 @@ impl ServerPin {
     fn set<R: Runtime>(&self, app: &AppHandle<R>, server: &str) -> Result<(), String> {
         let url = Url::parse(server).map_err(|_| format!("{server} isn't a valid address."))?;
         capability::grant_server(app, &url)?;
-        *self.0.lock().unwrap() = Some(url);
+        *lock_unpoisoned(&self.0) = Some(url);
         Ok(())
     }
 }
@@ -135,7 +139,6 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
     let page: Arc<Mutex<Option<Url>>> = Arc::new(Mutex::new(None));
     #[cfg(target_os = "macos")]
     let fullscreen_sync = Arc::new(FullscreenSync::new());
-    let handle = app.handle().clone();
     let builder = WebviewWindowBuilder::from_config(app.handle(), &config)?
         .initialization_script(navigation::shell_script(
             PLATFORM,
@@ -146,23 +149,25 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
             let page = page.clone();
             #[cfg(target_os = "macos")]
             let fullscreen_sync = fullscreen_sync.clone();
-            move |_window, payload| {
+            move |window, payload| {
+                #[cfg(not(target_os = "macos"))]
+                let _ = &window;
                 if payload.event() == PageLoadEvent::Finished {
-                    *page.lock().unwrap() = Some(payload.url().clone());
+                    *lock_unpoisoned(&page) = Some(payload.url().clone());
                     #[cfg(target_os = "macos")]
-                    sync_fullscreen(&_window, &fullscreen_sync, true);
+                    sync_fullscreen(&window, &fullscreen_sync, true);
                     #[cfg(target_os = "macos")]
-                    sync_window_active(&_window);
+                    sync_window_active(&window);
                     #[cfg(target_os = "macos")]
-                    vibrancy::sync(&_window);
+                    vibrancy::sync(&window);
                 }
             }
         })
         .on_navigation({
-            let handle = handle.clone();
+            let handle = app.handle().clone();
             move |url| {
                 let pin = handle.state::<ServerPin>();
-                let mut pinned = pin.0.lock().unwrap();
+                let mut pinned = lock_unpoisoned(&pin.0);
                 match navigation::decide(pinned.as_ref(), url, &home) {
                     Navigation::Allow => true,
                     Navigation::Home => {
@@ -174,7 +179,7 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
                         false
                     }
                     Navigation::Deny => {
-                        if navigation::blocks_setup(page.lock().unwrap().as_ref(), url, &home) {
+                        if navigation::blocks_setup(lock_unpoisoned(&page).as_ref(), url, &home) {
                             *pinned = None;
                             let _ = handle.emit_to("main", "navigation-blocked", url.as_str());
                         }
@@ -195,18 +200,33 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
     #[cfg(target_os = "ios")]
     let builder = builder.with_input_accessory_view_builder(|_| None);
     #[cfg(desktop)]
-    let builder = builder
-        .on_download(|_, _| true)
-        .on_new_window(move |url, _| {
+    let builder = builder.on_download(|_, _| true).on_new_window({
+        let handle = app.handle().clone();
+        move |url, _| {
             if let Some(target) = navigation::external(&url) {
                 open_outside(&handle, target);
             }
             tauri::webview::NewWindowResponse::Deny
-        });
-    let _window = builder.build()?;
+        }
+    });
+    let window = builder.build()?;
+    attach_window_handlers(
+        #[cfg(target_os = "macos")]
+        app,
+        &window,
+        #[cfg(target_os = "macos")]
+        fullscreen_sync,
+    )
+}
+
+fn attach_window_handlers(
+    #[cfg(target_os = "macos")] app: &tauri::App,
+    window: &tauri::WebviewWindow,
+    #[cfg(target_os = "macos")] fullscreen_sync: Arc<FullscreenSync>,
+) -> tauri::Result<()> {
     #[cfg(desktop)]
-    _window.run_on_main_thread({
-        let window = _window.clone();
+    window.run_on_main_thread({
+        let window = window.clone();
         move || {
             #[cfg(target_os = "macos")]
             vibrancy::install(&window, window.is_fullscreen().unwrap_or(false));
@@ -215,18 +235,18 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
         }
     })?;
     #[cfg(target_os = "ios")]
-    _window.with_webview(prepare_webview)?;
+    window.with_webview(prepare_webview)?;
     #[cfg(target_os = "ios")]
-    _window.with_webview(keyboard::observe)?;
+    window.with_webview(keyboard::observe)?;
     #[cfg(target_os = "ios")]
-    _window.with_webview(trackpad::observe)?;
+    window.with_webview(trackpad::observe)?;
     #[cfg(target_os = "macos")]
     if let Some(mtm) = objc2::MainThreadMarker::new() {
-        app.manage(vibrancy::observe(_window.clone(), mtm));
+        app.manage(vibrancy::observe(window.clone(), mtm));
     }
     #[cfg(target_os = "macos")]
-    _window.on_window_event({
-        let window = _window.clone();
+    window.on_window_event({
+        let window = window.clone();
         move |event| match event {
             tauri::WindowEvent::Resized(_) => sync_fullscreen(&window, &fullscreen_sync, false),
             tauri::WindowEvent::Focused(active) => {
@@ -238,6 +258,8 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
             _ => {}
         }
     });
+    #[cfg(not(any(desktop, target_os = "ios")))]
+    let _ = window;
     Ok(())
 }
 
@@ -276,7 +298,7 @@ fn prepare_webview(webview: tauri::webview::PlatformWebview) {
         UIColor, UIDevice, UIScrollView, UIScrollViewContentInsetAdjustmentBehavior,
         UIUserInterfaceIdiom, UIView,
     };
-    let Some(view) = (unsafe { (webview.inner() as *mut UIView).as_ref() }) else {
+    let Some(view) = (unsafe { webview.inner().cast::<UIView>().as_ref() }) else {
         return;
     };
     let is_pad = MainThreadMarker::new().is_some_and(|mtm| {

@@ -82,9 +82,9 @@ mod ios {
                 };
                 let script = NSString::from_str(&script);
                 let done: Option<&DynBlock<dyn Fn(*mut AnyObject, *mut NSError)>> = None;
-                let _: () = unsafe {
-                    msg_send![&*view, evaluateJavaScript: &*script, completionHandler: done]
-                };
+                unsafe {
+                    let (): () = msg_send![&*view, evaluateJavaScript: &*script, completionHandler: done];
+                }
             }
         }
     );
@@ -93,7 +93,7 @@ mod ios {
         let Some(mtm) = MainThreadMarker::new() else {
             return;
         };
-        let Some(view) = (unsafe { (webview.inner() as *mut UIView).as_ref() }) else {
+        let Some(view) = (unsafe { webview.inner().cast::<UIView>().as_ref() }) else {
             return;
         };
         let target: Retained<PinchTarget> = unsafe { msg_send![PinchTarget::alloc(mtm), init] };

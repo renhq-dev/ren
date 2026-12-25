@@ -25,7 +25,12 @@ pub fn allows_plain_http(host: &str) -> bool {
                 || (a == 172 && (16..=31).contains(&b))
                 || (a == 100 && (64..=127).contains(&b))
         }
-        Err(_) => host == "localhost" || host.ends_with(".local"),
+        Err(_) => {
+            host.eq_ignore_ascii_case("localhost")
+                || host
+                    .rsplit_once('.')
+                    .is_some_and(|(_, tld)| tld.eq_ignore_ascii_case("local"))
+        }
     }
 }
 
@@ -41,7 +46,7 @@ pub fn daemon_url(server: &str) -> Result<Url, String> {
         .map_err(|_| format!("{server} isn't a valid address."))
 }
 
-#[allow(deprecated)]
+#[expect(deprecated)]
 pub(crate) fn install_crypto() {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
@@ -201,6 +206,9 @@ mod tests {
                 "{server}"
             );
         }
+        assert!(allows_plain_http("LOCALHOST"));
+        assert!(allows_plain_http("studio.LOCAL"));
+        assert!(!allows_plain_http("local"));
     }
 
     #[test]

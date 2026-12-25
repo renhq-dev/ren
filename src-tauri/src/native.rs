@@ -15,11 +15,11 @@ pub const DENIED: &str = "This page can't use ren's native features.";
 pub const NO_UPDATE_READY: &str = "No app update is ready to install.";
 
 #[cfg(any(desktop, test))]
-pub const BACKGROUND_UPDATE_TTL: Duration = Duration::from_secs(4 * 60 * 60);
+pub const BACKGROUND_UPDATE_TTL: Duration = Duration::from_hours(4);
 #[cfg(any(desktop, test))]
-pub const BACKGROUND_ERROR_RETRY_TTL: Duration = Duration::from_secs(15 * 60);
+pub const BACKGROUND_ERROR_RETRY_TTL: Duration = Duration::from_mins(15);
 #[cfg(desktop)]
-pub const BACKGROUND_POLL_INTERVAL: Duration = Duration::from_secs(30 * 60);
+pub const BACKGROUND_POLL_INTERVAL: Duration = Duration::from_mins(30);
 
 #[cfg(any(desktop, test))]
 pub const NATIVE_UPDATE_EVENT_SCRIPT: &str = "window.dispatchEvent(new Event('ren-native-update'))";
@@ -94,7 +94,7 @@ struct InFlightGuard<'a> {
 impl Drop for InFlightGuard<'_> {
     fn drop(&mut self) {
         if !self.finished {
-            let mut inner = self.state.inner.lock().unwrap();
+            let mut inner = crate::lock_unpoisoned(&self.state.inner);
             inner.in_flight = false;
             if matches!(
                 inner.status,
@@ -115,12 +115,12 @@ impl Drop for InFlightGuard<'_> {
 #[cfg(any(desktop, test))]
 impl NativeUpdateState {
     pub fn snapshot(&self) -> NativeUpdateStatus {
-        self.inner.lock().unwrap().status.clone()
+        crate::lock_unpoisoned(&self.inner).status.clone()
     }
 
     pub fn is_ready(&self) -> bool {
         matches!(
-            self.inner.lock().unwrap().status,
+            crate::lock_unpoisoned(&self.inner).status,
             NativeUpdateStatus::Ready { .. }
         )
     }
@@ -144,7 +144,7 @@ impl NativeUpdateState {
     }
 
     pub fn is_background_check_due_at(&self, now: SystemTime) -> bool {
-        let inner = self.inner.lock().unwrap();
+        let inner = crate::lock_unpoisoned(&self.inner);
         Self::is_due_inner(&inner, now)
     }
 
@@ -154,11 +154,11 @@ impl NativeUpdateState {
     }
 
     fn set_installing(&self, version: String) {
-        self.inner.lock().unwrap().status = NativeUpdateStatus::Installing { version };
+        crate::lock_unpoisoned(&self.inner).status = NativeUpdateStatus::Installing { version };
     }
 
     fn finish_at(&self, status: NativeUpdateStatus, now: SystemTime) -> NativeUpdateStatus {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = crate::lock_unpoisoned(&self.inner);
         inner.status = status.clone();
         inner.in_flight = false;
         inner.last_checked_at = Some(now);
@@ -178,11 +178,11 @@ impl NativeUpdateState {
     ) -> (NativeUpdateStatus, bool)
     where
         F: FnOnce() -> Fut,
-        Fut: std::future::Future<Output = NativeUpdateStatus>,
+        Fut: Future<Output = NativeUpdateStatus>,
         C: Fn() -> SystemTime,
     {
         let receiver = {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = crate::lock_unpoisoned(&self.inner);
             if matches!(inner.status, NativeUpdateStatus::Ready { .. }) {
                 return (inner.status.clone(), false);
             }
@@ -218,19 +218,19 @@ impl NativeUpdateState {
     async fn run_serialized<F, Fut>(&self, job: F) -> (NativeUpdateStatus, bool)
     where
         F: FnOnce() -> Fut,
-        Fut: std::future::Future<Output = NativeUpdateStatus>,
+        Fut: Future<Output = NativeUpdateStatus>,
     {
         self.run_serialized_at(true, SystemTime::now, job).await
     }
 
     #[cfg(test)]
     fn set_for_test(&self, status: NativeUpdateStatus) {
-        self.inner.lock().unwrap().status = status;
+        crate::lock_unpoisoned(&self.inner).status = status;
     }
 
     #[cfg(test)]
     fn waiter_count(&self) -> usize {
-        self.inner.lock().unwrap().waiters.len()
+        crate::lock_unpoisoned(&self.inner).waiters.len()
     }
 }
 
@@ -242,7 +242,7 @@ pub fn notify_native_update<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
     let Ok(page) = window.url() else {
         return false;
     };
-    let pinned = app.state::<ServerPin>().0.lock().unwrap().clone();
+    let pinned = crate::lock_unpoisoned(&app.state::<ServerPin>().0).clone();
     let home = crate::home_url(app.config());
     if !caller_allowed(&page, pinned.as_ref(), &home, tauri::is_dev()) {
         return false;
@@ -376,7 +376,7 @@ pub fn caller_allowed(page: &Url, pinned: Option<&Url>, home: &Url, dev: bool) -
 
 fn authorized_page<R: Runtime>(webview: &Webview<R>) -> Result<Url, String> {
     let page = webview.url().map_err(|err| err.to_string())?;
-    let pinned = webview.state::<ServerPin>().0.lock().unwrap().clone();
+    let pinned = crate::lock_unpoisoned(&webview.state::<ServerPin>().0).clone();
     let home = crate::home_url(webview.config());
     if caller_allowed(&page, pinned.as_ref(), &home, tauri::is_dev()) {
         Ok(page)
@@ -652,7 +652,7 @@ pub fn prune_share_dir(root: &Path, max_age: Duration) {
 
 #[cfg(any(target_os = "ios", test))]
 pub fn share_dir(root: &Path) -> Result<PathBuf, String> {
-    prune_share_dir(root, Duration::from_secs(60 * 60));
+    prune_share_dir(root, Duration::from_hours(1));
     let dir = root.join(unique_token());
     std::fs::create_dir_all(&dir).map_err(|_| WRITE_FAILED.to_string())?;
     Ok(dir)
@@ -747,9 +747,14 @@ mod share_sheet {
         done: &SyncSender<Result<bool, String>>,
     ) -> Result<(), &'static str> {
         let mtm = MainThreadMarker::new().ok_or(UNAVAILABLE)?;
-        let view = unsafe { (webview.inner() as *mut UIView).as_ref() }.ok_or(UNAVAILABLE)?;
-        let root = unsafe { (webview.view_controller() as *mut UIViewController).as_ref() }
-            .ok_or(UNAVAILABLE)?;
+        let view = unsafe { webview.inner().cast::<UIView>().as_ref() }.ok_or(UNAVAILABLE)?;
+        let root = unsafe {
+            webview
+                .view_controller()
+                .cast::<UIViewController>()
+                .as_ref()
+        }
+        .ok_or(UNAVAILABLE)?;
         let mut host: Retained<UIViewController> = root.retain();
         while let Some(next) = host.presentedViewController() {
             if next.isBeingDismissed() {
@@ -949,7 +954,7 @@ mod tests {
                 error: CallbackFn(1),
                 url: page,
                 body: InvokeBody::Json(body),
-                headers: Default::default(),
+                headers: tauri::http::HeaderMap::default(),
                 invoke_key: INVOKE_KEY.to_string(),
             },
         )
@@ -989,7 +994,7 @@ mod tests {
         pin(&app, "https://mac.tail1234.ts.net");
         assert_eq!(
             invoke(&main, "haptic_tap", tap()),
-            Err(format!("{:?}", DENIED))
+            Err(format!("{DENIED:?}"))
         );
         main.navigate(url("https://mac.tail1234.ts.net/?thread=a"))
             .unwrap();
@@ -1018,7 +1023,7 @@ mod tests {
         assert!(!failed.contains("not allowed"), "{failed}");
         assert_eq!(
             invoke(&main, "haptic_tap", tap()),
-            Err(format!("{:?}", DENIED))
+            Err(format!("{DENIED:?}"))
         );
     }
     fn save(url: &str) -> Value {
@@ -1036,7 +1041,7 @@ mod tests {
         pin(&app, "https://mac.tail1234.ts.net");
         assert_eq!(
             invoke(&main, "save_media", save("/local-video?path=/tmp/a.mp4")),
-            Err(format!("{:?}", DENIED))
+            Err(format!("{DENIED:?}"))
         );
     }
 
@@ -1053,7 +1058,7 @@ mod tests {
         ] {
             assert_eq!(
                 invoke(&main, "save_media", save(target)),
-                Err(format!("{:?}", NOT_SAME_ORIGIN)),
+                Err(format!("{NOT_SAME_ORIGIN:?}")),
                 "{target}"
             );
         }
@@ -1100,7 +1105,7 @@ mod tests {
         assert!(name.ends_with("a.webm"));
         let wide = format!("{}.png", "é".repeat(300));
         let name = media_file_name(&wide);
-        assert!(name.len() <= MAX_MEDIA_NAME_BYTES && name.ends_with(".png"));
+        assert!(name.len() <= MAX_MEDIA_NAME_BYTES && name.strip_suffix(".png").is_some());
         let bare = "b".repeat(400);
         assert_eq!(media_file_name(&bare).len(), MAX_MEDIA_NAME_BYTES);
     }
@@ -1264,7 +1269,7 @@ mod tests {
             Err(NOT_SAME_ORIGIN.into())
         );
         assert_eq!(followed.load(Ordering::SeqCst), 0);
-        assert!(entries(&dir).is_empty());
+        assert_eq!(entries(&dir), Vec::<String>::new());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -1295,7 +1300,7 @@ mod tests {
             save_remote(&server, "/local-video?path=%2Fa.mp4", &dest),
             Err(DOWNLOAD_FAILED.into())
         );
-        assert!(entries(&dir).is_empty());
+        assert_eq!(entries(&dir), Vec::<String>::new());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -1328,7 +1333,7 @@ mod tests {
         assert_eq!(entries(&root).len(), 2);
         std::thread::sleep(Duration::from_millis(20));
         prune_share_dir(&root, Duration::from_millis(1));
-        assert!(entries(&root).is_empty());
+        assert_eq!(entries(&root), Vec::<String>::new());
         prune_share_dir(&root.join("missing"), Duration::ZERO);
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -1348,14 +1353,14 @@ mod tests {
             pin(&remote, "https://mac.tail1234.ts.net");
             assert_eq!(
                 invoke(&main, cmd, json!({})),
-                Err(format!("{:?}", DENIED)),
+                Err(format!("{DENIED:?}")),
                 "{cmd}"
             );
             let launch = app();
             let launch_main = window(&launch, "tauri://localhost/");
             assert_eq!(
                 invoke(&launch_main, cmd, json!({})),
-                Err(format!("{:?}", DENIED)),
+                Err(format!("{DENIED:?}")),
                 "{cmd}"
             );
         }
@@ -1379,7 +1384,7 @@ mod tests {
             app.state::<NativeUpdateState>().set_for_test(status);
             assert_eq!(
                 invoke(&main, "relaunch_app", json!({})),
-                Err(format!("{:?}", NO_UPDATE_READY))
+                Err(format!("{NO_UPDATE_READY:?}"))
             );
         }
     }
@@ -1593,7 +1598,7 @@ mod tests {
 
         let state = NativeUpdateState::default();
         let runs = AtomicUsize::new(0);
-        let t0 = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let t0 = UNIX_EPOCH + Duration::from_hours(500_000);
         let clock = std::sync::Mutex::new(t0);
         let now = || *clock.lock().unwrap();
 
@@ -1675,5 +1680,37 @@ mod tests {
         assert!(is_update_check_disabled_value(Some(" TRUE ")));
         assert!(!is_update_check_disabled_value(Some("0")));
         assert!(!is_update_check_disabled_value(None));
+    }
+
+    #[test]
+    fn in_flight_guard_recovers_from_a_poisoned_mutex_while_unwinding() {
+        let state = std::sync::Arc::new(NativeUpdateState::default());
+        let (tx, mut rx) = tauri::async_runtime::channel(1);
+        let poisoned = state.clone();
+        let _ = std::thread::spawn(move || {
+            let mut inner = crate::lock_unpoisoned(&poisoned.inner);
+            inner.in_flight = true;
+            inner.status = NativeUpdateStatus::Checking;
+            inner.waiters.push(tx);
+            std::panic::resume_unwind(Box::new("poison"));
+        })
+        .join();
+        assert!(state.inner.is_poisoned());
+        let unwinding = state.clone();
+        let result = std::thread::spawn(move || {
+            let _guard = InFlightGuard {
+                state: &unwinding,
+                finished: false,
+            };
+            std::panic::resume_unwind(Box::new("unwind with guard"));
+        })
+        .join();
+        assert!(result.is_err());
+        assert_eq!(state.snapshot(), NativeUpdateStatus::Idle);
+        assert_eq!(state.waiter_count(), 0);
+        assert_eq!(
+            tauri::async_runtime::block_on(rx.recv()),
+            Some(NativeUpdateStatus::Idle)
+        );
     }
 }

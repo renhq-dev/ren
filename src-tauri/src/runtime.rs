@@ -18,9 +18,7 @@ pub struct Paths {
 
 impl Paths {
     pub fn standard() -> Self {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("/"));
+        let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
         Self {
             plist: home
                 .join("Library/LaunchAgents")
@@ -55,7 +53,7 @@ impl Runtime {
     }
 
     pub fn ensure(&self) -> Result<String, String> {
-        let _gate = self.gate.lock().unwrap();
+        let _gate = crate::lock_unpoisoned(&self.gate);
         if self.healthy() {
             return Ok(self.url());
         }
@@ -112,7 +110,7 @@ mod tests {
                 std::env::temp_dir().join(format!("ren-runtime-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
-            let server = if serves {
+            let launch_server = if serves {
                 format!(
                     "python3 -c '\nimport http.server, sys\nclass H(http.server.BaseHTTPRequestHandler):\n    def do_GET(self):\n        body = b\"<html>\" if self.path == \"/\" else b\"{{\\\"address\\\":\\\"127.0.0.1:6768\\\"}}\"\n        self.send_response(200)\n        self.send_header(\"Content-Type\", \"text/html\" if self.path == \"/\" else \"application/json\")\n        self.send_header(\"Content-Length\", str(len(body)))\n        self.end_headers()\n        self.wfile.write(body)\n    def log_message(self, *args):\n        pass\nhttp.server.HTTPServer((\"127.0.0.1\", int(sys.argv[1])), H).serve_forever()\n' \"$(cat '{port}')\" >/dev/null 2>&1 </dev/null &\necho $! > '{pid}'\n",
                     port = dir.join("port").display(),
@@ -122,7 +120,7 @@ mod tests {
                 String::new()
             };
             let launchctl = format!(
-                "#!/bin/sh\necho \"$*\" >> '{calls}'\n{server}",
+                "#!/bin/sh\necho \"$*\" >> '{calls}'\n{launch_server}",
                 calls = dir.join("calls").display()
             );
             fs::write(dir.join("launchctl"), launchctl).unwrap();

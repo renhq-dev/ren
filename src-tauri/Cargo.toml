@@ -54,3 +54,26 @@ block2 = "0.6"
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSDictionary", "NSError", "NSNotification", "NSOperation", "NSArray", "NSString", "NSURL", "NSValue"] }
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "objc2-core-foundation", "UIColor", "UIDevice", "UIEvent", "UIGestureRecognizer", "UIPinchGestureRecognizer", "UIResponder", "UIView", "UIScrollView", "UIWindow", "UIGeometry", "UIScreen", "block2", "UIActivity", "UIActivityViewController", "UIViewController", "UIPresentationController", "UIPopoverPresentationController", "UIPopoverSupport"] }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_qualifications = "warn"
+elided_lifetimes_in_paths = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+module_name_repetitions = "allow"
+needless_pass_by_value = "allow"
+unwrap_used = "warn"
+panic = "warn"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+multiple_unsafe_ops_per_block = "warn"
+redundant_clone = "warn"
+use_self = "warn"

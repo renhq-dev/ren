@@ -52,6 +52,7 @@ pub(crate) fn keyboard_inset(
     (view_height - frame.y).clamp(0.0, view_height)
 }
 
+#[expect(clippy::cast_possible_truncation)]
 pub(crate) fn keyboard_script(inset: f64, duration_secs: f64, curve: i64) -> String {
     let inset = if inset.is_finite() {
         inset.max(0.0).round() as i64
@@ -87,7 +88,7 @@ pub(crate) fn observe(webview: tauri::webview::PlatformWebview) {
         UIKeyboardWillHideNotification, UIKeyboardWillShowNotification, UIView,
     };
 
-    let Some(view) = (unsafe { (webview.inner() as *mut UIView).as_ref() }) else {
+    let Some(view) = (unsafe { webview.inner().cast::<UIView>().as_ref() }) else {
         return;
     };
     let view: Retained<UIView> = view.retain();
@@ -106,7 +107,7 @@ pub(crate) fn observe(webview: tauri::webview::PlatformWebview) {
         unsafe { center.removeObserver_name_object(&view, Some(name), None) };
     }
 
-    let target = view.clone();
+    let target = view;
     let block = RcBlock::new(move |note: NonNull<NSNotification>| {
         let note = unsafe { note.as_ref() };
         let Some(info) = note.userInfo() else {
@@ -142,9 +143,10 @@ pub(crate) fn observe(webview: tauri::webview::PlatformWebview) {
         let inset = keyboard_inset(size.width, size.height, frame);
         let script = NSString::from_str(&keyboard_script(inset, duration, curve));
         let done: Option<&DynBlock<dyn Fn(*mut AnyObject, *mut NSError)>> = None;
-        let _: () = unsafe {
-            objc2::msg_send![&*target, evaluateJavaScript: &*script, completionHandler: done]
-        };
+        unsafe {
+            let (): () =
+                objc2::msg_send![&*target, evaluateJavaScript: &*script, completionHandler: done];
+        }
     });
     let queue = NSOperationQueue::mainQueue();
     for name in ours {
@@ -174,35 +176,35 @@ mod tests {
         assert_eq!(curve_easing(-1), KEYBOARD_EASE);
     }
 
-    fn frame(x: f64, y: f64, width: f64, height: f64) -> Option<KeyboardFrame> {
-        Some(KeyboardFrame {
+    fn frame(x: f64, y: f64, width: f64, height: f64) -> KeyboardFrame {
+        KeyboardFrame {
             x,
             y,
             width,
             height,
-        })
+        }
     }
 
     #[test]
     fn measures_how_far_a_docked_keyboard_covers_the_view() {
         assert_eq!(
-            keyboard_inset(402.0, 874.0, frame(0.0, 546.0, 402.0, 328.0)),
+            keyboard_inset(402.0, 874.0, Some(frame(0.0, 546.0, 402.0, 328.0))),
             328.0
         );
         assert_eq!(
-            keyboard_inset(402.0, 874.0, frame(0.0, 546.4, 402.0, 327.6)),
+            keyboard_inset(402.0, 874.0, Some(frame(0.0, 546.4, 402.0, 327.6))),
             327.6
         );
         assert_eq!(
-            keyboard_inset(1032.0, 1376.0, frame(0.0, 973.0, 1032.0, 403.0)),
+            keyboard_inset(1032.0, 1376.0, Some(frame(0.0, 973.0, 1032.0, 403.0))),
             403.0
         );
         assert_eq!(
-            keyboard_inset(1024.0, 1024.0, frame(0.0, 955.0, 1024.0, 69.0)),
+            keyboard_inset(1024.0, 1024.0, Some(frame(0.0, 955.0, 1024.0, 69.0))),
             69.0
         );
         assert_eq!(
-            keyboard_inset(402.0, 874.0, frame(0.0, 546.0, 402.0, 327.5)),
+            keyboard_inset(402.0, 874.0, Some(frame(0.0, 546.0, 402.0, 327.5))),
             328.0
         );
     }
@@ -210,19 +212,19 @@ mod tests {
     #[test]
     fn ignores_keyboards_beside_the_view() {
         assert_eq!(
-            keyboard_inset(600.0, 900.0, frame(600.0, 720.0, 420.0, 180.0)),
+            keyboard_inset(600.0, 900.0, Some(frame(600.0, 720.0, 420.0, 180.0))),
             0.0
         );
         assert_eq!(
-            keyboard_inset(600.0, 900.0, frame(700.0, 720.0, 420.0, 180.0)),
+            keyboard_inset(600.0, 900.0, Some(frame(700.0, 720.0, 420.0, 180.0))),
             0.0
         );
         assert_eq!(
-            keyboard_inset(600.0, 900.0, frame(-420.0, 720.0, 420.0, 180.0)),
+            keyboard_inset(600.0, 900.0, Some(frame(-420.0, 720.0, 420.0, 180.0))),
             0.0
         );
         assert_eq!(
-            keyboard_inset(600.0, 900.0, frame(-500.0, 720.0, 420.0, 180.0)),
+            keyboard_inset(600.0, 900.0, Some(frame(-500.0, 720.0, 420.0, 180.0))),
             0.0
         );
     }
@@ -230,15 +232,15 @@ mod tests {
     #[test]
     fn counts_a_keyboard_that_reaches_partly_under_the_view() {
         assert_eq!(
-            keyboard_inset(600.0, 900.0, frame(-432.0, 720.0, 1032.0, 180.0)),
+            keyboard_inset(600.0, 900.0, Some(frame(-432.0, 720.0, 1032.0, 180.0))),
             180.0
         );
         assert_eq!(
-            keyboard_inset(600.0, 900.0, frame(560.0, 720.0, 472.0, 180.0)),
+            keyboard_inset(600.0, 900.0, Some(frame(560.0, 720.0, 472.0, 180.0))),
             180.0
         );
         assert_eq!(
-            keyboard_inset(600.0, 900.0, frame(-432.0, 700.0, 1032.0, 320.0)),
+            keyboard_inset(600.0, 900.0, Some(frame(-432.0, 700.0, 1032.0, 320.0))),
             200.0
         );
     }
@@ -247,35 +249,35 @@ mod tests {
     fn ignores_hidden_floating_and_offscreen_keyboards() {
         assert_eq!(keyboard_inset(402.0, 874.0, None), 0.0);
         assert_eq!(
-            keyboard_inset(402.0, 874.0, frame(0.0, 874.0, 402.0, 326.0)),
+            keyboard_inset(402.0, 874.0, Some(frame(0.0, 874.0, 402.0, 326.0))),
             0.0
         );
         assert_eq!(
-            keyboard_inset(1024.0, 1024.0, frame(300.0, 400.0, 320.0, 300.0)),
+            keyboard_inset(1024.0, 1024.0, Some(frame(300.0, 400.0, 320.0, 300.0))),
             0.0
         );
         assert_eq!(
-            keyboard_inset(402.0, 874.0, frame(0.0, 546.0, 0.0, 328.0)),
+            keyboard_inset(402.0, 874.0, Some(frame(0.0, 546.0, 0.0, 328.0))),
             0.0
         );
         assert_eq!(
-            keyboard_inset(402.0, 874.0, frame(0.0, 546.0, 402.0, 0.0)),
+            keyboard_inset(402.0, 874.0, Some(frame(0.0, 546.0, 402.0, 0.0))),
             0.0
         );
         assert_eq!(
-            keyboard_inset(0.0, 874.0, frame(0.0, 546.0, 402.0, 328.0)),
+            keyboard_inset(0.0, 874.0, Some(frame(0.0, 546.0, 402.0, 328.0))),
             0.0
         );
         assert_eq!(
-            keyboard_inset(402.0, 0.0, frame(0.0, 546.0, 402.0, 328.0)),
+            keyboard_inset(402.0, 0.0, Some(frame(0.0, 546.0, 402.0, 328.0))),
             0.0
         );
         assert_eq!(
-            keyboard_inset(402.0, f64::NAN, frame(0.0, 546.0, 402.0, 328.0)),
+            keyboard_inset(402.0, f64::NAN, Some(frame(0.0, 546.0, 402.0, 328.0))),
             0.0
         );
         assert_eq!(
-            keyboard_inset(402.0, 874.0, frame(f64::NAN, 546.0, 402.0, 328.0)),
+            keyboard_inset(402.0, 874.0, Some(frame(f64::NAN, 546.0, 402.0, 328.0))),
             0.0
         );
     }
@@ -283,7 +285,7 @@ mod tests {
     #[test]
     fn never_reports_more_than_the_view() {
         assert_eq!(
-            keyboard_inset(402.0, 874.0, frame(0.0, -100.0, 402.0, 974.0)),
+            keyboard_inset(402.0, 874.0, Some(frame(0.0, -100.0, 402.0, 974.0))),
             874.0
         );
     }
