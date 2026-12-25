@@ -26,13 +26,14 @@ type EdgeBodyOption<K extends EdgeJsonRouteKey> = EdgeJsonRouteMap[K]["body"] ex
   ? { body?: undefined }
   : { body: EdgeJsonRouteMap[K]["body"] };
 
-export type EdgeRequestOptions<K extends EdgeJsonRouteKey> = EdgeRequestBase<K> & EdgeBodyOption<K>;
+type EdgeRequestOptions<K extends EdgeJsonRouteKey> = EdgeRequestBase<K> & EdgeBodyOption<K>;
 
-export type EdgeCallOptions<
-  K extends EdgeJsonRouteKey,
-  T = EdgeJsonRouteMap[K]["response"],
-> = EdgeRequestOptions<K> & {
-  parse: (raw: unknown) => T | null;
+type EdgeRequestArgs<K extends EdgeJsonRouteKey> = EdgeJsonRouteMap[K]["body"] extends undefined
+  ? [options?: EdgeRequestOptions<K>]
+  : [options: EdgeRequestOptions<K>];
+
+type EdgeCallOptions<K extends EdgeJsonRouteKey> = EdgeRequestOptions<K> & {
+  parse: (raw: unknown) => EdgeJsonRouteMap[K]["response"] | null;
 };
 
 export type EdgeCallResult<T> =
@@ -66,8 +67,9 @@ function tryParseJson(raw: string): unknown {
 
 export function requestEdgeRoute<K extends EdgeJsonRouteKey>(
   route: K,
-  options: EdgeRequestOptions<K> = {} as EdgeRequestOptions<K>,
+  ...args: EdgeRequestArgs<K>
 ): Promise<Response> {
+  const options = args[0] ?? ({} as EdgeRequestOptions<K>);
   const url = buildEdgeRouteUrl(route, {
     ...(options.baseUrl !== undefined ? { baseUrl: options.baseUrl } : {}),
     ...(options.query !== undefined ? { query: options.query } : {}),
@@ -92,13 +94,13 @@ export function requestEdgeRoute<K extends EdgeJsonRouteKey>(
   return fetcher(url, init);
 }
 
-export async function callEdgeRoute<
-  K extends EdgeJsonRouteKey,
-  T = EdgeJsonRouteMap[K]["response"],
->(route: K, options: EdgeCallOptions<K, T>): Promise<EdgeCallResult<T>> {
+export async function callEdgeRoute<K extends EdgeJsonRouteKey>(
+  route: K,
+  options: EdgeCallOptions<K>,
+): Promise<EdgeCallResult<EdgeJsonRouteMap[K]["response"]>> {
   let res: Response;
   try {
-    res = await requestEdgeRoute(route, options);
+    res = await requestEdgeRoute(route, ...([options] as EdgeRequestArgs<K>));
   } catch (error) {
     return { ok: false, kind: "network", error };
   }

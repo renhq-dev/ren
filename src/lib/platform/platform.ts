@@ -175,12 +175,6 @@ export function isChangeRequest(search: string): boolean {
   return new URLSearchParams(search).has("setup");
 }
 
-export function isDaemonInfoBody(body: unknown): boolean {
-  if (!body || typeof body !== "object") return false;
-  const address = (body as { address?: unknown }).address;
-  return typeof address === "string" && address.length > 0;
-}
-
 const HAPTIC_STYLES = {
   select: "selection",
   commit: "light",

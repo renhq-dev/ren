@@ -13,7 +13,6 @@ import {
   isBundledPage,
   isChangeRequest,
   isMacShell,
-  isDaemonInfoBody,
   launchScreen,
   nativeShell,
   normalizeServerUrl,
@@ -138,11 +137,6 @@ describe("platform", () => {
     expect(
       blockedNavigationText("https://mac.tail1234.ts.net:5173", "https://evil.example/login"),
     ).toContain("evil.example");
-    expect([
-      isDaemonInfoBody({ address: "127.0.0.1:6768" }),
-      isDaemonInfoBody({ address: "" }),
-      isDaemonInfoBody({ address: 6768 }),
-    ]).toEqual([true, false, false]);
   });
 
   it("gates local directory picking and iOS haptics by shell platform, loopback host, and advertised commands", async () => {

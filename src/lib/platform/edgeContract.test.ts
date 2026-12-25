@@ -42,6 +42,8 @@ describe("edgeContract", () => {
       address: "127.0.0.1:6768",
     });
     expect(parseDaemonInfo({ address: "   " })).toBeNull();
+    expect(parseDaemonInfo({ address: "" })).toBeNull();
+    expect(parseDaemonInfo({ address: 6768 })).toBeNull();
     expect(parseDaemonInfo(null)).toBeNull();
 
     expect(parseOpenLocalRequest({ path: "/Users/me/file.md", reveal: true })).toEqual({
@@ -162,5 +164,19 @@ describe("edgeClient", () => {
     expect(fetcher).toHaveBeenLastCalledWith("/local-visual?path=%2Ftmp%2Fv.html&token=tok-1", {
       signal: controller.signal,
     });
+  });
+
+  it("rejects missing required bodies and mismatched response parsers at compile time", () => {
+    const checkTypes = () => {
+      // @ts-expect-error openLocal requires options with a typed body
+      void requestEdgeRoute("openLocal");
+      // @ts-expect-error openLocal requires body inside options
+      void requestEdgeRoute("openLocal", {});
+      // @ts-expect-error releaseCheck parser must return ReleaseCheck | null, not DaemonInfoResponse
+      void callEdgeRoute("releaseCheck", { parse: parseDaemonInfo });
+      // @ts-expect-error openLocal requires body in callEdgeRoute
+      void callEdgeRoute("openLocal", { parse: () => ({ ok: true as const }) });
+    };
+    expect(typeof checkTypes).toBe("function");
   });
 });

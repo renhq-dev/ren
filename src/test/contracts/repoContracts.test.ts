@@ -26,7 +26,8 @@ const INVOKE_PLUGIN_RPC_OWNER = "src/lib/daemon/daemonRpc.ts";
 const RAW_FETCH_ALLOWLIST = new Set(["src/lib/media/saveMedia.ts"]);
 const EDGE_PATH_LITERAL_RE = /^\/(?:api\/|local-)/i;
 const EDGE_HTTP_URL_LITERAL_RE = /^https?:\/\/[^/\s]+\/(?:api\/|local-)/i;
-const EDGE_ROUTE_REGEX_RE = /local-(?:image|video|visual)|\/api\\\//i;
+const EDGE_ROUTE_REGEX_RE =
+  /(?:^|[^a-z0-9_@])\\?\/(?:api\\?\/|local-)|local-(?:image|video|visual)/i;
 const SERVER_EDGE_ROUTE_FILES = [
   "server/localRoutes.ts",
   "server/localMediaRoutes.ts",
@@ -447,6 +448,33 @@ function isNonReferenceIdentifier(node: AstNode, ancestors: readonly AstNode[]):
   return false;
 }
 
+function isGlobalReceiverExpr(node: AstNode): boolean {
+  const expr = unwrapExpr(node);
+  return (
+    expr.type === "Identifier" && typeof expr.name === "string" && GLOBAL_RECEIVERS.has(expr.name)
+  );
+}
+
+function staticStringValue(node: AstNode): string | null {
+  const expr = unwrapExpr(node);
+  if (expr.type === "Literal" && typeof expr.value === "string") return expr.value;
+  if (
+    expr.type === "TemplateLiteral" &&
+    Array.isArray(expr.expressions) &&
+    expr.expressions.length === 0 &&
+    Array.isArray(expr.quasis) &&
+    expr.quasis.length === 1
+  ) {
+    const quasi = expr.quasis[0];
+    if (isNode(quasi) && quasi.value && typeof quasi.value === "object") {
+      const val = quasi.value as { cooked?: unknown; raw?: unknown };
+      if (typeof val.cooked === "string") return val.cooked;
+      if (typeof val.raw === "string") return val.raw;
+    }
+  }
+  return null;
+}
+
 function findRawFetchUsages(files: ReadonlyMap<string, string>): string[] {
   const offenders: string[] = [];
   for (const [file, code] of files) {
@@ -461,15 +489,34 @@ function findRawFetchUsages(files: ReadonlyMap<string, string>): string[] {
         }
         return;
       }
-      if (node.type === "MemberExpression" && isNode(node.object)) {
-        const obj = unwrapParen(node.object);
-        if (
-          obj.type === "Identifier" &&
-          typeof obj.name === "string" &&
-          GLOBAL_RECEIVERS.has(obj.name) &&
-          memberPropertyName(node) === "fetch"
-        ) {
-          offenders.push(`${file}:${lineAt(code, node.start)}`);
+      if (
+        node.type === "MemberExpression" &&
+        isNode(node.object) &&
+        isGlobalReceiverExpr(node.object) &&
+        memberPropertyName(node) === "fetch"
+      ) {
+        offenders.push(`${file}:${lineAt(code, node.start)}`);
+        return;
+      }
+      if (node.type === "ObjectPattern" && Array.isArray(node.properties)) {
+        const parent = ancestors.at(-1);
+        const rhs =
+          parent?.type === "VariableDeclarator" && parent.id === node && isNode(parent.init)
+            ? parent.init
+            : parent?.type === "AssignmentExpression" &&
+                parent.left === node &&
+                isNode(parent.right)
+              ? parent.right
+              : null;
+        if (!rhs || !isGlobalReceiverExpr(rhs)) return;
+        for (const prop of node.properties) {
+          if (
+            isNode(prop) &&
+            (prop.type === "Property" || prop.type === "ObjectProperty") &&
+            propertyKeyName(prop) === "fetch"
+          ) {
+            offenders.push(`${file}:${lineAt(code, prop.start)}`);
+          }
         }
       }
     });
@@ -495,7 +542,7 @@ function matchesRawEdgePath(text: string): boolean {
 function findRawEdgeRouteLiterals(files: ReadonlyMap<string, string>): string[] {
   const offenders: string[] = [];
   for (const [file, code] of files) {
-    if (!/\/api\/|\/local-|local-(?:image|video|visual)/i.test(code)) continue;
+    if (!/api|local-/i.test(code)) continue;
     const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
     if (result.errors.length > 0) throw new Error(`${file} does not parse`);
     walkWithAncestors(result.program as unknown as AstNode, (node, ancestors) => {
@@ -532,10 +579,7 @@ function propertyKeyName(prop: AstNode): string | null {
   if (!prop.computed && prop.key.type === "Identifier" && typeof prop.key.name === "string") {
     return prop.key.name;
   }
-  if (prop.key.type === "Literal" && typeof prop.key.value === "string") {
-    return prop.key.value;
-  }
-  return null;
+  return staticStringValue(prop.key);
 }
 
 function findDirectInvokePluginRpc(files: ReadonlyMap<string, string>): string[] {
@@ -624,12 +668,8 @@ function memberPropertyName(node: AstNode): string | null {
   ) {
     return node.property.name;
   }
-  if (
-    node.computed &&
-    node.property.type === "Literal" &&
-    typeof node.property.value === "string"
-  ) {
-    return node.property.value;
+  if (node.computed) {
+    return staticStringValue(node.property);
   }
   return null;
 }
@@ -1104,7 +1144,9 @@ function unwrapExpr(node: AstNode): AstNode {
   while (
     (current.type === "ParenthesizedExpression" ||
       current.type === "TSAsExpression" ||
-      current.type === "TSSatisfiesExpression") &&
+      current.type === "TSSatisfiesExpression" ||
+      current.type === "TSTypeAssertion" ||
+      current.type === "TSNonNullExpression") &&
     isNode(current.expression)
   ) {
     current = current.expression;
@@ -1975,14 +2017,17 @@ describe("repoContracts", () => {
                 const obj = { fetch: 1 };
                 const shorthand = { fetch };
                 void (fetch("/e") as Promise<Response>);
+                const { fetch: request } = globalThis;
+                const { ["fetch" as const]: winFetch } = window;
+                const { fetch: optFetch } = { fetch: client.fetch };
                 client.fetch("/ok");
-                return <span>fetch("/ok"){String(Boolean(fallback && alias && bound && obj && shorthand))}</span>;
+                return <span>fetch("/ok"){String(Boolean(fallback && alias && bound && obj && shorthand && request && winFetch && optFetch))}</span>;
               }
             `,
           ],
         ]),
       ),
-      "Raw fetch detector in repoContracts.test.ts must catch bare calls, global-receiver calls, default-param references, aliases, shorthand objects, and type-asserted calls while ignoring typeof fetch, member methods, property keys, and JSX text",
+      "Raw fetch detector in repoContracts.test.ts must catch bare calls, global-receiver calls, default-param references, aliases, shorthand objects, type-asserted calls, and global destructuring while ignoring typeof fetch, member methods, local option destructuring, property keys, and JSX text",
     ).toEqual([
       "src/components/feature/BadFetch.tsx:5",
       "src/components/feature/BadFetch.tsx:7",
@@ -1993,6 +2038,8 @@ describe("repoContracts", () => {
       "src/components/feature/BadFetch.tsx:12",
       "src/components/feature/BadFetch.tsx:14",
       "src/components/feature/BadFetch.tsx:15",
+      "src/components/feature/BadFetch.tsx:16",
+      "src/components/feature/BadFetch.tsx:17",
     ]);
   });
 
@@ -2030,9 +2077,11 @@ describe("repoContracts", () => {
               export const ok = ["https://example.com/assets/logo.png", invoke];
             `,
           ],
+          ["src/lib/feature/badEscapedRegex.ts", `export const re = /^\\/api\\/daemon$/;`],
+          ["src/lib/feature/badEscapedString.ts", `export const p = "\\/api\\/daemon";`],
         ]),
       ),
-      "Edge route literal detector in repoContracts.test.ts must catch string literals, template literals, full-origin edge URLs, and local-media regexes while ignoring package imports and unrelated URLs",
+      "Edge route literal detector in repoContracts.test.ts must catch string literals, escaped literals, template literals, full-origin edge URLs, and escaped/unescaped route regexes while ignoring package imports and unrelated URLs",
     ).toEqual([
       'src/lib/feature/badRoutes.ts:3 "/api/daemon"',
       'src/lib/feature/badRoutes.ts:4 "/local-video?path=/a.mp4"',
@@ -2040,6 +2089,8 @@ describe("repoContracts", () => {
       'src/lib/feature/badRoutes.ts:6 "/local-image?path="',
       'src/lib/feature/badRoutes.ts:7 "http://127.0.0.1:5173/api/bundle-manifest"',
       "src/lib/feature/badRoutes.ts:8 /^\\/(?:local-image|local-video)$/",
+      "src/lib/feature/badEscapedRegex.ts:1 /^\\/api\\/daemon$/",
+      'src/lib/feature/badEscapedString.ts:1 "/api/daemon"',
     ]);
   });
 
@@ -2118,15 +2169,18 @@ describe("repoContracts", () => {
                 void (client.invokePluginRpc("a", "b", {}) as Promise<unknown>);
                 void client.admin?.invokePluginRpc?.("a", "b", {});
                 void client["invokePluginRpc"]("a", "b", {});
+                void client[\`invokePluginRpc\`]("a", "b", {});
+                void client["invokePluginRpc" as const]("a", "b", {});
                 const ref = client.invokePluginRpc!;
                 const { invokePluginRpc } = client;
-                return [ref, invokePluginRpc] as unknown as OkPick;
+                const { [\`invokePluginRpc\`]: rpcAlias } = client;
+                return [ref, invokePluginRpc, rpcAlias] as unknown as OkPick;
               }
             `,
           ],
         ]),
       ),
-      "Direct invokePluginRpc detector in repoContracts.test.ts must catch dot, type-asserted, optional-chain, bracket, non-null alias, and destructured accesses while ignoring Pick<..., 'invokePluginRpc'> type annotations",
+      "Direct invokePluginRpc detector in repoContracts.test.ts must catch dot, type-asserted, optional-chain, bracket, template-key, const-asserted, non-null alias, and destructured accesses while ignoring Pick<..., 'invokePluginRpc'> type annotations",
     ).toEqual([
       "src/lib/feature/badRpc.ts:7",
       "src/lib/feature/badRpc.ts:8",
@@ -2134,6 +2188,9 @@ describe("repoContracts", () => {
       "src/lib/feature/badRpc.ts:10",
       "src/lib/feature/badRpc.ts:11",
       "src/lib/feature/badRpc.ts:12",
+      "src/lib/feature/badRpc.ts:13",
+      "src/lib/feature/badRpc.ts:14",
+      "src/lib/feature/badRpc.ts:15",
     ]);
   });
 
