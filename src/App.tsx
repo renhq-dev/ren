@@ -1,24 +1,17 @@
 import {
-  batch,
   createEffect,
   createMemo,
   createSignal,
-  ErrorBoundary,
   getOwner,
-  lazy,
-  Match,
   on,
   onCleanup,
   onMount,
   runWithOwner,
   Show,
-  Suspense,
-  Switch,
 } from "solid-js";
-import { resolveWaitingActivity, selectSameWorktreeThreads } from "./lib/threads/activeWork";
+import { selectSameWorktreeThreads } from "./lib/threads/activeWork";
 import { formatDocumentTitle, threadDisplayName } from "./lib/threads/threads";
 import { PrimaryHostContext, hostIdFromKey } from "./lib/daemon/hostRef";
-import { buildHostOptions, hostIdFromValue, hostValue } from "./lib/daemon/hostOptions";
 import { createHostScope } from "./lib/daemon/hostScope";
 import { topModalPanel } from "./lib/interaction/overlay";
 import {
@@ -31,38 +24,25 @@ import { createThreadLookup, createThreadPeek } from "./lib/threads/threadPeek";
 import { createAppBoot } from "./lib/daemon/appBoot";
 import { createConnectionLifecycle } from "./lib/daemon/connectionLifecycle";
 import { RIGHT_SIDEBAR_MIN, LEFT_MAX, resolveTopBar } from "./lib/shell/layout";
-import { createReturnTarget, parentReturnTarget } from "./lib/threads/returnTarget";
-import { isLoopbackHost } from "./lib/platform/devServer";
-import { chromeDragRegion, NATIVE_UPDATE_EVENT, nativeShell } from "./lib/platform/platform";
-import { onWake } from "./lib/platform/wake";
-import { type LocationHost, offlineLocationHost } from "./lib/locations/locationFlow";
+import { createReturnTarget } from "./lib/threads/returnTarget";
 import { createNewThreadStore } from "./lib/threads/newThreadStore";
-import type { LatestReply } from "./lib/settings/promptPredictions";
 import { createPromptPredictionsStore } from "./lib/settings/promptPredictionsStore";
 import { createConnectionConfigSync } from "./lib/settings/connectionConfig";
 import { createSkillCache } from "./lib/composer/skills";
 import { createMemoryTrimCoordinator } from "./lib/memoryTrim";
 import { createOptimisticStore } from "./lib/composer/optimistic";
 import { createDaemonStore } from "./lib/daemon/daemon";
-import { createPresence, PRESENCE_EXIT_MS } from "./lib/motion/presence";
-import {
-  BACKGROUND_POLL_INTERVAL_MS,
-  createAppUpdatesStore,
-  createManualUpdateCheck,
-  updateDotTone,
-} from "./lib/platform/appUpdates";
-import { markWhatsNewSeen, resolvePostUpdateRelease } from "./lib/platform/changelog";
+import { createAppUpdateLifecycle } from "./lib/shell/appUpdateLifecycle";
 import { createUsageStore } from "./lib/usage/usageStore";
 import {
   createAntigravityKeyStore,
   createClaudeKeyStore,
   type ApiKeyStoreOptions,
 } from "./lib/usage/apiKeyStore";
-import { harnessesMissing, needsProjectCue } from "./lib/threads/firstRun";
-import { createHostSetupDismissal } from "./lib/threads/hostSetup";
+import { harnessesMissing } from "./lib/threads/firstRun";
 import { dictationAvailable } from "./lib/voice/hostDictation";
-import { getSidebarAncestorIds, recordHarnessPref, type SidebarNode } from "./lib/sidebar/sidebar";
-import { actionFailure, dismissActionFailure, reportActionFailure } from "./lib/actionFailure";
+import { getSidebarAncestorIds, type SidebarNode } from "./lib/sidebar/sidebar";
+import { actionFailure, reportActionFailure } from "./lib/actionFailure";
 import { createSidebarStore } from "./lib/sidebar/sidebarStore";
 import { createStageDetails } from "./lib/threads/stageDetails";
 import { createStageSwitch, type StageSwitch } from "./lib/threads/stageSwitch";
@@ -82,13 +62,7 @@ import { createThreadNavigation } from "./lib/threads/threadNavigation";
 import { createThreadAttention } from "./lib/threads/threadAttention";
 import { createLocationGitStore } from "./lib/git/locationGitStore";
 import { createThreadDialogs } from "./lib/threads/threadDialogs";
-import { hostHomeDir } from "./lib/daemon/client";
-import {
-  canResolveHarnessSignIn,
-  resolveHarnessIdentity,
-  resolveHarnessSignInRequest,
-} from "./lib/harnesses/harnessAccounts";
-import { createAppNotices, createInlineNotice } from "./lib/interaction/appNotices";
+import { createAppNotices } from "./lib/interaction/appNotices";
 import { createAppOverlayStore } from "./lib/interaction/appOverlays";
 import { createAppShortcuts } from "./lib/interaction/appShortcuts";
 import { createContentClicks } from "./lib/interaction/contentClicks";
@@ -104,29 +78,14 @@ import {
 } from "./lib/settings/settingsController";
 import { LeftSidebar } from "./components/sidebar/LeftSidebar";
 import { PaneResizer } from "./components/sidebar/PaneResizer";
+import { AppMainStage, type AppMainStageHandle } from "./components/AppMainStage";
 import { AppOverlays } from "./components/AppOverlays";
-import { Timeline, type TimelineHandle } from "./components/timeline/Timeline";
-import type { WaitingActions } from "./components/timeline/StatusRow";
 import { createOutOfQuotaTail } from "./components/timeline/OutOfQuotaTail";
-import { Composer, type ComposerHandle } from "./components/composer/Composer";
-import type { ComposerStageAnchor } from "./lib/composer/composerStage";
-import { NewThreadCanvas } from "./components/composer/NewThreadCanvas";
-import { LazyBoundary } from "./components/ui/LazyBoundary";
-import {
-  NewThreadLocationBar,
-  type DraftHostPicker,
-} from "./components/composer/NewThreadLocationBar";
 import { RightSidebarPanel } from "./components/rightSidebar/RightSidebarPanel";
-import { TopBar } from "./components/topBar/TopBar";
 import { TopChrome } from "./components/topBar/TopChrome";
-import { WorktreeSetupBanner } from "./components/thread/WorktreeSetupBanner";
 import { setVisualDialogHandler } from "./lib/visuals/visualInteract";
 import { guardFileDrops } from "./lib/composer/fileDrop";
-import { NoticeDismiss } from "./components/ui/Callout";
 import { CopyAnnouncer } from "./components/ui/CopyButton";
-import { FloatingNotice, NoticeAction } from "./components/ui/States";
-import { bindWheelPassthrough } from "./lib/platform/wheelPassthrough";
-import { HarnessScopeContext } from "./lib/harnesses/harnessScopeContext";
 import { PrWatchContext } from "./lib/prWatch/prWatchContext";
 import {
   InvokedSubagentContext,
@@ -135,24 +94,8 @@ import {
 import type { PrWatchStore } from "./lib/prWatch/prWatchStore";
 import styles from "./App.module.css";
 
-const HarnessSetup = lazy(() => import("./components/firstRun/HarnessSetup"));
-const HostSetupCard = lazy(() => import("./components/firstRun/HostSetupCard"));
-
 export default function App() {
-  const [searchOpen, setSearchOpen] = createSignal(false);
-  const [searchMotion, setSearchMotion] = createSignal<"none" | undefined>(undefined);
-  const searchPresence = createPresence(searchOpen, () =>
-    searchMotion() === "none" ? 0 : PRESENCE_EXIT_MS,
-  );
-  const chromeDrag = chromeDragRegion(document.documentElement.dataset.shell);
-  const [composerHeight, setComposerHeight] = createSignal(108);
-  const [canvasAnchor, setCanvasAnchor] = createSignal<ComposerStageAnchor | null>(null, {
-    equals: (a, b) => a === b || (a !== null && b !== null && a.top === b.top && a.lift === b.lift),
-  });
-  let exitCanvas: (() => void) | null = null;
-  let composer: ComposerHandle | null = null;
-  const [timeline, setTimeline] = createSignal<TimelineHandle | null>(null);
-  const forwardTimelineWheel = () => timeline()?.forwardWheel ?? null;
+  let mainStage: AppMainStageHandle | null = null;
   const overlays = createAppOverlayStore();
   const [readyTimelineThreadId, setReadyTimelineThreadId] = createSignal<string | null>(null);
   const [hasBooted, setHasBooted] = createSignal(false);
@@ -198,7 +141,6 @@ export default function App() {
   });
   const optimistic = createOptimisticStore();
   const promptPredictions = createPromptPredictionsStore(primaryAdmin);
-  const [latestReply, setLatestReply] = createSignal<LatestReply | null>(null);
   const skillCache = createSkillCache();
   const harnessSubagents = createHarnessSubagentStore({
     client: daemon.getClient,
@@ -238,10 +180,7 @@ export default function App() {
     locationsSettled: () => daemon.initialLoaded(),
     fallbackThreadId: () => navigation.fallbackThreadId(),
     draftPresented: () => stageSwitch?.presented().kind === "draft",
-    onLaunch: () => {
-      exitCanvas?.();
-      composer?.armLaunchGlide();
-    },
+    onLaunch: () => mainStage?.armLaunch(),
   });
   const workingThreadIds = createMemo<ReadonlySet<string>>(
     () => new Set(optimistic.startingThreadIds()),
@@ -284,9 +223,6 @@ export default function App() {
   const selected = createSelectedThread({ daemon, newThread });
   const selectedThread = selected.thread;
   const currentLocation = selected.location;
-  const draftLocationConnected = createMemo(
-    () => daemon.connState() === "connected" && newThread.draftHostOnline(),
-  );
   const threadClient = createMemo(() => daemon.getClientForThread(daemon.selectedId()));
   const threadScope = createHostScope({
     daemon,
@@ -327,12 +263,6 @@ export default function App() {
     const pending = presentedPending();
     return pending && pending.phase !== "failed" ? presentedThread() : null;
   });
-  const presentedParentTitle = createMemo(
-    () =>
-      parentReturnTarget(navigation.sidebarNodeMap(), presentedId(), (node) =>
-        threadDisplayName(node.thread),
-      )?.title ?? null,
-  );
   const presentedReturnTarget = stage.createHeld(returnTarget.target);
   const presentedClient = createMemo(() => daemon.getClientForThread(presentedId()));
   const presentedScope = createHostScope({
@@ -349,7 +279,6 @@ export default function App() {
     readyThreadId,
   });
 
-  createEffect(on(readyThreadId, () => setSearchOpen(false)));
   createEffect(() => {
     document.title = formatDocumentTitle(selectedThread(), newThread.newThreadOpen());
   });
@@ -437,43 +366,6 @@ export default function App() {
     enabled: () => peek.threadId() !== null,
   });
   const composerHostOffline = createMemo(() => composerScope().offlineNotice());
-  const noHarnessHostLabel = createMemo(() => {
-    const hostId = newThread.newThreadHostId();
-    if (hostId) return daemon.hostPool.hostLabelFor(hostId);
-    return daemon.hostPool.primaryHost()?.label?.trim() || "the primary host";
-  });
-  const whileLive =
-    <Args extends unknown[]>(run: (...args: Args) => void) =>
-    (...args: Args) => {
-      if (!stage.holding()) run(...args);
-    };
-  const selectDraftLocation = whileLive(newThread.selectLocation);
-  const newThreadHostPicker = createMemo<DraftHostPicker | null>(() => {
-    if (daemon.connState() !== "connected") return null;
-    const onlineHosts = daemon.hostPool.onlinePeers();
-    const activeHost = newThread.newThreadHostId();
-    if (onlineHosts.length === 0 && !activeHost) return null;
-    const offlineHost =
-      activeHost && !onlineHosts.some((host) => host.serverId === activeHost)
-        ? (daemon.hostPool.hostById().get(activeHost) ?? { serverId: activeHost })
-        : null;
-    return {
-      value: hostValue(activeHost),
-      label: daemon.hostPool.hostLabelFor(activeHost),
-      isRemote: Boolean(activeHost),
-      options: buildHostOptions({
-        primaryLabel: daemon.hostPool.hostLabelFor(null),
-        remoteHosts: offlineHost ? [...onlineHosts, offlineHost] : onlineHosts,
-        isOnline: (host) => host !== offlineHost,
-      }),
-      onChange: whileLive((value) => newThread.selectHost(hostIdFromValue(value))),
-    };
-  });
-  const draftProjectsHost = createMemo<LocationHost>(() => {
-    const hostId = newThread.newThreadHostId();
-    if (!hostId) return daemon.projectsHost;
-    return daemon.getHostContext(hostId).client?.projects ?? offlineLocationHost;
-  });
   const attention = createThreadAttention({
     doc: document,
     win: window,
@@ -515,59 +407,12 @@ export default function App() {
 
   const openSettings = (returnFocusEl: HTMLElement, byKeyboard = false) =>
     settings.openSettings(null, returnFocusEl, undefined, byKeyboard);
-  let timelineSignInBusy = false;
-  const canSignInFromTimeline = (harnessId: string) => {
-    if (hostIdFromKey(daemon.selectedId()) || !daemon.getClientForHost(null)) return false;
-    return canResolveHarnessSignIn(harnessId, presentedScope.alternateAccounts());
-  };
-  const openTimelineHarnesses = (harnessId: string | null, opener: HTMLElement) =>
-    settings.openSettings(
-      harnessId ? { tab: "harnesses", page: { harnessId } } : "harnesses",
-      opener,
-      hostIdFromKey(daemon.selectedId()),
-    );
-  const startTimelineSignIn = async (harnessId: string, opener: HTMLElement) => {
-    if (timelineSignInBusy || hostIdFromKey(daemon.selectedId())) return;
-    const primaryClient = daemon.getClientForHost(null);
-    if (!primaryClient) return;
-    timelineSignInBusy = true;
-    try {
-      const { config } = await primaryClient.config.get();
-      const request = resolveHarnessSignInRequest({
-        harnessId,
-        harnessConfigs: config.providers,
-        homeDir: hostHomeDir(primaryClient),
-      });
-      if (request) {
-        threadDialogs.startSignIn(request, null);
-        return;
-      }
-      const parentId =
-        resolveHarnessIdentity(
-          harnessId,
-          presentedScope.catalog(),
-          presentedScope.alternateAccounts(),
-        ).parentId || null;
-      openTimelineHarnesses(parentId, opener);
-    } catch {
-      const parentId =
-        resolveHarnessIdentity(
-          harnessId,
-          presentedScope.catalog(),
-          presentedScope.alternateAccounts(),
-        ).parentId || null;
-      openTimelineHarnesses(parentId, opener);
-    } finally {
-      timelineSignInBusy = false;
-    }
-  };
 
-  const forking = () => Boolean(newThread.forkSourceTitle());
   const harnessBlocked = createMemo(() => {
     const isRemoteDraft = Boolean(newThread.newThreadHostId());
     if (isRemoteDraft && !newThread.draftHostOnline()) return false;
     return (
-      !forking() &&
+      !newThread.forkSourceTitle() &&
       harnessesMissing({
         connState: daemon.connState(),
         catalogLoaded: isRemoteDraft
@@ -577,83 +422,8 @@ export default function App() {
       })
     );
   });
-  const noProject = createMemo(
-    () =>
-      daemon.initialLoaded() &&
-      draftLocationConnected() &&
-      needsProjectCue(newThread.catalog()) &&
-      !newThread.location(),
-  );
-  const hostSetupDismissal = createHostSetupDismissal();
-  const showHostSetup = createMemo(
-    () =>
-      isLoopbackHost(window.location.hostname) &&
-      !hostSetupDismissal.dismissed() &&
-      daemon.connState() === "connected" &&
-      daemon.initialLoaded() &&
-      daemon.threads().length === 0 &&
-      !newThread.newThreadHostId() &&
-      harnessCatalog.ready().length > 0,
-  );
-  const draftHarnessLabel = createMemo(() => {
-    const ready = harnessCatalog.ready();
-    const harnessId = newThread.composerDraft()?.provider;
-    return (ready.find((entry) => entry.provider === harnessId) ?? ready[0])?.label ?? null;
-  });
-  const hostSetupCard = () => (
-    <Show when={showHostSetup()}>
-      <ErrorBoundary fallback={null}>
-        <Suspense>
-          <HostSetupCard
-            client={daemon.getClient()}
-            needsProject={noProject()}
-            hostLabel={daemon.hostPool.primaryHost()?.label?.trim() || null}
-            harnessLabel={draftHarnessLabel()}
-            onAddProject={(byKeyboard) => newThread.composerDraft()?.onChooseLocation(byKeyboard)}
-            onOpen={(item, opener) =>
-              item === "dictation"
-                ? settings.openSettings({ tab: "general", page: "dictation" }, opener)
-                : settings.openSettings({ tab: "hosts", page: "remote-access" }, opener)
-            }
-            onDismiss={() => {
-              hostSetupDismissal.dismiss();
-              newThread.focusComposer();
-            }}
-          />
-        </Suspense>
-      </ErrorBoundary>
-    </Show>
-  );
-  const composerNoHarnesses = createMemo(() => draftPresented() && harnessBlocked());
-  const composerCentered = createMemo(
-    () => draftPresented() && !layout.isMobile() && !harnessBlocked(),
-  );
-  const composerAnchor = createMemo(() => (composerCentered() ? canvasAnchor() : null));
 
-  const findInThread = (byKeyboard = false) => {
-    if (stage.holding()) return;
-    layout.closeMobileLeftSidebar();
-    if (searchOpen()) {
-      timeline()?.focusSearch();
-    } else {
-      setSearchMotion(byKeyboard ? "none" : undefined);
-      setSearchOpen(true);
-    }
-  };
-
-  const composerCreating = createMemo(() => Boolean(presentedPending()));
-  const upcomingThread = createMemo(() => {
-    const { kind, threadId } = stage.target();
-    if (!stage.holding() || kind !== "thread") return null;
-    return { threadId, client: threadScope.client(), clientEpoch: threadScope.epoch() };
-  });
-  const composerReply = stage.createHeld(latestReply);
-  const timelineMounted = createMemo(() => !draftPresented() || stage.target().kind === "thread");
-  const creatingStatus = createMemo(() => {
-    const pending = newThread.selectedPending();
-    if (!pending || pending.phase === "failed") return null;
-    return pending.phase === "worktree" ? "Creating worktree…" : "Starting…";
-  });
+  const findInThread = (byKeyboard = false) => mainStage?.findInThread(byKeyboard);
 
   const hasRightSidebarContent = createMemo(
     () => Boolean(presentedReadyThread()) || draftPresented() || details.draft() !== null,
@@ -676,11 +446,6 @@ export default function App() {
         (a !== null && b !== null && a.start === b.start && a.title === b.title && a.end === b.end),
     },
   );
-  const noticeBelowBar = createMemo(() => {
-    const bar = topBar();
-    if (!bar) return false;
-    return bar.title || ((bar.start || bar.end) && layout.widthBesideLeftSidebar() < 820);
-  });
   const sameWorktreeThreads = createMemo<SidebarNode[]>(() => {
     const thread = presentedThread();
     const map = navigation.sidebarNodeMap();
@@ -724,47 +489,17 @@ export default function App() {
     },
   };
 
-  const appUpdates = createAppUpdatesStore({
+  const updates = createAppUpdateLifecycle({
     current: __REN_BUNDLE_MANIFEST__,
-    shell: nativeShell(),
+    version: __REN_VERSION__,
+    whatsNew: __REN_WHATS_NEW__,
     autoCheck: !import.meta.env.DEV,
+    connState: daemon.connState,
+    layout,
+    overlays,
+    settings,
   });
-  const [postUpdateNotes, setPostUpdateNotes] = createSignal(
-    resolvePostUpdateRelease(__REN_VERSION__, __REN_WHATS_NEW__),
-  );
-  const dismissPostUpdate = () => {
-    markWhatsNewSeen(__REN_VERSION__);
-    setPostUpdateNotes(null);
-  };
-  const resolveWhatsNewReturnFocus = (returnFocusEl: HTMLElement | null): HTMLElement | null => {
-    if (layout.isMobile() && (!returnFocusEl || returnFocusEl.closest("aside"))) {
-      return (
-        layout.main()?.querySelector<HTMLElement>('[data-focus-key="left-sidebar"]') ??
-        returnFocusEl
-      );
-    }
-    return returnFocusEl;
-  };
-  const openWhatsNew = (returnFocusEl: HTMLElement | null = null) => {
-    if (!__REN_WHATS_NEW__) return;
-    if (postUpdateNotes()) dismissPostUpdate();
-    layout.closeMobileLeftSidebar();
-    overlays.openWhatsNew(resolveWhatsNewReturnFocus(returnFocusEl));
-  };
-  const whatsNewReturnFocus = () => resolveWhatsNewReturnFocus(overlays.whatsNewReturnFocus());
-  const manualUpdateCheck = createManualUpdateCheck(() => appUpdates);
-  const collapsedUpdateDot = createMemo(() => updateDotTone(appUpdates.notice()));
-  const checkForUpdates = (openSidebar = false) => {
-    if (openSidebar) layout.openLeftSidebar();
-    void manualUpdateCheck.run();
-  };
-  const showUpdateInSidebar = () => {
-    if (!settings.open()) return;
-    batch(() => {
-      settings.close();
-      layout.openLeftSidebar();
-    });
-  };
+
   const notices = createAppNotices({
     hasBooted,
     connState: daemon.connState,
@@ -772,58 +507,6 @@ export default function App() {
     hasSetupBanner: () => worktreeSetup.banner() !== null,
     timelineNotice,
     actionFailure,
-  });
-  const inlineNotice = createInlineNotice({
-    isMobile: layout.isMobile,
-    hasBarTitle: () => topBar()?.title ?? false,
-    hasReturn: () => presentedReturnTarget() !== null,
-    connState: daemon.connState,
-    connError: daemon.error,
-    connection: notices.connection,
-    offline: notices.offline,
-    offlineConnecting: () => composerScope().offlineConnecting(),
-  });
-  const connectionNotice = (inline: boolean) => (
-    <FloatingNotice
-      inline={inline}
-      danger={daemon.connState() === "error"}
-      busy={daemon.connState() !== "error"}
-      state={notices.connection.visible() ? "open" : "closed"}
-      animated={notices.connection.animated()}
-      inert={notices.connection.exiting()}
-      action={
-        <Show when={daemon.connState() === "error"}>
-          <NoticeAction danger onClick={() => void daemon.connect()}>
-            Retry
-          </NoticeAction>
-        </Show>
-      }
-    >
-      {daemon.connState() === "error" ? daemon.error() || "Disconnected" : "Reconnecting…"}
-    </FloatingNotice>
-  );
-  const offlineNotice = (inline: boolean) => (
-    <FloatingNotice
-      inline={inline}
-      busy={composerScope().offlineBusy()}
-      state={notices.offline.visible() ? "open" : "closed"}
-      animated={notices.offline.animated()}
-      inert={notices.offline.exiting()}
-      action={
-        <Show when={!composerScope().offlineConnecting()}>
-          <NoticeAction onClick={(e) => settings.openSettings("hosts", e.currentTarget)}>
-            Open Hosts
-          </NoticeAction>
-        </Show>
-      }
-    >
-      {composerHostOffline()}
-    </FloatingNotice>
-  );
-  const composerOfflinePlaceholder = createMemo(() => {
-    const notice = composerHostOffline();
-    if (!notice || !notices.offline.mounted()) return notice;
-    return composerScope().offlinePlaceholder();
   });
 
   const threadListVisible = createMemo(
@@ -834,25 +517,6 @@ export default function App() {
       locationGit.changesView() === null &&
       !threadDialogs.terminals.isOpen(),
   );
-
-  const waitingActivity = createMemo(() =>
-    resolveWaitingActivity(
-      navigation.selectedNode(),
-      threadActivity.runningHarnessSubagents(),
-      threadActivity.bgItems(),
-      threadActivity.waitingPeers(),
-    ),
-  );
-
-  const waitingActions: WaitingActions = {
-    activity: threadActivity,
-    get threadId() {
-      return activityThreadId();
-    },
-    peek: (threadId, byKeyboard, returnFocusEl) => peek.peek(threadId, byKeyboard, returnFocusEl),
-    openSubagent: (subagentId, returnFocusEl, byKeyboard) =>
-      threadDialogs.openSubagent(subagentId, returnFocusEl, byKeyboard),
-  };
 
   const setDiverged = (threadId: string, diverged: boolean) =>
     setDivergedIds((prev) => {
@@ -885,7 +549,7 @@ export default function App() {
     updateThreadLabels: daemon.updateThreadLabels,
     refreshUsage: usage.refreshReport,
     sendText: (threadId, text) =>
-      composer ? composer.sendText(threadId, text) : Promise.reject(new Error("Not connected.")),
+      mainStage ? mainStage.sendText(threadId, text) : Promise.reject(new Error("Not connected.")),
   };
   const apiKeys = {
     antigravity: createAntigravityKeyStore(apiKeyStoreOptions),
@@ -921,48 +585,7 @@ export default function App() {
     },
   });
 
-  let sawPrimaryDisconnect = false;
-  createEffect(
-    on(
-      () => daemon.connState(),
-      (next) => {
-        if (next === "connected") {
-          if (sawPrimaryDisconnect) {
-            sawPrimaryDisconnect = false;
-            void appUpdates.checkManifestNow();
-          }
-          return;
-        }
-        if (next === "reconnecting" || next === "error") {
-          sawPrimaryDisconnect = true;
-        }
-      },
-      { defer: true },
-    ),
-  );
-
-  onMount(() => {
-    void appUpdates.checkInBackground();
-    void appUpdates.syncNativeUpdateStatus();
-    const onNativeUpdate = () => void appUpdates.syncNativeUpdateStatus();
-    window.addEventListener(NATIVE_UPDATE_EVENT, onNativeUpdate);
-    const offWake = onWake(() => {
-      void appUpdates.checkInBackground();
-      void appUpdates.syncNativeUpdateStatus();
-    });
-    const pollTimer = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void appUpdates.checkInBackground();
-      }
-    }, BACKGROUND_POLL_INTERVAL_MS);
-    onCleanup(() => {
-      window.removeEventListener(NATIVE_UPDATE_EVENT, onNativeUpdate);
-      offWake();
-      window.clearInterval(pollTimer);
-    });
-  });
   onMount(() => onCleanup(guardFileDrops(window)));
-  const [stageEl, setStageEl] = createSignal<HTMLDivElement>();
 
   createAppShortcuts({
     hasBooted,
@@ -979,7 +602,7 @@ export default function App() {
     holding: stage.holding,
     afterSwitch: stage.afterSwitch,
     connected: () => daemon.connState() === "connected" && threadClient() !== null,
-    stopThread: (id) => void composer?.stopThread(id),
+    stopThread: (id) => void mainStage?.stopThread(id),
     archiveThread: (id) => void threadActions.handlers.runPower(id, "archive"),
     confirmArchiveRunningThread: (thread) => {
       if (threadActions.handlers.powerState(thread.id)?.pending) return;
@@ -994,7 +617,7 @@ export default function App() {
     },
     findInThread: () => findInThread(true),
     canDictate: dictationAvailable,
-    toggleDictation: () => composer?.toggleDictation(),
+    toggleDictation: () => mainStage?.toggleDictation(),
     mainEl: layout.main,
     runWhenMainInteractive: layout.runWhenMainInteractive,
     focusDraftComposer: newThread.focusComposer,
@@ -1137,7 +760,7 @@ export default function App() {
                   returnTarget={presentedReturnTarget()}
                   sameWorktreeThreads={sameWorktreeThreads()}
                   hasTerminals={threadDialogs.terminals.hasTerminals()}
-                  updateDot={collapsedUpdateDot()}
+                  updateDot={updates.collapsedUpdateDot()}
                   onOpenQuickSwitcher={openQuickSwitcher}
                   onOpenTerminals={openTerminals}
                   onClick={onMainClick}
@@ -1162,13 +785,13 @@ export default function App() {
                 sidebar={sidebar}
                 newThread={newThread}
                 usage={usage}
-                appUpdates={appUpdates}
-                updateFeedback={manualUpdateCheck.feedback()}
-                postUpdateNotes={postUpdateNotes()}
-                onCheckForUpdates={() => checkForUpdates(false)}
-                onDismissUpdateError={manualUpdateCheck.dismissError}
-                onOpenWhatsNew={openWhatsNew}
-                onDismissWhatsNew={dismissPostUpdate}
+                appUpdates={updates.appUpdates}
+                updateFeedback={updates.manualUpdateCheck.feedback()}
+                postUpdateNotes={updates.postUpdateNotes()}
+                onCheckForUpdates={() => updates.checkForUpdates(false)}
+                onDismissUpdateError={updates.manualUpdateCheck.dismissError}
+                onOpenWhatsNew={updates.openWhatsNew}
+                onDismissWhatsNew={updates.dismissPostUpdate}
                 antigravityKeyView={apiKeys.antigravity.view()}
                 claudeKeyView={apiKeys.claude.view()}
                 reconnecting={hasBooted() && notices.reconnecting()}
@@ -1198,326 +821,65 @@ export default function App() {
                 />
               </Show>
 
-              <main
-                id="main-content"
-                tabIndex={-1}
-                aria-label={draftPresented() ? "New thread" : "Thread"}
-                ref={layout.refs.main}
-                class={styles.mainWrap}
-                data-glide={layout.mainGliding() ? "" : undefined}
-                data-top-bar={topBar() ? "" : undefined}
-                data-top-bar-title={topBar()?.title ? "" : undefined}
-                data-notice-below-bar={noticeBelowBar() ? "" : undefined}
-                data-search-open={searchPresence.mounted() ? "" : undefined}
-                data-setup-banner={notices.setupBannerOpen() ? "" : undefined}
-                onClick={onMainClick}
-              >
-                <Show when={chromeDrag}>
-                  <div
-                    ref={(el) => bindWheelPassthrough(el, forwardTimelineWheel)}
-                    class={styles.dragBand}
-                    data-tauri-drag-region={chromeDrag}
-                    aria-hidden="true"
-                  />
-                </Show>
+              <AppMainStage
+                daemon={daemon}
+                sidebar={sidebar}
+                layout={layout}
+                navigation={navigation}
+                newThread={newThread}
+                locationGit={locationGit}
+                threadDialogs={threadDialogs}
+                settings={settings}
+                attention={attention}
+                peek={peek}
+                skillCache={skillCache}
+                optimistic={optimistic}
+                promptPredictions={promptPredictions}
+                harnessCatalog={harnessCatalog}
+                threadActivity={threadActivity}
+                stage={stage}
+                details={details}
+                worktreeSetup={worktreeSetup}
+                notices={notices}
+                threadActions={threadActions.handlers}
+                outOfQuotaTail={outOfQuotaTail}
+                threadScope={threadScope}
+                presentedScope={presentedScope}
+                composerScope={composerScope}
+                hasBooted={hasBooted}
+                selectedThread={selectedThread}
+                readyThreadId={readyThreadId}
+                activityThreadId={activityThreadId}
+                hostOffline={selected.hostOffline}
+                draftPresented={draftPresented}
+                presentedId={presentedId}
+                presentedThread={presentedThread}
+                presentedReadyThread={presentedReadyThread}
+                presentedPending={presentedPending}
+                presentedPendingThread={presentedPendingThread}
+                presentedNode={presentedNode}
+                presentedReturnTarget={presentedReturnTarget}
+                threadHostLabel={threadHostLabel}
+                composerHostOffline={composerHostOffline}
+                harnessBlocked={harnessBlocked}
+                hasRightSidebarContent={hasRightSidebarContent}
+                topBar={topBar}
+                sameWorktreeThreads={sameWorktreeThreads}
+                collapsedUpdateDot={updates.collapsedUpdateDot}
+                unreadThreadIds={unreadThreadIds}
+                workingThreadIds={workingThreadIds}
+                waitingThreadIds={waitingThreadIds}
+                timelineRefresh={timelineRefresh}
+                divergedIds={divergedIds}
+                setDiverged={setDiverged}
+                onReadyTimelineChange={setReadyTimelineThreadId}
+                onTimelineNoticeChange={setTimelineNotice}
+                onOpenFiles={openFiles}
+                onOpenTerminals={openTerminals}
+                onMainClick={onMainClick}
+                handleRef={(handle) => (mainStage = handle)}
+              />
 
-                <div
-                  ref={setStageEl}
-                  class={styles.main}
-                  data-glide={layout.mainGliding() ? "" : undefined}
-                >
-                  <div
-                    ref={layout.refs.mainLeftEdge}
-                    class={styles.mainLeftEdge}
-                    data-border-left={layout.leftSidebarResizer() ? "" : undefined}
-                  >
-                    <div
-                      ref={layout.refs.mainRightEdge}
-                      class={styles.mainRightEdge}
-                      data-border-right={layout.rightSidebarResizer() ? "" : undefined}
-                    >
-                      <div ref={layout.refs.mainInner} class={styles.mainInner}>
-                        <TopBar
-                          bar={topBar()}
-                          layout={layout}
-                          navigation={navigation}
-                          details={details}
-                          held={stage.holding()}
-                          afterSwitch={stage.afterSwitch}
-                          onOpenSubagent={threadDialogs.openSubagent}
-                          onOpenGit={locationGit.openGit}
-                          onOpenFiles={openFiles}
-                          newThreadOpen={draftPresented()}
-                          hasRightSidebarContent={hasRightSidebarContent()}
-                          thread={presentedReadyThread()}
-                          pendingThread={presentedPendingThread()}
-                          isSubagent={Boolean(presentedNode()?.parentId)}
-                          parentTitle={presentedParentTitle()}
-                          hostLabel={threadHostLabel()}
-                          returnTarget={presentedReturnTarget()}
-                          sidebarState={newThread.effectiveSidebarState()}
-                          sameWorktreeThreads={sameWorktreeThreads()}
-                          hasTerminals={threadDialogs.terminals.hasTerminals()}
-                          updateDot={collapsedUpdateDot()}
-                          notice={
-                            <Switch>
-                              <Match when={inlineNotice() === "connection"}>
-                                {connectionNotice(true)}
-                              </Match>
-                              <Match when={inlineNotice() === "offline"}>
-                                {offlineNotice(true)}
-                              </Match>
-                            </Switch>
-                          }
-                          threadActions={threadActions.handlers}
-                          onFindInThread={findInThread}
-                          onOpenTerminals={openTerminals}
-                          onWheelForward={forwardTimelineWheel()}
-                        />
-
-                        <Show
-                          when={notices.connection.mounted() && inlineNotice() !== "connection"}
-                        >
-                          <div class={styles.connOverlay}>{connectionNotice(false)}</div>
-                        </Show>
-
-                        <Show
-                          when={
-                            notices.offline.mounted() &&
-                            composerHostOffline() &&
-                            inlineNotice() !== "offline"
-                          }
-                        >
-                          <div class={styles.connOverlay}>{offlineNotice(false)}</div>
-                        </Show>
-
-                        <Show when={notices.failure.value()} keyed>
-                          {(message) => (
-                            <div class={styles.connOverlay}>
-                              <FloatingNotice
-                                danger
-                                state={notices.failure.visible() ? "open" : "closed"}
-                                animated={notices.failure.animated()}
-                                inert={notices.failure.exiting()}
-                                onDismiss={dismissActionFailure}
-                                action={
-                                  <NoticeDismiss
-                                    aria-label="Dismiss error"
-                                    onClick={dismissActionFailure}
-                                  />
-                                }
-                              >
-                                {message}
-                              </FloatingNotice>
-                            </div>
-                          )}
-                        </Show>
-
-                        <WorktreeSetupBanner
-                          setup={worktreeSetup}
-                          open={notices.setupBannerOpen()}
-                        />
-
-                        <Show when={draftPresented()}>
-                          <NewThreadCanvas
-                            bottomInset={composerHeight()}
-                            held={stage.holding()}
-                            centered={composerCentered()}
-                            onAnchor={setCanvasAnchor}
-                            exitRef={(exit) => (exitCanvas = exit)}
-                            forkSourceTitle={newThread.forkSourceTitle()}
-                            noHarnesses={harnessBlocked()}
-                            harnessSetup={
-                              <LazyBoundary
-                                title="Couldn't load harnesses"
-                                label="Looking for harnesses"
-                              >
-                                <HarnessSetup
-                                  client={composerScope().client()}
-                                  remote={Boolean(newThread.newThreadHostId())}
-                                  hostLabel={newThreadHostPicker() ? noHarnessHostLabel() : null}
-                                  onOpenHarnesses={(opener) =>
-                                    settings.openSettings(
-                                      "harnesses",
-                                      opener,
-                                      composerScope().hostId(),
-                                    )
-                                  }
-                                  onOpenHarness={(harnessId, opener) =>
-                                    settings.openSettings(
-                                      { tab: "harnesses", page: { harnessId } },
-                                      opener,
-                                      composerScope().hostId(),
-                                    )
-                                  }
-                                  onReady={newThread.focusComposer}
-                                />
-                              </LazyBoundary>
-                            }
-                            hostSetup={hostSetupCard()}
-                            hostSwitchable={Boolean(newThreadHostPicker())}
-                            selector={
-                              <NewThreadLocationBar
-                                catalog={newThread.catalog()}
-                                location={newThread.location()}
-                                chosenLocation={newThread.chosenLocation()}
-                                worktreeOptions={newThread.worktreeOptions()}
-                                draftWorktreeOptions={newThread.draftWorktreeOptions()}
-                                defaultBaseBranch={newThread.defaultBaseBranch}
-                                host={draftProjectsHost()}
-                                hostPicker={newThreadHostPicker()}
-                                hostOnly={harnessBlocked()}
-                                quietProjectCue={showHostSetup()}
-                                connected={draftLocationConnected()}
-                                isMobile={layout.isMobile()}
-                                bottomInset={composerHeight()}
-                                unavailable={newThread.locationUnavailable()}
-                                openRequest={newThread.locationRequest()}
-                                onSelectLocation={selectDraftLocation}
-                                onDonePicker={newThread.focusComposer}
-                              />
-                            }
-                          />
-                        </Show>
-                        <Show when={timelineMounted()}>
-                          <HarnessScopeContext.Provider value={presentedScope}>
-                            <Timeline
-                              client={threadScope.client()}
-                              clientEpoch={threadScope.epoch()}
-                              threadId={daemon.selectedId()}
-                              thread={selectedThread()}
-                              threads={daemon.threads()}
-                              skillCache={skillCache}
-                              waitingActivity={waitingActivity()}
-                              waitingActions={waitingActions}
-                              connState={
-                                selected.hostOffline() ? "reconnecting" : daemon.connState()
-                              }
-                              hostOffline={threadScope.offlineNotice()}
-                              bottomInset={composerHeight()}
-                              suppressFloatingError={
-                                !hasBooted() ||
-                                notices.reconnecting() ||
-                                daemon.connState() === "error" ||
-                                selected.hostOffline() ||
-                                (notices.setupBannerOpen() &&
-                                  (worktreeSetup.expanded() ||
-                                    worktreeSetup.banner()?.status === "blocked" ||
-                                    worktreeSetup.banner()?.status === "failed"))
-                              }
-                              onFloatingNoticeChange={setTimelineNotice}
-                              creating={Boolean(newThread.selectedPending())}
-                              creatingStatus={creatingStatus()}
-                              creatingError={presentedPending()?.error ?? null}
-                              onRetryCreate={() => presentedPending()?.onRetry?.()}
-                              onDismissCreate={() => {
-                                const id = presentedPending()?.threadId;
-                                if (id) newThread.dismissFailed(id);
-                              }}
-                              searchOpen={searchOpen()}
-                              searchMotion={searchMotion()}
-                              onCloseSearch={() => setSearchOpen(false)}
-                              handleRef={setTimeline}
-                              stage={stage.gate}
-                              offstage={draftPresented()}
-                              optimistic={optimistic}
-                              onReadyChange={setReadyTimelineThreadId}
-                              onBeforeCachedWrite={() => composer?.flushHeight()}
-                              onAtBottomChange={attention.setTimelineAtBottom}
-                              onLatestReplyChange={setLatestReply}
-                              isMobile={layout.isMobile()}
-                              refresh={timelineRefresh()}
-                              historyDiverged={divergedIds().has(daemon.selectedId() ?? "")}
-                              onDismissHistoryDiverged={() =>
-                                setDiverged(daemon.selectedId() ?? "", false)
-                              }
-                              onRewind={daemon.rewindThread}
-                              onRewound={(threadId, message) =>
-                                composer?.restoreMessage(threadId, message)
-                              }
-                              onFork={navigation.forkThread}
-                              onOpenHarnesses={openTimelineHarnesses}
-                              canSignInHarness={canSignInFromTimeline}
-                              onSignInHarness={(harnessId, opener) => {
-                                void startTimelineSignIn(harnessId, opener);
-                              }}
-                              tail={outOfQuotaTail}
-                              onTurnStatusChange={(status) => {
-                                const id = daemon.selectedId();
-                                if (id && !newThread.pendingThreadIds().has(id))
-                                  daemon.patchThreadStatus(id, status);
-                              }}
-                            />
-                          </HarnessScopeContext.Provider>
-                        </Show>
-                        <Composer
-                          client={composerScope().client()}
-                          dictationClient={daemon.getClient()}
-                          hostId={composerScope().hostId()}
-                          clientEpoch={composerScope().epoch()}
-                          thread={presentedThread()}
-                          threads={daemon.threads()}
-                          locations={daemon.locations()}
-                          unreadThreadIds={unreadThreadIds()}
-                          workingThreadIds={workingThreadIds()}
-                          waitingThreadIds={waitingThreadIds()}
-                          connState={daemon.connState()}
-                          hostOffline={composerOfflinePlaceholder()}
-                          hostLabel={draftPresented() ? null : threadHostLabel()}
-                          optimistic={optimistic}
-                          promptPredictions={promptPredictions}
-                          latestReply={composerReply()}
-                          creating={composerCreating()}
-                          held={stage.holding()}
-                          upcoming={upcomingThread()}
-                          newThread={newThread.composerDraft()}
-                          harnessCatalog={composerScope().catalog()}
-                          alternateAccounts={composerScope().alternateAccounts()}
-                          profiles={composerScope().profiles()}
-                          harnessPrefs={sidebar.state().providerPrefs}
-                          onHarnessSwitched={(harnessId, pref) =>
-                            sidebar.mutate((s) => recordHarnessPref(s, harnessId, pref))
-                          }
-                          noHarnesses={composerNoHarnesses()}
-                          onHeightChange={setComposerHeight}
-                          centerAnchor={composerAnchor()}
-                          handleRef={(handle) => (composer = handle)}
-                          onDictatingChange={() => {}}
-                          onFocusChange={() => {}}
-                          readSentPrompts={(threadId) =>
-                            timeline()?.readSentPrompts(threadId) ?? []
-                          }
-                          skillCache={skillCache}
-                          onEngage={attention.markThreadRead}
-                          dropZone={stageEl()}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <Show when={layout.leftSidebarGliding()}>
-                  <div
-                    ref={(el) => {
-                      layout.refs.leftDivider(el);
-                      onCleanup(() => layout.refs.leftDivider(undefined));
-                    }}
-                    class={`${styles.glideDivider} ${styles.glideDividerLeft}`}
-                    data-glide-divider="left"
-                    aria-hidden="true"
-                  />
-                </Show>
-                <Show when={layout.rightSidebarGliding()}>
-                  <div
-                    ref={(el) => {
-                      layout.refs.rightDivider(el);
-                      onCleanup(() => layout.refs.rightDivider(undefined));
-                    }}
-                    class={`${styles.glideDivider} ${styles.glideDividerRight}`}
-                    data-glide-divider="right"
-                    aria-hidden="true"
-                  />
-                </Show>
-              </main>
               <Show when={layout.rightSidebarPresent()}>
                 <>
                   <Show when={layout.rightSidebarResizer()}>
@@ -1571,12 +933,12 @@ export default function App() {
               usage={usage}
               apiKeys={apiKeys}
               skillCache={skillCache}
-              appUpdates={appUpdates}
+              appUpdates={updates.appUpdates}
               whatsNew={__REN_WHATS_NEW__}
-              onCheckForUpdates={() => checkForUpdates(true)}
-              onShowUpdateInSidebar={showUpdateInSidebar}
-              onOpenWhatsNew={openWhatsNew}
-              getWhatsNewReturnFocus={whatsNewReturnFocus}
+              onCheckForUpdates={() => updates.checkForUpdates(true)}
+              onShowUpdateInSidebar={updates.showUpdateInSidebar}
+              onOpenWhatsNew={updates.openWhatsNew}
+              getWhatsNewReturnFocus={updates.whatsNewReturnFocus}
               readyThread={readyThread}
               selectedThread={selectedThread}
               overlays={overlays}

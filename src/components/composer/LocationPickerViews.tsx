@@ -1,0 +1,472 @@
+import { createMemo, onCleanup, Show, type JSX } from "solid-js";
+import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
+import Check from "lucide-solid/icons/check";
+import ChevronRight from "lucide-solid/icons/chevron-right";
+import GitBranch from "lucide-solid/icons/git-branch";
+import Plus from "lucide-solid/icons/plus";
+import Server from "lucide-solid/icons/server";
+import {
+  COLUMN_ROWS,
+  PROJECTS_TITLE,
+  SEARCH_PLACEHOLDER,
+  type DraftHostPicker,
+} from "../../lib/composer/locationTrigger";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { Keyed } from "../../lib/keyed";
+import {
+  formatAheadBehind,
+  isChoiceSelected,
+  isProjectChoiceSelected,
+  LOCATION_KIND_LABELS,
+  type buildProjectList,
+  type buildWorktreeList,
+  type LocationChoice,
+  type LocationKind,
+  type ProjectChoice,
+} from "../../lib/locations/location";
+import { shortDisplayPath, type NewThreadCatalog } from "../../lib/locations/locationCatalog";
+import type { LocationSurface } from "../../lib/locations/locationSurface";
+import {
+  describeWorktreeChoice,
+  type NewWorktreeOptions,
+} from "../../lib/locations/worktreeOptions";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { Button } from "../ui/Button";
+import { CollapseToggle } from "../ui/CollapseToggle";
+import { Disclosure } from "../ui/Disclosure";
+import { LocationKindIcon } from "../ui/LocationKindIcon";
+import rows from "../ui/MenuRows.module.css";
+import { attachMenuGlide } from "../ui/menuGlide";
+import { SearchField } from "../ui/SearchField";
+import { SectionHeader } from "../ui/SectionHeader";
+import { Select } from "../ui/Select";
+import { InlineEmpty } from "../ui/States";
+import { Tabs } from "../ui/Tabs";
+import styles from "./NewThreadLocationBar.module.css";
+
+type ProjectList = ReturnType<typeof buildProjectList>;
+type WorktreeList = NonNullable<ReturnType<typeof buildWorktreeList>>;
+
+interface PickRowProps {
+  icon: JSX.Element;
+  title: string;
+  aside?: string;
+  behind?: string;
+  selected: boolean;
+  browsed?: boolean;
+  tooltip?: string;
+  drill?: boolean;
+  onClick: () => void;
+}
+
+function PickRow(props: PickRowProps) {
+  return (
+    <button
+      type="button"
+      aria-current={props.selected ? "true" : undefined}
+      data-browsed={props.browsed ? "true" : undefined}
+      class={`${rows.row} ${styles.row} ${props.selected || props.browsed ? rows.rowActive : ""}`}
+      data-tooltip={props.tooltip || undefined}
+      onClick={() => props.onClick()}
+    >
+      <span class={`${rows.rowLeft} ${styles.rowLeft}`}>
+        {props.icon}
+        <span
+          class={`${rows.rowLabel} ${styles.rowTitle}`}
+          data-tooltip={props.title}
+          data-tooltip-overflow="true"
+        >
+          {props.title}
+        </span>
+        <Show when={props.aside}>
+          {(aside) => (
+            <span class={styles.rowAside} data-tooltip={aside()} data-tooltip-overflow="true">
+              {aside()}
+            </span>
+          )}
+        </Show>
+        <Show when={props.behind}>
+          <span class={styles.rowBehind}>{props.behind}</span>
+        </Show>
+      </span>
+      <Show
+        when={props.drill}
+        fallback={
+          <Show when={props.selected}>
+            <Check size={16} strokeWidth={2} class={styles.check} />
+          </Show>
+        }
+      >
+        <ChevronRight size={14} strokeWidth={1.85} class={styles.drill} aria-hidden="true" />
+      </Show>
+    </button>
+  );
+}
+
+const kindIcon = (kind: LocationKind) => (
+  <LocationKindIcon kind={kind} class={`${rows.rowIcon} ${styles.rowIcon}`} />
+);
+
+interface LocationHostSelectProps {
+  hostPicker?: DraftHostPicker | null;
+  onResetQuery: () => void;
+}
+
+export function LocationHostSelect(props: LocationHostSelectProps) {
+  return (
+    <Show when={props.hostPicker}>
+      {(hostPicker) => (
+        <div class={styles.hostBar} data-host-picker="">
+          <Select
+            value={hostPicker().value}
+            options={hostPicker().options}
+            aria-label="Host"
+            class={styles.hostSelect}
+            icon={() => (
+              <Server size={13} strokeWidth={1.85} class={styles.hostIcon} aria-hidden="true" />
+            )}
+            onChange={(value) => {
+              props.onResetQuery();
+              hostPicker().onChange(value);
+            }}
+          />
+        </div>
+      )}
+    </Show>
+  );
+}
+
+export function LocationHostRail(props: LocationHostSelectProps) {
+  return (
+    <Show when={props.hostPicker}>
+      {(hostPicker) => {
+        const options = createMemo(() => hostPicker().options);
+        const items = createMemo(() =>
+          options().map((opt) => ({ id: opt.value, label: opt.label })),
+        );
+        return (
+          <div class={styles.hostRail} data-host-picker="">
+            <Tabs
+              variant="rail"
+              stretch
+              scrollable
+              aria-label="Host"
+              items={items()}
+              value={hostPicker().value}
+              onChange={(value) => {
+                props.onResetQuery();
+                hostPicker().onChange(value);
+              }}
+            />
+          </div>
+        );
+      }}
+    </Show>
+  );
+}
+
+interface LocationSearchFieldProps {
+  query: string;
+  onQuery: (next: string) => void;
+  inputRef: (el: HTMLInputElement) => void;
+  onArrowDown: () => HTMLElement | undefined;
+}
+
+export function LocationSearchField(props: LocationSearchFieldProps) {
+  return (
+    <div class={styles.searchWrap} data-list-search="">
+      <SearchField
+        variant="inline"
+        class={styles.search}
+        query={props.query}
+        onQuery={(next) => props.onQuery(next)}
+        inputRef={(el) => props.inputRef(el)}
+        placeholder={SEARCH_PLACEHOLDER}
+        aria-label="Search projects or worktrees"
+        onKeyDown={(e) => {
+          if (
+            e.key !== "ArrowDown" ||
+            e.altKey ||
+            e.ctrlKey ||
+            e.metaKey ||
+            e.shiftKey ||
+            isImeKeyEvent(e)
+          ) {
+            return;
+          }
+          const target = props.onArrowDown();
+          if (!target) return;
+          e.preventDefault();
+          target.focus({ preventScroll: true });
+          target.scrollIntoView?.({ block: "nearest" });
+        }}
+      />
+    </div>
+  );
+}
+
+interface LocationProjectsColumnProps {
+  mode: LocationSurface;
+  catalog: NewThreadCatalog;
+  location: NewThreadLocation | null;
+  projects: ProjectList;
+  browseId: string | null;
+  query: string;
+  showAllProjects: boolean;
+  onToggleShowAll: () => void;
+  onChooseProject: (choice: ProjectChoice, mode: LocationSurface) => void;
+  onOpenAdd: () => void;
+  onKeyDown: (e: KeyboardEvent) => void;
+  onFocusRow: (row: HTMLElement) => void;
+  onRef: (el: HTMLDivElement | undefined) => void;
+}
+
+export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
+  const isSearching = createMemo(() => props.query.trim().length > 0);
+  const hasProjects = createMemo(
+    () => props.projects.active.length > 0 || props.projects.dormant.length > 0,
+  );
+
+  const projectRows = (list: () => readonly ProjectChoice[]) => (
+    <Keyed each={list()} by={(choice) => choice.projectId}>
+      {(choice) => {
+        const selected = createMemo(() =>
+          isProjectChoiceSelected(choice(), props.location, props.catalog),
+        );
+        const browsed = createMemo(
+          () => props.mode === "popover" && choice().isGit && props.browseId === choice().projectId,
+        );
+        return (
+          <PickRow
+            icon={kindIcon(choice().kind)}
+            title={choice().label}
+            aside={choice().aside}
+            selected={selected()}
+            browsed={browsed()}
+            drill={choice().isGit}
+            onClick={() => props.onChooseProject(choice(), props.mode)}
+          />
+        );
+      }}
+    </Keyed>
+  );
+
+  return (
+    <div
+      ref={(el) => {
+        props.onRef(el);
+        attachScrollFade(el);
+        attachMenuGlide(el);
+        onCleanup(() => props.onRef(undefined));
+      }}
+      class={`${styles.scroll} ${styles.column}`}
+      onKeyDown={(e) => props.onKeyDown(e)}
+      onFocusIn={(e) => {
+        const row = e.target instanceof Element ? e.target.closest<HTMLElement>(COLUMN_ROWS) : null;
+        if (row) props.onFocusRow(row);
+      }}
+    >
+      <Show when={props.mode === "popover"}>
+        <SectionHeader class={styles.groupHeader}>{PROJECTS_TITLE}</SectionHeader>
+      </Show>
+      {projectRows(() => props.projects.active)}
+      <Show
+        when={!isSearching() && props.projects.active.length > 0}
+        fallback={projectRows(() => props.projects.dormant)}
+      >
+        <Show when={props.projects.dormant.length > 0}>
+          <div class={rows.divider} />
+          <CollapseToggle open={props.showAllProjects} onToggle={() => props.onToggleShowAll()}>
+            Other projects ({props.projects.dormant.length})
+          </CollapseToggle>
+          <Disclosure open={props.showAllProjects} class={styles.columnGroup}>
+            {projectRows(() => props.projects.dormant)}
+          </Disclosure>
+        </Show>
+      </Show>
+
+      <Show when={isSearching() && !hasProjects()}>
+        <InlineEmpty>No matches for “{props.query.trim()}”</InlineEmpty>
+      </Show>
+
+      <div class={rows.divider} />
+      <PickRow
+        icon={<Plus size={14} strokeWidth={1.85} class={`${rows.rowIcon} ${styles.rowIcon}`} />}
+        title="Add project…"
+        selected={false}
+        onClick={() => props.onOpenAdd()}
+      />
+    </div>
+  );
+}
+
+interface LocationPlacesColumnProps {
+  mode: LocationSurface;
+  catalog: NewThreadCatalog;
+  location: NewThreadLocation | null;
+  draftWorktreeOptions: NewWorktreeOptions | null;
+  hasBrowseProject: boolean;
+  locationsTitle: string;
+  browseId: string | null;
+  browseLabel: string;
+  browseChoice: ProjectChoice | null;
+  inBrowse: boolean;
+  customWorktree: boolean;
+  worktrees: WorktreeList | null;
+  query: string;
+  onPick: (location: NewThreadLocation, selected: boolean) => void;
+  onPickProject: (choice: ProjectChoice) => void;
+  onOpenWorktree: (projectId: string, label: string) => void;
+  onOpenBase: (locationId: string, title: string) => void;
+  onKeyDown: (e: KeyboardEvent) => void;
+  onFocusRow: (row: HTMLElement) => void;
+  onRef: (el: HTMLDivElement | undefined) => void;
+}
+
+export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
+  const isSearching = createMemo(() => props.query.trim().length > 0);
+  const browseId = createMemo(() => props.browseId);
+  const browseLabel = createMemo(() => props.browseLabel);
+
+  const existingRow = (choice: () => LocationChoice) => {
+    const selected = createMemo(() =>
+      isChoiceSelected(choice(), props.location, props.catalog.hostId ?? null),
+    );
+    return (
+      <div class={styles.rowWrap}>
+        <PickRow
+          icon={kindIcon(choice().kind)}
+          title={choice().title}
+          aside={choice().aside}
+          selected={selected()}
+          onClick={() => props.onPick(choice().location, selected())}
+        />
+        <Show when={choice().canEditBase}>
+          <Button
+            icon
+            size="xs"
+            variant="ghost"
+            class={`${styles.rowAction} ${styles.rowActionQuiet}`}
+            data-tooltip="Change base branch"
+            aria-label={`Change base branch of ${choice().title}`}
+            onClick={() => {
+              const locationId = choice().locationId;
+              if (locationId) props.onOpenBase(locationId, choice().title);
+            }}
+          >
+            <GitBranch size={14} strokeWidth={1.85} />
+          </Button>
+        </Show>
+      </div>
+    );
+  };
+
+  const gitLocations = (list: () => WorktreeList) => {
+    const newSelected = createMemo(
+      () => props.inBrowse && props.location?.kind === "worktree" && !props.customWorktree,
+    );
+    const mainSelected = createMemo(() =>
+      isChoiceSelected(list().main, props.location, props.catalog.hostId ?? null),
+    );
+    const customLabel = createMemo(() => {
+      const options = props.draftWorktreeOptions;
+      return props.customWorktree && options ? describeWorktreeChoice(options) : "";
+    });
+    return (
+      <>
+        <PickRow
+          icon={kindIcon("worktree")}
+          title={list().newWorktree.title}
+          aside={list().newWorktree.aside}
+          selected={newSelected()}
+          onClick={() => props.onPick(list().newWorktree.location, newSelected())}
+        />
+        <PickRow
+          icon={kindIcon("main")}
+          title={LOCATION_KIND_LABELS.main}
+          aside={list().main.aside}
+          behind={formatAheadBehind({ behind: list().main.behindCount })}
+          tooltip={list().main.isDirty ? "Uncommitted changes" : undefined}
+          selected={mainSelected()}
+          onClick={() => props.onPick(list().main.location, mainSelected())}
+        />
+        <PickRow
+          icon={
+            <GitBranch size={14} strokeWidth={1.85} class={`${rows.rowIcon} ${styles.rowIcon}`} />
+          }
+          title="From branch or PR…"
+          aside={customLabel()}
+          selected={props.customWorktree}
+          drill
+          onClick={() => {
+            const id = browseId();
+            if (!id) return;
+            props.onOpenWorktree(id, browseLabel());
+          }}
+        />
+        <Show when={list().total > 0}>
+          <div class={rows.divider} />
+          <SectionHeader class={styles.groupHeader}>Existing worktrees</SectionHeader>
+          <Keyed each={list().existing} by={(choice) => choice.key}>
+            {(choice) => existingRow(choice)}
+          </Keyed>
+          <Show when={isSearching() && list().existing.length === 0}>
+            <InlineEmpty>No matches for “{props.query.trim()}”</InlineEmpty>
+          </Show>
+        </Show>
+      </>
+    );
+  };
+
+  return (
+    <div
+      ref={(el) => {
+        props.onRef(el);
+        attachScrollFade(el);
+        attachMenuGlide(el, {
+          rows: `.${styles.rowWrap}, .${rows.row}:not(:disabled, [aria-disabled="true"]):not(.${styles.rowWrap} > *)`,
+          isSelected: (row) =>
+            row.classList.contains(rows.rowActive) ||
+            Boolean(row.querySelector(`.${rows.rowActive}`)),
+        });
+        onCleanup(() => props.onRef(undefined));
+      }}
+      class={`${styles.scroll} ${styles.column}`}
+      data-column="places"
+      onKeyDown={(e) => props.onKeyDown(e)}
+      onFocusIn={(e) => {
+        const row = e.target instanceof Element ? e.target.closest<HTMLElement>(COLUMN_ROWS) : null;
+        if (row) props.onFocusRow(row);
+      }}
+    >
+      <Show when={props.mode === "popover" && props.hasBrowseProject}>
+        <SectionHeader class={styles.groupHeader}>{props.locationsTitle}</SectionHeader>
+      </Show>
+      <Show
+        when={props.worktrees}
+        fallback={
+          <Show
+            when={props.browseChoice}
+            fallback={
+              <Show when={!isSearching()}>
+                <InlineEmpty>No projects yet</InlineEmpty>
+              </Show>
+            }
+          >
+            {(choice) => (
+              <PickRow
+                icon={kindIcon("directory")}
+                title={LOCATION_KIND_LABELS.directory}
+                aside={shortDisplayPath(choice().path)}
+                selected={isProjectChoiceSelected(choice(), props.location, props.catalog)}
+                onClick={() => props.onPickProject(choice())}
+              />
+            )}
+          </Show>
+        }
+      >
+        {(list) => gitLocations(list)}
+      </Show>
+    </div>
+  );
+}

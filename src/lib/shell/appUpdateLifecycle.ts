@@ -1,0 +1,149 @@
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  onMount,
+  type Accessor,
+} from "solid-js";
+import {
+  BACKGROUND_POLL_INTERVAL_MS,
+  createAppUpdatesStore,
+  createManualUpdateCheck,
+  updateDotTone,
+} from "../platform/appUpdates";
+import type { BundleManifest } from "../platform/bundleManifest";
+import {
+  markWhatsNewSeen,
+  resolvePostUpdateRelease,
+  type CurrentReleaseNotes,
+} from "../platform/changelog";
+import { NATIVE_UPDATE_EVENT, nativeShell } from "../platform/platform";
+import { onWake } from "../platform/wake";
+import type { ShellLayout } from "./shellLayout";
+
+interface AppUpdateLifecycleOptions {
+  current: BundleManifest;
+  version: string;
+  whatsNew: CurrentReleaseNotes | null;
+  autoCheck: boolean;
+  connState: Accessor<string>;
+  layout: Pick<ShellLayout, "isMobile" | "main" | "closeMobileLeftSidebar" | "openLeftSidebar">;
+  overlays: {
+    openWhatsNew: (returnFocusEl: HTMLElement | null) => void;
+    whatsNewReturnFocus: Accessor<HTMLElement | null>;
+  };
+  settings: {
+    open: Accessor<boolean>;
+    close: () => void;
+  };
+}
+
+export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
+  const { current, version, whatsNew, autoCheck, connState, layout, overlays, settings } = options;
+
+  const appUpdates = createAppUpdatesStore({
+    current,
+    shell: nativeShell(),
+    autoCheck,
+  });
+
+  const [postUpdateNotes, setPostUpdateNotes] = createSignal(
+    resolvePostUpdateRelease(version, whatsNew),
+  );
+
+  const dismissPostUpdate = () => {
+    markWhatsNewSeen(version);
+    setPostUpdateNotes(null);
+  };
+
+  const resolveWhatsNewReturnFocus = (returnFocusEl: HTMLElement | null): HTMLElement | null => {
+    if (layout.isMobile() && (!returnFocusEl || returnFocusEl.closest("aside"))) {
+      return (
+        layout.main()?.querySelector<HTMLElement>('[data-focus-key="left-sidebar"]') ??
+        returnFocusEl
+      );
+    }
+    return returnFocusEl;
+  };
+
+  const openWhatsNew = (returnFocusEl: HTMLElement | null = null) => {
+    if (!whatsNew) return;
+    if (postUpdateNotes()) dismissPostUpdate();
+    layout.closeMobileLeftSidebar();
+    overlays.openWhatsNew(resolveWhatsNewReturnFocus(returnFocusEl));
+  };
+
+  const whatsNewReturnFocus = () => resolveWhatsNewReturnFocus(overlays.whatsNewReturnFocus());
+
+  const manualUpdateCheck = createManualUpdateCheck(() => appUpdates);
+  const collapsedUpdateDot = createMemo(() => updateDotTone(appUpdates.notice()));
+
+  const checkForUpdates = (openSidebar = false) => {
+    if (openSidebar) layout.openLeftSidebar();
+    void manualUpdateCheck.run();
+  };
+
+  const showUpdateInSidebar = () => {
+    if (!settings.open()) return;
+    batch(() => {
+      settings.close();
+      layout.openLeftSidebar();
+    });
+  };
+
+  let sawPrimaryDisconnect = false;
+  createEffect(
+    on(
+      connState,
+      (next) => {
+        if (next === "connected") {
+          if (sawPrimaryDisconnect) {
+            sawPrimaryDisconnect = false;
+            void appUpdates.checkManifestNow();
+          }
+          return;
+        }
+        if (next === "reconnecting" || next === "error") {
+          sawPrimaryDisconnect = true;
+        }
+      },
+      { defer: true },
+    ),
+  );
+
+  onMount(() => {
+    void appUpdates.checkInBackground();
+    void appUpdates.syncNativeUpdateStatus();
+    const onNativeUpdate = () => void appUpdates.syncNativeUpdateStatus();
+    window.addEventListener(NATIVE_UPDATE_EVENT, onNativeUpdate);
+    const offWake = onWake(() => {
+      void appUpdates.checkInBackground();
+      void appUpdates.syncNativeUpdateStatus();
+    });
+    const pollTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void appUpdates.checkInBackground();
+      }
+    }, BACKGROUND_POLL_INTERVAL_MS);
+    onCleanup(() => {
+      window.removeEventListener(NATIVE_UPDATE_EVENT, onNativeUpdate);
+      offWake();
+      window.clearInterval(pollTimer);
+    });
+  });
+
+  return {
+    appUpdates,
+    manualUpdateCheck,
+    postUpdateNotes,
+    dismissPostUpdate,
+    openWhatsNew,
+    whatsNewReturnFocus,
+    collapsedUpdateDot,
+    checkForUpdates,
+    showUpdateInSidebar,
+  };
+}
