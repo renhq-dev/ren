@@ -1622,6 +1622,1029 @@ function findNativeCommandMismatches(platformSource: string, rustNativeSource: s
   return problems;
 }
 
+const NATIVE_BRIDGE_EVENT_RE = /^ren-native-[a-z0-9-]+$/;
+const NATIVE_BRIDGE_EVENT_IN_STR_RE = /(["'`])(ren-native-[a-z0-9-]+)\1/g;
+const TEST_ONLY_NATIVE_EVENT_PREFIX = "ren-native-test-";
+
+function listDirMatching(dir: string, prefix: string, pattern: RegExp): string[] {
+  return readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .map((entry) => entry.replace(/\\/g, "/"))
+    .filter((entry) => pattern.test(entry))
+    .map((entry) => `${prefix}/${entry}`)
+    .sort();
+}
+
+function isRustIdentChar(ch: string | undefined): boolean {
+  return ch !== undefined && /[A-Za-z0-9_]/.test(ch);
+}
+
+function scanRustRawString(source: string, index: number): { end: number; content: string } | null {
+  const prev = index > 0 ? source[index - 1] : undefined;
+  if (isRustIdentChar(prev)) return null;
+  let pos = index;
+  if (source[pos] === "b" || source[pos] === "c") pos++;
+  if (source[pos] !== "r") return null;
+  pos++;
+  let hashes = 0;
+  while (source[pos] === "#") {
+    hashes++;
+    pos++;
+  }
+  if (source[pos] !== '"') return null;
+  const contentStart = pos + 1;
+  const closing = `"${"#".repeat(hashes)}`;
+  const closeIdx = source.indexOf(closing, contentStart);
+  if (closeIdx === -1) return { end: source.length, content: source.slice(contentStart) };
+  return { end: closeIdx + closing.length, content: source.slice(contentStart, closeIdx) };
+}
+
+function scanRustQuotedString(
+  source: string,
+  index: number,
+): { end: number; content: string } | null {
+  const prev = index > 0 ? source[index - 1] : undefined;
+  let pos = index;
+  if (source[pos] === "b" || source[pos] === "c") {
+    if (isRustIdentChar(prev)) return null;
+    pos++;
+  }
+  if (source[pos] !== '"') return null;
+  pos++;
+  let content = "";
+  while (pos < source.length) {
+    const ch = source[pos];
+    if (ch === "\\") {
+      const next = source[pos + 1];
+      if (next === undefined) {
+        pos++;
+        break;
+      }
+      if (next === "n") content += "\n";
+      else if (next === "r") content += "\r";
+      else if (next === "t") content += "\t";
+      else if (next === "0") content += "\0";
+      else content += next;
+      pos += 2;
+      continue;
+    }
+    if (ch === '"') return { end: pos + 1, content };
+    content += ch;
+    pos++;
+  }
+  return { end: pos, content };
+}
+
+function scanRustCharLiteral(source: string, index: number): number {
+  const prev = index > 0 ? source[index - 1] : undefined;
+  let pos = index;
+  if (source[pos] === "b") {
+    if (isRustIdentChar(prev)) return -1;
+    pos++;
+  }
+  if (source[pos] !== "'") return -1;
+  if (source[pos + 1] === "\\") {
+    let cursor = pos + 2;
+    if (cursor < source.length) cursor++;
+    while (cursor < source.length && source[cursor] !== "'") cursor++;
+    return cursor < source.length ? cursor + 1 : source.length;
+  }
+  if (pos + 2 < source.length && source[pos + 1] !== "'" && source[pos + 2] === "'") {
+    return pos + 3;
+  }
+  return -1;
+}
+
+function skipRustStringOrChar(source: string, index: number): number {
+  const raw = scanRustRawString(source, index);
+  if (raw) return raw.end;
+  const quoted = scanRustQuotedString(source, index);
+  if (quoted) return quoted.end;
+  return scanRustCharLiteral(source, index);
+}
+
+function skipRustAttribute(source: string, start: number): { end: number; body: string } | null {
+  if (source[start] !== "#" || source[start + 1] !== "[") return null;
+  let pos = start + 2;
+  let depth = 1;
+  while (pos < source.length && depth > 0) {
+    const litEnd = skipRustStringOrChar(source, pos);
+    if (litEnd > pos) {
+      pos = litEnd;
+      continue;
+    }
+    const ch = source[pos];
+    if (ch === "[") depth++;
+    else if (ch === "]") depth--;
+    pos++;
+  }
+  return { end: pos, body: source.slice(start + 2, pos - 1) };
+}
+
+function stripRustCommentsAndTestBlocks(source: string): string {
+  let noComments = "";
+  let i = 0;
+  while (i < source.length) {
+    const litEnd = skipRustStringOrChar(source, i);
+    if (litEnd > i) {
+      noComments += source.slice(i, litEnd);
+      i = litEnd;
+      continue;
+    }
+    if (source[i] === "/" && source[i + 1] === "/") {
+      noComments += " ";
+      i += 2;
+      while (i < source.length && source[i] !== "\n") i++;
+      continue;
+    }
+    if (source[i] === "/" && source[i + 1] === "*") {
+      noComments += " ";
+      i += 2;
+      let depth = 1;
+      while (i < source.length && depth > 0) {
+        if (source[i] === "/" && source[i + 1] === "*") {
+          depth++;
+          i += 2;
+        } else if (source[i] === "*" && source[i + 1] === "/") {
+          depth--;
+          i += 2;
+        } else {
+          i++;
+        }
+      }
+      continue;
+    }
+    noComments += source[i];
+    i++;
+  }
+
+  let cleaned = "";
+  i = 0;
+  while (i < noComments.length) {
+    const litEnd = skipRustStringOrChar(noComments, i);
+    if (litEnd > i) {
+      cleaned += noComments.slice(i, litEnd);
+      i = litEnd;
+      continue;
+    }
+    const attr = skipRustAttribute(noComments, i);
+    if (attr?.body.replace(/\s+/g, "") === "cfg(test)") {
+      let pos = attr.end;
+      while (pos < noComments.length) {
+        while (pos < noComments.length && /\s/.test(noComments[pos] ?? "")) pos++;
+        const nextAttr = skipRustAttribute(noComments, pos);
+        if (!nextAttr) break;
+        pos = nextAttr.end;
+      }
+      let braceDepth = 0;
+      let seenBrace = false;
+      while (pos < noComments.length) {
+        const innerLitEnd = skipRustStringOrChar(noComments, pos);
+        if (innerLitEnd > pos) {
+          pos = innerLitEnd;
+          continue;
+        }
+        const ch = noComments[pos];
+        if (ch === "{") {
+          braceDepth++;
+          seenBrace = true;
+          pos++;
+        } else if (ch === "}") {
+          braceDepth--;
+          pos++;
+          if (seenBrace && braceDepth === 0) break;
+        } else if (ch === ";" && !seenBrace) {
+          pos++;
+          break;
+        } else {
+          pos++;
+        }
+      }
+      cleaned += " ";
+      i = pos;
+      continue;
+    }
+    cleaned += noComments[i];
+    i++;
+  }
+  return cleaned;
+}
+
+function extractRustStringLiterals(cleanedRust: string): string[] {
+  const literals: string[] = [];
+  let i = 0;
+  while (i < cleanedRust.length) {
+    const raw = scanRustRawString(cleanedRust, i);
+    if (raw) {
+      literals.push(raw.content);
+      i = raw.end;
+      continue;
+    }
+    const quoted = scanRustQuotedString(cleanedRust, i);
+    if (quoted) {
+      literals.push(quoted.content);
+      i = quoted.end;
+      continue;
+    }
+    const charEnd = scanRustCharLiteral(cleanedRust, i);
+    if (charEnd > i) {
+      i = charEnd;
+      continue;
+    }
+    i++;
+  }
+  return literals;
+}
+
+function camelToKebab(name: string): string {
+  return name.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
+}
+
+function normalizeRustFormatJs(template: string): string {
+  return template.replace(/\{\{|\}\}|\{[a-zA-Z0-9_]*\}/g, (token) => {
+    if (token === "{{") return "{";
+    if (token === "}}") return "}";
+    return "0";
+  });
+}
+
+function parseJsAst(code: string, label: string): AstNode | null {
+  const result = parseSync(label, code, { lang: "js" });
+  if (result.errors.length > 0) return null;
+  return result.program as unknown as AstNode;
+}
+
+function unwrapChainExpr(node: AstNode): AstNode {
+  let current = unwrapExpr(node);
+  while (current.type === "ChainExpression" && isNode(current.expression)) {
+    current = unwrapExpr(current.expression);
+  }
+  return current;
+}
+
+function datasetPropertyName(node: AstNode): string | null {
+  const expr = unwrapChainExpr(node);
+  if (expr.type !== "MemberExpression" || !isNode(expr.object)) return null;
+  const owner = unwrapChainExpr(expr.object);
+  if (owner.type !== "MemberExpression" || memberPropertyName(owner) !== "dataset") return null;
+  return memberPropertyName(expr);
+}
+
+function collectDatasetProps(ast: AstNode): {
+  all: Set<string>;
+  writes: Set<string>;
+  deletes: Set<string>;
+} {
+  const all = new Set<string>();
+  const writes = new Set<string>();
+  const deletes = new Set<string>();
+  walk(ast, (node) => {
+    const prop = datasetPropertyName(node);
+    if (prop) all.add(prop);
+    if (node.type === "AssignmentExpression" && isNode(node.left)) {
+      const target = datasetPropertyName(node.left);
+      if (target) writes.add(target);
+    }
+    if (node.type === "UnaryExpression" && node.operator === "delete" && isNode(node.argument)) {
+      const target = datasetPropertyName(node.argument);
+      if (target) deletes.add(target);
+    }
+  });
+  return { all, writes, deletes };
+}
+
+function extractRustNativeEvents(rustFiles: ReadonlyMap<string, string>): {
+  events: Set<string>;
+  errors: string[];
+} {
+  const events = new Set<string>();
+  const errors: string[] = [];
+  for (const [file, code] of rustFiles) {
+    if (file.endsWith(".js")) {
+      const ast = parseJsAst(code, file);
+      if (!ast) {
+        errors.push(`${file}: failed to parse JS bridge script`);
+        continue;
+      }
+      walk(ast, (node) => {
+        const value = staticStringValue(node);
+        if (
+          value &&
+          NATIVE_BRIDGE_EVENT_RE.test(value) &&
+          !value.startsWith(TEST_ONLY_NATIVE_EVENT_PREFIX)
+        ) {
+          events.add(value);
+        }
+      });
+      continue;
+    }
+    if (!file.endsWith(".rs")) continue;
+    const cleaned = stripRustCommentsAndTestBlocks(code);
+    for (const literal of extractRustStringLiterals(cleaned)) {
+      if (
+        NATIVE_BRIDGE_EVENT_RE.test(literal) &&
+        !literal.startsWith(TEST_ONLY_NATIVE_EVENT_PREFIX)
+      ) {
+        events.add(literal);
+      }
+      for (const match of literal.matchAll(NATIVE_BRIDGE_EVENT_IN_STR_RE)) {
+        const name = match[2];
+        if (name && !name.startsWith(TEST_ONLY_NATIVE_EVENT_PREFIX)) {
+          events.add(name);
+        }
+      }
+    }
+  }
+  return { events, errors };
+}
+
+function findNativeBridgeEventMismatches(
+  rustFiles: ReadonlyMap<string, string>,
+  shippedSrcFiles: ReadonlyMap<string, string>,
+): string[] {
+  const problems: string[] = [];
+  const rust = extractRustNativeEvents(rustFiles);
+  problems.push(...rust.errors);
+  if (rust.events.size === 0) {
+    problems.push("src-tauri/src/: could not find any production ren-native-* event emissions");
+  }
+
+  interface PlatformEventConst {
+    file: string;
+    constName: string;
+    eventName: string;
+    listened: boolean;
+  }
+
+  const platformConsts: PlatformEventConst[] = [];
+  const constByFileAndName = new Map<string, PlatformEventConst>();
+  const tsListenedEvents = new Set<string>();
+
+  for (const [file, code] of shippedSrcFiles) {
+    if (!file.startsWith("src/lib/platform/")) continue;
+    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+    if (result.errors.length > 0) {
+      problems.push(`${file}: failed to parse`);
+      continue;
+    }
+    walk(result.program as unknown as AstNode, (node) => {
+      if (
+        node.type !== "VariableDeclarator" ||
+        !isNode(node.id) ||
+        node.id.type !== "Identifier" ||
+        typeof node.id.name !== "string" ||
+        !isNode(node.init)
+      ) {
+        return;
+      }
+      const value = staticStringValue(unwrapExpr(node.init));
+      if (
+        !value ||
+        !NATIVE_BRIDGE_EVENT_RE.test(value) ||
+        value.startsWith(TEST_ONLY_NATIVE_EVENT_PREFIX)
+      ) {
+        return;
+      }
+      const entry: PlatformEventConst = {
+        file,
+        constName: node.id.name,
+        eventName: value,
+        listened: false,
+      };
+      platformConsts.push(entry);
+      constByFileAndName.set(`${file}::${node.id.name}`, entry);
+    });
+  }
+
+  for (const [file, code] of shippedSrcFiles) {
+    if (!code.includes("addEventListener") && !code.includes("ren-native-")) continue;
+    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+    if (result.errors.length > 0) {
+      problems.push(`${file}: failed to parse`);
+      continue;
+    }
+
+    const importedPlatformConsts = new Map<string, PlatformEventConst>();
+    const importedPlatformNamespaces = new Map<string, string>();
+    for (const item of result.module.staticImports) {
+      const resolved = resolveRelative(file, item.moduleRequest.value);
+      if (!resolved?.startsWith("src/lib/platform/")) continue;
+      for (const entry of item.entries) {
+        if (entry.isType) continue;
+        if (entry.importName.kind === "NamespaceObject") {
+          importedPlatformNamespaces.set(entry.localName.value, resolved);
+          continue;
+        }
+        if (entry.importName.kind !== "Name") continue;
+        const target = constByFileAndName.get(`${resolved}::${entry.importName.name}`);
+        if (target) importedPlatformConsts.set(entry.localName.value, target);
+      }
+    }
+
+    walk(result.program as unknown as AstNode, (node) => {
+      if (
+        node.type === "CallExpression" &&
+        isNode(node.callee) &&
+        Array.isArray(node.arguments) &&
+        node.arguments.length > 0 &&
+        isNode(node.arguments[0])
+      ) {
+        const callee = unwrapChainExpr(node.callee);
+        if (
+          callee.type === "MemberExpression" &&
+          memberPropertyName(callee) === "addEventListener"
+        ) {
+          const arg0 = unwrapExpr(node.arguments[0]);
+          const literal = staticStringValue(arg0);
+          if (
+            literal &&
+            NATIVE_BRIDGE_EVENT_RE.test(literal) &&
+            !literal.startsWith(TEST_ONLY_NATIVE_EVENT_PREFIX)
+          ) {
+            tsListenedEvents.add(literal);
+            if (!file.startsWith("src/lib/platform/")) {
+              problems.push(
+                `${file}: raw "${literal}" addEventListener literal must reference a constant from src/lib/platform/`,
+              );
+            }
+          } else if (arg0.type === "Identifier" && typeof arg0.name === "string") {
+            const bound =
+              constByFileAndName.get(`${file}::${arg0.name}`) ??
+              importedPlatformConsts.get(arg0.name);
+            if (bound) {
+              bound.listened = true;
+              tsListenedEvents.add(bound.eventName);
+            }
+          } else if (
+            arg0.type === "MemberExpression" &&
+            isNode(arg0.object) &&
+            unwrapExpr(arg0.object).type === "Identifier" &&
+            typeof unwrapExpr(arg0.object).name === "string"
+          ) {
+            const nsObj = unwrapExpr(arg0.object);
+            const nsFile =
+              typeof nsObj.name === "string"
+                ? importedPlatformNamespaces.get(nsObj.name)
+                : undefined;
+            const prop = memberPropertyName(arg0);
+            const bound = nsFile && prop ? constByFileAndName.get(`${nsFile}::${prop}`) : undefined;
+            if (bound) {
+              bound.listened = true;
+              tsListenedEvents.add(bound.eventName);
+            }
+          }
+        }
+      }
+
+      if (!file.startsWith("src/lib/platform/")) {
+        const literal = staticStringValue(node);
+        if (
+          literal &&
+          NATIVE_BRIDGE_EVENT_RE.test(literal) &&
+          !literal.startsWith(TEST_ONLY_NATIVE_EVENT_PREFIX)
+        ) {
+          problems.push(
+            `${file}: hardcoded "${literal}" string must use a constant exported from src/lib/platform/`,
+          );
+        }
+      }
+    });
+  }
+
+  for (const entry of platformConsts) {
+    if (!entry.listened) {
+      problems.push(
+        `${entry.file}: ${entry.constName} ("${entry.eventName}") has no shipped addEventListener consumer`,
+      );
+    }
+  }
+
+  if (tsListenedEvents.size === 0) {
+    problems.push("src/lib/platform/: could not find any listened ren-native-* event constants");
+  }
+
+  for (const event of [...rust.events].sort()) {
+    if (!tsListenedEvents.has(event)) {
+      problems.push(`missing in src/lib/platform/ (emitted by src-tauri/src/): ${event}`);
+    }
+  }
+  for (const event of [...tsListenedEvents].sort()) {
+    if (!rust.events.has(event)) {
+      problems.push(`missing in src-tauri/src/ (listened by src/lib/platform/): ${event}`);
+    }
+  }
+
+  return [...new Set(problems)].sort();
+}
+
+function findNativeApiBoundMismatches(navigationRs: string, bundleManifestTs: string): string[] {
+  const problems: string[] = [];
+  const cleanedRust = stripRustCommentsAndTestBlocks(navigationRs);
+  const rustMatches = [
+    ...cleanedRust.matchAll(/\bpub\s+const\s+APP_NATIVE_API\s*:\s*u32\s*=\s*([0-9][0-9_]*)\s*;/g),
+  ];
+  let appNativeApi: number | null = null;
+  if (rustMatches.length !== 1) {
+    problems.push(
+      `src-tauri/src/navigation.rs: expected exactly 1 pub const APP_NATIVE_API: u32 declaration, found ${rustMatches.length}`,
+    );
+  } else {
+    const parsed = Number.parseInt((rustMatches[0]?.[1] ?? "").replace(/_/g, ""), 10);
+    if (!Number.isSafeInteger(parsed) || parsed < 1) {
+      problems.push("src-tauri/src/navigation.rs: APP_NATIVE_API must be a positive integer");
+    } else {
+      appNativeApi = parsed;
+    }
+  }
+
+  const tsResult = parseSync("src/lib/platform/bundleManifest.ts", bundleManifestTs, {
+    lang: "ts",
+  });
+  let minNativeApi: number | null = null;
+  if (tsResult.errors.length > 0) {
+    problems.push("src/lib/platform/bundleManifest.ts: failed to parse");
+  } else {
+    const tsValues: number[] = [];
+    walk(tsResult.program as unknown as AstNode, (node) => {
+      if (
+        node.type === "VariableDeclarator" &&
+        isNode(node.id) &&
+        node.id.type === "Identifier" &&
+        node.id.name === "MIN_NATIVE_API" &&
+        isNode(node.init)
+      ) {
+        const init = unwrapExpr(node.init);
+        if (init.type === "Literal" && typeof init.value === "number") {
+          tsValues.push(init.value);
+        }
+      }
+    });
+    if (tsValues.length !== 1) {
+      problems.push(
+        `src/lib/platform/bundleManifest.ts: expected exactly 1 numeric MIN_NATIVE_API declaration, found ${tsValues.length}`,
+      );
+    } else {
+      const value = tsValues[0];
+      if (value === undefined || !Number.isSafeInteger(value) || value < 1) {
+        problems.push(
+          "src/lib/platform/bundleManifest.ts: MIN_NATIVE_API must be a positive integer",
+        );
+      } else {
+        minNativeApi = value;
+      }
+    }
+  }
+
+  if (appNativeApi !== null && minNativeApi !== null && appNativeApi < minNativeApi) {
+    problems.push(
+      `src-tauri/src/navigation.rs APP_NATIVE_API (${appNativeApi}) must be >= src/lib/platform/bundleManifest.ts MIN_NATIVE_API (${minNativeApi})`,
+    );
+  }
+  return problems;
+}
+
+interface ShellBridgeFiles {
+  libRs: string;
+  navigationRs: string;
+  keyboardJs: string;
+  indexHtml: string;
+  indexTsx: string;
+  platformTs: string;
+  viewportTs: string;
+  surfaceTs: string;
+  windowActiveTs: string;
+  cssFiles: ReadonlyMap<string, string>;
+}
+
+function extractCssDataAttrs(cssFiles: ReadonlyMap<string, string>): Map<string, Set<string>> {
+  const attrs = new Map<string, Set<string>>();
+  for (const [, code] of cssFiles) {
+    const cleaned = code.replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const match of cleaned.matchAll(
+      /\[(data-[a-z0-9-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s\]]+)))?\]/g,
+    )) {
+      const attr = match[1];
+      if (!attr) continue;
+      let values = attrs.get(attr);
+      if (!values) {
+        values = new Set<string>();
+        attrs.set(attr, values);
+      }
+      const value = match[2] ?? match[3] ?? match[4];
+      if (value !== undefined) values.add(value);
+    }
+  }
+  return attrs;
+}
+
+function extractRustShellScriptBridge(navigationRs: string): {
+  globalName: string | null;
+  keys: string[];
+  datasetAttrs: Set<string>;
+  vibrancyScriptHasAttr: boolean;
+  vibrancySeedHasAttr: boolean;
+} {
+  const cleaned = stripRustCommentsAndTestBlocks(navigationRs);
+  let globalName: string | null = null;
+  let keys: string[] = [];
+  const datasetAttrs = new Set<string>();
+
+  for (const literal of extractRustStringLiterals(cleaned)) {
+    const normalized = normalizeRustFormatJs(literal);
+    const ast = parseJsAst(normalized, "src-tauri/src/navigation.rs");
+    if (!ast) continue;
+    const ds = collectDatasetProps(ast);
+    for (const prop of ds.all) datasetAttrs.add(`data-${camelToKebab(prop)}`);
+
+    walk(ast, (node) => {
+      if (
+        node.type !== "CallExpression" ||
+        !isNode(node.callee) ||
+        !Array.isArray(node.arguments) ||
+        node.arguments.length < 3
+      ) {
+        return;
+      }
+      const callee = unwrapExpr(node.callee);
+      if (
+        callee.type !== "MemberExpression" ||
+        !isNode(callee.object) ||
+        unwrapExpr(callee.object).type !== "Identifier" ||
+        unwrapExpr(callee.object).name !== "Object" ||
+        memberPropertyName(callee) !== "defineProperty"
+      ) {
+        return;
+      }
+      const target = isNode(node.arguments[0]) ? unwrapExpr(node.arguments[0]) : null;
+      const propArg = isNode(node.arguments[1])
+        ? staticStringValue(unwrapExpr(node.arguments[1]))
+        : null;
+      const descriptor = isNode(node.arguments[2]) ? unwrapExpr(node.arguments[2]) : null;
+      if (
+        target?.type !== "Identifier" ||
+        target.name !== "window" ||
+        !propArg ||
+        descriptor?.type !== "ObjectExpression" ||
+        !Array.isArray(descriptor.properties)
+      ) {
+        return;
+      }
+      globalName = propArg;
+      const valueProp = descriptor.properties.find(
+        (prop) => isNode(prop) && propertyKeyName(prop) === "value",
+      );
+      if (!isNode(valueProp) || !isNode(valueProp.value)) return;
+      const valueExpr = unwrapExpr(valueProp.value);
+      const objExpr =
+        valueExpr.type === "CallExpression" &&
+        Array.isArray(valueExpr.arguments) &&
+        isNode(valueExpr.arguments[0])
+          ? unwrapExpr(valueExpr.arguments[0])
+          : valueExpr;
+      if (objExpr.type !== "ObjectExpression" || !Array.isArray(objExpr.properties)) return;
+      keys = objExpr.properties
+        .filter((prop): prop is AstNode => isNode(prop))
+        .map((prop) => propertyKeyName(prop))
+        .filter((name): name is string => name !== null);
+    });
+  }
+
+  const extractRustFnBody = (fnName: string): string | null => {
+    const sigMatch = new RegExp(`\\bfn\\s+${fnName}\\b`).exec(cleaned);
+    if (!sigMatch) return null;
+    let pos = sigMatch.index + sigMatch[0].length;
+    while (pos < cleaned.length) {
+      const litEnd = skipRustStringOrChar(cleaned, pos);
+      if (litEnd > pos) {
+        pos = litEnd;
+        continue;
+      }
+      if (cleaned[pos] === "{") break;
+      pos++;
+    }
+    if (cleaned[pos] !== "{") return null;
+    const bodyStart = pos + 1;
+    let depth = 1;
+    pos++;
+    while (pos < cleaned.length && depth > 0) {
+      const litEnd = skipRustStringOrChar(cleaned, pos);
+      if (litEnd > pos) {
+        pos = litEnd;
+        continue;
+      }
+      if (cleaned[pos] === "{") depth++;
+      else if (cleaned[pos] === "}") depth--;
+      pos++;
+    }
+    return depth === 0 ? cleaned.slice(bodyStart, pos - 1) : null;
+  };
+
+  const fnHasVibrancy = (fnName: string): boolean => {
+    const body = extractRustFnBody(fnName);
+    if (!body) return false;
+    for (const literal of extractRustStringLiterals(body)) {
+      const ast = parseJsAst(literal, `src-tauri/src/navigation.rs:${fnName}`);
+      if (ast && collectDatasetProps(ast).all.has("vibrancy")) return true;
+    }
+    return false;
+  };
+
+  return {
+    globalName,
+    keys,
+    datasetAttrs,
+    vibrancyScriptHasAttr: fnHasVibrancy("vibrancy_script"),
+    vibrancySeedHasAttr: fnHasVibrancy("vibrancy_seed_script"),
+  };
+}
+
+function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
+  const problems: string[] = [];
+
+  const rustBridge = extractRustShellScriptBridge(files.navigationRs);
+  if (!rustBridge.globalName) {
+    problems.push(
+      "src-tauri/src/navigation.rs: could not parse window.__REN_SHELL__ defineProperty",
+    );
+  }
+  if (rustBridge.keys.length === 0) {
+    problems.push("src-tauri/src/navigation.rs: could not parse __REN_SHELL__ payload keys");
+  }
+
+  const cleanedLibRs = stripRustCommentsAndTestBlocks(files.libRs);
+  const platformDecl = /\bconst\s+PLATFORM\s*:\s*&str\s*=\s*([\s\S]*?);/.exec(cleanedLibRs)?.[1];
+  const rustPlatforms = new Set(platformDecl ? extractRustStringLiterals(platformDecl) : []);
+  if (rustPlatforms.size === 0) {
+    problems.push("src-tauri/src/lib.rs: could not parse PLATFORM string values");
+  }
+
+  const platformParsed = parseSync("src/lib/platform/platform.ts", files.platformTs, {
+    lang: "ts",
+  });
+  const tsShellGlobals = new Set<string>();
+  const tsShellPayloadKeys = new Set<string>();
+  const tsPlatforms = new Set<string>();
+  const tsPlatformDatasetProps = new Set<string>();
+  const tsPlatformShellComparisons = new Set<string>();
+  if (platformParsed.errors.length > 0) {
+    problems.push("src/lib/platform/platform.ts: failed to parse");
+  } else {
+    const program = platformParsed.program as unknown as AstNode;
+    for (const prop of collectDatasetProps(program).all) tsPlatformDatasetProps.add(prop);
+    walk(program, (node) => {
+      if (
+        node.type === "BinaryExpression" &&
+        (node.operator === "===" || node.operator === "!==") &&
+        isNode(node.left) &&
+        isNode(node.right)
+      ) {
+        if (datasetPropertyName(node.left) === "shell") {
+          const val = staticStringValue(unwrapExpr(node.right));
+          if (val) tsPlatformShellComparisons.add(val);
+        } else if (datasetPropertyName(node.right) === "shell") {
+          const val = staticStringValue(unwrapExpr(node.left));
+          if (val) tsPlatformShellComparisons.add(val);
+        }
+      }
+      if (
+        node.type !== "FunctionDeclaration" ||
+        !isNode(node.id) ||
+        node.id.type !== "Identifier"
+      ) {
+        return;
+      }
+      if (node.id.name === "nativeShell") {
+        walk(node, (inner) => {
+          if (inner.type === "MemberExpression" && isNode(inner.object)) {
+            const obj = unwrapExpr(inner.object);
+            if (obj.type === "Identifier" && obj.name === "window") {
+              const prop = memberPropertyName(inner);
+              if (prop) tsShellGlobals.add(prop);
+            }
+          }
+        });
+      } else if (node.id.name === "readNativeShell") {
+        walk(node, (inner) => {
+          if (inner.type === "ObjectPattern" && Array.isArray(inner.properties)) {
+            for (const prop of inner.properties) {
+              const key = isNode(prop) ? propertyKeyName(prop) : null;
+              if (key) tsShellPayloadKeys.add(key);
+            }
+          }
+        });
+      } else if (node.id.name === "isPlatform") {
+        walk(node, (inner) => {
+          if (
+            inner.type === "BinaryExpression" &&
+            inner.operator === "===" &&
+            isNode(inner.left) &&
+            isNode(inner.right)
+          ) {
+            const val =
+              staticStringValue(unwrapExpr(inner.right)) ??
+              staticStringValue(unwrapExpr(inner.left));
+            if (val) tsPlatforms.add(val);
+          }
+        });
+      }
+    });
+  }
+
+  if (rustBridge.globalName && !tsShellGlobals.has(rustBridge.globalName)) {
+    problems.push(
+      `src/lib/platform/platform.ts nativeShell(): does not read window.${rustBridge.globalName} defined in src-tauri/src/navigation.rs`,
+    );
+  }
+  const rustKeySet = new Set(rustBridge.keys);
+  for (const key of [...rustKeySet].sort()) {
+    if (!tsShellPayloadKeys.has(key)) {
+      problems.push(
+        `src/lib/platform/platform.ts readNativeShell(): missing __REN_SHELL__ field "${key}" emitted by src-tauri/src/navigation.rs`,
+      );
+    }
+  }
+  for (const key of [...tsShellPayloadKeys].sort()) {
+    if (!rustKeySet.has(key)) {
+      problems.push(
+        `src-tauri/src/navigation.rs shell_script: missing __REN_SHELL__ field "${key}" read by src/lib/platform/platform.ts`,
+      );
+    }
+  }
+  for (const plat of [...rustPlatforms].sort()) {
+    if (!tsPlatforms.has(plat)) {
+      problems.push(
+        `src/lib/platform/platform.ts isPlatform(): missing platform "${plat}" from src-tauri/src/lib.rs PLATFORM`,
+      );
+    }
+  }
+  for (const plat of [...tsPlatforms].sort()) {
+    if (!rustPlatforms.has(plat)) {
+      problems.push(
+        `src-tauri/src/lib.rs PLATFORM: missing platform "${plat}" accepted by src/lib/platform/platform.ts isPlatform()`,
+      );
+    }
+  }
+
+  const indexTsxParsed = parseSync("src/index.tsx", files.indexTsx, { lang: "tsx" });
+  const indexTsxWritesShell =
+    indexTsxParsed.errors.length === 0 &&
+    collectDatasetProps(indexTsxParsed.program as unknown as AstNode).writes.has("shell");
+  if (!indexTsxWritesShell) {
+    problems.push("src/index.tsx: missing documentElement.dataset.shell writer for data-shell");
+  }
+  if (!tsPlatformDatasetProps.has("shell")) {
+    problems.push("src/lib/platform/platform.ts: missing dataset.shell reader for data-shell");
+  }
+  for (const plat of [...tsPlatformShellComparisons].sort()) {
+    if (!rustPlatforms.has(plat)) {
+      problems.push(
+        `src/lib/platform/platform.ts: dataset.shell comparison "${plat}" is not in src-tauri/src/lib.rs PLATFORM`,
+      );
+    }
+  }
+
+  const cssDataAttrs = extractCssDataAttrs(files.cssFiles);
+  const cssShellValues = cssDataAttrs.get("data-shell");
+  if (!cssShellValues) {
+    problems.push("src/ CSS: no [data-shell] selector consumes data-shell");
+  } else {
+    for (const val of [...cssShellValues].sort()) {
+      if (!rustPlatforms.has(val)) {
+        problems.push(
+          `src/ CSS: [data-shell="${val}"] does not match any src-tauri/src/lib.rs PLATFORM value`,
+        );
+      }
+    }
+  }
+
+  if (!rustBridge.vibrancyScriptHasAttr) {
+    problems.push("src-tauri/src/navigation.rs vibrancy_script: missing dataset.vibrancy writer");
+  }
+  if (!rustBridge.vibrancySeedHasAttr) {
+    problems.push(
+      "src-tauri/src/navigation.rs vibrancy_seed_script: missing dataset.vibrancy writer",
+    );
+  }
+  const surfaceParsed = parseSync("src/lib/surface.ts", files.surfaceTs, { lang: "ts" });
+  let surfaceReadsVibrancy = false;
+  let surfaceObservesVibrancy = false;
+  if (surfaceParsed.errors.length > 0) {
+    problems.push("src/lib/surface.ts: failed to parse");
+  } else {
+    const surfaceAst = surfaceParsed.program as unknown as AstNode;
+    surfaceReadsVibrancy = collectDatasetProps(surfaceAst).all.has("vibrancy");
+    walk(surfaceAst, (node) => {
+      if (
+        (node.type === "Property" || node.type === "ObjectProperty") &&
+        propertyKeyName(node) === "attributeFilter" &&
+        isNode(node.value) &&
+        node.value.type === "ArrayExpression" &&
+        Array.isArray(node.value.elements)
+      ) {
+        for (const el of node.value.elements) {
+          if (isNode(el) && staticStringValue(unwrapExpr(el)) === "data-vibrancy") {
+            surfaceObservesVibrancy = true;
+          }
+        }
+      }
+    });
+  }
+  if (!surfaceReadsVibrancy) {
+    problems.push("src/lib/surface.ts: missing dataset.vibrancy reader for data-vibrancy");
+  }
+  if (!surfaceObservesVibrancy) {
+    problems.push('src/lib/surface.ts: MutationObserver attributeFilter missing "data-vibrancy"');
+  }
+  const indexHtmlScripts = [...files.indexHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+  const indexHtmlReadsVibrancy = indexHtmlScripts.some((match) => {
+    const ast = parseJsAst(match[1] ?? "", "index.html");
+    return ast !== null && collectDatasetProps(ast).all.has("vibrancy");
+  });
+  if (!indexHtmlReadsVibrancy) {
+    problems.push("index.html: boot script missing dataset.vibrancy reader for data-vibrancy");
+  }
+  if (!cssDataAttrs.has("data-vibrancy")) {
+    problems.push("src/ CSS: no [data-vibrancy] selector consumes data-vibrancy");
+  }
+
+  const keyboardAst = parseJsAst(files.keyboardJs, "src-tauri/src/keyboard.js");
+  const rustKeyboardAttrs = new Set<string>();
+  if (!keyboardAst) {
+    problems.push("src-tauri/src/keyboard.js: failed to parse");
+  } else {
+    for (const prop of collectDatasetProps(keyboardAst).writes) {
+      rustKeyboardAttrs.add(`data-${camelToKebab(prop)}`);
+    }
+  }
+  if (!rustKeyboardAttrs.has("data-native-keyboard")) {
+    problems.push("src-tauri/src/keyboard.js: missing dataset.nativeKeyboard writer");
+  }
+
+  const viewportParsed = parseSync("src/lib/platform/viewport.ts", files.viewportTs, {
+    lang: "ts",
+  });
+  const viewportDataset =
+    viewportParsed.errors.length === 0
+      ? collectDatasetProps(viewportParsed.program as unknown as AstNode)
+      : null;
+  if (!viewportDataset) {
+    problems.push("src/lib/platform/viewport.ts: failed to parse");
+  } else {
+    if (!viewportDataset.all.has("nativeKeyboard")) {
+      problems.push(
+        "src/lib/platform/viewport.ts: missing dataset.nativeKeyboard reader for keyboard.js",
+      );
+    }
+    if (!viewportDataset.writes.has("keyboardFlying")) {
+      problems.push(
+        "src/lib/platform/viewport.ts: missing dataset.keyboardFlying writer for data-keyboard-flying",
+      );
+    }
+    if (!viewportDataset.deletes.has("keyboardFlying")) {
+      problems.push(
+        "src/lib/platform/viewport.ts: missing delete dataset.keyboardFlying cleanup for data-keyboard-flying",
+      );
+    }
+  }
+  if (!cssDataAttrs.has("data-native-keyboard")) {
+    problems.push("src/ CSS: no [data-native-keyboard] selector consumes data-native-keyboard");
+  }
+  if (!cssDataAttrs.has("data-keyboard-flying")) {
+    problems.push("src/ CSS: no [data-keyboard-flying] selector consumes data-keyboard-flying");
+  }
+
+  const tsConsumedDataAttrs = new Set<string>();
+  if (surfaceReadsVibrancy) tsConsumedDataAttrs.add("data-vibrancy");
+  if (viewportDataset) {
+    for (const prop of viewportDataset.all) tsConsumedDataAttrs.add(`data-${camelToKebab(prop)}`);
+  }
+  const windowActiveParsed = parseSync("src/lib/platform/windowActive.ts", files.windowActiveTs, {
+    lang: "ts",
+  });
+  if (windowActiveParsed.errors.length > 0) {
+    problems.push("src/lib/platform/windowActive.ts: failed to parse");
+  } else {
+    const waAst = windowActiveParsed.program as unknown as AstNode;
+    for (const prop of collectDatasetProps(waAst).all) {
+      tsConsumedDataAttrs.add(`data-${camelToKebab(prop)}`);
+    }
+    walk(waAst, (node) => {
+      const value = staticStringValue(node);
+      if (value && /^data-[a-z0-9-]+$/.test(value)) tsConsumedDataAttrs.add(value);
+    });
+  }
+
+  const allRustDatasetAttrs = new Set([...rustBridge.datasetAttrs, ...rustKeyboardAttrs]);
+  for (const attr of [...allRustDatasetAttrs].sort()) {
+    if (!cssDataAttrs.has(attr) && !tsConsumedDataAttrs.has(attr)) {
+      problems.push(
+        `Rust bridge attribute "${attr}" emitted by src-tauri/src/ has no shipped TS or CSS consumer in src/`,
+      );
+    }
+  }
+
+  return problems;
+}
+
 interface BootColorFiles {
   tokensCss: string;
   indexHtml: string;
@@ -3327,6 +4350,202 @@ describe("repoContracts", () => {
     ).toEqual([
       "src/lib/platform/platform.ts NATIVE_COMMAND_MAP: unsupported SpreadElement entry (declare static literal command keys directly)",
       "src/lib/platform/platform.ts NATIVE_COMMAND_MAP: unsupported computed or non-string property key (declare static literal command keys directly)",
+    ]);
+  });
+
+  it("keeps Rust-emitted ren-native-* events synced with TS listeners in src/lib/platform/", () => {
+    const rustFileNames = listDirMatching(
+      path.join(ROOT, "src-tauri/src"),
+      "src-tauri/src",
+      /\.(?:rs|js)$/,
+    );
+    const rustFiles = new Map(
+      rustFileNames.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
+    );
+    const shippedSrcMap = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
+
+    expect(
+      findNativeBridgeEventMismatches(rustFiles, shippedSrcMap),
+      "Keep Rust-emitted ren-native-* events in src-tauri/src/ in exact set parity with listened ren-native-* constants in src/lib/platform/",
+    ).toEqual([]);
+
+    const rustWithExtra = new Map(rustFiles);
+    rustWithExtra.set(
+      "src-tauri/src/navigation.rs",
+      `${rustFiles.get("src-tauri/src/navigation.rs")}\npub fn extra() -> &'static str { "window.dispatchEvent(new Event('ren-native-extra'))" }`,
+    );
+    expect(
+      findNativeBridgeEventMismatches(rustWithExtra, shippedSrcMap),
+      "Bridge event parity check must fail when Rust emits an unlisted ren-native-* event",
+    ).toEqual(["missing in src/lib/platform/ (emitted by src-tauri/src/): ren-native-extra"]);
+
+    const rustWithTestOnly = new Map(rustFiles);
+    rustWithTestOnly.set(
+      "src-tauri/src/navigation.rs",
+      `${rustFiles.get("src-tauri/src/navigation.rs")}\n#[cfg(test)]\nmod extra_tests { const IGNORED: &str = "ren-native-ignored-in-tests"; }\npub fn tmp_name() -> &'static str { "ren-native-test-dir" }`,
+    );
+    expect(
+      findNativeBridgeEventMismatches(rustWithTestOnly, shippedSrcMap),
+      "Bridge event parity check must ignore #[cfg(test)] blocks and ren-native-test-* prefixes",
+    ).toEqual([]);
+
+    const tsDrifted = new Map(shippedSrcMap);
+    tsDrifted.set(
+      "src/lib/platform/wake.ts",
+      shippedSrcMap
+        .get("src/lib/platform/wake.ts")!
+        .replace("ren-native-wake", "ren-native-resume"),
+    );
+    expect(
+      findNativeBridgeEventMismatches(rustFiles, tsDrifted),
+      "Bridge event parity check must catch renamed ren-native-* constants on the TS side",
+    ).toEqual([
+      "missing in src-tauri/src/ (listened by src/lib/platform/): ren-native-resume",
+      "missing in src/lib/platform/ (emitted by src-tauri/src/): ren-native-wake",
+    ]);
+
+    const tsUnlistened = new Map(shippedSrcMap);
+    tsUnlistened.set(
+      "src/lib/platform/wake.ts",
+      `${shippedSrcMap.get("src/lib/platform/wake.ts")}\nexport const NATIVE_ORPHAN_EVENT = "ren-native-orphan";\n`,
+    );
+    expect(
+      findNativeBridgeEventMismatches(rustFiles, tsUnlistened),
+      "Bridge event parity check must flag ren-native-* constants in src/lib/platform/ that have no addEventListener consumer",
+    ).toEqual([
+      'src/lib/platform/wake.ts: NATIVE_ORPHAN_EVENT ("ren-native-orphan") has no shipped addEventListener consumer',
+    ]);
+  });
+
+  it("keeps Rust APP_NATIVE_API >= TS MIN_NATIVE_API", () => {
+    const navigationRs = readFileSync(path.join(ROOT, "src-tauri/src/navigation.rs"), "utf8");
+    const bundleManifestTs = readFileSync(
+      path.join(ROOT, "src/lib/platform/bundleManifest.ts"),
+      "utf8",
+    );
+
+    expect(
+      findNativeApiBoundMismatches(navigationRs, bundleManifestTs),
+      "Keep APP_NATIVE_API in src-tauri/src/navigation.rs >= MIN_NATIVE_API in src/lib/platform/bundleManifest.ts",
+    ).toEqual([]);
+
+    expect(
+      findNativeApiBoundMismatches(
+        navigationRs.replace(
+          "pub const APP_NATIVE_API: u32 = 1;",
+          "pub const APP_NATIVE_API: u32 = 2;",
+        ),
+        bundleManifestTs,
+      ),
+      "Native API compatibility check must allow APP_NATIVE_API > MIN_NATIVE_API",
+    ).toEqual([]);
+
+    expect(
+      findNativeApiBoundMismatches(
+        navigationRs,
+        bundleManifestTs.replace("const MIN_NATIVE_API = 1;", "const MIN_NATIVE_API = 2;"),
+      ),
+      "Native API compatibility check must fail when APP_NATIVE_API < MIN_NATIVE_API",
+    ).toEqual([
+      "src-tauri/src/navigation.rs APP_NATIVE_API (1) must be >= src/lib/platform/bundleManifest.ts MIN_NATIVE_API (2)",
+    ]);
+  });
+
+  it("keeps __REN_SHELL__, data-shell, data-vibrancy, data-keyboard-flying, and native dataset bridge tokens synced", () => {
+    const cssFileNames = listDirMatching(SRC, "src", /\.css$/);
+    const cssFiles = new Map(
+      cssFileNames.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
+    );
+    const bridgeFiles: ShellBridgeFiles = {
+      libRs: readFileSync(path.join(ROOT, "src-tauri/src/lib.rs"), "utf8"),
+      navigationRs: readFileSync(path.join(ROOT, "src-tauri/src/navigation.rs"), "utf8"),
+      keyboardJs: readFileSync(path.join(ROOT, "src-tauri/src/keyboard.js"), "utf8"),
+      indexHtml: readFileSync(path.join(ROOT, "index.html"), "utf8"),
+      indexTsx: readFileSync(path.join(ROOT, "src/index.tsx"), "utf8"),
+      platformTs: readFileSync(path.join(ROOT, "src/lib/platform/platform.ts"), "utf8"),
+      viewportTs: readFileSync(path.join(ROOT, "src/lib/platform/viewport.ts"), "utf8"),
+      surfaceTs: readFileSync(path.join(ROOT, "src/lib/surface.ts"), "utf8"),
+      windowActiveTs: readFileSync(path.join(ROOT, "src/lib/platform/windowActive.ts"), "utf8"),
+      cssFiles,
+    };
+
+    expect(
+      findShellBridgeTokenMismatches(bridgeFiles),
+      "Keep __REN_SHELL__, data-shell, data-vibrancy, data-keyboard-flying, and all Rust-written dataset.* bridge tokens synced between src-tauri/src/ and src/ consumers",
+    ).toEqual([]);
+
+    expect(
+      findShellBridgeTokenMismatches({
+        ...bridgeFiles,
+        navigationRs: bridgeFiles.navigationRs.replace("__REN_SHELL__", "__REN_SHELL_V2__"),
+      }),
+      "Shell bridge token check must fail when __REN_SHELL__ drifts between Rust and TS",
+    ).toEqual([
+      "src/lib/platform/platform.ts nativeShell(): does not read window.__REN_SHELL_V2__ defined in src-tauri/src/navigation.rs",
+    ]);
+
+    expect(
+      findShellBridgeTokenMismatches({
+        ...bridgeFiles,
+        navigationRs: bridgeFiles.navigationRs.replace("appVersion:{},", ""),
+      }),
+      "Shell bridge token check must fail when a __REN_SHELL__ payload key drifts",
+    ).toEqual([
+      'src-tauri/src/navigation.rs shell_script: missing __REN_SHELL__ field "appVersion" read by src/lib/platform/platform.ts',
+    ]);
+
+    expect(
+      findShellBridgeTokenMismatches({
+        ...bridgeFiles,
+        surfaceTs: bridgeFiles.surfaceTs.replace(
+          'attributeFilter: ["data-vibrancy"]',
+          'attributeFilter: ["data-vibrant"]',
+        ),
+      }),
+      "Shell bridge token check must fail when data-vibrancy drifts in surface.ts",
+    ).toEqual(['src/lib/surface.ts: MutationObserver attributeFilter missing "data-vibrancy"']);
+
+    const driftedShellCss = new Map(cssFiles);
+    driftedShellCss.set(
+      "src/styles/tokens.css",
+      `${cssFiles.get("src/styles/tokens.css")}\n:root[data-shell="linux"] { color: red; }\n`,
+    );
+    expect(
+      findShellBridgeTokenMismatches({
+        ...bridgeFiles,
+        cssFiles: driftedShellCss,
+      }),
+      "Shell bridge token check must fail when CSS [data-shell] uses an unknown platform value",
+    ).toEqual([
+      'src/ CSS: [data-shell="linux"] does not match any src-tauri/src/lib.rs PLATFORM value',
+    ]);
+
+    const driftedKeyboardCss = new Map(cssFiles);
+    driftedKeyboardCss.set(
+      "src/components/composer/Composer.module.css",
+      cssFiles
+        .get("src/components/composer/Composer.module.css")!
+        .replaceAll("data-keyboard-flying", "data-kb-gliding"),
+    );
+    expect(
+      findShellBridgeTokenMismatches({
+        ...bridgeFiles,
+        cssFiles: driftedKeyboardCss,
+      }),
+      "Shell bridge token check must fail when data-keyboard-flying drifts in CSS",
+    ).toEqual(["src/ CSS: no [data-keyboard-flying] selector consumes data-keyboard-flying"]);
+
+    expect(
+      findShellBridgeTokenMismatches({
+        ...bridgeFiles,
+        navigationRs: bridgeFiles.navigationRs.replace(
+          "dataset.fullscreen=",
+          "dataset.fullScreenMode=",
+        ),
+      }),
+      "Shell bridge token check must fail when any Rust-emitted dataset.* attribute lacks a TS/CSS consumer",
+    ).toEqual([
+      'Rust bridge attribute "data-full-screen-mode" emitted by src-tauri/src/ has no shipped TS or CSS consumer in src/',
     ]);
   });
 
