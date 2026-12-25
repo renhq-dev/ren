@@ -404,14 +404,11 @@ mod tests {
         }
         let mut cursor = if rest.starts_with("r#") { i + 2 } else { i };
         for ch in source[cursor..].chars() {
-            if ch == '_' || ch.is_alphanumeric() {
+            if ch == '_' || ch.is_ascii_alphanumeric() || (!ch.is_ascii() && !ch.is_whitespace()) {
                 cursor += ch.len_utf8();
             } else {
                 break;
             }
-        }
-        if cursor == i {
-            return skip_quoted(bytes, i, b'\'');
         }
         cursor
     }
@@ -530,16 +527,23 @@ mod tests {
     }
 
     fn is_cfg_test_predicate(tokens: &[Token]) -> bool {
+        let tokens = tokens.strip_suffix(&[Token::Punct(',')]).unwrap_or(tokens);
         if tokens == [Token::Ident("test".into())] {
             return true;
         }
-        if tokens.first() == Some(&Token::Ident("all".into()))
-            && tokens.get(1) == Some(&Token::Punct('('))
+        if tokens.get(1) == Some(&Token::Punct('('))
             && matching_delim(tokens, 1, '(', ')') == Some(tokens.len() - 1)
         {
-            return split_top_level_commas(&tokens[2..tokens.len() - 1])
+            let parts: Vec<&[Token]> = split_top_level_commas(&tokens[2..tokens.len() - 1])
                 .into_iter()
-                .any(is_cfg_test_predicate);
+                .filter(|part| !part.is_empty())
+                .collect();
+            if tokens.first() == Some(&Token::Ident("all".into())) {
+                return parts.into_iter().any(is_cfg_test_predicate);
+            }
+            if tokens.first() == Some(&Token::Ident("any".into())) {
+                return !parts.is_empty() && parts.into_iter().all(is_cfg_test_predicate);
+            }
         }
         false
     }
@@ -559,8 +563,11 @@ mod tests {
             let close = matching_delim(tokens, cursor + 1, '[', ']')?;
             cursor = close + 1;
         }
+        let body_start = cursor;
+        let mut is_item = false;
         let mut needs_semicolon = false;
         let mut saw_keyword = false;
+        let mut angle = 0usize;
         while cursor < tokens.len() {
             match &tokens[cursor] {
                 Token::Punct('(') => {
@@ -571,25 +578,55 @@ mod tests {
                 }
                 Token::Punct('{') => {
                     let close = matching_delim(tokens, cursor, '{', '}')?;
+                    let at_start = cursor == body_start;
                     cursor = close + 1;
-                    if !needs_semicolon {
+                    if (is_item && angle == 0 && !needs_semicolon) || (!is_item && at_start) {
                         return Some(cursor);
                     }
                 }
                 Token::Punct(';') => {
                     return Some(cursor + 1);
                 }
+                Token::Punct(',') if !is_item && angle == 0 => {
+                    return Some(cursor + 1);
+                }
+                Token::Punct('}' | ')' | ']') => {
+                    return Some(cursor);
+                }
+                Token::Punct('<') => {
+                    angle += 1;
+                    cursor += 1;
+                }
+                Token::Punct('>') => {
+                    let is_arrow = cursor > body_start
+                        && matches!(tokens.get(cursor - 1), Some(Token::Punct('-' | '=')));
+                    if !is_arrow {
+                        angle = angle.saturating_sub(1);
+                    }
+                    cursor += 1;
+                }
                 Token::Ident(kw) if !saw_keyword => {
                     match kw.as_str() {
-                        "pub" | "async" | "unsafe" | "extern" | "default" => {}
+                        "pub" | "async" | "unsafe" | "default" => {}
+                        "extern" => {
+                            is_item = true;
+                        }
                         "const"
                             if matches!(
                                 tokens.get(cursor + 1),
                                 Some(Token::Ident(next)) if next == "fn" || next == "unsafe"
-                            ) => {}
+                            ) =>
+                        {
+                            is_item = true;
+                        }
                         "const" | "static" | "type" | "use" => {
+                            is_item = true;
                             saw_keyword = true;
                             needs_semicolon = true;
+                        }
+                        "fn" | "mod" | "struct" | "enum" | "union" | "trait" | "impl" => {
+                            is_item = true;
+                            saw_keyword = true;
                         }
                         _ => {
                             saw_keyword = true;
@@ -1359,7 +1396,7 @@ mod tests {
     }
 
     #[test]
-    fn unsafe_confinement_contract_rejects_violations_stale_entries_and_lint_overrides() {
+    fn unsafe_confinement_contract_rejects_injected_unsafe_and_lint_overrides() {
         let valid = vec![
             (
                 "ffi.rs".to_string(),
@@ -1384,6 +1421,18 @@ mod tests {
                 "pub fn sneak<'名前>(x: &'名前 str) { unsafe { let _ = x; } }",
             ),
             (
+                "Other_ID_Start lifetime before unsafe",
+                "pub fn prod<'℘>(v: &'℘ u8) -> &'℘ u8 { unsafe { &*std::ptr::from_ref(v) } }",
+            ),
+            (
+                "cfg(test) struct field before production unsafe",
+                "pub struct Options { #[cfg(test)] pub debug: bool } pub fn prod() { unsafe {} }",
+            ),
+            (
+                "cfg(test) parameter before production unsafe",
+                "pub fn prod(#[cfg(test)] debug: bool) { unsafe {} }",
+            ),
+            (
                 "cfg(any(target_os, test)) unsafe",
                 "#[cfg(any(target_os = \"ios\", test))] pub fn sneak() { unsafe {} }",
             ),
@@ -1401,6 +1450,40 @@ mod tests {
                 "expected rejection for {label}: {err:?}"
             );
         }
+
+        for snippet in [
+            "#[allow(unsafe_code)] pub fn call() { unsafe {} }",
+            "#![allow(unsafe_code)] pub fn call() { unsafe {} }",
+            "#[allow(unsafe_op_in_unsafe_fn)] pub fn call() { unsafe {} }",
+            "#[expect(unsafe_code)] pub fn call() { unsafe {} }",
+            "#[expect(unsafe_op_in_unsafe_fn)] pub fn call() { unsafe {} }",
+            "#[allow(dead_code, unsafe_code)] pub fn call() { unsafe {} }",
+            "#[cfg_attr(target_os = \"ios\", allow(unsafe_code))] pub fn call() { unsafe {} }",
+        ] {
+            let files = vec![("ffi.rs".to_string(), snippet.to_string())];
+            let err = verify_unsafe_confinement(&files, &["ffi.rs"]).unwrap_err();
+            assert!(
+                err.iter().any(|msg| msg.contains("forbidden unsafe lint")),
+                "must reject lint override {snippet:?}, got {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn unsafe_confinement_contract_rejects_stale_entries_and_nested_forbid() {
+        let auth_with_cfg_field = vec![
+            synthetic_auth_rs(),
+            (
+                "native.rs".to_string(),
+                concat!(
+                    "#[tauri::command] #[cfg(desktop)] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { authorize(&webview)?; Ok(()) }\n",
+                    "pub struct Options { #[cfg(test)] pub debug: bool }\n",
+                    "#[tauri::command] #[cfg(mobile)] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { Ok(()) }\n",
+                )
+                .to_string(),
+            ),
+        ];
+        assert!(verify_server_command_auth(&auth_with_cfg_field, &["allow-secret-op"]).is_err());
 
         for (label, stale_source) in [
             (
@@ -1423,6 +1506,18 @@ mod tests {
                 "cfg(all(test, target_os)) fn",
                 "pub fn clean() {} #[cfg(all(test, target_os = \"macos\"))] fn helper() { unsafe {} }",
             ),
+            (
+                "cfg(test,) trailing comma",
+                "pub fn clean() {} #[cfg(test,)] fn helper() { unsafe {} }",
+            ),
+            (
+                "cfg(any(test)) fn",
+                "pub fn clean() {} #[cfg(any(test))] fn helper() { unsafe {} }",
+            ),
+            (
+                "cfg(test) fn returning const generic brace",
+                "pub fn clean() {} #[cfg(test)] fn helper() -> Buf<{ 1 + 1 }> { unsafe {} }",
+            ),
         ] {
             let stale_entry = vec![("ffi.rs".to_string(), stale_source.to_string())];
             let err = verify_unsafe_confinement(&stale_entry, &["ffi.rs"]).unwrap_err();
@@ -1438,22 +1533,5 @@ mod tests {
         assert!(!has_module_forbid_unsafe_code(&tokenize_rust(
             "mod inner { #![forbid(unsafe_code)] }\npub fn ok() {}"
         )));
-
-        for snippet in [
-            "#[allow(unsafe_code)] pub fn call() { unsafe {} }",
-            "#![allow(unsafe_code)] pub fn call() { unsafe {} }",
-            "#[allow(unsafe_op_in_unsafe_fn)] pub fn call() { unsafe {} }",
-            "#[expect(unsafe_code)] pub fn call() { unsafe {} }",
-            "#[expect(unsafe_op_in_unsafe_fn)] pub fn call() { unsafe {} }",
-            "#[allow(dead_code, unsafe_code)] pub fn call() { unsafe {} }",
-            "#[cfg_attr(target_os = \"ios\", allow(unsafe_code))] pub fn call() { unsafe {} }",
-        ] {
-            let files = vec![("ffi.rs".to_string(), snippet.to_string())];
-            let err = verify_unsafe_confinement(&files, &["ffi.rs"]).unwrap_err();
-            assert!(
-                err.iter().any(|msg| msg.contains("forbidden unsafe lint")),
-                "must reject lint override {snippet:?}, got {err:?}"
-            );
-        }
     }
 }
