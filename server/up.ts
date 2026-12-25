@@ -283,7 +283,7 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
   } else if (access?.state === "conflict") {
     const detail =
       access.exposure !== "none"
-        ? `Tailscale already serves ren on port ${access.servePort}`
+        ? `Tailscale already has a serve entry on port ${access.servePort} pointing to port ${port}`
         : `Tailscale already serves ${access.conflict ?? "another page"} on port ${access.servePort}`;
     out(`${detail}; inspect it with: ${tailscaleCli} serve status`);
   } else {

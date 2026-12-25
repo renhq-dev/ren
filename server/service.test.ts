@@ -840,63 +840,88 @@ describe("ren service", () => {
     expect(missingPlist.calls).toEqual([]);
   });
 
-  it("spawns a detached service restart that keeps terminals before kickstarting launchd", async () => {
+  it("runs detached restart in-process on darwin once installed and logs step failures", async () => {
     await fsp.mkdir(agents, { recursive: true });
     await fsp.writeFile(plist, "<plist/>");
-    const env = {
-      ...process.env,
-      HOME: home,
-      REN_STATE_DIR: state,
-      REN_LAUNCH_AGENTS_DIR: agents,
-      LAUNCHCTL_BIN: path.join(bin, "launchctl"),
-      REN_DAEMON_BIN: path.join(bin, "ren-daemon"),
-      STUB_DIR: stub,
-    };
-    spawnDetachedServiceRestart({
-      env,
-      uid,
-      execPath: process.execPath,
-    });
-    const logFile = path.join(stub, "calls.log");
-    const deadline = Date.now() + 5000;
-    let calls: string[] = [];
-    while (Date.now() < deadline) {
-      const content = await fsp.readFile(logFile, "utf8").catch(() => "");
-      calls = content.split("\n").filter(Boolean);
-      if (calls.length >= 3) break;
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-    expect(calls).toEqual([
+    const ok = await runRestartCmd(["--detached"], {}, "darwin");
+    expect(ok.code).toBe(0);
+    expect(ok.calls).toEqual([
       `ren-daemon daemon stop --keep-terminals --home ${path.join(state, "daemon")}`,
       `ren-daemon daemon start --home ${path.join(state, "daemon")}`,
       `launchctl kickstart -k gui/${uid}/${LABEL}`,
     ]);
 
-    await fsp.rm(logFile, { force: true });
     await fsp.writeFile(path.join(stub, "stop-fails"), "");
-    spawnDetachedServiceRestart({
-      env,
-      uid,
-      execPath: process.execPath,
-    });
-    const appLog = path.join(state, "ren-app.log");
-    const failDeadline = Date.now() + 5000;
-    let logged = "";
-    while (Date.now() < failDeadline) {
-      logged = await fsp.readFile(appLog, "utf8").catch(() => "");
-      if (logged.includes("api/restart:")) break;
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-    expect(logged).toContain(
-      "api/restart: daemon stop --keep-terminals failed: daemon stop failed",
-    );
-    const failedCalls = (await fsp.readFile(logFile, "utf8").catch(() => ""))
-      .split("\n")
-      .filter(Boolean);
-    expect(failedCalls).toEqual([
+    const failed = await runRestartCmd(["--detached"], {}, "darwin");
+    expect(failed.code).toBe(1);
+    expect(failed.calls).toEqual([
       `ren-daemon daemon stop --keep-terminals --home ${path.join(state, "daemon")}`,
     ]);
+    expect(await fsp.readFile(path.join(state, "ren-app.log"), "utf8")).toContain(
+      "api/restart: daemon stop --keep-terminals failed: daemon stop failed",
+    );
   });
+
+  it.runIf(process.platform === "darwin")(
+    "spawns a detached service restart that keeps terminals before kickstarting launchd",
+    async () => {
+      await fsp.mkdir(agents, { recursive: true });
+      await fsp.writeFile(plist, "<plist/>");
+      const env = {
+        ...process.env,
+        HOME: home,
+        REN_STATE_DIR: state,
+        REN_LAUNCH_AGENTS_DIR: agents,
+        LAUNCHCTL_BIN: path.join(bin, "launchctl"),
+        REN_DAEMON_BIN: path.join(bin, "ren-daemon"),
+        STUB_DIR: stub,
+      };
+      spawnDetachedServiceRestart({
+        env,
+        uid,
+        execPath: process.execPath,
+      });
+      const logFile = path.join(stub, "calls.log");
+      const deadline = Date.now() + 5000;
+      let calls: string[] = [];
+      while (Date.now() < deadline) {
+        const content = await fsp.readFile(logFile, "utf8").catch(() => "");
+        calls = content.split("\n").filter(Boolean);
+        if (calls.length >= 3) break;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      expect(calls).toEqual([
+        `ren-daemon daemon stop --keep-terminals --home ${path.join(state, "daemon")}`,
+        `ren-daemon daemon start --home ${path.join(state, "daemon")}`,
+        `launchctl kickstart -k gui/${uid}/${LABEL}`,
+      ]);
+
+      await fsp.rm(logFile, { force: true });
+      await fsp.writeFile(path.join(stub, "stop-fails"), "");
+      spawnDetachedServiceRestart({
+        env,
+        uid,
+        execPath: process.execPath,
+      });
+      const appLog = path.join(state, "ren-app.log");
+      const failDeadline = Date.now() + 5000;
+      let logged = "";
+      while (Date.now() < failDeadline) {
+        logged = await fsp.readFile(appLog, "utf8").catch(() => "");
+        if (logged.includes("api/restart:")) break;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      expect(logged).toContain(
+        "api/restart: daemon stop --keep-terminals failed: daemon stop failed",
+      );
+      const failedCalls = (await fsp.readFile(logFile, "utf8").catch(() => ""))
+        .split("\n")
+        .filter(Boolean);
+      expect(failedCalls).toEqual([
+        `ren-daemon daemon stop --keep-terminals --home ${path.join(state, "daemon")}`,
+      ]);
+    },
+  );
 });
 
 describe("stableNode", () => {

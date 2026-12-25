@@ -579,7 +579,7 @@ esac
       }));
       expect(conflict.code).toBe(0);
       expect(conflict.stdout).toContain(
-        "Tailscale already serves ren on port 443; inspect it with: tailscale serve status",
+        "Tailscale already has a serve entry on port 443 pointing to port 5199; inspect it with: tailscale serve status",
       );
       expect(conflict.stdout).not.toContain("tailscale serve --bg");
     } finally {
