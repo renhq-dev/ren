@@ -787,10 +787,15 @@ function HarnessesView(props: HarnessesViewProps) {
             detail="Install a supported CLI harness on this host, then refresh."
           >
             <div class={styles.emptyActions}>
-              <Button variant="primary" data-add-harness onClick={() => setPage({ kind: "add" })}>
+              <PaneAction
+                variant="primary"
+                class={styles.emptyAction}
+                data-add-harness
+                onClick={() => setPage({ kind: "add" })}
+              >
                 <Plus size={15} strokeWidth={1.85} aria-hidden="true" />
                 Add harness…
-              </Button>
+              </PaneAction>
               <Button
                 variant="secondary"
                 disabled={refresh.busy() || !props.connected}

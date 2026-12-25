@@ -167,7 +167,8 @@ function RewindPanel(props: RewindPanelProps) {
           Cancel
         </Button>
         <Button
-          variant={rewindRevertsFiles(mode()) ? "danger" : "primary"}
+          variant="primary"
+          tone={rewindRevertsFiles(mode()) ? "danger" : undefined}
           size="sm"
           disabled={props.running || Boolean(blocked())}
           pending={runningSlow()}

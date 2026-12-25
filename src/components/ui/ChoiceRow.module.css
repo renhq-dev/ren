@@ -75,6 +75,7 @@
   @media (any-hover: hover) {
     .row:hover:not(:has(:disabled)):where(:not([data-hover-glide] *)) {
       background: var(--bg-hover);
+      transition-duration: 0ms;
     }
 
     .row:hover:not(:has(:disabled, [aria-disabled="true"])) {

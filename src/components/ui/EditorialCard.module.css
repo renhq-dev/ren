@@ -75,7 +75,7 @@
     min-height: var(--aside-min-h, 0px);
     padding: var(--space-4);
     overflow: hidden;
-    border: 1px solid var(--border-subtle);
+    border: 1px solid transparent;
     border-radius: calc(var(--card-radius) - var(--pad-card-frame) - 1px);
     corner-shape: var(--corner-shape, round);
     background: var(--bg-surface);
@@ -123,6 +123,7 @@
 
   .detail {
     max-width: 65ch;
+    line-height: var(--text-sm-prose-leading);
     text-wrap: pretty;
     overflow-wrap: anywhere;
   }
@@ -158,7 +159,7 @@
   .titleRow {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
     gap: var(--space-1) var(--space-3);
     min-width: 0;
@@ -167,7 +168,7 @@
   .titleGroup {
     display: inline-flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     gap: var(--gap-inline);
     min-width: 0;
   }
@@ -205,7 +206,6 @@
     gap: var(--space-2) var(--space-3);
     min-width: 0;
     padding: var(--space-3) var(--space-4);
-    border-top: 1px solid var(--border-subtle);
     background: var(--bg-surface);
   }
 
@@ -333,7 +333,6 @@
   .compact > .body > .list {
     margin: 0 calc(var(--space-4) * -1) calc(var(--space-4) * -1);
     border: 0;
-    border-top: 1px solid var(--border-subtle);
     border-radius: 0;
     background: var(--bg-surface);
   }
@@ -393,6 +392,17 @@
 
   .aside[data-tone="danger"] {
     background: linear-gradient(var(--danger-tint), var(--danger-tint)), var(--bg-surface);
+  }
+
+  @media (prefers-contrast: more) {
+    .aside {
+      border-color: var(--border-subtle);
+    }
+
+    .footer,
+    .compact > .body > .list {
+      border-top: 1px solid var(--border-subtle);
+    }
   }
 
   @media (min-width: 768px) {

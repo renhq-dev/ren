@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import Play from "lucide-solid/icons/play";
 import ScrollText from "lucide-solid/icons/scroll-text";
 import X from "lucide-solid/icons/x";
@@ -23,6 +23,7 @@ import {
   isVideoQueueAttachment,
   type QueueAttachment,
 } from "../../lib/composer/queue";
+import { captureRects, playFlip, type FlipHandle } from "../../lib/motion/flip";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { AttachmentKindIcon } from "../ui/AttachmentKindIcon";
 import { BaseButton } from "../ui/BaseButton";
@@ -32,6 +33,18 @@ import { Spinner } from "../ui/Spinner";
 import styles from "./Composer.module.css";
 
 const PROMPT_TOOLTIP_MAX = 240;
+
+const attachmentFlipKeys = new WeakMap<QueueAttachment, string>();
+let nextAttachmentFlipKey = 0;
+
+function flipKeyForAttachment(att: QueueAttachment): string {
+  let key = attachmentFlipKeys.get(att);
+  if (!key) {
+    key = `att:${++nextAttachmentFlipKey}`;
+    attachmentFlipKeys.set(att, key);
+  }
+  return key;
+}
 
 function RemoveButton(props: {
   class: string;
@@ -113,6 +126,7 @@ function UploadChip(props: { upload: PendingFileUpload; enter: boolean; onCancel
       busy={slow()}
       enter={props.enter}
       aria-busy="true"
+      data-flip-key={`upload:${props.upload.id}`}
       data-tooltip={props.upload.fileName}
       data-tooltip-overflow="true"
       onRemove={() => onCancel()()}
@@ -141,6 +155,12 @@ interface ComposerAttachmentsProps {
 
 export function ComposerAttachments(props: ComposerAttachmentsProps) {
   let containerEl: HTMLDivElement | undefined;
+  let chipsEl: HTMLDivElement | undefined;
+  let activeFlip: FlipHandle | undefined;
+  onCleanup(() => {
+    activeFlip?.cancel();
+    activeFlip = undefined;
+  });
   const arrival = createAttachmentArrival(() => props.sessionKey);
   const onRemoveImage = createMemo(() => props.onRemoveImage);
   const onRemoveAttachment = createMemo(() => props.onRemoveAttachment);
@@ -164,8 +184,9 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
   );
   const hasAttachments = createMemo(() => hasMedia() || hasChips());
 
-  const removeWithFocus = (mutate: () => void) => {
+  const removeWithFocus = (mutate: () => void, flipChips = false) => {
     const scope = containerEl;
+    const before = flipChips && chipsEl ? captureRects(chipsEl) : null;
     const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const owned = Boolean(scope && active && scope.contains(active));
     let neighbor: HTMLElement | null = null;
@@ -182,6 +203,9 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
     }
     const composer = scope ? findComposerInput(scope) : null;
     mutate();
+    if (before && before.size > 0 && chipsEl?.isConnected) {
+      activeFlip = playFlip(chipsEl, before);
+    }
     if (!owned) return;
     queueMicrotask(() => {
       if (!isFocusLost()) return;
@@ -342,7 +366,17 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
         </Show>
 
         <Show when={hasChips()}>
-          <div class={styles.attachmentChips}>
+          <div
+            ref={(el) => {
+              chipsEl = el;
+              onCleanup(() => {
+                if (chipsEl === el) chipsEl = undefined;
+                activeFlip?.cancel();
+                activeFlip = undefined;
+              });
+            }}
+            class={styles.attachmentChips}
+          >
             <Show when={props.systemPrompt}>
               {(prompt) => {
                 const enter = arrival.shouldAnimate();
@@ -355,10 +389,11 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                         : "Instructions"
                     }
                     enter={enter}
+                    data-flip-key="system-prompt"
                     data-tooltip={truncateText(prompt(), PROMPT_TOOLTIP_MAX)}
                     onRemove={() => {
                       const clear = onClearSystemPrompt();
-                      removeWithFocus(() => clear());
+                      removeWithFocus(() => clear(), true);
                     }}
                     removeLabel="Remove instructions"
                   />
@@ -370,6 +405,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                 <FileChip
                   icon={<ScrollText size={13} strokeWidth={1.85} aria-hidden="true" />}
                   label={instructions().label}
+                  data-flip-key="instructions"
                   data-instructions-chip=""
                   onClick={(e) => instructions().onOpen(e.currentTarget)}
                 />
@@ -385,11 +421,12 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                     label={meta().label}
                     detail={meta().sizeLabel || undefined}
                     enter={enter}
+                    data-flip-key={flipKeyForAttachment(att)}
                     data-tooltip={meta().title}
                     data-tooltip-overflow={meta().title === meta().label ? "true" : undefined}
                     onRemove={() => {
                       const drop = onRemoveAttachment();
-                      removeWithFocus(() => drop(att));
+                      removeWithFocus(() => drop(att), true);
                     }}
                     removeLabel={`Remove ${meta().label}`}
                   />
@@ -405,7 +442,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                     enter={enter}
                     onCancel={() => {
                       const cancel = onCancelUpload();
-                      removeWithFocus(() => cancel(upload.id));
+                      removeWithFocus(() => cancel(upload.id), true);
                     }}
                   />
                 );

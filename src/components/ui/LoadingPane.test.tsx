@@ -2,11 +2,13 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  ACTION_PENDING_DELAY_MS,
   LoadingStartContext,
   PANE_LOADING_DELAY_MS,
   SLOW_LOADING_DELAY_MS,
 } from "../../lib/pending";
-import { LoadingPane } from "./States";
+import buttonStyles from "./Button.module.css";
+import { BusyLabel, LoadingPane, PaneAction } from "./States";
 
 let dispose: (() => void) | null = null;
 
@@ -72,5 +74,45 @@ describe("LoadingPane", () => {
     expect(caption()).toBe("");
     setShown(true);
     expect(caption()).toBe("Loading thread…");
+  });
+});
+
+describe("PaneAction and BusyLabel", () => {
+  it("defaults PaneAction to secondary and supports primary for empty-state creation CTAs", () => {
+    dispose = render(
+      () => (
+        <>
+          <PaneAction>Retry</PaneAction>
+          <PaneAction variant="primary">New profile</PaneAction>
+        </>
+      ),
+      document.body,
+    );
+    const [retryBtn, createBtn] = [...document.body.querySelectorAll("button")];
+    expect(retryBtn.classList.contains(buttonStyles.secondary)).toBe(true);
+    expect(retryBtn.classList.contains(buttonStyles.primary)).toBe(false);
+    expect(createBtn.classList.contains(buttonStyles.primary)).toBe(true);
+    expect(createBtn.classList.contains(buttonStyles.secondary)).toBe(false);
+  });
+
+  it("hides BusyLabel children from assistive tech while its delayed spinner is shown", () => {
+    const [busy, setBusy] = createSignal(true);
+    dispose = render(
+      () => (
+        <BusyLabel busy={busy()} label="Restoring thread">
+          Restore
+        </BusyLabel>
+      ),
+      document.body,
+    );
+    const labelSpan = document.body.querySelector("span > span")!;
+    expect(labelSpan.getAttribute("aria-hidden")).toBeNull();
+    vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
+    expect(labelSpan.getAttribute("aria-hidden")).toBe("true");
+    expect(document.body.querySelector('[role="status"]')?.getAttribute("aria-label")).toBe(
+      "Restoring thread",
+    );
+    setBusy(false);
+    expect(labelSpan.getAttribute("aria-hidden")).toBeNull();
   });
 });

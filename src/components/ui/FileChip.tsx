@@ -21,6 +21,7 @@ interface FileChipSharedProps {
   "data-tooltip"?: string;
   "data-tooltip-overflow"?: string;
   "data-file-path"?: string;
+  "data-flip-key"?: string;
   "data-instructions-chip"?: string | boolean;
   "data-zoom-trigger"?: string;
   "data-lightbox-video-src"?: string;

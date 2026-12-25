@@ -252,7 +252,7 @@ export function ButtonsSection() {
       <Specimen
         title="Press feedback"
         source="--dur-press-in --dur-press --press-control --press-badge"
-        note="Press and hold each control to compare both tiers. Rows, ghosts, and chrome shift surface only without scale or opacity haze, while solid and tonal actions scale with --press-control and remove badges with --press-badge."
+        note="Press and hold each control to compare both tiers. Rows and text ghosts shift surface only without scale or opacity haze, while icon-only ghost buttons, solid, and tonal actions scale with --press-control and remove badges with --press-badge."
         wide
       >
         <div class={styles.pressGrid}>
@@ -273,11 +273,17 @@ export function ButtonsSection() {
               <Button variant="primary" size="sm">
                 Save
               </Button>
+              <Button variant="primary" tone="danger" size="sm">
+                Archive anyway
+              </Button>
               <Button variant="secondary" size="sm">
                 Run now
               </Button>
               <Button variant="danger" size="sm">
                 Confirm delete
+              </Button>
+              <Button variant="ghost" size="xs" icon aria-label="Close" data-tooltip="Close">
+                <X size={14} strokeWidth={1.85} />
               </Button>
               <button
                 type="button"

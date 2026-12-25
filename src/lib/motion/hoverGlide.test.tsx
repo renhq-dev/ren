@@ -7,6 +7,7 @@ import {
   HOVER_GLIDE_SCROLL_COOLDOWN_MS,
   type HoverGlideOptions,
 } from "./hoverGlide";
+import { REST_PX, settleMs, SPRING_CONTROL, SPRING_UI } from "./spring";
 
 const ROW_H = 30;
 const GAP = 10;
@@ -117,21 +118,33 @@ describe("attachHoverGlide", () => {
     expect(plane()!.dataset.tone).toBe("danger");
   });
 
-  it("drives warm glides with WAAPI and survives A -> B -> A retargets", () => {
+  it("drives warm glides with WAAPI using SPRING_CONTROL (zero overshoot, snappier than SPRING_UI) and survives A -> B -> A retargets", () => {
     addRow("a");
     addRow("b");
     const orig = Element.prototype.animate;
-    let calls = 0;
-    Element.prototype.animate = function () {
-      calls++;
+    const calls: { frames: Keyframe[]; duration: number }[] = [];
+    Element.prototype.animate = function (frames, options) {
+      calls.push({
+        frames: frames as Keyframe[],
+        duration: Number((options as KeyframeAnimationOptions).duration),
+      });
       return { currentTime: 0, onfinish: null, cancel() {} } as unknown as Animation;
     };
     try {
       const handle = attach();
       move("a", 1);
-      expect(calls).toBe(0);
+      expect(calls).toHaveLength(0);
       move("b", 2);
-      expect(calls).toBe(1);
+      expect(calls).toHaveLength(1);
+      const expectedMs = settleMs(SPRING_CONTROL, -40, 0, REST_PX);
+      const slowUiMs = settleMs(SPRING_UI, -40, 0, REST_PX);
+      expect(calls[0].duration).toBe(expectedMs);
+      expect(calls[0].duration).toBeLessThan(slowUiMs);
+      const ys = calls[0].frames.map((frame) => {
+        const match = /translate3d\([^,]+,\s*([-\d.]+)px,\s*0\)/.exec(String(frame.transform));
+        return Number(match?.[1]);
+      });
+      expect(ys.every((val) => val >= 0 && val <= 40)).toBe(true);
       expect(() => move("a", 3)).not.toThrow();
       expect([y(), shown()]).toEqual(["0px", true]);
       handle.reset();

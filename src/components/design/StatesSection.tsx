@@ -520,7 +520,7 @@ export function StatesSection() {
                 detail="Create one here, or ask a thread to repeat a task, like “look for flaky tests every morning”."
                 icon={<CalendarClock size={18} strokeWidth={1.85} aria-hidden="true" />}
               >
-                <PaneAction onClick={() => create()}>
+                <PaneAction variant="primary" onClick={() => create()}>
                   <Plus size={15} strokeWidth={1.85} aria-hidden="true" />
                   New schedule
                 </PaneAction>

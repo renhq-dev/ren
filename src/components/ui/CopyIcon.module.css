@@ -28,25 +28,25 @@
 
   .wrap[data-engaged="true"] .copy {
     transform: scale(1);
-    filter: blur(0);
+    filter: var(--swap-blur-rest);
   }
 
   .check {
     opacity: 0;
     transform: scale(0.75);
-    filter: blur(2px);
+    filter: var(--swap-blur);
   }
 
   .wrap[data-engaged="true"][data-copied="true"] .copy {
     opacity: 0;
     transform: scale(0.75);
-    filter: blur(2px);
+    filter: var(--swap-blur);
   }
 
   .wrap[data-engaged="true"][data-copied="true"] .check {
     opacity: 1;
     transform: scale(1);
-    filter: blur(0);
+    filter: var(--swap-blur-rest);
   }
 
   @media (prefers-reduced-motion: reduce) {

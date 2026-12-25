@@ -1,6 +1,8 @@
 import {
   createEffect,
   createMemo,
+  createRenderEffect,
+  createSignal,
   on,
   onCleanup,
   onMount,
@@ -10,6 +12,7 @@ import {
   type JSX,
 } from "solid-js";
 import type { ArmConfirm } from "../../lib/interaction/confirm";
+import { createEnterPhase } from "../../lib/interaction/dialog";
 import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import { Button, type ButtonProps } from "./Button";
@@ -92,6 +95,22 @@ function forwardKeyDown(
   else if (Array.isArray(handler)) handler[0](handler[1], e);
 }
 
+function SwapText(props: { animate: boolean; children: JSX.Element }) {
+  const entered = createEnterPhase({
+    mounted: () => true,
+    visible: () => true,
+    immediate: () => !props.animate,
+  });
+  return (
+    <span
+      class={`${styles.swapContent} ${props.animate ? styles.swap : ""}`}
+      data-entered={entered() ? "true" : undefined}
+    >
+      {props.children}
+    </span>
+  );
+}
+
 export interface CompactArmedButtonProps extends Omit<BaseButtonProps, "children"> {
   armed: boolean;
   pending?: boolean;
@@ -120,6 +139,25 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
     Boolean(local.pending) ||
     local["aria-busy"] === true ||
     local["aria-busy"] === "true";
+  let initial = true;
+  const [swapped, setSwapped] = createSignal(false);
+  createRenderEffect(
+    on(
+      () => local.armed,
+      () => {
+        if (initial) {
+          initial = false;
+          return;
+        }
+        setSwapped(true);
+      },
+    ),
+  );
+  const pendingEntered = createEnterPhase({
+    mounted: () => Boolean(local.pending),
+    visible: () => Boolean(local.pending),
+    immediate: () => false,
+  });
 
   useArmAnnouncement(
     () => local.announce !== false && local.armed && !busy(),
@@ -137,12 +175,17 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
       }}
     >
       <span class={buttonStyles.label}>
-        <Show when={local.armed} fallback={local.icon}>
-          {local.confirmLabel}
+        <Show when={local.armed} fallback={<SwapText animate={swapped()}>{local.icon}</SwapText>}>
+          <SwapText animate={swapped()}>{local.confirmLabel}</SwapText>
         </Show>
       </span>
       <Show when={local.pending}>
-        <span class={buttonStyles.overlay} data-status="pending" aria-hidden="true">
+        <span
+          class={buttonStyles.overlay}
+          data-status="pending"
+          data-entered={pendingEntered() ? "true" : undefined}
+          aria-hidden="true"
+        >
           <Spinner size={local.spinnerSize ?? 11} inheritColor />
         </span>
       </Show>
@@ -183,6 +226,17 @@ export function ArmedButton(props: ArmedButtonProps) {
   const onImmediate = createMemo(() => local.onImmediate);
   const armed = createMemo(() => confirm().isArmed(armKey()));
   const asking = createMemo(() => armed() || Boolean(local.acting) || Boolean(local.pending));
+  let initial = true;
+  const [swapped, setSwapped] = createSignal(false);
+  createRenderEffect(
+    on(asking, () => {
+      if (initial) {
+        initial = false;
+        return;
+      }
+      setSwapped(true);
+    }),
+  );
 
   useArmAnnouncement(
     () => armed() && !local.acting && !local.pending,
@@ -221,7 +275,9 @@ export function ArmedButton(props: ArmedButtonProps) {
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
         >
-          {asking() ? local.confirmLabel : local.label}
+          <Show when={asking()} fallback={<SwapText animate={swapped()}>{local.label}</SwapText>}>
+            <SwapText animate={swapped()}>{local.confirmLabel}</SwapText>
+          </Show>
         </Button>
       }
     >

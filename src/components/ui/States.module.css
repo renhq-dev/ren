@@ -111,6 +111,7 @@
 
   .detail {
     margin-top: var(--space-1);
+    line-height: var(--text-sm-prose-leading);
     text-wrap: pretty;
   }
 
@@ -164,8 +165,39 @@
     grid-area: 1 / 1;
   }
 
+  .busyLabelContent {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: inherit;
+    transition:
+      opacity var(--dur-press) var(--ease-out),
+      transform var(--dur-press) var(--ease-out),
+      filter var(--dur-press) var(--ease-out);
+  }
+
   .busyLabelHidden {
-    visibility: hidden;
+    opacity: 0;
+    transform: var(--swap-scale);
+    filter: var(--swap-blur);
+    pointer-events: none;
+  }
+
+  .busyLabelSpinner {
+    display: inline-flex;
+    opacity: 0;
+    transform: var(--swap-scale);
+    filter: var(--swap-blur);
+    transition:
+      opacity var(--dur-press) var(--ease-out),
+      transform var(--dur-press) var(--ease-out),
+      filter var(--dur-press) var(--ease-out);
+  }
+
+  .busyLabelSpinner[data-entered="true"] {
+    opacity: 1;
+    transform: none;
+    filter: var(--swap-blur-rest);
   }
 
   .noticeTitle {

@@ -762,7 +762,12 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                   title="No projects yet"
                   detail="Add a local path, clone from GitHub, or start a new directory."
                 >
-                  <PaneAction data-add-project disabled={!props.connected} onClick={openAdd}>
+                  <PaneAction
+                    variant="primary"
+                    data-add-project
+                    disabled={!props.connected}
+                    onClick={openAdd}
+                  >
                     <Plus size={15} strokeWidth={1.85} aria-hidden="true" />
                     Add project
                   </PaneAction>

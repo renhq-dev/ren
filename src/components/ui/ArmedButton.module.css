@@ -35,12 +35,14 @@
     .compact:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--bg-hover);
       color: var(--text-primary);
+      transition-duration: 0ms, 0ms, var(--dur-press), var(--dur-press);
     }
   }
 
   .compact:active:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-active);
     color: var(--text-primary);
+    transform: var(--press-control);
     transition-duration: var(--dur-press-in);
   }
 
@@ -77,6 +79,28 @@
     transform: var(--press-control);
     transition-duration: var(--dur-press-in);
     background: var(--danger-soft-active);
+  }
+
+  .swapContent {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .swap {
+    opacity: 0;
+    transform: var(--swap-scale);
+    filter: var(--swap-blur);
+    transition:
+      opacity var(--dur-press) var(--ease-out),
+      transform var(--dur-press) var(--ease-out),
+      filter var(--dur-press) var(--ease-out);
+  }
+
+  .swap[data-entered="true"] {
+    opacity: 1;
+    transform: none;
+    filter: var(--swap-blur-rest);
   }
 
   .srOnly {

@@ -105,13 +105,31 @@ const INTERACTIVE_STATES = [
     name: "Hovered primary button",
     mode: "hover",
     target:
-      '[data-design-section="buttons"] button[class*="primary"]:not(:disabled):not([aria-disabled="true"])',
+      '[data-design-section="buttons"] button[class*="primary"]:not([data-tone]):not(:disabled):not([aria-disabled="true"])',
   },
   {
     name: "Active primary button",
     mode: "active",
     target:
-      '[data-design-section="buttons"] button[class*="primary"]:not(:disabled):not([aria-disabled="true"])',
+      '[data-design-section="buttons"] button[class*="primary"]:not([data-tone]):not(:disabled):not([aria-disabled="true"])',
+  },
+  {
+    name: "Resting solid destructive primary button",
+    mode: "rest",
+    target:
+      '[data-design-section="buttons"] button[class*="primary"][data-tone="danger"]:not(:disabled):not([aria-disabled="true"])',
+  },
+  {
+    name: "Hovered solid destructive primary button",
+    mode: "hover",
+    target:
+      '[data-design-section="buttons"] button[class*="primary"][data-tone="danger"]:not(:disabled):not([aria-disabled="true"])',
+  },
+  {
+    name: "Active solid destructive primary button",
+    mode: "active",
+    target:
+      '[data-design-section="buttons"] button[class*="primary"][data-tone="danger"]:not(:disabled):not([aria-disabled="true"])',
   },
   {
     name: "Selected choice card",

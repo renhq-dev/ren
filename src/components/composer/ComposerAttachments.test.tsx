@@ -325,3 +325,85 @@ describe("ComposerAttachments video tiles", () => {
     expect(onRemoveAttachment).toHaveBeenCalledWith(videoAtt);
   });
 });
+
+describe("ComposerAttachments FileChip FLIP removal", () => {
+  it("runs FLIP on remaining FileChips after user removal and skips FLIP on external sync updates", () => {
+    const fileA = {
+      type: "uploaded_file" as const,
+      id: "f-a",
+      fileName: "alpha.txt",
+      mimeType: "text/plain",
+      size: 120,
+      path: "/tmp/alpha.txt",
+    };
+    const fileB = {
+      type: "uploaded_file" as const,
+      id: "f-b",
+      fileName: "beta.txt",
+      mimeType: "text/plain",
+      size: 240,
+      path: "/tmp/beta.txt",
+    };
+    const fileC = {
+      type: "uploaded_file" as const,
+      id: "f-c",
+      fileName: "gamma.txt",
+      mimeType: "text/plain",
+      size: 360,
+      path: "/tmp/gamma.txt",
+    };
+    const [files, setFiles] = createSignal([fileA, fileB, fileC]);
+    const origAnimate = Element.prototype.animate;
+    const animated: Element[] = [];
+    Element.prototype.animate = function (this: Element) {
+      animated.push(this);
+      return { currentTime: 0, onfinish: null, cancel() {} } as unknown as Animation;
+    };
+    const rectSpy = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        if (!this.hasAttribute("data-flip-key")) return new DOMRect();
+        const siblings = [...(this.parentElement?.querySelectorAll("[data-flip-key]") ?? [])];
+        const idx = siblings.indexOf(this);
+        return idx < 0 ? new DOMRect() : new DOMRect(idx * 100, 0, 90, 28);
+      });
+
+    try {
+      dispose = render(
+        () => (
+          <ComposerAttachments
+            images={[]}
+            imageAttachments={[]}
+            fileAttachments={files()}
+            uploads={[]}
+            systemPrompt={null}
+            systemPromptSource={null}
+            instructions={null}
+            removable
+            onRemoveImage={() => {}}
+            onRemoveAttachment={(att) => setFiles((prev) => prev.filter((item) => item !== att))}
+            onCancelUpload={() => {}}
+            onClearSystemPrompt={() => {}}
+          />
+        ),
+        document.body,
+      );
+
+      setFiles([fileA, fileB, fileC]);
+      expect(animated).toHaveLength(0);
+
+      document.body
+        .querySelector<HTMLButtonElement>('button[aria-label="Remove alpha.txt"]')!
+        .click();
+      expect(animated).toHaveLength(2);
+      expect(animated.map((el) => el.textContent)).toEqual(["beta.txt 240 B", "gamma.txt 360 B"]);
+
+      animated.length = 0;
+      setFiles([fileC]);
+      expect(animated).toHaveLength(0);
+    } finally {
+      rectSpy.mockRestore();
+      Element.prototype.animate = origAnimate;
+    }
+  });
+});

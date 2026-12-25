@@ -23,6 +23,8 @@
   .onGlass {
     --button-radius: var(--radius-full);
     --button-corner: round;
+    --swap-blur: none;
+    --swap-blur-rest: none;
   }
 
   :where(.glassMicro, .glassPill, .glassBar, .glassSmoked) {

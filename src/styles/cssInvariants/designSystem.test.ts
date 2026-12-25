@@ -88,7 +88,12 @@ const HUE_SYMMETRY_TOKENS = new Set(
   HUE_SYMMETRY_HUES.flatMap((hue) => HUE_SYMMETRY_SLOTS.map((slot) => `--${hue}${slot}`)),
 );
 
-const ON_GLASS_ONLY_TOKENS = new Set(["--button-radius", "--button-corner"]);
+const ON_GLASS_ONLY_TOKENS = new Set([
+  "--button-radius",
+  "--button-corner",
+  "--swap-blur",
+  "--swap-blur-rest",
+]);
 
 const STATIC_DOT_EXEMPT_FILES = new Set([
   "src/components/ui/StatusDot.module.css",
@@ -597,6 +602,35 @@ function findUnusedRootTokenOffenders(
   return [...rootTokens]
     .filter((token) => !referenced.has(token))
     .sort((a, b) => a.localeCompare(b));
+}
+
+function findGlassSurfaceBlurOffenders(
+  rules: readonly Rule[],
+  backdropOwners: ReadonlySet<string> = BACKDROP_FILTER_OWNER_ALLOWLIST,
+): string[] {
+  const offenders: string[] = [];
+  const glassFiles = new Set<string>(backdropOwners);
+  for (const r of rules) {
+    const composesGlass = r.entries.some(
+      ([prop, val]) => prop === "composes" && /\bglass(?:Pill|Smoked|Bar|Micro)\b/.test(val),
+    );
+    const hasBackdrop = r.entries.some(
+      ([prop, val]) =>
+        (prop === "backdrop-filter" || prop === "-webkit-backdrop-filter") &&
+        val.toLowerCase() !== "none",
+    );
+    if (composesGlass || hasBackdrop) glassFiles.add(r.file);
+  }
+  for (const r of rules) {
+    if (r.file === TOKENS || r.file.startsWith("src/components/design/")) continue;
+    if (!glassFiles.has(r.file)) continue;
+    for (const [property, value] of r.entries) {
+      if (property === "filter" && /\bblur\(/i.test(value)) {
+        offenders.push(`${label(r)} ${property}: ${value}`);
+      }
+    }
+  }
+  return offenders;
 }
 
 function findBrightnessFilterOffenders(rules: readonly Rule[]): string[] {
@@ -1994,6 +2028,12 @@ describe("design system CSS guardrails", () => {
       "--accent-hover",
       "--accent-active",
       "--accent-text",
+      "--danger-hover",
+      "--danger-active",
+      "--text-sm-prose-leading",
+      "--swap-blur",
+      "--swap-blur-rest",
+      "--swap-scale",
       "--surface-muted-ink",
     ]) {
       expect(baseRoot.get(token), `Define ${token} on :root in ${TOKENS}`).toBeTruthy();
@@ -2047,5 +2087,81 @@ describe("design system CSS guardrails", () => {
     expect(decl(MD, '.prose :is(th, td)[align="right"]', "text-align")).toBe("right");
     expect(decl(MD, '.prose :is(th, td)[align="center"]', "text-align")).toBe("center");
     expect(decl(MD, ".prose", "--md-item")).toBe("var(--space-3)");
+  });
+
+  it("keeps filter: blur() off glass surfaces, quiets SettingsList icons, weights FactList values, and restores EditorialCard tonal seams under prefers-contrast: more", () => {
+    expect(
+      findGlassSurfaceBlurOffenders(RULES),
+      "Never apply filter: blur(...) inside backdrop-filter or glass surface modules; route off-glass state swaps through --swap-blur so .onGlass disables it",
+    ).toEqual([]);
+    expect(
+      findGlassSurfaceBlurOffenders(
+        [
+          ...parseRules(
+            "src/components/ui/FloatingGlass.module.css",
+            `@layer primitives { .content { filter: blur(2px); } }`,
+          ),
+          ...parseRules(
+            "synthetic/glassCard.module.css",
+            `
+              .card { composes: glassSmoked from "../../styles/material.module.css"; }
+              .swap { filter: blur(2px); }
+            `,
+          ),
+          ...parseRules("synthetic/opaque.module.css", `.swap { filter: blur(2px); }`),
+        ],
+        BACKDROP_FILTER_OWNER_ALLOWLIST,
+      ),
+    ).toEqual([
+      "src/components/ui/FloatingGlass.module.css:1 .content filter: blur(2px)",
+      "synthetic/glassCard.module.css:3 .swap filter: blur(2px)",
+    ]);
+
+    const onGlass = collectMaterialDecls(RULES, (part) => part === ".onGlass");
+    expect(onGlass?.get("--swap-blur")).toBe("none");
+    expect(onGlass?.get("--swap-blur-rest")).toBe("none");
+
+    const reducedMotion = new Map(
+      RULES.filter(
+        (r) =>
+          r.file === TOKENS &&
+          r.selector === ":root" &&
+          r.context.includes("@media (prefers-reduced-motion: reduce)"),
+      ).flatMap((r) => r.entries),
+    );
+    expect(reducedMotion.get("--swap-blur")).toBe("none");
+    expect(reducedMotion.get("--swap-blur-rest")).toBe("none");
+    expect(reducedMotion.get("--swap-scale")).toBe("none");
+
+    const SETTINGS_LIST = "src/components/ui/SettingsList.module.css";
+    expect(decl(SETTINGS_LIST, ".icon", "color")).toBe("var(--text-secondary)");
+    expect(decl(SETTINGS_LIST, ".icon", "color")).not.toBe("var(--text-primary)");
+
+    const SETTINGS_PARTS = "src/components/settings/SettingsParts.module.css";
+    expect(decl(SETTINGS_PARTS, ".factValue", "font-weight")).toBe("500");
+
+    const EDITORIAL = "src/components/ui/EditorialCard.module.css";
+    const editorialRules = RULES.filter((r) => r.file === EDITORIAL);
+    const hasContrastMedia = (r: Rule) => r.context.includes(HIGH_CONTRAST);
+    const baseEditorialDecl = (selector: string, prop: string) =>
+      editorialRules
+        .filter((r) => !hasContrastMedia(r) && splitSelectorList(r.selector).includes(selector))
+        .map((r) => r.decls.get(prop))
+        .filter((v): v is string => v !== undefined)
+        .at(-1);
+    const contrastEditorialDecl = (selector: string, prop: string) =>
+      editorialRules
+        .filter((r) => hasContrastMedia(r) && splitSelectorList(r.selector).includes(selector))
+        .map((r) => r.decls.get(prop))
+        .filter((v): v is string => v !== undefined)
+        .at(-1);
+
+    expect(baseEditorialDecl(".aside", "border")).toBe("1px solid transparent");
+    expect(baseEditorialDecl(".footer", "border-top")).toBeUndefined();
+    expect(contrastEditorialDecl(".aside", "border-color")).toBe("var(--border-subtle)");
+    expect(contrastEditorialDecl(".footer", "border-top")).toBe("1px solid var(--border-subtle)");
+    expect(contrastEditorialDecl(".compact > .body > .list", "border-top")).toBe(
+      "1px solid var(--border-subtle)",
+    );
   });
 });

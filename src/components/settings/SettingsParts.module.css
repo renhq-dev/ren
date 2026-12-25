@@ -118,6 +118,7 @@
 
 .factValue {
   color: var(--text-primary);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -134,6 +135,7 @@
 .factDetail {
   color: var(--text-muted-raised);
   font-family: var(--font-sans);
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   letter-spacing: var(--text-sm-tracking);
 }
@@ -170,6 +172,7 @@
 .lead {
   margin: 0 var(--pad-row-x) var(--space-3);
   color: var(--text-secondary);
+  line-height: var(--text-sm-prose-leading);
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }

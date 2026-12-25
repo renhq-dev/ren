@@ -25,7 +25,7 @@
   .icon {
     flex-shrink: 0;
     display: block;
-    color: var(--text-primary);
+    color: var(--text-secondary);
   }
 
   .body {
@@ -158,6 +158,7 @@
         [aria-disabled="true"]
       ) {
       background: var(--bg-control);
+      transition-duration: 0ms;
     }
 
     .groupCard > :is(button, a).row:hover:not(:disabled, [aria-disabled="true"]),

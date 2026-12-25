@@ -221,7 +221,8 @@ function ArchiveWarningPanel(props: {
                 Cancel
               </Button>
               <Button
-                variant="danger"
+                variant="primary"
+                tone="danger"
                 size="sm"
                 disabled={props.running}
                 pending={slow()}

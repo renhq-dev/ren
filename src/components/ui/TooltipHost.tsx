@@ -16,7 +16,7 @@ import {
   createSpringSlot,
   prefersReducedMotion,
   REST_PX,
-  SPRING_UI,
+  SPRING_CONTROL,
   type SpringState,
 } from "../../lib/motion/spring";
 import { THREAD_LINK_CLASS } from "../../lib/threads/threadLinks";
@@ -201,7 +201,7 @@ export function TooltipHost() {
             }),
           },
         ],
-        preset: SPRING_UI,
+        preset: SPRING_CONTROL,
         reducedMotion: prefersReducedMotion,
       });
     }

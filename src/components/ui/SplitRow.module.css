@@ -61,6 +61,7 @@
         > .open:hover:not(:disabled, [aria-disabled="true"])
       ) {
       background: var(--bg-control);
+      transition-duration: 0ms;
     }
   }
 

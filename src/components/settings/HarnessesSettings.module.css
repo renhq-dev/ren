@@ -9,7 +9,11 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  margin-top: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.emptyAction {
+  margin-top: 0;
 }
 
 .diagnostic {

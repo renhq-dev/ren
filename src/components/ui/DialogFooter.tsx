@@ -98,7 +98,8 @@ export function DialogFooter(props: DialogFooterProps) {
                   {confirm().keepLabel}
                 </Button>
                 <Button
-                  variant="danger"
+                  variant="primary"
+                  tone="danger"
                   size="sm"
                   onClick={() => {
                     haptic("confirm");

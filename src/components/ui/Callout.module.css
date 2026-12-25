@@ -3,7 +3,7 @@
     border-radius: var(--radius-md);
     corner-shape: var(--corner-shape, round);
     font-size: var(--text-sm);
-    line-height: var(--text-sm-leading);
+    line-height: var(--text-sm-prose-leading);
     letter-spacing: var(--text-sm-tracking);
   }
 
@@ -111,6 +111,7 @@
     .dismiss:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--dismiss-hover-bg, color-mix(in srgb, currentColor 12%, transparent));
       color: var(--dismiss-hover-color, var(--text-primary));
+      transition-duration: 0ms;
     }
   }
 

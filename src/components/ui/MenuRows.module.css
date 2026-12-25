@@ -51,6 +51,7 @@
 
     .row:hover:where(:not(:disabled, [aria-disabled="true"]):not([data-hover-glide] *)) {
       background: var(--bg-hover);
+      transition-duration: 0ms;
     }
   }
 
@@ -100,6 +101,7 @@
     .rowDanger:hover:where(:not([data-hover-glide] *)) {
       background: var(--danger-soft);
       color: var(--danger-text);
+      transition-duration: 0ms;
     }
   }
 
@@ -209,6 +211,7 @@
     .back:hover {
       background: var(--bg-hover);
       color: var(--text-primary);
+      transition-duration: 0ms;
     }
   }
 

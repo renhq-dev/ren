@@ -342,6 +342,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
       class={styles.stage}
     >
       <PaneAction
+        variant="primary"
         ref={(el: HTMLButtonElement) => {
           newEl = el;
         }}

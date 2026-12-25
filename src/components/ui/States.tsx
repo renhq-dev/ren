@@ -30,10 +30,14 @@ import styles from "./States.module.css";
 
 type ActionProps = Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "title">;
 
-export function PaneAction(props: ActionProps) {
-  const [local, rest] = splitProps(props, ["class"]);
+export function PaneAction(props: ActionProps & { variant?: "primary" | "secondary" }) {
+  const [local, rest] = splitProps(props, ["class", "variant"]);
   return (
-    <Button variant="secondary" class={`${styles.paneAction} ${local.class ?? ""}`} {...rest} />
+    <Button
+      variant={local.variant ?? "secondary"}
+      class={`${styles.paneAction} ${local.class ?? ""}`}
+      {...rest}
+    />
   );
 }
 
@@ -355,11 +359,21 @@ interface BusyLabelProps {
 
 export function BusyLabel(props: BusyLabelProps) {
   const shown = createDelayedPending(() => props.busy);
+  const entered = createEnterPhase({
+    mounted: shown,
+    visible: shown,
+    immediate: () => false,
+  });
   return (
     <span class={styles.busyLabel}>
-      <span class={shown() ? styles.busyLabelHidden : undefined}>{props.children}</span>
+      <span
+        class={`${styles.busyLabelContent} ${shown() ? styles.busyLabelHidden : ""}`}
+        aria-hidden={shown() || undefined}
+      >
+        {props.children}
+      </span>
       <Show when={shown()}>
-        <span class={styles.fade}>
+        <span class={styles.busyLabelSpinner} data-entered={entered() ? "true" : undefined}>
           <Spinner size={props.size ?? 14} label={props.label} inheritColor={props.inheritColor} />
         </span>
       </Show>

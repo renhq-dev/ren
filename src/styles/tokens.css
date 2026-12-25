@@ -73,6 +73,8 @@
   --warn-border: color-mix(in srgb, var(--warn) 24%, transparent);
   --warn-tint: color-mix(in srgb, var(--warn) 9%, transparent);
   --danger: #d97886;
+  --danger-hover: #e38a97;
+  --danger-active: #ce6a78;
   --danger-soft: color-mix(in srgb, var(--danger) 14%, transparent);
   --danger-soft-hover: color-mix(in srgb, var(--danger) 24%, transparent);
   --danger-soft-active: color-mix(in srgb, var(--danger) 28%, transparent);
@@ -112,6 +114,7 @@
 
   --text-sm: 13px;
   --text-sm-leading: 1.45;
+  --text-sm-prose-leading: 1.55;
   --text-sm-tracking: -0.006em;
 
   --text-input: var(--text-sm);
@@ -293,6 +296,9 @@
   --press-control: scale(0.975);
   --press-badge: scale(0.94);
   --enter-card: translateY(6px);
+  --swap-blur: blur(2px);
+  --swap-blur-rest: blur(0);
+  --swap-scale: scale(0.92);
 
   --dur-press-in: 50ms;
   --dur-tooltip-out: 100ms;
@@ -372,6 +378,9 @@
     --press-control: none;
     --press-badge: none;
     --enter-card: none;
+    --swap-blur: none;
+    --swap-blur-rest: none;
+    --swap-scale: none;
   }
 }
 

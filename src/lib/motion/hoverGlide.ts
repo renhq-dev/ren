@@ -1,6 +1,6 @@
 import { getOwner, onCleanup } from "solid-js";
 import styles from "../../components/ui/HoverGlide.module.css";
-import { createSpringSlot, REST_PX, SPRING_UI } from "./spring";
+import { createSpringSlot, REST_PX, SPRING_CONTROL } from "./spring";
 
 export const HOVER_GLIDE_GRACE_MS = 120;
 export const HOVER_GLIDE_LEAVE_MS = 150;
@@ -181,7 +181,7 @@ export function attachHoverGlide(
           }),
         },
       ],
-      preset: SPRING_UI,
+      preset: SPRING_CONTROL,
       reducedMotion: () => reducedMotion.matches,
     });
   };

@@ -1,11 +1,12 @@
 import { Show, splitProps } from "solid-js";
 import Check from "lucide-solid/icons/check";
+import { createEnterPhase } from "../../lib/interaction/dialog";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import { Spinner } from "./Spinner";
 import styles from "./Button.module.css";
 
 export type ButtonVariant = "ghost" | "secondary" | "primary" | "danger";
-export type ButtonTone = "accent" | "warn";
+export type ButtonTone = "accent" | "warn" | "danger";
 export type ButtonSize = "sm" | "md" | "lg";
 export type IconButtonSize = "xs" | ButtonSize;
 
@@ -26,6 +27,7 @@ export interface IconButtonProps extends Omit<ButtonProps, "size" | "icon"> {
 const TONE_CLASSES: Record<ButtonTone, string> = {
   accent: styles.toneAccent,
   warn: styles.toneWarn,
+  danger: styles.toneDanger,
 };
 
 export function Button(props: ButtonProps | IconButtonProps) {
@@ -66,14 +68,26 @@ export function Button(props: ButtonProps | IconButtonProps) {
       {...rest}
     >
       <span class={styles.label}>{local.children}</span>
-      <Show when={status()}>
-        {(kind) => (
-          <span class={styles.overlay} data-status={kind()} aria-hidden="true">
-            <Show when={kind() === "pending"} fallback={<Check size={14} strokeWidth={2} />}>
-              <Spinner size={14} inheritColor />
-            </Show>
-          </span>
-        )}
+      <Show when={status()} keyed>
+        {(kind) => {
+          const entered = createEnterPhase({
+            mounted: () => true,
+            visible: () => true,
+            immediate: () => false,
+          });
+          return (
+            <span
+              class={styles.overlay}
+              data-status={kind}
+              data-entered={entered() ? "true" : undefined}
+              aria-hidden="true"
+            >
+              <Show when={kind === "pending"} fallback={<Check size={14} strokeWidth={2} />}>
+                <Spinner size={14} inheritColor />
+              </Show>
+            </span>
+          );
+        }}
       </Show>
     </BaseButton>
   );

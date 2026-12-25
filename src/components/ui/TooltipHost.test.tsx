@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { PREVIEW_LEAVE_DELAY_MS, SHARED_HOVER_CHANNEL } from "../../lib/interaction/linkPreview";
 import { dismissActiveTooltips, TOOLTIP_EXIT_MS } from "../../lib/interaction/tooltip";
+import { REST_PX, settleMs, SPRING_CONTROL, SPRING_UI } from "../../lib/motion/spring";
 import { bindOverlay } from "../../lib/interaction/overlay";
 import { Button } from "./Button";
 import { TooltipHost } from "./TooltipHost";
@@ -129,6 +130,19 @@ describe("TooltipHost", () => {
       true,
     ]);
     expect(animations.filter((an) => an.el === tip())).toEqual([]);
+    const glideAnim = animations.find((an) => an.el === positioner());
+    expect(glideAnim).toBeDefined();
+    const glideFrames = glideAnim!.frames as Keyframe[];
+    const xs = glideFrames.map((frame) => {
+      const match = /translate3d\(([-\d.]+)px,/.exec(String(frame.transform));
+      return Number(match?.[1]);
+    });
+    const dx = xs[0] - xs[xs.length - 1];
+    expect(Number(glideAnim!.options.duration)).toBe(settleMs(SPRING_CONTROL, dx, 0, REST_PX));
+    expect(Number(glideAnim!.options.duration)).toBeLessThan(settleMs(SPRING_UI, dx, 0, REST_PX));
+    const minX = Math.min(xs[0], xs[xs.length - 1]);
+    const maxX = Math.max(xs[0], xs[xs.length - 1]);
+    expect(xs.every((val) => val >= minX && val <= maxX)).toBe(true);
 
     move(b, far);
     expect([
