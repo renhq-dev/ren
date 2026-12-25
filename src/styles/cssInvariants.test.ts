@@ -29,6 +29,7 @@ import {
   walkSelector,
   walkSelectorPart,
   type Rule,
+  type SelectorNode,
 } from "./cssInvariants/parse";
 
 const DRAWER_OVERSHOOT_LIMIT_PX = readExportedNumberConstant(
@@ -539,49 +540,61 @@ function findInheritedSheenTransitionOffenders(rules: readonly Rule[]): string[]
   return offenders;
 }
 
+function selectorHasHiddenUniversalDescendant(selector: SelectorNode): boolean {
+  let seenHiddenAttr = false;
+  let seenCombinatorAfterAttr = false;
+  for (const part of selector.nodes) {
+    if (part.type === "combinator") {
+      if (seenHiddenAttr) seenCombinatorAfterAttr = true;
+      continue;
+    }
+    if (seenCombinatorAfterAttr && part.type === "universal") return true;
+    for (const inner of part.nodes ?? []) {
+      if (selectorHasHiddenUniversalDescendant(inner)) return true;
+    }
+    walkSelectorPart(part, (inner) => {
+      if (inner.type !== "attribute" || typeof inner.attribute !== "string") return;
+      const attr = inner.attribute.toLowerCase();
+      if (attr === "aria-hidden" || attr === "inert") seenHiddenAttr = true;
+    });
+  }
+  return false;
+}
+
 function findUniversalHiddenDescendantOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
   for (const r of rules) {
     for (const sel of parseSelectors(r.selector)) {
-      let seenHiddenAttr = false;
-      let seenCombinatorAfterAttr = false;
-      let matched = false;
-      for (const part of sel.nodes) {
-        if (part.type === "combinator") {
-          if (seenHiddenAttr) seenCombinatorAfterAttr = true;
-          continue;
-        }
-        if (seenCombinatorAfterAttr && part.type === "universal") {
-          matched = true;
-          break;
-        }
-        walkSelectorPart(part, (inner) => {
-          if (inner.type !== "attribute" || typeof inner.attribute !== "string") return;
-          const attr = inner.attribute.toLowerCase();
-          if (attr === "aria-hidden" || attr === "inert") seenHiddenAttr = true;
-        });
+      if (selectorHasHiddenUniversalDescendant(sel)) {
+        offenders.push(`${label(r)} (${sel.toString().trim()})`);
       }
-      if (matched) offenders.push(`${label(r)} (${sel.toString().trim()})`);
     }
   }
   return offenders;
 }
 
-function hasUniversalSiblingSelector(selector: string): boolean {
-  return parseSelectors(selector).some((sel) => {
-    const nodes = sel.nodes.filter((n) => n.type !== "comment");
-    for (let i = 0; i + 2 < nodes.length; i++) {
-      if (
-        nodes[i].type === "universal" &&
-        nodes[i + 1].type === "combinator" &&
-        (nodes[i + 1].value?.trim() === "+" || nodes[i + 1].value?.trim() === "~") &&
-        nodes[i + 2].type === "universal"
-      ) {
-        return true;
-      }
+function selectorHasUniversalSibling(selector: SelectorNode): boolean {
+  const nodes = selector.nodes.filter((n) => n.type !== "comment");
+  for (let i = 0; i + 2 < nodes.length; i++) {
+    if (
+      nodes[i].type === "universal" &&
+      nodes[i + 1].type === "combinator" &&
+      (nodes[i + 1].value?.trim() === "+" || nodes[i + 1].value?.trim() === "~") &&
+      nodes[i + 2].type === "universal"
+    ) {
+      return true;
     }
-    return false;
-  });
+  }
+  for (const node of nodes) {
+    for (const inner of node.nodes ?? []) {
+      if (selectorHasUniversalSibling(inner)) return true;
+    }
+  }
+  return false;
+}
+
+function hasUniversalSiblingSelector(selector: string): boolean {
+  return parseSelectors(selector).some((sel) => selectorHasUniversalSibling(sel));
 }
 
 function targetsBareImg(selector: string): boolean {
@@ -850,6 +863,23 @@ describe("CSS browser, minifier, and perf invariants", () => {
       ).map(label),
       "Replace * + * / * ~ * universal sibling selectors in CSS modules with flex/grid gap or explicit sibling classes",
     ).toEqual([]);
+    expect(
+      parseRules(
+        "synthetic/universal.module.css",
+        `
+          .a > * + * { margin-top: 4px; }
+          .prose :where(* + *) { margin-top: 4px; }
+          .prose :where(* ~ *) { margin-top: 4px; }
+          .prose :where(li + li) { margin-top: 4px; }
+        `,
+      )
+        .filter((r) => hasUniversalSiblingSelector(r.selector))
+        .map(label),
+    ).toEqual([
+      "synthetic/universal.module.css:2 .a > * + *",
+      "synthetic/universal.module.css:3 .prose :where(* + *)",
+      "synthetic/universal.module.css:4 .prose :where(* ~ *)",
+    ]);
     expect(
       RULES.filter(
         (r) =>
@@ -1427,6 +1457,7 @@ describe("spring parity and compositor guardrails", () => {
         .popover[aria-hidden="true"] * { pointer-events: none; }
         .host[inert] > * { pointer-events: none; }
         :global([inert]) .row * { opacity: 0; }
+        .row :is([inert] > * > button, .item) { pointer-events: none; }
         .ok[data-popover-exiting="true"] * { pointer-events: none; }
         .ok[aria-hidden="true"] [data-x="*"] { color: inherit; }
       `,
@@ -1435,6 +1466,7 @@ describe("spring parity and compositor guardrails", () => {
       'synthetic/hidden.module.css:2 .popover[aria-hidden="true"] * (.popover[aria-hidden="true"] *)',
       "synthetic/hidden.module.css:3 .host[inert] > * (.host[inert] > *)",
       "synthetic/hidden.module.css:4 :global([inert]) .row * (:global([inert]) .row *)",
+      "synthetic/hidden.module.css:5 .row :is([inert] > * > button, .item) (.row :is([inert] > * > button, .item))",
     ]);
   });
 
