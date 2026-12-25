@@ -388,9 +388,13 @@ export function createOptimisticStore(): OptimisticStore {
             return { accepted: false, rolledBack: false };
           const { accepted, error } = readPromoteReceipt(id, receipt);
           if (!accepted) {
-            const rolledBack = entry.phase !== "landed";
+            if (entry.phase === "landed") {
+              entry.accepted = true;
+              forgetIfDone(entry);
+              return { accepted: false, rolledBack: false };
+            }
             batch(() => dropSendNow(entry));
-            return { accepted, rolledBack, ...(rolledBack && error ? { error } : {}) };
+            return { accepted: false, rolledBack: true, ...(error ? { error } : {}) };
           }
           entry.accepted = true;
           if (entry.phase === "mounted") ackBubble();

@@ -560,6 +560,7 @@ describe("pr-watch service state-machine fuzz", () => {
                 trace.push(`tick(${dt})`);
                 await vi.advanceTimersByTimeAsync(dt);
               } else if (roll < 96) {
+                trace.push("restart");
                 await flushAllGates();
                 await saveState(stateFile, stored);
                 const reloaded = await loadState(stateFile);
@@ -571,7 +572,6 @@ describe("pr-watch service state-machine fuzz", () => {
                 await service.dispose();
                 stored = reloaded;
                 service = await bootService();
-                trace.push("restart");
               } else {
                 const liveAgents = agents.filter((a) => activeThreads.has(a));
                 if (liveAgents.length > 1) {

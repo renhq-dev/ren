@@ -16,7 +16,11 @@ import { EMPTY_DRAFT, type ThreadDraft } from "./composerDrafts";
 import { createOptimisticStore, PROMOTE_HANDOFF_DELAY_MS } from "./optimistic";
 import { createThreadQueue, type ThreadQueueSource } from "./threadQueue";
 
-const DELIVERY_SEEDS = Array.from({ length: 40 }, (_, i) => 0xd311_0001 + i * 7919);
+const DELIVERY_SEEDS = [
+  4340090,
+  1419908,
+  ...Array.from({ length: 40 }, (_, i) => 0xd311_0001 + i * 7919),
+];
 
 const drain = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
@@ -109,6 +113,9 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
           threads.map((t) => [t, { ...EMPTY_DRAFT }]),
         );
         const serverQueue = new Map<string, RenAgentQueueItem[]>(threads.map((t) => [t, []]));
+        const observedServerQueue = new Map<string, RenAgentQueueItem[]>(
+          threads.map((t) => [t, []]),
+        );
         const serverTimeline = new Map<string, TimelineItem[]>(threads.map((t) => [t, []]));
         const listeners = new Map<string, (state: { items: RenAgentQueueItem[] }) => void>();
         const sendRpcs: PendingSendRpc[] = [];
@@ -271,7 +278,10 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
 
         const pushQueue = (tid: string) => {
           const items = (serverQueue.get(tid) ?? []).map((it) => ({ ...it }));
-          listeners.get(tid)?.({ items });
+          if (listeners.has(tid)) {
+            observedServerQueue.set(tid, items);
+            listeners.get(tid)?.({ items });
+          }
         };
 
         const syncActiveTimeline = () => {
@@ -538,14 +548,15 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
               if (openPromote.length > 0) {
                 const rpc = rng.pick(openPromote);
                 const outcome = rng.int(5);
+                const isConfirmed = confirmedServerIds.get(rpc.threadId)?.has(rpc.messageId);
                 if (outcome === 0) {
                   trace.push(`promoteOk(${rpc.threadId},${rpc.messageId})`);
                   rpc.resolve({ promoted: true, dispatchedIds: [rpc.messageId] });
                 } else if (outcome === 1) {
-                  const rowState = serverQueue
+                  const rowState = observedServerQueue
                     .get(rpc.threadId)
                     ?.find((it) => it.id === rpc.messageId)?.state;
-                  if (rowState === "queued") {
+                  if (rowState === "queued" && !isConfirmed) {
                     rolledBackMaskIds.get(rpc.threadId)?.add(rpc.messageId);
                   }
                   trace.push(`promoteStayed(${rpc.threadId},${rpc.messageId})`);
@@ -554,11 +565,11 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
                   trace.push(`promoteDispatching(${rpc.threadId},${rpc.messageId})`);
                   rpc.resolve({ promoted: false, reason: "already_dispatching" });
                 } else if (outcome === 3) {
-                  rolledBackMaskIds.get(rpc.threadId)?.add(rpc.messageId);
+                  if (!isConfirmed) rolledBackMaskIds.get(rpc.threadId)?.add(rpc.messageId);
                   trace.push(`promoteNotFound(${rpc.threadId},${rpc.messageId})`);
                   rpc.resolve({ promoted: false, reason: "not_found" });
                 } else {
-                  rolledBackMaskIds.get(rpc.threadId)?.add(rpc.messageId);
+                  if (!isConfirmed) rolledBackMaskIds.get(rpc.threadId)?.add(rpc.messageId);
                   trace.push(`promoteErr(${rpc.threadId},${rpc.messageId})`);
                   rpc.reject(new Error("promote offline"));
                 }
@@ -573,6 +584,12 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
                   serverQueue.set(
                     rpc.threadId,
                     qList.filter((it) => it.id !== rpc.messageId),
+                  );
+                  observedServerQueue.set(
+                    rpc.threadId,
+                    (observedServerQueue.get(rpc.threadId) ?? []).filter(
+                      (it) => it.id !== rpc.messageId,
+                    ),
                   );
                   trace.push(`withdrawOk(${rpc.threadId},${rpc.messageId})`);
                   rpc.resolve({ withdrawn: true, item: found });
@@ -672,7 +689,9 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
           }
           for (const rpc of promoteRpcs) {
             if (!rpc.settled) {
-              rolledBackMaskIds.get(rpc.threadId)?.add(rpc.messageId);
+              if (!confirmedServerIds.get(rpc.threadId)?.has(rpc.messageId)) {
+                rolledBackMaskIds.get(rpc.threadId)?.add(rpc.messageId);
+              }
               rpc.reject(new Error("final disconnect"));
             }
           }

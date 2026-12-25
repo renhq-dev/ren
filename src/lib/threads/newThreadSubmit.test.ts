@@ -44,6 +44,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
   it("preserves pendingThread, optimistic, and draft invariants across submitNewThreadDraft races and retries", async () => {
     vi.useFakeTimers();
     let totalSubmissions = 0;
+    let totalReuses = 0;
 
     const project = {
       projectId: "p1",
@@ -185,6 +186,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                   ? saved
                   : null;
               const text = reusableDraft ? reusableDraft.text : `prompt-${seed}-${step}`;
+              if (reusableDraft) totalReuses++;
               const draft = {
                 ...makeDraft(text, reusableDraft),
                 destination: dest,
@@ -304,15 +306,20 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                   rpc.reject(new Error("timeout after create"));
                 }
               }
-            } else if (roll < 80) {
+            } else if (roll < 82) {
               const failed = Object.values(pendingThreads.pendingCreations()).filter(
                 (entry) => entry?.phase === "failed" && entry.onRetry,
               );
               if (failed.length > 0) {
                 const entry = rng.pick(failed);
-                if (entry?.onRetry) {
-                  trace.push(`retry(${entry.threadId})`);
-                  entry.onRetry();
+                if (entry) {
+                  if (rng.bool(0.45)) {
+                    trace.push(`clearFailed(${entry.threadId})`);
+                    pendingThreads.clearPending(entry.threadId);
+                  } else if (entry.onRetry) {
+                    trace.push(`retry(${entry.threadId})`);
+                    entry.onRetry();
+                  }
                 }
               }
             } else if (roll < 90) {
@@ -410,5 +417,6 @@ describe("submitNewThreadDraft stateful fuzz", () => {
     }
 
     expect(totalSubmissions).toBeGreaterThan(0);
+    expect(totalReuses).toBeGreaterThan(0);
   });
 });

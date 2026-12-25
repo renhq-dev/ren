@@ -432,4 +432,24 @@ describe("send now", () => {
     optimistic.ackQueue("t1", "m-late");
     expect(optimistic.queueFor("t1")).toEqual([]);
   });
+
+  it("keeps a landed send-now item masked when a late promote receipt fails or returns not_found until the queue snapshot drops it", () => {
+    const { optimistic, push, promote, rows } = setup();
+    push(queueItem("m1"));
+    const handoff = promote(queueItem("m1"));
+    optimistic.confirmPromotedItems("t1", [userEcho("m1")]);
+    expect(handoff.refuse("not_found")).toEqual({ accepted: false, rolledBack: false });
+    expect(rows()).toEqual([]);
+    expect(optimistic.sendingNowMaskFor("t1").has("m1")).toBe(true);
+    push();
+    expect(optimistic.sendingNowMaskFor("t1").has("m1")).toBe(false);
+
+    push(queueItem("m2"));
+    const handoff2 = promote(queueItem("m2"));
+    optimistic.confirmPromotedItems("t1", [userEcho("m2")]);
+    expect(handoff2.fail("offline")).toEqual({ accepted: false, rolledBack: false });
+    expect(rows()).toEqual([]);
+    push();
+    expect(optimistic.sendingNowMaskFor("t1").has("m2")).toBe(false);
+  });
 });
