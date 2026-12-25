@@ -1014,8 +1014,7 @@ function FlipList() {
     const before = captureRects(list);
     setOrder(next);
     flip = playFlip(list, before);
-    if (!focusKey || !activeEl || (document.activeElement === activeEl && !isDisabled(activeEl)))
-      return;
+    if (!focusKey || (document.activeElement === activeEl && !isDisabled(activeEl))) return;
     const [id] = focusKey.split(":");
     const target =
       list.querySelector<HTMLButtonElement>(

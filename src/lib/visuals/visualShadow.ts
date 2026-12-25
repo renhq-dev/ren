@@ -808,7 +808,7 @@ export function mountVisualShadow(host: HTMLElement, visual: SanitizedVisual): (
     (win as { MutationObserver?: typeof MutationObserver } | null)?.MutationObserver ??
     (typeof MutationObserver !== "undefined" ? MutationObserver : undefined);
   let surfaceMo: MutationObserver | null = null;
-  if (visual.themeEnd !== undefined && MO && doc.documentElement) {
+  if (visual.themeEnd !== undefined && MO) {
     surfaceMo = new MO(syncSurface);
     surfaceMo.observe(doc.documentElement, {
       attributes: true,

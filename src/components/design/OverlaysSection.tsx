@@ -652,7 +652,7 @@ function MentionDemo() {
     setIndex(nextIndex);
     setSelectionSource("keyboard");
     setOpen(true);
-    const active = MENTION_CANDIDATES[nextIndex];
+    const active = nextIndex >= 0 ? MENTION_CANDIDATES.at(nextIndex) : undefined;
     if (active) {
       announcePolite(`${MENTION_CANDIDATES.length} thread suggestions. ${active.title}`);
     }
@@ -687,7 +687,7 @@ function MentionDemo() {
       const next = (index() + delta + MENTION_CANDIDATES.length) % MENTION_CANDIDATES.length;
       setIndex(next);
       setSelectionSource("keyboard");
-      const active = MENTION_CANDIDATES[next];
+      const active = next >= 0 ? MENTION_CANDIDATES.at(next) : undefined;
       if (active) announcePolite(active.title);
       return;
     }
@@ -695,7 +695,8 @@ function MentionDemo() {
       e.preventDefault();
       if (e.repeat) return;
       ignoreHeldKey("Enter");
-      const active = MENTION_CANDIDATES[index()];
+      const cur = index();
+      const active = cur >= 0 ? MENTION_CANDIDATES.at(cur) : undefined;
       if (active) selectCandidate(active);
     }
   };
