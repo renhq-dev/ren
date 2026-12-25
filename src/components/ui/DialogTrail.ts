@@ -213,9 +213,7 @@ export function createDialogTrail() {
 
   const push = (step: TrailStep, rank: number) => {
     order.set(step, rank);
-    setSteps((prev) =>
-      [...prev, step].slice().sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0)),
-    );
+    setSteps((prev) => [...prev, step].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0)));
     return () => setSteps((prev) => prev.filter((entry) => entry !== step));
   };
 

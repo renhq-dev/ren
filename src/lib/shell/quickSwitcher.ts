@@ -563,7 +563,6 @@ function suggestItems(
             item.threadId !== currentThreadId &&
             (item.parentTitle !== null || item.threadId === currentRootId),
         )
-        .slice()
         .sort((a, b) => attentionTier(a) - attentionTier(b) || compareRecent(a, b))
     : [];
   const inTreeHarness = currentRootId
@@ -572,7 +571,6 @@ function suggestItems(
           (item): item is QuickSwitcherHarnessSubagentItem =>
             item.kind === "harnessSubagent" && item.rootThreadId === currentRootId,
         )
-        .slice()
         .sort(
           (a, b) =>
             Number(a.status !== "running") - Number(b.status !== "running") ||
@@ -584,12 +582,10 @@ function suggestItems(
   const threads = threadItems
     .filter((item) => item.parentTitle === null && item.threadId !== currentThreadId)
     .filter((item) => !inTreeThreads.some((entry) => entry.threadId === item.threadId))
-    .slice()
     .sort((a, b) => attentionTier(a) - attentionTier(b) || compareRecent(a, b))
     .slice(0, MAX_RECENT_THREADS);
   const terminals = items
     .filter((item) => item.kind === "terminal")
-    .slice()
     .sort(compareTerminals)
     .slice(0, MAX_SUGGESTED_TERMINALS);
   const groups: QuickSwitcherGroup[] = [
@@ -816,7 +812,6 @@ export function searchQuickSwitcher(
       const score = scoreItem(item, tokens);
       return score === null ? [] : [{ item, score }];
     })
-    .slice()
     .sort((a, b) => a.score - b.score || compareTied(a.item, b.item))
     .slice(0, MAX_RESULTS)
     .map(({ item }) => item);

@@ -107,7 +107,6 @@ export function profileDraft(profile: Profile): EditorDraft {
 export function optionsKey(options: Record<string, unknown> | null): string {
   const entries = Object.entries(options ?? {})
     .filter(([, v]) => v !== undefined && v !== null)
-    .slice()
     .sort(([a], [b]) => a.localeCompare(b));
   return JSON.stringify(entries);
 }

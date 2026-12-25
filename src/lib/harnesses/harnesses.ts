@@ -160,10 +160,7 @@ function createCatalogCache(persistence?: CatalogPersistence) {
       });
       for (const entry of resolved) known.set(entry.provider, entry);
 
-      const nonEmpty = resolved
-        .filter((entry) => entry.models.length > 0)
-        .slice()
-        .sort(compareHarnesses);
+      const nonEmpty = resolved.filter((entry) => entry.models.length > 0).sort(compareHarnesses);
 
       const loading = available
         .filter((entry) => entry.status === "loading")

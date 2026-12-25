@@ -726,7 +726,7 @@ function findCornerShapeClipShadowViolations(
       if (isViolating(merged)) violations.push(`${file} ${group.join("+")}`);
     }
   }
-  return violations.slice().sort((a, b) => a.localeCompare(b));
+  return violations.sort((a, b) => a.localeCompare(b));
 }
 
 function findCornerShapeBlurShadowViolations(rules: readonly Rule[]): string[] {
@@ -775,7 +775,7 @@ function findCornerShapeBlurShadowViolations(rules: readonly Rule[]): string[] {
       if (state.hasBlur && state.hasShadow && !isPill) violations.push(`${file} ${target}`);
     }
   }
-  return violations.slice().sort((a, b) => a.localeCompare(b));
+  return violations.sort((a, b) => a.localeCompare(b));
 }
 
 function hasEaseInCurve(value: string): boolean {

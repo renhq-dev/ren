@@ -166,7 +166,6 @@ export function buildTerminalLocations(input: {
   );
   const worktrees = active
     .filter((w) => w.workspaceKind === "worktree")
-    .slice()
     .sort((a, b) => (b.activityAt ?? "").localeCompare(a.activityAt ?? ""))
     .map((w): TerminalLocation => {
       const dir = normalizeFsPath(w.workspaceDirectory);

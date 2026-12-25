@@ -86,14 +86,12 @@ export function parseAlternateAccounts(
       enabled: entry.enabled !== false,
     });
   }
-  return accounts
-    .slice()
-    .sort(
-      (a, b) =>
-        a.parentHarnessId.localeCompare(b.parentHarnessId) ||
-        a.label.localeCompare(b.label, undefined, { sensitivity: "base" }) ||
-        a.id.localeCompare(b.id),
-    );
+  return accounts.sort(
+    (a, b) =>
+      a.parentHarnessId.localeCompare(b.parentHarnessId) ||
+      a.label.localeCompare(b.label, undefined, { sensitivity: "base" }) ||
+      a.id.localeCompare(b.id),
+  );
 }
 
 export function parseDisabledBaseHarnesses(
@@ -462,12 +460,11 @@ export function groupCatalogByParent(
     .map(([parentHarnessId, groupAccounts]) => ({
       parentHarnessId,
       label: standaloneLabels.get(parentHarnessId) ?? formatHarnessLabel(parentHarnessId),
-      accounts: groupAccounts.slice().sort((a, b) => {
+      accounts: groupAccounts.toSorted((a, b) => {
         if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1;
         return a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
       }),
     }))
-    .slice()
     .sort((a, b) =>
       compareHarnesses(
         { provider: a.parentHarnessId, label: a.label },

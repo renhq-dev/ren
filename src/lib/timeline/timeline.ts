@@ -623,7 +623,7 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
     startCursor = nextCursor;
   }
 
-  const items = chunks.length === 1 ? (chunks[0] ?? []) : chunks.slice().reverse().flat();
+  const items = chunks.length === 1 ? (chunks[0] ?? []) : chunks.reverse().flat();
   const gapReset =
     bridgeToSeq !== null &&
     Number.isFinite(minEntrySeq) &&

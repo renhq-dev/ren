@@ -271,7 +271,7 @@ function FileTreeSpecimen() {
 
   const orderedFiles = createMemo(() => {
     if (order() === "smart") return SPECIMEN_TREE_FILES;
-    return [...SPECIMEN_TREE_FILES].sort((a, b) => a.path.localeCompare(b.path));
+    return SPECIMEN_TREE_FILES.toSorted((a, b) => a.path.localeCompare(b.path));
   });
 
   const detail = createMemo(

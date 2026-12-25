@@ -39,7 +39,7 @@ function peelBufferedOlder(
     if (stepMin !== null && stepMin < minSeq) minSeq = stepMin;
     if (untilSeq === undefined || (Number.isFinite(minSeq) && minSeq <= untilSeq)) break;
   }
-  const chunk = parts.length === 1 ? (parts[0] ?? []) : parts.slice().reverse().flat();
+  const chunk = parts.length === 1 ? (parts[0] ?? []) : parts.reverse().flat();
   return {
     remaining,
     chunk,

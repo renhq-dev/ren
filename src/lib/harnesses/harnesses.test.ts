@@ -155,10 +155,7 @@ describe("harnesses contract", () => {
     let openB = true;
     const subB = h.hostHarnessCatalog(multi).load(multi, () => openB);
     openB = false;
-    replies
-      .slice()
-      .reverse()
-      .forEach((r) => r());
+    replies.toReversed().forEach((r) => r());
     expect(await subB).toBeNull();
     expect((await subA)?.entries.flatMap((e) => e.models.map((m) => m.id))).toEqual(["m2"]);
   });

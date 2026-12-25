@@ -158,7 +158,6 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
     const activeIndex = locations.findIndex(({ seq }) => seq === activeSeq);
     const nearestFirst = locations
       .map((location, index) => ({ location, distance: Math.abs(index - activeIndex) }))
-      .slice()
       .sort((a, b) => a.distance - b.distance);
     let total = 0;
     for (const { location } of nearestFirst) {

@@ -221,7 +221,7 @@ describe("createPresenceTracker", () => {
   it("removes every listener on dispose", () => {
     const t = setupTracker();
     t.tracker.dispose();
-    expect(t.removed.slice().sort()).toEqual(
+    expect(t.removed.toSorted()).toEqual(
       ["blur", "focus", "keydown", "pointerdown", "touchstart", "wheel"].sort(),
     );
     t.fire(t.win, "keydown");

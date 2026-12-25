@@ -190,13 +190,7 @@ describe("gestures", () => {
     const route: PhasedTarget[] = [];
     for (let c = target; c; c = c.parentElement) route.push(c);
     route.push(win);
-    for (const phase of [
-      route
-        .map((el) => el.captured)
-        .slice()
-        .reverse(),
-      route,
-    ])
+    for (const phase of [route.map((el) => el.captured).reverse(), route])
       for (const el of phase) if (!stopped) el.dispatchEvent(ev);
     return ev;
   };

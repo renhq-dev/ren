@@ -70,7 +70,7 @@ function alignLines(before: readonly string[], after: readonly string[]): Change
       );
     }
   }
-  return groupChanges(lines.slice().reverse());
+  return groupChanges(lines.reverse());
 }
 
 function groupChanges(lines: readonly ChangedLine[]): ChangedLine[] {

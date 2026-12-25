@@ -110,9 +110,9 @@ export function selectHarnessSubagents(
 
 export function sortHarnessSubagents(subs: readonly HarnessSubagentInfo[]): HarnessSubagentInfo[] {
   const isSettled = (sub: HarnessSubagentInfo) => Number(sub.status !== "running");
-  return [...subs]
-    .slice()
-    .sort((a, b) => isSettled(a) - isSettled(b) || b.createdAt.localeCompare(a.createdAt));
+  return subs.toSorted(
+    (a, b) => isSettled(a) - isSettled(b) || b.createdAt.localeCompare(a.createdAt),
+  );
 }
 
 function detailText(item: TimelineItem, key: string): string {

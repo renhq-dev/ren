@@ -39,10 +39,7 @@ export function findAdjacentThreadId(
   const ahead =
     direction === "next"
       ? nodes.slice(index + 1)
-      : nodes
-          .slice(0, index === -1 ? nodes.length : index)
-          .slice()
-          .reverse();
+      : nodes.slice(0, index === -1 ? nodes.length : index).reverse();
   return ahead.find((n) => visible.has(n))?.thread.id ?? null;
 }
 

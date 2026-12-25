@@ -82,7 +82,6 @@ const findRawErrors = (code: string, file = "planted.ts") =>
       index,
     })),
   ]
-    .slice()
     .sort((a, b) => a.index - b.index)
     .map(({ match, index }) => ({ match, line: lineAt(code, index) }));
 

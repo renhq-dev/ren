@@ -146,7 +146,6 @@ describe("sidebar state, grouping, and sorting", () => {
     expect(
       must(sections.pinned[0])
         .children.map((c) => c.thread.id)
-        .slice()
         .sort(),
     ).toEqual(["rev", "wrk"]);
     expect(getSidebarAncestorIds(indexSidebarNodes(sections), "grand")).toEqual(["rev", "ren"]);

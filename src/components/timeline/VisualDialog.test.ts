@@ -116,7 +116,6 @@ describe("VisualDialog modal contract", () => {
     const iframeFiles = Object.entries(appTsx)
       .filter(([, source]) => source.includes("<iframe"))
       .map(([file]) => file)
-      .slice()
       .sort();
     expect(iframeFiles).toEqual(["src/components/timeline/VisualDialog.tsx"]);
     const dialogSource = appTsx["src/components/timeline/VisualDialog.tsx"];

@@ -103,9 +103,9 @@ export function prWatchRows(watches: readonly WatchView[]): PrWatchRow[] {
       });
     }
   }
-  return rows
-    .slice()
-    .sort((a, b) => a.rank - b.rank || a.number - b.number || a.repo.localeCompare(b.repo));
+  return rows.sort(
+    (a, b) => a.rank - b.rank || a.number - b.number || a.repo.localeCompare(b.repo),
+  );
 }
 
 const PR_WATCH_WORK_PREFIX = "daemon:change-request-watch:";

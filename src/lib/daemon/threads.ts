@@ -127,7 +127,7 @@ export function statusRank(kind: ThreadStatusKind): number {
 }
 
 export function sortThreads(threads: readonly RenAgent[]): RenAgent[] {
-  return [...threads].sort((a, b) => {
+  return threads.toSorted((a, b) => {
     const rankDiff = statusRank(getThreadStatusKind(a)) - statusRank(getThreadStatusKind(b));
     if (rankDiff !== 0) return rankDiff;
     const aTime = a.updatedAt;

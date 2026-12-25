@@ -15,7 +15,6 @@ function listSrcTsx(): string[] {
     .map((entry) => entry.replace(/\\/g, "/"))
     .filter((entry) => entry.endsWith(".tsx") && !entry.endsWith(".test.tsx"))
     .map((entry) => `src/${entry}`)
-    .slice()
     .sort();
 }
 
@@ -1447,8 +1446,8 @@ function hasEmptyStringFallback(node: AstNode): boolean {
     walk(node.body, (child) => {
       if (child.type === "ReturnStatement") returns.push(child);
     });
-    const lastReturn = [...statements]
-      .reverse()
+    const lastReturn = statements
+      .toReversed()
       .find((stmt): stmt is AstNode => isNode(stmt) && stmt.type === "ReturnStatement");
     if (!lastReturn || !isNode(lastReturn.argument)) return false;
     const hasBareUndefinedReturn = returns.some((stmt) => {

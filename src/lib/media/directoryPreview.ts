@@ -15,12 +15,9 @@ export const isImageEntry = (entry: DirectoryEntry) =>
   !isDirectory(entry) && isImageFilePath(entry.name);
 
 export function sortDirectoryEntries(entries: readonly DirectoryEntry[]): DirectoryEntry[] {
-  return entries
-    .slice()
-    .sort(
-      (a, b) =>
-        Number(isDirectory(b)) - Number(isDirectory(a)) || NAME_ORDER.compare(a.name, b.name),
-    );
+  return entries.toSorted(
+    (a, b) => Number(isDirectory(b)) - Number(isDirectory(a)) || NAME_ORDER.compare(a.name, b.name),
+  );
 }
 
 const directoryPrefix = (directory: string) => `${directory.replace(/\/+$/, "")}/`;

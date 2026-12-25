@@ -123,7 +123,7 @@ describe("fileAttachments", () => {
     must(calls[2]).resolve({ requestId: "r", file: null, error: "Disk full" });
     await d2;
     expect(hasPendingUploads(read("a"))).toBe(false);
-    expect(read("a").error?.split("; ").slice().sort()).toEqual([
+    expect(read("a").error?.split("; ").sort()).toEqual([
       "Couldn't upload x.log: boom",
       "Couldn't upload y.log: Disk full",
       "big.zip exceeds the 25 MB limit",

@@ -48,7 +48,6 @@ export function orderSelectOptions<O extends SelectOption>(
   const rank = new Map(groups.map((group, index) => [group.id, index]));
   return options
     .map((option, index) => ({ option, index }))
-    .slice()
     .sort(
       (a, b) =>
         (rank.get(a.option.group ?? "") ?? -1) - (rank.get(b.option.group ?? "") ?? -1) ||

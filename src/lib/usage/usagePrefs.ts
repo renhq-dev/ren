@@ -540,9 +540,7 @@ export function orderUsageReports(
   const sorted = sortUsageReports(reports);
   if (!order || order.length === 0) return sorted;
   const rank = new Map(order.map((id, index) => [id, index]));
-  return sorted
-    .slice()
-    .sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length));
+  return sorted.sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length));
 }
 
 export function defaultUsagePins(

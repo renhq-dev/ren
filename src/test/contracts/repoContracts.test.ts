@@ -331,7 +331,6 @@ function listDirTs(dir: string, prefix: string): string[] {
     .map((entry) => entry.replace(/\\/g, "/"))
     .filter((entry) => /\.tsx?$/.test(entry))
     .map((entry) => `${prefix}/${entry}`)
-    .slice()
     .sort();
 }
 
@@ -476,7 +475,7 @@ function findStronglyConnectedComponents(
     stack.push(node);
     onStack.add(node);
 
-    for (const target of [...(graph[node] ?? [])].sort()) {
+    for (const target of (graph[node] ?? []).toSorted()) {
       if (!indices.has(target)) {
         visit(target);
         lowlink.set(node, Math.min(lowlink.get(node)!, lowlink.get(target)!));

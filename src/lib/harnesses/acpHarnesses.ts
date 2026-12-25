@@ -31,7 +31,6 @@ export function parseAcpHarnessIds(
   return Object.keys(harnessConfigs)
     .filter((id) => id.trim() && extendsAcp(readEntry(harnessConfigs, id)))
     .map(cleanId)
-    .slice()
     .sort();
 }
 
@@ -100,14 +99,13 @@ export function filterHarnesses<T extends SearchableHarness>(
   query: string,
 ): readonly T[] {
   const terms = normalize(query).split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return [...entries].sort(byTitle);
+  if (terms.length === 0) return entries.toSorted(byTitle);
   const first = terms[0];
   return entries
     .filter((entry) => {
       const haystack = normalize(`${entry.title} ${entry.id} ${entry.description}`);
       return terms.every((term) => haystack.includes(term));
     })
-    .slice()
     .sort((a, b) => rankMatch(a, first ?? "") - rankMatch(b, first ?? "") || byTitle(a, b));
 }
 
@@ -188,7 +186,7 @@ export function buildAddHarnessRows(
     }),
   ];
   const matches = filterHarnesses(rows, query);
-  return query.trim() ? matches : [...matches].sort((a, b) => majorRank(a) - majorRank(b));
+  return query.trim() ? matches : matches.toSorted((a, b) => majorRank(a) - majorRank(b));
 }
 
 export function describeAcpRemoval(label: string): string {

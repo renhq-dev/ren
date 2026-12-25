@@ -302,7 +302,6 @@ function listSrcFiles(ext: RegExp): string[] {
     .map((f) => f.replace(/\\/g, "/"))
     .filter((f) => ext.test(f))
     .map((f) => `src/${f}`)
-    .slice()
     .sort((a, b) => a.localeCompare(b));
 }
 

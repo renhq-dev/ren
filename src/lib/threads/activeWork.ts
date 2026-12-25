@@ -385,7 +385,7 @@ export function selectSameWorktreeThreads(
       siblings.push(node);
     }
   }
-  return siblings.slice().sort((a, b) => {
+  return siblings.sort((a, b) => {
     const rankDiff = statusRank(a.effectiveStatus) - statusRank(b.effectiveStatus);
     if (rankDiff !== 0) return rankDiff;
     return b.latestActivityAt.localeCompare(a.latestActivityAt);

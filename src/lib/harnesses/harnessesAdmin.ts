@@ -66,7 +66,6 @@ export function normalizeHarnesses(
         ...(entry.iconSvg ? { iconSvg: entry.iconSvg } : {}),
       };
     })
-    .slice()
     .sort(compareHarnesses);
 }
 

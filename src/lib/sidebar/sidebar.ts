@@ -351,9 +351,7 @@ export interface LockedFocusTier {
 }
 
 export function sortSubagents(subagents: readonly SidebarNode[]): SidebarNode[] {
-  return [...subagents]
-    .slice()
-    .sort((a, b) => b.thread.createdAt.localeCompare(a.thread.createdAt));
+  return subagents.toSorted((a, b) => b.thread.createdAt.localeCompare(a.thread.createdAt));
 }
 
 function rollUpStatus(own: ThreadStatusKind, subagents: readonly SidebarNode[]): ThreadStatusKind {
@@ -423,7 +421,7 @@ function sortRoots(
   leadThreadId: string | null,
 ): SidebarSections {
   const sorted = (nodes: readonly SidebarNode[]) =>
-    [...nodes].sort((a, b) => compareNodes(a, b, mode, lock));
+    nodes.toSorted((a, b) => compareNodes(a, b, mode, lock));
   const led = (nodes: SidebarNode[]) => {
     const lead = leadThreadId ? nodes.findIndex((n) => n.thread.id === leadThreadId) : -1;
     if (lead > 0) nodes.unshift(...nodes.splice(lead, 1));

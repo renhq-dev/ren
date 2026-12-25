@@ -56,10 +56,7 @@ function formatCombo(keys: readonly string[], mac: boolean): string[] {
     return index === -1 ? order.length : index;
   };
   const caps = mac ? MAC_CAPS : OTHER_CAPS;
-  return [...keys]
-    .slice()
-    .sort((a, b) => rank(a) - rank(b))
-    .map((key) => caps[key] ?? key);
+  return keys.toSorted((a, b) => rank(a) - rank(b)).map((key) => caps[key] ?? key);
 }
 
 export function formatShortcut(

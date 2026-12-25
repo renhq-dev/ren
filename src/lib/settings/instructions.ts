@@ -80,7 +80,6 @@ export function harnessRows(file: InstructionsFile, catalog: readonly HarnessCat
       text: entry.text,
       harnesses: [],
     }))
-    .slice()
     .sort((a, b) => a.label.localeCompare(b.label));
   return { active, missing };
 }
@@ -152,14 +151,8 @@ export function addableModels(
   }
   const all = [...rows.values()];
   return [
-    ...all
-      .filter((row) => row.scope === "family")
-      .slice()
-      .sort((a, b) => a.label.localeCompare(b.label)),
-    ...all
-      .filter((row) => row.scope === "model")
-      .slice()
-      .sort((a, b) => a.label.localeCompare(b.label)),
+    ...all.filter((row) => row.scope === "family").sort((a, b) => a.label.localeCompare(b.label)),
+    ...all.filter((row) => row.scope === "model").sort((a, b) => a.label.localeCompare(b.label)),
   ];
 }
 

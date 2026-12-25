@@ -178,13 +178,10 @@ export function buildNewThreadCatalog(
   const dormantProjects: CatalogProject[] = [];
 
   for (const proj of projectMap.values()) {
-    const projectLocations = (locationsByProject.get(proj.projectId) ?? [])
-      .slice()
-      .slice()
-      .sort((a, b) => {
-        if (a.latestAt !== b.latestAt) return b.latestAt.localeCompare(a.latestAt);
-        return a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
-      });
+    const projectLocations = (locationsByProject.get(proj.projectId) ?? []).toSorted((a, b) => {
+      if (a.latestAt !== b.latestAt) return b.latestAt.localeCompare(a.latestAt);
+      return a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
+    });
 
     if (projectLocations.length > 0 && !isAliasOrNestedProject(proj)) {
       activeGroups.push({

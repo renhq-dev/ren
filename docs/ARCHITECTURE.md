@@ -19,6 +19,7 @@ Contracts, boundaries, and decisions code can't explain. Registries: [FEATURE_MA
 - **Floor:** Chrome/Edge 121+, Firefox 128+, Safari & iOS/iPadOS WKWebView 17+ (`macOS 14.0+`, `iOS 17.0+`); `vite.config.ts` sets `build.target` + `build.cssTarget` to match.
 - **Policy:** required interactions, accessibility, data integrity must work at floor. Use newer features progressively only if unsupported browsers stay functional; prefer small native fallbacks over heavy polyfills; keep [UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) until **Removable when** holds.
 - **External guidance:** `GoogleChrome/modern-web-guidance` is on-demand reference only — never an always-on skill or blocking CI gate.
+- **Arrays:** `.toSorted(cmp)`/`.toReversed()` on existing arrays; `.sort()`/`.reverse()` on fresh or `[...iter]` arrays.
 
 ## Security Boundaries
 

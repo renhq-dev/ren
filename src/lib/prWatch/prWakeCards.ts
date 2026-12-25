@@ -202,9 +202,8 @@ function bodyOf(
   events: readonly WakeEvent[],
   summarize: (shown: WakeEvent | null) => string,
 ): PrWakeBody | null {
-  const review = [...events]
-    .slice()
-    .sort((a, b) => significance(a) - significance(b))
+  const review = events
+    .toSorted((a, b) => significance(a) - significance(b))
     .find((event) => event.kind === "review_or_comment");
   const links: PrWakeLink[] = [];
   const seen = new Set<string>();
@@ -257,7 +256,7 @@ function cardFor(
   events: readonly WakeEvent[],
   lookup: PrStatusLookup | undefined,
 ): (PrWakeCard & { rank: number }) | null {
-  const top = [...events].sort((a, b) => significance(a) - significance(b))[0];
+  const top = events.toSorted((a, b) => significance(a) - significance(b))[0];
   if (!top) return null;
   const status = lookup?.(top.repo, top.number) ?? null;
   const { verb, danger } = verbOf(top);
@@ -310,7 +309,6 @@ export function prWakeCards(
   return [...byPr.values()]
     .map((events) => cardFor(events, lookup))
     .filter((card) => card !== null)
-    .slice()
     .sort((a, b) => a.rank - b.rank || a.number - b.number || a.repo.localeCompare(b.repo))
     .map(({ rank: _rank, ...card }) => card);
 }

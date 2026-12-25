@@ -47,7 +47,6 @@ export function toProjectRows(projects: readonly RenProject[]): ProjectRow[] {
       isGit: project.projectKind === "git",
       defaultBaseBranch: project.projectDefaultBaseBranch ?? "",
     }))
-    .slice()
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
 

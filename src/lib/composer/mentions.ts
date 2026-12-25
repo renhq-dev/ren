@@ -706,10 +706,7 @@ export function serializeMentionsForWire(
   bindings: readonly DraftMentionBinding[],
 ): string {
   if (bindings.length === 0) return text;
-  const valid = [...bindings]
-    .filter((b) => isBindingIntact(text, b))
-    .slice()
-    .sort((a, b) => b.start - a.start);
+  const valid = bindings.filter((b) => isBindingIntact(text, b)).sort((a, b) => b.start - a.start);
 
   let out = text;
   let lastStart = out.length + 1;

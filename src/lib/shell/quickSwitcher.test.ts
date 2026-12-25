@@ -385,7 +385,7 @@ describe("quickSwitcher", () => {
       ],
     });
     expect(
-      searchQuickSwitcher(ties.slice().reverse(), "fix").flatMap((g) => g.items.map((i) => i.key)),
+      searchQuickSwitcher(ties.toReversed(), "fix").flatMap((g) => g.items.map((i) => i.key)),
     ).toEqual(["thread:x", "thread:y", "thread:z"]);
 
     const many = build({ agents: Array.from({ length: 12 }, (_, i) => makeThread(`t${i}`)) });

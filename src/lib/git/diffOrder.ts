@@ -125,7 +125,7 @@ export function orderDiffFiles<T extends DiffOrderFile>(
     return { files: [], groups: [], grouped: false };
   }
 
-  const alphabetical = [...files].sort((a, b) => compareDiffPaths(a.path, b.path));
+  const alphabetical = files.toSorted((a, b) => compareDiffPaths(a.path, b.path));
   if (options.mode === "path") {
     return { files: alphabetical, groups: [], grouped: false };
   }

@@ -185,7 +185,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const dispose of disposers.slice().reverse()) dispose();
+  for (const dispose of disposers.toReversed()) dispose();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });

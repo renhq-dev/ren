@@ -129,9 +129,7 @@ export function toSchedule(stored: StoredSchedule): Schedule | null {
   const path = formatHomePath(config.cwd);
   const runs = stored.runs
     .map(toScheduleRun)
-    .slice()
     .reverse()
-    .slice()
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   const isRunning = runs.some((run) => run.state === "running");
   return {
@@ -179,16 +177,13 @@ const STATUS_ORDER: Record<Schedule["status"], number> = { active: 0, paused: 1,
 
 export function sortSchedules(schedules: readonly Schedule[]): Schedule[] {
   const nextRun = (schedule: Schedule) => Date.parse(schedule.nextRunAt ?? "") || Infinity;
-  return schedules
-    .slice()
-    .slice()
-    .sort((a, b) => {
-      const byRank = STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
-      if (byRank !== 0) return byRank;
-      const [nextA, nextB] = [nextRun(a), nextRun(b)];
-      if (nextA !== nextB) return nextA - nextB;
-      return a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
-    });
+  return schedules.toSorted((a, b) => {
+    const byRank = STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
+    if (byRank !== 0) return byRank;
+    const [nextA, nextB] = [nextRun(a), nextRun(b)];
+    if (nextA !== nextB) return nextA - nextB;
+    return a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
+  });
 }
 
 function plural(count: number, unit: string): string {
