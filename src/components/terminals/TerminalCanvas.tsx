@@ -284,7 +284,10 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     term.write("", () => frames.replace(() => setRevealed(true)));
   };
 
-  bindObserver(() => status().kind === "exited" || status().kind === "error", reveal);
+  bindObserver(
+    () => (status().kind === "exited" || status().kind === "error" ? renderer()?.term : null),
+    reveal,
+  );
 
   createEffect(() => {
     const term = renderer()?.term;

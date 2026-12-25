@@ -1,4 +1,14 @@
-import { createMemo, createSignal, lazy, Match, onCleanup, Show, Switch, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+  untrack,
+} from "solid-js";
 import type { RenAgent } from "@ren/client";
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
@@ -8,7 +18,7 @@ import { preloadSoon } from "../../lib/idle";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { resolveModelBrand, resolveModelIconLabel } from "../../lib/harnesses/models";
 import { escapeStepsBack, type OverlayCloseReason } from "../../lib/interaction/overlay";
-import { bindDeferredFocus, bindObserver } from "../../lib/interaction/reactive";
+import { bindDeferredFocus } from "../../lib/interaction/reactive";
 import { isImeKeyEvent, isModKey } from "../../lib/interaction/keyGuards";
 import { harnessSubagentStatusSentence } from "../../lib/threads/activeWork";
 import {
@@ -122,10 +132,10 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     return id ? (props.threads.find((thread) => thread.id === id) ?? null) : null;
   });
   const missingId = createMemo(() => (listed() ? null : displayThreadId()));
-  bindObserver(
-    () => (peek.threadId() && !props.scope.offlineNotice() ? missingId() : null),
-    (id) => props.lookup.request(id),
-  );
+  createEffect(() => {
+    const id = peek.threadId() ? missingId() : null;
+    if (id && !props.scope.offlineNotice()) props.lookup.request(id);
+  });
   const target = createMemo(() => {
     const pending = restoring();
     if (pending && pending.id === displayThreadId()) return pending;

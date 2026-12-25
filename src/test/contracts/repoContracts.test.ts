@@ -215,6 +215,7 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/terminals/TerminalCanvas.tsx": 2,
   "src/components/thread/SubagentView.tsx": 1,
   "src/components/thread/ThreadActions.tsx": 1,
+  "src/components/thread/ThreadPeekDialog.tsx": 1,
   "src/components/thread/ThreadPeekView.tsx": 1,
   "src/components/timeline/CodeBlock.tsx": 1,
   "src/components/timeline/FilePreviewMarkdown.tsx": 2,
@@ -227,8 +228,8 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/topBar/TopChrome.tsx": 1,
 };
 
-const COMPONENT_CREATE_EFFECT_MAX_FILES = 43;
-const COMPONENT_CREATE_EFFECT_MAX_CALLS = 55;
+const COMPONENT_CREATE_EFFECT_MAX_FILES = 44;
+const COMPONENT_CREATE_EFFECT_MAX_CALLS = 56;
 
 function isFeatureComponentFile(file: string): boolean {
   return (

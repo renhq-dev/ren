@@ -9,7 +9,11 @@ import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { HarnessSubagentInfo, RenDaemonClient } from "../../lib/daemon/daemon";
 import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { createSkillCache } from "../../lib/composer/skills";
-import { createThreadPeek, resolvePeekTarget } from "../../lib/threads/threadPeek";
+import {
+  createThreadLookup,
+  createThreadPeek,
+  resolvePeekTarget,
+} from "../../lib/threads/threadPeek";
 import { ThreadPeekDialog, type ThreadPeekSummary } from "./ThreadPeekDialog";
 import dialogStyles from "./ThreadPeekDialog.module.css";
 import "./SubagentView";
@@ -814,5 +818,62 @@ describe("ThreadPeekDialog", () => {
     );
     expect(fallbackMeta.querySelector(`.${dialogStyles.metaModel}`)).toBeNull();
     expect(fallbackMeta.textContent).toContain("Explore");
+  });
+
+  it("re-requests an unlisted thread after lookup.reset(), including during an in-flight fetch", async () => {
+    const first = Promise.withResolvers<RenAgent | null>();
+    const second = Promise.withResolvers<RenAgent | null>();
+    const third = Promise.withResolvers<RenAgent | null>();
+    const queue = [first.promise, second.promise, third.promise];
+    const fetchThread = vi.fn(() => queue.shift() ?? Promise.resolve(null));
+    const lookup = createThreadLookup(fetchThread);
+    let peek!: ReturnType<typeof createThreadPeek>;
+    dispose = render(() => {
+      peek = createThreadPeek();
+      peek.peek(ID);
+      return (
+        <ThreadPeekDialog
+          peek={peek}
+          lookup={lookup}
+          scope={{
+            client: () => null,
+            epoch: () => 0,
+            catalog: () => [],
+            alternateAccounts: () => [],
+            hostLabel: () => null,
+            offlineNotice: () => null,
+          }}
+          connState="connected"
+          threads={[]}
+          skillCache={createSkillCache()}
+          isMobile={false}
+          summarize={() => ({ statusKind: "idle", context: null, modelLabel: null })}
+          canOpen={() => false}
+          onOpen={() => {}}
+          onClick={() => {}}
+          onTurnStatusChange={() => {}}
+          onRespond={() => Promise.resolve()}
+          onRestore={() => Promise.resolve()}
+        />
+      );
+    }, host);
+
+    expect(fetchThread).toHaveBeenCalledTimes(1);
+    lookup.reset();
+    expect(fetchThread).toHaveBeenCalledTimes(2);
+
+    first.resolve(archived);
+    await Promise.resolve();
+    second.resolve(archived);
+    await vi.waitFor(() =>
+      expect(document.querySelector("[data-peek-body]")?.textContent).toContain("Restore thread"),
+    );
+
+    lookup.reset();
+    expect(fetchThread).toHaveBeenCalledTimes(3);
+    third.resolve({ ...archived, title: "Refetched release" });
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe("Refetched release"),
+    );
   });
 });
