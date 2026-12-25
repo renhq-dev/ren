@@ -2238,7 +2238,7 @@ const INLINE_PROSE_RING_ALLOWLIST = new Set([
   "src/components/timeline/TimelineRow.module.css .threadMessagePrLink:focus-visible",
   "src/components/ui/InlineLink.module.css .link:focus-visible",
   "src/components/ui/Markdown.module.css .prose :global(.ren-file-link):focus-visible",
-  "src/components/ui/Markdown.module.css .prose a[href]:not(:has([data-md-image-host])):focus-visible, .prose :global(.ren-thread-link):focus-visible",
+  "src/components/ui/Markdown.module.css .prose a[href]:focus-visible, .prose :global(.ren-thread-link):focus-visible",
   "src/components/whatsNew/WhatsNewDialog.module.css .link:focus-visible",
 ]);
 

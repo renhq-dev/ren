@@ -195,14 +195,16 @@
 }
 
 .prose a[href] {
+  margin-inline: -2px;
+  padding-inline: 2px;
   color: var(--accent);
   text-decoration: none;
   transition: color var(--dur-press) var(--ease-out);
 }
 
-.prose a[href]:not(:has([data-md-image-host], > code)) {
-  margin-inline: -2px;
-  padding-inline: 2px;
+.prose a[href]:has(> code) {
+  margin-inline: 0;
+  padding-inline: 0;
 }
 
 @media (any-hover: hover) {
@@ -250,11 +252,15 @@
   transition-duration: var(--dur-press-in);
 }
 
-.prose a[href]:not(:has([data-md-image-host])):focus-visible,
+.prose a[href]:focus-visible,
 .prose :global(.ren-thread-link):focus-visible {
   outline: 1.5px solid var(--ring);
-  outline-offset: 2px;
+  outline-offset: 0;
   border-radius: var(--radius-2xs);
+}
+
+.prose a[href]:has(> code):focus-visible {
+  outline-offset: 1px;
 }
 
 .prose a:not([href]) {
@@ -401,7 +407,9 @@
   box-shadow: none;
 }
 
-.prose a:has([data-md-image-host]):focus-visible {
+.prose a[href]:has([data-md-image-host]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
   border-radius: var(--radius-lg);
 }
 
