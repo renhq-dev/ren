@@ -11,17 +11,133 @@ const FS_SCAN_CALL = /\b(?:readFileSync|readdirSync)\b/;
 const DIRECT_LOCAL_STORAGE = /\blocalStorage\b/;
 const REDUCED_MOTION_QUERY = /\(prefers-reduced-motion:\s*reduce\)/;
 const IS_RECORD_DEF = /\b(?:function\s+isRecord\b|(?:const|let|var)\s+isRecord\s*=)/;
+const ONLINE_LISTENER = /\baddEventListener\s*\(\s*(["'`])online\1\s*,|\bononline\s*=(?!=)/;
+const ONLINE_LISTENER_OWNER = "src/lib/platform/wake.ts";
 const NODE_EXT = /\.(?:ts|mjs|js|json)$/;
 
+const FOLDER_IMPORTS_EXCLUDED = new Set(["components/design"]);
+
 const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
-  "components/ui": [],
+  "components/composer": ["components/sidebar", "components/timeline"],
+  "components/firstRun": ["components/settings"],
   "components/git": ["components/timeline"],
   "components/rightSidebar": [],
+  "components/settings": [],
+  "components/setup": [],
+  "components/sidebar": ["components/settings", "components/thread", "components/topBar"],
   "components/terminals": [],
   "components/thread": ["components/composer", "components/timeline"],
+  "components/timeline": ["components/rightSidebar"],
   "components/topBar": ["components/rightSidebar", "components/terminals", "components/thread"],
+  "components/ui": [],
+  "components/whatsNew": [],
+  "lib/composer": [
+    "lib/daemon",
+    "lib/harnesses",
+    "lib/interaction",
+    "lib/locations",
+    "lib/media",
+    "lib/motion",
+    "lib/platform",
+    "lib/prWatch",
+    "lib/sidebar",
+    "lib/threads",
+    "lib/timeline",
+  ],
+  "lib/daemon": [
+    "lib/composer",
+    "lib/git",
+    "lib/harnesses",
+    "lib/interaction",
+    "lib/locations",
+    "lib/platform",
+    "lib/settings",
+    "lib/sidebar",
+    "lib/threads",
+    "lib/timeline",
+    "lib/usage",
+  ],
   "lib/git": ["lib/daemon", "lib/locations", "lib/platform", "lib/threads"],
+  "lib/harnesses": ["lib/daemon", "lib/platform", "lib/settings", "lib/timeline", "lib/usage"],
+  "lib/interaction": [
+    "lib/composer",
+    "lib/daemon",
+    "lib/locations",
+    "lib/media",
+    "lib/motion",
+    "lib/platform",
+    "lib/settings",
+    "lib/sidebar",
+    "lib/threads",
+    "lib/visuals",
+  ],
+  "lib/locations": ["lib/daemon", "lib/git", "lib/interaction", "lib/sidebar", "lib/threads"],
+  "lib/media": ["lib/daemon", "lib/interaction", "lib/motion", "lib/platform", "lib/timeline"],
+  "lib/motion": ["lib/interaction", "lib/platform"],
+  "lib/platform": ["lib/composer", "lib/daemon", "lib/locations", "lib/motion", "lib/shell"],
+  "lib/prWatch": ["lib/daemon", "lib/timeline"],
+  "lib/settings": [
+    "lib/composer",
+    "lib/daemon",
+    "lib/harnesses",
+    "lib/interaction",
+    "lib/locations",
+    "lib/platform",
+    "lib/sidebar",
+    "lib/threads",
+    "lib/timeline",
+    "lib/voice",
+  ],
   "lib/shell": ["lib/interaction", "lib/motion", "lib/platform"],
+  "lib/sidebar": [
+    "lib/composer",
+    "lib/daemon",
+    "lib/interaction",
+    "lib/locations",
+    "lib/motion",
+    "lib/platform",
+    "lib/terminals",
+    "lib/threads",
+    "lib/usage",
+  ],
+  "lib/terminals": [
+    "lib/composer",
+    "lib/daemon",
+    "lib/interaction",
+    "lib/locations",
+    "lib/motion",
+    "lib/threads",
+  ],
+  "lib/threads": [
+    "lib/composer",
+    "lib/daemon",
+    "lib/git",
+    "lib/harnesses",
+    "lib/interaction",
+    "lib/locations",
+    "lib/platform",
+    "lib/prWatch",
+    "lib/settings",
+    "lib/sidebar",
+    "lib/terminals",
+    "lib/timeline",
+  ],
+  "lib/timeline": [
+    "lib/composer",
+    "lib/daemon",
+    "lib/git",
+    "lib/harnesses",
+    "lib/interaction",
+    "lib/media",
+    "lib/motion",
+    "lib/prWatch",
+    "lib/threads",
+    "lib/usage",
+    "lib/visuals",
+  ],
+  "lib/usage": ["lib/daemon", "lib/harnesses", "lib/platform", "lib/sidebar", "lib/timeline"],
+  "lib/visuals": ["lib/daemon", "lib/timeline"],
+  "lib/voice": ["lib/composer", "lib/daemon", "lib/platform"],
 };
 
 const FS_SCAN_ALLOWLIST = new Set([
@@ -130,6 +246,34 @@ function resolveRelative(from: string, spec: string): string | null {
     if (existsSync(full) && statSync(full).isFile()) return candidate;
   }
   return base;
+}
+
+function listProductFolders(): string[] {
+  const folders: string[] = [];
+  for (const parent of ["components", "lib"] as const) {
+    for (const entry of readdirSync(path.join(SRC, parent), { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const area = `${parent}/${entry.name}`;
+      if (!FOLDER_IMPORTS_EXCLUDED.has(area)) folders.push(area);
+    }
+  }
+  return folders.sort();
+}
+
+function findMissingFolderBoundaries(
+  folders: readonly string[],
+  boundaries: Readonly<Record<string, readonly string[]>>,
+): string[] {
+  return folders.filter((area) => !Object.hasOwn(boundaries, area));
+}
+
+function findDirectOnlineListeners(files: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of files) {
+    if (file === ONLINE_LISTENER_OWNER) continue;
+    if (ONLINE_LISTENER.test(code)) offenders.push(file);
+  }
+  return offenders;
 }
 
 function areaOf(file: string): string {
@@ -254,7 +398,10 @@ describe("repoContracts", () => {
       const source = readFileSync(path.join(ROOT, file), "utf8");
       return RAW_QUERY.test(source);
     });
-    expect(offenders).toEqual([]);
+    expect(
+      offenders,
+      "Avoid ?raw source-pinning imports in tests; test behavior through public interfaces instead (see AGENTS.md)",
+    ).toEqual([]);
   });
 
   it("restricts readFileSync and readdirSync in src tests to the explicit allowlist", () => {
@@ -263,18 +410,46 @@ describe("repoContracts", () => {
       const source = readFileSync(path.join(ROOT, file), "utf8");
       return FS_SCAN_CALL.test(source);
     });
-    expect(offenders).toEqual([]);
+    expect(
+      offenders,
+      "Avoid filesystem source scans in unit tests; test behavior directly or add contract checks in src/test/contracts/ (or update FS_SCAN_ALLOWLIST in src/test/contracts/repoContracts.test.ts)",
+    ).toEqual([]);
   });
 
   it("keeps the allowlist pruned to existing files", () => {
     const existing = new Set(testFiles);
     const stale = [...FS_SCAN_ALLOWLIST].filter((file) => !existing.has(file));
-    expect(stale).toEqual([]);
+    expect(
+      stale,
+      "Remove deleted test files from FS_SCAN_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
+    ).toEqual([]);
   });
 
   it("does not re-enable css raw imports in vitest.config.ts", () => {
     const config = readFileSync(path.join(ROOT, "vitest.config.ts"), "utf8");
-    expect(RAW_QUERY.test(config)).toBe(false);
+    expect(
+      RAW_QUERY.test(config),
+      "Keep ?raw CSS imports disabled in vitest.config.ts; do not pin component stylesheets in tests",
+    ).toBe(false);
+  });
+
+  it("declares a FOLDER_IMPORTS entry for every non-design src/components/* and src/lib/* folder", () => {
+    const productFolders = listProductFolders();
+    const productFolderSet = new Set(productFolders);
+    const missing = findMissingFolderBoundaries(productFolders, FOLDER_IMPORTS);
+    expect(
+      missing,
+      "Declare every new src/components/* (except components/design) and src/lib/* folder in FOLDER_IMPORTS in src/test/contracts/repoContracts.test.ts with its allowed cross-folder imports",
+    ).toEqual([]);
+    const stale = Object.keys(FOLDER_IMPORTS).filter((area) => !productFolderSet.has(area));
+    expect(
+      stale,
+      "Remove deleted or excluded folders from FOLDER_IMPORTS in src/test/contracts/repoContracts.test.ts",
+    ).toEqual([]);
+    expect(
+      findMissingFolderBoundaries([...productFolders, "components/newArea"], FOLDER_IMPORTS),
+      "Folder boundary coverage check must report unlisted product folders",
+    ).toEqual(["components/newArea"]);
   });
 
   it("keeps folders with a listed boundary to the folders they may import, in tests and dynamic imports too", () => {
@@ -282,8 +457,8 @@ describe("repoContracts", () => {
     const offenders: string[] = [];
     for (const file of srcFiles) {
       const area = areaOf(file);
+      if (!Object.hasOwn(FOLDER_IMPORTS, area)) continue;
       const allowed = FOLDER_IMPORTS[area];
-      if (!allowed) continue;
       const { allImports } =
         specs.get(file) ??
         collectModuleSpecifiers(file, readFileSync(path.join(ROOT, file), "utf8"));
@@ -298,20 +473,38 @@ describe("repoContracts", () => {
         )
           continue;
         used.add(`${area} -> ${targetArea}`);
-        if (!allowed.includes(targetArea)) offenders.push(`${file} -> ${target}`);
+        if (!allowed.includes(targetArea)) {
+          const implicit =
+            area.startsWith("components/") && area !== "components/ui"
+              ? ["components/ui"]
+              : area.startsWith("lib/")
+                ? ["src/lib/*.ts"]
+                : [];
+          const effectiveAllowed = [...implicit, ...allowed];
+          const allowedLabel = effectiveAllowed.length > 0 ? effectiveAllowed.join(", ") : "none";
+          offenders.push(`${file} -> ${target} (allowed for ${area}: ${allowedLabel})`);
+        }
       }
     }
-    expect(offenders).toEqual([]);
+    expect(
+      offenders,
+      "Move cross-area dependency into an allowed folder or update FOLDER_IMPORTS in src/test/contracts/repoContracts.test.ts intentionally",
+    ).toEqual([]);
     const listed = Object.entries(FOLDER_IMPORTS).flatMap(([area, targets]) =>
       targets.map((target) => `${area} -> ${target}`),
     );
-    expect(listed.filter((edge) => !used.has(edge))).toEqual([]);
-    expect(Object.keys(FOLDER_IMPORTS).filter((area) => !existsSync(path.join(SRC, area)))).toEqual(
-      [],
-    );
+    expect(
+      listed.filter((edge) => !used.has(edge)),
+      "Remove unused edges from FOLDER_IMPORTS in src/test/contracts/repoContracts.test.ts to keep folder boundaries tight",
+    ).toEqual([]);
+    expect(
+      Object.keys(FOLDER_IMPORTS).filter((area) => !existsSync(path.join(SRC, area))),
+      "Remove deleted folders from FOLDER_IMPORTS in src/test/contracts/repoContracts.test.ts",
+    ).toEqual([]);
     expect(
       collectModuleSpecifiers("planted.ts", 'const load = () => import("../thread/ThreadActions");')
         .allImports,
+      "Module specifier collector in repoContracts.test.ts must detect relative dynamic imports",
     ).toEqual(["../thread/ThreadActions"]);
   });
 
@@ -326,11 +519,17 @@ describe("repoContracts", () => {
         if (!LIB_COMPONENT_RUNTIME_ALLOWLIST.has(file)) offenders.push(`${file} -> ${target}`);
       }
     }
-    expect(offenders).toEqual([]);
+    expect(
+      offenders,
+      "Keep src/lib independent of src/components at runtime; invert the dependency, use import type, or move UI code into src/components/",
+    ).toEqual([]);
     const stale = [...LIB_COMPONENT_RUNTIME_ALLOWLIST].filter(
       (file) => !runtimeComponentImporters.has(file),
     );
-    expect(stale).toEqual([]);
+    expect(
+      stale,
+      "Remove files that no longer runtime-import src/components from LIB_COMPONENT_RUNTIME_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
+    ).toEqual([]);
   });
 
   it("keeps top-level src/lib modules shared across at least two areas", () => {
@@ -350,11 +549,17 @@ describe("repoContracts", () => {
       .map(
         (file) => `${file} (areas: ${[...(areasByTarget.get(file) ?? [])].join(", ") || "none"})`,
       );
-    expect(singleArea).toEqual([]);
+    expect(
+      singleArea,
+      "Move single-area modules from top-level src/lib/*.ts into their owning src/lib/<subsystem>/ folder (see AGENTS.md)",
+    ).toEqual([]);
     const stale = [...TOP_LEVEL_LIB_ALLOWLIST].filter(
       (file) => (areasByTarget.get(file)?.size ?? 0) >= 2 || !areasByTarget.has(file),
     );
-    expect(stale).toEqual([]);
+    expect(
+      stale,
+      "Remove shared or deleted files from TOP_LEVEL_LIB_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
+    ).toEqual([]);
   });
 
   it("bans wildcard and new runtime re-export barrels in shipped src and server modules", () => {
@@ -362,25 +567,36 @@ describe("repoContracts", () => {
     const wildcards = shipped.flatMap((file) =>
       specs.get(file)!.wildcardReExports.map((spec) => `${file}: export * from ${spec}`),
     );
-    expect(wildcards).toEqual([]);
+    expect(
+      wildcards,
+      "Replace export * wildcard re-exports with direct imports from the owning module",
+    ).toEqual([]);
     const withRuntimeReExports = new Set(
       shipped.filter((file) => specs.get(file)!.runtimeReExports.length > 0),
     );
     const offenders = [...withRuntimeReExports]
       .filter((file) => !RUNTIME_REEXPORT_ALLOWLIST.has(file))
       .flatMap((file) => findRuntimeReExports(file, sources.get(file)!));
-    expect(offenders).toEqual([]);
+    expect(
+      offenders,
+      "Import directly from the owning module instead of adding runtime re-export barrels (export type is allowed)",
+    ).toEqual([]);
     const stale = [...RUNTIME_REEXPORT_ALLOWLIST].filter((file) => !withRuntimeReExports.has(file));
-    expect(stale).toEqual([]);
+    expect(
+      stale,
+      "Remove files without runtime re-exports from RUNTIME_REEXPORT_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
+    ).toEqual([]);
     expect(
       findRuntimeReExports(
         "planted.ts",
         'export { a } from "./a";\nexport * from "./b";\nexport type { T } from "./t";',
       ),
+      "Runtime re-export detector in repoContracts.test.ts must catch runtime and wildcard re-exports while ignoring export type",
     ).toHaveLength(2);
     expect(
       collectModuleSpecifiers("planted.ts", 'export * from "./b";\nexport type * from "./t";')
         .wildcardReExports,
+      "Wildcard re-export detector in repoContracts.test.ts must catch export * and export type *",
     ).toEqual(["./b", "./t"]);
   });
 
@@ -389,7 +605,10 @@ describe("repoContracts", () => {
       shippedServer,
       (file) => sources.get(file) ?? readFileSync(path.join(ROOT, file), "utf8"),
     );
-    expect(offenders).toEqual([]);
+    expect(
+      offenders,
+      "Add an explicit existing .ts/.mjs/.js/.json file extension on relative runtime imports reachable from server/ for Node ESM compatibility",
+    ).toEqual([]);
     const planted: Record<string, string> = {
       "server/entry.ts": 'import { x } from "../src/lib/shared.ts";\nexport const y = x;\n',
       "src/lib/shared.ts":
@@ -402,6 +621,7 @@ describe("repoContracts", () => {
         (file) => planted[file] ?? "",
         (file) => Object.hasOwn(planted, file),
       ),
+      "Server extension check in repoContracts.test.ts must catch missing and nonexistent Node relative import paths",
     ).toEqual([
       'src/lib/shared.ts: Node requires an explicit file extension on "./records"',
       'src/lib/shared.ts: literal Node import "./records.js" does not exist at src/lib/records.js',
@@ -414,20 +634,55 @@ describe("repoContracts", () => {
         file !== "src/lib/platform/browserStorage.ts" &&
         DIRECT_LOCAL_STORAGE.test(sources.get(file)!),
     );
-    expect(offenders).toEqual([]);
+    expect(
+      offenders,
+      "Use src/lib/platform/browserStorage.ts instead of direct localStorage access",
+    ).toEqual([]);
   });
 
   it("centralizes prefers-reduced-motion checks in src/lib/motion", () => {
     const matched = shippedSrc.filter((file) => REDUCED_MOTION_QUERY.test(sources.get(file)!));
-    expect(matched.filter((file) => !REDUCED_MOTION_ALLOWLIST.has(file))).toEqual([]);
-    expect([...REDUCED_MOTION_ALLOWLIST].filter((file) => !matched.includes(file))).toEqual([]);
+    expect(
+      matched.filter((file) => !REDUCED_MOTION_ALLOWLIST.has(file)),
+      "Use the reduced-motion helpers in src/lib/motion/ instead of querying (prefers-reduced-motion: reduce) directly",
+    ).toEqual([]);
+    expect(
+      [...REDUCED_MOTION_ALLOWLIST].filter((file) => !matched.includes(file)),
+      "Remove files that no longer match prefers-reduced-motion from REDUCED_MOTION_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
+    ).toEqual([]);
   });
 
   it("keeps isRecord defined only in src/lib/records.ts", () => {
     const offenders = [...sources.keys()].filter(
       (file) => file !== "src/lib/records.ts" && IS_RECORD_DEF.test(sources.get(file)!),
     );
-    expect(offenders).toEqual([]);
+    expect(
+      offenders,
+      "Use isRecord from src/lib/records.ts instead of defining a duplicate helper",
+    ).toEqual([]);
+  });
+
+  it('centralizes "online" listeners in src/lib/platform/wake.ts', () => {
+    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
+    expect(
+      findDirectOnlineListeners(shippedSources),
+      'Use onWake from src/lib/platform/wake.ts instead of adding direct "online" listeners',
+    ).toEqual([]);
+    expect(
+      ONLINE_LISTENER.test(sources.get(ONLINE_LISTENER_OWNER) ?? ""),
+      `Keep the centralized "online" listener in ${ONLINE_LISTENER_OWNER}, or update ONLINE_LISTENER_OWNER in src/test/contracts/repoContracts.test.ts if it moved`,
+    ).toBe(true);
+    expect(
+      findDirectOnlineListeners(
+        new Map([
+          [ONLINE_LISTENER_OWNER, 'win?.addEventListener("online", emit);'],
+          ["src/lib/other.ts", "window.addEventListener('online', refresh);"],
+          ["src/lib/handler.ts", "window.ononline = refresh;"],
+          ["src/lib/visibility.ts", 'document.addEventListener("visibilitychange", onVis);'],
+        ]),
+      ),
+      'Direct "online" listener check in repoContracts.test.ts must flag non-owner listeners while allowing wake.ts and visibilitychange',
+    ).toEqual(["src/lib/other.ts", "src/lib/handler.ts"]);
   });
 
   it("keeps .oxlintrc.json override file lists pruned to existing, non-duplicate paths", () => {
@@ -453,7 +708,10 @@ describe("repoContracts", () => {
         }
       }
     }
-    expect(problems).toEqual([]);
+    expect(
+      problems,
+      "Prune missing, duplicate, or glob-covered entries from overrides in .oxlintrc.json",
+    ).toEqual([]);
   });
 
   it("keeps solid/reactivity overrides split between shipped and test files and within budget", () => {
@@ -486,9 +744,18 @@ describe("repoContracts", () => {
       }
     }
 
-    expect(problems).toEqual([]);
-    expect(shipped.length).toBeLessThanOrEqual(5);
-    expect(tests.length).toBeLessThanOrEqual(21);
+    expect(
+      problems,
+      "Keep solid/reactivity overrides in .oxlintrc.json deduplicated and split between shipped and test files",
+    ).toEqual([]);
+    expect(
+      shipped.length,
+      "Fix reactive prop captures instead of adding shipped solid/reactivity overrides in .oxlintrc.json (budget: 5)",
+    ).toBeLessThanOrEqual(5);
+    expect(
+      tests.length,
+      "Avoid adding test solid/reactivity overrides in .oxlintrc.json (budget: 21)",
+    ).toBeLessThanOrEqual(21);
   });
 
   it("keeps release version strings synced with package.json across native and Homebrew manifests", () => {
@@ -502,12 +769,16 @@ describe("repoContracts", () => {
       infoPlist: readFileSync(path.join(ROOT, "src-tauri/gen/apple/ren_iOS/Info.plist"), "utf8"),
       homebrewCask: readFileSync(path.join(ROOT, "packaging/homebrew/ren.rb"), "utf8"),
     };
-    expect(findVersionMismatches(pkg.version, files)).toEqual([]);
+    expect(
+      findVersionMismatches(pkg.version, files),
+      "Sync release version strings in src-tauri/Cargo.toml, src-tauri/Cargo.lock, Apple manifests, and packaging/homebrew/ren.rb with package.json",
+    ).toEqual([]);
     expect(
       findVersionMismatches("9.9.9", {
         ...files,
         cargoToml: '[package]\nname = "ren"\nversion = "9.9.9"\n',
       }),
+      "Release version sync check in repoContracts.test.ts must detect mismatches across all six non-Cargo.toml fields",
     ).toHaveLength(6);
   });
 });
