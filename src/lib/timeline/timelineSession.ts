@@ -1217,6 +1217,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
             epoch,
             seqStart,
             seqEnd: seq,
+            ...(inner.rejected ? { rejected: true } : {}),
           });
           if (nextItem.type === "tool_call" && isToolRunning(nextItem.status)) {
             setStreamBusy(true);

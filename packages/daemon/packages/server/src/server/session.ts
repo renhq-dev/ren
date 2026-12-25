@@ -7790,6 +7790,7 @@ export class Session {
               seqEnd: entry.seqEnd,
               sourceSeqRanges: entry.sourceSeqRanges,
               turnMetrics: entry.turnMetrics,
+              ...(entry.rejected ? { rejected: true } : {}),
               turnId: undefined as string | undefined,
               collapsed: (
                 source

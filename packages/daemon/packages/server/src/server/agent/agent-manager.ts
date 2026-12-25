@@ -8744,6 +8744,7 @@ export class AgentManager {
       item,
       provider,
       ...(turnId !== undefined ? { turnId } : {}),
+      ...(options?.rejected ? { rejected: true } : {}),
     };
     const result = await this.timeline.ingest(
       { agentId },

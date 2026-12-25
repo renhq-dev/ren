@@ -517,6 +517,7 @@ export type AgentStreamEvent =
       item: AgentTimelineItem;
       provider: AgentProvider;
       turnId?: string;
+      rejected?: boolean;
       timestamp?: string;
     }
   | {

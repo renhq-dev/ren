@@ -882,6 +882,7 @@ export const AgentStreamEventPayloadSchema = z.discriminatedUnion("type", [
     provider: AgentProviderSchema,
     item: AgentTimelineItemPayloadSchema,
     turnId: z.string().optional(),
+    rejected: z.boolean().optional(),
     turnMetrics: z.array(AgentMetricSchema).optional(),
   }),
   z.object({
@@ -3952,6 +3953,7 @@ export const AgentTimelineEntryPayloadSchema = z.object({
   collapsed: z.array(z.enum(["assistant_merge", "reasoning_merge", "tool_lifecycle", "identity"])),
   /** Set on the row that carries the turn footer: the turn's last assistant message, else its last tool call. */
   turnMetrics: z.array(AgentMetricSchema).optional(),
+  rejected: z.boolean().optional(),
 });
 
 /** Active rows anchored in `[retireFromSeq, seq)` left the conversation. `seq` is the retirement's own. */

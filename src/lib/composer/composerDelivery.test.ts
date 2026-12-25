@@ -318,6 +318,7 @@ describe("composerDelivery contract", () => {
 
     expect(
       collectConfirmedMessageIds([
+        { key: "u0", type: "user_message", clientMessageId: "m-rej-frame1", rejected: true },
         { key: "u1", type: "user_message", clientMessageId: "m-ok", messageId: "m-ok" },
         { key: "a1", type: "assistant_message", text: "done" },
         { key: "u2", type: "user_message", clientMessageId: "m-rej", messageId: "m-rej" },

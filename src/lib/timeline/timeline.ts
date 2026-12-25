@@ -77,6 +77,7 @@ export interface TimelineItem {
   callId?: string;
   messageId?: string;
   clientMessageId?: string;
+  rejected?: boolean;
   images?: UserImageRef[];
   files?: UserFileRef[];
   attachments?: SentAttachment[];
@@ -288,6 +289,7 @@ interface TimelineItemMeta {
   epoch?: string;
   seqStart?: number;
   seqEnd?: number;
+  rejected?: boolean;
 }
 
 export interface TimelineCursor {
@@ -311,7 +313,7 @@ type FetchedPage = Awaited<ReturnType<RenAgentTimelineHandle["refetch"]>>;
 
 export type RawTimelinePageEntry = Pick<
   FetchedPage["entries"][number],
-  "item" | "timestamp" | "seqStart" | "seqEnd"
+  "item" | "timestamp" | "seqStart" | "seqEnd" | "rejected"
 >;
 
 export interface RawTimelinePageResult<TThread = unknown> extends Pick<
@@ -454,10 +456,15 @@ export function mapRawPageEntries(
 ): { items: TimelineItem[]; minSeq: number; maxSeq: number } {
   let minSeq = Number.POSITIVE_INFINITY;
   let maxSeq = -1;
-  const items = entries.map(({ item, timestamp, seqStart, seqEnd }) => {
+  const items = entries.map(({ item, timestamp, seqStart, seqEnd, rejected }) => {
     minSeq = Math.min(minSeq, seqStart);
     maxSeq = Math.max(maxSeq, seqEnd);
-    return toTimelineItem(item, `${epoch}:${seqStart}`, timestamp, { epoch, seqStart, seqEnd });
+    return toTimelineItem(item, `${epoch}:${seqStart}`, timestamp, {
+      epoch,
+      seqStart,
+      seqEnd,
+      ...(rejected ? { rejected: true } : {}),
+    });
   });
   return { items, minSeq, maxSeq };
 }
@@ -625,6 +632,7 @@ export function toTimelineItem(
     epoch: meta?.epoch,
     seqStart: meta?.seqStart,
     seqEnd: meta?.seqEnd ?? meta?.seqStart,
+    ...(meta?.rejected ? { rejected: true } : {}),
     timestamp,
   };
   switch (raw.type) {
@@ -799,6 +807,7 @@ function sameItemContent(a: TimelineItem, b: TimelineItem): boolean {
     a.callId === b.callId &&
     a.messageId === b.messageId &&
     a.clientMessageId === b.clientMessageId &&
+    a.rejected === b.rejected &&
     a.text === b.text &&
     a.status === b.status &&
     a.name === b.name &&
@@ -1056,7 +1065,7 @@ export function collectConfirmedMessageIds(serverItems: readonly TimelineItem[])
   const ids: string[] = [];
   for (let i = 0; i < serverItems.length; i += 1) {
     const item = serverItems[i];
-    if (item.type !== "user_message") continue;
+    if (item.type !== "user_message" || item.rejected) continue;
     if (isRejectedUserMessageFollowup(serverItems[i + 1])) continue;
     if (item.clientMessageId) ids.push(item.clientMessageId);
     if (item.messageId && item.messageId !== item.clientMessageId) ids.push(item.messageId);
