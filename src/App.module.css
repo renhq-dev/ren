@@ -184,12 +184,6 @@
   app-region: no-drag;
 }
 
-.scrim[data-gliding="true"] {
-  pointer-events: auto;
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
-}
-
 .scrim[data-swiping="true"] {
   transition: none;
 }

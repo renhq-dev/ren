@@ -26,6 +26,8 @@ import {
 
 const REDUCED_RELEASE_MS = 160;
 const RELEASE_CLEANUP_SLACK_MS = 60;
+const COMMIT_SEED_MIN_DT_MS = 8;
+const COMMIT_SEED_MAX_DT_MS = 16;
 const ARRIVED_PX = { restDelta: 1, restSpeed: Number.POSITIVE_INFINITY };
 
 export interface AxisDrag {
@@ -113,6 +115,7 @@ export function bindAxisDrag({
   let startX = 0;
   let startY = 0;
   let startTimeMs = 0;
+  let lastPendingTimeMs = 0;
   let startTarget: Element = hostEl;
   let base = 0;
   let anchor = 0;
@@ -363,7 +366,7 @@ export function bindAxisDrag({
     scrimEl.style.pointerEvents = "";
   };
 
-  const commit = (committing: AxisDrag, slack: number) => {
+  const commit = (committing: AxisDrag, slack: number, nowMs = performance.now()) => {
     committed = true;
     firstFrameHook = committing.afterFirstFrame;
     const held = hold();
@@ -410,13 +413,16 @@ export function bindAxisDrag({
     } catch {
       void 0;
     }
+    const elapsed = nowMs - lastPendingTimeMs;
+    const seedDt =
+      elapsed > 0 ? Math.min(COMMIT_SEED_MAX_DT_MS, Math.max(COMMIT_SEED_MIN_DT_MS, elapsed)) : 0;
     tracker.reset();
-    tracker.add(base, 0, startTimeMs);
+    tracker.add(base, 0, nowMs - seedDt);
   };
 
-  const follow = (following: AxisDrag, e: PointerEvent) => {
+  const follow = (following: AxisDrag, e: PointerEvent, nowMs = performance.now()) => {
     position = base + ((following.axis === "x" ? e.clientX : e.clientY) - anchor);
-    tracker.add(position, 0, performance.now());
+    tracker.add(position, 0, nowMs);
     painting = following;
     if (!frame) frame = requestAnimationFrame(paint);
   };
@@ -451,11 +457,12 @@ export function bindAxisDrag({
     startX = e.clientX;
     startY = e.clientY;
     startTimeMs = performance.now();
+    lastPendingTimeMs = startTimeMs;
     startTarget = target;
     tracker.reset();
     if (!drag?.catches?.()) return;
-    commit(drag, 0);
-    follow(drag, e);
+    commit(drag, 0, startTimeMs);
+    follow(drag, e, startTimeMs);
     flush();
     drag.onCatch?.();
   };
@@ -476,6 +483,7 @@ export function bindAxisDrag({
 
   const onPointerMove = (e: PointerEvent) => {
     if (!drag || e.pointerId !== pointerId) return;
+    const now = performance.now();
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
     const [along, across] = drag.axis === "x" ? [dx, dy] : [dy, dx];
@@ -483,12 +491,14 @@ export function bindAxisDrag({
     if (!committed) {
       const directed = drag.bidirectional ? Math.abs(along) : along * drag.direction;
       const verdict = classifyAxisDrag(directed, across, drag.lockRatio);
-      if (verdict === "pending") return;
+      if (verdict === "pending") {
+        lastPendingTimeMs = now;
+        return;
+      }
       if (
         verdict === "abort" ||
         (drag.canCommit && !drag.canCommit()) ||
-        performance.now() - startTimeMs >
-          (drag.maxHoldBeforeCommitMs ?? Number.POSITIVE_INFINITY) ||
+        now - startTimeMs > (drag.maxHoldBeforeCommitMs ?? Number.POSITIVE_INFINITY) ||
         hasActiveSelection() ||
         scrollerOwnsDrag(
           startTarget,
@@ -504,9 +514,9 @@ export function bindAxisDrag({
       }
       const slack =
         drag.bidirectional && along * drag.direction < 0 ? -DRAG_HYSTERESIS_PX : DRAG_HYSTERESIS_PX;
-      commit(drag, slack);
+      commit(drag, slack, now);
     }
-    follow(drag, e);
+    follow(drag, e, now);
   };
 
   const onPointerEnd = (e: PointerEvent) => {

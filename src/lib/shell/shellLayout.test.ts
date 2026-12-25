@@ -12,7 +12,7 @@ vi.mock("../platform/viewport", async (importOriginal) => ({
 
 const { createShellLayout } = await import("./shellLayout");
 const { INITIAL_BAR_POPOVER, reduceBarPopover } = await import("./barPopover");
-const { reduceMobileDrawerPhase } = await import("./mobileDrawer");
+const { createMobileDrawerController, reduceMobileDrawerPhase } = await import("./mobileDrawer");
 const { bindOverlay } = await import("../interaction/overlay");
 const { isPaneGliding, livePaneWidth, PANE_GLIDE_MS, stopChromeGlide, stopPaneGlide } =
   await import("./paneGlide");
@@ -847,5 +847,163 @@ describe("createShellLayout", () => {
     expect(mainRightEdge.running.size).toBe(1);
     mainCard.last()!.finish();
     expect(mountedRight!.el.style.width).toBe("");
+  });
+
+  it("allows closing mobile drawer swipes on aside role=dialog while ignoring nested dialogs and sidebar menus", () => {
+    class DragEl extends EventTarget {
+      readonly anim = new FakeAnimatable();
+      parentElement: DragEl | null = null;
+      dataset: Record<string, string> = {};
+      style: Record<string, string> = {};
+      attributes: Record<string, string> = {};
+      inert = false;
+      offsetWidth = 300;
+      clientWidth = 300;
+      scrollWidth = 300;
+      clientHeight = 844;
+      scrollHeight = 844;
+      scrollTop = 0;
+      scrollLeft = 0;
+      isConnected = true;
+      animate(keyframes: Keyframe[], options: KeyframeAnimationOptions) {
+        return this.anim.animate(keyframes, options);
+      }
+      getAttribute(name: string) {
+        return name in this.attributes ? this.attributes[name] : null;
+      }
+      setAttribute(name: string, value: string) {
+        this.attributes[name] = value;
+      }
+      removeAttribute(name: string) {
+        delete this.attributes[name];
+      }
+      append(...children: DragEl[]) {
+        for (const child of children) child.parentElement = this;
+        return this;
+      }
+      matches(selector: string) {
+        return selector.split(",").some((part) => {
+          const trimmed = part.trim();
+          if (trimmed === '[role="dialog"]') return this.attributes.role === "dialog";
+          if (trimmed === "[data-sidebar-menu]") return "sidebarMenu" in this.dataset;
+          if (trimmed === "[data-picker-popover]") return "pickerPopover" in this.dataset;
+          if (trimmed === "[data-gesture-ignore]") return "gestureIgnore" in this.dataset;
+          return false;
+        });
+      }
+      closest(selector: string): DragEl | null {
+        if (this.matches(selector)) return this;
+        for (let cur = this.parentElement; cur; cur = cur.parentElement) {
+          if (cur.matches(selector)) return cur;
+        }
+        return null;
+      }
+      contains(other: DragEl | null) {
+        for (let cur = other; cur; cur = cur.parentElement) if (cur === this) return true;
+        return false;
+      }
+      getBoundingClientRect() {
+        return { left: 0, right: 300, top: 0, bottom: 844 };
+      }
+      setPointerCapture() {}
+      releasePointerCapture() {}
+    }
+
+    const win = Object.assign(new EventTarget(), {
+      innerWidth: 390,
+      getComputedStyle: () => ({
+        transform: "none",
+        opacity: "1",
+        paddingLeft: "0px",
+        overflowX: "visible",
+        overflowY: "visible",
+        touchAction: "auto",
+      }),
+      getSelection: () => null,
+      matchMedia: () => ({ matches: false, ...listeners }),
+    });
+    const doc = Object.assign(new EventTarget(), {
+      hidden: false,
+      activeElement: null,
+      documentElement: { dataset: {}, style: { setProperty: () => {} } },
+    });
+    class NoopMO {
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("HTMLElement", DragEl);
+    vi.stubGlobal("MutationObserver", NoopMO);
+    const frames = stubFrames();
+
+    const shell = new DragEl();
+    const aside = new DragEl();
+    aside.setAttribute("role", "dialog");
+    const main = new DragEl();
+    const threadRow = new DragEl();
+    const nestedDialog = new DragEl();
+    nestedDialog.setAttribute("role", "dialog");
+    const nestedDialogBtn = new DragEl();
+    nestedDialog.append(nestedDialogBtn);
+    const menu = new DragEl();
+    menu.dataset.sidebarMenu = "true";
+    const menuItem = new DragEl();
+    menu.append(menuItem);
+    const popover = new DragEl();
+    popover.dataset.pickerPopover = "true";
+    const popoverItem = new DragEl();
+    popover.append(popoverItem);
+    aside.append(threadRow, nestedDialog, menu, popover);
+    shell.append(aside, main);
+
+    const drawer = createRoot((d) => {
+      dispose = d;
+      return createMobileDrawerController({
+        isMobile: () => true,
+        hasBooted: () => true,
+        refs: {
+          shell: () => shell as unknown as HTMLDivElement,
+          aside: () => aside as unknown as HTMLElement,
+          main: () => main as unknown as HTMLElement,
+          scrim: () => undefined,
+          chrome: () => undefined,
+        },
+      });
+    });
+
+    const unbind = drawer.mountDrag();
+    const fire = (target: DragEl, type: string, x: number, y: number, pointerId: number) => {
+      const ev = Object.assign(new Event(type, { cancelable: true }), {
+        pointerId,
+        isPrimary: true,
+        pointerType: "touch",
+        button: 0,
+        clientX: x,
+        clientY: y,
+      });
+      Object.defineProperty(ev, "target", { value: target });
+      for (let cur: DragEl | null = target; cur; cur = cur.parentElement) cur.dispatchEvent(ev);
+      win.dispatchEvent(ev);
+    };
+
+    try {
+      drawer.setMobileLeftSidebarOpen(true);
+      for (const [idx, target] of [nestedDialogBtn, menuItem, popoverItem].entries()) {
+        fire(target, "pointerdown", 240, 300, idx + 1);
+        fire(target, "pointermove", 60, 300, idx + 1);
+        fire(target, "pointerup", 60, 300, idx + 1);
+        expect([drawer.mobileLeftSidebarOpen(), aside.dataset.swiping]).toEqual([true, undefined]);
+      }
+
+      fire(threadRow, "pointerdown", 240, 300, 4);
+      fire(threadRow, "pointermove", 60, 300, 4);
+      fire(threadRow, "pointerup", 60, 300, 4);
+      frames.flush();
+      expect(drawer.mobileLeftSidebarOpen()).toBe(false);
+    } finally {
+      unbind();
+      drawer.cleanup();
+    }
   });
 });

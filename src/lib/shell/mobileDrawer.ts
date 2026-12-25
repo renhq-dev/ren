@@ -390,8 +390,11 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
       isDrawer: options.isMobile,
       isEnabled: () => options.isMobile() && options.hasBooted() && !isModalOpen(),
       isOpen: mobileLeftSidebarOpen,
-      ignoreTarget: (target) =>
-        target.closest('[data-picker-popover], [data-sidebar-menu], [role="dialog"]') !== null,
+      ignoreTarget: (target) => {
+        if (target.closest("[data-picker-popover], [data-sidebar-menu]") !== null) return true;
+        const dialog = target.closest('[role="dialog"]');
+        return dialog !== null && dialog !== asideEl;
+      },
       onOpen: () => {
         blurMainFocus();
         setMobileLeftSidebarOpen(true);

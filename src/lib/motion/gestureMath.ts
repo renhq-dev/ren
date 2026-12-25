@@ -116,7 +116,6 @@ export function scrollerOwnsDrag(
     const style = window.getComputedStyle(cur);
     const overflow = axis === "x" ? style.overflowX : style.overflowY;
     if (!["auto", "scroll", "overlay"].includes(overflow)) continue;
-    if (axis === "x" && style.touchAction !== "pan-y") return true;
     if (axis === "y" && delta > 0) {
       if (position > 1) return true;
       const state = scrollerState.get(cur);

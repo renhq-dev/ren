@@ -289,6 +289,7 @@ describe("gestures", () => {
     const main = new FakeElement();
     const row = Object.assign(new FakeElement(), {
       scrollWidth: 428,
+      scrollLeft: 20,
       computed: { overflowX: "auto", touchAction: "auto" },
     });
     const chip = new FakeElement();
@@ -309,11 +310,31 @@ describe("gestures", () => {
     fire(chip, "pointerdown", 60, 400);
     fire(chip, "pointermove", 200, 400);
     fire(chip, "pointerup", 200, 400);
+    row.scrollLeft = 0;
     fire(chip, "pointerdown", 60, 400, { pointerType: "mouse" });
     fire(chip, "pointermove", 200, 400, { pointerType: "mouse" });
     fire(chip, "pointerup", 200, 400, { pointerType: "mouse" });
+    selected = "copied";
+    fire(chip, "pointerdown", 60, 400);
+    fire(chip, "pointermove", 200, 400);
+    fire(chip, "pointerup", 200, 400);
+    selected = "";
     expect(calls).toEqual([]);
+
+    fire(chip, "pointerdown", 60, 400);
+    fire(chip, "pointermove", 220, 400);
+    fire(chip, "pointerup", 220, 400);
+    expect(calls).toEqual(["open"]);
+    calls.length = 0;
+
     unbind();
+    const asideRow = Object.assign(new FakeElement(), {
+      scrollWidth: 428,
+      scrollLeft: 0,
+      computed: { overflowX: "auto", touchAction: "auto" },
+    });
+    const asideChip = new FakeElement();
+    aside.append(asideRow.append(asideChip));
     unbind = bindMobileDrawerDrag({
       shellEl: asEl(shell),
       mainEl: asEl(main),
@@ -327,12 +348,129 @@ describe("gestures", () => {
       onClose: () => calls.push("close"),
     });
 
+    fire(asideChip, "pointerdown", 250, 400);
+    fire(asideChip, "pointermove", 80, 400);
+    fire(asideChip, "pointerup", 80, 400);
+    expect(calls).toEqual([]);
+
+    asideRow.scrollLeft = 128;
+    fire(asideChip, "pointerdown", 250, 400);
+    fire(asideChip, "pointermove", 80, 400);
+    fire(asideChip, "pointerup", 80, 400);
+    expect(calls).toEqual(["close"]);
+
     fire(aside, "pointerdown", 250, 400);
     fire(aside, "pointermove", 200, 400);
     expect(aside.dataset.swiping).toBe("true");
     drawerMode = false;
     for (const obs of Array.from(FakeMO.active)) if (obs.targets.includes(aside)) obs.cb();
     expect([aside.dataset.swiping, aside.style.transform]).toEqual([undefined, ""]);
+  });
+
+  it("opens the mobile drawer on quick post-hold flicks, natural thumb arcs, moderate holds, and closing-glide re-opens", () => {
+    const shell = new FakeElement();
+    const aside = Object.assign(new FakeElement(), {
+      isConnected: true,
+      computed: { transform: "matrix(1, 0, 0, 1, -300, 0)" },
+      rect: { left: 0, right: 300, top: 0, bottom: 844 },
+    });
+    const scrim = new FakeElement();
+    const main = new FakeElement();
+    const content = new FakeElement();
+    shell.append(scrim, aside, main.append(content));
+    let open = false;
+    const setOpen = (next: boolean) => {
+      open = next;
+      aside.computed.transform = next ? "matrix(1, 0, 0, 1, 0, 0)" : "matrix(1, 0, 0, 1, -300, 0)";
+    };
+    const onOpen = vi.fn(() => setOpen(true));
+    const onClose = vi.fn(() => setOpen(false));
+    unbind = bindMobileDrawerDrag({
+      shellEl: asEl(shell),
+      mainEl: asEl(main),
+      asideEl: asEl(aside),
+      getScrimEl: () => asEl(scrim),
+      isDrawer: () => true,
+      isEnabled: () => true,
+      isOpen: () => open,
+      onOpen,
+      onOpenCommit: () => {},
+      onClose,
+    });
+
+    fire(content, "pointerdown", 40, 300, { pointerId: 1 });
+    vi.advanceTimersByTime(200);
+    fire(content, "pointermove", 100, 300, { pointerId: 1 });
+    fire(content, "pointerup", 100, 300, { pointerId: 1 });
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    aside.anim.last()?.finish();
+
+    setOpen(false);
+    onOpen.mockClear();
+    fire(content, "pointerdown", 40, 300, { pointerId: 2 });
+    vi.advanceTimersByTime(16);
+    fire(content, "pointermove", 60, 300, { pointerId: 2 });
+    vi.advanceTimersByTime(16);
+    fire(content, "pointermove", 80, 300, { pointerId: 2 });
+    vi.advanceTimersByTime(16);
+    fire(content, "pointermove", 55, 300, { pointerId: 2 });
+    fire(content, "pointerup", 55, 300, { pointerId: 2 });
+    expect(onOpen).not.toHaveBeenCalled();
+    aside.anim.last()?.finish();
+
+    fire(content, "pointerdown", 40, 300, { pointerId: 3 });
+    vi.advanceTimersByTime(16);
+    fire(content, "pointermove", 200, 416, { pointerId: 3 });
+    fire(content, "pointerup", 200, 416, { pointerId: 3 });
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    aside.anim.last()?.finish();
+
+    setOpen(false);
+    onOpen.mockClear();
+    fire(content, "pointerdown", 40, 300, { pointerId: 4 });
+    vi.advanceTimersByTime(16);
+    fire(content, "pointermove", 200, 460, { pointerId: 4 });
+    fire(content, "pointerup", 200, 460, { pointerId: 4 });
+    expect([aside.dataset.swiping, onOpen.mock.calls.length]).toEqual([undefined, 0]);
+
+    fire(content, "pointerdown", 40, 300, { pointerId: 5 });
+    vi.advanceTimersByTime(350);
+    fire(content, "pointermove", 220, 300, { pointerId: 5 });
+    fire(content, "pointerup", 220, 300, { pointerId: 5 });
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    aside.anim.last()?.finish();
+
+    setOpen(false);
+    onOpen.mockClear();
+    fire(content, "pointerdown", 40, 300, { pointerId: 6 });
+    vi.advanceTimersByTime(460);
+    fire(content, "pointermove", 220, 300, { pointerId: 6 });
+    fire(content, "pointerup", 220, 300, { pointerId: 6 });
+    expect([aside.dataset.swiping, onOpen.mock.calls.length]).toEqual([undefined, 0]);
+
+    fire(content, "pointerdown", 40, 300, { pointerId: 7 });
+    vi.advanceTimersByTime(100);
+    selected = "highlighted";
+    doc.dispatchEvent(new Event("selectionchange"));
+    fire(content, "pointermove", 220, 300, { pointerId: 7 });
+    fire(content, "pointerup", 220, 300, { pointerId: 7 });
+    selected = "";
+    expect([aside.dataset.swiping, onOpen.mock.calls.length]).toEqual([undefined, 0]);
+
+    setOpen(true);
+    fire(aside, "pointerdown", 240, 300, { pointerId: 8 });
+    vi.advanceTimersByTime(16);
+    fire(aside, "pointermove", 60, 300, { pointerId: 8 });
+    fire(aside, "pointerup", 60, 300, { pointerId: 8 });
+    expect([open, aside.dataset.gliding]).toEqual([false, "true"]);
+    aside.anim.last()?.seek(180);
+    aside.rect = { left: -220, right: 80, top: 0, bottom: 844 };
+
+    fire(content, "pointerdown", 180, 300, { pointerId: 9 });
+    vi.advanceTimersByTime(16);
+    fire(content, "pointermove", 320, 300, { pointerId: 9 });
+    fire(content, "pointerup", 320, 300, { pointerId: 9 });
+    expect([onOpen.mock.calls.length, open]).toEqual([1, true]);
   });
 
   it("yields to an active sidebar thread drag both on begin and after touch long-press lift", () => {

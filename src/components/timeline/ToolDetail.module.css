@@ -5,6 +5,7 @@
   corner-shape: inherit;
   max-height: 260px;
   overscroll-behavior-y: auto;
+  touch-action: pan-y;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   line-height: 1.5;

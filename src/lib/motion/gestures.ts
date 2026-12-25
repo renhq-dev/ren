@@ -258,7 +258,7 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
   const opening: AxisDrag = {
     axis: "x",
     direction: 1,
-    lockRatio: 1.5,
+    lockRatio: 1.2,
     scrollBoundary: mainEl,
     start: () => {
       onDragStart?.();
@@ -276,7 +276,7 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     cancelAt: () => (isOpen() ? 0 : -width),
     shouldComplete: (x, velocity) => releaseCompletes(x + width, width, velocity),
     clearsSelection: true,
-    maxHoldBeforeCommitMs: 280,
+    maxHoldBeforeCommitMs: 450,
     onComplete: () => {
       shownOpen = true;
       onOpen();
