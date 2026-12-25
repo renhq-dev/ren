@@ -1,14 +1,6 @@
 import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
 import { readRecord } from "../records";
 
-const PR_NUMBER_RE = /(?:\/pull\/|#)(\d+)\/?$|^(\d+)$/;
-
-function formatPrLabel(value: string): string {
-  const ref = value.trim();
-  const match = PR_NUMBER_RE.exec(ref);
-  return match ? `#${match.at(1) ?? match.at(2) ?? ""}` : ref;
-}
-
 interface PrWatchToolItem {
   type: string;
   name?: string | null;
@@ -154,7 +146,7 @@ export function prRefLabels(prs: readonly string[]): string {
   return prs
     .map((pr) => {
       const match = /github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/i.exec(pr);
-      return match ? `${match[1]}#${match[2]}` : pr.trim() || formatPrLabel(pr);
+      return match ? `${match[1]}#${match[2]}` : pr.trim();
     })
     .join("\n");
 }

@@ -235,10 +235,15 @@ function collectModuleSpecifiers(file: string, code: string) {
   }
   for (const item of mod.dynamicImports) {
     const raw = code.slice(item.moduleRequest.start, item.moduleRequest.end).trim();
-    const match = /^["']([^"']+)["']$/.exec(raw);
-    if (match?.[1] !== undefined) {
-      allImports.push(match[1]);
-      runtimeImports.push(match[1]);
+    const quoteMatch = /^["']([^"']+)["']$/.exec(raw);
+    const templateSpec =
+      !quoteMatch && raw.startsWith("`") && raw.endsWith("`") && !raw.includes("${")
+        ? raw.slice(1, -1)
+        : undefined;
+    const spec = quoteMatch?.[1] ?? templateSpec;
+    if (spec !== undefined) {
+      allImports.push(spec);
+      runtimeImports.push(spec);
     }
   }
   const runtimeReExports: string[] = [];
@@ -280,16 +285,19 @@ function resolveRelative(from: string, spec: string): string | null {
   return base;
 }
 
-function listProductFolders(): string[] {
+function listAllSrcFolders(): string[] {
   const folders: string[] = [];
   for (const parent of ["components", "lib"] as const) {
     for (const entry of readdirSync(path.join(SRC, parent), { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
-      const area = `${parent}/${entry.name}`;
-      if (!FOLDER_IMPORTS_EXCLUDED.has(area)) folders.push(area);
+      folders.push(`${parent}/${entry.name}`);
     }
   }
   return folders.sort();
+}
+
+function listProductFolders(): string[] {
+  return listAllSrcFolders().filter((area) => !FOLDER_IMPORTS_EXCLUDED.has(area));
 }
 
 function findMissingFolderBoundaries(
@@ -1900,10 +1908,12 @@ describe("repoContracts", () => {
       "Remove deleted folders from FOLDER_IMPORTS in src/test/contracts/repoContracts.test.ts",
     ).toEqual([]);
     expect(
-      collectModuleSpecifiers("planted.ts", 'const load = () => import("../thread/ThreadActions");')
-        .allImports,
-      "Module specifier collector in repoContracts.test.ts must detect relative dynamic imports",
-    ).toEqual(["../thread/ThreadActions"]);
+      collectModuleSpecifiers(
+        "planted.ts",
+        'const a = () => import("../thread/ThreadActions");\nconst b = () => import(`../daemon/hostRef`);',
+      ).allImports,
+      "Module specifier collector in repoContracts.test.ts must detect quoted and static template-literal dynamic imports",
+    ).toEqual(["../thread/ThreadActions", "../daemon/hostRef"]);
   });
 
   it("enforces an acyclic folder DAG across FOLDER_IMPORTS and actual src/lib/* and src/components/* imports", () => {
@@ -1922,14 +1932,14 @@ describe("repoContracts", () => {
       "Break folder-level cycles in FOLDER_IMPORTS so src/lib/* and src/components/* remain an acyclic DAG",
     ).toEqual([]);
 
-    const productFolders = listProductFolders();
-    const productFolderSet = new Set(productFolders);
+    const allSrcFolders = listAllSrcFolders();
+    const allSrcFolderSet = new Set(allSrcFolders);
     const actualEdges = new Map<string, Set<string>>(
-      productFolders.map((folder) => [folder, new Set()]),
+      allSrcFolders.map((folder) => [folder, new Set()]),
     );
     for (const file of srcFiles) {
       const area = areaOf(file);
-      if (!productFolderSet.has(area)) continue;
+      if (!allSrcFolderSet.has(area)) continue;
       const { allImports } =
         specs.get(file) ??
         collectModuleSpecifiers(file, readFileSync(path.join(ROOT, file), "utf8"));
@@ -1937,7 +1947,7 @@ describe("repoContracts", () => {
         const target = resolveRelative(file, spec);
         if (!target) continue;
         const targetArea = areaOf(target);
-        if (targetArea === area || !productFolderSet.has(targetArea)) continue;
+        if (targetArea === area || !allSrcFolderSet.has(targetArea)) continue;
         actualEdges.get(area)?.add(targetArea);
       }
     }
