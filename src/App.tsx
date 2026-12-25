@@ -849,7 +849,7 @@ export default function App() {
     get threadId() {
       return activityThreadId();
     },
-    peek: (threadId, byKeyboard) => peek.peek(threadId, byKeyboard),
+    peek: (threadId, byKeyboard, returnFocusEl) => peek.peek(threadId, byKeyboard, returnFocusEl),
     openSubagent: (subagentId, returnFocusEl, byKeyboard) =>
       threadDialogs.openSubagent(subagentId, returnFocusEl, byKeyboard),
   };

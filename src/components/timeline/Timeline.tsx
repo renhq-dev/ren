@@ -80,7 +80,7 @@ import { LinkPreview } from "../ui/LinkPreview";
 import type { WaitingActions } from "./StatusRow";
 import { TimelineBlocks } from "./TimelineBlocks";
 import { TimelineSearchBar } from "./TimelineSearchBar";
-import { createTimelineSearchView } from "./timelineSearchView";
+import { createTimelineSearchView, measureTopOverlaysBottom } from "./timelineSearchView";
 import { createTimelineViewport } from "./timelineViewport";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import styles from "./Timeline.module.css";
@@ -515,7 +515,61 @@ export function Timeline(props: TimelineProps) {
   );
   onCleanup(() => props.handleRef?.(null));
 
-  onMount(() => props.scrollRef?.(scrollEl, columnEl));
+  let overlayLayerEl: HTMLDivElement | undefined;
+  const [topOverlayInset, setTopOverlayInset] = createSignal(0);
+
+  onMount(() => {
+    props.scrollRef?.(scrollEl, columnEl);
+    const scope = scrollEl.closest("main") ?? scrollEl.parentElement;
+    if (!scope) return;
+    const observed = new Set<HTMLElement>();
+    const syncTopOverlays = () => {
+      const covered = measureTopOverlaysBottom(scrollEl);
+      const scrollRect = scrollEl.getBoundingClientRect();
+      const raw = Math.max(0, Math.ceil(covered - scrollRect.top));
+      const maxCap = scrollEl.clientHeight > 0 ? Math.floor(scrollEl.clientHeight * 0.5) : raw;
+      setTopOverlayInset(Math.min(raw, maxCap));
+    };
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncTopOverlays) : null;
+    const rebind = () => {
+      const current = new Set(
+        Array.from(
+          scope.querySelectorAll<HTMLElement>(
+            "[data-worktree-setup]:not([inert]), [data-floating-notice]:not([inert])",
+          ),
+        ).filter((el) => !el.closest("[data-worktree-setup-inline], [data-offstage], [inert]")),
+      );
+      for (const el of observed) {
+        if (!current.has(el)) {
+          resizeObserver?.unobserve(el);
+          observed.delete(el);
+        }
+      }
+      for (const el of current) {
+        if (!observed.has(el)) {
+          resizeObserver?.observe(el);
+          observed.add(el);
+        }
+      }
+      syncTopOverlays();
+    };
+    const mo = typeof MutationObserver !== "undefined" ? new MutationObserver(rebind) : null;
+    mo?.observe(scope, { childList: true });
+    if (overlayLayerEl) {
+      mo?.observe(overlayLayerEl, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["inert"],
+      });
+    }
+    rebind();
+    onCleanup(() => {
+      resizeObserver?.disconnect();
+      mo?.disconnect();
+    });
+  });
 
   const latestReply = createMemo<LatestReply | null>(() => {
     if (embedded) return null;
@@ -537,19 +591,33 @@ export function Timeline(props: TimelineProps) {
     return props.searchOpen ? "calc(var(--bar-inset, 0px) + 52px)" : "var(--bar-inset, 0px)";
   });
   const scrollLabel = createMemo(() => props.scrollLabel ?? "Thread messages");
-  const scrollPaddingTop = createMemo(() =>
-    embedded
+  const scrollPaddingTop = createMemo(() => {
+    const base = embedded
       ? "var(--space-4)"
       : props.searchOpen
         ? "calc(var(--space-4) + var(--bar-inset, 0px) + 52px)"
-        : "calc(var(--space-4) + var(--bar-inset, 0px))",
-  );
+        : "calc(var(--space-4) + var(--bar-inset, 0px))";
+    const extra = topOverlayInset();
+    return extra > 0 ? `max(${base}, calc(${extra}px + var(--space-4)))` : base;
+  });
   const timelineClearance = createMemo(() =>
     embedded
       ? props.bottomInset > 0
         ? `calc(${props.bottomInset}px + var(--timeline-tail-gap) + var(--peek-safe-bottom, 0px))`
         : "calc(var(--timeline-tail-gap) + var(--peek-safe-bottom, 0px))"
       : `max(84px, calc(${props.bottomInset}px + var(--timeline-tail-gap) - var(--composer-lift, 0px)))`,
+  );
+  const jumpBtnBottom = createMemo(() =>
+    embedded
+      ? props.bottomInset > 0
+        ? `calc(${props.bottomInset}px + var(--space-4) + var(--peek-safe-bottom, 0px))`
+        : "calc(var(--space-4) + var(--peek-safe-bottom, 0px))"
+      : `max(96px, calc(${props.bottomInset}px + var(--space-4) - var(--composer-drop, 0px)))`,
+  );
+  const scrollPaddingBottom = createMemo(() =>
+    jumpBtnPresence.mounted() && !jumpBtnPresence.exiting()
+      ? `max(${timelineClearance()}, calc(${jumpBtnBottom()} + 36px + var(--space-2)))`
+      : timelineClearance(),
   );
 
   return (
@@ -614,7 +682,12 @@ export function Timeline(props: TimelineProps) {
         />
       </Show>
 
-      <div class={styles.overlayLayer}>
+      <div
+        ref={(el) => {
+          overlayLayerEl = el;
+        }}
+        class={styles.overlayLayer}
+      >
         <Show when={errorPresence.value()}>
           {(msg) => (
             <div class={styles.noticeWrap}>
@@ -655,6 +728,8 @@ export function Timeline(props: TimelineProps) {
           onClose={props.onCloseSearch}
           barRef={searchView.barRef}
           focusRef={(focus) => (focusSearch = focus)}
+          scrollEl={() => scrollEl}
+          bottomInset={() => props.bottomInset}
         />
       </div>
 
@@ -662,7 +737,7 @@ export function Timeline(props: TimelineProps) {
         class={`${styles.scroll} ${!viewport.stickToBottom() ? styles.scrollAnchored : ""}`}
         style={{
           "--timeline-scroll-pad-top": scrollPaddingTop(),
-          "--timeline-scroll-pad-bottom": timelineClearance(),
+          "--timeline-scroll-pad-bottom": scrollPaddingBottom(),
         }}
         tabIndex={0}
         role="region"
@@ -774,11 +849,7 @@ export function Timeline(props: TimelineProps) {
           data-state={jumpEntered() ? "open" : "closed"}
           tabIndex={jumpBtnPresence.exiting() ? -1 : 0}
           style={{
-            bottom: embedded
-              ? props.bottomInset > 0
-                ? `calc(${props.bottomInset}px + var(--space-4) + var(--peek-safe-bottom, 0px))`
-                : "calc(var(--space-4) + var(--peek-safe-bottom, 0px))"
-              : `max(96px, calc(${props.bottomInset}px + var(--space-4) - var(--composer-drop, 0px)))`,
+            bottom: jumpBtnBottom(),
           }}
           onClick={(e) => {
             if (jumpBtnPresence.exiting()) return;

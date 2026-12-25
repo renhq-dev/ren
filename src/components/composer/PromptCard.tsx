@@ -17,7 +17,12 @@ import {
   focusFirstAvailable,
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
-import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import {
+  blockRepeatedEnter,
+  isImeKeyEvent,
+  isKeyboardActivation,
+} from "../../lib/interaction/keyGuards";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
@@ -99,18 +104,30 @@ function PromptBody(props: PromptBodyProps) {
   const answerAt = (index: number) => currentAnswers()[index] ?? EMPTY_ANSWER;
 
   const blocked = () => busy() !== null || props.disabled;
+  const inFlight = () => busy() !== null;
   const sendDisabled = createMemo(
-    () => blocked() || !canSubmitAnswers(questions(), currentAnswers()),
+    () => props.disabled || (!inFlight() && !canSubmitAnswers(questions(), currentAnswers())),
   );
 
-  const respond = async (key: string, response: RenAgentPermissionResponse) => {
+  const respond = async (
+    key: string,
+    response: RenAgentPermissionResponse,
+    byKeyboard = false,
+    trigger?: HTMLElement | null,
+  ) => {
     if (blocked()) return;
+    if (byKeyboard) ignoreHeldKey("Enter");
+    const initiator =
+      trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     haptic("commit");
     setBusy(key);
     try {
       await onRespond()(request().id, response);
     } catch {
       setBusy(null);
+      if (initiator?.isConnected && isFocusLost()) {
+        initiator.focus({ preventScroll: true });
+      }
     }
   };
 
@@ -145,11 +162,16 @@ function PromptBody(props: PromptBodyProps) {
     });
   };
 
-  const submitAnswers = () => {
+  const submitAnswers = (byKeyboard = false, trigger?: HTMLElement | null) => {
     const currentQuestions = questions();
     const resolved = currentAnswers();
     if (!canSubmitAnswers(currentQuestions, resolved)) return;
-    void respond("send", buildAnswerResponse(request(), currentQuestions, resolved));
+    void respond(
+      "send",
+      buildAnswerResponse(request(), currentQuestions, resolved),
+      byKeyboard,
+      trigger,
+    );
   };
 
   const title = createMemo(() => {
@@ -161,7 +183,7 @@ function PromptBody(props: PromptBodyProps) {
   });
 
   return (
-    <div role="group" aria-label={title()} class={styles.body}>
+    <div role="group" aria-label={title()} tabIndex={-1} class={styles.body}>
       <div class={styles.header}>
         <span class={styles.headerIcon} aria-hidden="true">
           <AlertGlyph size={16} />
@@ -235,10 +257,21 @@ function PromptBody(props: PromptBodyProps) {
                   <Button
                     variant={action.variant}
                     class={`${styles.action} ${action.variant === "ghost" ? styles.actionStart : ""}`}
-                    disabled={blocked()}
+                    disabled={props.disabled}
+                    aria-disabled={inFlight() ? "true" : undefined}
                     pending={pendingFor(action.id)}
                     aria-busy={busy() === action.id || undefined}
-                    onClick={() => void respond(action.id, action.response)}
+                    onKeyDown={(e) => {
+                      blockRepeatedEnter(e);
+                    }}
+                    onClick={(e) =>
+                      void respond(
+                        action.id,
+                        action.response,
+                        isKeyboardActivation(e),
+                        e.currentTarget,
+                      )
+                    }
                   >
                     {action.label}
                   </Button>
@@ -291,7 +324,7 @@ function PromptBody(props: PromptBodyProps) {
                       if (e.key !== "Enter" || isImeKeyEvent(e)) return;
                       e.preventDefault();
                       if (e.repeat) return;
-                      submitAnswers();
+                      submitAnswers(true, e.currentTarget);
                     }}
                   />
                 </Show>
@@ -303,9 +336,20 @@ function PromptBody(props: PromptBodyProps) {
           <Button
             variant="secondary"
             class={styles.action}
-            disabled={blocked()}
+            disabled={props.disabled}
+            aria-disabled={inFlight() ? "true" : undefined}
             pending={pendingFor("dismiss")}
-            onClick={() => void respond("dismiss", { behavior: "deny" })}
+            onKeyDown={(e) => {
+              blockRepeatedEnter(e);
+            }}
+            onClick={(e) =>
+              void respond(
+                "dismiss",
+                { behavior: "deny" },
+                isKeyboardActivation(e),
+                e.currentTarget,
+              )
+            }
           >
             Dismiss
           </Button>
@@ -313,9 +357,13 @@ function PromptBody(props: PromptBodyProps) {
             variant="primary"
             class={styles.action}
             disabled={sendDisabled()}
+            aria-disabled={inFlight() ? "true" : undefined}
             pending={pendingFor("send")}
             aria-busy={busy() === "send" || undefined}
-            onClick={submitAnswers}
+            onKeyDown={(e) => {
+              blockRepeatedEnter(e);
+            }}
+            onClick={(e) => submitAnswers(isKeyboardActivation(e), e.currentTarget)}
           >
             Send
           </Button>
@@ -417,7 +465,9 @@ export function PromptCard(props: PromptCardProps) {
           nextCard?.isConnected && requestId() !== null && !presence.exiting(),
         );
         if (hasLivePrompt && nextCard) {
-          if (focusFirstAvailable(focusablesInScope(nextCard), { reveal: true })) return;
+          const group = nextCard.querySelector<HTMLElement>('[role="group"][tabindex="-1"]');
+          if (focusFirstAvailable([group, ...focusablesInScope(nextCard)], { reveal: true }))
+            return;
         }
         const composer = findComposerInput(scope);
         const scrollRegion = scope?.querySelector<HTMLElement>("[data-timeline-scroll]") ?? null;

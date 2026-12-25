@@ -3,6 +3,7 @@ import { requestName } from "../../components/ui/NameDialog";
 import { isCoarsePointer } from "../composer/composerKeys";
 import { PRIMARY_HOST_VALUE } from "../daemon/hostOptions";
 import { createArmConfirm } from "../interaction/confirm";
+import { ignoreHeldKey } from "../interaction/heldEnter";
 import { createMenuSelectionBlink } from "../interaction/menuBlink";
 import { SHADOW_FOCUS_HOST } from "../interaction/overlay";
 import { resolveTabKey } from "../interaction/tabs";
@@ -284,6 +285,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     byKeyboard = false,
     origin: Element | null = document.activeElement,
   ) => {
+    if (byKeyboard) ignoreHeldKey("Enter");
     const wasActive = store.activeId() === terminalId;
     setKeepRailFocus(false);
     setKeyboardPick(byKeyboard ? terminalId : null);

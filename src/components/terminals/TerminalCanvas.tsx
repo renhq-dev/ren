@@ -8,6 +8,7 @@ import {
   onMount,
   Show,
 } from "solid-js";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createDelayedPending, RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
@@ -43,6 +44,7 @@ interface TerminalCanvasProps {
   escapeCloses?: boolean;
   railGliding?: boolean;
   onExitFocus?: () => void;
+  onFocusChange?: (focused: boolean) => void;
 }
 
 interface PaneNotice {
@@ -74,6 +76,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   const autofocusOrigin = createMemo(() => props.autofocusOrigin ?? null);
   const escapeCloses = createMemo(() => Boolean(props.escapeCloses));
   const onExitFocus = createMemo(() => props.onExitFocus);
+  const onFocusChange = createMemo(() => props.onFocusChange);
   const hintId = createUniqueId();
   let hostEl!: HTMLDivElement;
   let hintEl: HTMLSpanElement | undefined;
@@ -165,6 +168,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     setRenderer(created);
 
     term.attachCustomKeyEventHandler((e) => {
+      if (isImeKeyEvent(e)) return true;
       if (isTerminalFocusExitShortcut(e)) {
         if (e.type === "keydown" && !e.repeat) {
           e.preventDefault();
@@ -193,7 +197,15 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
       ownership.input();
       send({ type: "input", data: controlled ? toControlInput(typed) : typed });
     });
-    term.textarea?.addEventListener("focus", ownership.focus);
+    const onTermFocus = () => {
+      ownership.focus();
+      onFocusChange()?.(true);
+    };
+    const onTermBlur = () => {
+      onFocusChange()?.(false);
+    };
+    term.textarea?.addEventListener("focus", onTermFocus);
+    term.textarea?.addEventListener("blur", onTermBlur);
     if (term.textarea) {
       const hint = document.createElement("span");
       hint.id = hintId;
@@ -226,6 +238,9 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     onCleanup(() => {
       cancelAnimationFrame(focusFrame);
       cancelAnimationFrame(frame);
+      term.textarea?.removeEventListener("focus", onTermFocus);
+      term.textarea?.removeEventListener("blur", onTermBlur);
+      onFocusChange()?.(false);
       hintEl?.remove();
       hintEl = undefined;
       resizeObserver.disconnect();

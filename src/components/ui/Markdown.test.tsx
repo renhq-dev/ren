@@ -1,0 +1,58 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Markdown } from "./Markdown";
+
+let dispose: (() => void) | null = null;
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+describe("Markdown streaming wide table focus", () => {
+  it("retains focus on a focused overflowing table wrapper across streaming chunks", async () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          callbacks.push(cb);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+
+    const [text, setText] = createSignal(
+      "| Col A | Col B | Col C |\n| --- | --- | --- |\n| one | two | three |",
+    );
+    dispose = render(() => <Markdown text={text()} streaming />, document.body);
+
+    const wrap = document.body.querySelector<HTMLElement>(".ren-table-wrap")!;
+    expect(wrap).not.toBeNull();
+    Object.defineProperty(wrap, "clientWidth", { configurable: true, get: () => 240 });
+    Object.defineProperty(wrap, "scrollWidth", { configurable: true, get: () => 680 });
+    for (const cb of callbacks) cb([], {} as ResizeObserver);
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+
+    expect(wrap.getAttribute("tabindex")).toBe("0");
+    expect(wrap.getAttribute("role")).toBe("region");
+    expect(wrap.getAttribute("aria-label")).toBe("Scrollable table");
+
+    wrap.focus();
+    expect(document.activeElement).toBe(wrap);
+
+    setText(
+      "| Col A | Col B | Col C |\n| --- | --- | --- |\n| one | two | three |\n| four | five | six |",
+    );
+    expect(document.body.querySelector(".ren-table-wrap")).toBe(wrap);
+    expect(document.activeElement).toBe(wrap);
+    expect(wrap.getAttribute("tabindex")).toBe("0");
+    expect(wrap.getAttribute("role")).toBe("region");
+    expect(wrap.getAttribute("aria-label")).toBe("Scrollable table");
+  });
+});

@@ -16,11 +16,11 @@
   flex-direction: column;
 }
 
-.powerRow:disabled {
+.powerRow:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.45;
   cursor: default;
 }
 
 .powerError {
-  margin: 4px 0;
+  margin: 4px 6px 6px;
 }

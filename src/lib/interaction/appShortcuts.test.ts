@@ -7,10 +7,15 @@ import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { stubFrames } from "../../test/domStubs";
 import { fakeDaemon } from "../../test/fakeDaemon";
 
-const overlays = vi.hoisted(() => ({ open: false, modal: false }));
+const overlays = vi.hoisted(() => ({
+  open: false,
+  modal: false,
+  dismissTransientPopovers: vi.fn(),
+}));
 vi.mock("./overlay", () => ({
   isModalOpen: () => overlays.modal,
   isOverlayOpen: () => overlays.open || overlays.modal,
+  dismissTransientPopovers: () => overlays.dismissTransientPopovers(),
 }));
 
 type Key = Partial<
@@ -65,6 +70,7 @@ describe("createAppShortcuts", () => {
   afterEach(() => {
     overlays.open = false;
     overlays.modal = false;
+    overlays.dismissTransientPopovers.mockReset();
     vi.unstubAllGlobals();
   });
 
@@ -296,6 +302,7 @@ describe("createAppShortcuts", () => {
     const repeatFind = press({ ...CMD_F, repeat: true });
     expect(repeatFind.defaultPrevented).toBe(true);
     expect(ctx.findInThread).toHaveBeenCalledTimes(1);
+    expect(overlays.dismissTransientPopovers).toHaveBeenCalledTimes(1);
     press(CMD_K);
     expect(ctx.switcherOpen()).toBe(true);
     ctx.dispose();

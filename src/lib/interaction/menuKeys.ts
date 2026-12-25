@@ -57,7 +57,7 @@ export function focusFirstMenuItem(
           : null);
       if (!el) continue;
       el.focus({ preventScroll: true });
-      el.scrollIntoView?.({ block: "nearest" });
+      el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
       return;
     }
   });

@@ -61,4 +61,10 @@ describe("terminal paste keys", () => {
     expect(pasteKeyAction(key({ key: "Escape", keyCode: 229 }), true)).toBeNull();
     expect(pasteKeyAction(key({ key: "a" }), true)).toBeNull();
   });
+
+  it("ignores repeated Enter and Escape so held keys cannot double-submit or cascade", () => {
+    expect(pasteKeyAction(key({ key: "Enter", repeat: true }), true)).toBeNull();
+    expect(pasteKeyAction(key({ key: "Escape", repeat: true }), true)).toBeNull();
+    expect(pasteKeyAction(key({ key: "Escape", repeat: true }), false)).toBeNull();
+  });
 });

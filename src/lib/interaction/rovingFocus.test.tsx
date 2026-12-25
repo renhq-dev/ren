@@ -74,11 +74,14 @@ describe("createRovingFocus", () => {
     document.body.replaceChildren();
   });
 
-  const mount = (html: string, items: string, reveal = false) => {
+  const mount = (html: string, items: string, reveal?: boolean) => {
     const list = document.createElement("div");
     list.innerHTML = html;
     document.body.append(list);
-    list.addEventListener("keydown", createRovingFocus({ items, reveal }));
+    list.addEventListener(
+      "keydown",
+      createRovingFocus(reveal === undefined ? { items } : { items, reveal }),
+    );
     const press = (target: Element, k: string, init: KeyboardEventInit = {}) => {
       const event = new KeyboardEvent("keydown", {
         key: k,
@@ -124,11 +127,10 @@ describe("createRovingFocus", () => {
     expect(document.activeElement).toBe(work);
   });
 
-  it("reveals the focused row when asked", () => {
+  it("reveals the focused row by default with nearest-edge scrolling and supports reveal: false opt-out", () => {
     const { list, press } = mount(
       `<button role="option">Opus</button><button role="option">Sonnet</button>`,
       LISTBOX_OPTIONS,
-      true,
     );
     const [opus, sonnet] = [...list.querySelectorAll<HTMLElement>("button")];
     const reveal = vi.fn();
@@ -136,7 +138,20 @@ describe("createRovingFocus", () => {
     opus.focus();
     press(opus, "End");
     expect(document.activeElement).toBe(sonnet);
-    expect(reveal).toHaveBeenCalledWith({ block: "nearest" });
+    expect(reveal).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+
+    const quiet = mount(
+      `<button role="option">Alpha</button><button role="option">Beta</button>`,
+      LISTBOX_OPTIONS,
+      false,
+    );
+    const [alpha, beta] = [...quiet.list.querySelectorAll<HTMLElement>("button")];
+    const noReveal = vi.fn();
+    beta.scrollIntoView = noReveal;
+    alpha.focus();
+    quiet.press(alpha, "End");
+    expect(document.activeElement).toBe(beta);
+    expect(noReveal).not.toHaveBeenCalled();
   });
 
   it("leaves keys that a row or a text field already handled", () => {

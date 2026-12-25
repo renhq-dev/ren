@@ -477,7 +477,10 @@ export function Popover<T>(props: PopoverProps<T>) {
       modal: false,
       contains: (target) => untrack(panel)?.contains(target) || anchorOwns(target),
       panel: () => untrack(panel),
-      opener: anchorElement,
+      opener: () => {
+        const anchor = anchorElement();
+        return anchor && anchor.tabIndex >= 0 ? anchor : (returnTarget() ?? anchor);
+      },
       onClose: close,
     });
   });

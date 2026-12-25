@@ -216,11 +216,14 @@ function stripFadeStyle(el: HTMLElement): string {
     .join("; ");
 }
 
+type IgnoredAttrsFor = (el: HTMLElement) => ReadonlySet<string> | undefined;
+
 function sameBaseElement(
   live: HTMLElement,
   next: HTMLElement,
   fadeClass: string,
   chromeClass: string,
+  ignoredAttrs?: ReadonlySet<string>,
 ): boolean {
   if (live.tagName !== next.tagName) return false;
   if (
@@ -229,15 +232,25 @@ function sameBaseElement(
   ) {
     return false;
   }
-  if (stripFadeStyle(live) !== stripFadeStyle(next)) return false;
+  if (!ignoredAttrs?.has("style") && stripFadeStyle(live) !== stripFadeStyle(next)) return false;
   const names = new Set<string>();
   for (const attr of live.attributes) {
-    if (attr.name !== "class" && attr.name !== "style" && attr.name !== "data-word") {
+    if (
+      attr.name !== "class" &&
+      attr.name !== "style" &&
+      attr.name !== "data-word" &&
+      !ignoredAttrs?.has(attr.name)
+    ) {
       names.add(attr.name);
     }
   }
   for (const attr of next.attributes) {
-    if (attr.name !== "class" && attr.name !== "style" && attr.name !== "data-word") {
+    if (
+      attr.name !== "class" &&
+      attr.name !== "style" &&
+      attr.name !== "data-word" &&
+      !ignoredAttrs?.has(attr.name)
+    ) {
       names.add(attr.name);
     }
   }
@@ -255,7 +268,13 @@ function hasFadeAnnotation(el: HTMLElement, fadeClass: string, chromeClass: stri
   );
 }
 
-function canReuse(live: Node, next: Node, fadeClass: string, chromeClass: string): boolean {
+function canReuse(
+  live: Node,
+  next: Node,
+  fadeClass: string,
+  chromeClass: string,
+  ignoredAttrsFor?: IgnoredAttrsFor,
+): boolean {
   if (live instanceof Text) return next instanceof Text;
   if (live instanceof HTMLElement && next instanceof HTMLElement) {
     if (
@@ -276,13 +295,15 @@ function canReuse(live: Node, next: Node, fadeClass: string, chromeClass: string
     ) {
       return false;
     }
+    const ignoredAttrs = ignoredAttrsFor?.(live);
     if (
+      !ignoredAttrs &&
       !hasFadeAnnotation(live, fadeClass, chromeClass) &&
       !hasFadeAnnotation(next, fadeClass, chromeClass)
     ) {
       return live.cloneNode(false).isEqualNode(next.cloneNode(false));
     }
-    return sameBaseElement(live, next, fadeClass, chromeClass);
+    return sameBaseElement(live, next, fadeClass, chromeClass, ignoredAttrs);
   }
   return live.cloneNode(false).isEqualNode(next.cloneNode(false));
 }
@@ -310,11 +331,12 @@ function patchChildren(
   fadeClass: string,
   chromeClass: string,
   animateChrome: boolean,
+  ignoredAttrsFor?: IgnoredAttrsFor,
 ): void {
   let from = live.firstChild;
   for (const to of Array.from(next.childNodes)) {
     let match = from;
-    while (match && !canReuse(match, to, fadeClass, chromeClass)) {
+    while (match && !canReuse(match, to, fadeClass, chromeClass, ignoredAttrsFor)) {
       match = to instanceof Text || mountedContent.has(match) ? null : match.nextSibling;
     }
     if (!match) {
@@ -329,7 +351,7 @@ function patchChildren(
     } else if (match instanceof Text && to instanceof Text) {
       if (match.data !== to.data) match.data = to.data;
     } else {
-      patchChildren(match, to, fadeClass, chromeClass, animateChrome);
+      patchChildren(match, to, fadeClass, chromeClass, animateChrome, ignoredAttrsFor);
     }
     from = match.nextSibling;
   }
@@ -382,6 +404,7 @@ export function createBlockPatcher(
   blockClass: string,
   fadeClass: string,
   chromeClass = "",
+  ignoredAttrsFor?: IgnoredAttrsFor,
 ): BlockPatcher {
   let shown: BlockSummary[] = [];
   let shownText = "";
@@ -462,7 +485,14 @@ export function createBlockPatcher(
         if (plan.wrapFrom < start + freshBlock.text.trimEnd().length) {
           pendingBlocks.push({ block: freshBlock, el, start });
         } else {
-          patchChildren(el, freshBlock.content, fadeClass, chromeClass, animateChrome);
+          patchChildren(
+            el,
+            freshBlock.content,
+            fadeClass,
+            chromeClass,
+            animateChrome,
+            ignoredAttrsFor,
+          );
         }
       }
       start += next[i].text.length;
@@ -488,7 +518,7 @@ export function createBlockPatcher(
       const nextFreshIndex = () => freshIndex++;
       for (const { block, el, targets } of prepared) {
         applyTargets(targets, plan, fadeClass, freshCount, nextFreshIndex);
-        patchChildren(el, block.content, fadeClass, chromeClass, animateChrome);
+        patchChildren(el, block.content, fadeClass, chromeClass, animateChrome, ignoredAttrsFor);
       }
     }
     removeUntil(root.children[next.length] ?? null, null);

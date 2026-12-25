@@ -13,11 +13,14 @@ export const prefillPasteDraft = (
 type PasteKeyAction = "insert" | "close" | null;
 
 export function pasteKeyAction(
-  e: Pick<KeyboardEvent, "key" | "shiftKey" | "isComposing"> & { keyCode?: number },
+  e: Pick<KeyboardEvent, "key" | "shiftKey" | "isComposing"> & {
+    keyCode?: number;
+    repeat?: boolean;
+  },
   inField: boolean,
 ): PasteKeyAction {
   if (isImeComposing(e)) return null;
-  if (e.key === "Escape") return "close";
-  if (e.key === "Enter" && !e.shiftKey && inField) return "insert";
+  if (e.key === "Escape") return e.repeat ? null : "close";
+  if (e.key === "Enter" && !e.shiftKey && inField) return e.repeat ? null : "insert";
   return null;
 }

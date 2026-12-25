@@ -427,4 +427,44 @@ describe("ContextMenu keyboard Shift+F10 and Copy thread ID", () => {
     expect(document.querySelector("[data-context-menu]")).toBeNull();
     expect(document.activeElement).toBe(linkBtn);
   });
+
+  it("portals inside an enclosing aria-modal dialog via portal='dialog' while preserving focus return", async () => {
+    stubMatchMedia();
+    cleanup.push(render(() => <ContextMenuHost />, document.body));
+    cleanup.push(bindContextMenus(window, document));
+
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("data-context-scope", "");
+    dialog.setAttribute("data-host-id", "srv_gpu");
+    const linkBtn = document.createElement("button");
+    linkBtn.type = "button";
+    linkBtn.setAttribute("data-thread-id", "th-dialog-1");
+    linkBtn.textContent = "@Nested";
+    vi.spyOn(linkBtn, "getBoundingClientRect").mockReturnValue(new DOMRect(60, 80, 70, 24));
+    dialog.append(linkBtn);
+    document.body.append(dialog);
+
+    linkBtn.focus();
+    linkBtn.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "F10",
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
+    const menuEl = document.querySelector<HTMLElement>("[data-context-menu]")!;
+    expect(menuEl).not.toBeNull();
+    expect(dialog.contains(menuEl)).toBe(true);
+
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    expect(document.activeElement).toBe(menuEl.querySelector('[role="menuitem"]'));
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.querySelector("[data-context-menu]")).toBeNull();
+    expect(document.activeElement).toBe(linkBtn);
+  });
 });

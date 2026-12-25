@@ -132,4 +132,61 @@ describe("StatusRow header", () => {
       Reflect.deleteProperty(Element.prototype, "animate");
     }
   });
+
+  it("guards custom button Space/Enter against modifiers, IME composition, and stray keyup", () => {
+    const onClick = vi.fn();
+    dispose = render(
+      () => <StatusRow label="Waiting" running startedAtMs={Date.now()} onClick={onClick} />,
+      host,
+    );
+    const btn = host.querySelector<HTMLElement>('[role="button"]')!;
+    btn.focus();
+
+    const optSpace = new KeyboardEvent("keydown", {
+      key: " ",
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    btn.dispatchEvent(optSpace);
+    btn.dispatchEvent(new KeyboardEvent("keyup", { key: " ", altKey: true, bubbles: true }));
+    expect(optSpace.defaultPrevented).toBe(false);
+    expect(onClick).not.toHaveBeenCalled();
+
+    const ctrlSpace = new KeyboardEvent("keydown", {
+      key: " ",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    btn.dispatchEvent(ctrlSpace);
+    expect(ctrlSpace.defaultPrevented).toBe(false);
+
+    const imeEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(imeEnter, "keyCode", { value: 229 });
+    btn.dispatchEvent(imeEnter);
+    expect(imeEnter.defaultPrevented).toBe(false);
+    expect(onClick).not.toHaveBeenCalled();
+
+    btn.dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true, cancelable: true }));
+    expect(onClick).not.toHaveBeenCalled();
+
+    btn.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
+    btn.dispatchEvent(new FocusEvent("blur"));
+    btn.dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true, cancelable: true }));
+    expect(onClick).not.toHaveBeenCalled();
+
+    btn.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
+    btn.dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true, cancelable: true }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+
+    btn.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    expect(onClick).toHaveBeenCalledTimes(2);
+  });
 });

@@ -5,6 +5,7 @@
 
 .body {
   composes: thin from "../../styles/scroll.module.css";
+  composes: focusRegion from "../../styles/scroll.module.css";
   position: relative;
   flex: 1;
   min-height: 0;

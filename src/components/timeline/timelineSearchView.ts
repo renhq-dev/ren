@@ -18,6 +18,41 @@ import type { TimelineBlock } from "../../lib/timeline/turns";
 const SEARCH_MAX_RANGES = 4000;
 const SEARCH_REPAINT_MS = 120;
 const SEARCH_REVEAL_GAP_PX = 16;
+const TOP_OVERLAY_SELECTOR =
+  "[data-worktree-setup]:not([inert]), [data-floating-notice]:not([inert])";
+
+export function measureTopOverlaysBottom(
+  scrollEl: HTMLElement,
+  options?: { barEl?: HTMLElement; exclude?: HTMLElement },
+): number {
+  const scrollRect = scrollEl.getBoundingClientRect();
+  let covered = scrollRect.top;
+  const { barEl, exclude } = options ?? {};
+  if (barEl && barEl !== exclude) {
+    const barRect = barEl.getBoundingClientRect();
+    if (barRect.height > 0) covered = Math.max(covered, barRect.bottom);
+  }
+  const scope = scrollEl.closest("main") ?? scrollEl.parentElement;
+  if (!scope) return covered;
+  for (const el of scope.querySelectorAll<HTMLElement>(TOP_OVERLAY_SELECTOR)) {
+    if (
+      el === exclude ||
+      (exclude && exclude.contains(el)) ||
+      el.closest("[data-worktree-setup-inline], [data-offstage], [inert]")
+    ) {
+      continue;
+    }
+    const rect = el.getBoundingClientRect();
+    if (
+      rect.height > 0 &&
+      rect.bottom > covered &&
+      (scrollRect.height <= 0 || rect.top < scrollRect.bottom)
+    ) {
+      covered = Math.max(covered, rect.bottom);
+    }
+  }
+  return covered;
+}
 
 type TimelineSearch = ReturnType<typeof createTimelineSearch>;
 type SearchResults = NonNullable<ReturnType<TimelineSearch["state"]>["results"]>;
@@ -57,10 +92,10 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
   };
 
   const searchViewport = () => {
-    const { top, bottom } = options.scrollEl().getBoundingClientRect();
-    const barBottom = barEl?.getBoundingClientRect().bottom ?? top;
+    const { bottom } = options.scrollEl().getBoundingClientRect();
+    const top = measureTopOverlaysBottom(options.scrollEl(), { barEl });
     return {
-      top: Math.max(top, barBottom) + SEARCH_REVEAL_GAP_PX,
+      top: top + SEARCH_REVEAL_GAP_PX,
       bottom: bottom - options.bottomInset() - SEARCH_REVEAL_GAP_PX,
     };
   };

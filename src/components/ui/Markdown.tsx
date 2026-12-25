@@ -53,7 +53,7 @@ interface MarkdownProps {
   connected?: boolean;
 }
 
-const FADE_ATTRS = ["style", "data-scroll-fade", "tabindex", "role", "aria-label"];
+const FADE_ATTRS = new Set(["style", "data-scroll-fade", "tabindex", "role", "aria-label"]);
 
 function inlineReserveStyle(dims: ImageDims | null): Record<string, string> | undefined {
   if (!dims || dims.w <= 0 || dims.h <= 0) return undefined;
@@ -387,23 +387,17 @@ function createTableFades(root: HTMLElement) {
     for (const fade of fades.values()) fade.stop();
   });
 
-  return (patch: () => void) => {
-    const painted = Array.from(fades.keys(), (wrap) => {
-      const values = FADE_ATTRS.map((name) => wrap.getAttribute(name));
-      for (const name of FADE_ATTRS) wrap.removeAttribute(name);
-      return { wrap, values };
-    });
+  const ignoredAttrsFor = (el: HTMLElement) => (fades.has(el) ? FADE_ATTRS : undefined);
+
+  const keep = (patch: () => void) => {
     patch();
-    for (const { wrap, values } of painted) {
+    for (const [wrap, fade] of fades) {
       if (!root.contains(wrap)) {
-        fades.get(wrap)?.stop();
+        fade.stop();
         fades.delete(wrap);
-        continue;
+      } else {
+        fade.update();
       }
-      FADE_ATTRS.forEach((name, i) => {
-        const value = values[i];
-        if (value !== null) wrap.setAttribute(name, value);
-      });
     }
     for (const wrap of root.querySelectorAll<HTMLElement>(".ren-table-wrap")) {
       if (fades.has(wrap)) continue;
@@ -419,6 +413,8 @@ function createTableFades(root: HTMLElement) {
       if (fade) fades.set(wrap, fade);
     }
   };
+
+  return { keep, ignoredAttrsFor };
 }
 
 function createListCode(root: HTMLElement, Code: ListCode) {
@@ -474,9 +470,15 @@ export function Markdown(props: MarkdownProps) {
   return (
     <div
       ref={(root) => {
-        const patch = createBlockPatcher(root, styles.block, styles.newWord, styles.newChrome);
+        const tableFades = createTableFades(root);
+        const patch = createBlockPatcher(
+          root,
+          styles.block,
+          styles.newWord,
+          styles.newChrome,
+          tableFades.ignoredAttrsFor,
+        );
         onCleanup(patch.dispose);
-        const keepTableFades = createTableFades(root);
         const listCode = untrack(() => props.listCode);
         const mountListCode = listCode && createListCode(root, listCode);
         const syncImages = createMarkdownImages(
@@ -495,7 +497,7 @@ export function Markdown(props: MarkdownProps) {
             streaming,
             Boolean(untrack(() => props.liveArrival)),
           );
-          keepTableFades(() => patch(next, hydrating || !streamed, streaming));
+          tableFades.keep(() => patch(next, hydrating || !streamed, streaming));
           mountListCode?.();
           syncImages();
         });

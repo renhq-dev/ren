@@ -220,4 +220,63 @@ describe("ThreadActions Move to", () => {
     await new Promise((r) => requestAnimationFrame(r));
     expect(document.activeElement).toBe(button("Move to"));
   });
+
+  it("keeps focus on pending/failed power actions via aria-disabled and mounts ErrorBanner outside role=menu", async () => {
+    const [powerState, setPowerState] = createSignal<{
+      pending: "fork" | null;
+      error: string | null;
+    } | null>(null);
+    let finishFork!: (ok: boolean) => void;
+    const runPower = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          setPowerState({ pending: "fork", error: null });
+          finishFork = (ok) => {
+            setPowerState(ok ? null : { pending: null, error: "Fork failed" });
+            resolve(ok);
+          };
+        }),
+    );
+    const actions = {
+      moveToFolder,
+      isConnected: () => true,
+      powerState: () => powerState(),
+      registerPowerMenu: () => () => {},
+      clearPowerError: () => setPowerState(null),
+      runPower,
+      dismissFailed: vi.fn(),
+    } as unknown as ThreadActionHandlers;
+
+    dispose = render(
+      () => (
+        <ThreadActions
+          thread={{ id: "t1", status: "idle" } as RenAgent}
+          sidebarState={DEFAULT_SIDEBAR_STATE}
+          actions={actions}
+          onClose={() => {}}
+        />
+      ),
+      root,
+    );
+
+    const forkBtn = button("Fork");
+    forkBtn.focus();
+    forkBtn.click();
+    expect(runPower).toHaveBeenCalledTimes(1);
+    expect(forkBtn.disabled).toBe(false);
+    expect(forkBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(forkBtn);
+
+    forkBtn.click();
+    expect(runPower).toHaveBeenCalledTimes(1);
+
+    finishFork(false);
+    await Promise.resolve();
+    expect(forkBtn.getAttribute("aria-disabled")).toBeNull();
+    expect(document.activeElement).toBe(forkBtn);
+
+    const alert = root.querySelector<HTMLElement>('[role="alert"]')!;
+    expect(alert).not.toBeNull();
+    expect(alert.closest('[role="menu"]')).toBeNull();
+  });
 });

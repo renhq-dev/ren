@@ -18,7 +18,7 @@ import {
 } from "../../lib/threads/activeWork";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { createElapsedClock, ElapsedTimer } from "./ElapsedTimer";
@@ -32,7 +32,7 @@ const WaitingMenu = lazy(loadWaitingMenu);
 export interface WaitingActions {
   activity: ThreadActivityStore;
   threadId: string | null;
-  peek: (threadId: string, byKeyboard?: boolean) => void;
+  peek: (threadId: string, byKeyboard?: boolean, returnFocusEl?: HTMLElement | null) => void;
   openSubagent: (
     subagentId: string,
     returnFocusEl: HTMLElement | undefined,
@@ -66,23 +66,30 @@ export function StatusRow(props: StatusRowProps) {
     resetKey: () => props.resetKey,
   });
   const labelTwin = createSwapLabelTwin();
+  let spacePressed = false;
+  const isPlainKey = (e: KeyboardEvent) => !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!props.onClick || e.defaultPrevented) return;
+    if (!props.onClick || e.defaultPrevented || isImeKeyEvent(e) || !isPlainKey(e)) return;
     if (e.key === "Enter" && !e.repeat) {
       e.preventDefault();
       props.onClick();
     } else if (e.key === " ") {
       e.preventDefault();
+      if (!e.repeat) spacePressed = true;
     }
   };
 
   const onKeyUp = (e: KeyboardEvent) => {
-    if (!props.onClick || e.defaultPrevented) return;
-    if (e.key === " ") {
-      e.preventDefault();
-      props.onClick();
-    }
+    if (!spacePressed || e.key !== " ") return;
+    spacePressed = false;
+    if (!props.onClick || e.defaultPrevented || isImeKeyEvent(e) || !isPlainKey(e)) return;
+    e.preventDefault();
+    props.onClick();
+  };
+
+  const onBlur = () => {
+    spacePressed = false;
   };
 
   return (
@@ -101,6 +108,7 @@ export function StatusRow(props: StatusRowProps) {
         onClick={(e) => props.onClick?.(e)}
         onKeyDown={onKeyDown}
         onKeyUp={onKeyUp}
+        onBlur={onBlur}
       >
         <Shimmer active={shouldShimmer()} primed={props.running} class={styles.body}>
           {(copy) => (
@@ -264,6 +272,11 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
                 targets={menuTargets()}
                 activity={actions()!.activity}
                 threadId={actions()!.threadId}
+                onPeek={(id, el, byKeyboard) =>
+                  byKeyboard || menuByKeyboard()
+                    ? actions()?.peek(id, true, el)
+                    : actions()?.peek(id, false, el)
+                }
                 onOpenSubagent={(id, el, byKeyboard) =>
                   byKeyboard || menuByKeyboard()
                     ? actions()?.openSubagent(id, el, true)

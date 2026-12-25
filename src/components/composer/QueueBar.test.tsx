@@ -666,3 +666,116 @@ describe("QueueBar media attachment chips", () => {
     expect(document.body.textContent).toContain("recording.mp4");
   });
 });
+
+describe("QueueBar held-Enter, remove failure focus, and narrow row menu arm announcement", () => {
+  it("blocks held-Enter cascade on Send now while keeping neighbor focus handoff", async () => {
+    stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
+    const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("q1"), item("q2")]);
+    const sendNow = vi.fn(async (target: RenAgentQueueItem) => {
+      setItems((prev) => prev.filter((entry) => entry.id !== target.id));
+    });
+    dispose = render(
+      () => (
+        <QueueBar
+          client={null}
+          clientEpoch={1}
+          threadId="t1"
+          threads={[]}
+          connState="connected"
+          queue={queueOf(items, { sendNow })}
+        />
+      ),
+      document.body,
+    );
+
+    const sendBtn = () =>
+      document.body.querySelector<HTMLButtonElement>('[data-queue-action="send-now"]')!;
+    sendBtn().focus();
+    sendBtn().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(sendNow).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(sendBtn());
+    expect(sendBtn().closest<HTMLElement>("[data-flip-key]")?.dataset.flipKey).toBe("q2");
+
+    const repeatEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    sendBtn().dispatchEvent(repeatEnter);
+    expect(repeatEnter.defaultPrevented).toBe(true);
+    expect(sendNow).toHaveBeenCalledTimes(1);
+
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    const freshEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: false,
+      bubbles: true,
+      cancelable: true,
+    });
+    sendBtn().dispatchEvent(freshEnter);
+    expect(freshEnter.defaultPrevented).toBe(false);
+    sendBtn().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    expect(sendNow).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps focus on Remove via aria-disabled across a failed withdrawal and announces narrow rowMenu arming", async () => {
+    const [actionId, setActionId] = createSignal<string | null>(null);
+    let rejectWithdraw!: (err: Error) => void;
+    const withdraw = vi.fn(
+      (id: string) =>
+        new Promise<void>((_, reject) => {
+          setActionId(id);
+          rejectWithdraw = (err) => {
+            setActionId(null);
+            reject(err);
+          };
+        }),
+    );
+    dispose = render(
+      () => (
+        <QueueBar
+          client={null}
+          clientEpoch={1}
+          threadId="t1"
+          threads={[]}
+          connState="connected"
+          queue={queueOf(() => [item("q1")], {
+            withdraw,
+            actionFor: (id) => (actionId() === id ? "remove" : null),
+          })}
+        />
+      ),
+      document.body,
+    );
+
+    const removeBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-queue-action="remove"]',
+    )!;
+    removeBtn.focus();
+    removeBtn.click();
+    expect(removeBtn.textContent).toBe("Confirm remove");
+    removeBtn.click();
+    expect(withdraw).toHaveBeenCalledTimes(1);
+    expect(removeBtn.disabled).toBe(false);
+    expect(removeBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(removeBtn);
+
+    rejectWithdraw(new Error("failed"));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(removeBtn);
+
+    document.body
+      .querySelector<HTMLButtonElement>('button[aria-label="Queued message actions"]')!
+      .click();
+    const menuRemove = [
+      ...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ].find((el) => el.textContent?.includes("Remove"))!;
+    menuRemove.click();
+    expect(document.body.querySelector("[data-arm-live]")?.textContent).toBe("Confirm remove");
+  });
+});

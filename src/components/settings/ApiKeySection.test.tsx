@@ -257,4 +257,121 @@ describe("KeySection contracts", () => {
     await flush();
     expect(document.activeElement).toBe(btn("Replace"));
   });
+
+  it("closes ExplainerHeading popover on Escape 1 before canceling inline mode switch on Escape 2", async () => {
+    const t = mount("subscription", { restart: 2, busy: 0 });
+    t.toggle().click();
+    await flush();
+    expect(t.button("Cancel")).not.toBeNull();
+
+    const explainerTrigger = t.host.querySelector<HTMLButtonElement>(
+      'button[aria-label="How the API key works"]',
+    )!;
+    explainerTrigger.click();
+    expect(
+      document.querySelector('[role="dialog"][aria-label="How the API key works"]'),
+    ).not.toBeNull();
+
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    await flush();
+    expect(
+      document.querySelector(
+        '[role="dialog"][aria-label="How the API key works"]:not([data-popover-exiting])',
+      ),
+    ).toBeNull();
+    expect(t.button("Cancel")).not.toBeNull();
+
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    await flush();
+    expect(t.button("Cancel")).toBeNull();
+  });
+
+  it("tracks async focus ownership across first save, rejected save, and remove without stealing focus from links", async () => {
+    const [view, setView] = createSignal<HarnessKeyView | null>({
+      hasKey: false,
+      hint: null,
+      mode: "subscription",
+      keySince: null,
+    });
+    let resolveSave!: () => void;
+    let rejectSave!: (err: Error) => void;
+    let resolveRemove!: () => void;
+    let rejectRemove!: (err: Error) => void;
+    const store: ApiKeyControls = {
+      view,
+      loadError: () => null,
+      switching: () => false,
+      busy: () => false,
+      switchFailure: () => null,
+      retrySwitch: async () => {},
+      load: async () => view(),
+      saveKey: vi.fn(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            resolveSave = () => {
+              setView({ hasKey: true, hint: "…1234", mode: "subscription", keySince: null });
+              resolve();
+            };
+            rejectSave = reject;
+          }),
+      ),
+      removeKey: vi.fn(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            resolveRemove = () => {
+              setView({ hasKey: false, hint: null, mode: "subscription", keySince: null });
+              resolve();
+            };
+            rejectRemove = reject;
+          }),
+      ),
+      planModeSwitch: async () => ({ restart: 0, busy: 0 }),
+      switchMode: async () => {},
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    disposers.push(
+      render(() => <ApiKeySection harness="antigravity" store={store} connected />, host),
+    );
+    const btn = (label: string) =>
+      [...host.querySelectorAll("button")].find((el) => el.textContent?.trim() === label) ?? null;
+
+    const input = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    const helpLink = host.querySelector<HTMLAnchorElement>("a[href]")!;
+    input.focus();
+    input.value = "bad-key";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    host.querySelector<HTMLFormElement>("form")!.requestSubmit();
+    helpLink.focus();
+    rejectSave(new Error("Invalid key"));
+    await flush();
+    expect(document.activeElement).toBe(helpLink);
+
+    input.focus();
+    input.value = "good-key";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    host.querySelector<HTMLFormElement>("form")!.requestSubmit();
+    resolveSave();
+    await flush();
+    expect(document.activeElement).toBe(host.querySelector("[role=switch]"));
+
+    const removeBtn = btn("Remove")!;
+    removeBtn.focus();
+    removeBtn.click();
+    removeBtn.click();
+    rejectRemove(new Error("Network error"));
+    await flush();
+    expect(document.activeElement).toBe(removeBtn);
+
+    removeBtn.focus();
+    removeBtn.click();
+    removeBtn.click();
+    resolveRemove();
+    await flush();
+    expect(document.activeElement).toBe(host.querySelector('input[type="password"]'));
+  });
 });

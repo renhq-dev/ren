@@ -106,6 +106,16 @@ button.railRowMain::after {
   align-self: center;
 }
 
+.exitHint {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-press) var(--ease-out);
+}
+
+.exitHint[data-visible="true"] {
+  opacity: 1;
+}
+
 .railRowWrap .railClose {
   z-index: 1;
   margin-right: calc(var(--pad-row-x) - 7px);
@@ -520,10 +530,20 @@ button.railRowMain::after {
 }
 
 @media (max-width: 767px) {
+  .exitHint {
+    display: none;
+  }
+
   .switcher::before {
     content: "";
     position: absolute;
     inset: calc(50% - 22px) 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exitHint {
+    transition: none;
   }
 }
 

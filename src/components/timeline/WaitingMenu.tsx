@@ -24,6 +24,7 @@ import { createInterval } from "../../lib/platform/clock";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { prWatchWorkItemId, withoutPrWatchWork } from "../../lib/prWatch/prWatchDetails";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { Keyed } from "../../lib/keyed";
 import { placeStatusMenu } from "../../lib/timeline/statusMenuPlacement";
 import {
@@ -32,6 +33,7 @@ import {
   MENU_ITEMS,
 } from "../../lib/interaction/rovingFocus";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { threadLinkIntent } from "../../lib/threads/threadLinks";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import {
   ACTIVITY_ROW_SELECTOR,
@@ -54,6 +56,7 @@ interface WaitingMenuProps {
   targets: WaitingTargets;
   activity: ThreadActivityStore;
   threadId: string | null;
+  onPeek?: (threadId: string, returnFocusEl: HTMLElement | undefined, byKeyboard?: boolean) => void;
   onOpenSubagent: (
     subagentId: string,
     returnFocusEl: HTMLElement | undefined,
@@ -65,7 +68,9 @@ interface WaitingMenuProps {
 export default function WaitingMenu(props: WaitingMenuProps) {
   const move = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   let listEl: HTMLDivElement | undefined;
+  const [listNode, setListNode] = createSignal<HTMLDivElement>();
   const close = createMemo(() => props.onClose);
+  const peek = createMemo(() => props.onPeek);
   const openSubagent = createMemo(() => props.onOpenSubagent);
   const anchor = createMemo(() => props.anchor);
   const threadIds = createMemo(() => new Set(props.targets.threadIds));
@@ -124,11 +129,24 @@ export default function WaitingMenu(props: WaitingMenuProps) {
       const el = listEl.querySelector<HTMLElement>(selector);
       if (el) {
         el.focus({ preventScroll: true });
+        el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
         return;
       }
     }
     if (!asMenu()) listEl.focus({ preventScroll: true });
   };
+
+  createEffect(() => {
+    const el = listNode();
+    if (!el || !asMenu()) return;
+    const stop = attachRovingTabIndex(el, { items: MENU_ITEMS });
+    onCleanup(() => {
+      stop();
+      for (const item of el.querySelectorAll<HTMLElement>("button, a[href]")) {
+        item.removeAttribute("tabindex");
+      }
+    });
+  });
 
   createEffect(
     on(
@@ -166,9 +184,13 @@ export default function WaitingMenu(props: WaitingMenuProps) {
         <div
           ref={(el) => {
             listEl = el;
+            setListNode(el);
             attachScrollFade(el);
             attachHoverGlide(el, { rows: ACTIVITY_ROW_SELECTOR });
-            if (asMenu()) attachRovingTabIndex(el, { items: MENU_ITEMS });
+            onCleanup(() => {
+              if (listEl === el) listEl = undefined;
+              setListNode((prev) => (prev === el ? undefined : prev));
+            });
           }}
           class={`${rows.scroll} ${styles.list}`}
           role={asMenu() ? "none" : undefined}
@@ -183,7 +205,19 @@ export default function WaitingMenu(props: WaitingMenuProps) {
                 node={n()}
                 age={formatAge(n().thread.activeTurn?.startedAt)}
                 role={asMenu() ? "menuitem" : undefined}
-                onPick={() => close()()}
+                onPick={(e) => {
+                  const returnFocusEl = anchor()();
+                  const openPeek = peek();
+                  if (openPeek && threadLinkIntent(e) === "peek") {
+                    e.preventDefault();
+                    const byKeyboard = isKeyboardActivation(e);
+                    close()();
+                    if (byKeyboard) openPeek(n().thread.id, returnFocusEl, true);
+                    else openPeek(n().thread.id, returnFocusEl);
+                    return;
+                  }
+                  close()();
+                }}
               />
             )}
           </Keyed>

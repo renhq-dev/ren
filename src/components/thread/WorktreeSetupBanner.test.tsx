@@ -149,4 +149,68 @@ describe("WorktreeSetupBanner", () => {
     expect(button("Run setup")).toBeNull();
     expect(button("Rerun setup")).toBeNull();
   });
+
+  it("hands focus to composer or timeline on dismiss when banner owned focus without stealing external focus", async () => {
+    const main = document.createElement("main");
+    const slot = document.createElement("div");
+    const timeline = document.createElement("div");
+    timeline.tabIndex = 0;
+    timeline.setAttribute("data-timeline-scroll", "");
+    const composer = document.createElement("textarea");
+    composer.setAttribute("data-composer-input", "");
+    const outside = document.createElement("button");
+    main.append(slot, timeline, composer, outside);
+    document.body.append(main);
+
+    const mountInSlot = () =>
+      createRoot((disposeRoot) => {
+        const [snapshot, setSnapshot] = createSignal<WorktreeSetupSnapshot | null>({
+          status: "failed",
+          detail: {
+            type: "worktree_setup",
+            worktreePath: "/w",
+            branchName: "feat/x",
+            log: "",
+            commands: [],
+          },
+          error: "boom",
+        });
+        const [expanded, setExpanded] = createSignal(false);
+        const banner = createMemo(() => describeWorktreeSetup(snapshot(), { reran: false }));
+        const setup: WorktreeSetupStore = {
+          worktreeId: () => "wt-1",
+          banner,
+          starting: () => false,
+          rerunError: () => null,
+          expanded: () => expanded(),
+          setExpanded,
+          dismiss: () => setSnapshot(null),
+          rerun: async () => {},
+        };
+        const disposeRender = render(() => <WorktreeSetupBanner setup={setup} open />, slot);
+        dispose = () => {
+          disposeRender();
+          disposeRoot();
+        };
+        return {
+          setSnapshot,
+          dismissBtn: () =>
+            [...slot.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Dismiss")!,
+        };
+      });
+
+    const first = mountInSlot();
+    first.dismissBtn().focus();
+    first.dismissBtn().click();
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    expect(document.activeElement).toBe(composer);
+
+    dispose?.();
+    slot.replaceChildren();
+    const second = mountInSlot();
+    outside.focus();
+    second.setSnapshot(null);
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    expect(document.activeElement).toBe(outside);
+  });
 });

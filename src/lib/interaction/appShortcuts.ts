@@ -2,7 +2,7 @@ import { createEffect, onCleanup, onMount } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { createDeferredClose } from "./dialog";
 import { queryComposerInput } from "./focusHandoff";
-import { isModalOpen, isOverlayOpen } from "./overlay";
+import { dismissTransientPopovers, isModalOpen, isOverlayOpen } from "./overlay";
 import { resolveShortcut, type ShortcutAction } from "./shortcuts";
 import { isTurnActive } from "../threads/threadActions";
 
@@ -136,7 +136,10 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     if (action === "findInThread") {
       if (!options.readyThread() || options.holding() || isModalOpen() || mainBlocked()) return;
       e.preventDefault();
-      if (!e.repeat) options.findInThread();
+      if (!e.repeat) {
+        options.findInThread();
+        dismissTransientPopovers();
+      }
       return;
     }
     if (action === "toggleDictation") {

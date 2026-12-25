@@ -17,6 +17,7 @@ import {
 } from "../../lib/timeline/timelineSearch";
 import { Button } from "../ui/Button";
 import { SearchField } from "../ui/SearchField";
+import { measureTopOverlaysBottom } from "./timelineSearchView";
 import styles from "./TimelineSearchBar.module.css";
 
 interface TimelineSearchBarProps {
@@ -26,6 +27,40 @@ interface TimelineSearchBarProps {
   onClose: () => void;
   barRef: (el: HTMLDivElement) => void;
   focusRef?: (focus: () => void) => void;
+  scrollEl?: () => HTMLElement | undefined;
+  bottomInset?: () => number;
+}
+
+function isVisibleInScrollport(
+  el: HTMLElement,
+  scroll: HTMLElement,
+  bottomInset: number,
+  exclude?: HTMLElement,
+): boolean {
+  if (!scroll.contains(el)) return true;
+  const scrollRect = scroll.getBoundingClientRect();
+  if (scrollRect.height <= 0 || scrollRect.width <= 0) return true;
+  const rect = el.getBoundingClientRect();
+  if (rect.height <= 0 || rect.width <= 0) return false;
+  const barHeader = scroll.closest("main")?.querySelector<HTMLElement>("[data-top-bar-header]");
+  const headerBottom = barHeader ? barHeader.getBoundingClientRect().bottom : scrollRect.top;
+  const visibleTop = Math.max(
+    scrollRect.top,
+    headerBottom,
+    measureTopOverlaysBottom(scroll, { exclude }),
+  );
+  const visibleBottom = scrollRect.bottom - Math.max(0, bottomInset);
+  if (visibleBottom <= visibleTop) return false;
+  const visibleHeight = visibleBottom - visibleTop;
+  const fitsY =
+    rect.height > visibleHeight
+      ? rect.bottom > visibleTop && rect.top < visibleBottom
+      : rect.top >= visibleTop && rect.bottom <= visibleBottom;
+  const fitsX =
+    rect.width > scrollRect.width
+      ? rect.right > scrollRect.left && rect.left < scrollRect.right
+      : rect.left >= scrollRect.left && rect.right <= scrollRect.right;
+  return fitsY && fitsX;
 }
 
 export function TimelineSearchBar(props: TimelineSearchBarProps) {
@@ -50,12 +85,27 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
 
   const focusIsInside = () => Boolean(barEl?.contains(document.activeElement));
 
+  const resolveScrollEl = () =>
+    props.scrollEl?.() ??
+    barEl?.closest("[data-context-scope]")?.querySelector<HTMLElement>("[data-timeline-scroll]") ??
+    undefined;
+
   const close = (reason: OverlayCloseReason) => {
     if (!props.open) return;
     const restores = focusIsInside() || document.activeElement === document.body;
+    const scroll = resolveScrollEl();
+    const bottomInset = props.bottomInset?.() ?? 0;
+    const bar = barEl;
     props.onClose();
-    if (reason === "escape" && restores && previousFocus && canTakeFocus(previousFocus)) {
+    if (reason !== "escape" || !restores) return;
+    if (
+      previousFocus &&
+      canTakeFocus(previousFocus) &&
+      (!scroll || isVisibleInScrollport(previousFocus, scroll, bottomInset, bar))
+    ) {
       previousFocus.focus({ preventScroll: true });
+    } else if (scroll && canTakeFocus(scroll)) {
+      scroll.focus({ preventScroll: true });
     }
   };
 
@@ -71,6 +121,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
     }
     bindOverlay({
       modal: false,
+      persistent: true,
       contains: () => true,
       opener: () => (focusIsInside() ? (previousFocus ?? undefined) : undefined),
       onClose: close,

@@ -22,6 +22,7 @@ import { rawIdFromKey } from "../../lib/daemon/hostRef";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
 import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
+import { isMac } from "../../lib/interaction/keyboardShortcuts";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import { createDelayedPending } from "../../lib/pending";
 import { placeClippedMenu, placeLocationMenu } from "../../lib/interaction/placement";
@@ -274,6 +275,7 @@ function TerminalListItem(props: TerminalListItemProps) {
         }}
         onDblClick={() => props.onStartRename()}
         onKeyDown={(e) => {
+          if (blockRepeatedEnter(e)) return;
           if (e.key !== "F2") return;
           e.preventDefault();
           props.onStartRename();
@@ -465,10 +467,30 @@ export default function TerminalView(props: TerminalViewProps) {
   const opensPicker = createMemo(
     () => actions.picker() !== null || actions.soleLocation() === null,
   );
-  let pickerByKeyboard = false;
+  const [terminalFocused, setTerminalFocused] = createSignal(false);
+  const [pickerByKeyboard, setPickerByKeyboard] = createSignal(false);
+  const pickerMotion = createMemo<"none" | undefined>((prev) => {
+    const cur = actions.picker();
+    return cur ? (pickerByKeyboard() ? "none" : undefined) : prev;
+  });
+  const exitHintLabel = () => (isMac() ? "⌃⇧Esc or F6 to leave" : "Ctrl+Shift+Esc or F6 to leave");
+  const exitHint = () => (
+    <Show when={!isCoarsePointer() && store.active()}>
+      <ShortcutHint
+        variant="plain"
+        class={styles.exitHint}
+        data-terminal-exit-hint=""
+        data-visible={terminalFocused() ? "true" : undefined}
+        aria-hidden="true"
+      >
+        {exitHintLabel()}
+      </ShortcutHint>
+    </Show>
+  );
   const pressCreate = (e: CreatePress) => {
-    pickerByKeyboard = e.detail === 0;
-    actions.pressCreate(e.currentTarget, pickerByKeyboard);
+    const byKbd = e.detail === 0;
+    setPickerByKeyboard(byKbd);
+    actions.pressCreate(e.currentTarget, byKbd);
   };
   const pressEmptyCreate = (e: CreatePress) => {
     const location = currentLocation();
@@ -593,6 +615,7 @@ export default function TerminalView(props: TerminalViewProps) {
                   escapeCloses={Boolean(signInSession())}
                   railGliding={props.railGliding}
                   onExitFocus={actions.exitTerminalFocus}
+                  onFocusChange={setTerminalFocused}
                 />
               </LazyBoundary>
             );
@@ -690,11 +713,11 @@ export default function TerminalView(props: TerminalViewProps) {
                           actions.startRename(active);
                         } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && switcher()) {
                           e.preventDefault();
-                          switcherListEl
-                            ?.querySelector<HTMLElement>(
-                              '[role="menuitemradio"][aria-checked="true"]',
-                            )
-                            ?.focus();
+                          const target = switcherListEl?.querySelector<HTMLElement>(
+                            '[role="menuitemradio"][aria-checked="true"]',
+                          );
+                          target?.focus({ preventScroll: true });
+                          target?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
                         }
                       }}
                     >
@@ -725,7 +748,12 @@ export default function TerminalView(props: TerminalViewProps) {
                   </span>
                 ) : undefined
               }
-              action={!signInSession() ? createButton("ghost") : undefined}
+              action={
+                <>
+                  {exitHint()}
+                  <Show when={!signInSession()}>{createButton("ghost")}</Show>
+                </>
+              }
               closeLabel={closeLabel()}
               onClose={() => props.onClose()}
             />
@@ -844,6 +872,7 @@ export default function TerminalView(props: TerminalViewProps) {
                   )}
                 </Show>
               }
+              action={exitHint()}
               closeLabel="Close terminals"
               onClose={() => props.onClose()}
             />
@@ -876,9 +905,11 @@ export default function TerminalView(props: TerminalViewProps) {
             <div
               ref={(el) => {
                 actions.setContextMenuEl(el);
-                const frame = requestAnimationFrame(() =>
-                  el.querySelector<HTMLElement>(FIRST_MENU_ITEM)?.focus({ preventScroll: true }),
-                );
+                const frame = requestAnimationFrame(() => {
+                  const target = el.querySelector<HTMLElement>(FIRST_MENU_ITEM);
+                  target?.focus({ preventScroll: true });
+                  target?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+                });
                 onCleanup(() => cancelAnimationFrame(frame));
                 attachMenuGlide(el);
                 attachRovingTabIndex(el, { items: MENU_ITEMS });
@@ -976,6 +1007,8 @@ export default function TerminalView(props: TerminalViewProps) {
         when={actions.picker()}
         anchor={() => actions.picker() ?? undefined}
         place={placeLocationMenu}
+        motion={pickerMotion()}
+        byKeyboard={pickerByKeyboard()}
         instantOpen
         onClose={() => actions.setPicker(null)}
         class={styles.locationMenu}
@@ -989,7 +1022,7 @@ export default function TerminalView(props: TerminalViewProps) {
             selectedHost={hostValue(pickerHostId())}
             onHostChange={actions.setPickerHost}
             disabled={pickDisabled()}
-            autofocus={pickerByKeyboard || !isCoarsePointer()}
+            autofocus={pickerByKeyboard() || !isCoarsePointer()}
             onPick={actions.pickLocation}
           />
         )}

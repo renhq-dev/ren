@@ -333,6 +333,7 @@ export function FloatingNotice(props: FloatingNoticeProps) {
       class={`${styles.floating} ${props.inline ? styles.floatingInline : styles.floatingSmoked} ${props.danger ? styles.floatingDanger : ""}`}
       data-state={entered() ? "open" : "closed"}
       data-enter={(props.animated ?? true) ? "true" : undefined}
+      data-floating-notice={props.inline ? undefined : ""}
       inert={props.inert}
       role={props.danger ? "alert" : "status"}
     >

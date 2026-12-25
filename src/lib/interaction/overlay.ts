@@ -6,6 +6,7 @@ export type OverlayCloseReason = "escape" | "dismiss";
 
 interface PopoverLayer {
   modal: false;
+  persistent?: boolean;
   contains: (target: Element) => boolean;
   panel?: () => HTMLElement | undefined;
   opener?: () => HTMLElement | undefined;
@@ -31,12 +32,20 @@ type OverlayEventTarget = Pick<
 
 type OverlayRoot = Pick<HTMLElement, "contains" | "inert" | "removeAttribute" | "setAttribute">;
 
+interface TopPopoverInfo {
+  panel?: () => HTMLElement | undefined;
+  opener?: () => HTMLElement | undefined;
+  close: (reason: OverlayCloseReason, pressed?: Element) => void;
+}
+
 interface OverlayRegistry {
   add: (layer: OverlayLayer) => () => void;
   hasModal: () => boolean;
   hasOpen: () => boolean;
   hasPopover: () => boolean;
   popoverOpener: (target: Element) => HTMLElement | undefined;
+  topPopover: () => TopPopoverInfo | undefined;
+  dismissTransientPopovers: () => void;
   onModalClosed: (listener: () => void) => () => void;
   topModalPanel: () => HTMLElement | undefined;
 }
@@ -292,7 +301,7 @@ export function createOverlayRegistry(
         getTarget().addEventListener("focusin", onFocusIn, true);
       }
       const entry = { ...layer };
-      const replaced = layers.filter((other) => !other.modal);
+      const replaced = layers.filter((other) => !other.modal && !other.persistent);
       layers.push(entry);
       untrack(() => {
         syncInert();
@@ -320,6 +329,23 @@ export function createOverlayRegistry(
       const layer = layers.at(-1);
       return layer && !layer.modal && layer.contains(target) ? layer.opener?.() : undefined;
     },
+    topPopover() {
+      const layer = layers.at(-1);
+      if (!layer || layer.modal) return undefined;
+      return {
+        panel: layer.panel,
+        opener: layer.opener,
+        close: layer.onClose,
+      };
+    },
+    dismissTransientPopovers() {
+      const transient = layers.filter((other) => !other.modal && !other.persistent);
+      untrack(() => {
+        for (const other of transient) {
+          if (layers.includes(other)) other.onClose("dismiss");
+        }
+      });
+    },
     topModalPanel: () => topModal()?.panel?.(),
     onModalClosed(listener) {
       modalsClosed.add(listener);
@@ -345,5 +371,7 @@ export const isModalOpen = registry.hasModal;
 export const isOverlayOpen = registry.hasOpen;
 export const hasPopover = registry.hasPopover;
 export const popoverOpener = registry.popoverOpener;
+export const topPopover = registry.topPopover;
+export const dismissTransientPopovers = registry.dismissTransientPopovers;
 export const onModalClosed = registry.onModalClosed;
 export const topModalPanel = registry.topModalPanel;

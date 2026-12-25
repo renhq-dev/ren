@@ -1,8 +1,22 @@
-import { createMemo, createUniqueId, Match, Show, Switch, untrack } from "solid-js";
+import {
+  createComputed,
+  createMemo,
+  createUniqueId,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+  untrack,
+} from "solid-js";
 import CircleExclamationPoint from "lucide-solid/icons/circle-exclamation-point";
 import TriangleExclamationPoint from "lucide-solid/icons/triangle-exclamation-point";
 import X from "lucide-solid/icons/x";
 import { createEnterPhase } from "../../lib/interaction/dialog";
+import {
+  findComposerInput,
+  focusFirstAvailable,
+  isFocusLost,
+} from "../../lib/interaction/focusHandoff";
 import { Keyed } from "../../lib/keyed";
 import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
@@ -42,6 +56,35 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
     mounted: () => presence.value() !== null,
     visible: presence.visible,
     immediate: () => !presence.animated(),
+  });
+  let wrapEl: HTMLDivElement | undefined;
+  let prevMounted = false;
+  let prevExiting = false;
+  let handoffFrame = 0;
+
+  onCleanup(() => cancelAnimationFrame(handoffFrame));
+
+  createComputed(() => {
+    const mounted = presence.value() !== null;
+    const exiting = presence.exiting();
+    untrack(() => {
+      const departed = (prevMounted && !mounted) || (exiting && !prevExiting);
+      prevMounted = mounted;
+      prevExiting = exiting;
+      if (!departed) return;
+      const host = wrapEl;
+      if (!host?.contains(document.activeElement)) return;
+      const scope =
+        host.closest<HTMLElement>('[role="dialog"]') ?? host.closest<HTMLElement>("main") ?? null;
+      cancelAnimationFrame(handoffFrame);
+      handoffFrame = requestAnimationFrame(() => {
+        handoffFrame = 0;
+        if (!isFocusLost(host)) return;
+        const composer = findComposerInput(scope);
+        const timeline = scope?.querySelector<HTMLElement>("[data-timeline-scroll]") ?? null;
+        focusFirstAvailable([composer, timeline]);
+      });
+    });
   });
 
   const renderCommands = (
@@ -139,7 +182,16 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
         ));
 
         return (
-          <div class={`${styles.wrap} ${props.inline ? styles.wrapInline : ""}`}>
+          <div
+            ref={(el) => {
+              wrapEl = el;
+              onCleanup(() => {
+                if (wrapEl === el) wrapEl = undefined;
+              });
+            }}
+            class={`${styles.wrap} ${props.inline ? styles.wrapInline : ""}`}
+            data-worktree-setup-inline={props.inline ? "" : undefined}
+          >
             <Switch>
               <Match when={state().status === "blocked"}>
                 <div
@@ -153,6 +205,10 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                     as={props.as ?? "h3"}
                     tone="warn"
                     class={styles.card}
+                    bodyClass={props.inline ? undefined : styles.cardBody}
+                    bodyRef={(el) => {
+                      if (!props.inline) attachScrollFade(el, { focusLabel: "Worktree setup" });
+                    }}
                     icon={
                       <TriangleExclamationPoint size={15} strokeWidth={1.85} aria-hidden="true" />
                     }
@@ -189,6 +245,10 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                     as={props.as ?? "h3"}
                     tone="danger"
                     class={styles.card}
+                    bodyClass={props.inline ? undefined : styles.cardBody}
+                    bodyRef={(el) => {
+                      if (!props.inline) attachScrollFade(el, { focusLabel: "Worktree setup" });
+                    }}
                     icon={
                       <CircleExclamationPoint size={15} strokeWidth={1.85} aria-hidden="true" />
                     }

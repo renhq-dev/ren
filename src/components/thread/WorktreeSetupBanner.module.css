@@ -56,6 +56,10 @@
   box-shadow: var(--shadow-floating-drop);
 }
 
+.cardBody {
+  composes: focusRegion from "../../styles/scroll.module.css";
+}
+
 .wrap:not(.wrapInline) .card > :not(:last-child) {
   flex: 1 1 auto;
   min-height: 0;

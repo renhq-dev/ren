@@ -208,12 +208,13 @@ export function ContextMenuHost() {
 
   const contextMenuItems = '[role="menuitem"]:not(:disabled)';
   const focusFirst = (panel: HTMLElement) => {
-    const frame = requestAnimationFrame(() =>
-      (
+    const frame = requestAnimationFrame(() => {
+      const target =
         panel.querySelector<HTMLElement>(FIRST_MENU_ITEM) ??
-        panel.querySelector<HTMLElement>(contextMenuItems)
-      )?.focus({ preventScroll: true }),
-    );
+        panel.querySelector<HTMLElement>(contextMenuItems);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    });
     onCleanup(() => cancelAnimationFrame(frame));
   };
 
@@ -232,7 +233,7 @@ export function ContextMenuHost() {
         when={menu()}
         anchor={() => menu()?.anchor}
         place={placeMenu}
-        portal
+        portal="dialog"
         motion={menuMotion()}
         byKeyboard={Boolean(menu()?.byKeyboard)}
         instantOpen

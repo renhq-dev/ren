@@ -39,8 +39,12 @@ export function isTerminalShortcut(
 }
 
 export function isTerminalFocusExitShortcut(
-  e: Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
+  e: Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"> & {
+    isComposing?: boolean;
+    keyCode?: number;
+  },
 ): boolean {
+  if (isImeKeyEvent({ isComposing: Boolean(e.isComposing), keyCode: e.keyCode })) return false;
   if (e.metaKey || e.altKey) return false;
   if (e.key === "F6" && !e.ctrlKey && !e.shiftKey) return true;
   return (e.key === "Escape" || e.code === "Escape") && e.ctrlKey && e.shiftKey;

@@ -30,6 +30,8 @@ import {
   isOverlayOpen,
   reachesPage,
   tabbableIn,
+  tabLeaves,
+  topPopover,
 } from "../interaction/overlay";
 import { isMacShell } from "../platform/platform";
 import {
@@ -420,11 +422,35 @@ export function createShellLayout(options: ShellLayoutOptions) {
       const stops = tabbableIn(allowedEl);
       if (stops.length === 0) return;
       const active = document.activeElement as HTMLElement | null;
-      if (hasPopover() && active && !allowedEl.contains(active) && !blocked()?.contains(active)) {
-        return;
-      }
       const first = stops[0];
       const last = stops.at(-1)!;
+      if (hasPopover() && active && !allowedEl.contains(active) && !blocked()?.contains(active)) {
+        const popover = topPopover();
+        const popoverPanel = popover?.panel?.();
+        if (
+          !popover ||
+          !popoverPanel ||
+          !popoverPanel.contains(active) ||
+          !tabLeaves(popoverPanel, e.shiftKey, active)
+        ) {
+          return;
+        }
+        e.preventDefault();
+        const opener = popover.opener?.();
+        popover.close("dismiss");
+        const openerIdx = opener && allowedEl.contains(opener) ? stops.indexOf(opener) : -1;
+        const next =
+          openerIdx >= 0
+            ? e.shiftKey
+              ? stops[openerIdx]
+              : stops[(openerIdx + 1) % stops.length]
+            : e.shiftKey
+              ? last
+              : first;
+        next?.focus({ preventScroll: true });
+        next?.scrollIntoView?.({ block: "nearest" });
+        return;
+      }
       if (!active || !allowedEl.contains(active) || active === (e.shiftKey ? first : last)) {
         e.preventDefault();
         const next = e.shiftKey ? last : first;

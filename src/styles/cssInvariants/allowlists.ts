@@ -83,7 +83,6 @@ export const UNPAIRED_DISABLED_ALLOWLIST = new Set([
   "src/components/composer/Composer.module.css .input:disabled",
   "src/components/settings/SettingsNav.module.css .footerButton:hover:not(:disabled)",
   "src/components/settings/SettingsNav.module.css .footerButton:active:not(:disabled)",
-  "src/components/thread/ThreadActions.module.css .powerRow:disabled",
   "src/components/timeline/StatusRow.module.css .pillButton:active:not(:disabled)",
   "src/components/timeline/StatusRow.module.css .pillButton:active:not(:disabled) .body",
   "src/components/timeline/StepsGroup.module.css .groupHeader:active:not(:disabled)",

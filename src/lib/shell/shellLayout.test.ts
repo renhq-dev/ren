@@ -657,6 +657,61 @@ describe("createShellLayout", () => {
     frames.flush();
     expect(drawerToggle.focus).toHaveBeenCalledTimes(1);
     expect(activeElement).toBe(drawerToggle);
+
+    layout.toggleLeftSidebar("shortcut");
+    frames.flush();
+    const sortBtn = new FakeElement();
+    const usageBtn = new FakeElement();
+    const popItem = new FakeElement();
+    const popPanel = Object.assign(new FakeElement(), {
+      contains: (node: unknown) => node === popPanel || node === popItem,
+      querySelectorAll: () => [popItem],
+    });
+    const drawerAside = Object.assign(new FakeElement(), {
+      contains: (node: unknown) =>
+        node === drawerAside || node === asideChild || node === sortBtn || node === usageBtn,
+      querySelectorAll: () => [asideChild, sortBtn, usageBtn],
+    });
+    layout.refs.aside(drawerAside as unknown as HTMLElement);
+    sortBtn.focus.mockImplementation(() => {
+      activeElement = sortBtn;
+    });
+    usageBtn.focus.mockImplementation(() => {
+      activeElement = usageBtn;
+    });
+    asideChild.focus.mockImplementation(() => {
+      activeElement = asideChild;
+    });
+    let popClosed = 0;
+    let rmPop = () => {};
+    createRoot((disposeOverlay) => {
+      bindOverlay({
+        modal: false,
+        contains: (el) =>
+          el === (popPanel as unknown as Element) || el === (popItem as unknown as Element),
+        panel: () => popPanel as unknown as HTMLElement,
+        opener: () => usageBtn as unknown as HTMLElement,
+        onClose: () => {
+          popClosed++;
+          rmPop();
+        },
+      });
+      rmPop = disposeOverlay;
+    });
+    activeElement = popItem;
+    const tabOut = {
+      key: "Tab",
+      shiftKey: false,
+      defaultPrevented: false,
+      isComposing: false,
+      preventDefault() {
+        this.defaultPrevented = true;
+      },
+    };
+    emit("keydown", tabOut);
+    expect(tabOut.defaultPrevented).toBe(true);
+    expect(popClosed).toBe(1);
+    expect(activeElement).toBe(asideChild);
     vi.useRealTimers();
   });
 });

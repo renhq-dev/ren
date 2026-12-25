@@ -1,4 +1,4 @@
-import { createSignal, createUniqueId, onMount, Show } from "solid-js";
+import { createSignal, createUniqueId, onCleanup, onMount, Show } from "solid-js";
 import { normalizeKey } from "@ren/protocol/ren/credentials";
 import { CLAUDE_CONSOLE_KEYS_URL, GEMINI_KEY_URL } from "../../lib/usage/apiKeyFallback";
 import { errorText } from "../../lib/errorText";
@@ -27,10 +27,16 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
   const [error, setError] = createSignal<string | null>(null);
   const [saving, setSaving] = createSignal(false);
   const slow = createDelayedPending(saving);
+  let formEl: HTMLFormElement | undefined;
   let inputEl: HTMLInputElement | undefined;
+  let stopFocusWatch: (() => void) | null = null;
 
   onMount(() => {
     if (props.autofocus) inputEl?.focus({ preventScroll: true });
+  });
+  onCleanup(() => {
+    stopFocusWatch?.();
+    stopFocusWatch = null;
   });
 
   const submit = async (e: SubmitEvent) => {
@@ -41,6 +47,16 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
       inputEl?.focus();
       return;
     }
+    const initiator = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    let owned = Boolean(initiator && formEl?.contains(initiator));
+    const onFocusMove = (ev: FocusEvent) => {
+      if (ev.target !== initiator) owned = false;
+    };
+    stopFocusWatch?.();
+    document.addEventListener("focusin", onFocusMove, true);
+    stopFocusWatch = () => {
+      document.removeEventListener("focusin", onFocusMove, true);
+    };
     setSaving(true);
     setError(null);
     let failed = false;
@@ -51,13 +67,27 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
       failed = true;
       setError(errorText(err, { fallback: "Couldn't save the key." }));
     } finally {
+      stopFocusWatch?.();
+      stopFocusWatch = null;
       setSaving(false);
     }
-    if (failed) inputEl?.focus();
+    if (failed && owned && inputEl?.isConnected) {
+      const active = document.activeElement;
+      const dialog = formEl?.closest('[role="dialog"]');
+      if (!active || active === document.body || active === dialog || active === initiator) {
+        inputEl.focus({ preventScroll: true });
+      }
+    }
   };
 
   return (
-    <form class={`${styles.form} ${props.class ?? ""}`} onSubmit={(e) => void submit(e)}>
+    <form
+      ref={(el) => {
+        formEl = el;
+      }}
+      class={`${styles.form} ${props.class ?? ""}`}
+      onSubmit={(e) => void submit(e)}
+    >
       <input
         ref={(el) => {
           inputEl = el;

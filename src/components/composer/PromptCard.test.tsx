@@ -111,45 +111,52 @@ describe("PromptCard on a remote thread", () => {
 });
 
 describe("PromptCard responses", () => {
-  it("shows a delayed spinner on the pressed action, blocks the others, and releases them on failure", async () => {
+  it("shows a delayed spinner on the pressed action, keeps buttons focus-safe with aria-disabled while in flight, and releases them on failure", async () => {
     vi.useFakeTimers();
-    let fail!: (err: Error) => void;
-    const onRespond = vi.fn(() => new Promise<void>((_, reject) => (fail = reject)));
-    dispose = render(
-      () => (
-        <PromptCard
-          threadId="t"
-          hostId={null}
-          readFile={null}
-          cwd={null}
-          threads={[]}
-          requests={[plan]}
-          disabled={false}
-          onRespond={onRespond}
-        />
-      ),
-      document.body,
-    );
-    const button = (label: string) =>
-      [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
-        (b) => b.textContent === label,
-      )!;
-    button("Implement").click();
-    button("Implement").click();
-    button("Reject").click();
-    expect(onRespond).toHaveBeenCalledTimes(1);
-    expect(button("Implement").disabled).toBe(true);
-    expect(button("Reject").disabled).toBe(true);
-    expect(button("Implement").getAttribute("aria-busy")).toBe("true");
-    expect(button("Implement").querySelector("[data-status]")).toBeNull();
-    vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
-    expect(button("Implement").querySelector("[data-status=pending]")).not.toBeNull();
-    expect(button("Reject").getAttribute("aria-busy")).toBeNull();
-    fail(new Error("offline"));
-    await vi.runAllTimersAsync();
-    expect(button("Implement").disabled).toBe(false);
-    expect(button("Implement").getAttribute("aria-busy")).toBeNull();
-    vi.useRealTimers();
+    try {
+      let fail!: (err: Error) => void;
+      const onRespond = vi.fn(() => new Promise<void>((_, reject) => (fail = reject)));
+      dispose = render(
+        () => (
+          <PromptCard
+            threadId="t"
+            hostId={null}
+            readFile={null}
+            cwd={null}
+            threads={[]}
+            requests={[plan]}
+            disabled={false}
+            onRespond={onRespond}
+          />
+        ),
+        document.body,
+      );
+      const button = (label: string) =>
+        [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
+          (b) => b.textContent === label,
+        )!;
+      button("Implement").focus();
+      button("Implement").click();
+      button("Implement").click();
+      button("Reject").click();
+      expect(onRespond).toHaveBeenCalledTimes(1);
+      expect(button("Implement").disabled).toBe(false);
+      expect(button("Implement").getAttribute("aria-disabled")).toBe("true");
+      expect(button("Reject").getAttribute("aria-disabled")).toBe("true");
+      expect(document.activeElement).toBe(button("Implement"));
+      expect(button("Implement").getAttribute("aria-busy")).toBe("true");
+      expect(button("Implement").querySelector("[data-status]")).toBeNull();
+      vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
+      expect(button("Implement").querySelector("[data-status=pending]")).not.toBeNull();
+      expect(button("Reject").getAttribute("aria-busy")).toBeNull();
+      fail(new Error("offline"));
+      await vi.runAllTimersAsync();
+      expect(button("Implement").getAttribute("aria-disabled")).toBeNull();
+      expect(button("Implement").getAttribute("aria-busy")).toBeNull();
+      expect(document.activeElement).toBe(button("Implement"));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reacts to cwd and request updates while the same request id stays mounted", () => {
@@ -624,5 +631,104 @@ describe("PromptCard responses", () => {
     await Promise.resolve();
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     expect(document.activeElement).toBe(sidebar);
+  });
+
+  it("blocks held-Enter cascade across deferred prompt replacement and focuses the replacement group instead of a decision button", async () => {
+    const first: PromptRequest = {
+      id: "perm-cascade-1",
+      provider: "claude",
+      name: "Bash",
+      kind: "tool",
+      title: "Run first command",
+      input: { command: "echo 1" },
+      actions: [
+        { id: "allow", label: "Allow", behavior: "allow", variant: "primary" },
+        { id: "always", label: "Always allow", behavior: "allow", variant: "secondary" },
+      ],
+    };
+    const second: PromptRequest = {
+      id: "perm-cascade-2",
+      provider: "claude",
+      name: "Bash",
+      kind: "tool",
+      title: "Run second command",
+      input: { command: "echo 2" },
+      actions: [
+        { id: "always", label: "Always allow", behavior: "allow", variant: "secondary" },
+        { id: "allow", label: "Allow", behavior: "allow", variant: "primary" },
+      ],
+    };
+    const [requests, setRequests] = createSignal<readonly PromptRequest[]>([first, second]);
+    let resolveFirst!: () => void;
+    const onRespond = vi.fn(
+      (id: string) =>
+        new Promise<void>((resolve) => {
+          if (id === first.id) {
+            resolveFirst = () => {
+              setRequests([second]);
+              resolve();
+            };
+          } else {
+            setRequests([]);
+            resolve();
+          }
+        }),
+    );
+    dispose = render(
+      () => (
+        <PromptCard
+          threadId="t"
+          hostId={null}
+          readFile={null}
+          cwd={null}
+          threads={[]}
+          requests={requests()}
+          disabled={false}
+          onRespond={onRespond}
+        />
+      ),
+      document.body,
+    );
+
+    const allowFirst = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent === "Allow",
+    )!;
+    allowFirst.focus();
+    allowFirst.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    expect(onRespond).toHaveBeenCalledTimes(1);
+
+    resolveFirst();
+    await Promise.resolve();
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+
+    const group = document.body.querySelector<HTMLElement>('[role="group"][tabindex="-1"]')!;
+    expect(document.activeElement).toBe(group);
+    expect(group.getAttribute("aria-label")).toBe("Run second command");
+
+    const alwaysSecond = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent === "Always allow",
+    )!;
+    const repeatEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    alwaysSecond.dispatchEvent(repeatEnter);
+    expect(repeatEnter.defaultPrevented).toBe(true);
+    expect(onRespond).toHaveBeenCalledTimes(1);
+
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    alwaysSecond.focus();
+    const freshEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: false,
+      bubbles: true,
+      cancelable: true,
+    });
+    alwaysSecond.dispatchEvent(freshEnter);
+    expect(freshEnter.defaultPrevented).toBe(false);
+    alwaysSecond.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    expect(onRespond).toHaveBeenCalledTimes(2);
   });
 });

@@ -190,7 +190,7 @@ function VisualDialogContent(props: VisualDialogContentProps) {
 
   onMount(() => {
     if (bodyEl) {
-      const fade = attachScrollFade(bodyEl, { contentEl });
+      const fade = attachScrollFade(bodyEl, { contentEl, focusLabel: "Visual" });
       onCleanup(() => fade.stop());
     }
     if (entry() !== undefined) return;

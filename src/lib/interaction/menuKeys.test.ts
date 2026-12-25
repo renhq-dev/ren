@@ -93,7 +93,7 @@ describe("focusFirstMenuItem", () => {
     const item = { focus: vi.fn(), scrollIntoView: vi.fn() };
     focusFirstMenuItem(() => ({ querySelector: () => item }), opener, env);
     flush();
-    expect(item.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    expect(item.scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
   });
 
   it("accepts a list of allowed openers and still skips when focus moves elsewhere", () => {

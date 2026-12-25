@@ -1,6 +1,8 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createKeybarState } from "../../lib/terminals/terminalKeybar";
+import { TerminalKeybar } from "./TerminalKeybar";
 import type { TerminalRenderer } from "../../lib/terminals/terminalRenderer";
 import { stubFrames } from "../../test/domStubs";
 
@@ -230,6 +232,21 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     expect(keyHandler!(repeatExit)).toBe(false);
     expect(onExitFocus).toHaveBeenCalledTimes(2);
 
+    const imeF6 = new KeyboardEvent("keydown", { key: "F6", code: "F6", cancelable: true });
+    Object.defineProperty(imeF6, "keyCode", { value: 229 });
+    expect(keyHandler!(imeF6)).toBe(true);
+    expect(imeF6.defaultPrevented).toBe(false);
+    expect(onExitFocus).toHaveBeenCalledTimes(2);
+
+    const composingF6 = new KeyboardEvent("keydown", {
+      key: "F6",
+      code: "F6",
+      isComposing: true,
+      cancelable: true,
+    });
+    expect(keyHandler!(composingF6)).toBe(true);
+    expect(onExitFocus).toHaveBeenCalledTimes(2);
+
     dispose();
     const originBtn = document.createElement("button");
     originBtn.textContent = "Switcher";
@@ -254,5 +271,78 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     expect(focusMock).toHaveBeenCalledTimes(1);
     originBtn.remove();
     otherButton.remove();
+  });
+
+  it("latches held Enter across TerminalKeybar Paste open and insert before returning focus to xterm", () => {
+    const state = createKeybarState();
+    const onPaste = vi.fn();
+    const onDone = vi.fn();
+    dispose = render(
+      () => (
+        <TerminalKeybar
+          state={state}
+          disabled={false}
+          onKey={() => {}}
+          onPaste={onPaste}
+          onDone={onDone}
+        />
+      ),
+      host,
+    );
+
+    const pasteBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent === "Paste",
+    )!;
+    pasteBtn.focus();
+    pasteBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+
+    const textarea = host.querySelector<HTMLTextAreaElement>("textarea")!;
+    expect(textarea).not.toBeNull();
+    expect(document.activeElement).toBe(textarea);
+
+    textarea.value = "rm -rf /tmp/demo";
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+
+    const heldEnterAfterOpen = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    textarea.dispatchEvent(heldEnterAfterOpen);
+    expect(heldEnterAfterOpen.defaultPrevented).toBe(true);
+    expect(onPaste).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+
+    const submitEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: false,
+      bubbles: true,
+      cancelable: true,
+    });
+    textarea.dispatchEvent(submitEnter);
+    expect(submitEnter.defaultPrevented).toBe(true);
+    expect(onPaste).toHaveBeenCalledExactlyOnceWith("rm -rf /tmp/demo");
+    expect(onDone).toHaveBeenCalledTimes(1);
+
+    const leakedRepeat = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    host.dispatchEvent(leakedRepeat);
+    expect(leakedRepeat.defaultPrevented).toBe(true);
+
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    const freshEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: false,
+      bubbles: true,
+      cancelable: true,
+    });
+    host.dispatchEvent(freshEnter);
+    expect(freshEnter.defaultPrevented).toBe(false);
   });
 });

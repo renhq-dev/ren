@@ -9,6 +9,8 @@ import {
   Suspense,
 } from "solid-js";
 import { preloadSoon } from "../../lib/idle";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { closedTooltip } from "../../lib/interaction/tooltip";
 import { isLightboxVideo } from "../../lib/media/lightboxGallery";
 import { pinRemoteImageUrl } from "../../lib/media/remoteMedia";
 import type { ImageLightboxProps } from "./ImageLightboxView";
@@ -47,7 +49,15 @@ export function ImageLightbox(props: ImageLightboxProps) {
   createEffect(() => {
     if (!pending()) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (
+        e.key !== "Escape" ||
+        e.defaultPrevented ||
+        e.repeat ||
+        isImeKeyEvent(e) ||
+        closedTooltip(e)
+      ) {
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       props.onClose();

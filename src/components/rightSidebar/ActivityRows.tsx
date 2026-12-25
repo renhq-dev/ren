@@ -60,7 +60,7 @@ interface ThreadRowProps {
   hostLabel?: string | null;
   age?: string | null;
   role?: RowRole;
-  onPick?: () => void;
+  onPick?: (e: MouseEvent) => void;
 }
 
 export function ThreadRow(props: ThreadRowProps) {
@@ -75,7 +75,7 @@ export function ThreadRow(props: ThreadRowProps) {
       data-tooltip-detail={props.quiet ? "This thread gets no updates from it" : undefined}
       data-tooltip-overflow={props.quiet ? undefined : "true"}
       data-thread-id={threadId()}
-      onClick={() => pick()?.()}
+      onClick={(e) => pick()?.(e)}
     >
       <span class={rows.rowLeft}>
         <StateGlyph

@@ -28,8 +28,10 @@ import {
   findComposerInput,
   focusablesInScope,
   focusFirstAvailable,
+  isFocusLost,
   pickNeighbor,
 } from "../../lib/interaction/focusHandoff";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
@@ -72,7 +74,7 @@ import {
   threadSenderName,
 } from "../../lib/timeline/turns";
 import { AccountTag } from "../ui/AccountTag";
-import { ArmedButton } from "../ui/ArmedButton";
+import { ArmedButton, useArmAnnouncement } from "../ui/ArmedButton";
 import { Button } from "../ui/Button";
 import { FileChip } from "../ui/FileChip";
 import { HarnessIcon } from "../ui/HarnessIcon";
@@ -488,7 +490,17 @@ export function QueueBar(props: QueueBarProps) {
       armFocusAction(messageId, actionKind);
       void props.queue
         .withdraw(messageId)
-        .catch(() => {})
+        .catch(() => {
+          if (pendingFocusAction?.itemId !== messageId) return;
+          clearPendingFocusAction();
+          queueMicrotask(() => {
+            if (!isFocusLost(zoneEl)) return;
+            const surviving = listEl?.querySelector<HTMLElement>(
+              `[data-flip-key="${CSS.escape(messageId)}"]:not([inert]) [data-queue-action="${actionKind}"]`,
+            );
+            focusFirstAvailable([surviving], { reveal: true });
+          });
+        })
         .finally(() => {
           if (pendingFocusAction?.itemId === messageId) clearPendingFocusAction();
         });
@@ -526,6 +538,10 @@ export function QueueBar(props: QueueBarProps) {
   const rowMenuBlink = createMenuSelectionBlink();
   const moveInRowMenu = createRovingFocus({ items: MENU_ITEMS });
   let rowMenuEl: HTMLDivElement | undefined;
+  useArmAnnouncement(
+    () => Boolean(rowMenu() && removal.isArmed(rowMenu()!.id)),
+    () => "Confirm remove",
+  );
   const closeRowMenu = () => {
     const deferred = deferredMenuHandoff;
     deferredMenuHandoff = null;
@@ -640,6 +656,7 @@ export function QueueBar(props: QueueBarProps) {
                   );
                   const removeArmed = () => removal.isArmed(item().id);
                   const rowAction = () => props.queue.actionFor(item().id);
+                  const removePending = () => rowAction() === "remove";
                   const rowSlow = createDelayedPending(() => rowAction() !== null);
                   const prWake = createMemo(() => parseWakeMessageId(item().id) !== null);
                   const switchTarget = createMemo(() => {
@@ -903,8 +920,12 @@ export function QueueBar(props: QueueBarProps) {
                               data-queue-action="send-now"
                               class={styles.action}
                               disabled={busy()}
+                              onKeyDown={(e) => {
+                                blockRepeatedEnter(e);
+                              }}
                               onClick={(e) => {
                                 e.stopPropagation();
+                                if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
                                 const target = item();
                                 armFocusAction(target.id, "send-now");
                                 void props.queue
@@ -930,10 +951,11 @@ export function QueueBar(props: QueueBarProps) {
                             label="Remove"
                             confirmLabel="Confirm remove"
                             aria-label="Remove from queue"
-                            disabled={busy()}
-                            acting={rowAction() === "remove"}
-                            pending={rowSlow() && rowAction() === "remove"}
-                            class={`${styles.removeBtn} ${removeArmed() || rowAction() === "remove" ? "" : styles.action} ${editable() ? styles.wideOnly : ""}`}
+                            disabled={busy() && !removePending()}
+                            aria-disabled={removePending() ? "true" : undefined}
+                            acting={removePending()}
+                            pending={rowSlow() && removePending()}
+                            class={`${styles.removeBtn} ${removeArmed() || removePending() ? "" : styles.action} ${editable() ? styles.wideOnly : ""}`}
                           />
                           <Show when={editable()}>
                             <Button
@@ -1039,10 +1061,11 @@ export function QueueBar(props: QueueBarProps) {
                 onKeyDown={(e) => {
                   blockRepeatedEnter(e);
                 }}
-                onClick={() => {
+                onClick={(e) => {
                   if (rowMenuBlink.isBlinking()) return;
                   const id = target().id;
                   if (removal.isArmed(id)) {
+                    if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
                     rowMenuBlink.trigger(
                       "remove",
                       () => removal.press(id),

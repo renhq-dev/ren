@@ -325,4 +325,39 @@ describe("sidebar keyboard navigation", () => {
     expect(step({ inbox: true }, "open-1", "next")).toBeNull();
     expect(step({ pinned: true, folders: true, inbox: true }, "pin", "next")).toBeNull();
   });
+
+  it("guards F6 terminal focus exit against IME composition and keyCode 229", () => {
+    expect(
+      isTerminalFocusExitShortcut({
+        key: "F6",
+        code: "F6",
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+      }),
+    ).toBe(true);
+    expect(
+      isTerminalFocusExitShortcut({
+        key: "F6",
+        code: "F6",
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        isComposing: true,
+      }),
+    ).toBe(false);
+    expect(
+      isTerminalFocusExitShortcut({
+        key: "F6",
+        code: "F6",
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        keyCode: 229,
+      }),
+    ).toBe(false);
+  });
 });

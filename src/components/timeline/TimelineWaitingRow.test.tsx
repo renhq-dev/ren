@@ -439,4 +439,35 @@ describe("Timeline waiting row", () => {
     await vi.waitFor(() => expect(menu()).not.toBeNull());
     expect(menu()!.getAttribute("data-host-id")).toBe("srv_gpu");
   });
+
+  it("drives WaitingMenu roving tabIndex across menu/dialog role transitions and passes anchor returnFocusEl on ThreadRow peek", async () => {
+    const mounted = mount({
+      children: [child("c1", "qa"), child("c2", "docs")],
+      bg: [task("bg1", "build", true)],
+    });
+
+    const btn = await vi.waitFor(() => (expect(rowButton()).not.toBeNull(), rowButton()!));
+    btn.click();
+    await vi.waitFor(() => expect(menu()).not.toBeNull());
+    expect(menu()!.getAttribute("role")).toBe("menu");
+    await Promise.resolve();
+    const items = () => [...menu()!.querySelectorAll<HTMLButtonElement>("button[data-thread-id]")];
+    expect(items().map((el) => el.tabIndex)).toEqual([0, -1]);
+
+    mounted.setStopError("Couldn't stop");
+    await Promise.resolve();
+    expect(menu()!.getAttribute("role")).toBe("dialog");
+    expect(items().every((el) => !el.hasAttribute("tabindex"))).toBe(true);
+
+    mounted.setStopError(null);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(menu()!.getAttribute("role")).toBe("menu");
+    expect(items().map((el) => el.tabIndex)).toEqual([0, -1]);
+
+    items()[0].dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }),
+    );
+    expect(mounted.peek).toHaveBeenCalledWith("c1", true, btn);
+  });
 });

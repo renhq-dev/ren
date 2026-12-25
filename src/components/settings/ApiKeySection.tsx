@@ -22,6 +22,7 @@ import { createModeSwitch, type ApiKeyStore } from "../../lib/usage/apiKeyStore"
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { isDisabled } from "../../lib/interaction/disabled";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { hasPopover } from "../../lib/interaction/overlay";
 import { closedTooltip } from "../../lib/interaction/tooltip";
 import { errorText } from "../../lib/errorText";
 import { createDelayedPending } from "../../lib/pending";
@@ -98,8 +99,35 @@ export function ApiKeySection(props: {
   const restartingSlow = createDelayedPending(() => props.store.switching());
   const modeTitleId = createUniqueId();
   const modeDetailId = createUniqueId();
+  let formCardEl: HTMLDivElement | undefined;
+  let savedCardEl: HTMLDivElement | undefined;
   let modeRow: HTMLDivElement | undefined;
   let replaceBtn: HTMLButtonElement | undefined;
+  let removeBtn: HTMLButtonElement | undefined;
+  let focusOwner: "form" | "saved" | null = null;
+  let stopRemoveWatch: (() => void) | null = null;
+
+  const isRestingFocus = (anchor?: HTMLElement) => {
+    const active = document.activeElement;
+    const dialog = (anchor ?? modeRow ?? formCardEl ?? savedCardEl)?.closest('[role="dialog"]');
+    return !active || active === document.body || active === dialog;
+  };
+
+  createEffect(() => {
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target;
+      if (!(target instanceof Node)) return;
+      if (formCardEl?.contains(target)) focusOwner = "form";
+      else if (savedCardEl?.contains(target)) focusOwner = "saved";
+      else focusOwner = null;
+    };
+    document.addEventListener("focusin", onFocusIn, true);
+    onCleanup(() => {
+      document.removeEventListener("focusin", onFocusIn, true);
+      stopRemoveWatch?.();
+      stopRemoveWatch = null;
+    });
+  });
 
   const view = () => props.store.view();
   const onKey = () => isOnApiKey(view());
@@ -113,15 +141,52 @@ export function ApiKeySection(props: {
   const removal = createArmConfirm({
     targetKey: () => armKey(),
     onConfirm: () => {
+      const initiator =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      let owned = focusOwner === "saved" || Boolean(initiator && savedCardEl?.contains(initiator));
+      let moved = false;
+      const onFocusMove = (e: FocusEvent) => {
+        if (e.target !== initiator) moved = true;
+        if (!(e.target instanceof Node) || !savedCardEl?.contains(e.target)) owned = false;
+      };
+      stopRemoveWatch?.();
+      document.addEventListener("focusin", onFocusMove, true);
+      stopRemoveWatch = () => {
+        document.removeEventListener("focusin", onFocusMove, true);
+      };
       setRemoving(true);
       setActionError(null);
       void (async () => {
+        let failed = false;
         try {
           await props.store.removeKey();
         } catch (err) {
+          failed = true;
           setActionError(`Couldn't remove the key. ${errorText(err)}`);
         } finally {
+          stopRemoveWatch?.();
+          stopRemoveWatch = null;
           setRemoving(false);
+        }
+        if (failed) {
+          if (
+            !moved &&
+            owned &&
+            removeBtn?.isConnected &&
+            !isDisabled(removeBtn) &&
+            isRestingFocus(removeBtn)
+          ) {
+            removeBtn.focus({ preventScroll: true });
+          }
+          return;
+        }
+        if (owned) {
+          queueMicrotask(() => {
+            if (!isRestingFocus(formCardEl)) return;
+            formCardEl?.querySelector<HTMLElement>("input:not(:disabled)")?.focus({
+              preventScroll: true,
+            });
+          });
         }
       })();
     },
@@ -190,7 +255,15 @@ export function ApiKeySection(props: {
   createEffect(() => {
     if (!asking()) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || closedTooltip(e) || isImeKeyEvent(e)) return;
+      if (
+        e.key !== "Escape" ||
+        e.defaultPrevented ||
+        closedTooltip(e) ||
+        isImeKeyEvent(e) ||
+        hasPopover()
+      ) {
+        return;
+      }
       e.preventDefault();
       cancelSwitch();
     };
@@ -199,8 +272,21 @@ export function ApiKeySection(props: {
   });
 
   const save = async (apiKey: string) => {
+    const wasReplacing = replacing();
+    const hadFormFocus =
+      focusOwner === "form" || Boolean(formCardEl?.contains(document.activeElement));
     await props.store.saveKey(apiKey);
     setReplacing(false);
+    if (hadFormFocus && focusOwner === "form") {
+      queueMicrotask(() => {
+        if (!isRestingFocus(savedCardEl)) return;
+        const target =
+          wasReplacing && replaceBtn && replaceBtn.isConnected && !isDisabled(replaceBtn)
+            ? replaceBtn
+            : modeRow?.querySelector<HTMLElement>("[role=switch]");
+        target?.focus({ preventScroll: true });
+      });
+    }
   };
 
   return (
@@ -245,7 +331,16 @@ export function ApiKeySection(props: {
             />
             <Switch>
               <Match when={editingKey()}>
-                <div class={list.groupCard} data-api-key="form">
+                <div
+                  ref={(el) => {
+                    formCardEl = el;
+                    onCleanup(() => {
+                      if (formCardEl === el) formCardEl = undefined;
+                    });
+                  }}
+                  class={list.groupCard}
+                  data-api-key="form"
+                >
                   <ApiKeyForm
                     variant={props.harness}
                     class={styles.form}
@@ -263,7 +358,16 @@ export function ApiKeySection(props: {
                 </div>
               </Match>
               <Match when={current().hasKey}>
-                <div class={list.groupCard} data-api-key="saved">
+                <div
+                  ref={(el) => {
+                    savedCardEl = el;
+                    onCleanup(() => {
+                      if (savedCardEl === el) savedCardEl = undefined;
+                    });
+                  }}
+                  class={list.groupCard}
+                  data-api-key="saved"
+                >
                   <div
                     ref={(el) => {
                       modeRow = el;
@@ -363,6 +467,12 @@ export function ApiKeySection(props: {
                         Replace
                       </Button>
                       <ArmedButton
+                        ref={(el) => {
+                          removeBtn = el;
+                          onCleanup(() => {
+                            if (removeBtn === el) removeBtn = undefined;
+                          });
+                        }}
                         class={parts.action}
                         disabled={removing() || change.busy() || !props.connected}
                         pending={removingSlow()}

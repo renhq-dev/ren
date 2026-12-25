@@ -81,7 +81,7 @@ export function createRovingFocus(options: RovingFocusOptions): (e: KeyboardEven
     const row = rows[next];
     if (!row) return;
     row.focus({ preventScroll: true });
-    if (options.reveal) row.scrollIntoView?.({ block: "nearest" });
+    if (options.reveal !== false) row.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   };
 }
 

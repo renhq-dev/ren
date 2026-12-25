@@ -36,9 +36,11 @@
 }
 
 .body {
+  composes: focusRegion from "../../styles/scroll.module.css";
   display: flex;
   flex-direction: column;
   min-height: 0;
+  border-radius: inherit;
 }
 
 .header {

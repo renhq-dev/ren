@@ -433,4 +433,65 @@ describe("tabbableIn", () => {
       "check",
     ]);
   });
+
+  it("keeps persistent popovers mounted under transient popovers, closes top layer first on Escape, and dismisses only transient popovers via dismissTransientPopovers", () => {
+    const target = new EventTarget() as unknown as Document;
+    const registry = createOverlayRegistry(() => target);
+    const events: string[] = [];
+
+    let rmSearch = () => {};
+    rmSearch = registry.add({
+      modal: false,
+      persistent: true,
+      contains: () => true,
+      onClose: (r) => {
+        events.push(`search:${r}`);
+        rmSearch();
+      },
+    });
+    let rmMenu = () => {};
+    rmMenu = registry.add({
+      modal: false,
+      contains: () => false,
+      onClose: (r) => {
+        events.push(`menu:${r}`);
+        rmMenu();
+      },
+    });
+    expect(events).toEqual([]);
+    expect(registry.hasPopover()).toBe(true);
+
+    registry.dismissTransientPopovers();
+    expect(events).toEqual(["menu:dismiss"]);
+    expect(registry.hasPopover()).toBe(true);
+
+    let rmCtx = () => {};
+    rmCtx = registry.add({
+      modal: false,
+      contains: () => false,
+      onClose: (r) => {
+        events.push(`ctx:${r}`);
+        rmCtx();
+      },
+    });
+    expect(events).toEqual(["menu:dismiss"]);
+
+    const esc1 = Object.assign(new Event("keydown", { cancelable: true }), {
+      key: "Escape",
+      repeat: false,
+      isComposing: false,
+    });
+    target.dispatchEvent(esc1);
+    expect(events).toEqual(["menu:dismiss", "ctx:escape"]);
+    expect(registry.hasPopover()).toBe(true);
+
+    const esc2 = Object.assign(new Event("keydown", { cancelable: true }), {
+      key: "Escape",
+      repeat: false,
+      isComposing: false,
+    });
+    target.dispatchEvent(esc2);
+    expect(events).toEqual(["menu:dismiss", "ctx:escape", "search:escape"]);
+    expect(registry.hasPopover()).toBe(false);
+  });
 });

@@ -23,7 +23,11 @@ import Search from "lucide-solid/icons/search";
 import Split from "lucide-solid/icons/split";
 import LinkBroken from "lucide-solid/icons/link-broken";
 import { createDeferredClose } from "../../lib/interaction/dialog";
-import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import {
+  blockRepeatedEnter,
+  isImeKeyEvent,
+  isKeyboardActivation,
+} from "../../lib/interaction/keyGuards";
 import { shortcutKeysFor } from "../../lib/interaction/keyboardShortcuts";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { MAX_THREAD_TITLE_LENGTH, normalizeThreadTitle } from "../../lib/threads/threads";
@@ -202,6 +206,7 @@ export function ThreadActions(props: ThreadActionsProps) {
   });
 
   const runPower = async (action: ThreadAction) => {
+    if (powerDisabled()) return;
     const done = await props.actions.runPower(props.thread.id, action);
     if (done && !disposed) props.onClose();
   };
@@ -264,7 +269,16 @@ export function ThreadActions(props: ThreadActionsProps) {
                 class={rows.back}
                 onClick={stepBack}
                 onKeyDown={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+                  if (
+                    e.defaultPrevented ||
+                    isImeKeyEvent(e) ||
+                    e.metaKey ||
+                    e.ctrlKey ||
+                    e.altKey ||
+                    e.shiftKey
+                  ) {
+                    return;
+                  }
                   if (e.key === "ArrowDown") {
                     e.preventDefault();
                     const target =
@@ -295,7 +309,15 @@ export function ThreadActions(props: ThreadActionsProps) {
               role="menu"
               aria-label="Move to"
               onKeyDown={(e) => {
-                if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key === "ArrowLeft") {
+                if (
+                  !e.defaultPrevented &&
+                  !isImeKeyEvent(e) &&
+                  !e.metaKey &&
+                  !e.ctrlKey &&
+                  !e.altKey &&
+                  !e.shiftKey &&
+                  e.key === "ArrowLeft"
+                ) {
                   e.preventDefault();
                   stepBack();
                   return;
@@ -315,255 +337,273 @@ export function ThreadActions(props: ThreadActionsProps) {
         </Match>
 
         <Match when={view() === "main"}>
-          <div
-            ref={(el) => {
-              mainEl = el;
-              attachMenuGlide(el);
-              attachScrollFade(el);
-              attachRovingTabIndex(el, { items: MENU_ITEMS });
-            }}
-            class={rows.scroll}
-            role="menu"
-            aria-label="Thread actions"
-            onKeyDown={moveInMenu}
-          >
-            <Show when={props.canPeek}>
-              <button
-                role="menuitem"
-                type="button"
-                class={rows.row}
-                onClick={(e) => {
-                  const byKeyboard = isKeyboardActivation(e);
-                  peekClose.handoff(
-                    () => (byKeyboard ? props.onPeek?.(true) : props.onPeek?.()),
-                    () => props.onClose(),
-                  );
-                }}
-              >
-                <span class={rows.rowLeft}>
-                  <Eye size={15} strokeWidth={1.85} class={rows.rowIcon} />
-                  <span class={rows.rowLabel}>Peek thread</span>
-                </span>
-                <ShortcutHint
-                  variant="caps"
-                  keys={shortcutKeysFor("peekThread")}
-                  aria-hidden="true"
-                />
-              </button>
-              <div class={rows.divider} role="separator" />
-            </Show>
-            <Show when={props.onFindInThread}>
-              <button
-                role="menuitem"
-                type="button"
-                class={rows.row}
-                onClick={(e) => {
-                  e.currentTarget.focus({ preventScroll: true });
-                  const byKeyboard = isKeyboardActivation(e);
-                  props.onFindInThread?.(byKeyboard);
-                  props.onClose();
-                }}
-              >
-                <span class={rows.rowLeft}>
-                  <Search size={15} strokeWidth={1.85} class={rows.rowIcon} />
-                  <span class={rows.rowLabel}>Find in thread</span>
-                </span>
-                <ShortcutHint
-                  variant="caps"
-                  keys={shortcutKeysFor("findInThread")}
-                  aria-hidden="true"
-                />
-              </button>
-              <div class={rows.divider} role="separator" />
-            </Show>
+          <div class={styles.subview}>
+            <div
+              ref={(el) => {
+                mainEl = el;
+                attachMenuGlide(el);
+                attachScrollFade(el);
+                attachRovingTabIndex(el, { items: MENU_ITEMS });
+              }}
+              class={rows.scroll}
+              role="menu"
+              aria-label="Thread actions"
+              onKeyDown={moveInMenu}
+            >
+              <Show when={props.canPeek}>
+                <button
+                  role="menuitem"
+                  type="button"
+                  class={rows.row}
+                  onClick={(e) => {
+                    const byKeyboard = isKeyboardActivation(e);
+                    peekClose.handoff(
+                      () => (byKeyboard ? props.onPeek?.(true) : props.onPeek?.()),
+                      () => props.onClose(),
+                    );
+                  }}
+                >
+                  <span class={rows.rowLeft}>
+                    <Eye size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                    <span class={rows.rowLabel}>Peek thread</span>
+                  </span>
+                  <ShortcutHint
+                    variant="caps"
+                    keys={shortcutKeysFor("peekThread")}
+                    aria-hidden="true"
+                  />
+                </button>
+                <div class={rows.divider} role="separator" />
+              </Show>
+              <Show when={props.onFindInThread}>
+                <button
+                  role="menuitem"
+                  type="button"
+                  class={rows.row}
+                  onClick={(e) => {
+                    e.currentTarget.focus({ preventScroll: true });
+                    const byKeyboard = isKeyboardActivation(e);
+                    props.onFindInThread?.(byKeyboard);
+                    props.onClose();
+                  }}
+                >
+                  <span class={rows.rowLeft}>
+                    <Search size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                    <span class={rows.rowLabel}>Find in thread</span>
+                  </span>
+                  <ShortcutHint
+                    variant="caps"
+                    keys={shortcutKeysFor("findInThread")}
+                    aria-hidden="true"
+                  />
+                </button>
+                <div class={rows.divider} role="separator" />
+              </Show>
 
-            <Show when={!props.isCreating}>
-              <button type="button" role="menuitem" class={rows.row} onClick={rename}>
-                <span class={rows.rowLeft}>
-                  <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon} />
-                  <span class={rows.rowLabel}>Rename</span>
-                </span>
-              </button>
-            </Show>
+              <Show when={!props.isCreating}>
+                <button type="button" role="menuitem" class={rows.row} onClick={rename}>
+                  <span class={rows.rowLeft}>
+                    <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                    <span class={rows.rowLabel}>Rename</span>
+                  </span>
+                </button>
+              </Show>
 
-            <Show when={!props.isSubagent}>
+              <Show when={!props.isSubagent}>
+                <button
+                  role="menuitem"
+                  type="button"
+                  class={rows.row}
+                  data-selected-blink={blink.blinkingKey() === "pin" ? "true" : undefined}
+                  onClick={() => {
+                    blink.trigger(
+                      "pin",
+                      () => props.actions.togglePin(props.thread.id),
+                      () => props.onClose(),
+                      bodyEl,
+                    );
+                  }}
+                >
+                  <span class={rows.rowLeft}>
+                    <Show
+                      when={shownPinned()}
+                      fallback={<Pin size={15} strokeWidth={1.85} class={rows.rowIcon} />}
+                    >
+                      <PinOff size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                    </Show>
+                    <span class={rows.rowLabel}>{shownPinned() ? "Unpin" : "Pin"}</span>
+                  </span>
+                </button>
+              </Show>
+
               <button
                 role="menuitem"
                 type="button"
                 class={rows.row}
-                data-selected-blink={blink.blinkingKey() === "pin" ? "true" : undefined}
+                data-selected-blink={blink.blinkingKey() === "unread" ? "true" : undefined}
                 onClick={() => {
                   blink.trigger(
-                    "pin",
-                    () => props.actions.togglePin(props.thread.id),
+                    "unread",
+                    () => props.actions.setUnread(props.thread.id, !isUnread()),
                     () => props.onClose(),
                     bodyEl,
                   );
                 }}
               >
                 <span class={rows.rowLeft}>
-                  <Show
-                    when={shownPinned()}
-                    fallback={<Pin size={15} strokeWidth={1.85} class={rows.rowIcon} />}
-                  >
-                    <PinOff size={15} strokeWidth={1.85} class={rows.rowIcon} />
-                  </Show>
-                  <span class={rows.rowLabel}>{shownPinned() ? "Unpin" : "Pin"}</span>
-                </span>
-              </button>
-            </Show>
-
-            <button
-              role="menuitem"
-              type="button"
-              class={rows.row}
-              data-selected-blink={blink.blinkingKey() === "unread" ? "true" : undefined}
-              onClick={() => {
-                blink.trigger(
-                  "unread",
-                  () => props.actions.setUnread(props.thread.id, !isUnread()),
-                  () => props.onClose(),
-                  bodyEl,
-                );
-              }}
-            >
-              <span class={rows.rowLeft}>
-                <CircleDot size={15} strokeWidth={1.85} class={rows.rowIcon} />
-                <span class={rows.rowLabel}>
-                  {shownUnread() ? "Mark as read" : "Mark as unread"}
-                </span>
-              </span>
-            </button>
-
-            <Show when={!props.isSubagent}>
-              <button
-                role="menuitem"
-                ref={(el) => {
-                  moveToEl = el;
-                }}
-                type="button"
-                class={rows.row}
-                onClick={() => switchView("folders", () => foldersBackEl)}
-                onKeyDown={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-                  if (e.key !== "ArrowRight") return;
-                  e.preventDefault();
-                  switchView("folders", () => foldersBackEl);
-                }}
-              >
-                <span class={rows.rowLeft}>
-                  <FolderInput size={15} strokeWidth={1.85} class={rows.rowIcon} />
-                  <span class={rows.rowLabel}>Move to</span>
-                </span>
-                <span class={rows.rowMeta}>
-                  <span class={rows.rowMetaText}>
-                    {isPinned() ? "Pinned" : (currentFolder()?.name ?? "Inbox")}
+                  <CircleDot size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                  <span class={rows.rowLabel}>
+                    {shownUnread() ? "Mark as read" : "Mark as unread"}
                   </span>
-                  <ChevronRight size={14} strokeWidth={1.85} />
                 </span>
               </button>
-            </Show>
 
-            <Show when={!props.isCreating}>
+              <Show when={!props.isSubagent}>
+                <button
+                  role="menuitem"
+                  ref={(el) => {
+                    moveToEl = el;
+                  }}
+                  type="button"
+                  class={rows.row}
+                  onClick={() => switchView("folders", () => foldersBackEl)}
+                  onKeyDown={(e) => {
+                    if (
+                      e.defaultPrevented ||
+                      isImeKeyEvent(e) ||
+                      e.metaKey ||
+                      e.ctrlKey ||
+                      e.altKey ||
+                      e.shiftKey
+                    ) {
+                      return;
+                    }
+                    if (e.key !== "ArrowRight") return;
+                    e.preventDefault();
+                    switchView("folders", () => foldersBackEl);
+                  }}
+                >
+                  <span class={rows.rowLeft}>
+                    <FolderInput size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                    <span class={rows.rowLabel}>Move to</span>
+                  </span>
+                  <span class={rows.rowMeta}>
+                    <span class={rows.rowMetaText}>
+                      {isPinned() ? "Pinned" : (currentFolder()?.name ?? "Inbox")}
+                    </span>
+                    <ChevronRight size={14} strokeWidth={1.85} />
+                  </span>
+                </button>
+              </Show>
+
+              <Show when={!props.isCreating}>
+                <div class={rows.divider} role="separator" />
+
+                <button
+                  role="menuitem"
+                  type="button"
+                  class={`${rows.row} ${styles.powerRow}`}
+                  aria-disabled={powerDisabled() ? "true" : undefined}
+                  onClick={() => void runPower("fork")}
+                >
+                  <span class={rows.rowLeft}>
+                    {powerIcon("fork", () => (
+                      <Split size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                    ))}
+                    {powerLabel("fork")}
+                  </span>
+                </button>
+
+                <button
+                  role="menuitem"
+                  type="button"
+                  class={`${rows.row} ${styles.powerRow} ${confirmReload() ? rows.rowDanger : ""}`}
+                  data-arm="reload"
+                  aria-disabled={powerDisabled() ? "true" : undefined}
+                  onKeyDown={(e) => {
+                    blockRepeatedEnter(e);
+                  }}
+                  onClick={() => {
+                    if (powerDisabled()) return;
+                    confirm.press("reload");
+                  }}
+                  onBlur={confirm.blur}
+                >
+                  <span class={rows.rowLeft}>
+                    {powerIcon("reload", () => (
+                      <RefreshCw
+                        size={15}
+                        strokeWidth={1.85}
+                        class={confirmReload() ? undefined : rows.rowIcon}
+                      />
+                    ))}
+                    {powerLabel("reload", CONFIRM_RELOAD_LABEL)}
+                  </span>
+                </button>
+
+                <Show when={canDetachThread(props.thread, props.isCreating)}>
+                  <button
+                    role="menuitem"
+                    type="button"
+                    class={`${rows.row} ${styles.powerRow}`}
+                    aria-disabled={powerDisabled() ? "true" : undefined}
+                    onClick={() => void runPower("detach")}
+                  >
+                    <span class={rows.rowLeft}>
+                      {powerIcon("detach", () => (
+                        <LinkBroken size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                      ))}
+                      {powerLabel("detach")}
+                    </span>
+                  </button>
+                </Show>
+              </Show>
+
               <div class={rows.divider} role="separator" />
 
               <button
                 role="menuitem"
                 type="button"
-                class={`${rows.row} ${styles.powerRow}`}
-                disabled={powerDisabled()}
-                onClick={() => void runPower("fork")}
-              >
-                <span class={rows.rowLeft}>
-                  {powerIcon("fork", () => (
-                    <Split size={15} strokeWidth={1.85} class={rows.rowIcon} />
-                  ))}
-                  {powerLabel("fork")}
-                </span>
-              </button>
-
-              <button
-                role="menuitem"
-                type="button"
-                class={`${rows.row} ${styles.powerRow} ${confirmReload() ? rows.rowDanger : ""}`}
-                data-arm="reload"
-                disabled={powerDisabled()}
+                class={`${rows.row} ${styles.powerRow} ${confirmArchive() ? rows.rowDanger : ""}`}
+                data-arm="archive"
+                aria-disabled={!props.isCreating && powerDisabled() ? "true" : undefined}
                 onKeyDown={(e) => {
                   blockRepeatedEnter(e);
                 }}
-                onClick={() => confirm.press("reload")}
+                onClick={() => {
+                  if (!props.isCreating && powerDisabled()) return;
+                  confirm.press("archive");
+                }}
                 onBlur={confirm.blur}
               >
                 <span class={rows.rowLeft}>
-                  {powerIcon("reload", () => (
-                    <RefreshCw
+                  {powerIcon("archive", () => (
+                    <Archive
                       size={15}
                       strokeWidth={1.85}
-                      class={confirmReload() ? undefined : rows.rowIcon}
+                      class={confirmArchive() ? undefined : rows.rowIcon}
                     />
                   ))}
-                  {powerLabel("reload", CONFIRM_RELOAD_LABEL)}
-                </span>
-              </button>
-
-              <Show when={canDetachThread(props.thread, props.isCreating)}>
-                <button
-                  role="menuitem"
-                  type="button"
-                  class={`${rows.row} ${styles.powerRow}`}
-                  disabled={powerDisabled()}
-                  onClick={() => void runPower("detach")}
-                >
-                  <span class={rows.rowLeft}>
-                    {powerIcon("detach", () => (
-                      <LinkBroken size={15} strokeWidth={1.85} class={rows.rowIcon} />
-                    ))}
-                    {powerLabel("detach")}
+                  <span class={rows.rowLabel}>
+                    {confirmArchive() ? "Confirm archive (running)" : "Archive"}
                   </span>
-                </button>
-              </Show>
-
+                </span>
+                <Show when={!props.isCreating && !confirmArchive()}>
+                  <ShortcutHint
+                    variant="caps"
+                    keys={shortcutKeysFor("archiveThread")}
+                    aria-hidden="true"
+                  />
+                </Show>
+              </button>
+            </div>
+            <Show when={!props.isCreating}>
               <ErrorBanner
                 class={styles.powerError}
                 message={powerState()?.error}
                 onDismiss={() => props.actions.clearPowerError(threadId())}
               />
             </Show>
-
-            <div class={rows.divider} role="separator" />
-
-            <button
-              role="menuitem"
-              type="button"
-              class={`${rows.row} ${styles.powerRow} ${confirmArchive() ? rows.rowDanger : ""}`}
-              data-arm="archive"
-              disabled={!props.isCreating && powerDisabled()}
-              onKeyDown={(e) => {
-                blockRepeatedEnter(e);
-              }}
-              onClick={() => confirm.press("archive")}
-              onBlur={confirm.blur}
-            >
-              <span class={rows.rowLeft}>
-                {powerIcon("archive", () => (
-                  <Archive
-                    size={15}
-                    strokeWidth={1.85}
-                    class={confirmArchive() ? undefined : rows.rowIcon}
-                  />
-                ))}
-                <span class={rows.rowLabel}>
-                  {confirmArchive() ? "Confirm archive (running)" : "Archive"}
-                </span>
-              </span>
-              <Show when={!props.isCreating && !confirmArchive()}>
-                <ShortcutHint
-                  variant="caps"
-                  keys={shortcutKeysFor("archiveThread")}
-                  aria-hidden="true"
-                />
-              </Show>
-            </button>
           </div>
         </Match>
       </Switch>
