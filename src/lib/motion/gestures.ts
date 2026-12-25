@@ -161,7 +161,7 @@ interface AxisDrag {
   bound?: (position: number) => number;
   scrimAt: (position: number) => number;
   restingAt: () => number;
-  render: (position: number, held: boolean) => void;
+  render: (position: number, held: boolean, scrimOverride?: number) => void;
   completeAt: () => number;
   cancelAt: () => number;
   shouldComplete: (position: number, velocityPxPerSec: number) => boolean;
@@ -204,7 +204,18 @@ interface Flight {
   motion: WaapiSpringHandle;
   layers: HTMLElement[];
   scrimEl: HTMLElement | undefined;
+  hasScrimChannel: boolean;
   watcher: MutationObserver;
+}
+
+function readLiveOpacity(el: HTMLElement): number {
+  const inline = Number.parseFloat(el.style.opacity);
+  if (Number.isFinite(inline)) return clampUnit(inline);
+  if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+    const computed = Number.parseFloat(window.getComputedStyle(el).opacity);
+    if (Number.isFinite(computed)) return clampUnit(computed);
+  }
+  return el.dataset.state === "open" ? 1 : 0;
 }
 
 function bindAxisDrag({
@@ -221,6 +232,7 @@ function bindAxisDrag({
 
   let drag: AxisDrag | null = null;
   let dragScrimEl: HTMLElement | undefined;
+  let dragScrimAnchor: { base: number; startOpacity: number; completeAt: number } | null = null;
   let committed = false;
   let stopSuppressing: (() => void) | undefined;
   let finishRelease: (() => void) | undefined;
@@ -238,12 +250,21 @@ function bindAxisDrag({
   let settleFrame = 0;
   let firstFrameHook: (() => void) | undefined;
 
+  const anchoredScrim = (pos: number): number | undefined => {
+    if (!dragScrimAnchor) return undefined;
+    const { base: anchorBase, startOpacity, completeAt } = dragScrimAnchor;
+    const remaining = completeAt - anchorBase;
+    if (Math.abs(remaining) < 1) return startOpacity;
+    const ratio = clampUnit((pos - anchorBase) / remaining);
+    return clampUnit(startOpacity * (1 - ratio));
+  };
+
   const paint = () => {
     frame = 0;
     const target = painting;
     painting = null;
     if (!target) return;
-    target.render(position, true);
+    target.render(position, true, anchoredScrim(position));
     const hook = firstFrameHook;
     firstFrameHook = undefined;
     if (hook && !settleFrame) {
@@ -299,12 +320,19 @@ function bindAxisDrag({
     for (const el of current.layers) el.style.transition = "";
   };
 
-  const hold = (): { state: SpringState; layers: HTMLElement[] } | null => {
+  const hold = (): {
+    state: SpringState;
+    layers: HTMLElement[];
+    hadScrim: boolean;
+    hasScrimChannel: boolean;
+  } | null => {
     const current = flight;
     if (!current) return null;
     const state = current.motion.state();
+    const hadScrim = current.scrimEl !== undefined;
+    const hasScrimChannel = current.hasScrimChannel;
     retire(current);
-    return { state, layers: current.layers };
+    return { state, layers: current.layers, hadScrim, hasScrimChannel };
   };
 
   const restingAlong = (current: Flight) => {
@@ -319,9 +347,21 @@ function bindAxisDrag({
     const live = current.motion.state();
     const from = current.drag.bound?.(live.value[0]) ?? live.value[0];
     const flying = current.drag;
-    const includeScrim = to === flying.cancelAt() ? current.scrimEl !== undefined : true;
+    const hadScrim = current.scrimEl !== undefined;
+    const includeScrim = to === flying.cancelAt() ? hadScrim : true;
+    const scrimFrom =
+      includeScrim && current.hasScrimChannel
+        ? { progress: clampUnit(live.value[1] ?? 0), velocity: live.velocity[1] ?? 0 }
+        : includeScrim && !hadScrim
+          ? (() => {
+              const targetScrim = getScrimEl();
+              return targetScrim
+                ? { progress: readLiveOpacity(targetScrim), velocity: 0 }
+                : undefined;
+            })()
+          : undefined;
     retire(current);
-    fly(flying, from, live.velocity[0], to, preset, undefined, includeScrim);
+    fly(flying, from, live.velocity[0], to, preset, undefined, includeScrim, scrimFrom);
   };
 
   const fly = (
@@ -332,6 +372,7 @@ function bindAxisDrag({
     preset: SpringPreset,
     beforeStart?: () => void,
     includeScrim = true,
+    scrimFrom?: { progress: number; velocity: number },
   ) => {
     const scrimEl = includeScrim ? getScrimEl() : undefined;
     if (scrimEl) onScrimClaim?.();
@@ -348,6 +389,19 @@ function bindAxisDrag({
       scrimEl.style.pointerEvents = "";
     }
     beforeStart?.();
+    const hasScrimChannel = Boolean(scrimEl && scrimFrom);
+    const channels =
+      scrimEl && scrimFrom
+        ? [
+            { from, to, velocity, rest: REST_PX },
+            {
+              from: scrimFrom.progress,
+              to: flying.scrimAt(to),
+              velocity: scrimFrom.velocity,
+              rest: { restDelta: 0.005, restSpeed: 0.05 },
+            },
+          ]
+        : [{ from, to, velocity, rest: REST_PX }];
     const animLayers: SpringLayer[] = [
       {
         el: panelEl,
@@ -355,11 +409,16 @@ function bindAxisDrag({
       },
     ];
     if (scrimEl) {
-      animLayers.push({ el: scrimEl, pose: ([p]) => ({ opacity: flying.scrimAt(p).toFixed(3) }) });
+      animLayers.push({
+        el: scrimEl,
+        pose: hasScrimChannel
+          ? ([, s]) => ({ opacity: clampUnit(s).toFixed(3) })
+          : ([p]) => ({ opacity: flying.scrimAt(p).toFixed(3) }),
+      });
     }
     let nextFlight: Flight | null = null;
     const motion = animateSpring({
-      channels: [{ from, to, velocity, rest: REST_PX }],
+      channels,
       layers: animLayers,
       preset,
       reducedMotion: prefersReducedMotion,
@@ -376,23 +435,36 @@ function bindAxisDrag({
     for (const el of layers) {
       watcher.observe(el, { attributes: true, attributeFilter: ["class", "data-state"] });
     }
-    nextFlight = { drag: flying, target: to, motion, layers, scrimEl, watcher };
+    nextFlight = { drag: flying, target: to, motion, layers, scrimEl, hasScrimChannel, watcher };
     flight = nextFlight;
     if (!motion.isRunning() || !panelEl.isConnected) land();
   };
 
   const release = (released: AxisDrag, completed: boolean, velocity: number, disposing = false) => {
     const scrimEl = dragScrimEl ?? getScrimEl();
+    const anchoredOpacity = anchoredScrim(position);
     dragScrimEl = undefined;
+    dragScrimAnchor = null;
     const reduced = prefersReducedMotion();
     const restAt = completed ? released.completeAt() : released.cancelAt();
     if (!reduced && !disposing) {
       const from = released.bound?.(position) ?? position;
       const durationMs = settleMs(SPRING_FLICK, from - restAt, velocity, ARRIVED_PX);
-      fly(released, from, velocity, restAt, SPRING_FLICK, () => {
-        if (completed) released.onComplete(durationMs);
-        else released.onCancel?.();
-      });
+      const scrimFrom =
+        anchoredOpacity !== undefined ? { progress: anchoredOpacity, velocity: 0 } : undefined;
+      fly(
+        released,
+        from,
+        velocity,
+        restAt,
+        SPRING_FLICK,
+        () => {
+          if (completed) released.onComplete(durationMs);
+          else released.onCancel?.();
+        },
+        true,
+        scrimFrom,
+      );
       return;
     }
     panelEl.getBoundingClientRect();
@@ -419,6 +491,20 @@ function bindAxisDrag({
     base = held ? (committing.bound?.(held.state.value[0]) ?? held.state.value[0]) : measured;
     const scrimEl = getScrimEl();
     dragScrimEl = scrimEl;
+    dragScrimAnchor = null;
+    if (scrimEl && held) {
+      if (!held.hadScrim) {
+        const startOpacity = readLiveOpacity(scrimEl);
+        if (Math.abs(startOpacity - committing.scrimAt(base)) > 0.01) {
+          dragScrimAnchor = { base, startOpacity, completeAt: committing.completeAt() };
+        }
+      } else if (held.hasScrimChannel) {
+        const startOpacity = clampUnit(held.state.value[1] ?? committing.scrimAt(base));
+        if (Math.abs(startOpacity - committing.scrimAt(base)) > 0.01) {
+          dragScrimAnchor = { base, startOpacity, completeAt: committing.completeAt() };
+        }
+      }
+    }
     if (scrimEl) onScrimClaim?.();
     panelEl.dataset.swiping = "true";
     if (scrimEl) scrimEl.dataset.swiping = "true";
@@ -426,7 +512,7 @@ function bindAxisDrag({
     anchor = (committing.axis === "x" ? startX : startY) + committing.direction * slack;
     const settling = finishRelease;
     settling?.();
-    if (settling || held) committing.render(base, true);
+    if (settling || held) committing.render(base, true, anchoredScrim(base));
     if (committing.clearsSelection) window.getSelection()?.removeAllRanges();
     try {
       hostEl.setPointerCapture(pointerId);
@@ -600,6 +686,7 @@ function bindAxisDrag({
       }
       drag = null;
       dragScrimEl = undefined;
+      dragScrimAnchor = null;
       land();
     },
     detachScrim: () => {
@@ -608,9 +695,13 @@ function bindAxisDrag({
         const prevScrim = current.scrimEl;
         const live = current.motion.state();
         const from = current.drag.bound?.(live.value[0]) ?? live.value[0];
-        const progress = current.drag.scrimAt(from);
+        const progress = current.hasScrimChannel
+          ? clampUnit(live.value[1] ?? current.drag.scrimAt(from))
+          : current.drag.scrimAt(from);
         const slope = (current.drag.scrimAt(from + 1) - current.drag.scrimAt(from - 1)) / 2;
-        const velocity = slope * live.velocity[0];
+        const velocity = current.hasScrimChannel
+          ? (live.velocity[1] ?? 0)
+          : slope * live.velocity[0];
         retire(current);
         prevScrim.style.transition = "";
         prevScrim.style.opacity = "";
@@ -620,11 +711,13 @@ function bindAxisDrag({
       }
       if (drag && committed && dragScrimEl) {
         const prevScrim = dragScrimEl;
+        const progress = anchoredScrim(position) ?? drag.scrimAt(position);
         dragScrimEl = undefined;
+        dragScrimAnchor = null;
         delete prevScrim.dataset.swiping;
         prevScrim.style.opacity = "";
         prevScrim.style.pointerEvents = "";
-        return { progress: drag.scrimAt(position), velocity: 0 };
+        return { progress, velocity: 0 };
       }
       return null;
     },
@@ -723,8 +816,8 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     applied,
     scrimAt,
     restingAt: () => (isOpen() ? 0 : height()),
-    render: (y) => {
-      const progress = scrimAt(y);
+    render: (y, _held, scrimOverride) => {
+      const progress = scrimOverride ?? scrimAt(y);
       sheetEl.style.transform = translateAlong("y", applied(y));
       const activeScrim = resolveScrimEl();
       if (activeScrim) activeScrim.style.opacity = progress.toFixed(3);

@@ -42,6 +42,7 @@ export interface DialogBackdropState {
   isOpen: boolean;
   mounted: boolean;
   visualOpen: boolean;
+  dismissing: boolean;
   hasLeft: boolean;
   sheet: boolean;
   motion: "none" | undefined;
@@ -84,7 +85,6 @@ export interface DialogBackdropCoordinator {
   register: (options: DialogBackdropEntryOptions) => DialogBackdropEntry;
   getElement: () => HTMLDivElement | null;
   getPhase: () => BackdropPhase;
-  reset: () => void;
 }
 
 const DEFAULT_ENV: BackdropEnvironment = {
@@ -112,13 +112,20 @@ export function createDialogBackdropCoordinator(
   let sameTurnExit = false;
   let preExitState: { value: number; velocity: number } | null = null;
   let zeroExitGen = 0;
-  let scrimPointerDown = false;
+  let scrimPointerDownOwner: InternalEntry | null = null;
   let sheetTheme: ReturnType<typeof registerSheetThemeColor> | null = null;
   let listenersController: AbortController | null = null;
 
   const [baseOwnerSignal, setBaseOwnerSignal] = createSignal<InternalEntry | null>(null);
 
+  const scheduleAfterMicrotask = (fn: () => void) => {
+    env.queueMicrotask(() => {
+      env.queueMicrotask(fn);
+    });
+  };
+
   const setBaseOwner = (next: InternalEntry | null) => {
+    if (baseOwner !== next) scrimPointerDownOwner = null;
     baseOwner = next;
     setBaseOwnerSignal(next);
   };
@@ -190,7 +197,7 @@ export function createDialogBackdropCoordinator(
     lockstepExitOwner = null;
     sameTurnExit = false;
     preExitState = null;
-    scrimPointerDown = false;
+    scrimPointerDownOwner = null;
   };
 
   const syncIntegrity = () => {
@@ -218,25 +225,26 @@ export function createDialogBackdropCoordinator(
     el.addEventListener(
       "pointerdown",
       () => {
-        scrimPointerDown = !env.hasPopover();
+        scrimPointerDownOwner =
+          !env.hasPopover() && activeStack.at(-1) === baseOwner ? baseOwner : null;
       },
       { signal },
     );
     el.addEventListener(
       "pointercancel",
       () => {
-        scrimPointerDown = false;
+        scrimPointerDownOwner = null;
       },
       { signal },
     );
     el.addEventListener(
       "click",
       () => {
-        const shouldDismiss = scrimPointerDown;
-        scrimPointerDown = false;
-        if (!shouldDismiss) return;
+        const downOwner = scrimPointerDownOwner;
+        scrimPointerDownOwner = null;
+        if (!downOwner) return;
         const top = activeStack.at(-1);
-        if (top && top === baseOwner && top.options.canDismissOnScrim()) {
+        if (top && top === baseOwner && top === downOwner && top.options.canDismissOnScrim()) {
           top.options.onDismiss();
         }
       },
@@ -296,7 +304,7 @@ export function createDialogBackdropCoordinator(
     backdropEl.dataset.passive = "true";
     delete backdropEl.dataset.active;
     const gen = ++zeroExitGen;
-    env.queueMicrotask(() => {
+    scheduleAfterMicrotask(() => {
       if (gen === zeroExitGen && phase === "holding-zero-exit" && activeStack.length === 0) {
         resetDomState();
       }
@@ -324,6 +332,15 @@ export function createDialogBackdropCoordinator(
       });
       ensureSheetTheme(sheet);
       if (sheet) sheetTheme?.setProgress(1);
+      const instant = motion === "none" || (!sheet && env.prefersReducedMotion());
+      if (!instant && revoked && revoked.progress < 0.999 && canAnimate(el)) {
+        playBackdropSpring({
+          open: true,
+          preset: sheet ? SPRING_UI : SPRING_OVERLAY_IN,
+          from: revoked.progress,
+          velocity: revoked.velocity,
+        });
+      }
       return;
     }
 
@@ -334,8 +351,8 @@ export function createDialogBackdropCoordinator(
       const waapiProgressed =
         liveRunning !== null &&
         (preExitState
-          ? liveRunning.value[0] < preExitState.value - 0.001
-          : liveRunning.value[0] < 0.999);
+          ? preExitState.value - liveRunning.value[0] > 0.05
+          : liveRunning.value[0] < 0.95);
       const savedPreExit = preExitState;
       const wasSameTurn = sameTurnExit;
 
@@ -527,12 +544,13 @@ export function createDialogBackdropCoordinator(
           });
         }
       } else if (phase === "open") {
+        const dismissing = state.dismissing && !state.visualOpen;
         syncBackdropAttrs(el, {
           classes: entry.options.classes,
           sheet: state.sheet,
           motion: state.motion,
-          state: "open",
-          active: true,
+          state: dismissing ? "closed" : "open",
+          active: !dismissing,
           passive: false,
         });
         if (state.sheet && state.visualOpen && !backdropMotion.current()) {
@@ -574,7 +592,7 @@ export function createDialogBackdropCoordinator(
     phase = "exiting";
     sameTurnExit = true;
     const gen = ++zeroExitGen;
-    env.queueMicrotask(() => {
+    scheduleAfterMicrotask(() => {
       if (gen !== zeroExitGen) return;
       sameTurnExit = false;
       if (phase === "exiting" && activeStack.length === 0 && baseOwner?.state?.sheet) {
@@ -675,10 +693,6 @@ export function createDialogBackdropCoordinator(
     getPhase: () => {
       syncIntegrity();
       return phase;
-    },
-    reset: () => {
-      activeStack.length = 0;
-      resetDomState();
     },
   };
 }

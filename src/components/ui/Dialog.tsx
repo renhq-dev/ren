@@ -285,6 +285,7 @@ export function Dialog<T>(props: DialogProps<T>) {
       isOpen: session.isOpen(),
       mounted: mounted(),
       visualOpen: state() === "open",
+      dismissing: dismissal.isActive(),
       hasLeft: dismissal.hasLeft(),
       sheet: local.sheet,
       motion: local.motion,

@@ -27,19 +27,14 @@ class FakeBackdropElement extends EventTarget {
 }
 
 function setup(opts: { reducedMotion?: boolean; hasPopover?: boolean } = {}) {
-  const created: FakeBackdropElement[] = [];
   const connected = new Set<FakeBackdropElement>();
   const microtasks: Array<() => void> = [];
   const themeLog: number[] = [];
-  let reducedMotion = opts.reducedMotion ?? false;
+  const reducedMotion = opts.reducedMotion ?? false;
   let popoverOpen = opts.hasPopover ?? false;
 
   const doc = {
-    createElement: () => {
-      const el = new FakeBackdropElement();
-      created.push(el);
-      return el as unknown as HTMLDivElement;
-    },
+    createElement: () => new FakeBackdropElement() as unknown as HTMLDivElement,
     body: {
       append: (el: FakeBackdropElement) => {
         el.isConnected = true;
@@ -64,6 +59,11 @@ function setup(opts: { reducedMotion?: boolean; hasPopover?: boolean } = {}) {
     queueMicrotask: (fn) => microtasks.push(fn),
   });
 
+  const stepMicrotasks = () => {
+    const batch = microtasks.splice(0, microtasks.length);
+    for (const next of batch) next();
+  };
+
   const flushMicrotasks = () => {
     while (microtasks.length > 0) {
       const next = microtasks.shift()!;
@@ -75,6 +75,7 @@ function setup(opts: { reducedMotion?: boolean; hasPopover?: boolean } = {}) {
     isOpen: true,
     mounted: true,
     visualOpen: true,
+    dismissing: false,
     hasLeft: false,
     sheet: false,
     motion: undefined,
@@ -85,14 +86,11 @@ function setup(opts: { reducedMotion?: boolean; hasPopover?: boolean } = {}) {
 
   return {
     coordinator,
-    created,
     connected,
     themeLog,
+    stepMicrotasks,
     flushMicrotasks,
     makeState,
-    setReducedMotion: (next: boolean) => {
-      reducedMotion = next;
-    },
     setPopoverOpen: (next: boolean) => {
       popoverOpen = next;
     },
@@ -289,6 +287,64 @@ describe("createDialogBackdropCoordinator", () => {
     expect(b.ownsBaseBackdrop()).toBe(true);
     expect(a.baseScrimEl()).toBeUndefined();
     expect(b.baseScrimEl()).toBe(el);
+  });
+
+  it("holds the backdrop across a single microtask hop, drops data-state to closed during swipe dismissal, and prevents a press on A from dismissing replacement B", () => {
+    const { coordinator, connected, themeLog, stepMicrotasks, flushMicrotasks, makeState } =
+      setup();
+    const dismissA = vi.fn();
+    const dismissB = vi.fn();
+    const a = coordinator.register({
+      sheet: () => true,
+      motion: () => "none",
+      onDismiss: dismissA,
+      canDismissOnScrim: () => true,
+    });
+    const b = coordinator.register({
+      sheet: () => true,
+      motion: () => undefined,
+      onDismiss: dismissB,
+      canDismissOnScrim: () => true,
+    });
+
+    a.syncOpen(true);
+    a.syncState(makeState({ sheet: true, motion: "none" }));
+    const el = coordinator.getElement() as unknown as FakeBackdropElement;
+    themeLog.length = 0;
+
+    el.dispatchEvent(new Event("pointerdown"));
+    a.syncOpen(false);
+    a.syncState(
+      makeState({ isOpen: false, mounted: false, visualOpen: false, sheet: true, motion: "none" }),
+    );
+    stepMicrotasks();
+    expect(connected.size).toBe(1);
+    expect(themeLog).toEqual([]);
+
+    b.syncOpen(true);
+    b.syncState(makeState({ isOpen: true, mounted: true, visualOpen: false, sheet: true }));
+    flushMicrotasks();
+    expect(coordinator.getPhase()).toBe("open");
+    expect(coordinator.getElement()).toBe(el);
+    expect(el.dataset.state).toBe("open");
+    expect(themeLog.includes(0)).toBe(false);
+    expect(themeLog.includes(-1)).toBe(false);
+
+    el.dispatchEvent(new Event("click"));
+    expect(dismissA).not.toHaveBeenCalled();
+    expect(dismissB).not.toHaveBeenCalled();
+
+    b.syncState(
+      makeState({ isOpen: true, mounted: true, visualOpen: false, dismissing: true, sheet: true }),
+    );
+    expect(el.dataset.state).toBe("closed");
+    expect(el.dataset.active).toBeUndefined();
+
+    b.syncState(
+      makeState({ isOpen: true, mounted: true, visualOpen: true, dismissing: false, sheet: true }),
+    );
+    expect(el.dataset.state).toBe("open");
+    expect(el.dataset.active).toBe("true");
   });
 
   it("resets cleanly if the backdrop node is externally removed from the document", () => {
