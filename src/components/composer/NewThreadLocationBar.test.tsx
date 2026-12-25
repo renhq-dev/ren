@@ -853,4 +853,142 @@ describe("NewThreadLocationBar", () => {
     expect(radios[1].getAttribute("aria-checked")).toBe("true");
     expect(mapSpy).toHaveBeenCalledTimes(1);
   });
+
+  it("anchors the portaled target picker flush-left above the trigger inside main and flips below when top chrome crowds it", () => {
+    stubAnimate();
+    const prevInnerWidth = window.innerWidth;
+    const prevInnerHeight = window.innerHeight;
+    const prevOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
+    const prevOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+
+    const rect = (left: number, top: number, width: number, height: number): DOMRect => ({
+      left,
+      top,
+      width,
+      height,
+      right: left + width,
+      bottom: top + height,
+      x: left,
+      y: top,
+      toJSON: () => ({}),
+    });
+
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 768 });
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.hasAttribute("data-popover") ? 516 : 136;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.hasAttribute("data-popover") ? 344 : 32;
+      },
+    });
+
+    try {
+      const main = document.createElement("main");
+      const topBar = document.createElement("header");
+      topBar.setAttribute("data-top-bar-header", "");
+      main.append(topBar);
+      document.body.append(main);
+
+      let mainBox = rect(240, 0, 504, 768);
+      let triggerBox = rect(252, 420, 136, 32);
+      let topBarBox = rect(240, 0, 504, 52);
+      main.getBoundingClientRect = () => mainBox;
+      topBar.getBoundingClientRect = () => topBarBox;
+
+      dispose = render(
+        () => (
+          <NewThreadLocationBar
+            catalog={grouped}
+            location={null}
+            chosenLocation={null}
+            worktreeOptions={null}
+            draftWorktreeOptions={null}
+            defaultBaseBranch={() => "main"}
+            host={OFFLINE_HOST}
+            connected
+            isMobile={false}
+            onSelectLocation={() => {}}
+          />
+        ),
+        main,
+      );
+
+      const pill = main.querySelector<HTMLButtonElement>('[data-pill="target"]')!;
+      pill.getBoundingClientRect = () => triggerBox;
+      pill.style.width = "136px";
+      pill.style.height = "32px";
+
+      openTarget();
+      const pop = picker()!;
+      expect(pop.closest("main")).toBeNull();
+      expect(main.contains(pop)).toBe(false);
+      expect(document.body.contains(pop)).toBe(true);
+      expect(pop.style.left).toBe("252px");
+      expect(pop.style.bottom).toBe("356px");
+      expect(pop.style.top).toBe("");
+      expect(pop.style.height).toBe("344px");
+      expect(pop.style.maxWidth).toBe("480px");
+      expect(pop.style.getPropertyValue("--popover-origin")).toBe("68px bottom");
+      expect(pop.style.getPropertyValue("--popover-shift")).toBe("4px");
+
+      pill.click();
+      dispose();
+      dispose = null;
+      document.body.replaceChildren();
+
+      Object.defineProperty(window, "innerHeight", { configurable: true, value: 480 });
+      mainBox = rect(240, 0, 560, 480);
+      triggerBox = rect(272, 210, 136, 32);
+      topBarBox = rect(240, 0, 560, 56);
+      main.replaceChildren(topBar);
+      document.body.append(main);
+
+      dispose = render(
+        () => (
+          <NewThreadLocationBar
+            catalog={grouped}
+            location={null}
+            chosenLocation={null}
+            worktreeOptions={null}
+            draftWorktreeOptions={null}
+            defaultBaseBranch={() => "main"}
+            host={OFFLINE_HOST}
+            connected
+            isMobile={false}
+            onSelectLocation={() => {}}
+          />
+        ),
+        main,
+      );
+
+      const shortPill = main.querySelector<HTMLButtonElement>('[data-pill="target"]')!;
+      shortPill.getBoundingClientRect = () => triggerBox;
+      shortPill.style.width = "136px";
+      shortPill.style.height = "32px";
+
+      openTarget();
+      const flipped = picker()!;
+      expect(flipped.style.left).toBe("272px");
+      expect(flipped.style.top).toBe("250px");
+      expect(flipped.style.bottom).toBe("");
+      expect(flipped.style.height).toBe("218px");
+      expect(flipped.style.maxWidth).toBe("536px");
+      expect(flipped.style.getPropertyValue("--popover-origin")).toBe("68px top");
+      expect(flipped.style.getPropertyValue("--popover-shift")).toBe("-4px");
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: prevInnerWidth });
+      Object.defineProperty(window, "innerHeight", { configurable: true, value: prevInnerHeight });
+      if (prevOffsetWidth)
+        Object.defineProperty(HTMLElement.prototype, "offsetWidth", prevOffsetWidth);
+      if (prevOffsetHeight) {
+        Object.defineProperty(HTMLElement.prototype, "offsetHeight", prevOffsetHeight);
+      }
+    }
+  });
 });

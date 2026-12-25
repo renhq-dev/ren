@@ -12,6 +12,7 @@ export interface PlacementMetrics {
   viewport: Box;
   safeTop: number;
   clipTop?: number;
+  main?: Box;
 }
 
 interface Placement {
@@ -20,6 +21,7 @@ interface Placement {
   bottom?: number;
   height?: number;
   maxHeight?: number;
+  maxWidth?: number;
   shift?: number;
   origin?: string;
 }
@@ -131,35 +133,70 @@ export const placeMentions: Place = (metrics) => ({
   maxHeight: clamp(roomAbove(metrics), 0, 280),
 });
 
-function locationPlacer(maxHeight: number): Place {
-  return ({ anchor, panel, viewport, safeTop }) => {
-    const viewportBottom = viewport.top + viewport.height;
-    const below = Math.round(anchor.top + anchor.height + GAP);
-    const minTop = viewport.top + safeTop + INSET;
-    const roomBelow = Math.floor(viewportBottom - below - GAP * 2);
-    const fitsBelow = roomBelow >= LOCATION_MIN_BELOW;
-    const room = fitsBelow ? roomBelow : Math.floor(viewportBottom - minTop - INSET);
-    const height = clamp(room, 0, maxHeight);
-    const left = Math.round(
-      clamp(
-        anchor.left + anchor.width / 2 - panel.width / 2,
-        viewport.left + LOCATION_SIDE_INSET,
-        viewport.left + viewport.width - panel.width - LOCATION_SIDE_INSET,
-      ),
-    );
+export const placeLocation: Place = ({ anchor, panel, viewport, safeTop }) => {
+  const viewportBottom = viewport.top + viewport.height;
+  const below = Math.round(anchor.top + anchor.height + GAP);
+  const minTop = viewport.top + safeTop + INSET;
+  const roomBelow = Math.floor(viewportBottom - below - GAP * 2);
+  const fitsBelow = roomBelow >= LOCATION_MIN_BELOW;
+  const room = fitsBelow ? roomBelow : Math.floor(viewportBottom - minTop - INSET);
+  const height = clamp(room, 0, LOCATION_HEIGHT);
+  const left = Math.round(
+    clamp(
+      anchor.left + anchor.width / 2 - panel.width / 2,
+      viewport.left + LOCATION_SIDE_INSET,
+      viewport.left + viewport.width - panel.width - LOCATION_SIDE_INSET,
+    ),
+  );
+  return {
+    left,
+    top: fitsBelow ? below : Math.round(viewportBottom - height - INSET),
+    height,
+    shift: fitsBelow ? SLIDE_DOWN : SLIDE_UP,
+    origin: `${originOver(anchor, left, panel.width)}px ${fitsBelow ? "top" : "bottom"}`,
+  };
+};
+
+export const placeTargetPicker: Place = (metrics) => {
+  const { anchor, panel, bounds, viewport, main } = metrics;
+  const mainLeft = main ? Math.max(viewport.left, main.left) : viewport.left;
+  const mainRight = main
+    ? Math.min(viewport.left + viewport.width, main.left + main.width)
+    : viewport.left + viewport.width;
+  const hasMain = mainRight > mainLeft;
+  const areaLeft = hasMain ? mainLeft : viewport.left;
+  const areaRight = hasMain ? mainRight : viewport.left + viewport.width;
+  const minLeft = Math.ceil(areaLeft + LOCATION_SIDE_INSET);
+  const maxRight = Math.floor(areaRight - LOCATION_SIDE_INSET);
+  const maxWidth = Math.max(0, maxRight - minLeft);
+  const width = Math.min(panel.width, maxWidth);
+  const left = clamp(Math.round(anchor.left), minLeft, Math.floor(maxRight - width));
+  const originX = originOver(anchor, left, width);
+
+  const above = roomAbove(metrics);
+  const belowTop = Math.round(anchor.top + anchor.height + GAP);
+  const below = Math.floor(viewport.top + viewport.height - LOCATION_SIDE_INSET - belowTop);
+  const opensAbove = above >= LOCATION_MIN_BELOW || above >= below;
+
+  if (opensAbove) {
     return {
       left,
-      top: fitsBelow ? below : Math.round(viewportBottom - height - INSET),
-      height,
-      shift: fitsBelow ? SLIDE_DOWN : SLIDE_UP,
-      origin: `${originOver(anchor, left, panel.width)}px ${fitsBelow ? "top" : "bottom"}`,
+      bottom: Math.round(bounds.height - anchor.top + GAP),
+      height: clamp(above, 0, TARGET_PICKER_HEIGHT),
+      maxWidth,
+      shift: SLIDE_UP,
+      origin: `${originX}px bottom`,
     };
+  }
+  return {
+    left,
+    top: belowTop,
+    height: clamp(below, 0, TARGET_PICKER_HEIGHT),
+    maxWidth,
+    shift: SLIDE_DOWN,
+    origin: `${originX}px top`,
   };
-}
-
-export const placeLocation = locationPlacer(LOCATION_HEIGHT);
-
-export const placeTargetPicker = locationPlacer(TARGET_PICKER_HEIGHT);
+};
 
 export const placeLocationList: Place = (metrics) => {
   const placed = placeLocation(metrics);

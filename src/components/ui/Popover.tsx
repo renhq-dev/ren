@@ -105,14 +105,18 @@ function containingFrame(container: Element | null): DOMRect {
   );
 }
 
-function clippingTop(panel: HTMLElement): number {
+function findMain(panel: HTMLElement, anchor: VirtualAnchor): HTMLElement | null {
+  return panel.closest("main") ?? anchor.element.closest("main");
+}
+
+function clippingTop(panel: HTMLElement, anchor: VirtualAnchor, main: HTMLElement | null): number {
   let top = -Infinity;
   for (let el = panel.parentElement; el && el !== document.body; el = el.parentElement) {
     if (getComputedStyle(el).overflowY === "visible") continue;
     top = Math.max(top, el.getBoundingClientRect().top + el.clientTop);
   }
-  const bar = panel.closest("main")?.querySelector<HTMLElement>("[data-top-bar-header]");
-  if (bar && !bar.contains(panel)) {
+  const bar = main?.querySelector<HTMLElement>("[data-top-bar-header]");
+  if (bar && !bar.contains(panel) && !bar.contains(anchor.element)) {
     top = Math.max(top, bar.getBoundingClientRect().bottom);
   }
   return top;
@@ -122,6 +126,7 @@ function measure(
   panel: HTMLElement,
   anchor: VirtualAnchor,
   container: Element | null,
+  main: HTMLElement | null,
 ): PlacementMetrics {
   const frame = containingFrame(container);
   const relative = ({ left, top, width, height }: Box): Box => ({
@@ -130,21 +135,24 @@ function measure(
     width,
     height,
   });
+  const mainRect = main?.getBoundingClientRect();
   return {
     anchor: relative(anchor.rect()),
     panel: { left: panel.offsetLeft, width: panel.offsetWidth, height: panel.offsetHeight },
     bounds: { width: frame.width, height: frame.height },
     viewport: relative(getVisualViewportBounds()),
     safeTop: getSafeTopInset(),
-    clipTop: clippingTop(panel) - frame.top,
+    clipTop: clippingTop(panel, anchor, main) - frame.top,
+    ...(mainRect && mainRect.width > 0 && mainRect.height > 0 ? { main: relative(mainRect) } : {}),
   };
 }
 
 function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place): void {
   const apply = () => {
     const container = panel.offsetParent;
-    const { left, top, bottom, height, maxHeight, shift, origin } = place(
-      measure(panel, anchor, container),
+    const main = findMain(panel, anchor);
+    const { left, top, bottom, height, maxHeight, maxWidth, shift, origin } = place(
+      measure(panel, anchor, container, main),
     );
     const px = (value: number | undefined) => (value === undefined ? "" : `${value}px`);
     panel.style.left = px(left);
@@ -152,9 +160,10 @@ function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place):
     panel.style.bottom = px(bottom);
     panel.style.height = px(height);
     panel.style.maxHeight = px(maxHeight);
+    panel.style.maxWidth = px(maxWidth);
     panel.style.setProperty("--popover-shift", px(shift));
     panel.style.setProperty("--popover-origin", origin ?? "");
-    return container;
+    return { container, main };
   };
 
   let raf = 0;
@@ -168,11 +177,12 @@ function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place):
     if ((e.target as Node).contains(anchor.element)) schedule();
   };
 
-  const container = apply();
+  const { container, main } = apply();
 
   const resizes = new ResizeObserver(apply);
   resizes.observe(panel);
   if (container) resizes.observe(container);
+  if (main && main !== container) resizes.observe(main);
   const row = anchor.element.parentElement;
   const observeRow = () => {
     for (const el of row?.children ?? []) resizes.observe(el);

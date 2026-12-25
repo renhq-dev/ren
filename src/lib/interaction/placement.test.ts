@@ -14,7 +14,10 @@ import {
   placeMenu,
   placeModelPicker,
   placePicker,
+  placeTargetPicker,
   restingBox,
+  SLIDE_DOWN,
+  SLIDE_UP,
   type PlacementMetrics,
 } from "./placement";
 
@@ -146,6 +149,163 @@ describe("placeLocation / placeLocationList / placeLocationMenu", () => {
     });
     expect(above).toMatchObject({ maxHeight: 352, top: 8, shift: 4 });
     expect(above.origin).toMatch(/px bottom$/);
+  });
+});
+
+describe("placeTargetPicker", () => {
+  const main = { left: 260, top: 0, width: 700, height: 900 };
+  const target = (overrides: Partial<PlacementMetrics> = {}) =>
+    placeTargetPicker({
+      anchor: { left: 320, top: 440, width: 136, height: 32 },
+      panel: { left: 0, width: 516, height: 344 },
+      bounds: { width: 1280, height: 900 },
+      viewport: { left: 0, top: 0, width: 1280, height: 900 },
+      safeTop: 0,
+      main,
+      ...overrides,
+    });
+
+  it("aligns flush-left and opens above the trigger on standard desktop and iPad layouts", () => {
+    expect(target()).toEqual({
+      left: 320,
+      bottom: 468,
+      height: 344,
+      maxWidth: 676,
+      shift: SLIDE_UP,
+      origin: "68px bottom",
+    });
+
+    expect(
+      target({
+        anchor: { left: 260, top: 440, width: 136, height: 32 },
+        main: undefined,
+      }),
+    ).toEqual({
+      left: 260,
+      bottom: 468,
+      height: 344,
+      maxWidth: 1256,
+      shift: SLIDE_UP,
+      origin: "68px bottom",
+    });
+  });
+
+  it("clamps horizontally within main bounds and caps maxWidth on narrow split views", () => {
+    expect(target({ anchor: { left: 262, top: 440, width: 136, height: 32 } })).toMatchObject({
+      left: 272,
+      maxWidth: 676,
+      origin: "58px bottom",
+    });
+
+    expect(target({ anchor: { left: 600, top: 440, width: 136, height: 32 } })).toMatchObject({
+      left: 432,
+      maxWidth: 676,
+      origin: "236px bottom",
+    });
+
+    const narrow = target({
+      anchor: { left: 252, top: 440, width: 136, height: 32 },
+      main: { left: 240, top: 0, width: 460, height: 768 },
+      bounds: { width: 1024, height: 768 },
+      viewport: { left: 0, top: 0, width: 1024, height: 768 },
+    });
+    expect(narrow).toEqual({
+      left: 252,
+      bottom: 336,
+      height: 344,
+      maxWidth: 436,
+      shift: SLIDE_UP,
+      origin: "68px bottom",
+    });
+  });
+
+  it("flips below when vertical space above is too tight and picks the taller side in very short viewports", () => {
+    const clippedByBar = target({
+      anchor: { left: 320, top: 200, width: 136, height: 32 },
+      clipTop: 52,
+      bounds: { width: 1280, height: 600 },
+      viewport: { left: 0, top: 0, width: 1280, height: 600 },
+    });
+    expect(clippedByBar).toEqual({
+      left: 320,
+      top: 240,
+      height: 344,
+      maxWidth: 676,
+      shift: SLIDE_DOWN,
+      origin: "68px top",
+    });
+    expect(clippedByBar.bottom).toBeUndefined();
+
+    const clippedBySafeTop = target({
+      anchor: { left: 320, top: 210, width: 136, height: 32 },
+      safeTop: 60,
+      bounds: { width: 1280, height: 480 },
+      viewport: { left: 0, top: 0, width: 1280, height: 480 },
+    });
+    expect(clippedBySafeTop).toMatchObject({
+      top: 250,
+      height: 218,
+      shift: SLIDE_DOWN,
+      origin: "68px top",
+    });
+
+    const veryShortBelowWins = target({
+      anchor: { left: 320, top: 160, width: 136, height: 32 },
+      clipTop: 44,
+      bounds: { width: 1280, height: 360 },
+      viewport: { left: 0, top: 0, width: 1280, height: 360 },
+    });
+    expect(veryShortBelowWins).toMatchObject({
+      top: 200,
+      height: 148,
+      shift: SLIDE_DOWN,
+      origin: "68px top",
+    });
+
+    const veryShortAboveWins = target({
+      anchor: { left: 320, top: 220, width: 136, height: 32 },
+      clipTop: 44,
+      bounds: { width: 1280, height: 360 },
+      viewport: { left: 0, top: 0, width: 1280, height: 360 },
+    });
+    expect(veryShortAboveWins).toMatchObject({
+      bottom: 148,
+      height: 160,
+      shift: SLIDE_UP,
+      origin: "68px bottom",
+    });
+    expect(veryShortAboveWins.top).toBeUndefined();
+  });
+
+  it("produces integer pixels for fractional anchor, viewport, and main metrics", () => {
+    const above = target({
+      anchor: { left: 320.4, top: 440.6, width: 136.3, height: 32.4 },
+      bounds: { width: 1280.6, height: 900.4 },
+      viewport: { left: 0.3, top: 0.2, width: 1280.6, height: 900.4 },
+      main: { left: 260.4, top: 0.2, width: 460.5, height: 900.4 },
+      safeTop: 24.5,
+    });
+    expect([
+      Number.isInteger(above.left),
+      Number.isInteger(above.bottom),
+      Number.isInteger(above.height),
+      Number.isInteger(above.maxWidth),
+    ]).toEqual([true, true, true, true]);
+    expect(above.left! + Math.min(516, above.maxWidth!)).toBeLessThanOrEqual(260.4 + 460.5 - 12);
+    expect(above.left!).toBeGreaterThanOrEqual(260.4 + 12);
+
+    const below = target({
+      anchor: { left: 320.6, top: 140.4, width: 136.3, height: 32.7 },
+      bounds: { width: 1280.4, height: 500.6 },
+      viewport: { left: 0.2, top: 0.4, width: 1280.4, height: 500.6 },
+      main: { left: 260.6, top: 0.4, width: 700.3, height: 500.6 },
+    });
+    expect([
+      Number.isInteger(below.left),
+      Number.isInteger(below.top),
+      Number.isInteger(below.height),
+      Number.isInteger(below.maxWidth),
+    ]).toEqual([true, true, true, true]);
   });
 });
 
