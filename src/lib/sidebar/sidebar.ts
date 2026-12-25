@@ -130,13 +130,15 @@ export function moveThreadToFolder(
   threadId: string,
   folderId: string | null,
 ): SidebarState {
-  const next = { ...state.agentFolders };
-  if (!folderId || !state.folders.some((f) => f.id === folderId)) {
+  if (folderId === null) {
+    if (!Object.hasOwn(state.agentFolders, threadId)) return state;
+    const next = { ...state.agentFolders };
     delete next[threadId];
-  } else {
-    next[threadId] = folderId;
+    return { ...state, agentFolders: next };
   }
-  return { ...state, agentFolders: next };
+  if (!state.folders.some((f) => f.id === folderId)) return state;
+  if (state.agentFolders[threadId] === folderId) return state;
+  return { ...state, agentFolders: { ...state.agentFolders, [threadId]: folderId } };
 }
 
 export function setThreadPinned(
@@ -157,6 +159,7 @@ export function moveAndUnpinThread(
   threadId: string,
   folderId: string | null,
 ): SidebarState {
+  if (folderId !== null && !state.folders.some((f) => f.id === folderId)) return state;
   return setThreadPinned(moveThreadToFolder(state, threadId, folderId), threadId, false);
 }
 

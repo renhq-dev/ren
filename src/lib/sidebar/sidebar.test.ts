@@ -8,6 +8,7 @@ import {
   deleteSidebarFolder,
   getSidebarAncestorIds,
   indexSidebarNodes,
+  moveAndUnpinThread,
   moveSidebarFolder,
   moveThreadToFolder,
   readParentThreadId,
@@ -48,6 +49,13 @@ describe("sidebar state, grouping, and sorting", () => {
     state = renameSidebarFolder(state, "f-pers", "Life");
     expect([state.folders[0].name, state.agentFolders["a1"]]).toEqual(["Life", "f-pers"]);
     expect(renameSidebarFolder(state, "missing", "Ghost")).toBe(state);
+    const pinnedInFolder = setThreadPinned(state, "a1", true);
+    expect(moveThreadToFolder(pinnedInFolder, "a1", "deleted")).toBe(pinnedInFolder);
+    expect(moveAndUnpinThread(pinnedInFolder, "a1", "deleted")).toBe(pinnedInFolder);
+    expect(moveAndUnpinThread(pinnedInFolder, "a1", null)).toMatchObject({
+      pinnedIds: [],
+      agentFolders: {},
+    });
     state = deleteSidebarFolder(state, "f-pers");
     expect([state.folders.length, state.agentFolders["a1"]]).toEqual([0, undefined]);
 

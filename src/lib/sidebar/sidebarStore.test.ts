@@ -376,13 +376,28 @@ describe("createSidebarStore", () => {
     host.state = {
       ...host.state,
       rev: host.state.rev + 1,
+      folders: [
+        { id: "f1", name: "Alpha" },
+        { id: "f2", name: "Beta" },
+      ],
+      pinnedIds: ["t1"],
+      agentFolders: { t1: "f1" },
+    };
+    host.sync();
+    host.state = {
+      ...host.state,
+      rev: host.state.rev + 1,
       folders: [{ id: "f1", name: "Alpha" }],
+      pinnedIds: ["t1"],
+      agentFolders: { t1: "f1" },
     };
     store.renameFolder("f2", "Ghost");
     store.moveThreadToFolder("t1", "f2");
+    store.moveAndUnpinThread("t1", "f2");
     await settle();
     expect(host.state.folders.map((f) => f.id)).toEqual(["f1"]);
-    expect(host.state.agentFolders["t1"]).toBeUndefined();
+    expect(host.state.agentFolders["t1"]).toBe("f1");
+    expect(host.state.pinnedIds).toEqual(["t1"]);
 
     host.state = {
       ...host.state,
