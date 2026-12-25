@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { resolveStateDir } from "../src/lib/platform/devServer.ts";
+import { fileURLToPath } from "node:url";
 
 export type Env = Readonly<Record<string, string | undefined>>;
 
@@ -12,6 +12,10 @@ export const SERVICE_LABEL = "dev.renhq.server";
 export const DEFAULT_SERVICE_URL = "http://127.0.0.1:5173";
 export const EX_TEMPFAIL = 75;
 export const TIMED_OUT = 124;
+
+const SELF = fileURLToPath(import.meta.url);
+export const CLI_ENTRY =
+  path.basename(SELF) === "layout.ts" ? path.join(path.dirname(SELF), "cli.ts") : SELF;
 
 export interface Layout {
   mode: "package" | "checkout";
@@ -35,6 +39,33 @@ export class CliError extends Error {
     super(message);
     this.code = code;
   }
+}
+
+export function tryRealpath(file: string): string | null {
+  try {
+    return realpathSync(file);
+  } catch {
+    return null;
+  }
+}
+
+export function canonicalPath(file: string): string {
+  return tryRealpath(file) ?? path.resolve(file);
+}
+
+export function formatHost(host: string): string {
+  return host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+}
+
+export function reachableHost(host: string): string {
+  return host === "0.0.0.0" || host === "::" ? "127.0.0.1" : formatHost(host);
+}
+
+export function resolveStateDir(env: Env, home: string): string {
+  const explicit = env.REN_STATE_DIR?.trim();
+  if (explicit) return explicit;
+  const xdg = env.XDG_STATE_HOME?.trim();
+  return xdg ? `${xdg.replace(/\/+$/, "")}/ren` : `${home}/.local/state/ren`;
 }
 
 export function readJsonFile(file: string): unknown {
@@ -75,6 +106,13 @@ export function release(version: string, build: string): string {
 
 export function daemonRelease(layout: Layout): { version: string; build: string } {
   return { version: readVersion(layout.daemonManifest), build: readBuild(layout.daemonStamp) };
+}
+
+export function isDaemonOutdated(
+  status: Pick<DaemonStatus, "version" | "build">,
+  want: { version: string; build: string },
+): boolean {
+  return status.version !== want.version || (want.build !== "" && status.build !== want.build);
 }
 
 function packageRoot(dir: string): string {
@@ -244,27 +282,35 @@ export function seconds(env: Env, name: string, fallback: number): number {
   return Number.isFinite(value) && value >= 0 ? value : fallback;
 }
 
+export interface ProbeResult {
+  status: number;
+  contentType: string;
+  body: string;
+}
+
 export async function probe(
-  env: Env,
   url: string,
   accept: string,
-  writeOut?: string,
-): Promise<string | null> {
-  const curl = bin(env, "CURL_BIN", "curl");
-  const args = writeOut
-    ? ["-sS", "-o", "/dev/null", "--max-time", "2", "-H", `Accept: ${accept}`, "-w", writeOut, url]
-    : ["-fsS", "--max-time", "2", "-H", `Accept: ${accept}`, url];
-  const result = await run([curl, ...args], { env });
-  if (result.code !== 127) return result.code === 0 ? result.stdout : null;
+  options: { readBody?: boolean; fetcher?: typeof fetch | undefined } = {},
+): Promise<ProbeResult | null> {
+  const fetcher = options.fetcher ?? fetch;
+  const readBody = options.readBody ?? true;
   try {
-    const res = await fetch(url, {
+    const res = await fetcher(url, {
       headers: { Accept: accept },
       redirect: "manual",
       signal: AbortSignal.timeout(2000),
     });
-    if (!writeOut) return res.ok ? await res.text() : null;
-    await res.body?.cancel();
-    return `${res.status} ${res.headers.get("content-type") ?? ""}`;
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!readBody) {
+      await res.body?.cancel();
+      return { status: res.status, contentType, body: "" };
+    }
+    if (!res.ok) {
+      await res.body?.cancel();
+      return null;
+    }
+    return { status: res.status, contentType, body: await res.text() };
   } catch {
     return null;
   }

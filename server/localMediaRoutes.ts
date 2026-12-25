@@ -6,7 +6,7 @@ import path from "node:path";
 import { isRecord } from "../src/lib/records.ts";
 import { injectVisualBridge, VISUAL_CSP } from "../src/lib/visuals/visualBridge.ts";
 import {
-  localMediaRead,
+  sameOriginRead,
   sendCompressed,
   sendJson,
   sendText,
@@ -79,14 +79,6 @@ export const macOpener: LocalOpener = (args) =>
       err ? reject(new Error(err.message, { cause: err })) : resolve(),
     );
   });
-
-export function canonicalDir(p: string): string {
-  try {
-    return fs.realpathSync(p);
-  } catch {
-    return path.resolve(p);
-  }
-}
 
 export function isInsideDir(target: string, root: string): boolean {
   return target.startsWith(root + path.sep);
@@ -207,11 +199,11 @@ async function resolveOpenTarget(
   return { real };
 }
 
-async function resolveLocalFile(
+async function resolveLocalFile<T>(
   res: http.ServerResponse,
   rawPath: string,
-  isAllowed: (real: string) => boolean,
-): Promise<string | null> {
+  match: (real: string) => T | null | undefined,
+): Promise<{ real: string; value: T } | null> {
   let real: string;
   try {
     real = await fsp.realpath(path.resolve(rawPath));
@@ -219,11 +211,12 @@ async function resolveLocalFile(
     sendText(res, 404, "Not found");
     return null;
   }
-  if (!isAllowed(real) || !(await fsp.stat(real)).isFile()) {
+  const value = match(real);
+  if (value == null || !(await fsp.stat(real)).isFile()) {
     sendText(res, 403, "Forbidden");
     return null;
   }
-  return real;
+  return { real, value };
 }
 
 interface OpenLocalRequest {
@@ -238,7 +231,7 @@ function parseOpenLocalRequest(raw: unknown): OpenLocalRequest | null {
 
 export function createLocalMediaRoutes(ctx: LocalMediaContext): readonly EdgeRoute[] {
   return [
-    localMediaRead({
+    sameOriginRead({
       path: "/local-image",
       methods: ["GET", "HEAD"],
       handle: async ({ res, url }) => {
@@ -247,31 +240,19 @@ export function createLocalMediaRoutes(ctx: LocalMediaContext): readonly EdgeRou
           sendText(res, 403, "Forbidden");
           return;
         }
-        try {
-          const real = await resolveLocalFile(
-            res,
-            rawPath,
-            (file) =>
-              Boolean(imageMime(file)) && ctx.mediaRoots.some((root) => isInsideDir(file, root)),
-          );
-          if (!real) return;
-          const mime = imageMime(real);
-          if (!mime) {
-            sendText(res, 403, "Forbidden");
-            return;
-          }
-          const data = await fsp.readFile(real);
-          res.setHeader("Content-Type", mime);
-          res.setHeader("X-Content-Type-Options", "nosniff");
-          if (mime === "image/svg+xml") res.setHeader("Content-Security-Policy", "sandbox");
-          res.setHeader("Cache-Control", "public, max-age=3600, immutable");
-          sendCompressed(res, data);
-        } catch {
-          sendText(res, 500, "Internal error");
-        }
+        const found = await resolveLocalFile(res, rawPath, (file) =>
+          ctx.mediaRoots.some((root) => isInsideDir(file, root)) ? imageMime(file) : null,
+        );
+        if (!found) return;
+        const data = await fsp.readFile(found.real);
+        res.setHeader("Content-Type", found.value);
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        if (found.value === "image/svg+xml") res.setHeader("Content-Security-Policy", "sandbox");
+        res.setHeader("Cache-Control", "public, max-age=3600, immutable");
+        sendCompressed(res, data);
       },
     }),
-    localMediaRead({
+    sameOriginRead({
       path: "/local-video",
       methods: ["GET", "HEAD"],
       handle: async ({ req, res, url }) => {
@@ -281,19 +262,11 @@ export function createLocalMediaRoutes(ctx: LocalMediaContext): readonly EdgeRou
           return;
         }
         try {
-          const real = await resolveLocalFile(
-            res,
-            rawPath,
-            (file) =>
-              Boolean(videoMime(file)) && ctx.mediaRoots.some((root) => isInsideDir(file, root)),
+          const found = await resolveLocalFile(res, rawPath, (file) =>
+            ctx.mediaRoots.some((root) => isInsideDir(file, root)) ? videoMime(file) : null,
           );
-          if (!real) return;
-          const mime = videoMime(real);
-          if (!mime) {
-            sendText(res, 403, "Forbidden");
-            return;
-          }
-          await sendVideo(req, res, real, mime);
+          if (!found) return;
+          await sendVideo(req, res, found.real, found.value);
         } catch {
           failVideo(res);
         }
@@ -325,7 +298,7 @@ export function createLocalMediaRoutes(ctx: LocalMediaContext): readonly EdgeRou
         }
       },
     }),
-    localMediaRead({
+    sameOriginRead({
       path: "/local-visual",
       methods: ["GET", "HEAD"],
       handle: async ({ res, url }) => {
@@ -339,23 +312,17 @@ export function createLocalMediaRoutes(ctx: LocalMediaContext): readonly EdgeRou
           sendText(res, 400, "Invalid token");
           return;
         }
-        try {
-          const real = await resolveLocalFile(
-            res,
-            rawPath,
-            (file) => file.endsWith(".html") && isInsideDir(file, ctx.visualsRoot),
-          );
-          if (!real) return;
-          const rawHtml = await fsp.readFile(real, "utf8");
-          const html = injectVisualBridge(rawHtml, token);
-          res.setHeader("Content-Type", "text/html; charset=utf-8");
-          res.setHeader("X-Content-Type-Options", "nosniff");
-          res.setHeader("Content-Security-Policy", VISUAL_CSP);
-          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-          sendCompressed(res, html);
-        } catch {
-          sendText(res, 500, "Internal error");
-        }
+        const found = await resolveLocalFile(res, rawPath, (file) =>
+          file.endsWith(".html") && isInsideDir(file, ctx.visualsRoot) ? true : null,
+        );
+        if (!found) return;
+        const rawHtml = await fsp.readFile(found.real, "utf8");
+        const html = injectVisualBridge(rawHtml, token);
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Content-Security-Policy", VISUAL_CSP);
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        sendCompressed(res, html);
       },
     }),
   ];

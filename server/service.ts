@@ -1,21 +1,23 @@
 import { spawn } from "node:child_process";
-import { accessSync, constants, existsSync, readFileSync, realpathSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { readRecord } from "../src/lib/records.ts";
+import { writeAtomic } from "./fsAtomic.ts";
 import {
   bin,
+  CLI_ENTRY,
   CliError,
   DEFAULT_SERVICE_URL,
   daemonStatus,
   probe,
-  resolveLayout,
+  reachableHost,
   run,
   seconds,
   SERVICE_LABEL,
   sleep,
   stateDirOf,
+  tryRealpath,
   xmlEscape,
   type Env,
   type Io,
@@ -28,51 +30,18 @@ interface ServiceContext extends Io {
   platform: NodeJS.Platform;
   uid: number;
   execPath: string;
+  fetch?: typeof fetch;
 }
 
 const KEPT_ENV = ["PORT", "HOST", "REN_ALLOWED_HOSTS", "REN_NO_UPDATE_CHECK"] as const;
 const SERVICE_COMMANDS = ["install", "uninstall", "restart", "status"] as const;
-const SELF = fileURLToPath(import.meta.url);
-const CLI_ENTRY =
-  path.basename(SELF) === "service.ts" ? path.join(path.dirname(SELF), "cli.ts") : SELF;
-const DETACHED_RESTART_SCRIPT = [
-  'const { spawnSync } = require("node:child_process");',
-  'const fs = require("node:fs");',
-  'const path = require("node:path");',
-  "const { daemon, daemonHome, launchctl, target, log } = JSON.parse(process.argv[1]);",
-  "const [file, ...base] = daemon;",
-  "const note = (step, res) => {",
-  "  try {",
-  "    fs.mkdirSync(path.dirname(log), { recursive: true });",
-  '    const detail = (res.error && res.error.message) || (res.stderr || "").trim() || `exit ${res.status ?? res.signal ?? "unknown"}`;',
-  "    fs.appendFileSync(log, `[${new Date().toISOString()}] api/restart: ${step} failed: ${detail}\\n`);",
-  "  } catch {}",
-  "};",
-  "const runStep = (step, cmd, args) => {",
-  '  const res = spawnSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });',
-  "  if (res.error || res.status !== 0) {",
-  "    note(step, res);",
-  "    process.exit(1);",
-  "  }",
-  "};",
-  'runStep("daemon stop --keep-terminals", file, [...base, "daemon", "stop", "--keep-terminals", "--home", daemonHome]);',
-  'runStep("daemon start", file, [...base, "daemon", "start", "--home", daemonHome]);',
-  'runStep("launchctl kickstart", launchctl, ["kickstart", "-k", target]);',
-].join("\n");
 
 const fail = (message: string): never => {
   throw new CliError(`service: ${message}`);
 };
 
 export function stableNode(pathEnv: string, execPath: string): string {
-  const real = (file: string) => {
-    try {
-      return realpathSync(file);
-    } catch {
-      return null;
-    }
-  };
-  const target = real(execPath);
+  const target = tryRealpath(execPath);
   for (const dir of pathEnv.split(path.delimiter)) {
     if (!dir) continue;
     const candidate = path.join(dir, "node");
@@ -81,7 +50,7 @@ export function stableNode(pathEnv: string, execPath: string): string {
     } catch {
       continue;
     }
-    return target !== null && real(candidate) === target ? candidate : execPath;
+    return target !== null && tryRealpath(candidate) === target ? candidate : execPath;
   }
   return execPath;
 }
@@ -96,9 +65,7 @@ function installedUrl(plist: string): string {
   const value = (key: string) =>
     xml.match(new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`))?.[1];
   const host = value("HOST") ?? "127.0.0.1";
-  const reachable =
-    host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host.includes(":") ? `[${host}]` : host;
-  return `http://${reachable}:${value("PORT") ?? "5173"}`;
+  return `http://${reachableHost(host)}:${value("PORT") ?? "5173"}`;
 }
 
 export function servicePaths(env: Env) {
@@ -148,18 +115,23 @@ function renderPlist(input: {
   ].join("");
 }
 
-export async function serverUp(env: Env, server: string): Promise<boolean> {
-  const daemon = await probe(env, `${server}/api/daemon`, "application/json");
+export async function serverUp(server: string, fetcher?: typeof fetch): Promise<boolean> {
+  const daemon = await probe(`${server}/api/daemon`, "application/json", { fetcher });
   if (daemon === null) return false;
   try {
-    const parsed: unknown = JSON.parse(daemon);
+    const parsed: unknown = JSON.parse(daemon.body);
     const address = readRecord(parsed)?.address;
     if (typeof address !== "string" || address.length === 0) return false;
   } catch {
     return false;
   }
-  const page = await probe(env, `${server}/`, "text/html", "%{http_code} %{content_type}");
-  return page !== null && /^2[0-9][0-9] text\/html/.test(page.toLowerCase());
+  const page = await probe(`${server}/`, "text/html", { readBody: false, fetcher });
+  return (
+    page !== null &&
+    page.status >= 200 &&
+    page.status < 300 &&
+    /^text\/html/i.test(page.contentType)
+  );
 }
 
 export async function waitFor(
@@ -182,7 +154,7 @@ export function installHint(layout: Layout): string {
   return layout.mode === "package" ? "ren service install" : "pnpm run service:install";
 }
 
-function parseDaemonPort(raw: string, prefix: string): number {
+export function parseDaemonPort(raw: string, prefix: string): number {
   const trimmed = raw.trim();
   if (!/^[1-9][0-9]*$/.test(trimmed) || Number(trimmed) > 65535) {
     throw new CliError(`${prefix}: REN_DAEMON_PORT must be a port number, not ${trimmed}`);
@@ -193,16 +165,21 @@ function parseDaemonPort(raw: string, prefix: string): number {
   return Number(trimmed);
 }
 
-async function ensureDaemonHomeConfig(
+export async function ensureDaemonHomeConfig(
   ctx: Pick<ServiceContext, "layout" | "out">,
   env: Env,
   daemonHome: string,
   prefix: string,
-): Promise<void> {
+  wantedPort?: number | null,
+): Promise<boolean> {
   const configFile = path.join(daemonHome, "config.json");
-  if (existsSync(configFile)) return;
-  const wantedRaw = env.REN_DAEMON_PORT?.trim() ?? "";
-  const port = wantedRaw ? parseDaemonPort(wantedRaw, prefix) : 6768;
+  if (existsSync(configFile)) return false;
+  const port =
+    wantedPort !== undefined
+      ? (wantedPort ?? 6768)
+      : env.REN_DAEMON_PORT?.trim()
+        ? parseDaemonPort(env.REN_DAEMON_PORT, prefix)
+        : 6768;
   const listen = `127.0.0.1:${port}`;
   await fsp.mkdir(daemonHome, { recursive: true });
   const created = await run(
@@ -225,17 +202,22 @@ async function ensureDaemonHomeConfig(
     );
   }
   ctx.out(`${prefix}: initialized ren server state in ${daemonHome} listening on ${listen}`);
+  return true;
 }
 
-async function settleDaemonStatus(
+export async function settleDaemonStatus(
   layout: Layout,
   env: Env,
   daemonHome: string,
   readySeconds: number,
+  options: { requireVersion?: boolean } = {},
 ) {
   const deadline = Date.now() + readySeconds * 1000;
   let status = await daemonStatus(layout, env, daemonHome);
-  while (status.state === "not_ready") {
+  const waiting = () =>
+    status.state === "not_ready" ||
+    (options.requireVersion === true && status.state === "running" && !status.version);
+  while (waiting()) {
     if (Date.now() >= deadline) break;
     await sleep(1000);
     status = await daemonStatus(layout, env, daemonHome);
@@ -243,21 +225,26 @@ async function settleDaemonStatus(
   return status;
 }
 
-async function restartDaemonKeepingTerminals(
+export async function restartDaemonKeepingTerminals(
   ctx: Pick<ServiceContext, "layout" | "err">,
   env: Env,
   daemonHome: string,
   prefix: string,
-  wasRunning: boolean,
+  options: { wasRunning?: boolean; inherit?: boolean } = {},
 ): Promise<void> {
+  const wasRunning = options.wasRunning ?? true;
   const steps: readonly (readonly string[])[] = wasRunning
     ? [["stop", "--keep-terminals"], ["start"]]
     : [["start"]];
   for (const step of steps) {
     const result = await run([...ctx.layout.daemon, "daemon", ...step, "--home", daemonHome], {
       env,
+      ...(options.inherit ? { inherit: true } : {}),
     });
     if (result.code !== 0) {
+      if (options.inherit) {
+        throw new CliError(`${prefix}: ren server ${step[0]} failed; see ${daemonHome}/daemon.log`);
+      }
       if (result.stderr.trim()) ctx.err(result.stderr.trimEnd());
       throw new CliError(
         `${prefix}: couldn't ${wasRunning ? "restart" : "start"} ren in ${daemonHome}`,
@@ -266,21 +253,60 @@ async function restartDaemonKeepingTerminals(
   }
 }
 
-async function restartInstalledService(ctx: ServiceContext, prefix: string): Promise<void> {
-  const { layout, out } = ctx;
+export async function kickstartService(
+  ctx: Pick<ServiceContext, "layout" | "uid">,
+  env: Env,
+  prefix: string,
+): Promise<void> {
+  const launchctl = bin(env, "LAUNCHCTL_BIN", "launchctl");
+  const target = `gui/${ctx.uid}/${SERVICE_LABEL}`;
+  if ((await run([launchctl, "kickstart", "-k", target], { env })).code !== 0) {
+    throw new CliError(
+      `${prefix}: launchctl couldn't restart ${SERVICE_LABEL}; run ${installHint(ctx.layout)} again`,
+    );
+  }
+}
+
+async function runDetachedServiceRestart(ctx: ServiceContext): Promise<void> {
   const paths = servicePaths(ctx.env);
   const env: Env = { ...ctx.env, REN_STATE_DIR: paths.stateDir };
   const launchctl = bin(env, "LAUNCHCTL_BIN", "launchctl");
   const target = `gui/${ctx.uid}/${SERVICE_LABEL}`;
+  const steps: readonly [string, readonly string[]][] = [
+    [
+      "daemon stop --keep-terminals",
+      [...ctx.layout.daemon, "daemon", "stop", "--keep-terminals", "--home", paths.daemonHome],
+    ],
+    ["daemon start", [...ctx.layout.daemon, "daemon", "start", "--home", paths.daemonHome]],
+    ["launchctl kickstart", [launchctl, "kickstart", "-k", target]],
+  ];
+  for (const [step, cmd] of steps) {
+    const res = await run(cmd, { env });
+    if (res.code !== 0) {
+      const detail = res.stderr.trim() || `exit ${res.code}`;
+      await fsp
+        .mkdir(path.dirname(paths.log), { recursive: true })
+        .then(() =>
+          fsp.appendFile(
+            paths.log,
+            `[${new Date().toISOString()}] api/restart: ${step} failed: ${detail}\n`,
+          ),
+        )
+        .catch(() => {});
+      throw new CliError("", 1);
+    }
+  }
+}
+
+async function restartInstalledService(ctx: ServiceContext, prefix: string): Promise<void> {
+  const { layout, out } = ctx;
+  const paths = servicePaths(ctx.env);
+  const env: Env = { ...ctx.env, REN_STATE_DIR: paths.stateDir };
   const waitUp = () =>
-    waitFor(() => serverUp(env, paths.server), seconds(env, "SERVICE_READY_SECONDS", 30));
+    waitFor(() => serverUp(paths.server, ctx.fetch), seconds(env, "SERVICE_READY_SECONDS", 30));
 
   const wasRunning = (await daemonStatus(layout, env, paths.daemonHome)).state === "running";
-  if ((await run([launchctl, "kickstart", "-k", target], { env })).code !== 0) {
-    throw new CliError(
-      `${prefix}: launchctl couldn't restart ${SERVICE_LABEL}; run ${installHint(layout)} again`,
-    );
-  }
+  await kickstartService(ctx, env, prefix);
   out(`${prefix}: restarted ${SERVICE_LABEL}`);
   if (!(await waitUp())) {
     throw new CliError(
@@ -288,7 +314,7 @@ async function restartInstalledService(ctx: ServiceContext, prefix: string): Pro
     );
   }
   if (wasRunning) {
-    await restartDaemonKeepingTerminals(ctx, env, paths.daemonHome, prefix, true);
+    await restartDaemonKeepingTerminals(ctx, env, paths.daemonHome, prefix);
     out(`${prefix}: restarted ren in ${paths.daemonHome}`);
   }
 }
@@ -296,6 +322,15 @@ async function restartInstalledService(ctx: ServiceContext, prefix: string): Pro
 export async function runRestart(args: readonly string[], ctx: ServiceContext): Promise<void> {
   if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
     ctx.out("usage: ren restart\n\nRestart ren on this host while keeping running terminals open.");
+    return;
+  }
+  if (args[0] === "--detached" && args.length <= 2) {
+    const rawUid = args.at(1);
+    if (rawUid !== undefined && !/^\d+$/.test(rawUid)) {
+      throw new CliError("usage: ren restart", 2);
+    }
+    const uid = rawUid !== undefined ? Number(rawUid) : ctx.uid;
+    await runDetachedServiceRestart({ ...ctx, uid });
     return;
   }
   if (args.length > 0) throw new CliError("usage: ren restart", 2);
@@ -322,7 +357,7 @@ export async function runRestart(args: readonly string[], ctx: ServiceContext): 
   if (!wasRunning) {
     await ensureDaemonHomeConfig(ctx, env, paths.daemonHome, "restart");
   }
-  await restartDaemonKeepingTerminals(ctx, env, paths.daemonHome, "restart", wasRunning);
+  await restartDaemonKeepingTerminals(ctx, env, paths.daemonHome, "restart", { wasRunning });
   ctx.out(
     wasRunning
       ? `restart: restarted ren in ${paths.daemonHome}`
@@ -341,21 +376,15 @@ export function spawnDetachedServiceRestart(options: {
 }): void {
   const paths = servicePaths(options.env);
   const env: Env = { ...options.env, REN_STATE_DIR: paths.stateDir };
-  const layout = resolveLayout(options.entry ?? CLI_ENTRY, env);
-  const launchctl = bin(env, "LAUNCHCTL_BIN", "launchctl");
-  const target = `gui/${options.uid}/${SERVICE_LABEL}`;
-  const payload = JSON.stringify({
-    daemon: layout.daemon,
-    daemonHome: paths.daemonHome,
-    launchctl,
-    target,
-    log: paths.log,
-  });
-  const child = spawn(options.execPath, ["-e", DETACHED_RESTART_SCRIPT, payload], {
-    env,
-    detached: true,
-    stdio: "ignore",
-  });
+  const child = spawn(
+    options.execPath,
+    [options.entry ?? CLI_ENTRY, "restart", "--detached", String(options.uid)],
+    {
+      env,
+      detached: true,
+      stdio: "ignore",
+    },
+  );
   child.on("error", () => {});
   child.unref();
 }
@@ -378,7 +407,7 @@ export async function runService(command: string | undefined, ctx: ServiceContex
   const domain = `gui/${ctx.uid}`;
   const target = `${domain}/${SERVICE_LABEL}`;
   const waitUp = () =>
-    waitFor(() => serverUp(env, paths.server), seconds(env, "SERVICE_READY_SECONDS", 30));
+    waitFor(() => serverUp(paths.server, ctx.fetch), seconds(env, "SERVICE_READY_SECONDS", 30));
 
   const agentState = async () => {
     if (!existsSync(paths.plist)) return "not installed";
@@ -401,7 +430,7 @@ export async function runService(command: string | undefined, ctx: ServiceContex
   const status = async () => {
     out(`LaunchAgent: ${await agentState()}`);
     out(
-      (await serverUp(env, paths.server))
+      (await serverUp(paths.server, ctx.fetch))
         ? `server: up at ${paths.server}`
         : `server: not answering at ${paths.server}`,
     );
@@ -412,7 +441,6 @@ export async function runService(command: string | undefined, ctx: ServiceContex
   };
 
   const writePlist = async () => {
-    await fsp.mkdir(paths.agents, { recursive: true });
     await fsp.mkdir(paths.stateDir, { recursive: true });
     const keptEnv = Object.fromEntries(
       KEPT_ENV.flatMap((key) => {
@@ -432,13 +460,9 @@ export async function runService(command: string | undefined, ctx: ServiceContex
       },
       log: paths.log,
     });
-    const temp = path.join(paths.agents, `.${SERVICE_LABEL}.${process.pid}`);
     try {
-      await fsp.writeFile(temp, xml, { mode: 0o644 });
-      await fsp.chmod(temp, 0o644);
-      await fsp.rename(temp, paths.plist);
+      await writeAtomic(paths.plist, xml, 0o644);
     } catch {
-      await fsp.rm(temp, { force: true });
       fail(`couldn't write ${paths.plist}`);
     }
   };

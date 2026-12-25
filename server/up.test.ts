@@ -4,7 +4,7 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CliError, type Layout } from "./layout.ts";
 import { runUp, serve, syncApp, watchForUpgrade } from "./up.ts";
 
@@ -48,7 +48,7 @@ describe("ren up", { timeout: 15_000 }, () => {
       REN_DAEMON_PORT?: string;
       PORT?: string;
       REN_SERVER_MODE?: string;
-      CURL_BIN?: string;
+      TAILSCALE_BIN?: string;
     } = () => ({}),
     build: string | null = null,
     mode: Layout["mode"] = "checkout",
@@ -124,6 +124,9 @@ describe("ren up", { timeout: 15_000 }, () => {
       daemonStamp: stamp,
       appSource: mode === "package" ? appSource : null,
     };
+    const offlineFetch: typeof fetch = async () => {
+      throw new Error("ECONNREFUSED");
+    };
     let stdout = "";
     let stderr = "";
     let code: number | null = 0;
@@ -137,15 +140,15 @@ describe("ren up", { timeout: 15_000 }, () => {
           XDG_STATE_HOME: undefined,
           REN_SERVER_MODE: undefined,
           PORT: "5199",
-          CURL_BIN: listen ? undefined : "false",
+          TAILSCALE_BIN: path.join(bin, "missing-tailscale"),
           ...env,
           HOME: home,
           PNPM_BIN: path.join(bin, "pnpm"),
-          TAILSCALE_BIN: path.join(bin, "missing-tailscale"),
           STUB_DIR: stub,
           HOST: "127.0.0.1",
           UP_READY_SECONDS: "2",
         },
+        ...(listen ? {} : { fetch: offlineFetch }),
         out: (line) => (stdout += `${line}\n`),
         err: (line) => (stderr += `${line}\n`),
         serve: async (options) => {
@@ -504,7 +507,7 @@ describe("ren up", { timeout: 15_000 }, () => {
     },
   );
 
-  it("exits cleanly when ren already answers on the port, with or without curl, but fails under launchd so it keeps retrying", async () => {
+  it("exits cleanly when ren already answers on the port, but fails under launchd so it keeps retrying", async () => {
     const ren = http.createServer((req, res) => {
       const api = req.url === "/api/daemon";
       res
@@ -513,7 +516,7 @@ describe("ren up", { timeout: 15_000 }, () => {
     });
     await new Promise<void>((resolve) => ren.listen(0, "127.0.0.1", resolve));
     const { port } = ren.address() as net.AddressInfo;
-    const up = (env: { REN_SERVER_MODE?: string; CURL_BIN?: string }) =>
+    const up = (env: { REN_SERVER_MODE?: string }) =>
       run(
         "127.0.0.1:6768",
         [RUNNING],
@@ -524,21 +527,43 @@ describe("ren up", { timeout: 15_000 }, () => {
         true,
       );
     try {
-      for (const env of [{}, { CURL_BIN: "/missing/curl" }]) {
-        const terminal = await up(env);
-        expect([terminal.code, terminal.stderr]).toEqual([0, ""]);
-        expect(terminal.stdout.trimEnd().split("\n").at(-1)).toBe(
-          `up: ren is already running at http://127.0.0.1:${port}`,
-        );
-        expect(terminal.calls.some((call) => call.startsWith("server"))).toBe(false);
-        await fsp.rm(root, { recursive: true, force: true });
-      }
+      const terminal = await up({});
+      expect([terminal.code, terminal.stderr]).toEqual([0, ""]);
+      expect(terminal.stdout.trimEnd().split("\n").at(-1)).toBe(
+        `up: ren is already running at http://127.0.0.1:${port}`,
+      );
+      expect(terminal.calls.some((call) => call.startsWith("server"))).toBe(false);
+      await fsp.rm(root, { recursive: true, force: true });
 
       const service = await up({ REN_SERVER_MODE: "service" });
       expect(service.code).toBe(1);
       expect(service.stderr).toContain(`port ${port} is already in use`);
     } finally {
       await new Promise((resolve) => ren.close(resolve));
+    }
+  });
+
+  it("prints the active Tailscale HTTPS URL from JSON inspection", async () => {
+    const tsDir = await fsp.mkdtemp(path.join(os.tmpdir(), "ren-up-ts-"));
+    const tsBin = path.join(tsDir, "tailscale");
+    await fsp.writeFile(
+      tsBin,
+      `#!/bin/sh
+case "$1" in
+  status) printf '{"BackendState":"Running","Self":{"DNSName":"box.tail1.ts.net."},"CertDomains":["box.tail1.ts.net"]}' ;;
+  serve) printf '{"TCP":{"443":{"HTTPS":true}},"Web":{"box.tail1.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:5199"}}}}}' ;;
+esac
+`,
+      { mode: 0o755 },
+    );
+    try {
+      const { code, stdout } = await run("127.0.0.1:6768", [RUNNING], {}, () => ({
+        TAILSCALE_BIN: tsBin,
+      }));
+      expect(code).toBe(0);
+      expect(stdout).toContain("ren: https://box.tail1.ts.net\n");
+    } finally {
+      await fsp.rm(tsDir, { recursive: true, force: true });
     }
   });
 
@@ -680,6 +705,24 @@ describe("syncApp", () => {
     expect(JSON.parse(await fsp.readFile(path.join(app, "manifest.json"), "utf8")).bundleId).toBe(
       "two",
     );
+  });
+
+  it("cleans up .tmp files when atomic copy rename fails", async () => {
+    root = await fsp.mkdtemp(path.join(os.tmpdir(), "ren-sync-"));
+    const state = path.join(root, "state");
+    const app = path.join(state, "app");
+    const v1 = path.join(root, "v1");
+    await bundle(v1, "one", { "index-1.js": "1" });
+    const renameSpy = vi.spyOn(fsp, "rename").mockRejectedValueOnce(new Error("EXDEV"));
+    try {
+      await expect(syncApp(v1, app, state)).rejects.toThrow("EXDEV");
+    } finally {
+      renameSpy.mockRestore();
+    }
+    const leftovers = (await fsp.readdir(app, { recursive: true })).filter((entry) =>
+      entry.endsWith(".tmp"),
+    );
+    expect(leftovers).toEqual([]);
   });
 });
 

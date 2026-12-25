@@ -1,27 +1,38 @@
 import { existsSync, unwatchFile, watchFile } from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { resolveServerMode, type ServerMode } from "../src/lib/platform/devServer.ts";
+import type { ServerMode } from "../src/lib/platform/devServer.ts";
+import { resolveServerMode } from "./devServer.ts";
+import { copyAtomic, writeAtomic } from "./fsAtomic.ts";
 import { createRenServer } from "./index.ts";
 import {
   bin,
   CliError,
   daemonRelease,
-  daemonStatus,
   field,
+  formatHost,
+  isDaemonOutdated,
+  reachableHost,
   readJsonFile,
   readVersion,
   release,
   run,
   seconds,
-  sleep,
   stateDirOf,
   type DaemonStatus,
   type Env,
   type Io,
   type Layout,
 } from "./layout.ts";
-import { installHint, serverUp, upHint } from "./service.ts";
+import { inspectTailscale } from "./remoteAccess.ts";
+import {
+  ensureDaemonHomeConfig,
+  installHint,
+  parseDaemonPort,
+  serverUp,
+  settleDaemonStatus,
+  upHint,
+} from "./service.ts";
 
 const ASSET_GRACE_MS = 24 * 60 * 60 * 1000;
 const CURRENT_ASSETS = ".deploy-current-assets";
@@ -40,6 +51,7 @@ interface UpContext extends Io {
   env: Env;
   platform: NodeJS.Platform;
   serve: (options: ServeOptions) => Promise<() => Promise<void>>;
+  fetch?: typeof fetch;
 }
 
 const fail = (message: string): never => {
@@ -62,12 +74,6 @@ async function listFiles(dir: string, options?: { allowMissing?: boolean }): Pro
     .filter((entry) => entry.isFile())
     .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)))
     .sort();
-}
-
-async function copyAtomic(from: string, to: string): Promise<void> {
-  const temp = `${to}.${process.pid}.tmp`;
-  await fsp.copyFile(from, temp);
-  await fsp.rename(temp, to);
 }
 
 export async function syncApp(
@@ -94,7 +100,6 @@ export async function syncApp(
   const last = ["index.html", "manifest.json"];
   const first = (await listFiles(source)).filter((rel) => !last.includes(rel));
   for (const rel of [...first, ...last]) {
-    await fsp.mkdir(path.dirname(path.join(app, rel)), { recursive: true });
     await copyAtomic(path.join(source, rel), path.join(app, rel));
   }
 
@@ -121,20 +126,8 @@ export async function syncApp(
     .sort((a, b) => b.length - a.length);
   for (const dir of dirs) await fsp.rmdir(dir).catch(() => {});
 
-  await fsp.mkdir(stateDir, { recursive: true });
-  const temp = `${currentFile}.${process.pid}.tmp`;
-  await fsp.writeFile(temp, [...incoming].map((rel) => `${rel}\n`).join(""));
-  await fsp.rename(temp, currentFile);
+  await writeAtomic(currentFile, [...incoming].map((rel) => `${rel}\n`).join(""));
   return true;
-}
-
-function parsePort(raw: string): number {
-  const trimmed = raw.trim();
-  if (!/^[1-9][0-9]*$/.test(trimmed) || Number(trimmed) > 65535) {
-    fail(`REN_DAEMON_PORT must be a port number, not ${trimmed}`);
-  }
-  if (trimmed === "6767") fail("REN_DAEMON_PORT can't be 6767, which is reserved");
-  return Number(trimmed);
 }
 
 function describe(status: DaemonStatus): string {
@@ -174,31 +167,10 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
   }
 
   const wantedRaw = env.REN_DAEMON_PORT?.trim() ?? "";
-  const wantedPort = wantedRaw ? parsePort(wantedRaw) : null;
+  const wantedPort = wantedRaw ? parseDaemonPort(wantedRaw, "up") : null;
   const configFile = path.join(daemonHome, "config.json");
-  if (!existsSync(configFile)) {
-    const listen = `127.0.0.1:${wantedPort ?? 6768}`;
-    await fsp.mkdir(daemonHome, { recursive: true });
-    const created = await run(
-      [
-        ...layout.daemon,
-        "daemon",
-        "config",
-        "set",
-        "daemon.listen",
-        listen,
-        "--string",
-        "--home",
-        daemonHome,
-      ],
-      {
-        env,
-      },
-    );
-    if (created.code !== 0)
-      fail(`couldn't initialize ren server state in ${daemonHome}: ${created.stderr.trim()}`);
-    out(`up: initialized ren server state in ${daemonHome} listening on ${listen}`);
-  } else if (wantedPort !== null) {
+  const created = await ensureDaemonHomeConfig(ctx, env, daemonHome, "up", wantedPort);
+  if (!created && wantedPort !== null) {
     const configured = field(readJsonFile(configFile), "daemon.listen");
     const first = (configured.split(",")[0] ?? "").trim();
     if (first.slice(first.lastIndexOf(":") + 1) !== String(wantedPort)) {
@@ -210,27 +182,17 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
   if (readJsonFile(configFile) === null) fail(`couldn't read ${configFile}`);
 
   const want = daemonRelease(layout);
-  const outdated = (status: DaemonStatus) =>
-    status.version !== want.version || (want.build !== "" && status.build !== want.build);
   const unready = (status: DaemonStatus): never => {
     if (status.stderr.trim()) ctx.err(status.stderr.trimEnd());
     return fail(`ren server in ${daemonHome} is ${describe(status)}; see ${daemonHome}/daemon.log`);
   };
-  const settle = async () => {
-    const deadline = Date.now() + readySeconds * 1000;
-    let status = await daemonStatus(layout, env, daemonHome);
-    while (status.state === "not_ready" || (status.state === "running" && !status.version)) {
-      if (Date.now() >= deadline) break;
-      await sleep(1000);
-      status = await daemonStatus(layout, env, daemonHome);
-    }
-    return status;
-  };
+  const settle = () =>
+    settleDaemonStatus(layout, env, daemonHome, readySeconds, { requireVersion: true });
 
   let status = await settle();
   if (status.state !== "stopped" && (status.state !== "running" || !status.version))
     unready(status);
-  if (status.state === "running" && outdated(status)) {
+  if (status.state === "running" && isDaemonOutdated(status, want)) {
     out(
       `up: upgrading ren server from ${release(status.version, status.build)} to ${release(want.version, want.build)}`,
     );
@@ -240,7 +202,7 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
 
   status = await settle();
   if (status.state !== "running" || !status.version) unready(status);
-  if (outdated(status)) {
+  if (isDaemonOutdated(status, want)) {
     fail(
       `ren server in ${daemonHome} runs ${release(status.version, status.build)}, but ren needs ${release(want.version, want.build)}`,
     );
@@ -281,21 +243,11 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
     await syncApp(path.join(layout.root, "dist"), app, stateDir);
   }
 
-  const shownHost =
-    host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host.includes(":") ? `[${host}]` : host;
-  const tailscale = await run([bin(env, "TAILSCALE_BIN", "tailscale"), "serve", "status"], { env });
-  let tailnet = "";
-  let url = "";
-  for (const line of tailscale.code === 0 ? tailscale.stdout.split("\n") : []) {
-    if (line.startsWith("https://")) url = line.split(/\s+/)[0] ?? "";
-    if (line.trimEnd().endsWith(`proxy http://127.0.0.1:${port}`)) {
-      tailnet = url;
-      break;
-    }
-  }
-  const local = `http://${shownHost}:${port}`;
+  const tailscale = await inspectTailscale(env, port, ctx.platform);
+  const tailnet = tailscale?.access.state === "active" ? (tailscale.access.url ?? "") : "";
+  const local = `http://${reachableHost(host)}:${port}`;
   const serverMode = resolveServerMode(env);
-  if (serverMode !== "service" && (await serverUp(env, local))) {
+  if (serverMode !== "service" && (await serverUp(local, ctx.fetch))) {
     out(`up: ren is already running at ${local}${tailnet ? ` and ${tailnet}` : ""}`);
     return null;
   }
@@ -361,8 +313,9 @@ export async function serve(options: ServeOptions, io: Io): Promise<() => Promis
   }
   const address = server.address();
   const shownPort = typeof address === "object" && address ? address.port : options.port;
-  const shownHost = options.host.includes(":") ? `[${options.host}]` : options.host;
-  io.out(`ren server listening on http://${shownHost}:${shownPort} (${options.daemonUrl})`);
+  io.out(
+    `ren server listening on http://${formatHost(options.host)}:${shownPort} (${options.daemonUrl})`,
+  );
   return close;
 }
 

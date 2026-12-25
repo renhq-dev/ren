@@ -11,9 +11,9 @@ import {
   resolveDaemonUrl,
   resolveDevServerMode,
   resolveServerMode,
-  resolveStateDir,
   selectContentEncoding,
-} from "./devServer";
+} from "./devServer.ts";
+import { formatHost, reachableHost, resolveStateDir } from "./layout.ts";
 
 describe("selectContentEncoding", () => {
   it("prefers br over gzip when both are supported with equal priority", () => {
@@ -127,6 +127,17 @@ describe("resolveStateDir", () => {
     expect(resolveStateDir({ REN_STATE_DIR: "", XDG_STATE_HOME: " " }, "/Users/dev")).toBe(
       "/Users/dev/.local/state/ren",
     );
+  });
+});
+
+describe("formatHost and reachableHost", () => {
+  it("brackets bare IPv6 addresses without double-bracketing and maps wildcard binds to loopback", () => {
+    expect(formatHost("127.0.0.1")).toBe("127.0.0.1");
+    expect(formatHost("::1")).toBe("[::1]");
+    expect(formatHost("[::1]")).toBe("[::1]");
+    expect(reachableHost("0.0.0.0")).toBe("127.0.0.1");
+    expect(reachableHost("::")).toBe("127.0.0.1");
+    expect(reachableHost("::1")).toBe("[::1]");
   });
 });
 

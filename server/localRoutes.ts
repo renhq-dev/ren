@@ -4,13 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
-import {
-  DEFAULT_DAEMON_URL,
-  formatDaemonAddress,
-  isAllowedHost,
-  resolveStateDir,
-  type ServerMode,
-} from "../src/lib/platform/devServer.ts";
+import type { ServerMode } from "../src/lib/platform/devServer.ts";
 import {
   BUNDLE_MANIFEST_FILE,
   parseBundleManifest,
@@ -23,6 +17,7 @@ import {
 } from "../src/lib/voice/voiceConfig.ts";
 import { RELEASE_CHECK_URL } from "../src/lib/platform/releaseCheck.ts";
 import { parseRemoteAccessAction, REMOTE_ACCESS_URL } from "../src/lib/platform/remoteAccess.ts";
+import { DEFAULT_DAEMON_URL, formatDaemonAddress, isAllowedHost } from "./devServer.ts";
 import {
   abortOnClose,
   createRouteDispatcher,
@@ -36,13 +31,8 @@ import {
   type EdgeRoute,
   type HttpMiddleware,
 } from "./httpUtils.ts";
-import {
-  canonicalDir,
-  createLocalMediaRoutes,
-  macOpener,
-  type LocalOpener,
-} from "./localMediaRoutes.ts";
-import { CliError, isPackageInstall } from "./layout.ts";
+import { createLocalMediaRoutes, macOpener, type LocalOpener } from "./localMediaRoutes.ts";
+import { canonicalPath, CliError, isPackageInstall, resolveStateDir } from "./layout.ts";
 import { createReleaseChecker, isReleaseCheckDisabled } from "./releaseCheck.ts";
 import { createRemoteAccess } from "./remoteAccess.ts";
 import { spawnDetachedServiceRestart } from "./service.ts";
@@ -90,16 +80,16 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
   ) => boolean;
 } {
   const env = options.env ?? process.env;
-  const homeDir = canonicalDir(os.homedir());
-  const stateDir = canonicalDir(options.stateDir ?? resolveStateDir(env, os.homedir()));
+  const homeDir = canonicalPath(os.homedir());
+  const stateDir = canonicalPath(options.stateDir ?? resolveStateDir(env, os.homedir()));
   const daemonAddress = formatDaemonAddress(options.daemonUrl ?? DEFAULT_DAEMON_URL);
   const appDir = options.appDir ?? path.join(stateDir, "app");
   const allowedImageRoots = (
-    options.allowedImageRoots ?? [homeDir, canonicalDir("/tmp"), canonicalDir("/var/folders")]
-  ).map(canonicalDir);
+    options.allowedImageRoots ?? [homeDir, canonicalPath("/tmp"), canonicalPath("/var/folders")]
+  ).map(canonicalPath);
   const mediaCtx = {
     allowedImageRoots,
-    mediaRoots: [...allowedImageRoots, canonicalDir(path.join(stateDir, "daemon", "uploads"))],
+    mediaRoots: [...allowedImageRoots, canonicalPath(path.join(stateDir, "daemon", "uploads"))],
     visualsRoot: path.join(stateDir, "visuals"),
     openLocal:
       options.openLocal !== undefined
@@ -152,13 +142,12 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
 
   const sendRemoteAccessFailure = (res: http.ServerResponse, err: unknown): void => {
     if (err instanceof CliError) sendJson(res, 502, { error: err.message });
-    else sendText(res, 500, "Internal error");
+    else throw err;
   };
 
   const routes: readonly EdgeRoute[] = [
     sameOriginRead({
       path: REMOTE_ACCESS_URL,
-      method: "GET",
       handle: async ({ req, res }) => {
         const port = req.socket.localPort;
         if (!port) {
@@ -214,7 +203,6 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
     }),
     sameOriginRead({
       path: "/api/bundle-manifest",
-      method: "GET",
       handle: async ({ res }) => {
         const manifest = await readBundleManifest();
         if (manifest) sendJson(res, 200, manifest);
@@ -223,14 +211,12 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
     }),
     sameOriginRead({
       path: RELEASE_CHECK_URL,
-      method: "GET",
       handle: async ({ res, url }) => {
         sendJson(res, 200, await checkRelease(url.searchParams.get("force") === "1"));
       },
     }),
     sameOriginRead({
       path: "/api/daemon",
-      method: "GET",
       handle: ({ res }) => {
         sendJson(res, 200, {
           address: daemonAddress,
@@ -240,13 +226,8 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
     }),
     sameOriginRead({
       path: "/api/voice-config",
-      method: "GET",
       handle: async ({ res }) => {
-        try {
-          sendJson(res, 200, await voice.view());
-        } catch {
-          sendText(res, 500, "Internal error");
-        }
+        sendJson(res, 200, await voice.view());
       },
     }),
     strictJsonMutation({

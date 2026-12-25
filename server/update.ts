@@ -1,12 +1,14 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { readRecord } from "../src/lib/records.ts";
 import {
   bin,
+  canonicalPath,
   CliError,
   daemonRelease,
   daemonStatus,
   field,
+  isDaemonOutdated,
   PACKAGE_NAME,
   probe,
   readJsonFile,
@@ -20,13 +22,20 @@ import {
   type Io,
   type Layout,
 } from "./layout.ts";
-import { installHint, servicePaths, waitFor } from "./service.ts";
+import {
+  installHint,
+  kickstartService,
+  restartDaemonKeepingTerminals,
+  servicePaths,
+  waitFor,
+} from "./service.ts";
 
 interface UpdateContext extends Io {
   layout: Layout;
   env: Env;
   uid: number;
   execPath: string;
+  fetch?: typeof fetch;
 }
 
 interface UpdateOptions {
@@ -54,14 +63,6 @@ function parseUpdateArgs(args: readonly string[]): UpdateOptions {
   return options;
 }
 
-const real = (file: string) => {
-  try {
-    return realpathSync(file);
-  } catch {
-    return path.resolve(file);
-  }
-};
-
 function serviceRuns(plist: string, entry: string): boolean {
   try {
     return readFileSync(plist, "utf8").includes(`<string>${xmlEscape(entry)}</string>`);
@@ -76,7 +77,7 @@ async function updatePackage(ctx: UpdateContext, options: UpdateOptions): Promis
   const globalRoot = await run([npm, "root", "-g"], { env });
   if (globalRoot.code !== 0) fail(`npm root -g failed: ${globalRoot.stderr.trim()}`);
   const prefixRoot = globalRoot.stdout.trim();
-  if (real(layout.root) !== real(path.join(prefixRoot, PACKAGE_NAME))) {
+  if (canonicalPath(layout.root) !== canonicalPath(path.join(prefixRoot, PACKAGE_NAME))) {
     fail(
       `${layout.root} isn't npm's global ${PACKAGE_NAME} (${path.join(prefixRoot, PACKAGE_NAME)}); update it with the package manager that installed it`,
     );
@@ -136,10 +137,12 @@ async function finishPackage(ctx: UpdateContext, from: string): Promise<void> {
       ? field(readJsonFile(path.join(layout.appSource, "manifest.json")), "bundleId")
       : "";
     const serving = async () => {
-      const body = await probe(childEnv, `${paths.server}/api/bundle-manifest`, "application/json");
-      if (body === null) return false;
+      const result = await probe(`${paths.server}/api/bundle-manifest`, "application/json", {
+        fetcher: ctx.fetch,
+      });
+      if (result === null) return false;
       try {
-        const parsed: unknown = JSON.parse(body);
+        const parsed: unknown = JSON.parse(result.body);
         return readRecord(parsed)?.bundleId === bundleId;
       } catch {
         return false;
@@ -149,16 +152,7 @@ async function finishPackage(ctx: UpdateContext, from: string): Promise<void> {
       out(`update: ${SERVICE_LABEL} relaunched on ${PACKAGE_NAME} ${layout.version}`);
       return;
     }
-    const launchctl = bin(env, "LAUNCHCTL_BIN", "launchctl");
-    if (
-      (
-        await run([launchctl, "kickstart", "-k", `gui/${ctx.uid}/${SERVICE_LABEL}`], {
-          env: childEnv,
-        })
-      ).code !== 0
-    ) {
-      fail(`launchctl couldn't restart ${SERVICE_LABEL}; run ${installHint(layout)} again`);
-    }
+    await kickstartService(ctx, childEnv, "update");
     if (!(await waitFor(serving, seconds(env, "SERVICE_READY_SECONDS", 30)))) {
       fail(
         `${SERVICE_LABEL} isn't serving ${PACKAGE_NAME} ${layout.version} at ${paths.server}; check ${paths.log}`,
@@ -176,17 +170,11 @@ async function upgradeDaemon(ctx: UpdateContext, env: Env, home: string): Promis
   const status = await daemonStatus(layout, env, home);
   if (status.state !== "running") return;
   const want = daemonRelease(layout);
-  if (status.version === want.version && (!want.build || status.build === want.build)) return;
+  if (!isDaemonOutdated(status, want)) return;
   out(
     `update: upgrading ren server from ${release(status.version, status.build)} to ${release(want.version, want.build)}`,
   );
-  for (const step of [["stop", "--keep-terminals"], ["start"]]) {
-    const result = await run([...layout.daemon, "daemon", ...step, "--home", home], {
-      env,
-      inherit: true,
-    });
-    if (result.code !== 0) fail(`ren server ${step[0]} failed; see ${home}/daemon.log`);
-  }
+  await restartDaemonKeepingTerminals(ctx, env, home, "update", { inherit: true });
 }
 
 async function updateCheckout(ctx: UpdateContext, options: UpdateOptions): Promise<void> {
@@ -236,13 +224,7 @@ async function updateCheckout(ctx: UpdateContext, options: UpdateOptions): Promi
       fail(`${path.basename(command[0])} ${command.slice(1).join(" ")} failed`);
   }
   if (ownsService) {
-    const launchctl = bin(env, "LAUNCHCTL_BIN", "launchctl");
-    if (
-      (await run([launchctl, "kickstart", "-k", `gui/${ctx.uid}/${SERVICE_LABEL}`], { env }))
-        .code !== 0
-    ) {
-      fail(`launchctl couldn't restart ${SERVICE_LABEL}; run ${installHint(layout)} again`);
-    }
+    await kickstartService(ctx, env, "update");
     out(`update: restarted ${SERVICE_LABEL}`);
     return;
   }

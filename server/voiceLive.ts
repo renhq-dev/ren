@@ -167,25 +167,15 @@ function describeUpstreamClose(
   };
 }
 
-export interface VoiceLiveOptions {
+interface VoiceLiveOptions {
   read: () => Promise<StoredVoiceConfig>;
   env: VoiceEnv;
   connect?: ConnectUpstream;
-  url?: string;
-  maxSessions?: number;
-  sessionMs?: number;
-  idleMs?: number;
-  setupMs?: number;
-  finishMs?: number;
-  settleMs?: number;
-  graceMs?: number;
-  maxUpstreamBacklog?: number;
   onOutcome?: (outcome: GeminiFailureCode | "ok", apiKey: string) => void;
 }
 
 interface VoiceLive {
   accept: (req: http.IncomingMessage, socket: Duplex, head: Buffer) => void;
-  sessions: () => number;
   close: () => void;
 }
 
@@ -201,15 +191,6 @@ type Phase = "connecting" | "streaming" | "finishing" | "done";
 
 export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
   const connect = options.connect ?? connectGemini;
-  const url = options.url ?? GEMINI_LIVE_URL;
-  const maxSessions = options.maxSessions ?? MAX_SESSIONS;
-  const sessionMs = options.sessionMs ?? SESSION_MS;
-  const idleMs = options.idleMs ?? IDLE_MS;
-  const setupMs = options.setupMs ?? SETUP_MS;
-  const finishMs = options.finishMs ?? FINISH_MS;
-  const settleMs = options.settleMs ?? SETTLE_MS;
-  const graceMs = options.graceMs ?? GRACE_MS;
-  const maxBacklog = options.maxUpstreamBacklog ?? MAX_UPSTREAM_BACKLOG;
   const active = new Set<() => void>();
 
   const run = (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
@@ -262,14 +243,14 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
     };
     const armSettle = () => {
       if (interim || speaking) clearTimer("settle");
-      else setTimer("settle", confirmed ? settleMs : graceMs, complete);
+      else setTimer("settle", confirmed ? SETTLE_MS : GRACE_MS, complete);
     };
     const finish = () => {
       if (phase !== "streaming") return;
       phase = "finishing";
       clearTimer("idle");
       upstream?.send(GEMINI_AUDIO_END);
-      setTimer("finish", finishMs, complete);
+      setTimer("finish", FINISH_MS, complete);
       armSettle();
     };
 
@@ -279,7 +260,7 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
       if (event.setupComplete && phase === "connecting") {
         clearTimer("setup");
         phase = "streaming";
-        setTimer("idle", idleMs, finish);
+        setTimer("idle", IDLE_MS, finish);
         send({ type: "ready" });
         return;
       }
@@ -317,13 +298,13 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
       if (phase === "done") return;
       if (binary) {
         if (phase !== "streaming" || data.length === 0 || data.length % 2 !== 0) return;
-        if ((upstream?.backlog?.() ?? 0) > maxBacklog) {
+        if ((upstream?.backlog?.() ?? 0) > MAX_UPSTREAM_BACKLOG) {
           fail("Gemini isn't keeping up. Try again shortly.");
           return;
         }
         upstream?.send(geminiAudio(data));
         hadActivity = true;
-        setTimer("idle", idleMs, finish);
+        setTimer("idle", IDLE_MS, finish);
         return;
       }
       const message = parseVoiceLiveClientMessage(data.toString("utf8"));
@@ -343,10 +324,10 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
     );
     if (!client) return;
     active.add(teardown);
-    setTimer("session", sessionMs, () =>
+    setTimer("session", SESSION_MS, () =>
       phase === "connecting" ? fail("Gemini took too long to answer") : finish(),
     );
-    setTimer("setup", setupMs, () => fail("Gemini took too long to answer"));
+    setTimer("setup", SETUP_MS, () => fail("Gemini took too long to answer"));
 
     void options
       .read()
@@ -362,7 +343,7 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
           return;
         }
         apiKey = target.apiKey;
-        upstream = connect(url, target.apiKey, {
+        upstream = connect(GEMINI_LIVE_URL, target.apiKey, {
           onOpen: () => upstream?.send(geminiSetup(target.model)),
           onMessage: onUpstream,
           onClose: (code, reason) => {
@@ -382,10 +363,9 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
 
   return {
     accept(req, socket, head) {
-      if (active.size >= maxSessions) rejectUpgrade(socket, 429, "Too Many Requests");
+      if (active.size >= MAX_SESSIONS) rejectUpgrade(socket, 429, "Too Many Requests");
       else run(req, socket, head);
     },
-    sessions: () => active.size,
     close() {
       for (const teardown of active) teardown();
     },

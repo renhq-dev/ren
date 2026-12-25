@@ -464,11 +464,7 @@ describe("npm releases", () => {
   });
 
   it("stays up to date without a usable release, and reports npm failures on manual check", async () => {
-    for (const release of [
-      published(null, { disabled: true }),
-      published(null, { notPublished: true }),
-      published("0.0.1"),
-    ]) {
+    for (const release of [published(null, { disabled: true }), published("0.0.1")]) {
       const { store } = setup({ release: () => Promise.resolve(release) });
       expect([await store.checkNow(), store.releaseFailed(), store.notice()]).toEqual([
         "up-to-date",

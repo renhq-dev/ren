@@ -43,12 +43,7 @@ describe("build-daemon", () => {
 
   const checkout = async (name: string, source: string) => {
     const dir = path.join(root, name);
-    for (const file of [
-      "scripts/build-daemon.mjs",
-      "server/layout.ts",
-      "src/lib/platform/devServer.ts",
-      ".gitignore",
-    ]) {
+    for (const file of ["scripts/build-daemon.mjs", "server/layout.ts", ".gitignore"]) {
       await fsp.mkdir(path.dirname(path.join(dir, file)), { recursive: true });
       await fsp.copyFile(path.join(REPO, file), path.join(dir, file));
     }

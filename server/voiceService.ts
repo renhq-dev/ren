@@ -140,7 +140,6 @@ interface VoiceServiceOptions {
   env: VoiceEnv;
   fetch?: typeof fetch;
   testTimeoutMs?: number;
-  maxReplyBytes?: number;
 }
 
 interface VoiceService {
@@ -154,7 +153,6 @@ interface VoiceService {
 export function createVoiceService(options: VoiceServiceOptions): VoiceService {
   const doFetch = options.fetch ?? fetch;
   const testTimeout = options.testTimeoutMs ?? TEST_TIMEOUT_MS;
-  const maxReply = options.maxReplyBytes ?? MAX_REPLY_BYTES;
   let writeChain: Promise<unknown> = Promise.resolve();
   const depletedKeys = new Set<string>();
   const noteOutcome = (outcome: GeminiFailureCode | "ok", apiKey: string) => {
@@ -213,10 +211,10 @@ export function createVoiceService(options: VoiceServiceOptions): VoiceService {
         signal: linkSignals(signal, testTimeout),
       });
       if (!res.ok) {
-        const body = await readLimited(res, maxReply).catch(() => "");
+        const body = await readLimited(res, MAX_REPLY_BYTES).catch(() => "");
         throw describeStatus(target, res.status, body);
       }
-      return await readLimited(res, maxReply);
+      return await readLimited(res, MAX_REPLY_BYTES);
     } catch (err) {
       if (err instanceof VoiceError) throw err;
       if (signal?.aborted) throw new VoiceError("Canceled");

@@ -7,7 +7,6 @@ import {
   isReleaseCheckDisabled,
   RELEASE_TTL_MS,
   RELEASE_URL,
-  UNPUBLISHED_TTL_MS,
 } from "./releaseCheck.ts";
 
 const START = 1_800_000_000_000;
@@ -74,21 +73,6 @@ describe("release checker", () => {
         isReleaseCheckDisabled({ REN_NO_UPDATE_CHECK: value }),
       ),
     ).toEqual([true, true, true, false, false, false]);
-  });
-
-  it("treats a missing package as not published, and asks again sooner", async () => {
-    answer = status(404);
-    const check = checker();
-    expect(await check(false)).toEqual({
-      latestVersion: null,
-      checkedAt: START,
-      notPublished: true,
-    });
-    answer = published("0.1.0");
-    clock += UNPUBLISHED_TTL_MS - 1;
-    expect(await checker()(false)).toMatchObject({ notPublished: true });
-    clock += 1;
-    expect(await check(false)).toEqual({ latestVersion: "0.1.0", checkedAt: clock });
   });
 
   it("keeps the last answer through failures, and reports the failure only to a forced check", async () => {

@@ -126,12 +126,14 @@ describe("sandbox host stubs", () => {
     const state = path.join(root, "state");
     await fsp.mkdir(path.join(state, "app"), { recursive: true });
     await fsp.writeFile(path.join(state, "app/index.html"), "");
-    const curl = path.join(root, "curl");
-    await fsp.writeFile(
-      curl,
-      `#!/bin/sh\ncase "$*" in */api/daemon) printf '{"address":"127.0.0.1:6768"}' ;; *) printf '200 text/html' ;; esac\n`,
-      { mode: 0o755 },
-    );
+    const stubFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return url.endsWith("/api/daemon")
+        ? new Response('{"address":"127.0.0.1:6768"}', {
+            headers: { "Content-Type": "application/json" },
+          })
+        : new Response("<html>", { headers: { "Content-Type": "text/html" } });
+    };
     const layout: Layout = {
       mode: "checkout",
       root,
@@ -151,12 +153,12 @@ describe("sandbox host stubs", () => {
         PATH: "/usr/bin:/bin",
         HOME: home,
         REN_STATE_DIR: state,
-        CURL_BIN: curl,
         SERVICE_READY_SECONDS: "0",
       },
       platform: "darwin",
       uid: 501,
       execPath: process.execPath,
+      fetch: stubFetch,
       out: push,
       err: push,
     });

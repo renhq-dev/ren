@@ -21,12 +21,6 @@ case "$1" in
     [ -f "$STUB_DIR/install-noop" ] || printf '{"name":"renhq","version":"%s"}' "$(cat "$STUB_DIR/latest")" > "$STUB_GLOBAL_ROOT/renhq/package.json" ;;
 esac
 `,
-  curl: `#!/bin/sh
-for last; do :; done
-printf 'curl %s\\n' "$last" >> "$STUB_DIR/calls.log"
-[ -f "$STUB_DIR/bundle.json" ] || exit 7
-cat "$STUB_DIR/bundle.json"
-`,
   launchctl: `#!/bin/sh
 printf 'launchctl %s\\n' "$*" >> "$STUB_DIR/calls.log"
 [ "$1" = kickstart ] && [ -f "$STUB_DIR/next-bundle.json" ] && cp "$STUB_DIR/next-bundle.json" "$STUB_DIR/bundle.json"
@@ -129,6 +123,14 @@ describe("ren update", { timeout: 15_000 }, () => {
     appSource: mode === "package" ? path.join(pkgRoot, "dist") : null,
   });
 
+  const stubFetch: typeof fetch = async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    await fsp.appendFile(path.join(stub, "calls.log"), `fetch ${url}\n`);
+    const body = await fsp.readFile(path.join(stub, "bundle.json"), "utf8").catch(() => null);
+    if (body === null) throw new Error("ECONNREFUSED");
+    return new Response(body, { headers: { "Content-Type": "application/json" } });
+  };
+
   const run = async (
     args: string[],
     mode: Layout["mode"] = "package",
@@ -146,7 +148,6 @@ describe("ren update", { timeout: 15_000 }, () => {
           REN_STATE_DIR: state,
           REN_LAUNCH_AGENTS_DIR: agents,
           NPM_BIN: path.join(bin, "npm"),
-          CURL_BIN: path.join(bin, "curl"),
           LAUNCHCTL_BIN: path.join(bin, "launchctl"),
           GIT_BIN: path.join(bin, "git"),
           PNPM_BIN: path.join(bin, "pnpm"),
@@ -158,6 +159,7 @@ describe("ren update", { timeout: 15_000 }, () => {
         },
         uid,
         execPath: process.execPath,
+        fetch: stubFetch,
         out: (line) => (stdout += `${line}\n`),
         err: (line) => (stderr += `${line}\n`),
       });
@@ -235,7 +237,7 @@ describe("ren update", { timeout: 15_000 }, () => {
     await fsp.writeFile(path.join(stub, "bundle.json"), JSON.stringify({ bundleId: "new-bundle" }));
     const { code, calls, stdout } = await run(["--finish", "0.1.0"]);
     expect(code).toBe(0);
-    expect(calls).toEqual(["curl http://127.0.0.1:5173/api/bundle-manifest"]);
+    expect(calls).toEqual(["fetch http://127.0.0.1:5173/api/bundle-manifest"]);
     expect(stdout).toBe(
       `update: renhq 0.1.0 → 0.1.0\nupdate: ${SERVICE_LABEL} relaunched on renhq 0.1.0\n`,
     );
@@ -251,9 +253,9 @@ describe("ren update", { timeout: 15_000 }, () => {
     const { code, calls } = await run(["--finish", "0.1.0"]);
     expect(code).toBe(0);
     expect(calls).toEqual([
-      "curl http://127.0.0.1:5173/api/bundle-manifest",
+      "fetch http://127.0.0.1:5173/api/bundle-manifest",
       `launchctl kickstart -k gui/${uid}/${SERVICE_LABEL}`,
-      "curl http://127.0.0.1:5173/api/bundle-manifest",
+      "fetch http://127.0.0.1:5173/api/bundle-manifest",
     ]);
   });
 

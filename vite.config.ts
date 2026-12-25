@@ -16,7 +16,7 @@ import {
   isOptimizedDepModuleId,
   resolveDaemonUrl,
   resolveDevServerMode,
-} from "./src/lib/platform/devServer.ts";
+} from "./server/devServer.ts";
 
 const ALLOWED_DEV_HOSTS = buildAllowedDevHosts(os.hostname(), process.env.REN_ALLOWED_HOSTS);
 const REN_VERSION = (

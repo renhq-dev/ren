@@ -73,21 +73,6 @@ const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
     text: "/Users/sam/.ren-daemon/worktrees/ren/{}",
     reason: "Specimen filesystem path, not UI terminology",
   },
-  {
-    file: "src/lib/platform/devServer.ts",
-    text: "Invalid daemon URL: {}",
-    reason: "Server startup validation for REN_DAEMON_URL, never shown in the UI",
-  },
-  {
-    file: "src/lib/platform/devServer.ts",
-    text: "Unsupported daemon URL scheme: {}",
-    reason: "Server startup validation for REN_DAEMON_URL, never shown in the UI",
-  },
-  {
-    file: "src/lib/platform/devServer.ts",
-    text: "Daemon URL needs a host and a port above 0: {}",
-    reason: "Server startup validation for REN_DAEMON_URL, never shown in the UI",
-  },
 ];
 
 const findLeaks = (copy: readonly Copy[]) =>

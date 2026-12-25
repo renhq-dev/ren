@@ -12,10 +12,10 @@ import {
   parseDaemonTarget,
   resolveDaemonUrl,
   resolveServerMode,
-  resolveStateDir,
-} from "../src/lib/platform/devServer.ts";
+} from "./devServer.ts";
 import { hasAllowedOrigin, sendCompressed } from "./httpUtils.ts";
-import { canonicalDir, isInsideDir } from "./localMediaRoutes.ts";
+import { canonicalPath, formatHost, resolveStateDir } from "./layout.ts";
+import { isInsideDir } from "./localMediaRoutes.ts";
 import { createLocalRoutes, type LocalRoutesOptions } from "./localRoutes.ts";
 
 const STATIC_MIME: Record<string, string> = {
@@ -117,9 +117,7 @@ function proxyWebSocketUpgrade(
       if (lower === "origin" || lower === "host") continue;
       lines.push(`${key}: ${value}`);
     }
-    lines.push(
-      `Host: ${target.host.includes(":") ? `[${target.host}]` : target.host}:${target.port}`,
-    );
+    lines.push(`Host: ${formatHost(target.host)}:${target.port}`);
     lines.push("", "");
     upstream.write(lines.join("\r\n"));
     if (head.length > 0) upstream.write(head);
@@ -164,7 +162,7 @@ export function createRenServer(options: RenServerOptions = {}): {
   close: () => Promise<void>;
 } {
   const stateDir = options.stateDir ?? resolveStateDir(process.env, os.homedir());
-  const appRoot = canonicalDir(options.appDir ?? path.join(stateDir, "app"));
+  const appRoot = canonicalPath(options.appDir ?? path.join(stateDir, "app"));
   const daemonTarget = parseDaemonTarget(options.daemonUrl ?? DEFAULT_DAEMON_URL);
   const allowedHosts =
     options.allowedHosts ?? buildAllowedDevHosts(os.hostname(), process.env.REN_ALLOWED_HOSTS);
@@ -308,8 +306,9 @@ if (import.meta.main) {
   server.listen(cfg.port, cfg.host, () => {
     const addr = server.address();
     const shownPort = typeof addr === "object" && addr ? addr.port : cfg.port;
-    const shownHost = cfg.host.includes(":") ? `[${cfg.host}]` : cfg.host;
-    console.log(`ren server listening on http://${shownHost}:${shownPort} (${daemonUrl})`);
+    console.log(
+      `ren server listening on http://${formatHost(cfg.host)}:${shownPort} (${daemonUrl})`,
+    );
   });
 
   const shutdown = () => {

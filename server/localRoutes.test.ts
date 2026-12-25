@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildVisualBridge, stripVisualBridge } from "../src/lib/visuals/visualBridge.ts";
 import {
   createRouteDispatcher,
-  localMediaRead,
   loopbackOnlyAction,
   sameOriginRead,
   sendJson,
@@ -604,9 +603,16 @@ describe("edge route policy constructors", () => {
 
       sameOriginRead({
         path: "/api/post-read",
-        // @ts-expect-error sameOriginRead only accepts GET
-        method: "POST",
+        // @ts-expect-error sameOriginRead rejects mutation methods
+        methods: ["POST"],
         handle: ({ res }) => sendJson(res, 200, { ok: true }),
+      });
+
+      sameOriginRead({
+        path: "/local-empty",
+        // @ts-expect-error sameOriginRead requires at least one read method when methods is set
+        methods: [],
+        handle: () => {},
       });
 
       loopbackOnlyAction({
@@ -616,40 +622,18 @@ describe("edge route policy constructors", () => {
         handle: ({ res }) => sendJson(res, 200, { ok: true }),
       });
 
-      localMediaRead({
-        path: "/local-empty",
-        // @ts-expect-error localMediaRead requires at least one read method
-        methods: [],
-        handle: () => {},
-      });
-
-      localMediaRead({
-        path: "/local-post",
-        // @ts-expect-error localMediaRead rejects mutation methods
-        methods: ["POST"],
-        handle: () => {},
-      });
-
-      localMediaRead({
-        // @ts-expect-error localMediaRead paths must stay under /local-*
-        path: "/api/not-media",
-        methods: ["GET"],
-        handle: () => {},
-      });
-
       createRouteDispatcher([
         // @ts-expect-error raw unbranded route objects cannot bypass policy constructors
         {
           path: "/api/unbranded",
           methods: ["POST"],
-          policy: { origin: "strict", locality: "loopback", body: "none", maxBytes: null },
+          policy: { origin: "strict", locality: "loopback" },
           dispatch: () => {},
         },
       ]);
 
       const readRoute = sameOriginRead({
         path: "/api/read-only",
-        method: "GET",
         handle: () => {},
       });
       createRouteDispatcher([
@@ -689,7 +673,7 @@ describe("edge route policy constructors", () => {
       ).toThrow(/Invalid maxBytes/);
     }
 
-    const dupRoute = sameOriginRead({ path: "/api/dup", method: "GET", handle: () => {} });
+    const dupRoute = sameOriginRead({ path: "/api/dup", handle: () => {} });
     expect(() => createRouteDispatcher([dupRoute, dupRoute])).toThrow(
       /Duplicate route registration: GET \/api\/dup/,
     );
@@ -828,9 +812,9 @@ describe("registered edge route security matrix", () => {
 
     for (const route of routes) {
       const target = requestTarget(route.path);
-      const jsonHeaders =
-        route.policy.body === "json" ? { "Content-Type": "application/json" } : {};
-      const jsonBody = route.policy.body === "json" ? "{}" : undefined;
+      const isJson = "maxBytes" in route;
+      const jsonHeaders = isJson ? { "Content-Type": "application/json" } : {};
+      const jsonBody = isJson ? "{}" : undefined;
       for (const method of route.methods) {
         const foreign = await rawRequest(
           method,
@@ -845,9 +829,9 @@ describe("registered edge route security matrix", () => {
     const strictRoutes = routes.filter((route) => route.policy.origin === "strict");
     expect(strictRoutes.length).toBeGreaterThan(0);
     for (const route of strictRoutes) {
-      const jsonHeaders =
-        route.policy.body === "json" ? { "Content-Type": "application/json" } : {};
-      const jsonBody = route.policy.body === "json" ? "{}" : undefined;
+      const isJson = "maxBytes" in route;
+      const jsonHeaders = isJson ? { "Content-Type": "application/json" } : {};
+      const jsonBody = isJson ? "{}" : undefined;
       for (const method of route.methods) {
         const missingOrigin = await rawRequest(method, route.path, jsonHeaders, jsonBody);
         expect(missingOrigin.status, `missing Origin on ${method} ${route.path}`).toBe(403);
@@ -865,9 +849,9 @@ describe("registered edge route security matrix", () => {
     const loopbackRoutes = routes.filter((route) => route.policy.locality === "loopback");
     expect(loopbackRoutes.length).toBeGreaterThan(0);
     for (const route of loopbackRoutes) {
-      const jsonHeaders =
-        route.policy.body === "json" ? { "Content-Type": "application/json" } : {};
-      const jsonBody = route.policy.body === "json" ? "{}" : undefined;
+      const isJson = "maxBytes" in route;
+      const jsonHeaders = isJson ? { "Content-Type": "application/json" } : {};
+      const jsonBody = isJson ? "{}" : undefined;
       for (const method of route.methods) {
         for (const [label, extraHeaders] of [
           ["X-Forwarded-For", { Origin: origin, "X-Forwarded-For": "100.64.0.1" }],
@@ -892,7 +876,7 @@ describe("registered edge route security matrix", () => {
       }
     }
 
-    const jsonRoutes = routes.filter((route) => route.policy.body === "json");
+    const jsonRoutes = routes.filter((route) => "maxBytes" in route);
     expect(jsonRoutes.length).toBeGreaterThan(0);
     for (const route of jsonRoutes) {
       for (const method of route.methods) {
@@ -919,7 +903,7 @@ describe("registered edge route security matrix", () => {
           method,
           route.path,
           { Origin: origin, "Content-Type": "application/json" },
-          "x".repeat((route.policy.maxBytes ?? 0) + 1),
+          "x".repeat(route.maxBytes + 1),
         );
         expect(oversized.status, `oversized body on ${method} ${route.path}`).toBe(413);
       }

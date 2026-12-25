@@ -26,15 +26,6 @@ case "$1" in
 esac
 exit 0
 `,
-  curl: `#!/bin/sh
-for last; do :; done
-printf 'curl %s\\n' "$last" >> "$STUB_DIR/calls.log"
-[ -f "$STUB_DIR/curl-ok" ] || exit 7
-case "$last" in
-  */api/daemon) printf '{"address":"127.0.0.1:6768"}' ;;
-  *) printf '200 text/html; charset=utf-8' ;;
-esac
-`,
   pnpm: `#!/bin/sh
 printf 'pnpm %s\\n' "$*" >> "$STUB_DIR/calls.log"
 printf '%s\\n%s\\n' "$(pwd -P)" "$REN_STATE_DIR" > "$STUB_DIR/deploy-env"
@@ -141,11 +132,27 @@ describe("ren service", () => {
     appSource: null,
   });
 
+  const stubFetch: typeof fetch = async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    await fsp.appendFile(path.join(stub, "calls.log"), `fetch ${url}\n`);
+    const ok = await fsp
+      .stat(path.join(stub, "fetch-ok"))
+      .then(() => true)
+      .catch(() => false);
+    if (!ok) throw new Error("ECONNREFUSED");
+    return url.endsWith("/api/daemon")
+      ? new Response('{"address":"127.0.0.1:6768"}', {
+          headers: { "Content-Type": "application/json" },
+        })
+      : new Response("<html>", { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  };
+
   const run = async (
     command: string,
     overrides: Record<string, string | undefined> = {},
     platform: NodeJS.Platform = "darwin",
     mode: Layout["mode"] = "checkout",
+    fetcher: typeof fetch | null = stubFetch,
   ): Promise<Run> => {
     const env = {
       ...process.env,
@@ -159,7 +166,6 @@ describe("ren service", () => {
       REN_STATE_DIR: state,
       REN_LAUNCH_AGENTS_DIR: agents,
       LAUNCHCTL_BIN: path.join(bin, "launchctl"),
-      CURL_BIN: path.join(bin, "curl"),
       PNPM_BIN: path.join(bin, "pnpm"),
       REN_DAEMON_BIN: path.join(bin, "ren-daemon"),
       PATH: `${bin}:${process.env.PATH}:${oddPath}`,
@@ -177,6 +183,7 @@ describe("ren service", () => {
         platform,
         uid,
         execPath: process.execPath,
+        ...(fetcher ? { fetch: fetcher } : {}),
         out: (line) => (stdout += `${line}\n`),
         err: (line) => (stderr += `${line}\n`),
       });
@@ -195,6 +202,7 @@ describe("ren service", () => {
     overrides: Record<string, string | undefined> = {},
     platform: NodeJS.Platform = "darwin",
     mode: Layout["mode"] = "checkout",
+    fetcher: typeof fetch | null = stubFetch,
   ): Promise<Run> => {
     const env = {
       ...process.env,
@@ -208,7 +216,6 @@ describe("ren service", () => {
       REN_STATE_DIR: state,
       REN_LAUNCH_AGENTS_DIR: agents,
       LAUNCHCTL_BIN: path.join(bin, "launchctl"),
-      CURL_BIN: path.join(bin, "curl"),
       PNPM_BIN: path.join(bin, "pnpm"),
       REN_DAEMON_BIN: path.join(bin, "ren-daemon"),
       PATH: `${bin}:${process.env.PATH}:${oddPath}`,
@@ -226,6 +233,7 @@ describe("ren service", () => {
         platform,
         uid,
         execPath: process.execPath,
+        ...(fetcher ? { fetch: fetcher } : {}),
         out: (line) => (stdout += `${line}\n`),
         err: (line) => (stderr += `${line}\n`),
       });
@@ -246,7 +254,7 @@ describe("ren service", () => {
 
   it("writes an escaped LaunchAgent plist that runs ren up from this checkout with the resolved state dir", async () => {
     await deployed();
-    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(path.join(stub, "fetch-ok"), "");
     const { code } = await run("install");
     expect(code).toBe(0);
     const xml = await fsp.readFile(plist, "utf8");
@@ -276,7 +284,7 @@ describe("ren service", () => {
     "writes a LaunchAgent plist that plutil parses cleanly on macOS",
     async () => {
       await deployed();
-      await fsp.writeFile(path.join(stub, "curl-ok"), "");
+      await fsp.writeFile(path.join(stub, "fetch-ok"), "");
       const { code } = await run("install");
       expect(code).toBe(0);
       const parsed = readPlist(await fsp.readFile(plist, "utf8"));
@@ -300,7 +308,7 @@ describe("ren service", () => {
     const xdg = path.join(root, `xdg${ODD}`);
     await fsp.mkdir(path.join(xdg, "ren/app"), { recursive: true });
     await fsp.writeFile(path.join(xdg, "ren/app/index.html"), "<html>");
-    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(path.join(stub, "fetch-ok"), "");
     const { code } = await run("install", {
       REN_STATE_DIR: "  ",
       XDG_STATE_HOME: `  ${xdg}\t`,
@@ -327,7 +335,7 @@ describe("ren service", () => {
   });
 
   it("deploys first when the app isn't published, then loads the LaunchAgent", async () => {
-    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(path.join(stub, "fetch-ok"), "");
     const { code, calls, stdout } = await run("install");
     expect(code).toBe(0);
     expect(calls.slice(0, 3)).toEqual([
@@ -361,7 +369,7 @@ describe("ren service", () => {
 
   it("skips the deploy when the app is published and reinstalls idempotently", async () => {
     await deployed();
-    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(path.join(stub, "fetch-ok"), "");
     const first = await run("install");
     const before = await fsp.readFile(plist, "utf8");
     const second = await run("install");
@@ -372,7 +380,7 @@ describe("ren service", () => {
         calls.filter(
           (call) =>
             !call.startsWith("launchctl print") &&
-            !call.startsWith("curl") &&
+            !call.startsWith("fetch") &&
             !call.startsWith("ren-daemon"),
         ),
       ).toEqual([
@@ -408,7 +416,7 @@ describe("ren service", () => {
   it("restarts the LaunchAgent, waits for server_up, and restarts a previously running daemon keeping terminals", async () => {
     await deployed();
     await run("install");
-    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(path.join(stub, "fetch-ok"), "");
     await fsp.writeFile(path.join(stub, "daemon.json"), JSON.stringify({ localDaemon: "running" }));
     const { code, calls, stdout, stderr } = await run("restart");
     expect(code).toBe(0);
@@ -416,8 +424,8 @@ describe("ren service", () => {
     expect(calls).toEqual([
       `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
       `launchctl kickstart -k gui/${uid}/${LABEL}`,
-      "curl http://127.0.0.1:5173/api/daemon",
-      "curl http://127.0.0.1:5173/",
+      "fetch http://127.0.0.1:5173/api/daemon",
+      "fetch http://127.0.0.1:5173/",
       `ren-daemon daemon stop --keep-terminals --home ${path.join(state, "daemon")}`,
       `ren-daemon daemon start --home ${path.join(state, "daemon")}`,
     ]);
@@ -429,7 +437,7 @@ describe("ren service", () => {
   it("skips a redundant daemon restart when the daemon was stopped before kickstart", async () => {
     await deployed();
     await run("install");
-    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(path.join(stub, "fetch-ok"), "");
     await fsp.writeFile(path.join(stub, "daemon.json"), JSON.stringify({ localDaemon: "stopped" }));
     const { code, calls, stdout, stderr } = await run("restart");
     expect(code).toBe(0);
@@ -437,8 +445,8 @@ describe("ren service", () => {
     expect(calls).toEqual([
       `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
       `launchctl kickstart -k gui/${uid}/${LABEL}`,
-      "curl http://127.0.0.1:5173/api/daemon",
-      "curl http://127.0.0.1:5173/",
+      "fetch http://127.0.0.1:5173/api/daemon",
+      "fetch http://127.0.0.1:5173/",
     ]);
     expect(stdout).toBe(`service: restarted ${LABEL}\n`);
   });
@@ -446,7 +454,7 @@ describe("ren service", () => {
   it("handles missing ren-daemon binary, server_up timeout, and daemon restart failures safely", async () => {
     await deployed();
     await run("install");
-    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(path.join(stub, "fetch-ok"), "");
     const missingBin = await run("restart", {
       REN_DAEMON_BIN: path.join(root, "missing-ren-daemon"),
     });
@@ -462,11 +470,11 @@ describe("ren service", () => {
     expect(unreachable.calls).toEqual([
       `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
       `launchctl kickstart -k gui/${uid}/${LABEL}`,
-      "curl http://127.0.0.1:5173/api/daemon",
-      "curl http://127.0.0.1:5173/",
+      "fetch http://127.0.0.1:5173/api/daemon",
+      "fetch http://127.0.0.1:5173/",
     ]);
 
-    await fsp.rm(path.join(stub, "curl-ok"));
+    await fsp.rm(path.join(stub, "fetch-ok"));
     await fsp.writeFile(path.join(stub, "daemon.json"), JSON.stringify({ localDaemon: "running" }));
     const timedOut = await run("restart");
     expect(timedOut.code).toBe(1);
@@ -474,10 +482,10 @@ describe("ren service", () => {
     expect(timedOut.calls).toEqual([
       `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
       `launchctl kickstart -k gui/${uid}/${LABEL}`,
-      "curl http://127.0.0.1:5173/api/daemon",
+      "fetch http://127.0.0.1:5173/api/daemon",
     ]);
 
-    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(path.join(stub, "fetch-ok"), "");
     await fsp.writeFile(path.join(stub, "stop-fails"), "");
     const daemonFailed = await run("restart");
     expect(daemonFailed.code).toBe(1);
@@ -558,29 +566,29 @@ describe("ren service", () => {
       "ren server: unreachable",
     ]);
     expect(calls).toEqual([
-      "curl http://127.0.0.1:5173/api/daemon",
+      "fetch http://127.0.0.1:5173/api/daemon",
       `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
     ]);
   });
 
   it("probes the LaunchAgent's own address whatever PORT and HOST the shell exports", async () => {
     await deployed();
-    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(path.join(stub, "fetch-ok"), "");
     const install = await run("install");
     const status = await run("status", { PORT: "3000", HOST: "0.0.0.0" });
     for (const { code, calls, stdout } of [install, status]) {
       expect(code).toBe(0);
       expect(stdout).toContain("server: up at http://127.0.0.1:5173\n");
-      expect([...new Set(calls.filter((call) => call.startsWith("curl")))]).toEqual([
-        "curl http://127.0.0.1:5173/api/daemon",
-        "curl http://127.0.0.1:5173/",
+      expect([...new Set(calls.filter((call) => call.startsWith("fetch")))]).toEqual([
+        "fetch http://127.0.0.1:5173/api/daemon",
+        "fetch http://127.0.0.1:5173/",
       ]);
     }
   });
 
   it("keeps PORT, HOST, REN_ALLOWED_HOSTS, and REN_NO_UPDATE_CHECK from the install and probes that address afterwards", async () => {
     await deployed();
-    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(path.join(stub, "fetch-ok"), "");
     const install = await run("install", {
       PORT: " 5174 ",
       HOST: "0.0.0.0",
@@ -597,22 +605,21 @@ describe("ren service", () => {
     const restart = await run("restart");
     for (const { code, calls } of [install, status, restart]) {
       expect(code).toBe(0);
-      expect([...new Set(calls.filter((call) => call.startsWith("curl")))]).toEqual([
-        "curl http://127.0.0.1:5174/api/daemon",
-        "curl http://127.0.0.1:5174/",
+      expect([...new Set(calls.filter((call) => call.startsWith("fetch")))]).toEqual([
+        "fetch http://127.0.0.1:5174/api/daemon",
+        "fetch http://127.0.0.1:5174/",
       ]);
     }
     await run("install", { HOST: "::1" });
     expect((await run("status")).stdout).toContain("server: up at http://[::1]:5173\n");
   });
 
-  it("reports only a server that answers like ren as up, using real curl against loopback servers", async () => {
-    const curl = execFileSync("sh", ["-c", "command -v curl"], { encoding: "utf8" }).trim();
+  it("reports only a server that answers like ren as up, using native fetch against loopback servers", async () => {
     const serve = async (handler: http.RequestListener) => {
       const server = http.createServer(handler);
       await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
       const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-      const { stdout } = await run("status", { CURL_BIN: curl, REN_SERVICE_URL: url });
+      const { stdout } = await run("status", { REN_SERVICE_URL: url }, "darwin", "checkout", null);
       await new Promise((resolve) => server.close(resolve));
       return stdout.split("\n")[1];
     };
@@ -659,7 +666,7 @@ describe("ren service", () => {
       path.join(stub, "print"),
       `gui/${uid}/${LABEL} = {\n\tendpoints = {\n\t\tstate = active\n\t}\n\tstate = running\n\tpid = 4242\n}\n`,
     );
-    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(path.join(stub, "fetch-ok"), "");
     await fsp.writeFile(
       path.join(stub, "daemon.json"),
       JSON.stringify({
@@ -775,22 +782,21 @@ describe("ren service", () => {
 
     await deployed();
     await run("install");
-    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(path.join(stub, "fetch-ok"), "");
     await fsp.writeFile(path.join(stub, "daemon.json"), JSON.stringify({ localDaemon: "running" }));
     const withPlist = await runRestartCmd([], {}, "darwin", "package");
     expect(withPlist.code).toBe(0);
     expect(withPlist.calls).toEqual([
       `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
       `launchctl kickstart -k gui/${uid}/${LABEL}`,
-      "curl http://127.0.0.1:5173/api/daemon",
-      "curl http://127.0.0.1:5173/",
+      "fetch http://127.0.0.1:5173/api/daemon",
+      "fetch http://127.0.0.1:5173/",
       `ren-daemon daemon stop --keep-terminals --home ${path.join(state, "daemon")}`,
       `ren-daemon daemon start --home ${path.join(state, "daemon")}`,
     ]);
   });
 
   it("spawns a detached service restart that keeps terminals before kickstarting launchd", async () => {
-    await fsp.writeFile(path.join(work, "package.json"), JSON.stringify({ name: "ren" }));
     const env = {
       ...process.env,
       HOME: home,
@@ -804,7 +810,6 @@ describe("ren service", () => {
       env,
       uid,
       execPath: process.execPath,
-      entry: path.join(work, "server/cli.ts"),
     });
     const logFile = path.join(stub, "calls.log");
     const deadline = Date.now() + 5000;
@@ -827,7 +832,6 @@ describe("ren service", () => {
       env,
       uid,
       execPath: process.execPath,
-      entry: path.join(work, "server/cli.ts"),
     });
     const appLog = path.join(state, "ren-app.log");
     const failDeadline = Date.now() + 5000;

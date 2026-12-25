@@ -9,7 +9,6 @@ import { writeJsonAtomic } from "./httpUtils.ts";
 
 export const RELEASE_URL = "https://registry.npmjs.org/renhq/latest";
 export const RELEASE_TTL_MS = 4 * 60 * 60 * 1000;
-export const UNPUBLISHED_TTL_MS = 60 * 60 * 1000;
 const RELEASE_TIMEOUT_MS = 5000;
 
 type SavedRelease = ReleaseCheck & { checkedAt: number };
@@ -44,7 +43,7 @@ export function createReleaseChecker(options: ReleaseCheckerOptions) {
 
   const isFresh = (release: SavedRelease): boolean => {
     const age = now() - release.checkedAt;
-    return age >= 0 && age < (release.notPublished ? UNPUBLISHED_TTL_MS : RELEASE_TTL_MS);
+    return age >= 0 && age < RELEASE_TTL_MS;
   };
 
   const requestLatest = async (): Promise<SavedRelease> => {
@@ -52,7 +51,6 @@ export function createReleaseChecker(options: ReleaseCheckerOptions) {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(RELEASE_TIMEOUT_MS),
     });
-    if (res.status === 404) return { latestVersion: null, checkedAt: now(), notPublished: true };
     if (!res.ok) throw new Error(`npm answered ${res.status}`);
     const body: unknown = await res.json();
     const latestVersion = readReleaseVersion(isRecord(body) ? body.version : null);

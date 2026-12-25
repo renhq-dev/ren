@@ -8,7 +8,7 @@ import {
   isLoopbackHostHeader,
   isStrictSameOrigin,
   selectContentEncoding,
-} from "../src/lib/platform/devServer.ts";
+} from "./devServer.ts";
 import { writeAtomic } from "./fsAtomic.ts";
 
 const OVERSIZED_DISCARD_MS = 1000;
@@ -206,8 +206,6 @@ type ReadRoute = {
   readonly policy: {
     readonly origin: "allowed";
     readonly locality: "any";
-    readonly body: "none";
-    readonly maxBytes: null;
   };
   readonly dispatch: (ctx: RouteRequestContext) => void | Promise<void>;
 };
@@ -219,8 +217,6 @@ type LoopbackActionRoute = {
   readonly policy: {
     readonly origin: "strict";
     readonly locality: "loopback";
-    readonly body: "none";
-    readonly maxBytes: null;
   };
   readonly dispatch: (ctx: RouteRequestContext) => void | Promise<void>;
 };
@@ -232,9 +228,8 @@ type JsonMutationRoute = {
   readonly policy: {
     readonly origin: "strict";
     readonly locality: RouteLocalityPolicy;
-    readonly body: "json";
-    readonly maxBytes: number;
   };
+  readonly maxBytes: number;
   readonly dispatch: (ctx: RouteRequestContext) => void | Promise<void>;
 };
 
@@ -242,13 +237,7 @@ export type EdgeRoute = ReadRoute | LoopbackActionRoute | JsonMutationRoute;
 
 interface SameOriginReadOptions {
   readonly path: RoutePath;
-  readonly method: "GET";
-  readonly handle: (ctx: RouteRequestContext) => void | Promise<void>;
-}
-
-interface LocalMediaReadOptions {
-  readonly path: `/local-${string}`;
-  readonly methods: readonly [ReadMethod, ...ReadMethod[]];
+  readonly methods?: readonly [ReadMethod, ...ReadMethod[]];
   readonly handle: (ctx: RouteRequestContext) => void | Promise<void>;
 }
 
@@ -273,18 +262,8 @@ export function sameOriginRead(options: SameOriginReadOptions): ReadRoute {
   return {
     [ROUTE_POLICY_BRAND]: "read",
     path: options.path,
-    methods: [options.method],
-    policy: { origin: "allowed", locality: "any", body: "none", maxBytes: null },
-    dispatch: options.handle,
-  };
-}
-
-export function localMediaRead(options: LocalMediaReadOptions): ReadRoute {
-  return {
-    [ROUTE_POLICY_BRAND]: "read",
-    path: options.path,
-    methods: [...options.methods],
-    policy: { origin: "allowed", locality: "any", body: "none", maxBytes: null },
+    methods: options.methods ? [...options.methods] : ["GET"],
+    policy: { origin: "allowed", locality: "any" },
     dispatch: options.handle,
   };
 }
@@ -294,7 +273,7 @@ export function loopbackOnlyAction(options: LoopbackOnlyActionOptions): Loopback
     [ROUTE_POLICY_BRAND]: "loopback-action",
     path: options.path,
     methods: [options.method],
-    policy: { origin: "strict", locality: "loopback", body: "none", maxBytes: null },
+    policy: { origin: "strict", locality: "loopback" },
     dispatch: options.handle,
   };
 }
@@ -310,9 +289,8 @@ export function strictJsonMutation<T>(options: StrictJsonMutationOptions<T>): Js
     policy: {
       origin: options.origin,
       locality: options.locality,
-      body: "json",
-      maxBytes: options.maxBytes,
     },
+    maxBytes: options.maxBytes,
     dispatch: async ({ req, res, url }) => {
       if (!isJsonContentType(req.headers["content-type"])) {
         sendText(res, 415, "Expected application/json");

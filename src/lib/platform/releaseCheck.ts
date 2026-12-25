@@ -7,7 +7,6 @@ export interface ReleaseCheck {
   latestVersion: string | null;
   checkedAt: number | null;
   disabled?: true;
-  notPublished?: true;
   error?: string;
 }
 
@@ -45,7 +44,6 @@ export function parseReleaseCheck(value: unknown): ReleaseCheck | null {
     latestVersion,
     checkedAt,
     ...(value.disabled === true && { disabled: true }),
-    ...(value.notPublished === true && { notPublished: true }),
     ...(typeof value.error === "string" && { error: value.error }),
   };
 }
