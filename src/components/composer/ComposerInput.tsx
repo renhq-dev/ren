@@ -465,7 +465,7 @@ export function ComposerInput(props: ComposerInputProps) {
       lastSelection = null;
       sizing.scheduleSettle();
       if (!inDraft) return;
-      if (key === 0 && prev && !prev[1]) {
+      if (key < 0 && (!prev?.[1] || key !== prev?.[2])) {
         if (document.activeElement === textareaEl) textareaEl?.blur();
         return;
       }

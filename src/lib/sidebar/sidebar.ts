@@ -571,13 +571,3 @@ export function getSidebarAncestorIds(
   }
   return ancestors;
 }
-
-export function reconcileSidebarSelectedThreadId(
-  sections: SidebarSections,
-  currentId: string | null,
-): string | null {
-  if (currentId && indexSidebarNodes(sections).has(currentId)) {
-    return currentId;
-  }
-  return null;
-}

@@ -223,7 +223,9 @@ interface LocationGitStoreOptions {
     | "catalog"
     | "worktreeOptions"
     | "composerDraft"
-  >;
+  > & {
+    passiveFallback?: () => boolean;
+  };
   readyThread: () => RenAgent | null;
   readyThreadId: () => string | undefined;
   currentLocation: () => RenWorkspace | null;
@@ -285,6 +287,7 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
   const draftView = createMemo<DraftView>(() => {
     const { newThread } = options;
     if (newThread.newThreadOpen()) {
+      if (newThread.passiveFallback?.()) return NO_DRAFT;
       return {
         details: resolveDraftDetails(
           newThread.location(),

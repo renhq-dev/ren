@@ -251,6 +251,7 @@ describe("locationGitStore & detailsView contract", () => {
 
   function setupGit({ dirty, ...opts }: { baseBranch?: string; dirty?: boolean } = {}) {
     const [newThreadOpen, setDraftOpen] = createSignal(false);
+    const [passiveFallback, setPassiveFallback] = createSignal(false);
     const [composerDraft, setComposerDraft] = createSignal<{
       provider: string | null;
       modelId: string | null;
@@ -303,6 +304,7 @@ describe("locationGitStore & detailsView contract", () => {
       }),
       newThread: {
         newThreadOpen,
+        passiveFallback,
         newThreadHostId: () => (newThreadOpen() ? "srv_gpu" : null),
         selectedPending: (() => pendings().find((p) => p.threadId === selected()) ?? null) as never,
         location: () => (newThreadOpen() ? ({ path: "/repo" } as never) : null),
@@ -336,6 +338,7 @@ describe("locationGitStore & detailsView contract", () => {
       statuses,
       diffs,
       setDraftOpen,
+      setPassiveFallback,
       setComposerDraft,
       setPendings,
       setSelected,
@@ -346,12 +349,23 @@ describe("locationGitStore & detailsView contract", () => {
     };
   }
 
-  it("keeps a pending thread's location and host through navigation, but not after it fails", () =>
+  it("keeps a pending thread's location and host through navigation, suppresses draft details on passive fallback, and drops failed pending", () =>
     createRoot((d) => {
       dispose = d;
-      const { git, open, setDraftOpen, setPendings, setSelected, setReady, setMultiHost } =
-        setupGit();
+      const {
+        git,
+        open,
+        setDraftOpen,
+        setPassiveFallback,
+        setPendings,
+        setSelected,
+        setReady,
+        setMultiHost,
+      } = setupGit();
+      setPassiveFallback(true);
       setDraftOpen(true);
+      expect([git.draft(), git.location()]).toEqual([null, null]);
+      setPassiveFallback(false);
       const sent = git.draft();
       expect([git.remote(), git.host()?.hostId, git.location()?.rawCwd, git.draftTarget()]).toEqual(
         [true, "srv_gpu", "/repo", { provider: "claude", model: "claude-opus-4-1" }],

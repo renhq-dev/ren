@@ -418,18 +418,42 @@ describe("newThreadStore", () => {
     });
   });
 
-  it("only increments focusKey on explicit draft opens and resets it on close or passive fallback", () => {
+  it("only increments focusKey on explicit draft opens, signals passive blur on passive fallbacks, and tracks passiveFallback state", () => {
     ctx.store.openDraft("", undefined, { focus: false });
-    expect([ctx.store.newThreadOpen(), ctx.store.composerDraft()!.focusKey]).toEqual([true, 0]);
+    expect([
+      ctx.store.newThreadOpen(),
+      ctx.store.passiveFallback(),
+      ctx.store.composerDraft()!.focusKey,
+    ]).toEqual([true, true, -1]);
     ctx.store.openInboxDraft("", { focus: false });
-    expect(ctx.store.composerDraft()!.focusKey).toBe(0);
+    expect([ctx.store.passiveFallback(), ctx.store.composerDraft()!.focusKey]).toEqual([true, -2]);
+    ctx.store.selectLocation({ kind: "workspace", workspaceId: "w1" });
+    expect(ctx.store.passiveFallback()).toBe(false);
     ctx.store.openInboxDraft();
-    expect(ctx.store.composerDraft()!.focusKey).toBe(1);
+    expect([ctx.store.passiveFallback(), ctx.store.composerDraft()!.focusKey]).toEqual([false, 1]);
     ctx.store.openDraft("", "f1");
     expect(ctx.store.composerDraft()!.focusKey).toBe(2);
     ctx.store.closeDraft();
+    expect(ctx.store.passiveFallback()).toBe(false);
     ctx.store.openDraft("", undefined, { focus: false });
-    expect(ctx.store.composerDraft()!.focusKey).toBe(0);
+    expect([ctx.store.passiveFallback(), ctx.store.composerDraft()!.focusKey]).toEqual([true, -1]);
+  });
+
+  it("preserves another tab's unsent draft text when a deleted folder clears a stale blank folder draft", () => {
+    ctx.store.openDraft("", "f1");
+    saveNewThreadDraft({
+      ...createEmptyNewThreadDraft(),
+      text: "Written in another tab",
+      folderId: "f1",
+      hasExplicitFolder: true,
+    });
+    ctx.setSidebarState((s) => ({ ...s, folders: [] }));
+    expect([ctx.store.folderId(), ctx.store.folderName()]).toEqual([null, null]);
+    expect(loadNewThreadDraft()).toMatchObject({
+      text: "Written in another tab",
+      folderId: null,
+      hasExplicitFolder: false,
+    });
   });
 
   it("adopts threads that arrive after timeout and stops trusting createdWorkspaceId once listed", async () => {
@@ -607,8 +631,16 @@ describe("newThreadStore", () => {
     ctx.store.selectLocation({ kind: "workspace", workspaceId: "w2" });
     expect(ctx.store.composerDraft()!.provider).toBe("claude");
 
-    ctx.store.discardDraft();
-    ctx.setHarnesses([catalog[0]]);
+    localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
+    reopen({
+      initialCatalog: [catalog[0]],
+      initialSidebar: setProjectDefault(
+        { ...DEFAULT_SIDEBAR_STATE, folders: [{ id: "f1", name: "Work" }] },
+        "p2",
+        { kind: "harness", provider: "codex" },
+      ),
+      ...twoProjects,
+    });
     ctx.store.openDraft();
     ctx.store.selectLocation({ kind: "workspace", workspaceId: "w2" });
     expect([ctx.store.composerDraft()!.provider, ctx.store.composerDraft()!.issue]).toEqual([

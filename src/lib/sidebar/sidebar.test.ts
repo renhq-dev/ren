@@ -10,7 +10,6 @@ import {
   indexSidebarNodes,
   moveThreadToFolder,
   readParentThreadId,
-  reconcileSidebarSelectedThreadId,
   recordHarnessPref,
   recordNewThreadChoice,
   renameSidebarFolder,
@@ -289,24 +288,6 @@ describe("sidebar state, grouping, and sorting", () => {
       "antigravity",
       "auto",
     ]);
-
-    const sub = makeThread("sub", {
-      requiresAttention: true,
-      attentionReason: "finished",
-      labels: { "ren.parent-agent-id": "parent" },
-    });
-    const folder = makeThread("f");
-    const sections = buildSidebarSections([sub, folder], [], DEFAULT_SIDEBAR_STATE);
-    expect([
-      reconcileSidebarSelectedThreadId(sections, "parent"),
-      reconcileSidebarSelectedThreadId(sections, "sub"),
-    ]).toEqual([null, "sub"]);
-    expect(
-      reconcileSidebarSelectedThreadId(
-        buildSidebarSections([sub], [], DEFAULT_SIDEBAR_STATE),
-        "parent",
-      ),
-    ).toBeNull();
   });
 
   it("satisfies resolveSidebarVisibility placement invariants across all 8 input combinations", () => {

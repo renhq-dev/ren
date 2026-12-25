@@ -174,9 +174,22 @@ describe("ComposerInput refocus", () => {
     setThreadId("t1");
     textarea.focus();
     expect(document.activeElement).toBe(textarea);
-    setFocusKey(0);
+    setFocusKey(-1);
     setDraftMode(true);
     setThreadId(null);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    expect(document.activeElement).not.toBe(textarea);
+
+    textarea.focus();
+    expect(document.activeElement).toBe(textarea);
+    setFocusKey(-2);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    expect(document.activeElement).not.toBe(textarea);
+
+    setFocusKey(1);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    expect(document.activeElement).toBe(textarea);
+    setFocusKey(-1);
     await new Promise((r) => requestAnimationFrame(() => r(null)));
     expect(document.activeElement).not.toBe(textarea);
   });

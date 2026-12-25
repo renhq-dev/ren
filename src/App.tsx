@@ -283,7 +283,8 @@ export default function App() {
     hasThread: () => Boolean(readyThread()),
     hasDraft: () =>
       newThread.newThreadOpen()
-        ? resolveDraftDetails(
+        ? !newThread.passiveFallback() &&
+          resolveDraftDetails(
             newThread.location(),
             newThread.catalog(),
             newThread.worktreeOptions(),

@@ -180,6 +180,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     hostId && hostId !== primaryHostId() ? hostId : null;
 
   const [newThreadOpen, setDraftOpen] = createSignal(false);
+  const [passiveFallback, setPassiveFallback] = createSignal(false);
   const draftShown = createMemo(() => newThreadOpen() || Boolean(options.draftPresented?.()));
   const [draft, setDraft] = createSignal<NewThreadDraft>(loadNewThreadDraft());
   const [sessionId, setSessionId] = createSignal(1);
@@ -259,9 +260,17 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const clearDraftFolder = () => {
     const cur = draft();
     if (!cur.hasExplicitFolder && cur.folderId === null) return;
+    const prevFolderId = cur.folderId;
     const next = { ...cur, folderId: null, hasExplicitFolder: false };
     setDraft(next);
-    persistFolderChange(next);
+    if (derived.hasContent() || next.pendingAgentId || next.createdWorkspaceId) {
+      saveNewThreadDraft(next);
+      return;
+    }
+    const stored = loadNewThreadDraft();
+    if (stored.hasExplicitFolder && stored.folderId === prevFolderId) {
+      saveNewThreadDraft({ ...stored, folderId: null, hasExplicitFolder: false });
+    }
   };
   const setDraftFolder = (folderId: string | null) => {
     if (folderId === null) {
@@ -314,6 +323,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       setForkSource(null);
       setError(null);
       setFocusKey(0);
+      setPassiveFallback(false);
     });
   };
 
@@ -378,7 +388,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     }
   });
 
-  const focusComposer = () => setFocusKey((k) => k + 1);
+  const focusComposer = () => setFocusKey((k) => (k > 0 ? k + 1 : 1));
+  const blurComposer = () => setFocusKey((k) => (k < 0 ? k - 1 : -1));
 
   const openDraft = (text = "", folderId?: string | null, opts?: { focus?: boolean }) => {
     batch(() => {
@@ -394,8 +405,10 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
         });
         setError(null);
       }
+      const passive = opts?.focus === false;
+      setPassiveFallback(passive);
       setDraftOpen(true);
-      if (opts?.focus === false) setFocusKey(0);
+      if (passive) blurComposer();
       else focusComposer();
       if (folderId !== undefined) setDraftFolder(folderId);
     });
@@ -424,6 +437,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const closeDraft = () => {
     batch(() => {
       if (newThreadOpen()) dropBlankFolder();
+      setPassiveFallback(false);
       setFocusKey(0);
       setDraftOpen(false);
     });
@@ -452,16 +466,9 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       }));
       setError(null);
       editDraft(resolveForkDraftPatch(source, sourceHostId, daemon.locations(), sourceCatalog));
+      setPassiveFallback(false);
       setDraftOpen(true);
       focusComposer();
-    });
-  };
-
-  const discardDraft = () => {
-    clearNewThreadDraft();
-    batch(() => {
-      resetDraft();
-      setDraftOpen(false);
     });
   };
 
@@ -557,6 +564,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     const normalized = remoteHostId(nextHostId);
     if (normalized === derived.activeHostId()) return;
     batch(() => {
+      setPassiveFallback(false);
       setError(null);
       dropHostFiles();
       editDraft(resolveHostSwitchPatch(normalized, null, null));
@@ -570,6 +578,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
 
   return {
     newThreadOpen,
+    passiveFallback,
     hasContent: derived.hasContent,
     catalog: derived.catalog,
     needsProject: derived.needsProject,
@@ -597,9 +606,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     closeDraft,
     folderId: derived.movedFolderId,
     folderName,
-    setDraftFolder,
     clearDraftFolder,
-    discardDraft,
     focusComposer,
     selectHost,
     selectLocation: (
@@ -610,6 +617,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       const hostChanged = nextHost !== derived.activeHostId();
       if (hostChanged) {
         batch(() => {
+          setPassiveFallback(false);
           dropHostFiles();
           editDraft(resolveHostSwitchPatch(nextHost, location, nextWorktreeOptions));
         });
@@ -629,12 +637,15 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
             derived.primaryCatalog(),
             sidebar.state(),
           ));
-      editDraft({
-        destination: location,
-        worktreeOptions: nextWorktreeOptions,
-        createdWorkspaceId: null,
-        carriesOptions: baseCarries,
-        ...(choosesAgain ? NO_CHOICE : {}),
+      batch(() => {
+        setPassiveFallback(false);
+        editDraft({
+          destination: location,
+          worktreeOptions: nextWorktreeOptions,
+          createdWorkspaceId: null,
+          carriesOptions: baseCarries,
+          ...(choosesAgain ? NO_CHOICE : {}),
+        });
       });
     },
     sentThreadId,
