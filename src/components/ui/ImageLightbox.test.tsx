@@ -758,6 +758,10 @@ describe("ImageLightbox unified video and mixed galleries", () => {
       expect(dialog().getAttribute("aria-label")).toBe("Shot one");
       expect(dialog().querySelector("[data-lightbox-counter]")?.textContent).toBe("1 / 2");
       expect(dialog().querySelector('button[aria-label="Save image"]')).not.toBeNull();
+      const adjacentSlide = dialog().querySelector<HTMLElement>('[data-slide-index="1"]')!;
+      expect(adjacentSlide.inert).toBe(true);
+      expect(adjacentSlide.getAttribute("aria-hidden")).toBe("true");
+      expect(adjacentSlide.querySelector("video")?.tabIndex).toBe(-1);
       const nextBtn = dialog().querySelector<HTMLButtonElement>('button[aria-label="Next item"]')!;
       expect(nextBtn).not.toBeNull();
 
@@ -766,6 +770,10 @@ describe("ImageLightbox unified video and mixed galleries", () => {
       expect(dialog().getAttribute("aria-label")).toBe("clip.mp4");
       expect(dialog().querySelector("[data-lightbox-counter]")?.textContent).toBe("2 / 2");
       expect(readFile).not.toHaveBeenCalled();
+
+      const activeSlide = dialog().querySelector<HTMLElement>('[data-slide-index="1"]')!;
+      expect(activeSlide.inert).toBe(false);
+      expect(activeSlide.getAttribute("aria-hidden")).toBeNull();
 
       const video = dialog().querySelector<HTMLVideoElement>("video[data-active-slide]")!;
       expect(video).not.toBeNull();
@@ -802,7 +810,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
         new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }),
       );
       expect(currentIndex).toBe(0);
-      expect(pauseSpy).toHaveBeenCalled();
+      expect(pauseSpy).toHaveBeenCalledTimes(1);
 
       dialog().dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
@@ -810,6 +818,8 @@ describe("ImageLightbox unified video and mixed galleries", () => {
       expect(currentIndex).toBe(1);
       const reopenedVideo = dialog().querySelector<HTMLVideoElement>("video[data-active-slide]")!;
       const closePauseSpy = vi.spyOn(reopenedVideo, "pause").mockImplementation(() => {});
+      closePauseSpy.mockClear();
+      expect(closePauseSpy).not.toHaveBeenCalled();
 
       dialog().dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
@@ -819,6 +829,57 @@ describe("ImageLightbox unified video and mixed galleries", () => {
     } finally {
       URL.createObjectURL = origCreate;
       URL.revokeObjectURL = origRevoke;
+    }
+  });
+
+  it("reveals hidden chrome when navigating from an image with hidden controls onto a video slide", async () => {
+    vi.useFakeTimers();
+    const items: LightboxImage[] = [
+      { kind: "image", src: "https://example.test/one.png", alt: "Shot one" },
+      { kind: "video", src: "https://example.test/clip.mp4", alt: "clip.mp4" },
+    ];
+    let currentIndex: number | null = 0;
+    const [index, setIndex] = createSignal<number | null>(0);
+    const updateIndex = (next: number | null) => {
+      currentIndex = next;
+      setIndex(next);
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+
+    try {
+      dispose = render(
+        () => (
+          <ImageLightboxView
+            image={index() === null ? null : items[index()!]}
+            items={items}
+            index={index() ?? 0}
+            onIndexChange={updateIndex}
+            onClose={() => updateIndex(null)}
+          />
+        ),
+        host,
+      );
+
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      const img = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
+      const stage = dialog.querySelector<HTMLElement>("[data-lightbox-track]")!.parentElement!;
+      stubViewportSize(stage, img, 400, 600);
+
+      stage.dispatchEvent(
+        pointerEvent("pointerdown", { pointerId: 1, clientX: 200, clientY: 300 }),
+      );
+      stage.dispatchEvent(pointerEvent("pointerup", { pointerId: 1, clientX: 200, clientY: 300 }));
+      await vi.advanceTimersByTimeAsync(350);
+      expect(dialog.getAttribute("data-chrome")).toBe("hidden");
+
+      dialog.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
+      );
+      expect(currentIndex).toBe(1);
+      expect(dialog.getAttribute("data-chrome")).toBeNull();
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

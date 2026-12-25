@@ -344,6 +344,8 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                             data-slot={String(slot())}
                             data-slide-index={String(slideIndex())}
                             data-adjacent={slot() !== 0 ? "true" : undefined}
+                            aria-hidden={slot() !== 0 ? "true" : undefined}
+                            inert={slot() !== 0}
                           >
                             <Show
                               when={isLightboxVideo(slideItem())}
@@ -399,6 +401,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                                   playsinline
                                   preload="metadata"
                                   class={styles.video}
+                                  tabIndex={slot() === 0 ? undefined : -1}
                                   data-active-slide={slot() === 0 ? "true" : undefined}
                                   aria-label={slideItem().alt || "Video"}
                                 />

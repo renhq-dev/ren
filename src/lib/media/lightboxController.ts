@@ -506,6 +506,7 @@ export function createLightboxController(input: LightboxControllerInput) {
     decoder.cancel();
     if (activeIsVideo()) {
       setAwaitingFile(false);
+      setChromeHidden(false);
       if (document.activeElement === document.body) overlayEl?.focus({ preventScroll: true });
       return;
     }
@@ -612,12 +613,18 @@ export function createLightboxController(input: LightboxControllerInput) {
     }, LOAD_WAIT_MS);
   };
 
+  const restoreFocusFromSlide = () => {
+    const active = document.activeElement;
+    if (active && trackEl?.contains(active)) overlayEl?.focus({ preventScroll: true });
+  };
+
   const jumpToSlide = (nextIndex: number) => {
     const items = untrack(activeItems);
     const clamped = clampIndex(nextIndex, items.length);
     if (clamped === untrack(activeIndex)) return;
     stopAll();
     pauseVideos(clamped);
+    restoreFocusFromSlide();
     resetGesture();
     const prevEl = activeImgEl();
     resetSlideImg(prevEl);
@@ -790,6 +797,7 @@ export function createLightboxController(input: LightboxControllerInput) {
       if (backdropEl) backdropEl.style.opacity = "";
       const nextIndex = idx + delta;
       pauseVideos(nextIndex);
+      restoreFocusFromSlide();
       const rebased = ended.dragOffset + delta * stride;
       setShown((cur) => (cur ? { ...cur, index: nextIndex } : null));
       awaitActiveFile();

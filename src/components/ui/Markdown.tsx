@@ -193,17 +193,31 @@ function InlineMarkdownImage(props: {
     observer.observe(el);
     onCleanup(() => observer.disconnect());
   });
+  const syncNaturalDims = (
+    el: HTMLImageElement,
+    canonical: string,
+    authored: boolean,
+    hasExactAuthored: boolean,
+  ) => {
+    if (!authored) {
+      setLoadedDims(syncInlineLoadedStyle(el, canonical));
+      return;
+    }
+    if (!hasExactAuthored && el.naturalWidth > 0 && el.naturalHeight > 0) {
+      setLoadedDims({ w: el.naturalWidth, h: el.naturalHeight });
+    }
+  };
+
   createEffect(() => {
     if (isBlocked()) return;
     const key = image.imgMountKey();
     const src = image.displaySrc();
     if (!key || !src || !imgEl) return;
     const el = imgEl;
-    const authored = hasAuthoredSize();
     const canonical = image.canonicalSrc();
-    image.syncMountedImg(key, el, () => {
-      if (!authored) setLoadedDims(syncInlineLoadedStyle(el, canonical));
-    });
+    const authored = hasAuthoredSize();
+    const hasExactAuthored = Boolean(authoredDims());
+    image.syncMountedImg(key, el, () => syncNaturalDims(el, canonical, authored, hasExactAuthored));
   });
 
   const renderImg = (mountKey: string) => (
@@ -225,11 +239,12 @@ function InlineMarkdownImage(props: {
       decoding="async"
       onLoad={(e) => {
         const target = e.currentTarget;
-        const authored = hasAuthoredSize();
         const canonical = image.canonicalSrc();
-        image.handleLoad(mountKey, () => {
-          if (!authored) setLoadedDims(syncInlineLoadedStyle(target, canonical));
-        });
+        const authored = hasAuthoredSize();
+        const hasExactAuthored = Boolean(authoredDims());
+        image.handleLoad(mountKey, () =>
+          syncNaturalDims(target, canonical, authored, hasExactAuthored),
+        );
       }}
       onError={() => image.handleError(mountKey)}
     />

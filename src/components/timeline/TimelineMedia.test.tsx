@@ -763,4 +763,24 @@ describe("Markdown inline images", () => {
     expect(videoFrame.style.aspectRatio).toBe("900 / 1600");
     expect(Number(videoFrame.style.getPropertyValue("--media-ratio"))).toBeCloseTo(900 / 1600, 4);
   });
+
+  it("captures natural --media-ratio for width-only Markdown portrait images so frames shrink proportionally", () => {
+    dispose = render(
+      () => (
+        <Markdown
+          blocks={[
+            '<p><img src="/local-image?path=%2Ftmp%2Fwidth-only.png" alt="Width only portrait" width="600" decoding="async" /></p>',
+          ]}
+        />
+      ),
+      host,
+    );
+
+    const img = host.querySelector<HTMLImageElement>('img[alt="Width only portrait"]')!;
+    const frame = img.closest<HTMLElement>("span[data-image-state]")!;
+    setImageDims(img, 900, 1600);
+    img.dispatchEvent(new Event("load"));
+    expect(Number(frame.style.getPropertyValue("--media-ratio"))).toBeCloseTo(900 / 1600, 4);
+    expect(img.getAttribute("width")).toBe("600");
+  });
 });
