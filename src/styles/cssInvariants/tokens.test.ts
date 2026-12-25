@@ -80,7 +80,7 @@ const HIGH_CONTRAST_AND_REDUCED = new Set([
   "@media (prefers-reduced-transparency: reduce) and (prefers-contrast: more)",
 ]);
 
-const HEX_COLOR_RE = /^#[0-9a-f]{3,8}$/i;
+const HEX_COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const OPAQUE_HEX_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const VAR_RE = /^var\(\s*(--[a-z0-9-]+)(?:\s*,\s*(.+))?\s*\)$/i;
 const COLOR_MIX_RE = /^color-mix\(\s*in\s+srgb\s*,(.+)\)$/i;
@@ -543,11 +543,13 @@ describe("static token contrast, ladder, polarity, and workbench sync contracts"
     const badBlack = resolveTokenMap(
       parseRules(
         TOKENS,
-        `:root { --bg-group-card: color-mix(in srgb, #232a32 44%, #1a1f26); } :root[data-surface="amoled"] { --bg-raised: #0f1217; }`,
+        `:root { --bg-group-card: color-mix(in srgb, #232a32 44%, #1a1f26); } :root[data-surface="amoled"] { --bg-raised: #0f1217; --visual-fill-muted: #4a546; --visual-accent-soft: #1c26344; }`,
       ),
       BLACK_MODE,
     );
     expect(HEX_COLOR_RE.test(resolveVarChain("--bg-group-card", badBlack))).toBe(false);
+    expect(HEX_COLOR_RE.test(resolveVarChain("--visual-fill-muted", badBlack))).toBe(false);
+    expect(HEX_COLOR_RE.test(resolveVarChain("--visual-accent-soft", badBlack))).toBe(false);
   });
 
   it("keeps oklchProbe NEUTRAL_PALETTE_BASE synchronized with Slate :root tokens.css", () => {

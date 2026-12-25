@@ -701,36 +701,11 @@ const CHROMA_SAMPLE_TOKENS = [
   "--text-placeholder",
 ] as const;
 
-function OklchNeutralChromaProbe() {
-  const { chroma, setChroma, chromaScope, setChromaScope } = specimenSettings;
-  const overrides = createMemo(() => buildNeutralChromaOverrides(chroma()));
-  const tunedHex = (token: string) => overrides()[token] ?? NEUTRAL_PALETTE_BASE[token];
-  const baseRaisedPrimaryRatio = contrastRatioHex(
-    NEUTRAL_PALETTE_BASE["--text-primary"],
-    NEUTRAL_PALETTE_BASE["--bg-raised"],
-  );
-  const baseRaisedMutedRatio = contrastRatioHex(
-    NEUTRAL_PALETTE_BASE["--text-muted-raised"],
-    NEUTRAL_PALETTE_BASE["--bg-raised"],
-  );
-  const baseCanvasMutedRatio = contrastRatioHex(
-    NEUTRAL_PALETTE_BASE["--text-muted"],
-    NEUTRAL_PALETTE_BASE["--bg-canvas"],
-  );
-  const tunedRaisedPrimaryRatio = createMemo(() =>
-    contrastRatioHex(tunedHex("--text-primary"), tunedHex("--bg-raised")),
-  );
-  const tunedRaisedMutedRatio = createMemo(() =>
-    contrastRatioHex(tunedHex("--text-muted-raised"), tunedHex("--bg-raised")),
-  );
-  const tunedCanvasMutedRatio = createMemo(() =>
-    contrastRatioHex(tunedHex("--text-muted"), tunedHex("--bg-canvas")),
-  );
-
-  const renderCard = (title: string, styleOverrides?: Record<string, string>) => (
-    <div class={styles.chromaCard} style={styleOverrides}>
+function ChromaCard(props: { title: string; style?: Record<string, string> }) {
+  return (
+    <div class={styles.chromaCard} style={props.style}>
       <div class={styles.chromaCardHead}>
-        <span class={styles.chromaCardTitle}>{title}</span>
+        <span class={styles.chromaCardTitle}>{props.title}</span>
         <Pill tone="accent">Preview</Pill>
       </div>
       <div class={styles.chromaSurfaceRow}>
@@ -759,11 +734,42 @@ function OklchNeutralChromaProbe() {
       </div>
     </div>
   );
+}
+
+function OklchNeutralChromaProbe() {
+  const { chroma, setChroma, chromaScope, setChromaScope } = specimenSettings;
+  const overrides = createMemo(() => buildNeutralChromaOverrides(chroma()));
+  const tunedHex = (token: string) => overrides()[token] ?? NEUTRAL_PALETTE_BASE[token];
+  const baseRaisedPrimaryRatio = contrastRatioHex(
+    NEUTRAL_PALETTE_BASE["--text-primary"],
+    NEUTRAL_PALETTE_BASE["--bg-raised"],
+  );
+  const baseRaisedMutedRatio = contrastRatioHex(
+    NEUTRAL_PALETTE_BASE["--text-muted-raised"],
+    NEUTRAL_PALETTE_BASE["--bg-raised"],
+  );
+  const baseCanvasMutedRatio = contrastRatioHex(
+    NEUTRAL_PALETTE_BASE["--text-muted"],
+    NEUTRAL_PALETTE_BASE["--bg-canvas"],
+  );
+  const tunedRaisedPrimaryRatio = createMemo(() =>
+    contrastRatioHex(tunedHex("--text-primary"), tunedHex("--bg-raised")),
+  );
+  const tunedRaisedMutedRatio = createMemo(() =>
+    contrastRatioHex(tunedHex("--text-muted-raised"), tunedHex("--bg-raised")),
+  );
+  const tunedCanvasMutedRatio = createMemo(() =>
+    contrastRatioHex(tunedHex("--text-muted"), tunedHex("--bg-canvas")),
+  );
 
   const baseCardStyle: Record<string, string> = {
     ...NEUTRAL_PALETTE_BASE,
     "--surface-muted-ink": NEUTRAL_PALETTE_BASE["--text-muted"],
   };
+  const tunedCardStyle = createMemo<Record<string, string>>(() =>
+    chroma() === 100 ? baseCardStyle : overrides(),
+  );
+  const tunedCardTitle = createMemo(() => `Tuned OKLCH (${chroma()}%)`);
 
   return (
     <Specimen
@@ -826,8 +832,8 @@ function OklchNeutralChromaProbe() {
       </div>
 
       <div class={styles.chromaCompare} data-oklch-chroma={chroma()}>
-        {renderCard("Current cool slate (100%)", baseCardStyle)}
-        {renderCard(`Tuned OKLCH (${chroma()}%)`, overrides())}
+        <ChromaCard title="Current cool slate (100%)" style={baseCardStyle} />
+        <ChromaCard title={tunedCardTitle()} style={tunedCardStyle()} />
       </div>
 
       <div class={styles.chromaMetrics}>

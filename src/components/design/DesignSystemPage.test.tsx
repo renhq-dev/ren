@@ -117,25 +117,37 @@ describe("design workbench sections and URL state", () => {
   });
 
   it("scopes the dev-only OKLCH neutral chroma probe to preview cards and pins reference card tokens", () => {
-    dispose = render(() => <FoundationsSection />, host);
+    const unbind = bindSurface(document, window, null);
+    try {
+      setSurface("amoled", null);
+      dispose = render(() => <FoundationsSection />, host);
 
-    const slider = host.querySelector<HTMLInputElement>("#oklch-chroma-slider");
-    expect(slider).toBeTruthy();
-    slider!.value = "35";
-    slider!.dispatchEvent(new Event("input", { bubbles: true }));
+      const compare = host.querySelector<HTMLElement>("[data-oklch-chroma]");
+      const baseCard = compare?.children[0] as HTMLElement | undefined;
+      const tunedCard = compare?.children[1] as HTMLElement | undefined;
+      expect(compare?.dataset.oklchChroma).toBe("100");
+      expect(baseCard?.style.getPropertyValue("--bg-canvas")).toBe("#151a20");
+      expect(tunedCard?.style.getPropertyValue("--bg-canvas")).toBe("#151a20");
+      expect(tunedCard?.style.getPropertyValue("--bg-raised")).toBe("#1a1f26");
 
-    const compare = host.querySelector<HTMLElement>("[data-oklch-chroma]");
-    expect(compare?.dataset.oklchChroma).toBe("35");
-    expect(document.documentElement.style.getPropertyValue("--bg-canvas")).toBe("");
-    const baseCard = compare?.children[0] as HTMLElement | undefined;
-    const tunedCard = compare?.children[1] as HTMLElement | undefined;
-    expect(baseCard?.style.getPropertyValue("--bg-canvas")).toBe("#151a20");
-    expect(tunedCard?.style.getPropertyValue("--bg-canvas")).toMatch(/^#[0-9a-f]{6}$/);
-    expect(tunedCard?.style.getPropertyValue("--bg-canvas")).not.toBe("#151a20");
-    expect(host.textContent).toContain("Cool slate vs graphite over --bg-raised");
-    expect(host.textContent).not.toContain("over --bg-canvas");
-    expect(host.textContent).toContain("Base (--bg-raised): primary 14.5:1, muted-raised 5.8:1");
-    expect(host.textContent).toContain("(--bg-canvas) muted 4.8:1");
+      const slider = host.querySelector<HTMLInputElement>("#oklch-chroma-slider");
+      expect(slider).toBeTruthy();
+      slider!.value = "35";
+      slider!.dispatchEvent(new Event("input", { bubbles: true }));
+
+      expect(compare?.dataset.oklchChroma).toBe("35");
+      expect(document.documentElement.style.getPropertyValue("--bg-canvas")).toBe("");
+      expect(baseCard?.style.getPropertyValue("--bg-canvas")).toBe("#151a20");
+      expect(tunedCard?.style.getPropertyValue("--bg-canvas")).toMatch(/^#[0-9a-f]{6}$/);
+      expect(tunedCard?.style.getPropertyValue("--bg-canvas")).not.toBe("#151a20");
+      expect(host.textContent).toContain("Cool slate vs graphite over --bg-raised");
+      expect(host.textContent).not.toContain("over --bg-canvas");
+      expect(host.textContent).toContain("Base (--bg-raised): primary 14.5:1, muted-raised 5.8:1");
+      expect(host.textContent).toContain("(--bg-canvas) muted 4.8:1");
+    } finally {
+      setSurface("slate", null);
+      unbind();
+    }
   });
 
   it("tracks the active surface in the palette specimen title with a stable id and no poetic names", () => {
