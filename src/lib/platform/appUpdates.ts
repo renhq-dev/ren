@@ -2,7 +2,7 @@ import { localDateFormat } from "../dateFormat";
 import { errorText } from "../errorText";
 import { batch, createSignal, getOwner, onCleanup, type Accessor } from "solid-js";
 import { parseBundleManifest, type BundleManifest } from "./bundleManifest";
-import { callEdgeRoute, type EdgeFetcher } from "./edgeClient";
+import { callEdgeRoute, type EdgeFetchPriority, type EdgeFetcher } from "./edgeClient";
 import {
   checkNativeUpdate,
   getNativeUpdateStatus,
@@ -419,10 +419,18 @@ export function formatBuildTimestampTitle(iso: string): string | null {
   return localDateFormat({ dateStyle: "full", timeStyle: "long" }).format(date);
 }
 
-export async function fetchBundleManifest(fetcher?: EdgeFetcher): Promise<BundleManifest> {
+interface UpdateFetchOptions {
+  priority?: EdgeFetchPriority | undefined;
+}
+
+export async function fetchBundleManifest(
+  fetcher?: EdgeFetcher,
+  options?: UpdateFetchOptions,
+): Promise<BundleManifest> {
   const result = await callEdgeRoute("bundleManifest", {
     cache: "no-store",
     acceptJson: true,
+    priority: options?.priority,
     fetcher,
     parse: parseBundleManifest,
   });
@@ -435,11 +443,13 @@ export async function fetchBundleManifest(fetcher?: EdgeFetcher): Promise<Bundle
 export async function fetchReleaseCheck(
   force: boolean,
   fetcher?: EdgeFetcher,
+  options?: UpdateFetchOptions,
 ): Promise<ReleaseCheck> {
   const result = await callEdgeRoute("releaseCheck", {
     query: force ? { force: true } : undefined,
     cache: "no-store",
     acceptJson: true,
+    priority: options?.priority,
     fetcher,
     parse: parseReleaseCheck,
   });
@@ -486,8 +496,10 @@ interface AppUpdatesOptions {
   current: BundleManifest;
   shell: NativeShell | null;
   autoCheck: boolean;
-  fetchManifest?: (() => Promise<BundleManifest>) | undefined;
-  fetchRelease?: ((force: boolean) => Promise<ReleaseCheck>) | undefined;
+  fetchManifest?: ((options?: UpdateFetchOptions) => Promise<BundleManifest>) | undefined;
+  fetchRelease?:
+    | ((force: boolean, options?: UpdateFetchOptions) => Promise<ReleaseCheck>)
+    | undefined;
   getNativeUpdateStatus?: (() => Promise<NativeUpdateStatus | null>) | undefined;
   checkNativeUpdate?:
     | ((options?: { automatic?: boolean }) => Promise<NativeUpdateStatus | null>)
@@ -498,8 +510,13 @@ interface AppUpdatesOptions {
 }
 
 export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesStore {
-  const fetchManifest = options.fetchManifest ?? (() => fetchBundleManifest());
-  const fetchRelease = options.fetchRelease ?? ((force: boolean) => fetchReleaseCheck(force));
+  const fetchManifest =
+    options.fetchManifest ??
+    ((fetchOptions?: UpdateFetchOptions) => fetchBundleManifest(undefined, fetchOptions));
+  const fetchRelease =
+    options.fetchRelease ??
+    ((force: boolean, fetchOptions?: UpdateFetchOptions) =>
+      fetchReleaseCheck(force, undefined, fetchOptions));
   const nativeSupported = hasNativeUpdater(options.shell);
   const readNativeStatus =
     options.getNativeUpdateStatus ?? (nativeSupported ? () => getNativeUpdateStatus() : null);
@@ -696,7 +713,9 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
       manualReleaseSeq = seq;
       manualReleasePending++;
     }
-    const release = await fetchRelease(force).then(
+    const release = await (
+      force ? fetchRelease(true) : fetchRelease(false, { priority: "low" })
+    ).then(
       (value) => ({ ok: true as const, value }),
       () => ({ ok: false as const }),
     );
@@ -711,11 +730,11 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     };
   };
 
-  const request = (): Promise<CheckOutcome> => {
+  const request = (background: boolean): Promise<CheckOutcome> => {
     if (inFlight) return inFlight;
     const seq = ++manifestSeq;
     lastAttemptAt = now();
-    inFlight = fetchManifest().then(
+    inFlight = (background ? fetchManifest({ priority: "low" }) : fetchManifest()).then(
       (manifest) => ({ seq, manifest }),
       (err: unknown) => ({ seq, error: err instanceof Error ? err.message : String(err) }),
     );
@@ -748,7 +767,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     const shouldCheckNative = Boolean(triggerNativeCheck) && !nativeInstalling();
     const nativeSeq = shouldCheckNative ? ++nativeActionSeq : 0;
     const [outcome, applyRelease, nativeOutcome] = await Promise.all([
-      request(),
+      request(false),
       requestRelease(true),
       shouldCheckNative ? requestNativeCheck() : Promise.resolve(null),
     ]);
@@ -841,7 +860,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     }
     reloading = true;
     setManualCheck((prev) => ({ ...prev, checking: true }));
-    const outcome = await request();
+    const outcome = await request(false);
     batch(() => {
       apply(outcome, true);
       setManualCheck((prev) => ({ ...prev, checking: false }));
@@ -858,7 +877,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
 
   const checkManifestNow = async () => {
     if (!options.autoCheck) return;
-    apply(await request(), false);
+    apply(await request(true), false);
     maybeAutoCheckNative();
   };
 
@@ -868,7 +887,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
       return;
     const release = requestRelease(false);
     const native = syncNativeUpdateStatus();
-    apply(await request(), false);
+    apply(await request(true), false);
     (await release)();
     await native;
     maybeAutoCheckNative();

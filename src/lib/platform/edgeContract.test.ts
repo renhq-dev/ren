@@ -154,10 +154,41 @@ describe("edgeClient", () => {
     expect(network.ok ? null : network.kind).toBe("network");
   });
 
-  it("omits method on GET requests and routes local visuals through fetchLocalVisual", async () => {
-    const fetcher = vi.fn(async () => new Response("{}", { status: 200 }));
+  it("omits method on GET requests, forwards optional priority only when set, and routes local visuals through fetchLocalVisual", async () => {
+    const fetcher = vi.fn(
+      async (_url: string, _init?: RequestInit) => new Response("{}", { status: 200 }),
+    );
     await requestEdgeRoute("daemon", { cache: "no-store", fetcher });
     expect(fetcher).toHaveBeenCalledWith("/api/daemon", { cache: "no-store" });
+    expect("priority" in (fetcher.mock.calls[0]?.[1] ?? {})).toBe(false);
+
+    await requestEdgeRoute("bundleManifest", { cache: "no-store", priority: "low", fetcher });
+    expect(fetcher).toHaveBeenLastCalledWith("/api/bundle-manifest", {
+      cache: "no-store",
+      priority: "low",
+    });
+
+    const callFetcher = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(JSON.stringify({ latestVersion: null, checkedAt: null }), { status: 200 }),
+    );
+    const callResult = await callEdgeRoute("releaseCheck", {
+      cache: "no-store",
+      acceptJson: true,
+      priority: "low",
+      fetcher: callFetcher,
+      parse: () => ({ latestVersion: null, checkedAt: null }),
+    });
+    expect(callResult).toEqual({
+      ok: true,
+      status: 200,
+      data: { latestVersion: null, checkedAt: null },
+    });
+    expect(callFetcher).toHaveBeenCalledWith("/api/release-check", {
+      cache: "no-store",
+      priority: "low",
+      headers: { Accept: "application/json" },
+    });
 
     const controller = new AbortController();
     await fetchLocalVisual("/tmp/v.html", "tok-1", { signal: controller.signal, fetcher });

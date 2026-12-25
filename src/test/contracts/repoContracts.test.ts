@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { inflateSync } from "node:zlib";
 import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
 import { checkFeatureMap } from "../../../scripts/feature-map.mjs";
@@ -3452,6 +3453,189 @@ describe("repoContracts", () => {
       }),
       "Boot-color sync check must leave Black #000000 and dynamically blended phone sheet chrome as intentional variants",
     ).toEqual([]);
+  });
+
+  it("keeps public/manifest.webmanifest structure and dedicated maskable icon geometry valid", () => {
+    interface DecodedPng {
+      width: number;
+      height: number;
+      rgba: Uint8Array;
+    }
+
+    const paethPredictor = (a: number, b: number, c: number): number => {
+      const p = a + b - c;
+      const pa = Math.abs(p - a);
+      const pb = Math.abs(p - b);
+      const pc = Math.abs(p - c);
+      if (pa <= pb && pa <= pc) return a;
+      return pb <= pc ? b : c;
+    };
+
+    const decodePng = (bytes: Buffer): DecodedPng => {
+      const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+      for (let i = 0; i < signature.length; i++) {
+        if (bytes[i] !== signature[i]) throw new Error("Invalid PNG signature");
+      }
+      let offset = 8;
+      let width = 0;
+      let height = 0;
+      let bitDepth = 0;
+      let colorType = 0;
+      let interlace = 0;
+      const idatChunks: Buffer[] = [];
+      while (offset + 8 <= bytes.length) {
+        const length = bytes.readUInt32BE(offset);
+        const type = bytes.toString("ascii", offset + 4, offset + 8);
+        const dataStart = offset + 8;
+        const dataEnd = dataStart + length;
+        if (type === "IHDR") {
+          width = bytes.readUInt32BE(dataStart);
+          height = bytes.readUInt32BE(dataStart + 4);
+          bitDepth = bytes[dataStart + 8] ?? 0;
+          colorType = bytes[dataStart + 9] ?? 0;
+          interlace = bytes[dataStart + 12] ?? 0;
+        } else if (type === "IDAT") {
+          idatChunks.push(bytes.subarray(dataStart, dataEnd));
+        } else if (type === "IEND") {
+          break;
+        }
+        offset = dataEnd + 4;
+      }
+      if (bitDepth !== 8 || (colorType !== 2 && colorType !== 6) || interlace !== 0) {
+        throw new Error(
+          `Unsupported PNG format: bitDepth=${bitDepth} colorType=${colorType} interlace=${interlace}`,
+        );
+      }
+      const channels = colorType === 6 ? 4 : 3;
+      const stride = width * channels;
+      const inflated = inflateSync(Buffer.concat(idatChunks));
+      const raw = new Uint8Array(height * stride);
+      for (let y = 0; y < height; y++) {
+        const filterType = inflated[y * (stride + 1)] ?? 0;
+        const srcRow = y * (stride + 1) + 1;
+        const dstRow = y * stride;
+        const prevRow = (y - 1) * stride;
+        for (let i = 0; i < stride; i++) {
+          const x = inflated[srcRow + i] ?? 0;
+          const a = i >= channels ? (raw[dstRow + i - channels] ?? 0) : 0;
+          const b = y > 0 ? (raw[prevRow + i] ?? 0) : 0;
+          const c = y > 0 && i >= channels ? (raw[prevRow + i - channels] ?? 0) : 0;
+          let recon = x;
+          if (filterType === 1) recon = (x + a) & 0xff;
+          else if (filterType === 2) recon = (x + b) & 0xff;
+          else if (filterType === 3) recon = (x + ((a + b) >> 1)) & 0xff;
+          else if (filterType === 4) recon = (x + paethPredictor(a, b, c)) & 0xff;
+          else if (filterType !== 0) throw new Error(`Unsupported PNG filter ${filterType}`);
+          raw[dstRow + i] = recon;
+        }
+      }
+      const rgba = new Uint8Array(width * height * 4);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const srcIdx = y * stride + x * channels;
+          const dstIdx = (y * width + x) * 4;
+          rgba[dstIdx] = raw[srcIdx] ?? 0;
+          rgba[dstIdx + 1] = raw[srcIdx + 1] ?? 0;
+          rgba[dstIdx + 2] = raw[srcIdx + 2] ?? 0;
+          rgba[dstIdx + 3] = channels === 4 ? (raw[srcIdx + 3] ?? 0) : 255;
+        }
+      }
+      return { width, height, rgba };
+    };
+
+    const inspectMaskableIcon = (png: DecodedPng, expectedSize: number): string[] => {
+      const issues: string[] = [];
+      if (png.width !== expectedSize || png.height !== expectedSize) {
+        issues.push(`expected ${expectedSize}x${expectedSize}, got ${png.width}x${png.height}`);
+        return issues;
+      }
+      const center = expectedSize / 2;
+      const safeRadius = 0.78 * center;
+      let transparentPixels = 0;
+      let outsideBrightPixels = 0;
+      let outsideAsymmetricPixels = 0;
+      let minX = expectedSize;
+      let maxX = -1;
+      let minY = expectedSize;
+      let maxY = -1;
+      for (let y = 0; y < expectedSize; y++) {
+        for (let x = 0; x < expectedSize; x++) {
+          const idx = (y * expectedSize + x) * 4;
+          const r = png.rgba[idx] ?? 0;
+          const g = png.rgba[idx + 1] ?? 0;
+          const b = png.rgba[idx + 2] ?? 0;
+          const a = png.rgba[idx + 3] ?? 0;
+          if (a !== 255) transparentPixels++;
+          const dist = Math.hypot(x + 0.5 - center, y + 0.5 - center);
+          if (dist > safeRadius) {
+            if (Math.max(r, g, b) > 55) outsideBrightPixels++;
+            const mirrorIdx = (y * expectedSize + (expectedSize - 1 - x)) * 4;
+            const mirrorDiff = Math.max(
+              Math.abs(r - (png.rgba[mirrorIdx] ?? 0)),
+              Math.abs(g - (png.rgba[mirrorIdx + 1] ?? 0)),
+              Math.abs(b - (png.rgba[mirrorIdx + 2] ?? 0)),
+            );
+            if (mirrorDiff > 2) outsideAsymmetricPixels++;
+          } else if (Math.min(r, g, b) >= 220) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (transparentPixels > 0) issues.push(`found ${transparentPixels} non-opaque pixels`);
+      if (outsideBrightPixels > 0) {
+        issues.push(`found ${outsideBrightPixels} bright pixels outside 78% safe circle`);
+      }
+      if (outsideAsymmetricPixels > 0) {
+        issues.push(`found ${outsideAsymmetricPixels} asymmetric pixels outside 78% safe circle`);
+      }
+      if (maxX < minX || maxY < minY) {
+        issues.push("missing bright wordmark inside safe circle");
+      } else {
+        const cx = (minX + maxX + 1) / 2;
+        const cy = (minY + maxY + 1) / 2;
+        if (Math.abs(cx - center) > expectedSize * 0.015) {
+          issues.push(`wordmark horizontally off-center (${cx.toFixed(1)} vs ${center})`);
+        }
+        if (Math.abs(cy - center) > expectedSize * 0.015) {
+          issues.push(`wordmark vertically off-center (${cy.toFixed(1)} vs ${center})`);
+        }
+      }
+      return issues;
+    };
+
+    const manifestRaw = readFileSync(path.join(ROOT, "public/manifest.webmanifest"), "utf8");
+    const manifest = JSON.parse(manifestRaw) as {
+      id?: unknown;
+      scope?: unknown;
+      start_url?: unknown;
+      icons?: { src?: unknown; sizes?: unknown; type?: unknown; purpose?: unknown }[];
+    };
+    expect(manifest.id).toBe("/");
+    expect(manifest.scope).toBe("/");
+    expect(manifest.start_url).toBe("/");
+    expect(manifest.icons).toEqual([
+      { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icon-192-maskable.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
+      { src: "/icon-512-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ]);
+
+    for (const [file, size] of [
+      ["public/icon-192-maskable.png", 192],
+      ["public/icon-512-maskable.png", 512],
+    ] as const) {
+      const png = decodePng(readFileSync(path.join(ROOT, file)));
+      expect(inspectMaskableIcon(png, size), `${file} maskable safe-zone check`).toEqual([]);
+    }
+
+    const unpadded = decodePng(readFileSync(path.join(ROOT, "public/icon-512.png")));
+    expect(
+      inspectMaskableIcon(unpadded, 512).length,
+      "unpadded icon-512.png must fail the maskable safe-zone check",
+    ).toBeGreaterThan(0);
   });
 
   it("keeps docs/FEATURE_MAP.json up to date with canonical registries", () => {

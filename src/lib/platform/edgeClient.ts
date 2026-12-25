@@ -7,7 +7,13 @@ import {
   type EdgeJsonRouteMap,
 } from "./edgeContract";
 
-export type EdgeFetcher = (input: string, init?: RequestInit) => Promise<Response>;
+export type EdgeFetchPriority = "auto" | "high" | "low";
+
+type EdgeRequestInit = RequestInit & {
+  priority?: EdgeFetchPriority;
+};
+
+export type EdgeFetcher = (input: string, init?: EdgeRequestInit) => Promise<Response>;
 
 const defaultEdgeFetcher: EdgeFetcher = (input, init) => fetch(input, init);
 
@@ -15,6 +21,7 @@ interface EdgeRequestBase<K extends EdgeJsonRouteKey> {
   baseUrl?: string | undefined;
   cache?: RequestInit["cache"] | undefined;
   credentials?: RequestInit["credentials"] | undefined;
+  priority?: EdgeFetchPriority | undefined;
   acceptJson?: boolean | undefined;
   headers?: Record<string, string> | undefined;
   signal?: AbortSignal | undefined;
@@ -79,11 +86,12 @@ function sendEdgeRequest<K extends EdgeJsonRouteKey>(
     ...(options.baseUrl !== undefined ? { baseUrl: options.baseUrl } : {}),
     ...(options.query !== undefined ? { query: options.query } : {}),
   });
-  const init: RequestInit = {};
+  const init: EdgeRequestInit = {};
   const method = EDGE_ROUTES[route].method;
   if (method !== "GET") init.method = method;
   if (options.cache !== undefined) init.cache = options.cache;
   if (options.credentials !== undefined) init.credentials = options.credentials;
+  if (options.priority !== undefined) init.priority = options.priority;
   if (options.signal !== undefined) init.signal = options.signal;
 
   const headers: Record<string, string> = {};

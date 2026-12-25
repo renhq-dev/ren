@@ -269,7 +269,92 @@ describe("npm releases", () => {
     const { store, fetchRelease } = setup();
     await store.checkInBackground();
     await store.checkNow();
-    expect(fetchRelease.mock.calls).toEqual([[false], [true]]);
+    expect(fetchRelease.mock.calls).toEqual([[false, { priority: "low" }], [true]]);
+  });
+
+  it("sets low fetch priority only on automatic background update checks and omits it on manual checks and reloads", async () => {
+    const directFetcher = vi.fn(async (url: string, _init?: RequestInit) =>
+      url.startsWith("/api/bundle-manifest")
+        ? new Response(JSON.stringify(CURRENT), { status: 200 })
+        : new Response(JSON.stringify(published("0.2.0")), { status: 200 }),
+    );
+    await fetchBundleManifest(directFetcher);
+    await fetchBundleManifest(directFetcher, { priority: "low" });
+    await fetchReleaseCheck(true, directFetcher);
+    await fetchReleaseCheck(false, directFetcher, { priority: "low" });
+    expect(
+      directFetcher.mock.calls.map(([url, init]) => [
+        url,
+        init && "priority" in init ? init.priority : undefined,
+      ]),
+    ).toEqual([
+      ["/api/bundle-manifest", undefined],
+      ["/api/bundle-manifest", "low"],
+      ["/api/release-check?force=1", undefined],
+      ["/api/release-check", "low"],
+    ]);
+
+    const globalFetch = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.startsWith("/api/bundle-manifest")) {
+        return new Response(JSON.stringify(manifest("next")), { status: 200 });
+      }
+      return new Response(JSON.stringify(published("0.0.1")), { status: 200 });
+    });
+    vi.stubGlobal("fetch", globalFetch);
+    try {
+      const reload = vi.fn();
+      const store = createAppUpdatesStore({
+        current: CURRENT,
+        shell: IOS,
+        autoCheck: true,
+        reload,
+      });
+
+      await store.checkInBackground();
+      expect(
+        globalFetch.mock.calls.map(([url, init]) => [
+          url,
+          init && "priority" in init ? init.priority : undefined,
+        ]),
+      ).toEqual([
+        ["/api/release-check", "low"],
+        ["/api/bundle-manifest", "low"],
+      ]);
+
+      globalFetch.mockClear();
+      await store.checkManifestNow();
+      expect(
+        globalFetch.mock.calls.map(([url, init]) => [
+          url,
+          init && "priority" in init ? init.priority : undefined,
+        ]),
+      ).toEqual([["/api/bundle-manifest", "low"]]);
+
+      globalFetch.mockClear();
+      await store.checkNow();
+      expect(
+        globalFetch.mock.calls.map(([url, init]) => [
+          url,
+          init && "priority" in init ? init.priority : undefined,
+        ]),
+      ).toEqual([
+        ["/api/bundle-manifest", undefined],
+        ["/api/release-check?force=1", undefined],
+      ]);
+
+      globalFetch.mockClear();
+      await store.reload();
+      expect(
+        globalFetch.mock.calls.map(([url, init]) => [
+          url,
+          init && "priority" in init ? init.priority : undefined,
+        ]),
+      ).toEqual([["/api/bundle-manifest", undefined]]);
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("offers a release only when this host has nothing newer to load", async () => {
