@@ -245,23 +245,36 @@ function compoundHasFocusVisible(parts: readonly SelectorPartNode[]): boolean {
   return false;
 }
 
+function compoundHasUnnegatedHasFocusVisible(parts: readonly SelectorPartNode[]): boolean {
+  for (const part of parts) {
+    if (part.type !== "pseudo" || part.value?.toLowerCase() !== ":has") continue;
+    for (const innerSel of part.nodes ?? []) {
+      if (selectorCompounds(innerSel).some(compoundHasFocusVisible)) return true;
+    }
+  }
+  return false;
+}
+
+function selectorIsSelfFocusVisible(sel: SelectorNode): boolean {
+  return selectorCompounds(sel).some(
+    (compound) =>
+      compoundHasFocusVisible(compound) || compoundHasUnnegatedHasFocusVisible(compound),
+  );
+}
+
 interface FocusIndicatorTargets {
   scopedTokenSets: string[][];
-  bareHasWrappers: { ancestorTokens: Set<string>; paintsRing: boolean }[];
 }
 
 function collectRuleFocusIndicatorTargets(r: Rule): FocusIndicatorTargets | null {
   if (isForcedColorsRule(r) || !paintsFocusIndicator(r)) return null;
   const scopedTokenSets: string[][] = [];
-  const bareHasWrappers: { ancestorTokens: Set<string>; paintsRing: boolean }[] = [];
   const paintsRing = paintsFocusRing(r);
 
   for (const sel of parseSelectors(r.selector)) {
     const compounds = selectorCompounds(sel);
-    const allAncestorTokens = new Set<string>();
     for (const compound of compounds) {
       const tokens = extractCompoundTokens(compound);
-      for (const token of tokens) allAncestorTokens.add(token);
       if (compoundHasFocusVisible(compound) && tokens.length > 0) {
         scopedTokenSets.push(tokens);
       }
@@ -274,11 +287,8 @@ function collectRuleFocusIndicatorTargets(r: Rule): FocusIndicatorTargets | null
             if (innerTokens.length > 0) {
               scopedTokenSets.push(innerTokens);
               if (tokens.length > 0) scopedTokenSets.push(tokens);
-            } else {
-              bareHasWrappers.push({
-                ancestorTokens: new Set(allAncestorTokens),
-                paintsRing,
-              });
+            } else if (paintsRing && tokens.length > 0) {
+              scopedTokenSets.push(tokens);
             }
           }
         }
@@ -286,8 +296,8 @@ function collectRuleFocusIndicatorTargets(r: Rule): FocusIndicatorTargets | null
     }
   }
 
-  if (scopedTokenSets.length === 0 && bareHasWrappers.length === 0) return null;
-  return { scopedTokenSets, bareHasWrappers };
+  if (scopedTokenSets.length === 0) return null;
+  return { scopedTokenSets };
 }
 
 const CO_APPLIED_FOCUS_ALIASES: Readonly<
@@ -295,6 +305,9 @@ const CO_APPLIED_FOCUS_ALIASES: Readonly<
 > = {
   "src/components/composer/Composer.module.css": {
     ".input": [".inputField"],
+  },
+  "src/components/ui/ChoiceRow.module.css": {
+    ".indicator": [".row"],
   },
 };
 
@@ -305,22 +318,15 @@ function selectorHasPairedFocusIndicator(
 ): boolean {
   const baseTokens = extractCompoundTokens(subjectCompound(sel));
   if (baseTokens.length === 0) return false;
-  const targetTokens = [
-    ...new Set([...baseTokens, ...baseTokens.flatMap((token) => aliases?.[token] ?? [])]),
-  ];
+  const targetTokens = new Set([
+    ...baseTokens,
+    ...baseTokens.flatMap((token) => aliases?.[token] ?? []),
+  ]);
   for (const indicator of indicators) {
     if (
       indicator.scopedTokenSets.some(
         (candTokens) =>
-          candTokens.length > 0 && candTokens.every((token) => targetTokens.includes(token)),
-      )
-    ) {
-      return true;
-    }
-    if (
-      indicator.bareHasWrappers.some(
-        (wrapper) =>
-          wrapper.paintsRing && !targetTokens.some((token) => wrapper.ancestorTokens.has(token)),
+          candTokens.length > 0 && candTokens.every((token) => targetTokens.has(token)),
       )
     ) {
       return true;
@@ -332,6 +338,9 @@ function selectorHasPairedFocusIndicator(
 function findOutlineNoneWithoutFocusIndicatorOffenders(
   rules: readonly Rule[],
   allowlist: ReadonlySet<string>,
+  focusAliases: Readonly<
+    Record<string, Readonly<Record<string, readonly string[]>>>
+  > = CO_APPLIED_FOCUS_ALIASES,
 ): { offenders: string[]; stale: string[] } {
   const byFile = new Map<string, Rule[]>();
   for (const r of rules) {
@@ -341,7 +350,7 @@ function findOutlineNoneWithoutFocusIndicatorOffenders(
   const offenders: string[] = [];
   const used = new Set<string>();
   for (const [file, fileRules] of byFile) {
-    const aliases = CO_APPLIED_FOCUS_ALIASES[file];
+    const aliases = focusAliases[file];
     const indicators = fileRules
       .map(collectRuleFocusIndicatorTargets)
       .filter((entry): entry is FocusIndicatorTargets => entry !== null);
@@ -349,11 +358,15 @@ function findOutlineNoneWithoutFocusIndicatorOffenders(
       if (isForcedColorsRule(r)) continue;
       const cleared = findClearedOutlineDecl(r);
       if (!cleared) continue;
-      if (selectorHasPseudoName(r.selector, ":focus-visible") && paintsFocusIndicator(r)) continue;
+      const selfPaints = paintsFocusIndicator(r);
       const selectors = parseSelectors(r.selector);
       const covered =
         selectors.length > 0 &&
-        selectors.every((sel) => selectorHasPairedFocusIndicator(sel, indicators, aliases));
+        selectors.every(
+          (sel) =>
+            (selfPaints && selectorIsSelfFocusVisible(sel)) ||
+            selectorHasPairedFocusIndicator(sel, indicators, aliases),
+        );
       if (covered) continue;
       const key = ruleKey(r);
       if (allowlist.has(key)) used.add(key);
@@ -1977,6 +1990,19 @@ describe("spring parity and compositor guardrails", () => {
         `,
       ),
       ...parseRules(
+        "synthetic/badUnrelatedWrapperHas.module.css",
+        `
+          .remove { outline: none; }
+          .row:has(:focus-visible) { box-shadow: inset 0 0 0 2px var(--ring); }
+        `,
+      ),
+      ...parseRules(
+        "synthetic/badCommaPartialFocus.module.css",
+        `
+          .remove, .save:focus-visible { outline: none; background: var(--accent); }
+        `,
+      ),
+      ...parseRules(
         "synthetic/badOverlayChildHas.module.css",
         `
           .overlay { outline: none; }
@@ -2029,6 +2055,7 @@ describe("spring parity and compositor guardrails", () => {
       findOutlineNoneWithoutFocusIndicatorOffenders(
         syntheticOutlines,
         new Set(["synthetic/shell.module.css .panel", "synthetic/stale.module.css .gone"]),
+        { "synthetic/okWrapperHas.module.css": { ".indicator": [".row"] } },
       ),
     ).toEqual({
       offenders: [
@@ -2043,6 +2070,8 @@ describe("spring parity and compositor guardrails", () => {
         "synthetic/badBareRegionVar.module.css:2 .region outline: none",
         "synthetic/badBareRegionVar.module.css:3 .region:focus-visible outline: var(--focus-region-outline)",
         "synthetic/badForcedColorsOnly.module.css:2 .region outline: none",
+        "synthetic/badUnrelatedWrapperHas.module.css:2 .remove outline: none",
+        "synthetic/badCommaPartialFocus.module.css:2 .remove, .save:focus-visible outline: none",
         "synthetic/badOverlayChildHas.module.css:2 .overlay outline: none",
         "synthetic/badSelfReset.module.css:1 .scroller:focus-visible outline: none",
         "synthetic/badBorderZero.module.css:1 .button:focus-visible outline: none",

@@ -4,7 +4,8 @@ import Shuffle from "lucide-solid/icons/shuffle";
 import Sparkles from "lucide-solid/icons/sparkles";
 import { speedRate, type WorkbenchSpeedId } from "./workbenchUrl";
 import { isDisabled } from "../../lib/interaction/disabled";
-import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
+import { blockRepeatedEnter, isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { createTabIndicator, measureIndicator, resolveTabKey } from "../../lib/interaction/tabs";
 import { captureRects, playFlip, type FlipHandle } from "../../lib/motion/flip";
 import { rubberband } from "../../lib/motion/gestures";
@@ -1022,7 +1023,10 @@ function FlipList() {
       list.querySelector<HTMLButtonElement>(
         `[data-move^="${CSS.escape(id)}:"]:not(:disabled, [aria-disabled="true"])`,
       );
-    target?.focus({ preventScroll: true });
+    if (target) {
+      ignoreHeldKey("Enter");
+      target.focus({ preventScroll: true });
+    }
   };
 
   const move = (id: string, delta: -1 | 1) => {
@@ -1036,7 +1040,12 @@ function FlipList() {
 
   return (
     <div class={styles.flipStack}>
-      <div ref={(el) => (list = el)} class={styles.flipList} data-flip-list>
+      <div
+        ref={(el) => (list = el)}
+        class={styles.flipList}
+        data-flip-list
+        onKeyDown={(e) => void blockRepeatedEnter(e)}
+      >
         <For each={order()}>
           {(row, i) => (
             <div class={styles.flipRow} data-flip-key={row.id}>

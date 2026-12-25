@@ -213,6 +213,7 @@ const STATIC_TOOLTIP_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/settings/schedules/ScheduleDetail.tsx": 1,
   "src/components/sidebar/UsageReportCard.tsx": 2,
   "src/components/timeline/OutOfQuotaCard.tsx": 1,
+  "src/components/timeline/StatusRow.tsx": 1,
   "src/components/timeline/TurnFooter.tsx": 1,
 };
 
@@ -689,6 +690,7 @@ const ALERT_DISALLOWED_ANCESTOR_ROLES = new Set(["option", "menu", "listbox"]);
 const DIALOG_BOUNDARY_ROLES = new Set(["dialog", "alertdialog"]);
 const LISTBOX_ONLY_ROLES = new Set(["listbox"]);
 const LISTBOX_GROUP_STOP_ROLES = new Set(["dialog", "alertdialog", "option"]);
+const ALLOWED_LISTBOX_GROUP_CHILD_ROLES = new Set(["option", "presentation", "none"]);
 
 function findAlertInMenuOrListboxAndPopoverListboxOffenders(file: string, code: string): string[] {
   const offenders: string[] = [];
@@ -724,18 +726,20 @@ function findAlertInMenuOrListboxAndPopoverListboxOffenders(file: string, code: 
           "group",
         )
       ) {
+        const parentIdx = ancestors.lastIndexOf(parent);
         const listboxAncestor = findEnclosingRoleAncestor(
-          ancestors,
+          parentIdx >= 0 ? ancestors.slice(0, parentIdx) : ancestors,
           parent.openingElement,
           LISTBOX_ONLY_ROLES,
           LISTBOX_GROUP_STOP_ROLES,
         );
         if (listboxAncestor) {
-          const ownRoles = attrStringBranches(attrs.get("role")).literals;
+          const ownRoleBranches = attrStringBranches(attrs.get("role"));
           const isValidChildRole =
-            ownRoles.includes("option") ||
-            ownRoles.includes("presentation") ||
-            ownRoles.includes("none");
+            !ownRoleBranches.dynamic &&
+            !ownRoleBranches.hasEmptyBranch &&
+            ownRoleBranches.literals.length > 0 &&
+            ownRoleBranches.literals.every((r) => ALLOWED_LISTBOX_GROUP_CHILD_ROLES.has(r));
           const isHidden = isAriaHiddenTrue(attrs.get("aria-hidden"));
           const groupLabelledBy = attrRawSource(
             jsxAttributes(parent.openingElement).get("aria-labelledby"),
@@ -944,6 +948,26 @@ function tooltipDisabledWhenCond(
   return false;
 }
 
+function isAlwaysOverflowTrueExpr(node: AstNode): boolean {
+  const expr = unwrapParens(node);
+  if (isTrueStringLiteral(expr)) return true;
+  if (expr.type === "ConditionalExpression") {
+    return (
+      isNode(expr.consequent) &&
+      isNode(expr.alternate) &&
+      isAlwaysOverflowTrueExpr(expr.consequent) &&
+      isAlwaysOverflowTrueExpr(expr.alternate)
+    );
+  }
+  const branches = collectExprStringLiterals(expr);
+  return (
+    !branches.dynamic &&
+    !branches.hasEmptyBranch &&
+    branches.literals.length > 0 &&
+    branches.literals.every((lit) => lit === "true")
+  );
+}
+
 function hasOverflowTooltipAttr(
   attrs: ReadonlyMap<string, AstNode>,
   code: string,
@@ -957,15 +981,7 @@ function hasOverflowTooltipAttr(
   if (value.type === "Literal") return value.value === "true" || value.value === true;
   if (value.type === "JSXExpressionContainer" && isNode(value.expression)) {
     const overflowExpr = resolveZeroArgAccessorExpr(value.expression, bindings);
-    const branches = collectExprStringLiterals(overflowExpr);
-    if (
-      !branches.dynamic &&
-      !branches.hasEmptyBranch &&
-      branches.literals.length > 0 &&
-      branches.literals.every((lit) => lit === "true")
-    ) {
-      return true;
-    }
+    if (isAlwaysOverflowTrueExpr(overflowExpr)) return true;
     const tooltipAttr = attrs.get("data-tooltip");
     if (
       !tooltipAttr ||
@@ -1022,7 +1038,7 @@ function hasTabbableTabIndex(attrs: ReadonlyMap<string, AstNode>): boolean {
   if (!isNode(value) || value.type !== "JSXExpressionContainer" || !isNode(value.expression)) {
     return false;
   }
-  let hasDynamic = false;
+  let hasNonTabbable = false;
   const values: number[] = [];
   const collect = (node: AstNode) => {
     const expr = unwrapParens(node);
@@ -1031,6 +1047,7 @@ function hasTabbableTabIndex(attrs: ReadonlyMap<string, AstNode>): boolean {
     } else if (expr.type === "Literal" && typeof expr.value === "string") {
       const parsed = Number(expr.value);
       if (Number.isFinite(parsed)) values.push(parsed);
+      else hasNonTabbable = true;
     } else if (
       expr.type === "UnaryExpression" &&
       expr.operator === "-" &&
@@ -1039,17 +1056,17 @@ function hasTabbableTabIndex(attrs: ReadonlyMap<string, AstNode>): boolean {
       typeof expr.argument.value === "number"
     ) {
       values.push(-expr.argument.value);
-    } else if (isNullishFallbackExpr(expr)) {
-      return;
     } else if (expr.type === "ConditionalExpression") {
       if (isNode(expr.consequent)) collect(expr.consequent);
+      else hasNonTabbable = true;
       if (isNode(expr.alternate)) collect(expr.alternate);
+      else hasNonTabbable = true;
     } else {
-      hasDynamic = true;
+      hasNonTabbable = true;
     }
   };
   collect(value.expression);
-  return hasDynamic || values.some((n) => n >= 0);
+  return !hasNonTabbable && values.length > 0 && values.every((n) => n >= 0);
 }
 
 function findStaticTagTooltipOffenders(
@@ -2384,6 +2401,7 @@ describe("design system TSX contracts", () => {
                 <div role="listbox" aria-label="Grouped">
                   <div role="group" aria-label="This branch">
                     <div class="note">No commits yet</div>
+                    <div role={props.err ? "status" : "option"}>Mixed role</div>
                     <div role="option">Commit A</div>
                   </div>
                 </div>
@@ -2414,7 +2432,8 @@ describe("design system TSX contracts", () => {
       'synthetic/Composite.tsx:9 <p> inside role="listbox"',
       'synthetic/Composite.tsx:13 <span> inside role="option"',
       'synthetic/Composite.tsx:18 non-option <div> inside role="group" in role="listbox"',
-      'synthetic/Composite.tsx:30 <Popover role="listbox"> wrapping non-option chrome',
+      'synthetic/Composite.tsx:19 non-option <div> inside role="group" in role="listbox"',
+      'synthetic/Composite.tsx:31 <Popover role="listbox"> wrapping non-option chrome',
     ]);
   });
 
@@ -2477,6 +2496,9 @@ describe("design system TSX contracts", () => {
                 <span data-tooltip="Opaque overflow bypass" data-tooltip-overflow={props.flag}>Opaque</span>
                 <div data-tooltip="Negative tabIndex" tabIndex={-1}>Programmatic</div>
                 <span data-tooltip="Negative string tabIndex" tabIndex="-1">Programmatic2</span>
+                <span data-tooltip="Mixed tabIndex" data-tooltip-overflow={props.cond ? "true" : undefined} tabIndex={props.cond ? 0 : -1}>Mixed</span>
+                <span data-tooltip="False overflow" data-tooltip-overflow={false}>False</span>
+                <span data-tooltip="Bool overflow" data-tooltip-overflow={true}>Bool</span>
                 <span data-tooltip={props.cond ? props.text : undefined} data-tooltip-overflow={props.cond ? "true" : undefined}>Matched cond</span>
                 <span data-tooltip="Full path" data-tooltip-overflow="true">path</span>
                 <div data-tooltip="Focusable" tabIndex={0}>Box</div>
@@ -2499,6 +2521,8 @@ describe("design system TSX contracts", () => {
         "src/components/feature/BadTooltip.tsx:8 <span data-tooltip>",
         "src/components/feature/BadTooltip.tsx:9 <div data-tooltip>",
         "src/components/feature/BadTooltip.tsx:10 <span data-tooltip>",
+        "src/components/feature/BadTooltip.tsx:11 <span data-tooltip>",
+        "src/components/feature/BadTooltip.tsx:12 <span data-tooltip>",
       ],
       stale: ["src/components/feature/Stale.tsx: listed 1, found 0"],
     });
