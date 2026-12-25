@@ -70,9 +70,14 @@ export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
     return returnFocusEl;
   };
 
+  const markWhatsNewViewed = () => {
+    if (!whatsNew) return;
+    dismissPostUpdate();
+  };
+
   const openWhatsNew = (returnFocusEl: HTMLElement | null = null) => {
     if (!whatsNew) return;
-    if (postUpdateNotes()) dismissPostUpdate();
+    dismissPostUpdate();
     layout.closeMobileLeftSidebar();
     overlays.openWhatsNew(resolveWhatsNewReturnFocus(returnFocusEl));
   };
@@ -141,6 +146,7 @@ export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
     manualUpdateCheck,
     postUpdateNotes,
     dismissPostUpdate,
+    markWhatsNewViewed,
     openWhatsNew,
     whatsNewReturnFocus,
     collapsedUpdateDot,

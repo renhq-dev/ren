@@ -64,7 +64,7 @@ export const NON_TOKEN_FONT_SIZE_ALLOWLIST = new Set([
   "src/components/ui/BrandFrame.module.css .lettermark::after",
   "src/components/ui/Markdown.module.css .prose :not(pre) > code, .prose :global(.ren-file-link)",
   "src/components/ui/Pill.module.css .xs",
-  "src/components/whatsNew/WhatsNewDialog.module.css .code",
+  "src/components/ui/ReleaseNotesContent.module.css .code",
 ]);
 
 export const INLINE_PROSE_RING_ALLOWLIST = new Set([
@@ -72,5 +72,4 @@ export const INLINE_PROSE_RING_ALLOWLIST = new Set([
   "src/components/ui/InlineLink.module.css .link:focus-visible",
   "src/components/ui/Markdown.module.css .prose :global(.ren-file-link):focus-visible",
   "src/components/ui/Markdown.module.css .prose a[href]:focus-visible, .prose :global(.ren-thread-link):focus-visible",
-  "src/components/whatsNew/WhatsNewDialog.module.css .link:focus-visible",
 ]);

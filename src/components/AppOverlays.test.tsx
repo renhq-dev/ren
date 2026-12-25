@@ -215,7 +215,7 @@ describe("AppOverlays", () => {
           whatsNew={null}
           onCheckForUpdates={() => {}}
           onShowUpdateInSidebar={() => {}}
-          onOpenWhatsNew={() => {}}
+          onWhatsNewViewed={() => {}}
           getWhatsNewReturnFocus={() => null}
           readyThread={() => null}
           selectedThread={() => null}

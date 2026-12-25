@@ -114,7 +114,7 @@ export interface AppSettingsPageDeps {
   readonly onEntryPageShown: () => void;
   readonly onNavigateTab: (tab: SettingsView) => void;
   readonly onShowUpdateInSidebar: () => void;
-  readonly onOpenWhatsNew: () => void;
+  readonly onWhatsNewViewed: () => void;
   readonly onRegisterCloseGuard: RegisterCloseGuard;
   readonly onRequestDialogClose: () => void;
 }
@@ -352,7 +352,8 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
       <Page
         appUpdates={deps.appUpdates}
         onShowUpdateInSidebar={deps.onShowUpdateInSidebar}
-        onOpenWhatsNew={deps.onOpenWhatsNew}
+        onWhatsNewViewed={deps.onWhatsNewViewed}
+        onRegisterCloseGuard={deps.onRegisterCloseGuard}
       />
     ),
   ),

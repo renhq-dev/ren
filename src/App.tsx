@@ -1063,7 +1063,7 @@ export default function App() {
               whatsNew={__REN_WHATS_NEW__}
               onCheckForUpdates={() => updates.checkForUpdates(true)}
               onShowUpdateInSidebar={updates.showUpdateInSidebar}
-              onOpenWhatsNew={updates.openWhatsNew}
+              onWhatsNewViewed={updates.markWhatsNewViewed}
               getWhatsNewReturnFocus={updates.whatsNewReturnFocus}
               readyThread={readyThread}
               selectedThread={selectedThread}

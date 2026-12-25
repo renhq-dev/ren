@@ -11,6 +11,8 @@ import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import { CHANGELOG_URL, type CurrentReleaseNotes } from "../../lib/platform/changelog";
 import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";
 import type { ReleaseCheck } from "../../lib/platform/releaseCheck";
+import type { SettingsCloseGuard } from "../../lib/settings/settingsDirtyGuard";
+import { stubFrames } from "../../test/domStubs";
 import AboutView from "./AboutView";
 
 const CURRENT: BundleManifest = {
@@ -60,6 +62,7 @@ afterEach(() => {
   host.remove();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function mountAbout(
@@ -85,7 +88,8 @@ function mountAbout(
       checkNativeUpdate: opts.checkNativeUpdate,
     });
   const onShowUpdateInSidebar = vi.fn();
-  const onOpenWhatsNew = vi.fn();
+  const onWhatsNewViewed = vi.fn();
+  let closeGuard: SettingsCloseGuard | null = null;
   dispose?.();
   dispose = render(
     () => (
@@ -93,7 +97,10 @@ function mountAbout(
         appUpdates={store}
         whatsNew={opts.whatsNew}
         onShowUpdateInSidebar={onShowUpdateInSidebar}
-        onOpenWhatsNew={onOpenWhatsNew}
+        onWhatsNewViewed={onWhatsNewViewed}
+        onRegisterCloseGuard={(guard) => {
+          closeGuard = guard;
+        }}
       />
     ),
     host,
@@ -103,7 +110,14 @@ function mountAbout(
       (el) => el.textContent?.trim() === label,
     )!;
   const status = () => host.querySelector<HTMLElement>('[role="status"]');
-  return { store, onShowUpdateInSidebar, onOpenWhatsNew, button, status };
+  return {
+    store,
+    onShowUpdateInSidebar,
+    onWhatsNewViewed,
+    getCloseGuard: () => closeGuard,
+    button,
+    status,
+  };
 }
 
 describe("AboutView", () => {
@@ -312,32 +326,60 @@ describe("AboutView", () => {
     expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
   });
 
-  it("renders What's new row when notes exist, hides it when null, and links to Full changelog", () => {
+  it("drills into What's new inline, handles Escape/close guards with focus restore, and hides row when null", () => {
+    const frames = stubFrames();
     const notes: CurrentReleaseNotes = {
       version: "0.2.0",
       date: "2026-12-24",
-      intro: null,
-      groups: [{ heading: "Added", items: ["**Feature:** details"] }],
+      intro: "Overview for `ren`.",
+      groups: [{ heading: "Added", items: ["**Feature:** open [docs](https://renhq.dev/docs)."] }],
     };
-    const { onOpenWhatsNew } = mountAbout({ whatsNew: notes });
-    const whatsNewRow = [...host.querySelectorAll<HTMLButtonElement>("button")].find((el) =>
-      el.textContent?.includes("What's new"),
-    );
-    expect(whatsNewRow).toBeDefined();
+    const { onWhatsNewViewed, getCloseGuard } = mountAbout({ whatsNew: notes });
+    const whatsNewRow = host.querySelector<HTMLButtonElement>("[data-whats-new]");
+    expect(whatsNewRow).not.toBeNull();
     expect(whatsNewRow!.textContent).toContain("Dec 24, 2026");
     expect(whatsNewRow!.textContent).not.toContain("Release notes for v0.2.0");
     expect(whatsNewRow!.textContent).toContain("v0.2.0");
+    expect(getCloseGuard()?.("escape")).toBe(false);
+
     whatsNewRow!.click();
-    expect(onOpenWhatsNew).toHaveBeenCalledOnce();
+    expect(onWhatsNewViewed).toHaveBeenCalledOnce();
+    const region = host.querySelector<HTMLElement>('[role="region"][aria-label="Release notes"]');
+    expect(region).not.toBeNull();
+    expect(region!.dataset.selectable).toBe("true");
+    expect(region!.textContent).toContain("v0.2.0");
+    expect(region!.textContent).toContain("Dec 24, 2026");
+    expect(region!.textContent).toContain("Feature");
+    expect(region!.textContent).toContain("Open docs.");
+    expect(
+      [...host.querySelectorAll("button")].find((el) => el.textContent?.trim() === "Done"),
+    ).toBeUndefined();
+    const drillChangelogLink = region!.querySelector<HTMLAnchorElement>(
+      `a[href="${CHANGELOG_URL}#v0.2.0"]`,
+    );
+    expect(drillChangelogLink).not.toBeNull();
+    expect(drillChangelogLink!.textContent).toContain("Full changelog");
+
+    expect(getCloseGuard()?.("close")).toBe(false);
+    expect(getCloseGuard()?.("escape")).toBe(true);
+    expect(host.querySelector('[role="region"][aria-label="Release notes"]')).toBeNull();
+    frames.flush();
+    expect(document.activeElement).toBe(host.querySelector("[data-whats-new]"));
 
     mountAbout({ whatsNew: { ...notes, date: null } });
-    const undatedRow = [...host.querySelectorAll<HTMLButtonElement>("button")].find((el) =>
-      el.textContent?.includes("What's new"),
-    );
-    expect(undatedRow).toBeDefined();
+    const undatedRow = host.querySelector<HTMLButtonElement>("[data-whats-new]");
+    expect(undatedRow).not.toBeNull();
     expect(undatedRow!.textContent).toContain("Latest release notes");
     expect(undatedRow!.textContent).toContain("v0.2.0");
+    undatedRow!.click();
+    const undatedRegion = host.querySelector<HTMLElement>(
+      '[role="region"][aria-label="Release notes"]',
+    )!;
+    expect(undatedRegion.textContent).toContain("v0.2.0");
+    expect(undatedRegion.textContent).not.toContain("Dec 24, 2026");
 
+    mountAbout({ whatsNew: null });
+    expect(host.querySelector("[data-whats-new]")).toBeNull();
     const changelogLink = host.querySelector<HTMLAnchorElement>(
       'a[href="https://renhq.dev/changelog"]',
     );
@@ -345,14 +387,30 @@ describe("AboutView", () => {
     expect(changelogLink!.textContent).toContain("Full changelog");
     expect(changelogLink!.href).toBe(CHANGELOG_URL);
     expect(changelogLink!.target).toBe("_blank");
+  });
 
-    mountAbout({ whatsNew: null });
-    const missingRow = [...host.querySelectorAll<HTMLButtonElement>("button")].find((el) =>
-      el.textContent?.includes("What's new"),
-    );
-    expect(missingRow).toBeUndefined();
-    expect(
-      host.querySelector<HTMLAnchorElement>('a[href="https://renhq.dev/changelog"]'),
-    ).not.toBeNull();
+  it("does not hand off to the sidebar if an in-flight update check resolves while viewing What's new", async () => {
+    const pendingHost = Promise.withResolvers<BundleManifest>();
+    const notes: CurrentReleaseNotes = {
+      version: "0.2.0",
+      date: "2026-12-24",
+      intro: null,
+      groups: [{ heading: "Added", items: ["**Feature:** details"] }],
+    };
+    const { store, button, onShowUpdateInSidebar } = mountAbout({
+      whatsNew: notes,
+      host: () => pendingHost.promise,
+    });
+
+    button("Check for updates").click();
+    expect(store.manualChecking()).toBe(true);
+
+    host.querySelector<HTMLButtonElement>("[data-whats-new]")!.click();
+    expect(host.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull();
+
+    pendingHost.resolve(manifest("next-bundle"));
+    await vi.waitFor(() => expect(store.manualChecking()).toBe(false));
+    expect(store.notice()).toBe("update-ready");
+    expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
   });
 });

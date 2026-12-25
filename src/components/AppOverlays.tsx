@@ -77,7 +77,7 @@ interface AppOverlaysProps {
   whatsNew: CurrentReleaseNotes | null;
   onCheckForUpdates: () => void;
   onShowUpdateInSidebar: () => void;
-  onOpenWhatsNew: (returnFocusEl: HTMLElement | null) => void;
+  onWhatsNewViewed: () => void;
   getWhatsNewReturnFocus: () => HTMLElement | null;
   readyThread: Accessor<RenAgent | null>;
   selectedThread: Accessor<RenAgent | null>;
@@ -443,13 +443,7 @@ export function AppOverlays(props: AppOverlaysProps) {
         onRegisterCloseGuard={props.settings.registerCloseGuard}
         appUpdates={props.appUpdates}
         onShowUpdateInSidebar={props.onShowUpdateInSidebar}
-        onOpenWhatsNew={() => {
-          const opener = props.settings.returnFocus();
-          batch(() => {
-            props.settings.close();
-            props.onOpenWhatsNew(opener);
-          });
-        }}
+        onWhatsNewViewed={props.onWhatsNewViewed}
         onClick={props.onDialogClick}
         schedulesForHost={props.settings.schedulesForHost}
         profiles={props.settings.profiles}

@@ -117,7 +117,7 @@ interface SettingsDialogProps extends AdminSettingsProps {
   primaryConnected: boolean;
   appUpdates: AppUpdatesStore;
   onShowUpdateInSidebar: () => void;
-  onOpenWhatsNew?: () => void;
+  onWhatsNewViewed?: () => void;
   onClick?: (e: MouseEvent) => void;
 }
 
@@ -323,7 +323,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 
   const dialogOpen = createMemo(() => props.open);
   const onShowUpdateInSidebar = createMemo(() => props.onShowUpdateInSidebar);
-  const onOpenWhatsNew = createMemo(() => props.onOpenWhatsNew);
+  const onWhatsNewViewed = createMemo(() => props.onWhatsNewViewed);
   const isDialogInteractive = () => {
     const panelEl = panel();
     return Boolean(
@@ -337,9 +337,9 @@ export function SettingsDialog(props: SettingsDialogProps) {
     if (!isDialogInteractive()) return;
     onShowUpdateInSidebar()();
   };
-  const openWhatsNew = () => {
+  const markWhatsNewViewed = () => {
     if (!isDialogInteractive()) return;
-    onOpenWhatsNew()?.();
+    onWhatsNewViewed()?.();
   };
 
   const navRow = (tab: SettingsView) =>
@@ -530,7 +530,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                           onEntryPageShown={props.onEntryPageShown}
                           onNavigateTab={requestTab}
                           onShowUpdateInSidebar={showUpdateInSidebar}
-                          onOpenWhatsNew={openWhatsNew}
+                          onWhatsNewViewed={markWhatsNewViewed}
                           onRegisterCloseGuard={props.onRegisterCloseGuard}
                           onRequestDialogClose={props.onRequestDialogClose}
                         />

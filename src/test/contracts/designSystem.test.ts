@@ -197,7 +197,6 @@ const REQUIRED_HOST_ID_DIALOGS = new Set([
 const NON_HOST_CONTENT_DIALOG_ALLOWLIST = new Set([
   "src/components/thread/ArchiveWarningDialog.tsx",
   "src/components/timeline/RewindDialog.tsx",
-  "src/components/whatsNew/WhatsNewDialog.tsx",
 ]);
 
 const STATIC_TOOLTIP_TAGS = new Set(["span", "div", "label", "p"]);
