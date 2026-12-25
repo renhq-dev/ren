@@ -1,0 +1,311 @@
+import { createEffect, createMemo, createSignal, createUniqueId, Show } from "solid-js";
+import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
+import type { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
+import { Keyed } from "../../lib/keyed";
+import { createDelayedPending } from "../../lib/pending";
+import {
+  formatUsageUnresolvedCountLabel,
+  formatUsageUnresolvedSubtitle,
+} from "../../lib/usage/usageFormat";
+import { isUsageKeyHidden } from "../../lib/usage/usagePrefs";
+import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
+import {
+  resolveUnresolvedUsageIdentity,
+  type UnresolvedUsageIdentity,
+} from "../../lib/usage/usageView";
+import { AccountTag } from "../ui/AccountTag";
+import { Button } from "../ui/Button";
+import { DisclosureChevron } from "../ui/DisclosureChevron";
+import { SectionHeader } from "../ui/SectionHeader";
+import { StatusDot } from "../ui/StatusDot";
+import { UsageHideToggle } from "./UsageMenuControls";
+import { UsageSourceIcon } from "./UsageSourceIcon";
+import styles from "./UsageMenu.module.css";
+
+function UnresolvedDetailBlock(props: {
+  entry: UsageReportEntry;
+  identity: UnresolvedUsageIdentity;
+  showHeader?: boolean;
+  refreshingAll: boolean;
+  refreshingIds: ReadonlySet<string>;
+  onRefreshReport: (reportId: string) => void | Promise<void>;
+  onOpenHarness?: (harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void;
+}) {
+  const entryId = createMemo(() => props.entry.id);
+  const harnessId = createMemo(() => props.identity.harnessId);
+  const hostId = createMemo(() => props.entry.hostId ?? null);
+  const onOpenHarness = createMemo(() => props.onOpenHarness);
+  const onRefreshReport = createMemo(() => props.onRefreshReport);
+  const isEntryRefreshing = createMemo(
+    () => props.refreshingAll || props.refreshingIds.has(entryId()),
+  );
+  const retrySlow = createDelayedPending(() => props.refreshingIds.has(entryId()));
+  const unresolved = createMemo(() => props.entry.unresolved);
+
+  return (
+    <Show when={unresolved()}>
+      {(info) => (
+        <div class={styles.unresolvedDetailBlock}>
+          <Show when={props.showHeader}>
+            <div class={styles.unresolvedItemHeader}>
+              <UsageSourceIcon
+                brand={props.identity.brand}
+                label={props.identity.accessibleLabel}
+                icon={props.entry.icon}
+                size={14}
+                class={styles.unresolvedIcon}
+              />
+              <span class={styles.unresolvedName}>{props.identity.harnessLabel}</span>
+              <AccountTag class={styles.identityTag} label={props.identity.accountBadge} />
+              <AccountTag
+                class={`${styles.identityTag} ${styles.hostTag}`}
+                label={props.identity.hostLabel}
+              />
+            </div>
+          </Show>
+          <div class={styles.unresolvedTitle}>{info().title}</div>
+          <p class={styles.unresolvedDetail}>{info().detail}</p>
+          <div class={styles.unresolvedActions}>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={(e) => onOpenHarness()?.(harnessId(), e.currentTarget, hostId())}
+            >
+              Open harness
+              <ArrowUpRight size={13} strokeWidth={1.85} aria-hidden="true" />
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={isEntryRefreshing()}
+              pending={retrySlow()}
+              onClick={() => void onRefreshReport()(entryId())}
+            >
+              Retry
+            </Button>
+          </div>
+        </div>
+      )}
+    </Show>
+  );
+}
+
+export function UsageUnresolvedFooter(props: {
+  items: readonly UsageReportEntry[];
+  open: boolean;
+  parentHarnessByAccountId: ReturnType<typeof buildParentHarnessByAccountId>;
+  refreshingAll: boolean;
+  refreshingIds: ReadonlySet<string>;
+  onRefreshReport: (reportId: string) => void | Promise<void>;
+  onOpenHarness?: (harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void;
+}) {
+  const [expanded, setExpanded] = createSignal(false);
+  const unresolvedId = createUniqueId();
+  const single = createMemo(() => (props.items.length === 1 ? props.items[0] : null));
+
+  createEffect(() => {
+    if (!props.open || props.items.length === 0) {
+      setExpanded(false);
+    }
+  });
+
+  return (
+    <Show
+      when={single()}
+      fallback={
+        <div class={styles.unresolvedBox} data-unresolved-footer="multi">
+          <button
+            type="button"
+            class={styles.unresolvedToggle}
+            aria-expanded={expanded()}
+            aria-controls={expanded() ? unresolvedId : undefined}
+            onClick={() => setExpanded((cur) => !cur)}
+          >
+            <span class={styles.unresolvedLead}>
+              <StatusDot tone="warn" />
+              <span class={styles.unresolvedName}>
+                {formatUsageUnresolvedCountLabel(props.items.length)}
+              </span>
+            </span>
+            <span class={styles.unresolvedMeta}>
+              <DisclosureChevron open={expanded()} down />
+            </span>
+          </button>
+          <Show when={expanded()}>
+            <div id={unresolvedId} class={styles.unresolvedMultiList}>
+              <Keyed each={props.items} by={(entry) => entry.id}>
+                {(entry) => {
+                  const identity = createMemo(() =>
+                    resolveUnresolvedUsageIdentity(entry(), props.parentHarnessByAccountId),
+                  );
+                  return (
+                    <div class={styles.unresolvedMultiItem} data-host-id={entry().hostId ?? ""}>
+                      <UnresolvedDetailBlock
+                        entry={entry()}
+                        identity={identity()}
+                        showHeader
+                        refreshingAll={props.refreshingAll}
+                        refreshingIds={props.refreshingIds}
+                        onRefreshReport={props.onRefreshReport}
+                        onOpenHarness={props.onOpenHarness}
+                      />
+                    </div>
+                  );
+                }}
+              </Keyed>
+            </div>
+          </Show>
+        </div>
+      }
+    >
+      {(entry) => {
+        const identity = createMemo(() =>
+          resolveUnresolvedUsageIdentity(entry(), props.parentHarnessByAccountId),
+        );
+        return (
+          <div
+            class={styles.unresolvedBox}
+            data-unresolved-footer="single"
+            data-host-id={entry().hostId ?? ""}
+          >
+            <button
+              type="button"
+              class={styles.unresolvedToggle}
+              aria-expanded={expanded()}
+              aria-controls={expanded() ? unresolvedId : undefined}
+              onClick={() => setExpanded((cur) => !cur)}
+            >
+              <span class={styles.unresolvedLead}>
+                <UsageSourceIcon
+                  brand={identity().brand}
+                  label={identity().accessibleLabel}
+                  icon={entry().icon}
+                  size={15}
+                  class={styles.unresolvedIcon}
+                />
+                <span class={styles.unresolvedName}>{identity().harnessLabel}</span>
+                <AccountTag class={styles.identityTag} label={identity().accountBadge} />
+                <AccountTag
+                  class={`${styles.identityTag} ${styles.hostTag}`}
+                  label={identity().hostLabel}
+                />
+              </span>
+              <span class={styles.unresolvedMeta}>
+                <StatusDot tone="warn" />
+                <span class={styles.unresolvedStatus}>No usage</span>
+                <DisclosureChevron open={expanded()} down />
+              </span>
+            </button>
+            <Show when={expanded()}>
+              <div id={unresolvedId} class={styles.unresolvedBody}>
+                <UnresolvedDetailBlock
+                  entry={entry()}
+                  identity={identity()}
+                  refreshingAll={props.refreshingAll}
+                  refreshingIds={props.refreshingIds}
+                  onRefreshReport={props.onRefreshReport}
+                  onOpenHarness={props.onOpenHarness}
+                />
+              </div>
+            </Show>
+          </div>
+        );
+      }}
+    </Show>
+  );
+}
+
+export function UsageNotReportingSection(props: {
+  items: readonly UsageReportEntry[];
+  hiddenKeys: ReadonlySet<string>;
+  parentHarnessByAccountId: ReturnType<typeof buildParentHarnessByAccountId>;
+  onToggleHidden: (key: string) => void;
+  onOpenHarness?: (harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void;
+}) {
+  const onToggleHidden = createMemo(() => props.onToggleHidden);
+  const onOpenHarness = createMemo(() => props.onOpenHarness);
+
+  return (
+    <div class={styles.notReportingSection} data-not-reporting="true">
+      <SectionHeader class={styles.notReportingHeader}>Not reporting</SectionHeader>
+      <div class={styles.notReportingList}>
+        <Keyed each={props.items} by={(entry) => entry.id}>
+          {(entry) => {
+            const identity = createMemo(() =>
+              resolveUnresolvedUsageIdentity(entry(), props.parentHarnessByAccountId),
+            );
+            const hideable = createMemo(() => entry().unresolved?.tier === "attention");
+            const rowHidden = createMemo(
+              () => hideable() && isUsageKeyHidden(props.hiddenKeys, entry().id),
+            );
+            const rowMutedTone = createMemo(() => (rowHidden() ? ("muted" as const) : undefined));
+            const subtitle = createMemo(() => {
+              const info = entry().unresolved;
+              return info ? formatUsageUnresolvedSubtitle(info) : "";
+            });
+            const entryId = createMemo(() => entry().id);
+            const harnessId = createMemo(() => identity().harnessId);
+            const hostId = createMemo(() => entry().hostId ?? null);
+
+            return (
+              <div
+                class={`${styles.notReportingRow} ${rowHidden() ? styles.notReportingRowHidden : ""}`}
+                data-host-id={entry().hostId ?? ""}
+              >
+                <div class={styles.notReportingInfo}>
+                  <div class={styles.notReportingHead}>
+                    <UsageSourceIcon
+                      brand={identity().brand}
+                      label={identity().accessibleLabel}
+                      icon={entry().icon}
+                      size={15}
+                      class={styles.unresolvedIcon}
+                    />
+                    <span class={styles.unresolvedName}>{identity().harnessLabel}</span>
+                    <AccountTag
+                      class={styles.identityTag}
+                      label={identity().accountBadge}
+                      tone={rowMutedTone()}
+                    />
+                    <AccountTag
+                      class={`${styles.identityTag} ${styles.hostTag}`}
+                      label={identity().hostLabel}
+                      tone={rowMutedTone()}
+                    />
+                  </div>
+                  <span
+                    class={styles.notReportingReason}
+                    data-tooltip={subtitle()}
+                    data-tooltip-overflow="true"
+                  >
+                    {subtitle()}
+                  </span>
+                </div>
+                <span class={styles.rowActions}>
+                  <Show when={hideable()}>
+                    <UsageHideToggle
+                      hidden={rowHidden()}
+                      label={identity().accessibleLabel}
+                      onToggle={() => onToggleHidden()(entryId())}
+                    />
+                  </Show>
+                  <Button
+                    icon
+                    size="xs"
+                    variant="ghost"
+                    class={styles.notReportingJump}
+                    aria-label={`Open ${identity().accessibleLabel} harness`}
+                    data-tooltip="Open harness"
+                    onClick={(e) => onOpenHarness()?.(harnessId(), e.currentTarget, hostId())}
+                  >
+                    <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
+                  </Button>
+                </span>
+              </div>
+            );
+          }}
+        </Keyed>
+      </div>
+    </div>
+  );
+}

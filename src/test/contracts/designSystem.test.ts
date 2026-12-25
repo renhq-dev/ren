@@ -210,7 +210,7 @@ const STATIC_TOOLTIP_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/settings/PrimaryHostCard.tsx": 2,
   "src/components/settings/SettingsNav.tsx": 1,
   "src/components/settings/schedules/ScheduleDetail.tsx": 1,
-  "src/components/sidebar/UsageMenuView.tsx": 2,
+  "src/components/sidebar/UsageReportCard.tsx": 2,
   "src/components/timeline/OutOfQuotaCard.tsx": 1,
   "src/components/timeline/TurnFooter.tsx": 1,
 };
@@ -1818,7 +1818,8 @@ describe("design system TSX contracts", () => {
     expect(contextLib).toContain('e.key === "F10" && e.shiftKey');
 
     const auditedOnContextMenuFiles = new Set([
-      "src/components/sidebar/ThreadList.tsx",
+      "src/components/sidebar/ThreadListFolder.tsx",
+      "src/components/sidebar/ThreadListRow.tsx",
       "src/components/terminals/TerminalView.tsx",
     ]);
     const onContextMenuFiles: string[] = [];
