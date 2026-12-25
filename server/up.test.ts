@@ -357,14 +357,19 @@ describe("ren up", { timeout: 15_000 }, () => {
         {},
         () => ({ REN_DAEMON_PORT: port }),
       );
-      if (starts) {
-        expect(code).toBe(0);
-        expect(calls.at(-1)).toBe("server ws://127.0.0.1:6768 --port 5199 --host 127.0.0.1 true");
-      } else {
-        expect(code).toBe(1);
-        expect(calls).toEqual([]);
-        expect(stderr).toContain(`not port ${port}`);
-      }
+      expect({
+        code,
+        started: calls.at(-1) ?? null,
+        wrongPort: stderr.includes(`not port ${port}`),
+      }).toEqual(
+        starts
+          ? {
+              code: 0,
+              started: "server ws://127.0.0.1:6768 --port 5199 --host 127.0.0.1 true",
+              wrongPort: false,
+            }
+          : { code: 1, started: null, wrongPort: true },
+      );
     },
   );
 
@@ -558,7 +563,7 @@ describe("ren up", { timeout: 15_000 }, () => {
       "server ws://127.0.0.1:6768 --port 5199 --host 127.0.0.1 true",
     );
     expect(packaged.stdout).toContain("up: published renhq 0.0.1 into");
-    await expect(fsp.readFile(path.join(root, "stub/pnpm.log"), "utf8")).rejects.toThrow();
+    await expect(fsp.readFile(path.join(root, "stub/pnpm.log"), "utf8")).rejects.toThrow(/ENOENT/);
     const app = path.join(root, "home/.local/state/ren/app");
     expect(await fsp.readFile(path.join(app, "index.html"), "utf8")).toBe("<html>packaged");
     expect(await fsp.readFile(path.join(app, "assets/index-new.js"), "utf8")).toBe("new");
@@ -663,7 +668,7 @@ describe("syncApp", () => {
     await fsp.mkdir(blocked, { recursive: true });
     await fsp.chmod(blocked, 0o000);
     try {
-      await expect(syncApp(v2, app, state)).rejects.toThrow();
+      await expect(syncApp(v2, app, state)).rejects.toThrow(/EACCES|EPERM/);
       expect(JSON.parse(await fsp.readFile(path.join(app, "manifest.json"), "utf8")).bundleId).toBe(
         "one",
       );

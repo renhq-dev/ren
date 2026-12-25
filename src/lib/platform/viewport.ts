@@ -79,7 +79,7 @@ export function isEditableElement(el: Element | null): boolean {
     if (input.readOnly || input.disabled) return false;
     return !NON_TEXT_INPUT_TYPES.has((input.type || "text").toLowerCase());
   }
-  return Boolean((el as HTMLElement).isContentEditable);
+  return Boolean((el as Partial<HTMLElement>).isContentEditable);
 }
 
 export function computeVisualViewportState(input: VisualViewportInput): VisualViewportState {
@@ -233,7 +233,7 @@ function resolveThemeColor(isPhone: boolean): string {
 type ThemeColorQuery = Pick<MediaQueryList, "matches" | "addEventListener" | "removeEventListener">;
 
 export function bindThemeColor(
-  doc: Pick<Document, "querySelector">,
+  doc: { querySelector: (selector: string) => Element | null },
   win: { matchMedia?: (query: string) => ThemeColorQuery },
 ): () => void {
   const meta = doc.querySelector('meta[name="theme-color"]');

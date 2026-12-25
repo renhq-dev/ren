@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { createEnterPhase } from "../../lib/interaction/dialog";
+import { isImeComposing } from "../../lib/interaction/ime";
 import { isVisibleWithin, type ClipBox } from "../../lib/interaction/linkPreview";
 import { createPresence } from "../../lib/motion/presence";
 import {
@@ -439,7 +440,7 @@ export function TooltipHost() {
       (e) => {
         if (isModifierKey(e.key)) return;
         navigating = NAVIGATION_KEY.test(e.key);
-        const composing = e.isComposing || e.keyCode === 229;
+        const composing = isImeComposing(e);
         if (intent.dismiss() && e.key === "Escape" && !composing) claimTooltipEscape(e);
       },
       { capture: true, signal: listeners.signal },

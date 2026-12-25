@@ -25,7 +25,7 @@ const DOCS = ["LICENSE", "NOTICE", "README.md"];
 const VENDORED = ["cli", "server", "client", "protocol", "plugin"];
 export const BUNDLED_THIRD_PARTY = ["@anthropic-ai/claude-agent-sdk"];
 export const ESBUILT_THIRD_PARTY = { "@opencode/client": [".", "./service"] };
-const STRIPPED_FIELDS = [
+const STRIPPED_FIELDS = new Set([
   "dependencies",
   "devDependencies",
   "peerDependencies",
@@ -35,7 +35,7 @@ const STRIPPED_FIELDS = [
   "scripts",
   "publishConfig",
   "private",
-];
+]);
 
 const sorted = (record) =>
   Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
@@ -77,7 +77,7 @@ export function planDependencies(manifests, vendored = [], extensions = {}) {
 
 export function vendoredManifest(manifest, nested = [], extraFiles = []) {
   const kept = Object.fromEntries(
-    Object.entries(manifest).filter(([key]) => !STRIPPED_FIELDS.includes(key)),
+    Object.entries(manifest).filter(([key]) => !STRIPPED_FIELDS.has(key)),
   );
   if (extraFiles.length > 0) kept.files = [...(manifest.files ?? []), ...extraFiles];
   const dependencies = Object.fromEntries(nested.map(({ name, version }) => [name, version]));

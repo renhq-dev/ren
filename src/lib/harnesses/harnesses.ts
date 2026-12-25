@@ -18,7 +18,11 @@ const HARNESS_ORDER = ["antigravity", "claude", "codex"];
 function readEntries(list: unknown): HarnessCatalogEntry[] {
   if (!Array.isArray(list)) return [];
   return list.filter(
-    (c) => typeof c?.provider === "string" && Array.isArray(c.models) && Array.isArray(c.modes),
+    (c): c is HarnessCatalogEntry =>
+      isRecord(c) &&
+      typeof c.provider === "string" &&
+      Array.isArray(c.models) &&
+      Array.isArray(c.modes),
   );
 }
 

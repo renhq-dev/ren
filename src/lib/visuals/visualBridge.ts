@@ -21,7 +21,7 @@ export function injectVisualBridge(rawHtml: string, token: string): string {
 export function stripVisualBridge(html: string, token: string): string | null {
   const needle = `var T="${token}"`;
   const at = html.indexOf(needle);
-  if (at < 0 || html.indexOf(needle, at + needle.length) >= 0) return null;
+  if (at < 0 || html.includes(needle, at + needle.length)) return null;
   const open = html.lastIndexOf(BRIDGE_OPEN, at);
   const close = html.indexOf("</script>", at);
   if (open < 0 || close < 0 || html.slice(open + BRIDGE_OPEN.length, at).includes("<")) return null;

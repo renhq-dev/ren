@@ -247,11 +247,9 @@ describe("sandbox daemon integration", () => {
         await client.close();
       }
     } finally {
-      if (sandbox) {
-        const { rootDir } = sandbox.manifest;
-        await sandbox.close();
-        expect(fs.existsSync(rootDir)).toBe(false);
-      }
+      const rootDir = sandbox?.manifest.rootDir;
+      if (sandbox) await sandbox.close();
+      expect(Boolean(rootDir && fs.existsSync(rootDir))).toBe(false);
     }
   }, 40_000);
 

@@ -81,8 +81,9 @@ function completeInline(line: string): string {
   const open: string[] = [];
   let openedAt = -1;
   let i = 0;
-  const finish = (text: string, code = ""): string => {
-    if (code) return text + code + open.reverse().join("");
+  const finish = (initial: string, code = ""): string => {
+    if (code) return initial + code + open.reverse().join("");
+    let text = initial;
     while (text.length === openedAt && open.length > 0) {
       text = text.slice(0, -open.pop()!.length);
       if (open.length > 0 && text.endsWith(open[open.length - 1])) openedAt = text.length;

@@ -98,7 +98,7 @@ export function usePaseo() {
       .filter(Boolean)
       .map((row) => row.split("\t"));
   const decisions = () => Object.fromEntries(log().map(([sha, decision]) => [sha, decision]));
-  const state = () => JSON.parse(read("paseo.json"));
+  const state = () => JSON.parse(read("paseo.json")) as Record<string, unknown>;
   const release = (tag: string) => git(paseo, "tag", tag);
   const waiting = (output: string) => output.split("Decided:")[0];
 

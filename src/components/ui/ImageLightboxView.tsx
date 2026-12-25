@@ -46,7 +46,7 @@ const failureTitle = (failure: ImageFileFailure, file: ImageFileTarget | undefin
     : FAILURE_COPY[failure.reason].title;
 
 export default function ImageLightboxView(props: ImageLightboxProps) {
-  let resetSave: (() => void) | undefined;
+  const resetSave: { current?: () => void } = {};
 
   const ctrl = createLightboxController({
     image: () => props.image,
@@ -54,7 +54,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
     index: () => props.index,
     onIndexChange: (index) => props.onIndexChange?.(index),
     onClose: () => props.onClose(),
-    onSlideReset: () => resetSave?.(),
+    onSlideReset: () => resetSave.current?.(),
   });
 
   const activeFile = () => ctrl.activeItem()?.file ?? null;
@@ -96,7 +96,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
     "image",
     () => (activeFile() ? ctrl.activeItem()?.alt : undefined),
   );
-  resetSave = () => {
+  resetSave.current = () => {
     save.reset();
     setOpenError(null);
   };

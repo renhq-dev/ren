@@ -195,10 +195,12 @@ export function describeTailscale(input: {
   );
   const publicly = serving.find(isPublic);
   const exposure = publicly ? "public" : serving.length > 0 ? "tailnet" : "none";
-  const roots = ["127.0.0.1", "localhost"].flatMap((host) => [
-    `http://${host}:${port}`,
-    `http://${host}:${port}/`,
-  ]);
+  const roots = new Set(
+    ["127.0.0.1", "localhost"].flatMap((host) => [
+      `http://${host}:${port}`,
+      `http://${host}:${port}/`,
+    ]),
+  );
   const mine = serving.filter(
     (endpoint) =>
       endpoint.kind === "node" &&
@@ -207,7 +209,7 @@ export function describeTailscale(input: {
       onHostPort(endpoint.port).length === 1 &&
       endpoint.routes.length === 1 &&
       endpoint.routes.every(
-        ({ mount, target, plain }) => mount === "/" && plain && roots.includes(target),
+        ({ mount, target, plain }) => mount === "/" && plain && roots.has(target),
       ),
   );
   const active = mine.find(isPublic) ?? mine.find((endpoint) => endpoint.port === port) ?? mine[0];

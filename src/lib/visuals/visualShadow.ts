@@ -82,7 +82,7 @@ const DROP = new Set([
   "discard",
 ]);
 
-const HTML_GLOBAL = [
+const HTML_GLOBAL = new Set([
   "id",
   "class",
   "title",
@@ -96,7 +96,7 @@ const HTML_GLOBAL = [
   "height",
   "align",
   "valign",
-];
+]);
 
 const HTML_ELEMENTS: Record<string, string[]> = {
   a: ["href", "hreflang", "rel"],
@@ -647,7 +647,7 @@ function copyAttributes(source: Element, out: Element, ns: string): boolean {
       value = attr.value;
     } else if (ns === HTML_NS) {
       if (
-        !HTML_GLOBAL.includes(lower) &&
+        !HTML_GLOBAL.has(lower) &&
         !(Object.hasOwn(HTML_ELEMENTS, element) && HTML_ELEMENTS[element].includes(lower))
       )
         continue;
@@ -812,8 +812,9 @@ export function shadowSelectionActive(host: Element | undefined): boolean {
     Boolean(sel && (sel.type === "Range" || !sel.isCollapsed));
   if (ranged(win?.getSelection?.())) return true;
   const root = host?.shadowRoot;
-  const getShadowSelection = root ? Reflect.get(root, "getSelection") : undefined;
-  return ranged(
-    typeof getShadowSelection === "function" ? getShadowSelection.call(root) : undefined,
-  );
+  const getShadowSelection =
+    root && "getSelection" in root && typeof root.getSelection === "function"
+      ? (root.getSelection as (this: ShadowRoot) => Selection | null)
+      : undefined;
+  return ranged(root && getShadowSelection ? getShadowSelection.call(root) : undefined);
 }

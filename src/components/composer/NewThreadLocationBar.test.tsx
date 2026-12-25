@@ -216,10 +216,10 @@ describe("NewThreadLocationBar", () => {
       expect(pills[0].dataset.pill).toBe("target");
       expect(pills[0].textContent).toBe(text);
       expect(pills[0].dataset.tooltip).toBe(projectId);
-      if (projectId === "ren") {
-        expect(pills[0].dataset.tooltip).not.toContain(" / ");
-        expect(pills[0].dataset.tooltipDetail).toContain(text.split("/")[1]);
-      }
+      expect(pills[0].dataset.tooltip).not.toContain(" / ");
+      expect(projectId === "ren" ? pills[0].dataset.tooltipDetail : "n/a").toContain(
+        projectId === "ren" ? text.split("/")[1] : "n/a",
+      );
     },
   );
 
@@ -338,7 +338,7 @@ describe("NewThreadLocationBar", () => {
       const { onSelectLocation } = mount(null, { list, isMobile });
       expect(document.querySelector('[data-pill="target"]')!.textContent).toBe("Choose project");
       openTarget();
-      if (isMobile) expect(sheetView()).toBe("list");
+      expect(isMobile ? sheetView() : "desktop").toBe(isMobile ? "list" : "desktop");
       row("ren").click();
       row("New worktree").click();
       expect(onSelectLocation).toHaveBeenCalledExactlyOnceWith(

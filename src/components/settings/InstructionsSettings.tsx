@@ -224,13 +224,16 @@ function InstructionsEditor(props: EditorProps) {
       if (busy()) return;
       setRemoving(true);
       setProblem(null);
-      props
-        .onRemove()
-        .then(() => props.onBack())
-        .catch((err: unknown) =>
-          setProblem(`Couldn't remove these instructions. ${errorText(err)}`),
-        )
-        .finally(() => setRemoving(false));
+      void (async () => {
+        try {
+          await props.onRemove();
+          props.onBack();
+        } catch (err: unknown) {
+          setProblem(`Couldn't remove these instructions. ${errorText(err)}`);
+        } finally {
+          setRemoving(false);
+        }
+      })();
     },
   });
 

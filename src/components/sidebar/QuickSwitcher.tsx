@@ -21,7 +21,7 @@ import Keyboard from "lucide-solid/icons/keyboard";
 import PanelLeft from "lucide-solid/icons/panel-left";
 import PanelRight from "lucide-solid/icons/panel-right";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
-import Search from "lucide-solid/icons/search";
+import type Search from "lucide-solid/icons/search";
 import Settings from "lucide-solid/icons/settings";
 import SquarePen from "lucide-solid/icons/square-pen";
 import Terminal from "lucide-solid/icons/terminal";
@@ -33,6 +33,7 @@ import type {
   RecentSession,
 } from "../../lib/threads/archiveHistory";
 import { isCoarsePointer } from "../../lib/composer/composerKeys";
+import { isImeComposing } from "../../lib/interaction/ime";
 import { createDeferredClose } from "../../lib/interaction/dialog";
 import { activateOnEnter } from "../../lib/interaction/heldEnter";
 import { allEnabled, moveListIndex } from "../../lib/interaction/listNav";
@@ -316,7 +317,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.isComposing || e.keyCode === 229) return;
+    if (isImeComposing(e)) return;
     if (e.key === "Tab") {
       e.preventDefault();
       const stops = tabStops();

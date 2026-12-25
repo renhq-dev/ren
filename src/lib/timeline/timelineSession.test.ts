@@ -1060,16 +1060,18 @@ describe("timeline recovery", () => {
       t.subs[0].ready.resolve();
       await settle();
       t.subs[0].emit({ type: "turn_completed" });
+      let midLoadError: string | null = null;
       if (order === "stale failure first") {
         t.requests[0].fail(new Error("Timed out"));
         await settle();
-        expect(t.session.loadError()).toBeNull();
+        midLoadError = t.session.loadError();
         t.requests[1].respond(page([user(1), reply(2, "fresh")]));
       } else {
         t.requests[1].respond(page([user(1), reply(2, "fresh")]));
         await settle();
         t.requests[0].fail(new Error("Timed out"));
       }
+      expect(midLoadError).toBeNull();
       await settle();
       t.flushFrames();
       expect([t.texts(), t.session.loadError(), isBehind(t)]).toEqual([
@@ -1949,7 +1951,7 @@ describe("stale cached thread switch", () => {
     const a = nextThread();
     const b = nextThread();
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
-    let t!: ReturnType<typeof mount>;
+    const t = mount(b, { connState });
     createRoot((dispose) => {
       disposers.push(dispose);
       createCachedTimelineWarmer({
@@ -1961,7 +1963,6 @@ describe("stale cached thread switch", () => {
         connState,
       });
     });
-    t = mount(b, { connState });
     await loadInitial(t, [user(1, "from b")]);
     t.setThreadId(a);
     await loadInitial(t, [user(1, "from a"), reply(2, "partial")]);

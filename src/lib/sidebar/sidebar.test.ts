@@ -321,9 +321,9 @@ describe("sidebar state, grouping, and sorting", () => {
       const firstVisible = v.pinned ? "pinned" : v.folders ? "folders" : v.inbox ? "inbox" : null;
       expect(v.sortOn).toBe(firstVisible);
       expect(v.newFolderOn).toBe(v.folders ? "folders" : firstVisible);
-      if (v.sortOn) expect(v[v.sortOn]).toBe(true);
-      if (v.newFolderOn) expect(v[v.newFolderOn]).toBe(true);
-      if (v.empty) expect([firstVisible, input.hasDraftRow]).toEqual([null, false]);
+      expect(v.sortOn === null || v[v.sortOn]).toBe(true);
+      expect(v.newFolderOn === null || v[v.newFolderOn]).toBe(true);
+      expect(!v.empty || (firstVisible === null && !input.hasDraftRow)).toBe(true);
     }
   });
 

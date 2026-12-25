@@ -10,8 +10,24 @@ import { CopyButton } from "../ui/CopyButton";
 import styles from "./TurnFooter.module.css";
 
 const [nowTick, setNowTick] = createSignal(Date.now());
-if (typeof window !== "undefined") {
-  window.setInterval(() => setNowTick(Date.now()), 30_000);
+let nowTickSubscribers = 0;
+let nowTickTimer: number | undefined;
+
+function subscribeNowTick() {
+  if (nowTickSubscribers === 0) {
+    setNowTick(Date.now());
+    if (typeof window !== "undefined") {
+      nowTickTimer = window.setInterval(() => setNowTick(Date.now()), 30_000);
+    }
+  }
+  nowTickSubscribers++;
+  onCleanup(() => {
+    nowTickSubscribers--;
+    if (nowTickSubscribers === 0 && nowTickTimer !== undefined) {
+      window.clearInterval(nowTickTimer);
+      nowTickTimer = undefined;
+    }
+  });
 }
 
 interface TurnFooterProps {
@@ -79,6 +95,7 @@ export function TurnFooterReserve() {
 }
 
 export function TurnFooter(props: TurnFooterProps) {
+  subscribeNowTick();
   const fork = untrack(() => props.fork) ?? createForkRun();
   const meta = createMemo(() => {
     const rel = formatRelativeTime(props.timestamp, nowTick());

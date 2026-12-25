@@ -182,7 +182,7 @@ export function reconcileOptionValues(
 ): OptionValues | null {
   const kept = options
     .filter((option) => acceptsValue(option, values?.[option.key]))
-    .map(({ key }) => [key, values?.[key]]);
+    .map(({ key }): [string, unknown] => [key, values?.[key]]);
   return kept.length > 0 ? Object.fromEntries(kept) : null;
 }
 

@@ -3,10 +3,14 @@ import { hasNativeClipboard, readNativeClipboard, writeNativeClipboard } from ".
 export async function copyText(text: string): Promise<boolean> {
   if (hasNativeClipboard() && (await writeNativeClipboard(text))) return true;
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    let wrote = false;
     try {
       await navigator.clipboard.writeText(text);
-      return true;
-    } catch {}
+      wrote = true;
+    } catch {
+      wrote = false;
+    }
+    if (wrote) return true;
   }
 
   const prev = document.activeElement as HTMLElement | null;
@@ -38,7 +42,9 @@ export async function copyPendingText(text: Promise<string>): Promise<boolean> {
       blob.catch(() => {});
       await clipboard.write([new ClipboardItem({ "text/plain": blob })]);
       return true;
-    } catch {}
+    } catch {
+      return copyText(await text);
+    }
   }
   return copyText(await text);
 }

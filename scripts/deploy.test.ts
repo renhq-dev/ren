@@ -119,7 +119,7 @@ exit 0
 `,
       { mode: 0o755 },
     );
-    await expect(deploy({ "v1.js": "v1" }, "v1")).rejects.toThrow();
+    await expect(deploy({ "v1.js": "v1" }, "v1")).rejects.toThrow(/Command failed/);
     expect(await exists("v1.js")).toBe(false);
   });
 
@@ -154,10 +154,8 @@ exit 0
     const waitPid = async (file: string) => {
       const deadline = Date.now() + 5000;
       while (Date.now() < deadline) {
-        try {
-          const raw = (await fsp.readFile(file, "utf8")).trim();
-          if (raw) return Number(raw);
-        } catch {}
+        const raw = (await fsp.readFile(file, "utf8").catch(() => "")).trim();
+        if (raw) return Number(raw);
         await new Promise((r) => setTimeout(r, 50));
       }
       return 0;

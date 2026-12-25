@@ -104,7 +104,7 @@ describe("copyText in a native shell", () => {
   });
 
   it("falls back to the browser when the native write fails", async () => {
-    nativeShell(async () => Promise.reject("Clipboard unavailable"));
+    nativeShell(async () => Promise.reject(new Error("Clipboard unavailable")));
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     expect(await copyText("hi")).toBe(true);
@@ -123,7 +123,10 @@ describe("copyText in a native shell", () => {
 
 describe("copyPendingText", () => {
   class FakeClipboardItem {
-    constructor(readonly items: Record<string, Promise<Blob>>) {}
+    readonly items: Record<string, Promise<Blob>>;
+    constructor(items: Record<string, Promise<Blob>>) {
+      this.items = items;
+    }
   }
 
   it("hands the browser a pending item inside the press, so Safari keeps the gesture while the text loads", async () => {
@@ -190,7 +193,7 @@ describe("readClipboardText", () => {
     const old = nativeShell(async () => "native", ["clipboard_write"]);
     await expect(readClipboardText()).resolves.toBe("ls -la");
     expect(old).not.toHaveBeenCalled();
-    nativeShell(async () => Promise.reject("Clipboard unavailable"));
+    nativeShell(async () => Promise.reject(new Error("Clipboard unavailable")));
     await expect(readClipboardText()).resolves.toBe("ls -la");
   });
 });

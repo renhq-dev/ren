@@ -62,32 +62,35 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}): V
   const load = (): Promise<void> => {
     if (inflight) return inflight;
     const seq = ++loadSeq;
-    inflight = doFetch(CONFIG_ENDPOINT, {
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-    })
-      .then(async (res): Promise<VoiceConfigView | string> => {
-        if (!res.ok) return readJsonError(res, `The host answered ${res.status}.`);
-        return (
-          parseVoiceConfigView(await res.json().catch(() => null)) ??
-          "The host sent settings ren can't read."
-        );
-      })
-      .catch(() => "Couldn't reach ren.")
-      .then((result) => {
-        if (seq !== loadSeq) return;
-        if (typeof result === "string") {
-          batch(() => {
-            setLoadError(result);
-            setLoaded(true);
-          });
-          return;
+    inflight = (async () => {
+      let result: VoiceConfigView | string;
+      try {
+        const res = await doFetch(CONFIG_ENDPOINT, {
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          result = await readJsonError(res, `The host answered ${res.status}.`);
+        } else {
+          result =
+            parseVoiceConfigView(await res.json().catch(() => null)) ??
+            "The host sent settings ren can't read.";
         }
-        batch(() => apply(result));
-      })
-      .finally(() => {
-        inflight = null;
-      });
+      } catch {
+        result = "Couldn't reach ren.";
+      }
+      if (seq !== loadSeq) return;
+      if (typeof result === "string") {
+        batch(() => {
+          setLoadError(result);
+          setLoaded(true);
+        });
+        return;
+      }
+      batch(() => apply(result));
+    })().finally(() => {
+      inflight = null;
+    });
     return inflight;
   };
 

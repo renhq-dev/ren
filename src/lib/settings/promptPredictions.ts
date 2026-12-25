@@ -41,5 +41,5 @@ export function predictionFor(
 export function arePromptPredictionsOn(config: {
   ren: { promptPredictions: { enabled: boolean } };
 }): boolean {
-  return config.ren.promptPredictions.enabled === true;
+  return config.ren.promptPredictions.enabled;
 }

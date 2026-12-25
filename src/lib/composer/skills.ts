@@ -388,16 +388,17 @@ export function createSkills(input: {
     if (!source || isFresh || pending.has(currentKey)) return;
     const show = (skills: readonly SkillEntry[]) => cache.write(currentKey, skills);
     pending.add(currentKey);
-    client
-      .listCommands(source)
-      .then(
-        (skills) => {
-          if (skills.length > 0) fetchedAt.set(currentKey, Date.now());
-          show(skills);
-        },
-        () => show([]),
-      )
-      .finally(() => pending.delete(currentKey));
+    void (async () => {
+      try {
+        const loaded = await client.listCommands(source);
+        if (loaded.length > 0) fetchedAt.set(currentKey, Date.now());
+        show(loaded);
+      } catch {
+        show([]);
+      } finally {
+        pending.delete(currentKey);
+      }
+    })();
   });
 
   const skills = createMemo(() => {

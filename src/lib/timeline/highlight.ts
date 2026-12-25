@@ -177,7 +177,7 @@ export function settleWithin(work: Promise<unknown>, timeoutMs: number): Promise
       clearTimeout(timer);
       resolve();
     };
-    work.then(done, done);
+    void work.then(done).catch(done);
   });
 }
 

@@ -2,9 +2,10 @@ import { expect, it, vi } from "vitest";
 import { summarizeFinishedSteps } from "./stepsSummary";
 import type { TimelineItem } from "./timeline";
 import { describeStep } from "./toolCalls";
+import type * as ToolCallsModule from "./toolCalls";
 
 vi.mock("./toolCalls", async (importOriginal) => {
-  const original = await importOriginal<typeof import("./toolCalls")>();
+  const original = await importOriginal<typeof ToolCallsModule>();
   return {
     ...original,
     describeStep: (...args: Parameters<typeof original.describeStep>) => ({

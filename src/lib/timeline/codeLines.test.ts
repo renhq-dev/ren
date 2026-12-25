@@ -227,18 +227,21 @@ describe("codeLines", () => {
       "let x = 99;\nconst b = 2;\nconst c = 3;",
     ];
     let state = undefined;
+    const prefixReused: boolean[] = [];
+    let replacedHead: [boolean, boolean] | null = null;
     for (const step of tsSteps) {
       const prev = state;
       state = computeCodeLines(prev, "typescript", step);
       expect(state.lines).toEqual(splitCodeTokenLines(tokenize("typescript", step)));
       if (prev && step.startsWith(prev.code)) {
-        expect(state.lines[0]).toBe(prev.lines[0]);
+        prefixReused.push(state.lines[0] === prev.lines[0]);
       }
       if (prev && step.startsWith("let x = 99;")) {
-        expect(state.lines[0]).not.toBe(prev.lines[0]);
-        expect(state.lines[1]).toBe(prev.lines[1]);
+        replacedHead = [state.lines[0] !== prev.lines[0], state.lines[1] === prev.lines[1]];
       }
     }
+    expect(prefixReused).toEqual([true, true, true, true]);
+    expect(replacedHead).toEqual([true, true]);
 
     const pySteps = ['x = 1\n"""doc\n', 'x = 1\n"""doc\nline 2\n"""\ny = 2'];
     let pyState = undefined;

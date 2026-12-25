@@ -758,7 +758,7 @@ describe("macOS native updater bridge", () => {
     expect(legacyMac.nativeAvailableVersion()).toBe("0.3.0");
 
     let latest = "0.2.0";
-    let nativeResult: NativeUpdateStatus = { status: "ready", version: "0.2.0" };
+    const nativeResult: NativeUpdateStatus = { status: "ready", version: "0.2.0" };
     const checkNative = vi.fn(async () => nativeResult);
     const getNative = vi.fn(async () => ({ status: "idle" as const }));
     let clock = 1_000_000;

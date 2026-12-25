@@ -123,7 +123,7 @@ function ThreadRows(props: { threadKey: string; rows: readonly PrWatchRow[] }) {
           <PrWatchRowCard
             row={row()}
             armed={confirm.isArmed(row().key)}
-            stopping={Boolean(stopping()[row().key])}
+            stopping={stopping()[row().key] ?? false}
             onStop={() => confirm.press(row().key)}
             onBlur={() => confirm.blur()}
           />

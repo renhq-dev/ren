@@ -73,7 +73,7 @@ function setup() {
   );
   const key = (
     name: string,
-    { target: on, ...init }: Partial<KeyboardEvent> = {},
+    { target: on, ...init }: Partial<Omit<KeyboardEvent, "keyCode">> & { keyCode?: number } = {},
     prevented = false,
   ) => {
     const event = Object.assign(new Event("keydown", { cancelable: true }), {
@@ -316,8 +316,8 @@ describe("tabbableIn", () => {
     }) as unknown as HTMLElement & { name: string; selector: string };
   const panelOf = (els: ReturnType<typeof fake>[]) => ({
     querySelectorAll: (sel: string) => {
-      const parts = sel.split(",").map((p) => p.trim());
-      return els.filter((el) => parts.includes(el.selector));
+      const parts = new Set(sel.split(",").map((p) => p.trim()));
+      return els.filter((el) => parts.has(el.selector));
     },
   });
   const names = (els: HTMLElement[]) => els.map((el) => (el as unknown as { name: string }).name);

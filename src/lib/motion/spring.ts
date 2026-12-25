@@ -190,8 +190,11 @@ interface Sample {
 
 export class VelocityTracker {
   private samples: Sample[] = [];
+  private readonly windowMs: number;
 
-  constructor(private readonly windowMs = VELOCITY_WINDOW_MS) {}
+  constructor(windowMs = VELOCITY_WINDOW_MS) {
+    this.windowMs = windowMs;
+  }
 
   add(x: number, y = 0, timeMs = performance.now()): void {
     const last = this.samples.at(-1);

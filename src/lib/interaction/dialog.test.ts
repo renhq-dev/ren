@@ -37,10 +37,11 @@ class FakeElement {
   hidden = false;
   tabIndex: number;
   #inert = false;
-  constructor(
-    readonly tagName: string,
-    readonly attributes: Record<string, number | string | true> = {},
-  ) {
+  readonly tagName: string;
+  readonly attributes: Record<string, number | string | true>;
+  constructor(tagName: string, attributes: Record<string, number | string | true> = {}) {
+    this.tagName = tagName;
+    this.attributes = attributes;
     this.tabIndex = typeof attributes.tabindex === "number" ? attributes.tabindex : 0;
   }
   get ownerDocument() {

@@ -1,4 +1,5 @@
 import { onCleanup, untrack } from "solid-js";
+import { isImeComposing } from "./ime";
 import { isEditableTarget } from "./shortcuts";
 
 export type OverlayCloseReason = "escape" | "dismiss";
@@ -212,7 +213,7 @@ export function createOverlayRegistry(
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+    if (e.defaultPrevented || isImeComposing(e)) return;
     const root = getRoot();
     if (root && !inertRoot && reachesPage(e) && layers.some(isPortaled)) {
       root.inert = true;

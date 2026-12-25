@@ -60,7 +60,12 @@ export function isCompressibleContentType(
   contentType: string | number | readonly string[] | undefined,
 ): boolean {
   if (!contentType) return false;
-  const raw = Array.isArray(contentType) ? contentType[0] : String(contentType);
+  const raw =
+    typeof contentType === "string"
+      ? contentType
+      : typeof contentType === "number"
+        ? String(contentType)
+        : (contentType[0] ?? "");
   const mime = raw.split(";", 1)[0]?.trim().toLowerCase() ?? "";
   if (!mime || mime === "text/event-stream") return false;
   if (mime.startsWith("text/")) return true;
@@ -223,7 +228,7 @@ export function isStrictSameOrigin(
 export function forwardedScheme(
   header: string | readonly string[] | undefined,
 ): "http" | "https" | null {
-  const raw = Array.isArray(header) ? header[0] : header;
+  const raw = typeof header === "string" ? header : header?.[0];
   const first = typeof raw === "string" ? raw.split(",")[0].trim().toLowerCase() : "";
   return first === "http" || first === "https" ? first : null;
 }

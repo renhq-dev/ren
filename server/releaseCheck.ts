@@ -61,15 +61,20 @@ export function createReleaseChecker(options: ReleaseCheckerOptions) {
   };
 
   const refresh = (): Promise<SavedRelease> => {
-    inFlight ??= requestLatest()
-      .then(async (release) => {
+    inFlight ??= (async () => {
+      try {
+        const release = await requestLatest();
         saved = release;
-        await writeJsonAtomic(options.cacheFile, release).catch(() => {});
+        try {
+          await writeJsonAtomic(options.cacheFile, release);
+        } catch {
+          return release;
+        }
         return release;
-      })
-      .finally(() => {
+      } finally {
         inFlight = null;
-      });
+      }
+    })();
     return inFlight;
   };
 

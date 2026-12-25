@@ -206,7 +206,7 @@ describe("TopBar & TopChrome", () => {
     const notice = host.querySelector<HTMLElement>('header > div:nth-child(2) > [role="alert"]')!;
     const button = notice.querySelector("button")!;
     for (let el: HTMLElement | null = button; el && el !== host; el = el.parentElement)
-      expect(Boolean(el.inert)).toBe(false);
+      expect(el.inert ?? false).toBe(false);
     button.click();
     expect(retry).toHaveBeenCalledTimes(1);
 

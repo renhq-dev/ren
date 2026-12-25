@@ -19,6 +19,7 @@ import {
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import { createModeSwitch, type ApiKeyStore } from "../../lib/usage/apiKeyStore";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { isImeComposing } from "../../lib/interaction/ime";
 import { closedTooltip } from "../../lib/interaction/tooltip";
 import { errorText } from "../../lib/errorText";
 import { createDelayedPending } from "../../lib/pending";
@@ -111,10 +112,15 @@ export function ApiKeySection(props: {
     onConfirm: () => {
       setRemoving(true);
       setActionError(null);
-      props.store
-        .removeKey()
-        .catch((err) => setActionError(`Couldn't remove the key. ${errorText(err)}`))
-        .finally(() => setRemoving(false));
+      void (async () => {
+        try {
+          await props.store.removeKey();
+        } catch (err) {
+          setActionError(`Couldn't remove the key. ${errorText(err)}`);
+        } finally {
+          setRemoving(false);
+        }
+      })();
     },
   });
 
@@ -162,7 +168,7 @@ export function ApiKeySection(props: {
   createEffect(() => {
     if (!asking()) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || closedTooltip(e) || e.isComposing || e.keyCode === 229) return;
+      if (e.key !== "Escape" || closedTooltip(e) || isImeComposing(e)) return;
       e.preventDefault();
       cancelSwitch();
     };

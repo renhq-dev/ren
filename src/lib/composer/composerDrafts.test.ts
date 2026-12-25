@@ -12,11 +12,12 @@ import {
   type NewThreadDraftSource,
 } from "./composerDrafts";
 import { attachImages } from "./fileAttachments";
+import type * as FileAttachmentsModule from "./fileAttachments";
 import type { ImageAttachment } from "./images";
 import type { QueueAttachment } from "./queue";
 
 vi.mock("./fileAttachments", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./fileAttachments")>()),
+  ...(await importOriginal<typeof FileAttachmentsModule>()),
   attachFiles: vi.fn(async () => {}),
   attachImages: vi.fn(),
 }));

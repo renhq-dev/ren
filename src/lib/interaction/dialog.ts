@@ -302,8 +302,8 @@ export function createEnterPhase(options: {
   immediate: () => boolean;
 }): Accessor<boolean> {
   const [entered, setEntered] = createSignal(false);
-  const mounted = createMemo(() => Boolean(options.mounted()));
-  const visible = createMemo(() => Boolean(options.visible()));
+  const mounted = createMemo(() => options.mounted());
+  const visible = createMemo(() => options.visible());
   createRenderEffect(() => {
     if (!mounted()) {
       setEntered(false);

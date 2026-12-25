@@ -20,7 +20,15 @@ const TASKS = {
   oxlint: [
     [
       bin("oxlint"),
-      ["--type-aware", "--deny-warnings", "src", "server", "scripts", "vite.config.ts"],
+      [
+        "--type-aware",
+        "--deny-warnings",
+        "src",
+        "server",
+        "scripts",
+        "vite.config.ts",
+        "vitest.config.ts",
+      ],
     ],
   ],
   stylelint: [[bin("stylelint"), ["src/**/*.css"]]],
@@ -95,7 +103,9 @@ export async function runPlan(plan, options = {}) {
     for (const child of activeChildren) {
       try {
         child.kill(signal);
-      } catch {}
+      } catch {
+        continue;
+      }
     }
   };
   const onSigInt = () => forward("SIGINT");

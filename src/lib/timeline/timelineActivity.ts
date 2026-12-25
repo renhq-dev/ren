@@ -116,7 +116,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
   };
 
   const isWorking = () =>
-    Boolean(options.creating() && !options.creatingError()) ||
+    (options.creating() && !options.creatingError()) ||
     Boolean(options.handoffPending?.()) ||
     isTurnActive(options.threadStatus()) ||
     options.streamBusy() ||
@@ -175,7 +175,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
           ? prev
           : { threadId, origin: base };
       }
-      const creating = Boolean(options.creating() && !options.creatingError());
+      const creating = options.creating() && !options.creatingError();
       const status = options.threadStatus();
       const sendMs = creating ? lastUserTimestamp(options.displayedItems()) : null;
       const turnMs = options.liveTurnStartMs();

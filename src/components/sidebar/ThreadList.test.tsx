@@ -415,13 +415,12 @@ describe("ThreadList contract", () => {
       },
     });
     try {
-      let updateState!: ReturnType<typeof mountList>["setState"];
-      ({ setState: updateState } = mountList({
+      const { setState: updateState } = mountList({
         initialState: DEFAULT_SIDEBAR_STATE,
         threads: [makeThread("t1", "Inbox task")],
         onCreateFolder: (name) =>
           updateState((prev) => ({ ...prev, folders: [...prev.folders, { id: "f_new", name }] })),
-      }));
+      });
       const initialBtn = listEl().querySelector<HTMLButtonElement>(
         'button[aria-label="New folder"]',
       )!;

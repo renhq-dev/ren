@@ -1,5 +1,4 @@
 import type http from "node:http";
-import type { TLSSocket } from "node:tls";
 import zlib from "node:zlib";
 import {
   forwardedScheme,
@@ -88,7 +87,7 @@ export function hasAllowedOrigin(req: http.IncomingMessage): boolean {
 }
 
 function requestScheme(req: http.IncomingMessage): "http" | "https" {
-  if ((req.socket as TLSSocket).encrypted) return "https";
+  if ("encrypted" in req.socket && Boolean(req.socket.encrypted)) return "https";
   return forwardedScheme(req.headers["x-forwarded-proto"]) ?? "http";
 }
 

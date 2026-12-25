@@ -5,12 +5,12 @@ import { captureRects, createFlipController, playFlip, rowLeavesScrollport } fro
 class FakeRow extends FakeAnimatable {
   style = { transform: "" };
   reads = 0;
-  constructor(
-    public key: string,
-    public top: number,
-    transform = "",
-  ) {
+  key: string;
+  top: number;
+  constructor(key: string, top: number, transform = "") {
     super();
+    this.key = key;
+    this.top = top;
     this.style.transform = transform;
     rows.add(this);
   }

@@ -879,7 +879,15 @@ export function createDecodeGate(
         return;
       }
       timer = timers.set(proceed, timeoutMs);
-      decoding.then(proceed, proceed);
+      void (async () => {
+        try {
+          await decoding;
+        } catch {
+          proceed();
+          return;
+        }
+        proceed();
+      })();
     },
     cancel,
     pending: () => waiting,

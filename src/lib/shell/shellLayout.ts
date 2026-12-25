@@ -1,5 +1,6 @@
 import { batch, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { createDeferredClose } from "../interaction/dialog";
+import { isImeComposing } from "../interaction/ime";
 import { bindMobileDrawerDrag, prefersReducedMotion } from "../motion/gestures";
 import {
   canDockRightSidebar,
@@ -298,7 +299,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+      if (e.defaultPrevented || isImeComposing(e)) return;
       if (overlayLeft && reachesPage(e)) {
         engageMainInert();
         return;

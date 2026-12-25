@@ -28,7 +28,7 @@ describe("terminal paste prefill", () => {
 });
 
 describe("terminal paste keys", () => {
-  const key = (init: Partial<KeyboardEvent>) => ({
+  const key = (init: Partial<Omit<KeyboardEvent, "keyCode">> & { keyCode?: number }) => ({
     key: "",
     shiftKey: false,
     isComposing: false,

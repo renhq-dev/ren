@@ -6,11 +6,15 @@ export class FakeAnimation implements SpringAnimation {
   cancelled = false;
   finished = false;
 
-  constructor(
-    readonly el: FakeAnimatable,
-    readonly keyframes: Keyframe[],
-    readonly options: KeyframeAnimationOptions,
-  ) {}
+  readonly el: FakeAnimatable;
+  readonly keyframes: Keyframe[];
+  readonly options: KeyframeAnimationOptions;
+
+  constructor(el: FakeAnimatable, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
+    this.el = el;
+    this.keyframes = keyframes;
+    this.options = options;
+  }
 
   get duration(): number {
     return Number(this.options.duration ?? 0);

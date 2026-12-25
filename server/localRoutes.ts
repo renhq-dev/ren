@@ -166,14 +166,25 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
     if (!hasStrictOrigin(req) || !isLocalRequest(req)) return sendText(res, 403, "Forbidden");
     if (!isJsonContentType(req.headers["content-type"]))
       return sendText(res, 415, "Expected application/json");
-    void readJsonBody(req, MAX_REMOTE_ACCESS_BODY_BYTES).then(
-      (body) => {
-        const action = parseRemoteAccessAction(body);
-        if (!action) return sendJson(res, 400, { error: "Invalid remote access request" });
-        remoteAccess.act(action, port).then((result) => sendJson(res, 200, result), sendFailure);
-      },
-      (err) => sendBodyError(res, err, "Invalid remote access request"),
-    );
+    void (async () => {
+      let body: unknown;
+      try {
+        body = await readJsonBody(req, MAX_REMOTE_ACCESS_BODY_BYTES);
+      } catch (err) {
+        sendBodyError(res, err, "Invalid remote access request");
+        return;
+      }
+      const action = parseRemoteAccessAction(body);
+      if (!action) {
+        sendJson(res, 400, { error: "Invalid remote access request" });
+        return;
+      }
+      try {
+        sendJson(res, 200, await remoteAccess.act(action, port));
+      } catch (err) {
+        sendFailure(err);
+      }
+    })();
   };
 
   const routeRequest: HttpMiddleware = (req, res, next) => {
@@ -240,17 +251,25 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       if (!hasStrictOrigin(req)) return sendText(res, 403, "Forbidden");
       if (!isJsonContentType(req.headers["content-type"]))
         return sendText(res, 415, "Expected application/json");
-      void readJsonBody(req, MAX_VOICE_CONFIG_BODY_BYTES).then(
-        (body) => {
-          const update = parseVoiceConfigUpdate(body);
-          if (!update) return sendJson(res, 400, { error: "Invalid voice settings" });
-          voice.update(update).then(
-            (view) => sendJson(res, 200, view),
-            () => sendJson(res, 500, { error: "Couldn't save voice settings." }),
-          );
-        },
-        (err) => sendBodyError(res, err, "Invalid voice settings"),
-      );
+      void (async () => {
+        let body: unknown;
+        try {
+          body = await readJsonBody(req, MAX_VOICE_CONFIG_BODY_BYTES);
+        } catch (err) {
+          sendBodyError(res, err, "Invalid voice settings");
+          return;
+        }
+        const update = parseVoiceConfigUpdate(body);
+        if (!update) {
+          sendJson(res, 400, { error: "Invalid voice settings" });
+          return;
+        }
+        try {
+          sendJson(res, 200, await voice.update(update));
+        } catch {
+          sendJson(res, 500, { error: "Couldn't save voice settings." });
+        }
+      })();
       return;
     }
 
@@ -260,19 +279,26 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       if (!isJsonContentType(req.headers["content-type"]))
         return sendText(res, 415, "Expected application/json");
       const signal = abortOnClose(res);
-      void readJsonBody(req, MAX_VOICE_CONFIG_BODY_BYTES).then(
-        (body) => {
-          const request = parseVoiceTestRequest(body);
-          if (!request) return sendJson(res, 400, { error: "Invalid test request" });
-          voice.test(request, signal).then(
-            (result) => {
-              if (!res.writableEnded && !res.destroyed) sendJson(res, 200, result);
-            },
-            () => sendJson(res, 500, { ok: false, error: "Couldn't run the test" }),
-          );
-        },
-        (err) => sendBodyError(res, err, "Invalid test request"),
-      );
+      void (async () => {
+        let body: unknown;
+        try {
+          body = await readJsonBody(req, MAX_VOICE_CONFIG_BODY_BYTES);
+        } catch (err) {
+          sendBodyError(res, err, "Invalid test request");
+          return;
+        }
+        const request = parseVoiceTestRequest(body);
+        if (!request) {
+          sendJson(res, 400, { error: "Invalid test request" });
+          return;
+        }
+        try {
+          const result = await voice.test(request, signal);
+          if (!res.writableEnded && !res.destroyed) sendJson(res, 200, result);
+        } catch {
+          sendJson(res, 500, { ok: false, error: "Couldn't run the test" });
+        }
+      })();
       return;
     }
 

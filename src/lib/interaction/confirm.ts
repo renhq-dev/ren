@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js";
 import { haptic } from "../platform/platform";
+import { isImeComposing } from "./ime";
 import { closedTooltip } from "./tooltip";
 
 export const DEFAULT_ARM_TIMEOUT_MS = 4000;
@@ -35,7 +36,7 @@ export function createArmConfirm(options: ArmConfirmOptions) {
     document.addEventListener("pointercancel", releasePress, true);
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || closedTooltip(e) || e.isComposing || e.keyCode === 229) return;
+    if (e.key !== "Escape" || closedTooltip(e) || isImeComposing(e)) return;
     e.preventDefault();
     cancel();
   };

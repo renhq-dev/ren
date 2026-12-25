@@ -407,8 +407,9 @@ export function createHostPool(options: HostPoolOptions = {}) {
     clearRetryTimer(hostId);
 
     const controller = new AbortController();
-    const promise = openChannel(origin, hostId, controller.signal)
-      .then((routed) => {
+    const promise = (async (): Promise<PeerChannel | null> => {
+      try {
+        const routed = await openChannel(origin, hostId, controller.signal);
         if (pending.get(hostId)?.controller === controller) {
           pending.delete(hostId);
         }
@@ -426,8 +427,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
         channels.set(hostId, peer);
         publishChannels();
         return peer;
-      })
-      .catch(() => {
+      } catch {
         if (pending.get(hostId)?.controller === controller) {
           pending.delete(hostId);
         }
@@ -441,7 +441,8 @@ export function createHostPool(options: HostPoolOptions = {}) {
         }
         setAttemptTick((n) => n + 1);
         return null;
-      });
+      }
+    })();
     pending.set(hostId, { controller, promise });
     return promise;
   };

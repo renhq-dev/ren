@@ -198,7 +198,7 @@ describe("Paseo's history", () => {
       ren("update-ref", "-d", ref);
     ren("reflog", "expire", "--expire=now", "--all");
     ren("gc", "-q", "--prune=now");
-    expect(() => ren("cat-file", "-e", original)).toThrow();
+    expect(() => ren("cat-file", "-e", original)).toThrow(/Command failed/);
     ok("check");
     expect(ok("show", copy)).toContain("Decision: take. ren has it");
   });

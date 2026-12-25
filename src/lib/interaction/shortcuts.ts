@@ -1,5 +1,6 @@
 import { getSidebarAncestorIds, type SidebarNode, type SidebarSections } from "../sidebar/sidebar";
 import type { CollapsedSections } from "../sidebar/sidebarStore";
+import { isImeComposing } from "./ime";
 
 export type ShortcutAction =
   | "escape"
@@ -24,7 +25,6 @@ type ShortcutEvent = Pick<
   KeyboardEvent,
   | "key"
   | "code"
-  | "keyCode"
   | "metaKey"
   | "ctrlKey"
   | "altKey"
@@ -33,7 +33,7 @@ type ShortcutEvent = Pick<
   | "isComposing"
   | "defaultPrevented"
   | "target"
-> & { composedPath?: () => EventTarget[] };
+> & { keyCode?: number; composedPath?: () => EventTarget[] };
 
 const EDITABLE_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 
@@ -52,7 +52,7 @@ export function resolveShortcut(
   e: ShortcutEvent,
   { overlayOpen, otherModalOpen }: { overlayOpen: boolean; otherModalOpen: boolean },
 ): ShortcutAction | null {
-  if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return null;
+  if (e.defaultPrevented || isImeComposing(e)) return null;
   if (e.key === "Escape") return e.repeat ? null : "escape";
 
   if (isTerminalShortcut(e)) return e.repeat ? null : "toggleTerminals";

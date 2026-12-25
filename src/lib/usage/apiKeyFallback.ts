@@ -192,7 +192,7 @@ export function serializeApiKeySpans(spans: readonly ApiKeySpan[]): string {
 }
 
 export function hasOpenApiKeySpan(spans: readonly ApiKeySpan[]): boolean {
-  const last = spans[spans.length - 1];
+  const last = spans.at(-1);
   return Boolean(last && !last.to);
 }
 

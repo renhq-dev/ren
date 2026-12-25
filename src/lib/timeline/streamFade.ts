@@ -295,7 +295,8 @@ function markChrome(node: Node, chromeClass: string): void {
   }
 }
 
-function removeUntil(node: ChildNode | null, stop: ChildNode | null): void {
+function removeUntil(start: ChildNode | null, stop: ChildNode | null): void {
+  let node = start;
   while (node && node !== stop) {
     const after: ChildNode | null = node.nextSibling;
     node.remove();

@@ -69,17 +69,17 @@ describe("Dialog contract", () => {
       expect(rim.getAttribute("aria-hidden")).toBe("true");
       mockBox(panel, 100, 100, 800, 600);
       mockBox(rim, 100, 100, 800, 600);
-      if (perimeter) {
-        movePointer(500, 400);
-        expect(rim.style.getPropertyValue("--go")).toBe("");
-      }
+      const beforeProximity = perimeter
+        ? (movePointer(500, 400), rim.style.getPropertyValue("--go"))
+        : "";
+      expect(beforeProximity).toBe("");
       movePointer(100 + SHEEN_PROXIMITY_PX - 10, 400);
       expect(rim.style.getPropertyValue("--go")).toBe("1");
       expect(panel.style.getPropertyValue("--go")).toBe("");
-      if (perimeter) {
-        movePointer(500, 400);
-        expect(rim.style.getPropertyValue("--go")).toBe("0");
-      }
+      const afterLeave = perimeter
+        ? (movePointer(500, 400), rim.style.getPropertyValue("--go"))
+        : "0";
+      expect(afterLeave).toBe("0");
     },
   );
 

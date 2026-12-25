@@ -309,7 +309,7 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
       }
       const { count, scrollTo } = view.measure(location, results);
       const locations = applyRenderedCounts(results.locations, new Map([[seq, count]]));
-      if (locations !== results.locations) results = { ...results, locations };
+      if (locations !== results.locations) results = { ...found, locations };
       if (count > 0) {
         const fromEnd = delta < 0 && occurrence === location.count - 1;
         const settled = fromEnd ? count - 1 : Math.min(occurrence, count - 1);

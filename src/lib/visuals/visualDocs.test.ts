@@ -78,7 +78,7 @@ describe("visualDocs security & sanitization", () => {
 
   it("scans pathological comments in linear time", () => {
     const start = performance.now();
-    expect(leadingDoctypeEnd(`${"<!-- x --".repeat(20_000)}`)).toBe(-1);
+    expect(leadingDoctypeEnd("<!-- x --".repeat(20_000))).toBe(-1);
     expect(performance.now() - start).toBeLessThan(250);
   });
 });

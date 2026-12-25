@@ -66,7 +66,10 @@ export function createSenderLookup() {
     client: SenderLookupClient,
   ) => {
     let map = maps.get(client);
-    if (!map) maps.set(client, (map = new Map()));
+    if (!map) {
+      map = new Map();
+      maps.set(client, map);
+    }
     return map;
   };
 

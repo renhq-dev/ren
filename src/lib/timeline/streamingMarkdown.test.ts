@@ -93,22 +93,31 @@ describe("streamingMarkdown contract", () => {
         const md = complete(fixture.slice(0, end));
         const text = textOf(md);
         expect(renderMarkdownBlocks(md).join("")).not.toMatch(/<(h\d|li)[^>]*>(?:<hr>)?<\/\1>/);
-        if (fixture !== CODE_LABELS) expect(text).not.toMatch(/\*\*|~~|`|\]\(|\[|!\[|^#|\|/m);
+        const rawFlash = fixture !== CODE_LABELS && /\*\*|~~|`|\]\(|\[|!\[|^#|\|/m.test(text);
+        expect(rawFlash).toBe(false);
         expect(text.startsWith(shown.trimEnd())).toBe(true);
-        if (fixture === CODE_LABELS) {
-          for (const [, href] of renderMarkdownBlocks(md)
-            .join("")
-            .matchAll(/href="([^"]*)"/g)) {
-            expect(["https://example.com/a", "https://example.com/b"]).toContain(href);
-          }
-        }
+        const badHrefs =
+          fixture === CODE_LABELS
+            ? [
+                ...renderMarkdownBlocks(md)
+                  .join("")
+                  .matchAll(/href="([^"]*)"/g),
+              ]
+                .map(([, href]) => href)
+                .filter(
+                  (href) => href !== "https://example.com/a" && href !== "https://example.com/b",
+                )
+            : [];
+        expect(badHrefs).toEqual([]);
         const plan = planFade(shown, text, false, batches, end * 1000);
+        const repeated: number[] = [];
         for (const word of text.matchAll(/\S+/g)) {
           if (word.index >= plan.fresh) {
-            expect(faded.has(word.index)).toBe(false);
+            if (faded.has(word.index)) repeated.push(word.index);
             faded.add(word.index);
           }
         }
+        expect(repeated).toEqual([]);
         shown = text;
         batches = plan.batches;
       }
@@ -133,13 +142,18 @@ describe("streamingMarkdown contract", () => {
     for (let end = 1; end <= text.length; end++) {
       const prefix = text.slice(0, end);
       const segments = parseMessageSegments(prefix, []);
+      const problems: string[] = [];
       segments.forEach((seg, i) => {
-        if (seg.kind === "code") expect(code.startsWith(seg.code.trimEnd())).toBe(true);
+        if (seg.kind === "code" && !code.startsWith(seg.code.trimEnd())) {
+          problems.push(`code:${seg.code}`);
+        }
         if (seg.kind === "markdown") {
           const last = i === segments.length - 1;
-          expect(textOf(last ? complete(seg.text) : seg.text)).not.toMatch(/\*\*/);
+          const rendered = textOf(last ? complete(seg.text) : seg.text);
+          if (/\*\*/.test(rendered)) problems.push(`markdown:${rendered}`);
         }
       });
+      expect(problems).toEqual([]);
     }
   });
 });

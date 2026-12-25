@@ -35,7 +35,7 @@
     "fmt:check": "oxfmt --check src server scripts packaging vite.config.ts vitest.config.ts",
     "typecheck": "node scripts/run-parallel.mjs typecheck",
     "lint": "node scripts/run-parallel.mjs lint",
-    "lint:oxlint": "oxlint --type-aware --deny-warnings src server scripts vite.config.ts",
+    "lint:oxlint": "oxlint --type-aware --deny-warnings src server scripts vite.config.ts vitest.config.ts",
     "lint:css": "stylelint \"src/**/*.css\"",
     "lint:css-modules": "node scripts/check-css-modules.mjs",
     "lint:unused": "knip",

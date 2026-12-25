@@ -38,23 +38,23 @@ export function createSuggestions(
       let isCurrent = true;
       const timer = setTimeout(
         () => {
-          next.load().then(
-            (loaded) => {
+          void (async () => {
+            try {
+              const loaded = await next.load();
               if (!isCurrent) return;
               batch(() => {
                 setItems(loaded);
                 setStatus("ready");
               });
-            },
-            (err) => {
+            } catch (err) {
               if (!isCurrent) return;
               batch(() => {
                 setItems([]);
                 setError(errorText(err));
                 setStatus("failed");
               });
-            },
-          );
+            }
+          })();
         },
         next !== last && next.scope === last?.scope ? SUGGESTION_DELAY_MS : 0,
       );

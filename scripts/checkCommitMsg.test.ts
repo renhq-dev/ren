@@ -1,8 +1,8 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, it } from "vitest";
 import { firstSubjectLine, resolveRangeArgs, validateCommitSubject } from "./check-commit-msg.mjs";
 
 describe("check-commit-msg", () => {
-  test("accepts standard conventional commit headers", () => {
+  it("accepts standard conventional commit headers", () => {
     for (const subject of [
       "feat: add keyboard navigation",
       "fix(settings): prevent stale toggle clobbering",
@@ -20,7 +20,7 @@ describe("check-commit-msg", () => {
     }
   });
 
-  test("accepts git-generated merge, revert, and autosquash headers", () => {
+  it("accepts git-generated merge, revert, and autosquash headers", () => {
     for (const subject of [
       "Merge branch 'cleanup' into main",
       'Revert "feat: experimental flag"',
@@ -31,13 +31,13 @@ describe("check-commit-msg", () => {
     }
   });
 
-  test("ignores leading blank lines and git comment lines", () => {
+  it("ignores leading blank lines and git comment lines", () => {
     const raw = "\n# comment line\n\nfix(cli): print connection errors\n\nBody text\n";
     expect(firstSubjectLine(raw)).toBe("fix(cli): print connection errors");
     expect(validateCommitSubject(raw).ok).toBe(true);
   });
 
-  test("rejects non-conventional, empty, or malformed headers", () => {
+  it("rejects non-conventional, empty, or malformed headers", () => {
     for (const subject of [
       "",
       "# only comments\n",
@@ -54,7 +54,7 @@ describe("check-commit-msg", () => {
     }
   });
 
-  test("falls back to checking the tip commit when the before SHA is missing after a force-push", () => {
+  it("falls back to checking the tip commit when the before SHA is missing after a force-push", () => {
     expect(resolveRangeArgs("deadbeef..HEAD", () => false)).toEqual([
       "log",
       "-1",

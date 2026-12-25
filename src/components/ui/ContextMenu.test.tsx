@@ -299,9 +299,9 @@ describe("ContextMenu instant open and selection blink", () => {
       const rewindItem = document.querySelectorAll<HTMLElement>('[role="menuitem"]')[1];
       rewindItem.click();
       expect(rewindRun).toHaveBeenCalledTimes(1);
-      expect(document.querySelector<HTMLElement>("[data-context-menu]")?.dataset.blinking).toBe(
-        undefined,
-      );
+      expect(
+        document.querySelector<HTMLElement>("[data-context-menu]")?.dataset.blinking,
+      ).toBeUndefined();
 
       vi.advanceTimersByTime(250);
       stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");

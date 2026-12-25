@@ -251,8 +251,9 @@ export function createSchedulesStore(options: {
     if (!options.isOpen() || !connected()) return;
     const now = Date.now();
     const checks = (schedules() ?? [])
-      .filter((schedule) => schedule.status === "active")
-      .flatMap((schedule) => [schedule.nextRunAt, schedule.expiresAt])
+      .flatMap((schedule) =>
+        schedule.status === "active" ? [schedule.nextRunAt, schedule.expiresAt] : [],
+      )
       .map((due) => Date.parse(due ?? "") + DUE_GRACE_MS)
       .filter((check) => check > loadedFromMs && check - now < MAX_DUE_WAIT_MS);
     if (checks.length === 0) return;

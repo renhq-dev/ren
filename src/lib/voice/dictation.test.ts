@@ -50,8 +50,9 @@ describe("audio DSP, encoding, waveform, and availability", () => {
       expect(
         settled(whole).reduce((m, v, i) => Math.max(m, Math.abs(v - settled(expected)[i])), 0),
       ).toBeLessThan(330);
-      if (rate >= 44100)
-        expect(rms(settled(downsampleToPcm16(tone(12000, rate), rate)))).toBeLessThan(0.005);
+      expect(
+        rate >= 44100 ? rms(settled(downsampleToPcm16(tone(12000, rate), rate))) : 0,
+      ).toBeLessThan(0.005);
     },
   );
 
@@ -95,7 +96,7 @@ describe("openMicrophone", () => {
     };
     let processor!: ReturnType<typeof createProcessor>;
     const module = { source: "" };
-    const track = { stop: vi.fn(), addEventListener: () => {} };
+    const track = { stop: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
     const close = vi.fn(async () => {});
     const node = { connect: () => {}, disconnect: () => {} };
     vi.stubGlobal("navigator", {
@@ -183,6 +184,31 @@ describe("openMicrophone", () => {
     const stuck = await openFake({ answersFlush: false });
     await stuck.microphone.stop({ flush: true });
     expect(stuck.close).toHaveBeenCalledOnce();
+  });
+
+  it("removes track ended listeners on stop and clears the flush timeout when flush wins", async () => {
+    const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+
+    const flushed = await openFake();
+    expect(flushed.track.addEventListener).toHaveBeenCalledTimes(1);
+    const [eventName, handler] = flushed.track.addEventListener.mock.calls[0];
+    expect(eventName).toBe("ended");
+
+    setTimeoutSpy.mockClear();
+    clearTimeoutSpy.mockClear();
+    await flushed.microphone.stop({ flush: true });
+
+    expect(flushed.track.removeEventListener).toHaveBeenCalledWith("ended", handler);
+    const flushTimerCall = setTimeoutSpy.mock.calls.findIndex(([, delay]) => delay === 100);
+    expect(flushTimerCall).toBeGreaterThanOrEqual(0);
+    const flushTimerHandle = setTimeoutSpy.mock.results[flushTimerCall]?.value;
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(flushTimerHandle);
+
+    const discarded = await openFake();
+    const [, discardHandler] = discarded.track.addEventListener.mock.calls[0];
+    await discarded.microphone.stop();
+    expect(discarded.track.removeEventListener).toHaveBeenCalledWith("ended", discardHandler);
   });
 });
 
@@ -291,7 +317,7 @@ describe("createDictation", () => {
       accepted.resolve();
       await flush();
     };
-    const streamId = () => String(client.startDictationStream.mock.calls[0]?.[0] ?? "");
+    const streamId = () => client.startDictationStream.mock.calls[0]?.[0] ?? "";
     const sentSeqs = () => client.sendDictationStreamChunk.mock.calls.map((c) => c[1]);
     return {
       dictation,

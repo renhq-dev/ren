@@ -265,12 +265,15 @@ describe("send now", () => {
       const { optimistic, push, promote, rows, bubbles, land } = setup();
       push(queueItem("m1"));
       const handoff = promote(queueItem("m1"));
+      let landed: ReturnType<typeof land> | null = null;
       if (source === "live") {
-        const { echo, plan } = land("m1", { atLatest: false, stuck: false });
-        expect(plan).toEqual({ kind: "scroll", item: echo });
+        landed = land("m1", { atLatest: false, stuck: false });
       } else {
         optimistic.confirmPromotedItems("t1", [userEcho("m1")]);
       }
+      expect(landed ? landed.plan : null).toEqual(
+        landed ? { kind: "scroll", item: landed.echo } : null,
+      );
       vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS * 2);
       expect([rows(), bubbles()]).toEqual([[], []]);
       expect(handoff.accept()).toEqual({ accepted: true, rolledBack: false });

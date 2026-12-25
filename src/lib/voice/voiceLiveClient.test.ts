@@ -17,8 +17,10 @@ import {
 class FakeSocket extends EventTarget {
   readyState: number = WebSocket.CONNECTING;
   sent: (string | Int16Array)[] = [];
-  constructor(readonly url: string) {
+  readonly url: string;
+  constructor(url: string) {
     super();
+    this.url = url;
   }
   send(data: string | Int16Array) {
     this.sent.push(typeof data === "string" ? data : Int16Array.from(data));
@@ -199,6 +201,6 @@ describe("voiceLiveClient & Gemini Live dictation", () => {
     const live = engine({ onPartial: vi.fn(), onError: vi.fn() });
     const open = live.open();
     live.cancel();
-    await expect(open).rejects.toThrow();
+    await expect(open).rejects.toThrow("Live dictation was cancelled.");
   });
 });

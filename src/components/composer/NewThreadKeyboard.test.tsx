@@ -335,8 +335,8 @@ describe("new-thread composer under the native keyboard", () => {
     for (let inset = 200; inset <= 340; inset++) {
       stage.keyboard(inset, 0);
       expect(Math.abs(stage.composerTop() - stage.slotTop())).toBeLessThanOrEqual(0.5);
-      if (previous !== null)
-        expect(Math.abs(stage.composerTop() - previous)).toBeLessThanOrEqual(1.5);
+      const jump = previous === null ? 0 : Math.abs(stage.composerTop() - previous);
+      expect(jump).toBeLessThanOrEqual(1.5);
       previous = stage.composerTop();
     }
     expect(stage.lift()).toBe(0);

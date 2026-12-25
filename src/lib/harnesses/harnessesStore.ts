@@ -408,15 +408,15 @@ export function createHarnessesStore(
       return activeLoad;
     }
     const seq = ++listSeq;
-    let run!: Promise<void>;
-    run = (async () => {
+    const current: { run?: Promise<void> } = {};
+    const run = (async () => {
       try {
         const [snapshot, harnessConfigs] = await Promise.all([
           client.providers.snapshot(),
           readHarnessConfigs().catch(() => undefined),
         ]);
         if (seq !== listSeq) {
-          if (activeLoad && activeLoad !== run) await activeLoad;
+          if (activeLoad && activeLoad !== current.run) await activeLoad;
           return;
         }
         if (harnessConfigs !== undefined) commitHarnessConfigs(harnessConfigs);
@@ -479,9 +479,10 @@ export function createHarnessesStore(
           setLoadError(errorText(err));
         }
       } finally {
-        if (activeLoad === run) activeLoad = null;
+        if (activeLoad === current.run) activeLoad = null;
       }
     })();
+    current.run = run;
     activeLoad = run;
     await run;
     if (queuedReload) {

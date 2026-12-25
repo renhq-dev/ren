@@ -190,7 +190,7 @@ type NativeCommand =
   | "check_native_update"
   | "relaunch_app";
 
-const NATIVE_COMMANDS: readonly NativeCommand[] = [
+const NATIVE_COMMANDS: ReadonlySet<NativeCommand> = new Set([
   "pick_directory",
   "clipboard_read",
   "clipboard_write",
@@ -199,10 +199,10 @@ const NATIVE_COMMANDS: readonly NativeCommand[] = [
   "native_update_status",
   "check_native_update",
   "relaunch_app",
-];
+]);
 
 function isNativeCommand(value: unknown): value is NativeCommand {
-  return NATIVE_COMMANDS.includes(value as NativeCommand);
+  return NATIVE_COMMANDS.has(value as NativeCommand);
 }
 
 const HAPTIC_STYLES = {

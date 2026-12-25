@@ -270,21 +270,31 @@ describe("ren service", () => {
       REN_STATE_DIR: state,
       REN_SERVER_MODE: "service",
     });
-    if (process.platform === "darwin") {
-      const plutil = JSON.parse(
-        execFileSync("plutil", ["-convert", "json", "-o", "-", plist], { encoding: "utf8" }),
-      );
-      expect(plutil).toEqual({
-        Label: LABEL,
-        ProgramArguments: parsed.args,
-        WorkingDirectory: work,
-        RunAtLoad: true,
-        KeepAlive: { SuccessfulExit: false },
-        EnvironmentVariables: parsed.env,
-        StandardOutPath: path.join(state, "ren-app.log"),
-        StandardErrorPath: path.join(state, "ren-app.log"),
-      });
-    }
+    const plutil =
+      process.platform === "darwin"
+        ? JSON.parse(
+            execFileSync("plutil", ["-convert", "json", "-o", "-", plist], { encoding: "utf8" }),
+          )
+        : {
+            Label: LABEL,
+            ProgramArguments: parsed.args,
+            WorkingDirectory: work,
+            RunAtLoad: true,
+            KeepAlive: { SuccessfulExit: false },
+            EnvironmentVariables: parsed.env,
+            StandardOutPath: path.join(state, "ren-app.log"),
+            StandardErrorPath: path.join(state, "ren-app.log"),
+          };
+    expect(plutil).toEqual({
+      Label: LABEL,
+      ProgramArguments: parsed.args,
+      WorkingDirectory: work,
+      RunAtLoad: true,
+      KeepAlive: { SuccessfulExit: false },
+      EnvironmentVariables: parsed.env,
+      StandardOutPath: path.join(state, "ren-app.log"),
+      StandardErrorPath: path.join(state, "ren-app.log"),
+    });
   });
 
   it("resolves the state dir like ren up and bakes only PATH, HOME, REN_STATE_DIR, and REN_SERVER_MODE into a default plist", async () => {
@@ -347,7 +357,7 @@ describe("ren service", () => {
     expect(code).toBe(1);
     expect(calls).toEqual(["pnpm run deploy"]);
     expect(stderr).toContain("didn't publish");
-    await expect(fsp.stat(plist)).rejects.toThrow();
+    await expect(fsp.stat(plist)).rejects.toThrow(/ENOENT/);
   });
 
   it("skips the deploy when the app is published and reinstalls idempotently", async () => {
@@ -500,7 +510,7 @@ describe("ren service", () => {
     const { code, calls } = await run("uninstall");
     expect(code).toBe(0);
     expect(calls).toEqual([`launchctl bootout gui/${uid} ${plist}`]);
-    await expect(fsp.stat(plist)).rejects.toThrow();
+    await expect(fsp.stat(plist)).rejects.toThrow(/ENOENT/);
     expect(await fsp.readFile(path.join(state, "daemon/config.json"), "utf8")).toBe(
       '{"daemon":{}}',
     );
@@ -537,7 +547,7 @@ describe("ren service", () => {
       `launchctl bootout gui/${uid} ${plist}`,
       `launchctl print gui/${uid}/${LABEL}`,
     ]);
-    await expect(fsp.stat(plist)).rejects.toThrow();
+    await expect(fsp.stat(plist)).rejects.toThrow(/ENOENT/);
   });
 
   it("reports a missing LaunchAgent, a silent server, and an unreachable daemon", async () => {
@@ -722,7 +732,7 @@ describe("ren service", () => {
     expect(packaged.stderr).toBe(
       "service: ren service is macOS-only. On Linux, keep ren up running in tmux or a systemd user unit, and check it with ren daemon status.\n",
     );
-    await expect(fsp.stat(plist)).rejects.toThrow();
+    await expect(fsp.stat(plist)).rejects.toThrow(/ENOENT/);
   });
 
   it("restarts LaunchAgent + daemon keeping terminals via ren restart when installed, and daemon-only otherwise", async () => {

@@ -363,7 +363,7 @@ function bindAxisDrag({
     }
     nextFlight = { drag: flying, target: to, motion, layers, scrimEl, watcher };
     flight = nextFlight;
-    if (!motion.isRunning() || panelEl.isConnected === false) land();
+    if (!motion.isRunning() || !panelEl.isConnected) land();
   };
 
   const release = (released: AxisDrag, completed: boolean, velocity: number, disposing = false) => {
@@ -550,7 +550,7 @@ function bindAxisDrag({
       firstFrameHook = undefined;
       if (drag && committed) release(drag, false, 0, true);
       drag = null;
-      if (flight && panelEl.isConnected === false) land();
+      if (flight && !panelEl.isConnected) land();
       else if (flight) retarget(restingAlong(flight), SPRING_UI);
       else if (!panelEl.style.transform) finishRelease?.();
     },
@@ -608,7 +608,6 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
   } = options;
   const isOpen = options.isOpen ?? (() => sheetEl.dataset.state === "open");
   let shownOpen = isOpen();
-  let control: AxisDragControl | undefined;
   let measured = 0;
   const measure = () =>
     (measured = visibleExtent(
@@ -618,10 +617,8 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     ));
   const height = () => measured || measure();
   const isCatching = () =>
-    Boolean(
-      isDismissing?.() ||
-      (control?.isFlying() && (isExiting ? isExiting() : sheetEl.dataset.state === "closed")),
-    );
+    isDismissing?.() ||
+    (control.isFlying() && (isExiting ? isExiting() : sheetEl.dataset.state === "closed"));
   const isReorderTarget = (target: EventTarget | null) => {
     const el = target as Element | null;
     return typeof el?.closest === "function" && el.closest("[data-reorder-handle]") !== null;
@@ -678,7 +675,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
       }
     : drag;
 
-  control = bindAxisDrag({
+  const control = bindAxisDrag({
     hostEl: sheetEl,
     panelEl: sheetEl,
     getScrimEl: () => scrimEl,

@@ -53,9 +53,18 @@ export function errorText(
   const text = rawText(err);
   if (!text) return fallback;
   const names = { ...SDK_TERMS, ...terms };
-  return text.replace(SDK_NOUN, (_match, before: string, article = "", gap = "", word: string) => {
-    const term = matchCase(word, names[word.toLowerCase()]);
-    if (!article) return before + term;
-    return before + matchCase(article, /^[aeiou]/i.test(term) ? "an" : "a") + gap + term;
-  });
+  return text.replace(
+    SDK_NOUN,
+    (
+      _match,
+      before: string,
+      article: string | undefined = "",
+      gap: string | undefined = "",
+      word: string,
+    ) => {
+      const term = matchCase(word, names[word.toLowerCase()]);
+      if (!article) return before + term;
+      return before + matchCase(article, /^[aeiou]/i.test(term) ? "an" : "a") + gap + term;
+    },
+  );
 }

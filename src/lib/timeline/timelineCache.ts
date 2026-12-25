@@ -232,9 +232,13 @@ export function createCachedTimelineWarmer(options: {
     const client = untrack(() => options.clientFor(threadId));
     if (!client) return;
     queued.add(threadId);
-    queue = queue.then(() => {
+    queue = queue.then(async () => {
       queued.delete(threadId);
-      return warmCachedTimeline(client, threadId).catch(() => {});
+      try {
+        await warmCachedTimeline(client, threadId);
+      } catch {
+        return;
+      }
     });
   };
 

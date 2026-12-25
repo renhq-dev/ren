@@ -1,7 +1,9 @@
+import { isImeComposing } from "../interaction/ime";
+
 type ComposerKeyEvent = Pick<
   KeyboardEvent,
-  "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey" | "isComposing" | "keyCode"
->;
+  "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey" | "isComposing"
+> & { keyCode?: number };
 
 export function isCoarsePointer(): boolean {
   return (
@@ -14,7 +16,7 @@ export function isCoarsePointer(): boolean {
 export function suggestionActionForKey(
   event: ComposerKeyEvent,
 ): "next" | "previous" | "accept" | null {
-  if (event.isComposing || event.keyCode === 229) return null;
+  if (isImeComposing(event)) return null;
   if (event.key === "ArrowDown" || (event.ctrlKey && event.key === "n")) return "next";
   if (event.key === "ArrowUp" || (event.ctrlKey && event.key === "p")) return "previous";
   if (event.key !== "Tab" && event.key !== "Enter") return null;
@@ -26,7 +28,7 @@ export function predictionActionForKey(
   hasPrediction: boolean,
 ): "accept" | null {
   if (!hasPrediction) return null;
-  if (event.isComposing || event.keyCode === 229) return null;
+  if (isImeComposing(event)) return null;
   if (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return null;
   return event.key === "Tab" ? "accept" : null;
 }
@@ -36,7 +38,7 @@ export function submitModeForKey(
   { touchKeyboard, canQueue }: { touchKeyboard: boolean; canQueue: boolean },
 ): "send" | "queue" | null {
   if (event.key !== "Enter") return null;
-  if (event.isComposing || event.keyCode === 229) return null;
+  if (isImeComposing(event)) return null;
   if (event.shiftKey || event.altKey) return null;
   if (event.metaKey || event.ctrlKey) return "send";
   if (touchKeyboard) return null;

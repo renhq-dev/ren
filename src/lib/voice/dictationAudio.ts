@@ -189,9 +189,15 @@ export function openMicrophone(handlers: AudioCaptureHandlers): AudioCapture {
     await ctx.resume();
   };
 
+  const detachTrackListeners = () => {
+    if (!stream) return;
+    for (const track of stream.getTracks()) track.removeEventListener("ended", handlers.onEnded);
+  };
+
   const close = () => {
     if (closed) return;
     closed = true;
+    detachTrackListeners();
     source?.disconnect();
     tap?.node.disconnect();
     context?.close().catch(() => {});
@@ -203,10 +209,18 @@ export function openMicrophone(handlers: AudioCaptureHandlers): AudioCapture {
     }),
     stop: async ({ flush = false } = {}) => {
       stopped = true;
+      detachTrackListeners();
       if (stream) stopTracks(stream);
       if (flush && tap && !closed) {
-        const timeout = new Promise<void>((resolve) => setTimeout(resolve, FLUSH_TIMEOUT_MS));
-        await Promise.race([tap.flush(), timeout]);
+        let flushTimer: ReturnType<typeof setTimeout> | undefined;
+        const timeout = new Promise<void>((resolve) => {
+          flushTimer = setTimeout(resolve, FLUSH_TIMEOUT_MS);
+        });
+        try {
+          await Promise.race([tap.flush(), timeout]);
+        } finally {
+          clearTimeout(flushTimer);
+        }
       }
       close();
     },

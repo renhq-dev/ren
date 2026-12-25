@@ -54,7 +54,7 @@ describe("createArmConfirm", () => {
     page.dispatchEvent(event);
   };
 
-  const key = (init: Partial<KeyboardEvent> = {}) => {
+  const key = (init: Partial<Omit<KeyboardEvent, "keyCode">> & { keyCode?: number } = {}) => {
     const event = Object.assign(new Event("keydown", { cancelable: true }), {
       key: "Escape",
       repeat: false,

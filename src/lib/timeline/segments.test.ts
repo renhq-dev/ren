@@ -26,18 +26,21 @@ describe("parseMessageSegments", () => {
       "code",
       "markdown",
     ]);
-    if (segments[1].kind === "visual") {
-      expect(segments[1].title).toBe("My Chart");
-      expect(segments[1].path).toBe("/Users/dev/.local/state/ren/visuals/chart.html");
-    }
-    if (segments[2].kind === "image") {
-      expect(segments[2].alt).toBe("Preview");
-      expect(segments[2].src).toBe("/Users/dev/shot.png");
-    }
-    if (segments[3].kind === "code") {
-      expect(segments[3].lang).toBe("ts");
-      expect(segments[3].code).toContain("[Ignore](");
-    }
+    expect(segments[1]).toMatchObject({
+      kind: "visual",
+      title: "My Chart",
+      path: "/Users/dev/.local/state/ren/visuals/chart.html",
+    });
+    expect(segments[2]).toMatchObject({
+      kind: "image",
+      alt: "Preview",
+      src: "/Users/dev/shot.png",
+    });
+    expect(segments[3]).toMatchObject({
+      kind: "code",
+      lang: "ts",
+      code: expect.stringContaining("[Ignore]("),
+    });
   });
 
   it("decodes a visual file URL once, so a state directory with spaces resolves to its real path", () => {
@@ -70,12 +73,8 @@ describe("parseMessageSegments", () => {
     ].join("\n");
     const parsedTilde = parseMessageSegments(spacedTilde);
     expect(parsedTilde.map((s) => s.kind)).toEqual(["code", "markdown"]);
-    if (parsedTilde[0].kind === "code") {
-      expect(parsedTilde[0].lang).toBe("js");
-    }
-    if (parsedTilde[1].kind === "markdown") {
-      expect(parsedTilde[1].text).toBe("After");
-    }
+    expect(parsedTilde[0]).toMatchObject({ kind: "code", lang: "js" });
+    expect(parsedTilde[1]).toMatchObject({ kind: "markdown", text: "After" });
 
     const indented = ["  ```ts", "const x = 1;", "  ```", "Done"].join("\n");
     expect(parseMessageSegments(indented).map((s) => s.kind)).toEqual(["code", "markdown"]);

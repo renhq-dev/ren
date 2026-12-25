@@ -60,7 +60,10 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      constructor(private fn: () => void) {}
+      private fn: () => void;
+      constructor(fn: () => void) {
+        this.fn = fn;
+      }
       observe(el: Element) {
         resized.set(el, this.fn);
       }

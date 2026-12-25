@@ -1,6 +1,8 @@
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DictationAnchor } from "../../lib/voice/dictation";
+import type * as DictationModule from "../../lib/voice/dictation";
+import type * as DictationAudioModule from "../../lib/voice/dictationAudio";
 import type { DraftMentionBinding } from "../../lib/composer/mentions";
 import { setHostDictationEnabled } from "../../lib/voice/hostDictation";
 import { createComposerDictation } from "./composerDictation";
@@ -18,7 +20,7 @@ const fake = vi.hoisted(() => ({
 }));
 
 vi.mock("../../lib/voice/dictation", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../lib/voice/dictation")>();
+  const actual = await importOriginal<typeof DictationModule>();
   const { createSignal: signal } = await import("solid-js");
   return {
     ...actual,
@@ -48,7 +50,7 @@ vi.mock("../../lib/voice/dictation", async (importOriginal) => {
   };
 });
 vi.mock("../../lib/voice/dictationAudio", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../lib/voice/dictationAudio")>()),
+  ...(await importOriginal<typeof DictationAudioModule>()),
   canDictate: () => true,
 }));
 vi.mock("../../lib/interaction/overlay", () => ({ bindOverlay: vi.fn() }));

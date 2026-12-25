@@ -201,7 +201,7 @@ describe("createVirtualLineScroller scrollFade metrics", () => {
     const { flush } = stubFrames();
     const [items, setItems] = createSignal<readonly RowItem[]>(makeRows(1200));
     let scrollerEl!: HTMLDivElement;
-    let clientHeight = 600;
+    const clientHeight = 600;
     let scrollHeightReads = 0;
     let clientHeightReads = 0;
 

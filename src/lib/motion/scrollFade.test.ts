@@ -174,7 +174,7 @@ describe("scrollFade math & attachments", () => {
       const handle = attachScrollFade(el as unknown as HTMLElement, { observeMutations: false });
       bindScrollFadeRefresh(expanded, () => handle);
       bindScrollFadeRefresh(expanded, () => fakeHandle);
-      const presence = createPresence(() => !!expanded()["a"], 0);
+      const presence = createPresence(() => expanded()["a"] ?? false, 0);
       createRenderEffect(() => {
         el.scrollHeight = presence.mounted() ? 420 : 140;
       });

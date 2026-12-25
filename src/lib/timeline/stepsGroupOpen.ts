@@ -6,7 +6,7 @@ interface StepsGroupOpenState {
 }
 
 export function createStepsGroupOpenState(): StepsGroupOpenState {
-  const [opened, setOpened] = createStore<Record<string, boolean>>({});
+  const [opened, setOpened] = createStore<Record<string, boolean | undefined>>({});
   return {
     isOpen: (key) => Boolean(opened[key]),
     toggle: (key) => setOpened(key, (prev) => !prev),

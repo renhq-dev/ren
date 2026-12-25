@@ -250,7 +250,7 @@ function BackgroundRow(props: BackgroundRowProps) {
   const it = () => props.item();
   const confirm = createMemo(() => props.confirm);
   const label = () => formatBgWorkLabel(it());
-  const stopping = () => !!props.activity.stoppingIds()[it().id];
+  const stopping = () => props.activity.stoppingIds()[it().id] ?? false;
   const armed = () => props.confirm.isArmed(stopConfirmKey(it()));
   const confirming = () => armed() || stopping();
   const startedAt = () => formatFullTimestamp(it().startedAt);

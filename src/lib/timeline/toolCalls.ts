@@ -99,8 +99,11 @@ function describeValue(value: unknown): ToolSection[] {
 
 function readTextBlocks(value: unknown): string | null {
   if (!Array.isArray(value) || value.length === 0) return null;
-  const texts = value.map((block) => (readRecord(block)?.type === "text" ? block.text : null));
-  return texts.every((text) => typeof text === "string") ? texts.join("\n") : null;
+  const texts = value.map((block) => {
+    const rec = readRecord(block);
+    return rec?.type === "text" && typeof rec.text === "string" ? rec.text : null;
+  });
+  return texts.every((text): text is string => text !== null) ? texts.join("\n") : null;
 }
 
 function describeResult(value: unknown): ToolSection[] {

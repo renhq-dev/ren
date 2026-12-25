@@ -208,7 +208,7 @@ describe("scripts/deploy-ios.sh", () => {
     expect(calls.at(-1)).toBe(`git checkout -- ${PLIST}`);
     await expect(
       fsp.stat(path.join(home, `.appstoreconnect/private_keys/AuthKey_${KEY}.p8`)),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/ENOENT/);
     const keychainPass = calls
       .find((call) => call.startsWith("security create-keychain"))
       ?.split(" ")[3];
@@ -245,7 +245,7 @@ describe("scripts/deploy-ios.sh", () => {
     expect(calls.at(-1)).toBe(`git checkout -- ${PLIST}`);
     await expect(
       fsp.stat(path.join(home, `.appstoreconnect/private_keys/AuthKey_${KEY}.p8`)),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/ENOENT/);
   });
 
   it("refuses to start while Info.plist has uncommitted changes, and never discards them", async () => {
@@ -351,7 +351,7 @@ describe("scripts/deploy-ios.sh", () => {
         ].join("\n"),
     });
     expect(code).toBe(0);
-    await expect(fsp.stat(path.join(root, "pwned"))).rejects.toThrow();
+    await expect(fsp.stat(path.join(root, "pwned"))).rejects.toThrow(/ENOENT/);
     expect(calls).toContain(`env ${KEY} $(touch <root>/pwned) \`touch <root>/pwned\``);
   });
 

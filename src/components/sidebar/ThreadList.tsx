@@ -418,7 +418,7 @@ export function ThreadList(props: ThreadListProps) {
     return {
       kind: "folder" as const,
       name: group.folder.name,
-      collapsed: !!props.collapsedFolders[group.folder.id],
+      collapsed: props.collapsedFolders[group.folder.id] ?? false,
     };
   });
 
@@ -599,7 +599,7 @@ export function ThreadList(props: ThreadListProps) {
   const renderFolder = (g: Accessor<SidebarFolderGroup>) => {
     const fid = g().folder.id;
     const key = `folder:${fid}`;
-    const collapsed = () => !!props.collapsedFolders[fid];
+    const collapsed = () => props.collapsedFolders[fid] ?? false;
     const folderDraft = createMemo(() => (draftFolderId() === fid ? shownDraft() : null));
     const menuActive = () => {
       const m = openMenu();

@@ -131,16 +131,19 @@ export function createDraftOptions(input: {
       setLookup(null);
       setError(errorText(err));
     };
-    client.providers
-      .listControls({
-        provider: `${harnessId}/${model}`,
-        cwd,
-        modeId: permissionId ?? undefined,
-        thinkingOptionId: reasoningId ?? undefined,
-        providerOptions: optionValues ?? undefined,
-      })
-      .then((res) => {
-        if (res.error) return fail(res.error);
+    void (async () => {
+      try {
+        const res = await client.providers.listControls({
+          provider: `${harnessId}/${model}`,
+          cwd,
+          modeId: permissionId ?? undefined,
+          thinkingOptionId: reasoningId ?? undefined,
+          providerOptions: optionValues ?? undefined,
+        });
+        if (res.error) {
+          fail(res.error);
+          return;
+        }
         const next: Lookup = {
           key: currentKey,
           generation: gen,
@@ -155,7 +158,10 @@ export function createDraftOptions(input: {
         }
         if (stale) return;
         setLookup(next);
-      }, fail);
+      } catch (err) {
+        fail(err);
+      }
+    })();
   });
 
   createEffect(() => {

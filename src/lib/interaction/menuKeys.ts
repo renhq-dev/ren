@@ -33,8 +33,16 @@ function matchesOpener(active: Element, opener: MenuFocusOpener): boolean {
   return active === opener;
 }
 
+interface FocusableMenuItem {
+  focus: (options?: FocusOptions) => void;
+  scrollIntoView?: (options?: ScrollIntoViewOptions) => void;
+}
+
 export function focusFirstMenuItem(
-  panel: () => Pick<HTMLElement, "querySelector"> | null | undefined,
+  panel: () =>
+    | { querySelector: (selector: string) => Element | FocusableMenuItem | null }
+    | null
+    | undefined,
   opener: MenuFocusOpener,
   env: MenuFocusEnv = browserFocusEnv,
   targets: readonly string[] = MENU_ITEM_FIRST,
@@ -45,7 +53,7 @@ export function focusFirstMenuItem(
     const root = panel();
     if (!root) return;
     for (const target of targets) {
-      const el = root.querySelector<HTMLElement>(target);
+      const el = root.querySelector(target) as FocusableMenuItem | null;
       if (!el) continue;
       el.focus({ preventScroll: true });
       el.scrollIntoView?.({ block: "nearest" });

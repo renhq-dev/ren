@@ -133,18 +133,20 @@ describe("standalone ren server", () => {
       },
     );
     try {
-      const childPort = await new Promise<number>((resolve, reject) => {
-        let out = "";
-        child.stdout.on("data", (chunk: Buffer) => {
-          out += chunk.toString("utf8");
-          const match = /listening on http:\/\/127\.0\.0\.1:(\d+) \((\S+)\)/.exec(out);
-          if (match) {
-            expect(match[2]).toBe(`ws://127.0.0.1:${daemonPort}`);
-            resolve(Number(match[1]));
-          }
-        });
-        child.once("exit", (code) => reject(new Error(`server exited with ${code}`)));
-      });
+      const { childPort, daemonUrl } = await new Promise<{ childPort: number; daemonUrl: string }>(
+        (resolve, reject) => {
+          let out = "";
+          child.stdout.on("data", (chunk: Buffer) => {
+            out += chunk.toString("utf8");
+            const match = /listening on http:\/\/127\.0\.0\.1:(\d+) \((\S+)\)/.exec(out);
+            if (match) {
+              resolve({ childPort: Number(match[1]), daemonUrl: match[2] });
+            }
+          });
+          child.once("exit", (code) => reject(new Error(`server exited with ${code}`)));
+        },
+      );
+      expect(daemonUrl).toBe(`ws://127.0.0.1:${daemonPort}`);
       const reply = await new Promise<string>((resolve, reject) => {
         const socket = net.connect(childPort, "127.0.0.1", () => {
           socket.write(

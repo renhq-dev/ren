@@ -125,7 +125,10 @@ async function waitSandboxWebReady(
         const body = (await res.json()) as { address?: unknown };
         if (typeof body?.address === "string" && body.address.length > 0) return;
       }
-    } catch {}
+    } catch {
+      await new Promise((r) => setTimeout(r, 150));
+      continue;
+    }
     await new Promise((r) => setTimeout(r, 150));
   }
   throw new Error(`Timed out waiting for sandbox web server at ${url}`);
@@ -142,7 +145,10 @@ async function stopChild(child: ChildProcess | null | undefined): Promise<void> 
     const timer = setTimeout(() => {
       try {
         child.kill("SIGKILL");
-      } catch {}
+      } catch {
+        resolve();
+        return;
+      }
       resolve();
     }, 5000);
     child.once("exit", () => {
@@ -522,7 +528,7 @@ export async function startSandbox(options: StartSandboxOptions): Promise<Runnin
 
   const cleanup = async (): Promise<void> => {
     await webPortReservation?.release();
-    for (const child of children.splice(0).toReversed()) {
+    for (const child of children.splice(0).reverse()) {
       await stopChild(child);
     }
     await fsp.rm(rootDir, { recursive: true, force: true }).catch(() => undefined);

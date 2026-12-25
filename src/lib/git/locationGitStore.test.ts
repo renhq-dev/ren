@@ -19,9 +19,10 @@ import {
 import type { RenDaemonClient } from "../daemon/daemon";
 import { fakeDaemon, fakeHostPool, fakePeer } from "../../test/fakeDaemon";
 import { AMBIENT_LOADING_DELAY_MS } from "../pending";
+import type * as NewThreadSidebarModule from "../threads/newThreadSidebar";
 
 vi.mock("../threads/newThreadSidebar", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../threads/newThreadSidebar")>()),
+  ...(await importOriginal<typeof NewThreadSidebarModule>()),
   resolveDraftDetails: (location: { path: string } | null) =>
     location
       ? {

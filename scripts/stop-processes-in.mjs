@@ -37,7 +37,7 @@ function findProcessesIn(dir) {
     const match = /^\s*(\d+) (.*)$/.exec(line);
     const command = match && commands.get(Number(match[1]));
     if (!command || !match[2].startsWith(command)) continue;
-    const env = match[2].slice(command.length);
+    const env = match[2].substring(command.length);
     if (env.includes(` HOME=${dir}/`) || env.includes(` TMPDIR=${dir}/`))
       found.add(Number(match[1]));
   }

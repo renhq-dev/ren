@@ -909,4 +909,75 @@ describe("Popover contract", () => {
       waapi.restore();
     }
   });
+
+  it("removes all listeners attached in the panel ref on cleanup", async () => {
+    const added: Array<{
+      el: EventTarget;
+      type: string;
+      listener: EventListenerOrEventListenerObject | null;
+      capture: boolean;
+    }> = [];
+    const removed: Array<{
+      el: EventTarget;
+      type: string;
+      listener: EventListenerOrEventListenerObject | null;
+      capture: boolean;
+    }> = [];
+    const origAdd = EventTarget.prototype.addEventListener;
+    const origRemove = EventTarget.prototype.removeEventListener;
+    const isCapture = (options?: boolean | AddEventListenerOptions) =>
+      typeof options === "boolean" ? options : Boolean(options?.capture);
+
+    const addSpy = vi.spyOn(EventTarget.prototype, "addEventListener").mockImplementation(function (
+      this: EventTarget,
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      added.push({ el: this, type, listener, capture: isCapture(options) });
+      return origAdd.call(this, type, listener, options);
+    });
+    const removeSpy = vi
+      .spyOn(EventTarget.prototype, "removeEventListener")
+      .mockImplementation(function (
+        this: EventTarget,
+        type: string,
+        listener: EventListenerOrEventListenerObject | null,
+        options?: boolean | EventListenerOptions,
+      ) {
+        removed.push({ el: this, type, listener, capture: isCapture(options) });
+        return origRemove.call(this, type, listener, options);
+      });
+
+    try {
+      const m = mount();
+      m.setOpen(true);
+      const pop = document.querySelector<HTMLElement>("[data-popover]")!;
+      const attached = added.filter((entry) => entry.el === pop);
+      expect(attached.map((entry) => entry.type).sort()).toEqual([
+        "focusin",
+        "focusout",
+        "keydown",
+        "mousedown",
+        "pointerdown",
+      ]);
+
+      m.setOpen(false);
+      await exit();
+      expect(document.querySelector("[data-popover]")).toBeNull();
+
+      const detached = removed.filter((entry) => entry.el === pop);
+      const remaining = attached.filter(
+        (entry) =>
+          !detached.some(
+            (r) =>
+              r.type === entry.type && r.listener === entry.listener && r.capture === entry.capture,
+          ),
+      );
+      expect(remaining).toEqual([]);
+    } finally {
+      addSpy.mockRestore();
+      removeSpy.mockRestore();
+    }
+  });
 });

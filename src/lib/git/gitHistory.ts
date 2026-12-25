@@ -195,8 +195,9 @@ export function createCheckoutStatusStore(options: {
     onCleanup(() => {
       active = false;
     });
-    client.getCheckoutStatus(cwd).then(
-      (status) => {
+    void (async () => {
+      try {
+        const status = await client.getCheckoutStatus(cwd);
         if (!active) return;
         const currentBranch = branch === null && status.currentBranch ? status.currentBranch : null;
         if (currentBranch) {
@@ -205,11 +206,10 @@ export function createCheckoutStatusStore(options: {
         } else {
           record([key], status);
         }
-      },
-      () => {
+      } catch {
         if (active && !untrack(results).has(key)) record([key], null);
-      },
-    );
+      }
+    })();
   });
 
   const status = () => {

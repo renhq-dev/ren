@@ -989,14 +989,19 @@ describe("CSS browser, minifier, and perf invariants", () => {
     for (const r of RULES) {
       expect(r.decls.has("view-transition-name"), label(r)).toBe(false);
       expect(r.selector, label(r)).not.toContain("::view-transition");
+      const badTransitions: string[] = [];
       for (const [key, value] of r.entries) {
-        if (key === "transition" || key === "transition-property") {
-          expect(value, label(r)).not.toMatch(/(?:^|,\s*)all(?:\s|,|$)/);
+        if (
+          (key === "transition" || key === "transition-property") &&
+          /(?:^|,\s*)all(?:\s|,|$)/.test(value)
+        ) {
+          badTransitions.push(`${label(r)}: ${key}: ${value}`);
         }
-        if (r.selector.includes("#root") && key.startsWith("transition")) {
-          expect(value, label(r)).not.toMatch(/height/);
+        if (r.selector.includes("#root") && key.startsWith("transition") && /height/.test(value)) {
+          badTransitions.push(`${label(r)}: ${key}: ${value}`);
         }
       }
+      expect(badTransitions).toEqual([]);
     }
     for (const r of RULES.filter((r) => r.context.some((c) => c.startsWith("@keyframes ")))) {
       for (const [property] of r.entries)

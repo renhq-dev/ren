@@ -157,8 +157,7 @@ function threadLinkTarget(
   const link = closest.call(target, THREAD_LINK_SELECTOR);
   const ref = link?.getAttribute("data-thread-id") || null;
   if (!ref) return null;
-  const hostEl =
-    typeof link?.closest === "function" ? link.closest<Element>("[data-host-id]") : null;
+  const hostEl = typeof link?.closest === "function" ? link.closest("[data-host-id]") : null;
   const hostId = hostEl?.getAttribute("data-host-id") || null;
   return { ref, hostId };
 }

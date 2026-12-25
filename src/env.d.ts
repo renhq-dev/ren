@@ -1,9 +1,8 @@
-declare const __REN_VERSION__: string;
-declare const __REN_BUNDLE_MANIFEST__: import("./lib/platform/bundleManifest").BundleManifest;
-declare const __REN_WHATS_NEW__: import("./lib/platform/changelog").CurrentReleaseNotes | null;
+import type { BundleManifest } from "./lib/platform/bundleManifest";
+import type { CurrentReleaseNotes } from "./lib/platform/changelog";
 
-declare module "solid-js/dist/dev.js" {
-  export * from "solid-js";
+declare global {
+  const __REN_VERSION__: string;
+  const __REN_BUNDLE_MANIFEST__: BundleManifest;
+  const __REN_WHATS_NEW__: CurrentReleaseNotes | null;
 }
-
-declare module "jsdom";

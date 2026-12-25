@@ -245,7 +245,9 @@ class SandboxAgentSession implements AgentSession {
     for (const cb of this.subscribers) {
       try {
         cb(tagged);
-      } catch {}
+      } catch {
+        continue;
+      }
     }
   }
 

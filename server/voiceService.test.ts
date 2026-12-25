@@ -360,7 +360,13 @@ describe("voice routes", () => {
     fetchImpl = (_url, init) => {
       seen = init.signal ?? undefined;
       return new Promise((_, reject) => {
-        init.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        init.signal?.addEventListener("abort", () =>
+          reject(
+            init.signal?.reason instanceof Error
+              ? init.signal.reason
+              : new Error(String(init.signal?.reason ?? "aborted")),
+          ),
+        );
       });
     };
     const pending = postJson("/api/voice-config/test", {});

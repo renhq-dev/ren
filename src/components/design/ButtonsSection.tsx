@@ -402,7 +402,7 @@ export function ButtonsSection() {
           <Caption>disabled</Caption>
           <Switch checked={switches().on} onChange={flip("on")} aria-label="Visuals" />
           <Switch
-            checked={Boolean(switches().off)}
+            checked={switches().off ?? false}
             onChange={flip("off")}
             aria-label="Voice dictation"
           />

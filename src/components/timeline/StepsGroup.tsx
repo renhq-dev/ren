@@ -556,7 +556,7 @@ function StepsList(props: StepsListProps) {
                   subagentOpener={props.subagentOpener}
                   subagentModel={props.subagentModel}
                   paused={props.paused}
-                  open={!!props.expandedKeys[key]}
+                  open={props.expandedKeys[key] ?? false}
                   onToggle={(rowEl, btnEl) => toggleStep(key, rowEl, btnEl)}
                 />
               );

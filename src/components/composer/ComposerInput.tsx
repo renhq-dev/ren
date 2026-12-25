@@ -21,6 +21,7 @@ import {
 import type { DeliveryMode } from "../../lib/composer/composerDelivery";
 import type { previewDictation } from "../../lib/voice/dictation";
 import { isFileNameListing, readPastedFiles } from "../../lib/composer/fileAttachments";
+import { isImeComposing } from "../../lib/interaction/ime";
 import { PrimaryHostContext } from "../../lib/daemon/hostRef";
 import {
   applyMentionSelection,
@@ -675,12 +676,7 @@ export function ComposerInput(props: ComposerInputProps) {
                 else selectSkill(skill);
                 return;
               }
-              if (
-                e.key === "Escape" &&
-                !e.isComposing &&
-                e.keyCode !== 229 &&
-                skills.dismissPending()
-              ) {
+              if (e.key === "Escape" && !isImeComposing(e) && skills.dismissPending()) {
                 e.preventDefault();
                 return;
               }
@@ -698,7 +694,7 @@ export function ComposerInput(props: ComposerInputProps) {
                   ctrlKey: e.ctrlKey,
                   altKey: e.altKey,
                   shiftKey: e.shiftKey,
-                  isComposing: e.isComposing || e.keyCode === 229,
+                  isComposing: isImeComposing(e),
                 })
               ) {
                 e.preventDefault();

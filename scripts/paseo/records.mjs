@@ -5,7 +5,7 @@ import { renamePath } from "./rename.mjs";
 export const DAEMON = "packages/daemon/";
 export const LOG = `${DAEMON}paseo-decisions.txt`;
 export const STATE = `${DAEMON}paseo.json`;
-const DECISIONS = ["pending", "take", "adapt", "skip"];
+const DECISIONS = new Set(["pending", "take", "adapt", "skip"]);
 
 export const loadState = () => JSON.parse(readFileSync(STATE, "utf8"));
 
@@ -35,7 +35,7 @@ export function readLog(text = readFileSync(LOG, "utf8")) {
     const [sha, decision, title, reason, ...rest] = row.split("\t");
     if (
       !/^[0-9a-f]{40}$/.test(sha) ||
-      !DECISIONS.includes(decision) ||
+      !DECISIONS.has(decision) ||
       !title ||
       !reason ||
       rest.length

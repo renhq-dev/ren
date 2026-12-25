@@ -454,7 +454,7 @@ export function Popover<T>(props: PopoverProps<T>) {
     });
     bindOverlay({
       modal: false,
-      contains: (target) => Boolean(untrack(panel)?.contains(target) || anchorOwns(target)),
+      contains: (target) => untrack(panel)?.contains(target) || anchorOwns(target),
       panel: () => untrack(panel),
       opener: anchorElement,
       onClose: close,
@@ -608,13 +608,14 @@ export function Popover<T>(props: PopoverProps<T>) {
         };
         const onPressEnd = (e: MouseEvent) => finishPress(e, false);
         const onPointerCancel = (e: PointerEvent) => finishPress(e, true);
+        const onFocusIn = () => {
+          focusedInside = true;
+        };
         el.addEventListener("pointerdown", startPress, true);
         el.addEventListener("mousedown", startPress, true);
         el.addEventListener("keydown", leaveByTab);
         el.addEventListener("focusout", leaveByFocus);
-        el.addEventListener("focusin", () => {
-          focusedInside = true;
-        });
+        el.addEventListener("focusin", onFocusIn);
         document.addEventListener("pointerup", onPressEnd, true);
         document.addEventListener("mouseup", onPressEnd, true);
         document.addEventListener("pointercancel", onPointerCancel, true);
@@ -625,6 +626,9 @@ export function Popover<T>(props: PopoverProps<T>) {
           pressedControl = null;
           el.removeEventListener("pointerdown", startPress, true);
           el.removeEventListener("mousedown", startPress, true);
+          el.removeEventListener("keydown", leaveByTab);
+          el.removeEventListener("focusout", leaveByFocus);
+          el.removeEventListener("focusin", onFocusIn);
           document.removeEventListener("pointerup", onPressEnd, true);
           document.removeEventListener("mouseup", onPressEnd, true);
           document.removeEventListener("pointercancel", onPointerCancel, true);

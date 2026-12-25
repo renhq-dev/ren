@@ -276,9 +276,15 @@ const historyPages = new WeakMap<object, Map<string, HistoryCacheEntry>>();
 
 function cacheEntry(client: object, list: string): HistoryCacheEntry {
   let pages = historyPages.get(client);
-  if (!pages) historyPages.set(client, (pages = new Map()));
+  if (!pages) {
+    pages = new Map();
+    historyPages.set(client, pages);
+  }
   let entry = pages.get(list);
-  if (!entry) pages.set(list, (entry = { version: 0 }));
+  if (!entry) {
+    entry = { version: 0 };
+    pages.set(list, entry);
+  }
   return entry;
 }
 

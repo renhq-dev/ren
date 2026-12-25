@@ -163,7 +163,7 @@ function estimateVisualDocBytes(template: VisualDocTemplate | null, rawHtml = ""
   return template ? (template.html.length + template.needle.length) * 2 : rawHtml.length * 2;
 }
 
-export function createVisualDocs<A extends object = Record<never, never>>(
+export function createVisualDocs<A extends object = Record<string, never>>(
   limit = VISUAL_DOC_LIMIT,
   request: Request = (url, init) => fetch(url, init),
   analyze: Analyze<A> = () => ({}) as A,

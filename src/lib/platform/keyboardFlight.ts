@@ -103,7 +103,15 @@ function glidePart(
     if (Math.abs(to) <= MIN_OFFSET_PX && animations.get(part) === animation) stopPart(part);
     onSettled();
   };
-  animation.finished.then(settled, settled);
+  void (async () => {
+    try {
+      await animation.finished;
+    } catch {
+      settled();
+      return;
+    }
+    settled();
+  })();
 }
 
 export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFlight {

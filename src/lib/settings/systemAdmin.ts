@@ -214,7 +214,7 @@ export function readThreadTitles(config: DaemonConfig): ThreadTitles {
     config.metadataGeneration?.providers ?? []
   ).map(toPick);
   return {
-    enabled: config.ren.threadTitles.enabled === true,
+    enabled: config.ren.threadTitles.enabled,
     primary,
     fallback,
     rest,
@@ -250,7 +250,7 @@ export function summarizePromptPredictions(
 }
 
 export function readVisuals(config: DaemonConfig): Visuals {
-  return { enabled: config.ren.visuals.enabled === true };
+  return { enabled: config.ren.visuals.enabled };
 }
 
 export function readMainCheckoutAutoUpdate(config: DaemonConfig): MainCheckoutAutoUpdate {

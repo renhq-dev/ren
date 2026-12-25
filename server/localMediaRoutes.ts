@@ -75,7 +75,7 @@ interface LocalMediaContext {
 export const macOpener: LocalOpener = (args) =>
   new Promise((resolve, reject) => {
     execFile("/usr/bin/open", [...args], { timeout: 10000 }, (err) =>
-      err ? reject(err) : resolve(),
+      err ? reject(new Error(err.message, { cause: err })) : resolve(),
     );
   });
 

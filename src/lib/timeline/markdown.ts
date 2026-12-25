@@ -112,8 +112,10 @@ renderer.link = function ({ href, title, tokens }) {
 
 renderer.br = () => "<br>\n";
 
+const baseTableRenderer = new Renderer();
+
 renderer.table = function (token) {
-  return `<div class="ren-table-wrap">${Renderer.prototype.table.call(this, token).trimEnd()}</div>\n`;
+  return `<div class="ren-table-wrap">${baseTableRenderer.table.call(this, token).trimEnd()}</div>\n`;
 };
 
 const LIST_CODE_CLASS = "ren-list-code";
@@ -129,8 +131,9 @@ export function renderListItem(
 ): string {
   const body = item.tokens.map((token, index) => {
     if (token.type === "code" && token.codeBlockStyle !== "indented") {
-      const lang = (token.lang ?? "").split(/\s+/)[0];
-      return `<div class="${LIST_CODE_CLASS}" data-lang="${escapeAttr(lang)}">${parse([{ ...token, text: token.text.replaceAll(CODE_TAB, "\t") }])}</div>\n`;
+      const codeToken = token as Tokens.Code;
+      const lang = (codeToken.lang ?? "").split(/\s+/)[0];
+      return `<div class="${LIST_CODE_CLASS}" data-lang="${escapeAttr(lang)}">${parse([{ ...codeToken, text: codeToken.text.replaceAll(CODE_TAB, "\t") }])}</div>\n`;
     }
     const before = item.tokens[index - 1]?.type;
     const followsBlock = before !== undefined && before !== "text" && before !== "checkbox";

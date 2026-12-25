@@ -872,12 +872,11 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       firstPage = handle.timeline.refetch(FIRST_TAIL_REQUEST),
     ) => {
       const startDrops = connDrops;
-      firstPage.then(
-        () => {
+      void firstPage
+        .then(() => {
           if (session.landing === "waiting") session.landing = "arrived";
-        },
-        () => {},
-      );
+        })
+        .catch(() => {});
       const canBridge =
         (initialDone || bridgeInitial) && Boolean(confirmedEpoch) && confirmedMaxSeq >= 0;
       const page = await fetchTimelineMessagePage((opts) => handle.timeline.refetch(opts), {

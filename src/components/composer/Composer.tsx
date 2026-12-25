@@ -183,7 +183,7 @@ export function Composer(props: ComposerProps) {
   const draftFocusKey = createMemo(() => props.newThread?.focusKey ?? 0);
   const threadId = createMemo(() => (isDraftMode() ? null : (props.thread?.id ?? null)));
   const sessionKey = createMemo(() => (isDraftMode() ? `draft:${draftSessionId()}` : threadId()));
-  const isCreating = createMemo(() => !props.newThread && Boolean(props.creating));
+  const isCreating = createMemo(() => !props.newThread && props.creating);
   const isHostOffline = createMemo(() => Boolean(props.hostOffline));
   const inputLocked = createMemo(() => Boolean(props.noHarnesses) || isHostOffline());
   const held = createMemo(() => Boolean(props.held));

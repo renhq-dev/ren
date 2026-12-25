@@ -11,7 +11,10 @@ afterEach(() => {
   dispose = () => {};
 });
 
-const flushMicrotasks = () => Promise.resolve().then(() => Promise.resolve());
+const flushMicrotasks = async () => {
+  await Promise.resolve();
+  await Promise.resolve();
+};
 
 describe("createAttachmentArrival", () => {
   it("suppresses animation across thread and draft switches even when queried synchronously", async () => {

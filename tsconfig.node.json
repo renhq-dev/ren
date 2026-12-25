@@ -3,17 +3,13 @@
   "compilerOptions": {
     "lib": ["ESNext"],
     "types": ["node"],
-    "erasableSyntaxOnly": true
+    "allowJs": true
   },
   "include": [
     "vite.config.ts",
+    "vitest.config.ts",
     "server/**/*.ts",
-    "scripts/deploy.test.ts",
-    "scripts/deployIos.test.ts",
-    "scripts/iosPlist.test.ts",
-    "scripts/publish-app.ts",
-    "scripts/qa-sandbox.ts",
-    "scripts/sandbox/**/*.ts",
+    "scripts/**/*.ts",
     "src/test/ast.ts",
     "src/test/contracts/copyCorpus.ts",
     "src/test/contracts/copy.test.ts",

@@ -388,7 +388,7 @@ describe("apiKeyStore", () => {
     await store.switchMode("key");
     expect(store.switchFailure()?.target).toBe("key");
     server.failMode = true;
-    await expect(store.switchMode("subscription")).rejects.toThrow();
+    await expect(store.switchMode("subscription")).rejects.toThrow("Couldn't save the change.");
     server.failMode = false;
     refreshed.length = 0;
     failSecond = false;

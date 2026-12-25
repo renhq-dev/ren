@@ -1,3 +1,5 @@
+import { isImeComposing } from "../interaction/ime";
+
 export interface PasteDraft {
   text: string;
 }
@@ -11,10 +13,10 @@ export const prefillPasteDraft = (
 type PasteKeyAction = "insert" | "close" | null;
 
 export function pasteKeyAction(
-  e: Pick<KeyboardEvent, "key" | "shiftKey" | "isComposing" | "keyCode">,
+  e: Pick<KeyboardEvent, "key" | "shiftKey" | "isComposing"> & { keyCode?: number },
   inField: boolean,
 ): PasteKeyAction {
-  if (e.isComposing || e.keyCode === 229) return null;
+  if (isImeComposing(e)) return null;
   if (e.key === "Escape") return "close";
   if (e.key === "Enter" && !e.shiftKey && inField) return "insert";
   return null;

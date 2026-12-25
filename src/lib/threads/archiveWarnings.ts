@@ -111,6 +111,8 @@ function describeWarning(warning: RenArchiveWarning): string {
         `Its directory has ${entries} items that will be permanently deleted.`,
       );
     }
+    default:
+      break;
   }
   return warning.message.trim();
 }

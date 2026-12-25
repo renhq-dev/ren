@@ -2,6 +2,7 @@ import { createEffect, createMemo, onCleanup, Show, untrack } from "solid-js";
 import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronUp from "lucide-solid/icons/chevron-up";
 import X from "lucide-solid/icons/x";
+import { isImeComposing } from "../../lib/interaction/ime";
 import {
   bindOverlay,
   canTakeFocus,
@@ -79,7 +80,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
   });
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!props.open || e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
+    if (!props.open || e.key !== "Enter" || isImeComposing(e)) return;
     e.preventDefault();
     search.step(e.shiftKey ? -1 : 1);
   };

@@ -226,12 +226,12 @@ describe("Keyed", () => {
       const renderedId = createMemo(() => scopeId());
       const isActiveView = () => renderedId() === selectedId();
       const showWorking = createMemo(() => isActiveView() && activeFlag());
-      let readKeyed: Accessor<number[]> | undefined;
+      const readKeyed: { current?: Accessor<number[]> } = {};
       const projected = createMemo(() => {
         const list = source();
-        if (readKeyed) {
+        if (readKeyed.current) {
           reentrantReads += 1;
-          untrack(readKeyed);
+          untrack(readKeyed.current);
         }
         return list;
       });
@@ -262,7 +262,7 @@ describe("Keyed", () => {
           );
         },
       }) as unknown as Accessor<number[]>;
-      readKeyed = keyed;
+      readKeyed.current = keyed;
       createEffect(() => {
         keyed();
       });

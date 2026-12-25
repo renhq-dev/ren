@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FakeAnimatable, FakeAnimation } from "../../test/waapi";
+import { FakeAnimatable, type FakeAnimation } from "../../test/waapi";
 import {
   bindBottomSheetDrag,
   bindMobileDrawerDrag,
@@ -84,7 +84,10 @@ class FakeElement extends PhasedTarget {
 class FakeMO {
   static active = new Set<FakeMO>();
   targets: unknown[] = [];
-  constructor(readonly cb: () => void) {}
+  readonly cb: () => void;
+  constructor(cb: () => void) {
+    this.cb = cb;
+  }
   observe(t: unknown) {
     this.targets.push(t);
     FakeMO.active.add(this);

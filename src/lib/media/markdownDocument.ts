@@ -539,10 +539,12 @@ export function findHeadingElement(
 ): HTMLElement | null {
   const decoded = safeDecode(rawFragment.replace(/^#/, "")).trim();
   if (!decoded) return null;
-  const targets = [decoded, decoded.toLowerCase(), slugifyHeading(decoded)].filter(Boolean);
+  const targets = new Set(
+    [decoded, decoded.toLowerCase(), slugifyHeading(decoded)].filter(Boolean),
+  );
   for (const el of container.querySelectorAll<HTMLElement>("[data-md-heading]")) {
     const slug = el.dataset.mdHeading ?? "";
-    if (targets.includes(slug)) return el;
+    if (targets.has(slug)) return el;
   }
   return null;
 }
@@ -613,8 +615,10 @@ documentRenderer.image = ({ href, title, text }) => {
 
 documentRenderer.br = () => "<br>\n";
 
+const baseDocumentTableRenderer = new Renderer();
+
 documentRenderer.table = function (token) {
-  return `<div class="ren-table-wrap">${Renderer.prototype.table.call(this, token).trimEnd()}</div>\n`;
+  return `<div class="ren-table-wrap">${baseDocumentTableRenderer.table.call(this, token).trimEnd()}</div>\n`;
 };
 
 documentRenderer.checkbox = ({ checked }) =>

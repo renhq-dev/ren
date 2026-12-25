@@ -3,8 +3,10 @@ import solid from "vite-plugin-solid";
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import type http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import type { Duplex } from "node:stream";
 import { hasAllowedOrigin } from "./server/httpUtils.ts";
 import { createLocalRoutes } from "./server/localRoutes.ts";
 import { BUNDLE_MANIFEST_FILE, createBundleManifest } from "./src/lib/platform/bundleManifest.ts";
@@ -71,6 +73,7 @@ export default defineConfig({
         if (isOptimizedDepModuleId(id)) {
           return { code: `${code}\n`, map: { mappings: "" } };
         }
+        return null;
       },
     },
     {
@@ -93,9 +96,12 @@ export default defineConfig({
           serverMode: resolveDevServerMode(process.env),
         });
         server.middlewares.use(localRoutes.middleware);
-        server.httpServer?.on("upgrade", (req, socket, head) => {
-          localRoutes.upgrade(req, socket, head, ALLOWED_DEV_HOSTS);
-        });
+        server.httpServer?.on(
+          "upgrade",
+          (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
+            localRoutes.upgrade(req, socket, head, ALLOWED_DEV_HOSTS);
+          },
+        );
         server.httpServer?.once("close", () => localRoutes.close());
       },
     },
