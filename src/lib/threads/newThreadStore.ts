@@ -261,12 +261,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     const cur = draft();
     if (!cur.hasExplicitFolder && cur.folderId === null) return;
     const prevFolderId = cur.folderId;
-    const next = { ...cur, folderId: null, hasExplicitFolder: false };
-    setDraft(next);
-    if (derived.hasContent() || next.pendingAgentId || next.createdWorkspaceId) {
-      saveNewThreadDraft(next);
-      return;
-    }
+    setDraft({ ...cur, folderId: null, hasExplicitFolder: false });
     const stored = loadNewThreadDraft();
     if (stored.hasExplicitFolder && stored.folderId === prevFolderId) {
       saveNewThreadDraft({ ...stored, folderId: null, hasExplicitFolder: false });

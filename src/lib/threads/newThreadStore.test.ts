@@ -439,7 +439,7 @@ describe("newThreadStore", () => {
     expect([ctx.store.passiveFallback(), ctx.store.composerDraft()!.focusKey]).toEqual([true, -1]);
   });
 
-  it("preserves another tab's unsent draft text when a deleted folder clears a stale blank folder draft", () => {
+  it("preserves another tab's unsent draft text when a deleted folder clears a stale blank, image-only, or older-text folder draft", () => {
     ctx.store.openDraft("", "f1");
     saveNewThreadDraft({
       ...createEmptyNewThreadDraft(),
@@ -451,6 +451,53 @@ describe("newThreadStore", () => {
     expect([ctx.store.folderId(), ctx.store.folderName()]).toEqual([null, null]);
     expect(loadNewThreadDraft()).toMatchObject({
       text: "Written in another tab",
+      folderId: null,
+      hasExplicitFolder: false,
+    });
+
+    ctx.setSidebarState((s) => ({ ...s, folders: [{ id: "f1", name: "Work" }] }));
+    ctx.store.openDraft("", "f1");
+    ctx.store.composerDraft()!.onUpdateFiles(
+      (prev) => ({
+        ...prev,
+        images: [
+          {
+            id: "img1",
+            name: "shot.png",
+            mimeType: "image/png",
+            previewUrl: "data:image/png;base64,AA==",
+            size: 12,
+            uploaded: null,
+          },
+        ],
+      }),
+      ctx.store.composerDraft()!.sessionId,
+    );
+    saveNewThreadDraft({
+      ...createEmptyNewThreadDraft(),
+      text: "Tab B text",
+      folderId: "f1",
+      hasExplicitFolder: true,
+    });
+    ctx.setSidebarState((s) => ({ ...s, folders: [] }));
+    expect(loadNewThreadDraft()).toMatchObject({
+      text: "Tab B text",
+      folderId: null,
+      hasExplicitFolder: false,
+    });
+
+    ctx.setSidebarState((s) => ({ ...s, folders: [{ id: "f1", name: "Work" }] }));
+    ctx.store.openDraft("", "f1");
+    ctx.store.composerDraft()!.onTextChange("Older Tab A text");
+    saveNewThreadDraft({
+      ...createEmptyNewThreadDraft(),
+      text: "Newer Tab B text",
+      folderId: "f1",
+      hasExplicitFolder: true,
+    });
+    ctx.setSidebarState((s) => ({ ...s, folders: [] }));
+    expect(loadNewThreadDraft()).toMatchObject({
+      text: "Newer Tab B text",
       folderId: null,
       hasExplicitFolder: false,
     });
