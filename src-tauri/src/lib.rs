@@ -30,7 +30,6 @@ const PLATFORM: &str = if cfg!(target_os = "ios") {
     "macos"
 };
 
-#[cfg(any(target_os = "macos", target_os = "ios", test))]
 pub(crate) const SHELL_BG_RGB: (f64, f64, f64) = (13.0 / 255.0, 17.0 / 255.0, 22.0 / 255.0);
 
 #[cfg(any(target_os = "macos", test))]
@@ -115,7 +114,6 @@ impl CommittedPage {
         track.loading = None;
     }
 
-    #[cfg(any(target_os = "macos", target_os = "ios", test))]
     pub(crate) fn clear(&self) {
         let mut track = lock_unpoisoned(&self.0);
         track.committed = None;
@@ -133,16 +131,11 @@ impl CommittedPage {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios", test))]
 const TERMINATE_COOLDOWN: Duration = Duration::from_secs(5);
-#[cfg(any(target_os = "macos", target_os = "ios", test))]
 const TERMINATE_BURST_WINDOW: Duration = Duration::from_secs(60);
-#[cfg(any(target_os = "macos", target_os = "ios", test))]
 const TERMINATE_BURST_LIMIT: usize = 3;
-#[cfg(any(target_os = "macos", target_os = "ios"))]
 const TERMINATE_DEFER_SLACK: Duration = Duration::from_millis(20);
 
-#[cfg(any(target_os = "macos", target_os = "ios", test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RecoveryPermit {
     Now,
@@ -150,7 +143,6 @@ enum RecoveryPermit {
     Deny,
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios", test))]
 #[derive(Default)]
 struct TerminateRecoveryInner {
     recent: Vec<Instant>,
@@ -159,13 +151,11 @@ struct TerminateRecoveryInner {
     next_generation: u64,
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios", test))]
 #[derive(Default)]
 struct TerminateRecoveryGuard {
     inner: Mutex<TerminateRecoveryInner>,
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios", test))]
 impl TerminateRecoveryGuard {
     fn mark_pending(&self) {
         lock_unpoisoned(&self.inner).pending = true;
@@ -224,13 +214,11 @@ impl TerminateRecoveryGuard {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios", test))]
 fn is_trusted_recovery_commit(url: &Url, pinned: Option<&Url>, home: &Url, dev: bool) -> bool {
     url.as_str() != "about:blank"
         && (native::caller_allowed(url, pinned, home, dev) || navigation::same_origin(url, home))
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios", test))]
 #[derive(Debug, PartialEq, Eq)]
 enum TerminateAction {
     Reload,
@@ -238,7 +226,6 @@ enum TerminateAction {
     Ignore,
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios", test))]
 fn terminate_recovery_action(
     page: Option<&Url>,
     pinned: Option<&Url>,
@@ -260,7 +247,6 @@ fn terminate_recovery_action(
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios", test))]
 fn recover_terminated_webview_at<R: Runtime>(
     webview: &tauri::Webview<R>,
     now: Instant,
@@ -289,7 +275,6 @@ fn recover_terminated_webview_at<R: Runtime>(
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
 fn schedule_deferred_recovery(webview: &tauri::Webview, delay: Duration, generation: u64) {
     let webview = webview.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -303,7 +288,6 @@ fn schedule_deferred_recovery(webview: &tauri::Webview, delay: Duration, generat
     });
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
 fn recover_terminated_webview(webview: &tauri::Webview) -> bool {
     recover_terminated_webview_at(webview, Instant::now(), |delay, generation| {
         schedule_deferred_recovery(webview, delay, generation);
@@ -417,40 +401,34 @@ fn handle_page_load(
         PageLoadEvent::Started => {
             let url = payload.url();
             handle.state::<CommittedPage>().set_loading(url.clone());
-            #[cfg(any(target_os = "macos", target_os = "ios"))]
-            {
-                let pinned = lock_unpoisoned(&handle.state::<ServerPin>().0).clone();
-                if is_trusted_recovery_commit(
-                    url,
-                    pinned.as_ref(),
-                    &home_url(handle.config()),
-                    tauri::is_dev(),
-                ) {
-                    handle.state::<TerminateRecoveryGuard>().clear_pending();
-                }
+            let pinned = lock_unpoisoned(&handle.state::<ServerPin>().0).clone();
+            if is_trusted_recovery_commit(
+                url,
+                pinned.as_ref(),
+                &home_url(handle.config()),
+                tauri::is_dev(),
+            ) {
+                handle.state::<TerminateRecoveryGuard>().clear_pending();
             }
         }
         PageLoadEvent::Finished => {
             let url = payload.url();
             handle.state::<CommittedPage>().set_committed(url.clone());
-            #[cfg(any(target_os = "macos", target_os = "ios"))]
-            {
-                let pinned = lock_unpoisoned(&handle.state::<ServerPin>().0).clone();
-                if is_trusted_recovery_commit(
-                    url,
-                    pinned.as_ref(),
-                    &home_url(handle.config()),
-                    tauri::is_dev(),
-                ) {
-                    handle.state::<TerminateRecoveryGuard>().clear_pending();
-                }
+            let pinned = lock_unpoisoned(&handle.state::<ServerPin>().0).clone();
+            if is_trusted_recovery_commit(
+                url,
+                pinned.as_ref(),
+                &home_url(handle.config()),
+                tauri::is_dev(),
+            ) {
+                handle.state::<TerminateRecoveryGuard>().clear_pending();
             }
             #[cfg(target_os = "macos")]
-            sync_fullscreen(window, fullscreen_sync, true);
-            #[cfg(target_os = "macos")]
-            sync_window_active(window);
-            #[cfg(target_os = "macos")]
-            vibrancy::sync(window);
+            {
+                sync_fullscreen(window, fullscreen_sync, true, false);
+                sync_window_active(window);
+                vibrancy::sync(window);
+            }
         }
     }
 }
@@ -537,7 +515,6 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
     });
     let window = builder.build()?;
     attach_window_handlers(
-        #[cfg(any(target_os = "macos", target_os = "ios"))]
         app,
         &window,
         #[cfg(target_os = "macos")]
@@ -546,7 +523,7 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
 }
 
 fn attach_window_handlers(
-    #[cfg(any(target_os = "macos", target_os = "ios"))] app: &tauri::App,
+    app: &tauri::App,
     window: &tauri::WebviewWindow,
     #[cfg(target_os = "macos")] fullscreen_sync: Arc<FullscreenSync>,
 ) -> tauri::Result<()> {
@@ -593,7 +570,9 @@ fn attach_window_handlers(
     window.on_window_event({
         let window = window.clone();
         move |event| match event {
-            tauri::WindowEvent::Resized(_) => sync_fullscreen(&window, &fullscreen_sync, false),
+            tauri::WindowEvent::Resized(_) => {
+                sync_fullscreen(&window, &fullscreen_sync, false, true);
+            }
             tauri::WindowEvent::Focused(active) => {
                 let _ = window.eval(navigation::window_active_script(*active));
                 if *active {
@@ -611,17 +590,22 @@ fn attach_window_handlers(
             _ => {}
         }
     });
-    #[cfg(not(any(desktop, target_os = "ios")))]
-    let _ = window;
     Ok(())
 }
 
 #[cfg(target_os = "macos")]
-fn sync_fullscreen(window: &tauri::WebviewWindow, state: &FullscreenSync, force: bool) {
+fn sync_fullscreen(
+    window: &tauri::WebviewWindow,
+    state: &FullscreenSync,
+    force: bool,
+    sync_wash: bool,
+) {
     if let Ok(fullscreen) = window.is_fullscreen()
         && state.should_sync(fullscreen, force)
     {
-        vibrancy::sync_wash(window, fullscreen);
+        if sync_wash {
+            vibrancy::sync_wash(window, fullscreen);
+        }
         let _ = window.eval(navigation::fullscreen_script(fullscreen));
     }
 }
@@ -718,14 +702,17 @@ fn check_for_updates(app: &AppHandle) {
         return;
     }
     let app = app.clone();
-    let _ = std::thread::Builder::new()
-        .name("ren-update-poll".into())
-        .spawn(move || {
-            loop {
-                trigger_background_update_check(&app);
-                std::thread::sleep(native::BACKGROUND_POLL_INTERVAL);
+    tauri::async_runtime::spawn(async move {
+        let mut ticker = tokio::time::interval(native::BACKGROUND_POLL_INTERVAL);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            ticker.tick().await;
+            let status = native::run_background_native_update_check(&app).await;
+            if matches!(status, native::updater::NativeUpdateStatus::Ready { .. }) {
+                break;
             }
-        });
+        }
+    });
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -768,10 +755,10 @@ pub fn run() {
             native::clipboard_read,
             native::clipboard_write,
             native::haptic_tap,
-            native::save_media,
-            native::native_update_status,
-            native::check_native_update,
-            native::relaunch_app
+            native::media::save_media,
+            native::updater::native_update_status,
+            native::updater::check_native_update,
+            native::updater::relaunch_app
         ])
         .setup(|app| {
             create_main_window(app)?;

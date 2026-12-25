@@ -110,6 +110,8 @@ describe("platform", () => {
     for (const raw of [
       "http://localhost:5173",
       "http://127.0.0.1:5173",
+      "http://[::1]:5173",
+      "http://[0:0:0:0:0:0:0:1]:5173",
       "http://100.64.0.1",
       "http://172.16.0.1",
     ])
@@ -119,6 +121,10 @@ describe("platform", () => {
       "http://example.com",
       "http://172.32.0.1",
       "http://100.128.0.1",
+      "http://[::2]:5173",
+      "http://[fe80::1]:5173",
+      "http://[2001:db8::1]:5173",
+      "http://[::ffff:127.0.0.1]:5173",
       "http://localhost.example.com",
     ])
       expect(parseServerUrl(raw)).toEqual({

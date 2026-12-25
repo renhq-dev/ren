@@ -1,4 +1,5 @@
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, Ipv6Addr};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use tauri::Url;
@@ -16,6 +17,17 @@ pub fn is_daemon_info(body: &[u8]) -> bool {
 }
 
 pub fn allows_plain_http(host: &str) -> bool {
+    let unbracketed = host
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+        .filter(|inner| !inner.is_empty());
+    if unbracketed
+        .or_else(|| (!host.contains(['[', ']'])).then_some(host))
+        .and_then(|raw| raw.parse::<Ipv6Addr>().ok())
+        .is_some_and(|ip| ip.is_loopback())
+    {
+        return true;
+    }
     match host.parse::<Ipv4Addr>() {
         Ok(ip) => {
             let [a, b, ..] = ip.octets();
@@ -27,9 +39,9 @@ pub fn allows_plain_http(host: &str) -> bool {
         }
         Err(_) => {
             host.eq_ignore_ascii_case("localhost")
-                || host
-                    .rsplit_once('.')
-                    .is_some_and(|(_, tld)| tld.eq_ignore_ascii_case("local"))
+                || host.rsplit_once('.').is_some_and(|(prefix, tld)| {
+                    !prefix.is_empty() && tld.eq_ignore_ascii_case("local")
+                })
         }
     }
 }
@@ -47,10 +59,25 @@ pub fn daemon_url(server: &str) -> Result<Url, String> {
 }
 
 #[expect(deprecated)]
-pub(crate) fn install_crypto() {
+fn install_crypto() {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
+}
+
+pub(crate) fn no_redirect_client() -> Result<&'static reqwest::Client, String> {
+    static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            install_crypto();
+            reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(10))
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .map_err(|err| err.to_string())
+        })
+        .as_ref()
+        .map_err(Clone::clone)
 }
 
 pub fn is_html(content_type: Option<&str>) -> bool {
@@ -63,22 +90,17 @@ pub fn is_html(content_type: Option<&str>) -> bool {
 }
 
 pub async fn probe(server: &str, timeout: Duration) -> Result<(), String> {
-    install_crypto();
     let target = daemon_url(server)?;
     let host = target.host_str().unwrap_or(server).to_string();
     let unreachable = || format!("Couldn't reach {host}.");
     let not_ren = || format!("{host} isn't running ren.");
-    let client = reqwest::Client::builder()
-        .timeout(timeout)
-        .connect_timeout(timeout)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|err| err.to_string())?;
+    let client = no_redirect_client()?;
     let page = target
         .join("/")
         .map_err(|_| format!("{server} isn't a valid address."))?;
     let response = client
         .get(target)
+        .timeout(timeout)
         .header("Accept", "application/json")
         .send()
         .await
@@ -93,6 +115,7 @@ pub async fn probe(server: &str, timeout: Duration) -> Result<(), String> {
     }
     let response = client
         .get(page)
+        .timeout(timeout)
         .header("Accept", "text/html")
         .send()
         .await
@@ -166,6 +189,10 @@ mod tests {
             "http://127.0.0.1:5173/api/daemon"
         );
         assert_eq!(
+            daemon_url("http://[::1]:5173/x/").unwrap().as_str(),
+            "http://[::1]:5173/api/daemon"
+        );
+        assert_eq!(
             daemon_url("http://10.0.4.2:5173").unwrap().as_str(),
             "http://10.0.4.2:5173/api/daemon"
         );
@@ -178,6 +205,8 @@ mod tests {
         for server in [
             "http://localhost:5173",
             "http://127.0.0.1:5173",
+            "http://[::1]:5173",
+            "http://[0:0:0:0:0:0:0:1]:5173",
             "http://studio.local:5173",
             "http://10.1.2.3",
             "http://192.168.1.20:5173",
@@ -197,7 +226,10 @@ mod tests {
             "http://172.32.0.1",
             "http://100.128.0.1",
             "http://192.169.0.1",
-            "http://[::1]:5173",
+            "http://[::2]:5173",
+            "http://[fe80::1]:5173",
+            "http://[2001:db8::1]:5173",
+            "http://[::ffff:127.0.0.1]:5173",
             "http://localhost.example.com",
         ] {
             assert_eq!(
@@ -208,7 +240,11 @@ mod tests {
         }
         assert!(allows_plain_http("LOCALHOST"));
         assert!(allows_plain_http("studio.LOCAL"));
+        assert!(allows_plain_http("::1"));
+        assert!(allows_plain_http("[::1]"));
+        assert!(!allows_plain_http("[::1"));
         assert!(!allows_plain_http("local"));
+        assert!(!allows_plain_http(".local"));
     }
 
     #[test]

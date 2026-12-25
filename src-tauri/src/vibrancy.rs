@@ -87,10 +87,8 @@ impl VibrancyWashView {
         view
     }
 
-    fn update(&self, f: impl FnOnce(WashState) -> WashState) {
-        let prev = self.ivars().state.get();
-        let next = f(prev);
-        if next != prev {
+    fn update(&self, next: WashState) {
+        if next != self.ivars().state.get() {
             self.ivars().state.set(next);
             self.setNeedsDisplay(true);
         }
@@ -126,7 +124,7 @@ fn find_wash(content_view: &NSView) -> Option<Retained<VibrancyWashView>> {
     None
 }
 
-fn update_wash_on_main(window: &WebviewWindow, f: impl FnOnce(WashState) -> WashState) {
+fn update_wash_on_main(window: &WebviewWindow, next: WashState) {
     let Some(ns_win) = ns_window(window) else {
         return;
     };
@@ -134,7 +132,7 @@ fn update_wash_on_main(window: &WebviewWindow, f: impl FnOnce(WashState) -> Wash
         return;
     };
     if let Some(wash) = find_wash(&content_view) {
-        wash.update(f);
+        wash.update(next);
     }
 }
 
@@ -152,18 +150,14 @@ pub fn install(window: &WebviewWindow, fullscreen: bool) {
     let Some(content_view) = ns_win.contentView() else {
         return;
     };
-    let is_vibrant = vibrant();
-    if let Some(wash) = find_wash(&content_view) {
-        wash.update(|_| WashState {
-            vibrant: is_vibrant,
-            fullscreen,
-        });
-        return;
-    }
     let state = WashState {
-        vibrant: is_vibrant,
+        vibrant: vibrant(),
         fullscreen,
     };
+    if let Some(wash) = find_wash(&content_view) {
+        wash.update(state);
+        return;
+    }
     let wash = VibrancyWashView::new(mtm, content_view.bounds(), state);
     let effect_view = content_view
         .subviews()
@@ -182,25 +176,25 @@ pub fn install(window: &WebviewWindow, fullscreen: bool) {
 }
 
 pub fn sync_wash(window: &WebviewWindow, fullscreen: bool) {
-    let is_vibrant = vibrant();
+    let state = WashState {
+        vibrant: vibrant(),
+        fullscreen,
+    };
     let win = window.clone();
     let _ = window.run_on_main_thread(move || {
-        update_wash_on_main(&win, |_| WashState {
-            vibrant: is_vibrant,
-            fullscreen,
-        });
+        update_wash_on_main(&win, state);
     });
 }
 
 pub fn sync(window: &WebviewWindow) {
     let is_vibrant = vibrant();
-    let fullscreen = window.is_fullscreen().unwrap_or(false);
+    let state = WashState {
+        vibrant: is_vibrant,
+        fullscreen: window.is_fullscreen().unwrap_or(false),
+    };
     let win = window.clone();
     let _ = window.run_on_main_thread(move || {
-        update_wash_on_main(&win, |_| WashState {
-            vibrant: is_vibrant,
-            fullscreen,
-        });
+        update_wash_on_main(&win, state);
     });
     let _ = window.eval(navigation::vibrancy_script(is_vibrant));
 }

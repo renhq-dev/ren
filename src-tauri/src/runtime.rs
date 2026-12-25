@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::thread::sleep;
@@ -31,6 +31,52 @@ impl Paths {
     }
 }
 
+fn parse_plist_port(xml: &str) -> Option<u16> {
+    let env_key = "<key>EnvironmentVariables</key>";
+    let after_env = xml.split_once(env_key)?.1.trim_start();
+    let after_dict = after_env.strip_prefix("<dict>")?;
+    let mut depth = 1usize;
+    let mut cursor = after_dict;
+    let mut env_end = None;
+    let mut offset = 0;
+    while depth > 0 {
+        let next_open = cursor.find("<dict>");
+        let next_close = cursor.find("</dict>");
+        match (next_open, next_close) {
+            (Some(open), Some(close)) if open < close => {
+                depth += 1;
+                let step = open + "<dict>".len();
+                cursor = &cursor[step..];
+                offset += step;
+            }
+            (_, Some(close)) => {
+                depth -= 1;
+                if depth == 0 {
+                    env_end = Some(offset + close);
+                    break;
+                }
+                let step = close + "</dict>".len();
+                cursor = &cursor[step..];
+                offset += step;
+            }
+            _ => return None,
+        }
+    }
+    let env_body = &after_dict[..env_end?];
+    let after_port = env_body.split_once("<key>PORT</key>")?.1.trim_start();
+    let raw = after_port
+        .strip_prefix("<string>")?
+        .split_once("</string>")?
+        .0
+        .trim();
+    raw.parse::<u16>().ok().filter(|&port| port > 0)
+}
+
+fn read_plist_port(plist: &Path) -> Option<u16> {
+    let xml = std::fs::read_to_string(plist).ok()?;
+    parse_plist_port(&xml)
+}
+
 pub struct Runtime {
     paths: Paths,
     gate: Mutex<()>,
@@ -44,31 +90,36 @@ impl Runtime {
         }
     }
 
-    fn url(&self) -> String {
-        format!("http://127.0.0.1:{}", self.paths.port)
+    fn effective_port(&self) -> u16 {
+        read_plist_port(&self.paths.plist).unwrap_or(self.paths.port)
     }
 
-    fn healthy(&self) -> bool {
-        tauri::async_runtime::block_on(probe(&self.url(), Duration::from_secs(2))).is_ok()
+    fn url_for(port: u16) -> String {
+        format!("http://127.0.0.1:{port}")
+    }
+
+    fn healthy(url: &str) -> bool {
+        tauri::async_runtime::block_on(probe(url, Duration::from_secs(2))).is_ok()
     }
 
     pub fn ensure(&self) -> Result<String, String> {
         let _gate = crate::lock_unpoisoned(&self.gate);
-        if self.healthy() {
-            return Ok(self.url());
+        let port = self.effective_port();
+        let url = Self::url_for(port);
+        if Self::healthy(&url) {
+            return Ok(url);
         }
         if self.paths.plist.is_file() && self.kickstart() {
             let deadline = Instant::now() + self.paths.wait_limit;
             while Instant::now() < deadline {
                 sleep(Duration::from_millis(250));
-                if self.healthy() {
-                    return Ok(self.url());
+                if Self::healthy(&url) {
+                    return Ok(url);
                 }
             }
         }
         Err(format!(
-            "ren server isn't running on localhost:{}. In Terminal, run npm install --global renhq (needs Node 22.16+), then ren service install.",
-            self.paths.port
+            "ren server isn't running on localhost:{port}. In Terminal, run npm install --global renhq (needs Node 22.16+), then ren service install."
         ))
     }
 
@@ -79,7 +130,7 @@ impl Runtime {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
-            .is_ok()
+            .is_ok_and(|status| status.success())
     }
 }
 
@@ -105,11 +156,23 @@ mod tests {
     }
 
     impl Fixture {
-        fn new(name: &str, serves: bool) -> Self {
+        fn new_with_script(name: &str, body: &str) -> Self {
             let dir =
                 std::env::temp_dir().join(format!("ren-runtime-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
+            let launchctl = format!(
+                "#!/bin/sh\necho \"$*\" >> '{calls}'\n{body}",
+                calls = dir.join("calls").display()
+            );
+            fs::write(dir.join("launchctl"), launchctl).unwrap();
+            fs::set_permissions(dir.join("launchctl"), fs::Permissions::from_mode(0o755)).unwrap();
+            Self { dir }
+        }
+
+        fn new(name: &str, serves: bool) -> Self {
+            let dir =
+                std::env::temp_dir().join(format!("ren-runtime-{name}-{}", std::process::id()));
             let launch_server = if serves {
                 format!(
                     "python3 -c '\nimport http.server, sys\nclass H(http.server.BaseHTTPRequestHandler):\n    def do_GET(self):\n        body = b\"<html>\" if self.path == \"/\" else b\"{{\\\"address\\\":\\\"127.0.0.1:6768\\\"}}\"\n        self.send_response(200)\n        self.send_header(\"Content-Type\", \"text/html\" if self.path == \"/\" else \"application/json\")\n        self.send_header(\"Content-Length\", str(len(body)))\n        self.end_headers()\n        self.wfile.write(body)\n    def log_message(self, *args):\n        pass\nhttp.server.HTTPServer((\"127.0.0.1\", int(sys.argv[1])), H).serve_forever()\n' \"$(cat '{port}')\" >/dev/null 2>&1 </dev/null &\necho $! > '{pid}'\n",
@@ -119,17 +182,15 @@ mod tests {
             } else {
                 String::new()
             };
-            let launchctl = format!(
-                "#!/bin/sh\necho \"$*\" >> '{calls}'\n{launch_server}",
-                calls = dir.join("calls").display()
-            );
-            fs::write(dir.join("launchctl"), launchctl).unwrap();
-            fs::set_permissions(dir.join("launchctl"), fs::Permissions::from_mode(0o755)).unwrap();
-            Self { dir }
+            Self::new_with_script(name, &launch_server)
         }
 
         fn install(&self) {
-            fs::write(self.dir.join(format!("{LABEL}.plist")), "<plist/>").unwrap();
+            self.install_plist("<plist/>");
+        }
+
+        fn install_plist(&self, contents: &str) {
+            fs::write(self.dir.join(format!("{LABEL}.plist")), contents).unwrap();
         }
 
         fn runtime(&self, port: u16) -> Runtime {
@@ -163,6 +224,44 @@ mod tests {
     }
 
     #[test]
+    fn parses_port_from_launch_agent_plist_environment_variables() {
+        let plist = r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>dev.renhq.server</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/bin</string>
+    <key>PORT</key>
+    <string>5188</string>
+  </dict>
+</dict>
+</plist>"#;
+        assert_eq!(parse_plist_port(plist), Some(5188));
+        assert_eq!(parse_plist_port("<plist/>"), None);
+        assert_eq!(
+            parse_plist_port(
+                "<dict><key>PORT</key><string>5188</string><key>EnvironmentVariables</key><dict></dict></dict>"
+            ),
+            None
+        );
+        assert_eq!(
+            parse_plist_port(
+                "<dict><key>EnvironmentVariables</key><dict><key>PORT</key><string>0</string></dict></dict>"
+            ),
+            None
+        );
+        assert_eq!(
+            parse_plist_port(
+                "<dict><key>EnvironmentVariables</key><dict><key>PORT</key><string>not-a-port</string></dict></dict>"
+            ),
+            None
+        );
+    }
+
+    #[test]
     fn attaches_to_a_server_that_is_already_running() {
         let fixture = Fixture::new("attach", true);
         fixture.install();
@@ -188,6 +287,23 @@ mod tests {
     }
 
     #[test]
+    fn uses_port_from_launch_agent_plist_when_configured() {
+        let fixture = Fixture::new("plist-port", true);
+        let fallback_port = free_port();
+        let plist_port = free_port();
+        fixture.install_plist(&format!(
+            "<plist><dict><key>EnvironmentVariables</key><dict><key>PORT</key><string>{plist_port}</string></dict></dict></plist>"
+        ));
+        let runtime = fixture.runtime(fallback_port);
+        fs::write(fixture.dir.join("port"), plist_port.to_string()).unwrap();
+        assert_eq!(
+            runtime.ensure(),
+            Ok(format!("http://127.0.0.1:{plist_port}"))
+        );
+        assert_eq!(fixture.calls(), format!("kickstart gui/501/{LABEL}\n"));
+    }
+
+    #[test]
     fn kickstarts_the_installed_launch_agent_and_waits_for_its_server() {
         let fixture = Fixture::new("kickstart", true);
         fixture.install();
@@ -195,6 +311,22 @@ mod tests {
         assert_eq!(
             fixture.runtime(port).ensure(),
             Ok(format!("http://127.0.0.1:{port}"))
+        );
+        assert_eq!(fixture.calls(), format!("kickstart gui/501/{LABEL}\n"));
+    }
+
+    #[test]
+    fn fails_immediately_when_launchctl_kickstart_exits_nonzero() {
+        let fixture = Fixture::new_with_script("kickstart-fail", "exit 113\n");
+        fixture.install();
+        let port = free_port();
+        let runtime = fixture.runtime(port);
+        let started = Instant::now();
+        assert_eq!(runtime.ensure(), Err(missing(port)));
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "kickstart failure should not spin for wait_limit ({:?})",
+            started.elapsed()
         );
         assert_eq!(fixture.calls(), format!("kickstart gui/501/{LABEL}\n"));
     }

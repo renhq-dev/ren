@@ -93,11 +93,11 @@ type ServerUrlResult = { url: string; error?: undefined } | { url?: undefined; e
 const PLAIN_HTTP_ERROR = "Use https:// for Tailscale or remote addresses.";
 
 function allowsPlainHttp(hostname: string): boolean {
+  if (isLoopbackHost(hostname)) return true;
   const octets = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(hostname)?.slice(1).map(Number);
-  if (!octets) return hostname === "localhost" || hostname.endsWith(".local");
+  if (!octets) return hostname.endsWith(".local") && hostname !== ".local";
   const [a, b] = octets;
   return (
-    hostname === "127.0.0.1" ||
     a === 10 ||
     (a === 192 && b === 168) ||
     (a === 172 && b >= 16 && b <= 31) ||
