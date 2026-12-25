@@ -1279,4 +1279,37 @@ describe("watch service", () => {
     await vi.advanceTimersByTimeAsync(60_000 + 10_100);
     expect(gh.sends).toHaveLength(1);
   });
+
+  it("releases replaced pollers and records no ghost unsent wakes when replacing with an already-finished workflow", async () => {
+    const first = await start();
+    await first.create({
+      agentId: "t1",
+      prs: [URL],
+      wakeOn: ["check_failed"],
+    });
+    gh.snap = snapshot({ state: "merged", mergeCommitSha: "merge123" });
+    gh.runs = [workflowRun(5, { name: "Deploy" })];
+
+    const replacement = await first.create({
+      agentId: "t1",
+      prs: [URL],
+      wakeOn: ["workflow_finished"],
+      workflow: "deploy",
+    });
+    expect(replacement).toMatchObject({
+      status: "ended",
+      endReason: "workflow_finished",
+      wakes: [],
+    });
+    expect(gh.sends).toEqual([]);
+
+    const fetchesAfterCreate = gh.fetches.length;
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(gh.fetches.length).toBe(fetchesAfterCreate);
+
+    await first.dispose();
+    await start();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(gh.sends).toEqual([]);
+  });
 });

@@ -199,9 +199,14 @@ export function createWatchService(deps: WatchServiceDeps) {
       pending: null,
       wakes: [],
     };
+    let baselineDone: EndReason | null = null;
+    let baselineError: string | null = null;
     for (const [index, url] of prs.entries()) {
       const snap = snaps.at(index);
-      if (snap) await evaluator.applySnapshot(url, snap, [watch], signal);
+      if (!snap) continue;
+      const outcome = await evaluator.baselineSnapshot(url, snap, watch, signal);
+      if (outcome.error && !baselineError) baselineError = outcome.error;
+      if (outcome.done) baselineDone = outcome.done;
     }
     await evaluator.learnBase(watch, snaps, signal);
     if (disposed || signal?.aborted) {
@@ -218,21 +223,28 @@ export function createWatchService(deps: WatchServiceDeps) {
       forget([watch]);
       throw new Error("This thread was archived or deleted, so nothing is watched.");
     }
+    const removedUrls: string[] = [];
     for (const existing of state.watches) {
       if (existing.status !== "active" || existing.agentId !== input.agentId) continue;
       if (!existing.prs.some((url) => prs.some((entry) => samePr(entry, url)))) continue;
       const removed = existing.prs.filter((url) => prs.some((entry) => samePr(entry, url)));
+      removedUrls.push(...removed);
       removePrs(existing, removed);
       if (existing.prs.every((url) => existing.cursors[url]?.done))
         delivery.queue(existing, [], "replaced");
     }
     state.watches.push(watch);
-    if (watch.status === "active" && watch.prs.every((url) => watch.cursors[url]?.done)) {
+    if (baselineError) {
+      delivery.clearBatch(watch);
+      watch.pending = null;
+      finish(watch, "error", baselineError);
+    } else if (watch.status === "active" && watch.prs.every((url) => watch.cursors[url]?.done)) {
       const closed = watch.prs.some((url) => watch.cursors[url]?.state === "closed");
       delivery.clearBatch(watch);
       watch.pending = null;
-      finish(watch, closed ? "closed" : "merged");
+      finish(watch, closed ? "closed" : (baselineDone ?? "merged"));
     }
+    for (const url of removedUrls) poller.release(url);
     if (watch.status === "active") {
       for (const url of prs) {
         if (watch.cursors[url]?.done) continue;

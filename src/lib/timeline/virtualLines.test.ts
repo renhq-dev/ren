@@ -1,8 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { createRoot, createSignal, untrack } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { stubFrames } from "../../test/domStubs";
+import { runSeeded } from "../../test/prng";
 import {
   buildRowOffsets,
   computeLineRangeScrollTop,
   computeVirtualWindow,
+  createVirtualLineScroller,
   DIFF_META_HEIGHT_PX,
   LINE_HEIGHT_PX,
   lineColumns,
@@ -184,5 +188,261 @@ describe("lineColumns", () => {
     expect(lineColumns("ＡＢ", 4)).toBe(4);
     expect(lineColumns("abc", 2, 2)).toBe(5);
     expect(lineColumns("ab\tcd")).toBe(6);
+  });
+});
+
+const VIRTUAL_SEEDS = Array.from({ length: 40 }, (_, i) => 0x7107_0001 + i * 4099);
+
+function assertVirtualInvariant(condition: boolean, context: string, detail: string): void {
+  if (!condition) {
+    throw new Error(`VirtualLines fuzz invariant failed (${context}): ${detail}`);
+  }
+}
+
+describe("virtualLines stateful and property fuzz", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("maintains monotonic, bounded, visible-covering windows and exact spacer totals across arbitrary heights and viewports", async () => {
+    let totalChecks = 0;
+
+    for (const seed of VIRTUAL_SEEDS) {
+      await runSeeded("virtualLines", seed, (rng) => {
+        const count = rng.pick([0, 1, 2, 50, 2500, 2501, 2600 + rng.int(1200)]);
+        const heights = Array.from({ length: count }, () =>
+          rng.bool(0.15) ? DIFF_META_HEIGHT_PX : rng.bool(0.75) ? LINE_HEIGHT_PX : 1 + rng.int(80),
+        );
+        const offsets = buildRowOffsets(heights);
+        const expectedTotal = heights.reduce((sum, h) => sum + h, 0);
+        const baseCtx = `seed=${seed} count=${count}`;
+
+        assertVirtualInvariant(
+          offsets.length === count + 1 && offsets[0] === 0 && offsets[count] === expectedTotal,
+          baseCtx,
+          `offsets boundary mismatch: len=${offsets.length} start=${offsets[0]} end=${offsets[count]} expected=${expectedTotal}`,
+        );
+        for (let i = 0; i < count; i++) {
+          assertVirtualInvariant(
+            (offsets[i + 1] ?? 0) > (offsets[i] ?? 0),
+            baseCtx,
+            `non-monotonic offset at i=${i}`,
+          );
+        }
+
+        assertVirtualInvariant(
+          shouldVirtualizeLines(count) === count > 2500,
+          baseCtx,
+          `shouldVirtualizeLines threshold mismatch`,
+        );
+
+        const overscan = rng.pick([0, 4, 15, VIRTUAL_OVERSCAN_LINES]);
+        const viewportHeight = rng.pick([0, 1, 40, 320, 600, 1400]);
+
+        const scrollSamples = Array.from({ length: 18 }, () =>
+          rng.bool(0.15)
+            ? -1 - rng.int(200)
+            : rng.bool(0.15)
+              ? expectedTotal + rng.int(500)
+              : rng.next() * Math.max(1, expectedTotal),
+        ).sort((a, b) => a - b);
+
+        let prevWin: ReturnType<typeof computeVirtualWindow> | null = null;
+        for (const scrollTop of scrollSamples) {
+          totalChecks++;
+          const ctx = `${baseCtx} scrollTop=${scrollTop.toFixed(2)} vh=${viewportHeight} overscan=${overscan}`;
+          const win = computeVirtualWindow({ offsets, scrollTop, viewportHeight, overscan });
+
+          assertVirtualInvariant(
+            win.start >= 0 && win.start <= win.end && win.end <= count,
+            ctx,
+            `out-of-bounds window [${win.start}, ${win.end}) for count=${count}`,
+          );
+          assertVirtualInvariant(
+            win.totalHeightPx === expectedTotal,
+            ctx,
+            `totalHeightPx=${win.totalHeightPx} != ${expectedTotal}`,
+          );
+          const startPx = offsets[win.start] ?? 0;
+          const endPx = offsets[win.end] ?? 0;
+          assertVirtualInvariant(
+            win.topSpacerPx === startPx && win.bottomSpacerPx === expectedTotal - endPx,
+            ctx,
+            `spacer mismatch top=${win.topSpacerPx} (${startPx}) bottom=${win.bottomSpacerPx} (${expectedTotal - endPx})`,
+          );
+          assertVirtualInvariant(
+            win.topSpacerPx + (endPx - startPx) + win.bottomSpacerPx === win.totalHeightPx,
+            ctx,
+            `spacer + visible height conservation violated`,
+          );
+
+          if (count > 0) {
+            const clamped = Math.max(0, Math.min(scrollTop, expectedTotal));
+            const bottom = clamped + Math.max(0, viewportHeight);
+            if (clamped < expectedTotal && viewportHeight > 0) {
+              assertVirtualInvariant(
+                (offsets[win.start] ?? 0) <= clamped,
+                ctx,
+                `window start ${win.start} (${offsets[win.start]}px) misses top edge ${clamped}px`,
+              );
+              const coveredBottom = Math.min(expectedTotal, bottom);
+              assertVirtualInvariant(
+                (offsets[win.end] ?? 0) >= coveredBottom,
+                ctx,
+                `window end ${win.end} (${offsets[win.end]}px) misses bottom edge ${coveredBottom}px`,
+              );
+            }
+          }
+
+          if (prevWin) {
+            assertVirtualInvariant(
+              win.start >= prevWin.start && win.end >= prevWin.end,
+              ctx,
+              `non-monotonic window on increasing scrollTop: prev=[${prevWin.start},${prevWin.end}) next=[${win.start},${win.end})`,
+            );
+          }
+          prevWin = win;
+        }
+
+        if (count > 0) {
+          const s1 = 1 + rng.int(count);
+          const s2 = s1 + rng.int(Math.min(50, count - s1 + 1));
+          const top = computeLineRangeScrollTop({
+            startLine: s1,
+            endLine: s2,
+            viewportHeight,
+            paddingTop: rng.int(24),
+          });
+          assertVirtualInvariant(
+            Number.isFinite(top) && top >= 0,
+            baseCtx,
+            `computeLineRangeScrollTop returned invalid ${top}`,
+          );
+        }
+      });
+    }
+
+    expect(totalChecks).toBe(VIRTUAL_SEEDS.length * 18);
+  });
+
+  it("keeps createVirtualLineScroller window, visibleItems, and threshold transitions consistent across resizes and scroll jumps", async () => {
+    stubFrames();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+
+    let totalOps = 0;
+    for (const seed of VIRTUAL_SEEDS.slice(0, 15)) {
+      await runSeeded("virtualLineScroller", seed, (rng) => {
+        const makeItems = (n: number) =>
+          Array.from({ length: n }, (_, i) => ({
+            idx: i,
+            h: i % 50 === 0 ? DIFF_META_HEIGHT_PX : LINE_HEIGHT_PX,
+          }));
+        const [items, setItems] = createSignal(makeItems(2600));
+        let scrollTopVal = 0;
+        let clientHeightVal = 500;
+        const listeners = new Map<string, Set<() => void>>();
+
+        const fakeEl = {
+          get scrollTop() {
+            return scrollTopVal;
+          },
+          set scrollTop(v: number) {
+            scrollTopVal = Math.max(0, v);
+          },
+          scrollLeft: 0,
+          get clientHeight() {
+            return clientHeightVal;
+          },
+          scrollHeight: 0,
+          firstElementChild: null,
+          dataset: {} as Record<string, string>,
+          style: { setProperty() {}, removeProperty() {} },
+          classList: { toggle() {}, add() {}, remove() {} },
+          setAttribute() {},
+          removeAttribute() {},
+          addEventListener(type: string, fn: () => void) {
+            const set = listeners.get(type) ?? listeners.set(type, new Set()).get(type)!;
+            set.add(fn);
+          },
+          removeEventListener(type: string, fn: () => void) {
+            listeners.get(type)?.delete(fn);
+          },
+        } as unknown as HTMLDivElement;
+
+        const { scroller, dispose } = createRoot((d) => {
+          const scroller = createVirtualLineScroller({
+            items,
+            rowHeight: (item) => item.h,
+            paddingTop: 12,
+            paddingBottom: 12,
+          });
+          scroller.ref(fakeEl);
+          return { scroller, dispose: d };
+        });
+
+        try {
+          for (let step = 0; step < 30; step++) {
+            totalOps++;
+            const ctx = `seed=${seed} step=${step}`;
+            const roll = rng.int(100);
+            if (roll < 35) {
+              const target = rng.int(70_000);
+              scroller.scrollTo(target);
+            } else if (roll < 55) {
+              clientHeightVal = rng.pick([0, 200, 500, 900]);
+              scroller.setViewportHeight(clientHeightVal);
+            } else if (roll < 80) {
+              const nextCount = rng.pick([0, 120, 2500, 2501, 3200]);
+              setItems(makeItems(nextCount));
+            } else {
+              scroller.resetScroll();
+            }
+
+            const list = untrack(items);
+            const isVirt = scroller.virtualized();
+            const win = scroller.window();
+            const vis = scroller.visibleItems();
+            assertVirtualInvariant(
+              isVirt === list.length > 2500,
+              ctx,
+              `virtualized=${isVirt} disagreed with count=${list.length}`,
+            );
+            if (!isVirt) {
+              assertVirtualInvariant(
+                win === null && vis.length === list.length,
+                ctx,
+                `non-virtualized state exposed window=${JSON.stringify(win)} or wrong visible count`,
+              );
+            } else {
+              assertVirtualInvariant(win !== null, ctx, `virtualized=true but window=null`);
+              if (win) {
+                assertVirtualInvariant(
+                  vis.length === win.end - win.start,
+                  ctx,
+                  `visibleItems length ${vis.length} != window span ${win.end - win.start}`,
+                );
+                if (vis.length > 0) {
+                  assertVirtualInvariant(
+                    vis[0]?.idx === win.start && vis[vis.length - 1]?.idx === win.end - 1,
+                    ctx,
+                    `visibleItems slice indices [${vis[0]?.idx}..${vis[vis.length - 1]?.idx}] != [${win.start}..${win.end - 1}]`,
+                  );
+                }
+              }
+            }
+          }
+        } finally {
+          dispose();
+        }
+      });
+    }
+
+    expect(totalOps).toBe(15 * 30);
   });
 });
