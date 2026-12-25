@@ -1622,8 +1622,8 @@ function findNativeCommandMismatches(platformSource: string, rustNativeSource: s
   return problems;
 }
 
-const NATIVE_BRIDGE_EVENT_RE = /^ren-native-[a-z0-9-]+$/;
-const NATIVE_BRIDGE_EVENT_IN_STR_RE = /(["'`])(ren-native-[a-z0-9-]+)\1/g;
+const NATIVE_BRIDGE_EVENT_RE = /^ren-native-[^\s"'`]+$/;
+const NATIVE_BRIDGE_EVENT_IN_STR_RE = /(["'`])(ren-native-[^\s"'`]+)\1/g;
 const TEST_ONLY_NATIVE_EVENT_PREFIX = "ren-native-test-";
 
 function listDirMatching(dir: string, prefix: string, pattern: RegExp): string[] {
@@ -1893,23 +1893,55 @@ function collectDatasetProps(ast: AstNode): {
   all: Set<string>;
   writes: Set<string>;
   deletes: Set<string>;
+  writeValues: Map<string, Set<string>>;
+  compareValues: Map<string, Set<string>>;
 } {
   const all = new Set<string>();
   const writes = new Set<string>();
   const deletes = new Set<string>();
+  const writeValues = new Map<string, Set<string>>();
+  const compareValues = new Map<string, Set<string>>();
+  const addValue = (map: Map<string, Set<string>>, key: string, value: string) => {
+    let set = map.get(key);
+    if (!set) {
+      set = new Set<string>();
+      map.set(key, set);
+    }
+    set.add(value);
+  };
   walk(ast, (node) => {
     const prop = datasetPropertyName(node);
     if (prop) all.add(prop);
-    if (node.type === "AssignmentExpression" && isNode(node.left)) {
+    if (node.type === "AssignmentExpression" && isNode(node.left) && isNode(node.right)) {
       const target = datasetPropertyName(node.left);
-      if (target) writes.add(target);
+      if (target) {
+        writes.add(target);
+        const val = staticStringValue(unwrapExpr(node.right));
+        if (val !== null) addValue(writeValues, target, val);
+      }
+    }
+    if (
+      node.type === "BinaryExpression" &&
+      (node.operator === "===" || node.operator === "!==") &&
+      isNode(node.left) &&
+      isNode(node.right)
+    ) {
+      const leftProp = datasetPropertyName(node.left);
+      const rightProp = datasetPropertyName(node.right);
+      if (leftProp) {
+        const val = staticStringValue(unwrapExpr(node.right));
+        if (val !== null) addValue(compareValues, leftProp, val);
+      } else if (rightProp) {
+        const val = staticStringValue(unwrapExpr(node.left));
+        if (val !== null) addValue(compareValues, rightProp, val);
+      }
     }
     if (node.type === "UnaryExpression" && node.operator === "delete" && isNode(node.argument)) {
       const target = datasetPropertyName(node.argument);
       if (target) deletes.add(target);
     }
   });
-  return { all, writes, deletes };
+  return { all, writes, deletes, writeValues, compareValues };
 }
 
 function extractRustNativeEvents(rustFiles: ReadonlyMap<string, string>): {
@@ -2240,8 +2272,8 @@ function extractRustShellScriptBridge(navigationRs: string): {
   globalName: string | null;
   keys: string[];
   datasetAttrs: Set<string>;
-  vibrancyScriptHasAttr: boolean;
-  vibrancySeedHasAttr: boolean;
+  vibrancyScriptValues: Set<string>;
+  vibrancySeedValues: Set<string>;
 } {
   const cleaned = stripRustCommentsAndTestBlocks(navigationRs);
   let globalName: string | null = null;
@@ -2338,23 +2370,75 @@ function extractRustShellScriptBridge(navigationRs: string): {
     return depth === 0 ? cleaned.slice(bodyStart, pos - 1) : null;
   };
 
-  const fnHasVibrancy = (fnName: string): boolean => {
+  const fnVibrancyWriteValues = (fnName: string): Set<string> => {
+    const values = new Set<string>();
     const body = extractRustFnBody(fnName);
-    if (!body) return false;
+    if (!body) return values;
     for (const literal of extractRustStringLiterals(body)) {
       const ast = parseJsAst(literal, `src-tauri/src/navigation.rs:${fnName}`);
-      if (ast && collectDatasetProps(ast).all.has("vibrancy")) return true;
+      if (!ast) continue;
+      for (const val of collectDatasetProps(ast).writeValues.get("vibrancy") ?? []) {
+        values.add(val);
+      }
     }
-    return false;
+    return values;
   };
+
+  const vibrancyScriptValues = fnVibrancyWriteValues("vibrancy_script");
+  const vibrancySeedValues = fnVibrancyWriteValues("vibrancy_seed_script");
 
   return {
     globalName,
     keys,
     datasetAttrs,
-    vibrancyScriptHasAttr: fnHasVibrancy("vibrancy_script"),
-    vibrancySeedHasAttr: fnHasVibrancy("vibrancy_seed_script"),
+    vibrancyScriptValues,
+    vibrancySeedValues,
   };
+}
+
+function extractRustPlatformValues(cleanedLibRs: string): Set<string> {
+  const platforms = new Set<string>();
+  for (const match of cleanedLibRs.matchAll(/\bconst\s+PLATFORM\s*:\s*&str\s*=\s*([\s\S]*?);/g)) {
+    const rhs = (match[1] ?? "").trim();
+    if (!rhs) continue;
+    if (/^(?:if|match)\b/.test(rhs)) {
+      let pos = 0;
+      while (pos < rhs.length) {
+        const litEnd = skipRustStringOrChar(rhs, pos);
+        if (litEnd > pos) {
+          pos = litEnd;
+          continue;
+        }
+        if (rhs[pos] === "{") {
+          const bodyStart = pos + 1;
+          let depth = 1;
+          pos++;
+          while (pos < rhs.length && depth > 0) {
+            const innerLitEnd = skipRustStringOrChar(rhs, pos);
+            if (innerLitEnd > pos) {
+              pos = innerLitEnd;
+              continue;
+            }
+            if (rhs[pos] === "{") depth++;
+            else if (rhs[pos] === "}") depth--;
+            pos++;
+          }
+          if (depth === 0) {
+            for (const literal of extractRustStringLiterals(rhs.slice(bodyStart, pos - 1))) {
+              platforms.add(literal);
+            }
+          }
+          continue;
+        }
+        pos++;
+      }
+    } else {
+      for (const literal of extractRustStringLiterals(rhs)) {
+        platforms.add(literal);
+      }
+    }
+  }
+  return platforms;
 }
 
 function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
@@ -2371,8 +2455,7 @@ function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
   }
 
   const cleanedLibRs = stripRustCommentsAndTestBlocks(files.libRs);
-  const platformDecl = /\bconst\s+PLATFORM\s*:\s*&str\s*=\s*([\s\S]*?);/.exec(cleanedLibRs)?.[1];
-  const rustPlatforms = new Set(platformDecl ? extractRustStringLiterals(platformDecl) : []);
+  const rustPlatforms = extractRustPlatformValues(cleanedLibRs);
   if (rustPlatforms.size === 0) {
     problems.push("src-tauri/src/lib.rs: could not parse PLATFORM string values");
   }
@@ -2516,22 +2599,38 @@ function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
     }
   }
 
-  if (!rustBridge.vibrancyScriptHasAttr) {
+  const rustVibrancyValues = new Set([
+    ...rustBridge.vibrancyScriptValues,
+    ...rustBridge.vibrancySeedValues,
+  ]);
+  if (rustBridge.vibrancyScriptValues.size === 0) {
     problems.push("src-tauri/src/navigation.rs vibrancy_script: missing dataset.vibrancy writer");
   }
-  if (!rustBridge.vibrancySeedHasAttr) {
+  if (rustBridge.vibrancySeedValues.size === 0) {
     problems.push(
       "src-tauri/src/navigation.rs vibrancy_seed_script: missing dataset.vibrancy writer",
     );
   }
+  for (const val of [...rustBridge.vibrancySeedValues].sort()) {
+    if (!rustBridge.vibrancyScriptValues.has(val)) {
+      problems.push(
+        `src-tauri/src/navigation.rs vibrancy_seed_script: dataset.vibrancy="${val}" does not match vibrancy_script`,
+      );
+    }
+  }
   const surfaceParsed = parseSync("src/lib/surface.ts", files.surfaceTs, { lang: "ts" });
   let surfaceReadsVibrancy = false;
   let surfaceObservesVibrancy = false;
+  const surfaceVibrancyCompareValues = new Set<string>();
   if (surfaceParsed.errors.length > 0) {
     problems.push("src/lib/surface.ts: failed to parse");
   } else {
     const surfaceAst = surfaceParsed.program as unknown as AstNode;
-    surfaceReadsVibrancy = collectDatasetProps(surfaceAst).all.has("vibrancy");
+    const surfaceDataset = collectDatasetProps(surfaceAst);
+    surfaceReadsVibrancy = surfaceDataset.all.has("vibrancy");
+    for (const val of surfaceDataset.compareValues.get("vibrancy") ?? []) {
+      surfaceVibrancyCompareValues.add(val);
+    }
     walk(surfaceAst, (node) => {
       if (
         (node.type === "Property" || node.type === "ObjectProperty") &&
@@ -2551,31 +2650,66 @@ function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
   if (!surfaceReadsVibrancy) {
     problems.push("src/lib/surface.ts: missing dataset.vibrancy reader for data-vibrancy");
   }
+  for (const val of [...surfaceVibrancyCompareValues].sort()) {
+    if (!rustVibrancyValues.has(val)) {
+      problems.push(
+        `src/lib/surface.ts: dataset.vibrancy comparison "${val}" does not match src-tauri/src/navigation.rs`,
+      );
+    }
+  }
   if (!surfaceObservesVibrancy) {
     problems.push('src/lib/surface.ts: MutationObserver attributeFilter missing "data-vibrancy"');
   }
   const indexHtmlScripts = [...files.indexHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
-  const indexHtmlReadsVibrancy = indexHtmlScripts.some((match) => {
+  let indexHtmlReadsVibrancy = false;
+  const indexHtmlVibrancyCompareValues = new Set<string>();
+  for (const match of indexHtmlScripts) {
     const ast = parseJsAst(match[1] ?? "", "index.html");
-    return ast !== null && collectDatasetProps(ast).all.has("vibrancy");
-  });
+    if (!ast) continue;
+    const ds = collectDatasetProps(ast);
+    if (ds.all.has("vibrancy")) indexHtmlReadsVibrancy = true;
+    for (const val of ds.compareValues.get("vibrancy") ?? []) {
+      indexHtmlVibrancyCompareValues.add(val);
+    }
+  }
   if (!indexHtmlReadsVibrancy) {
     problems.push("index.html: boot script missing dataset.vibrancy reader for data-vibrancy");
   }
-  if (!cssDataAttrs.has("data-vibrancy")) {
+  for (const val of [...indexHtmlVibrancyCompareValues].sort()) {
+    if (!rustVibrancyValues.has(val)) {
+      problems.push(
+        `index.html: boot script dataset.vibrancy comparison "${val}" does not match src-tauri/src/navigation.rs`,
+      );
+    }
+  }
+  const cssVibrancyValues = cssDataAttrs.get("data-vibrancy");
+  if (!cssVibrancyValues) {
     problems.push("src/ CSS: no [data-vibrancy] selector consumes data-vibrancy");
+  } else {
+    for (const val of [...cssVibrancyValues].sort()) {
+      if (!rustVibrancyValues.has(val)) {
+        problems.push(
+          `src/ CSS: [data-vibrancy="${val}"] does not match any value written by src-tauri/src/navigation.rs`,
+        );
+      }
+    }
   }
 
   const keyboardAst = parseJsAst(files.keyboardJs, "src-tauri/src/keyboard.js");
   const rustKeyboardAttrs = new Set<string>();
+  const rustNativeKeyboardValues = new Set<string>();
   if (!keyboardAst) {
     problems.push("src-tauri/src/keyboard.js: failed to parse");
   } else {
-    for (const prop of collectDatasetProps(keyboardAst).writes) {
+    const keyboardDataset = collectDatasetProps(keyboardAst);
+    for (const prop of keyboardDataset.writes) {
       rustKeyboardAttrs.add(`data-${camelToKebab(prop)}`);
     }
+    for (const val of keyboardDataset.writeValues.get("nativeKeyboard") ?? []) {
+      rustNativeKeyboardValues.add(val);
+    }
   }
-  if (!rustKeyboardAttrs.has("data-native-keyboard")) {
+  if (rustNativeKeyboardValues.size === 0) {
     problems.push("src-tauri/src/keyboard.js: missing dataset.nativeKeyboard writer");
   }
 
@@ -2586,6 +2720,7 @@ function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
     viewportParsed.errors.length === 0
       ? collectDatasetProps(viewportParsed.program as unknown as AstNode)
       : null;
+  const viewportKeyboardFlyingValues = new Set<string>();
   if (!viewportDataset) {
     problems.push("src/lib/platform/viewport.ts: failed to parse");
   } else {
@@ -2594,7 +2729,17 @@ function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
         "src/lib/platform/viewport.ts: missing dataset.nativeKeyboard reader for keyboard.js",
       );
     }
-    if (!viewportDataset.writes.has("keyboardFlying")) {
+    for (const val of [...(viewportDataset.compareValues.get("nativeKeyboard") ?? [])].sort()) {
+      if (!rustNativeKeyboardValues.has(val)) {
+        problems.push(
+          `src/lib/platform/viewport.ts: dataset.nativeKeyboard comparison "${val}" does not match src-tauri/src/keyboard.js`,
+        );
+      }
+    }
+    for (const val of viewportDataset.writeValues.get("keyboardFlying") ?? []) {
+      viewportKeyboardFlyingValues.add(val);
+    }
+    if (!viewportDataset.writes.has("keyboardFlying") || viewportKeyboardFlyingValues.size === 0) {
       problems.push(
         "src/lib/platform/viewport.ts: missing dataset.keyboardFlying writer for data-keyboard-flying",
       );
@@ -2605,11 +2750,29 @@ function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
       );
     }
   }
-  if (!cssDataAttrs.has("data-native-keyboard")) {
+  const cssNativeKeyboardValues = cssDataAttrs.get("data-native-keyboard");
+  if (!cssNativeKeyboardValues) {
     problems.push("src/ CSS: no [data-native-keyboard] selector consumes data-native-keyboard");
+  } else {
+    for (const val of [...cssNativeKeyboardValues].sort()) {
+      if (!rustNativeKeyboardValues.has(val)) {
+        problems.push(
+          `src/ CSS: [data-native-keyboard="${val}"] does not match any value written by src-tauri/src/keyboard.js`,
+        );
+      }
+    }
   }
-  if (!cssDataAttrs.has("data-keyboard-flying")) {
+  const cssKeyboardFlyingValues = cssDataAttrs.get("data-keyboard-flying");
+  if (!cssKeyboardFlyingValues) {
     problems.push("src/ CSS: no [data-keyboard-flying] selector consumes data-keyboard-flying");
+  } else {
+    for (const val of [...cssKeyboardFlyingValues].sort()) {
+      if (!viewportKeyboardFlyingValues.has(val)) {
+        problems.push(
+          `src/ CSS: [data-keyboard-flying="${val}"] does not match any value written by src/lib/platform/viewport.ts`,
+        );
+      }
+    }
   }
 
   const tsConsumedDataAttrs = new Set<string>();
@@ -4372,12 +4535,15 @@ describe("repoContracts", () => {
     const rustWithExtra = new Map(rustFiles);
     rustWithExtra.set(
       "src-tauri/src/navigation.rs",
-      `${rustFiles.get("src-tauri/src/navigation.rs")}\npub fn extra() -> &'static str { "window.dispatchEvent(new Event('ren-native-extra'))" }`,
+      `${rustFiles.get("src-tauri/src/navigation.rs")}\npub fn extra() -> &'static str { "window.dispatchEvent(new Event('ren-native-update:progress'))" }\npub fn extra_underscore() -> &'static str { "window.dispatchEvent(new Event('ren-native-update_progress'))" }`,
     );
     expect(
       findNativeBridgeEventMismatches(rustWithExtra, shippedSrcMap),
-      "Bridge event parity check must fail when Rust emits an unlisted ren-native-* event",
-    ).toEqual(["missing in src/lib/platform/ (emitted by src-tauri/src/): ren-native-extra"]);
+      "Bridge event parity check must fail when Rust emits unlisted ren-native-* events including colon or underscore suffixes",
+    ).toEqual([
+      "missing in src/lib/platform/ (emitted by src-tauri/src/): ren-native-update:progress",
+      "missing in src/lib/platform/ (emitted by src-tauri/src/): ren-native-update_progress",
+    ]);
 
     const rustWithTestOnly = new Map(rustFiles);
     rustWithTestOnly.set(
@@ -4429,11 +4595,21 @@ describe("repoContracts", () => {
       "Keep APP_NATIVE_API in src-tauri/src/navigation.rs >= MIN_NATIVE_API in src/lib/platform/bundleManifest.ts",
     ).toEqual([]);
 
+    const currentAppApi = Number.parseInt(
+      (
+        /\bpub\s+const\s+APP_NATIVE_API\s*:\s*u32\s*=\s*([0-9][0-9_]*)\s*;/.exec(
+          stripRustCommentsAndTestBlocks(navigationRs),
+        )?.[1] ?? "0"
+      ).replace(/_/g, ""),
+      10,
+    );
+    expect(currentAppApi).toBeGreaterThanOrEqual(1);
+
     expect(
       findNativeApiBoundMismatches(
         navigationRs.replace(
-          "pub const APP_NATIVE_API: u32 = 1;",
-          "pub const APP_NATIVE_API: u32 = 2;",
+          /\bpub\s+const\s+APP_NATIVE_API\s*:\s*u32\s*=\s*[0-9][0-9_]*\s*;/,
+          `pub const APP_NATIVE_API: u32 = ${currentAppApi + 1};`,
         ),
         bundleManifestTs,
       ),
@@ -4443,11 +4619,14 @@ describe("repoContracts", () => {
     expect(
       findNativeApiBoundMismatches(
         navigationRs,
-        bundleManifestTs.replace("const MIN_NATIVE_API = 1;", "const MIN_NATIVE_API = 2;"),
+        bundleManifestTs.replace(
+          /\bconst\s+MIN_NATIVE_API\s*=\s*[0-9]+\s*;/,
+          `const MIN_NATIVE_API = ${currentAppApi + 1};`,
+        ),
       ),
       "Native API compatibility check must fail when APP_NATIVE_API < MIN_NATIVE_API",
     ).toEqual([
-      "src-tauri/src/navigation.rs APP_NATIVE_API (1) must be >= src/lib/platform/bundleManifest.ts MIN_NATIVE_API (2)",
+      `src-tauri/src/navigation.rs APP_NATIVE_API (${currentAppApi}) must be >= src/lib/platform/bundleManifest.ts MIN_NATIVE_API (${currentAppApi + 1})`,
     ]);
   });
 
@@ -4520,12 +4699,24 @@ describe("repoContracts", () => {
       'src/ CSS: [data-shell="linux"] does not match any src-tauri/src/lib.rs PLATFORM value',
     ]);
 
-    const driftedKeyboardCss = new Map(cssFiles);
-    driftedKeyboardCss.set(
-      "src/components/composer/Composer.module.css",
-      cssFiles
-        .get("src/components/composer/Composer.module.css")!
-        .replaceAll("data-keyboard-flying", "data-kb-gliding"),
+    expect(
+      findShellBridgeTokenMismatches({
+        ...bridgeFiles,
+        libRs: bridgeFiles.libRs.replace(
+          /const\s+PLATFORM\s*:\s*&str\s*=\s*if\s+cfg!\(target_os\s*=\s*"ios"\)\s*\{\s*"ios"\s*\}/,
+          'const PLATFORM: &str = if cfg!(target_os = "ios") { "macos" }',
+        ),
+      }),
+      'Shell bridge token check must not count cfg!(target_os = "ios") as an emitted PLATFORM branch value',
+    ).toEqual([
+      'src-tauri/src/lib.rs PLATFORM: missing platform "ios" accepted by src/lib/platform/platform.ts isPlatform()',
+    ]);
+
+    const driftedKeyboardCss = new Map(
+      [...cssFiles].map(([file, code]) => [
+        file,
+        code.replaceAll("data-keyboard-flying", "data-kb-gliding"),
+      ]),
     );
     expect(
       findShellBridgeTokenMismatches({
@@ -4534,6 +4725,35 @@ describe("repoContracts", () => {
       }),
       "Shell bridge token check must fail when data-keyboard-flying drifts in CSS",
     ).toEqual(["src/ CSS: no [data-keyboard-flying] selector consumes data-keyboard-flying"]);
+
+    const driftedKeyboardValueCss = new Map(
+      [...cssFiles].map(([file, code]) => [
+        file,
+        code.replaceAll('[data-keyboard-flying="true"]', '[data-keyboard-flying="1"]'),
+      ]),
+    );
+    expect(
+      findShellBridgeTokenMismatches({
+        ...bridgeFiles,
+        cssFiles: driftedKeyboardValueCss,
+      }),
+      "Shell bridge token check must fail when CSS [data-keyboard-flying] value drifts from viewport.ts",
+    ).toEqual([
+      'src/ CSS: [data-keyboard-flying="1"] does not match any value written by src/lib/platform/viewport.ts',
+    ]);
+
+    expect(
+      findShellBridgeTokenMismatches({
+        ...bridgeFiles,
+        viewportTs: bridgeFiles.viewportTs.replace(
+          'appRoot.dataset.keyboardFlying = "true"',
+          'appRoot.dataset.keyboardFlying = "1"',
+        ),
+      }),
+      "Shell bridge token check must fail when viewport.ts writes a keyboardFlying value that CSS does not match",
+    ).toEqual([
+      'src/ CSS: [data-keyboard-flying="true"] does not match any value written by src/lib/platform/viewport.ts',
+    ]);
 
     expect(
       findShellBridgeTokenMismatches({
