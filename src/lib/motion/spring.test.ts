@@ -7,7 +7,6 @@ import {
   evaluateSpring,
   launchVelocity,
   playOverlaySpring,
-  prefersReducedMotion,
   projectMomentum,
   REST_OVERLAY,
   REST_UNIT,
@@ -22,6 +21,7 @@ import {
   VelocityTracker,
   type SpringPreset,
 } from "./spring";
+import { prefersReducedMotion } from "../platform/media";
 
 const UNDER: SpringPreset = { stiffness: 200, damping: 10, mass: 1 };
 const OVER: SpringPreset = { stiffness: 100, damping: 40, mass: 1 };

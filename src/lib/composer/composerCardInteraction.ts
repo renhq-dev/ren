@@ -1,4 +1,4 @@
-import { isCoarsePointer } from "./composerKeys";
+import { isCoarsePointer } from "../platform/media";
 
 interface ComposerCardInteractionOptions {
   isDictating: () => boolean;

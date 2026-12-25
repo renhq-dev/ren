@@ -1,6 +1,7 @@
 import { isImeKeyEvent } from "../interaction/keyGuards";
 import { topModalPanel } from "../interaction/overlay";
-import { prefersReducedMotion, Spring, type SpringPreset, type SpringRest } from "./spring";
+import { prefersReducedMotion } from "../platform/media";
+import { Spring, type SpringPreset, type SpringRest } from "./spring";
 
 type ScrollMode = "follow" | "reading";
 

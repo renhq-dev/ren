@@ -1,7 +1,7 @@
 import { clamp, clampUnit } from "../interaction/placement";
+import { prefersReducedMotion } from "../platform/media";
 import {
   animateSpring,
-  prefersReducedMotion,
   projectMomentum,
   REST_PX,
   settleMs,

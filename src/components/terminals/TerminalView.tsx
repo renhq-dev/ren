@@ -16,7 +16,7 @@ import Pencil from "lucide-solid/icons/pencil";
 import Plus from "lucide-solid/icons/plus";
 import Square from "lucide-solid/icons/square";
 import TerminalIcon from "lucide-solid/icons/terminal";
-import { isCoarsePointer } from "../../lib/composer/composerKeys";
+import { isCoarsePointer } from "../../lib/platform/media";
 import { hostIdFromValue, hostValue } from "../../lib/daemon/hostOptions";
 import { rawIdFromKey } from "../../lib/daemon/hostRef";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";

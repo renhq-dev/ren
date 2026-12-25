@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import { describeHistoryError } from "../threads/archiveHistory";
 import type { DaemonConnState } from "../daemon/daemon";
+import { createInterval } from "../platform/clock";
 import {
   applyScheduleState,
   isThreadSchedule,
@@ -261,11 +262,7 @@ export function createSchedulesStore(options: {
     onCleanup(() => clearTimeout(timer));
   });
 
-  createEffect(() => {
-    if (!options.isOpen()) return;
-    const timer = setInterval(() => setNowMs(Date.now()), CLOCK_TICK_MS);
-    onCleanup(() => clearInterval(timer));
-  });
+  createInterval(() => setNowMs(Date.now()), CLOCK_TICK_MS, { when: options.isOpen });
 
   return {
     schedules,

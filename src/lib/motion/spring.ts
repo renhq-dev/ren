@@ -1,3 +1,5 @@
+import { prefersReducedMotion } from "../platform/media";
+
 export interface SpringPreset {
   readonly stiffness: number;
   readonly damping: number;
@@ -230,14 +232,6 @@ export function projectMomentum(
   decelerationRate = DECELERATION_NORMAL,
 ): number {
   return position + ((velocityPxPerSec / 1000) * decelerationRate) / (1 - decelerationRate);
-}
-
-export function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
 }
 
 const FRAME_SEC = 1 / 120;

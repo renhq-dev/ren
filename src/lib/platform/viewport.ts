@@ -1,8 +1,6 @@
 import { createSignal } from "solid-js";
-import { isCoarsePointer } from "../composer/composerKeys";
-import { prefersReducedMotion } from "../motion/gestures";
 import { createKeyboardFlight, readFlightEasing } from "./keyboardFlight";
-import { MOBILE_BREAKPOINT } from "../shell/layout";
+import { isCoarsePointer, MOBILE_BREAKPOINT, prefersReducedMotion } from "./media";
 import { onSurfaceChange, type Surface } from "../surface";
 
 interface VisualViewportInput {

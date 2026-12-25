@@ -1,5 +1,5 @@
 import { createEffect, createMemo, on, onCleanup, type Accessor } from "solid-js";
-import { isCoarsePointer } from "../../lib/composer/composerKeys";
+import { isCoarsePointer } from "../../lib/platform/media";
 import type { DraftContent } from "../../lib/composer/composerDrafts";
 import {
   createDictation,

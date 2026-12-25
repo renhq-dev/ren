@@ -6,14 +6,6 @@ type ComposerKeyEvent = Pick<
   "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey" | "isComposing"
 > & { keyCode?: number; repeat?: boolean };
 
-export function isCoarsePointer(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(pointer: coarse)").matches
-  );
-}
-
 export function suggestionActionForKey(
   event: ComposerKeyEvent,
 ): "next" | "previous" | "accept" | null {

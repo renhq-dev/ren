@@ -21,11 +21,11 @@ import {
 import { createPresence } from "../../lib/motion/presence";
 import {
   createSpringSlot,
-  prefersReducedMotion,
   REST_PX,
   SPRING_CONTROL,
   type SpringState,
 } from "../../lib/motion/spring";
+import { prefersReducedMotion } from "../../lib/platform/media";
 import { THREAD_LINK_CLASS } from "../../lib/threads/threadLinks";
 import {
   addDescribedBy,

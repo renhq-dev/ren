@@ -4,6 +4,7 @@ import { hostHarnessCatalog } from "../harnesses/harnesses";
 import type { AlternateAccount } from "../harnesses/harnessAccounts";
 import { formatOfflineHostNotice, formatRetryCountdown } from "./hostsAdmin";
 import type { HarnessCatalogEntry } from "../harnesses/models";
+import { createInterval } from "../platform/clock";
 import type { createDaemonStore, HostSettingsContext, RenDaemonClient } from "./daemon";
 import type { Profile } from "../harnesses/profiles";
 
@@ -23,12 +24,7 @@ const isAwaitingRetry = (peer: RetryingPeer | null, nowMs: number) =>
 export function createOfflineRetryClock(peer: Accessor<RetryingPeer | null>): Accessor<number> {
   const [nowMs, setNowMs] = createSignal(Date.now());
   const needsTick = createMemo(() => isAwaitingRetry(peer(), nowMs()));
-  createEffect(() => {
-    if (!needsTick()) return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    onCleanup(() => window.clearInterval(id));
-  });
+  createInterval(() => setNowMs(Date.now()), 1000, { when: needsTick, immediate: true });
   return nowMs;
 }
 

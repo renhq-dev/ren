@@ -20,6 +20,7 @@ import {
   resolvePostUpdateRelease,
   type CurrentReleaseNotes,
 } from "../platform/changelog";
+import { createInterval } from "../platform/clock";
 import { NATIVE_UPDATE_EVENT, nativeShell } from "../platform/platform";
 import { onWake } from "../platform/wake";
 import type { ShellLayout } from "./shellLayout";
@@ -123,17 +124,17 @@ export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
       void appUpdates.checkInBackground();
       void appUpdates.syncNativeUpdateStatus();
     });
-    const pollTimer = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void appUpdates.checkInBackground();
-      }
-    }, BACKGROUND_POLL_INTERVAL_MS);
     onCleanup(() => {
       window.removeEventListener(NATIVE_UPDATE_EVENT, onNativeUpdate);
       offWake();
-      window.clearInterval(pollTimer);
     });
   });
+
+  createInterval(() => {
+    if (document.visibilityState === "visible") {
+      void appUpdates.checkInBackground();
+    }
+  }, BACKGROUND_POLL_INTERVAL_MS);
 
   return {
     appUpdates,

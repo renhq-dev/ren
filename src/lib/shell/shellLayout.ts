@@ -21,9 +21,9 @@ import {
   loadLayoutPrefs,
   MACOS_LEFT_MIN,
   maxRightSidebarWidthForViewport,
-  MOBILE_BREAKPOINT,
   saveLayoutPrefs,
 } from "./layout";
+import { MOBILE_BREAKPOINT } from "../platform/media";
 import {
   hasPopover,
   isModalOpen,

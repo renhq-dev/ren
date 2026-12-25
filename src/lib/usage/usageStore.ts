@@ -1,6 +1,7 @@
 import { batch, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { errorText } from "../errorText";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import { createInterval } from "../platform/clock";
 import {
   applyPushedUsageReport,
   mergeMultiHostUsageReports,
@@ -316,11 +317,9 @@ export function createUsageStore(options: UsageStoreOptions) {
     if (listed()) saveUsageCache({ primary: primaryReports(), peers: peerUsageById() });
   });
 
-  createEffect(() => {
-    if (!clockActive()) return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), CLOCK_TICK_MS);
-    onCleanup(() => window.clearInterval(id));
+  createInterval(() => setNowMs(Date.now()), CLOCK_TICK_MS, {
+    when: clockActive,
+    immediate: true,
   });
 
   const dispose = () => {

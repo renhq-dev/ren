@@ -33,7 +33,7 @@ import { useInstructions } from "../../lib/settings/instructionsStore";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { DraftTargetIssue } from "../../lib/threads/newThreadStore";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
-import { isCoarsePointer } from "../../lib/composer/composerKeys";
+import { isCoarsePointer } from "../../lib/platform/media";
 import { haptic } from "../../lib/platform/platform";
 import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
 import type { Profile } from "../../lib/harnesses/profiles";

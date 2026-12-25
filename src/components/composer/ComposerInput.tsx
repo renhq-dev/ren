@@ -16,11 +16,11 @@ import {
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import ArrowRightToLine from "lucide-solid/icons/arrow-right-to-line";
 import {
-  isCoarsePointer,
   predictionActionForKey,
   submitModeForKey,
   suggestionActionForKey,
 } from "../../lib/composer/composerKeys";
+import { isCoarsePointer } from "../../lib/platform/media";
 import type { DeliveryMode } from "../../lib/composer/composerDelivery";
 import type { previewDictation } from "../../lib/voice/dictation";
 import { isFileNameListing, readPastedFiles } from "../../lib/composer/fileAttachments";

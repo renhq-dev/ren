@@ -7,7 +7,7 @@ import {
 } from "./optimistic";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
-import { prefersReducedMotion } from "../motion/spring";
+import { prefersReducedMotion } from "../platform/media";
 import { haptic } from "../platform/platform";
 import { canRoundTripEdit, landsAsUserMessage, sameQueue, type QueueAttachment } from "./queue";
 import { createQueueIntents, type QueueExit } from "./queueRows";

@@ -15,6 +15,9 @@ const REDUCED_MOTION_QUERY = /\(prefers-reduced-motion:\s*reduce\)/;
 const IS_RECORD_DEF = /\b(?:function\s+isRecord\b|(?:const|let|var)\s+isRecord\s*=)/;
 const ONLINE_LISTENER = /\baddEventListener\s*\(\s*(["'`])online\1\s*,|\bononline\s*=(?!=)/;
 const ONLINE_LISTENER_OWNER = "src/lib/platform/wake.ts";
+const SET_INTERVAL_OWNER = "src/lib/platform/clock.ts";
+const MAIN_ENTRY_FILE = "src/index.tsx";
+const BLOCKED_MAIN_ENTRY_PACKAGES = ["@xterm/*", "@tauri-apps/api", "zod"] as const;
 const NODE_EXT = /\.(?:ts|mjs|js|json)$/;
 const GLOBAL_RECEIVERS = new Set(["window", "globalThis", "self"]);
 
@@ -63,7 +66,6 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "lib/git": ["lib/daemon", "lib/locations", "lib/platform", "lib/threads"],
   "lib/harnesses": ["lib/daemon", "lib/platform", "lib/settings", "lib/timeline", "lib/usage"],
   "lib/interaction": [
-    "lib/composer",
     "lib/daemon",
     "lib/locations",
     "lib/media",
@@ -77,7 +79,7 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "lib/locations": ["lib/daemon", "lib/git", "lib/interaction", "lib/sidebar", "lib/threads"],
   "lib/media": ["lib/daemon", "lib/interaction", "lib/motion", "lib/platform", "lib/timeline"],
   "lib/motion": ["lib/interaction", "lib/platform"],
-  "lib/platform": ["lib/composer", "lib/daemon", "lib/locations", "lib/motion", "lib/shell"],
+  "lib/platform": ["lib/daemon", "lib/locations"],
   "lib/prWatch": ["lib/daemon", "lib/timeline"],
   "lib/settings": [
     "lib/composer",
@@ -104,11 +106,10 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
     "lib/usage",
   ],
   "lib/terminals": [
-    "lib/composer",
     "lib/daemon",
     "lib/interaction",
     "lib/locations",
-    "lib/motion",
+    "lib/platform",
     "lib/threads",
   ],
   "lib/threads": [
@@ -163,7 +164,7 @@ const LIB_COMPONENT_RUNTIME_ALLOWLIST = new Set([
 const TOP_LEVEL_LIB_ALLOWLIST = new Set(["src/lib/memoryTrim.ts"]);
 
 const REDUCED_MOTION_ALLOWLIST = new Set([
-  "src/lib/motion/spring.ts",
+  "src/lib/platform/media.ts",
   "src/lib/motion/glassSheen.ts",
   "src/lib/motion/hoverGlide.ts",
 ]);
@@ -223,19 +224,28 @@ function listDaemonRenTs(): string[] {
 }
 
 function parseModule(file: string, code: string) {
-  const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+  const lang = file.endsWith(".tsx")
+    ? "tsx"
+    : file.endsWith(".jsx")
+      ? "jsx"
+      : /\.[cm]?js$/.test(file)
+        ? "js"
+        : "ts";
+  const result = parseSync(file, code, { lang });
   if (result.errors.length > 0) throw new Error(`${file} does not parse`);
   return result.module;
 }
 
 function collectModuleSpecifiers(file: string, code: string) {
   const mod = parseModule(file, code);
+  const staticRuntimeImports: string[] = [];
   const runtimeImports: string[] = [];
   const allImports: string[] = [];
   for (const item of mod.staticImports) {
     const spec = item.moduleRequest.value;
     allImports.push(spec);
     if (item.entries.length === 0 || item.entries.some((entry) => !entry.isType)) {
+      staticRuntimeImports.push(spec);
       runtimeImports.push(spec);
     }
   }
@@ -260,12 +270,13 @@ function collectModuleSpecifiers(file: string, code: string) {
         wildcardReExports.push(entry.moduleRequest.value);
       }
       if (!entry.isType) {
+        staticRuntimeImports.push(entry.moduleRequest.value);
         runtimeImports.push(entry.moduleRequest.value);
         runtimeReExports.push(entry.moduleRequest.value);
       }
     }
   }
-  return { runtimeImports, allImports, runtimeReExports, wildcardReExports };
+  return { staticRuntimeImports, runtimeImports, allImports, runtimeReExports, wildcardReExports };
 }
 
 function resolveRelative(from: string, spec: string): string | null {
@@ -637,6 +648,143 @@ function isExistingFile(relPath: string): boolean {
   return existsSync(full) && statSync(full).isFile();
 }
 
+function resolveViteOrWorkspace(
+  from: string,
+  spec: string,
+  exists: (relPath: string) => boolean = isExistingFile,
+): string | null {
+  const clean = spec.split("?")[0] ?? "";
+  if (clean.startsWith(".")) {
+    const base = path.posix.normalize(path.posix.join(path.posix.dirname(from), clean));
+    const candidates = [
+      ...(base.endsWith(".js") ? [`${base.slice(0, -3)}.ts`, `${base.slice(0, -3)}.tsx`] : []),
+      base,
+      `${base}.ts`,
+      `${base}.tsx`,
+      `${base}.js`,
+      `${base}.jsx`,
+      `${base}.mjs`,
+      `${base}/index.ts`,
+      `${base}/index.tsx`,
+      `${base}/index.js`,
+    ];
+    for (const candidate of candidates) {
+      if (exists(candidate)) return candidate;
+    }
+    return null;
+  }
+  if (clean === "@ren/client") {
+    const candidate = "packages/daemon/packages/client/src/index.ts";
+    return exists(candidate) ? candidate : null;
+  }
+  if (clean === "@ren/client/node") {
+    const candidate = "packages/daemon/packages/client/src/node/index.ts";
+    return exists(candidate) ? candidate : null;
+  }
+  if (clean.startsWith("@ren/client/internal/")) {
+    const sub = clean.slice("@ren/client/internal/".length);
+    for (const candidate of [
+      `packages/daemon/packages/client/src/${sub}.ts`,
+      `packages/daemon/packages/client/src/${sub}/index.ts`,
+    ]) {
+      if (exists(candidate)) return candidate;
+    }
+    return null;
+  }
+  if (clean.startsWith("@ren/protocol/")) {
+    const sub = clean.slice("@ren/protocol/".length);
+    for (const candidate of [
+      `packages/daemon/packages/protocol/src/${sub}.ts`,
+      `packages/daemon/packages/protocol/src/${sub}/index.ts`,
+    ]) {
+      if (exists(candidate)) return candidate;
+    }
+    return null;
+  }
+  return null;
+}
+
+function findPlatformRuntimeImports(
+  entries: readonly string[],
+  getRuntimeImports: (file: string) => readonly string[],
+  resolve: (from: string, spec: string) => string | null,
+): string[] {
+  const visited = new Set<string>();
+  const offenders = new Set<string>();
+  const queue: { file: string; chain: readonly string[] }[] = entries.map((file) => ({
+    file,
+    chain: [file],
+  }));
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (visited.has(current.file)) continue;
+    visited.add(current.file);
+    for (const spec of getRuntimeImports(current.file)) {
+      const target = resolve(current.file, spec);
+      if (!target) continue;
+      const nextChain = [...current.chain, target];
+      const targetArea = areaOf(target);
+      if (targetArea === "lib/platform" || /^src\/lib\/[^/]+\.tsx?$/.test(target)) {
+        if (!visited.has(target)) queue.push({ file: target, chain: nextChain });
+        continue;
+      }
+      if (target.startsWith("src/")) {
+        offenders.add(nextChain.join(" -> "));
+      }
+    }
+  }
+  return [...offenders].sort();
+}
+
+function matchesBlockedPackage(spec: string, patterns: readonly string[]): string | null {
+  const clean = spec.split("?")[0] ?? "";
+  for (const pattern of patterns) {
+    if (pattern.endsWith("/*")) {
+      const scope = pattern.slice(0, -1);
+      if (clean.startsWith(scope)) return pattern;
+    } else if (clean === pattern || clean.startsWith(`${pattern}/`)) {
+      return pattern;
+    }
+  }
+  return null;
+}
+
+function findBlockedEntryImports(
+  entry: string,
+  blockedPatterns: readonly string[],
+  getStaticRuntimeImports: (file: string) => readonly string[],
+  resolve: (from: string, spec: string) => string | null,
+): string[] {
+  const visited = new Set<string>();
+  const offenders: string[] = [];
+  const reported = new Set<string>();
+  const queue: { file: string; chain: readonly string[] }[] = [{ file: entry, chain: [entry] }];
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (visited.has(current.file)) continue;
+    visited.add(current.file);
+    if (!/\.[cm]?[jt]sx?$/.test(current.file)) continue;
+    for (const spec of getStaticRuntimeImports(current.file)) {
+      const matched = matchesBlockedPackage(spec, blockedPatterns);
+      if (matched) {
+        const key = `${current.file} -> ${spec}`;
+        if (!reported.has(key)) {
+          reported.add(key);
+          offenders.push(`${matched}: ${[...current.chain, spec].join(" -> ")}`);
+        }
+        continue;
+      }
+      const target = resolve(current.file, spec);
+      if (target && !visited.has(target)) {
+        queue.push({ file: target, chain: [...current.chain, target] });
+      }
+    }
+  }
+  return offenders.sort();
+}
+
 function findServerMissingExtensions(
   entries: readonly string[],
   read: (file: string) => string,
@@ -849,6 +997,123 @@ describe("repoContracts", () => {
     ).toEqual(["../thread/ThreadActions"]);
   });
 
+  it("keeps src/lib/platform/ free of direct or transitive runtime imports from sibling src/lib/* folders", () => {
+    const platformEntries = shippedSrc.filter((file) => file.startsWith("src/lib/platform/"));
+    expect(platformEntries.length).toBeGreaterThan(0);
+    const offenders = findPlatformRuntimeImports(
+      platformEntries,
+      (file) =>
+        specs.get(file)?.runtimeImports ??
+        collectModuleSpecifiers(file, readFileSync(path.join(ROOT, file), "utf8")).runtimeImports,
+      resolveRelative,
+    );
+    expect(
+      offenders,
+      "Keep src/lib/platform/ as a runtime leaf layer with zero direct or transitive runtime imports from sibling src/lib/* folders or src/components/ (move shared platform facts into src/lib/platform/ or use import type)",
+    ).toEqual([]);
+
+    const planted: Record<string, string> = {
+      "src/lib/platform/direct.ts":
+        'import { MOBILE_BREAKPOINT } from "../shell/layout";\nexport const bp = MOBILE_BREAKPOINT;\n',
+      "src/lib/platform/dynamic.ts": 'export const load = () => import("../motion/gestures");\n',
+      "src/lib/platform/transitive.ts":
+        'import { helper } from "../shared";\nexport const v = helper;\n',
+      "src/lib/platform/clean.ts":
+        'import type { DaemonConnState } from "../daemon/daemon";\nimport { ok } from "./leaf";\nimport { isRecord } from "../records";\nexport type State = DaemonConnState;\nexport const check = (x: unknown) => ok && isRecord(x);\n',
+      "src/lib/platform/leaf.ts": "export const ok = true;\n",
+      "src/lib/shared.ts":
+        'import { isCoarsePointer } from "./composer/composerKeys";\nexport const helper = isCoarsePointer;\n',
+      "src/lib/records.ts": "export const isRecord = (v: unknown) => Boolean(v);\n",
+      "src/lib/shell/layout.ts": "export const MOBILE_BREAKPOINT = 768;\n",
+      "src/lib/motion/gestures.ts": "export const g = 1;\n",
+      "src/lib/composer/composerKeys.ts": "export const isCoarsePointer = () => false;\n",
+      "src/lib/daemon/daemon.ts": 'export type DaemonConnState = "connected";\n',
+    };
+    const plantedResolve = (from: string, spec: string) =>
+      resolveViteOrWorkspace(from, spec, (rel) => Object.hasOwn(planted, rel));
+    expect(
+      findPlatformRuntimeImports(
+        [
+          "src/lib/platform/direct.ts",
+          "src/lib/platform/dynamic.ts",
+          "src/lib/platform/transitive.ts",
+          "src/lib/platform/clean.ts",
+          "src/lib/platform/leaf.ts",
+        ],
+        (file) => collectModuleSpecifiers(file, planted[file] ?? "").runtimeImports,
+        plantedResolve,
+      ),
+      "Platform runtime-leaf check in repoContracts.test.ts must catch direct, dynamic, and transitive runtime imports while allowing type-only and clean top-level helper imports",
+    ).toEqual([
+      "src/lib/platform/direct.ts -> src/lib/shell/layout.ts",
+      "src/lib/platform/dynamic.ts -> src/lib/motion/gestures.ts",
+      "src/lib/platform/transitive.ts -> src/lib/shared.ts -> src/lib/composer/composerKeys.ts",
+    ]);
+  });
+
+  it("keeps @xterm/*, @tauri-apps/api, and zod unreachable from the static main-entry import graph", () => {
+    const getStaticRuntimeImports = (file: string) =>
+      specs.get(file)?.staticRuntimeImports ??
+      collectModuleSpecifiers(file, readFileSync(path.join(ROOT, file), "utf8"))
+        .staticRuntimeImports;
+    const offenders = findBlockedEntryImports(
+      MAIN_ENTRY_FILE,
+      BLOCKED_MAIN_ENTRY_PACKAGES,
+      getStaticRuntimeImports,
+      resolveViteOrWorkspace,
+    );
+    expect(
+      offenders,
+      "Keep @xterm/* behind loadTerminalRenderer, @tauri-apps/api out of the main chunk (use window.__TAURI_INTERNALS__ in src/lib/platform/platform.ts or dynamic import()), and zod / schema modules out of the static import graph from src/index.tsx (use dynamic import() or import type; see docs/ARCHITECTURE.md#bundle)",
+    ).toEqual([]);
+
+    const planted: Record<string, string> = {
+      "src/index.tsx": [
+        'import { boot } from "./App";',
+        'import type { Terminal } from "@xterm/xterm";',
+        'import type { z } from "zod";',
+        "export type MainTypes = [Terminal, z.ZodType];",
+        'export const lazyPanel = () => import("./lazyPanel");',
+        "boot();",
+      ].join("\n"),
+      "src/App.tsx": [
+        'import { openShell } from "./shell";',
+        'import { parseMsg } from "@ren/protocol/messages";',
+        'export const boot = () => [openShell, parseMsg, () => import("@xterm/xterm")];',
+      ].join("\n"),
+      "src/shell.ts": [
+        'import { invoke } from "@tauri-apps/api/core";',
+        'export { FitAddon } from "@xterm/addon-fit";',
+        "export const openShell = () => invoke;",
+      ].join("\n"),
+      "src/lazyPanel.ts": [
+        'import { Terminal } from "@xterm/xterm";',
+        'import { invoke } from "@tauri-apps/api/core";',
+        'import { z } from "zod";',
+        "export const panel = [Terminal, invoke, z];",
+      ].join("\n"),
+      "packages/daemon/packages/protocol/src/messages.ts": [
+        'import { z } from "zod";',
+        "export const parseMsg = () => z;",
+      ].join("\n"),
+    };
+    const plantedResolve = (from: string, spec: string) =>
+      resolveViteOrWorkspace(from, spec, (rel) => Object.hasOwn(planted, rel));
+    expect(
+      findBlockedEntryImports(
+        MAIN_ENTRY_FILE,
+        BLOCKED_MAIN_ENTRY_PACKAGES,
+        (file) => collectModuleSpecifiers(file, planted[file] ?? "").staticRuntimeImports,
+        plantedResolve,
+      ),
+      "Main-entry import-graph check in repoContracts.test.ts must catch direct, re-exported, and transitive workspace static imports of @xterm/*, @tauri-apps/api, and zod while stopping at dynamic import() and ignoring import type",
+    ).toEqual([
+      "@tauri-apps/api: src/index.tsx -> src/App.tsx -> src/shell.ts -> @tauri-apps/api/core",
+      "@xterm/*: src/index.tsx -> src/App.tsx -> src/shell.ts -> @xterm/addon-fit",
+      "zod: src/index.tsx -> src/App.tsx -> packages/daemon/packages/protocol/src/messages.ts -> zod",
+    ]);
+  });
+
   it("keeps src/lib free of runtime imports from src/components outside the allowlist", () => {
     const runtimeComponentImporters = new Set<string>();
     const offenders: string[] = [];
@@ -981,11 +1246,11 @@ describe("repoContracts", () => {
     ).toEqual([]);
   });
 
-  it("centralizes prefers-reduced-motion checks in src/lib/motion", () => {
+  it("centralizes prefers-reduced-motion checks in src/lib/platform/media.ts and src/lib/motion", () => {
     const matched = shippedSrc.filter((file) => REDUCED_MOTION_QUERY.test(sources.get(file)!));
     expect(
       matched.filter((file) => !REDUCED_MOTION_ALLOWLIST.has(file)),
-      "Use the reduced-motion helpers in src/lib/motion/ instead of querying (prefers-reduced-motion: reduce) directly",
+      "Use prefersReducedMotion from src/lib/platform/media.ts (or the motion listeners in src/lib/motion/) instead of querying (prefers-reduced-motion: reduce) directly",
     ).toEqual([]);
     expect(
       [...REDUCED_MOTION_ALLOWLIST].filter((file) => !matched.includes(file)),
@@ -1067,19 +1332,23 @@ describe("repoContracts", () => {
     ]);
   });
 
-  it("bans raw setInterval calls in shipped src/components/", () => {
-    const componentSources = new Map(
+  it("bans raw setInterval calls in shipped src/ outside src/lib/platform/clock.ts", () => {
+    const intervalSources = new Map(
       shippedSrc
-        .filter(
-          (file) =>
-            file.startsWith("src/components/") && !file.startsWith("src/components/design/"),
-        )
+        .filter((file) => file !== SET_INTERVAL_OWNER && !file.startsWith("src/components/design/"))
         .map((file) => [file, sources.get(file)!]),
     );
     expect(
-      findGlobalCalls(componentSources, "setInterval"),
-      "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval in src/components/",
+      findGlobalCalls(intervalSources, "setInterval"),
+      "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval in shipped src/",
     ).toEqual([]);
+    expect(
+      findGlobalCalls(
+        new Map([[SET_INTERVAL_OWNER, sources.get(SET_INTERVAL_OWNER) ?? ""]]),
+        "setInterval",
+      ).length,
+      `Keep centralized setInterval calls in ${SET_INTERVAL_OWNER}, or update SET_INTERVAL_OWNER in src/test/contracts/repoContracts.test.ts if it moved`,
+    ).toBeGreaterThan(0);
     expect(
       findGlobalCalls(
         new Map([
@@ -1096,15 +1365,27 @@ describe("repoContracts", () => {
               }
             `,
           ],
+          [
+            "src/lib/feature/badInterval.ts",
+            `
+              export function poll(timer: { setInterval: (fn: () => void, ms: number) => void }) {
+                setInterval(() => {}, 1000);
+                window.setInterval(() => {}, 1000);
+                timer.setInterval(() => {}, 1000);
+              }
+            `,
+          ],
         ]),
         "setInterval",
       ),
-      "Raw setInterval detector in repoContracts.test.ts must catch bare and global-receiver calls while ignoring member methods and text",
+      "Raw setInterval detector in repoContracts.test.ts must catch bare and global-receiver calls in components and lib while ignoring member methods and text",
     ).toEqual([
       "src/components/feature/BadInterval.tsx:3",
       "src/components/feature/BadInterval.tsx:4",
       "src/components/feature/BadInterval.tsx:5",
       "src/components/feature/BadInterval.tsx:6",
+      "src/lib/feature/badInterval.ts:3",
+      "src/lib/feature/badInterval.ts:4",
     ]);
   });
 

@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { requestName } from "../../components/ui/NameDialog";
-import { isCoarsePointer } from "../composer/composerKeys";
+import { isCoarsePointer } from "../platform/media";
 import { PRIMARY_HOST_VALUE } from "../daemon/hostOptions";
 import { createArmConfirm } from "../interaction/confirm";
 import { ignoreHeldKey } from "../interaction/heldEnter";

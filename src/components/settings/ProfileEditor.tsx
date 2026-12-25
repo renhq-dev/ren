@@ -1,5 +1,5 @@
 import { createMemo, onMount, Show, type Accessor } from "solid-js";
-import { isCoarsePointer } from "../../lib/composer/composerKeys";
+import { isCoarsePointer } from "../../lib/platform/media";
 import type { ArmConfirm } from "../../lib/interaction/confirm";
 import { permissionsFieldOptions, reasoningFieldOptions } from "../../lib/harnesses/harnessFields";
 import { Keyed } from "../../lib/keyed";

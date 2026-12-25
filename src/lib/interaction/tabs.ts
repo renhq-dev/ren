@@ -3,11 +3,11 @@ import {
   createSpringSlot,
   springChannels,
   SPRING_CONTROL,
-  prefersReducedMotion,
   type SpringAnimatable,
   type SpringRest,
   type SpringState,
 } from "../motion/spring";
+import { prefersReducedMotion } from "../platform/media";
 
 const REST_TAB: SpringRest = { restDelta: 0.5, restSpeed: 8 };
 

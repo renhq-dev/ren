@@ -1,7 +1,7 @@
 import type { FitAddon } from "@xterm/addon-fit";
 import type { ITheme, Terminal } from "@xterm/xterm";
 import { openExternalUrl } from "../links";
-import { prefersReducedMotion } from "../motion/spring";
+import { prefersReducedMotion } from "../platform/media";
 import { onSurfaceChange } from "../surface";
 import { activeTerminalColors } from "./terminalProtocol";
 

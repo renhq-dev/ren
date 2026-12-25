@@ -10,7 +10,6 @@ import {
   type Accessor,
   type JSX,
 } from "solid-js";
-import { isCoarsePointer } from "../composer/composerKeys";
 import { isKeyboardActivation } from "./keyGuards";
 import { bindOverlay, canTakeFocus, popoverOpener, type OverlayCloseReason } from "./overlay";
 import {
@@ -19,7 +18,7 @@ import {
   PROMOTE_EXIT_MS,
   SHEET_EXIT_MS,
 } from "../motion/presence";
-import { prefersReducedMotion } from "../motion/spring";
+import { isCoarsePointer, prefersReducedMotion } from "../platform/media";
 import { isEditableElement } from "../platform/viewport";
 
 export type DialogExitVariant = "dismiss" | "promote";

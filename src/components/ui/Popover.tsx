@@ -15,7 +15,7 @@ import { glassSheen } from "../../lib/motion/glassSheen";
 import { cancelHoverGlidesWithin } from "../../lib/motion/hoverGlide";
 import { focusFirstMenuItem } from "../../lib/interaction/menuKeys";
 import { createOpenSession } from "../../lib/threads/openSession";
-import { isCoarsePointer } from "../../lib/composer/composerKeys";
+import { isCoarsePointer } from "../../lib/platform/media";
 import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import {
   bindOverlay,

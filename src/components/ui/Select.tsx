@@ -9,7 +9,7 @@ import {
   type JSX,
 } from "solid-js";
 import Check from "lucide-solid/icons/check";
-import { isCoarsePointer } from "../../lib/composer/composerKeys";
+import { isCoarsePointer } from "../../lib/platform/media";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import {
   blockRepeatedEnter,

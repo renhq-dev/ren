@@ -45,7 +45,7 @@ const SHEET_OVERSHOOT_LIMIT_PX = readExportedNumberConstant(
   "SHEET_OVERSHOOT_LIMIT_PX",
 );
 const MOBILE_BREAKPOINT = readExportedNumberConstant(
-  "src/lib/shell/layout.ts",
+  "src/lib/platform/media.ts",
   "MOBILE_BREAKPOINT",
 );
 const SHIMMER_PERIOD_MS = readExportedNumberConstant(
@@ -1115,7 +1115,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
   it("writes the phone breakpoint and touch sizes only as the shared media query", () => {
     expect(
       findPhoneBreakpointOffenders(RULES),
-      `Use @media (max-width: ${MOBILE_BREAKPOINT - 1}px) for phone and 44px touch-target queries and @media (min-width: ${MOBILE_BREAKPOINT}px) for desktop queries (from MOBILE_BREAKPOINT in src/lib/shell/layout.ts)`,
+      `Use @media (max-width: ${MOBILE_BREAKPOINT - 1}px) for phone and 44px touch-target queries and @media (min-width: ${MOBILE_BREAKPOINT}px) for desktop queries (from MOBILE_BREAKPOINT in src/lib/platform/media.ts)`,
     ).toEqual([]);
     const planted = (css: string) =>
       findPhoneBreakpointOffenders(parseRules("planted.css", css)).length;

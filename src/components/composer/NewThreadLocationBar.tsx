@@ -14,7 +14,7 @@ import {
 import Folder from "lucide-solid/icons/folder";
 import X from "lucide-solid/icons/x";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
-import { isCoarsePointer } from "../../lib/composer/composerKeys";
+import { isCoarsePointer } from "../../lib/platform/media";
 import {
   COLUMN_ROWS,
   columnFocusTarget,

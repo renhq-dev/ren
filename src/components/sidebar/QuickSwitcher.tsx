@@ -34,7 +34,7 @@ import type {
   HistoryClient,
   RecentSession,
 } from "../../lib/threads/archiveHistory";
-import { isCoarsePointer } from "../../lib/composer/composerKeys";
+import { isCoarsePointer } from "../../lib/platform/media";
 import { isImeComposing } from "../../lib/interaction/ime";
 import { createDeferredClose } from "../../lib/interaction/dialog";
 import { activateOnEnter } from "../../lib/interaction/heldEnter";

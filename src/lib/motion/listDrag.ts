@@ -1,12 +1,7 @@
 import { clamp } from "../interaction/placement";
 import { suppressGhostClick } from "./gestures";
-import {
-  createSpringSlot,
-  prefersReducedMotion,
-  REST_PX,
-  SPRING_UI,
-  VelocityTracker,
-} from "./spring";
+import { createSpringSlot, REST_PX, SPRING_UI, VelocityTracker } from "./spring";
+import { prefersReducedMotion } from "../platform/media";
 import { haptic } from "../platform/platform";
 
 export const MOUSE_DRAG_THRESHOLD_PX = 6;

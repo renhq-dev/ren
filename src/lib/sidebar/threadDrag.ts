@@ -5,13 +5,8 @@ import {
   computeVerticalSlotTarget,
   MOUSE_DRAG_THRESHOLD_PX,
 } from "../motion/listDrag";
-import {
-  createSpringSlot,
-  prefersReducedMotion,
-  REST_PX,
-  SPRING_UI,
-  VelocityTracker,
-} from "../motion/spring";
+import { createSpringSlot, REST_PX, SPRING_UI, VelocityTracker } from "../motion/spring";
+import { prefersReducedMotion } from "../platform/media";
 import { haptic } from "../platform/platform";
 import type { SidebarSectionKey } from "./sidebar";
 

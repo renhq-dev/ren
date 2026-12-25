@@ -9,8 +9,6 @@ export const RIGHT_SIDEBAR_MIN = 238;
 export const RIGHT_SIDEBAR_MAX = 420;
 const RIGHT_SIDEBAR_DEFAULT = 280;
 
-export const MOBILE_BREAKPOINT = 768;
-
 const THREAD_FULL_WIDTH = 682;
 
 const STORAGE_KEY = "ren.layout.v1";

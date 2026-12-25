@@ -7,7 +7,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { isCoarsePointer } from "../../../lib/composer/composerKeys";
+import { isCoarsePointer } from "../../../lib/platform/media";
 import { isKeyboardActivation } from "../../../lib/interaction/keyGuards";
 import {
   permissionsFieldOptions,

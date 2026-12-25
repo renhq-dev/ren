@@ -1,11 +1,11 @@
 import { FLIP_KEY, FLIP_MIN_PX, type FlipRect } from "../motion/flip";
 import type { QueueExit } from "./queueRows";
+import { prefersReducedMotion } from "../platform/media";
 import {
   animateSpring,
   REST_PX,
   REST_UNIT,
   SPRING_UI,
-  prefersReducedMotion,
   type SpringLayer,
   type SpringPreset,
   type WaapiSpringHandle,
