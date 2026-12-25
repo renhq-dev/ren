@@ -11,7 +11,8 @@ import {
 } from "solid-js";
 import { selectSameWorktreeThreads } from "./lib/threads/activeWork";
 import { formatDocumentTitle, threadDisplayName } from "./lib/threads/threads";
-import { PrimaryHostContext, hostIdFromKey } from "./lib/daemon/hostRef";
+import { asHostId, PrimaryHostContext, hostIdFromKey } from "./lib/daemon/hostRef";
+import { LOCAL_FILE_ORIGIN, type FileOrigin } from "./lib/media/filePreview";
 import { createHostScope } from "./lib/daemon/hostScope";
 import { topModalPanel } from "./lib/interaction/overlay";
 import {
@@ -715,13 +716,18 @@ export default function App() {
 
   const openFiles = (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => {
     const remote = locationGit.remote();
+    const remoteHostId = remote ? locationGit.hostId()?.trim() || null : null;
+    const origin: FileOrigin = !remote
+      ? LOCAL_FILE_ORIGIN
+      : remoteHostId
+        ? { kind: "remote", hostId: asHostId(remoteHostId) }
+        : { kind: "unresolved", readHostId: null };
     overlays.openFilePreview(
       {
         path,
         line: null,
         endLine: null,
-        hostId: remote ? locationGit.hostId() : null,
-        local: !remote,
+        origin,
         kind: "directory",
       },
       returnFocusEl,

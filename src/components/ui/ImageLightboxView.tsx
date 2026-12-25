@@ -21,7 +21,7 @@ import { glassSheen } from "../../lib/motion/glassSheen";
 import { Keyed } from "../../lib/keyed";
 import { createImageFile, type ImageFileFailure } from "../../lib/media/imageFile";
 import { withLightboxImageParam } from "../../lib/media/imageLoad";
-import { previewHostAttr } from "../../lib/media/filePreview";
+import { fileReadHostId, previewHostAttr, toLocalFileRef } from "../../lib/media/filePreview";
 import { createLightboxController } from "../../lib/media/lightboxController";
 import {
   isLightboxVideo,
@@ -54,7 +54,7 @@ const FAILURE_COPY: Record<ImageFileFailure["reason"], { title: string; detail: 
 };
 
 const failureTitle = (failure: ImageFileFailure, file: ImageFileTarget | undefined) =>
-  failure.reason === "offline" && file?.hostId
+  failure.reason === "offline" && fileReadHostId(file?.origin)
     ? "Host is offline"
     : FAILURE_COPY[failure.reason].title;
 
@@ -147,6 +147,9 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
     const item = ctrl.activeItem();
     return Boolean(item?.file || (isLightboxVideo(item) && item?.alt));
   });
+  const localFile = createMemo(() =>
+    isMacDesktop() ? toLocalFileRef(ctrl.activeItem()?.file) : null,
+  );
   const dialogLabel = createMemo(() => {
     const item = ctrl.activeItem();
     return item?.alt || (isLightboxVideo(item) ? "Video preview" : "Image preview");
@@ -324,10 +327,10 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                   Couldn't save
                 </span>
               </Show>
-              <Show when={isMacDesktop() && img().file?.local && img().file}>
+              <Show when={localFile()}>
                 {(file) => (
                   <FileActionsMenu
-                    path={file().path}
+                    file={file()}
                     variant="secondary"
                     size="lg"
                     iconSize={18}

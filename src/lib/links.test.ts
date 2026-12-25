@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { asHostId } from "./daemon/hostRef";
+import { LOCAL_FILE_ORIGIN, type FileOrigin } from "./media/filePreview";
 import {
   fileBaseName,
   fileDirName,
@@ -209,18 +211,43 @@ describe("openLocalPath", () => {
     vi.unstubAllGlobals();
   });
 
-  it("asks the server to open or reveal the file, and reports its refusal", async () => {
+  it("asks the server to open or reveal a local file ref, and reports its refusal", async () => {
     const fetch = vi.fn(
       async (_url: string, _init: RequestInit) => new Response("{}", { status: 200 }),
     );
     vi.stubGlobal("fetch", fetch);
-    await openLocalPath("/Users/me/a.md", true);
+    await openLocalPath({ path: "/Users/me/a.md", origin: LOCAL_FILE_ORIGIN }, true);
     expect(fetch.mock.calls[0][0]).toBe("/api/open-local");
     expect(fetch.mock.calls[0][1]).toMatchObject({
       method: "POST",
       body: JSON.stringify({ path: "/Users/me/a.md", reveal: true }),
     });
     fetch.mockResolvedValueOnce(new Response("Forbidden", { status: 403 }));
-    await expect(openLocalPath("/etc/passwd", false)).rejects.toThrow("Forbidden");
+    await expect(
+      openLocalPath({ path: "/etc/passwd", origin: LOCAL_FILE_ORIGIN }, false),
+    ).rejects.toThrow("Forbidden");
+  });
+
+  it("rejects raw strings, remote origins, unresolved origins, and unnarrowed FileOrigin at compile time", () => {
+    const checkTypes = (origin: FileOrigin) => {
+      // @ts-expect-error raw strings must not reach openLocalPath
+      void openLocalPath("/Users/me/a.md", true);
+      void openLocalPath(
+        // @ts-expect-error remote files must not reach openLocalPath
+        { path: "/home/dev/a.md", origin: { kind: "remote", hostId: asHostId("srv_b") } },
+        true,
+      );
+      void openLocalPath(
+        // @ts-expect-error unresolved files must not reach openLocalPath
+        { path: "/Users/me/a.md", origin: { kind: "unresolved", readHostId: null } },
+        true,
+      );
+      void openLocalPath(
+        // @ts-expect-error unnarrowed FileOrigin must not reach openLocalPath
+        { path: "/Users/me/a.md", origin },
+        false,
+      );
+    };
+    expect(typeof checkTypes).toBe("function");
   });
 });

@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
 import type { LightboxImage } from "../../lib/media/lightboxGallery";
 import {
   clearRemoteImageCache,
@@ -727,7 +728,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
         kind: "video",
         src: "/local-video?path=%2FUsers%2Fme%2Fclip.mp4",
         alt: "clip.mp4",
-        file: { path: "/Users/me/clip.mp4", hostId: null, local: true },
+        file: { path: "/Users/me/clip.mp4", origin: LOCAL_FILE_ORIGIN },
       },
     ];
     let currentIndex: number | null = 0;

@@ -1,9 +1,8 @@
-import { contentHostId } from "../daemon/hostRef";
 import { fileBaseName } from "../links";
-import type { FilePreviewTarget } from "./filePreview";
+import { fileOriginFromDom, type FilePreviewTarget } from "./filePreview";
 import { stripImageRetryParam } from "./imageLoad";
 
-export type ImageFileTarget = Pick<FilePreviewTarget, "path" | "hostId" | "local">;
+export type ImageFileTarget = Pick<FilePreviewTarget, "path" | "origin">;
 
 type LightboxMediaKind = "image" | "video";
 
@@ -43,8 +42,8 @@ export function isZoomableImage(img: HTMLImageElement | null | undefined): img i
 function isAllowedVideoSource(el: HTMLElement): boolean {
   const src = el.dataset?.lightboxVideoSrc?.trim();
   if (!src) return false;
-  const host = contentHostId(el);
-  if (host && src.startsWith("/local-video")) return false;
+  const origin = fileOriginFromDom(el);
+  if (origin.kind !== "local" && src.startsWith("/local-video")) return false;
   return true;
 }
 
@@ -93,12 +92,13 @@ function galleryItem(node: HTMLElement): LightboxImage {
       sourceEl: node,
     };
   }
-  const src = node.dataset?.lightboxVideoSrc?.trim() ?? "";
+  const rawSrc = node.dataset?.lightboxVideoSrc?.trim() ?? "";
   const alt = node.dataset?.lightboxVideoLabel?.trim() || undefined;
   const rawPath = node.dataset?.lightboxVideoPath?.trim();
-  const host = contentHostId(node);
+  const origin = fileOriginFromDom(node);
+  const src = origin.kind !== "local" && rawSrc.startsWith("/local-video") ? "" : rawSrc;
   const file: ImageFileTarget | undefined =
-    rawPath && !host ? { path: rawPath, hostId: null, local: true } : undefined;
+    rawPath && origin.kind === "local" ? { path: rawPath, origin } : undefined;
   return {
     kind: "video",
     src,

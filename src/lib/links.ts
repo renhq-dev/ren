@@ -1,3 +1,4 @@
+import type { LocalFileRef } from "./media/filePreview";
 import { nativeShell } from "./platform/platform";
 
 export function isAppleTouchDevice(
@@ -163,11 +164,11 @@ export function isMacDesktop(
   return /^Mac/i.test(platform) || /Macintosh/i.test(userAgent);
 }
 
-export async function openLocalPath(filePath: string, reveal: boolean): Promise<void> {
+export async function openLocalPath(file: LocalFileRef, reveal: boolean): Promise<void> {
   const res = await fetch("/api/open-local", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ path: filePath, reveal }),
+    body: JSON.stringify({ path: file.path, reveal }),
   });
   if (!res.ok) {
     const message = (await res.text().catch(() => "")).trim();

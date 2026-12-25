@@ -1,5 +1,5 @@
-import type { FilePreviewTarget } from "../media/filePreview";
-import { contentHostId } from "../daemon/hostRef";
+import { fileOriginFromDom, type FilePreviewTarget } from "../media/filePreview";
+import type { HostIdInput } from "../daemon/hostRef";
 import {
   collectLightboxGallery,
   imageFileGallery,
@@ -10,7 +10,7 @@ import { isImageFilePath, openExternalUrl, opensLinksOutside } from "../links";
 import { isKeyboardActivation } from "./keyGuards";
 
 interface ContentClicksOptions {
-  stageHostId: () => string | null;
+  stageHostId: () => HostIdInput | null;
   openFilePreview: (target: FilePreviewTarget, byKeyboard?: boolean) => void;
   openLightbox: (gallery: LightboxGallery) => void;
 }
@@ -34,11 +34,10 @@ export function createContentClicks(options: ContentClicksOptions) {
     const filePath = chip?.dataset.filePath;
     if (!filePath) return false;
     e.preventDefault();
-    const contentHost = contentHostId(chip);
+    const origin = fileOriginFromDom(chip, options.stageHostId());
     const file = {
       path: filePath,
-      hostId: contentHost === undefined ? options.stageHostId() : contentHost,
-      local: contentHost === null,
+      origin,
     };
     if (isImageFilePath(filePath)) {
       options.openLightbox(imageFileGallery(file));

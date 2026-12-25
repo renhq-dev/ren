@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { asHostId } from "../daemon/hostRef";
 import {
   childNameWithin,
   childTarget,
@@ -22,8 +23,7 @@ const root: FilePreviewTarget = {
   path: "/srv/out",
   line: 3,
   endLine: 9,
-  hostId: "srv_gpu",
-  local: false,
+  origin: { kind: "remote", hostId: asHostId("srv_gpu") },
 };
 
 describe("directory entries", () => {
@@ -60,8 +60,7 @@ describe("directory entries", () => {
       path: "/srv/out/raw",
       line: null,
       endLine: null,
-      hostId: "srv_gpu",
-      local: false,
+      origin: { kind: "remote", hostId: asHostId("srv_gpu") },
       kind: "directory",
     });
   });

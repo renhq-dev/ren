@@ -16,9 +16,9 @@ import {
   type DocumentFileLink,
 } from "../timeline/markdown";
 import { parseMessageSegments } from "../timeline/segments";
-import { MAX_HIGHLIGHT_BYTES, type FilePreviewTarget } from "./filePreview";
+import { MAX_HIGHLIGHT_BYTES, type FileOrigin } from "./filePreview";
 
-export type DocumentHostMode = "local" | "remote" | "unresolved";
+export type DocumentHostMode = FileOrigin["kind"];
 
 interface FrontmatterEntry {
   key: string;
@@ -54,8 +54,7 @@ export interface RenderedMarkdownDocument {
 
 export interface RenderMarkdownDocumentOptions {
   filePath: string;
-  local: boolean;
-  hostId?: string | null;
+  origin: FileOrigin;
 }
 
 const MARKDOWN_FILE_RE = /[^/]\.(?:md|markdown)$/i;
@@ -187,12 +186,6 @@ export function isMarkdownFilePath(filePath: string): boolean {
 
 export function canPreviewMarkdown(filePath: string, size: number): boolean {
   return isMarkdownFilePath(filePath) && size <= MAX_HIGHLIGHT_BYTES;
-}
-
-function documentHostMode(target: Pick<FilePreviewTarget, "local" | "hostId">): DocumentHostMode {
-  if (target.local) return "local";
-  if (target.hostId) return "remote";
-  return "unresolved";
 }
 
 function unquoteYamlScalar(raw: string): string {
@@ -864,7 +857,7 @@ export function renderMarkdownDocument(
   const extracted = extractFrontmatter(source);
   const ctx: ActiveDocumentContext = {
     baseDir: fileDirName(options.filePath),
-    hostMode: documentHostMode(options),
+    hostMode: options.origin.kind,
     slugCounts: new Map(),
     inHeading: false,
   };

@@ -632,14 +632,16 @@ describe("QueueBar media attachment chips", () => {
 
     dispose = render(
       () => (
-        <QueueBar
-          client={null}
-          clientEpoch={1}
-          threadId={threadId()}
-          threads={[]}
-          connState="connected"
-          queue={queueOf(() => [queued])}
-        />
+        <div data-host-id="">
+          <QueueBar
+            client={null}
+            clientEpoch={1}
+            threadId={threadId()}
+            threads={[]}
+            connState="connected"
+            queue={queueOf(() => [queued])}
+          />
+        </div>
       ),
       document.body,
     );

@@ -3,8 +3,10 @@ import CodeXml from "lucide-solid/icons/code-xml";
 import FileText from "lucide-solid/icons/file-text";
 import {
   defaultFilePreviewMode,
+  fileReadHostId,
   previewCacheKey,
   previewHostAttr,
+  toLocalFileRef,
   type FilePreviewMode,
   type FilePreviewTarget,
 } from "../../lib/media/filePreview";
@@ -56,7 +58,8 @@ function FilePreviewHeader(props: FilePreviewHeaderProps) {
   const target = createMemo(() => props.navigation.current());
   const path = createMemo(() => target().path);
   const depth = createMemo(() => props.navigation.depth());
-  const canOpenLocal = () => isMacDesktop() && target().local;
+  const localFile = createMemo(() => (isMacDesktop() ? toLocalFileRef(target()) : null));
+  const isDirectory = createMemo(() => target().kind === "directory");
   const isPreview = createMemo(() => props.mode === "preview");
   const toggleLabel = createMemo(() => (isPreview() ? "Show source" : "Show preview"));
   const toggleTooltip = createMemo(() => (isPreview() ? "Source" : "Preview"));
@@ -143,14 +146,16 @@ function FilePreviewHeader(props: FilePreviewHeaderProps) {
                 </Button>
               </Show>
             </Show>
-            <Show when={canOpenLocal()}>
-              <FileActionsMenu
-                path={path()}
-                directory={target().kind === "directory"}
-                size="xs"
-                variant="ghost"
-                onError={setError}
-              />
+            <Show when={localFile()}>
+              {(file) => (
+                <FileActionsMenu
+                  file={file()}
+                  directory={isDirectory()}
+                  size="xs"
+                  variant="ghost"
+                  onError={setError}
+                />
+              )}
             </Show>
           </>
         }
@@ -265,7 +270,7 @@ export function FilePreviewDialog(props: FilePreviewDialogProps) {
     place: () => {
       const nav = navigation();
       return {
-        tab: nav ? previewCacheKey(nav.root.path, nav.root.hostId) : "",
+        tab: nav ? previewCacheKey(nav.root.path, fileReadHostId(nav.root.origin)) : "",
         depth: nav?.depth() ?? 0,
       };
     },

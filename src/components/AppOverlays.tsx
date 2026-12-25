@@ -8,6 +8,7 @@ import type { CurrentReleaseNotes } from "../lib/platform/changelog";
 import type { BootPhase } from "../lib/boot";
 import type { HarnessSubagentStore } from "../lib/threads/harnessSubagents";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
+import { fileReadHostId, type FileOrigin } from "../lib/media/filePreview";
 import { createHostScope, type HostScope } from "../lib/daemon/hostScope";
 import type { LocationGitStore } from "../lib/git/locationGitStore";
 import { buildNewThreadCatalog } from "../lib/locations/locationCatalog";
@@ -92,13 +93,14 @@ export function AppOverlays(props: AppOverlaysProps) {
     const gallery = props.overlays.lightboxGallery();
     return gallery ? (gallery.items[gallery.index] ?? null) : null;
   });
-  const fileClient = (target: { hostId?: string | null } | null | undefined) => {
+  const fileClient = (target: { origin: FileOrigin } | null | undefined) => {
     if (!target) return null;
-    return target.hostId ? props.daemon.getClientForHost(target.hostId) : props.daemon.getClient();
+    const hostId = fileReadHostId(target.origin);
+    return hostId ? props.daemon.getClientForHost(hostId) : props.daemon.getClient();
   };
   const lightboxReadFile = createMemo(() => {
     const file = lightboxImage()?.file;
-    if (!file?.hostId && props.daemon.connState() !== "connected") return null;
+    if (!fileReadHostId(file?.origin) && props.daemon.connState() !== "connected") return null;
     return fileClient(file)?.readFile ?? null;
   });
   const filePreviewClient = createMemo(() => fileClient(props.overlays.filePreview()));
@@ -107,7 +109,7 @@ export function AppOverlays(props: AppOverlaysProps) {
   const filePreviewConnected = createMemo(
     () =>
       props.daemon.connState() === "connected" &&
-      (!props.overlays.filePreview()?.hostId || filePreviewClient() !== null),
+      (!fileReadHostId(props.overlays.filePreview()?.origin) || filePreviewClient() !== null),
   );
   const primaryConnected = createMemo(() => props.daemon.connState() === "connected");
   const selectedCwd = createMemo(() => props.selectedThread()?.cwd ?? null);

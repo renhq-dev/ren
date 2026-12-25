@@ -11,7 +11,8 @@ const { JSDOM } = (await import("jsdom")) as {
 const dom = new JSDOM("<!DOCTYPE html><html><body></body></html>");
 vi.stubGlobal("window", dom.window);
 
-const { MAX_HIGHLIGHT_BYTES } = await import("./filePreview");
+const { asHostId } = await import("../daemon/hostRef");
+const { LOCAL_FILE_ORIGIN, MAX_HIGHLIGHT_BYTES } = await import("./filePreview");
 const {
   canPreviewMarkdown,
   extractFrontmatter,
@@ -327,7 +328,7 @@ describe("renderMarkdownDocument", () => {
         "",
         "## Usage",
       ].join("\n"),
-      { filePath: "/Users/me/ren/README.md", local: true, hostId: null },
+      { filePath: "/Users/me/ren/README.md", origin: LOCAL_FILE_ORIGIN },
     );
 
     expect(doc.segments.map((s) => s.kind)).toEqual(["markdown", "code", "markdown"]);
@@ -368,8 +369,7 @@ describe("renderMarkdownDocument", () => {
       ].join("\n"),
       {
         filePath: "/Users/me/ren/README.md",
-        local: true,
-        hostId: null,
+        origin: LOCAL_FILE_ORIGIN,
       },
     );
     const entityHtml =
@@ -387,8 +387,7 @@ describe("renderMarkdownDocument", () => {
       "![screenshot](issue%231.png)\n\n![photo][constructor]",
       {
         filePath: "/home/dev/a/doc.md",
-        local: false,
-        hostId: "srv_gpu",
+        origin: { kind: "remote", hostId: asHostId("srv_gpu") },
       },
     );
     const html =
@@ -402,8 +401,7 @@ describe("renderMarkdownDocument", () => {
   it("splits CRLF code fences without frontmatter and resolves reference links across code fences", () => {
     const crlfDoc = renderMarkdownDocument("# Demo\r\n\r\n```ts\r\nconst x = 1;\r\n```\r\n", {
       filePath: "/Users/me/ren/README.md",
-      local: true,
-      hostId: null,
+      origin: LOCAL_FILE_ORIGIN,
     });
     expect(crlfDoc.segments.map((s) => s.kind)).toEqual(["markdown", "code"]);
 
@@ -418,7 +416,7 @@ describe("renderMarkdownDocument", () => {
         "[guide]: ./guide.md",
         "[img]: ./shot.png",
       ].join("\n"),
-      { filePath: "/Users/me/ren/docs/README.md", local: true, hostId: null },
+      { filePath: "/Users/me/ren/docs/README.md", origin: LOCAL_FILE_ORIGIN },
     );
     expect(refDoc.segments.map((s) => s.kind)).toEqual(["markdown", "code"]);
     const firstHtml =
@@ -446,8 +444,7 @@ describe("renderMarkdownDocument", () => {
 
     const remoteDoc = renderMarkdownDocument(rawHtml, {
       filePath: "/home/dev/docs/README.md",
-      local: false,
-      hostId: "srv_gpu",
+      origin: { kind: "remote", hostId: asHostId("srv_gpu") },
     });
     const remoteHtml =
       remoteDoc.segments[0]?.kind === "markdown" ? remoteDoc.segments[0].blocks.join("\n") : "";
@@ -469,8 +466,7 @@ describe("renderMarkdownDocument", () => {
 
     const localDoc = renderMarkdownDocument('<img src="./diagram.png" width="120">', {
       filePath: "/Users/me/docs/README.md",
-      local: true,
-      hostId: null,
+      origin: LOCAL_FILE_ORIGIN,
     });
     const localHtml =
       localDoc.segments[0]?.kind === "markdown" ? localDoc.segments[0].blocks.join("\n") : "";
@@ -491,8 +487,7 @@ describe("renderMarkdownDocument", () => {
       ].join("\n"),
       {
         filePath: "/Users/me/ren/docs/README.md",
-        local: true,
-        hostId: null,
+        origin: LOCAL_FILE_ORIGIN,
       },
     );
     const localHtml =
@@ -506,8 +501,7 @@ describe("renderMarkdownDocument", () => {
 
     const remoteDoc = renderMarkdownDocument("![Diagram](./diagram.png)", {
       filePath: "/home/dev/docs/README.md",
-      local: false,
-      hostId: "srv_gpu",
+      origin: { kind: "remote", hostId: asHostId("srv_gpu") },
     });
     const remoteHtml =
       remoteDoc.segments[0]?.kind === "markdown" ? remoteDoc.segments[0].blocks.join("\n") : "";
@@ -516,8 +510,7 @@ describe("renderMarkdownDocument", () => {
 
     const unresolvedDoc = renderMarkdownDocument("![Diagram](./diagram.png)", {
       filePath: "/home/dev/docs/README.md",
-      local: false,
-      hostId: null,
+      origin: { kind: "unresolved", readHostId: null },
     });
     const unresolvedHtml =
       unresolvedDoc.segments[0]?.kind === "markdown"

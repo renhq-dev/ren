@@ -1,4 +1,5 @@
 import { createByteLru } from "../byteLru";
+import { asHostId, contentHostId, type HostId, type HostIdInput } from "../daemon/hostRef";
 import { type CodeToken, normalizeLanguage, type Language } from "../timeline/highlight";
 import { fileBaseName } from "../links";
 
@@ -8,13 +9,61 @@ export const PREVIEW_TIMEOUT_MS = 20_000;
 export const GRAMMAR_WAIT_MS = 150;
 const MAX_PREVIEW_LINES = 5_000;
 
+export type LocalFileOrigin = { readonly kind: "local" };
+type RemoteFileOrigin = { readonly kind: "remote"; readonly hostId: HostId };
+type UnresolvedFileOrigin = {
+  readonly kind: "unresolved";
+  readonly readHostId?: HostId | null;
+};
+
+export type FileOrigin = LocalFileOrigin | RemoteFileOrigin | UnresolvedFileOrigin;
+
+export const LOCAL_FILE_ORIGIN: LocalFileOrigin = { kind: "local" };
+
+export interface LocalFileRef {
+  readonly path: string;
+  readonly origin: LocalFileOrigin;
+}
+
+function normalizeOptionalHostId(hostId: HostIdInput | null | undefined): HostId | null {
+  const trimmed = hostId?.trim();
+  return trimmed ? asHostId(trimmed) : null;
+}
+
+export function fileOriginFromContentHost(
+  contentHost: HostId | null | undefined,
+  fallbackReadHostId?: HostIdInput | null,
+): FileOrigin {
+  if (contentHost === null) return LOCAL_FILE_ORIGIN;
+  if (contentHost !== undefined) return { kind: "remote", hostId: contentHost };
+  return { kind: "unresolved", readHostId: normalizeOptionalHostId(fallbackReadHostId) };
+}
+
+export function fileOriginFromDom(
+  el: Pick<Element, "closest"> | null | undefined,
+  fallbackReadHostId?: HostIdInput | null,
+): FileOrigin {
+  return fileOriginFromContentHost(contentHostId(el), fallbackReadHostId);
+}
+
+export function fileReadHostId(origin: FileOrigin | null | undefined): HostId | null {
+  if (!origin || origin.kind === "local") return null;
+  return origin.kind === "remote" ? origin.hostId : (origin.readHostId ?? null);
+}
+
+export function toLocalFileRef(
+  target: { readonly path: string; readonly origin: FileOrigin } | null | undefined,
+): LocalFileRef | null {
+  if (!target || target.origin.kind !== "local") return null;
+  return { path: target.path, origin: target.origin };
+}
+
 export interface FilePreviewTarget {
   path: string;
   line: number | null;
   endLine: number | null;
   fragment?: string | null;
-  hostId?: string | null;
-  local: boolean;
+  origin: FileOrigin;
   kind?: "file" | "directory";
 }
 
@@ -25,8 +74,13 @@ export function defaultFilePreviewMode(target: Pick<FilePreviewTarget, "line">):
 }
 
 export const previewHostAttr = (
-  target: Pick<FilePreviewTarget, "hostId" | "local"> | null | undefined,
-) => (target?.local ? "" : (target?.hostId ?? undefined));
+  target: Pick<FilePreviewTarget, "origin"> | null | undefined,
+): string | undefined => {
+  if (!target) return undefined;
+  if (target.origin.kind === "local") return "";
+  if (target.origin.kind === "remote") return target.origin.hostId;
+  return undefined;
+};
 
 export function previewCacheKey(path: string, hostId?: string | null): string {
   return hostId ? `${hostId}\0${path}` : path;

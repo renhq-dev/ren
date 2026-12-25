@@ -42,8 +42,7 @@ export function childTarget(
     path: joinChildPath(directory.path, entry.name),
     line: null,
     endLine: null,
-    hostId: directory.hostId,
-    local: directory.local,
+    origin: directory.origin,
     kind: entry.kind,
   };
 }
@@ -56,8 +55,8 @@ export function directoryImageGallery(
   const images = entries.filter(isImageEntry);
   return {
     items: images.map((entry) => {
-      const { path, hostId, local } = childTarget(directory, entry);
-      return { src: "", alt: fileBaseName(path), file: { path, hostId, local } };
+      const { path, origin } = childTarget(directory, entry);
+      return { src: "", alt: fileBaseName(path), file: { path, origin } };
     }),
     index: Math.max(
       0,

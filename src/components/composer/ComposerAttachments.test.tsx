@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
 import { collectLightboxGallery } from "../../lib/media/lightboxGallery";
 import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
 import { ComposerAttachments } from "./ComposerAttachments";
@@ -277,21 +278,23 @@ describe("ComposerAttachments video tiles", () => {
 
     dispose = render(
       () => (
-        <ComposerAttachments
-          remote={remote()}
-          images={[]}
-          imageAttachments={[imageAtt]}
-          fileAttachments={[videoAtt]}
-          uploads={[]}
-          systemPrompt={null}
-          systemPromptSource={null}
-          instructions={null}
-          removable
-          onRemoveImage={() => {}}
-          onRemoveAttachment={onRemoveAttachment}
-          onCancelUpload={() => {}}
-          onClearSystemPrompt={() => {}}
-        />
+        <div data-host-id="">
+          <ComposerAttachments
+            remote={remote()}
+            images={[]}
+            imageAttachments={[imageAtt]}
+            fileAttachments={[videoAtt]}
+            uploads={[]}
+            systemPrompt={null}
+            systemPromptSource={null}
+            instructions={null}
+            removable
+            onRemoveImage={() => {}}
+            onRemoveAttachment={onRemoveAttachment}
+            onCancelUpload={() => {}}
+            onClearSystemPrompt={() => {}}
+          />
+        </div>
       ),
       document.body,
     );
@@ -312,7 +315,7 @@ describe("ComposerAttachments video tiles", () => {
       kind: "video",
       src: "/local-video?path=%2FUsers%2Fme%2Fclip.mp4",
       alt: "clip.mp4",
-      file: { path: "/Users/me/clip.mp4", hostId: null, local: true },
+      file: { path: "/Users/me/clip.mp4", origin: LOCAL_FILE_ORIGIN },
     });
 
     setRemote(true);

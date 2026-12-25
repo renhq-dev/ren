@@ -12,7 +12,11 @@ import {
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { Keyed } from "../../lib/keyed";
 import { fileBaseName, isImageFilePath, openExternalUrl, opensLinksOutside } from "../../lib/links";
-import { previewCacheKey, type FilePreviewTarget } from "../../lib/media/filePreview";
+import {
+  fileReadHostId,
+  previewCacheKey,
+  type FilePreviewTarget,
+} from "../../lib/media/filePreview";
 import {
   collectLightboxGallery,
   imageFileGallery,
@@ -69,11 +73,15 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
   const doc = createMemo(() =>
     renderMarkdownDocument(props.text, {
       filePath: props.target.path,
-      local: props.target.local,
-      hostId: props.target.hostId,
+      origin: props.target.origin,
     }),
   );
-  const fileIdentity = createMemo(() => previewCacheKey(props.target.path, props.target.hostId));
+  const fileIdentity = createMemo(() =>
+    previewCacheKey(props.target.path, fileReadHostId(props.target.origin)),
+  );
+  const remoteHostId = createMemo(() =>
+    props.target.origin.kind === "remote" ? props.target.origin.hostId : null,
+  );
   const fragment = createMemo(() => props.target.fragment ?? null);
   const regionLabel = createMemo(() => `${fileBaseName(props.target.path)} preview`);
   let scroller: HTMLDivElement | undefined;
@@ -129,8 +137,7 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
       e.stopPropagation();
       const file = {
         path: filePath,
-        hostId: props.target.hostId ?? null,
-        local: props.target.local,
+        origin: props.target.origin,
       };
       if (isImageFilePath(filePath)) {
         props.onOpenLightbox(imageFileGallery(file));
@@ -205,7 +212,7 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
                     segment
                     blocks={(seg() as Extract<DocumentSegment, { kind: "markdown" }>).blocks}
                     listCode={(block) => <CodeBlock lang={block.lang} code={block.code} />}
-                    hostId={props.target.hostId}
+                    hostId={remoteHostId()}
                     readFile={props.readFile}
                   />
                 </Match>

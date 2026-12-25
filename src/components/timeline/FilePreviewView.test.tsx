@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cachePreview,
   forgetPreview,
+  LOCAL_FILE_ORIGIN,
   previewCacheKey,
   type FilePreviewTarget,
 } from "../../lib/media/filePreview";
@@ -43,8 +44,7 @@ describe("FilePreviewView CodeView DOM stability", () => {
       path,
       line: 2,
       endLine: 2,
-      hostId: null,
-      local: true,
+      origin: LOCAL_FILE_ORIGIN,
     });
     try {
       dispose = render(
@@ -66,7 +66,7 @@ describe("FilePreviewView CodeView DOM stability", () => {
       expect(linesBefore[1].getAttribute("data-highlighted")).toBe("true");
       expect(linesBefore[3].getAttribute("data-highlighted")).toBeNull();
 
-      setTarget({ path, line: 4, endLine: 5, hostId: null, local: true });
+      setTarget({ path, line: 4, endLine: 5, origin: LOCAL_FILE_ORIGIN });
       const linesAfter = [1, 2, 3, 4, 5].map((n) => host.querySelector(`[data-line="${n}"]`)!);
       expect(linesAfter).toEqual(linesBefore);
       expect(linesAfter[1].getAttribute("data-highlighted")).toBeNull();
@@ -86,7 +86,7 @@ describe("FilePreviewView CodeView DOM stability", () => {
       dispose = render(
         () => (
           <FilePreviewView
-            target={{ path, line: 2, endLine: 2, hostId: null, local: true }}
+            target={{ path, line: 2, endLine: 2, origin: LOCAL_FILE_ORIGIN }}
             readFile={readFile}
             listDirectory={null}
             connected

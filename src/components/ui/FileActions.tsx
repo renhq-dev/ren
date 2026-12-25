@@ -13,6 +13,7 @@ import {
   MENU_ITEMS,
 } from "../../lib/interaction/rovingFocus";
 import { formatHomePath, openLocalPath } from "../../lib/links";
+import type { LocalFileRef } from "../../lib/media/filePreview";
 import { BaseButton } from "./BaseButton";
 import { Button, type IconButtonProps } from "./Button";
 import { CopyIcon } from "./CopyIcon";
@@ -44,7 +45,7 @@ interface FileActionsMenuProps extends Pick<
   IconButtonProps,
   "size" | "variant" | "class" | "style"
 > {
-  path: string;
+  file: LocalFileRef;
   directory?: boolean;
   iconSize?: number;
   place?: Place;
@@ -60,7 +61,7 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
   const popoverMotion = createMemo<"none" | undefined>(() =>
     openedByKeyboard() ? "none" : undefined,
   );
-  const path = createMemo(() => props.path);
+  const file = createMemo(() => props.file);
   const onError = createMemo(() => props.onError);
   const feedback = createCopyFeedback();
   const blink = createMenuSelectionBlink();
@@ -77,14 +78,14 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
   };
 
   const triggerOpenPath = (reveal: boolean) => {
-    const target = path();
+    const target = file();
     const reportError = onError();
     blink.trigger(
       reveal ? "reveal" : "open",
       () => {
         reportError(null);
         void openLocalPath(target, reveal).catch((err) => {
-          if (disposed || untrack(path) !== target) return;
+          if (disposed || untrack(file).path !== target.path) return;
           reportError(err instanceof Error ? err.message : "Couldn't open the file.");
         });
       },
@@ -183,7 +184,7 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
               type="button"
               role="menuitem"
               class={rows.row}
-              onClick={() => void feedback.copy(props.path)}
+              onClick={() => void feedback.copy(file().path)}
             >
               <span class={rows.rowLeft}>
                 <span class={`${rows.rowIcon} ${styles.menuIcon}`}>

@@ -1,7 +1,9 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { asHostId } from "../../lib/daemon/hostRef";
 import { isDisabled } from "../../lib/interaction/disabled";
+import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
 import {
   imageFileGallery,
   type ImageFileTarget,
@@ -18,8 +20,7 @@ type ReadFile = NonNullable<ImageLightboxProps["readFile"]>;
 
 const LOCAL: ImageFileTarget = {
   path: "/Users/me/shots/final chart.png",
-  hostId: null,
-  local: true,
+  origin: LOCAL_FILE_ORIGIN,
 };
 const origCreate = URL.createObjectURL;
 const origRevoke = URL.revokeObjectURL;
@@ -150,7 +151,10 @@ describe("ImageLightbox for a linked file", () => {
   });
 
   it("says the host is offline without reading anywhere else, then loads once it reconnects", async () => {
-    const { connect } = open({ path: "/home/ml/loss.png", hostId: "gpu", local: false }, null);
+    const { connect } = open(
+      { path: "/home/ml/loss.png", origin: { kind: "remote", hostId: asHostId("gpu") } },
+      null,
+    );
     await vi.waitFor(() => expect(dialog()!.textContent).toContain("Host is offline"));
     expect(retry()).toBeDefined();
     const readFile = vi.fn(async () => png);
@@ -227,7 +231,12 @@ describe("ImageLightbox for a linked file", () => {
 
     vi.mocked(fetch).mockClear();
     await reveal();
-    setImage(imageFileGallery({ path: "/home/ml/loss.png", hostId: "gpu", local: false }).items[0]);
+    setImage(
+      imageFileGallery({
+        path: "/home/ml/loss.png",
+        origin: { kind: "remote", hostId: asHostId("gpu") },
+      }).items[0],
+    );
     refuse(new Response("Finder said no", { status: 500 }));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(dialog()!.textContent).not.toContain("Finder said no");
@@ -264,12 +273,22 @@ describe("ImageLightbox for a linked file", () => {
     expect(button(`Copy path ${LOCAL.path}`)).not.toBeNull();
     expect(dialog()!.dataset.hostId).toBe("");
 
-    setImage(imageFileGallery({ path: "/home/ml/loss.png", hostId: "gpu", local: false }).items[0]);
+    setImage(
+      imageFileGallery({
+        path: "/home/ml/loss.png",
+        origin: { kind: "remote", hostId: asHostId("gpu") },
+      }).items[0],
+    );
     expect(button("File actions")).toBeNull();
     expect(button("Copy path /home/ml/loss.png")).not.toBeNull();
     expect(dialog()!.dataset.hostId).toBe("gpu");
 
-    setImage(imageFileGallery({ path: "/Users/me/a.png", hostId: null, local: false }).items[0]);
+    setImage(
+      imageFileGallery({
+        path: "/Users/me/a.png",
+        origin: { kind: "unresolved", readHostId: null },
+      }).items[0],
+    );
     expect(button("File actions")).toBeNull();
     expect(dialog()!.dataset.hostId).toBeUndefined();
 

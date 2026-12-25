@@ -49,6 +49,11 @@ import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { isPrWatchWork, withoutPrWatchWork } from "../../lib/prWatch/prWatchDetails";
 import { isMacDesktop, openLocalPath } from "../../lib/links";
+import {
+  LOCAL_FILE_ORIGIN,
+  type LocalFileOrigin,
+  type LocalFileRef,
+} from "../../lib/media/filePreview";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
@@ -321,12 +326,13 @@ export function RightSidebar(props: RightSidebarProps) {
   });
   const stopError = createMemo(() => (props.thread ? props.activity.stopError() : null));
 
-  const canReveal = () => {
+  const localOrigin = createMemo<LocalFileOrigin | null>(() => {
     const host = hostInfo();
-    return (
-      isMacDesktop() && !props.remote && (!host || host.isPrimary) && !isRemoteHostKey(threadId())
-    );
-  };
+    return !props.remote && (!host || host.isPrimary) && !isRemoteHostKey(threadId())
+      ? LOCAL_FILE_ORIGIN
+      : null;
+  });
+  const canReveal = () => isMacDesktop() && localOrigin() !== null;
   const contentHostAttr = createMemo(() => {
     const host = hostInfo();
     if (host && !host.isPrimary) return host.hostId;
@@ -385,7 +391,7 @@ export function RightSidebar(props: RightSidebarProps) {
     ),
   );
 
-  const reveal = async (target: string) => {
+  const reveal = async (target: LocalFileRef) => {
     setRevealError(null);
     try {
       await openLocalPath(target, true);
@@ -402,7 +408,11 @@ export function RightSidebar(props: RightSidebarProps) {
           size="xs"
           variant="ghost"
           class={styles.revealBtn}
-          onClick={() => void reveal(target())}
+          onClick={() => {
+            const origin = localOrigin();
+            if (!origin) return;
+            void reveal({ path: target(), origin });
+          }}
           aria-label="Reveal in Finder"
           data-tooltip="Reveal in Finder"
         >

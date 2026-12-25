@@ -34,10 +34,10 @@ import {
 } from "../../lib/interaction/contextMenu";
 import { createDeferredClose } from "../../lib/interaction/dialog";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
-import { contentHostId } from "../../lib/daemon/hostRef";
 import { isFocusableTarget } from "../../lib/interaction/focusHandoff";
 import { nearestFocusable } from "../../lib/interaction/overlay";
 import { isMacDesktop, openLocalPath } from "../../lib/links";
+import { fileOriginFromDom, type LocalFileRef } from "../../lib/media/filePreview";
 import { stripImageRetryParam } from "../../lib/media/imageLoad";
 import { followThreadLink, threadLinkId } from "../../lib/threads/threadLinks";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
@@ -111,8 +111,8 @@ const saveImage = async (src: string) => {
   }
 };
 
-const reveal = (path: string) =>
-  void openLocalPath(path, true).catch(() => reportActionFailure("Couldn't reveal the file"));
+const reveal = (file: LocalFileRef) =>
+  void openLocalPath(file, true).catch(() => reportActionFailure("Couldn't reveal the file"));
 
 function itemsFor(target: Element): { el: Element; items: readonly ContextMenuItem[] } | null {
   const found = resolveContextTarget(target, (el) => providers.get(el));
@@ -132,14 +132,15 @@ function itemsFor(target: Element): { el: Element; items: readonly ContextMenuIt
   }
   if (found.kind === "file") {
     const { path } = found;
-    const isLocal = contentHostId(found.el) === null;
+    const origin = fileOriginFromDom(found.el);
+    const localFile: LocalFileRef | null = origin.kind === "local" ? { path, origin } : null;
     return {
       el: found.el,
       items: fileMenuItems({
         path,
         open,
         copy: (value) => copy(value, "Copied path"),
-        reveal: isMacDesktop() && isLocal ? reveal : undefined,
+        reveal: isMacDesktop() && localFile ? () => reveal(localFile) : undefined,
       }),
     };
   }

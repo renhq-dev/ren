@@ -1,5 +1,6 @@
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
 import { FileActionsMenu } from "./FileActions";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -19,7 +20,12 @@ afterEach(() => {
 describe("FileActionsMenu", () => {
   it("opens on closed ArrowDown/ArrowUp, focuses first/last menuitem, and maintains roving tabIndex", async () => {
     dispose = render(
-      () => <FileActionsMenu path="/tmp/readme.md" onError={() => {}} />,
+      () => (
+        <FileActionsMenu
+          file={{ path: "/tmp/readme.md", origin: LOCAL_FILE_ORIGIN }}
+          onError={() => {}}
+        />
+      ),
       document.body,
     );
     const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="File actions"]')!;

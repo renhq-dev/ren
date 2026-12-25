@@ -1,22 +1,30 @@
 import { describe, expect, it } from "vitest";
+import { asHostId } from "../daemon/hostRef";
 import {
   cachePreview,
   clampLineRange,
   classifyReadError,
   clearPreviewCache,
   defaultFilePreviewMode,
+  fileOriginFromContentHost,
+  fileOriginFromDom,
+  fileReadHostId,
   forgetPreview,
   highlightLanguage,
+  LOCAL_FILE_ORIGIN,
   MAX_HIGHLIGHT_BYTES,
   MAX_PREVIEW_CACHE_BYTES,
   previewCacheStats,
+  previewHostAttr,
   previewLanguage,
   previewWindow,
   readCachedPreview,
   reloadOnReconnect,
   sameLineRange,
   splitTokenLines,
+  toLocalFileRef,
   trimPreviewCache,
+  type FileOrigin,
 } from "./filePreview";
 
 describe("file preview helpers", () => {
@@ -164,5 +172,51 @@ describe("file preview refresh helpers", () => {
     expect(reloadOnReconnect({ failedWithError: true, refreshPending: false })).toBe("foreground");
     expect(reloadOnReconnect({ failedWithError: false, refreshPending: true })).toBe("background");
     expect(reloadOnReconnect({ failedWithError: false, refreshPending: false })).toBeNull();
+  });
+});
+
+describe("file origin provenance", () => {
+  it("maps explicit local, remote, and unresolved content hosts without conflating unresolved with local", () => {
+    const remote = fileOriginFromContentHost(asHostId("srv_gpu"), "stage");
+    const local = fileOriginFromContentHost(null, "stage");
+    const unresolvedStage = fileOriginFromContentHost(undefined, "stage");
+    const unresolvedPrimary = fileOriginFromContentHost(undefined, null);
+    const unresolvedBlank = fileOriginFromContentHost(undefined, "   ");
+    const unresolvedNullEl = fileOriginFromDom(null, "stage");
+
+    expect(remote).toEqual({ kind: "remote", hostId: asHostId("srv_gpu") });
+    expect(local).toEqual(LOCAL_FILE_ORIGIN);
+    expect(unresolvedStage).toEqual({ kind: "unresolved", readHostId: asHostId("stage") });
+    expect(unresolvedPrimary).toEqual({ kind: "unresolved", readHostId: null });
+    expect(unresolvedBlank).toEqual({ kind: "unresolved", readHostId: null });
+    expect(unresolvedNullEl).toEqual({ kind: "unresolved", readHostId: asHostId("stage") });
+  });
+
+  it("derives previewHostAttr, read host fallback, and local refs strictly from FileOrigin", () => {
+    const local: FileOrigin = LOCAL_FILE_ORIGIN;
+    const remote: FileOrigin = { kind: "remote", hostId: asHostId("srv_b") };
+    const unresolvedStage: FileOrigin = { kind: "unresolved", readHostId: asHostId("stage") };
+    const unresolvedPrimary: FileOrigin = { kind: "unresolved", readHostId: null };
+
+    expect(previewHostAttr({ origin: local })).toBe("");
+    expect(previewHostAttr({ origin: remote })).toBe("srv_b");
+    expect(previewHostAttr({ origin: unresolvedStage })).toBeUndefined();
+    expect(previewHostAttr({ origin: unresolvedPrimary })).toBeUndefined();
+    expect(previewHostAttr(null)).toBeUndefined();
+
+    expect(fileReadHostId(local)).toBeNull();
+    expect(fileReadHostId(remote)).toBe("srv_b");
+    expect(fileReadHostId(unresolvedStage)).toBe("stage");
+    expect(fileReadHostId(unresolvedPrimary)).toBeNull();
+    expect(fileReadHostId(undefined)).toBeNull();
+
+    expect(toLocalFileRef({ path: "/Users/me/a.ts", origin: local })).toEqual({
+      path: "/Users/me/a.ts",
+      origin: LOCAL_FILE_ORIGIN,
+    });
+    expect(toLocalFileRef({ path: "/Users/me/a.ts", origin: remote })).toBeNull();
+    expect(toLocalFileRef({ path: "/Users/me/a.ts", origin: unresolvedStage })).toBeNull();
+    expect(toLocalFileRef({ path: "/Users/me/a.ts", origin: unresolvedPrimary })).toBeNull();
+    expect(toLocalFileRef(null)).toBeNull();
   });
 });

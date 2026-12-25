@@ -1,5 +1,6 @@
 import { For, type JSX } from "solid-js";
 import LayoutPanelTop from "lucide-solid/icons/layout-panel-top";
+import { asHostId } from "../../lib/daemon/hostRef";
 import { previewHostAttr, type FilePreviewTarget } from "../../lib/media/filePreview";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import { sanitizeVisual } from "../../lib/visuals/visualShadow";
@@ -20,8 +21,7 @@ const FILE_TARGET: FilePreviewTarget = {
   path: "/Users/h/dev/ren/src/lib/motion/scrollAnchor.ts",
   line: 3,
   endLine: 4,
-  hostId: "design",
-  local: false,
+  origin: { kind: "remote", hostId: asHostId("design") },
 };
 
 const FILE_BYTES = new TextEncoder().encode(

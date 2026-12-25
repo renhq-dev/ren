@@ -16,6 +16,7 @@ import {
   clampLineRange,
   classifyReadError,
   defaultFilePreviewMode,
+  fileReadHostId,
   GRAMMAR_WAIT_MS,
   highlightLanguage,
   MAX_PREVIEW_BYTES,
@@ -29,9 +30,11 @@ import {
   reloadOnReconnect,
   sameLineRange,
   splitTokenLines,
+  toLocalFileRef,
   windowLineNumber,
   type FilePreviewMode,
   type FilePreviewTarget,
+  type LocalFileRef,
   type PreviewFailure,
 } from "../../lib/media/filePreview";
 import { canPreviewMarkdown } from "../../lib/media/markdownDocument";
@@ -151,7 +154,9 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
   const range = createMemo(() => clampLineRange(props.target, lineCount()), null, {
     equals: sameLineRange,
   });
-  const fileIdentity = createMemo(() => previewCacheKey(props.target.path, props.target.hostId));
+  const fileIdentity = createMemo(() =>
+    previewCacheKey(props.target.path, fileReadHostId(props.target.origin)),
+  );
   const viewTarget = createMemo(() => ({ identity: fileIdentity(), range: range() }), undefined, {
     equals: (a, b) => a.identity === b.identity && sameLineRange(a.range, b.range),
   });
@@ -292,8 +297,8 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
   );
 }
 
-function VideoView(props: { path: string }) {
-  const src = () => `/local-video?path=${encodeURIComponent(props.path)}`;
+function VideoView(props: { file: LocalFileRef }) {
+  const src = () => `/local-video?path=${encodeURIComponent(props.file.path)}`;
   return (
     <div class={styles.media}>
       <video
@@ -302,7 +307,7 @@ function VideoView(props: { path: string }) {
         controls
         playsinline
         preload="metadata"
-        aria-label={fileBaseName(props.path)}
+        aria-label={fileBaseName(props.file.path)}
       />
     </div>
   );
@@ -311,10 +316,11 @@ function VideoView(props: { path: string }) {
 export default function FilePreviewView(props: FilePreviewViewProps) {
   const listings = new Map<string, { entries: readonly DirectoryEntry[]; scrollTop: number }>();
   const listsDirectory = () => props.target.kind === "directory";
-  const currentCacheKey = createMemo(() => previewCacheKey(props.target.path, props.target.hostId));
+  const readHostId = createMemo(() => fileReadHostId(props.target.origin));
+  const currentCacheKey = createMemo(() => previewCacheKey(props.target.path, readHostId()));
   const cachedState = (): LoadState | null => {
-    const { path, hostId } = props.target;
-    const key = previewCacheKey(path, hostId);
+    const { path, origin } = props.target;
+    const key = previewCacheKey(path, fileReadHostId(origin));
     if (listsDirectory()) {
       const listing = listings.get(key);
       return listing
@@ -357,7 +363,8 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
   const load = async (refresh = false) => {
     const current = ++token;
     const path = props.target.path;
-    const cacheKey = previewCacheKey(path, props.target.hostId);
+    const hostId = fileReadHostId(props.target.origin);
+    const cacheKey = previewCacheKey(path, hostId);
     if (!refresh) setState({ status: "loading" });
     refreshPending = false;
     const { readFile, listDirectory } = props;
@@ -395,7 +402,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
           status: "failed",
           cacheKey,
           reason: "error",
-          message: props.target.hostId ? "Host is offline." : "Not connected.",
+          message: hostId ? "Host is offline." : "Not connected.",
         });
       return;
     }
@@ -458,20 +465,22 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
     }
   };
 
-  const video = () => props.target.local && !listsDirectory() && isVideoPath(props.target.path);
+  const localVideoFile = createMemo(() =>
+    !listsDirectory() && isVideoPath(props.target.path) ? toLocalFileRef(props.target) : null,
+  );
   createEffect(
     on(
       () =>
         [
           props.target.path,
-          props.target.hostId ?? null,
+          readHostId(),
           props.connected,
           props.readFile !== null,
-          video(),
+          localVideoFile() !== null,
         ] as const,
       ([path, hostId, connected, , isVideo], previous) => {
         if (isVideo) return;
-        if (previous?.[0] === path && previous?.[1] === hostId) {
+        if (previous?.[0] === path && previous?.[1] === hostId && !previous[4]) {
           const current = state();
           const reload = reloadOnReconnect({
             failedWithError: current.status === "failed" && current.reason === "error",
@@ -517,7 +526,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
     props.onMarkdownAvailable?.(false);
   });
   const rememberScroll = (scrollTop: number) => {
-    const cached = listings.get(previewCacheKey(props.target.path, props.target.hostId));
+    const cached = listings.get(previewCacheKey(props.target.path, readHostId()));
     if (cached) cached.scrollTop = scrollTop;
   };
   const selectEntry = (entry: DirectoryEntry) => {
@@ -536,9 +545,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
   return (
     <div class={styles.body}>
       <Switch>
-        <Match when={video()}>
-          <VideoView path={props.target.path} />
-        </Match>
+        <Match when={localVideoFile()}>{(file) => <VideoView file={file()} />}</Match>
         <Match when={failure()}>
           {(failed) => (
             <MessagePane
@@ -565,8 +572,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
                           path={shown}
                           entries={listing()?.entries ?? []}
                           scrollTop={
-                            listings.get(previewCacheKey(shown, props.target.hostId))?.scrollTop ??
-                            0
+                            listings.get(previewCacheKey(shown, readHostId()))?.scrollTop ?? 0
                           }
                           focusName={cameFrom()}
                           onScroll={rememberScroll}

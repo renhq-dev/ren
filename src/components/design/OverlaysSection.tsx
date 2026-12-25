@@ -43,6 +43,7 @@ import { ReasoningIcon } from "../composer/ReasoningPicker";
 import type { MentionCandidate } from "../../lib/composer/mentions";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { ImageLightbox, type LightboxGallery } from "../ui/ImageLightbox";
+import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
 import { collectLightboxGallery, imageFileGallery } from "../../lib/media/lightboxGallery";
 import { LinkPreview } from "../ui/LinkPreview";
 import rows from "../ui/MenuRows.module.css";
@@ -712,7 +713,7 @@ function LightboxDemo() {
 function LinkedImageDemo() {
   const [read, setRead] = createSignal<(typeof LINKED_IMAGE_READS)[number] | null>(null);
   const gallery = createMemo(() =>
-    read() ? imageFileGallery({ path: LINKED_IMAGE_PATH, hostId: null, local: true }) : null,
+    read() ? imageFileGallery({ path: LINKED_IMAGE_PATH, origin: LOCAL_FILE_ORIGIN }) : null,
   );
   return (
     <>

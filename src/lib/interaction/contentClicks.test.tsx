@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { asHostId } from "../daemon/hostRef";
+import { LOCAL_FILE_ORIGIN } from "../media/filePreview";
 import { createContentClicks } from "./contentClicks";
 
 afterEach(() => document.body.replaceChildren());
@@ -29,16 +31,17 @@ describe("createContentClicks", () => {
     const lines = { path: "/a.ts", line: 3, endLine: 9 };
     expect(
       press(`<div data-host-id="gpu">${chip}</div>`, "b").openFilePreview,
-    ).toHaveBeenCalledWith({ ...lines, hostId: "gpu", local: false });
+    ).toHaveBeenCalledWith({
+      ...lines,
+      origin: { kind: "remote", hostId: asHostId("gpu") },
+    });
     expect(press(`<div data-host-id="">${chip}</div>`, "b").openFilePreview).toHaveBeenCalledWith({
       ...lines,
-      hostId: null,
-      local: true,
+      origin: LOCAL_FILE_ORIGIN,
     });
     expect(press(chip, "b").openFilePreview).toHaveBeenCalledWith({
       ...lines,
-      hostId: "stage",
-      local: false,
+      origin: { kind: "unresolved", readHostId: asHostId("stage") },
     });
   });
 
@@ -56,15 +59,25 @@ describe("createContentClicks", () => {
         expect(openFilePreview).not.toHaveBeenCalled();
         expect(openLightbox).toHaveBeenCalledWith({
           items: [
-            { src: "", alt: name, file: { path: `/shots/${name}`, hostId: null, local: true } },
+            {
+              src: "",
+              alt: name,
+              file: { path: `/shots/${name}`, origin: LOCAL_FILE_ORIGIN },
+            },
           ],
           index: 0,
         });
       }
       const fileOf = (host: string | null) =>
         open("/a.png", host, handler).openLightbox.mock.calls[0][0].items[0].file;
-      expect(fileOf("gpu")).toEqual({ path: "/a.png", hostId: "gpu", local: false });
-      expect(fileOf(null)).toEqual({ path: "/a.png", hostId: "stage", local: false });
+      expect(fileOf("gpu")).toEqual({
+        path: "/a.png",
+        origin: { kind: "remote", hostId: asHostId("gpu") },
+      });
+      expect(fileOf(null)).toEqual({
+        path: "/a.png",
+        origin: { kind: "unresolved", readHostId: asHostId("stage") },
+      });
       for (const path of ["/a.avif", "/a.bmp", "/a.mp4", "/a.ts", "/png", "/.png"]) {
         const { openFilePreview, openLightbox } = open(path, "", handler);
         expect(openFilePreview).toHaveBeenCalledTimes(1);

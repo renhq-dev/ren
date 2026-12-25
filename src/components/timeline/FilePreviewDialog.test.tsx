@@ -1,11 +1,14 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { asHostId } from "../../lib/daemon/hostRef";
 import {
   cachePreview,
   forgetPreview,
+  LOCAL_FILE_ORIGIN,
   MAX_HIGHLIGHT_BYTES,
   previewCacheKey,
+  type FilePreviewTarget,
 } from "../../lib/media/filePreview";
 import { clearRemoteImageCache } from "../../lib/media/remoteMedia";
 import type { DirectoryEntry } from "../../lib/media/directoryPreview";
@@ -62,7 +65,12 @@ describe("FilePreviewDialog", () => {
   it("hides local actions and /local-video for remote or unresolved-host files, keeping actions for local Mac files", async () => {
     const readText = reader("console.log('remote');\n");
     renderDialog(
-      { path: "/home/ml/train.py", line: null, endLine: null, hostId: "srv_gpu", local: false },
+      {
+        path: "/home/ml/train.py",
+        line: null,
+        endLine: null,
+        origin: { kind: "remote", hostId: asHostId("srv_gpu") },
+      },
       readText,
     );
     await vi.waitFor(() =>
@@ -79,7 +87,12 @@ describe("FilePreviewDialog", () => {
     dispose = null;
 
     renderDialog(
-      { path: "/Users/me/elsewhere.py", line: null, endLine: null, hostId: null, local: false },
+      {
+        path: "/Users/me/elsewhere.py",
+        line: null,
+        endLine: null,
+        origin: { kind: "unresolved", readHostId: null },
+      },
       readText,
     );
     expect(document.querySelector('[aria-label="File actions"]')).toBeNull();
@@ -88,7 +101,12 @@ describe("FilePreviewDialog", () => {
 
     const readVideo = reader("", "video/mp4", "binary");
     renderDialog(
-      { path: "/home/ml/demo.mp4", line: null, endLine: null, hostId: "srv_gpu", local: false },
+      {
+        path: "/home/ml/demo.mp4",
+        line: null,
+        endLine: null,
+        origin: { kind: "remote", hostId: asHostId("srv_gpu") },
+      },
       readVideo,
     );
     await vi.waitFor(() => expect(readVideo).toHaveBeenCalled());
@@ -98,7 +116,7 @@ describe("FilePreviewDialog", () => {
 
   it("navigates file actions menu with ArrowDown/ArrowUp/Home/End and renders bare plain-text nodes", async () => {
     renderDialog(
-      { path: "/Users/me/notes.txt", line: null, endLine: null, hostId: null, local: true },
+      { path: "/Users/me/notes.txt", line: null, endLine: null, origin: LOCAL_FILE_ORIGIN },
       reader("first plain line\nsecond plain line\n"),
     );
     await vi.waitFor(() => expect(document.querySelector('[data-line="1"]')).not.toBeNull());
@@ -140,12 +158,11 @@ describe("FilePreviewDialog", () => {
         size: text.length,
       };
     });
-    const [target, setTarget] = createSignal({
+    const [target, setTarget] = createSignal<FilePreviewTarget>({
       path: aPath,
       line: 950,
       endLine: 952,
-      hostId: null as string | null,
-      local: true,
+      origin: LOCAL_FILE_ORIGIN,
     });
     try {
       dispose = render(
@@ -178,7 +195,7 @@ describe("FilePreviewDialog", () => {
       scroller.dispatchEvent(new Event("scroll"));
       expect(scroller.querySelector('[data-line="950"]')).toBe(row950);
 
-      setTarget({ path: bPath, line: 950, endLine: 952, hostId: null, local: true });
+      setTarget({ path: bPath, line: 950, endLine: 952, origin: LOCAL_FILE_ORIGIN });
       await vi.waitFor(() =>
         expect(scroller.getAttribute("aria-label")).toBe("cache-b.txt contents"),
       );
@@ -214,7 +231,7 @@ describe("FilePreviewDialog", () => {
       dispose = render(
         () => (
           <FilePreviewDialog
-            target={{ path, line: 501, endLine: 501, hostId: null, local: true }}
+            target={{ path, line: 501, endLine: 501, origin: LOCAL_FILE_ORIGIN }}
             isMobile={false}
             readFile={readFile as unknown as Parameters<typeof FilePreviewDialog>[0]["readFile"]}
             listDirectory={null}
@@ -277,8 +294,7 @@ describe("FilePreviewDialog directories", () => {
     path,
     line: null,
     endLine: null,
-    hostId: null,
-    local: true,
+    origin: LOCAL_FILE_ORIGIN,
     ...extra,
   });
   const mount = (props: Partial<DialogProps> & Pick<DialogProps, "target">) => {
@@ -378,15 +394,15 @@ describe("FilePreviewDialog directories", () => {
   });
 
   it("opens an image with its siblings in listed order and keeps the host on every item", async () => {
+    const remoteOrigin = { kind: "remote", hostId: asHostId("srv_gpu") } as const;
     const calls = mount({
-      target: target("/Users/me/evidence", { kind: "directory", hostId: "srv_gpu", local: false }),
+      target: target("/Users/me/evidence", { kind: "directory", origin: remoteOrigin }),
     });
     await vi.waitFor(() => expect(names()).toContain("shot-10.png"));
     row("shot-10.png").click();
     const file = (name: string) => ({
       path: `/Users/me/evidence/${name}`,
-      hostId: "srv_gpu",
-      local: false,
+      origin: remoteOrigin,
     });
     expect(calls.onOpenLightbox).toHaveBeenCalledWith({
       items: [
@@ -541,8 +557,7 @@ describe("FilePreviewDialog markdown preview", () => {
         path: "/Users/me/ren/docs/ARCHITECTURE.md",
         line: null,
         endLine: null,
-        hostId: null,
-        local: true,
+        origin: LOCAL_FILE_ORIGIN,
       },
     });
 
@@ -585,8 +600,7 @@ describe("FilePreviewDialog markdown preview", () => {
         path: "/Users/me/ren/docs/ARCHITECTURE.md",
         line: 6,
         endLine: 8,
-        hostId: null,
-        local: true,
+        origin: LOCAL_FILE_ORIGIN,
       },
     });
 
@@ -612,8 +626,7 @@ describe("FilePreviewDialog markdown preview", () => {
         path: "/Users/me/ren/docs/ARCHITECTURE.md",
         line: null,
         endLine: null,
-        hostId: null,
-        local: true,
+        origin: LOCAL_FILE_ORIGIN,
       },
     });
 
@@ -645,8 +658,7 @@ describe("FilePreviewDialog markdown preview", () => {
           path: "/Users/me/ren/docs/HUGE.md",
           line: null,
           endLine: null,
-          hostId: null,
-          local: true,
+          origin: LOCAL_FILE_ORIGIN,
         },
       },
       { "/Users/me/ren/docs/HUGE.md": huge },
@@ -665,8 +677,7 @@ describe("FilePreviewDialog markdown preview", () => {
         path: "/Users/me/ren/docs/ARCHITECTURE.md",
         line: null,
         endLine: null,
-        hostId: null,
-        local: true,
+        origin: LOCAL_FILE_ORIGIN,
       },
     });
 
@@ -773,8 +784,7 @@ describe("FilePreviewDialog markdown preview", () => {
             path: "/home/dev/docs/REMOTE.md",
             line: null,
             endLine: null,
-            hostId: "srv_gpu",
-            local: false,
+            origin: { kind: "remote", hostId: asHostId("srv_gpu") },
           }}
           isMobile={false}
           readFile={readFile as unknown as DialogProps["readFile"]}
@@ -846,8 +856,7 @@ describe("FilePreviewDialog markdown preview", () => {
             path: "/home/dev/a/README.md",
             line: null,
             endLine: null,
-            hostId: "srv_gpu",
-            local: false,
+            origin: { kind: "remote", hostId: asHostId("srv_gpu") },
           }}
           isMobile={false}
           readFile={readFile as unknown as DialogProps["readFile"]}
