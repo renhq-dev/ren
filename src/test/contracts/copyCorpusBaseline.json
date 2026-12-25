@@ -2292,7 +2292,10 @@
       "var:message:literal": 1
     },
     "src/lib/daemon/client.ts": {
-      "literal": 2,
+      "literal": 1
+    },
+    "src/lib/daemon/clientSubscriptions.ts": {
+      "literal": 1,
       "var:title:literal": 1
     },
     "src/lib/daemon/daemon.ts": {
@@ -2414,6 +2417,10 @@
       "return:template": 1,
       "template": 1
     },
+    "src/lib/harnesses/harnessAccountFlow.ts": {
+      "prop:error:literal": 3,
+      "prop:message:literal": 1
+    },
     "src/lib/harnesses/harnessAccounts.ts": {
       "literal": 2,
       "prop:envKey:literal": 2,
@@ -2423,6 +2430,11 @@
       "return:literal": 4,
       "return:template": 3,
       "var:label:literal": 1
+    },
+    "src/lib/harnesses/harnessDiscovery.ts": {
+      "literal": 2,
+      "prop:message:template": 1,
+      "prop:status:literal": 1
     },
     "src/lib/harnesses/harnessesAdmin.ts": {
       "literal": 2,
@@ -2436,12 +2448,10 @@
       "template": 4
     },
     "src/lib/harnesses/harnessesStore.ts": {
-      "literal": 3,
-      "prop:error:literal": 3,
+      "literal": 1,
       "prop:error:template": 1,
-      "prop:message:literal": 3,
-      "prop:message:template": 5,
-      "prop:status:literal": 1,
+      "prop:message:literal": 2,
+      "prop:message:template": 4,
       "var:message:template": 1
     },
     "src/lib/harnesses/modelPicker.ts": {
@@ -2640,15 +2650,17 @@
       "template": 1
     },
     "src/lib/media/lightboxFlip.ts": {
-      "prop:transform:template": 1,
-      "return:literal": 8,
-      "return:template": 2
+      "prop:transform:template": 1
     },
     "src/lib/media/lightboxGallery.ts": {
       "literal": 3,
       "return:literal": 2,
       "return:template": 2,
       "template": 1
+    },
+    "src/lib/media/lightboxGeometry.ts": {
+      "return:literal": 8,
+      "return:template": 2
     },
     "src/lib/media/lightboxGestures.ts": {
       "literal": 1,
@@ -2714,18 +2726,22 @@
       "literal": 1
     },
     "src/lib/platform/appUpdates.ts": {
-      "literal": 6,
+      "literal": 2,
+      "prop:fallback:literal": 3,
+      "prop:message:literal": 3,
+      "prop:status:literal": 2,
+      "return:literal": 3,
+      "template": 2
+    },
+    "src/lib/platform/appUpdateState.ts": {
       "prop:detail:literal": 9,
       "prop:detail:template": 5,
-      "prop:fallback:literal": 3,
       "prop:label:literal": 18,
-      "prop:message:literal": 4,
-      "prop:status:literal": 2,
-      "prop:title:literal": 10,
+      "prop:message:literal": 1,
+      "prop:title:literal": 14,
       "prop:title:template": 4,
-      "return:literal": 12,
-      "return:template": 8,
-      "template": 2
+      "return:literal": 5,
+      "return:template": 8
     },
     "src/lib/platform/changelog.ts": {
       "prop:timeZone:literal": 1,
