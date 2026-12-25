@@ -1,7 +1,7 @@
 import type { RenAgent } from "@ren/client";
 import { parseHostKey, toHostKey } from "../daemon/hostRef";
 import type { SidebarNode } from "../sidebar/sidebar";
-import { threadDisplayName } from "./threads";
+import { threadDisplayName } from "../daemon/threads";
 
 export type SubscribingThread = Pick<RenAgent, "id" | "title" | "subscribedTo">;
 

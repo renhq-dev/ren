@@ -21,7 +21,7 @@ import {
 } from "../../lib/locations/locationFlow";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { allEnabled, moveListIndex, VERTICAL_LIST_KEYS } from "../../lib/interaction/listNav";
-import { shortRefName } from "../../lib/git/gitHistory";
+import { shortRefName } from "../../lib/locations/location";
 import { shortDisplayPath } from "../../lib/locations/locationCatalog";
 import type { NewWorktreeMode } from "../../lib/locations/worktreeOptions";
 import { canPickLocalDirectory, pickLocalDirectory } from "../../lib/platform/platform";

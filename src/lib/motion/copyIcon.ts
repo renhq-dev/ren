@@ -1,7 +1,6 @@
 import type { Accessor } from "solid-js";
-import { createEnterPhase } from "../interaction/dialog";
 import { prefersReducedMotion } from "../platform/media";
-import { createPresence } from "./presence";
+import { createEnterPhase, createPresence } from "./presence";
 
 export const COPY_ICON_EXIT_MS = 180;
 

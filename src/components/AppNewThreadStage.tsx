@@ -1,15 +1,15 @@
 import { createMemo, ErrorBoundary, lazy, Show, Suspense, type Accessor } from "solid-js";
 import { buildHostOptions, hostIdFromValue, hostValue } from "../lib/daemon/hostOptions";
-import type { HostScope } from "../lib/daemon/hostScope";
-import type { createDaemonStore } from "../lib/daemon/daemon";
+import type { HostScope } from "../lib/harnesses/hostScope";
+import type { AppDaemonStore } from "../lib/shell/appDaemon";
 import type { ShellLayout } from "../lib/shell/shellLayout";
 import { isLoopbackHost } from "../lib/platform/devServer";
 import { type LocationHost, offlineLocationHost } from "../lib/locations/locationFlow";
 import type { createNewThreadStore } from "../lib/threads/newThreadStore";
 import type { ComposerStageAnchor } from "../lib/composer/composerStage";
-import { needsProjectCue } from "../lib/threads/firstRun";
+import { needsProjectCue } from "../lib/composer/firstRun";
 import { createHostSetupDismissal } from "../lib/threads/hostSetup";
-import type { StageSwitch } from "../lib/threads/stageSwitch";
+import type { StageSwitch } from "../lib/timeline/stageSwitch";
 import type {
   createHarnessCatalogSync,
   SettingsController,
@@ -21,7 +21,7 @@ import { NewThreadLocationBar, type DraftHostPicker } from "./composer/NewThread
 const HarnessSetup = lazy(() => import("./firstRun/HarnessSetup"));
 const HostSetupCard = lazy(() => import("./firstRun/HostSetupCard"));
 
-type DaemonStore = ReturnType<typeof createDaemonStore>;
+type DaemonStore = AppDaemonStore;
 type NewThreadStore = ReturnType<typeof createNewThreadStore>;
 type HarnessCatalogSync = ReturnType<typeof createHarnessCatalogSync>;
 

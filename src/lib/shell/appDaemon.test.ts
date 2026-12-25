@@ -7,8 +7,8 @@ import { createOptimisticStore } from "../composer/optimistic";
 import { createClaudeKeyStore } from "../usage/apiKeyStore";
 import { fakeKeyHost } from "../../test/fakeKeyHost";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
-import { createDaemonStore } from "./daemon";
-import { toHostKey } from "./hostRef";
+import { createAppDaemon } from "./appDaemon";
+import { toHostKey } from "../daemon/hostRef";
 import { createThreadRouter } from "../threads/router";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { makeLocation, makeThread } from "../../test/builders";
@@ -265,9 +265,9 @@ vi.mock("@ren/client", () => ({
 }));
 
 const connected = async (
-  opts: Parameters<typeof createDaemonStore>[0] = { reconcileSelectedId: (id) => id },
+  opts: Parameters<typeof createAppDaemon>[0] = { reconcileSelectedId: (id) => id },
 ) => {
-  const store = createDaemonStore(opts);
+  const store = createAppDaemon(opts);
   await store.connect();
   return store;
 };
@@ -316,7 +316,7 @@ describe("createDaemonStore", () => {
     mockState.initialWorkspaces = [makeLocation("ws-1")];
     mockState.initialAgents = [makeThread("a1", { workspaceId: "ws-1" })];
     let workspacesAtReconcile = -1;
-    const store = createDaemonStore({
+    const store = createAppDaemon({
       reconcileSelectedId: () => {
         workspacesAtReconcile = store.locations().length;
         return store.threads()[0]?.id ?? null;
@@ -436,7 +436,7 @@ describe("createDaemonStore", () => {
       const ctx = createRoot((dispose) => {
         const isLive = (id: string | null) =>
           store.threads().some((a) => a.id === id && !a.archivedAt);
-        const store = createDaemonStore({ reconcileSelectedId: (id) => (isLive(id) ? id : null) });
+        const store = createAppDaemon({ reconcileSelectedId: (id) => (isLive(id) ? id : null) });
         const optimistic = createOptimisticStore();
         const [sidebarState] = createSignal(DEFAULT_SIDEBAR_STATE);
         const newThread = createNewThreadStore({
@@ -687,7 +687,7 @@ describe("createDaemonStore", () => {
     const eligible = { value: true };
     const seen: boolean[] = [];
     const { store, dispose } = createRoot((d) => {
-      const created = createDaemonStore({
+      const created = createAppDaemon({
         reconcileSelectedId: (id) => id,
         canAutoClearAttention: () => eligible.value,
       });
@@ -823,7 +823,7 @@ describe("createDaemonStore", () => {
       },
     };
     mockState.harnessConfig = providers;
-    const store = createDaemonStore({ reconcileSelectedId: (id) => id });
+    const store = createAppDaemon({ reconcileSelectedId: (id) => id });
     const connecting = store.connect();
     await vi.waitFor(() =>
       expect(mockState.eventSubs.get("status.daemon_config_changed")).toHaveLength(1),
@@ -861,7 +861,7 @@ describe("createDaemonStore", () => {
     const host = fakeKeyHost("claude", { key: "sk-ant-KEY1234", mode: "subscription" });
     mockState.invokePluginRpc.mockReset().mockImplementation(host.admin.invokePluginRpc);
     const { store, keys, dispose } = createRoot((dispose) => {
-      const store = createDaemonStore({ reconcileSelectedId: (id) => id });
+      const store = createAppDaemon({ reconcileSelectedId: (id) => id });
       const keys = createClaudeKeyStore({
         client: store.getClient,
         connected: () => store.connState() === "connected",
@@ -888,7 +888,7 @@ describe("createDaemonStore", () => {
 
   it("tells its readers about each connection, swaps without a gap on reconnect, and clears on disposal", async () => {
     const { store, seen, dispose } = createRoot((dispose) => {
-      const store = createDaemonStore({ reconcileSelectedId: (id) => id });
+      const store = createAppDaemon({ reconcileSelectedId: (id) => id });
       const seen: unknown[][] = [];
       createEffect(() =>
         seen.push([
@@ -968,7 +968,7 @@ describe("createDaemonStore", () => {
 
   it("keeps commands run inside an effect from following the connection", async () => {
     const { store, runs, dispose } = createRoot((dispose) => {
-      const store = createDaemonStore({ reconcileSelectedId: (id) => id });
+      const store = createAppDaemon({ reconcileSelectedId: (id) => id });
       const runs = vi.fn(() => void store.refreshThreads());
       createEffect(runs);
       return { store, runs, dispose };
@@ -1020,7 +1020,7 @@ describe("createDaemonStore", () => {
       (rpc.mock.contexts.at(-1) as { url: string }).url,
       ...rpc.mock.calls.at(-1)!,
     ];
-    const boot = async (opts?: Parameters<typeof createDaemonStore>[0]) => {
+    const boot = async (opts?: Parameters<typeof createAppDaemon>[0]) => {
       mockState.hosts = {
         self: { serverId: "srv_mac", label: "Mac" },
         hosts: [
@@ -1233,7 +1233,7 @@ describe("createDaemonStore", () => {
       const replaceConnection = async (
         rpc: ReturnType<typeof vi.fn>,
         answer: unknown,
-        act: (store: ReturnType<typeof createDaemonStore>) => Promise<unknown>,
+        act: (store: ReturnType<typeof createAppDaemon>) => Promise<unknown>,
       ) => {
         const host = await boot();
         let settle!: () => void;
@@ -1279,7 +1279,7 @@ describe("createDaemonStore", () => {
         store.dispose();
       });
 
-      type Store = ReturnType<typeof createDaemonStore>;
+      type Store = ReturnType<typeof createAppDaemon>;
       const stale = makeThread("a1", { title: "Stale" });
       const { threadRpcs, createAgent } = mockState;
       it.each<[string, ReturnType<typeof vi.fn>, unknown, (store: Store) => Promise<unknown>]>([

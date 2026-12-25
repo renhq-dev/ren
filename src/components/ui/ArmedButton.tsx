@@ -10,7 +10,7 @@ import {
   type JSX,
 } from "solid-js";
 import type { ArmConfirm } from "../../lib/interaction/confirm";
-import { createEnterPhase } from "../../lib/interaction/dialog";
+import { createEnterPhase } from "../../lib/motion/presence";
 import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
 import { createSwapState } from "../../lib/motion/copyIcon";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";

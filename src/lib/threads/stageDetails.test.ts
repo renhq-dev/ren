@@ -2,9 +2,9 @@ import { batch, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import type { LocationDiffStore } from "../git/locationDiff";
-import type { DraftDetails } from "./newThreadSidebar";
+import type { DraftDetails } from "../locations/newThreadSidebar";
 import { createStageDetails } from "./stageDetails";
-import { createStageSwitch, STAGE_SETTLE_MS } from "./stageSwitch";
+import { createStageSwitch, STAGE_SETTLE_MS } from "../timeline/stageSwitch";
 import type { ThreadActivityStore, ThreadRelations } from "./threadActivity";
 
 let dispose = () => {};

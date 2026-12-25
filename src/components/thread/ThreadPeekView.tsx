@@ -3,7 +3,7 @@ import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import WifiOff from "lucide-solid/icons/wifi-off";
 import { errorText } from "../../lib/errorText";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
-import type { HostScope } from "../../lib/daemon/hostScope";
+import type { HostScope } from "../../lib/harnesses/hostScope";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
 import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { attachEdgeFade } from "../../lib/motion/scrollFade";

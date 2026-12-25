@@ -10,11 +10,14 @@ import {
   untrack,
 } from "solid-js";
 import type { RenWorkspace } from "@ren/client";
-import type { SchedulesSettingsData } from "../../components/settings/schedules/SchedulesSettings";
-import type { HostsSettingsData } from "../../components/settings/HostsSettings";
-import type { ProfilesSettingsData } from "../../components/settings/ProfilesSettings";
-import type { SettingsHostScope } from "../../components/settings/SettingsNav";
-import type { ProjectDefaults, SettingsEntryPage } from "../../components/settings/SettingsDialog";
+import type {
+  HostsSettingsData,
+  ProfilesSettingsData,
+  ProjectDefaults,
+  SchedulesSettingsData,
+  SettingsEntryPage,
+  SettingsHostScope,
+} from "./settingsData";
 import { isHostSettingsTab, type SettingsPage, type SettingsView } from "./settingsTabs";
 import { createDeferredClose } from "../interaction/dialog";
 import {
@@ -24,7 +27,7 @@ import {
   PRIMARY_HOST_VALUE,
 } from "../daemon/hostOptions";
 import { isRemoteHostKey, toHostKey } from "../daemon/hostRef";
-import { createHostScope, type HostScopeDaemon } from "../daemon/hostScope";
+import { createHostScope, type HostScopeDaemon } from "../harnesses/hostScope";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import { primaryHarnessCatalog } from "../harnesses/harnesses";
 import type { createDaemonStore, RenDaemonClient } from "../daemon/daemon";

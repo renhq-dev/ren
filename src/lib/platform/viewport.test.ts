@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isTooShortForPopover } from "../locations/locationSurface";
 import { bindSurface, setSurface } from "../surface";
 import { addFlightPart, readTranslateY } from "./keyboardFlight";
 import {
@@ -368,10 +367,7 @@ describe("bindVisualViewport & keyboard.js", () => {
     h.state.innerHeight = 200;
     h.state.vvHeight = 200;
     h.vv.dispatchEvent(new Event("resize"));
-    expect([
-      h.dataset.keyboardOpen,
-      isTooShortForPopover(getVisualViewportBounds().height, 0),
-    ]).toEqual(["true", true]);
+    expect([h.dataset.keyboardOpen, getVisualViewportBounds().height]).toEqual(["true", 200]);
 
     h.state.vvOffsetTop = 180;
     h.state.scrollY = 24;
@@ -410,17 +406,15 @@ describe("bindVisualViewport & keyboard.js", () => {
       h.rootProps.get("--vv-height"),
     ]).toEqual([false, "true", "max(120px, calc(100dvh - 328px))"]);
 
-    const short: boolean[] = [];
-    const stop = onVisualViewportResize(() =>
-      short.push(isTooShortForPopover(getVisualViewportBounds().height, 0)),
-    );
+    const heights: number[] = [];
+    const stop = onVisualViewportResize(() => heights.push(getVisualViewportBounds().height));
     runShellKeyboard(680);
-    expect(short).toEqual([true]);
+    expect(heights).toEqual([194]);
     runShellKeyboard(0);
-    expect([h.dataset.keyboardOpen, h.rootProps.get("--vv-height"), short]).toEqual([
+    expect([h.dataset.keyboardOpen, h.rootProps.get("--vv-height"), heights]).toEqual([
       undefined,
       "100dvh",
-      [true, false],
+      [194, 874],
     ]);
     stop();
 

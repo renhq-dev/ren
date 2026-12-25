@@ -1,11 +1,15 @@
 import { batch, createEffect, createSignal, on, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { errorText } from "../errorText";
-import type { OptimisticStore } from "../composer/optimistic";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
-import { OPEN_STAGE_GATE, type StageGate } from "../threads/stageSwitch";
-import { isTurnActive } from "../threads/threadActions";
-import { mergeTimelineItem, stripReplacedTimelineKeys, type TimelineItem } from "./timeline";
+import { isTurnActive } from "../daemon/threads";
+import { OPEN_STAGE_GATE, type StageGate } from "./stageSwitch";
+import {
+  mergeTimelineItem,
+  stripReplacedTimelineKeys,
+  type TimelineItem,
+  type TimelineOptimisticStore,
+} from "./timeline";
 import {
   cacheTimeline,
   readCachedTimeline,
@@ -37,7 +41,7 @@ interface TimelineSessionOptions {
   connState: () => DaemonConnState | undefined;
   threadStatus: () => RenAgent["status"] | null | undefined;
   refresh: () => { threadId: string } | null;
-  optimistic: () => OptimisticStore | undefined;
+  optimistic: () => TimelineOptimisticStore | undefined;
   onTurnStatusChange: (status: RenAgent["status"]) => void;
   onReadyChange: (threadId: string | null) => void;
   onLiveMessages: () => void;

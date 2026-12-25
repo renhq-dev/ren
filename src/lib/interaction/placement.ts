@@ -1,3 +1,5 @@
+import { clamp } from "../math";
+
 export interface Box {
   left: number;
   top: number;
@@ -57,14 +59,6 @@ export const SLIDE_DOWN = -4;
 
 export const MENU_GAP = 6;
 export const MENU_ORIGIN_INSET = 12;
-
-export function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(value, max));
-}
-
-export function clampUnit(value: number): number {
-  return clamp(value, 0, 1);
-}
 
 export function restingBox(rect: Box, size: Pick<Box, "width" | "height">): Box {
   const { width, height } = size;

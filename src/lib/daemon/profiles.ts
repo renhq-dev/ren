@@ -12,7 +12,7 @@ import {
   serializeProfile,
   upsertProfile,
   type Profile,
-} from "../harnesses/profiles";
+} from "./profileRecords";
 import { subscribeScopedEvent, type ManagedSub } from "./client";
 
 export type ProfileInput = Omit<Profile, "id" | "icon" | "color" | "extra"> & { id?: string };

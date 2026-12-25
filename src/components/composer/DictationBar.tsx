@@ -1,12 +1,11 @@
 import { createEffect, createMemo, Index, onCleanup, Show } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import X from "lucide-solid/icons/x";
-import { createEnterPhase } from "../../lib/interaction/dialog";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { formatDictationTime, type DictationPhase } from "../../lib/voice/dictation";
 import { createDelayedPending } from "../../lib/pending";
-import { createPresenceValue } from "../../lib/motion/presence";
+import { createEnterPhase, createPresenceValue } from "../../lib/motion/presence";
 import { Button } from "../ui/Button";
 import { StatusDot } from "../ui/StatusDot";
 import styles from "./DictationBar.module.css";

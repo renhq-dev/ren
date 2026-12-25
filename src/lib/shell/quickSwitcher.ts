@@ -1,6 +1,6 @@
 import type { HarnessSubagentInfo } from "../daemon/daemon";
 import { sortHarnessSubagents } from "../threads/harnessSubagents";
-import { threadDisplayName, statusRank, type ThreadStatusKind } from "../threads/threads";
+import { threadDisplayName, statusRank, type ThreadStatusKind } from "../daemon/threads";
 import type { LocationKind } from "../locations/location";
 import {
   computeUniqueShortIds,
@@ -13,8 +13,8 @@ import {
   type NewThreadCatalog,
 } from "../locations/locationCatalog";
 import { isMac, shortcutKeysFor, type ShortcutId } from "../interaction/keyboardShortcuts";
-import { findNextAttentionTarget } from "../interaction/shortcuts";
-import type { SidebarNode, SidebarSections } from "./sidebar";
+import { findNextAttentionTarget } from "../sidebar/sidebarNavigation";
+import type { SidebarNode, SidebarSections } from "../sidebar/sidebar";
 import type { NewThreadLocation, SidebarState } from "@ren/protocol/ren/sidebar";
 import type { TerminalLocationSummary } from "../terminals/terminalLocations";
 import type { TerminalInfo } from "../terminals/terminalProtocol";

@@ -1,4 +1,12 @@
-import { createEffect, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createRenderEffect,
+  createSignal,
+  onCleanup,
+  untrack,
+  type Accessor,
+} from "solid-js";
 
 export const PRESENCE_EXIT_MS = 160;
 export const MODAL_EXIT_MS = 190;
@@ -130,4 +138,34 @@ export function createPresenceValue<T>(
     exiting: controller.exiting,
     animated: controller.animated,
   };
+}
+
+export function afterFirstPaint(run: () => void): () => void {
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(run);
+  });
+  return () => cancelAnimationFrame(frame);
+}
+
+export function createEnterPhase(options: {
+  mounted: Accessor<boolean>;
+  visible: Accessor<boolean>;
+  immediate: () => boolean;
+}): Accessor<boolean> {
+  const [entered, setEntered] = createSignal(false);
+  const mounted = createMemo(() => options.mounted());
+  const visible = createMemo(() => options.visible());
+  createRenderEffect(() => {
+    if (!mounted()) {
+      setEntered(false);
+      return;
+    }
+    if (!visible() || untrack(entered)) return;
+    if (untrack(options.immediate)) {
+      setEntered(true);
+      return;
+    }
+    onCleanup(afterFirstPaint(() => setEntered(true)));
+  });
+  return () => visible() && entered();
 }

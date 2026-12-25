@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { groupCatalogByParent } from "./harnessAccounts";
+import { groupCatalogByParent } from "../harnesses/harnessAccounts";
 import {
   harnessTabSelection,
   permissionsFieldOptions,
   reasoningFieldOptions,
 } from "./harnessFields";
-import type { HarnessCatalogEntry } from "./models";
+import type { HarnessCatalogEntry } from "../harnesses/models";
 
 const claude: HarnessCatalogEntry = {
   provider: "claude",

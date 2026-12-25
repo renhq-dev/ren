@@ -1,10 +1,11 @@
 import { asHostId, isRemoteHostKey, type HostInfo } from "../lib/daemon/hostRef";
-import type { createDaemonStore, RenDaemonClient } from "../lib/daemon/daemon";
+import type { RenDaemonClient } from "../lib/daemon/daemon";
+import type { AppDaemonStore } from "../lib/shell/appDaemon";
 import type { HostPool, PeerChannel } from "../lib/daemon/hostPool";
 import type { HostProfiles } from "../lib/daemon/profiles";
 import { createHostRouting } from "../lib/daemon/hostRouting";
 
-type DaemonStore = ReturnType<typeof createDaemonStore>;
+type DaemonStore = AppDaemonStore;
 
 const offline = async () => {
   throw new Error("Not connected");

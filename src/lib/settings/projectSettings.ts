@@ -1,5 +1,5 @@
 import type { RenProject } from "@ren/client";
-import type { DaemonClient } from "@ren/client/internal/daemon-client";
+import type { ProjectConfig, ProjectConfigError, ProjectConfigSnapshot } from "../daemon/projects";
 import {
   buildParentHarnessByAccountId,
   hostDisabledBaseHarnesses,
@@ -16,22 +16,9 @@ import type { Profile } from "../harnesses/profiles";
 import type { SelectGroup, SelectOption } from "../interaction/select";
 import type { ProjectDefault } from "@ren/protocol/ren/sidebar";
 
-type WriteInput = Parameters<DaemonClient["writeProjectConfig"]>[0];
-export type ProjectConfig = WriteInput["config"];
-export type ProjectConfigRevision = NonNullable<WriteInput["expectedRevision"]>;
-type ReadResult = Awaited<ReturnType<DaemonClient["readProjectConfig"]>>;
-type ProjectConfigError = Extract<ReadResult, { ok: false }>["error"];
+export type { ProjectConfig, ProjectConfigSnapshot };
 
 type SetupKind = "string" | "array" | "missing";
-
-export interface ProjectConfigSnapshot {
-  config: ProjectConfig | null;
-  revision: ProjectConfigRevision | null;
-}
-
-export type ProjectConfigResult =
-  | ({ ok: true } & ProjectConfigSnapshot)
-  | { ok: false; error: ProjectConfigError };
 
 export interface SetupCommand {
   text: string;

@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import type { RenAgent } from "@ren/client";
-import { threadDisplayName } from "../../lib/threads/threads";
+import { threadDisplayName } from "../../lib/daemon/threads";
 import { createTitleReveal } from "../../lib/motion/titleReveal";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";

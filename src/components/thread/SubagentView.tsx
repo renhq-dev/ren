@@ -11,9 +11,10 @@ import {
   type SubagentStreamState,
   type SubagentTimeline,
 } from "../../lib/threads/subagentTimeline";
+import { isScrollKeyBlocked } from "../../lib/interaction/overlay";
 import { bindBottomAnchor, type BottomAnchor } from "../../lib/motion/scrollAnchor";
 import { attachEdgeFade } from "../../lib/motion/scrollFade";
-import { buildThreadNameMap, sameThreadNames } from "../../lib/threads/threads";
+import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import { createDelayedPending } from "../../lib/pending";
 import { stepsGroupOpen } from "../../lib/timeline/stepsGroupOpen";
@@ -103,6 +104,7 @@ function Transcript(props: TranscriptProps) {
       scrollEl,
       contentEl: columnEl,
       isEnabled: revealed,
+      isKeyBlocked: isScrollKeyBlocked,
       onChange: setStickToBottom,
     });
     attachEdgeFade(scrollEl, {

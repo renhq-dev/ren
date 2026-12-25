@@ -11,6 +11,12 @@ export type TerminalList = Pick<
 
 export type TerminalInfo = TerminalList["terminals"][number];
 
+export interface TerminalSignInSession {
+  parentHarnessId: string;
+  accountId: string;
+  label: string;
+}
+
 interface TerminalSize {
   rows: number;
   cols: number;

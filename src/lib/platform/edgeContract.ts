@@ -1,14 +1,45 @@
 import { isRecord } from "../records.ts";
-import type {
-  VoiceConfigUpdate,
-  VoiceConfigView,
-  VoiceTestRequest,
-  VoiceTestResult,
-} from "../voice/voiceConfig.ts";
 import type { BundleManifest } from "./bundleManifest.ts";
 import { SERVER_MODES, type ServerMode } from "./devServer.ts";
 import type { ReleaseCheck } from "./releaseCheck.ts";
 import type { RemoteAccessAction, RemoteAccessResult, RemoteAccessStatus } from "./remoteAccess.ts";
+
+export type VoiceEngine = "host" | "gemini";
+export type GeminiFailureCode = "quota" | "rate-limit";
+
+export interface GeminiUpdate {
+  apiKey?: string;
+  model?: string;
+}
+
+export interface VoiceConfigUpdate {
+  engine?: VoiceEngine;
+  gemini?: GeminiUpdate;
+}
+
+type VoiceKeySource = "saved" | "env" | "none";
+
+export interface GeminiView {
+  configured: boolean;
+  source: VoiceKeySource;
+  hint?: string;
+  model: string;
+  outOfCredit?: true;
+}
+
+export interface VoiceConfigView {
+  engine: VoiceEngine;
+  gemini: GeminiView;
+}
+
+export interface VoiceTestRequest {
+  apiKey?: string;
+  model?: string;
+}
+
+export type VoiceTestResult =
+  | { ok: true; model: string; latencyMs: number }
+  | { ok: false; error: string; code?: GeminiFailureCode };
 
 export const EDGE_ROUTES = {
   daemon: { path: "/api/daemon", method: "GET" },
@@ -279,4 +310,16 @@ export function isLocalImageUrl(src: string, origin?: string | null): boolean {
 
 export function isLocalVideoUrl(src: string, origin?: string | null): boolean {
   return parseLocalMediaUrl(src, EDGE_ROUTES.localVideo.path, origin) !== null;
+}
+
+export const IMAGE_RETRY_PARAM = "_r";
+
+export function stripImageRetryParam(src: string, origin?: string | null): string {
+  if (!src) return src;
+  const parsed = parseLocalImageUrl(src, origin);
+  if (!parsed?.url.searchParams.has(IMAGE_RETRY_PARAM)) return src;
+  parsed.url.searchParams.delete(IMAGE_RETRY_PARAM);
+  return parsed.relative
+    ? `${parsed.url.pathname}${parsed.url.search}${parsed.url.hash}`
+    : parsed.url.href;
 }

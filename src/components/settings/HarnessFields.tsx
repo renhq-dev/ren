@@ -3,7 +3,7 @@ import {
   groupCatalogByParent,
   pickParentGroupHarnessId,
 } from "../../lib/harnesses/harnessAccounts";
-import { harnessTabSelection } from "../../lib/harnesses/harnessFields";
+import { harnessTabSelection } from "../../lib/settings/harnessFields";
 import {
   formatHarnessLabel,
   resolveHarnessBrand,

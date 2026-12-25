@@ -45,7 +45,7 @@ const GLOBAL_RECEIVERS = new Set(["window", "globalThis", "self"]);
 const FOLDER_IMPORTS_EXCLUDED = new Set(["components/design"]);
 
 const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
-  "components/composer": ["components/sidebar", "components/timeline"],
+  "components/composer": ["components/timeline"],
   "components/firstRun": ["components/settings"],
   "components/git": ["components/timeline"],
   "components/rightSidebar": [],
@@ -68,40 +68,17 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
     "lib/platform",
     "lib/prWatch",
     "lib/sidebar",
-    "lib/threads",
     "lib/timeline",
   ],
-  "lib/daemon": [
-    "lib/composer",
-    "lib/git",
-    "lib/harnesses",
-    "lib/interaction",
-    "lib/locations",
-    "lib/platform",
-    "lib/settings",
-    "lib/sidebar",
-    "lib/threads",
-    "lib/timeline",
-    "lib/usage",
-  ],
-  "lib/git": ["lib/daemon", "lib/locations", "lib/platform", "lib/threads"],
-  "lib/harnesses": ["lib/daemon", "lib/platform", "lib/settings", "lib/timeline", "lib/usage"],
-  "lib/interaction": [
-    "lib/daemon",
-    "lib/locations",
-    "lib/media",
-    "lib/motion",
-    "lib/platform",
-    "lib/settings",
-    "lib/sidebar",
-    "lib/threads",
-    "lib/visuals",
-  ],
-  "lib/locations": ["lib/daemon", "lib/git", "lib/interaction", "lib/sidebar", "lib/threads"],
+  "lib/daemon": ["lib/platform"],
+  "lib/git": ["lib/daemon", "lib/locations", "lib/platform"],
+  "lib/harnesses": ["lib/daemon", "lib/platform"],
+  "lib/interaction": ["lib/motion", "lib/platform"],
+  "lib/locations": ["lib/daemon", "lib/interaction"],
   "lib/media": ["lib/daemon", "lib/interaction", "lib/motion", "lib/platform", "lib/timeline"],
-  "lib/motion": ["lib/interaction", "lib/platform"],
-  "lib/platform": ["lib/daemon", "lib/locations", "lib/voice"],
-  "lib/prWatch": ["lib/daemon", "lib/timeline"],
+  "lib/motion": ["lib/platform"],
+  "lib/platform": [],
+  "lib/prWatch": ["lib/daemon"],
   "lib/settings": [
     "lib/composer",
     "lib/daemon",
@@ -113,25 +90,25 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
     "lib/threads",
     "lib/timeline",
   ],
-  "lib/shell": ["lib/interaction", "lib/motion", "lib/platform"],
-  "lib/sidebar": [
+  "lib/shell": [
     "lib/composer",
     "lib/daemon",
+    "lib/harnesses",
     "lib/interaction",
     "lib/locations",
+    "lib/media",
     "lib/motion",
     "lib/platform",
+    "lib/settings",
+    "lib/sidebar",
     "lib/terminals",
     "lib/threads",
+    "lib/timeline",
     "lib/usage",
+    "lib/visuals",
   ],
-  "lib/terminals": [
-    "lib/daemon",
-    "lib/interaction",
-    "lib/locations",
-    "lib/platform",
-    "lib/threads",
-  ],
+  "lib/sidebar": ["lib/daemon", "lib/interaction", "lib/motion", "lib/platform", "lib/usage"],
+  "lib/terminals": ["lib/daemon", "lib/interaction", "lib/locations", "lib/platform"],
   "lib/threads": [
     "lib/composer",
     "lib/daemon",
@@ -139,28 +116,22 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
     "lib/harnesses",
     "lib/interaction",
     "lib/locations",
+    "lib/motion",
     "lib/platform",
     "lib/prWatch",
-    "lib/settings",
     "lib/sidebar",
     "lib/terminals",
     "lib/timeline",
   ],
   "lib/timeline": [
-    "lib/composer",
     "lib/daemon",
     "lib/git",
     "lib/harnesses",
-    "lib/interaction",
-    "lib/media",
     "lib/motion",
     "lib/platform",
     "lib/prWatch",
-    "lib/threads",
-    "lib/usage",
-    "lib/visuals",
   ],
-  "lib/usage": ["lib/daemon", "lib/harnesses", "lib/platform", "lib/sidebar", "lib/timeline"],
+  "lib/usage": ["lib/daemon", "lib/harnesses", "lib/platform", "lib/timeline"],
   "lib/visuals": ["lib/daemon", "lib/platform", "lib/timeline"],
   "lib/voice": ["lib/composer", "lib/daemon", "lib/platform"],
 };
@@ -326,6 +297,63 @@ function findMissingFolderBoundaries(
   boundaries: Readonly<Record<string, readonly string[]>>,
 ): string[] {
   return folders.filter((area) => !Object.hasOwn(boundaries, area));
+}
+
+function findStronglyConnectedComponents(
+  graph: Readonly<Record<string, readonly string[]>>,
+): string[][] {
+  const nodes = new Set<string>(Object.keys(graph));
+  for (const targets of Object.values(graph)) {
+    for (const target of targets) nodes.add(target);
+  }
+  const sortedNodes = [...nodes].sort();
+  const indices = new Map<string, number>();
+  const lowlink = new Map<string, number>();
+  const onStack = new Set<string>();
+  const stack: string[] = [];
+  const sccs: string[][] = [];
+  let nextIndex = 0;
+
+  const visit = (node: string): void => {
+    indices.set(node, nextIndex);
+    lowlink.set(node, nextIndex);
+    nextIndex++;
+    stack.push(node);
+    onStack.add(node);
+
+    for (const target of [...(graph[node] ?? [])].sort()) {
+      if (!indices.has(target)) {
+        visit(target);
+        lowlink.set(node, Math.min(lowlink.get(node)!, lowlink.get(target)!));
+      } else if (onStack.has(target)) {
+        lowlink.set(node, Math.min(lowlink.get(node)!, indices.get(target)!));
+      }
+    }
+
+    if (lowlink.get(node) === indices.get(node)) {
+      const component: string[] = [];
+      while (true) {
+        const member = stack.pop()!;
+        onStack.delete(member);
+        component.push(member);
+        if (member === node) break;
+      }
+      sccs.push(component.sort());
+    }
+  };
+
+  for (const node of sortedNodes) {
+    if (!indices.has(node)) visit(node);
+  }
+  return sccs.sort((a, b) => (a[0] ?? "").localeCompare(b[0] ?? ""));
+}
+
+function findFolderCycles(graph: Readonly<Record<string, readonly string[]>>): string[][] {
+  return findStronglyConnectedComponents(graph).filter((component) => {
+    if (component.length > 1) return true;
+    const [sole] = component;
+    return sole !== undefined && (graph[sole]?.includes(sole) ?? false);
+  });
 }
 
 function findDirectOnlineListeners(files: ReadonlyMap<string, string>): string[] {
@@ -1876,6 +1904,93 @@ describe("repoContracts", () => {
         .allImports,
       "Module specifier collector in repoContracts.test.ts must detect relative dynamic imports",
     ).toEqual(["../thread/ThreadActions"]);
+  });
+
+  it("enforces an acyclic folder DAG across FOLDER_IMPORTS and actual src/lib/* and src/components/* imports", () => {
+    expect(
+      FOLDER_IMPORTS["lib/platform"],
+      "Keep lib/platform as a strict leaf with zero cross-folder imports",
+    ).toEqual([]);
+
+    const declaredSccs = findStronglyConnectedComponents(FOLDER_IMPORTS);
+    expect(
+      declaredSccs.every((scc) => scc.length === 1),
+      "Every SCC in FOLDER_IMPORTS must have size 1 (no folder-level cycles)",
+    ).toBe(true);
+    expect(
+      findFolderCycles(FOLDER_IMPORTS),
+      "Break folder-level cycles in FOLDER_IMPORTS so src/lib/* and src/components/* remain an acyclic DAG",
+    ).toEqual([]);
+
+    const productFolders = listProductFolders();
+    const productFolderSet = new Set(productFolders);
+    const actualEdges = new Map<string, Set<string>>(
+      productFolders.map((folder) => [folder, new Set()]),
+    );
+    for (const file of srcFiles) {
+      const area = areaOf(file);
+      if (!productFolderSet.has(area)) continue;
+      const { allImports } =
+        specs.get(file) ??
+        collectModuleSpecifiers(file, readFileSync(path.join(ROOT, file), "utf8"));
+      for (const spec of allImports) {
+        const target = resolveRelative(file, spec);
+        if (!target) continue;
+        const targetArea = areaOf(target);
+        if (targetArea === area || !productFolderSet.has(targetArea)) continue;
+        actualEdges.get(area)?.add(targetArea);
+      }
+    }
+    const actualGraph: Record<string, string[]> = Object.fromEntries(
+      [...actualEdges.entries()].map(([area, targets]) => [area, [...targets].sort()]),
+    );
+    const actualSccs = findStronglyConnectedComponents(actualGraph);
+    expect(
+      actualSccs.every((scc) => scc.length === 1),
+      "Every SCC in actual runtime and type imports across src/lib/* and src/components/* must have size 1",
+    ).toBe(true);
+    expect(
+      findFolderCycles(actualGraph),
+      "Break folder-level runtime or type import cycles across src/lib/* and src/components/*",
+    ).toEqual([]);
+    expect(
+      actualGraph["lib/platform"],
+      "Keep src/lib/platform/ free of all runtime and type imports from sibling folders",
+    ).toEqual([]);
+
+    expect(
+      findFolderCycles({
+        "lib/platform": [],
+        "lib/daemon": ["lib/platform"],
+        "lib/motion": ["lib/platform"],
+        "lib/shell": ["lib/daemon", "lib/motion", "lib/platform"],
+      }),
+      "Tarjan SCC checker must pass an acyclic diamond DAG",
+    ).toEqual([]);
+    expect(
+      findFolderCycles({
+        "lib/alpha": ["lib/beta"],
+        "lib/beta": ["lib/alpha", "lib/leaf"],
+        "lib/leaf": [],
+      }),
+      "Tarjan SCC checker must detect a synthetic 2-folder cycle",
+    ).toEqual([["lib/alpha", "lib/beta"]]);
+    expect(
+      findFolderCycles({
+        "lib/root": ["lib/a"],
+        "lib/a": ["lib/b"],
+        "lib/b": ["lib/c"],
+        "lib/c": ["lib/a", "lib/leaf"],
+        "lib/leaf": [],
+      }),
+      "Tarjan SCC checker must detect a synthetic 3-folder cycle",
+    ).toEqual([["lib/a", "lib/b", "lib/c"]]);
+    expect(
+      findFolderCycles({
+        "lib/self": ["lib/self"],
+      }),
+      "Tarjan SCC checker must detect a self-loop",
+    ).toEqual([["lib/self"]]);
   });
 
   it("keeps src/lib/platform/ free of direct or transitive runtime imports from sibling src/lib/* folders", () => {

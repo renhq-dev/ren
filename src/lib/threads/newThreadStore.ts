@@ -2,15 +2,16 @@ import { batch, createEffect, createMemo, createSignal } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { browserStorage } from "../platform/browserStorage";
 import { isRecord } from "../records";
-import { threadDisplayName } from "./threads";
+import { threadDisplayName } from "../daemon/threads";
 import { hostIdFromKey } from "../daemon/hostRef";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import { createPendingThreadsOverlay } from "./pendingThreads";
 import type { NewWorktreeOptions } from "../locations/worktreeOptions";
 import type { OptimisticStore } from "../composer/optimistic";
 import type { createDaemonStore } from "../daemon/daemon";
-import type { HostScopeDaemon } from "../daemon/hostScope";
-import type { Profile } from "../harnesses/profiles";
+import type { HostScopeDaemon } from "../harnesses/hostScope";
+import type { Profile } from "../daemon/profileRecords";
+import type { CreateThreadOptions } from "./newThreadSubmit";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import type { SidebarStore } from "../sidebar/sidebarStore";
 import {
@@ -155,11 +156,12 @@ interface NewThreadStoreOptions {
     | "connState"
     | "selectedId"
     | "setSelectedId"
-    | "createThread"
     | "getClient"
     | "getClientForHost"
   > &
-    HostScopeDaemon;
+    HostScopeDaemon & {
+      createThread: (options: CreateThreadOptions) => Promise<void>;
+    };
   sidebar: Pick<
     SidebarStore,
     | "state"

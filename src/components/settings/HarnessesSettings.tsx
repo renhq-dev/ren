@@ -41,6 +41,7 @@ import {
   placeHarness,
   type Harness,
 } from "../../lib/harnesses/harnessesAdmin";
+import { evaluateAccountAuthStatus } from "../../lib/usage/accountAuth";
 import { getHarnessesStore, type HarnessesStore } from "../../lib/harnesses/harnessesStore";
 import { createSettledToggles } from "../../lib/harnesses/harnessToggles";
 import { harnessInstructionsSummary, parentHarnessOf } from "../../lib/settings/instructions";
@@ -277,6 +278,7 @@ function HarnessDetail(props: HarnessDetailProps) {
               props.store.addAccount(harnessId(), input, {
                 sync: props.onAccountsChanged,
                 getUsageReports: () => props.usageReports,
+                evaluateAuth: evaluateAccountAuthStatus,
                 isActive: () => detailMounted,
               })
             }
@@ -698,6 +700,7 @@ function HarnessesView(props: HarnessesViewProps) {
       void store.verifyAccountSignIn(entry.harnessId, entry.verifyAccountId, {
         sync: props.onAccountsChanged,
         getUsageReports: () => props.usageReports ?? [],
+        evaluateAuth: evaluateAccountAuthStatus,
         isActive: () => {
           const current = page();
           return viewMounted && current.kind === "harness" && current.harnessId === entry.harnessId;

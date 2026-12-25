@@ -2,7 +2,7 @@ import { createMemo, onMount, Show, type Accessor } from "solid-js";
 import { isCoarsePointer } from "../../lib/platform/media";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import type { ArmConfirm } from "../../lib/interaction/confirm";
-import { permissionsFieldOptions, reasoningFieldOptions } from "../../lib/harnesses/harnessFields";
+import { permissionsFieldOptions, reasoningFieldOptions } from "../../lib/settings/harnessFields";
 import { Keyed } from "../../lib/keyed";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { ProfileOption, ProfileOptions } from "../../lib/settings/profileOptions";

@@ -10,13 +10,23 @@ import {
   type CloneRequest,
   type NewDirectoryRequest,
   type OnboardedLocation,
-} from "../locations/projectOnboarding";
-import type {
-  ProjectConfig,
-  ProjectConfigResult,
-  ProjectConfigRevision,
-} from "../settings/projectSettings";
+} from "./projectOnboarding";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
+
+type WriteInput = Parameters<DaemonClient["writeProjectConfig"]>[0];
+export type ProjectConfig = WriteInput["config"];
+type ProjectConfigRevision = NonNullable<WriteInput["expectedRevision"]>;
+type ReadResult = Awaited<ReturnType<DaemonClient["readProjectConfig"]>>;
+export type ProjectConfigError = Extract<ReadResult, { ok: false }>["error"];
+
+export interface ProjectConfigSnapshot {
+  config: ProjectConfig | null;
+  revision: ProjectConfigRevision | null;
+}
+
+type ProjectConfigResult =
+  | ({ ok: true } & ProjectConfigSnapshot)
+  | { ok: false; error: ProjectConfigError };
 
 const SUGGESTION_LIMIT = 30;
 

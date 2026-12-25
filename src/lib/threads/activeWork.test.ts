@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
-import type { ThreadStatusKind } from "./threads";
+import type { ThreadStatusKind } from "../daemon/threads";
+import { sortSubagents, type SidebarNode } from "../sidebar/sidebar";
+import { hasWaitingWork, withRunningCommands } from "../timeline/waitingActivity";
 import {
   activeHarnessSubagentLabel,
   applyHarnessSubagentDelta,
@@ -10,18 +12,14 @@ import {
   formatStopConfirmLabel,
   formatTokenCount,
   harnessSubagentStatusSentence,
-  hasWaitingWork,
   resolveContextUsage,
   resolveWaitingActivity,
   resolveWaitingPeers,
   selectRunningHarnessSubagents,
   selectSameWorktreeThreads,
-  sortSubagents,
   stopConfirmKey,
   waitingPopupRole,
-  withRunningCommands,
 } from "./activeWork";
-import type { SidebarNode } from "../sidebar/sidebar";
 
 const node = (
   id: string,

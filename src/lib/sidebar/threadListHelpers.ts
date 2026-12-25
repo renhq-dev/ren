@@ -5,7 +5,7 @@ import {
   isFocusLost,
   pickNeighbor,
 } from "../interaction/focusHandoff";
-import { threadDisplayName } from "../threads/threads";
+import { threadDisplayName } from "../daemon/threads";
 import type { SidebarFolderGroup, SidebarNode } from "./sidebar";
 import type { SidebarDragSnapshot } from "./threadDrag";
 

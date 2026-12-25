@@ -31,7 +31,11 @@ import {
 } from "../../lib/interaction/keyGuards";
 import { shortcutKeysFor } from "../../lib/interaction/keyboardShortcuts";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
-import { MAX_THREAD_TITLE_LENGTH, normalizeThreadTitle } from "../../lib/threads/threads";
+import {
+  isTurnActive,
+  MAX_THREAD_TITLE_LENGTH,
+  normalizeThreadTitle,
+} from "../../lib/daemon/threads";
 import { createDelayedPending } from "../../lib/pending";
 import {
   attachRovingTabIndex,
@@ -49,8 +53,8 @@ import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import {
   canDetachThread,
   createInterruptConfirm,
-  isTurnActive,
   type ThreadAction,
+  type ThreadActionHandlers,
   type ThreadActionState,
 } from "../../lib/threads/threadActions";
 import rows from "../ui/MenuRows.module.css";
@@ -59,19 +63,7 @@ import { Spinner } from "../ui/Spinner";
 import { ErrorBanner } from "../ui/States";
 import styles from "./ThreadActions.module.css";
 
-export interface ThreadActionHandlers {
-  rename: (threadId: string, name: string) => Promise<void>;
-  togglePin: (threadId: string) => void;
-  setUnread: (threadId: string, unread: boolean) => void;
-  moveToFolder: (threadId: string, folderId: string | null) => void;
-  createFolder: (name: string, moveThreadId?: string) => void;
-  dismissFailed: (threadId: string) => void;
-  isConnected: () => boolean;
-  powerState: (threadId: string) => ThreadActionState | null;
-  runPower: (threadId: string, action: ThreadAction) => Promise<boolean>;
-  clearPowerError: (threadId: string, shown?: ThreadActionState) => void;
-  registerPowerMenu: (threadId: string) => () => void;
-}
+export type { ThreadActionHandlers };
 
 export type ThreadPendingState = "starting" | "failed";
 

@@ -1,12 +1,12 @@
 import { batch, createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
 import type { HostSummary } from "@ren/client";
-import { hostHarnessCatalog } from "../harnesses/harnesses";
-import type { AlternateAccount } from "../harnesses/harnessAccounts";
-import { formatOfflineHostNotice, formatRetryCountdown } from "./hostsAdmin";
-import type { HarnessCatalogEntry } from "../harnesses/models";
+import { hostHarnessCatalog } from "./harnesses";
+import type { AlternateAccount } from "../daemon/hostRouting";
+import { formatOfflineHostNotice, formatRetryCountdown } from "../daemon/hostsAdmin";
+import type { HarnessCatalogEntry } from "./models";
 import { createInterval } from "../platform/clock";
-import type { createDaemonStore, HostSettingsContext, RenDaemonClient } from "./daemon";
-import type { Profile } from "../harnesses/profiles";
+import type { createDaemonStore, HostSettingsContext, RenDaemonClient } from "../daemon/daemon";
+import type { Profile } from "../daemon/profileRecords";
 
 export type HostScopeDaemon = Pick<
   ReturnType<typeof createDaemonStore>,

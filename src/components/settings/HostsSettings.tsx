@@ -10,7 +10,7 @@ import {
   Switch,
   untrack,
 } from "solid-js";
-import type { HostAdd, HostDirectory, HostSummary, HostUpdate } from "@ren/client";
+import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { focusFirstAvailable, pickNeighbor } from "../../lib/interaction/focusHandoff";
 import { reportActionFailure } from "../../lib/actionFailure";
@@ -61,17 +61,10 @@ import parts from "./SettingsParts.module.css";
 import { glideSplitRows } from "./settingsGlide";
 import { SplitRow } from "../ui/SplitRow";
 import split from "../ui/SplitRow.module.css";
+import type { HostsSettingsData } from "../../lib/settings/settingsData";
 import styles from "./HostsSettings.module.css";
 
-export interface HostsSettingsData {
-  loaded: boolean;
-  primaryHost: HostDirectory["self"] | null;
-  hosts: readonly HostSummary[];
-  onAddHost: (input: HostAdd) => Promise<HostSummary>;
-  onUpdateHost: (registrationId: string, patch: HostUpdate) => Promise<HostSummary>;
-  onRemoveHost: (registrationId: string) => Promise<void>;
-  getHostClient?: (serverId: string) => RenDaemonClient | null;
-}
+export type { HostsSettingsData };
 
 interface HostsSettingsProps {
   data: HostsSettingsData;

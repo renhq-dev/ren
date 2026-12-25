@@ -3,7 +3,7 @@ import { registeredAlternateAccounts, setRegisteredAlternateAccounts } from "./a
 import { canUpdateHarness } from "./harnessesAdmin";
 import { createHarnessesStore, getHarnessesStore, SIGNED_IN_LINGER_MS } from "./harnessesStore";
 import type { RenDaemonClient } from "../daemon/daemon";
-import type { UsageReportEntry } from "../usage/usageReconcile";
+import type { UsageReportEntry } from "../daemon/client";
 
 type Operation = { status: "running" | "succeeded" | "failed"; id: string; message?: string };
 interface Observer {
@@ -462,10 +462,20 @@ describe("createHarnessesStore", () => {
 
     let usageReports: UsageReportEntry[] = [];
     const sync = vi.fn(async () => {});
+    const evaluateAuth = ({
+      account,
+      usageReports: reports,
+    }: {
+      account: { id: string };
+      usageReports: readonly UsageReportEntry[];
+    }) =>
+      reports.some((r) => r.sourceId === account.id && r.report.status === "available")
+        ? ({ kind: "signed_in" } as const)
+        : ({ kind: "not_signed_in" } as const);
     const added = await store.addAccount(
       "claude",
       { name: "Extra", configDir: "~/.claude-extra" },
-      { sync, getUsageReports: () => usageReports },
+      { sync, getUsageReports: () => usageReports, evaluateAuth },
     );
     expect(added.ok).toBe(true);
     expect(store.accountStates().get("claude-extra")).toEqual({ kind: "setting_up" });
@@ -481,12 +491,14 @@ describe("createHarnessesStore", () => {
     const stale = store.verifyAccountSignIn("claude", "claude-work", {
       sync: async () => {},
       getUsageReports: () => [],
+      evaluateAuth,
     });
     const newer = store.verifyAccountSignIn("claude", "claude-work", {
       sync: async () => {
         usageReports = [usageOk("claude-work")];
       },
       getUsageReports: () => usageReports,
+      evaluateAuth,
     });
     refreshResolvers[1]();
     await newer;

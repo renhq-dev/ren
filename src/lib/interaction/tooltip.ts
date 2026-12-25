@@ -6,7 +6,7 @@ import {
   type PointerPoint,
   type PreviewIntent,
 } from "./linkPreview";
-import { clamp } from "./placement";
+import { clamp } from "../math";
 
 type TooltipSide = "top" | "bottom";
 type TooltipTone = "warn" | "danger";

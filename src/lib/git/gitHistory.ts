@@ -10,16 +10,14 @@ import {
 } from "solid-js";
 import { createByteLru } from "../byteLru";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
+import type { GitHistoryClient } from "../daemon/client";
 import type { DaemonConnState } from "../daemon/daemon";
 import type { LocationDiffFile } from "./locationDiff";
 import { orderDiffFiles, type DiffOrderMode, type OrderDiffOptions } from "./diffOrder";
 import { orderFilesForLayout, type DiffLayoutMode } from "./fileTree";
 import { errorText } from "../errorText";
 
-export type GitHistoryClient = Pick<
-  DaemonClient,
-  "getCheckoutStatus" | "listCheckoutCommits" | "getCommitFileDiff"
->;
+export type { GitHistoryClient };
 
 type CheckoutStatus = Awaited<ReturnType<GitHistoryClient["getCheckoutStatus"]>>;
 
@@ -36,10 +34,6 @@ export type GitHistoryStore = ReturnType<typeof createGitHistoryStore>;
 
 const MAX_CACHED_STATUSES = 32;
 const MAX_CACHED_FILES = 32;
-
-export function shortRefName(ref: string): string {
-  return ref.replace(/^refs\/(?:heads|remotes|tags)\//, "");
-}
 
 export function baseName(ref: string): string {
   return ref.replace(/^refs\/remotes\/[^/]+\//, "").replace(/^refs\/(?:heads|tags)\//, "");

@@ -4,19 +4,18 @@ import type { createDaemonStore } from "../daemon/daemon";
 import { isRemoteHostKey, parseHostKey } from "../daemon/hostRef";
 import { parentReturnTarget } from "./returnTarget";
 import { createThreadRouter, parseThreadIdFromSearch, readThreadRoute } from "./router";
-import { findAdjacentThreadId, findNextAttentionThreadId } from "../interaction/shortcuts";
+import { findAdjacentThreadId, findNextAttentionThreadId } from "../sidebar/sidebarNavigation";
+import { readParentThreadId, statusRank, threadDisplayName } from "../daemon/threads";
 import {
   applyFocusLock,
   buildSidebarSections,
   getSidebarAncestorIds,
   indexSidebarNodes,
-  readParentThreadId,
   type LockedFocusTier,
   type SidebarNode,
 } from "../sidebar/sidebar";
 import type { createSidebarStore } from "../sidebar/sidebarStore";
 import type { ForkBoundary } from "./threadActions";
-import { statusRank, threadDisplayName } from "./threads";
 
 type DaemonStore = ReturnType<typeof createDaemonStore>;
 type SidebarStore = ReturnType<typeof createSidebarStore>;

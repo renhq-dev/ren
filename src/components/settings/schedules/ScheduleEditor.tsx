@@ -12,7 +12,7 @@ import { isKeyboardActivation } from "../../../lib/interaction/keyGuards";
 import {
   permissionsFieldOptions,
   reasoningFieldOptions,
-} from "../../../lib/harnesses/harnessFields";
+} from "../../../lib/settings/harnessFields";
 import {
   resolveModelBrand,
   resolveModelIconLabel,

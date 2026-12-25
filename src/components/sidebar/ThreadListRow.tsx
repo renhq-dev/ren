@@ -12,7 +12,7 @@ import {
   threadDisplayName,
   THREAD_STATUS_INK,
   THREAD_STATUS_LABELS,
-} from "../../lib/threads/threads";
+} from "../../lib/daemon/threads";
 import { BaseButton } from "../ui/BaseButton";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";

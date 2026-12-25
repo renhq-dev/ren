@@ -1,7 +1,6 @@
 import { createSignal, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SortPicker } from "../sidebar/SortPicker";
 import { PermissionsPicker } from "./PermissionsPicker";
 import { ReasoningPicker } from "./ReasoningPicker";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -65,7 +64,6 @@ const CASES: [string, () => JSX.Element, string][] = [
     ),
     "e",
   ],
-  ["Sort", () => <SortPicker value="attention" onSelect={() => {}} />, "r"],
 ];
 
 describe("picker lists", () => {

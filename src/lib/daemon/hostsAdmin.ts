@@ -1,8 +1,15 @@
 import type { HostSummary } from "@ren/client";
 import { errorText } from "../errorText";
-import type { Fact } from "../harnesses/harnessesAdmin";
 import { isNewerVersion } from "../platform/releaseCheck";
 import { hostDisplayLabel } from "./hostRef";
+
+export interface HostFact {
+  label: string;
+  value: string;
+  detail?: string;
+  mono?: boolean;
+  danger?: boolean;
+}
 
 export type HostStatusTone =
   | "online"
@@ -117,11 +124,11 @@ export function describeHostError(error: HostSummary["error"] | null | undefined
 export function buildHostFacts(
   host: HostSummary,
   nowMs: number,
-  daemon: readonly Fact[] = [],
-): Fact[] {
+  daemon: readonly HostFact[] = [],
+): HostFact[] {
   const status = describeHostStatus(host, nowMs);
   const retry = formatRetryCountdown(host.nextRetryAt, nowMs);
-  const facts: Fact[] = [
+  const facts: HostFact[] = [
     {
       label: "Status",
       value: status.tone === "retrying" ? `Offline, retrying in ${retry}` : status.label,

@@ -4,7 +4,7 @@ import type { HarnessCatalogEntry, ModelOption } from "../harnesses/models";
 import type { OptionValues } from "../harnesses/options";
 import type { Profile } from "../harnesses/profiles";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
-import type { NO_PROJECT_REASON, UNSET_PROJECT_REASON } from "./firstRun";
+import type { NO_PROJECT_REASON, UNSET_PROJECT_REASON } from "../composer/firstRun";
 import type { DraftTargetIssue, NewThreadDraft } from "./newThreadResolution";
 
 export interface NewThreadComposerBridgeDeps {

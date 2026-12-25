@@ -5,10 +5,12 @@ import {
   addLocalProject,
   cloneGithubRepo,
   createDirectoryProject,
+  parseDirectoryPath,
+} from "../daemon/projectOnboarding";
+import {
   describeDirectory,
   parseCloneRequest,
   parseNewDirectory,
-  parseDirectoryPath,
   parseGithubRepo,
   suggestCloneDirectory,
   typedDirectoryPath,

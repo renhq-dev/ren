@@ -1,7 +1,25 @@
 import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
-import { pullRequestLabel, readDaemonTool } from "../timeline/daemonTools";
-import type { TimelineItem } from "../timeline/timeline";
 import { readRecord } from "../records";
+
+const PR_NUMBER_RE = /(?:\/pull\/|#)(\d+)\/?$|^(\d+)$/;
+
+function formatPrLabel(value: string): string {
+  const ref = value.trim();
+  const match = PR_NUMBER_RE.exec(ref);
+  return match ? `#${match.at(1) ?? match.at(2) ?? ""}` : ref;
+}
+
+interface PrWatchToolItem {
+  type: string;
+  name?: string | null;
+  mcp?: { server?: string; tool?: string } | null;
+  detail?: { input?: unknown; output?: unknown } | null;
+}
+
+function isWatchPullRequestTool(item: PrWatchToolItem): boolean {
+  if (item.mcp) return item.mcp.server === "ren" && item.mcp.tool === "watch_pull_request";
+  return item.name === "mcp__ren__watch_pull_request" || item.name === "ren_watch_pull_request";
+}
 
 export function joinList(items: readonly string[]): string {
   if (items.length <= 1) return items[0] ?? "";
@@ -113,10 +131,8 @@ function text(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-export function readPrWatchCall(
-  item: Pick<TimelineItem, "type" | "name" | "mcp" | "detail">,
-): PrWatchCall | null {
-  if (item.type !== "tool_call" || readDaemonTool(item) !== "watch_pull_request") return null;
+export function readPrWatchCall(item: PrWatchToolItem): PrWatchCall | null {
+  if (item.type !== "tool_call" || !isWatchPullRequestTool(item)) return null;
   const input = readRecord(item.detail?.input) ?? {};
   const output = readRecord(item.detail?.output);
   const result =
@@ -138,7 +154,7 @@ export function prRefLabels(prs: readonly string[]): string {
   return prs
     .map((pr) => {
       const match = /github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/i.exec(pr);
-      return match ? `${match[1]}#${match[2]}` : pr.trim() || pullRequestLabel(pr);
+      return match ? `${match[1]}#${match[2]}` : pr.trim() || formatPrLabel(pr);
     })
     .join("\n");
 }

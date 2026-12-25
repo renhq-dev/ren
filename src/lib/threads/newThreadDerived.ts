@@ -2,7 +2,7 @@ import { createMemo } from "solid-js";
 import type { FileDraft } from "../composer/fileAttachments";
 import type { createDaemonStore } from "../daemon/daemon";
 import { hostIdFromKey, isRemoteHostKey } from "../daemon/hostRef";
-import { createHostScope, type HostScopeDaemon } from "../daemon/hostScope";
+import { createHostScope, type HostScopeDaemon } from "../harnesses/hostScope";
 import {
   pickDefaultModel,
   resolveModelReasoningOption,
@@ -13,12 +13,12 @@ import {
   buildNewThreadCatalog,
   isLocationValid,
   resolveDefaultLocation,
+  resolvePendingLocation,
 } from "../locations/locationCatalog";
 import { withDefaultBase } from "../locations/worktreeOptions";
 import type { createSidebarStore } from "../sidebar/sidebarStore";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
-import { NO_PROJECT_REASON, needsProjectCue, UNSET_PROJECT_REASON } from "./firstRun";
-import { resolvePendingLocation } from "./pendingThreads";
+import { NO_PROJECT_REASON, needsProjectCue, UNSET_PROJECT_REASON } from "../composer/firstRun";
 import {
   draftTargetIssue,
   locationHostId,

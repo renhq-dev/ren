@@ -1,4 +1,4 @@
-import { clamp } from "../interaction/placement";
+import { clamp } from "../math";
 import { prefersReducedMotion } from "../platform/media";
 import { haptic } from "../platform/platform";
 import { onVisibilityChange } from "../platform/wake";

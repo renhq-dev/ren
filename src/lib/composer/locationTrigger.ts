@@ -4,7 +4,7 @@ import { isFocusableTarget } from "../interaction/focusHandoff";
 import { describeProjectPill, describeWorktreePill } from "../locations/location";
 import type { NewThreadCatalog } from "../locations/locationCatalog";
 import type { NewWorktreeOptions } from "../locations/worktreeOptions";
-import { needsProjectCue } from "../threads/firstRun";
+import { needsProjectCue } from "./firstRun";
 
 export interface DraftHostPicker {
   value: string;

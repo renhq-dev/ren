@@ -2,19 +2,21 @@ import { describe, expect, it } from "vitest";
 import type { HarnessCatalogEntry } from "./models";
 import {
   deleteProfile,
-  formatProfileBundleSummary,
-  formatProfileDetail,
-  formatProfileTarget,
   generateProfileId,
-  matchProfile,
   mergeEditedProfile,
   moveProfileById,
   moveProfileToIndex,
   normalizeProfiles,
-  resolveProfileApplication,
   serializeProfile,
   upsertProfile,
   type Profile,
+} from "../daemon/profileRecords";
+import {
+  formatProfileBundleSummary,
+  formatProfileDetail,
+  formatProfileTarget,
+  matchProfile,
+  resolveProfileApplication,
 } from "./profiles";
 
 const CATALOG: HarnessCatalogEntry[] = [

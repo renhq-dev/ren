@@ -15,7 +15,6 @@ import { Portal } from "solid-js/web";
 import {
   bindDialog,
   createDragDismissal,
-  createEnterPhase,
   createExitVariant,
   forwardKeyDown,
   resolveDialogExitMs,
@@ -39,7 +38,7 @@ import {
   setGliding,
   WAAPI_SAFETY_EXIT_MS,
 } from "../../lib/interaction/overlayExit";
-import { createPresenceController } from "../../lib/motion/presence";
+import { createEnterPhase, createPresenceController } from "../../lib/motion/presence";
 import {
   createSpringSlot,
   playOverlaySpring,

@@ -16,7 +16,7 @@ import {
   type NewWorktreeOptions,
 } from "./worktreeOptions";
 import type { ProjectsHost } from "../daemon/daemon";
-import { shortRefName } from "../git/gitHistory";
+import { shortRefName } from "./location";
 import { fileBaseName } from "../links";
 import {
   describeDirectory,

@@ -3,12 +3,8 @@ import type {
   HarnessKeyMode as AntigravityKeyMode,
   HarnessKeyView,
 } from "@ren/protocol/ren/credentials";
-import {
-  API_KEY_OFF_LABEL,
-  API_KEY_ON_LABEL,
-  API_KEY_SWITCH_TYPE,
-} from "../../lib/usage/apiKeyFallback";
-import type { TimelineItem } from "../../lib/timeline/timeline";
+import { API_KEY_OFF_LABEL, API_KEY_ON_LABEL } from "../../lib/usage/apiKeyFallback";
+import { API_KEY_SWITCH_TYPE, type TimelineItem } from "../../lib/timeline/timeline";
 import { ApiKeySection, type ApiKeyControls } from "../settings/ApiKeySection";
 import { OutOfQuotaCard } from "../timeline/OutOfQuotaCard";
 import list from "../ui/SettingsList.module.css";

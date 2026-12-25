@@ -2,21 +2,21 @@ import { createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { pathBasename } from "../locations/location";
 import {
-  applyThreadStatusFloors,
-  getThreadStatusKind,
-  MAX_THREAD_TITLE_LENGTH,
-  type ThreadStatusFloors,
-  type ThreadStatusKind,
-} from "../threads/threads";
-import { readParentThreadId } from "../sidebar/sidebar";
-import { findSentSkillTokens, type SkillEntry } from "./skills";
-import { createSuggestionList } from "./suggestionList";
-import {
   formatThreadLink,
   isUuidPrefix,
   resolveThreadRef,
   THREAD_HREF_SOURCE,
-} from "../threads/threadLinks";
+} from "../daemon/threadLinks";
+import {
+  applyThreadStatusFloors,
+  getThreadStatusKind,
+  MAX_THREAD_TITLE_LENGTH,
+  readParentThreadId,
+  type ThreadStatusFloors,
+  type ThreadStatusKind,
+} from "../daemon/threads";
+import { findSentSkillTokens, type SkillEntry } from "./skills";
+import { createSuggestionList } from "./suggestionList";
 
 export interface MentionCandidate {
   id: string;

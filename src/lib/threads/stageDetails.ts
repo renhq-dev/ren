@@ -9,9 +9,15 @@ import {
 } from "../git/locationGitStore";
 import { isPrWatchWork } from "../prWatch/prWatchDetails";
 import type { PrWatchStore } from "../prWatch/prWatchStore";
-import type { InstructionsStore } from "../settings/instructionsStore";
-import type { StageSwitch } from "./stageSwitch";
+import type { StageSwitch } from "../timeline/stageSwitch";
 import type { ThreadActivityStore, ThreadRelations } from "./threadActivity";
+
+interface StageInstructionsView {
+  status: () => "idle" | "loading" | "ready" | "error";
+  file: () => unknown;
+  applied: (threadId: string) => unknown;
+  loadApplied: (threadId: string) => Promise<void>;
+}
 
 interface StageDetailsOptions {
   stage: Pick<StageSwitch, "createHeld">;
@@ -23,7 +29,7 @@ interface StageDetailsOptions {
   >;
   activity: ThreadActivityStore;
   relations: ThreadRelations;
-  instructions: Pick<InstructionsStore, "status" | "file" | "applied" | "loadApplied">;
+  instructions: StageInstructionsView;
   prWatch: Accessor<Pick<PrWatchStore, "hostState"> | null>;
 }
 

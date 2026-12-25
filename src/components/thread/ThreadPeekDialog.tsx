@@ -31,8 +31,9 @@ import {
   type PeekEntry,
   type ThreadLookup,
   type ThreadPeek,
+  type ThreadPeekSummary,
 } from "../../lib/threads/threadPeek";
-import { threadDisplayName, type ThreadStatusKind } from "../../lib/threads/threads";
+import { threadDisplayName } from "../../lib/daemon/threads";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import { bindTrailSlide } from "../ui/DialogTrail";
@@ -51,12 +52,7 @@ const ThreadPeekView = lazy(loadPanel);
 const loadSubagentView = () => import("./SubagentView");
 const SubagentView = lazy(loadSubagentView);
 
-export interface ThreadPeekSummary {
-  statusKind: ThreadStatusKind;
-  context: string | null;
-  modelLabel: string | null;
-  accountTag?: string | null;
-}
+export type { ThreadPeekSummary };
 
 interface PeekHarnessBridge {
   resolve: (parentThreadId: string, subagentId: string) => HarnessSubagentInfo | null;

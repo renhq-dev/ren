@@ -2,7 +2,7 @@ import { createRoot, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bindOverlay } from "../../lib/interaction/overlay";
-import type { QuickSwitcherItem } from "../../lib/sidebar/quickSwitcher";
+import type { QuickSwitcherItem } from "../../lib/shell/quickSwitcher";
 import { QuickSwitcher } from "./QuickSwitcher";
 import { stubMatchMedia } from "../../test/domStubs";
 

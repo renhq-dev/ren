@@ -1,6 +1,6 @@
 import { dateFormat } from "../dateFormat";
 import type { RenProject } from "@ren/client";
-import type { DaemonClient } from "@ren/client/internal/daemon-client";
+import type { SchedulesClient } from "../daemon/client";
 import { fileBaseName, formatHomePath, normalizePosixPath } from "../links";
 import {
   pickDefaultModel,
@@ -11,17 +11,7 @@ import { matchProfile, resolveProfileApplication, type Profile } from "../harnes
 import { formatDuration } from "../timeline/turns";
 import { optionsKey } from "./profileEditor";
 
-export type SchedulesClient = Pick<
-  DaemonClient,
-  | "scheduleList"
-  | "scheduleInspect"
-  | "schedulePause"
-  | "scheduleResume"
-  | "scheduleDelete"
-  | "scheduleRunOnce"
-  | "scheduleCreate"
-  | "scheduleUpdate"
->;
+export type { SchedulesClient };
 
 export type ScheduleCreateInput = Parameters<SchedulesClient["scheduleCreate"]>[0];
 export type ScheduleUpdateInput = Parameters<SchedulesClient["scheduleUpdate"]>[0];

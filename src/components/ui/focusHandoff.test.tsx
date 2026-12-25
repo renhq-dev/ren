@@ -1,15 +1,15 @@
 import { createSignal, Show } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it } from "vitest";
-import { NoticeDismiss } from "../../components/ui/Callout";
-import { FloatingNotice } from "../../components/ui/States";
+import { NoticeDismiss } from "./Callout";
+import { FloatingNotice } from "./States";
 import {
   dismissFloatingNotice,
   findComposerInput,
   findNextNoticeAction,
   focusablesInScope,
   focusFirstAvailable,
-} from "./focusHandoff";
+} from "../../lib/interaction/focusHandoff";
 
 let dispose: (() => void) | null = null;
 

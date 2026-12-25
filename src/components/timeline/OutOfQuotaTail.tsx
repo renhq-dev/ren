@@ -14,7 +14,7 @@ import {
 } from "../../lib/usage/apiKeyStore";
 import { isRemoteHostKey } from "../../lib/daemon/hostRef";
 import { createInterval } from "../../lib/platform/clock";
-import { isTurnActive } from "../../lib/threads/threadActions";
+import { isTurnActive } from "../../lib/daemon/threads";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import type { UsageAccountRef } from "../../lib/usage/usageIdentity";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";

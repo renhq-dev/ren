@@ -8,7 +8,6 @@ import {
   untrack,
 } from "solid-js";
 import { Portal } from "solid-js/web";
-import { createEnterPhase } from "../../lib/interaction/dialog";
 import { isImeComposing } from "../../lib/interaction/ime";
 import {
   isLinkPreviewTrigger,
@@ -19,7 +18,7 @@ import {
   type ClipBox,
   type PointerPoint,
 } from "../../lib/interaction/linkPreview";
-import { createPresence } from "../../lib/motion/presence";
+import { createEnterPhase, createPresence } from "../../lib/motion/presence";
 import {
   createSpringSlot,
   REST_PX,

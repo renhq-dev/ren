@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describeDaemonTool } from "./daemonTools";
-import { buildThreadNameMap, sameThreadNames } from "../threads/threads";
+import { buildThreadNameMap, sameThreadNames } from "../daemon/threads";
 import type { TimelineItem } from "./timeline";
 import {
   describeStep,

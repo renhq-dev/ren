@@ -10,7 +10,6 @@ import {
   untrack,
 } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
-import { createEnterPhase } from "../../lib/interaction/dialog";
 import {
   findComposerInput,
   focusablesInScope,
@@ -25,7 +24,7 @@ import {
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
-import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
+import { createEnterPhase, createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import {
   buildAnswerResponse,
   canSubmitAnswers,

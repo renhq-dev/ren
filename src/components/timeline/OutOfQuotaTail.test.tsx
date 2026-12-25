@@ -9,14 +9,13 @@ import {
 import type { HarnessKeyMode as AntigravityKeyMode } from "@ren/protocol/ren/credentials";
 import {
   API_KEY_SPANS_LABEL,
-  API_KEY_SWITCH_TYPE,
   apiKeySwitchItems,
   insertApiKeyDividers,
   parseApiKeySpans,
   serializeApiKeySpans,
 } from "../../lib/usage/apiKeyFallback";
 import { createAntigravityKeyStore, createClaudeKeyStore } from "../../lib/usage/apiKeyStore";
-import type { TimelineItem } from "../../lib/timeline/timeline";
+import { API_KEY_SWITCH_TYPE, type TimelineItem } from "../../lib/timeline/timeline";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import { fakeKeyHost } from "../../test/fakeKeyHost";
 import { createOutOfQuotaTail } from "./OutOfQuotaTail";

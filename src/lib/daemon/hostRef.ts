@@ -153,7 +153,10 @@ export function scopeRemoteLocation(
 }
 
 export function contentHostId(
-  el: Pick<Element, "closest"> | null | undefined,
+  el:
+    | { closest(selector: string): { getAttribute(name: string): string | null } | null }
+    | null
+    | undefined,
 ): HostId | null | undefined {
   const scope = el?.closest("[data-host-id]");
   if (!scope) return undefined;

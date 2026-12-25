@@ -393,3 +393,9 @@ export const topPopover = registry.topPopover;
 export const dismissTransientPopovers = registry.dismissTransientPopovers;
 export const onModalClosed = registry.onModalClosed;
 export const topModalPanel = registry.topModalPanel;
+
+export function isScrollKeyBlocked(e: KeyboardEvent, scrollEl: HTMLElement): boolean {
+  if (isImeKeyEvent(e)) return true;
+  const modal = topModalPanel();
+  return Boolean(modal && typeof modal.contains === "function" && !modal.contains(scrollEl));
+}

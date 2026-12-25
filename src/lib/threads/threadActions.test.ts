@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AgentTimelineItem } from "@ren/protocol/agent-types";
 import type { RenWorkspace } from "@ren/client";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
-import { buildSidebarSections } from "../sidebar/sidebar";
+import { buildSidebarSections, landDetachedThread } from "../sidebar/sidebar";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import {
   availableRewindModes,
@@ -13,7 +13,6 @@ import {
   createThreadRefresh,
   forkBlockedReason,
   formatThreadActionError,
-  landDetachedThread,
   prepareForkAttachment,
   replaceForkAttachment,
   resolveForkBoundary,

@@ -1,6 +1,4 @@
-import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bindOverlay } from "../interaction/overlay";
 import { stubFrames } from "../../test/domStubs";
 import {
   bindBottomAnchor,
@@ -100,10 +98,12 @@ function makeHarness(
     removeEventListener: scrollTarget.removeEventListener,
     emit: scrollTarget.emit,
   };
+  let keyBlocked: ((e: KeyboardEvent, el: HTMLElement) => boolean) | null = null;
   const anchor = bindBottomAnchor({
     scrollEl: scrollEl as unknown as HTMLElement,
     contentEl: {} as HTMLElement,
     isEnabled: () => true,
+    isKeyBlocked: (e, el) => Boolean(keyBlocked?.(e, el)),
     onChange: (stuck, distance, pill) => changes.push({ stuck, distance, pill }),
   });
   const flushFrame = (dtMs = 16) => {
@@ -129,6 +129,9 @@ function makeHarness(
     },
     setReducedMotion: (v: boolean) => {
       reducedMotion = v;
+    },
+    setKeyBlocked: (fn: ((e: KeyboardEvent, el: HTMLElement) => boolean) | null) => {
+      keyBlocked = fn;
     },
     triggerResize: () => resizeCb?.(),
     flushFrame,
@@ -478,31 +481,27 @@ describe("scrollAnchor", () => {
     });
     expect([h.anchor.mode(), h.pendingRafs()]).toEqual(["follow", 1]);
 
-    const otherModal = { contains: () => false } as unknown as HTMLElement;
-    const disposeOtherModal = createRoot((d) => {
-      bindOverlay({ modal: true, panel: () => otherModal, onClose: () => {} });
-      return d;
+    h.setKeyBlocked((e) => e.isComposing);
+    h.scrollEl.emit("keydown", {
+      key: "PageUp",
+      shiftKey: false,
+      isComposing: true,
+      target: { tagName: "DIV" },
     });
-    try {
-      h.scrollEl.emit("keydown", { key: "PageUp", shiftKey: false, target: { tagName: "DIV" } });
-      expect([h.anchor.mode(), h.pendingRafs()]).toEqual(["follow", 1]);
-    } finally {
-      disposeOtherModal();
-    }
+    expect([h.anchor.mode(), h.pendingRafs()]).toEqual(["follow", 1]);
+
+    const otherModal = { contains: () => false } as unknown as HTMLElement;
+    h.setKeyBlocked((_e, el) => !otherModal.contains(el));
+    h.scrollEl.emit("keydown", { key: "PageUp", shiftKey: false, target: { tagName: "DIV" } });
+    expect([h.anchor.mode(), h.pendingRafs()]).toEqual(["follow", 1]);
 
     const ownModal = {
       contains: (node: unknown) => node === h.scrollEl,
     } as unknown as HTMLElement;
-    const disposeOwnModal = createRoot((d) => {
-      bindOverlay({ modal: true, panel: () => ownModal, onClose: () => {} });
-      return d;
-    });
-    try {
-      h.scrollEl.emit("keydown", { key: "PageUp", shiftKey: false, target: { tagName: "DIV" } });
-      expect([h.anchor.mode(), h.pendingRafs()]).toEqual(["reading", 0]);
-    } finally {
-      disposeOwnModal();
-    }
+    h.setKeyBlocked((_e, el) => !ownModal.contains(el));
+    h.scrollEl.emit("keydown", { key: "PageUp", shiftKey: false, target: { tagName: "DIV" } });
+    expect([h.anchor.mode(), h.pendingRafs()]).toEqual(["reading", 0]);
+    h.setKeyBlocked(null);
     h.anchor.dispose();
   });
 

@@ -50,7 +50,7 @@ import { ReasoningPicker } from "../composer/ReasoningPicker";
 import { WAKE_PILL_RESERVE, WakePill } from "../composer/WakePill";
 import { describeWakePill, type WakeTarget } from "../../lib/threads/subscriptions";
 import { moveAndUnpinThread, type SidebarNode } from "../../lib/sidebar/sidebar";
-import type { ThreadStatusKind } from "../../lib/threads/threads";
+import type { ThreadStatusKind } from "../../lib/daemon/threads";
 import composer from "../composer/Composer.module.css";
 import slash from "../composer/SlashToken.module.css";
 import { NameDialogHost } from "../ui/NameDialog";
@@ -65,7 +65,7 @@ import { Button } from "../ui/Button";
 import { InlineEmpty } from "../ui/States";
 import { Tabs } from "../ui/Tabs";
 import { TerminalGlyph } from "../ui/TerminalGlyph";
-import { DRAFT_DETAILS_EMPTY } from "../../lib/threads/newThreadSidebar";
+import { DRAFT_DETAILS_EMPTY } from "../../lib/locations/newThreadSidebar";
 import { fakeClaudeKeyView, fakeKeyView } from "./AntigravitySpecimens";
 import { HostsSpecimen } from "./HostsSpecimen";
 import {

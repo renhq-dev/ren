@@ -2,7 +2,11 @@ import { batch, createEffect, createMemo, createSignal, type Accessor } from "so
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { baseName, createCheckoutStatusStore, createGitHistoryStore } from "./gitHistory";
 import { type HostInfo, hostIdFromKey } from "../daemon/hostRef";
+import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { resolveThreadLocation, type ThreadLocationInfo } from "../locations/location";
+import type { NewThreadCatalog } from "../locations/locationCatalog";
+import { resolveDraftDetails, type DraftDetails } from "../locations/newThreadSidebar";
+import type { NewWorktreeOptions } from "../locations/worktreeOptions";
 import {
   createLocationDiffStore,
   defaultDiffMode,
@@ -15,8 +19,6 @@ import {
   type GitTab,
   type LocationDiffFile,
 } from "./locationDiff";
-import { resolveDraftDetails, type DraftDetails } from "../threads/newThreadSidebar";
-import type { createNewThreadStore } from "../threads/newThreadStore";
 import type { createDaemonStore } from "../daemon/daemon";
 import { AMBIENT_LOADING_DELAY_MS, createDelayedPending } from "../pending";
 
@@ -214,16 +216,22 @@ interface LocationGitStoreOptions {
     | "hostPool"
     | "epochForHost"
   >;
-  newThread: Pick<
-    ReturnType<typeof createNewThreadStore>,
-    | "newThreadOpen"
-    | "newThreadHostId"
-    | "selectedPending"
-    | "location"
-    | "catalog"
-    | "worktreeOptions"
-    | "composerDraft"
-  > & {
+  newThread: {
+    newThreadOpen: () => boolean;
+    newThreadHostId: () => string | null;
+    selectedPending: () => {
+      threadId: string;
+      phase: "worktree" | "starting" | "failed";
+      input: {
+        harnessId: string;
+        modelId: string;
+        details?: DraftDetails | null;
+      };
+    } | null;
+    location: () => NewThreadLocation | null;
+    catalog: () => NewThreadCatalog;
+    worktreeOptions: () => NewWorktreeOptions | null;
+    composerDraft: () => { provider: string | null; modelId: string | null } | null;
     passiveFallback?: () => boolean;
   };
   readyThread: () => RenAgent | null;

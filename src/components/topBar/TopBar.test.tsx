@@ -2,7 +2,7 @@ import { createSignal, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DraftDetails } from "../../lib/threads/newThreadSidebar";
+import type { DraftDetails } from "../../lib/locations/newThreadSidebar";
 import type { ReturnTarget } from "../../lib/threads/returnTarget";
 import { resolveTopBar } from "../../lib/shell/layout";
 import { TopBar } from "./TopBar";

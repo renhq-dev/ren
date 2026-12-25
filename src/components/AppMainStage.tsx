@@ -12,11 +12,11 @@ import {
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { resolveWaitingActivity } from "../lib/threads/activeWork";
-import { threadDisplayName } from "../lib/threads/threads";
+import { threadDisplayName } from "../lib/daemon/threads";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
-import type { HostScope } from "../lib/daemon/hostScope";
+import type { HostScope } from "../lib/harnesses/hostScope";
 import { hostHomeDir } from "../lib/daemon/client";
-import type { createDaemonStore } from "../lib/daemon/daemon";
+import type { AppDaemonStore } from "../lib/shell/appDaemon";
 import type { resolveTopBar } from "../lib/shell/layout";
 import type { ShellLayout } from "../lib/shell/shellLayout";
 import { parentReturnTarget, type ReturnTarget } from "../lib/threads/returnTarget";
@@ -33,7 +33,7 @@ import type { SidebarNode } from "../lib/sidebar/sidebar";
 import { dismissActionFailure } from "../lib/actionFailure";
 import type { SidebarStore } from "../lib/sidebar/sidebarStore";
 import type { StageDetails } from "../lib/threads/stageDetails";
-import type { StageSwitch } from "../lib/threads/stageSwitch";
+import type { StageSwitch } from "../lib/timeline/stageSwitch";
 import type { ThreadActivityStore } from "../lib/threads/threadActivity";
 import type { WorktreeSetupStore } from "../lib/locations/worktreeSetup";
 import type { ThreadNavigation } from "../lib/threads/threadNavigation";
@@ -46,7 +46,7 @@ import {
   resolveHarnessIdentity,
   resolveHarnessSignInRequest,
 } from "../lib/harnesses/harnessAccounts";
-import { createInlineNotice, type createAppNotices } from "../lib/interaction/appNotices";
+import { createInlineNotice, type createAppNotices } from "../lib/shell/appNotices";
 import {
   dismissFloatingNotice,
   findComposerInput,
@@ -70,7 +70,7 @@ import { NoticeDismiss } from "./ui/Callout";
 import { FloatingNotice, NoticeAction } from "./ui/States";
 import styles from "../App.module.css";
 
-type DaemonStore = ReturnType<typeof createDaemonStore>;
+type DaemonStore = AppDaemonStore;
 type NewThreadStore = ReturnType<typeof createNewThreadStore>;
 type HarnessCatalogSync = ReturnType<typeof createHarnessCatalogSync>;
 type ThreadAttention = ReturnType<typeof createThreadAttention>;

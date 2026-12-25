@@ -52,7 +52,7 @@ import {
   type TransferBarView,
 } from "../../lib/composer/pendingHarnessSwitch";
 import { createThreadQueue, type ThreadQueueSource } from "../../lib/composer/threadQueue";
-import { isTurnActive } from "../../lib/threads/threadActions";
+import { isTurnActive } from "../../lib/daemon/threads";
 import { isModalOpen } from "../../lib/interaction/overlay";
 import { ErrorBanner } from "../ui/States";
 import { ComposerAttachments } from "./ComposerAttachments";

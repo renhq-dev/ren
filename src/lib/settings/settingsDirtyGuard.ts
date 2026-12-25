@@ -1,5 +1,5 @@
 import { createSignal, onCleanup } from "solid-js";
-import type { DialogFooterConfirm } from "../../components/ui/DialogFooter";
+import type { DialogFooterConfirm } from "../interaction/dialog";
 
 export type SettingsCloseGuard = (reason: "escape" | "close", departing?: boolean) => boolean;
 export type RegisterCloseGuard = (guard: SettingsCloseGuard | null) => void;

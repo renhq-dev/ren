@@ -11,7 +11,6 @@ import {
 import CircleExclamationPoint from "lucide-solid/icons/circle-exclamation-point";
 import TriangleExclamationPoint from "lucide-solid/icons/triangle-exclamation-point";
 import X from "lucide-solid/icons/x";
-import { createEnterPhase } from "../../lib/interaction/dialog";
 import {
   findComposerInput,
   focusablesInScope,
@@ -21,7 +20,7 @@ import {
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { Keyed } from "../../lib/keyed";
-import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
+import { createEnterPhase, createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { createDelayedPending } from "../../lib/pending";
 import { cleanSetupLog, type WorktreeSetupStore } from "../../lib/locations/worktreeSetup";

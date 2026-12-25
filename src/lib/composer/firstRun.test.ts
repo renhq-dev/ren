@@ -2,7 +2,7 @@ import type { RenProject } from "@ren/client";
 import { describe, expect, it } from "vitest";
 import { harnessesMissing, needsProjectCue } from "./firstRun";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
-import { composerPlaceholder } from "../composer/prompts";
+import { composerPlaceholder } from "./prompts";
 
 const project = {
   projectId: "prj_1",

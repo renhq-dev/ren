@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+import { API_KEY_SWITCH_TYPE } from "../timeline/timeline";
 import {
   API_KEY_OFF_LABEL,
   API_KEY_ON_LABEL,
   API_KEY_SPANS_LABEL,
-  API_KEY_SWITCH_TYPE,
   apiKeySwitchItems,
   boundaryAt,
   closeApiKeySpan,

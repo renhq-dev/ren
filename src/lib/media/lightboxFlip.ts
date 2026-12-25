@@ -1,5 +1,5 @@
 import { DRAG_HYSTERESIS_PX, rubberband } from "../motion/gestures";
-import { clampUnit } from "../interaction/placement";
+import { clampUnit } from "../math";
 import {
   createSpringSlot,
   projectMomentum,

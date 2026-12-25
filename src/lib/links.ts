@@ -1,4 +1,3 @@
-import type { LocalFileRef } from "./media/filePreview";
 import { callEdgeRoute } from "./platform/edgeClient";
 import { localVideoUrl } from "./platform/edgeContract";
 import { isStandaloneDisplay } from "./platform/media";
@@ -60,6 +59,20 @@ export function openExternalUrl(raw: string): boolean {
     window.open(target, "_blank", "noopener,noreferrer");
   }
   return true;
+}
+
+export const THREAD_LINK_CLASS = "ren-thread-link";
+
+export interface ThreadLinkGlyph {
+  kind: "needs_input" | "failed" | "working" | "waiting" | "finished" | "idle";
+  model: string | null;
+  harness: string;
+}
+
+export interface ThreadLinkInfo {
+  title: string;
+  detail: string;
+  glyph: ThreadLinkGlyph | null;
 }
 
 export interface FileLink {
@@ -191,7 +204,10 @@ export function isMacDesktop(
 
 const acceptOpenLocal = () => ({ ok: true as const });
 
-export async function openLocalPath(file: LocalFileRef, reveal: boolean): Promise<void> {
+export async function openLocalPath(
+  file: { readonly path: string; readonly origin: { readonly kind: "local" } },
+  reveal: boolean,
+): Promise<void> {
   const res = await callEdgeRoute("openLocal", {
     body: { path: file.path, reveal },
     parse: acceptOpenLocal,

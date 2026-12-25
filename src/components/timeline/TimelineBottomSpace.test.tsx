@@ -9,7 +9,7 @@ import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
 import { RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import { REPLY_HANDOFF_MS } from "../../lib/timeline/statusRow";
-import { getThreadStatusKind } from "../../lib/threads/threads";
+import { getThreadStatusKind } from "../../lib/daemon/threads";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import { Timeline, type TimelineHandle } from "./Timeline";
 import { stubMatchMedia } from "../../test/domStubs";

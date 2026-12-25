@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { PRIMARY_HOST_VALUE } from "../daemon/hostOptions";
-import { createHostScope } from "../daemon/hostScope";
+import { createHostScope } from "../harnesses/hostScope";
 import { createHarnessCatalogSync, createSettingsController } from "./settingsController";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { setProjectDefault, type SidebarState } from "../sidebar/sidebar";

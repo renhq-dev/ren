@@ -1,11 +1,11 @@
 import { createEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { observeWorktreeSetup } from "../daemon/client";
 import {
   cleanSetupLog,
   createWorktreeSetupStore,
   describeWorktreeSetup,
   FINISHED_LINGER_MS,
-  observeWorktreeSetup,
   type WorktreeSetupSnapshot,
 } from "./worktreeSetup";
 

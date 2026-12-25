@@ -1,6 +1,7 @@
 import { fileBaseName } from "../links";
 import { fileOriginFromDom, type FilePreviewTarget } from "./filePreview";
-import { isLocalVideoUrl, stripImageRetryParam } from "./imageLoad";
+import { stripImageRetryParam } from "../platform/edgeContract";
+import { isLocalVideoUrl } from "./imageLoad";
 
 export type ImageFileTarget = Pick<FilePreviewTarget, "path" | "origin">;
 

@@ -4,10 +4,9 @@ import {
   parseRepoRemote,
   resolveThreadLocation,
   type ThreadLocationInfo,
-} from "../locations/location";
-import { isLocationValid, type NewThreadCatalog } from "../locations/locationCatalog";
-import { resolvePendingLocation } from "./pendingThreads";
-import type { NewWorktreeOptions } from "../locations/worktreeOptions";
+} from "./location";
+import { isLocationValid, resolvePendingLocation, type NewThreadCatalog } from "./locationCatalog";
+import type { NewWorktreeOptions } from "./worktreeOptions";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 
 export const DRAFT_DETAILS_EMPTY = "Choose a location to see its details";

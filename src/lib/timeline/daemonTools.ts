@@ -164,7 +164,7 @@ function terminalOpenTarget(input: Detail | null): DaemonToolTarget {
 
 const PR_NUMBER = /(?:\/pull\/|#)(\d+)\/?$|^(\d+)$/;
 
-export function pullRequestLabel(value: string): string {
+function pullRequestLabel(value: string): string {
   const ref = value.trim();
   const match = PR_NUMBER.exec(ref);
   return match ? `#${match.at(1) ?? match.at(2) ?? ""}` : ref;
@@ -437,7 +437,7 @@ const REN_TOOLS: Record<string, DaemonToolSpec> = {
   },
 };
 
-export function readDaemonTool(item: Pick<TimelineItem, "name" | "mcp">): string | null {
+function readDaemonTool(item: Pick<TimelineItem, "name" | "mcp">): string | null {
   const mcp = readMcpTool(item);
   if (mcp) return mcp.server === "ren" ? mcp.tool : null;
   const tool = REN_NAME.exec(item.name ?? "")?.[1];

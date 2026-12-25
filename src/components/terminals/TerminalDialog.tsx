@@ -6,6 +6,7 @@ import { preloadSoon } from "../../lib/idle";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import { isTerminalFocusExitShortcut } from "../../lib/interaction/shortcuts";
 import { createSpringSlot, REST_UNIT, SPRING_UI, type SpringLayer } from "../../lib/motion/spring";
+import type { TerminalSignInSession } from "../../lib/terminals/terminalProtocol";
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader } from "../ui/DialogHeader";
@@ -17,11 +18,7 @@ import { preloadTerminalCanvas } from "./terminalPaneLoader";
 const loadPanel = () => import("./TerminalView");
 const TerminalView = lazy(loadPanel);
 
-export interface TerminalSignInSession {
-  parentHarnessId: string;
-  accountId: string;
-  label: string;
-}
+export type { TerminalSignInSession };
 
 export interface TerminalDialogProps {
   store: TerminalsStore;

@@ -4,6 +4,7 @@ import DOMPurify, {
   type DOMPurify as DOMPurifyInstance,
 } from "dompurify";
 import { createByteLru } from "../byteLru";
+import { formatThreadLinkLabel, parseThreadHref } from "../daemon/threadLinks";
 import {
   fileBaseName,
   formatLineRange,
@@ -11,12 +12,22 @@ import {
   isLocalPath,
   isVideoPath,
   parseFileHref,
+  THREAD_LINK_CLASS,
   type FileLink,
 } from "../links";
-import { isLocalImageUrl, resolveImageSrc } from "../media/imageLoad";
+import { isLocalImageUrl, localImageUrl } from "../platform/edgeContract";
 import { CODE_TAB } from "./segments";
 import { PENDING_LINK_HREF } from "./streamingMarkdown";
-import { formatThreadLinkLabel, parseThreadHref, THREAD_LINK_CLASS } from "../threads/threadLinks";
+
+export function resolveImageSrc(href: string, remote = false): string {
+  const file = parseFileHref(href);
+  if (file) return remote ? "" : localImageUrl(file.path);
+  if (isLocalPath(href)) {
+    return remote ? "" : localImageUrl(href);
+  }
+  if (remote && (isAbsoluteFsPath(href) || isLocalImageUrl(href))) return "";
+  return href;
+}
 
 let renderRemoteImages = false;
 

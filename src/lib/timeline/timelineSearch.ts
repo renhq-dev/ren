@@ -1,8 +1,7 @@
 import { batch, createMemo, createSignal, untrack, type Accessor } from "solid-js";
-import { createEnterPhase } from "../interaction/dialog";
 import { errorText } from "../errorText";
 import type { RenDaemonClient } from "../daemon/daemon";
-import { createPresence, PRESENCE_EXIT_MS } from "../motion/presence";
+import { createEnterPhase, createPresence, PRESENCE_EXIT_MS } from "../motion/presence";
 import type { TimelineItem } from "./timeline";
 
 export const SEARCH_DEBOUNCE_MS = 200;

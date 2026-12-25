@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
 import type { RenAgent, RenAgentQueueItem } from "@ren/client";
-import { createDraftOptions, type DraftOptionsTarget } from "../threads/newThreadOptions";
+import { createDraftOptions, type DraftOptionsTarget } from "./newThreadOptions";
 import { hostHarnessCatalog, primaryHarnessCatalog } from "../harnesses/harnesses";
 import { createLiveSettings, type LiveSettings } from "./liveSettings";
 import {

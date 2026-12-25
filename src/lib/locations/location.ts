@@ -64,6 +64,10 @@ interface ProjectList {
   dormant: ProjectChoice[];
 }
 
+export function shortRefName(ref: string): string {
+  return ref.replace(/^refs\/(?:heads|remotes|tags)\//, "");
+}
+
 export type LocationKind = "worktree" | "main" | "directory";
 
 export const LOCATION_KIND_LABELS: Record<LocationKind, string> = {

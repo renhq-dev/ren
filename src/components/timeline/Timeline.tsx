@@ -12,7 +12,7 @@ import {
 import type { RenAgent } from "@ren/client";
 import ArrowDown from "lucide-solid/icons/arrow-down";
 import WifiOff from "lucide-solid/icons/wifi-off";
-import { hasWaitingWork, type WaitingActivity } from "../../lib/threads/activeWork";
+import { hasWaitingWork, type WaitingActivity } from "../../lib/timeline/waitingActivity";
 import {
   API_KEY_SPANS_LABEL,
   apiKeySwitchItems,
@@ -21,7 +21,6 @@ import {
 } from "../../lib/usage/apiKeyFallback";
 import type { SentMessage } from "../../lib/composer/composerDrafts";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
-import { createEnterPhase } from "../../lib/interaction/dialog";
 import {
   dismissFloatingNotice,
   findComposerInput,
@@ -40,7 +39,7 @@ import {
   RECONNECT_NOTICE_DELAY_MS,
   SLOW_LOADING_DELAY_MS,
 } from "../../lib/pending";
-import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
+import { createEnterPhase, createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { findLatestReply, type LatestReply } from "../../lib/settings/promptPredictions";
 import { collectSentPrompts } from "../../lib/composer/promptRecall";
 import { promptStatusLabel } from "../../lib/composer/prompts";
@@ -52,8 +51,8 @@ import {
   type ForkBoundary,
   type RewindMode,
 } from "../../lib/threads/threadActions";
-import type { StageGate } from "../../lib/threads/stageSwitch";
-import { buildThreadNameMap, sameThreadNames } from "../../lib/threads/threads";
+import type { StageGate } from "../../lib/timeline/stageSwitch";
+import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
 import {
   collectConfirmedMessageIds,
   findMatchedOptimisticIds,

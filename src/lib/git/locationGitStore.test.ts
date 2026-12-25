@@ -19,9 +19,9 @@ import {
 import type { RenDaemonClient } from "../daemon/daemon";
 import { fakeDaemon, fakeHostPool, fakePeer } from "../../test/fakeDaemon";
 import { AMBIENT_LOADING_DELAY_MS } from "../pending";
-import type * as NewThreadSidebarModule from "../threads/newThreadSidebar";
+import type * as NewThreadSidebarModule from "../locations/newThreadSidebar";
 
-vi.mock("../threads/newThreadSidebar", async (importOriginal) => ({
+vi.mock("../locations/newThreadSidebar", async (importOriginal) => ({
   ...(await importOriginal<typeof NewThreadSidebarModule>()),
   resolveDraftDetails: (location: { path: string } | null) =>
     location
@@ -310,7 +310,7 @@ describe("locationGitStore & detailsView contract", () => {
         location: () => (newThreadOpen() ? ({ path: "/repo" } as never) : null),
         catalog: () => ({}) as never,
         worktreeOptions: () => null,
-        composerDraft: (() => (newThreadOpen() ? composerDraft() : null)) as never,
+        composerDraft: () => (newThreadOpen() ? composerDraft() : null),
       },
       readyThread: ready,
       readyThreadId: () => ready()?.id,

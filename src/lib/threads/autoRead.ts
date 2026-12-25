@@ -55,18 +55,6 @@ export function canAutoClearAttention(input: AutoReadInput): boolean {
   );
 }
 
-interface TimelineBottomState {
-  ready: boolean;
-  failed: boolean;
-  recovering: boolean;
-  searching: boolean;
-  atLatest: boolean;
-}
-
-export function timelineAtBottom(state: TimelineBottomState): boolean {
-  return state.ready && !state.failed && !state.recovering && !state.searching && state.atLatest;
-}
-
 type PresenceEventTarget = Pick<EventTarget, "addEventListener" | "removeEventListener">;
 
 export interface PresenceTrackerOptions {

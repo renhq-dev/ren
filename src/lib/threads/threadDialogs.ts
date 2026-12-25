@@ -1,12 +1,16 @@
 import { batch, createEffect, createMemo, createSignal } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import type { HarnessesEntryPage } from "../../components/settings/SettingsDialog";
-import type { TerminalSignInSession } from "../../components/terminals/TerminalDialog";
 import { isRemoteHostKey, hostIdFromKey } from "../daemon/hostRef";
 import type { ThreadLocationInfo } from "../locations/location";
 import type { createNewThreadStore } from "./newThreadStore";
 import type { createDaemonStore } from "../daemon/daemon";
+import type { TerminalSignInSession } from "../terminals/terminalProtocol";
 import { createTerminalsStore, draftTerminalScope } from "../terminals/terminalsStore";
+
+interface HarnessesEntryTarget {
+  harnessId: string;
+  verifyAccountId?: string;
+}
 
 export interface SignInAccountRequest {
   parentHarnessId: string;
@@ -28,7 +32,7 @@ interface ThreadDialogsOptions {
   readyThread: () => RenAgent | null;
   readyThreadId: () => string | undefined;
   threadLocation: () => ThreadLocationInfo | null;
-  onVerifySignIn?: (page: HarnessesEntryPage, hostId: string | null) => void;
+  onVerifySignIn?: (page: HarnessesEntryTarget, hostId: string | null) => void;
 }
 
 export type ThreadDialogs = ReturnType<typeof createThreadDialogs>;

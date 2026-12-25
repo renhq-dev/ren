@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { allCopy, collectCopy, type Copy } from "./copyCorpus";
-import { THREAD_STATUS_LABELS } from "../../lib/threads/threads";
+import { THREAD_STATUS_LABELS } from "../../lib/daemon/threads";
 
 const BANNED: readonly [term: RegExp, use: string][] = [
   [/\bagents?\b/i, "Thread, or Subagent"],
@@ -38,7 +38,7 @@ const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
     reason: "Matches the daemon's error text so ren can replace it, and is never shown",
   },
   {
-    file: "src/lib/sidebar/quickSwitcher.ts",
+    file: "src/lib/shell/quickSwitcher.ts",
     text: "Cron",
     reason: "Quick switcher keyword that finds Schedules, and is never shown",
   },

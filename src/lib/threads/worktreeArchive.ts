@@ -4,7 +4,7 @@ import {
   archiveWorktreeSafely,
   type ArchiveConfirm,
   type SafeArchiveClient,
-} from "../threads/archiveWarnings";
+} from "./archiveWarnings";
 
 export interface WorktreeArchiveClient extends SafeArchiveClient {
   agents: Pick<RenApi["agents"], "list">;

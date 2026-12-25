@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { HostStatusTone } from "../../lib/daemon/hostsAdmin";
-import type { ThreadStatusKind } from "../../lib/threads/threads";
+import type { ThreadStatusKind } from "../../lib/daemon/threads";
 import { HostGlyph } from "./HostGlyph";
 import { StateGlyph } from "./StateGlyph";
 import { SubagentStatusIcon } from "./SubagentStatusIcon";

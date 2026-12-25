@@ -8,17 +8,12 @@ import {
   type Accessor,
 } from "solid-js";
 import type { RenAgent, RenAgentBackgroundWorkItem, RenWorkspace } from "@ren/client";
-import {
-  resolveWaitingPeers,
-  selectRunningHarnessSubagents,
-  sortSubagents,
-  type WaitingPeer,
-} from "./activeWork";
+import { resolveWaitingPeers, selectRunningHarnessSubagents, type WaitingPeer } from "./activeWork";
 import { errorText } from "../errorText";
 import { crossHostLabel } from "../daemon/hostRef";
 import type { HarnessSubagentInfo, RenDaemonClient } from "../daemon/daemon";
 import { sortHarnessSubagents } from "./harnessSubagents";
-import type { SidebarNode } from "../sidebar/sidebar";
+import { sortSubagents, type SidebarNode } from "../sidebar/sidebar";
 import { resolveSubscriptionRows, type SubscriptionRows } from "./subscriptions";
 import { buildSubagentTree, type SubagentTreeModel } from "./subagentTree";
 

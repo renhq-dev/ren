@@ -10,7 +10,7 @@ import {
 } from "../../lib/media/mediaCache";
 import { clearRemoteImageCache } from "../../lib/media/remoteMedia";
 import { collectLightboxGallery, isZoomableImage } from "../../lib/media/lightboxGallery";
-import { createContentClicks } from "../../lib/interaction/contentClicks";
+import { createContentClicks } from "../../lib/shell/contentClicks";
 import { resolveContextTarget } from "../../lib/interaction/contextMenu";
 import { StandaloneImage, StandaloneVideo, UserImage } from "./TimelineMedia";
 import { Markdown } from "../ui/Markdown";

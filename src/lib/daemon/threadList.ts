@@ -1,8 +1,17 @@
 import { batch, createSignal } from "solid-js";
 import type { RenAgent, RenApi, RenWorkspace } from "@ren/client";
-import { mergeOptionValues } from "../harnesses/options";
-import { sortThreads, upsertThread } from "../threads/threads";
 import { asRawId, type RawId, type RawIdInput } from "./hostRef";
+import { sortThreads, upsertThread } from "./threads";
+
+function mergeOptionValues(
+  base: Record<string, unknown> | null | undefined,
+  patch: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | null {
+  const kept = Object.entries({ ...base, ...patch }).filter(
+    ([, value]) => value !== null && value !== undefined,
+  );
+  return kept.length > 0 ? Object.fromEntries(kept) : null;
+}
 
 type ThreadUpdate = { kind: "upsert"; agent: RenAgent } | { kind: "remove"; agentId: string };
 

@@ -1,4 +1,34 @@
-import type { RenAgent } from "@ren/client";
+import type { RenAgent, RenWorkspace } from "@ren/client";
+import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@ren/protocol/agent-labels";
+import { parseHostKey, toHostKey } from "./hostRef";
+
+export function isTurnActive(status: RenAgent["status"] | null | undefined): boolean {
+  return status === "running" || status === "initializing";
+}
+
+export function readParentThreadId(
+  thread: Omit<RenAgent, "labels"> & { labels?: RenAgent["labels"] },
+  location: RenWorkspace | null,
+  primaryHostId?: string | null,
+): string | null {
+  const ownHostId = parseHostKey(thread.id).hostId;
+  const labelParent = thread.labels?.[PARENT_AGENT_ID_LABEL];
+  if (typeof labelParent === "string" && labelParent.trim()) {
+    const rawParent = labelParent.trim();
+    const labelParentServer = thread.labels?.[PARENT_SERVER_ID_LABEL];
+    const parentServer =
+      typeof labelParentServer === "string" && labelParentServer.trim()
+        ? labelParentServer.trim()
+        : ownHostId;
+    return toHostKey(parentServer, rawParent, primaryHostId);
+  }
+  const metadataParentId = location?.metadata?.parentAgentId;
+  if (typeof metadataParentId === "string" && metadataParentId.trim()) {
+    const resolved = toHostKey(ownHostId, metadataParentId.trim(), primaryHostId);
+    if (resolved !== thread.id) return resolved;
+  }
+  return null;
+}
 
 export type ThreadStatusKind =
   | "needs_input"

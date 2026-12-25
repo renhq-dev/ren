@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stripImageRetryParam } from "../platform/edgeContract";
 import {
   createImageLoadController,
   IMAGE_RETRY_DELAYS_MS,
@@ -6,7 +7,6 @@ import {
   isImageFetchActive,
   isLocalImageUrl,
   isLocalVideoUrl,
-  stripImageRetryParam,
   withImageRetryParam,
   withLightboxImageParam,
   type ImageLoadState,

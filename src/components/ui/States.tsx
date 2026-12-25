@@ -17,7 +17,7 @@ import {
   useLoadingStart,
 } from "../../lib/pending";
 import { isDiagnosticText } from "../../lib/errorText";
-import { createEnterPhase } from "../../lib/interaction/dialog";
+import { createEnterPhase } from "../../lib/motion/presence";
 import {
   focusablesInScope,
   focusFirstAvailable,

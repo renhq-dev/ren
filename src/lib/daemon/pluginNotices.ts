@@ -1,9 +1,10 @@
 import type { RenApi } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { reportActionFailure } from "../actionFailure";
-import { firstLine } from "../timeline/daemonTools";
 import { subscribeScopedEvent } from "./client";
 import { subscribeWithRenewal } from "./subscriptionRenewal";
+
+const firstLine = (text: string) => text.trim().split("\n", 1)[0];
 
 export function observePluginNotices(
   daemon: Pick<DaemonClient, "subscribeConnectionStatus">,

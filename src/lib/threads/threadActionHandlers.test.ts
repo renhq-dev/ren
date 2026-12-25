@@ -4,10 +4,11 @@ import {
   addSidebarFolder,
   moveAndUnpinThread,
   setThreadPinned,
+  landDetachedThread,
   setThreadUnread,
 } from "../sidebar/sidebar";
 import { createThreadActionHandlers } from "./threadActionHandlers";
-import { createThreadActionState, landDetachedThread } from "./threadActions";
+import { createThreadActionState } from "./threadActions";
 
 function setup(
   pending: string[] = [],

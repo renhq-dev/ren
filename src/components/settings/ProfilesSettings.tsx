@@ -1,10 +1,7 @@
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
-import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { focusFirstAvailable, pickNeighbor } from "../../lib/interaction/focusHandoff";
-import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
-import type { DaemonConnState, HostProfiles, RenDaemonClient } from "../../lib/daemon/daemon";
 import { createDelayedPending } from "../../lib/pending";
 import { createProfileOptions } from "../../lib/settings/profileOptions";
 import {
@@ -21,16 +18,10 @@ import { ProfileEditor } from "./ProfileEditor";
 import { ProfileList } from "./ProfileList";
 import type { ProfilesEntryPage } from "./SettingsDialog";
 import { HeaderAddButton } from "./SettingsParts";
+import type { ProfilesSettingsData } from "../../lib/settings/settingsData";
 import parts from "./SettingsParts.module.css";
 
-export interface ProfilesSettingsData {
-  client: RenDaemonClient | null;
-  connState: DaemonConnState;
-  defaultCwd: string;
-  profiles: HostProfiles;
-  harnessCatalog: readonly HarnessCatalogEntry[];
-  alternateAccounts?: readonly RegisteredAlternateAccount[];
-}
+export type { ProfilesSettingsData };
 
 interface ProfilesSettingsProps extends ProfilesSettingsData {
   isMobile: boolean;

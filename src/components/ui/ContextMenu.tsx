@@ -38,7 +38,7 @@ import { isFocusableTarget } from "../../lib/interaction/focusHandoff";
 import { nearestFocusable } from "../../lib/interaction/overlay";
 import { isMacDesktop, openLocalPath } from "../../lib/links";
 import { fileOriginFromDom, type LocalFileRef } from "../../lib/media/filePreview";
-import { stripImageRetryParam } from "../../lib/media/imageLoad";
+import { stripImageRetryParam } from "../../lib/platform/edgeContract";
 import { followThreadLink, threadLinkId } from "../../lib/threads/threadLinks";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import { placeMenu } from "../../lib/interaction/placement";

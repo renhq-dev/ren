@@ -13,6 +13,7 @@ import {
 import { isKeyboardActivation } from "./keyGuards";
 import { bindOverlay, canTakeFocus, popoverOpener, type OverlayCloseReason } from "./overlay";
 import {
+  afterFirstPaint,
   MODAL_EXIT_MS,
   PRESENCE_EXIT_MS,
   PROMOTE_EXIT_MS,
@@ -20,6 +21,14 @@ import {
 } from "../motion/presence";
 import { isCoarsePointer, prefersReducedMotion } from "../platform/media";
 import { isEditableElement } from "../platform/viewport";
+
+export interface DialogFooterConfirm {
+  prompt: string;
+  keepLabel: string;
+  confirmLabel: string;
+  onKeep: () => void;
+  onConfirm: () => void;
+}
 
 export type DialogExitVariant = "dismiss" | "promote";
 
@@ -267,13 +276,6 @@ export function bindDialog(dialog: DialogBinding): (reason: OverlayCloseReason) 
   return close;
 }
 
-export function afterFirstPaint(run: () => void): () => void {
-  let frame = requestAnimationFrame(() => {
-    frame = requestAnimationFrame(run);
-  });
-  return () => cancelAnimationFrame(frame);
-}
-
 interface DeferredClose {
   pending: Accessor<boolean>;
   schedule: (close: () => void) => void;
@@ -330,29 +332,6 @@ export function createDeferredClose(): DeferredClose {
   };
 
   return { pending, schedule, handoff, cancel };
-}
-
-export function createEnterPhase(options: {
-  mounted: Accessor<boolean>;
-  visible: Accessor<boolean>;
-  immediate: () => boolean;
-}): Accessor<boolean> {
-  const [entered, setEntered] = createSignal(false);
-  const mounted = createMemo(() => options.mounted());
-  const visible = createMemo(() => options.visible());
-  createRenderEffect(() => {
-    if (!mounted()) {
-      setEntered(false);
-      return;
-    }
-    if (!visible() || untrack(entered)) return;
-    if (untrack(options.immediate)) {
-      setEntered(true);
-      return;
-    }
-    onCleanup(afterFirstPaint(() => setEntered(true)));
-  });
-  return () => visible() && entered();
 }
 
 interface DragDismissal {

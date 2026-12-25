@@ -2,7 +2,7 @@ import { batch, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type { RenThreadHandle } from "../daemon/client";
 import type { DaemonConnState } from "../daemon/daemon";
-import type { StageGate } from "../threads/stageSwitch";
+import type { StageGate } from "./stageSwitch";
 import {
   fetchTimelineMessagePage,
   filterTimelineOlderPrefix,

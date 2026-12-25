@@ -1,4 +1,7 @@
-import type { ImageDims } from "../media/mediaCache";
+export interface ImageDims {
+  w: number;
+  h: number;
+}
 
 export type ImageErrorLayout = "full" | "compact" | "bar" | "tile";
 

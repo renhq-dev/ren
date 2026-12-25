@@ -4,14 +4,13 @@ import {
 } from "../harnesses/accountRegistry";
 import { getAccountHarnessSpec } from "../harnesses/harnessAccounts";
 import { ANTIGRAVITY_HARNESS_ID, CLAUDE_HARNESS_ID } from "./apiKeyFallback";
+import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import {
   formatHarnessLabel,
   resolveHarnessBrand,
   resolveParentHarness,
   type HarnessBrand,
 } from "../harnesses/models";
-import { setUsageHidden, type SidebarState } from "../sidebar/sidebar";
-import type { SidebarStore } from "../sidebar/sidebarStore";
 import {
   filterVisibleUsageDetails,
   filterVisibleUsageWindows,
@@ -54,10 +53,24 @@ export interface UsageReorderIntent {
   reports: readonly UsageReportEntry[];
 }
 
-type UsagePrefsSidebar = Pick<
-  SidebarStore,
-  "state" | "setUsagePinned" | "reorderUsage" | "setUsageHidden"
->;
+export function setUsageHidden(state: SidebarState, key: string, hidden: boolean): SidebarState {
+  const clean = key.trim();
+  if (!clean) return state;
+  const current = state.usageHidden ?? [];
+  const exists = current.includes(clean);
+  if (hidden && !exists) return { ...state, usageHidden: [...current, clean] };
+  if (!hidden && exists) {
+    return { ...state, usageHidden: current.filter((item) => item !== clean) };
+  }
+  return state;
+}
+
+type UsagePrefsSidebar = {
+  state: () => SidebarState;
+  setUsagePinned: (input: UsagePinIntent) => void;
+  reorderUsage: (input: UsageReorderIntent) => void;
+  setUsageHidden: (key: string, hidden: boolean) => void;
+};
 
 interface UsageMetaRow {
   id: string;

@@ -1,14 +1,13 @@
 import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { RenAgent, RenWorkspace } from "@ren/client";
-import { buildNewThreadCatalog } from "../locations/locationCatalog";
+import { buildNewThreadCatalog, resolvePendingLocation } from "../locations/locationCatalog";
 import { deriveProvisionalAgentTitle } from "@ren/protocol/agent-title-limits";
 import {
   buildPendingThreadPreview,
   createPendingThreadsOverlay,
   derivePendingThreadTitle,
   resolvePendingCapabilities,
-  resolvePendingLocation,
   type PendingThreadInput,
 } from "./pendingThreads";
 import {

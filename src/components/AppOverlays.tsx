@@ -2,7 +2,7 @@ import { batch, createMemo, Show, type Accessor } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import type { ApiKeyStore } from "../lib/usage/apiKeyStore";
-import type { AppOverlayStore } from "../lib/interaction/appOverlays";
+import type { AppOverlayStore } from "../lib/shell/appOverlays";
 import { createAnimationFrames } from "../lib/platform/clock";
 import type { AppUpdatesStore } from "../lib/platform/appUpdates";
 import type { CurrentReleaseNotes } from "../lib/platform/changelog";
@@ -10,12 +10,12 @@ import type { BootPhase } from "../lib/boot";
 import type { HarnessSubagentStore } from "../lib/threads/harnessSubagents";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
 import { fileReadHostId, type FileOrigin } from "../lib/media/filePreview";
-import type { HostScope } from "../lib/daemon/hostScope";
+import type { HostScope } from "../lib/harnesses/hostScope";
 import type { LocationGitStore } from "../lib/git/locationGitStore";
 import { buildNewThreadCatalog } from "../lib/locations/locationCatalog";
 import type { createNewThreadStore } from "../lib/threads/newThreadStore";
-import type { createDaemonStore } from "../lib/daemon/daemon";
-import { buildQuickSwitcherItems, type QuickSwitcherItem } from "../lib/sidebar/quickSwitcher";
+import type { AppDaemonStore } from "../lib/shell/appDaemon";
+import { buildQuickSwitcherItems, type QuickSwitcherItem } from "../lib/shell/quickSwitcher";
 import {
   focusablesInScope,
   focusFirstAvailable,
@@ -49,7 +49,7 @@ import { TooltipHost } from "./ui/TooltipHost";
 import { WhatsNewDialog } from "./whatsNew/WhatsNewDialog";
 
 type ThreadAttention = ReturnType<typeof createThreadAttention>;
-type DaemonStore = ReturnType<typeof createDaemonStore>;
+type DaemonStore = AppDaemonStore;
 type NewThreadStore = ReturnType<typeof createNewThreadStore>;
 type HarnessCatalogSync = ReturnType<typeof createHarnessCatalogSync>;
 type UsageStore = ReturnType<typeof createUsageStore>;

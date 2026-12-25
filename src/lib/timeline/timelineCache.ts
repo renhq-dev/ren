@@ -1,7 +1,7 @@
 import { createEffect, createMemo, on, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
-import { isTurnActive } from "../threads/threadActions";
+import { isTurnActive } from "../daemon/threads";
 import {
   fetchTimelineMessagePage,
   mergeTimelineTailPage,
@@ -10,7 +10,6 @@ import {
   type TimelineCursor,
   type TimelineItem,
 } from "./timeline";
-import { preloadVisuals } from "../visuals/visualPreload";
 
 export interface CachedTimeline {
   items: TimelineItem[];
@@ -100,6 +99,7 @@ export async function primeCachedTimeline(
   client: RenDaemonClient | null | undefined,
   threadId: string,
   updatedAt?: string,
+  preload?: (items: readonly TimelineItem[], threadId: string) => Promise<void>,
 ): Promise<void> {
   if (!client || activeThreadSessions.has(threadId)) return;
   const existing = timelineCache.get(threadId);
@@ -116,7 +116,7 @@ export async function primeCachedTimeline(
     if (page.aborted || page.staleCursor || page.items.length === 0 || !untouched()) return;
     const keepSinglePage = !page.hasOlder && page.items.length <= TIMELINE_BATCH_LIMIT;
     const visible = keepSinglePage ? page.items : sliceCachedTimelineTail(page.items).visible;
-    await preloadVisuals(visible, threadId);
+    await preload?.(visible, threadId);
     if (!untouched()) return;
     const olderCursor = page.startCursor;
     cacheTimeline(

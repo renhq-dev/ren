@@ -1,14 +1,8 @@
-import type { DaemonClient } from "@ren/client/internal/daemon-client";
+import type { UsageReportEntry } from "../daemon/client";
 import { registeredParentHarnessByAccountId } from "../harnesses/accountRegistry";
 import { formatHarnessLabel, resolveParentHarness } from "../harnesses/models";
 
-type UsageListReportsResult = Awaited<ReturnType<DaemonClient["listUsageReports"]>>;
-
-export type UsageReportEntry = UsageListReportsResult["reports"][number] & {
-  hostId?: string | null;
-  hostLabel?: string | null;
-  rawReportId?: string;
-};
+export type { UsageReportEntry };
 export type UsageReportAvailable = Extract<UsageReportEntry["report"], { status: "available" }>;
 type UsageReportUnavailable = Extract<UsageReportEntry["report"], { status: "unavailable" }>;
 export type UsageReportWindow = UsageReportAvailable["windows"][number];

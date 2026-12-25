@@ -22,7 +22,7 @@ import {
   type ForkBoundary,
   type RewindMode,
 } from "../../lib/threads/threadActions";
-import { buildThreadNameMap, sameThreadNames } from "../../lib/threads/threads";
+import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
 import { stepsGroupOpen } from "../../lib/timeline/stepsGroupOpen";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import { resolveBlockHarnessIds, type TimelineBlock } from "../../lib/timeline/turns";

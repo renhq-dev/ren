@@ -32,7 +32,7 @@ import {
   THREAD_STATUS_INK,
   type ThreadInk,
   type ThreadStatusKind,
-} from "../../lib/threads/threads";
+} from "../../lib/daemon/threads";
 import { BaseButton } from "../ui/BaseButton";
 import rows from "../ui/MenuRows.module.css";
 import { AccountTag } from "../ui/AccountTag";

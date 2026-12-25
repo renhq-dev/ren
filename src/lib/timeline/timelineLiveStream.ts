@@ -1,6 +1,5 @@
 import { batch, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import type { OptimisticStore } from "../composer/optimistic";
 import type { RenThreadHandle } from "../daemon/client";
 import {
   FIRST_TAIL_REQUEST,
@@ -8,6 +7,7 @@ import {
   shouldRefetchOnEvent,
   toTimelineItem,
   type TimelineItem,
+  type TimelineOptimisticStore,
 } from "./timeline";
 import { cacheTimeline, readCachedTimeline } from "./timelineCache";
 import { isToolRunning, type TimelineTurnFloor } from "./turns";
@@ -36,7 +36,7 @@ export interface TimelineLiveStreamDeps {
   skippedPrevious: boolean;
   view: Pick<TimelineSessionView, "isStuck" | "holdReadingAnchor">;
   items: () => TimelineItem[];
-  optimistic: () => OptimisticStore | undefined;
+  optimistic: () => TimelineOptimisticStore | undefined;
   hasAnyOlder: () => boolean;
   dropSubscription: () => void;
   flushPendingLive: (session: LoadSession) => void;

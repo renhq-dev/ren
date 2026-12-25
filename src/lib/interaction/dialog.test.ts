@@ -13,16 +13,15 @@ import {
   bindDialog,
   createDeferredClose,
   createDragDismissal,
-  createEnterPhase,
   createExitVariant,
   forwardKeyDown,
   resolveDialogExitMs,
   type DialogExitVariant,
 } from "./dialog";
 import { stubFrames } from "../../test/domStubs";
-import { pickLocationSurface } from "../locations/locationSurface";
 import { bindOverlay, isModalOpen, wrapFocus } from "./overlay";
 import {
+  createEnterPhase,
   createPresence,
   MODAL_EXIT_MS,
   PRESENCE_EXIT_MS,
@@ -448,7 +447,7 @@ describe("Tab trap and passKey", () => {
     body.append(host);
     const [open, setOpen] = createSignal(false);
     const [isShort, setShort] = createSignal(false);
-    const surface = () => pickLocationSurface(open(), false, isShort());
+    const surface = () => (open() ? (isShort() ? "sheet" : "popover") : "closed");
     createRoot((dispose) => {
       disposers.push(dispose);
       bindDialog({

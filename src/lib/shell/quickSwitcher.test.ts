@@ -10,7 +10,7 @@ import {
   type QuickSwitcherItem,
   type QuickSwitcherTerminal,
 } from "./quickSwitcher";
-import { buildSidebarSections } from "./sidebar";
+import { buildSidebarSections } from "../sidebar/sidebar";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import type { TerminalInfo } from "../terminals/terminalProtocol";
 import { makeLocation, makeProject, makeThread } from "../../test/builders";

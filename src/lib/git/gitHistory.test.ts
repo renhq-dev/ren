@@ -1,6 +1,7 @@
 import { batch, createEffect, createRoot, createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { DaemonConnState } from "../daemon/daemon";
+import { shortRefName } from "../locations/location";
 import {
   baseName,
   createCheckoutStatusStore,
@@ -12,7 +13,6 @@ import {
   railKeyIntent,
   resolveCommitSelection,
   scrollRowIntoView,
-  shortRefName,
   stepCommitFile,
   type GitCommit,
   type GitHistoryClient,

@@ -1,27 +1,23 @@
 import type { RenAgent } from "@ren/client";
-import type { ThreadPeekSummary } from "../../components/thread/ThreadPeekDialog";
 import type { createDaemonStore } from "../daemon/daemon";
+import { isFullThreadId, resolveThreadRef } from "../daemon/threadLinks";
+import { getThreadStatusKind } from "../daemon/threads";
 import { hostHarnessCatalog } from "../harnesses/harnesses";
 import { isRemoteHostKey, hostIdFromKey, toHostKey } from "../daemon/hostRef";
-import type { HostScope } from "../daemon/hostScope";
+import type { HostScope } from "../harnesses/hostScope";
 import { focusOpenedThread } from "./mainFocus";
 import { formatMentionContext } from "../composer/mentions";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import type { createNewThreadStore } from "./newThreadStore";
-import {
-  describeThreadTarget,
-  isFullThreadId,
-  resolveThreadRef,
-  type ThreadLinkHandler,
-} from "./threadLinks";
+import { describeThreadTarget, type ThreadLinkHandler } from "./threadLinks";
 import type { ThreadNavigation } from "./threadNavigation";
 import {
   resolvePeekTarget,
   routeThreadLink,
   type ThreadLookup,
   type ThreadPeek,
+  type ThreadPeekSummary,
 } from "./threadPeek";
-import { getThreadStatusKind } from "./threads";
 
 interface ThreadLinkRoutingOptions {
   daemon: Pick<

@@ -10,7 +10,6 @@ import { buildParentHarnessByAccountId, setRegisteredAlternateAccounts } from ".
 import { errorText } from "../errorText";
 import {
   buildAlternateAccountId,
-  evaluateAccountAuthStatus,
   expandAccountConfigDir,
   findAccountConfigDirConflict,
   getAccountHarnessSpec,
@@ -28,9 +27,33 @@ import {
   type Harness,
   type HarnessDetail,
 } from "./harnessesAdmin";
-import { hostHomeDir } from "../daemon/client";
+import { hostHomeDir, type UsageReportEntry } from "../daemon/client";
 import type { AdminClient, RenDaemonClient } from "../daemon/daemon";
-import type { UsageReportEntry } from "../usage/usageReconcile";
+
+type AccountAuthOutcome =
+  | { kind: "signed_in" }
+  | { kind: "not_signed_in" }
+  | { kind: "error"; message: string };
+
+interface AccountAuthInput {
+  account: Pick<AlternateAccount, "id" | "parentHarnessId">;
+  harnesses: readonly Harness[];
+  usageReports: readonly UsageReportEntry[];
+  parentHarnessByAccountId?: ReadonlyMap<string, string>;
+  refreshError?: string | null;
+}
+
+function defaultEvaluateAccountAuth(input: AccountAuthInput): AccountAuthOutcome {
+  const cleanId = input.account.id.trim().toLowerCase();
+  const harness = input.harnesses.find((entry) => entry.provider.trim().toLowerCase() === cleanId);
+  if (harness?.authStatus === "not_signed_in") return { kind: "not_signed_in" };
+  if (harness && (harness.status === "error" || harness.error)) {
+    return { kind: "error", message: harness.error ?? "Couldn't verify sign-in." };
+  }
+  if (harness?.authStatus === "ready") return { kind: "signed_in" };
+  const failure = input.refreshError?.trim();
+  return failure ? { kind: "error", message: failure } : { kind: "not_signed_in" };
+}
 
 type HarnessUpdatePhase = "updating" | "updated";
 type UpdateOperation = NonNullable<
@@ -40,6 +63,7 @@ type UpdateOperation = NonNullable<
 interface AccountProbeOptions {
   sync?: () => void | Promise<void>;
   getUsageReports?: () => readonly UsageReportEntry[];
+  evaluateAuth?: (input: AccountAuthInput) => AccountAuthOutcome;
   isActive?: () => boolean;
 }
 
@@ -531,7 +555,7 @@ export function createHarnessesStore(
       id: accountId,
       parentHarnessId: parentHarnessId.trim().toLowerCase(),
     };
-    const outcome = evaluateAccountAuthStatus({
+    const outcome = (options?.evaluateAuth ?? defaultEvaluateAccountAuth)({
       account,
       harnesses: harnesses() ?? [],
       usageReports: options?.getUsageReports?.() ?? [],

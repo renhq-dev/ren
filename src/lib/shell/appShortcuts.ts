@@ -1,8 +1,8 @@
 import { createEffect, onCleanup, onMount } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { isCoarsePointer } from "../platform/media";
-import { createDeferredClose } from "./dialog";
-import { focusFirstAvailable, isFocusLost, queryComposerInput } from "./focusHandoff";
+import { createDeferredClose } from "../interaction/dialog";
+import { focusFirstAvailable, isFocusLost, queryComposerInput } from "../interaction/focusHandoff";
 import {
   dismissTransientPopovers,
   hasPopover,
@@ -10,11 +10,11 @@ import {
   isOverlayOpen,
   popoverOpener,
   topPopover,
-} from "./overlay";
-import { resolveShortcut, type ShortcutAction } from "./shortcuts";
+} from "../interaction/overlay";
+import { resolveShortcut, type ShortcutAction } from "../interaction/shortcuts";
+import { isTurnActive } from "../daemon/threads";
 import { captureRowRemovalFallback, restoreFocusAfterRemoval } from "../sidebar/threadListHelpers";
 import { focusOpenedThread } from "../threads/mainFocus";
-import { isTurnActive } from "../threads/threadActions";
 
 interface AppShortcutsOptions {
   hasBooted: () => boolean;

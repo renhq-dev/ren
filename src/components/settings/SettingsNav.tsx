@@ -3,7 +3,6 @@ import { Dynamic } from "solid-js/web";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
-import type { HostOption } from "../../lib/daemon/hostOptions";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { resolveTabKey } from "../../lib/interaction/tabs";
 import { BaseButton } from "../ui/BaseButton";
@@ -15,6 +14,7 @@ import list from "../ui/SettingsList.module.css";
 import split from "../ui/SplitDialog.module.css";
 import { glideSettingsRows } from "./settingsGlide";
 import styles from "./SettingsNav.module.css";
+import type { SettingsHostScope } from "../../lib/settings/settingsData";
 import {
   SETTINGS_GROUPS,
   SETTINGS_TABS,
@@ -25,18 +25,13 @@ import {
 } from "../../lib/settings/settingsTabs";
 import { SETTINGS_PAGE_DESCRIPTORS } from "./settingsTabs";
 
+export type { SettingsHostScope };
+
 interface SettingsBadge {
   live?: string | null;
 }
 
 export type SettingsBadges = Partial<Record<SettingsTab, SettingsBadge>>;
-
-export interface SettingsHostScope {
-  value: string;
-  isRemote: boolean;
-  options: readonly HostOption[];
-  onChange: (hostId: string) => void;
-}
 
 const NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "Home", "End"]);
 const APP_GROUPS = SETTINGS_GROUPS.filter((group) => group.scope === "app");

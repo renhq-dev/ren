@@ -1,17 +1,12 @@
 import { createUniqueId, onCleanup, onMount, Show, type JSX } from "solid-js";
+import type { DialogFooterConfirm } from "../../lib/interaction/dialog";
 import { firstFocusable, tabbableIn } from "../../lib/interaction/overlay";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { haptic } from "../../lib/platform/platform";
 import { Button } from "./Button";
 import styles from "./DialogFooter.module.css";
 
-export interface DialogFooterConfirm {
-  prompt: string;
-  keepLabel: string;
-  confirmLabel: string;
-  onKeep: () => void;
-  onConfirm: () => void;
-}
+export type { DialogFooterConfirm };
 
 interface DialogFooterProps {
   start?: JSX.Element;

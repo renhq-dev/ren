@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_DRAFT, mergeSentMessage, type ThreadDraft } from "./composerDrafts";
-import { messageSendOptions } from "./images";
-import type { QueueAttachment } from "./queue";
-import { rewoundMessage } from "../threads/threadActions";
+import { EMPTY_DRAFT, mergeSentMessage, type ThreadDraft } from "../composer/composerDrafts";
+import { messageSendOptions } from "../composer/images";
+import type { QueueAttachment } from "../composer/queue";
+import { rewoundMessage } from "./threadActions";
 import { toTimelineItem } from "../timeline/timeline";
 
 const alpha = { id: "agent-alpha" };

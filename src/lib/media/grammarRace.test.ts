@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GRAMMAR_WAIT_MS } from "../media/filePreview";
-import { isLanguageLoaded, raceGrammar, settleWithin } from "./highlight";
+import { GRAMMAR_WAIT_MS } from "./filePreview";
+import { isLanguageLoaded, raceGrammar, settleWithin } from "../timeline/highlight";
 
 describe("grammar race", () => {
   afterEach(() => vi.useRealTimers());

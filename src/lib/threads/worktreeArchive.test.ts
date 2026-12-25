@@ -1,7 +1,7 @@
 import type { RenArchiveWarning } from "@ren/client";
 import type { ConnectionState } from "@ren/client/internal/daemon-client";
 import { describe, expect, it, vi } from "vitest";
-import type { ArchiveConfirmRequest } from "../threads/archiveWarnings";
+import type { ArchiveConfirmRequest } from "./archiveWarnings";
 import { archiveWorktreeIfEmpty, type WorktreeArchiveClient } from "./worktreeArchive";
 
 type Status = "idle" | "closed" | "error" | "running" | "initializing";

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { resolveOptionValue, verifiedOptions } from "../harnesses/options";
 import { createDraftOptions, type DraftOptionsTarget } from "./newThreadOptions";
 import type { DaemonConnState } from "../daemon/daemon";
-import { buildSwitchPayload } from "../composer/pendingHarnessSwitch";
+import { buildSwitchPayload } from "./pendingHarnessSwitch";
 
 const claude: DraftOptionsTarget = {
   provider: "claude",

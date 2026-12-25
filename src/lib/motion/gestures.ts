@@ -1,4 +1,4 @@
-import { clampUnit } from "../interaction/placement";
+import { clampUnit } from "../math";
 import { prefersReducedMotion } from "../platform/media";
 import { onVisibilityChange } from "../platform/wake";
 import {

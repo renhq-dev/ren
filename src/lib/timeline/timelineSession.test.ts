@@ -1,14 +1,14 @@
 import { batch, createEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { timelineAtBottom } from "../threads/autoRead";
-import type { OptimisticStore } from "../composer/optimistic";
 import type { RenAgent } from "@ren/client";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import {
+  timelineAtBottom,
   toTimelineItem,
   type RawTimelinePageEntry,
   type RawTimelinePageResult,
   type TimelineItem,
+  type TimelineOptimisticStore,
   type TimelinePageFetchOptions,
 } from "./timeline";
 import { makeTimelineEntry, makeTimelinePage, makeToolCall } from "../../test/builders";
@@ -27,7 +27,7 @@ import {
   reconcileCachedTimelines,
 } from "./timelineCache";
 import { ARRIVAL_AFTER_MS } from "./threadArrival";
-import { createStageSwitch, STAGE_SETTLE_MS, type StageSwitch } from "../threads/stageSwitch";
+import { createStageSwitch, STAGE_SETTLE_MS, type StageSwitch } from "./stageSwitch";
 
 type FakeAgent = { status: string; updatedAt?: string };
 
@@ -161,7 +161,7 @@ function mount(
   const optimistic = {
     messagesFor: (id: string) => (mountOptions.sending?.(id) ? [{ state: "sending" }] : []),
     clearStarting,
-  } as unknown as OptimisticStore;
+  } as unknown as TimelineOptimisticStore;
   const [threadId, setThreadId] = createSignal<string | null>(initialThread);
   const [refresh, setRefresh] = createSignal<{ threadId: string } | null>(null);
   const [clientEpoch, setClientEpoch] = createSignal(1);

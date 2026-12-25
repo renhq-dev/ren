@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  bindThreadLinks,
-  describeThreadTarget,
   formatThreadLink,
   formatThreadLinkLabel,
   isFullThreadId,
   parseThreadHref,
   resolveThreadRef,
+} from "../daemon/threadLinks";
+import {
+  bindThreadLinks,
+  describeThreadTarget,
   setThreadLinkHandler,
   threadLinkIntent,
 } from "./threadLinks";

@@ -1,5 +1,4 @@
 import type { RenProject, RenWorkspace } from "@ren/client";
-import type { AlternateAccount } from "../harnesses/harnessAccounts";
 import type { HostPool } from "./hostPool";
 import {
   asHostId,
@@ -15,6 +14,14 @@ import {
   type RoutedRenDaemonClient,
 } from "./client";
 import type { HostProfiles } from "./profiles";
+
+export interface AlternateAccount {
+  id: string;
+  parentHarnessId: string;
+  label: string;
+  configDir: string | null;
+  enabled: boolean;
+}
 
 export interface HostSettingsContext {
   hostId: HostId | null;

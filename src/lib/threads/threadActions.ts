@@ -6,10 +6,23 @@ import { isRemoteHostKey, parseHostKey } from "../daemon/hostRef";
 import { formatLocationLabel, type NewThreadCatalog } from "../locations/locationCatalog";
 import type { DaemonConnState } from "../daemon/daemon";
 import { isForkTranscript, type QueueAttachment } from "../composer/queue";
-import { moveThreadToFolder } from "../sidebar/sidebar";
-import type { NewThreadLocation, SidebarState } from "@ren/protocol/ren/sidebar";
+import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import type { TimelineCursor, TimelineItem } from "../timeline/timeline";
 import { errorText } from "../errorText";
+
+export interface ThreadActionHandlers {
+  rename: (threadId: string, name: string) => Promise<void>;
+  togglePin: (threadId: string) => void;
+  setUnread: (threadId: string, unread: boolean) => void;
+  moveToFolder: (threadId: string, folderId: string | null) => void;
+  createFolder: (name: string, moveThreadId?: string) => void;
+  dismissFailed: (threadId: string) => void;
+  isConnected: () => boolean;
+  powerState: (threadId: string) => ThreadActionState | null;
+  runPower: (threadId: string, action: ThreadAction) => Promise<boolean>;
+  clearPowerError: (threadId: string, shown?: ThreadActionState) => void;
+  registerPowerMenu: (threadId: string) => () => void;
+}
 
 export type RewindMode = "conversation" | "files" | "both";
 
@@ -51,10 +64,6 @@ export function describeBackgroundActionError(
 ): string {
   const headline = `Couldn't ${action} “${threadName}”`;
   return message === ACTION_FAILURES[action] ? headline : `${headline}. ${message}`;
-}
-
-export function isTurnActive(status: RenAgent["status"] | null | undefined): boolean {
-  return status === "running" || status === "initializing";
 }
 
 type InterruptingAction = "archive" | "reload";
@@ -204,13 +213,6 @@ export function canDetachThread(
   isCreating = false,
 ): boolean {
   return Boolean(thread.labels?.[PARENT_AGENT_ID_LABEL]) && !isCreating;
-}
-
-export function landDetachedThread(state: SidebarState, threadId: string): SidebarState {
-  return {
-    ...moveThreadToFolder(state, threadId, null),
-    pinnedIds: state.pinnedIds.filter((id) => id !== threadId),
-  };
 }
 
 export function createThreadRefresh(options: {

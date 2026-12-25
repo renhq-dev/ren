@@ -1,15 +1,15 @@
 import { batch, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import type { OptimisticStore } from "../composer/optimistic";
 import type { DaemonConnState } from "../daemon/daemon";
-import type { StageGate } from "../threads/stageSwitch";
-import { isTurnActive } from "../threads/threadActions";
+import { isTurnActive } from "../daemon/threads";
+import type { StageGate } from "./stageSwitch";
 import { arrivesWithMotion, threadArrivalStartOpacity, type ThreadWait } from "./threadArrival";
 import {
   reconcileTimelineItems,
   sliceCachedTimelineTail,
   TIMELINE_BATCH_LIMIT,
   type TimelineItem,
+  type TimelineOptimisticStore,
 } from "./timeline";
 import { readCachedTimeline, touchCachedTimeline, type CachedTimeline } from "./timelineCache";
 import type { LoadSession, TimelineBufferState, TimelineSessionView } from "./timelineTailCommit";
@@ -23,7 +23,7 @@ interface TimelinePresentationDeps {
   reconnectHoldMs: number;
   connState: () => DaemonConnState | undefined;
   threadStatus: () => RenAgent["status"] | null | undefined;
-  optimistic: () => OptimisticStore | undefined;
+  optimistic: () => TimelineOptimisticStore | undefined;
   items: () => TimelineItem[];
   setItems: (next: TimelineItem[] | ((prev: TimelineItem[]) => TimelineItem[])) => void;
   renderedThreadId: () => string | null;

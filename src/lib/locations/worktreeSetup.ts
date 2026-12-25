@@ -8,13 +8,12 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
-import type { DaemonClient } from "@ren/client/internal/daemon-client";
+import type { WorktreeSetupSnapshot } from "../daemon/client";
 import type { RenDaemonClient } from "../daemon/daemon";
-import { subscribeWithRenewal } from "../daemon/subscriptionRenewal";
 import { errorText } from "../errorText";
 
-type SetupObservation = ReturnType<DaemonClient["observeWorkspaceSetup"]>;
-export type WorktreeSetupSnapshot = NonNullable<Awaited<SetupObservation["ready"]>["snapshot"]>;
+export type { WorktreeSetupSnapshot };
+
 type WorktreeSetupCommand = WorktreeSetupSnapshot["detail"]["commands"][number];
 
 interface WorktreeSetupBannerState {
@@ -28,28 +27,6 @@ interface WorktreeSetupBannerState {
 }
 
 export const FINISHED_LINGER_MS = 6000;
-
-export function observeWorktreeSetup(
-  daemon: Pick<DaemonClient, "observeWorkspaceSetup" | "subscribeConnectionStatus">,
-  worktreeId: string,
-  onSnapshot: (snapshot: WorktreeSetupSnapshot | null) => void,
-): () => void {
-  return subscribeWithRenewal(daemon, (lost) => {
-    const sub = daemon.observeWorkspaceSetup(worktreeId);
-    const off = sub.subscribe({
-      snapshot: (res) => onSnapshot(res.snapshot),
-      update: (msg) => {
-        if (msg.type !== "workspace_setup_progress") return;
-        if (msg.payload.workspaceId === worktreeId) onSnapshot(msg.payload);
-      },
-      error: () => lost(),
-    });
-    return () => {
-      off();
-      void sub.release().catch(() => {});
-    };
-  });
-}
 
 export function cleanSetupLog(log: string | undefined): string {
   return (log ?? "")

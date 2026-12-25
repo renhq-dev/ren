@@ -1,6 +1,23 @@
+import type {
+  GeminiFailureCode,
+  GeminiUpdate,
+  GeminiView,
+  VoiceConfigUpdate,
+  VoiceConfigView,
+  VoiceEngine,
+  VoiceTestRequest,
+  VoiceTestResult,
+} from "../platform/edgeContract.ts";
 import { readRecord } from "../records.ts";
 
-export type VoiceEngine = "host" | "gemini";
+export type {
+  GeminiFailureCode,
+  VoiceConfigUpdate,
+  VoiceConfigView,
+  VoiceEngine,
+  VoiceTestRequest,
+  VoiceTestResult,
+};
 
 const VOICE_ENGINES: readonly VoiceEngine[] = ["host", "gemini"];
 export type VoiceChoice = VoiceEngine | "off";
@@ -11,7 +28,6 @@ export function voiceChoice(engine: VoiceEngine, hostDictation: boolean | null):
 export const DEFAULT_GEMINI_MODEL = "gemini-transcribe-live-1";
 const GEMINI_KEY_ENV = "GEMINI_API_KEY";
 export const GEMINI_BILLING_URL = "https://aistudio.google.com/billing";
-export type GeminiFailureCode = "quota" | "rate-limit";
 export const VOICE_ENGINE_LABELS: Readonly<Record<VoiceEngine, string>> = {
   host: "Host",
   gemini: "Gemini Live",
@@ -34,40 +50,6 @@ export interface StoredVoiceConfig {
 }
 
 const DEFAULT_VOICE_CONFIG: StoredVoiceConfig = { engine: "host" };
-
-interface GeminiUpdate {
-  apiKey?: string;
-  model?: string;
-}
-
-export interface VoiceConfigUpdate {
-  engine?: VoiceEngine;
-  gemini?: GeminiUpdate;
-}
-
-type VoiceKeySource = "saved" | "env" | "none";
-
-interface GeminiView {
-  configured: boolean;
-  source: VoiceKeySource;
-  hint?: string;
-  model: string;
-  outOfCredit?: true;
-}
-
-export interface VoiceConfigView {
-  engine: VoiceEngine;
-  gemini: GeminiView;
-}
-
-export interface VoiceTestRequest {
-  apiKey?: string;
-  model?: string;
-}
-
-export type VoiceTestResult =
-  | { ok: true; model: string; latencyMs: number }
-  | { ok: false; error: string; code?: GeminiFailureCode };
 
 export function isGeminiFailureCode(value: unknown): value is GeminiFailureCode {
   return value === "quota" || value === "rate-limit";

@@ -2,7 +2,7 @@ import { createRoot, createSignal } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppShortcuts } from "./appShortcuts";
-import type * as OverlayModule from "./overlay";
+import type * as OverlayModule from "../interaction/overlay";
 import { createSettingsController } from "../settings/settingsController";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { stubFrames } from "../../test/domStubs";
@@ -16,7 +16,7 @@ const overlays = vi.hoisted(() => ({
   topPopoverOpenerEl: undefined as HTMLElement | undefined,
   dismissTransientPopovers: vi.fn(),
 }));
-vi.mock("./overlay", async (importOriginal) => {
+vi.mock("../interaction/overlay", async (importOriginal) => {
   const actual = await importOriginal<typeof OverlayModule>();
   return {
     ...actual,

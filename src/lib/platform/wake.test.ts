@@ -1,6 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { recoverOnWake } from "../daemon/wakeRecovery";
-import type { DaemonConnState } from "../daemon/daemon";
 import { createWakeSource, IDLE_FOCUS_MS, NATIVE_WAKE_EVENT, onVisibilityChange } from "./wake";
 
 function setup() {
@@ -105,44 +103,6 @@ describe("wake source", () => {
     t.advance(2_000);
     t.emitNative("network");
     expect(handler).toHaveBeenCalledTimes(4);
-  });
-});
-
-describe("recoverOnWake", () => {
-  it("verifies a live or reconnecting daemon connection and reopens a failed one idempotently", async () => {
-    const t = setup();
-    let connState: DaemonConnState = "connected";
-    let finishConnect!: () => void;
-    const daemon = {
-      connState: () => connState,
-      connect: vi.fn(
-        () =>
-          new Promise<void>((resolve) => {
-            finishConnect = resolve;
-          }),
-      ),
-      verifyConnection: vi.fn(),
-    };
-    const stop = recoverOnWake({ onWake: t.source, daemon });
-    t.hideFor(1_000);
-    t.emit("online");
-    connState = "reconnecting";
-    t.emitNative("network");
-    expect([daemon.verifyConnection.mock.calls.length, daemon.connect.mock.calls.length]).toEqual([
-      3, 0,
-    ]);
-    connState = "error";
-    t.hideFor(1_000);
-    t.emitNative("network");
-    expect([daemon.verifyConnection.mock.calls.length, daemon.connect.mock.calls.length]).toEqual([
-      3, 1,
-    ]);
-    finishConnect();
-    await Promise.resolve();
-    await Promise.resolve();
-    t.emitNative("network");
-    expect(daemon.connect).toHaveBeenCalledTimes(2);
-    stop();
   });
 });
 

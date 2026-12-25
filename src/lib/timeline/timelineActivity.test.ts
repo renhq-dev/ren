@@ -1,7 +1,7 @@
 import { batch, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
-import type { WaitingActivity } from "../threads/activeWork";
+import type { WaitingActivity } from "./waitingActivity";
 import { toTimelineItem, type TimelineItem } from "./timeline";
 import type { TimelineTurnFloor } from "./turns";
 import { makeToolCall } from "../../test/builders";

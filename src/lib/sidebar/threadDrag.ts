@@ -1,4 +1,4 @@
-import { clamp } from "../interaction/placement";
+import { clamp } from "../math";
 import { computeVerticalSlotTarget } from "../motion/listDrag";
 import {
   createPointerDragEngine,

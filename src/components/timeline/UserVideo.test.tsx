@@ -1,6 +1,6 @@
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createContentClicks } from "../../lib/interaction/contentClicks";
+import { createContentClicks } from "../../lib/shell/contentClicks";
 import { TimelineRow } from "./TimelineRow";
 
 let dispose: (() => void) | null = null;

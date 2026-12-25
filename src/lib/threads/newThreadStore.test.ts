@@ -1,7 +1,7 @@
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createDraftOptions } from "./newThreadOptions";
+import { createDraftOptions } from "../composer/newThreadOptions";
 import {
   cancelUpload,
   settleImage,
@@ -19,10 +19,11 @@ import {
   NEW_THREAD_DRAFT_STORAGE_KEY,
   saveNewThreadDraft,
 } from "./newThreadStore";
-import { NO_PROJECT_REASON, UNSET_PROJECT_REASON } from "./firstRun";
+import { NO_PROJECT_REASON, UNSET_PROJECT_REASON } from "../composer/firstRun";
 import { createOptimisticStore } from "../composer/optimistic";
 import { verifiedOptions } from "../harnesses/options";
-import type { CreateThreadOptions, DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import type { CreateThreadOptions } from "./newThreadSubmit";
 import { toHostKey } from "../daemon/hostRef";
 import type { Profile } from "../harnesses/profiles";
 import type { QueueAttachment } from "../composer/queue";

@@ -5,10 +5,9 @@ import type {
   FetchAgentHistoryEntry,
   FetchRecentProviderSessionEntry,
 } from "@ren/client/internal/daemon-client";
-import { threadDisplayName } from "./threads";
+import { readParentThreadId, threadDisplayName } from "../daemon/threads";
 import { formatHarnessLabel } from "../harnesses/models";
 import { shortDisplayPath } from "../locations/locationCatalog";
-import { readParentThreadId } from "../sidebar/sidebar";
 import { errorText } from "../errorText";
 
 const HISTORY_PAGE_SIZE = 30;

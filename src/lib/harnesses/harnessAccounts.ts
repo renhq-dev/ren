@@ -1,4 +1,5 @@
 import { normalizePosixPath, resolvePosixPath } from "../links";
+import type { AlternateAccount } from "../daemon/hostRouting";
 import {
   buildParentHarnessByAccountId,
   hostDisabledBaseHarnesses,
@@ -16,10 +17,9 @@ import {
   resolveParentHarness,
   type HarnessCatalogEntry,
 } from "./models";
-import { formatUsageProblem } from "../usage/usageFormat";
-import { matchAccountUsageReport } from "../usage/usageIdentity";
-import type { UsageReportEntry } from "../usage/usageReconcile";
 import { isRecord, readRecord } from "../records";
+
+export type { AlternateAccount };
 
 interface AccountHarnessSpec {
   parentHarnessId: "claude" | "codex";
@@ -51,14 +51,6 @@ export function getAccountHarnessSpec(
 ): AccountHarnessSpec | null {
   if (!harnessId) return null;
   return ACCOUNT_HARNESS_SPECS[harnessId.trim().toLowerCase()] ?? null;
-}
-
-export interface AlternateAccount {
-  id: string;
-  parentHarnessId: string;
-  label: string;
-  configDir: string | null;
-  enabled: boolean;
 }
 
 export const HARNESS_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
@@ -536,40 +528,4 @@ export function describeAccountSignInAction(state: AccountVerificationState | nu
     label: retry ? "Try again" : "Sign in",
     disabled: state?.kind === "checking_sign_in",
   };
-}
-
-type AccountAuthOutcome =
-  | { kind: "signed_in" }
-  | { kind: "not_signed_in" }
-  | { kind: "error"; message: string };
-
-export function evaluateAccountAuthStatus(input: {
-  account: Pick<AlternateAccount, "id" | "parentHarnessId">;
-  harnesses: readonly Harness[];
-  usageReports: readonly UsageReportEntry[];
-  parentHarnessByAccountId?: ReadonlyMap<string, string>;
-  refreshError?: string | null;
-}): AccountAuthOutcome {
-  const cleanId = input.account.id.trim().toLowerCase();
-  const harness = input.harnesses.find((entry) => entry.provider.trim().toLowerCase() === cleanId);
-  if (harness?.authStatus === "not_signed_in") return { kind: "not_signed_in" };
-  if (harness && (harness.status === "error" || harness.error)) {
-    return { kind: "error", message: harness.error ?? "Couldn't verify sign-in." };
-  }
-
-  const report = matchAccountUsageReport(
-    input.usageReports,
-    input.account,
-    [],
-    input.parentHarnessByAccountId,
-  )?.report;
-  const problem = report?.status === "unavailable" ? report.problem : null;
-  if (problem?.kind === "expired" || problem?.kind === "rejected") {
-    return { kind: "error", message: formatUsageProblem(problem) };
-  }
-  if (harness?.authStatus === "ready" || report?.status === "available")
-    return { kind: "signed_in" };
-  if (problem) return { kind: "error", message: formatUsageProblem(problem) };
-  const failure = (report?.status === "error" && report.error.trim()) || input.refreshError?.trim();
-  return failure ? { kind: "error", message: failure } : { kind: "not_signed_in" };
 }

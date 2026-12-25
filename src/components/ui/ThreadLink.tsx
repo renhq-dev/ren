@@ -1,5 +1,6 @@
 import { splitProps, type JSX } from "solid-js";
-import { formatThreadLinkLabel, THREAD_LINK_CLASS } from "../../lib/threads/threadLinks";
+import { formatThreadLinkLabel } from "../../lib/daemon/threadLinks";
+import { THREAD_LINK_CLASS } from "../../lib/links";
 import link from "./InlineLink.module.css";
 import styles from "./ThreadLink.module.css";
 

@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+import { timelineAtBottom } from "../timeline/timeline";
 import {
   ACTIVE_IDLE_WINDOW_MS,
   canAutoClearAttention,
   createAttentionClearGuard,
   createPresenceTracker,
   hasFinishedAttention,
-  timelineAtBottom,
   type AutoReadInput,
 } from "./autoRead";
 

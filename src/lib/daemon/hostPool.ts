@@ -12,7 +12,6 @@ import {
 } from "@ren/client";
 import { DaemonClient } from "@ren/client/internal/daemon-client";
 import { createHostChannelTransport, reconnectWithOrigin } from "@ren/client/internal/hosts";
-import { parseAlternateAccounts, type AlternateAccount } from "../harnesses/harnessAccounts";
 import {
   asHostId,
   hostDisplayLabel,
@@ -20,6 +19,7 @@ import {
   type HostIdInput,
   type HostInfo,
 } from "./hostRef";
+import type { AlternateAccount } from "./hostRouting";
 import { sortPeerHosts } from "./hostsAdmin";
 import { createRenDaemonClient, type ManagedSub, type RenDaemonClient } from "./client";
 import { peekHostConfigStore } from "./hostConfigStore";
@@ -63,6 +63,7 @@ export interface HostPoolOptions {
   ) => Promise<RoutedHostChannel>;
   admitPeerThread?: (hostId: HostId, thread: RenAgent) => RenAgent;
   onPeerThreadsListed?: (hostId: HostId, threads: readonly RenAgent[]) => void;
+  parseAlternateAccounts?: (providers: Record<string, unknown> | undefined) => AlternateAccount[];
   retryDelayMs?: number;
 }
 
@@ -126,7 +127,7 @@ async function openRoutedHostChannel(
 function createPeerChannel(
   hostId: HostId,
   routed: RoutedHostChannel,
-  { admitPeerThread, onPeerThreadsListed }: HostPoolOptions,
+  { admitPeerThread, onPeerThreadsListed, parseAlternateAccounts }: HostPoolOptions,
 ): PeerChannel {
   const { daemon, api } = routed;
   const [threadsListed, setThreadsListed] = createSignal(false);
@@ -160,7 +161,8 @@ function createPeerChannel(
   });
 
   const profileStore = createProfilesStore(connection, (providers) => {
-    if (alive) setAlternateAccounts(parseAlternateAccounts(providers));
+    if (alive)
+      setAlternateAccounts(parseAlternateAccounts ? parseAlternateAccounts(providers) : []);
   });
 
   const client = createRenDaemonClient({

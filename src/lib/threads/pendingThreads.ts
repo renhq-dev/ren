@@ -3,15 +3,9 @@ import type { RenAgent, RenWorkspace } from "@ren/client";
 import { deriveProvisionalAgentTitle } from "@ren/protocol/agent-title-limits";
 import { hostIdFromKey } from "../daemon/hostRef";
 import { resolveParentHarness } from "../harnesses/models";
-import {
-  formatLocationLabel,
-  getLocationProjectId,
-  type NewThreadCatalog,
-} from "../locations/locationCatalog";
 import type { OptimisticStore } from "../composer/optimistic";
 import type { SidebarState } from "../sidebar/sidebar";
-import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
-import type { DraftDetails } from "./newThreadSidebar";
+import type { DraftDetails } from "../locations/newThreadSidebar";
 
 export interface PendingThreadInput {
   threadId: string;
@@ -75,31 +69,6 @@ interface PendingThreadCreation {
 
 export function derivePendingThreadTitle(prompt: string): string {
   return deriveProvisionalAgentTitle(prompt) ?? "New thread";
-}
-
-export function resolvePendingLocation(
-  location: NewThreadLocation,
-  catalog: NewThreadCatalog,
-): Pick<
-  PendingThreadInput,
-  "locationId" | "projectId" | "projectLabel" | "rootPath" | "isGit" | "workspaceKind"
-> {
-  const projectId = getLocationProjectId(location, catalog);
-  const entry =
-    location.kind === "workspace" ? catalog.locationById.get(location.workspaceId) : undefined;
-  const proj = projectId ? catalog.projectById.get(projectId) : undefined;
-  return {
-    locationId: location.kind === "workspace" ? location.workspaceId : null,
-    projectId,
-    projectLabel: entry?.projectLabel || proj?.label || formatLocationLabel(location, catalog),
-    rootPath:
-      entry?.location.workspaceDirectory ||
-      (location.kind === "directory" ? location.directoryPath : "") ||
-      proj?.rootPath ||
-      "",
-    isGit: entry ? entry.isWorktree || entry.location.projectKind === "git" : Boolean(proj?.isGit),
-    workspaceKind: location.kind === "worktree" || entry?.isWorktree ? "worktree" : "directory",
-  };
 }
 
 export function buildPendingThreadPreview(input: PendingThreadInput): {

@@ -13,7 +13,6 @@ import {
   useContext,
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import { API_KEY_SWITCH_TYPE } from "../../lib/usage/apiKeyFallback";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { reportActionFailure } from "../../lib/actionFailure";
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
@@ -45,7 +44,12 @@ import {
   type ForkBoundary,
   type RewindMode,
 } from "../../lib/threads/threadActions";
-import { userVideoSrc, type TimelineItem, type UserFileRef } from "../../lib/timeline/timeline";
+import {
+  API_KEY_SWITCH_TYPE,
+  userVideoSrc,
+  type TimelineItem,
+  type UserFileRef,
+} from "../../lib/timeline/timeline";
 import {
   classifyTurnFailure,
   formatTurnFailureDiagnostic,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { draftWorktreeBase, resolveDraftDetails } from "./newThreadSidebar";
-import { buildNewThreadCatalog } from "../locations/locationCatalog";
+import { buildNewThreadCatalog } from "./locationCatalog";
 import { makeProject } from "../../test/builders";
 
 const workspace = (id: string, overrides: Partial<RenWorkspace> = {}) =>

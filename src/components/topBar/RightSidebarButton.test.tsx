@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DraftDetails } from "../../lib/threads/newThreadSidebar";
+import type { DraftDetails } from "../../lib/locations/newThreadSidebar";
 import type { ThreadLocationInfo } from "../../lib/locations/location";
 import type { RightSidebarView } from "../../lib/git/locationGitStore";
 import type { SubagentTreeModel } from "../../lib/threads/subagentTree";

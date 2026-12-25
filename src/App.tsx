@@ -10,10 +10,10 @@ import {
   Show,
 } from "solid-js";
 import { selectSameWorktreeThreads } from "./lib/threads/activeWork";
-import { formatDocumentTitle, threadDisplayName } from "./lib/threads/threads";
+import { formatDocumentTitle, isTurnActive, threadDisplayName } from "./lib/daemon/threads";
 import { asHostId, PrimaryHostContext, hostIdFromKey } from "./lib/daemon/hostRef";
 import { LOCAL_FILE_ORIGIN, type FileOrigin } from "./lib/media/filePreview";
-import { createHostScope } from "./lib/daemon/hostScope";
+import { createHostScope } from "./lib/harnesses/hostScope";
 import { popoverOpener, topModalPanel, topPopover } from "./lib/interaction/overlay";
 import {
   focusablesInScope,
@@ -29,14 +29,14 @@ import { createReturnTarget } from "./lib/threads/returnTarget";
 import { focusOpenedThread } from "./lib/threads/mainFocus";
 import { findAdjacentSubagentTarget } from "./lib/threads/subagentTree";
 import { createNewThreadStore } from "./lib/threads/newThreadStore";
-import { resolveDraftDetails } from "./lib/threads/newThreadSidebar";
+import { resolveDraftDetails } from "./lib/locations/newThreadSidebar";
 import { primaryHostConfigStore } from "./lib/daemon/hostConfigStore";
 import { createPromptPredictionsStore } from "./lib/settings/promptPredictionsStore";
 import { createConnectionConfigSync } from "./lib/settings/connectionConfig";
 import { createSkillCache } from "./lib/composer/skills";
 import { createMemoryTrimCoordinator } from "./lib/memoryTrim";
 import { createOptimisticStore } from "./lib/composer/optimistic";
-import { createDaemonStore } from "./lib/daemon/daemon";
+import { createAppDaemon } from "./lib/shell/appDaemon";
 import { createAppUpdateLifecycle } from "./lib/shell/appUpdateLifecycle";
 import { createUsageStore } from "./lib/usage/usageStore";
 import {
@@ -44,13 +44,13 @@ import {
   createClaudeKeyStore,
   type ApiKeyStoreOptions,
 } from "./lib/usage/apiKeyStore";
-import { harnessesMissing } from "./lib/threads/firstRun";
+import { harnessesMissing } from "./lib/composer/firstRun";
 import { dictationAvailable } from "./lib/voice/hostDictation";
 import { getSidebarAncestorIds, type SidebarNode } from "./lib/sidebar/sidebar";
 import { actionFailure, reportActionFailure } from "./lib/actionFailure";
 import { createSidebarStore } from "./lib/sidebar/sidebarStore";
 import { createStageDetails } from "./lib/threads/stageDetails";
-import { createStageSwitch, type StageSwitch } from "./lib/threads/stageSwitch";
+import { createStageSwitch, type StageSwitch } from "./lib/timeline/stageSwitch";
 import {
   createArchivedThreadsStore,
   createThreadActivityStore,
@@ -60,7 +60,6 @@ import {
   createThreadActionState,
   createThreadRefresh,
   describeBackgroundActionError,
-  isTurnActive,
 } from "./lib/threads/threadActions";
 import { createCachedTimelineWarmer, reconcileCachedTimelines } from "./lib/timeline/timelineCache";
 import { createWorktreeSetupStore, type WorktreeSetupStore } from "./lib/locations/worktreeSetup";
@@ -71,10 +70,10 @@ import { createThreadNavigation } from "./lib/threads/threadNavigation";
 import { createThreadAttention } from "./lib/threads/threadAttention";
 import { createLocationGitStore } from "./lib/git/locationGitStore";
 import { createThreadDialogs } from "./lib/threads/threadDialogs";
-import { createAppNotices } from "./lib/interaction/appNotices";
-import { createAppOverlayStore } from "./lib/interaction/appOverlays";
-import { createAppShortcuts } from "./lib/interaction/appShortcuts";
-import { createContentClicks } from "./lib/interaction/contentClicks";
+import { createAppNotices } from "./lib/shell/appNotices";
+import { createAppOverlayStore } from "./lib/shell/appOverlays";
+import { createAppShortcuts } from "./lib/shell/appShortcuts";
+import { createContentClicks } from "./lib/shell/contentClicks";
 import { createThreadActionHandlers } from "./lib/threads/threadActionHandlers";
 import { requestArchiveConfirm } from "./lib/threads/archiveConfirm";
 import { runningThreadArchiveRequest } from "./lib/threads/archiveWarnings";
@@ -122,7 +121,7 @@ export default function App() {
       );
     },
   });
-  const daemon = createDaemonStore({
+  const daemon = createAppDaemon({
     reconcileSelectedId: (currentId) => navigation.reconcileSelectedId(currentId),
     canAutoClearAttention: (thread) => attention.canAutoClearNow(thread),
     onThreadsListed: reconcileCachedTimelines,

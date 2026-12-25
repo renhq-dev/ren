@@ -1,11 +1,11 @@
 import { localDateFormat } from "../dateFormat";
 import type { RenAgent } from "@ren/client";
+import { threadDisplayName } from "../daemon/threads";
 import {
   buildParentHarnessByAccountId,
   resolveAccountTag,
   type RegisteredAlternateAccount,
 } from "../harnesses/accountRegistry";
-import { API_KEY_SWITCH_TYPE } from "../usage/apiKeyFallback";
 import {
   formatBaseHarnessLabel,
   formatHarnessLabel,
@@ -16,9 +16,9 @@ import { summarizeFinishedSteps, type StepsDiffSummary } from "./stepsSummary";
 import { describeTool } from "./toolDescription";
 import { readText } from "./daemonTools";
 import { stepStartMs } from "./toolCalls";
-import { threadDisplayName } from "../threads/threads";
-import type { RunningTurnCommand } from "../threads/activeWork";
+import type { RunningTurnCommand } from "./waitingActivity";
 import {
+  API_KEY_SWITCH_TYPE,
   isThreadMessageItem,
   isToolRunning,
   isUuid,

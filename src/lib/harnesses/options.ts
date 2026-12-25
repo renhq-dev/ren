@@ -1,4 +1,4 @@
-import { hasOptions } from "./profiles";
+import { hasOptions } from "../daemon/profileRecords";
 import { readRecord } from "../records";
 
 export type OptionValues = Record<string, unknown>;

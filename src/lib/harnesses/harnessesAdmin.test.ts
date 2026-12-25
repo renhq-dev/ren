@@ -1,11 +1,10 @@
-import { buildParentHarnessByAccountId } from "./accountRegistry";
 import { describe, expect, it } from "vitest";
+import { buildParentHarnessByAccountId } from "./accountRegistry";
 import {
   buildAccountSignInCommand,
   buildAlternateAccountId,
   canResolveHarnessSignIn,
   describeAccountSignInAction,
-  evaluateAccountAuthStatus,
   expandAccountConfigDir,
   findAccountConfigDirConflict,
   getAccountHarnessSpec,
@@ -37,7 +36,6 @@ import {
   type HarnessDetail,
 } from "./harnessesAdmin";
 import type { HarnessCatalogEntry } from "./models";
-import type { UsageReportEntry } from "../usage/usageReconcile";
 
 const harness = (patch: Partial<Harness> = {}): Harness => ({
   provider: "claude",
@@ -294,74 +292,7 @@ describe("multi-account harnesses", () => {
     ]);
   });
 
-  it("evaluates account sign-in status from reported auth, tagged usage reports, and errors", () => {
-    const account = { id: "claude-work", parentHarnessId: "claude", label: "Work" };
-    const usage = (
-      report: UsageReportEntry["report"],
-      providerId = "claude-work",
-    ): UsageReportEntry => ({
-      id: `claude:${providerId}`,
-      sourceId: "claude",
-      providerId,
-      sourceLabel: "Claude",
-      account: { label: "sam@work.test" },
-      fetchedAt: "2026-12-17T00:00:00.000Z",
-      report,
-    });
-    const available = { status: "available" as const, windows: [] };
-    const work = (over: Partial<Harness>) => [harness({ provider: "claude-work", ...over })];
-    const status = (input: Partial<Parameters<typeof evaluateAccountAuthStatus>[0]>) =>
-      evaluateAccountAuthStatus({
-        account,
-        parentHarnessByAccountId: buildParentHarnessByAccountId([account]),
-        harnesses: [],
-        usageReports: [],
-        ...input,
-      });
-
-    expect(status({ harnesses: work({ authStatus: "ready" }) })).toEqual({ kind: "signed_in" });
-    expect(
-      status({
-        harnesses: work({ status: "unavailable", authStatus: "not_signed_in" }),
-        usageReports: [usage(available)],
-      }),
-    ).toEqual({ kind: "not_signed_in" });
-    expect(
-      status({
-        harnesses: work({ status: "ready", modelCount: 4 }),
-        usageReports: [usage(available, "claude")],
-      }),
-    ).toEqual({ kind: "not_signed_in" });
-    expect(
-      status({ harnesses: work({ status: "ready" }), usageReports: [usage(available)] }),
-    ).toEqual({ kind: "signed_in" });
-    expect(status({ harnesses: work({ status: "error", error: "Binary crashed" }) })).toEqual({
-      kind: "error",
-      message: "Binary crashed",
-    });
-    expect(
-      status({
-        harnesses: work({ authStatus: "ready" }),
-        usageReports: [
-          usage({
-            status: "unavailable",
-            problem: { kind: "expired", expiresAt: "2026-12-14T00:00:00.000Z" },
-          }),
-        ],
-      }),
-    ).toEqual({ kind: "error", message: "Session expired" });
-    expect(
-      status({
-        usageReports: [
-          usage({ status: "unavailable", problem: { kind: "rejected", status: 403 } }),
-        ],
-      }),
-    ).toEqual({ kind: "error", message: "Access rejected (403)" });
-    expect(status({ refreshError: "Daemon unreachable" })).toEqual({
-      kind: "error",
-      message: "Daemon unreachable",
-    });
-
+  it("describes account sign-in action states", () => {
     expect(describeAccountSignInAction({ kind: "signed_in", highlight: false }).again).toBe(true);
     expect(describeAccountSignInAction({ kind: "checking_sign_in" })).toMatchObject({
       again: false,

@@ -1,10 +1,13 @@
-import type { SelectOption } from "../interaction/select";
 import { hostDisplayLabel } from "./hostRef";
 
 export const PRIMARY_HOST_VALUE = "__self__";
 export const PRIMARY_HOST_LABEL = "Primary host";
 
-export interface HostOption extends SelectOption {
+export interface HostOption {
+  value: string;
+  label: string;
+  description?: string;
+  disabled?: boolean;
   online: boolean;
 }
 

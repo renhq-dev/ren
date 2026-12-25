@@ -10,14 +10,25 @@ import Server from "lucide-solid/icons/server";
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import SquareCode from "lucide-solid/icons/square-code";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
-import type { ProjectDefault } from "@ren/protocol/ren/sidebar";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { AppUpdatesStore } from "../../lib/platform/appUpdates";
-import type { InstructionsTargetRequest } from "../../lib/settings/instructionsStore";
 import type { SchedulesStore } from "../../lib/settings/schedulesStore";
 import type { RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
+import type {
+  AppSettingsEntryPage,
+  GeneralEntryPage,
+  HarnessesEntryPage,
+  HostSettingsEntryPage,
+  HostsEntryPage,
+  HostsSettingsData,
+  ProfilesEntryPage,
+  ProfilesSettingsData,
+  ProjectDefaults,
+  SchedulesSettingsData,
+  SettingsEntryPage,
+} from "../../lib/settings/settingsData";
 import {
   isHostSettingsTab,
   SETTINGS_PAGE_IDS,
@@ -28,28 +39,17 @@ import {
 } from "../../lib/settings/settingsTabs";
 import type { ApiKeyStore } from "../../lib/usage/apiKeyStore";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
-import type { HostsSettingsData } from "./HostsSettings";
-import type { ProfilesSettingsData } from "./ProfilesSettings";
-import type { SchedulesSettingsData } from "./schedules/SchedulesSettings";
 
-export type GeneralEntryPage = "dictation";
-export type HostsEntryPage = "remote-access";
-export type ProfilesEntryPage = "new-profile";
-export interface HarnessesEntryPage {
-  harnessId: string;
-  verifyAccountId?: string;
-}
-
-export type AppSettingsEntryPage =
-  | { tab: "general"; page: GeneralEntryPage }
-  | { tab: "hosts"; page: HostsEntryPage }
-  | { tab: "instructions"; page: InstructionsTargetRequest };
-
-export type HostSettingsEntryPage =
-  | { tab: "profiles"; page: ProfilesEntryPage }
-  | { tab: "harnesses"; page: HarnessesEntryPage };
-
-export type SettingsEntryPage = AppSettingsEntryPage | HostSettingsEntryPage;
+export type {
+  AppSettingsEntryPage,
+  GeneralEntryPage,
+  HarnessesEntryPage,
+  HostSettingsEntryPage,
+  HostsEntryPage,
+  ProfilesEntryPage,
+  ProjectDefaults,
+  SettingsEntryPage,
+};
 
 type AppEntryPageFor<T extends AppSettingsEntryPage["tab"]> = Extract<
   AppSettingsEntryPage,
@@ -80,11 +80,6 @@ export interface SignInAccountRequest {
   label: string;
   command: string;
   homeDir: string | null;
-}
-
-export interface ProjectDefaults {
-  harnesses: Record<string, ProjectDefault>;
-  setHarness: (projectId: string, value: ProjectDefault | null) => void;
 }
 
 export interface AdminSettingsProps {

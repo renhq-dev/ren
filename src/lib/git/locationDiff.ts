@@ -9,11 +9,11 @@ import {
 } from "solid-js";
 import type { DiffCompare, DiffState } from "@ren/client";
 import { createByteLru } from "../byteLru";
-import { baseName, shortRefName } from "./gitHistory";
+import { baseName } from "./gitHistory";
 import type { DiffLine } from "./lineDiff";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
-import { formatAheadBehind } from "../locations/location";
+import { formatAheadBehind, shortRefName } from "../locations/location";
 
 const COUNT_FORMAT = new Intl.NumberFormat("en-US");
 

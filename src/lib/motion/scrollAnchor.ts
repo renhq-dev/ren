@@ -1,5 +1,3 @@
-import { isImeKeyEvent } from "../interaction/keyGuards";
-import { topModalPanel } from "../interaction/overlay";
 import { prefersReducedMotion } from "../platform/media";
 import { isEditableTarget } from "../platform/viewport";
 import { onVisibilityChange } from "../platform/wake";
@@ -17,6 +15,7 @@ interface BottomAnchorOptions {
   scrollEl: HTMLElement;
   contentEl: HTMLElement;
   isEnabled?: () => boolean;
+  isKeyBlocked?: (e: KeyboardEvent, scrollEl: HTMLElement) => boolean;
   onChange: (stuck: boolean, distance: number, pill: boolean) => void;
 }
 
@@ -556,9 +555,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || isImeKeyEvent(e)) return;
-    const modal = topModalPanel();
-    if (modal && typeof modal.contains === "function" && !modal.contains(scrollEl)) return;
+    if (e.defaultPrevented || options.isKeyBlocked?.(e, scrollEl)) return;
     const target = e.target as HTMLElement | null;
     const path = typeof e.composedPath === "function" ? e.composedPath() : undefined;
     const origin = (path?.[0] ?? target) as HTMLElement | null;

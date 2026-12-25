@@ -17,9 +17,9 @@ import { pathBasename } from "../locations/location";
 import {
   isLocationValid,
   normalizeFsPath,
+  resolvePendingLocation,
   type NewThreadCatalog,
 } from "../locations/locationCatalog";
-import { resolvePendingLocation } from "../threads/pendingThreads";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { activeTerminalColors, type TerminalInfo, type TerminalList } from "./terminalProtocol";

@@ -20,7 +20,7 @@ import {
   type HarnessBrand,
   type ModelBrand,
 } from "../../lib/harnesses/models";
-import { THREAD_STATUS_LABELS, type ThreadStatusKind } from "../../lib/threads/threads";
+import { THREAD_STATUS_LABELS, type ThreadStatusKind } from "../../lib/daemon/threads";
 import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
 import { encodeQr, qrPath } from "../../lib/platform/qrCode";
 import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";

@@ -1,6 +1,7 @@
 import type {
   RenAgent,
   RenAgentBackgroundWorkItem,
+  RenAgentCommandsResult,
   RenAgentHandle,
   RenAgentPermissionResponse,
   RenApi,
@@ -12,8 +13,7 @@ import {
   type SendMessageOptions,
 } from "@ren/client/internal/daemon-client";
 import type { AgentTimelineItem } from "@ren/protocol/agent-types";
-import type { HistoryClient } from "../threads/archiveHistory";
-import type { GitHistoryClient } from "../git/gitHistory";
+import { normalizePosixPath } from "../links";
 import {
   parseHostKey,
   scopeRemoteThread,
@@ -23,14 +23,70 @@ import {
   type HostKeyInput,
   type RawId,
 } from "./hostRef";
-import type { SchedulesClient } from "../settings/schedules";
-import type { SkillEntry, SkillSource } from "../composer/skills";
-import type { UsageReportEntry } from "../usage/usageReconcile";
-import { normalizeFsPath } from "../locations/locationCatalog";
-import { observeWorktreeSetup, type WorktreeSetupSnapshot } from "../locations/worktreeSetup";
 import { isRecord, readRecord } from "../records";
 import type { ProjectsHost } from "./projects";
 import { subscribeWithRenewal } from "./subscriptionRenewal";
+
+type HistoryClient = Pick<
+  DaemonClient,
+  "fetchAgentHistory" | "listArchivedWorkspaces" | "fetchRecentProviderSessions"
+>;
+
+export type GitHistoryClient = Pick<
+  DaemonClient,
+  "getCheckoutStatus" | "listCheckoutCommits" | "getCommitFileDiff"
+>;
+
+export type SchedulesClient = Pick<
+  DaemonClient,
+  | "scheduleList"
+  | "scheduleInspect"
+  | "schedulePause"
+  | "scheduleResume"
+  | "scheduleDelete"
+  | "scheduleRunOnce"
+  | "scheduleCreate"
+  | "scheduleUpdate"
+>;
+
+export type SkillEntry = RenAgentCommandsResult["commands"][number];
+
+export type SkillSource =
+  | { threadId: string; harnessId: string }
+  | { harnessId: string; model: string; cwd: string };
+
+type UsageListReportsResult = Awaited<ReturnType<DaemonClient["listUsageReports"]>>;
+
+export type UsageReportEntry = UsageListReportsResult["reports"][number] & {
+  hostId?: string | null;
+  hostLabel?: string | null;
+  rawReportId?: string;
+};
+
+type SetupObservation = ReturnType<DaemonClient["observeWorkspaceSetup"]>;
+export type WorktreeSetupSnapshot = NonNullable<Awaited<SetupObservation["ready"]>["snapshot"]>;
+
+export function observeWorktreeSetup(
+  daemon: Pick<DaemonClient, "observeWorkspaceSetup" | "subscribeConnectionStatus">,
+  worktreeId: string,
+  onSnapshot: (snapshot: WorktreeSetupSnapshot | null) => void,
+): () => void {
+  return subscribeWithRenewal(daemon, (lost) => {
+    const sub = daemon.observeWorkspaceSetup(worktreeId);
+    const off = sub.subscribe({
+      snapshot: (res) => onSnapshot(res.snapshot),
+      update: (msg) => {
+        if (msg.type !== "workspace_setup_progress") return;
+        if (msg.payload.workspaceId === worktreeId) onSnapshot(msg.payload);
+      },
+      error: () => lost(),
+    });
+    return () => {
+      off();
+      void sub.release().catch(() => {});
+    };
+  });
+}
 
 export interface HarnessSubagentInfo {
   id: string;
@@ -328,119 +384,6 @@ function subscribeRenewedEvent(
   };
 }
 
-function isOptionalNullableNumber(value: unknown): boolean {
-  return value === undefined || value === null || typeof value === "number";
-}
-
-function isUsageWindow(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    typeof value.id === "string" &&
-    typeof value.label === "string" &&
-    isOptionalNullableNumber(value.usedPct) &&
-    isOptionalNullableNumber(value.remainingPct) &&
-    isOptionalNullableNumber(value.shortfallPct)
-  );
-}
-
-function isUsageBalance(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    typeof value.id === "string" &&
-    typeof value.label === "string" &&
-    typeof value.unit === "string" &&
-    isOptionalNullableNumber(value.used) &&
-    isOptionalNullableNumber(value.remaining) &&
-    isOptionalNullableNumber(value.limit)
-  );
-}
-
-function isUsageDetail(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    typeof value.id === "string" &&
-    typeof value.label === "string" &&
-    typeof value.value === "string"
-  );
-}
-
-function isUsageProblem(value: unknown): boolean {
-  if (!isRecord(value)) return false;
-  switch (value.kind) {
-    case "expired":
-      return typeof value.expiresAt === "string";
-    case "rejected":
-      return typeof value.status === "number";
-    case "no_quota":
-      return typeof value.detail === "string";
-    default:
-      return false;
-  }
-}
-
-function isAvailableUsageReport(report: Record<string, unknown>): boolean {
-  return (
-    report.status === "available" &&
-    Array.isArray(report.windows) &&
-    report.windows.every(isUsageWindow) &&
-    (report.balances === undefined ||
-      (Array.isArray(report.balances) && report.balances.every(isUsageBalance))) &&
-    (report.details === undefined ||
-      (Array.isArray(report.details) && report.details.every(isUsageDetail)))
-  );
-}
-
-function isUsageReportStatus(report: Record<string, unknown>): boolean {
-  switch (report.status) {
-    case "available":
-      return isAvailableUsageReport(report);
-    case "unavailable":
-      return isUsageProblem(report.problem);
-    case "error":
-      return typeof report.error === "string";
-    case "not_fetched":
-      return true;
-    default:
-      return false;
-  }
-}
-
-function isUsageReportEntry(value: unknown): value is UsageReportEntry {
-  const entry = readRecord(value);
-  if (!entry) return false;
-  const report = readRecord(entry.report);
-  return (
-    typeof entry.id === "string" &&
-    typeof entry.fetchedAt === "string" &&
-    typeof entry.sourceId === "string" &&
-    typeof entry.sourceLabel === "string" &&
-    isRecord(entry.account) &&
-    report !== null &&
-    isUsageReportStatus(report) &&
-    (entry.lastSuccessful === undefined ||
-      (isRecord(entry.lastSuccessful) &&
-        typeof entry.lastSuccessful.fetchedAt === "string" &&
-        isRecord(entry.lastSuccessful.report) &&
-        isAvailableUsageReport(entry.lastSuccessful.report))) &&
-    (entry.unresolved === undefined ||
-      (isRecord(entry.unresolved) &&
-        typeof entry.unresolved.tier === "string" &&
-        typeof entry.unresolved.reason === "string" &&
-        typeof entry.unresolved.title === "string" &&
-        typeof entry.unresolved.detail === "string")) &&
-    (entry.loginErrors === undefined ||
-      (Array.isArray(entry.loginErrors) &&
-        entry.loginErrors.every(
-          (item) =>
-            isRecord(item) &&
-            typeof item.harness === "string" &&
-            isRecord(item.report) &&
-            (item.report.status === "unavailable" || item.report.status === "error") &&
-            isUsageReportStatus(item.report),
-        )))
-  );
-}
-
 interface ClientDeps {
   daemon: DaemonClient;
   api: RenApi;
@@ -458,7 +401,7 @@ interface ClientDeps {
 }
 
 export function hostHomeDir(client: Pick<RenDaemonClient, "admin">): string | null {
-  return normalizeFsPath(client.admin.getLastServerInfoMessage()?.homeDir) || null;
+  return normalizePosixPath(client.admin.getLastServerInfoMessage()?.homeDir) || null;
 }
 
 export function createRenDaemonClient({
@@ -743,8 +686,8 @@ export function createRenDaemonClient({
           if (msg.type !== "status") return;
           const payload = readRecord(msg.payload);
           if (payload?.status !== "usage_report_changed") return;
-          if (!isUsageReportEntry(payload.report)) return;
-          handler(payload.report);
+          if (!isRecord(payload.report)) return;
+          handler(payload.report as UsageReportEntry);
         },
         { onRestored },
       ).release,
@@ -833,12 +776,7 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
     }) as RoutedRenDaemonClient[K];
 
   return {
-    admin: base.admin,
-    projects: base.projects,
-    config: base.config,
-    git: base.git,
-    schedules: base.schedules,
-    providers: base.providers,
+    ...base,
     agents: {
       ref: (thread) => {
         if (typeof thread === "string") {
@@ -957,24 +895,11 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
         throw err;
       }
     },
-    fetchAgentHistory: (historyOptions) => base.fetchAgentHistory(historyOptions),
-    listArchivedWorkspaces: (listOptions) => base.listArchivedWorkspaces(listOptions),
-    fetchRecentProviderSessions: (sessionOptions) =>
-      base.fetchRecentProviderSessions(sessionOptions),
-    listUsageReports: (listOptions, onReport) => base.listUsageReports(listOptions, onReport),
-    subscribeUsageReportChanges: (handler, onRestored) =>
-      base.subscribeUsageReportChanges(handler, onRestored),
     subscribeBackgroundWork: routed("subscribeBackgroundWork"),
-    observeDiff: (compare) => base.observeDiff(compare),
     searchAgentTimeline: (searchOptions) => {
       const { rawId, client } = route(searchOptions.agentId);
       return client.searchAgentTimeline({ ...searchOptions, agentId: rawId });
     },
-    uploadFile: (input) => base.uploadFile(input),
-    readFile: (cwd, filePath, requestId, maxBytes, timeout) =>
-      base.readFile(cwd, filePath, requestId, maxBytes, timeout),
-    listDirectory: (cwd, directoryPath, requestId) =>
-      base.listDirectory(cwd, directoryPath, requestId),
     startDictationStream: (dictationId, format) =>
       deps.primary.startDictationStream(dictationId, format),
     sendDictationStreamChunk: (dictationId, seq, audio, format) =>
@@ -985,13 +910,5 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
     subscribeDictationEvents: (handlers) => deps.primary.subscribeDictationEvents(handlers),
     observeWorkspaceSetup: routed("observeWorkspaceSetup"),
     runWorkspaceSetup: routed("runWorkspaceSetup"),
-    observeTerminals: (input) => base.observeTerminals(input),
-    createTerminal: (cwd, name, requestId, createOptions) =>
-      base.createTerminal(cwd, name, requestId, createOptions),
-    killTerminal: (terminalId, requestId) => base.killTerminal(terminalId, requestId),
-    renameTerminal: (input) => base.renameTerminal(input),
-    observeTerminal: (terminalId, receive, observeOptions) =>
-      base.observeTerminal(terminalId, receive, observeOptions),
-    sendTerminalInput: (terminalId, message) => base.sendTerminalInput(terminalId, message),
   };
 }

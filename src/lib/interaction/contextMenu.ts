@@ -1,4 +1,4 @@
-import { stripImageRetryParam } from "../media/imageLoad";
+import { stripImageRetryParam } from "../platform/edgeContract";
 import { isImeKeyEvent } from "./keyGuards";
 
 export type ContextMenuAction =

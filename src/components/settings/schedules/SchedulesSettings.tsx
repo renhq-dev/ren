@@ -23,7 +23,6 @@ import {
   listScheduleProjects,
   type Schedule,
   type TimeContext,
-  type SchedulesClient,
 } from "../../../lib/settings/schedules";
 import { createSchedulesStore, type SchedulesStore } from "../../../lib/settings/schedulesStore";
 import { BaseButton } from "../../ui/BaseButton";
@@ -37,10 +36,7 @@ import { glideSettingsRows } from "../settingsGlide";
 import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../../ui/States";
 import { ScheduleDetail } from "./ScheduleDetail";
 import { ScheduleEditor, type ScheduleEditorStep } from "./ScheduleEditor";
-import type { RenProject } from "@ren/client";
 import type { HarnessCatalogEntry } from "../../../lib/harnesses/models";
-import type { DaemonConnState, RenDaemonClient } from "../../../lib/daemon/daemon";
-import type { Profile } from "../../../lib/harnesses/profiles";
 import {
   useCloseGuard,
   type RegisterCloseGuard,
@@ -49,24 +45,12 @@ import {
 import { HeaderAddButton, SettingsScroll } from "../SettingsParts";
 import parts from "../SettingsParts.module.css";
 import list from "../../ui/SettingsList.module.css";
+import type { SchedulesSettingsData } from "../../../lib/settings/settingsData";
 import styles from "./SchedulesSettings.module.css";
 
-const DEVICE_TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+export type { SchedulesSettingsData };
 
-export interface SchedulesSettingsData {
-  client: SchedulesClient | null;
-  clientEpoch: number;
-  connState: DaemonConnState;
-  harnessCatalog: readonly HarnessCatalogEntry[];
-  alternateAccounts?: readonly RegisteredAlternateAccount[];
-  profiles: readonly Profile[];
-  projects: readonly RenProject[];
-  hostId: string | null;
-  readFile: RenDaemonClient["readFile"] | null;
-  canOpenThread: (threadId: string) => boolean;
-  onReconnect: () => void;
-  onOpenThread: (threadId: string) => void;
-}
+const DEVICE_TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 interface SchedulesSettingsProps extends SchedulesSettingsData {
   open: boolean;

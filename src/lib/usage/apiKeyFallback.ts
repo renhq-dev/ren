@@ -5,6 +5,7 @@ import type {
   HarnessKeyMode,
   HarnessKeyView,
 } from "@ren/protocol/ren/credentials";
+import { API_KEY_SWITCH_TYPE } from "../timeline/timeline";
 import { SYSTEM_ERROR_PREFIX } from "./turnFailure";
 import { isRecord } from "../records";
 
@@ -16,7 +17,6 @@ export const CLAUDE_CONSOLE_KEYS_URL = "https://platform.claude.com/settings/key
 const CLAUDE_SPEND_URL = "https://platform.claude.com/settings/billing";
 
 export const API_KEY_SPANS_LABEL = "ren.api-key-spans";
-export const API_KEY_SWITCH_TYPE = "api_key_switch";
 export const CONTINUE_PROMPT = "continue";
 export const API_KEY_ON_LABEL = "Continued on API key";
 export const API_KEY_OFF_LABEL = "Back on subscription";

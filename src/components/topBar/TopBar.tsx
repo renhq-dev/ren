@@ -1,9 +1,8 @@
 import { createMemo, Show, untrack, type JSX } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type { TopBar as TopBarSlots } from "../../lib/shell/layout";
-import { createEnterPhase } from "../../lib/interaction/dialog";
 import { glassSheen } from "../../lib/motion/glassSheen";
-import { createPresence, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
+import { createEnterPhase, createPresence, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { chromeDragRegion } from "../../lib/platform/platform";
 import { bindWheelPassthrough } from "../../lib/platform/wheelPassthrough";
 import { focusOpenedThread } from "../../lib/threads/mainFocus";

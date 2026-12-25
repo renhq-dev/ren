@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
-import { createEnterPhase } from "../interaction/dialog";
+import { createEnterPhase } from "../motion/presence";
 import { isImeKeyEvent } from "../interaction/keyGuards";
 import { prefersReducedMotion } from "../platform/media";
 import {

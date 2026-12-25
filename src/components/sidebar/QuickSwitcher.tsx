@@ -49,11 +49,11 @@ import {
   searchQuickSwitcher,
   type QuickSwitcherAction,
   type QuickSwitcherItem,
-} from "../../lib/sidebar/quickSwitcher";
+} from "../../lib/shell/quickSwitcher";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { HistoryTab } from "../../lib/sidebar/switcherHistory";
-import { THREAD_STATUS_LABELS } from "../../lib/threads/threads";
+import { THREAD_STATUS_LABELS } from "../../lib/daemon/threads";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";

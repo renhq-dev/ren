@@ -4,10 +4,10 @@ import LogIn from "lucide-solid/icons/log-in";
 import Trash from "lucide-solid/icons/trash";
 import { ANTIGRAVITY_HARNESS_ID } from "../../lib/usage/apiKeyFallback";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { evaluateAccountAuthStatus } from "../../lib/usage/accountAuth";
 import {
   buildAccountSignInCommand,
   describeAccountSignInAction,
-  evaluateAccountAuthStatus,
   getAccountHarnessSpec,
   type AccountVerificationState,
   type AlternateAccount,

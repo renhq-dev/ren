@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
-import { moveProfileToIndex, type Profile } from "../../lib/harnesses/profiles";
+import { moveProfileToIndex, type Profile } from "../../lib/daemon/profileRecords";
 import { createDialogTrail, DialogTrailContext } from "../ui/DialogTrail";
 import ProfilesSettings from "./ProfilesSettings";
 import { fakeProfiles } from "../../test/fakeDaemon";

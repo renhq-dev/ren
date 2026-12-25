@@ -3,15 +3,15 @@ import type { HostSummary } from "@ren/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHostScope } from "./hostScope";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
-import type { HarnessCatalogEntry } from "../harnesses/models";
-import type { DaemonConnState, RenDaemonClient } from "./daemon";
+import type { HarnessCatalogEntry } from "./models";
+import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 
 const catalogs = vi.hoisted(() => ({
   pending: [] as Array<(entries: HarnessCatalogEntry[] | null, settled?: boolean) => void>,
   cached: [] as HarnessCatalogEntry[],
   onLoad: null as (() => void) | null,
 }));
-vi.mock("../harnesses/harnesses", () => ({
+vi.mock("./harnesses", () => ({
   hostHarnessCatalog: () => ({
     getCached: () => catalogs.cached,
     load: () =>

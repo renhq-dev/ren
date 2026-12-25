@@ -1,6 +1,9 @@
-import { resolveGroupedHarnessSelection, type GroupedHarnessParent } from "./harnessAccounts";
-import { formatReasoningLabel, type HarnessCatalogEntry } from "./models";
-import { draftModel, withSelected, type EditorDraft } from "../settings/profileEditor";
+import {
+  resolveGroupedHarnessSelection,
+  type GroupedHarnessParent,
+} from "../harnesses/harnessAccounts";
+import { formatReasoningLabel, type HarnessCatalogEntry } from "../harnesses/models";
+import { draftModel, withSelected, type EditorDraft } from "./profileEditor";
 
 type HarnessDraft = Pick<EditorDraft, "provider" | "model" | "thinkingOptionId" | "permissionId">;
 

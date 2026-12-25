@@ -1,7 +1,6 @@
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
-import type { CreateThreadOptions } from "../daemon/daemon";
+import { readParentThreadId } from "../daemon/threads";
 import { formatHomePath, normalizePosixPath } from "../links";
-import { readParentThreadId } from "../sidebar/sidebar";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import type { NewWorktreeOptions } from "./worktreeOptions";
 
@@ -250,13 +249,19 @@ export function isLocationValid(
   return Boolean(location.directoryPath.trim());
 }
 
+export interface CreateLocationTarget {
+  mode: "reuse" | "worktree" | "directory";
+  hostId?: string;
+  locationId?: string;
+  projectId?: string;
+  directoryPath?: string;
+  worktreeOptions?: NewWorktreeOptions | null;
+}
+
 export function resolveCreateLocation(
   location: NewThreadLocation,
   worktreeOptions: NewWorktreeOptions | null = null,
-): Pick<
-  CreateThreadOptions,
-  "mode" | "locationId" | "projectId" | "directoryPath" | "worktreeOptions" | "hostId"
-> {
+): CreateLocationTarget {
   if (location.kind === "workspace") return { mode: "reuse", locationId: location.workspaceId };
   if (location.kind === "worktree") {
     return {
@@ -330,4 +335,35 @@ export function projectNewThreadLocation(
 
 export function resolveDefaultLocation(catalog: NewThreadCatalog): NewThreadLocation | null {
   return catalog.onlyProject && projectNewThreadLocation(catalog.onlyProject, catalog.hostId);
+}
+
+export interface PendingLocationInfo {
+  locationId: string | null;
+  projectId: string | null;
+  projectLabel: string;
+  rootPath: string;
+  isGit: boolean;
+  workspaceKind: "worktree" | "directory";
+}
+
+export function resolvePendingLocation(
+  location: NewThreadLocation,
+  catalog: NewThreadCatalog,
+): PendingLocationInfo {
+  const projectId = getLocationProjectId(location, catalog);
+  const entry =
+    location.kind === "workspace" ? catalog.locationById.get(location.workspaceId) : undefined;
+  const proj = projectId ? catalog.projectById.get(projectId) : undefined;
+  return {
+    locationId: location.kind === "workspace" ? location.workspaceId : null,
+    projectId,
+    projectLabel: entry?.projectLabel || proj?.label || formatLocationLabel(location, catalog),
+    rootPath:
+      entry?.location.workspaceDirectory ||
+      (location.kind === "directory" ? location.directoryPath : "") ||
+      proj?.rootPath ||
+      "",
+    isGit: entry ? entry.isWorktree || entry.location.projectKind === "git" : Boolean(proj?.isGit),
+    workspaceKind: location.kind === "worktree" || entry?.isWorktree ? "worktree" : "directory",
+  };
 }

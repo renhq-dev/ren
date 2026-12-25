@@ -1,10 +1,9 @@
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { crossHostLabel } from "../daemon/hostRef";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
-import { getSidebarAncestorIds, readParentThreadId, type SidebarNode } from "../sidebar/sidebar";
-import { sortSubagents } from "./activeWork";
+import { readParentThreadId, threadDisplayName, type ThreadStatusKind } from "../daemon/threads";
+import { getSidebarAncestorIds, sortSubagents, type SidebarNode } from "../sidebar/sidebar";
 import { sortHarnessSubagents } from "./harnessSubagents";
-import { threadDisplayName, type ThreadStatusKind } from "./threads";
 
 type SubagentTreeEntry =
   | {

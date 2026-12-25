@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RenAgent, RenWorkspace } from "@ren/client";
-import { sortSubagents } from "../threads/activeWork";
+import { readParentThreadId } from "../daemon/threads";
+import { setUsageHidden } from "../usage/usagePrefs";
 import {
   addSidebarFolder,
   applyFocusLock,
@@ -11,7 +12,6 @@ import {
   moveAndUnpinThread,
   moveSidebarFolder,
   moveThreadToFolder,
-  readParentThreadId,
   recordHarnessPref,
   recordNewThreadChoice,
   renameSidebarFolder,
@@ -20,7 +20,7 @@ import {
   setProjectDefault,
   setSidebarSortMode,
   setThreadPinned,
-  setUsageHidden,
+  sortSubagents,
 } from "./sidebar";
 import {
   DEFAULT_SIDEBAR_STATE,

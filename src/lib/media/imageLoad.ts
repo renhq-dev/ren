@@ -2,10 +2,12 @@ import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "
 import type { RenDaemonClient } from "../daemon/daemon";
 import { fileBaseName, isAbsoluteFsPath, isLocalPath, parseFileHref } from "../links";
 import {
+  IMAGE_RETRY_PARAM,
   isLocalImageUrl as isEdgeLocalImageUrl,
   isLocalVideoUrl as isEdgeLocalVideoUrl,
   localImageUrl,
   parseLocalImageUrl,
+  stripImageRetryParam,
 } from "../platform/edgeContract";
 import { onWake, type WakeSource } from "../platform/wake";
 import {
@@ -17,7 +19,6 @@ import {
 } from "./remoteMedia";
 
 export const IMAGE_RETRY_DELAYS_MS = [400, 1200, 3000] as const;
-const IMAGE_RETRY_PARAM = "_r";
 const IMAGE_VIEW_PARAM = "view";
 const LIGHTBOX_IMAGE_VIEW = "lightbox";
 
@@ -71,16 +72,6 @@ export function withImageRetryParam(src: string, attempt: number, origin?: strin
   const parsed = parseLocalImageUrl(src, origin);
   if (!parsed) return src;
   parsed.url.searchParams.set(IMAGE_RETRY_PARAM, String(attempt));
-  return parsed.relative
-    ? `${parsed.url.pathname}${parsed.url.search}${parsed.url.hash}`
-    : parsed.url.href;
-}
-
-export function stripImageRetryParam(src: string, origin?: string | null): string {
-  if (!src) return src;
-  const parsed = parseLocalImageUrl(src, origin);
-  if (!parsed?.url.searchParams.has(IMAGE_RETRY_PARAM)) return src;
-  parsed.url.searchParams.delete(IMAGE_RETRY_PARAM);
   return parsed.relative
     ? `${parsed.url.pathname}${parsed.url.search}${parsed.url.hash}`
     : parsed.url.href;

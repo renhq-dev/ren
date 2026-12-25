@@ -1,10 +1,11 @@
-import { formatHomePath, type FileLink } from "../links";
-import { clamp } from "./placement";
 import {
+  formatHomePath,
   THREAD_LINK_CLASS,
+  type FileLink,
   type ThreadLinkGlyph,
   type ThreadLinkInfo,
-} from "../threads/threadLinks";
+} from "../links";
+import { clamp } from "../math";
 
 const LINK_PREVIEW_SELECTOR = "a[href], button[data-file-path], button[data-thread-id]";
 const LINK_PREVIEW_SCOPE = `[data-selectable='true'], .${THREAD_LINK_CLASS}`;

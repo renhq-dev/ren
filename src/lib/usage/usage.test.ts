@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SIDEBAR_STATE, setUsageHidden, type SidebarState } from "../sidebar/sidebar";
+import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import {
   applyPushedUsageReport,
   filterVisibleUsageReports,
@@ -38,6 +38,7 @@ import {
   usageApiKeyKey,
   usageBalancePinKey,
   usageExtraUsageHideKey,
+  setUsageHidden,
   usageWindowPinKey,
 } from "./usagePrefs";
 import { formatUsageReset, resolveWindowPace } from "./usageFormat";

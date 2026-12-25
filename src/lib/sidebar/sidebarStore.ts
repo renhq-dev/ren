@@ -8,16 +8,17 @@ import {
   subscribePlugin,
   type PluginRpcClient,
 } from "../daemon/pluginSubscription";
-import { landDetachedThread } from "../threads/threadActions";
 import {
   applyUsagePin,
   applyUsageReorder,
+  setUsageHidden,
   type UsagePinIntent,
   type UsageReorderIntent,
 } from "../usage/usagePrefs";
 import {
   addSidebarFolder,
   deleteSidebarFolder,
+  landDetachedThread,
   moveAndUnpinThread,
   moveSidebarFolder,
   moveThreadToFolder,
@@ -30,7 +31,6 @@ import {
   setSidebarSortMode,
   setThreadPinned,
   setThreadUnread,
-  setUsageHidden,
   type FolderMovePlacement,
   type HarnessDraftPref,
   type NewThreadChoiceInput,

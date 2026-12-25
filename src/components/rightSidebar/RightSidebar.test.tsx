@@ -13,7 +13,7 @@ import {
 } from "../../lib/settings/instructionsStore";
 import type { ThreadLocationInfo } from "../../lib/locations/location";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
-import type { DraftDetails, DraftWorktreeBase } from "../../lib/threads/newThreadSidebar";
+import type { DraftDetails, DraftWorktreeBase } from "../../lib/locations/newThreadSidebar";
 import type { StageDetails } from "../../lib/threads/stageDetails";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { isDisabled } from "../../lib/interaction/disabled";

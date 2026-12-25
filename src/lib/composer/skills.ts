@@ -1,14 +1,10 @@
 import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
-import type { RenAgentCommandsResult } from "@ren/client";
+import type { SkillEntry, SkillSource } from "../daemon/client";
 import type { TextRange } from "./mentions";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { createSuggestionList } from "./suggestionList";
 
-export type SkillEntry = RenAgentCommandsResult["commands"][number];
-
-export type SkillSource =
-  | { threadId: string; harnessId: string }
-  | { harnessId: string; model: string; cwd: string };
+export type { SkillEntry, SkillSource };
 
 type SkillPosition = "start" | "inline";
 

@@ -33,10 +33,10 @@ import {
   type DraftTarget,
   type RightSidebarView,
 } from "../../lib/git/locationGitStore";
-import type { DraftWorktreeBase } from "../../lib/threads/newThreadSidebar";
+import type { DraftWorktreeBase } from "../../lib/locations/newThreadSidebar";
 import { baseName } from "../../lib/git/gitHistory";
 import { isRemoteHostKey, hostIdFromKey, type HostInfo } from "../../lib/daemon/hostRef";
-import { createOfflineRetryClock } from "../../lib/daemon/hostScope";
+import { createOfflineRetryClock } from "../../lib/harnesses/hostScope";
 import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
 import { truncateText } from "../../lib/timeline/turns";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";

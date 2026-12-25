@@ -8,6 +8,25 @@ import type {
 import { isVideoPath } from "../links";
 import { localVideoUrl } from "../platform/edgeContract";
 
+export const API_KEY_SWITCH_TYPE = "api_key_switch";
+
+export interface TimelineOptimisticStore {
+  messagesFor: (threadId: string) => readonly { state: string }[];
+  clearStarting: (threadId: string) => void;
+}
+
+export interface TimelineBottomState {
+  ready: boolean;
+  failed: boolean;
+  recovering: boolean;
+  searching: boolean;
+  atLatest: boolean;
+}
+
+export function timelineAtBottom(state: TimelineBottomState): boolean {
+  return state.ready && !state.failed && !state.recovering && !state.searching && state.atLatest;
+}
+
 export interface UserImageRef {
   id: string;
   path: string;

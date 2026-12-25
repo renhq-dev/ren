@@ -1,17 +1,27 @@
 import { batch, createMemo, createSignal, onCleanup } from "solid-js";
 import type { RenAgent } from "@ren/client";
+import { resolveThreadRef } from "../daemon/threadLinks";
+import type { ThreadStatusKind } from "../daemon/threads";
 import {
   hostDisabledBaseHarnesses,
   type RegisteredAlternateAccount,
 } from "../harnesses/accountRegistry";
 import type { PeekPresence } from "./autoRead";
-import { afterFirstPaint, type DialogExitVariant } from "../interaction/dialog";
+import type { DialogExitVariant } from "../interaction/dialog";
+import { afterFirstPaint } from "../motion/presence";
 import {
   formatTargetDisplayText,
   resolveTargetDisplay,
   type HarnessCatalogEntry,
 } from "../harnesses/models";
-import { resolveThreadRef, type ThreadLinkIntent } from "./threadLinks";
+import type { ThreadLinkIntent } from "./threadLinks";
+
+export interface ThreadPeekSummary {
+  statusKind: ThreadStatusKind;
+  context: string | null;
+  modelLabel: string | null;
+  accountTag?: string | null;
+}
 
 export function resolvePeekTarget(input: {
   harnessId: string;

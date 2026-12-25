@@ -4,33 +4,62 @@ import { errorText } from "../errorText";
 import { hasPendingUploads, type FileDraft } from "../composer/fileAttachments";
 import { imagePreviewRefs, outgoingAttachments } from "../composer/images";
 import type { OptimisticStore } from "../composer/optimistic";
+import type { QueueAttachment } from "../composer/queue";
 import type { createDaemonStore } from "../daemon/daemon";
-import { isRemoteHostKey, rawIdFromKey, toHostKey } from "../daemon/hostRef";
+import {
+  isRemoteHostKey,
+  rawIdFromKey,
+  toHostKey,
+  type HostIdInput,
+  type HostKeyInput,
+  type RawIdInput,
+} from "../daemon/hostRef";
 import {
   formatHarnessLabel,
   type HarnessCatalogEntry,
   type ModelOption,
 } from "../harnesses/models";
 import { verifiedOptions } from "../harnesses/options";
-import { resolveCreateLocation, type NewThreadCatalog } from "../locations/locationCatalog";
+import {
+  resolveCreateLocation,
+  resolvePendingLocation,
+  type NewThreadCatalog,
+} from "../locations/locationCatalog";
+import { resolveDraftDetails } from "../locations/newThreadSidebar";
 import type { NewWorktreeOptions } from "../locations/worktreeOptions";
 import type { SidebarStore } from "../sidebar/sidebarStore";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { parseUserFiles } from "../timeline/timeline";
-import { resolveDraftDetails } from "./newThreadSidebar";
 import {
   resolvePendingCapabilities,
-  resolvePendingLocation,
   type createPendingThreadsOverlay,
   type PendingThreadInput,
 } from "./pendingThreads";
 import { locationHostId, type DraftTargetIssue, type NewThreadDraft } from "./newThreadResolution";
 
+export interface CreateThreadOptions {
+  mode: "reuse" | "worktree" | "directory";
+  rawThreadId: RawIdInput;
+  hostId?: HostIdInput;
+  locationId?: HostKeyInput;
+  projectId?: string;
+  directoryPath?: string;
+  worktreeOptions?: NewWorktreeOptions | null;
+  harnessModel: string;
+  permissionId?: string | null;
+  thinkingOptionId?: string | null;
+  systemPrompt?: string | null;
+  options?: Record<string, unknown> | null;
+  prompt?: string;
+  clientMessageId: string;
+  attachments?: QueueAttachment[];
+  onLocationCreated: (locationId: string) => void;
+}
+
 export interface NewThreadSubmitDeps {
-  daemon: Pick<
-    ReturnType<typeof createDaemonStore>,
-    "threads" | "connState" | "setSelectedId" | "createThread"
-  >;
+  daemon: Pick<ReturnType<typeof createDaemonStore>, "threads" | "connState" | "setSelectedId"> & {
+    createThread: (options: CreateThreadOptions) => Promise<void>;
+  };
   sidebar: Pick<SidebarStore, "state" | "recordNewThreadChoice" | "expandFolder" | "expandSection">;
   optimistic: OptimisticStore;
   pendingThreads: ReturnType<typeof createPendingThreadsOverlay>;

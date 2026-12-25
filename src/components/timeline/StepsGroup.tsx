@@ -39,6 +39,7 @@ import { Keyed } from "../../lib/keyed";
 import type { PrWatchLookup } from "../../lib/prWatch/prWatchCore";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
+import { isScrollKeyBlocked } from "../../lib/interaction/overlay";
 import { bindBottomAnchor, type BottomAnchor } from "../../lib/motion/scrollAnchor";
 import {
   attachEdgeFade,
@@ -488,6 +489,7 @@ function StepsList(props: StepsListProps) {
     const nextAnchor = bindBottomAnchor({
       scrollEl: listEl,
       contentEl: innerEl,
+      isKeyBlocked: isScrollKeyBlocked,
       onChange: setStickToBottom,
     });
     const nextFade = attachEdgeFade(listEl, {

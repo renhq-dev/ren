@@ -15,10 +15,11 @@ import {
   planLiveLanding,
   type ArrivalMotion,
 } from "../../lib/timeline/arrivals";
-import { timelineAtBottom } from "../../lib/threads/autoRead";
+import { timelineAtBottom } from "../../lib/timeline/timeline";
 import { prefersReducedMotion } from "../../lib/platform/media";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
 import { createPresence, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
+import { isScrollKeyBlocked } from "../../lib/interaction/overlay";
 import {
   bindBottomAnchor,
   createArrivalMark,
@@ -69,6 +70,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
       scrollEl: options.scrollEl(),
       contentEl: options.columnEl(),
       isEnabled: options.ready,
+      isKeyBlocked: isScrollKeyBlocked,
       onChange: (stuck, _distance, pill) => {
         batch(() => {
           setStickToBottom(stuck);

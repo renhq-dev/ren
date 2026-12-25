@@ -1,14 +1,13 @@
 import type { RenAgent, RenWorkspace } from "@ren/client";
-import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@ren/protocol/agent-labels";
-import { parseHostKey, toHostKey } from "../daemon/hostRef";
 import {
   applyThreadStatusFloors,
   threadDisplayName,
   getThreadStatusKind,
+  readParentThreadId,
   statusRank,
   type ThreadStatusFloors,
   type ThreadStatusKind,
-} from "../threads/threads";
+} from "../daemon/threads";
 
 import {
   locationKey,
@@ -182,16 +181,11 @@ export function setSidebarSortMode(state: SidebarState, sortMode: SidebarSortMod
   return { ...state, sortMode };
 }
 
-export function setUsageHidden(state: SidebarState, key: string, hidden: boolean): SidebarState {
-  const clean = key.trim();
-  if (!clean) return state;
-  const current = state.usageHidden ?? [];
-  const exists = current.includes(clean);
-  if (hidden && !exists) return { ...state, usageHidden: [...current, clean] };
-  if (!hidden && exists) {
-    return { ...state, usageHidden: current.filter((item) => item !== clean) };
-  }
-  return state;
+export function landDetachedThread(state: SidebarState, threadId: string): SidebarState {
+  return {
+    ...moveThreadToFolder(state, threadId, null),
+    pinnedIds: state.pinnedIds.filter((id) => id !== threadId),
+  };
 }
 
 export function sameProjectDefault(
@@ -355,28 +349,10 @@ export interface LockedFocusTier {
   rank: number;
 }
 
-export function readParentThreadId(
-  thread: Omit<RenAgent, "labels"> & { labels?: RenAgent["labels"] },
-  location: RenWorkspace | null,
-  primaryHostId?: string | null,
-): string | null {
-  const ownHostId = parseHostKey(thread.id).hostId;
-  const labelParent = thread.labels?.[PARENT_AGENT_ID_LABEL];
-  if (typeof labelParent === "string" && labelParent.trim()) {
-    const rawParent = labelParent.trim();
-    const labelParentServer = thread.labels?.[PARENT_SERVER_ID_LABEL];
-    const parentServer =
-      typeof labelParentServer === "string" && labelParentServer.trim()
-        ? labelParentServer.trim()
-        : ownHostId;
-    return toHostKey(parentServer, rawParent, primaryHostId);
-  }
-  const metadataParentId = location?.metadata?.parentAgentId;
-  if (typeof metadataParentId === "string" && metadataParentId.trim()) {
-    const resolved = toHostKey(ownHostId, metadataParentId.trim(), primaryHostId);
-    if (resolved !== thread.id) return resolved;
-  }
-  return null;
+export function sortSubagents(subagents: readonly SidebarNode[]): SidebarNode[] {
+  return [...subagents]
+    .slice()
+    .sort((a, b) => b.thread.createdAt.localeCompare(a.thread.createdAt));
 }
 
 function rollUpStatus(own: ThreadStatusKind, subagents: readonly SidebarNode[]): ThreadStatusKind {
