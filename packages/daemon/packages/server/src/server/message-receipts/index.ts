@@ -60,9 +60,7 @@ export class MessageReceipts {
   complete(input: { agentId: string; messageId: string; fingerprint: string }): Promise<void> {
     const { agentId, fingerprint } = input;
     const key = receiptKey(input);
-    return this.exclusive(key, () =>
-      writeJsonFileAtomic(this.file(key), { fingerprint, agentId, state: "completed" }),
-    );
+    return writeJsonFileAtomic(this.file(key), { fingerprint, agentId, state: "completed" });
   }
 
   /** One operation per message at a time. */

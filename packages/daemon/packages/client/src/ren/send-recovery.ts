@@ -27,7 +27,13 @@ function waitForReconnect(
 ): Promise<void> {
   const status = deps.getStatus();
   if (status === "connected" && deps.getGeneration() > afterGeneration) return Promise.resolve();
-  if (status === "disposed") return Promise.reject(new Error("Daemon client closed"));
+  if (status === "disposed") {
+    return Promise.reject(
+      new DaemonConnectionError("Daemon client closed", "DAEMON_CONNECTION_LOST", {
+        cause: lastError,
+      }),
+    );
+  }
   if (!deps.canReconnect()) return Promise.reject(deps.getTerminalError?.() ?? lastError);
 
   return new Promise<void>((resolve, reject) => {
@@ -60,7 +66,11 @@ function waitForReconnect(
       if (nextStatus === "connected" && deps.getGeneration() > afterGeneration) {
         succeed();
       } else if (nextStatus === "disposed") {
-        fail(new Error("Daemon client closed"));
+        fail(
+          new DaemonConnectionError("Daemon client closed", "DAEMON_CONNECTION_LOST", {
+            cause: lastError,
+          }),
+        );
       } else if (!deps.canReconnect()) {
         fail(deps.getTerminalError?.() ?? lastError);
       }

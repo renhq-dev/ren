@@ -1048,8 +1048,10 @@ export function findMatchedOptimisticIds(
 
 export function collectConfirmedMessageIds(serverItems: readonly TimelineItem[]): string[] {
   const ids: string[] = [];
-  for (const item of serverItems) {
+  for (let i = 0; i < serverItems.length; i += 1) {
+    const item = serverItems[i];
     if (item.type !== "user_message") continue;
+    if (serverItems[i + 1]?.type === "error") continue;
     if (item.clientMessageId) ids.push(item.clientMessageId);
     if (item.messageId && item.messageId !== item.clientMessageId) ids.push(item.messageId);
   }

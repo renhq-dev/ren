@@ -9,6 +9,7 @@ import {
   type DeliveryRequest,
 } from "./composerDelivery";
 import { EMPTY_DRAFT, type ThreadDraft } from "./composerDrafts";
+import { collectConfirmedMessageIds } from "../timeline/timeline";
 import type { HarnessSelection } from "../harnesses/models";
 import type { PromptRequest } from "./prompts";
 import type { TransferPlan } from "./pendingHarnessSwitch";
@@ -305,14 +306,23 @@ describe("composerDelivery contract", () => {
 
     const next = t.delivery.deliver(t.request({ draft: t.drafts.a }));
     expect(t.drafts.a.rejectedSend).toBeNull();
-    t.sends[1].reject(new Error("provider start failed"));
+    t.sends[1].reject(new Error("agent_request_outcome_unknown"));
     await next;
     expect(t.delivery.sendState("a")).toBe("idle");
     expect(t.drafts.a).toMatchObject({
       text: "2 kurumafu",
-      error: "harness start failed",
+      error: "agent_request_outcome_unknown",
       failedSend: null,
       rejectedSend: null,
     });
+
+    expect(
+      collectConfirmedMessageIds([
+        { key: "u1", type: "user_message", clientMessageId: "m-ok", messageId: "m-ok" },
+        { key: "a1", type: "assistant_message", text: "done" },
+        { key: "u2", type: "user_message", clientMessageId: "m-rej", messageId: "m-rej" },
+        { key: "e1", type: "error", error: "provider rejected" },
+      ]),
+    ).toEqual(["m-ok"]);
   });
 });

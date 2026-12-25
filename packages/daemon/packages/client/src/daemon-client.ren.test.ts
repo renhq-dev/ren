@@ -397,7 +397,12 @@ it("rejects sendAgentMessage cleanly when reconnect is disabled, timed out, clos
     closedMidWait.attempts[0].triggerClose({ code: 1006 });
     await vi.advanceTimersByTimeAsync(1);
     await closedMidWait.client.close();
-    expect(await sendClosed).toMatchObject({ message: "Daemon client closed" });
+    const closedErr = await sendClosed;
+    expect(closedErr).toBeInstanceOf(DaemonConnectionError);
+    expect(closedErr).toMatchObject({
+      code: "DAEMON_CONNECTION_LOST",
+      message: "Daemon client closed",
+    });
 
     const disabledMidWait = createReconnectableClient({
       enabled: true,

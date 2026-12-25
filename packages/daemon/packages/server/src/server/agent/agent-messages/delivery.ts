@@ -59,6 +59,7 @@ export interface AgentMessageReceipt {
   /** What happens to the message, and how the sender can change it. */
   guidance: string;
   dispatched: Promise<PromptDispatchDisposition>;
+  alreadySettled?: boolean;
 }
 export type DirectSendResult<Result extends PromptDispatchResult> =
   | Result
@@ -502,6 +503,20 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     });
   const inboxes = new Map<string, Inbox>();
   const unclearedIds = new Map<string, Set<string>>();
+  const removedFingerprints = new Map<string, string>();
+  const MAX_REMOVED_FINGERPRINTS = 2000;
+  const removedKey = (recipientId: string, id: string) => `${recipientId}\0${id}`;
+  const rememberRemoved = (recipientId: string, id: string, fingerprint: string | undefined) => {
+    if (fingerprint === undefined) return;
+    const key = removedKey(recipientId, id);
+    removedFingerprints.delete(key);
+    removedFingerprints.set(key, fingerprint);
+    while (removedFingerprints.size > MAX_REMOVED_FINGERPRINTS) {
+      const oldest = removedFingerprints.keys().next().value;
+      if (oldest === undefined) break;
+      removedFingerprints.delete(oldest);
+    }
+  };
   const releasing = new Map<string, Promise<void>>();
   /** Store writes that no caller awaits. Shutdown waits for them. */
   const writes = new Set<Promise<void>>();
@@ -729,6 +744,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
   /** These can never be delivered. They leave the queue so later messages are not stuck. */
   async function discard(recipientId: string, messages: Admitted[], error: unknown): Promise<void> {
     const ids = idsOf(messages);
+    for (const message of messages) rememberRemoved(recipientId, message.id, message.fingerprint);
     const removed = write(
       recordDelivered(messages).then(() => store.remove(recipientId, ids)),
       recipientId,
@@ -1389,6 +1405,18 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       await queued.saved;
       return queued.receipt;
     }
+    const removedFingerprint = removedFingerprints.get(removedKey(recipientId, id));
+    if (removedFingerprint !== undefined) {
+      if (removedFingerprint !== fingerprint) throw new Error("agent_request_key_conflict");
+      const behavior = message.activeTurnBehavior ?? "queue";
+      return {
+        status: "queued",
+        messageId: id,
+        ...receiptFor(recipientId, behavior, message.source ?? null),
+        dispatched: Promise.resolve("turn_started"),
+        alreadySettled: true,
+      };
+    }
     const requestedBehavior = message.activeTurnBehavior ?? "queue";
     const activeTurnBehavior: AgentMessageBehavior =
       requestedBehavior === "steer" && isRunning(recipientId) && !canSteer(recipientId)
@@ -1510,6 +1538,27 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
           await existing.saved;
           return { disposition: "queued", receipt: existing.receipt };
         }
+        const removedFingerprint = removedFingerprints.get(
+          removedKey(recipientId, direct.messageId),
+        );
+        if (removedFingerprint !== undefined) {
+          if (removedFingerprint !== direct.fingerprint)
+            throw new Error("agent_request_key_conflict");
+          return {
+            disposition: "queued",
+            receipt: {
+              status: "queued",
+              messageId: direct.messageId,
+              ...receiptFor(
+                recipientId,
+                direct.activeTurnBehavior ?? "interrupt",
+                direct.source ?? null,
+              ),
+              dispatched: Promise.resolve("turn_started"),
+              alreadySettled: true,
+            },
+          };
+        }
       }
 
       const stopsBefore = inboxes.get(recipientId)?.stops ?? 0;
@@ -1579,6 +1628,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
       const result = await store.withdraw(recipientId, messageId);
       const message = inboxes.get(recipientId)?.messages.find((entry) => entry.id === messageId);
       if (result.status === "withdrawn") {
+        rememberRemoved(recipientId, messageId, result.item.fingerprint);
         if (result.item.fingerprint) {
           await recordDelivered([
             { recipientId, id: messageId, fingerprint: result.item.fingerprint },
@@ -1637,7 +1687,10 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
     async clearRecipient(recipientId, reason, options) {
       // A copy: withdrawing takes the message out of the inbox.
       const inboxMessages = inboxes.get(recipientId)?.messages.slice() ?? [];
-      for (const message of inboxMessages) withdrawFromInbox(message, reason);
+      for (const message of inboxMessages) {
+        rememberRemoved(recipientId, message.id, message.fingerprint);
+        withdrawFromInbox(message, reason);
+      }
       let removed: PersistedQueuedMessage[] = [];
       let clearFailed = false;
       try {
@@ -1660,6 +1713,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
           }
         }
         for (const record of removed) {
+          rememberRemoved(recipientId, record.id, record.fingerprint);
           if (record.fingerprint && !fingerprinted.has(record.id)) {
             fingerprinted.set(record.id, {
               recipientId,
@@ -1706,7 +1760,10 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
         (message) => isQueued(message) && message.source !== null && matches(message.source),
       );
       if (!withdrawn.length) return 0;
-      for (const message of withdrawn) withdrawFromInbox(message, "withdrawn");
+      for (const message of withdrawn) {
+        rememberRemoved(recipientId, message.id, message.fingerprint);
+        withdrawFromInbox(message, "withdrawn");
+      }
       const ids = idsOf(withdrawn);
       void write(
         recordDelivered(withdrawn).then(() => store.remove(recipientId, ids)),

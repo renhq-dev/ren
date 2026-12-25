@@ -71,10 +71,7 @@ export function deliveryPlan(
 }
 
 function isAmbiguousDeliveryError(err: unknown): boolean {
-  return (
-    err instanceof DaemonConnectionError ||
-    (err instanceof Error && err.message === "agent_request_outcome_unknown")
-  );
+  return err instanceof DaemonConnectionError;
 }
 
 export function createComposerDelivery(ops: DeliveryOps) {

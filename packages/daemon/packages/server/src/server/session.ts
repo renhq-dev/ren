@@ -8435,6 +8435,7 @@ export class Session {
             }),
         );
         if (switched.disposition === "queued") {
+          if (switched.receipt.alreadySettled) return;
           switchQueued = true;
           void switched.receipt.dispatched.catch((error) => {
             if (error instanceof Error && error.name === "AbortError") return;
@@ -8535,7 +8536,6 @@ export class Session {
       messageId: msg.messageId,
       request,
       admit: async () => {
-        admitted = true;
         await this.prepareAgentMessage(agentId, msg.text);
         const receipt = await this.agentMessages.enqueue({
           recipientId: agentId,
@@ -8547,6 +8547,7 @@ export class Session {
           activeTurnBehavior: "queue",
           clearPendingPermissions: false,
         });
+        if (!receipt.alreadySettled) admitted = true;
         void receipt.dispatched.catch((error) => {
           if (error instanceof Error && error.name === "AbortError") return;
           this.handleAgentRunError(agentId, error, "Failed to dispatch queued provider switch");
@@ -8634,7 +8635,7 @@ export class Session {
           sessionMode: msg.sessionMode,
           clearPendingPermissions: false,
         });
-        queuedReceipt = receipt;
+        if (!receipt.alreadySettled) queuedReceipt = receipt;
         void receipt.dispatched.catch((error) => {
           if (error instanceof Error && error.name === "AbortError") return;
           this.handleAgentRunError(agentId, error, "Failed to dispatch queued agent message");
@@ -8660,6 +8661,7 @@ export class Session {
           logger: this.sessionLogger,
         });
         if (result.disposition === "queued") {
+          if (result.receipt.alreadySettled) return;
           queuedReceipt = result.receipt;
           void result.receipt.dispatched.catch((error) => {
             if (error instanceof Error && error.name === "AbortError") return;

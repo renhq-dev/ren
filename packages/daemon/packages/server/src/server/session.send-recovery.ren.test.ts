@@ -759,6 +759,153 @@ describe("send reconnect recovery (daemon server)", () => {
     }
   });
 
+  it("avoids deadlock and resurrection when archive clearRecipient races with user and agent retries", async () => {
+    const receiptDir = makeTempDir("ren-archive-race-");
+    const receipts = new MessageReceipts(receiptDir);
+    const firstReceiptWrite = Promise.withResolvers<void>();
+    const releaseFirstReceipt = Promise.withResolvers<void>();
+    const archiveDone = Promise.withResolvers<void>();
+    const retryEnteredCloseWait = Promise.withResolvers<void>();
+    let holdClose = false;
+    let blockFirstReceipt = false;
+
+    const agentMessages = createAgentMessageDelivery({
+      store: createMemoryAgentMessageQueueStore(),
+      renHome: receiptDir,
+      isRunning: () => true,
+      onDelivered: async ({ recipientId, id, fingerprint }) => {
+        if (blockFirstReceipt && id === "msg-race-1") {
+          blockFirstReceipt = false;
+          firstReceiptWrite.resolve();
+          await releaseFirstReceipt.promise;
+        }
+        if (fingerprint) {
+          await receipts.complete({ agentId: recipientId, messageId: id, fingerprint });
+        }
+      },
+      dispatch: async () => "turn_started",
+      onError: (error) => {
+        throw error;
+      },
+    });
+    const targeted: Array<{ source: object; message: SessionOutboundMessage }> = [];
+    const github = { invalidate: vi.fn() };
+    const session = new Session({
+      workspaceRuntimeStore: createWorkspaceRuntimeStore(),
+      messageReceipts: receipts,
+      agentMessages,
+      creationService: createTestCreationService(),
+      ...createTestProjectConfigResources(),
+      clientId: "test-archive-race",
+      onMessage: () => {},
+      onMessageToSource: (source, message) => targeted.push({ source, message }),
+      logger: pino({ level: "silent" }),
+      renHome: receiptDir,
+      agentManager: asAgentManager({
+        listAgents: vi.fn(() => []),
+        listProviderAvailability: vi.fn(async () => []),
+        invalidateProviderAvailability: vi.fn(),
+        subscribe: vi.fn(() => () => {}),
+        waitForAgentClose: vi.fn(async () => {
+          if (holdClose) {
+            retryEnteredCloseWait.resolve();
+            await archiveDone.promise;
+          }
+        }),
+        getAgent: (id: string) =>
+          id === "agent-1" ? makeManagedAgent({ status: "running" }) : undefined,
+        setTitle: vi.fn(async () => {}),
+      }),
+      agentStorage: asAgentStorage({
+        get: vi.fn(async () => ({ id: "agent-1", title: "Fitness", lastUserMessageAt: null })),
+        list: vi.fn(async () => []),
+      }),
+      projectRegistry: {
+        list: vi.fn(async () => []),
+        get: vi.fn(),
+        getOrCreateActiveByRoot: vi.fn(),
+        upsert: vi.fn(),
+        archive: vi.fn(),
+        remove: vi.fn(),
+        initialize: vi.fn(),
+      },
+      workspaceRegistry: {
+        listActive: async () => [],
+        get: vi.fn(),
+        list: vi.fn(async () => []),
+      },
+      scheduleService: asScheduleService(),
+      checkoutDiffManager: asCheckoutDiffManager({}),
+      github: asGitHubService(github),
+      workspaceGitService: asWorkspaceGitService({
+        getCheckout: vi.fn(),
+        getSnapshot: vi.fn(),
+        suggestBranchesForCwd: vi.fn(),
+        resolveRepoRoot: vi.fn(),
+        getWorkspaceGitMetadata: vi.fn(),
+        resolveForge: vi.fn(async () => ({ forge: "github", service: github })),
+        invalidateForge: vi.fn(),
+      }),
+      daemonConfigStore: asDaemonConfigStore({
+        readServicePorts: async () => undefined,
+        get: vi.fn(() => ({ mcp: { enabled: true }, providers: {} })),
+        onChange: vi.fn(() => () => {}),
+      }),
+      terminalManager: null,
+      providerSnapshotManager: createProviderSnapshotManagerStub().manager,
+      permissions: OWNER_PERMISSIONS,
+    });
+
+    const source = { id: "ws-race" };
+    session.updateClientCapabilities(
+      { owned_subscriptions: true, agent_active_turn_behaviors: true },
+      source,
+    );
+    const userMsg = {
+      type: "send_agent_message_request" as const,
+      agentId: "agent-1",
+      text: "queued user msg",
+      messageId: "msg-race-1",
+      activeTurnBehavior: "queue" as const,
+    };
+    const agentMsg = {
+      type: "send_agent_message_request" as const,
+      agentId: "agent-1",
+      sourceAgentId: "sender-1",
+      text: "queued agent msg",
+      messageId: "msg-race-2",
+      activeTurnBehavior: "queue" as const,
+    };
+
+    try {
+      await session.handleMessage({ ...userMsg, requestId: "req-r1" }, source);
+      await session.handleMessage({ ...agentMsg, requestId: "req-r2" }, source);
+      expect((await agentMessages.list("agent-1")).items).toHaveLength(2);
+
+      holdClose = true;
+      blockFirstReceipt = true;
+      const userRetry = session.handleMessage({ ...userMsg, requestId: "req-r1-retry" }, source);
+      await retryEnteredCloseWait.promise;
+
+      const archiveClear = agentMessages.clearRecipient("agent-1", "archived").finally(() => {
+        archiveDone.resolve();
+      });
+      await firstReceiptWrite.promise;
+
+      const agentRetry = session.handleMessage({ ...agentMsg, requestId: "req-r2-retry" }, source);
+      await agentRetry;
+      releaseFirstReceipt.resolve();
+
+      await Promise.all([archiveClear, userRetry]);
+      expect((await agentMessages.list("agent-1")).items).toHaveLength(0);
+    } finally {
+      releaseFirstReceipt.resolve();
+      archiveDone.resolve();
+      await session.cleanup();
+      await agentMessages.close();
+    }
+  });
+
   it(
     "recovers end to end across a real WebSocket 1006 drop mid-send without duplicating the turn",
     { timeout: 20_000 },
