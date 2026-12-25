@@ -35,6 +35,16 @@
   box-shadow: var(--shadow-seated);
 }
 
+@media (max-height: 420px) {
+  .statusSlot {
+    top: calc(100% + var(--space-3));
+  }
+
+  .card {
+    max-height: calc(50dvh - 40px - var(--space-3) - var(--safe-bottom));
+  }
+}
+
 .body {
   composes: thin from "../../styles/scroll.module.css";
   flex: 1;
