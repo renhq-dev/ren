@@ -24,10 +24,10 @@ interface LocationTriggerInput {
   worktreeOptions: NewWorktreeOptions | null;
   defaultBaseBranch: (projectId: string) => string | null;
   connected: boolean;
-  hostPicker?: DraftHostPicker | null;
-  hostOnly?: boolean;
-  quietProjectCue?: boolean;
-  unavailable?: boolean;
+  hostPicker?: DraftHostPicker | null | undefined;
+  hostOnly?: boolean | undefined;
+  quietProjectCue?: boolean | undefined;
+  unavailable?: boolean | undefined;
 }
 
 export function describeLocationTrigger(input: LocationTriggerInput) {

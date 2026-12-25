@@ -12,7 +12,7 @@ interface ReorderControlsProps {
   label: string;
   index: number;
   count: number;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
   class?: string;
   onMove: (delta: -1 | 1) => void;
 }

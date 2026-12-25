@@ -12,14 +12,14 @@ export type EdgeFetcher = (input: string, init?: RequestInit) => Promise<Respons
 const defaultEdgeFetcher: EdgeFetcher = (input, init) => fetch(input, init);
 
 interface EdgeRequestBase<K extends EdgeJsonRouteKey> {
-  baseUrl?: string;
-  cache?: RequestInit["cache"];
-  credentials?: RequestInit["credentials"];
-  acceptJson?: boolean;
-  headers?: Record<string, string>;
-  signal?: AbortSignal;
-  fetcher?: EdgeFetcher;
-  query?: EdgeJsonRouteMap[K]["query"];
+  baseUrl?: string | undefined;
+  cache?: RequestInit["cache"] | undefined;
+  credentials?: RequestInit["credentials"] | undefined;
+  acceptJson?: boolean | undefined;
+  headers?: Record<string, string> | undefined;
+  signal?: AbortSignal | undefined;
+  fetcher?: EdgeFetcher | undefined;
+  query?: EdgeJsonRouteMap[K]["query"] | undefined;
 }
 
 type EdgeBodyOption<K extends EdgeJsonRouteKey> = EdgeJsonRouteMap[K]["body"] extends undefined

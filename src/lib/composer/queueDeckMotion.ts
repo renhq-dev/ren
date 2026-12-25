@@ -113,11 +113,11 @@ function poseOf(values: readonly number[]): CardPose {
   return { y: values[0] ?? 0, scale: values[1] ?? 1, alpha: values[2] ?? 1 };
 }
 
-const transformPose = ([y, scale]: readonly number[]): Keyframe => ({
+const transformPose = ([y = 0, scale = 1]: readonly number[]): Keyframe => ({
   transform: `translate3d(0, ${round(y)}px, 0) scale(${round(scale)})`,
 });
 
-const opacityPose = ([, , alpha]: readonly number[]): Keyframe => ({
+const opacityPose = ([, , alpha = 1]: readonly number[]): Keyframe => ({
   opacity: String(round(Math.max(0, Math.min(1, alpha)))),
 });
 
@@ -328,7 +328,9 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}): Que
     for (const { id, el, depth, rest, rect, prevFlight, prevState } of measured) {
       if (rect.width === 0 && rect.height === 0) continue;
       const afterCenterY = rect.top + rect.height / 2;
-      const layoutCenterY = prevState ? afterCenterY - prevState.value[0] : afterCenterY - rest.y;
+      const layoutCenterY = prevState
+        ? afterCenterY - (prevState.value[0] ?? 0)
+        : afterCenterY - rest.y;
       const snap = before?.cards.get(id);
 
       let startPose: CardPose | null = null;

@@ -2,6 +2,7 @@ import { createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFrames } from "../../test/domStubs";
 import { FakeAnimatable } from "../../test/waapi";
+import { must } from "../../test/assert";
 
 vi.mock("../platform/viewport", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -209,9 +210,9 @@ describe("createShellLayout", () => {
     const ev = { preventDefault: vi.fn() };
     for (const fn of docListeners) fn(ev as unknown as Event);
     expect(ev.preventDefault).toHaveBeenCalledTimes(1);
-    handlers.pointermove({ pointerId: 1, clientX: 380 });
+    must(handlers.pointermove)({ pointerId: 1, clientX: 380 });
     expect(chromeVars.get("--left-w")).toBe("380px");
-    handlers.pointerup({ pointerId: 1, type: "pointerup" });
+    must(handlers.pointerup)({ pointerId: 1, type: "pointerup" });
     expect([layout.leftSidebarWidth(), chromeVars.has("--left-w")]).toEqual([380, false]);
 
     layout.resetPaneWidth("left", { fromDoubleClick: true });

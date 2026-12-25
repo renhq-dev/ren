@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLiveSettings } from "./liveSettings";
 import { createDaemonStore } from "../daemon/daemon";
+import { must } from "../../test/assert";
 
 const daemon = vi.hoisted(() => {
   const requests: { call: string; resolve: () => void; reject: (err: Error) => void }[] = [];
@@ -86,8 +87,8 @@ async function setup() {
   const onError = vi.fn();
   const live = createLiveSettings(onError);
   const settle = async (index: number, error?: string) => {
-    if (error) daemon.requests[index].reject(new Error(error));
-    else daemon.requests[index].resolve();
+    if (error) must(daemon.requests[index]).reject(new Error(error));
+    else must(daemon.requests[index]).resolve();
     await new Promise((resolve) => setTimeout(resolve));
   };
   const agent = (id = "a") => store.threads().find((a) => a.id === id)!;

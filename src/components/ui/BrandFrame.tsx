@@ -10,16 +10,16 @@ interface Optical {
 
 export interface MarkProps {
   size: number;
-  monochrome?: boolean;
-  class?: string;
+  monochrome?: boolean | undefined;
+  class?: string | undefined;
 }
 
 export type Mark = (props: MarkProps) => JSX.Element;
 
 interface MarkPart {
   d: string;
-  fill?: string;
-  evenodd?: boolean;
+  fill?: string | undefined;
+  evenodd?: boolean | undefined;
 }
 
 export function pathMark(
@@ -61,8 +61,8 @@ export function colorOrMono(Color: Mark, Mono: Mark): Mark {
 export function BrandFrame(props: {
   size: number;
   optical: Optical;
-  class?: string;
-  fill?: string;
+  class?: string | undefined;
+  fill?: string | undefined;
   children: JSX.Element;
 }) {
   return (
@@ -82,9 +82,9 @@ export function BrandFrame(props: {
 
 export function Lettermark(props: {
   size: number;
-  label?: string;
-  monochrome?: boolean;
-  class?: string;
+  label?: string | undefined;
+  monochrome?: boolean | undefined;
+  class?: string | undefined;
 }) {
   return (
     <span

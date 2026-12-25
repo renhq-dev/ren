@@ -18,6 +18,7 @@ import {
 } from "./subagentTimeline";
 import type { HarnessSubagentSubscription } from "./harnessSubagents";
 import type { TimelineBlock } from "../timeline/turns";
+import { must } from "../../test/assert";
 
 type Fetch = RenDaemonClient["fetchProviderSubagentTimeline"];
 type Page = Awaited<ReturnType<Fetch>>;
@@ -118,7 +119,7 @@ describe("subagentTimeline loader & helpers", () => {
       t.requests[1],
       t.texts(),
       t.state().items[0] === prompt,
-      t.state().items[2].key === msg.key,
+      must(t.state().items[2]).key === must(msg).key,
     ]).toEqual([
       { direction: "after", cursor: { epoch: "e1", seq: 3 } },
       ["prompt 1", "c2:completed", "Looking", "Done"],
@@ -163,10 +164,10 @@ describe("subagentTimeline loader & helpers", () => {
       ["prompt 1", "c2:completed", "Looking on", "steer"],
       1,
     ]);
-    expect([t.state().items[0] === prompt, t.state().items[1].key === call.key]).toEqual([
-      true,
-      true,
-    ]);
+    expect([
+      t.state().items[0] === prompt,
+      must(t.state().items[1]).key === must(call).key,
+    ]).toEqual([true, true]);
   });
 
   it.each([
@@ -259,7 +260,7 @@ describe("subagentTimeline loader & helpers", () => {
       seqEnd: r.seqEnd,
     })) as SubagentTimelineState["items"];
     const settled = settleSubagentItems([], items, "canceled");
-    expect([settled[0] === items[0], settled[1].status]).toEqual([true, "canceled"]);
+    expect([settled[0] === items[0], must(settled[1]).status]).toEqual([true, "canceled"]);
 
     const s1 = trackSubagentStreamingKey(
       INITIAL_SUBAGENT_STREAM,
@@ -283,7 +284,7 @@ describe("subagentTimeline loader & helpers", () => {
 
     const b1: TimelineBlock[] = groupSubagentBlocks([], items.slice(1));
     const b2 = groupSubagentBlocks(b1, items);
-    expect(b2[1]).toMatchObject({ kind: "steps", key: b1[0].key });
+    expect(b2[1]).toMatchObject({ kind: "steps", key: must(b1[0]).key });
   });
 
   it("ignores late replies on switch/close and refreshes on matching activity or resubscribe", async () => {

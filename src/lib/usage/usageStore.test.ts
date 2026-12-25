@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import type { UsageReportEntry } from "./usageReconcile";
 import { createUsageStore } from "./usageStore";
+import { must } from "../../test/assert";
 
 const report = (sourceId: string, fetchedAt = "2026-12-13T13:00:00.000Z"): UsageReportEntry => ({
   id: `${sourceId}:1`,
@@ -62,14 +63,14 @@ describe("createUsageStore", () => {
   it("holds the first list back until it is complete, then shows it in its final order", async () => {
     const { store, calls, ids } = setup();
     const seen: string[][] = [];
-    calls[0].onReport(report("codex"));
+    must(calls[0]).onReport(report("codex"));
     seen.push(ids());
-    calls[0].onReport(report("claude"));
+    must(calls[0]).onReport(report("claude"));
     seen.push(ids());
     expect(seen).toEqual([[], []]);
     expect(store.loaded()).toBe(false);
 
-    calls[0].resolve([report("claude"), report("codex")]);
+    must(calls[0]).resolve([report("claude"), report("codex")]);
     await settle();
     expect(store.loaded()).toBe(true);
     expect(ids()).toEqual(["claude", "codex"]);
@@ -78,18 +79,18 @@ describe("createUsageStore", () => {
 
   it("streams reports into place on later refreshes", async () => {
     const { store, calls, ids } = setup();
-    calls[0].resolve([report("codex")]);
+    must(calls[0]).resolve([report("codex")]);
     await settle();
     void store.refreshAll();
     expect(calls).toHaveLength(2);
-    calls[1].onReport(report("claude", "2026-12-13T14:00:00.000Z"));
+    must(calls[1]).onReport(report("claude", "2026-12-13T14:00:00.000Z"));
     expect(ids()).toEqual(["claude", "codex"]);
   });
 
   it("keeps what streamed in when the first list fails", async () => {
     const { store, calls, ids } = setup();
-    calls[0].onReport(report("codex"));
-    calls[0].reject(new Error("offline"));
+    must(calls[0]).onReport(report("codex"));
+    must(calls[0]).reject(new Error("offline"));
     await settle();
     expect(store.error()).toBe("offline");
     expect(store.loaded()).toBe(false);
@@ -98,13 +99,13 @@ describe("createUsageStore", () => {
 
   it("recovers only reports the failed first list sent, at their newest value", async () => {
     const { store, calls, ids, push } = setup();
-    calls[0].onReport(report("codex"));
+    must(calls[0]).onReport(report("codex"));
     push(report("claude"));
     push(report("codex", "2026-12-13T15:00:00.000Z"));
-    calls[0].reject(new Error("offline"));
+    must(calls[0]).reject(new Error("offline"));
     await settle();
     expect(ids()).toEqual(["codex"]);
-    expect(store.reports()[0].fetchedAt).toBe("2026-12-13T15:00:00.000Z");
+    expect(must(store.reports()[0]).fetchedAt).toBe("2026-12-13T15:00:00.000Z");
   });
 
   it("keeps every report and subscription through a reconnect, and refetches quietly once restored", async () => {
@@ -148,12 +149,12 @@ describe("createUsageStore", () => {
 
       setConnState("connected");
       const peerCalls = peer.list.mock.calls.length;
-      peer.subs[0].onRestored?.();
+      must(peer.subs[0]).onRestored?.();
       await settle();
       expect(peer.list.mock.calls.length).toBe(peerCalls + 1);
       expect(store.reports().map((entry) => entry.sourceId)).toEqual(shown);
       for (const { subs } of [primary, peer]) {
-        expect([subs.length, subs[0].release.mock.calls.length]).toEqual([1, 0]);
+        expect([subs.length, must(subs[0]).release.mock.calls.length]).toEqual([1, 0]);
       }
     });
   });

@@ -3,6 +3,7 @@ import { renderMarkdownBlocks } from "./markdown";
 import { parseMessageSegments } from "./segments";
 import { planFade, type FadePlan } from "./streamFade";
 import { completeStreamingMarkdown as complete, PENDING_LINK_HREF } from "./streamingMarkdown";
+import { must } from "../../test/assert";
 
 const pending = (label: string) => `[${label}](${PENDING_LINK_HREF})`;
 const textOf = (md: string) =>
@@ -79,7 +80,7 @@ describe("streamingMarkdown contract", () => {
       ["see [/tmp/f.ts](sandbox:/tmp", "see "],
       ["see [file](sandbox:/tmp", `see ${pending("file")}`],
     ]) {
-      expect(complete(input)).toBe(expected);
+      expect(complete(must(input))).toBe(expected);
     }
   });
 

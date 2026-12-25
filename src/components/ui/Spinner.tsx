@@ -2,10 +2,10 @@ import { createUniqueId } from "solid-js";
 import styles from "./Spinner.module.css";
 
 interface SpinnerProps {
-  size?: number;
-  label?: string;
-  inheritColor?: boolean;
-  fade?: boolean;
+  size?: number | undefined;
+  label?: string | undefined;
+  inheritColor?: boolean | undefined;
+  fade?: boolean | undefined;
 }
 
 export function Spinner(props: SpinnerProps) {

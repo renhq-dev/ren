@@ -14,6 +14,7 @@ import { buildSidebarSections } from "../sidebar/sidebar";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import type { TerminalInfo } from "../terminals/terminalProtocol";
 import { makeLocation, makeProject, makeThread } from "../../test/builders";
+import { must } from "../../test/assert";
 
 const at = (m: number) => `2026-12-14T10:${String(m).padStart(2, "0")}:00.000Z`;
 const makeTerminal = (
@@ -388,7 +389,7 @@ describe("quickSwitcher", () => {
     ).toEqual(["thread:x", "thread:y", "thread:z"]);
 
     const many = build({ agents: Array.from({ length: 12 }, (_, i) => makeThread(`t${i}`)) });
-    expect(searchQuickSwitcher(many, "")[0].items).toHaveLength(6);
+    expect(must(searchQuickSwitcher(many, "")[0]).items).toHaveLength(6);
   });
 
   it("exposes nextAttention action when a child subagent needs input", () => {
@@ -442,8 +443,11 @@ describe("quickSwitcher", () => {
     });
 
     const suggested = searchQuickSwitcher(items, "", "root");
-    expect(suggested[0].label).toBe("In Auth overhaul");
-    expect(suggested[0].items.map((item) => item.title)).toEqual(["Fix auth", "Explore oauth"]);
+    expect(must(suggested[0]).label).toBe("In Auth overhaul");
+    expect(must(suggested[0]).items.map((item) => item.title)).toEqual([
+      "Fix auth",
+      "Explore oauth",
+    ]);
 
     expect(titles(items, "explore")).toEqual(["Explore oauth"]);
   });
@@ -488,13 +492,13 @@ describe("quickSwitcher", () => {
       searchQuickSwitcher(items, "", "root"),
       searchQuickSwitcher(items, "explore", "root"),
     ]) {
-      const matches = groups[0].items.filter((item) => item.kind === "harnessSubagent");
+      const matches = must(groups[0]).items.filter((item) => item.kind === "harnessSubagent");
       expect(matches).toHaveLength(2);
-      expect(matches[0].shortId).toBeTruthy();
-      expect(matches[1].shortId).toBeTruthy();
-      expect(matches[0].shortId).not.toBe(matches[1].shortId);
-      expect(matches[0].compactDetail).toBe(matches[0].shortId);
-      expect(matches[1].compactDetail).toBe(matches[1].shortId);
+      expect(must(matches[0]).shortId).toBeTruthy();
+      expect(must(matches[1]).shortId).toBeTruthy();
+      expect(must(matches[0]).shortId).not.toBe(must(matches[1]).shortId);
+      expect(must(matches[0]).compactDetail).toBe(must(matches[0]).shortId);
+      expect(must(matches[1]).compactDetail).toBe(must(matches[1]).shortId);
     }
   });
 });

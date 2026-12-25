@@ -48,7 +48,7 @@ function TabIcon(props: { tab: SettingsPage; size: number }) {
   );
 }
 
-function Badge(props: { badge?: SettingsBadge }) {
+function Badge(props: { badge?: SettingsBadge | undefined }) {
   return (
     <Show when={props.badge?.live}>
       {(label) => (
@@ -62,8 +62,8 @@ function Badge(props: { badge?: SettingsBadge }) {
 
 function HostScopePicker(props: {
   scope: SettingsHostScope;
-  compact?: boolean;
-  disabled?: boolean;
+  compact?: boolean | undefined;
+  disabled?: boolean | undefined;
 }) {
   const labelId = createUniqueId();
   return (
@@ -108,7 +108,7 @@ function RailGroups(props: {
   isMainTab: boolean;
   hideHeading: boolean;
   badges: SettingsBadges;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
   onSelect: (tab: SettingsPage) => void;
 }) {
   return (

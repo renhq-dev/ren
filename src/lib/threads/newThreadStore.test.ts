@@ -36,6 +36,7 @@ import {
 } from "../sidebar/sidebar";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
+import { must } from "../../test/assert";
 
 const catalog: HarnessCatalogEntry[] = [
   {
@@ -303,7 +304,7 @@ describe("newThreadStore", () => {
       label: "ren / w1",
     });
     ctx.store.composerDraft()!.onModelChange("codex", "gpt");
-    ctx.setHarnesses([catalog[0]]);
+    ctx.setHarnesses([must(catalog[0])]);
     expect(ctx.store.composerDraft()!.issue?.field).toBe("harness");
     await ctx.store.composerDraft()!.onSubmit();
     expect(ctx.calls).toHaveLength(0);
@@ -323,7 +324,7 @@ describe("newThreadStore", () => {
     ctx.store.openDraft();
     expect(verifiedOptions(ctx.store.composerDraft()!)).toBeNull();
     void ctx.store.composerDraft()!.onSubmit();
-    expect(ctx.calls[0].options.options).toBeNull();
+    expect(must(ctx.calls[0]).options.options).toBeNull();
 
     ctx.dispose();
     localStorage.setItem(NEW_THREAD_DRAFT_STORAGE_KEY, saved);
@@ -361,7 +362,7 @@ describe("newThreadStore", () => {
     await settle();
     expect(ctx.store.selectedPending()).toMatchObject({ phase: "failed", error: "offline" });
     ctx.store.selectedPending()!.onRetry!();
-    expect(ctx.calls[1].options).toMatchObject({
+    expect(must(ctx.calls[1]).options).toMatchObject({
       mode: "reuse",
       locationId: "w9",
       rawThreadId: first.options.rawThreadId,
@@ -535,10 +536,10 @@ describe("newThreadStore", () => {
     ctx = setup();
     ctx.store.openDraft();
     void ctx.store.composerDraft()!.onSubmit();
-    expect([ctx.calls[0].options.rawThreadId, ctx.calls[0].options.clientMessageId]).toEqual([
-      first.options.rawThreadId,
-      first.options.clientMessageId,
-    ]);
+    expect([
+      must(ctx.calls[0]).options.rawThreadId,
+      must(ctx.calls[0]).options.clientMessageId,
+    ]).toEqual([first.options.rawThreadId, first.options.clientMessageId]);
 
     ctx.dispose();
     ctx = setup();
@@ -664,7 +665,7 @@ describe("newThreadStore", () => {
       s2,
     );
     void ctx.store.composerDraft()!.onSubmit();
-    expect(ctx.calls[0].options.attachments).toHaveLength(2);
+    expect(must(ctx.calls[0]).options.attachments).toHaveLength(2);
   });
 
   it("auto-applies project defaults, preserves manual picks, and falls back when a default harness is deleted", () => {
@@ -693,7 +694,7 @@ describe("newThreadStore", () => {
 
     localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
     reopen({
-      initialCatalog: [catalog[0]],
+      initialCatalog: [must(catalog[0])],
       initialSidebar: setProjectDefault(
         { ...DEFAULT_SIDEBAR_STATE, folders: [{ id: "f1", name: "Work" }] },
         "p2",
@@ -712,8 +713,8 @@ describe("newThreadStore", () => {
   it("picks this host's harness when a new thread replaces a draft on another host", async () => {
     ctx.dispose();
     ctx = setup({
-      initialCatalog: [catalog[0]],
-      remoteCatalog: [catalog[1]],
+      initialCatalog: [must(catalog[0])],
+      remoteCatalog: [must(catalog[1])],
       initialSelected: null,
     });
     ctx.store.openDraft();
@@ -732,7 +733,7 @@ describe("newThreadStore", () => {
       draft.canSubmit,
     ]).toEqual([null, "claude", "opus", null, true]);
     void draft.onSubmit();
-    expect(ctx.calls[0].options.harnessModel).toBe("claude/opus");
+    expect(must(ctx.calls[0]).options.harnessModel).toBe("claude/opus");
   });
 
   it("ignores a saved harness or model that only another host has", async () => {
@@ -744,8 +745,8 @@ describe("newThreadStore", () => {
       ctx.dispose();
       localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
       ctx = setup({
-        initialCatalog: [catalog[0]],
-        remoteCatalog: [catalog[1]],
+        initialCatalog: [must(catalog[0])],
+        remoteCatalog: [must(catalog[1])],
         initialSelected: null,
         initialSidebar,
       });
@@ -789,7 +790,7 @@ describe("newThreadStore", () => {
       const { text, provider, modelId, issue, canSubmit } = ctx.store.composerDraft()!;
       return [text, provider, modelId, issue, canSubmit];
     };
-    const claude = catalog[0];
+    const claude = must(catalog[0]);
     const claudeOpus = { ...claude, models: claude.models.slice(0, 1) };
     expect(pickedAfterLoad([claude], catalog, "codex")).toEqual([
       "Ship it",
@@ -805,7 +806,7 @@ describe("newThreadStore", () => {
       null,
       true,
     ]);
-    expect(pickedAfterLoad([], [claude], "codex")).toEqual([
+    expect(pickedAfterLoad([], [must(claude)], "codex")).toEqual([
       "Ship it",
       "claude",
       "haiku",
@@ -820,7 +821,7 @@ describe("newThreadStore", () => {
       true,
     ]);
     expect(
-      pickedAfterLoad([claude], catalog, "codex", () =>
+      pickedAfterLoad([must(claude)], catalog, "codex", () =>
         ctx.store.composerDraft()!.onModelChange("claude", "opus-next"),
       ),
     ).toEqual(["Ship it", "claude", "opus-next", null, true]);
@@ -832,7 +833,7 @@ describe("newThreadStore", () => {
       "haiku",
     ]);
 
-    pickedAfterLoad([claude], catalog, "codex");
+    pickedAfterLoad([must(claude)], catalog, "codex");
     ctx.setHarnesses([claude]);
     expect([ctx.store.composerDraft()!.provider, ctx.store.composerDraft()!.issue?.field]).toEqual([
       "codex",
@@ -850,7 +851,7 @@ describe("newThreadStore", () => {
     ctx.setHarnessesSettled(false);
     ctx.store.openDraft();
     saveNewThreadDraft(failed);
-    ctx.setHarnesses([catalog[0]]);
+    ctx.setHarnesses([must(catalog[0])]);
     ctx.setHarnessesSettled(true);
     expect(loadNewThreadDraft()).toMatchObject({
       text: "Retry me",
@@ -895,7 +896,7 @@ describe("newThreadStore", () => {
       ctx.setHarnessesSettled(true);
       ctx.store.composerDraft()!.onTextChange("Ship it");
       void ctx.store.composerDraft()!.onSubmit();
-      expect(ctx.calls[0].options).toMatchObject({
+      expect(must(ctx.calls[0]).options).toMatchObject({
         harnessModel: "claude/opus",
         systemPrompt: null,
       });
@@ -938,9 +939,9 @@ describe("newThreadStore", () => {
     const claude = catalog[0];
 
     openEarly({
-      initialCatalog: [claude],
+      initialCatalog: [must(claude)],
       initialSidebar: { lastProvider: "codex" },
-      remoteCatalog: [catalog[1]],
+      remoteCatalog: [must(catalog[1])],
     });
     ctx.store.selectHost("srv_gpu");
     await settle();
@@ -969,7 +970,7 @@ describe("newThreadStore", () => {
       });
       ctx.store.selectLocation({ kind: "workspace", workspaceId: "w1", projectId: "p1" });
       ctx.store.selectLocation({ kind: "workspace", workspaceId: "w2", projectId: "p2" });
-      ctx.setHarnesses([{ ...claude, models: claude.models.slice(0, 1) }]);
+      ctx.setHarnesses([{ ...must(claude), models: must(claude).models.slice(0, 1) }]);
       ctx.setHarnessesSettled(true);
       expect(picked()).toEqual(["claude", "opus", null]);
     }
@@ -979,14 +980,16 @@ describe("newThreadStore", () => {
       lastProvider: "codex",
       providerPrefs: { claude: { modelId: "haiku" } } as unknown as SidebarState["providerPrefs"],
     };
-    const opusOnly = { ...claude, models: claude.models.slice(0, 1) };
+    const claudeEntry = must(claude);
+    const codexEntry = must(catalog[1]);
+    const opusOnly = { ...claudeEntry, models: claudeEntry.models.slice(0, 1) };
     for (const [cached, live, model] of [
-      [opusOnly, claude, "haiku"],
-      [claude, opusOnly, "opus"],
+      [opusOnly, claudeEntry, "haiku"],
+      [claudeEntry, opusOnly, "opus"],
     ] as const) {
-      openEarly({ initialCatalog: [cached, catalog[1]], initialSidebar: prefersHaiku });
+      openEarly({ initialCatalog: [cached, codexEntry], initialSidebar: prefersHaiku });
       ctx.store.selectLocation({ kind: "workspace", workspaceId: "w1", projectId: "p1" });
-      ctx.setHarnesses([live, catalog[1]]);
+      ctx.setHarnesses([live, codexEntry]);
       ctx.setHarnessesSettled(true);
       expect(picked()).toEqual(["claude", model, null]);
     }
@@ -1128,7 +1131,7 @@ describe("newThreadStore", () => {
       ctx.setProjects([p2]);
       if (whileClosed) ctx.store.openDraft();
       void ctx.store.composerDraft()!.onSubmit();
-      expect(ctx.calls[0].options).toMatchObject({
+      expect(must(ctx.calls[0]).options).toMatchObject({
         projectId: "p2",
         permissionId: "ask",
         systemPrompt: "Ask first.",
@@ -1233,7 +1236,7 @@ describe("newThreadStore", () => {
     vi.spyOn(ctx.optimistic, "ackSend").mockImplementation(() => {
       throw new Error("local");
     });
-    ctx.calls[0].resolve();
+    must(ctx.calls[0]).resolve();
     await expect(submitted).rejects.toThrow("local");
     expect(ctx.store.selectedPending()?.error).toBeNull();
   });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { must } from "../../test/assert";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import type { ThreadStatusKind } from "../daemon/threads";
 import { sortSubagents, type SidebarNode } from "../sidebar/sidebar";
@@ -88,7 +89,7 @@ describe("activeWork", () => {
     const done = applyHarnessSubagentDelta(removed, {
       kind: "upsert",
       parentAgentId: "p1",
-      subagent: { ...snap[0], status: "completed" },
+      subagent: { ...must(snap[0]), status: "completed" },
     });
     expect(selectRunningHarnessSubagents(done)).toEqual([]);
     expect(
@@ -96,7 +97,7 @@ describe("activeWork", () => {
         applyHarnessSubagentDelta(done, {
           kind: "upsert",
           parentAgentId: "p1",
-          subagent: { ...snap[0], id: "s3" },
+          subagent: { ...must(snap[0]), id: "s3" },
         }),
       ).map((s) => s.id),
     ).toEqual(["s3"]);

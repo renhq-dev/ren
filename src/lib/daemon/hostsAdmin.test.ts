@@ -9,6 +9,7 @@ import {
   normalizeHostConnection,
   validateHostConnection,
 } from "./hostsAdmin";
+import { must } from "../../test/assert";
 
 describe("host connection entry", () => {
   it.each([
@@ -78,7 +79,7 @@ describe("host status", () => {
       value: "Offline, retrying in 7s",
       danger: false,
     });
-    expect(buildHostFacts(retrying, now + 7000)[0].value).toBe("Offline");
+    expect(must(buildHostFacts(retrying, now + 7000)[0]).value).toBe("Offline");
   });
 
   it("an online host behind the primary's daemon shows its version, and any other host shows nothing", () => {

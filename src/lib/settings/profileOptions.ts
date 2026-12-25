@@ -6,9 +6,9 @@ export interface ProfileOption {
   type: "toggle" | "select";
   key: string;
   label: string;
-  description?: string;
-  defaultValue?: boolean | string;
-  choices?: Array<{ value: string; label: string }>;
+  description?: string | undefined;
+  defaultValue?: boolean | string | undefined;
+  choices?: Array<{ value: string; label: string }> | undefined;
 }
 
 type ControlsClient = { providers: Pick<RenDaemonClient["providers"], "listControls"> };

@@ -15,12 +15,12 @@ import rows from "../ui/MenuRows.module.css";
 import styles from "./NewThreadLocationBar.module.css";
 
 interface LocationHostMenuProps {
-  hostOnly?: boolean;
-  hostPicker?: DraftHostPicker | null;
-  bottomInset?: number;
+  hostOnly?: boolean | undefined;
+  hostPicker?: DraftHostPicker | null | undefined;
+  bottomInset?: number | undefined;
   pickerOpen: boolean;
   onBeforeOpen: () => void;
-  onDonePicker?: () => void;
+  onDonePicker?: (() => void) | undefined;
 }
 
 const placeLocationList = createAnchoredPlacer({

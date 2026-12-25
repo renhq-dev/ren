@@ -61,17 +61,17 @@ type UpdateOperation = NonNullable<
 >["operation"];
 
 interface AccountProbeOptions {
-  sync?: () => void | Promise<void>;
-  getUsageReports?: () => readonly UsageReportEntry[];
-  evaluateAuth?: (input: AccountAuthInput) => AccountAuthOutcome;
-  isActive?: () => boolean;
+  sync?: (() => void | Promise<void>) | undefined;
+  getUsageReports?: (() => readonly UsageReportEntry[]) | undefined;
+  evaluateAuth?: ((input: AccountAuthInput) => AccountAuthOutcome) | undefined;
+  isActive?: (() => boolean) | undefined;
 }
 
 const UPDATED_LINGER_MS = 2000;
 export const SIGNED_IN_LINGER_MS = 4000;
 
 interface HarnessesStoreOptions {
-  syncGlobalRegistry?: boolean;
+  syncGlobalRegistry?: boolean | undefined;
 }
 
 export function createHarnessesStore(

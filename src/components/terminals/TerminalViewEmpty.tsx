@@ -102,7 +102,7 @@ function ConfirmedEmpty(props: EmptyStateProps) {
 }
 
 interface TerminalCreateButtonProps extends PickerTriggerProps {
-  variant?: "ghost";
+  variant?: "ghost" | undefined;
   disabled: boolean;
   creatingSlow: boolean;
 }

@@ -11,17 +11,17 @@ export type ButtonSize = "sm" | "md" | "lg";
 export type IconButtonSize = "xs" | ButtonSize;
 
 export interface ButtonProps extends BaseButtonProps {
-  variant?: ButtonVariant;
-  tone?: ButtonTone;
-  size?: ButtonSize;
-  icon?: boolean;
-  pending?: boolean;
-  done?: boolean;
+  variant?: ButtonVariant | undefined;
+  tone?: ButtonTone | undefined;
+  size?: ButtonSize | undefined;
+  icon?: boolean | undefined;
+  pending?: boolean | undefined;
+  done?: boolean | undefined;
 }
 
 export interface IconButtonProps extends Omit<ButtonProps, "size" | "icon"> {
   icon: true;
-  size?: IconButtonSize;
+  size?: IconButtonSize | undefined;
 }
 
 const TONE_CLASSES: Record<ButtonTone, string> = {

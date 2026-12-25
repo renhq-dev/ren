@@ -40,7 +40,10 @@ export function createMergedList<T extends object>(deps: MergedListDeps<T>) {
       previous?.local === local &&
       previous.primaryId === primaryId &&
       previous.peers.length === peers.length &&
-      previous.peers.every((p, i) => p.hostId === peers[i].hostId && p.items === peers[i].items)
+      previous.peers.every((p, i) => {
+        const peer = peers[i];
+        return peer !== undefined && p.hostId === peer.hostId && p.items === peer.items;
+      })
     ) {
       return previous.result;
     }

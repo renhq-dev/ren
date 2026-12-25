@@ -9,6 +9,7 @@ import {
   selectSections,
   type SelectOption,
 } from "./select";
+import { must } from "../../test/assert";
 
 const options: SelectOption[] = [
   { value: "", label: "Harness default" },
@@ -41,7 +42,13 @@ describe("filterSelectOptions", () => {
 
 describe("orderSelectOptions and selectSections", () => {
   it("lists ungrouped options first, then each group in order under its heading", () => {
-    const mixed = [options[4], options[1], options[0], options[5], options[3]];
+    const mixed = [
+      must(options[4]),
+      must(options[1]),
+      must(options[0]),
+      must(options[5]),
+      must(options[3]),
+    ];
     const ordered = orderSelectOptions(mixed, groups);
     expect(ordered.map((o) => o.value)).toEqual(["", "opus", "haiku", "gpt", "gemini"]);
     expect(
@@ -74,7 +81,7 @@ describe("moveSelectActive", () => {
   });
 
   it("jumps to the first and last enabled options", () => {
-    const edges = [{ ...options[0], disabled: true }, ...options.slice(1)];
+    const edges = [{ ...must(options[0]), disabled: true }, ...options.slice(1)];
     expect(moveSelectActive(edges, 3, "first")).toBe(1);
     expect(moveSelectActive(edges, 1, "last")).toBe(5);
   });

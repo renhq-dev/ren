@@ -78,9 +78,11 @@ export function classifyAxisDrag(
 
 export function parseTranslate(transform: string): { x: number; y: number } {
   const match = transform.match(/^matrix(3d)?\((.+)\)$/);
-  if (!match) return { x: 0, y: 0 };
+  if (!match?.[2]) return { x: 0, y: 0 };
   const values = match[2].split(",").map(Number);
-  return match[1] ? { x: values[12], y: values[13] } : { x: values[4], y: values[5] };
+  return match[1]
+    ? { x: values[12] ?? 0, y: values[13] ?? 0 }
+    : { x: values[4] ?? 0, y: values[5] ?? 0 };
 }
 
 export function visibleExtent(full: number, skirt: number, fallback: number): number {
@@ -177,23 +179,23 @@ interface AxisDrag {
   cancelAt: () => number;
   shouldComplete: (position: number, velocityPxPerSec: number) => boolean;
   onComplete: (durationMs: number) => void;
-  onCancel?: () => void;
-  bidirectional?: boolean;
-  afterFirstFrame?: () => void;
-  catches?: () => boolean;
-  onCatch?: () => void;
-  clearsSelection?: boolean;
-  maxHoldBeforeCommitMs?: number;
-  canCommit?: () => boolean;
+  onCancel?: (() => void) | undefined;
+  bidirectional?: boolean | undefined;
+  afterFirstFrame?: (() => void) | undefined;
+  catches?: (() => boolean) | undefined;
+  onCatch?: (() => void) | undefined;
+  clearsSelection?: boolean | undefined;
+  maxHoldBeforeCommitMs?: number | undefined;
+  canCommit?: (() => boolean) | undefined;
 }
 
 interface AxisDragSurface {
   hostEl: HTMLElement;
   panelEl: HTMLElement;
   getScrimEl: () => HTMLElement | undefined;
-  onScrimClaim?: () => void;
+  onScrimClaim?: (() => void) | undefined;
   begin: (e: PointerEvent, inFlight: boolean) => AxisDrag | null;
-  onFlightRest?: () => void;
+  onFlightRest?: (() => void) | undefined;
 }
 
 export interface BottomSheetDragHandle {
@@ -368,7 +370,8 @@ function bindAxisDrag({
     if (!current) return;
     if (Math.abs(to - current.target) <= REST_PX.restDelta) return;
     const live = current.motion.state();
-    const from = current.drag.bound?.(live.value[0]) ?? live.value[0];
+    const livePos = live.value[0] ?? 0;
+    const from = current.drag.bound?.(livePos) ?? livePos;
     const flying = current.drag;
     const hadScrim = current.scrimEl !== undefined;
     const includeScrim = to === flying.cancelAt() ? hadScrim : true;
@@ -384,7 +387,7 @@ function bindAxisDrag({
             })()
           : undefined;
     retire(current);
-    fly(flying, from, live.velocity[0], to, preset, undefined, includeScrim, scrimFrom);
+    fly(flying, from, live.velocity[0] ?? 0, to, preset, undefined, includeScrim, scrimFrom);
   };
 
   const fly = (
@@ -428,15 +431,15 @@ function bindAxisDrag({
     const animLayers: SpringLayer[] = [
       {
         el: panelEl,
-        pose: ([p]) => ({ transform: translateAlong(flying.axis, flying.applied(p)) }),
+        pose: ([p = 0]) => ({ transform: translateAlong(flying.axis, flying.applied(p)) }),
       },
     ];
     if (scrimEl) {
       animLayers.push({
         el: scrimEl,
         pose: hasScrimChannel
-          ? ([, s]) => ({ opacity: clampUnit(s).toFixed(3) })
-          : ([p]) => ({ opacity: flying.scrimAt(p).toFixed(3) }),
+          ? ([, s = 0]) => ({ opacity: clampUnit(s).toFixed(3) })
+          : ([p = 0]) => ({ opacity: flying.scrimAt(p).toFixed(3) }),
       });
     }
     let nextFlight: Flight | null = null;
@@ -511,7 +514,8 @@ function bindAxisDrag({
     firstFrameHook = committing.afterFirstFrame;
     const held = hold();
     const measured = committing.start();
-    base = held ? (committing.bound?.(held.state.value[0]) ?? held.state.value[0]) : measured;
+    const heldPos = held?.state.value[0] ?? 0;
+    base = held ? (committing.bound?.(heldPos) ?? heldPos) : measured;
     const scrimEl = getScrimEl();
     dragScrimEl = scrimEl;
     dragScrimAnchor = null;
@@ -727,19 +731,19 @@ function bindAxisDrag({
       if (current?.scrimEl) {
         const prevScrim = current.scrimEl;
         const live = current.motion.state();
-        const from = current.drag.bound?.(live.value[0]) ?? live.value[0];
+        const livePos = live.value[0] ?? 0;
+        const from = current.drag.bound?.(livePos) ?? livePos;
         const progress = current.hasScrimChannel
           ? clampUnit(live.value[1] ?? current.drag.scrimAt(from))
           : current.drag.scrimAt(from);
         const slope = (current.drag.scrimAt(from + 1) - current.drag.scrimAt(from - 1)) / 2;
-        const velocity = current.hasScrimChannel
-          ? (live.velocity[1] ?? 0)
-          : slope * live.velocity[0];
+        const liveVel = live.velocity[0] ?? 0;
+        const velocity = current.hasScrimChannel ? (live.velocity[1] ?? 0) : slope * liveVel;
         retire(current);
         prevScrim.style.transition = "";
         prevScrim.style.opacity = "";
         prevScrim.style.pointerEvents = "";
-        fly(current.drag, from, live.velocity[0], current.target, SPRING_UI, undefined, false);
+        fly(current.drag, from, liveVel, current.target, SPRING_UI, undefined, false);
         return { progress, velocity };
       }
       if (drag && committed && dragScrimEl) {
@@ -766,24 +770,24 @@ function isPointInside(el: HTMLElement, x: number, y: number): boolean {
 
 interface BottomSheetDragOptions {
   sheetEl: HTMLElement;
-  scrimEl?: HTMLElement;
-  getScrimEl?: () => HTMLElement | undefined;
-  animateScrimOnEnter?: () => boolean;
-  onScrimClaim?: () => void;
-  onControl?: (control: BottomSheetDragHandle | null) => void;
-  isOpen?: () => boolean;
+  scrimEl?: HTMLElement | undefined;
+  getScrimEl?: (() => HTMLElement | undefined) | undefined;
+  animateScrimOnEnter?: (() => boolean) | undefined;
+  onScrimClaim?: (() => void) | undefined;
+  onControl?: ((control: BottomSheetDragHandle | null) => void) | undefined;
+  isOpen?: (() => boolean) | undefined;
   onDismiss: (durationMs: number) => void;
-  onRest?: (open: boolean) => void;
-  onScrimProgress?: (progress: number) => void;
-  canDismiss?: () => boolean;
-  requestDismiss?: () => boolean;
-  isDismissing?: () => boolean;
-  isExiting?: () => boolean;
-  suppressExitGlide?: () => boolean;
-  canReopen?: () => boolean;
-  onCatch?: () => void;
-  dragHandle?: () => HTMLElement | null | undefined;
-  grabber?: () => HTMLElement | null | undefined;
+  onRest?: ((open: boolean) => void) | undefined;
+  onScrimProgress?: ((progress: number) => void) | undefined;
+  canDismiss?: (() => boolean) | undefined;
+  requestDismiss?: (() => boolean) | undefined;
+  isDismissing?: (() => boolean) | undefined;
+  isExiting?: (() => boolean) | undefined;
+  suppressExitGlide?: (() => boolean) | undefined;
+  canReopen?: (() => boolean) | undefined;
+  onCatch?: (() => void) | undefined;
+  dragHandle?: (() => HTMLElement | null | undefined) | undefined;
+  grabber?: (() => HTMLElement | null | undefined) | undefined;
 }
 
 const GESTURE_IGNORE_SELECTOR = "[data-gesture-ignore]";

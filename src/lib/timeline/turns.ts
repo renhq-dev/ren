@@ -91,8 +91,8 @@ export interface TurnBoundary {
 }
 
 interface WorkingStatusOptions {
-  threadStatus?: string | null;
-  boundary?: TurnBoundary;
+  threadStatus?: string | null | undefined;
+  boundary?: TurnBoundary | undefined;
 }
 
 export interface ToolImage {
@@ -110,7 +110,7 @@ export function readToolImage(item: TimelineItem): ToolImage | null {
   if (!callId) return null;
   const segments = parseMessageSegments(item.text ?? "");
   const image = segments[0];
-  if (segments.length !== 1 || image.kind !== "image") return null;
+  if (segments.length !== 1 || image?.kind !== "image") return null;
   return { key: item.key, callId, src: image.src, alt: image.alt };
 }
 
@@ -263,8 +263,8 @@ export function createTurnFooterHold() {
   let scope: string | null | undefined;
   const tail = (blocks: readonly TimelineBlock[], turn: TurnFooterTurn): string | null => {
     const index = tailTurnEnd(blocks);
-    if (index < 0) return null;
-    const block = blocks[index];
+    const block = index >= 0 ? blocks[index] : undefined;
+    if (!block) return null;
     const streaming =
       turn.working &&
       index === blocks.length - 1 &&
@@ -317,7 +317,10 @@ export function resolveModelLabel(
   catalog: readonly HarnessCatalogEntry[],
   harness: string,
   modelId: string | null,
-  options?: { omitAccount?: boolean; parentHarnessByAccountId?: ReadonlyMap<string, string> },
+  options?: {
+    omitAccount?: boolean | undefined;
+    parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
+  },
 ): string {
   const entry = catalog.find((candidate) => candidate.provider === harness);
   if (modelId) return entry?.models.find((model) => model.id === modelId)?.label ?? modelId;
@@ -330,9 +333,9 @@ export function resolveSwitchHarnessLabel(
   catalog: readonly HarnessCatalogEntry[],
   harness: string,
   options?: {
-    accounts?: readonly RegisteredAlternateAccount[];
-    disabledBaseHarnesses?: ReadonlySet<string> | readonly string[];
-    parentHarnessByAccountId?: ReadonlyMap<string, string>;
+    accounts?: readonly RegisteredAlternateAccount[] | undefined;
+    disabledBaseHarnesses?: ReadonlySet<string> | readonly string[] | undefined;
+    parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
   },
 ): string {
   const parentHarnessByAccountId =
@@ -373,18 +376,14 @@ export function harnessSwitchSummary(change: HarnessSwitch): string | null {
 function rawReasoningHeading(text: string | undefined): string | null {
   if (!text) return null;
   const boldMatches = Array.from(text.matchAll(/\*\*([^*\n]{3,64})\*\*/g));
-  if (boldMatches.length > 0) {
-    const last = boldMatches[boldMatches.length - 1][1].replace(/\s+/g, " ").trim();
-    if (last && !/^working$/i.test(last)) {
-      return truncateText(last, 44);
-    }
+  const lastBold = boldMatches.at(-1)?.[1]?.replace(/\s+/g, " ").trim();
+  if (lastBold && !/^working$/i.test(lastBold)) {
+    return truncateText(lastBold, 44);
   }
   const headingMatches = Array.from(text.matchAll(/^#{1,4}\s+([^\n]{3,64})$/gm));
-  if (headingMatches.length > 0) {
-    const last = headingMatches[headingMatches.length - 1][1].replace(/\s+/g, " ").trim();
-    if (last && !/^working$/i.test(last)) {
-      return truncateText(last, 44);
-    }
+  const lastHeading = headingMatches.at(-1)?.[1]?.replace(/\s+/g, " ").trim();
+  if (lastHeading && !/^working$/i.test(lastHeading)) {
+    return truncateText(lastHeading, 44);
   }
   return null;
 }
@@ -429,6 +428,7 @@ function hasRunningToolBefore(
 ): boolean {
   for (let j = beforeIndex - 1; j >= 0; j--) {
     const item = items[j];
+    if (!item) continue;
     if (isBeforeTurnBoundary(item, boundary)) return false;
     if (isThreadMessageItem(item)) return false;
     if (item.type === "tool_call" && isToolRunning(item.status)) return true;
@@ -440,6 +440,7 @@ function currentTurnItems(items: readonly TimelineItem[], boundary?: TurnBoundar
   const turnItems: TimelineItem[] = [];
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
+    if (!item) continue;
     if (isBeforeTurnBoundary(item, boundary)) break;
     if (isThreadMessageItem(item)) break;
     if (item.type === "user_message") {
@@ -458,6 +459,7 @@ function currentTurnItems(items: readonly TimelineItem[], boundary?: TurnBoundar
 function hasLoadingCompaction(turnItems: readonly TimelineItem[]): boolean {
   for (let i = turnItems.length - 1; i >= 0; i--) {
     const it = turnItems[i];
+    if (!it) continue;
     if (it.type === "compaction") return it.status === "loading";
     if (
       it.type === "tool_call" ||
@@ -474,7 +476,7 @@ function hasLoadingCompaction(turnItems: readonly TimelineItem[]): boolean {
 function lastRunningTool(turnItems: readonly TimelineItem[]): TimelineItem | null {
   for (let i = turnItems.length - 1; i >= 0; i--) {
     const it = turnItems[i];
-    if (it.type === "tool_call" && isToolRunning(it.status)) return it;
+    if (it?.type === "tool_call" && isToolRunning(it.status)) return it;
   }
   return null;
 }
@@ -610,8 +612,7 @@ export function groupTimelineBlocks(items: readonly TimelineItem[]): TimelineBlo
   flushSteps();
 
   let lastUserTs: number | null = null;
-  for (let i = 0; i < blocks.length; i++) {
-    const b = blocks[i];
+  for (const [i, b] of blocks.entries()) {
     if (b.kind === "item" && isTurnTriggerItem(b.item) && b.item.timestamp) {
       const parsed = Date.parse(b.item.timestamp);
       if (Number.isFinite(parsed)) lastUserTs = parsed;

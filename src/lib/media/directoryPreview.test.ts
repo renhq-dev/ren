@@ -10,6 +10,7 @@ import {
 } from "./directoryPreview";
 import { classifyReadError, type FilePreviewTarget } from "./filePreview";
 import { createPreviewNavigation } from "./previewNavigation";
+import { must } from "../../test/assert";
 
 const entry = (name: string, kind: "file" | "directory" = "file"): DirectoryEntry => ({
   name,
@@ -72,7 +73,7 @@ describe("directory entries", () => {
       entry("notes.md"),
       entry("b.svg"),
     ];
-    const gallery = directoryImageGallery(root, entries, entries[3]);
+    const gallery = directoryImageGallery(root, entries, must(entries[3]));
     expect(gallery.items.map((item) => item.alt)).toEqual(["a.PNG", "b.svg"]);
     expect(gallery.index).toBe(1);
   });

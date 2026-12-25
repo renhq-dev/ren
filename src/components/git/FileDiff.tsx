@@ -30,7 +30,7 @@ interface FileDiffProps {
   loadingShown?: boolean;
   fallback: string;
   isError?: boolean;
-  onRetry?: () => void;
+  onRetry?: (() => void) | undefined;
   expected?: { additions: number; deletions: number; tag: string | null } | null;
 }
 

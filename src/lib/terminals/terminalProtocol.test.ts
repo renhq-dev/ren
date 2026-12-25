@@ -12,13 +12,15 @@ import {
   toControlInput,
   type TerminalStatus,
 } from "./terminalProtocol";
+import { must } from "../../test/assert";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const queuedScreen = () => {
   const queue: Array<{ data: string | Uint8Array; done?: () => void }> = [];
   let contents = "";
   return {
-    write: (data: string | Uint8Array, done?: () => void) => void queue.push({ data, done }),
+    write: (data: string | Uint8Array, done?: () => void) =>
+      void queue.push({ data, ...(done ? { done } : {}) }),
     reset: () => {
       contents = "";
     },
@@ -63,7 +65,7 @@ describe("terminalProtocol", () => {
       onStatus: (s) => statuses.push(s),
     });
 
-    expect(observeTerminal.mock.calls[0][2]).toEqual({
+    expect(must(observeTerminal.mock.calls[0])[2]).toEqual({
       restore: { mode: "full-snapshot" },
       answersQueries: true,
     });

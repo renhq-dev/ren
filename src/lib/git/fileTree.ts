@@ -89,7 +89,7 @@ function splitNormalizedPath(rawPath: string): { dirs: string[]; name: string } 
   if (parts.length <= 1) {
     return { dirs: [], name: parts[0] ?? rawPath };
   }
-  return { dirs: parts.slice(0, -1), name: parts[parts.length - 1] };
+  return { dirs: parts.slice(0, -1), name: parts[parts.length - 1] ?? rawPath };
 }
 
 export function folderNodeKey(scope: string, dirPath: string): string {
@@ -140,7 +140,7 @@ function compactDir<T extends FileTreeFile>(
   let fileCount = childFiles.length;
   for (const child of childDirs) fileCount += child.fileCount;
   const prefix = segments.length > 1 ? `${segments.slice(0, -1).join("/")}/` : "";
-  const name = segments[segments.length - 1];
+  const name = segments[segments.length - 1] ?? current.segment;
   return {
     kind: "folder",
     key,
@@ -315,9 +315,9 @@ export function resolveTreeTabbableKey(
   if (selectedKey && items.some((item) => item.key === selectedKey)) return selectedKey;
   for (let i = ancestorsOfSelected.length - 1; i >= 0; i--) {
     const key = ancestorsOfSelected[i];
-    if (items.some((item) => item.key === key)) return key;
+    if (key !== undefined && items.some((item) => item.key === key)) return key;
   }
-  return items[0].key;
+  return items[0]?.key ?? null;
 }
 
 export type TreeKeyIntent =

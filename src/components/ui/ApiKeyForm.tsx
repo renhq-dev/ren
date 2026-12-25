@@ -17,12 +17,12 @@ import styles from "./ApiKeyForm.module.css";
 interface ApiKeyFormProps {
   variant?: "antigravity" | "claude";
   submitLabel: string;
-  hint?: string;
+  hint?: string | undefined;
   disabled?: boolean;
   autofocus?: boolean;
   class?: string;
   onSubmit: (apiKey: string) => Promise<void>;
-  onCancel?: () => void;
+  onCancel?: (() => void) | undefined;
   cancelLabel?: string;
 }
 

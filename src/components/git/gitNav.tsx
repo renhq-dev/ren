@@ -244,9 +244,9 @@ export function DiffViewButton(props: {
 
 interface RailKeys {
   follow: boolean;
-  preview?: (key: string) => void;
-  drill?: boolean;
-  back?: () => void;
+  preview?: ((key: string) => void) | undefined;
+  drill?: boolean | undefined;
+  back?: (() => void) | undefined;
 }
 
 export function railKeyDown(e: KeyboardEvent, container: HTMLElement, keys: RailKeys) {
@@ -481,7 +481,7 @@ export function FileRow(props: {
 
 export function FileTitle(props: {
   path: string;
-  oldPath?: string;
+  oldPath?: string | undefined;
   additions: number;
   deletions: number;
   tag: string | null;

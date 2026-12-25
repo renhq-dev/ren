@@ -127,7 +127,7 @@ export function parseFileHref(href: string): FileLink | null {
   const rest = sandboxPath ?? trimmed.slice("file://".length).replace(/^localhost(?=\/)/i, "");
   if (!rest.startsWith("/")) return null;
   const hashAt = rest.indexOf("#");
-  const rawPath = (hashAt === -1 ? rest : rest.slice(0, hashAt)).split("?")[0];
+  const rawPath = (hashAt === -1 ? rest : rest.slice(0, hashAt)).split("?")[0] ?? "";
   const fragment = hashAt === -1 ? "" : rest.slice(hashAt + 1);
   const suffix = sandboxPath ? LINE_SUFFIX_RE.exec(rawPath) : null;
   const path = safeDecode(suffix ? rawPath.slice(0, suffix.index) : rawPath);

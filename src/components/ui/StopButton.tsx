@@ -7,7 +7,7 @@ import type { BaseButtonProps } from "./BaseButton";
 interface StopButtonProps extends Omit<BaseButtonProps, "children"> {
   armed: boolean;
   stopping: boolean;
-  confirmLabel?: string;
+  confirmLabel?: string | undefined;
 }
 
 export function StopButton(props: StopButtonProps) {

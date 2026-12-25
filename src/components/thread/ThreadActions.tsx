@@ -71,10 +71,10 @@ interface ThreadActionsProps {
   thread: RenAgent;
   sidebarState: SidebarState;
   isSubagent?: boolean;
-  pendingState?: ThreadPendingState;
+  pendingState?: ThreadPendingState | undefined;
   showArchiveShortcut?: boolean;
   actions: ThreadActionHandlers;
-  onFindInThread?: (byKeyboard?: boolean) => void;
+  onFindInThread?: ((byKeyboard?: boolean) => void) | undefined;
   canPeek?: boolean;
   onPeek?: (byKeyboard?: boolean) => void;
   onClose: () => void;
@@ -537,7 +537,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                       <RefreshCw
                         size={15}
                         strokeWidth={1.85}
-                        class={confirmReload() ? undefined : rows.rowIcon}
+                        class={confirmReload() ? "" : rows.rowIcon}
                       />
                     ))}
                     {powerLabel("reload", CONFIRM_RELOAD_LABEL)}
@@ -583,7 +583,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                       <Archive
                         size={15}
                         strokeWidth={1.85}
-                        class={confirmArchive() ? undefined : rows.rowIcon}
+                        class={confirmArchive() ? "" : rows.rowIcon}
                       />
                     ))}
                     <span class={rows.rowLabel}>

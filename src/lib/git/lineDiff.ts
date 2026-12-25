@@ -31,15 +31,16 @@ function alignLines(before: readonly string[], after: readonly string[]): Change
   const furthest = new Int32Array(2 * limit + 3);
   const rounds: Int32Array[] = [];
   const stepsDown = (frontier: Int32Array, center: number, k: number, edits: number) =>
-    k === -edits || (k !== edits && frontier[center + k - 1] < frontier[center + k + 1]);
+    k === -edits ||
+    (k !== edits && (frontier[center + k - 1] ?? 0) < (frontier[center + k + 1] ?? 0));
 
   const isAligned = () => {
     for (let edits = 0; edits <= limit; edits++) {
       rounds.push(furthest.slice(origin - edits - 1, origin + edits + 2));
       for (let k = -edits; k <= edits; k += 2) {
         let x = stepsDown(furthest, origin, k, edits)
-          ? furthest[origin + k + 1]
-          : furthest[origin + k - 1] + 1;
+          ? (furthest[origin + k + 1] ?? 0)
+          : (furthest[origin + k - 1] ?? 0) + 1;
         while (x < before.length && x - k < after.length && before[x] === after[x - k]) x++;
         furthest[origin + k] = x;
         if (x >= before.length && x - k >= after.length) return true;
@@ -53,14 +54,20 @@ function alignLines(before: readonly string[], after: readonly string[]): Change
   let x = before.length;
   let y = after.length;
   for (let edits = rounds.length - 1; edits >= 0; edits--) {
-    const down = stepsDown(rounds[edits], edits + 1, x - y, edits);
-    const startX = rounds[edits][edits + 1 + x - y + (down ? 1 : -1)] + (down ? 0 : 1);
+    const round = rounds[edits];
+    if (!round) continue;
+    const down = stepsDown(round, edits + 1, x - y, edits);
+    const startX = (round[edits + 1 + x - y + (down ? 1 : -1)] ?? 0) + (down ? 0 : 1);
     while (x > startX) {
-      lines.push({ kind: "context", text: before[--x] });
+      lines.push({ kind: "context", text: before[--x] ?? "" });
       y--;
     }
     if (edits > 0) {
-      lines.push(down ? { kind: "add", text: after[--y] } : { kind: "remove", text: before[--x] });
+      lines.push(
+        down
+          ? { kind: "add", text: after[--y] ?? "" }
+          : { kind: "remove", text: before[--x] ?? "" },
+      );
     }
   }
   return groupChanges(lines.slice().reverse());
@@ -87,12 +94,14 @@ function foldContext(lines: readonly ChangedLine[]): DiffLine[] {
   const folded: DiffLine[] = [];
   let start = 0;
   while (start < lines.length) {
-    if (lines[start].kind !== "context") {
-      folded.push(lines[start++]);
+    const current = lines[start];
+    if (current?.kind !== "context") {
+      if (current) folded.push(current);
+      start++;
       continue;
     }
     let end = start;
-    while (end < lines.length && lines[end].kind === "context") end++;
+    while (end < lines.length && lines[end]?.kind === "context") end++;
     const head = start === 0 ? 0 : CONTEXT_LINES;
     const tail = end === lines.length ? 0 : CONTEXT_LINES;
     const hidden = end - start - head - tail;

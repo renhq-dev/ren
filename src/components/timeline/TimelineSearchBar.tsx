@@ -34,7 +34,7 @@ import styles from "./TimelineSearchBar.module.css";
 
 interface TimelineSearchBarProps {
   open: boolean;
-  motion?: "none";
+  motion?: "none" | undefined;
   search: TimelineSearch;
   onClose: () => void;
   barRef: (el: HTMLDivElement) => void;

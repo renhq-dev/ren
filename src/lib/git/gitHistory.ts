@@ -292,7 +292,7 @@ export function resolveCommitSelection(
   const files = ordered ? orderFilesForLayout(ordered, layout, orderOptions.mode) : [];
   const single = files.length === 1;
   const picked = files.find((file) => file.path === view.path)?.path ?? null;
-  const path = picked ?? (single && !isMobile ? files[0].path : null);
+  const path = picked ?? (single && !isMobile ? (files[0]?.path ?? null) : null);
   const index = path === null ? -1 : files.findIndex((file) => file.path === path);
   return { commit, files, path, single, index, total: files.length };
 }
@@ -303,7 +303,7 @@ export function stepCommitFile(
   delta: -1 | 1,
 ): string | null {
   const next = index + delta;
-  return index < 0 || next < 0 || next >= files.length ? null : files[next].path;
+  return index < 0 || next < 0 || next >= files.length ? null : (files[next]?.path ?? null);
 }
 
 export function createGitHistoryStore(options: {

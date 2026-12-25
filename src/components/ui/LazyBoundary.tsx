@@ -5,7 +5,7 @@ import { LoadingPane, MessagePane, PaneAction } from "./States";
 interface LazyBoundaryProps {
   title: string;
   label: string;
-  stageClass?: string;
+  stageClass?: string | undefined;
   header?: JSX.Element;
   children: JSX.Element;
 }

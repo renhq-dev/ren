@@ -21,7 +21,7 @@ const TerminalView = lazy(loadPanel);
 export interface TerminalDialogProps {
   store: TerminalsStore;
   isMobile: boolean;
-  motion?: "none";
+  motion?: "none" | undefined;
   signInSession?: TerminalSignInSession | null;
   onRetrySignIn?: () => void;
   getReturnFocusEl?: () => HTMLElement | null;

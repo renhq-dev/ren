@@ -7,7 +7,7 @@ import {
   type ModelOption,
   type PermissionOption,
 } from "./models";
-import type { AgentMode, AgentModelDefinition } from "@ren/protocol/agent-types";
+import type { AgentMode } from "@ren/protocol/agent-types";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { readStoredJson, writeStoredJson } from "../platform/browserStorage";
 import { isRecord } from "../records";
@@ -26,7 +26,15 @@ function readEntries(list: unknown): HarnessCatalogEntry[] {
   );
 }
 
-function toModelOption(model: AgentModelDefinition): ModelOption {
+function toModelOption(model: {
+  id: string;
+  label: string;
+  description?: string | undefined;
+  isDefault?: boolean | undefined;
+  legacy?: boolean | undefined;
+  thinkingOptions?: readonly { id: string; label: string }[] | undefined;
+  defaultThinkingOptionId?: string | undefined;
+}): ModelOption {
   return {
     id: model.id,
     label: model.label || model.id,

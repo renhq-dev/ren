@@ -45,7 +45,7 @@ export function PaneAction(props: ActionProps & { primary?: boolean }) {
   );
 }
 
-export function NoticeAction(props: ActionProps & { danger?: boolean }) {
+export function NoticeAction(props: ActionProps & { danger?: boolean | undefined }) {
   const [local, rest] = splitProps(props, ["class", "danger"]);
   return (
     <Button
@@ -64,9 +64,9 @@ function resumeFade(startedAt: number | undefined, delayMs: number): JSX.CSSProp
 }
 
 interface DelayedSpinnerProps {
-  label?: string;
-  size?: number;
-  shown?: boolean;
+  label?: string | undefined;
+  size?: number | undefined;
+  shown?: boolean | undefined;
 }
 
 export function DelayedSpinner(props: DelayedSpinnerProps) {
@@ -87,9 +87,9 @@ export function DelayedSpinner(props: DelayedSpinnerProps) {
 }
 
 function canvasStyle(opts: {
-  canvas?: boolean;
-  topInset?: string;
-  bottomInset?: number;
+  canvas?: boolean | undefined;
+  topInset?: string | undefined;
+  bottomInset?: number | undefined;
 }): JSX.CSSProperties | undefined {
   if (!opts.canvas) return undefined;
   return {
@@ -100,12 +100,12 @@ function canvasStyle(opts: {
 
 interface LoadingPaneProps {
   label: string;
-  canvas?: boolean;
-  topInset?: string;
-  bottomInset?: number;
-  shown?: boolean;
-  slow?: boolean;
-  class?: string;
+  canvas?: boolean | undefined;
+  topInset?: string | undefined;
+  bottomInset?: number | undefined;
+  shown?: boolean | undefined;
+  slow?: boolean | undefined;
+  class?: string | undefined;
 }
 
 const formatSlowLabel = (label: string) => (label.endsWith("…") ? label : `${label}…`);
@@ -149,14 +149,14 @@ export function LoadingPane(props: LoadingPaneProps) {
 
 interface MessagePaneProps {
   title: string;
-  detail?: string | null;
-  icon?: JSX.Element;
-  error?: boolean;
-  canvas?: boolean;
-  topInset?: string;
-  bottomInset?: number;
-  class?: string;
-  children?: JSX.Element;
+  detail?: string | null | undefined;
+  icon?: JSX.Element | undefined;
+  error?: boolean | undefined;
+  canvas?: boolean | undefined;
+  topInset?: string | undefined;
+  bottomInset?: number | undefined;
+  class?: string | undefined;
+  children?: JSX.Element | undefined;
 }
 
 export function MessagePane(props: MessagePaneProps) {
@@ -196,7 +196,11 @@ export function MessagePane(props: MessagePaneProps) {
   );
 }
 
-export function InlineLoading(props: { label: string; shown?: boolean; class?: string }) {
+export function InlineLoading(props: {
+  label: string;
+  shown?: boolean | undefined;
+  class?: string | undefined;
+}) {
   return (
     <div class={`${styles.inline} ${props.class ?? ""}`} aria-busy="true">
       <DelayedSpinner label={props.label} size={14} shown={props.shown} />
@@ -205,8 +209,8 @@ export function InlineLoading(props: { label: string; shown?: boolean; class?: s
 }
 
 export function InlineEmpty(props: {
-  class?: string;
-  detail?: string | null;
+  class?: string | undefined;
+  detail?: string | null | undefined;
   children: JSX.Element;
 }) {
   return (
@@ -227,15 +231,15 @@ export function InlineEmpty(props: {
 }
 
 interface ErrorBannerProps {
-  ref?: (el: HTMLDivElement | undefined) => void;
+  ref?: ((el: HTMLDivElement | undefined) => void) | undefined;
   message: string | null | undefined;
-  title?: string | null;
-  action?: string;
-  disabled?: boolean;
-  dismissible?: boolean;
-  class?: string;
-  onAction?: (e?: MouseEvent) => void;
-  onDismiss?: () => void;
+  title?: string | null | undefined;
+  action?: string | undefined;
+  disabled?: boolean | undefined;
+  dismissible?: boolean | undefined;
+  class?: string | undefined;
+  onAction?: ((e?: MouseEvent) => void) | undefined;
+  onDismiss?: (() => void) | undefined;
 }
 
 export function ErrorBanner(props: ErrorBannerProps) {
@@ -321,12 +325,12 @@ export function ErrorBanner(props: ErrorBannerProps) {
 
 interface FloatingNoticeProps {
   inline?: boolean;
-  danger?: boolean;
-  busy?: boolean;
+  danger?: boolean | undefined;
+  busy?: boolean | undefined;
   state?: "open" | "closed";
   animated?: boolean;
   inert?: boolean;
-  onDismiss?: () => void;
+  onDismiss?: (() => void) | undefined;
   children: JSX.Element;
   action?: JSX.Element;
 }

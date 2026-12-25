@@ -5,6 +5,7 @@ import { createHostScope } from "./hostScope";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
 import type { HarnessCatalogEntry } from "./models";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import { must } from "../../test/assert";
 
 const catalogs = vi.hoisted(() => ({
   pending: [] as Array<(entries: HarnessCatalogEntry[] | null, settled?: boolean) => void>,
@@ -80,8 +81,8 @@ describe("createHostScope", () => {
       });
       await flush();
       expect(catalogs.pending.length).toBe(2);
-      catalogs.pending[0]([], false);
-      catalogs.pending[1]([entry("codex")]);
+      must(catalogs.pending[0])([], false);
+      must(catalogs.pending[1])([entry("codex")]);
       await flush();
       expect(catalog().map((item) => item.provider)).toEqual(["codex"]);
       dispose();

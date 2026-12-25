@@ -44,13 +44,13 @@ interface MarkdownProps {
   blocks?: readonly string[];
   streaming?: boolean;
   liveArrival?: boolean;
-  hydrating?: boolean;
+  hydrating?: boolean | undefined;
   compact?: boolean;
   segment?: boolean;
   listCode?: ListCode;
-  hostId?: string | null;
+  hostId?: string | null | undefined;
   readFile?: RenDaemonClient["readFile"] | null;
-  connected?: boolean;
+  connected?: boolean | undefined;
 }
 
 const FADE_ATTRS = new Set(["style", "data-scroll-fade", "tabindex", "role", "aria-label"]);
@@ -89,10 +89,10 @@ function InlineMarkdownImage(props: {
   src: string;
   remotePath: string | null;
   alt: string;
-  blocked?: boolean;
-  linked?: boolean;
-  width?: string;
-  height?: string;
+  blocked?: boolean | undefined;
+  linked?: boolean | undefined;
+  width?: string | undefined;
+  height?: string | undefined;
   hostId: () => string | null | undefined;
   readFile: () => RenDaemonClient["readFile"] | null | undefined;
   connected: () => boolean;

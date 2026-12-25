@@ -13,7 +13,7 @@ export interface RightSidebarContentProps {
   thread: RenAgent | null;
   rightSidebar: RightSidebarState;
   held: boolean;
-  newThreadOpen?: boolean;
+  newThreadOpen?: boolean | undefined;
   sameWorktreeThreads: readonly SidebarNode[];
   docked?: boolean;
   showEmpty?: boolean;
@@ -24,8 +24,8 @@ export interface RightSidebarContentProps {
     byKeyboard?: boolean,
     parentThreadId?: string,
   ) => void;
-  onSelectThread?: (threadId: string, handOff?: boolean) => void;
-  onPeekThread?: (threadId: string) => void;
+  onSelectThread?: ((threadId: string, handOff?: boolean) => void) | undefined;
+  onPeekThread?: ((threadId: string) => void) | undefined;
   onOpenGit: (tab: GitTab, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, byKeyboard?: boolean) => void;
 }

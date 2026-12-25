@@ -41,7 +41,7 @@ export function PickerList(props: PickerListProps) {
 interface PickerOptionProps {
   selected: boolean;
   disabled?: boolean;
-  class?: string;
+  class?: string | undefined;
   onPick: () => void;
   children: JSX.Element;
 }
@@ -70,8 +70,8 @@ export function PickerOption(props: PickerOptionProps) {
 
 export function PickerOptionText(props: {
   label: string;
-  description?: string | null;
-  noTranslateLabel?: boolean;
+  description?: string | null | undefined;
+  noTranslateLabel?: boolean | undefined;
 }) {
   return (
     <div class={styles.optionText}>

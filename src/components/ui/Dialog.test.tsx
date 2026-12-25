@@ -149,9 +149,10 @@ describe("Dialog contract", () => {
       kf: Keyframe[],
       opts?: KeyframeAnimationOptions | number,
     ) {
+      const duration = typeof opts === "number" ? opts : (opts?.duration as number | undefined);
       const rec = {
         keyframes: kf,
-        duration: typeof opts === "number" ? opts : (opts?.duration as number | undefined),
+        ...(duration !== undefined ? { duration } : {}),
         onfinish: null as (() => void) | null,
       };
       anims.push(rec);

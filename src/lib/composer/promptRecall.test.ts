@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { collectSentPrompts, createPromptRecall, type RecallKey } from "./promptRecall";
+import { must } from "../../test/assert";
 
 const SENT = ["Newest prompt", "Middle\nprompt\nspans lines", "Oldest prompt"];
 const press = (key: string, mod: Partial<Omit<RecallKey, "key">> = {}): RecallKey => ({
@@ -66,7 +67,7 @@ describe("promptRecall contract", () => {
     expect(c.key("ArrowUp")).toEqual({ index: 0, entry: { text: "Newest prompt" } });
     c.move(0);
     expect(c.key("ArrowUp")?.entry?.text).toBe(SENT[1]);
-    c.move(SENT[1].indexOf("prompt"));
+    c.move(must(SENT[1]).indexOf("prompt"));
     expect(c.key("ArrowUp")).toBeNull();
     expect(c.key("ArrowDown")).toBeNull();
     c.move(3);

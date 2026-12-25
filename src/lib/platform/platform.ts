@@ -97,6 +97,7 @@ function allowsPlainHttp(hostname: string): boolean {
   const octets = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(hostname)?.slice(1).map(Number);
   if (!octets) return hostname.endsWith(".local") && hostname !== ".local";
   const [a, b] = octets;
+  if (a === undefined || b === undefined) return false;
   return (
     a === 10 ||
     (a === 192 && b === 168) ||

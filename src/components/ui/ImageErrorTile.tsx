@@ -12,7 +12,7 @@ interface ImageErrorTileProps {
   retrying?: boolean;
   bordered?: boolean;
   fill?: boolean;
-  onRetry?: (e: MouseEvent) => void;
+  onRetry?: ((e: MouseEvent) => void) | undefined;
 }
 
 export function ImageErrorTile(props: ImageErrorTileProps) {

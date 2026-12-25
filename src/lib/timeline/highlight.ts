@@ -140,10 +140,11 @@ const [loaded, setLoaded] = createSignal<ReadonlySet<Language>>(new Set());
 let highlighter: HLJSApi | undefined;
 
 export function normalizeLanguage(info: string): Language | null {
-  const name = info
-    .trim()
-    .toLowerCase()
-    .split(/[\s{,:]/)[0];
+  const name =
+    info
+      .trim()
+      .toLowerCase()
+      .split(/[\s{,:]/)[0] ?? "";
   return LANGUAGE_BY_NAME.get(name) ?? null;
 }
 
@@ -158,7 +159,10 @@ async function fetchLanguage(language: Language): Promise<void> {
     ...names.map((name) => GRAMMARS[name]()),
   ]);
   highlighter = core.default;
-  names.forEach((name, i) => core.default.registerLanguage(name, grammars[i].default));
+  names.forEach((name, i) => {
+    const grammar = grammars[i];
+    if (grammar) core.default.registerLanguage(name, grammar.default);
+  });
   setLoaded((prev) => new Set([...prev, ...names]));
 }
 
@@ -199,7 +203,9 @@ function kindOf(node: ScopeNode, language: Language, parentScope?: string): Toke
   )
     return "type";
   const parts = scope.split(".");
-  return KIND_BY_SCOPE.get(parts.slice(0, 2).join(".")) ?? KIND_BY_SCOPE.get(parts[0]) ?? null;
+  return (
+    KIND_BY_SCOPE.get(parts.slice(0, 2).join(".")) ?? KIND_BY_SCOPE.get(parts[0] ?? "") ?? null
+  );
 }
 
 function isScopeNode(value: unknown): value is ScopeNode {

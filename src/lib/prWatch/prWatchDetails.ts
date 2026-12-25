@@ -51,7 +51,8 @@ export function prStateWord(
     };
   }
   const failed = status.checks.failed;
-  if (failed.length === 1) return { word: `${failed[0].name} failed`, danger: true, rank: 1 };
+  if (failed.length === 1 && failed[0])
+    return { word: `${failed[0].name} failed`, danger: true, rank: 1 };
   if (failed.length > 1) return { word: `${failed.length} checks failed`, danger: true, rank: 1 };
   if ((status.reviewDecision ?? "").toUpperCase() === "CHANGES_REQUESTED")
     return { word: "Changes requested", danger: false, rank: 2 };
@@ -70,8 +71,10 @@ function glyphOf(status: WatchedStatus): PrGlyph {
 
 function prMatches(url: string, status: WatchedStatus): boolean {
   const match = /github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/i.exec(url);
-  if (!match) return url === status.url;
-  return Number(match[2]) === status.number && match[1].toLowerCase() === status.repo.toLowerCase();
+  const repo = match?.[1];
+  const number = match?.[2];
+  if (!repo || !number) return url === status.url;
+  return Number(number) === status.number && repo.toLowerCase() === status.repo.toLowerCase();
 }
 
 export function prWatchRows(watches: readonly WatchView[]): PrWatchRow[] {

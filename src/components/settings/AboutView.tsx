@@ -37,7 +37,7 @@ const PASEO_SOURCE_URL = "https://github.com/getpaseo/paseo";
 
 export interface AboutViewProps {
   appUpdates: AppUpdatesStore;
-  whatsNew?: CurrentReleaseNotes | null;
+  whatsNew?: CurrentReleaseNotes | null | undefined;
   onShowUpdateInSidebar: () => void;
   onWhatsNewViewed?: () => void;
   onRegisterCloseGuard?: RegisterCloseGuard;

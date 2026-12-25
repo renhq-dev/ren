@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Terminal } from "@xterm/xterm";
 import { createTerminalShadow, watchQueryReplies } from "./terminalRenderer";
+import { must } from "../../test/assert";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -42,7 +43,7 @@ describe("createTerminalShadow", () => {
     expect(a.mount.parentNode).toBe(rootA);
     expect(b.mount.parentNode).toBe(rootB);
     expect(replaceSync).toHaveBeenCalledTimes(1);
-    expect(replaceSync.mock.calls[0][0]).toContain(".xterm { color: red; }");
+    expect(must(replaceSync.mock.calls[0])[0]).toContain(".xterm { color: red; }");
     expect(rootA.adoptedStyleSheets).toHaveLength(1);
     expect(rootB.adoptedStyleSheets[0]).toBe(rootA.adoptedStyleSheets[0]);
   });

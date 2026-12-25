@@ -2,6 +2,7 @@ import { createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { createPrWatchStore, type PrWatchHost } from "./prWatchStore";
+import { must } from "../../test/assert";
 
 const snap = (agentId: string) => ({
   watches: [
@@ -44,7 +45,7 @@ describe("prWatchStore contract", () => {
     peer.push(snap("t2"));
     expect(store.watchesFor("t1").map((w) => w.id)).toEqual(["pw_a"]);
     expect(store.watchesFor("srv_peer:t2").map((w) => w.agentId)).toEqual(["t2"]);
-    expect(store.wakeFor(null, "pr-watch:pw_a:1")?.events[0].kind).toBe("conflicts");
+    expect(must(store.wakeFor(null, "pr-watch:pw_a:1")?.events[0]).kind).toBe("conflicts");
     await store.stop("srv_peer", "pw_b", "https://github.com/acme/app/pull/12");
     expect(peer.invoke).toHaveBeenCalledWith("ren-pr-watch", "stop", {
       watchId: "pw_b",
@@ -52,7 +53,7 @@ describe("prWatchStore contract", () => {
     });
     await expect(store.stop("srv_gone", "pw_a")).rejects.toThrow("offline");
     setHosts([{ serverId: "srv_self", client: self.client }]);
-    expect(peer.subs[0].released).toBe(true);
+    expect(must(peer.subs[0]).released).toBe(true);
     expect(store.hostState("srv_peer")).toBeNull();
     dispose();
   });
@@ -85,7 +86,7 @@ describe("prWatchStore contract", () => {
     }
     host.setStatus("connected");
     await vi.advanceTimersByTimeAsync(0);
-    expect([host.subs.length, host.subs[0].released]).toEqual([1, false]);
+    expect([host.subs.length, must(host.subs[0]).released]).toEqual([1, false]);
     dispose();
   });
 
@@ -99,8 +100,8 @@ describe("prWatchStore contract", () => {
       [60_000, 5],
     ]) {
       host.fail("Request failed: Plugin is not available: ren-pr-watch");
-      await vi.advanceTimersByTimeAsync(wait);
-      expect(host.subs).toHaveLength(subs);
+      await vi.advanceTimersByTimeAsync(must(wait));
+      expect(host.subs).toHaveLength(must(subs));
     }
     host.fail("Request failed: Plugin is not available: ren-pr-watch");
     await vi.advanceTimersByTimeAsync(0);

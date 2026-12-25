@@ -36,6 +36,7 @@ import {
   type HarnessDetail,
 } from "./harnessesAdmin";
 import type { HarnessCatalogEntry } from "./models";
+import { must } from "../../test/assert";
 
 const harness = (patch: Partial<Harness> = {}): Harness => ({
   provider: "claude",
@@ -100,10 +101,11 @@ describe("harness normalization, placement, and URL guards", () => {
       docsUrl: "https://cline.bot/cli",
       iconSvg,
     };
-    const [cline] = normalizeHarnesses([entry], []);
+    const cline = must(normalizeHarnesses([entry], [])[0]);
     expect(cline).toMatchObject({ docsUrl: "https://cline.bot/cli", iconSvg });
     expect(sameHarness(cline, { ...cline })).toBe(true);
-    expect(sameHarness(cline, { ...cline, iconSvg: undefined })).toBe(false);
+    const { iconSvg: _removed, ...withoutIcon } = cline;
+    expect(sameHarness(cline, withoutIcon)).toBe(false);
   });
 
   it("asks to turn a harness on only when an installed one is off and none is active", () => {

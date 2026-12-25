@@ -59,13 +59,13 @@ interface ThreadRowProps {
   node: SidebarNode;
   quiet?: boolean;
   hostLabel?: string | null;
-  age?: string | null;
+  age?: string | null | undefined;
   depth?: number;
   active?: boolean;
   role?: RowRole;
   onPick?: (e: MouseEvent) => void;
-  onDirectSelect?: (threadId: string, handOff?: boolean) => void;
-  onPeek?: (threadId: string) => void;
+  onDirectSelect?: ((threadId: string, handOff?: boolean) => void) | undefined;
+  onPeek?: ((threadId: string) => void) | undefined;
 }
 
 export function ThreadRow(props: ThreadRowProps) {
@@ -144,10 +144,10 @@ interface ArchivedSubagentRowProps {
   thread: RenAgent;
   hostLabel?: string | null;
   catalog?: readonly HarnessCatalogEntry[];
-  parentHarnessByAccountId?: ReadonlyMap<string, string>;
+  parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
   depth?: number;
   role?: RowRole;
-  onPeek?: (threadId: string) => void;
+  onPeek?: ((threadId: string) => void) | undefined;
 }
 
 export function ArchivedSubagentRow(props: ArchivedSubagentRowProps) {
@@ -188,7 +188,7 @@ interface HarnessSubagentRowProps {
   subagent: HarnessSubagentInfo;
   parentThreadId?: string;
   catalog?: readonly HarnessCatalogEntry[];
-  parentHarnessByAccountId?: ReadonlyMap<string, string>;
+  parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
   age?: string | null;
   depth?: number;
   role?: RowRole;

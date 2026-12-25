@@ -95,7 +95,7 @@ const DEFAULT_ENV: BackdropEnvironment = {
   queueMicrotask: (fn) => queueMicrotask(fn),
 };
 
-const opacityPose = ([p]: readonly number[]): Keyframe => ({ opacity: p.toFixed(4) });
+const opacityPose = ([p = 0]: readonly number[]): Keyframe => ({ opacity: p.toFixed(4) });
 
 export function createDialogBackdropCoordinator(
   overrides: Partial<BackdropEnvironment> = {},
@@ -163,10 +163,10 @@ export function createDialogBackdropCoordinator(
   const syncBackdropAttrs = (
     el: HTMLDivElement,
     opts: {
-      classes?: DialogBackdropClasses;
+      classes?: DialogBackdropClasses | undefined;
       sheet: boolean;
       motion: "none" | undefined;
-      exitVariant?: DialogExitVariant;
+      exitVariant?: DialogExitVariant | undefined;
       state: "open" | "closed";
       active: boolean;
       passive: boolean;
@@ -351,8 +351,8 @@ export function createDialogBackdropCoordinator(
       const waapiProgressed =
         liveRunning !== null &&
         (preExitState
-          ? preExitState.value - liveRunning.value[0] > 0.05
-          : liveRunning.value[0] < 0.95);
+          ? preExitState.value - (liveRunning.value[0] ?? 0) > 0.05
+          : (liveRunning.value[0] ?? 0) < 0.95);
       const savedPreExit = preExitState;
       const wasSameTurn = sameTurnExit;
 
@@ -396,8 +396,8 @@ export function createDialogBackdropCoordinator(
         playBackdropSpring({
           open: true,
           preset: sheet ? SPRING_UI : SPRING_OVERLAY_IN,
-          from: liveRunning.value[0],
-          velocity: liveRunning.velocity[0],
+          from: liveRunning.value[0] ?? 0,
+          velocity: liveRunning.velocity[0] ?? 0,
         });
         return;
       }
@@ -462,6 +462,7 @@ export function createDialogBackdropCoordinator(
     if (activeStack.length > 0) {
       if (entry === baseOwner) {
         const nextBase = activeStack[0];
+        if (!nextBase) return;
         nextBase.setRole("base");
         nextBase.inheritedBackdrop = true;
         setBaseOwner(nextBase);
@@ -586,9 +587,13 @@ export function createDialogBackdropCoordinator(
     }
 
     const running = backdropMotion.current();
-    preExitState = running
-      ? { value: running.state().value[0], velocity: running.state().velocity[0] }
+    const initialPreExit = running
+      ? {
+          value: running.state().value[0] ?? 1,
+          velocity: running.state().velocity[0] ?? 0,
+        }
       : { value: 1, velocity: 0 };
+    preExitState = initialPreExit;
     phase = "exiting";
     sameTurnExit = true;
     const gen = ++zeroExitGen;
@@ -619,9 +624,9 @@ export function createDialogBackdropCoordinator(
     ) {
       const promote = state.exitVariant === "promote";
       const preset = promote ? SPRING_UI : SPRING_OVERLAY_OUT;
-      const from = preExitState.value;
+      const from = initialPreExit.value;
       const velocity = running
-        ? preExitState.velocity
+        ? initialPreExit.velocity
         : promote
           ? 0
           : launchVelocity(preset, from, 0);

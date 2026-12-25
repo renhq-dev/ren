@@ -96,7 +96,7 @@ function selectIndexOf(options: readonly SelectOption[], value: string): number 
 
 export function initialSelectActive(options: readonly SelectOption[], value: string): number {
   const index = selectIndexOf(options, value);
-  if (index >= 0 && !options[index].disabled) return index;
+  if (index >= 0 && !options[index]?.disabled) return index;
   return moveSelectActive(options, -1, "first");
 }
 

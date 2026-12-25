@@ -119,8 +119,9 @@ export function moveSidebarFolder(
     placement.prefer === "before"
       ? (resolveBefore() ?? resolveAfter())
       : (resolveAfter() ?? resolveBefore());
-  if (targetIndex === null || targetIndex === fromIndex) return state;
-  rest.splice(targetIndex, 0, state.folders[fromIndex]);
+  const moving = state.folders[fromIndex];
+  if (!moving || targetIndex === null || targetIndex === fromIndex) return state;
+  rest.splice(targetIndex, 0, moving);
   return { ...state, folders: rest };
 }
 

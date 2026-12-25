@@ -199,8 +199,8 @@ export function buildNewThreadCatalog(
   }
 
   activeGroups.sort((a, b) => {
-    const aLatest = a.locations[0].latestAt;
-    const bLatest = b.locations[0].latestAt;
+    const aLatest = a.locations[0]?.latestAt ?? "";
+    const bLatest = b.locations[0]?.latestAt ?? "";
     if (aLatest !== bLatest) return bLatest.localeCompare(aLatest);
     return a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
   });
@@ -216,7 +216,7 @@ export function buildNewThreadCatalog(
     ...(hostId ? { hostId } : {}),
     activeGroups,
     dormantProjects,
-    onlyProject: projects.length > 0 && candidates.length === 1 ? candidates[0] : null,
+    onlyProject: projects.length > 0 && candidates.length === 1 ? (candidates[0] ?? null) : null,
     locationById,
     projectById: projectMap,
   };
@@ -273,7 +273,7 @@ export function resolveCreateLocation(
   }
   return {
     mode: "directory",
-    projectId: location.projectId ?? undefined,
+    ...(location.projectId ? { projectId: location.projectId } : {}),
     directoryPath: location.directoryPath,
     ...(location.serverId ? { hostId: location.serverId } : {}),
   };

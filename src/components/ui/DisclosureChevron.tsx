@@ -6,7 +6,7 @@ import styles from "./DisclosureChevron.module.css";
 interface DisclosureChevronProps {
   open: boolean;
   down?: boolean;
-  rest?: "open" | "hidden";
+  rest?: "open" | "hidden" | undefined;
   size?: number;
   class?: string;
 }

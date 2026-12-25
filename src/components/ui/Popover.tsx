@@ -71,12 +71,12 @@ export interface PopoverProps<T> extends Omit<
   anchor: () => HTMLElement | VirtualAnchor | undefined;
   onClose: (reason: OverlayCloseReason) => void;
   place: Place;
-  returnFocus?: () => HTMLElement | null | undefined;
-  initialFocus?: readonly string[];
-  portal?: boolean | "dialog";
-  motion?: "none";
-  byKeyboard?: boolean;
-  instantOpen?: boolean;
+  returnFocus?: (() => HTMLElement | null | undefined) | undefined;
+  initialFocus?: readonly string[] | undefined;
+  portal?: boolean | "dialog" | undefined;
+  motion?: "none" | undefined;
+  byKeyboard?: boolean | undefined;
+  instantOpen?: boolean | undefined;
   children: (value: Accessor<T>) => JSX.Element;
 }
 

@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 
 interface Jsdom {
   window: Window & typeof globalThis;
@@ -331,8 +332,10 @@ describe("renderMarkdownDocument", () => {
     );
 
     expect(doc.segments.map((s) => s.kind)).toEqual(["markdown", "code", "markdown"]);
-    const firstHtml = doc.segments[0].kind === "markdown" ? doc.segments[0].blocks.join("\n") : "";
-    const secondHtml = doc.segments[2].kind === "markdown" ? doc.segments[2].blocks.join("\n") : "";
+    const firstSeg = must(doc.segments[0]);
+    const secondSeg = must(doc.segments[2]);
+    const firstHtml = firstSeg.kind === "markdown" ? firstSeg.blocks.join("\n") : "";
+    const secondHtml = secondSeg.kind === "markdown" ? secondSeg.blocks.join("\n") : "";
 
     expect(firstHtml).toContain('<h1 data-md-heading="root">Root</h1>');
     expect(firstHtml).not.toContain('id="root"');

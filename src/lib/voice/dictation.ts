@@ -76,7 +76,7 @@ type DictationClient = Pick<
 type DictationEngineKind = "host" | "live";
 
 export class DictationFailure extends Error {
-  readonly code?: GeminiFailureCode;
+  readonly code: GeminiFailureCode | undefined;
 
   constructor(message: string, code?: GeminiFailureCode) {
     super(message);
@@ -224,7 +224,7 @@ export function createWaveform(
       }
       return added;
     },
-    levels: () => Array.from({ length: bars }, (_, i) => ring[(head + i) % bars]),
+    levels: () => Array.from({ length: bars }, (_, i) => ring[(head + i) % bars] ?? 0),
   };
 }
 

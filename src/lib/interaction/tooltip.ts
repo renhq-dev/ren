@@ -135,7 +135,8 @@ export function isElementOverflowing(el: HTMLElement): boolean {
       }
     }
     for (let i = node.children.length - 1; i >= 0; i--) {
-      stack.push(node.children[i]);
+      const child = node.children[i];
+      if (child) stack.push(child);
     }
   }
   return false;

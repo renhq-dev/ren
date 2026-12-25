@@ -9,6 +9,7 @@ import {
   splitCodeTokenLines,
 } from "./codeLines";
 import { loadLanguage, normalizeLanguage, tokenize, type CodeToken } from "./highlight";
+import { must } from "../../test/assert";
 
 describe("codeLines", () => {
   it("splits tokenized output into lines while preserving exact whitespace and newlines", () => {
@@ -152,14 +153,14 @@ describe("codeLines", () => {
     expect(stream.state.arriving()).toBe(true);
     const step1 = stream.mounted();
     expect(step1).toHaveLength(1);
-    expect(step1[0].fadedOnMount).toBe(false);
+    expect(must(step1[0]).fadedOnMount).toBe(false);
 
     stream.setCode("fn main() {\n    let x = 1;");
     const step2 = stream.mounted();
     expect(step2).toHaveLength(2);
     expect(step2[0]).toBe(step1[0]);
-    expect(step2[0].fadedOnMount).toBe(false);
-    expect(step2[1].fadedOnMount).toBe(true);
+    expect(must(step2[0]).fadedOnMount).toBe(false);
+    expect(must(step2[1]).fadedOnMount).toBe(true);
     expect(
       step2
         .flatMap((entry) => entry.tokens())
@@ -171,15 +172,15 @@ describe("codeLines", () => {
     const afterGrammar = stream.mounted();
     expect(afterGrammar[0]).toBe(step2[0]);
     expect(afterGrammar[1]).toBe(step2[1]);
-    expect(afterGrammar[0].fadedOnMount).toBe(false);
-    expect(afterGrammar[1].fadedOnMount).toBe(true);
+    expect(must(afterGrammar[0]).fadedOnMount).toBe(false);
+    expect(must(afterGrammar[1]).fadedOnMount).toBe(true);
     expect(afterGrammar.flatMap((entry) => entry.tokens()).some((t) => t.kind !== null)).toBe(true);
 
     stream.setHydrating(true);
     stream.setCode("fn main() {\n    let x = 1;\n    let y = 2;");
     const catchUp = stream.mounted();
     expect(catchUp).toHaveLength(3);
-    expect(catchUp[2].fadedOnMount).toBe(false);
+    expect(must(catchUp[2]).fadedOnMount).toBe(false);
     stream.setHydrating(false);
 
     stream.setCode("fn main() {\n    let x = 1;\n    let y = 2;\n}");
@@ -188,7 +189,7 @@ describe("codeLines", () => {
     expect(step3[0]).toBe(step2[0]);
     expect(step3[1]).toBe(step2[1]);
     expect(step3[2]).toBe(catchUp[2]);
-    expect(step3[3].fadedOnMount).toBe(true);
+    expect(must(step3[3]).fadedOnMount).toBe(true);
 
     const selfTarget = {} as EventTarget;
     const childTarget = {} as EventTarget;
@@ -201,7 +202,7 @@ describe("codeLines", () => {
     stream.setCode("fn main() {\n    let x = 1;\n    let y = 2;\n}\n// settled");
     const step4 = stream.mounted();
     expect(step4).toHaveLength(5);
-    expect(step4[4].fadedOnMount).toBe(false);
+    expect(must(step4[4]).fadedOnMount).toBe(false);
 
     stream.dispose();
   });

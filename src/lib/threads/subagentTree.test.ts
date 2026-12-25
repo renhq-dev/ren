@@ -51,7 +51,7 @@ function makeNode(
   return {
     thread: makeThread(id, title, {
       createdAt,
-      labels: opts.labels,
+      ...(opts.labels ? { labels: opts.labels } : {}),
     }),
     location: opts.location ?? null,
     parentId: opts.parentId ?? null,

@@ -16,10 +16,10 @@ interface ProfileSelectionState {
   modelId: string | null;
   thinkingOptionId: string | null;
   permissionId: string | null;
-  options?: Record<string, unknown> | null;
-  systemPrompt?: string | null;
-  checkSystemPrompt?: boolean;
-  preferredId?: string | null;
+  options?: Record<string, unknown> | null | undefined;
+  systemPrompt?: string | null | undefined;
+  checkSystemPrompt?: boolean | undefined;
+  preferredId?: string | null | undefined;
 }
 
 interface ResolvedProfileApplication {
@@ -106,30 +106,45 @@ export function resolveProfileApplication(
 }
 
 export function describeProfileChoices(
-  profile: Pick<Profile, "provider" | "model" | "thinkingOptionId" | "modeId">,
+  profile: {
+    provider: string;
+    model?: string | null | undefined;
+    thinkingOptionId?: string | null | undefined;
+    modeId?: string | null | undefined;
+  },
   catalog: readonly HarnessCatalogEntry[],
-  options?: { omitAccount?: boolean; parentHarnessByAccountId?: ReadonlyMap<string, string> },
+  options?: {
+    omitAccount?: boolean | undefined;
+    parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
+  },
 ): { harness: string; model?: string; reasoning?: string; permissions?: string } {
   const entry = catalog.find((c) => c.provider === profile.provider);
   const model = entry?.models.find((m) => m.id === profile.model);
   const { thinkingOptionId: reasoningId, modeId: permissionId } = profile;
   const rawReasoning =
-    model?.thinkingOptions.find((t) => t.id === reasoningId)?.label ?? reasoningId;
+    model?.thinkingOptions.find((t) => t.id === reasoningId)?.label ?? reasoningId ?? undefined;
+  const modelLabel = model?.label ?? profile.model ?? undefined;
+  const reasoning = rawReasoning ? formatReasoningLabel(rawReasoning) || rawReasoning : undefined;
+  const permissions =
+    entry?.modes.find((m) => m.id === permissionId)?.label ?? permissionId ?? undefined;
   return {
     harness: options?.omitAccount
       ? formatBaseHarnessLabel(profile.provider, undefined, options.parentHarnessByAccountId)
       : (entry?.label ??
         formatHarnessLabel(profile.provider, undefined, options?.parentHarnessByAccountId)),
-    model: model?.label ?? profile.model,
-    reasoning: rawReasoning ? formatReasoningLabel(rawReasoning) || rawReasoning : undefined,
-    permissions: entry?.modes.find((m) => m.id === permissionId)?.label ?? permissionId,
+    ...(modelLabel !== undefined ? { model: modelLabel } : {}),
+    ...(reasoning !== undefined ? { reasoning } : {}),
+    ...(permissions !== undefined ? { permissions } : {}),
   };
 }
 
 export function formatProfileBundleSummary(
   profile: Profile,
   catalog: readonly HarnessCatalogEntry[],
-  options?: { omitAccount?: boolean; parentHarnessByAccountId?: ReadonlyMap<string, string> },
+  options?: {
+    omitAccount?: boolean | undefined;
+    parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
+  },
 ): string {
   const { harness, model, reasoning, permissions } = describeProfileChoices(
     profile,
@@ -144,7 +159,10 @@ export function formatProfileBundleSummary(
 export function formatProfileTarget(
   profile: Pick<Profile, "provider" | "model">,
   catalog: readonly HarnessCatalogEntry[],
-  options?: { omitAccount?: boolean; parentHarnessByAccountId?: ReadonlyMap<string, string> },
+  options?: {
+    omitAccount?: boolean | undefined;
+    parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
+  },
 ): string {
   const { provider: harnessId, model } = profile;
   const parentHarnessByAccountId = options?.parentHarnessByAccountId;

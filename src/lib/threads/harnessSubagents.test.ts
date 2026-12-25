@@ -17,6 +17,7 @@ import {
 } from "./harnessSubagents";
 import { buildSidebarSections, DEFAULT_SIDEBAR_STATE } from "../sidebar/sidebar";
 import { makeThread } from "../../test/builders";
+import { must } from "../../test/assert";
 
 const sub = (id: string, status: string): HarnessSubagentInfo => ({
   id,
@@ -177,7 +178,7 @@ describe("createHarnessSubagentStore", () => {
         reconnect,
       });
       await flush();
-      readies[0].resolve();
+      must(readies[0]).resolve();
       setActiveId("shut");
       setExtraId("peeked");
       await flush();
@@ -195,7 +196,7 @@ describe("createHarnessSubagentStore", () => {
       });
       expect(timeline()!.state().error).toBe("Couldn't load this subagent.");
       timeline()!.refresh();
-      readies[1].resolve();
+      must(readies[1]).resolve();
       await flush();
       expect([fetched.mock.calls.length, timeline()!.state().loaded]).toEqual([1, true]);
       setConnState("error");
@@ -414,7 +415,7 @@ describe("createHarnessSubagentStore", () => {
     ).toBeNull();
     expect(
       findInvokedSubagent(agentCall("call_inv_1"), [
-        { ...subs[0], provider: "claude", model: "claude-haiku-4-5" },
+        { ...must(subs[0]), provider: "claude", model: "claude-haiku-4-5" },
       ]),
     ).toMatchObject({ id: "conv-1", provider: "claude", model: "claude-haiku-4-5" });
   });

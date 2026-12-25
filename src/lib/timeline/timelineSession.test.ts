@@ -28,6 +28,7 @@ import {
 } from "./timelineCache";
 import { ARRIVAL_AFTER_MS } from "./threadArrival";
 import { createStageSwitch, STAGE_SETTLE_MS, type StageSwitch } from "./stageSwitch";
+import { must } from "../../test/assert";
 
 type FakeAgent = { status: string; updatedAt?: string };
 
@@ -100,8 +101,8 @@ function mount(
     status?: (threadId: string | null) => RenAgent["status"] | null;
     connState?: () => DaemonConnState;
     settled?: (threadId: string) => boolean;
-    draftOpen?: () => boolean;
-    sending?: (threadId: string) => boolean;
+    draftOpen?: (() => boolean) | undefined;
+    sending?: ((threadId: string) => boolean) | undefined;
   } = {},
 ) {
   const subs: FakeSub[] = [];
@@ -244,7 +245,9 @@ function mount(
     }
   };
   const live = (seq: number, item: Record<string, unknown>, seqStart?: number) =>
-    subs.at(-1)!.emit({ type: "timeline", item }, { seq, seqStart });
+    subs
+      .at(-1)!
+      .emit({ type: "timeline", item }, { seq, ...(seqStart !== undefined ? { seqStart } : {}) });
   const texts = () => session.items().map((item) => `${item.seqStart}:${item.text}`);
   return {
     session,
@@ -821,15 +824,15 @@ describe("createTimelineSession streaming & pagination", () => {
     expect([t.subs.length, t.requests.length]).toEqual([1, 0]);
     t.live(3, { type: "assistant_message", text: "stale" });
     t.live(4, { type: "assistant_message", text: "Hel" });
-    t.subs[0].ready.resolve();
+    must(t.subs[0]).ready.resolve();
     await settle();
     t.resync();
     t.live(5, { type: "assistant_message", text: "lo" });
-    t.requests[1].respond(page([user(1), reply(2, "Answer"), user(3, "next")]));
+    must(t.requests[1]).respond(page([user(1), reply(2, "Answer"), user(3, "next")]));
     await settle();
     expect(t.texts()).toEqual(["1:prompt 1", "2:Answer", "3:next", "4:Hello"]);
     t.live(6, { type: "assistant_message", text: " world" });
-    t.requests[0].respond(page([user(1)]));
+    must(t.requests[0]).respond(page([user(1)]));
     await settle();
     t.flushFrames();
     expect(t.texts()).toEqual(["1:prompt 1", "2:Answer", "3:next", "4:Hello world"]);
@@ -841,7 +844,7 @@ describe("createTimelineSession streaming & pagination", () => {
     await loadInitial(t, [user(1), reply(2, "Done")]);
     t.clearStarting.mockClear();
     t.resync();
-    t.subs[0].emit({ type: "turn_started" });
+    must(t.subs[0]).emit({ type: "turn_started" });
     t.requests.at(-1)!.respond(page([user(1), reply(2, "Done")], { agent: { status: "idle" } }));
     await settle();
     expect([t.statuses, t.session.streamBusy(), t.clearStarting.mock.calls.length]).toEqual([
@@ -856,7 +859,7 @@ describe("createTimelineSession streaming & pagination", () => {
     expect(t.session.streamingItemKey()).toBeNull();
     t.live(5, { type: "assistant_message", text: " text**", messageId: "m1" }, 3);
     t.flushFrames();
-    expect(t.session.streamingItemKey()).toBe(t.session.items()[2].key);
+    expect(t.session.streamingItemKey()).toBe(must(t.session.items()[2]).key);
     t.live(6, { type: "user_message", text: "steer" });
     t.flushFrames();
     expect(t.session.streamingItemKey()).toBeNull();
@@ -864,7 +867,7 @@ describe("createTimelineSession streaming & pagination", () => {
     t.landed.length = 0;
     t.landedFrom.length = 0;
     t.live(7, { type: "assistant_message", text: "Single burst" });
-    t.subs[0].emit({ type: "turn_completed" });
+    must(t.subs[0]).emit({ type: "turn_completed" });
     expect([t.landed, t.landedFrom, t.session.streamBusy()]).toEqual([
       [["assistant_message:Single burst"]],
       ["live"],
@@ -880,13 +883,13 @@ describe("createTimelineSession streaming & pagination", () => {
     async (_, entries, hasOlder) => {
       const t = mount(nextThread());
       await loadInitial(t, [user(1)]);
-      t.subs[0].emit({ type: "turn_started" });
+      must(t.subs[0]).emit({ type: "turn_started" });
       t.live(2, { type: "assistant_message", text: "Answer", messageId: "m1" });
       t.flushFrames();
       t.resync();
       t.live(3, { type: "assistant_message", text: " more", messageId: "m1" });
       t.flushFrames();
-      const key = t.session.items()[1].key;
+      const key = must(t.session.items()[1]).key;
       t.requests.at(-1)!.respond(page([...entries], { hasOlder, agent: { status: "running" } }));
       await settle();
       expect([t.texts(), t.session.streamingItemKey()]).toEqual([
@@ -894,7 +897,7 @@ describe("createTimelineSession streaming & pagination", () => {
         key,
       ]);
 
-      t.subs[0].emit({ type: "turn_completed", nextTurnPending: true });
+      must(t.subs[0]).emit({ type: "turn_completed", nextTurnPending: true });
       expect([
         t.session.streamingItemKey(),
         t.session.streamBusy(),
@@ -908,10 +911,10 @@ describe("createTimelineSession streaming & pagination", () => {
     const pre = mount(nextThread());
     pre.live(4, { type: "assistant_message", text: "kept" });
     pre.live(6, { type: "assistant_message", text: "retired" });
-    pre.subs[0].emit({ type: "rewind", retireFromSeq: 5, seq: 7 });
-    pre.subs[0].ready.resolve();
+    must(pre.subs[0]).emit({ type: "rewind", retireFromSeq: 5, seq: 7 });
+    must(pre.subs[0]).ready.resolve();
     await settle();
-    pre.requests[0].respond(page([user(1), reply(2, "a"), user(3)]));
+    must(pre.requests[0]).respond(page([user(1), reply(2, "a"), user(3)]));
     await settle();
     pre.flushFrames();
     expect(pre.texts()).toEqual(["1:prompt 1", "2:a", "3:prompt 3", "4:kept"]);
@@ -919,7 +922,7 @@ describe("createTimelineSession streaming & pagination", () => {
     const live = mount(nextThread());
     await loadInitial(live, users(100, 119), { hasOlder: true, window: { maxSeq: 120 } });
     live.live(120, { type: "assistant_message", text: "queued" });
-    live.subs[0].emit({ type: "rewind", retireFromSeq: 110, seq: 121 });
+    must(live.subs[0]).emit({ type: "rewind", retireFromSeq: 110, seq: 121 });
     live.flushFrames();
     expect(live.texts().some((s) => s.includes("queued"))).toBe(false);
     live.requests.at(-1)!.respond(page(users(121, 140), { hasOlder: true }));
@@ -938,10 +941,10 @@ describe("createTimelineSession streaming & pagination", () => {
     const a = nextThread();
     const b = nextThread();
     const t = mount(a);
-    t.subs[0].ready.resolve();
+    must(t.subs[0]).ready.resolve();
     await settle();
     t.setThreadId(b);
-    expect(t.subs[0].release).toHaveBeenCalledTimes(1);
+    expect(must(t.subs[0]).release).toHaveBeenCalledTimes(1);
     await loadInitial(t, users(100, 119), { hasOlder: true });
     const loaded = t.session.items();
 
@@ -957,16 +960,16 @@ describe("createTimelineSession streaming & pagination", () => {
     await settle();
     const before = () => t.requests.filter((r) => r.opts.direction === "before");
     expect(before()).toHaveLength(1);
-    before()[0].respond(page(users(80, 99), { hasOlder: true }));
+    must(before()[0]).respond(page(users(80, 99), { hasOlder: true }));
     await settle();
     expect([lengths, t.session.items()[20] === loaded[0], before().length]).toEqual([
       [20, 40],
       true,
       2,
     ]);
-    before()[1].respond(page(users(60, 79), { hasOlder: true }));
+    must(before()[1]).respond(page(users(60, 79), { hasOlder: true }));
     await expect(found).resolves.toBe(true);
-    expect(t.session.items()[0].seqStart).toBe(60);
+    expect(must(t.session.items()[0]).seqStart).toBe(60);
 
     t.subs.at(-1)!.emit({ type: "error", error: "Live updates disconnected" });
     expect([t.subs.at(-1)!.release.mock.calls.length, t.session.loadError()]).toEqual([
@@ -1030,8 +1033,8 @@ describe("createTimelineSession streaming & pagination", () => {
     ]);
     expect([
       applied.items.length,
-      applied.items[1].text,
-      applied.items[2].key,
+      must(applied.items[1]).text,
+      must(applied.items[2]).key,
       applied.streamingKey,
     ]).toEqual([3, "Hello there", "call:c1", null]);
     const grown = applyLiveBatch(base, [
@@ -1048,7 +1051,7 @@ describe("createTimelineSession streaming & pagination", () => {
         allowAppend: true,
       },
     ]);
-    expect([grown.items[2].text, grown.streamingKey]).toEqual(["Start more", "e:5"]);
+    expect([must(grown.items[2]).text, grown.streamingKey]).toEqual(["Start more", "e:5"]);
   });
 });
 
@@ -1057,20 +1060,20 @@ describe("timeline recovery", () => {
     "keeps newer snapshot when first fails late (%s), and fails when newest fails",
     async (order) => {
       const t = mount(nextThread());
-      t.subs[0].ready.resolve();
+      must(t.subs[0]).ready.resolve();
       await settle();
-      t.subs[0].emit({ type: "turn_completed" });
+      must(t.subs[0]).emit({ type: "turn_completed" });
       let midLoadError: string | null = null;
       if (order === "stale failure first") {
-        t.requests[0].fail(new Error("Timed out"));
+        must(t.requests[0]).fail(new Error("Timed out"));
         await settle();
         midLoadError = t.session.loadError();
-        t.requests[1].respond(page([user(1), reply(2, "fresh")]));
+        must(t.requests[1]).respond(page([user(1), reply(2, "fresh")]));
       } else {
-        t.requests[1].respond(page([user(1), reply(2, "fresh")]));
+        must(t.requests[1]).respond(page([user(1), reply(2, "fresh")]));
         await settle();
         midLoadError = t.session.loadError();
-        t.requests[0].fail(new Error("Timed out"));
+        must(t.requests[0]).fail(new Error("Timed out"));
       }
       expect(midLoadError).toBeNull();
       await settle();
@@ -1082,12 +1085,12 @@ describe("timeline recovery", () => {
       ]);
 
       const t2 = mount(nextThread());
-      t2.subs[0].ready.resolve();
+      must(t2.subs[0]).ready.resolve();
       await settle();
-      t2.subs[0].emit({ type: "turn_completed" });
-      t2.requests[0].respond(page([user(1)]));
+      must(t2.subs[0]).emit({ type: "turn_completed" });
+      must(t2.requests[0]).respond(page([user(1)]));
       await settle();
-      t2.requests[1].fail(new Error("Timed out"));
+      must(t2.requests[1]).fail(new Error("Timed out"));
       await settle();
       expect([t2.session.loadError(), isBehind(t2)]).toEqual(["Timed out", true]);
     },
@@ -1100,7 +1103,7 @@ describe("timeline recovery", () => {
       const b = nextThread();
       const t = mount(a);
       await loadInitial(t, [user(1, "from a")]);
-      t.subs[0].emit({ type, epoch: EPOCH, seq: 2, retireFromSeq: 2 });
+      must(t.subs[0]).emit({ type, epoch: EPOCH, seq: 2, retireFromSeq: 2 });
       const catchUp = t.requests.at(-1)!;
       expect([isBehind(t), t.session.loadError()]).toEqual([true, null]);
 
@@ -1125,7 +1128,7 @@ describe("timeline recovery", () => {
   it("stays quiet when an ordinary refetch fails on a thread that is up to date", async () => {
     const t = mount(nextThread());
     await loadInitial(t, [user(1, "kept")]);
-    t.subs[0].emit({ type: "turn_completed" });
+    must(t.subs[0]).emit({ type: "turn_completed" });
     t.requests.at(-1)!.fail(new Error("Timed out"));
     await settle();
     expect([t.session.loadError(), isBehind(t), t.texts()]).toEqual([null, false, ["1:kept"]]);
@@ -1141,9 +1144,9 @@ describe("timeline recovery", () => {
     const thread = nextThread();
     const t = mount(thread);
     await loadInitial(t, [user(1, "kept")]);
-    t.subs[0].emit({ type: "subscription_restored" });
+    must(t.subs[0]).emit({ type: "subscription_restored" });
     const catchUp = t.requests.at(-1)!;
-    t.subs[0].emit({ type: "error", error: "Disconnected" });
+    must(t.subs[0]).emit({ type: "error", error: "Disconnected" });
     catchUp.respond(page([user(1, "kept"), reply(2, "late")]));
     await settle();
     expect([t.session.loadError(), isBehind(t), recovering(t)]).toEqual([
@@ -1160,9 +1163,9 @@ describe("timeline recovery", () => {
 
     const cold = nextThread();
     const tc = mount(cold);
-    tc.subs[0].ready.resolve();
+    must(tc.subs[0]).ready.resolve();
     await settle();
-    tc.requests[0].fail(new Error("Timed out"));
+    must(tc.requests[0]).fail(new Error("Timed out"));
     await settle();
     expect(isBehind(tc)).toBe(true);
     tc.setThreadId(nextThread());
@@ -1194,7 +1197,7 @@ describe("timeline recovery", () => {
     const evicted = nextThread();
     const ev = mount(evicted);
     await loadInitial(ev, [user(1, "evicted")]);
-    ev.subs[0].emit({ type: "subscription_restored" });
+    must(ev.subs[0]).emit({ type: "subscription_restored" });
     ev.requests.at(-1)!.fail(new Error("Disconnected"));
     await settle();
     for (let i = 0; i < MAX_CACHED_THREADS + 1; i++) {
@@ -1226,7 +1229,7 @@ describe("timeline recovery", () => {
     void t.session.loadOlder();
     const retry = t.requests.at(-1)!;
     expect(retry.opts.cursor).toEqual({ epoch: EPOCH, seq: 100 });
-    t.subs[0].emit({ type: "replacement", epoch: EPOCH });
+    must(t.subs[0]).emit({ type: "replacement", epoch: EPOCH });
     t.requests.at(-1)!.respond(page(users(110, 129), { hasOlder: true }));
     await settle();
     retry.fail(new Error("Timed out"));
@@ -1541,7 +1544,7 @@ describe("stale cached thread switch", () => {
     await drain();
     t.flushFrames();
     expect(t.requests.slice(before).map((r) => r.opts.direction)).toEqual(["tail"]);
-    expect([t.session.items()[0].seqStart, t.session.items().length]).toEqual([141, 20]);
+    expect([must(t.session.items()[0]).seqStart, t.session.items().length]).toEqual([141, 20]);
   });
 
   it("keeps holding for a second page when the first arrived in time, then falls back if it never lands", async () => {
@@ -1608,11 +1611,11 @@ describe("stale cached thread switch", () => {
     t.flushFrames();
     t.setStuck(false);
     await t.session.loadOlder();
-    const readingFrom = t.session.items()[0].seqStart;
+    const readingFrom = must(t.session.items()[0]).seqStart;
     tail.respond(page(turnEntries(20, 31), { hasOlder: true }));
     await drain();
     t.flushFrames();
-    expect([t.session.items()[0].seqStart, t.session.items().at(-1)!.seqStart]).toEqual([
+    expect([must(t.session.items()[0]).seqStart, t.session.items().at(-1)!.seqStart]).toEqual([
       readingFrom,
       124,
     ]);
@@ -2054,8 +2057,8 @@ describe("stale cached thread switch", () => {
     setConnState("connected");
     await drain();
     expect(t.requests.length).toBe(1);
-    t.requests[0].respond(page([user(1)]));
-    t.subs[0].ready.resolve();
+    must(t.requests[0]).respond(page([user(1)]));
+    must(t.subs[0]).ready.resolve();
     await settle();
     expect([t.requests.length, t.texts()]).toEqual([1, ["1:prompt 1"]]);
   });
@@ -2130,11 +2133,11 @@ describe("first page behind the subscribe", () => {
     expect(t.requests.map((r) => r.opts)).toEqual([
       { direction: "tail", limit: 150, wholeTurns: true },
     ]);
-    t.requests[0].respond(page([user(1), reply(2, "Answer")]));
+    must(t.requests[0]).respond(page([user(1), reply(2, "Answer")]));
     await settle();
     expect(t.texts()).toEqual([]);
     t.live(3, { type: "assistant_message", text: " late" });
-    t.subs[0].ready.resolve();
+    must(t.subs[0]).ready.resolve();
     await settle();
     expect([t.requests.length, t.texts()]).toEqual([1, ["1:prompt 1", "2:Answer late"]]);
   });
@@ -2150,22 +2153,22 @@ describe("first page behind the subscribe", () => {
   it("asks again once subscribed when the early request failed first", async () => {
     const t = mount(nextThread());
     await drain();
-    t.requests[0].fail(new Error("Not connected"));
+    must(t.requests[0]).fail(new Error("Not connected"));
     await settle();
     expect(t.session.loadError()).toBeNull();
-    t.subs[0].ready.resolve();
+    must(t.subs[0]).ready.resolve();
     await settle();
     expect(t.requests.length).toBe(2);
-    t.requests[1].respond(page([user(1)]));
+    must(t.requests[1]).respond(page([user(1)]));
     await settle();
     expect([t.session.loadError(), t.texts()]).toEqual([null, ["1:prompt 1"]]);
   });
 
   it("shows a failure of the early request once the subscription has answered", async () => {
     const t = mount(nextThread());
-    t.subs[0].ready.resolve();
+    must(t.subs[0]).ready.resolve();
     await settle();
-    t.requests[0].fail(new Error("Thread not found"));
+    must(t.requests[0]).fail(new Error("Thread not found"));
     await settle();
     expect([t.requests.length, t.session.loadError()]).toEqual([1, "Thread not found"]);
   });
@@ -2173,9 +2176,9 @@ describe("first page behind the subscribe", () => {
   it("keeps a turn that started after the early request running when its idle page lands", async () => {
     const t = mount(nextThread());
     await drain();
-    t.subs[0].emit({ type: "turn_started" });
-    t.subs[0].ready.resolve();
-    t.requests[0].respond(page([user(1)]));
+    must(t.subs[0]).emit({ type: "turn_started" });
+    must(t.subs[0]).ready.resolve();
+    must(t.requests[0]).respond(page([user(1)]));
     await settle();
     expect([t.statuses, t.session.streamBusy()]).toEqual([["running"], true]);
   });
@@ -2183,12 +2186,12 @@ describe("first page behind the subscribe", () => {
   it("replaces an early page that a rewind overtook before the subscription answered", async () => {
     const t = mount(nextThread());
     await drain();
-    t.subs[0].emit({ type: "rewind", retireFromSeq: 3, seq: 5 });
-    t.requests[0].respond(page([user(1), reply(2, "kept"), user(3, "rewound")]));
-    t.subs[0].ready.resolve();
+    must(t.subs[0]).emit({ type: "rewind", retireFromSeq: 3, seq: 5 });
+    must(t.requests[0]).respond(page([user(1), reply(2, "kept"), user(3, "rewound")]));
+    must(t.subs[0]).ready.resolve();
     await settle();
     expect([t.requests.length, t.texts()]).toEqual([2, []]);
-    t.requests[1].respond(page([user(1), reply(2, "kept")]));
+    must(t.requests[1]).respond(page([user(1), reply(2, "kept")]));
     await settle();
     expect(t.texts()).toEqual(["1:prompt 1", "2:kept"]);
   });
@@ -2247,12 +2250,12 @@ describe("initial load retry", () => {
 
   it("does not retry a first load again after its live-event retry fails", async () => {
     const t = mount(nextThread());
-    t.subs[0].ready.resolve();
+    must(t.subs[0]).ready.resolve();
     await settle();
-    t.requests[0].fail(new Error("Thread not found"));
+    must(t.requests[0]).fail(new Error("Thread not found"));
     await settle();
     t.live(2, { type: "assistant_message", text: "working" });
-    t.requests[1].fail(new Error("Thread not found"));
+    must(t.requests[1]).fail(new Error("Thread not found"));
     await settle();
     t.live(3, { type: "assistant_message", text: "still working" });
     expect([t.requests.length, t.session.loadError()]).toEqual([2, "Thread not found"]);
@@ -2304,20 +2307,20 @@ describe("initial load retry", () => {
     const gate = Promise.withResolvers<void>();
     let gated = true;
     const t = mount(nextThread(), { measure: () => (gated ? gate.promise : Promise.resolve()) });
-    t.subs[0].ready.resolve();
+    must(t.subs[0]).ready.resolve();
     await settle();
-    t.requests[0].respond(page([user(1, "first")]));
+    must(t.requests[0]).respond(page([user(1, "first")]));
     await settle();
     gated = false;
     t.resync();
     await settle();
-    t.requests[1].fail(new Error("Thread not found"));
+    must(t.requests[1]).fail(new Error("Thread not found"));
     await settle();
     expect(t.session.loadError()).toBe("Thread not found");
     t.live(2, { type: "assistant_message", text: "working" });
     expect(t.requests.length).toBe(3);
     gate.resolve();
-    t.requests[2].respond(page([user(1, "first"), reply(2, "working")]));
+    must(t.requests[2]).respond(page([user(1, "first"), reply(2, "working")]));
     await settle();
     t.flushFrames();
     expect([t.session.loadError(), t.texts()]).toEqual([null, ["1:first", "2:working"]]);
@@ -2328,13 +2331,15 @@ describe("bounded cached timeline return", () => {
   it("measures and mounts only the tail of a cold multi-page load and drains the rest from memory first", async () => {
     const t = mount(nextThread());
     await loadInitial(t, users(1, 60), { hasOlder: true, startCursor: { epoch: EPOCH, seq: 1 } });
-    expect([t.session.items()[0].seqStart, t.session.items().length, t.session.hasOlder()]).toEqual(
-      [41, 20, true],
-    );
+    expect([
+      must(t.session.items()[0]).seqStart,
+      t.session.items().length,
+      t.session.hasOlder(),
+    ]).toEqual([41, 20, true]);
     const before = t.requests.length;
     await t.session.loadOlder();
-    expect([t.requests.length, t.session.items()[0].seqStart]).toEqual([before, 21]);
-    expect(t.measured.map((batch) => [batch[0].seqStart, batch.length])).toEqual([
+    expect([t.requests.length, must(t.session.items()[0]).seqStart]).toEqual([before, 21]);
+    expect(t.measured.map((batch) => [must(batch[0]).seqStart, batch.length])).toEqual([
       [41, 20],
       [21, 20],
     ]);
@@ -2505,7 +2510,7 @@ describe("bounded cached timeline return", () => {
     tGap.unmount();
     const tGapReturn = mount(g);
     expect([tGapReturn.session.items().length, tGapReturn.session.hasOlder()]).toEqual([40, true]);
-    tGapReturn.subs[0].ready.resolve();
+    must(tGapReturn.subs[0]).ready.resolve();
     await settle();
     for (let i = 0; i < 12; i++) {
       const start = 5000 - i * 100;
@@ -2527,9 +2532,9 @@ describe("bounded cached timeline return", () => {
     await seedMultiPageThread(tFull, false);
     tFull.unmount();
     const tFullReturn = mount(f);
-    tFullReturn.subs[0].ready.resolve();
+    must(tFullReturn.subs[0]).ready.resolve();
     await settle();
-    tFullReturn.requests[0].respond(
+    must(tFullReturn.requests[0]).respond(
       page(turnEntries(26, 30), { hasOlder: false, startCursor: null }),
     );
     await settle();
@@ -2562,7 +2567,7 @@ describe("bounded cached timeline return", () => {
       .respond(page(users(231, 270), { hasOlder: true, startCursor: { epoch: EPOCH, seq: 231 } }));
     await settle();
     expect([
-      t.session.items()[0].seqStart,
+      must(t.session.items()[0]).seqStart,
       t.session.items().at(-1)?.seqStart,
       t.session.items().length,
       t.session.hasOlder(),
@@ -2576,7 +2581,7 @@ describe("bounded cached timeline return", () => {
     expect(t.holdReadingAnchor).not.toHaveBeenCalled();
 
     t.setStuck(false);
-    t.subs[0].emit({ type: "turn_completed" });
+    must(t.subs[0]).emit({ type: "turn_completed" });
     expect(t.holdReadingAnchor).toHaveBeenCalledTimes(1);
     await settle();
     t.requests
@@ -2586,7 +2591,7 @@ describe("bounded cached timeline return", () => {
     expect(t.holdReadingAnchor).toHaveBeenCalledTimes(2);
 
     t.setStuck(true);
-    t.subs[0].emit({ type: "turn_completed" });
+    must(t.subs[0]).emit({ type: "turn_completed" });
     await settle();
     t.requests
       .at(-1)!
@@ -2605,21 +2610,21 @@ describe("bounded cached timeline return", () => {
     );
     expect(t.session.turnFloor()).toBeNull();
 
-    t.subs[0].emit({ type: "turn_canceled" });
+    must(t.subs[0]).emit({ type: "turn_canceled" });
     expect(t.session.turnFloor()).toEqual({ epoch: EPOCH, seq: 2 });
 
     t.live(3, { type: "user_message", text: "hi" });
-    t.subs[0].emit({ type: "turn_started" });
+    must(t.subs[0]).emit({ type: "turn_started" });
     expect(t.session.turnFloor()).toEqual({ epoch: EPOCH, seq: 3 });
 
     t.live(4, { type: "assistant_message", text: "hello" });
-    t.subs[0].emit({ type: "turn_completed" });
+    must(t.subs[0]).emit({ type: "turn_completed" });
     expect(t.session.turnFloor()).toEqual({ epoch: EPOCH, seq: 4 });
 
-    t.subs[0].emit({ type: "rewind", retireFromSeq: 3, seq: 5 });
+    must(t.subs[0]).emit({ type: "rewind", retireFromSeq: 3, seq: 5 });
     expect(t.session.turnFloor()).toEqual({ epoch: EPOCH, seq: 2 });
 
-    t.subs[0].emit({ type: "replacement" });
+    must(t.subs[0]).emit({ type: "replacement" });
     expect(t.session.turnFloor()).toBeNull();
   });
 
@@ -2640,9 +2645,9 @@ describe("bounded cached timeline return", () => {
     await first;
 
     expect([
-      t.measured.map((b) => [b[0].seqStart, b.length]),
+      t.measured.map((b) => [must(b[0]).seqStart, b.length]),
       t.holdOffset.mock.calls.length,
-      t.session.items()[0].seqStart,
+      must(t.session.items()[0]).seqStart,
       t.session.items().length,
       t.session.hasOlder(),
     ]).toEqual([[[81, 40]], 1, 81, 80, true]);
@@ -2654,8 +2659,8 @@ describe("bounded cached timeline return", () => {
     await t.session.loadOlder();
     expect([
       t.requests.length,
-      t.measured.map((b) => [b[0].seqStart, b.length]),
-      t.session.items()[0].seqStart,
+      t.measured.map((b) => [must(b[0]).seqStart, b.length]),
+      must(t.session.items()[0]).seqStart,
       t.session.items().length,
       t.session.hasOlder(),
     ]).toEqual([
@@ -2672,8 +2677,8 @@ describe("bounded cached timeline return", () => {
     await t.session.loadOlder();
     expect([
       t.requests.length,
-      t.measured.map((b) => [b[0].seqStart, b.length]),
-      t.session.items()[0].seqStart,
+      t.measured.map((b) => [must(b[0]).seqStart, b.length]),
+      must(t.session.items()[0]).seqStart,
       t.session.items().length,
       t.session.hasOlder(),
     ]).toEqual([
@@ -2706,9 +2711,9 @@ describe("bounded cached timeline return", () => {
     await expect(found).resolves.toBe(true);
 
     expect([
-      t.measured.map((b) => [b[0].seqStart, b.length]),
+      t.measured.map((b) => [must(b[0]).seqStart, b.length]),
       t.holdOffset.mock.calls.length,
-      t.session.items()[0].seqStart,
+      must(t.session.items()[0]).seqStart,
       t.session.items().length,
       t.session.hasOlder(),
     ]).toEqual([[[41, 80]], 1, 41, 120, true]);
@@ -2716,7 +2721,7 @@ describe("bounded cached timeline return", () => {
     await t.session.loadOlder();
     expect([
       t.requests.length,
-      t.session.items()[0].seqStart,
+      must(t.session.items()[0]).seqStart,
       t.session.items().length,
       t.session.hasOlder(),
     ]).toEqual([reqsBefore + 1, 1, 160, false]);
@@ -2769,7 +2774,7 @@ describe("bounded cached timeline return", () => {
     await t.session.loadOlder();
     expect([
       t.requests.length,
-      t.session.items()[0].seqStart,
+      must(t.session.items()[0]).seqStart,
       t.session.items().length,
       t.session.hasOlder(),
       t.session.items().filter((it) => it.callId === "call-25").length,
@@ -2809,7 +2814,7 @@ describe("bounded cached timeline return", () => {
 
       const olderEntries = turnEntries(1, 30);
       const insertAt = switchAfterTurn * 4;
-      const switchSeq = olderEntries[insertAt - 1].seqEnd;
+      const switchSeq = must(olderEntries[insertAt - 1]).seqEnd;
       olderEntries.splice(insertAt, 0, providerSwitch(switchSeq));
 
       const first = t.session.loadOlder();

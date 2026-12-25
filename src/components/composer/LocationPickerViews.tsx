@@ -55,7 +55,7 @@ interface PickRowProps {
   behind?: string;
   selected: boolean;
   browsed?: boolean;
-  tooltip?: string;
+  tooltip?: string | undefined;
   drill?: boolean;
   onClick: () => void;
 }
@@ -108,7 +108,7 @@ const kindIcon = (kind: LocationKind) => (
 );
 
 interface LocationHostSelectProps {
-  hostPicker?: DraftHostPicker | null;
+  hostPicker?: DraftHostPicker | null | undefined;
   onResetQuery: () => void;
 }
 

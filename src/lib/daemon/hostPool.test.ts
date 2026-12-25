@@ -21,6 +21,7 @@ import {
 } from "./hostPool";
 import { formatOfflineHostNotice, hasPendingRetryCountdown } from "./hostsAdmin";
 import { createRoutedRenDaemonClient, type RenDaemonClient } from "./client";
+import { must } from "../../test/assert";
 
 const makeHost = (overrides: Partial<HostSummary> = {}): HostSummary => ({
   registrationId: "reg_1",
@@ -122,7 +123,7 @@ function makeFakePeer() {
       },
       observeEvents: ([event]: string[]) => {
         const sub = makeFakeSub<unknown>();
-        events.push({ event, ...sub });
+        events.push({ event: must(event), ...sub });
         if (event === "project.update") projectSubs.push(sub);
         return sub.sub;
       },
@@ -340,25 +341,25 @@ describe("createHostPool", () => {
     reconnect(gpu);
     expect(counts()).toEqual([1, 1, 1, 1, 1]);
 
-    opened(gpu, "agent.provider_subagents.update")[0].emitError(new Error("timed out"));
-    opened(gpu, "status.usage_report_changed")[0].emitError(new Error("timed out"));
-    work[0].fail();
+    must(opened(gpu, "agent.provider_subagents.update")[0]).emitError(new Error("timed out"));
+    must(opened(gpu, "status.usage_report_changed")[0]).emitError(new Error("timed out"));
+    must(work[0]).fail();
     expect(lifecycle.onFailed.mock.calls).toEqual([["srv_gpu"]]);
     reconnect(linux);
     expect(counts()).toEqual([1, 1, 1, 1, 1]);
     reconnect(gpu);
     expect(counts()).toEqual([2, 2, 2, 1, 1]);
-    expect(work[0].release).toHaveBeenCalledOnce();
-    opened(gpu, "agent.provider_subagents.update")[1].emitSnapshot({});
-    opened(gpu, "status.usage_report_changed")[1].emitSnapshot({});
-    opened(gpu, "status.usage_report_changed")[1].emitUpdate({
+    expect(must(work[0]).release).toHaveBeenCalledOnce();
+    must(opened(gpu, "agent.provider_subagents.update")[1]).emitSnapshot({});
+    must(opened(gpu, "status.usage_report_changed")[1]).emitSnapshot({});
+    must(opened(gpu, "status.usage_report_changed")[1]).emitUpdate({
       type: "status",
       payload: {
         status: "other_status",
         report: { id: "r1", report: { status: "available", windows: [] } },
       },
     });
-    opened(gpu, "status.usage_report_changed")[1].emitUpdate({
+    must(opened(gpu, "status.usage_report_changed")[1]).emitUpdate({
       type: "status",
       payload: {
         status: "usage_report_changed",
@@ -374,7 +375,7 @@ describe("createHostPool", () => {
       sourceLabel: "Claude",
       report: { status: "available", windows: [] },
     };
-    opened(gpu, "status.usage_report_changed")[1].emitUpdate({
+    must(opened(gpu, "status.usage_report_changed")[1]).emitUpdate({
       type: "status",
       payload: { status: "usage_report_changed", report: validReport },
     });
@@ -386,12 +387,12 @@ describe("createHostPool", () => {
     reconnect(gpu);
     expect(counts()).toEqual([2, 2, 2, 1, 1]);
     expect(
-      [primaryRelease, opened(linux, "agent.provider_subagents.update")[0].release].map(
+      [primaryRelease, must(opened(linux, "agent.provider_subagents.update")[0]).release].map(
         (fn) => fn.mock.calls.length,
       ),
     ).toEqual([0, 0]);
 
-    opened(gpu, "agent.provider_subagents.update")[1].emitError(new Error("timed out"));
+    must(opened(gpu, "agent.provider_subagents.update")[1]).emitError(new Error("timed out"));
     subagents.release();
     stopUsage();
     stopWork();
@@ -465,7 +466,7 @@ describe("createHostPool", () => {
       } as RenProject;
       peer.pushProject({ kind: "upsert", project: lab });
       expect(ch.projects().map((p) => p.projectId)).toEqual(["p_lab"]);
-      peer.projectSubs[0].emitError(new Error("timeout"));
+      must(peer.projectSubs[0]).emitError(new Error("timeout"));
       peer.setStatus("disconnected");
       peer.setStatus("connected");
       await flush();
@@ -498,7 +499,7 @@ describe("createHostPool", () => {
       const peers = [makeFakePeer(), makeFakePeer(), makeFakePeer()];
       let opened = 0;
       await createRoot(async (cleanup) => {
-        const pool = createHostPool({ openChannel: async () => peers[opened++].routed });
+        const pool = createHostPool({ openChannel: async () => must(peers[opened++]).routed });
         const { origin, hostsSub } = makeFakeOrigin();
         pool.attach(origin);
         const setHost = async (patch: Partial<HostSummary>) => {
@@ -509,7 +510,7 @@ describe("createHostPool", () => {
           await vi.advanceTimersByTimeAsync(0);
         };
         const load = (i: number, title: string) => {
-          peers[i].agentsSub.emitSnapshot({
+          must(peers[i]).agentsSub.emitSnapshot({
             entries: [
               {
                 agent: {
@@ -521,12 +522,14 @@ describe("createHostPool", () => {
               },
             ],
           });
-          const early = pool.listedChannels().map((peer) => peer.threads()[0].title);
-          peers[i].workspacesSub.emitSnapshot({ entries: [{ id: "ws1" } as RenWorkspace] });
+          const early = pool.listedChannels().map((peer) => must(peer.threads()[0]).title);
+          must(peers[i]).workspacesSub.emitSnapshot({ entries: [{ id: "ws1" } as RenWorkspace] });
           return early;
         };
         const listed = () =>
-          pool.listedChannels().map((peer) => [peer.threads()[0].title, peer.locations().length]);
+          pool
+            .listedChannels()
+            .map((peer) => [must(peer.threads()[0]).title, peer.locations().length]);
 
         await setHost({});
         expect(load(0, "first")).toEqual([]);

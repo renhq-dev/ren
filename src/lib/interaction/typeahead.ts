@@ -15,14 +15,15 @@ export function matchTypeahead(
 ): number {
   const query = normalize(buffer);
   if (!query) return from;
-  const repeated = Array.from(query).every((char) => char === query[0]);
-  const needle = repeated ? query[0] : query;
+  const firstChar = query[0] ?? "";
+  const repeated = Array.from(query).every((char) => char === firstChar);
+  const needle = repeated ? firstChar : query;
   const start = repeated ? from + 1 : Math.max(from, 0);
   const count = labels.length;
   for (let step = 0; step < count; step++) {
     const index = (((start + step) % count) + count) % count;
     if (enabled && !enabled[index]) continue;
-    if (normalize(labels[index].trim()).startsWith(needle)) return index;
+    if (normalize((labels[index] ?? "").trim()).startsWith(needle)) return index;
   }
   return from;
 }

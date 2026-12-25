@@ -15,8 +15,8 @@ interface StateGlyphProps {
   kind: ThreadStatusKind;
   model: string | null | undefined;
   harness: string;
-  catalog?: readonly HarnessCatalogEntry[];
-  parentHarnessByAccountId?: ReadonlyMap<string, string>;
+  catalog?: readonly HarnessCatalogEntry[] | undefined;
+  parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
 }
 
 const BADGE_SIZE = 10;

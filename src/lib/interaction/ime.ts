@@ -1,6 +1,6 @@
 export interface ImeKeyEvent {
   isComposing: boolean;
-  keyCode?: number;
+  keyCode?: number | undefined;
 }
 
 export function isImeComposing(event: ImeKeyEvent): boolean {

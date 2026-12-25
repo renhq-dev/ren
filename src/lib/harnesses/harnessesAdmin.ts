@@ -152,7 +152,7 @@ function nextHarnessVersion(detail: HarnessDetail | undefined): string | null {
   const check = detail?.updateCheck;
   if (check?.status !== "available") return null;
   const versions = check.versions?.map((version) => version.trim()).filter(Boolean) ?? [];
-  return versions.length === 1 ? versions[0] : null;
+  return versions.length === 1 ? (versions[0] ?? null) : null;
 }
 
 export function describeHarness(

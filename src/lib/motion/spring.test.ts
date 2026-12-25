@@ -22,6 +22,7 @@ import {
   type SpringPreset,
 } from "./spring";
 import { prefersReducedMotion } from "../platform/media";
+import { must } from "../../test/assert";
 
 const UNDER: SpringPreset = { stiffness: 200, damping: 10, mass: 1 };
 const OVER: SpringPreset = { stiffness: 100, damping: 40, mass: 1 };
@@ -190,13 +191,13 @@ describe("animateSpring", () => {
     });
     el.last()!.seek(90);
     const live = first.stop();
-    expect(el.animations[0].cancelled).toBe(true);
+    expect(must(el.animations[0]).cancelled).toBe(true);
     animateSpring({
       channels: springChannels(live, [0]),
       layers: [{ el, pose: translate }],
       reducedMotion: () => false,
     });
-    expect(el.last()!.keyframes[0]).toEqual(translate([live.value[0]]));
+    expect(el.last()!.keyframes[0]).toEqual(translate([must(live.value[0])]));
 
     const a = new FakeAnimatable();
     const b = new FakeAnimatable();
@@ -205,7 +206,7 @@ describe("animateSpring", () => {
       channels: [{ from: 0, to: 1, rest: REST_UNIT }],
       layers: [
         { el: a, pose: ([o]) => ({ opacity: o }) },
-        { el: b, pose: ([o]) => ({ opacity: 1 - o }) },
+        { el: b, pose: ([o]) => ({ opacity: 1 - must(o) }) },
       ],
       reducedMotion: () => false,
       onRest,
@@ -261,8 +262,8 @@ describe("animateSpring", () => {
       reducedMotion: () => false,
     });
     const frames = el.last()!.keyframes.map((frame) => Number(frame.opacity));
-    expect(frames[0]).toBeCloseTo(live.value[0], 4);
-    expect(frames[1]).toBeGreaterThan(frames[0]);
+    expect(frames[0]).toBeCloseTo(must(live.value[0]), 4);
+    expect(frames[1]).toBeGreaterThan(must(frames[0]));
     expect(frames.at(-1)).toBe(0);
     expect(Math.min(...frames)).toBeGreaterThanOrEqual(0);
   });
@@ -363,8 +364,8 @@ describe("playOverlaySpring", () => {
     expect(second?.isRunning()).toBe(true);
     expect(onStart).toHaveBeenCalledTimes(2);
     const frames = el.last()!.keyframes.map((frame) => Number(frame.opacity));
-    expect(frames[0]).toBeCloseTo(expected.value[0], 4);
-    expect(frames[1]).toBeGreaterThan(frames[0]);
+    expect(frames[0]).toBeCloseTo(must(expected.value[0]), 4);
+    expect(frames[1]).toBeGreaterThan(must(frames[0]));
     expect(frames.at(-1)).toBe(0);
     el.last()!.finish();
     expect(onRest).toHaveBeenCalledTimes(1);
@@ -408,7 +409,7 @@ describe("createSpringSlot", () => {
     slot.play(run(el, 80, first));
     const stale = el.last()!.onfinish as () => void;
     const next = slot.play(run(el, 120, second));
-    expect(el.animations[0].cancelled).toBe(true);
+    expect(must(el.animations[0]).cancelled).toBe(true);
     stale();
     expect([first.mock.calls.length, slot.current()]).toEqual([0, next]);
 

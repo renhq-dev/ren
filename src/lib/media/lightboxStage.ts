@@ -57,11 +57,15 @@ export function sameGalleryItems(
 ): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
+    const left = a[i];
+    const right = b[i];
     if (
-      isLightboxVideo(a[i]) !== isLightboxVideo(b[i]) ||
-      a[i].src !== b[i].src ||
-      a[i].sourceEl !== b[i].sourceEl ||
-      a[i].file !== b[i].file
+      !left ||
+      !right ||
+      isLightboxVideo(left) !== isLightboxVideo(right) ||
+      left.src !== right.src ||
+      left.sourceEl !== right.sourceEl ||
+      left.file !== right.file
     )
       return false;
   }
@@ -310,6 +314,6 @@ export interface LightboxRuntime {
   setChromeHidden: (value: boolean) => void;
   setAwaitingFile: (value: boolean) => void;
   setHoldsPage: (value: boolean) => void;
-  onIndexChange?: (index: number) => void;
-  onSlideReset?: () => void;
+  onIndexChange?: ((index: number) => void) | undefined;
+  onSlideReset?: (() => void) | undefined;
 }

@@ -186,7 +186,7 @@ describe("TimelineRow sign-in recovery", () => {
     const { host, button, onOpenHarnesses } = mountRow({
       text: "[System Error] Reauthentication required",
       provider: "codex",
-      harnessId: map.get("fail-old"),
+      harnessId: map.get("fail-old") ?? null,
       canSignIn: true,
     });
     expect(host.textContent).toContain("Claude Code needs sign-in");

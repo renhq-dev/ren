@@ -100,10 +100,10 @@ export interface ComposerProps {
   waitingThreadIds?: ReadonlySet<string>;
   connState: DaemonConnState;
   optimistic: OptimisticStore;
-  promptPredictions?: PromptPredictionsStore;
-  latestReply?: LatestReply | null;
+  promptPredictions?: PromptPredictionsStore | undefined;
+  latestReply?: LatestReply | null | undefined;
   creating: boolean;
-  held?: boolean;
+  held?: boolean | undefined;
   upcoming?: ThreadQueueSource | null;
   newThread: ComposerNewThreadConfig | null;
   harnessCatalog: readonly HarnessCatalogEntry[];
@@ -117,11 +117,11 @@ export interface ComposerProps {
   onHeightChange: (height: number) => void;
   centerLift?: number;
   centerAnchor?: ComposerStageAnchor | null;
-  handleRef?: (handle: ComposerHandle | null) => void;
+  handleRef?: ((handle: ComposerHandle | null) => void) | undefined;
   readSentPrompts: (threadId: string) => readonly string[];
   skillCache?: SkillCache;
   onEngage: (threadId: string) => void;
-  dropZone?: HTMLElement;
+  dropZone?: HTMLElement | undefined;
 }
 
 export function Composer(props: ComposerProps) {

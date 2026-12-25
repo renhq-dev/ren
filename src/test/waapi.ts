@@ -43,12 +43,14 @@ export class FakeAnimation implements SpringAnimation {
     });
     const position = this.progress() * (values.length - 1);
     const index = Math.min(values.length - 2, Math.max(0, Math.floor(position)));
-    if (values.length === 1) return values[0];
-    return interpolateTokens(values[index], values[index + 1], position - index);
+    if (values.length === 1) return values[0] ?? "";
+    return interpolateTokens(values[index] ?? "", values[index + 1] ?? "", position - index);
   }
 
   ends(): Keyframe[] {
-    return [this.keyframes[0], this.keyframes[this.keyframes.length - 1]];
+    const first = this.keyframes[0];
+    const last = this.keyframes.at(-1);
+    return first && last ? [first, last] : [];
   }
 
   finish(): void {
@@ -79,7 +81,8 @@ export class FakeAnimatable implements SpringAnimatable {
     const running = [...this.running].filter(
       (animation) => property in (animation.keyframes[0] ?? {}),
     );
-    return running.length > 0 ? running[running.length - 1].sample(property) : null;
+    const latest = running.at(-1);
+    return latest ? latest.sample(property) : null;
   }
 }
 

@@ -19,7 +19,7 @@ import styles from "./VisualFrame.module.css";
 interface VisualFrameProps {
   title: string;
   path: string;
-  hostId?: string | null;
+  hostId?: string | null | undefined;
   readFile?: RenDaemonClient["readFile"] | null;
   arrive?: boolean;
 }

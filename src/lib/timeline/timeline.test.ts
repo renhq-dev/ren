@@ -22,6 +22,7 @@ import {
   type TimelinePageFetchOptions,
 } from "./timeline";
 import { makeTimelineEntry, makeTimelinePage, makeToolCall } from "../../test/builders";
+import { must } from "../../test/assert";
 
 const SENDER = "f84e0ba7-38ff-460e-b5e6-c3814fab8bd3";
 const mk = (raw: AgentTimelineItem, seq: number, epoch = "e1", timestamp?: string): TimelineItem =>
@@ -68,7 +69,7 @@ describe("timeline reducer & reconciliation", () => {
   it("merges contiguous deltas, isolates noncontiguous blocks, updates tool_call by callId, and classifies events/visibility", () => {
     const a = toTimelineItem({ type: "assistant_message", text: "Hello ", messageId: "m1" }, "e:1");
     const b = toTimelineItem({ type: "assistant_message", text: "world", messageId: "m1" }, "e:2");
-    expect(mergeTimelineItem([a], b)[0].text).toBe("Hello world");
+    expect(must(mergeTimelineItem([a], b)[0]).text).toBe("Hello world");
     expect(
       mergeTimelineItem(
         [a],
@@ -94,7 +95,7 @@ describe("timeline reducer & reconciliation", () => {
         "e:4",
       ),
     );
-    expect([done.length, done[0].status, done[0].detail?.command]).toEqual([
+    expect([done.length, must(done[0]).status, must(done[0]).detail?.command]).toEqual([
       1,
       "completed",
       "pnpm test",
@@ -219,7 +220,7 @@ describe("timeline reducer & reconciliation", () => {
     );
     const previews = [{ id: "a", path: "data:image/png;base64,QQ==" }];
     const hydrated = mergeOptimisticItems([uploaded], [], () => previews);
-    expect(hydrated[0].images?.map((i) => i.path)).toEqual([
+    expect(must(hydrated[0]).images?.map((i) => i.path)).toEqual([
       "data:image/png;base64,QQ==",
       "/u/b.png",
     ]);
@@ -250,7 +251,7 @@ describe("timeline reducer & reconciliation", () => {
       5,
       false,
     );
-    expect([mergedTool.length, mergedTool[1].status, mergedTool[1].key]).toEqual([
+    expect([mergedTool.length, must(mergedTool[1]).status, must(mergedTool[1]).key]).toEqual([
       2,
       "completed",
       "call:c1",
@@ -287,7 +288,7 @@ describe("fetchTimelineMessagePage", () => {
     const res = await fetchTimelineMessagePage(
       async (opts) => {
         calls.push(opts);
-        return pages[opts.direction === "tail" ? "tail" : `before:${opts.cursor?.seq}`];
+        return must(pages[opts.direction === "tail" ? "tail" : `before:${opts.cursor?.seq}`]);
       },
       { direction: "tail", minMessages: 2, limit: 100 },
     );
@@ -359,15 +360,15 @@ describe("timeline markers & incoming agent messages", () => {
       toTimelineItem({ type: "compaction", status: "completed", preTokens: 184000 }, "e:2"),
       toTimelineItem({ type: "notification", level: "info", message: "Resumed" }, "e:3"),
     ];
-    expect(prev[0].harnessSwitch).toEqual({
+    expect(must(prev[0]).harnessSwitch).toEqual({
       fromHarness: "claude",
       toHarness: "antigravity",
       fromModel: "claude-opus-5-5",
       toModel: "gemini-4-neon",
       context: { includedItems: 64, truncated: true },
     });
-    expect(prev[1].preTokens).toBe(184000);
-    expect(prev[2].level).toBe("info");
+    expect(must(prev[1]).preTokens).toBe(184000);
+    expect(must(prev[2]).level).toBe("info");
     expect(
       toTimelineItem({ type: "compaction", status: "completed", preTokens: 0 }, "e:4").preTokens,
     ).toBeUndefined();
@@ -479,7 +480,7 @@ describe("timeline markers & incoming agent messages", () => {
       { id: "clip", path, fileName: "demo.mp4", mimeType: "video/mp4", size: 9, kind: "video" },
       { fileName: "Pasted text", kind: "text" },
     ]);
-    expect(userVideoSrc(files[0])).toBe(`/local-video?path=${encodeURIComponent(path)}`);
+    expect(userVideoSrc(must(files[0]))).toBe(`/local-video?path=${encodeURIComponent(path)}`);
     expect(
       userVideoSrc({ fileName: "x.mp4", kind: "video", path: "//evil.example/x.mp4" }),
     ).toBeNull();
@@ -509,7 +510,7 @@ describe("sliceCachedTimelineTail", () => {
 
     const even = makeTurns(15);
     const sliced = sliceCachedTimelineTail(even, 20);
-    expect([sliced.visible[0].text, sliced.older.at(-1)?.text]).toEqual(["u6", "a5"]);
+    expect([must(sliced.visible[0]).text, sliced.older.at(-1)?.text]).toEqual(["u6", "a5"]);
 
     const steered: TimelineItem[] = [
       mk({ type: "user_message", text: "u1" }, 1),
@@ -530,7 +531,7 @@ describe("sliceCachedTimelineTail", () => {
       mk({ type: "reasoning", text: "r2" }, 4),
       mk({ type: "assistant_message", text: "a2" }, 5),
     ];
-    expect(sliceCachedTimelineTail(marked, 1).visible[0].type).toBe("user_message");
+    expect(must(sliceCachedTimelineTail(marked, 1).visible[0]).type).toBe("user_message");
   });
 
   it("keeps at least the target messages when the newest turn is short and the one before it is long", () => {
@@ -549,7 +550,7 @@ describe("sliceCachedTimelineTail", () => {
       mk({ type: "assistant_message", text: "a3" }, 101),
     );
     const sliced = sliceCachedTimelineTail(long, 20);
-    expect([sliced.older.map((it) => it.text), sliced.visible[0].text]).toEqual([
+    expect([sliced.older.map((it) => it.text), must(sliced.visible[0]).text]).toEqual([
       ["u1", "a1"],
       "u2",
     ]);
@@ -634,7 +635,7 @@ describe("mergeTimelineItem anchors", () => {
     ];
     const reconciled = reconcileTimelineItems(afterDone, refetched);
     expect(reconciled[0]).toBe(afterDone[0]);
-    expect(reconciled[0].startTimestamp).toBe(t0);
+    expect(must(reconciled[0]).startTimestamp).toBe(t0);
 
     const oldDone = {
       ...toTimelineItem(
@@ -669,10 +670,14 @@ describe("mergeTimelineItem anchors", () => {
       "2026-12-24T10:00:10.000Z",
       { epoch: "e1", seqStart: 10, seqEnd: 11 },
     );
-    expect(mergeTimelineItem([oldDone], freshRunning)[0].startTimestamp).toBeUndefined();
-    expect(mergeTimelineItem([oldDone], freshDoneOnly)[0].startTimestamp).toBeUndefined();
-    expect(reconcileTimelineItems([oldDone], [freshRunning])[0].startTimestamp).toBeUndefined();
-    expect(reconcileTimelineItems([oldDone], [freshDoneOnly])[0].startTimestamp).toBeUndefined();
+    expect(must(mergeTimelineItem([oldDone], freshRunning)[0]).startTimestamp).toBeUndefined();
+    expect(must(mergeTimelineItem([oldDone], freshDoneOnly)[0]).startTimestamp).toBeUndefined();
+    expect(
+      must(reconcileTimelineItems([oldDone], [freshRunning])[0]).startTimestamp,
+    ).toBeUndefined();
+    expect(
+      must(reconcileTimelineItems([oldDone], [freshDoneOnly])[0]).startTimestamp,
+    ).toBeUndefined();
   });
 
   it("isolates reused callIds across a same-epoch provider_switch through live updates and full tail refreshes", () => {
@@ -723,14 +728,14 @@ describe("mergeTimelineItem anchors", () => {
     const liveRunning = mergeTimelineItem([oldDone, switchItem], secondRunning);
     expect(liveRunning).toHaveLength(3);
     expect(liveRunning[0]).toBe(oldDone);
-    expect(liveRunning[2].key).not.toBe(liveRunning[0].key);
+    expect(must(liveRunning[2]).key).not.toBe(must(liveRunning[0]).key);
     expect(liveRunning[2]).toMatchObject({ seqStart: 10, seqEnd: 10, status: "running" });
 
     const liveDone = mergeTimelineItem(liveRunning, secondDone);
     expect(liveDone).toHaveLength(3);
     expect(liveDone[0]).toBe(oldDone);
     expect(liveDone[2]).toMatchObject({
-      key: liveRunning[2].key,
+      key: must(liveRunning[2]).key,
       seqStart: 10,
       seqEnd: 11,
       startTimestamp: "2026-12-24T10:00:02.000Z",
@@ -745,9 +750,9 @@ describe("mergeTimelineItem anchors", () => {
       false,
     );
     expect(refreshedAfterDone).toHaveLength(3);
-    expect(refreshedAfterDone[0].startTimestamp).toBeUndefined();
+    expect(must(refreshedAfterDone[0]).startTimestamp).toBeUndefined();
     expect(refreshedAfterDone[2]).toMatchObject({
-      key: liveDone[2].key,
+      key: must(liveDone[2]).key,
       startTimestamp: "2026-12-24T10:00:02.000Z",
       timestamp: "2026-12-24T10:00:10.000Z",
     });
@@ -766,9 +771,9 @@ describe("mergeTimelineItem anchors", () => {
       status: "completed",
       timestamp: "2026-12-24T06:00:10.000Z",
     });
-    expect(completedAfterRefresh[0].startTimestamp).toBeUndefined();
+    expect(must(completedAfterRefresh[0]).startTimestamp).toBeUndefined();
     expect(completedAfterRefresh[2]).toMatchObject({
-      key: refreshedWhileRunning[2].key,
+      key: must(refreshedWhileRunning[2]).key,
       status: "completed",
       startTimestamp: "2026-12-24T10:00:02.000Z",
       timestamp: "2026-12-24T10:00:10.000Z",

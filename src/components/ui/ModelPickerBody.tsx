@@ -41,20 +41,20 @@ import { Tabs, type TabItem } from "./Tabs";
 
 export interface ModelPickerSpecialOption {
   label: string;
-  detail?: string;
-  icon?: () => JSX.Element;
+  detail?: string | undefined;
+  icon?: (() => JSX.Element) | undefined;
   selected: boolean;
   onSelect: () => void;
 }
 
 export interface ModelPickerBodyProps {
   entries: readonly HarnessCatalogEntry[];
-  alternateAccounts?: readonly AlternateAccount[];
+  alternateAccounts?: readonly AlternateAccount[] | undefined;
   activeHarnessId: string | null;
   activeModelId: string | null;
   showHarnessTabs: boolean;
   specialOption?: ModelPickerSpecialOption;
-  isModelDisabled?: (harness: string, modelId: string) => boolean;
+  isModelDisabled?: ((harness: string, modelId: string) => boolean) | undefined;
   onSelectModel: (harnessId: string, modelId: string) => void;
   listLabel?: string;
   listClass?: string;

@@ -51,7 +51,7 @@ export function resolveWakeTargets(
 
 export function describeWakePill(targets: readonly WakeTarget[]): WakePill | null {
   if (targets.length === 0) return null;
-  const single = targets.length === 1 ? targets[0].name : null;
+  const single = targets.length === 1 ? (targets[0]?.name ?? null) : null;
   const who = single ?? `${targets.length} threads`;
   return {
     label: `Wakes ${who}`,

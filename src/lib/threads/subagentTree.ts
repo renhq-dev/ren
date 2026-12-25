@@ -80,12 +80,12 @@ function compareCompletedNewestFirst(
 export function buildSubagentTree(options: {
   nodeById: ReadonlyMap<string, SidebarNode>;
   threadId: string | null;
-  threads?: readonly RenAgent[];
-  locations?: readonly RenWorkspace[];
-  primaryHostId?: string | null;
-  quietSubagentIds?: ReadonlySet<string>;
-  harnessForThread?: (threadId: string) => readonly HarnessSubagentInfo[];
-  hostLabelFor?: (hostId: string | null) => string | null;
+  threads?: readonly RenAgent[] | undefined;
+  locations?: readonly RenWorkspace[] | undefined;
+  primaryHostId?: string | null | undefined;
+  quietSubagentIds?: ReadonlySet<string> | undefined;
+  harnessForThread?: ((threadId: string) => readonly HarnessSubagentInfo[]) | undefined;
+  hostLabelFor?: ((hostId: string | null) => string | null) | undefined;
 }): SubagentTreeModel {
   const {
     nodeById,
@@ -383,6 +383,7 @@ export function findAdjacentSubagentTarget(
   const nextIndex = direction === "next" ? index + 1 : index - 1;
   if (nextIndex < 0 || nextIndex >= tree.activeEntries.length) return null;
   const next = tree.activeEntries[nextIndex];
+  if (!next) return null;
   return next.kind === "thread"
     ? { kind: "thread", threadId: next.node.thread.id }
     : { kind: "harness", parentThreadId: next.parentThreadId, subagentId: next.subagent.id };

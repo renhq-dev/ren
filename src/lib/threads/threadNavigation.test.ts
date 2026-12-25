@@ -6,6 +6,7 @@ import type { ForkContextAttachment } from "./threadActions";
 import { createThreadNavigation } from "./threadNavigation";
 import { fakeDaemon, fakeHostPool } from "../../test/fakeDaemon";
 import { makeThread } from "../../test/builders";
+import { must } from "../../test/assert";
 
 function fakeWindow(entries: Array<{ url: string; state?: unknown }>) {
   const stack = entries.map((e) => ({ url: e.url, state: e.state ?? null }));
@@ -17,12 +18,12 @@ function fakeWindow(entries: Array<{ url: string; state?: unknown }>) {
       pathname: "/",
       hash: "",
       get search() {
-        return new URL(stack[index].url, "http://ren").search;
+        return new URL(must(stack[index]).url, "http://ren").search;
       },
     },
     history: {
       get state() {
-        return stack[index].state;
+        return must(stack[index]).state;
       },
       pushState(state: unknown, _t: string, url: string) {
         stack.splice(++index, stack.length, { url, state: state ?? null });
@@ -203,12 +204,12 @@ describe("createThreadNavigation contract", () => {
     const att = { type: "text", text: "ctx" } as ForkContextAttachment;
     const stale = ctx.nav.forkThread("a");
     ctx.nav.selectThread("b");
-    ctx.forks[0].resolve(att);
+    must(ctx.forks[0]).resolve(att);
     await stale;
     expect(ctx.startForkDraft).not.toHaveBeenCalled();
 
     const fresh = ctx.nav.forkThread("b");
-    ctx.forks[1].resolve(att);
+    must(ctx.forks[1]).resolve(att);
     await fresh;
     expect(ctx.startForkDraft).toHaveBeenCalledWith(expect.objectContaining({ id: "b" }), att);
     ctx.dispose();
@@ -226,7 +227,7 @@ describe("createThreadNavigation contract", () => {
     });
     offline.settle();
     expect(offline.selectedId()).toBe("srv_gpu:t1");
-    expect(new URL(offline.win.current().url, "http://ren").searchParams.get("thread")).toBe(
+    expect(new URL(must(offline.win.current()).url, "http://ren").searchParams.get("thread")).toBe(
       "srv_gpu:t1",
     );
     offline.dispose();

@@ -9,6 +9,7 @@ import {
   TOOLBAR_ITEMS,
 } from "./rovingFocus";
 import { createTypeahead, TYPEAHEAD_RESET_MS } from "./typeahead";
+import { must } from "../../test/assert";
 
 const key = (k: string, mods: Partial<KeyboardEvent> = {}) => ({
   key: k,
@@ -103,14 +104,14 @@ describe("createRovingFocus", () => {
       MENU_ITEMS,
     );
     const [copy, , reveal] = [...list.querySelectorAll<HTMLElement>("button")];
-    copy.focus();
-    expect(press(copy, "ArrowDown").defaultPrevented).toBe(true);
+    must(copy).focus();
+    expect(press(must(copy), "ArrowDown").defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(reveal);
-    expect(copy.tabIndex).toBe(0);
-    expect(reveal.tabIndex).toBe(0);
-    press(reveal, "ArrowDown");
+    expect(must(copy).tabIndex).toBe(0);
+    expect(must(reveal).tabIndex).toBe(0);
+    press(must(reveal), "ArrowDown");
     expect(document.activeElement).toBe(copy);
-    press(copy, "r");
+    press(must(copy), "r");
     expect(document.activeElement).toBe(reveal);
   });
 
@@ -121,9 +122,9 @@ describe("createRovingFocus", () => {
       LISTBOX_OPTIONS,
     );
     const [personal, work] = [...list.querySelectorAll<HTMLElement>("button")];
-    expect(rowLabel(work)).toBe("Work");
-    personal.focus();
-    press(personal, "w");
+    expect(rowLabel(must(work))).toBe("Work");
+    must(personal).focus();
+    press(must(personal), "w");
     expect(document.activeElement).toBe(work);
   });
 
@@ -134,9 +135,9 @@ describe("createRovingFocus", () => {
     );
     const [opus, sonnet] = [...list.querySelectorAll<HTMLElement>("button")];
     const reveal = vi.fn();
-    sonnet.scrollIntoView = reveal;
-    opus.focus();
-    press(opus, "End");
+    must(sonnet).scrollIntoView = reveal;
+    must(opus).focus();
+    press(must(opus), "End");
     expect(document.activeElement).toBe(sonnet);
     expect(reveal).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
 
@@ -147,9 +148,9 @@ describe("createRovingFocus", () => {
     );
     const [alpha, beta] = [...quiet.list.querySelectorAll<HTMLElement>("button")];
     const noReveal = vi.fn();
-    beta.scrollIntoView = noReveal;
-    alpha.focus();
-    quiet.press(alpha, "End");
+    must(beta).scrollIntoView = noReveal;
+    must(alpha).focus();
+    quiet.press(must(alpha), "End");
     expect(document.activeElement).toBe(beta);
     expect(noReveal).not.toHaveBeenCalled();
   });
@@ -192,11 +193,11 @@ describe("createRovingFocus", () => {
     );
     await Promise.resolve();
     const [esc, , ctrl, paste] = [...bar.querySelectorAll<HTMLButtonElement>("button")];
-    expect([esc.tabIndex, ctrl.tabIndex, paste.tabIndex]).toEqual([0, -1, -1]);
+    expect([must(esc).tabIndex, must(ctrl).tabIndex, must(paste).tabIndex]).toEqual([0, -1, -1]);
 
-    esc.focus();
+    must(esc).focus();
     const letter = new KeyboardEvent("keydown", { key: "p", bubbles: true, cancelable: true });
-    esc.dispatchEvent(letter);
+    must(esc).dispatchEvent(letter);
     expect(letter.defaultPrevented).toBe(false);
     expect(document.activeElement).toBe(esc);
 
@@ -206,20 +207,20 @@ describe("createRovingFocus", () => {
       bubbles: true,
       cancelable: true,
     });
-    esc.dispatchEvent(modArrow);
+    must(esc).dispatchEvent(modArrow);
     expect(modArrow.defaultPrevented).toBe(false);
 
-    esc.dispatchEvent(
+    must(esc).dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
     );
     expect(document.activeElement).toBe(ctrl);
-    expect([esc.tabIndex, ctrl.tabIndex, paste.tabIndex]).toEqual([-1, 0, -1]);
+    expect([must(esc).tabIndex, must(ctrl).tabIndex, must(paste).tabIndex]).toEqual([-1, 0, -1]);
 
-    ctrl.dispatchEvent(
+    must(ctrl).dispatchEvent(
       new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }),
     );
     expect(document.activeElement).toBe(paste);
-    expect([esc.tabIndex, ctrl.tabIndex, paste.tabIndex]).toEqual([-1, -1, 0]);
+    expect([must(esc).tabIndex, must(ctrl).tabIndex, must(paste).tabIndex]).toEqual([-1, -1, 0]);
     detach();
   });
 });

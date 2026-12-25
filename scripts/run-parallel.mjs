@@ -26,6 +26,7 @@ function pkgBin(name, extraArgs = []) {
 export const TASKS = {
   "build:daemon": [node("scripts/build-daemon.mjs")],
   "tsc:app": [[bin("tsc"), ["--noEmit"]]],
+  "tsc:lib": [[bin("tsc"), ["--noEmit", "-p", "src/lib/tsconfig.json"]]],
   "tsc:node": [[bin("tsc"), ["--noEmit", "-p", "tsconfig.node.json"]]],
   "tsc:daemon-ren-tests": [
     [bin("tsc"), ["--noEmit", "-p", "packages/daemon/tsconfig.ren-tests.json"]],
@@ -40,12 +41,13 @@ export const TASKS = {
 
 export const GROUPS = {
   "fmt:check": { prereqs: [], parallel: ["oxfmt"] },
-  typecheck: { prereqs: [], parallel: ["tsc:app", "tsc:node", "tsc:daemon-ren-tests"] },
+  typecheck: { prereqs: [], parallel: ["tsc:app", "tsc:lib", "tsc:node", "tsc:daemon-ren-tests"] },
   lint: { prereqs: [], parallel: ["oxfmt", "oxlint", "stylelint", "css-modules", "knip"] },
   static: {
     prereqs: [],
     parallel: [
       "tsc:app",
+      "tsc:lib",
       "tsc:node",
       "tsc:daemon-ren-tests",
       "oxfmt",
@@ -55,11 +57,12 @@ export const GROUPS = {
       "knip",
     ],
   },
-  build: { prereqs: ["build:daemon"], parallel: ["tsc:app", "vite:build"] },
+  build: { prereqs: ["build:daemon"], parallel: ["tsc:app", "tsc:lib", "vite:build"] },
   verify: {
     prereqs: ["build:daemon"],
     parallel: [
       "tsc:app",
+      "tsc:lib",
       "tsc:node",
       "tsc:daemon-ren-tests",
       "oxfmt",

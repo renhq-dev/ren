@@ -8,6 +8,7 @@ import {
   FINISHED_LINGER_MS,
   type WorktreeSetupSnapshot,
 } from "./worktreeSetup";
+import { must } from "../../test/assert";
 
 type Status = WorktreeSetupSnapshot["status"];
 type CommandStatus = "running" | "completed" | "failed";
@@ -207,7 +208,7 @@ describe("createWorktreeSetupStore", () => {
     expect(ctx.store.starting()).toBe(true);
     void ctx.store.rerun();
     expect(ctx.runs).toHaveLength(1);
-    ctx.runs[0].resolve();
+    must(ctx.runs[0]).resolve();
     await settle();
     expect(ctx.store.starting()).toBe(false);
     emit("running", []);
@@ -226,7 +227,7 @@ describe("createWorktreeSetupStore", () => {
     ctx.store.setExpanded(true);
     expect(ctx.store.expanded()).toBe(true);
     void ctx.store.rerun();
-    ctx.runs[0].resolve();
+    must(ctx.runs[0]).resolve();
     await settle();
     emit("running", []);
     expect(ctx.store.expanded()).toBe(false);
@@ -253,7 +254,7 @@ describe("createWorktreeSetupStore", () => {
   it("keeps the failure beside the reason a rerun did not start", async () => {
     emit("failed");
     void ctx.store.rerun();
-    ctx.runs[0].reject(new Error("ren didn't start setup."));
+    must(ctx.runs[0]).reject(new Error("ren didn't start setup."));
     await settle();
     expect(ctx.store.rerunError()).toBe("ren didn't start setup.");
     expect(ctx.store.starting()).toBe(false);
@@ -264,7 +265,7 @@ describe("createWorktreeSetupStore", () => {
     emit("failed");
     void ctx.store.rerun();
     ctx.setWorkspaceId("w2");
-    ctx.runs[0].reject(new Error("late"));
+    must(ctx.runs[0]).reject(new Error("late"));
     await settle();
     expect(ctx.store.rerunError()).toBeNull();
     expect(ctx.store.starting()).toBe(false);

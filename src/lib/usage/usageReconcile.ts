@@ -37,9 +37,10 @@ const SOURCE_ORDER: Record<string, number> = {
 
 function sourceRank(sourceId: string): number {
   const key = sourceId.trim().toLowerCase();
-  if (key in SOURCE_ORDER) return SOURCE_ORDER[key];
+  const exact = SOURCE_ORDER[key];
+  if (exact !== undefined) return exact;
   const prefix = key.split("-")[0] ?? "";
-  return prefix in SOURCE_ORDER ? SOURCE_ORDER[prefix] : 99;
+  return SOURCE_ORDER[prefix] ?? 99;
 }
 
 export function filterVisibleUsageReports(

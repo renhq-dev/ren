@@ -5,7 +5,7 @@ import list from "./SettingsList.module.css";
 import styles from "./SplitRow.module.css";
 
 export interface SplitRowProps extends Omit<BaseButtonProps, "type"> {
-  off?: boolean;
+  off?: boolean | undefined;
   rowData?: Record<`data-${string}`, string>;
   control?: JSX.Element;
   trailing?: JSX.Element;

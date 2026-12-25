@@ -42,7 +42,7 @@ export function createComposerDock(options: ComposerDockOptions) {
       resizeFrame = 0;
     };
     const ro = new ResizeObserver((entries) => {
-      options.onHeightChange(options.measureHeight(el, entries[0]?.borderBoxSize?.[0]?.blockSize));
+      options.onHeightChange(options.measureHeight(el, entries[0]?.borderBoxSize[0]?.blockSize));
     });
     ro.observe(el, { box: "border-box" });
     const sync = () => {
@@ -161,7 +161,7 @@ export function createComposerDock(options: ComposerDockOptions) {
     const el = columnEl();
     if (!el) return;
     const ro = new ResizeObserver((entries) => {
-      setColumnWidth(entries[0]?.contentBoxSize?.[0]?.inlineSize ?? el.clientWidth);
+      setColumnWidth(entries[0]?.contentBoxSize[0]?.inlineSize ?? el.clientWidth);
     });
     ro.observe(el);
     onCleanup(() => ro.disconnect());

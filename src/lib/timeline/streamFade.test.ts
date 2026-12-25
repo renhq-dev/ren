@@ -10,6 +10,7 @@ import {
   unwrapWordSpans,
   type FadePlan,
 } from "./streamFade";
+import { must } from "../../test/assert";
 
 interface Jsdom {
   window: Window & typeof globalThis;
@@ -121,7 +122,7 @@ describe("createBlockPatcher", () => {
       "fade",
     )([`<p>${Array.from({ length: 40 }, (_, i) => `w${i}`).join(" ")}</p>`], false);
     expect(
-      Array.from(large.querySelectorAll<HTMLSpanElement>("span.fade[data-word]"))[39].style
+      must(Array.from(large.querySelectorAll<HTMLSpanElement>("span.fade[data-word]"))[39]).style
         .animationDelay,
     ).toBe("240ms");
   });
@@ -168,10 +169,10 @@ describe("createBlockPatcher", () => {
     const firstItems = Array.from(list.querySelectorAll("li"));
     listPatch(renderMarkdownBlocks("- one\n- two\n\n- three"), false);
     const looseItems = Array.from(list.querySelectorAll("li"));
-    expect([looseItems[0] === firstItems[0], looseItems[2].classList.contains("chrome")]).toEqual([
-      true,
-      true,
-    ]);
+    expect([
+      looseItems[0] === firstItems[0],
+      must(looseItems[2]).classList.contains("chrome"),
+    ]).toEqual([true, true]);
   });
 
   it("unwraps spans after streaming ends, defers unwrap during active selection, and clears timers on dispose", () => {
@@ -218,8 +219,8 @@ describe("createBlockPatcher", () => {
       patch(["<p>Alpha beta</p>"], false, true);
       const initial = Array.from(root.querySelectorAll<HTMLSpanElement>("span[data-word]"));
       const range = doc.createRange();
-      range.setStart(initial[0].firstChild!, 0);
-      range.setEnd(initial[0].firstChild!, 5);
+      range.setStart(must(initial[0]).firstChild!, 0);
+      range.setEnd(must(initial[0]).firstChild!, 5);
       const sel = dom!.window.getSelection()!;
       sel.removeAllRanges();
       sel.addRange(range);
@@ -232,7 +233,7 @@ describe("createBlockPatcher", () => {
       expect([
         after[0] === initial[0],
         after[1] === initial[1],
-        after[2].classList.contains("fade"),
+        must(after[2]).classList.contains("fade"),
         sel.toString(),
       ]).toEqual([true, true, true, "Alpha"]);
       patch.dispose();

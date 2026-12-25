@@ -13,6 +13,7 @@ import { collectConfirmedMessageIds } from "../timeline/timeline";
 import type { HarnessSelection } from "../harnesses/models";
 import type { PromptRequest } from "./prompts";
 import type { TransferPlan } from "./pendingHarnessSwitch";
+import { must } from "../../test/assert";
 
 const tick = () => new Promise<void>((r) => setTimeout(r));
 const prompt = (id: string, provider: string, name: string) =>
@@ -135,7 +136,7 @@ describe("composerDelivery contract", () => {
       "hello",
       expect.objectContaining({ activeTurnBehavior: "steer" }),
     );
-    t.sends[0].resolve({ messageId: "srv-1" });
+    must(t.sends[0]).resolve({ messageId: "srv-1" });
     await steer;
     expect(t.pendingHarnessSwitch()).toBe(target);
 
@@ -144,7 +145,7 @@ describe("composerDelivery contract", () => {
     );
     const patched = t.pendingHarnessSwitch();
     expect(t.delivery.sendState("a")).toBe("switch");
-    t.switches[0].resolve({});
+    must(t.switches[0]).resolve({});
     await next;
     expect(t.ops.clearPendingHarnessSwitch).toHaveBeenCalledWith("a", patched);
     expect(t.pendingHarnessSwitch()).toBeNull();
@@ -177,7 +178,7 @@ describe("composerDelivery contract", () => {
       "a",
       expect.not.objectContaining({ activeTurnBehavior: expect.anything() }),
     );
-    t.switches[0].resolve({});
+    must(t.switches[0]).resolve({});
     await switched;
   });
 
@@ -205,7 +206,7 @@ describe("composerDelivery contract", () => {
       "a",
       expect.objectContaining({ images: expect.anything() }),
     );
-    t.switches[0].resolve({});
+    must(t.switches[0]).resolve({});
     await send;
   });
 
@@ -224,8 +225,8 @@ describe("composerDelivery contract", () => {
     const s2 = t.delivery.deliver(t.request({ threadId: "b", mode: "queue" }));
     expect(t.client.sendAgentMessage).toHaveBeenCalledTimes(2);
     expect(t.delivery.sendState("a")).toBe("ordinary");
-    t.sends[0].resolve({ deliveryStatus: "queued", messageId: "srv-q" });
-    t.sends[1].resolve({ messageId: "srv-b" });
+    must(t.sends[0]).resolve({ deliveryStatus: "queued", messageId: "srv-q" });
+    must(t.sends[1]).resolve({ messageId: "srv-b" });
     await Promise.all([s1, s2]);
     expect(t.ops.optimistic.ackQueue).toHaveBeenCalledOnce();
     expect(t.ops.optimistic.dismissQueue).toHaveBeenCalledOnce();
@@ -238,7 +239,7 @@ describe("composerDelivery contract", () => {
     const f1 = t.delivery.deliver(
       t.request({ draft: { ...EMPTY_DRAFT, text: " ask @Alpha ", mentions: [m] } }),
     );
-    t.sends[0].reject(new Error("The agent is gone requestType=send code=404"));
+    must(t.sends[0]).reject(new Error("The agent is gone requestType=send code=404"));
     await f1;
     expect(t.drafts.a).toMatchObject({
       text: "ask @Alpha",
@@ -248,8 +249,8 @@ describe("composerDelivery contract", () => {
     });
 
     const f2 = t.delivery.deliver(t.request({ draft: { ...EMPTY_DRAFT, text: "retry" } }));
-    t.drafts.a = { ...t.drafts.a, text: "newer" };
-    t.sends[1].reject(
+    t.drafts.a = { ...must(t.drafts.a), text: "newer" };
+    must(t.sends[1]).reject(
       new DaemonRpcError({
         requestId: "r1",
         error: "",
@@ -274,7 +275,7 @@ describe("composerDelivery contract", () => {
       expect.objectContaining({ activeTurnBehavior: "steer" }),
     );
     await expect(send(t.client as never, "a", "continue")).rejects.toThrow("already sending");
-    t.sends[2].resolve({ messageId: "m1" });
+    must(t.sends[2]).resolve({ messageId: "m1" });
     await tx;
     expect(t.ops.onEngage).toHaveBeenCalledWith("a");
   });
@@ -292,7 +293,7 @@ describe("composerDelivery contract", () => {
     const sentId = sentArgs[2].messageId;
     expect(t.delivery.sendState("a")).toBe("ordinary");
 
-    t.sends[0].reject(
+    must(t.sends[0]).reject(
       new DaemonConnectionError("Transport closed (code 1006)", "DAEMON_CONNECTION_LOST"),
     );
     await delivery;
@@ -304,9 +305,9 @@ describe("composerDelivery contract", () => {
       rejectedSend: { messageId: sentId, restoredIntoDraft: true },
     });
 
-    const next = t.delivery.deliver(t.request({ draft: t.drafts.a }));
-    expect(t.drafts.a.rejectedSend).toBeNull();
-    t.sends[1].reject(new Error("agent_request_outcome_unknown"));
+    const next = t.delivery.deliver(t.request({ draft: must(t.drafts.a) }));
+    expect(must(t.drafts.a).rejectedSend).toBeNull();
+    must(t.sends[1]).reject(new Error("agent_request_outcome_unknown"));
     await next;
     expect(t.delivery.sendState("a")).toBe("idle");
     expect(t.drafts.a).toMatchObject({

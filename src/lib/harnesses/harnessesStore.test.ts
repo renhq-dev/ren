@@ -4,6 +4,7 @@ import { canUpdateHarness } from "./harnessesAdmin";
 import { createHarnessesStore, getHarnessesStore, SIGNED_IN_LINGER_MS } from "./harnessesStore";
 import type { RenDaemonClient } from "../daemon/daemon";
 import type { UsageReportEntry } from "../daemon/client";
+import { must } from "../../test/assert";
 
 type Operation = { status: "running" | "succeeded" | "failed"; id: string; message?: string };
 interface Observer {
@@ -163,8 +164,8 @@ describe("createHarnessesStore", () => {
     );
     store.open();
     await settle();
-    onSnapshot[0]();
-    onSnapshot[0]();
+    must(onSnapshot[0])();
+    must(onSnapshot[0])();
     await settle();
     expect(providers.snapshot).toHaveBeenCalledOnce();
     answer();
@@ -185,7 +186,7 @@ describe("createHarnessesStore", () => {
       expect.anything(),
     );
     unavailable.admin.checkProviderUpdates.mockClear();
-    unavailable.onSnapshot[0]();
+    must(unavailable.onSnapshot[0])();
     await settle();
     expect(unavailable.admin.checkProviderUpdates.mock.calls).toEqual([
       ["codex", { refresh: false }],
@@ -313,7 +314,7 @@ describe("createHarnessesStore", () => {
     await store.diagnostic("codex");
     expect(providers.diagnostic).toHaveBeenCalledTimes(2);
 
-    onSnapshot[0]();
+    must(onSnapshot[0])();
     await settle();
     await store.diagnostic("codex");
     expect(providers.diagnostic).toHaveBeenCalledTimes(2);
@@ -324,7 +325,7 @@ describe("createHarnessesStore", () => {
         e.provider === "codex" ? { ...e, status: "error", error: "auth" } : e,
       ),
     });
-    onSnapshot[0]();
+    must(onSnapshot[0])();
     await settle();
     await store.diagnostic("codex");
     expect(providers.diagnostic).toHaveBeenCalledTimes(3);
@@ -500,13 +501,13 @@ describe("createHarnessesStore", () => {
       getUsageReports: () => usageReports,
       evaluateAuth,
     });
-    refreshResolvers[1]();
+    must(refreshResolvers[1])();
     await newer;
     expect(store.accountStates().get("claude-work")).toEqual({
       kind: "signed_in",
       highlight: true,
     });
-    refreshResolvers[0]();
+    must(refreshResolvers[0])();
     await stale;
     expect(store.accountStates().get("claude-work")).toEqual({
       kind: "signed_in",
@@ -550,13 +551,13 @@ describe("createHarnessesStore", () => {
     await settle();
     expect(pendingSnapshots).toHaveLength(1);
 
-    onSnapshot[0]();
+    must(onSnapshot[0])();
     await settle();
     expect(pendingSnapshots).toHaveLength(2);
 
-    pendingSnapshots[0]();
+    must(pendingSnapshots[0])();
     await settle();
-    pendingSnapshots[1]();
+    must(pendingSnapshots[1])();
     await refreshing;
 
     const codexChecks = admin.checkProviderUpdates.mock.calls

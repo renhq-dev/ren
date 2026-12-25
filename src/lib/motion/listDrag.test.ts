@@ -9,6 +9,7 @@ import {
   computeAutoScrollVelocity,
   MOUSE_DRAG_THRESHOLD_PX,
 } from "./pointerDrag";
+import { must } from "../../test/assert";
 
 class NodeStub extends EventTarget {
   parentElement: NodeStub | null = null;
@@ -131,7 +132,7 @@ describe("listDrag pure geometry", () => {
     });
     expect(computeVerticalSlotTarget(420, 110, container, items, 2)).toBeNull();
     expect(computeVerticalSlotTarget(100, 40, container, items, 2)).toBeNull();
-    expect(computeVerticalSlotTarget(100, 110, container, [items[0]], 0)).toBeNull();
+    expect(computeVerticalSlotTarget(100, 110, container, [must(items[0])], 0)).toBeNull();
   });
 });
 

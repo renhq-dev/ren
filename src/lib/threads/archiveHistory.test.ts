@@ -30,6 +30,7 @@ import {
   type HistoryRestoreClient,
 } from "./archiveHistory";
 import { pickActiveOption } from "../sidebar/switcherHistory";
+import { must } from "../../test/assert";
 
 const ARCHIVED_AT = "2026-12-14T10:00:00.000Z";
 const CHILD = { labels: { "ren.parent-agent-id": "parent" } };
@@ -214,9 +215,9 @@ describe("createHistoryList & cache", () => {
     const { calls, list, ids } = setup();
     list.search("a");
     list.search("ab");
-    calls[1].resolve({ items: [item("new")], next: null });
+    must(calls[1]).resolve({ items: [item("new")], next: null });
     await flush();
-    calls[0].resolve({ items: [item("old")], next: "c" });
+    must(calls[0]).resolve({ items: [item("old")], next: "c" });
     await flush();
     expect([ids("ab"), list.canLoadMore(), list.loading()]).toEqual([["new"], false, null]);
 
@@ -229,19 +230,19 @@ describe("createHistoryList & cache", () => {
       )?.key;
     expect(live("n")).toBeUndefined();
     list.search("");
-    calls[2].resolve({ items: [item("a"), item("b")], next: "c1" });
+    must(calls[2]).resolve({ items: [item("a"), item("b")], next: "c1" });
     await flush();
     expect(live("")).toBe("a");
 
     list.loadMore();
     list.loadMore();
     expect(calls).toHaveLength(4);
-    calls[3].reject(new Error("Agent store is busy"));
+    must(calls[3]).reject(new Error("Agent store is busy"));
     await flush();
     expect([list.error(), ids()]).toEqual(["Thread store is busy", ["a", "b"]]);
     list.retry();
-    expect([list.error(), calls[4].cursor]).toEqual([null, "c1"]);
-    calls[4].resolve({ items: [item("b"), item("c")], next: null });
+    expect([list.error(), must(calls[4]).cursor]).toEqual([null, "c1"]);
+    must(calls[4]).resolve({ items: [item("b"), item("c")], next: null });
     await flush();
     expect(ids()).toEqual(["a", "b", "c"]);
     list.loadMore();
@@ -506,10 +507,10 @@ describe("createHeldRows", () => {
       )?.key;
 
     lists.forEach((l) => l.search(""));
-    calls[0].resolve(page("login"));
+    must(calls[0]).resolve(page("login"));
     await flush();
     expect(ids()).toEqual({ threads: [], worktrees: [] });
-    calls[1].resolve(page("login-tree"));
+    must(calls[1]).resolve(page("login-tree"));
     await flush();
     expect([ids(), active()]).toEqual([{ threads: ["login"], worktrees: ["login-tree"] }, "login"]);
 
@@ -518,10 +519,10 @@ describe("createHeldRows", () => {
       lists.forEach((l) => l.invalidate());
     });
     lists.forEach((l) => l.search("zz"));
-    calls[3].resolve(page());
+    must(calls[3]).resolve(page());
     await flush();
     expect([held().worktrees.map((r) => r.id), active()]).toEqual([["login-tree"], undefined]);
-    calls[2].reject(new Error("boom"));
+    must(calls[2]).reject(new Error("boom"));
     await flush();
     expect(ids()).toEqual({ threads: [], worktrees: [] });
   });

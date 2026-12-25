@@ -23,7 +23,7 @@ const TOP_OVERLAY_SELECTOR =
 
 export function measureTopOverlaysBottom(
   scrollEl: HTMLElement,
-  options?: { barEl?: HTMLElement; exclude?: HTMLElement },
+  options?: { barEl?: HTMLElement | undefined; exclude?: HTMLElement | undefined },
 ): number {
   const scrollRect = scrollEl.getBoundingClientRect();
   let covered = scrollRect.top;

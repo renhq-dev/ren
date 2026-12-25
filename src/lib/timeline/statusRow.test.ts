@@ -12,6 +12,7 @@ import {
   type StatusAnimTarget,
 } from "./statusRow";
 import { sameStepsGroupHeader, type StepsGroupHeader } from "./turns";
+import { must } from "../../test/assert";
 
 afterEach(() => vi.useRealTimers());
 
@@ -110,8 +111,8 @@ describe("statusRow", () => {
 
     transition.play({ trackEl, currentEl, exitingEl, fromWidth: 68, toWidth: 184 });
     expect([currentEl.style.width, trackEl.calls.length]).toEqual(["184px", 1]);
-    const firstOut = exitingEl.calls[0].anim;
-    const firstWidth = trackEl.calls[0].anim;
+    const firstOut = must(exitingEl.calls[0]).anim;
+    const firstWidth = must(trackEl.calls[0]).anim;
     firstWidth.currentTime = 80;
 
     transition.play({ trackEl, currentEl, exitingEl, fromWidth: 110, toWidth: 90 });
@@ -122,7 +123,7 @@ describe("statusRow", () => {
     ]);
     firstOut.finish();
     expect(onClear).not.toHaveBeenCalled();
-    exitingEl.calls[1].anim.finish();
+    must(exitingEl.calls[1]).anim.finish();
     expect(onClear).toHaveBeenCalledTimes(1);
 
     transition.cancel();
@@ -146,12 +147,12 @@ describe("statusRow", () => {
       mirror.currentEl.calls.length,
       mirror.exitingEl.calls.length,
     ]).toEqual([1, 1, 1]);
-    expect(mirror.currentEl.calls[0].frames).toEqual(currentEl.calls[0].frames);
+    expect(must(mirror.currentEl.calls[0]).frames).toEqual(must(currentEl.calls[0]).frames);
     expect([currentEl.style.width, mirror.currentEl.style.width]).toEqual(["184px", "184px"]);
 
     transition.cancel();
     expect([
-      mirror.exitingEl.calls[0].anim.cancelled,
+      must(mirror.exitingEl.calls[0]).anim.cancelled,
       currentEl.style.width,
       mirror.currentEl.style.width,
     ]).toEqual([true, "", ""]);
@@ -307,9 +308,9 @@ describe("statusRow", () => {
       2,
     ]);
     expect(exitingTarget.style.maxWidth).toBe("64px");
-    const firstOut = exitingTarget.calls[0].anim;
-    current.calls[0].anim.currentTime = 16;
-    track.calls[0].anim.currentTime = 16;
+    const firstOut = must(exitingTarget.calls[0]).anim;
+    must(current.calls[0]).anim.currentTime = 16;
+    must(track.calls[0]).anim.currentTime = 16;
 
     ctx.setHeader({ label: "Edited StepsGroup.tsx, ran tests", runningCount: 0 });
     expect([ctx.swap.displayed()?.label, ctx.swap.exiting()?.runningCount]).toEqual([
@@ -332,7 +333,7 @@ describe("statusRow", () => {
     ctx.setHeader({ label: "Edited 2 files, ran tests", runningCount: 0 });
     expect(ctx.swap.exiting()?.label).toBe("Edited 2 files");
     expect(exitingTarget.style.maxWidth).toBe("260px");
-    const startOpacity = Number(exitingTarget.calls.at(-1)!.frames[0].opacity);
+    const startOpacity = Number(must(exitingTarget.calls.at(-1)!.frames[0]).opacity);
     expect(startOpacity).toBeGreaterThan(0.35);
     expect(startOpacity).toBeLessThan(1);
 
@@ -348,7 +349,7 @@ describe("statusRow", () => {
     ctx.setHeader({ label: "Edited 2 files, ran tests", runningCount: 0 });
     expect(ctx.swap.exiting()).toBeNull();
     expect(current.calls.length).toBe(beforeReversal + 2);
-    const restoredStartOpacity = Number(current.calls.at(-1)!.frames[0].opacity);
+    const restoredStartOpacity = Number(must(current.calls.at(-1)!.frames[0]).opacity);
     expect(restoredStartOpacity).toBeGreaterThan(0.7);
     expect(restoredStartOpacity).toBeLessThan(0.8);
 

@@ -10,6 +10,7 @@ import {
   trimRemoteImageCache,
 } from "./remoteMedia";
 import type { RenDaemonClient } from "../daemon/daemon";
+import { must } from "../../test/assert";
 
 function fakeReader(bytesByName: Record<string, number>): RenDaemonClient["readFile"] {
   return vi.fn(async (dir, file) => {
@@ -151,11 +152,11 @@ describe("remote image byte cache", () => {
 
     expect(remoteImageCacheStats()).toEqual({ entries: 5, bytes: chunk * 5 });
 
-    releases[0]();
+    must(releases[0])();
     expect(remoteImageCacheStats()).toEqual({ entries: 4, bytes: chunk * 4 });
     expect(revoked).toEqual(["blob:over-1"]);
 
-    releases[1]();
+    must(releases[1])();
     expect(remoteImageCacheStats()).toEqual({ entries: 3, bytes: chunk * 3 });
     expect(revoked).toEqual(["blob:over-1", "blob:over-2"]);
 

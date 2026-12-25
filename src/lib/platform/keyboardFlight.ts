@@ -10,9 +10,9 @@ export interface FlightPart {
 
 interface KeyboardFlightOptions {
   write: (inset: number) => void;
-  afterCommit?: () => void;
-  instant?: () => boolean;
-  onFlyingChange?: (flying: boolean) => void;
+  afterCommit?: (() => void) | undefined;
+  instant?: (() => boolean) | undefined;
+  onFlyingChange?: ((flying: boolean) => void) | undefined;
 }
 
 interface KeyboardFlight {
@@ -58,8 +58,9 @@ export function readFlightEasing(value: string | null | undefined): string {
 
 export function readTranslateY(value: string | null | undefined): number {
   const parts = (value ?? "").trim().split(/\s+/);
-  if (parts.length < 2) return 0;
-  const y = Number.parseFloat(parts[1]);
+  const rawY = parts[1];
+  if (rawY === undefined) return 0;
+  const y = Number.parseFloat(rawY);
   return Number.isFinite(y) ? y : 0;
 }
 
@@ -152,7 +153,7 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
     easing: string,
   ) => {
     list.forEach((part, i) => {
-      const from = before[i];
+      const from = before[i] ?? null;
       const after = part.y();
       if (from === null || after === null) return;
       glidePart(part, from - after, 0, duration, easing, syncFlying);
@@ -241,11 +242,11 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
       const landed = list.map((part) => part.y());
       probe(committed);
       list.forEach((part, i) => {
-        const from = layout[i];
-        const to = landed[i];
+        const from = layout[i] ?? null;
+        const to = landed[i] ?? null;
         glidePart(
           part,
-          offsets[i],
+          offsets[i] ?? 0,
           from === null || to === null ? 0 : to - from,
           ms,
           easing,

@@ -132,6 +132,7 @@ export function createComposerDelivery(ops: DeliveryOps) {
     };
 
     if (mode === "send") {
+      const files = parseUserFiles(attachedFiles);
       ops.optimistic.startSend({
         id: messageId,
         threadId: targetId,
@@ -142,8 +143,8 @@ export function createComposerDelivery(ops: DeliveryOps) {
           clientMessageId: messageId,
           timestamp: new Date().toISOString(),
           text,
-          images: combinedPreviewImages.length > 0 ? combinedPreviewImages : undefined,
-          files: parseUserFiles(attachedFiles),
+          ...(combinedPreviewImages.length > 0 ? { images: combinedPreviewImages } : {}),
+          ...(files ? { files } : {}),
         },
         startWorking: !req.running,
       });

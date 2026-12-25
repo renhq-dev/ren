@@ -7,7 +7,7 @@ import styles from "./AcpIcon.module.css";
 interface AcpIconProps {
   harnessId: string;
   label: string;
-  svg?: string | null;
+  svg?: string | null | undefined;
   size: number;
   monochrome?: boolean;
   class?: string;

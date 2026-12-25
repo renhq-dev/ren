@@ -225,18 +225,18 @@ interface PreviewIntentOptions<T> {
   open: (target: T, instant: boolean, pointerY: number | null) => boolean;
   close: (instant: boolean) => void;
   stillFocused: (target: T) => boolean;
-  stillHovered?: (target: T) => boolean;
-  isPointInBubble?: (target: T, point: PointerPoint) => boolean;
+  stillHovered?: ((target: T) => boolean) | undefined;
+  isPointInBubble?: ((target: T, point: PointerPoint) => boolean) | undefined;
   setTimer: (run: () => void, ms: number) => number;
   clearTimer: (id: number) => void;
   now: () => number;
-  hoverDelayMs?: number;
-  leaveDelayMs?: number;
-  warmMs?: number;
-  focusDelayMs?: number;
-  focusInstant?: boolean;
-  allowWarm?: (target: T) => boolean;
-  channel?: HoverChannel;
+  hoverDelayMs?: number | undefined;
+  leaveDelayMs?: number | undefined;
+  warmMs?: number | undefined;
+  focusDelayMs?: number | undefined;
+  focusInstant?: boolean | undefined;
+  allowWarm?: ((target: T) => boolean) | undefined;
+  channel?: HoverChannel | undefined;
 }
 
 export interface PreviewIntent<T> {

@@ -12,6 +12,7 @@ import {
   type SkillEntry,
   type SkillSource,
 } from "./skills";
+import { must } from "../../test/assert";
 
 const action = (name: string, extra: Partial<SkillEntry> = {}): SkillEntry => ({
   name,
@@ -276,18 +277,18 @@ describe("createSkills & createSkillCache", () => {
     type("/");
     type("/p");
     expect(requests).toHaveLength(1);
-    await requests[0].settle([action("rewind"), action("plan")]);
+    await must(requests[0]).settle([action("rewind"), action("plan")]);
     expect([skills.open(), names()]).toEqual([true, ["plan"]]);
 
     vi.advanceTimersByTime(60_000);
     type("");
     type("/");
     expect([requests.length, names()]).toEqual([2, ["rewind", "plan"]]);
-    await requests[1].fail();
+    await must(requests[1]).fail();
     expect(skills.open()).toBe(false);
     type("");
     type("/");
-    await requests[2].settle([action("goal")]);
+    await must(requests[2]).settle([action("goal")]);
     expect(names()).toEqual(["goal"]);
   });
 
@@ -302,7 +303,7 @@ describe("createSkills & createSkillCache", () => {
 
     openThread("a2");
     expect(skills.trigger()).toBeNull();
-    await requests[0].settle([action("rewind")]);
+    await must(requests[0]).settle([action("rewind")]);
     expect(skills.open()).toBe(false);
 
     setSource(codexDraft);
@@ -311,8 +312,8 @@ describe("createSkills & createSkillCache", () => {
     expect(requests).toHaveLength(2);
     setSource({ ...codexDraft, cwd: "/other" });
     expect(requests).toHaveLength(3);
-    await requests[1].settle([action("stale")]);
-    await requests[2].settle([action("goal")]);
+    await must(requests[1]).settle([action("stale")]);
+    await must(requests[2]).settle([action("goal")]);
     expect(names()).toEqual(["goal"]);
   });
 
@@ -320,7 +321,7 @@ describe("createSkills & createSkillCache", () => {
     const { skills, requests, type, names } = setup();
     type("/re");
     expect(skills.dismissPending()).toBe(true);
-    await requests[0].settle([action("review"), skill("my-yeet"), skill("my-review")]);
+    await must(requests[0]).settle([action("review"), skill("my-yeet"), skill("my-review")]);
     expect(skills.open()).toBe(false);
     type("");
     type("ship /");
@@ -353,7 +354,7 @@ describe("createSkills & createSkillCache", () => {
     vi.useFakeTimers();
     const { skills, requests, setConnState, type, names } = setup();
     type("/");
-    await requests[0].settle([action("plan"), action("review")]);
+    await must(requests[0]).settle([action("plan"), action("review")]);
     expect(names()).toEqual(["plan", "review"]);
 
     vi.advanceTimersByTime(60_000);
@@ -362,12 +363,12 @@ describe("createSkills & createSkillCache", () => {
     expect(requests).toHaveLength(2);
 
     setConnState("reconnecting");
-    await requests[1].fail();
+    await must(requests[1]).fail();
     expect([skills.open(), names()]).toEqual([true, ["plan", "review"]]);
 
     setConnState("connected");
     expect(requests).toHaveLength(3);
-    await requests[2].settle([action("plan"), action("goal")]);
+    await must(requests[2]).settle([action("plan"), action("goal")]);
     expect(names()).toEqual(["plan", "goal"]);
   });
 
@@ -408,7 +409,7 @@ describe("createSkills & createSkillCache", () => {
     });
 
     skills.sync("/", 1);
-    await requests[0].settle([action("plan")]);
+    await must(requests[0]).settle([action("plan")]);
     expect(skills.items().map((c) => c.name)).toEqual(["plan"]);
 
     vi.advanceTimersByTime(60_000);
@@ -418,13 +419,13 @@ describe("createSkills & createSkillCache", () => {
 
     peerClient.admin.isConnected = false;
     for (const listener of statusListeners) listener({ status: "disconnected" });
-    await requests[1].fail();
+    await must(requests[1]).fail();
     expect([skills.open(), skills.items().map((c) => c.name)]).toEqual([true, ["plan"]]);
 
     peerClient.admin.isConnected = true;
     for (const listener of statusListeners) listener({ status: "connected" });
     expect(requests).toHaveLength(3);
-    await requests[2].settle([action("plan"), action("review")]);
+    await must(requests[2]).settle([action("plan"), action("review")]);
     expect(skills.items().map((c) => c.name)).toEqual(["plan", "review"]);
   });
 });

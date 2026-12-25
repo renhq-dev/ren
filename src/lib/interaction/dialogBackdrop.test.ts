@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDialogBackdropCoordinator, type DialogBackdropState } from "./dialogBackdrop";
 import { FakeAnimatable } from "../../test/waapi";
+import { must } from "../../test/assert";
 
 class FakeBackdropElement extends EventTarget {
   readonly dataset: Record<string, string | undefined> = {};
@@ -212,7 +213,7 @@ describe("createDialogBackdropCoordinator", () => {
     const frames = reverseAnim.keyframes.map((frame) => Number(frame.opacity));
     expect(frames[0]).toBeGreaterThan(0.1);
     expect(frames[0]).toBeLessThan(0.5);
-    expect(frames[1]).toBeLessThan(frames[0]);
+    expect(frames[1]).toBeLessThan(must(frames[0]));
     expect(frames.at(-1)).toBe(1);
     reverseAnim.finish();
 

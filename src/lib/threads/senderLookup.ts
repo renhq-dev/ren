@@ -17,7 +17,10 @@ const threadIndexes = new WeakMap<readonly LiveThread[], Map<string, LiveThread>
 
 function findLiveThread(threads: readonly LiveThread[], senderId: string): LiveThread | undefined {
   if (threads.length === 0) return undefined;
-  if (threads.length === 1) return threads[0].id === senderId ? threads[0] : undefined;
+  if (threads.length === 1) {
+    const only = threads[0];
+    return only?.id === senderId ? only : undefined;
+  }
   let byId = threadIndexes.get(threads);
   if (!byId) {
     byId = new Map();
@@ -31,10 +34,13 @@ function findLiveThread(threads: readonly LiveThread[], senderId: string): LiveT
 }
 
 function toSenderModel(thread: Pick<RenAgent, "title" | "model" | "provider">): SenderModel {
+  const title = thread.title?.trim() || undefined;
+  const model = thread.model ?? undefined;
+  const provider = thread.provider || undefined;
   return {
-    title: thread.title?.trim() || undefined,
-    model: thread.model ?? undefined,
-    provider: thread.provider || undefined,
+    ...(title !== undefined ? { title } : {}),
+    ...(model !== undefined ? { model } : {}),
+    ...(provider !== undefined ? { provider } : {}),
   };
 }
 

@@ -13,6 +13,7 @@ import {
   type StreamingMarkdownState,
 } from "./markdown";
 import { completeStreamingMarkdown } from "./streamingMarkdown";
+import { must } from "../../test/assert";
 
 describe("markdown rendering & security", () => {
   it("rewrites local/file:// image paths to /local-image and passes URLs/app paths through", () => {
@@ -72,7 +73,7 @@ describe("markdown rendering & security", () => {
     const table = "| Name | Role | Size |\n| :--- | :---: | ---: |\n| **a** | core | `src/a.ts` |";
     const blocks = renderMarkdownBlocks(`Intro\n\n${table}\n\nOutro`);
     expect(blocks).toHaveLength(3);
-    expect(blocks[1].trim()).toMatch(
+    expect(must(blocks[1]).trim()).toMatch(
       /^<div class="ren-table-wrap"><table>[\s\S]*<\/table><\/div>$/,
     );
     expect(blocks[1]).toContain('<th align="center">Role</th>');
@@ -100,7 +101,7 @@ describe("markdown rendering & security", () => {
     );
     expect([
       resolved.length,
-      resolved[0].includes('href="https://example.com/docs"'),
+      must(resolved[0]).includes('href="https://example.com/docs"'),
       resolved[1] === unresolved[1],
     ]).toEqual([2, true, true]);
 

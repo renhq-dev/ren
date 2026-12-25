@@ -73,7 +73,7 @@ export interface QueueBarProps {
   locked?: boolean;
   queue: QueueBarQueue;
   harnessCatalog?: readonly HarnessCatalogEntry[];
-  alternateAccounts?: readonly RegisteredAlternateAccount[];
+  alternateAccounts?: readonly RegisteredAlternateAccount[] | undefined;
 }
 
 function isDispatching(item: RenAgentQueueItem): boolean {
@@ -622,7 +622,7 @@ export function QueueBar(props: QueueBarProps) {
                   <X
                     size={15}
                     strokeWidth={1.85}
-                    class={confirming() ? undefined : rows.rowIcon}
+                    class={confirming() ? "" : rows.rowIcon}
                     aria-hidden="true"
                   />
                   <span class={rows.rowLabel}>{confirming() ? "Confirm remove" : "Remove"}</span>

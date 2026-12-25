@@ -19,6 +19,7 @@ import {
 } from "./dictationAudio";
 import type { DraftMentionBinding } from "../composer/mentions";
 import type { DictationEventHandlers } from "../daemon/daemon";
+import { must } from "../../test/assert";
 
 const downsampleToPcm16 = (samples: Float32Array, inputRate: number) =>
   createDownsampler(inputRate)(samples, true);
@@ -48,7 +49,10 @@ describe("audio DSP, encoding, waveform, and availability", () => {
       const expected = downsampleToPcm16(tone(1000, 16000), 16000);
       expect(whole.length).toBe(expected.length);
       expect(
-        settled(whole).reduce((m, v, i) => Math.max(m, Math.abs(v - settled(expected)[i])), 0),
+        settled(whole).reduce(
+          (m, v, i) => Math.max(m, Math.abs(v - must(settled(expected)[i]))),
+          0,
+        ),
       ).toBeLessThan(330);
     },
   );
@@ -193,7 +197,7 @@ describe("openMicrophone", () => {
 
     const flushed = await openFake();
     expect(flushed.track.addEventListener).toHaveBeenCalledTimes(1);
-    const [eventName, handler] = flushed.track.addEventListener.mock.calls[0];
+    const [eventName, handler] = must(flushed.track.addEventListener.mock.calls[0]);
     expect(eventName).toBe("ended");
 
     setTimeoutSpy.mockClear();
@@ -207,7 +211,7 @@ describe("openMicrophone", () => {
     expect(clearTimeoutSpy).toHaveBeenCalledWith(flushTimerHandle);
 
     const discarded = await openFake();
-    const [, discardHandler] = discarded.track.addEventListener.mock.calls[0];
+    const [, discardHandler] = must(discarded.track.addEventListener.mock.calls[0]);
     await discarded.microphone.stop();
     expect(discarded.track.removeEventListener).toHaveBeenCalledWith("ended", discardHandler);
   });

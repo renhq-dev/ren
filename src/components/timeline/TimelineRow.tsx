@@ -86,30 +86,30 @@ const PrTimelineRow = lazy(() => import("./PrWatchRows"));
 interface TimelineRowProps {
   item: TimelineItem;
   threadId?: string | null;
-  harnessId?: string | null;
-  hostId?: string | null;
+  harnessId?: string | null | undefined;
+  hostId?: string | null | undefined;
   connected?: boolean;
   holdPosition?: (apply: () => void) => void;
   arrival?: ArrivalMotion | null;
   client?: RenDaemonClient | null;
-  threads?: readonly RenAgent[];
+  threads?: readonly RenAgent[] | undefined;
   skills?: readonly SkillEntry[] | null;
   isTurnStart?: boolean;
   isTurnEnd?: boolean;
   footerHeld?: boolean;
   footerReserved?: boolean;
-  turnDurationMs?: number;
+  turnDurationMs?: number | undefined;
   streaming?: boolean;
   hydrating?: boolean;
   searchActive?: boolean;
   rewindModes?: readonly RewindMode[];
   rewindBlocked?: string | null;
-  onRewind?: (item: TimelineItem, preview: string) => void;
+  onRewind?: ((item: TimelineItem, preview: string) => void) | undefined;
   forkBlocked?: string | null;
-  onFork?: (boundary: ForkBoundary) => Promise<void>;
-  onOpenHarnesses?: (harnessId: string | null, opener: HTMLElement) => void;
-  onSignInHarness?: (harnessId: string, opener: HTMLElement) => void;
-  canSignInHarness?: (harnessId: string) => boolean;
+  onFork?: ((boundary: ForkBoundary) => Promise<void>) | undefined;
+  onOpenHarnesses?: ((harnessId: string | null, opener: HTMLElement) => void) | undefined;
+  onSignInHarness?: ((harnessId: string, opener: HTMLElement) => void) | undefined;
+  canSignInHarness?: ((harnessId: string) => boolean) | undefined;
 }
 
 type MessageMenuBuilder = (
@@ -424,7 +424,7 @@ function AssistantMessageRow(props: {
 
 function ErrorBox(props: {
   itemKey: string;
-  arrival?: ArrivalMotion | null;
+  arrival?: ArrivalMotion | null | undefined;
   text: string | undefined;
 }) {
   const card = createMemo(() => resolveErrorBoxCard(props.text));

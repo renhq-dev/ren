@@ -12,6 +12,7 @@ import {
   resolveOptionValue,
   toolbarOptions,
 } from "./options";
+import { must } from "../../test/assert";
 
 const fast = { type: "toggle" as const, key: "fast_mode", label: "Fast" };
 const preset = { type: "toggle" as const, key: "web", label: "Web", defaultValue: true };
@@ -191,13 +192,13 @@ describe("a choice with an empty value", () => {
         { value: "custom", label: "Custom" },
       ],
     });
-    expect(countActiveOptions([effort], {})).toBe(0);
+    expect(countActiveOptions([must(effort)], {})).toBe(0);
     const custom = mergeOptionValues(null, { agent: "custom" });
-    expect(countActiveOptions([effort], custom)).toBe(1);
+    expect(countActiveOptions([must(effort)], custom)).toBe(1);
     const back = mergeOptionValues(custom, { agent: "" });
     expect(back).toEqual({ agent: "" });
-    expect(resolveOptionValue(effort, back, { agent: "custom" })).toBe("");
-    expect(countActiveOptions([effort], back)).toBe(0);
+    expect(resolveOptionValue(must(effort), back, { agent: "custom" })).toBe("");
+    expect(countActiveOptions([must(effort)], back)).toBe(0);
   });
 });
 

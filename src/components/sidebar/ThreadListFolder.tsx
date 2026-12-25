@@ -30,11 +30,11 @@ export interface ThreadListFolderProps {
   isPeekableThread?: (id: string) => boolean;
   isThreadMenuOpen: (id: string) => boolean;
   dragSourcePhase: (key: string) => "dragging" | "settling" | undefined;
-  hostLabelFor?: (threadId: string) => string | null;
+  hostLabelFor?: ((threadId: string) => string | null) | undefined;
   onToggleCollapsed: (folderId: string) => void;
-  onNewThreadIn?: (folderId: string) => void;
+  onNewThreadIn?: ((folderId: string) => void) | undefined;
   onSelectThread: (threadId: string) => void;
-  onPeekThread?: (threadId: string, byKeyboard?: boolean) => void;
+  onPeekThread?: ((threadId: string, byKeyboard?: boolean) => void) | undefined;
   onOpenMenu: (
     target: ThreadListMenuTarget,
     element: HTMLElement,

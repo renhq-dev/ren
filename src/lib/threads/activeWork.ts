@@ -139,12 +139,14 @@ function taskParts(tasks: readonly RenAgentBackgroundWorkItem[]): string[] {
 }
 
 function onlyTaskLabel(tasks: readonly RenAgentBackgroundWorkItem[]): string {
+  const firstTask = tasks[0];
+  if (!firstTask) return "";
   if (tasks.every(isPrWatchItem)) {
     if (tasks.length > 1) return `Watching ${tasks.length} PRs…`;
-    const number = prWatchNumber(tasks[0]);
+    const number = prWatchNumber(firstTask);
     return number ? `Watching #${number}…` : "Watching a PR…";
   }
-  if (tasks.length === 1) return waitingLabel(`Waiting on ${formatBgWorkLabel(tasks[0])}`);
+  if (tasks.length === 1) return waitingLabel(`Waiting on ${formatBgWorkLabel(firstTask)}`);
   return `Waiting on ${joinWaitingParts(taskParts(tasks))}…`;
 }
 
@@ -251,7 +253,9 @@ export function resolveWaitingActivity(
       ? null
       : onlyThread
         ? { kind: "thread", threadId: onlyThread.threadId, name: onlyThread.name }
-        : { kind: "harness", subagentId: onlyHarness.id, name: collapseSpace(onlyHarness.title) };
+        : onlyHarness
+          ? { kind: "harness", subagentId: onlyHarness.id, name: collapseSpace(onlyHarness.title) }
+          : null;
   const target = resolveWaitingTarget(awaitedCount, targets, single);
 
   const startedAtMs = earliestMs([
@@ -354,7 +358,7 @@ export function selectWaitingThreads(
 export function waitingPopupRole(input: {
   hasThreads: boolean;
   tasks: readonly RenAgentBackgroundWorkItem[];
-  commands?: readonly RunningTurnCommand[];
+  commands?: readonly RunningTurnCommand[] | undefined;
   stopError: string | null;
 }): "menu" | "dialog" {
   return !input.stopError &&

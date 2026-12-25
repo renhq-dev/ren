@@ -26,9 +26,9 @@ export interface TabIndicatorPose {
 interface TabIndicatorOptions {
   variant: () => "underline" | "rail";
   write: (pose: TabIndicatorPose, ready: boolean) => void;
-  target?: () => SpringAnimatable | undefined;
-  reducedMotion?: () => boolean;
-  onRest?: () => void;
+  target?: (() => SpringAnimatable | undefined) | undefined;
+  reducedMotion?: (() => boolean) | undefined;
+  onRest?: (() => void) | undefined;
 }
 
 interface TabIndicatorController {
@@ -138,7 +138,7 @@ export function createTabIndicator(options: TabIndicatorOptions): TabIndicatorCo
 
   const halt = (): SpringState => motion.stop() ?? resting();
 
-  const keyframe = ([x, width]: readonly number[]): Keyframe => {
+  const keyframe = ([x = 0, width = 0]: readonly number[]): Keyframe => {
     const pose = indicatorPose(options.variant(), {
       x: roundPx(x),
       width: Math.max(0, roundPx(width)),
@@ -198,7 +198,7 @@ export function createTabIndicator(options: TabIndicatorOptions): TabIndicatorCo
     isRunning: () => Boolean(motion.current()),
     current: () => {
       if (!placed) return null;
-      const [x, width] = live().value;
+      const [x = 0, width = 0] = live().value;
       return { x: roundPx(x), width: Math.max(0, roundPx(width)) };
     },
   };

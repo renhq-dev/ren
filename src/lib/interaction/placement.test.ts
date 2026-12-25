@@ -122,12 +122,12 @@ describe("above-anchored placers", () => {
       clipTop: 54 - 300 + 53,
     };
     expect(placeModelPicker(short).height).toBe(231);
+    const { clipTop: _clipTop, ...shortWithoutClip } = short;
     expect(
       placeModelPicker({
-        ...short,
+        ...shortWithoutClip,
         panel: { left: 0, width: 336, height: 330 },
         viewport: { ...short.viewport, top: 54 - 720, height: 800 },
-        clipTop: undefined,
       }).height,
     ).toBe(360);
     expect(
@@ -205,16 +205,23 @@ describe("location and clipped flipping placers", () => {
 
 describe("main-constrained target picker", () => {
   const main = { left: 260, top: 0, width: 700, height: 900 };
-  const target = (overrides: Partial<PlacementMetrics> = {}) =>
-    placeTargetPicker({
+  const target = (
+    overrides: Partial<Omit<PlacementMetrics, "main">> & {
+      main?: PlacementMetrics["main"] | undefined;
+    } = {},
+  ) => {
+    const { main: overrideMain, ...rest } = overrides;
+    const resolvedMain = "main" in overrides ? overrideMain : main;
+    return placeTargetPicker({
       anchor: { left: 320, top: 440, width: 136, height: 32 },
       panel: { left: 0, width: 516, height: 344 },
       bounds: { width: 1280, height: 900 },
       viewport: { left: 0, top: 0, width: 1280, height: 900 },
       safeTop: 0,
-      main,
-      ...overrides,
+      ...(resolvedMain !== undefined ? { main: resolvedMain } : {}),
+      ...rest,
     });
+  };
 
   it("aligns flush-left and opens above the trigger on standard desktop and iPad layouts", () => {
     expect(target()).toEqual({

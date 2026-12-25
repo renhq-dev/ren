@@ -156,7 +156,7 @@ export function buildTerminalLocations(input: {
   scope: TerminalScope | null;
   locationSources: Omit<LocationSources, "scopeCwd">;
   homeDir: string | null;
-  hostId?: string | null;
+  hostId?: string | null | undefined;
 }): TerminalLocationSections {
   const hostField = input.hostId ? { hostId: input.hostId } : {};
   const { projects } = input.locationSources;

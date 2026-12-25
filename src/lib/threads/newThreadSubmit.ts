@@ -90,7 +90,7 @@ export interface NewThreadSubmitDeps {
   setError: (error: string | null) => void;
   resetDraft: () => void;
   setDraftOpen: (open: boolean) => void;
-  onLaunch?: () => void;
+  onLaunch?: (() => void) | undefined;
 }
 
 export async function submitNewThreadDraft(deps: NewThreadSubmitDeps): Promise<void> {
@@ -162,6 +162,8 @@ export async function submitNewThreadDraft(deps: NewThreadSubmitDeps): Promise<v
     ),
     details: resolveDraftDetails(chosen, currentCatalog, chosenOptions),
   };
+  const optimisticImages = imagePreviewRefs(attached);
+  const optimisticFiles = parseUserFiles(attachments);
   const optimisticMessage = {
     id: clientMessageId,
     item: {
@@ -171,8 +173,8 @@ export async function submitNewThreadDraft(deps: NewThreadSubmitDeps): Promise<v
       clientMessageId,
       timestamp: createdAt,
       text,
-      images: imagePreviewRefs(attached),
-      files: parseUserFiles(attachments),
+      ...(optimisticImages ? { images: optimisticImages } : {}),
+      ...(optimisticFiles ? { files: optimisticFiles } : {}),
     },
     startWorking: true,
   };
@@ -181,7 +183,12 @@ export async function submitNewThreadDraft(deps: NewThreadSubmitDeps): Promise<v
   let target = chosen;
 
   const onLocationCreated = (locationId: string) => {
-    target = { kind: "workspace", workspaceId: locationId, projectId, label: chosen.label };
+    target = {
+      kind: "workspace",
+      workspaceId: locationId,
+      projectId,
+      ...(chosen.label !== undefined ? { label: chosen.label } : {}),
+    };
     deps.patchStoredDraftFor(threadId, { destination: target, createdWorkspaceId: locationId });
     pendingThreads.patchPending(threadId, { phase: "starting", input: { ...input, locationId } });
   };
@@ -223,6 +230,7 @@ export async function submitNewThreadDraft(deps: NewThreadSubmitDeps): Promise<v
     else sidebar.expandSection("inbox");
 
     try {
+      const createAttachments = outgoingAttachments(attached, attachments);
       await daemon.createThread({
         ...resolveCreateLocation(target, chosenOptions),
         ...(targetHostId ? { hostId: targetHostId } : {}),
@@ -232,9 +240,9 @@ export async function submitNewThreadDraft(deps: NewThreadSubmitDeps): Promise<v
         permissionId: pref.modeId,
         systemPrompt: submitted.systemPrompt,
         options: submitted.providerOptions,
-        prompt: text || undefined,
+        ...(text ? { prompt: text } : {}),
         clientMessageId,
-        attachments: outgoingAttachments(attached, attachments),
+        attachments: createAttachments,
         onLocationCreated,
       });
     } catch (err) {

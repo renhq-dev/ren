@@ -4,7 +4,7 @@ export interface BaseButtonProps extends Omit<
   JSX.ButtonHTMLAttributes<HTMLButtonElement>,
   "title"
 > {
-  "data-tooltip"?: string;
+  "data-tooltip"?: string | undefined;
 }
 
 function blockDisabledClick(e: MouseEvent) {

@@ -277,12 +277,12 @@ export function sidebarUpdateSpec(
   notice: AppUpdateNotice,
   shell: NativeShell | null,
   options: {
-    latestVersion?: string | null;
-    hostVersion?: string | null;
-    hostLabel?: string | null;
-    nativeStatus?: NativeUpdateStatus | null;
-    nativeVersion?: string | null;
-    nativeAvailableVersion?: string | null;
+    latestVersion?: string | null | undefined;
+    hostVersion?: string | null | undefined;
+    hostLabel?: string | null | undefined;
+    nativeStatus?: NativeUpdateStatus | null | undefined;
+    nativeVersion?: string | null | undefined;
+    nativeAvailableVersion?: string | null | undefined;
   } = {},
 ): SidebarUpdateSpec {
   const ios = isIosShell(shell);
@@ -486,13 +486,15 @@ interface AppUpdatesOptions {
   current: BundleManifest;
   shell: NativeShell | null;
   autoCheck: boolean;
-  fetchManifest?: () => Promise<BundleManifest>;
-  fetchRelease?: (force: boolean) => Promise<ReleaseCheck>;
-  getNativeUpdateStatus?: () => Promise<NativeUpdateStatus | null>;
-  checkNativeUpdate?: (options?: { automatic?: boolean }) => Promise<NativeUpdateStatus | null>;
-  relaunchNativeApp?: () => Promise<void>;
-  now?: () => number;
-  reload?: () => void;
+  fetchManifest?: (() => Promise<BundleManifest>) | undefined;
+  fetchRelease?: ((force: boolean) => Promise<ReleaseCheck>) | undefined;
+  getNativeUpdateStatus?: (() => Promise<NativeUpdateStatus | null>) | undefined;
+  checkNativeUpdate?:
+    | ((options?: { automatic?: boolean }) => Promise<NativeUpdateStatus | null>)
+    | undefined;
+  relaunchNativeApp?: (() => Promise<void>) | undefined;
+  now?: (() => number) | undefined;
+  reload?: (() => void) | undefined;
 }
 
 export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesStore {

@@ -44,7 +44,7 @@ function projectLocation(project: RenProject): OnboardedLocation {
 }
 
 function rejection(
-  payload: { error: string | null; errorCode?: string | null },
+  payload: { error: string | null; errorCode?: string | null | undefined },
   path: string,
   fallback: string,
 ): Error {

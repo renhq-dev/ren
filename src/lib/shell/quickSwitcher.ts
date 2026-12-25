@@ -143,15 +143,15 @@ interface QuickSwitcherInput {
   sections: SidebarSections;
   threadFolders: SidebarState["agentFolders"];
   catalog: NewThreadCatalog;
-  remoteCatalogs?: readonly QuickSwitcherRemoteCatalog[];
-  hostLabelFor?: (key: string) => string | null;
-  harnessSubagentsFor?: (threadId: string) => readonly HarnessSubagentInfo[];
+  remoteCatalogs?: readonly QuickSwitcherRemoteCatalog[] | undefined;
+  hostLabelFor?: ((key: string) => string | null) | undefined;
+  harnessSubagentsFor?: ((threadId: string) => readonly HarnessSubagentInfo[]) | undefined;
   terminals: readonly QuickSwitcherTerminal[];
   hasRightSidebarContent: boolean;
   hasGit: boolean;
-  hasThread?: boolean;
-  canFocusComposer?: boolean;
-  mac?: boolean;
+  hasThread?: boolean | undefined;
+  canFocusComposer?: boolean | undefined;
+  mac?: boolean | undefined;
 }
 
 const MAX_RECENT_THREADS = 6;
@@ -438,7 +438,8 @@ export function buildQuickSwitcherItems(input: QuickSwitcherInput): QuickSwitche
   return [
     ...disambiguateThreads([
       ...pinned.flatMap((node) => {
-        const folderName = folderNames.get(input.threadFolders[node.thread.id]) ?? null;
+        const folderId = input.threadFolders[node.thread.id];
+        const folderName = folderId !== undefined ? (folderNames.get(folderId) ?? null) : null;
         return buildThreadItems([node], folderName, null, null, input.hostLabelFor);
       }),
       ...buildThreadItems(inbox, null, null, null, input.hostLabelFor),
@@ -477,7 +478,7 @@ function matchText(text: string, needle: string): number | null {
   if (index === 0) return MATCH_PREFIX;
   if (index < 0) return null;
   while (index > 0) {
-    if (!WORD_CHAR_RE.test(text[index - 1])) return MATCH_WORD;
+    if (!WORD_CHAR_RE.test(text[index - 1] ?? "")) return MATCH_WORD;
     index = text.indexOf(needle, index + 1);
   }
   return MATCH_SUBSTRING;
@@ -487,7 +488,7 @@ function isSubsequence(text: string, needle: string): boolean {
   let matched = 0;
   for (let i = 0; i < text.length && matched < needle.length; i++) {
     if (text[i] !== needle[matched]) continue;
-    if (matched === 0 && i > 0 && WORD_CHAR_RE.test(text[i - 1])) continue;
+    if (matched === 0 && i > 0 && WORD_CHAR_RE.test(text[i - 1] ?? "")) continue;
     matched++;
   }
   return matched === needle.length;
@@ -618,7 +619,7 @@ const COMPACT_SEP_RE = /[/\-_\s]/;
 function commonPrefixLength(a: string, b: string): number {
   const limit = Math.min(a.length, b.length);
   let i = 0;
-  while (i < limit && a[i].toLowerCase() === b[i].toLowerCase()) i++;
+  while (i < limit && (a[i]?.toLowerCase() ?? "") === (b[i]?.toLowerCase() ?? "")) i++;
   return i;
 }
 
@@ -645,13 +646,13 @@ function compactSharedPrefixes(
     let cut: number;
     if (maxShared >= value.length) {
       cut = value.length - 1;
-      while (cut > 0 && !COMPACT_SEP_RE.test(value[cut - 1])) cut--;
+      while (cut > 0 && !COMPACT_SEP_RE.test(value[cut - 1] ?? "")) cut--;
       if (cut === 0) cut = Math.max(0, value.length - 8);
-    } else if (COMPACT_SEP_RE.test(value[maxShared])) {
+    } else if (COMPACT_SEP_RE.test(value[maxShared] ?? "")) {
       cut = maxShared + 1;
     } else {
       cut = maxShared;
-      while (cut > 0 && !COMPACT_SEP_RE.test(value[cut - 1]) && maxShared - cut < 10) cut--;
+      while (cut > 0 && !COMPACT_SEP_RE.test(value[cut - 1] ?? "") && maxShared - cut < 10) cut--;
     }
     if (cut < 3 || cut >= value.length) {
       out.set(key, value);
@@ -784,9 +785,10 @@ function disambiguateVisibleForPhone(groups: QuickSwitcherGroup[]): QuickSwitche
   }
   const compactByKey = new Map<string, string>();
   for (const bucket of byTitle.values()) {
-    if (bucket.length < 2) continue;
+    const first = bucket[0];
+    if (!first || bucket.length < 2) continue;
     const resolved =
-      bucket[0].kind === "thread"
+      first.kind === "thread"
         ? resolveThreadCompactDetails(bucket as QuickSwitcherThreadItem[])
         : resolveGenericCompactDetails(bucket);
     for (const [key, value] of resolved) compactByKey.set(key, value);

@@ -43,7 +43,7 @@ import styles from "./TimelineRow.module.css";
 
 function Chapter(props: {
   itemKey: string;
-  arrival?: ArrivalMotion | null;
+  arrival?: ArrivalMotion | null | undefined;
   children: JSX.Element;
 }) {
   const arrival = createArrival(untrack(() => props.arrival));
@@ -66,11 +66,11 @@ function HarnessSwitchSide(props: {
   harness: string;
   model: string | null;
   catalog: readonly HarnessCatalogEntry[];
-  alternateAccounts?: readonly RegisteredAlternateAccount[];
-  disabledBases?: ReadonlySet<string>;
-  parentHarnessByAccountId?: ReadonlyMap<string, string>;
+  alternateAccounts?: readonly RegisteredAlternateAccount[] | undefined;
+  disabledBases?: ReadonlySet<string> | undefined;
+  parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
   accountTag: string | null;
-  trailing?: JSX.Element;
+  trailing?: JSX.Element | undefined;
 }) {
   const fromIconClass = () => (props.side === "from" ? ` ${styles.ruleFromIcon}` : "");
   return (
@@ -128,11 +128,11 @@ function HarnessSwitchSide(props: {
 
 export function HarnessSwitchRule(props: {
   itemKey: string;
-  arrival?: ArrivalMotion | null;
+  arrival?: ArrivalMotion | null | undefined;
   change: HarnessSwitch;
   catalog: readonly HarnessCatalogEntry[];
-  alternateAccounts?: readonly RegisteredAlternateAccount[];
-  holdPosition?: (apply: () => void) => void;
+  alternateAccounts?: readonly RegisteredAlternateAccount[] | undefined;
+  holdPosition?: ((apply: () => void) => void) | undefined;
 }) {
   const [open, setOpen] = createSignal(false);
   const fromIdentity = createMemo(() =>
@@ -327,8 +327,8 @@ export function HarnessSwitchRule(props: {
 
 export function CompactionRule(props: {
   itemKey: string;
-  arrival?: ArrivalMotion | null;
-  preTokens?: number;
+  arrival?: ArrivalMotion | null | undefined;
+  preTokens?: number | undefined;
 }) {
   return (
     <Chapter itemKey={props.itemKey} arrival={props.arrival}>
@@ -349,7 +349,7 @@ export function CompactionRule(props: {
 
 export function ApiKeyRule(props: {
   itemKey: string;
-  arrival?: ArrivalMotion | null;
+  arrival?: ArrivalMotion | null | undefined;
   text: string;
 }) {
   const on = () => props.text === API_KEY_ON_LABEL;
@@ -412,7 +412,7 @@ function ErrorCardContent(props: { card: TimelineErrorCardContent }) {
 
 export function TimelineErrorCard(props: {
   itemKey: string;
-  arrival?: ArrivalMotion | null;
+  arrival?: ArrivalMotion | null | undefined;
   card: TimelineErrorCardContent;
 }) {
   const arrival = createArrival(untrack(() => props.arrival));
@@ -432,12 +432,12 @@ export function TimelineErrorCard(props: {
 
 export function TimelineNotice(props: {
   itemKey: string;
-  arrival?: ArrivalMotion | null;
-  level?: NoticeLevel;
+  arrival?: ArrivalMotion | null | undefined;
+  level?: NoticeLevel | undefined;
   text: string;
-  detail?: string | null;
-  diagnostic?: string | null;
-  code?: string | null;
+  detail?: string | null | undefined;
+  diagnostic?: string | null | undefined;
+  code?: string | null | undefined;
 }) {
   const arrival = createArrival(untrack(() => props.arrival));
   const level = createMemo<NoticeLevel>(() => props.level ?? "info");
@@ -515,14 +515,14 @@ export function TimelineNotice(props: {
 
 export function TimelineSignInCard(props: {
   itemKey: string;
-  arrival?: ArrivalMotion | null;
-  kind?: "sign_in" | "api_key";
+  arrival?: ArrivalMotion | null | undefined;
+  kind?: "sign_in" | "api_key" | undefined;
   harnessLabel: string;
-  accountTag?: string | null;
+  accountTag?: string | null | undefined;
   diagnostic: string;
-  as?: "h2" | "h3";
-  onOpenHarnesses?: (opener: HTMLElement) => void;
-  onSignIn?: (opener: HTMLElement) => void;
+  as?: "h2" | "h3" | undefined;
+  onOpenHarnesses?: ((opener: HTMLElement) => void) | undefined;
+  onSignIn?: ((opener: HTMLElement) => void) | undefined;
 }) {
   const arrival = createArrival(untrack(() => props.arrival));
   const isApiKey = createMemo(() => props.kind === "api_key");

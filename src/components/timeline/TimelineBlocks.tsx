@@ -47,25 +47,25 @@ interface TimelineBlocksProps {
   turnStartMs: number | null;
   statusArrival?: () => ArrivalMotion | null;
   waitingActivity?: WaitingActivity | null;
-  waitingActions?: WaitingActions;
+  waitingActions?: WaitingActions | undefined;
   hydrating: boolean;
   isSearchActive: (key: string) => boolean;
   holdToggle: (apply: () => void, options: { isLast: boolean }) => void;
   arrivalFor?: (block: TimelineBlock) => ArrivalMotion | null;
   client: RenDaemonClient | null;
   clientThreadId: string | null;
-  threads?: readonly RenAgent[];
+  threads?: readonly RenAgent[] | undefined;
   threadNames?: ReadonlyMap<string, string>;
   skills: readonly SkillEntry[] | null;
   connState: DaemonConnState;
   connected?: boolean;
   rewindModes: readonly RewindMode[];
   rewindBlocked: string | null;
-  onRewind?: (item: TimelineItem, preview: string) => void;
-  onFork?: (boundary: ForkBoundary) => Promise<void>;
-  onOpenHarnesses?: (harnessId: string | null, opener: HTMLElement) => void;
-  onSignInHarness?: (harnessId: string, opener: HTMLElement) => void;
-  canSignInHarness?: (harnessId: string) => boolean;
+  onRewind?: ((item: TimelineItem, preview: string) => void) | undefined;
+  onFork?: ((boundary: ForkBoundary) => Promise<void>) | undefined;
+  onOpenHarnesses?: ((harnessId: string | null, opener: HTMLElement) => void) | undefined;
+  onSignInHarness?: ((harnessId: string, opener: HTMLElement) => void) | undefined;
+  canSignInHarness?: ((harnessId: string) => boolean) | undefined;
 }
 
 const buildPrWatchLookup =

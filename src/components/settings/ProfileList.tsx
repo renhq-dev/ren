@@ -48,7 +48,7 @@ interface ProfileListProps {
   loaded: boolean;
   error: string | null;
   harnessCatalog: readonly HarnessCatalogEntry[];
-  alternateAccounts?: readonly RegisteredAlternateAccount[];
+  alternateAccounts?: readonly RegisteredAlternateAccount[] | undefined;
   offline: boolean;
   canMutate: boolean;
   reordering: boolean;
@@ -60,7 +60,7 @@ interface ProfileListProps {
   onMove: (profileId: string, delta: -1 | 1) => Promise<readonly Profile[] | null>;
   onMoveTo: (profileId: string, toIndex: number) => Promise<readonly Profile[] | null>;
   onFocusFallback: (profileId: string) => void;
-  onOpenInstructions?: () => void;
+  onOpenInstructions?: (() => void) | undefined;
 }
 
 export function ProfileList(props: ProfileListProps) {

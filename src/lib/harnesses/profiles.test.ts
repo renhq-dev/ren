@@ -18,6 +18,7 @@ import {
   matchProfile,
   resolveProfileApplication,
 } from "./profiles";
+import { must } from "../../test/assert";
 
 const CATALOG: HarnessCatalogEntry[] = [
   {
@@ -87,7 +88,10 @@ describe("profiles", () => {
       { id: "opus-extra", name: "Dup", provider: "claude" },
       { id: "", name: "Bad", provider: "claude" },
     ]);
-    expect([p.options, p.extra]).toEqual([{ fast_mode: true }, { customVendorKey: { kept: 1 } }]);
+    expect([must(p).options, must(p).extra]).toEqual([
+      { fast_mode: true },
+      { customVendorKey: { kept: 1 } },
+    ]);
 
     const cleared = serializeProfile(
       { id: "fable", name: "Fable", provider: "claude", model: "claude-fable-5-2" },

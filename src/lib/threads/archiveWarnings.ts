@@ -28,7 +28,7 @@ export interface ArchiveWarningRequest {
   name: string;
   groups: ArchiveWarningGroup[];
   proceed: () => Promise<ProceedResult>;
-  returnFocus?: ReturnFocus;
+  returnFocus?: ReturnFocus | undefined;
 }
 
 interface ArchiveLeftBehindRequest {
@@ -50,8 +50,8 @@ interface InspectResult {
 export interface SafeArchiveResult {
   archivedAt: string | null;
   error: string | null;
-  warnings?: readonly RenArchiveWarning[];
-  directoryLeftBehind?: DirectoryLeftBehind;
+  warnings?: readonly RenArchiveWarning[] | undefined;
+  directoryLeftBehind?: DirectoryLeftBehind | undefined;
 }
 
 export interface SafeArchiveClient {

@@ -15,6 +15,7 @@ import {
   resolveThemeColor,
   touchKeyboardOpen,
 } from "./viewport";
+import { must } from "../../test/assert";
 
 const fsMod = "node:fs";
 const { readFileSync } = (await import(/* @vite-ignore */ fsMod)) as {
@@ -445,7 +446,7 @@ describe("bindVisualViewport & keyboard.js", () => {
         let reject = () => {};
         const finished = new Promise<void>((done, fail) => {
           finish = () => {
-            offset = readTranslateY(frames[1].translate);
+            offset = readTranslateY(must(frames[1]).translate);
             done();
           };
           reject = fail;

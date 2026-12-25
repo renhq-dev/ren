@@ -46,7 +46,7 @@ interface RejectedSendReceipt {
 
 export interface ThreadDraft extends FileDraft, DraftContent {
   failedSend: FailedSendSnapshot | null;
-  rejectedSend?: RejectedSendReceipt | null;
+  rejectedSend?: RejectedSendReceipt | null | undefined;
 }
 
 export interface NewThreadDraftSource extends FileDraft {
@@ -205,7 +205,7 @@ export function reconcileConfirmedSend(
 
 export interface SentMessage {
   text: string;
-  attachments?: readonly QueueAttachment[];
+  attachments?: readonly QueueAttachment[] | undefined;
 }
 
 export function mergeSentMessage(

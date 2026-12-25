@@ -30,15 +30,19 @@ function renderUserMessage(options: {
           type: "user_message",
           text: "",
           messageId: "m1",
-          images: options.withImage
-            ? [{ id: "img-1", path: "https://example.com/shot.png", fileName: "shot.png" }]
-            : undefined,
+          ...(options.withImage
+            ? {
+                images: [
+                  { id: "img-1", path: "https://example.com/shot.png", fileName: "shot.png" },
+                ],
+              }
+            : {}),
           files: [
             {
               id: "clip",
               path: options.path ?? "https://example.com/clip.mp4",
               fileName: options.fileName,
-              size: options.size,
+              ...(options.size !== undefined ? { size: options.size } : {}),
               kind: "video",
             },
           ],

@@ -17,23 +17,23 @@ export interface Crumb {
 }
 
 export interface DialogHeaderProps<T extends string> {
-  compact?: boolean;
+  compact?: boolean | undefined;
   title: string;
-  subtitle?: JSX.Element;
-  titleIcon?: JSX.Element;
-  titleContent?: JSX.Element;
-  leading?: JSX.Element;
-  trail?: readonly Crumb[];
-  meta?: JSX.Element;
-  tabs?: readonly TabItem<T>[];
-  tab?: T;
-  tabsLabel?: string;
+  subtitle?: JSX.Element | undefined;
+  titleIcon?: JSX.Element | undefined;
+  titleContent?: JSX.Element | undefined;
+  leading?: JSX.Element | undefined;
+  trail?: readonly Crumb[] | undefined;
+  meta?: JSX.Element | undefined;
+  tabs?: readonly TabItem<T>[] | undefined;
+  tab?: T | undefined;
+  tabsLabel?: string | undefined;
   closeLabel: string;
-  closeDisabled?: boolean;
-  action?: JSX.Element;
-  class?: string;
-  ref?: (el: HTMLDivElement) => void;
-  onTabChange?: (tab: T) => void;
+  closeDisabled?: boolean | undefined;
+  action?: JSX.Element | undefined;
+  class?: string | undefined;
+  ref?: ((el: HTMLDivElement) => void) | undefined;
+  onTabChange?: ((tab: T) => void) | undefined;
   onClose: () => void;
 }
 
@@ -125,7 +125,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
                       >
                         <Show when={index === 0 || isParent()}>
                           <ChevronLeft
-                            class={index === 0 ? undefined : styles.parentChevron}
+                            class={index === 0 ? "" : styles.parentChevron}
                             size={16}
                             strokeWidth={1.85}
                             aria-hidden="true"

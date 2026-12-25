@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true
+  },
+  "include": ["../env.d.ts", "../modules.d.ts", "./**/*.ts", "./**/*.tsx"],
+  "exclude": []
+}

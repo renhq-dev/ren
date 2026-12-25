@@ -124,10 +124,10 @@ function modelRowIcon(row: InstructionsRow) {
 function RowButton(props: {
   target: { scope: string; key: string };
   label: string;
-  subtitle?: string | null;
-  state?: string;
-  icon?: JSX.Element;
-  muted?: boolean;
+  subtitle?: string | null | undefined;
+  state?: string | undefined;
+  icon?: JSX.Element | undefined;
+  muted?: boolean | undefined;
   onOpen: () => void;
 }) {
   return (

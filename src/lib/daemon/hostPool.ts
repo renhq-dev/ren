@@ -63,8 +63,10 @@ export interface HostPoolOptions {
   ) => Promise<RoutedHostChannel>;
   admitPeerThread?: (hostId: HostId, thread: RenAgent) => RenAgent;
   onPeerThreadsListed?: (hostId: HostId, threads: readonly RenAgent[]) => void;
-  parseAlternateAccounts?: (providers: Record<string, unknown> | undefined) => AlternateAccount[];
-  retryDelayMs?: number;
+  parseAlternateAccounts?:
+    | ((providers: Record<string, unknown> | undefined) => AlternateAccount[])
+    | undefined;
+  retryDelayMs?: number | undefined;
 }
 
 export const PEER_GRACE_MS = 10_000;

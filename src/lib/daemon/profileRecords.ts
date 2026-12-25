@@ -60,19 +60,28 @@ function normalizeProfile(raw: unknown): Profile | null {
   );
   const extra = extraEntries.length > 0 ? Object.fromEntries(extraEntries) : undefined;
 
+  const model = trimOptional(rec.model);
+  const modeId = trimOptional(rec.modeId);
+  const thinkingOptionId = trimOptional(rec.thinkingOptionId);
+  const options = normalizeRecord(rec.options);
+  const systemPrompt = trimOptional(rec.systemPrompt);
+  const notes = trimOptional(rec.notes);
+  const icon = trimOptional(rec.icon);
+  const color = trimOptional(rec.color);
+
   return {
     id,
     name,
     provider: harnessId,
-    model: trimOptional(rec.model),
-    modeId: trimOptional(rec.modeId),
-    thinkingOptionId: trimOptional(rec.thinkingOptionId),
-    options: normalizeRecord(rec.options),
-    systemPrompt: trimOptional(rec.systemPrompt),
-    notes: trimOptional(rec.notes),
-    icon: trimOptional(rec.icon),
-    color: trimOptional(rec.color),
-    extra,
+    ...(model !== undefined ? { model } : {}),
+    ...(modeId !== undefined ? { modeId } : {}),
+    ...(thinkingOptionId !== undefined ? { thinkingOptionId } : {}),
+    ...(options !== undefined ? { options } : {}),
+    ...(systemPrompt !== undefined ? { systemPrompt } : {}),
+    ...(notes !== undefined ? { notes } : {}),
+    ...(icon !== undefined ? { icon } : {}),
+    ...(color !== undefined ? { color } : {}),
+    ...(extra !== undefined ? { extra } : {}),
   };
 }
 
@@ -187,6 +196,12 @@ export function mergeEditedProfile(
     mergedOptions = Object.keys(out).length > 0 ? out : undefined;
   }
 
+  const model = pickOptional("model");
+  const modeId = pickOptional("modeId");
+  const thinkingOptionId = pickOptional("thinkingOptionId");
+  const notes = pickOptional("notes");
+  const systemPrompt = pickOptional("systemPrompt");
+
   return {
     ...(remote.icon ? { icon: remote.icon } : {}),
     ...(remote.color ? { color: remote.color } : {}),
@@ -194,12 +209,12 @@ export function mergeEditedProfile(
     id: remote.id,
     name: pickRequired("name"),
     provider: editedHarness,
-    model: pickOptional("model"),
-    modeId: pickOptional("modeId"),
-    thinkingOptionId: pickOptional("thinkingOptionId"),
-    options: mergedOptions,
-    notes: pickOptional("notes"),
-    systemPrompt: pickOptional("systemPrompt"),
+    ...(model !== undefined ? { model } : {}),
+    ...(modeId !== undefined ? { modeId } : {}),
+    ...(thinkingOptionId !== undefined ? { thinkingOptionId } : {}),
+    ...(mergedOptions !== undefined ? { options: mergedOptions } : {}),
+    ...(notes !== undefined ? { notes } : {}),
+    ...(systemPrompt !== undefined ? { systemPrompt } : {}),
   };
 }
 
@@ -222,6 +237,7 @@ export function moveProfileToIndex(
   }
   const next = [...profiles];
   const [moved] = next.splice(index, 1);
+  if (!moved) return [...profiles];
   next.splice(target, 0, moved);
   return next;
 }

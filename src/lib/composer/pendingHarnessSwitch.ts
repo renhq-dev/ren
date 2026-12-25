@@ -155,7 +155,7 @@ function appliesLive(context: PickContext, harnessId: string): boolean {
 
 export function resolveModelPick(
   context: PickContext,
-  pick: { harness: string; modelId: string; savedReasoningId?: string | null },
+  pick: { harness: string; modelId: string; savedReasoningId?: string | null | undefined },
 ): PickAction | null {
   const { thread, pending, pendingHarnessSwitch } = context;
   const { harness: harnessId, modelId } = pick;
@@ -337,7 +337,7 @@ export function describeSendButton(state: {
   draft: boolean;
   running: boolean;
   plan: TransferPlan | null;
-  blocked?: string | null;
+  blocked?: string | null | undefined;
 }): { label: string; title?: string } {
   const { draft, running, plan } = state;
   if (draft && state.blocked) return { label: state.blocked, title: state.blocked };

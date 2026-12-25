@@ -23,7 +23,7 @@ import split from "../ui/SplitDialog.module.css";
 import styles from "./FileTree.module.css";
 
 export interface FileTreeFileDisplay extends FileTreeFile {
-  oldPath?: string | null;
+  oldPath?: string | null | undefined;
   additions: number;
   deletions: number;
   tag: string | null;
@@ -49,7 +49,7 @@ export interface FileTreeProps<T extends FileTreeFileDisplay> {
   isMobile: boolean;
   follow: boolean;
   drill: boolean;
-  back?: () => void;
+  back?: (() => void) | undefined;
   ariaLabel: string;
   scrollContainer: () => HTMLElement | undefined;
   class?: string;

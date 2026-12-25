@@ -24,9 +24,10 @@ import type {
 function settledStreamingKey(items: readonly TimelineItem[], key: string | null): string | null {
   if (key === null) return null;
   const index = items.findIndex((item) => item.key === key);
-  if (index < 0 || items[index].type !== "assistant_message") return null;
+  if (index < 0 || items[index]?.type !== "assistant_message") return null;
   for (let i = index + 1; i < items.length; i++) {
-    if (!isStepItem(items[i])) return null;
+    const item = items[i];
+    if (!item || !isStepItem(item)) return null;
   }
   return key;
 }

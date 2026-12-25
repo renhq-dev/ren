@@ -96,7 +96,7 @@ interface RightSidebarProps {
   sameWorktreeThreads: readonly SidebarNode[];
   worktreeBase?: DraftWorktreeBase | null;
   draftTarget?: DraftTarget | null;
-  docked?: boolean;
+  docked?: boolean | undefined;
   held?: boolean;
   class: string;
   onOpenSubagent: (
@@ -105,8 +105,8 @@ interface RightSidebarProps {
     byKeyboard?: boolean,
     parentThreadId?: string,
   ) => void;
-  onSelectThread?: (threadId: string, handOff?: boolean) => void;
-  onPeekThread?: (threadId: string) => void;
+  onSelectThread?: ((threadId: string, handOff?: boolean) => void) | undefined;
+  onPeekThread?: ((threadId: string) => void) | undefined;
   onOpenGit: (tab: GitTab, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, byKeyboard?: boolean) => void;
 }
@@ -152,9 +152,9 @@ interface NavRowProps {
   icon: typeof GitCompareArrows;
   label: string;
   tooltip?: string;
-  tooltipDetail?: string;
+  tooltipDetail?: string | undefined;
   meta?: JSX.Element;
-  metaText?: string;
+  metaText?: string | undefined;
   trailing?: JSX.Element;
   disabled?: boolean;
   onClick: (e: MouseEvent) => void;

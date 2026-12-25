@@ -4,11 +4,11 @@ import { Pill, type PillTone } from "./Pill";
 import styles from "./AccountTag.module.css";
 
 interface AccountTagProps {
-  harnessId?: string | null;
-  label?: string | null;
-  tooltip?: string;
-  tone?: PillTone;
-  class?: string;
+  harnessId?: string | null | undefined;
+  label?: string | null | undefined;
+  tooltip?: string | undefined;
+  tone?: PillTone | undefined;
+  class?: string | undefined;
 }
 
 export function AccountTag(props: AccountTagProps) {

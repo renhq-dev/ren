@@ -46,19 +46,19 @@ export interface ThreadListMenusProps {
   nodeById: ReadonlyMap<string, SidebarNode>;
   sidebarState: SidebarState;
   selectedId: string | null;
-  draftActive?: boolean;
-  creatingThreadIds?: ReadonlySet<string>;
-  pendingThreadIds?: ReadonlySet<string>;
-  findInThreadId?: string | null;
+  draftActive?: boolean | undefined;
+  creatingThreadIds?: ReadonlySet<string> | undefined;
+  pendingThreadIds?: ReadonlySet<string> | undefined;
+  findInThreadId?: string | null | undefined;
   menuActions: ThreadActionHandlers;
   getListEl: () => HTMLDivElement | undefined;
   runExplicitFlip: <T>(mutate: () => T) => T;
   onCloseMenu: () => void;
-  onPeek?: (threadId: string, byKeyboard?: boolean) => void;
-  onFindInThread?: (byKeyboard?: boolean) => void;
-  onNewThreadIn?: (folderId: string) => void;
+  onPeek?: ((threadId: string, byKeyboard?: boolean) => void) | undefined;
+  onFindInThread?: ((byKeyboard?: boolean) => void) | undefined;
+  onNewThreadIn?: ((folderId: string) => void) | undefined;
   onRenameFolder: (folderId: string, name: string) => void;
-  onReorderFolder?: (folderId: string, toIndex: number) => void;
+  onReorderFolder?: ((folderId: string, toIndex: number) => void) | undefined;
   onDeleteFolder: (folderId: string) => void;
   onSortChange: (mode: SidebarSortMode) => void;
 }
@@ -392,7 +392,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                   strokeWidth={1.85}
                   class={
                     deleteConfirm.isArmed() || folderBlink.blinkingKey() === "delete"
-                      ? undefined
+                      ? ""
                       : rows.rowIcon
                   }
                 />

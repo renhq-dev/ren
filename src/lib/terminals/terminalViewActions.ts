@@ -182,7 +182,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     if (store.onlineHosts().length >= 2) return null;
     const { current, worktrees, home } = store.locations();
     const all = [current, ...worktrees, home].filter((location) => location !== null);
-    return all.length === 1 ? all[0] : null;
+    return all.length === 1 ? (all[0] ?? null) : null;
   });
 
   const pickLocation = (location: TerminalLocation, byKeyboard = false) => {
@@ -332,6 +332,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     if (next === null) return;
     e.preventDefault();
     const target = items[next];
+    if (!target) return;
     setAutofocusOrigin(null);
     setKeepRailFocus(true);
     store.select(target.id);

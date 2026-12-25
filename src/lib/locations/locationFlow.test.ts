@@ -12,6 +12,7 @@ import { buildNewThreadCatalog } from "./locationCatalog";
 import type { NewWorktreeOptions } from "./worktreeOptions";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { SUGGESTION_DELAY_MS } from "./suggestions";
+import { must } from "../../test/assert";
 
 const project = {
   projectId: "p1",
@@ -135,15 +136,15 @@ describe("location flow", () => {
     await loaded();
     flow.patch({ baseBranch: "dev" });
     await loaded();
-    replies[1](["develop"]);
-    replies[0](["main"]);
+    must(replies[1])(["develop"]);
+    must(replies[0])(["main"]);
     await loaded();
     expect(flow.suggestions.items().map((i) => i.label)).toEqual(["develop"]);
 
     rpcs.suggestBranches.mockResolvedValue(["refs/heads/main", "refs/remotes/origin/main"]);
     flow.openBase("w1", "fix");
     await loaded();
-    flow.pick(flow.suggestions.items()[0]);
+    flow.pick(must(flow.suggestions.items()[0]));
     setConnected(false);
     flow.submit();
     await loaded();

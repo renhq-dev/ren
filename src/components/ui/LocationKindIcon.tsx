@@ -12,8 +12,8 @@ const LOCATION_KIND_ICONS = {
 
 interface LocationKindIconProps {
   kind: LocationKind;
-  size?: number;
-  class?: string;
+  size?: number | undefined;
+  class?: string | undefined;
 }
 
 export function LocationKindIcon(props: LocationKindIconProps) {
@@ -23,7 +23,7 @@ export function LocationKindIcon(props: LocationKindIconProps) {
       component={LOCATION_KIND_ICONS[props.kind]}
       size={size()}
       strokeWidth={size() <= 12 || size() >= 17 ? 2 : 1.85}
-      class={props.class}
+      class={props.class ?? ""}
       aria-hidden="true"
     />
   );

@@ -177,7 +177,7 @@ export interface UsageReportCardProps {
   index: number;
   totalCount: number;
   sourceCounts: ReadonlyMap<string, number>;
-  alternateAccounts?: readonly AlternateAccount[];
+  alternateAccounts?: readonly AlternateAccount[] | undefined;
   parentHarnessByAccountId: ReturnType<typeof buildParentHarnessByAccountId>;
   editing: boolean;
   canReorder: boolean;

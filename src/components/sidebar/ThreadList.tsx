@@ -58,8 +58,8 @@ import { ThreadListRow } from "./ThreadListRow";
 interface ThreadListProps {
   sections: SidebarSections;
   nodeById: ReadonlyMap<string, SidebarNode>;
-  creatingThreadIds?: ReadonlySet<string>;
-  pendingThreadIds?: ReadonlySet<string>;
+  creatingThreadIds?: ReadonlySet<string> | undefined;
+  pendingThreadIds?: ReadonlySet<string> | undefined;
   selectedId: string | null;
   connState: DaemonConnState;
   initialLoaded?: boolean;
@@ -72,22 +72,22 @@ interface ThreadListProps {
   draftActive?: boolean;
   onSortChange: (mode: SidebarSortMode) => void;
   onSelect: (threadId: string) => void;
-  onPeek?: (threadId: string, byKeyboard?: boolean) => void;
-  onPinThread?: (threadId: string) => void;
+  onPeek?: ((threadId: string, byKeyboard?: boolean) => void) | undefined;
+  onPinThread?: ((threadId: string) => void) | undefined;
   onRenameFolder: (folderId: string, name: string) => void;
-  onReorderFolder?: (folderId: string, toIndex: number) => void;
+  onReorderFolder?: ((folderId: string, toIndex: number) => void) | undefined;
   onDeleteFolder: (folderId: string) => void;
   onToggleFolderCollapsed: (folderId: string) => void;
   onToggleSectionCollapsed: (section: SidebarSectionKey) => void;
   onExpandFolder?: (folderId: string) => void;
   onExpandSection?: (section: SidebarSectionKey) => void;
-  onNewThreadIn?: (folderId: string) => void;
+  onNewThreadIn?: ((folderId: string) => void) | undefined;
   threadActions: ThreadActionHandlers;
-  findInThreadId?: string | null;
-  onFindInThread?: (byKeyboard?: boolean) => void;
+  findInThreadId?: string | null | undefined;
+  onFindInThread?: ((byKeyboard?: boolean) => void) | undefined;
   searchActive?: boolean;
-  onRegisterFlip?: (run: (<T>(mutate: () => T) => T) | null) => void;
-  hostLabelFor?: (threadId: string) => string | null;
+  onRegisterFlip?: ((run: (<T>(mutate: () => T) => T) | null) => void) | undefined;
+  hostLabelFor?: ((threadId: string) => string | null) | undefined;
   scrollContainer?: () => HTMLElement | undefined;
 }
 

@@ -46,8 +46,8 @@ interface NewThreadDerivedDeps {
   draftShown: () => boolean;
   files: () => Omit<FileDraft, "error">;
   primaryHarnessCatalog: () => readonly HarnessCatalogEntry[];
-  harnessesSettled?: () => boolean;
-  locationsSettled?: () => boolean;
+  harnessesSettled?: (() => boolean) | undefined;
+  locationsSettled?: (() => boolean) | undefined;
   remoteHostId: (hostId: string | null) => string | null;
   hasMeaningfulDraft: (
     draft: Pick<NewThreadDraft, "text"> | null | undefined,

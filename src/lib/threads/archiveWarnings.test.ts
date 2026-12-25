@@ -9,6 +9,7 @@ import {
   type SafeArchiveClient,
   type SafeArchiveResult,
 } from "./archiveWarnings";
+import { must } from "../../test/assert";
 
 const DIRTY: RenArchiveWarning = {
   code: "worktree.uncommitted_changes",
@@ -73,7 +74,7 @@ describe("archiveWorktreeSafely", () => {
       archiveWorktreeSafely({ client, worktreeId: "ws-a", name: "retune", confirm }),
     ).resolves.toBe("archived");
     expect(confirm).toHaveBeenCalledOnce();
-    const request = warningRequest(confirm.mock.calls[0][0]);
+    const request = warningRequest(must(confirm.mock.calls[0])[0]);
     expect(request).toMatchObject({ action: "archive", name: "retune" });
     expect(request.groups.flatMap((g) => g.lines.map((l) => l.text))).toEqual([
       "3 files have uncommitted changes that will be deleted.",
@@ -99,7 +100,7 @@ describe("archiveWorktreeSafely", () => {
     await expect(
       archiveWorktreeSafely({ client, worktreeId: "ws-a", name: "retune", confirm }),
     ).resolves.toBe("archived");
-    expect(warningRequest(confirm.mock.calls[0][0]).groups[0].lines[0]).toMatchObject({
+    expect(must(warningRequest(must(confirm.mock.calls[0])[0]).groups[0]).lines[0]).toMatchObject({
       additions: 48,
       deletions: 12,
     });
@@ -225,7 +226,7 @@ describe("removeProjectSafely", () => {
         returnFocus,
       }),
     ).resolves.toBe("archived");
-    const request = warningRequest(confirm.mock.calls[0][0]);
+    const request = warningRequest(must(confirm.mock.calls[0])[0]);
     expect(request.action).toBe("remove");
     expect(request.returnFocus).toBe(returnFocus);
     expect(request.groups.map((g) => [g.title, g.lines.map((l) => l.text)])).toEqual([

@@ -1,4 +1,5 @@
 import { batch, createRenderEffect, createRoot, createSignal } from "solid-js";
+import { must } from "../../test/assert";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenProject, RenWorkspace } from "@ren/client";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
@@ -574,7 +575,7 @@ describe("createTerminalsStore", () => {
       locationSources: () => ({
         locations: [
           {
-            ...places.locations[0],
+            ...must(places.locations[0]),
             id: "srv_gpu:wks_gpu",
             projectId: "app",
             projectDisplayName: "app",
@@ -670,7 +671,7 @@ describe("createTerminalsStore", () => {
     setRemoteSources({
       locations: [
         {
-          ...places.locations[0],
+          ...must(places.locations[0]),
           id: "srv_gpu:wks_gpu",
           projectId: "app",
           projectDisplayName: "app",

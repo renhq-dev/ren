@@ -17,6 +17,7 @@ import {
   mergeOptimisticItems,
   toTimelineItem,
 } from "../timeline/timeline";
+import { must } from "../../test/assert";
 
 const queueItem = (id: string, extra: Partial<RenAgentQueueItem> = {}): RenAgentQueueItem => ({
   id,
@@ -47,13 +48,13 @@ describe("optimistic store", () => {
       store.isStarting("a1"),
       store.isStarting("a2"),
       store.sendSeqFor("a1"),
-      store.messagesFor("a1")[0].state,
+      must(store.messagesFor("a1")[0]).state,
     ]).toEqual([true, false, 2, "sending"]);
 
     store.rejectSend("a1", "m1");
     expect(store.isStarting("a1")).toBe(true);
     store.ackSend("a1", "m2");
-    expect(store.messagesFor("a1")[0].state).toBe("sent");
+    expect(must(store.messagesFor("a1")[0]).state).toBe("sent");
     vi.advanceTimersByTime(15_000);
     expect([store.messagesFor("a1"), store.isStarting("a1")]).toEqual([[], false]);
     store.confirmMessages("a2", ["m3"]);
@@ -96,7 +97,7 @@ describe("optimistic store", () => {
       images: imagePreviewRefs([shot]),
       attachments: [pdf],
     });
-    expect(store.queueFor("a1")[0].attachments).toEqual([
+    expect(must(store.queueFor("a1")[0]).attachments).toEqual([
       expect.objectContaining({ id: "upload_1", role: "image", path: shot.previewUrl }),
       pdf,
     ]);
@@ -114,13 +115,14 @@ describe("optimistic store", () => {
       "e:5",
     );
     const [row] = mergeOptimisticItems([echo], [], store.imagePreviewsFor);
-    expect(row.images?.map((i) => i.path)).toEqual([shot.previewUrl]);
-    expect(row.files?.map((f) => f.fileName)).toEqual(["spec.pdf"]);
+    expect(must(row).images?.map((i) => i.path)).toEqual([shot.previewUrl]);
+    expect(must(row).files?.map((f) => f.fileName)).toEqual(["spec.pdf"]);
 
+    const previewImages = imagePreviewRefs([shot]);
     store.startSend({
       id: "m1",
       threadId: "a1",
-      item: { ...echo, images: imagePreviewRefs([shot]) },
+      item: { ...echo, ...(previewImages ? { images: previewImages } : {}) },
       startWorking: true,
     });
     store.rejectSend("a1", "m1");
@@ -228,7 +230,7 @@ describe("send now", () => {
     expect(handoff.accept()).toEqual({ accepted: true, rolledBack: false });
     vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS);
     expect([bubbles(), optimistic.isStarting("t1")]).toEqual([[["m1", "sent"]], true]);
-    const [{ item }] = optimistic.messagesFor("t1");
+    const { item } = must(optimistic.messagesFor("t1")[0]);
     expect([
       item.key,
       item.text,

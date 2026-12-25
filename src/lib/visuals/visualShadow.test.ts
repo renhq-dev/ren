@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 
 interface Jsdom {
   window: Window & typeof globalThis;
@@ -529,7 +530,7 @@ describe("visual Shadow DOM mount", () => {
     const unmount = mountVisualShadow(host, themed);
     const sheet = host.shadowRoot!.querySelectorAll("style")[1];
     expect(host.shadowRoot!.querySelectorAll("style")).toHaveLength(2);
-    const cssText = sheet.textContent ?? "";
+    const cssText = must(sheet).textContent ?? "";
     const themeIdx = cssText.indexOf(":host{--bg:#1b1f22}");
     const blackIdx = cssText.indexOf(
       ":host{--bg:#0f1217;--surface:#151920;--surface-subtle:#1b2028;}",
@@ -541,13 +542,13 @@ describe("visual Shadow DOM mount", () => {
 
     delete doc.documentElement.dataset.surface;
     await Promise.resolve();
-    expect(sheet.textContent).not.toContain("--bg:#0f1217");
-    expect(sheet.textContent).toContain(":host{--bg:#1b1f22}");
-    expect(sheet.textContent).toContain(":host{--bg:#201a16}");
+    expect(must(sheet).textContent).not.toContain("--bg:#0f1217");
+    expect(must(sheet).textContent).toContain(":host{--bg:#1b1f22}");
+    expect(must(sheet).textContent).toContain(":host{--bg:#201a16}");
 
     doc.documentElement.dataset.surface = "amoled";
     await Promise.resolve();
-    expect(sheet.textContent).toContain("--bg:#0f1217");
+    expect(must(sheet).textContent).toContain("--bg:#0f1217");
     unmount();
 
     const unthemedDoc = parse(
@@ -556,7 +557,7 @@ describe("visual Shadow DOM mount", () => {
     const unthemedHost = doc.createElement("div");
     doc.body.appendChild(unthemedHost);
     const unmountUnthemed = mountVisualShadow(unthemedHost, sanitizeVisual(unthemedDoc, doc));
-    expect(unthemedHost.shadowRoot!.querySelectorAll("style")[1].textContent).toBe(
+    expect(must(unthemedHost.shadowRoot?.querySelectorAll("style")[1]).textContent).toBe(
       ":host{--bg:#112233}",
     );
     unmountUnthemed();

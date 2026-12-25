@@ -43,7 +43,8 @@ function rawText(err: unknown): string {
 }
 
 function matchCase(word: string, term: string): string {
-  return /^[A-Z]/.test(word) ? term[0].toUpperCase() + term.slice(1) : term;
+  const head = term[0];
+  return head && /^[A-Z]/.test(word) ? head.toUpperCase() + term.slice(1) : term;
 }
 
 export function errorText(
@@ -62,7 +63,7 @@ export function errorText(
       gap: string | undefined = "",
       word: string,
     ) => {
-      const term = matchCase(word, names[word.toLowerCase()]);
+      const term = matchCase(word, names[word.toLowerCase()] ?? word);
       if (!article) return before + term;
       return before + matchCase(article, /^[aeiou]/i.test(term) ? "an" : "a") + gap + term;
     },

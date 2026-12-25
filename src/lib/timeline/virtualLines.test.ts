@@ -9,6 +9,7 @@ import {
   shouldVirtualizeLines,
   VIRTUAL_OVERSCAN_LINES,
 } from "./virtualLines";
+import { must } from "../../test/assert";
 
 const evenOffsets = (count: number) =>
   buildRowOffsets(Array.from({ length: count }, () => LINE_HEIGHT_PX));
@@ -118,10 +119,10 @@ describe("computeVirtualWindow", () => {
     const win = computeVirtualWindow({ offsets, scrollTop: 4000, viewportHeight: 500 });
     expect(win.totalHeightPx).toBe(totalHeight);
     expect(win.topSpacerPx).toBe(offsets[win.start]);
-    expect(win.bottomSpacerPx).toBe(totalHeight - offsets[win.end]);
-    expect(win.topSpacerPx + (offsets[win.end] - offsets[win.start]) + win.bottomSpacerPx).toBe(
-      totalHeight,
-    );
+    expect(win.bottomSpacerPx).toBe(totalHeight - must(offsets[win.end]));
+    expect(
+      win.topSpacerPx + (must(offsets[win.end]) - must(offsets[win.start])) + win.bottomSpacerPx,
+    ).toBe(totalHeight);
 
     const bottom = computeVirtualWindow({ offsets, scrollTop: totalHeight, viewportHeight: 500 });
     expect(bottom.end).toBe(600);

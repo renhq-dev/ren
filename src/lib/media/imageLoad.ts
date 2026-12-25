@@ -32,11 +32,11 @@ export type ImageLoadState =
   | { status: "error"; attempt: number; reloadKey: number; retryKind: ImageErrorRetryKind };
 
 export interface ImageLoadControllerOptions {
-  delaysMs?: readonly number[];
-  wakeSource?: WakeSource;
-  setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
-  clearTimer?: (id: ReturnType<typeof setTimeout>) => void;
-  onChange?: (state: ImageLoadState) => void;
+  delaysMs?: readonly number[] | undefined;
+  wakeSource?: WakeSource | undefined;
+  setTimer?: ((fn: () => void, ms: number) => ReturnType<typeof setTimeout>) | undefined;
+  clearTimer?: ((id: ReturnType<typeof setTimeout>) => void) | undefined;
+  onChange?: ((state: ImageLoadState) => void) | undefined;
 }
 
 export interface ImageLoadController {
@@ -220,7 +220,7 @@ export function createImageLoadController(
   const onError = () => {
     if (disposed || current.status === "loaded") return;
     if (current.status === "loading") {
-      if (delays.length > 0) {
+      if (delays[0] !== undefined) {
         scheduleRetry(1, delays[0]);
       } else {
         ensureWake();
@@ -231,8 +231,9 @@ export function createImageLoadController(
     if (current.status === "retrying") {
       if (current.scheduled) return;
       const nextIndex = current.attempt;
-      if (nextIndex < delays.length) {
-        scheduleRetry(current.attempt + 1, delays[nextIndex]);
+      const nextDelay = delays[nextIndex];
+      if (nextDelay !== undefined) {
+        scheduleRetry(current.attempt + 1, nextDelay);
       } else {
         ensureWake();
         emit({

@@ -190,7 +190,7 @@ export function resolveForkLocation(
     return {
       kind: "workspace",
       workspaceId: source.workspaceId,
-      projectId: remoteLocation?.projectId,
+      ...(remoteLocation?.projectId !== undefined ? { projectId: remoteLocation.projectId } : {}),
       label,
     };
   }
@@ -202,7 +202,7 @@ export function resolveForkLocation(
     (source.workspaceId ? parseHostKey(source.workspaceId).hostId : null);
   return {
     kind: "directory",
-    projectId,
+    ...(projectId !== undefined ? { projectId } : {}),
     directoryPath,
     ...(remoteHostId ? { serverId: remoteHostId } : {}),
   };

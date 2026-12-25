@@ -656,7 +656,7 @@ function copyAttributes(source: Element, out: Element, ns: string): boolean {
     } else if (ns === HTML_NS) {
       if (
         !HTML_GLOBAL.has(lower) &&
-        !(Object.hasOwn(HTML_ELEMENTS, element) && HTML_ELEMENTS[element].includes(lower))
+        !(Object.hasOwn(HTML_ELEMENTS, element) && HTML_ELEMENTS[element]?.includes(lower))
       )
         continue;
       if (lower === "href") value = safeLinkHref(value);

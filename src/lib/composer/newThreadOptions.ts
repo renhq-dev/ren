@@ -32,7 +32,7 @@ export function createDraftOptions(input: {
   clientEpoch: () => number;
   connState: () => DaemonConnState;
   target: () => DraftOptionsTarget | null;
-  fallbackHasOptions?: () => boolean;
+  fallbackHasOptions?: (() => boolean) | undefined;
   onOptionsChange: (options: OptionValues | null) => void;
 }) {
   const [lookup, setLookup] = createSignal<Lookup | null>(null);

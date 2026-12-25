@@ -293,7 +293,7 @@ export function extractFrontmatter(source: string): ExtractedMarkdown {
   }
   let closeIndex = -1;
   for (let i = 1; i < lines.length; i++) {
-    if (/^(?:---|\.\.\.)[ \t]*$/.test(lines[i])) {
+    if (/^(?:---|\.\.\.)[ \t]*$/.test(lines[i] ?? "")) {
       closeIndex = i;
       break;
     }
@@ -454,7 +454,7 @@ export function resolveDocumentImage(
   if (fileLink) {
     resolvedPath = fileLink.path;
   } else if (isAbsoluteFsPath(trimmed)) {
-    resolvedPath = resolvePosixPath("/", safeDecode(trimmed.split(/[?#]/)[0]));
+    resolvedPath = resolvePosixPath("/", safeDecode(trimmed.split(/[?#]/)[0] ?? ""));
   } else if (!SCHEME_RE.test(trimmed)) {
     const rawPath = trimmed.split(/[?#]/)[0];
     if (rawPath) resolvedPath = resolveRelativePath(baseDir, rawPath);

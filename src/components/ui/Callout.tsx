@@ -27,24 +27,24 @@ export function NoticeDismiss(props: Omit<BaseButtonProps, "children"> & { "aria
 }
 
 interface CalloutBaseProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "title" | "role"> {
-  tone?: CalloutTone;
-  icon?: JSX.Element;
-  role?: "alert" | "status" | "note";
-  ref?: (el: HTMLDivElement) => void;
-  class?: string;
+  tone?: CalloutTone | undefined;
+  icon?: JSX.Element | undefined;
+  role?: "alert" | "status" | "note" | undefined;
+  ref?: ((el: HTMLDivElement) => void) | undefined;
+  class?: string | undefined;
   children: JSX.Element;
 }
 
 interface FilledCalloutProps extends CalloutBaseProps {
-  variant?: "filled";
+  variant?: "filled" | undefined;
   action?: never;
   onDismiss?: never;
 }
 
 interface BannerCalloutProps extends CalloutBaseProps {
   variant: "banner";
-  action?: JSX.Element;
-  onDismiss?: () => void;
+  action?: JSX.Element | undefined;
+  onDismiss?: (() => void) | undefined;
 }
 
 type CalloutProps = FilledCalloutProps | BannerCalloutProps;

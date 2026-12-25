@@ -1,6 +1,7 @@
 import { createEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSenderLookup, createSenderModel, type SenderLookupClient } from "./senderLookup";
+import { must } from "../../test/assert";
 
 type Agent = { agent: { title: string | null; model: string | null; provider: string } } | null;
 
@@ -196,7 +197,7 @@ describe("createSenderModel", () => {
     setThreads(LIVE);
     setId("live");
     expect(model()?.title).toBe("Live sender");
-    setThreads([{ ...LIVE[0], title: "Renamed sender" }]);
+    setThreads([{ ...must(LIVE[0]), title: "Renamed sender" }]);
     expect(model()?.title).toBe("Renamed sender");
     setThreads([]);
     expect(model()?.title).toBe("Renamed sender");
@@ -246,7 +247,7 @@ describe("createSenderModel", () => {
     const peekSpy = vi.spyOn(lookup, "peek");
     const { fetchAgent, api } = client(async () => null);
     const other = { id: "other", title: "Other", model: "gpt-5.5", provider: "codex" };
-    const [threads, setThreads] = createSignal<typeof LIVE>([LIVE[0], other]);
+    const [threads, setThreads] = createSignal<typeof LIVE>([must(LIVE[0]), other]);
     let observerRuns = 0;
     const model = createRoot((d) => {
       dispose = d;
@@ -270,13 +271,14 @@ describe("createSenderModel", () => {
     expect(observerRuns).toBe(1);
     const peeksAfterMount = peekSpy.mock.calls.length;
 
-    setThreads([LIVE[0], { ...other, title: "Other renamed" }]);
-    setThreads([{ ...other, title: "Other reordered" }, LIVE[0]]);
-    setThreads([{ ...LIVE[0] }, { id: "third", title: "Third", model: "o4", provider: "codex" }]);
+    const live0 = must(LIVE[0]);
+    setThreads([live0, { ...other, title: "Other renamed" }]);
+    setThreads([{ ...other, title: "Other reordered" }, live0]);
+    setThreads([{ ...live0 }, { id: "third", title: "Third", model: "o4", provider: "codex" }]);
     expect(peekSpy).toHaveBeenCalledTimes(peeksAfterMount);
     expect(observerRuns).toBe(1);
 
-    setThreads([{ ...LIVE[0], title: "Renamed live" }, other]);
+    setThreads([{ ...live0, title: "Renamed live" }, other]);
     expect(model()).toEqual({
       title: "Renamed live",
       model: "claude-opus-5-5",
@@ -284,7 +286,7 @@ describe("createSenderModel", () => {
     });
     expect(observerRuns).toBe(2);
 
-    setThreads([{ ...LIVE[0], title: "Renamed live", model: "gpt-5.5", provider: "codex" }, other]);
+    setThreads([{ ...live0, title: "Renamed live", model: "gpt-5.5", provider: "codex" }, other]);
     expect(model()).toEqual({
       title: "Renamed live",
       model: "gpt-5.5",

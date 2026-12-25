@@ -17,7 +17,7 @@ function collectTextBlocks(root: Element): Text[][] {
       current = block;
       blocks.push([]);
     }
-    blocks[blocks.length - 1].push(node);
+    blocks[blocks.length - 1]?.push(node);
   }
   return blocks;
 }
@@ -31,9 +31,12 @@ export function findRowRanges(row: Element, pattern: RegExp): Range[] {
         nodes.map((node) => node.data),
         pattern,
       )) {
+        const startNode = nodes[start.chunk];
+        const endNode = nodes[end.chunk];
+        if (!startNode || !endNode) continue;
         const range = document.createRange();
-        range.setStart(nodes[start.chunk], start.offset);
-        range.setEnd(nodes[end.chunk], end.offset);
+        range.setStart(startNode, start.offset);
+        range.setEnd(endNode, end.offset);
         ranges.push(range);
       }
     }

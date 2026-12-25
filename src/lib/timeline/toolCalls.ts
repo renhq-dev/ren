@@ -422,9 +422,10 @@ function reuseEqual<T>(prev: readonly T[], next: readonly T[], same: (a: T, b: T
   let start = 0;
   return next.map((value) => {
     for (let i = start; i < prev.length; i++) {
-      if (same(prev[i], value)) {
+      const candidate = prev[i];
+      if (candidate !== undefined && same(candidate, value)) {
         start = i + 1;
-        return prev[i];
+        return candidate;
       }
     }
     return value;
@@ -438,12 +439,20 @@ function sameList<T>(a: readonly T[], b: readonly T[]): boolean {
 function sameSection(a: ToolSection, b: ToolSection): boolean {
   if (a.kind === "diff" && b.kind === "diff") {
     return (
-      a.lines.length === b.lines.length && a.lines.every((line, i) => sameLine(line, b.lines[i]))
+      a.lines.length === b.lines.length &&
+      a.lines.every((line, i) => {
+        const other = b.lines[i];
+        return other !== undefined && sameLine(line, other);
+      })
     );
   }
   if (a.kind === "fields" && b.kind === "fields") {
     return (
-      a.fields.length === b.fields.length && a.fields.every((f, i) => sameField(f, b.fields[i]))
+      a.fields.length === b.fields.length &&
+      a.fields.every((f, i) => {
+        const other = b.fields[i];
+        return other !== undefined && sameField(f, other);
+      })
     );
   }
   return a.kind === b.kind && "text" in a && "text" in b && a.text === b.text;
@@ -471,12 +480,14 @@ export function toolSectionKeys(sections: readonly ToolSection[]): string[] {
 export function reconcileToolSections(
   prev: readonly ToolSection[],
   next: readonly ToolSection[],
-): ToolSection[] {
+): readonly ToolSection[] {
   const prevKeys = toolSectionKeys(prev);
   const bySlot = new Map(prevKeys.map((key, i) => [key, prev[i]]));
-  const result = toolSectionKeys(next).map((key, i) => {
-    const old = bySlot.get(key);
-    return old && sameSection(old, next[i]) ? old : reuseParts(old, next[i]);
+  const nextKeys = toolSectionKeys(next);
+  const result = next.map((section, i) => {
+    const key = nextKeys[i];
+    const old = key === undefined ? undefined : bySlot.get(key);
+    return old && sameSection(old, section) ? old : reuseParts(old, section);
   });
-  return sameList(prev, result) ? (prev as ToolSection[]) : result;
+  return sameList(prev, result) ? prev : result;
 }

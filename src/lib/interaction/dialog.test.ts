@@ -28,6 +28,7 @@ import {
   PROMOTE_EXIT_MS,
   SHEET_EXIT_MS,
 } from "../motion/presence";
+import { must } from "../../test/assert";
 
 let active: FakeElement;
 class FakeElement {
@@ -336,7 +337,7 @@ describe("bindDialog focus and stacking", () => {
     const opener = focusIn(root);
     const lower = mountDialog();
     lower.open();
-    lower.contents[0].focus();
+    must(lower.contents[0]).focus();
     const upper = mountDialog();
     upper.open();
     expect([lower.host.inert, active]).toEqual([true, upper.panel]);
@@ -345,7 +346,7 @@ describe("bindDialog focus and stacking", () => {
 
     const next = mountDialog();
     lower.setOpen(false);
-    active = lower.contents[0];
+    active = must(lower.contents[0]);
     next.setOpen(true);
     frames.flush();
     next.escape();
@@ -453,7 +454,7 @@ describe("Tab trap and passKey", () => {
       bindDialog({
         isOpen: createMemo(() => surface() === "sheet"),
         host: () => asEl(host),
-        panel: () => asEl(host.children[0]),
+        panel: () => asEl(must(host.children[0])),
         returnFocus: () => asEl(trigger),
         onClose: () => setOpen(false),
       });

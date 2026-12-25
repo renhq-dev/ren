@@ -43,8 +43,8 @@ import styles from "./LocationFormView.module.css";
 
 interface LocationFormViewProps {
   flow: LocationFlow;
-  surface?: "picker" | "settings" | "dialog";
-  allowBrowse?: boolean;
+  surface?: "picker" | "settings" | "dialog" | undefined;
+  allowBrowse?: boolean | undefined;
   ref?: (el: HTMLFormElement) => void;
 }
 

@@ -34,10 +34,10 @@ export type DialogExitVariant = "dismiss" | "promote";
 
 export function resolveDialogExitMs(options: {
   sheet: boolean;
-  hasLeft?: boolean;
-  exitMs?: number;
-  exitVariant?: DialogExitVariant;
-  motion?: "none";
+  hasLeft?: boolean | undefined;
+  exitMs?: number | undefined;
+  exitVariant?: DialogExitVariant | undefined;
+  motion?: "none" | undefined;
 }): number {
   if (options.hasLeft || options.motion === "none") return 0;
   if (options.exitVariant === "promote") {
@@ -68,12 +68,12 @@ interface DialogBinding {
   host: () => HTMLElement | undefined;
   panel: () => HTMLElement | undefined;
   returnFocus: () => HTMLElement | null | undefined;
-  restoreFocus?: () => boolean;
-  openedByKeyboard?: () => boolean;
-  initialFocus?: () => HTMLElement | null | undefined;
-  passKey?: (e: KeyboardEvent) => boolean;
-  deferRestoreMs?: () => number;
-  registerFlushRestore?: (flush: () => void) => void;
+  restoreFocus?: (() => boolean) | undefined;
+  openedByKeyboard?: (() => boolean) | undefined;
+  initialFocus?: (() => HTMLElement | null | undefined) | undefined;
+  passKey?: ((e: KeyboardEvent) => boolean) | undefined;
+  deferRestoreMs?: (() => number) | undefined;
+  registerFlushRestore?: ((flush: () => void) => void) | undefined;
   onClose: (reason: OverlayCloseReason) => void;
 }
 

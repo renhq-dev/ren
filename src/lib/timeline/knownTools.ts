@@ -74,7 +74,10 @@ function checklistTarget(input: Detail | null): string {
   if (steps.length === 0) return "";
   const done = steps.filter((step) => step?.status === "done");
   const current =
-    steps.find((step) => step?.status === "in_progress") ?? done[done.length - 1] ?? steps[0];
+    steps.find((step) => step?.status === "in_progress") ??
+    done[done.length - 1] ??
+    steps[0] ??
+    null;
   const title = inputLine(current, "title");
   const progress = `${done.length}/${steps.length}`;
   return title && done.length < steps.length ? `${title} (${progress})` : `${progress} done`;
@@ -95,7 +98,7 @@ function loadedToolsTarget(input: Detail | null): string {
   const otherTools: string[] = [];
   for (const name of names) {
     const [, server, tool] = MCP_TOOL_ENTRY.exec(name) ?? [];
-    if (server) {
+    if (server && tool !== undefined) {
       servers.add(server);
       mcpTools.push(tool);
     } else {

@@ -6,22 +6,22 @@ export type OverlayCloseReason = "escape" | "dismiss";
 
 interface PopoverLayer {
   modal: false;
-  persistent?: boolean;
+  persistent?: boolean | undefined;
   contains: (target: Element) => boolean;
-  panel?: () => HTMLElement | undefined;
-  opener?: () => HTMLElement | undefined;
+  panel?: (() => HTMLElement | undefined) | undefined;
+  opener?: (() => HTMLElement | undefined) | undefined;
   onClose: (reason: OverlayCloseReason, pressed?: Element) => void;
 }
 
 interface ModalLayer {
   modal: true;
-  host?: () => HTMLElement | undefined;
-  panel?: () => HTMLElement | undefined;
-  passKey?: (e: KeyboardEvent) => boolean;
+  host?: (() => HTMLElement | undefined) | undefined;
+  panel?: (() => HTMLElement | undefined) | undefined;
+  passKey?: ((e: KeyboardEvent) => boolean) | undefined;
   onClose: (reason: OverlayCloseReason) => void;
 }
 
-type PortaledLayer = ModalLayer & Required<Pick<ModalLayer, "host">>;
+type PortaledLayer = ModalLayer & { host: () => HTMLElement | undefined };
 
 type OverlayLayer = PopoverLayer | ModalLayer;
 
@@ -33,8 +33,8 @@ type OverlayEventTarget = Pick<
 type OverlayRoot = Pick<HTMLElement, "contains" | "inert" | "removeAttribute" | "setAttribute">;
 
 interface TopPopoverInfo {
-  panel?: () => HTMLElement | undefined;
-  opener?: () => HTMLElement | undefined;
+  panel?: (() => HTMLElement | undefined) | undefined;
+  opener?: (() => HTMLElement | undefined) | undefined;
   close: (reason: OverlayCloseReason, pressed?: Element) => void;
 }
 
@@ -403,8 +403,8 @@ export function isScrollKeyBlocked(e: KeyboardEvent, scrollEl: HTMLElement): boo
 export interface FocusTrapOptions {
   allowed: () => HTMLElement | undefined;
   blocked: () => HTMLElement | undefined;
-  onReachesPage?: () => void;
-  reveal?: (el: HTMLElement) => void;
+  onReachesPage?: (() => void) | undefined;
+  reveal?: ((el: HTMLElement) => void) | undefined;
 }
 
 export function attachFocusTrap(options: FocusTrapOptions): () => void {
@@ -473,6 +473,7 @@ export function attachFocusTrap(options: FocusTrapOptions): () => void {
           : e.shiftKey
             ? last
             : first;
+      if (!next) return;
       next.focus({ preventScroll: true });
       reveal(next);
       return;
@@ -480,6 +481,7 @@ export function attachFocusTrap(options: FocusTrapOptions): () => void {
     if (!active || !allowedEl.contains(active) || active === (e.shiftKey ? first : last)) {
       e.preventDefault();
       const next = e.shiftKey ? last : first;
+      if (!next) return;
       next.focus({ preventScroll: true });
       reveal(next);
     }

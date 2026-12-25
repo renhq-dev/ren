@@ -133,7 +133,7 @@ function findReadingAnchor(scrollEl: HTMLElement, contentEl: HTMLElement): Readi
   let fallback: ReadingAnchor | null = null;
   for (let i = 0; i < children.length; i++) {
     const child = children[i];
-    if (typeof child.getBoundingClientRect !== "function") continue;
+    if (!child || typeof child.getBoundingClientRect !== "function") continue;
     const rect = child.getBoundingClientRect();
     if (rect.height <= 0) continue;
     const anchor: ReadingAnchor = {
@@ -157,6 +157,7 @@ function resolveReadingAnchorElement(
   for (let i = 0; i < contentEl.children.length; i++) {
     const child = contentEl.children[i];
     if (
+      child &&
       typeof child.getAttribute === "function" &&
       child.getAttribute("data-timeline-key") === anchor.key
     ) {
@@ -369,9 +370,10 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   const primaryTouchY = (touches: TouchList): number | null => {
     if (!touches.length) return null;
     for (let i = 0; i < touches.length; i++) {
-      if (activeTouchIds.has(touches[i].identifier)) return touches[i].clientY;
+      const touch = touches[i];
+      if (touch && activeTouchIds.has(touch.identifier)) return touch.clientY;
     }
-    return touches[0].clientY;
+    return touches[0]?.clientY ?? null;
   };
 
   const navigateTo = (target: number, smooth: boolean, isGlide: boolean) => {
@@ -498,7 +500,8 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     cancelChase();
     if (wasChasing && isFollowing()) deferredFollow = true;
     for (let i = 0; i < e.changedTouches.length; i++) {
-      activeTouchIds.add(e.changedTouches[i].identifier);
+      const touch = e.changedTouches[i];
+      if (touch) activeTouchIds.add(touch.identifier);
     }
     touchActive = true;
     const y = primaryTouchY(e.touches);
@@ -526,8 +529,10 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
 
   const onTouchEnd = (e: TouchEvent) => {
     if (!touchActive) return;
-    for (let i = 0; i < e.changedTouches.length; i++)
-      activeTouchIds.delete(e.changedTouches[i].identifier);
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const touch = e.changedTouches[i];
+      if (touch) activeTouchIds.delete(touch.identifier);
+    }
     if (e.touches.length > 0 && activeTouchIds.size > 0) {
       const y = primaryTouchY(e.touches);
       if (y !== null) lastTouchY = y;

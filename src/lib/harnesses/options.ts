@@ -6,25 +6,25 @@ export type OptionValues = Record<string, unknown>;
 interface OptionBase {
   key: string;
   label: string;
-  description?: string;
-  tooltip?: string;
-  icon?: string;
+  description?: string | undefined;
+  tooltip?: string | undefined;
+  icon?: string | undefined;
 }
 
 export interface ToggleOption extends OptionBase {
   type: "toggle";
-  defaultValue?: boolean;
+  defaultValue?: boolean | undefined;
 }
 
 interface OptionChoice {
   value: string;
   label: string;
-  description?: string;
+  description?: string | undefined;
 }
 
 export interface SelectOption extends OptionBase {
   type: "select";
-  defaultValue?: string;
+  defaultValue?: string | undefined;
   choices: OptionChoice[];
 }
 
@@ -139,7 +139,8 @@ export function optionsToolbarMode(
   if (count <= 0) return null;
   if (count > MAX_TOOLBAR_OPTIONS) return "overflow";
   if (width === null) return "toolbar";
-  return width - reserved <= TOOLBAR_OPTION_MAX_WIDTHS[count - 1] ? "overflow" : "toolbar";
+  const threshold = TOOLBAR_OPTION_MAX_WIDTHS[count - 1];
+  return threshold !== undefined && width - reserved <= threshold ? "overflow" : "toolbar";
 }
 
 export function closesOptionsMenu(

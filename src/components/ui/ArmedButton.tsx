@@ -112,7 +112,7 @@ function SwapGhost(props: { text: string; leaving: boolean }) {
 
 export interface CompactArmedButtonProps extends Omit<BaseButtonProps, "children"> {
   armed: boolean;
-  pending?: boolean;
+  pending?: boolean | undefined;
   busy?: boolean;
   announce?: boolean;
   icon: JSX.Element;
@@ -205,7 +205,7 @@ export interface ArmedButtonProps extends Omit<
   confirmLabel: string;
   acting?: boolean;
   icon?: JSX.Element;
-  onImmediate?: () => void;
+  onImmediate?: (() => void) | undefined;
 }
 
 export function ArmedButton(props: ArmedButtonProps) {

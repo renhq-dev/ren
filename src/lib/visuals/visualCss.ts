@@ -329,6 +329,7 @@ function parseComponents(tokens: Token[]): CssNode[] {
     const out: CssNode[] = [];
     while (i < tokens.length) {
       const tok = tokens[i++];
+      if (!tok) break;
       if (close !== null && tok.t === close) return out;
       if (tok.t === "{" || tok.t === "[" || tok.t === "(") {
         out.push({ t: "block", open: tok.t, kids: consume(CLOSERS[tok.t]) });
@@ -352,6 +353,7 @@ function serializeName(value: string, ident: boolean): string {
   let out = "";
   for (let i = 0; i < value.length; i++) {
     const c = value[i];
+    if (c === undefined) continue;
     const code = c.charCodeAt(0);
     if (code === 0) out += "\uFFFD";
     else if (code <= 0x1f || code === 0x7f) out += escapeCode(c);
@@ -380,7 +382,9 @@ function serializeString(value: string): string {
 
 function serializeUnit(unit: string): string {
   const text = serializeIdent(unit);
-  if (/^[eE](?:[0-9]|[+-][0-9])/.test(text)) return `${escapeCode(text[0])}${text.slice(1)}`;
+  const first = text[0];
+  if (first !== undefined && /^[eE](?:[0-9]|[+-][0-9])/.test(text))
+    return `${escapeCode(first)}${text.slice(1)}`;
   return text;
 }
 
@@ -497,7 +501,7 @@ function nodesAreSafe(nodes: readonly CssNode[], kind: UrlKind): boolean {
       if (fn === "url") {
         const args = significant(node.kids);
         const arg = args[0];
-        if (args.length !== 1 || arg.t !== "str" || !isSafeCssUrl(arg.v, kind)) return false;
+        if (args.length !== 1 || arg?.t !== "str" || !isSafeCssUrl(arg.v, kind)) return false;
         continue;
       }
       if (!nodesAreSafe(node.kids, kind)) return false;
@@ -509,8 +513,8 @@ function nodesAreSafe(nodes: readonly CssNode[], kind: UrlKind): boolean {
 function trimWs(nodes: CssNode[]): CssNode[] {
   let start = 0;
   let end = nodes.length;
-  while (start < end && nodes[start].t === "ws") start++;
-  while (end > start && nodes[end - 1].t === "ws") end--;
+  while (start < end && nodes[start]?.t === "ws") start++;
+  while (end > start && nodes[end - 1]?.t === "ws") end--;
   return nodes.slice(start, end);
 }
 
@@ -526,6 +530,7 @@ function compoundEnd(nodes: readonly CssNode[], from: number): number {
   let i = from;
   while (i < nodes.length) {
     const node = nodes[i];
+    if (!node) break;
     if (node.t === "ws" || node.t === ",") break;
     if (node.t === "delim" && (node.v === ">" || node.v === "+" || node.v === "~")) break;
     i++;
@@ -536,7 +541,7 @@ function compoundEnd(nodes: readonly CssNode[], from: number): number {
 function hostSelector(tail: CssNode[]): CssNode[] {
   let split = tail.length;
   for (let i = 0; i + 1 < tail.length; i++) {
-    if (tail[i].t === ":" && tail[i + 1].t === ":") {
+    if (tail[i]?.t === ":" && tail[i + 1]?.t === ":") {
       split = i;
       break;
     }
@@ -553,6 +558,7 @@ function scopeSelector(nodes: readonly CssNode[]): CssNode[] {
   let i = 0;
   while (i < nodes.length) {
     const node = nodes[i];
+    if (!node) break;
     const prev = i > 0 ? nodes[i - 1] : undefined;
     const typePosition =
       prev === undefined ||
@@ -670,6 +676,7 @@ function sanitizeBlockContents(
   let i = 0;
   while (i < nodes.length) {
     const node = nodes[i];
+    if (!node) break;
     if (node.t === "ws" || node.t === ";") {
       i++;
       continue;
@@ -686,8 +693,9 @@ function sanitizeBlockContents(
     const custom = node.t === "ident" && node.v.startsWith("--");
     let j = i;
     let blockAt = -1;
-    while (j < nodes.length && nodes[j].t !== ";") {
+    while (j < nodes.length) {
       const current = nodes[j];
+      if (!current || current.t === ";") break;
       if (!custom && current.t === "block" && current.open === "{") {
         blockAt = j;
         break;
@@ -695,8 +703,9 @@ function sanitizeBlockContents(
       j++;
     }
     if (blockAt >= 0) {
-      if (nested) {
-        const rule = styleRule(nodes.slice(i, blockAt), nodes[blockAt], ctx);
+      const block = nodes[blockAt];
+      if (nested && block) {
+        const rule = styleRule(nodes.slice(i, blockAt), block, ctx);
         if (rule) out.push(rule);
       }
       i = blockAt + 1;
@@ -713,6 +722,7 @@ function atRuleEnd(nodes: readonly CssNode[], from: number): number {
   let i = from + 1;
   while (i < nodes.length) {
     const node = nodes[i];
+    if (!node) break;
     if (node.t === ";") return i + 1;
     if (node.t === "block" && node.open === "{") return i + 1;
     i++;
@@ -735,22 +745,23 @@ function keyframesBody(nodes: CssNode[]): string[] {
   let i = 0;
   while (i < nodes.length) {
     const node = nodes[i];
+    if (!node) break;
     if (node.t === "ws" || node.t === ";") {
       i++;
       continue;
     }
     let j = i;
-    while (
-      j < nodes.length &&
-      !(nodes[j].t === "block" && (nodes[j] as { open: string }).open === "{")
-    )
+    while (j < nodes.length) {
+      const cur = nodes[j];
+      if (cur?.t === "block" && cur.open === "{") break;
       j++;
+    }
     if (j >= nodes.length) break;
     const selector = trimWs(nodes.slice(i, j));
     const block = nodes[j];
     if (
       selector.length > 0 &&
-      block.t === "block" &&
+      block?.t === "block" &&
       selector.every((part) => isType(part, "ident", "pct", "ws", ","))
     ) {
       const body = sanitizeBlockContents(block.kids, { scope: false }, "image", false);
@@ -824,6 +835,7 @@ function sanitizeRules(nodes: CssNode[], ctx: SheetContext): string[] {
   let i = 0;
   while (i < nodes.length) {
     const node = nodes[i];
+    if (!node) break;
     if (node.t === "ws" || node.t === "cdo" || node.t === "cdc" || node.t === ";") {
       i++;
       continue;
@@ -836,13 +848,14 @@ function sanitizeRules(nodes: CssNode[], ctx: SheetContext): string[] {
       continue;
     }
     let j = i;
-    while (
-      j < nodes.length &&
-      !(nodes[j].t === "block" && (nodes[j] as { open: string }).open === "{")
-    )
+    while (j < nodes.length) {
+      const cur = nodes[j];
+      if (cur?.t === "block" && cur.open === "{") break;
       j++;
-    if (j >= nodes.length) break;
-    const rule = styleRule(nodes.slice(i, j), nodes[j], ctx);
+    }
+    const block = nodes[j];
+    if (!block) break;
+    const rule = styleRule(nodes.slice(i, j), block, ctx);
     if (rule) out.push(rule);
     i = j + 1;
   }

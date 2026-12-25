@@ -388,7 +388,7 @@ export function detectMentionTrigger(
   }
   if (atIdx === -1) return null;
 
-  if (atIdx > 0 && !TRIGGER_BOUNDARY_RE.test(text[atIdx - 1])) {
+  if (atIdx > 0 && !TRIGGER_BOUNDARY_RE.test(text[atIdx - 1] ?? "")) {
     return null;
   }
 
@@ -492,8 +492,8 @@ function isBindingIntact(
 ): boolean {
   if (binding.start < 0 || binding.end > text.length) return false;
   if (text.slice(binding.start, binding.end) !== `@${binding.label}`) return false;
-  if (binding.start > 0 && !TRIGGER_BOUNDARY_RE.test(text[binding.start - 1])) return false;
-  if (binding.end < text.length && END_WORD_CHAR_RE.test(text[binding.end])) return false;
+  if (binding.start > 0 && !TRIGGER_BOUNDARY_RE.test(text[binding.start - 1] ?? "")) return false;
+  if (binding.end < text.length && END_WORD_CHAR_RE.test(text[binding.end] ?? "")) return false;
   return true;
 }
 
@@ -767,6 +767,7 @@ function scanWireMentions(
   let match: RegExpExecArray | null;
   while ((match = LINK_MENTION_RE.exec(wireText)) !== null) {
     const [full, rawLabel, ref] = match;
+    if (!full || rawLabel === undefined || ref === undefined) continue;
     const label = cleanMentionLabel(rawLabel);
     const resolved = resolveThreadRef(ref, threads);
     if (!label || (!resolved && !isUuidPrefix(ref))) continue;
@@ -890,7 +891,13 @@ export function reconcileUserMessageSegments(
   prev: readonly UserMessageSegment[],
   next: readonly UserMessageSegment[],
 ): UserMessageSegment[] {
-  if (prev.length === next.length && prev.every((seg, i) => sameUserMessageSegment(seg, next[i]))) {
+  if (
+    prev.length === next.length &&
+    prev.every((seg, i) => {
+      const candidate = next[i];
+      return candidate !== undefined && sameUserMessageSegment(seg, candidate);
+    })
+  ) {
     return prev as UserMessageSegment[];
   }
   return next.map((seg, i) => {

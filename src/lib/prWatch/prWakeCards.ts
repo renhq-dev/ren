@@ -256,8 +256,9 @@ function glyphOf(events: readonly WakeEvent[], status: WatchedStatus | null): Pr
 function cardFor(
   events: readonly WakeEvent[],
   lookup: PrStatusLookup | undefined,
-): PrWakeCard & { rank: number } {
+): (PrWakeCard & { rank: number }) | null {
   const top = [...events].sort((a, b) => significance(a) - significance(b))[0];
+  if (!top) return null;
   const status = lookup?.(top.repo, top.number) ?? null;
   const { verb, danger } = verbOf(top);
   const shown = [
@@ -308,6 +309,7 @@ export function prWakeCards(
   }
   return [...byPr.values()]
     .map((events) => cardFor(events, lookup))
+    .filter((card) => card !== null)
     .slice()
     .sort((a, b) => a.rank - b.rank || a.number - b.number || a.repo.localeCompare(b.repo))
     .map(({ rank: _rank, ...card }) => card);

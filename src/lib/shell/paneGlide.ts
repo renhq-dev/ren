@@ -23,13 +23,13 @@ interface StyledTarget extends SpringAnimatable {
 }
 
 interface PaneGlideScene {
-  left?: StyledTarget;
-  right?: StyledTarget;
-  leftDivider?: StyledTarget;
-  rightDivider?: StyledTarget;
-  mainLeftEdge?: StyledTarget;
-  mainRightEdge?: StyledTarget;
-  mainInner?: StyledTarget;
+  left?: StyledTarget | undefined;
+  right?: StyledTarget | undefined;
+  leftDivider?: StyledTarget | undefined;
+  rightDivider?: StyledTarget | undefined;
+  mainLeftEdge?: StyledTarget | undefined;
+  mainRightEdge?: StyledTarget | undefined;
+  mainInner?: StyledTarget | undefined;
 }
 
 export interface PaneGlideRequest {
@@ -93,10 +93,9 @@ const insetFor = (side: ChromeSide, value: number): number => {
 function layers(): SpringLayer[] {
   const active = SIDES.filter((side) => tracks[side]);
   const insetsFor = (values: readonly number[]) =>
-    Object.fromEntries(SIDES.map((side) => [side, insetFor(side, values[index(side)])])) as Record<
-      ChromeSide,
-      number
-    >;
+    Object.fromEntries(
+      SIDES.map((side) => [side, insetFor(side, values[index(side)] ?? 0)]),
+    ) as Record<ChromeSide, number>;
   const mainLayers = (
     [
       [scene.mainLeftEdge, mainLeftEdgePose],
@@ -109,7 +108,7 @@ function layers(): SpringLayer[] {
   const dividers = active.flatMap((side): SpringLayer[] => {
     const el = side === "left" ? scene.leftDivider : scene.rightDivider;
     if (!el) return [];
-    return [{ el, pose: (values) => dividerPose(side, insetFor(side, values[index(side)])) }];
+    return [{ el, pose: (values) => dividerPose(side, insetFor(side, values[index(side)] ?? 0)) }];
   });
   const panes = active.flatMap((side): SpringLayer[] => {
     const track = tracks[side];
@@ -118,7 +117,8 @@ function layers(): SpringLayer[] {
       {
         el: scene[side],
         pose: (values) => {
-          const offset = side === "left" ? values[0] - track.width : track.width - values[1];
+          const offset =
+            side === "left" ? (values[0] ?? 0) - track.width : track.width - (values[1] ?? 0);
           return { transform: `translate3d(${px(offset)}, 0, 0)` };
         },
       },
@@ -137,9 +137,12 @@ function launch(state: SpringState): void {
   motion.stop();
   if (!SIDES.some((side) => tracks[side])) return;
   const targets = SIDES.map((side, i) => tracks[side]?.to ?? state.value.at(i) ?? 0);
-  const channels = springChannels(state, targets, PANE_REST).map((channel, i) =>
-    tracks[SIDES[i]] ? channel : { from: channel.to, to: channel.to, velocity: 0, rest: PANE_REST },
-  );
+  const channels = springChannels(state, targets, PANE_REST).map((channel, i) => {
+    const side = SIDES[i];
+    return side && tracks[side]
+      ? channel
+      : { from: channel.to, to: channel.to, velocity: 0, rest: PANE_REST };
+  });
   motion.play({
     channels,
     layers: layers(),
@@ -153,7 +156,7 @@ export function isPaneGliding(side?: ChromeSide): boolean {
 }
 
 export function livePaneWidth(side: ChromeSide, resting: number): number {
-  return tracks[side] ? liveState().value[index(side)] : resting;
+  return tracks[side] ? (liveState().value[index(side)] ?? resting) : resting;
 }
 
 export function stopPaneGlide(side?: ChromeSide): void {
@@ -194,7 +197,7 @@ const pose = (unit: ChromeUnit) => {
   return rect.width > 0 ? { left: rect.left, top: rect.top } : null;
 };
 
-const unitPose = ([x, y]: readonly number[]): Keyframe => ({
+const unitPose = ([x = 0, y = 0]: readonly number[]): Keyframe => ({
   transform: `translate3d(${px(x)}, ${px(y)}, 0)`,
 });
 

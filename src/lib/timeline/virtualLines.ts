@@ -39,8 +39,10 @@ export function shouldVirtualizeLines(totalCount: number): boolean {
 
 export function buildRowOffsets(heights: readonly number[]): Float64Array {
   const offsets = new Float64Array(heights.length + 1);
-  for (let i = 0; i < heights.length; i++) {
-    offsets[i + 1] = offsets[i] + heights[i];
+  let total = 0;
+  for (const [i, height] of heights.entries()) {
+    total += height;
+    offsets[i + 1] = total;
   }
   return offsets;
 }
@@ -48,12 +50,12 @@ export function buildRowOffsets(heights: readonly number[]): Float64Array {
 function findRowAtOffset(offsets: ArrayLike<number>, target: number): number {
   const totalCount = offsets.length - 1;
   if (target <= 0) return 0;
-  if (target >= offsets[totalCount]) return totalCount;
+  if (target >= (offsets[totalCount] ?? 0)) return totalCount;
   let low = 0;
   let high = totalCount - 1;
   while (low < high) {
     const mid = (low + high) >> 1;
-    if (offsets[mid + 1] <= target) low = mid + 1;
+    if ((offsets[mid + 1] ?? 0) <= target) low = mid + 1;
     else high = mid;
   }
   return low;
@@ -71,7 +73,7 @@ export function computeVirtualWindow(input: {
   if (totalCount <= 0) {
     return { start: 0, end: 0, topSpacerPx: 0, bottomSpacerPx: 0, totalHeightPx: 0 };
   }
-  const totalHeightPx = offsets[totalCount];
+  const totalHeightPx = offsets[totalCount] ?? 0;
   const clampedScroll = Math.max(0, Math.min(input.scrollTop, totalHeightPx));
   const firstVisible = findRowAtOffset(offsets, clampedScroll);
   const bottomEdge = clampedScroll + Math.max(0, input.viewportHeight);
@@ -85,7 +87,7 @@ export function computeVirtualWindow(input: {
     let high = totalCount;
     while (low < high) {
       const mid = (low + high) >> 1;
-      if (offsets[mid] < bottomEdge) low = mid + 1;
+      if ((offsets[mid] ?? 0) < bottomEdge) low = mid + 1;
       else high = mid;
     }
     lastVisibleExclusive = low;
@@ -95,8 +97,8 @@ export function computeVirtualWindow(input: {
   return {
     start,
     end,
-    topSpacerPx: offsets[start],
-    bottomSpacerPx: totalHeightPx - offsets[end],
+    topSpacerPx: offsets[start] ?? 0,
+    bottomSpacerPx: totalHeightPx - (offsets[end] ?? 0),
     totalHeightPx,
   };
 }
@@ -159,23 +161,23 @@ function collectRowNodes(value: unknown, out: Node[]): void {
 }
 
 function appendNodes(parent: Node, nodes: readonly Node[]): void {
-  for (let i = 0; i < nodes.length; i++) parent.appendChild(nodes[i]);
+  for (const node of nodes) parent.appendChild(node);
 }
 
 function removeNodes(nodes: readonly Node[]): void {
-  for (let i = 0; i < nodes.length; i++) nodes[i].parentNode?.removeChild(nodes[i]);
+  for (const node of nodes) node.parentNode?.removeChild(node);
 }
 
 function disposeRows<T>(rows: readonly MountedRow<T>[]): void {
-  for (let i = 0; i < rows.length; i++) rows[i].dispose();
+  for (const row of rows) row.dispose();
 }
 
 function isBeforeAnchor(nodes: readonly Node[], anchor: Node | null): boolean {
   if (nodes.length === 0) return true;
   for (let i = 0; i < nodes.length - 1; i++) {
-    if (nodes[i].nextSibling !== nodes[i + 1]) return false;
+    if (nodes[i]?.nextSibling !== nodes[i + 1]) return false;
   }
-  return nodes[nodes.length - 1].nextSibling === anchor;
+  return nodes[nodes.length - 1]?.nextSibling === anchor;
 }
 
 function insertFragmentBefore(
@@ -197,7 +199,7 @@ export function VirtualRows<T>(props: {
   let mounted: MountedRow<T>[] = [];
 
   const mountRow = (item: T, renderRow: (item: T) => JSX.Element): MountedRow<T> => {
-    let dispose!: () => void;
+    let dispose: () => void = () => {};
     const nodes: Node[] = [];
     createRoot((d) => {
       dispose = d;
@@ -228,8 +230,8 @@ export function VirtualRows<T>(props: {
     if (mounted.length === 0) {
       const fragment = document.createDocumentFragment();
       const nextMounted: MountedRow<T>[] = [];
-      for (let i = 0; i < nextItems.length; i++) {
-        const row = mountRow(nextItems[i], renderRow);
+      for (const item of nextItems) {
+        const row = mountRow(item, renderRow);
         nextMounted.push(row);
         appendNodes(fragment, row.nodes);
       }
@@ -240,8 +242,8 @@ export function VirtualRows<T>(props: {
 
     if (mounted.length === nextItems.length) {
       let same = true;
-      for (let i = 0; i < nextItems.length; i++) {
-        if (mounted[i].item !== nextItems[i]) {
+      for (const [i, item] of nextItems.entries()) {
+        if (mounted[i]?.item !== item) {
           same = false;
           break;
         }
@@ -250,8 +252,7 @@ export function VirtualRows<T>(props: {
     }
 
     const reusable = new Map<T, MountedRow<T>[]>();
-    for (let i = 0; i < mounted.length; i++) {
-      const row = mounted[i];
+    for (const row of mounted) {
       const bucket = reusable.get(row.item);
       if (bucket) bucket.push(row);
       else reusable.set(row.item, [row]);
@@ -259,8 +260,8 @@ export function VirtualRows<T>(props: {
 
     const nextSlots: (MountedRow<T> | null)[] = [];
     const kept = new Set<MountedRow<T>>();
-    for (let i = 0; i < nextItems.length; i++) {
-      const row = reusable.get(nextItems[i])?.shift();
+    for (const item of nextItems) {
+      const row = reusable.get(item)?.shift();
       if (row) {
         nextSlots.push(row);
         kept.add(row);
@@ -274,8 +275,8 @@ export function VirtualRows<T>(props: {
       container.textContent = "";
       const fragment = document.createDocumentFragment();
       const nextMounted: MountedRow<T>[] = [];
-      for (let i = 0; i < nextItems.length; i++) {
-        const row = mountRow(nextItems[i], renderRow);
+      for (const item of nextItems) {
+        const row = mountRow(item, renderRow);
         nextMounted.push(row);
         appendNodes(fragment, row.nodes);
       }
@@ -284,8 +285,7 @@ export function VirtualRows<T>(props: {
       return;
     }
 
-    for (let i = 0; i < mounted.length; i++) {
-      const row = mounted[i];
+    for (const row of mounted) {
       if (!kept.has(row)) {
         removeNodes(row.nodes);
         row.dispose();
@@ -297,15 +297,17 @@ export function VirtualRows<T>(props: {
       const existing = nextSlots[i];
       if (existing) {
         if (!isBeforeAnchor(existing.nodes, anchor)) {
-          if (existing.nodes.length === 1) {
-            container.insertBefore(existing.nodes[0], anchor);
+          const single = existing.nodes.length === 1 ? existing.nodes[0] : undefined;
+          if (single) {
+            container.insertBefore(single, anchor);
           } else {
             const fragment = document.createDocumentFragment();
             appendNodes(fragment, existing.nodes);
             insertFragmentBefore(container, fragment, anchor);
           }
         }
-        if (existing.nodes.length > 0) anchor = existing.nodes[0];
+        const firstNode = existing.nodes[0];
+        if (firstNode) anchor = firstNode;
         continue;
       }
 
@@ -315,9 +317,11 @@ export function VirtualRows<T>(props: {
       const fragment = document.createDocumentFragment();
       let firstInserted: Node | null = null;
       for (let k = runStart; k <= runEnd; k++) {
-        const row = mountRow(nextItems[k], renderRow);
+        const item = nextItems[k];
+        if (item === undefined) continue;
+        const row = mountRow(item, renderRow);
         nextSlots[k] = row;
-        if (!firstInserted && row.nodes.length > 0) firstInserted = row.nodes[0];
+        if (!firstInserted && row.nodes[0]) firstInserted = row.nodes[0];
         appendNodes(fragment, row.nodes);
       }
       if (firstInserted) {
@@ -326,7 +330,7 @@ export function VirtualRows<T>(props: {
       }
     }
 
-    mounted = nextSlots as MountedRow<T>[];
+    mounted = nextSlots.filter((slot): slot is MountedRow<T> => slot !== null);
   });
 
   onCleanup(() => {
@@ -421,7 +425,7 @@ export function createVirtualLineScroller<T>(options: {
       if (!offsets || clientSize <= 0) return null;
       return {
         scrollPos: scrollTop(),
-        scrollSize: offsets[offsets.length - 1] + verticalPadding,
+        scrollSize: (offsets[offsets.length - 1] ?? 0) + verticalPadding,
         clientSize,
       };
     });

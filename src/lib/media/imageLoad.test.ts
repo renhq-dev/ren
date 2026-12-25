@@ -13,6 +13,7 @@ import {
 } from "./imageLoad";
 import { collectLightboxGallery } from "./lightboxGallery";
 import { IMAGE_TARGET, resolveContextTarget, CONTEXT_SCOPE } from "../interaction/contextMenu";
+import { must } from "../../test/assert";
 
 function createFakeWake() {
   const listeners = new Set<() => void>();
@@ -286,7 +287,7 @@ describe("createImageLoadController", () => {
       alt: "Shot",
       closest: () => null,
     } as unknown as HTMLImageElement;
-    expect(collectLightboxGallery(img).items[0].src).toBe("/local-image?path=%2Ftmp%2Fa.png");
+    expect(must(collectLightboxGallery(img).items[0]).src).toBe("/local-image?path=%2Ftmp%2Fa.png");
 
     const scope = {
       parentElement: null,

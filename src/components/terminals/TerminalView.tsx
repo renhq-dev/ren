@@ -93,7 +93,7 @@ interface TerminalListItemProps {
   onSelect: (byKeyboard: boolean) => void;
   onClosePress: (byKeyboard: boolean) => void;
   onCloseBlur: () => void;
-  onContextMenu?: (e: MouseEvent) => void;
+  onContextMenu?: ((e: MouseEvent) => void) | undefined;
   onStartRename: () => void;
 }
 
@@ -197,12 +197,12 @@ function TerminalListItem(props: TerminalListItemProps) {
 }
 
 export function SignInTerminalFailureCard(props: {
-  label?: string;
+  label?: string | undefined;
   error: string | null;
-  as?: "h2" | "h3";
-  retrying?: boolean;
+  as?: "h2" | "h3" | undefined;
+  retrying?: boolean | undefined;
   onClose: () => void;
-  onRetry?: () => void;
+  onRetry?: (() => void) | undefined;
 }) {
   const onClose = createMemo(() => props.onClose);
   const onRetry = createMemo(() => props.onRetry);
@@ -677,7 +677,7 @@ export default function TerminalView(props: TerminalViewProps) {
                     size={12}
                     fill="currentColor"
                     strokeWidth={0}
-                    class={confirming() ? undefined : rows.rowIcon}
+                    class={confirming() ? "" : rows.rowIcon}
                     aria-hidden="true"
                   />
                   <span class={rows.rowLabel}>

@@ -1,6 +1,7 @@
 import { marked, type Tokens } from "marked";
 import { describe, expect, it } from "vitest";
 import { CODE_TAB, parseMessageSegments, reconcileSegments } from "./segments";
+import { must } from "../../test/assert";
 
 describe("parseMessageSegments", () => {
   it("extracts standalone visual links, images, and fenced code blocks without colliding", () => {
@@ -120,7 +121,7 @@ describe("parseMessageSegments", () => {
         const code = item.tokens.find((child): child is Tokens.Code => child.type === "code");
         items.push({
           code: code?.text.replaceAll(CODE_TAB, "\t") ?? null,
-          text: item.text.split("\n")[0],
+          text: item.text.split("\n")[0] ?? "",
         });
       },
     );
@@ -151,13 +152,13 @@ describe("parseMessageSegments", () => {
     const { kinds, items } = stepCode(text);
     expect(kinds).toEqual(["markdown"]);
     expect(items.map((item) => item.code)).toEqual([code, null]);
-    expect(items[1].text).toBe("Next");
+    expect(must(items[1]).text).toBe("Next");
   });
 
   it("keeps the tabs of code written at the step's own indentation", () => {
-    expect(stepCode("1. Save:\n   ```make\n   build:\n   \tgo build\n   ```").items[0].code).toBe(
-      "build:\n\tgo build",
-    );
+    expect(
+      must(stepCode("1. Save:\n   ```make\n   build:\n   \tgo build\n   ```").items[0]).code,
+    ).toBe("build:\n\tgo build");
     expect(
       stepCode("1. Run:\n   \t```sh\n    ls\n   ```\n2. Next").items.map((item) => item.code),
     ).toEqual(["ls", null]);
@@ -192,7 +193,7 @@ describe("parseMessageSegments", () => {
     for (let end = text.indexOf("11."); end <= text.length; end++) {
       const { kinds, items } = stepCode(text.slice(0, end), true);
       expect(kinds).toEqual(["markdown"]);
-      expect(items[0].code).toBe("ls");
+      expect(must(items[0]).code).toBe("ls");
     }
   });
 
@@ -216,7 +217,7 @@ describe("parseMessageSegments", () => {
     const input = 'Use `[Title](file:///tmp/a.html "visual")` on its own line.';
     const segments = parseMessageSegments(input);
     expect(segments).toHaveLength(1);
-    expect(segments[0].kind).toBe("markdown");
+    expect(must(segments[0]).kind).toBe("markdown");
   });
 
   it("preserves visual and image segment references while trailing text streams in", () => {
@@ -257,8 +258,8 @@ describe("parseMessageSegments", () => {
     expect(parseMessageSegments(`${image} with a caption`, [])).toEqual([
       { kind: "markdown", key: "md:0", text: `${image} with a caption` },
     ]);
-    expect(parseMessageSegments(`${image}\n`, [])[1].kind).toBe("image");
-    expect(parseMessageSegments(image)[1].kind).toBe("image");
+    expect(must(parseMessageSegments(`${image}\n`, [])[1]).kind).toBe("image");
+    expect(must(parseMessageSegments(image)[1]).kind).toBe("image");
   });
 
   it.each(["![Shot](/a.png)", "```js"])(

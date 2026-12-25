@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { redactVoiceConfig } from "./voiceConfig";
 import { createVoiceConfigStore } from "./voiceConfigStore";
 import type { WakeSource } from "../platform/wake";
+import { must } from "../../test/assert";
 
 const view = redactVoiceConfig({ engine: "gemini", gemini: { apiKey: "AIzaTESTKEY0SUMA" } });
 
@@ -117,9 +118,10 @@ describe("createVoiceConfigStore", () => {
     const store = createVoiceConfigStore({ fetch, onWake: fakeWake().onWake });
     await settle();
     await store.save({ engine: "host" });
-    expect(calls[1][0]).toBe("/api/voice-config");
-    expect(calls[1][1]?.method).toBe("PUT");
-    expect(JSON.parse(typeof calls[1][1]?.body === "string" ? calls[1][1].body : "")).toEqual({
+    expect(must(calls[1])[0]).toBe("/api/voice-config");
+    expect(must(calls[1])[1]?.method).toBe("PUT");
+    const body = must(calls[1])[1]?.body;
+    expect(JSON.parse(typeof body === "string" ? body : "")).toEqual({
       engine: "host",
     });
     expect(store.config().engine).toBe("host");

@@ -12,7 +12,7 @@ interface HostSystemActionsProps {
   store: SystemStore | null;
   hostKey: string;
   disabled?: boolean;
-  onRestart?: () => Promise<boolean>;
+  onRestart?: (() => Promise<boolean>) | undefined;
   restartTooltip?: string;
   onDiagnostics: (text: string) => void;
   children?: JSX.Element;

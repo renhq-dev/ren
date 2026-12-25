@@ -9,7 +9,7 @@ interface CodeBlockProps {
   code: string;
   arrive?: boolean;
   streaming?: boolean;
-  hydrating?: boolean;
+  hydrating?: boolean | undefined;
 }
 
 function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean }) {

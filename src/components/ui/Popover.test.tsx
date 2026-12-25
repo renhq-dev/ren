@@ -43,9 +43,10 @@ function mockAnimate() {
   HTMLElement.prototype.animate = vi.fn(
     (kf: Keyframe[], opts?: KeyframeAnimationOptions | number) => {
       let onfinish: (() => void) | null = null;
+      const duration = typeof opts === "number" ? opts : (opts?.duration as number | undefined);
       const anim = {
         currentTime: 0,
-        duration: typeof opts === "number" ? opts : (opts?.duration as number | undefined),
+        ...(duration !== undefined ? { duration } : {}),
         keyframes: kf,
         cancel: vi.fn(() => {
           const index = anims.indexOf(anim);

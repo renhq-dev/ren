@@ -48,9 +48,15 @@ export function syncShimmerPhase(event: AnimationEvent & { currentTarget: HTMLEl
   }
 }
 
+const STATUS_LABEL_OUT_END: Keyframe = {
+  opacity: 0,
+  transform: "translate3d(0, -3px, 0)",
+  filter: "blur(1.4px)",
+};
+
 const STATUS_LABEL_OUT_FRAMES: Keyframe[] = [
   { opacity: 1, transform: "translate3d(0, 0, 0)", filter: "blur(0px)" },
-  { opacity: 0, transform: "translate3d(0, -3px, 0)", filter: "blur(1.4px)" },
+  STATUS_LABEL_OUT_END,
 ];
 
 export interface StatusAnimTarget {
@@ -66,22 +72,22 @@ function isSpringAnimatable(
 }
 
 export interface StatusLabelMirror {
-  currentEl?: StatusAnimTarget;
-  exitingEl?: StatusAnimTarget;
+  currentEl?: StatusAnimTarget | undefined;
+  exitingEl?: StatusAnimTarget | undefined;
 }
 
 interface StatusLabelPlayInput {
   trackEl: StatusAnimTarget;
   currentEl: StatusAnimTarget;
-  exitingEl?: StatusAnimTarget | null;
-  mirror?: StatusLabelMirror | null;
+  exitingEl?: StatusAnimTarget | null | undefined;
+  mirror?: StatusLabelMirror | null | undefined;
   fromWidth: number;
   toWidth: number;
-  fromWidthVelocity?: number;
-  exitingMaxWidth?: number;
-  exitingStartOpacity?: number;
-  inStartProgress?: number;
-  keepExiting?: boolean;
+  fromWidthVelocity?: number | undefined;
+  exitingMaxWidth?: number | undefined;
+  exitingStartOpacity?: number | undefined;
+  inStartProgress?: number | undefined;
+  keepExiting?: boolean | undefined;
 }
 
 interface StatusWidthState {
@@ -125,7 +131,7 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
 
   const captureWidth = (): StatusWidthState | null => {
     const live = widthMotion.current()?.state();
-    return live ? { width: live.value[0], velocity: live.velocity[0] } : null;
+    return live ? { width: live.value[0] ?? 0, velocity: live.velocity[0] ?? 0 } : null;
   };
 
   const capture = (): StatusTransitionSnapshot => {
@@ -140,13 +146,13 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
     return {
       width: captureWidth(),
       layoutWidth,
-      inProgress: liveIn ? Math.max(0, Math.min(1, liveIn.value[0])) : 1,
+      inProgress: liveIn ? Math.max(0, Math.min(1, liveIn.value[0] ?? 0)) : 1,
       hasOutAnim,
       outOpacity,
     };
   };
 
-  const cancel = (options?: { keepExiting?: boolean }): StatusWidthState | null => {
+  const cancel = (options?: { keepExiting?: boolean | undefined }): StatusWidthState | null => {
     const live = captureWidth();
     if (!options?.keepExiting) {
       gen += 1;
@@ -188,7 +194,7 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
                   transform: `translate3d(0, ${((1 - outStartOpacity) * 4).toFixed(2)}px, 0)`,
                   filter: `blur(${((1 - outStartOpacity) * 1.6).toFixed(2)}px)`,
                 },
-                STATUS_LABEL_OUT_FRAMES[1],
+                STATUS_LABEL_OUT_END,
               ]
             : STATUS_LABEL_OUT_FRAMES;
         const fadeOut = (el: StatusAnimTarget) =>
@@ -223,7 +229,7 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
 
     const inStart = Math.max(0, Math.min(1, input.inStartProgress ?? 0));
     if (isSpringAnimatable(currentEl) && inStart < 0.98) {
-      const pose = ([p]: readonly number[]) => {
+      const pose = ([p = 0]: readonly number[]) => {
         const q = Math.max(0, Math.min(1, p));
         const y = (1 - p) * 4;
         const blur = (1 - q) * 1.6;
@@ -265,7 +271,7 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
         layers: [
           {
             el: trackEl,
-            pose: ([w]) => ({ width: `${Math.max(0, w).toFixed(2)}px` }),
+            pose: ([w = 0]) => ({ width: `${Math.max(0, w).toFixed(2)}px` }),
           },
         ],
         preset: SPRING_UI,
@@ -285,14 +291,14 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
 
 interface StatusLabelStateOptions<T = string> {
   label: () => T | null;
-  equals?: (a: T, b: T) => boolean;
-  resetKey?: () => unknown;
+  equals?: ((a: T, b: T) => boolean) | undefined;
+  resetKey?: (() => unknown) | undefined;
   reducedMotion: () => boolean;
   elements: () => {
     trackEl: StatusAnimTarget | undefined;
     currentEl: StatusAnimTarget | undefined;
     exitingEl: StatusAnimTarget | undefined;
-    mirror?: StatusLabelMirror | null;
+    mirror?: StatusLabelMirror | null | undefined;
   };
 }
 

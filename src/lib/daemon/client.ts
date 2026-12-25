@@ -129,15 +129,15 @@ interface ArchivedThreadsHandlers {
 
 function toHarnessSubagentInfo(raw: {
   id: string;
-  provider?: string;
-  model?: string | null;
+  provider?: string | undefined;
+  model?: string | null | undefined;
   title: string | null;
   description: string | null;
-  subtitle?: string | null;
+  subtitle?: string | null | undefined;
   status: string;
-  cwd?: string | null;
+  cwd?: string | null | undefined;
   createdAt: string;
-  toolCallId?: string | null;
+  toolCallId?: string | null | undefined;
 }): HarnessSubagentInfo {
   const type = raw.title?.trim() ?? "";
   const title = raw.description?.trim() || type || "Subagent";
@@ -162,7 +162,7 @@ export interface DictationEventHandlers {
     dictationId: string;
     error: string;
     retryable: boolean;
-    reasonCode?: string;
+    reasonCode?: string | undefined;
   }) => void;
 }
 
@@ -799,7 +799,7 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
     respondToPermission: routed("respondToPermission"),
     sendAgentMessage: routed("sendAgentMessage"),
     listSkills: (source) => {
-      if ("threadId" in source && source.threadId !== undefined) {
+      if ("threadId" in source) {
         const { rawId, client } = route(source.threadId);
         return client.listSkills({ ...source, threadId: rawId });
       }

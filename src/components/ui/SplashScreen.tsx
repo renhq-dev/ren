@@ -18,8 +18,8 @@ export function isSplashDiagnostic(text: string): boolean {
 
 export function resolveSplashError(input: {
   error: string | null;
-  diagnostic?: string | null;
-  hint?: string | null;
+  diagnostic?: string | null | undefined;
+  hint?: string | null | undefined;
 }) {
   const rawError = input.error?.trim() || null;
   const rawHint = input.hint?.trim() || null;
@@ -47,10 +47,10 @@ export function resolveSplashError(input: {
 
 interface SplashErrorCardProps {
   error: string | null;
-  diagnostic?: string | null;
-  command?: string | null;
-  hint?: string | null;
-  retrying?: boolean;
+  diagnostic?: string | null | undefined;
+  command?: string | null | undefined;
+  hint?: string | null | undefined;
+  retrying?: boolean | undefined;
   class?: string;
   bodyClass?: string;
   bodyRef?: (el: HTMLDivElement) => void;

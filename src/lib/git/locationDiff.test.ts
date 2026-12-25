@@ -25,6 +25,7 @@ import {
   trimLocationDiffCache,
   type LocationDiffFile,
 } from "./locationDiff";
+import { must } from "../../test/assert";
 
 const makeFile = (overrides: Partial<LocationDiffFile> = {}): LocationDiffFile => ({
   path: "src/App.tsx",
@@ -113,11 +114,11 @@ describe("locationDiff pure helpers", () => {
       { kind: "gap", count: 13 },
       { kind: "context", text: "end" },
     ]);
-    expect(keyedDiffLines(makeFile({ status: "too_large" }))[0].line).toEqual({
+    expect(must(keyedDiffLines(makeFile({ status: "too_large" }))[0]).line).toEqual({
       kind: "note",
       text: "Diff too large to display",
     });
-    expect(keyedDiffLines(makeFile({ status: "binary", isNew: true }))[0].line).toEqual({
+    expect(must(keyedDiffLines(makeFile({ status: "binary", isNew: true }))[0]).line).toEqual({
       kind: "note",
       text: "New binary file",
     });
@@ -133,7 +134,7 @@ describe("locationDiff pure helpers", () => {
     });
     const prev = keyedDiffLines(makeFile({ hunks: [hunk(5, "x")] }));
     const moved = keyedDiffLines(makeFile({ hunks: [hunk(8, "x")] }));
-    expect(reuseDiffLines(prev, moved)[1].line).toBe(prev[1].line);
+    expect(must(reuseDiffLines(prev, moved)[1]).line).toBe(must(prev[1]).line);
 
     const base = {
       baseRef: "refs/remotes/origin/main",
@@ -178,7 +179,7 @@ describe("locationDiff pure helpers", () => {
       });
     expect(items(3, 0).map((i) => i.id)).toEqual(["uncommitted", "branch", "commits"]);
     expect(
-      [items(0, 0), items(3, 0), items(0, 5), items(2, 5)].map((list) => list[2].count),
+      [items(0, 0), items(3, 0), items(0, 5), items(2, 5)].map((list) => must(list[2]).count),
     ).toEqual([undefined, "3 ahead", "5 behind", "2 ahead, 5 behind"]);
     expect(gitViewLabel("branch", null)).toBe("Uncommitted");
 
@@ -225,8 +226,8 @@ describe("createLocationDiffStore & byte cache", () => {
       expect(observeDiff).not.toHaveBeenCalled();
       setEnabled(true);
       expect(observeDiff).toHaveBeenCalledTimes(2);
-      observers[0].snapshot(ready([makeFile({ path: "dirty.ts" })]));
-      observers[1].snapshot(ready([makeFile({ path: "branch.ts" })]));
+      must(observers[0]).snapshot(ready([makeFile({ path: "dirty.ts" })]));
+      must(observers[1]).snapshot(ready([makeFile({ path: "branch.ts" })]));
       expect(store.files().map((f) => f.path)).toEqual(["dirty.ts"]);
       store.setMode("branch");
       expect(store.files().map((f) => f.path)).toEqual(["branch.ts"]);
@@ -238,7 +239,7 @@ describe("createLocationDiffStore & byte cache", () => {
 
       const stale = observers[0];
       setCwd("/repo/b");
-      stale.snapshot(ready([makeFile({ path: "stale.ts" })]));
+      must(stale).snapshot(ready([makeFile({ path: "stale.ts" })]));
       expect(store.files()).toEqual([]);
 
       observers.at(-1)!.snapshot({
@@ -281,11 +282,16 @@ describe("createLocationDiffStore & byte cache", () => {
     try {
       expect(status()).toEqual([[], true, null]);
       setConn("connected");
-      observers[0].snapshot(ready([makeFile({ path: "kept.ts" })]));
+      must(observers[0]).snapshot(ready([makeFile({ path: "kept.ts" })]));
       clearLocationDiffCache();
       setConn("reconnecting");
       expect(status()).toEqual([["kept.ts"], false, null]);
-      observers[0].snapshot({ subscriptionId: "", phase: "loading", revision: 0, entries: [] });
+      must(observers[0]).snapshot({
+        subscriptionId: "",
+        phase: "loading",
+        revision: 0,
+        entries: [],
+      });
       setConn("connected");
       expect(status()).toEqual([["kept.ts"], false, null]);
       expect([observeDiff.mock.calls.length, release.mock.calls.length]).toEqual([1, 0]);
@@ -293,7 +299,7 @@ describe("createLocationDiffStore & byte cache", () => {
       setConn("reconnecting");
       setCwd("/repo/cold");
       expect(status()).toEqual([[], true, null]);
-      observers[1].snapshot(ready([makeFile({ path: "cold.ts" })]));
+      must(observers[1]).snapshot(ready([makeFile({ path: "cold.ts" })]));
       expect(status()).toEqual([["cold.ts"], false, null]);
       setOnline(false);
       setCwd("/repo/peer");
@@ -324,12 +330,12 @@ describe("createLocationDiffStore & byte cache", () => {
     });
     try {
       expect([store.uncommitted.settled(), store.uncommitted.loading()]).toEqual([false, false]);
-      observers[0].snapshot(ready([]));
+      must(observers[0]).snapshot(ready([]));
       expect(store.uncommitted.settled()).toBe(true);
 
       setIsClean(false);
       setCwd("/repo/dirty");
-      observers[1].snapshot(ready([makeFile({ path: "a.ts" })]));
+      must(observers[1]).snapshot(ready([makeFile({ path: "a.ts" })]));
       expect(store.uncommitted.files().map((f) => f.path)).toEqual(["a.ts"]);
 
       setIsClean(true);
@@ -383,15 +389,15 @@ describe("createLocationDiffStore & byte cache", () => {
     try {
       const chunk = [big("a.ts", 512 * 1024 * 3)];
       expect(estimateDiffFilesBytes(chunk)).toBe((4 + 512 * 1024 * 3) * 2);
-      observers[0].snapshot(ready(chunk));
+      must(observers[0]).snapshot(ready(chunk));
       setCwd("/repo/2");
-      observers[1].snapshot(ready([big("b.ts", 512 * 1024 * 3)]));
+      must(observers[1]).snapshot(ready([big("b.ts", 512 * 1024 * 3)]));
       setCwd("/repo/3");
-      observers[2].snapshot(ready([big("c.ts", 512 * 1024 * 3)]));
+      must(observers[2]).snapshot(ready([big("c.ts", 512 * 1024 * 3)]));
       expect(locationDiffCacheStats().entries).toBe(2);
       expect(locationDiffCacheStats().bytes).toBeLessThanOrEqual(MAX_DIFF_CACHE_BYTES);
       setCwd("/repo/4");
-      observers[3].snapshot(ready([big("huge.ts", MAX_DIFF_CACHE_BYTES)]));
+      must(observers[3]).snapshot(ready([big("huge.ts", MAX_DIFF_CACHE_BYTES)]));
       expect(locationDiffCacheStats().entries).toBe(2);
       expect(trimLocationDiffCache(Math.floor(MAX_DIFF_CACHE_BYTES * 0.25))).toBe(2);
       expect(locationDiffCacheStats()).toEqual({ entries: 0, bytes: 0 });

@@ -37,21 +37,21 @@ interface PointerDragPoint {
 
 export interface PointerDragOptions<Item, Target> {
   listEl: HTMLElement;
-  getScrollEl?: () => HTMLElement | undefined;
-  getGestureLockEl?: () => HTMLElement | null;
+  getScrollEl?: (() => HTMLElement | undefined) | undefined;
+  getGestureLockEl?: (() => HTMLElement | null) | undefined;
   canStart: () => boolean;
-  preventMouseDown?: boolean;
-  touchLongPress?: { delayMs: number; slopPx: number };
+  preventMouseDown?: boolean | undefined;
+  touchLongPress?: { delayMs: number; slopPx: number } | undefined;
   resolveDraggable: (target: EventTarget | null) => { item: Item; sourceEl: HTMLElement } | null;
-  measureSourceRect?: (sourceEl: HTMLElement) => DragRect;
+  measureSourceRect?: ((sourceEl: HTMLElement) => DragRect) | undefined;
   resolveSettleRect: (item: Item) => DragRect | null;
   hitTest: (item: Item, pointer: PointerDragPoint) => Target | null;
   sameTarget: (a: Target | null, b: Target | null) => boolean;
   targetHapticKey: (target: Target | null) => string | null;
-  onDragStart?: (item: Item) => void;
-  onBeforeCommit?: (item: Item, start: { x: number; y: number }) => void;
-  onSettleStart?: () => void;
-  onReset?: () => void;
+  onDragStart?: ((item: Item) => void) | undefined;
+  onBeforeCommit?: ((item: Item, start: { x: number; y: number }) => void) | undefined;
+  onSettleStart?: (() => void) | undefined;
+  onReset?: (() => void) | undefined;
   onStateChange: (state: PointerDragState<Item, Target>) => void;
   onDrop: (item: Item, target: Target | null) => void;
 }
@@ -371,7 +371,7 @@ export function createPointerDragEngine<Item, Target>(
       layers: [
         {
           el,
-          pose: ([x, y]) => ({
+          pose: ([x = 0, y = 0]) => ({
             transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`,
           }),
         },

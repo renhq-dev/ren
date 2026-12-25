@@ -34,7 +34,10 @@ export function parseSurface(value: string | null | undefined): Surface | null {
   return null;
 }
 
-export function resolveSurface(input: { search?: string | null; stored?: string | null }): Surface {
+export function resolveSurface(input: {
+  search?: string | null | undefined;
+  stored?: string | null | undefined;
+}): Surface {
   let query: string | null = null;
   if (input.search) {
     try {

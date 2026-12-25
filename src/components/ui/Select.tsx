@@ -47,9 +47,9 @@ interface SelectProps<O extends SelectOption> {
   id?: string;
   value: string;
   options: readonly O[];
-  groups?: readonly SelectGroup[];
+  groups?: readonly SelectGroup[] | undefined;
   placeholder?: string;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
   invalid?: boolean;
   searchable?: boolean;
   searchLabel?: string;
@@ -57,9 +57,9 @@ interface SelectProps<O extends SelectOption> {
   menuLabel?: string;
   icon?: (option: O, place: "trigger" | "menu") => JSX.Element;
   tag?: (option: O) => JSX.Element;
-  class?: string;
+  class?: string | undefined;
   "aria-label"?: string;
-  "aria-describedby"?: string;
+  "aria-describedby"?: string | undefined;
   onChange: (value: string, option: O) => void;
 }
 

@@ -86,8 +86,8 @@ interface PendingModeSwitch extends ModeSwitchPlan {
 }
 
 interface ClaudeQuotaReportOptions {
-  accounts?: readonly UsageAccountRef[];
-  parentHarnessByAccountId?: ReadonlyMap<string, string>;
+  accounts?: readonly UsageAccountRef[] | undefined;
+  parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
 }
 
 export interface OutOfQuotaInput {
@@ -99,8 +99,8 @@ export interface OutOfQuotaInput {
   reports: readonly UsageReportEntry[];
   nowMs: number;
   onKey: boolean;
-  accounts?: readonly UsageAccountRef[];
-  parentHarnessByAccountId?: ReadonlyMap<string, string>;
+  accounts?: readonly UsageAccountRef[] | undefined;
+  parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
 }
 
 export interface OutOfQuotaCard {

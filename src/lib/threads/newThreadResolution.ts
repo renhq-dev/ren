@@ -22,7 +22,7 @@ type DraftHarnessOrigin = "global" | "project" | "manual";
 
 export interface NewThreadDraft {
   text: string;
-  hostId?: string | null;
+  hostId?: string | null | undefined;
   destination: NewThreadLocation | null;
   worktreeOptions: NewWorktreeOptions | null;
   folderId: string | null;
@@ -31,8 +31,8 @@ export interface NewThreadDraft {
   modelId: string | null;
   thinkingOptionId: string | null;
   modeId: string | null;
-  harnessOrigin?: DraftHarnessOrigin;
-  profileId?: string | null;
+  harnessOrigin?: DraftHarnessOrigin | undefined;
+  profileId?: string | null | undefined;
   systemPrompt: string | null;
   systemPromptSource: string | null;
   providerOptions: Record<string, unknown> | null;

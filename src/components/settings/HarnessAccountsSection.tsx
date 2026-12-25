@@ -36,8 +36,8 @@ interface HarnessAccountsSectionProps {
   store: HarnessesStore;
   connected: boolean;
   hasGeminiApiKey?: boolean;
-  onSignInAccount?: (input: SignInAccountRequest) => void;
-  onAccountsChanged?: () => void | Promise<void>;
+  onSignInAccount?: ((input: SignInAccountRequest) => void) | undefined;
+  onAccountsChanged?: (() => void | Promise<void>) | undefined;
   onAddAccount: () => void;
 }
 

@@ -108,18 +108,22 @@ export interface DaemonAdmitContext {
 
 export interface DaemonStoreOptions {
   reconcileSelectedId: (currentId: string | null) => string | null;
-  onThreadsListed?: (threads: readonly RenAgent[]) => void;
-  admitThread?: (
-    thread: RenAgent,
-    hostId: HostId | null,
-    daemon: DaemonClient | null,
-    context: DaemonAdmitContext,
-  ) => RenAgent;
-  onReconnected?: (client: RoutedRenDaemonClient) => void;
-  parseAlternateAccounts?: (
-    harnessConfigs: Record<string, unknown> | undefined,
-  ) => AlternateAccount[];
-  onPrimaryHarnessConfigs?: (harnessConfigs: Record<string, unknown> | undefined) => void;
+  onThreadsListed?: ((threads: readonly RenAgent[]) => void) | undefined;
+  admitThread?:
+    | ((
+        thread: RenAgent,
+        hostId: HostId | null,
+        daemon: DaemonClient | null,
+        context: DaemonAdmitContext,
+      ) => RenAgent)
+    | undefined;
+  onReconnected?: ((client: RoutedRenDaemonClient) => void) | undefined;
+  parseAlternateAccounts?:
+    | ((harnessConfigs: Record<string, unknown> | undefined) => AlternateAccount[])
+    | undefined;
+  onPrimaryHarnessConfigs?:
+    | ((harnessConfigs: Record<string, unknown> | undefined) => void)
+    | undefined;
 }
 
 export function createDaemonStore(options: DaemonStoreOptions) {

@@ -96,8 +96,8 @@ interface ConfirmedSendReconciliationOptions {
   threadId: Accessor<string | null>;
   optimistic: () => OptimisticStore;
   snapshot: (id: string) => {
-    rejectedSend?: { restoredIntoDraft: boolean; messageId: string } | null;
-    failedSend?: { messageId?: string | null } | null;
+    rejectedSend?: { restoredIntoDraft: boolean; messageId: string } | null | undefined;
+    failedSend?: { messageId?: string | null | undefined } | null | undefined;
   };
   reconcileConfirmed: (id: string, confirmed: ReadonlySet<string>) => boolean;
   bannerMessage: () => string | null | undefined;

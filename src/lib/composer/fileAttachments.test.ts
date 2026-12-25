@@ -16,6 +16,7 @@ import {
   type FileDraft,
 } from "./fileAttachments";
 import type { RenDaemonClient } from "../daemon/daemon";
+import { must } from "../../test/assert";
 
 type UploadResult = Awaited<ReturnType<RenDaemonClient["uploadFile"]>>;
 type UploadInput = Parameters<RenDaemonClient["uploadFile"]>[0];
@@ -102,14 +103,14 @@ describe("fileAttachments", () => {
         arrayBuffer: () => new Promise<ArrayBuffer>((r) => slowReads.push(r)),
       });
     const d1 = attachFiles(client, [slow("a.log"), slow("b.log")], target("a"));
-    target("a").update((d) => cancelUpload(d, read("a").uploads[0].id));
+    target("a").update((d) => cancelUpload(d, must(read("a").uploads[0]).id));
     slowReads.forEach((r) => r(new ArrayBuffer(1)));
     await started();
     expect(calls.map((c) => c.input.fileName)).toEqual(["b.log"]);
-    calls[0].resolve(uploaded("u-b", "b.log"));
+    must(calls[0]).resolve(uploaded("u-b", "b.log"));
     await d1;
     expect(names("a")).toEqual(["b.log"]);
-    target("a").update((d) => removeAttachment(d, d.attachments[0]));
+    target("a").update((d) => removeAttachment(d, must(d.attachments[0])));
     expect(names("a")).toEqual([]);
 
     const d2 = attachFiles(
@@ -118,8 +119,8 @@ describe("fileAttachments", () => {
       target("a"),
     );
     await started();
-    calls[1].reject(new Error("boom"));
-    calls[2].resolve({ requestId: "r", file: null, error: "Disk full" });
+    must(calls[1]).reject(new Error("boom"));
+    must(calls[2]).resolve({ requestId: "r", file: null, error: "Disk full" });
     await d2;
     expect(hasPendingUploads(read("a"))).toBe(false);
     expect(read("a").error?.split("; ").slice().sort()).toEqual([
@@ -157,9 +158,9 @@ describe("fileAttachments", () => {
         target("t"),
       );
       await started();
-      target("t").update((d) => removeImage(d, d.images[0].id));
-      calls[0].resolve(uploaded("u1", "a.png", "image/png"));
-      calls[1].resolve(uploaded("u2", "b.png", "image/png"));
+      target("t").update((d) => removeImage(d, must(d.images[0]).id));
+      must(calls[0]).resolve(uploaded("u1", "a.png", "image/png"));
+      must(calls[1]).resolve(uploaded("u2", "b.png", "image/png"));
       await done;
       expect([read("t").images.map((i) => i.uploaded?.id), read("t").error]).toEqual([
         ["u2"],

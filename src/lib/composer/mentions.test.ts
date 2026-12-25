@@ -21,6 +21,7 @@ import {
   trackMentionHistory,
 } from "./mentions";
 import { findSkillTokens, type SkillEntry } from "./skills";
+import { must } from "../../test/assert";
 
 const makeAgent = (overrides: Partial<RenAgent> & { id: string }): RenAgent =>
   ({
@@ -81,9 +82,9 @@ describe("mention candidates & search", () => {
       "Thread mentions",
     ]);
     expect([
-      candidates[0].contextLabel,
-      candidates[0].statusKind,
-      candidates[1].contextLabel,
+      must(candidates[0]).contextLabel,
+      must(candidates[0]).statusKind,
+      must(candidates[1]).contextLabel,
     ]).toEqual(["acme-app / main", "working", "Subagent of Sidebar swipe"]);
     expect(searchMentionCandidates(candidates, "", current.id).map((c) => c.id)).toEqual([
       parent.id,
@@ -117,7 +118,7 @@ describe("mention candidates & search", () => {
       ["ren thread", "deadbeef-cafe-4002"],
       ["Untitled thread", null],
     ]);
-    const wire = `[@One](thread://${candidates[0].shortId})`;
+    const wire = `[@One](thread://${must(candidates[0]).shortId})`;
     const hydrated = hydrateDraftFromWireText(wire);
     expect([hydrated.text, serializeMentionsForWire(hydrated.text, hydrated.bindings)]).toEqual([
       "@One",

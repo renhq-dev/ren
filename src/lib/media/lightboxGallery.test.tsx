@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { asHostId } from "../daemon/hostRef";
 import { fileOriginFromDom, LOCAL_FILE_ORIGIN } from "./filePreview";
 import { collectLightboxGallery, resolveZoomableMedia } from "./lightboxGallery";
+import { must } from "../../test/assert";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -102,7 +103,7 @@ describe("lightboxGallery video provenance", () => {
       items: [{ kind: "video", src: "https://cdn.example.com/clip.mp4", alt: "clip.mp4" }],
       index: 0,
     });
-    expect(gallery.items[0].file).toBeUndefined();
+    expect(must(gallery.items[0]).file).toBeUndefined();
   });
 
   it("blocks same-origin absolute, protocol-relative, and relative /local-video URLs for remote and unresolved nodes", () => {

@@ -30,7 +30,7 @@ const EXTENSIONS: Record<string, string> = {
 const DEFAULT_EXTENSIONS: Record<MediaKind, string> = { image: "png", video: "mp4" };
 
 function mimeOf(contentType: string | null | undefined): string {
-  return (contentType ?? "").split(";")[0].trim().toLowerCase();
+  return ((contentType ?? "").split(";")[0] ?? "").trim().toLowerCase();
 }
 
 function extensionFor(kind: MediaKind, contentType: string | null | undefined): string {
@@ -87,7 +87,7 @@ function sourceName(src: string, base: string): string {
 
 function dataUrlType(src: string): string | null {
   const match = /^data:([^;,]+)/i.exec(src.trim());
-  return match ? match[1] : null;
+  return match?.[1] ?? null;
 }
 
 function pageBase(): string {

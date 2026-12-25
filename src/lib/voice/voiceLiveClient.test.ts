@@ -13,6 +13,7 @@ import {
   LIVE_UNREACHABLE,
   voiceLiveUrl,
 } from "./voiceLiveClient";
+import { must } from "../../test/assert";
 
 class FakeSocket extends EventTarget {
   readyState: number = WebSocket.CONNECTING;
@@ -95,7 +96,7 @@ function setup({ host = true } = {}) {
   const begin = async () => {
     void dictation.start(anchor);
     await flush();
-    sockets[0].open();
+    must(sockets[0]).open();
   };
   return {
     dictation,
@@ -119,32 +120,31 @@ describe("voiceLiveClient & Gemini Live dictation", () => {
     const t = setup();
     await t.begin();
     t.speak(0.25);
-    expect(t.sockets[0].audio()).toEqual([]);
-    t.sockets[0].serve({ type: "ready" });
+    expect(must(t.sockets[0]).audio()).toEqual([]);
+    must(t.sockets[0]).serve({ type: "ready" });
     await flush();
-    expect(t.sockets[0].audio().map((c) => c.length)).toEqual([
-      LIVE_CHUNK_SAMPLES,
-      LIVE_CHUNK_SAMPLES,
-    ]);
-    t.sockets[0].serve({ type: "partial", text: "and ship it" });
+    expect(
+      must(t.sockets[0])
+        .audio()
+        .map((c) => c.length),
+    ).toEqual([LIVE_CHUNK_SAMPLES, LIVE_CHUNK_SAMPLES]);
+    must(t.sockets[0]).serve({ type: "partial", text: "and ship it" });
     expect(previewDictation(t.draft, t.anchor, t.dictation.partial()).spoken).toBe("and ship it");
     void t.dictation.finish();
     await flush();
-    t.sockets[0].serve({ type: "final", text: "And ship it." });
+    must(t.sockets[0]).serve({ type: "final", text: "And ship it." });
     await flush();
-    expect([t.onTranscript.mock.calls, t.dictation.phase(), t.sockets[0].readyState]).toEqual([
-      [["And ship it.", t.anchor]],
-      "idle",
-      WebSocket.CLOSED,
-    ]);
+    expect([t.onTranscript.mock.calls, t.dictation.phase(), must(t.sockets[0]).readyState]).toEqual(
+      [[["And ship it.", t.anchor]], "idle", WebSocket.CLOSED],
+    );
 
     const c = setup();
     await c.begin();
-    c.sockets[0].serve({ type: "ready" });
+    must(c.sockets[0]).serve({ type: "ready" });
     c.dictation.cancel();
-    c.sockets[0].serve({ type: "final", text: "drop" });
+    must(c.sockets[0]).serve({ type: "final", text: "drop" });
     await flush();
-    expect([c.sockets[0].texts(), c.onTranscript.mock.calls.length]).toEqual([
+    expect([must(c.sockets[0]).texts(), c.onTranscript.mock.calls.length]).toEqual([
       [{ type: "cancel" }],
       0,
     ]);
@@ -157,17 +157,17 @@ describe("voiceLiveClient & Gemini Live dictation", () => {
     ] as const) {
       const t = setup();
       await t.begin();
-      if (ready) t.sockets[0].serve({ type: "ready" });
-      t.sockets[0].drop();
+      if (ready) must(t.sockets[0]).serve({ type: "ready" });
+      must(t.sockets[0]).drop();
       await flush();
       expect(t.onError).toHaveBeenCalledExactlyOnceWith(msg);
     }
 
     const fb = setup();
     await fb.begin();
-    fb.sockets[0].serve({ type: "ready" });
+    must(fb.sockets[0]).serve({ type: "ready" });
     fb.speak(0.3);
-    fb.sockets[0].serve({ type: "error", message: OUT_OF_CREDIT, code: "quota" });
+    must(fb.sockets[0]).serve({ type: "error", message: OUT_OF_CREDIT, code: "quota" });
     expect([fb.dictation.engine(), fb.onQuota.mock.calls.length]).toEqual(["host", 1]);
     await flush();
     fb.speak(0.1);
@@ -181,8 +181,8 @@ describe("voiceLiveClient & Gemini Live dictation", () => {
 
     const rl = setup();
     await rl.begin();
-    rl.sockets[0].serve({ type: "ready" });
-    rl.sockets[0].serve({ type: "error", message: "rate limit", code: "rate-limit" });
+    must(rl.sockets[0]).serve({ type: "ready" });
+    must(rl.sockets[0]).serve({ type: "error", message: "rate limit", code: "rate-limit" });
     expect([
       rl.daemon.startDictationStream.mock.calls.length,
       rl.onError.mock.calls[0]?.[0],

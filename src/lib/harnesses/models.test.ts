@@ -27,6 +27,7 @@ import {
   type ReasoningOption,
 } from "./models";
 import type { RenDaemonClient } from "../daemon/daemon";
+import { must } from "../../test/assert";
 
 const CLAUDE_ENTRY: HarnessCatalogEntry = {
   provider: "claude",
@@ -222,7 +223,7 @@ describe("selection, permissions, gauge, and catalog refresh", () => {
       }),
     ).toMatchObject({ thinkingOptionId: "low", permissionId: "acceptEdits" });
     expect([
-      resolveModelReasoningOption(CLAUDE_ENTRY.models[1], "high"),
+      resolveModelReasoningOption(must(CLAUDE_ENTRY.models[1]), "high"),
       resolveModelReasoningOption(null, "high"),
     ]).toEqual(["medium", null]);
 
@@ -266,7 +267,7 @@ describe("selection, permissions, gauge, and catalog refresh", () => {
       },
     } as unknown as RenDaemonClient;
     const mapped = (await primaryHarnessCatalog.load(client))?.entries[0];
-    expect(mapped?.models[0].isDefault).toBe(true);
+    expect(must(mapped?.models[0]).isDefault).toBe(true);
     entries = [{ provider: "claude", status: "ready", enabled: false }];
     expect((await primaryHarnessCatalog.load(client))?.entries).toEqual([]);
   });

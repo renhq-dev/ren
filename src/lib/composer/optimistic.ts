@@ -87,9 +87,9 @@ export interface OptimisticStore {
     id: string;
     threadId: string;
     text: string;
-    images?: readonly UserImageRef[];
-    attachments?: readonly QueueAttachment[];
-    providerSwitch?: RenAgentQueueItem["providerSwitch"];
+    images?: readonly UserImageRef[] | undefined;
+    attachments?: readonly QueueAttachment[] | undefined;
+    providerSwitch?: RenAgentQueueItem["providerSwitch"] | undefined;
   }): void;
   imagePreviewsFor(id: string): readonly UserImageRef[] | undefined;
   ackQueue(threadId: string, id: string): void;

@@ -49,13 +49,13 @@ export function fakePluginClient(
     subs,
     invoke: invoked,
     push: (event: unknown) =>
-      subs[subs.length - 1].observer?.update({
+      subs.at(-1)?.observer?.update({
         type: "plugin.rpc.event",
         payload: { subscriptionId: "s", event },
       }),
-    fail: (message: string) => subs[subs.length - 1].reject(new Error(message)),
+    fail: (message: string) => subs.at(-1)?.reject(new Error(message)),
     close: () =>
-      subs[subs.length - 1].observer?.update({
+      subs.at(-1)?.observer?.update({
         type: "plugin.rpc.closed",
         payload: { subscriptionId: "s", error: "gone" },
       }),

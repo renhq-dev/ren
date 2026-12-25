@@ -86,7 +86,7 @@ type ActiveSettingsPage =
 interface SettingsDialogProps extends AdminSettingsProps {
   open: boolean;
   isMobile: boolean;
-  motion?: "none";
+  motion?: "none" | undefined;
   tab: SettingsView;
   onTabChange: (tab: SettingsView) => void;
   onClose: () => void;
@@ -116,7 +116,7 @@ interface SettingsDialogProps extends AdminSettingsProps {
   primaryConnected: boolean;
   appUpdates: AppUpdatesStore;
   onShowUpdateInSidebar: () => void;
-  onWhatsNewViewed?: () => void;
+  onWhatsNewViewed?: (() => void) | undefined;
   onClick?: (e: MouseEvent) => void;
 }
 

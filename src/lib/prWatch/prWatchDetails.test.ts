@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WatchedStatus, WatchView } from "@ren/protocol/ren/pr-watch";
 import { prStateWord, prWatchRows, withoutPrWatchWork } from "./prWatchDetails";
+import { must } from "../../test/assert";
 
 function status(number: number, overrides: Partial<WatchedStatus> = {}): WatchedStatus {
   return {
@@ -150,7 +151,10 @@ describe("withoutPrWatchWork", () => {
       `daemon:change-request-watch:pw_a:${pr}3`,
       "bash-1",
     ].map((id) => ({ id }));
-    expect(withoutPrWatchWork(items, rows).map(({ id }) => id)).toEqual([items[1].id, "bash-1"]);
+    expect(withoutPrWatchWork(items, rows).map(({ id }) => id)).toEqual([
+      must(items[1]).id,
+      "bash-1",
+    ]);
     expect(withoutPrWatchWork(items, [])).toEqual(items);
   });
 });

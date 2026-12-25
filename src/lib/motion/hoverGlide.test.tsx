@@ -8,6 +8,7 @@ import {
   type HoverGlideOptions,
 } from "./hoverGlide";
 import { REST_PX, settleMs, SPRING_CONTROL, SPRING_UI } from "./spring";
+import { must } from "../../test/assert";
 
 const ROW_H = 30;
 const GAP = 10;
@@ -138,9 +139,9 @@ describe("attachHoverGlide", () => {
       expect(calls).toHaveLength(1);
       const expectedMs = settleMs(SPRING_CONTROL, -40, 0, REST_PX);
       const slowUiMs = settleMs(SPRING_UI, -40, 0, REST_PX);
-      expect(calls[0].duration).toBe(expectedMs);
-      expect(calls[0].duration).toBeLessThan(slowUiMs);
-      const ys = calls[0].frames.map((frame) => {
+      expect(must(calls[0]).duration).toBe(expectedMs);
+      expect(must(calls[0]).duration).toBeLessThan(slowUiMs);
+      const ys = must(calls[0]).frames.map((frame) => {
         const match = /translate3d\([^,]+,\s*([-\d.]+)px,\s*0\)/.exec(String(frame.transform));
         return Number(match?.[1]);
       });

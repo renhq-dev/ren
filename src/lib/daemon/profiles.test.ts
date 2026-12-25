@@ -2,6 +2,7 @@ import { createRoot } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { RenApi } from "@ren/client";
 import { createProfilesStore } from "./profiles";
+import { must } from "../../test/assert";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -54,7 +55,7 @@ describe("createProfilesStore optimistic moveTo", () => {
 
       getDeferred.resolve({ config: { agentProfiles: INITIAL } });
       await vi.waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
-      expect(patch.mock.calls[0][0].agentProfiles.map((p: { id: string }) => p.id)).toEqual([
+      expect(must(patch.mock.calls[0])[0].agentProfiles.map((p: { id: string }) => p.id)).toEqual([
         "c",
         "a",
         "b",
@@ -113,7 +114,7 @@ describe("createProfilesStore optimistic moveTo", () => {
 
     try {
       const boot = store.capture(conn.api);
-      getQueue[0].resolve({ config: { agentProfiles: daemonState } });
+      must(getQueue[0]).resolve({ config: { agentProfiles: daemonState } });
       (await boot)();
       expect(store.handle.list().map((p) => p.id)).toEqual(["a", "b", "c"]);
 
@@ -124,16 +125,16 @@ describe("createProfilesStore optimistic moveTo", () => {
 
       await vi.waitFor(() => expect(getQueue).toHaveLength(2));
       expect(get).toHaveBeenCalledTimes(2);
-      getQueue[1].resolve({ config: { agentProfiles: daemonState } });
+      must(getQueue[1]).resolve({ config: { agentProfiles: daemonState } });
       await vi.waitFor(() => expect(patchQueue).toHaveLength(1));
       expect(daemonState.map((p) => p.id)).toEqual(["c", "a", "b"]);
-      patchQueue[0].resolve({ config: { agentProfiles: daemonState } });
+      must(patchQueue[0]).resolve({ config: { agentProfiles: daemonState } });
 
       await vi.waitFor(() => expect(getQueue).toHaveLength(3));
-      getQueue[2].resolve({ config: { agentProfiles: daemonState } });
+      must(getQueue[2]).resolve({ config: { agentProfiles: daemonState } });
       await vi.waitFor(() => expect(patchQueue).toHaveLength(2));
       expect(daemonState.map((p) => p.id)).toEqual(["c", "b", "a"]);
-      patchQueue[1].resolve({ config: { agentProfiles: daemonState } });
+      must(patchQueue[1]).resolve({ config: { agentProfiles: daemonState } });
 
       await Promise.all([move1, move2]);
       expect(store.handle.list().map((p) => p.id)).toEqual(["c", "b", "a"]);
@@ -143,11 +144,11 @@ describe("createProfilesStore optimistic moveTo", () => {
       expect(store.handle.list().map((p) => p.id)).toEqual(["a", "b", "c"]);
 
       await vi.waitFor(() => expect(getQueue).toHaveLength(4));
-      getQueue[3].reject(new Error("read 1 failed"));
+      must(getQueue[3]).reject(new Error("read 1 failed"));
       await expect(fail1).rejects.toThrow("read 1 failed");
 
       await vi.waitFor(() => expect(getQueue).toHaveLength(5));
-      getQueue[4].reject(new Error("read 2 failed"));
+      must(getQueue[4]).reject(new Error("read 2 failed"));
       await expect(fail2).rejects.toThrow("read 2 failed");
 
       expect(store.handle.list().map((p) => p.id)).toEqual(["c", "b", "a"]);
@@ -198,14 +199,14 @@ describe("createProfilesStore optimistic moveTo", () => {
       await refreshPromise;
       expect(store.handle.list().map((p) => p.id)).toEqual(["c", "a", "b"]);
 
-      const reordered = [INITIAL[2], INITIAL[0], INITIAL[1]];
+      const reordered = [must(INITIAL[2]), must(INITIAL[0]), must(INITIAL[1])];
       moveGet.resolve({ config: { agentProfiles: INITIAL } });
       await vi.waitFor(() => expect(conn.api.config.patch).toHaveBeenCalledTimes(1));
       movePatch.resolve({ config: { agentProfiles: reordered } });
       await movePromise;
       expect(store.handle.list().map((p) => p.id)).toEqual(["c", "a", "b"]);
 
-      daemonState = [INITIAL[1], INITIAL[2], INITIAL[0]];
+      daemonState = [must(INITIAL[1]), must(INITIAL[2]), must(INITIAL[0])];
       await store.handle.refresh();
       expect(store.handle.list().map((p) => p.id)).toEqual(["b", "c", "a"]);
     } finally {

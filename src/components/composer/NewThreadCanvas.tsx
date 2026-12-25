@@ -26,10 +26,10 @@ interface NewThreadCanvasProps {
   harnessSetup?: JSX.Element;
   hostSetup?: JSX.Element;
   hostSwitchable?: boolean;
-  centered?: boolean;
-  onLift?: (lift: number) => void;
+  centered?: boolean | undefined;
+  onLift?: ((lift: number) => void) | undefined;
   onAnchor?: (anchor: ComposerStageAnchor | null) => void;
-  exitRef?: (exit: (() => void) | null) => void;
+  exitRef?: ((exit: (() => void) | null) => void) | undefined;
 }
 
 let lingeringGhost: (() => void) | null = null;

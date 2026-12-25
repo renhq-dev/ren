@@ -46,7 +46,7 @@ export function NewThreadGlyph(props: { active: boolean }) {
 export function LeftSidebarToggleButton(props: {
   layout: ShellLayout;
   open: boolean;
-  updateDot?: "accent" | "warn" | null;
+  updateDot?: "accent" | "warn" | null | undefined;
 }) {
   const updateTone = createMemo(() => (!props.open ? (props.updateDot ?? null) : null));
   const label = createMemo(() =>

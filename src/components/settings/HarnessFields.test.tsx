@@ -21,8 +21,7 @@ afterEach(() => {
 const entry = (provider: string, label: string, parentProvider?: string): HarnessCatalogEntry => ({
   provider,
   label,
-  parentProvider,
-  accountLabel: parentProvider ? label : undefined,
+  ...(parentProvider ? { parentProvider, accountLabel: label } : {}),
   models: [],
   modes: [],
 });

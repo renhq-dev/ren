@@ -93,8 +93,8 @@ export function getThreadStatusKind(
 }
 
 export interface ThreadStatusFloors {
-  workingThreadIds?: ReadonlySet<string>;
-  waitingThreadIds?: ReadonlySet<string>;
+  workingThreadIds?: ReadonlySet<string> | undefined;
+  waitingThreadIds?: ReadonlySet<string> | undefined;
 }
 
 export function applyThreadStatusFloors(

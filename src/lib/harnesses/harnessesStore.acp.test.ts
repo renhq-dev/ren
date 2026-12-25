@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AcpCatalogEntry } from "@ren/protocol/acp-catalog";
 import { createHarnessesStore } from "./harnessesStore";
 import type { RenDaemonClient } from "../daemon/daemon";
+import { must } from "../../test/assert";
 
 const QWEN: AcpCatalogEntry = {
   id: "qwen-code",
@@ -160,7 +161,7 @@ describe("harnessesStore ACP contract", () => {
     onChanged?.();
     await vi.waitFor(() => expect(resolvers).toHaveLength(2));
 
-    resolvers[0]({
+    must(resolvers[0])({
       provider: "qwen-code",
       requestId: "r1",
       error: null,
@@ -169,7 +170,7 @@ describe("harnessesStore ACP contract", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(settled).toBe(false);
-    resolvers[1]({
+    must(resolvers[1])({
       provider: "qwen-code",
       requestId: "r2",
       error: null,

@@ -49,7 +49,7 @@ export interface ModelPickerProps {
   harness: string | null;
   currentHarness: string | null;
   harnesses: readonly HarnessCatalogEntry[];
-  alternateAccounts?: readonly AlternateAccount[];
+  alternateAccounts?: readonly AlternateAccount[] | undefined;
   profiles: readonly Profile[];
   matchedProfileId: string | null;
   pending: boolean;

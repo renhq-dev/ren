@@ -96,7 +96,7 @@ export function formatUsageWindowLabel(label: string): string {
     .map((part) => part.trim())
     .filter(Boolean);
   if (parts.length === 0) return label.trim();
-  if (parts.length > 1 && parts[parts.length - 1].toLowerCase() === "disabled") {
+  if (parts.length > 1 && parts[parts.length - 1]?.toLowerCase() === "disabled") {
     parts.pop();
   }
   return parts.join(" ");

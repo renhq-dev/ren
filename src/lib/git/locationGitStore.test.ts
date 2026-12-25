@@ -20,6 +20,7 @@ import type { RenDaemonClient } from "../daemon/daemon";
 import { fakeDaemon, fakeHostPool, fakePeer } from "../../test/fakeDaemon";
 import { AMBIENT_LOADING_DELAY_MS } from "../pending";
 import type * as NewThreadSidebarModule from "../locations/newThreadSidebar";
+import { must } from "../../test/assert";
 
 vi.mock("../locations/newThreadSidebar", async (importOriginal) => ({
   ...(await importOriginal<typeof NewThreadSidebarModule>()),
@@ -235,7 +236,7 @@ describe("locationGitStore & detailsView contract", () => {
     setEnabled(true);
     vi.advanceTimersByTime(AMBIENT_LOADING_DELAY_MS);
     expect(states).not.toContain("clean");
-    observers[0].snapshot({
+    must(observers[0]).snapshot({
       phase: "ready",
       revision: 1,
       resolved: { baseSha: "", headSha: "", mergeBaseSha: "" },

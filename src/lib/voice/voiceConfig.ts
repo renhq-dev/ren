@@ -235,12 +235,23 @@ export interface VoiceEdit {
 
 export const NO_VOICE_EDIT: VoiceEdit = {};
 
-export type GeminiFieldsEdit = Pick<VoiceEdit, "apiKey" | "clearKey" | "model">;
+export type GeminiFieldsEdit = {
+  [K in "apiKey" | "clearKey" | "model"]?: VoiceEdit[K] | undefined;
+};
 
 export function editGeminiFields(edit: VoiceEdit, patch: GeminiFieldsEdit): VoiceEdit {
-  const next: VoiceEdit = { ...edit, ...patch };
-  for (const key of Object.keys(patch) as (keyof GeminiFieldsEdit)[]) {
-    if (patch[key] === undefined) delete next[key];
+  const next: VoiceEdit = { ...edit };
+  if ("apiKey" in patch) {
+    if (patch.apiKey === undefined) delete next.apiKey;
+    else next.apiKey = patch.apiKey;
+  }
+  if ("clearKey" in patch) {
+    if (patch.clearKey === undefined) delete next.clearKey;
+    else next.clearKey = patch.clearKey;
+  }
+  if ("model" in patch) {
+    if (patch.model === undefined) delete next.model;
+    else next.model = patch.model;
   }
   return next;
 }

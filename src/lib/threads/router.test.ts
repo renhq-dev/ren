@@ -7,6 +7,7 @@ import {
   planHistorySync,
   readThreadRoute,
 } from "./router";
+import { must } from "../../test/assert";
 
 const DRAFT = { renView: "draft" };
 const at = (search: string, hash = "") => ({ pathname: "/", search, hash });
@@ -21,12 +22,12 @@ function fakeWindow(entries: Array<{ url: string; state?: unknown }>) {
       pathname: "/",
       hash: "",
       get search() {
-        return new URL(stack[index].url, "http://ren").search;
+        return new URL(must(stack[index]).url, "http://ren").search;
       },
     },
     history: {
       get state() {
-        return stack[index].state;
+        return must(stack[index]).state;
       },
       pushState(state: unknown, _t: string, url: string) {
         stack.splice(++index, stack.length, { url, state: state ?? null });

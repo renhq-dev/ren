@@ -18,6 +18,7 @@ import {
   type GitHistoryClient,
   type VerticalScrollHost,
 } from "./gitHistory";
+import { must } from "../../test/assert";
 
 type CommitsResult = Awaited<ReturnType<GitHistoryClient["listCheckoutCommits"]>>;
 type FileResult = Awaited<ReturnType<GitHistoryClient["getCommitFileDiff"]>>;
@@ -182,12 +183,12 @@ describe("createGitHistoryStore", () => {
     const { history, lists, setHostId, setCwd, dispose } = setup();
     try {
       void history.load();
-      lists[0].reject(new Error("Not a git repository"));
+      must(lists[0]).reject(new Error("Not a git repository"));
       await flush();
       expect(history.error()).toBe("Not a git repository");
 
       void history.load();
-      lists[1].resolve({ baseRef: "refs/remotes/origin/main", commits: [commit("a")] });
+      must(lists[1]).resolve({ baseRef: "refs/remotes/origin/main", commits: [commit("a")] });
       await flush();
       expect([history.commits()?.map((c) => c.sha), history.baseRef()]).toEqual([
         ["a"],
@@ -198,7 +199,7 @@ describe("createGitHistoryStore", () => {
       expect(history.commits()).toBeNull();
       history.warm();
       setCwd("/repo/b");
-      lists[2].resolve({ baseRef: null, commits: [commit("stale")] });
+      must(lists[2]).resolve({ baseRef: null, commits: [commit("stale")] });
       await flush();
       expect(history.commits()).toBeNull();
     } finally {
@@ -212,12 +213,12 @@ describe("createGitHistoryStore", () => {
       void history.load();
       void history.openFile({ sha: "a", path: "src/a.ts" });
       setConnected(false);
-      lists[0].reject(new Error("Not connected"));
-      files[0].reject(new Error("Not connected"));
+      must(lists[0]).reject(new Error("Not connected"));
+      must(files[0]).reject(new Error("Not connected"));
       await flush();
       setConnected(true);
-      lists[1].resolve({ baseRef: null, commits: [commit("a")] });
-      files[1].resolve(fileResult("src/a.ts"));
+      must(lists[1]).resolve({ baseRef: null, commits: [commit("a")] });
+      must(files[1]).resolve(fileResult("src/a.ts"));
       await flush();
       expect([history.commits()?.map((c) => c.sha), history.file()?.path]).toEqual([
         ["a"],
@@ -241,10 +242,10 @@ describe("createGitHistoryStore", () => {
       void history.openFile({ sha: "a", path: "two.ts" });
       void history.openFile({ sha: "a", path: "three.ts" });
       expect(client.getCommitFileDiff).toHaveBeenCalledTimes(1);
-      files[0].resolve(fileResult("one.ts"));
+      must(files[0]).resolve(fileResult("one.ts"));
       await flush();
       expect(client.getCommitFileDiff).toHaveBeenLastCalledWith("/repo/a", "a", "three.ts");
-      files[1].resolve(fileResult("three.ts"));
+      must(files[1]).resolve(fileResult("three.ts"));
       await flush();
       expect([history.file()?.path, history.fileLoading()]).toEqual(["three.ts", false]);
 
@@ -260,7 +261,7 @@ describe("createGitHistoryStore", () => {
       void history.openFile({ sha: "a", path: "one.ts" });
       expect(client.getCommitFileDiff).toHaveBeenCalledTimes(3);
       history.closeFile();
-      files[2].reject(new Error("gone"));
+      must(files[2]).reject(new Error("gone"));
       await flush();
       expect([history.selected(), history.fileError()]).toEqual([null, null]);
     } finally {
@@ -272,11 +273,11 @@ describe("createGitHistoryStore", () => {
     const { history, client, lists, dispose } = setup();
     const stopWarm = createRoot((stop) => (createEffect(() => history.warm()), stop));
     try {
-      lists[0].reject(new Error("Git failed"));
+      must(lists[0]).reject(new Error("Git failed"));
       await flush();
       void history.load();
       expect(client.listCheckoutCommits).toHaveBeenCalledTimes(2);
-      lists[1].resolve({ baseRef: null, commits: [commit("a")] });
+      must(lists[1]).resolve({ baseRef: null, commits: [commit("a")] });
       await flush();
       history.warm();
       expect([

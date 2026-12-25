@@ -244,8 +244,10 @@ function parseCronField(source: string, min: number, max: number): number[] | nu
 }
 
 function evenStep(values: readonly number[], size: number): number | null {
+  const first = values[0];
+  if (first === undefined) return null;
   const step = size / values.length;
-  return values.every((value, i) => value === values[0] + i * step) ? step : null;
+  return values.every((value, i) => value === first + i * step) ? step : null;
 }
 
 function describeDays(
@@ -264,8 +266,8 @@ function describeDays(
     if (key === "0,6") return { lead: "Weekends", tail: "weekends" };
     const names =
       weekdays.length === 1
-        ? WEEKDAYS[weekdays[0]]
-        : joinWords(weekdays.map((weekday) => WEEKDAYS[weekday].slice(0, 3)));
+        ? (WEEKDAYS[weekdays[0] ?? 0] ?? "")
+        : joinWords(weekdays.map((weekday) => (WEEKDAYS[weekday] ?? "").slice(0, 3)));
     return { lead: names, tail: names };
   }
   if (!everyWeekday || days.length > 3) return null;
@@ -274,11 +276,14 @@ function describeDays(
     return { lead: `Monthly on the ${dates}`, tail: `on the ${dates} of each month` };
   }
   if (months.length > 1 || days.length > 1) return null;
+  const firstMonth = months[0];
+  const firstDay = days[0];
+  if (firstMonth === undefined || firstDay === undefined) return null;
   const date = dateFormat(locale, {
     month: "short",
     day: "numeric",
     timeZone: "UTC",
-  }).format(Date.UTC(2024, months[0] - 1, days[0]));
+  }).format(Date.UTC(2024, firstMonth - 1, firstDay));
   return { lead: `On ${date}`, tail: `on ${date}` };
 }
 
@@ -290,9 +295,13 @@ function describeTimes(
 ): { text: string; isClock: boolean } {
   const clock = (hour: number, minute: number) =>
     formatClock(Date.UTC(2000, 0, 1, hour, minute), "UTC", locale);
-  const minuteStep = minutes[0] === 0 && minutes.length > 1 ? evenStep(minutes, 60) : null;
-  const atMinute = minutes[0] > 0 ? ` at :${String(minutes[0]).padStart(2, "0")}` : "";
-  const isHourRange = hours.length > 2 && hours.every((hour, i) => hour === hours[0] + i);
+  const firstMinute = minutes[0] ?? 0;
+  const firstHour = hours[0] ?? 0;
+  const lastHour = hours[hours.length - 1] ?? firstHour;
+  const lastMinute = minutes[minutes.length - 1] ?? firstMinute;
+  const minuteStep = firstMinute === 0 && minutes.length > 1 ? evenStep(minutes, 60) : null;
+  const atMinute = firstMinute > 0 ? ` at :${String(firstMinute).padStart(2, "0")}` : "";
+  const isHourRange = hours.length > 2 && hours.every((hour, i) => hour === firstHour + i);
   const interval = (text: string) => ({ text, isClock: false });
   const minutePace = minuteStep === 1 ? "Every minute" : `Every ${minuteStep} min`;
 
@@ -301,15 +310,15 @@ function describeTimes(
     if (minutes.length === 1) return interval(`Hourly${atMinute}`);
   } else if (isHourRange && (minuteStep || minutes.length === 1)) {
     const pace = minuteStep ? minutePace : "Hourly";
-    const last = clock(hours[hours.length - 1], minutes[minutes.length - 1]);
-    return interval(`${pace}, ${clock(hours[0], minutes[0])} to ${last}`);
+    const last = clock(lastHour, lastMinute);
+    return interval(`${pace}, ${clock(firstHour, firstMinute)} to ${last}`);
   } else if (minutes.length === 1) {
     const hourStep =
       hours.length > 2 || (hours.length === 2 && hourSource.startsWith("*/"))
         ? evenStep(hours, 24)
         : null;
     if (hourStep) {
-      const start = hours[0] > 0 ? ` from ${clock(hours[0], minutes[0])}` : atMinute;
+      const start = firstHour > 0 ? ` from ${clock(firstHour, firstMinute)}` : atMinute;
       return interval(`Every ${hourStep} hours${start}`);
     }
   }
@@ -326,16 +335,19 @@ function describeCron(
   const raw = { text: expression, zoneSeparator: ", " };
   const fields = expression.trim().split(/\s+/);
   if (fields.length !== 5) return raw;
-  const matchesEitherDay = !fields[2].startsWith("*") && !fields[4].startsWith("*");
+  const [, hourField = "", dayField = "", , weekdayField = ""] = fields;
+  const matchesEitherDay = !dayField.startsWith("*") && !weekdayField.startsWith("*");
   if (matchesEitherDay) return raw;
-  const parsed = fields.map((field, i) =>
-    parseCronField(field, CRON_FIELDS[i].min, CRON_FIELDS[i].max),
-  );
+  const parsed = fields.map((field, i) => {
+    const spec = CRON_FIELDS[i];
+    return spec ? parseCronField(field, spec.min, spec.max) : null;
+  });
   if (parsed.some((values) => values === null)) return raw;
   const [minutes, hours, days, months, weekdays] = parsed as number[][];
+  if (!minutes || !hours || !days || !months || !weekdays) return raw;
   const dayLabel = describeDays(days, months, weekdays, locale);
   if (!dayLabel) return raw;
-  const times = describeTimes(minutes, hours, fields[1], locale);
+  const times = describeTimes(minutes, hours, hourField, locale);
   if (times.isClock) return { text: `${dayLabel.lead} at ${times.text}`, zoneSeparator: " " };
   return {
     text: dayLabel.tail ? `${times.text}, ${dayLabel.tail}` : times.text,
@@ -524,13 +536,15 @@ export function validateCronExpression(expression: string): string | null {
   const parsed: number[][] = [];
   for (let i = 0; i < CRON_FIELDS.length; i++) {
     const spec = CRON_FIELDS[i];
-    const values = parseCronField(fields[i], spec.min, spec.max);
+    const field = fields[i];
+    if (!spec || field === undefined) continue;
+    const values = parseCronField(field, spec.min, spec.max);
     if (!values) return `Check the ${spec.name} field (${spec.min}-${spec.max}).`;
     parsed.push(values);
   }
-  if (!fields[4].startsWith("*")) return null;
-  const days = parsed[2];
-  const months = parsed[3];
+  if (!fields[4]?.startsWith("*")) return null;
+  const days = parsed[2] ?? [];
+  const months = parsed[3] ?? [];
   const happens = months.some((month) => days.some((day) => isRealDate(month, day)));
   return happens ? null : "That day never comes in those months.";
 }

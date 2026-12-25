@@ -49,10 +49,10 @@ export function userFileKey(file: UserFileRef): string {
 export function StandaloneImage(props: {
   src: string;
   alt: string;
-  hostId?: string | null;
-  readFile?: RenDaemonClient["readFile"] | null;
-  connected?: boolean;
-  contain?: boolean;
+  hostId?: string | null | undefined;
+  readFile?: RenDaemonClient["readFile"] | null | undefined;
+  connected?: boolean | undefined;
+  contain?: boolean | undefined;
 }) {
   const contain = createMemo(() => Boolean(props.contain));
   const image = createImageLoad({
@@ -194,9 +194,9 @@ export function StandaloneImage(props: {
 export function UserImage(props: {
   path: string;
   alt: string;
-  hostId?: string | null;
-  readFile?: RenDaemonClient["readFile"] | null;
-  connected?: boolean;
+  hostId?: string | null | undefined;
+  readFile?: RenDaemonClient["readFile"] | null | undefined;
+  connected?: boolean | undefined;
 }) {
   const image = createImageLoad({
     src: () => props.path,
@@ -335,7 +335,7 @@ export function StandaloneVideo(props: { src: string; caption: string; arrive?: 
   );
 }
 
-export function UserVideo(props: { file: UserFileRef; hostId?: string | null }) {
+export function UserVideo(props: { file: UserFileRef; hostId?: string | null | undefined }) {
   const src = createMemo(() => userVideoSrc(props.file) ?? "");
   const name = createMemo(() => props.file.fileName.trim());
   const size = createMemo(() => formatBytes(props.file.size) || undefined);

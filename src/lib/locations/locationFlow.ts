@@ -116,12 +116,12 @@ export const retainedAddProject = createRetainedForm();
 
 interface LocationFlowOptions {
   host: LocationHost | Accessor<LocationHost>;
-  retainAdd?: RetainedForm;
+  retainAdd?: RetainedForm | undefined;
   catalog: Accessor<NewThreadCatalog>;
   location: Accessor<NewThreadLocation | null>;
   chosenLocation: Accessor<NewThreadLocation | null>;
   worktreeOptions: Accessor<NewWorktreeOptions | null>;
-  defaultBaseBranch?: (projectId: string) => string | null;
+  defaultBaseBranch?: ((projectId: string) => string | null) | undefined;
   connected: Accessor<boolean>;
   isOpen: Accessor<boolean>;
   onSelect: (location: NewThreadLocation, options: NewWorktreeOptions | null) => void;

@@ -112,15 +112,15 @@ interface TimelineProps {
   creatingError?: string | null;
   onRetryCreate?: () => void;
   onDismissCreate?: () => void;
-  optimistic?: OptimisticStore;
+  optimistic?: OptimisticStore | undefined;
   onTurnStatusChange?: (status: RenAgent["status"]) => void;
-  onReadyChange?: (threadId: string | null) => void;
+  onReadyChange?: ((threadId: string | null) => void) | undefined;
   onBeforeCachedWrite?: () => void;
   onAtBottomChange?: (atBottom: boolean) => void;
   searchOpen: boolean;
-  searchMotion?: "none";
+  searchMotion?: "none" | undefined;
   onCloseSearch: () => void;
-  handleRef?: (handle: TimelineHandle | null) => void;
+  handleRef?: ((handle: TimelineHandle | null) => void) | undefined;
   scrollRef?: (scrollEl: HTMLDivElement, contentEl: HTMLDivElement) => void;
   isMobile: boolean;
   refresh: { threadId: string } | null;
@@ -132,7 +132,7 @@ interface TimelineProps {
   onOpenHarnesses?: (harnessId: string | null, opener: HTMLElement) => void;
   onSignInHarness?: (harnessId: string, opener: HTMLElement) => void;
   canSignInHarness?: (harnessId: string) => boolean;
-  embedded?: boolean;
+  embedded?: boolean | undefined;
   scrollLabel?: string;
   stage?: StageGate;
   offstage?: boolean;
@@ -251,7 +251,11 @@ export function Timeline(props: TimelineProps) {
     bottomInset: () => props.bottomInset,
     search: (threadId, query, cursor) =>
       props.client
-        ? props.client.searchAgentTimeline({ agentId: threadId, query, cursor })
+        ? props.client.searchAgentTimeline({
+            agentId: threadId,
+            query,
+            ...(cursor !== undefined ? { cursor } : {}),
+          })
         : Promise.reject(new Error("Disconnected")),
     session,
     anchor: viewport,

@@ -42,6 +42,7 @@ import {
   usageWindowPinKey,
 } from "./usagePrefs";
 import { formatUsageReset, resolveWindowPace } from "./usageFormat";
+import { must } from "../../test/assert";
 
 const HOUR = 3600;
 const NOW = Date.parse("2026-12-14T04:00:00Z");
@@ -341,10 +342,11 @@ describe("usage pins, hide, and order", () => {
     );
     expect(rows.map((r) => r.hideKey)).toEqual([extraKey, null]);
     const hidden = filterActiveUsageReports([withExtra], [extraKey]);
+    const hiddenReport = must(hidden[0]).report;
     expect(
       resolveUsageMetaRows(
         "claude:1",
-        hidden[0].report.status === "available" ? hidden[0].report : null,
+        hiddenReport.status === "available" ? hiddenReport : null,
       ).map((r) => r.id),
     ).toEqual(["detail:tier"]);
   });
@@ -407,7 +409,7 @@ describe("usage pins, hide, and order", () => {
     expect(
       findDefaultClaudeUsageReport(
         [untagged],
-        [{ ...accounts[0], enabled: false }],
+        [{ ...must(accounts[0]), enabled: false }],
         parentHarnessByAccountId,
       ),
     ).toBeNull();
@@ -715,7 +717,7 @@ describe("usage multi-account and multi-host identity", () => {
       "claude",
     );
     expect(replaced.map((r) => r.id)).toEqual([PERSONAL_ID, "opencode-go:__unresolved__"]);
-    expect(replaced[0].fetchedAt).toBe("2026-12-14T04:05:00.000Z");
+    expect(must(replaced[0]).fetchedAt).toBe("2026-12-14T04:05:00.000Z");
 
     const openCodeDisabledNoQuota: UsageReportEntry = {
       ...nonGoOpenCode,
@@ -730,13 +732,13 @@ describe("usage multi-account and multi-host identity", () => {
       report: { status: "unavailable", problem: { kind: "rejected", status: 401 } },
     };
     const transitioned = reconcileUsageReportList([nonGoOpenCode], [openCodeRejected]);
-    expect(transitioned[0].defaultEnabled).toBeUndefined();
+    expect(must(transitioned[0]).defaultEnabled).toBeUndefined();
     expect(filterVisibleUsageReports(transitioned)).toHaveLength(1);
     const reenabledList = reconcileUsageReportList([openCodeDisabledNoQuota], [openCodeRejected]);
-    expect(reenabledList[0].defaultEnabled).toBeUndefined();
+    expect(must(reenabledList[0]).defaultEnabled).toBeUndefined();
     expect(filterVisibleUsageReports(reenabledList)).toHaveLength(1);
     const reenabledStream = mergeUsageReport([openCodeDisabledNoQuota], openCodeRejected);
-    expect(reenabledStream[0].defaultEnabled).toBeUndefined();
+    expect(must(reenabledStream[0]).defaultEnabled).toBeUndefined();
 
     const conflictingPrimaryMap = new Map([["work", "claude"]]);
     expect(

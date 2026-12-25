@@ -24,15 +24,15 @@ export function splitCodeTokenLines(tokens: readonly CodeToken[]): CodeToken[][]
     while (start < token.text.length) {
       const nl = token.text.indexOf("\n", start);
       if (nl === -1) {
-        lines[lines.length - 1].push({ kind: token.kind, text: token.text.slice(start) });
+        lines[lines.length - 1]?.push({ kind: token.kind, text: token.text.slice(start) });
         break;
       }
-      lines[lines.length - 1].push({ kind: token.kind, text: token.text.slice(start, nl + 1) });
+      lines[lines.length - 1]?.push({ kind: token.kind, text: token.text.slice(start, nl + 1) });
       lines.push([]);
       start = nl + 1;
     }
   }
-  if (lines[lines.length - 1].length === 0) lines.pop();
+  if (lines[lines.length - 1]?.length === 0) lines.pop();
   return lines;
 }
 
@@ -46,7 +46,9 @@ function sameCodeLine(a: readonly CodeToken[], b: readonly CodeToken[]): boolean
   if (a === b) return true;
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
-    if (a[i].kind !== b[i].kind || a[i].text !== b[i].text) return false;
+    const left = a[i];
+    const right = b[i];
+    if (!left || !right || left.kind !== right.kind || left.text !== right.text) return false;
   }
   return true;
 }

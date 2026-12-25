@@ -8,6 +8,7 @@ import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "./sidebar";
 import { createSidebarStore } from "./sidebarStore";
 import type { UsageReportEntry } from "../usage/usageReconcile";
 import { moveUsageReport, toggleUsageHidden, toggleUsagePin } from "../usage/usagePrefs";
+import { must } from "../../test/assert";
 
 const UI_KEY = "ren.sidebar.ui.v1";
 const STATE_KEY = "ren.sidebar.state.v1";
@@ -73,7 +74,7 @@ describe("createSidebarStore", () => {
     expect(store.state().pinnedIds).toEqual(["a1", "a2"]);
     expect(JSON.parse(storage.get(STATE_KEY)!)).toMatchObject({ rev: 4, pinnedIds: ["a1", "a2"] });
     dispose();
-    expect(host.plugin.subs[0].released).toBe(true);
+    expect(must(host.plugin.subs[0]).released).toBe(true);
   });
 
   it("settles on the cached sidebar when the host can't serve it", async () => {
@@ -367,7 +368,7 @@ describe("createSidebarStore", () => {
     host.state = {
       ...host.state,
       rev: host.state.rev + 1,
-      folders: [folders[0], folders[2], folders[1], folders[3]],
+      folders: [must(folders[0]), must(folders[2]), must(folders[1]), must(folders[3])],
     };
     store.moveFolder("f3", 1);
     await settle();

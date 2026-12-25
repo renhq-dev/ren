@@ -308,7 +308,7 @@ export function createLightboxGestures(
     else zoomAt(DOUBLE_TAP_SCALE / Math.max(1, current.scale), clientX, clientY, true);
   };
 
-  const pointerPair = () => {
+  const pointerPair = (): [{ x: number; y: number }, { x: number; y: number }] | null => {
     const active = Array.from(pointers.values());
     const a = active.at(0);
     const b = active.at(1);
@@ -636,6 +636,7 @@ export function createLightboxGestures(
       }
       runtime.commitView(pose);
       const [rest] = Array.from(pointers.values());
+      if (!rest) return;
       velocityTracker.reset();
       velocityTracker.add(rest.x, rest.y, performance.now());
       activeGesture = isZoomed(pose)

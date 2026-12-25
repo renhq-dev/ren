@@ -43,7 +43,7 @@ export function readText(value: unknown): string {
 }
 
 export function firstLine(text: string): string {
-  return text.trim().split("\n", 1)[0];
+  return text.trim().split("\n", 1)[0] ?? "";
 }
 
 export function humanizeName(name: string): string {
@@ -52,7 +52,8 @@ export function humanizeName(name: string): string {
     .replace(/[_-]+/g, " ")
     .trim()
     .toLowerCase();
-  return words ? words[0].toUpperCase() + words.slice(1) : "Tool";
+  const first = words[0];
+  return first ? first.toUpperCase() + words.slice(1) : "Tool";
 }
 
 export function readMcpTool(
@@ -171,7 +172,7 @@ function pullRequestLabel(value: string): string {
 }
 
 export function pullRequestsLabel(prs: readonly string[]): string {
-  if (prs.length === 1) return pullRequestLabel(prs[0]);
+  if (prs.length === 1 && prs[0] !== undefined) return pullRequestLabel(prs[0]);
   return prs.length > 1 ? `${prs.length} pull requests` : "";
 }
 

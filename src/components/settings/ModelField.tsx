@@ -36,20 +36,20 @@ export interface ModelFieldTarget {
 }
 
 interface ModelFieldCommonProps {
-  id?: string;
+  id?: string | undefined;
   catalog: readonly HarnessCatalogEntry[];
-  disabled?: boolean;
-  menuLabel?: string;
-  "aria-describedby"?: string;
+  disabled?: boolean | undefined;
+  menuLabel?: string | undefined;
+  "aria-describedby"?: string | undefined;
 }
 
 interface CombinedModelFieldProps extends ModelFieldCommonProps {
   mode: "combined";
   value: ModelFieldTarget | null;
-  saved?: ReadonlyArray<ModelFieldTarget | null | undefined>;
+  saved?: ReadonlyArray<ModelFieldTarget | null | undefined> | undefined;
   emptyLabel: string;
-  emptyDetail?: string;
-  isModelDisabled?: (harness: string, modelId: string) => boolean;
+  emptyDetail?: string | undefined;
+  isModelDisabled?: ((harness: string, modelId: string) => boolean) | undefined;
   onSelect: (pick: { provider: string; model: string } | null) => void;
 }
 
@@ -58,7 +58,7 @@ interface SingleModelFieldProps extends ModelFieldCommonProps {
   harnessId: string;
   entry: HarnessCatalogEntry | null;
   value: string;
-  defaultLabel?: string;
+  defaultLabel?: string | undefined;
   onSelect: (modelId: string) => void;
 }
 

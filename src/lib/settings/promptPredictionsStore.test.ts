@@ -5,6 +5,7 @@ import type { RenDaemonClient } from "../daemon/client";
 import { getHostConfigStore, setPrimaryHostConfigStore } from "../daemon/hostConfigStore";
 import type { PluginRpcClient } from "../daemon/pluginSubscription";
 import { createPromptPredictionsStore } from "./promptPredictionsStore";
+import { must } from "../../test/assert";
 
 const entry = (text: string) => ({
   turnKey: "e:1",
@@ -62,10 +63,10 @@ it("listens only while predictions are on in primary HostConfigStore, replaces o
 
   await hostConfig.patch({ appendSystemPrompt: "Unrelated change" });
   expect(host.subs).toHaveLength(1);
-  expect(host.subs[0].released).toBe(false);
+  expect(must(host.subs[0]).released).toBe(false);
 
   await hostConfig.patch({ ren: { promptPredictions: { enabled: false } } });
-  expect(host.subs[0].released).toBe(true);
+  expect(must(host.subs[0]).released).toBe(true);
   await hostConfig.patch({ ren: { promptPredictions: { enabled: true } } });
   host.push({ type: "snapshot", entries: { t3: entry("Reconnected") } });
   expect([host.subs.length, store.forThread("t1"), store.forThread("t3")]).toEqual([
@@ -74,5 +75,5 @@ it("listens only while predictions are on in primary HostConfigStore, replaces o
     entry("Reconnected"),
   ]);
   dispose();
-  expect(host.subs[1].released).toBe(true);
+  expect(must(host.subs[1]).released).toBe(true);
 });

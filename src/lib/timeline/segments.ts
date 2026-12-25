@@ -30,7 +30,7 @@ function matchVideoLine(line: string): { caption: string; href: string; src: str
   if (!href) return null;
   const src = resolveVideoSrc(href);
   if (!src) return null;
-  const caption = image?.[1].trim() ?? "";
+  const caption = image?.[1]?.trim() ?? "";
   const file = parseFileHref(href);
   const name = file ? fileBaseName(file.path) : "";
   return { caption: caption && caption !== href && caption !== name ? caption : "", href, src };
@@ -38,16 +38,17 @@ function matchVideoLine(line: string): { caption: string; href: string; src: str
 
 export function matchFenceOpen(line: string): { char: string; len: number; lang: string } | null {
   const m = BACKTICK_FENCE_OPEN_RE.exec(line) ?? TILDE_FENCE_OPEN_RE.exec(line);
-  if (!m) return null;
-  const marker = m[1];
-  const info = m[2].trim();
+  const marker = m?.[1];
+  const char = marker?.[0];
+  if (!m || !marker || !char) return null;
+  const info = (m[2] ?? "").trim();
   const lang = info.split(/\s+/)[0] || "";
-  return { char: marker[0], len: marker.length, lang };
+  return { char, len: marker.length, lang };
 }
 
 export function isFenceClose(line: string, char: string, minLen: number): boolean {
-  const m = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
-  return !!m && m[1][0] === char && m[1].length >= minLen;
+  const run = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
+  return !!run && run[0] === char && run.length >= minLen;
 }
 
 export function isPartialFenceClose(line: string, char: string, len: number): boolean {
@@ -95,13 +96,16 @@ function findListItem(lines: readonly string[]): ListItemContext | null {
   while (last?.type === "list") {
     const item: Tokens.ListItem | undefined = (last as Tokens.List).items.at(-1);
     const marker = ITEM_MARKER_RE.exec(item?.raw ?? "");
-    if (!item || !marker) return null;
-    const at = column + marker[1].length;
-    const gap = marker[3].replaceAll("\t", "   ").length;
+    const indent = marker?.[1];
+    const token = marker?.[2];
+    const space = marker?.[3];
+    if (!item || indent === undefined || token === undefined || space === undefined) return null;
+    const at = column + indent.length;
+    const gap = space.replaceAll("\t", "   ").length;
     const markerAlone = /^\s*\S+[ \t]*(?:\n|$)/.test(item.raw);
-    column = at + marker[2].length + (markerAlone || gap > 4 ? 1 : gap);
-    if (last.ordered) steps.push({ at, next: Number.parseInt(marker[2], 10) + 1 });
-    context.push(`${(" ".repeat(at) + marker[2]).padEnd(column)}x`, "");
+    column = at + token.length + (markerAlone || gap > 4 ? 1 : gap);
+    if (last.ordered) steps.push({ at, next: Number.parseInt(token, 10) + 1 });
+    context.push(`${(" ".repeat(at) + token).padEnd(column)}x`, "");
     last = item.tokens.at(-1);
   }
   if (column === 0 || last?.type !== "code" || last.codeBlockStyle === "indented") return null;
@@ -125,6 +129,7 @@ function readListFence(
   streaming: boolean,
 ) {
   const opening = lines[start];
+  if (opening === undefined) return null;
   const fenceAt = opening.search(/`{3}|~{3}/);
   const fence = matchFenceOpen(opening.slice(fenceAt));
   if (!fence) return null;
@@ -132,11 +137,12 @@ function readListFence(
   let end = start + 1;
   let closed = false;
   for (; end < lines.length; end++) {
-    const text = lines[end].trimStart();
+    const currentLine = lines[end] ?? "";
+    const text = currentLine.trimStart();
     if (!text) continue;
-    const column = columnsOf(indentOf(lines[end]));
+    const column = columnsOf(indentOf(currentLine));
     closed = column <= item.column + 3 && isFenceClose(text, fence.char, fence.len);
-    if (closed || isNextStep(lines[end], item, streaming && end === lines.length - 1)) break;
+    if (closed || isNextStep(currentLine, item, streaming && end === lines.length - 1)) break;
     if (outside === -1 && column < item.column) outside = end;
     const inner = matchFenceOpen(text);
     if (outside !== -1 && inner?.char === fence.char && inner.len >= fence.len) {
@@ -148,7 +154,7 @@ function readListFence(
   const ended = end < lines.length;
   let codeEnd = end;
   if (ended && !closed) {
-    while (!lines[codeEnd - 1].trim()) codeEnd--;
+    while (codeEnd > 0 && !(lines[codeEnd - 1] ?? "").trim()) codeEnd--;
   }
 
   const before = opening.slice(0, fenceAt);
@@ -208,7 +214,7 @@ export function parseMessageSegments(
 
   let i = 0;
   while (i < lines.length) {
-    const line = lines[i];
+    const line = lines[i] ?? "";
     endsUnsettled = i === lines.length - 1 && canStillChangeKind(line);
 
     if (LIST_FENCE_RE.test(line)) {
@@ -228,10 +234,11 @@ export function parseMessageSegments(
       const codeLines: string[] = [];
       let j = i + 1;
       while (j < lines.length) {
-        if (isFenceClose(lines[j], fence.char, fence.len)) {
+        const codeLine = lines[j] ?? "";
+        if (isFenceClose(codeLine, fence.char, fence.len)) {
           break;
         }
-        codeLines.push(lines[j]);
+        codeLines.push(codeLine);
         j++;
       }
       if (
@@ -255,7 +262,7 @@ export function parseMessageSegments(
 
     const trimmedLine = line.trim();
     const visualMatch = VISUAL_LINE_RE.exec(trimmedLine);
-    if (visualMatch) {
+    if (visualMatch?.[1] !== undefined && visualMatch[2] !== undefined) {
       flushMarkdown();
       segments.push({
         kind: "visual",
@@ -281,7 +288,7 @@ export function parseMessageSegments(
     }
 
     const imageMatch = IMAGE_LINE_RE.exec(trimmedLine);
-    if (imageMatch) {
+    if (imageMatch?.[1] !== undefined && imageMatch[2] !== undefined) {
       flushMarkdown();
       segments.push({
         kind: "image",
@@ -300,7 +307,7 @@ export function parseMessageSegments(
   flushMarkdown();
   if (shownWhileStreaming && endsUnsettled) {
     const last = segments[segments.length - 1];
-    if (!shownWhileStreaming.some((seg) => seg.key === last.key)) segments.pop();
+    if (last && !shownWhileStreaming.some((seg) => seg.key === last.key)) segments.pop();
   }
   return segments;
 }

@@ -133,7 +133,9 @@ export function createSystemStore(client: RenDaemonClient) {
     const modelsAt = startModels();
     setLoadFailures([]);
     const [configCapture, modelList, status, clients] = await Promise.allSettled([
-      hostConfig.capture({ reuseLoaded: options?.reuseConfig }),
+      hostConfig.capture(
+        options?.reuseConfig !== undefined ? { reuseLoaded: options.reuseConfig } : undefined,
+      ),
       client.admin.listLocalSpeechModels(),
       readStatus(),
       readClients(),

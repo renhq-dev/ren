@@ -23,7 +23,7 @@ const ANY_TEST_COMMAND = new RegExp(`(?:^|&&|\\|\\||;)${TEST_COMMAND_BODY.source
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 function normalizeDiffPath(raw: string): string {
-  const trimmed = raw.split("\t")[0].trim();
+  const trimmed = (raw.split("\t")[0] ?? "").trim();
   if (!trimmed || trimmed === "/dev/null") return "";
   return trimmed.replace(/^[ab]\//, "");
 }
@@ -88,7 +88,9 @@ function unifiedDiffPaths(unifiedDiff: string): string[] {
 
 function filesLabel(paths: ReadonlySet<string>): string {
   const [first] = paths;
-  return (paths.size === 1 && fileBaseName(first)) || plural(paths.size, "file");
+  return (
+    (paths.size === 1 && first !== undefined && fileBaseName(first)) || plural(paths.size, "file")
+  );
 }
 
 export function summarizeFinishedSteps(
@@ -147,9 +149,10 @@ export function summarizeFinishedSteps(
     read.size > 0 && `read ${filesLabel(read)}`,
     counts.search > 0 && "searched codebase",
   ].filter((clause) => clause !== false);
-  if (clauses.length === 0) return null;
+  const firstClause = clauses[0];
+  if (!firstClause) return null;
 
-  const lead = clauses[0][0].toUpperCase() + clauses[0].slice(1);
+  const lead = (firstClause[0] ?? "").toUpperCase() + firstClause.slice(1);
   const suffix = clauses.length > 1 ? `, ${clauses[1]}` : "";
   return added || removed
     ? { label: lead, diff: { added, removed, suffix } }

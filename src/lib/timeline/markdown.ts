@@ -165,10 +165,10 @@ function renderListItem(
   const body = item.tokens.map((token, index) => {
     if (token.type === "code" && token.codeBlockStyle !== "indented") {
       const codeToken = token as Tokens.Code;
-      const lang = (codeToken.lang ?? "").split(/\s+/)[0];
+      const lang = (codeToken.lang ?? "").split(/\s+/)[0] ?? "";
       return `<div class="${LIST_CODE_CLASS}" data-lang="${escapeAttr(lang)}">${parse([{ ...codeToken, text: codeToken.text.replaceAll(CODE_TAB, "\t") }])}</div>\n`;
     }
-    const before = index > 0 ? item.tokens[index - 1].type : undefined;
+    const before = index > 0 ? item.tokens[index - 1]?.type : undefined;
     const followsBlock = before !== undefined && before !== "text" && before !== "checkbox";
     return parse([token.type === "text" && followsBlock ? { ...token, type: "paragraph" } : token]);
   });
@@ -524,7 +524,7 @@ export function renderStreamingMarkdownBlocks(
     const sep = tailTokens.at(i + 1);
     if (sep?.type !== "space" || !BLANK_LINE_RE.test(sep.raw)) break;
     let afterIdx = i + 2;
-    while (afterIdx < tailTokens.length && tailTokens[afterIdx].type === "space") afterIdx++;
+    while (afterIdx < tailTokens.length && tailTokens[afterIdx]?.type === "space") afterIdx++;
     const nextMeaningful = tailTokens.at(afterIdx);
     if (!nextMeaningful) break;
     const candidateRaw = tok.raw + sep.raw;
@@ -532,7 +532,7 @@ export function renderStreamingMarkdownBlocks(
     if (!canFreezeStreamingToken(tok)) {
       if (!freezesOnceNextLineSettles(tok)) break;
       let nextStart = consumedLen + candidateRaw.length;
-      for (let k = i + 2; k < afterIdx; k++) nextStart += tailTokens[k].raw.length;
+      for (let k = i + 2; k < afterIdx; k++) nextStart += tailTokens[k]?.raw.length ?? 0;
       if (!tail.startsWith(nextMeaningful.raw, nextStart)) break;
       const lineEnd = tail.indexOf("\n", nextStart);
       if (lineEnd === -1) break;
@@ -590,17 +590,22 @@ export function renderMarkdownBlocks(markdown: string, options?: RenderMarkdownO
       );
       const pending: number[] = [];
       const raw: string[] = [];
-      blocks.forEach((html, i) => {
-        if (html !== undefined) return;
+      for (const [i, html] of blocks.entries()) {
+        if (html !== undefined) continue;
+        const tok = meaningful[i];
+        if (!tok) continue;
         pending.push(i);
-        raw.push(marked.parser(Object.assign([meaningful[i]], { links: tokens.links })));
-      });
+        raw.push(marked.parser(Object.assign([tok], { links: tokens.links })));
+      }
       const clean = hasHtml ? raw.map(sanitizeHtml) : sanitizeHtmlBlocks(raw);
       pending.forEach((index, k) => {
-        blocks[index] = clean[k];
-        if (cacheBlocks) blockHtmlCache.set(blockKey(meaningful[index]), clean[k]);
+        const html = clean[k];
+        if (html === undefined) return;
+        blocks[index] = html;
+        const tok = meaningful[index];
+        if (cacheBlocks && tok) blockHtmlCache.set(blockKey(tok), html);
       });
-      return blocks as string[];
+      return blocks.map((html) => html ?? "");
     });
   }
   if (!streaming) {

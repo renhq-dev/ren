@@ -169,7 +169,7 @@ function StepResult(props: { result: NonNullable<ToolStep["result"]>; arriving: 
   );
 }
 
-function HeaderDiff(props: { diff: StepsDiffSummary; exiting?: boolean }) {
+function HeaderDiff(props: { diff: StepsDiffSummary; exiting?: boolean | undefined }) {
   const suffix = () => props.diff.suffix.replace(/^, /, "");
   const tooltip = createMemo(() => (props.exiting ? undefined : suffix()));
   const overflow = createMemo(() => (props.exiting ? undefined : "true"));
@@ -282,14 +282,14 @@ function StepsGroupHeaderRow(props: {
 interface StepRowProps {
   item: () => TimelineItem;
   imagesByCall: () => ReadonlyMap<string, ToolImage[]>;
-  hostId?: string | null;
-  readFile?: RenDaemonClient["readFile"] | null;
-  connected?: boolean;
+  hostId?: string | null | undefined;
+  readFile?: RenDaemonClient["readFile"] | null | undefined;
+  connected?: boolean | undefined;
   cwd: string | null;
-  threadNames?: ReadonlyMap<string, string>;
-  prWatches?: PrWatchLookup;
-  subagentOpener?: StepSubagentOpener;
-  subagentModel?: StepSubagentModel;
+  threadNames?: ReadonlyMap<string, string> | undefined;
+  prWatches?: PrWatchLookup | undefined;
+  subagentOpener?: StepSubagentOpener | undefined;
+  subagentModel?: StepSubagentModel | undefined;
   paused: boolean;
   open: boolean;
   standalone?: boolean;
@@ -464,14 +464,14 @@ function StepRow(props: StepRowProps) {
 interface StepsListProps {
   items: readonly TimelineItem[];
   imagesByCall: () => ReadonlyMap<string, ToolImage[]>;
-  hostId?: string | null;
-  readFile?: RenDaemonClient["readFile"] | null;
-  connected?: boolean;
+  hostId?: string | null | undefined;
+  readFile?: RenDaemonClient["readFile"] | null | undefined;
+  connected?: boolean | undefined;
   cwd: string | null;
-  threadNames?: ReadonlyMap<string, string>;
-  prWatches?: PrWatchLookup;
-  subagentOpener?: StepSubagentOpener;
-  subagentModel?: StepSubagentModel;
+  threadNames?: ReadonlyMap<string, string> | undefined;
+  prWatches?: PrWatchLookup | undefined;
+  subagentOpener?: StepSubagentOpener | undefined;
+  subagentModel?: StepSubagentModel | undefined;
   paused: boolean;
   expandedKeys: Record<string, boolean>;
   onToggleItem: (key: string) => void;
@@ -584,15 +584,15 @@ function StepsList(props: StepsListProps) {
 
 interface StepsGroupProps {
   items: readonly TimelineItem[];
-  toolImages?: readonly TimelineItem[];
+  toolImages?: readonly TimelineItem[] | undefined;
   hostId?: string | null;
   readFile?: RenDaemonClient["readFile"] | null;
   connected?: boolean;
   cwd: string | null;
   threadNames?: ReadonlyMap<string, string>;
-  prWatches?: PrWatchLookup;
-  subagentOpener?: StepSubagentOpener;
-  subagentModel?: StepSubagentModel;
+  prWatches?: PrWatchLookup | undefined;
+  subagentOpener?: StepSubagentOpener | undefined;
+  subagentModel?: StepSubagentModel | undefined;
   open?: boolean;
   paused?: boolean;
   active?: boolean;

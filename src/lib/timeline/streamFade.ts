@@ -182,13 +182,14 @@ function applyTargets(
     );
     for (let j = words.length - 1; j >= 0; j--) {
       const w = words[j];
+      if (!w) continue;
       const word = node.splitText(w.index);
       word.splitText(w.length);
       const span = document.createElement("span");
       span.dataset.word = String(w.at);
       if (w.at >= plan.fresh) {
         span.className = fadeClass;
-        const delayMs = delays[j];
+        const delayMs = delays[j] ?? 0;
         if (delayMs > 0) span.style.animationDelay = `${delayMs}ms`;
       }
       word.replaceWith(span);
@@ -448,8 +449,7 @@ export function createBlockPatcher(
   ): void => {
     const parsed: (ParsedBlock | null)[] = [];
     const next: BlockSummary[] = [];
-    for (let i = 0; i < blocks.length; i++) {
-      const html = blocks[i];
+    for (const [i, html] of blocks.entries()) {
       const existing = shown.at(i);
       if (existing?.html === html) {
         parsed.push(null);
@@ -477,9 +477,9 @@ export function createBlockPatcher(
     const images = Array.from(root.querySelectorAll("img"));
     const pendingBlocks: { block: ParsedBlock; el: Element; start: number }[] = [];
     let start = 0;
-    for (let i = 0; i < next.length; i++) {
+    for (const [i, summary] of next.entries()) {
       const freshBlock = parsed[i];
-      if (freshBlock !== null) {
+      if (freshBlock) {
         const el = root.children[i] ?? root.appendChild(document.createElement("div"));
         el.className = blockClass;
         if (plan.wrapFrom < start + freshBlock.text.trimEnd().length) {
@@ -495,7 +495,7 @@ export function createBlockPatcher(
           );
         }
       }
-      start += next[i].text.length;
+      start += summary.text.length;
     }
     let addedWordSpans = false;
     if (pendingBlocks.length > 0) {

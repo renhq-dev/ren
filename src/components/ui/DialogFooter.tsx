@@ -9,12 +9,12 @@ import styles from "./DialogFooter.module.css";
 export type { DialogFooterConfirm };
 
 interface DialogFooterProps {
-  start?: JSX.Element;
-  status?: string;
-  notice?: JSX.Element;
-  confirm?: DialogFooterConfirm | null;
-  class?: string;
-  children?: JSX.Element;
+  start?: JSX.Element | undefined;
+  status?: string | undefined;
+  notice?: JSX.Element | undefined;
+  confirm?: DialogFooterConfirm | null | undefined;
+  class?: string | undefined;
+  children?: JSX.Element | undefined;
 }
 
 export function DialogFooter(props: DialogFooterProps) {

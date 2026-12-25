@@ -39,11 +39,11 @@ const WATCHED_ATTRIBUTES = [
 const SCALE_EPSILON = 0.005;
 
 export interface HoverGlideOptions {
-  rows?: string;
-  cursor?: string;
-  isSelected?: (row: HTMLElement) => boolean;
-  isDanger?: (row: HTMLElement) => boolean;
-  suspended?: () => boolean;
+  rows?: string | undefined;
+  cursor?: string | undefined;
+  isSelected?: ((row: HTMLElement) => boolean) | undefined;
+  isDanger?: ((row: HTMLElement) => boolean) | undefined;
+  suspended?: (() => boolean) | undefined;
 }
 
 export interface HoverGlideHandle {
@@ -98,7 +98,7 @@ export function attachHoverGlide(
   const isSuspended = options.suspended ?? (() => false);
 
   const plane = document.createElement("span");
-  plane.className = styles.plane;
+  plane.className = styles.plane ?? "";
   plane.setAttribute("aria-hidden", "true");
   plane.setAttribute("data-hover-glide-plane", "");
 
@@ -152,10 +152,10 @@ export function attachHoverGlide(
 
   const glideTo = (next: Pose) => {
     const live = glideMotion.current()?.state();
-    const fromX = live ? live.value[0] : (pose?.x ?? next.x);
-    const fromY = live ? live.value[1] : (pose?.y ?? next.y);
-    const fromW = live ? live.value[2] : (pose?.width ?? next.width);
-    const fromH = live ? live.value[3] : (pose?.height ?? next.height);
+    const fromX = live ? (live.value[0] ?? next.x) : (pose?.x ?? next.x);
+    const fromY = live ? (live.value[1] ?? next.y) : (pose?.y ?? next.y);
+    const fromW = live ? (live.value[2] ?? next.width) : (pose?.width ?? next.width);
+    const fromH = live ? (live.value[3] ?? next.height) : (pose?.height ?? next.height);
     const vx = live?.velocity[0] ?? 0;
     const vy = live?.velocity[1] ?? 0;
     const vw = live?.velocity[2] ?? 0;
@@ -176,7 +176,7 @@ export function attachHoverGlide(
       layers: [
         {
           el: plane,
-          pose: ([x, y, w, h]) => ({
+          pose: ([x = 0, y = 0, w = tw, h = th]) => ({
             transform: scaleChanged
               ? `translate3d(${px(x)}, ${px(y)}, 0) scale(${(w / tw).toFixed(4)}, ${(h / th).toFixed(4)})`
               : `translate3d(${px(x)}, ${px(y)}, 0)`,

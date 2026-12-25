@@ -7,8 +7,8 @@ export const DEFAULT_UNTITLED_FALLBACK = "New thread";
 interface TitleRevealOptions {
   threadId: () => string;
   rawTitle: () => string | null | undefined;
-  displayTitle?: () => string;
-  reducedMotion?: () => boolean;
+  displayTitle?: (() => string) | undefined;
+  reducedMotion?: (() => boolean) | undefined;
 }
 
 interface TitleRevealState {

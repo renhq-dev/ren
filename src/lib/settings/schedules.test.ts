@@ -40,6 +40,7 @@ import {
   type StoredSchedule,
   type TimeContext,
 } from "./schedules";
+import { must } from "../../test/assert";
 
 const NOW = "2026-12-15T10:00:00.000Z";
 const context: TimeContext = { nowMs: Date.parse(NOW), timeZone: "Europe/Madrid", locale: "en-GB" };
@@ -169,7 +170,7 @@ describe("schedule mapping, sorting, and run status", () => {
       isRunning: true,
     });
     expect(schedule({ runs: [run("a"), run("b")] }).runs.map((r) => r.id)).toEqual(["b", "a"]);
-    expect(schedule({ runs: [failed] }).runs[0].text).toBe("Out of credits");
+    expect(must(schedule({ runs: [failed] }).runs[0]).text).toBe("Out of credits");
     expect(formatRunSnippet("# Report\n- [log](https://x.dev/a_b) `some_file.ts`")).toBe(
       "Report log some_file.ts",
     );
@@ -193,7 +194,7 @@ describe("schedule mapping, sorting, and run status", () => {
       "paused",
       "done",
     ]);
-    expect(input[0].id).toBe("done");
+    expect(must(input[0]).id).toBe("done");
   });
 });
 

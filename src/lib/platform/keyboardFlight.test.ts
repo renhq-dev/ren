@@ -9,6 +9,7 @@ import {
   retargetFlight,
   type FlightPart,
 } from "./keyboardFlight";
+import { must } from "../../test/assert";
 
 const EASE = "cubic-bezier(0.38, 0.7, 0.125, 1)";
 
@@ -36,8 +37,8 @@ function fakeElement(translate: { value: string }) {
         reject = fail;
       });
       const animation: FakeAnimation = {
-        from: readTranslateY(frames[0].translate),
-        to: readTranslateY(frames[1].translate),
+        from: readTranslateY(must(frames[0]).translate),
+        to: readTranslateY(must(frames[1]).translate),
         duration: Number(timing.duration),
         easing: String(timing.easing),
         cancelled: false,
@@ -362,7 +363,7 @@ describe("createKeyboardFlight", () => {
     t.flight.to(328, 383, EASE);
     mounted = false;
     t.last().finish();
-    jumpEl.animations[0].finish();
+    must(jumpEl.animations[0]).finish();
     await vi.advanceTimersByTimeAsync(0);
     expect(t.state.inset).toBe(328);
     expect(t.flips).toEqual([true, false]);

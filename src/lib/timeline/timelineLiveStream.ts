@@ -19,7 +19,7 @@ import type {
 
 function dropRetired(entries: PendingLiveEntry[], retireFrom: number) {
   for (let k = entries.length - 1; k >= 0; k--) {
-    if (entries[k].seq >= retireFrom) entries.splice(k, 1);
+    if ((entries[k]?.seq ?? -1) >= retireFrom) entries.splice(k, 1);
   }
 }
 

@@ -13,6 +13,7 @@ import {
   stopChromeGlide,
   stopPaneGlide,
 } from "./paneGlide";
+import { must } from "../../test/assert";
 
 let reduced = false;
 
@@ -47,7 +48,11 @@ const fakeUnit = (side: "left" | "right", left: number, top: number, width = 38)
     layout: { left, top, width },
     getBoundingClientRect() {
       const [x, y] = offsets(anim.live("transform"));
-      return { left: unit.layout.left + x, top: unit.layout.top + y, width: unit.layout.width };
+      return {
+        left: unit.layout.left + must(x),
+        top: unit.layout.top + must(y),
+        width: unit.layout.width,
+      };
     },
   });
   return unit;
@@ -58,9 +63,13 @@ describe("paneGlide", () => {
     const visible = (insets: { left: number; right: number }, width: number) => {
       const shift = (pose: Keyframe) => offsets(String(pose.transform))[0];
       const left = shift(mainLeftEdgePose(insets));
-      const right = left + shift(mainRightEdgePose(insets));
-      const inner = right + shift(mainInnerPose(insets));
-      return { from: Math.max(left, right), to: Math.min(left + width, right + width), inner };
+      const right = must(left) + must(shift(mainRightEdgePose(insets)));
+      const inner = right + must(shift(mainInnerPose(insets)));
+      return {
+        from: Math.max(must(left), right),
+        to: Math.min(must(left) + width, right + width),
+        inner,
+      };
     };
     expect(visible({ left: 260, right: 0 }, 1000)).toEqual({ from: 260, to: 1000, inner: 130 });
     expect(visible({ left: 0, right: 0 }, 1000)).toEqual({ from: 0, to: 1000, inner: 0 });
@@ -102,7 +111,7 @@ describe("paneGlide", () => {
       { transform: "translate3d(0px, 0, 0)" },
     ]);
     const xs = leftDivAnim.keyframes.map((frame) => offsets(String(frame.transform))[0]);
-    for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeLessThanOrEqual(xs[i - 1]);
+    for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeLessThanOrEqual(must(xs[i - 1]));
 
     stageAnim.seek(64);
     const live = livePaneWidth("left", 0);

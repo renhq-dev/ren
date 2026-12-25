@@ -4,6 +4,7 @@ import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import type { RenDaemonClient } from "../daemon/daemon";
 import type { SidebarNode } from "../sidebar/sidebar";
 import { createArchivedThreadsStore, createThreadActivityStore } from "./threadActivity";
+import { must } from "../../test/assert";
 
 it("follows one thread's background work and shows its last known items at once on return", () => {
   const subs: {
@@ -41,17 +42,17 @@ it("follows one thread's background work and shows its last known items at once 
   });
   const shown = () => store.bgItems().map((item) => item.id);
   expect(store.bgKnown()).toBe(false);
-  subs[0].emit([{ id: "bash_1" } as RenAgentBackgroundWorkItem]);
+  must(subs[0]).emit([{ id: "bash_1" } as RenAgentBackgroundWorkItem]);
   expect(store.bgKnown()).toBe(true);
   setThreadId("srv_off:x");
-  subs[0].emit([]);
+  must(subs[0]).emit([]);
   expect([shown(), subs.length]).toEqual([[], 1]);
-  expect(subs[0].release).toHaveBeenCalledOnce();
+  expect(must(subs[0]).release).toHaveBeenCalledOnce();
   setThreadId("a");
-  expect([shown(), subs[1].threadId, store.bgKnown()]).toEqual([["bash_1"], "a", true]);
+  expect([shown(), must(subs[1]).threadId, store.bgKnown()]).toEqual([["bash_1"], "a", true]);
   setThreadId("b");
   expect(store.bgKnown()).toBe(false);
-  subs[2].emit([]);
+  must(subs[2]).emit([]);
   setThreadId("a");
   setThreadId("b");
   expect([shown(), store.bgKnown()]).toEqual([[], true]);
@@ -134,17 +135,17 @@ it("clears stale cached background work on return when the node reports none wit
   });
   const shown = () => store.bgItems().map((item) => item.id);
 
-  subs[0].emit([{ id: "heartbeat:1" } as RenAgentBackgroundWorkItem]);
+  must(subs[0]).emit([{ id: "heartbeat:1" } as RenAgentBackgroundWorkItem]);
   expect(shown()).toEqual(["heartbeat:1"]);
 
   setThreadId("stale-zero");
-  subs[1].emit([{ id: "heartbeat:2" } as RenAgentBackgroundWorkItem]);
+  must(subs[1]).emit([{ id: "heartbeat:2" } as RenAgentBackgroundWorkItem]);
 
   setThreadId("active-cached");
-  subs[2].emit([{ id: "heartbeat:3" } as RenAgentBackgroundWorkItem]);
+  must(subs[2]).emit([{ id: "heartbeat:3" } as RenAgentBackgroundWorkItem]);
 
   setThreadId("null-node");
-  subs[3].emit([{ id: "heartbeat:4" } as RenAgentBackgroundWorkItem]);
+  must(subs[3]).emit([{ id: "heartbeat:4" } as RenAgentBackgroundWorkItem]);
 
   setThreadId("other");
   setNodes((prev) => ({
@@ -168,7 +169,7 @@ it("clears stale cached background work on return when the node reports none wit
   const subsBeforeLiveUpdate = subs.length;
   setThreadId("stale-undef");
   const liveSub = subs[subs.length - 1];
-  liveSub.emit([{ id: "heartbeat:new" } as RenAgentBackgroundWorkItem]);
+  must(liveSub).emit([{ id: "heartbeat:new" } as RenAgentBackgroundWorkItem]);
   expect(shown()).toEqual(["heartbeat:new"]);
 
   setNodes((prev) => ({

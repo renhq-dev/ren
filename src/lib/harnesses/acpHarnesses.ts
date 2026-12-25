@@ -108,7 +108,7 @@ export function filterHarnesses<T extends SearchableHarness>(
       return terms.every((term) => haystack.includes(term));
     })
     .slice()
-    .sort((a, b) => rankMatch(a, first) - rankMatch(b, first) || byTitle(a, b));
+    .sort((a, b) => rankMatch(a, first ?? "") - rankMatch(b, first ?? "") || byTitle(a, b));
 }
 
 export function safeHttpUrl(raw: string | null | undefined): string | null {
@@ -124,10 +124,10 @@ export function safeHttpUrl(raw: string | null | undefined): string | null {
 export interface HostAddHarness {
   harnessId: string;
   label: string;
-  description?: string;
+  description?: string | undefined;
   placement: "not_installed" | "unavailable";
   installUrl: string | null;
-  iconSvg?: string;
+  iconSvg?: string | undefined;
 }
 
 export type AddHarnessRow =
@@ -171,7 +171,7 @@ export function buildAddHarnessRows(
         id: entry.id,
         title: entry.title,
         description: entry.description,
-        iconSvg: entry.iconSvg,
+        ...(entry.iconSvg !== undefined ? { iconSvg: entry.iconSvg } : {}),
         entry,
       })),
     ...hosted.map((harness) => {
@@ -181,7 +181,7 @@ export function buildAddHarnessRows(
         id: harness.harnessId,
         title: harness.label,
         description: harness.description ?? entry?.description ?? "",
-        iconSvg: harness.iconSvg,
+        ...(harness.iconSvg !== undefined ? { iconSvg: harness.iconSvg } : {}),
         placement: harness.placement,
         installUrl: harness.placement === "not_installed" ? safeHttpUrl(harness.installUrl) : null,
       };

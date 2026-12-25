@@ -1,5 +1,5 @@
 import { batch, createEffect, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
-import { SIDEBAR_PLUGIN_ID, type SidebarSaveResult } from "@ren/protocol/ren/sidebar";
+import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
 import { reportActionFailure } from "../actionFailure";
 import { invokeRenRpc } from "../daemon/daemonRpc";
 import { readStoredJson, writeStoredJson } from "../platform/browserStorage";
@@ -193,7 +193,7 @@ export function createSidebarStore(client: Accessor<PluginRpcClient | null>) {
       while (pendingIntents.length > 0) {
         const batchCount = pendingIntents.length;
         const candidate = replayIntents(serverBase, pendingIntents);
-        let outcome: SidebarSaveResult | null = null;
+        let outcome: { saved: boolean; state: unknown } | null = null;
         try {
           outcome = await invokeRenRpc(owner, SIDEBAR_PLUGIN_ID, "save", candidate);
         } catch (err) {

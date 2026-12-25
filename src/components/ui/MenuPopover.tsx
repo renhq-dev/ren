@@ -11,16 +11,16 @@ import { attachMenuGlide } from "./menuGlide";
 import { Popover, type PopoverProps } from "./Popover";
 
 export interface MenuPopoverProps<T> extends Omit<PopoverProps<T>, "role" | "instantOpen"> {
-  "aria-label"?: string;
-  "aria-labelledby"?: string;
-  items?: string;
-  preferred?: string;
-  reveal?: boolean;
-  scrollFade?: boolean;
-  glide?: boolean | HoverGlideOptions;
-  listClass?: string;
-  listRole?: JSX.AriaAttributes["role"];
-  listRef?: (el: HTMLDivElement) => void;
+  "aria-label"?: string | undefined;
+  "aria-labelledby"?: string | undefined;
+  items?: string | undefined;
+  preferred?: string | undefined;
+  reveal?: boolean | undefined;
+  scrollFade?: boolean | undefined;
+  glide?: boolean | HoverGlideOptions | undefined;
+  listClass?: string | undefined;
+  listRole?: JSX.AriaAttributes["role"] | undefined;
+  listRef?: ((el: HTMLDivElement) => void) | undefined;
 }
 
 export function MenuPopover<T>(props: MenuPopoverProps<T>) {

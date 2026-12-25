@@ -53,7 +53,7 @@ interface ScheduleDetailProps {
   store: SchedulesStore;
   time: TimeContext;
   harnessCatalog: readonly HarnessCatalogEntry[];
-  alternateAccounts?: readonly RegisteredAlternateAccount[];
+  alternateAccounts?: readonly RegisteredAlternateAccount[] | undefined;
   hostId: string | null;
   readFile: RenDaemonClient["readFile"] | null;
   canOpenThread: (threadId: string) => boolean;

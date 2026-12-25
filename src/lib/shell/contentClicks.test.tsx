@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { asHostId } from "../daemon/hostRef";
 import { LOCAL_FILE_ORIGIN } from "../media/filePreview";
 import { createContentClicks } from "./contentClicks";
+import { must } from "../../test/assert";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -69,7 +70,7 @@ describe("createContentClicks", () => {
         });
       }
       const fileOf = (host: string | null) =>
-        open("/a.png", host, handler).openLightbox.mock.calls[0][0].items[0].file;
+        must(open("/a.png", host, handler).openLightbox.mock.calls[0])[0].items[0].file;
       expect(fileOf("gpu")).toEqual({
         path: "/a.png",
         origin: { kind: "remote", hostId: asHostId("gpu") },
@@ -124,7 +125,7 @@ describe("createContentClicks", () => {
         handler,
       );
       expect(trigger.openLightbox).toHaveBeenCalledTimes(1);
-      expect(trigger.openLightbox.mock.calls[0][0].items[0].sourceEl).toBeInstanceOf(
+      expect(must(trigger.openLightbox.mock.calls[0])[0].items[0].sourceEl).toBeInstanceOf(
         HTMLImageElement,
       );
     }

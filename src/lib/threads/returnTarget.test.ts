@@ -8,6 +8,7 @@ import {
   type ReturnTarget,
   type ReturnTargetSource,
 } from "./returnTarget";
+import { must } from "../../test/assert";
 
 const titles: Record<string, string> = {
   root: "Plan the release",
@@ -25,7 +26,7 @@ const nodes = new Map([
 ]);
 
 const parentOf = (id: string | null) =>
-  parentReturnTarget(nodes, id, (node) => titles[node.thread.id]);
+  parentReturnTarget(nodes, id, (node) => must(titles[node.thread.id]));
 
 function scene(start: string | null = "root") {
   return createRoot((dispose) => {
@@ -34,7 +35,7 @@ function scene(start: string | null = "root") {
     const store = createReturnTarget({
       stageThreadId: stage,
       parent: () => parentOf(stage()),
-      describe: (id) => (live().has(id) ? { id, title: titles[id] } : null),
+      describe: (id) => (live().has(id) ? { id, title: must(titles[id]) } : null),
     });
     const open = (to: string) =>
       batch(() => {
@@ -47,7 +48,7 @@ function scene(start: string | null = "root") {
 
 const target = (id: string, source: ReturnTargetSource): ReturnTarget => ({
   id,
-  title: titles[id],
+  title: must(titles[id]),
   source,
 });
 
@@ -66,7 +67,7 @@ describe("parentReturnTarget", () => {
 });
 
 describe("resolveReturnTarget", () => {
-  const describeLive = (id: string) => (id in titles ? { id, title: titles[id] } : null);
+  const describeLive = (id: string) => (id in titles ? { id, title: must(titles[id]) } : null);
 
   it("ignores an origin recorded for another thread", () => {
     expect(

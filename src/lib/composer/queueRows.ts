@@ -57,7 +57,7 @@ export function resolveQueueDeck<T>(items: readonly T[], expanded: boolean): Que
       collapsed: false,
       peekCount: 0,
       peekPaddingPx: 0,
-      cards: [{ item: items[0], index: 0, depth: 0, isFront: true, isPeek: false }],
+      cards: items[0] ? [{ item: items[0], index: 0, depth: 0, isFront: true, isPeek: false }] : [],
     };
   }
   if (!expanded) {

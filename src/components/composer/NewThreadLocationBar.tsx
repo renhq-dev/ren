@@ -92,9 +92,9 @@ interface NewThreadLocationBarProps {
   draftWorktreeOptions: NewWorktreeOptions | null;
   defaultBaseBranch: (projectId: string) => string | null;
   host: LocationHost;
-  hostPicker?: DraftHostPicker | null;
-  hostOnly?: boolean;
-  quietProjectCue?: boolean;
+  hostPicker?: DraftHostPicker | null | undefined;
+  hostOnly?: boolean | undefined;
+  quietProjectCue?: boolean | undefined;
   connected: boolean;
   isMobile: boolean;
   bottomInset?: number;

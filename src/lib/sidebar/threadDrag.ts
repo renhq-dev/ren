@@ -73,18 +73,18 @@ export type SidebarDragSnapshot =
 
 interface SidebarDragOptions {
   listEl: HTMLElement;
-  getScrollEl?: () => HTMLElement | undefined;
+  getScrollEl?: (() => HTMLElement | undefined) | undefined;
   canStart: () => boolean;
   resolveThreadBucket: (threadId: string) => ThreadDropBucket;
   resolveFolderIndex: (folderId: string) => number;
   getFolderCount: () => number;
   isPinnedSectionVisible: () => boolean;
-  onDragStart?: () => void;
+  onDragStart?: (() => void) | undefined;
   onStateChange: (snapshot: SidebarDragSnapshot) => void;
   onDropThread: (threadId: string, target: ThreadDropBucket) => void;
   onReorderFolder: (folderId: string, targetIndex: number) => void;
-  onExpandFolder?: (folderId: string) => void;
-  onExpandSection?: (section: SidebarSectionKey) => void;
+  onExpandFolder?: ((folderId: string) => void) | undefined;
+  onExpandSection?: ((section: SidebarSectionKey) => void) | undefined;
 }
 
 export interface SidebarDragController {

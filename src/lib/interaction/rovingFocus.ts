@@ -64,7 +64,7 @@ const isEnabledItem = (el: HTMLElement) =>
 
 interface RovingFocusOptions extends RovingIndexOptions {
   items: string;
-  reveal?: boolean;
+  reveal?: boolean | undefined;
 }
 
 export function createRovingFocus(options: RovingFocusOptions): (e: KeyboardEvent) => void {
@@ -89,7 +89,7 @@ export function createRovingFocus(options: RovingFocusOptions): (e: KeyboardEven
 
 interface RovingTabIndexOptions {
   items: string;
-  preferred?: string;
+  preferred?: string | undefined;
 }
 
 export function attachRovingTabIndex(

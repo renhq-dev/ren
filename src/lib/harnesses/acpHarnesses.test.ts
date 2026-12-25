@@ -9,6 +9,7 @@ import {
   installLinkHost,
   parseAcpHarnessIds,
 } from "./acpHarnesses";
+import { must } from "../../test/assert";
 
 const entry = (
   id: string,
@@ -45,10 +46,10 @@ describe("buildAcpAddPatch", () => {
       params: { supportsMcpServers: false },
     });
     const config = buildAcpAddPatch(source, new Set())!.providers["factory-droid"];
-    expect(config.env).toEqual({ DROID_DISABLE_AUTO_UPDATE: "true" });
-    expect(config.params).toEqual({ supportsMcpServers: false });
-    expect(config.env).not.toBe(source.env);
-    expect(config.command).not.toBe(source.command);
+    expect(must(config).env).toEqual({ DROID_DISABLE_AUTO_UPDATE: "true" });
+    expect(must(config).params).toEqual({ supportsMcpServers: false });
+    expect(must(config).env).not.toBe(source.env);
+    expect(must(config).command).not.toBe(source.command);
   });
 
   it("refuses to write an ID the host already has, whatever its case", () => {
@@ -244,7 +245,7 @@ describe("buildAddHarnessRows", () => {
         (row) => row.id,
       ),
     ).toEqual(["qwen-code"]);
-    const described = [{ ...hosted[0], description: "Coding agent with native approvals" }];
+    const described = [{ ...must(hosted[0]), description: "Coding agent with native approvals" }];
     expect(
       buildAddHarnessRows(catalog, new Set(["omp"]), described, "native approvals").map(
         (row) => row.id,

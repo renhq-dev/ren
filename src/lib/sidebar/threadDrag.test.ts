@@ -13,6 +13,7 @@ import {
   TOUCH_SLOP_PX,
   type SidebarDragSnapshot,
 } from "./threadDrag";
+import { must } from "../../test/assert";
 
 class NodeStub extends EventTarget {
   parentElement: NodeStub | null = null;
@@ -157,7 +158,7 @@ describe("threadDrag pure geometry and predicates", () => {
     expect(computeFolderInsertTarget(320, 105, listRect, folders, 2)).toBeNull();
     expect(computeFolderInsertTarget(100, 40, listRect, folders, 2)).toBeNull();
     expect(computeFolderInsertTarget(100, 215, listRect, folders, 0)).toBeNull();
-    expect(computeFolderInsertTarget(100, 105, listRect, [folders[0]], 0)).toBeNull();
+    expect(computeFolderInsertTarget(100, 105, listRect, [must(folders[0])], 0)).toBeNull();
   });
 
   it("checks same-bucket identity for threads", () => {

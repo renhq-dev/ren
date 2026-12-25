@@ -111,9 +111,9 @@ function CardBody(props: { card: PrWakeCard }) {
 function PrWakeCardView(props: {
   card: PrWakeCard;
   bodyId: string;
-  arrival?: ArrivalMotion | null;
-  holdPosition?: (apply: () => void) => void;
-  initialOpen?: boolean;
+  arrival?: ArrivalMotion | null | undefined;
+  holdPosition?: ((apply: () => void) => void) | undefined;
+  initialOpen?: boolean | undefined;
 }) {
   const label = () =>
     props.card.title ? `#${props.card.number} ${props.card.title}` : `#${props.card.number}`;
@@ -136,13 +136,13 @@ function PrWakeCardView(props: {
 export function PrWakeCards(props: {
   itemKey: string;
   cards: readonly PrWakeCard[];
-  fallback?: JSX.Element;
-  timestamp?: string;
-  isTurnStart?: boolean;
-  searchActive?: boolean;
-  arrival?: ArrivalMotion | null;
-  holdPosition?: (apply: () => void) => void;
-  openKeys?: readonly string[];
+  fallback?: JSX.Element | undefined;
+  timestamp?: string | undefined;
+  isTurnStart?: boolean | undefined;
+  searchActive?: boolean | undefined;
+  arrival?: ArrivalMotion | null | undefined;
+  holdPosition?: ((apply: () => void) => void) | undefined;
+  openKeys?: readonly string[] | undefined;
 }) {
   const bodyId = (card: PrWakeCard) =>
     `pr-wake-${`${props.itemKey}-${card.key}`.replace(/[^\w-]/g, "_")}`;
@@ -178,10 +178,10 @@ function fallbackNumber(text: string | undefined, pr: string | undefined): numbe
 export default function PrTimelineRow(props: {
   item: TimelineItem;
   hostId: string | null | undefined;
-  isTurnStart?: boolean;
-  searchActive?: boolean;
-  arrival?: ArrivalMotion | null;
-  holdPosition?: (apply: () => void) => void;
+  isTurnStart?: boolean | undefined;
+  searchActive?: boolean | undefined;
+  arrival?: ArrivalMotion | null | undefined;
+  holdPosition?: ((apply: () => void) => void) | undefined;
 }) {
   const store = useContext(PrWatchContext);
   const cards = createMemo(() => {

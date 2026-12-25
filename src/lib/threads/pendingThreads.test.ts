@@ -24,6 +24,7 @@ import { createOptimisticStore } from "../composer/optimistic";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { moveThreadToFolder, setThreadPinned, setThreadUnread } from "../sidebar/sidebar";
 import { makeThread } from "../../test/builders";
+import { must } from "../../test/assert";
 
 const memoryStorage = () => {
   const data = new Map<string, string>();
@@ -240,13 +241,13 @@ describe("pendingThreads & draft storage", () => {
         error: null,
         input,
       });
-      expect(overlay.visibleThreads()[0].status).toBe("initializing");
+      expect(must(overlay.visibleThreads()[0]).status).toBe("initializing");
       expect(overlay.creatingThreadIds().has("ag-p")).toBe(true);
       expect(overlay.effectiveSidebarState().agentFolders["ag-p"]).toBe("f1");
 
       overlay.patchPending("ag-p", { phase: "failed", error: "boom" });
       expect(overlay.creatingThreadIds().has("ag-p")).toBe(false);
-      expect(overlay.visibleThreads()[0].status).toBe("error");
+      expect(must(overlay.visibleThreads()[0]).status).toBe("error");
       expect(overlay.selectedPending()).toMatchObject({ phase: "failed", error: "boom" });
 
       setThreads([makeThread("ag-p")]);

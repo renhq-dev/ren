@@ -10,6 +10,7 @@ import {
 } from "./locationCatalog";
 import { locationKey } from "@ren/protocol/ren/sidebar";
 import { makeProject, makeThread } from "../../test/builders";
+import { must } from "../../test/assert";
 
 const makeWorkspace = (overrides: Partial<RenWorkspace> & { id: string }): RenWorkspace =>
   ({
@@ -89,7 +90,7 @@ describe("locationCatalog", () => {
     ];
     const catalog = buildNewThreadCatalog(projects, workspaces, agents);
     expect(catalog.activeGroups.map((g) => g.projectId)).toEqual(["p-ac"]);
-    expect(catalog.activeGroups[0].locations.map((w) => w.location.id)).toEqual(["w-ac"]);
+    expect(must(catalog.activeGroups[0]).locations.map((w) => w.location.id)).toEqual(["w-ac"]);
     expect(catalog.dormantProjects.map((d) => d.projectId)).toEqual(["p-at", "p-dot", "p-pd"]);
   });
 

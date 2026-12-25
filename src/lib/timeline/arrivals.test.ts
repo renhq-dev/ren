@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { arrivalMotion, createFreshKeys, findArrivals, planLiveLanding } from "./arrivals";
 import type { ThreadMessage, TimelineItem } from "./timeline";
+import { must } from "../../test/assert";
 
 const userItem = (
   key: string,
@@ -91,7 +92,7 @@ describe("planLiveLanding", () => {
 
   it("always scrolls to a message sent with Send now, even from far up the thread", () => {
     const sent = userItem("user:q");
-    expect(planLiveLanding([sent], scrolledUp, ([item]) => landing(item))).toEqual({
+    expect(planLiveLanding([sent], scrolledUp, ([item]) => landing(must(item)))).toEqual({
       kind: "scroll",
       item: sent,
     });

@@ -16,16 +16,16 @@ export function AttachmentKindIcon(props: AttachmentKindIconProps) {
   return (
     <Switch>
       <Match when={props.kind === "image"}>
-        <ImageIcon size={props.size} strokeWidth={stroke()} class={props.class} />
+        <ImageIcon size={props.size} strokeWidth={stroke()} class={props.class ?? ""} />
       </Match>
       <Match when={props.kind === "video"}>
-        <Film size={props.size} strokeWidth={stroke()} class={props.class} />
+        <Film size={props.size} strokeWidth={stroke()} class={props.class ?? ""} />
       </Match>
       <Match when={props.kind === "file"}>
-        <Paperclip size={props.size} strokeWidth={stroke()} class={props.class} />
+        <Paperclip size={props.size} strokeWidth={stroke()} class={props.class ?? ""} />
       </Match>
       <Match when={props.kind === "text"}>
-        <FileText size={props.size} strokeWidth={stroke()} class={props.class} />
+        <FileText size={props.size} strokeWidth={stroke()} class={props.class ?? ""} />
       </Match>
     </Switch>
   );

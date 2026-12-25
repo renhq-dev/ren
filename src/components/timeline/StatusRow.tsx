@@ -45,14 +45,14 @@ interface StatusRowProps {
   trailing?: JSX.Element;
   running: boolean;
   shimmer?: boolean;
-  tone?: "warn" | "wait";
+  tone?: "warn" | "wait" | undefined;
   startedAtMs: number | null | undefined;
-  resetKey?: string | null;
-  onClick?: (e?: MouseEvent) => void;
+  resetKey?: string | null | undefined;
+  onClick?: ((e?: MouseEvent) => void) | undefined;
   onPointerDown?: () => void;
-  expanded?: boolean;
-  haspopup?: "menu" | "dialog";
-  tooltip?: string;
+  expanded?: boolean | undefined;
+  haspopup?: "menu" | "dialog" | undefined;
+  tooltip?: string | undefined;
   buttonRef?: (el: HTMLElement) => void;
   class?: string;
 }
@@ -143,7 +143,7 @@ interface TurnStatusRowProps {
   resetKey?: string | null;
   waiting?: WaitingActivity | null;
   waitingBackground?: boolean;
-  waitingActions?: WaitingActions;
+  waitingActions?: WaitingActions | undefined;
   arrival?: ArrivalMotion | null;
 }
 

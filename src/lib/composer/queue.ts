@@ -18,9 +18,9 @@ interface QueueAttachmentDisplay {
   kind: QueueAttachmentKind;
   label: string;
   title: string;
-  sizeLabel?: string;
-  imageSrc?: string;
-  videoSrc?: string;
+  sizeLabel?: string | undefined;
+  imageSrc?: string | undefined;
+  videoSrc?: string | undefined;
 }
 
 export function isImageQueueAttachment(att: QueueAttachment): boolean {
@@ -100,15 +100,19 @@ export function sameQueue(
 ): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
+    const left = a[i];
+    const right = b[i];
     if (
-      a[i].id !== b[i].id ||
-      a[i].state !== b[i].state ||
-      a[i].text !== b[i].text ||
-      a[i].held !== b[i].held ||
-      a[i].sender.kind !== b[i].sender.kind ||
-      senderServer(a[i].sender) !== senderServer(b[i].sender) ||
-      !sameSwitch(a[i].providerSwitch, b[i].providerSwitch) ||
-      !sameAttachments(a[i].attachments, b[i].attachments)
+      !left ||
+      !right ||
+      left.id !== right.id ||
+      left.state !== right.state ||
+      left.text !== right.text ||
+      left.held !== right.held ||
+      left.sender.kind !== right.sender.kind ||
+      senderServer(left.sender) !== senderServer(right.sender) ||
+      !sameSwitch(left.providerSwitch, right.providerSwitch) ||
+      !sameAttachments(left.attachments, right.attachments)
     ) {
       return false;
     }

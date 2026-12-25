@@ -21,16 +21,16 @@ interface RightSidebarButtonProps {
   held: boolean;
   newThreadOpen?: boolean;
   sameWorktreeThreads: readonly SidebarNode[];
-  onToggle?: (e: MouseEvent) => void;
-  docked?: boolean;
+  onToggle?: ((e: MouseEvent) => void) | undefined;
+  docked?: boolean | undefined;
   onOpenSubagent: (
     subagentId: string,
     returnFocusEl?: HTMLElement | null,
     byKeyboard?: boolean,
     parentThreadId?: string,
   ) => void;
-  onSelectThread?: (threadId: string, handOff?: boolean) => void;
-  onPeekThread?: (threadId: string) => void;
+  onSelectThread?: ((threadId: string, handOff?: boolean) => void) | undefined;
+  onPeekThread?: ((threadId: string) => void) | undefined;
   onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
 }

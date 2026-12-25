@@ -8,6 +8,7 @@ import {
   sanitizeFileName,
   saveMedia,
 } from "./saveMedia";
+import { must } from "../../test/assert";
 
 const PAGE = "http://127.0.0.1:5173/?thread=a";
 const MIB = 1024 * 1024;
@@ -134,13 +135,13 @@ describe("saveMedia contract", () => {
     await expect(saveMedia("/local-image?path=%2Ftmp%2Fshot.png", "image")).resolves.toEqual({
       saved: true,
     });
-    expect(page.anchors[0].download).toBe("shot.png");
+    expect(must(page.anchors[0]).download).toBe("shot.png");
     expect(page.revoked).not.toHaveBeenCalled();
     vi.runAllTimers();
     expect(page.revoked).toHaveBeenCalledOnce();
 
     await saveMedia("blob:http://127.0.0.1:5173/1f2e", "image", "final: chart.png");
-    expect(page.anchors[1].download).toBe("final- chart.png");
+    expect(must(page.anchors[1]).download).toBe("final- chart.png");
 
     const abortErr = Object.assign(new Error("abort"), { name: "AbortError" });
     const refErr = Object.assign(new Error("no"), { name: "NotAllowedError" });
@@ -152,7 +153,7 @@ describe("saveMedia contract", () => {
     await expect(saveMedia("/local-image?path=%2Fa.png", "image")).resolves.toEqual({
       saved: true,
     });
-    expect(fallback.anchors[0].download).toBe("a.png");
+    expect(must(fallback.anchors[0]).download).toBe("a.png");
 
     const native = stubPage({ shell: { platform: "macos", commands: ["save_media"] } });
     const fetcher = vi.fn();

@@ -12,6 +12,7 @@ import { asHostId } from "./hostRef";
 import { createHostRouting } from "./hostRouting";
 import type { ProjectsHost } from "./projects";
 import { fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
+import { must } from "../../test/assert";
 
 function makeFullSdkHandle() {
   const timeline = { refetch: vi.fn(), subscribe: vi.fn() };
@@ -271,14 +272,17 @@ describe("subscribeArchivedThreads", () => {
     const archived = (id: string, archivedAt: string | null = "2026-12-25T01:00:00.000Z") =>
       ({ id, archivedAt, workspaceId: "ws-1" }) as unknown as RenAgent;
 
-    subListeners[0].snapshot?.({
+    must(subListeners[0]).snapshot?.({
       entries: [{ agent: archived("a1") }, { agent: archived("active", null) }],
       pageInfo: { hasMore: true, nextCursor: "cursor-2" },
     });
     expect(snapshots).toEqual([{ hostKey: "", ids: ["a1"] }]);
 
-    subListeners[0].update?.({ type: "agent_update", payload: { kind: "remove", agentId: "a2" } });
-    subListeners[0].update?.({
+    must(subListeners[0]).update?.({
+      type: "agent_update",
+      payload: { kind: "remove", agentId: "a2" },
+    });
+    must(subListeners[0]).update?.({
       type: "agent_update",
       payload: { kind: "upsert", agent: archived("a3", "2026-12-25T02:00:00.000Z") },
     });
@@ -299,11 +303,11 @@ describe("subscribeArchivedThreads", () => {
     expect(snapshots.at(-1)?.ids.slice(0, 4)).toEqual(["a1", "a3", "a4", "page-3"]);
     expect(snapshots.at(-1)?.ids).not.toContain("a2");
 
-    subListeners[0].error?.(new Error("reconnect snapshot failed"));
+    must(subListeners[0]).error?.(new Error("reconnect snapshot failed"));
     for (const listener of statusListeners) listener({ status: "connected" });
     expect(observeAgents).toHaveBeenCalledTimes(2);
     expect(subListeners).toHaveLength(2);
-    subListeners[1].snapshot?.({
+    must(subListeners[1]).snapshot?.({
       entries: [{ agent: archived("after-reconnect") }],
       pageInfo: { hasMore: false, nextCursor: null },
     });
@@ -366,22 +370,22 @@ describe("providers.subscribe renewal", () => {
     const unsub = client.providers.subscribe(onUpdate, { onRestored });
 
     expect(observeEvents).toHaveBeenCalledWith(["providers_snapshot_update"]);
-    observers[0].snapshot?.();
+    must(observers[0]).snapshot?.();
     expect(onRestored).toHaveBeenCalledTimes(1);
 
-    observers[0].update?.({
+    must(observers[0]).update?.({
       type: "providers_snapshot_update",
       payload: { entries: [] },
     });
     expect(onUpdate).toHaveBeenCalledTimes(1);
 
-    observers[0].snapshot?.();
+    must(observers[0]).snapshot?.();
     expect(onRestored).toHaveBeenCalledTimes(2);
 
-    observers[0].error?.(new Error("dropped"));
+    must(observers[0]).error?.(new Error("dropped"));
     for (const listener of statusListeners) listener({ status: "connected" });
     expect(observeEvents).toHaveBeenCalledTimes(2);
-    observers[1].snapshot?.();
+    must(observers[1]).snapshot?.();
     expect(onRestored).toHaveBeenCalledTimes(3);
 
     unsub();

@@ -204,7 +204,7 @@ export class VelocityTracker {
     if (timeMs === last?.t) this.samples.pop();
     this.samples.push({ x, y, t: timeMs });
     const cutoff = timeMs - this.windowMs;
-    while (this.samples.length > 2 && this.samples[0].t < cutoff) this.samples.shift();
+    while (this.samples.length > 2 && (this.samples[0]?.t ?? cutoff) < cutoff) this.samples.shift();
   }
 
   velocity(nowMs?: number): Velocity {
@@ -255,8 +255,8 @@ export interface SpringLayer {
 export interface SpringChannel {
   from: number;
   to: number;
-  velocity?: number;
-  rest?: SpringRest;
+  velocity?: number | undefined;
+  rest?: SpringRest | undefined;
 }
 
 export interface SpringState {
@@ -267,10 +267,10 @@ export interface SpringState {
 interface WaapiSpringOptions {
   channels: readonly SpringChannel[];
   layers: readonly SpringLayer[];
-  preset?: SpringPreset;
-  playbackRate?: number;
-  reducedMotion?: () => boolean;
-  onRest?: () => void;
+  preset?: SpringPreset | undefined;
+  playbackRate?: number | undefined;
+  reducedMotion?: (() => boolean) | undefined;
+  onRest?: (() => void) | undefined;
 }
 
 export interface WaapiSpringHandle {
@@ -323,7 +323,10 @@ export function animateSpring(options: WaapiSpringOptions): WaapiSpringHandle {
     const sampled = channels.map((c) =>
       evaluateSpring(preset, c.from - c.to, c.velocity, ms / 1000),
     );
-    return { value: sampled.map(([x], i) => targets[i] + x), velocity: sampled.map(([, v]) => v) };
+    return {
+      value: sampled.map(([x], i) => (targets[i] ?? 0) + x),
+      velocity: sampled.map(([, v]) => v),
+    };
   };
 
   const elapsed = () => {
@@ -375,11 +378,14 @@ export function animateSpring(options: WaapiSpringOptions): WaapiSpringHandle {
       layer.pseudoElement ? { ...timing, pseudoElement: layer.pseudoElement } : timing,
     ),
   );
-  animations[0].onfinish = () => {
-    if (animations.length === 0) return;
-    release();
-    options.onRest?.();
-  };
+  const firstAnim = animations[0];
+  if (firstAnim) {
+    firstAnim.onfinish = () => {
+      if (animations.length === 0) return;
+      release();
+      options.onRest?.();
+    };
+  }
   return handle;
 }
 
@@ -432,9 +438,13 @@ export function playOverlaySpring(options: OverlaySpringOptions): WaapiSpringHan
   const current = options.slot.current();
   if (current?.target()[0] === target) return null;
   const interrupted = options.slot.stop();
-  const from = interrupted ? interrupted.value[0] : options.open ? 0 : 1;
+  const from = interrupted
+    ? (interrupted.value[0] ?? (options.open ? 0 : 1))
+    : options.open
+      ? 0
+      : 1;
   const velocity = interrupted
-    ? interrupted.velocity[0]
+    ? (interrupted.velocity[0] ?? 0)
     : options.launch
       ? launchVelocity(options.preset, from, target)
       : 0;

@@ -4,6 +4,7 @@ import type { RenAgentQueueItem } from "@ren/client";
 import { createOptimisticStore, QUEUE_NOT_FOUND_ERROR } from "./optimistic";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { createThreadQueue, keyQueueAttachments, type ThreadQueueSource } from "./threadQueue";
+import { must } from "../../test/assert";
 
 const item = (id: string, provider?: string, modeId?: string): RenAgentQueueItem => ({
   id,
@@ -166,7 +167,7 @@ describe("createThreadQueue", () => {
     push("a", { ...item("m1"), state: "dispatching" });
     expect([ids(), optimistic.messagesFor("a").length]).toEqual([[], 1]);
     push("a", { ...item("m1"), state: "queued", held: true });
-    expect([ids(), queue.items()[0].held, optimistic.messagesFor("a").length]).toEqual([
+    expect([ids(), must(queue.items()[0]).held, optimistic.messagesFor("a").length]).toEqual([
       ["m1"],
       true,
       0,
@@ -179,7 +180,7 @@ describe("createThreadQueue", () => {
     push("a", item("m1"));
     const sent = Promise.withResolvers<unknown>();
     rpc.promote.mockReturnValueOnce(sent.promise);
-    const sending = queue.sendNow(queue.items()[0]);
+    const sending = queue.sendNow(must(queue.items()[0]));
     void queue.sendNow(item("m1"));
     void queue.withdraw("m1");
     expect([rpc.promote.mock.calls, rpc.withdraw.mock.calls]).toEqual([[["a", "m1", "steer"]], []]);
@@ -196,7 +197,7 @@ describe("createThreadQueue", () => {
     expect(calls.onError.mock.calls).toEqual([["a", QUEUE_NOT_FOUND_ERROR]]);
 
     rpc.promote.mockRejectedValueOnce(new Error("offline"));
-    await queue.sendNow(queue.items()[0]);
+    await queue.sendNow(must(queue.items()[0]));
     expect([ids(), calls.onError.mock.lastCall]).toEqual([["m1"], ["a", "offline"]]);
     optimistic.dispose();
   });
@@ -204,12 +205,12 @@ describe("createThreadQueue", () => {
   it("returns an edited message to the thread it came from, and drops a removed one", async () => {
     const { queue, optimistic, push, ids, rpc, calls, setAgentId } = setup();
     push("a", item("m1"), item("m2"), item("s1", "codex"));
-    await queue.editItem(queue.items()[2]);
+    await queue.editItem(must(queue.items()[2]));
     expect(rpc.withdraw).not.toHaveBeenCalled();
 
     const withdrawn = Promise.withResolvers<unknown>();
     rpc.withdraw.mockReturnValueOnce(withdrawn.promise);
-    const editing = queue.editItem(queue.items()[0]);
+    const editing = queue.editItem(must(queue.items()[0]));
     expect([queue.actionFor("m1"), queue.intents.map.get("m1")]).toEqual(["edit", "withdraw"]);
     setAgentId("b");
     expect(queue.actionFor("m1")).toBeNull();
@@ -233,7 +234,7 @@ describe("createThreadQueue", () => {
       .mockResolvedValueOnce({ withdrawn: false, reason: "not_found" })
       .mockRejectedValueOnce(new Error("offline"));
     await queue.withdraw("m1");
-    await queue.editItem(queue.items()[0]);
+    await queue.editItem(must(queue.items()[0]));
     await queue.withdraw("m1");
     expect(calls.onError.mock.calls).toEqual([
       ["a", "Queued message is already sending."],
@@ -246,7 +247,7 @@ describe("createThreadQueue", () => {
 
     setConnState("reconnecting");
     await queue.withdraw("m1");
-    await queue.sendNow(queue.items()[0]);
+    await queue.sendNow(must(queue.items()[0]));
     expect([
       rpc.withdraw.mock.calls.length,
       rpc.promote.mock.calls.length,
@@ -329,17 +330,17 @@ describe("createThreadQueue", () => {
       return { queue, optimistic, setConnState };
     });
 
-    activeSubs[0].push([item("m1")]);
+    must(activeSubs[0]).push([item("m1")]);
     expect(result.queue.items().map((it) => it.id)).toEqual(["m1"]);
 
     result.setConnState("reconnecting");
-    expect([activeSubs.length, activeSubs[0].closed]).toEqual([1, false]);
+    expect([activeSubs.length, must(activeSubs[0]).closed]).toEqual([1, false]);
     expect(result.queue.items().map((it) => it.id)).toEqual(["m1"]);
 
-    activeSubs[0].fail(new Error("dropped"));
+    must(activeSubs[0]).fail(new Error("dropped"));
     for (const listener of statusListeners) listener({ status: "connected" });
-    expect([activeSubs.length, activeSubs[0].closed]).toEqual([2, true]);
-    activeSubs[1].push([item("m1"), item("m2")]);
+    expect([activeSubs.length, must(activeSubs[0]).closed]).toEqual([2, true]);
+    must(activeSubs[1]).push([item("m1"), item("m2")]);
     expect(result.queue.items().map((it) => it.id)).toEqual(["m1", "m2"]);
     result.optimistic.dispose();
   });

@@ -103,10 +103,10 @@ export function splitTokenLines(tokens: readonly CodeToken[]): CodeToken[][] {
     const parts = token.text.split("\n");
     parts.forEach((part, i) => {
       if (i > 0) lines.push([]);
-      if (part) lines[lines.length - 1].push({ kind: token.kind, text: part });
+      if (part) lines[lines.length - 1]?.push({ kind: token.kind, text: part });
     });
   }
-  if (lines.length > 1 && lines[lines.length - 1].length === 0) lines.pop();
+  if (lines.length > 1 && lines[lines.length - 1]?.length === 0) lines.pop();
   return lines;
 }
 

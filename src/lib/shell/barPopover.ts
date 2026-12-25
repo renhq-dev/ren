@@ -28,8 +28,8 @@ export type BarPopoverEvent =
     }
   | {
       type: "close";
-      name?: BarPopover;
-      motion?: "none";
+      name?: BarPopover | undefined;
+      motion?: "none" | undefined;
     };
 
 export const INITIAL_BAR_POPOVER: BarPopoverState = {

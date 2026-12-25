@@ -117,7 +117,7 @@ interface ComposerInputProps {
   locations: readonly RenWorkspace[];
   unreadThreadIds: ReadonlySet<string>;
   workingThreadIds: ReadonlySet<string>;
-  waitingThreadIds?: ReadonlySet<string>;
+  waitingThreadIds?: ReadonlySet<string> | undefined;
   skills: ReturnType<typeof createSkills>;
   creating: boolean;
   recording: boolean;

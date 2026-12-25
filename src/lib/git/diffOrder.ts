@@ -9,7 +9,7 @@ export type DiffOrderBucket = "core" | "supporting";
 
 export interface DiffOrderFile {
   path: string;
-  status?: string;
+  status?: string | undefined;
 }
 
 type DiffRankedOrder =
@@ -93,7 +93,7 @@ export function classifyDiffFile(file: DiffOrderFile): DiffOrderBucket {
 
   if (dirs.length >= 2 && dirs[0] === ".github" && dirs[1] === "workflows") return "core";
 
-  if (dirs.length > 0 && SUPPORTING_ROOT_DIRS.has(dirs[0])) return "supporting";
+  if (dirs[0] !== undefined && SUPPORTING_ROOT_DIRS.has(dirs[0])) return "supporting";
   for (const dir of dirs) {
     if (SUPPORTING_ANY_DIRS.has(dir)) return "supporting";
   }
@@ -164,7 +164,8 @@ export function orderDiffFiles<T extends DiffOrderFile>(
   } else {
     const rankIndex = new Map<string, number>();
     for (let i = 0; i < ranked.length; i++) {
-      if (!rankIndex.has(ranked[i])) rankIndex.set(ranked[i], i);
+      const entry = ranked[i];
+      if (entry !== undefined && !rankIndex.has(entry)) rankIndex.set(entry, i);
     }
     for (const file of alphabetical) {
       if (classifyDiffFile(file) === "supporting") supporting.push(file);

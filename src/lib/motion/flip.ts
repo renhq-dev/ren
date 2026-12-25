@@ -60,7 +60,7 @@ const round = (n: number) => Math.round(n * 1000) / 1000;
 const REST: SpringState = { value: [0, 0], velocity: [0, 0] };
 
 function offsetPose(base: string): (values: readonly number[]) => Keyframe {
-  return ([x, y]) => {
+  return ([x = 0, y = 0]) => {
     const translate = `translate3d(${round(x)}px, ${round(y)}px, 0)`;
     return { transform: base && base !== "none" ? `${translate} ${base}` : translate };
   };
@@ -121,8 +121,8 @@ export function playFlip(
   const moves = measured.flatMap(({ el, from, rect, live }) => {
     if (!from) return [];
     const offset = live ?? REST;
-    const dx = from.left - (rect.left - offset.value[0]);
-    const dy = from.top - (rect.top - offset.value[1]);
+    const dx = from.left - (rect.left - (offset.value[0] ?? 0));
+    const dy = from.top - (rect.top - (offset.value[1] ?? 0));
     if (!live && Math.abs(dx) < FLIP_MIN_PX && Math.abs(dy) < FLIP_MIN_PX) return [];
     return [{ el, state: { value: [dx, dy], velocity: offset.velocity } }];
   });

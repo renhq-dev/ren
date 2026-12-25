@@ -107,7 +107,7 @@ export function collectSentPrompts(
   const prompts: string[] = [];
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
-    if (item.type !== "user_message" || isPrWakeMessage(item)) continue;
+    if (item?.type !== "user_message" || isPrWakeMessage(item)) continue;
     const text = item.text;
     if (!text?.trim() || text === prompts.at(-1)) continue;
     prompts.push(text);

@@ -11,6 +11,7 @@ import {
   readQuestions,
   type PromptRequest,
 } from "./prompts";
+import { must } from "../../test/assert";
 
 const bash: PromptRequest = {
   id: "p1",
@@ -168,7 +169,9 @@ describe("prompts contract", () => {
         [{ selected: [], other: "" }],
       ),
     ).toEqual({ behavior: "allow", updatedInput: { answers: { R: "" } } });
-    expect(buildAnswerResponse(q([], "codex"), [qs[0]], [{ selected: [], other: "" }])).toEqual({
+    expect(
+      buildAnswerResponse(q([], "codex"), [must(qs[0])], [{ selected: [], other: "" }]),
+    ).toEqual({
       behavior: "allow",
       updatedInput: { answers: {} },
     });

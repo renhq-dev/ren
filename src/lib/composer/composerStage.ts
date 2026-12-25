@@ -110,7 +110,7 @@ export function glideToDock(
     channels: [
       { from: -from, to: 0, velocity: launchVelocity(SPRING_UI, -from, 0), rest: REST_PX },
     ],
-    layers: [{ el, pose: ([y]) => ({ transform: `translate3d(0, ${px(y)}px, 0)` }) }],
+    layers: [{ el, pose: ([y = 0]) => ({ transform: `translate3d(0, ${px(y)}px, 0)` }) }],
     preset: SPRING_UI,
     reducedMotion: options.reducedMotion,
     onRest: options.onRest,

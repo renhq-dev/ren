@@ -23,7 +23,7 @@ export function parseGithubRepo(raw: string): GithubRepoRef | null {
     .replace(/[?#].*$/, "")
     .replace(/\/+$/, "");
   const url = trimmed.match(REPO_URL);
-  const path = (url ? url[3] : trimmed).replace(/\.git$/, "");
+  const path = (url?.[3] ?? trimmed).replace(/\.git$/, "");
   const match = path.match(REPO_PATH);
   if (!match || match[2] === "." || match[2] === "..") return null;
   const protocol = url ? (url[2] ? "ssh" : "https") : null;

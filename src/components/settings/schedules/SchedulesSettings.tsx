@@ -65,7 +65,7 @@ function ScheduleRow(props: {
   schedule: Schedule;
   time: TimeContext;
   catalog: readonly HarnessCatalogEntry[];
-  alternateAccounts?: readonly RegisteredAlternateAccount[];
+  alternateAccounts?: readonly RegisteredAlternateAccount[] | undefined;
   onOpen: (e: MouseEvent) => void;
 }) {
   const isOff = () => props.schedule.status !== "active";

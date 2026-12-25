@@ -20,13 +20,13 @@ const useTurnFooterClock = createSharedClock(30_000);
 interface TurnFooterProps {
   text: string;
   align?: "left" | "right";
-  timestamp?: string;
-  durationMs?: number;
-  onRewind?: () => void;
-  rewindBlocked?: string | null;
+  timestamp?: string | undefined;
+  durationMs?: number | undefined;
+  onRewind?: (() => void) | undefined;
+  rewindBlocked?: string | null | undefined;
   reserveRewind?: boolean;
-  onFork?: () => Promise<void>;
-  forkBlocked?: string | null;
+  onFork?: (() => Promise<void>) | undefined;
+  forkBlocked?: string | null | undefined;
   reserveFork?: boolean;
   arrive?: boolean;
   fork?: ForkRun;
@@ -59,10 +59,10 @@ export function createForkRun() {
 type ForkRun = ReturnType<typeof createForkRun>;
 
 function ForkButton(props: {
-  blocked?: string | null;
+  blocked?: string | null | undefined;
   run: ForkRun;
   onFork: () => Promise<void>;
-  ref?: (el: HTMLButtonElement) => void;
+  ref?: ((el: HTMLButtonElement) => void) | undefined;
 }) {
   const forkSlow = createDelayedPending(() => props.run.forking());
 

@@ -22,6 +22,7 @@ import {
   type SearchLocation,
   type SearchMatch,
 } from "./timelineSearch";
+import { must } from "../../test/assert";
 
 const at = (seq: number, count = 1, role: SearchLocation["role"] = "assistant") => ({
   seq,
@@ -50,8 +51,8 @@ const item = (
   key,
   type,
   epoch,
-  seqStart,
-  seqEnd,
+  ...(seqStart !== undefined ? { seqStart } : {}),
+  ...(seqEnd !== undefined ? { seqEnd } : {}),
 });
 
 describe("search helpers", () => {
@@ -280,9 +281,9 @@ describe("createTimelineSearch", () => {
     request.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
     await type("old");
     await type("new");
-    answers[1](page([at(5)]));
+    must(answers[1])(page([at(5)]));
     await settle();
-    answers[0](page([at(1)]));
+    must(answers[0])(page([at(1)]));
     await settle();
     expect(search.state().results).toMatchObject({ query: "new", locations: [at(5)] });
 
@@ -291,7 +292,7 @@ describe("createTimelineSearch", () => {
     other.request.mockImplementation(() => new Promise((resolve) => otherAns.push(resolve)));
     await other.type("gone");
     other.setAgent("b");
-    otherAns[0](page([at(1)]));
+    must(otherAns[0])(page([at(1)]));
     await settle();
     expect(other.search.state().results).toBeNull();
   });
@@ -307,8 +308,8 @@ describe("createTimelineSearch", () => {
       [1, true],
     ]);
     rendered.set(1, 4).set(5, 0);
-    loads[0].finish(false);
-    loads[1].finish(true);
+    must(loads[0]).finish(false);
+    must(loads[1]).finish(true);
     await settle();
     expect([scrolled.at(-1), status()]).toEqual([{ seq: 1, occurrence: 3 }, "4 of 6"]);
 
@@ -375,7 +376,7 @@ describe("createTimelineSearch", () => {
     setLocations([at(1, 4), at(9, 1), at(14, 1)]);
     search.refresh();
     await settle();
-    expect(loads[0].isCurrent()).toBe(false);
+    expect(must(loads[0]).isCurrent()).toBe(false);
     loads.at(-1)!.finish(true);
     await settle();
     expect([scrolled.at(-1), status()]).toEqual([{ seq: 1, occurrence: 3 }, "4 of 6"]);

@@ -32,6 +32,7 @@ import {
 import type { TimelineItem } from "../timeline/timeline";
 import { groupTimelineBlocks } from "../timeline/turns";
 import type { UsageReportEntry } from "./usageReconcile";
+import { must } from "../../test/assert";
 
 const NOW = Date.parse("2026-12-18T12:00:00Z");
 const report = (
@@ -299,7 +300,7 @@ describe("apiKeyFallback contract", () => {
       { from: "2026-12-18T10:00:00.000Z", to: "2026-12-18T10:30:00.000Z" },
     ]);
     const merged = insertApiKeyDividers(items, dividers);
-    expect([merged[2].type, merged.at(-1)?.key]).toEqual([API_KEY_SWITCH_TYPE, "pending"]);
+    expect([must(merged[2]).type, merged.at(-1)?.key]).toEqual([API_KEY_SWITCH_TYPE, "pending"]);
     const blocks = groupTimelineBlocks(insertApiKeyDividers(items.slice(0, 3), dividers));
     expect(
       blocks.find((b) => b.key === "a1")?.kind === "item" &&

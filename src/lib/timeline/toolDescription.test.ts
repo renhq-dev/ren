@@ -11,9 +11,9 @@ const call = (
 ): TimelineItem => ({
   key: "k",
   type: "tool_call",
-  name,
+  ...(name !== undefined ? { name } : {}),
   status: "completed",
-  detail,
+  ...(detail !== undefined ? { detail } : {}),
   ...rest,
 });
 const unknown = (name: string, input: Record<string, unknown> = {}) =>

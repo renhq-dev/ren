@@ -19,7 +19,7 @@ interface HarnessFieldsProps {
   harnesses: readonly HarnessCatalogEntry[];
   harnessId: string;
   disabled?: boolean;
-  error?: string;
+  error?: string | undefined;
   onSelect: (harnessId: string) => void;
 }
 

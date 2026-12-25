@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { copyPendingText, copyText, readBrowserClipboard, readClipboardText } from "./clipboard";
+import { must } from "../../test/assert";
 
 const CLIPBOARD = ["clipboard_read", "clipboard_write"];
 
@@ -135,7 +136,7 @@ describe("copyPendingText", () => {
     const written: FakeClipboardItem[] = [];
     const write = vi.fn(async (items: FakeClipboardItem[]) => {
       written.push(...items);
-      await items[0].items["text/plain"];
+      await must(items[0]).items["text/plain"];
     });
     vi.stubGlobal("ClipboardItem", FakeClipboardItem);
     vi.stubGlobal("navigator", { clipboard: { write, writeText: vi.fn() } });
@@ -143,7 +144,7 @@ describe("copyPendingText", () => {
     expect(write).toHaveBeenCalledTimes(1);
     resolve("Codex");
     expect(await copied).toBe(true);
-    expect(await (await written[0].items["text/plain"]).text()).toBe("Codex");
+    expect(await must(await must(written[0]).items["text/plain"]).text()).toBe("Codex");
   });
 
   it("falls back to plain text when the browser refuses the pending item", async () => {
@@ -170,7 +171,7 @@ describe("copyPendingText", () => {
     vi.stubGlobal("ClipboardItem", FakeClipboardItem);
     vi.stubGlobal("navigator", {
       clipboard: {
-        write: vi.fn(async (items: FakeClipboardItem[]) => items[0].items["text/plain"]),
+        write: vi.fn(async (items: FakeClipboardItem[]) => must(items[0]).items["text/plain"]),
       },
     });
     await expect(copyPendingText(Promise.reject(new Error("offline")))).rejects.toThrow("offline");

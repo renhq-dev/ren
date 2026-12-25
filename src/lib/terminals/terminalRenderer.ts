@@ -204,12 +204,13 @@ export function bindTouchScroll(term: Terminal, host: HTMLElement): () => void {
   let scrolling = false;
 
   const onStart = (e: TouchEvent) => {
-    lastY = e.touches.length === 1 ? e.touches[0].clientY : null;
+    lastY = e.touches.length === 1 ? (e.touches[0]?.clientY ?? null) : null;
     scrolling = false;
   };
   const onMove = (e: TouchEvent) => {
     if (lastY === null) return;
     const touch = e.touches[0];
+    if (!touch) return;
     const distance = lastY - touch.clientY;
     if (!scrolling && Math.abs(distance) < TOUCH_SCROLL_SLOP_PX) return;
     scrolling = true;

@@ -82,7 +82,7 @@ export function createDownsampler(
       let total = 0;
       for (let i = Math.ceil(center - reach); i <= last; i++) {
         const weight = weightAt(i - center);
-        sum += input[i] * weight;
+        sum += (input[i] ?? 0) * weight;
         total += weight;
       }
       out[n] = toPcm16(sum / total);

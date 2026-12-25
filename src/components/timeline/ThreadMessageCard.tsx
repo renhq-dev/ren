@@ -29,17 +29,17 @@ const THREAD_MESSAGE_TONES: Partial<Record<ThreadMessage["event"], string>> = {
 
 export function ThreadMessageCard(props: {
   itemKey: string;
-  arrival?: ArrivalMotion | null;
+  arrival?: ArrivalMotion | null | undefined;
   message: ThreadMessage;
-  timestamp?: string;
-  isTurnStart?: boolean;
-  hostId?: string | null;
-  connected?: boolean;
-  client?: RenDaemonClient | null;
-  threads?: readonly RenAgent[];
-  holdPosition?: (apply: () => void) => void;
+  timestamp?: string | undefined;
+  isTurnStart?: boolean | undefined;
+  hostId?: string | null | undefined;
+  connected?: boolean | undefined;
+  client?: RenDaemonClient | null | undefined;
+  threads?: readonly RenAgent[] | undefined;
+  holdPosition?: ((apply: () => void) => void) | undefined;
   catalog: readonly HarnessCatalogEntry[];
-  parentHarnessByAccountId?: ReadonlyMap<string, string>;
+  parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
 }) {
   const primaryHostId = useContext(PrimaryHostContext);
   const senderKey = createMemo(() => senderThreadKey(props.message, props.hostId, primaryHostId()));

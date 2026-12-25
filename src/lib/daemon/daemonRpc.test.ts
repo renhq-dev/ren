@@ -3,7 +3,8 @@ import type { AutoPick } from "@ren/protocol/ren/auto-model";
 import type { HarnessKeyChange, HarnessKeyView } from "@ren/protocol/ren/credentials";
 import type { AppliedOpen, InstructionsFile } from "@ren/protocol/ren/instructions";
 import type { WatchView } from "@ren/protocol/ren/pr-watch";
-import type { SidebarSaveResult, SidebarState } from "@ren/protocol/ren/sidebar";
+import type { RenPluginRpcOutput } from "@ren/protocol/ren/plugin-rpc";
+import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import type { HostSkills, HostSkillsChange } from "@ren/protocol/ren/skills";
 import {
   daemonErrorText,
@@ -64,7 +65,7 @@ describe("daemonRpc", () => {
         "applied",
         { threadId: "t1" },
       );
-      const sidebarResult: Promise<SidebarSaveResult> = invokeRenRpc(
+      const sidebarResult: Promise<RenPluginRpcOutput<"ren-sidebar", "save">> = invokeRenRpc(
         client,
         "ren-sidebar",
         "save",

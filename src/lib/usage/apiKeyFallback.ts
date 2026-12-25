@@ -132,6 +132,7 @@ export function findTrailingTurnFailure<T extends { key: string; type: string; t
   let crossedKeyOn = false;
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
+    if (!item) continue;
     if (turnErrorText(item) !== null) {
       return !crossedKeyOn || item.key === activeContinuationKey ? item : null;
     }
@@ -204,6 +205,7 @@ export function openApiKeySpan(spans: readonly ApiKeySpan[], at: string): ApiKey
 export function closeApiKeySpan(spans: readonly ApiKeySpan[], at: string): ApiKeySpan[] | null {
   if (!hasOpenApiKeySpan(spans)) return null;
   const last = spans[spans.length - 1];
+  if (!last) return null;
   const to = Date.parse(at) >= Date.parse(last.from) ? at : last.from;
   return normalizeSpans([...spans.slice(0, -1), { from: last.from, to }]);
 }
@@ -260,11 +262,19 @@ export function insertApiKeyDividers<T extends { timestamp?: string }>(
   items.forEach((item, index) => {
     const ms = itemMs(item);
     if (Number.isFinite(ms) || index > lastTimed) {
-      while (next < pending.length && itemMs(pending[next]) < ms) out.push(pending[next++]);
+      while (next < pending.length) {
+        const entry = pending[next];
+        if (!entry || itemMs(entry) >= ms) break;
+        out.push(entry);
+        next++;
+      }
     }
     out.push(item);
   });
-  while (next < pending.length) out.push(pending[next++]);
+  while (next < pending.length) {
+    const entry = pending[next++];
+    if (entry) out.push(entry);
+  }
   return out;
 }
 

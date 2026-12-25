@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { HostSkills, HostSkillsChange } from "@ren/protocol/ren/skills";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { createHostSkillsStore } from "./hostSkillsStore";
+import { must } from "../../test/assert";
 
 const host = (on: boolean): HostSkills => ({
   builtIn: [
@@ -25,7 +26,7 @@ function setup() {
   const store = createHostSkillsStore({
     admin: { invokePluginRpc: invoke },
   } as unknown as RenDaemonClient);
-  return { invoke, store, isOn: () => store.skills()?.builtIn[0].on };
+  return { invoke, store, isOn: () => must(store.skills()?.builtIn[0]).on };
 }
 
 describe("createHostSkillsStore", () => {
@@ -53,9 +54,9 @@ describe("createHostSkillsStore", () => {
     invoke.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
     const off = store.set(["ren"], false);
     const on = store.set(["ren"], true);
-    answers[0]({ skills: host(true), confirm: ["ren"] });
+    must(answers[0])({ skills: host(true), confirm: ["ren"] });
     expect([await off, store.switching().get("ren")]).toEqual([[], true]);
-    answers[1]({ skills: host(true), confirm: [] });
+    must(answers[1])({ skills: host(true), confirm: [] });
     await on;
     expect([store.switching().size, isOn()]).toEqual([0, true]);
   });

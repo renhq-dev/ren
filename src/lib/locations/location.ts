@@ -148,17 +148,22 @@ export function parseRepoRemote(
   if (!match) return null;
   const domain = (match.at(1) ?? match.at(2) ?? "").toLowerCase();
   const host = REPO_HOSTS[domain];
-  const parts = match[3].split("/");
+  const slug = match[3];
+  if (!slug) return null;
+  const parts = slug.split("/");
   if (!host || parts.some((part) => !part)) return null;
   if (host === "github" ? parts.length !== 2 : parts.length < 2) return null;
-  return { host, slug: match[3], url: `https://${domain}/${match[3]}` };
+  return { host, slug, url: `https://${domain}/${slug}` };
 }
 
 function countAheadBehind(git: RenWorkspace["gitRuntime"]): { ahead: number; behind: number } {
   return git?.aheadBehind ?? { ahead: git?.aheadOfOrigin ?? 0, behind: git?.behindOfOrigin ?? 0 };
 }
 
-export function formatAheadBehind(counts: { ahead?: number; behind?: number }): string {
+export function formatAheadBehind(counts: {
+  ahead?: number | undefined;
+  behind?: number | undefined;
+}): string {
   const { ahead = 0, behind = 0 } = counts;
   return [ahead > 0 && `${ahead} ahead`, behind > 0 && `${behind} behind`]
     .filter(Boolean)

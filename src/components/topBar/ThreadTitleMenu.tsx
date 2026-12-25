@@ -21,7 +21,7 @@ interface ThreadTitleMenuProps {
   thread: RenAgent;
   isSubagent: boolean;
   parentTitle?: string | null;
-  hostLabel?: string | null;
+  hostLabel?: string | null | undefined;
   returnTarget?: ReturnTarget | null;
   onReturn?: (target: ReturnTarget, handOff: boolean) => void;
   sidebarState: SidebarState;

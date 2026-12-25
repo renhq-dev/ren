@@ -88,7 +88,8 @@ function completeInline(line: string): string {
       const marker = open.pop();
       if (!marker) break;
       text = text.slice(0, -marker.length);
-      if (open.length > 0 && text.endsWith(open[open.length - 1])) openedAt = text.length;
+      const top = open[open.length - 1];
+      if (top !== undefined && text.endsWith(top)) openedAt = text.length;
     }
     return open.length > 0 ? text.trimEnd() + open.reverse().join("") : text;
   };
@@ -152,7 +153,7 @@ function completeInline(line: string): string {
       if (url) {
         let end = line.slice(i).search(/[\s<]/);
         end = end === -1 ? line.length : i + end;
-        while (end > i + url[0].length && URL_TRAILING_RE.test(line[end - 1])) end--;
+        while (end > i + url[0].length && URL_TRAILING_RE.test(line[end - 1] ?? "")) end--;
         out += line.slice(i, end);
         i = end;
         continue;
@@ -183,7 +184,7 @@ function completeInline(line: string): string {
       if (opener !== -1) {
         let remaining = run;
         while (remaining > 0 && opener !== -1) {
-          remaining -= open[opener].length;
+          remaining -= open[opener]?.length ?? 0;
           open.length = opener;
           opener = open.findLastIndex(sameChar);
         }
@@ -221,12 +222,13 @@ function isDelimiterRow(row: string, columns: number): boolean {
 function holdsTableStart(lines: readonly string[], active: boolean): number | null {
   const end = active ? lines.length : lines.length - 1;
   let start = end;
-  while (start > 0 && PIPE_ROW_RE.test(lines[start - 1])) start--;
+  while (start > 0 && PIPE_ROW_RE.test(lines[start - 1] ?? "")) start--;
   const rows = end - start;
   if (rows === 1) return start;
   if (rows === 2 && active) {
-    const delimiter = lines[start + 1];
-    const columns = splitCells(lines[start]).length;
+    const header = lines[start] ?? "";
+    const delimiter = lines[start + 1] ?? "";
+    const columns = splitCells(header).length;
     if (DELIMITER_PREFIX_RE.test(delimiter) && !isDelimiterRow(delimiter, columns)) return start;
   }
   return null;
@@ -250,8 +252,8 @@ function fenceLine(line: string): string {
 function completeFence(lines: readonly string[]): string | null {
   let open: { char: string; len: number; line: number } | null = null;
   let closedLast = false;
-  for (let index = 0; index < lines.length; index++) {
-    const line = fenceLine(lines[index]);
+  for (const [index, rawLine] of lines.entries()) {
+    const line = fenceLine(rawLine);
     if (!open) {
       const fence = matchFenceOpen(line);
       if (fence) open = { char: fence.char, len: fence.len, line: index };
@@ -264,7 +266,11 @@ function completeFence(lines: readonly string[]): string | null {
   if (open.line === lines.length - 1) {
     return completeStreamingMarkdown(lines.slice(0, -1).join("\n") + (open.line > 0 ? "\n" : ""));
   }
-  const partialClose = isPartialFenceClose(fenceLine(lines[lines.length - 1]), open.char, open.len);
+  const partialClose = isPartialFenceClose(
+    fenceLine(lines[lines.length - 1] ?? ""),
+    open.char,
+    open.len,
+  );
   return (partialClose ? lines.slice(0, -1) : lines).join("\n");
 }
 
@@ -274,7 +280,7 @@ export function completeStreamingMarkdown(text: string): string {
   const fenced = completeFence(lines);
   if (fenced !== null) return fenced;
 
-  const last = lines[lines.length - 1];
+  const last = lines[lines.length - 1] ?? "";
   const keepLines = (count: number) => lines.slice(0, count).join("\n") + (count > 0 ? "\n" : "");
 
   const tableStart = holdsTableStart(lines, last !== "");

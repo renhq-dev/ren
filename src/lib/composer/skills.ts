@@ -42,10 +42,12 @@ export function detectSkillTrigger(
 ): SkillTrigger | null {
   const before = text.slice(0, caret);
   const match = TRIGGER_RE.exec(before);
-  if (!match) return null;
-  const start = match.index + match[1].length;
+  const lead = match?.[1];
+  const query = match?.[2];
+  if (!match || lead === undefined || query === undefined) return null;
+  const start = match.index + lead.length;
   if (exclude.some((range) => range.start <= start && start < range.end)) return null;
-  const word = text.slice(caret).split(/\s/, 1)[0];
+  const word = text.slice(caret).split(/\s/, 1)[0] ?? "";
   if (word.includes("/")) return null;
   const next = exclude.reduce(
     (edge, range) => (range.start >= caret && range.start < edge ? range.start : edge),
@@ -55,7 +57,7 @@ export function detectSkillTrigger(
   return {
     start,
     end: caret + rest.length,
-    query: match[2],
+    query,
     position: startsPrompt(before, start) ? "start" : "inline",
   };
 }
@@ -71,9 +73,10 @@ export function findSkillTokens(
   const out: TextRange[] = [];
   for (const match of text.matchAll(TOKEN_RE)) {
     const raw = match[2];
-    if (raw.includes("/")) continue;
+    const lead = match[1];
+    if (raw === undefined || lead === undefined || raw.includes("/")) continue;
     const name = raw.replace(TRAILING_PUNCTUATION_RE, "");
-    const start = match.index + match[1].length;
+    const start = match.index + lead.length;
     if (!anywhere.has(name) && !(atStart.has(name) && startsPrompt(text, start))) continue;
     const range = { start, end: start + 1 + name.length };
     if (!overlaps(range, exclude)) out.push(range);
@@ -88,8 +91,9 @@ export function findSentSkillTokens(
 ): TextRange[] {
   if (skills?.length) return findSkillTokens(text, skills, exclude);
   const match = LEADING_SKILL_RE.exec(text);
-  if (!match) return [];
-  const range = { start: match[1].length, end: match[0].length };
+  const lead = match?.[1];
+  if (!match || lead === undefined) return [];
+  const range = { start: lead.length, end: match[0].length };
   return overlaps(range, exclude) ? [] : [range];
 }
 
@@ -134,7 +138,7 @@ function matchNameContiguous(
 ): SkillRank | null {
   if (name === term) return { tier: 0, detail: 0, tie: 0 };
   if (name.startsWith(term)) {
-    const endsAtBoundary = !WORD_CHAR_RE.test(name[term.length]) || boundaries[term.length];
+    const endsAtBoundary = !WORD_CHAR_RE.test(name[term.length] ?? "") || boundaries[term.length];
     return { tier: 1, detail: endsAtBoundary ? 0 : 1, tie: 0 };
   }
   let best: SkillRank | null = null;
@@ -142,7 +146,7 @@ function matchNameContiguous(
   while (idx >= 0) {
     const end = idx + term.length;
     const atStart = boundaries[idx];
-    const atEnd = end === name.length || !WORD_CHAR_RE.test(name[end]) || boundaries[end];
+    const atEnd = end === name.length || !WORD_CHAR_RE.test(name[end] ?? "") || boundaries[end];
     const rank: SkillRank = atStart
       ? { tier: atEnd ? 2 : 3, detail: idx, tie: name.length }
       : { tier: 4, detail: idx, tie: name.length };
@@ -172,7 +176,9 @@ function matchNameFuzzy(
   for (let i = 1; i < m; i++) {
     const ch = normalizedTerm[i];
     const next: { col: number; cost: number }[] = [];
-    for (let j = prev[0].col + 1; j < n; j++) {
+    const firstPrev = prev[0];
+    if (!firstPrev) return null;
+    for (let j = firstPrev.col + 1; j < n; j++) {
       if (normalizedName[j] !== ch) continue;
       let best = Infinity;
       for (const entry of prev) {
@@ -210,10 +216,11 @@ function matchDescription(
   const canMatchSubstring =
     allowShortSubstring || term.length >= 3 || NO_SPACE_SCRIPT_RE.test(term);
   while (idx >= 0) {
-    const atStart = boundaries[idx] || idx === 0 || !WORD_CHAR_RE.test(desc[idx - 1]);
+    const atStart = boundaries[idx] || idx === 0 || !WORD_CHAR_RE.test(desc[idx - 1] ?? "");
     if (atStart) {
       const end = idx + term.length;
-      const exactWord = end === desc.length || !WORD_CHAR_RE.test(desc[end]) || boundaries[end];
+      const exactWord =
+        end === desc.length || !WORD_CHAR_RE.test(desc[end] ?? "") || boundaries[end];
       const rank: SkillRank = { tier: 7, detail: exactWord ? 0 : 1, tie: 0 };
       if (!best || compareRank(rank, best) < 0) best = rank;
       if (exactWord) return best;
@@ -290,7 +297,7 @@ function rankSkill(
     return !direct || compareRank(split, direct) < 0 ? split : direct;
   };
 
-  if (tokens.length === 1) return byToken(tokens[0]);
+  if (tokens.length === 1 && tokens[0] !== undefined) return byToken(tokens[0]);
   return scoreParts(tokens, byToken);
 }
 
@@ -356,7 +363,7 @@ export function createSkills(input: {
   connState: () => DaemonConnState;
   session: () => string | null;
   source: () => SkillSource | null;
-  cache?: SkillCache;
+  cache?: SkillCache | undefined;
 }) {
   const [typed, setTyped] = createSignal<{
     session: string | null;

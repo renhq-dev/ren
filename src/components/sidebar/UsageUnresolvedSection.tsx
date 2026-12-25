@@ -26,11 +26,13 @@ import styles from "./UsageMenu.module.css";
 function UnresolvedDetailBlock(props: {
   entry: UsageReportEntry;
   identity: UnresolvedUsageIdentity;
-  showHeader?: boolean;
+  showHeader?: boolean | undefined;
   refreshingAll: boolean;
   refreshingIds: ReadonlySet<string>;
   onRefreshReport: (reportId: string) => void | Promise<void>;
-  onOpenHarness?: (harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void;
+  onOpenHarness?:
+    | ((harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void)
+    | undefined;
 }) {
   const entryId = createMemo(() => props.entry.id);
   const harnessId = createMemo(() => props.identity.harnessId);
@@ -98,7 +100,9 @@ export function UsageUnresolvedFooter(props: {
   refreshingAll: boolean;
   refreshingIds: ReadonlySet<string>;
   onRefreshReport: (reportId: string) => void | Promise<void>;
-  onOpenHarness?: (harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void;
+  onOpenHarness?:
+    | ((harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void)
+    | undefined;
 }) {
   const [expanded, setExpanded] = createSignal(false);
   const unresolvedId = createUniqueId();
@@ -219,7 +223,9 @@ export function UsageNotReportingSection(props: {
   hiddenKeys: ReadonlySet<string>;
   parentHarnessByAccountId: ReturnType<typeof buildParentHarnessByAccountId>;
   onToggleHidden: (key: string) => void;
-  onOpenHarness?: (harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void;
+  onOpenHarness?:
+    | ((harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void)
+    | undefined;
 }) {
   const onToggleHidden = createMemo(() => props.onToggleHidden);
   const onOpenHarness = createMemo(() => props.onOpenHarness);

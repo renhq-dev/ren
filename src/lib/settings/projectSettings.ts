@@ -71,7 +71,7 @@ function setupValue(text: string, kind: SetupKind): string | string[] | null {
     .split("\n")
     .map((step) => step.trim())
     .filter(Boolean);
-  return kind === "array" || steps.length > 1 ? steps : steps[0];
+  return kind === "array" || steps.length > 1 ? steps : (steps[0] ?? null);
 }
 
 export function rebaseSetupCommand(
@@ -155,9 +155,9 @@ export function guardAddProject(
 
 export interface ProjectDefaultOption extends SelectOption {
   kind: "global" | "profile" | "harness";
-  harnessId?: string;
-  model?: string | null;
-  accountLabel?: string;
+  harnessId?: string | undefined;
+  model?: string | null | undefined;
+  accountLabel?: string | undefined;
 }
 
 export function encodeProjectDefault(value: ProjectDefault | null | undefined): string {

@@ -32,16 +32,16 @@ export type ListDragSnapshot =
 
 export interface ListDragOptions {
   listEl: HTMLElement;
-  getScrollEl?: () => HTMLElement | undefined;
-  getIndicatorOriginEl?: () => HTMLElement | undefined;
+  getScrollEl?: (() => HTMLElement | undefined) | undefined;
+  getIndicatorOriginEl?: (() => HTMLElement | undefined) | undefined;
   canStart: () => boolean;
   getItemIds: () => readonly string[];
-  itemSelector?: string;
-  handleSelector?: string;
-  measureGhost?: (itemEl: HTMLElement) => DragRect;
-  xTolerance?: number;
-  yTolerance?: number;
-  onDragStart?: (id: string) => void;
+  itemSelector?: string | undefined;
+  handleSelector?: string | undefined;
+  measureGhost?: ((itemEl: HTMLElement) => DragRect) | undefined;
+  xTolerance?: number | undefined;
+  yTolerance?: number | undefined;
+  onDragStart?: ((id: string) => void) | undefined;
   onStateChange: (snapshot: ListDragSnapshot) => void;
   onDrop: (id: string, toIndex: number) => void;
 }
@@ -69,12 +69,15 @@ export function computeVerticalSlotTarget(
   }
   const first = itemRects[0];
   const last = itemRects[itemRects.length - 1];
+  if (!first || !last) return null;
   if (clientY < first.top - yTolerance || clientY > last.bottom + yTolerance) {
     return null;
   }
   let insertIndex = itemRects.length;
   for (let i = 0; i < itemRects.length; i++) {
-    const mid = itemRects[i].top + itemRects[i].height / 2;
+    const rect = itemRects[i];
+    if (!rect) continue;
+    const mid = rect.top + rect.height / 2;
     if (clientY < mid) {
       insertIndex = i;
       break;
@@ -82,12 +85,14 @@ export function computeVerticalSlotTarget(
   }
   const targetIndex = insertIndex > sourceIndex ? insertIndex - 1 : insertIndex;
   if (targetIndex === sourceIndex) return null;
+  const prevRect = itemRects[insertIndex - 1];
+  const nextRect = itemRects[insertIndex];
   const viewportY =
     insertIndex === 0
       ? first.top - 1
-      : insertIndex === itemRects.length
+      : insertIndex === itemRects.length || !prevRect || !nextRect
         ? last.bottom + 1
-        : (itemRects[insertIndex - 1].bottom + itemRects[insertIndex].top) / 2;
+        : (prevRect.bottom + nextRect.top) / 2;
   const originY = options.indicatorOriginY ?? containerRect.top;
   return {
     insertIndex,

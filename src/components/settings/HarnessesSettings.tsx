@@ -142,13 +142,13 @@ interface HarnessDetailProps {
   accounts: readonly AlternateAccount[];
   usageReports: readonly UsageReportEntry[];
   connected: boolean;
-  apiKeys?: Record<ApiKeyHarness, ApiKeyControls>;
-  instructionsCatalog?: readonly HarnessCatalogEntry[];
+  apiKeys?: Record<ApiKeyHarness, ApiKeyControls> | undefined;
+  instructionsCatalog?: readonly HarnessCatalogEntry[] | undefined;
   onBack: () => void;
   onRemoved: (harnessId: string) => void;
   onToggle: (enabled: boolean) => void;
-  onSignInAccount?: (input: SignInAccountRequest) => void;
-  onAccountsChanged?: () => void | Promise<void>;
+  onSignInAccount?: ((input: SignInAccountRequest) => void) | undefined;
+  onAccountsChanged?: (() => void | Promise<void>) | undefined;
   onDiscardClose: () => void;
   onRegisterCloseGuard: RegisterCloseGuard;
 }
@@ -390,11 +390,11 @@ function HarnessDetail(props: HarnessDetailProps) {
 
 export function HarnessesOffWarningCard(props: {
   count: number;
-  hostLabel?: string | null;
+  hostLabel?: string | null | undefined;
   connected: boolean;
-  refreshing?: boolean;
-  as?: "h2" | "h3";
-  class?: string;
+  refreshing?: boolean | undefined;
+  as?: "h2" | "h3" | undefined;
+  class?: string | undefined;
   onRefresh: () => void;
 }) {
   const onRefresh = createMemo(() => props.onRefresh);
@@ -434,11 +434,11 @@ interface HarnessesSettingsProps extends AdminSettingsProps {
   hostLabel?: string | null;
   accounts?: readonly AlternateAccount[];
   usageReports?: readonly UsageReportEntry[];
-  apiKeys?: Record<ApiKeyHarness, ApiKeyControls>;
-  instructionsCatalog?: readonly HarnessCatalogEntry[];
+  apiKeys?: Record<ApiKeyHarness, ApiKeyControls> | undefined;
+  instructionsCatalog?: readonly HarnessCatalogEntry[] | undefined;
   entryPage?: HarnessesEntryPage | null;
   onEntryPageShown?: () => void;
-  onSignInAccount?: (input: SignInAccountRequest) => void;
+  onSignInAccount?: ((input: SignInAccountRequest) => void) | undefined;
   onAccountsChanged?: () => void | Promise<void>;
   syncGlobalRegistry?: boolean;
   onOpenProfiles?: () => void;

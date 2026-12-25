@@ -28,6 +28,7 @@ import {
   type SidebarState,
 } from "@ren/protocol/ren/sidebar";
 import { makeThread } from "../../test/builders";
+import { must } from "../../test/assert";
 
 const makeWorkspace = (overrides: Partial<RenWorkspace> & { id: string }): RenWorkspace =>
   ({
@@ -47,7 +48,7 @@ describe("sidebar state, grouping, and sorting", () => {
     expect(addSidebarFolder(created.state, "Personal", "f-pers").state).toBe(created.state);
     let state = moveThreadToFolder(created.state, "a1", "f-pers");
     state = renameSidebarFolder(state, "f-pers", "Life");
-    expect([state.folders[0].name, state.agentFolders["a1"]]).toEqual(["Life", "f-pers"]);
+    expect([must(state.folders[0]).name, state.agentFolders["a1"]]).toEqual(["Life", "f-pers"]);
     expect(renameSidebarFolder(state, "missing", "Ghost")).toBe(state);
     const pinnedInFolder = setThreadPinned(state, "a1", true);
     expect(moveThreadToFolder(pinnedInFolder, "a1", "deleted")).toBe(pinnedInFolder);
@@ -140,11 +141,11 @@ describe("sidebar state, grouping, and sorting", () => {
       [wsParent, wsChild],
       setThreadPinned(DEFAULT_SIDEBAR_STATE, "ren", true),
     );
-    expect(sections.pinned[0].effectiveStatus).toBe("needs_input");
-    expect(sections.pinned[0].latestActivityAt).toBe("2026-12-14T10:15:00.000Z");
+    expect(must(sections.pinned[0]).effectiveStatus).toBe("needs_input");
+    expect(must(sections.pinned[0]).latestActivityAt).toBe("2026-12-14T10:15:00.000Z");
     expect(
-      sections.pinned[0].children
-        .map((c) => c.thread.id)
+      must(sections.pinned[0])
+        .children.map((c) => c.thread.id)
         .slice()
         .sort(),
     ).toEqual(["rev", "wrk"]);
@@ -248,9 +249,9 @@ describe("sidebar state, grouping, and sorting", () => {
       ["older", "working"],
       ["hb", "idle"],
     ]);
-    expect(applyFocusLock(attn, "attention", { threadId: "hb", rank: 0 }).inbox[0].thread.id).toBe(
-      "hb",
-    );
+    expect(
+      must(applyFocusLock(attn, "attention", { threadId: "hb", rank: 0 }).inbox[0]).thread.id,
+    ).toBe("hb");
 
     for (const mode of ["attention", "name", "recent"] as const) {
       const lead = buildSidebarSections(
@@ -259,28 +260,34 @@ describe("sidebar state, grouping, and sorting", () => {
         setSidebarSortMode(DEFAULT_SIDEBAR_STATE, mode),
         { leadThreadId: "sent" },
       );
-      expect(lead.inbox[0].thread.id).toBe("sent");
+      expect(must(lead.inbox[0]).thread.id).toBe("sent");
       const foldered = {
         ...setSidebarSortMode(DEFAULT_SIDEBAR_STATE, mode),
         folders: [{ id: "f1", name: "Work" }],
         agentFolders: { older: "f1", newer: "f1", sent: "f1" },
       };
       expect(
-        buildSidebarSections([older, newer, sent], [], foldered, { leadThreadId: "sent" })
-          .folders[0].nodes[0].thread.id,
+        must(
+          must(
+            buildSidebarSections([older, newer, sent], [], foldered, { leadThreadId: "sent" })
+              .folders[0],
+          ).nodes[0],
+        ).thread.id,
       ).toBe("sent");
     }
 
     const parent = makeThread("p");
-    const children = buildSidebarSections(
-      [
-        parent,
-        makeThread("z", { title: "Zulu", labels: { "ren.parent-agent-id": "p" } }),
-        makeThread("a", { title: "Alpha", labels: { "ren.parent-agent-id": "p" } }),
-      ],
-      [],
-      setSidebarSortMode(DEFAULT_SIDEBAR_STATE, "name"),
-    ).inbox[0].children;
+    const children = must(
+      buildSidebarSections(
+        [
+          parent,
+          makeThread("z", { title: "Zulu", labels: { "ren.parent-agent-id": "p" } }),
+          makeThread("a", { title: "Alpha", labels: { "ren.parent-agent-id": "p" } }),
+        ],
+        [],
+        setSidebarSortMode(DEFAULT_SIDEBAR_STATE, "name"),
+      ).inbox[0],
+    ).children;
     expect(sortSubagents(children).map((n) => n.thread.id)).toEqual(["a", "z"]);
   });
 

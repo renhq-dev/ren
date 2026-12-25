@@ -83,11 +83,10 @@ export function findTextMatches(chunks: readonly string[], pattern: RegExp): Tex
   let chunk = 0;
   let chunkStart = 0;
   const locate = (at: number, isEnd: boolean): TextPoint => {
-    while (
-      chunk < chunks.length - 1 &&
-      (isEnd ? at > chunkStart + chunks[chunk].length : at >= chunkStart + chunks[chunk].length)
-    ) {
-      chunkStart += chunks[chunk].length;
+    while (chunk < chunks.length - 1) {
+      const len = chunks[chunk]?.length ?? 0;
+      if (!(isEnd ? at > chunkStart + len : at >= chunkStart + len)) break;
+      chunkStart += len;
       chunk++;
     }
     return { chunk, offset: at - chunkStart };
@@ -184,11 +183,14 @@ export function stepMatch(
 ): SearchMatch | null {
   const index = locations.findIndex(({ seq }) => seq === active.seq);
   if (index < 0) return nearestMatch(locations, active.seq);
+  const current = locations[index];
+  if (!current) return null;
   const occurrence = active.occurrence + delta;
-  if (occurrence >= 0 && occurrence < locations[index].count) {
+  if (occurrence >= 0 && occurrence < current.count) {
     return { seq: active.seq, occurrence };
   }
   const next = locations[(index + delta + locations.length) % locations.length];
+  if (!next) return null;
   return { seq: next.seq, occurrence: delta > 0 ? 0 : next.count - 1 };
 }
 
@@ -300,6 +302,7 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
     };
     while (index >= 0 && remaining > 0) {
       const location = found.locations[index];
+      if (!location) break;
       const { seq } = location;
       const ready = view.ensureLoaded(location, found.epoch, isCurrent);
       if (ready !== true) {
@@ -332,7 +335,8 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
       remaining--;
       if (remaining === 0) break;
       index = (index + delta + total) % total;
-      occurrence = delta > 0 ? 0 : found.locations[index].count - 1;
+      const nextLoc = found.locations[index];
+      occurrence = delta > 0 ? 0 : (nextLoc?.count ?? 1) - 1;
     }
     pending = null;
     setState({ phase: "ready", results: currentResults(), active: null, error: null });

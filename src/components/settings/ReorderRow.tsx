@@ -14,7 +14,7 @@ interface ReorderRowProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement> {
   count: number;
   editing: boolean;
   locked?: boolean;
-  dragSource?: "dragging" | "settling";
+  dragSource?: "dragging" | "settling" | undefined;
   onMove: (delta: -1 | 1) => void;
 }
 

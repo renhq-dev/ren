@@ -82,8 +82,8 @@ interface UsageMetaRow {
 }
 
 interface UsageApiKeyContext {
-  accounts?: readonly UsageAccountRef[];
-  parentHarnessByAccountId?: ReadonlyMap<string, string>;
+  accounts?: readonly UsageAccountRef[] | undefined;
+  parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
 }
 
 interface UsageApiKeyOptions extends UsageApiKeyContext {
@@ -129,10 +129,10 @@ interface SidebarUsageSource {
 }
 
 interface UsagePrefs extends UsageApiKeyContext {
-  pins?: readonly string[];
-  order?: readonly string[];
-  hidden?: readonly string[];
-  nowMs?: number;
+  pins?: readonly string[] | undefined;
+  order?: readonly string[] | undefined;
+  hidden?: readonly string[] | undefined;
+  nowMs?: number | undefined;
 }
 
 interface ResolvedApiKeyContext {
@@ -583,7 +583,7 @@ function allowsUnreportedSourceApiKey(
   source: string,
 ): boolean {
   const matches = (key: string, allowSection: boolean) => {
-    const reportId = key.split("/")[0];
+    const reportId = key.split("/")[0] ?? "";
     if (isUnresolvedReportId(reportId)) return false;
     if (key !== usageApiKeyKey(reportId) && (!allowSection || key !== reportId)) return false;
     return isLocalReportIdOf(reportId, source);
@@ -695,6 +695,7 @@ export function reorderUsageSource(
   const target = Math.max(0, Math.min(ids.length - 1, Math.trunc(toIndex)));
   if (target === from) return [...(order ?? [])];
   const anchor = ids[target];
+  if (anchor === undefined) return [...(order ?? [])];
   const next = [...new Set([...(order ?? []), ...ids])].filter((id) => id !== reportId);
   next.splice(next.indexOf(anchor) + (target > from ? 1 : 0), 0, reportId);
   return next;
@@ -866,6 +867,7 @@ export function reorderUsageReport(
   const target = Math.max(0, Math.min(initialIds.length - 1, Math.trunc(toIndex)));
   if (target === from) return;
   const anchorId = initialIds[target];
+  if (anchorId === undefined) return;
   sidebar.reorderUsage({
     reportId,
     anchorId,

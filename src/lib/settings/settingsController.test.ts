@@ -10,6 +10,7 @@ import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { setProjectDefault, type SidebarState } from "../sidebar/sidebar";
 import { stubFrames } from "../../test/domStubs";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
+import { must } from "../../test/assert";
 
 const catalogs = vi.hoisted(() => ({
   pending: [] as Array<
@@ -90,7 +91,7 @@ describe("createHarnessCatalogSync", () => {
     });
     expect(catalogs.pending).toHaveLength(0);
     setClient(first.client);
-    catalogs.pending[0]([entry("claude")]);
+    must(catalogs.pending[0])([entry("claude")]);
     await flush();
     expect(sync.catalog()).toEqual([entry("claude")]);
 
@@ -110,7 +111,7 @@ describe("createHarnessCatalogSync", () => {
 
     setClient(null);
     expect(first.listeners.size).toBe(0);
-    catalogs.pending[1]([entry("stale")]);
+    must(catalogs.pending[1])([entry("stale")]);
     await flush();
     expect(sync.catalog()).toEqual([entry("codex")]);
     sync.refresh();
@@ -175,14 +176,14 @@ describe("createHarnessCatalogSync", () => {
         dispose,
       };
     });
-    catalogs.pending[0]([], false);
+    must(catalogs.pending[0])([], false);
     await flush();
     expect(sync.loaded()).toBe(false);
 
     for (const fn of listeners) fn();
-    catalogs.pending[1]([], true);
+    must(catalogs.pending[1])([], true);
     await flush();
-    catalogs.pending[0](null);
+    must(catalogs.pending[0])(null);
     await flush();
     expect(sync.loaded()).toBe(true);
 
@@ -195,7 +196,7 @@ describe("createHarnessCatalogSync", () => {
     expect(sync.loaded()).toBe(false);
 
     setClient(secondClient);
-    readies[0]();
+    must(readies[0])();
     await flush();
     catalogs.pending.at(-1)!([entry("claude")], false);
     await flush();
@@ -229,7 +230,7 @@ describe("createHarnessCatalogSync", () => {
     for (const fn of restored) fn();
     expect(waitForReady).toHaveBeenCalledTimes(1);
 
-    waitResolvers[0]();
+    must(waitResolvers[0])();
     await flush();
     for (const fn of restored) fn();
     expect(waitForReady).toHaveBeenCalledTimes(2);

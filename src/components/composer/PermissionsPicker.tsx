@@ -36,7 +36,7 @@ const PERMISSIONS_ICONS: Record<string, typeof Shield> = {
   ShieldEllipsis,
 };
 
-function PermissionsIcon(props: { icon?: string | null }) {
+function PermissionsIcon(props: { icon?: string | null | undefined }) {
   return (
     <Dynamic
       component={PERMISSIONS_ICONS[props.icon ?? ""] ?? Shield}

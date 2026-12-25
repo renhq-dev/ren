@@ -60,17 +60,21 @@ const OPTION_ICONS = new Set(["zap", "workflow", "list-todo"]);
 
 const hasOptionIcon = (option: HarnessOption) => OPTION_ICONS.has(option.icon?.toLowerCase() ?? "");
 
-function OptionIcon(props: { icon?: string; size: number; class?: string }) {
+function OptionIcon(props: {
+  icon?: string | undefined;
+  size: number;
+  class?: string | undefined;
+}) {
   return (
     <Switch>
       <Match when={props.icon?.toLowerCase() === "zap"}>
-        <Zap size={props.size} strokeWidth={1.85} class={props.class} />
+        <Zap size={props.size} strokeWidth={1.85} class={props.class ?? ""} />
       </Match>
       <Match when={props.icon?.toLowerCase() === "workflow"}>
-        <Workflow size={props.size} strokeWidth={1.85} class={props.class} />
+        <Workflow size={props.size} strokeWidth={1.85} class={props.class ?? ""} />
       </Match>
       <Match when={props.icon?.toLowerCase() === "list-todo"}>
-        <ListTodo size={props.size} strokeWidth={1.85} class={props.class} />
+        <ListTodo size={props.size} strokeWidth={1.85} class={props.class ?? ""} />
       </Match>
     </Switch>
   );

@@ -8,6 +8,7 @@ import {
   reduceScheduleRunsLoad,
   reduceSchedulesLoad,
 } from "./schedulesStore";
+import { must } from "../../test/assert";
 
 const START = Date.parse("2026-12-15T10:00:00.000Z");
 const stored = (id: string, over: Partial<StoredSchedule> = {}): StoredSchedule => ({
@@ -143,7 +144,7 @@ describe("createSchedulesStore", () => {
     setOpen(false);
     setOpen(true);
     await settle();
-    expect([store.schedules()![0] === unchanged, store.schedules()![1].title]).toEqual([
+    expect([store.schedules()![0] === unchanged, must(store.schedules()![1]).title]).toEqual([
       true,
       "b renamed",
     ]);
@@ -239,7 +240,7 @@ describe("createSchedulesStore", () => {
     setOpen(true);
     finish();
     await pausing;
-    expect([store.pending(), store.schedules()![0].status]).toEqual([null, "paused"]);
+    expect([store.pending(), must(store.schedules()![0]).status]).toEqual([null, "paused"]);
 
     api.scheduleDelete.mockRejectedValueOnce(new Error("Schedule is locked"));
     await store.act("a", "delete");
@@ -288,11 +289,10 @@ describe("createSchedulesStore", () => {
     const { api, host, store } = setup([listed("v1", 3, 4)]);
     await settle();
     const shown = () => [
-      store
-        .schedules()![0]
+      must(store.schedules()![0])
         .runs.map((r) => r.id)
         .join(" "),
-      store.schedules()![0].hasEarlierRuns,
+      must(store.schedules()![0]).hasEarlierRuns,
     ];
     const refreshTo = async (next: StoredSchedule) => {
       host.set("a", next);
@@ -446,17 +446,17 @@ describe("createSchedulesStore", () => {
 
     await store.act("a", "pause");
     expect(api.schedulePause).toHaveBeenCalledTimes(1);
-    expect(store.schedules()![0].status).toBe("paused");
-    expect(store.schedules()![0].revision).toBe("changed");
+    expect(must(store.schedules()![0]).status).toBe("paused");
+    expect(must(store.schedules()![0]).revision).toBe("changed");
     expect(store.loadingRunsId()).toBe("a");
 
     finishInspect();
     expect(await loadingRuns).toBe(true);
     expect(store.loadingRunsId()).toBeNull();
-    expect(store.schedules()![0].status).toBe("paused");
-    expect(store.schedules()![0].revision).toBe("changed");
-    expect(store.schedules()![0].runs.map((r) => r.id)).toEqual(["r4", "r3", "r2", "r1"]);
-    expect(store.schedules()![0].hasEarlierRuns).toBe(false);
+    expect(must(store.schedules()![0]).status).toBe("paused");
+    expect(must(store.schedules()![0]).revision).toBe("changed");
+    expect(must(store.schedules()![0]).runs.map((r) => r.id)).toEqual(["r4", "r3", "r2", "r1"]);
+    expect(must(store.schedules()![0]).hasEarlierRuns).toBe(false);
 
     let finishRunInspect = () => {};
     api.scheduleInspect.mockImplementationOnce(
@@ -519,12 +519,18 @@ describe("createSchedulesStore", () => {
     });
     await store.runNow("a");
     await settle();
-    expect(store.schedules()![0].isRunning).toBe(true);
+    expect(must(store.schedules()![0]).isRunning).toBe(true);
 
     finishRunInspect();
     expect(await loadingDuringResume).toBe(true);
-    expect(store.schedules()![0].isRunning).toBe(true);
-    expect(store.schedules()![0].runs.map((r) => r.id)).toEqual(["r5", "r4", "r3", "r2", "r1"]);
-    expect(store.schedules()![0].hasEarlierRuns).toBe(false);
+    expect(must(store.schedules()![0]).isRunning).toBe(true);
+    expect(must(store.schedules()![0]).runs.map((r) => r.id)).toEqual([
+      "r5",
+      "r4",
+      "r3",
+      "r2",
+      "r1",
+    ]);
+    expect(must(store.schedules()![0]).hasEarlierRuns).toBe(false);
   });
 });

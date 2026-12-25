@@ -16,6 +16,7 @@ import {
   stepSlot,
   toolSectionKeys,
 } from "./toolCalls";
+import { must } from "../../test/assert";
 
 const CWD = "/Users/sam/work/app";
 const call = (detail: Record<string, unknown>, rest: Partial<TimelineItem> = {}): TimelineItem => ({
@@ -350,11 +351,12 @@ describe("describeStepSections & reconcileToolSections", () => {
         ],
       },
     ]);
-    if (prevDiff[0].kind !== "diff" || nextDiff[0].kind !== "diff")
-      throw new Error("expected diff");
+    const prevFirst = must(prevDiff[0]);
+    const nextFirst = must(nextDiff[0]);
+    if (prevFirst.kind !== "diff" || nextFirst.kind !== "diff") throw new Error("expected diff");
     expect([
-      nextDiff[0].lines[0] === prevDiff[0].lines[0],
-      nextDiff[0].lines[2] === prevDiff[0].lines[1],
+      nextFirst.lines[0] === prevFirst.lines[0],
+      nextFirst.lines[2] === prevFirst.lines[1],
     ]).toEqual([true, true]);
   });
 

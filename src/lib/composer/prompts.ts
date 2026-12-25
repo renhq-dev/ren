@@ -49,7 +49,7 @@ type Field = [key: string, value: unknown];
 interface Operation {
   title: string;
   target: string;
-  content?: string;
+  content?: string | undefined;
   headline: Record<string, unknown>;
 }
 

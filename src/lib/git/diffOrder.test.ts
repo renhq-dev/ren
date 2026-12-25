@@ -11,6 +11,7 @@ import {
   writeDiffOrderMode,
   type DiffOrderFile,
 } from "./diffOrder";
+import { must } from "../../test/assert";
 
 function makeMemoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -224,13 +225,13 @@ describe("orderDiffFiles", () => {
       },
     });
     expect(result.grouped).toBe(true);
-    expect(result.groups[0].files.map((f) => f.path)).toEqual([
+    expect(must(result.groups[0]).files.map((f) => f.path)).toEqual([
       "src/lib/git/locationDiff.ts",
       "AGENTS.md",
       "src/components/git/GitView.module.css",
       "src/components/git/GitView.tsx",
     ]);
-    expect(result.groups[1].files.map((f) => f.path)).toEqual([
+    expect(must(result.groups[1]).files.map((f) => f.path)).toEqual([
       "src/lib/git/locationDiff.test.ts",
       "pnpm-lock.yaml",
     ]);
@@ -248,12 +249,12 @@ describe("orderDiffFiles", () => {
       ],
     });
     expect(result.grouped).toBe(true);
-    expect(result.groups[0].files.map((f) => f.path)).toEqual([
+    expect(must(result.groups[0]).files.map((f) => f.path)).toEqual([
       "src/lib/git/locationDiff.ts",
       "src/components/git/GitView.module.css",
       "src/components/git/GitView.tsx",
     ]);
-    expect(result.groups[1].files.map((f) => f.path)).toEqual([
+    expect(must(result.groups[1]).files.map((f) => f.path)).toEqual([
       "src/lib/git/locationDiff.test.ts",
       "AGENTS.md",
       "pnpm-lock.yaml",

@@ -12,30 +12,30 @@ type CompactEditorialTone = "neutral" | "warn" | "danger";
 
 interface EditorialCardBaseProps {
   title: string;
-  as?: "h1" | "h2" | "h3";
-  icon?: JSX.Element;
-  detail?: JSX.Element;
-  actions?: JSX.Element;
-  class?: string;
-  children?: JSX.Element;
+  as?: "h1" | "h2" | "h3" | undefined;
+  icon?: JSX.Element | undefined;
+  detail?: JSX.Element | undefined;
+  actions?: JSX.Element | undefined;
+  class?: string | undefined;
+  children?: JSX.Element | undefined;
 }
 
 interface EditorialSplitCardProps extends EditorialCardBaseProps {
-  tone?: EditorialTone;
-  status?: JSX.Element;
+  tone?: EditorialTone | undefined;
+  status?: JSX.Element | undefined;
   aside: JSX.Element;
-  asideDanger?: boolean;
+  asideDanger?: boolean | undefined;
 }
 
 interface EditorialCompactCardProps extends EditorialCardBaseProps {
-  tone?: CompactEditorialTone;
-  tag?: JSX.Element;
-  badge?: JSX.Element;
-  badgeDanger?: boolean;
-  dismiss?: JSX.Element;
-  meta?: JSX.Element;
-  bodyRef?: (el: HTMLDivElement) => void;
-  bodyClass?: string;
+  tone?: CompactEditorialTone | undefined;
+  tag?: JSX.Element | undefined;
+  badge?: JSX.Element | undefined;
+  badgeDanger?: boolean | undefined;
+  dismiss?: JSX.Element | undefined;
+  meta?: JSX.Element | undefined;
+  bodyRef?: ((el: HTMLDivElement) => void) | undefined;
+  bodyClass?: string | undefined;
 }
 
 const alertRole = (tone: EditorialTone | undefined) => (tone === "danger" ? "alert" : undefined);

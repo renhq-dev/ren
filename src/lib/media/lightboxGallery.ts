@@ -93,7 +93,7 @@ function galleryItem(node: HTMLElement): LightboxImage {
     return {
       kind: "image",
       src: stripImageRetryParam(node.src),
-      alt: node.alt || undefined,
+      ...(node.alt ? { alt: node.alt } : {}),
       sourceEl: node,
     };
   }
@@ -108,7 +108,7 @@ function galleryItem(node: HTMLElement): LightboxImage {
   return {
     kind: "video",
     src,
-    alt,
+    ...(alt !== undefined ? { alt } : {}),
     ...(file ? { file } : {}),
   };
 }

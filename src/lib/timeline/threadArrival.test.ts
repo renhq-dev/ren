@@ -10,6 +10,7 @@ import {
   threadArrivalFrames,
   threadArrivalStartOpacity,
 } from "./threadArrival";
+import { must } from "../../test/assert";
 
 function fakeTarget() {
   const plays: {
@@ -77,12 +78,12 @@ describe("thread arrival", () => {
   it("plays over 190ms on the ease-out curve with no fill, so nothing outlives it", () => {
     const { target, plays } = fakeTarget();
     createThreadArrival().play(target, false, ARRIVAL_DIMMED_OPACITY);
-    expect(plays[0].frames[0]).toEqual({
+    expect(must(plays[0]).frames[0]).toEqual({
       opacity: ARRIVAL_DIMMED_OPACITY,
       transform: "translate3d(0, 4px, 0)",
     });
-    expect(plays[0].options).toEqual({ duration: ARRIVAL_MS, easing: ARRIVAL_EASE });
-    expect(plays[0].options).not.toHaveProperty("fill");
+    expect(must(plays[0]).options).toEqual({ duration: ARRIVAL_MS, easing: ARRIVAL_EASE });
+    expect(must(plays[0]).options).not.toHaveProperty("fill");
   });
 
   it("cancels a running arrival when the next one plays, and replays from the start", () => {
@@ -91,9 +92,9 @@ describe("thread arrival", () => {
     arrival.play(target, false);
     arrival.play(target, false);
     expect(plays).toHaveLength(2);
-    expect(plays[0].animation.cancel).toHaveBeenCalledTimes(1);
-    expect(plays[1].frames[0]).toEqual({ opacity: 0, transform: "translate3d(0, 4px, 0)" });
-    expect(plays[1].animation.cancel).not.toHaveBeenCalled();
+    expect(must(plays[0]).animation.cancel).toHaveBeenCalledTimes(1);
+    expect(must(plays[1]).frames[0]).toEqual({ opacity: 0, transform: "translate3d(0, 4px, 0)" });
+    expect(must(plays[1]).animation.cancel).not.toHaveBeenCalled();
   });
 
   it("cancels a running arrival once and forgets a finished one", () => {
@@ -102,11 +103,11 @@ describe("thread arrival", () => {
     arrival.play(target, true);
     arrival.cancel();
     arrival.cancel();
-    expect(plays[0].animation.cancel).toHaveBeenCalledTimes(1);
+    expect(must(plays[0]).animation.cancel).toHaveBeenCalledTimes(1);
 
     arrival.play(target, true);
-    plays[1].animation.finish();
+    must(plays[1]).animation.finish();
     arrival.cancel();
-    expect(plays[1].animation.cancel).not.toHaveBeenCalled();
+    expect(must(plays[1]).animation.cancel).not.toHaveBeenCalled();
   });
 });

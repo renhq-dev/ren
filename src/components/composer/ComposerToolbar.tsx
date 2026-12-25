@@ -55,9 +55,9 @@ interface ComposerToolbarProps {
   threads: readonly RenAgent[];
   threadId: string | null;
   harnessCatalog: readonly HarnessCatalogEntry[];
-  alternateAccounts?: readonly AlternateAccount[];
+  alternateAccounts?: readonly AlternateAccount[] | undefined;
   profiles: readonly Profile[];
-  hostLabel?: string | null;
+  hostLabel?: string | null | undefined;
   drafts: ComposerDrafts;
   settings: ComposerSettings;
   dictation: ComposerDictation;
@@ -71,7 +71,7 @@ interface ComposerToolbarProps {
   isSending: boolean;
   inputLocked: boolean;
   canSubmitDraft: boolean;
-  draftBlockedReason?: string | null;
+  draftBlockedReason?: string | null | undefined;
   columnWidth: number | null;
   openMenu: PickerMenuId | null;
   onSetOpenMenu: (menu: PickerMenuId | null) => void;

@@ -39,7 +39,10 @@ function PredictionsForm(props: PredictionsFormProps) {
 
   const chooseModel = (pick: { provider: string; model: string } | null) => {
     const next = pick
-      ? formatModelPickString({ provider: pick.provider, model: pick.model || undefined })
+      ? formatModelPickString({
+          provider: pick.provider,
+          ...(pick.model ? { model: pick.model } : {}),
+        })
       : null;
     void props.store.savePredictionModel(next, next !== null && noFastModel());
   };

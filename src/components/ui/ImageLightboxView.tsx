@@ -37,10 +37,10 @@ import styles from "./ImageLightbox.module.css";
 
 export interface ImageLightboxProps {
   image: LightboxImage | null;
-  items?: readonly LightboxImage[];
-  index?: number;
-  readFile?: RenDaemonClient["readFile"] | null;
-  onIndexChange?: (index: number) => void;
+  items?: readonly LightboxImage[] | undefined;
+  index?: number | undefined;
+  readFile?: RenDaemonClient["readFile"] | null | undefined;
+  onIndexChange?: ((index: number) => void) | undefined;
   onClose: () => void;
 }
 

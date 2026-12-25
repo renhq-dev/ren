@@ -67,7 +67,7 @@ const ROWS: readonly TimelineItem[] = [
   },
 ];
 
-function Frame(props: { hostId?: string; children: JSX.Element }) {
+function Frame(props: { hostId?: string | undefined; children: JSX.Element }) {
   return (
     <div
       class={`${overlay.panel} ${overlay.toneCanvas} ${overlay.modal} ${styles.frame}`}

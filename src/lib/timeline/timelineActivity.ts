@@ -41,7 +41,7 @@ const SERVER_CLOCK_SKEW_MS = 15_000;
 function lastUserTimestamp(list: readonly TimelineItem[]): number | null {
   for (let i = list.length - 1; i >= 0; i--) {
     const item = list[i];
-    if (item.type !== "user_message") continue;
+    if (item?.type !== "user_message") continue;
     const parsed = item.timestamp ? Date.parse(item.timestamp) : Number.NaN;
     return Number.isFinite(parsed) ? parsed : null;
   }
@@ -226,7 +226,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     const list = options.displayedItems();
     if (!isStreamingAssistantProse(list, options.streamingItemKey(), turnBoundary())) return null;
     const tail = list[list.length - 1];
-    return `${tail.key}:${tail.text?.length ?? 0}`;
+    return tail ? `${tail.key}:${tail.text?.length ?? 0}` : null;
   });
   const [settledReply, setSettledReply] = createSignal<string | null>(null);
   createEffect(() => {

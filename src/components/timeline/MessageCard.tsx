@@ -40,12 +40,12 @@ export function MessageCard(props: {
   expandable: boolean;
   toggleLabel: (open: boolean) => string;
   head: JSX.Element;
-  preview?: string | null;
-  peek?: MessageCardPeek | null;
-  arrival?: ArrivalMotion | null;
-  holdPosition?: (apply: () => void) => void;
-  initialOpen?: boolean;
-  children?: JSX.Element;
+  preview?: string | null | undefined;
+  peek?: MessageCardPeek | null | undefined;
+  arrival?: ArrivalMotion | null | undefined;
+  holdPosition?: ((apply: () => void) => void) | undefined;
+  initialOpen?: boolean | undefined;
+  children?: JSX.Element | undefined;
 }) {
   const [open, setOpen] = createSignal(untrack(() => props.initialOpen ?? false));
   const arrival = createArrival(untrack(() => props.arrival));

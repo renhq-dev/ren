@@ -252,11 +252,11 @@ export function selectPermissionsWithin(
     (best, rank) => (rank !== null && rank <= limit ? Math.max(best, rank) : best),
     -1,
   );
-  if (allowed >= 0) return permissions[ranks.indexOf(allowed)].id;
+  if (allowed >= 0) return permissions[ranks.indexOf(allowed)]?.id ?? null;
   const lowest = strictestRank(permissions);
   if (lowest === null) return null;
   const offered = permissions.filter((_, i) => ranks[i] === lowest);
-  return (offered.find((m) => m.id === defaultPermissionId) ?? offered[0]).id;
+  return (offered.find((m) => m.id === defaultPermissionId) ?? offered[0])?.id ?? null;
 }
 
 export function mergeLivePermissions(
@@ -292,11 +292,14 @@ export function resolveModelReasoningOption(
 export function resolveHarnessSwitchTarget(input: {
   entry: HarnessCatalogEntry;
   modelId: string;
-  savedPref?: {
-    thinkingOptionId?: string | null;
-    modeId?: string | null;
-  } | null;
-  prevPermission?: PermissionOption | null;
+  savedPref?:
+    | {
+        thinkingOptionId?: string | null | undefined;
+        modeId?: string | null | undefined;
+      }
+    | null
+    | undefined;
+  prevPermission?: PermissionOption | null | undefined;
 }): HarnessSelection {
   const { entry, modelId, savedPref, prevPermission } = input;
   const model = entry.models.find((m) => m.id === modelId) ?? null;
@@ -458,11 +461,11 @@ export function shouldShowHarnessPrefix(
 
 interface TargetDisplayInput {
   harnessId: string;
-  modelId?: string | null;
+  modelId?: string | null | undefined;
   catalog: readonly HarnessCatalogEntry[];
-  alternateAccounts?: readonly RegisteredAlternateAccount[];
-  parentHarnessByAccountId?: ReadonlyMap<string, string>;
-  disabledBaseHarnesses?: ReadonlySet<string> | readonly string[];
+  alternateAccounts?: readonly RegisteredAlternateAccount[] | undefined;
+  parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
+  disabledBaseHarnesses?: ReadonlySet<string> | readonly string[] | undefined;
 }
 
 export interface TargetDisplay {

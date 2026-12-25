@@ -53,7 +53,7 @@ export interface GitDialogProps {
   ahead: number;
   behind: number;
   isMobile: boolean;
-  motion?: "none";
+  motion?: "none" | undefined;
   getReturnFocusEl?: () => HTMLElement | null;
   onViewChange: (view: ChangesView) => void;
   onClose: () => void;

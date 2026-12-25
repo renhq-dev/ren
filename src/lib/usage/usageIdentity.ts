@@ -68,10 +68,10 @@ export function matchAccountUsageReport(
     );
   });
   const tagged = local.filter((entry) => normalizeId(entry.providerId) === id);
-  if (tagged.length > 0) return tagged.length === 1 ? tagged[0] : null;
+  if (tagged.length > 0) return tagged.length === 1 ? (tagged[0] ?? null) : null;
   if (id === parent && hasSiblingAccounts(parent, accounts, parentHarnessByAccountId)) return null;
   const untagged = local.filter((entry) => !entry.providerId && normalizeId(entry.sourceId) === id);
-  return untagged.length === 1 ? untagged[0] : null;
+  return untagged.length === 1 ? (untagged[0] ?? null) : null;
 }
 
 export function resolveUsageSectionIdentity(

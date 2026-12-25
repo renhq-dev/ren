@@ -39,6 +39,7 @@ import {
 } from "./lightboxFlip";
 import { collectLightboxGallery } from "./lightboxGallery";
 import { projectMomentum, SPRING_FLICK, VelocityTracker } from "../motion/spring";
+import { must } from "../../test/assert";
 
 const VIEWPORT: Size = { width: 1440, height: 900 };
 const STAGE: Rect = { left: 24, top: 24, width: 1392, height: 852 };
@@ -309,12 +310,12 @@ describe("SpringRect FLIP lifecycle and carousel", () => {
 
     flight.openFrom(from, to, target);
     expect(flight.phase()).toBe("opening");
-    expect("clipPath" in img.last()!.keyframes[0]).toBe(true);
+    expect("clipPath" in must(img.last()!.keyframes[0])).toBe(true);
 
     img.last()!.seek(100);
     flight.closeTo(from, target, { onRest });
     expect(flight.phase()).toBe("closing");
-    expect(img.animations[0].cancelled).toBe(true);
+    expect(must(img.animations[0]).cancelled).toBe(true);
     img.last()!.finish();
     expect(onRest).toHaveBeenCalledOnce();
     expect(img.running.size + backdrop.running.size).toBe(0);
@@ -399,7 +400,7 @@ describe("SpringRect FLIP lifecycle and carousel", () => {
           }) as unknown as HTMLImageElement,
       ),
     );
-    const gallery = collectLightboxGallery(imgs[1]);
+    const gallery = collectLightboxGallery(must(imgs[1]));
     expect(gallery.index).toBe(1);
     expect(gallery.items).toHaveLength(3);
   });

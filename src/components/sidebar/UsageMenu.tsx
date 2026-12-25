@@ -45,7 +45,7 @@ export interface UsageMenuProps {
   reports: readonly UsageReportEntry[];
   alternateAccounts?: readonly AlternateAccount[];
   antigravityKeyView: HarnessKeyView | null;
-  claudeKeyView?: HarnessKeyView | null;
+  claudeKeyView?: HarnessKeyView | null | undefined;
   loaded: boolean;
   refreshingAll: boolean;
   refreshingIds: ReadonlySet<string>;
@@ -58,7 +58,9 @@ export interface UsageMenuProps {
   onEnsureFresh: () => void;
   onRefreshAll: () => void | Promise<void>;
   onRefreshReport: (reportId: string) => void | Promise<void>;
-  onOpenHarness?: (harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void;
+  onOpenHarness?:
+    | ((harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void)
+    | undefined;
   pins: readonly string[] | undefined;
   unpinned?: readonly string[] | undefined;
   order: readonly string[] | undefined;

@@ -321,7 +321,7 @@ interface ManagedSpringLaunch {
   channels: readonly SpringChannel[];
   layers: readonly SpringLayer[];
   preset: SpringPreset;
-  onRest?: () => void;
+  onRest?: (() => void) | undefined;
 }
 
 interface ManagedSpring {
@@ -398,13 +398,13 @@ interface LightboxFlightSnapshot {
 }
 
 interface LightboxFlightCloseOptions {
-  currentRect?: SpringRectValue;
-  offsetX?: number;
-  velocity?: { vx: number; vy: number };
-  scrimFrom?: number;
-  opacityFrom?: number;
-  preset?: SpringPreset;
-  onRest?: () => void;
+  currentRect?: SpringRectValue | undefined;
+  offsetX?: number | undefined;
+  velocity?: { vx: number; vy: number } | undefined;
+  scrimFrom?: number | undefined;
+  opacityFrom?: number | undefined;
+  preset?: SpringPreset | undefined;
+  onRest?: (() => void) | undefined;
 }
 
 interface LightboxFlightController {
@@ -439,8 +439,8 @@ interface LightboxFlightController {
 }
 
 interface LightboxFlightTargets {
-  img?: SpringAnimatable;
-  backdrop?: SpringAnimatable;
+  img?: SpringAnimatable | undefined;
+  backdrop?: SpringAnimatable | undefined;
 }
 
 interface LightboxFlightOptions {
@@ -602,9 +602,9 @@ export function createLightboxFlight(
           ? {
               x: (live.velocity[0] ?? 0) + (opts.velocity?.vx ?? 0),
               y: (live.velocity[1] ?? 0) + (opts.velocity?.vy ?? 0),
-              w: live.velocity[2],
-              h: live.velocity[3],
-              radius: live.velocity[4],
+              ...(live.velocity[2] !== undefined ? { w: live.velocity[2] } : {}),
+              ...(live.velocity[3] !== undefined ? { h: live.velocity[3] } : {}),
+              ...(live.velocity[4] !== undefined ? { radius: live.velocity[4] } : {}),
             }
           : opts.velocity
             ? { x: opts.velocity.vx, y: opts.velocity.vy }
@@ -688,7 +688,7 @@ export function createCarouselTrack(
   onApply: (offsetPx: number) => void,
   options: CarouselTrackOptions = {},
 ): CarouselTrackController {
-  const spring = createManagedSpring([0], ([x]) => onApply(x));
+  const spring = createManagedSpring([0], ([x = 0]) => onApply(x));
 
   const launch = (from: number, to: number, velocityPxPerSec: number) => {
     spring.launch({
@@ -696,7 +696,7 @@ export function createCarouselTrack(
       layers: [
         {
           el: options.target?.(),
-          pose: ([x]) => ({ transform: `translate3d(${x.toFixed(2)}px, 0, 0)` }),
+          pose: ([x = 0]) => ({ transform: `translate3d(${x.toFixed(2)}px, 0, 0)` }),
         },
       ],
       preset: SPRING_FLICK,
@@ -706,12 +706,12 @@ export function createCarouselTrack(
   return {
     setOffset: (offsetPx) => spring.set([offsetPx]),
     animateTo: (targetPx, velocityPxPerSec) =>
-      launch(spring.state().value[0], targetPx, velocityPxPerSec),
+      launch(spring.state().value[0] ?? 0, targetPx, velocityPxPerSec),
     rebaseAndSettle: (rebasedOffsetPx, velocityPxPerSec) =>
       launch(rebasedOffsetPx, 0, velocityPxPerSec),
     stop: () => {
       const state = spring.stop();
-      return { offset: state.value[0], velocity: state.velocity[0] };
+      return { offset: state.value[0] ?? 0, velocity: state.velocity[0] ?? 0 };
     },
     isRunning: spring.isRunning,
   };
@@ -742,7 +742,9 @@ export function createZoomSpring(
   onApply: (pose: PanState) => void,
   options: ZoomSpringOptions = {},
 ): ZoomSpringController {
-  const spring = createManagedSpring([1, 0, 0], ([scale, x, y]) => onApply({ scale, x, y }));
+  const spring = createManagedSpring([1, 0, 0], ([scale = 1, x = 0, y = 0]) =>
+    onApply({ scale, x, y }),
+  );
 
   return {
     glide(from, to, onRest, glideOptions) {
@@ -755,7 +757,7 @@ export function createZoomSpring(
         layers: [
           {
             el: options.target?.(),
-            pose: ([scale, x, y]) => ({ transform: poseTransform({ scale, x, y }) }),
+            pose: ([scale = 1, x = 0, y = 0]) => ({ transform: poseTransform({ scale, x, y }) }),
           },
         ],
         preset: glideOptions?.preset ?? SPRING_UI,
@@ -763,7 +765,7 @@ export function createZoomSpring(
       });
     },
     stop() {
-      const [scale, x, y] = spring.stop().value;
+      const [scale = 1, x = 0, y = 0] = spring.stop().value;
       return { scale, x, y };
     },
     isRunning: spring.isRunning,

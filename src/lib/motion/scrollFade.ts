@@ -15,13 +15,13 @@ interface ScrollFadeState {
 }
 
 interface ScrollFadeOptions {
-  axis?: ScrollFadeAxis;
-  size?: number;
-  contentEl?: HTMLElement | null;
-  observeMutations?: boolean;
-  readMetrics?: () => ScrollFadeMetrics | null;
-  focusLabel?: string;
-  framedFocus?: boolean;
+  axis?: ScrollFadeAxis | undefined;
+  size?: number | undefined;
+  contentEl?: HTMLElement | null | undefined;
+  observeMutations?: boolean | undefined;
+  readMetrics?: (() => ScrollFadeMetrics | null) | undefined;
+  focusLabel?: string | undefined;
+  framedFocus?: boolean | undefined;
 }
 
 export const SCROLL_FADE_SM = 16;
@@ -100,7 +100,9 @@ function buildScrollFadeMask(axis: ScrollFadeAxis, state: ScrollFadeState): stri
 
   if (state.endPx > 0) {
     for (let i = EASED_RAMP.length - 1; i >= 0; i--) {
-      const [pos, alpha] = EASED_RAMP[i];
+      const stop = EASED_RAMP[i];
+      if (!stop) continue;
+      const [pos, alpha] = stop;
       const color = alpha === 0 ? "transparent" : alpha === 1 ? "#000" : `rgba(0,0,0,${alpha})`;
       const offset = pos === 0 ? "100%" : `calc(100% - ${formatStopPx(state.endPx * pos)})`;
       stops.push(`${color} ${offset}`);
@@ -144,8 +146,8 @@ export interface ScrollFadeHandle {
 function observeScroll(
   el: HTMLElement,
   options: {
-    contentEl?: HTMLElement | null;
-    mutations?: boolean;
+    contentEl?: HTMLElement | null | undefined;
+    mutations?: boolean | undefined;
     update: () => void;
     clear: () => void;
   },

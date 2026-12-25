@@ -135,7 +135,7 @@ export function groupSubagentBlocks(
 ): TimelineBlock[] {
   const prevStepsKeys = new Map<string, string>();
   for (const block of prev) {
-    if (block.kind === "steps") prevStepsKeys.set(block.items[0].key, block.key);
+    if (block.kind === "steps" && block.items[0]) prevStepsKeys.set(block.items[0].key, block.key);
   }
   const next = groupTimelineBlocks(items).map((block) => {
     if (block.kind !== "steps") return block;
@@ -152,7 +152,7 @@ function describeLoadError(loaded: boolean): string {
 
 export function createSubagentTimelineLoader(options: {
   fetchPage: FetchSubagentPage;
-  prepare?: (items: readonly TimelineItem[]) => Promise<void>;
+  prepare?: ((items: readonly TimelineItem[]) => Promise<void>) | undefined;
   onChange: (state: SubagentTimelineState) => void;
 }): SubagentTimelineLoader {
   let state = INITIAL_SUBAGENT_TIMELINE;
@@ -175,7 +175,9 @@ export function createSubagentTimelineLoader(options: {
     (queue = queue.then(() => (disposed ? undefined : task())));
 
   const fetchRawPage = async ({ direction, cursor, limit }: TimelinePageFetchOptions) =>
-    toRawPage(await options.fetchPage({ direction, cursor, limit }));
+    toRawPage(
+      await options.fetchPage({ direction, ...(cursor !== undefined ? { cursor } : {}), limit }),
+    );
 
   const loadTail = async () => {
     const page = await fetchTimelineMessagePage(fetchRawPage, {

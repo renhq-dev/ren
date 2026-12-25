@@ -10,6 +10,7 @@ import {
   type Accessor,
 } from "solid-js";
 import { Keyed } from "./keyed";
+import { must } from "../test/assert";
 
 interface Item {
   id: string;
@@ -27,7 +28,7 @@ interface Row {
 
 const items = (...specs: string[]): Item[] =>
   specs.map((spec) => {
-    const [id, name = id] = spec.split(":");
+    const [id = "", name = id] = spec.split(":");
     return { id, name };
   });
 
@@ -69,7 +70,7 @@ function render(initial: Item[]) {
 describe("Keyed", () => {
   it("keeps every row and updates only the ones whose item changed", () => {
     const { rows, setList, view } = render(items("a", "b"));
-    const unchanged = rows[1].item();
+    const unchanged = must(rows[1]).item();
     const rendered = view();
     setList([{ id: "a", name: "renamed" }, unchanged]);
     expect(view()).toBe(rendered);
@@ -89,12 +90,12 @@ describe("Keyed", () => {
 
   it("disposes only the removed row, whose item stays readable during cleanup", () => {
     const { rows, setList, view } = render(items("a", "b", "c"));
-    setList([rows[0].item(), rows[2].item()]);
+    setList([must(rows[0]).item(), must(rows[2]).item()]);
     expect(view()).toEqual([0, 2]);
     expect(rows.map((row) => row.disposed)).toEqual([false, true, false]);
-    expect(rows[1].lastRead).toBe("b");
+    expect(must(rows[1]).lastRead).toBe("b");
     setList(items("a:later", "b:later", "c:later"));
-    expect(rows[1].seen).toEqual(["b"]);
+    expect(must(rows[1]).seen).toEqual(["b"]);
   });
 
   it("creates a new row when a key comes back", () => {
@@ -102,7 +103,7 @@ describe("Keyed", () => {
     setList(items("a"));
     setList(items("a", "b"));
     expect(view()).toEqual([0, 2]);
-    expect(rows[2].id).toBe("b");
+    expect(must(rows[2]).id).toBe("b");
   });
 
   it("renders one row per duplicate key, each reading the last item", () => {
@@ -167,7 +168,7 @@ describe("Keyed", () => {
       return keyed;
     });
 
-    const snapshot = () => view().map((idx) => seen[idx].label());
+    const snapshot = () => view().map((idx) => must(seen[idx]).label());
     expect(snapshot()).toEqual([
       "thread-a:m1:a1",
       "thread-a:m2:a2",
@@ -269,7 +270,7 @@ describe("Keyed", () => {
       return keyed;
     });
 
-    const snapshot = () => view().map((idx) => seen[idx].label());
+    const snapshot = () => view().map((idx) => must(seen[idx]).label());
     expect(snapshot()).toEqual([
       "thread-a:m1:a1",
       "thread-a:m2:a2",
@@ -281,7 +282,7 @@ describe("Keyed", () => {
       setSelectedId("thread-b");
       setSource(items("b1:one"));
       setActiveFlag(false);
-      seen[0].label();
+      must(seen[0]).label();
     });
     expect(snapshot()).toEqual(["thread-b:b1:one"]);
 

@@ -28,14 +28,14 @@ import styles from "./Tabs.module.css";
 export interface TabItem<T extends string> {
   id: T;
   label: string;
-  icon?: () => JSX.Element;
-  count?: number | string;
-  countLabel?: string;
-  dot?: boolean;
-  disabled?: boolean;
-  tooltip?: string;
-  ariaLabel?: string;
-  noTranslate?: boolean;
+  icon?: (() => JSX.Element) | undefined;
+  count?: number | string | undefined;
+  countLabel?: string | undefined;
+  dot?: boolean | undefined;
+  disabled?: boolean | undefined;
+  tooltip?: string | undefined;
+  ariaLabel?: string | undefined;
+  noTranslate?: boolean | undefined;
 }
 
 interface TabsProps<T extends string> {
@@ -44,11 +44,11 @@ interface TabsProps<T extends string> {
   value: T;
   stretch?: boolean;
   scrollable?: boolean;
-  disabled?: boolean;
+  disabled?: boolean | undefined;
   class?: string;
-  "aria-label"?: string;
+  "aria-label"?: string | undefined;
   "aria-labelledby"?: string;
-  "aria-describedby"?: string;
+  "aria-describedby"?: string | undefined;
   tabId?: (id: T) => string | undefined;
   panelId?: (id: T) => string | undefined;
   onChange: (id: T) => void;

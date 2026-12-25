@@ -12,21 +12,21 @@ type DataAttributes = {
 };
 
 interface FileChipSharedProps extends DataAttributes {
-  compact?: boolean;
+  compact?: boolean | undefined;
   label: string;
-  detail?: string | null;
-  kind?: QueueAttachmentKind;
-  icon?: JSX.Element;
-  thumb?: JSX.Element;
-  busy?: boolean;
-  enter?: boolean;
-  class?: string;
+  detail?: string | null | undefined;
+  kind?: QueueAttachmentKind | undefined;
+  icon?: JSX.Element | undefined;
+  thumb?: JSX.Element | undefined;
+  busy?: boolean | undefined;
+  enter?: boolean | undefined;
+  class?: string | undefined;
 }
 
 type FileChipInteractiveProps = FileChipSharedProps &
   Omit<BaseButtonProps, keyof FileChipSharedProps | "children"> & {
-    interactive?: true;
-    onClick?: BaseButtonProps["onClick"];
+    interactive?: true | undefined;
+    onClick?: BaseButtonProps["onClick"] | undefined;
     onRemove?: never;
     removeLabel?: never;
     removeTooltip?: never;
@@ -34,12 +34,12 @@ type FileChipInteractiveProps = FileChipSharedProps &
 
 type FileChipStaticProps = FileChipSharedProps &
   Omit<JSX.HTMLAttributes<HTMLSpanElement>, keyof FileChipSharedProps | "title" | "children"> & {
-    interactive?: false;
+    interactive?: false | undefined;
     onClick?: never;
     disabled?: never;
-    onRemove?: () => void;
-    removeLabel?: string;
-    removeTooltip?: string;
+    onRemove?: (() => void) | undefined;
+    removeLabel?: string | undefined;
+    removeTooltip?: string | undefined;
   };
 
 export type FileChipProps = FileChipInteractiveProps | FileChipStaticProps;

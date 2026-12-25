@@ -45,14 +45,17 @@ export function parseTurnFailure(text: string | null | undefined): TurnFailure |
   for (const part of trimmed.slice(SYSTEM_ERROR_PREFIX.length).split(/\n\s*\n/)) {
     const paragraph = part.trim();
     const match: RegExpExecArray | null = code === null ? CODE_RE.exec(paragraph) : null;
-    if (match) code = match[1];
+    if (match?.[1] !== undefined) code = match[1];
     else if (paragraph) paragraphs.push(paragraph);
   }
   const [first = "Turn failed", ...rest] = paragraphs;
   const split = LEAD_RE.exec(first);
-  const detail = split ? split[2].charAt(0).toUpperCase() + split[2].slice(1) : null;
+  const splitLead = split?.[1];
+  const splitBody = split?.[2];
+  const detail =
+    splitBody !== undefined ? splitBody.charAt(0).toUpperCase() + splitBody.slice(1) : null;
   const diagnostic = rest.length > 0 ? rest.join("\n\n") : null;
-  return { lead: split ? split[1] : first, detail, diagnostic, code };
+  return { lead: splitLead ?? first, detail, diagnostic, code };
 }
 
 export function classifyTurnFailure(failure: TurnFailure | null | undefined): TurnFailureKind {
@@ -100,8 +103,8 @@ function splitDetailAndDiagnostic(raw: string): {
     .split(/\n\s*\n/)
     .map((part) => part.trim())
     .filter(Boolean);
-  if (paragraphs.length === 0) return { detail: null, diagnostic: null };
   const [first, ...rest] = paragraphs;
+  if (first === undefined) return { detail: null, diagnostic: null };
   if (TECHNICAL_DIAGNOSTIC_RE.test(first)) {
     return { detail: null, diagnostic: raw };
   }
@@ -117,9 +120,9 @@ function joinBlocks(first: string | null, second: string | null): string | null 
 
 export function resolveTimelineErrorCard(input: {
   text: string;
-  detail?: string | null;
-  diagnostic?: string | null;
-  code?: string | null;
+  detail?: string | null | undefined;
+  diagnostic?: string | null | undefined;
+  code?: string | null | undefined;
 }): TimelineErrorCardContent {
   const rawText = input.text.trim();
   const rawDetail = input.detail?.trim() || null;
@@ -191,6 +194,9 @@ export function resolveErrorBoxCard(text: string | undefined): TimelineErrorCard
     .filter(Boolean);
   if (paragraphs.length === 1) {
     const [only] = paragraphs;
+    if (only === undefined) {
+      return { title: DEFAULT_ERROR_TITLE, detail: null, diagnostic: null, code: null };
+    }
     if (only.includes("\n")) {
       return { title: DEFAULT_ERROR_TITLE, detail: null, diagnostic: only, code: null };
     }
@@ -203,6 +209,9 @@ export function resolveErrorBoxCard(text: string | undefined): TimelineErrorCard
     };
   }
   const [first, ...rest] = paragraphs;
+  if (first === undefined) {
+    return { title: DEFAULT_ERROR_TITLE, detail: null, diagnostic: null, code: null };
+  }
   if (TECHNICAL_DIAGNOSTIC_RE.test(first)) {
     return { title: DEFAULT_ERROR_TITLE, detail: null, diagnostic: trimmed, code: null };
   }

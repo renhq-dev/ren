@@ -58,7 +58,7 @@ interface TimelineSessionOptions {
   onTurnStatusChange: (status: RenAgent["status"]) => void;
   onReadyChange: (threadId: string | null) => void;
   onLiveMessages: () => void;
-  stage?: StageGate;
+  stage?: StageGate | undefined;
   view: TimelineSessionView;
 }
 
@@ -72,9 +72,10 @@ function receivingKey(
   before: readonly TimelineItem[],
   after: readonly TimelineItem[],
 ): string | null {
-  if (after.length > before.length) return after[after.length - 1].key;
+  if (after.length > before.length) return after[after.length - 1]?.key ?? null;
   for (let i = after.length - 1; i >= 0; i--) {
-    if (after[i] !== before[i]) return after[i].key;
+    const item = after[i];
+    if (item && item !== before[i]) return item.key;
   }
   return null;
 }

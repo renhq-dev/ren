@@ -4,6 +4,7 @@ import { parseMessageSegments, reconcileSegments } from "./segments";
 import { toTimelineItem, type TimelineItem } from "./timeline";
 import { makeToolCall } from "../../test/builders";
 import { groupTimelineBlocks, type TimelineBlock } from "./turns";
+import { must } from "../../test/assert";
 
 const tool = (key: string): TimelineItem =>
   toTimelineItem(makeToolCall(key, { name: "Read", status: "running" }), key);
@@ -38,14 +39,14 @@ describe("live block motion", () => {
   it("moves only blocks that mount inside a live commit, never on open, a cached switch, Load earlier, or a reload", () => {
     const commit = createLiveCommit();
     const [steps, assistant] = groupTimelineBlocks([tool("1"), reply("2")]);
-    expect(commit.motionFor(steps)).toBeNull();
-    expect(commit.motionFor(assistant)).toBeNull();
+    expect(commit.motionFor(must(steps))).toBeNull();
+    expect(commit.motionFor(must(assistant))).toBeNull();
     commit.begin();
-    expect(commit.motionFor(steps)).toBe("materialize");
-    expect(commit.motionFor(assistant)).toBe("materialize");
+    expect(commit.motionFor(must(steps))).toBe("materialize");
+    expect(commit.motionFor(must(assistant))).toBe("materialize");
     commit.end();
-    expect(commit.motionFor(steps)).toBeNull();
-    expect(commit.motionFor(assistant)).toBeNull();
+    expect(commit.motionFor(must(steps))).toBeNull();
+    expect(commit.motionFor(must(assistant))).toBeNull();
   });
 
   it("keeps a steps group's key while tools append into it, so it never materializes twice", () => {

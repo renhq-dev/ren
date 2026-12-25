@@ -202,8 +202,8 @@ export function diagnosticsFileName(now: Date): string {
 
 const toPick = (entry: {
   provider: string;
-  model?: string;
-  thinkingOptionId?: string;
+  model?: string | undefined;
+  thinkingOptionId?: string | undefined;
 }): ModelPick => ({
   provider: entry.provider,
   ...(entry.model ? { model: entry.model } : {}),
@@ -341,7 +341,7 @@ function sameTitleModels(a: TitleModels, b: TitleModels): boolean {
     samePick(a.primary, b.primary) &&
     samePick(a.fallback, b.fallback) &&
     a.rest.length === b.rest.length &&
-    a.rest.every((pick, index) => samePick(pick, b.rest[index]))
+    a.rest.every((pick, index) => samePick(pick, b.rest[index] ?? null))
   );
 }
 

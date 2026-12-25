@@ -16,6 +16,7 @@ import { attachFiles, attachImages } from "./fileAttachments";
 import type * as FileAttachmentsModule from "./fileAttachments";
 import type { ImageAttachment } from "./images";
 import type { QueueAttachment } from "./queue";
+import { must } from "../../test/assert";
 
 vi.mock("./fileAttachments", async (importOriginal) => ({
   ...(await importOriginal<typeof FileAttachmentsModule>()),
@@ -250,8 +251,8 @@ describe("composerDrafts contract", () => {
 
     t.setThreadId("a");
     t.drafts.commitText("then @Beta", [{ ...beta, start: 5, end: 10 }]);
-    t.reads[0].done.resolve();
-    t.sends[0].reject(new Error("offline"));
+    must(t.reads[0]).done.resolve();
+    must(t.sends[0]).reject(new Error("offline"));
     await sending;
     await tick();
     expect(t.drafts.snapshot("b")).toBe(bSnap);
@@ -292,7 +293,7 @@ describe("composerDrafts contract", () => {
       isUploadPending: () => false,
     });
     t.drafts.addFiles([png()]);
-    const [, , target] = vi.mocked(attachImages).mock.calls[0];
+    const [, , target] = must(vi.mocked(attachImages).mock.calls[0]);
     target.update((cur) => cur);
     expect(onUpdateFiles).toHaveBeenCalledWith(expect.any(Function), 7);
   });
@@ -324,7 +325,7 @@ describe("composerDrafts contract", () => {
     ]).toEqual(["new @Alpha", [notes], "draft error", null]);
     t.drafts.commitText("ask @Alpha", [alpha]);
     expect([t.drafts.text(), t.drafts.mentions()]).toEqual(["ask @Alpha", [alpha]]);
-    expect(onTextChange.mock.calls[0][0]).toContain("a1");
+    expect(must(onTextChange.mock.calls[0])[0]).toContain("a1");
     t.drafts.setComposerError("boom");
     expect(t.drafts.dismissError()).toBe(true);
     expect(onError.mock.calls).toEqual([[null], ["boom"], [null]]);

@@ -213,7 +213,7 @@ function cleanNoticeText(text: string): string {
 }
 
 export function toThreadMessage(
-  sender: { id: string; title?: string | null; serverId?: string },
+  sender: { id: string; title?: string | null | undefined; serverId?: string | undefined },
   event: RawThreadMessage["event"],
   text: string,
   canceled = false,
@@ -280,7 +280,7 @@ function toolCallSeqOverlap(a: TimelineItem, b: TimelineItem): boolean {
 
 function currentProviderSegmentStart(items: readonly TimelineItem[]): number {
   for (let i = items.length - 1; i >= 0; i--) {
-    if (items[i].type === "provider_switch") return i + 1;
+    if (items[i]?.type === "provider_switch") return i + 1;
   }
   return 0;
 }
@@ -306,10 +306,10 @@ function sameToolCallLifecycle(existing: TimelineItem, incoming: TimelineItem): 
 }
 
 interface TimelineItemMeta {
-  epoch?: string;
-  seqStart?: number;
-  seqEnd?: number;
-  rejected?: boolean;
+  epoch?: string | undefined;
+  seqStart?: number | undefined;
+  seqEnd?: number | undefined;
+  rejected?: boolean | undefined;
 }
 
 export interface TimelineCursor {
@@ -340,29 +340,29 @@ export interface RawTimelinePageResult<TThread = unknown> extends Pick<
   FetchedPage,
   "epoch" | "reset" | "staleCursor" | "startCursor" | "hasOlder" | "retirements"
 > {
-  agent?: TThread;
+  agent?: TThread | undefined;
   window: Pick<FetchedPage["window"], "maxSeq">;
   entries: readonly RawTimelinePageEntry[];
 }
 
 interface FetchTimelineMessagePageOptions {
   direction: "tail" | "before";
-  cursor?: TimelineCursor;
-  minMessages?: number;
-  limit?: number;
-  bridgeEpoch?: string;
-  bridgeToSeq?: number;
-  untilSeq?: number;
-  shouldContinue?: () => boolean;
+  cursor?: TimelineCursor | undefined;
+  minMessages?: number | undefined;
+  limit?: number | undefined;
+  bridgeEpoch?: string | undefined;
+  bridgeToSeq?: number | undefined;
+  untilSeq?: number | undefined;
+  shouldContinue?: (() => boolean) | undefined;
 }
 
 interface FetchTimelineMessagePageInput<TThread> extends FetchTimelineMessagePageOptions {
-  firstPage?: Promise<RawTimelinePageResult<TThread>>;
+  firstPage?: Promise<RawTimelinePageResult<TThread>> | undefined;
 }
 
 interface TimelineMessagePage<TThread = unknown> {
   items: TimelineItem[];
-  agent?: TThread;
+  agent?: TThread | undefined;
   epoch: string;
   reset: boolean;
   staleCursor: boolean;
@@ -417,18 +417,18 @@ function isStableReplacementKey(item: TimelineItem): boolean {
 function splitsSteeredReply(items: readonly TimelineItem[], cut: number): boolean {
   if (cut <= 0 || cut >= items.length) return false;
   let right = cut;
-  while (right < items.length && items[right].type === "user_message") right++;
+  while (right < items.length && items[right]?.type === "user_message") right++;
   const rightItem = items.at(right);
   if (rightItem?.type !== "assistant_message" || !rightItem.messageId) return false;
   let left = cut - 1;
-  while (left >= 0 && items[left].type === "user_message") left--;
+  while (left >= 0 && items[left]?.type === "user_message") left--;
   const leftItem = left >= 0 ? items[left] : undefined;
   if (leftItem?.type !== "assistant_message" || leftItem.messageId !== rightItem.messageId) {
     return false;
   }
   let coveredThrough = leftItem.seqEnd ?? -1;
   for (let i = left + 1; i < right; i++) {
-    coveredThrough = Math.max(coveredThrough, items[i].seqEnd ?? -1);
+    coveredThrough = Math.max(coveredThrough, items[i]?.seqEnd ?? -1);
   }
   return rightItem.seqStart === undefined || coveredThrough + 1 === rightItem.seqStart;
 }
@@ -444,7 +444,8 @@ export function sliceCachedTimelineTail(
   let visibleCount = 0;
   let minCut = -1;
   for (let i = items.length - 1; i >= 0; i--) {
-    if (!isVisibleMessageItem(items[i])) continue;
+    const item = items[i];
+    if (!item || !isVisibleMessageItem(item)) continue;
     visibleCount++;
     if (visibleCount === targetMessages) {
       minCut = i;
@@ -456,7 +457,9 @@ export function sliceCachedTimelineTail(
   }
 
   let cut = minCut;
-  while (cut > 0 && (!isTurnTriggerItem(items[cut]) || splitsSteeredReply(items, cut))) {
+  while (cut > 0) {
+    const cutItem = items[cut];
+    if (cutItem && isTurnTriggerItem(cutItem) && !splitsSteeredReply(items, cut)) break;
     cut--;
   }
 
@@ -497,7 +500,9 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
   const first = await (options.firstPage ??
     fetchPage({
       direction: options.direction,
-      cursor: options.direction === "before" ? options.cursor : undefined,
+      ...(options.direction === "before" && options.cursor !== undefined
+        ? { cursor: options.cursor }
+        : {}),
       limit,
       wholeTurns: true,
     }));
@@ -618,7 +623,7 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
     startCursor = nextCursor;
   }
 
-  const items = chunks.length === 1 ? chunks[0] : chunks.slice().reverse().flat();
+  const items = chunks.length === 1 ? (chunks[0] ?? []) : chunks.slice().reverse().flat();
   const gapReset =
     bridgeToSeq !== null &&
     Number.isFinite(minEntrySeq) &&
@@ -648,51 +653,70 @@ export function toTimelineItem(
   timestamp?: string,
   meta?: TimelineItemMeta,
 ): TimelineItem {
+  const seqEnd = meta?.seqEnd ?? meta?.seqStart;
   const item: TimelineItem = {
     key: fallbackKey,
     type: raw.type,
-    epoch: meta?.epoch,
-    seqStart: meta?.seqStart,
-    seqEnd: meta?.seqEnd ?? meta?.seqStart,
+    ...(meta?.epoch !== undefined ? { epoch: meta.epoch } : {}),
+    ...(meta?.seqStart !== undefined ? { seqStart: meta.seqStart } : {}),
+    ...(seqEnd !== undefined ? { seqEnd } : {}),
     ...(meta?.rejected ? { rejected: true } : {}),
-    timestamp,
+    ...(timestamp !== undefined ? { timestamp } : {}),
   };
   switch (raw.type) {
-    case "user_message":
+    case "user_message": {
+      const files = parseUserFiles(raw.attachments);
       return {
         ...item,
         key: raw.clientMessageId ? `user:${raw.clientMessageId}` : fallbackKey,
         text: raw.text,
-        messageId: raw.messageId,
-        clientMessageId: raw.clientMessageId || undefined,
-        images: raw.images?.length ? raw.images : undefined,
-        files: parseUserFiles(raw.attachments),
-        attachments: raw.attachments?.length ? raw.attachments : undefined,
+        ...(raw.messageId !== undefined ? { messageId: raw.messageId } : {}),
+        ...(raw.clientMessageId ? { clientMessageId: raw.clientMessageId } : {}),
+        ...(raw.images?.length ? { images: raw.images } : {}),
+        ...(files ? { files } : {}),
+        ...(raw.attachments?.length ? { attachments: raw.attachments } : {}),
       };
+    }
     case "assistant_message":
-      return { ...item, text: raw.text, messageId: raw.messageId };
+      return {
+        ...item,
+        text: raw.text,
+        ...(raw.messageId !== undefined ? { messageId: raw.messageId } : {}),
+      };
     case "reasoning":
       return { ...item, text: raw.text };
-    case "tool_call":
+    case "tool_call": {
+      const threadMessage = parseThreadMessage(raw);
       return {
         ...item,
         key: raw.callId ? `call:${raw.callId}` : fallbackKey,
         name: raw.name,
         status: raw.status,
         callId: raw.callId,
-        error: raw.error,
-        mcp: raw.mcp,
+        ...(raw.error !== undefined ? { error: raw.error } : {}),
+        ...(raw.mcp !== undefined ? { mcp: raw.mcp } : {}),
         detail: raw.detail,
-        threadMessage: parseThreadMessage(raw),
+        ...(threadMessage !== undefined ? { threadMessage } : {}),
       };
-    case "todo":
-      return { ...item, activeTodo: parseActiveTodo(raw.items) };
+    }
+    case "todo": {
+      const activeTodo = parseActiveTodo(raw.items);
+      return activeTodo !== undefined ? { ...item, activeTodo } : item;
+    }
     case "error":
       return { ...item, text: raw.message };
     case "notification":
-      return { ...item, text: raw.message, level: raw.level };
+      return {
+        ...item,
+        text: raw.message,
+        level: raw.level,
+      };
     case "compaction":
-      return { ...item, status: raw.status, preTokens: raw.preTokens || undefined };
+      return {
+        ...item,
+        status: raw.status,
+        ...(raw.preTokens ? { preTokens: raw.preTokens } : {}),
+      };
     case "provider_switch":
       return { ...item, harnessSwitch: toHarnessSwitch(raw) };
     case "plugin":
@@ -703,10 +727,12 @@ export function toTimelineItem(
 }
 
 function appendStreamText(prev: TimelineItem, chunk: TimelineItem): TimelineItem {
+  const nextSeqEnd = maxSeq(prev.seqEnd ?? prev.seqStart, chunk.seqEnd ?? chunk.seqStart);
+  const nextTimestamp = chunk.timestamp ?? prev.timestamp;
   return {
     ...prev,
-    seqEnd: maxSeq(prev.seqEnd ?? prev.seqStart, chunk.seqEnd ?? chunk.seqStart),
-    timestamp: chunk.timestamp ?? prev.timestamp,
+    ...(nextSeqEnd !== undefined ? { seqEnd: nextSeqEnd } : {}),
+    ...(nextTimestamp !== undefined ? { timestamp: nextTimestamp } : {}),
     text: (prev.text ?? "") + (chunk.text ?? ""),
   };
 }
@@ -722,7 +748,7 @@ export function mergeTimelineItem(
     for (let i = prev.length - 1; i >= segStart; i--) {
       const candidate = prev[i];
       if (
-        candidate.type === "tool_call" &&
+        candidate?.type === "tool_call" &&
         candidate.callId === incoming.callId &&
         sameTimelineEpoch(candidate.epoch, incoming.epoch)
       ) {
@@ -730,8 +756,8 @@ export function mergeTimelineItem(
         break;
       }
     }
-    if (idx !== -1) {
-      const existing = prev[idx];
+    const existing = idx !== -1 ? prev[idx] : undefined;
+    if (existing) {
       let replacement =
         incoming.key === existing.key ? incoming : { ...incoming, key: existing.key };
       if (
@@ -752,7 +778,11 @@ export function mergeTimelineItem(
           incoming.seqEnd ?? incoming.seqStart,
         );
         if (seqStart !== replacement.seqStart || seqEnd !== replacement.seqEnd) {
-          replacement = { ...replacement, seqStart, seqEnd };
+          replacement = {
+            ...replacement,
+            ...(seqStart !== undefined ? { seqStart } : {}),
+            ...(seqEnd !== undefined ? { seqEnd } : {}),
+          };
         }
       }
       return prev.map((p, i) => (i === idx ? replacement : p));
@@ -793,7 +823,9 @@ function sameImages(a?: readonly UserImageRef[], b?: readonly UserImageRef[]): b
   if (a === b) return true;
   if (!a || !b || a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
-    if (a[i].id !== b[i].id || a[i].path !== b[i].path) return false;
+    const ai = a[i];
+    const bi = b[i];
+    if (!ai || !bi || ai.id !== bi.id || ai.path !== bi.path) return false;
   }
   return true;
 }
@@ -1087,8 +1119,7 @@ function isRejectedUserMessageFollowup(item: TimelineItem | undefined): boolean 
 
 export function collectConfirmedMessageIds(serverItems: readonly TimelineItem[]): string[] {
   const ids: string[] = [];
-  for (let i = 0; i < serverItems.length; i += 1) {
-    const item = serverItems[i];
+  for (const [i, item] of serverItems.entries()) {
     if (item.type !== "user_message" || item.rejected) continue;
     if (isRejectedUserMessageFollowup(serverItems[i + 1])) continue;
     if (item.clientMessageId) ids.push(item.clientMessageId);

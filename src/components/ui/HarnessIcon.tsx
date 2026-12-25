@@ -13,9 +13,9 @@ import { DeepSeekMark, GeminiMark, GrokMark, MistralMark, QwenMark } from "./Bra
 interface HarnessIconProps {
   brand: HarnessBrand;
   size?: number;
-  monochrome?: boolean;
+  monochrome?: boolean | undefined;
   label?: string;
-  class?: string;
+  class?: string | undefined;
 }
 
 const CLAUDE_CODE_PATH =

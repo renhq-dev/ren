@@ -2,6 +2,7 @@ import type { WakeEvent, WatchedStatus } from "@ren/protocol/ren/pr-watch";
 import { describe, expect, it } from "vitest";
 import { prWakeEvent as event } from "../../test/prWakeEvent";
 import { prWakeCards } from "./prWakeCards";
+import { must } from "../../test/assert";
 
 const check = (name: string) => ({ name, url: `https://ci.test/${name}`, description: null });
 const cards = (...events: WakeEvent[]) => prWakeCards({ events });
@@ -23,7 +24,7 @@ describe("prWakeCards", () => {
       [3, "PR 3", "is ready to merge", "", false],
     ]);
     expect(result[0]).toMatchObject({ url: "https://github.com/acme/app/pull/10", glyph: "open" });
-    expect(result[0].body).toEqual({
+    expect(must(result[0]).body).toEqual({
       author: "octo",
       where: null,
       text: "nit",
@@ -71,19 +72,23 @@ describe("prWakeCards", () => {
       ),
     ).toEqual([[1, "has changes requested", "alice: Keep it", false]]);
     expect(
-      line(
-        event("review_or_comment", 1, {
-          type: "review",
-          state: "COMMENTED",
-          author: "c",
-          excerpt: "x",
-        }),
-      )[0][1],
+      must(
+        line(
+          event("review_or_comment", 1, {
+            type: "review",
+            state: "COMMENTED",
+            author: "c",
+            excerpt: "x",
+          }),
+        )[0],
+      )[1],
     ).toBe("got a review");
     expect(
-      line(
-        event("review_or_comment", 1, { type: "review_comment", author: "c", excerpt: "x" }),
-      )[0][1],
+      must(
+        line(
+          event("review_or_comment", 1, { type: "review_comment", author: "c", excerpt: "x" }),
+        )[0],
+      )[1],
     ).toBe("got a comment");
     expect(line(event("conflicts", 1))).toEqual([[1, "has conflicts", "", false]]);
     expect(line(event("merged_or_closed", 1, { state: "merged" }), event("conflicts", 1))).toEqual([
@@ -168,7 +173,7 @@ describe("prWakeCards", () => {
         url: "https://gh.test/review",
       }),
     )[0];
-    expect(review.body).toEqual({
+    expect(must(review).body).toEqual({
       author: "alice",
       where: "README.md:3",
       text: "Keep the old heading",
@@ -194,7 +199,7 @@ describe("prWakeCards", () => {
       verb: "has changes requested",
       body: { author: "bob", text: "Rename it" },
     });
-    expect(cards(event("conflicts", 4))[0].body).toBeNull();
+    expect(must(cards(event("conflicts", 4))[0]).body).toBeNull();
   });
 
   it("keeps the summary and folded events the expanded body doesn't already show", () => {
@@ -208,13 +213,16 @@ describe("prWakeCards", () => {
       }),
       event("conflicts", 4),
     );
-    expect(card.preview).toBe("bob: Rename it, conflicts");
-    expect(card.body).toMatchObject({ text: "Rename it", summary: "conflicts" });
+    expect(must(card).preview).toBe("bob: Rename it, conflicts");
+    expect(must(card).body).toMatchObject({ text: "Rename it", summary: "conflicts" });
     const [links] = cards(
       event("check_failed", 10, { check: check("test"), pending: 2 }),
       event("conflicts", 10),
     );
-    expect(links.body).toMatchObject({ text: null, summary: "test failed, 2 running, conflicts" });
+    expect(must(links).body).toMatchObject({
+      text: null,
+      summary: "test failed, 2 running, conflicts",
+    });
     const [decided] = cards(
       event("check_failed", 12, { check: check("test"), pending: 0 }),
       event("review_or_comment", 12, {
@@ -225,7 +233,7 @@ describe("prWakeCards", () => {
         url: "https://gh.test/bob",
       }),
     );
-    expect(decided.body).toMatchObject({
+    expect(must(decided).body).toMatchObject({
       author: "bob",
       text: "Ship it",
       summary: "test failed, approved by bob",
@@ -241,6 +249,6 @@ describe("prWakeCards", () => {
     } as WatchedStatus;
     const result = prWakeCards({ events: [event("conflicts", 7, { title: "" })] }, () => status);
     expect(result[0]).toMatchObject({ title: "From status", glyph: "draft" });
-    expect(prWakeCards({ events: [event("conflicts", 7, { title: "" })] })[0].title).toBe("");
+    expect(must(prWakeCards({ events: [event("conflicts", 7, { title: "" })] })[0]).title).toBe("");
   });
 });

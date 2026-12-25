@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeAnimatable } from "../../test/waapi";
 import { FLIP_KEY } from "../motion/flip";
 import { createQueueDeckMotion, PEEK_POSES } from "./queueDeckMotion";
+import { must } from "../../test/assert";
 
 interface FakeStyle {
   left: string;
@@ -161,7 +162,7 @@ describe("createQueueDeckMotion", () => {
       ghostClass: "ghost",
     });
     expect(motion.isRunning()).toBe(true);
-    a.animations[0].finish();
+    must(a.animations[0]).finish();
     expect([motion.isRunning(), a.running.size]).toEqual([false, 0]);
 
     motion.capture(h.zoneEl, h.listEl);
@@ -178,13 +179,17 @@ describe("createQueueDeckMotion", () => {
       ghostClass: "ghost",
     });
     const ghost = h.ghosts[0];
-    expect([ghost.inert, ghost.getAttribute(FLIP_KEY), onGhosts.mock.calls.at(-1)?.[0]]).toEqual([
+    expect([
+      must(ghost).inert,
+      must(ghost).getAttribute(FLIP_KEY),
+      onGhosts.mock.calls.at(-1)?.[0],
+    ]).toEqual([true, null, 1]);
+    must(must(ghost).animations[0]).finish();
+    expect([must(ghost).removed, motion.ghostCount(), onRest.mock.calls.length]).toEqual([
       true,
-      null,
-      1,
+      0,
+      2,
     ]);
-    ghost.animations[0].finish();
-    expect([ghost.removed, motion.ghostCount(), onRest.mock.calls.length]).toEqual([true, 0, 2]);
   });
 
   it("cancels live flights cleanly, skips offscreen clipped cards, and disables animations under reduced motion", () => {

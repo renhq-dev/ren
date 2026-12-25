@@ -36,8 +36,8 @@ export interface ToolDescription {
   target: string;
   targetKind: "path" | "code" | "text";
   icon: StepIconKind;
-  action?: StepAction;
-  tag?: string;
+  action?: StepAction | undefined;
+  tag?: string | undefined;
 }
 
 const MCP_ARGUMENT_MAX = 80;
@@ -82,7 +82,7 @@ function describeDetail(item: TimelineItem): ToolDescription {
     case "shell": {
       const command = readText(detail.command);
       const proxied = PROXIED_MCP_COMMAND.exec(command);
-      if (proxied) {
+      if (proxied?.[1]) {
         return {
           verbs: ["Used", "Using"],
           target: proxied[1],

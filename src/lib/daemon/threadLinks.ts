@@ -8,7 +8,7 @@ const FULL_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 export function parseThreadHref(href: string | null | undefined): string | null {
   const match = THREAD_HREF_RE.exec((href ?? "").trim());
-  return match ? match[1] : null;
+  return match?.[1] ?? null;
 }
 
 export function isFullThreadId(id: string): boolean {

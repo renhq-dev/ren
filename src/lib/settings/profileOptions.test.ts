@@ -2,6 +2,7 @@ import { createMemo, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import { createProfileOptions } from "./profileOptions";
 import { dropDraftOptions, profileDraft, setDraftOption, type EditorDraft } from "./profileEditor";
+import { must } from "../../test/assert";
 
 const toggle = (key: string) => ({ type: "toggle", key, label: key });
 const tier = (...values: string[]) => ({
@@ -67,7 +68,10 @@ describe("createProfileOptions", () => {
     const { options, requests, keys } = setup();
     expect(requests.map((r) => r.input)).toEqual([{ provider: "claude/opus", cwd: "/ren" }]);
     expect(options.loading()).toBe(true);
-    await requests[0].settle({ controls: [toggle("fast_mode")], options: { fast_mode: true } });
+    await must(requests[0]).settle({
+      controls: [toggle("fast_mode")],
+      options: { fast_mode: true },
+    });
     expect(options.loading()).toBe(false);
     expect(keys()).toEqual(["fast_mode"]);
     expect(options.defaults()).toEqual({ fast_mode: true });
@@ -82,43 +86,43 @@ describe("createProfileOptions", () => {
 
   it("keeps a saved option the host doesn't list on the first load", async () => {
     const { requests, editor } = setup({ retired: "x", fast_mode: true });
-    await requests[0].settle({ controls: [toggle("fast_mode")] });
+    await must(requests[0]).settle({ controls: [toggle("fast_mode")] });
     expect(editor()?.options).toEqual({ retired: "x", fast_mode: true });
   });
 
   it("drops options the previous model offered and the new one doesn't, on a model change", async () => {
     const { requests, editor, edit, keys, options } = setup({ retired: "x" });
-    await requests[0].settle({ controls: [toggle("fast_mode"), tier("normal", "flex")] });
+    await must(requests[0]).settle({ controls: [toggle("fast_mode"), tier("normal", "flex")] });
     edit((cur) => setDraftOption(setDraftOption(cur, "fast_mode", false), "tier", "flex"));
 
     edit((cur) => ({ ...cur, model: "sonnet" }));
     expect(keys()).toEqual(["fast_mode", "tier"]);
     expect(options.loading()).toBe(true);
-    await requests[1].settle({ controls: [toggle("fast_mode")] });
+    await must(requests[1]).settle({ controls: [toggle("fast_mode")] });
     expect(editor()?.options).toEqual({ retired: "x", fast_mode: false });
   });
 
   it("compares against the last successful load when a lookup in between fails", async () => {
     const { requests, editor, edit, options } = setup();
-    await requests[0].settle({ controls: [tier("normal", "flex")] });
+    await must(requests[0]).settle({ controls: [tier("normal", "flex")] });
     edit((cur) => setDraftOption(cur, "tier", "flex"));
     edit((cur) => ({ ...cur, model: "sonnet" }));
-    await requests[1].fail();
+    await must(requests[1]).fail();
     expect(options.available()).toEqual([]);
     expect(options.loading()).toBe(false);
     edit((cur) => ({ ...cur, model: "haiku" }));
-    await requests[2].settle({ controls: [toggle("fast_mode")] });
+    await must(requests[2]).settle({ controls: [toggle("fast_mode")] });
     expect(editor()?.options).toEqual({});
   });
 
   it("keeps the saved options and holds Save when the new model's lookup answers with an error", async () => {
     const { requests, editor, edit, options } = setup();
-    await requests[0].settle({ controls: [tier("normal", "flex")] });
+    await must(requests[0]).settle({ controls: [tier("normal", "flex")] });
     edit((cur) => setDraftOption(cur, "tier", "flex"));
     expect(options.holdsSave(editor()!.options)).toBe(false);
     edit((cur) => ({ ...cur, model: "sonnet" }));
     expect(options.holdsSave(editor()!.options)).toBe(true);
-    await requests[1].settle({ controls: [], error: "Unavailable" });
+    await must(requests[1]).settle({ controls: [], error: "Unavailable" });
     expect(editor()?.options).toEqual({ tier: "flex" });
     expect(options.error()).toBe("Unavailable");
     expect(options.loading()).toBe(false);
@@ -127,20 +131,20 @@ describe("createProfileOptions", () => {
 
   it("keeps the saved options and holds Save when the lookup rejects, then prunes after a retry succeeds", async () => {
     const { requests, editor, edit, options, keys } = setup();
-    await requests[0].settle({ controls: [tier("normal", "flex"), toggle("fast_mode")] });
+    await must(requests[0]).settle({ controls: [tier("normal", "flex"), toggle("fast_mode")] });
     edit((cur) => setDraftOption(setDraftOption(cur, "tier", "flex"), "fast_mode", true));
     edit((cur) => ({ ...cur, model: "sonnet" }));
-    await requests[1].fail();
+    await must(requests[1]).fail();
     expect(editor()?.options).toEqual({ tier: "flex", fast_mode: true });
     expect(options.error()).toBe("offline");
     expect(options.holdsSave(editor()!.options)).toBe(true);
 
     options.retry();
     expect(requests).toHaveLength(3);
-    expect(requests[2].input).toEqual({ provider: "claude/sonnet", cwd: "/ren" });
+    expect(must(requests[2]).input).toEqual({ provider: "claude/sonnet", cwd: "/ren" });
     expect(options.error()).toBeNull();
     expect(options.loading()).toBe(true);
-    await requests[2].settle({ controls: [toggle("fast_mode")] });
+    await must(requests[2]).settle({ controls: [toggle("fast_mode")] });
     expect(keys()).toEqual(["fast_mode"]);
     expect(editor()?.options).toEqual({ fast_mode: true });
     expect(options.holdsSave(editor()!.options)).toBe(false);
@@ -148,10 +152,10 @@ describe("createProfileOptions", () => {
 
   it("still prunes every carried option when the new model genuinely has none", async () => {
     const { requests, editor, edit, options } = setup();
-    await requests[0].settle({ controls: [tier("normal", "flex")] });
+    await must(requests[0]).settle({ controls: [tier("normal", "flex")] });
     edit((cur) => setDraftOption(cur, "tier", "flex"));
     edit((cur) => ({ ...cur, model: "sonnet" }));
-    await requests[1].settle({ controls: [] });
+    await must(requests[1]).settle({ controls: [] });
     expect(editor()?.options).toEqual({});
     expect(options.error()).toBeNull();
     expect(options.holdsSave(editor()!.options)).toBe(false);
@@ -159,9 +163,9 @@ describe("createProfileOptions", () => {
 
   it("never holds Save for a draft that carries none of the previous model's options", async () => {
     const { requests, editor, edit, options } = setup({ retired: "x" });
-    await requests[0].settle({ controls: [tier("normal", "flex")] });
+    await must(requests[0]).settle({ controls: [tier("normal", "flex")] });
     edit((cur) => ({ ...cur, model: "sonnet" }));
-    await requests[1].fail();
+    await must(requests[1]).fail();
     expect(options.error()).toBe("offline");
     expect(options.holdsSave(editor()!.options)).toBe(false);
     edit((cur) => setDraftOption(cur, "tier", "flex"));
@@ -170,7 +174,7 @@ describe("createProfileOptions", () => {
 
   it("never holds Save for a failed first load, which keeps the saved options as they are", async () => {
     const { requests, editor, options } = setup({ tier: "flex" });
-    await requests[0].settle({ error: "Unavailable" });
+    await must(requests[0]).settle({ error: "Unavailable" });
     expect(editor()?.options).toEqual({ tier: "flex" });
     expect(options.error()).toBe("Unavailable");
     expect(options.holdsSave(editor()!.options)).toBe(false);
@@ -178,22 +182,22 @@ describe("createProfileOptions", () => {
 
   it("ignores a slow reply for a model the user already left", async () => {
     const { requests, editor, edit, keys } = setup({ tier: "flex" });
-    await requests[0].settle({ controls: [tier("normal", "flex")] });
+    await must(requests[0]).settle({ controls: [tier("normal", "flex")] });
     edit((cur) => ({ ...cur, model: "haiku" }));
     edit((cur) => ({ ...cur, model: "sonnet" }));
-    await requests[2].settle({ controls: [tier("normal", "flex"), toggle("sonnet")] });
-    await requests[1].settle({ controls: [toggle("haiku")] });
+    await must(requests[2]).settle({ controls: [tier("normal", "flex"), toggle("sonnet")] });
+    await must(requests[1]).settle({ controls: [toggle("haiku")] });
     expect(keys()).toEqual(["tier", "sonnet"]);
     expect(editor()?.options).toEqual({ tier: "flex" });
   });
 
   it("clears the available options on a harness change and forgets the previous keys on reset", async () => {
     const { requests, editor, edit, keys, options } = setup();
-    await requests[0].settle({ controls: [toggle("fast_mode")] });
+    await must(requests[0]).settle({ controls: [toggle("fast_mode")] });
     options.reset();
     edit((cur) => ({ ...cur, provider: "codex", model: "gpt", options: { fast_mode: true } }));
     expect(keys()).toEqual([]);
-    await requests[1].settle({ controls: [toggle("web")] });
+    await must(requests[1]).settle({ controls: [toggle("web")] });
     expect(editor()?.options).toEqual({ fast_mode: true });
   });
 
@@ -201,11 +205,11 @@ describe("createProfileOptions", () => {
     const { requests, close, setConnected, options, edit } = setup();
     setConnected(false);
     expect(requests).toHaveLength(1);
-    await requests[0].settle({ controls: [toggle("fast_mode")] });
+    await must(requests[0]).settle({ controls: [toggle("fast_mode")] });
     expect(options.available()).toEqual([]);
     expect(options.loading()).toBe(true);
     setConnected(true);
-    await requests[1].settle({ controls: [toggle("fast_mode")] });
+    await must(requests[1]).settle({ controls: [toggle("fast_mode")] });
     expect(options.loading()).toBe(false);
     close();
     expect(options.available()).toEqual([]);

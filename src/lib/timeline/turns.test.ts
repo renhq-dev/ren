@@ -36,6 +36,7 @@ import {
   type CardClickTarget,
   type CardSelectionLike,
 } from "./turns";
+import { must } from "../../test/assert";
 
 afterEach(() => vi.useRealTimers());
 
@@ -64,7 +65,7 @@ describe("timeline turn grouping & footer holds", () => {
     expect(
       blocks.map((b) => (b.kind === "steps" ? `steps:${b.items.length}` : b.item.type)),
     ).toEqual(["user_message", "steps:2", "assistant_message"]);
-    expect(blocks[1].key).toBe("steps-after:1");
+    expect(must(blocks[1]).key).toBe("steps-after:1");
     expect(blocks[2]).toMatchObject({ isTurnEnd: true });
     expect(stepsKeyAfter(undefined)).toBe("steps-after:start");
   });
@@ -92,24 +93,25 @@ describe("timeline turn grouping & footer holds", () => {
     expect(first.at(-1)?.key).toBe("steps-after:6");
     const next = reconcileTimelineBlocks(first, groupTimelineBlocks([...items, reply("8")]));
     first.forEach((b, i) => expect(next[i]).toBe(b));
-    expect(isChapterItem(items[3])).toBe(true);
+    expect(isChapterItem(must(items[3]))).toBe(true);
     expect(isChapterItem(toTimelineItem({ type: "compaction", status: "loading" }, "x"))).toBe(
       false,
     );
-    expect(isNoticeItem(items[2])).toBe(true);
+    expect(isNoticeItem(must(items[2]))).toBe(true);
     expect(isNoticeItem(toTimelineItem({ type: "error", message: "Hi" }, "y"))).toBe(false);
   });
 
   it("tracks createTurnFooterHold across streaming, tools, markers, scope changes, and overlapped tool endings", () => {
     const blocks = groupTimelineBlocks([user("1"), reply("2"), user("3"), reply("4")]);
-    const liveKey = blocks[3].kind === "item" ? blocks[3].item.key : null;
+    const block3 = must(blocks[3]);
+    const liveKey = block3.kind === "item" ? block3.item.key : null;
     expect(holdsTurnFooter(blocks, 3, { working: true, streaming: false })).toBe(true);
     expect(holdsTurnFooter(blocks, 0, { working: true, streaming: false })).toBe(false);
     expect(holdsTurnFooter(blocks, 3, { working: false, streaming: false })).toBe(false);
 
     const hold = createTurnFooterHold();
     expect(hold(blocks, { working: true, streamingKey: liveKey, scope: "a" })).toEqual({
-      held: blocks[3].key,
+      held: must(blocks[3]).key,
       reserved: null,
     });
     expect(hold(blocks, { working: false, streamingKey: null, scope: "a" })).toEqual({
@@ -121,7 +123,7 @@ describe("timeline turn grouping & footer holds", () => {
       reserved: null,
     });
     expect(hold(blocks, { working: true, streamingKey: null, scope: "b" }).held).toBe(
-      blocks[3].key,
+      must(blocks[3]).key,
     );
 
     const marked = groupTimelineBlocks([
@@ -131,8 +133,8 @@ describe("timeline turn grouping & footer holds", () => {
     ]);
     const mHold = createTurnFooterHold();
     expect(mHold(marked, { working: true, streamingKey: null })).toEqual({
-      held: marked[1].key,
-      reserved: marked[1].key,
+      held: must(marked[1]).key,
+      reserved: must(marked[1]).key,
     });
     expect(mHold(marked, { working: false, streamingKey: null })).toEqual({
       held: null,
@@ -279,11 +281,12 @@ describe("timeline turn grouping & footer holds", () => {
       ),
     ).toEqual(["user_message", "steps:1", "agent_message", "steps:1", "assistant_message"]);
     expect(blocks[2]).toMatchObject({ isTurnStart: true });
+    const block2 = must(blocks[2]);
     expect(
       deriveWorkingStatus([
         user("1"),
         tool("2", "running"),
-        blocks[2].kind === "item" ? blocks[2].item : tool("3"),
+        block2.kind === "item" ? block2.item : tool("3"),
       ]),
     ).toBe("Starting…");
   });
@@ -780,7 +783,8 @@ describe("labels, headers, and time formatting", () => {
           sameStepsGroupHeader(header, { ...header, diff: { ...header.diff!, ...change } }),
         ).toBe(false);
       }
-      expect(sameStepsGroupHeader(header, { ...header, diff: undefined })).toBe(false);
+      const { diff: _removed, ...withoutDiff } = header;
+      expect(sameStepsGroupHeader(header, withoutDiff)).toBe(false);
       expect(stepsGroupSummary([...items, run("3", "pnpm run test:daemon", "running")])).toEqual({
         label: "Edited a.ts",
         diff: { added: 2, removed: 1, suffix: ", ran tests" },

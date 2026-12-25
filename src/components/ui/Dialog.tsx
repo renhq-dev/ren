@@ -64,24 +64,24 @@ export interface DialogProps<T> extends Omit<
 > {
   when: T | null | undefined | false;
   sheet: boolean;
-  surface?: "opaque" | "glass" | "split";
-  tone?: DialogTone;
+  surface?: "opaque" | "glass" | "split" | undefined;
+  tone?: DialogTone | undefined;
   "aria-label": string;
   onClose: (reason: OverlayCloseReason) => void;
-  returnFocus?: () => HTMLElement | null | undefined;
-  restoreFocus?: boolean;
-  byKeyboard?: boolean;
-  initialFocus?: () => HTMLElement | null | undefined;
-  exitMs?: number;
-  promoteExit?: boolean;
-  grabber?: boolean;
-  motion?: "none";
-  expandForKeyboard?: boolean;
-  dragHandle?: () => HTMLElement | null | undefined;
-  canDismiss?: () => boolean;
-  requestDismiss?: () => boolean;
-  passKey?: (e: KeyboardEvent) => boolean;
-  ref?: (el: HTMLDivElement) => void;
+  returnFocus?: (() => HTMLElement | null | undefined) | undefined;
+  restoreFocus?: boolean | undefined;
+  byKeyboard?: boolean | undefined;
+  initialFocus?: (() => HTMLElement | null | undefined) | undefined;
+  exitMs?: number | undefined;
+  promoteExit?: boolean | undefined;
+  grabber?: boolean | undefined;
+  motion?: "none" | undefined;
+  expandForKeyboard?: boolean | undefined;
+  dragHandle?: (() => HTMLElement | null | undefined) | undefined;
+  canDismiss?: (() => boolean) | undefined;
+  requestDismiss?: (() => boolean) | undefined;
+  passKey?: ((e: KeyboardEvent) => boolean) | undefined;
+  ref?: ((el: HTMLDivElement) => void) | undefined;
   children: (value: Accessor<T>) => JSX.Element;
 }
 

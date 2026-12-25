@@ -35,7 +35,7 @@ export interface SidebarUpdateCardProps {
   notice: AppUpdateNotice | null;
   shell: NativeShell | null;
   feedback?: ManualCheckFeedback;
-  whatsNew?: CurrentReleaseNotes | null;
+  whatsNew?: CurrentReleaseNotes | null | undefined;
   latestVersion?: string | null;
   hostVersion?: string | null;
   hostLabel?: string | null;
@@ -60,26 +60,28 @@ export interface SidebarUpdateCardProps {
 
 interface UpdateCardModel {
   tone: StatusDotTone;
-  role?: "alert";
+  role?: "alert" | undefined;
   title: string;
   detail: string | null;
   dismissLabel: string;
   onDismiss: () => void;
-  command?: string;
-  downloading?: boolean;
-  error?: string | null;
+  command?: string | undefined;
+  downloading?: boolean | undefined;
+  error?: string | null | undefined;
   primaryAction: {
     label: string;
     variant: ButtonVariant;
-    disabled?: boolean;
-    pending?: boolean;
-    done?: boolean;
+    disabled?: boolean | undefined;
+    pending?: boolean | undefined;
+    done?: boolean | undefined;
     onClick: () => void;
   };
-  secondaryAction?: {
-    label: string;
-    onClick: () => void;
-  };
+  secondaryAction?:
+    | {
+        label: string;
+        onClick: () => void;
+      }
+    | undefined;
 }
 
 export function SidebarUpdateCard(props: SidebarUpdateCardProps) {

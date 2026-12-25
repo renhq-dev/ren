@@ -66,7 +66,9 @@ export function harnessRows(file: InstructionsFile, catalog: readonly HarnessCat
     scope: "harness",
     key: group.provider,
     label: group.label,
-    text: Object.hasOwn(file.harnesses, group.provider) ? file.harnesses[group.provider].text : "",
+    text: Object.hasOwn(file.harnesses, group.provider)
+      ? (file.harnesses[group.provider]?.text ?? "")
+      : "",
     harnesses: [group.provider],
   }));
   const missing: InstructionsRow[] = Object.entries(file.harnesses)

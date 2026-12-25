@@ -22,13 +22,13 @@ import styles from "./ThreadList.module.css";
 export interface ThreadListRowProps {
   node: SidebarNode;
   active: boolean;
-  peekable?: boolean;
+  peekable?: boolean | undefined;
   hostLabel: string | null;
   menuActive: boolean;
   dragBusy: boolean;
   dragPhase: "dragging" | "settling" | undefined;
   onSelect: (threadId: string) => void;
-  onPeek?: (threadId: string, byKeyboard?: boolean) => void;
+  onPeek?: ((threadId: string, byKeyboard?: boolean) => void) | undefined;
   onOpenMenu: (
     target: ThreadListMenuTarget,
     element: HTMLElement,

@@ -16,6 +16,7 @@ import {
   openExternalUrl,
   toExternalHref,
 } from "./links";
+import { must } from "../test/assert";
 
 describe("external links", () => {
   afterEach(() => {
@@ -223,8 +224,8 @@ describe("openLocalPath", () => {
     );
     vi.stubGlobal("fetch", fetch);
     await openLocalPath({ path: "/Users/me/a.md", origin: LOCAL_FILE_ORIGIN }, true);
-    expect(fetch.mock.calls[0][0]).toBe("/api/open-local");
-    expect(fetch.mock.calls[0][1]).toMatchObject({
+    expect(must(fetch.mock.calls[0])[0]).toBe("/api/open-local");
+    expect(must(fetch.mock.calls[0])[1]).toMatchObject({
       method: "POST",
       body: JSON.stringify({ path: "/Users/me/a.md", reveal: true }),
     });

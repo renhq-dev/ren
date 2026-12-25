@@ -44,7 +44,7 @@ export function createComposerSettings(input: {
   harnessPrefs: Accessor<Readonly<Partial<Record<string, HarnessDraftPref>>>>;
   client: Accessor<RenDaemonClient | null>;
   clientEpoch: Accessor<number>;
-  remote?: Accessor<boolean>;
+  remote?: Accessor<boolean> | undefined;
   connState: Accessor<DaemonConnState>;
   running: Accessor<boolean>;
   sendState: Accessor<SendState>;

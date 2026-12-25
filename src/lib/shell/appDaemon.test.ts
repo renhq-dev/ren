@@ -12,6 +12,7 @@ import { toHostKey } from "../daemon/hostRef";
 import { createThreadRouter } from "../threads/router";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { makeLocation, makeThread } from "../../test/builders";
+import { must } from "../../test/assert";
 
 type Observer<T> = {
   snapshot: (snap: T) => void;
@@ -328,14 +329,14 @@ describe("createDaemonStore", () => {
       1,
       "a1",
     ]);
-    mockState.agentSubs[0].emitUpdate({
+    must(mockState.agentSubs[0]).emitUpdate({
       type: "agent_update",
       payload: {
         kind: "upsert",
         agent: makeThread("a2", { updatedAt: "2026-12-14T11:00:00.000Z" }),
       },
     });
-    mockState.agentSubs[0].emitUpdate({
+    must(mockState.agentSubs[0]).emitUpdate({
       type: "agent_update",
       payload: { kind: "remove", agentId: "a1" },
     });
@@ -348,7 +349,7 @@ describe("createDaemonStore", () => {
       mockState.workspaceSubs.length,
       mockState.projectsListCount,
     ]).toEqual([1, 1, 2]);
-    mockState.agentSubs[0].emitError(new Error("timeout"));
+    must(mockState.agentSubs[0]).emitError(new Error("timeout"));
     reconnect();
     expect(mockState.agentSubs).toHaveLength(2);
     store.dispose();
@@ -358,7 +359,7 @@ describe("createDaemonStore", () => {
     dismissActionFailure();
     const store = await connected();
     const [sub] = mockState.eventSubs.get("plugin.notification")!;
-    sub.emitUpdate({
+    must(sub).emitUpdate({
       type: "plugin.notification",
       payload: {
         pluginId: "setup",
@@ -371,7 +372,7 @@ describe("createDaemonStore", () => {
     expect(actionFailure()).toBe("Setup failed. ws-1: exit code 1");
     dismissActionFailure();
     store.dispose();
-    expect(sub.release).toHaveBeenCalledOnce();
+    expect(must(sub).release).toHaveBeenCalledOnce();
   });
 
   it("announces a thread list only when a snapshot arrives, never for updates or local patches", async () => {
@@ -384,7 +385,7 @@ describe("createDaemonStore", () => {
       onThreadsListed: (threads) => listed.push(threads.map((a) => `${a.id}:${a.updatedAt}`)),
     });
     expect(listed).toEqual([["a1:2026-12-14T10:00:00.000Z"]]);
-    mockState.agentSubs[0].emitUpdate({
+    must(mockState.agentSubs[0]).emitUpdate({
       type: "agent_update",
       payload: {
         kind: "upsert",
@@ -394,7 +395,7 @@ describe("createDaemonStore", () => {
     store.patchThreadStatus("a1", "running");
     await store.clearThreadAttention("a1");
     expect(listed).toHaveLength(1);
-    mockState.agentSubs[0].emitSnapshot({
+    must(mockState.agentSubs[0]).emitSnapshot({
       entries: [{ agent: makeThread("a1", { updatedAt: "2026-12-14T12:00:00.000Z" }) }],
     });
     expect(listed.slice(1)).toEqual([["a1:2026-12-14T12:00:00.000Z"]]);
@@ -479,8 +480,8 @@ describe("createDaemonStore", () => {
       });
       await ctx.store.connect();
       const before = ctx.store.selectedId();
-      mockState.workspaceSubs[0].emitSnapshot({ entries: [] });
-      mockState.agentSubs[0].emitSnapshot({
+      must(mockState.workspaceSubs[0]).emitSnapshot({ entries: [] });
+      must(mockState.agentSubs[0]).emitSnapshot({
         entries: [
           { agent: makeThread("last-used") },
           { agent: makeThread("linked") },
@@ -518,21 +519,21 @@ describe("createDaemonStore", () => {
   it("recovers boot timeout, folds pre-boot deltas, and surfaces DaemonRpcError without disconnecting", async () => {
     mockState.deferInitialSnapshots = true;
     const store = await connected({ reconcileSelectedId: () => store.threads()[0]?.id ?? null });
-    mockState.workspaceSubs[0].emitSnapshot({ entries: [makeLocation("ws-1")] });
-    mockState.agentSubs[0].emitError(new Error("timeout"));
+    must(mockState.workspaceSubs[0]).emitSnapshot({ entries: [makeLocation("ws-1")] });
+    must(mockState.agentSubs[0]).emitError(new Error("timeout"));
     reconnect();
-    mockState.agentSubs[1].emitSnapshot({
+    must(mockState.agentSubs[1]).emitSnapshot({
       entries: [{ agent: makeThread("a1", { workspaceId: "ws-1" }) }],
     });
     expect(store.initialLoaded()).toBe(false);
-    mockState.workspaceSubs[0].emitSnapshot({ entries: [makeLocation("ws-1")] });
+    must(mockState.workspaceSubs[0]).emitSnapshot({ entries: [makeLocation("ws-1")] });
     expect([store.initialLoaded(), store.selectedId()]).toEqual([true, "a1"]);
     store.dispose();
 
     mockState.agentSubs = [];
     mockState.workspaceSubs = [];
     const rpcFail = await connected();
-    mockState.agentSubs[0].emitError(
+    must(mockState.agentSubs[0]).emitError(
       new DaemonRpcError({ requestId: "req-1", error: "Subscription denied" }),
     );
     expect([rpcFail.initialLoaded(), rpcFail.connState(), rpcFail.error()]).toEqual([
@@ -547,11 +548,11 @@ describe("createDaemonStore", () => {
     mockState.projects = [{ projectId: "p_ren", projectDisplayName: "ren" }];
     const store = await connected();
     const subs = () => mockState.eventSubs.get("project.update") ?? [];
-    subs()[0].emitUpdate({
+    must(subs()[0]).emitUpdate({
       type: "project.update",
       payload: { kind: "upsert", project: { projectId: "p_lab" } },
     });
-    subs()[0].emitUpdate({
+    must(subs()[0]).emitUpdate({
       type: "project.update",
       payload: { kind: "remove", projectId: "p_ren" },
     });
@@ -560,7 +561,7 @@ describe("createDaemonStore", () => {
       1,
     ]);
 
-    subs()[0].emitError(new Error("timeout"));
+    must(subs()[0]).emitError(new Error("timeout"));
     reconnect();
     expect(subs()).toHaveLength(2);
 
@@ -589,7 +590,7 @@ describe("createDaemonStore", () => {
       (r) => seenTimelines.push(r),
     );
     const providerSub = mockState.eventSubs.get("agent.provider_subagents.update")![0];
-    providerSub.emitUpdate({
+    must(providerSub).emitUpdate({
       type: "agent.provider_subagents.update",
       payload: {
         kind: "upsert",
@@ -606,7 +607,7 @@ describe("createDaemonStore", () => {
         },
       },
     });
-    providerSub.emitUpdate({
+    must(providerSub).emitUpdate({
       type: "agent.provider_subagents.update",
       payload: { kind: "timeline", parentAgentId: "a1", subagentId: "s1", seq: 4 },
     });
@@ -617,7 +618,7 @@ describe("createDaemonStore", () => {
       seqStart: 4,
       seq: 5,
     };
-    providerSub.emitUpdate({
+    must(providerSub).emitUpdate({
       type: "agent.provider_subagents.update",
       payload: {
         kind: "timeline",
@@ -640,7 +641,7 @@ describe("createDaemonStore", () => {
       { parentAgentId: "a1", subagentId: "s1", row },
     ]);
     subHandle.release();
-    expect(providerSub.release).toHaveBeenCalledOnce();
+    expect(must(providerSub).release).toHaveBeenCalledOnce();
 
     const onPartial = vi.fn();
     const onError = vi.fn();
@@ -698,7 +699,7 @@ describe("createDaemonStore", () => {
     });
     await store.connect();
     const finish = (patch: Partial<RenAgent>) =>
-      mockState.agentSubs[0].emitUpdate({
+      must(mockState.agentSubs[0]).emitUpdate({
         type: "agent_update",
         payload: { kind: "upsert", agent: makeThread("a1", patch) },
       });
@@ -772,7 +773,7 @@ describe("createDaemonStore", () => {
 
     await store.detachThread("a1");
     expect(rpcs.detachAgent).toHaveBeenLastCalledWith("a1");
-    expect(store.threads()[0].labels).toEqual({ team: "web" });
+    expect(must(store.threads()[0]).labels).toEqual({ team: "web" });
 
     rpcs.refreshAgent.mockResolvedValueOnce({ historyDiverged: true });
     rpcs.fetchAgent.mockResolvedValueOnce({ agent: makeThread("a1", { title: "Diverged" }) });
@@ -829,7 +830,7 @@ describe("createDaemonStore", () => {
       expect(mockState.eventSubs.get("status.daemon_config_changed")).toHaveLength(1),
     );
     const configSub = mockState.eventSubs.get("status.daemon_config_changed")![0];
-    configSub.emitUpdate({
+    must(configSub).emitUpdate({
       type: "status",
       payload: {
         status: "daemon_config_changed",
@@ -845,7 +846,7 @@ describe("createDaemonStore", () => {
 
     const oldAgents = mockState.agentSubs[0];
     await store.connect();
-    expect([store.clientEpoch(), oldAgents.release.mock.calls.length]).toEqual([2, 1]);
+    expect([store.clientEpoch(), must(oldAgents).release.mock.calls.length]).toEqual([2, 1]);
     store.dispose();
 
     mockState.agentProfiles = Promise.reject(new Error("provider config offline"));
@@ -909,7 +910,7 @@ describe("createDaemonStore", () => {
     const none = [null, null, null, null];
     const distinct = () =>
       seen.filter(
-        (clients, i) => i === 0 || clients.some((client, j) => client !== seen[i - 1][j]),
+        (clients, i) => i === 0 || clients.some((client, j) => client !== must(seen[i - 1])[j]),
       );
     await store.connect();
     const first = live();
@@ -920,7 +921,7 @@ describe("createDaemonStore", () => {
     const states = distinct();
     expect(states).toHaveLength(4);
     [none, first, second, none].forEach((clients, i) =>
-      clients.forEach((client, j) => expect(states[i][j]).toBe(client)),
+      clients.forEach((client, j) => expect(must(states[i])[j]).toBe(client)),
     );
     dispose();
   });
@@ -1048,12 +1049,12 @@ describe("createDaemonStore", () => {
         thread: (id: string) => store.threads().find((a) => a.id === id),
         location: (id: string) => store.locations().find((w) => w.id === id),
         push: (agent: RenAgent) =>
-          mockState.agentSubs[serverId ? 1 : 0].emitUpdate({
+          must(mockState.agentSubs[serverId ? 1 : 0]).emitUpdate({
             type: "agent_update",
             payload: { kind: "upsert", agent },
           }),
         pushLocation: (workspace: RenWorkspace) =>
-          mockState.workspaceSubs[serverId ? 1 : 0].emitUpdate({
+          must(mockState.workspaceSubs[serverId ? 1 : 0]).emitUpdate({
             type: "workspace_update",
             payload: { kind: "upsert", workspace },
           }),
@@ -1170,10 +1171,12 @@ describe("createDaemonStore", () => {
       expect([thread(key("a1"))?.title, location(key("ws-1"))?.name]).toEqual(["Server", "server"]);
       expect(objects()[0]).toBe(a2);
       expect(objects()[1]).toBe(ws2);
-      mockState.agentSubs[serverId ? 1 : 0].emitSnapshot({
+      must(mockState.agentSubs[serverId ? 1 : 0]).emitSnapshot({
         entries: agents().map((agent) => ({ agent })),
       });
-      mockState.workspaceSubs[serverId ? 1 : 0].emitSnapshot({ entries: [makeLocation("ws-2")] });
+      must(mockState.workspaceSubs[serverId ? 1 : 0]).emitSnapshot({
+        entries: [makeLocation("ws-2")],
+      });
       expect(objects()[0]).toBe(a2);
       expect(objects()[1]).toBe(ws2);
       store.dispose();

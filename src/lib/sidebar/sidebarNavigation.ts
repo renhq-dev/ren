@@ -88,23 +88,26 @@ export function findNextAttentionTarget(
   const nodes = flattenSidebarNodes(sections);
   const targets: { target: AttentionTarget; rootIndex: number }[] = [];
   for (let i = 0; i < nodes.length; i++) {
-    for (const target of resolveRootAttentionTargets(nodes[i])) {
+    const node = nodes[i];
+    if (!node) continue;
+    for (const target of resolveRootAttentionTargets(node)) {
       targets.push({ target, rootIndex: i });
     }
   }
-  if (targets.length === 0) return null;
+  const first = targets[0];
+  if (!first) return null;
   if (selectedId) {
     const exactIndex = targets.findIndex((entry) => entry.target.ownerId === selectedId);
     if (exactIndex !== -1) {
-      return targets[(exactIndex + 1) % targets.length].target;
+      return (targets[(exactIndex + 1) % targets.length] ?? first).target;
     }
     const rootIndex = indexOfRoot(nodes, selectedId, nodeById);
     if (rootIndex !== -1) {
       const next = targets.find((entry) => entry.rootIndex >= rootIndex);
-      return (next ?? targets[0]).target;
+      return (next ?? first).target;
     }
   }
-  return targets[0].target;
+  return first.target;
 }
 
 export function findNextAttentionThreadId(

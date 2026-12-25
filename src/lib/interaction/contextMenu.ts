@@ -102,7 +102,7 @@ interface NativeMenuEvent {
   handled: boolean;
   selected: boolean;
   target: Pick<ContextNode, "closest"> | null;
-  composedPath?: readonly EventTarget[];
+  composedPath?: readonly EventTarget[] | undefined;
 }
 
 function hasMatches(value: EventTarget): value is EventTarget & Pick<ContextNode, "matches"> {
@@ -136,14 +136,14 @@ export function suppressesNativeMenu({
 
 interface GuardedAction {
   run: () => void;
-  blocked?: string | null;
+  blocked?: string | null | undefined;
 }
 
 export function messageMenuItems(input: {
   text: string;
   copy: (text: string) => void;
-  fork?: GuardedAction;
-  rewind?: GuardedAction;
+  fork?: GuardedAction | undefined;
+  rewind?: GuardedAction | undefined;
 }): ContextMenuItem[] {
   const items: ContextMenuItem[] = [];
   const text = input.text;
@@ -171,7 +171,7 @@ export function fileMenuItems(input: {
   path: string;
   open: () => void;
   copy: (text: string) => void;
-  reveal?: (path: string) => void;
+  reveal?: ((path: string) => void) | undefined;
 }): ContextMenuItem[] {
   const { path, reveal } = input;
   const items: ContextMenuItem[] = [

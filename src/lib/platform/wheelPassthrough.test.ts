@@ -7,6 +7,7 @@ import {
   normalizeWheelDeltaY,
   WHEEL_LINE_PX,
 } from "./wheelPassthrough";
+import { must } from "../../test/assert";
 
 interface FakeNode {
   attrs: Record<string, string>;
@@ -40,9 +41,9 @@ const makeEl = (
       sel.split(",").some((p) => {
         const t = p.trim();
         const eq = /^\[([^=\]]+)="([^"]+)"\]$/.exec(t);
-        if (eq) return attrs[eq[1]] === eq[2];
+        if (eq) return attrs[must(eq[1])] === eq[2];
         const b = /^\[([^=\]]+)\]$/.exec(t);
-        return b ? Object.prototype.hasOwnProperty.call(attrs, b[1]) : false;
+        return b ? Object.prototype.hasOwnProperty.call(attrs, must(b[1])) : false;
       }),
   };
 };

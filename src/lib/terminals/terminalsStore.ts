@@ -284,7 +284,7 @@ function pickRecentTerminal(
       best = candidate;
     }
   }
-  return best ?? ordered[0];
+  return best ?? ordered[0] ?? null;
 }
 
 function resolveOpenTerminal(input: {
@@ -688,7 +688,11 @@ export function createTerminalsStore(options: {
       setActionError(null);
       dispatchSession({ type: "open-dedicated", threadId: options.threadId() });
     });
-    void create(scope, { name, initialInput: command, dedicated: true });
+    void create(scope, {
+      ...(name !== undefined ? { name } : {}),
+      initialInput: command,
+      dedicated: true,
+    });
   };
 
   const openDedicatedFailure = (message: string) => {
@@ -702,7 +706,7 @@ export function createTerminalsStore(options: {
   const neighborOf = (terminalId: string, list: readonly TerminalInfo[]): string | null => {
     const idx = list.findIndex((t) => t.id === terminalId);
     if (idx < 0) return null;
-    return idx > 0 ? list[idx - 1].id : (list.at(1)?.id ?? null);
+    return idx > 0 ? (list[idx - 1]?.id ?? null) : (list.at(1)?.id ?? null);
   };
 
   const stop = async (terminalId: string) => {

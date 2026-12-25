@@ -25,6 +25,7 @@ import {
   type FileTreeNode,
   type TreeNavItem,
 } from "./fileTree";
+import { must } from "../../test/assert";
 
 function makeMemoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -201,11 +202,11 @@ describe("buildFileTree", () => {
       { path: "docs/DESIGN_SYSTEM.md" },
     ];
     const smart = orderDiffFiles(sample, { mode: "smart" });
-    const coreTree = buildFileTree(smart.groups[0].files, smart.groups[0].id);
-    const supportingTree = buildFileTree(smart.groups[1].files, smart.groups[1].id);
-    expect(coreTree[0].key).toBe("d:core:src/lib/git");
-    expect(supportingTree[1].key).toBe("d:supporting:src/lib/git");
-    expect(coreTree[0].key).not.toBe(supportingTree[1].key);
+    const coreTree = buildFileTree(must(smart.groups[0]).files, must(smart.groups[0]).id);
+    const supportingTree = buildFileTree(must(smart.groups[1]).files, must(smart.groups[1]).id);
+    expect(must(coreTree[0]).key).toBe("d:core:src/lib/git");
+    expect(must(supportingTree[1]).key).toBe("d:supporting:src/lib/git");
+    expect(must(coreTree[0]).key).not.toBe(must(supportingTree[1]).key);
 
     expect(orderFilesForLayout(smart, "tree").map((f) => f.path)).toEqual([
       "src/lib/git/diffOrder.ts",
