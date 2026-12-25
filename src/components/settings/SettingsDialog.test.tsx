@@ -18,7 +18,7 @@ import {
   type SettingsPage,
   type SettingsTab,
 } from "./SettingsDialog";
-import { preloadSettings, SETTINGS_PAGES } from "./settingsTabs";
+import { preloadSettings, SETTINGS_PAGE_DESCRIPTORS } from "./settingsTabs";
 import { fakeStore } from "./settingsTrail.fixtures";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -958,12 +958,10 @@ describe("SettingsDialog", () => {
     vi.stubGlobal("cancelIdleCallback", () => {});
 
     const loaded: string[] = [];
-    const spies = Object.entries(SETTINGS_PAGES).map(([page, mod]) =>
-      vi
-        .spyOn(mod as { preload: () => Promise<unknown> }, "preload")
-        .mockImplementation(async () => {
-          loaded.push(page);
-        }),
+    const spies = Object.entries(SETTINGS_PAGE_DESCRIPTORS).map(([page, descriptor]) =>
+      vi.spyOn(descriptor.component, "preload").mockImplementation(async () => {
+        loaded.push(page);
+      }),
     );
 
     try {
@@ -982,7 +980,7 @@ describe("SettingsDialog", () => {
       loaded.length = 0;
       settings.openSettings();
       await Promise.resolve();
-      expect(new Set(loaded)).toEqual(new Set(Object.keys(SETTINGS_PAGES)));
+      expect(new Set(loaded)).toEqual(new Set(Object.keys(SETTINGS_PAGE_DESCRIPTORS)));
     } finally {
       for (const spy of spies) spy.mockRestore();
       vi.useRealTimers();

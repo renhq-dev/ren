@@ -1,16 +1,6 @@
-import { createMemo, createUniqueId, For, Show, type Component } from "solid-js";
+import { createMemo, createUniqueId, For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import CalendarClock from "lucide-solid/icons/calendar-clock";
 import ChevronRight from "lucide-solid/icons/chevron-right";
-import Folder from "lucide-solid/icons/folder";
-import Info from "lucide-solid/icons/info";
-import Keyboard from "lucide-solid/icons/keyboard";
-import Layers from "lucide-solid/icons/layers";
-import Puzzle from "lucide-solid/icons/puzzle";
-import ScrollText from "lucide-solid/icons/scroll-text";
-import Server from "lucide-solid/icons/server";
-import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
-import SquareCode from "lucide-solid/icons/square-code";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { HostOption } from "../../lib/daemon/hostOptions";
@@ -32,6 +22,7 @@ import {
   type SettingsTab,
   type SettingsView,
 } from "../../lib/settings/settingsTabs";
+import { SETTINGS_PAGE_DESCRIPTORS } from "./settingsTabs";
 
 interface SettingsBadge {
   live?: string | null;
@@ -46,28 +37,14 @@ export interface SettingsHostScope {
   onChange: (hostId: string) => void;
 }
 
-const ICONS: Record<
-  SettingsTab,
-  Component<{ size: number; strokeWidth: number; "aria-hidden": "true" }>
-> = {
-  general: SlidersHorizontal,
-  instructions: ScrollText,
-  hosts: Server,
-  harnesses: SquareCode,
-  profiles: Layers,
-  projects: Folder,
-  skills: Puzzle,
-  schedules: CalendarClock,
-};
-
 const NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "Home", "End"]);
 const APP_GROUPS = SETTINGS_GROUPS.filter((group) => group.scope === "app");
 const HOST_GROUPS = SETTINGS_GROUPS.filter((group) => group.scope === "host");
 
-function TabIcon(props: { tab: SettingsTab; size: number }) {
+function TabIcon(props: { tab: SettingsPage; size: number }) {
   return (
     <Dynamic
-      component={ICONS[props.tab]}
+      component={SETTINGS_PAGE_DESCRIPTORS[props.tab].icon}
       size={props.size}
       strokeWidth={props.size >= 17 ? 2 : 1.85}
       aria-hidden="true"
@@ -274,7 +251,7 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
           disabled={props.disabled}
           onClick={() => props.onSelect("shortcuts")}
         >
-          <Keyboard size={13} strokeWidth={1.85} aria-hidden="true" />
+          <TabIcon tab="shortcuts" size={13} />
           <span>Shortcuts</span>
         </button>
         <button
@@ -378,7 +355,7 @@ export function SettingsIndex(props: SettingsNavProps) {
             onClick={() => props.onSelect("shortcuts")}
           >
             <span class={list.icon}>
-              <Keyboard size={18} strokeWidth={2} aria-hidden="true" />
+              <TabIcon tab="shortcuts" size={18} />
             </span>
             <span class={list.body}>
               <span class={list.title}>Keyboard shortcuts</span>
@@ -392,7 +369,7 @@ export function SettingsIndex(props: SettingsNavProps) {
             onClick={() => props.onSelect("about")}
           >
             <span class={list.icon}>
-              <Info size={18} strokeWidth={2} aria-hidden="true" />
+              <TabIcon tab="about" size={18} />
             </span>
             <span class={list.body}>
               <span class={list.title}>About ren</span>

@@ -4,26 +4,22 @@ import {
   createMemo,
   createSignal,
   getOwner,
-  Match,
   on,
   onCleanup,
   runWithOwner,
   Show,
-  Switch,
   untrack,
 } from "solid-js";
+import { Dynamic } from "solid-js/web";
 import { PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import type { ApiKeyStore } from "../../lib/usage/apiKeyStore";
 import type { AppUpdatesStore } from "../../lib/platform/appUpdates";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import { preloadSoon } from "../../lib/idle";
-import type { InstructionsTargetRequest } from "../../lib/settings/instructionsStore";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { SchedulesStore } from "../../lib/settings/schedulesStore";
-import type { RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
-import type { ProjectDefault } from "@ren/protocol/ren/sidebar";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import type { SchedulesSettingsData } from "./schedules/SchedulesSettings";
 import type { HostsSettingsData } from "./HostsSettings";
@@ -42,57 +38,51 @@ import {
 } from "./SettingsNav";
 import {
   isHostSettingsTab,
+  settingsPageLoadingName,
   settingsTabLabel,
+  type AppSettingsPage,
+  type HostSettingsPage,
   type SettingsPage,
   type SettingsTab,
   type SettingsView,
 } from "../../lib/settings/settingsTabs";
 import {
-  loadSystem,
+  isHostEntryPage,
   loadHarnesses,
   loadSchedules,
+  loadSystem,
   preloadSettings,
-  SETTINGS_PAGES,
+  SETTINGS_PAGE_DESCRIPTORS,
   SETTINGS_PRELOADERS,
+  type AdminSettingsProps,
+  type AppSettingsEntryPage,
+  type GeneralEntryPage,
+  type HarnessesEntryPage,
+  type HostSettingsEntryPage,
+  type HostsEntryPage,
+  type ProfilesEntryPage,
+  type ProjectDefaults,
+  type SettingsEntryPage,
+  type SignInAccountRequest,
 } from "./settingsTabs";
 
-export { type SettingsPage, type SettingsTab, type SettingsView };
-export type GeneralEntryPage = "dictation";
-export type HostsEntryPage = "remote-access";
-export type ProfilesEntryPage = "new-profile";
-export interface HarnessesEntryPage {
-  harnessId: string;
-  verifyAccountId?: string;
-}
-export type SettingsEntryPage =
-  | { tab: "general"; page: GeneralEntryPage }
-  | { tab: "hosts"; page: HostsEntryPage }
-  | { tab: "profiles"; page: ProfilesEntryPage }
-  | { tab: "harnesses"; page: HarnessesEntryPage }
-  | { tab: "instructions"; page: InstructionsTargetRequest };
-type EntryPageFor<T extends SettingsEntryPage["tab"]> = Extract<
+export type {
+  AdminSettingsProps,
+  GeneralEntryPage,
+  HarnessesEntryPage,
+  HostsEntryPage,
+  ProfilesEntryPage,
+  ProjectDefaults,
   SettingsEntryPage,
-  { tab: T }
->["page"];
+  SettingsPage,
+  SettingsTab,
+  SettingsView,
+  SignInAccountRequest,
+};
 
-export interface SignInAccountRequest {
-  parentHarnessId: string;
-  accountId: string;
-  label: string;
-  command: string;
-  homeDir: string | null;
-}
-
-export interface ProjectDefaults {
-  harnesses: Record<string, ProjectDefault>;
-  setHarness: (projectId: string, value: ProjectDefault | null) => void;
-}
-
-export interface AdminSettingsProps {
-  client: RenDaemonClient | null;
-  connected: boolean;
-  onRegisterCloseGuard: RegisterCloseGuard;
-}
+type ActiveSettingsPage =
+  | { readonly scope: "app"; readonly page: AppSettingsPage }
+  | { readonly scope: "host"; readonly page: HostSettingsPage; readonly hostKey: string };
 
 interface SettingsDialogProps extends AdminSettingsProps {
   open: boolean;
@@ -131,19 +121,6 @@ interface SettingsDialogProps extends AdminSettingsProps {
   onClick?: (e: MouseEvent) => void;
 }
 
-const {
-  general: GeneralSettings,
-  instructions: InstructionsSettings,
-  hosts: HostsSettings,
-  harnesses: HarnessesSettings,
-  profiles: ProfilesSettings,
-  projects: ProjectsSettings,
-  skills: SkillsSettings,
-  schedules: SchedulesSettings,
-  shortcuts: ShortcutsView,
-  about: AboutView,
-} = SETTINGS_PAGES;
-
 export function SettingsDialog(props: SettingsDialogProps) {
   const owner = getOwner();
   const trail = createDialogTrail();
@@ -152,17 +129,46 @@ export function SettingsDialog(props: SettingsDialogProps) {
     new Map(),
   );
   const hostScopeKey = () => props.hostScope?.value ?? PRIMARY_HOST_VALUE;
-  const pageKey = createMemo(() => {
-    if (props.tab === "index") return null;
-    return isHostSettingsTab(props.tab) ? `${props.tab}:${hostScopeKey()}` : props.tab;
-  });
-  const pageName = () =>
-    props.tab === "general" ? "general settings" : settingsTabLabel(props.tab).toLowerCase();
+  const activePage = createMemo<ActiveSettingsPage | null>(
+    () => {
+      const tab = props.tab;
+      if (tab === "index") return null;
+      if (isHostSettingsTab(tab)) {
+        return { scope: "host", page: tab, hostKey: hostScopeKey() };
+      }
+      return { scope: "app", page: tab };
+    },
+    null,
+    {
+      equals: (prev, next) =>
+        prev === next ||
+        (prev !== null &&
+          next !== null &&
+          prev.page === next.page &&
+          prev.scope === next.scope &&
+          (prev.scope === "app" || (next.scope === "host" && prev.hostKey === next.hostKey))),
+    },
+  );
   const isRemoteHost = () => Boolean(props.hostScope?.isRemote);
+  const remoteHostId = createMemo(() => (props.hostScope?.isRemote ? props.hostScope.value : null));
   const remoteHostLabel = createMemo(() => {
     const scope = props.hostScope;
     if (!scope?.isRemote) return null;
     return scope.options.find((opt) => opt.value === scope.value)?.label ?? null;
+  });
+  const hostUsageReports = createMemo(() => (isRemoteHost() ? [] : props.usageReports));
+  const hostApiKeys = createMemo(() => (isRemoteHost() ? undefined : props.apiKeys));
+  const hostInstructionsCatalog = createMemo(() =>
+    isRemoteHost() ? undefined : props.primaryHarnessCatalog,
+  );
+  const hostSignInAccount = createMemo(() => (isRemoteHost() ? undefined : props.onSignInAccount));
+  const appEntryPage = createMemo<AppSettingsEntryPage | null>(() => {
+    const entry = props.entryPage;
+    return entry && !isHostEntryPage(entry) ? entry : null;
+  });
+  const hostEntryPage = createMemo<HostSettingsEntryPage | null>(() => {
+    const entry = props.entryPage;
+    return entry && isHostEntryPage(entry) ? entry : null;
   });
   const schedulesStore = () => schedulesStores().get(hostScopeKey()) ?? null;
   let contentEl: HTMLDivElement | undefined;
@@ -387,9 +393,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
     ),
   );
 
-  const entryPageFor = <T extends SettingsEntryPage["tab"]>(tab: T) =>
-    (props.entryPage?.tab === tab ? props.entryPage.page : null) as EntryPageFor<T> | null;
-
   createEffect(() => {
     const primary = props.primaryClient;
     if (!props.open || !props.primaryConnected || !primary) return;
@@ -464,7 +467,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 class={styles.content}
               >
                 <Show
-                  when={pageKey()}
+                  when={activePage()}
                   keyed
                   fallback={
                     <SettingsIndex
@@ -474,129 +477,63 @@ export function SettingsDialog(props: SettingsDialogProps) {
                     />
                   }
                 >
-                  {(_pageKey) => {
-                    const hostKey = untrack(hostScopeKey);
-                    const name = untrack(pageName);
+                  {(active) => {
+                    const name = settingsPageLoadingName(active.page);
+                    if (active.scope === "host") {
+                      const descriptor = SETTINGS_PAGE_DESCRIPTORS[active.page];
+                      return (
+                        <LazyBoundary title={`Couldn't load ${name}`} label={`Loading ${name}`}>
+                          <Dynamic
+                            component={descriptor.render}
+                            isActiveHost={props.open && hostScopeKey() === active.hostKey}
+                            client={props.client}
+                            connected={props.connected}
+                            hostId={remoteHostId()}
+                            isRemote={isRemoteHost()}
+                            remoteHostLabel={remoteHostLabel()}
+                            isMobile={props.isMobile}
+                            panelEl={panel}
+                            projectDefaults={props.projectDefaults}
+                            harnessCatalog={props.harnessCatalog}
+                            instructionsCatalog={hostInstructionsCatalog()}
+                            alternateAccounts={props.alternateAccounts}
+                            usageReports={hostUsageReports()}
+                            apiKeys={hostApiKeys()}
+                            profiles={props.profiles}
+                            schedulesData={props.schedulesForHost(active.hostKey)}
+                            keepSchedulesStore={(create) =>
+                              keepSchedulesStore(active.hostKey, create)
+                            }
+                            entryPage={hostEntryPage()}
+                            onEntryPageShown={props.onEntryPageShown}
+                            onSignInAccount={hostSignInAccount()}
+                            onAccountsChanged={props.onAccountsChanged}
+                            onNavigateTab={requestTab}
+                            onRegisterCloseGuard={props.onRegisterCloseGuard}
+                            onRequestDialogClose={props.onRequestDialogClose}
+                          />
+                        </LazyBoundary>
+                      );
+                    }
+                    const descriptor = SETTINGS_PAGE_DESCRIPTORS[active.page];
                     return (
                       <LazyBoundary title={`Couldn't load ${name}`} label={`Loading ${name}`}>
-                        <Switch>
-                          <Match when={props.tab === "general"}>
-                            <GeneralSettings
-                              client={props.primaryClient}
-                              connected={props.primaryConnected}
-                              harnessCatalog={props.primaryHarnessCatalog}
-                              entryPage={entryPageFor("general")}
-                              onEntryPageShown={props.onEntryPageShown}
-                              onRequestDialogClose={props.onRequestDialogClose}
-                              onRegisterCloseGuard={props.onRegisterCloseGuard}
-                            />
-                          </Match>
-                          <Match when={props.tab === "projects"}>
-                            <ProjectsSettings
-                              client={props.client}
-                              connected={props.connected}
-                              defaults={props.projectDefaults}
-                              harnessCatalog={props.harnessCatalog}
-                              profiles={props.profiles.profiles.list()}
-                              alternateAccounts={props.alternateAccounts}
-                              allowBrowse={!props.hostScope?.isRemote}
-                              isRemote={Boolean(props.hostScope?.isRemote)}
-                              isMobile={props.isMobile}
-                              onRequestDialogClose={props.onRequestDialogClose}
-                              onRegisterCloseGuard={props.onRegisterCloseGuard}
-                            />
-                          </Match>
-                          <Match when={props.tab === "schedules"}>
-                            <SchedulesSettings
-                              {...props.schedulesForHost(hostKey)}
-                              open={props.open && hostScopeKey() === hostKey}
-                              isMobile={props.isMobile}
-                              panelEl={panel}
-                              keepStore={(create) => keepSchedulesStore(hostKey, create)}
-                              onRegisterCloseGuard={props.onRegisterCloseGuard}
-                              onRequestDialogClose={props.onRequestDialogClose}
-                            />
-                          </Match>
-                          <Match when={props.tab === "profiles"}>
-                            <ProfilesSettings
-                              {...props.profiles}
-                              isMobile={props.isMobile}
-                              entryPage={entryPageFor("profiles")}
-                              onEntryPageShown={props.onEntryPageShown}
-                              onOpenInstructions={() => requestTab("instructions")}
-                              onRequestDialogClose={props.onRequestDialogClose}
-                              onRegisterCloseGuard={props.onRegisterCloseGuard}
-                            />
-                          </Match>
-                          <Match when={props.tab === "instructions"}>
-                            <InstructionsSettings
-                              client={props.primaryClient}
-                              connected={props.primaryConnected}
-                              onOpenHarnesses={() => requestTab("harnesses")}
-                              onOpenSkills={() => requestTab("skills")}
-                              harnessCatalog={props.primaryHarnessCatalog}
-                              entryPage={entryPageFor("instructions")}
-                              onEntryPageShown={props.onEntryPageShown}
-                              onRegisterCloseGuard={props.onRegisterCloseGuard}
-                              onRequestDialogClose={props.onRequestDialogClose}
-                            />
-                          </Match>
-                          <Match when={props.tab === "skills"}>
-                            <SkillsSettings
-                              client={props.client}
-                              connected={props.connected}
-                              harnessCatalog={props.harnessCatalog}
-                              hostId={props.hostScope?.isRemote ? props.hostScope.value : null}
-                              onOpenInstructions={() => requestTab("instructions")}
-                              onRegisterCloseGuard={props.onRegisterCloseGuard}
-                            />
-                          </Match>
-                          <Match when={props.tab === "harnesses"}>
-                            <HarnessesSettings
-                              client={props.client}
-                              connected={props.connected}
-                              hostLabel={remoteHostLabel()}
-                              accounts={props.alternateAccounts}
-                              usageReports={isRemoteHost() ? [] : props.usageReports}
-                              apiKeys={isRemoteHost() ? undefined : props.apiKeys}
-                              instructionsCatalog={
-                                isRemoteHost() ? undefined : props.primaryHarnessCatalog
-                              }
-                              syncGlobalRegistry={!isRemoteHost()}
-                              entryPage={entryPageFor("harnesses")}
-                              onEntryPageShown={props.onEntryPageShown}
-                              onOpenProfiles={() => requestTab("profiles")}
-                              onSignInAccount={isRemoteHost() ? undefined : props.onSignInAccount}
-                              onAccountsChanged={props.onAccountsChanged}
-                              onRegisterCloseGuard={props.onRegisterCloseGuard}
-                              onRequestDialogClose={props.onRequestDialogClose}
-                            />
-                          </Match>
-                          <Match when={props.tab === "hosts"}>
-                            <HostsSettings
-                              data={props.hosts}
-                              primaryClient={props.primaryClient}
-                              current={props.appUpdates.current}
-                              shell={props.appUpdates.shell}
-                              connected={props.primaryConnected}
-                              isMobile={props.isMobile}
-                              entryPage={entryPageFor("hosts")}
-                              onEntryPageShown={props.onEntryPageShown}
-                              onRegisterCloseGuard={props.onRegisterCloseGuard}
-                              onRequestDialogClose={props.onRequestDialogClose}
-                            />
-                          </Match>
-                          <Match when={props.tab === "shortcuts"}>
-                            <ShortcutsView />
-                          </Match>
-                          <Match when={props.tab === "about"}>
-                            <AboutView
-                              appUpdates={props.appUpdates}
-                              onShowUpdateInSidebar={showUpdateInSidebar}
-                              onOpenWhatsNew={openWhatsNew}
-                            />
-                          </Match>
-                        </Switch>
+                        <Dynamic
+                          component={descriptor.render}
+                          primaryClient={props.primaryClient}
+                          primaryConnected={props.primaryConnected}
+                          primaryHarnessCatalog={props.primaryHarnessCatalog}
+                          isMobile={props.isMobile}
+                          hosts={props.hosts}
+                          appUpdates={props.appUpdates}
+                          entryPage={appEntryPage()}
+                          onEntryPageShown={props.onEntryPageShown}
+                          onNavigateTab={requestTab}
+                          onShowUpdateInSidebar={showUpdateInSidebar}
+                          onOpenWhatsNew={openWhatsNew}
+                          onRegisterCloseGuard={props.onRegisterCloseGuard}
+                          onRequestDialogClose={props.onRequestDialogClose}
+                        />
                       </LazyBoundary>
                     );
                   }}
