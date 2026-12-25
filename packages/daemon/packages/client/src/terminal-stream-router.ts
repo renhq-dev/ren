@@ -23,15 +23,6 @@ export class TerminalStreamRouter {
       receive: (event: TerminalStreamEvent) => void;
     }>
   >();
-  private readonly listeners = new Set<(event: TerminalStreamEvent) => void>();
-
-  /** Passive wire diagnostics. App state consumes the registration's callback. */
-  onEvent(handler: (event: TerminalStreamEvent) => void): () => void {
-    this.listeners.add(handler);
-    return () => {
-      this.listeners.delete(handler);
-    };
-  }
 
   attach(
     subscriptionId: string,
@@ -95,12 +86,5 @@ export class TerminalStreamRouter {
 
   private deliver(receive: (event: TerminalStreamEvent) => void, event: TerminalStreamEvent): void {
     receive(event);
-    for (const listener of this.listeners) {
-      try {
-        listener(event);
-      } catch {
-        /* Passive diagnostics cannot interrupt delivery. */
-      }
-    }
   }
 }

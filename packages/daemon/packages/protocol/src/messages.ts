@@ -1310,26 +1310,6 @@ export type QueuedProviderSwitch = z.infer<typeof QueuedProviderSwitchSchema>;
 // Agent RPCs (requestId-correlated)
 // ============================================================================
 
-const DirectorySyncRequestSchema = z.object({
-  generation: z.string().optional(),
-  afterSeq: z.number().int().nonnegative().optional(),
-});
-
-const DirectorySyncRemovalSchema = z.object({
-  id: z.string(),
-  seq: z.number().int().positive(),
-});
-
-const DirectorySyncMetadataSchema = z.object({
-  generation: z.string(),
-  headSeq: z.number().int().nonnegative(),
-  mode: z.enum(["snapshot", "changes"]),
-  reason: z
-    .enum(["no_cursor", "generation_changed", "cursor_expired", "changes_too_large"])
-    .optional(),
-  removals: z.array(DirectorySyncRemovalSchema),
-});
-
 export const FetchAgentsRequestMessageSchema = z.object({
   type: z.literal("fetch_agents_request"),
   requestId: z.string(),
@@ -1358,8 +1338,6 @@ export const FetchAgentsRequestMessageSchema = z.object({
       subscriptionId: z.string().optional(),
     })
     .optional(),
-  // COMPAT(directorySync): added in v0.3.x, remove optional after 2027-02-12.
-  sync: DirectorySyncRequestSchema.optional(),
 });
 
 const WorkspaceStateBucketSchema = z.enum([
@@ -1406,8 +1384,6 @@ export const FetchWorkspacesRequestMessageSchema = z.object({
       subscriptionId: z.string().optional(),
     })
     .optional(),
-  // COMPAT(directorySync): added in v0.3.x, remove optional after 2027-02-12.
-  sync: DirectorySyncRequestSchema.optional(),
 });
 
 export const FetchWorkspaceRequestMessageSchema = z.object({
@@ -1419,8 +1395,6 @@ export const FetchWorkspaceRequestMessageSchema = z.object({
 export const ProjectListRequestMessageSchema = z.object({
   type: z.literal("project.list.request"),
   requestId: z.string(),
-  // COMPAT(directorySync): added in v0.3.x, remove optional after 2027-02-12.
-  sync: DirectorySyncRequestSchema.optional(),
 });
 
 export const FetchAgentHistoryRequestMessageSchema = z.object({
@@ -1769,11 +1743,6 @@ export const ListProviderModesRequestMessageSchema = z.object({
   type: z.literal("list_provider_modes_request"),
   provider: AgentProviderSchema,
   cwd: z.string().optional(),
-  requestId: z.string(),
-});
-
-export const ListAvailableProvidersRequestMessageSchema = z.object({
-  type: z.literal("list_available_providers_request"),
   requestId: z.string(),
 });
 
@@ -2644,12 +2613,6 @@ const ListCommandsDraftConfigSchema = z.object({
   providerOptions: ProviderOptionsSchema.optional(),
 });
 
-export const ListProviderFeaturesRequestMessageSchema = z.object({
-  type: z.literal("list_provider_features_request"),
-  draftConfig: ListCommandsDraftConfigSchema,
-  requestId: z.string(),
-});
-
 export const ProviderControlsListRequestMessageSchema = z.object({
   type: z.literal("provider.controls.list.request"),
   draftConfig: ListCommandsDraftConfigSchema,
@@ -2800,7 +2763,6 @@ export const SessionEventSubscriptionSchema = z.enum([
   "status.plugin_settings_changed",
   // COMPAT(usageReportUpdates): subscribe only when server_info.features.usageReportUpdates.
   "status.usage_report_changed",
-  "activity_log",
 ]);
 export type SessionEventSubscription = z.infer<typeof SessionEventSubscriptionSchema>;
 export const SessionEventsSetSubscriptionRequestSchema = z.object({
@@ -2888,9 +2850,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
   DictationStreamCancelMessageSchema,
   ListProviderModelsRequestMessageSchema,
   ListProviderModesRequestMessageSchema,
-  ListProviderFeaturesRequestMessageSchema,
   ProviderControlsListRequestMessageSchema,
-  ListAvailableProvidersRequestMessageSchema,
   GetProvidersSnapshotRequestMessageSchema,
   RefreshProvidersSnapshotRequestMessageSchema,
   ProviderDiagnosticRequestMessageSchema,
@@ -2971,20 +2931,6 @@ export type SessionInboundMessage = z.infer<typeof SessionInboundMessageSchema>;
 // ============================================================================
 // Session Outbound Messages (Session emits these)
 // ============================================================================
-
-export const ActivityLogPayloadSchema = z.object({
-  subscriptionId: z.string().optional(),
-  id: z.string(),
-  timestamp: z.coerce.date(),
-  type: z.enum(["transcript", "assistant", "tool_call", "tool_result", "error", "system"]),
-  content: z.string(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
-});
-
-export const ActivityLogMessageSchema = z.object({
-  type: z.literal("activity_log"),
-  payload: ActivityLogPayloadSchema,
-});
 
 export const DictationStreamAckMessageSchema = z.object({
   type: z.literal("dictation_stream_ack"),
@@ -3118,8 +3064,6 @@ export const ServerInfoStatusPayloadSchema = z
         providerInstallation: z.boolean().optional(),
         // COMPAT(providersSnapshotCwd): added in v0.3.2, remove gate after 2027-02-10.
         providersSnapshotCwd: z.boolean().optional(),
-        // COMPAT(directorySync): added in v0.3.x, remove gate after 2027-02-12.
-        directorySync: z.boolean().optional(),
         // COMPAT(archivedAgentsFilter): added in v0.21.0, remove gate after 2027-06-08.
         archivedAgentsFilter: z.boolean().optional(),
         terminalCollection: z.boolean().optional(),
@@ -3552,8 +3496,6 @@ export const WorkspaceDescriptorPayloadSchema = z
       .optional(),
     gitRuntime: WorkspaceGitRuntimePayloadSchema,
     project: ProjectPlacementPayloadSchema.optional(),
-    // COMPAT(directorySync): sequence of this latest directory projection.
-    syncSeq: z.number().int().positive().optional(),
   })
   .transform((workspace) => ({
     ...workspace,
@@ -3568,15 +3510,11 @@ export const AgentUpdateMessageSchema = z.object({
       kind: z.literal("upsert"),
       agent: AgentSnapshotPayloadSchema,
       project: ProjectPlacementPayloadSchema.nullable().optional(),
-      generation: z.string().optional(),
-      seq: z.number().int().positive().optional(),
     }),
     z.object({
       subscriptionId: z.string().optional(),
       kind: z.literal("remove"),
       agentId: z.string(),
-      generation: z.string().optional(),
-      seq: z.number().int().positive().optional(),
     }),
   ]),
 });
@@ -3617,8 +3555,6 @@ const AgentDirectoryResponseEntrySchema = z.object({
   searchScore: z.number().optional(),
   // Legacy server-generated highlights. Current clients highlight displayed text locally.
   searchMatches: z.array(AgentSearchMatchSchema).optional(),
-  // COMPAT(directorySync): sequence of this latest directory projection.
-  syncSeq: z.number().int().positive().optional(),
 });
 
 const AgentDirectoryPageInfoSchema = z.object({
@@ -3635,7 +3571,6 @@ export const FetchAgentsResponseMessageSchema = z.object({
     subscriptionId: z.string().nullable().optional(),
     entries: z.array(AgentDirectoryResponseEntrySchema),
     pageInfo: AgentDirectoryPageInfoSchema,
-    sync: DirectorySyncMetadataSchema.optional(),
   }),
 });
 
@@ -3680,8 +3615,6 @@ export const WorkspaceProjectDescriptorPayloadSchema = z.object({
   projectRootPath: z.string(),
   projectDefaultBaseBranch: z.string().nullable().optional(),
   projectKind: z.enum(["git", "non_git", "directory"]),
-  // COMPAT(directorySync): sequence of this latest directory projection.
-  syncSeq: z.number().int().positive().optional(),
 });
 
 export const FetchWorkspacesResponseMessageSchema = z.object({
@@ -3700,7 +3633,6 @@ export const FetchWorkspacesResponseMessageSchema = z.object({
       hasMore: z.boolean(),
       totalCount: z.number().int().nonnegative().optional(),
     }),
-    sync: DirectorySyncMetadataSchema.optional(),
   }),
 });
 
@@ -3720,8 +3652,6 @@ export const WorkspaceUpdateMessageSchema = z.object({
       subscriptionId: z.string().optional(),
       kind: z.literal("upsert"),
       workspace: WorkspaceDescriptorPayloadSchema,
-      generation: z.string().optional(),
-      seq: z.number().int().positive().optional(),
     }),
     z.object({
       subscriptionId: z.string().optional(),
@@ -3737,8 +3667,6 @@ export const WorkspaceUpdateMessageSchema = z.object({
       // Project removal is represented on the existing workspace update channel
       // so old clients can still parse the message and ignore the extra field.
       removedProjectId: z.string().optional(),
-      generation: z.string().optional(),
-      seq: z.number().int().positive().optional(),
     }),
   ]),
 });
@@ -3749,15 +3677,11 @@ export const ProjectUpdateMessageSchema = z.object({
       subscriptionId: z.string().optional(),
       kind: z.literal("upsert"),
       project: WorkspaceProjectDescriptorPayloadSchema,
-      generation: z.string().optional(),
-      seq: z.number().int().positive().optional(),
     }),
     z.object({
       subscriptionId: z.string().optional(),
       kind: z.literal("remove"),
       projectId: z.string(),
-      generation: z.string().optional(),
-      seq: z.number().int().positive().optional(),
     }),
   ]),
 });
@@ -3767,7 +3691,6 @@ export const ProjectListResponseMessageSchema = z.object({
   payload: z.object({
     requestId: z.string(),
     projects: z.array(WorkspaceProjectDescriptorPayloadSchema),
-    sync: DirectorySyncMetadataSchema.optional(),
   }),
 });
 
@@ -4776,33 +4699,6 @@ export const ProviderControlsListResponseMessageSchema = z.object({
   }),
 });
 
-export const ListProviderFeaturesResponseMessageSchema = z.object({
-  type: z.literal("list_provider_features_response"),
-  payload: z.object({
-    provider: AgentProviderSchema,
-    features: z.array(AgentFeatureSchema).optional(),
-    error: z.string().nullable().optional(),
-    fetchedAt: z.string(),
-    requestId: z.string(),
-  }),
-});
-
-const ProviderAvailabilitySchema = z.object({
-  provider: AgentProviderSchema,
-  available: z.boolean(),
-  error: z.string().nullable().optional(),
-});
-
-export const ListAvailableProvidersResponseSchema = z.object({
-  type: z.literal("list_available_providers_response"),
-  payload: z.object({
-    providers: z.array(ProviderAvailabilitySchema),
-    error: z.string().nullable().optional(),
-    fetchedAt: z.string(),
-    requestId: z.string(),
-  }),
-});
-
 // COMPAT(providersSnapshot): added in v0.1.48, remove gating when all clients use snapshot
 export const GetProvidersSnapshotResponseMessageSchema = z.object({
   type: z.literal("get_providers_snapshot_response"),
@@ -5534,7 +5430,6 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   PluginRpcSubscribeResponseSchema,
   PluginRpcEventSchema,
   PluginRpcClosedSchema,
-  ActivityLogMessageSchema,
   DictationStreamAckMessageSchema,
   DictationStreamFinishAcceptedMessageSchema,
   DictationStreamPartialMessageSchema,
@@ -5629,9 +5524,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   FileUploadResponseSchema,
   ListProviderModelsResponseMessageSchema,
   ListProviderModesResponseMessageSchema,
-  ListProviderFeaturesResponseMessageSchema,
   ProviderControlsListResponseMessageSchema,
-  ListAvailableProvidersResponseSchema,
   GetProvidersSnapshotResponseMessageSchema,
   ProvidersSnapshotUpdateMessageSchema,
   RefreshProvidersSnapshotResponseMessageSchema,
@@ -5670,7 +5563,6 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
 export type SessionOutboundMessage = z.infer<typeof SessionOutboundMessageSchema>;
 
 // Type exports for individual message types
-export type ActivityLogMessage = z.infer<typeof ActivityLogMessageSchema>;
 export type StatusMessage = z.infer<typeof StatusMessageSchema>;
 export type ServerCapabilityState = z.infer<typeof ServerCapabilityStateSchema>;
 export type ServerVoiceCapabilities = z.infer<typeof ServerVoiceCapabilitiesSchema>;
@@ -5759,10 +5651,6 @@ export type ListProviderModelsResponseMessage = z.infer<
 export type ListProviderModesResponseMessage = z.infer<
   typeof ListProviderModesResponseMessageSchema
 >;
-export type ListProviderFeaturesResponseMessage = z.infer<
-  typeof ListProviderFeaturesResponseMessageSchema
->;
-export type ListAvailableProvidersResponse = z.infer<typeof ListAvailableProvidersResponseSchema>;
 export type DaemonGetStatusResponse = z.infer<typeof DaemonGetStatusResponseSchema>;
 export type DaemonConfigReloadResponse = z.infer<typeof DaemonConfigReloadResponseSchema>;
 export type DaemonAuthPasswordSetRequest = z.infer<typeof DaemonAuthPasswordSetRequestSchema>;
@@ -5822,9 +5710,6 @@ export type ScheduleDeleteResponse = z.infer<typeof ScheduleDeleteResponseSchema
 export type ScheduleRunOnceResponse = z.infer<typeof ScheduleRunOnceResponseSchema>;
 export type ScheduleUpdateResponse = z.infer<typeof ScheduleUpdateResponseSchema>;
 
-// Type exports for payload types
-export type ActivityLogPayload = z.infer<typeof ActivityLogPayloadSchema>;
-
 // Type exports for inbound message types
 export type FetchAgentsRequestMessage = z.infer<typeof FetchAgentsRequestMessageSchema>;
 export type FetchAgentHistoryRequestMessage = z.infer<typeof FetchAgentHistoryRequestMessageSchema>;
@@ -5860,12 +5745,6 @@ export type ProviderControlsListRequestMessage = z.infer<
 >;
 export type ProviderControlsListResponseMessage = z.infer<
   typeof ProviderControlsListResponseMessageSchema
->;
-export type ListProviderFeaturesRequestMessage = z.infer<
-  typeof ListProviderFeaturesRequestMessageSchema
->;
-export type ListAvailableProvidersRequestMessage = z.infer<
-  typeof ListAvailableProvidersRequestMessageSchema
 >;
 export type GetProvidersSnapshotRequestMessage = z.infer<
   typeof GetProvidersSnapshotRequestMessageSchema

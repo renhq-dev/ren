@@ -52,7 +52,6 @@ function makeSubsystem(options: MakeOptions = {}) {
       if (message) emitted.push(message);
     },
     supportsCompactProviderSnapshots: () => options.supportsCompactProviderSnapshots ?? false,
-    listProviderAvailability: async () => [],
     listDraftControls: async () => ({ controls: [], options: {}, defaults: {} }),
     ...options.host,
   };
@@ -354,54 +353,6 @@ describe("ProviderCatalogSession", () => {
       "controls probe failed",
     );
   });
-
-  it("answers list_provider_features_request from controls, folding legacy featureValues", async () => {
-    const drafts: AgentSessionConfig[] = [];
-    const { subsystem, emitted } = makeSubsystem({
-      host: {
-        listDraftControls: async (config) => {
-          drafts.push(config);
-          return {
-            controls: [{ type: "toggle", key: "fast_mode", label: "Fast" }],
-            options: { fast_mode: true },
-            defaults: { fast_mode: false },
-          };
-        },
-      },
-    });
-
-    await subsystem.handleListProviderFeaturesRequest({
-      type: "list_provider_features_request",
-      requestId: "f0",
-      draftConfig: { provider: "claude", cwd: "/tmp/project", featureValues: { fast_mode: true } },
-    });
-
-    expect(drafts[0]?.providerOptions).toEqual({ fast_mode: true });
-    expect(findByType(emitted, "list_provider_features_response")?.payload.features).toEqual([
-      { type: "toggle", id: "fast_mode", label: "Fast", value: true },
-    ]);
-  });
-
-  it("surfaces a feature-list failure inline, not as an rpc_error", async () => {
-    const { subsystem, emitted } = makeSubsystem({
-      host: {
-        listDraftControls: async () => {
-          throw new Error("feature probe failed");
-        },
-      },
-    });
-
-    await subsystem.handleListProviderFeaturesRequest({
-      type: "list_provider_features_request",
-      requestId: "f1",
-      draftConfig: { provider: "codex", cwd: "/tmp/project" },
-    });
-
-    expect(findByType(emitted, "rpc_error")).toBeUndefined();
-    const res = findByType(emitted, "list_provider_features_response");
-    expect(res?.payload.error).toBe("feature probe failed");
-    expect(res?.payload.requestId).toBe("f1");
-  });
 });
 
 it("announces shared content without retransmitting models or hashing discovery freshness", async () => {
@@ -463,7 +414,6 @@ it("announces shared content without retransmitting models or hashing discovery 
           if (message) emitted.push(message);
         },
         supportsProviderSnapshotReferences: () => references,
-        listProviderAvailability: async () => [],
         listDraftControls: async () => ({ controls: [], options: {}, defaults: {} }),
       },
     });
@@ -776,7 +726,6 @@ it("answers a new directory with a hash the client holds and transfers a body on
       supportsCompactProviderSnapshots: () => true,
       supportsProviderSnapshotReferences: () => true,
       publishSnapshot: () => {},
-      listProviderAvailability: async () => [],
       listDraftControls: async () => ({ controls: [], options: {}, defaults: {} }),
     },
   });

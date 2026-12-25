@@ -17,8 +17,6 @@ import {
   type AgentSessionConfig,
   type ProviderSnapshotEntry,
 } from "../../agent/agent-sdk-types.js";
-import type { ProviderAvailability } from "../../agent/agent-manager.js";
-import { featuresFromControls } from "@ren/protocol/option-controls";
 import { foldFeatureValues } from "../../agent/option-controls.js";
 import type { ResolvedDraftControls } from "../../ren/agent-manager/draft-options.js";
 import type { ProviderOptions } from "@ren/protocol/agent-types";
@@ -46,7 +44,6 @@ export interface ProviderCatalogSessionHost {
   supportsCompactProviderSnapshots(): boolean;
   supportsProviderSnapshotReferences(): boolean;
   publishSnapshot(project: () => SessionOutboundMessage | null): void;
-  listProviderAvailability(): Promise<ProviderAvailability[]>;
   invalidateProviderAvailability?: (provider?: AgentProvider) => void;
   listDraftControls(config: AgentSessionConfig): Promise<ResolvedDraftControls>;
 }
@@ -375,71 +372,6 @@ export class ProviderCatalogSession {
       this.host.emit({
         type: "provider.controls.list.response",
         payload: { provider, error: getErrorMessage(error), fetchedAt, requestId: msg.requestId },
-      });
-    }
-  }
-
-  // COMPAT(featureValues): added in v0.15.0, remove after 2027-05-01. Answered from controls.
-  async handleListProviderFeaturesRequest(
-    msg: Extract<SessionInboundMessage, { type: "list_provider_features_request" }>,
-  ): Promise<void> {
-    const fetchedAt = new Date().toISOString();
-    try {
-      const { controls, options } = await this.host.listDraftControls(
-        buildDraftAgentSessionConfig(msg.draftConfig),
-      );
-      this.host.emit({
-        type: "list_provider_features_response",
-        payload: {
-          provider: msg.draftConfig.provider,
-          features: featuresFromControls({ controls, options }),
-          error: null,
-          fetchedAt,
-          requestId: msg.requestId,
-        },
-      });
-    } catch (error) {
-      this.logger.error(
-        { err: error, provider: msg.draftConfig.provider, draftConfig: msg.draftConfig },
-        `Failed to list features for ${msg.draftConfig.provider}`,
-      );
-      this.host.emit({
-        type: "list_provider_features_response",
-        payload: {
-          provider: msg.draftConfig.provider,
-          error: getErrorMessage(error),
-          fetchedAt,
-          requestId: msg.requestId,
-        },
-      });
-    }
-  }
-
-  async handleListAvailableProvidersRequest(
-    msg: Extract<SessionInboundMessage, { type: "list_available_providers_request" }>,
-  ): Promise<void> {
-    const fetchedAt = new Date().toISOString();
-    try {
-      const providers = await this.host.listProviderAvailability();
-      this.host.emit({
-        type: "list_available_providers_response",
-        payload: {
-          providers,
-          error: null,
-          fetchedAt,
-          requestId: msg.requestId,
-        },
-      });
-    } catch (error) {
-      this.logger.error({ err: error }, "Failed to list provider availability");
-      this.host.emit({
-        type: "list_available_providers_response",
-        payload: {
-          providers: [],
-          error: getErrorMessage(error),
-          fetchedAt,
-          requestId: msg.requestId,
-        },
       });
     }
   }

@@ -26,7 +26,7 @@ The public API is the package root. Imports under `@ren/client/internal/*` are u
 
 `ren up` starts the app's daemon on `127.0.0.1:6768`. `ren-daemon start` on its own listens on `127.0.0.1:6767`.
 
-The client is based on Paseo's, so Paseo's [SDK documentation](https://paseo.sh/docs/sdk) covers agents, workspaces, terminals, provider discovery, events, recipes, and the API reference. Read `@getpaseo/client` as `@ren/client`, and `Paseo` in type and function names as `Ren`. Runnable TypeScript patterns also live in [`examples/`](./examples/README.md).
+The client is based on Paseo's, so Paseo's [SDK documentation](https://paseo.sh/docs/sdk) covers agents, workspaces, terminals, provider discovery, events, recipes, and the API reference. Read `@getpaseo/client` as `@ren/client`, and `Paseo` in type and function names as `Ren`.
 
 ## Runtime
 

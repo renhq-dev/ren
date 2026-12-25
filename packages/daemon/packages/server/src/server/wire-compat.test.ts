@@ -20,7 +20,6 @@ import {
 import { Session, type SessionOptions } from "./session.js";
 import { WorkspaceSetupObservation } from "./workspace-setup-observation.js";
 import { OWNER_PERMISSIONS } from "./authorization/index.js";
-import { DirectorySyncService } from "./directory-sync/index.js";
 import { createProviderSnapshotManagerStub } from "./test-utils/session-stubs.js";
 import type { AgentTimelineRow } from "./agent/agent-manager.js";
 import type { AgentMetric, AgentUsage } from "@ren/protocol/agent-types";
@@ -227,7 +226,6 @@ class EmptyDaemonConfigStore {
 function createSessionForWireCompatTest(options?: {
   clientCapabilities?: Record<string, unknown> | null;
   agentManager?: InMemoryAgentManager;
-  directorySync?: DirectorySyncService;
   messages?: SessionOutboundMessage[];
   onMessageToSource?: SessionOptions["onMessageToSource"];
   rows?: AgentTimelineRow[];
@@ -272,7 +270,6 @@ function createSessionForWireCompatTest(options?: {
     workspaceRegistry:
       options?.workspaceRegistry ??
       (new EmptyWorkspaceRegistry() as unknown as SessionOptions["workspaceRegistry"]),
-    directorySync: options?.directorySync,
     scheduleService: {} as SessionOptions["scheduleService"],
     checkoutDiffManager: {
       async scheduleRefreshForCwd() {},
@@ -509,8 +506,6 @@ describe("wire compatibility", () => {
       {
         type: "project.update",
         payload: {
-          generation: expect.any(String),
-          seq: 1,
           kind: "upsert",
           project: {
             projectId: "project-1",
@@ -524,18 +519,15 @@ describe("wire compatibility", () => {
       },
       {
         type: "project.update",
-        payload: { kind: "remove", projectId: "project-1", generation: expect.any(String), seq: 2 },
+        payload: { kind: "remove", projectId: "project-1" },
       },
     ]);
   });
 
-  test("publishes rapid project mutations in order before incremental reconciliation", async () => {
-    const directorySync = new DirectorySyncService("generation");
-    const initial = directorySync.synchronizeProjects([], {});
+  test("publishes rapid project mutations in order", async () => {
     const messages: SessionOutboundMessage[] = [];
     const session = createSessionForWireCompatTest({
       clientCapabilities: { [CLIENT_CAPS.projectUpdates]: true },
-      directorySync,
       messages,
     });
     const project = createPersistedProjectRecord({
@@ -557,20 +549,6 @@ describe("wire compatibility", () => {
         message.type === "project.update" ? [message.payload.kind] : [],
       ),
     ).toEqual(["upsert", "remove"]);
-    expect(
-      directorySync.synchronizeProjects([], {
-        generation: initial.sync.generation,
-        afterSeq: initial.sync.headSeq,
-      }),
-    ).toEqual({
-      projects: [],
-      sync: {
-        generation: "generation",
-        mode: "changes",
-        headSeq: 2,
-        removals: [{ id: "project-ordered", seq: 2 }],
-      },
-    });
   });
 
   test("downgrades reasoning_merge for clients that do not declare the capability", async () => {

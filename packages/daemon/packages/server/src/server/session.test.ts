@@ -165,34 +165,6 @@ test("cancel_agent_request reports refusal only through its response", async () 
   ]);
 });
 
-test("legacy cancel_agent_request reports refusal through the activity log", async () => {
-  const agentId = "11111111-1111-4111-8111-111111111111";
-  const messages: SessionOutboundMessage[] = [];
-  const session = createSessionForTest({
-    messages,
-    agentManager: {
-      getAgent: vi.fn(() => ({ id: agentId, provider: "codex", lifecycle: "running" })),
-      hasInFlightRun: vi.fn(() => true),
-      cancelAgentRun: vi.fn(async () => ({ status: "refused" as const })),
-    },
-  });
-
-  await session.handleMessage({ type: "cancel_agent_request", agentId });
-
-  expect(messages).toEqual([
-    {
-      type: "activity_log",
-      payload: {
-        id: expect.any(String),
-        timestamp: expect.any(Date),
-        type: "error",
-        content:
-          "Failed to cancel running agent on request: Cannot stop agent 11111111-1111-4111-8111-111111111111 because its active run cancellation was not acknowledged",
-      },
-    },
-  ]);
-});
-
 const checkoutGitMocks = vi.hoisted(() => ({
   getCheckoutStatus: vi.fn(),
   listBranchSuggestions: vi.fn(),
@@ -2875,7 +2847,7 @@ describe("agent config setters", () => {
     ]);
   });
 
-  test("set_agent_mode_request: failure emits the activity_log error frame before the rejected response", async () => {
+  test("set_agent_mode_request: failure emits the rejected response", async () => {
     const messages: SessionOutboundMessage[] = [];
     const session = createSessionForTest({
       messages,
@@ -2891,25 +2863,17 @@ describe("agent config setters", () => {
       requestId: "req-mode-err",
     });
 
-    expect(messages.map((m) => m.type)).toEqual(["activity_log", "set_agent_mode_response"]);
-    expect(messages[0]).toEqual({
-      type: "activity_log",
-      payload: {
-        id: expect.any(String),
-        timestamp: expect.any(Date),
-        type: "error",
-        content: "Failed to set agent mode: mode boom",
+    expect(messages).toEqual([
+      {
+        type: "set_agent_mode_response",
+        payload: {
+          requestId: "req-mode-err",
+          agentId: "agent-1",
+          accepted: false,
+          error: "mode boom",
+        },
       },
-    });
-    expect(messages[1]).toEqual({
-      type: "set_agent_mode_response",
-      payload: {
-        requestId: "req-mode-err",
-        agentId: "agent-1",
-        accepted: false,
-        error: "mode boom",
-      },
-    });
+    ]);
   });
 
   test("set_agent_model_request: success emits accepted response with no notice", async () => {
@@ -2934,7 +2898,7 @@ describe("agent config setters", () => {
     ]);
   });
 
-  test("set_agent_model_request: failure emits the activity_log error frame before the rejected response", async () => {
+  test("set_agent_model_request: failure emits the rejected response", async () => {
     const messages: SessionOutboundMessage[] = [];
     const session = createSessionForTest({
       messages,
@@ -2950,25 +2914,17 @@ describe("agent config setters", () => {
       requestId: "req-model-err",
     });
 
-    expect(messages.map((m) => m.type)).toEqual(["activity_log", "set_agent_model_response"]);
-    expect(messages[0]).toEqual({
-      type: "activity_log",
-      payload: {
-        id: expect.any(String),
-        timestamp: expect.any(Date),
-        type: "error",
-        content: "Failed to set agent model: model boom",
+    expect(messages).toEqual([
+      {
+        type: "set_agent_model_response",
+        payload: {
+          requestId: "req-model-err",
+          agentId: "agent-1",
+          accepted: false,
+          error: "model boom",
+        },
       },
-    });
-    expect(messages[1]).toEqual({
-      type: "set_agent_model_response",
-      payload: {
-        requestId: "req-model-err",
-        agentId: "agent-1",
-        accepted: false,
-        error: "model boom",
-      },
-    });
+    ]);
   });
 
   test("set_agent_thinking_request: success emits accepted response carrying the notice", async () => {
@@ -3002,7 +2958,7 @@ describe("agent config setters", () => {
     ]);
   });
 
-  test("set_agent_thinking_request: failure emits the activity_log error frame before the rejected response", async () => {
+  test("set_agent_thinking_request: failure emits the rejected response", async () => {
     const messages: SessionOutboundMessage[] = [];
     const session = createSessionForTest({
       messages,
@@ -3018,25 +2974,17 @@ describe("agent config setters", () => {
       requestId: "req-thinking-err",
     });
 
-    expect(messages.map((m) => m.type)).toEqual(["activity_log", "set_agent_thinking_response"]);
-    expect(messages[0]).toEqual({
-      type: "activity_log",
-      payload: {
-        id: expect.any(String),
-        timestamp: expect.any(Date),
-        type: "error",
-        content: "Failed to set agent thinking option: thinking boom",
+    expect(messages).toEqual([
+      {
+        type: "set_agent_thinking_response",
+        payload: {
+          requestId: "req-thinking-err",
+          agentId: "agent-1",
+          accepted: false,
+          error: "thinking boom",
+        },
       },
-    });
-    expect(messages[1]).toEqual({
-      type: "set_agent_thinking_response",
-      payload: {
-        requestId: "req-thinking-err",
-        agentId: "agent-1",
-        accepted: false,
-        error: "thinking boom",
-      },
-    });
+    ]);
   });
 });
 
@@ -4673,7 +4621,6 @@ describe("agent.queue RPCs and live updates in Session", () => {
         error: null,
       });
       await new Promise<void>((resolve) => setImmediate(resolve));
-      expect(findByType(messages, "activity_log")).toBeUndefined();
 
       messages.length = 0;
       await session.handleMessage({

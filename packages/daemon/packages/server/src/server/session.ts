@@ -99,7 +99,6 @@ import {
 import { respondToAgentPermission } from "./agent/permission-response.js";
 import type { DaemonConfigStore } from "./daemon-config-store.js";
 import { getErrorMessage, getErrorMessageOr } from "@ren/protocol/error-utils";
-import { workspaceStatusForClient } from "./workspace-waiting-status-compat.js";
 import { workspaceProjectlessForClient } from "./workspace-projectless-compat.js";
 import {
   resolveManagedWorkspaceScope,
@@ -115,7 +114,6 @@ import {
   CLIENT_SHUTDOWN_RPC_REASON,
   normalizeClientRestartRpcReason,
 } from "./lifecycle-reasons.js";
-import { DirectorySyncService } from "./directory-sync/index.js";
 import {
   assertWorkspaceAutomationAllowedForWorkspace,
   clearWorkspaceAutomationBlock,
@@ -413,7 +411,6 @@ interface PendingWorkspaceFlush {
 interface WorkspaceUpdatesSubscriptionState {
   subscriptionId: string;
   owner: OwnedSubscription;
-  syncEnabled?: boolean;
   filter?: WorkspaceUpdatesFilter;
   isBootstrapping: boolean;
   pendingUpdatesByWorkspaceId: Map<string, WorkspaceUpdatePayload>;
@@ -483,7 +480,6 @@ export interface SessionOptions {
   projectRegistry: ProjectRegistry;
   workspaceRegistry: WorkspaceRegistry;
   workspaceBaseBranch?: WorkspaceBaseBranchService;
-  directorySync?: DirectorySyncService;
   filesystem?: SessionFileSystem;
   scheduleService: ScheduleService;
   checkoutDiffManager: CheckoutDiffManager;
@@ -634,10 +630,6 @@ interface WorkspaceUpdateOptions {
   optimisticStatus?: WorkspaceDescriptorPayload["status"];
 }
 
-function resolveDirectorySync(service: DirectorySyncService | undefined): DirectorySyncService {
-  return service ?? new DirectorySyncService();
-}
-
 function describeRegistryTransition(record: ArchivedRecordSnapshot | null): RegistryTransition {
   if (!record) {
     return "created";
@@ -668,11 +660,9 @@ function hasInitialCreationPrompt(
 }
 
 function resolveAgentSubscriptionSnapshotIds(
-  synced: { snapshotAgentIds: Iterable<string> } | null,
   payload: { entries: ReadonlyArray<{ agent: { id: string } }>; pageInfo: { hasMore: boolean } },
   request: { page?: { cursor?: string } },
 ): Iterable<string> | null {
-  if (synced) return synced.snapshotAgentIds;
   if (payload.pageInfo.hasMore || Boolean(request.page?.cursor)) return null;
   return payload.entries.map((entry) => entry.agent.id);
 }
@@ -756,7 +746,6 @@ export class Session {
   private readonly projectRegistry: ProjectRegistry;
   private readonly workspaceRegistry: WorkspaceRegistry;
   private readonly agentDirectory: AgentDirectory;
-  private readonly directorySync: DirectorySyncService;
   private readonly filesystem: SessionFileSystem;
   private readonly github: ForgeService;
   private readonly workspaceGitService: WorkspaceGitService;
@@ -851,7 +840,6 @@ export class Session {
       agentStorage,
       projectRegistry,
       workspaceRegistry,
-      directorySync,
       filesystem,
       scheduleService,
       checkoutDiffManager,
@@ -930,7 +918,6 @@ export class Session {
     this.agentStorage = agentStorage;
     this.projectRegistry = projectRegistry;
     this.workspaceRegistry = workspaceRegistry;
-    this.directorySync = resolveDirectorySync(directorySync);
     this.filesystem = filesystem ?? nodeSessionFileSystem;
     this.github = github ?? createGitHubService();
     this.workspaceGitService = workspaceGitService;
@@ -1107,7 +1094,6 @@ export class Session {
         },
         supportsProviderSnapshotReferences: () =>
           this.supports(CLIENT_CAPS.providerSnapshotReferences),
-        listProviderAvailability: () => this.agentManager.listProviderAvailability(),
         invalidateProviderAvailability: (provider) =>
           this.agentManager.invalidateProviderAvailability(provider),
         listDraftControls: (config) => this.agentManager.listDraftControls(config),
@@ -1256,14 +1242,6 @@ export class Session {
       resolveWorkspacePlacement: (workspaceId) => this.resolveWorkspacePlacementEntry(workspaceId),
       emitWorkspaceUpdateForWorkspaceId: (workspaceId) =>
         this.emitWorkspaceUpdateForWorkspaceId(workspaceId),
-      sequenceAgentUpdate: (payload, agent, project, agentId, includeSequence, includeBackground) =>
-        this.directorySync.sequenceAgentUpdate(
-          payload,
-          agent ? { agent, project } : null,
-          agentId,
-          includeSequence,
-          includeBackground,
-        ),
       logger: this.sessionLogger,
     });
     this.workspaceArchiveOperations = resolveWorkspaceArchiveOperations(workspaceArchiveOperations);
@@ -1499,7 +1477,7 @@ export class Session {
     if (!this.wantsEvent("project.update")) return;
     const message: SessionOutboundMessage = {
       type: "project.update",
-      payload: this.directorySync.sequenceProjectUpdate(projectedPayload, true),
+      payload: projectedPayload,
     };
     this.emit(message);
   }
@@ -1696,17 +1674,7 @@ export class Session {
   }
 
   private handleAgentRunError(agentId: string, error: unknown, context: string): void {
-    const message = errorToFriendlyMessage(error);
     this.sessionLogger.error({ err: error, agentId, context }, `${context} for agent ${agentId}`);
-    this.emit({
-      type: "activity_log",
-      payload: {
-        id: uuidv4(),
-        timestamp: new Date(),
-        type: "error",
-        content: `${context}: ${message}`,
-      },
-    });
   }
 
   /**
@@ -2465,16 +2433,6 @@ export class Session {
             this.sessionLogger.error({ err: emitError }, "Failed to emit rpc_error");
           }
         }
-
-        this.emit({
-          type: "activity_log",
-          payload: {
-            id: uuidv4(),
-            timestamp: new Date(),
-            type: "error",
-            content: `Error: ${err.message}`,
-          },
-        });
       }
     } finally {
       this.inflightRequests--;
@@ -3250,12 +3208,8 @@ export class Session {
         return this.providerCatalogSession.handleListProviderModelsRequest(msg);
       case "list_provider_modes_request":
         return this.providerCatalogSession.handleListProviderModesRequest(msg);
-      case "list_provider_features_request":
-        return this.providerCatalogSession.handleListProviderFeaturesRequest(msg);
       case "provider.controls.list.request":
         return this.providerCatalogSession.handleProviderControlsListRequest(msg);
-      case "list_available_providers_request":
-        return this.providerCatalogSession.handleListAvailableProvidersRequest(msg);
       case "get_providers_snapshot_request":
         return this.providerCatalogSession.handleGetProvidersSnapshotRequest(msg);
       case "refresh_providers_snapshot_request":
@@ -3565,15 +3519,6 @@ export class Session {
         "session: update_agent_request error",
       );
       this.emit({
-        type: "activity_log",
-        payload: {
-          id: uuidv4(),
-          timestamp: new Date(),
-          type: "error",
-          content: `Failed to update agent: ${getErrorMessage(error)}`,
-        },
-      });
-      this.emit({
         type: "update_agent_response",
         payload: {
           requestId,
@@ -3650,15 +3595,6 @@ export class Session {
         { err: error, projectId, requestId },
         "session: project.rename.request error",
       );
-      this.emit({
-        type: "activity_log",
-        payload: {
-          id: uuidv4(),
-          timestamp: new Date(),
-          type: "error",
-          content: `Failed to rename project: ${getErrorMessage(error)}`,
-        },
-      });
       this.emit({
         type: "project.rename.response",
         payload: {
@@ -3765,15 +3701,6 @@ export class Session {
         "session: project.remove.request error",
       );
       this.emit({
-        type: "activity_log",
-        payload: {
-          id: uuidv4(),
-          timestamp: new Date(),
-          type: "error",
-          content: `Failed to remove project: ${getErrorMessage(error)}`,
-        },
-      });
-      this.emit({
         type: "project.remove.response",
         payload: {
           requestId,
@@ -3852,15 +3779,6 @@ export class Session {
         { err: error, workspaceId, requestId },
         "session: workspace.title.set.request error",
       );
-      this.emit({
-        type: "activity_log",
-        payload: {
-          id: uuidv4(),
-          timestamp: new Date(),
-          type: "error",
-          content: `Failed to set workspace title: ${getErrorMessage(error)}`,
-        },
-      });
       this.emit({
         type: "workspace.title.set.response",
         payload: {
@@ -4534,15 +4452,6 @@ export class Session {
           },
         });
       }
-      this.emit({
-        type: "activity_log",
-        payload: {
-          id: uuidv4(),
-          timestamp: new Date(),
-          type: "error",
-          content: "Unable to resume agent: missing persistence handle",
-        },
-      });
       return;
     }
     this.sessionLogger.info(
@@ -4594,15 +4503,6 @@ export class Session {
           },
         });
       }
-      this.emit({
-        type: "activity_log",
-        payload: {
-          id: uuidv4(),
-          timestamp: new Date(),
-          type: "error",
-          content: `Failed to resume agent: ${message}`,
-        },
-      });
     }
   }
 
@@ -4662,15 +4562,6 @@ export class Session {
           requestId,
           error: message,
           errorCode: code,
-        },
-      });
-      this.emit({
-        type: "activity_log",
-        payload: {
-          id: uuidv4(),
-          timestamp: new Date(),
-          type: "error",
-          content: `Failed to import agent: ${message}`,
         },
       });
     }
@@ -4741,15 +4632,6 @@ export class Session {
           },
         });
       }
-      this.emit({
-        type: "activity_log",
-        payload: {
-          id: uuidv4(),
-          timestamp: new Date(),
-          type: "error",
-          content: `Failed to refresh agent: ${message}`,
-        },
-      });
     }
   }
 
@@ -5008,15 +4890,6 @@ export class Session {
         { err: error, agentId, requestId },
         "Failed to respond to permission",
       );
-      this.emit({
-        type: "activity_log",
-        payload: {
-          id: uuidv4(),
-          timestamp: new Date(),
-          type: "error",
-          content: `Failed to respond to permission: ${getErrorMessage(error)}`,
-        },
-      });
       throw error;
     }
   }
@@ -6272,29 +6145,16 @@ export class Session {
           workspaceId,
           options?.removedProjectId,
         );
-        const sequencedRemove = this.directorySync.sequenceWorkspaceUpdate(
-          removePayload,
-          workspace ?? null,
-          workspaceId,
-          subscription.syncEnabled === true,
-          subscription.filter?.includeBackground,
-        );
         this.collectWorkspaceUpdatePayload(
           subscription,
           workspaceId,
-          sequencedRemove,
+          removePayload,
           payloadsToEmit,
         );
         continue;
       }
 
-      const nextPayload: WorkspaceUpdatePayload = this.directorySync.sequenceWorkspaceUpdate(
-        { kind: "upsert", workspace: nextWorkspace },
-        workspace ?? null,
-        workspaceId,
-        subscription.syncEnabled === true,
-        subscription.filter?.includeBackground,
-      );
+      const nextPayload: WorkspaceUpdatePayload = { kind: "upsert", workspace: nextWorkspace };
 
       if (
         lastEmitted &&
@@ -6410,7 +6270,6 @@ export class Session {
           subscriptionId: owner.id,
           filter: request.filter,
           backgroundVisibility,
-          syncEnabled: Boolean(request.sync),
           emit: (message) => {
             if (message.type === "agent_update") owner.emit(message);
           },
@@ -6418,13 +6277,8 @@ export class Session {
         this.refreshObservationProducers();
       }
 
-      const synced = request.sync
-        ? await this.readAgentDirectorySync(request, backgroundVisibility)
-        : null;
-      const payload = synced
-        ? synced.payload
-        : await this.listFetchAgentsEntries(request, backgroundVisibility);
-      const snapshotAgentIds = resolveAgentSubscriptionSnapshotIds(synced, payload, request);
+      const payload = await this.listFetchAgentsEntries(request, backgroundVisibility);
+      const snapshotAgentIds = resolveAgentSubscriptionSnapshotIds(payload, request);
       const snapshotUpdatedAtByAgentId = new Map<string, number>();
       for (const entry of payload.entries) {
         const parsedUpdatedAt = Date.parse(entry.agent.updatedAt);
@@ -6558,7 +6412,6 @@ export class Session {
       ? {
           subscriptionId: owner.id,
           owner,
-          syncEnabled: Boolean(request.sync),
           filter: {
             ...request.filter,
             ...(request.includeBackground ? { includeBackground: true } : {}),
@@ -6588,12 +6441,8 @@ export class Session {
         },
         "fetch_workspaces_request_received",
       );
-      const { payload, clientWorkspaces } = request.sync
-        ? await this.readWorkspaceDirectorySync(request)
-        : await this.listFetchWorkspacesEntries(request).then((page) => ({
-            payload: page,
-            clientWorkspaces: page.entries,
-          }));
+      const payload = await this.listFetchWorkspacesEntries(request);
+      const clientWorkspaces = payload.entries;
 
       this.sessionLogger.debug(
         {
@@ -6693,14 +6542,11 @@ export class Session {
           .filter((project) => !project.archivedAt)
           .map((project) => this.buildProjectDescriptor(project)),
       );
-      const synchronized = request.sync
-        ? this.directorySync.synchronizeProjects(projects, request.sync)
-        : null;
       this.emit({
         type: "project.list.response",
         payload: {
           requestId: request.requestId,
-          ...(synchronized ?? { projects }),
+          projects,
         },
       });
     } catch (error) {
@@ -6715,76 +6561,6 @@ export class Session {
         },
       });
     }
-  }
-
-  private async readAgentDirectorySync(
-    request: Extract<SessionInboundMessage, { type: "fetch_agents_request" }>,
-    backgroundVisibility: BackgroundVisibility,
-  ) {
-    if (request.scope !== "active" || request.filter) {
-      throw new SessionRequestError(
-        "invalid_request",
-        "Sequenced agent directory reads require scope=active and no filter.",
-      );
-    }
-    // The canonical collection is complete; only the read below is scoped.
-    const snapshot = await this.listFetchAgentsEntries(
-      { ...request, page: { limit: Number.MAX_SAFE_INTEGER } },
-      true,
-      { includeProjectless: true },
-    );
-    const result = this.directorySync.synchronizeAgents(
-      snapshot.entries,
-      request.sync ?? {},
-      backgroundVisibility,
-    );
-    const snapshotAgentIds = (
-      await Promise.all(
-        snapshot.entries.map(async (entry) =>
-          (await this.agentDirectory.includes(entry.agent, backgroundVisibility))
-            ? entry.agent.id
-            : null,
-        ),
-      )
-    ).filter((id): id is string => id !== null);
-    const entries = await Promise.all(
-      result.entries.map(async (entry) =>
-        (await this.agentDirectory.includes(entry.agent, backgroundVisibility)) ? entry : null,
-      ),
-    );
-    return {
-      payload: { ...result, entries: entries.filter((entry) => entry !== null) },
-      snapshotAgentIds,
-    };
-  }
-
-  // A sequenced read returns entries tagged with `syncSeq` (and in changes mode only the entries
-  // after the client's cursor), while the client holds every visible descriptor after applying it.
-  // Return that full, untagged, visibility-filtered set so the subscription seeds from what the
-  // client actually holds instead of re-emitting unchanged workspaces on the next Git snapshot.
-  private async readWorkspaceDirectorySync(
-    request: Extract<SessionInboundMessage, { type: "fetch_workspaces_request" }>,
-  ) {
-    if (request.filter)
-      throw new SessionRequestError(
-        "invalid_request",
-        "Sequenced workspace directory reads do not support filters.",
-      );
-    const allWorkspaces = await this.workspaceDirectory.listDescriptors();
-    const result = this.directorySync.synchronizeWorkspaces(
-      allWorkspaces,
-      request.sync ?? {},
-      request.includeBackground,
-    );
-    const matchesVisibility = (workspace: WorkspaceDescriptorPayload) =>
-      request.includeBackground || !workspace.background;
-    return {
-      payload: {
-        ...result,
-        entries: result.entries.filter(matchesVisibility),
-      },
-      clientWorkspaces: allWorkspaces.filter(matchesVisibility),
-    };
   }
 
   // Build the bootstrap snapshot used by `flushBootstrappedWorkspaceUpdates`
@@ -9059,17 +8835,11 @@ export class Session {
     message: SessionOutboundMessage,
     source?: object,
   ): SessionOutboundMessage {
-    const supportsWaiting = source
-      ? this.supportsForSource(CLIENT_CAPS.workspaceWaitingStatus, source)
-      : this.supports(CLIENT_CAPS.workspaceWaitingStatus);
     const supportsProjectless = source
       ? this.supportsForSource(CLIENT_CAPS.projectlessWorkspaces, source)
       : this.supports(CLIENT_CAPS.projectlessWorkspaces);
     return workspaceProjectlessForClient(
-      workspaceStatusForClient(
-        this.workspaceSetupMessageForClient(message, source),
-        supportsWaiting,
-      ),
+      this.workspaceSetupMessageForClient(message, source),
       supportsProjectless,
     );
   }
@@ -9270,7 +9040,6 @@ function sessionEventCategory(message: SessionOutboundMessage): SessionEventSubs
     case "agent.provider_subagents.update":
     case "agent.background_work.update":
     case "plugin.notification":
-    case "activity_log":
       return message.type;
     case "status":
       return statusEventCategory(message.payload.status);

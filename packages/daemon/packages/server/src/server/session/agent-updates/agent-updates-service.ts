@@ -33,7 +33,6 @@ type PendingAgentUpdate =
 interface AgentUpdatesSubscriptionState {
   subscriptionId: string;
   emit: (message: SessionOutboundMessage) => void;
-  syncEnabled: boolean;
   filter?: AgentUpdatesFilter;
   backgroundVisibility: BackgroundVisibility;
   isBootstrapping: boolean;
@@ -53,7 +52,6 @@ export interface AgentUpdatesService {
     emit?: (message: SessionOutboundMessage) => void;
     filter?: AgentUpdatesFilter;
     backgroundVisibility?: BackgroundVisibility;
-    syncEnabled?: boolean;
   }): void;
   flushBootstrapped(
     subscriptionId: string,
@@ -97,14 +95,6 @@ export interface AgentUpdatesServiceDeps {
     workspace?: PersistedWorkspaceRecord | null;
   } | null>;
   emitWorkspaceUpdateForWorkspaceId(workspaceId: string): Promise<void>;
-  sequenceAgentUpdate<T extends AgentUpdatePayload>(
-    payload: T,
-    agent: AgentSnapshotPayload | null,
-    project: ProjectPlacementPayload | null,
-    agentId: string,
-    includeSequence: boolean,
-    backgroundVisibility: BackgroundVisibility,
-  ): T;
   logger: pino.Logger;
 }
 
@@ -239,33 +229,16 @@ export function createAgentUpdatesService(deps: AgentUpdatesServiceDeps): AgentU
   const subscriptions = new Map<string, AgentUpdatesSubscriptionState>();
   const liveAgentUpdateTails = new Map<string, Promise<void>>();
   const pendingWorkspaceUpdates = new Set<Promise<void>>();
-  const sequence = <T extends AgentUpdatePayload>(
-    sub: AgentUpdatesSubscriptionState,
-    payload: T,
-    agent: AgentSnapshotPayload | null,
-    project: ProjectPlacementPayload | null,
-    agentId: string,
-  ) =>
-    deps.sequenceAgentUpdate(
-      payload,
-      agent,
-      project,
-      agentId,
-      sub.syncEnabled === true,
-      sub.backgroundVisibility,
-    );
 
   function emitLiveUpdate(sub: AgentUpdatesSubscriptionState, update: PendingAgentUpdate): void {
     if (subscriptions.get(sub.subscriptionId) !== sub) return;
     if (update.kind === "upsert") {
       sub.includedAgentIds?.add(update.agent.id);
-      const payload = sequence(sub, update, update.agent, update.project, update.agent.id);
-      sub.emit({ type: "agent_update", payload });
+      sub.emit({ type: "agent_update", payload: update });
       return;
     }
 
-    // Never emit a removal (or advance DirectorySync sequence numbers) for an agent
-    // that is not currently present in this subscription's directory.
+    // Never emit a removal for an agent that is not currently present in this subscription's directory.
     if (sub.includedAgentIds !== null) {
       if (!sub.includedAgentIds.has(update.agentId)) return;
       sub.includedAgentIds.delete(update.agentId);
@@ -274,14 +247,7 @@ export function createAgentUpdatesService(deps: AgentUpdatesServiceDeps): AgentU
       kind: "remove",
       agentId: update.agentId,
     };
-    const payload = sequence(
-      sub,
-      wireUpdate,
-      update.canonical?.agent ?? null,
-      update.canonical?.project ?? null,
-      update.agentId,
-    );
-    sub.emit({ type: "agent_update", payload });
+    sub.emit({ type: "agent_update", payload: wireUpdate });
   }
 
   function bufferOrEmit(sub: AgentUpdatesSubscriptionState, update: PendingAgentUpdate): void {
@@ -298,13 +264,11 @@ export function createAgentUpdatesService(deps: AgentUpdatesServiceDeps): AgentU
     emit?: (message: SessionOutboundMessage) => void;
     filter?: AgentUpdatesFilter;
     backgroundVisibility?: BackgroundVisibility;
-    syncEnabled?: boolean;
   }): void {
     subscriptions.set(input.subscriptionId, {
       ...input,
       backgroundVisibility: input.backgroundVisibility ?? false,
       emit: input.emit ?? deps.emit,
-      syncEnabled: input.syncEnabled ?? false,
       isBootstrapping: true,
       pendingUpdatesByAgentId: new Map(),
       includedAgentIds: new Set(),

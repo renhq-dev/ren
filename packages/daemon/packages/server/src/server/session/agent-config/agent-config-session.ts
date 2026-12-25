@@ -1,7 +1,6 @@
 import type pino from "pino";
-import { v4 as uuidv4 } from "uuid";
 import type { AgentProvider } from "@ren/protocol/agent-types";
-import { getErrorMessage, getErrorMessageOr } from "@ren/protocol/error-utils";
+import { getErrorMessageOr } from "@ren/protocol/error-utils";
 import type { AgentConfigApply } from "@ren/protocol/messages";
 import type { AgentProviderNotice } from "../../agent/agent-sdk-types.js";
 import type { ProviderOptionsPatch } from "../../agent/option-controls.js";
@@ -238,15 +237,6 @@ export class AgentConfigSession {
     } catch (error) {
       this.logger.error({ err: error, ...logFields }, `session: ${logLabel} error`);
       await this.emitAfterAgentUpdates(agentId, () => {
-        this.host.emit({
-          type: "activity_log",
-          payload: {
-            id: uuidv4(),
-            timestamp: new Date(),
-            type: "error",
-            content: `${failureText}: ${getErrorMessage(error)}`,
-          },
-        });
         emitResponse({
           requestId,
           agentId,

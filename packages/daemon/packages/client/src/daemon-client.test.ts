@@ -10,7 +10,6 @@ import {
   getDaemonHelloRejection,
   normalizeHelloRejection,
   supportsUsageReports,
-  type DaemonClientTrace,
   type DaemonTransport,
   type Logger,
 } from "./daemon-client";
@@ -42,24 +41,6 @@ function createMockLogger() {
     info: vi.fn(),
     warn: vi.fn(),
     error: vi.fn(),
-  };
-}
-
-interface TraceRecord {
-  phase: "begin" | "end";
-  name?: string;
-  args?: Record<string, string>;
-}
-
-function createTraceRecorder(): { trace: DaemonClientTrace; records: TraceRecord[] } {
-  const records: TraceRecord[] = [];
-  return {
-    trace: {
-      isEnabled: () => true,
-      beginSection: (name, args) => records.push({ phase: "begin", name, args }),
-      endSection: () => records.push({ phase: "end" }),
-    },
-    records,
   };
 }
 
@@ -195,93 +176,6 @@ afterEach(async () => {
   clients.length = 0;
   vi.useRealTimers();
   vi.unstubAllGlobals();
-});
-
-test("traces WebSocket frames, message types, and JSON parse duration", async () => {
-  const mock = createMockTransport();
-  const recorder = createTraceRecorder();
-  const client = new DaemonClient({
-    url: "ws://test",
-    clientId: "trace_unit_test",
-    transportFactory: () => mock.transport,
-    reconnect: { enabled: false },
-    trace: recorder.trace,
-  });
-  clients.push(client);
-
-  const connectPromise = client.connect();
-  mock.triggerOpen({ preserveSent: true });
-  await connectPromise;
-
-  const response = client.fetchAgents({ requestId: "diagnostic-request", scope: "active" });
-  mock.triggerMessage(
-    wrapSessionMessage({
-      type: "fetch_agents_response",
-      payload: {
-        requestId: "diagnostic-request",
-        entries: [],
-        pageInfo: { nextCursor: null, prevCursor: null, hasMore: false },
-      },
-    }),
-  );
-  await response;
-  const spans = recorder.records.filter((record) => record.phase === "begin");
-  expect(spans).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        name: "ren.ws.frame.inbound",
-        args: {
-          kind: "text",
-          size: expect.any(String),
-          sizeUnit: "utf16-code-units",
-          connectionAttempt: "1",
-        },
-      }),
-      expect.objectContaining({ name: "ren.ws.json.parse" }),
-      expect.objectContaining({ name: "ren.ws.validate" }),
-      expect.objectContaining({
-        name: "ren.ws.message.outbound",
-        args: {
-          envelopeType: "session",
-          messageType: "fetch_agents_request",
-          requestId: "diagnostic-request",
-          connectionAttempt: "1",
-        },
-      }),
-      expect.objectContaining({
-        name: "ren.ws.message.inbound",
-        args: {
-          envelopeType: "session",
-          messageType: "fetch_agents_response",
-          requestId: "diagnostic-request",
-          connectionAttempt: "1",
-        },
-      }),
-      expect.objectContaining({
-        name: "ren.ws.dispatch",
-        args: {
-          messageType: "fetch_agents_response",
-          requestId: "diagnostic-request",
-          connectionAttempt: "1",
-        },
-      }),
-    ]),
-  );
-  const stack: string[] = [];
-  const parentage: [string, string | undefined][] = [];
-  for (const record of recorder.records) {
-    if (record.phase === "begin") {
-      parentage.push([record.name, stack.at(-1)]);
-      stack.push(record.name);
-    } else {
-      expect(stack.length).toBeGreaterThan(0);
-      stack.pop();
-    }
-  }
-  expect(stack).toEqual([]);
-  expect(parentage).toContainEqual(["ren.ws.frame.outbound", "ren.ws.message.outbound"]);
-  expect(parentage).toContainEqual(["ren.ws.dispatch", "ren.ws.frame.inbound"]);
-  expect(JSON.stringify(recorder.records)).not.toContain("trace_unit_test");
 });
 
 const noopLogger: Logger = {
@@ -5514,58 +5408,6 @@ test("cancels waiters when send fails (no leaked timeouts)", async () => {
   vi.useRealTimers();
 });
 
-test("lists available providers via RPC", async () => {
-  const logger = createMockLogger();
-  const mock = createMockTransport();
-
-  const client = new DaemonClient({
-    url: "ws://test",
-    clientId: "clsk_unit_test",
-    logger,
-    reconnect: { enabled: false },
-    transportFactory: () => mock.transport,
-  });
-  clients.push(client);
-
-  const connectPromise = client.connect();
-  mock.triggerOpen();
-  await connectPromise;
-
-  const promise = client.listAvailableProviders();
-  expect(mock.sent).toHaveLength(1);
-
-  const request = parseSentFrame(mock.sent[0]);
-  expect(request.type).toBe("list_available_providers_request");
-
-  mock.triggerMessage(
-    JSON.stringify({
-      type: "session",
-      message: {
-        type: "list_available_providers_response",
-        payload: {
-          providers: [
-            { provider: "claude", available: true, error: null },
-            { provider: "codex", available: false, error: "Missing binary" },
-          ],
-          error: null,
-          fetchedAt: "2026-02-12T00:00:00.000Z",
-          requestId: request.requestId,
-        },
-      },
-    }),
-  );
-
-  await expect(promise).resolves.toEqual({
-    providers: [
-      { provider: "claude", available: true, error: null },
-      { provider: "codex", available: false, error: "Missing binary" },
-    ],
-    error: null,
-    fetchedAt: "2026-02-12T00:00:00.000Z",
-    requestId: request.requestId,
-  });
-});
-
 test("requests provider snapshots conditionally and expands the compact response", async () => {
   const mock = createMockTransport();
   const client = new DaemonClient({
@@ -5885,14 +5727,16 @@ test("emits output events for the active terminal stream", async () => {
   await connectPromise;
 
   const seen: string[] = [];
-  const unsubscribe = client.onTerminalStreamEvent((event) => {
-    if (event.type !== "output") {
-      return;
-    }
-    seen.push(new TextDecoder().decode(event.data));
-  });
-
-  const subscribePromise = client.subscribeTerminal("term-1", { requestId: "sub-1" });
+  const subscription = client.observeTerminal(
+    "term-1",
+    (event) => {
+      if (event.type !== "output") {
+        return;
+      }
+      seen.push(new TextDecoder().decode(event.data));
+    },
+    { requestId: "sub-1" },
+  );
   await vi.waitFor(() =>
     expect(parseSentFrame(mock.sent.at(-1)).type).toBe("subscribe_terminal_request"),
   );
@@ -5908,7 +5752,7 @@ test("emits output events for the active terminal stream", async () => {
       },
     }),
   );
-  await subscribePromise;
+  await subscription.ready;
 
   mock.triggerMessage(
     encodeTerminalStreamFrame({
@@ -5920,7 +5764,6 @@ test("emits output events for the active terminal stream", async () => {
 
   expect(seen).toEqual(["hello"]);
   expect(mock.sent).toHaveLength(1);
-  unsubscribe();
 });
 
 test.each([5, 500, 10000])(
@@ -5944,15 +5787,17 @@ test.each([5, 500, 10000])(
 
     const events: unknown[] = [];
     const replayEvents: unknown[] = [];
-    client.onTerminalStreamEvent((event) => {
-      if (event.type === "replay") replayEvents.push(event.replay);
-      events.push(event);
-    });
-
-    const subscribePromise = client.subscribeTerminal("term-1", {
-      requestId: "sub-2",
-      restore: { mode: "visible-snapshot", scrollbackLines: history },
-    });
+    const subscription = client.observeTerminal(
+      "term-1",
+      (event) => {
+        if (event.type === "replay") replayEvents.push(event.replay);
+        events.push(event);
+      },
+      {
+        requestId: "sub-2",
+        restore: { mode: "visible-snapshot", scrollbackLines: history },
+      },
+    );
     await vi.waitFor(() =>
       expect(parseSentFrame(mock.sent.at(-1)).type).toBe("subscribe_terminal_request"),
     );
@@ -5972,7 +5817,7 @@ test.each([5, 500, 10000])(
         },
       }),
     );
-    await subscribePromise;
+    await subscription.ready;
 
     const state = {
       rows: 1,
@@ -6015,7 +5860,7 @@ test("sends explicit terminal input and resize commands", async () => {
   mock.triggerOpen();
   await connectPromise;
 
-  const subscribePromise = client.subscribeTerminal("term-1", { requestId: "sub-3" });
+  const subscription = client.observeTerminal("term-1", () => {}, { requestId: "sub-3" });
   await vi.waitFor(() =>
     expect(parseSentFrame(mock.sent.at(-1)).type).toBe("subscribe_terminal_request"),
   );
@@ -6031,7 +5876,7 @@ test("sends explicit terminal input and resize commands", async () => {
       },
     }),
   );
-  await subscribePromise;
+  await subscription.ready;
   mock.sent.length = 0;
 
   client.sendTerminalInput("term-1", {
@@ -6077,14 +5922,16 @@ test("routes concurrent terminal stream frames by slot", async () => {
   await connectPromise;
 
   const seen: string[] = [];
-  client.onTerminalStreamEvent((event) => {
-    if (event.type !== "output") {
+  const recordOutput = (event: { type: string; terminalId: string; data?: Uint8Array }) => {
+    if (event.type !== "output" || !event.data) {
       return;
     }
     seen.push(`${event.terminalId}:${new TextDecoder().decode(event.data)}`);
-  });
+  };
 
-  const subscribeFirstPromise = client.subscribeTerminal("term-1", { requestId: "sub-multi-1" });
+  const firstSubscription = client.observeTerminal("term-1", recordOutput, {
+    requestId: "sub-multi-1",
+  });
   await vi.waitFor(() =>
     expect(parseSentFrame(mock.sent.at(-1)).type).toBe("subscribe_terminal_request"),
   );
@@ -6100,9 +5947,11 @@ test("routes concurrent terminal stream frames by slot", async () => {
       },
     }),
   );
-  await subscribeFirstPromise;
+  await firstSubscription.ready;
 
-  const subscribeSecondPromise = client.subscribeTerminal("term-2", { requestId: "sub-multi-2" });
+  const secondSubscription = client.observeTerminal("term-2", recordOutput, {
+    requestId: "sub-multi-2",
+  });
   await vi.waitFor(() =>
     expect(parseSentFrame(mock.sent.at(-1)).type).toBe("subscribe_terminal_request"),
   );
@@ -6118,7 +5967,7 @@ test("routes concurrent terminal stream frames by slot", async () => {
       },
     }),
   );
-  await subscribeSecondPromise;
+  await secondSubscription.ready;
   mock.sent.length = 0;
 
   mock.triggerMessage(
@@ -6179,14 +6028,16 @@ test("ignores terminal stream frames after terminal_stream_exit", async () => {
   await connectPromise;
 
   const seen: string[] = [];
-  const unsubscribe = client.onTerminalStreamEvent((event) => {
-    if (event.type !== "output") {
-      return;
-    }
-    seen.push(new TextDecoder().decode(event.data));
-  });
-
-  const subscribePromise = client.subscribeTerminal("term-1", { requestId: "sub-4" });
+  const subscription = client.observeTerminal(
+    "term-1",
+    (event) => {
+      if (event.type !== "output") {
+        return;
+      }
+      seen.push(new TextDecoder().decode(event.data));
+    },
+    { requestId: "sub-4" },
+  );
   await vi.waitFor(() =>
     expect(parseSentFrame(mock.sent.at(-1)).type).toBe("subscribe_terminal_request"),
   );
@@ -6202,7 +6053,7 @@ test("ignores terminal stream frames after terminal_stream_exit", async () => {
       },
     }),
   );
-  await subscribePromise;
+  await subscription.ready;
 
   mock.triggerMessage(
     encodeTerminalStreamFrame({
@@ -6247,7 +6098,6 @@ test("ignores terminal stream frames after terminal_stream_exit", async () => {
     }),
   );
   await Promise.resolve();
-  unsubscribe();
 });
 
 test("parses canonical agent_stream tool_call payloads without crashing", async () => {

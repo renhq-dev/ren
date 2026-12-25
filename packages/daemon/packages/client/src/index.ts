@@ -27,10 +27,7 @@ import type {
   FetchWorkspacesRequestMessage,
   FetchWorkspacesResponseMessage,
   GetProvidersSnapshotResponseMessage,
-  ListAvailableProvidersResponse,
   ListCommandsResponse,
-  ListProviderFeaturesRequestMessage,
-  ListProviderFeaturesResponseMessage,
   ProviderControlsListRequestMessage,
   ProviderControlsListResponseMessage,
   ListProviderModelsResponseMessage,
@@ -145,8 +142,6 @@ export interface RenClientConfig {
     baseDelayMs?: number;
     maxDelayMs?: number;
   };
-  runtimeMetricsIntervalMs?: number;
-  runtimeMetricsWindowMs?: number;
 }
 
 export type RenWorkspace = WorkspaceDescriptorPayload;
@@ -585,14 +580,6 @@ export interface RenProviderControlsInput extends Omit<
   provider: string;
 }
 export type RenProviderControlsResult = ProviderControlsListResponseMessage["payload"];
-/** @deprecated Use `RenProviderControlsInput`. */
-export type RenProviderFeaturesInput = Omit<
-  ListProviderFeaturesRequestMessage["draftConfig"],
-  "provider" | "model"
-> & { provider: string };
-/** @deprecated Use `RenProviderControlsResult`. */
-export type RenProviderFeaturesResult = ListProviderFeaturesResponseMessage["payload"];
-export type RenProviderAvailabilityResult = ListAvailableProvidersResponse["payload"];
 export type RenProviderSnapshotResult = GetProvidersSnapshotResponseMessage["payload"];
 export type RenProviderSnapshotUpdate = Extract<
   SessionOutboundMessage,
@@ -633,12 +620,6 @@ export interface RenProviderActions {
     draftConfig: RenProviderControlsInput,
     options?: { requestId?: string },
   ): Promise<RenProviderControlsResult>;
-  /** @deprecated Use `listControls`. */
-  listFeatures(
-    draftConfig: RenProviderFeaturesInput,
-    options?: { requestId?: string },
-  ): Promise<RenProviderFeaturesResult>;
-  listAvailable(options?: { requestId?: string }): Promise<RenProviderAvailabilityResult>;
   snapshot(options?: RenProviderListOptions): Promise<RenProviderSnapshotResult>;
   /** Resolves after the daemon's lazy provider discovery has finished. */
   waitForReady(options?: RenProviderWaitOptions): Promise<RenProviderSnapshotResult>;
@@ -961,15 +942,10 @@ export function createRenApi(
     providers: {
       listModels: (provider, options) => daemonClient.listProviderModels(provider, options),
       listModes: (provider, options) => daemonClient.listProviderModes(provider, options),
-      listFeatures: ({ provider: providerModel, ...draftConfig }, options) => {
-        const { provider, model } = parseProviderModel(providerModel);
-        return daemonClient.listProviderFeatures({ ...draftConfig, provider, model }, options);
-      },
       listControls: ({ provider: providerModel, ...draftConfig }, options) => {
         const { provider, model } = parseProviderModel(providerModel);
         return daemonClient.listProviderControls({ ...draftConfig, provider, model }, options);
       },
-      listAvailable: (options) => daemonClient.listAvailableProviders(options),
       snapshot: (options) => daemonClient.getProvidersSnapshot(options),
       waitForReady: (options) =>
         waitForProvidersReady(

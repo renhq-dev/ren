@@ -89,11 +89,9 @@ import type {
   ProjectGithubCloneResponse,
   ArchiveWorkspaceResponseMessage,
   ListCommandsResponse,
-  ListProviderFeaturesResponseMessage,
   ProviderControlsListResponseMessage,
   ListProviderModelsResponseMessage,
   ListProviderModesResponseMessage,
-  ListAvailableProvidersResponse,
   GetProvidersSnapshotResponseMessage,
   RefreshProvidersSnapshotResponseMessage,
   ProviderDiagnosticResponseMessage,
@@ -145,7 +143,6 @@ import type {
 import {
   asUint8Array,
   decodeTerminalStreamFrame,
-  TerminalStreamOpcode,
 } from "@ren/protocol/binary-frames/terminal-wire";
 import {
   decodeFileTransferFrame,
@@ -176,7 +173,6 @@ import type {
   DaemonTransportFactory,
   WebSocketFactory,
 } from "./daemon-client-transport-types.js";
-import { DaemonClientRuntimeMetrics } from "./daemon-client-runtime-metrics.js";
 import {
   normalizeProviderSnapshotUpdateMessage,
   normalizeProvidersSnapshotPayload,
@@ -567,9 +563,6 @@ export interface DaemonClientConfig {
     baseDelayMs?: number;
     maxDelayMs?: number;
   };
-  runtimeMetricsIntervalMs?: number;
-  runtimeMetricsWindowMs?: number;
-  trace?: DaemonClientTrace;
   capabilities?: Partial<Record<ClientCapability, unknown>>;
   /** Host-supplied stateless per-frame codecs (e.g. Node zlib, Web CompressionStream, native libz). */
   frameCodecs?: readonly FrameCodec[];
@@ -584,12 +577,6 @@ export interface DaemonClientConfig {
   syncPersistence?: SyncPersistence;
   /** Retry delays after a synced resource fails. Defaults to 1 s doubling up to 30 s. */
   syncBackoff?: Partial<SyncBackoff>;
-}
-
-export interface DaemonClientTrace {
-  isEnabled(): boolean;
-  beginSection(name: string, args?: Record<string, string>): void;
-  endSection(): void;
 }
 
 /** A queued agent message carries the applied behavior and what happens next. */
@@ -717,11 +704,9 @@ export interface FileUploadInput {
   chunkSize?: number;
 }
 export type FileUploadResult = FileUploadResponse["payload"];
-type ListProviderFeaturesPayload = ListProviderFeaturesResponseMessage["payload"];
 export type ListProviderControlsPayload = ProviderControlsListResponseMessage["payload"];
 type ListProviderModelsPayload = ListProviderModelsResponseMessage["payload"];
 type ListProviderModesPayload = ListProviderModesResponseMessage["payload"];
-type ListAvailableProvidersPayload = ListAvailableProvidersResponse["payload"];
 type GetProvidersSnapshotPayload = GetProvidersSnapshotResponseMessage["payload"];
 type RefreshProvidersSnapshotPayload = RefreshProvidersSnapshotResponseMessage["payload"];
 type ProviderDiagnosticPayload = ProviderDiagnosticResponseMessage["payload"];
@@ -1308,13 +1293,6 @@ function concatByteChunks(chunks: Uint8Array[], size: number): Uint8Array {
   return bytes;
 }
 
-function getTransportFrameSize(frame: string | Uint8Array | ArrayBuffer): number {
-  if (typeof frame === "string") {
-    return frame.length;
-  }
-  return frame.byteLength;
-}
-
 function assertTransportFrameFits(frame: string | Uint8Array | ArrayBuffer): void {
   if (typeof frame !== "string") {
     if (frame.byteLength > MAX_WEBSOCKET_MESSAGE_BYTES)
@@ -1326,34 +1304,6 @@ function assertTransportFrameFits(frame: string | Uint8Array | ArrayBuffer): voi
   const size = new TextEncoder().encode(frame).byteLength;
   if (size > MAX_WEBSOCKET_MESSAGE_BYTES)
     throw messageTooLargeError(size, MAX_WEBSOCKET_MESSAGE_BYTES);
-}
-
-function describeInboundTransportFrame(frame: unknown): Record<string, string> {
-  if (typeof frame === "string") {
-    return { kind: "text", size: String(frame.length), sizeUnit: "utf16-code-units" };
-  }
-  if (frame instanceof ArrayBuffer || ArrayBuffer.isView(frame)) {
-    return { kind: "binary", size: String(frame.byteLength), sizeUnit: "bytes" };
-  }
-  return { kind: "unknown", size: "0" };
-}
-
-function describeRequestIdentity(value: unknown): Record<string, string> {
-  if (!value || typeof value !== "object") return {};
-  const message = "message" in value ? value.message : value;
-  if (!message || typeof message !== "object") return {};
-  if ("requestId" in message && typeof message.requestId === "string")
-    return { requestId: message.requestId };
-  if (
-    "payload" in message &&
-    message.payload &&
-    typeof message.payload === "object" &&
-    "requestId" in message.payload &&
-    typeof message.payload.requestId === "string"
-  ) {
-    return { requestId: message.payload.requestId };
-  }
-  return {};
 }
 
 function hashForLog(value: string): string {
@@ -1470,7 +1420,6 @@ function buildFetchAgentsRequest(
     ...(options?.sort ? { sort: options.sort } : {}),
     ...(options?.page ? { page: options.page } : {}),
     ...(options?.subscribe ? { subscribe: options.subscribe } : {}),
-    ...(options?.sync ? { sync: options.sync } : {}),
     ...(options?.includeBackground !== undefined
       ? { includeBackground: options.includeBackground }
       : {}),
@@ -1532,7 +1481,6 @@ export class DaemonClientCore {
   private connectionAttempt: ConnectionAttempt | null = null;
   private pendingGenericTransportErrorTimeout: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempt = 0;
-  private traceConnectionAttempt = 0;
   private shouldReconnect = true;
   private connectPromise: Promise<void> | null = null;
   private connectResolve: (() => void) | null = null;
@@ -1565,8 +1513,6 @@ export class DaemonClientCore {
   private readonly logClientIdHash: string;
   private readonly logGeneration: number | null;
   private lastServerInfoMessage: ServerInfoStatusPayload | null = null;
-  private runtimeMetricsInterval: ReturnType<typeof setInterval> | null = null;
-  private runtimeMetrics: DaemonClientRuntimeMetrics | null = null;
   private pingProbe: PingProbe | null = null;
   private livenessHeartbeatTimer: ReturnType<typeof setTimeout> | null = null;
   private consecutiveLivenessFailures = 0;
@@ -1602,27 +1548,6 @@ export class DaemonClientCore {
       Number.isFinite(this.config.runtimeGeneration)
         ? this.config.runtimeGeneration
         : null;
-    const runtimeMetricsIntervalMs =
-      typeof config.runtimeMetricsIntervalMs === "number" && config.runtimeMetricsIntervalMs > 0
-        ? config.runtimeMetricsIntervalMs
-        : 0;
-    if (runtimeMetricsIntervalMs > 0) {
-      const runtimeMetricsWindowMs =
-        typeof config.runtimeMetricsWindowMs === "number" && config.runtimeMetricsWindowMs > 0
-          ? Math.max(config.runtimeMetricsWindowMs, runtimeMetricsIntervalMs)
-          : undefined;
-      this.runtimeMetrics = new DaemonClientRuntimeMetrics(
-        this.logger,
-        {
-          serverId: this.logServerId,
-          getConnectionStatus: () => this.connectionState.status,
-        },
-        runtimeMetricsWindowMs ? { windowMs: runtimeMetricsWindowMs } : undefined,
-      );
-      this.runtimeMetricsInterval = setInterval(() => {
-        this.runtimeMetrics?.flush();
-      }, runtimeMetricsIntervalMs);
-    }
   }
 
   // ============================================================================
@@ -1701,7 +1626,6 @@ export class DaemonClientCore {
         headers: selected.headers,
         ...(selected.protocols ? { protocols: selected.protocols } : {}),
       });
-      this.traceConnectionAttempt += 1;
       this.transport = transport;
       this.frameTransport = new FrameTransport({
         get supportsDrain() {
@@ -1719,7 +1643,6 @@ export class DaemonClientCore {
       this.armHandshakeTimeout(attempt);
       this.transportCleanup = [
         transport.onOpen(() => {
-          this.traceInstant("ren.connection.open");
           if (this.pendingGenericTransportErrorTimeout) {
             clearTimeout(this.pendingGenericTransportErrorTimeout);
             this.pendingGenericTransportErrorTimeout = null;
@@ -1728,11 +1651,6 @@ export class DaemonClientCore {
           void this.sendHelloMessage();
         }),
         transport.onClose((event) => {
-          this.traceInstant("ren.connection.close", {
-            code: String(
-              event && typeof event === "object" && "code" in event ? event.code : "unknown",
-            ),
-          });
           if (this.pendingGenericTransportErrorTimeout) {
             clearTimeout(this.pendingGenericTransportErrorTimeout);
             this.pendingGenericTransportErrorTimeout = null;
@@ -1755,7 +1673,6 @@ export class DaemonClientCore {
           });
         }),
         transport.onError((event) => {
-          this.traceInstant("ren.connection.error");
           this.clearConnectionAttempt();
           const reason = describeTransportError(event);
           const isGeneric = reason === "Transport error";
@@ -1856,12 +1773,6 @@ export class DaemonClientCore {
     this.providerSnapshotUpdates.clear();
     this.clearWaiters(new Error("Daemon client closed"));
     this.lastServerInfoMessage = null;
-    if (this.runtimeMetricsInterval) {
-      clearInterval(this.runtimeMetricsInterval);
-      this.runtimeMetricsInterval = null;
-      this.runtimeMetrics?.flush({ final: true });
-      this.runtimeMetrics = null;
-    }
     // Transition out of "connected" synchronously when the transport is dropped, before
     // async teardown yields, so listeners/heartbeats never observe status="connected" with a null transport.
     this.updateConnectionState(
@@ -2152,51 +2063,13 @@ export class DaemonClientCore {
   // Core Send Helpers
   // ============================================================================
 
-  private beginTraceSection(name: string, args?: Record<string, string>): boolean {
-    const trace = this.config.trace;
-    if (!trace?.isEnabled()) {
-      return false;
-    }
-    trace.beginSection(name, { ...args, connectionAttempt: String(this.traceConnectionAttempt) });
-    return true;
-  }
-
-  private endTraceSection(isOpen: boolean): void {
-    if (isOpen) {
-      this.config.trace?.endSection();
-    }
-  }
-
-  private traceInstant(name: string, args?: Record<string, string>): void {
-    const isOpen = this.beginTraceSection(name, args);
-    this.endTraceSection(isOpen);
-  }
-
-  private beginSessionDispatchTrace(message: SessionOutboundMessage): boolean {
-    if (!this.config.trace?.isEnabled()) return false;
-    const fields = { messageType: message.type, ...describeRequestIdentity(message) };
-    this.traceInstant("ren.ws.message.inbound", { envelopeType: "session", ...fields });
-    return this.beginTraceSection("ren.ws.dispatch", fields);
-  }
-
   private sendJsonMessage(
-    envelopeType: string,
-    messageType: string,
+    _envelopeType: string,
+    _messageType: string,
     message: unknown,
     submitted?: () => void,
   ): Promise<void> {
-    const isOpen =
-      this.config.trace?.isEnabled() === true &&
-      this.beginTraceSection("ren.ws.message.outbound", {
-        envelopeType,
-        messageType,
-        ...describeRequestIdentity(message),
-      });
-    try {
-      return this.sendTransportFrame(JSON.stringify(message), submitted);
-    } finally {
-      this.endTraceSection(isOpen);
-    }
+    return this.sendTransportFrame(JSON.stringify(message), submitted);
   }
 
   private sendSessionPayload(payload: SessionInboundMessage): Promise<void> {
@@ -2217,18 +2090,9 @@ export class DaemonClientCore {
     }
     // The daemon closes the connection on an oversized message, and creations resubmit on reconnect.
     assertTransportFrameFits(frame);
-    const isOpen = this.beginTraceSection("ren.ws.frame.outbound", {
-      kind: typeof frame === "string" ? "text" : "binary",
-      size: String(getTransportFrameSize(frame)),
-      sizeUnit: typeof frame === "string" ? "utf16-code-units" : "bytes",
-    });
-    try {
-      submitted?.();
-      const payload = typeof frame === "string" ? frame : asUint8Array(frame)!;
-      return this.frameTransport!.send(payload);
-    } finally {
-      this.endTraceSection(isOpen);
-    }
+    submitted?.();
+    const payload = typeof frame === "string" ? frame : asUint8Array(frame)!;
+    return this.frameTransport!.send(payload);
   }
 
   /**
@@ -2262,10 +2126,6 @@ export class DaemonClientCore {
       throw new Error(`Transport not connected (status: ${this.connectionState.status})`);
     }
     try {
-      this.traceInstant("ren.ws.message.outbound", {
-        envelopeType: "binary",
-        messageType: "binary",
-      });
       return this.sendTransportFrame(frame);
     } catch (error) {
       if (this.config.suppressSendErrors) {
@@ -3025,7 +2885,6 @@ export class DaemonClientCore {
     const message = this.codec.parseInbound({
       type: "project.list.request",
       requestId: resolvedRequestId,
-      ...(typeof options === "object" && options.sync ? { sync: options.sync } : {}),
     });
     return this.sendRequest({
       requestId: resolvedRequestId,
@@ -5211,34 +5070,6 @@ export class DaemonClientCore {
     });
   }
 
-  /** @deprecated Use `listProviderControls`. */
-  async listProviderFeatures(
-    draftConfig: ListCommandsDraftConfig,
-    options?: { requestId?: string },
-  ): Promise<ListProviderFeaturesPayload> {
-    return this.sendCorrelatedSessionRequest({
-      requestId: options?.requestId,
-      message: {
-        type: "list_provider_features_request",
-        draftConfig,
-      },
-      responseType: "list_provider_features_response",
-      timeout: 90000,
-    });
-  }
-
-  async listAvailableProviders(options?: {
-    requestId?: string;
-  }): Promise<ListAvailableProvidersPayload> {
-    return this.sendCorrelatedSessionRequest({
-      requestId: options?.requestId,
-      message: {
-        type: "list_available_providers_request",
-      },
-      responseType: "list_available_providers_response",
-    });
-  }
-
   async getProvidersSnapshot(options?: {
     cwd?: string;
     ifNoneMatch?: string;
@@ -6108,20 +5939,6 @@ export class DaemonClientCore {
     };
   }
 
-  async subscribeTerminal(
-    terminalId: string,
-    options?: {
-      restore?: SubscribeTerminalRequest["restore"];
-      signal?: AbortSignal;
-      requestId?: string;
-    },
-  ): Promise<
-    SubscribeTerminalPayload & { subscription: OwnedSubscription<SubscribeTerminalPayload> }
-  > {
-    const subscription = this.observeTerminal(terminalId, () => {}, options);
-    return { ...(await subscription.ready), subscription };
-  }
-
   sendTerminalInput(terminalId: string, message: TerminalInput["message"]): void {
     this.sendSessionMessage({ type: "terminal_input", terminalId, message });
   }
@@ -6260,10 +6077,6 @@ export class DaemonClientCore {
       },
       responseType: "schedule/update/response",
     });
-  }
-
-  onTerminalStreamEvent(handler: (event: TerminalStreamEvent) => void): () => void {
-    return this.terminalStreams.onEvent(handler);
   }
 
   // ============================================================================
@@ -6428,52 +6241,28 @@ export class DaemonClientCore {
       return;
     }
 
-    const isOpen = this.beginTraceSection(
-      "ren.ws.frame.inbound",
-      describeInboundTransportFrame(rawData),
-    );
-    try {
-      // Record arrival before conversion: encoding a large text frame is JS work too.
-      const rawBytes = asUint8Array(rawData);
-      if (rawBytes && this.tryHandleBinaryFrame(rawBytes)) {
-        return;
-      }
-      const payload = decodeMessageData(rawData);
-      if (!payload) {
-        return;
-      }
-      this.handleJsonPayload(payload, rawBytes?.byteLength);
-    } finally {
-      this.endTraceSection(isOpen);
+    // Record arrival before conversion: encoding a large text frame is JS work too.
+    const rawBytes = asUint8Array(rawData);
+    if (rawBytes && this.tryHandleBinaryFrame(rawBytes)) {
+      return;
     }
+    const payload = decodeMessageData(rawData);
+    if (!payload) {
+      return;
+    }
+    this.handleJsonPayload(payload);
   }
 
-  private handleJsonPayload(payload: string, rawBytesLength: number | undefined): void {
-    const bytes = rawBytesLength ?? payload.length;
-    const startMs = perfNow();
+  private handleJsonPayload(payload: string): void {
     let parsedJson: unknown;
-    const parseTraceOpen = this.beginTraceSection("ren.ws.json.parse", {
-      size: String(bytes),
-      sizeUnit: rawBytesLength === undefined ? "utf16-code-units" : "bytes",
-    });
     try {
       parsedJson = JSON.parse(payload);
     } catch {
-      this.traceInstant("ren.ws.json.invalid");
       return;
-    } finally {
-      this.endTraceSection(parseTraceOpen);
     }
 
-    const validationTrace = this.beginTraceSection("ren.ws.validate");
-    let parsed: OutboundValidationResult;
-    try {
-      parsed = this.codec.validateOutbound(parsedJson);
-    } finally {
-      this.endTraceSection(validationTrace);
-    }
+    const parsed: OutboundValidationResult = this.codec.validateOutbound(parsedJson);
     if (!parsed.success) {
-      this.traceInstant("ren.ws.validation.failed");
       const responseIdentity = extractCorrelatedResponseIdentity(parsedJson);
       const envelopeType =
         parsedJson != null &&
@@ -6496,40 +6285,23 @@ export class DaemonClientCore {
     this.consecutiveLivenessFailures = 0;
 
     if (parsed.data.type === "pong") {
-      this.traceInstant("ren.ws.message.inbound", {
-        envelopeType: "pong",
-        messageType: "pong",
-      });
       this.resolvePingProbe();
-      this.runtimeMetrics?.recordMessage("pong", bytes, perfNow() - startMs);
       return;
     }
 
     if (parsed.data.type === "hello.rejected") {
       const rejection = normalizeHelloRejection(parsed.data);
-      this.traceInstant("ren.connection.rejected", { reason: rejection.reason });
       this.helloRejectionValue = rejection;
       this.lastErrorValue = describeHelloRejection(rejection);
       return;
     }
 
-    const dispatchTrace = this.beginSessionDispatchTrace(parsed.data.message);
-    try {
-      this.handleSessionMessage(parsed.data.message);
-    } finally {
-      this.endTraceSection(dispatchTrace);
-    }
-    const msgType = parsed.data.message.type;
-    this.runtimeMetrics?.recordMessage(msgType, bytes, perfNow() - startMs);
-    if (parsed.data.message.type === "agent_stream") {
-      this.runtimeMetrics?.recordAgentStream(parsed.data.message.payload);
-    }
+    this.handleSessionMessage(parsed.data.message);
   }
 
   private handlePluginFrame(rawBytes: Uint8Array): void {
     const frame = decodePluginFrame(rawBytes);
     this.consecutiveLivenessFailures = 0;
-    this.runtimeMetrics?.recordBinaryFrame("plugin", rawBytes.byteLength, 0);
     if (frame?.opcode === PluginFrameOpcode.Event) {
       this.owned.receiveBinary(frame.subscriptionId, frame.payload);
       return;
@@ -6564,15 +6336,8 @@ export class DaemonClientCore {
     }
     const fileFrame = decodeFileTransferFrame(rawBytes);
     if (fileFrame) {
-      this.traceInstant("ren.ws.message.inbound", {
-        envelopeType: "binary",
-        messageType: "file",
-        opcode: String(fileFrame.opcode),
-        requestId: fileFrame.requestId,
-      });
       this.consecutiveLivenessFailures = 0;
       this.handleFileTransferFrame(fileFrame);
-      this.runtimeMetrics?.recordBinaryFrame("other", rawBytes.byteLength, 0);
       return true;
     }
 
@@ -6580,28 +6345,8 @@ export class DaemonClientCore {
     if (!frame) {
       return false;
     }
-    this.traceInstant("ren.ws.message.inbound", {
-      envelopeType: "binary",
-      messageType: "terminal",
-      opcode: String(frame.opcode),
-      slot: String(frame.slot),
-    });
     this.consecutiveLivenessFailures = 0;
-    const binaryStartMs = perfNow();
     this.terminalStreams.handleFrame(frame);
-    let frameKind: "output" | "snapshot" | "other" = "other";
-    if (frame.opcode === TerminalStreamOpcode.Output) {
-      frameKind = "output";
-    } else if (frame.opcode === TerminalStreamOpcode.Snapshot) {
-      frameKind = "snapshot";
-    } else if (frame.opcode === TerminalStreamOpcode.Restore) {
-      frameKind = "output";
-    }
-    this.runtimeMetrics?.recordBinaryFrame(
-      frameKind,
-      rawBytes.byteLength,
-      perfNow() - binaryStartMs,
-    );
     return true;
   }
 
@@ -6679,12 +6424,6 @@ export class DaemonClientCore {
       next.status === "disconnected" && typeof next.reason === "string" ? next.reason : null;
     const reason = metadata?.reason ?? reasonFromNext;
     const reasonCode = metadata?.reasonCode ?? toReasonCode(reason);
-    this.traceInstant("ren.connection.state", {
-      from: previous.status,
-      to: next.status,
-      event: metadata?.event ?? "STATE_UPDATE",
-      reasonCode: reasonCode ?? "none",
-    });
     this.logger.debug(
       {
         serverId: this.logServerId,
@@ -6824,10 +6563,6 @@ export class DaemonClientCore {
     const baseDelay = this.config.reconnect?.baseDelayMs ?? DEFAULT_RECONNECT_BASE_DELAY_MS;
     const maxDelay = this.config.reconnect?.maxDelayMs ?? DEFAULT_RECONNECT_MAX_DELAY_MS;
     const delay = Math.min(baseDelay * 2 ** attempt, maxDelay);
-    this.traceInstant("ren.connection.reconnect", {
-      attempt: String(attempt),
-      delayMs: String(delay),
-    });
     this.reconnectAttempt = attempt + 1;
     this.reconnectTimeout = setTimeout(() => {
       this.reconnectTimeout = null;

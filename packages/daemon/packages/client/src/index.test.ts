@@ -77,7 +77,6 @@ function parseSentSessionMessage(data: string | ArrayBuffer | Uint8Array | undef
   draftConfig?: unknown;
   filter?: unknown;
   page?: unknown;
-  sync?: unknown;
   text?: string;
 } {
   if (typeof data !== "string") {
@@ -313,12 +312,10 @@ test("project actions list registered projects through the existing RPC", async 
 
   const listPromise = client.projects.list({
     requestId: "projects-list-request",
-    sync: { generation: "daemon-generation", afterSeq: 7 },
   });
   expect(parseSentSessionMessage(ws.sent.at(-1))).toMatchObject({
     type: "project.list.request",
     requestId: "projects-list-request",
-    sync: { generation: "daemon-generation", afterSeq: 7 },
   });
 
   ws.message(
@@ -334,15 +331,8 @@ test("project actions list registered projects through the existing RPC", async 
             projectCustomName: null,
             projectRootPath: "/repo/sdk",
             projectKind: "git",
-            syncSeq: 8,
           },
         ],
-        sync: {
-          generation: "daemon-generation",
-          headSeq: 8,
-          mode: "changes",
-          removals: [],
-        },
       },
     }),
   );
@@ -357,15 +347,8 @@ test("project actions list registered projects through the existing RPC", async 
         projectCustomName: null,
         projectRootPath: "/repo/sdk",
         projectKind: "git",
-        syncSeq: 8,
       },
     ],
-    sync: {
-      generation: "daemon-generation",
-      headSeq: 8,
-      mode: "changes",
-      removals: [],
-    },
   });
   await client.close();
 });
@@ -395,10 +378,7 @@ test("project actions subscribe to existing project updates", async () => {
           projectCustomName: "Renamed SDK",
           projectRootPath: "/repo/sdk",
           projectKind: "git",
-          syncSeq: 9,
         },
-        generation: "daemon-generation",
-        seq: 9,
       },
     }),
   );
@@ -409,8 +389,6 @@ test("project actions subscribe to existing project updates", async () => {
         subscriptionId: "projects-sdk",
         kind: "remove",
         projectId: "project_removed",
-        generation: "daemon-generation",
-        seq: 10,
       },
     }),
   );
@@ -1313,67 +1291,6 @@ test("provider actions delegate to existing provider RPCs and local snapshot upd
   await expect(modesPromise).resolves.toMatchObject({
     provider: "codex",
     modes: [{ id: "full-access", label: "Full Access" }],
-  });
-
-  const featuresPromise = client.providers.listFeatures(
-    {
-      provider: "codex/gpt-5.4",
-      cwd: "/repo/sdk",
-      modeId: "full-access",
-      thinkingOptionId: "high",
-      featureValues: { webSearch: true },
-    },
-    { requestId: "provider-features-request" },
-  );
-  expect(parseSentSessionMessage(ws.sent.at(-1))).toMatchObject({
-    type: "list_provider_features_request",
-    requestId: "provider-features-request",
-    draftConfig: {
-      provider: "codex",
-      cwd: "/repo/sdk",
-      modeId: "full-access",
-      model: "gpt-5.4",
-      thinkingOptionId: "high",
-      featureValues: { webSearch: true },
-    },
-  });
-  ws.message(
-    sessionMessage({
-      type: "list_provider_features_response",
-      payload: {
-        requestId: "provider-features-request",
-        provider: "codex",
-        features: [{ type: "toggle", id: "webSearch", label: "Web Search", value: true }],
-        error: null,
-        fetchedAt: "2026-05-16T00:00:00.000Z",
-      },
-    }),
-  );
-  await expect(featuresPromise).resolves.toMatchObject({
-    provider: "codex",
-    features: [{ type: "toggle", id: "webSearch", label: "Web Search", value: true }],
-  });
-
-  const availablePromise = client.providers.listAvailable({
-    requestId: "providers-available-request",
-  });
-  expect(parseSentSessionMessage(ws.sent.at(-1))).toMatchObject({
-    type: "list_available_providers_request",
-    requestId: "providers-available-request",
-  });
-  ws.message(
-    sessionMessage({
-      type: "list_available_providers_response",
-      payload: {
-        requestId: "providers-available-request",
-        providers: [{ provider: "codex", available: true, error: null }],
-        error: null,
-        fetchedAt: "2026-05-16T00:00:00.000Z",
-      },
-    }),
-  );
-  await expect(availablePromise).resolves.toMatchObject({
-    providers: [{ provider: "codex", available: true, error: null }],
   });
 
   const snapshotPromise = client.providers.snapshot({

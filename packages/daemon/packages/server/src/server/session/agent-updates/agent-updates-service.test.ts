@@ -12,7 +12,6 @@ import type {
 } from "../../messages.js";
 import type { ManagedAgent } from "../../agent/agent-manager.js";
 import type { StoredAgentRecord } from "../../agent/agent-storage.js";
-import { DirectorySyncService } from "../../directory-sync/index.js";
 import { createPersistedWorkspaceRecord } from "../../workspace-registry.js";
 
 // No mocks — every dependency is an injected in-memory fake. The agent payloads
@@ -111,7 +110,6 @@ function buildHarness(includesWorkspace?: AgentUpdatesServiceDeps["includesWorks
   let resolveLatestAgentPayloadOverride:
     | ((agentId: string) => Promise<AgentSnapshotPayload | null>)
     | null = null;
-  const directorySync = new DirectorySyncService("test-generation");
 
   const service = createAgentUpdatesService({
     includesWorkspace,
@@ -155,20 +153,11 @@ function buildHarness(includesWorkspace?: AgentUpdatesServiceDeps["includesWorks
         await pending;
       }
     },
-    sequenceAgentUpdate: (payload, agent, project, agentId, includeSequence, visibility) =>
-      directorySync.sequenceAgentUpdate(
-        payload,
-        agent ? { agent, project } : null,
-        agentId,
-        includeSequence,
-        visibility,
-      ),
     logger: { error: (...args: unknown[]) => loggedErrors.push(args) } as unknown as pino.Logger,
   });
 
   return {
     service,
-    directorySync,
     emitted,
     workspaceUpdates,
     loggedErrors,
@@ -710,12 +699,11 @@ test("an idle session skips agent hydration while preserving workspace updates",
   expect(h.workspaceUpdates).toEqual([agent.workspaceId]);
 });
 
-test("skips non-matching agents that are not in the subscription without advancing DirectorySync", async () => {
+test("skips non-matching agents that are not in the subscription", async () => {
   const h = buildHarness();
   h.service.beginSubscription({
     subscriptionId: "sub",
     filter: { includeArchived: false },
-    syncEnabled: true,
   });
   h.service.flushBootstrapped("sub", { snapshotAgentIds: [] });
 
@@ -726,17 +714,14 @@ test("skips non-matching agents that are not in the subscription without advanci
   });
   h.register(archived);
 
-  // Never included: emits zero removals and does not advance DirectorySync sequence numbers.
   await h.service.emitStoredRecord(h.stored("archived-a"));
   await h.service.forwardLiveAgent(h.managed("archived-a"));
   expect(h.agentUpdates()).toEqual([]);
 
-  // First real inclusion gets sequence 1 (proving the skipped archived events did not advance seq).
   const active = makeAgentPayload({ id: "archived-a", workspaceId: "ws-1", archivedAt: null });
   h.register(active);
   await h.service.emitStoredRecord(h.stored("archived-a"));
 
-  // Archiving an included agent emits exactly one remove (sequence 2) and ignores repeats.
   h.register(archived);
   await h.service.emitStoredRecord(h.stored("archived-a"));
   await h.service.emitStoredRecord(h.stored("archived-a"));
@@ -747,12 +732,10 @@ test("skips non-matching agents that are not in the subscription without advanci
     expect.objectContaining({
       kind: "upsert",
       agent: expect.objectContaining({ id: "archived-a", archivedAt: null }),
-      seq: 1,
     }),
     expect.objectContaining({
       kind: "remove",
       agentId: "archived-a",
-      seq: 2,
     }),
   ]);
 });
@@ -788,7 +771,7 @@ test("flushPendingUpdates waits for in-flight live agent updates to finish", asy
 });
 
 test.each(["query", "background"])(
-  "a %s removal leaves a later archive visible on reconnect",
+  "a %s removal emits remove only to the filtered subscription",
   async (reason) => {
     const background = reason === "background";
     const h = buildHarness(
@@ -800,25 +783,15 @@ test.each(["query", "background"])(
       project,
     );
     const b = h.register(makeAgentPayload({ id: "b", workspaceId: "two" }), project);
-    const initial = h.directorySync.synchronizeAgents(
-      [
-        { agent: a, project },
-        { agent: b, project },
-      ],
-      {},
-      true,
-    );
     h.service.beginSubscription({
       subscriptionId: "all",
       backgroundVisibility: true,
-      syncEnabled: true,
     });
     h.service.flushBootstrapped("all", { snapshotAgentIds: ["a", "b"] });
     const filtered: SessionOutboundMessage[] = [];
     h.service.beginSubscription({
       subscriptionId: "filtered",
       filter: background ? {} : { query: "Alpha" },
-      syncEnabled: background,
       emit: (message) => filtered.push(message),
     });
     h.service.flushBootstrapped("filtered", { snapshotAgentIds: background ? ["a", "b"] : ["a"] });
@@ -830,30 +803,15 @@ test.each(["query", "background"])(
         payload: {
           kind: "remove",
           agentId: "a",
-          ...(background ? { generation: "test-generation", seq: expect.any(Number) } : {}),
         },
       },
     ]);
-    const updated = h.register({ ...b, title: "Beta" }, project);
+    h.register({ ...b, title: "Beta" }, project);
     await h.service.emitStoredRecord(h.stored("b"));
     const last = h.agentUpdates().at(-1);
     expect(last).toMatchObject({
       kind: "upsert",
       agent: { id: "b" },
-      generation: initial.sync.generation,
-      seq: expect.any(Number),
-    });
-    const afterSeq = last?.seq;
-    if (afterSeq === undefined) throw new Error("Missing live cursor");
-    h.service.clearSubscription("all");
-    const catchup = h.directorySync.synchronizeAgents(
-      [{ agent: updated, project }],
-      { generation: initial.sync.generation, afterSeq },
-      true,
-    );
-    expect(catchup.sync).toMatchObject({
-      mode: "changes",
-      removals: [{ id: "a", seq: afterSeq + 1 }],
     });
   },
 );
@@ -924,7 +882,6 @@ test("keeps projectless agents matching workspace title or branch in live query 
     workspaceId: projectlessWorkspace.workspaceId,
     status: "running",
   });
-  const directorySync = new DirectorySyncService("test-generation");
   const service = createAgentUpdatesService({
     emit: (message) => emitted.push(message),
     enrichAgentPayload: async (value) => value,
@@ -935,13 +892,6 @@ test("keeps projectless agents matching workspace title or branch in live query 
         ? { project: null, workspace: projectlessWorkspace }
         : null,
     emitWorkspaceUpdateForWorkspaceId: async () => {},
-    sequenceAgentUpdate: (agentPayload, agent, project, agentId, includeSequence) =>
-      directorySync.sequenceAgentUpdate(
-        agentPayload,
-        agent ? { agent, project } : null,
-        agentId,
-        includeSequence,
-      ),
     logger: { error: () => {} } as unknown as pino.Logger,
   });
 
@@ -1098,34 +1048,4 @@ test("emitStoredRecord rejects caller without triggering an unhandledRejection o
   } finally {
     process.off("unhandledRejection", onUnhandled);
   }
-});
-
-test("does not mutate canonical collections when includeSequence is false", () => {
-  const service = new DirectorySyncService("generation");
-  const agentA = { agent: makeAgentPayload({ id: "agent-a" }), project: null };
-  const agentB = { agent: makeAgentPayload({ id: "agent-b" }), project: null };
-  const initial = service.synchronizeAgents([agentA, agentB], {});
-  expect(initial.sync.headSeq).toBe(2);
-
-  const removePayload = { kind: "remove" as const, agentId: "agent-a" };
-  expect(service.sequenceAgentUpdate(removePayload, null, "agent-a", false)).toEqual(removePayload);
-
-  const updatedB = { ...agentB, agent: { ...agentB.agent, title: "Beta-2" } };
-  const sequencedB = service.sequenceAgentUpdate(
-    { kind: "upsert" as const, agent: updatedB.agent, project: null },
-    updatedB,
-    "agent-b",
-    true,
-  );
-  expect(sequencedB.seq).toBe(3);
-
-  const catchup = service.synchronizeAgents([updatedB], {
-    generation: "generation",
-    afterSeq: 3,
-  });
-  expect(catchup.sync).toMatchObject({
-    mode: "changes",
-    headSeq: 4,
-    removals: [{ id: "agent-a", seq: 4 }],
-  });
 });

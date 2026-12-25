@@ -720,54 +720,6 @@ function createSessionForWorkspaceTests(
   return session;
 }
 
-test("project.list.request catches up by sequence on the existing RPC", async () => {
-  const emitted: SessionOutboundMessage[] = [];
-  let project = createPersistedProjectRecord({
-    projectId: "project-sequenced",
-    rootPath: "/repo/sequenced",
-    kind: "git",
-    displayName: "Before",
-    createdAt: "2026-08-12T08:00:00.000Z",
-    updatedAt: "2026-08-12T08:00:00.000Z",
-  });
-  const session = createSessionForWorkspaceTests({
-    onMessage: (message) => emitted.push(message),
-    projectRegistry: {
-      initialize: async () => {},
-      list: async () => [project],
-      get: async () => project,
-      getOrCreateActiveByRoot: async () => project,
-      upsert: async () => {},
-      archive: async () => {},
-      remove: async () => {},
-    },
-  });
-
-  await session.handleMessage({
-    type: "project.list.request",
-    requestId: "initial",
-    sync: {},
-  });
-  const initial = findByType(emitted, "project.list.response")?.payload;
-  expect(initial?.sync).toMatchObject({ mode: "snapshot", headSeq: 1 });
-
-  project = { ...project, displayName: "After", updatedAt: "2026-08-12T08:01:00.000Z" };
-  await session.handleMessage({
-    type: "project.list.request",
-    requestId: "catch-up",
-    sync: {
-      generation: initial?.sync?.generation,
-      afterSeq: initial?.sync?.headSeq,
-    },
-  });
-  const responses = filterByType(emitted, "project.list.response");
-  expect(responses.at(-1)?.payload).toMatchObject({
-    requestId: "catch-up",
-    projects: [{ projectId: "project-sequenced", projectDisplayName: "After", syncSeq: 2 }],
-    sync: { mode: "changes", headSeq: 2, removals: [] },
-  });
-});
-
 test("agent updates preserve queued live transitions across stored metadata reads", async () => {
   const running = makeManagedAgent({
     id: "agent-coherent",
@@ -3023,7 +2975,7 @@ test("branch/detached policies and dominant status bucket are deterministic", as
   expect(result.entries[0]?.status).toBe("needs_input");
 });
 
-test("an idle agent with background work makes its workspace waiting only for clients that know the state", async () => {
+test("an idle agent with background work makes its workspace waiting", async () => {
   const deliveries = new Map<object, SessionOutboundMessage[]>();
   const session = createSessionForWorkspaceTests({
     onMessageToSource: (source, message) => {
@@ -3052,23 +3004,17 @@ test("an idle agent with background work makes its workspace waiting only for cl
     }),
   ];
 
-  const olderApp = {};
-  const currentApp = {};
-  session.updateClientCapabilities({}, olderApp);
-  session.updateClientCapabilities({ [CLIENT_CAPS.workspaceWaitingStatus]: true }, currentApp);
-  for (const source of [olderApp, currentApp]) {
-    await session.handleMessage(
-      { type: "fetch_workspaces_request", requestId: "fetch-waiting" },
-      source,
-    );
-  }
+  const source = {};
+  session.updateClientCapabilities({}, source);
+  await session.handleMessage(
+    { type: "fetch_workspaces_request", requestId: "fetch-waiting" },
+    source,
+  );
 
-  const statusSeenBy = (source: object) =>
-    filterByType(deliveries.get(source) ?? [], "fetch_workspaces_response").map((message) =>
-      message.payload.entries.map((entry) => entry.status),
-    );
-  expect(statusSeenBy(currentApp)).toEqual([["waiting"]]);
-  expect(statusSeenBy(olderApp)).toEqual([["running"]]);
+  const statuses = filterByType(deliveries.get(source) ?? [], "fetch_workspaces_response").map(
+    (message) => message.payload.entries.map((entry) => entry.status),
+  );
+  expect(statuses).toEqual([["waiting"]]);
 });
 
 test("subdirectory agents contribute to their owning workspace descriptor", async () => {
@@ -6952,87 +6898,6 @@ test("a heartbeat change updates only its own workspace and leaves it done", asy
   expect(await report(0)).toEqual([["ws-heartbeat", "done", 0, 0]]);
 });
 
-test("a live workspace update shows a waiting workspace as running to an app that predates waiting", async () => {
-  const emitted: SessionOutboundMessage[] = [];
-  const session = createSessionForWorkspaceTests({ onMessage: (message) => emitted.push(message) });
-  const workspace = createPersistedWorkspaceRecord({
-    workspaceId: "ws-waiting-live-old-app",
-    projectId: "proj-waiting-live-old-app",
-    cwd: REPO_CWD,
-    kind: "local_checkout",
-    displayName: "repo",
-    createdAt: "2026-03-01T12:00:00.000Z",
-    updatedAt: "2026-03-01T12:00:00.000Z",
-  });
-  session.workspaceRegistry.listAll = session.workspaceRegistry.listActive = async () => [
-    workspace,
-  ];
-  // No workspaceWaitingStatus capability: an app from before the waiting state.
-  session.updateClientCapabilities({});
-  await session.handleMessage({
-    type: "fetch_workspaces_request",
-    requestId: "sub-waiting-live-old-app",
-    filter: undefined,
-    subscribe: { subscriptionId: "sub-waiting-live-old-app" },
-  });
-  session.listAgentPayloads = async () => [
-    makeAgent({
-      id: "lead",
-      cwd: REPO_CWD,
-      workspaceId: workspace.workspaceId,
-      status: "idle",
-      updatedAt: "2026-03-01T12:00:00.000Z",
-      waitingOn: 2,
-    }),
-  ];
-  emitted.length = 0;
-  await session.emitWorkspaceUpdatesForWorkspaceIds([workspace.workspaceId]);
-
-  const statuses = filterByType(emitted, "workspace_update").flatMap((message) =>
-    message.payload.kind === "upsert" ? [message.payload.workspace.status] : [],
-  );
-  expect(statuses).toEqual(["running"]);
-});
-
-test("fetching one waiting workspace shows it as running to an app that predates waiting", async () => {
-  const emitted: SessionOutboundMessage[] = [];
-  const session = createSessionForWorkspaceTests({ onMessage: (message) => emitted.push(message) });
-  const workspace = createPersistedWorkspaceRecord({
-    workspaceId: "ws-waiting-fetch-old-app",
-    projectId: "proj-waiting-fetch-old-app",
-    cwd: REPO_CWD,
-    kind: "local_checkout",
-    displayName: "repo",
-    createdAt: "2026-03-01T12:00:00.000Z",
-    updatedAt: "2026-03-01T12:00:00.000Z",
-  });
-  session.workspaceRegistry.listAll = session.workspaceRegistry.listActive = async () => [
-    workspace,
-  ];
-  session.listAgentPayloads = async () => [
-    makeAgent({
-      id: "lead",
-      cwd: REPO_CWD,
-      workspaceId: workspace.workspaceId,
-      status: "idle",
-      updatedAt: "2026-03-01T12:00:00.000Z",
-      waitingOn: 2,
-    }),
-  ];
-  // No workspaceWaitingStatus capability: an app from before the waiting state.
-  session.updateClientCapabilities({});
-  await session.handleMessage({
-    type: "fetch_workspace_request",
-    requestId: "fetch-waiting-old-app",
-    workspaceId: workspace.workspaceId,
-  });
-
-  const statuses = filterByType(emitted, "fetch_workspace_response").map(
-    (message) => message.payload.workspace?.status,
-  );
-  expect(statuses).toEqual(["running"]);
-});
-
 test("external workspace updates emit one deduplicated batch", async () => {
   const emitted: SessionOutboundMessage[] = [];
   const session = createSessionForWorkspaceTests();
@@ -9211,95 +9076,12 @@ test("workspace.create.request reports an archived explicit project", async () =
   });
 });
 
-test.each(["failed", "blocked"] as const)(
-  "workspace setup %s catches up from an existing directory cursor after releasing observation",
-  async (status) => {
-    const emitted: SessionOutboundMessage[] = [];
-    const session = createSessionForWorkspaceTests({
-      onMessage: (message) => emitted.push(message),
-    });
-    const source = {};
-    const capabilities = {
-      [CLIENT_CAPS.ownedSubscriptions]: true,
-      [CLIENT_CAPS.workspaceSetupObservation]: true,
-    };
-    session.updateClientCapabilities(capabilities, source);
-    await session.handleMessage(
-      { type: "fetch_workspaces_request", requestId: "before-setup", subscribe: {}, sync: {} },
-      source,
-    );
-    const initial = findByType(emitted, "fetch_workspaces_response")!.payload;
-    expect(initial.entries).toEqual([
-      expect.objectContaining({ id: "ws-repo-running", setupStatus: null }),
-    ]);
-    expect(initial.sync?.mode).toBe("snapshot");
-    await session.handleMessage(
-      {
-        type: "subscription.release.request",
-        requestId: "release-directory",
-        subscriptionId: initial.subscriptionId,
-      },
-      source,
-    );
-    emitted.length = 0;
-    session.publish({
-      type: "workspace_setup_progress",
-      payload: {
-        workspaceId: "ws-repo-running",
-        status,
-        error: status === "failed" ? "setup failed" : null,
-        detail: {
-          type: "worktree_setup",
-          worktreePath: REPO_CWD,
-          branchName: "main",
-          log: "output never requested",
-          commands: [],
-        },
-      },
-    });
-    await flushWorkspaceUpdateBackgroundWork();
-    expect(emitted).toEqual([]);
-    const reconnectSource = {};
-    session.updateClientCapabilities(capabilities, reconnectSource);
-    await session.handleMessage(
-      {
-        type: "fetch_workspaces_request",
-        requestId: "catch-up-setup",
-        subscribe: {},
-        sync: { generation: initial.sync!.generation, afterSeq: initial.sync!.headSeq },
-      },
-      reconnectSource,
-    );
-    const caughtUp = findByType(emitted, "fetch_workspaces_response")!.payload;
-    expect(caughtUp.sync?.mode).toBe("changes");
-    expect(caughtUp.entries).toEqual([
-      expect.objectContaining({ id: "ws-repo-running", setupStatus: status }),
-    ]);
-    expect(caughtUp.entries[0].syncSeq).toBeGreaterThan(initial.sync!.headSeq);
-    expect(filterByType(emitted, "workspace_setup_progress")).toEqual([]);
-    emitted.length = 0;
-    await session.handleMessage(
-      {
-        type: "fetch_workspaces_request",
-        requestId: "after-catch-up",
-        sync: { generation: caughtUp.sync!.generation, afterSeq: caughtUp.sync!.headSeq },
-      },
-      reconnectSource,
-    );
-    expect(findByType(emitted, "fetch_workspaces_response")!.payload.entries).toEqual([]);
-  },
-);
-
-// Diagnostic reproduction: PR status on workspace descriptors must survive a
-// session teardown (client reconnect after the 90s grace, or any routed-session
-// disconnect) when the daemon already observed it.
 test.each([
-  { name: "snapshot mode", useCursor: false, includeBackground: false },
-  { name: "changes mode", useCursor: true, includeBackground: false },
-  { name: "changes mode with background workspaces", useCursor: true, includeBackground: true },
+  { name: "foreground only", includeBackground: false },
+  { name: "with background workspaces", includeBackground: true },
 ])(
-  "sequenced workspace subscriptions do not re-send unchanged workspaces after $name",
-  async ({ useCursor, includeBackground }) => {
+  "workspace subscriptions do not re-send unchanged workspaces ($name)",
+  async ({ includeBackground }) => {
     const emitted: SessionOutboundMessage[] = [];
     const cwd = path.join(tmpdir(), "ren-sequenced-workspace-baseline");
     const nowIso = new Date().toISOString();
@@ -9351,31 +9133,18 @@ test.each([
 
     try {
       session.workspaceObservation.touchWorkspace(foreground.workspaceId);
-      await session.handleMessage({
-        type: "fetch_workspaces_request",
-        requestId: "initial",
-        includeBackground,
-        sync: {},
-      });
-      const initial = findByType(emitted, "fetch_workspaces_response")?.payload;
       const expectedIds = includeBackground
         ? ["ws-sequenced-fg", "ws-sequenced-bg"]
         : ["ws-sequenced-fg"];
-      expect(initial?.entries.map((entry) => entry.id)).toEqual(expectedIds);
 
       await session.handleMessage({
         type: "fetch_workspaces_request",
         requestId: "subscribed",
         includeBackground,
-        sync: useCursor
-          ? { generation: initial?.sync?.generation, afterSeq: initial?.sync?.headSeq }
-          : {},
         subscribe: { subscriptionId: "sub-sequenced" },
       });
       const subscribed = filterByType(emitted, "fetch_workspaces_response").at(-1)?.payload;
-      expect(subscribed?.entries).toHaveLength(useCursor ? 0 : expectedIds.length);
-      expect(subscribed?.sync?.mode).toBe(useCursor ? "changes" : "snapshot");
-      // Even in changes mode, git observers must be registered for the client's visible workspaces.
+      expect(subscribed?.entries.map((entry) => entry.id).sort()).toEqual([...expectedIds].sort());
       expect(gitListeners).toHaveLength(1);
 
       // An unchanged git snapshot arriving on the observed checkout must emit zero workspace_updates.
@@ -9489,7 +9258,6 @@ test("interactive RPC reply is not head-of-line blocked by a 200-workspace updat
       {
         type: "fetch_workspaces_request",
         requestId: "sub-burst",
-        sync: {},
         subscribe: {},
       },
       socket,
@@ -9599,7 +9367,6 @@ test("overlapping rapid workspace updates coalesce instead of rebuilding descrip
     await session.handleMessage({
       type: "fetch_workspaces_request",
       requestId: "sub-coal",
-      sync: {},
       subscribe: { subscriptionId: "sub-coal" },
     });
     emitted.length = 0;
@@ -9732,7 +9499,6 @@ test("single-workspace emit and open_project_request do not wait behind a held 2
       {
         type: "fetch_workspaces_request",
         requestId: "sub-burst-p2",
-        sync: {},
         subscribe: {},
       },
       socket,
@@ -9906,7 +9672,6 @@ test("newer workspace update supersedes an older pending update during multi-wor
       {
         type: "fetch_workspaces_request",
         requestId: "sub-boot-p3",
-        sync: {},
         subscribe: {},
       },
       socket,

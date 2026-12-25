@@ -143,7 +143,6 @@ import {
 import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
 
 import type { DaemonRuntimeConfig } from "./session/daemon/daemon-session.js";
-import { DirectorySyncService } from "./directory-sync/index.js";
 import { OWNER_PERMISSIONS, type DaemonPermission } from "./authorization/index.js";
 import {
   APPLICATION_SOCKET_LEASE_CHECK_INTERVAL_MS,
@@ -667,7 +666,6 @@ export class VoiceAssistantWebSocketServer {
   private unsubscribePasswordChange: (() => void) | null = null;
   private unsubscribeWorkspaceMutations: (() => void) | null = null;
   private connectionLifecycle: "starting" | "accepting" | "stopping" = "accepting";
-  private readonly directorySync = new DirectorySyncService();
   private readonly pluginRuntime: SessionOptions["pluginRuntime"];
 
   private async validateCompletedCreation(snapshot: CreationSnapshot): Promise<void> {
@@ -1827,7 +1825,6 @@ export class VoiceAssistantWebSocketServer {
       projectRegistry: this.projectRegistry,
       workspaceRegistry: this.workspaceRegistry,
       workspaceBaseBranch: this.workspaceBaseBranch,
-      directorySync: this.directorySync,
       scheduleService: this.scheduleService,
       checkoutDiffManager: this.checkoutDiffManager,
       github: this.github,
@@ -2260,8 +2257,6 @@ export class VoiceAssistantWebSocketServer {
         // COMPAT(backgroundAgents): added in v0.15.0; remove gate after 2027-05-03.
         backgroundAgents: true,
         workspaceBaseBranch: true,
-        // COMPAT(directorySync): added in v0.3.x, remove gate after 2027-02-12.
-        directorySync: true,
         // COMPAT(discoveryQuery): added in v0.20.x, remove gate after 2027-06-06.
         discoveryQuery: true,
         terminalCollection: true,

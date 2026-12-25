@@ -97,7 +97,7 @@ describe("AgentConfigSession", () => {
     ]);
   });
 
-  test("set mode: a failed mutation emits the activity_log error frame before the rejected response", async () => {
+  test("set mode: a failed mutation emits the rejected response", async () => {
     const { subsystem, emitted, operations } = makeSubsystem();
     operations.failWith = new Error("mode boom");
 
@@ -108,20 +108,12 @@ describe("AgentConfigSession", () => {
       requestId: "req-1",
     });
 
-    expect(emitted.map((m) => m.type)).toEqual(["activity_log", "set_agent_mode_response"]);
-    expect(emitted[0]).toEqual({
-      type: "activity_log",
-      payload: {
-        id: expect.any(String),
-        timestamp: expect.any(Date),
-        type: "error",
-        content: "Failed to set agent mode: mode boom",
+    expect(emitted).toEqual([
+      {
+        type: "set_agent_mode_response",
+        payload: { requestId: "req-1", agentId: "agent-1", accepted: false, error: "mode boom" },
       },
-    });
-    expect(emitted[1]).toEqual({
-      type: "set_agent_mode_response",
-      payload: { requestId: "req-1", agentId: "agent-1", accepted: false, error: "mode boom" },
-    });
+    ]);
   });
 
   test("set mode: a failed load rejects without mutating the closed agent", async () => {
@@ -137,28 +129,17 @@ describe("AgentConfigSession", () => {
 
     expect(operations.loadedAgentIds).toEqual(["agent-1"]);
     expect(operations.modeCalls).toEqual([]);
-    expect(emitted.map((message) => message.type)).toEqual([
-      "activity_log",
-      "set_agent_mode_response",
+    expect(emitted).toEqual([
+      {
+        type: "set_agent_mode_response",
+        payload: {
+          requestId: "req-1",
+          agentId: "agent-1",
+          accepted: false,
+          error: "agent is archived",
+        },
+      },
     ]);
-    expect(emitted[0]).toEqual({
-      type: "activity_log",
-      payload: {
-        id: expect.any(String),
-        timestamp: expect.any(Date),
-        type: "error",
-        content: "Failed to set agent mode: agent is archived",
-      },
-    });
-    expect(emitted[1]).toEqual({
-      type: "set_agent_mode_response",
-      payload: {
-        requestId: "req-1",
-        agentId: "agent-1",
-        accepted: false,
-        error: "agent is archived",
-      },
-    });
   });
 
   test("set model: emits an accepted response with no notice", async () => {
@@ -180,7 +161,7 @@ describe("AgentConfigSession", () => {
     ]);
   });
 
-  test("set model: a failed mutation reports the model-specific failure text", async () => {
+  test("set model: a failed mutation reports the error in the rejected response", async () => {
     const { subsystem, emitted, operations } = makeSubsystem();
     operations.failWith = new Error("model boom");
 
@@ -191,20 +172,12 @@ describe("AgentConfigSession", () => {
       requestId: "req-1",
     });
 
-    expect(emitted.map((m) => m.type)).toEqual(["activity_log", "set_agent_model_response"]);
-    expect(emitted[0]).toEqual({
-      type: "activity_log",
-      payload: {
-        id: expect.any(String),
-        timestamp: expect.any(Date),
-        type: "error",
-        content: "Failed to set agent model: model boom",
+    expect(emitted).toEqual([
+      {
+        type: "set_agent_model_response",
+        payload: { requestId: "req-1", agentId: "agent-1", accepted: false, error: "model boom" },
       },
-    });
-    expect(emitted[1]).toEqual({
-      type: "set_agent_model_response",
-      payload: { requestId: "req-1", agentId: "agent-1", accepted: false, error: "model boom" },
-    });
+    ]);
   });
 
   test("set thinking: forwards the args and emits an accepted response carrying the notice", async () => {
@@ -233,7 +206,7 @@ describe("AgentConfigSession", () => {
     ]);
   });
 
-  test("set thinking: a failed mutation reports the thinking-specific failure text", async () => {
+  test("set thinking: a failed mutation reports the error in the rejected response", async () => {
     const { subsystem, emitted, operations } = makeSubsystem();
     operations.failWith = new Error("thinking boom");
 
@@ -244,20 +217,12 @@ describe("AgentConfigSession", () => {
       requestId: "req-1",
     });
 
-    expect(emitted.map((m) => m.type)).toEqual(["activity_log", "set_agent_thinking_response"]);
-    expect(emitted[0]).toEqual({
-      type: "activity_log",
-      payload: {
-        id: expect.any(String),
-        timestamp: expect.any(Date),
-        type: "error",
-        content: "Failed to set agent thinking option: thinking boom",
+    expect(emitted).toEqual([
+      {
+        type: "set_agent_thinking_response",
+        payload: { requestId: "req-1", agentId: "agent-1", accepted: false, error: "thinking boom" },
       },
-    });
-    expect(emitted[1]).toEqual({
-      type: "set_agent_thinking_response",
-      payload: { requestId: "req-1", agentId: "agent-1", accepted: false, error: "thinking boom" },
-    });
+    ]);
   });
 
   test("apply: sets model before thinking and options last, in one accepted response", async () => {
@@ -394,20 +359,12 @@ describe("AgentConfigSession", () => {
     });
 
     expect(operations.callLog).toEqual(["model"]);
-    expect(emitted.map((m) => m.type)).toEqual(["activity_log", "agent.config.apply.response"]);
-    expect(emitted[0]).toEqual({
-      type: "activity_log",
-      payload: {
-        id: expect.any(String),
-        timestamp: expect.any(Date),
-        type: "error",
-        content: "Failed to apply agent config: apply boom",
+    expect(emitted).toEqual([
+      {
+        type: "agent.config.apply.response",
+        payload: { requestId: "req-1", agentId: "agent-1", accepted: false, error: "apply boom" },
       },
-    });
-    expect(emitted[1]).toEqual({
-      type: "agent.config.apply.response",
-      payload: { requestId: "req-1", agentId: "agent-1", accepted: false, error: "apply boom" },
-    });
+    ]);
   });
 
   test("keeps SessionDelivery request active until queued live agent updates flush before replying", async () => {
