@@ -310,7 +310,7 @@ function projectLocations(
 function textMatcher(query: string) {
   const q = query.trim().toLowerCase();
   const matches = (...texts: (string | null | undefined)[]) =>
-    !q || texts.some((text) => Boolean(text) && text!.toLowerCase().includes(q));
+    !q || texts.some((text) => (text ? text.toLowerCase().includes(q) : false));
   const matchesPath = (rawPath: string, isWorktree = false) => {
     if (!rawPath) return false;
     if (q.includes("/")) return matches(rawPath, shortDisplayPath(rawPath));
@@ -352,7 +352,10 @@ export function buildProjectList(catalog: NewThreadCatalog, query: string): Proj
   const { matches, matchesPath } = textMatcher(query);
   const matchesLocation = locationMatcher(query);
   const all = [
-    ...catalog.activeGroups.map((g) => catalog.projectById.get(g.projectId)!),
+    ...catalog.activeGroups.flatMap((g) => {
+      const project = catalog.projectById.get(g.projectId);
+      return project ? [project] : [];
+    }),
     ...catalog.dormantProjects,
   ];
   const labelCount = new Map<string, number>();
@@ -388,7 +391,9 @@ export function buildProjectList(catalog: NewThreadCatalog, query: string): Proj
   };
   const active: ProjectChoice[] = [];
   for (const group of catalog.activeGroups) {
-    const built = choose(catalog.projectById.get(group.projectId)!, group.locations);
+    const project = catalog.projectById.get(group.projectId);
+    if (!project) continue;
+    const built = choose(project, group.locations);
     if (built) active.push(built);
   }
   const dormant: ProjectChoice[] = [];
@@ -536,11 +541,11 @@ export function describeWorktreePill(
   defaultBase: string | null,
 ): WorktreePill {
   if (location?.kind === "worktree") {
-    if (isCustomWorktree(options, defaultBase)) {
+    if (options && isCustomWorktree(options, defaultBase)) {
       return {
         kind: "worktree",
-        label: describeWorktreeChoice(options!),
-        tooltip: describeWorktreeOptions(options!),
+        label: describeWorktreeChoice(options),
+        tooltip: describeWorktreeOptions(options),
       };
     }
     const base = (options?.mode === "branch-off" && options.baseBranch) || defaultBase;

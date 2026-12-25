@@ -111,10 +111,10 @@ export function createProfileSession(input: {
   const move = (profileId: string, delta: -1 | 1) =>
     canMutate() ? run("move", () => input.move(profileId, delta)) : Promise.resolve(null);
 
-  const moveTo = (profileId: string, toIndex: number) =>
-    canMutate() && input.moveTo
-      ? run("move", () => input.moveTo!(profileId, toIndex))
-      : Promise.resolve(null);
+  const moveTo = (profileId: string, toIndex: number) => {
+    const fn = input.moveTo;
+    return canMutate() && fn ? run("move", () => fn(profileId, toIndex)) : Promise.resolve(null);
+  };
 
   return {
     editor,

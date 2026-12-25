@@ -135,8 +135,10 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
           </div>
           <Keyed each={alternateAccounts()} by={(account) => account.id}>
             {(account) => {
-              const displayDir = () =>
-                account().configDir ? formatHomePath(account().configDir!) : null;
+              const displayDir = () => {
+                const configDir = account().configDir;
+                return configDir ? formatHomePath(configDir) : null;
+              };
               const liveOutcome = createMemo(() => {
                 const allHarnesses = props.store.harnesses();
                 if (!allHarnesses) return null;

@@ -160,8 +160,9 @@ export function createSettingsController(options: SettingsControllerOptions) {
       isOnline: (host) =>
         host.enabled &&
         host.status === "online" &&
-        Boolean(host.serverId) &&
-        pool.getChannel(host.serverId!) !== null,
+        typeof host.serverId === "string" &&
+        host.serverId.length > 0 &&
+        pool.getChannel(host.serverId) !== null,
     });
     const currentId = selectedHostId();
     return {
@@ -284,7 +285,8 @@ export function createSettingsController(options: SettingsControllerOptions) {
     const hostId = hostIdFromValue(value);
     const known = schedulesByHost.get(hostId);
     if (known) return known;
-    const data = runWithOwner(owner, () => createSchedulesData(hostId))!;
+    const data = runWithOwner(owner, () => createSchedulesData(hostId));
+    if (!data) throw new Error("Failed to initialize schedules data");
     schedulesByHost.set(hostId, data);
     return data;
   };

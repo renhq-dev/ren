@@ -184,6 +184,14 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     const current = tab();
     return current === "active" ? null : current;
   };
+  const historyPanelId = () => {
+    const current = historyTab();
+    return current ? panelId(current) : undefined;
+  };
+  const historyLabelledBy = () => {
+    const current = historyTab();
+    return current ? tabId(current) : undefined;
+  };
   const emptyHint = createMemo(() => (props.isMobile ? null : messageSearchHint() || null));
   let inputEl: HTMLInputElement | undefined;
   let clearEl: HTMLButtonElement | undefined;
@@ -677,9 +685,9 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
         </div>
         <Show when={historyVisited()}>
           <div
-            id={historyTab() ? panelId(historyTab()!) : undefined}
+            id={historyPanelId()}
             role={historyTab() ? "tabpanel" : undefined}
-            aria-labelledby={historyTab() ? tabId(historyTab()!) : undefined}
+            aria-labelledby={historyLabelledBy()}
             class={styles.historyPane}
             hidden={tab() === "active"}
           >

@@ -555,15 +555,19 @@ export function PromptCard(props: PromptCardProps) {
       >
         <Show when={requestId()} keyed>
           {(_id) => (
-            <PromptBody
-              request={presence.value()!.requests[0]}
-              cwd={presence.value()!.cwd}
-              hostId={presence.value()!.hostId}
-              readFile={presence.value()!.readFile}
-              total={presence.value()?.requests.length ?? 0}
-              disabled={props.disabled}
-              onRespond={respondWithFocus}
-            />
+            <Show when={presence.value()}>
+              {(snap) => (
+                <PromptBody
+                  request={snap().requests[0]}
+                  cwd={snap().cwd}
+                  hostId={snap().hostId}
+                  readFile={snap().readFile}
+                  total={snap().requests.length}
+                  disabled={props.disabled}
+                  onRespond={respondWithFocus}
+                />
+              )}
+            </Show>
           )}
         </Show>
         <LinkPreview root={() => cardEl} />

@@ -221,7 +221,8 @@ export function createDialogTrail() {
     for (;;) {
       const current = untrack(steps);
       if (current.length <= depth) return;
-      const step = current.at(-1)!;
+      const step = current.at(-1);
+      if (!step) return;
       step.back(byKeyboard);
       if (untrack(steps).length < current.length) continue;
       if (untrack(() => step.confirming?.())) {

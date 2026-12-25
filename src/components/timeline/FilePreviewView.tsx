@@ -362,17 +362,6 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
     refreshPending = false;
     const { readFile, listDirectory } = props;
     const directory = listsDirectory();
-    if (directory ? !listDirectory : !readFile) {
-      if (refresh) refreshPending = true;
-      else
-        setState({
-          status: "failed",
-          cacheKey,
-          reason: "error",
-          message: props.target.hostId ? "Host is offline." : "Not connected.",
-        });
-      return;
-    }
     const list = async (reader: RenDaemonClient["listDirectory"]) => ({
       kind: "directory" as const,
       path,
@@ -392,9 +381,27 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
         return list(listDirectory);
       }
     };
+    const fetchPreview = directory
+      ? listDirectory
+        ? () => list(listDirectory)
+        : null
+      : readFile
+        ? () => read(readFile)
+        : null;
+    if (!fetchPreview) {
+      if (refresh) refreshPending = true;
+      else
+        setState({
+          status: "failed",
+          cacheKey,
+          reason: "error",
+          message: props.target.hostId ? "Host is offline." : "Not connected.",
+        });
+      return;
+    }
     const grammar = directory ? null : raceGrammar(previewLanguage(path), GRAMMAR_WAIT_MS);
     try {
-      const result = directory ? await list(listDirectory!) : await read(readFile!);
+      const result = await fetchPreview();
       if (current !== token) return;
       if (result.kind === "directory") {
         forgetPreview(cacheKey);

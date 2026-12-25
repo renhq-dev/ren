@@ -137,7 +137,8 @@ function isMarkerBlock(block: TimelineBlock | undefined): boolean {
 }
 
 function isOverlappedStepsBlock(block: TimelineBlock | undefined, message: TimelineItem): boolean {
-  if (block?.kind !== "steps" || message.seqStart === undefined || message.seqEnd === undefined) {
+  const { seqStart, seqEnd } = message;
+  if (block?.kind !== "steps" || seqStart === undefined || seqEnd === undefined) {
     return false;
   }
   return block.items.every(
@@ -145,8 +146,8 @@ function isOverlappedStepsBlock(block: TimelineBlock | undefined, message: Timel
       step.type === "tool_call" &&
       !step.threadMessage &&
       step.seqStart !== undefined &&
-      message.seqStart! < step.seqStart &&
-      step.seqStart < message.seqEnd!,
+      seqStart < step.seqStart &&
+      step.seqStart < seqEnd,
   );
 }
 

@@ -255,37 +255,41 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
         onClick={onClick()}
       />
 
-      <Show when={menuUsed() && actions() && waitingTargets()}>
-        {(menuTargets) => (
-          <ErrorBoundary
-            fallback={() => {
-              setMenuOpen(false);
-              setMenuUsed(false);
-              return null;
-            }}
-          >
-            <Suspense>
-              <WaitingMenu
-                open={menuOpen()}
-                byKeyboard={menuByKeyboard()}
-                anchor={() => triggerEl}
-                targets={menuTargets()}
-                activity={actions()!.activity}
-                threadId={actions()!.threadId}
-                onPeek={(id, el, byKeyboard) =>
-                  byKeyboard || menuByKeyboard()
-                    ? actions()?.peek(id, true, el)
-                    : actions()?.peek(id, false, el)
-                }
-                onOpenSubagent={(id, el, byKeyboard) =>
-                  byKeyboard || menuByKeyboard()
-                    ? actions()?.openSubagent(id, el, true)
-                    : actions()?.openSubagent(id, el)
-                }
-                onClose={() => setMenuOpen(false)}
-              />
-            </Suspense>
-          </ErrorBoundary>
+      <Show when={menuUsed() ? actions() : null}>
+        {(currentActions) => (
+          <Show when={waitingTargets()}>
+            {(menuTargets) => (
+              <ErrorBoundary
+                fallback={() => {
+                  setMenuOpen(false);
+                  setMenuUsed(false);
+                  return null;
+                }}
+              >
+                <Suspense>
+                  <WaitingMenu
+                    open={menuOpen()}
+                    byKeyboard={menuByKeyboard()}
+                    anchor={() => triggerEl}
+                    targets={menuTargets()}
+                    activity={currentActions().activity}
+                    threadId={currentActions().threadId}
+                    onPeek={(id, el, byKeyboard) =>
+                      byKeyboard || menuByKeyboard()
+                        ? actions()?.peek(id, true, el)
+                        : actions()?.peek(id, false, el)
+                    }
+                    onOpenSubagent={(id, el, byKeyboard) =>
+                      byKeyboard || menuByKeyboard()
+                        ? actions()?.openSubagent(id, el, true)
+                        : actions()?.openSubagent(id, el)
+                    }
+                    onClose={() => setMenuOpen(false)}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            )}
+          </Show>
         )}
       </Show>
     </div>

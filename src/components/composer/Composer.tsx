@@ -425,6 +425,10 @@ export function Composer(props: ComposerProps) {
 
   const contextOpen = createMemo(() => openMenu() === "context");
   const isMenuOpen = createMemo(() => openMenu() !== null);
+  const openOptionKey = createMemo(() => {
+    const menu = openMenu();
+    return menu?.startsWith("option:") ? menu.slice(7) : null;
+  });
   const setPickerOpen = (menu: PickerMenuId, open: boolean) => {
     if (open && (held() || isCreating())) return;
     if (open) {
@@ -917,7 +921,9 @@ export function Composer(props: ComposerProps) {
                   preview={dictation.preview()}
                   transcribing={dictation.transcribing()}
                   listening={dictation.listening()}
-                  anchorRect={() => cardEl!.getBoundingClientRect()}
+                  anchorRect={() =>
+                    cardEl?.getBoundingClientRect() ?? { left: 0, top: 0, width: 0, height: 0 }
+                  }
                   readSentPrompts={props.readSentPrompts}
                   onCommit={drafts.commitText}
                   onFiles={drafts.addFiles}
@@ -1043,9 +1049,7 @@ export function Composer(props: ComposerProps) {
                             pending={settings.optionsPending()}
                             applying={settings.applyingOptions()}
                             disabled={isHostOffline()}
-                            openKey={
-                              openMenu()?.startsWith("option:") ? openMenu()!.slice(7) : null
-                            }
+                            openKey={openOptionKey()}
                             onOpenChange={(key, v) => setPickerOpen(`option:${key}`, v)}
                           />
                         )}

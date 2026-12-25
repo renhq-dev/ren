@@ -668,7 +668,8 @@ function HarnessesView(props: HarnessesViewProps) {
 
   const watchToggle = createSettledToggles(store.switching, (harnessIds) => {
     if (!viewEl?.contains(document.activeElement)) {
-      const harnessId = harnessIds.at(-1)!;
+      const harnessId = harnessIds.at(-1);
+      if (!harnessId) return;
       focusInView(
         isListed(harnessId)
           ? `[data-harness-switch="${CSS.escape(harnessId)}"]`
@@ -876,7 +877,8 @@ function HarnessesView(props: HarnessesViewProps) {
         </Match>
         <Match when={openHarnessId()} keyed>
           {(harnessId) => {
-            const initial = find(harnessId)!;
+            const initial = find(harnessId);
+            if (!initial) return null;
             return (
               <HarnessDetail
                 store={store}

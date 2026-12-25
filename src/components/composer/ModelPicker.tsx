@@ -224,7 +224,8 @@ export function ModelPicker(props: ModelPickerProps) {
     const accountVisible = Boolean(activeAccountTag()) && !hidden.account;
     if (!harnessVisible && !accountVisible) return harnessLabel();
     if (!harnessVisible && accountVisible) return parentHarnessLabel();
-    if (harnessVisible && !accountVisible && activeAccountTag()) return activeAccountTag()!;
+    const tag = activeAccountTag();
+    if (harnessVisible && !accountVisible && tag) return tag;
     return "";
   };
 

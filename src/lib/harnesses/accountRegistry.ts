@@ -97,7 +97,8 @@ export function resolveAccountTag(
   accounts?: readonly RegisteredAlternateAccount[],
   disabledBaseHarnesses?: ReadonlySet<string> | readonly string[],
 ): string | null {
-  const clean = (harnessId ?? "").trim().toLowerCase();
+  const trimmed = (harnessId ?? "").trim();
+  const clean = trimmed.toLowerCase();
   if (!clean) return null;
   const list = accounts ?? registeredAlternateAccounts();
   if (list.length === 0) return null;
@@ -126,7 +127,7 @@ export function resolveAccountTag(
 
   if (matched) {
     const parent = matched.parentHarnessId.trim().toLowerCase();
-    return matched.label.trim() || deriveAccountLabelFromId(clean, parent) || harnessId!.trim();
+    return matched.label.trim() || deriveAccountLabelFromId(clean, parent) || trimmed;
   }
 
   if (totalEnabledForParent(clean) > 1) {

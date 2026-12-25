@@ -724,9 +724,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       sameThread && untrack(renderedThreadId) === threadId ? bufferedOlder : [];
     const preservedExpandedOlder =
       sameThread && untrack(renderedThreadId) === threadId ? expandedOlder : false;
-    const wasBehind = sameThread
-      ? current!.behind
-      : (readCachedTimeline(threadId)?.behind ?? false);
+    const wasBehind =
+      sameThread && current ? current.behind : (readCachedTimeline(threadId)?.behind ?? false);
     const wasReady = untrack(ready);
     const stillShown = !sameThread && untrack(renderedThreadId) === threadId;
     const returning = stillShown && wasReady;

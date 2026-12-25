@@ -354,8 +354,9 @@ export function QueueBar(props: QueueBarProps) {
       const exitedIds = new Set(exited.map((entry) => entry.id));
       const activeCard = activeEl?.closest<HTMLElement>("[data-flip-key]") ?? null;
       const activeCardId = activeCard?.dataset.flipKey ?? null;
+      const openRowMenu = rowMenu();
       const menuForExited = Boolean(
-        rowMenu() && exitedIds.has(rowMenu()!.id) && rowMenuEl?.contains(activeEl),
+        openRowMenu && exitedIds.has(openRowMenu.id) && rowMenuEl?.contains(activeEl),
       );
       const pendingOwned = Boolean(
         pendingFocusAction &&
@@ -378,7 +379,8 @@ export function QueueBar(props: QueueBarProps) {
       ) {
         const saved = pendingOwned ? pendingFocusAction : null;
         if (saved) clearPendingFocusAction();
-        const lostId = menuForExited ? rowMenu()!.id : (saved?.itemId ?? activeCardId);
+        const lostId =
+          menuForExited && openRowMenu ? openRowMenu.id : (saved?.itemId ?? activeCardId);
         const prevIds = saved?.prevIds ?? prevItems.map((entry) => entry.id);
         const targetId = lostId
           ? pickNeighbor(prevIds, prevIds.indexOf(lostId))
@@ -523,7 +525,10 @@ export function QueueBar(props: QueueBarProps) {
   const moveInRowMenu = createRovingFocus({ items: MENU_ITEMS });
   let rowMenuEl: HTMLDivElement | undefined;
   useArmAnnouncement(
-    () => Boolean(rowMenu() && removal.isArmed(rowMenu()!.id)),
+    () => {
+      const menu = rowMenu();
+      return Boolean(menu && removal.isArmed(menu.id));
+    },
     () => "Confirm remove",
   );
   const closeRowMenu = () => {

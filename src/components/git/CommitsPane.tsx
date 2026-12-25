@@ -530,6 +530,12 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
     const last = opened();
     return files.some((file) => file.path === last) ? last : (files[0]?.path ?? null);
   });
+  const effectiveFocusedKey = createMemo(() => {
+    const direct = focusedKey();
+    if (direct) return direct;
+    const roving = rovingKey();
+    return roving ? fileNodeKey(roving) : null;
+  });
   const toDisplay = (file: CommitFile): FileTreeFileDisplay => ({
     path: file.path,
     additions: file.additions,
@@ -653,7 +659,7 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
           onExpandFolder={props.state.collapse.expand}
           onCollapseFolder={props.state.collapse.collapse}
           selectedPath={null}
-          focusedKey={focusedKey() ?? (rovingKey() ? fileNodeKey(rovingKey()!) : null)}
+          focusedKey={effectiveFocusedKey()}
           onFocusKey={setFocusedKey}
           onSelectFile={(next) => props.state.pickFile(next)}
           isMobile={isMobile()}

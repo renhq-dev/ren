@@ -34,11 +34,15 @@ export function readSandboxOptions(values: {
   tailscale?: string;
   "server-mode"?: string;
 }): Partial<StartSandboxOptions> {
+  const preset = parseChoice("--preset", values.preset, PRESET_NAMES);
+  const state = parseChoice("--state", values.state, ONBOARDING_STATES);
+  const tailscale = parseChoice("--tailscale", values.tailscale, TAILSCALE_STATES);
+  const serverMode = parseChoice("--server-mode", values["server-mode"], SERVER_MODES);
   return {
-    preset: parseChoice("--preset", values.preset, PRESET_NAMES),
     built: values.built,
-    state: parseChoice("--state", values.state, ONBOARDING_STATES),
-    tailscale: parseChoice("--tailscale", values.tailscale, TAILSCALE_STATES),
-    serverMode: parseChoice("--server-mode", values["server-mode"], SERVER_MODES),
+    ...(preset !== undefined ? { preset } : {}),
+    ...(state !== undefined ? { state } : {}),
+    ...(tailscale !== undefined ? { tailscale } : {}),
+    ...(serverMode !== undefined ? { serverMode } : {}),
   };
 }

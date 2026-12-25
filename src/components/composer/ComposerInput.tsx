@@ -55,6 +55,7 @@ import {
   type createSkills,
   type SkillEntry,
 } from "../../lib/composer/skills";
+import type { Box } from "../../lib/interaction/placement";
 import { isTouchKeyboardOpen } from "../../lib/platform/viewport";
 import { SkillPopover } from "./SkillPopover";
 import { createComposerSizing } from "./composerSizing";
@@ -130,7 +131,7 @@ interface ComposerInputProps {
   preview: ReturnType<typeof previewDictation> | null;
   transcribing: boolean;
   listening: boolean;
-  anchorRect: () => DOMRect;
+  anchorRect: () => Box;
   readSentPrompts: (threadId: string) => readonly string[];
   onCommit: (text: string, mentions: DraftMentionBinding[]) => void;
   onFiles: (files: File[]) => void;

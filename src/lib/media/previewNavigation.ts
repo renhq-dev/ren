@@ -8,7 +8,7 @@ export function createPreviewNavigation(root: FilePreviewTarget) {
   return {
     root,
     stack,
-    current: () => stack().at(-1)!,
+    current: () => stack().at(-1) ?? root,
     depth: () => stack().length - 1,
     open: (target: FilePreviewTarget) => setStack((prev) => [...prev, target]),
     backTo: (depth: number) => setStack((prev) => prev.slice(0, Math.max(0, depth) + 1)),

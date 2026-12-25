@@ -61,7 +61,7 @@ function generator(degree: number): number[] {
 function errorCorrection(data: readonly number[], divisor: readonly number[]): number[] {
   const remainder = divisor.map(() => 0);
   for (const byte of data) {
-    const factor = byte ^ remainder.shift()!;
+    const factor = byte ^ (remainder.shift() ?? 0);
     remainder.push(0);
     divisor.forEach((coefficient, i) => (remainder[i] ^= multiply(coefficient, factor)));
   }

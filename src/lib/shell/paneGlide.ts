@@ -111,14 +111,19 @@ function layers(): SpringLayer[] {
     if (!el) return [];
     return [{ el, pose: (values) => dividerPose(side, insetFor(side, values[index(side)])) }];
   });
-  const panes = active.map((side): SpringLayer => ({
-    el: scene[side],
-    pose: (values) => {
-      const track = tracks[side]!;
-      const offset = side === "left" ? values[0] - track.width : track.width - values[1];
-      return { transform: `translate3d(${px(offset)}, 0, 0)` };
-    },
-  }));
+  const panes = active.flatMap((side): SpringLayer[] => {
+    const track = tracks[side];
+    if (!track) return [];
+    return [
+      {
+        el: scene[side],
+        pose: (values) => {
+          const offset = side === "left" ? values[0] - track.width : track.width - values[1];
+          return { transform: `translate3d(${px(offset)}, 0, 0)` };
+        },
+      },
+    ];
+  });
   return [...mainLayers, ...dividers, ...panes];
 }
 

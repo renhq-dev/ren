@@ -545,7 +545,7 @@ export async function startSandbox(options: StartSandboxOptions): Promise<Runnin
       REN_SERVICE_URL: `http://${host}:${webPort ?? 1}`,
       ...(await writeHostStubs(binDir, tailscale)),
     };
-    const initialPlans = buildPresetHostPlans(options.preset, { state });
+    const initialPlans = buildPresetHostPlans(options.preset, state !== undefined ? { state } : {});
 
     let peerDaemon: SpawnedDaemonHost | null = null;
     if (initialPlans.peer) {
@@ -591,7 +591,7 @@ export async function startSandbox(options: StartSandboxOptions): Promise<Runnin
         homeDir: primaryDaemon.homeDir,
         port: webPort,
         tailscale,
-        serverMode,
+        ...(serverMode !== undefined ? { serverMode } : {}),
       });
       const web = await startWebServer({
         built,
@@ -602,8 +602,8 @@ export async function startSandbox(options: StartSandboxOptions): Promise<Runnin
         xdgStateHome: primaryDaemon.xdgStateHome,
         daemonUrl,
         hostEnv,
-        serverMode,
-        releaseReservation: webPortReservation?.release,
+        ...(serverMode !== undefined ? { serverMode } : {}),
+        ...(webPortReservation ? { releaseReservation: webPortReservation.release } : {}),
       });
       children.push(web.child);
       webUrl = web.url;

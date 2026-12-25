@@ -53,7 +53,7 @@ function fileLinkLabel(
   if (generic) {
     return escapeAttr(range ? `${fileBaseName(link.path)}:${range}` : fileBaseName(link.path));
   }
-  if (!range || hasLineAnnotation(plain, link.line!)) return labelHtml;
+  if (!range || (link.line != null && hasLineAnnotation(plain, link.line))) return labelHtml;
   return markRange
     ? `${labelHtml}<span class="ren-file-range">:${range}</span>`
     : `${labelHtml}:${range}`;

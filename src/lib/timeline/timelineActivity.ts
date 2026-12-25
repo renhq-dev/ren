@@ -40,8 +40,9 @@ const SERVER_CLOCK_SKEW_MS = 15_000;
 
 function lastUserTimestamp(list: readonly TimelineItem[]): number | null {
   for (let i = list.length - 1; i >= 0; i--) {
-    if (list[i].type !== "user_message") continue;
-    const parsed = list[i].timestamp ? Date.parse(list[i].timestamp!) : Number.NaN;
+    const item = list[i];
+    if (item.type !== "user_message") continue;
+    const parsed = item.timestamp ? Date.parse(item.timestamp) : Number.NaN;
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;

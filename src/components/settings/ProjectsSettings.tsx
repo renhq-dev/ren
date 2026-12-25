@@ -121,7 +121,10 @@ function ProjectEditor(props: ProjectEditorProps) {
   const baseBranch = () => baseEdit() ?? savedBase();
   const savedDefault = () => props.defaults.harnesses[props.row.projectId] ?? null;
   const [defaultEdit, setDefaultEdit] = createSignal<ProjectDefault | null | undefined>(undefined);
-  const defaultHarness = () => (defaultEdit() === undefined ? savedDefault() : defaultEdit()!);
+  const defaultHarness = () => {
+    const edited = defaultEdit();
+    return edited === undefined ? savedDefault() : edited;
+  };
   const parentHarnessByAccountId = createMemo(() =>
     buildParentHarnessByAccountId(props.alternateAccounts),
   );
@@ -719,7 +722,8 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
       </Match>
       <Match when={editingId()} keyed>
         {(projectId) => {
-          const initial = rowById(projectId)!;
+          const initial = rowById(projectId);
+          if (!initial) return null;
           return (
             <ProjectEditor
               host={host}
@@ -842,13 +846,13 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                           </div>
                           <Toggle
                             checked={
-                              system()!.pendingMainCheckoutAutoUpdate() ?? autoUpdate().enabled
+                              system()?.pendingMainCheckoutAutoUpdate() ?? autoUpdate().enabled
                             }
                             aria-label="Keep main checkout up to date"
                             disabled={
-                              system()!.pendingMainCheckoutAutoUpdate() !== null || !props.connected
+                              system()?.pendingMainCheckoutAutoUpdate() !== null || !props.connected
                             }
-                            onChange={() => void system()!.toggleMainCheckoutAutoUpdate()}
+                            onChange={() => void system()?.toggleMainCheckoutAutoUpdate()}
                           />
                         </div>
                       </div>

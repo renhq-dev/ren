@@ -18,7 +18,13 @@ export function parseSandboxArgs(argv: readonly string[]): StartSandboxOptions &
   const port = values.port === undefined ? undefined : Number(values.port);
   if (port !== undefined) assertAllowedSandboxPort(port);
   const { preset = "default", ...sandbox } = readSandboxOptions(values);
-  return { ...sandbox, preset, host: values.host, port, json: values.json };
+  return {
+    ...sandbox,
+    preset,
+    host: values.host,
+    ...(port !== undefined ? { port } : {}),
+    json: values.json,
+  };
 }
 
 async function run(): Promise<void> {

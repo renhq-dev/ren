@@ -318,7 +318,9 @@ export function animateSpring(options: WaapiSpringOptions): WaapiSpringHandle {
     0,
     ...channels.map((c) => settleMs(preset, c.from - c.to, c.velocity, c.rest)),
   );
-  const layers = options.layers.filter((layer) => animatable(layer.el));
+  const layers = options.layers.filter((layer): layer is SpringLayer & { el: SpringAnimatable } =>
+    animatable(layer.el),
+  );
   let animations: SpringAnimation[] = [];
   let startedAt = 0;
 
@@ -374,7 +376,7 @@ export function animateSpring(options: WaapiSpringOptions): WaapiSpringHandle {
   };
   startedAt = performance.now();
   animations = layers.map((layer) =>
-    layer.el!.animate(
+    layer.el.animate(
       samples.map((values) => layer.pose(values)),
       layer.pseudoElement ? { ...timing, pseudoElement: layer.pseudoElement } : timing,
     ),

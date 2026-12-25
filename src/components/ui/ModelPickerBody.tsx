@@ -348,6 +348,10 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   const hasAnyVisibleRow = () => hasPrimaryRows() || filteredLegacy().length > 0;
   const tabId = (id: string) => `${pickerUid}-tab-${id}`;
   const panelId = `${pickerUid}-panel`;
+  const panelLabelledBy = () => {
+    const parent = browsedParent();
+    return props.showHarnessTabs && parent ? tabId(parent) : undefined;
+  };
 
   return (
     <div class={styles.body} onKeyDown={onBodyKeyDown}>
@@ -387,9 +391,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
       <div
         id={props.showHarnessTabs ? panelId : undefined}
         role={props.showHarnessTabs ? "tabpanel" : undefined}
-        aria-labelledby={
-          props.showHarnessTabs && browsedParent() ? tabId(browsedParent()!) : undefined
-        }
+        aria-labelledby={panelLabelledBy()}
         class={styles.panel}
       >
         <Show when={accountTabs().length > 1}>

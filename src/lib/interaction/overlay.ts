@@ -93,7 +93,7 @@ export function canTakeFocus(
     return !style || !view || isVisibleInTree(el, view);
   }
   return Boolean(
-    style && style.position === "fixed" && el.isConnected && isVisibleInTree(el, view!),
+    view && style && style.position === "fixed" && el.isConnected && isVisibleInTree(el, view),
   );
 }
 

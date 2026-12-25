@@ -140,7 +140,8 @@ export function groupSubagentBlocks(
   const next = groupTimelineBlocks(items).map((block) => {
     if (block.kind !== "steps") return block;
     const known = block.items.find((item) => prevStepsKeys.has(item.key));
-    return known ? { ...block, key: prevStepsKeys.get(known.key)! } : block;
+    const prevKey = known ? prevStepsKeys.get(known.key) : undefined;
+    return prevKey !== undefined ? { ...block, key: prevKey } : block;
   });
   return reconcileTimelineBlocks(prev, next);
 }

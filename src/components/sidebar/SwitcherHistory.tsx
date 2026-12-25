@@ -394,7 +394,10 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     const { key } = option();
     const active = () => activeOption()?.key === key;
     const pending = () => pendingKey() === key;
-    const error = () => (failure()?.key === key ? failure()!.message : null);
+    const error = () => {
+      const current = failure();
+      return current?.key === key ? current.message : null;
+    };
     const details = () =>
       (option().displayDetails?.() ?? option().details).filter((detail): detail is string =>
         Boolean(detail),

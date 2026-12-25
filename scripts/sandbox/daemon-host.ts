@@ -157,11 +157,11 @@ async function triggerLiveScenarios(
         cwd,
         workspaceId,
         title: spec.title,
-        modeId: spec.modeId,
         model: spec.model,
-        thinkingOptionId: spec.thinkingOptionId ?? undefined,
-        systemPrompt: spec.liveScenario ? `sandbox:${spec.liveScenario}` : undefined,
-        labels: spec.labels,
+        ...(spec.modeId !== undefined ? { modeId: spec.modeId } : {}),
+        ...(spec.thinkingOptionId != null ? { thinkingOptionId: spec.thinkingOptionId } : {}),
+        ...(spec.liveScenario ? { systemPrompt: `sandbox:${spec.liveScenario}` } : {}),
+        ...(spec.labels !== undefined ? { labels: spec.labels } : {}),
       });
       createdIds[spec.alias] = created.id;
 

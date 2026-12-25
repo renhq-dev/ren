@@ -28,20 +28,20 @@ export function SwapLabel(props: SwapLabelProps) {
   let exitingEl: HTMLSpanElement | undefined;
 
   const twin = untrack(() => props.twin);
-  const follows = Boolean(untrack(() => props.mirror) && twin?.state);
-  const state = follows
-    ? twin!.state!
-    : createStatusLabelState({
-        label: () => props.text,
-        resetKey: () => props.resetKey,
-        reducedMotion: prefersReducedMotion,
-        elements: () => ({ trackEl, currentEl, exitingEl, mirror: twin?.mirror }),
-      });
-  if (twin && !follows) twin.state = state;
-  if (follows) {
+  const followedTwin = untrack(() => props.mirror) && twin?.state ? twin : null;
+  const state =
+    followedTwin?.state ??
+    createStatusLabelState({
+      label: () => props.text,
+      resetKey: () => props.resetKey,
+      reducedMotion: prefersReducedMotion,
+      elements: () => ({ trackEl, currentEl, exitingEl, mirror: twin?.mirror }),
+    });
+  if (twin && !followedTwin) twin.state = state;
+  if (followedTwin) {
     onCleanup(() => {
-      if (twin!.mirror.currentEl === currentEl) twin!.mirror.currentEl = undefined;
-      if (twin!.mirror.exitingEl === exitingEl) twin!.mirror.exitingEl = undefined;
+      if (followedTwin.mirror.currentEl === currentEl) followedTwin.mirror.currentEl = undefined;
+      if (followedTwin.mirror.exitingEl === exitingEl) followedTwin.mirror.exitingEl = undefined;
     });
   }
 
@@ -55,7 +55,7 @@ export function SwapLabel(props: SwapLabelProps) {
       <span
         ref={(el) => {
           currentEl = el;
-          if (follows) twin!.mirror.currentEl = el;
+          if (followedTwin) followedTwin.mirror.currentEl = el;
         }}
         class={props.textClass}
         data-tooltip={props.overflowTooltip ? (state.displayed() ?? undefined) : undefined}
@@ -67,7 +67,7 @@ export function SwapLabel(props: SwapLabelProps) {
         <span
           ref={(el) => {
             exitingEl = el;
-            if (follows) twin!.mirror.exitingEl = el;
+            if (followedTwin) followedTwin.mirror.exitingEl = el;
           }}
           class={props.outClass}
           aria-hidden="true"

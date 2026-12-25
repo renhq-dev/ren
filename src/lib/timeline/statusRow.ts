@@ -186,23 +186,30 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
               ]
             : STATUS_LABEL_OUT_FRAMES;
         const fadeOut = (el: StatusAnimTarget) =>
-          el.animate!(frames, {
-            duration: STATUS_LABEL_OUT_MS,
-            easing: STATUS_LABEL_OUT_EASE,
-            fill: "forwards",
-          });
+          typeof el.animate === "function"
+            ? el.animate(frames, {
+                duration: STATUS_LABEL_OUT_MS,
+                easing: STATUS_LABEL_OUT_EASE,
+                fill: "forwards",
+              })
+            : null;
         const anim = fadeOut(exitingEl);
-        outAnims = [anim];
-        if (typeof mirror?.exitingEl?.animate === "function")
-          outAnims.push(fadeOut(mirror.exitingEl));
-        const done = () => {
-          if (gen !== myGen) return;
-          outAnims = [];
+        if (anim) {
+          outAnims = [anim];
+          const mirrorAnim = mirror?.exitingEl ? fadeOut(mirror.exitingEl) : null;
+          if (mirrorAnim) outAnims.push(mirrorAnim);
+          const done = () => {
+            if (gen !== myGen) return;
+            outAnims = [];
+            unlockOut();
+            onClearExiting();
+          };
+          anim.addEventListener("finish", done, { once: true });
+          anim.addEventListener("cancel", done, { once: true });
+        } else {
           unlockOut();
           onClearExiting();
-        };
-        anim.addEventListener("finish", done, { once: true });
-        anim.addEventListener("cancel", done, { once: true });
+        }
       } else {
         onClearExiting();
       }

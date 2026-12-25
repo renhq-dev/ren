@@ -49,7 +49,7 @@ class VoiceError extends Error {
 
   constructor(message: string, code?: GeminiFailureCode) {
     super(message);
-    this.code = code;
+    if (code !== undefined) this.code = code;
   }
 }
 
@@ -73,10 +73,10 @@ function upstreamError(body: string): { message: string; status?: string } {
     };
     if (typeof parsed.error === "string") return { message: parsed.error };
     if (parsed.error && typeof parsed.error === "object") {
-      return {
-        message: typeof parsed.error.message === "string" ? parsed.error.message : "",
-        status: typeof parsed.error.status === "string" ? parsed.error.status : undefined,
-      };
+      const message = typeof parsed.error.message === "string" ? parsed.error.message : "";
+      return typeof parsed.error.status === "string"
+        ? { message, status: parsed.error.status }
+        : { message };
     }
     if (typeof parsed.message === "string") return { message: parsed.message };
   } catch {

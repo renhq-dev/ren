@@ -129,33 +129,35 @@ export function SplashScreen(props: SplashScreenProps) {
   });
 
   return (
-    <Show when={anchor && (isError() || props.phase === "slow")}>
-      <Portal mount={anchor!}>
-        <Show
-          when={isError()}
-          fallback={
+    <Show when={anchor && (isError() || props.phase === "slow") ? anchor : undefined}>
+      {(mount) => (
+        <Portal mount={mount()}>
+          <Show
+            when={isError()}
+            fallback={
+              <div class={styles.statusSlot}>
+                <Shimmer active class={styles.hint} delay={shimmerDelay()}>
+                  {() => "Still connecting…"}
+                </Shimmer>
+              </div>
+            }
+          >
             <div class={styles.statusSlot}>
-              <Shimmer active class={styles.hint} delay={shimmerDelay()}>
-                {() => "Still connecting…"}
-              </Shimmer>
+              <SplashErrorCard
+                class={styles.card}
+                bodyClass={styles.body}
+                bodyRef={(el) => attachScrollFade(el)}
+                error={props.error}
+                diagnostic={props.diagnostic}
+                command={props.command}
+                hint={props.hint}
+                retrying={props.retrying}
+                onRetry={() => props.onRetry()}
+              />
             </div>
-          }
-        >
-          <div class={styles.statusSlot}>
-            <SplashErrorCard
-              class={styles.card}
-              bodyClass={styles.body}
-              bodyRef={(el) => attachScrollFade(el)}
-              error={props.error}
-              diagnostic={props.diagnostic}
-              command={props.command}
-              hint={props.hint}
-              retrying={props.retrying}
-              onRetry={() => props.onRetry()}
-            />
-          </div>
-        </Show>
-      </Portal>
+          </Show>
+        </Portal>
+      )}
     </Show>
   );
 }

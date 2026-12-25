@@ -329,9 +329,10 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     options.readyThread()
       ? options.rightSidebarVisible()
       : draft() !== null && (options.rightSidebarSlot() || options.rightSidebarVisible());
-  const diffCwd = createMemo(() =>
-    selectedLocation()?.isGit ? selectedLocation()!.rawCwd.trim() || null : null,
-  );
+  const diffCwd = createMemo(() => {
+    const loc = selectedLocation();
+    return loc?.isGit ? loc.rawCwd.trim() || null : null;
+  });
   const diffEnabled = createMemo(
     () => selectedLocation() !== null && (rightSidebarShown() || changesView() !== null),
   );

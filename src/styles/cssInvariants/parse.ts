@@ -229,9 +229,9 @@ export function subjectCompound(selectorNode: SelectorNode): SelectorPartNode[] 
 }
 
 export function subjectClasses(selectorNode: SelectorNode): string[] {
-  return subjectCompound(selectorNode)
-    .filter((part) => part.type === "class" && typeof part.value === "string")
-    .map((part) => `.${part.value!}`);
+  return subjectCompound(selectorNode).flatMap((part) =>
+    part.type === "class" && typeof part.value === "string" ? [`.${part.value}`] : [],
+  );
 }
 
 export function hasPseudoElement(parts: readonly SelectorPartNode[]): boolean {
@@ -252,15 +252,15 @@ export function parseSelectorTarget(selectorNode: SelectorNode): {
       ? last.value
       : "";
   const primaryNode = subject.find(
-    (part) =>
+    (part): part is SelectorPartNode & { value: string } =>
       (part.type === "class" || part.type === "tag" || part.type === "id") &&
       typeof part.value === "string",
   );
   const primary =
     primaryNode?.type === "class"
-      ? `.${primaryNode.value!}`
+      ? `.${primaryNode.value}`
       : primaryNode?.type === "id"
-        ? `#${primaryNode.value!}`
+        ? `#${primaryNode.value}`
         : (primaryNode?.value ?? "");
   return { target: `${primary}${pseudo}`, host: pseudo ? primary : null };
 }

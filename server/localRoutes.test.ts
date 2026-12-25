@@ -366,7 +366,7 @@ describe("local restart route", () => {
 
   async function start(
     opts: {
-      serverMode?: "dev" | "terminal" | "service";
+      serverMode?: "dev" | "terminal" | "service" | undefined;
       platform?: NodeJS.Platform;
       restartService?: () => void | Promise<void>;
       onFinish?: () => void;
@@ -376,7 +376,7 @@ describe("local restart route", () => {
     const restartService = vi.fn(opts.restartService ?? (() => {}));
     const routes = createLocalRoutes({
       stateDir,
-      serverMode: opts.serverMode,
+      ...(opts.serverMode !== undefined ? { serverMode: opts.serverMode } : {}),
       platform: opts.platform ?? "darwin",
       restartService,
     });

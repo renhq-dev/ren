@@ -69,16 +69,15 @@ export function PermissionsPicker(props: PermissionsPickerProps) {
     const state = props.unresolved ? heading() : `Permissions: ${label()}`;
     return props.note ? `${state}. ${props.note}.` : state;
   };
-  const unresolvedLines = () =>
-    [currentPermission() ? `Currently ${currentPermission()!.label}` : null, props.note].filter(
+  const unresolvedLines = () => {
+    const current = currentPermission();
+    return [current ? `Currently ${current.label}` : null, props.note].filter(
       (line): line is string => Boolean(line),
     );
+  };
   const tooltipDetail = () => {
-    const state = props.unresolved
-      ? currentPermission()
-        ? `Currently ${currentPermission()!.label}`
-        : null
-      : label();
+    const current = currentPermission();
+    const state = props.unresolved ? (current ? `Currently ${current.label}` : null) : label();
     return [state, props.note].filter(Boolean).join("\n") || undefined;
   };
 

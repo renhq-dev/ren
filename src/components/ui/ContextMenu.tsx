@@ -179,13 +179,14 @@ export function ContextMenuHost() {
     onCleanup(
       setContextMenuOpener(({ target, x, y, restoreFocus, byKeyboard }) => {
         const found = itemsFor(target);
-        if (!found) return false;
+        const anchor = anchorEl;
+        if (!found || !anchor) return false;
         blink.clear();
         deferredClose.cancel();
         const point = { left: x, top: y, width: 0, height: 0 };
         placeAnchor(found.el);
         setMenu({
-          anchor: { element: anchorEl!, rect: () => point },
+          anchor: { element: anchor, rect: () => point },
           items: found.items,
           source: found.el,
           returnTo: returnTarget(restoreFocus, found.el),

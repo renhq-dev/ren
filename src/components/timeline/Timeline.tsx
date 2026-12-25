@@ -851,7 +851,7 @@ export function Timeline(props: TimelineProps) {
           />
 
           <Show when={!embedded && props.tail && ready() && renderedThreadId()} keyed>
-            {(id) => props.tail!(id, timelineItems)}
+            {(id) => props.tail?.(id, timelineItems)}
           </Show>
 
           <ErrorBanner

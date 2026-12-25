@@ -652,7 +652,8 @@ export default function HostsSettings(props: HostsSettingsProps) {
         </Match>
         <Match when={editingHostId()} keyed>
           {(registrationId) => {
-            const initial = findHost(registrationId)!;
+            const initial = findHost(registrationId);
+            if (!initial) return null;
             return (
               <EditHostView
                 host={findHost(registrationId) ?? initial}

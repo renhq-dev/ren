@@ -175,15 +175,14 @@ export function reconcileConfirmedSend(
   confirmedIds: ReadonlySet<string>,
 ): ThreadDraft {
   if (confirmedIds.size === 0) return cur;
+  const rejectedSend = cur.rejectedSend;
   const rejectedMatch =
-    cur.rejectedSend !== null &&
-    cur.rejectedSend !== undefined &&
-    confirmedIds.has(cur.rejectedSend.messageId);
+    rejectedSend !== null && rejectedSend !== undefined && confirmedIds.has(rejectedSend.messageId);
   const failedMatch =
     cur.failedSend?.messageId !== undefined && confirmedIds.has(cur.failedSend.messageId);
   if (!rejectedMatch && !failedMatch) return cur;
 
-  if (rejectedMatch && cur.rejectedSend!.restoredIntoDraft) {
+  if (rejectedMatch && rejectedSend.restoredIntoDraft) {
     return {
       ...cur,
       text: "",

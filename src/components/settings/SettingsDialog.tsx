@@ -213,7 +213,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
   const keepSchedulesStore = (key: string, create: () => SchedulesStore) => {
     const kept = untrack(schedulesStores).get(key);
     if (kept) return kept;
-    const store = runWithOwner(owner, create)!;
+    const store = runWithOwner(owner, create);
+    if (!store) throw new Error("Failed to initialize schedules store");
     setSchedulesStores((prev) => {
       const next = new Map(prev);
       next.set(key, store);

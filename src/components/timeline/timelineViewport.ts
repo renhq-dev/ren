@@ -162,7 +162,9 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
         },
       );
       for (const item of arrivals) {
-        if (!suppressedKeys.has(item.key)) liveArrivals.set(item.key, arrivalMotion(item)!);
+        if (suppressedKeys.has(item.key)) continue;
+        const motion = arrivalMotion(item);
+        if (motion) liveArrivals.set(item.key, motion);
       }
       return () => {
         liveCommit.end();

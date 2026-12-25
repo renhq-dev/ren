@@ -351,6 +351,10 @@ export function ThreadList(props: ThreadListProps) {
     if (found) return found;
     return folderBlink.isBlinking() && prev?.id === menu.folderId ? prev : undefined;
   });
+  const folderMenuLabel = createMemo(() => {
+    const folder = folderMenu();
+    return folder ? `Folder actions for ${folder.name}` : undefined;
+  });
 
   const folderPosition = createMemo(() => {
     const current = folderMenu();
@@ -360,7 +364,8 @@ export function ThreadList(props: ThreadListProps) {
   });
 
   const moveFolder = (folder: SidebarFolder, delta: -1 | 1) => {
-    if (folderBlink.isBlinking() || !props.onReorderFolder) return;
+    const onReorderFolder = props.onReorderFolder;
+    if (folderBlink.isBlinking() || !onReorderFolder) return;
     const folders = props.sidebarState.folders;
     const fromIndex = folders.findIndex((f) => f.id === folder.id);
     const toIndex = fromIndex + delta;
@@ -370,7 +375,7 @@ export function ThreadList(props: ThreadListProps) {
     folderBlink.trigger(
       blinkKey,
       () => {
-        runExplicitFlip(() => props.onReorderFolder!(folder.id, toIndex));
+        runExplicitFlip(() => onReorderFolder(folder.id, toIndex));
         announcePolite(formatMoveAnnouncement(folder.name, toIndex, folders.length));
       },
       () => {
@@ -1007,7 +1012,8 @@ export function ThreadList(props: ThreadListProps) {
           onStateChange: (snapshot) => setDragState(snapshot),
           onDropThread: (threadId, target) => {
             if (target.kind === "pinned") {
-              if (props.onPinThread) runExplicitFlip(() => props.onPinThread!(threadId));
+              const onPinThread = props.onPinThread;
+              if (onPinThread) runExplicitFlip(() => onPinThread(threadId));
               else if (!props.sidebarState.pinnedIds.includes(threadId)) {
                 runExplicitFlip(() => props.threadActions.togglePin(threadId));
               }
@@ -1168,76 +1174,78 @@ export function ThreadList(props: ThreadListProps) {
       </Show>
 
       <Show when={activeDrag()}>
-        <Portal>
-          <div
-            ref={(el) => {
-              dragController?.setGhostEl(el);
-              onCleanup(() => dragController?.setGhostEl(undefined));
-            }}
-            class={styles.dragGhost}
-            data-drag-ghost="true"
-            aria-hidden="true"
-            style={{
-              width: `${activeDrag()!.rect.width}px`,
-              height: `${activeDrag()!.rect.height}px`,
-            }}
-          >
-            <Show when={dragGhostContent()}>
-              {(content) => {
-                const c = content();
-                if (c.kind === "thread") {
-                  return (
-                    <>
-                      <StateGlyph
-                        kind={c.node.effectiveStatus}
-                        model={c.node.thread.model}
-                        harness={c.node.thread.provider}
-                      />
-                      <span class={styles.titleWrap}>
-                        <span class={styles.dragGhostName}>{c.name}</span>
-                      </span>
-                      <Show when={c.hostLabel}>
-                        {(host) => <AccountTag label={host()} class={styles.hostTag} />}
-                      </Show>
-                    </>
-                  );
-                }
-                if (c.kind === "draft") {
-                  return (
-                    <>
-                      <Show
-                        when={c.draft.forked}
-                        fallback={
-                          <SquarePen size={14} strokeWidth={1.85} class={styles.draftIcon} />
-                        }
-                      >
-                        <Split size={14} strokeWidth={1.85} class={styles.draftIcon} />
-                      </Show>
-                      <span class={styles.titleWrap}>
-                        <span class={styles.dragGhostName}>{c.draft.label}</span>
-                      </span>
-                    </>
-                  );
-                }
-                return (
-                  <>
-                    <span class={styles.folderIcon} aria-hidden="true">
-                      <Show
-                        when={c.collapsed}
-                        fallback={<FolderOpen size={15} strokeWidth={1.85} />}
-                      >
-                        <Folder size={15} strokeWidth={1.85} />
-                      </Show>
-                    </span>
-                    <span class={styles.folderLabel}>
-                      <span class={styles.folderName}>{c.name}</span>
-                    </span>
-                  </>
-                );
+        {(drag) => (
+          <Portal>
+            <div
+              ref={(el) => {
+                dragController?.setGhostEl(el);
+                onCleanup(() => dragController?.setGhostEl(undefined));
               }}
-            </Show>
-          </div>
-        </Portal>
+              class={styles.dragGhost}
+              data-drag-ghost="true"
+              aria-hidden="true"
+              style={{
+                width: `${drag().rect.width}px`,
+                height: `${drag().rect.height}px`,
+              }}
+            >
+              <Show when={dragGhostContent()}>
+                {(content) => {
+                  const c = content();
+                  if (c.kind === "thread") {
+                    return (
+                      <>
+                        <StateGlyph
+                          kind={c.node.effectiveStatus}
+                          model={c.node.thread.model}
+                          harness={c.node.thread.provider}
+                        />
+                        <span class={styles.titleWrap}>
+                          <span class={styles.dragGhostName}>{c.name}</span>
+                        </span>
+                        <Show when={c.hostLabel}>
+                          {(host) => <AccountTag label={host()} class={styles.hostTag} />}
+                        </Show>
+                      </>
+                    );
+                  }
+                  if (c.kind === "draft") {
+                    return (
+                      <>
+                        <Show
+                          when={c.draft.forked}
+                          fallback={
+                            <SquarePen size={14} strokeWidth={1.85} class={styles.draftIcon} />
+                          }
+                        >
+                          <Split size={14} strokeWidth={1.85} class={styles.draftIcon} />
+                        </Show>
+                        <span class={styles.titleWrap}>
+                          <span class={styles.dragGhostName}>{c.draft.label}</span>
+                        </span>
+                      </>
+                    );
+                  }
+                  return (
+                    <>
+                      <span class={styles.folderIcon} aria-hidden="true">
+                        <Show
+                          when={c.collapsed}
+                          fallback={<FolderOpen size={15} strokeWidth={1.85} />}
+                        >
+                          <Folder size={15} strokeWidth={1.85} />
+                        </Show>
+                      </span>
+                      <span class={styles.folderLabel}>
+                        <span class={styles.folderName}>{c.name}</span>
+                      </span>
+                    </>
+                  );
+                }}
+              </Show>
+            </div>
+          </Portal>
+        )}
       </Show>
 
       <Popover
@@ -1308,7 +1316,7 @@ export function ThreadList(props: ThreadListProps) {
         data-sidebar-menu="true"
         data-blinking={folderBlink.isBlinking() ? "true" : undefined}
         role="menu"
-        aria-label={folderMenu() ? `Folder actions for ${folderMenu()!.name}` : undefined}
+        aria-label={folderMenuLabel()}
         onKeyDown={moveInFolderMenu}
       >
         {(folder) => (

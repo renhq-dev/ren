@@ -818,7 +818,10 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
             class={`${styles.rowAction} ${styles.rowActionQuiet}`}
             data-tooltip="Change base branch"
             aria-label={`Change base branch of ${choice().title}`}
-            onClick={() => openForm(() => flow.openBase(choice().locationId!, choice().title))}
+            onClick={() => {
+              const locationId = choice().locationId;
+              if (locationId) openForm(() => flow.openBase(locationId, choice().title));
+            }}
           >
             <GitBranch size={14} strokeWidth={1.85} />
           </Button>
@@ -865,7 +868,8 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
           selected={customWorktree()}
           drill
           onClick={() => {
-            const id = browseId()!;
+            const id = browseId();
+            if (!id) return;
             const label = browseLabel();
             openForm(() => flow.openWorktree(id, label));
           }}

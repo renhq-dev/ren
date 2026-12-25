@@ -671,8 +671,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   createEffect(() => {
     const threads = daemon.threads();
     const curDraft = draft();
-    if (hasCreatedPendingThread(curDraft, threads)) {
-      const createdId = curDraft.pendingAgentId!;
+    const createdId = curDraft.pendingAgentId;
+    if (createdId && hasCreatedPendingThread(curDraft, threads)) {
       const latest = loadNewThreadDraft();
       if (latest.pendingAgentId === createdId && latest.hasExplicitFolder) {
         sidebar.mutate((s) => moveThreadToFolder(s, createdId, latest.folderId));

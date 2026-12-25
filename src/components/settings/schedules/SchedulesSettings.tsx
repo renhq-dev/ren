@@ -273,7 +273,10 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
           disabled={!store.connected() || store.pending() !== null || store.startingId() !== null}
           aria-label="Edit schedule"
           data-tooltip="Edit schedule"
-          onClick={(e) => openEditor(selected()!.id, isKeyboardActivation(e))}
+          onClick={(e) => {
+            const item = selected();
+            if (item) openEditor(item.id, isKeyboardActivation(e));
+          }}
         >
           <Pencil size={15} strokeWidth={1.85} />
         </Button>
@@ -392,17 +395,21 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
       </Show>
       <Show when={editing() ? null : selected()?.id} keyed>
         {(_id) => (
-          <ScheduleDetail
-            schedule={detail()!}
-            store={store}
-            time={time()}
-            harnessCatalog={props.harnessCatalog}
-            alternateAccounts={props.alternateAccounts}
-            hostId={props.hostId}
-            readFile={props.readFile}
-            canOpenThread={props.canOpenThread}
-            onOpenThread={props.onOpenThread}
-          />
+          <Show when={detail()}>
+            {(currentDetail) => (
+              <ScheduleDetail
+                schedule={currentDetail()}
+                store={store}
+                time={time()}
+                harnessCatalog={props.harnessCatalog}
+                alternateAccounts={props.alternateAccounts}
+                hostId={props.hostId}
+                readFile={props.readFile}
+                canOpenThread={props.canOpenThread}
+                onOpenThread={props.onOpenThread}
+              />
+            )}
+          </Show>
         )}
       </Show>
       <Show when={editing()} keyed>

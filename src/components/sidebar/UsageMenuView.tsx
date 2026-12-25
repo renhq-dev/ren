@@ -818,12 +818,16 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
                   <Show
                     when={editingMenu()}
                     fallback={
-                      <InlineExternalLink
-                        href={HARNESS_KEY_SPECS[apiKeyKind()!].spendUrl}
-                        tone="muted"
-                      >
-                        Spend
-                      </InlineExternalLink>
+                      <Show when={apiKeyKind()}>
+                        {(kind) => (
+                          <InlineExternalLink
+                            href={HARNESS_KEY_SPECS[kind()].spendUrl}
+                            tone="muted"
+                          >
+                            Spend
+                          </InlineExternalLink>
+                        )}
+                      </Show>
                     }
                   >
                     <span class={styles.rowActions}>
@@ -919,10 +923,6 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     const unresolvedId = createUniqueId();
     const items = createMemo(() => attentionUnresolved());
     const single = createMemo(() => (items().length === 1 ? items()[0] : null));
-    const singleIdentity = createMemo(() => {
-      const entry = single();
-      return entry ? resolveUnresolvedIdentity(entry, props.parentHarnessByAccountId) : null;
-    });
 
     return (
       <Show
@@ -973,54 +973,59 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
           </div>
         }
       >
-        {(entry) => (
-          <div
-            class={styles.unresolvedBox}
-            data-unresolved-footer="single"
-            data-host-id={entry().hostId ?? ""}
-          >
-            <button
-              type="button"
-              class={styles.unresolvedToggle}
-              aria-expanded={unresolvedExpanded()}
-              aria-controls={unresolvedExpanded() ? unresolvedId : undefined}
-              onClick={() => setUnresolvedExpanded((cur) => !cur)}
+        {(entry) => {
+          const identity = createMemo(() =>
+            resolveUnresolvedIdentity(entry(), props.parentHarnessByAccountId),
+          );
+          return (
+            <div
+              class={styles.unresolvedBox}
+              data-unresolved-footer="single"
+              data-host-id={entry().hostId ?? ""}
             >
-              <span class={styles.unresolvedLead}>
-                <UsageSourceIcon
-                  brand={singleIdentity()!.brand}
-                  label={singleIdentity()!.accessibleLabel}
-                  icon={entry().icon}
-                  size={15}
-                  class={styles.unresolvedIcon}
-                />
-                <span class={styles.unresolvedName}>{singleIdentity()!.harnessLabel}</span>
-                <AccountTag class={styles.identityTag} label={singleIdentity()!.accountBadge} />
-                <AccountTag
-                  class={`${styles.identityTag} ${styles.hostTag}`}
-                  label={singleIdentity()!.hostLabel}
-                />
-              </span>
-              <span class={styles.unresolvedMeta}>
-                <StatusDot tone="warn" />
-                <span class={styles.unresolvedStatus}>No usage</span>
-                <DisclosureChevron open={unresolvedExpanded()} down />
-              </span>
-            </button>
-            <Show when={unresolvedExpanded()}>
-              <div id={unresolvedId} class={styles.unresolvedBody}>
-                <UnresolvedDetailBlock
-                  entry={entry()}
-                  identity={singleIdentity()!}
-                  refreshingAll={props.refreshingAll}
-                  refreshingIds={props.refreshingIds}
-                  onRefreshReport={props.onRefreshReport}
-                  onOpenHarness={props.onOpenHarness}
-                />
-              </div>
-            </Show>
-          </div>
-        )}
+              <button
+                type="button"
+                class={styles.unresolvedToggle}
+                aria-expanded={unresolvedExpanded()}
+                aria-controls={unresolvedExpanded() ? unresolvedId : undefined}
+                onClick={() => setUnresolvedExpanded((cur) => !cur)}
+              >
+                <span class={styles.unresolvedLead}>
+                  <UsageSourceIcon
+                    brand={identity().brand}
+                    label={identity().accessibleLabel}
+                    icon={entry().icon}
+                    size={15}
+                    class={styles.unresolvedIcon}
+                  />
+                  <span class={styles.unresolvedName}>{identity().harnessLabel}</span>
+                  <AccountTag class={styles.identityTag} label={identity().accountBadge} />
+                  <AccountTag
+                    class={`${styles.identityTag} ${styles.hostTag}`}
+                    label={identity().hostLabel}
+                  />
+                </span>
+                <span class={styles.unresolvedMeta}>
+                  <StatusDot tone="warn" />
+                  <span class={styles.unresolvedStatus}>No usage</span>
+                  <DisclosureChevron open={unresolvedExpanded()} down />
+                </span>
+              </button>
+              <Show when={unresolvedExpanded()}>
+                <div id={unresolvedId} class={styles.unresolvedBody}>
+                  <UnresolvedDetailBlock
+                    entry={entry()}
+                    identity={identity()}
+                    refreshingAll={props.refreshingAll}
+                    refreshingIds={props.refreshingIds}
+                    onRefreshReport={props.onRefreshReport}
+                    onOpenHarness={props.onOpenHarness}
+                  />
+                </div>
+              </Show>
+            </div>
+          );
+        }}
       </Show>
     );
   };

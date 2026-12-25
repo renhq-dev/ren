@@ -267,6 +267,10 @@ export default function WaitingMenu(props: WaitingMenuProps) {
           <Keyed each={commands()} by={(c) => c.key}>
             {(cmd) => {
               const tip = () => conciseCommandTooltip(cmd());
+              const age = () => {
+                const startedAtMs = cmd().startedAtMs;
+                return startedAtMs !== null ? formatElapsedSeconds(nowMs() - startedAtMs) : null;
+              };
               return (
                 <div
                   class={styles.commandRow}
@@ -283,10 +287,8 @@ export default function WaitingMenu(props: WaitingMenuProps) {
                   >
                     {cmd().command}
                   </span>
-                  <Show when={cmd().startedAtMs !== null}>
-                    <span class={styles.commandAge}>
-                      {formatElapsedSeconds(nowMs() - cmd().startedAtMs!)}
-                    </span>
+                  <Show when={age()}>
+                    {(text) => <span class={styles.commandAge}>{text()}</span>}
                   </Show>
                 </div>
               );

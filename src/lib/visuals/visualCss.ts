@@ -344,7 +344,8 @@ function parseComponents(tokens: Token[]): CssNode[] {
 }
 
 function escapeCode(c: string): string {
-  return `\\${c.codePointAt(0)!.toString(16)} `;
+  const cp = c.codePointAt(0);
+  return cp === undefined ? "" : `\\${cp.toString(16)} `;
 }
 
 function serializeName(value: string, ident: boolean): string {

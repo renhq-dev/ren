@@ -320,16 +320,34 @@
     },
     {
       "files": [
+        "src/**/*.{ts,tsx}",
+        "server/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "typescript/no-non-null-assertion": "error"
+      }
+    },
+    {
+      "files": [
+        "src/components/design/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "typescript/no-non-null-assertion": "off"
+      }
+    },
+    {
+      "files": [
         "src/**/*.test.ts",
         "src/**/*.test.tsx",
-        "src/test/**/*.ts",
-        "server/**/*.test.ts",
+        "src/test/**/*.{ts,tsx}",
+        "server/**/*.test.{ts,tsx}",
         "scripts/**/*.test.ts",
         "packages/daemon/packages/*/src/**/ren/**/*.test.ts",
         "packages/daemon/packages/*/src/**/ren/**/testkit.ts",
         "packages/daemon/packages/*/src/**/*.ren.test.ts"
       ],
       "rules": {
+        "typescript/no-non-null-assertion": "off",
         "typescript/unbound-method": "off",
         "typescript/no-implied-eval": "off",
         "typescript/no-unsafe-assignment": "off",

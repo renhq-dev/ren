@@ -163,10 +163,10 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                           </span>
                         </div>
                         <Toggle
-                          checked={store()!.pendingVisuals() ?? visuals().enabled}
+                          checked={store()?.pendingVisuals() ?? visuals().enabled}
                           aria-label="Visuals"
-                          disabled={store()!.pendingVisuals() !== null || !props.connected}
-                          onChange={() => void store()!.toggleVisuals()}
+                          disabled={store()?.pendingVisuals() !== null || !props.connected}
+                          onChange={() => void store()?.toggleVisuals()}
                         />
                       </div>
                     )}
@@ -194,7 +194,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                     <Show when={store()?.titles()}>
                       {(titles) => {
                         const enabled = () =>
-                          !titlesLackModel() && (store()!.pendingTitles() ?? titles().enabled);
+                          !titlesLackModel() && (store()?.pendingTitles() ?? titles().enabled);
                         return (
                           <SplitRow
                             rowData={{ "data-titles": "" }}
@@ -205,11 +205,11 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                                 checked={enabled()}
                                 disabled={
                                   titlesLackModel() ||
-                                  store()!.pendingTitles() !== null ||
+                                  store()?.pendingTitles() !== null ||
                                   !props.connected
                                 }
                                 aria-label="Thread titles"
-                                onChange={() => void store()!.toggleTitles()}
+                                onChange={() => void store()?.toggleTitles()}
                               />
                             }
                           >
@@ -233,7 +233,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                       {(predictions) => {
                         const enabled = () =>
                           !predictionsLackModel() &&
-                          (store()!.pendingPredictions() ?? predictions().enabled);
+                          (store()?.pendingPredictions() ?? predictions().enabled);
                         return (
                           <SplitRow
                             rowData={{ "data-predictions": "" }}
@@ -244,11 +244,11 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                                 checked={enabled()}
                                 disabled={
                                   predictionsLackModel() ||
-                                  store()!.pendingPredictions() !== null ||
+                                  store()?.pendingPredictions() !== null ||
                                   !props.connected
                                 }
                                 aria-label="Prompt predictions"
-                                onChange={() => void store()!.togglePredictions()}
+                                onChange={() => void store()?.togglePredictions()}
                               />
                             }
                           >

@@ -284,7 +284,7 @@ export function parseCliArgs(argv: readonly string[]): {
   return {
     host,
     port: Number.isFinite(port) && port >= 0 ? port : 5173,
-    appDir,
+    ...(appDir !== undefined ? { appDir } : {}),
   };
 }
 
@@ -298,7 +298,7 @@ if (import.meta.main) {
     process.exit(1);
   }
   const { server, close } = createRenServer({
-    appDir: cfg.appDir,
+    ...(cfg.appDir !== undefined ? { appDir: cfg.appDir } : {}),
     daemonUrl,
     serverMode: resolveServerMode(process.env),
   });

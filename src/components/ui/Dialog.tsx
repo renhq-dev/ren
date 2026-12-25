@@ -238,7 +238,7 @@ export function Dialog<T>(props: DialogProps<T>) {
         return;
       }
       const first = stops[0];
-      const last = stops.at(-1)!;
+      const last = stops[stops.length - 1];
       if (
         !active ||
         active === document.body ||

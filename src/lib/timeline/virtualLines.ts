@@ -260,9 +260,8 @@ export function VirtualRows<T>(props: {
     const nextSlots: (MountedRow<T> | null)[] = [];
     const kept = new Set<MountedRow<T>>();
     for (let i = 0; i < nextItems.length; i++) {
-      const bucket = reusable.get(nextItems[i]);
-      if (bucket && bucket.length > 0) {
-        const row = bucket.shift()!;
+      const row = reusable.get(nextItems[i])?.shift();
+      if (row) {
         nextSlots.push(row);
         kept.add(row);
       } else {

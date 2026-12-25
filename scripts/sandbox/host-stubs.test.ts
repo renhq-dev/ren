@@ -27,7 +27,13 @@ describe("sandbox host stubs", () => {
   const seed = async (tailscale: TailscaleState, serverMode?: SandboxServerMode) => {
     const binDir = path.join(root, "bin");
     bins = await writeHostStubs(binDir, tailscale);
-    await seedHostStubs({ binDir, homeDir: home, port: PORT, tailscale, serverMode });
+    await seedHostStubs({
+      binDir,
+      homeDir: home,
+      port: PORT,
+      tailscale,
+      ...(serverMode !== undefined ? { serverMode } : {}),
+    });
   };
   const tailscale = (...args: string[]) => run([bins.TAILSCALE_BIN, ...args]);
   const status = async () => JSON.parse((await tailscale("status", "--json")).stdout);

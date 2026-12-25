@@ -163,7 +163,11 @@ export function createCheckoutStatusStore(options: {
         next.delete(key);
         next.set(key, status);
       }
-      while (next.size > MAX_CACHED_STATUSES) next.delete(next.keys().next().value!);
+      while (next.size > MAX_CACHED_STATUSES) {
+        const oldest = next.keys().next().value;
+        if (oldest === undefined) break;
+        next.delete(oldest);
+      }
       return next;
     });
 
@@ -359,7 +363,10 @@ export function createGitHistoryStore(options: {
           const result = await requireClient().getCommitFileDiff(cwd, ref.sha, ref.path);
           if (result.file && cwd === options.cwd() && hostId === (options.hostId?.() ?? null)) {
             fileCache.set(fileKey(ref), result.file);
-            if (fileCache.size > MAX_CACHED_FILES) fileCache.delete(fileCache.keys().next().value!);
+            if (fileCache.size > MAX_CACHED_FILES) {
+              const oldest = fileCache.keys().next().value;
+              if (oldest !== undefined) fileCache.delete(oldest);
+            }
           }
           if (token !== fileToken) continue;
           batch(() => {

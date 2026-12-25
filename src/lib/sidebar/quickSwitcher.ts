@@ -547,7 +547,7 @@ function compactSharedPrefixes(
   }
   for (const [key, val] of out) {
     if ((seen.get(val.trim().toLowerCase()) ?? 0) > 1) {
-      out.set(key, fallbackIds?.get(key) ?? values.get(key)!);
+      out.set(key, fallbackIds?.get(key) ?? values.get(key) ?? val);
     }
   }
   return out;

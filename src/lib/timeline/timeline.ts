@@ -535,25 +535,28 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
     };
   }
 
-  const bridging =
+  const bridgeToSeq =
     options.direction === "tail" &&
     !first.reset &&
     Boolean(options.bridgeEpoch && epoch === options.bridgeEpoch) &&
     typeof options.bridgeToSeq === "number" &&
-    options.bridgeToSeq >= 0;
+    options.bridgeToSeq >= 0
+      ? options.bridgeToSeq
+      : null;
 
   let pages = 1;
   const needsMore = () => {
     if (!hasOlder || !startCursor) return false;
-    if (bridging) {
-      return Number.isFinite(minEntrySeq) && minEntrySeq > options.bridgeToSeq! + 1;
+    if (bridgeToSeq !== null) {
+      return Number.isFinite(minEntrySeq) && minEntrySeq > bridgeToSeq + 1;
     }
     return visibleCount < minMessages || minEntrySeq > untilSeq;
   };
 
   let staleMidLoop = false;
   while (pages < TIMELINE_MAX_PAGES && needsMore()) {
-    const prevCursor = startCursor!;
+    const prevCursor = startCursor;
+    if (!prevCursor) break;
     const next = await fetchPage({
       direction: "before",
       cursor: prevCursor,
@@ -601,7 +604,10 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
 
   const items = chunks.length === 1 ? chunks[0] : chunks.slice().reverse().flat();
   const gapReset =
-    bridging && Number.isFinite(minEntrySeq) && minEntrySeq > options.bridgeToSeq! + 1 && hasOlder;
+    bridgeToSeq !== null &&
+    Number.isFinite(minEntrySeq) &&
+    minEntrySeq > bridgeToSeq + 1 &&
+    hasOlder;
 
   return {
     items,

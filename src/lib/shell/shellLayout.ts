@@ -423,7 +423,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
       if (stops.length === 0) return;
       const active = document.activeElement as HTMLElement | null;
       const first = stops[0];
-      const last = stops.at(-1)!;
+      const last = stops[stops.length - 1];
       if (hasPopover() && active && !allowedEl.contains(active) && !blocked()?.contains(active)) {
         const popover = topPopover();
         const popoverPanel = popover?.panel?.();
@@ -928,9 +928,15 @@ export function createShellLayout(options: ShellLayoutOptions) {
         `[data-folder-id="${CSS.escape(folderId)}"]`,
       );
       const top = folderEl?.getBoundingClientRect().top;
-      const bounds = paneScrollEl?.getBoundingClientRect();
-      if (top !== undefined && bounds && (top < bounds.top || top > bounds.bottom - 72)) {
-        paneScrollEl!.scrollTop += top - bounds.top - 24;
+      const scrollEl = paneScrollEl;
+      const bounds = scrollEl?.getBoundingClientRect();
+      if (
+        scrollEl &&
+        top !== undefined &&
+        bounds &&
+        (top < bounds.top || top > bounds.bottom - 72)
+      ) {
+        scrollEl.scrollTop += top - bounds.top - 24;
       }
       if (options?.focus) {
         const btn = folderEl?.querySelector<HTMLElement>(

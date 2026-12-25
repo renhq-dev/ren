@@ -10,8 +10,9 @@ function collectTextBlocks(root: Element): Text[][] {
   let current: Element | null = null;
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
-    if (node.parentElement!.closest("[data-search-skip]")) continue;
-    const block = node.parentElement!.closest(BLOCK_SELECTOR);
+    const parent = node.parentElement;
+    if (!parent || parent.closest("[data-search-skip]")) continue;
+    const block = parent.closest(BLOCK_SELECTOR);
     if (block !== current) {
       current = block;
       blocks.push([]);

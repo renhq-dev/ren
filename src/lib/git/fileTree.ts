@@ -118,7 +118,8 @@ function compactDir<T extends FileTreeFile>(
   const segments = [dir.segment];
   let current = dir;
   while (current.files.length === 0 && current.dirs.size === 1) {
-    const onlyChild = current.dirs.values().next().value!;
+    const onlyChild = current.dirs.values().next().value;
+    if (!onlyChild) break;
     segments.push(onlyChild.segment);
     current = onlyChild;
   }

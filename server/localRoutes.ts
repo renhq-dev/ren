@@ -114,12 +114,12 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
   const voice = createVoiceService({
     file: path.join(stateDir, "voice.json"),
     env,
-    fetch: options.voiceFetch,
+    ...(options.voiceFetch !== undefined ? { fetch: options.voiceFetch } : {}),
   });
   const voiceLive = createVoiceLive({
     read: voice.read,
     env,
-    connect: options.voiceLiveConnect,
+    ...(options.voiceLiveConnect !== undefined ? { connect: options.voiceLiveConnect } : {}),
     onOutcome: voice.noteOutcome,
   });
 
@@ -130,13 +130,13 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
   const checkRelease = createReleaseChecker({
     cacheFile: path.join(stateDir, "release-check.json"),
     disabled: !releaseCheckEnabled || isReleaseCheckDisabled(env),
-    fetch: options.releaseFetch,
+    ...(options.releaseFetch !== undefined ? { fetch: options.releaseFetch } : {}),
   });
 
   const remoteAccess = createRemoteAccess({
     env,
     serverMode: options.serverMode ?? null,
-    platform: options.platform,
+    ...(options.platform !== undefined ? { platform: options.platform } : {}),
   });
 
   const restartService =

@@ -65,7 +65,11 @@ function createSkillSwitches(store: HostSkillsStore, view: () => HTMLElement | u
   };
   const confirm = createArmConfirm({
     targetKey: () => asking()?.name ?? null,
-    onConfirm: (name) => press([name, ...asking()!.rest], asking()!.on, [name]),
+    onConfirm: (name) => {
+      const pending = asking();
+      if (!pending) return;
+      return press([name, ...pending.rest], pending.on, [name]);
+    },
     onCancel: focus,
   });
   const press = async (
@@ -368,12 +372,14 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
                     size="sm"
                     pending={turningOn()}
                     disabled={!props.connected}
-                    onClick={() =>
+                    onClick={() => {
+                      const skills = store.skills();
+                      if (!skills) return;
                       void switches.press(
-                        store.skills()!.builtIn.map((skill) => skill.name),
+                        skills.builtIn.map((skill) => skill.name),
                         true,
-                      )
-                    }
+                      );
+                    }}
                   >
                     Turn all on
                   </Button>

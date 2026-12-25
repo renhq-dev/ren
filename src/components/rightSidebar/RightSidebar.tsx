@@ -312,11 +312,12 @@ export function RightSidebar(props: RightSidebarProps) {
   });
   const stopError = createMemo(() => (props.thread ? props.activity.stopError() : null));
 
-  const canReveal = () =>
-    isMacDesktop() &&
-    !props.remote &&
-    (!hostInfo() || hostInfo()!.isPrimary) &&
-    !isRemoteHostKey(threadId());
+  const canReveal = () => {
+    const host = hostInfo();
+    return (
+      isMacDesktop() && !props.remote && (!host || host.isPrimary) && !isRemoteHostKey(threadId())
+    );
+  };
   const contentHostAttr = createMemo(() => {
     const host = hostInfo();
     if (host && !host.isPrimary) return host.hostId;

@@ -293,7 +293,7 @@ function describeTimes(
     if (minutes.length === 1) return interval(`Hourly${atMinute}`);
   } else if (isHourRange && (minuteStep || minutes.length === 1)) {
     const pace = minuteStep ? minutePace : "Hourly";
-    const last = clock(hours.at(-1)!, minutes.at(-1)!);
+    const last = clock(hours[hours.length - 1], minutes[minutes.length - 1]);
     return interval(`${pace}, ${clock(hours[0], minutes[0])} to ${last}`);
   } else if (minutes.length === 1) {
     const hourStep =
@@ -408,7 +408,8 @@ export function describeCadenceInZone(
   const foreign = foreignTimeZone(cadence, context);
   if (!foreign) return text;
   const zone = canonicalTimeZone(foreign);
-  const city = zone.includes("/") && !zone.startsWith("Etc/") ? zone.split("/").at(-1)! : null;
+  const city =
+    zone.includes("/") && !zone.startsWith("Etc/") ? (zone.split("/").at(-1) ?? null) : null;
   return `${text}${zoneSeparator}${city ? `${formatTimeZone(city)} time` : zone}`;
 }
 

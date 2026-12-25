@@ -159,10 +159,12 @@ function UserMessageRow(props: {
     );
   }, []);
   const messageText = createMemo(() => formatUserMessageSegmentsText(userSegments()));
-  const rewind = () =>
-    props.row.onRewind && props.row.rewindModes && canRewindTurn(item(), props.row.rewindModes)
-      ? () => props.row.onRewind!(item(), messageText())
+  const rewind = () => {
+    const onRewind = props.row.onRewind;
+    return onRewind && props.row.rewindModes && canRewindTurn(item(), props.row.rewindModes)
+      ? () => onRewind(item(), messageText())
       : undefined;
+  };
   const arrival = createArrival(untrack(() => props.row.arrival));
 
   return (

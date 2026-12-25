@@ -279,10 +279,10 @@ export function formatKeySince(
 ): string {
   const ms = keySince ? Date.parse(keySince) : Number.NaN;
   if (!Number.isFinite(ms)) return "On API key";
-  const defaults =
-    !options?.locale || !options?.timeZone ? new Intl.DateTimeFormat().resolvedOptions() : null;
-  const locale = options?.locale ?? defaults!.locale;
-  const timeZone = options?.timeZone ?? defaults!.timeZone;
+  let defaults: Intl.ResolvedDateTimeFormatOptions | null = null;
+  const resolved = () => (defaults ??= new Intl.DateTimeFormat().resolvedOptions());
+  const locale = options?.locale ?? resolved().locale;
+  const timeZone = options?.timeZone ?? resolved().timeZone;
   const time = dateFormat(locale, { timeStyle: "short", timeZone })
     .format(ms)
     .replace(/[\u00a0\u202f]/g, " ");

@@ -48,14 +48,16 @@ export function createUsageStore(options: UsageStoreOptions) {
     const primary = primaryReports();
     const live = options.getPeers?.() ?? [];
     const byId = peerUsageById();
-    const away = [...byId.keys()].filter((id) => !live.some((peer) => peer.serverId === id));
+    const away = [...byId.entries()].flatMap(([serverId, entry]) =>
+      live.some((peer) => peer.serverId === serverId) ? [] : [{ serverId, ...entry }],
+    );
     const peerSources = [
       ...live.map((peer) => ({
         serverId: peer.serverId,
         hostLabel: peer.hostLabel,
         reports: byId.get(peer.serverId)?.reports ?? [],
       })),
-      ...away.map((serverId) => ({ serverId, ...byId.get(serverId)! })),
+      ...away,
     ].filter((peer) => peer.reports.length > 0);
     if (peerSources.length === 0) return primary;
     return mergeMultiHostUsageReports(primary, peerSources);

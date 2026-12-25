@@ -209,10 +209,11 @@ export function recordNewThreadChoice(
   if (input.threadId && validFolder) {
     next = moveThreadToFolder(next, input.threadId, validFolder);
   }
-  const recentLocations = input.location
+  const recentLocation = input.location;
+  const recentLocations = recentLocation
     ? [
-        input.location,
-        ...next.recentDestinations.filter((d) => locationKey(d) !== locationKey(input.location!)),
+        recentLocation,
+        ...next.recentDestinations.filter((d) => locationKey(d) !== locationKey(recentLocation)),
       ].slice(0, 8)
     : next.recentDestinations;
   const harnessId = input.harness?.trim();
@@ -479,7 +480,8 @@ export function buildSidebarSections(
   };
 
   for (const a of visible) {
-    const node = nodeById.get(a.id)!;
+    const node = nodeById.get(a.id);
+    if (!node) continue;
     const parentThreadId = readParentThreadId(a, node.location, primaryHostId);
     const parentNode =
       parentThreadId && parentThreadId !== a.id ? nodeById.get(parentThreadId) : undefined;
@@ -490,7 +492,11 @@ export function buildSidebarSections(
     }
   }
 
-  const roots = visible.filter((a) => !subagentSet.has(a.id)).map((a) => nodeById.get(a.id)!);
+  const roots = visible.flatMap((a) => {
+    if (subagentSet.has(a.id)) return [];
+    const node = nodeById.get(a.id);
+    return node ? [node] : [];
+  });
   for (const root of roots) computeRollups(root);
   sortChildren(roots, state.sortMode);
 

@@ -344,15 +344,24 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
     props.connected &&
     ((threadPrompt() === null && !threadError()) || (!file() && store?.status() !== "error"));
   const showColdLoading = createDelayedPending(coldLoading, PANE_LOADING_DELAY_MS);
-  const harnesses = createMemo(() => (file() ? harnessRows(file()!, props.harnessCatalog) : null));
-  const models = createMemo(() => (file() ? modelRows(file()!, props.harnessCatalog) : []));
+  const harnesses = createMemo(() => {
+    const current = file();
+    return current ? harnessRows(current, props.harnessCatalog) : null;
+  });
+  const models = createMemo(() => {
+    const current = file();
+    return current ? modelRows(current, props.harnessCatalog) : [];
+  });
   const customHarnesses = createMemo(
     () => harnesses()?.active.filter((row) => row.text.trim()) ?? [],
   );
   const addableHarnesses = createMemo(
     () => harnesses()?.active.filter((row) => !row.text.trim()) ?? [],
   );
-  const addable = createMemo(() => (file() ? addableModels(file()!, props.harnessCatalog) : []));
+  const addable = createMemo(() => {
+    const current = file();
+    return current ? addableModels(current, props.harnessCatalog) : [];
+  });
   const harnessNames = createMemo(
     () =>
       new Map(
@@ -446,10 +455,14 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
     return file()?.[tableName][target.key]?.text ?? "";
   };
 
-  const isRemovable = (target: EditTarget) =>
-    target.scope !== "thread" &&
-    file() !== null &&
-    instructionsEntry(file()!, target.scope, target.key) !== null;
+  const isRemovable = (target: EditTarget) => {
+    const current = file();
+    return (
+      target.scope !== "thread" &&
+      current !== null &&
+      instructionsEntry(current, target.scope, target.key) !== null
+    );
+  };
 
   const saveTarget = async (target: EditTarget, text: string) => {
     if (target.scope === "thread") {

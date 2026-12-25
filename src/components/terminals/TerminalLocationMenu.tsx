@@ -45,8 +45,9 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
   const hasWorktrees = createMemo(() => props.sections.worktrees.length > 0);
   const hasLocationsAboveHome = createMemo(() => props.sections.current !== null || hasWorktrees());
   const hostItems = createMemo(() => {
-    if ((props.hosts?.length ?? 0) < 2 || !props.onHostChange) return null;
-    return props.hosts!.map((host) => ({
+    const hosts = props.hosts;
+    if (!hosts || hosts.length < 2 || !props.onHostChange) return null;
+    return hosts.map((host) => ({
       id: host.value,
       label: host.label,
       icon: hostTabIcon,

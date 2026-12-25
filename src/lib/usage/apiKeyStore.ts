@@ -416,16 +416,17 @@ function createApiKeyStore<T extends ApiKeyThread>(
       return;
     }
     const nextFailed: string[] = [];
-    const isRetry = Boolean(retryIds && retryIds.length > 0);
-    const byId = isRetry ? new Map(threads.map((thread) => [thread.id, thread])) : null;
-    const targets = isRetry
-      ? retryIds!.flatMap((id) => {
-          const thread = byId!.get(id);
-          return thread && isThread(thread) ? [thread] : [];
-        })
-      : threads.filter(isThread);
+    const activeRetryIds = retryIds && retryIds.length > 0 ? retryIds : null;
+    const byId = activeRetryIds ? new Map(threads.map((thread) => [thread.id, thread])) : null;
+    const targets =
+      activeRetryIds && byId
+        ? activeRetryIds.flatMap((id) => {
+            const thread = byId.get(id);
+            return thread && isThread(thread) ? [thread] : [];
+          })
+        : threads.filter(isThread);
     for (const thread of targets) {
-      const shouldRefresh = isRetry ? !thread.archivedAt : isLive(thread);
+      const shouldRefresh = activeRetryIds !== null ? !thread.archivedAt : isLive(thread);
       if (shouldRefresh) {
         try {
           await options.refreshThread(thread.id);

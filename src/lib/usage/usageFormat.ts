@@ -149,10 +149,10 @@ export function formatUsageReset(
   if (Math.floor(diffMs / 1000) <= 0) return null;
 
   const targetDate = new Date(targetMs);
-  const defaults =
-    !options?.locale || !options?.timeZone ? new Intl.DateTimeFormat().resolvedOptions() : null;
-  const locale = options?.locale ?? defaults!.locale;
-  const timeZone = options?.timeZone ?? defaults!.timeZone;
+  let defaults: Intl.ResolvedDateTimeFormatOptions | null = null;
+  const resolved = () => (defaults ??= new Intl.DateTimeFormat().resolvedOptions());
+  const locale = options?.locale ?? resolved().locale;
+  const timeZone = options?.timeZone ?? resolved().timeZone;
   const time = dateFormat(locale, {
     timeStyle: "short",
     timeZone,

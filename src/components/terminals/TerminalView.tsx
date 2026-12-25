@@ -654,6 +654,11 @@ export default function TerminalView(props: TerminalViewProps) {
     </div>
   );
 
+  const signInLabel = () => {
+    const session = signInSession();
+    return session ? `Sign in to ${session.label}` : null;
+  };
+
   return (
     <>
       <Show
@@ -669,15 +674,9 @@ export default function TerminalView(props: TerminalViewProps) {
                 });
               }}
               class={styles.bar}
-              title={
-                signInSession()
-                  ? `Sign in to ${signInSession()!.label}`
-                  : tabs().length > 0
-                    ? activeTitle()
-                    : "Terminals"
-              }
+              title={signInLabel() ?? (tabs().length > 0 ? activeTitle() : "Terminals")}
               titleContent={
-                signInSession() ? (
+                signInLabel() ? (
                   <span class={styles.signInBar}>
                     <TerminalIcon
                       size={15}
@@ -685,7 +684,7 @@ export default function TerminalView(props: TerminalViewProps) {
                       class={styles.signInIcon}
                       aria-hidden="true"
                     />
-                    <span class={styles.signInTitle}>{`Sign in to ${signInSession()!.label}`}</span>
+                    <span class={styles.signInTitle}>{signInLabel()}</span>
                   </span>
                 ) : tabs().length > 0 ? (
                   <span class={styles.strip}>

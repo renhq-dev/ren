@@ -76,7 +76,9 @@ function StaticVisual(props: StaticVisualProps) {
         class={styles.openVisual}
         aria-label={openLabel()}
         data-tooltip="Open visual"
-        onClick={(e) => props.onOpen(openBtnEl ?? cardEl!, isKeyboardActivation(e))}
+        onClick={(e) =>
+          props.onOpen(openBtnEl ?? cardEl ?? e.currentTarget, isKeyboardActivation(e))
+        }
       >
         <Maximize2 size={14} strokeWidth={1.85} />
       </Button>
