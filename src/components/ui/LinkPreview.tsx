@@ -210,7 +210,42 @@ export function LinkPreview(props: LinkPreviewProps) {
     const listeners = new AbortController();
     const passive = { passive: true, signal: listeners.signal };
     const capture = { ...passive, capture: true };
-    const dismiss = () => void intent.dismiss();
+    let deferredLink: HTMLElement | null = null;
+    let stopDeferredWatch = () => {};
+    const clearDeferred = () => {
+      deferredLink = null;
+      stopDeferredWatch();
+    };
+    const watchDeferred = (link: HTMLElement) => {
+      clearDeferred();
+      deferredLink = link;
+      const onDeferredMove = (e: PointerEvent) => {
+        if (e.pointerType !== "mouse") return;
+        const current = deferredLink;
+        if (!current || !current.isConnected || !root.contains(current) || scrolling) {
+          clearDeferred();
+          return;
+        }
+        if (!(e.target instanceof Node) || !current.contains(e.target)) {
+          clearDeferred();
+          return;
+        }
+        const point = { x: e.clientX, y: e.clientY };
+        lastPointer = point;
+        if (SHARED_HOVER_CHANNEL.isPointInActiveBubble(point)) return;
+        clearDeferred();
+        intent.hover(current, e.clientY);
+      };
+      document.addEventListener("pointermove", onDeferredMove, { passive: true });
+      stopDeferredWatch = () => {
+        document.removeEventListener("pointermove", onDeferredMove);
+        stopDeferredWatch = () => {};
+      };
+    };
+    const dismiss = () => {
+      clearDeferred();
+      void intent.dismiss();
+    };
     let trackRaf = 0;
 
     const track = () => {
@@ -261,7 +296,9 @@ export function LinkPreview(props: LinkPreviewProps) {
         ) {
           intent.hold(shown);
         } else {
-          intent.leave(shown);
+          const under = findLink(e.target, root);
+          if (under && under !== shown) intent.hover(under, e.clientY);
+          else intent.leave(shown);
         }
       };
 
@@ -306,10 +343,15 @@ export function LinkPreview(props: LinkPreviewProps) {
             intent.hold(shown);
             return;
           }
-          if (!shown && SHARED_HOVER_CHANNEL.isPointInActiveBubble(point)) return;
+          if (!shown && SHARED_HOVER_CHANNEL.isPointInActiveBubble(point)) {
+            watchDeferred(link);
+            return;
+          }
+          clearDeferred();
           intent.hover(link, e.clientY);
           return;
         }
+        clearDeferred();
         if (shown) {
           if (isPointInActiveSurface(shown, point)) intent.hold(shown);
           else intent.leave(shown);
@@ -323,6 +365,12 @@ export function LinkPreview(props: LinkPreviewProps) {
         if (e.pointerType !== "mouse") return;
         const link = findLink(e.target, root);
         if (!link) return;
+        if (
+          link === deferredLink &&
+          (!(e.relatedTarget instanceof Node) || !link.contains(e.relatedTarget))
+        ) {
+          clearDeferred();
+        }
         if (e.relatedTarget === null) {
           lastPointer = null;
           leave(link, null);
@@ -393,6 +441,7 @@ export function LinkPreview(props: LinkPreviewProps) {
 
     onCleanup(() => {
       listeners.abort();
+      clearDeferred();
       clearScrollCooldown();
       intent.dismiss();
       stopTracking();

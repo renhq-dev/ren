@@ -3,6 +3,7 @@ import Minus from "lucide-solid/icons/minus";
 import Plus from "lucide-solid/icons/plus";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import { placeMenu } from "../../lib/interaction/placement";
@@ -186,6 +187,7 @@ export function PaneResizer(props: PaneResizerProps) {
                 const hadFocus = document.activeElement === widerBtn;
                 props.onResizeBy(POINTER_STEP_PX);
                 if (hadFocus && !canWiden()) {
+                  ignoreHeldKey("Enter");
                   (canNarrow() ? narrowerBtn : resetBtn)?.focus({ preventScroll: true });
                 }
               }}
@@ -206,6 +208,7 @@ export function PaneResizer(props: PaneResizerProps) {
                 const hadFocus = document.activeElement === narrowerBtn;
                 props.onResizeBy(-POINTER_STEP_PX);
                 if (hadFocus && !canNarrow()) {
+                  ignoreHeldKey("Enter");
                   (canWiden() ? widerBtn : resetBtn)?.focus({ preventScroll: true });
                 }
               }}

@@ -577,6 +577,18 @@ describe("TooltipHost", () => {
       vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + 250);
       expect(tip()?.dataset.state).toBe("open");
       expect(document.querySelector('[data-kind="external"][data-state="open"]')).toBeNull();
+
+      link.dispatchEvent(
+        new PointerEvent("pointermove", {
+          bubbles: true,
+          clientX: 520,
+          clientY: 382,
+          pointerType: "mouse",
+        }),
+      );
+      vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + TOOLTIP_EXIT_MS + 200);
+      expect(tip()).toBeNull();
+      expect(document.querySelector('[data-kind="external"][data-state="open"]')).not.toBeNull();
     } finally {
       stopPreview();
     }

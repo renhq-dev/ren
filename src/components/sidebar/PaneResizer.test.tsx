@@ -152,6 +152,16 @@ it("keeps focus inside the width menu when Wider or Narrower reaches its limit",
   expect(items[0].disabled).toBe(true);
   expect(document.activeElement).toBe(items[1]);
 
+  const heldEnter = new KeyboardEvent("keydown", {
+    key: "Enter",
+    repeat: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  items[1].dispatchEvent(heldEnter);
+  expect(heldEnter.defaultPrevented).toBe(true);
+  window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+
   items[1].dispatchEvent(
     new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
   );
