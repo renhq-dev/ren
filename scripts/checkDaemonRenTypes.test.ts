@@ -36,6 +36,7 @@ describe("scripts/check-daemon-ren-types.mjs", () => {
       "  Types of property 'x' are incompatible.",
       "packages/daemon/packages/protocol/src/ren/sidebar.ts(12,3): error TS2322: Ren error.",
       "  Type 'undefined' is not assignable to type 'string'.",
+      "packages/daemon/tsconfig.ren.json(19,35): error TS5024: Compiler option 'noUncheckedIndexedAccess' requires a value of type boolean.",
       "error TS5058: The specified path does not exist.",
       "Unexpected crash banner",
     ].join("\n");
@@ -48,6 +49,7 @@ describe("scripts/check-daemon-ren-types.mjs", () => {
     expect(partitioned.renDiagnostics).toEqual([
       "packages/daemon/packages/protocol/src/ren/sidebar.ts(12,3): error TS2322: Ren error.",
       "  Type 'undefined' is not assignable to type 'string'.",
+      "packages/daemon/tsconfig.ren.json(19,35): error TS5024: Compiler option 'noUncheckedIndexedAccess' requires a value of type boolean.",
       "error TS5058: The specified path does not exist.",
     ]);
     expect(partitioned.otherLines).toEqual(["Unexpected crash banner"]);
@@ -65,6 +67,13 @@ describe("scripts/check-daemon-ren-types.mjs", () => {
     const renFail = checkDaemonRenTypes({ tscBin: withRenError });
     expect(renFail.ok).toBe(false);
     expect(renFail.output).toContain("tools.ts(5,2): error TS2322: Bad.");
+
+    const withConfigError = makeFakeTsc(
+      `printf '%s\n' "packages/daemon/tsconfig.ren.json(19,35): error TS5024: Bad option." && exit 2`,
+    );
+    const configFail = checkDaemonRenTypes({ tscBin: withConfigError });
+    expect(configFail.ok).toBe(false);
+    expect(configFail.output).toContain("tsconfig.ren.json(19,35): error TS5024");
 
     const silentCrash = makeFakeTsc("exit 1");
     const crashFail = checkDaemonRenTypes({ tscBin: silentCrash });

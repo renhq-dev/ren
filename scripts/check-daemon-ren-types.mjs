@@ -7,7 +7,7 @@ const TSCONFIG = "packages/daemon/tsconfig.ren.json";
 const FILE_DIAGNOSTIC_RE = /^(.+?)\(\d+,\d+\):\s+(?:error|warning|message)\s+TS\d+:/;
 const GLOBAL_DIAGNOSTIC_RE = /^(?:error|warning|message)\s+TS\d+:/;
 const REN_DAEMON_PATH_RE = /^packages\/daemon\/packages\/[^/]+\/src\/(?:.+\/)?ren\/.+\.ts$/;
-const NON_REN_DAEMON_PATH_RE = /^packages\/daemon\//;
+const UPSTREAM_DAEMON_SOURCE_RE = /^packages\/daemon\/packages\/[^/]+\/src\/.+\.tsx?$/;
 
 function normalizePath(rawPath, root = ROOT) {
   const trimmed = rawPath.trim();
@@ -21,7 +21,7 @@ export function isRenDaemonPath(rawPath, root = ROOT) {
 
 function isSkippableUpstreamDaemonPath(rawPath, root = ROOT) {
   const normalized = normalizePath(rawPath, root);
-  return NON_REN_DAEMON_PATH_RE.test(normalized) && !REN_DAEMON_PATH_RE.test(normalized);
+  return UPSTREAM_DAEMON_SOURCE_RE.test(normalized) && !REN_DAEMON_PATH_RE.test(normalized);
 }
 
 export function partitionTscOutput(output, root = ROOT) {
