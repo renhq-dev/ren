@@ -328,7 +328,7 @@ describe("subagentTree", () => {
     ).toEqual({ kind: "thread", threadId: "root" });
   });
 
-  it("includes settled harness subagents of archived ren subagents in completedEntries", () => {
+  it("includes settled harness subagents of archived ren subagents in completedEntries and keeps failed ones visible and steppable", () => {
     const root = makeNode("root", "Root task", { ownStatus: "idle" });
     const archivedChild = makeThread("arch-child", "Archived worker", {
       status: "closed",
@@ -336,29 +336,53 @@ describe("subagentTree", () => {
       labels: { [PARENT_AGENT_ID_LABEL]: "root" },
     });
     const map = new Map<string, SidebarNode>([["root", root]]);
+    const harnessFor = (id: string) =>
+      id === "arch-child"
+        ? [
+            makeHarness("h-done", "explore", "completed", "2026-12-25T02:30:00.000Z"),
+            makeHarness("h-cancel", "aborted", "canceled", "2026-12-25T01:30:00.000Z"),
+            makeHarness("h-fail", "failed", "failed", "2026-12-25T02:45:00.000Z"),
+          ]
+        : [];
 
     const tree = buildSubagentTree({
       nodeById: map,
       threadId: "root",
       threads: [archivedChild],
-      harnessForThread: (id) =>
-        id === "arch-child"
-          ? [
-              makeHarness("h-done", "explore", "completed", "2026-12-25T02:30:00.000Z"),
-              makeHarness("h-cancel", "aborted", "canceled", "2026-12-25T01:30:00.000Z"),
-              makeHarness("h-fail", "failed", "failed", "2026-12-25T02:45:00.000Z"),
-            ]
-          : [],
+      harnessForThread: harnessFor,
     });
 
     expect(tree.hasTree).toBe(true);
     expect(tree.activeCount).toBe(0);
-    expect(tree.activeEntries.map((entry) => entry.key)).toEqual(["thread:root"]);
+    expect(tree.activeEntries.map((entry) => entry.key)).toEqual([
+      "thread:root",
+      "harness:arch-child:h-fail",
+    ]);
     expect(tree.completedEntries.map((entry) => entry.key)).toEqual([
       "harness:arch-child:h-done",
       "archived:arch-child",
       "harness:arch-child:h-cancel",
     ]);
+
+    expect(
+      findAdjacentSubagentTarget(map, "root", null, harnessFor, "next", {
+        threads: [archivedChild],
+      }),
+    ).toEqual({
+      kind: "harness",
+      parentThreadId: "arch-child",
+      subagentId: "h-fail",
+    });
+    expect(
+      findAdjacentSubagentTarget(
+        map,
+        "root",
+        { parentThreadId: "arch-child", subagentId: "h-fail" },
+        harnessFor,
+        "previous",
+        { threads: [archivedChild] },
+      ),
+    ).toEqual({ kind: "thread", threadId: "root" });
   });
 
   it("resolves cross-host archived parents, workspace metadata parents, and guards against cycles", () => {

@@ -307,15 +307,20 @@ export function buildSubagentTree(options: {
       });
       const archivedHarnessSubs = sortHarnessSubagents(harnessForThread?.(thread.id) ?? []);
       for (const sub of archivedHarnessSubs) {
-        if (sub.status === "running" || sub.status === "failed") continue;
+        if (sub.status === "running") continue;
         subagentTotal++;
-        completedEntries.push({
+        const entry: HarnessSubagentTreeEntry = {
           kind: "harness",
           key: `harness:${thread.id}:${sub.id}`,
           parentThreadId: thread.id,
           subagent: sub,
           depth: 1,
-        });
+        };
+        if (sub.status === "failed") {
+          activeEntries.push(entry);
+        } else {
+          completedEntries.push(entry);
+        }
       }
     }
   }
@@ -349,7 +354,10 @@ export function findAdjacentSubagentTarget(
     primaryHostId?: string | null;
   },
 ): SubagentTreeTarget | null {
-  const anchorId = currentHarness?.parentThreadId ?? threadId;
+  const anchorId =
+    currentHarness?.parentThreadId && nodeById.has(currentHarness.parentThreadId)
+      ? currentHarness.parentThreadId
+      : threadId;
   if (!anchorId || !nodeById.has(anchorId)) return null;
   const tree = buildSubagentTree({
     nodeById,
