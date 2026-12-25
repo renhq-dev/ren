@@ -3320,23 +3320,29 @@
     "src/lib/visuals/visualBridge.ts": {
       "literal": 3,
       "return:template": 3,
-      "template": 1
+      "template": 2
     },
     "src/lib/visuals/visualCss.ts": {
+      "return:literal": 1,
+      "return:template": 6
+    },
+    "src/lib/visuals/visualCssSyntax.ts": {
       "literal": 5,
-      "return:literal": 7,
-      "return:template": 17
+      "return:literal": 6,
+      "return:template": 11
     },
     "src/lib/visuals/visualDocs.ts": {
-      "literal": 5,
+      "literal": 4,
       "return:template": 2,
       "template": 4
     },
     "src/lib/visuals/visualShadow.ts": {
       "literal": 2,
-      "prop:label:literal": 1,
-      "return:literal": 5,
-      "template": 3
+      "return:literal": 6,
+      "template": 2
+    },
+    "src/lib/visuals/visualShadowPolicy.ts": {
+      "template": 1
     },
     "src/lib/visuals/visualTheme.ts": {
       "return:template": 2
