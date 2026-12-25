@@ -7,7 +7,7 @@ Web, PWA, and Tauri workspace for AI coding agents on macOS, iPadOS, and iOS. Th
 Read the one for the area you're changing. Some harnesses don't load nested guides, so open them from here.
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): processes, security boundaries, daemon protocol, state, and rejected approaches.
-- [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md): UI, icons, glass, motion, and WebKit traps.
+- [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md): UI, icons, glass, keyboard, motion, and WebKit traps.
 - [docs/TERMINOLOGY.md](docs/TERMINOLOGY.md): the glossary, and how to write UI copy.
 - [docs/TESTING.md](docs/TESTING.md): visual QA, seeded sandboxes, and what a test run must not touch.
 - [docs/RELEASING.md](docs/RELEASING.md): deploys, native builds, releases, and daemon upgrades.

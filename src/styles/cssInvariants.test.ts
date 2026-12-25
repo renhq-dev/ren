@@ -22,6 +22,7 @@ import {
   readExportedNumberConstant,
   resolveCssModuleClassRefs,
   resolveStaticStringValues,
+  ruleKey,
   splitSelectorList,
   splitTopLevel,
   subjectClasses,
@@ -91,6 +92,138 @@ const SHEEN_PROP_LEAF_CLASSES = new Set([
   ".cardRim",
   ".rimGlint",
 ]);
+
+const OUTLINE_NONE_SHELL_ALLOWLIST = new Set([
+  "src/components/git/FileTree.module.css .tree",
+  "src/components/settings/RemoteAccessSettings.module.css .access:focus",
+  "src/components/ui/Overlay.module.css .panel",
+]);
+
+function selectorHasPseudoName(selector: string, target: string): boolean {
+  return parseSelectors(selector).some((sel) => {
+    let matched = false;
+    walkSelector(sel, (part) => {
+      if (!matched && part.type === "pseudo" && part.value?.toLowerCase() === target) {
+        matched = true;
+      }
+    });
+    return matched;
+  });
+}
+
+function findOutlineNoneWithoutFocusIndicatorOffenders(
+  rules: readonly Rule[],
+  allowlist: ReadonlySet<string>,
+): { offenders: string[]; stale: string[] } {
+  const byFile = new Map<string, Rule[]>();
+  for (const r of rules) {
+    if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
+    byFile.set(r.file, [...(byFile.get(r.file) ?? []), r]);
+  }
+  const offenders: string[] = [];
+  const used = new Set<string>();
+  for (const fileRules of byFile.values()) {
+    const hasFocusIndicator = fileRules.some(
+      (r) =>
+        selectorHasPseudoName(r.selector, ":focus-visible") ||
+        r.entries.some(([, val]) => /--focus-region-outline\b/.test(val)),
+    );
+    for (const r of fileRules) {
+      const outline = r.decls.get("outline");
+      if (outline !== "none" && outline !== "0") continue;
+      if (hasFocusIndicator) continue;
+      const key = ruleKey(r);
+      if (allowlist.has(key)) used.add(key);
+      else offenders.push(`${label(r)} outline: ${outline}`);
+    }
+  }
+  return {
+    offenders,
+    stale: [...allowlist].filter((entry) => !used.has(entry)),
+  };
+}
+
+function selectorHasTransientStateAttr(selector: string): boolean {
+  return parseSelectors(selector).some((sel) => {
+    let matched = false;
+    walkSelector(sel, (part) => {
+      if (matched || part.type !== "attribute" || typeof part.attribute !== "string") return;
+      if (
+        part.attribute === "data-drag-source" ||
+        part.attribute === "data-exit" ||
+        part.attribute === "data-state" ||
+        part.attribute === "aria-hidden"
+      ) {
+        matched = true;
+      }
+    });
+    return matched;
+  });
+}
+
+function findHoverOnlyRevealWithoutFocusOffenders(rules: readonly Rule[]): string[] {
+  const byFile = new Map<string, Rule[]>();
+  for (const r of rules) {
+    if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
+    if (r.context.some((c) => c.startsWith("@keyframes"))) continue;
+    byFile.set(r.file, [...(byFile.get(r.file) ?? []), r]);
+  }
+  const offenders: string[] = [];
+  for (const fileRules of byFile.values()) {
+    const hoverOpacityClasses = new Set<string>();
+    const focusOpacityClasses = new Set<string>();
+    const hoverColorClasses = new Set<string>();
+    const focusColorClasses = new Set<string>();
+    for (const r of fileRules) {
+      const revealsOpacity = r.decls.has("opacity") && r.decls.get("opacity") !== "0";
+      const revealsColor = r.decls.has("color") && r.decls.get("color") !== "transparent";
+      const revealsPointer = r.decls.get("pointer-events") === "auto";
+      if (!revealsOpacity && !revealsColor && !revealsPointer) continue;
+      for (const sel of parseSelectors(r.selector)) {
+        const classes = subjectClasses(sel);
+        if (classes.length === 0) continue;
+        const selStr = sel.toString();
+        const isHover = selectorHasPseudoName(selStr, ":hover");
+        const isFocus =
+          selectorHasPseudoName(selStr, ":focus-within") ||
+          selectorHasPseudoName(selStr, ":focus-visible");
+        for (const cls of classes) {
+          if (isHover && (revealsOpacity || revealsPointer)) hoverOpacityClasses.add(cls);
+          if (isFocus && (revealsOpacity || revealsPointer)) focusOpacityClasses.add(cls);
+          if (isHover && (revealsColor || revealsPointer)) hoverColorClasses.add(cls);
+          if (isFocus && (revealsColor || revealsPointer)) focusColorClasses.add(cls);
+        }
+      }
+    }
+    for (const r of fileRules) {
+      const hidesOpacity = r.decls.get("opacity") === "0";
+      const hidesColor =
+        r.decls.get("color") === "transparent" &&
+        r.decls.get("-webkit-text-fill-color") !== "transparent" &&
+        !r.selector.includes(".inputLayered");
+      if (!hidesOpacity && !hidesColor) continue;
+      if (
+        selectorHasPseudoName(r.selector, ":hover") ||
+        selectorHasTransientStateAttr(r.selector)
+      ) {
+        continue;
+      }
+      const hiddenClasses = parseSelectors(r.selector).flatMap((sel) => subjectClasses(sel));
+      const missingOpacityFocus =
+        hidesOpacity &&
+        hiddenClasses.some((cls) => hoverOpacityClasses.has(cls) && !focusOpacityClasses.has(cls));
+      const missingColorFocus =
+        hidesColor &&
+        hiddenClasses.some((cls) => hoverColorClasses.has(cls) && !focusColorClasses.has(cls));
+      if (missingOpacityFocus || missingColorFocus) {
+        offenders.push(
+          `${label(r)} hides hover-revealed action without :focus-within/:focus-visible`,
+        );
+      }
+    }
+  }
+  return offenders;
+}
 
 function hasTwinBefore(r: Rule, webkitProp: string, standardProp: string): boolean {
   const at = (prop: string) => r.entries.flatMap(([name], i) => (name === prop ? [i] : []));
@@ -1502,6 +1635,97 @@ describe("spring parity and compositor guardrails", () => {
       "synthetic/overlay.module.css:3 .modal transform uses exit curve: transform 180ms cubic-bezier(0.4, 0, 0.2, 1)",
       "synthetic/overlay.module.css:4 .sheet transform uses exit curve: transform 180ms var(--ease-exit)",
       "synthetic/overlay.module.css:5 .scrim transition: opacity 150ms cubic-bezier(0.4, 0, 1, 1)",
+    ]);
+  });
+
+  it("requires a paired :focus-visible or --focus-region-outline for outline: none/0 and pairs hover-only action reveals with :focus-within/:focus-visible", () => {
+    const outlines = findOutlineNoneWithoutFocusIndicatorOffenders(
+      RULES,
+      OUTLINE_NONE_SHELL_ALLOWLIST,
+    );
+    expect(
+      outlines.offenders,
+      "Pair outline: none / outline: 0 in component CSS modules with a :focus-visible indicator or var(--focus-region-outline) in the same module",
+    ).toEqual([]);
+    expect(
+      outlines.stale,
+      "Remove stale entries from OUTLINE_NONE_SHELL_ALLOWLIST in src/styles/cssInvariants.test.ts",
+    ).toEqual([]);
+
+    const syntheticOutlines = [
+      ...parseRules(
+        "synthetic/badOutline.module.css",
+        `.btn { outline: none; } .other { outline: 0; }`,
+      ),
+      ...parseRules(
+        "synthetic/okOutline.module.css",
+        `.btn { outline: none; } .btn:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }`,
+      ),
+      ...parseRules(
+        "synthetic/okRegion.module.css",
+        `.region { outline: none; } .region:focus-visible { outline: var(--focus-region-outline); }`,
+      ),
+      ...parseRules("synthetic/shell.module.css", `.panel { outline: none; }`),
+    ];
+    expect(
+      findOutlineNoneWithoutFocusIndicatorOffenders(
+        syntheticOutlines,
+        new Set(["synthetic/shell.module.css .panel", "synthetic/stale.module.css .gone"]),
+      ),
+    ).toEqual({
+      offenders: [
+        "synthetic/badOutline.module.css:1 .btn outline: none",
+        "synthetic/badOutline.module.css:1 .other outline: 0",
+      ],
+      stale: ["synthetic/stale.module.css .gone"],
+    });
+
+    expect(
+      findHoverOnlyRevealWithoutFocusOffenders(RULES),
+      "Pair every hover-only opacity: 0 or color: transparent action reveal with a :focus-within or :focus-visible reveal for keyboard parity",
+    ).toEqual([]);
+
+    const syntheticHover = [
+      ...parseRules(
+        "synthetic/badHoverOpacity.module.css",
+        `
+          @media (any-hover: hover) {
+            .row .action { opacity: 0; pointer-events: none; }
+            .row:hover .action { opacity: 1; pointer-events: auto; }
+          }
+        `,
+      ),
+      ...parseRules(
+        "synthetic/badHoverColor.module.css",
+        `
+          @media (any-hover: hover) {
+            .row .copyBtn { color: transparent; pointer-events: none; }
+            .row:hover .copyBtn { color: var(--text-primary); pointer-events: auto; }
+          }
+        `,
+      ),
+      ...parseRules(
+        "synthetic/okHoverFocus.module.css",
+        `
+          @media (any-hover: hover) {
+            .row .action { opacity: 0; pointer-events: none; }
+            .row:hover .action,
+            .row:focus-within .action { opacity: 1; pointer-events: auto; }
+          }
+        `,
+      ),
+      ...parseRules(
+        "synthetic/okDecorative.module.css",
+        `
+          @media (any-hover: hover) {
+            .glint { opacity: 0; pointer-events: none; }
+          }
+        `,
+      ),
+    ];
+    expect(findHoverOnlyRevealWithoutFocusOffenders(syntheticHover)).toEqual([
+      "synthetic/badHoverOpacity.module.css:3 .row .action hides hover-revealed action without :focus-within/:focus-visible",
+      "synthetic/badHoverColor.module.css:3 .row .copyBtn hides hover-revealed action without :focus-within/:focus-visible",
     ]);
   });
 });

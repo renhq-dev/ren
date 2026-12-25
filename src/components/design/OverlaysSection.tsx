@@ -1,5 +1,7 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import ArrowDownWideNarrow from "lucide-solid/icons/arrow-down-wide-narrow";
+import Check from "lucide-solid/icons/check";
+import Ellipsis from "lucide-solid/icons/ellipsis";
 import Layers from "lucide-solid/icons/layers";
 import Palette from "lucide-solid/icons/palette";
 import Plus from "lucide-solid/icons/plus";
@@ -14,8 +16,20 @@ import Trash from "lucide-solid/icons/trash";
 import Type from "lucide-solid/icons/type";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { createCopyFeedback } from "../../lib/copyFeedback";
+import type { DiffOrderMode } from "../../lib/git/diffOrder";
+import type { DiffLayoutMode } from "../../lib/git/fileTree";
 import { resolveHarnessBrand } from "../../lib/harnesses/models";
-import { placeMenu } from "../../lib/interaction/placement";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { placeClippedMenu, placeMenu } from "../../lib/interaction/placement";
+import {
+  attachRovingTabIndex,
+  createRovingFocus,
+  LISTBOX_OPTIONS,
+  MENU_ITEMS,
+} from "../../lib/interaction/rovingFocus";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { FileTree, type FileTreeFileDisplay } from "../git/FileTree";
+import { FileRow, railKeyDown } from "../git/gitNav";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import { CopyIcon } from "../ui/CopyIcon";
@@ -32,6 +46,8 @@ import { collectLightboxGallery, imageFileGallery } from "../../lib/media/lightb
 import { LinkPreview } from "../ui/LinkPreview";
 import rows from "../ui/MenuRows.module.css";
 import { attachMenuGlide } from "../ui/menuGlide";
+import { PickerOptionText } from "../ui/PickerList";
+import picker from "../ui/PickerList.module.css";
 import { Popover } from "../ui/Popover";
 import { EditToggle } from "../ui/ReorderControls";
 import { SectionAction, SectionHeader } from "../ui/SectionHeader";
@@ -111,6 +127,324 @@ const ARCHIVE_DEMO_WARNINGS: readonly RenArchiveWarning[] = [
     plugin: { id: "pr-guard", name: "PR guard" },
   },
 ];
+
+const SPECIMEN_MENU_ITEMS = [
+  { label: "Palette", icon: Palette },
+  { label: "Type scale", icon: Type },
+  { label: "Elevation", icon: Layers },
+] as const;
+
+const DIALOG_MENU_ITEMS = [
+  { label: "Copy title", icon: Type },
+  { label: "Reset draft", icon: RefreshCw },
+] as const;
+
+const TREE_LAYOUT_OPTIONS: readonly { id: DiffLayoutMode; label: string; description: string }[] = [
+  { id: "tree", label: "Tree", description: "Grouped by folder" },
+  { id: "list", label: "List", description: "Flat file rows" },
+];
+
+const TREE_ORDER_OPTIONS: readonly { id: DiffOrderMode; label: string; description: string }[] = [
+  { id: "smart", label: "Smart", description: "Core first, supporting below" },
+  { id: "path", label: "Path", description: "Alphabetical by path" },
+];
+
+const SPECIMEN_TREE_FILES: readonly FileTreeFileDisplay[] = [
+  { path: "src/components/ui/Popover.tsx", additions: 24, deletions: 6, tag: null },
+  { path: "src/components/ui/Dialog.tsx", additions: 12, deletions: 4, tag: null },
+  { path: "src/lib/interaction/rovingFocus.ts", additions: 18, deletions: 2, tag: null },
+  { path: "src/lib/interaction/overlay.ts", additions: 9, deletions: 3, tag: null },
+  { path: "docs/DESIGN_SYSTEM.md", additions: 42, deletions: 5, tag: null },
+];
+
+function RovingMenuBody(props: {
+  items: readonly { label: string; icon: typeof Palette }[];
+  onPick: (label: string) => void;
+}) {
+  let listEl: HTMLDivElement | undefined;
+  const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
+  const onPick = createMemo(() => props.onPick);
+
+  onMount(() => {
+    const raf = requestAnimationFrame(() => {
+      listEl?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+    });
+    onCleanup(() => cancelAnimationFrame(raf));
+  });
+
+  return (
+    <div
+      ref={(el) => {
+        listEl = el;
+        attachMenuGlide(el);
+        attachRovingTabIndex(el, { items: MENU_ITEMS });
+      }}
+      class={rows.scroll}
+      onKeyDown={moveInMenu}
+    >
+      <For each={props.items}>
+        {(item) => (
+          <button
+            type="button"
+            role="menuitem"
+            class={rows.row}
+            onClick={() => onPick()(item.label)}
+          >
+            <span class={rows.rowLeft}>
+              <item.icon size={15} strokeWidth={1.85} class={rows.rowIcon} aria-hidden="true" />
+              <span class={rows.rowLabel}>{item.label}</span>
+            </span>
+          </button>
+        )}
+      </For>
+    </div>
+  );
+}
+
+function LocalViewMenu(props: {
+  layout: DiffLayoutMode;
+  order: DiffOrderMode;
+  onSelectLayout: (mode: DiffLayoutMode) => void;
+  onSelectOrder: (mode: DiffOrderMode) => void;
+}) {
+  let listEl: HTMLDivElement | undefined;
+  const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
+  const onSelectLayout = createMemo(() => props.onSelectLayout);
+  const onSelectOrder = createMemo(() => props.onSelectOrder);
+
+  onMount(() => {
+    const raf = requestAnimationFrame(() => {
+      listEl?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
+    });
+    onCleanup(() => cancelAnimationFrame(raf));
+  });
+
+  return (
+    <div
+      ref={(el) => {
+        listEl = el;
+        attachScrollFade(el);
+        attachMenuGlide(el);
+        attachRovingTabIndex(el, { items: MENU_ITEMS });
+      }}
+      class={`${picker.scroll} ${styles.viewMenu}`}
+      onKeyDown={moveInMenu}
+    >
+      <div class={styles.viewHeading} aria-hidden="true">
+        Layout
+      </div>
+      <div class={styles.viewGroup} role="group" aria-label="Layout">
+        <For each={TREE_LAYOUT_OPTIONS}>
+          {(opt) => {
+            const selected = () => opt.id === props.layout;
+            return (
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={selected()}
+                class={`${rows.row} ${picker.optionTop} ${selected() ? rows.rowActive : ""}`}
+                onClick={() => onSelectLayout()(opt.id)}
+              >
+                <PickerOptionText label={opt.label} description={opt.description} />
+                <Show when={selected()}>
+                  <Check size={16} strokeWidth={2} class={rows.rowCheck} aria-hidden="true" />
+                </Show>
+              </button>
+            );
+          }}
+        </For>
+      </div>
+      <div class={rows.divider} role="separator" />
+      <div class={styles.viewHeading} aria-hidden="true">
+        Order
+      </div>
+      <div class={styles.viewGroup} role="group" aria-label="Order">
+        <For each={TREE_ORDER_OPTIONS}>
+          {(opt) => {
+            const selected = () => opt.id === props.order;
+            return (
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={selected()}
+                class={`${rows.row} ${picker.optionTop} ${selected() ? rows.rowActive : ""}`}
+                onClick={() => onSelectOrder()(opt.id)}
+              >
+                <PickerOptionText label={opt.label} description={opt.description} />
+                <Show when={selected()}>
+                  <Check size={16} strokeWidth={2} class={rows.rowCheck} aria-hidden="true" />
+                </Show>
+              </button>
+            );
+          }}
+        </For>
+      </div>
+    </div>
+  );
+}
+
+function FileTreeSpecimen() {
+  const [layout, setLayout] = createSignal<DiffLayoutMode>("tree");
+  const [order, setOrder] = createSignal<DiffOrderMode>("smart");
+  const [collapsed, setCollapsed] = createSignal<ReadonlySet<string>>(new Set());
+  const [selectedPath, setSelectedPath] = createSignal<string>(SPECIMEN_TREE_FILES[0].path);
+  const [focusedKey, setFocusedKey] = createSignal<string | null>(null);
+  const [viewOpen, setViewOpen] = createSignal(false);
+  const [viewByKeyboard, setViewByKeyboard] = createSignal(false);
+  let scrollEl: HTMLDivElement | undefined;
+  let viewBtn: HTMLButtonElement | undefined;
+
+  const orderedFiles = createMemo(() => {
+    if (order() === "smart") return SPECIMEN_TREE_FILES;
+    return [...SPECIMEN_TREE_FILES].sort((a, b) => a.path.localeCompare(b.path));
+  });
+
+  const detail = createMemo(
+    () => `${layout() === "tree" ? "Tree" : "List"} · ${order() === "smart" ? "Smart" : "Path"}`,
+  );
+
+  const toggleFolder = (key: string) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+  const expandFolder = (key: string) => {
+    setCollapsed((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+  };
+  const collapseFolder = (key: string) => {
+    setCollapsed((prev) => {
+      if (prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+  };
+
+  return (
+    <div class={`${s.panel} ${styles.treePanel}`} data-file-tree-specimen="">
+      <div class={split.railHeader}>
+        <span class={split.railTitle}>Changed files</span>
+        <SectionAction
+          ref={(el) => (viewBtn = el)}
+          aria-haspopup="menu"
+          aria-expanded={viewOpen()}
+          aria-label={`View files: ${detail()}`}
+          data-tooltip="View files"
+          data-tooltip-detail={detail()}
+          onClick={(e) => {
+            setViewOpen((cur) => {
+              const next = !cur;
+              if (next) setViewByKeyboard(isKeyboardActivation(e));
+              return next;
+            });
+          }}
+        >
+          <SlidersHorizontal size={15} strokeWidth={1.85} aria-hidden="true" />
+        </SectionAction>
+      </div>
+      <div
+        ref={(el) => {
+          scrollEl = el;
+          attachScrollFade(el);
+        }}
+        class={styles.treeScroll}
+      >
+        <Show
+          when={layout() === "tree"}
+          fallback={
+            <div
+              ref={(el) => attachRovingTabIndex(el, { items: LISTBOX_OPTIONS })}
+              role="listbox"
+              aria-label="Changed files"
+              class={styles.treeList}
+              onKeyDown={(e) =>
+                railKeyDown(e, e.currentTarget, {
+                  follow: true,
+                  preview: (key) => setSelectedPath(key),
+                })
+              }
+            >
+              <For each={orderedFiles()}>
+                {(file) => (
+                  <FileRow
+                    path={file.path}
+                    additions={file.additions}
+                    deletions={file.deletions}
+                    tag={file.tag}
+                    selected={selectedPath() === file.path}
+                    tabbable={selectedPath() === file.path}
+                    drill={false}
+                    onSelect={() => setSelectedPath(file.path)}
+                  />
+                )}
+              </For>
+            </div>
+          }
+        >
+          <FileTree
+            sections={[{ id: "changed", files: orderedFiles() }]}
+            collapsed={collapsed()}
+            onToggleFolder={toggleFolder}
+            onExpandFolder={expandFolder}
+            onCollapseFolder={collapseFolder}
+            selectedPath={selectedPath()}
+            focusedKey={focusedKey()}
+            onFocusKey={setFocusedKey}
+            onSelectFile={setSelectedPath}
+            isMobile={false}
+            follow
+            drill={false}
+            ariaLabel="Changed files"
+            scrollContainer={() => scrollEl}
+          />
+        </Show>
+      </div>
+      <div class={styles.treeFoot}>
+        <Caption>Selected</Caption>
+        <span class={styles.treePath} translate="no">
+          {selectedPath()}
+        </span>
+      </div>
+      <Popover
+        when={viewOpen()}
+        anchor={() => viewBtn}
+        place={placeClippedMenu}
+        role="menu"
+        aria-label="View files"
+        motion={viewByKeyboard() ? "none" : undefined}
+        byKeyboard={viewByKeyboard()}
+        instantOpen
+        onClose={() => setViewOpen(false)}
+        class={styles.menu}
+      >
+        {() => (
+          <LocalViewMenu
+            layout={layout()}
+            order={order()}
+            onSelectLayout={(next) => {
+              setLayout(next);
+              setViewOpen(false);
+              viewBtn?.focus({ preventScroll: true });
+            }}
+            onSelectOrder={(next) => {
+              setOrder(next);
+              setViewOpen(false);
+              viewBtn?.focus({ preventScroll: true });
+            }}
+          />
+        )}
+      </Popover>
+    </div>
+  );
+}
 
 function archiveDemo(action: ArchiveConfirmRequest["action"]): ArchiveConfirmRequest {
   const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 600));
@@ -661,6 +995,10 @@ export function OverlaysSection() {
     place: () => ({ tab: "trail", depth: depth() }),
   });
   const [menuAnchor, setMenuAnchor] = createSignal<HTMLElement | null>(null);
+  const [menuByKeyboard, setMenuByKeyboard] = createSignal(false);
+  const [lastMenuPick, setLastMenuPick] = createSignal<string | null>(null);
+  const [dialogMenuAnchor, setDialogMenuAnchor] = createSignal<HTMLElement | null>(null);
+  const [dialogMenuByKeyboard, setDialogMenuByKeyboard] = createSignal(false);
   const [dialog, setDialog] = createSignal<"modal" | "sheet" | null>(null);
   const [kind, setKind] = createSignal<"modal" | "sheet">("modal");
   const isSheet = () => kind() === "sheet" || phone();
@@ -671,6 +1009,7 @@ export function OverlaysSection() {
     setDialog(next);
   };
   let popoverTrigger!: HTMLButtonElement;
+  let dialogMenuTrigger: HTMLButtonElement | undefined;
 
   const viewTabs = (): TabItem<"details" | "changes" | "commits">[] => [
     { id: "details", label: "Details" },
@@ -1028,8 +1367,8 @@ export function OverlaysSection() {
 
       <Specimen
         title="Live overlays"
-        source="Popover.tsx Dialog.tsx SplitDialog.module.css SettingsNav.tsx"
-        note="A split window (Settings, Git, and Terminals) pairs a smoked glass rail with an opaque stage, here with the grouped Settings sections and their live dot. Every dialog turns into a full-width opaque sheet on a phone, where Settings opens on its section list and drills in."
+        source="Popover.tsx Dialog.tsx rovingFocus.ts SplitDialog.module.css SettingsNav.tsx"
+        note="Menus wire attachRovingTabIndex and createRovingFocus for arrow/Home/End navigation, pass byKeyboard and motion='none' on keyboard activation, and nest inside modals via portal='dialog' so Escape closes the menu and returns focus before closing the dialog. A split window pairs a smoked glass rail with an opaque stage, and every dialog turns into a full-width opaque sheet on a phone."
         wide
       >
         <div class={s.row}>
@@ -1037,8 +1376,15 @@ export function OverlaysSection() {
             ref={(el) => (popoverTrigger = el)}
             variant="secondary"
             size="md"
+            aria-haspopup="menu"
             aria-expanded={menuAnchor() !== null}
-            onClick={() => setMenuAnchor((current) => (current ? null : popoverTrigger))}
+            onClick={(e) => {
+              setMenuAnchor((current) => {
+                if (current) return null;
+                setMenuByKeyboard(isKeyboardActivation(e));
+                return popoverTrigger;
+              });
+            }}
           >
             Open popover
           </Button>
@@ -1049,6 +1395,9 @@ export function OverlaysSection() {
             Open split window
           </Button>
           <MentionDemo />
+          <Show when={lastMenuPick()}>
+            {(picked) => <Caption>{`Picked: ${picked()}`}</Caption>}
+          </Show>
         </div>
         <div class={`${s.panel} ${styles.locationMenu}`}>
           <div class={split.railHeader}>
@@ -1073,35 +1422,21 @@ export function OverlaysSection() {
           anchor={() => menuAnchor() ?? undefined}
           place={placeMenu}
           instantOpen
+          byKeyboard={menuByKeyboard()}
+          motion={menuByKeyboard() ? "none" : undefined}
           onClose={() => setMenuAnchor(null)}
           class={styles.menu}
           role="menu"
           aria-label="Specimen menu"
         >
           {() => (
-            <div ref={(el) => void attachMenuGlide(el)} class={rows.scroll}>
-              <For
-                each={[
-                  { label: "Palette", icon: Palette },
-                  { label: "Type scale", icon: Type },
-                  { label: "Elevation", icon: Layers },
-                ]}
-              >
-                {(item) => (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    class={rows.row}
-                    onClick={() => setMenuAnchor(null)}
-                  >
-                    <span class={rows.rowLeft}>
-                      <item.icon size={15} strokeWidth={1.85} class={rows.rowIcon} />
-                      <span class={rows.rowLabel}>{item.label}</span>
-                    </span>
-                  </button>
-                )}
-              </For>
-            </div>
+            <RovingMenuBody
+              items={SPECIMEN_MENU_ITEMS}
+              onPick={(picked) => {
+                setLastMenuPick(picked);
+                setMenuAnchor(null);
+              }}
+            />
           )}
         </Popover>
         <Dialog
@@ -1110,19 +1445,46 @@ export function OverlaysSection() {
           grabber={isSheet()}
           class={styles.dialog}
           aria-label="Rename thread"
-          onClose={() => setDialog(null)}
+          onClose={() => {
+            setDialogMenuAnchor(null);
+            setDialog(null);
+          }}
         >
           {() => (
             <div class={styles.dialogForm}>
               <DialogHeader
                 title="Rename thread"
                 closeLabel="Close"
-                onClose={() => setDialog(null)}
+                action={
+                  <Button
+                    ref={(el) => (dialogMenuTrigger = el)}
+                    icon
+                    size="xs"
+                    variant="ghost"
+                    aria-haspopup="menu"
+                    aria-expanded={dialogMenuAnchor() !== null}
+                    aria-label="More dialog actions"
+                    data-tooltip="More actions"
+                    onClick={(e) => {
+                      setDialogMenuAnchor((current) => {
+                        if (current) return null;
+                        setDialogMenuByKeyboard(isKeyboardActivation(e));
+                        return dialogMenuTrigger ?? null;
+                      });
+                    }}
+                  >
+                    <Ellipsis size={15} strokeWidth={1.85} aria-hidden="true" />
+                  </Button>
+                }
+                onClose={() => {
+                  setDialogMenuAnchor(null);
+                  setDialog(null);
+                }}
               />
               <div class={styles.dialogBody}>
                 <p class={styles.dialogText}>
                   {copy(
-                    "Every dialog shares one frame: scrim, presence, focus trap, and Escape.",
+                    "Every dialog shares one frame: scrim, presence, focus trap, and Escape. Open the header menu to test portal='dialog' Escape layering.",
                     "Every dialog shares one frame: scrim, presence, focus trap, Escape, and a body that wraps a very long unbroken value like dev/feat-1234-rebuild-the-entire-specimen-page.",
                   )}
                 </p>
@@ -1135,6 +1497,29 @@ export function OverlaysSection() {
                   Save
                 </Button>
               </DialogFooter>
+              <Popover
+                when={dialogMenuAnchor()}
+                anchor={() => dialogMenuAnchor() ?? undefined}
+                place={placeClippedMenu}
+                portal="dialog"
+                instantOpen
+                byKeyboard={dialogMenuByKeyboard()}
+                motion={dialogMenuByKeyboard() ? "none" : undefined}
+                onClose={() => setDialogMenuAnchor(null)}
+                class={styles.menu}
+                role="menu"
+                aria-label="Dialog actions"
+              >
+                {() => (
+                  <RovingMenuBody
+                    items={DIALOG_MENU_ITEMS}
+                    onPick={(picked) => {
+                      setLastMenuPick(picked);
+                      setDialogMenuAnchor(null);
+                    }}
+                  />
+                )}
+              </Popover>
             </div>
           )}
         </Dialog>
@@ -1147,6 +1532,14 @@ export function OverlaysSection() {
         />
         <SplitDemo open={splitOpen()} onClose={() => setSplitOpen(false)} />
         <ArchiveWarningDialogHost sheet={phone()} />
+      </Specimen>
+
+      <Specimen
+        title="FileTree & View popover"
+        source="FileTree.tsx"
+        note="Disconnected local FileTree specimen: arrow keys walk folders and files, Right expands and Left collapses or climbs to the owning folder via aria-owns, and the View files popover switches between Tree and List layouts with roving menuitemradio focus."
+      >
+        <FileTreeSpecimen />
       </Specimen>
 
       <Specimen

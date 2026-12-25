@@ -211,3 +211,66 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.treePanel {
+  width: min(320px, 100%);
+  display: flex;
+  flex-direction: column;
+}
+
+.treeScroll {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: var(--pad-popover-frame);
+}
+
+.treeList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
+}
+
+.treeFoot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--pad-compact-x);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.treeFoot > :first-child {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.treePath {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  letter-spacing: 0;
+  color: var(--text-secondary);
+}
+
+.viewMenu {
+  display: flex;
+  flex-direction: column;
+}
+
+.viewHeading {
+  padding: var(--space-1) var(--pad-row-x) 2px;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  color: var(--surface-muted-ink);
+}
+
+.viewGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
+}

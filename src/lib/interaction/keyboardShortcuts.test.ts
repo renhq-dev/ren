@@ -12,6 +12,7 @@ import {
   shortcutRuns,
   type ShortcutId,
 } from "./keyboardShortcuts";
+import { isTerminalFocusExitShortcut, resolveShortcut, type ShortcutAction } from "./shortcuts";
 
 const row = (action: string) =>
   SHORTCUT_GROUPS.flatMap((group) => group.rows).find((entry) => entry.action === action)!;
@@ -160,5 +161,166 @@ describe("messageSearchHint", () => {
     expect(shortcutLabelFor("findInThread", false)).toBe("Ctrl+F");
     expect(messageSearchHint(true)).toContain("⌘F");
     expect(messageSearchHint(false)).toContain("Ctrl+F");
+  });
+});
+
+describe("SHORTCUT_GROUPS parity with resolveShortcut and isTerminalFocusExitShortcut", () => {
+  type ShortcutInput = Parameters<typeof resolveShortcut>[0];
+
+  const keyEvent = (overrides: Partial<ShortcutInput>): ShortcutInput => ({
+    key: "",
+    code: "",
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    repeat: false,
+    isComposing: false,
+    defaultPrevented: false,
+    target: null,
+    ...overrides,
+  });
+
+  const ACTION_PARITY: Readonly<
+    Record<
+      ShortcutAction,
+      {
+        id?: ShortcutId;
+        actionTitle?: string;
+        sampleEvent: ShortcutInput;
+        mac: boolean;
+      }
+    >
+  > = {
+    quickSwitcher: {
+      id: "quickSwitcher",
+      sampleEvent: keyEvent({ key: "k", code: "KeyK", metaKey: true }),
+      mac: true,
+    },
+    newThread: {
+      id: "newThread",
+      sampleEvent: keyEvent({ key: "n", code: "KeyN", metaKey: true }),
+      mac: true,
+    },
+    archiveThread: {
+      id: "archiveThread",
+      sampleEvent: keyEvent({ key: "E", code: "KeyE", metaKey: true, shiftKey: true }),
+      mac: true,
+    },
+    toggleLeftSidebar: {
+      id: "toggleLeftSidebar",
+      sampleEvent: keyEvent({ key: "b", code: "KeyB", metaKey: true }),
+      mac: true,
+    },
+    toggleRightSidebar: {
+      id: "toggleRightSidebar",
+      sampleEvent: keyEvent({ key: "∫", code: "KeyB", metaKey: true, altKey: true }),
+      mac: true,
+    },
+    toggleSettings: {
+      id: "toggleSettings",
+      sampleEvent: keyEvent({ key: ",", code: "Comma", metaKey: true }),
+      mac: true,
+    },
+    toggleTerminals: {
+      id: "toggleTerminals",
+      sampleEvent: keyEvent({ key: "`", code: "Backquote", ctrlKey: true }),
+      mac: true,
+    },
+    nextAttention: {
+      id: "nextAttention",
+      sampleEvent: keyEvent({ key: "U", code: "KeyU", altKey: true, shiftKey: true }),
+      mac: true,
+    },
+    focusComposer: {
+      id: "focusComposer",
+      sampleEvent: keyEvent({ key: "/", code: "Slash", metaKey: true }),
+      mac: true,
+    },
+    stopTurn: {
+      id: "stopTurn",
+      sampleEvent: keyEvent({ key: ".", code: "Period", metaKey: true }),
+      mac: true,
+    },
+    toggleDictation: {
+      id: "toggleDictation",
+      sampleEvent: keyEvent({ key: " ", code: "Space", altKey: true }),
+      mac: true,
+    },
+    findInThread: {
+      id: "findInThread",
+      sampleEvent: keyEvent({ key: "f", code: "KeyF", metaKey: true }),
+      mac: true,
+    },
+    escape: {
+      actionTitle: "Close the drawer or an empty draft",
+      sampleEvent: keyEvent({ key: "Escape", code: "Escape" }),
+      mac: true,
+    },
+    previousThread: {
+      actionTitle: "Previous or next thread",
+      sampleEvent: keyEvent({ key: "ArrowUp", code: "ArrowUp", altKey: true }),
+      mac: true,
+    },
+    nextThread: {
+      actionTitle: "Previous or next thread",
+      sampleEvent: keyEvent({ key: "ArrowDown", code: "ArrowDown", altKey: true }),
+      mac: true,
+    },
+    historyBack: {
+      actionTitle: "Back or forward",
+      sampleEvent: keyEvent({ key: "[", code: "BracketLeft", metaKey: true }),
+      mac: true,
+    },
+    historyForward: {
+      actionTitle: "Back or forward",
+      sampleEvent: keyEvent({ key: "]", code: "BracketRight", metaKey: true }),
+      mac: true,
+    },
+  };
+
+  it("documents every ShortcutAction emitted by resolveShortcut and resolves every shortcutLabelFor non-empty", () => {
+    const actions = Object.keys(ACTION_PARITY) as ShortcutAction[];
+    for (const action of actions) {
+      const spec = ACTION_PARITY[action];
+      expect(
+        resolveShortcut(spec.sampleEvent, {
+          overlayOpen: false,
+          otherModalOpen: false,
+          mac: spec.mac,
+        }),
+        `sample event for ${action}`,
+      ).toBe(action);
+      const entry = spec.id ? SHORTCUT_BY_ID[spec.id] : row(spec.actionTitle!);
+      const macLabel = spec.id ? shortcutLabelFor(spec.id, true) : formatShortcutLabel(entry, true);
+      const otherLabel = spec.id
+        ? shortcutLabelFor(spec.id, false)
+        : formatShortcutLabel(entry, false);
+      expect(entry, `SHORTCUT_GROUPS entry for ${action}`).toBeDefined();
+      expect(macLabel, `Mac label for ${action}`).not.toBe("");
+      expect(otherLabel, `Non-Mac label for ${action}`).not.toBe("");
+    }
+  });
+
+  it("keeps isTerminalFocusExitShortcut aligned with the documented Leave terminal input row", () => {
+    const exitRow = row("Leave terminal input");
+    expect(exitRow).toBeDefined();
+    expect(formatShortcut(exitRow, true)).toEqual([
+      { caps: ["⌃", "⇧", "Esc"] },
+      { joiner: "or" },
+      { caps: ["F6"] },
+    ]);
+    expect(
+      isTerminalFocusExitShortcut(
+        keyEvent({ key: "Escape", code: "Escape", ctrlKey: true, shiftKey: true }),
+      ),
+    ).toBe(true);
+    expect(isTerminalFocusExitShortcut(keyEvent({ key: "F6", code: "F6" }))).toBe(true);
+    expect(
+      isTerminalFocusExitShortcut(keyEvent({ key: "F6", code: "F6", isComposing: true })),
+    ).toBe(false);
+    expect(isTerminalFocusExitShortcut(keyEvent({ key: "F6", code: "F6", keyCode: 229 }))).toBe(
+      false,
+    );
   });
 });

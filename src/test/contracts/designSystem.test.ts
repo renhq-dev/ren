@@ -177,6 +177,505 @@ const ARMED_BUTTON_ALLOWLIST = new Set([
   "src/components/settings/SkillsSettings.tsx",
 ]);
 
+const RAW_COPY_IMPORT_ALLOWLIST = new Set([
+  "src/components/settings/HarnessesSettings.tsx",
+  "src/components/timeline/TimelineRow.tsx",
+  "src/components/timeline/VisualDialog.tsx",
+  "src/components/ui/ContextMenu.tsx",
+]);
+
+const REQUIRED_HOST_ID_DIALOGS = new Set([
+  "src/components/git/GitDialog.tsx",
+  "src/components/terminals/TerminalDialog.tsx",
+  "src/components/thread/SubagentDialog.tsx",
+  "src/components/thread/ThreadPeekDialog.tsx",
+  "src/components/timeline/FilePreviewDialog.tsx",
+  "src/components/timeline/VisualDialog.tsx",
+]);
+
+const NON_HOST_CONTENT_DIALOG_ALLOWLIST = new Set([
+  "src/components/thread/ArchiveWarningDialog.tsx",
+  "src/components/timeline/RewindDialog.tsx",
+  "src/components/whatsNew/WhatsNewDialog.tsx",
+]);
+
+const STATIC_TOOLTIP_TAGS = new Set(["span", "div", "label", "p"]);
+
+const STATIC_TOOLTIP_ALLOWLIST: Readonly<Record<string, number>> = {
+  "src/components/composer/ComposerAttachments.tsx": 3,
+  "src/components/git/CommitsPane.tsx": 3,
+  "src/components/rightSidebar/ActivityRows.tsx": 1,
+  "src/components/rightSidebar/RightSidebar.tsx": 2,
+  "src/components/settings/AboutView.tsx": 1,
+  "src/components/settings/HarnessAccountsSection.tsx": 1,
+  "src/components/settings/PrimaryHostCard.tsx": 2,
+  "src/components/settings/SettingsNav.tsx": 1,
+  "src/components/settings/schedules/ScheduleDetail.tsx": 1,
+  "src/components/sidebar/UsageMenuView.tsx": 2,
+  "src/components/timeline/OutOfQuotaCard.tsx": 1,
+  "src/components/timeline/TurnFooter.tsx": 1,
+};
+
+const CONTROL_FLOW_TAGS = new Set(["Show", "For", "Keyed", "Switch", "Match", "Index"]);
+
+const ROVING_WIDGET_ROLES = new Set([
+  "menu",
+  "menubar",
+  "listbox",
+  "toolbar",
+  "radiogroup",
+  "tablist",
+  "tree",
+]);
+
+const POPOVER_LISTBOX_NON_OPTION_TAGS = new Set([
+  "InlineEmpty",
+  "InlineLoading",
+  "ErrorBanner",
+  "SearchField",
+  "Tabs",
+  "MessagePane",
+  "LoadingPane",
+  "Callout",
+]);
+
+function walkWithAncestors(
+  node: AstNode,
+  visit: (node: AstNode, ancestors: readonly AstNode[]) => void,
+  ancestors: AstNode[] = [],
+): void {
+  visit(node, ancestors);
+  ancestors.push(node);
+  for (const child of childNodes(node)) walkWithAncestors(child, visit, ancestors);
+  ancestors.pop();
+}
+
+function collectExprStringLiterals(expr: AstNode): { literals: string[]; dynamic: boolean } {
+  const unwrapped = unwrapParens(expr);
+  if (unwrapped.type === "Literal" && typeof unwrapped.value === "string") {
+    return { literals: [unwrapped.value], dynamic: false };
+  }
+  if (
+    unwrapped.type === "Literal" &&
+    (unwrapped.value === null || unwrapped.value === false || unwrapped.value === true)
+  ) {
+    return { literals: [], dynamic: false };
+  }
+  if (unwrapped.type === "Identifier" && unwrapped.name === "undefined") {
+    return { literals: [], dynamic: false };
+  }
+  if (
+    unwrapped.type === "TemplateLiteral" &&
+    Array.isArray(unwrapped.expressions) &&
+    unwrapped.expressions.length === 0 &&
+    Array.isArray(unwrapped.quasis)
+  ) {
+    const first = unwrapped.quasis[0] as AstNode | undefined;
+    const cooked = isNode(first?.value) ? first.value.cooked : undefined;
+    return { literals: typeof cooked === "string" ? [cooked] : [], dynamic: false };
+  }
+  if (unwrapped.type === "TSAsExpression" && isNode(unwrapped.expression)) {
+    return collectExprStringLiterals(unwrapped.expression);
+  }
+  if (unwrapped.type === "ConditionalExpression") {
+    const left = isNode(unwrapped.consequent)
+      ? collectExprStringLiterals(unwrapped.consequent)
+      : { literals: [], dynamic: true };
+    const right = isNode(unwrapped.alternate)
+      ? collectExprStringLiterals(unwrapped.alternate)
+      : { literals: [], dynamic: true };
+    return {
+      literals: [...left.literals, ...right.literals],
+      dynamic: left.dynamic || right.dynamic,
+    };
+  }
+  if (unwrapped.type === "LogicalExpression") {
+    if (unwrapped.operator === "&&" && isNode(unwrapped.right)) {
+      return collectExprStringLiterals(unwrapped.right);
+    }
+    const left = isNode(unwrapped.left)
+      ? collectExprStringLiterals(unwrapped.left)
+      : { literals: [], dynamic: true };
+    const right = isNode(unwrapped.right)
+      ? collectExprStringLiterals(unwrapped.right)
+      : { literals: [], dynamic: true };
+    return {
+      literals: [...left.literals, ...right.literals],
+      dynamic: left.dynamic || right.dynamic,
+    };
+  }
+  return { literals: [], dynamic: true };
+}
+
+function attrStringBranches(attr: AstNode | undefined): { literals: string[]; dynamic: boolean } {
+  const value = attr?.value;
+  if (!isNode(value)) return { literals: [], dynamic: false };
+  if (value.type === "Literal" && typeof value.value === "string") {
+    return { literals: [value.value], dynamic: false };
+  }
+  if (value.type === "JSXExpressionContainer" && isNode(value.expression)) {
+    return collectExprStringLiterals(value.expression);
+  }
+  return { literals: [], dynamic: true };
+}
+
+function isNonEmptyAccessibleNameAttr(attr: AstNode | undefined): boolean {
+  if (!attr) return false;
+  const value = attr.value;
+  if (!isNode(value)) return false;
+  if (value.type === "Literal") {
+    return typeof value.value === "string" && value.value.trim().length > 0;
+  }
+  if (value.type === "JSXExpressionContainer" && isNode(value.expression)) {
+    const { literals, dynamic } = collectExprStringLiterals(value.expression);
+    if (dynamic) return true;
+    return literals.some((lit) => lit.trim().length > 0);
+  }
+  return true;
+}
+
+function isAriaHiddenTrue(attr: AstNode | undefined): boolean {
+  if (!attr) return false;
+  const value = attr.value;
+  if (value === null || value === undefined) return true;
+  if (!isNode(value)) return false;
+  if (value.type === "Literal") return value.value === "true" || value.value === true;
+  if (value.type === "JSXExpressionContainer" && isNode(value.expression)) {
+    const expr = unwrapParens(value.expression);
+    return expr.type === "Literal" && (expr.value === true || expr.value === "true");
+  }
+  return false;
+}
+
+function jsxTagName(opening: AstNode): string | null {
+  if (!isNode(opening.name) || opening.name.type !== "JSXIdentifier") return null;
+  return typeof opening.name.name === "string" ? opening.name.name : null;
+}
+
+function findTextareaComboboxOffenders(file: string, code: string): string[] {
+  const offenders: string[] = [];
+  const { program } = parseTsx(file, code);
+  walk(program, (node) => {
+    if (node.type !== "JSXOpeningElement" || jsxTagName(node) !== "textarea") return;
+    const roleAttr = jsxAttributes(node).get("role");
+    if (!roleAttr) return;
+    if (attrStringBranches(roleAttr).literals.includes("combobox")) {
+      offenders.push(`${file}:${lineAt(code, node.start)} <textarea role="combobox">`);
+    }
+  });
+  return offenders;
+}
+
+function findUnnamedMenuOffenders(file: string, code: string): string[] {
+  const offenders: string[] = [];
+  const { program } = parseTsx(file, code);
+  walk(program, (node) => {
+    if (node.type !== "JSXOpeningElement") return;
+    const tag = jsxTagName(node);
+    if (tag !== "Popover" && tag !== "div") return;
+    const attrs = jsxAttributes(node);
+    if (!attrStringBranches(attrs.get("role")).literals.includes("menu")) return;
+    if (
+      !isNonEmptyAccessibleNameAttr(attrs.get("aria-label")) &&
+      !isNonEmptyAccessibleNameAttr(attrs.get("aria-labelledby"))
+    ) {
+      offenders.push(`${file}:${lineAt(code, node.start)} <${tag} role="menu">`);
+    }
+  });
+  return offenders;
+}
+
+function findRawCopyImportOffenders(
+  files: readonly string[],
+  sources: ReadonlyMap<string, string>,
+  allowlist: ReadonlySet<string>,
+): { offenders: string[]; stale: string[] } {
+  const offenders: string[] = [];
+  const used = new Set<string>();
+  for (const file of files) {
+    if (!file.startsWith("src/components/") || file.startsWith("src/components/design/")) continue;
+    const code = sources.get(file);
+    if (!code || (!code.includes("copyText") && !code.includes("copyPendingText"))) continue;
+    const { module } = parseTsx(file, code);
+    const importsRawCopy = module.staticImports.some((imp) =>
+      imp.entries.some(
+        (entry) =>
+          !entry.isType &&
+          entry.importName.kind === "Name" &&
+          (entry.importName.name === "copyText" || entry.importName.name === "copyPendingText"),
+      ),
+    );
+    if (!importsRawCopy) continue;
+    if (allowlist.has(file)) used.add(file);
+    else offenders.push(file);
+  }
+  return {
+    offenders,
+    stale: [...allowlist].filter((entry) => !used.has(entry)),
+  };
+}
+
+function isActiveAriaLive(attr: AstNode | undefined): boolean {
+  if (!attr) return false;
+  const { literals, dynamic } = attrStringBranches(attr);
+  if (dynamic) return true;
+  return literals.some((lit) => lit !== "" && lit !== "off");
+}
+
+function findLiveInsideAriaHiddenOffenders(file: string, code: string): string[] {
+  const offenders: string[] = [];
+  const { program } = parseTsx(file, code);
+  walkWithAncestors(program, (node, ancestors) => {
+    if (node.type !== "JSXOpeningElement") return;
+    const tag = jsxTagName(node);
+    if (!tag) return;
+    const attrs = jsxAttributes(node);
+    const isLive =
+      tag === "BusyLabel" ||
+      attrStringBranches(attrs.get("role")).literals.includes("status") ||
+      isActiveAriaLive(attrs.get("aria-live"));
+    if (!isLive) return;
+    const hiddenSelf = isAriaHiddenTrue(attrs.get("aria-hidden"));
+    const hiddenAncestor = ancestors.some(
+      (anc) =>
+        anc.type === "JSXElement" &&
+        isNode(anc.openingElement) &&
+        isAriaHiddenTrue(jsxAttributes(anc.openingElement).get("aria-hidden")),
+    );
+    if (hiddenSelf || hiddenAncestor) {
+      offenders.push(`${file}:${lineAt(code, node.start)} <${tag}> inside aria-hidden="true"`);
+    }
+  });
+  return offenders;
+}
+
+function dialogHasContentMarkers(file: string, code: string): boolean {
+  const { program } = parseTsx(file, code);
+  let found = false;
+  walk(program, (node) => {
+    if (found || node.type !== "JSXOpeningElement") return;
+    const tag = jsxTagName(node);
+    if (tag === "Markdown" || tag === "FileDiff" || tag === "TerminalCanvas") {
+      found = true;
+      return;
+    }
+    const selectable = jsxAttributes(node).get("data-selectable");
+    if (selectable && attrStringBranches(selectable).literals.includes("true")) {
+      found = true;
+    }
+  });
+  return found;
+}
+
+function findContentDialogHostIdOffenders(
+  files: readonly string[],
+  sources: ReadonlyMap<string, string>,
+  requiredDialogs: ReadonlySet<string>,
+  nonHostAllowlist: ReadonlySet<string>,
+): { offenders: string[]; staleAllowlist: string[] } {
+  const offenders: string[] = [];
+  const usedAllowlist = new Set<string>();
+  for (const file of files) {
+    if (
+      !file.startsWith("src/components/") ||
+      file.startsWith("src/components/design/") ||
+      !file.endsWith("Dialog.tsx")
+    ) {
+      continue;
+    }
+    const code = sources.get(file)!;
+    const isRequired = requiredDialogs.has(file) || dialogHasContentMarkers(file, code);
+    if (!isRequired) continue;
+    const result = findHostIdOffenders(file, code, { required: true });
+    if (result.offenders.length === 0) continue;
+    if (nonHostAllowlist.has(file)) usedAllowlist.add(file);
+    else offenders.push(...result.offenders);
+  }
+  return {
+    offenders,
+    staleAllowlist: [...nonHostAllowlist].filter((entry) => !usedAllowlist.has(entry)),
+  };
+}
+
+function enclosingSemanticJsxElement(
+  ancestors: readonly AstNode[],
+  selfOpening: AstNode,
+): AstNode | null {
+  for (let i = ancestors.length - 1; i >= 0; i--) {
+    const anc = ancestors[i];
+    if (anc.type !== "JSXElement" || !isNode(anc.openingElement)) continue;
+    if (anc.openingElement === selfOpening) continue;
+    const tag = jsxTagName(anc.openingElement);
+    if (tag && CONTROL_FLOW_TAGS.has(tag)) continue;
+    return anc;
+  }
+  return null;
+}
+
+function findAlertInMenuOrListboxAndPopoverListboxOffenders(file: string, code: string): string[] {
+  const offenders: string[] = [];
+  const { program } = parseTsx(file, code);
+  walkWithAncestors(program, (node, ancestors) => {
+    if (node.type !== "JSXOpeningElement") return;
+    const tag = jsxTagName(node);
+    if (!tag) return;
+    const attrs = jsxAttributes(node);
+
+    const isAlert =
+      tag === "ErrorBanner" || attrStringBranches(attrs.get("role")).literals.includes("alert");
+    if (isAlert) {
+      const parent = enclosingSemanticJsxElement(ancestors, node);
+      if (parent && isNode(parent.openingElement)) {
+        const parentRoles = attrStringBranches(
+          jsxAttributes(parent.openingElement).get("role"),
+        ).literals;
+        const matchedRole = parentRoles.find((r) => r === "menu" || r === "listbox");
+        if (matchedRole) {
+          offenders.push(
+            `${file}:${lineAt(code, node.start)} <${tag}> directly inside role="${matchedRole}"`,
+          );
+        }
+      }
+    }
+
+    if (tag === "Popover" && attrStringBranches(attrs.get("role")).literals.includes("listbox")) {
+      const parentEl = ancestors.at(-1);
+      if (!parentEl || parentEl.type !== "JSXElement") return;
+      let wrapsNonOptionChrome = false;
+      walk(parentEl, (desc) => {
+        if (wrapsNonOptionChrome || desc === node || desc.type !== "JSXOpeningElement") return;
+        const dTag = jsxTagName(desc);
+        if (!dTag || CONTROL_FLOW_TAGS.has(dTag)) return;
+        const dAttrs = jsxAttributes(desc);
+        const dRoles = attrStringBranches(dAttrs.get("role")).literals;
+        if (
+          POPOVER_LISTBOX_NON_OPTION_TAGS.has(dTag) ||
+          dRoles.includes("status") ||
+          dRoles.includes("alert")
+        ) {
+          wrapsNonOptionChrome = true;
+        }
+      });
+      if (wrapsNonOptionChrome) {
+        offenders.push(
+          `${file}:${lineAt(code, node.start)} <Popover role="listbox"> wrapping non-option chrome`,
+        );
+      }
+    }
+  });
+  return offenders;
+}
+
+function isDynamicRovingRoleAttr(
+  attr: AstNode | undefined,
+  requireRovingOrOpaque: boolean,
+): boolean {
+  if (!attr || !isNode(attr.value) || attr.value.type !== "JSXExpressionContainer") return false;
+  if (!isNode(attr.value.expression)) return false;
+  const expr = unwrapParens(attr.value.expression);
+  if (expr.type === "Literal") return false;
+  if (!requireRovingOrOpaque) return true;
+  const { literals, dynamic } = collectExprStringLiterals(expr);
+  return dynamic || literals.some((lit) => ROVING_WIDGET_ROLES.has(lit));
+}
+
+function findRovingRefWithDynamicRoleOffenders(file: string, code: string): string[] {
+  if (!code.includes("attachRovingTabIndex")) return [];
+  const offenders: string[] = [];
+  const { program } = parseTsx(file, code);
+  walkWithAncestors(program, (node, ancestors) => {
+    if (node.type !== "JSXOpeningElement") return;
+    const tag = jsxTagName(node);
+    if (!tag) return;
+    const attrs = jsxAttributes(node);
+    const refAttr = attrs.get("ref");
+    if (!refAttr || !isNode(refAttr.value) || refAttr.value.type !== "JSXExpressionContainer") {
+      return;
+    }
+    let callsRoving = false;
+    walk(refAttr.value, (inner) => {
+      if (
+        !callsRoving &&
+        inner.type === "CallExpression" &&
+        isNode(inner.callee) &&
+        inner.callee.type === "Identifier" &&
+        inner.callee.name === "attachRovingTabIndex"
+      ) {
+        callsRoving = true;
+      }
+    });
+    if (!callsRoving) return;
+    if (isDynamicRovingRoleAttr(attrs.get("role"), false)) {
+      offenders.push(
+        `${file}:${lineAt(code, node.start)} <${tag}> attachRovingTabIndex in ref with dynamic role`,
+      );
+      return;
+    }
+    const parent = enclosingSemanticJsxElement(ancestors, node);
+    if (
+      parent &&
+      isNode(parent.openingElement) &&
+      isDynamicRovingRoleAttr(jsxAttributes(parent.openingElement).get("role"), true)
+    ) {
+      offenders.push(
+        `${file}:${lineAt(code, node.start)} <${tag}> attachRovingTabIndex in ref inside dynamic-role parent`,
+      );
+    }
+  });
+  return offenders;
+}
+
+function hasOverflowTooltipAttr(attrs: ReadonlyMap<string, AstNode>): boolean {
+  const attr = attrs.get("data-tooltip-overflow");
+  if (!attr) return false;
+  const value = attr.value;
+  if (value === null || value === undefined) return true;
+  if (!isNode(value)) return false;
+  if (value.type === "Literal") return value.value === "true" || value.value === true;
+  if (value.type === "JSXExpressionContainer" && isNode(value.expression)) {
+    const { literals, dynamic } = collectExprStringLiterals(value.expression);
+    return dynamic || literals.includes("true");
+  }
+  return false;
+}
+
+function findStaticTagTooltipOffenders(
+  files: readonly string[],
+  sources: ReadonlyMap<string, string>,
+  allowlist: Readonly<Record<string, number>>,
+): { offenders: string[]; stale: string[] } {
+  const offenders: string[] = [];
+  const counts = new Map<string, number>();
+  for (const file of files) {
+    if (!file.startsWith("src/components/") || file.startsWith("src/components/design/")) continue;
+    const code = sources.get(file);
+    if (!code || !code.includes("data-tooltip")) continue;
+    const { program } = parseTsx(file, code);
+    const sites: string[] = [];
+    walk(program, (node) => {
+      if (node.type !== "JSXOpeningElement") return;
+      const tag = jsxTagName(node);
+      if (!tag || !STATIC_TOOLTIP_TAGS.has(tag)) return;
+      const attrs = jsxAttributes(node);
+      if (!attrs.has("data-tooltip")) return;
+      if (hasOverflowTooltipAttr(attrs) || attrs.has("tabIndex") || attrs.has("tabindex")) return;
+      sites.push(`${file}:${lineAt(code, node.start)} <${tag} data-tooltip>`);
+    });
+    if (sites.length === 0) continue;
+    counts.set(file, sites.length);
+    const allowed = allowlist[file];
+    if (allowed === undefined) {
+      offenders.push(...sites);
+    } else if (sites.length > allowed) {
+      offenders.push(`${file}: listed ${allowed}, found ${sites.length} (${sites.join(", ")})`);
+    }
+  }
+  const stale = Object.entries(allowlist)
+    .filter(([file, expected]) => (counts.get(file) ?? 0) !== expected)
+    .map(([file, expected]) => `${file}: listed ${expected}, found ${counts.get(file) ?? 0}`);
+  return { offenders, stale };
+}
+
 function findCopyIconImportOffenders(
   files: readonly string[],
   sources: ReadonlyMap<string, string>,
@@ -1220,6 +1719,321 @@ describe("design system TSX contracts", () => {
     ).toEqual([]);
   });
 
+  it("bans role=combobox on intrinsic <textarea> elements", () => {
+    const offenders = tsxFiles.flatMap((file) =>
+      findTextareaComboboxOffenders(file, sources.get(file)!),
+    );
+    expect(
+      offenders,
+      'Keep native <textarea> without role="combobox" (W3C HTML-ARIA); announce suggestions politely instead',
+    ).toEqual([]);
+
+    expect(
+      findTextareaComboboxOffenders(
+        "synthetic/Composer.tsx",
+        `
+          export function Sample(props: { open: boolean }) {
+            return (
+              <>
+                <textarea role="combobox" />
+                <textarea role={props.open ? "combobox" : undefined} />
+                <textarea role={props.open && "combobox"} />
+                <input role="combobox" />
+                <textarea aria-controls="list" />
+              </>
+            );
+          }
+        `,
+      ),
+    ).toEqual([
+      'synthetic/Composer.tsx:5 <textarea role="combobox">',
+      'synthetic/Composer.tsx:6 <textarea role="combobox">',
+      'synthetic/Composer.tsx:7 <textarea role="combobox">',
+    ]);
+  });
+
+  it('requires a non-empty aria-label or aria-labelledby on every <Popover role="menu"> and <div role="menu">', () => {
+    const offenders = tsxFiles.flatMap((file) =>
+      findUnnamedMenuOffenders(file, sources.get(file)!),
+    );
+    expect(
+      offenders,
+      'Give every <Popover role="menu"> and <div role="menu"> an explicit non-empty aria-label or aria-labelledby',
+    ).toEqual([]);
+
+    expect(
+      findUnnamedMenuOffenders(
+        "synthetic/Menus.tsx",
+        `
+          export function Sample(props: { title: string; open: boolean }) {
+            return (
+              <>
+                <Popover role="menu" when={true} />
+                <div role="menu" aria-label="" />
+                <div role={props.open ? "menu" : undefined} aria-label="   " />
+                <Popover role="menu" aria-label={undefined} when={true} />
+                <Popover role="menu" aria-label="Thread actions" when={true} />
+                <div role="menu" aria-labelledby="menu-heading" />
+                <Popover role="menu" aria-label={props.title} when={true} />
+                <div role="dialog" />
+              </>
+            );
+          }
+        `,
+      ),
+    ).toEqual([
+      'synthetic/Menus.tsx:5 <Popover role="menu">',
+      'synthetic/Menus.tsx:6 <div role="menu">',
+      'synthetic/Menus.tsx:7 <div role="menu">',
+      'synthetic/Menus.tsx:8 <Popover role="menu">',
+    ]);
+  });
+
+  it("restricts raw copyText and copyPendingText imports in src/components/ to createCopyFeedback and its exact allowlist", () => {
+    const result = findRawCopyImportOffenders(tsxFiles, sources, RAW_COPY_IMPORT_ALLOWLIST);
+    expect(
+      result.offenders,
+      "Use createCopyFeedback (src/lib/copyFeedback.ts) or CopyButton (src/components/ui/CopyButton.tsx) so copies emit CopyAnnouncer feedback instead of importing copyText/copyPendingText directly",
+    ).toEqual([]);
+    expect(
+      result.stale,
+      "Remove stale entries from RAW_COPY_IMPORT_ALLOWLIST in src/test/contracts/designSystem.test.ts",
+    ).toEqual([]);
+
+    const synthetic = new Map<string, string>([
+      [
+        "src/components/feature/BadCopy.tsx",
+        `import { copyText } from "../../lib/platform/clipboard"; export const f = () => copyText("x");`,
+      ],
+      [
+        "src/components/feature/BadPending.tsx",
+        `import { copyPendingText } from "../../lib/platform/clipboard"; export const f = (p: Promise<string>) => copyPendingText(p);`,
+      ],
+      [
+        "src/components/feature/GoodCopy.tsx",
+        `import { createCopyFeedback } from "../../lib/copyFeedback"; export const f = () => createCopyFeedback();`,
+      ],
+      [
+        "src/components/timeline/VisualDialog.tsx",
+        `import { copyText } from "../../lib/platform/clipboard"; export const f = () => copyText("x");`,
+      ],
+    ]);
+    expect(
+      findRawCopyImportOffenders(
+        [...synthetic.keys()],
+        synthetic,
+        new Set(["src/components/timeline/VisualDialog.tsx", "src/components/feature/Stale.tsx"]),
+      ),
+    ).toEqual({
+      offenders: ["src/components/feature/BadCopy.tsx", "src/components/feature/BadPending.tsx"],
+      stale: ["src/components/feature/Stale.tsx"],
+    });
+  });
+
+  it('bans role="status", aria-live, and <BusyLabel> inside aria-hidden="true" ancestors', () => {
+    const offenders = tsxFiles.flatMap((file) =>
+      findLiveInsideAriaHiddenOffenders(file, sources.get(file)!),
+    );
+    expect(
+      offenders,
+      'Do not place role="status", aria-live, or <BusyLabel> inside an aria-hidden="true" subtree; assistive technology suppresses hidden live regions',
+    ).toEqual([]);
+
+    expect(
+      findLiveInsideAriaHiddenOffenders(
+        "synthetic/LiveHidden.tsx",
+        `
+          export function Sample() {
+            return (
+              <>
+                <div aria-hidden="true"><span><BusyLabel busy label="Saving">Save</BusyLabel></span></div>
+                <div aria-hidden={true}><p aria-live="polite">Saved</p></div>
+                <span aria-hidden="true" role="status">Working</span>
+                <div aria-hidden="false"><span role="status">Visible</span></div>
+                <div aria-hidden="true"><span aria-live="off">Muted</span></div>
+              </>
+            );
+          }
+        `,
+      ),
+    ).toEqual([
+      'synthetic/LiveHidden.tsx:5 <BusyLabel> inside aria-hidden="true"',
+      'synthetic/LiveHidden.tsx:6 <p> inside aria-hidden="true"',
+      'synthetic/LiveHidden.tsx:7 <span> inside aria-hidden="true"',
+    ]);
+  });
+
+  it("requires data-host-id with explicit fallback on all content dialogs", () => {
+    const result = findContentDialogHostIdOffenders(
+      tsxFiles,
+      sources,
+      REQUIRED_HOST_ID_DIALOGS,
+      NON_HOST_CONTENT_DIALOG_ALLOWLIST,
+    );
+    expect(
+      result.offenders,
+      'Add data-host-id with an explicit "" fallback (or previewHostAttr) on every content *Dialog.tsx',
+    ).toEqual([]);
+    expect(
+      result.staleAllowlist,
+      "Remove stale entries from NON_HOST_CONTENT_DIALOG_ALLOWLIST in src/test/contracts/designSystem.test.ts",
+    ).toEqual([]);
+
+    const synthetic = new Map<string, string>([
+      [
+        "src/components/feature/BadMarkdownDialog.tsx",
+        `export function BadMarkdownDialog() { return <div><Markdown text="hi" /></div>; }`,
+      ],
+      [
+        "src/components/feature/BadDiffDialog.tsx",
+        `export function BadDiffDialog() { return <div><FileDiff /></div>; }`,
+      ],
+      [
+        "src/components/feature/BadTerminalDialog.tsx",
+        `export function BadTerminalDialog() { return <div><TerminalCanvas /></div>; }`,
+      ],
+      [
+        "src/components/feature/GoodMarkdownDialog.tsx",
+        `export function GoodMarkdownDialog(props: { hostId?: string }) { return <div data-host-id={props.hostId ?? ""}><Markdown text="hi" /></div>; }`,
+      ],
+    ]);
+    expect(
+      findContentDialogHostIdOffenders(
+        [...synthetic.keys()],
+        synthetic,
+        new Set(),
+        new Set(["src/components/feature/StaleDialog.tsx"]),
+      ),
+    ).toEqual({
+      offenders: [
+        "src/components/feature/BadMarkdownDialog.tsx: missing data-host-id attribute",
+        "src/components/feature/BadDiffDialog.tsx: missing data-host-id attribute",
+        "src/components/feature/BadTerminalDialog.tsx: missing data-host-id attribute",
+      ],
+      staleAllowlist: ["src/components/feature/StaleDialog.tsx"],
+    });
+  });
+
+  it('bans role="alert" / <ErrorBanner> directly inside role="menu" or role="listbox" and flags <Popover role="listbox"> wrapping non-option chrome', () => {
+    const offenders = tsxFiles.flatMap((file) =>
+      findAlertInMenuOrListboxAndPopoverListboxOffenders(file, sources.get(file)!),
+    );
+    expect(
+      offenders,
+      'Place alerts/ErrorBanner outside role="menu"/role="listbox" (e.g. sibling in a role="dialog" popover) and keep role="listbox" on the inner option list rather than a Popover wrapping chrome/empty states',
+    ).toEqual([]);
+
+    expect(
+      findAlertInMenuOrListboxAndPopoverListboxOffenders(
+        "synthetic/Composite.tsx",
+        `
+          export function Sample(props: { err: string | null }) {
+            return (
+              <>
+                <div role="menu" aria-label="Actions">
+                  <Show when={props.err}><ErrorBanner message={props.err} /></Show>
+                </div>
+                <div role="listbox" aria-label="Items">
+                  <p role="alert">Failed</p>
+                </div>
+                <Popover role="listbox" when={true}>
+                  <InlineEmpty>Nothing here</InlineEmpty>
+                </Popover>
+                <Popover role="dialog" when={true}>
+                  <ErrorBanner message={props.err} />
+                  <div role="listbox" aria-label="Items">
+                    <button role="option">One</button>
+                  </div>
+                </Popover>
+              </>
+            );
+          }
+        `,
+      ),
+    ).toEqual([
+      'synthetic/Composite.tsx:6 <ErrorBanner> directly inside role="menu"',
+      'synthetic/Composite.tsx:9 <p> directly inside role="listbox"',
+      'synthetic/Composite.tsx:11 <Popover role="listbox"> wrapping non-option chrome',
+    ]);
+  });
+
+  it("flags attachRovingTabIndex called inside a JSX ref callback on dynamic-role containers", () => {
+    const offenders = tsxFiles.flatMap((file) =>
+      findRovingRefWithDynamicRoleOffenders(file, sources.get(file)!),
+    );
+    expect(
+      offenders,
+      "Attach attachRovingTabIndex in a reactive createEffect (with cleanup) instead of a one-shot JSX ref callback when the container or its composite parent has a dynamic role={...}",
+    ).toEqual([]);
+
+    expect(
+      findRovingRefWithDynamicRoleOffenders(
+        "synthetic/Roving.tsx",
+        `
+          export function Sample(props: { isMenu: boolean; dynamicRole?: string }) {
+            return (
+              <>
+                <div role={props.isMenu ? "menu" : "dialog"} ref={(el) => attachRovingTabIndex(el, { items: MENU_ITEMS })} />
+                <Popover role={props.isMenu ? "listbox" : "dialog"}>
+                  <div ref={(el) => attachRovingTabIndex(el, { items: LISTBOX_OPTIONS })} />
+                </Popover>
+                <div role={props.isMenu ? "tabpanel" : undefined}>
+                  <div ref={(el) => attachRovingTabIndex(el, { items: LISTBOX_OPTIONS })} />
+                </div>
+                <div role="menu" ref={(el) => attachRovingTabIndex(el, { items: MENU_ITEMS })} />
+              </>
+            );
+          }
+        `,
+      ),
+    ).toEqual([
+      "synthetic/Roving.tsx:5 <div> attachRovingTabIndex in ref with dynamic role",
+      "synthetic/Roving.tsx:7 <div> attachRovingTabIndex in ref inside dynamic-role parent",
+    ]);
+  });
+
+  it("bans data-tooltip on static non-interactive HTML tags without data-tooltip-overflow or tabIndex", () => {
+    const result = findStaticTagTooltipOffenders(tsxFiles, sources, STATIC_TOOLTIP_ALLOWLIST);
+    expect(
+      result.offenders,
+      'Do not attach data-tooltip to static <span>, <div>, <label>, or <p> elements without data-tooltip-overflow="true" or tabIndex; move tooltips onto focusable controls so keyboard users can reach them',
+    ).toEqual([]);
+    expect(
+      result.stale,
+      "Update or remove stale entries in STATIC_TOOLTIP_ALLOWLIST in src/test/contracts/designSystem.test.ts",
+    ).toEqual([]);
+
+    const synthetic = new Map<string, string>([
+      [
+        "src/components/feature/BadTooltip.tsx",
+        `
+          export function Sample() {
+            return (
+              <>
+                <span data-tooltip="Hidden from keyboard">Status</span>
+                <div data-tooltip="Also unreachable">Card</div>
+                <span data-tooltip="Full path" data-tooltip-overflow="true">path</span>
+                <div data-tooltip="Focusable" tabIndex={0}>Box</div>
+                <button data-tooltip="Reachable">Action</button>
+              </>
+            );
+          }
+        `,
+      ],
+    ]);
+    expect(
+      findStaticTagTooltipOffenders([...synthetic.keys()], synthetic, {
+        "src/components/feature/Stale.tsx": 1,
+      }),
+    ).toEqual({
+      offenders: [
+        "src/components/feature/BadTooltip.tsx:5 <span data-tooltip>",
+        "src/components/feature/BadTooltip.tsx:6 <div data-tooltip>",
+      ],
+      stale: ["src/components/feature/Stale.tsx: listed 1, found 0"],
+    });
+  });
+
   it("ratchets design-system drift ceilings so allowlists, raw buttons, ad-hoc color-mix, and single-caller variants cannot silently grow", () => {
     const CEILINGS = {
       zeroCallerStaticUnions: 30,
@@ -1227,7 +2041,7 @@ describe("design system TSX contracts", () => {
       singleCallerProps: 114,
       rawButtons: 71,
       nonTokenColorMix: 0,
-      allowlistEntries: 50,
+      allowlistEntries: 53,
       allowlistCounts: {
         BACKDROP_FILTER_OWNER_ALLOWLIST: 10,
         RADIUS_FULL_BADGE_ALLOWLIST: 10,
@@ -1236,6 +2050,7 @@ describe("design system TSX contracts", () => {
         INLINE_PROSE_RING_ALLOWLIST: 5,
         NON_TOKEN_FONT_SIZE_ALLOWLIST: 5,
         STATIC_DOT_ALLOWLIST: 5,
+        OUTLINE_NONE_SHELL_ALLOWLIST: 3,
         SHEEN_GRADIENT_ALLOWLIST: 2,
         RAW_CUBIC_BEZIER_ALLOWLIST: 1,
       },
@@ -1255,7 +2070,7 @@ describe("design system TSX contracts", () => {
         singleCallerProps: 114,
         rawButtons: 73,
         nonTokenColorMix: 2,
-        allowlistEntries: 51,
+        allowlistEntries: 54,
         allowlistCounts: { ...CEILINGS.allowlistCounts, STATIC_DOT_ALLOWLIST: 6 },
       },
       CEILINGS,
@@ -1264,7 +2079,7 @@ describe("design system TSX contracts", () => {
       "singleCallerUnions: 51 -> 52 (+1)",
       "rawButtons: 71 -> 73 (+2)",
       "nonTokenColorMix: 0 -> 2 (+2)",
-      "allowlistEntries: 50 -> 51 (+1)",
+      "allowlistEntries: 53 -> 54 (+1)",
       "allowlist.STATIC_DOT_ALLOWLIST: 5 -> 6 (+1)",
     ]);
     expect(syntheticDiff.improvements).toEqual(["zeroCallerStaticUnions: 30 -> 28 (-2)"]);

@@ -65,9 +65,10 @@ Use Chrome DevTools MCP only for DevTools performance traces (idle `requestAnima
 ## QA Proof Checklist & Non-Drivable Paths
 
 1. Drive real user controls (visible text, ARIA roles/labels, real clicks/drags/shortcuts), never internal store state.
-2. Verify **loading**, **empty**, **error/offline**, **active/success**, and **stress** (plus cancel/escape and reload persistence) with `0` console/page/HTTP errors.
-3. For idle-work checks, record a Chrome DevTools trace after settle (`0` idle `rAF` loops); for motion, reverse mid-flight (`~30%`/`~70%`).
-4. State explicitly as unverified: physical iPadOS `corner-shape`/Magic Keyboard hover, live macOS `NSVisualEffectView` wallpaper compositing, physical mic capture, how haptics feel.
+2. Verify real keyboard traversal (`Tab`/`Shift+Tab` focus order and rings, `Escape` layering and focus return, arrow-key roving focus, held-`Enter` single-actuation safety, and scroll-reveal clearance behind floating chrome) alongside `qa:webkit` and `a11y`.
+3. Verify **loading**, **empty**, **error/offline**, **active/success**, and **stress** (plus cancel/escape and reload persistence) with `0` console/page/HTTP errors.
+4. For idle-work checks, record a Chrome DevTools trace after settle (`0` idle `rAF` loops); for motion, reverse mid-flight (`~30%`/`~70%`).
+5. State explicitly as unverified: physical iPadOS `corner-shape`/Magic Keyboard hover, live macOS `NSVisualEffectView` wallpaper compositing, physical mic capture, how haptics feel.
 
 ## Vitest
 

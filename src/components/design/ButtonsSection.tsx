@@ -1,10 +1,12 @@
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
 import Pin from "lucide-solid/icons/pin";
 import Plus from "lucide-solid/icons/plus";
 import ShieldQuestionMark from "lucide-solid/icons/shield-question-mark";
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import X from "lucide-solid/icons/x";
+import { copyAnnouncement, createCopyFeedback } from "../../lib/copyFeedback";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { announcePolite, formatMoveAnnouncement } from "../../lib/interaction/liveAnnouncement";
 import { createDelayedPending } from "../../lib/pending";
 import { ArmedButton } from "../ui/ArmedButton";
 import {
@@ -14,16 +16,22 @@ import {
   type ButtonVariant,
   type IconButtonSize,
 } from "../ui/Button";
+import { ChoiceRow } from "../ui/ChoiceRow";
 import { CollapseToggle } from "../ui/CollapseToggle";
 import { CopyButton } from "../ui/CopyButton";
 import { CopyIcon } from "../ui/CopyIcon";
 import { Disclosure } from "../ui/Disclosure";
 import { InlineAction, InlineExternalLink } from "../ui/InlineLink";
 import { Markdown } from "../ui/Markdown";
+import { Pill } from "../ui/Pill";
+import { Select } from "../ui/Select";
+import list from "../ui/SettingsList.module.css";
+import { SplitRow } from "../ui/SplitRow";
 import { MessageCard } from "../timeline/MessageCard";
 import { StatusRow } from "../timeline/StatusRow";
 import { StopButton } from "../ui/StopButton";
 import { Switch } from "../ui/Switch";
+import { Tabs } from "../ui/Tabs";
 import { Caption, Section, Specimen, useCopy } from "./Specimen";
 import s from "./Specimen.module.css";
 import styles from "./ButtonsSection.module.css";
@@ -45,6 +53,120 @@ const STRESS_LABELS: Record<ButtonVariant, string> = {
   danger: "Confirm delete of 1,284 threads",
 };
 const ICON_SIZES: Record<IconButtonSize, number> = { xs: 14, sm: 15, md: 16, lg: 18 };
+const FOCUS_SELECT_OPTIONS = [
+  { value: "claude", label: "Claude Code" },
+  { value: "codex", label: "Codex" },
+  { value: "gemini", label: "Antigravity" },
+] as const;
+const FOCUS_TAB_ITEMS = [
+  { id: "all" as const, label: "All" },
+  { id: "pinned" as const, label: "Pinned" },
+];
+
+interface AnnouncementEntry {
+  id: number;
+  channel: "CopyAnnouncer" | "announcePolite" | "useArmAnnouncement";
+  message: string;
+}
+
+function LiveAnnouncementDemo() {
+  const [entries, setEntries] = createSignal<AnnouncementEntry[]>([]);
+  const [moveIndex, setMoveIndex] = createSignal(0);
+  let nextId = 0;
+
+  const record = (channel: AnnouncementEntry["channel"], message: string) => {
+    setEntries((prev) => [{ id: ++nextId, channel, message }, ...prev].slice(0, 6));
+  };
+
+  const localCopy = createCopyFeedback(async () => true);
+
+  createEffect(
+    on(
+      copyAnnouncement,
+      (next) => {
+        if (next?.message) record("CopyAnnouncer", next.message);
+      },
+      { defer: true },
+    ),
+  );
+
+  const armConfirm = createArmConfirm({
+    onConfirm: () => {
+      const msg = "Draft discarded";
+      announcePolite(msg);
+      record("announcePolite", msg);
+    },
+  });
+
+  const armed = createMemo(() => armConfirm.isArmed("design-live-arm"));
+  createEffect(
+    on(
+      armed,
+      (isArmed) => {
+        if (isArmed) record("useArmAnnouncement", "Confirm discard");
+      },
+      { defer: true },
+    ),
+  );
+
+  const announceMove = () => {
+    const next = (moveIndex() + 1) % 3;
+    setMoveIndex(next);
+    const msg = formatMoveAnnouncement("Pinned folder", next, 3);
+    announcePolite(msg);
+    record("announcePolite", msg);
+  };
+
+  return (
+    <div class={styles.announceDemo} data-live-announcer-specimen="">
+      <div class={s.row}>
+        <CopyButton
+          text="pnpm run verify"
+          label="Copy command"
+          copiedLabel="Copied command"
+          feedback={localCopy}
+          copyKey="live-specimen"
+        />
+        <Button variant="secondary" size="sm" onClick={announceMove}>
+          Announce move
+        </Button>
+        <ArmedButton
+          confirm={armConfirm}
+          armKey="design-live-arm"
+          label="Discard draft"
+          confirmLabel="Confirm discard"
+        />
+        <Show when={entries().length > 0}>
+          <Button variant="ghost" size="sm" onClick={() => setEntries([])}>
+            Clear log
+          </Button>
+        </Show>
+      </div>
+      <div class={styles.announceLog} aria-label="Live announcement log">
+        <Show
+          when={entries().length > 0}
+          fallback={
+            <span class={styles.announceEmpty}>
+              Trigger any action above to watch CopyAnnouncer, announcePolite, and
+              useArmAnnouncement emit polite status messages.
+            </span>
+          }
+        >
+          <For each={entries()}>
+            {(entry) => (
+              <div class={styles.announceRow}>
+                <Pill size="xs" tone="neutral">
+                  {entry.channel}
+                </Pill>
+                <span class={styles.announceText}>{entry.message}</span>
+              </div>
+            )}
+          </For>
+        </Show>
+      </div>
+    </div>
+  );
+}
 
 function PendingDemo(props: { variant: ButtonVariant; label: string }) {
   const [busy, setBusy] = createSignal(false);
@@ -150,9 +272,16 @@ function ArmedDemo() {
 export function ButtonsSection() {
   const copy = useCopy();
   const label = (variant: ButtonVariant) => copy(LABELS[variant], STRESS_LABELS[variant]);
-  const [switches, setSwitches] = createSignal<Record<string, boolean>>({ on: true });
+  const [switches, setSwitches] = createSignal<Record<string, boolean>>({
+    on: true,
+    focusSwitch: true,
+    focusChoice: true,
+    focusSplit: false,
+  });
   const flip = (key: string) => (next: boolean) =>
     setSwitches((prev) => ({ ...prev, [key]: next }));
+  const [focusHarness, setFocusHarness] = createSignal("claude");
+  const [focusTab, setFocusTab] = createSignal<"all" | "pinned">("all");
   const [rowOpen, setRowOpen] = createSignal(false);
   const [open, setOpen] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
@@ -198,8 +327,8 @@ export function ButtonsSection() {
 
       <Specimen
         title="States"
-        source="pending done disabled icon"
-        note="Press a button in the second column: the spinner fades in after 400ms, then the check holds for 1.6s, and the width never changes."
+        source="pending done disabled aria-disabled icon"
+        note="Press a button in the second column: the spinner fades in after 400ms, then the check holds for 1.6s, and the width never changes. Disabled buttons paired with data-tooltip swap to aria-disabled via BaseButton so keyboard focus and tooltips still reach them."
         wide
       >
         <div class={styles.states}>
@@ -207,6 +336,7 @@ export function ButtonsSection() {
           <Caption>rest</Caption>
           <Caption>pending, then done</Caption>
           <Caption>disabled</Caption>
+          <Caption>aria-disabled + tooltip</Caption>
           <Caption>icon</Caption>
           <For each={VARIANTS}>
             {(variant) => (
@@ -222,6 +352,11 @@ export function ButtonsSection() {
                 </div>
                 <div class={styles.cell}>
                   <Button variant={variant} size="sm" disabled>
+                    {label(variant)}
+                  </Button>
+                </div>
+                <div class={styles.cell}>
+                  <Button variant={variant} size="sm" disabled data-tooltip="Reconnect to continue">
                     {label(variant)}
                   </Button>
                 </div>
@@ -510,8 +645,9 @@ export function ButtonsSection() {
 
       <Specimen
         title="Focus rings"
-        source="reset.css InlineLink.module.css Markdown.module.css"
-        note="Buttons and cards wear 2px solid var(--ring); inline prose links wear 1.5px solid var(--ring) with 2px horizontal breathing and zero layout shift. Tab across the samples to compare."
+        source="reset.css Select Switch ChoiceRow Tabs SplitRow InlineLink Markdown"
+        note="Buttons, pickers, switches, tabs, choice cards, and split rows wear 2px solid var(--ring); inline prose links wear 1.5px solid var(--ring) with 2px horizontal breathing and zero layout shift. Tab across the samples to compare."
+        wide
       >
         <div class={styles.focusBox} data-focus-parity-specimen="">
           <div class={s.row}>
@@ -519,6 +655,52 @@ export function ButtonsSection() {
               Action button
             </Button>
             <CopyButton text="pnpm run verify" label="Copy verify command" />
+            <Switch
+              checked={switches().focusSwitch}
+              onChange={flip("focusSwitch")}
+              aria-label="Follow new output"
+            />
+            <Tabs
+              variant="rail"
+              aria-label="Filter threads"
+              items={FOCUS_TAB_ITEMS}
+              value={focusTab()}
+              onChange={setFocusTab}
+            />
+          </div>
+          <div class={styles.focusGrid}>
+            <Select
+              value={focusHarness()}
+              options={FOCUS_SELECT_OPTIONS}
+              aria-label="Default harness"
+              menuLabel="Default harness"
+              onChange={(value) => setFocusHarness(value)}
+            />
+            <ChoiceRow
+              type="checkbox"
+              variant="card"
+              checked={switches().focusChoice}
+              onChange={() => flip("focusChoice")(!switches().focusChoice)}
+              label="Auto-follow output"
+              description="Keeps the latest reply pinned while streaming."
+            />
+          </div>
+          <div class={list.groupCard}>
+            <SplitRow
+              onClick={() => {}}
+              control={
+                <Switch
+                  checked={switches().focusSplit}
+                  onChange={flip("focusSplit")}
+                  aria-label="Enable remote access"
+                />
+              }
+            >
+              <span class={list.body}>
+                <span class={list.title}>Remote access</span>
+                <span class={list.subtitle}>Reach this host over Tailscale</span>
+              </span>
+            </SplitRow>
           </div>
           <Markdown
             compact
@@ -536,6 +718,15 @@ export function ButtonsSection() {
             .
           </p>
         </div>
+      </Specimen>
+
+      <Specimen
+        title="Live announcements"
+        source="CopyAnnouncer.tsx liveAnnouncement.ts ArmedButton.tsx"
+        note="Shared polite live regions announce copy confirmations, reorder moves, and armed confirmations without duplicating hidden status nodes inside each button."
+        wide
+      >
+        <LiveAnnouncementDemo />
       </Specimen>
     </Section>
   );

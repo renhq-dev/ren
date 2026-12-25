@@ -167,6 +167,22 @@ const REDUCED_MOTION_ALLOWLIST = new Set([
   "src/lib/motion/hoverGlide.ts",
 ]);
 
+const RAW_IS_COMPOSING_OWNER = "src/lib/interaction/ime.ts";
+
+const RAW_IS_COMPOSING_ALLOWLIST: Readonly<Record<string, number>> = {
+  "src/components/composer/ComposerInput.tsx": 2,
+  "src/lib/interaction/shortcuts.ts": 1,
+};
+
+const FOCUSABLE_HELPER_OWNERS = new Set(["src/lib/interaction/overlay.ts"]);
+const FOCUSABLE_SELECTOR_OWNERS = new Set([
+  "src/lib/interaction/overlay.ts",
+  "src/lib/interaction/focusHandoff.ts",
+]);
+const FOCUSABLE_HELPER_NAME_RE = /^(?:canTakeFocus|tabbableIn|focusablesIn|isFocusable\w*)$/;
+const FOCUSABLE_SELECTOR_RE =
+  /\bbutton\b[\s\S]*\btextarea\b[\s\S]*\[tabindex|\btextarea\b[\s\S]*\bbutton\b[\s\S]*\[tabindex/;
+
 const RUNTIME_REEXPORT_ALLOWLIST = new Set([
   "src/lib/git/locationGitStore.ts",
   "src/lib/motion/gestures.ts",
@@ -319,6 +335,99 @@ function findGlobalCalls(files: ReadonlyMap<string, string>, target: string): st
     if (result.errors.length > 0) throw new Error(`${file} does not parse`);
     walk(result.program as unknown as AstNode, (node) => {
       if (isGlobalCall(node, target)) offenders.push(`${file}:${lineAt(code, node.start)}`);
+    });
+  }
+  return offenders;
+}
+
+function findRawIsComposingAccesses(
+  files: ReadonlyMap<string, string>,
+  allowlist: Readonly<Record<string, number>>,
+): { offenders: string[]; stale: string[] } {
+  const offenders: string[] = [];
+  const counts = new Map<string, number>();
+  for (const [file, code] of files) {
+    if (file === RAW_IS_COMPOSING_OWNER || !code.includes("isComposing")) continue;
+    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+    const sites: string[] = [];
+    walk(result.program as unknown as AstNode, (node) => {
+      if (node.type !== "MemberExpression" || !isNode(node.property)) return;
+      const matches =
+        (!node.computed &&
+          node.property.type === "Identifier" &&
+          node.property.name === "isComposing") ||
+        (node.computed &&
+          node.property.type === "Literal" &&
+          node.property.value === "isComposing");
+      if (matches) sites.push(`${file}:${lineAt(code, node.start)}`);
+    });
+    if (sites.length === 0) continue;
+    counts.set(file, sites.length);
+    const allowed = allowlist[file];
+    if (allowed === undefined) {
+      offenders.push(...sites);
+    } else if (sites.length > allowed) {
+      offenders.push(`${file}: listed ${allowed}, found ${sites.length} (${sites.join(", ")})`);
+    }
+  }
+  const stale = Object.entries(allowlist)
+    .filter(([file, expected]) => (counts.get(file) ?? 0) !== expected)
+    .map(([file, expected]) => `${file}: listed ${expected}, found ${counts.get(file) ?? 0}`);
+  return { offenders, stale };
+}
+
+function findDuplicateFocusabilityOffenders(files: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of files) {
+    if (
+      !code.includes("tabindex") &&
+      !code.includes("canTakeFocus") &&
+      !code.includes("tabbableIn") &&
+      !code.includes("focusablesIn") &&
+      !code.includes("isFocusable")
+    ) {
+      continue;
+    }
+    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+    walk(result.program as unknown as AstNode, (node) => {
+      if (
+        node.type === "FunctionDeclaration" &&
+        isNode(node.id) &&
+        node.id.type === "Identifier" &&
+        typeof node.id.name === "string" &&
+        FOCUSABLE_HELPER_NAME_RE.test(node.id.name) &&
+        !FOCUSABLE_HELPER_OWNERS.has(file) &&
+        !(file === "src/lib/interaction/focusHandoff.ts" && node.id.name === "isFocusableTarget")
+      ) {
+        offenders.push(`${file}:${lineAt(code, node.start)} function ${node.id.name}`);
+      }
+      if (
+        node.type === "VariableDeclarator" &&
+        isNode(node.id) &&
+        node.id.type === "Identifier" &&
+        typeof node.id.name === "string" &&
+        isNode(node.init)
+      ) {
+        if (
+          FOCUSABLE_HELPER_NAME_RE.test(node.id.name) &&
+          (node.init.type === "ArrowFunctionExpression" ||
+            node.init.type === "FunctionExpression") &&
+          !FOCUSABLE_HELPER_OWNERS.has(file) &&
+          !(file === "src/lib/interaction/focusHandoff.ts" && node.id.name === "isFocusableTarget")
+        ) {
+          offenders.push(`${file}:${lineAt(code, node.start)} const ${node.id.name}`);
+        }
+        if (
+          !FOCUSABLE_SELECTOR_OWNERS.has(file) &&
+          node.init.type === "Literal" &&
+          typeof node.init.value === "string" &&
+          FOCUSABLE_SELECTOR_RE.test(node.init.value)
+        ) {
+          offenders.push(`${file}:${lineAt(code, node.start)} selector ${node.id.name}`);
+        }
+      }
     });
   }
   return offenders;
@@ -891,6 +1000,83 @@ describe("repoContracts", () => {
       tests.length,
       "Avoid adding test solid/reactivity overrides in .oxlintrc.json (budget: 21)",
     ).toBeLessThanOrEqual(21);
+  });
+
+  it("bans raw .isComposing accesses outside src/lib/interaction/ime.ts and its exact allowlist", () => {
+    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
+    const result = findRawIsComposingAccesses(shippedSources, RAW_IS_COMPOSING_ALLOWLIST);
+    expect(
+      result.offenders,
+      "Use isImeKeyEvent (src/lib/interaction/keyGuards.ts) or isImeComposing (src/lib/interaction/ime.ts) instead of raw .isComposing so IME keyCode === 229 is never missed",
+    ).toEqual([]);
+    expect(
+      result.stale,
+      "Update or remove stale entries in RAW_IS_COMPOSING_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
+    ).toEqual([]);
+
+    const planted = new Map<string, string>([
+      [RAW_IS_COMPOSING_OWNER, "export const check = (e: KeyboardEvent) => e.isComposing;"],
+      [
+        "src/components/composer/ComposerInput.tsx",
+        "export const f = (a: InputEvent, b: InputEvent) => a.isComposing || b.isComposing;",
+      ],
+      [
+        "src/components/feature/BadKey.tsx",
+        'export const k = (e: KeyboardEvent) => e.isComposing || e["isComposing"];',
+      ],
+      [
+        "src/components/feature/GoodKey.tsx",
+        "import { isImeKeyEvent } from '../../lib/interaction/keyGuards'; export const ok = (e: KeyboardEvent) => isImeKeyEvent(e);",
+      ],
+    ]);
+    expect(
+      findRawIsComposingAccesses(planted, {
+        "src/components/composer/ComposerInput.tsx": 2,
+        "src/components/feature/Stale.tsx": 1,
+      }),
+    ).toEqual({
+      offenders: ["src/components/feature/BadKey.tsx:1", "src/components/feature/BadKey.tsx:1"],
+      stale: ["src/components/feature/Stale.tsx: listed 1, found 0"],
+    });
+  });
+
+  it("bans duplicate focusability selectors and helpers outside src/lib/interaction/overlay.ts", () => {
+    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
+    expect(
+      findDuplicateFocusabilityOffenders(shippedSources),
+      "Delegate focusability checks to canTakeFocus / tabbableIn in src/lib/interaction/overlay.ts (or focusHandoff.ts helpers) instead of copying focusability selectors or helpers",
+    ).toEqual([]);
+    expect(
+      sources.get("src/lib/interaction/focusHandoff.ts"),
+      "focusHandoff.ts must delegate isFocusableTarget to canTakeFocus from overlay.ts",
+    ).toContain("canTakeFocus(");
+
+    expect(
+      findDuplicateFocusabilityOffenders(
+        new Map([
+          [
+            "src/components/feature/DupFocus.tsx",
+            `
+              const MY_FOCUSABLE = 'button:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+              function canTakeFocus(el: HTMLElement) { return Boolean(el); }
+              const isFocusableControl = (el: HTMLElement) => Boolean(el);
+              export { MY_FOCUSABLE, canTakeFocus, isFocusableControl };
+            `,
+          ],
+          [
+            "src/lib/interaction/overlay.ts",
+            `
+              const FOCUSABLE = 'button, textarea, [tabindex]';
+              export function canTakeFocus(el: HTMLElement) { return Boolean(el) && Boolean(FOCUSABLE); }
+            `,
+          ],
+        ]),
+      ),
+    ).toEqual([
+      "src/components/feature/DupFocus.tsx:2 selector MY_FOCUSABLE",
+      "src/components/feature/DupFocus.tsx:3 function canTakeFocus",
+      "src/components/feature/DupFocus.tsx:4 const isFocusableControl",
+    ]);
   });
 
   it("keeps release version strings synced with package.json across native and Homebrew manifests", () => {

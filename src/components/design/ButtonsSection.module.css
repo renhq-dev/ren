@@ -15,7 +15,7 @@
 }
 
 .states {
-  grid-template-columns: 5.5rem repeat(3, max-content) max-content;
+  grid-template-columns: 5.5rem repeat(4, max-content) max-content;
 }
 
 .tonesGrid {
@@ -228,5 +228,51 @@
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
+  color: var(--text-secondary);
+}
+
+.focusGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.announceDemo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.announceLog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-surface);
+}
+
+.announceRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.announceText,
+.announceEmpty {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+}
+
+.announceText {
+  color: var(--text-primary);
+}
+
+.announceEmpty {
   color: var(--text-secondary);
 }

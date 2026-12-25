@@ -40,7 +40,7 @@ A path or ID from another host must never be read or opened on this one.
   - `data-host-id="<hostId>"`: that host.
   - `data-host-id=""`: the primary host.
   - No attribute: unresolved, which is not the same as local. Previews read through the composer's host, and every local file action stays hidden.
-- Set the attribute on each new surface that renders thread content, including sender links and `/?design` specimens. Local surfaces need the explicit empty value.
+- Set the attribute on each new surface that renders thread or workspace content, including `GitDialog`, `TerminalDialog`, `SubagentDialog`, `ThreadPeekDialog`, `FilePreviewDialog`, `VisualDialog`, `RightSidebar`, sender links, and `/?design` specimens. Local surfaces need the explicit empty value.
 - `RightSidebarPanel` takes `remote` from `locationGit.remote()` instead of looking the host up, so `Reveal in Finder` stays hidden after a host leaves the pool.
 - Moving a draft to another host drops its uploads, because they exist only on the old host.
 
@@ -100,7 +100,8 @@ The apps treat the page from the edge server as remote content. `ServerPin`, the
 - **Accounts:** an alternate account is a harness entry with `extends`. Resolve names through `resolveHarnessIdentity`.
 - **API keys:** the daemon owns the Antigravity and Claude keys, on the primary host only.
 - **Skills:** switching a built-in skill writes to `~/.agents`, `~/.claude`, and `~/.gemini`. `ren` asks first only when a switch would delete or replace a copy the user edited.
-- **Shortcuts:** `resolveShortcut` matches `e.code`, because Option changes `e.key` on macOS.
+- **Shortcuts:** `resolveShortcut` matches logical `e.key` for standard `mod` shortcuts (`K`, `F`, `N`, `B`, `O`, `,`) and `e.code` where macOS Option alters `e.key` or physical keys are intended (`KeyB` with Option, `Backquote`, `Space` with Option, `KeyE`, `KeyU`, `Slash`, `Period`, `BracketLeft`, `BracketRight`). On Apple platforms `isModKey` requires `⌘` without `⌃` (`Ctrl` without `Meta` elsewhere). Every shortcut path ignores IME composition (`isImeKeyEvent`, including `keyCode === 229`), editable targets (`isEditableTarget`) for unmodified/Alt navigation, non-matching open modals (`otherModalOpen` / `settingsTopModal`), held stage switches, and live terminal input (except `isTerminalShortcut` and `isTerminalFocusExitShortcut`).
+- **Overlays and focusability:** `createOverlayRegistry` (`bindOverlay`) stacks modals and popovers so a new transient popover dismisses existing transient ones while `persistent` non-evicting overlays (`TimelineSearchBar`) stay open alongside transient menus. Focusability checks go through the single helper `canTakeFocus` in `src/lib/interaction/overlay.ts` (delegated to by `src/lib/interaction/focusHandoff.ts`), never duplicated selectors or visibility probes.
 - **Drafts:** a new thread goes to the Inbox unless the user picked a folder (`hasExplicitFolder`). Its location and harness never follow the open thread or recent locations: the location stays unset unless the host has one project. Only Fork and `openLocation` carry context.
 - **Stage switch:** `createStageSwitch` separates the selected thread (the target) from the one the main tab and right sidebar show (the presented one). The left sidebar, the URL, focus, and loading follow the target at once. Everything else changes with the presented thread, in one batch with the timeline's rows.
   - The commit waits for the timeline, and for up to 150 ms from the switch for the right sidebar's data when it's visible. A timeline that stays slow brings the whole stage to its loading state. Drafts, launches, boot, and unreachable hosts commit at once.
