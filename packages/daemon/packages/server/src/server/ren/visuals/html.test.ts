@@ -161,7 +161,10 @@ describe("injectTheme", () => {
     expect(bars).toContain(
       "grid-template-columns: minmax(0, var(--bar-label, 116px)) minmax(0, 1fr) minmax(var(--bar-val, 68px), max-content);",
     );
-    expect(row).not.toMatch(/minmax\([^)]*,\s*auto\)/);
+    expect(row).toContain(
+      "grid-template-columns: minmax(0, var(--bar-label, 116px)) minmax(0, 1fr) var(--bar-val, 68px);",
+    );
+    expect(row).not.toMatch(/,\s*auto\)/);
     expect(row).toContain("font-size: 13px;");
     expect(subgridRow).toContain("grid-template-columns: subgrid;");
     expect(label).toContain("min-width: 0;");
@@ -213,8 +216,10 @@ describe("injectTheme", () => {
     expect(html).toContain(":where(.deltas)");
     expect(html).toContain(":where(.delta-row)");
     expect(html).toContain(":where(.delta-arrow)");
-    expect(html).toContain(":where(.ref-line)");
-    expect(html).toContain(":where(.ref-line-h)");
+    expect(html).toContain(":where(.ref-line:not(svg *))");
+    expect(html).toContain(":where(.ref-line-h:not(svg *))");
+    expect(html).not.toMatch(/:where\(svg \.ref-line[^}]*transform:/);
+    expect(html).toContain(":where(input, textarea)::placeholder");
     expect(html).toContain(":where(.field-unit)");
     expect(html).toContain("outline: 2px solid var(--ring);");
 

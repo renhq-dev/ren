@@ -117,35 +117,71 @@ describe("visual tools", () => {
   it("documents every injected theme token and public class with no stale symbols", () => {
     const themed = injectTheme("<p>x</p>");
     const style = /<style id="ren-visual-theme">([\s\S]*?)<\/style>/.exec(themed)?.[1] ?? "";
-    const themeTokens = new Set<string>();
-    for (const [, name] of style.matchAll(/(--[a-z][a-z0-9-]*)/g)) {
-      themeTokens.add(name);
+    expect(style.length).toBeGreaterThan(0);
+
+    const rootBlock = /:root\s*\{([^}]*)\}/.exec(style)?.[1] ?? "";
+    const declaredTokens = new Set<string>();
+    for (const [, name] of rootBlock.matchAll(/(--[a-z][a-z0-9-]*)\s*:/g)) {
+      declaredTokens.add(name);
     }
+    const tunableTokens = new Set<string>();
+    const unbackedRefs: string[] = [];
+    for (const [, name, fallback] of style.matchAll(
+      /var\(\s*(--[a-z][a-z0-9-]*)\s*(?:,([^)]+))?\)/g,
+    )) {
+      if (fallback !== undefined && !declaredTokens.has(name)) {
+        tunableTokens.add(name);
+      } else if (!declaredTokens.has(name)) {
+        unbackedRefs.push(name);
+      }
+    }
+    expect(unbackedRefs).toEqual([]);
+
+    const themeTokens = new Set([...declaredTokens, ...tunableTokens]);
     const themeClasses = new Set<string>();
     const selectorsOnly = style.replace(/\{[^{}]*\}/g, " ");
     for (const [, name] of selectorsOnly.matchAll(/\.([a-z][a-z0-9-]*)/g)) {
       themeClasses.add(`.${name}`);
     }
-
-    const missingTokens = [...themeTokens].filter(
-      (token) => !VISUAL_GUIDE.includes(`\`${token}\``),
-    );
-    const missingClasses = [...themeClasses].filter((cls) => !VISUAL_GUIDE.includes(`\`${cls}\``));
-    expect(missingTokens).toEqual([]);
-    expect(missingClasses).toEqual([]);
+    expect(declaredTokens.size).toBeGreaterThan(0);
+    expect(themeClasses.size).toBeGreaterThan(0);
 
     const helpersSection =
       /## Theme tokens and helpers([\s\S]*?)## Craft/.exec(VISUAL_GUIDE)?.[1] ?? "";
-    const documentedTokens = new Set<string>();
-    for (const [, name] of helpersSection.matchAll(/`(--[a-z][a-z0-9-]*)`/g)) {
-      documentedTokens.add(name);
+    expect(helpersSection.length).toBeGreaterThan(0);
+
+    const missingTokens = [...themeTokens].filter(
+      (token) => !helpersSection.includes(`\`${token}\``),
+    );
+    const missingClasses = [...themeClasses].filter(
+      (cls) => !helpersSection.includes(`\`${cls}\``),
+    );
+    expect(missingTokens).toEqual([]);
+    expect(missingClasses).toEqual([]);
+
+    const referencedTokens = new Set<string>();
+    for (const [, name] of VISUAL_GUIDE.matchAll(/`(--[a-z][a-z0-9-]*)`/g)) {
+      referencedTokens.add(name);
     }
-    const documentedClasses = new Set<string>();
-    for (const [, name] of helpersSection.matchAll(/`(\.[a-z][a-z0-9-]*)`/g)) {
-      documentedClasses.add(name);
+    for (const [, name] of VISUAL_GUIDE.matchAll(/var\(\s*(--[a-z][a-z0-9-]*)\b/g)) {
+      referencedTokens.add(name);
     }
-    const staleTokens = [...documentedTokens].filter((token) => !themeTokens.has(token));
-    const staleClasses = [...documentedClasses].filter((cls) => !themeClasses.has(cls));
+    for (const [, name] of VISUAL_GUIDE.matchAll(/style="[^"]*(--[a-z][a-z0-9-]*)\s*:/g)) {
+      referencedTokens.add(name);
+    }
+
+    const referencedClasses = new Set<string>();
+    for (const [, name] of VISUAL_GUIDE.matchAll(/`(\.[a-z][a-z0-9-]*)`/g)) {
+      referencedClasses.add(name);
+    }
+    for (const [, rawList] of VISUAL_GUIDE.matchAll(/\bclass="([^"]+)"/g)) {
+      for (const cls of rawList.trim().split(/\s+/)) {
+        if (cls) referencedClasses.add(`.${cls}`);
+      }
+    }
+
+    const staleTokens = [...referencedTokens].filter((token) => !themeTokens.has(token));
+    const staleClasses = [...referencedClasses].filter((cls) => !themeClasses.has(cls));
     expect(staleTokens).toEqual([]);
     expect(staleClasses).toEqual([]);
   });

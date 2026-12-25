@@ -144,12 +144,12 @@ code, pre, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-
 :where(.delta-arrow) { text-align: center; color: var(--muted); user-select: none; }
 :where(.delta-after) { text-align: left; white-space: nowrap; font-weight: 500; color: var(--ink); }
 :where(.delta-diff) { text-align: right; white-space: nowrap; color: var(--muted); }
-:where(.ref-line) { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed var(--fill-muted); pointer-events: none; z-index: 0; transform: translateX(-0.5px); }
-:where(.ref-line-h) { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--fill-muted); pointer-events: none; z-index: 0; transform: translateY(-0.5px); }
-:where(svg .ref-line, svg .ref-line-h) { position: static; width: auto; height: auto; border: 0; transform: none; stroke: var(--fill-muted); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+:where(.ref-line:not(svg *)) { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed var(--fill-muted); pointer-events: none; z-index: 0; transform: translateX(-0.5px); }
+:where(.ref-line-h:not(svg *)) { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--fill-muted); pointer-events: none; z-index: 0; transform: translateY(-0.5px); }
+:where(svg .ref-line, svg .ref-line-h) { stroke: var(--fill-muted); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 :where(.ref-label) { position: absolute; top: -18px; left: 0; transform: translateX(-50%); font-size: 13px; line-height: 1; color: var(--muted); white-space: nowrap; }
 :where(input:not([type="checkbox" i]):not([type="radio" i]):not([type="range" i]):not([type="color" i]):not([type="file" i]):not([type="hidden" i]):not([type="button" i]):not([type="submit" i]):not([type="reset" i]), select, textarea) { margin: 0; font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--surface); border: 1px solid var(--hairline); border-radius: 6px; padding: 6px 10px; min-height: 32px; max-width: 100%; }
-:where(input::placeholder, textarea::placeholder) { color: color-mix(in srgb, var(--muted) 72%, var(--bg)); }
+:where(input, textarea)::placeholder { color: color-mix(in srgb, var(--muted) 72%, var(--bg)); }
 :where(input:is([type="checkbox" i], [type="radio" i], [type="range" i])) { accent-color: var(--accent); }
 :where(button, input:is([type="button" i], [type="submit" i], [type="reset" i])) { margin: 0; font: inherit; font-size: 13px; font-weight: 500; color: var(--ink); background: var(--surface); border: 1px solid var(--hairline); border-radius: 6px; padding: 6px 12px; min-height: 32px; cursor: pointer; }
 :where(button:hover:not(:disabled), input:is([type="button" i], [type="submit" i], [type="reset" i]):hover:not(:disabled)) { background: var(--surface-subtle); border-color: var(--fill-muted); }
@@ -171,12 +171,12 @@ code, pre, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-
   :where(.bar-track) { grid-column: 1 / -1; order: 3; }
   :where(.stat-strip) { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   :where(.stat-strip > .stat + .stat) { padding-top: 10px; border-top: 1px solid var(--hairline); }
-  :where(.deltas), :where(.deltas:has(.delta-diff)) { grid-template-columns: auto 24px auto minmax(0, 1fr); }
-  :where(.delta-row), :where(.delta-row:has(.delta-diff)) { grid-template-columns: auto 24px auto minmax(0, 1fr); gap: 4px 8px; }
+  :where(.deltas), :where(.deltas:has(.delta-diff)) { grid-template-columns: auto 24px minmax(0, 1fr); }
+  :where(.delta-row), :where(.delta-row:has(.delta-diff)) { grid-template-columns: auto 24px minmax(0, 1fr); gap: 4px 8px; }
   :where(.deltas > .delta-row) { grid-template-columns: subgrid; row-gap: 4px; }
   :where(.delta-label) { grid-column: 1 / -1; }
   :where(.delta-before) { text-align: left; }
-  :where(.delta-diff) { justify-self: end; }
+  :where(.delta-diff) { grid-column: 1 / -1; text-align: left; justify-self: start; }
   :where(button, select, input:not([type="checkbox" i]):not([type="radio" i]):not([type="range" i]):not([type="hidden" i])) { min-height: 36px; }
   :where(.field-unit) { min-height: 36px; }
   :where(.field-unit > input) { min-height: 34px; }
