@@ -515,7 +515,7 @@ test("background workspaces keep durable agents addressable through restart and 
   ).toContain(hidden.id);
 }, 30_000);
 
-test("default and inclusive observers retain independent snapshots, live updates and catch-up", async () => {
+test("default and inclusive observers retain independent snapshots and live updates", async () => {
   const otherClient = new DaemonClient({ url: `ws://127.0.0.1:${ctx.daemon.port}/ws` });
   await otherClient.connect();
   try {
@@ -525,16 +525,15 @@ test("default and inclusive observers retain independent snapshots, live updates
     const visible = await ctx.client.createAgent({ config });
     const inclusive = ctx.client.observeAgents({
       scope: "active",
-      sync: {},
       includeBackground: true,
     });
-    const ordinary = otherClient.observeAgents({ scope: "active", sync: {} });
+    const ordinary = otherClient.observeAgents({ scope: "active" });
     const inclusiveSnapshot = await inclusive.ready;
     const defaultSnapshot = await ordinary.ready;
     expect(inclusiveSnapshot.entries.map((entry) => entry.agent.id)).toContain(hidden.id);
     expect(defaultSnapshot.entries.map((entry) => entry.agent.id)).toEqual([visible.id]);
-    const inclusiveWorkspaces = ctx.client.observeWorkspaces({ sync: {}, includeBackground: true });
-    const ordinaryWorkspaces = otherClient.observeWorkspaces({ sync: {} });
+    const inclusiveWorkspaces = ctx.client.observeWorkspaces({ includeBackground: true });
+    const ordinaryWorkspaces = otherClient.observeWorkspaces({});
     const full = await inclusiveWorkspaces.ready;
     const partial = await ordinaryWorkspaces.ready;
     expect(full.entries.map((entry) => entry.id)).toContain(hidden.workspaceId);
@@ -559,26 +558,11 @@ test("default and inclusive observers retain independent snapshots, live updates
     await ctx.client.waitForFinish(hidden.id, 10_000);
     await expect.poll(() => received).toContain(hidden.id);
     expect(defaultReceived).not.toContain(hidden.id);
-    const catchup = await ctx.client.fetchAgents({
+    const fetched = await ctx.client.fetchAgents({
       scope: "active",
       includeBackground: true,
-      sync: {
-        generation: inclusiveSnapshot.sync?.generation,
-        afterSeq: inclusiveSnapshot.sync?.headSeq,
-      },
     });
-    expect(catchup.sync?.mode).toBe("changes");
-    expect(catchup.sync?.removals.map((item) => item.id)).not.toContain(hidden.id);
-    const scopeChanged = await ctx.client.fetchAgents({
-      scope: "active",
-      includeBackground: true,
-      sync: {
-        generation: defaultSnapshot.sync?.generation,
-        afterSeq: defaultSnapshot.sync?.headSeq,
-      },
-    });
-    expect(scopeChanged.sync?.mode).toBe("snapshot");
-    expect(scopeChanged.entries.map((entry) => entry.agent.id)).toContain(hidden.id);
+    expect(fetched.entries.map((entry) => entry.agent.id)).toContain(hidden.id);
     await inclusive.release();
     await ordinary.release();
     await inclusiveWorkspaces.release();
@@ -665,7 +649,7 @@ test("a client without background_agents never receives background agents, even 
       config,
       workspaceId: backgroundWorkspace.workspace?.id,
     });
-    const observed = oldApp.observeAgents({ scope: "active", sync: {}, includeBackground: true });
+    const observed = oldApp.observeAgents({ scope: "active", includeBackground: true });
     const snapshot = await observed.ready;
     expect(snapshot.entries.map((entry) => entry.agent.id).toSorted()).toEqual(
       [visible.id, workspaceAgent.id].toSorted(),

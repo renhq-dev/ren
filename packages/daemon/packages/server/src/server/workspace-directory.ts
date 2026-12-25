@@ -992,18 +992,6 @@ export class WorkspaceDirectory {
     return result;
   }
 
-  // Every active workspace, background ones included. Callers that answer a
-  // listing go through matchesFilter so background workspaces stay opt-in.
-  async listDescriptors(): Promise<WorkspaceDescriptorPayload[]> {
-    return Array.from(
-      (
-        await this.buildDescriptorMap({
-          includeGitData: true,
-        })
-      ).values(),
-    );
-  }
-
   private evaluateRecordFilter(input: {
     workspace: PersistedWorkspaceRecord;
     project: PersistedProjectRecord | undefined;

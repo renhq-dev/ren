@@ -806,6 +806,16 @@ test.each(["query", "background"])(
         },
       },
     ]);
+    expect(h.agentUpdates()).toEqual([
+      expect.objectContaining({
+        kind: "upsert",
+        agent: expect.objectContaining({
+          id: "a",
+          title: "Gamma",
+          workspaceId: background ? "hidden" : "one",
+        }),
+      }),
+    ]);
     h.register({ ...b, title: "Beta" }, project);
     await h.service.emitStoredRecord(h.stored("b"));
     const last = h.agentUpdates().at(-1);

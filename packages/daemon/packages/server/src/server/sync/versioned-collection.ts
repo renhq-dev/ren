@@ -60,10 +60,6 @@ export class VersionedCollection<T> {
     return this.nextSeq;
   }
 
-  sequenceFor(id: string): number | null {
-    return this.valuesById.get(id)?.seq ?? this.tombstonesById.get(id) ?? null;
-  }
-
   replace(value: T): Extract<PublishedChange<T>, { kind: "upsert" }> | null {
     const id = this.getId(value);
     const fingerprint = this.fingerprint(value);
