@@ -1,5 +1,5 @@
 cask "ren" do
-  version "0.2.0"
+  version "0.3.0"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 
   url "https://github.com/renhq-dev/ren/releases/download/v#{version}/ren_#{version}_aarch64.dmg"

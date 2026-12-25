@@ -6,6 +6,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
+### Added
+
+- **Black surface mode:** choose between Slate and the new Black dark surface with rebuilt elevation hierarchy and theme-adaptive embedded visuals.
+- **Subagent tree and unified reading navigation:** inspect active, waiting, and completed subagents (including harness and archived subagents) in one unified tree, step across subagents from the reading sheet and Quick Switcher, and jump back from the unified leading back pill in the thread title bar.
+- **What's new dialog:** read release notes for the running version offline from Settings › About or the Left sidebar update notice.
+- **Git file tree and Smart diff order:** browse Changes in a compact file tree or flat list from the unified View popover, sort diffs with Smart diff order via the Sort picker, and step through diffs on mobile with the swipeable Git stepper.
+- **Archive thread shortcut:** archive the current thread from the keyboard, with overlay gating and focus continuity.
+- **Idle main checkout auto-update:** automatically update a project's main checkout when its last active thread goes idle.
+- **CLI forwarding:** run `ren-daemon` subcommands directly through `ren`.
+- **Unresolved harness diagnostics:** surface unresolved harness issues directly in the Usage popover.
+- **Drag starting threads:** drag and organize threads in the Left sidebar while they are still starting.
+
+### Changed
+
+- **New-thread experience:** use the centered New Thread canvas as the empty fallback with a borderless location strip, removing the temporary sidebar draft row and passive right sidebar sections.
+- **Media tiles and unified lightbox:** standardize image and video attachment tiles with stage caps, a unified zoomable lightbox (including iOS trackpad zoom), and keyboard focus trapping.
+- **Three-tier focus ring system and keyboard ergonomics:** introduce a three-tier focus ring system (inline controls, framed scroll panes, and bounded scroll regions), roving tabindex across lists and menus, held-Enter guards, live copy and confirmation announcements, and pass-through tooltips.
+- **Quiet permanent copy rail and refined chrome:** replace hover-replacing copy buttons with a quiet permanent rail, polish Slate floating glass elevation and AA control contrast, unify corner icon badges, render editorial timeline error cards, and replace the boot wordmark with a machined app tile.
+- **Motion and rendering performance:** open keyboard-triggered overlays instantly while tightening pointer springs, reduce layout thrashing across timeline, sidebar, composer, and popovers, and isolate reactive tracking to eliminate O(N) fan-out.
+- **Server, host, and native hardening:** enforce typed edge route security policies and native command maps, persist `lastUsage` on stored threads, unify per-host config ownership, and enforce stricter Rust/Clippy lints with poison-safe locks and ACL sync tests.
+
+### Fixed
+
+- **Mid-send disconnect recovery:** recover in-flight messages across disconnects using receipts, queue tombstones, and wire-level rejection flags so failed sends never confirm falsely or deadlock retries.
+- **Subagent and timeline continuity:** keep failed harness children of archived subagents visible and steppable, remove wheel-owner locking so nested tool details chain overscroll cleanly, preserve quota continuation across dividers, and prevent video preview height flicker and pillarbox sizing.
+- **Sidebar and host config reliability:** keep thread placement and pins intact when a target folder is deleted, retry peer config reads on reconnect, and fix cross-tab draft folder cleanup.
+- **Keyboard, IME, and touch polish:** preserve focus continuity across async transitions, dialogs, and armed confirmations (cancelling all armed confirmations on a single Escape), guard IME composition and repeated Enter keys, and keep phone split-pill touch targets disjoint and full-height.
+- **Visuals, terminals, and local media:** resync terminal palettes on reconnect, isolate local lightbox image URLs from WebKit thumbnail caches, strip untrusted Markdown data attributes, and keep framed textarea scroll fades synchronized while typing.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added
@@ -46,6 +77,7 @@ Initial public release of `ren`: a local-first web, PWA, macOS, and iOS workspac
 - **Voice dictation:** Gemini Live real time transcription with fallback to a local host model.
 - **Mac, iPad, iPhone, and browser:** 120 FPS ProMotion web app and PWA, native macOS app (`brew install --cask renhq-dev/tap/ren`), and iOS/iPadOS TestFlight public beta.
 
-[Unreleased]: https://github.com/renhq-dev/ren/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/renhq-dev/ren/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/renhq-dev/ren/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/renhq-dev/ren/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/renhq-dev/ren/releases/tag/v0.1.0
