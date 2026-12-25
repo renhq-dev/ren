@@ -1,12 +1,13 @@
 import type { Accessor } from "solid-js";
 import type { PeerChannel } from "./hostPool";
+import type { HostId } from "./hostRef";
 
 interface MergedListDeps<T> {
   local: Accessor<T[]>;
   peers: Accessor<readonly PeerChannel[]>;
   peerItems: (peer: PeerChannel) => T[];
-  primaryHostId: () => string | null;
-  scope: (item: T, hostId: string, primaryHostId: string | null) => T;
+  primaryHostId: () => HostId | null;
+  scope: (item: T, hostId: HostId, primaryHostId: HostId | null) => T;
   sort?: (items: T[]) => T[];
 }
 
@@ -14,12 +15,12 @@ export function createMergedList<T extends object>(deps: MergedListDeps<T>) {
   const scopedCache = new WeakMap<T, { key: string; value: T }>();
   let last: {
     local: T[];
-    primaryId: string | null;
-    peers: { hostId: string; items: T[] }[];
+    primaryId: HostId | null;
+    peers: { hostId: HostId; items: T[] }[];
     result: T[];
   } | null = null;
 
-  const scopeItem = (item: T, hostId: string, primaryId: string | null): T => {
+  const scopeItem = (item: T, hostId: HostId, primaryId: HostId | null): T => {
     const key = `${hostId}\0${primaryId ?? ""}`;
     const hit = scopedCache.get(item);
     if (hit && hit.key === key) return hit.value;

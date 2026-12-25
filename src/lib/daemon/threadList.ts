@@ -2,6 +2,7 @@ import { batch, createSignal } from "solid-js";
 import type { RenAgent, RenApi, RenWorkspace } from "@ren/client";
 import { mergeOptionValues } from "../harnesses/options";
 import { sortThreads, upsertThread } from "../threads/threads";
+import { asRawId, type RawId, type RawIdInput } from "./hostRef";
 
 type ThreadUpdate = { kind: "upsert"; agent: RenAgent } | { kind: "remove"; agentId: string };
 
@@ -80,7 +81,7 @@ export function createThreadList({ connection, admitThread, onThreadsApplied }: 
   const applyLocationUpdate = (update: LocationUpdate) =>
     applyLocations(applyLocationDelta(locations(), update));
 
-  const patchThread = (threadId: string, patch: Partial<RenAgent>) => {
+  const patchThread = (threadId: RawId, patch: Partial<RenAgent>) => {
     if (!connection()) return;
     threadEpoch++;
     setThreads((prev) =>
@@ -95,7 +96,7 @@ export function createThreadList({ connection, admitThread, onThreadsApplied }: 
     setThreads((prev) => upsertThread(prev, admitted));
   };
 
-  const removeThread = (threadId: string) => {
+  const removeThread = (threadId: RawId) => {
     if (!connection()) return;
     applyThreadUpdate({ kind: "remove", agentId: threadId });
   };
@@ -106,18 +107,19 @@ export function createThreadList({ connection, admitThread, onThreadsApplied }: 
   };
 
   const confirmLocalThread = async (
-    threadId: string,
+    threadId: RawIdInput,
     send: () => Promise<unknown>,
     patch: () => Partial<RenAgent>,
   ) => {
-    const readHarness = () => threads().find((a) => a.id === threadId)?.provider;
+    const rawId = asRawId(threadId);
+    const readHarness = () => threads().find((a) => a.id === rawId)?.provider;
     const conn = connection();
     const harness = readHarness();
     await send();
-    if (connection() === conn && readHarness() === harness) patchThread(threadId, patch());
+    if (connection() === conn && readHarness() === harness) patchThread(rawId, patch());
   };
 
-  const mergeLocalOptions = (threadId: string, patch: Record<string, unknown>) => ({
+  const mergeLocalOptions = (threadId: RawIdInput, patch: Record<string, unknown>) => ({
     options: mergeOptionValues(threads().find((a) => a.id === threadId)?.options, patch) ?? {},
   });
 

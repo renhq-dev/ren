@@ -13,7 +13,15 @@ import {
 import type { AgentTimelineItem } from "@ren/protocol/agent-types";
 import type { HistoryClient } from "../threads/archiveHistory";
 import type { GitHistoryClient } from "../git/gitHistory";
-import { parseHostKey, scopeRemoteThread, toHostKey } from "./hostRef";
+import {
+  parseHostKey,
+  scopeRemoteThread,
+  toHostKey,
+  type HostId,
+  type HostIdInput,
+  type HostKeyInput,
+  type RawId,
+} from "./hostRef";
 import type { SchedulesClient } from "../settings/schedules";
 import type { SkillEntry, SkillSource } from "../composer/skills";
 import type { UsageReportEntry } from "../usage/usageReconcile";
@@ -220,8 +228,8 @@ interface SubscriptionLifecycle {
 }
 
 interface HostSubscriptionLifecycle {
-  onRestored: (serverId: string | null) => void;
-  onFailed: (serverId: string | null) => void;
+  onRestored: (serverId: HostIdInput | null) => void;
+  onFailed: (serverId: HostIdInput | null) => void;
 }
 
 export function subscribeScopedEvent(
@@ -503,9 +511,9 @@ export function createRenDaemonClient({
 interface RoutedClientDeps {
   primary: RenDaemonClient;
   defaultClient?: RenDaemonClient;
-  resolveHostClient: (serverId: string | null) => RenDaemonClient;
-  resolvePrimaryHostId: () => string | null;
-  listPeerClients: () => ReadonlyArray<{ serverId: string; client: RenDaemonClient }>;
+  resolveHostClient: (serverId: HostId | null) => RenDaemonClient;
+  resolvePrimaryHostId: () => HostId | null;
+  listPeerClients: () => ReadonlyArray<{ serverId: HostId; client: RenDaemonClient }>;
 }
 
 type IdFirstMethod = {
@@ -516,7 +524,9 @@ type IdFirstMethod = {
 
 export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RenDaemonClient {
   const base = deps.defaultClient ?? deps.primary;
-  const route = (key: string) => {
+  const route = (
+    key: HostKeyInput,
+  ): { serverId: HostId | null; rawId: RawId; client: RenDaemonClient } => {
     const parsed = parseHostKey(key);
     return {
       serverId: parsed.hostId,
@@ -525,9 +535,9 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RenDaemonCl
     };
   };
   const routed = <K extends IdFirstMethod>(method: K) =>
-    ((id: string, ...args: unknown[]) => {
+    ((id: HostKeyInput, ...args: unknown[]) => {
       const { rawId, client } = route(id);
-      return (client[method] as (id: string, ...args: unknown[]) => unknown)(rawId, ...args);
+      return (client[method] as (id: RawId, ...args: unknown[]) => unknown)(rawId, ...args);
     }) as RenDaemonClient[K];
 
   return {

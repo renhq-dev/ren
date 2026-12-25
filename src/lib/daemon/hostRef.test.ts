@@ -1,6 +1,8 @@
 import type { RenWorkspace } from "@ren/client";
 import { describe, expect, it } from "vitest";
 import {
+  asHostId,
+  asRawId,
   contentHostId,
   crossHostLabel,
   hostDisplayLabel,
@@ -9,9 +11,16 @@ import {
   rawIdFromKey,
   scopeRemoteThread,
   scopeRemoteLocation,
+  senderThreadKey,
   hostIdFromKey,
   toHostKey,
+  type HostId,
+  type HostKey,
+  type RawId,
 } from "./hostRef";
+import { createHostRouting } from "./hostRouting";
+import type { RenDaemonClient } from "./client";
+import { fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
 import { buildSidebarSections, readParentThreadId } from "../sidebar/sidebar";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
@@ -67,6 +76,162 @@ describe("hostRef tuple addressing", () => {
     expect(hostDisplayLabel({ label: null, targetDescription: "", serverId: "srv_gpu" })).toBe(
       "srv_gpu",
     );
+  });
+
+  it("enforces compile-time separation between HostKey, RawId, and HostId while remaining string-compatible", () => {
+    const key: HostKey = toHostKey("srv_gpu", "a1", "srv_mac");
+    const parsed = parseHostKey(key);
+    const raw: RawId = rawIdFromKey(key);
+    const host: HostId | null = hostIdFromKey(key);
+    const sender: HostKey | null = senderThreadKey(
+      { senderId: "a2", senderServerId: "srv_gpu" },
+      null,
+      "srv_mac",
+    );
+    const domHost: HostId | null | undefined = contentHostId(null);
+    const explicitHost: HostId = asHostId("srv_gpu");
+    const explicitRaw: RawId = asRawId("a1");
+
+    const asStringKey: string = key;
+    const asStringRaw: string = raw;
+    const asStringHost: string = explicitHost;
+    const parsedHost: HostId | null = parsed.hostId;
+    const parsedRaw: RawId = parsed.rawId;
+
+    const checkRejections = (
+      routing: ReturnType<typeof createHostRouting>,
+      k: HostKey,
+      r: RawId,
+      h: HostId,
+      s: string,
+    ) => {
+      // @ts-expect-error HostKey is not assignable to RawId
+      const badRawFromKey: RawId = k;
+      // @ts-expect-error RawId is not assignable to HostId
+      const badHostFromRaw: HostId = r;
+      // @ts-expect-error HostKey is not assignable to HostId
+      const badHostFromKey: HostId = k;
+      // @ts-expect-error HostId is not assignable to RawId
+      const badRawFromHost: RawId = h;
+      // @ts-expect-error RawId is not assignable to HostKey
+      const badKeyFromRaw: HostKey = r;
+      // @ts-expect-error HostId is not assignable to HostKey
+      const badKeyFromHost: HostKey = h;
+      // @ts-expect-error bare string is not assignable to HostKey
+      const badKeyFromStr: HostKey = s;
+      // @ts-expect-error bare string is not assignable to RawId
+      const badRawFromStr: RawId = s;
+      // @ts-expect-error bare string is not assignable to HostId
+      const badHostFromStr: HostId = s;
+
+      // @ts-expect-error RawId cannot be passed to parseHostKey
+      parseHostKey(r);
+      // @ts-expect-error HostId cannot be passed to parseHostKey
+      parseHostKey(h);
+      // @ts-expect-error RawId cannot be passed to rawIdFromKey
+      rawIdFromKey(r);
+      // @ts-expect-error RawId cannot be passed to hostIdFromKey
+      hostIdFromKey(r);
+      // @ts-expect-error RawId cannot be passed to isRemoteHostKey
+      isRemoteHostKey(r);
+      // @ts-expect-error HostKey cannot be passed as threadId to toHostKey
+      toHostKey(h, k);
+      // @ts-expect-error HostId cannot be passed as threadId to toHostKey
+      toHostKey(h, h);
+      // @ts-expect-error HostKey cannot be passed as hostId to toHostKey
+      toHostKey(k, r);
+      // @ts-expect-error RawId cannot be passed as hostId to toHostKey
+      toHostKey(r, r);
+      // @ts-expect-error HostKey cannot be passed to asRawId
+      asRawId(k);
+      // @ts-expect-error HostId cannot be passed to asRawId
+      asRawId(h);
+      // @ts-expect-error HostKey cannot be passed to asHostId
+      asHostId(k);
+      // @ts-expect-error RawId cannot be passed to asHostId
+      asHostId(r);
+
+      // @ts-expect-error HostKey cannot be passed to getClientForHost
+      routing.getClientForHost(k);
+      // @ts-expect-error RawId cannot be passed to getClientForHost
+      routing.getClientForHost(r);
+      // @ts-expect-error HostKey cannot be passed to getHostContext
+      routing.getHostContext(k);
+      // @ts-expect-error RawId cannot be passed to getHostContext
+      routing.getHostContext(r);
+      // @ts-expect-error HostKey cannot be passed to remoteHostId
+      routing.remoteHostId(k);
+      // @ts-expect-error RawId cannot be passed to remoteHostId
+      routing.remoteHostId(r);
+      // @ts-expect-error RawId cannot be passed to getClientForThread
+      routing.getClientForThread(r);
+      // @ts-expect-error HostId cannot be passed to getClientForThread
+      routing.getClientForThread(h);
+      // @ts-expect-error RawId cannot be passed to resolveHostKey
+      routing.resolveHostKey(r);
+      // @ts-expect-error HostId cannot be passed to resolveHostKey
+      routing.resolveHostKey(h);
+
+      return [
+        badRawFromKey,
+        badHostFromRaw,
+        badHostFromKey,
+        badRawFromHost,
+        badKeyFromRaw,
+        badKeyFromHost,
+        badKeyFromStr,
+        badRawFromStr,
+        badHostFromStr,
+      ];
+    };
+
+    const primary = {} as RenDaemonClient;
+    const peer = {} as RenDaemonClient;
+    const routing = createHostRouting({
+      hostPool: fakeHostPool({ connectedChannels: () => [fakePeer("srv_gpu", peer)] }),
+      connection: () => ({ primaryClient: primary, client: primary }),
+      connected: () => true,
+      primaryContext: () => ({
+        projects: [],
+        locations: [],
+        profiles: fakeProfiles(),
+        alternateAccounts: [],
+      }),
+    });
+
+    expect(routing.resolveHostKey(key)).toEqual({
+      hostId: explicitHost,
+      rawId: explicitRaw,
+      client: peer,
+    });
+    expect(routing.resolveHostKey(toHostKey("srv_mac", "a1", "srv_mac"))).toEqual({
+      hostId: null,
+      rawId: explicitRaw,
+      client: primary,
+    });
+    expect(routing.resolveHostKey(toHostKey("srv_offline", "a1", "srv_mac"))).toBeNull();
+
+    expect([
+      asStringKey,
+      asStringRaw,
+      asStringHost,
+      parsedHost,
+      parsedRaw,
+      host,
+      sender,
+      domHost,
+      typeof checkRejections,
+    ]).toEqual([
+      "srv_gpu:a1",
+      "a1",
+      "srv_gpu",
+      "srv_gpu",
+      "a1",
+      "srv_gpu",
+      "srv_gpu:a2",
+      undefined,
+      "function",
+    ]);
   });
 });
 

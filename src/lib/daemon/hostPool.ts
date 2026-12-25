@@ -13,7 +13,13 @@ import {
 import { DaemonClient } from "@ren/client/internal/daemon-client";
 import { createHostChannelTransport, reconnectWithOrigin } from "@ren/client/internal/hosts";
 import { parseAlternateAccounts, type AlternateAccount } from "../harnesses/harnessAccounts";
-import { hostDisplayLabel, type HostInfo } from "./hostRef";
+import {
+  asHostId,
+  hostDisplayLabel,
+  type HostId,
+  type HostIdInput,
+  type HostInfo,
+} from "./hostRef";
 import { sortPeerHosts } from "./hostsAdmin";
 import { createRenDaemonClient, type ManagedSub, type RenDaemonClient } from "./client";
 import { PRIMARY_HOST_LABEL } from "./hostOptions";
@@ -34,7 +40,7 @@ export interface HostPoolOrigin {
 }
 
 export interface PeerChannel {
-  hostId: string;
+  hostId: HostId;
   daemon: DaemonClient;
   api: RenApi;
   client: RenDaemonClient;
@@ -51,11 +57,11 @@ export interface PeerChannel {
 export interface HostPoolOptions {
   openChannel?: (
     origin: HostPoolOrigin,
-    hostId: string,
+    hostId: HostId,
     signal: AbortSignal,
   ) => Promise<RoutedHostChannel>;
-  admitPeerThread?: (hostId: string, thread: RenAgent) => RenAgent;
-  onPeerThreadsListed?: (hostId: string, threads: readonly RenAgent[]) => void;
+  admitPeerThread?: (hostId: HostId, thread: RenAgent) => RenAgent;
+  onPeerThreadsListed?: (hostId: HostId, threads: readonly RenAgent[]) => void;
   retryDelayMs?: number;
 }
 
@@ -63,7 +69,7 @@ export const PEER_GRACE_MS = 10_000;
 
 async function openRoutedHostChannel(
   origin: HostPoolOrigin,
-  hostId: string,
+  hostId: HostId,
   signal: AbortSignal,
 ): Promise<RoutedHostChannel> {
   if (signal.aborted) throw new Error("Host route canceled");
@@ -116,7 +122,7 @@ async function openRoutedHostChannel(
 }
 
 function createPeerChannel(
-  hostId: string,
+  hostId: HostId,
   routed: RoutedHostChannel,
   { admitPeerThread, onPeerThreadsListed }: HostPoolOptions,
 ): PeerChannel {
@@ -292,14 +298,14 @@ export function createHostPool(options: HostPoolOptions = {}) {
   const [attemptTick, setAttemptTick] = createSignal(0);
   const [connectedChannels, setConnectedChannels] = createSignal<readonly PeerChannel[]>([]);
   const [droppedChannels, setDroppedChannels] = createSignal<readonly PeerChannel[]>([]);
-  const graceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const graceTimers = new Map<HostId, ReturnType<typeof setTimeout>>();
 
-  const channels = new Map<string, PeerChannel>();
+  const channels = new Map<HostId, PeerChannel>();
   const pending = new Map<
-    string,
+    HostId,
     { controller: AbortController; promise: Promise<PeerChannel | null> }
   >();
-  const retryTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; attempts: number }>();
+  const retryTimers = new Map<HostId, { timer: ReturnType<typeof setTimeout>; attempts: number }>();
 
   let activeOrigin: HostPoolOrigin | null = null;
   let attachSeq = 0;
@@ -329,7 +335,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     });
   };
 
-  const forgetDropped = (hostId: string) => {
+  const forgetDropped = (hostId: HostId) => {
     clearTimeout(graceTimers.get(hostId));
     graceTimers.delete(hostId);
     setDroppedChannels((prev) =>
@@ -358,14 +364,14 @@ export function createHostPool(options: HostPoolOptions = {}) {
     return dropped.length > 0 ? [...live, ...dropped] : live;
   });
 
-  const clearRetryTimer = (hostId: string) => {
+  const clearRetryTimer = (hostId: HostId) => {
     const entry = retryTimers.get(hostId);
     if (!entry) return;
     clearTimeout(entry.timer);
     retryTimers.delete(hostId);
   };
 
-  const scheduleRetry = (hostId: string, origin: HostPoolOrigin, seq: number, attempt: number) => {
+  const scheduleRetry = (hostId: HostId, origin: HostPoolOrigin, seq: number, attempt: number) => {
     clearRetryTimer(hostId);
     const delay = Math.min(baseRetryDelayMs * 2 ** Math.min(attempt, 4), 30_000);
     const timer = setTimeout(() => {
@@ -378,7 +384,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     retryTimers.set(hostId, { timer, attempts: attempt });
   };
 
-  const teardownPeer = (hostId: string) => {
+  const teardownPeer = (hostId: HostId) => {
     clearRetryTimer(hostId);
     const inflight = pending.get(hostId);
     if (inflight) {
@@ -396,7 +402,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     }
   };
 
-  const acquirePeer = (hostId: string, attempt = 0): Promise<PeerChannel | null> => {
+  const acquirePeer = (hostId: HostId, attempt = 0): Promise<PeerChannel | null> => {
     const existing = channels.get(hostId);
     if (existing) return Promise.resolve(existing);
     const inflight = pending.get(hostId);
@@ -455,7 +461,8 @@ export function createHostPool(options: HostPoolOptions = {}) {
     const desired = new Set(
       onlinePeers()
         .map((h) => h.serverId)
-        .filter((id): id is string => Boolean(id)),
+        .filter((id): id is string => Boolean(id))
+        .map((id) => asHostId(id)),
     );
     for (const hostId of [...channels.keys(), ...pending.keys(), ...retryTimers.keys()]) {
       if (!desired.has(hostId)) teardownPeer(hostId);
@@ -593,17 +600,17 @@ export function createHostPool(options: HostPoolOptions = {}) {
     void refreshHosts().catch(() => {});
   };
 
-  const getChannel = (hostId: string): PeerChannel | null => {
+  const getChannel = (hostId: HostIdInput): PeerChannel | null => {
     peerEpoch();
-    return channels.get(hostId) ?? null;
+    return channels.get(asHostId(hostId)) ?? null;
   };
 
-  const peerEpochFor = (hostId: string | null): number => {
+  const peerEpochFor = (hostId: HostIdInput | null): number => {
     if (!hostId || hostId === primaryHost()?.serverId) return 0;
     return peerEpoch();
   };
 
-  const hostLabelFor = (hostId: string | null): string => {
+  const hostLabelFor = (hostId: HostIdInput | null): string => {
     const primary = primaryHost();
     if (!hostId || (primary && hostId === primary.serverId)) {
       return primary?.label?.trim() || PRIMARY_HOST_LABEL;
@@ -612,7 +619,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     return peer ? hostDisplayLabel(peer) : hostId;
   };
 
-  const hostInfoFor = (hostId: string | null): HostInfo | null => {
+  const hostInfoFor = (hostId: HostIdInput | null): HostInfo | null => {
     const primary = primaryHost();
     if (!hostId || (primary && hostId === primary.serverId)) {
       return {
@@ -645,7 +652,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     };
   };
 
-  const isPeerPending = (hostId: string): boolean => {
+  const isPeerPending = (hostId: HostIdInput): boolean => {
     peerEpoch();
     attemptTick();
     if (!loaded()) return true;
@@ -653,12 +660,13 @@ export function createHostPool(options: HostPoolOptions = {}) {
     if (primaryId && hostId === primaryId) return false;
     const peer = hosts().find((h) => h.serverId === hostId);
     if (!peer || !peer.enabled || peer.status !== "online") return false;
-    const ch = channels.get(hostId);
+    const id = asHostId(hostId);
+    const ch = channels.get(id);
     if (ch) return !ch.threadsLoaded();
-    return pending.has(hostId);
+    return pending.has(id);
   };
 
-  const isPeerExpected = (hostId: string): boolean => {
+  const isPeerExpected = (hostId: HostIdInput): boolean => {
     if (!loaded()) return true;
     const peer = hostById().get(hostId);
     if (!peer?.enabled) return false;
@@ -669,7 +677,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     );
   };
 
-  const isPeerOfflineOrPending = (hostId: string): boolean => {
+  const isPeerOfflineOrPending = (hostId: HostIdInput): boolean => {
     peerEpoch();
     attemptTick();
     if (!loaded()) return true;
@@ -678,7 +686,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     const peer = hosts().find((h) => h.serverId === hostId);
     if (!peer || !peer.enabled || peer.status === "disabled") return false;
     if (peer.status !== "online") return true;
-    const ch = channels.get(hostId);
+    const ch = channels.get(asHostId(hostId));
     if (ch) return !ch.threadsLoaded();
     return true;
   };

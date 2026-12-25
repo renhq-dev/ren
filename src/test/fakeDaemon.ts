@@ -1,4 +1,4 @@
-import type { HostInfo } from "../lib/daemon/hostRef";
+import { asHostId, type HostInfo } from "../lib/daemon/hostRef";
 import type { createDaemonStore, RenDaemonClient } from "../lib/daemon/daemon";
 import type { HostPool, PeerChannel } from "../lib/daemon/hostPool";
 import type { HostProfiles } from "../lib/daemon/profiles";
@@ -30,7 +30,7 @@ export function fakePeer(
   overrides: Partial<PeerChannel> = {},
 ): PeerChannel {
   return {
-    hostId,
+    hostId: asHostId(hostId),
     client,
     threads: () => [],
     threadsLoaded: () => true,

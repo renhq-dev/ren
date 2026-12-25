@@ -47,11 +47,18 @@ import { archiveWorktreeIfEmpty, type WorktreeArchiveClient } from "../locations
 import { primeCachedTimeline } from "../timeline/timelineCache";
 import { createHostPool, type HostPool, type PeerChannel } from "./hostPool";
 import {
+  asRawId,
   isRemoteHostKey,
   parseHostKey,
   scopeRemoteThread,
   scopeRemoteLocation,
   toHostKey,
+  type HostId,
+  type HostIdInput,
+  type HostKey,
+  type HostKeyInput,
+  type RawId,
+  type RawIdInput,
 } from "./hostRef";
 import { createRenDaemonClient, type ManagedSub, type RenDaemonClient } from "./client";
 import { createHostRouting } from "./hostRouting";
@@ -80,9 +87,9 @@ export type DaemonConnState = "connecting" | "reconnecting" | "connected" | "err
 
 export interface CreateThreadOptions {
   mode: "reuse" | "worktree" | "directory";
-  rawThreadId: string;
-  hostId?: string;
-  locationId?: string;
+  rawThreadId: RawIdInput;
+  hostId?: HostIdInput;
+  locationId?: HostKeyInput;
   projectId?: string;
   directoryPath?: string;
   worktreeOptions?: NewWorktreeOptions | null;
@@ -168,8 +175,8 @@ export function createDaemonStore(options: DaemonStoreOptions) {
 
   const sendAttentionClear = async (
     daemon: DaemonClient,
-    threadKey: string,
-    rawId: string,
+    threadKey: HostKey,
+    rawId: RawId,
     attentionTimestamp: string | null | undefined,
   ) => {
     const settle = attentionClears.begin(threadKey, attentionTimestamp);
@@ -184,12 +191,13 @@ export function createDaemonStore(options: DaemonStoreOptions) {
 
   const admitThreadFor = (
     thread: RenAgent,
-    hostId: string | null,
+    hostId: HostId | null,
     daemon: DaemonClient | null,
   ): RenAgent => {
     if (!thread.requiresAttention) return thread;
     const selfId = primaryHostId();
-    const key = toHostKey(hostId, thread.id, selfId);
+    const rawId = asRawId(thread.id);
+    const key = toHostKey(hostId, rawId, selfId);
     const scoped = hostId ? scopeRemoteThread(thread, hostId, selfId) : thread;
     if (attentionClears.masks({ ...scoped, id: key })) {
       const current = threads().find((a) => a.id === key);
@@ -202,7 +210,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     if (!daemon || !hasFinishedAttention(thread) || !options.canAutoClearAttention?.(scoped)) {
       return thread;
     }
-    void sendAttentionClear(daemon, key, thread.id, thread.attentionTimestamp);
+    void sendAttentionClear(daemon, key, rawId, thread.attentionTimestamp);
     return withoutAttention(thread);
   };
 
@@ -299,7 +307,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     options.onThreadsListed?.(nextThreads);
   };
 
-  const resolveThreadTarget = (key: string) => {
+  const resolveThreadTarget = (key: HostKeyInput) => {
     const { hostId: keyHostId, rawId } = parseHostKey(key);
     const hostId = remoteHostId(keyHostId);
     if (!hostId) {
@@ -326,14 +334,14 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     if (activeConn()?.daemon === daemon) threadList.upsertLocalThread(thread);
   };
 
-  const patchLocalThread = (threadId: string, patch: Partial<RenAgent>) => {
+  const patchLocalThread = (threadId: HostKeyInput, patch: Partial<RenAgent>) => {
     const { hostId, rawId } = parseHostKey(threadId);
     const remoteId = remoteHostId(hostId);
     const target = remoteId ? hostPool.getChannel(remoteId)?.threadList : threadList;
     target?.patchThread(rawId, patch);
   };
 
-  const patchThreadStatus = (threadId: string, status: RenAgent["status"]) => {
+  const patchThreadStatus = (threadId: HostKeyInput, status: RenAgent["status"]) => {
     const existing = threads().find((a) => a.id === threadId);
     if (!existing || existing.status === status) return;
     patchLocalThread(threadId, { status });
@@ -400,17 +408,17 @@ export function createDaemonStore(options: DaemonStoreOptions) {
         : {}),
     };
 
-    let rawLocationId = locationRef?.rawId ?? threadOptions.locationId;
-    const scopeLocationId = (id: string) =>
-      targetHostId ? toHostKey(targetHostId, id, primaryHostId()) : id;
+    let rawLocationId: RawId | undefined = locationRef?.rawId;
+    const scopeLocationId = (id: RawId): HostKey => toHostKey(targetHostId, id, primaryHostId());
 
     const adoptCreatedLocation = (location: RenWorkspaceHandle) => {
-      rawLocationId = location.id;
+      const createdId = asRawId(location.id);
+      rawLocationId = createdId;
       const snap = location.current();
       batch(() => {
         if (snap && peer) peer.threadList.upsertLocalLocation(snap);
         else if (snap && activeConn()?.daemon === conn.daemon) threadList.upsertLocalLocation(snap);
-        threadOptions.onLocationCreated(scopeLocationId(location.id));
+        threadOptions.onLocationCreated(scopeLocationId(createdId));
       });
     };
 
@@ -477,11 +485,14 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     }
   };
 
-  const archiveThread = async (threadId: string) => {
+  const archiveThread = async (threadId: HostKeyInput) => {
     const target = resolveThreadTarget(threadId);
     const scopedLocationId = threads().find((a) => a.id === threadId)?.workspaceId;
-    const locationId =
-      scopedLocationId && target.peer ? parseHostKey(scopedLocationId).rawId : scopedLocationId;
+    const locationId: RawId | undefined = scopedLocationId
+      ? target.peer
+        ? parseHostKey(scopedLocationId).rawId
+        : asRawId(scopedLocationId)
+      : undefined;
     const location = locationId
       ? target.threadList.locations().find((w) => w.id === locationId)
       : undefined;
@@ -544,16 +555,17 @@ export function createDaemonStore(options: DaemonStoreOptions) {
       });
   };
 
-  const adoptThread = async (daemon: DaemonClient, thread: RenAgent): Promise<string> => {
+  const adoptThread = async (daemon: DaemonClient, thread: RenAgent): Promise<HostKey> => {
     upsertPrimaryThread(daemon, thread);
+    const key = toHostKey(null, asRawId(thread.id), primaryHostId());
     await Promise.all([
       refreshThreads(),
-      primeCachedTimeline(getClientForThread(thread.id), thread.id, thread.updatedAt),
+      primeCachedTimeline(getClientForThread(key), key, thread.updatedAt),
     ]);
-    return thread.id;
+    return key;
   };
 
-  const resumeThread = async (thread: Pick<ArchivedThread, "id">): Promise<string> => {
+  const resumeThread = async (thread: Pick<ArchivedThread, "id">): Promise<HostKey> => {
     const worktreeKey = archivedThreadWorktrees.get(thread.id);
     if (worktreeKey) {
       pendingWorktreeCleanups.get(worktreeKey)?.abort();
@@ -566,7 +578,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     const target = resolveThreadTarget(thread.id);
     const resumed = await resumeArchivedThread(target.daemon, target.rawId);
     if (target.peer) {
-      const key = toHostKey(target.hostId, resumed.id, primaryHostId());
+      const key = toHostKey(target.hostId, asRawId(resumed.id), primaryHostId());
       target.threadList.upsertLocalThread(resumed);
       void target.threadList.refreshThreads();
       await primeCachedTimeline(getClientForThread(key), key, resumed.updatedAt);
@@ -575,7 +587,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     return adoptThread(target.daemon, resumed);
   };
 
-  const restoreWorktree = async (worktree: ArchivedWorktree): Promise<string | null> => {
+  const restoreWorktree = async (worktree: ArchivedWorktree): Promise<HostKey | null> => {
     const conn = activeConn();
     if (!conn) throw new Error("Not connected");
     const thread = await restoreArchivedWorktree(conn.daemon, worktree);
@@ -584,13 +596,13 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     return null;
   };
 
-  const importSession = async (session: RecentSession): Promise<string> => {
+  const importSession = async (session: RecentSession): Promise<HostKey> => {
     const conn = activeConn();
     if (!conn) throw new Error("Not connected");
     return adoptThread(conn.daemon, await importRecentSession(conn.daemon, session));
   };
 
-  const renameThread = async (threadId: string, name: string) => {
+  const renameThread = async (threadId: HostKeyInput, name: string) => {
     const target = resolveThreadTarget(threadId);
     const trimmed = normalizeThreadTitle(name);
     if (!trimmed) return;
@@ -598,13 +610,13 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     if (isCurrentTarget(target)) patchLocalThread(threadId, { title: trimmed });
   };
 
-  const rewindThread = async (threadId: string, messageId: string, mode: RewindMode) => {
+  const rewindThread = async (threadId: HostKeyInput, messageId: string, mode: RewindMode) => {
     const target = resolveThreadTarget(threadId);
     await target.daemon.rewindAgent(target.rawId, messageId, mode);
   };
 
   const buildForkContext = async (
-    threadId: string,
+    threadId: HostKeyInput,
     boundary?: ForkBoundary,
   ): Promise<ForkContextAttachment> => {
     const target = resolveThreadTarget(threadId);
@@ -613,7 +625,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     return attachment;
   };
 
-  const refreshThread = async (threadId: string): Promise<{ historyDiverged: boolean }> => {
+  const refreshThread = async (threadId: HostKeyInput): Promise<{ historyDiverged: boolean }> => {
     const target = resolveThreadTarget(threadId);
     const { historyDiverged } = await target.daemon.refreshAgent(target.rawId);
     const refreshed = await target.daemon.fetchAgent({ agentId: target.rawId });
@@ -623,7 +635,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     return { historyDiverged: Boolean(historyDiverged) };
   };
 
-  const detachThread = async (threadId: string) => {
+  const detachThread = async (threadId: HostKeyInput) => {
     const target = resolveThreadTarget(threadId);
     await target.daemon.detachAgent(target.rawId);
     if (!isCurrentTarget(target)) return;
@@ -635,7 +647,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     patchLocalThread(threadId, { labels });
   };
 
-  const updateThreadLabels = async (threadId: string, labels: Record<string, string>) => {
+  const updateThreadLabels = async (threadId: HostKeyInput, labels: Record<string, string>) => {
     const target = resolveThreadTarget(threadId);
     await target.daemon.updateAgent(target.rawId, { labels });
     if (!isCurrentTarget(target)) return;
@@ -662,7 +674,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     return all;
   };
 
-  const clearThreadAttention = async (threadId: string) => {
+  const clearThreadAttention = async (threadId: HostKeyInput) => {
     const existing = threads().find((a) => a.id === threadId);
     if (!existing?.requiresAttention) return;
     let target: ReturnType<typeof resolveThreadTarget>;
@@ -672,7 +684,12 @@ export function createDaemonStore(options: DaemonStoreOptions) {
       return;
     }
     patchLocalThread(threadId, { requiresAttention: false, attentionReason: null });
-    await sendAttentionClear(target.daemon, threadId, target.rawId, existing.attentionTimestamp);
+    await sendAttentionClear(
+      target.daemon,
+      toHostKey(target.hostId, target.rawId, primaryHostId()),
+      target.rawId,
+      existing.attentionTimestamp,
+    );
   };
 
   const handleBootSubError = (err: unknown) => {
@@ -790,7 +807,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     hostPool.ensureAttached(conn);
   };
 
-  const epochForHost = (hostId: string | null): number =>
+  const epochForHost = (hostId: HostIdInput | null): number =>
     clientEpoch() + hostPool.peerEpochFor(hostId);
 
   const openConnection = (): DaemonConnection => {

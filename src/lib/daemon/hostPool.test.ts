@@ -11,6 +11,7 @@ import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { describe, expect, it, vi } from "vitest";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
 import { createHostRouting } from "./hostRouting";
+import { asHostId } from "./hostRef";
 import {
   createHostPool,
   PEER_GRACE_MS,
@@ -678,8 +679,8 @@ describe("createRoutedRenDaemonClient", () => {
     const routed = createRoutedRenDaemonClient({
       primary,
       resolveHostClient: (id) => (id === "srv_gpu" ? peer : primary),
-      resolvePrimaryHostId: () => "srv_mac",
-      listPeerClients: () => [{ serverId: "srv_gpu", client: peer }],
+      resolvePrimaryHostId: () => asHostId("srv_mac"),
+      listPeerClients: () => [{ serverId: asHostId("srv_gpu"), client: peer }],
     });
 
     await routed.sendAgentMessage("local_1", "hello");

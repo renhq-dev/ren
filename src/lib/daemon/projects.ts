@@ -1,7 +1,7 @@
 import type { Accessor, Setter } from "solid-js";
 import type { RenAgent, RenApi, RenProject, RenProjectUpdate, RenWorkspace } from "@ren/client";
 import type { DaemonClient, PathInspection } from "@ren/client/internal/daemon-client";
-import { rawIdFromKey } from "./hostRef";
+import { rawIdFromKey, type HostId, type HostKeyInput } from "./hostRef";
 import { subscribeScopedEvent, type ManagedSub } from "./client";
 import {
   addLocalProject,
@@ -33,7 +33,7 @@ export interface ProjectsHost {
   addProject: (path: string) => Promise<NewThreadLocation>;
   cloneProject: (request: CloneRequest) => Promise<NewThreadLocation>;
   createDirectory: (request: NewDirectoryRequest) => Promise<NewThreadLocation>;
-  setWorktreeBaseBranch: (worktreeId: string, baseRef: string) => Promise<void>;
+  setWorktreeBaseBranch: (worktreeId: HostKeyInput, baseRef: string) => Promise<void>;
   suggestBranches: (cwd: string, query: string, exact?: boolean) => Promise<string[]>;
   suggestDirectories: (query: string) => Promise<string[]>;
   inspectPath: (path: string) => Promise<PathInspection>;
@@ -85,7 +85,7 @@ interface ProjectsConnection {
 }
 
 interface ProjectsHostDeps<C extends ProjectsConnection> {
-  hostId?: string | null;
+  hostId?: HostId | null;
   connection: () => C | null;
   projects: Accessor<RenProject[]>;
   setProjects: Setter<RenProject[]>;
@@ -205,7 +205,7 @@ export function createProjectsHost<C extends ProjectsConnection>(
     return res.ok ? { ok: true, config: res.config, revision: res.revision } : res;
   };
 
-  const setWorktreeBaseBranch = async (worktreeId: string, rawBaseRef: string) => {
+  const setWorktreeBaseBranch = async (worktreeId: HostKeyInput, rawBaseRef: string) => {
     const requested = rawBaseRef.trim();
     if (!requested) throw new Error("Base branch is required.");
     const conn = requireConnection();
