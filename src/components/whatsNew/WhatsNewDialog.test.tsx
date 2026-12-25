@@ -334,6 +334,9 @@ describe("WhatsNewDialog", () => {
     expect(dialog.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull();
     expect(onDisplayed).not.toHaveBeenCalled();
 
+    delete dialog.dataset.catchable;
+    await vi.waitFor(() => expect(onDisplayed).toHaveBeenCalledOnce());
+
     dispose?.();
     dispose = null;
     const cachedOnDisplayed = vi.fn();

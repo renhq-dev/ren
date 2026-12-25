@@ -295,6 +295,34 @@ describe("whats-new generator, validator, and ASC exporter", () => {
     });
     expect(prefixedResult.ok).toBe(false);
     expect(prefixedResult.errors[0]).toContain("exact version 1.2.3");
+
+    const ambiguousChangelog = [
+      "# Changelog",
+      "",
+      "## [v1.2.3] - 2026-12-26",
+      "",
+      "### Added",
+      "",
+      "- Prefixed item.",
+      "",
+      "## [1.2.3] - 2026-12-26",
+      "",
+      "### Added",
+      "",
+      "- Literal item.",
+      "",
+    ].join("\n");
+    const ambiguousDir = makeTempFixture({
+      version: "1.2.3",
+      changelog: ambiguousChangelog,
+    });
+    const ambiguousResult = validateWhatsNew({
+      rootDir: ambiguousDir,
+      requiredLocales: ["en"],
+    });
+    expect(ambiguousResult.ok).toBe(false);
+    const devParsed = parseEnglishWhatsNew(ambiguousChangelog, "1.2.3", { exact: false })!;
+    expect(devParsed.groups[0]?.items[0]?.id).toBe("added.literal-item");
   });
 
   it("enforces the 4,000-character App Store Connect limit without blind truncation and supports storeSummary/storeEntryIds", () => {

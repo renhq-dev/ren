@@ -143,10 +143,14 @@ export function buildReleaseMetadata(notes) {
 export function findExactChangelogSection(markdown, version) {
   const clean = typeof version === "string" ? version.trim().replace(/^v/i, "") : "";
   if (!clean) throw new Error("Version must not be empty");
-  const matches = parseChangelogSections(markdown).filter((entry) => entry.label === clean);
-  if (matches.length === 0) throw new Error(`CHANGELOG.md has no section for ${clean}`);
-  if (matches.length > 1) throw new Error(`CHANGELOG.md has duplicate sections for ${clean}`);
-  const section = matches[0];
+  const allSections = parseChangelogSections(markdown);
+  const literalMatches = allSections.filter((entry) => entry.label === clean);
+  if (literalMatches.length === 0) throw new Error(`CHANGELOG.md has no section for ${clean}`);
+  const normalizedMatches = allSections.filter((entry) => normalizeVersion(entry.label) === clean);
+  if (literalMatches.length > 1 || normalizedMatches.length > 1) {
+    throw new Error(`CHANGELOG.md has duplicate sections for ${clean}`);
+  }
+  const section = literalMatches[0];
   if (!section.body) throw new Error(`CHANGELOG.md section for ${clean} is empty`);
   return {
     version: clean,
@@ -185,7 +189,7 @@ export function parseEnglishWhatsNew(markdown, targetVersion, options = {}) {
     if (!version || !raw.body) continue;
     const { intro: rawIntro, groups: rawGroups } = parseReleaseSectionBody(raw.body);
     if (rawIntro.length === 0 && rawGroups.length === 0) continue;
-    parsedSections.push({ version, date: raw.date, rawIntro, rawGroups });
+    parsedSections.push({ label: raw.label, version, date: raw.date, rawIntro, rawGroups });
   }
 
   const firstSection = parsedSections.at(0);
@@ -193,6 +197,9 @@ export function parseEnglishWhatsNew(markdown, targetVersion, options = {}) {
 
   const target = normalizeVersion(targetVersion);
   if (!target) return structureSection(firstSection);
+
+  const literalMatch = parsedSections.find((section) => section.label === target);
+  if (literalMatch) return structureSection(literalMatch);
 
   const exactMatch = parsedSections.find((section) => section.version === target);
   if (exactMatch) return structureSection(exactMatch);

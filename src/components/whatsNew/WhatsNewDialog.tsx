@@ -1,5 +1,6 @@
 import { createMemo, createSignal, onCleanup } from "solid-js";
 import {
+  createDialogInteractivity,
   createWhatsNewState,
   formatWhatsNewDate,
   type WhatsNewLoader,
@@ -33,27 +34,18 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
   const onDisplayed = createMemo(() => props.onDisplayed);
   let headerEl: HTMLDivElement | undefined;
 
-  const isDialogInteractive = () => {
-    const panelEl = panel();
-    return Boolean(
-      activeMeta() !== null &&
-      panelEl &&
-      panelEl.dataset.catchable !== "true" &&
-      !headerEl?.closest("[inert]"),
-    );
-  };
-
-  const handleDisplayed = () => {
-    if (!isDialogInteractive()) return;
-    onDisplayed()?.();
-  };
+  const interactive = createDialogInteractivity(
+    () => activeMeta() !== null,
+    panel,
+    () => headerEl,
+  );
 
   const whatsNew = createWhatsNewState({
     open: () => activeMeta() !== null,
     meta: activeMeta,
     loader: () => props.loader,
-    readyToNotify: () => panel() !== undefined,
-    onDisplayed: handleDisplayed,
+    readyToNotify: interactive,
+    onDisplayed: () => onDisplayed()?.(),
   });
 
   return (
