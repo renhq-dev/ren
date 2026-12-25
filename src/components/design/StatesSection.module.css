@@ -149,11 +149,6 @@
   display: inline-flex;
 }
 
-.iconSlot {
-  width: var(--sidebar-icon-slot);
-  height: var(--sidebar-icon-slot);
-}
-
 .mark {
   display: inline-flex;
   align-items: center;

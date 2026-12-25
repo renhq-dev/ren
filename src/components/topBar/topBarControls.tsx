@@ -1,4 +1,4 @@
-import { createMemo } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import PanelLeft from "lucide-solid/icons/panel-left";
 import Search from "lucide-solid/icons/search";
 import SquarePen from "lucide-solid/icons/square-pen";
@@ -8,27 +8,59 @@ import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import { preloadTerminalCanvas } from "../terminals/terminalPaneLoader";
 import { Button } from "../ui/Button";
 import { IconBadge } from "../ui/IconBadge";
-import { StatusDot } from "../ui/StatusDot";
+import { UpdateGlyph } from "../ui/StateGlyph";
 import { TerminalGlyph } from "../ui/TerminalGlyph";
+
+export function NewThreadGlyph(props: { active: boolean }) {
+  return (
+    <Show
+      when={props.active}
+      fallback={<SquarePen size={20} strokeWidth={1.75} aria-hidden="true" />}
+    >
+      <svg
+        width={20}
+        height={20}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+        data-draft-active="true"
+      >
+        <rect x="3" y="3" width="18" height="18" rx="2" fill="var(--accent-soft)" stroke="none" />
+        <path
+          d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"
+          stroke="var(--text-primary)"
+        />
+        <path
+          d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"
+          stroke="var(--accent)"
+          fill="var(--accent)"
+        />
+      </svg>
+    </Show>
+  );
+}
 
 export function LeftSidebarToggleButton(props: {
   layout: ShellLayout;
   open: boolean;
   updateDot?: "accent" | "warn" | null;
 }) {
-  const dot = createMemo(() => (!props.open ? (props.updateDot ?? null) : null));
+  const updateTone = createMemo(() => (!props.open ? (props.updateDot ?? null) : null));
   const label = createMemo(() =>
     props.open
       ? "Close left sidebar"
-      : dot()
+      : updateTone()
         ? "Open left sidebar, update available"
         : "Open left sidebar",
   );
-  const tooltipDetail = createMemo(() => (dot() ? "Update available" : undefined));
-  const tooltipTone = createMemo(() => (dot() === "warn" ? "warn" : undefined));
+  const tooltipDetail = createMemo(() => (updateTone() ? "Update available" : undefined));
+  const tooltipTone = createMemo(() => (updateTone() === "warn" ? "warn" : undefined));
   const badge = createMemo(() => {
-    const tone = dot();
-    return tone ? <StatusDot tone={tone} data-update-dot={tone} /> : null;
+    const tone = updateTone();
+    return tone ? <UpdateGlyph size={10} tone={tone} /> : null;
   });
 
   return (
@@ -43,7 +75,7 @@ export function LeftSidebarToggleButton(props: {
       data-tooltip-detail={tooltipDetail()}
       data-tooltip-tone={tooltipTone()}
     >
-      <IconBadge badge={badge()}>
+      <IconBadge badge={badge()} mark={updateTone() !== null}>
         <PanelLeft size={20} strokeWidth={1.75} />
       </IconBadge>
     </Button>
@@ -74,9 +106,6 @@ export function NewThreadButton(props: {
   const hasDraft = createMemo(() => Boolean(props.hasDraft));
   const label = createMemo(() => (hasDraft() ? "New thread, draft in progress" : "New thread"));
   const tooltipDetail = createMemo(() => (hasDraft() ? "Draft in progress" : undefined));
-  const badge = createMemo(() =>
-    hasDraft() ? <StatusDot tone="accent" data-draft-dot="true" /> : null,
-  );
 
   return (
     <Button
@@ -89,9 +118,7 @@ export function NewThreadButton(props: {
       data-tooltip="New thread"
       data-tooltip-detail={tooltipDetail()}
     >
-      <IconBadge badge={badge()}>
-        <SquarePen size={20} strokeWidth={1.75} />
-      </IconBadge>
+      <NewThreadGlyph active={hasDraft()} />
     </Button>
   );
 }

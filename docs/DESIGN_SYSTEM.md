@@ -49,7 +49,7 @@ Check this index before building a new UI primitive. Shared primitives live in `
 - **Overlays, dialogs, and chrome** (`/?design&specimen=live-overlays`, `/?design&specimen=dialogheader`, `/?design&specimen=reading-dialogs`, `/?design&specimen=tooltip`): `FloatingGlass`, `MicroGlass`, `Dialog`, `DialogHeader`, `DialogFooter`, `ReadingDialog`, `ReadingHeader`, `ReadingError`, `ReadingTranscript`, `SplitDialog`, `NameDialogHost` (`NameDialog`), `Popover`, `ContextMenuHost` (`ContextMenu`), `TooltipHost`, `LinkPreview`, `ImageLightbox`, `LazyBoundary`, `SplashScreen`
 - **Status, callouts, and editorial states** (`/?design&specimen=status-dots`, `/?design&specimen=callouts-diagnostics`, `/?design&specimen=editorial-cards`, `/?design&specimen=stage`): `Pill`, `AccountTag`, `StatusDot`, `LiveDot`, `IconBadge`, `Spinner`, `DelayedSpinner`, `BusyLabel`, `Shimmer`, `DiffCounts`, `Callout`, `DiagnosticBlock`, `ErrorBanner`, `FloatingNotice`, `MessagePane`, `LoadingPane`, `InlineEmpty`, `InlineLoading`, `EditorialSplitCard`, `EditorialCompactCard`, `EditorialStatus`, `EditorialPoints`, `EditorialSteps`, `EditorialList`, `EditorialCommand`
 - **Lists, pickers, forms, and content** (`/?design&specimen=settings-rows`, `/?design&specimen=choicerow`, `/?design&specimen=tabs`, `/?design&specimen=markdown`, `/?design&specimen=middle-truncation`): `SettingsList`, `SplitRow`, `FactList`, `ChoiceRow`, `Switch`, `Tabs`, `Select`, `SearchField`, `PickerList`, `PickerOption`, `PickerOptionText`, `ModelPickerBody`, `FolderMenuRows`, `ApiKeyForm`, `SectionHeader`, `CollapseToggle`, `Disclosure`, `DisclosureChevron`, `DragIndicator`, `ReorderControls`, `TitleReveal`, `Kbd`, `ShortcutHint`, `FileChip`, `FileName`, `MiddleTruncate`, `TargetLabel`, `Markdown`, `ReleaseNotesContent`, `ThreadLink`, `ImageErrorTile`, `ImageZoomTrigger`
-- **Icons and brand marks** (`/?design&specimen=thread-status`, `/?design&specimen=brand-marks`): `BrandFrame`, `HarnessIcon`, `ModelIcon`, `StateGlyph`, `AlertGlyph`, `FailedGlyph`, `SubagentStatusIcon`, `HostGlyph`, `TerminalGlyph`, `LocationKindIcon`, `AttachmentKindIcon`, `PrGlyphIcon`
+- **Icons and brand marks** (`/?design&specimen=thread-status`, `/?design&specimen=brand-marks`): `BrandFrame`, `HarnessIcon`, `ModelIcon`, `StateGlyph`, `AlertGlyph`, `FailedGlyph`, `UpdateGlyph`, `SubagentStatusIcon`, `HostGlyph`, `TerminalGlyph`, `LocationKindIcon`, `AttachmentKindIcon`, `PrGlyphIcon`
 
 ### Sibling-Primitive Decision Map
 
@@ -72,7 +72,7 @@ Exact token values live in `src/styles/tokens.css`. For surface polarity, `Black
 | Hue | Primary job | Additional state & label tokens |
 | --- | --- | --- |
 | `--accent` | Primary action, links, selection, checks, live work | `--accent-hover`, `--accent-active` (never `filter: brightness(...)`), `--accent-border-strong`, `--accent-text` |
-| `--success` | Copy ticks, working dots, confirmed results | Standard symmetric ladder |
+| `--success` | Copy ticks, confirmed results | Standard symmetric ladder |
 | `--warn` | Attention, unresolved permissions, trimmed context | Standard symmetric ladder |
 | `--danger` | Stop, destructive primaries, errors | `--danger-hover`, `--danger-active`, `--danger-text` |
 

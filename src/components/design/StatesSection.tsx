@@ -11,7 +11,6 @@ import ScrollText from "lucide-solid/icons/scroll-text";
 import Server from "lucide-solid/icons/server";
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import SquareCode from "lucide-solid/icons/square-code";
-import SquarePen from "lucide-solid/icons/square-pen";
 import TimerReset from "lucide-solid/icons/timer-reset";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
 import {
@@ -49,9 +48,10 @@ import { ModelIcon } from "../ui/ModelIcon";
 import { Pill, type PillTone } from "../ui/Pill";
 import { GitHubMark, GitLabMark } from "../rightSidebar/RepoHostMark";
 import { Spinner } from "../ui/Spinner";
-import { StateGlyph } from "../ui/StateGlyph";
+import { AlertGlyph, StateGlyph, UpdateGlyph } from "../ui/StateGlyph";
 import { TargetLabel } from "../ui/TargetLabel";
 import { TerminalGlyph } from "../ui/TerminalGlyph";
+import { NewThreadGlyph } from "../topBar/topBarControls";
 import { AutoHint } from "../settings/ThreadTitlesSection";
 import { Button } from "../ui/Button";
 import { Callout, DiagnosticBlock, NoticeDismiss, type CalloutTone } from "../ui/Callout";
@@ -716,14 +716,12 @@ export function StatesSection() {
 
       <Specimen
         title="Icon badges"
-        source="IconBadge.tsx TerminalGlyph.tsx HostGlyph.tsx"
-        note="Corner status dots and 10px marks overlaid on icons and logos share one bottom-right anchor and radial cutout. Chrome presence dots use accent, stepping up to warn when attention is needed."
+        source="IconBadge.tsx StateGlyph.tsx TerminalGlyph.tsx HostGlyph.tsx"
+        note="Circular corner dots on icons are reserved for live background work (LiveDot). Actionable notices use 10px cutout marks (UpdateGlyph, AlertGlyph) on IconBadge, while occupied buttons signal in-place (inked draft SquarePen, lit baseline cursor on TerminalGlyph, tinted Options trigger)."
       >
         <div class={s.row} data-icon-badges-specimen="">
           <span class={styles.mark}>
-            <IconBadge badge={<StatusDot tone="accent" />}>
-              <SquarePen size={20} strokeWidth={1.75} />
-            </IconBadge>
+            <NewThreadGlyph active />
             <Caption>Draft</Caption>
           </span>
           <span class={styles.mark}>
@@ -731,25 +729,37 @@ export function StatesSection() {
             <Caption>Terminals</Caption>
           </span>
           <span class={styles.mark}>
-            <TerminalGlyph badge size={16} class={styles.iconSlot} />
+            <TerminalGlyph badge size={16} />
             <Caption>Terminal 16</Caption>
           </span>
           <span class={styles.mark}>
-            <IconBadge badge={<StatusDot tone="accent" />}>
+            <IconBadge badge={<UpdateGlyph size={10} tone="accent" />} mark>
               <PanelLeft size={20} strokeWidth={1.75} />
             </IconBadge>
             <Caption>Update</Caption>
           </span>
           <span class={styles.mark}>
-            <IconBadge badge={<StatusDot tone="warn" />}>
+            <IconBadge badge={<UpdateGlyph size={10} tone="warn" />} mark>
+              <PanelLeft size={20} strokeWidth={1.75} />
+            </IconBadge>
+            <Caption>Update warn</Caption>
+          </span>
+          <span class={styles.mark}>
+            <IconBadge badge={<LiveDot />}>
+              <PanelRight size={20} strokeWidth={1.75} />
+            </IconBadge>
+            <Caption>Subagents</Caption>
+          </span>
+          <span class={styles.mark}>
+            <IconBadge badge={<AlertGlyph size={10} strokeWidth={3.1} />} mark>
               <PanelRight size={20} strokeWidth={1.75} />
             </IconBadge>
             <Caption>Attention</Caption>
           </span>
           <span class={styles.mark}>
-            <IconBadge badge={<StatusDot tone="accent" />} class={styles.iconSlot}>
+            <Button variant="secondary" tone="accent" size="md" icon aria-label="Options: 1 on">
               <SlidersHorizontal size={16} strokeWidth={1.85} />
-            </IconBadge>
+            </Button>
             <Caption>Options</Caption>
           </span>
           <span class={styles.mark}>

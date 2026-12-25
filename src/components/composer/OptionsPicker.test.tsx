@@ -49,6 +49,8 @@ describe("OptionsPicker", () => {
     const trigger = document.querySelector('[aria-haspopup="dialog"]')!;
     expect(trigger.getAttribute("data-tooltip-detail")).toBe(summary);
     expect(trigger.getAttribute("aria-label")).toBe(`Options: ${summary}`);
+    expect(trigger.querySelector("[data-live-dot]")).toBeNull();
+    expect(trigger.querySelectorAll("span")).toHaveLength(1);
     const popover = document.querySelector('[data-picker-popover="options"]')!;
     expect(popover.getAttribute("aria-label")).toBe("Options");
     expect(popover.textContent).toBe("OptionsFast mode");

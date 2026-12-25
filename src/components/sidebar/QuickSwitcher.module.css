@@ -144,14 +144,7 @@
   flex-shrink: 0;
 }
 
-.glyphSlot {
-  width: var(--sidebar-icon-slot);
-  height: var(--sidebar-icon-slot);
-  color: var(--surface-muted-ink);
-}
-
-.rowActive .icon,
-.rowActive .glyphSlot {
+.rowActive .icon {
   color: var(--text-primary);
 }
 

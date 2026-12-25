@@ -1,8 +1,11 @@
+import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
+import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DraftDetails } from "../../lib/threads/newThreadSidebar";
 import type { ThreadLocationInfo } from "../../lib/locations/location";
 import type { RightSidebarView } from "../../lib/git/locationGitStore";
+import type { SubagentTreeModel } from "../../lib/threads/subagentTree";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import { RightSidebarButton } from "./RightSidebarButton";
@@ -25,6 +28,9 @@ vi.mock("./TopBarPopover", () => ({
     returnFocus?: () => HTMLElement | null | undefined;
     triggerRef?: (el: HTMLButtonElement) => void;
     triggerLabel: string;
+    triggerTooltipDetail?: string;
+    triggerTooltipTone?: string;
+    trigger?: unknown;
     children: unknown;
   }) => {
     lastPopover.props = props;
@@ -32,9 +38,13 @@ vi.mock("./TopBarPopover", () => ({
       <div
         data-popover
         data-trigger-label={props.triggerLabel}
+        data-tooltip-detail={props.triggerTooltipDetail}
+        data-tooltip-tone={props.triggerTooltipTone}
         aria-expanded={props.expanded ?? props.open}
       >
-        <button type="button" ref={(el) => props.triggerRef?.(el)} data-mock-trigger="" />
+        <button type="button" ref={(el) => props.triggerRef?.(el)} data-mock-trigger="">
+          {props.trigger as never}
+        </button>
         {props.children as never}
       </div>
     );
@@ -222,5 +232,88 @@ describe("RightSidebarButton", () => {
     expect(lastPopover.props?.returnFocus?.()).toBe(
       host.querySelector<HTMLButtonElement>("[data-mock-trigger]"),
     );
+  });
+
+  it("shows LiveDot for collapsed active subagents, AlertGlyph for needs-input, and hides badges when expanded", () => {
+    const [tree, setTree] = createSignal<SubagentTreeModel>({
+      rootId: "aaaaaaaa-1111-4111-8111-111111111111",
+      rootTitle: "Root thread",
+      activeEntries: [],
+      completedEntries: [],
+      hasTree: true,
+      activeCount: 1,
+      needsInput: false,
+    });
+    const [docked, setDocked] = createSignal(false);
+    const activeThread = {
+      id: "aaaaaaaa-1111-4111-8111-111111111111",
+      title: "Root thread",
+      provider: "codex",
+      status: "idle",
+      labels: {},
+      pendingPermissions: [],
+    } as unknown as RenAgent;
+
+    dispose?.();
+    dispose = render(
+      () => (
+        <RightSidebarButton
+          layout={
+            {
+              barPopover: () => null,
+              barPopoverByKeyboard: () => false,
+              barPopoverReturnFocus: () => null,
+              barPopoverMotion: () => "none",
+            } as unknown as ShellLayout
+          }
+          thread={activeThread}
+          details={{
+            host: () => null,
+            remote: () => false,
+            draft: () => null,
+            draftTarget: () => null,
+            view,
+            activity: {
+              ...activity,
+              subagentTree: tree,
+            },
+          }}
+          held={false}
+          sameWorktreeThreads={[]}
+          docked={docked()}
+          onToggle={() => {}}
+          onOpenSubagent={() => {}}
+          onOpenGit={() => {}}
+          onOpenFiles={() => {}}
+        />
+      ),
+      host,
+    );
+
+    const trigger = host.querySelector("[data-mock-trigger]")!;
+    const popover = host.querySelector("[data-popover]")!;
+    expect(trigger.querySelector("[data-live-dot]")).not.toBeNull();
+    expect(trigger.querySelector("[data-alert-glyph]")).toBeNull();
+    expect(popover.getAttribute("data-tooltip-detail")).toBe("Active subagents");
+    expect(popover.getAttribute("data-tooltip-tone")).toBeNull();
+
+    setTree({
+      rootId: "aaaaaaaa-1111-4111-8111-111111111111",
+      rootTitle: "Root thread",
+      activeEntries: [],
+      completedEntries: [],
+      hasTree: true,
+      activeCount: 1,
+      needsInput: true,
+    });
+    expect(trigger.querySelector("[data-live-dot]")).toBeNull();
+    expect(trigger.querySelector("[data-alert-glyph]")).not.toBeNull();
+    expect(popover.getAttribute("data-tooltip-detail")).toBe("Subagent needs input");
+    expect(popover.getAttribute("data-tooltip-tone")).toBe("warn");
+
+    setDocked(true);
+    expect(trigger.querySelector("[data-live-dot]")).toBeNull();
+    expect(trigger.querySelector("[data-alert-glyph]")).toBeNull();
+    expect(popover.getAttribute("data-tooltip-detail")).toBeNull();
   });
 });

@@ -164,13 +164,13 @@ describe("LeftSidebar", () => {
     expect(mobileSettings).not.toBeNull();
     expect(host.querySelector('button[aria-label*="check for updates"]')).toBeNull();
 
-    expect(host.querySelector("[data-draft-dot]")).toBeNull();
+    expect(host.querySelector("[data-draft-active]")).toBeNull();
     setHasContent(true);
-    expect(host.querySelector("[data-draft-dot]")).not.toBeNull();
+    expect(host.querySelector("[data-draft-active]")).not.toBeNull();
     expect(host.querySelector('button[aria-label="New thread, draft in progress"]')).not.toBeNull();
     setNewThreadOpen(true);
-    expect(host.querySelector("[data-draft-dot]")).toBeNull();
+    expect(host.querySelector("[data-draft-active]")).toBeNull();
     setNewThreadOpen(false);
-    expect(host.querySelector("[data-draft-dot]")).not.toBeNull();
+    expect(host.querySelector("[data-draft-active]")).not.toBeNull();
   });
 });

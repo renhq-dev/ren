@@ -453,7 +453,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   const renderLeading = (item: Accessor<QuickSwitcherItem>): JSX.Element => {
     const current = item();
     if (current.kind === "terminal") {
-      return <TerminalGlyph badge size={16} class={styles.glyphSlot} />;
+      return <TerminalGlyph badge size={16} class={styles.icon} />;
     }
     if (current.kind === "project") {
       const project = () => item() as typeof current;

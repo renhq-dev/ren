@@ -32,10 +32,35 @@ export function AlertGlyph(props: { size: number; strokeWidth?: number }) {
       stroke-linecap="round"
       stroke-linejoin="round"
       aria-hidden="true"
+      data-alert-glyph=""
     >
       <circle cx="12" cy="12" r="10.5" fill="var(--warn)" />
       <line x1="12" x2="12" y1="7" y2="12.2" class={styles.badgeCutout} />
       <line x1="12" x2="12.01" y1="16.8" y2="16.8" class={styles.badgeCutout} />
+    </svg>
+  );
+}
+
+export function UpdateGlyph(props: { size: number; tone: "accent" | "warn" }) {
+  return (
+    <svg
+      width={props.size}
+      height={props.size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke-width="3.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+      data-update-mark={props.tone}
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="10.5"
+        fill={props.tone === "warn" ? "var(--warn)" : "var(--accent)"}
+      />
+      <path d="M12 16.5V7.5M8.2 11.2 12 7.4l3.8 3.8" class={styles.badgeCutout} />
     </svg>
   );
 }

@@ -54,6 +54,7 @@ function mount(scene: {
   parent?: { id: string; title: string } | null;
   returnTarget?: ReturnTarget | null;
   onWheelForward?: ((e: WheelEvent) => void) | null;
+  hasTerminals?: boolean;
   updateDot?: "accent" | "warn" | null;
   notice?: () => JSX.Element;
 }) {
@@ -130,7 +131,7 @@ function mount(scene: {
     },
     sidebarState: {},
     sameWorktreeThreads: [],
-    hasTerminals: false,
+    hasTerminals: scene.hasTerminals ?? false,
     updateDot: scene.updateDot ?? null,
     threadActions: {},
     onFindInThread: () => {},
@@ -367,7 +368,7 @@ describe("TopBar & TopChrome", () => {
     }
   });
 
-  it("shows a single update dot on LeftSidebarToggleButton only while the sidebar is fully off-screen", () => {
+  it("shows UpdateGlyph on LeftSidebarToggleButton only while the sidebar is fully off-screen", () => {
     const [leftOpen, setLeftOpen] = createSignal(true);
     const [leftPresent, setLeftPresent] = createSignal(true);
     const [updateDot, setUpdateDot] = createSignal<"accent" | "warn" | null>("accent");
@@ -415,25 +416,30 @@ describe("TopBar & TopChrome", () => {
       host,
     );
 
-    expect(host.querySelector("[data-update-dot]")).toBeNull();
+    expect(host.querySelector("[data-update-mark]")).toBeNull();
     setLeftOpen(false);
-    expect(host.querySelector("[data-update-dot]")).toBeNull();
+    expect(host.querySelector("[data-update-mark]")).toBeNull();
     setLeftPresent(false);
-    expect(host.querySelector("[data-update-dot]")?.getAttribute("data-update-dot")).toBe("accent");
+    expect(host.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe(
+      "accent",
+    );
     setUpdateDot("warn");
-    expect(host.querySelector("[data-update-dot]")?.getAttribute("data-update-dot")).toBe("warn");
+    expect(host.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe("warn");
     setUpdateDot(null);
-    expect(host.querySelector("[data-update-dot]")).toBeNull();
+    expect(host.querySelector("[data-update-mark]")).toBeNull();
     dispose?.();
     dispose = null;
 
     mount({ isMobile: true, leftSidebarVisible: false, updateDot: "accent" });
-    expect(host.querySelector("[data-update-dot]")?.getAttribute("data-update-dot")).toBe("accent");
+    expect(host.querySelector("[data-update-mark]")?.getAttribute("data-update-mark")).toBe(
+      "accent",
+    );
   });
 
-  it("shows the draft dot on NewThreadButton only when a background draft has content on desktop and phone", () => {
+  it("shows the inked draft state on NewThreadButton and lit cursor on TerminalsButton without corner dots", () => {
     const [newThreadOpen, setNewThreadOpen] = createSignal(false);
     const [hasDraft, setHasDraft] = createSignal(false);
+    const [hasTerminals, setHasTerminals] = createSignal(false);
     dispose = render(
       () => (
         <TopChrome
@@ -470,7 +476,9 @@ describe("TopBar & TopChrome", () => {
             hasRightSidebarContent: false,
             thread: null,
             sameWorktreeThreads: [],
-            hasTerminals: false,
+            get hasTerminals() {
+              return hasTerminals();
+            },
             onOpenQuickSwitcher: () => {},
             onOpenTerminals: calls.openTerminals,
             onClick: () => {},
@@ -480,16 +488,30 @@ describe("TopBar & TopChrome", () => {
       host,
     );
 
-    expect(host.querySelector("[data-draft-dot]")).toBeNull();
+    expect(host.querySelector("[data-draft-active]")).toBeNull();
+    expect(host.querySelector("[data-terminal-active]")).toBeNull();
     setHasDraft(true);
-    const dotBtn = host.querySelector<HTMLButtonElement>(
+    const draftBtn = host.querySelector<HTMLButtonElement>(
       'button[aria-label="New thread, draft in progress"]',
     );
-    expect(dotBtn).not.toBeNull();
-    expect(dotBtn?.dataset.tooltipDetail).toBe("Draft in progress");
-    expect(dotBtn?.querySelector("[data-draft-dot]")).not.toBeNull();
+    expect(draftBtn).not.toBeNull();
+    expect(draftBtn?.dataset.tooltipDetail).toBe("Draft in progress");
+    expect(draftBtn?.querySelector("[data-draft-active]")).not.toBeNull();
+    expect(draftBtn?.querySelector("[data-live-dot]")).toBeNull();
+
+    setHasTerminals(true);
+    const terminalsBtn = host.querySelector<HTMLButtonElement>(
+      'button[data-focus-key="terminals"]',
+    );
+    expect(terminalsBtn?.querySelector("[data-terminal-active]")).not.toBeNull();
+    expect(terminalsBtn?.querySelector("[data-terminal-active] rect")).not.toBeNull();
+    expect(terminalsBtn?.querySelector("[data-live-dot]")).toBeNull();
+    setHasTerminals(false);
+    expect(terminalsBtn?.querySelector("[data-terminal-active]")).toBeNull();
+    expect(terminalsBtn?.querySelector("svg rect")).toBeNull();
+
     setNewThreadOpen(true);
-    expect(host.querySelector("[data-draft-dot]")).toBeNull();
+    expect(host.querySelector("[data-draft-active]")).toBeNull();
     const rightToggle = host.querySelector('button[aria-label="Open right sidebar"]');
     expect(rightToggle?.closest("[hidden]")).not.toBeNull();
     dispose?.();
@@ -501,9 +523,11 @@ describe("TopBar & TopChrome", () => {
       thread,
       newThreadOpen: false,
       hasDraft: true,
+      hasTerminals: true,
     });
-    expect(host.querySelector("[data-draft-dot]")).not.toBeNull();
+    expect(host.querySelector("[data-draft-active]")).not.toBeNull();
+    expect(host.querySelector("[data-terminal-active]")).not.toBeNull();
     phone.setHasDraft(false);
-    expect(host.querySelector("[data-draft-dot]")).toBeNull();
+    expect(host.querySelector("[data-draft-active]")).toBeNull();
   });
 });

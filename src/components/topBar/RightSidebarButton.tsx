@@ -8,7 +8,8 @@ import type { StageDetails } from "../../lib/threads/stageDetails";
 import type { GitTab } from "../../lib/git/locationDiff";
 import rows from "../ui/MenuRows.module.css";
 import { IconBadge } from "../ui/IconBadge";
-import { StatusDot } from "../ui/StatusDot";
+import { LiveDot } from "../ui/LiveDot";
+import { AlertGlyph } from "../ui/StateGlyph";
 import { TopBarPopover } from "./TopBarPopover";
 import { RightSidebarContent } from "../rightSidebar/RightSidebarPanel";
 import styles from "./RightSidebarButton.module.css";
@@ -43,24 +44,26 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
   const subagentTree = createMemo(() =>
     props.thread ? (props.details.activity.subagentTree?.() ?? null) : null,
   );
-  const subagentBadgeTone = createMemo<"warn" | "accent" | null>(() => {
+  const subagentBadgeKind = createMemo<"needs_input" | "working" | null>(() => {
     if (expanded()) return null;
     const tree = subagentTree();
     if (!tree?.hasTree) return null;
-    if (tree.needsInput) return "warn";
-    return tree.activeCount > 0 ? "accent" : null;
+    if (tree.needsInput) return "needs_input";
+    return tree.activeCount > 0 ? "working" : null;
   });
   const subagentTooltipDetail = createMemo(() => {
-    const tree = subagentTree();
-    if (expanded() || !tree?.hasTree) return undefined;
-    if (tree.needsInput) return "Subagent needs input";
-    if (tree.activeCount > 0) return "Active subagents";
+    const kind = subagentBadgeKind();
+    if (kind === "needs_input") return "Subagent needs input";
+    if (kind === "working") return "Active subagents";
     return undefined;
   });
   const subagentBadge = createMemo(() => {
-    const tone = subagentBadgeTone();
-    return tone ? <StatusDot tone={tone} /> : null;
+    const kind = subagentBadgeKind();
+    if (kind === "needs_input") return <AlertGlyph size={10} strokeWidth={3.1} />;
+    if (kind === "working") return <LiveDot />;
+    return null;
   });
+  const subagentBadgeIsMark = createMemo(() => subagentBadgeKind() === "needs_input");
   const closePopover = () => props.layout.setBarPopoverOpen("rightSidebar", false);
   const openedByKeyboard = createMemo(() => props.layout.barPopoverByKeyboard());
   const initialFocus = createMemo(() => (openedByKeyboard() ? POPOVER_INITIAL_FOCUS : undefined));
@@ -92,12 +95,12 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
       triggerLabel={expanded() ? "Close right sidebar" : "Open right sidebar"}
       triggerTooltip="Toggle right sidebar"
       triggerTooltipDetail={subagentTooltipDetail()}
-      triggerTooltipTone={subagentBadgeTone() === "warn" ? "warn" : undefined}
+      triggerTooltipTone={subagentBadgeKind() === "needs_input" ? "warn" : undefined}
       triggerIcon
       triggerFocusKey="right-sidebar"
       triggerRef={(el) => (triggerEl = el)}
       trigger={
-        <IconBadge badge={subagentBadge()}>
+        <IconBadge badge={subagentBadge()} mark={subagentBadgeIsMark()}>
           <PanelRight size={20} strokeWidth={1.75} />
         </IconBadge>
       }
