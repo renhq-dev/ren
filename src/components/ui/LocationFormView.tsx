@@ -221,6 +221,27 @@ function LocationFormView(props: LocationFormViewProps) {
     input?.setSelectionRange(picked.length, picked.length);
   };
 
+  const invalidField = createMemo<LocationField | null>(() => {
+    const err = flow.shownError();
+    if (!err) return null;
+    const { kind } = view();
+    if (kind === "base") return "baseRef";
+    if (kind === "worktree") {
+      const { mode } = form();
+      if (mode === "checkout-branch") return "branch";
+      if (mode === "checkout-pr") return "prNumber";
+      return "branchName";
+    }
+    const { source } = form();
+    if (source === "directory") return "path";
+    if (source === "create") {
+      return err.startsWith("Directory") || err.startsWith("No directory at ")
+        ? "parentDirectory"
+        : "directoryName";
+    }
+    return err.startsWith("Directory") ? "targetDirectory" : "repository";
+  });
+
   const field = (
     name: LocationField,
     label: string,
@@ -229,7 +250,7 @@ function LocationFormView(props: LocationFormViewProps) {
   ) => {
     const drivesSuggestions = () =>
       name !== "directoryName" && flow.shownSuggestionField() === name;
-    const hasError = () => Boolean(flow.shownError());
+    const hasError = () => invalidField() === name;
     const describedBy = () => {
       const base = attrs["aria-describedby"];
       if (!hasError()) return base;
@@ -262,6 +283,10 @@ function LocationFormView(props: LocationFormViewProps) {
             if (drivesSuggestions()) setActiveSuggestion(-1);
           }}
           onKeyDown={(e) => {
+            if (e.key === "Enter" && e.repeat && !isImeKeyEvent(e)) {
+              e.preventDefault();
+              return;
+            }
             if (drivesSuggestions()) onSuggestionKeyDown(e);
           }}
           onInput={(e) => flow.patch({ [name]: e.currentTarget.value })}

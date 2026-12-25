@@ -96,32 +96,30 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
             }}
             class={`${list.scroll} ${styles.scroll}`}
           >
-            <Show
-              when={shown().items.length > 0}
-              fallback={<InlineEmpty class={styles.empty}>{props.empty}</InlineEmpty>}
-            >
-              <div id={listId()} role="listbox" aria-label={props.label} class={styles.list}>
-                <Keyed each={shown().items} by={props.by}>
-                  {(item, index) => {
-                    const selected = () => index() === shown().selectedIndex;
-                    return (
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        role="option"
-                        aria-selected={selected()}
-                        data-index={index()}
-                        class={`${rows.row} ${selected() ? styles.rowCursor : ""}`}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onPointerMove={(e) => onPointerMove(e, index())}
-                        onClick={() => props.onSelect(item())}
-                      >
-                        {props.children(item)}
-                      </button>
-                    );
-                  }}
-                </Keyed>
-              </div>
+            <div id={listId()} role="listbox" aria-label={props.label} class={styles.list}>
+              <Keyed each={shown().items} by={props.by}>
+                {(item, index) => {
+                  const selected = () => index() === shown().selectedIndex;
+                  return (
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      role="option"
+                      aria-selected={selected()}
+                      data-index={index()}
+                      class={`${rows.row} ${selected() ? styles.rowCursor : ""}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onPointerMove={(e) => onPointerMove(e, index())}
+                      onClick={() => props.onSelect(item())}
+                    >
+                      {props.children(item)}
+                    </button>
+                  );
+                }}
+              </Keyed>
+            </div>
+            <Show when={shown().items.length === 0}>
+              <InlineEmpty class={styles.empty}>{props.empty}</InlineEmpty>
             </Show>
           </div>
         </>

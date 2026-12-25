@@ -281,7 +281,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       },
       {
         action: "Open item menu",
-        subtitle: "On a focused thread, folder, file, or queued message",
+        subtitle: "On a focused thread, folder, terminal tab, or timeline item",
         keys: [["shift", "F10"], "or", ["Menu"]],
       },
       {

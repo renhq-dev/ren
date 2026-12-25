@@ -538,6 +538,10 @@ describe("NewThreadLocationBar", () => {
     hostBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     await frame();
     const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+    expect(document.activeElement).toBe(items[1]);
+    expect(items[1].tabIndex).toBe(0);
+    expect(items[0].tabIndex).toBe(-1);
+    press("ArrowUp");
     expect(document.activeElement).toBe(items[0]);
     press("ArrowUp");
     expect(document.activeElement).toBe(items[2]);

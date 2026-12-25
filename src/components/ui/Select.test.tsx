@@ -166,9 +166,13 @@ describe("Select keyboard", () => {
     search.value = "nonexistent";
     search.dispatchEvent(new InputEvent("input", { bubbles: true }));
     expect(search.getAttribute("aria-expanded")).toBe("true");
-    expect(search.getAttribute("aria-controls")).toBeNull();
-    expect(document.querySelector('[role="listbox"]')).toBeNull();
-    expect(document.querySelector('[role="status"]')?.textContent).toBe("No matches");
+    const emptyListbox = document.querySelector<HTMLElement>('[role="listbox"]')!;
+    expect(emptyListbox).not.toBeNull();
+    expect(search.getAttribute("aria-controls")).toBe(emptyListbox.id);
+    expect(emptyListbox.querySelectorAll('[role="option"]')).toHaveLength(0);
+    const status = document.querySelector<HTMLElement>('[role="status"]')!;
+    expect(status.textContent).toBe("No matches");
+    expect(emptyListbox.contains(status)).toBe(false);
   });
 
   it("opens with zero-motion from keyboard activation, instantOpen on pointer clicks, and turns DisclosureChevron", () => {

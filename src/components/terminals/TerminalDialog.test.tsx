@@ -719,6 +719,7 @@ describe("TerminalDialog behavior", () => {
         home: HOME,
       }),
     });
+    expect(dialog.getAttribute("data-host-id")).toBe("");
     const plus = createButton(dialog);
     const openPicker = async () => {
       plus.focus();

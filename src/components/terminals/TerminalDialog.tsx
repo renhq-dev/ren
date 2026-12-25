@@ -214,12 +214,11 @@ export function TerminalDialog(props: TerminalDialogProps) {
     </Show>
   );
 
-  const contentHostId = createMemo(
-    () =>
-      hostIdFromKey(props.store.activeId?.() ?? null) ??
-      props.store.quickCreateScope?.()?.hostId ??
-      "",
-  );
+  const contentHostId = createMemo(() => {
+    const activeId = props.store.activeId?.() ?? null;
+    if (activeId !== null) return hostIdFromKey(activeId) ?? "";
+    return props.store.quickCreateScope?.()?.hostId ?? "";
+  });
 
   return (
     <Dialog

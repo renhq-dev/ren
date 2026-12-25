@@ -173,6 +173,11 @@ describe("LocationFormView", () => {
     press("ArrowDown");
     press("ArrowDown");
     expect(input.getAttribute("aria-activedescendant")).toBe(options[1].id);
+    const enter = press("Enter");
+    expect(enter.defaultPrevented).toBe(true);
+    expect(input.value).toBe("/home/dev/beta");
+    expect(addProject).not.toHaveBeenCalled();
+
     const repeatEnter = new KeyboardEvent("keydown", {
       key: "Enter",
       repeat: true,
@@ -181,12 +186,6 @@ describe("LocationFormView", () => {
     });
     input.dispatchEvent(repeatEnter);
     expect(repeatEnter.defaultPrevented).toBe(true);
-    expect(input.value).toBe("~/");
-    expect(addProject).not.toHaveBeenCalled();
-
-    const enter = press("Enter");
-    expect(enter.defaultPrevented).toBe(true);
-    expect(input.value).toBe("/home/dev/beta");
     expect(addProject).not.toHaveBeenCalled();
   });
 
@@ -239,9 +238,13 @@ describe("LocationFormView", () => {
     });
 
     const dirName = container.querySelector<HTMLInputElement>('input[data-field="directoryName"]')!;
+    const parentDir = container.querySelector<HTMLInputElement>(
+      'input[data-field="parentDirectory"]',
+    )!;
     expect(dirName.getAttribute("role")).toBeNull();
     expect(dirName.getAttribute("aria-invalid")).toBeNull();
     expect(dirName.getAttribute("aria-describedby")).toBeNull();
+    expect(parentDir.getAttribute("aria-invalid")).toBeNull();
 
     container
       .querySelector("form")!
@@ -250,5 +253,7 @@ describe("LocationFormView", () => {
     const errorId = dirName.getAttribute("aria-describedby")!;
     expect(errorId).toBeTruthy();
     expect(document.getElementById(errorId)?.textContent).toContain("Invalid name");
+    expect(parentDir.getAttribute("aria-invalid")).toBeNull();
+    expect(parentDir.getAttribute("aria-describedby")).toBeNull();
   });
 });

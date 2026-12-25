@@ -280,7 +280,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
         aria-disabled={props.disabled || undefined}
         aria-haspopup={props.searchable ? "dialog" : "listbox"}
         aria-expanded={open()}
-        aria-controls={open() && !props.searchable && visible().length > 0 ? listId : undefined}
+        aria-controls={open() && !props.searchable ? listId : undefined}
         aria-activedescendant={props.searchable ? undefined : activeId()}
         aria-invalid={props.invalid ? "true" : undefined}
         aria-label={props["aria-label"]}
@@ -346,7 +346,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                   aria-label={props.searchLabel ?? "Search"}
                   role="combobox"
                   aria-expanded="true"
-                  aria-controls={visible().length > 0 ? listId : undefined}
+                  aria-controls={listId}
                   aria-autocomplete="list"
                   aria-activedescendant={activeId()}
                   inputRef={(el) => {
@@ -364,94 +364,90 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                 />
               </div>
             </Show>
-            <Show
-              when={visible().length > 0}
-              fallback={
-                <div class={styles.empty} role="status">
-                  {props.emptyLabel ?? "No matches"}
-                </div>
-              }
-            >
-              <div
-                ref={(el) => {
-                  listEl = el;
-                  fadeHandle = attachScrollFade(el);
-                  attachMenuGlide(el, {
-                    rows: `.${rows.row}:not([aria-disabled="true"])`,
-                    cursor: '[data-active="true"]',
-                  });
-                  requestAnimationFrame(() => {
-                    if (active() >= 0) reveal(active(), true);
-                  });
-                }}
-                id={listId}
-                class={`${rows.scroll} ${styles.list}`}
-                role="listbox"
-                aria-label={props.menuLabel ?? props["aria-label"]}
-                onMouseDown={(e) => e.preventDefault()}
-              >
-                <Keyed each={sections()} by={selectSectionKey}>
-                  {(section) => {
-                    const headingId = `${listId}-g-${section().group?.id ?? ""}`;
-                    const items = (
-                      <Keyed each={section().items} by={(item) => item.option.value}>
-                        {(item) => {
-                          const isSelected = () => item().option.value === props.value;
-                          const icon = createMemo(() => {
-                            const render = props.menuIcon ?? props.icon;
-                            return render ? render(item().option) : null;
-                          });
-                          return (
-                            <div
-                              id={optionId(item().index)}
-                              role="option"
-                              aria-selected={isSelected()}
-                              aria-disabled={item().option.disabled ? "true" : undefined}
-                              class={`${rows.row} ${styles.option} ${isSelected() ? rows.rowActive : ""}`}
-                              data-active={active() === item().index ? "true" : undefined}
-                              onPointerMove={() => {
-                                if (!item().option.disabled) setActive(item().index);
-                              }}
-                              onClick={() => choose(item().option)}
-                            >
-                              <span class={rows.rowLeft}>
-                                <Show when={icon()}>
-                                  {(node) => <span class={styles.icon}>{node()}</span>}
-                                </Show>
-                                <span class={styles.optionMain}>
-                                  <span class={rows.rowLabel}>{item().option.label}</span>
-                                  {props.tag ? props.tag(item().option) : null}
-                                </span>
-                              </span>
-                              <Show when={isSelected()}>
-                                <Check
-                                  size={16}
-                                  strokeWidth={2}
-                                  class={rows.rowCheck}
-                                  aria-hidden="true"
-                                />
-                              </Show>
-                            </div>
-                          );
-                        }}
-                      </Keyed>
-                    );
-                    return (
-                      <Show when={section().group} fallback={items}>
-                        {(group) => (
-                          <div role="group" aria-labelledby={headingId} class={styles.group}>
-                            <div id={headingId} class={styles.groupLabel}>
-                              <span class={styles.groupText}>{group().label}</span>
-                            </div>
-                            {items}
-                          </div>
-                        )}
-                      </Show>
-                    );
-                  }}
-                </Keyed>
+            <Show when={visible().length === 0}>
+              <div class={styles.empty} role="status">
+                {props.emptyLabel ?? "No matches"}
               </div>
             </Show>
+            <div
+              ref={(el) => {
+                listEl = el;
+                fadeHandle = attachScrollFade(el);
+                attachMenuGlide(el, {
+                  rows: `.${rows.row}:not([aria-disabled="true"])`,
+                  cursor: '[data-active="true"]',
+                });
+                requestAnimationFrame(() => {
+                  if (active() >= 0) reveal(active(), true);
+                });
+              }}
+              id={listId}
+              class={`${rows.scroll} ${styles.list} ${visible().length === 0 ? styles.listEmpty : ""}`}
+              role="listbox"
+              aria-label={props.menuLabel ?? props["aria-label"]}
+              onMouseDown={(e) => e.preventDefault()}
+            >
+              <Keyed each={sections()} by={selectSectionKey}>
+                {(section) => {
+                  const headingId = `${listId}-g-${section().group?.id ?? ""}`;
+                  const items = (
+                    <Keyed each={section().items} by={(item) => item.option.value}>
+                      {(item) => {
+                        const isSelected = () => item().option.value === props.value;
+                        const icon = createMemo(() => {
+                          const render = props.menuIcon ?? props.icon;
+                          return render ? render(item().option) : null;
+                        });
+                        return (
+                          <div
+                            id={optionId(item().index)}
+                            role="option"
+                            aria-selected={isSelected()}
+                            aria-disabled={item().option.disabled ? "true" : undefined}
+                            class={`${rows.row} ${styles.option} ${isSelected() ? rows.rowActive : ""}`}
+                            data-active={active() === item().index ? "true" : undefined}
+                            onPointerMove={() => {
+                              if (!item().option.disabled) setActive(item().index);
+                            }}
+                            onClick={() => choose(item().option)}
+                          >
+                            <span class={rows.rowLeft}>
+                              <Show when={icon()}>
+                                {(node) => <span class={styles.icon}>{node()}</span>}
+                              </Show>
+                              <span class={styles.optionMain}>
+                                <span class={rows.rowLabel}>{item().option.label}</span>
+                                {props.tag ? props.tag(item().option) : null}
+                              </span>
+                            </span>
+                            <Show when={isSelected()}>
+                              <Check
+                                size={16}
+                                strokeWidth={2}
+                                class={rows.rowCheck}
+                                aria-hidden="true"
+                              />
+                            </Show>
+                          </div>
+                        );
+                      }}
+                    </Keyed>
+                  );
+                  return (
+                    <Show when={section().group} fallback={items}>
+                      {(group) => (
+                        <div role="group" aria-labelledby={headingId} class={styles.group}>
+                          <div id={headingId} class={styles.groupLabel}>
+                            <span class={styles.groupText}>{group().label}</span>
+                          </div>
+                          {items}
+                        </div>
+                      )}
+                    </Show>
+                  );
+                }}
+              </Keyed>
+            </div>
           </div>
         )}
       </Popover>

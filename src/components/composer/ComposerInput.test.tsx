@@ -680,7 +680,11 @@ describe("ComposerInput mention dismissal", () => {
         "No matching",
       ),
     );
-    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    const emptyList = document.querySelector('[role="listbox"]')!;
+    expect(emptyList).not.toBeNull();
+    expect(emptyList.querySelectorAll('[role="option"]')).toHaveLength(0);
+    expect(emptyList.textContent).toBe("");
+    expect(view.textarea.getAttribute("aria-controls")).toBe(emptyList.id);
     expect(document.querySelector('[data-suggestion-popover="true"]')?.textContent).not.toContain(
       "↑↓ ↵",
     );
@@ -865,7 +869,10 @@ describe("ComposerInput skill list", () => {
         "No matching skills",
       ),
     );
-    expect(list()).toBeNull();
+    expect(list()).not.toBeNull();
+    expect(list()!.querySelectorAll('[role="option"]')).toHaveLength(0);
+    expect(list()!.textContent).toBe("");
+    expect(view.textarea.getAttribute("aria-controls")).toBe(list()!.id);
     expect(document.querySelector('[data-suggestion-popover="true"]')?.textContent).not.toContain(
       "↑↓ ↵",
     );

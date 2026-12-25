@@ -10,10 +10,21 @@
   scrollbar-gutter: stable;
 }
 
+.scroll:has(> .list:empty) {
+  gap: 0;
+}
+
 .list {
   display: flex;
   flex-direction: column;
   gap: var(--gap-list);
+}
+
+.list:empty {
+  height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
 }
 
 .rowCursor:not([data-hover-glide-row]):not(:active) {

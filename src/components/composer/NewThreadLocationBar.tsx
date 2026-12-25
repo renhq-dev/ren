@@ -192,7 +192,14 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const [hostOpen, setHostOpen] = createSignal(false);
   const [hostByKeyboard, setHostByKeyboard] = createSignal(false);
-  const hostMenuFocus = createMemo(() => (hostByKeyboard() ? MENU_ITEM_FIRST : undefined));
+  const hostMenuFocus = createMemo(() =>
+    hostByKeyboard()
+      ? [
+          '[role="menuitemradio"][aria-checked="true"]:not(:disabled):not([aria-disabled="true"])',
+          ...MENU_ITEM_FIRST,
+        ]
+      : undefined,
+  );
   const [formOpen, setFormOpen] = createSignal(false);
   const [isShort, setIsShort] = createSignal(readIsShort());
   const [query, setQuery] = createSignal("");
