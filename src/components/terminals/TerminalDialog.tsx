@@ -1,9 +1,10 @@
-import { batch, createEffect, createMemo, createSignal, lazy, onCleanup, Show } from "solid-js";
+import { batch, createMemo, createSignal, lazy, onCleanup, Show } from "solid-js";
 import TerminalIcon from "lucide-solid/icons/terminal";
 import { isCoarsePointer, prefersReducedMotion } from "../../lib/platform/media";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { preloadSoon } from "../../lib/idle";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { isTerminalFocusExitShortcut } from "../../lib/interaction/shortcuts";
 import { createSpringSlot, REST_UNIT, SPRING_UI, type SpringLayer } from "../../lib/motion/spring";
 import type { TerminalSignInSession } from "../../lib/terminals/terminalProtocol";
@@ -137,13 +138,14 @@ export function TerminalDialog(props: TerminalDialogProps) {
     });
   };
 
-  createEffect(() => {
-    if (!props.store.isOpen()) {
+  bindObserver(
+    () => !props.store.isOpen(),
+    () => {
       railMotion.stop();
       unlockXterm();
       setRailGliding(false);
-    }
-  });
+    },
+  );
   onCleanup(() => {
     railMotion.stop();
     unlockXterm();
@@ -157,9 +159,7 @@ export function TerminalDialog(props: TerminalDialogProps) {
   const hasTerminals = createMemo(
     () => props.store.groups().local.length + props.store.groups().other.length > 0,
   );
-  createEffect(() => {
-    if (hasTerminals()) preloadSoon(preloadTerminalCanvas);
-  });
+  bindObserver(hasTerminals, () => preloadSoon(preloadTerminalCanvas));
 
   const setChrome = (el: HTMLDivElement) => {
     chromeEl = el;

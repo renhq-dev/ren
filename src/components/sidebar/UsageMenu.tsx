@@ -1,14 +1,6 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  Index,
-  lazy,
-  onCleanup,
-  Show,
-} from "solid-js";
+import { createMemo, createSignal, createUniqueId, Index, lazy, onCleanup, Show } from "solid-js";
 import { FIRST_MENU_ITEM, focusFirstMenuItem } from "../../lib/interaction/menuKeys";
+import { bindObserver } from "../../lib/interaction/reactive";
 import CircleExclamationPoint from "lucide-solid/icons/circle-exclamation-point";
 import Gauge from "lucide-solid/icons/gauge";
 import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
@@ -214,23 +206,19 @@ export function UsageMenu(props: UsageMenuProps) {
     props.onOpenHarness?.(harnessId, returnEl, hostId);
   };
 
-  createEffect(() => {
-    panelMounts();
-    if (!open() || !openedByKeyboard()) return;
-    const mobile = props.isMobile;
-    onCleanup(
+  bindObserver(
+    () => (open() && openedByKeyboard() ? { mount: panelMounts(), mobile: props.isMobile } : null),
+    ({ mobile }) =>
       focusFirstMenuItem(
         () => (mobile ? sheetEl : document.getElementById(popoverId)),
         mobile ? sheetEl : triggerEl,
       ),
-    );
-  });
+  );
 
-  createEffect(() => {
-    if (!props.leftSidebarVisible && open()) {
-      setOpenWithNotify(false);
-    }
-  });
+  bindObserver(
+    () => !props.leftSidebarVisible && open(),
+    () => setOpenWithNotify(false),
+  );
 
   onCleanup(() => {
     clearDismissSuppression();

@@ -1,5 +1,6 @@
 import {
   createEffect,
+  createMemo,
   createSignal,
   on,
   onCleanup,
@@ -7,8 +8,11 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
-import type { TimelineItem } from "./timeline";
+import { createArrivalMark, opensPrompt, type BottomAnchor } from "../motion/scrollAnchor";
+import { prefersReducedMotion } from "../platform/media";
+import { timelineAtBottom, type TimelineItem } from "./timeline";
 import { collectConfirmedMessageIds, findMatchedOptimisticIds } from "./timelineReconcile";
+import type { TimelineSession } from "./timelineSession";
 
 type PendingTimelineMessages = Parameters<typeof findMatchedOptimisticIds>[1];
 
@@ -188,4 +192,150 @@ export function createTopOverlayInset(options: {
   });
 
   return topOverlayInset;
+}
+
+interface TimelineViewportOptimisticSink {
+  sendSeqFor: (threadId: string | null) => number;
+  messagesFor: (threadId: string | null) => readonly unknown[];
+}
+
+export function bindTimelineViewportEffects(options: {
+  session: Pick<TimelineSession, "ready" | "loadError" | "behind" | "prepareForSentTurn">;
+  anchor: Pick<BottomAnchor, "grace" | "arrive" | "sync" | "glide">;
+  threadArrival: { cancel: () => void };
+  atLatest: Accessor<boolean>;
+  threadId: Accessor<string | null>;
+  creating: Accessor<boolean>;
+  optimistic: () => TimelineViewportOptimisticSink | undefined;
+  bottomInset: Accessor<number>;
+  promptOpen: Accessor<boolean>;
+  searchOpen: Accessor<boolean>;
+  onAtBottomChange: (atBottom: boolean) => void;
+}): void {
+  const { session, anchor, threadArrival } = options;
+  const promptArrival = createArrivalMark();
+  createEffect(
+    on(
+      () => ({ threadId: options.threadId(), open: options.promptOpen() }),
+      (next, prev) => {
+        if (prev && opensPrompt(prev, next)) promptArrival.mark();
+      },
+    ),
+  );
+
+  createEffect(
+    on(
+      options.bottomInset,
+      (next, prev) => {
+        if (!session.ready()) {
+          anchor.grace();
+          return;
+        }
+        if (promptArrival.take()) {
+          anchor.grace();
+          anchor.arrive(!prefersReducedMotion());
+        } else if (prev !== undefined && next > prev) anchor.sync();
+        else {
+          anchor.grace();
+          anchor.sync();
+        }
+      },
+      { defer: true },
+    ),
+  );
+
+  let lastSendThreadId: string | null = null;
+  let lastSendSeq = 0;
+  const consumedSends = new Map<string, number>();
+  createEffect(() => {
+    const id = options.threadId();
+    const seq = options.optimistic()?.sendSeqFor(id) ?? 0;
+    const creating = options.creating();
+    const consumed = id === null ? 0 : (consumedSends.get(id) ?? 0);
+    const sent =
+      id !== null &&
+      seq > 0 &&
+      (id === lastSendThreadId ? seq > lastSendSeq : creating && seq > consumed);
+    lastSendThreadId = id;
+    lastSendSeq = seq;
+    if (!sent || !id) return;
+    consumedSends.set(id, seq);
+    threadArrival.cancel();
+    const message = untrack(() => options.optimistic()?.messagesFor(id) ?? []).at(-1);
+    anchor.grace(450);
+    queueMicrotask(() => {
+      if (!session.prepareForSentTurn(id) || !message) return;
+      anchor.glide(!prefersReducedMotion());
+    });
+  });
+
+  createEffect(() => {
+    if (!session.ready()) threadArrival.cancel();
+  });
+
+  const atBottom = createMemo(() =>
+    timelineAtBottom({
+      ready: session.ready(),
+      failed: session.loadError() !== null,
+      recovering: session.behind(),
+      searching: options.searchOpen(),
+      atLatest: options.atLatest(),
+    }),
+  );
+  createEffect(() => options.onAtBottomChange(atBottom()));
+  onCleanup(() => options.onAtBottomChange(false));
+}
+
+export function bindTimelineSearchEffects(options: {
+  state: Accessor<unknown>;
+  open: Accessor<boolean>;
+  blocks: Accessor<unknown>;
+  historyVersion: Accessor<string>;
+  threadId: Accessor<string | null>;
+  columnEl: () => HTMLElement;
+  repaintMs: number;
+  paint: () => void;
+  invalidatePaint: () => void;
+  onSuspend: () => void;
+  onResume: () => void;
+  onRefresh: () => void;
+  onReset: () => void;
+  onCleanup?: () => void;
+}): void {
+  let repaintTimer = 0;
+  const scheduleRepaint = () => {
+    repaintTimer ||= window.setTimeout(() => {
+      repaintTimer = 0;
+      options.invalidatePaint();
+      untrack(options.paint);
+    }, options.repaintMs);
+  };
+
+  createEffect(on([options.state, options.open], options.paint));
+  createEffect(() => {
+    if (!options.open()) {
+      options.onSuspend();
+      return;
+    }
+    untrack(options.onResume);
+    createEffect(on(options.blocks, scheduleRepaint, { defer: true }));
+    const observer = new MutationObserver((records) => {
+      const inText = records.some(({ target }) => {
+        const el = target instanceof Element ? target : target.parentElement;
+        return el?.closest("[data-search-text]");
+      });
+      if (inText) scheduleRepaint();
+    });
+    observer.observe(options.columnEl(), { childList: true, characterData: true, subtree: true });
+    onCleanup(() => {
+      observer.disconnect();
+      window.clearTimeout(repaintTimer);
+      repaintTimer = 0;
+    });
+  });
+  createEffect(on(options.historyVersion, options.onRefresh, { defer: true }));
+  createEffect(on(options.threadId, options.onReset, { defer: true }));
+  onCleanup(() => {
+    options.onCleanup?.();
+  });
 }

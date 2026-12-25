@@ -1,12 +1,4 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-  Show,
-  untrack,
-} from "solid-js";
+import { createMemo, createSignal, onCleanup, onMount, Show, untrack } from "solid-js";
 import EyeOff from "lucide-solid/icons/eye-off";
 import Gauge from "lucide-solid/icons/gauge";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
@@ -18,11 +10,8 @@ import {
   focusFirstAvailable,
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
-import {
-  createListDragController,
-  type ListDragController,
-  type ListDragSnapshot,
-} from "../../lib/motion/listDrag";
+import { bindObserver } from "../../lib/interaction/reactive";
+import { createReactiveListDrag } from "../../lib/motion/listDrag";
 import { Keyed } from "../../lib/keyed";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { countUsageReportsBySource } from "../../lib/usage/usageIdentity";
@@ -67,9 +56,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
   const frames = createAnimationFrames();
   let scrollEl: HTMLDivElement | undefined;
   const [cardsEl, setCardsEl] = createSignal<HTMLDivElement>();
-  let dragController: ListDragController | undefined;
   const flip = createFlipController();
-  const [dragState, setDragState] = createSignal<ListDragSnapshot>({ phase: "idle" });
 
   const visibleReports = createMemo(() =>
     orderUsageReports(filterVisibleUsageReports(props.reports), props.order),
@@ -130,28 +117,6 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
       attentionUnresolved().length === 0 &&
       (visibleReports().length > 0 || attentionAllUnresolved().length > 0),
   );
-  const activeDrag = createMemo(() => {
-    const state = dragState();
-    return state.phase === "idle" ? null : state;
-  });
-  const dropLine = createMemo(() => {
-    const state = dragState();
-    return state.phase === "dragging" ? state.target : null;
-  });
-  const dragSourcePhase = (id: string): "dragging" | "settling" | undefined => {
-    const active = activeDrag();
-    return active?.id === id ? active.phase : undefined;
-  };
-  const dragGhost = createMemo(() =>
-    resolveUsageDragGhost(
-      activeDrag(),
-      visibleReports(),
-      sourceCounts(),
-      props.alternateAccounts ?? [],
-      props.parentHarnessByAccountId,
-    ),
-  );
-
   const reorderReport = (reportId: string, toIndex: number) => {
     const container = scrollEl;
     const armed = flip.capture(container);
@@ -159,49 +124,43 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     if (armed) flip.commit(container);
   };
 
-  createEffect(() => {
-    if (!isOpen()) flip.cancel();
+  bindObserver(
+    () => !isOpen(),
+    () => flip.cancel(),
+  );
+  const drag = createReactiveListDrag({
+    listEl: cardsEl,
+    enabled: canDragCards,
+    getScrollEl: () => scrollEl,
+    canStart: canDragCards,
+    getItemIds: visibleReportIds,
+    measureGhost: (itemEl) => {
+      const cardRect = itemEl.getBoundingClientRect();
+      const headerEl = itemEl.querySelector<HTMLElement>("[data-reorder-ghost-anchor]");
+      const headerHeight = headerEl ? headerEl.getBoundingClientRect().height : 24;
+      const padTop = Number.parseFloat(getComputedStyle(itemEl).paddingTop) || 10;
+      return {
+        left: cardRect.left,
+        top: cardRect.top,
+        width: cardRect.width,
+        height: Math.round(headerHeight + padTop * 2),
+      };
+    },
+    onDragStart: () => flip.cancel(),
+    onDrop: reorderReport,
+    onDragActiveChange: (active) => props.onDragActiveChange?.(active),
   });
-  createEffect(() => {
-    const el = cardsEl();
-    if (!el || !canDragCards()) return;
-    const controller = createListDragController({
-      listEl: el,
-      getScrollEl: () => scrollEl,
-      canStart: canDragCards,
-      getItemIds: visibleReportIds,
-      measureGhost: (itemEl) => {
-        const cardRect = itemEl.getBoundingClientRect();
-        const headerEl = itemEl.querySelector<HTMLElement>("[data-reorder-ghost-anchor]");
-        const headerHeight = headerEl ? headerEl.getBoundingClientRect().height : 24;
-        const padTop = Number.parseFloat(getComputedStyle(itemEl).paddingTop) || 10;
-        return {
-          left: cardRect.left,
-          top: cardRect.top,
-          width: cardRect.width,
-          height: Math.round(headerHeight + padTop * 2),
-        };
-      },
-      onDragStart: () => flip.cancel(),
-      onStateChange: setDragState,
-      onDrop: reorderReport,
-    });
-    dragController = controller;
-    onCleanup(() => {
-      controller.dispose();
-      if (dragController === controller) dragController = undefined;
-    });
-  });
-  createEffect(() => {
-    const active = activeDrag();
-    if (!active) return;
-    if (!visibleReportIds().includes(active.id)) {
-      dragController?.cancelImmediate();
-    }
-  });
-  createEffect(() => {
-    props.onDragActiveChange?.(dragState().phase === "dragging");
-  });
+  const dropLine = drag.dropLine;
+  const dragSourcePhase = drag.dragSourcePhase;
+  const dragGhost = createMemo(() =>
+    resolveUsageDragGhost(
+      drag.activeDrag(),
+      visibleReports(),
+      sourceCounts(),
+      props.alternateAccounts ?? [],
+      props.parentHarnessByAccountId,
+    ),
+  );
 
   const togglePin = (key: string, rowHidden: boolean, hideKey = key) => {
     const nextPinned = rowHidden ? true : !props.pinnedKeys.has(key);
@@ -232,7 +191,6 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
   onMount(() => props.onMounted());
   onCleanup(() => {
     flip.cancel();
-    props.onDragActiveChange?.(false);
   });
 
   const editButton = () => (
@@ -421,7 +379,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
       <UsageDragGhost
         ghost={dragGhost()}
         onGhostEl={(el) => {
-          dragController?.setGhostEl(el);
+          drag.setGhostEl(el);
         }}
       />
       <Show when={props.showClose && canEdit()}>

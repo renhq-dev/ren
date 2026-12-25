@@ -1,4 +1,4 @@
-import { createMemo, createRoot } from "solid-js";
+import { createMemo, createRoot, untrack } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   catalogDisabledBaseHarnesses,
@@ -67,17 +67,21 @@ describe("accountRegistry", () => {
     createRoot((dispose) => {
       const parent = createMemo(() => resolveParentHarness("claude-work"));
       const tag = createMemo(() => resolveAccountTag("claude"));
-      expect([parent(), tag(), registeredParentHarnessByAccountId().size]).toEqual([null, null, 0]);
+      expect([untrack(parent), untrack(tag), registeredParentHarnessByAccountId().size]).toEqual([
+        null,
+        null,
+        0,
+      ]);
 
       setRegisteredAlternateAccounts([
         { id: "claude-work", parentHarnessId: "claude", label: "Work", enabled: true },
         { id: "codex-work", parentHarnessId: "codex", label: "Work", enabled: true },
       ]);
       expect([
-        parent(),
+        untrack(parent),
         resolveHarnessBrand("claude-work"),
         resolveModelBrand(null, "codex-work"),
-        tag(),
+        untrack(tag),
         resolveAccountTag(" CLAUDE-WORK "),
         formatBaseHarnessLabel("claude-work"),
         shouldShowHarnessPrefix("gpt-5.4", "codex-work"),
@@ -94,7 +98,7 @@ describe("accountRegistry", () => {
       ]);
       expect(resolveParentHarness("claude-work", new Map())).toBeNull();
       resetRegisteredAlternateAccounts();
-      expect([parent(), tag()]).toEqual([null, null]);
+      expect([untrack(parent), untrack(tag)]).toEqual([null, null]);
       dispose();
     });
 

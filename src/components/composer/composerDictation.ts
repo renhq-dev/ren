@@ -1,7 +1,8 @@
-import { createEffect, createMemo, on, onCleanup, type Accessor } from "solid-js";
+import { createMemo, type Accessor } from "solid-js";
 import { isCoarsePointer } from "../../lib/platform/media";
 import type { DraftContent } from "../../lib/composer/composerDrafts";
 import {
+  bindDictationGuards,
   createDictation,
   createDictationAnchor,
   previewDictation,
@@ -10,6 +11,7 @@ import {
 import { dictationAvailable } from "../../lib/voice/hostDictation";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { bindOverlay } from "../../lib/interaction/overlay";
+import { bindObserver } from "../../lib/interaction/reactive";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { SkillEntry } from "../../lib/composer/skills";
 import { haptic } from "../../lib/platform/platform";
@@ -130,8 +132,7 @@ export function createComposerDictation(input: {
       input.field()?.focusRange(anchor.range.start, anchor.range.end);
   };
 
-  createEffect(() => {
-    if (!active()) return;
+  bindObserver(active, () => {
     bindOverlay({
       modal: false,
       contains: () => true,
@@ -141,30 +142,13 @@ export function createComposerDictation(input: {
     });
   });
 
-  createEffect(on(input.sessionKey, () => dictation.cancel(), { defer: true }));
-  createEffect(() => {
-    if (input.held()) dictation.cancel();
+  bindDictationGuards(dictation, {
+    sessionKey: input.sessionKey,
+    held: input.held,
+    locked: input.locked,
+    offline: input.offline,
+    offlineHostMessage: "Dictation stopped because the connection was lost.",
   });
-
-  createEffect(
-    on(
-      input.locked,
-      (locked) => {
-        if (locked) dictation.cancel();
-      },
-      { defer: true },
-    ),
-  );
-
-  createEffect(
-    on(input.offline, (offline) => {
-      if (offline && dictation.engine() === "host") {
-        dictation.cancel("Dictation stopped because the connection was lost.");
-      }
-    }),
-  );
-
-  onCleanup(() => dictation.cancel());
 
   return {
     phase: dictation.phase,

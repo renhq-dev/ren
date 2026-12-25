@@ -94,7 +94,7 @@ export function bindObserver<T>(
       (value) => {
         if (value === null || value === undefined || value === false) return;
         const cleanup = untrack(() => attach(value));
-        if (cleanup) onCleanup(cleanup);
+        if (typeof cleanup === "function") onCleanup(cleanup);
       },
       { defer: options?.defer ?? false },
     ),

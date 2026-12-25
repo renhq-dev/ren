@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildHostOptions, type HostOption } from "../../lib/daemon/hostOptions";
@@ -44,7 +44,9 @@ vi.mock("./terminalPaneLoader", () => ({
     onExitFocus?: () => void;
     onFocusChange?: (focused: boolean) => void;
   }) => {
-    paneAutofocusCalls.push({ terminalId: props.terminalId, autofocus: props.autofocus });
+    untrack(() =>
+      paneAutofocusCalls.push({ terminalId: props.terminalId, autofocus: props.autofocus }),
+    );
     paneProps.push(props);
     return null;
   },
@@ -122,12 +124,12 @@ function openDialog(
   const all = () => [...local(), ...other()];
   const create = vi.fn(async () => {});
   const stop = vi.fn(async (id: string) => {
-    const order = all();
+    const order = untrack(all);
     const idx = order.findIndex((t) => t.id === id);
     const next = idx >= 0 ? (order[idx - 1]?.id ?? order[idx + 1]?.id ?? null) : null;
     setLocal((prev) => prev.filter((t) => t.id !== id));
     setOther((prev) => prev.filter((t) => t.id !== id));
-    if (active() === id) setActive(next);
+    if (untrack(active) === id) setActive(next);
   });
   const rename = vi.fn(async (id: string, title: string) =>
     extra?.rename ? extra.rename(id, title, setActionError) : true,

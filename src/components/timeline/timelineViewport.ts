@@ -1,13 +1,4 @@
-import {
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-  untrack,
-} from "solid-js";
+import { batch, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import {
   arrivalMotion,
   createLiveCommit,
@@ -15,18 +6,13 @@ import {
   planLiveLanding,
   type ArrivalMotion,
 } from "../../lib/timeline/arrivals";
-import { timelineAtBottom } from "../../lib/timeline/timeline";
 import { prefersReducedMotion } from "../../lib/platform/media";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
 import { createPresence, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { isScrollKeyBlocked } from "../../lib/interaction/overlay";
-import {
-  bindBottomAnchor,
-  createArrivalMark,
-  opensPrompt,
-  type BottomAnchor,
-} from "../../lib/motion/scrollAnchor";
+import { bindBottomAnchor, type BottomAnchor } from "../../lib/motion/scrollAnchor";
 import type { TimelineItem } from "../../lib/timeline/timeline";
+import { bindTimelineViewportEffects } from "../../lib/timeline/timelineEffects";
 import type { TimelineBlock } from "../../lib/timeline/turns";
 import type { TimelineSession, TimelineSessionView } from "../../lib/timeline/timelineSession";
 import { addFlightPart, flightGraceMs } from "../../lib/platform/keyboardFlight";
@@ -210,77 +196,24 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
       });
     });
 
-    const promptArrival = createArrivalMark();
-    createEffect(
-      on(
-        () => ({ threadId: binding.threadId(), open: binding.promptOpen() }),
-        (next, prev) => {
-          if (prev && opensPrompt(prev, next)) promptArrival.mark();
-        },
-      ),
-    );
-
-    createEffect(
-      on(
-        binding.bottomInset,
-        (next, prev) => {
-          if (!session.ready()) {
-            anchor.grace();
-            return;
-          }
-          if (promptArrival.take()) {
-            anchor.grace();
-            anchor.arrive(!prefersReducedMotion());
-          } else if (prev !== undefined && next > prev) anchor.sync();
-          else {
-            anchor.grace();
-            anchor.sync();
-          }
-        },
-        { defer: true },
-      ),
-    );
-
-    let lastSendThreadId: string | null = null;
-    let lastSendSeq = 0;
-    const consumedSends = new Map<string, number>();
-    createEffect(() => {
-      const id = binding.threadId();
-      const seq = binding.optimistic()?.sendSeqFor(id) ?? 0;
-      const creating = binding.creating();
-      const consumed = id === null ? 0 : (consumedSends.get(id) ?? 0);
-      const sent =
-        id !== null &&
-        seq > 0 &&
-        (id === lastSendThreadId ? seq > lastSendSeq : creating && seq > consumed);
-      lastSendThreadId = id;
-      lastSendSeq = seq;
-      if (!sent || !id) return;
-      consumedSends.set(id, seq);
-      threadArrival.cancel();
-      const message = untrack(() => binding.optimistic()?.messagesFor(id) ?? []).at(-1);
-      anchor.grace(450);
-      queueMicrotask(() => {
-        if (!session.prepareForSentTurn(id) || !message) return;
-        anchor.glide(!prefersReducedMotion());
-      });
+    bindTimelineViewportEffects({
+      session,
+      anchor: {
+        grace: (ms) => anchor.grace(ms),
+        arrive: (smooth) => anchor.arrive(smooth),
+        sync: () => anchor.sync(),
+        glide: (smooth) => anchor.glide(smooth),
+      },
+      threadArrival,
+      atLatest,
+      threadId: binding.threadId,
+      creating: binding.creating,
+      optimistic: binding.optimistic,
+      bottomInset: binding.bottomInset,
+      promptOpen: binding.promptOpen,
+      searchOpen: binding.searchOpen,
+      onAtBottomChange: binding.onAtBottomChange,
     });
-
-    createEffect(() => {
-      if (!session.ready()) threadArrival.cancel();
-    });
-
-    const atBottom = createMemo(() =>
-      timelineAtBottom({
-        ready: session.ready(),
-        failed: session.loadError() !== null,
-        recovering: session.behind(),
-        searching: binding.searchOpen(),
-        atLatest: atLatest(),
-      }),
-    );
-    createEffect(() => binding.onAtBottomChange(atBottom()));
-    onCleanup(() => binding.onAtBottomChange(false));
   };
 
   const jumpPresence = createPresence(showJumpBtn, PRESENCE_EXIT_MS);

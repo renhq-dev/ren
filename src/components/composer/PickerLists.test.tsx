@@ -96,7 +96,7 @@ describe("picker lists", () => {
   it.each([
     [
       "Reasoning",
-      (open: () => boolean) => (
+      (props: { open: boolean }) => (
         <ReasoningPicker
           activeModel={{
             id: "opus",
@@ -110,14 +110,14 @@ describe("picker lists", () => {
           value="medium"
           onChange={() => {}}
           disabled={false}
-          open={open()}
+          open={props.open}
           onOpenChange={() => {}}
         />
       ),
     ],
     [
       "Permissions",
-      (open: () => boolean) => (
+      (props: { open: boolean }) => (
         <PermissionsPicker
           permissions={[
             { id: "ask", label: "Ask" },
@@ -130,14 +130,14 @@ describe("picker lists", () => {
           note={null}
           onChange={() => {}}
           disabled={false}
-          open={open()}
+          open={props.open}
           onOpenChange={() => {}}
         />
       ),
     ],
-  ])("%s moves focus from its trigger to the selected option on open", async (_name, view) => {
+  ])("%s moves focus from its trigger to the selected option on open", async (_name, View) => {
     const [open, setOpen] = createSignal(false);
-    dispose = render(() => view(open), document.body);
+    dispose = render(() => <View open={open()} />, document.body);
     const trigger = document.querySelector<HTMLElement>('button[aria-haspopup="listbox"]')!;
     trigger.focus();
     setOpen(true);

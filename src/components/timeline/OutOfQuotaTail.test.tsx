@@ -131,7 +131,7 @@ function mountAgy(
   const remount = () => {
     host = document.createElement("div");
     document.body.append(host);
-    disposers.push(render(() => tail("a", timelineItems), host));
+    disposers.push(render(() => <>{tail("a", timelineItems)}</>, host));
   };
   remount();
   return {
@@ -305,7 +305,7 @@ describe("out-of-quota tail (personal Claude)", () => {
     });
     const host = document.createElement("div");
     document.body.append(host);
-    disposers.push(render(() => tail("c1", timelineItems), host));
+    disposers.push(render(() => <>{tail("c1", timelineItems)}</>, host));
     return {
       host,
       order,

@@ -509,8 +509,9 @@ describe("Tab trap and passKey", () => {
     const surface = () => (open() ? (isShort() ? "sheet" : "popover") : "closed");
     createRoot((dispose) => {
       disposers.push(dispose);
+      const isSheetOpen = createMemo(() => surface() === "sheet");
       bindDialog({
-        isOpen: createMemo(() => surface() === "sheet"),
+        isOpen: isSheetOpen,
         host: () => asEl(host),
         panel: () => asEl(must(host.children[0])),
         returnFocus: () => asEl(trigger),
@@ -522,20 +523,20 @@ describe("Tab trap and passKey", () => {
           modal: false,
           contains: () => false,
           onClose: () => {
-            if (surface() === "popover") setOpen(false);
+            if (untrack(surface) === "popover") setOpen(false);
           },
         });
       });
     });
     setOpen(true);
     frames.flush();
-    expect([surface(), pageHidden()]).toEqual(["popover", false]);
+    expect([untrack(surface), pageHidden()]).toEqual(["popover", false]);
     setShort(true);
     frames.flush();
-    expect([surface(), pageHidden()]).toEqual(["sheet", true]);
+    expect([untrack(surface), pageHidden()]).toEqual(["sheet", true]);
     mountDialog().open();
     setShort(false);
-    expect([open(), pageHidden()]).toEqual([false, true]);
+    expect([untrack(open), pageHidden()]).toEqual([false, true]);
   });
 });
 
@@ -578,7 +579,7 @@ describe("lifecycle helpers", () => {
     expect(onKey).toHaveBeenCalledTimes(1);
     dismissal.start(200);
     vi.advanceTimersByTime(200);
-    expect([onClose.mock.calls.length, isOpen()]).toEqual([1, false]);
+    expect([onClose.mock.calls.length, untrack(isOpen)]).toEqual([1, false]);
   });
 
   it("resolves and latches promote vs dismiss exit timings including reduced motion", () => {

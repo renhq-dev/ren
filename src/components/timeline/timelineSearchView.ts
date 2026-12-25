@@ -1,4 +1,4 @@
-import { createEffect, createSelector, createSignal, on, onCleanup, untrack } from "solid-js";
+import { createSelector, createSignal, untrack } from "solid-js";
 import { prefersReducedMotion } from "../../lib/platform/media";
 import {
   clearSearchHighlights,
@@ -6,6 +6,7 @@ import {
   paintSearchHighlights,
 } from "../../lib/timeline/searchHighlight";
 import type { TimelineItem } from "../../lib/timeline/timeline";
+import { bindTimelineSearchEffects } from "../../lib/timeline/timelineEffects";
 import {
   buildSearchPattern,
   createTimelineSearch,
@@ -80,7 +81,6 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
   const [activeSearchKey, setActiveSearchKey] = createSignal<string>();
   let barEl: HTMLElement | undefined;
   let searchPaint: { results: unknown; ranges: Map<number, Range[]> } | null = null;
-  let repaintTimer = 0;
 
   const rowFor = (key: string) =>
     options.columnEl().querySelector(`[data-timeline-key="${CSS.escape(key)}"]`);
@@ -192,42 +192,29 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
     paintSearchHighlights(Array.from(searchPaint.ranges.values()).flat(), range);
   };
 
-  const scheduleRepaint = () => {
-    repaintTimer ||= window.setTimeout(() => {
-      repaintTimer = 0;
+  bindTimelineSearchEffects({
+    state: search.state,
+    open: options.open,
+    blocks: options.blocks,
+    historyVersion: options.historyVersion,
+    threadId: options.threadId,
+    columnEl: options.columnEl,
+    repaintMs: SEARCH_REPAINT_MS,
+    paint: paintSearch,
+    invalidatePaint: () => {
       searchPaint = null;
-      untrack(paintSearch);
-    }, SEARCH_REPAINT_MS);
-  };
-
-  createEffect(on([search.state, options.open], paintSearch));
-  createEffect(() => {
-    if (!options.open()) {
+    },
+    onSuspend: () => {
       search.suspend();
       setSearchPad(false);
-      return;
-    }
-    untrack(() => search.resume());
-    createEffect(on(options.blocks, scheduleRepaint, { defer: true }));
-    const observer = new MutationObserver((records) => {
-      const inText = records.some(({ target }) => {
-        const el = target instanceof Element ? target : target.parentElement;
-        return el?.closest("[data-search-text]");
-      });
-      if (inText) scheduleRepaint();
-    });
-    observer.observe(options.columnEl(), { childList: true, characterData: true, subtree: true });
-    onCleanup(() => {
-      observer.disconnect();
-      window.clearTimeout(repaintTimer);
-      repaintTimer = 0;
-    });
-  });
-  createEffect(on(options.historyVersion, () => search.refresh(), { defer: true }));
-  createEffect(on(options.threadId, () => search.reset(), { defer: true }));
-  onCleanup(() => {
-    search.suspend();
-    clearSearchHighlights();
+    },
+    onResume: () => search.resume(),
+    onRefresh: () => search.refresh(),
+    onReset: () => search.reset(),
+    onCleanup: () => {
+      search.suspend();
+      clearSearchHighlights();
+    },
   });
 
   const isActiveRow = createSelector(activeSearchKey);

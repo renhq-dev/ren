@@ -1,6 +1,7 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, Show, untrack } from "solid-js";
+import { createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 import Download from "lucide-solid/icons/download";
 import Play from "lucide-solid/icons/play";
+import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { getCachedImageDims, setCachedImageDims, type ImageDims } from "../../lib/media/mediaCache";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { formatBytes } from "../../lib/composer/queue";
@@ -64,13 +65,9 @@ export function StandaloneImage(props: {
   const cachedDims = createMemo(() =>
     contain() ? null : getCachedImageDims(image.canonicalSrc()),
   );
-  const [loadedDims, setLoadedDims] = createSignal<ImageDims | null>(null);
-  createEffect(
-    on(
-      () => props.src,
-      () => setLoadedDims(null),
-      { defer: true },
-    ),
+  const [loadedDims, setLoadedDims] = createKeyedSignal<ImageDims | null, string>(
+    () => props.src,
+    () => null,
   );
   const frameReserve = createMemo(() => {
     if (contain()) return undefined;
@@ -106,37 +103,27 @@ export function StandaloneImage(props: {
     [styles.standaloneTrigger, contain() ? styles.containTrigger : ""].filter(Boolean).join(" "),
   );
 
-  let frameEl: HTMLDivElement | undefined;
-  let imgEl: HTMLImageElement | undefined;
-  createEffect(() => {
-    if (!isError() || !cachedDims() || contain() || !frameEl) {
-      setFrameWidth(0);
-      return;
-    }
-    const el = frameEl;
-    const update = () => setFrameWidth(el.clientWidth);
-    update();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    onCleanup(() => observer.disconnect());
-  });
-  createEffect(() => {
-    const key = image.imgMountKey();
-    const src = image.displaySrc();
-    if (!key || !src || !imgEl) return;
-    const el = imgEl;
-    const isContain = contain();
-    const canonical = image.canonicalSrc();
-    image.syncMountedImg(key, el, () => {
-      if (!isContain) setLoadedDims(syncLoadedImageStyle(el, canonical));
-    });
-  });
+  const [frameEl, setFrameEl] = createSignal<HTMLDivElement>();
+  bindObserver(
+    () => (isError() && cachedDims() && !contain() ? frameEl() : null),
+    (el) => {
+      const update = () => setFrameWidth(el.clientWidth);
+      update();
+      if (typeof ResizeObserver === "undefined") return () => setFrameWidth(0);
+      const observer = new ResizeObserver(update);
+      observer.observe(el);
+      return () => {
+        observer.disconnect();
+        setFrameWidth(0);
+      };
+    },
+  );
 
   return (
     <div
       ref={(el) => {
-        frameEl = el;
+        setFrameEl(el);
+        onCleanup(() => setFrameEl((cur) => (cur === el ? undefined : cur)));
       }}
       class={`${styles.standaloneFrame} ${contain() ? styles.containFrame : ""}`}
       data-image-state={image.status()}
@@ -147,9 +134,11 @@ export function StandaloneImage(props: {
         {(mountKey) => (
           <ImageZoomTrigger active={isLoaded()} alt={props.alt} class={triggerClass()}>
             <img
-              ref={(el) => {
-                imgEl = el;
-              }}
+              ref={image.imgRef((el) => {
+                if (!untrack(contain)) {
+                  setLoadedDims(syncLoadedImageStyle(el, untrack(image.canonicalSrc)));
+                }
+              })}
               src={image.displaySrc() || undefined}
               alt={props.alt}
               class={imgClass()}
@@ -212,23 +201,13 @@ export function UserImage(props: {
     [styles.userImg, !isLoaded() ? styles.imageHidden : ""].filter(Boolean).join(" "),
   );
 
-  let imgEl: HTMLImageElement | undefined;
-  createEffect(() => {
-    const key = image.imgMountKey();
-    const src = image.displaySrc();
-    if (!key || !src || !imgEl) return;
-    image.syncMountedImg(key, imgEl);
-  });
-
   return (
     <div class={styles.userImgFrame} data-image-state={image.status()}>
       <Show when={image.imgMountKey()} keyed>
         {(mountKey) => (
           <ImageZoomTrigger active={isLoaded()} alt={props.alt} class={styles.userImgTrigger}>
             <img
-              ref={(el) => {
-                imgEl = el;
-              }}
+              ref={image.imgRef()}
               src={image.displaySrc() || undefined}
               alt={props.alt}
               class={imgClass()}

@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NoticeDismiss } from "./Callout";
@@ -27,7 +27,7 @@ describe("ErrorBanner", () => {
     ).toEqual(["Dismiss"]);
     expect(buttons()[0].textContent).toBe("");
     buttons()[0].click();
-    expect(error()).toBeNull();
+    expect(untrack(error)).toBeNull();
     expect(banner()).toBeNull();
   });
 

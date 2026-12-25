@@ -522,6 +522,29 @@ export function createImageLoad(input: CreateImageLoadInput) {
     }
   };
 
+  const [imgEl, setImgEl] = createSignal<HTMLImageElement>();
+  let syncImgCallback: ((el: HTMLImageElement) => void) | undefined;
+
+  createEffect(() => {
+    const key = imgMountKey();
+    const src = displaySrc();
+    const el = imgEl();
+    if (!key || !src || !el) return;
+    const onSync = syncImgCallback;
+    syncMountedImg(key, el, onSync ? () => onSync(el) : undefined);
+  });
+
+  const imgRef = (onSync?: (el: HTMLImageElement) => void) => (el: HTMLImageElement) => {
+    syncImgCallback = onSync;
+    setImgEl(el);
+    onCleanup(() => {
+      if (untrack(imgEl) === el) {
+        setImgEl(undefined);
+        if (syncImgCallback === onSync) syncImgCallback = undefined;
+      }
+    });
+  };
+
   return {
     state,
     status: () => state().status,
@@ -544,6 +567,7 @@ export function createImageLoad(input: CreateImageLoadInput) {
     handleLoad,
     handleError,
     syncMountedImg,
+    imgRef,
     retry: () => ctrl.retry(),
   };
 }

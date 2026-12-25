@@ -14,6 +14,7 @@ import {
   type JSX,
 } from "solid-js";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
+import { bindObserver } from "../../lib/interaction/reactive";
 import {
   createHeldRows,
   createHistoryList,
@@ -185,17 +186,13 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
   createEffect(() => props.onBusy(isSearching() && !isEmpty(), searchSlow()));
   createEffect(() => props.onActionPending(pendingKey() !== null));
 
-  createEffect(
-    on(
-      () => props.open,
-      (open) => {
-        if (open) {
-          setPendingKey(null);
-          setFailure(null);
-        }
-      },
-      { defer: true },
-    ),
+  bindObserver(
+    () => props.open || false,
+    () => {
+      setPendingKey(null);
+      setFailure(null);
+    },
+    { defer: true },
   );
 
   const run = async (

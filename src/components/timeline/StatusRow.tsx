@@ -1,15 +1,14 @@
 import {
-  createEffect,
   createMemo,
   createSignal,
   ErrorBoundary,
   lazy,
-  on,
   Show,
   Suspense,
   untrack,
   type JSX,
 } from "solid-js";
+import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import {
   selectWaitingThreads,
   waitingPopupRole,
@@ -150,10 +149,8 @@ interface TurnStatusRowProps {
 export function TurnStatusRow(props: TurnStatusRowProps) {
   let triggerEl: HTMLElement | undefined;
   const [arriving, setArriving] = createSignal(untrack(() => props.arrival ?? null));
-  const [menuOpen, setMenuOpen] = createSignal(false);
   const [menuUsed, setMenuUsed] = createSignal(false);
   const [menuByKeyboard, setMenuByKeyboard] = createSignal(false);
-  const trigger = createPressToggle(menuOpen);
   const settle = (e: AnimationEvent) => {
     if (e.target === e.currentTarget) setArriving(null);
   };
@@ -162,6 +159,10 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
   const waitingTarget = createMemo(() =>
     actions() && !props.promptStatus ? (props.waiting?.target ?? null) : null,
   );
+  const menuResetKey = createMemo(() => (waitingTarget() ? (props.resetKey ?? "") : null));
+  const [rawMenuOpen, setMenuOpen] = createKeyedSignal(menuResetKey, () => false);
+  const menuOpen = createMemo(() => Boolean(waitingTarget()) && rawMenuOpen());
+  const trigger = createPressToggle(menuOpen);
   const waitingTargets = createMemo<WaitingTargets | null>(
     (prev) => props.waiting?.targets ?? prev,
     null,
@@ -191,19 +192,12 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
     return `${current.kind === "thread" ? "Peek" : "Open"} ${current.name}`;
   });
 
-  createEffect(() => {
-    if (!waitingTarget()) setMenuOpen(false);
-  });
-  createEffect(
-    on(
-      () => props.resetKey,
-      () => setMenuOpen(false),
-      { defer: true },
-    ),
+  bindObserver(
+    () => waitingTarget()?.kind === "menu",
+    () => {
+      void loadWaitingMenu().catch(() => {});
+    },
   );
-  createEffect(() => {
-    if (waitingTarget()?.kind === "menu") void loadWaitingMenu().catch(() => {});
-  });
 
   const openWaiting = (e?: MouseEvent) => {
     const current = waitingTarget();

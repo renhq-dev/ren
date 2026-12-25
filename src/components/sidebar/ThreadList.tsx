@@ -17,6 +17,7 @@ import type { SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { primePoliteAnnouncement } from "../../lib/interaction/liveAnnouncement";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";
 import { createFlipController } from "../../lib/motion/flip";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
@@ -131,19 +132,15 @@ export function ThreadList(props: ThreadListProps) {
   };
 
   const sortMode = createMemo(() => props.sidebarState.sortMode);
-  createEffect(on(sortMode, cancelFlip, { defer: true }));
-  createEffect(
-    on(
-      [() => props.collapsedFolders, () => props.collapsedSections],
-      () => {
-        if (!flip.isCapturing() && flip.isActive()) cancelFlip();
-      },
-      { defer: true },
-    ),
+  bindObserver(sortMode, cancelFlip, { defer: true });
+  bindObserver(
+    () => [props.collapsedFolders, props.collapsedSections] as const,
+    () => {
+      if (!flip.isCapturing() && flip.isActive()) cancelFlip();
+    },
+    { defer: true },
   );
-  createEffect(() => {
-    if (!props.visible || props.searchActive) cancelFlip();
-  });
+  bindObserver(() => !props.visible || Boolean(props.searchActive), cancelFlip);
 
   untrack(() => props.onRegisterFlip?.(runExplicitFlip));
   onCleanup(() => {
@@ -261,23 +258,17 @@ export function ThreadList(props: ThreadListProps) {
     shouldShowEmptyInboxDrop(dragState(), visibility().inbox),
   );
 
-  createEffect(() => {
-    const active = activeDrag();
-    if (!active) return;
-    if (!props.visible || props.searchActive || openMenu() !== null) {
-      dragController?.cancelImmediate();
-      return;
-    }
-    const { item } = active;
-    if (item.kind === "thread" && !props.nodeById.has(item.threadId)) {
-      dragController?.cancelImmediate();
-    } else if (
-      item.kind === "folder" &&
-      !props.sidebarState.folders.some((f) => f.id === item.folderId)
-    ) {
-      dragController?.cancelImmediate();
-    }
-  });
+  bindObserver(
+    () => {
+      const active = activeDrag();
+      if (!active) return false;
+      if (!props.visible || props.searchActive || openMenu() !== null) return true;
+      const { item } = active;
+      if (item.kind === "thread") return !props.nodeById.has(item.threadId);
+      return !props.sidebarState.folders.some((f) => f.id === item.folderId);
+    },
+    () => dragController?.cancelImmediate(),
+  );
 
   const dragGhostContent = createMemo(() =>
     resolveThreadListDragGhost(

@@ -55,7 +55,7 @@ const makeRpcs = () => ({
 function setup(retainAdd?: RetainedForm, rpcs = makeRpcs()) {
   return createRoot((dispose) => {
     const [location, setLocation] = createSignal<NewThreadLocation | null>(worktree);
-    const [chosenLocation, setChosenLocation] = createSignal(location());
+    const [chosenLocation, setChosenLocation] = createSignal<NewThreadLocation | null>(worktree);
     const [worktreeOptions, setWorktreeOptions] = createSignal<NewWorktreeOptions | null>(null);
     const [isOpen, setOpen] = createSignal(true);
     const [connected, setConnected] = createSignal(true);

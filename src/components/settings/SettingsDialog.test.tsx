@@ -312,25 +312,36 @@ async function open(
   return { settings, setMobile };
 }
 
+const GPU_HOST = {
+  registrationId: "reg_gpu",
+  serverId: "srv_gpu",
+  label: "GPU Box",
+  source: { id: "manual", key: "k1" },
+  metadata: {},
+  enabled: true,
+  status: "online" as const,
+  targetDescription: "ssh ml@gpu-box",
+  lastOnlineAt: null,
+  nextRetryAt: null,
+  error: null,
+};
+
 function makePool(peerClient: RenDaemonClient, peerOnline: () => boolean) {
-  const gpu = {
-    registrationId: "reg_gpu",
-    serverId: "srv_gpu",
-    label: "GPU Box",
-    source: { id: "manual", key: "k1" },
-    metadata: {},
-    enabled: true,
-    status: peerOnline() ? "online" : "offline",
-    targetDescription: "ssh ml@gpu-box",
-    lastOnlineAt: null,
-    nextRetryAt: null,
-    error: null,
-  };
   return fakeHostPool({
     primaryHost: () => ({ serverId: "srv_mac", label: "Mac Studio" }),
-    hosts: () => [{ ...gpu, status: peerOnline() ? "online" : "offline" }],
+    hosts: () => [{ ...GPU_HOST, status: peerOnline() ? "online" : "offline" }],
     connectedChannels: () => (peerOnline() ? [fakePeer("srv_gpu", peerClient)] : []),
   });
+}
+
+function makeTogglePool(peerClient: RenDaemonClient, initialOnline = true) {
+  const [peerOnline, setPeerOnline] = createSignal(initialOnline);
+  const hostPool = fakeHostPool({
+    primaryHost: () => ({ serverId: "srv_mac", label: "Mac Studio" }),
+    hosts: () => [{ ...GPU_HOST, status: peerOnline() ? "online" : "offline" }],
+    connectedChannels: () => (peerOnline() ? [fakePeer("srv_gpu", peerClient)] : []),
+  });
+  return { hostPool, setPeerOnline };
 }
 
 describe("SettingsDialog", () => {
@@ -687,7 +698,6 @@ describe("SettingsDialog", () => {
   });
 
   it("keeps every tab visible on remote hosts, scopes projects, and falls back to self when offline", async () => {
-    const [peerOnline, setPeerOnline] = createSignal(true);
     const peerClient = {
       projects: {
         projects: () => [
@@ -706,9 +716,10 @@ describe("SettingsDialog", () => {
       providers: { subscribe: () => () => {} },
     } as unknown as RenDaemonClient;
 
+    const { hostPool, setPeerOnline } = makeTogglePool(peerClient);
     const { settings } = await open(false, "projects", {
       daemon: {
-        hostPool: makePool(peerClient, peerOnline),
+        hostPool,
       },
     });
     expect(dialog().querySelector("[data-host-scope]")).not.toBeNull();
@@ -859,15 +870,15 @@ describe("SettingsDialog", () => {
   });
 
   it("keeps Host rail rows mounted and preserves focus when a peer host status changes", async () => {
-    const [peerOnline, setPeerOnline] = createSignal(true);
     const peerClient = {
       projects: client.projects,
       schedules: client.schedules,
       providers: { subscribe: () => () => {} },
     } as unknown as RenDaemonClient;
+    const { hostPool, setPeerOnline } = makeTogglePool(peerClient);
     await open(false, "projects", {
       daemon: {
-        hostPool: makePool(peerClient, peerOnline),
+        hostPool,
       },
     });
     const projectsRow = row("projects");

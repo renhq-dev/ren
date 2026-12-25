@@ -78,7 +78,7 @@ describe("RewindDialog", () => {
           target={target}
           sheet={false}
           blocked="Stop the thread to rewind"
-          onRewind={async () => {}}
+          onRewind={() => Promise.resolve()}
           onClose={() => {}}
         />
       ),
@@ -99,7 +99,7 @@ describe("RewindDialog", () => {
           target={{ ...target, preview: longText }}
           sheet={false}
           blocked={null}
-          onRewind={async () => {}}
+          onRewind={() => Promise.resolve()}
           onClose={() => {}}
         />
       ),

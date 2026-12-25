@@ -49,7 +49,7 @@ describe("PromptCard on a remote thread", () => {
           threads={[]}
           requests={[plan]}
           disabled={false}
-          onRespond={async () => {}}
+          onRespond={() => Promise.resolve()}
         />
       ),
       document.body,
@@ -87,7 +87,7 @@ describe("PromptCard on a remote thread", () => {
           threads={[]}
           requests={peer() ? [plan] : []}
           disabled={false}
-          onRespond={async () => {}}
+          onRespond={() => Promise.resolve()}
         />
       ),
       document.body,
@@ -184,7 +184,7 @@ describe("PromptCard responses", () => {
           threads={[]}
           requests={[request()]}
           disabled={false}
-          onRespond={async () => {}}
+          onRespond={() => Promise.resolve()}
         />
       ),
       document.body,
@@ -200,14 +200,14 @@ describe("PromptCard responses", () => {
     setCwd("/Users/me/repo");
     expect(document.body.textContent).not.toContain("cwd: /Users/me/repo");
 
-    setRequest({
-      ...request(),
+    setRequest((prev) => ({
+      ...prev,
       description: "Updated description",
       actions: [
         { id: "approve", label: "Approve now", behavior: "allow", variant: "primary" },
         { id: "reject", label: "Reject", behavior: "deny", variant: "secondary" },
       ],
-    });
+    }));
     expect(document.body.textContent).toContain("Updated description");
     expect([...document.body.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
       "Reject",
@@ -247,7 +247,7 @@ describe("PromptCard responses", () => {
             threads={[]}
             requests={[request()]}
             disabled={false}
-            onRespond={async () => {}}
+            onRespond={() => Promise.resolve()}
           />
         ),
         document.body,
@@ -476,7 +476,7 @@ describe("PromptCard responses", () => {
           threads={[]}
           requests={[req()]}
           disabled={false}
-          onRespond={async () => {}}
+          onRespond={() => Promise.resolve()}
         />
       ),
       document.body,
@@ -542,7 +542,7 @@ describe("PromptCard responses", () => {
           threads={[]}
           requests={requests()}
           disabled={false}
-          onRespond={async () => {}}
+          onRespond={() => Promise.resolve()}
         />
       ),
       slot,
@@ -595,14 +595,14 @@ describe("PromptCard responses", () => {
           threads={[]}
           requests={requests()}
           disabled={false}
-          onRespond={async () => {
-            await new Promise<void>((resolve) => {
+          onRespond={() =>
+            new Promise<void>((resolve) => {
               pending.resolve = () => {
                 setRequests([]);
                 resolve();
               };
-            });
-          }}
+            })
+          }
         />
       ),
       slot,

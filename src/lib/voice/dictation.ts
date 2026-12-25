@@ -1,4 +1,4 @@
-import { batch, createSignal } from "solid-js";
+import { batch, createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
 import {
   createDownsampler,
   DICTATION_SAMPLE_RATE,
@@ -525,4 +525,40 @@ export function createDictation(options: DictationOptions) {
     session === null && detail > 0 && timeStamp - endedAt < CLICK_GUARD_MS;
 
   return { phase, engine, anchor, partial, waveform, seconds, start, finish, cancel, blocksClick };
+}
+
+export function bindDictationGuards(
+  dictation: {
+    engine: Accessor<DictationEngineKind | null>;
+    cancel: (message?: string) => void;
+  },
+  guards: {
+    sessionKey: Accessor<string | null>;
+    held: Accessor<boolean>;
+    locked: Accessor<boolean>;
+    offline: Accessor<boolean>;
+    offlineHostMessage: string;
+  },
+): void {
+  createEffect(on(guards.sessionKey, () => dictation.cancel(), { defer: true }));
+  createEffect(() => {
+    if (guards.held()) dictation.cancel();
+  });
+  createEffect(
+    on(
+      guards.locked,
+      (locked) => {
+        if (locked) dictation.cancel();
+      },
+      { defer: true },
+    ),
+  );
+  createEffect(
+    on(guards.offline, (offline) => {
+      if (offline && dictation.engine() === "host") {
+        dictation.cancel(guards.offlineHostMessage);
+      }
+    }),
+  );
+  onCleanup(() => dictation.cancel());
 }

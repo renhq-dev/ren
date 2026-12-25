@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, untrack } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { buildNewThreadCatalog, resolvePendingLocation } from "../locations/locationCatalog";
@@ -253,7 +253,7 @@ describe("pendingThreads & draft storage", () => {
       setThreads([makeThread("ag-p")]);
       overlay.reconcileFailedThreads();
       expect(overlay.pendingThreadIds().size).toBe(0);
-      expect(sidebarState().agentFolders["ag-p"]).toBe("f1");
+      expect(untrack(sidebarState).agentFolders["ag-p"]).toBe("f1");
       expect(clearDraftIfFor).toHaveBeenCalledWith("ag-p");
       dispose();
     });
@@ -322,9 +322,9 @@ describe("pendingThreads & draft storage", () => {
       overlay.patchPending("ag-fail", { phase: "failed", error: "boom" });
       overlay.dismissFailed("ag-fail");
       expect(overlay.pendingThreadIds().size).toBe(0);
-      expect(sidebarState().pinnedIds).toEqual(["keep-pin"]);
-      expect(sidebarState().unreadIds).toEqual(["keep-unread"]);
-      expect(selectedId()).toBeNull();
+      expect(untrack(sidebarState).pinnedIds).toEqual(["keep-pin"]);
+      expect(untrack(sidebarState).unreadIds).toEqual(["keep-unread"]);
+      expect(untrack(selectedId)).toBeNull();
 
       setPinnedSpy.mockClear();
       setUnreadSpy.mockClear();
@@ -338,7 +338,7 @@ describe("pendingThreads & draft storage", () => {
         input: { ...input, threadId: "ag-clean" },
       });
       overlay.dismissFailed("ag-clean");
-      expect(selectedId()).toBe("other-thread");
+      expect(untrack(selectedId)).toBe("other-thread");
       expect(overlay.pendingThreadIds().size).toBe(0);
       expect(setPinnedSpy).not.toHaveBeenCalled();
       expect(setUnreadSpy).not.toHaveBeenCalled();

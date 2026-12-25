@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createUniqueId, Match, Show, Switch } from "solid-js";
+import { createMemo, createUniqueId, Match, Show, Switch } from "solid-js";
 import ListTodo from "lucide-solid/icons/list-todo";
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import Workflow from "lucide-solid/icons/workflow";
@@ -13,6 +13,7 @@ import {
   type SelectOption,
   type ToggleOption,
 } from "../../lib/harnesses/options";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";
 import { MENU_ITEM_FIRST, SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import {
@@ -331,32 +332,44 @@ export function OptionButtons(props: OptionButtonsProps) {
             () => props.applying.includes(option().key),
             ACTION_PENDING_DELAY_MS,
           );
+          const toggleOption = () => {
+            const current = option();
+            return current.type === "toggle" ? current : null;
+          };
+          const selectOption = () => {
+            const current = option();
+            return current.type === "select" ? current : null;
+          };
           return (
-            <Show
-              when={option().type === "toggle"}
-              fallback={
-                <SelectButton
-                  option={option() as SelectOption}
-                  values={props.values}
-                  defaults={props.defaults}
-                  disabled={disabled()}
-                  applying={applying()}
-                  open={props.openKey === option().key}
-                  onOpenChange={(open) => props.onOpenChange(option().key, open)}
-                  onPick={pick}
-                />
-              }
-            >
-              <ToggleButton
-                option={option() as ToggleOption}
-                on={resolveOptionValue(option(), props.values, props.defaults) === true}
-                disabled={disabled()}
-                applying={applying()}
-                onToggle={() =>
-                  pick(resolveOptionValue(option(), props.values, props.defaults) !== true)
-                }
-              />
-            </Show>
+            <Switch>
+              <Match when={toggleOption()}>
+                {(toggle) => (
+                  <ToggleButton
+                    option={toggle()}
+                    on={resolveOptionValue(toggle(), props.values, props.defaults) === true}
+                    disabled={disabled()}
+                    applying={applying()}
+                    onToggle={() =>
+                      pick(resolveOptionValue(toggle(), props.values, props.defaults) !== true)
+                    }
+                  />
+                )}
+              </Match>
+              <Match when={selectOption()}>
+                {(select) => (
+                  <SelectButton
+                    option={select()}
+                    values={props.values}
+                    defaults={props.defaults}
+                    disabled={disabled()}
+                    applying={applying()}
+                    open={props.openKey === select().key}
+                    onOpenChange={(open) => props.onOpenChange(select().key, open)}
+                    onPick={pick}
+                  />
+                )}
+              </Match>
+            </Switch>
           );
         }}
       </Keyed>
@@ -376,9 +389,10 @@ export function OptionsPicker(props: OptionsPickerProps) {
     ACTION_PENDING_DELAY_MS,
   );
 
-  createEffect(() => {
-    if (props.open && !hasHarnessOptions()) props.onOpenChange(false);
-  });
+  bindObserver(
+    () => props.open && !hasHarnessOptions(),
+    () => props.onOpenChange(false),
+  );
 
   return (
     <Show when={hasHarnessOptions()}>
@@ -423,25 +437,37 @@ export function OptionsPicker(props: OptionsPickerProps) {
               const value = () => resolveOptionValue(option(), props.values, props.defaults);
               const active = () => isOptionNonDefault(option(), props.values, props.defaults);
               const pick = (next: boolean | string) => props.onChange({ [option().key]: next });
+              const toggleOption = () => {
+                const current = option();
+                return current.type === "toggle" ? current : null;
+              };
+              const selectOption = () => {
+                const current = option();
+                return current.type === "select" ? current : null;
+              };
               return (
-                <Show
-                  when={option().type === "toggle"}
-                  fallback={
-                    <SelectRow
-                      option={option() as SelectOption}
-                      value={value()}
-                      active={active()}
-                      onPick={pick}
-                    />
-                  }
-                >
-                  <ToggleRow
-                    option={option() as ToggleOption}
-                    value={value()}
-                    active={active()}
-                    onPick={pick}
-                  />
-                </Show>
+                <Switch>
+                  <Match when={toggleOption()}>
+                    {(toggle) => (
+                      <ToggleRow
+                        option={toggle()}
+                        value={value()}
+                        active={active()}
+                        onPick={pick}
+                      />
+                    )}
+                  </Match>
+                  <Match when={selectOption()}>
+                    {(select) => (
+                      <SelectRow
+                        option={select()}
+                        value={value()}
+                        active={active()}
+                        onPick={pick}
+                      />
+                    )}
+                  </Match>
+                </Switch>
               );
             }}
           </Keyed>

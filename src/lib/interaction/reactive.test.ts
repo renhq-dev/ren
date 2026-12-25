@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal } from "solid-js";
+import { batch, createRoot, createSignal, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   bindDeferredFocus,
@@ -182,6 +182,21 @@ describe("bindObserver", () => {
     setDetail({ id: 2, ready: true });
     expect(attach).toHaveBeenCalledTimes(1);
     dispose();
+  });
+
+  it("ignores non-function return values from void-typed callbacks such as signal setters", () => {
+    const { setTrigger, state, dispose } = createRoot((stop) => {
+      const [trigger, setTrigger] = createSignal(false);
+      const [state, setState] = createSignal({ value: 0 });
+      const callback: () => void = () => setState({ value: 1 });
+      bindObserver(trigger, callback);
+      return { setTrigger, state, dispose: stop };
+    });
+
+    setTrigger(true);
+    expect(untrack(state)).toEqual({ value: 1 });
+    expect(() => setTrigger(false)).not.toThrow();
+    expect(() => dispose()).not.toThrow();
   });
 });
 

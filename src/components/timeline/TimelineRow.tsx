@@ -333,69 +333,90 @@ function AssistantMessageRow(props: {
               const isTailStreaming = createMemo(
                 () => Boolean(props.row.streaming) && segIndex() === segments().length - 1,
               );
+              const visual = () => {
+                const seg = s();
+                return seg.kind === "visual" ? seg : null;
+              };
+              const code = () => {
+                const seg = s();
+                return seg.kind === "code" ? seg : null;
+              };
+              const image = () => {
+                const seg = s();
+                return seg.kind === "image" ? seg : null;
+              };
+              const video = () => {
+                const seg = s();
+                return seg.kind === "video" ? seg : null;
+              };
+              const markdown = () => {
+                const seg = s();
+                return seg.kind === "markdown" ? seg : null;
+              };
               return (
                 <Switch>
-                  <Match when={s().kind === "visual"}>
-                    <VisualFrame
-                      title={(s() as Extract<MessageSegment, { kind: "visual" }>).title}
-                      path={(s() as Extract<MessageSegment, { kind: "visual" }>).path}
-                      hostId={props.row.hostId}
-                      readFile={props.row.client?.readFile ?? null}
-                      arrive={live}
-                    />
-                  </Match>
-                  <Match when={s().kind === "code"}>
-                    <CodeBlock
-                      lang={(s() as Extract<MessageSegment, { kind: "code" }>).lang}
-                      code={(s() as Extract<MessageSegment, { kind: "code" }>).code}
-                      arrive={live}
-                      streaming={isTailStreaming()}
-                      hydrating={props.row.hydrating}
-                    />
-                  </Match>
-                  <Match when={s().kind === "image"}>
-                    <StandaloneImage
-                      src={(s() as Extract<MessageSegment, { kind: "image" }>).src}
-                      alt={(s() as Extract<MessageSegment, { kind: "image" }>).alt}
-                      hostId={props.row.hostId}
-                      readFile={props.row.client?.readFile ?? null}
-                      connected={props.row.connected}
-                    />
-                  </Match>
-                  <Match when={s().kind === "video"}>
-                    <Show
-                      when={
-                        !props.row.hostId ||
-                        !isLocalVideoUrl((s() as Extract<MessageSegment, { kind: "video" }>).src)
-                      }
-                    >
-                      <StandaloneVideo
-                        src={(s() as Extract<MessageSegment, { kind: "video" }>).src}
-                        caption={(s() as Extract<MessageSegment, { kind: "video" }>).caption}
+                  <Match when={visual()}>
+                    {(seg) => (
+                      <VisualFrame
+                        title={seg().title}
+                        path={seg().path}
+                        hostId={props.row.hostId}
+                        readFile={props.row.client?.readFile ?? null}
                         arrive={live}
                       />
-                    </Show>
+                    )}
                   </Match>
-                  <Match when={s().kind === "markdown"}>
-                    <Markdown
-                      segment
-                      listCode={(block) => (
-                        <CodeBlock
-                          lang={block.lang}
-                          code={block.code}
-                          arrive={untrack(() => isTailStreaming() && !props.row.hydrating)}
-                          streaming={isTailStreaming()}
-                          hydrating={props.row.hydrating}
-                        />
-                      )}
-                      text={(s() as Extract<MessageSegment, { kind: "markdown" }>).text}
-                      streaming={isTailStreaming()}
-                      liveArrival={live}
-                      hydrating={props.row.hydrating}
-                      hostId={props.row.hostId}
-                      readFile={props.row.client?.readFile ?? null}
-                      connected={props.row.connected}
-                    />
+                  <Match when={code()}>
+                    {(seg) => (
+                      <CodeBlock
+                        lang={seg().lang}
+                        code={seg().code}
+                        arrive={live}
+                        streaming={isTailStreaming()}
+                        hydrating={props.row.hydrating}
+                      />
+                    )}
+                  </Match>
+                  <Match when={image()}>
+                    {(seg) => (
+                      <StandaloneImage
+                        src={seg().src}
+                        alt={seg().alt}
+                        hostId={props.row.hostId}
+                        readFile={props.row.client?.readFile ?? null}
+                        connected={props.row.connected}
+                      />
+                    )}
+                  </Match>
+                  <Match when={video()}>
+                    {(seg) => (
+                      <Show when={!props.row.hostId || !isLocalVideoUrl(seg().src)}>
+                        <StandaloneVideo src={seg().src} caption={seg().caption} arrive={live} />
+                      </Show>
+                    )}
+                  </Match>
+                  <Match when={markdown()}>
+                    {(seg) => (
+                      <Markdown
+                        segment
+                        listCode={(block) => (
+                          <CodeBlock
+                            lang={block.lang}
+                            code={block.code}
+                            arrive={untrack(() => isTailStreaming() && !props.row.hydrating)}
+                            streaming={isTailStreaming()}
+                            hydrating={props.row.hydrating}
+                          />
+                        )}
+                        text={seg().text}
+                        streaming={isTailStreaming()}
+                        liveArrival={live}
+                        hydrating={props.row.hydrating}
+                        hostId={props.row.hostId}
+                        readFile={props.row.client?.readFile ?? null}
+                        connected={props.row.connected}
+                      />
+                    )}
                   </Match>
                 </Switch>
               );

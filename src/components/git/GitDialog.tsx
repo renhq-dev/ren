@@ -10,6 +10,7 @@ import {
   untrack,
 } from "solid-js";
 import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
+import { bindDeferredFocus, bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { scheduleAnimationFrame } from "../../lib/platform/clock";
 import { diffLayoutMode, orderFilesForLayout } from "../../lib/git/fileTree";
 import {
@@ -187,12 +188,18 @@ function GitPhoneHeader(props: GitWindowProps) {
       path: selection.path ?? props.view.path,
     };
   });
-  createEffect(() => {
-    if (props.view.tab !== "changes" || !props.view.path) return;
-    if (props.diff.loading() || !props.diff.settled() || props.diff.error() !== null) return;
-    if (changesFiles().some((file) => file.path === props.view.path)) return;
-    props.onViewChange({ tab: "changes", path: null, sha: null });
-  });
+  bindObserver(
+    () =>
+      props.view.tab === "changes" &&
+      Boolean(props.view.path) &&
+      !props.diff.loading() &&
+      props.diff.settled() &&
+      props.diff.error() === null &&
+      !changesFiles().some((file) => file.path === props.view.path),
+    () => {
+      props.onViewChange({ tab: "changes", path: null, sha: null });
+    },
+  );
   const showOrder = createMemo(() => {
     if (props.view.tab === "changes") return depth() === 0 && props.diff.files().length > 1;
     return depth() === 1 && (git.selection()?.commit?.files.length ?? 0) > 1;
@@ -217,22 +224,20 @@ function GitPhoneHeader(props: GitWindowProps) {
     prevStepper = next;
   });
 
-  createEffect(
-    on(
-      stepper,
-      (next) => {
-        if (next || !focusWasInStepper) return;
-        focusWasInStepper = false;
-        const active = document.activeElement;
-        if (active && active !== document.body && active.isConnected) return;
-        const fallback =
-          headerEl?.querySelector<HTMLElement>("[data-crumb-back]") ??
-          headerEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
-          headerEl?.querySelector<HTMLElement>('[aria-label="Close Git"]');
-        fallback?.focus({ preventScroll: true });
-      },
-      { defer: true },
-    ),
+  bindObserver(
+    () => !stepper(),
+    () => {
+      if (!focusWasInStepper) return;
+      focusWasInStepper = false;
+      const active = document.activeElement;
+      if (active && active !== document.body && active.isConnected) return;
+      const fallback =
+        headerEl?.querySelector<HTMLElement>("[data-crumb-back]") ??
+        headerEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
+        headerEl?.querySelector<HTMLElement>('[aria-label="Close Git"]');
+      fallback?.focus({ preventScroll: true });
+    },
+    { defer: true },
   );
 
   let prevDepth = untrack(depth);
@@ -259,8 +264,7 @@ function GitPhoneHeader(props: GitWindowProps) {
     }
   });
 
-  const [pathShown, setPathShown] = createSignal(false);
-  createEffect(on(titlePath, () => setPathShown(false), { defer: true }));
+  const [pathShown, setPathShown] = createKeyedSignal(titlePath, () => false);
   const titleContent = createMemo(() => {
     const path = titlePath();
     if (!path) return undefined;
@@ -349,19 +353,17 @@ function GitWindow(
     ),
   );
 
-  createEffect(
-    on(
-      () => props.isMobile,
-      () => {
-        if (!focused || focused.isConnected) return;
-        const label = focused.getAttribute("aria-label");
-        const twin = focused.matches('[role="tab"]')
-          ? '[role="tab"][aria-selected="true"]'
-          : label && `[aria-label="${CSS.escape(label)}"]`;
-        if (twin) props.panel()?.querySelector<HTMLElement>(twin)?.focus({ preventScroll: true });
-      },
-      { defer: true },
-    ),
+  bindDeferredFocus(
+    () => props.isMobile,
+    () => {
+      if (!focused || focused.isConnected) return null;
+      const label = focused.getAttribute("aria-label");
+      const twin = focused.matches('[role="tab"]')
+        ? '[role="tab"][aria-selected="true"]'
+        : label && `[aria-label="${CSS.escape(label)}"]`;
+      return twin ? props.panel()?.querySelector<HTMLElement>(twin) : null;
+    },
+    { sync: true },
   );
 
   return (

@@ -3,7 +3,7 @@ import type {
   FetchAgentHistoryEntry,
   FetchRecentProviderSessionEntry,
 } from "@ren/client/internal/daemon-client";
-import { batch, createRoot, createSignal } from "solid-js";
+import { batch, createRoot, createSignal, untrack } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import {
   createHeldRows,
@@ -503,7 +503,7 @@ describe("createHeldRows", () => {
           ...held().worktrees.map((r) => ({ list: worktrees, key: r.id })),
         ],
         null,
-        (o) => o.list.isCurrent(query(), o.key),
+        (o) => o.list.isCurrent(untrack(query), o.key),
       )?.key;
 
     lists.forEach((l) => l.search(""));

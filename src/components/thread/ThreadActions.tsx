@@ -51,11 +51,11 @@ import { bindTrailSlide } from "../ui/DialogTrail";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import {
+  bindPowerMenuLifecycle,
   canDetachThread,
   createInterruptConfirm,
   type ThreadAction,
   type ThreadActionHandlers,
-  type ThreadActionState,
 } from "../../lib/threads/threadActions";
 import rows from "../ui/MenuRows.module.css";
 import { attachMenuGlide } from "../ui/menuGlide";
@@ -183,26 +183,12 @@ export function ThreadActions(props: ThreadActionsProps) {
     );
   };
 
-  createEffect(() => {
-    if (isPending()) return;
-    const id = threadId();
-    const actions = props.actions;
-    let shownError: ThreadActionState | null = null;
-    const unregisterPowerMenu = actions.registerPowerMenu(id);
-    createEffect(() => {
-      const state = actions.powerState(id);
-      if (
-        state?.error &&
-        view() === "main" &&
-        !mainEl?.closest('[inert], [data-popover-exiting="true"]')
-      ) {
-        shownError = state;
-      }
-    });
-    onCleanup(() => {
-      if (shownError) actions.clearPowerError(id, shownError);
-      unregisterPowerMenu();
-    });
+  bindPowerMenuLifecycle({
+    threadId,
+    disabled: isPending,
+    isVisible: () =>
+      view() === "main" && !mainEl?.closest('[inert], [data-popover-exiting="true"]'),
+    actions: () => props.actions,
   });
   onCleanup(() => {
     disposed = true;

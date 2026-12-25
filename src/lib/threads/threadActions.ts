@@ -1,4 +1,4 @@
-import { createSignal, type Accessor } from "solid-js";
+import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
 import { createArmConfirm } from "../interaction/confirm";
@@ -292,4 +292,29 @@ export function createThreadActionState(
       if (current?.error && (!shown || current === shown)) patch(threadId, null);
     },
   };
+}
+
+export function bindPowerMenuLifecycle(options: {
+  threadId: Accessor<string>;
+  disabled: Accessor<boolean>;
+  isVisible: Accessor<boolean>;
+  actions: () => Pick<ThreadActionHandlers, "registerPowerMenu" | "powerState" | "clearPowerError">;
+}): void {
+  createEffect(() => {
+    if (options.disabled()) return;
+    const id = options.threadId();
+    const actions = options.actions();
+    let shownError: ThreadActionState | null = null;
+    const unregisterPowerMenu = actions.registerPowerMenu(id);
+    createEffect(() => {
+      const state = actions.powerState(id);
+      if (state?.error && options.isVisible()) {
+        shownError = state;
+      }
+    });
+    onCleanup(() => {
+      if (shownError) actions.clearPowerError(id, shownError);
+      unregisterPowerMenu();
+    });
+  });
 }

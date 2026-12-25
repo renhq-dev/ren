@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
@@ -152,7 +152,7 @@ describe("ProfilesSettings Edit mode and reorder handles", () => {
     expect(document.querySelectorAll("[data-reorder-handle]")).toHaveLength(3);
 
     document.querySelector<HTMLButtonElement>('[data-move="p3:up"]')!.click();
-    await vi.waitFor(() => expect(profiles().map((p) => p.id)).toEqual(["p1", "p3", "p2"]));
+    await vi.waitFor(() => expect(untrack(profiles).map((p) => p.id)).toEqual(["p1", "p3", "p2"]));
     expect(document.querySelector("[data-live-announce]")?.textContent).toBe(
       "Gamma moved to position 2 of 3",
     );

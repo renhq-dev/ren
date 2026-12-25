@@ -9,6 +9,7 @@ import {
   type Accessor,
 } from "solid-js";
 import { attachRovingTabIndex, LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
 import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
@@ -376,10 +377,11 @@ function ChangesStage(props: GitViewProps & { state: ChangesState }) {
 
 export default function GitView(props: GitViewProps) {
   const tab = createMemo(() => props.view.tab);
-  createEffect(
-    on(tab, (current) => {
-      if (current === "commits") void props.history.load();
-    }),
+  bindObserver(
+    () => tab() === "commits",
+    () => {
+      void props.history.load();
+    },
   );
   const changes = createChangesState(props);
   const commits = createCommitsState(props);

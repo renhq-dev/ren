@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createRoot, onCleanup } from "solid-js";
+import { createEffect, createMemo, createRoot, onCleanup, untrack } from "solid-js";
 import type {
   HostDirectory,
   HostSummary,
@@ -621,13 +621,11 @@ describe("createHostPool", () => {
         const before = pool.peerEpoch();
         const tracked = createMemo(() => pool.getChannel("srv_linux"));
         await vi.advanceTimersByTimeAsync(35);
-        expect([tracked(), pool.peerEpoch()]).toEqual([null, before]);
+        expect([untrack(tracked), pool.peerEpoch()]).toEqual([null, before]);
         await vi.advanceTimersByTimeAsync(100);
-        expect([tracked() !== null, pool.peerEpoch(), pool.peerEpochFor("srv_mac")]).toEqual([
-          true,
-          before + 1,
-          0,
-        ]);
+        expect([untrack(tracked) !== null, pool.peerEpoch(), pool.peerEpochFor("srv_mac")]).toEqual(
+          [true, before + 1, 0],
+        );
         pool.detach();
         cleanup();
       });

@@ -28,6 +28,7 @@ import { prWatchWorkItemId, withoutPrWatchWork } from "../../lib/prWatch/prWatch
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { Keyed } from "../../lib/keyed";
 import { createAnchoredPlacer, MENU_GAP, MENU_ORIGIN_INSET } from "../../lib/interaction/placement";
+import { bindObserver } from "../../lib/interaction/reactive";
 import {
   attachRovingTabIndex,
   createRovingFocus,
@@ -161,17 +162,18 @@ export default function WaitingMenu(props: WaitingMenuProps) {
     if (!asMenu()) listEl.focus({ preventScroll: true });
   };
 
-  createEffect(() => {
-    const el = listNode();
-    if (!el || !asMenu()) return;
-    const stop = attachRovingTabIndex(el, { items: MENU_ITEMS });
-    onCleanup(() => {
-      stop();
-      for (const item of el.querySelectorAll<HTMLElement>("button, a[href]")) {
-        item.removeAttribute("tabindex");
-      }
-    });
-  });
+  bindObserver(
+    () => (asMenu() ? listNode() : null),
+    (el) => {
+      const stop = attachRovingTabIndex(el, { items: MENU_ITEMS });
+      return () => {
+        stop();
+        for (const item of el.querySelectorAll<HTMLElement>("button, a[href]")) {
+          item.removeAttribute("tabindex");
+        }
+      };
+    },
+  );
 
   createEffect(
     on(

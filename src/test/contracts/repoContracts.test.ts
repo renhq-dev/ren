@@ -188,60 +188,47 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/composer/LocationHostMenu.tsx": 1,
   "src/components/composer/ModelPicker.tsx": 1,
   "src/components/composer/NewThreadCanvas.tsx": 2,
-  "src/components/composer/OptionsPicker.tsx": 1,
   "src/components/composer/PermissionsPicker.tsx": 1,
   "src/components/composer/PromptCard.tsx": 3,
   "src/components/composer/ReasoningPicker.tsx": 1,
   "src/components/composer/SuggestionPopover.tsx": 2,
-  "src/components/composer/composerDictation.ts": 5,
   "src/components/firstRun/HostSetupCard.tsx": 1,
   "src/components/git/FileDiff.tsx": 1,
-  "src/components/git/GitDialog.tsx": 5,
-  "src/components/git/GitView.tsx": 3,
+  "src/components/git/GitDialog.tsx": 1,
+  "src/components/git/GitView.tsx": 2,
   "src/components/git/gitNav.tsx": 3,
   "src/components/rightSidebar/ActivityRows.tsx": 1,
   "src/components/rightSidebar/PrWatchBackgroundRows.tsx": 1,
-  "src/components/rightSidebar/RightSidebar.tsx": 2,
-  "src/components/settings/ApiKeySection.tsx": 5,
-  "src/components/settings/DictationSettings.tsx": 3,
+  "src/components/rightSidebar/RightSidebar.tsx": 1,
   "src/components/settings/HostSystemActions.tsx": 1,
   "src/components/settings/ModelField.tsx": 2,
-  "src/components/settings/ProfileList.tsx": 4,
   "src/components/settings/ThreadTitlesSection.tsx": 1,
   "src/components/settings/schedules/ScheduleEditor.tsx": 1,
   "src/components/settings/schedules/SchedulesSettings.tsx": 1,
   "src/components/setup/ServerSetup.tsx": 1,
-  "src/components/sidebar/QuickSwitcher.tsx": 3,
-  "src/components/sidebar/SwitcherHistory.tsx": 3,
-  "src/components/sidebar/ThreadList.tsx": 5,
-  "src/components/sidebar/ThreadListMenus.tsx": 3,
+  "src/components/sidebar/QuickSwitcher.tsx": 1,
+  "src/components/sidebar/SwitcherHistory.tsx": 2,
+  "src/components/sidebar/ThreadList.tsx": 1,
+  "src/components/sidebar/ThreadListMenus.tsx": 1,
   "src/components/sidebar/ThreadListRow.tsx": 1,
-  "src/components/sidebar/UsageMenu.tsx": 2,
-  "src/components/sidebar/UsageMenuView.tsx": 4,
   "src/components/sidebar/UsageUnresolvedSection.tsx": 1,
-  "src/components/terminals/TerminalCanvas.tsx": 5,
-  "src/components/terminals/TerminalDialog.tsx": 2,
+  "src/components/terminals/TerminalCanvas.tsx": 2,
   "src/components/thread/SubagentView.tsx": 1,
-  "src/components/thread/ThreadActions.tsx": 3,
-  "src/components/thread/ThreadPeekDialog.tsx": 3,
+  "src/components/thread/ThreadActions.tsx": 1,
   "src/components/thread/ThreadPeekView.tsx": 1,
   "src/components/timeline/CodeBlock.tsx": 1,
   "src/components/timeline/FilePreviewMarkdown.tsx": 2,
   "src/components/timeline/OutOfQuotaTail.tsx": 1,
-  "src/components/timeline/StatusRow.tsx": 3,
   "src/components/timeline/StepsGroup.tsx": 1,
-  "src/components/timeline/TimelineMedia.tsx": 4,
   "src/components/timeline/TimelineSearchBar.tsx": 1,
   "src/components/timeline/VisualDialog.tsx": 1,
-  "src/components/timeline/WaitingMenu.tsx": 2,
-  "src/components/timeline/timelineSearchView.ts": 5,
-  "src/components/timeline/timelineViewport.ts": 5,
+  "src/components/timeline/WaitingMenu.tsx": 1,
   "src/components/topBar/ThreadTitleMenu.tsx": 1,
   "src/components/topBar/TopChrome.tsx": 1,
 };
 
-const COMPONENT_CREATE_EFFECT_MAX_FILES = 56;
-const COMPONENT_CREATE_EFFECT_MAX_CALLS = 122;
+const COMPONENT_CREATE_EFFECT_MAX_FILES = 43;
+const COMPONENT_CREATE_EFFECT_MAX_CALLS = 55;
 
 function isFeatureComponentFile(file: string): boolean {
   return (
@@ -2971,48 +2958,17 @@ describe("repoContracts", () => {
     ).toEqual([]);
   });
 
-  it("keeps solid/reactivity overrides split between shipped and test files and within budget", () => {
+  it("disallows solid/reactivity overrides in .oxlintrc.json", () => {
     const config = JSON.parse(readFileSync(path.join(ROOT, ".oxlintrc.json"), "utf8")) as {
       overrides?: { files?: string[]; rules?: Record<string, unknown> }[];
     };
     const reactivityOverrides = (config.overrides ?? []).filter(
       (override) => override.rules?.["solid/reactivity"] === "off",
     );
-    const isTestPath = (entry: string) => /\.test\.tsx?$/.test(entry);
-    const shipped: string[] = [];
-    const tests: string[] = [];
-    const seen = new Set<string>();
-    const problems: string[] = [];
-
-    for (const [index, override] of reactivityOverrides.entries()) {
-      const files = override.files ?? [];
-      const hasShipped = files.some((entry) => !isTestPath(entry));
-      const hasTests = files.some(isTestPath);
-      if (hasShipped && hasTests) {
-        problems.push(`solid/reactivity override[${index}] mixes shipped and test files`);
-      }
-      for (const entry of files) {
-        if (seen.has(entry)) {
-          problems.push(`duplicate solid/reactivity override entry: ${entry}`);
-        }
-        seen.add(entry);
-        if (isTestPath(entry)) tests.push(entry);
-        else shipped.push(entry);
-      }
-    }
-
     expect(
-      problems,
-      "Keep solid/reactivity overrides in .oxlintrc.json deduplicated and split between shipped and test files",
+      reactivityOverrides,
+      "solid/reactivity overrides in .oxlintrc.json are ratcheted to 0 across shipped and test files",
     ).toEqual([]);
-    expect(
-      shipped,
-      "Shipped solid/reactivity overrides in .oxlintrc.json are ratcheted to 0; fix reactive prop captures instead",
-    ).toEqual([]);
-    expect(
-      tests.length,
-      "Avoid adding test solid/reactivity overrides in .oxlintrc.json (budget: 20)",
-    ).toBeLessThanOrEqual(20);
   });
 
   it("confines raw createEffect calls in feature src/components/ to the ratcheted allowlist", () => {

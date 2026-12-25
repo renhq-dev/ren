@@ -24,11 +24,15 @@ describe("prWatchStore contract", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  async function mount(hosts: () => PrWatchHost[]) {
-    const m = createRoot((dispose) => ({
-      store: createPrWatchStore({ hosts, primaryHostId: () => "srv_self" }),
-      dispose,
-    }));
+  async function mount(initialHosts: PrWatchHost[]) {
+    const m = createRoot((dispose) => {
+      const [hosts, setHosts] = createSignal<PrWatchHost[]>(initialHosts);
+      return {
+        store: createPrWatchStore({ hosts, primaryHostId: () => "srv_self" }),
+        setHosts,
+        dispose,
+      };
+    });
     await vi.advanceTimersByTimeAsync(0);
     return m;
   }
@@ -36,11 +40,10 @@ describe("prWatchStore contract", () => {
   it("indexes watches/wakes per host, routes stop RPCs, and drops disconnected hosts", async () => {
     const self = fakePluginClient();
     const peer = fakePluginClient();
-    const [hosts, setHosts] = createSignal<PrWatchHost[]>([
+    const { store, setHosts, dispose } = await mount([
       { serverId: "srv_self", client: self.client },
       { serverId: "srv_peer", client: peer.client },
     ]);
-    const { store, dispose } = await mount(hosts);
     self.push(snap("t1"));
     peer.push(snap("t2"));
     expect(store.watchesFor("t1").map((w) => w.id)).toEqual(["pw_a"]);
@@ -60,7 +63,7 @@ describe("prWatchStore contract", () => {
 
   it("resubscribes with backoff on a closed or failed stream, keeping the last snapshot", async () => {
     const peer = fakePluginClient();
-    const { store, dispose } = await mount(() => [{ serverId: "srv_peer", client: peer.client }]);
+    const { store, dispose } = await mount([{ serverId: "srv_peer", client: peer.client }]);
     peer.push(snap("t1"));
     peer.close();
     expect(store.hostState("srv_peer")).toMatchObject({ available: false });
@@ -77,7 +80,7 @@ describe("prWatchStore contract", () => {
 
   it("keeps its subscription and watches through a reconnect", async () => {
     const host = fakePluginClient();
-    const { store, dispose } = await mount(() => [{ serverId: "srv_peer", client: host.client }]);
+    const { store, dispose } = await mount([{ serverId: "srv_peer", client: host.client }]);
     host.push(snap("t1"));
     for (const status of ["disconnected", "connecting"]) {
       host.setStatus(status);
@@ -92,7 +95,7 @@ describe("prWatchStore contract", () => {
 
   it("keeps retrying a failing host every minute, and at once after it reconnects", async () => {
     const host = fakePluginClient();
-    const { store, dispose } = await mount(() => [{ serverId: "srv_peer", client: host.client }]);
+    const { store, dispose } = await mount([{ serverId: "srv_peer", client: host.client }]);
     for (const [wait, subs] of [
       [5_000, 2],
       [15_000, 3],

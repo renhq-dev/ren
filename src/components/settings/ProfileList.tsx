@@ -1,13 +1,4 @@
-import {
-  createComputed,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  Show,
-  untrack,
-} from "solid-js";
+import { createComputed, createMemo, createSignal, on, onCleanup, Show, untrack } from "solid-js";
 import { Portal } from "solid-js/web";
 import GripVertical from "lucide-solid/icons/grip-vertical";
 import Plus from "lucide-solid/icons/plus";
@@ -15,13 +6,10 @@ import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { resolveHarnessIdentity } from "../../lib/harnesses/harnessAccounts";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { createFlipController, FLIP_KEY, rowLeavesScrollport } from "../../lib/motion/flip";
 import type { HoverGlideHandle } from "../../lib/motion/hoverGlide";
-import {
-  createListDragController,
-  type ListDragController,
-  type ListDragSnapshot,
-} from "../../lib/motion/listDrag";
+import { createReactiveListDrag } from "../../lib/motion/listDrag";
 import { Keyed } from "../../lib/keyed";
 import {
   resolveModelBrand,
@@ -69,11 +57,9 @@ export function ProfileList(props: ProfileListProps) {
   let listWrapEl: HTMLDivElement | undefined;
   const [itemsEl, setItemsEl] = createSignal<HTMLDivElement>();
   let glide: HoverGlideHandle | undefined;
-  let dragController: ListDragController | undefined;
   let pendingMoveId: string | null = null;
   let commitMoveId: string | null = null;
   const flip = createFlipController();
-  const [dragState, setDragState] = createSignal<ListDragSnapshot>({ phase: "idle" });
 
   const cancelFlip = () => {
     pendingMoveId = null;
@@ -88,21 +74,51 @@ export function ProfileList(props: ProfileListProps) {
   const canMutate = createMemo(() => props.canMutate);
   const offline = createMemo(() => props.offline);
   const orderKey = createMemo(() => profileIds().join("\n"));
-  const activeDrag = createMemo(() => {
-    const state = dragState();
-    return state.phase === "idle" ? null : state;
-  });
-  const dragBusy = createMemo(() => activeDrag() !== null);
-  const dropLine = createMemo(() => {
-    const state = dragState();
-    return state.phase === "dragging" ? state.target : null;
-  });
-  const dragSourcePhase = (id: string): "dragging" | "settling" | undefined => {
-    const active = activeDrag();
-    return active?.id === id ? active.phase : undefined;
+  const dropTo = (profileId: string, toIndex: number) => {
+    pendingMoveId = profileId;
+    void props
+      .onMoveTo(profileId, toIndex)
+      .then((updated) => {
+        if (!updated) {
+          cancelFlip();
+          drag.cancelImmediate();
+        }
+      })
+      .finally(() => {
+        if (pendingMoveId === profileId) pendingMoveId = null;
+        if (commitMoveId === profileId) commitMoveId = null;
+        flip.clearPending();
+      });
   };
+
+  bindObserver(() => !editingList(), cancelFlip);
+  const drag = createReactiveListDrag({
+    listEl: itemsEl,
+    enabled: canDragList,
+    cancelWhen: offline,
+    getScrollEl: () => listEl,
+    getIndicatorOriginEl: () => listWrapEl ?? itemsEl(),
+    canStart: () => editingList() && canMutate() && count() > 1,
+    getItemIds: profileIds,
+    measureGhost: (itemEl) => {
+      const rect = itemEl.getBoundingClientRect();
+      const notes = itemEl.querySelector<HTMLElement>("[data-profile-notes]");
+      const notesHeight = notes ? notes.getBoundingClientRect().height + 2 : 0;
+      const height = Math.max(48, Math.round(rect.height - notesHeight));
+      const top = rect.top + Math.round((rect.height - height) / 2);
+      return { left: rect.left, top, width: rect.width, height };
+    },
+    onDragStart: () => {
+      cancelFlip();
+      glide?.reset();
+    },
+    onDrop: dropTo,
+  });
+  const dragBusy = drag.dragBusy;
+  const dropLine = drag.dropLine;
+  const dragSourcePhase = drag.dragSourcePhase;
   const dragGhost = createMemo(() => {
-    const active = activeDrag();
+    const active = drag.activeDrag();
     if (!active) return null;
     const profile = props.profiles.find((p) => p.id === active.id);
     if (!profile) return null;
@@ -117,53 +133,13 @@ export function ProfileList(props: ProfileListProps) {
     };
   });
 
-  createEffect(() => {
-    if (!editingList()) cancelFlip();
-  });
-  createEffect(() => {
-    const el = itemsEl();
-    if (!el || !canDragList()) return;
-    const controller = createListDragController({
-      listEl: el,
-      getScrollEl: () => listEl,
-      getIndicatorOriginEl: () => listWrapEl ?? el,
-      canStart: () => editingList() && canMutate() && count() > 1,
-      getItemIds: profileIds,
-      measureGhost: (itemEl) => {
-        const rect = itemEl.getBoundingClientRect();
-        const notes = itemEl.querySelector<HTMLElement>("[data-profile-notes]");
-        const notesHeight = notes ? notes.getBoundingClientRect().height + 2 : 0;
-        const height = Math.max(48, Math.round(rect.height - notesHeight));
-        const top = rect.top + Math.round((rect.height - height) / 2);
-        return { left: rect.left, top, width: rect.width, height };
-      },
-      onDragStart: () => {
-        cancelFlip();
-        glide?.reset();
-      },
-      onStateChange: setDragState,
-      onDrop: dropTo,
-    });
-    dragController = controller;
-    onCleanup(() => {
-      controller.dispose();
-      if (dragController === controller) dragController = undefined;
-    });
-  });
-  createEffect(() => {
-    const active = activeDrag();
-    if (!active) return;
-    if (offline() || !profileIds().includes(active.id)) {
-      dragController?.cancelImmediate();
-    }
-  });
   createComputed(
     on(
       orderKey,
       () => {
-        if (untrack(dragState).phase === "settling") {
+        if (untrack(drag.dragState).phase === "settling") {
           cancelFlip();
-          dragController?.cancelImmediate();
+          drag.cancelImmediate();
         }
         if (!pendingMoveId) return;
         commitMoveId = pendingMoveId;
@@ -173,25 +149,21 @@ export function ProfileList(props: ProfileListProps) {
       { defer: true },
     ),
   );
-  createEffect(
-    on(
-      orderKey,
-      () => {
-        const movedId = commitMoveId;
-        commitMoveId = null;
-        if (!movedId) return;
-        const container = itemsEl();
-        const moved = container?.querySelector<HTMLElement>(
-          `[${FLIP_KEY}="${CSS.escape(movedId)}"]`,
-        );
-        if (listEl && moved && rowLeavesScrollport(listEl, moved)) {
-          flip.cancel();
-          return;
-        }
-        flip.commit(container);
-      },
-      { defer: true },
-    ),
+  bindObserver(
+    orderKey,
+    () => {
+      const movedId = commitMoveId;
+      commitMoveId = null;
+      if (!movedId) return;
+      const container = itemsEl();
+      const moved = container?.querySelector<HTMLElement>(`[${FLIP_KEY}="${CSS.escape(movedId)}"]`);
+      if (listEl && moved && rowLeavesScrollport(listEl, moved)) {
+        flip.cancel();
+        return;
+      }
+      flip.commit(container);
+    },
+    { defer: true },
   );
   onCleanup(cancelFlip);
 
@@ -219,23 +191,6 @@ export function ProfileList(props: ProfileListProps) {
         onFocusFallback(profileId);
       }
     });
-  };
-
-  const dropTo = (profileId: string, toIndex: number) => {
-    pendingMoveId = profileId;
-    void props
-      .onMoveTo(profileId, toIndex)
-      .then((updated) => {
-        if (!updated) {
-          cancelFlip();
-          dragController?.cancelImmediate();
-        }
-      })
-      .finally(() => {
-        if (pendingMoveId === profileId) pendingMoveId = null;
-        if (commitMoveId === profileId) commitMoveId = null;
-        flip.clearPending();
-      });
   };
 
   return (
@@ -408,8 +363,8 @@ export function ProfileList(props: ProfileListProps) {
               <Portal>
                 <div
                   ref={(el) => {
-                    dragController?.setGhostEl(el);
-                    onCleanup(() => dragController?.setGhostEl(undefined));
+                    drag.setGhostEl(el);
+                    onCleanup(() => drag.setGhostEl(undefined));
                   }}
                   class={reorder.dragGhost}
                   data-drag-ghost="true"

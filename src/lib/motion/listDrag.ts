@@ -1,3 +1,4 @@
+import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
 import {
   createPointerDragEngine,
   escapeAttrValue,
@@ -211,5 +212,81 @@ export function createListDragController(options: ListDragOptions): ListDragCont
     dispose: engine.dispose,
     cancelImmediate: engine.cancelImmediate,
     setGhostEl: engine.setGhostEl,
+  };
+}
+
+export interface ReactiveListDragOptions extends Omit<ListDragOptions, "listEl" | "onStateChange"> {
+  listEl: Accessor<HTMLElement | undefined>;
+  enabled: Accessor<boolean>;
+  cancelWhen?: Accessor<boolean> | undefined;
+  onDragActiveChange?: ((active: boolean) => void) | undefined;
+}
+
+export function createReactiveListDrag(options: ReactiveListDragOptions) {
+  const [dragState, setDragState] = createSignal<ListDragSnapshot>({ phase: "idle" });
+  let controller: ListDragController | undefined;
+
+  const activeDrag = createMemo(() => {
+    const state = dragState();
+    return state.phase === "idle" ? null : state;
+  });
+  const dragBusy = createMemo(() => activeDrag() !== null);
+  const dropLine = createMemo(() => {
+    const state = dragState();
+    return state.phase === "dragging" ? state.target : null;
+  });
+  const dragSourcePhase = (id: string): "dragging" | "settling" | undefined => {
+    const active = activeDrag();
+    return active?.id === id ? active.phase : undefined;
+  };
+
+  createEffect(() => {
+    const el = options.listEl();
+    if (!el || !options.enabled()) return;
+    const next = createListDragController({
+      listEl: el,
+      getScrollEl: options.getScrollEl,
+      getIndicatorOriginEl: options.getIndicatorOriginEl,
+      canStart: options.canStart,
+      getItemIds: options.getItemIds,
+      itemSelector: options.itemSelector,
+      handleSelector: options.handleSelector,
+      measureGhost: options.measureGhost,
+      xTolerance: options.xTolerance,
+      yTolerance: options.yTolerance,
+      onDragStart: options.onDragStart,
+      onStateChange: setDragState,
+      onDrop: options.onDrop,
+    });
+    controller = next;
+    onCleanup(() => {
+      next.dispose();
+      if (controller === next) controller = undefined;
+    });
+  });
+
+  createEffect(() => {
+    const active = activeDrag();
+    if (!active) return;
+    if (options.cancelWhen?.() || !options.getItemIds().includes(active.id)) {
+      controller?.cancelImmediate();
+    }
+  });
+
+  if (options.onDragActiveChange) {
+    createEffect(() => {
+      options.onDragActiveChange?.(dragState().phase === "dragging");
+    });
+    onCleanup(() => options.onDragActiveChange?.(false));
+  }
+
+  return {
+    dragState,
+    activeDrag,
+    dragBusy,
+    dropLine,
+    dragSourcePhase,
+    cancelImmediate: () => controller?.cancelImmediate(),
+    setGhostEl: (el: HTMLElement | undefined) => controller?.setGhostEl(el),
   };
 }

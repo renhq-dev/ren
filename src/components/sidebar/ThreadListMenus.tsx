@@ -1,4 +1,4 @@
-import { createEffect, createMemo, on, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, on, Show } from "solid-js";
 import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronUp from "lucide-solid/icons/chevron-up";
 import Pencil from "lucide-solid/icons/pencil";
@@ -12,6 +12,7 @@ import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
 import { escapeStepsBack } from "../../lib/interaction/overlay";
 import { placeMenu } from "../../lib/interaction/placement";
+import { bindEvent, bindObserver } from "../../lib/interaction/reactive";
 import { haptic } from "../../lib/platform/platform";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import {
@@ -139,11 +140,10 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
     return menu?.kind === "sort" ? menu : null;
   });
 
-  createEffect(() => {
-    if (openMenu() && (!props.visible || !(threadMenu() || folderMenu() || sortMenu()))) {
-      onCloseMenuProp()();
-    }
-  });
+  bindObserver(
+    () => Boolean(openMenu()) && (!props.visible || !(threadMenu() || folderMenu() || sortMenu())),
+    () => onCloseMenuProp()(),
+  );
 
   const closeSortMenu = () => {
     const trigger = openMenu()?.anchor.element;
@@ -151,20 +151,20 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
     trigger?.focus({ preventScroll: true });
   };
 
-  createEffect(() => {
-    const trigger = sortMenu()?.anchor.element;
-    if (!trigger) return;
-    const onScroll = (e: Event) => {
-      if (!(e.target as Node).contains(trigger)) return;
+  bindEvent(
+    () => (sortMenu()?.anchor.element ? document : null),
+    "scroll",
+    (e) => {
+      const trigger = sortMenu()?.anchor.element;
+      if (!trigger || !(e.target as Node).contains(trigger)) return;
       const owned = Boolean(
         document.querySelector("[data-sort-menu]")?.contains(document.activeElement),
       );
       if (owned) closeSortMenu();
       else onCloseMenuProp()();
-    };
-    document.addEventListener("scroll", onScroll, true);
-    onCleanup(() => document.removeEventListener("scroll", onScroll, true));
-  });
+    },
+    true,
+  );
 
   const moveFolder = (folder: SidebarFolder, delta: -1 | 1) => {
     const reorder = onReorderFolder();

@@ -1,16 +1,7 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  Match,
-  on,
-  Show,
-  Switch,
-  untrack,
-} from "solid-js";
+import { createMemo, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 import { createAction } from "../../lib/actionStatus";
 import { createArmConfirm, type ArmConfirm } from "../../lib/interaction/confirm";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";
 import { createDelayedPending } from "../../lib/pending";
 import {
@@ -136,17 +127,12 @@ const GEMINI_KEY_URL = "https://aistudio.google.com/apikey";
 function DaemonDictation(props: { store: SystemStore; connected: boolean }) {
   const store = untrack(() => props.store);
   const deletion = createArmConfirm({
+    targetKey: () => (props.connected ? "connected" : "disconnected"),
     onConfirm: (id) => {
       const model = store.models()?.find((entry) => entry.id === id);
       if (model) void store.deleteModel(model);
     },
   });
-  createEffect(
-    on(
-      () => props.connected,
-      () => deletion.disarm(),
-    ),
-  );
   const models = () => store.models() ?? [];
   const split = createMemo(() => splitSpeechModels(models()));
   const empty = () => !store.dictation() && models().length === 0;
@@ -227,15 +213,13 @@ function GeminiForm(props: GeminiFormProps) {
   const testedFields = createMemo(() =>
     JSON.stringify([props.draft.apiKey, props.draft.clearKey, props.draft.model]),
   );
-  createEffect(
-    on(
-      testedFields,
-      () => {
-        testing.reset();
-        setResult(null);
-      },
-      { defer: true },
-    ),
+  bindObserver(
+    testedFields,
+    () => {
+      testing.reset();
+      setResult(null);
+    },
+    { defer: true },
   );
   const problems = createMemo(() => voiceDraftProblems(props.draft));
   const problem = () => problems().model ?? problems().apiKey;
@@ -249,8 +233,8 @@ function GeminiForm(props: GeminiFormProps) {
       : "Billed through Google AI Studio. Host dictation is off, so dictation won't work while no key is saved or if credit runs out.";
   const [advancedChoice, setAdvancedChoice] = createSignal<boolean | null>(null);
   const advancedOpen = () => advancedChoice() ?? saved().model !== DEFAULT_GEMINI_MODEL;
-  createEffect(() => {
-    if (modelProblem()) setAdvancedChoice(true);
+  bindObserver(modelProblem, () => {
+    setAdvancedChoice(true);
   });
   const toggleAdvanced = () => {
     if (!modelProblem()) setAdvancedChoice(!advancedOpen());

@@ -1,16 +1,15 @@
 import {
-  createEffect,
   createMemo,
   createSignal,
   createUniqueId,
   For,
   Match,
-  on,
   onCleanup,
   Show,
   Switch,
   untrack,
 } from "solid-js";
+import { bindEvent, bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import {
   formatKeySince,
   HARNESS_KEY_SPECS,
@@ -91,7 +90,9 @@ export function ApiKeySection(props: {
 }) {
   const copy = createMemo(() => COPY[props.harness]);
   const armKey = createMemo(() => `${props.harness}-key`);
-  const [replacing, setReplacing] = createSignal(false);
+  const view = () => props.store.view();
+  const onKey = createMemo(() => isOnApiKey(view()));
+  const [replacing, setReplacing] = createKeyedSignal(onKey, () => false);
   const [removing, setRemoving] = createSignal(false);
   const [actionError, setActionError] = createSignal<string | null>(null);
   const removingSlow = createDelayedPending(removing);
@@ -120,26 +121,21 @@ export function ApiKeySection(props: {
     return !active || active === document.body || active === dialog;
   };
 
-  createEffect(() => {
-    const onFocusIn = (e: FocusEvent) => {
-      const target = e.target;
-      if (!(target instanceof Node)) return;
-      if (formCardEl?.contains(target)) focusOwner = "form";
-      else if (savedCardEl?.contains(target)) focusOwner = "saved";
-      else focusOwner = null;
-    };
-    document.addEventListener("focusin", onFocusIn, true);
-    onCleanup(() => {
-      document.removeEventListener("focusin", onFocusIn, true);
-      stopRemoveWatch?.();
-      stopRemoveWatch = null;
-      stopModeWatch?.();
-      stopModeWatch = null;
-    });
+  const onFocusIn = (e: FocusEvent) => {
+    const target = e.target;
+    if (!(target instanceof Node)) return;
+    if (formCardEl?.contains(target)) focusOwner = "form";
+    else if (savedCardEl?.contains(target)) focusOwner = "saved";
+    else focusOwner = null;
+  };
+  bindEvent(() => document, "focusin", onFocusIn, true);
+  onCleanup(() => {
+    stopRemoveWatch?.();
+    stopRemoveWatch = null;
+    stopModeWatch?.();
+    stopModeWatch = null;
   });
 
-  const view = () => props.store.view();
-  const onKey = () => isOnApiKey(view());
   const target = () => (onKey() ? "subscription" : "key");
   const asking = createMemo(() => {
     const pending = change.pending();
@@ -264,52 +260,42 @@ export function ApiKeySection(props: {
 
   const editingKey = () => !view()?.hasKey || replacing();
   const hiddenFailure = () => (editingKey() ? change.failure() : null);
-  createEffect(() => {
-    if (onKey()) setReplacing(false);
+  bindObserver(editingKey, () => {
+    change.cancel();
   });
-  createEffect(() => {
-    if (editingKey()) change.cancel();
-  });
-  createEffect(
-    on(
-      replacing,
-      (next, prev) => {
-        if (!prev || next) return;
-        queueMicrotask(() => {
-          const active = document.activeElement;
-          const dialog = modeRow?.closest('[role="dialog"]');
-          if (active && active !== document.body && active !== dialog) return;
-          const target =
-            replaceBtn && replaceBtn.isConnected && !isDisabled(replaceBtn)
-              ? replaceBtn
-              : modeRow?.querySelector<HTMLElement>("[role=switch]");
-          target?.focus({ preventScroll: true });
-        });
-      },
-      { defer: true },
-    ),
+  bindObserver(
+    () => !replacing(),
+    () => {
+      queueMicrotask(() => {
+        const active = document.activeElement;
+        const dialog = modeRow?.closest('[role="dialog"]');
+        if (active && active !== document.body && active !== dialog) return;
+        const target =
+          replaceBtn && replaceBtn.isConnected && !isDisabled(replaceBtn)
+            ? replaceBtn
+            : modeRow?.querySelector<HTMLElement>("[role=switch]");
+        target?.focus({ preventScroll: true });
+      });
+    },
+    { defer: true },
   );
 
-  createEffect(() => {
-    if (!asking()) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.key !== "Escape" ||
-        e.defaultPrevented ||
-        e.repeat ||
-        closedTooltip(e) ||
-        isImeKeyEvent(e) ||
-        hasPopover() ||
-        removal.isArmed()
-      ) {
-        return;
-      }
-      e.preventDefault();
-      cancelSwitch();
-    };
-    document.addEventListener("keydown", onKeyDown, true);
-    onCleanup(() => document.removeEventListener("keydown", onKeyDown, true));
-  });
+  const onEscapeKeyDown = (e: KeyboardEvent) => {
+    if (
+      e.key !== "Escape" ||
+      e.defaultPrevented ||
+      e.repeat ||
+      closedTooltip(e) ||
+      isImeKeyEvent(e) ||
+      hasPopover() ||
+      removal.isArmed()
+    ) {
+      return;
+    }
+    e.preventDefault();
+    cancelSwitch();
+  };
+  bindEvent(() => (asking() ? document : null), "keydown", onEscapeKeyDown, true);
 
   const save = async (apiKey: string) => {
     const wasReplacing = replacing();

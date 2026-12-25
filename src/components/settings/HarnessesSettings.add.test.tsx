@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AcpCatalogEntry } from "@ren/protocol/acp-catalog";
 import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
@@ -68,15 +68,15 @@ const [addedStatus, setAddedStatus] = createSignal<Harness["status"]>("ready");
 const addHarness = vi.fn(async (entry: AcpCatalogEntry) => {
   setHarnessList([
     ...builtIns,
-    { ...qwen, provider: entry.id, label: entry.title, status: addedStatus() },
+    { ...qwen, provider: entry.id, label: entry.title, status: untrack(addedStatus) },
   ]);
-  setAcpIds(new Set([...acpIds(), entry.id]));
+  setAcpIds((prev) => new Set([...prev, entry.id]));
   return { ok: true as const };
 });
 const removeHarness = vi.fn(async (provider: string, _label: string) => {
   setRemoving(provider);
-  setHarnessList(harnessList().filter((h) => h.provider !== provider));
-  setAcpIds(new Set([...acpIds()].filter((id) => id !== provider)));
+  setHarnessList((prev) => prev.filter((h) => h.provider !== provider));
+  setAcpIds((prev) => new Set([...prev].filter((id) => id !== provider)));
   setRemoving(null);
   return true;
 });

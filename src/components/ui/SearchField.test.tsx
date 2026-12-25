@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it } from "vitest";
 import { SearchField } from "./SearchField";
@@ -19,7 +19,7 @@ describe("SearchField", () => {
     );
     const clear = document.querySelector<HTMLButtonElement>('button[aria-label="Clear search"]')!;
     clear.click();
-    expect(query()).toBe("");
+    expect(untrack(query)).toBe("");
     expect(document.querySelector('button[aria-label="Clear search"]')).toBeNull();
   });
 
@@ -57,6 +57,6 @@ describe("SearchField", () => {
     const clear = document.querySelector<HTMLButtonElement>('button[aria-label="Clear search"]')!;
     expect(clear.getAttribute("aria-disabled")).toBe("true");
     clear.click();
-    expect(query()).toBe("harness");
+    expect(untrack(query)).toBe("harness");
   });
 });

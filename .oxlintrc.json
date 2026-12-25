@@ -396,33 +396,6 @@
           }
         ]
       }
-    },
-    {
-      "files": [
-        "src/components/composer/PickerLists.test.tsx",
-        "src/components/composer/PromptCard.test.tsx",
-        "src/components/settings/HarnessesSettings.add.test.tsx",
-        "src/components/settings/HostsSettings.test.tsx",
-        "src/components/settings/ProfilesSettings.test.tsx",
-        "src/components/settings/SettingsDialog.test.tsx",
-        "src/components/terminals/TerminalDialog.test.tsx",
-        "src/components/thread/ThreadPeekDialog.test.tsx",
-        "src/components/timeline/OutOfQuotaTail.test.tsx",
-        "src/components/timeline/RewindDialog.test.tsx",
-        "src/components/ui/ErrorBanner.test.tsx",
-        "src/components/ui/SearchField.test.tsx",
-        "src/lib/harnesses/accountRegistry.test.ts",
-        "src/lib/usage/apiKeyStore.test.ts",
-        "src/lib/threads/archiveHistory.test.ts",
-        "src/lib/interaction/dialog.test.ts",
-        "src/lib/daemon/hostPool.test.ts",
-        "src/lib/locations/locationFlow.test.ts",
-        "src/lib/threads/pendingThreads.test.ts",
-        "src/lib/prWatch/prWatchStore.test.ts"
-      ],
-      "rules": {
-        "solid/reactivity": "off"
-      }
     }
   ]
 }

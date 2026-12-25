@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isDisabled } from "../../lib/interaction/disabled";
@@ -88,7 +88,7 @@ function mountHosts(
   const [connected, setConnected] = createSignal(extra.connected ?? true);
   const addHost = vi.fn(async (input: HostAdd) => {
     const added: HostSummary = {
-      registrationId: `reg_${hosts().length + 1}`,
+      registrationId: `reg_${untrack(hosts).length + 1}`,
       serverId: "srv_new",
       label: input.label ?? null,
       source: { id: "manual", key: "new" },

@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -96,7 +96,7 @@ const bashPrompt = (): Partial<RenAgent> => ({
 });
 
 async function openPeek(
-  found: RenAgent | null | (() => RenAgent | null),
+  found: RenAgent | null,
   opts: {
     client?: RenDaemonClient | null;
     isMobile?: boolean;
@@ -113,7 +113,7 @@ async function openPeek(
     outerCatalog?: readonly HarnessCatalogEntry[];
   } = {},
 ) {
-  const readFound = typeof found === "function" ? found : () => found;
+  const [readFound, setThread] = createSignal<RenAgent | null>(found);
   const request = vi.fn();
   const scope: Parameters<typeof ThreadPeekDialog>[0]["scope"] = {
     client: () => opts.client ?? null,
@@ -157,13 +157,21 @@ async function openPeek(
   const body = await vi.waitFor(() => {
     const el = document.querySelector<HTMLElement>("[data-peek-body]");
     expect(el).not.toBeNull();
-    if ((!readFound() || readFound()?.archivedAt) && !el?.textContent) {
+    const current = untrack(readFound);
+    if ((!current || current.archivedAt) && !el?.textContent) {
       throw new Error("waiting for peek body");
     }
     return el!;
   });
   const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
-  return { dialog, body, header: dialog.querySelector("h2")!.parentElement!, request, peek };
+  return {
+    dialog,
+    body,
+    header: dialog.querySelector("h2")!.parentElement!,
+    request,
+    peek,
+    setThread,
+  };
 }
 
 describe("ThreadPeekDialog", () => {
@@ -285,8 +293,10 @@ describe("ThreadPeekDialog", () => {
 
   it("hands safe-area bottom ownership between transcript and exiting PromptCard", async () => {
     const client = fakeTimelineClient([{ type: "user_message", text: "Run", messageId: "u1" }]);
-    const [thread, setThread] = createSignal<RenAgent | null>(liveThread(bashPrompt()));
-    const { body } = await openPeek(thread, { client, isMobile: true });
+    const { body, setThread } = await openPeek(liveThread(bashPrompt()), {
+      client,
+      isMobile: true,
+    });
     await vi.waitFor(() => expect(body.querySelector("[data-working-status]")).not.toBeNull());
     expect(body.querySelector("[data-safe-bottom]")).toBeNull();
     setThread(liveThread({ status: "idle", pendingPermissions: [] }));
@@ -297,10 +307,9 @@ describe("ThreadPeekDialog", () => {
   });
 
   it("keeps the header Open action visible and hands off safe-area bottom as a prompt enters, fails, and exits", async () => {
-    const [thread, setThread] = createSignal<RenAgent | null>(liveThread());
     const onOpen = vi.fn();
     const onRespond = vi.fn(() => Promise.reject(new Error("Host went away")));
-    const { dialog, body } = await openPeek(thread, {
+    const { dialog, body, setThread } = await openPeek(liveThread(), {
       client: fakeTimelineClient(),
       isMobile: true,
       canOpen: true,
@@ -334,7 +343,6 @@ describe("ThreadPeekDialog", () => {
 
   it("ignores a late prompt error and preserves safe-area bottom after stepping back to another thread", async () => {
     const child = "bbbbbbbb-1111-4111-8111-111111111111";
-    const [thread, setThread] = createSignal<RenAgent | null>(liveThread());
     let fail!: (err: Error) => void;
     const onRespond = vi.fn(
       () =>
@@ -342,7 +350,7 @@ describe("ThreadPeekDialog", () => {
           fail = reject;
         }),
     );
-    const { dialog, body, peek } = await openPeek(thread, {
+    const { dialog, body, peek, setThread } = await openPeek(liveThread(), {
       client: fakeTimelineClient(),
       canOpen: true,
       onRespond,
@@ -375,26 +383,26 @@ describe("ThreadPeekDialog", () => {
       },
     ];
     const [remoteCatalog, setRemoteCatalog] = createSignal<readonly HarnessCatalogEntry[]>([]);
-    const [remoteThread, setRemoteThread] = createSignal<RenAgent | null>(
+    const { dialog, setThread: setRemoteThread } = await openPeek(
       liveThread({ id: `srv_remote:${ID}`, provider: "claude", model: "claude-opus-5-5" }),
-    );
-    const { dialog } = await openPeek(remoteThread, {
-      id: `srv_remote:${ID}`,
-      client: fakeTimelineClient([]),
-      harnessCatalog: remoteCatalog,
-      alternateAccounts: remoteAccounts,
-      summary: (t) => ({
-        statusKind: "idle",
-        context: null,
-        ...resolvePeekTarget({
-          harnessId: t.provider,
-          modelId: t.model,
-          isPrimary: false,
-          catalog: remoteCatalog(),
-          alternateAccounts: remoteAccounts,
+      {
+        id: `srv_remote:${ID}`,
+        client: fakeTimelineClient([]),
+        harnessCatalog: remoteCatalog,
+        alternateAccounts: remoteAccounts,
+        summary: (t) => ({
+          statusKind: "idle",
+          context: null,
+          ...resolvePeekTarget({
+            harnessId: t.provider,
+            modelId: t.model,
+            isPrimary: false,
+            catalog: remoteCatalog(),
+            alternateAccounts: remoteAccounts,
+          }),
         }),
-      }),
-    });
+      },
+    );
     expect([
       dialog.querySelector("[data-account-tag]")?.textContent,
       dialog.textContent?.includes("claude-opus-5-5"),
@@ -460,7 +468,6 @@ describe("ThreadPeekDialog", () => {
   });
 
   it("holds the archived stage until restore settles even if the thread becomes live mid-flight", async () => {
-    const [thread, setThread] = createSignal<RenAgent | null>(archived);
     let finishRestore!: () => void;
     const onRestore = vi.fn(
       () =>
@@ -468,7 +475,7 @@ describe("ThreadPeekDialog", () => {
           finishRestore = resolve;
         }),
     );
-    const { dialog, body } = await openPeek(thread, {
+    const { dialog, body, setThread } = await openPeek(archived, {
       client: fakeTimelineClient([
         { type: "user_message", text: "Restored message", messageId: "u1" },
       ]),
@@ -493,9 +500,8 @@ describe("ThreadPeekDialog", () => {
   it("lets Cmd/Ctrl+Enter on a focused inline thread link inside Peek bubble to thread links instead of opening the peeked thread", async () => {
     const opener = document.createElement("button");
     document.body.append(opener);
-    const [thread] = createSignal<RenAgent | null>(liveThread());
     const onOpen = vi.fn();
-    const { dialog, body, peek } = await openPeek(thread, {
+    const { dialog, body, peek } = await openPeek(liveThread(), {
       client: fakeTimelineClient([
         {
           type: "assistant_message",

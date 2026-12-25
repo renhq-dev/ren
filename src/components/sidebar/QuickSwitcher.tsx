@@ -40,6 +40,7 @@ import { createDeferredClose } from "../../lib/interaction/dialog";
 import { activateOnEnter } from "../../lib/interaction/heldEnter";
 import { allEnabled, moveListIndex } from "../../lib/interaction/listNav";
 import { popoverOpener } from "../../lib/interaction/overlay";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { preloadSoon } from "../../lib/idle";
 import { Keyed } from "../../lib/keyed";
 import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
@@ -207,9 +208,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     if (scrollEl) scrollEl.scrollTop = 0;
   };
 
-  createEffect(() => {
-    if (isActionLocked()) hoverGlide?.reset();
-  });
+  bindObserver(isActionLocked, () => hoverGlide?.reset());
 
   const items = createMemo<readonly QuickSwitcherItem[]>(
     (prev) => (props.open && !deferredClose.pending() ? props.items : prev),
@@ -241,9 +240,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     });
   };
 
-  createEffect(() => {
-    if (props.open && activeItem()?.key !== (activeKey() ?? undefined)) resetActive();
-  });
+  bindObserver(() => props.open && activeItem()?.key !== (activeKey() ?? undefined), resetActive);
 
   const moveActive = (delta: number, wrap = true) => {
     const list = results();

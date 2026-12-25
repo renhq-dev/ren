@@ -3,7 +3,6 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
-  on,
   onCleanup,
   onMount,
   Show,
@@ -15,6 +14,7 @@ import {
 } from "../../lib/interaction/focusHandoff";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
+import { bindObserver } from "../../lib/interaction/reactive";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createDelayedPending, RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
 import { createAnimationFrames } from "../../lib/platform/clock";
@@ -265,15 +265,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     });
   });
 
-  createEffect(
-    on(
-      () => Boolean(props.railGliding),
-      (gliding, wasGliding) => {
-        if (!gliding && wasGliding) scheduleFit();
-      },
-      { defer: true },
-    ),
-  );
+  bindObserver(() => !props.railGliding, scheduleFit, { defer: true });
 
   createEffect(() => {
     const textarea = renderer()?.term.textarea;
@@ -292,24 +284,19 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     term.write("", () => frames.replace(() => setRevealed(true)));
   };
 
-  createEffect(() => {
-    const kind = status().kind;
-    if (kind === "exited" || kind === "error") reveal();
-  });
+  bindObserver(() => status().kind === "exited" || status().kind === "error", reveal);
 
   createEffect(() => {
     const term = renderer()?.term;
     if (term) term.options.disableStdin = !isLive();
   });
 
-  createEffect(
-    on(
-      () => props.keybar,
-      (shown) => {
-        if (!shown) keys.disarmCtrl();
-      },
-      { defer: true },
-    ),
+  bindObserver(
+    () => !props.keybar,
+    () => {
+      keys.disarmCtrl();
+    },
+    { defer: true },
   );
 
   const pressKey = (key: TerminalKey) => {

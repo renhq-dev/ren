@@ -3,10 +3,12 @@ import {
   createMemo,
   createSignal,
   lazy,
+  Match,
   on,
   onCleanup,
   Show,
   Suspense,
+  Switch,
   useContext,
   type JSX,
 } from "solid-js";
@@ -25,6 +27,7 @@ import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import ScrollText from "lucide-solid/icons/scroll-text";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { createKeyedSignal } from "../../lib/interaction/reactive";
 import {
   formatFileCount,
   formatGitCount,
@@ -234,7 +237,6 @@ function firstLine(text: string | undefined): string | undefined {
 
 export function RightSidebar(props: RightSidebarProps) {
   const [revealError, setRevealError] = createSignal<string | null>(null);
-  const [completedOpen, setCompletedOpen] = createSignal(false);
   const copy = createCopyFeedback();
   let glide: HoverGlideHandle | undefined;
   const instructions = useInstructions();
@@ -359,6 +361,10 @@ export function RightSidebar(props: RightSidebarProps) {
       Boolean(subagentTree()?.hasTree) || subagents().length > 0 || harnessSubagents().length > 0,
   );
   const completedEntries = createMemo(() => subagentTree()?.completedEntries ?? []);
+  const [completedOpen, setCompletedOpen] = createKeyedSignal(
+    () => (completedEntries().length > 0 ? (threadId() ?? "") : null),
+    () => false,
+  );
   const sameHostAsSelected = (parentThreadId: string) =>
     hostIdFromKey(parentThreadId) === hostIdFromKey(threadId());
   const hasSubscribedTo = createMemo(() => threadId() !== null && subscriptions().peers.length > 0);
@@ -376,16 +382,11 @@ export function RightSidebar(props: RightSidebarProps) {
       () => {
         copy.reset();
         setRevealError(null);
-        setCompletedOpen(false);
         glide?.reset();
       },
       { defer: true },
     ),
   );
-
-  createEffect(() => {
-    if (completedEntries().length === 0) setCompletedOpen(false);
-  });
 
   const reveal = async (target: LocalFileRef) => {
     setRevealError(null);
@@ -761,47 +762,51 @@ export function RightSidebar(props: RightSidebarProps) {
             {(tree) => (
               <>
                 <Keyed each={tree().activeEntries} by={(entry) => entry.key}>
-                  {(entry) => (
-                    <Show
-                      when={entry().kind === "thread"}
-                      fallback={(() => {
-                        const h = () =>
-                          entry() as Extract<ReturnType<typeof entry>, { kind: "harness" }>;
-                        return (
-                          <HarnessSubagentRow
-                            subagent={h().subagent}
-                            parentThreadId={h().parentThreadId}
-                            depth={h().depth}
-                            catalog={
-                              sameHostAsSelected(h().parentThreadId) ? subagentCatalog() : []
-                            }
-                            parentHarnessByAccountId={
-                              sameHostAsSelected(h().parentThreadId)
-                                ? subagentParentHarnesses()
-                                : undefined
-                            }
-                            onOpen={onOpenSubagent()}
-                          />
-                        );
-                      })()}
-                    >
-                      {(() => {
-                        const t = () =>
-                          entry() as Extract<ReturnType<typeof entry>, { kind: "thread" }>;
-                        return (
-                          <ThreadRow
-                            node={t().node}
-                            depth={t().depth}
-                            active={t().isCurrent}
-                            quiet={t().quiet}
-                            hostLabel={t().hostLabel}
-                            onDirectSelect={props.onSelectThread}
-                            onPeek={props.onPeekThread}
-                          />
-                        );
-                      })()}
-                    </Show>
-                  )}
+                  {(entry) => {
+                    const threadEntry = () => {
+                      const current = entry();
+                      return current.kind === "thread" ? current : null;
+                    };
+                    const harnessEntry = () => {
+                      const current = entry();
+                      return current.kind === "harness" ? current : null;
+                    };
+                    return (
+                      <Switch>
+                        <Match when={threadEntry()}>
+                          {(t) => (
+                            <ThreadRow
+                              node={t().node}
+                              depth={t().depth}
+                              active={t().isCurrent}
+                              quiet={t().quiet}
+                              hostLabel={t().hostLabel}
+                              onDirectSelect={props.onSelectThread}
+                              onPeek={props.onPeekThread}
+                            />
+                          )}
+                        </Match>
+                        <Match when={harnessEntry()}>
+                          {(h) => (
+                            <HarnessSubagentRow
+                              subagent={h().subagent}
+                              parentThreadId={h().parentThreadId}
+                              depth={h().depth}
+                              catalog={
+                                sameHostAsSelected(h().parentThreadId) ? subagentCatalog() : []
+                              }
+                              parentHarnessByAccountId={
+                                sameHostAsSelected(h().parentThreadId)
+                                  ? subagentParentHarnesses()
+                                  : undefined
+                              }
+                              onOpen={onOpenSubagent()}
+                            />
+                          )}
+                        </Match>
+                      </Switch>
+                    );
+                  }}
                 </Keyed>
 
                 <Show when={completedEntries().length > 0}>
@@ -816,58 +821,66 @@ export function RightSidebar(props: RightSidebarProps) {
                     </BaseButton>
                     <Disclosure open={completedOpen()} class={styles.completedList}>
                       <Keyed each={completedEntries()} by={(entry) => entry.key}>
-                        {(entry) => (
-                          <Show
-                            when={entry().kind === "archived"}
-                            fallback={(() => {
-                              const h = () =>
-                                entry() as Extract<ReturnType<typeof entry>, { kind: "harness" }>;
-                              const sameHost = createMemo(() =>
-                                sameHostAsSelected(h().parentThreadId),
-                              );
-                              const catalog = createMemo(() =>
-                                sameHost() ? subagentCatalog() : [],
-                              );
-                              const parentHarnesses = createMemo(() =>
-                                sameHost() ? subagentParentHarnesses() : undefined,
-                              );
-                              return (
-                                <HarnessSubagentRow
-                                  subagent={h().subagent}
-                                  parentThreadId={h().parentThreadId}
-                                  depth={1}
-                                  catalog={catalog()}
-                                  parentHarnessByAccountId={parentHarnesses()}
-                                  onOpen={onOpenSubagent()}
-                                />
-                              );
-                            })()}
-                          >
-                            {(() => {
-                              const archived = () =>
-                                entry() as Extract<ReturnType<typeof entry>, { kind: "archived" }>;
-                              const sameHost = createMemo(() =>
-                                sameHostAsSelected(archived().thread.id),
-                              );
-                              const catalog = createMemo(() =>
-                                sameHost() ? subagentCatalog() : [],
-                              );
-                              const parentHarnesses = createMemo(() =>
-                                sameHost() ? subagentParentHarnesses() : undefined,
-                              );
-                              return (
-                                <ArchivedSubagentRow
-                                  thread={archived().thread}
-                                  depth={1}
-                                  hostLabel={archived().hostLabel}
-                                  catalog={catalog()}
-                                  parentHarnessByAccountId={parentHarnesses()}
-                                  onPeek={props.onPeekThread}
-                                />
-                              );
-                            })()}
-                          </Show>
-                        )}
+                        {(entry) => {
+                          const archivedEntry = () => {
+                            const current = entry();
+                            return current.kind === "archived" ? current : null;
+                          };
+                          const harnessEntry = () => {
+                            const current = entry();
+                            return current.kind === "harness" ? current : null;
+                          };
+                          return (
+                            <Switch>
+                              <Match when={archivedEntry()}>
+                                {(archived) => {
+                                  const sameHost = createMemo(() =>
+                                    sameHostAsSelected(archived().thread.id),
+                                  );
+                                  const catalog = createMemo(() =>
+                                    sameHost() ? subagentCatalog() : [],
+                                  );
+                                  const parentHarnesses = createMemo(() =>
+                                    sameHost() ? subagentParentHarnesses() : undefined,
+                                  );
+                                  return (
+                                    <ArchivedSubagentRow
+                                      thread={archived().thread}
+                                      depth={1}
+                                      hostLabel={archived().hostLabel}
+                                      catalog={catalog()}
+                                      parentHarnessByAccountId={parentHarnesses()}
+                                      onPeek={props.onPeekThread}
+                                    />
+                                  );
+                                }}
+                              </Match>
+                              <Match when={harnessEntry()}>
+                                {(h) => {
+                                  const sameHost = createMemo(() =>
+                                    sameHostAsSelected(h().parentThreadId),
+                                  );
+                                  const catalog = createMemo(() =>
+                                    sameHost() ? subagentCatalog() : [],
+                                  );
+                                  const parentHarnesses = createMemo(() =>
+                                    sameHost() ? subagentParentHarnesses() : undefined,
+                                  );
+                                  return (
+                                    <HarnessSubagentRow
+                                      subagent={h().subagent}
+                                      parentThreadId={h().parentThreadId}
+                                      depth={1}
+                                      catalog={catalog()}
+                                      parentHarnessByAccountId={parentHarnesses()}
+                                      onOpen={onOpenSubagent()}
+                                    />
+                                  );
+                                }}
+                              </Match>
+                            </Switch>
+                          );
+                        }}
                       </Keyed>
                     </Disclosure>
                   </div>

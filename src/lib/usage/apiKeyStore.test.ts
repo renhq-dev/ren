@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, untrack } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { API_KEY_SPANS_LABEL, parseApiKeySpans, serializeApiKeySpans } from "./apiKeyFallback";
 import {
@@ -73,7 +73,7 @@ describe("apiKeyStore", () => {
     });
     const listThreads = vi.fn(async () => {
       order.push("list");
-      return threads();
+      return untrack(threads);
     });
     const store = createRoot((d) => {
       disposers.push(d);
