@@ -364,4 +364,32 @@
   .paneOnly {
     margin-left: var(--split-rail-w);
   }
+
+  @media (forced-colors: active) {
+    .railRowActive,
+    :root[data-window-active="false"] .railRowActive,
+    .railRow.railRowActive:active:not(:disabled, [aria-disabled="true"]),
+    .railRowWrap.railRowActive:has(> :first-child:active:not(:disabled, [aria-disabled="true"])) {
+      forced-color-adjust: none;
+      --row-muted: HighlightText;
+      --surface-muted-ink: HighlightText;
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .railRowActive:focus-visible,
+    .railRowWrap.railRowActive:has(:focus-visible) {
+      outline: 2px solid CanvasText;
+      outline-offset: -2px;
+    }
+  }
+
+  @media (forced-colors: active) and (any-hover: hover) {
+    .railRowActive:hover {
+      --row-muted: HighlightText;
+      --surface-muted-ink: HighlightText;
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
 }

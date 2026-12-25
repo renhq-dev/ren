@@ -49,4 +49,30 @@
       box-shadow: 0 0 0 3px var(--status-dot-halo);
     }
   }
+
+  @media (forced-colors: active) {
+    .dot {
+      forced-color-adjust: none;
+      background: CanvasText;
+      border: 1px solid CanvasText;
+    }
+
+    .neutral {
+      background: Canvas;
+      border: 1.5px solid CanvasText;
+    }
+
+    .accent,
+    .pulse {
+      background: Highlight;
+      border-color: Highlight;
+    }
+  }
+
+  @media (forced-colors: active) and (prefers-reduced-motion: reduce) {
+    .pulse {
+      outline: 1px solid Highlight;
+      outline-offset: 1px;
+    }
+  }
 }

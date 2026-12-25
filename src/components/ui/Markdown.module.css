@@ -568,7 +568,7 @@
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scrollbar-width: thin;
-    scrollbar-color: var(--bg-surface-3) transparent;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
   }
 
   .prose :global(.ren-table-wrap):focus {
@@ -659,6 +659,23 @@
     .newWord,
     .newChrome {
       animation: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .prose :global(.ren-thread-link) {
+      color: LinkText;
+    }
+
+    .prose :global(.ren-file-link):not(:has([data-md-image-host])) {
+      border: 1px solid LinkText;
+      box-shadow: none;
+      color: LinkText;
+    }
+
+    .prose :global(.ren-file-link):not(:has([data-md-image-host]))::before {
+      forced-color-adjust: none;
+      background-color: LinkText;
     }
   }
 }

@@ -151,15 +151,26 @@
   }
 
   @media (forced-colors: active) {
-    .indicator[type="radio"] {
+    .indicator[type="radio"],
+    .indicator[type="checkbox"] {
       appearance: auto;
       display: block;
       border: 0;
       border-radius: 0;
     }
 
-    .indicator[type="radio"]:checked::before {
+    .indicator[type="checkbox"]:checked {
+      background: transparent;
+    }
+
+    .indicator[type="radio"]:checked::before,
+    .indicator[type="checkbox"]:checked::before {
       content: none;
+    }
+
+    .card:has(> .indicatorSlot > .indicator:checked),
+    .card[data-selected] {
+      border-color: Highlight;
     }
   }
 

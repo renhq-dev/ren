@@ -380,6 +380,21 @@ const CONTROL_STROKE_PAIRS: readonly (readonly [fg: string, bg: string])[] = [
   ["--ring", "--bg-control"],
 ];
 
+const SCROLLBAR_THUMB_PAIRS: readonly (readonly [fg: string, bg: string])[] = [
+  ["--scrollbar-thumb", "--bg-shell"],
+  ["--scrollbar-thumb", "--bg-surface"],
+  ["--scrollbar-thumb", "--bg-canvas"],
+  ["--scrollbar-thumb", "--bg-raised"],
+  ["--scrollbar-thumb", "--bg-dialog-canvas"],
+  ["--scrollbar-thumb", "--bg-group-card"],
+];
+
+const REDUCED_TRANSPARENCY_SCROLLBAR_PAIRS: readonly (readonly [fg: string, bg: string])[] = [
+  ["--scrollbar-thumb", "--glass-bar-bg"],
+  ["--scrollbar-thumb", "--glass-smoked-bg"],
+  ["--scrollbar-thumb", "--glass-rail-bg"],
+];
+
 const INK_LADDER = [
   "--text-placeholder",
   "--text-muted",
@@ -480,15 +495,64 @@ describe("static token contrast, ladder, polarity, and workbench sync contracts"
     ).toHaveLength(1);
   });
 
-  it("clears WCAG non-text contrast (>= 3:1) for control strokes and focus rings across all modes", () => {
+  it("clears WCAG non-text contrast (>= 3:1) for control strokes, focus rings, and scrollbar thumbs across all modes", () => {
+    const reducedModes = ALL_MODES.filter((mode) => mode.reducedTransparency);
     expect(findContrastFailures(TOKEN_RULES, ALL_MODES, CONTROL_STROKE_PAIRS, 3)).toEqual([]);
+    expect(findContrastFailures(TOKEN_RULES, ALL_MODES, SCROLLBAR_THUMB_PAIRS, 3)).toEqual([]);
+    expect(
+      findContrastFailures(TOKEN_RULES, reducedModes, REDUCED_TRANSPARENCY_SCROLLBAR_PAIRS, 3),
+    ).toEqual([]);
+
+    for (const surface of ["slate", "amoled"] as const) {
+      const base = resolveTokenMap(TOKEN_RULES, {
+        name: surface,
+        surface,
+        highContrast: false,
+        reducedTransparency: false,
+      });
+      const high = resolveTokenMap(TOKEN_RULES, {
+        name: `${surface}+high-contrast`,
+        surface,
+        highContrast: true,
+        reducedTransparency: false,
+      });
+      const baseHex = resolveOpaqueHex("--scrollbar-thumb", base);
+      const highHex = resolveOpaqueHex("--scrollbar-thumb", high);
+      expect(
+        hexToOklch(highHex).l,
+        `${surface}: high-contrast --scrollbar-thumb (${highHex}) must step strictly lighter than default (${baseHex})`,
+      ).toBeGreaterThan(hexToOklch(baseHex).l);
+    }
+
+    const scrollbarOffenders: string[] = [];
+    for (const rule of RULES) {
+      for (const [prop, val] of rule.entries) {
+        if (
+          prop === "scrollbar-color" &&
+          val !== "var(--scrollbar-thumb) transparent" &&
+          val !== "transparent transparent"
+        ) {
+          scrollbarOffenders.push(`${rule.file}:${rule.line} ${rule.selector} ${prop}: ${val}`);
+        }
+        if (
+          (prop === "transition" || prop === "transition-property") &&
+          /\bscrollbar-color\b/i.test(val)
+        ) {
+          scrollbarOffenders.push(`${rule.file}:${rule.line} ${rule.selector} ${prop}: ${val}`);
+        }
+      }
+    }
+    expect(scrollbarOffenders).toEqual([]);
 
     const synthetic = parseRules(
       TOKENS,
-      `:root { --bg-group-card: #1e242b; --border-control: #3e4651; }`,
+      `:root { --bg-group-card: #1e242b; --border-control: #3e4651; --bg-canvas: #151a20; --scrollbar-thumb: #2d343f; }`,
     );
     expect(
       findContrastFailures(synthetic, [SLATE_MODE], [["--border-control", "--bg-group-card"]], 3),
+    ).toHaveLength(1);
+    expect(
+      findContrastFailures(synthetic, [SLATE_MODE], [["--scrollbar-thumb", "--bg-canvas"]], 3),
     ).toHaveLength(1);
   });
 

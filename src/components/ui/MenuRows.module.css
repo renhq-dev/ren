@@ -230,4 +230,51 @@
       min-height: 44px;
     }
   }
+
+  @media (forced-colors: active) {
+    .row.rowActive,
+    .row.rowActive[data-hover-glide-row]:not(:active),
+    .row.rowActive:active:where(:not(:disabled, [aria-disabled="true"])),
+    .row[data-selected-blink="true"],
+    .rowDanger[data-selected-blink="true"] {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    .row.rowActive :is(.rowIcon, .rowCheck, .rowMeta),
+    .row[data-selected-blink="true"] :is(.rowIcon, .rowCheck, .rowMeta) {
+      color: HighlightText;
+    }
+
+    .row.rowActive:is(:focus-visible, [data-active="true"]) {
+      outline: 2px solid CanvasText;
+      outline-offset: -2px;
+    }
+
+    .row:is(:disabled, [aria-disabled="true"]) {
+      color: GrayText;
+    }
+
+    .row.rowActive:is(:disabled, [aria-disabled="true"]) {
+      background: Canvas;
+      color: GrayText;
+    }
+
+    .rowCheck {
+      color: Highlight;
+    }
+
+    .divider {
+      border-top: 1px solid CanvasText;
+      background: transparent;
+    }
+  }
+
+  @media (forced-colors: active) and (any-hover: hover) {
+    .row.rowActive:hover:where(:not(:disabled, [aria-disabled="true"])) {
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
 }

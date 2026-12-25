@@ -7,7 +7,7 @@
   overflow-x: auto;
   padding-bottom: 2px;
   scrollbar-width: thin;
-  scrollbar-color: var(--bg-surface-3) transparent;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 .matrix {

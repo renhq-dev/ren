@@ -688,4 +688,17 @@
   .panelGlass[data-gliding="true"]::after {
     transition: none;
   }
+
+  @media (forced-colors: active) {
+    .popover::before,
+    .panel,
+    .panelGlass::before {
+      border-color: CanvasText;
+    }
+
+    .grabber::before {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+  }
 }

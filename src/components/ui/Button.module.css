@@ -361,4 +361,53 @@
   .secondary.toneWarn:active:not(:disabled, [aria-disabled="true"]) {
     border-color: var(--warn-border);
   }
+
+  @media (forced-colors: active) {
+    .primary,
+    .primary.toneDanger,
+    .primary:active:not(:disabled, [aria-disabled="true"]),
+    .primary.toneDanger:active:not(:disabled, [aria-disabled="true"]) {
+      forced-color-adjust: none;
+      background: Highlight;
+      border: 1px solid Highlight;
+      color: HighlightText;
+    }
+
+    .primary:focus-visible {
+      outline: 2px solid CanvasText;
+      outline-offset: 2px;
+    }
+
+    .danger,
+    .toneAccent,
+    .toneWarn {
+      border: 1px solid ButtonBorder;
+    }
+
+    .ghost[aria-haspopup][aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
+      outline: 1px solid Highlight;
+      outline-offset: -1px;
+    }
+
+    .button:is(:disabled, [aria-disabled="true"]):not(.covered, [aria-busy="true"]) {
+      border-color: GrayText;
+      color: GrayText;
+    }
+
+    .primary:is(:disabled, [aria-disabled="true"]):not(.covered, [aria-busy="true"]),
+    .primary.toneDanger:is(:disabled, [aria-disabled="true"]):not(.covered, [aria-busy="true"]) {
+      background: Canvas;
+      border-color: GrayText;
+      color: GrayText;
+    }
+  }
+
+  @media (forced-colors: active) and (any-hover: hover) {
+    .primary:hover:not(:disabled, [aria-disabled="true"]),
+    .primary.toneDanger:hover:not(:disabled, [aria-disabled="true"]) {
+      background: Highlight;
+      border-color: Highlight;
+      color: HighlightText;
+    }
+  }
 }

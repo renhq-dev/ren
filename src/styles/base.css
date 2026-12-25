@@ -131,6 +131,18 @@ input[type="search"]::-webkit-search-cancel-button {
   color: var(--bg-surface);
 }
 
+@media (forced-colors: active) {
+  ::highlight(ren-search) {
+    background-color: Mark;
+    color: MarkText;
+  }
+
+  ::highlight(ren-search-active) {
+    background-color: Highlight;
+    color: HighlightText;
+  }
+}
+
 @keyframes ren-fade-in {
   from {
     opacity: 0;

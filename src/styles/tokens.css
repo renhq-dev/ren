@@ -42,6 +42,7 @@
   --border-default: #2b323c;
   --border-strong: #3e4651;
   --border-control: #6d7a8e;
+  --scrollbar-thumb: #657183;
   --border-card: color-mix(in srgb, var(--border-default) 32%, transparent);
   --border-divider: color-mix(in srgb, var(--border-subtle) 78%, transparent);
   --code-card-border: var(--border-subtle);
@@ -415,6 +416,7 @@
   --border-default: #232933;
   --border-strong: #343d49;
   --border-control: #5e6a7e;
+  --scrollbar-thumb: #5c687b;
   --border-card: color-mix(in srgb, var(--border-default) 36%, transparent);
   --border-divider: color-mix(in srgb, var(--border-subtle) 74%, transparent);
   --code-card-border: var(--border-subtle);
@@ -590,6 +592,7 @@
     --border-subtle: #2b323c;
     --border-default: #3e4651;
     --border-control: var(--text-muted);
+    --scrollbar-thumb: var(--text-muted);
     --border-card: var(--border-strong);
     --border-divider: var(--border-subtle);
     --code-card-border: var(--border-default);
@@ -630,6 +633,7 @@
     --border-card: var(--border-strong);
     --border-divider: var(--border-subtle);
     --border-control: var(--text-muted);
+    --scrollbar-thumb: var(--text-muted);
     --code-card-border: var(--border-default);
   }
 }
@@ -649,5 +653,6 @@
 @media (forced-colors: active) {
   :root {
     --focus-region-outline: 2px solid Highlight;
+    --glass-edge: CanvasText;
   }
 }
