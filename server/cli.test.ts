@@ -223,6 +223,14 @@ describe("ren CLI", () => {
         expected: `${state}||box:6768|daemon -o json status`,
       },
       {
+        argv: ["daemon", "-qo", "json", "status"],
+        expected: `${state}||box:6768|daemon -qo json status`,
+      },
+      {
+        argv: ["daemon", "--json", "--", "status"],
+        expected: `${state}||box:6768|daemon --json -- status`,
+      },
+      {
         argv: ["daemon", "config", "get"],
         expected: `${state}||box:6768|daemon config get --home ${daemonHome}`,
       },
