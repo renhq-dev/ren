@@ -503,7 +503,7 @@ function findRawFetchUsages(files: ReadonlyMap<string, string>): string[] {
         const rhs =
           parent?.type === "VariableDeclarator" && parent.id === node && isNode(parent.init)
             ? parent.init
-            : parent?.type === "AssignmentExpression" &&
+            : (parent?.type === "AssignmentExpression" || parent?.type === "AssignmentPattern") &&
                 parent.left === node &&
                 isNode(parent.right)
               ? parent.right
@@ -2007,6 +2007,7 @@ describe("repoContracts", () => {
               export function run(
                 client: { fetch: (u: string) => void },
                 fallback = fetch,
+                { fetch: defaultDestructured } = globalThis,
               ) {
                 fetch("/a");
                 window.fetch("/b");
@@ -2021,25 +2022,26 @@ describe("repoContracts", () => {
                 const { ["fetch" as const]: winFetch } = window;
                 const { fetch: optFetch } = { fetch: client.fetch };
                 client.fetch("/ok");
-                return <span>fetch("/ok"){String(Boolean(fallback && alias && bound && obj && shorthand && request && winFetch && optFetch))}</span>;
+                return <span>fetch("/ok"){String(Boolean(fallback && defaultDestructured && alias && bound && obj && shorthand && request && winFetch && optFetch))}</span>;
               }
             `,
           ],
         ]),
       ),
-      "Raw fetch detector in repoContracts.test.ts must catch bare calls, global-receiver calls, default-param references, aliases, shorthand objects, type-asserted calls, and global destructuring while ignoring typeof fetch, member methods, local option destructuring, property keys, and JSX text",
+      "Raw fetch detector in repoContracts.test.ts must catch bare calls, global-receiver calls, default-param references, aliases, shorthand objects, type-asserted calls, and global destructuring (including default params) while ignoring typeof fetch, member methods, local option destructuring, property keys, and JSX text",
     ).toEqual([
       "src/components/feature/BadFetch.tsx:5",
-      "src/components/feature/BadFetch.tsx:7",
+      "src/components/feature/BadFetch.tsx:6",
       "src/components/feature/BadFetch.tsx:8",
       "src/components/feature/BadFetch.tsx:9",
       "src/components/feature/BadFetch.tsx:10",
       "src/components/feature/BadFetch.tsx:11",
       "src/components/feature/BadFetch.tsx:12",
-      "src/components/feature/BadFetch.tsx:14",
+      "src/components/feature/BadFetch.tsx:13",
       "src/components/feature/BadFetch.tsx:15",
       "src/components/feature/BadFetch.tsx:16",
       "src/components/feature/BadFetch.tsx:17",
+      "src/components/feature/BadFetch.tsx:18",
     ]);
   });
 

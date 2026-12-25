@@ -166,8 +166,11 @@ describe("edgeClient", () => {
     });
   });
 
-  it("rejects missing required bodies and mismatched response parsers at compile time", () => {
-    const checkTypes = () => {
+  it("rejects missing required bodies, union route mismatches, and mismatched response parsers at compile time", () => {
+    const checkTypes = (
+      readRoute: "daemon" | "releaseCheck",
+      writeRoute: "daemon" | "openLocal",
+    ) => {
       // @ts-expect-error openLocal requires options with a typed body
       void requestEdgeRoute("openLocal");
       // @ts-expect-error openLocal requires body inside options
@@ -176,6 +179,10 @@ describe("edgeClient", () => {
       void callEdgeRoute("releaseCheck", { parse: parseDaemonInfo });
       // @ts-expect-error openLocal requires body in callEdgeRoute
       void callEdgeRoute("openLocal", { parse: () => ({ ok: true as const }) });
+      // @ts-expect-error union route keys cannot bypass per-route response parser typing
+      void callEdgeRoute(readRoute, { parse: parseDaemonInfo });
+      // @ts-expect-error union route keys cannot bypass required body typing
+      void requestEdgeRoute(writeRoute, { body: undefined });
     };
     expect(typeof checkTypes).toBe("function");
   });

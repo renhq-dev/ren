@@ -28,6 +28,12 @@ type EdgeBodyOption<K extends EdgeJsonRouteKey> = EdgeJsonRouteMap[K]["body"] ex
 
 type EdgeRequestOptions<K extends EdgeJsonRouteKey> = EdgeRequestBase<K> & EdgeBodyOption<K>;
 
+type SingleEdgeRoute<K extends EdgeJsonRouteKey, Full = K> = K extends unknown
+  ? [Full] extends [K]
+    ? K
+    : never
+  : never;
+
 type EdgeRequestArgs<K extends EdgeJsonRouteKey> = EdgeJsonRouteMap[K]["body"] extends undefined
   ? [options?: EdgeRequestOptions<K>]
   : [options: EdgeRequestOptions<K>];
@@ -65,11 +71,10 @@ function tryParseJson(raw: string): unknown {
   }
 }
 
-export function requestEdgeRoute<K extends EdgeJsonRouteKey>(
+function sendEdgeRequest<K extends EdgeJsonRouteKey>(
   route: K,
-  ...args: EdgeRequestArgs<K>
+  options: EdgeRequestOptions<K>,
 ): Promise<Response> {
-  const options = args[0] ?? ({} as EdgeRequestOptions<K>);
   const url = buildEdgeRouteUrl(route, {
     ...(options.baseUrl !== undefined ? { baseUrl: options.baseUrl } : {}),
     ...(options.query !== undefined ? { query: options.query } : {}),
@@ -94,13 +99,20 @@ export function requestEdgeRoute<K extends EdgeJsonRouteKey>(
   return fetcher(url, init);
 }
 
+export function requestEdgeRoute<K extends EdgeJsonRouteKey>(
+  route: K & SingleEdgeRoute<K>,
+  ...args: EdgeRequestArgs<K>
+): Promise<Response> {
+  return sendEdgeRequest(route, args[0] ?? ({} as EdgeRequestOptions<K>));
+}
+
 export async function callEdgeRoute<K extends EdgeJsonRouteKey>(
-  route: K,
+  route: K & SingleEdgeRoute<K>,
   options: EdgeCallOptions<K>,
 ): Promise<EdgeCallResult<EdgeJsonRouteMap[K]["response"]>> {
   let res: Response;
   try {
-    res = await requestEdgeRoute(route, ...([options] as EdgeRequestArgs<K>));
+    res = await sendEdgeRequest(route, options);
   } catch (error) {
     return { ok: false, kind: "network", error };
   }
