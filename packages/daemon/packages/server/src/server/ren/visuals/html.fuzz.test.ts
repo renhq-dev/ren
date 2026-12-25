@@ -261,6 +261,9 @@ describe("daemon visuals html adversarial security fuzzing", () => {
     await expect(
       buildVisualHtml('<frameset><img src="https://evil.test/x.png"></frameset>', "static"),
     ).rejects.toThrow(VisualValidationError);
+    await expect(
+      buildVisualHtml(`<frameset>${"<div>".repeat(520)}${"</div>".repeat(520)}</frameset>`, "auto"),
+    ).rejects.toThrow(VisualValidationError);
 
     const dir = await mkdtemp(join(tmpdir(), "ren-visuals-fuzz-"));
     try {
@@ -269,6 +272,9 @@ describe("daemon visuals html adversarial security fuzzing", () => {
         png,
         Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]),
       );
+      await expect(
+        buildVisualHtml(`<frameset><img src="/${png}"></frameset>`, "static"),
+      ).rejects.toThrow(VisualValidationError);
       const built = await buildVisualHtml(`<img src="${png}"alt="icon">`, "static");
       expect(built).not.toContain(png);
       expect(built).toContain('alt="icon"');

@@ -16,7 +16,11 @@ const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_HTML_DEPTH = 512;
 
 export class VisualValidationError extends Error {}
-class HtmlDepthError extends Error {}
+class HtmlDepthError extends VisualValidationError {
+  constructor() {
+    super(`HTML nesting depth exceeds ${MAX_HTML_DEPTH} levels.`);
+  }
+}
 
 export type VisualModeOption = "auto" | "static" | "interactive";
 export type VisualMode = "static" | "interactive";
@@ -577,15 +581,7 @@ function isUrlAttribute(tag: string, name: string): boolean {
 
 export function assertSandboxSafe(html: string): void {
   const refs: AssetRefs = { external: new Set(), unresolved: new Set() };
-  let doc: DefaultTreeAdapterTypes.Document;
-  try {
-    doc = parseHtml(html);
-  } catch (err) {
-    if (err instanceof HtmlDepthError) {
-      throw new VisualValidationError(`HTML nesting depth exceeds ${MAX_HTML_DEPTH} levels.`);
-    }
-    throw err;
-  }
+  const doc = parseHtml(html);
   for (const el of iterElements(doc, true)) {
     const tag = el.tagName.toLowerCase();
     if (tag === "style") {
@@ -633,6 +629,7 @@ function localImagePath(raw: string): string | null {
       return null;
     }
   }
+  if (raw.startsWith("//")) return null;
   if (raw === "~" || raw.startsWith("~/")) return `${homedir()}${raw.slice(1)}`;
   return isAbsolute(raw) ? raw : null;
 }
@@ -873,19 +870,21 @@ export async function buildVisualHtml(
   if (Buffer.byteLength(raw, "utf8") > MAX_HTML_BYTES) {
     throw new VisualValidationError(`HTML exceeds ${MAX_HTML_BYTES / 1048576} MiB.`);
   }
+  const rejectInteractive = (source: string) => {
+    if (mode === "static" && detectVisualMode(source) === "interactive") {
+      throw new VisualValidationError(
+        'A static visual can\'t contain <script>, inline on* event handlers, <canvas>, or the interactive ren-visual-mode meta. Remove them, or pass mode "interactive" to render a prototype that opens in a dialog.',
+      );
+    }
+  };
   assertSandboxSafe(raw);
-  if (mode === "static" && detectVisualMode(raw) === "interactive") {
-    throw new VisualValidationError(
-      'A static visual can\'t contain <script>, inline on* event handlers, <canvas>, or the interactive ren-visual-mode meta. Remove them, or pass mode "interactive" to render a prototype that opens in a dialog.',
-    );
-  }
-  const html = await inlineLocalImages(injectTheme(raw, mode === "interactive"));
+  rejectInteractive(raw);
+  const themed = injectTheme(raw, mode === "interactive");
+  assertSandboxSafe(themed);
+  rejectInteractive(themed);
+  const html = await inlineLocalImages(themed);
   if (Buffer.byteLength(html, "utf8") > MAX_HTML_BYTES) throw budgetError();
   assertSandboxSafe(html);
-  if (mode === "static" && detectVisualMode(html) === "interactive") {
-    throw new VisualValidationError(
-      'A static visual can\'t contain <script>, inline on* event handlers, <canvas>, or the interactive ren-visual-mode meta. Remove them, or pass mode "interactive" to render a prototype that opens in a dialog.',
-    );
-  }
+  rejectInteractive(html);
   return html;
 }
