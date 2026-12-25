@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getCachedImageDims, resetMediaCachesForTest, setCachedImageDims } from "./mediaCache";
+import {
+  forgetCachedImageDims,
+  getCachedImageDims,
+  resetMediaCachesForTest,
+  setCachedImageDims,
+} from "./mediaCache";
 
 describe("mediaCache", () => {
   beforeEach(() => {
@@ -56,5 +61,30 @@ describe("mediaCache", () => {
       "/local-image?path=/tmp/kept.png",
       "/local-image?path=/tmp/new.png",
     ]);
+  });
+
+  it("removes cached dimensions with forgetCachedImageDims and persists the deletion", () => {
+    vi.useFakeTimers();
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", globalThis);
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    });
+
+    const a = "/local-video?path=/tmp/a.mp4";
+    const b = "/local-video?path=/tmp/b.mp4";
+    setCachedImageDims(a, 480, 800);
+    setCachedImageDims(b, 1280, 720);
+    vi.advanceTimersByTime(300);
+
+    forgetCachedImageDims(a);
+    expect(getCachedImageDims(a)).toBeNull();
+    expect(getCachedImageDims(b)).toEqual({ w: 1280, h: 720 });
+    vi.advanceTimersByTime(300);
+
+    const saved = JSON.parse(store.get("ren.imageDims.v1") ?? "[]") as Array<[string, unknown]>;
+    expect(saved.map(([k]) => k)).toEqual([b]);
   });
 });

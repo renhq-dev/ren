@@ -8,6 +8,11 @@ import {
   previewCacheKey,
   type FilePreviewTarget,
 } from "../../lib/media/filePreview";
+import {
+  getCachedImageDims,
+  resetMediaCachesForTest,
+  setCachedImageDims,
+} from "../../lib/media/mediaCache";
 import { stubMatchMedia } from "../../test/domStubs";
 import FilePreviewView from "./FilePreviewView";
 
@@ -15,6 +20,8 @@ let host: HTMLDivElement;
 let dispose: (() => void) | null = null;
 
 beforeEach(() => {
+  resetMediaCachesForTest();
+  window.localStorage?.clear?.();
   stubMatchMedia();
   host = document.createElement("div");
   document.body.append(host);
@@ -24,6 +31,8 @@ afterEach(() => {
   dispose?.();
   dispose = null;
   host.remove();
+  resetMediaCachesForTest();
+  window.localStorage?.clear?.();
   vi.unstubAllGlobals();
 });
 
@@ -112,5 +121,324 @@ describe("FilePreviewView CodeView DOM stability", () => {
     } finally {
       forgetPreview(previewCacheKey(path, null));
     }
+  });
+});
+
+function setVideoMetrics(
+  video: HTMLVideoElement,
+  metrics: { videoWidth: number; videoHeight: number; readyState?: number },
+) {
+  Object.defineProperty(video, "videoWidth", {
+    configurable: true,
+    value: metrics.videoWidth,
+  });
+  Object.defineProperty(video, "videoHeight", {
+    configurable: true,
+    value: metrics.videoHeight,
+  });
+  if (metrics.readyState !== undefined) {
+    Object.defineProperty(video, "readyState", {
+      configurable: true,
+      value: metrics.readyState,
+    });
+  }
+}
+
+function renderVideoPreview(initialPath: string) {
+  const [target, setTarget] = createSignal<FilePreviewTarget>({
+    path: initialPath,
+    line: null,
+    endLine: null,
+    origin: LOCAL_FILE_ORIGIN,
+  });
+  dispose = render(
+    () => (
+      <FilePreviewView
+        target={target()}
+        readFile={null}
+        listDirectory={null}
+        connected
+        onOpen={() => {}}
+        onOpenLightbox={() => {}}
+        onListing={() => {}}
+      />
+    ),
+    host,
+  );
+  return {
+    setPath: (path: string) =>
+      setTarget({ path, line: null, endLine: null, origin: LOCAL_FILE_ORIGIN }),
+  };
+}
+
+describe("FilePreviewView VideoView lifecycle", () => {
+  it("hides uncached video until loadedmetadata, then sizes, reveals, and caches dimensions", () => {
+    const path = "/Users/me/demo.mp4";
+    const src = `/local-video?path=${encodeURIComponent(path)}`;
+    renderVideoPreview(path);
+
+    const video = host.querySelector("video")!;
+    expect(video).not.toBeNull();
+    expect(video.getAttribute("src")).toBe(src);
+    expect(video.getAttribute("data-pending")).toBe("true");
+    expect(video.getAttribute("aria-hidden")).toBe("true");
+    expect(video.getAttribute("tabindex")).toBe("-1");
+    expect(video.getAttribute("data-sized")).toBeNull();
+    expect(video.getAttribute("data-reveal")).toBeNull();
+    expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
+
+    setVideoMetrics(video, { videoWidth: 800, videoHeight: 640, readyState: 1 });
+    video.dispatchEvent(new Event("loadedmetadata"));
+
+    expect(host.querySelector("video")).toBe(video);
+    expect(video.getAttribute("data-pending")).toBeNull();
+    expect(video.getAttribute("aria-hidden")).toBeNull();
+    expect(video.getAttribute("tabindex")).toBe("0");
+    expect(video.getAttribute("data-sized")).toBe("true");
+    expect(video.style.getPropertyValue("--vw")).toBe("800");
+    expect(video.style.getPropertyValue("--vh")).toBe("640");
+    expect(video.getAttribute("data-reveal")).toBe("fade");
+    expect(host.querySelector('[aria-busy="true"]')).toBeNull();
+    expect(getCachedImageDims(src)).toEqual({ w: 800, h: 640 });
+  });
+
+  it("renders cached video immediately, ignores matching metadata, and updates when overwritten", () => {
+    const path = "/Users/me/cached.mp4";
+    const src = `/local-video?path=${encodeURIComponent(path)}`;
+    setCachedImageDims(src, 800, 640);
+    renderVideoPreview(path);
+
+    const video = host.querySelector("video")!;
+    expect(video.getAttribute("data-pending")).toBeNull();
+    expect(video.getAttribute("aria-hidden")).toBeNull();
+    expect(video.getAttribute("tabindex")).toBe("0");
+    expect(video.getAttribute("data-reveal")).toBeNull();
+    expect(video.getAttribute("data-sized")).toBe("true");
+    expect(video.style.getPropertyValue("--vw")).toBe("800");
+    expect(video.style.getPropertyValue("--vh")).toBe("640");
+    expect(host.querySelector('[aria-busy="true"]')).toBeNull();
+
+    const setAttrSpy = vi.spyOn(video, "setAttribute");
+    setVideoMetrics(video, { videoWidth: 800, videoHeight: 640, readyState: 1 });
+    video.dispatchEvent(new Event("loadedmetadata"));
+    expect(setAttrSpy).not.toHaveBeenCalled();
+
+    setVideoMetrics(video, { videoWidth: 480, videoHeight: 800, readyState: 1 });
+    video.dispatchEvent(new Event("loadedmetadata"));
+    expect(video.style.getPropertyValue("--vw")).toBe("480");
+    expect(video.style.getPropertyValue("--vh")).toBe("800");
+    expect(video.getAttribute("data-reveal")).toBeNull();
+    expect(getCachedImageDims(src)).toEqual({ w: 480, h: 800 });
+  });
+
+  it("settles synchronously when browser metadata is already available on mount", () => {
+    const path = "/Users/me/sync-cached.mp4";
+    const src = `/local-video?path=${encodeURIComponent(path)}`;
+    const readySpy = vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(1);
+    const widthSpy = vi
+      .spyOn(HTMLVideoElement.prototype, "videoWidth", "get")
+      .mockReturnValue(1280);
+    const heightSpy = vi
+      .spyOn(HTMLVideoElement.prototype, "videoHeight", "get")
+      .mockReturnValue(720);
+    try {
+      renderVideoPreview(path);
+      const video = host.querySelector("video")!;
+      expect(video.getAttribute("data-pending")).toBeNull();
+      expect(video.getAttribute("data-sized")).toBe("true");
+      expect(video.style.getPropertyValue("--vw")).toBe("1280");
+      expect(video.style.getPropertyValue("--vh")).toBe("720");
+      expect(video.getAttribute("data-reveal")).toBeNull();
+      expect(getCachedImageDims(src)).toEqual({ w: 1280, h: 720 });
+    } finally {
+      readySpy.mockRestore();
+      widthSpy.mockRestore();
+      heightSpy.mockRestore();
+    }
+  });
+
+  it("transitions out of loading without data-sized for audio-only or zero-dimension metadata", () => {
+    const path = "/Users/me/audio-only.mp4";
+    const src = `/local-video?path=${encodeURIComponent(path)}`;
+    renderVideoPreview(path);
+
+    const video = host.querySelector("video")!;
+    expect(video.getAttribute("data-pending")).toBe("true");
+
+    setVideoMetrics(video, { videoWidth: 0, videoHeight: 0, readyState: 1 });
+    video.dispatchEvent(new Event("loadedmetadata"));
+
+    expect(video.getAttribute("data-pending")).toBeNull();
+    expect(video.getAttribute("aria-hidden")).toBeNull();
+    expect(video.getAttribute("tabindex")).toBe("0");
+    expect(video.getAttribute("data-sized")).toBeNull();
+    expect(video.style.getPropertyValue("--vw")).toBe("");
+    expect(video.style.getPropertyValue("--vh")).toBe("");
+    expect(video.getAttribute("data-reveal")).toBe("fade");
+    expect(getCachedImageDims(src)).toBeNull();
+  });
+
+  it("shows error pane on failure, remounts in loading state on Retry, and recovers", () => {
+    const path = "/Users/me/flaky.mp4";
+    const src = `/local-video?path=${encodeURIComponent(path)}`;
+    setCachedImageDims(src, 800, 640);
+    renderVideoPreview(path);
+
+    const firstVideo = host.querySelector("video")!;
+    firstVideo.dispatchEvent(new Event("error"));
+
+    expect(host.querySelector("video")).toBeNull();
+    const alert = host.querySelector('[role="alert"]')!;
+    expect(alert).not.toBeNull();
+    expect(alert.textContent).toContain("Couldn't load the video");
+
+    const retryBtn = alert.querySelector("button")!;
+    retryBtn.click();
+
+    const secondVideo = host.querySelector("video")!;
+    expect(secondVideo).not.toBeNull();
+    expect(secondVideo).not.toBe(firstVideo);
+    expect(secondVideo.getAttribute("src")).toBe(`${src}&_r=1`);
+    expect(secondVideo.getAttribute("data-pending")).toBe("true");
+    expect(secondVideo.getAttribute("data-sized")).toBeNull();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+
+    setVideoMetrics(firstVideo, { videoWidth: 640, videoHeight: 480, readyState: 1 });
+    firstVideo.dispatchEvent(new Event("loadedmetadata"));
+    expect(secondVideo.getAttribute("data-pending")).toBe("true");
+
+    setVideoMetrics(secondVideo, { videoWidth: 1280, videoHeight: 720, readyState: 1 });
+    secondVideo.dispatchEvent(new Event("loadedmetadata"));
+    expect(secondVideo.getAttribute("data-pending")).toBeNull();
+    expect(secondVideo.getAttribute("data-sized")).toBe("true");
+    expect(secondVideo.style.getPropertyValue("--vw")).toBe("1280");
+    expect(secondVideo.style.getPropertyValue("--vh")).toBe("720");
+    expect(secondVideo.getAttribute("data-reveal")).toBe("fade");
+    expect(getCachedImageDims(src)).toEqual({ w: 1280, h: 720 });
+  });
+
+  it("resets synchronously on path change, remounts video, and ignores stale events", () => {
+    const firstPath = "/Users/me/first.mp4";
+    const secondPath = "/Users/me/second.mp4";
+    const { setPath } = renderVideoPreview(firstPath);
+
+    const firstVideo = host.querySelector("video")!;
+    setVideoMetrics(firstVideo, { videoWidth: 800, videoHeight: 640, readyState: 1 });
+    firstVideo.dispatchEvent(new Event("loadedmetadata"));
+    expect(firstVideo.getAttribute("data-pending")).toBeNull();
+
+    setPath(secondPath);
+    const secondVideo = host.querySelector("video")!;
+    expect(secondVideo).not.toBeNull();
+    expect(secondVideo).not.toBe(firstVideo);
+    expect(secondVideo.getAttribute("src")).toBe(
+      `/local-video?path=${encodeURIComponent(secondPath)}`,
+    );
+    expect(secondVideo.getAttribute("data-pending")).toBe("true");
+    expect(secondVideo.getAttribute("data-sized")).toBeNull();
+
+    firstVideo.dispatchEvent(new Event("error"));
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector("video")).toBe(secondVideo);
+
+    setVideoMetrics(firstVideo, { videoWidth: 320, videoHeight: 240, readyState: 1 });
+    firstVideo.dispatchEvent(new Event("loadedmetadata"));
+    expect(secondVideo.getAttribute("data-pending")).toBe("true");
+
+    setPath(firstPath);
+    const revisitedFirst = host.querySelector("video")!;
+    expect(revisitedFirst).not.toBe(secondVideo);
+    expect(revisitedFirst.getAttribute("data-pending")).toBeNull();
+    expect(revisitedFirst.getAttribute("data-sized")).toBe("true");
+    expect(revisitedFirst.style.getPropertyValue("--vw")).toBe("800");
+    expect(revisitedFirst.style.getPropertyValue("--vh")).toBe("640");
+  });
+
+  it("evicts stale cached dimensions when a cached file becomes audio-only", () => {
+    const path = "/Users/me/replaced-audio.mp4";
+    const src = `/local-video?path=${encodeURIComponent(path)}`;
+    setCachedImageDims(src, 480, 800);
+    renderVideoPreview(path);
+
+    const video = host.querySelector("video")!;
+    expect(video.getAttribute("data-sized")).toBe("true");
+    expect(video.style.getPropertyValue("--vw")).toBe("480");
+    expect(video.style.getPropertyValue("--vh")).toBe("800");
+
+    setVideoMetrics(video, { videoWidth: 0, videoHeight: 0, readyState: 1 });
+    video.dispatchEvent(new Event("loadedmetadata"));
+
+    expect(video.getAttribute("data-sized")).toBeNull();
+    expect(video.style.getPropertyValue("--vw")).toBe("");
+    expect(video.style.getPropertyValue("--vh")).toBe("");
+    expect(getCachedImageDims(src)).toBeNull();
+
+    dispose?.();
+    dispose = null;
+
+    renderVideoPreview(path);
+    const reopened = host.querySelector("video")!;
+    expect(reopened.getAttribute("data-pending")).toBe("true");
+    expect(reopened.getAttribute("data-sized")).toBeNull();
+  });
+
+  it("keeps focus inside the dialog across keyboard Retry and restores it to the video unless moved", async () => {
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dialog.tabIndex = 0;
+    const closeBtn = document.createElement("button");
+    closeBtn.textContent = "Close";
+    const body = document.createElement("div");
+    dialog.append(closeBtn, body);
+    host.append(dialog);
+
+    const path = "/Users/me/retry-focus.mp4";
+    dispose = render(
+      () => (
+        <FilePreviewView
+          target={{ path, line: null, endLine: null, origin: LOCAL_FILE_ORIGIN }}
+          readFile={null}
+          listDirectory={null}
+          connected
+          onOpen={() => {}}
+          onOpenLightbox={() => {}}
+          onListing={() => {}}
+        />
+      ),
+      body,
+    );
+
+    body.querySelector("video")!.dispatchEvent(new Event("error"));
+    const retryBtn = body.querySelector<HTMLButtonElement>('[role="alert"] button')!;
+    retryBtn.focus();
+    expect(document.activeElement).toBe(retryBtn);
+
+    retryBtn.click();
+    expect(document.activeElement).toBe(dialog);
+
+    const recovered = body.querySelector("video")!;
+    setVideoMetrics(recovered, { videoWidth: 800, videoHeight: 640, readyState: 1 });
+    recovered.dispatchEvent(new Event("loadedmetadata"));
+    await Promise.resolve();
+    expect(document.activeElement).toBe(recovered);
+
+    recovered.dispatchEvent(new Event("error"));
+    const secondRetryBtn = body.querySelector<HTMLButtonElement>('[role="alert"] button')!;
+    await Promise.resolve();
+    expect(document.activeElement).toBe(secondRetryBtn);
+
+    secondRetryBtn.click();
+    expect(document.activeElement).toBe(dialog);
+
+    closeBtn.focus();
+    const thirdVideo = body.querySelector("video")!;
+    setVideoMetrics(thirdVideo, { videoWidth: 800, videoHeight: 640, readyState: 1 });
+    thirdVideo.dispatchEvent(new Event("loadedmetadata"));
+    await Promise.resolve();
+    expect(document.activeElement).toBe(closeBtn);
+
+    thirdVideo.dispatchEvent(new Event("error"));
+    await Promise.resolve();
+    expect(document.activeElement).toBe(closeBtn);
   });
 });

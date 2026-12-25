@@ -80,6 +80,13 @@ export function setCachedImageDims(src: string, w: number, h: number): void {
   schedulePersist();
 }
 
+export function forgetCachedImageDims(src: string): void {
+  if (!src || isEphemeralImageSrc(src)) return;
+  const map = ensureImageCache();
+  if (!map.delete(src)) return;
+  schedulePersist();
+}
+
 export function resetMediaCachesForTest(): void {
   imageCache = null;
   if (persistTimer && typeof window !== "undefined") {

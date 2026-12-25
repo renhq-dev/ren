@@ -10,6 +10,7 @@ import {
   Switch,
   untrack,
   type Accessor,
+  type JSX,
 } from "solid-js";
 import FileQuestion from "lucide-solid/icons/file-question-mark";
 import {
@@ -47,6 +48,17 @@ import {
   type DirectoryEntry,
 } from "../../lib/media/directoryPreview";
 import type { LightboxGallery } from "../../lib/media/lightboxGallery";
+import {
+  forgetCachedImageDims,
+  getCachedImageDims,
+  setCachedImageDims,
+  type ImageDims,
+} from "../../lib/media/mediaCache";
+import {
+  focusablesInScope,
+  focusFirstAvailable,
+  isFocusLost,
+} from "../../lib/interaction/focusHandoff";
 import { formatBytes } from "../../lib/composer/queue";
 import {
   isLanguageLoaded,
@@ -302,19 +314,223 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
   );
 }
 
+type VideoLoadState =
+  | { status: "loading"; sessionId: number }
+  | { status: "ready"; sessionId: number; dims: ImageDims | null; reveal: boolean }
+  | { status: "failed"; sessionId: number };
+
+interface VideoSession {
+  id: number;
+  src: string;
+  requestSrc: string;
+  retryCount: number;
+  attempt: number;
+  useCache: boolean;
+}
+
+function sameVideoDims(a: ImageDims | null, b: ImageDims | null): boolean {
+  return a === b || (a !== null && b !== null && a.w === b.w && a.h === b.h);
+}
+
+function initialVideoState(session: VideoSession): VideoLoadState {
+  if (session.useCache) {
+    const cached = getCachedImageDims(session.src);
+    if (cached) return { status: "ready", sessionId: session.id, dims: cached, reveal: false };
+  }
+  return { status: "loading", sessionId: session.id };
+}
+
 function VideoView(props: { file: LocalFileRef }) {
-  const src = () => `/local-video?path=${encodeURIComponent(props.file.path)}`;
+  const src = createMemo(() => `/local-video?path=${encodeURIComponent(props.file.path)}`);
+  const label = createMemo(() => fileBaseName(props.file.path));
+  const [retryCount, setRetryCount] = createSignal(0);
+  let sessionSeq = 0;
+  const session = createMemo<VideoSession>((prev) => {
+    const videoSrc = src();
+    const retries = retryCount();
+    const isRetry = prev?.src === videoSrc && prev.retryCount !== retries;
+    const attempt = isRetry ? prev.attempt + 1 : 0;
+    return {
+      id: ++sessionSeq,
+      src: videoSrc,
+      requestSrc: attempt > 0 ? `${videoSrc}&_r=${attempt}` : videoSrc,
+      retryCount: retries,
+      attempt,
+      useCache: !isRetry,
+    };
+  });
+  const [overrideState, setOverrideState] = createSignal<VideoLoadState | null>(null);
+  const effectiveState = createMemo<VideoLoadState>(() => {
+    const active = session();
+    const override = overrideState();
+    return override?.sessionId === active.id ? override : initialVideoState(active);
+  });
+  const isPending = createMemo(() => effectiveState().status === "loading");
+  const isFailed = createMemo(() => effectiveState().status === "failed");
+  const dims = createMemo(() => {
+    const current = effectiveState();
+    return current.status === "ready" ? current.dims : null;
+  });
+  const revealAttr = createMemo(() => {
+    const current = effectiveState();
+    return current.status === "ready" && current.reveal ? "fade" : undefined;
+  });
+  const pendingAttr = createMemo(() => (isPending() ? "true" : undefined));
+  const sizedAttr = createMemo(() => (dims() ? "true" : undefined));
+  const videoTabIndex = createMemo(() => (isPending() ? -1 : 0));
+  const videoStyle = createMemo<JSX.CSSProperties | undefined>(() => {
+    const current = dims();
+    return current ? { "--vw": String(current.w), "--vh": String(current.h) } : undefined;
+  });
+  const mountedSession = createMemo<VideoSession | null>(
+    () => (isFailed() ? null : session()),
+    null,
+    { equals: (a, b) => a?.id === b?.id },
+  );
+
+  let videoEl: HTMLVideoElement | undefined;
+  let retryBtnEl: HTMLButtonElement | undefined;
+  let restoreFocus: { sessionId: number; anchor: HTMLElement | null } | null = null;
+
+  onCleanup(() => {
+    restoreFocus = null;
+  });
+
+  const handoffFocus = (sessionId: number, getTarget: () => HTMLElement | undefined) => {
+    if (restoreFocus?.sessionId !== sessionId) return;
+    const { anchor } = restoreFocus;
+    restoreFocus = null;
+    queueMicrotask(() => {
+      if (sessionSeq !== sessionId) return;
+      if (document.activeElement !== anchor && !isFocusLost()) return;
+      const target = getTarget();
+      if (target) focusFirstAvailable([target]);
+    });
+  };
+
+  const settleMetadata = (
+    sessionId: number,
+    videoSrc: string,
+    el: HTMLVideoElement,
+    fromMount = false,
+  ) => {
+    if (session().id !== sessionId) return;
+    const current = effectiveState();
+    if (current.sessionId !== sessionId || current.status === "failed") return;
+    const w = el.videoWidth;
+    const h = el.videoHeight;
+    const nextDims: ImageDims | null =
+      Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0
+        ? { w: Math.round(w), h: Math.round(h) }
+        : null;
+    if (nextDims) setCachedImageDims(videoSrc, nextDims.w, nextDims.h);
+    else forgetCachedImageDims(videoSrc);
+    if (current.status === "ready") {
+      if (!sameVideoDims(current.dims, nextDims)) {
+        setOverrideState({ status: "ready", sessionId, dims: nextDims, reveal: false });
+      }
+      handoffFocus(sessionId, () => videoEl);
+      return;
+    }
+    setOverrideState({ status: "ready", sessionId, dims: nextDims, reveal: !fromMount });
+    handoffFocus(sessionId, () => videoEl);
+  };
+
+  const handleError = (sessionId: number) => {
+    if (session().id !== sessionId) return;
+    if (videoEl && document.activeElement === videoEl) {
+      restoreFocus = { sessionId, anchor: null };
+    }
+    setOverrideState({ status: "failed", sessionId });
+    handoffFocus(sessionId, () => retryBtnEl);
+  };
+
+  const retry = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+    const trigger = e.currentTarget;
+    const owned = document.activeElement === trigger;
+    const dialog = trigger.closest<HTMLElement>('[role="dialog"]');
+    setRetryCount((n) => n + 1);
+    if (!owned) {
+      restoreFocus = null;
+      return;
+    }
+    const active = session();
+    if (effectiveState().status === "ready" && videoEl) {
+      restoreFocus = null;
+      focusFirstAvailable([videoEl]);
+      return;
+    }
+    if (dialog) focusFirstAvailable([dialog, ...focusablesInScope(dialog)]);
+    const anchor =
+      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : null;
+    restoreFocus = { sessionId: active.id, anchor };
+  };
+
+  createEffect(() => {
+    const active = mountedSession();
+    if (!active || !videoEl) return;
+    if (videoEl.readyState >= 1) settleMetadata(active.id, active.src, videoEl, true);
+  });
+
   return (
-    <div class={styles.media}>
-      <video
-        class={styles.video}
-        src={src()}
-        controls
-        playsinline
-        preload="metadata"
-        aria-label={fileBaseName(props.file.path)}
-      />
-    </div>
+    <Show
+      when={isFailed()}
+      fallback={
+        <div class={styles.media}>
+          <div class={styles.mediaStage}>
+            <Show when={mountedSession()} keyed>
+              {(active) => (
+                <video
+                  ref={(el) => {
+                    videoEl = el;
+                    onCleanup(() => {
+                      if (videoEl === el) videoEl = undefined;
+                    });
+                  }}
+                  class={styles.video}
+                  src={active.requestSrc}
+                  style={videoStyle()}
+                  controls
+                  playsinline
+                  preload="metadata"
+                  data-pending={pendingAttr()}
+                  data-sized={sizedAttr()}
+                  data-reveal={revealAttr()}
+                  aria-label={label()}
+                  aria-hidden={pendingAttr()}
+                  tabIndex={videoTabIndex()}
+                  onLoadedMetadata={(e) => settleMetadata(active.id, active.src, e.currentTarget)}
+                  onError={() => handleError(active.id)}
+                />
+              )}
+            </Show>
+          </div>
+          <Show when={isPending()}>
+            <LoadingPane label="Loading video" class={styles.mediaLoading} />
+          </Show>
+        </div>
+      }
+    >
+      <MessagePane
+        error
+        title="Couldn't load the video"
+        detail="It may have been moved, deleted, or use an unsupported format."
+      >
+        <PaneAction
+          ref={(el) => {
+            retryBtnEl = el;
+            onCleanup(() => {
+              if (retryBtnEl === el) retryBtnEl = undefined;
+            });
+          }}
+          onClick={retry}
+        >
+          Retry
+        </PaneAction>
+      </MessagePane>
+    </Show>
   );
 }
 
