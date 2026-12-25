@@ -254,12 +254,15 @@ export class FrameTransport {
       this.close();
       throw this.toProtocolError(error);
     }
-    this.io.onActivity?.();
-    if (assembled === undefined) return;
+    if (assembled === undefined) {
+      if (this.receiveQueue === undefined) this.io.onActivity?.();
+      return;
+    }
 
     // Fast path: no async decode pending — preserve zero-overhead synchronous delivery.
     if (this.receiveQueue === undefined) {
       if (!assembled.encoded) {
+        this.io.onActivity?.();
         this.io.deliver(assembled.frame);
         return;
       }
@@ -283,6 +286,7 @@ export class FrameTransport {
           this.close();
           throw this.toProtocolError(error);
         }
+        this.io.onActivity?.();
         this.io.deliver(message);
         return;
       }
@@ -298,7 +302,10 @@ export class FrameTransport {
           this.failProtocolAsync(error);
           return;
         }
-        if (!this.closed) this.io.deliver(message);
+        if (!this.closed) {
+          this.io.onActivity?.();
+          this.io.deliver(message);
+        }
       });
     }
 
@@ -308,6 +315,7 @@ export class FrameTransport {
     return this.enqueueInbound(item.wireBytes, async () => {
       if (this.closed) return;
       if (!item.encoded) {
+        this.io.onActivity?.();
         this.io.deliver(item.frame);
         return;
       }
@@ -321,7 +329,10 @@ export class FrameTransport {
         this.failProtocolAsync(error);
         return;
       }
-      if (!this.closed) this.io.deliver(message);
+      if (!this.closed) {
+        this.io.onActivity?.();
+        this.io.deliver(message);
+      }
     });
   }
 

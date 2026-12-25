@@ -120,6 +120,10 @@ const mockState = vi.hoisted(() => ({
   agentProfiles: [] as unknown[] | Promise<unknown[]>,
   harnessConfig: undefined as Record<string, unknown> | undefined,
   diagnostic: vi.fn(),
+  clientConfigs: [] as Array<{ url: string; clientId?: string; connectTimeoutMs?: number }>,
+  ensureConnected: vi.fn(),
+  connectImpl: null as (() => Promise<void>) | null,
+  closeCalls: 0,
   snapshot: vi.fn<(...args: unknown[]) => Promise<{ entries: unknown[] }>>(async () => ({
     entries: [],
   })),
@@ -134,16 +138,22 @@ vi.mock("@ren/client/internal/daemon-client", () => ({
   },
   DaemonClient: class {
     url: string;
-    constructor(config: { url: string }) {
+    constructor(config: { url: string; clientId?: string; connectTimeoutMs?: number }) {
       this.url = config.url;
+      mockState.clientConfigs.push(config);
     }
     getLastServerInfoMessage = () =>
       mockState.hosts ? { serverId: mockState.hosts.self.serverId } : null;
     openHostRoute = async () => "route-1";
     getFrameCodecs = () => [];
     setReconnectEnabled = () => {};
-    connect = async () => {};
-    close = async () => {};
+    ensureConnected = mockState.ensureConnected;
+    connect = async () => {
+      if (mockState.connectImpl) await mockState.connectImpl();
+    };
+    close = async () => {
+      mockState.closeCalls += 1;
+    };
     rewindAgent = mockState.threadRpcs.rewindAgent;
     buildAgentForkContext = mockState.threadRpcs.buildAgentForkContext;
     refreshAgent = mockState.threadRpcs.refreshAgent;
@@ -285,6 +295,10 @@ describe("createDaemonStore", () => {
     mockState.projects = [];
     mockState.agentProfiles = [];
     mockState.harnessConfig = undefined;
+    mockState.clientConfigs = [];
+    mockState.ensureConnected.mockReset();
+    mockState.connectImpl = null;
+    mockState.closeCalls = 0;
     mockState.diagnostic.mockReset().mockResolvedValue({ diagnostic: "Status: Ready" });
     mockState.createWorkspace
       .mockReset()
@@ -926,6 +940,31 @@ describe("createDaemonStore", () => {
       "error",
       "no page",
     ]);
+    store.dispose();
+  });
+
+  it("configures a tighter browser connectTimeoutMs, keeps post-boot retries in reconnecting, and verifies active connections", async () => {
+    const store = await connected();
+    expect(mockState.clientConfigs[0]?.connectTimeoutMs).toBe(8_000);
+
+    store.verifyConnection();
+    expect(mockState.ensureConnected).toHaveBeenCalledWith({ verify: true });
+
+    let finishRetry!: () => void;
+    mockState.connectImpl = () =>
+      new Promise<void>((resolve) => {
+        finishRetry = resolve;
+      });
+    const retrying = store.connect();
+    expect(store.connState()).toBe("reconnecting");
+    mockState.statusHandler?.({ status: "connecting", attempt: 0 });
+    expect(store.connState()).toBe("reconnecting");
+    expect(mockState.clientConfigs).toHaveLength(2);
+    expect(mockState.clientConfigs[1]?.clientId).not.toBe(mockState.clientConfigs[0]?.clientId);
+    finishRetry();
+    await retrying;
+    expect(store.connState()).toBe("connected");
+    expect(mockState.closeCalls).toBe(1);
     store.dispose();
   });
 

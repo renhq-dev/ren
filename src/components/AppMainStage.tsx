@@ -281,12 +281,23 @@ export function AppMainStage(props: AppMainStageProps) {
     return bar.title || ((bar.start || bar.end) && props.layout.widthBesideLeftSidebar() < 820);
   });
 
+  const connIsError = createMemo(() => props.daemon.connState() === "error");
+  const reconnectAction = createMemo(() => props.notices.reconnectAction());
+  const hasConnectionAction = createMemo(() => connIsError() || reconnectAction() !== "none");
+  const retryConnection = () => {
+    if (!connIsError()) props.notices.noteReconnectRetry();
+    void props.daemon.connect();
+  };
+  const reloadPage = () => {
+    window.location.reload();
+  };
+
   const inlineNotice = createInlineNotice({
     isMobile: () => props.layout.isMobile(),
     hasBarTitle: () => props.topBar()?.title ?? false,
     hasReturn: () => props.presentedReturnTarget() !== null,
     connState: () => props.daemon.connState(),
-    connError: () => props.daemon.error(),
+    hasConnectionAction,
     connection: untrack(() => props.notices.connection),
     offline: untrack(() => props.notices.offline),
     offlineConnecting: () => props.composerScope().offlineConnecting(),
@@ -294,22 +305,31 @@ export function AppMainStage(props: AppMainStageProps) {
   const connectionNotice = (inline: boolean) => (
     <FloatingNotice
       inline={inline}
-      danger={props.daemon.connState() === "error"}
-      busy={props.daemon.connState() !== "error"}
+      danger={connIsError()}
+      busy={!connIsError()}
       state={props.notices.connection.visible() ? "open" : "closed"}
       animated={props.notices.connection.animated()}
       inert={props.notices.connection.exiting()}
       action={
-        <Show when={props.daemon.connState() === "error"}>
-          <NoticeAction danger onClick={() => void props.daemon.connect()}>
-            Retry
-          </NoticeAction>
-        </Show>
+        <Switch>
+          <Match when={connIsError()}>
+            <NoticeAction danger onClick={retryConnection}>
+              Retry
+            </NoticeAction>
+          </Match>
+          <Match when={reconnectAction() === "retry"}>
+            <NoticeAction onClick={retryConnection}>Retry</NoticeAction>
+          </Match>
+          <Match when={reconnectAction() === "reload"}>
+            <>
+              <NoticeAction onClick={retryConnection}>Retry</NoticeAction>
+              <NoticeAction onClick={reloadPage}>Reload</NoticeAction>
+            </>
+          </Match>
+        </Switch>
       }
     >
-      {props.daemon.connState() === "error"
-        ? props.daemon.error() || "Disconnected"
-        : "Reconnecting…"}
+      {connIsError() ? props.daemon.error() || "Disconnected" : "Reconnecting…"}
     </FloatingNotice>
   );
   const offlineNotice = (inline: boolean) => (

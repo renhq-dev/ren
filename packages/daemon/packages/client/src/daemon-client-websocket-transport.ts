@@ -64,7 +64,18 @@ export function createWebSocketTransportFactory(factory: WebSocketFactory): Daem
             "DAEMON_CONNECTION_LOST",
           );
         }
-        ws.send(data);
+        try {
+          ws.send(data);
+        } catch (error) {
+          if (typeof ws.readyState === "number" && ws.readyState !== 1) {
+            throw new DaemonConnectionError(
+              `WebSocket not open (readyState=${ws.readyState})`,
+              "DAEMON_CONNECTION_LOST",
+              error instanceof Error ? { cause: error } : undefined,
+            );
+          }
+          throw error;
+        }
         if ((ws.bufferedAmount ?? 0) > 1024 * 1024) {
           return new Promise<void>((resolve, reject) => {
             const drain = () => {
@@ -88,6 +99,9 @@ export function createWebSocketTransportFactory(factory: WebSocketFactory): Daem
         }
       },
       close: (code?: number, reason?: string) => {
+        if (typeof ws.readyState === "number" && ws.readyState === 3) {
+          return;
+        }
         // Node's `ws` may emit an `error` when a connecting socket is closed before the
         // handshake completes. Keep a temporary no-op handler attached so cleanup during
         // connect timeouts does not crash the CLI with an unhandled error event.

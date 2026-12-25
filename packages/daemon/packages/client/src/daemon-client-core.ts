@@ -1261,7 +1261,7 @@ const RECENT_PROVIDER_SESSIONS_TIMEOUT_MS = 100_000;
 const REOPEN_AGENT_TIMEOUT_MS = 5 * 60_000;
 const DEFAULT_CONNECT_TIMEOUT_MS = 15_000;
 const LIVENESS_HEARTBEAT_INTERVAL_MS = 10_000;
-const LIVENESS_HEARTBEAT_TIMEOUT_MS = 15_000;
+const LIVENESS_HEARTBEAT_TIMEOUT_MS = 7_500;
 // Window of each check after the app returns to the foreground. A socket that silently died
 // while the app was suspended stays OPEN and accepts sends, so only inbound frames prove it.
 const FOREGROUND_LIVENESS_TIMEOUT_MS = 1_500;
@@ -1413,12 +1413,13 @@ interface PingProbe {
   // Wall clock, which keeps running while the OS has JS suspended; perfNow may not.
   startedAtWallMs: number;
   receivedActivity: boolean;
+  lastActivityAt: number | null;
   role: PingProbeRole;
 }
 
 // Who started the probe. A "heartbeat" probe runs the regular cadence. A
 // "foreground" probe is the check that ensureConnected({ verify }) runs after the app
-// resumes: one short window, then reconnect at once.
+// resumes: two short windows, then reconnect at once.
 type PingProbeRole = "heartbeat" | "foreground";
 
 export function supportsUsageReports(features: ServerInfoStatusPayload["features"]): boolean {
@@ -1912,7 +1913,10 @@ export class DaemonClientCore {
 
   private recordTransportActivity(): void {
     this.consecutiveLivenessFailures = 0;
-    if (this.pingProbe) this.pingProbe.receivedActivity = true;
+    if (this.pingProbe) {
+      this.pingProbe.receivedActivity = true;
+      this.pingProbe.lastActivityAt = perfNow();
+    }
   }
 
   requireConnectedHosts(): void {
@@ -2613,6 +2617,7 @@ export class DaemonClientCore {
         // The app was suspended again inside this window. Discard it, any frame it saw and
         // the misses before it; the heartbeat tick that owns this probe starts the cycle over.
         probe.receivedActivity = false;
+        probe.lastActivityAt = null;
         this.consecutiveLivenessFailures = 0;
         return;
       }
@@ -2628,6 +2633,7 @@ export class DaemonClientCore {
       reject: (error) => rejectProbe?.(error),
       timeoutHandle: setTimeout(expire, timeoutMs),
       receivedActivity: false,
+      lastActivityAt: null,
       startedAt,
       startedAtWallMs: Date.now(),
       role: params.role,
@@ -2662,7 +2668,7 @@ export class DaemonClientCore {
     this.livenessHeartbeatTimer = null;
   }
 
-  private scheduleNextLivenessHeartbeat(): void {
+  private scheduleNextLivenessHeartbeat(delayMs = LIVENESS_HEARTBEAT_INTERVAL_MS): void {
     if (
       this.config.livenessHeartbeat === false ||
       this.connectionState.status !== "connected" ||
@@ -2673,11 +2679,11 @@ export class DaemonClientCore {
     this.livenessHeartbeatTimer = setTimeout(() => {
       this.livenessHeartbeatTimer = null;
       this.tickLivenessHeartbeat();
-    }, LIVENESS_HEARTBEAT_INTERVAL_MS);
+    }, Math.max(0, delayMs));
   }
 
   /**
-   * The app came back to the foreground. Allow one FOREGROUND_LIVENESS_TIMEOUT_MS window,
+   * The app came back to the foreground. Allow two FOREGROUND_LIVENESS_TIMEOUT_MS windows,
    * then tear down and reconnect at once. A probe that straddled the suspension measured the
    * suspension, not the socket, so it is dropped without a miss. Latency measurements wait
    * for the next pong, so replacing the probe they joined does not fail them.
@@ -2701,19 +2707,26 @@ export class DaemonClientCore {
     });
     void probe.promise
       .then(
-        () => true,
-        () => probe.receivedActivity,
+        () => ({ alive: true, byPong: true }),
+        () => ({ alive: probe.receivedActivity, byPong: false }),
       )
-      .then((alive) => {
+      .then(({ alive, byPong }) => {
         // A replaced transport, or a probe that superseded this one, owns the next step.
         if (this.transport !== transport || this.pingProbe) return;
-        if (!alive && check === "foreground") {
-          // Zero inbound frames in a foreground window: check again now. The second silent
+        if (!alive) {
+          // Zero inbound frames in a window: check again now. The second silent
           // window reaches the threshold inside recordLivenessFailure.
-          this.tickLivenessHeartbeat("foreground");
+          this.tickLivenessHeartbeat(check);
           return;
         }
-        this.scheduleNextLivenessHeartbeat();
+        const delayMs =
+          !byPong && probe.lastActivityAt !== null
+            ? Math.max(
+                0,
+                LIVENESS_HEARTBEAT_INTERVAL_MS - Math.max(0, perfNow() - probe.lastActivityAt),
+              )
+            : LIVENESS_HEARTBEAT_INTERVAL_MS;
+        this.scheduleNextLivenessHeartbeat(delayMs);
         return;
       });
   }
@@ -6846,20 +6859,22 @@ export class DaemonClientCore {
   }
 
   private recordLivenessFailure(error: Error, role: PingProbeRole): void {
+    const immediateLoss =
+      error instanceof DaemonConnectionError && error.code === "DAEMON_CONNECTION_LOST";
     this.consecutiveLivenessFailures += 1;
-    const threshold = role === "foreground" ? 1 : LIVENESS_FAILURE_RECONNECT_THRESHOLD;
+    const threshold = immediateLoss ? 1 : LIVENESS_FAILURE_RECONNECT_THRESHOLD;
     if (this.consecutiveLivenessFailures < threshold) {
       return;
     }
     this.consecutiveLivenessFailures = 0;
     this.lastErrorValue = error.message;
-    this.disposeTransport(1001, "Liveness check timed out");
+    this.disposeTransport(1001, immediateLoss ? "Connection lost" : "Liveness check timed out");
     this.scheduleReconnect({
       reason: error.message,
-      event: "LIVENESS_TIMEOUT",
-      reasonCode: "liveness_timeout",
+      event: immediateLoss ? "TRANSPORT_ERROR" : "LIVENESS_TIMEOUT",
+      reasonCode: immediateLoss ? "transport_error" : "liveness_timeout",
       // The foreground cycle already waited two windows; the user is looking at the app.
-      immediate: role === "foreground",
+      immediate: role === "foreground" || immediateLoss,
     });
   }
 

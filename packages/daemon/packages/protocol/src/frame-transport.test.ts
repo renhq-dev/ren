@@ -766,4 +766,61 @@ describe("createNodeDeflateRawCodec sync/async threshold", () => {
     expect(writeCount).toBeGreaterThan(0);
     expect(maxSingleWriteBytes).toBeLessThanOrEqual(1024);
   });
+
+  it("does not report liveness activity while an async decode is stalled, while unblocked chunks still report activity", async () => {
+    let releaseDecode!: (bytes: Uint8Array) => void;
+    const base = createNodeDeflateRawCodec();
+    let holdFirstDecode = true;
+    const blockingCodec: FrameCodec = {
+      id: base.id,
+      encode: (input) => base.encode(input),
+      decode(input, maxOutputBytes) {
+        if (holdFirstDecode) {
+          holdFirstDecode = false;
+          return new Promise<Uint8Array>((resolve) => {
+            releaseDecode = resolve;
+          });
+        }
+        return base.decode(input, maxOutputBytes);
+      },
+    };
+
+    let activityCount = 0;
+    const delivered: (string | Uint8Array)[] = [];
+    const receiver = new FrameTransport({
+      frameBytes: 16,
+      send: () => {},
+      deliver: (frame) => delivered.push(frame),
+      onActivity: () => {
+        activityCount += 1;
+      },
+    });
+    receiver.enabled = true;
+    receiver.codec = blockingCodec;
+
+    // Unblocked multi-chunk uncompressed frame reports activity on every chunk.
+    const chunk1 = new Uint8Array([0x31, 1, 0, 0x01, 0x68, 0x69]);
+    const chunk2 = new Uint8Array([0x31, 1, 0, 0x02, 0x21]);
+    receiver.receive(chunk1);
+    expect(activityCount).toBe(1);
+    receiver.receive(chunk2);
+    expect(activityCount).toBe(2);
+    expect(delivered).toEqual(["hi!"]);
+
+    // Start a stalled async decode; neither it nor frames queued behind it report activity yet.
+    const blocked = receiver.receive(encodedTextFrame("blocked-message ".repeat(80)));
+    const queuedPong = receiver.receive('{"type":"pong"}');
+    const queuedChunk1 = new Uint8Array([0x31, 1, 0, 0x01, 0x6f, 0x6b]);
+    const queuedChunk2 = new Uint8Array([0x31, 1, 0, 0x02, 0x21]);
+    receiver.receive(queuedChunk1);
+    const queuedFinal = receiver.receive(queuedChunk2);
+    expect(activityCount).toBe(2);
+    expect(delivered).toEqual(["hi!"]);
+
+    // Once the stalled decode finishes, activity and delivery resume in FIFO order.
+    releaseDecode(new TextEncoder().encode("unblocked"));
+    await Promise.all([blocked, queuedPong, queuedFinal]);
+    expect(activityCount).toBe(5);
+    expect(delivered).toEqual(["hi!", "unblocked", '{"type":"pong"}', "ok!"]);
+  });
 });

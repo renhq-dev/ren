@@ -1,7 +1,14 @@
 export type WakeSource = (handler: () => void) => () => void;
 
 export const IDLE_FOCUS_MS = 30_000;
+export const NATIVE_WAKE_EVENT = "ren-native-wake";
 const COALESCE_MS = 1_000;
+
+type NativeWakeReason = "foreground" | "network";
+
+interface NativeWakeDetail {
+  reason?: NativeWakeReason;
+}
 
 interface WakeTarget {
   document?: Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">;
@@ -27,10 +34,14 @@ export function createWakeSource(
     const sinceLastWake = () => (wokeAt === null ? Number.POSITIVE_INFINITY : now() - wokeAt);
 
     const onVisibility = () => {
-      if (doc?.visibilityState === "visible") emit();
+      if (doc?.visibilityState === "visible" && sinceLastWake() >= COALESCE_MS) emit();
     };
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted && sinceLastWake() >= COALESCE_MS) emit();
+    };
+    const onNativeWake = (event: Event) => {
+      const detail = (event as CustomEvent<NativeWakeDetail | undefined>).detail;
+      if (detail?.reason === "network" || sinceLastWake() >= COALESCE_MS) emit();
     };
     const onBlur = () => {
       blurredAt = now();
@@ -45,12 +56,14 @@ export function createWakeSource(
     doc?.addEventListener("visibilitychange", onVisibility);
     win?.addEventListener("online", emit);
     win?.addEventListener("pageshow", onPageShow);
+    win?.addEventListener(NATIVE_WAKE_EVENT, onNativeWake);
     win?.addEventListener("blur", onBlur);
     win?.addEventListener("focus", onFocus);
     unbind = () => {
       doc?.removeEventListener("visibilitychange", onVisibility);
       win?.removeEventListener("online", emit);
       win?.removeEventListener("pageshow", onPageShow);
+      win?.removeEventListener(NATIVE_WAKE_EVENT, onNativeWake);
       win?.removeEventListener("blur", onBlur);
       win?.removeEventListener("focus", onFocus);
     };

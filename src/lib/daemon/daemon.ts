@@ -83,6 +83,7 @@ export type {
 } from "./client";
 
 const THREAD_PAGE_SIZE = 200;
+const BROWSER_CONNECT_TIMEOUT_MS = 8_000;
 export type { HostSettingsContext } from "./hostRouting";
 export type { HostProfiles, ProfileInput } from "./profiles";
 export type { ProjectsHost } from "./projects";
@@ -820,6 +821,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
       url: defaultDaemonWsUrl(),
       clientId: crypto.randomUUID(),
       clientType: "browser",
+      connectTimeoutMs: BROWSER_CONNECT_TIMEOUT_MS,
       frameCodecs: codec ? [codec] : [],
       reconnect: {
         enabled: true,
@@ -848,8 +850,9 @@ export function createDaemonStore(options: DaemonStoreOptions) {
 
   const connect = async () => {
     const mySeq = ++connectSeq;
+    const resuming = untrack(initialLoaded);
     batch(() => {
-      setConnState("connecting");
+      setConnState(resuming ? "reconnecting" : "connecting");
       setError(null);
     });
 
@@ -888,7 +891,9 @@ export function createDaemonStore(options: DaemonStoreOptions) {
             void refreshAuxSnapshots(mySeq, conn);
           }
         } else if (state.status === "connecting") {
-          setConnState(sawConnected || state.attempt > 1 ? "reconnecting" : "connecting");
+          setConnState(
+            resuming || sawConnected || state.attempt > 1 ? "reconnecting" : "connecting",
+          );
         } else if (state.status === "disconnected") {
           sawDisconnect = true;
           if (!bootCommitted) {
@@ -918,7 +923,14 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     }
   };
 
-  const verifyConnection = () => activeConn()?.daemon.ensureConnected({ verify: true });
+  const verifyConnection = () => {
+    const conn = activeConn();
+    if (!conn) {
+      if (connState() !== "connecting") void connect();
+      return;
+    }
+    conn.daemon.ensureConnected({ verify: true });
+  };
 
   const dispose = () => {
     batch(() => {

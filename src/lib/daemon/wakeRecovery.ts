@@ -10,8 +10,19 @@ export function recoverOnWake(options: {
   };
 }): () => void {
   const { onWake, daemon } = options;
+  let reconnecting: Promise<void> | null = null;
   return onWake(() => {
-    if (daemon.connState() === "error") void daemon.connect();
-    else daemon.verifyConnection();
+    if (daemon.connState() === "error") {
+      if (reconnecting) return;
+      const attempt = daemon
+        .connect()
+        .catch(() => {})
+        .finally(() => {
+          if (reconnecting === attempt) reconnecting = null;
+        });
+      reconnecting = attempt;
+      return;
+    }
+    daemon.verifyConnection();
   });
 }

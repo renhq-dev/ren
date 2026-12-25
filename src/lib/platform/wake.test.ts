@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { recoverOnWake } from "../daemon/wakeRecovery";
 import type { DaemonConnState } from "../daemon/daemon";
-import { createWakeSource, IDLE_FOCUS_MS } from "./wake";
+import { createWakeSource, IDLE_FOCUS_MS, NATIVE_WAKE_EVENT } from "./wake";
 
 function setup() {
   let at = 1_000_000;
@@ -27,6 +27,12 @@ function setup() {
     },
     emit: (type: string, props: object = {}) =>
       win.dispatchEvent(Object.assign(new Event(type), props)),
+    emitNative: (reason?: "foreground" | "network") =>
+      win.dispatchEvent(
+        reason
+          ? new CustomEvent(NATIVE_WAKE_EVENT, { detail: { reason } })
+          : new Event(NATIVE_WAKE_EVENT),
+      ),
   };
 }
 
@@ -68,28 +74,74 @@ describe("wake source", () => {
     t.emit("focus");
     expect(handler).toHaveBeenCalledTimes(2);
   });
+
+  it("handles ren-native-wake, coalesces foreground events with visibilitychange, and lets network changes fire immediately", () => {
+    const t = setup();
+    const handler = vi.fn();
+    const stop = t.source(handler);
+
+    t.emitNative("foreground");
+    expect(handler).toHaveBeenCalledTimes(1);
+    t.advance(200);
+    t.hideFor(0);
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    t.advance(1_000);
+    t.hideFor(0);
+    expect(handler).toHaveBeenCalledTimes(2);
+    t.advance(200);
+    t.emitNative();
+    expect(handler).toHaveBeenCalledTimes(2);
+
+    t.advance(100);
+    t.emitNative("network");
+    expect(handler).toHaveBeenCalledTimes(3);
+
+    t.advance(1_000);
+    t.emitNative();
+    expect(handler).toHaveBeenCalledTimes(4);
+
+    stop();
+    t.advance(2_000);
+    t.emitNative("network");
+    expect(handler).toHaveBeenCalledTimes(4);
+  });
 });
 
 describe("recoverOnWake", () => {
-  it("verifies a live daemon connection and reopens a failed one", () => {
+  it("verifies a live or reconnecting daemon connection and reopens a failed one idempotently", async () => {
     const t = setup();
     let connState: DaemonConnState = "connected";
+    let finishConnect!: () => void;
     const daemon = {
       connState: () => connState,
-      connect: vi.fn(async () => {}),
+      connect: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishConnect = resolve;
+          }),
+      ),
       verifyConnection: vi.fn(),
     };
     const stop = recoverOnWake({ onWake: t.source, daemon });
     t.hideFor(1_000);
     t.emit("online");
+    connState = "reconnecting";
+    t.emitNative("network");
     expect([daemon.verifyConnection.mock.calls.length, daemon.connect.mock.calls.length]).toEqual([
-      2, 0,
+      3, 0,
     ]);
     connState = "error";
     t.hideFor(1_000);
+    t.emitNative("network");
     expect([daemon.verifyConnection.mock.calls.length, daemon.connect.mock.calls.length]).toEqual([
-      2, 1,
+      3, 1,
     ]);
+    finishConnect();
+    await Promise.resolve();
+    await Promise.resolve();
+    t.emitNative("network");
+    expect(daemon.connect).toHaveBeenCalledTimes(2);
     stop();
   });
 });
