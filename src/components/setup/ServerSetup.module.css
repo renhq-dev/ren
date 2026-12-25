@@ -6,7 +6,7 @@
   flex-direction: column;
   align-items: center;
   padding: max(var(--space-6), env(safe-area-inset-top)) max(var(--space-6), var(--safe-inline))
-    max(var(--space-6), var(--safe-bottom)) max(var(--space-6), var(--safe-inline));
+    max(var(--space-6), var(--safe-bottom));
   background: var(--bg-canvas);
 }
 

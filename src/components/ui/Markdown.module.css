@@ -15,7 +15,7 @@
   font-size: var(--text-base);
   line-height: var(--text-base-leading);
   letter-spacing: var(--text-base-tracking);
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .proseCompact {
@@ -550,7 +550,7 @@
 
 .prose :global(.ren-table-wrap) > table {
   margin-bottom: 0;
-  word-break: normal;
+  overflow-wrap: normal;
 }
 
 .prose th,

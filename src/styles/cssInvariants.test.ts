@@ -1275,7 +1275,13 @@ const SHEEN_GRADIENT_ALLOWLIST = new Set([
 ]);
 
 const MASK_PROPERTIES = new Set(["mask", "-webkit-mask", "mask-image", "-webkit-mask-image"]);
-const LITERAL_COLOR_RE = /(?:^|[^&\w-])#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(/i;
+const LITERAL_COLOR_RE =
+  /(?:^|[^&\w-])#[0-9a-f]{3,8}\b|(?<![\w-])(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb|color)\(/i;
+
+const BORDER_RADIUS_PROP_RE =
+  /^border-(?:(?:top|bottom)-(?:left|right)-|(?:start|end)-(?:start|end)-)?radius$/;
+const LITERAL_LENGTH_RE =
+  /(?:^|[^\w-])(?:\d+(?:\.\d+)?|\.\d+)(?:px|r?em|ch|ex|lh|r?ic|cap|v[wh]|vmin|vmax|sv[wh]|dv[wh]|lv[wh]|c[qw][whib]|pt|pc|cm|mm|in|q)\b/i;
 
 const UNLAYERED_UI_FILES_ALLOWLIST = new Set([
   "src/components/ui/ContextMenu.module.css",
@@ -1285,8 +1291,6 @@ const UNLAYERED_UI_FILES_ALLOWLIST = new Set([
   "src/components/ui/ReadingDialog.module.css",
   "src/components/ui/SplashScreen.module.css",
 ]);
-
-const UNLAYERED_UI_RULE_ALLOWLIST = new Set<string>();
 
 const BACKDROP_FILTER_OWNER_ALLOWLIST = new Set([
   "src/App.module.css",
@@ -1581,27 +1585,62 @@ function findLiteralColorOffenders(rules: readonly Rule[]): string[] {
   return offenders;
 }
 
+function splitTopLevelTokens(value: string): string[] {
+  const tokens: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (const ch of value) {
+    if (ch === "(") depth++;
+    else if (ch === ")") depth = Math.max(0, depth - 1);
+    if (depth === 0 && /[\s/]/.test(ch)) {
+      if (current) tokens.push(current);
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  if (current) tokens.push(current);
+  return tokens;
+}
+
+function isTokenDerivedCalc(token: string): boolean {
+  return /^calc\(/i.test(token) && /var\(\s*--[\w-]+/.test(token);
+}
+
+function findLiteralBorderRadiusOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (r.file === TOKENS || r.file.startsWith("src/components/design/")) continue;
+    for (const [property, value] of r.entries) {
+      if (!BORDER_RADIUS_PROP_RE.test(property)) continue;
+      const bad = splitTopLevelTokens(value).some((token) => {
+        if (isTokenDerivedCalc(token)) return false;
+        if (LITERAL_LENGTH_RE.test(token)) return true;
+        if (property === "border-radius" && token.endsWith("%")) return true;
+        return false;
+      });
+      if (bad) offenders.push(`${label(r)} ${property}: ${value}`);
+    }
+  }
+  return offenders;
+}
+
 function findUnlayeredUiPrimitiveOffenders(
   rules: readonly Rule[],
   fileAllowlist: ReadonlySet<string>,
-  ruleAllowlist: ReadonlySet<string>,
-): { offenders: string[]; staleFiles: string[]; staleRules: string[] } {
+): { offenders: string[]; staleFiles: string[] } {
   const offenders: string[] = [];
   const usedFiles = new Set<string>();
-  const usedRules = new Set<string>();
   for (const r of rules) {
     if (!/^src\/components\/ui\/[^/]+\.module\.css$/.test(r.file)) continue;
     if (r.context.some((c) => c.startsWith("@keyframes "))) continue;
     if (r.context.includes("@layer primitives")) continue;
-    const key = label(r);
     if (fileAllowlist.has(r.file)) usedFiles.add(r.file);
-    else if (ruleAllowlist.has(key)) usedRules.add(key);
-    else offenders.push(key);
+    else offenders.push(label(r));
   }
   return {
     offenders,
     staleFiles: [...fileAllowlist].filter((f) => !usedFiles.has(f)),
-    staleRules: [...ruleAllowlist].filter((r) => !usedRules.has(r)),
   };
 }
 
@@ -2387,6 +2426,13 @@ describe("design system CSS guardrails", () => {
             .c { border-color: hsl(210 10% 30%); }
             .d { mask-image: linear-gradient(to left, transparent, #000); }
             .e { mask-image: linear-gradient(to left, transparent, #fff); }
+            .f { color: oklch(0.7 0.1 240); }
+            .g { color: oklab(0.7 -0.05 -0.1); }
+            .h { color: lab(70% 10 -20); }
+            .i { color: lch(70% 25 240); }
+            .j { color: hwb(210 10% 20%); }
+            .k { color: color(display-p3 0.2 0.4 0.8); }
+            .ok { background: color-mix(in srgb, var(--accent) 12%, transparent); }
           `,
         ),
       ),
@@ -2395,16 +2441,57 @@ describe("design system CSS guardrails", () => {
       "synthetic/colors.module.css .b background: rgba(255, 255, 255, 0.08)",
       "synthetic/colors.module.css .c border-color: hsl(210 10% 30%)",
       "synthetic/colors.module.css .e mask-image: linear-gradient(to left, transparent, #fff)",
+      "synthetic/colors.module.css .f color: oklch(0.7 0.1 240)",
+      "synthetic/colors.module.css .g color: oklab(0.7 -0.05 -0.1)",
+      "synthetic/colors.module.css .h color: lab(70% 10 -20)",
+      "synthetic/colors.module.css .i color: lch(70% 25 240)",
+      "synthetic/colors.module.css .j color: hwb(210 10% 20%)",
+      "synthetic/colors.module.css .k color: color(display-p3 0.2 0.4 0.8)",
+    ]);
+  });
+
+  it("bans literal border-radius values outside tokens.css and design specimens", () => {
+    expect(findLiteralBorderRadiusOffenders(RULES)).toEqual([]);
+    expect(
+      findLiteralBorderRadiusOffenders([
+        ...parseRules(
+          "synthetic/radius.module.css",
+          `
+            .badPx { border-radius: 8px; }
+            .badMulti { border-radius: 0 6px 6px 0; }
+            .badRem { border-radius: 0.5rem; }
+            .badPct { border-radius: 50%; }
+            .badLonghand { border-top-left-radius: 4px; }
+            .badCalc { border-radius: calc(4px + 4px); }
+            .badFallback { border-radius: var(--radius-md, 8px); }
+            .okToken { border-radius: var(--radius-md); }
+            .okZero { border-radius: 0; }
+            .okInherit { border-radius: inherit; }
+            .okCalc { border-radius: calc(var(--radius-lg) - 1px); }
+            .okMulti { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+            .okCornerPct { border-bottom-left-radius: 100%; }
+          `,
+        ),
+        ...parseRules(TOKENS, `:root { --radius-sm: 6px; }`),
+        ...parseRules(
+          "src/components/design/FoundationsSection.module.css",
+          `.spaceBar { border-radius: 2px; }`,
+        ),
+      ]),
+    ).toEqual([
+      "synthetic/radius.module.css .badPx border-radius: 8px",
+      "synthetic/radius.module.css .badMulti border-radius: 0 6px 6px 0",
+      "synthetic/radius.module.css .badRem border-radius: 0.5rem",
+      "synthetic/radius.module.css .badPct border-radius: 50%",
+      "synthetic/radius.module.css .badLonghand border-top-left-radius: 4px",
+      "synthetic/radius.module.css .badCalc border-radius: calc(4px + 4px)",
+      "synthetic/radius.module.css .badFallback border-radius: var(--radius-md, 8px)",
     ]);
   });
 
   it("keeps UI primitives inside @layer primitives and prevents new unlayered src/components/ui CSS", () => {
-    const layered = findUnlayeredUiPrimitiveOffenders(
-      RULES,
-      UNLAYERED_UI_FILES_ALLOWLIST,
-      UNLAYERED_UI_RULE_ALLOWLIST,
-    );
-    expect(layered).toEqual({ offenders: [], staleFiles: [], staleRules: [] });
+    const layered = findUnlayeredUiPrimitiveOffenders(RULES, UNLAYERED_UI_FILES_ALLOWLIST);
+    expect(layered).toEqual({ offenders: [], staleFiles: [] });
     expect(
       findUnlayeredUiPrimitiveOffenders(
         parseRules(
@@ -2414,7 +2501,6 @@ describe("design system CSS guardrails", () => {
             .leaked { color: var(--text-secondary); }
           `,
         ),
-        new Set(),
         new Set(),
       ).offenders,
     ).toEqual(["src/components/ui/NewPrimitive.module.css .leaked"]);
