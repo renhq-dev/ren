@@ -129,6 +129,10 @@ function applyIntent(state: SidebarState, intent: SidebarIntent): SidebarState {
       return applyUsageReorder(state, intent.input);
     case "setUsageHidden":
       return setUsageHidden(state, intent.key, intent.hidden);
+    default: {
+      const exhaustive: never = intent;
+      return exhaustive;
+    }
   }
 }
 
