@@ -28,8 +28,6 @@ export interface HostProfiles {
   moveTo: (profileId: string, toIndex: number) => Promise<Profile[]>;
 }
 
-type SerializedProfiles = NonNullable<Parameters<RenApi["config"]["patch"]>[0]["agentProfiles"]>;
-
 const fetchDaemonConfig = async (
   api: RenApi,
 ): Promise<{
@@ -37,11 +35,9 @@ const fetchDaemonConfig = async (
   providers?: Record<string, unknown>;
 }> => {
   const res = await api.config.get();
-  const cfg = res.config as Record<string, unknown> | undefined;
+  const cfg = readRecord(res.config);
   const harnessConfigs =
-    cfg && "providers" in cfg && cfg.providers && typeof cfg.providers === "object"
-      ? (cfg.providers as Record<string, unknown>)
-      : undefined;
+    cfg && "providers" in cfg ? (readRecord(cfg.providers) ?? undefined) : undefined;
   return {
     profiles: normalizeProfiles(res.config.agentProfiles),
     ...(harnessConfigs ? { providers: harnessConfigs } : {}),
@@ -129,9 +125,7 @@ export function createProfilesStore(
       const { profiles: fresh } = await fetchDaemonConfig(conn.api);
       committed = fresh;
       const prevById = new Map(fresh.map((p) => [p.id, p]));
-      const serialized = change(fresh).map((p) =>
-        serializeProfile(p, prevById.get(p.id)),
-      ) as SerializedProfiles;
+      const serialized = change(fresh).map((p) => serializeProfile(p, prevById.get(p.id)));
       const res = await conn.api.config.patch({ agentProfiles: serialized });
       const saved = normalizeProfiles(res.config.agentProfiles);
       committed = saved;
@@ -168,9 +162,7 @@ export function createProfilesStore(
         committed = fresh;
         freshSnapshot = fresh;
         const prevById = new Map(fresh.map((p) => [p.id, p]));
-        const serialized = remoteNext(fresh).map((p) =>
-          serializeProfile(p, prevById.get(p.id)),
-        ) as SerializedProfiles;
+        const serialized = remoteNext(fresh).map((p) => serializeProfile(p, prevById.get(p.id)));
         const res = await conn.api.config.patch({ agentProfiles: serialized });
         const saved = normalizeProfiles(res.config.agentProfiles);
         committed = saved;

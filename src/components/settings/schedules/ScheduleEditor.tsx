@@ -23,18 +23,21 @@ import { profileHarnesses } from "../../../lib/settings/profileEditor";
 import type { Profile } from "../../../lib/harnesses/profiles";
 import {
   applyCadencePreset,
-  buildScheduleCreate,
-  buildScheduleUpdate,
   CADENCE_PRESETS,
-  canUseWorktree,
   describeCadence,
   describeCronPreview,
   detectCadencePreset,
-  draftFromSchedule,
   formatTimeZone,
+  listTimeZones,
+  type CadencePreset,
+} from "../../../lib/settings/scheduleCron";
+import {
+  buildScheduleCreate,
+  buildScheduleUpdate,
+  canUseWorktree,
+  draftFromSchedule,
   includeScheduleProject,
   isScheduleDraftDirty,
-  listTimeZones,
   matchScheduleProfile,
   newScheduleDraft,
   pickScheduleHarness,
@@ -42,12 +45,11 @@ import {
   pickScheduleProfile,
   pickScheduleProject,
   validateScheduleDraft,
-  type CadencePreset,
-  type Schedule,
   type ScheduleDraft,
   type ScheduleDraftField,
   type ScheduleProject,
-} from "../../../lib/settings/schedules";
+} from "../../../lib/settings/scheduleDraft";
+import type { Schedule } from "../../../lib/settings/schedules";
 import type { SchedulesStore } from "../../../lib/settings/schedulesStore";
 import {
   attachScrollFade,

@@ -26,7 +26,7 @@ import {
   resolveEffectiveUsagePins,
   selectSidebarApiKeyEntries,
   selectSidebarUsageSources,
-} from "../../lib/usage/usagePrefs";
+} from "../../lib/usage/usageSidebar";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import { ApiKeyTag } from "./ApiKeyTag";
 import { BaseButton } from "../ui/BaseButton";

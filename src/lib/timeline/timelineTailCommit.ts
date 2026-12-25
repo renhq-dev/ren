@@ -1,16 +1,18 @@
 import { batch, untrack } from "solid-js";
 import type { RenThreadHandle } from "../daemon/client";
+import type { TimelineItem } from "./timeline";
 import {
   fetchTimelineMessagePage,
-  filterTimelineOlderPrefix,
   FIRST_TAIL_REQUEST,
-  mergeTimelineTailPage,
   sameTimelineCursor,
   sliceCachedTimelineTail,
-  stripReplacedTimelineKeys,
   TIMELINE_BATCH_LIMIT,
-  type TimelineItem,
-} from "./timeline";
+} from "./timelinePaging";
+import {
+  filterTimelineOlderPrefix,
+  mergeTimelineTailPage,
+  stripReplacedTimelineKeys,
+} from "./timelineReconcile";
 import { stampCachedTimeline } from "./timelineCache";
 import { isStepItem, type TimelineTurnFloor } from "./turns";
 import type { TimelinePresentation } from "./timelinePresentation";

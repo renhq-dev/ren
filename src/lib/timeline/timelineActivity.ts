@@ -5,14 +5,13 @@ import { prefersReducedMotion } from "../platform/media";
 import { createWorkingStatusHold, REPLY_HANDOFF_MS, REPLY_SETTLE_MS } from "./statusRow";
 import type { TimelineItem } from "./timeline";
 import { hasWaitingWork, withRunningCommands, type WaitingActivity } from "./waitingActivity";
+import type { TimelineTurnFloor, TurnBoundary } from "./turns";
 import {
   deriveWorkingStatus,
   hasLoadingCompactionInTurn,
   isStreamingAssistantProse,
   runningTurnCommands,
-  type TimelineTurnFloor,
-  type TurnBoundary,
-} from "./turns";
+} from "./turnStatus";
 
 interface TimelineActivityOptions {
   isActiveView: () => boolean;

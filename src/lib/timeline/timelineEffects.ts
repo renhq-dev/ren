@@ -7,11 +7,8 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
-import {
-  collectConfirmedMessageIds,
-  findMatchedOptimisticIds,
-  type TimelineItem,
-} from "./timeline";
+import type { TimelineItem } from "./timeline";
+import { collectConfirmedMessageIds, findMatchedOptimisticIds } from "./timelineReconcile";
 
 type PendingTimelineMessages = Parameters<typeof findMatchedOptimisticIds>[1];
 

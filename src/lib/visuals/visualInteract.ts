@@ -1,4 +1,5 @@
 import type { RenDaemonClient } from "../daemon/daemon";
+import { readRecord } from "../records";
 import { MAX_VISUAL_HEIGHT } from "./visualBridge";
 
 export const VISUAL_TAP_SLOP_PX = 6;
@@ -18,6 +19,27 @@ interface PointerLike extends Event {
 
 interface ClickLike extends Event {
   detail: number;
+}
+
+function isPointerLike(event: Event): event is PointerLike {
+  return (
+    "pointerId" in event &&
+    typeof event.pointerId === "number" &&
+    "button" in event &&
+    typeof event.button === "number" &&
+    "clientX" in event &&
+    typeof event.clientX === "number" &&
+    "clientY" in event &&
+    typeof event.clientY === "number"
+  );
+}
+
+function isPointerCancelLike(event: Event): event is Pick<PointerLike, "pointerId"> & Event {
+  return "pointerId" in event && typeof event.pointerId === "number";
+}
+
+function isClickLike(event: Event): event is ClickLike {
+  return "detail" in event && typeof event.detail === "number";
 }
 
 interface InspectTimers {
@@ -50,40 +72,49 @@ export function bindVisualInspect(cardEl: EventTarget, options: VisualInspectOpt
   };
 
   const onPointerDown = (event: Event) => {
-    const e = event as PointerLike;
+    if (!isPointerLike(event)) return;
     cancelPending();
     moved = false;
     press =
-      e.isPrimary === false || e.button !== 0
+      event.isPrimary === false || event.button !== 0
         ? null
-        : { id: e.pointerId, x: e.clientX, y: e.clientY, type: e.pointerType ?? "mouse" };
+        : {
+            id: event.pointerId,
+            x: event.clientX,
+            y: event.clientY,
+            type: typeof event.pointerType === "string" ? event.pointerType : "mouse",
+          };
     if (!press) moved = true;
   };
 
   const onPointerMove = (event: Event) => {
-    const e = event as PointerLike;
-    if (!press || e.pointerId !== press.id) return;
-    if (Math.hypot(e.clientX - press.x, e.clientY - press.y) >= VISUAL_TAP_SLOP_PX) moved = true;
+    if (!isPointerLike(event) || !press || event.pointerId !== press.id) return;
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) >= VISUAL_TAP_SLOP_PX) {
+      moved = true;
+    }
   };
 
   const onPointerCancel = (event: Event) => {
-    const e = event as PointerLike;
-    if (press && e.pointerId === press.id) moved = true;
+    if (isPointerCancelLike(event) && press && event.pointerId === press.id) moved = true;
   };
 
   const onClick = (event: Event) => {
-    const e = event as ClickLike;
+    if (!isClickLike(event)) return;
     const type = press?.type ?? "mouse";
     const dragged = moved;
     press = null;
     moved = false;
-    if (e.detail > 1) {
+    if (event.detail > 1) {
       cancelPending();
       return;
     }
-    if (e.detail === 0 || e.defaultPrevented || dragged) return;
+    if (event.detail === 0 || event.defaultPrevented || dragged) return;
     const path =
-      typeof e.composedPath === "function" ? e.composedPath() : e.target ? [e.target] : [];
+      typeof event.composedPath === "function"
+        ? event.composedPath()
+        : event.target
+          ? [event.target]
+          : [];
     if (!options.opensFrom(path) || options.hasSelection()) return;
     if (type !== "mouse") {
       options.onOpen();
@@ -176,14 +207,8 @@ export function createVisualDialogMessageSession(
       const contentWindow = getContentWindow();
       if (!contentWindow || event.source !== contentWindow) return;
       if (event.origin !== "null") return;
-      const data = event.data as {
-        type?: unknown;
-        token?: unknown;
-        height?: unknown;
-        url?: unknown;
-        text?: unknown;
-      } | null;
-      if (!data || typeof data !== "object") return;
+      const data = readRecord(event.data);
+      if (!data) return;
 
       if (data.type === "ren-visual:ready" && data.token === frameToken) {
         if (!revoked && loadCount <= 1) {

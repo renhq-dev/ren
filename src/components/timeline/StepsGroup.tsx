@@ -62,16 +62,14 @@ import {
 import type { StepIconKind } from "../../lib/timeline/toolDescription";
 import type { StepsDiffSummary } from "../../lib/timeline/stepsSummary";
 import { createStepsHeaderHold } from "../../lib/timeline/statusRow";
+import { formatElapsedSeconds, readToolImage, type ToolImage } from "../../lib/timeline/turns";
 import {
   computeStepRevealDelta,
-  formatElapsedSeconds,
   isStepsGroupOpen,
-  readToolImage,
   sameStepsGroupHeader,
   stepsGroupSummary,
   type StepsGroupHeader,
-  type ToolImage,
-} from "../../lib/timeline/turns";
+} from "../../lib/timeline/turnStatus";
 import { DiffCounts } from "../ui/DiffCounts";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";

@@ -2,14 +2,13 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
+import { usageApiKeyKey, usageWindowPinKey } from "../../lib/usage/usagePrefs";
 import {
   moveUsageSource,
   reorderUsageSource,
   setUsagePin,
   setUsageUnpinned,
-  usageApiKeyKey,
-  usageWindowPinKey,
-} from "../../lib/usage/usagePrefs";
+} from "../../lib/usage/usageSidebar";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import { UsageMenu } from "./UsageMenu";
 

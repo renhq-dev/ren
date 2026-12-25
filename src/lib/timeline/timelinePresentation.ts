@@ -1,12 +1,9 @@
 import { batch, untrack } from "solid-js";
 import { isTurnActive } from "../daemon/threads";
 import { arrivesWithMotion, threadArrivalStartOpacity, type ThreadWait } from "./threadArrival";
-import {
-  reconcileTimelineItems,
-  sliceCachedTimelineTail,
-  TIMELINE_BATCH_LIMIT,
-  type TimelineItem,
-} from "./timeline";
+import type { TimelineItem } from "./timeline";
+import { sliceCachedTimelineTail, TIMELINE_BATCH_LIMIT } from "./timelinePaging";
+import { reconcileTimelineItems } from "./timelineReconcile";
 import { readCachedTimeline, touchCachedTimeline, type CachedTimeline } from "./timelineCache";
 import type { LoadSession, TimelineSessionCore } from "./timelineState";
 

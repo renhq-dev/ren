@@ -4,12 +4,8 @@ import { errorText } from "../errorText";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { isTurnActive } from "../daemon/threads";
 import { OPEN_STAGE_GATE, type StageGate } from "./stageSwitch";
-import {
-  mergeTimelineItem,
-  stripReplacedTimelineKeys,
-  type TimelineItem,
-  type TimelineOptimisticStore,
-} from "./timeline";
+import type { TimelineItem, TimelineOptimisticStore } from "./timeline";
+import { mergeTimelineItem, stripReplacedTimelineKeys } from "./timelineReconcile";
 import {
   cacheTimeline,
   readCachedTimeline,

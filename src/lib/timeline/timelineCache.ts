@@ -2,14 +2,13 @@ import { createEffect, createMemo, on, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { isTurnActive } from "../daemon/threads";
+import type { TimelineCursor, TimelineItem } from "./timeline";
 import {
   fetchTimelineMessagePage,
-  mergeTimelineTailPage,
   sliceCachedTimelineTail,
   TIMELINE_BATCH_LIMIT,
-  type TimelineCursor,
-  type TimelineItem,
-} from "./timeline";
+} from "./timelinePaging";
+import { mergeTimelineTailPage } from "./timelineReconcile";
 
 export interface CachedTimeline {
   items: TimelineItem[];

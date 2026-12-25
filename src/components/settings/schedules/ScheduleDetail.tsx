@@ -16,11 +16,13 @@ import { createDelayedPending } from "../../../lib/pending";
 import { describeProfileChoices } from "../../../lib/harnesses/profiles";
 import {
   describeRepeats,
+  foreignTimeZone,
+  formatTimeZone,
+} from "../../../lib/settings/scheduleCron";
+import {
   describeEnds,
   describeNextRun,
-  foreignTimeZone,
   formatRunTime,
-  formatTimeZone,
   type Schedule,
   type ScheduleRun,
   type TimeContext,

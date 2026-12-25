@@ -16,31 +16,33 @@ import {
   resolveUsageSectionIdentity,
 } from "./usageIdentity";
 import {
-  applyUsagePin,
-  applyUsageReorder,
   defaultUsagePins,
   filterActiveUsageReports,
   findDefaultClaudeUsageReport,
-  formatSidebarUsageTooltip,
-  moveUsageSource,
   orderUsageReports,
-  reorderUsageReport,
-  reorderUsageSource,
-  resolveEffectiveUsagePins,
   resolveUsageHarnessId,
   resolveUsageMetaRows,
-  selectSidebarApiKeyEntries,
-  selectSidebarUsageSources,
   selectUnresolvedUsageReports,
-  setUsagePin,
-  setUsageUnpinned,
-  toggleUsagePin,
   usageApiKeyKey,
   usageBalancePinKey,
   usageExtraUsageHideKey,
-  setUsageHidden,
   usageWindowPinKey,
 } from "./usagePrefs";
+import {
+  applyUsagePin,
+  applyUsageReorder,
+  formatSidebarUsageTooltip,
+  moveUsageSource,
+  reorderUsageReport,
+  reorderUsageSource,
+  resolveEffectiveUsagePins,
+  selectSidebarApiKeyEntries,
+  selectSidebarUsageSources,
+  setUsageHidden,
+  setUsagePin,
+  setUsageUnpinned,
+  toggleUsagePin,
+} from "./usageSidebar";
 import { formatUsageReset, resolveWindowPace } from "./usageFormat";
 import { must } from "../../test/assert";
 

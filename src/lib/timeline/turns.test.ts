@@ -2,40 +2,44 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { toTimelineItem, type TimelineItem } from "./timeline";
 import { makeToolCall } from "../../test/builders";
 import {
-  computeStepRevealDelta,
-  createDwellHold,
   createEmptyStatusSlotHold,
-  createStatusHold,
   createTurnFooterHold,
-  deriveWorkingStatus,
-  extractReasoningHeading,
   formatDuration,
   formatElapsedSeconds,
   formatRelativeTime,
   groupTimelineBlocks,
-  harnessSwitchSummary,
   holdsTurnFooter,
   isChapterItem,
   isNoticeItem,
-  isStepsGroupOpen,
-  isStreamingAssistantProse,
   readToolImage,
   reconcileTimelineBlocks,
-  resolveModelLabel,
   resolveWorkingSlotState,
-  sameStepsGroupHeader,
+  stepsKeyAfter,
+} from "./turns";
+import {
+  harnessSwitchSummary,
+  resolveModelLabel,
   shouldToggleThreadMessageButton,
   shouldToggleThreadMessageCard,
-  stepsGroupSummary,
-  stepsKeyAfter,
-  runningTurnCommands,
   threadMessagePreview,
   THREAD_MESSAGE_INTERACTIVE_SELECTOR,
-  trailingAssistantProse,
   type CardClickEventLike,
   type CardClickTarget,
   type CardSelectionLike,
-} from "./turns";
+} from "./turnCards";
+import {
+  computeStepRevealDelta,
+  createDwellHold,
+  createStatusHold,
+  deriveWorkingStatus,
+  extractReasoningHeading,
+  isStepsGroupOpen,
+  isStreamingAssistantProse,
+  runningTurnCommands,
+  sameStepsGroupHeader,
+  stepsGroupSummary,
+  trailingAssistantProse,
+} from "./turnStatus";
 import { must } from "../../test/assert";
 
 afterEach(() => vi.useRealTimers());

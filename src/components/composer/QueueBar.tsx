@@ -45,7 +45,7 @@ import {
   THREAD_MESSAGE_VERBS,
   threadMessagePreview,
   threadSenderName,
-} from "../../lib/timeline/turns";
+} from "../../lib/timeline/turnCards";
 import { AccountTag } from "../ui/AccountTag";
 import { ArmedButton, useArmAnnouncement } from "../ui/ArmedButton";
 import { BaseButton } from "../ui/BaseButton";

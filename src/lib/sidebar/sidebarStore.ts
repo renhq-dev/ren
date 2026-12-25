@@ -14,7 +14,7 @@ import {
   setUsageHidden,
   type UsagePinIntent,
   type UsageReorderIntent,
-} from "../usage/usagePrefs";
+} from "../usage/usageSidebar";
 import {
   addSidebarFolder,
   deleteSidebarFolder,

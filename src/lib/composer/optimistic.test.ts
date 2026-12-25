@@ -12,11 +12,8 @@ import {
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { landsAsUserMessage } from "./queue";
 import { createThreadQueue } from "./threadQueue";
-import {
-  findMatchedOptimisticIds,
-  mergeOptimisticItems,
-  toTimelineItem,
-} from "../timeline/timeline";
+import { toTimelineItem } from "../timeline/timeline";
+import { findMatchedOptimisticIds, mergeOptimisticItems } from "../timeline/timelineReconcile";
 import { must } from "../../test/assert";
 
 const queueItem = (id: string, extra: Partial<RenAgentQueueItem> = {}): RenAgentQueueItem => ({

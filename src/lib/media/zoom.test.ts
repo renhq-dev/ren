@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rubberband } from "../motion/gestures";
+import { rubberband } from "../motion/gestureMath";
 import {
   clampPan,
   clampScale,

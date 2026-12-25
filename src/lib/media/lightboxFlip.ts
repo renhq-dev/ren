@@ -3,7 +3,7 @@ import {
   invertRubberband,
   rubberband,
   rubberbandSlope,
-} from "../motion/gestures";
+} from "../motion/gestureMath";
 import { clampUnit } from "../math";
 import {
   createSpringSlot,

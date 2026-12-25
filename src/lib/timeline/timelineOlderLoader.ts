@@ -1,14 +1,13 @@
 import { batch, untrack } from "solid-js";
 import { errorText } from "../errorText";
 import type { RenDaemonClient } from "../daemon/daemon";
+import type { TimelineItem } from "./timeline";
 import {
   fetchTimelineMessagePage,
-  reconcileTimelineItems,
   sameTimelineCursor,
   sliceCachedTimelineTail,
-  stripReplacedTimelineKeys,
-  type TimelineItem,
-} from "./timeline";
+} from "./timelinePaging";
+import { reconcileTimelineItems, stripReplacedTimelineKeys } from "./timelineReconcile";
 import { cacheTimeline } from "./timelineCache";
 import { findLocationItem, type SearchLocation } from "./timelineSearch";
 import type { LoadSession, TimelineSessionCore } from "./timelineState";

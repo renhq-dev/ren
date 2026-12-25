@@ -14,16 +14,14 @@ import type {
 } from "../daemon/daemon";
 import type { HarnessSubagentSubscription } from "./harnessSubagents";
 import {
-  fetchTimelineMessagePage,
-  mapRawPageEntries,
-  mergeTimelineItem,
-  reconcileTimelineItems,
   toTimelineItem,
   type RawTimelinePageResult,
   type TimelineCursor,
   type TimelineItem,
   type TimelinePageFetchOptions,
 } from "../timeline/timeline";
+import { fetchTimelineMessagePage, mapRawPageEntries } from "../timeline/timelinePaging";
+import { mergeTimelineItem, reconcileTimelineItems } from "../timeline/timelineReconcile";
 import {
   groupTimelineBlocks,
   isToolRunning,
@@ -129,10 +127,10 @@ export function settleSubagentItems(
   );
 }
 
-export function groupSubagentBlocks(
-  prev: readonly TimelineBlock[],
+export function groupSubagentBlocks<T extends readonly TimelineBlock[]>(
+  prev: T,
   items: readonly TimelineItem[],
-): TimelineBlock[] {
+): T | TimelineBlock[] {
   const prevStepsKeys = new Map<string, string>();
   for (const block of prev) {
     if (block.kind === "steps" && block.items[0]) prevStepsKeys.set(block.items[0].key, block.key);

@@ -1,0 +1,334 @@
+import { dateFormat } from "../dateFormat";
+import { formatDuration } from "../timeline/turns";
+import {
+  DAY_MS,
+  formatClock,
+  MINUTE_MS,
+  type ScheduleCadence,
+  type TimeContext,
+} from "./schedules";
+
+const WEEKDAYS = [
+  "Sundays",
+  "Mondays",
+  "Tuesdays",
+  "Wednesdays",
+  "Thursdays",
+  "Fridays",
+  "Saturdays",
+];
+
+function joinWords(words: readonly string[]): string {
+  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+}
+
+function ordinal(day: number): string {
+  const teen = day % 100 > 10 && day % 100 < 14;
+  return `${day}${(!teen && ["th", "st", "nd", "rd"][day % 10]) || "th"}`;
+}
+
+const CRON_FIELDS = [
+  { name: "minute", min: 0, max: 59 },
+  { name: "hour", min: 0, max: 23 },
+  { name: "day", min: 1, max: 31 },
+  { name: "month", min: 1, max: 12 },
+  { name: "weekday", min: 0, max: 6 },
+] as const;
+
+const cronFields = (expression: string) => expression.trim().split(/\s+/).filter(Boolean);
+
+export function normalizeCronExpression(expression: string): string {
+  return cronFields(expression).join(" ");
+}
+
+function parseCronField(source: string, min: number, max: number): number[] | null {
+  const values = new Set<number>();
+  for (const part of source.split(",")) {
+    const match = /^(?:(\*)|(\d+)(?:-(\d+))?)(?:\/([1-9]\d*))?$/.exec(part);
+    if (!match) return null;
+    const isWildcard = Boolean(match[1]);
+    const endMatch = match.at(3);
+    const stepMatch = match.at(4);
+    if (!isWildcard && stepMatch !== undefined && endMatch === undefined) return null;
+    const start = isWildcard ? min : Number(match[2]);
+    const end = isWildcard ? max : Number(endMatch ?? match[2]);
+    if (start < min || end > max || start > end) return null;
+    for (let value = start; value <= end; value += Number(stepMatch ?? 1)) values.add(value);
+  }
+  return [...values].sort((a, b) => a - b);
+}
+
+function evenStep(values: readonly number[], size: number): number | null {
+  const first = values[0];
+  if (first === undefined) return null;
+  const step = size / values.length;
+  return values.every((value, i) => value === first + i * step) ? step : null;
+}
+
+function describeDays(
+  days: readonly number[],
+  months: readonly number[],
+  weekdays: readonly number[],
+  locale?: string,
+): { lead: string; tail: string } | null {
+  const everyDay = days.length === 31;
+  const everyMonth = months.length === 12;
+  const everyWeekday = weekdays.length === 7;
+  if (everyDay && everyMonth && everyWeekday) return { lead: "Daily", tail: "" };
+  if (everyDay && everyMonth) {
+    const key = weekdays.join();
+    if (key === "1,2,3,4,5") return { lead: "Weekdays", tail: "weekdays" };
+    if (key === "0,6") return { lead: "Weekends", tail: "weekends" };
+    const names =
+      weekdays.length === 1
+        ? (WEEKDAYS[weekdays[0] ?? 0] ?? "")
+        : joinWords(weekdays.map((weekday) => (WEEKDAYS[weekday] ?? "").slice(0, 3)));
+    return { lead: names, tail: names };
+  }
+  if (!everyWeekday || days.length > 3) return null;
+  if (everyMonth) {
+    const dates = joinWords(days.map(ordinal));
+    return { lead: `Monthly on the ${dates}`, tail: `on the ${dates} of each month` };
+  }
+  if (months.length > 1 || days.length > 1) return null;
+  const firstMonth = months[0];
+  const firstDay = days[0];
+  if (firstMonth === undefined || firstDay === undefined) return null;
+  const date = dateFormat(locale, {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(Date.UTC(2024, firstMonth - 1, firstDay));
+  return { lead: `On ${date}`, tail: `on ${date}` };
+}
+
+function describeTimes(
+  minutes: readonly number[],
+  hours: readonly number[],
+  hourSource: string,
+  locale?: string,
+): { text: string; isClock: boolean } {
+  const clock = (hour: number, minute: number) =>
+    formatClock(Date.UTC(2000, 0, 1, hour, minute), "UTC", locale);
+  const firstMinute = minutes[0] ?? 0;
+  const firstHour = hours[0] ?? 0;
+  const lastHour = hours[hours.length - 1] ?? firstHour;
+  const lastMinute = minutes[minutes.length - 1] ?? firstMinute;
+  const minuteStep = firstMinute === 0 && minutes.length > 1 ? evenStep(minutes, 60) : null;
+  const atMinute = firstMinute > 0 ? ` at :${String(firstMinute).padStart(2, "0")}` : "";
+  const isHourRange = hours.length > 2 && hours.every((hour, i) => hour === firstHour + i);
+  const interval = (text: string) => ({ text, isClock: false });
+  const minutePace = minuteStep === 1 ? "Every minute" : `Every ${minuteStep} min`;
+
+  if (hours.length === 24) {
+    if (minuteStep) return interval(minutePace);
+    if (minutes.length === 1) return interval(`Hourly${atMinute}`);
+  } else if (isHourRange && (minuteStep || minutes.length === 1)) {
+    const pace = minuteStep ? minutePace : "Hourly";
+    const last = clock(lastHour, lastMinute);
+    return interval(`${pace}, ${clock(firstHour, firstMinute)} to ${last}`);
+  } else if (minutes.length === 1) {
+    const hourStep =
+      hours.length > 2 || (hours.length === 2 && hourSource.startsWith("*/"))
+        ? evenStep(hours, 24)
+        : null;
+    if (hourStep) {
+      const start = firstHour > 0 ? ` from ${clock(firstHour, firstMinute)}` : atMinute;
+      return interval(`Every ${hourStep} hours${start}`);
+    }
+  }
+  const count = minutes.length * hours.length;
+  if (count > 3) return interval(`${count} times a day`);
+  const times = hours.flatMap((hour) => minutes.map((minute) => clock(hour, minute)));
+  return { text: joinWords(times), isClock: true };
+}
+
+function describeCron(
+  expression: string,
+  locale?: string,
+): { text: string; zoneSeparator: string } {
+  const raw = { text: expression, zoneSeparator: ", " };
+  const fields = expression.trim().split(/\s+/);
+  if (fields.length !== 5) return raw;
+  const [minuteField = "", hourField = "", dayField = "", monthField = "", weekdayField = ""] =
+    fields;
+  const matchesEitherDay = !dayField.startsWith("*") && !weekdayField.startsWith("*");
+  if (matchesEitherDay) return raw;
+  const minutes = parseCronField(minuteField, 0, 59);
+  const hours = parseCronField(hourField, 0, 23);
+  const days = parseCronField(dayField, 1, 31);
+  const months = parseCronField(monthField, 1, 12);
+  const weekdays = parseCronField(weekdayField, 0, 6);
+  if (!minutes || !hours || !days || !months || !weekdays) return raw;
+  const dayLabel = describeDays(days, months, weekdays, locale);
+  if (!dayLabel) return raw;
+  const times = describeTimes(minutes, hours, hourField, locale);
+  if (times.isClock) return { text: `${dayLabel.lead} at ${times.text}`, zoneSeparator: " " };
+  return {
+    text: dayLabel.tail ? `${times.text}, ${dayLabel.tail}` : times.text,
+    zoneSeparator: ", ",
+  };
+}
+
+function describeInterval(everyMs: number): string {
+  const units: [string, number][] = [
+    ["day", DAY_MS],
+    ["hour", 60 * MINUTE_MS],
+    ["min", MINUTE_MS],
+  ];
+  const [unit, size] = units.find(([, unitMs]) => everyMs % unitMs === 0) ?? ["sec", 1000];
+  const count = Math.max(1, Math.round(everyMs / size));
+  if (count === 1) return `Every ${unit === "min" ? "minute" : unit === "sec" ? "second" : unit}`;
+  return `Every ${count} ${unit}${unit === "day" || unit === "hour" ? "s" : ""}`;
+}
+
+export function scheduleTimeZone(cadence: ScheduleCadence): string | null {
+  return cadence.type === "cron" ? (cadence.timezone ?? "UTC") : null;
+}
+
+function canonicalTimeZone(timeZone: string): string {
+  try {
+    const zone = dateFormat("en-US", {
+      timeZone,
+    }).resolvedOptions().timeZone;
+    return /^(?:Etc\/)?(?:UTC|GMT|UCT|Zulu|Universal)$/.test(zone) ? "UTC" : zone;
+  } catch {
+    return timeZone;
+  }
+}
+
+export function foreignTimeZone(
+  cadence: ScheduleCadence,
+  context: Pick<TimeContext, "timeZone">,
+): string | null {
+  const zone = scheduleTimeZone(cadence);
+  return zone && canonicalTimeZone(zone) !== canonicalTimeZone(context.timeZone) ? zone : null;
+}
+
+export function formatTimeZone(timeZone: string): string {
+  return timeZone.replaceAll("_", " ");
+}
+
+export function describeCadence(cadence: ScheduleCadence, locale?: string): string {
+  return cadence.type === "every"
+    ? describeInterval(cadence.everyMs)
+    : describeCron(cadence.expression, locale).text;
+}
+
+export function cadenceSource(cadence: ScheduleCadence): string {
+  return cadence.type === "every" ? formatDuration(cadence.everyMs) : cadence.expression;
+}
+
+export function describeRepeats(
+  cadence: ScheduleCadence,
+  locale?: string,
+): { label: string; source: string | null } {
+  return {
+    label: describeCadence(cadence, locale),
+    source: cadence.type === "cron" ? cadenceSource(cadence) : null,
+  };
+}
+
+export function describeCadenceInZone(
+  cadence: ScheduleCadence,
+  context: Pick<TimeContext, "timeZone" | "locale">,
+): string {
+  if (cadence.type === "every") return describeInterval(cadence.everyMs);
+  const { text, zoneSeparator } = describeCron(cadence.expression, context.locale);
+  const foreign = foreignTimeZone(cadence, context);
+  if (!foreign) return text;
+  const zone = canonicalTimeZone(foreign);
+  const city =
+    zone.includes("/") && !zone.startsWith("Etc/") ? (zone.split("/").at(-1) ?? null) : null;
+  return `${text}${zoneSeparator}${city ? `${formatTimeZone(city)} time` : zone}`;
+}
+
+export type CadencePreset = "hourly" | "daily" | "weekdays" | "custom";
+
+export const CADENCE_PRESETS: readonly { id: CadencePreset; label: string }[] = [
+  { id: "hourly", label: "Hourly" },
+  { id: "daily", label: "Daily" },
+  { id: "weekdays", label: "Weekdays" },
+  { id: "custom", label: "Custom cron" },
+];
+
+const isRealDate = (month: number, day: number) => {
+  const date = new Date(Date.UTC(2024, month - 1, day));
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+};
+
+export function validateCronExpression(expression: string): string | null {
+  const fields = cronFields(expression);
+  if (fields.length === 0) return "Enter when it runs.";
+  if (fields.length !== 5) return "Use 5 fields: minute, hour, day, month, and weekday.";
+  const parsed: number[][] = [];
+  for (let i = 0; i < CRON_FIELDS.length; i++) {
+    const spec = CRON_FIELDS[i];
+    const field = fields[i];
+    if (!spec || field === undefined) continue;
+    const values = parseCronField(field, spec.min, spec.max);
+    if (!values) return `Check the ${spec.name} field (${spec.min}-${spec.max}).`;
+    parsed.push(values);
+  }
+  if (!fields[4]?.startsWith("*")) return null;
+  const days = parsed[2] ?? [];
+  const months = parsed[3] ?? [];
+  const happens = months.some((month) => days.some((day) => isRealDate(month, day)));
+  return happens ? null : "That day never comes in those months.";
+}
+
+const plainNumber = (source: string | undefined, min: number, max: number) => {
+  if (!source || !/^\d+$/.test(source)) return null;
+  const value = Number(source);
+  return value >= min && value <= max ? value : null;
+};
+
+export function detectCadencePreset(expression: string): CadencePreset {
+  const fields = cronFields(expression);
+  if (fields.length !== 5 || plainNumber(fields[0], 0, 59) === null) return "custom";
+  const [, hour, day, month, weekday] = fields;
+  if (day !== "*" || month !== "*") return "custom";
+  if (hour === "*") return weekday === "*" ? "hourly" : "custom";
+  if (plainNumber(hour, 0, 23) === null) return "custom";
+  if (weekday === "*") return "daily";
+  return weekday === "1-5" ? "weekdays" : "custom";
+}
+
+export function applyCadencePreset(expression: string, preset: CadencePreset): string {
+  if (preset === "custom") return expression;
+  const fields = cronFields(expression);
+  const minute = plainNumber(fields[0], 0, 59) ?? 0;
+  const hour = plainNumber(fields[1], 0, 23) ?? 9;
+  if (preset === "hourly") return `${minute} * * * *`;
+  return `${minute} ${hour} * * ${preset === "weekdays" ? "1-5" : "*"}`;
+}
+
+export function describeCronPreview(
+  expression: string,
+  timeZone: string,
+  context: Pick<TimeContext, "timeZone" | "locale">,
+): string | null {
+  if (validateCronExpression(expression) !== null) return null;
+  const normalized = normalizeCronExpression(expression);
+  if (describeCron(normalized, context.locale).text === normalized) return null;
+  return describeCadenceInZone(
+    { type: "cron", expression: normalized, timezone: timeZone },
+    context,
+  );
+}
+
+export function isValidTimeZone(timeZone: string): boolean {
+  if (!timeZone) return false;
+  try {
+    dateFormat("en-US", { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function listTimeZones(pinned: readonly string[]): string[] {
+  const supported =
+    typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  return [...new Set([...pinned.filter(Boolean), "UTC", ...supported])];
+}

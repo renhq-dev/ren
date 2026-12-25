@@ -5,7 +5,7 @@ import { isDisabled } from "../../lib/interaction/disabled";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { blockRepeatedEnter, isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { captureRects, playFlip, type FlipHandle } from "../../lib/motion/flip";
-import { rubberband } from "../../lib/motion/gestures";
+import { rubberband } from "../../lib/motion/gestureMath";
 import {
   createSpringSlot,
   dampingRatio,

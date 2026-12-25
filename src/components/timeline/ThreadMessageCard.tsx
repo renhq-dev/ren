@@ -14,7 +14,7 @@ import {
   THREAD_MESSAGE_VERBS,
   threadMessagePreview,
   threadSenderName,
-} from "../../lib/timeline/turns";
+} from "../../lib/timeline/turnCards";
 import { ModelIcon } from "../ui/ModelIcon";
 import { ThreadLink } from "../ui/ThreadLink";
 import { Markdown } from "../ui/Markdown";

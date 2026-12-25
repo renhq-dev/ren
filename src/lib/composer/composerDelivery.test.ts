@@ -9,7 +9,7 @@ import {
   type DeliveryRequest,
 } from "./composerDelivery";
 import { EMPTY_DRAFT, type ThreadDraft } from "./composerDrafts";
-import { collectConfirmedMessageIds } from "../timeline/timeline";
+import { collectConfirmedMessageIds } from "../timeline/timelineReconcile";
 import type { HarnessSelection } from "../harnesses/models";
 import type { PromptRequest } from "./prompts";
 import type { TransferPlan } from "./pendingHarnessSwitch";

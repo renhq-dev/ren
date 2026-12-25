@@ -7,7 +7,7 @@ import type { PluginRpcClient } from "../daemon/pluginSubscription";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "./sidebar";
 import { createSidebarStore } from "./sidebarStore";
 import type { UsageReportEntry } from "../usage/usageReconcile";
-import { moveUsageReport, toggleUsageHidden, toggleUsagePin } from "../usage/usagePrefs";
+import { moveUsageReport, toggleUsageHidden, toggleUsagePin } from "../usage/usageSidebar";
 import { must } from "../../test/assert";
 
 const UI_KEY = "ren.sidebar.ui.v1";

@@ -21,10 +21,10 @@ import { stepsGroupOpen } from "../../lib/timeline/stepsGroupOpen";
 import { createWorkingStatusHold } from "../../lib/timeline/statusRow";
 import {
   createTurnFooterHold,
-  deriveWorkingStatus,
   sameTurnFooterState,
   type TimelineBlock,
 } from "../../lib/timeline/turns";
+import { deriveWorkingStatus } from "../../lib/timeline/turnStatus";
 import { preloadVisuals } from "../../lib/visuals/visualPreload";
 import { TurnStatusRow } from "../timeline/StatusRow";
 import { StepsGroup } from "../timeline/StepsGroup";

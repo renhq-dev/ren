@@ -14,7 +14,7 @@ import {
   shouldToggleThreadMessageButton,
   shouldToggleThreadMessageCard,
   type CardClickPoint,
-} from "../../lib/timeline/turns";
+} from "../../lib/timeline/turnCards";
 import { BaseButton } from "../ui/BaseButton";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";

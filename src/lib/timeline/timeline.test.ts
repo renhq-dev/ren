@@ -1,19 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AgentTimelineItem } from "@ren/protocol/agent-types";
 import {
-  fetchTimelineMessagePage,
-  findMatchedOptimisticIds,
-  isVisibleMessageItem,
-  mergeOptimisticItems,
-  mergeTimelineItem,
-  mergeTimelineTailPage,
   parseUserFiles,
-  reconcileTimelineItems,
-  sameTimelineCursor,
   shouldRefetchOnEvent,
-  sliceCachedTimelineTail,
-  stripReplacedTimelineKeys,
-  TIMELINE_TARGET_MESSAGES,
   toTimelineItem,
   userVideoSrc,
   type RawTimelinePageEntry,
@@ -21,6 +10,21 @@ import {
   type TimelineItem,
   type TimelinePageFetchOptions,
 } from "./timeline";
+import {
+  fetchTimelineMessagePage,
+  isVisibleMessageItem,
+  sameTimelineCursor,
+  sliceCachedTimelineTail,
+  TIMELINE_TARGET_MESSAGES,
+} from "./timelinePaging";
+import {
+  findMatchedOptimisticIds,
+  mergeOptimisticItems,
+  mergeTimelineItem,
+  mergeTimelineTailPage,
+  reconcileTimelineItems,
+  stripReplacedTimelineKeys,
+} from "./timelineReconcile";
 import { makeTimelineEntry, makeTimelinePage, makeToolCall } from "../../test/builders";
 import { must } from "../../test/assert";
 

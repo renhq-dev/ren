@@ -75,7 +75,7 @@ const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
     reason: "Credits the Apache-2.0 project ren server is built from in Settings › About",
   },
   {
-    file: "src/lib/settings/schedules.ts",
+    file: "src/lib/settings/scheduleCron.ts",
     text: "Custom cron",
     reason: "Names the expression syntax a schedule uses, not the schedule itself",
   },

@@ -9,9 +9,9 @@ import {
   formatHarnessSwitchAriaLabel,
   resolveModelLabel,
   resolveSwitchHarnessLabel,
-} from "../timeline/turns";
+} from "../timeline/turnCards";
 import { profileDraft, selectDraftHarness } from "./profileEditor";
-import { newScheduleDraft, pickScheduleHarness } from "./schedules";
+import { newScheduleDraft, pickScheduleHarness } from "./scheduleDraft";
 
 const CLAUDE_DEFAULT: HarnessCatalogEntry = {
   provider: "claude",

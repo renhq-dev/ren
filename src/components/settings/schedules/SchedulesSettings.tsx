@@ -17,10 +17,10 @@ import { resolveHarnessIdentity } from "../../../lib/harnesses/harnessAccounts";
 import { isKeyboardActivation } from "../../../lib/interaction/keyGuards";
 import { Keyed } from "../../../lib/keyed";
 import { resolveModelBrand, resolveModelIconLabel } from "../../../lib/harnesses/models";
+import { describeCadenceInZone } from "../../../lib/settings/scheduleCron";
+import { listScheduleProjects } from "../../../lib/settings/scheduleDraft";
 import {
-  describeCadenceInZone,
   formatScheduleState,
-  listScheduleProjects,
   type Schedule,
   type TimeContext,
 } from "../../../lib/settings/schedules";

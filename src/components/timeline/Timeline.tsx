@@ -44,7 +44,8 @@ import {
 } from "../../lib/threads/threadActions";
 import type { StageGate } from "../../lib/timeline/stageSwitch";
 import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
-import { mergeOptimisticItems, type TimelineItem } from "../../lib/timeline/timeline";
+import type { TimelineItem } from "../../lib/timeline/timeline";
+import { mergeOptimisticItems } from "../../lib/timeline/timelineReconcile";
 import { createTimelineActivity } from "../../lib/timeline/timelineActivity";
 import {
   bindTimelineOptimisticConfirm,

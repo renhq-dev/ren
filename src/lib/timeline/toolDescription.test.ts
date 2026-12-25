@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TimelineItem } from "./timeline";
 import { describeStep, stepIconKind } from "./toolCalls";
-import { stepsGroupSummary } from "./turns";
+import { stepsGroupSummary } from "./turnStatus";
 import { describeTool } from "./toolDescription";
 
 const call = (

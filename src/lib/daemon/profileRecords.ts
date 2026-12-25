@@ -1,3 +1,4 @@
+import type { AgentProfile } from "@ren/protocol/agent-profile";
 import { isRecord, readRecord } from "../records";
 
 export interface Profile {
@@ -98,11 +99,8 @@ export function normalizeProfiles(raw: unknown): Profile[] {
   return out;
 }
 
-export function serializeProfile(
-  profile: Profile,
-  previous?: Profile | null,
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {
+export function serializeProfile(profile: Profile, previous?: Profile | null): AgentProfile {
+  const out: AgentProfile = {
     ...profile.extra,
     id: profile.id.trim(),
     name: profile.name.trim(),

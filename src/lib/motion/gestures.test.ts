@@ -1,20 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeAnimatable, type FakeAnimation } from "../../test/waapi";
 import {
-  bindBottomSheetDrag,
-  bindFloatingNoticeDrag,
-  bindMobileDrawerDrag,
   classifyAxisDrag,
-  DRAWER_OVERSHOOT_LIMIT_PX,
   invertRubberband,
-  NOTICE_OVERSHOOT_LIMIT_PX,
   parseTranslate,
   releaseCompletes,
   rubberband,
   rubberbandSlope,
   SCROLL_TOP_COOLDOWN_MS,
-  SHEET_OVERSHOOT_LIMIT_PX,
   visibleExtent,
+} from "./gestureMath";
+import {
+  bindBottomSheetDrag,
+  bindFloatingNoticeDrag,
+  bindMobileDrawerDrag,
+  DRAWER_OVERSHOOT_LIMIT_PX,
+  NOTICE_OVERSHOOT_LIMIT_PX,
+  SHEET_OVERSHOOT_LIMIT_PX,
 } from "./gestures";
 
 class PhasedTarget extends EventTarget {

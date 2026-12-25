@@ -28,7 +28,7 @@ import {
   harnessSwitchSummary,
   resolveModelLabel,
   resolveSwitchHarnessLabel,
-} from "../../lib/timeline/turns";
+} from "../../lib/timeline/turnCards";
 import { BaseButton } from "../ui/BaseButton";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";

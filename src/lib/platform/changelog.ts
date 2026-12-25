@@ -105,12 +105,44 @@ function collapseLines(text: string): string {
   return text.replace(/[ \t]*\n[ \t]*/g, " ").trim();
 }
 
+function tokenText(token: Token): string | null {
+  return "text" in token && typeof token.text === "string" ? token.text : null;
+}
+
+function isHeadingToken(token: Token): token is Tokens.Heading {
+  return (
+    token.type === "heading" &&
+    "depth" in token &&
+    typeof token.depth === "number" &&
+    "text" in token &&
+    typeof token.text === "string"
+  );
+}
+
+function isListToken(token: Token): token is Tokens.List {
+  return token.type === "list" && "items" in token && Array.isArray(token.items);
+}
+
+function isStrongToken(token: Token): token is Tokens.Strong {
+  return token.type === "strong" && "tokens" in token && Array.isArray(token.tokens);
+}
+
+function isLinkToken(token: Token): token is Tokens.Link {
+  return (
+    token.type === "link" &&
+    "href" in token &&
+    typeof token.href === "string" &&
+    "tokens" in token &&
+    Array.isArray(token.tokens)
+  );
+}
+
 function extractListItemText(item: Tokens.ListItem): string {
   const paragraphs: string[] = [];
   for (const token of item.tokens) {
     if (token.type === "space") continue;
     if (token.type === "paragraph" || token.type === "text") {
-      const text = collapseLines((token as Tokens.Paragraph | Tokens.Text).text);
+      const text = collapseLines(tokenText(token) ?? token.raw);
       if (text) paragraphs.push(text);
     } else {
       const text = collapseLines(token.raw);
@@ -127,26 +159,23 @@ function parseSectionBody(body: string): { intro: string | null; groups: Changel
   let currentGroup: ChangelogGroup | null = null;
 
   for (const token of tokens) {
-    if (token.type === "heading") {
-      const heading = token as Tokens.Heading;
-      if (heading.depth === 3) {
-        currentGroup = { heading: heading.text.trim(), items: [] };
+    if (isHeadingToken(token)) {
+      if (token.depth === 3) {
+        currentGroup = { heading: token.text.trim(), items: [] };
         groups.push(currentGroup);
       }
       continue;
     }
     if (!currentGroup) {
       if (token.type === "space") continue;
-      const text =
-        token.type === "paragraph"
-          ? collapseLines((token as Tokens.Paragraph).text)
-          : collapseLines(token.raw);
+      const text = collapseLines(
+        token.type === "paragraph" ? (tokenText(token) ?? token.raw) : token.raw,
+      );
       if (text) introParagraphs.push(text);
       continue;
     }
-    if (token.type === "list") {
-      const list = token as Tokens.List;
-      for (const item of list.items) {
+    if (isListToken(token)) {
+      for (const item of token.items) {
         const text = extractListItemText(item);
         if (text) currentGroup.items.push(text);
       }
@@ -230,18 +259,16 @@ function convertInlineTokens(tokens: readonly Token[], allowLinks: boolean): Cha
       nodes.push({ kind: "code", text: codespanText(token.raw) });
       continue;
     }
-    if (token.type === "strong") {
-      const strong = token as Tokens.Strong;
+    if (isStrongToken(token)) {
       nodes.push({
         kind: "strong",
-        children: convertInlineTokens(strong.tokens, allowLinks),
+        children: convertInlineTokens(token.tokens, allowLinks),
       });
       continue;
     }
-    if (token.type === "link") {
-      const link = token as Tokens.Link;
-      const href = allowLinks ? safeExternalHref(link.href) : null;
-      const children = convertInlineTokens(link.tokens, false);
+    if (isLinkToken(token)) {
+      const href = allowLinks ? safeExternalHref(token.href) : null;
+      const children = convertInlineTokens(token.tokens, false);
       if (href) {
         nodes.push({ kind: "link", href, children });
       } else {
@@ -253,7 +280,7 @@ function convertInlineTokens(tokens: readonly Token[], allowLinks: boolean): Cha
       continue;
     }
     if (token.type === "escape") {
-      pushText(nodes, (token as Tokens.Escape).text);
+      pushText(nodes, tokenText(token) ?? token.raw);
       continue;
     }
     if ("tokens" in token && Array.isArray(token.tokens) && token.tokens.length > 0) {

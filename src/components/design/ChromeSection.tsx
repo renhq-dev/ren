@@ -33,12 +33,8 @@ import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import { terminalsButtonLabel } from "../../lib/terminals/terminalsStore";
 import { resolveStageBackTarget, type ReturnTarget } from "../../lib/threads/returnTarget";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
-import {
-  setUsagePin,
-  setUsageUnpinned,
-  usageApiKeyKey,
-  usageWindowPinKey,
-} from "../../lib/usage/usagePrefs";
+import { usageApiKeyKey, usageWindowPinKey } from "../../lib/usage/usagePrefs";
+import { setUsagePin, setUsageUnpinned } from "../../lib/usage/usageSidebar";
 import { DictationStatus } from "../composer/ComposerInput";
 import { ComposerTransferBar } from "../composer/ComposerTransferBar";
 import { ContextMeter } from "../composer/ContextMeter";

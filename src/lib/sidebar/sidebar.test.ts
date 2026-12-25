@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { readParentThreadId } from "../daemon/threads";
-import { setUsageHidden } from "../usage/usagePrefs";
+import { setUsageHidden } from "../usage/usageSidebar";
 import {
   addSidebarFolder,
   applyFocusLock,

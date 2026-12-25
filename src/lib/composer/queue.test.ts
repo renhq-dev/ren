@@ -13,7 +13,7 @@ import {
   sameQueue,
   type QueueAttachment,
 } from "./queue";
-import { threadMessagePreview, threadSenderName } from "../timeline/turns";
+import { threadMessagePreview, threadSenderName } from "../timeline/turnCards";
 
 const mkItem = (overrides: Partial<RenAgentQueueItem> = {}): RenAgentQueueItem => ({
   id: "q1",

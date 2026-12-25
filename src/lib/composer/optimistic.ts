@@ -7,12 +7,8 @@ import {
   extractUploadedImageRefs,
   type QueueAttachment,
 } from "./queue";
-import {
-  isMessageEcho,
-  parseUserFiles,
-  type TimelineItem,
-  type UserImageRef,
-} from "../timeline/timeline";
+import { parseUserFiles, type TimelineItem, type UserImageRef } from "../timeline/timeline";
+import { isMessageEcho } from "../timeline/timelineReconcile";
 
 export const PROMOTE_HANDOFF_DELAY_MS = 45;
 export const QUEUE_NOT_FOUND_ERROR = "Queued message is no longer in the queue.";

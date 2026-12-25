@@ -17,7 +17,7 @@ import {
   reorderUsageReport,
   toggleUsageHidden,
   toggleUsagePin,
-} from "../../lib/usage/usagePrefs";
+} from "../../lib/usage/usageSidebar";
 import type { createUsageStore } from "../../lib/usage/usageStore";
 import { SidebarUpdateCard } from "./SidebarUpdateCard";
 import { ThreadList } from "./ThreadList";

@@ -1,4 +1,4 @@
-import { rubberband } from "../motion/gestures";
+import { rubberband } from "../motion/gestureMath";
 
 const MIN_ZOOM = 1;
 export const MAX_ZOOM = 5;

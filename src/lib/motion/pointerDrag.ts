@@ -2,7 +2,7 @@ import { clamp } from "../math";
 import { prefersReducedMotion } from "../platform/media";
 import { haptic } from "../platform/platform";
 import { onVisibilityChange } from "../platform/wake";
-import { suppressGhostClick } from "./gestures";
+import { suppressGhostClick } from "./gestureMath";
 import { createSpringSlot, REST_PX, SPRING_UI, VelocityTracker } from "./spring";
 
 export const MOUSE_DRAG_THRESHOLD_PX = 6;

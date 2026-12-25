@@ -11,7 +11,7 @@ import {
   syncShimmerPhase,
   type StatusAnimTarget,
 } from "./statusRow";
-import { sameStepsGroupHeader, type StepsGroupHeader } from "./turns";
+import { sameStepsGroupHeader, type StepsGroupHeader } from "./turnStatus";
 import { must } from "../../test/assert";
 
 afterEach(() => vi.useRealTimers());
