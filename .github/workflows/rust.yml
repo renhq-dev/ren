@@ -5,28 +5,32 @@ on:
     branches: ["main"]
     paths:
       - "src-tauri/**"
+      - "!src-tauri/**/*.md"
       - ".github/workflows/rust.yml"
   pull_request:
     paths:
       - "src-tauri/**"
+      - "!src-tauri/**/*.md"
       - ".github/workflows/rust.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   rust:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 25
     defaults:
       run:
         working-directory: src-tauri
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt, clippy

@@ -12,9 +12,12 @@ for (let index = 0; index <= cycles; index++) {
 }
 
 if (!global.gc) throw new Error("Run with --expose-gc");
+Array.from({ length: count }, () => new Promise<void>(() => {}));
+global.gc();
 global.gc();
 const before = process.memoryUsage().heapUsed;
 const held = Array.from({ length: count }, () => new Promise<void>(() => {}));
+global.gc();
 global.gc();
 const retainedBytes = process.memoryUsage().heapUsed - before;
 process.stdout.write(String(retainedBytes));

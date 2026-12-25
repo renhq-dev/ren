@@ -2687,12 +2687,14 @@ test(
     await expect.poll(() => parentPrompts, { timeout: 15000 }).toHaveLength(2);
     expect(parentPrompts[1]).toContain('event="finished"');
     expect(parentPrompts[1]).toContain("TURN_TWO_AFTER_LINK_DROP");
+    let turn2Token: string | null | undefined;
     await expect
       .poll(
         async () => {
           const token = (await readSavedSubscriptions(a.renHome)).find(
             (row) => row.id === subscriptionId,
           )?.lastNotifiedTurnId;
+          turn2Token = token;
           return Boolean(token && token !== turn1Token);
         },
         { timeout: 10000 },
@@ -2710,6 +2712,17 @@ test(
     await expect.poll(() => parentPrompts, { timeout: 15000 }).toHaveLength(3);
     expect(parentPrompts[2]).toContain('event="finished"');
     expect(parentPrompts[2]).toContain("TURN_THREE_DURING_OUTAGE");
+    await expect
+      .poll(
+        async () => {
+          const token = (await readSavedSubscriptions(a.renHome)).find(
+            (row) => row.id === subscriptionId,
+          )?.lastNotifiedTurnId;
+          return Boolean(token && token !== turn2Token);
+        },
+        { timeout: 10000 },
+      )
+      .toBe(true);
 
     const turn4 = await mcp.callTool({
       name: "send_agent_prompt",

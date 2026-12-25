@@ -23,11 +23,22 @@ env:
 jobs:
   macos-release:
     runs-on: macos-latest
+    environment: release
     permissions:
       contents: write
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: daemon
+        run: echo "tree=$(git rev-parse HEAD:packages/daemon)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            packages/daemon/packages/*/dist
+            packages/daemon/packages/protocol/src/generated/validation/message-defaults.ts
+          key: daemon-dist-v2-${{ runner.os }}-${{ steps.daemon.outputs.tree }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/build-daemon.mjs') }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -92,11 +103,22 @@ jobs:
   ios-testflight:
     needs: macos-release
     runs-on: macos-latest
+    environment: release
     permissions:
       contents: read
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: daemon
+        run: echo "tree=$(git rev-parse HEAD:packages/daemon)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            packages/daemon/packages/*/dist
+            packages/daemon/packages/protocol/src/generated/validation/message-defaults.ts
+          key: daemon-dist-v2-${{ runner.os }}-${{ steps.daemon.outputs.tree }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/build-daemon.mjs') }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -160,6 +182,7 @@ jobs:
         with:
           name: ren-ios-${{ github.run_number }}
           path: ${{ env.REN_IPA }}
+          retention-days: 7
           if-no-files-found: error
       - name: Upload to TestFlight
         if: env.PUBLISH == 'true' || inputs.upload_testflight == true
@@ -179,6 +202,7 @@ jobs:
     needs: ios-testflight
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: read
     timeout-minutes: 60
@@ -220,6 +244,16 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: daemon
+        run: echo "tree=$(git rev-parse HEAD:packages/daemon)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            packages/daemon/packages/*/dist
+            packages/daemon/packages/protocol/src/generated/validation/message-defaults.ts
+          key: daemon-dist-v2-${{ runner.os }}-${{ steps.daemon.outputs.tree }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/build-daemon.mjs') }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -270,11 +304,14 @@ jobs:
     needs: macos-release
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: read
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: renhq-dev/homebrew-tap

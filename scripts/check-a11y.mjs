@@ -455,6 +455,9 @@ async function main() {
   const browser = await chromium.launch({
     ...(executablePath ? { executablePath } : { channel: "chrome" }),
     chromiumSandbox: !process.env.CI,
+    ...(process.env.CI && process.platform === "linux"
+      ? { args: ["--disable-dev-shm-usage", "--disable-gpu"] }
+      : {}),
   });
   const report = { runs: [], violations: [], inkFailures: [], coverage: [] };
   let gallery;

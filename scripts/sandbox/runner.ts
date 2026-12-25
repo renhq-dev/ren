@@ -80,7 +80,12 @@ function assertPortFree(host: string, port: number): Promise<void> {
   });
 }
 
-function getFreePort(host = "127.0.0.1"): Promise<number> {
+interface ReservedPort {
+  port: number;
+  release: () => Promise<void>;
+}
+
+function reserveFreePort(host = "127.0.0.1"): Promise<ReservedPort> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
     srv.once("error", reject);
@@ -91,7 +96,13 @@ function getFreePort(host = "127.0.0.1"): Promise<number> {
         return;
       }
       const { port } = address;
-      srv.close(() => resolve(port));
+      let released = false;
+      const release = () => {
+        if (released) return Promise.resolve();
+        released = true;
+        return new Promise<void>((done) => srv.close(() => done()));
+      };
+      resolve({ port, release });
     });
   });
 }
@@ -408,10 +419,25 @@ async function startWebServer(options: {
   daemonUrl: string;
   hostEnv: Record<string, string>;
   serverMode?: SandboxServerMode;
+  releaseReservation?: () => Promise<void>;
 }): Promise<{ child: ChildProcess; url: string }> {
-  const { built, host, port, stateDir, homeDir, xdgStateHome, daemonUrl, hostEnv, serverMode } =
-    options;
-  await assertPortFree(host, port);
+  const {
+    built,
+    host,
+    port,
+    stateDir,
+    homeDir,
+    xdgStateHome,
+    daemonUrl,
+    hostEnv,
+    serverMode,
+    releaseReservation,
+  } = options;
+  if (releaseReservation) {
+    await releaseReservation();
+  } else {
+    await assertPortFree(host, port);
+  }
 
   const env = buildIsolatedEnv(process.env, {
     HOME: homeDir,
@@ -492,8 +518,10 @@ export async function startSandbox(options: StartSandboxOptions): Promise<Runnin
   const rootDir = await fsp.mkdtemp(path.join(os.tmpdir(), `ren-qa-sandbox-${options.preset}-`));
   const binDir = path.join(rootDir, "bin");
   const children: ChildProcess[] = [];
+  let webPortReservation: ReservedPort | null = null;
 
   const cleanup = async (): Promise<void> => {
+    await webPortReservation?.release();
     for (const child of children.splice(0).toReversed()) {
       await stopChild(child);
     }
@@ -502,7 +530,10 @@ export async function startSandbox(options: StartSandboxOptions): Promise<Runnin
 
   try {
     await writeSandboxBinStubs(binDir);
-    const webPort = withWebServer ? (options.port ?? (await getFreePort(host))) : null;
+    if (withWebServer && options.port === undefined) {
+      webPortReservation = await reserveFreePort(host);
+    }
+    const webPort = withWebServer ? (options.port ?? webPortReservation!.port) : null;
     const hostEnv = {
       PATH: buildSandboxPath(binDir),
       REN_SERVICE_URL: `http://${host}:${webPort ?? 1}`,
@@ -566,6 +597,7 @@ export async function startSandbox(options: StartSandboxOptions): Promise<Runnin
         daemonUrl,
         hostEnv,
         serverMode,
+        releaseReservation: webPortReservation?.release,
       });
       children.push(web.child);
       webUrl = web.url;

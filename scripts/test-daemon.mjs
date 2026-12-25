@@ -92,17 +92,39 @@ export const DEFAULT_SUITES = ["protocol", "client", "plugin", "server", "cli"];
 function usage() {
   const all = SUITES.map(({ name }) => name).join(", ");
   return [
-    "Usage: pnpm run test:daemon [--all | <suite>...]",
+    "Usage: pnpm run test:daemon [--all | <suite>...] [--shard <i/n>]",
     `  Default (no args): ${DEFAULT_SUITES.join(", ")}`,
     `  All suites (--all): ${all}`,
   ].join("\n");
 }
 
+function parseShard(value) {
+  const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(value ?? "");
+  if (!match || Number(match[1]) > Number(match[2])) {
+    throw new Error(`test-daemon: invalid --shard "${value ?? ""}" (expected <index>/<total>)`);
+  }
+  return value;
+}
+
 export function selectSuites(argv) {
   const args = argv.filter((arg) => arg !== "--");
-  if (args.includes("--help") || args.includes("-h")) return { help: true, suites: [] };
-  const all = args.includes("--all");
-  const rest = args.filter((arg) => arg !== "--all");
+  if (args.includes("--help") || args.includes("-h"))
+    return { help: true, suites: [], shard: null };
+  let all = false;
+  let shard = null;
+  const rest = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === "--all") {
+      all = true;
+    } else if (arg === "--shard") {
+      shard = parseShard(args[++i]);
+    } else if (arg.startsWith("--shard=")) {
+      shard = parseShard(arg.slice("--shard=".length));
+    } else {
+      rest.push(arg);
+    }
+  }
   if (all && rest.length) {
     throw new Error("test-daemon: --all cannot be combined with explicit suite names");
   }
@@ -115,7 +137,20 @@ export function selectSuites(argv) {
     );
   }
   const wanted = new Set(all ? validSuites : names.length ? names : DEFAULT_SUITES);
-  return { help: false, suites: SUITES.filter(({ name }) => wanted.has(name)) };
+  const suites = SUITES.filter(({ name }) => wanted.has(name));
+  if (shard && suites.length !== 1) {
+    throw new Error("test-daemon: --shard requires a single suite");
+  }
+  return { help: false, suites, shard };
+}
+
+export function suiteVitestArgs(suite, shard) {
+  const base = [...(suite.args ?? [])];
+  if (!shard) return base;
+  const adjusted = base.map((arg) =>
+    suite.name === "e2e" && arg === "--maxWorkers=4" ? "--maxWorkers=2" : arg,
+  );
+  return [...adjusted, `--shard=${String(shard)}`];
 }
 
 async function main() {
@@ -158,15 +193,16 @@ async function main() {
   try {
     mkdirSync(env.HOME);
     mkdirSync(env.TMPDIR);
-    for (const { name, dir, args = [] } of selection.suites) {
+    for (const suite of selection.suites) {
       if (interruptions.length) break;
-      console.log(`\ntest-daemon: ${name}`);
+      const { name, dir } = suite;
+      console.log(`\ntest-daemon: ${name}${selection.shard ? ` (shard ${selection.shard})` : ""}`);
       const cwd = path.join(REN, dir);
       const filters = ["--testNamePattern", `^(?!.*(?:${SKIPPED.join("|")}))`];
       const status = await new Promise((resolve, reject) => {
         const vitest = spawn(
           path.join(cwd, "node_modules/.bin/vitest"),
-          ["run", ...args, ...filters],
+          ["run", ...suiteVitestArgs(suite, selection.shard), ...filters],
           {
             cwd,
             env,
