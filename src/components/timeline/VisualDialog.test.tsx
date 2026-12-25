@@ -1,6 +1,8 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { actionFailure, clearActionFailures } from "../../lib/actionFailure";
+import * as clipboard from "../../lib/platform/clipboard";
 import { stubMatchMedia } from "../../test/domStubs";
 import type { VisualDialogTarget } from "../../lib/visuals/visualInteract";
 import { contentHostId } from "../../lib/daemon/hostRef";
@@ -142,5 +144,80 @@ it("keeps StaticVisual as a non-button figure with a distinct Open visual button
   } finally {
     clearHandler();
     peekSpy.mockRestore();
+  }
+});
+
+it("announces visual iframe copy success politely and reports failure when clipboard fails", async () => {
+  clearActionFailures();
+  const copySpy = vi.spyOn(clipboard, "copyText");
+  const html =
+    '<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'"></head><body><script>console.log("hi")</script><script id="ren-visual-bridge">(function(){var T="__TOK__";})();</script></body></html>';
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const url = new URL(raw, "https://ren.test");
+      const token = url.searchParams.get("token") ?? "";
+      return new Response(html.replace("__TOK__", token), {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      });
+    }),
+  );
+  try {
+    dispose = render(
+      () => (
+        <VisualDialog
+          target={{ title: "Copy visual", path: "/v/copy.html", hostId: null }}
+          isMobile={false}
+          onClose={() => {}}
+        />
+      ),
+      host,
+    );
+    const iframe = await vi.waitFor(() => {
+      const el = document.querySelector<HTMLIFrameElement>('[role="dialog"] iframe');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    const src = iframe.getAttribute("src") ?? "";
+    const token =
+      /var T="([^"]+)"/.exec(iframe.getAttribute("srcdoc") ?? "")?.[1] ??
+      new URL(src, "https://ren.test").searchParams.get("token") ??
+      "";
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        origin: "null",
+        source: iframe.contentWindow,
+        data: { type: "ren-visual:ready", token },
+      }),
+    );
+
+    copySpy.mockResolvedValueOnce(true);
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        origin: "null",
+        source: iframe.contentWindow,
+        data: { type: "ren-visual:copy-text", token, text: "hello" },
+      }),
+    );
+    await vi.waitFor(() => {
+      expect(document.querySelector("[data-live-announce]")?.textContent?.trim()).toBe("Copied");
+    });
+
+    copySpy.mockResolvedValueOnce(false);
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        origin: "null",
+        source: iframe.contentWindow,
+        data: { type: "ren-visual:copy-text", token, text: "hello" },
+      }),
+    );
+    await vi.waitFor(() => {
+      expect(actionFailure()).toBe("Couldn't copy");
+    });
+  } finally {
+    clearActionFailures();
+    copySpy.mockRestore();
   }
 });

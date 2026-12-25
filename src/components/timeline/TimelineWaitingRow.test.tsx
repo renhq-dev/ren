@@ -481,4 +481,16 @@ describe("Timeline waiting row", () => {
     );
     expect(mounted.peek).toHaveBeenCalledWith("c1", true, btn);
   });
+
+  it("uses role=dialog for WaitingMenu when a non-stoppable task or running command is shown", async () => {
+    mount({
+      children: [child("c1", "qa")],
+      bg: [task("bg-fixed", "monitor", false)],
+    });
+    const btn = await vi.waitFor(() => (expect(rowButton()).not.toBeNull(), rowButton()!));
+    expect(btn.getAttribute("aria-haspopup")).toBe("dialog");
+    btn.click();
+    await vi.waitFor(() => expect(menu()).not.toBeNull());
+    expect(menu()!.getAttribute("role")).toBe("dialog");
+  });
 });

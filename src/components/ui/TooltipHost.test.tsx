@@ -441,4 +441,89 @@ describe("TooltipHost", () => {
     openCold(label);
     expect(tip()).toBeNull();
   });
+
+  it("keeps pass-through bubble open across the transit bridge and over the bubble, then closes cleanly once pointer leaves", () => {
+    const a = trigger("Inspect details", 400, 400);
+    openCold(a);
+    const bubble = tip()!;
+    bubble.getBoundingClientRect = () => new DOMRect(350, 366, 140, 28);
+
+    a.dispatchEvent(
+      new PointerEvent("pointerout", {
+        bubbles: true,
+        relatedTarget: document.body,
+        clientX: 420,
+        clientY: 397,
+        pointerType: "mouse",
+      }),
+    );
+    document.body.dispatchEvent(
+      new PointerEvent("pointerover", {
+        bubbles: true,
+        relatedTarget: a,
+        clientX: 420,
+        clientY: 397,
+        pointerType: "mouse",
+      }),
+    );
+    document.body.dispatchEvent(
+      new PointerEvent("pointermove", {
+        bubbles: true,
+        clientX: 420,
+        clientY: 380,
+        pointerType: "mouse",
+      }),
+    );
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + TOOLTIP_EXIT_MS + 200);
+    expect(tip()?.dataset.state).toBe("open");
+
+    for (let step = 0; step < 5; step++) {
+      document.body.dispatchEvent(
+        new PointerEvent("pointermove", {
+          bubbles: true,
+          clientX: 600 + step * 10,
+          clientY: 380,
+          pointerType: "mouse",
+        }),
+      );
+      vi.advanceTimersByTime(30);
+    }
+    vi.advanceTimersByTime(TOOLTIP_EXIT_MS);
+    expect(tip()).toBeNull();
+  });
+
+  it("ignores IME composition Escape without dismissing the tooltip", () => {
+    const a = trigger("Search", 400, 400);
+    openCold(a);
+    expect(tip()?.dataset.state).toBe("open");
+
+    const composingEsc = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+      isComposing: true,
+    });
+    document.dispatchEvent(composingEsc);
+    expect(composingEsc.defaultPrevented).toBe(false);
+    expect(tip()?.dataset.state).toBe("open");
+
+    const keyCode229Esc = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(keyCode229Esc, "keyCode", { value: 229 });
+    document.dispatchEvent(keyCode229Esc);
+    expect(keyCode229Esc.defaultPrevented).toBe(false);
+    expect(tip()?.dataset.state).toBe("open");
+
+    const realEsc = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(realEsc);
+    expect(realEsc.defaultPrevented).toBe(true);
+    expect(tip()).toBeNull();
+  });
 });

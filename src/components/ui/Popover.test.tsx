@@ -1073,4 +1073,16 @@ describe("Popover contract", () => {
     await frame();
     expect(document.activeElement).toBe(enabledBtn);
   });
+
+  it("ignores IME keyCode 229 boundary Tab without closing the popover", () => {
+    const m = mount();
+    m.setOpen(true);
+    const last = m.opts().at(-1)!;
+    last.focus();
+    const imeTab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    Object.defineProperty(imeTab, "keyCode", { value: 229 });
+    last.dispatchEvent(imeTab);
+    expect(imeTab.defaultPrevented).toBe(false);
+    expect(m.open()).toBe(true);
+  });
 });

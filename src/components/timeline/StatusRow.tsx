@@ -178,7 +178,12 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
       selectWaitingThreads(run.activity.subagents(), run.activity.waitingPeers(), threadIds)
         .length > 0 || run.activity.harnessSubagents().some((s) => harnessIds.has(s.id));
     const tasks = run.activity.bgItems().filter((b) => bgIds.has(b.id));
-    return waitingPopupRole({ hasThreads, tasks, stopError: run.activity.stopError() });
+    return waitingPopupRole({
+      hasThreads,
+      tasks,
+      commands: current.commands,
+      stopError: run.activity.stopError(),
+    });
   });
   const waitingTooltip = createMemo(() => {
     const current = waitingTarget();

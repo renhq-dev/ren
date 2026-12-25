@@ -118,7 +118,7 @@ function deepActiveElement(active: Element | null): Element | null {
 
 export function tabbableIn(
   panel: Pick<ParentNode, "querySelectorAll">,
-  options?: { includeAriaHidden?: boolean },
+  options?: FocusabilityOptions,
 ): HTMLElement[] {
   return focusablesIn(panel).filter(
     (el) =>

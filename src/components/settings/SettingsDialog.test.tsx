@@ -986,12 +986,21 @@ describe("SettingsDialog", () => {
     }
   });
 
-  it("navigates from the first SettingsRail tab even when the shortcuts utility view is active", async () => {
+  it("navigates from the first SettingsRail tab even when the shortcuts utility view is active and ignores IME keyCode 229", async () => {
     const { settings } = await open(false, "shortcuts");
     expect(settings.tab()).toBe("shortcuts");
     const generalRow = row("general");
     expect(generalRow.tabIndex).toBe(0);
     generalRow.focus();
+    const imeDown = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(imeDown, "keyCode", { value: 229 });
+    generalRow.dispatchEvent(imeDown);
+    expect(imeDown.defaultPrevented).toBe(false);
+    expect(settings.tab()).toBe("shortcuts");
     key("ArrowDown");
     expect(settings.tab()).toBe("instructions");
     expect(document.activeElement).toBe(row("instructions"));

@@ -116,4 +116,18 @@ describe("Tabs control grammar", () => {
     );
     expect(tablistRail).toBeTypeOf("function");
   });
+
+  it("ignores IME keyCode 229 arrow keys", () => {
+    const onChange = vi.fn();
+    const host = mount(() => (
+      <Tabs variant="underline" items={ITEMS} value="a" aria-label="View" onChange={onChange} />
+    ));
+    const tabs = [...host.querySelectorAll("button")];
+    tabs[0].focus();
+    const ev = new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "keyCode", { value: 229 });
+    tabs[0].dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });

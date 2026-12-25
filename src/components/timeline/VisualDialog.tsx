@@ -10,6 +10,8 @@ import {
   type Accessor,
 } from "solid-js";
 import LayoutPanelTop from "lucide-solid/icons/layout-panel-top";
+import { reportActionFailure } from "../../lib/actionFailure";
+import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { copyText } from "../../lib/platform/clipboard";
 import { openExternalUrl } from "../../lib/links";
 import { topModalPanel } from "../../lib/interaction/overlay";
@@ -77,7 +79,13 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
       revealGate.reveal();
     },
     onCopyText: (text) => {
-      void copyText(text);
+      void copyText(text).then(
+        (copied) => {
+          if (copied) announcePolite("Copied");
+          else reportActionFailure("Couldn't copy");
+        },
+        () => reportActionFailure("Couldn't copy"),
+      );
     },
     onOpenUrl: (url) => {
       openExternalUrl(url);

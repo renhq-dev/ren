@@ -22,7 +22,7 @@ import {
   type DraftHostPicker,
 } from "../../lib/composer/locationTrigger";
 import { preloadSoon } from "../../lib/idle";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { placeTargetPicker } from "../../lib/interaction/placement";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
@@ -451,7 +451,8 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   };
 
   const crossColumn = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.defaultPrevented || isImeKeyEvent(e) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+      return;
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     const target =
       e.key === "ArrowRight"

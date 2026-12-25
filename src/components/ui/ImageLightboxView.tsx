@@ -1,5 +1,9 @@
 import { createEffect, createMemo, createSignal, mapArray, Show, untrack } from "solid-js";
 import { Portal } from "solid-js/web";
+import ArrowDown from "lucide-solid/icons/arrow-down";
+import ArrowLeft from "lucide-solid/icons/arrow-left";
+import ArrowRight from "lucide-solid/icons/arrow-right";
+import ArrowUp from "lucide-solid/icons/arrow-up";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Download from "lucide-solid/icons/download";
@@ -9,7 +13,8 @@ import ZoomIn from "lucide-solid/icons/zoom-in";
 import ZoomOut from "lucide-solid/icons/zoom-out";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { bindDialog } from "../../lib/interaction/dialog";
-import { hasPopover } from "../../lib/interaction/overlay";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { hasPopover, wrapFocus } from "../../lib/interaction/overlay";
 import { placeMenu } from "../../lib/interaction/placement";
 import { isMacDesktop } from "../../lib/links";
 import { glassSheen } from "../../lib/motion/glassSheen";
@@ -156,8 +161,39 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
   const zoomed = createMemo(() => isZoomed(ctrl.view()));
   const canZoomIn = createMemo(() => showZoomControls() && ctrl.view().scale < MAX_ZOOM - 0.01);
   const canZoomOut = createMemo(() => showZoomControls() && zoomed());
+  const canPanLeft = createMemo(() => showZoomControls() && ctrl.canPan("ArrowLeft"));
+  const canPanUp = createMemo(() => showZoomControls() && ctrl.canPan("ArrowUp"));
+  const canPanDown = createMemo(() => showZoomControls() && ctrl.canPan("ArrowDown"));
+  const canPanRight = createMemo(() => showZoomControls() && ctrl.canPan("ArrowRight"));
+  const showPanControls = createMemo(
+    () =>
+      showZoomControls() &&
+      zoomed() &&
+      (canPanLeft() || canPanUp() || canPanDown() || canPanRight()),
+  );
   const zoomPercent = createMemo(() => Math.round(ctrl.view().scale * 100));
   const [liveStatus, setLiveStatus] = createSignal("");
+  let panBarEl: HTMLDivElement | undefined;
+
+  createEffect(() => {
+    if (showPanControls()) return;
+    if (panBarEl && document.activeElement && panBarEl.contains(document.activeElement)) {
+      ctrl.overlayRef()?.focus({ preventScroll: true });
+    }
+  });
+
+  const focusEdge = (from: "start" | "end") => (
+    <span
+      class={styles.focusEdge}
+      data-focus-edge={from}
+      tabIndex={ctrl.holdsPage() && !ctrl.closing() ? 0 : -1}
+      onFocus={() => {
+        if (!ctrl.holdsPage() || ctrl.closing()) return;
+        const panelEl = ctrl.overlayRef();
+        if (panelEl) wrapFocus(panelEl, from);
+      }}
+    />
+  );
 
   let prevOpen = false;
   let prevIndex = -1;
@@ -209,6 +245,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
             aria-label={dialogLabel()}
             onKeyDown={ctrl.onKeyDown}
           >
+            {focusEdge("start")}
             <div ref={ctrl.setBackdropEl} class={styles.backdrop} />
             <div
               class={styles.srOnly}
@@ -366,51 +403,124 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
             </Show>
 
             <Show when={showZoomControls()}>
-              <div ref={ctrl.setZoomEl} class={styles.zoomBar} role="group" aria-label="Zoom">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  icon
-                  size="lg"
-                  ref={glassSheen}
-                  class={styles.actionBtn}
-                  style={{ "--button-lg": "40px" }}
-                  disabled={!canZoomOut()}
-                  onClick={ctrl.zoomOut}
-                  aria-label="Zoom out"
-                  data-tooltip="Zoom out"
-                >
-                  <ZoomOut size={18} strokeWidth={2} />
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="lg"
-                  ref={glassSheen}
-                  class={styles.zoomReset}
-                  style={{ "--button-lg": "40px" }}
-                  disabled={!zoomed()}
-                  onClick={ctrl.resetZoom}
-                  aria-label={`Reset zoom, ${zoomPercent()}%`}
-                  data-tooltip="Reset zoom"
-                >
-                  {zoomPercent()}%
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  icon
-                  size="lg"
-                  ref={glassSheen}
-                  class={styles.actionBtn}
-                  style={{ "--button-lg": "40px" }}
-                  disabled={!canZoomIn()}
-                  onClick={ctrl.zoomIn}
-                  aria-label="Zoom in"
-                  data-tooltip="Zoom in"
-                >
-                  <ZoomIn size={18} strokeWidth={2} />
-                </Button>
+              <div ref={ctrl.setZoomEl} class={styles.bottomControls}>
+                <Show when={showPanControls()}>
+                  <div
+                    ref={(el) => {
+                      panBarEl = el;
+                    }}
+                    class={styles.panBar}
+                    role="group"
+                    aria-label="Pan"
+                  >
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      icon
+                      size="lg"
+                      ref={glassSheen}
+                      class={styles.actionBtn}
+                      style={{ "--button-lg": "40px" }}
+                      disabled={!canPanLeft()}
+                      onClick={(e) => ctrl.panBy("ArrowLeft", !isKeyboardActivation(e))}
+                      aria-label="Pan left"
+                      data-tooltip="Pan left"
+                    >
+                      <ArrowLeft size={18} strokeWidth={2} />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      icon
+                      size="lg"
+                      ref={glassSheen}
+                      class={styles.actionBtn}
+                      style={{ "--button-lg": "40px" }}
+                      disabled={!canPanUp()}
+                      onClick={(e) => ctrl.panBy("ArrowUp", !isKeyboardActivation(e))}
+                      aria-label="Pan up"
+                      data-tooltip="Pan up"
+                    >
+                      <ArrowUp size={18} strokeWidth={2} />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      icon
+                      size="lg"
+                      ref={glassSheen}
+                      class={styles.actionBtn}
+                      style={{ "--button-lg": "40px" }}
+                      disabled={!canPanDown()}
+                      onClick={(e) => ctrl.panBy("ArrowDown", !isKeyboardActivation(e))}
+                      aria-label="Pan down"
+                      data-tooltip="Pan down"
+                    >
+                      <ArrowDown size={18} strokeWidth={2} />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      icon
+                      size="lg"
+                      ref={glassSheen}
+                      class={styles.actionBtn}
+                      style={{ "--button-lg": "40px" }}
+                      disabled={!canPanRight()}
+                      onClick={(e) => ctrl.panBy("ArrowRight", !isKeyboardActivation(e))}
+                      aria-label="Pan right"
+                      data-tooltip="Pan right"
+                    >
+                      <ArrowRight size={18} strokeWidth={2} />
+                    </Button>
+                  </div>
+                </Show>
+                <div class={styles.zoomBar} role="group" aria-label="Zoom">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    icon
+                    size="lg"
+                    ref={glassSheen}
+                    class={styles.actionBtn}
+                    style={{ "--button-lg": "40px" }}
+                    disabled={!canZoomOut()}
+                    onClick={(e) => ctrl.zoomOut(!isKeyboardActivation(e))}
+                    aria-label="Zoom out"
+                    data-tooltip="Zoom out"
+                  >
+                    <ZoomOut size={18} strokeWidth={2} />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="lg"
+                    ref={glassSheen}
+                    class={styles.zoomReset}
+                    style={{ "--button-lg": "40px" }}
+                    disabled={!zoomed()}
+                    onClick={(e) => ctrl.resetZoom(!isKeyboardActivation(e))}
+                    aria-label={`Reset zoom, ${zoomPercent()}%`}
+                    data-tooltip="Reset zoom"
+                  >
+                    {zoomPercent()}%
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    icon
+                    size="lg"
+                    ref={glassSheen}
+                    class={styles.actionBtn}
+                    style={{ "--button-lg": "40px" }}
+                    disabled={!canZoomIn()}
+                    onClick={(e) => ctrl.zoomIn(!isKeyboardActivation(e))}
+                    aria-label="Zoom in"
+                    data-tooltip="Zoom in"
+                  >
+                    <ZoomIn size={18} strokeWidth={2} />
+                  </Button>
+                </div>
               </div>
             </Show>
 
@@ -510,6 +620,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                 </Keyed>
               </div>
             </div>
+            {focusEdge("end")}
           </div>
         </Portal>
       )}

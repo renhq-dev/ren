@@ -10,7 +10,13 @@ import {
 import { Portal } from "solid-js/web";
 import { createEnterPhase } from "../../lib/interaction/dialog";
 import { isImeComposing } from "../../lib/interaction/ime";
-import { isVisibleWithin, type ClipBox } from "../../lib/interaction/linkPreview";
+import {
+  isPointInBox,
+  isPointInHoverBridge,
+  isVisibleWithin,
+  type ClipBox,
+  type PointerPoint,
+} from "../../lib/interaction/linkPreview";
 import { createPresence } from "../../lib/motion/presence";
 import {
   createSpringSlot,
@@ -116,6 +122,7 @@ export function TooltipHost() {
   let startTracking = (_target: HTMLElement) => {};
   let anchorPos: TooltipAnchor | null = null;
   let currentPos: { left: number; top: number } | null = null;
+  let lastPointer: PointerPoint | null = null;
   const glideMotion = createSpringSlot();
   let handoffState: SpringState | null = null;
   let handoffRaf = 0;
@@ -212,10 +219,28 @@ export function TooltipHost() {
     });
   };
 
+  const bubbleBox = (): ClipBox | null => {
+    const el = untrack(panel);
+    if (!el || !el.isConnected) return null;
+    return el.getBoundingClientRect();
+  };
+
+  const isPointOverBubble = (point: PointerPoint): boolean => {
+    const box = bubbleBox();
+    return box !== null && isPointInBox(point, box, 1);
+  };
+
+  const isPointInActiveSurface = (target: HTMLElement, point: PointerPoint): boolean => {
+    const box = bubbleBox();
+    if (!box) return false;
+    return isPointInHoverBridge(point, target.getBoundingClientRect(), box);
+  };
+
   const close = (immediate: boolean) => {
     stopTracking();
     clearDescribedBy();
     clearHandoff();
+    lastPointer = null;
     const frozen = glideMotion.stop();
     if (!immediate && frozen) {
       const x = Math.round(frozen.value[0] * 100) / 100;
@@ -264,6 +289,7 @@ export function TooltipHost() {
     },
     close,
     stillFocused: (target) => focusedTooltipTarget(document.activeElement) === target,
+    stillHovered: (target) => lastPointer !== null && isPointInActiveSurface(target, lastPointer),
     setTimer: (run, ms) => window.setTimeout(run, ms),
     clearTimer: (id) => window.clearTimeout(id),
     now: () => performance.now(),
@@ -357,10 +383,39 @@ export function TooltipHost() {
       const resizeObserver = new ResizeObserver(schedule);
       resizeObserver.observe(target);
 
+      const onPointerMove = (e: PointerEvent) => {
+        if (e.pointerType === "touch") return;
+        const point = { x: e.clientX, y: e.clientY };
+        lastPointer = point;
+        const shown = intent.shown();
+        if (!shown) return;
+        if (
+          (e.target instanceof Node && shown.contains(e.target)) ||
+          isPointInActiveSurface(shown, point)
+        ) {
+          intent.hold(shown);
+        } else {
+          intent.leave(shown);
+        }
+      };
+
+      const onDocumentLeave = () => {
+        lastPointer = null;
+        const shown = intent.shown();
+        if (shown) intent.leave(shown);
+      };
+
+      document.addEventListener("pointermove", onPointerMove, { passive: true });
+      document.documentElement.addEventListener("pointerleave", onDocumentLeave, {
+        passive: true,
+      });
+
       stopTracking = () => {
         attrObserver.disconnect();
         domObserver.disconnect();
         resizeObserver.disconnect();
+        document.removeEventListener("pointermove", onPointerMove);
+        document.documentElement.removeEventListener("pointerleave", onDocumentLeave);
         cancelAnimationFrame(trackRaf);
         trackRaf = 0;
         stopTracking = () => {};
@@ -376,19 +431,30 @@ export function TooltipHost() {
       "pointerover",
       (e) => {
         if (e.pointerType === "touch" || scrolling) return;
+        const point = { x: e.clientX, y: e.clientY };
+        lastPointer = point;
+        const shown = intent.shown();
         if (isLinkPreviewTrigger(e.target)) {
-          const shown = intent.shown();
+          if (shown && isPointOverBubble(point)) {
+            intent.hold(shown);
+            return;
+          }
           if (shown) intent.leave(shown);
           return;
         }
         const target = findTooltipTarget(e.target);
         if (target) {
+          if (shown && target !== shown && isPointOverBubble(point)) {
+            intent.hold(shown);
+            return;
+          }
           intent.hover(target, e.clientY);
           return;
         }
-        const shown = intent.shown();
-        if (shown) intent.leave(shown);
-        else {
+        if (shown) {
+          if (isPointInActiveSurface(shown, point)) intent.hold(shown);
+          else intent.leave(shown);
+        } else {
           const pending = intent.target();
           if (pending) intent.leave(pending);
         }
@@ -402,7 +468,19 @@ export function TooltipHost() {
         if (e.pointerType === "touch") return;
         const from =
           e.target instanceof Element ? e.target.closest<HTMLElement>("[data-tooltip]") : null;
-        if (from) leave(from, e.relatedTarget);
+        if (!from) return;
+        if (e.relatedTarget === null) {
+          lastPointer = null;
+          leave(from, null);
+          return;
+        }
+        const point = { x: e.clientX, y: e.clientY };
+        lastPointer = point;
+        if (intent.shown() === from && isPointInActiveSurface(from, point)) {
+          intent.hold(from);
+          return;
+        }
+        leave(from, e.relatedTarget);
       },
       passive,
     );
@@ -439,10 +517,9 @@ export function TooltipHost() {
     document.addEventListener(
       "keydown",
       (e) => {
-        if (isModifierKey(e.key)) return;
+        if (isModifierKey(e.key) || isImeComposing(e)) return;
         navigating = NAVIGATION_KEY.test(e.key);
-        const composing = isImeComposing(e);
-        if (intent.dismiss() && e.key === "Escape" && !composing) claimTooltipEscape(e);
+        if (intent.dismiss() && e.key === "Escape") claimTooltipEscape(e);
       },
       { capture: true, signal: listeners.signal },
     );

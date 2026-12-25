@@ -411,6 +411,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
           accountTag: accountTag(),
           details: details(),
           unavailableReason: option().unavailableReason,
+          error: error(),
         },
         formatRelativeTime(option().timestamp),
       );
@@ -463,11 +464,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
             {(reason) => <span class={styles.historyReason}>{reason()}</span>}
           </Show>
           <Show when={error()}>
-            {(message) => (
-              <span class={styles.historyError} role="alert">
-                {message()}
-              </span>
-            )}
+            {(message) => <span class={styles.historyError}>{message()}</span>}
           </Show>
         </span>
         <span class={styles.historyAction}>
@@ -502,6 +499,9 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
 
   return (
     <div class={styles.history}>
+      <div class={styles.srOnly} role="alert">
+        {failure()?.message ?? ""}
+      </div>
       <Show when={props.hostLabel}>
         {(label) => (
           <div class={styles.historyNotice}>

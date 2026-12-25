@@ -15,6 +15,8 @@ import {
 import type { RenAgent } from "@ren/client";
 import { API_KEY_SWITCH_TYPE } from "../../lib/usage/apiKeyFallback";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
+import { reportActionFailure } from "../../lib/actionFailure";
+import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { copyText } from "../../lib/platform/clipboard";
 import { messageMenuItems, type ContextMenuItem } from "../../lib/interaction/contextMenu";
 import { resolveHarnessIdentity } from "../../lib/harnesses/harnessAccounts";
@@ -463,7 +465,14 @@ export function TimelineRow(props: TimelineRowProps) {
     const forkNow = canFork && !fork.forking() ? forkAction() : undefined;
     return messageMenuItems({
       text,
-      copy: (value) => void copyText(value),
+      copy: (value) =>
+        void copyText(value).then(
+          (copied) => {
+            if (copied) announcePolite("Copied message");
+            else reportActionFailure("Couldn't copy");
+          },
+          () => reportActionFailure("Couldn't copy"),
+        ),
       fork: forkNow ? { run: () => void fork.run(forkNow), blocked: props.forkBlocked } : undefined,
       rewind: rewind ? { run: rewind, blocked: props.rewindBlocked } : undefined,
     });

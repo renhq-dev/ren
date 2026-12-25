@@ -435,11 +435,13 @@ export function selectWaitingThreads(
 export function waitingPopupRole(input: {
   hasThreads: boolean;
   tasks: readonly RenAgentBackgroundWorkItem[];
+  commands?: readonly RunningTurnCommand[];
   stopError: string | null;
 }): "menu" | "dialog" {
   return !input.stopError &&
-    !input.tasks.some(isPrWatchItem) &&
-    (input.hasThreads || input.tasks.some((item) => item.canStop))
+    (input.commands?.length ?? 0) === 0 &&
+    !input.tasks.some((item) => isPrWatchItem(item) || !item.canStop) &&
+    (input.hasThreads || input.tasks.length > 0)
     ? "menu"
     : "dialog";
 }

@@ -57,6 +57,16 @@
     --glass-border: var(--glass-border-focus);
   }
 
+  .inline:has(> .input:focus-visible) {
+    border-color: var(--ring);
+    box-shadow: inset 0 0 0 1px var(--ring);
+  }
+
+  .strip:has(> .input:focus-visible),
+  .bar[data-state="open"]:has(> .barContent > .input:focus-visible) {
+    box-shadow: inset 0 0 0 2px var(--ring);
+  }
+
   .inline:has(> .input:focus-visible),
   .strip:has(> .input:focus-visible),
   .bar[data-state="open"]:has(> .barContent > .input:focus-visible) {
@@ -154,8 +164,13 @@
     inset: -9px;
   }
 
+  .clear:is(:disabled, [aria-disabled="true"]) {
+    opacity: 0.45;
+    cursor: default;
+  }
+
   @media (any-hover: hover) {
-    .clear:hover {
+    .clear:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--bg-hover);
       color: var(--text-primary);
     }

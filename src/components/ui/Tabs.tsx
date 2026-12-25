@@ -9,6 +9,7 @@ import {
   type JSX,
 } from "solid-js";
 import { Keyed } from "../../lib/keyed";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { haptic } from "../../lib/platform/platform";
 import {
@@ -154,7 +155,8 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   const reachable = (item: TabItem<T>) => enabled(item) || Boolean(item.tooltip);
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.defaultPrevented || isImeKeyEvent(e) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+      return;
     const items = props.items;
     const focused = items.findIndex((item) => buttons.get(item.id) === document.activeElement);
     const current = focused >= 0 ? focused : items.findIndex((item) => item.id === props.value);

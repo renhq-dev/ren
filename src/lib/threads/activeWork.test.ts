@@ -18,6 +18,7 @@ import {
   selectSameWorktreeThreads,
   sortSubagents,
   stopConfirmKey,
+  waitingPopupRole,
   withRunningCommands,
 } from "./activeWork";
 import type { SidebarNode } from "../sidebar/sidebar";
@@ -501,5 +502,27 @@ describe("activeWork", () => {
     expect(withRunningCommands(withAndInName, [cmd1])?.label).toBe(
       "Waiting on Build and test and 1 command…",
     );
+  });
+
+  it("returns dialog from waitingPopupRole when commands or non-stoppable background tasks are present", () => {
+    const stoppable = { ...task("b1", "shell", undefined, "shell"), canStop: true };
+    const nonStoppable = { ...task("b2", "wait", undefined, "timer"), canStop: false };
+    const cmd = {
+      key: "call:c1",
+      command: "pnpm test",
+      rawCommand: "pnpm test",
+      startedAtMs: 1_000,
+    };
+    expect(waitingPopupRole({ hasThreads: true, tasks: [], stopError: null })).toBe("menu");
+    expect(waitingPopupRole({ hasThreads: false, tasks: [stoppable], stopError: null })).toBe(
+      "menu",
+    );
+    expect(waitingPopupRole({ hasThreads: true, tasks: [nonStoppable], stopError: null })).toBe(
+      "dialog",
+    );
+    expect(
+      waitingPopupRole({ hasThreads: true, tasks: [stoppable], commands: [cmd], stopError: null }),
+    ).toBe("dialog");
+    expect(waitingPopupRole({ hasThreads: false, tasks: [], stopError: null })).toBe("dialog");
   });
 });

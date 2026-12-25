@@ -499,6 +499,14 @@ describe("QuickSwitcher search", () => {
     );
     expect(input.readOnly).toBe(false);
     expect(option()!.getAttribute("aria-busy")).toBeNull();
+    const listbox = document.querySelector('[role="listbox"][aria-label="Archived results"]')!;
+    expect(listbox.querySelector('[role="alert"]')).toBeNull();
+    const outerAlert = document.querySelector('[role="alert"]');
+    expect(outerAlert?.textContent).toContain("Branch is checked out elsewhere");
+    const descId = option()!.getAttribute("aria-describedby")!;
+    expect(document.getElementById(descId)?.textContent).toContain(
+      "Branch is checked out elsewhere",
+    );
   });
 
   it("resets scrollTop to 0 before DOM mutation when filtering across Active and Archived tabs", async () => {

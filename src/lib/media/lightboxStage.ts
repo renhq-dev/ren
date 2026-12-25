@@ -1,4 +1,4 @@
-import { onCleanup, untrack } from "solid-js";
+import { createSignal, onCleanup, untrack } from "solid-js";
 import {
   createMeasureCache,
   isRectVisible,
@@ -95,6 +95,7 @@ export function createLightboxStage(deps: LightboxStageDeps) {
   let stageEl: HTMLDivElement | undefined;
   let trackEl: HTMLDivElement | undefined;
   let cachedSettledRadius: number | null = null;
+  const [viewportVersion, setViewportVersion] = createSignal(0);
 
   const slideImgs = new Map<number, HTMLImageElement>();
   const slideVideos = new Map<number, HTMLVideoElement>();
@@ -145,12 +146,16 @@ export function createLightboxStage(deps: LightboxStageDeps) {
   const invalidateStage = () => {
     cachedSettledRadius = null;
     stageGeometry.invalidate();
+    setViewportVersion((n) => n + 1);
   };
 
   const applyNaturalTo = (el: HTMLImageElement | undefined, index: number, size: Size | null) => {
     if (size) slideNaturals.set(index, size);
     else slideNaturals.delete(index);
-    if (index === untrack(deps.activeIndex)) stageGeometry.invalidate();
+    if (index === untrack(deps.activeIndex)) {
+      stageGeometry.invalidate();
+      setViewportVersion((n) => n + 1);
+    }
     if (!el) return;
     if (size) {
       el.style.setProperty("--nw", String(size.width));
@@ -259,6 +264,7 @@ export function createLightboxStage(deps: LightboxStageDeps) {
     activeNatural,
     applyNaturalTo,
     stageGeometry,
+    viewportVersion,
     viewport,
     stageCenter,
     invalidateStage,

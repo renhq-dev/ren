@@ -1,7 +1,4 @@
-import { canTakeFocus } from "./overlay";
-
-const FOCUSABLE_SELECTOR =
-  'button:not(:disabled):not([aria-disabled="true"]), input:not(:disabled):not([aria-disabled="true"]), select:not(:disabled):not([aria-disabled="true"]), textarea:not(:disabled):not([aria-disabled="true"]), a[href], [tabindex]:not([tabindex="-1"])';
+import { canTakeFocus, tabbableIn } from "./overlay";
 
 const COMPOSER_INPUT_SELECTOR = '[data-composer-input]:not(:disabled):not([aria-disabled="true"])';
 const FALLBACK_COMPOSER_SELECTOR = 'textarea:not(:disabled):not([aria-disabled="true"])';
@@ -35,9 +32,7 @@ export function focusablesInScope(root: ParentNode | null | undefined): HTMLElem
   if (!root || typeof (root as { querySelectorAll?: unknown }).querySelectorAll !== "function") {
     return [];
   }
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) => isFocusableTarget(el) && (!el.hasAttribute("tabindex") || el.tabIndex >= 0),
-  );
+  return tabbableIn(root, { includeAriaDisabled: false, requireLayout: false });
 }
 
 export function focusFirstAvailable(

@@ -1,4 +1,13 @@
-import { createMemo, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  Match,
+  onCleanup,
+  onMount,
+  Show,
+  Switch,
+  untrack,
+} from "solid-js";
 import { Portal } from "solid-js/web";
 import ExternalLink from "lucide-solid/icons/external-link";
 import FileIcon from "lucide-solid/icons/file";
@@ -6,8 +15,11 @@ import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import {
   createPreviewIntent,
   describeExternalLink,
+  isPointInBox,
+  isPointInHoverBridge,
   isVisibleWithin,
   type ClipBox,
+  type PointerPoint,
   describeFileLink,
   describeThreadPreview,
   placeLinkPreview,
@@ -99,6 +111,7 @@ export function LinkPreview(props: LinkPreviewProps) {
   const [instant, setInstant] = createSignal(false);
   let el!: HTMLDivElement;
   let anchor: { link: HTMLElement; fragment: number; top: number; left: number } | null = null;
+  let lastPointer: PointerPoint | null = null;
   let scrolling = false;
   let scrollTimer: ReturnType<typeof setTimeout> | undefined;
   let startTracking = () => {};
@@ -133,9 +146,31 @@ export function LinkPreview(props: LinkPreviewProps) {
     anchor = { link, fragment, top: rect.top, left: rect.left };
   };
 
+  const bubbleBox = (): ClipBox | null => {
+    if (!el || !el.isConnected || untrack(state) !== "open") return null;
+    return el.getBoundingClientRect();
+  };
+
+  const anchorBox = (link: HTMLElement): ClipBox =>
+    anchor && anchor.link === link
+      ? fragmentRect(link, anchor.fragment)
+      : link.getBoundingClientRect();
+
+  const isPointOverBubble = (point: PointerPoint): boolean => {
+    const box = bubbleBox();
+    return box !== null && isPointInBox(point, box, 1);
+  };
+
+  const isPointInActiveSurface = (link: HTMLElement, point: PointerPoint): boolean => {
+    const box = bubbleBox();
+    if (!box) return false;
+    return isPointInHoverBridge(point, anchorBox(link), box);
+  };
+
   const close = (immediate: boolean) => {
     stopTracking();
     anchor = null;
+    lastPointer = null;
     setInstant(immediate);
     setState("closed");
   };
@@ -161,6 +196,7 @@ export function LinkPreview(props: LinkPreviewProps) {
     },
     close,
     stillFocused: (link) => document.activeElement === link && link.matches(":focus-visible"),
+    stillHovered: (link) => lastPointer !== null && isPointInActiveSurface(link, lastPointer),
     setTimer: (run, ms) => window.setTimeout(run, ms),
     clearTimer: (id) => window.clearTimeout(id),
     now: () => performance.now(),
@@ -211,10 +247,40 @@ export function LinkPreview(props: LinkPreviewProps) {
       const resizes = new ResizeObserver(requestTrack);
       resizes.observe(root);
       root.addEventListener("load", requestTrack, capture);
+
+      const onPointerMove = (e: PointerEvent) => {
+        if (e.pointerType !== "mouse") return;
+        const point = { x: e.clientX, y: e.clientY };
+        lastPointer = point;
+        const shown = intent.shown();
+        if (!shown) return;
+        if (
+          (e.target instanceof Node && shown.contains(e.target)) ||
+          isPointInActiveSurface(shown, point)
+        ) {
+          intent.hold(shown);
+        } else {
+          intent.leave(shown);
+        }
+      };
+
+      const onDocumentLeave = () => {
+        lastPointer = null;
+        const shown = intent.shown();
+        if (shown) intent.leave(shown);
+      };
+
+      document.addEventListener("pointermove", onPointerMove, { passive: true });
+      document.documentElement.addEventListener("pointerleave", onDocumentLeave, {
+        passive: true,
+      });
+
       stopTracking = () => {
         mutations.disconnect();
         resizes.disconnect();
         root.removeEventListener("load", requestTrack, { capture: true });
+        document.removeEventListener("pointermove", onPointerMove);
+        document.documentElement.removeEventListener("pointerleave", onDocumentLeave);
         cancelAnimationFrame(trackRaf);
         trackRaf = 0;
         stopTracking = () => {};
@@ -230,20 +296,43 @@ export function LinkPreview(props: LinkPreviewProps) {
       "pointerover",
       (e) => {
         if (e.pointerType !== "mouse" || scrolling) return;
+        const point = { x: e.clientX, y: e.clientY };
+        lastPointer = point;
+        const shown = intent.shown();
         const link = findLink(e.target, root);
         if (link) {
+          if (shown && link !== shown && isPointOverBubble(point)) {
+            intent.hold(shown);
+            return;
+          }
           intent.hover(link, e.clientY);
           return;
         }
-        const shown = intent.shown();
-        if (shown) intent.leave(shown);
+        if (shown) {
+          if (isPointInActiveSurface(shown, point)) intent.hold(shown);
+          else intent.leave(shown);
+        }
       },
       passive,
     );
     root.addEventListener(
       "pointerout",
       (e) => {
-        if (e.pointerType === "mouse") leave(findLink(e.target, root), e.relatedTarget);
+        if (e.pointerType !== "mouse") return;
+        const link = findLink(e.target, root);
+        if (!link) return;
+        if (e.relatedTarget === null) {
+          lastPointer = null;
+          leave(link, null);
+          return;
+        }
+        const point = { x: e.clientX, y: e.clientY };
+        lastPointer = point;
+        if (intent.shown() === link && isPointInActiveSurface(link, point)) {
+          intent.hold(link);
+          return;
+        }
+        leave(link, e.relatedTarget);
       },
       passive,
     );

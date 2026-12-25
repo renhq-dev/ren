@@ -59,11 +59,12 @@ export function describeHistoryOption(
     accountTag?: string | null;
     details: readonly (string | null)[];
     unavailableReason: string | null;
+    error?: string | null;
   },
   time: string,
 ): { label: string; description: string } {
   const tag = option.accountTag?.trim() || null;
-  const parts = [tag, ...option.details, time, option.unavailableReason].filter(
+  const parts = [tag, ...option.details, time, option.unavailableReason, option.error].filter(
     (part): part is string => Boolean(part),
   );
   return { label: `${option.action} ${option.title}`, description: parts.join(", ") };

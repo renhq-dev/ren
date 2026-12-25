@@ -1140,4 +1140,23 @@ describe("TerminalDialog phone switcher", () => {
     unmount();
     host.remove();
   });
+
+  it("ignores IME keyCode 229 arrow keys in the terminal rail", () => {
+    const { dialog, activeId } = openDialog(false, "t1", {
+      local: [term("t1", { title: "one" }), term("t2", { title: "two" })],
+    });
+    const firstTab = dialog.querySelector<HTMLButtonElement>(
+      '[data-terminal-row="t1"] > button[aria-keyshortcuts]',
+    )!;
+    firstTab.focus();
+    const imeDown = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(imeDown, "keyCode", { value: 229 });
+    firstTab.dispatchEvent(imeDown);
+    expect(imeDown.defaultPrevented).toBe(false);
+    expect(activeId()).toBe("t1");
+  });
 });

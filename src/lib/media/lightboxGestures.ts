@@ -324,10 +324,10 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
     else deps.commitView(next);
   };
 
-  const zoomAtCenter = (factor: number) => {
+  const zoomAtCenter = (factor: number, animate = true) => {
     const center = stage.stageCenter();
     const from = zoomSpring.isRunning() ? untrack(deps.view) : undefined;
-    zoomAt(factor, center.x, center.y, true, from);
+    zoomAt(factor, center.x, center.y, animate, from);
   };
 
   const toggleDoubleTap = (clientX: number, clientY: number) => {

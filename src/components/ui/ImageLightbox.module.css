@@ -208,13 +208,14 @@
   transition: opacity var(--dur-press) var(--ease-exit);
 }
 
-.zoomBar {
+.bottomControls {
   position: absolute;
   bottom: calc(env(safe-area-inset-bottom, 0px) + var(--space-4));
   left: 50%;
   transform: translateX(-50%);
   z-index: var(--z-raised);
   display: flex;
+  flex-direction: column;
   align-items: center;
   gap: var(--space-2);
   opacity: 0;
@@ -222,17 +223,36 @@
   transition: opacity var(--dur-press) var(--ease-exit);
 }
 
-.overlay[data-state="open"] .zoomBar {
+.overlay[data-state="open"] .bottomControls {
   opacity: 1;
-  pointer-events: auto;
   transition: opacity var(--dur-popover) var(--ease-out);
 }
 
-.overlay[data-chrome="hidden"] .zoomBar:not(:has(:focus-visible)),
-.overlay[data-swiping="true"] .zoomBar {
+.overlay[data-state="open"]:not([data-chrome="hidden"], [data-swiping="true"]) .bottomControls > *,
+.overlay[data-state="open"]:not([data-swiping="true"]) .bottomControls:has(:focus-visible) > * {
+  pointer-events: auto;
+}
+
+.overlay[data-chrome="hidden"] .bottomControls:not(:has(:focus-visible)),
+.overlay[data-swiping="true"] .bottomControls {
+  opacity: 0;
+  transition: opacity var(--dur-press) var(--ease-exit);
+}
+
+.panBar,
+.zoomBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.focusEdge {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--dur-press) var(--ease-exit);
 }
 
 .zoomReset {

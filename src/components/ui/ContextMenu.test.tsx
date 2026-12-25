@@ -1,7 +1,9 @@
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { actionFailure, clearActionFailures } from "../../lib/actionFailure";
 import { bindContextMenus } from "../../lib/interaction/contextMenu";
 import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
+import * as clipboard from "../../lib/platform/clipboard";
 import { ContextMenuHost, provideContextMenu } from "./ContextMenu";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -466,5 +468,37 @@ describe("ContextMenu keyboard Shift+F10 and Copy thread ID", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(document.querySelector("[data-context-menu]")).toBeNull();
     expect(document.activeElement).toBe(linkBtn);
+  });
+
+  it("announces copy success politely and reports clipboard failures", async () => {
+    stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
+    clearActionFailures();
+    const copySpy = vi.spyOn(clipboard, "copyText");
+    try {
+      copySpy.mockResolvedValueOnce(true);
+      const { items } = await openThreadMenu();
+      items[2].click();
+      await vi.waitFor(() => {
+        expect(document.querySelector("[data-live-announce]")?.textContent?.trim()).toBe(
+          "Copied thread ID",
+        );
+      });
+      expect(actionFailure()).toBeNull();
+
+      for (const stop of cleanup) stop();
+      cleanup = [];
+      document.body.replaceChildren();
+
+      copySpy.mockResolvedValueOnce(false);
+      const next = await openThreadMenu();
+      next.items[2].click();
+      await vi.waitFor(() => {
+        expect(actionFailure()).toBe("Couldn't copy");
+      });
+    } finally {
+      clearActionFailures();
+      copySpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });

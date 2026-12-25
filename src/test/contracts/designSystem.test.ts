@@ -1818,6 +1818,7 @@ describe("design system TSX contracts", () => {
     expect(contextLib).toContain('e.key === "F10" && e.shiftKey');
 
     const auditedOnContextMenuFiles = new Set([
+      "src/components/sidebar/PaneResizer.tsx",
       "src/components/sidebar/ThreadListFolder.tsx",
       "src/components/sidebar/ThreadListRow.tsx",
       "src/components/terminals/TerminalView.tsx",

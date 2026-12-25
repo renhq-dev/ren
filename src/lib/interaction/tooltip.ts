@@ -261,6 +261,7 @@ interface TooltipIntentOptions<T> {
   open: (target: T, instant: boolean) => boolean;
   close: (instant: boolean) => void;
   stillFocused: (target: T) => boolean;
+  stillHovered?: (target: T) => boolean;
   setTimer: (run: () => void, ms: number) => number;
   clearTimer: (id: number) => void;
   now: () => number;
@@ -297,6 +298,7 @@ export function createTooltipIntent<T>(options: TooltipIntentOptions<T>): Previe
     open: (target, instant) => options.open(target, instant),
     close: options.close,
     stillFocused: options.stillFocused,
+    stillHovered: options.stillHovered,
     setTimer: options.setTimer,
     clearTimer: options.clearTimer,
     now: options.now,

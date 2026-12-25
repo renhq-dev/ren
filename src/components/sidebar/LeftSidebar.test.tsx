@@ -154,7 +154,13 @@ describe("LeftSidebar", () => {
     retryBtn!.click();
     expect(onCheckForUpdates).toHaveBeenCalledTimes(1);
 
+    const desktopAside = host.querySelector("aside")!;
+    expect(desktopAside.getAttribute("role")).toBeNull();
+    expect(desktopAside.getAttribute("aria-modal")).toBeNull();
+
     setIsMobile(true);
+    expect(desktopAside.getAttribute("role")).toBe("dialog");
+    expect(desktopAside.getAttribute("aria-modal")).toBe("true");
     const mobileSettings = host.querySelector<HTMLButtonElement>(
       'button[data-focus-key="settings"][aria-label="Settings"]',
     );

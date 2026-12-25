@@ -138,6 +138,8 @@ export function LeftSidebar(props: LeftSidebarProps) {
         layout.leftSidebarGliding() ? (layout.leftSidebarOpen() ? "in" : "out") : undefined
       }
       data-motion={layout.isMobile() ? layout.mobileLeftSidebarMotion?.() : undefined}
+      role={layout.isMobile() && layout.leftSidebarVisible() ? "dialog" : undefined}
+      aria-modal={layout.isMobile() && layout.leftSidebarVisible() ? "true" : undefined}
       aria-label="Threads"
       aria-hidden={layout.leftSidebarPresent() ? "false" : "true"}
       onClick={(e) => props.onClick(e)}

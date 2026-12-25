@@ -149,4 +149,52 @@ describe("LinkPreview", () => {
     vi.advanceTimersByTime(PREVIEW_FOCUS_SETTLE_MS);
     expect(bubble.dataset.state).toBe("open");
   });
+
+  it("keeps pass-through preview open across the transit bridge and over the bubble, then closes cleanly once pointer moves away", () => {
+    hoverLink();
+    vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    const bubble = preview()!;
+    expect(bubble.dataset.state).toBe("open");
+    bubble.getBoundingClientRect = () => new DOMRect(80, 168, 180, 26);
+
+    linkEl.dispatchEvent(
+      new PointerEvent("pointerout", {
+        bubbles: true,
+        relatedTarget: scrollEl,
+        clientX: 110,
+        clientY: 197,
+        pointerType: "mouse",
+      }),
+    );
+    scrollEl.dispatchEvent(
+      new PointerEvent("pointerover", {
+        bubbles: true,
+        relatedTarget: linkEl,
+        clientX: 110,
+        clientY: 197,
+        pointerType: "mouse",
+      }),
+    );
+    document.body.dispatchEvent(
+      new PointerEvent("pointermove", {
+        bubbles: true,
+        clientX: 130,
+        clientY: 180,
+        pointerType: "mouse",
+      }),
+    );
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + 200);
+    expect(bubble.dataset.state).toBe("open");
+
+    document.body.dispatchEvent(
+      new PointerEvent("pointermove", {
+        bubbles: true,
+        clientX: 400,
+        clientY: 180,
+        pointerType: "mouse",
+      }),
+    );
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS);
+    expect(bubble.dataset.state).toBe("closed");
+  });
 });

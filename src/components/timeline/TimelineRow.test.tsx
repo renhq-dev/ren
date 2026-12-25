@@ -1,10 +1,15 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { actionFailure, clearActionFailures } from "../../lib/actionFailure";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { bindContextMenus } from "../../lib/interaction/contextMenu";
 import { resetMediaCachesForTest } from "../../lib/media/mediaCache";
 import { clearRemoteImageCache } from "../../lib/media/remoteMedia";
+import * as clipboard from "../../lib/platform/clipboard";
 import type { TimelineItem } from "../../lib/timeline/timeline";
+import { ContextMenuHost } from "../ui/ContextMenu";
+import { stubMatchMedia } from "../../test/domStubs";
 import { TimelineRow } from "./TimelineRow";
 
 let host: HTMLDivElement;
@@ -112,5 +117,68 @@ describe("TimelineRow user images", () => {
     expect(afterImg.dataset.imageState).toBe("loaded");
     expect(readFile).toHaveBeenCalledTimes(1);
     expect(host.innerHTML).not.toContain("/local-image");
+  });
+
+  it("announces message context-menu copy success politely and reports clipboard failure", async () => {
+    stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
+    clearActionFailures();
+    const copySpy = vi.spyOn(clipboard, "copyText");
+    const stopMenus = bindContextMenus(window, document);
+    try {
+      const item: TimelineItem = {
+        key: "user:copy-1",
+        type: "user_message",
+        text: "Copy this message",
+      };
+      dispose = render(
+        () => (
+          <div data-context-scope="">
+            <TimelineRow item={item} />
+            <ContextMenuHost />
+          </div>
+        ),
+        host,
+      );
+      const bubble = host.querySelector<HTMLElement>("[data-selectable='true']")!;
+      copySpy.mockResolvedValueOnce(true);
+      bubble.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 10,
+          clientY: 10,
+        }),
+      );
+      const copyItem = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) =>
+        el.textContent?.includes("Copy message"),
+      )!;
+      copyItem.click();
+      await vi.waitFor(() => {
+        expect(document.querySelector("[data-live-announce]")?.textContent?.trim()).toBe(
+          "Copied message",
+        );
+      });
+
+      copySpy.mockResolvedValueOnce(false);
+      bubble.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 10,
+          clientY: 10,
+        }),
+      );
+      const retryItem = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (el) => el.textContent?.includes("Copy message"),
+      )!;
+      retryItem.click();
+      await vi.waitFor(() => {
+        expect(actionFailure()).toBe("Couldn't copy");
+      });
+    } finally {
+      clearActionFailures();
+      stopMenus();
+      copySpy.mockRestore();
+    }
   });
 });

@@ -737,6 +737,16 @@ describe("NewThreadLocationBar", () => {
       expect(document.activeElement).toBe(mainRow);
 
       scrollIntoView.mockClear();
+      const imeLeft = new KeyboardEvent("keydown", {
+        key: "ArrowLeft",
+        bubbles: true,
+        cancelable: true,
+      });
+      Object.defineProperty(imeLeft, "keyCode", { value: 229 });
+      mainRow.dispatchEvent(imeLeft);
+      expect(imeLeft.defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(mainRow);
+
       mainRow.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }),
       );

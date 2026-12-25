@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import { createEnterPhase } from "../interaction/dialog";
+import { isImeKeyEvent } from "../interaction/keyGuards";
 import { prefersReducedMotion } from "../motion/gestures";
 import {
   createCarouselTrack,
@@ -30,6 +31,8 @@ import {
 } from "./lightboxStage";
 import { createLightboxTransitions } from "./lightboxTransitions";
 import { createLightboxGestures } from "./lightboxGestures";
+
+export type LightboxPanDirection = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown";
 
 interface LightboxControllerInput {
   image: () => LightboxImage | null;
@@ -293,23 +296,58 @@ export function createLightboxController(input: LightboxControllerInput) {
 
   const canZoom = () => !untrack(closing) && !activeIsVideo() && !transitions.revealPending();
 
-  const zoomIn = () => {
-    if (!canZoom()) return;
-    gestures.zoomAtCenter(KEY_ZOOM_STEP);
+  const commitImmediate = (next: PanState) => {
+    stopMotion();
+    transitions.restoreBackdrop();
+    commitView(next);
   };
 
-  const zoomOut = () => {
+  const zoomIn = (animate = true) => {
     if (!canZoom()) return;
-    gestures.zoomAtCenter(1 / KEY_ZOOM_STEP);
+    gestures.zoomAtCenter(KEY_ZOOM_STEP, animate);
   };
 
-  const resetZoom = () => {
+  const zoomOut = (animate = true) => {
     if (!canZoom()) return;
-    glideTo(FIT_VIEW);
+    gestures.zoomAtCenter(1 / KEY_ZOOM_STEP, animate);
+  };
+
+  const resetZoom = (animate = true) => {
+    if (!canZoom()) return;
+    if (animate) glideTo(FIT_VIEW);
+    else commitImmediate(FIT_VIEW);
+  };
+
+  const canPan = (direction: LightboxPanDirection): boolean => {
+    stage.viewportVersion();
+    const current = view();
+    if (!isZoomed(current)) return false;
+    const next = panByKey(current, direction, stage.viewport());
+    return Boolean(
+      next && (Math.abs(next.x - current.x) > 0.5 || Math.abs(next.y - current.y) > 0.5),
+    );
+  };
+
+  const panBy = (direction: LightboxPanDirection, animate = true) => {
+    if (!canZoom()) return;
+    const targetView = zoomSpring.isRunning() ? untrack(view) : pose;
+    if (!isZoomed(targetView)) return;
+    const next = panByKey(targetView, direction, stage.viewport());
+    if (!next) return;
+    if (animate) glideTo(next);
+    else commitImmediate(next);
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || untrack(closing)) return;
+    if (
+      e.defaultPrevented ||
+      isImeKeyEvent(e) ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey ||
+      untrack(closing)
+    )
+      return;
     const target = e.target as HTMLElement | null;
     const videoTarget = Boolean(target?.closest("video"));
     const videoSlide = activeIsVideo();
@@ -362,9 +400,9 @@ export function createLightboxController(input: LightboxControllerInput) {
       return;
     }
     if (videoSlide || transitions.revealPending()) return;
-    if (e.key === "+" || e.key === "=") gestures.zoomAtCenter(KEY_ZOOM_STEP);
-    else if (e.key === "-" || e.key === "_") gestures.zoomAtCenter(1 / KEY_ZOOM_STEP);
-    else if (e.key === "0") glideTo(FIT_VIEW);
+    if (e.key === "+" || e.key === "=") gestures.zoomAtCenter(KEY_ZOOM_STEP, false);
+    else if (e.key === "-" || e.key === "_") gestures.zoomAtCenter(1 / KEY_ZOOM_STEP, false);
+    else if (e.key === "0") commitImmediate(FIT_VIEW);
     else return;
     e.preventDefault();
   };
@@ -388,6 +426,8 @@ export function createLightboxController(input: LightboxControllerInput) {
     zoomIn,
     zoomOut,
     resetZoom,
+    canPan,
+    panBy,
     overlayRef: stage.overlayEl,
     setOverlayEl: stage.setOverlayEl,
     setBackdropEl: stage.setBackdropEl,

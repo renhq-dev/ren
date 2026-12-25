@@ -4,6 +4,7 @@ import { isCoarsePointer } from "../composer/composerKeys";
 import { PRIMARY_HOST_VALUE } from "../daemon/hostOptions";
 import { createArmConfirm } from "../interaction/confirm";
 import { ignoreHeldKey } from "../interaction/heldEnter";
+import { isImeKeyEvent } from "../interaction/keyGuards";
 import { createMenuSelectionBlink } from "../interaction/menuBlink";
 import { SHADOW_FOCUS_HOST } from "../interaction/overlay";
 import { resolveTabKey } from "../interaction/tabs";
@@ -295,7 +296,8 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   };
 
   const onRailKeyDown = (e: KeyboardEvent) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.defaultPrevented || isImeKeyEvent(e) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+      return;
     const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const rowWrap = active?.closest<HTMLElement>("[data-terminal-row]") ?? null;
     if (e.key === "ArrowRight" && rowWrap) {

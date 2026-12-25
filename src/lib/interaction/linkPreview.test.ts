@@ -3,6 +3,7 @@ import {
   createPreviewIntent,
   describeExternalLink,
   describeFileLink,
+  isPointInHoverBridge,
   isVisibleWithin,
   placeLinkPreview,
   PREVIEW_FOCUS_SETTLE_MS,
@@ -359,5 +360,23 @@ describe("isVisibleWithin", () => {
   it("drops a link that is off screen or has no box", () => {
     expect(isVisibleWithin({ left: 10, top: 820, right: 90, bottom: 838 }, [viewport])).toBe(false);
     expect(isVisibleWithin({ left: 10, top: 20, right: 10, bottom: 38 }, [viewport])).toBe(false);
+  });
+});
+
+describe("isPointInHoverBridge", () => {
+  const anchor = { left: 400, top: 400, right: 440, bottom: 440 };
+  const bubbleAbove = { left: 350, top: 366, right: 490, bottom: 394 };
+  const bubbleBelow = { left: 350, top: 446, right: 490, bottom: 474 };
+
+  it("matches points inside the bubble and transit trapezoid while rejecting outside points and empty boxes", () => {
+    expect(isPointInHoverBridge({ x: 420, y: 380 }, anchor, bubbleAbove)).toBe(true);
+    expect(isPointInHoverBridge({ x: 420, y: 397 }, anchor, bubbleAbove)).toBe(true);
+    expect(isPointInHoverBridge({ x: 340, y: 397 }, anchor, bubbleAbove)).toBe(false);
+    expect(isPointInHoverBridge({ x: 420, y: 350 }, anchor, bubbleAbove)).toBe(false);
+    expect(isPointInHoverBridge({ x: 420, y: 443 }, anchor, bubbleBelow)).toBe(true);
+    expect(isPointInHoverBridge({ x: 420, y: 460 }, anchor, bubbleBelow)).toBe(true);
+    expect(
+      isPointInHoverBridge({ x: 0, y: 0 }, anchor, { left: 0, top: 0, right: 0, bottom: 0 }),
+    ).toBe(false);
   });
 });

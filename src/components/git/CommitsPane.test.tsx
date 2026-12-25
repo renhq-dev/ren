@@ -96,10 +96,13 @@ describe("CommitsPane", () => {
     },
   );
 
-  it("says once that a branch has no commits of its own", () => {
+  it("says once that a branch has no commits of its own outside the commits listbox", () => {
     open([BASE], false);
     expect(host.textContent).toContain("No commits on this branch yet");
     expect(host.textContent).not.toContain("0 ahead");
+    const listbox = host.querySelector('[role="listbox"][aria-label="Commits"]')!;
+    expect(listbox.textContent).not.toContain("No commits on this branch yet");
+    expect(listbox.querySelector('[role="group"][aria-label="This branch"]')).toBeNull();
   });
 
   it("keeps the commit list in the rail and selects the same way on click and arrow keys", () => {

@@ -71,6 +71,46 @@ export interface ClipBox {
   bottom: number;
 }
 
+export interface PointerPoint {
+  x: number;
+  y: number;
+}
+
+export function isPointInBox(point: PointerPoint, box: ClipBox, margin = 0): boolean {
+  if (box.right <= box.left || box.bottom <= box.top) return false;
+  return (
+    point.x >= box.left - margin &&
+    point.x <= box.right + margin &&
+    point.y >= box.top - margin &&
+    point.y <= box.bottom + margin
+  );
+}
+
+export function isPointInHoverBridge(
+  point: PointerPoint,
+  anchor: ClipBox,
+  bubble: ClipBox,
+): boolean {
+  if (bubble.right <= bubble.left || bubble.bottom <= bubble.top) return false;
+  if (isPointInBox(point, bubble, 1)) return true;
+  if (anchor.right <= anchor.left || anchor.bottom <= anchor.top) return false;
+  if (bubble.bottom <= anchor.top && point.y >= bubble.bottom && point.y <= anchor.top) {
+    const span = anchor.top - bubble.bottom;
+    const t = span > 0 ? (point.y - bubble.bottom) / span : 0;
+    const minX = bubble.left + (anchor.left - bubble.left) * t;
+    const maxX = bubble.right + (anchor.right - bubble.right) * t;
+    return point.x >= minX - 1 && point.x <= maxX + 1;
+  }
+  if (bubble.top >= anchor.bottom && point.y >= anchor.bottom && point.y <= bubble.top) {
+    const span = bubble.top - anchor.bottom;
+    const t = span > 0 ? (point.y - anchor.bottom) / span : 0;
+    const minX = anchor.left + (bubble.left - anchor.left) * t;
+    const maxX = anchor.right + (bubble.right - anchor.right) * t;
+    return point.x >= minX - 1 && point.x <= maxX + 1;
+  }
+  return false;
+}
+
 export function isVisibleWithin(rect: ClipBox, clips: readonly ClipBox[]): boolean {
   if (rect.right <= rect.left || rect.bottom <= rect.top) return false;
   return clips.every(
@@ -152,6 +192,7 @@ interface PreviewIntentOptions<T> {
   open: (target: T, instant: boolean, pointerY: number | null) => boolean;
   close: (instant: boolean) => void;
   stillFocused: (target: T) => boolean;
+  stillHovered?: (target: T) => boolean;
   setTimer: (run: () => void, ms: number) => number;
   clearTimer: (id: number) => void;
   now: () => number;
@@ -167,6 +208,7 @@ interface PreviewIntentOptions<T> {
 export interface PreviewIntent<T> {
   hover: (target: T, pointerY: number) => void;
   focus: (target: T) => void;
+  hold: (target: T) => void;
   leave: (target: T) => void;
   scroll: () => void;
   dismiss: () => boolean;
@@ -222,16 +264,19 @@ export function createPreviewIntent<T>(options: PreviewIntentOptions<T>): Previe
     return true;
   };
 
+  const stillActive = (target: T) =>
+    options.stillFocused(target) || Boolean(options.stillHovered?.(target));
+
   const scheduleLeave = () => {
     if (shown === null) return;
     cancelLeave();
     if (leaveDelayMs <= 0) {
-      if (!options.stillFocused(shown)) close(false, true);
+      if (!stillActive(shown)) close(false, true);
       return;
     }
     leaveTimer = options.setTimer(() => {
       leaveTimer = 0;
-      if (shown !== null && !options.stillFocused(shown)) close(false, true);
+      if (shown !== null && !stillActive(shown)) close(false, true);
     }, leaveDelayMs);
   };
 
@@ -256,7 +301,7 @@ export function createPreviewIntent<T>(options: PreviewIntentOptions<T>): Previe
         show(target, focusInstant, null);
       } else {
         cancelPending();
-        if (shown !== null && !options.stillFocused(shown) && !leaveTimer) {
+        if (shown !== null && !stillActive(shown) && !leaveTimer) {
           scheduleLeave();
         }
       }
@@ -291,15 +336,18 @@ export function createPreviewIntent<T>(options: PreviewIntentOptions<T>): Previe
       focusing = true;
       settleFocus(target);
     },
+    hold(target) {
+      if (target === shown) cancelLeave();
+    },
     leave(target) {
       if (target === pending) {
         cancelPending();
-        if (shown !== null && !options.stillFocused(shown) && !leaveTimer) {
+        if (shown !== null && !stillActive(shown) && !leaveTimer) {
           scheduleLeave();
         }
         return;
       }
-      if (target === shown) scheduleLeave();
+      if (target === shown && !leaveTimer) scheduleLeave();
     },
     scroll() {
       if (focusing && pending !== null) settleFocus(pending);

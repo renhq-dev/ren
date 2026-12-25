@@ -14,6 +14,7 @@ import SquareCode from "lucide-solid/icons/square-code";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { HostOption } from "../../lib/daemon/hostOptions";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { resolveTabKey } from "../../lib/interaction/tabs";
 import { HostGlyph } from "../ui/HostGlyph";
 import { LiveDot } from "../ui/LiveDot";
@@ -182,6 +183,8 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
   const onKeyDown = (e: KeyboardEvent) => {
     if (
       props.disabled ||
+      e.defaultPrevented ||
+      isImeKeyEvent(e) ||
       e.altKey ||
       e.ctrlKey ||
       e.metaKey ||

@@ -85,3 +85,40 @@ it("ignores IME keyCode 229 keyboard events", () => {
   expect(ev.defaultPrevented).toBe(false);
   expect(separator.getAttribute("aria-valuenow")).toBe("300");
 });
+
+it("offers a single-pointer width step and reset menu on click/contextmenu without opening after a drag", () => {
+  const { separator, layout } = mount("left");
+
+  separator.dispatchEvent(
+    new MouseEvent("pointerdown", { bubbles: true, clientX: 260, clientY: 200 }),
+  );
+  separator.dispatchEvent(
+    new MouseEvent("pointermove", { bubbles: true, clientX: 290, clientY: 200 }),
+  );
+  separator.dispatchEvent(
+    new MouseEvent("click", { bubbles: true, detail: 1, clientX: 290, clientY: 200 }),
+  );
+  expect(document.querySelector('[role="menu"][data-pane-resize-menu="left"]')).toBeNull();
+
+  separator.dispatchEvent(
+    new MouseEvent("pointerdown", { bubbles: true, clientX: 260, clientY: 200 }),
+  );
+  separator.dispatchEvent(
+    new MouseEvent("click", { bubbles: true, detail: 1, clientX: 260, clientY: 200 }),
+  );
+  const menu = document.querySelector<HTMLElement>('[role="menu"][data-pane-resize-menu="left"]');
+  expect(menu).not.toBeNull();
+  const items = [...menu!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  expect(items.map((el) => el.textContent?.trim())).toEqual(["Wider", "Narrower", "Reset width"]);
+
+  items[0].click();
+  expect(separator.getAttribute("aria-valuenow")).toBe("332");
+  expect(document.querySelector('[role="menu"][data-pane-resize-menu="left"]')).not.toBeNull();
+
+  items[1].click();
+  expect(separator.getAttribute("aria-valuenow")).toBe("300");
+
+  items[2].click();
+  expect(layout.resetPaneWidth).toHaveBeenCalledWith("left");
+  expect(menu!.dataset.state).toBe("closed");
+});

@@ -16,7 +16,7 @@ import { cancelHoverGlidesWithin } from "../../lib/motion/hoverGlide";
 import { focusFirstMenuItem } from "../../lib/interaction/menuKeys";
 import { createOpenSession } from "../../lib/threads/openSession";
 import { isCoarsePointer } from "../../lib/composer/composerKeys";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import {
   bindOverlay,
   tabbableIn,
@@ -368,7 +368,15 @@ export function Popover<T>(props: PopoverProps<T>) {
   };
 
   const leaveByTab = (e: KeyboardEvent) => {
-    if (e.key !== "Tab" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (
+      e.key !== "Tab" ||
+      e.defaultPrevented ||
+      isImeKeyEvent(e) ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey
+    )
+      return;
     const el = untrack(panel);
     if (!el || !tabLeaves(el, e.shiftKey)) return;
     const anchor = anchorElement();
@@ -600,6 +608,7 @@ export function Popover<T>(props: PopoverProps<T>) {
             target?.closest<HTMLElement>("button, [role='menuitem'], [tabindex]") ?? null;
         };
         const onPanelKeyDown = (e: KeyboardEvent) => {
+          if (isImeKeyEvent(e)) return;
           if (e.key === "Enter" || e.key === " ") keyboardAction = true;
         };
         const onPanelClick = (e: MouseEvent) => {

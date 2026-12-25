@@ -128,6 +128,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
     waitingPopupRole({
       hasThreads: hasThreads(),
       tasks: waitingWork(),
+      commands: commands(),
       stopError: props.activity.stopError(),
     }),
   );

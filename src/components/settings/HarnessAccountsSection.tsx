@@ -1,5 +1,5 @@
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
-import { createMemo, Match, Show, Switch } from "solid-js";
+import { createMemo, createUniqueId, Match, Show, Switch } from "solid-js";
 import LogIn from "lucide-solid/icons/log-in";
 import Trash from "lucide-solid/icons/trash";
 import { ANTIGRAVITY_HARNESS_ID } from "../../lib/usage/apiKeyFallback";
@@ -215,6 +215,15 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
               );
               const removing = () => props.store.removingAccounts().has(account().id);
               const removingSlow = createDelayedPending(removing);
+              const errorId = createUniqueId();
+              const accountError = () => {
+                const current = state();
+                return current?.kind === "error" ? current.message : null;
+              };
+              const signedInHighlight = () => {
+                const current = state();
+                return current?.kind === "signed_in" && current.highlight;
+              };
               return (
                 <div
                   class={`${list.row} ${styles.accountRow} ${rowToneClass()}`}
@@ -226,7 +235,12 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                       <span class={list.title}>{account().label}</span>
                       <Show when={badge()}>
                         {(pill) => (
-                          <Pill size="sm" tone={pill().tone}>
+                          <Pill
+                            size="sm"
+                            tone={pill().tone}
+                            role={signedInHighlight() ? "status" : undefined}
+                            aria-live={signedInHighlight() ? "polite" : undefined}
+                          >
                             {pill().label}
                           </Pill>
                         )}
@@ -248,7 +262,11 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                       }
                     >
                       <Match when={state()?.kind === "setting_up"}>
-                        <span class={`${list.subtitle} ${styles.accountLive}`}>
+                        <span
+                          class={`${list.subtitle} ${styles.accountLive}`}
+                          role="status"
+                          aria-live="polite"
+                        >
                           <span class={styles.accountLiveSlot} aria-hidden="true">
                             <LiveDot />
                           </span>
@@ -256,7 +274,11 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                         </span>
                       </Match>
                       <Match when={state()?.kind === "checking_sign_in"}>
-                        <span class={`${list.subtitle} ${styles.accountLive}`}>
+                        <span
+                          class={`${list.subtitle} ${styles.accountLive}`}
+                          role="status"
+                          aria-live="polite"
+                        >
                           <span class={styles.accountLiveSlot} aria-hidden="true">
                             <LiveDot />
                           </span>
@@ -270,20 +292,22 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                             .afterSignIn
                         }
                       >
-                        <span class={`${list.subtitle} ${styles.accountStatusWarn}`}>
+                        <span
+                          class={`${list.subtitle} ${styles.accountStatusWarn}`}
+                          role="status"
+                          aria-live="polite"
+                        >
                           Not signed in yet
                         </span>
                       </Match>
-                      <Match
-                        when={
-                          state()?.kind === "error"
-                            ? (state() as Extract<AccountVerificationState, { kind: "error" }>)
-                                .message
-                            : null
-                        }
-                      >
+                      <Match when={accountError()}>
                         {(message) => (
-                          <span class={`${list.subtitle} ${styles.accountStatusError}`}>
+                          <span
+                            id={errorId}
+                            class={`${list.subtitle} ${styles.accountStatusError}`}
+                            role="status"
+                            aria-live="polite"
+                          >
                             {message()}
                           </span>
                         )}
@@ -295,6 +319,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                       <Button
                         {...signInButtonProps()}
                         disabled={!props.connected || removing() || signInAction().disabled}
+                        aria-describedby={accountError() ? errorId : undefined}
                         data-account-signin={account().id}
                         onClick={() => handleSignIn(account())}
                       >

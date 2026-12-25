@@ -463,49 +463,57 @@ export function CommitsRail(props: CommitsPaneProps) {
           props.state.commitsReturn.ref(el);
           attachScrollFade(el);
           attachHoverGlide(el, { rows: `.${styles.row}` });
-          attachRovingTabIndex(el, { items: LISTBOX_OPTIONS });
         }}
         class={styles.list}
-        role="listbox"
-        aria-label="Commits"
-        aria-orientation="vertical"
-        onKeyDown={(e) =>
-          railKeyDown(e, e.currentTarget, {
-            follow: !props.isMobile,
-            preview: (sha) => props.state.selectCommit(sha),
-            drill: true,
-          })
-        }
       >
-        <Show when={props.state.groups().own.length > 0 || props.history.baseRef()}>
-          <div class={styles.groupList} role="group" aria-label="This branch">
-            <Show when={props.history.baseRef()}>
-              <SectionHeader class={styles.group} aria-hidden="true">
-                This branch
-              </SectionHeader>
-              <Show when={props.state.groups().own.length === 0}>
-                <div class={styles.note}>No commits on this branch yet</div>
-              </Show>
-            </Show>
-            <Keyed each={props.state.groups().own} by={(entry) => entry.sha}>
-              {renderCommit}
-            </Keyed>
+        <Show when={props.history.baseRef() && props.state.groups().own.length === 0}>
+          <div class={styles.groupList}>
+            <SectionHeader class={styles.group}>This branch</SectionHeader>
+            <div class={styles.note}>No commits on this branch yet</div>
           </div>
         </Show>
-        <Show when={props.state.groups().base.length > 0}>
-          <div class={styles.groupList} role="group" aria-label="Base">
-            <Show when={props.history.baseRef()}>
-              {(ref) => (
-                <SectionHeader class={styles.group} aria-hidden="true" meta={baseName(ref())}>
-                  Base
+        <div
+          ref={(el) => attachRovingTabIndex(el, { items: LISTBOX_OPTIONS })}
+          class={styles.listItems}
+          role="listbox"
+          aria-label="Commits"
+          aria-orientation="vertical"
+          onKeyDown={(e) => {
+            if (!listEl) return;
+            railKeyDown(e, listEl, {
+              follow: !props.isMobile,
+              preview: (sha) => props.state.selectCommit(sha),
+              drill: true,
+            });
+          }}
+        >
+          <Show when={props.state.groups().own.length > 0}>
+            <div class={styles.groupList} role="group" aria-label="This branch">
+              <Show when={props.history.baseRef()}>
+                <SectionHeader class={styles.group} aria-hidden="true">
+                  This branch
                 </SectionHeader>
-              )}
-            </Show>
-            <Keyed each={props.state.groups().base} by={(entry) => entry.sha}>
-              {renderCommit}
-            </Keyed>
-          </div>
-        </Show>
+              </Show>
+              <Keyed each={props.state.groups().own} by={(entry) => entry.sha}>
+                {renderCommit}
+              </Keyed>
+            </div>
+          </Show>
+          <Show when={props.state.groups().base.length > 0}>
+            <div class={styles.groupList} role="group" aria-label="Base">
+              <Show when={props.history.baseRef()}>
+                {(ref) => (
+                  <SectionHeader class={styles.group} aria-hidden="true" meta={baseName(ref())}>
+                    Base
+                  </SectionHeader>
+                )}
+              </Show>
+              <Keyed each={props.state.groups().base} by={(entry) => entry.sha}>
+                {renderCommit}
+              </Keyed>
+            </div>
+          </Show>
+        </div>
       </div>
     </Show>
   );

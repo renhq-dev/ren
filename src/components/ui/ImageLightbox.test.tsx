@@ -933,4 +933,120 @@ describe("ImageLightbox unified video and mixed galleries", () => {
     expect(status().textContent).toBe("Video 2 of 2");
     expect(dialog.querySelector('button[aria-label="Zoom in"]')).toBeNull();
   });
+
+  it("renders focus-edge sentinels so forward Tab enters <video controls> and wraps from the end sentinel", () => {
+    const items: LightboxImage[] = [
+      { kind: "video", src: "https://example.test/clip.mp4", alt: "clip.mp4" },
+    ];
+    const [image, setImage] = createSignal<LightboxImage | null>(items[0]);
+    const host = document.createElement("div");
+    document.body.append(host);
+    const offsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetParent");
+    Object.defineProperty(HTMLElement.prototype, "offsetParent", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.isConnected ? this.parentElement : null;
+      },
+    });
+    try {
+      dispose = render(
+        () => (
+          <ImageLightboxView
+            image={image()}
+            items={items}
+            index={0}
+            onClose={() => setImage(null)}
+          />
+        ),
+        host,
+      );
+
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      const startEdge = dialog.querySelector<HTMLElement>('[data-focus-edge="start"]');
+      const endEdge = dialog.querySelector<HTMLElement>('[data-focus-edge="end"]');
+      const video = dialog.querySelector<HTMLVideoElement>("video[data-active-slide]")!;
+      expect(startEdge?.tabIndex).toBe(0);
+      expect(endEdge?.tabIndex).toBe(0);
+
+      const activeSpy = vi.spyOn(document, "activeElement", "get").mockReturnValue(video);
+      const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+      document.dispatchEvent(tab);
+      activeSpy.mockRestore();
+      expect(tab.defaultPrevented).toBe(false);
+
+      endEdge!.focus();
+      const firstControl = dialog.querySelector<HTMLElement>('button[aria-label="Save video"]')!;
+      expect(document.activeElement).toBe(firstControl);
+    } finally {
+      if (offsetParent) Object.defineProperty(HTMLElement.prototype, "offsetParent", offsetParent);
+    }
+  });
+
+  it("commits keyboard zoom immediately without spring animation, guards IME 229, and offers single-pointer zoomed pan", () => {
+    stubMatchMedia(() => false);
+    const animateSpy = vi.fn(() => ({
+      cancel: vi.fn(),
+      addEventListener: vi.fn(),
+      currentTime: 0,
+      onfinish: null,
+    }));
+    Element.prototype.animate = animateSpy as unknown as typeof Element.prototype.animate;
+    const items: LightboxImage[] = [
+      { kind: "image", src: "https://example.test/one.png", alt: "Shot one" },
+      { kind: "image", src: "https://example.test/two.png", alt: "Shot two" },
+    ];
+    const [index, setIndex] = createSignal<number | null>(0);
+    const host = document.createElement("div");
+    document.body.append(host);
+
+    try {
+      dispose = render(
+        () => (
+          <ImageLightboxView
+            image={index() === null ? null : items[index()!]}
+            items={items}
+            index={index() ?? 0}
+            onIndexChange={setIndex}
+            onClose={() => setIndex(null)}
+          />
+        ),
+        host,
+      );
+
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      const img = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
+      const stage = dialog.querySelector<HTMLElement>("[data-lightbox-track]")!.parentElement!;
+      stubViewportSize(stage, img, 800, 600);
+      animateSpy.mockClear();
+
+      const imePlus = new KeyboardEvent("keydown", { key: "+", bubbles: true, cancelable: true });
+      Object.defineProperty(imePlus, "keyCode", { value: 229 });
+      dialog.dispatchEvent(imePlus);
+      expect(imePlus.defaultPrevented).toBe(false);
+      expect(dialog.querySelector('button[aria-label^="Reset zoom"]')?.textContent).toBe("100%");
+      expect(dialog.querySelector('[role="group"][aria-label="Pan"]')).toBeNull();
+
+      const plus = new KeyboardEvent("keydown", { key: "+", bubbles: true, cancelable: true });
+      dialog.dispatchEvent(plus);
+      expect(plus.defaultPrevented).toBe(true);
+      expect(dialog.querySelector('button[aria-label^="Reset zoom"]')?.textContent).toBe("150%");
+      expect(animateSpy).not.toHaveBeenCalled();
+
+      const panGroup = dialog.querySelector('[role="group"][aria-label="Pan"]');
+      expect(panGroup).not.toBeNull();
+      const panLeft = dialog.querySelector<HTMLButtonElement>('button[aria-label="Pan left"]')!;
+      panLeft.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      expect(img.style.transform).toContain("translate3d(");
+      expect(img.style.transform).not.toBe("translate3d(0.00px, 0.00px, 0) scale(1.5000)");
+
+      const zero = new KeyboardEvent("keydown", { key: "0", bubbles: true, cancelable: true });
+      dialog.dispatchEvent(zero);
+      expect(zero.defaultPrevented).toBe(true);
+      expect(dialog.querySelector('button[aria-label^="Reset zoom"]')?.textContent).toBe("100%");
+      expect(dialog.querySelector('[role="group"][aria-label="Pan"]')).toBeNull();
+      expect(animateSpy).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "animate");
+    }
+  });
 });

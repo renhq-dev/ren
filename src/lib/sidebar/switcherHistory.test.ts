@@ -89,12 +89,13 @@ describe("describeHistoryOption", () => {
           accountTag: "Work",
           details: ["ren / main"],
           unavailableReason: null,
+          error: "Branch is checked out elsewhere",
         },
         "5m ago",
       ),
     ).toEqual({
       label: "Resume Billing audit",
-      description: "Work, ren / main, 5m ago",
+      description: "Work, ren / main, 5m ago, Branch is checked out elsewhere",
     });
   });
 });

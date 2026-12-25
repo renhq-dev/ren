@@ -18,6 +18,7 @@ import Maximize2 from "lucide-solid/icons/maximize-2";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import Split from "lucide-solid/icons/split";
 import { reportActionFailure } from "../../lib/actionFailure";
+import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { copyText } from "../../lib/platform/clipboard";
 import {
   codeMenuItems,
@@ -83,10 +84,14 @@ export function provideContextMenu(el: Element, provider: ContextMenuProvider): 
   providers.set(el, provider);
 }
 
-const copy = (text: string) =>
-  void copyText(text).then((copied) => {
-    if (!copied) reportActionFailure("Couldn't copy");
-  });
+const copy = (text: string, announcement = "Copied") =>
+  void copyText(text).then(
+    (copied) => {
+      if (copied) announcePolite(announcement);
+      else reportActionFailure("Couldn't copy");
+    },
+    () => reportActionFailure("Couldn't copy"),
+  );
 
 function returnTarget(focused: HTMLElement | null, source: Element): HTMLElement | undefined {
   if (isFocusableTarget(focused)) return focused;
@@ -121,7 +126,7 @@ function itemsFor(target: Element): { el: Element; items: readonly ContextMenuIt
       items: threadMenuItems({
         peek: () => followThreadLink(threadRef, "peek", sourceHostId),
         open: () => followThreadLink(threadRef, "open", sourceHostId),
-        copyId: () => copy(threadLinkId(threadRef, sourceHostId)),
+        copyId: () => copy(threadLinkId(threadRef, sourceHostId), "Copied thread ID"),
       }),
     };
   }
@@ -133,12 +138,17 @@ function itemsFor(target: Element): { el: Element; items: readonly ContextMenuIt
       items: fileMenuItems({
         path,
         open,
-        copy,
+        copy: (value) => copy(value, "Copied path"),
         reveal: isMacDesktop() && isLocal ? reveal : undefined,
       }),
     };
   }
-  if (found.kind === "code") return { el: found.el, items: codeMenuItems(found.code, copy) };
+  if (found.kind === "code") {
+    return {
+      el: found.el,
+      items: codeMenuItems(found.code, (value) => copy(value, "Copied code")),
+    };
+  }
   if (found.kind === "image") {
     const src = stripImageRetryParam((found.el as HTMLImageElement).src || found.src);
     return { el: found.el, items: imageMenuItems(open, () => void saveImage(src)) };
