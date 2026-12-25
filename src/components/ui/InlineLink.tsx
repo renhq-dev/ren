@@ -17,11 +17,11 @@ export function InlineAction(
 
 export function InlineExternalLink(props: {
   href: string;
-  tone?: "accent" | "muted";
+  muted?: boolean;
   class?: string;
   children: JSX.Element;
 }) {
-  const muted = () => props.tone === "muted";
+  const muted = () => Boolean(props.muted);
   return (
     <a
       class={`${styles.link} ${styles.action} ${styles.external} ${muted() ? styles.muted : ""} ${props.class ?? ""}`}

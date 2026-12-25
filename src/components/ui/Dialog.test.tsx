@@ -177,7 +177,7 @@ describe("Dialog contract", () => {
             when={open()}
             sheet={false}
             surface="glass"
-            exitVariant="promote"
+            promoteExit
             aria-label="QS"
             onClose={() => setOpen(false)}
           >

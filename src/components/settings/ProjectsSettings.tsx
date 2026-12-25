@@ -55,6 +55,7 @@ import {
   type ScrollFadeHandle,
 } from "../../lib/motion/scrollFade";
 import { sameProjectDefault, type ProjectDefault } from "../../lib/sidebar/sidebar";
+import { BaseButton } from "../ui/BaseButton";
 import LocationFormView from "../ui/LocationFormView";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
@@ -774,7 +775,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                   detail="Add a local path, clone from GitHub, or start a new directory."
                 >
                   <PaneAction
-                    variant="primary"
+                    primary
                     data-add-project
                     disabled={!props.connected}
                     onClick={openAdd}
@@ -793,8 +794,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                 <div ref={glideSettingsRows} class={list.groupCard}>
                   <Keyed each={rows()} by={(row) => row.projectId}>
                     {(row) => (
-                      <button
-                        type="button"
+                      <BaseButton
                         class={list.row}
                         data-project-row={row().projectId}
                         onClick={() => {
@@ -829,7 +829,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                           class={list.chevron}
                           aria-hidden="true"
                         />
-                      </button>
+                      </BaseButton>
                     )}
                   </Keyed>
                 </div>

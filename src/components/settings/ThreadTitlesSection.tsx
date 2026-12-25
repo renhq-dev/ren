@@ -54,7 +54,7 @@ import { ModelField, type ModelFieldTarget } from "./ModelField";
 import list from "../ui/SettingsList.module.css";
 import { LoadingPane, MessagePane } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
-import { TargetLabel } from "../ui/TargetLabel";
+import { TargetLabel } from "./TargetLabel";
 import { SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 

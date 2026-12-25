@@ -502,10 +502,7 @@ export function ApiKeySection(props: {
                           {(hint) => <span class={`${styles.hint} ${parts.mono}`}>{hint()}</span>}
                         </Show>
                         Billed per token
-                        <InlineExternalLink
-                          href={HARNESS_KEY_SPECS[props.harness].spendUrl}
-                          tone="muted"
-                        >
+                        <InlineExternalLink href={HARNESS_KEY_SPECS[props.harness].spendUrl} muted>
                           Spend
                         </InlineExternalLink>
                       </span>

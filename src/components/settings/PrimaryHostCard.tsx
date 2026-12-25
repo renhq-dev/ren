@@ -12,6 +12,7 @@ import type { RemoteAccessStatus } from "../../lib/platform/remoteAccess";
 import { restartLocalService } from "../../lib/settings/localRestart";
 import { describeDaemon, describePrimaryHost } from "../../lib/settings/systemAdmin";
 import type { SystemStore } from "../../lib/settings/systemStore";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { HostGlyph } from "../ui/HostGlyph";
 import list from "../ui/SettingsList.module.css";
@@ -169,12 +170,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
       </div>
       <Show when={props.onOpenRemoteAccess}>
         {(openRemoteAccess) => (
-          <button
-            type="button"
-            class={list.row}
-            data-remote-access=""
-            onClick={() => openRemoteAccess()()}
-          >
+          <BaseButton class={list.row} data-remote-access="" onClick={() => openRemoteAccess()()}>
             <span class={styles.glyph}>
               <MonitorSmartphone size={15} strokeWidth={1.85} aria-hidden="true" />
             </span>
@@ -196,7 +192,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
               )}
             </Show>
             <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
-          </button>
+          </BaseButton>
         )}
       </Show>
       <HostSystemActions

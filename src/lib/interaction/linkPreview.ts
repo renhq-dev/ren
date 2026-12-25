@@ -1,6 +1,29 @@
 import { formatHomePath, type FileLink } from "../links";
 import { clamp } from "./placement";
-import type { ThreadLinkGlyph, ThreadLinkInfo } from "../threads/threadLinks";
+import {
+  THREAD_LINK_CLASS,
+  type ThreadLinkGlyph,
+  type ThreadLinkInfo,
+} from "../threads/threadLinks";
+
+const LINK_PREVIEW_SELECTOR = "a[href], button[data-file-path], button[data-thread-id]";
+const LINK_PREVIEW_SCOPE = `[data-selectable='true'], .${THREAD_LINK_CLASS}`;
+
+export function findLinkPreviewTarget(
+  target: EventTarget | null,
+  root?: HTMLElement,
+): HTMLElement | null {
+  if (!(target instanceof Element)) return null;
+  const link = target.closest<HTMLElement>(LINK_PREVIEW_SELECTOR);
+  if (!link) return null;
+  if (root && !root.contains(link)) return null;
+  return link.closest(LINK_PREVIEW_SCOPE) ? link : null;
+}
+
+export function isLinkPreviewTrigger(node: EventTarget | null): boolean {
+  const link = findLinkPreviewTarget(node);
+  return Boolean(link && !link.hasAttribute("data-tooltip"));
+}
 
 export interface LinkPreviewText {
   kind: "external" | "file" | "thread";

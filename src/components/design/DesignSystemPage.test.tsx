@@ -61,7 +61,7 @@ describe("design workbench sections and URL state", () => {
     expect(host.textContent).toContain("Verification command failed");
   });
 
-  it("drives Motion playback speed toggle, live spring tuner sliders, and A/B probes", () => {
+  it("drives Motion playback speed toggle across core motion specimens", () => {
     dispose = render(() => <MotionSection />, host);
 
     const bar = host.querySelector<HTMLElement>("[data-motion-speed]");
@@ -74,46 +74,9 @@ describe("design workbench sections and URL state", () => {
     quarter!.click();
     expect(bar?.dataset.motionSpeed).toBe("0.25");
     expect(bar?.style.getPropertyValue("--motion-slowmo")).toBe("4");
-
-    const stiffnessInput = host.querySelector<HTMLInputElement>(
-      'input[aria-label="Spring stiffness"]',
-    );
-    expect(stiffnessInput).toBeTruthy();
-    stiffnessInput!.value = "640";
-    stiffnessInput!.dispatchEvent(new Event("input", { bubbles: true }));
-
-    const output = host.querySelector<HTMLElement>("[data-tuner-output]");
-    expect(output?.textContent).toContain("stiffness: 640");
-    expect(output?.textContent).toContain("satisfies SpringPreset");
-    expect(host.querySelector("[data-tabs-clip-probe]")).toBeTruthy();
-
-    stiffnessInput!.value = "2000";
-    stiffnessInput!.dispatchEvent(new Event("input", { bubbles: true }));
-    const massInput = host.querySelector<HTMLInputElement>('input[aria-label="Spring mass"]');
-    massInput!.value = "3";
-    massInput!.dispatchEvent(new Event("input", { bubbles: true }));
-    const snapBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
-      (btn) => btn.textContent?.trim() === "Snap ζ = 1.00",
-    );
-    snapBtn!.click();
-    const dampingInput = host.querySelector<HTMLInputElement>('input[aria-label="Spring damping"]');
-    expect(Number(dampingInput!.max)).toBeGreaterThanOrEqual(155);
-    expect(dampingInput!.value).toBe("154.9");
-
-    const prodRail = host.querySelector<HTMLElement>('[aria-label="Production tabs rail probe"]')!;
-    const prodRadios = [...prodRail.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
-    expect(prodRadios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1]);
-    prodRadios[0].focus();
-    prodRadios[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    expect(prodRadios[1].getAttribute("aria-checked")).toBe("true");
-    expect(prodRadios.map((r) => r.tabIndex)).toEqual([-1, 0, -1, -1]);
-    expect(document.activeElement).toBe(prodRadios[1]);
-
-    const clipRail = host.querySelector<HTMLElement>(
-      '[aria-label="Experimental clip-path rail probe"]',
-    )!;
-    const clipRadios = [...clipRail.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
-    expect(clipRadios.map((r) => r.tabIndex)).toEqual([-1, 0, -1, -1]);
+    expect(host.querySelector("[data-spring-reverse]")).toBeTruthy();
+    expect(host.querySelector("[data-spring-pad]")).toBeTruthy();
+    expect(host.querySelector("[data-flip-list]")).toBeTruthy();
   });
 
   it("scopes the dev-only OKLCH neutral chroma probe to preview cards and pins reference card tokens", () => {

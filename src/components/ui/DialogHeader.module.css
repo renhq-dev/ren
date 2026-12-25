@@ -245,28 +245,6 @@
     max-width: calc(100% - 176px);
   }
 
-  .titlePath {
-    display: flex;
-    align-items: center;
-    max-width: 100%;
-    min-height: 44px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    letter-spacing: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .titlePath[aria-expanded="true"] {
-    display: block;
-    padding-block: 12px;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
   .titleIcon {
     flex-shrink: 0;
     display: flex;

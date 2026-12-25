@@ -455,7 +455,7 @@ export function UsageReportCard(props: UsageReportCardProps) {
                   fallback={
                     <Show when={apiKeyKind()}>
                       {(kind) => (
-                        <InlineExternalLink href={HARNESS_KEY_SPECS[kind()].spendUrl} tone="muted">
+                        <InlineExternalLink href={HARNESS_KEY_SPECS[kind()].spendUrl} muted>
                           Spend
                         </InlineExternalLink>
                       )}

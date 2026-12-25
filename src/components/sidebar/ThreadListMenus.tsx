@@ -12,12 +12,6 @@ import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
 import { escapeStepsBack } from "../../lib/interaction/overlay";
 import { placeMenu } from "../../lib/interaction/placement";
-import {
-  attachRovingTabIndex,
-  createRovingFocus,
-  MENU_ITEMS,
-} from "../../lib/interaction/rovingFocus";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { haptic } from "../../lib/platform/platform";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import {
@@ -32,8 +26,9 @@ import {
   type ThreadActionHandlers,
   type ThreadPendingState,
 } from "../thread/ThreadActions";
+import { BaseButton } from "../ui/BaseButton";
 import { useArmAnnouncement } from "../ui/ArmedButton";
-import { attachMenuGlide } from "../ui/menuGlide";
+import { MenuPopover } from "../ui/MenuPopover";
 import rows from "../ui/MenuRows.module.css";
 import { requestName } from "../../lib/interaction/namePrompt";
 import { Popover, type VirtualAnchor } from "../ui/Popover";
@@ -77,7 +72,6 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
   const openMenu = createMemo(() => props.openMenu);
   const sidebarFolders = createMemo(() => props.sidebarState.folders);
   const sortMode = createMemo(() => props.sidebarState.sortMode);
-  const moveInFolderMenu = createRovingFocus({ items: MENU_ITEMS });
   const getListEl = createMemo(() => props.getListEl);
   const onCloseMenuProp = createMemo(() => props.onCloseMenu);
   const onPeek = createMemo(() => props.onPeek);
@@ -285,38 +279,30 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
         )}
       </Popover>
 
-      <Popover
+      <MenuPopover
         when={folderMenu()}
         anchor={() => openMenu()?.anchor}
         place={placeMenu}
         portal
         motion={menuMotion()}
         byKeyboard={Boolean(openMenu()?.byKeyboard)}
-        instantOpen
         initialFocus={menuFocus()}
         onClose={closeMenu}
         class={`${styles.menu} ${styles.menuFolder}`}
         data-sidebar-menu="true"
         data-blinking={folderBlink.isBlinking() ? "true" : undefined}
-        role="menu"
         aria-label={folderMenuLabel()}
-        onKeyDown={moveInFolderMenu}
+        scrollFade
+        listRef={(el) => {
+          folderMenuEl = el;
+        }}
       >
         {(folder) => (
-          <div
-            ref={(el) => {
-              folderMenuEl = el;
-              attachScrollFade(el);
-              attachMenuGlide(el);
-              attachRovingTabIndex(el, { items: MENU_ITEMS });
-            }}
-            class={rows.scroll}
-          >
+          <>
             <Show when={props.onNewThreadIn}>
               {(start) => (
                 <>
-                  <button
-                    type="button"
+                  <BaseButton
                     role="menuitem"
                     class={rows.row}
                     onClick={() => {
@@ -329,14 +315,13 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                       <SquarePen size={15} strokeWidth={1.85} class={rows.rowIcon} />
                       <span class={rows.rowLabel}>New thread in {folder().name}</span>
                     </span>
-                  </button>
+                  </BaseButton>
                   <div class={rows.divider} role="separator" />
                 </>
               )}
             </Show>
             <Show when={props.onReorderFolder}>
-              <button
-                type="button"
+              <BaseButton
                 role="menuitem"
                 class={rows.row}
                 disabled={folderPosition().index <= 0}
@@ -347,9 +332,8 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                   <ChevronUp size={15} strokeWidth={1.85} class={rows.rowIcon} />
                   <span>Move up</span>
                 </span>
-              </button>
-              <button
-                type="button"
+              </BaseButton>
+              <BaseButton
                 role="menuitem"
                 class={rows.row}
                 disabled={
@@ -362,11 +346,10 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                   <ChevronDown size={15} strokeWidth={1.85} class={rows.rowIcon} />
                   <span>Move down</span>
                 </span>
-              </button>
+              </BaseButton>
               <div class={rows.divider} role="separator" />
             </Show>
-            <button
-              type="button"
+            <BaseButton
               role="menuitem"
               class={rows.row}
               onClick={() => {
@@ -389,9 +372,8 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                 <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon} />
                 <span>Rename folder</span>
               </span>
-            </button>
-            <button
-              type="button"
+            </BaseButton>
+            <BaseButton
               role="menuitem"
               data-arm={folder().id}
               data-selected-blink={folderBlink.blinkingKey() === "delete" ? "true" : undefined}
@@ -420,10 +402,10 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                     : "Delete folder"}
                 </span>
               </span>
-            </button>
-          </div>
+            </BaseButton>
+          </>
         )}
-      </Popover>
+      </MenuPopover>
 
       <Popover
         when={sortMenu()}

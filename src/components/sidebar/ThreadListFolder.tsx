@@ -11,6 +11,7 @@ import {
   resolveContextMenuAnchor,
   type ThreadListMenuTarget,
 } from "../../lib/sidebar/threadListHelpers";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
@@ -85,8 +86,7 @@ export function ThreadListFolder(props: ThreadListFolderProps) {
           onOpenMenu()({ kind: "folder", folderId: fid() }, anchorEl, rect, byKeyboard);
         }}
       >
-        <button
-          type="button"
+        <BaseButton
           class={styles.folderBtn}
           aria-expanded={collapsed() ? "false" : "true"}
           aria-controls={!collapsed() ? itemsId : undefined}
@@ -107,7 +107,7 @@ export function ThreadListFolder(props: ThreadListFolderProps) {
             </span>
             <DisclosureChevron open={!collapsed()} rest="hidden" class={styles.folderChevron} />
           </span>
-        </button>
+        </BaseButton>
         <Show when={props.onNewThreadIn}>
           {(start) => (
             <Button

@@ -52,10 +52,9 @@ import { dismissActiveTooltips } from "../../lib/interaction/tooltip";
 import styles from "./Overlay.module.css";
 import split from "./SplitDialog.module.css";
 
-type DialogTone = "raised" | "canvas" | "surface";
+type DialogTone = "canvas" | "surface";
 
 const TONE_CLASS: Record<DialogTone, string> = {
-  raised: "",
   canvas: styles.toneCanvas,
   surface: styles.toneSurface,
 };
@@ -75,7 +74,7 @@ export interface DialogProps<T> extends Omit<
   byKeyboard?: boolean;
   initialFocus?: () => HTMLElement | null | undefined;
   exitMs?: number;
-  exitVariant?: DialogExitVariant;
+  promoteExit?: boolean;
   grabber?: boolean;
   motion?: "none";
   expandForKeyboard?: boolean;
@@ -99,7 +98,7 @@ export function Dialog<T>(props: DialogProps<T>) {
     "byKeyboard",
     "initialFocus",
     "exitMs",
-    "exitVariant",
+    "promoteExit",
     "grabber",
     "motion",
     "expandForKeyboard",
@@ -116,7 +115,9 @@ export function Dialog<T>(props: DialogProps<T>) {
   const presence = createPresenceController(untrack(session.isOpen));
   onCleanup(presence.dispose);
   const mounted = createMemo(presence.mounted);
-  const activeExit = createExitVariant(presence.exiting, () => local.exitVariant);
+  const exitVariant = (): DialogExitVariant | undefined =>
+    local.promoteExit ? "promote" : undefined;
+  const activeExit = createExitVariant(presence.exiting, exitVariant);
   const exitAttr = () => (activeExit() === "promote" ? "promote" : undefined);
   const [host, setHost] = createSignal<HTMLDivElement>();
   const [scrim, setScrim] = createSignal<HTMLDivElement>();
@@ -153,7 +154,7 @@ export function Dialog<T>(props: DialogProps<T>) {
     untrack(() => local.motion) !== "none" &&
     !dismissal.hasLeft() &&
     hasEntered &&
-    !(local.sheet && untrack(() => local.exitVariant) === "promote");
+    !(local.sheet && untrack(() => local.promoteExit));
 
   createEffect(() => {
     const open = session.isOpen();
@@ -166,7 +167,7 @@ export function Dialog<T>(props: DialogProps<T>) {
       sheet: local.sheet,
       hasLeft: dismissal.hasLeft(),
       exitMs: local.exitMs,
-      exitVariant: untrack(() => local.exitVariant),
+      exitVariant: untrack(exitVariant),
       motion: untrack(() => local.motion),
     });
     const budget = !hasEntered
@@ -290,7 +291,7 @@ export function Dialog<T>(props: DialogProps<T>) {
       sheet: local.sheet,
       motion: local.motion,
       exitMs: local.exitMs,
-      exitVariant: activeExit() ?? local.exitVariant,
+      exitVariant: activeExit() ?? exitVariant(),
     });
   });
 
@@ -447,7 +448,9 @@ export function Dialog<T>(props: DialogProps<T>) {
     if (isGlass()) return `${styles.panelLayered} ${styles.panelGlass}`;
     return isSplit()
       ? `${styles.panelLayered} ${split.window}`
-      : TONE_CLASS[local.tone ?? "raised"];
+      : local.tone
+        ? TONE_CLASS[local.tone]
+        : "";
   };
   const sheetClass = () =>
     `${styles.sheet} ${local.expandForKeyboard ? styles.expandForKeyboard : ""}`;

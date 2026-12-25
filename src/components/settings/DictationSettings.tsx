@@ -540,7 +540,7 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
                   {(id) => (
                     <ChoiceRow
                       type="radio"
-                      variant="card"
+                      card
                       name="voice-engine"
                       checked={shown() === id}
                       disabled={saving() || unavailable(id)}

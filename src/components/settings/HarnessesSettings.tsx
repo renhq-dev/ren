@@ -51,6 +51,7 @@ import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createDelayedPending } from "../../lib/pending";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { DialogFooter } from "../ui/DialogFooter";
 import dialogHeader from "../ui/DialogHeader.module.css";
@@ -394,8 +395,7 @@ function HarnessDetail(props: HarnessDetailProps) {
                 </Show>
                 <Show when={instructionsSummary()}>
                   {(summary) => (
-                    <button
-                      type="button"
+                    <BaseButton
                       class={list.row}
                       data-instructions-pointer
                       onClick={() =>
@@ -414,7 +414,7 @@ function HarnessDetail(props: HarnessDetailProps) {
                         class={list.chevron}
                         aria-hidden="true"
                       />
-                    </button>
+                    </BaseButton>
                   )}
                 </Show>
                 <div class={styles.diagnostic}>
@@ -800,7 +800,7 @@ function HarnessesView(props: HarnessesViewProps) {
           >
             <div class={styles.emptyActions}>
               <PaneAction
-                variant="primary"
+                primary
                 class={styles.emptyAction}
                 data-add-harness
                 onClick={() => setPage({ kind: "add" })}

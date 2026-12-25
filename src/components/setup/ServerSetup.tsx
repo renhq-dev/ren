@@ -178,7 +178,7 @@ export function PairServerView(props: PairServerViewProps) {
       icon={<Server size={18} strokeWidth={1.85} aria-hidden="true" />}
       title="Connect to your host"
       detail="Pair this device with the computer running ren."
-      asideTone={props.troubled ? "danger" : "neutral"}
+      asideDanger={props.troubled}
       aside={
         <div class={styles.panels}>
           <div

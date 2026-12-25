@@ -9,6 +9,49 @@
   pointer-events: none;
 }
 
+.bar {
+  composes: smoked from "../ui/FloatingGlass.module.css";
+  --glass-r: var(--radius-xl);
+  --glass-corner: round;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex-shrink: 0;
+  gap: var(--space-2);
+  width: min(420px, 100%);
+  height: 40px;
+  padding: 0 var(--pad-popover-frame) 0 14px;
+}
+
+.barGlass {
+  composes: backdrop from "../ui/FloatingGlass.module.css";
+}
+
+.barContent {
+  composes: content from "../ui/FloatingGlass.module.css";
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  flex: 1;
+  height: 100%;
+}
+
+.bar[data-state="open"]:focus-within {
+  --glass-border: var(--glass-border-focus);
+}
+
+.bar[data-state="open"]:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  .bar[data-state="open"]:has(input:focus-visible) {
+    outline: var(--focus-region-outline);
+    outline-offset: -2px;
+  }
+}
+
 .status {
   flex-shrink: 1;
   font-size: var(--text-sm);

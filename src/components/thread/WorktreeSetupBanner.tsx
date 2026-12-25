@@ -275,7 +275,7 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                     }
                     title={state().title}
                     badge={state().badge ?? undefined}
-                    badgeTone="danger"
+                    badgeDanger
                     detail={state().detail ?? undefined}
                     meta={failedMeta()}
                     actions={cardActions()}

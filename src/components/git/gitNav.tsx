@@ -7,7 +7,6 @@ import {
   For,
   on,
   onCleanup,
-  onMount,
   Show,
   type JSX,
 } from "solid-js";
@@ -23,21 +22,15 @@ import { isImeComposing } from "../../lib/interaction/ime";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { placeClippedMenu } from "../../lib/interaction/placement";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
-import {
-  attachRovingTabIndex,
-  createRovingFocus,
-  MENU_ITEMS,
-} from "../../lib/interaction/rovingFocus";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { haptic } from "../../lib/platform/platform";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { DiffCounts } from "../ui/DiffCounts";
 import { FileName } from "../ui/FileName";
+import { MenuPopover } from "../ui/MenuPopover";
 import rows from "../ui/MenuRows.module.css";
-import { attachMenuGlide } from "../ui/menuGlide";
 import { PickerOptionText } from "../ui/PickerList";
 import picker from "../ui/PickerList.module.css";
-import { Popover } from "../ui/Popover";
 import { SectionAction } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./GitView.module.css";
@@ -69,8 +62,7 @@ function ViewRadioOption(props: {
   const selected = createMemo(() => props.selected);
   const onPick = createMemo(() => props.onPick);
   return (
-    <button
-      type="button"
+    <BaseButton
       role="menuitemradio"
       aria-checked={selected()}
       class={`${rows.row} ${picker.optionTop} ${selected() ? rows.rowActive : ""}`}
@@ -83,7 +75,7 @@ function ViewRadioOption(props: {
       <Show when={selected()}>
         <Check size={16} strokeWidth={2} class={rows.rowCheck} aria-hidden="true" />
       </Show>
-    </button>
+    </BaseButton>
   );
 }
 
@@ -91,29 +83,11 @@ function DiffViewPicker(props: {
   onSelectLayout: (mode: DiffLayoutMode) => void;
   onSelectOrder: (mode: DiffOrderMode) => void;
 }) {
-  let listEl: HTMLDivElement | undefined;
-  const moveInList = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   const onSelectLayout = createMemo(() => props.onSelectLayout);
   const onSelectOrder = createMemo(() => props.onSelectOrder);
 
-  onMount(() => {
-    const raf = requestAnimationFrame(() =>
-      listEl?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true }),
-    );
-    onCleanup(() => cancelAnimationFrame(raf));
-  });
-
   return (
-    <div
-      ref={(el) => {
-        listEl = el;
-        attachScrollFade(el);
-        attachMenuGlide(el);
-        attachRovingTabIndex(el, { items: MENU_ITEMS });
-      }}
-      class={picker.scroll}
-      onKeyDown={moveInList}
-    >
+    <>
       <div class={styles.viewHeading} aria-hidden="true">
         Layout
       </div>
@@ -145,7 +119,7 @@ function DiffViewPicker(props: {
           )}
         </For>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -248,21 +222,28 @@ export function DiffViewButton(props: {
           <SlidersHorizontal size={15} strokeWidth={1.85} aria-hidden="true" />
         </SectionAction>
       </Show>
-      <Popover
+      <MenuPopover
         when={open()}
         anchor={() => triggerEl}
         place={placeClippedMenu}
         portal="dialog"
-        role="menu"
         aria-label="View files"
         motion={popoverMotion()}
         byKeyboard={openedByKeyboard()}
-        instantOpen
+        scrollFade
+        reveal
+        listClass={picker.scroll}
+        listRef={(el) => {
+          const raf = requestAnimationFrame(() =>
+            el.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true }),
+          );
+          onCleanup(() => cancelAnimationFrame(raf));
+        }}
         onClose={() => setOpen(false)}
         class={styles.viewPopover}
       >
         {() => <DiffViewPicker onSelectLayout={pickLayout} onSelectOrder={pickOrder} />}
-      </Popover>
+      </MenuPopover>
     </>
   );
 }

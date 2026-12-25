@@ -13,6 +13,7 @@ import {
   THREAD_STATUS_INK,
   THREAD_STATUS_LABELS,
 } from "../../lib/threads/threads";
+import { BaseButton } from "../ui/BaseButton";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import { StateGlyph } from "../ui/StateGlyph";
@@ -87,8 +88,7 @@ export function ThreadListRow(props: ThreadListRowProps) {
         onOpenMenu()({ kind: "agent", threadId: id() }, anchorEl, rect, byKeyboard);
       }}
     >
-      <button
-        type="button"
+      <BaseButton
         class={`${styles.item} ${ink() === "primary" ? styles.itemEmphasized : ""} ${ink() === "danger" ? styles.itemError : ""}`}
         aria-current={active() ? "page" : undefined}
         aria-label={`${name()}${hostLabel() ? `, ${hostLabel()}` : ""} (${THREAD_STATUS_LABELS[kind()]})`}
@@ -129,7 +129,7 @@ export function ThreadListRow(props: ThreadListRowProps) {
             </>
           )}
         </Show>
-      </button>
+      </BaseButton>
 
       <Button
         ref={(el) => {

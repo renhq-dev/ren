@@ -12,6 +12,7 @@ import { fileBaseName, isVideoPath } from "../../lib/links";
 import { isImageEntry, type DirectoryEntry } from "../../lib/media/directoryPreview";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { BaseButton } from "../ui/BaseButton";
 import { FileName } from "../ui/FileName";
 import split from "../ui/SplitDialog.module.css";
 import { MessagePane } from "../ui/States";
@@ -35,8 +36,7 @@ function entryIcon(entry: DirectoryEntry) {
 function EntryRow(props: { entry: DirectoryEntry; onSelect: () => void }) {
   const directory = () => props.entry.kind === "directory";
   return (
-    <button
-      type="button"
+    <BaseButton
       class={`${split.railRow} ${styles.row} ${directory() ? styles.directory : ""}`}
       data-entry={props.entry.name}
       data-tooltip={props.entry.name}
@@ -70,7 +70,7 @@ function EntryRow(props: { entry: DirectoryEntry; onSelect: () => void }) {
         class={styles.arrow}
         aria-hidden="true"
       />
-    </button>
+    </BaseButton>
   );
 }
 

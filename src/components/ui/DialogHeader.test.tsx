@@ -77,15 +77,14 @@ describe("DialogHeader title stack", () => {
   });
 });
 
-describe("DialogHeader file title", () => {
-  it("keeps the extension apart and reveals the full path on tap until the file changes", () => {
-    const [path, setPath] = createSignal("src/components/thread/AVeryLongComponentName.module.css");
-    const name = () => path().slice(path().lastIndexOf("/") + 1);
+describe("DialogHeader custom title content", () => {
+  it("renders titleContent inside the drilled heading when provided", () => {
+    const [label, setLabel] = createSignal("AVeryLongComponentName.module.css");
     dispose = render(
       () => (
         <DialogHeader
-          title={name()}
-          titlePath={path()}
+          title={label()}
+          titleContent={<button type="button">{label()}</button>}
           trail={[{ label: "Changes", onSelect: () => {} }]}
           closeLabel="Close Git"
           onClose={() => {}}
@@ -94,18 +93,8 @@ describe("DialogHeader file title", () => {
       document.body,
     );
     const toggle = () => document.body.querySelector<HTMLButtonElement>("h2 button")!;
-    expect([...toggle().firstElementChild!.children].map((part) => part.textContent)).toEqual([
-      "AVeryLongComponentName.module",
-      ".css",
-    ]);
-    expect(toggle().getAttribute("aria-expanded")).toBe("false");
-
-    toggle().click();
-    expect(toggle().getAttribute("aria-expanded")).toBe("true");
-    expect(toggle().textContent).toBe(path());
-
-    setPath("src/lib/other.ts");
-    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(toggle().textContent).toBe("AVeryLongComponentName.module.css");
+    setLabel("other.ts");
     expect(toggle().textContent).toBe("other.ts");
   });
 

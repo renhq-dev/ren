@@ -270,7 +270,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
       when={peek.entry()}
       sheet={props.isMobile}
       byKeyboard={peek.openedByKeyboard()}
-      exitVariant={peek.exitVariant()}
+      promoteExit={peek.exitVariant() === "promote"}
       returnFocus={peek.returnFocusEl}
       restoreFocus={peek.restoreFocus()}
       aria-label={displayHarnessEntry() ? `Subagent: ${title()}` : `Peek: ${title()}`}

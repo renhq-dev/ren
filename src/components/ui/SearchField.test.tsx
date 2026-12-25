@@ -23,24 +23,21 @@ describe("SearchField", () => {
     expect(document.querySelector('button[aria-label="Clear search"]')).toBeNull();
   });
 
-  it("sets data-motion=none and omits data-enter on floating bar variant when requested", () => {
+  it("renders bare variant without a clear button when clear=none", () => {
     dispose = render(
       () => (
         <SearchField
-          variant="bar"
-          animated
-          motion="none"
-          query=""
+          variant="bare"
+          clear="none"
+          query="match"
           onQuery={() => {}}
           aria-label="Find in thread"
         />
       ),
       document.body,
     );
-    const bar = document.querySelector<HTMLElement>('[data-motion="none"]');
-    expect(bar).not.toBeNull();
-    expect(bar?.hasAttribute("data-enter")).toBe(false);
-    expect(bar?.querySelector('input[aria-label="Find in thread"]')).not.toBeNull();
+    expect(document.querySelector('input[aria-label="Find in thread"]')).not.toBeNull();
+    expect(document.querySelector('button[aria-label="Clear search"]')).toBeNull();
   });
 
   it("disables the clear button and blocks clearing when the field is disabled", () => {

@@ -19,6 +19,7 @@ import {
 import { voiceChoice } from "../../lib/voice/voiceConfig";
 import { getVoiceConfigStore } from "../../lib/voice/voiceConfigStore";
 import { glideSettingsRows } from "../settings/settingsGlide";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { EditorialCompactCard, EditorialList } from "../ui/EditorialCard";
 import list from "../ui/SettingsList.module.css";
@@ -126,8 +127,7 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
                   {(item) => {
                     const { icon: Icon, title, detail } = ITEMS[item];
                     return (
-                      <button
-                        type="button"
+                      <BaseButton
                         class={list.row}
                         onClick={(e) => props.onOpen(item, e.currentTarget)}
                       >
@@ -142,7 +142,7 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
                           class={list.chevron}
                           aria-hidden="true"
                         />
-                      </button>
+                      </BaseButton>
                     );
                   }}
                 </Match>

@@ -104,6 +104,8 @@
   --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 
+  --text-brand: 27px;
+
   --text-title: 20px;
   --text-title-leading: 1.25;
   --text-title-tracking: -0.02em;
@@ -128,6 +130,9 @@
   --text-sm-leading: 1.45;
   --text-sm-prose-leading: 1.55;
   --text-sm-tracking: -0.006em;
+
+  --text-xs: 11px;
+  --text-code-inline: clamp(11.5px, 0.8125em, 18px);
 
   --text-input: var(--text-sm);
   --text-input-tracking: var(--text-sm-tracking);

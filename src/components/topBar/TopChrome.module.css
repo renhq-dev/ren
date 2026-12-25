@@ -31,12 +31,22 @@
 }
 
 .glass {
-  composes: glassPill from "../../styles/material.module.css";
+  position: relative;
   --button-lg: var(--bar-button);
   display: flex;
   align-items: center;
   gap: var(--chrome-gap, var(--bar-gap, var(--gap-inline)));
   border-radius: var(--radius-full);
+}
+
+.pillSurface {
+  composes: onGlass from "../../styles/material.module.css";
+  composes: glassPill from "../../styles/material.module.css";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-full);
+  corner-shape: inherit;
+  pointer-events: none;
 }
 
 .joined {
@@ -60,7 +70,7 @@
   pointer-events: none;
 }
 
-.glass::before {
+.pillSurface::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -79,7 +89,7 @@
     transform var(--chrome-morph, 0ms) var(--ease-drawer);
 }
 
-.glass::after {
+.pillSurface::after {
   --glass-rim-inset: 0px;
   opacity: 0;
   transform: scale(0.92);
@@ -89,8 +99,8 @@
     transform var(--chrome-morph, 0ms) var(--ease-drawer);
 }
 
-.glass[data-collapsed]::before,
-.glass[data-collapsed]::after {
+.glass[data-collapsed] > .pillSurface::before,
+.glass[data-collapsed] > .pillSurface::after {
   opacity: 1;
   transform: none;
 }
@@ -239,15 +249,15 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .glass::before,
-  .glass::after {
+  .pillSurface::before,
+  .pillSurface::after {
     transform: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .glass::before,
-  .glass::after,
+  .pillSurface::before,
+  .pillSurface::after,
   .mobileSlot,
   .soloHidden,
   .glass > button,

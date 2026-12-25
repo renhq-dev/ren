@@ -314,8 +314,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                       }
                     >
                       {(videoSrc) => (
-                        <button
-                          type="button"
+                        <BaseButton
                           class={styles.thumbVideoTrigger}
                           data-lightbox-video-src={videoSrc()}
                           data-lightbox-video-label={meta().label}
@@ -342,7 +341,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                               class={styles.thumbPlayIcon}
                             />
                           </span>
-                        </button>
+                        </BaseButton>
                       )}
                     </Show>
                     <Show when={props.removable}>

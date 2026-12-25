@@ -26,6 +26,7 @@ import {
   formatMatchStatus,
   type TimelineSearch,
 } from "../../lib/timeline/timelineSearch";
+import { glassSheen } from "../../lib/motion/glassSheen";
 import { Button } from "../ui/Button";
 import { SearchField } from "../ui/SearchField";
 import { measureTopOverlaysBottom } from "./timelineSearchView";
@@ -213,104 +214,111 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
         aria-label="Search this thread"
         inert={bar.exiting()}
       >
-        <SearchField
-          variant="bar"
+        <div
+          ref={glassSheen}
           class={styles.bar}
-          state={bar.entered() ? "open" : "closed"}
-          animated={bar.animated()}
-          motion={props.motion}
-          inputRef={(el) => {
-            inputEl = el;
-            onCleanup(() => {
-              if (inputEl === el) inputEl = undefined;
-            });
-          }}
-          query={bar.query()}
-          onQuery={(value) => search.setQuery(value)}
-          clear="none"
-          busy={busy()}
-          busyLabel={bar.state().phase === "loading" ? "Loading earlier messages" : "Searching"}
-          placeholder="Find in thread…"
-          aria-label="Find in thread"
-          aria-describedby={errorReason() ? statusId : undefined}
-          onKeyDown={onKeyDown}
+          data-state={bar.entered() ? "open" : "closed"}
+          data-enter={bar.animated() && props.motion !== "none" ? "true" : undefined}
+          data-motion={props.motion}
         >
-          <span
-            id={statusId}
-            class={`${styles.status} ${bar.state().phase === "error" ? styles.statusError : ""}`}
-            role="status"
-            data-tooltip={statusText() || undefined}
-            data-tooltip-overflow="true"
-            data-tooltip-tone={errorReason() ? "danger" : undefined}
-          >
-            {statusText()}
-          </span>
-          <div class={styles.actions}>
-            <Show
-              when={canRetry()}
-              fallback={
-                <>
-                  <Button
-                    icon
-                    size="xs"
-                    variant="ghost"
-                    class={styles.iconBtn}
-                    disabled={!canStep()}
-                    onClick={() => search.step(-1)}
-                    aria-label="Previous match"
-                    data-tooltip="Previous match"
-                  >
-                    <ChevronUp size={16} strokeWidth={1.85} />
-                  </Button>
-                  <Button
-                    icon
-                    size="xs"
-                    variant="ghost"
-                    class={styles.iconBtn}
-                    disabled={!canStep()}
-                    onClick={() => search.step(1)}
-                    aria-label="Next match"
-                    data-tooltip="Next match"
-                  >
-                    <ChevronDown size={16} strokeWidth={1.85} />
-                  </Button>
-                </>
-              }
+          <span class={styles.barGlass} aria-hidden="true" />
+          <div class={styles.barContent}>
+            <SearchField
+              variant="bare"
+              inputRef={(el) => {
+                inputEl = el;
+                onCleanup(() => {
+                  if (inputEl === el) inputEl = undefined;
+                });
+              }}
+              query={bar.query()}
+              onQuery={(value) => search.setQuery(value)}
+              clear="none"
+              busy={busy()}
+              busyLabel={bar.state().phase === "loading" ? "Loading earlier messages" : "Searching"}
+              placeholder="Find in thread…"
+              aria-label="Find in thread"
+              aria-describedby={errorReason() ? statusId : undefined}
+              onKeyDown={onKeyDown}
             >
-              <Button
-                ref={(el) => {
-                  retryBtnEl = el;
-                  onCleanup(() => {
-                    if (retryBtnEl === el) retryBtnEl = undefined;
-                  });
-                }}
-                size="sm"
-                variant="ghost"
-                class={styles.retryBtn}
-                aria-describedby={errorReason() ? statusId : undefined}
-                data-tooltip={errorReason() ?? undefined}
+              <span
+                id={statusId}
+                class={`${styles.status} ${bar.state().phase === "error" ? styles.statusError : ""}`}
+                role="status"
+                data-tooltip={statusText() || undefined}
+                data-tooltip-overflow="true"
                 data-tooltip-tone={errorReason() ? "danger" : undefined}
-                onKeyDown={(e) => {
-                  blockRepeatedEnter(e);
-                }}
-                onClick={retrySearch}
               >
-                Retry
-              </Button>
-            </Show>
-            <Button
-              icon
-              size="xs"
-              variant="ghost"
-              class={styles.iconBtn}
-              onClick={() => close("escape")}
-              aria-label="Close search"
-              data-tooltip="Close"
-            >
-              <X size={15} strokeWidth={1.85} />
-            </Button>
+                {statusText()}
+              </span>
+              <div class={styles.actions}>
+                <Show
+                  when={canRetry()}
+                  fallback={
+                    <>
+                      <Button
+                        icon
+                        size="xs"
+                        variant="ghost"
+                        class={styles.iconBtn}
+                        disabled={!canStep()}
+                        onClick={() => search.step(-1)}
+                        aria-label="Previous match"
+                        data-tooltip="Previous match"
+                      >
+                        <ChevronUp size={16} strokeWidth={1.85} />
+                      </Button>
+                      <Button
+                        icon
+                        size="xs"
+                        variant="ghost"
+                        class={styles.iconBtn}
+                        disabled={!canStep()}
+                        onClick={() => search.step(1)}
+                        aria-label="Next match"
+                        data-tooltip="Next match"
+                      >
+                        <ChevronDown size={16} strokeWidth={1.85} />
+                      </Button>
+                    </>
+                  }
+                >
+                  <Button
+                    ref={(el) => {
+                      retryBtnEl = el;
+                      onCleanup(() => {
+                        if (retryBtnEl === el) retryBtnEl = undefined;
+                      });
+                    }}
+                    size="sm"
+                    variant="ghost"
+                    class={styles.retryBtn}
+                    aria-describedby={errorReason() ? statusId : undefined}
+                    data-tooltip={errorReason() ?? undefined}
+                    data-tooltip-tone={errorReason() ? "danger" : undefined}
+                    onKeyDown={(e) => {
+                      blockRepeatedEnter(e);
+                    }}
+                    onClick={retrySearch}
+                  >
+                    Retry
+                  </Button>
+                </Show>
+                <Button
+                  icon
+                  size="xs"
+                  variant="ghost"
+                  class={styles.iconBtn}
+                  onClick={() => close("escape")}
+                  aria-label="Close search"
+                  data-tooltip="Close"
+                >
+                  <X size={15} strokeWidth={1.85} />
+                </Button>
+              </div>
+            </SearchField>
           </div>
-        </SearchField>
+        </div>
       </div>
     </Show>
   );

@@ -89,7 +89,7 @@
     background: var(--code-inline-bg);
     color: var(--code-inline-text);
     font-family: var(--font-mono);
-    font-size: clamp(11.5px, 0.875em, 16px);
+    font-size: var(--text-code-inline);
     line-height: 1.25;
     letter-spacing: 0;
     -webkit-box-decoration-break: clone;

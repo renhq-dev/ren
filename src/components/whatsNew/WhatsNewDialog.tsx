@@ -59,7 +59,7 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
             <DialogFooter
               class={styles.footer}
               start={
-                <InlineExternalLink href={changelogHref()} tone="muted" class={styles.footerLink}>
+                <InlineExternalLink href={changelogHref()} muted class={styles.footerLink}>
                   Full changelog
                 </InlineExternalLink>
               }

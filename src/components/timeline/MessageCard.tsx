@@ -15,6 +15,7 @@ import {
   shouldToggleThreadMessageCard,
   type CardClickPoint,
 } from "../../lib/timeline/turns";
+import { BaseButton } from "../ui/BaseButton";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import styles from "./TimelineRow.module.css";
@@ -119,8 +120,7 @@ export function MessageCard(props: {
         <div class={styles.threadMessageToggleWrap}>
           <Switch>
             <Match when={expandable()}>
-              <button
-                type="button"
+              <BaseButton
                 class={styles.threadMessageToggle}
                 aria-expanded={open()}
                 aria-controls={props.bodyId}
@@ -143,8 +143,7 @@ export function MessageCard(props: {
             </Match>
             <Match when={props.peek}>
               {(peek) => (
-                <button
-                  type="button"
+                <BaseButton
                   class={styles.threadMessageToggle}
                   data-thread-id={peek().threadId}
                   data-thread-card=""

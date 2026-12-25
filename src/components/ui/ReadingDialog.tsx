@@ -37,7 +37,7 @@ type ReadingHeaderProps = Pick<
 >;
 
 export function ReadingHeader(props: ReadingHeaderProps) {
-  return <DialogHeader {...props} size="sm" class={styles.header} />;
+  return <DialogHeader {...props} compact class={styles.header} />;
 }
 
 export function ReadingError(props: Omit<ComponentProps<typeof ErrorBanner>, "class">) {

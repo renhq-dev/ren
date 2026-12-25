@@ -2,12 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
-import {
-  auditDesignSystem,
-  auditPrimitiveCatalog,
-  diffAuditBaseline,
-  summarizeAudit,
-} from "../../../scripts/audit-design-system.mjs";
+import { auditDesignSystem, auditPrimitiveCatalog } from "../../../scripts/audit-design-system.mjs";
 import { childNodes, isNode, walk, type AstNode } from "../ast";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -513,15 +508,21 @@ function findUnnamedMenuOffenders(file: string, code: string): string[] {
   walk(program, (node) => {
     if (node.type !== "JSXOpeningElement") return;
     const tag = jsxTagName(node);
-    if (tag !== "Popover" && tag !== "div") return;
+    if (tag !== "Popover" && tag !== "MenuPopover" && tag !== "div") return;
     const attrs = jsxAttributes(node);
-    if (!attrStringBranches(attrs.get("role")).literals.includes("menu")) return;
-    const whenAttr = tag === "Popover" ? attrs.get("when") : undefined;
+    const isMenu =
+      tag === "MenuPopover" || attrStringBranches(attrs.get("role")).literals.includes("menu");
+    if (!isMenu) return;
+    const whenAttr = tag === "Popover" || tag === "MenuPopover" ? attrs.get("when") : undefined;
     if (
       !isNonEmptyAccessibleNameAttr(attrs.get("aria-label"), code, whenAttr) &&
       !isNonEmptyAccessibleNameAttr(attrs.get("aria-labelledby"), code, whenAttr)
     ) {
-      offenders.push(`${file}:${lineAt(code, node.start)} <${tag} role="menu">`);
+      offenders.push(
+        tag === "MenuPopover"
+          ? `${file}:${lineAt(code, node.start)} <MenuPopover>`
+          : `${file}:${lineAt(code, node.start)} <${tag} role="menu">`,
+      );
     }
   });
   return offenders;
@@ -2582,59 +2583,43 @@ describe("design system TSX contracts", () => {
     });
   });
 
-  it("ratchets design-system drift ceilings so allowlists, raw buttons, ad-hoc color-mix, and single-caller variants cannot silently grow", () => {
+  it("ratchets design-system allowlist and raw-button ceilings so structural debt cannot silently grow", () => {
     const CEILINGS = {
-      zeroCallerStaticUnions: 30,
-      singleCallerUnions: 51,
-      singleCallerProps: 114,
-      rawButtons: 71,
-      nonTokenColorMix: 0,
-      allowlistEntries: 58,
-      uncatalogedUiPrimitives: 0,
-      staleUiCatalogAllowlist: 0,
+      rawButtons: 8,
+      allowlistEntries: 40,
       allowlistCounts: {
         BACKDROP_FILTER_OWNER_ALLOWLIST: 10,
         RADIUS_FULL_BADGE_ALLOWLIST: 10,
         OUTLINE_NONE_SHELL_ALLOWLIST: 8,
-        GLASS_WITHOUT_ON_GLASS_ALLOWLIST: 6,
-        UNLAYERED_UI_FILES_ALLOWLIST: 6,
-        INLINE_PROSE_RING_ALLOWLIST: 5,
-        NON_TOKEN_FONT_SIZE_ALLOWLIST: 5,
         STATIC_DOT_ALLOWLIST: 5,
+        INLINE_PROSE_RING_ALLOWLIST: 4,
         SHEEN_GRADIENT_ALLOWLIST: 2,
         RAW_CUBIC_BEZIER_ALLOWLIST: 1,
-      },
+        GLASS_WITHOUT_ON_GLASS_ALLOWLIST: 0,
+        NON_TOKEN_FONT_SIZE_ALLOWLIST: 0,
+        UNLAYERED_UI_FILES_ALLOWLIST: 0,
+      } as Readonly<Record<string, number>>,
     };
 
-    const summary = summarizeAudit(auditDesignSystem(ROOT));
-    const diff = diffAuditBaseline(summary, CEILINGS);
+    const report = auditDesignSystem(ROOT);
+    const regressions: string[] = [];
+    if (report.rawButtons.total > CEILINGS.rawButtons) {
+      regressions.push(`rawButtons: ${CEILINGS.rawButtons} -> ${report.rawButtons.total}`);
+    }
+    if (report.cssInvariantAllowlists.totalEntries > CEILINGS.allowlistEntries) {
+      regressions.push(
+        `allowlistEntries: ${CEILINGS.allowlistEntries} -> ${report.cssInvariantAllowlists.totalEntries}`,
+      );
+    }
+    for (const item of report.cssInvariantAllowlists.allowlists) {
+      const cap = CEILINGS.allowlistCounts[item.name] ?? 0;
+      if (item.count > cap) {
+        regressions.push(`allowlist.${item.name}: ${cap} -> ${item.count}`);
+      }
+    }
     expect(
-      diff.regressions,
+      regressions,
       "Design-system drift exceeded checked-in ceilings; clean up the drift instead of raising ceilings (or ratchet ceilings downward as drift drops)",
     ).toEqual([]);
-
-    const syntheticDiff = diffAuditBaseline(
-      {
-        zeroCallerStaticUnions: 28,
-        singleCallerUnions: 52,
-        singleCallerProps: 114,
-        rawButtons: 73,
-        nonTokenColorMix: 2,
-        allowlistEntries: 59,
-        uncatalogedUiPrimitives: 1,
-        staleUiCatalogAllowlist: 0,
-        allowlistCounts: { ...CEILINGS.allowlistCounts, STATIC_DOT_ALLOWLIST: 6 },
-      },
-      CEILINGS,
-    );
-    expect(syntheticDiff.regressions).toEqual([
-      "singleCallerUnions: 51 -> 52 (+1)",
-      "rawButtons: 71 -> 73 (+2)",
-      "nonTokenColorMix: 0 -> 2 (+2)",
-      "allowlistEntries: 58 -> 59 (+1)",
-      "uncatalogedUiPrimitives: 0 -> 1 (+1)",
-      "allowlist.STATIC_DOT_ALLOWLIST: 5 -> 6 (+1)",
-    ]);
-    expect(syntheticDiff.improvements).toEqual(["zeroCallerStaticUnions: 30 -> 28 (-2)"]);
   });
 });

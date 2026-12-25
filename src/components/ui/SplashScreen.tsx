@@ -16,45 +16,50 @@ export function isSplashDiagnostic(text: string): boolean {
   return isDiagnosticText(text) || SPLASH_DIAGNOSTIC_RE.test(text) || text.includes("\n");
 }
 
-export interface SplashErrorCardProps {
+export function resolveSplashError(input: {
+  error: string | null;
+  diagnostic?: string | null;
+  hint?: string | null;
+}) {
+  const rawError = input.error?.trim() || null;
+  const rawHint = input.hint?.trim() || null;
+  const explicitDiag = input.diagnostic?.trim() || null;
+  if (rawError && !explicitDiag && isSplashDiagnostic(rawError)) {
+    return {
+      title: "Couldn't reach ren",
+      detail: rawHint || "Check that ren is running on this host, then retry.",
+      diagnostic: rawError,
+    };
+  }
+  if (rawHint && !explicitDiag && isSplashDiagnostic(rawHint)) {
+    return {
+      title: rawError || "Couldn't reach ren",
+      detail: null,
+      diagnostic: rawHint,
+    };
+  }
+  return {
+    title: rawError || "Couldn't reach ren",
+    detail: rawHint,
+    diagnostic: explicitDiag,
+  };
+}
+
+interface SplashErrorCardProps {
   error: string | null;
   diagnostic?: string | null;
   command?: string | null;
   hint?: string | null;
   retrying?: boolean;
-  as?: "h1" | "h2" | "h3";
   class?: string;
   bodyClass?: string;
   bodyRef?: (el: HTMLDivElement) => void;
   onRetry: () => void;
 }
 
-export function SplashErrorCard(props: SplashErrorCardProps) {
+function SplashErrorCard(props: SplashErrorCardProps) {
   const onRetry = createMemo(() => props.onRetry);
-  const resolved = createMemo(() => {
-    const rawError = props.error?.trim() || null;
-    const rawHint = props.hint?.trim() || null;
-    const explicitDiag = props.diagnostic?.trim() || null;
-    if (rawError && !explicitDiag && isSplashDiagnostic(rawError)) {
-      return {
-        title: "Couldn't reach ren",
-        detail: rawHint || "Check that ren is running on this host, then retry.",
-        diagnostic: rawError,
-      };
-    }
-    if (rawHint && !explicitDiag && isSplashDiagnostic(rawHint)) {
-      return {
-        title: rawError || "Couldn't reach ren",
-        detail: null,
-        diagnostic: rawHint,
-      };
-    }
-    return {
-      title: rawError || "Couldn't reach ren",
-      detail: rawHint,
-      diagnostic: explicitDiag,
-    };
-  });
+  const resolved = createMemo(() => resolveSplashError(props));
   const detail = createMemo(() => resolved().detail ?? undefined);
   const meta = createMemo(() =>
     props.retrying ? <EditorialStatus live>Retrying…</EditorialStatus> : undefined,
@@ -67,7 +72,7 @@ export function SplashErrorCard(props: SplashErrorCardProps) {
 
   return (
     <EditorialCompactCard
-      as={props.as ?? "h1"}
+      as="h1"
       tone="danger"
       class={props.class}
       bodyClass={props.bodyClass}

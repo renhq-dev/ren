@@ -11,6 +11,7 @@ import { Portal } from "solid-js/web";
 import { createEnterPhase } from "../../lib/interaction/dialog";
 import { isImeComposing } from "../../lib/interaction/ime";
 import {
+  isLinkPreviewTrigger,
   isPointInBox,
   isPointInHoverBridge,
   isVisibleWithin,
@@ -26,7 +27,6 @@ import {
   type SpringState,
 } from "../../lib/motion/spring";
 import { hasAnyHover, hasFinePointer, prefersReducedMotion } from "../../lib/platform/media";
-import { THREAD_LINK_CLASS } from "../../lib/threads/threadLinks";
 import {
   addDescribedBy,
   claimTooltipEscape,
@@ -57,8 +57,6 @@ interface ActiveTooltip {
   glide: GlideStart | null;
 }
 
-const LINK_PREVIEW_SELECTOR = "a[href], button[data-file-path], button[data-thread-id]";
-const LINK_PREVIEW_SCOPE = `[data-selectable='true'], .${THREAD_LINK_CLASS}`;
 const NAVIGATION_KEY = /^(Tab|Arrow|Home|End)/;
 const SCROLL_COOLDOWN_MS = 250;
 
@@ -71,13 +69,6 @@ const OBSERVED_ATTRS = [
   "data-tooltip-overflow-detail",
   "aria-expanded",
 ];
-
-function isLinkPreviewTrigger(node: EventTarget | null): boolean {
-  if (!(node instanceof Element)) return false;
-  const link = node.closest<HTMLElement>(LINK_PREVIEW_SELECTOR);
-  if (!link || link.hasAttribute("data-tooltip")) return false;
-  return Boolean(link.closest(LINK_PREVIEW_SCOPE));
-}
 
 function focusedTooltipTarget(focused: EventTarget | null): HTMLElement | null {
   if (!(focused instanceof Element) || !focused.matches(":focus-visible")) return null;

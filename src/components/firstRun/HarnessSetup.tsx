@@ -295,7 +295,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                               }
                             >
                               {(error) => (
-                                <DiagnosticBlock tone="danger" class={styles.diagnostic}>
+                                <DiagnosticBlock danger class={styles.diagnostic}>
                                   {error()}
                                 </DiagnosticBlock>
                               )}

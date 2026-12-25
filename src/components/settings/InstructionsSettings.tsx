@@ -43,6 +43,7 @@ import {
   usePageCloseGuard,
   type RegisterCloseGuard,
 } from "../../lib/settings/settingsDirtyGuard";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { CollapseToggle } from "../ui/CollapseToggle";
 import { DialogFooter } from "../ui/DialogFooter";
@@ -129,8 +130,7 @@ function RowButton(props: {
   onOpen: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <BaseButton
       class={`${list.row} ${props.muted ? list.off : ""}`}
       data-instructions-row={targetId(props.target)}
       onClick={() => props.onOpen()}
@@ -152,7 +152,7 @@ function RowButton(props: {
         </span>
       </Show>
       <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
-    </button>
+    </BaseButton>
   );
 }
 
@@ -580,8 +580,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                         <Show
                           when={rows().active.length > 0}
                           fallback={
-                            <button
-                              type="button"
+                            <BaseButton
                               class={list.row}
                               data-open-harnesses
                               onClick={() => props.onOpenHarnesses()}
@@ -595,7 +594,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                                 class={list.chevron}
                                 aria-hidden="true"
                               />
-                            </button>
+                            </BaseButton>
                           }
                         >
                           <AddRow

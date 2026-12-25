@@ -6,7 +6,7 @@ import { DisclosureChevron } from "./DisclosureChevron";
 import styles from "./SectionHeader.module.css";
 
 interface SectionHeaderProps {
-  as?: "div" | "h2" | "h3";
+  as?: "h3";
   id?: string;
   class?: string;
   "aria-hidden"?: boolean | "true" | "false";

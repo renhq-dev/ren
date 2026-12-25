@@ -6,6 +6,7 @@ import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { HostOption } from "../../lib/daemon/hostOptions";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { resolveTabKey } from "../../lib/interaction/tabs";
+import { BaseButton } from "../ui/BaseButton";
 import { HostGlyph } from "../ui/HostGlyph";
 import { LiveDot } from "../ui/LiveDot";
 import { SectionHeader } from "../ui/SectionHeader";
@@ -81,7 +82,11 @@ function HostScopePicker(props: {
         aria-label="Configuring host"
         class={props.compact ? styles.hostSelect : undefined}
         disabled={props.disabled}
-        menuIcon={(option) => <HostGlyph tone={option.online ? "online" : "offline"} size={14} />}
+        icon={(option, place) =>
+          place === "menu" ? (
+            <HostGlyph tone={option.online ? "online" : "offline"} size={14} />
+          ) : null
+        }
         tag={(option) =>
           option.online ? (
             <span class={styles.srOnly}>Online</span>
@@ -125,8 +130,7 @@ function RailGroups(props: {
           </Show>
           <For each={group.tabs}>
             {(tab) => (
-              <button
-                type="button"
+              <BaseButton
                 class={split.railRow}
                 classList={{ [split.railRowActive]: props.view === tab.id }}
                 data-settings-tab={tab.id}
@@ -142,7 +146,7 @@ function RailGroups(props: {
                 <TabIcon tab={tab.id} size={14} />
                 <span class={styles.label}>{tab.label}</span>
                 <Badge badge={props.badges[tab.id]} />
-              </button>
+              </BaseButton>
             )}
           </For>
         </div>
@@ -241,8 +245,7 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
         />
       </nav>
       <div class={split.railFooter}>
-        <button
-          type="button"
+        <BaseButton
           class={`${split.railRow} ${styles.footerButton}`}
           classList={{ [split.railRowActive]: props.view === "shortcuts" }}
           data-settings-utility="shortcuts"
@@ -253,9 +256,8 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
         >
           <TabIcon tab="shortcuts" size={13} />
           <span>Shortcuts</span>
-        </button>
-        <button
-          type="button"
+        </BaseButton>
+        <BaseButton
           class={`${split.railRow} ${styles.footerButton} ${styles.versionButton}`}
           classList={{ [split.railRowActive]: props.view === "about" }}
           data-settings-utility="about"
@@ -265,7 +267,7 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
           onClick={() => props.onSelect("about")}
         >
           {`v${__REN_VERSION__}`}
-        </button>
+        </BaseButton>
       </div>
     </div>
   );
@@ -296,8 +298,7 @@ function IndexGroups(props: {
           >
             <For each={group.tabs}>
               {(tab) => (
-                <button
-                  type="button"
+                <BaseButton
                   class={list.row}
                   data-settings-tab={tab.id}
                   onClick={() => props.onSelect(tab.id)}
@@ -315,7 +316,7 @@ function IndexGroups(props: {
                     class={list.chevron}
                     aria-hidden="true"
                   />
-                </button>
+                </BaseButton>
               )}
             </For>
           </div>
@@ -348,8 +349,7 @@ export function SettingsIndex(props: SettingsNavProps) {
           onSelect={props.onSelect}
         />
         <div ref={glideSettingsRows} class={list.groupCard} role="group" aria-label="More">
-          <button
-            type="button"
+          <BaseButton
             class={list.row}
             data-settings-tab="shortcuts"
             onClick={() => props.onSelect("shortcuts")}
@@ -361,9 +361,8 @@ export function SettingsIndex(props: SettingsNavProps) {
               <span class={list.title}>Keyboard shortcuts</span>
             </span>
             <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
+          </BaseButton>
+          <BaseButton
             class={list.row}
             data-settings-tab="about"
             onClick={() => props.onSelect("about")}
@@ -376,7 +375,7 @@ export function SettingsIndex(props: SettingsNavProps) {
             </span>
             <span class={list.state}>{`v${__REN_VERSION__}`}</span>
             <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
-          </button>
+          </BaseButton>
         </div>
       </div>
     </nav>

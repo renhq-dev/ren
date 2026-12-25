@@ -10,6 +10,7 @@ import { videoPlayLabel } from "../../lib/media/lightboxGallery";
 import { createSaveMediaAction } from "../../lib/media/saveMediaAction";
 import { imageErrorLayout } from "../../lib/timeline/imageErrorLayout";
 import { userVideoSrc, type UserFileRef } from "../../lib/timeline/timeline";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { FileChip } from "../ui/FileChip";
 import { ImageErrorTile } from "../ui/ImageErrorTile";
@@ -349,8 +350,7 @@ export function UserVideo(props: { file: UserFileRef; hostId?: string | null }) 
 
   return (
     <div class={styles.userVideoFrame}>
-      <button
-        type="button"
+      <BaseButton
         class={styles.userVideoTrigger}
         data-lightbox-video-src={src() || undefined}
         data-lightbox-video-label={name() || undefined}
@@ -378,7 +378,7 @@ export function UserVideo(props: { file: UserFileRef; hostId?: string | null }) 
         <span class={styles.videoPlayBadge} aria-hidden="true">
           <Play size={11} fill="currentColor" strokeWidth={0} class={styles.videoPlayIcon} />
         </span>
-      </button>
+      </BaseButton>
     </div>
   );
 }

@@ -41,12 +41,11 @@ import { fileOriginFromDom, type LocalFileRef } from "../../lib/media/filePrevie
 import { stripImageRetryParam } from "../../lib/media/imageLoad";
 import { followThreadLink, threadLinkId } from "../../lib/threads/threadLinks";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
-import { attachRovingTabIndex, createRovingFocus } from "../../lib/interaction/rovingFocus";
 import { placeMenu } from "../../lib/interaction/placement";
 import { BaseButton } from "./BaseButton";
+import { MenuPopover } from "./MenuPopover";
 import rows from "./MenuRows.module.css";
-import { attachMenuGlide } from "./menuGlide";
-import { Popover, type VirtualAnchor } from "./Popover";
+import type { VirtualAnchor } from "./Popover";
 import styles from "./ContextMenu.module.css";
 
 interface OpenContextMenu {
@@ -232,7 +231,6 @@ export function ContextMenuHost() {
     onCleanup(() => cancelAnimationFrame(frame));
   };
 
-  const move = createRovingFocus({ items: contextMenuItems });
   const menuMotion = createMemo<"none" | undefined>((prev) => {
     const cur = menu();
     return cur ? (cur.byKeyboard ? "none" : undefined) : prev;
@@ -243,14 +241,13 @@ export function ContextMenuHost() {
       <Portal>
         <span ref={(el) => (anchorEl = el)} class={styles.anchor} aria-hidden="true" />
       </Portal>
-      <Popover
+      <MenuPopover
         when={menu()}
         anchor={() => menu()?.anchor}
         place={placeMenu}
         portal="dialog"
         motion={menuMotion()}
         byKeyboard={Boolean(menu()?.byKeyboard)}
-        instantOpen
         returnFocus={() => menu()?.returnTo}
         onClose={(reason) => {
           if (reason === "dismiss" && committing) return;
@@ -258,77 +255,68 @@ export function ContextMenuHost() {
         }}
         id={menuId}
         class={styles.menu}
-        role="menu"
         aria-label="Actions"
         data-context-menu=""
         data-blinking={blink.isBlinking() ? "true" : undefined}
-        onKeyDown={move}
+        items={contextMenuItems}
+        listRef={focusFirst}
       >
         {(open) => (
-          <div
-            ref={(el) => {
-              focusFirst(el);
-              attachMenuGlide(el);
-              attachRovingTabIndex(el, { items: contextMenuItems });
+          <For each={open().items}>
+            {(item) => {
+              const { label, icon: Icon, defersClose, opensSurface } = ACTIONS[item.action];
+              return (
+                <BaseButton
+                  role="menuitem"
+                  class={rows.row}
+                  disabled={Boolean(item.blocked)}
+                  data-tooltip={item.blocked ?? undefined}
+                  data-selected-blink={blink.blinkingKey() === item.action ? "true" : undefined}
+                  onClick={() => {
+                    if (deferredClose.pending() || blink.isBlinking()) return;
+                    if (defersClose) {
+                      const current = open();
+                      deferredClose.handoff(() => {
+                        committing = true;
+                        try {
+                          if (item.action === "peek-thread") restoreMenuFocus(current);
+                          item.run();
+                        } finally {
+                          committing = false;
+                        }
+                      }, close);
+                      return;
+                    }
+                    if (opensSurface) {
+                      close();
+                      item.run();
+                      return;
+                    }
+                    blink.trigger(
+                      item.action,
+                      () => {
+                        committing = true;
+                        try {
+                          item.run();
+                        } finally {
+                          committing = false;
+                        }
+                      },
+                      close,
+                      document.getElementById(menuId),
+                    );
+                  }}
+                >
+                  <span class={rows.rowLeft}>
+                    <Icon size={14} strokeWidth={1.85} class={rows.rowIcon} />
+                    <span class={rows.rowLabel}>{label}</span>
+                  </span>
+                </BaseButton>
+              );
             }}
-            class={rows.scroll}
-          >
-            <For each={open().items}>
-              {(item) => {
-                const { label, icon: Icon, defersClose, opensSurface } = ACTIONS[item.action];
-                return (
-                  <BaseButton
-                    role="menuitem"
-                    class={rows.row}
-                    disabled={Boolean(item.blocked)}
-                    data-tooltip={item.blocked ?? undefined}
-                    data-selected-blink={blink.blinkingKey() === item.action ? "true" : undefined}
-                    onClick={() => {
-                      if (deferredClose.pending() || blink.isBlinking()) return;
-                      if (defersClose) {
-                        const current = open();
-                        deferredClose.handoff(() => {
-                          committing = true;
-                          try {
-                            if (item.action === "peek-thread") restoreMenuFocus(current);
-                            item.run();
-                          } finally {
-                            committing = false;
-                          }
-                        }, close);
-                        return;
-                      }
-                      if (opensSurface) {
-                        close();
-                        item.run();
-                        return;
-                      }
-                      blink.trigger(
-                        item.action,
-                        () => {
-                          committing = true;
-                          try {
-                            item.run();
-                          } finally {
-                            committing = false;
-                          }
-                        },
-                        close,
-                        document.getElementById(menuId),
-                      );
-                    }}
-                  >
-                    <span class={rows.rowLeft}>
-                      <Icon size={14} strokeWidth={1.85} class={rows.rowIcon} />
-                      <span class={rows.rowLabel}>{label}</span>
-                    </span>
-                  </BaseButton>
-                );
-              }}
-            </For>
-          </div>
+          </For>
         )}
-      </Popover>
+      </MenuPopover>
     </>
   );
 }

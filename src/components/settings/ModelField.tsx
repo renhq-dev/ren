@@ -28,7 +28,7 @@ import { ModelIcon } from "../ui/ModelIcon";
 import { ModelPickerBody, type ModelPickerSpecialOption } from "../ui/ModelPickerBody";
 import { Popover } from "../ui/Popover";
 import selectStyles from "../ui/Select.module.css";
-import { TargetLabel } from "../ui/TargetLabel";
+import { TargetLabel } from "./TargetLabel";
 
 export interface ModelFieldTarget {
   provider: string;

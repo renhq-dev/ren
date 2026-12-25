@@ -21,8 +21,11 @@ import { SignInTerminalFailureCard } from "../terminals/TerminalView";
 import { WorktreeSetupBanner } from "../thread/WorktreeSetupBanner";
 import { OutOfQuotaCard } from "../timeline/OutOfQuotaCard";
 import { TimelineSignInCard } from "../timeline/TimelineMarkers";
+import CircleExclamationPoint from "lucide-solid/icons/circle-exclamation-point";
 import { Button } from "../ui/Button";
-import { SplashErrorCard } from "../ui/SplashScreen";
+import { DiagnosticBlock } from "../ui/Callout";
+import { EditorialCommand, EditorialCompactCard, EditorialStatus } from "../ui/EditorialCard";
+import { resolveSplashError } from "../ui/SplashScreen";
 import { STRESS_PATH } from "./fixtures";
 import { Caption, Specimen, useCopy } from "./Specimen";
 import s from "./Specimen.module.css";
@@ -796,6 +799,38 @@ function UpdatesSpecimens() {
   );
 }
 
+function SplashErrorPreview(props: {
+  error: string | null;
+  diagnostic?: string | null;
+  command?: string | null;
+  hint?: string | null;
+  retrying?: boolean;
+}) {
+  const resolved = createMemo(() => resolveSplashError(props));
+  return (
+    <EditorialCompactCard
+      as="h3"
+      tone="danger"
+      icon={<CircleExclamationPoint size={15} strokeWidth={1.85} aria-hidden="true" />}
+      title={resolved().title}
+      detail={resolved().detail ?? undefined}
+      meta={props.retrying ? <EditorialStatus live>Retrying…</EditorialStatus> : undefined}
+      actions={
+        <Button variant="secondary" size="sm" onClick={() => {}}>
+          Retry
+        </Button>
+      }
+    >
+      <Show when={props.command}>
+        {(command) => <EditorialCommand label="Start it with" command={command()} />}
+      </Show>
+      <Show when={resolved().diagnostic}>
+        {(text) => <DiagnosticBlock>{text()}</DiagnosticBlock>}
+      </Show>
+    </EditorialCompactCard>
+  );
+}
+
 function SplashErrorSpecimens() {
   const copy = useCopy();
   const prodDaemon = describeUnreachable({ kind: "daemon", address: "127.0.0.1:6768" }, false);
@@ -808,8 +843,7 @@ function SplashErrorSpecimens() {
     >
       <div class={s.specimenBody} data-recovery-specimen="splash-error">
         <Caption>ren unreachable (production)</Caption>
-        <SplashErrorCard
-          as="h3"
+        <SplashErrorPreview
           error={prodDaemon.title}
           hint={prodDaemon.hint}
           command={prodDaemon.command}
@@ -818,18 +852,15 @@ function SplashErrorSpecimens() {
             `ENOENT: no such file or directory, open ${STRESS_PATH}`,
           )}
           retrying
-          onRetry={() => {}}
         />
         <Caption>Mac startup failure</Caption>
-        <SplashErrorCard
-          as="h3"
+        <SplashErrorPreview
           error="Couldn't reach ren"
           hint="Make sure ren is running on this Mac, then retry."
           diagnostic={copy(
             "probe failed: connection refused on 127.0.0.1:5173",
             `probe failed: connect ECONNREFUSED ${STRESS_PATH}`,
           )}
-          onRetry={() => {}}
         />
       </div>
     </Specimen>

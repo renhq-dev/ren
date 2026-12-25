@@ -177,7 +177,7 @@ const FS_SCAN_ALLOWLIST = new Set([
   "src/lib/platform/viewport.test.ts",
 ]);
 
-const LIB_COMPONENT_RUNTIME_ALLOWLIST = new Set(["src/lib/motion/hoverGlide.ts"]);
+const LIB_COMPONENT_RUNTIME_ALLOWLIST = new Set<string>();
 
 const TOP_LEVEL_LIB_ALLOWLIST = new Set(["src/lib/memoryTrim.ts"]);
 

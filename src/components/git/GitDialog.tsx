@@ -30,9 +30,11 @@ import {
   type GitViewKey,
   type LocationDiffStore,
 } from "../../lib/git/locationDiff";
+import { BaseButton } from "../ui/BaseButton";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
 import { bindTrailSlide } from "../ui/DialogTrail";
+import { FileName } from "../ui/FileName";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import split from "../ui/SplitDialog.module.css";
 import type { TabItem } from "../ui/Tabs";
@@ -257,13 +259,32 @@ function GitPhoneHeader(props: GitWindowProps) {
     }
   });
 
+  const [pathShown, setPathShown] = createSignal(false);
+  createEffect(on(titlePath, () => setPathShown(false), { defer: true }));
+  const titleContent = createMemo(() => {
+    const path = titlePath();
+    if (!path) return undefined;
+    return (
+      <BaseButton
+        class={styles.titlePath}
+        translate="no"
+        aria-expanded={pathShown()}
+        onClick={() => setPathShown((shown) => !shown)}
+      >
+        <Show when={pathShown()} fallback={<FileName name={title()} />}>
+          {path}
+        </Show>
+      </BaseButton>
+    );
+  });
+
   return (
     <DialogHeader<GitViewKey>
       ref={(el) => {
         headerEl = el;
       }}
       title={title()}
-      titlePath={titlePath()}
+      titleContent={titleContent()}
       meta={pill(props.branch)}
       trail={trail()}
       tabs={tabs()}

@@ -38,6 +38,7 @@ import {
   createRovingFocus,
   MENU_ITEMS,
 } from "../../lib/interaction/rovingFocus";
+import { BaseButton } from "../ui/BaseButton";
 import { FolderMenuRows, requestNewFolder } from "../ui/FolderMenuRows";
 import { useArmAnnouncement } from "../ui/ArmedButton";
 import { ShortcutHint } from "../ui/Kbd";
@@ -275,11 +276,10 @@ export function ThreadActions(props: ThreadActionsProps) {
         <Match when={view() === "folders"}>
           <div class={styles.subview}>
             <div class={rows.backHeader}>
-              <button
+              <BaseButton
                 ref={(el) => {
                   foldersBackEl = el;
                 }}
-                type="button"
                 class={rows.back}
                 onClick={stepBack}
                 onKeyDown={(e) => {
@@ -312,7 +312,7 @@ export function ThreadActions(props: ThreadActionsProps) {
               >
                 <ChevronLeft size={15} strokeWidth={1.85} />
                 <span>Move to</span>
-              </button>
+              </BaseButton>
             </div>
             <div
               ref={(el) => {
@@ -367,9 +367,8 @@ export function ThreadActions(props: ThreadActionsProps) {
               onKeyDown={moveInMenu}
             >
               <Show when={props.canPeek && !isPending()}>
-                <button
+                <BaseButton
                   role="menuitem"
-                  type="button"
                   class={rows.row}
                   onClick={(e) => {
                     const byKeyboard = isKeyboardActivation(e);
@@ -388,13 +387,12 @@ export function ThreadActions(props: ThreadActionsProps) {
                     keys={shortcutKeysFor("peekThread")}
                     aria-hidden="true"
                   />
-                </button>
+                </BaseButton>
                 <div class={rows.divider} role="separator" />
               </Show>
               <Show when={props.onFindInThread && !isPending()}>
-                <button
+                <BaseButton
                   role="menuitem"
-                  type="button"
                   class={rows.row}
                   onClick={(e) => {
                     e.currentTarget.focus({ preventScroll: true });
@@ -412,23 +410,22 @@ export function ThreadActions(props: ThreadActionsProps) {
                     keys={shortcutKeysFor("findInThread")}
                     aria-hidden="true"
                   />
-                </button>
+                </BaseButton>
                 <div class={rows.divider} role="separator" />
               </Show>
 
               <Show when={!isPending()}>
-                <button type="button" role="menuitem" class={rows.row} onClick={rename}>
+                <BaseButton role="menuitem" class={rows.row} onClick={rename}>
                   <span class={rows.rowLeft}>
                     <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon} />
                     <span class={rows.rowLabel}>Rename</span>
                   </span>
-                </button>
+                </BaseButton>
               </Show>
 
               <Show when={!props.isSubagent}>
-                <button
+                <BaseButton
                   role="menuitem"
-                  type="button"
                   class={rows.row}
                   data-selected-blink={blink.blinkingKey() === "pin" ? "true" : undefined}
                   onClick={() => {
@@ -449,13 +446,12 @@ export function ThreadActions(props: ThreadActionsProps) {
                     </Show>
                     <span class={rows.rowLabel}>{shownPinned() ? "Unpin" : "Pin"}</span>
                   </span>
-                </button>
+                </BaseButton>
               </Show>
 
               <Show when={!isStarting()}>
-                <button
+                <BaseButton
                   role="menuitem"
-                  type="button"
                   class={rows.row}
                   data-selected-blink={blink.blinkingKey() === "unread" ? "true" : undefined}
                   onClick={() => {
@@ -473,16 +469,15 @@ export function ThreadActions(props: ThreadActionsProps) {
                       {shownUnread() ? "Mark as read" : "Mark as unread"}
                     </span>
                   </span>
-                </button>
+                </BaseButton>
               </Show>
 
               <Show when={!props.isSubagent}>
-                <button
+                <BaseButton
                   role="menuitem"
                   ref={(el) => {
                     moveToEl = el;
                   }}
-                  type="button"
                   class={rows.row}
                   onClick={() => switchView("folders", () => foldersBackEl)}
                   onKeyDown={(e) => {
@@ -511,15 +506,14 @@ export function ThreadActions(props: ThreadActionsProps) {
                     </span>
                     <ChevronRight size={14} strokeWidth={1.85} />
                   </span>
-                </button>
+                </BaseButton>
               </Show>
 
               <Show when={!isPending()}>
                 <div class={rows.divider} role="separator" />
 
-                <button
+                <BaseButton
                   role="menuitem"
-                  type="button"
                   class={`${rows.row} ${styles.powerRow}`}
                   aria-disabled={powerDisabled() ? "true" : undefined}
                   onClick={() => void runPower("fork")}
@@ -530,11 +524,10 @@ export function ThreadActions(props: ThreadActionsProps) {
                     ))}
                     {powerLabel("fork")}
                   </span>
-                </button>
+                </BaseButton>
 
-                <button
+                <BaseButton
                   role="menuitem"
-                  type="button"
                   class={`${rows.row} ${styles.powerRow} ${confirmReload() ? rows.rowDanger : ""}`}
                   data-arm="reload"
                   aria-disabled={powerDisabled() ? "true" : undefined}
@@ -557,12 +550,11 @@ export function ThreadActions(props: ThreadActionsProps) {
                     ))}
                     {powerLabel("reload", CONFIRM_RELOAD_LABEL)}
                   </span>
-                </button>
+                </BaseButton>
 
                 <Show when={canDetachThread(props.thread, isPending())}>
-                  <button
+                  <BaseButton
                     role="menuitem"
-                    type="button"
                     class={`${rows.row} ${styles.powerRow}`}
                     aria-disabled={powerDisabled() ? "true" : undefined}
                     onClick={() => void runPower("detach")}
@@ -573,16 +565,15 @@ export function ThreadActions(props: ThreadActionsProps) {
                       ))}
                       {powerLabel("detach")}
                     </span>
-                  </button>
+                  </BaseButton>
                 </Show>
               </Show>
 
               <Show when={!isStarting()}>
                 <div class={rows.divider} role="separator" />
 
-                <button
+                <BaseButton
                   role="menuitem"
-                  type="button"
                   class={`${rows.row} ${styles.powerRow} ${confirmArchive() ? rows.rowDanger : ""}`}
                   data-arm="archive"
                   aria-disabled={!isFailedPending() && powerDisabled() ? "true" : undefined}
@@ -614,7 +605,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                       aria-hidden="true"
                     />
                   </Show>
-                </button>
+                </BaseButton>
               </Show>
             </div>
             <Show when={!isPending()}>

@@ -503,7 +503,7 @@ export function InputsSection() {
         <div class={s.stack}>
           <ChoiceRow
             type="radio"
-            variant="card"
+            card
             name="design-card"
             checked={card() === "files"}
             label="Rewind messages and files"
@@ -512,7 +512,7 @@ export function InputsSection() {
           />
           <ChoiceRow
             type="radio"
-            variant="card"
+            card
             name="design-card"
             checked={card() === "messages"}
             label="Rewind messages"
@@ -520,7 +520,7 @@ export function InputsSection() {
           />
           <ChoiceRow
             type="checkbox"
-            variant="card"
+            card
             checked={checks().card}
             label="Keep the draft"
             onChange={toggleCheck("card")}
@@ -529,7 +529,7 @@ export function InputsSection() {
         <div class={s.stack} role="radiogroup" aria-label="Engine">
           <ChoiceRow
             type="radio"
-            variant="card"
+            card
             name="design-engine"
             checked={engine() === "host"}
             label={VOICE_ENGINE_LABELS.host}
@@ -538,7 +538,7 @@ export function InputsSection() {
           />
           <ChoiceRow
             type="radio"
-            variant="card"
+            card
             name="design-engine"
             checked={engine() === "gemini"}
             label={VOICE_ENGINE_LABELS.gemini}

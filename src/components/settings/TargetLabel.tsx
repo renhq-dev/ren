@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 import type { TargetDisplay } from "../../lib/harnesses/models";
-import { AccountTag } from "./AccountTag";
-import { ModelIcon } from "./ModelIcon";
+import { AccountTag } from "../ui/AccountTag";
+import { ModelIcon } from "../ui/ModelIcon";
 import styles from "./TargetLabel.module.css";
 
 interface TargetLabelProps {

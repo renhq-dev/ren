@@ -2,17 +2,17 @@ import { createMemo, createUniqueId, For, Show, type Component, type JSX } from 
 import { Dynamic } from "solid-js/web";
 import { CopyButton } from "./CopyButton";
 import { LiveDot } from "./LiveDot";
-import { Pill, type PillTone } from "./Pill";
-import { StatusDot, type StatusDotTone } from "./StatusDot";
+import { Pill } from "./Pill";
+import { StatusDot } from "./StatusDot";
 import list from "./SettingsList.module.css";
 import styles from "./EditorialCard.module.css";
 
 type EditorialTone = "neutral" | "accent" | "warn" | "danger";
+type CompactEditorialTone = "neutral" | "warn" | "danger";
 
-interface EditorialCardProps {
+interface EditorialCardBaseProps {
   title: string;
   as?: "h1" | "h2" | "h3";
-  tone?: EditorialTone;
   icon?: JSX.Element;
   detail?: JSX.Element;
   actions?: JSX.Element;
@@ -20,16 +20,18 @@ interface EditorialCardProps {
   children?: JSX.Element;
 }
 
-interface EditorialSplitCardProps extends EditorialCardProps {
+interface EditorialSplitCardProps extends EditorialCardBaseProps {
+  tone?: EditorialTone;
   status?: JSX.Element;
   aside: JSX.Element;
-  asideTone?: EditorialTone;
+  asideDanger?: boolean;
 }
 
-interface EditorialCompactCardProps extends EditorialCardProps {
+interface EditorialCompactCardProps extends EditorialCardBaseProps {
+  tone?: CompactEditorialTone;
   tag?: JSX.Element;
   badge?: JSX.Element;
-  badgeTone?: PillTone;
+  badgeDanger?: boolean;
   dismiss?: JSX.Element;
   meta?: JSX.Element;
   bodyRef?: (el: HTMLDivElement) => void;
@@ -67,7 +69,10 @@ export function EditorialSplitCard(props: EditorialSplitCardProps) {
           </Show>
           {props.children}
         </div>
-        <div class={styles.aside} data-tone={props.asideTone ?? props.tone ?? "neutral"}>
+        <div
+          class={styles.aside}
+          data-tone={props.asideDanger ? "danger" : (props.tone ?? "neutral")}
+        >
           {props.aside}
         </div>
       </div>
@@ -98,7 +103,11 @@ export function EditorialCompactCard(props: EditorialCompactCardProps) {
               </div>
               <Show when={props.badge}>
                 {(badge) => (
-                  <Pill size="sm" tone={props.badgeTone ?? "neutral"} class={styles.badge}>
+                  <Pill
+                    size="sm"
+                    tone={props.badgeDanger ? "danger" : "neutral"}
+                    class={styles.badge}
+                  >
                     {badge()}
                   </Pill>
                 )}
@@ -133,7 +142,7 @@ export function EditorialCompactCard(props: EditorialCompactCardProps) {
 }
 
 export function EditorialStatus(props: {
-  tone?: StatusDotTone;
+  tone?: "success" | "danger";
   live?: boolean;
   children: JSX.Element;
 }) {

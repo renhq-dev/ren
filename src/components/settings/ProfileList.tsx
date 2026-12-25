@@ -276,7 +276,7 @@ export function ProfileList(props: ProfileListProps) {
               detail="Save harness, model, reasoning, and permissions as reusable setups."
             >
               <PaneAction
-                variant="primary"
+                primary
                 ref={props.newButtonRef}
                 disabled={!props.canMutate}
                 onClick={() => props.onNew()}

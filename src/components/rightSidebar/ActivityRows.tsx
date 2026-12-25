@@ -33,6 +33,7 @@ import {
   type ThreadInk,
   type ThreadStatusKind,
 } from "../../lib/threads/threads";
+import { BaseButton } from "../ui/BaseButton";
 import rows from "../ui/MenuRows.module.css";
 import { AccountTag } from "../ui/AccountTag";
 import { StateGlyph } from "../ui/StateGlyph";
@@ -74,8 +75,7 @@ export function ThreadRow(props: ThreadRowProps) {
   const threadId = createMemo(() => props.node.thread.id);
   const clampedDepth = () => Math.min(Math.max(props.depth ?? 0, 0), 3);
   return (
-    <button
-      type="button"
+    <BaseButton
       role={props.role}
       class={`${styles.navRow} ${inkClass(props.node.effectiveStatus)} ${props.active ? styles.navRowActive : ""}`}
       style={clampedDepth() > 0 ? { "--tree-depth": String(clampedDepth()) } : undefined}
@@ -136,7 +136,7 @@ export function ThreadRow(props: ThreadRowProps) {
           )}
         </Show>
       </span>
-    </button>
+    </BaseButton>
   );
 }
 
@@ -155,8 +155,7 @@ export function ArchivedSubagentRow(props: ArchivedSubagentRowProps) {
   const threadId = createMemo(() => props.thread.id);
   const clampedDepth = () => Math.min(Math.max(props.depth ?? 0, 0), 3);
   return (
-    <button
-      type="button"
+    <BaseButton
       role={props.role}
       class={`${styles.navRow} ${styles.navRowMuted}`}
       style={clampedDepth() > 0 ? { "--tree-depth": String(clampedDepth()) } : undefined}
@@ -181,7 +180,7 @@ export function ArchivedSubagentRow(props: ArchivedSubagentRowProps) {
           </span>
         )}
       </Show>
-    </button>
+    </BaseButton>
   );
 }
 
@@ -218,8 +217,7 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
   );
   const subtitle = createMemo(() => props.subagent.subtitle?.trim() || "");
   return (
-    <button
-      type="button"
+    <BaseButton
       role={props.role}
       class={`${styles.navRow} ${inkClass(harnessSubagentKind(props.subagent.status))}`}
       style={clampedDepth() > 0 ? { "--tree-depth": String(clampedDepth()) } : undefined}
@@ -257,7 +255,7 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
           )}
         </Show>
       </span>
-    </button>
+    </BaseButton>
   );
 }
 

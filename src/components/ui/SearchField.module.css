@@ -24,24 +24,7 @@
     border-bottom: 1px solid var(--border-subtle);
   }
 
-  .bar {
-    composes: smoked from "./FloatingGlass.module.css";
-    --glass-r: var(--radius-xl);
-    --glass-corner: round;
-    gap: var(--space-2);
-    width: min(420px, 100%);
-    height: 40px;
-    padding: 0 var(--pad-popover-frame) 0 14px;
-  }
-
-  .barGlass {
-    composes: backdrop from "./FloatingGlass.module.css";
-  }
-
-  .barContent {
-    composes: content from "./FloatingGlass.module.css";
-    display: flex;
-    align-items: center;
+  .bare {
     gap: inherit;
     flex: 1;
     height: 100%;
@@ -50,10 +33,6 @@
   .inline:focus-within,
   .strip:focus-within {
     border-color: var(--border-strong);
-  }
-
-  .bar[data-state="open"]:focus-within {
-    --glass-border: var(--glass-border-focus);
   }
 
   .inline:has(> .input:focus-visible) {
@@ -73,14 +52,8 @@
     pointer-events: none;
   }
 
-  .bar[data-state="open"]:has(> .barContent > .input:focus-visible) {
-    outline: 2px solid var(--ring);
-    outline-offset: -2px;
-  }
-
   @media (forced-colors: active) {
-    .inline:has(> .input:focus-visible),
-    .bar[data-state="open"]:has(> .barContent > .input:focus-visible) {
+    .inline:has(> .input:focus-visible) {
       outline: var(--focus-region-outline);
       outline-offset: -2px;
     }
@@ -197,7 +170,7 @@
       height: 44px;
     }
 
-    .bar .input {
+    .bare .input {
       min-width: 72px;
     }
 

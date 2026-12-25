@@ -12,6 +12,7 @@ import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import type { KeybarState } from "../../lib/terminals/terminalKeybar";
 import { pasteKeyAction } from "../../lib/terminals/terminalPaste";
 import type { TerminalKey } from "../../lib/terminals/terminalProtocol";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import form from "../ui/FormControls.module.css";
 import styles from "./TerminalDialog.module.css";
@@ -57,15 +58,14 @@ export function TerminalKeybar(props: TerminalKeybarProps) {
   const keys = (group: typeof LEADING_KEYS) => (
     <For each={group}>
       {({ key, label, name }) => (
-        <button
-          type="button"
+        <BaseButton
           class={styles.key}
           disabled={props.disabled}
           aria-label={name}
           onClick={() => props.onKey(key)}
         >
           {label}
-        </button>
+        </BaseButton>
       )}
     </For>
   );
@@ -86,18 +86,16 @@ export function TerminalKeybar(props: TerminalKeybarProps) {
           onMouseDown={(e) => e.preventDefault()}
         >
           {keys(LEADING_KEYS)}
-          <button
-            type="button"
+          <BaseButton
             class={styles.key}
             disabled={props.disabled}
             aria-pressed={props.state.ctrl()}
             onClick={() => props.state.toggleCtrl()}
           >
             Ctrl
-          </button>
+          </BaseButton>
           {keys(TRAILING_KEYS)}
-          <button
-            type="button"
+          <BaseButton
             class={styles.key}
             disabled={props.disabled}
             onKeyDown={(e) => {
@@ -109,7 +107,7 @@ export function TerminalKeybar(props: TerminalKeybarProps) {
             }}
           >
             Paste
-          </button>
+          </BaseButton>
         </div>
       }
     >

@@ -5,7 +5,6 @@ import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import styles from "./Callout.module.css";
 
 export type CalloutTone = "danger" | "warn";
-type DiagnosticTone = "neutral" | "danger";
 
 export function NoticeDismiss(props: Omit<BaseButtonProps, "children"> & { "aria-label": string }) {
   const [local, rest] = splitProps(props, ["class", "onKeyDown"]);
@@ -99,15 +98,15 @@ export function Callout(props: CalloutProps) {
 }
 
 interface DiagnosticBlockProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "title"> {
-  tone?: DiagnosticTone;
+  danger?: boolean;
   class?: string;
   children: JSX.Element;
 }
 
 export function DiagnosticBlock(props: DiagnosticBlockProps) {
-  const [local, rest] = splitProps(props, ["tone", "class", "children"]);
+  const [local, rest] = splitProps(props, ["danger", "class", "children"]);
   const classes = createMemo(() =>
-    [styles.diagnostic, local.tone === "danger" ? styles.diagnosticDanger : "", local.class ?? ""]
+    [styles.diagnostic, local.danger ? styles.diagnosticDanger : "", local.class ?? ""]
       .filter(Boolean)
       .join(" "),
   );

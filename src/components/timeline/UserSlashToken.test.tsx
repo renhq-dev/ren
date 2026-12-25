@@ -4,7 +4,6 @@ import type { RenAgent } from "@ren/client";
 import type { SkillEntry } from "../../lib/composer/skills";
 import { findRowRanges } from "../../lib/timeline/searchHighlight";
 import { buildSearchPattern } from "../../lib/timeline/timelineSearch";
-import slash from "../ui/SlashToken.module.css";
 import { TimelineRow } from "./TimelineRow";
 import styles from "./TimelineRow.module.css";
 
@@ -51,7 +50,7 @@ describe("sent slash tokens in TimelineRow", () => {
     expect(pills).toHaveLength(2);
     for (const pill of pills) {
       expect(pill.tagName).toBe("SPAN");
-      expect(pill.classList.contains(slash.slash)).toBe(false);
+      expect(pill.className).toBe(styles.slashToken);
       const prefix = pill.querySelector(`.${styles.slashPrefix}`);
       expect(prefix?.tagName).toBe("SPAN");
       expect(prefix?.textContent).toBe("/");
@@ -85,7 +84,7 @@ describe("sent slash tokens in TimelineRow", () => {
 
     const pills = [...document.querySelectorAll(`.${styles.slashToken}`)];
     expect(pills).toHaveLength(1);
-    expect(pills[0].classList.contains(slash.slash)).toBe(false);
+    expect(pills[0].className).toBe(styles.slashToken);
     expect(pills[0].querySelector(`.${styles.slashPrefix}`)?.textContent).toBe("/");
     expect(pills[0].textContent).toBe("/compact");
 

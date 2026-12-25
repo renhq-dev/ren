@@ -75,7 +75,7 @@ describe("FileChip", () => {
   });
 
   it("uses a 13px spinner for busy sm chips", () => {
-    dispose = render(() => <FileChip size="sm" kind="file" label="clip.mov" busy />, document.body);
+    dispose = render(() => <FileChip compact kind="file" label="clip.mov" busy />, document.body);
     expect(document.body.querySelector("svg")?.getAttribute("width")).toBe("13");
   });
 
@@ -86,7 +86,7 @@ describe("FileChip", () => {
       return <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="preview" />;
     };
     dispose = render(
-      () => <FileChip size="sm" kind="image" label="shot.png" thumb={makeThumb()} />,
+      () => <FileChip compact kind="image" label="shot.png" thumb={makeThumb()} />,
       document.body,
     );
 

@@ -161,7 +161,7 @@ describe("haptics in shared controls", () => {
       () => (
         <ChoiceRow
           type="radio"
-          variant="card"
+          card
           checked={checked()}
           label="Engine"
           onChange={() => setChecked(true)}

@@ -724,7 +724,7 @@ export function ButtonsSection() {
             />
             <ChoiceRow
               type="checkbox"
-              variant="card"
+              card
               checked={switches().focusChoice}
               onChange={() => flip("focusChoice")(!switches().focusChoice)}
               label="Auto-follow output"

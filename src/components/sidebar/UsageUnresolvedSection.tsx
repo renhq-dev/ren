@@ -13,6 +13,7 @@ import {
   resolveUnresolvedUsageIdentity,
   type UnresolvedUsageIdentity,
 } from "../../lib/usage/usageView";
+import { BaseButton } from "../ui/BaseButton";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
@@ -114,8 +115,7 @@ export function UsageUnresolvedFooter(props: {
       when={single()}
       fallback={
         <div class={styles.unresolvedBox} data-unresolved-footer="multi">
-          <button
-            type="button"
+          <BaseButton
             class={styles.unresolvedToggle}
             aria-expanded={expanded()}
             aria-controls={expanded() ? unresolvedId : undefined}
@@ -130,7 +130,7 @@ export function UsageUnresolvedFooter(props: {
             <span class={styles.unresolvedMeta}>
               <DisclosureChevron open={expanded()} down />
             </span>
-          </button>
+          </BaseButton>
           <Show when={expanded()}>
             <div id={unresolvedId} class={styles.unresolvedMultiList}>
               <Keyed each={props.items} by={(entry) => entry.id}>
@@ -168,8 +168,7 @@ export function UsageUnresolvedFooter(props: {
             data-unresolved-footer="single"
             data-host-id={entry().hostId ?? ""}
           >
-            <button
-              type="button"
+            <BaseButton
               class={styles.unresolvedToggle}
               aria-expanded={expanded()}
               aria-controls={expanded() ? unresolvedId : undefined}
@@ -195,7 +194,7 @@ export function UsageUnresolvedFooter(props: {
                 <span class={styles.unresolvedStatus}>No usage</span>
                 <DisclosureChevron open={expanded()} down />
               </span>
-            </button>
+            </BaseButton>
             <Show when={expanded()}>
               <div id={unresolvedId} class={styles.unresolvedBody}>
                 <UnresolvedDetailBlock

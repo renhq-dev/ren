@@ -63,7 +63,7 @@ import { createComposerSizing } from "./composerSizing";
 import { Button } from "../ui/Button";
 import { Shimmer } from "../ui/Shimmer";
 import { MentionPopover } from "./MentionPopover";
-import slash from "../ui/SlashToken.module.css";
+import slash from "./SlashToken.module.css";
 import styles from "./Composer.module.css";
 
 type DraftText = { text: string; mentions: DraftMentionBinding[] };

@@ -129,7 +129,7 @@ function RewindPanel(props: RewindPanelProps) {
                 {(option) => (
                   <ChoiceRow
                     type="radio"
-                    variant="card"
+                    card
                     name={radioName}
                     checked={mode() === option}
                     disabled={props.running}

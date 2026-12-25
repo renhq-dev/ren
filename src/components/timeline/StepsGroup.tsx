@@ -37,6 +37,7 @@ import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { Keyed } from "../../lib/keyed";
 import type { PrWatchLookup } from "../../lib/prWatch/prWatchCore";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { bindBottomAnchor, type BottomAnchor } from "../../lib/motion/scrollAnchor";
 import {
@@ -248,8 +249,7 @@ function StepsGroupHeaderRow(props: {
 
   return (
     <div class={styles.groupHeaderRow}>
-      <button
-        type="button"
+      <BaseButton
         class={styles.groupHeader}
         data-disclosure=""
         aria-expanded={props.open}
@@ -273,7 +273,7 @@ function StepsGroupHeaderRow(props: {
           )}
         </SwapContent>
         <DisclosureChevron open={props.open} />
-      </button>
+      </BaseButton>
     </div>
   );
 }
@@ -356,11 +356,10 @@ function StepRow(props: StepRowProps) {
       }}
       class={styles.stepRow}
     >
-      <button
+      <BaseButton
         ref={(el) => {
           btnEl = el;
         }}
-        type="button"
         class={`${styles.stepBtn} ${standalone ? styles.singleStepBtn : ""} ${running() ? styles.stepBtnRunning : ""}`}
         data-disclosure=""
         data-step-key={props.item().key}
@@ -416,7 +415,7 @@ function StepRow(props: StepRowProps) {
             class={styles.stepChevron}
           />
         </span>
-      </button>
+      </BaseButton>
       <Disclosure id={detailId} open={props.open}>
         <div class={styles.detailCard}>
           <Show when={openSubagent()}>

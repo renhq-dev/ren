@@ -117,8 +117,6 @@ const BORDER_RADIUS_PROP_RE =
 const LITERAL_LENGTH_RE =
   /(?:^|[^\w-])(?:\d+(?:\.\d+)?|\.\d+)(?:px|r?em|ch|ex|lh|r?ic|cap|v[wh]|vmin|vmax|sv[wh]|dv[wh]|lv[wh]|c[qw][whib]|pt|pc|cm|mm|in|q)\b/i;
 
-const ALLOWED_FONT_WEIGHTS = new Set(["400", "500", "600", "inherit", "normal"]);
-
 const BACKDROP_ANCESTOR_CLASSES: Readonly<Record<string, ReadonlySet<string>>> = {
   "src/components/ui/Overlay.module.css": new Set([
     ".panel",
@@ -134,7 +132,7 @@ const BACKDROP_ANCESTOR_CLASSES: Readonly<Record<string, ReadonlySet<string>>> =
   "src/components/ui/FloatingGlass.module.css": new Set([".frame"]),
   "src/components/ui/MicroGlass.module.css": new Set([".shell"]),
   "src/components/ui/States.module.css": new Set([".floating"]),
-  "src/components/ui/SearchField.module.css": new Set([".bar"]),
+  "src/components/timeline/TimelineSearchBar.module.css": new Set([".bar"]),
   "src/components/ui/TooltipHost.module.css": new Set([".positioner", ".tooltip"]),
   "src/components/ui/LinkPreview.module.css": new Set([".preview"]),
   "src/components/thread/WorktreeSetupBanner.module.css": new Set([".banner"]),
@@ -658,15 +656,11 @@ function findFontWeightOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
   for (const r of rules) {
     for (const [property, value] of r.entries) {
-      if (property !== "font-weight") continue;
-      if (!ALLOWED_FONT_WEIGHTS.has(value)) {
-        offenders.push(`${label(r)} font-weight: ${value}`);
-        continue;
-      }
-      if (value === "600" && r.decls.get("font-size") === "var(--text-sm)") {
+      if (property !== "font-weight" || value !== "600") continue;
+      if (r.decls.get("font-size") === "var(--text-sm)") {
         offenders.push(`${label(r)} font-weight: 600 with --text-sm`);
       }
-      if (value === "600" && r.file === "src/components/ui/Button.module.css") {
+      if (r.file === "src/components/ui/Button.module.css") {
         offenders.push(`${label(r)} font-weight: 600 in Button.module.css`);
       }
     }
@@ -1423,16 +1417,13 @@ describe("design system CSS guardrails", () => {
 
     expect(
       findFontWeightOffenders(RULES),
-      "Use only font-weight 400, 500, 600, inherit, or normal; never use 600 with --text-sm or in src/components/ui/Button.module.css (use 500)",
+      "Never use font-weight: 600 with --text-sm or in src/components/ui/Button.module.css (use 500); allowed font-weight values are enforced by .stylelintrc.json",
     ).toEqual([]);
     expect(
       findFontWeightOffenders([
         ...parseRules(
           "synthetic/weights.module.css",
           `
-            .bold { font-weight: 700; }
-            .light { font-weight: 300; }
-            .kw { font-weight: bold; }
             .smallBold { font-size: var(--text-sm); letter-spacing: var(--text-sm-tracking); font-weight: 600; }
             .ok { font-weight: 500; }
           `,
@@ -1443,10 +1434,7 @@ describe("design system CSS guardrails", () => {
         ),
       ]),
     ).toEqual([
-      "synthetic/weights.module.css:2 .bold font-weight: 700",
-      "synthetic/weights.module.css:3 .light font-weight: 300",
-      "synthetic/weights.module.css:4 .kw font-weight: bold",
-      "synthetic/weights.module.css:5 .smallBold font-weight: 600 with --text-sm",
+      "synthetic/weights.module.css:2 .smallBold font-weight: 600 with --text-sm",
       "src/components/ui/Button.module.css:1 .button font-weight: 600 in Button.module.css",
     ]);
   });

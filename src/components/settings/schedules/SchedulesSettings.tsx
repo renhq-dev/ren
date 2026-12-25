@@ -26,6 +26,7 @@ import {
   type SchedulesClient,
 } from "../../../lib/settings/schedules";
 import { createSchedulesStore, type SchedulesStore } from "../../../lib/settings/schedulesStore";
+import { BaseButton } from "../../ui/BaseButton";
 import { AccountTag } from "../../ui/AccountTag";
 import { Button } from "../../ui/Button";
 import dialogHeader from "../../ui/DialogHeader.module.css";
@@ -89,8 +90,7 @@ function ScheduleRow(props: {
   );
   const cadence = () => describeCadenceInZone(props.schedule.cadence, props.time);
   return (
-    <button
-      type="button"
+    <BaseButton
       data-schedule-id={props.schedule.id}
       class={`${list.row} ${styles.row} ${isOff() ? `${list.off} ${styles.rowOff}` : ""}`}
       onClick={(e) => props.onOpen(e)}
@@ -152,7 +152,7 @@ function ScheduleRow(props: {
         </span>
       </span>
       <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
-    </button>
+    </BaseButton>
   );
 }
 
@@ -345,7 +345,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
       class={styles.stage}
     >
       <PaneAction
-        variant="primary"
+        primary
         ref={(el: HTMLButtonElement) => {
           newEl = el;
         }}

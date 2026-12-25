@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import type { DraftMentionBinding } from "../../lib/composer/mentions";
 import { createSkills, type SkillEntry } from "../../lib/composer/skills";
-import slash from "../ui/SlashToken.module.css";
+import slash from "./SlashToken.module.css";
 import { ComposerInput, type ComposerInputHandle } from "./ComposerInput";
 import suggestions from "../ui/PickerList.module.css";
 

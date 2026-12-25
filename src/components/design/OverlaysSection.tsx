@@ -30,7 +30,6 @@ import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
 import { placeClippedMenu, placeMenu } from "../../lib/interaction/placement";
 import {
   attachRovingTabIndex,
-  createRovingFocus,
   LISTBOX_OPTIONS,
   MENU_ITEMS,
 } from "../../lib/interaction/rovingFocus";
@@ -52,11 +51,11 @@ import { ImageLightbox, type LightboxGallery } from "../ui/ImageLightbox";
 import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
 import { collectLightboxGallery, imageFileGallery } from "../../lib/media/lightboxGallery";
 import { LinkPreview } from "../ui/LinkPreview";
+import { MenuPopover } from "../ui/MenuPopover";
 import rows from "../ui/MenuRows.module.css";
 import { attachMenuGlide } from "../ui/menuGlide";
 import { PickerOptionText } from "../ui/PickerList";
 import picker from "../ui/PickerList.module.css";
-import { Popover } from "../ui/Popover";
 import { EditToggle } from "../ui/ReorderControls";
 import { SectionAction, SectionHeader } from "../ui/SectionHeader";
 import overlay from "../ui/Overlay.module.css";
@@ -174,37 +173,24 @@ function RovingMenuBody(props: {
   items: readonly { label: string; icon: typeof Palette }[];
   onPick: (label: string, byKeyboard: boolean) => void;
 }) {
-  const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   const onPick = createMemo(() => props.onPick);
 
   return (
-    <div
-      ref={(el) => {
-        attachMenuGlide(el);
-        attachRovingTabIndex(el, { items: MENU_ITEMS });
-      }}
-      class={rows.scroll}
-      onKeyDown={(e) => {
-        if (blockRepeatedEnter(e)) return;
-        moveInMenu(e);
-      }}
-    >
-      <For each={props.items}>
-        {(item) => (
-          <button
-            type="button"
-            role="menuitem"
-            class={rows.row}
-            onClick={(e) => onPick()(item.label, isKeyboardActivation(e))}
-          >
-            <span class={rows.rowLeft}>
-              <item.icon size={15} strokeWidth={1.85} class={rows.rowIcon} aria-hidden="true" />
-              <span class={rows.rowLabel}>{item.label}</span>
-            </span>
-          </button>
-        )}
-      </For>
-    </div>
+    <For each={props.items}>
+      {(item) => (
+        <button
+          type="button"
+          role="menuitem"
+          class={rows.row}
+          onClick={(e) => onPick()(item.label, isKeyboardActivation(e))}
+        >
+          <span class={rows.rowLeft}>
+            <item.icon size={15} strokeWidth={1.85} class={rows.rowIcon} aria-hidden="true" />
+            <span class={rows.rowLabel}>{item.label}</span>
+          </span>
+        </button>
+      )}
+    </For>
   );
 }
 
@@ -214,23 +200,11 @@ function LocalViewMenu(props: {
   onSelectLayout: (mode: DiffLayoutMode, byKeyboard: boolean) => void;
   onSelectOrder: (mode: DiffOrderMode, byKeyboard: boolean) => void;
 }) {
-  const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   const onSelectLayout = createMemo(() => props.onSelectLayout);
   const onSelectOrder = createMemo(() => props.onSelectOrder);
 
   return (
-    <div
-      ref={(el) => {
-        attachScrollFade(el);
-        attachMenuGlide(el);
-        attachRovingTabIndex(el, { items: MENU_ITEMS });
-      }}
-      class={`${picker.scroll} ${styles.viewMenu}`}
-      onKeyDown={(e) => {
-        if (blockRepeatedEnter(e)) return;
-        moveInMenu(e);
-      }}
-    >
+    <>
       <div class={styles.viewHeading} aria-hidden="true">
         Layout
       </div>
@@ -280,7 +254,7 @@ function LocalViewMenu(props: {
           }}
         </For>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -424,16 +398,20 @@ function FileTreeSpecimen() {
           {selectedPath()}
         </span>
       </div>
-      <Popover
+      <MenuPopover
         when={viewOpen()}
         anchor={() => viewBtn}
         place={placeClippedMenu}
-        role="menu"
         aria-label="View files"
         motion={viewMotion()}
         byKeyboard={viewByKeyboard()}
         initialFocus={viewInitialFocus()}
-        instantOpen
+        reveal
+        scrollFade
+        listClass={`${picker.scroll} ${styles.viewMenu}`}
+        onKeyDown={(e) => {
+          blockRepeatedEnter(e);
+        }}
         onClose={() => setViewOpen(false)}
         class={styles.menu}
       >
@@ -455,7 +433,7 @@ function FileTreeSpecimen() {
             }}
           />
         )}
-      </Popover>
+      </MenuPopover>
     </div>
   );
 }
@@ -1334,7 +1312,7 @@ export function OverlaysSection() {
             </div>
             <div class={s.panel}>
               <DialogHeader
-                size="sm"
+                compact
                 title={copy(
                   "Audit scroll anchoring",
                   "Audit scroll anchoring edge cases across every timeline surface",
@@ -1510,17 +1488,19 @@ export function OverlaysSection() {
             </button>
           </div>
         </div>
-        <Popover
+        <MenuPopover
           when={menuAnchor()}
           anchor={() => menuAnchor() ?? undefined}
           place={placeMenu}
-          instantOpen
           byKeyboard={menuByKeyboard()}
           initialFocus={menuInitialFocus()}
           motion={menuMotion()}
+          reveal
+          onKeyDown={(e) => {
+            blockRepeatedEnter(e);
+          }}
           onClose={() => setMenuAnchor(null)}
           class={styles.menu}
-          role="menu"
           aria-label="Specimen menu"
         >
           {() => (
@@ -1533,7 +1513,7 @@ export function OverlaysSection() {
               }}
             />
           )}
-        </Popover>
+        </MenuPopover>
         <Dialog
           when={dialog()}
           sheet={isSheet()}
@@ -1595,18 +1575,20 @@ export function OverlaysSection() {
                   Save
                 </Button>
               </DialogFooter>
-              <Popover
+              <MenuPopover
                 when={dialogMenuAnchor()}
                 anchor={() => dialogMenuAnchor() ?? undefined}
                 place={placeClippedMenu}
                 portal="dialog"
-                instantOpen
                 byKeyboard={dialogMenuByKeyboard()}
                 initialFocus={dialogMenuInitialFocus()}
                 motion={dialogMenuMotion()}
+                reveal
+                onKeyDown={(e) => {
+                  blockRepeatedEnter(e);
+                }}
                 onClose={() => setDialogMenuAnchor(null)}
                 class={styles.menu}
-                role="menu"
                 aria-label="Dialog actions"
               >
                 {() => (
@@ -1619,7 +1601,7 @@ export function OverlaysSection() {
                     }}
                   />
                 )}
-              </Popover>
+              </MenuPopover>
             </div>
           )}
         </Dialog>

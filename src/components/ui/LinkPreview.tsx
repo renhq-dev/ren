@@ -15,6 +15,7 @@ import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import {
   createPreviewIntent,
   describeExternalLink,
+  findLinkPreviewTarget,
   isPointInBox,
   isPointInHoverBridge,
   isVisibleWithin,
@@ -28,12 +29,10 @@ import {
 } from "../../lib/interaction/linkPreview";
 import { claimTooltipEscape } from "../../lib/interaction/tooltip";
 import { hasAnyHover } from "../../lib/platform/media";
-import { describeThreadLink, THREAD_LINK_CLASS } from "../../lib/threads/threadLinks";
+import { describeThreadLink } from "../../lib/threads/threadLinks";
 import { StateGlyph } from "./StateGlyph";
 import styles from "./LinkPreview.module.css";
 
-const LINK_SELECTOR = "a[href], button[data-file-path], button[data-thread-id]";
-const PREVIEW_SCOPE = `[data-selectable='true'], .${THREAD_LINK_CLASS}`;
 const SCROLL_COOLDOWN_MS = 250;
 
 interface LinkPreviewProps {
@@ -41,10 +40,7 @@ interface LinkPreviewProps {
 }
 
 function findLink(target: EventTarget | null, root: HTMLElement): HTMLElement | null {
-  if (!(target instanceof Element)) return null;
-  const link = target.closest<HTMLElement>(LINK_SELECTOR);
-  if (!link || !root.contains(link) || !link.closest(PREVIEW_SCOPE)) return null;
-  return link;
+  return findLinkPreviewTarget(target, root);
 }
 
 type PreviewSource = LinkPreviewText | { threadRef: string; sourceHostId: string | null };

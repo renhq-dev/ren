@@ -451,18 +451,22 @@
 }
 
 .materialMicro {
+  composes: onGlass from "../../styles/material.module.css";
   composes: glassMicro from "../../styles/material.module.css";
 }
 
 .materialPill {
+  composes: onGlass from "../../styles/material.module.css";
   composes: glassPill from "../../styles/material.module.css";
 }
 
 .materialBar {
+  composes: onGlass from "../../styles/material.module.css";
   composes: glassBar from "../../styles/material.module.css";
 }
 
 .materialSmoked {
+  composes: onGlass from "../../styles/material.module.css";
   composes: glassSmoked from "../../styles/material.module.css";
 }
 

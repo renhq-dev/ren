@@ -3,23 +3,19 @@ import Search from "lucide-solid/icons/search";
 import CircleX from "lucide-solid/icons/circle-x";
 import { BaseButton } from "./BaseButton";
 import { DelayedSpinner } from "./States";
-import { glassSheen } from "../../lib/motion/glassSheen";
 import styles from "./SearchField.module.css";
 
 interface SearchFieldProps extends Omit<
   JSX.InputHTMLAttributes<HTMLInputElement>,
   "ref" | "onInput" | "type" | "value"
 > {
-  variant: "inline" | "strip" | "bar";
+  variant: "inline" | "strip" | "bare";
   query: string;
   onQuery: (query: string) => void;
   clear?: "icon" | "text" | "none";
   busy?: boolean;
   busyShown?: boolean;
   busyLabel?: string;
-  state?: "open" | "closed";
-  animated?: boolean;
-  motion?: "none";
   inputRef?: (el: HTMLInputElement) => void;
   clearRef?: (el: HTMLButtonElement) => void;
   children?: JSX.Element;
@@ -34,9 +30,6 @@ export function SearchField(props: SearchFieldProps) {
     "busy",
     "busyShown",
     "busyLabel",
-    "state",
-    "animated",
-    "motion",
     "inputRef",
     "clearRef",
     "children",
@@ -46,8 +39,8 @@ export function SearchField(props: SearchFieldProps) {
   const iconSize = () => (local.variant === "inline" ? 14 : 15);
   const asText = () => local.clear === "text";
 
-  const renderControls = () => (
-    <>
+  return (
+    <div class={`${styles.field} ${styles[local.variant]} ${local.class ?? ""}`}>
       <Search size={iconSize()} strokeWidth={1.85} class={styles.icon} aria-hidden="true" />
       <input
         name="search"
@@ -91,28 +84,6 @@ export function SearchField(props: SearchFieldProps) {
         </BaseButton>
       </Show>
       {local.children}
-    </>
-  );
-
-  return (
-    <Show
-      when={local.variant === "bar"}
-      fallback={
-        <div class={`${styles.field} ${styles[local.variant]} ${local.class ?? ""}`}>
-          {renderControls()}
-        </div>
-      }
-    >
-      <div
-        ref={glassSheen}
-        class={`${styles.field} ${styles.bar} ${local.class ?? ""}`}
-        data-state={local.state ?? "open"}
-        data-enter={local.animated && local.motion !== "none" ? "true" : undefined}
-        data-motion={local.motion}
-      >
-        <span class={styles.barGlass} aria-hidden="true" />
-        <div class={styles.barContent}>{renderControls()}</div>
-      </div>
-    </Show>
+    </div>
   );
 }

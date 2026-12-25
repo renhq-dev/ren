@@ -84,7 +84,7 @@ describe("PaneAction and BusyLabel", () => {
       () => (
         <>
           <PaneAction>Retry</PaneAction>
-          <PaneAction variant="primary">New profile</PaneAction>
+          <PaneAction primary>New profile</PaneAction>
         </>
       ),
       document.body,

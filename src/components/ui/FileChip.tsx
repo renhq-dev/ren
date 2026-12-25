@@ -7,10 +7,12 @@ import { MiddleTruncate } from "./MiddleTruncate";
 import { Spinner } from "./Spinner";
 import styles from "./FileChip.module.css";
 
-export type FileChipSize = "sm" | "md";
+type DataAttributes = {
+  [K in `data-${string}`]?: string | number | boolean | undefined;
+};
 
-interface FileChipSharedProps {
-  size?: FileChipSize;
+interface FileChipSharedProps extends DataAttributes {
+  compact?: boolean;
   label: string;
   detail?: string | null;
   kind?: QueueAttachmentKind;
@@ -19,15 +21,6 @@ interface FileChipSharedProps {
   busy?: boolean;
   enter?: boolean;
   class?: string;
-  "data-tooltip"?: string;
-  "data-tooltip-overflow"?: string;
-  "data-file-path"?: string;
-  "data-flip-key"?: string;
-  "data-instructions-chip"?: string | boolean;
-  "data-zoom-trigger"?: string;
-  "data-lightbox-video-src"?: string;
-  "data-lightbox-video-label"?: string;
-  "data-lightbox-video-path"?: string;
 }
 
 type FileChipInteractiveProps = FileChipSharedProps &
@@ -62,7 +55,7 @@ export function FileChip(props: FileChipProps) {
       removeTooltip?: string;
     },
     [
-      "size",
+      "compact",
       "label",
       "detail",
       "kind",
@@ -80,8 +73,8 @@ export function FileChip(props: FileChipProps) {
     ],
   );
 
-  const size = createMemo<FileChipSize>(() => local.size ?? "md");
-  const iconSize = createMemo(() => (size() === "sm" ? 12 : 13));
+  const compact = createMemo(() => Boolean(local.compact));
+  const iconSize = createMemo(() => (compact() ? 12 : 13));
   const icon = createMemo(() => local.icon);
   const thumb = createMemo(() => local.thumb);
   const onRemove = createMemo(() => local.onRemove);
@@ -92,7 +85,7 @@ export function FileChip(props: FileChipProps) {
   const classes = () =>
     [
       styles.chip,
-      styles[size()],
+      compact() ? styles.sm : styles.md,
       isButton() ? styles.action : "",
       isRemovable() ? styles.removable : "",
       hasThumb() ? styles.withThumb : "",
@@ -161,11 +154,7 @@ export function FileChip(props: FileChipProps) {
     <Show
       when={isButton()}
       fallback={
-        <span
-          class={classes()}
-          data-enter={enterAttr()}
-          {...(rest as JSX.HTMLAttributes<HTMLSpanElement>)}
-        >
+        <span class={classes()} data-enter={enterAttr()} {...rest}>
           {content()}
           <Show when={isRemovable()}>
             <BaseButton

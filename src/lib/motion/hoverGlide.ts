@@ -1,5 +1,5 @@
 import { getOwner, onCleanup } from "solid-js";
-import styles from "../../components/ui/HoverGlide.module.css";
+import styles from "./HoverGlide.module.css";
 import {
   ANY_HOVER_QUERY,
   REDUCED_MOTION_QUERY,

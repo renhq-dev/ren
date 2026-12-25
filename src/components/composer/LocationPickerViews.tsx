@@ -31,6 +31,7 @@ import {
   type NewWorktreeOptions,
 } from "../../lib/locations/worktreeOptions";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { CollapseToggle } from "../ui/CollapseToggle";
 import { Disclosure } from "../ui/Disclosure";
@@ -61,8 +62,7 @@ interface PickRowProps {
 
 function PickRow(props: PickRowProps) {
   return (
-    <button
-      type="button"
+    <BaseButton
       aria-current={props.selected ? "true" : undefined}
       data-browsed={props.browsed ? "true" : undefined}
       class={`${rows.row} ${styles.row} ${props.selected || props.browsed ? rows.rowActive : ""}`}
@@ -99,7 +99,7 @@ function PickRow(props: PickRowProps) {
       >
         <ChevronRight size={14} strokeWidth={1.85} class={styles.drill} aria-hidden="true" />
       </Show>
-    </button>
+    </BaseButton>
   );
 }
 

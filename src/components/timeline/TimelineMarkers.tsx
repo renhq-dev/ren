@@ -29,6 +29,7 @@ import {
   resolveModelLabel,
   resolveSwitchHarnessLabel,
 } from "../../lib/timeline/turns";
+import { BaseButton } from "../ui/BaseButton";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import { Callout, DiagnosticBlock, type CalloutTone } from "../ui/Callout";
@@ -302,8 +303,7 @@ export function HarnessSwitchRule(props: {
   return (
     <Chapter itemKey={props.itemKey} arrival={props.arrival}>
       <Show when={summary()} fallback={<div class={styles.rule}>{label}</div>}>
-        <button
-          type="button"
+        <BaseButton
           class={styles.rule}
           data-disclosure=""
           aria-expanded={open()}
@@ -311,7 +311,7 @@ export function HarnessSwitchRule(props: {
           onClick={toggle}
         >
           {label}
-        </button>
+        </BaseButton>
       </Show>
       <Disclosure open={disclosureOpen()}>
         <div class={styles.chapterNote}>

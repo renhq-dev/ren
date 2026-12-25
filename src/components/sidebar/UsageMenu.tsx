@@ -29,6 +29,7 @@ import {
 } from "../../lib/usage/usagePrefs";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import { ApiKeyTag } from "./ApiKeyTag";
+import { BaseButton } from "../ui/BaseButton";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader } from "../ui/DialogHeader";
 import { HarnessIcon } from "../ui/HarnessIcon";
@@ -277,11 +278,10 @@ export function UsageMenu(props: UsageMenuProps) {
 
   return (
     <div class={styles.wrap}>
-      <button
+      <BaseButton
         ref={(el) => {
           triggerEl = el;
         }}
-        type="button"
         class={`${styles.trigger} ${open() ? styles.triggerOpen : ""} ${isInitialLoading() && !open() ? styles.triggerPending : ""}`}
         onClick={(e) => {
           const next = !open();
@@ -358,7 +358,7 @@ export function UsageMenu(props: UsageMenuProps) {
             </Keyed>
           </div>
         </Show>
-      </button>
+      </BaseButton>
 
       <Popover
         when={open() && !props.isMobile}

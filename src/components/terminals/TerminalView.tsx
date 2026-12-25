@@ -42,11 +42,7 @@ import {
   placeClippedMenu,
 } from "../../lib/interaction/placement";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
-import {
-  attachRovingTabIndex,
-  createRovingFocus,
-  MENU_ITEMS,
-} from "../../lib/interaction/rovingFocus";
+import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { TerminalLocation } from "../../lib/terminals/terminalLocations";
 import type { TerminalInfo } from "../../lib/terminals/terminalProtocol";
@@ -60,6 +56,7 @@ import {
 } from "../../lib/terminals/terminalsStore";
 import { createTerminalViewActions } from "../../lib/terminals/terminalViewActions";
 import { touchKeyboardOpen } from "../../lib/platform/viewport";
+import { BaseButton } from "../ui/BaseButton";
 import { AccountTag } from "../ui/AccountTag";
 import { useArmAnnouncement } from "../ui/ArmedButton";
 import { Button } from "../ui/Button";
@@ -68,8 +65,8 @@ import { DiagnosticBlock, NoticeDismiss } from "../ui/Callout";
 import { EditorialCompactCard } from "../ui/EditorialCard";
 import { ShortcutHint } from "../ui/Kbd";
 import { LazyBoundary } from "../ui/LazyBoundary";
+import { MenuPopover } from "../ui/MenuPopover";
 import rows from "../ui/MenuRows.module.css";
-import { attachMenuGlide } from "../ui/menuGlide";
 import { Pill } from "../ui/Pill";
 import { Popover } from "../ui/Popover";
 import { StopButton } from "../ui/StopButton";
@@ -288,8 +285,7 @@ function TerminalListItem(props: TerminalListItemProps) {
       data-terminal-row={props.terminal.id}
       onContextMenu={(e) => props.onContextMenu?.(e)}
     >
-      <button
-        type="button"
+      <BaseButton
         role={inMenu() ? "menuitemradio" : undefined}
         aria-checked={inMenu() ? props.selected : undefined}
         data-focus-key={`terminal:${props.terminal.id}`}
@@ -334,7 +330,7 @@ function TerminalListItem(props: TerminalListItemProps) {
           <Show when={alias()}>{(name) => <span class={styles.railRowAlias}>{name()}</span>}</Show>
         </span>
         <AccountTag class={styles.hostTag} label={props.hostLabel} />
-      </button>
+      </BaseButton>
       <Show when={showClose()}>
         <StopButton
           role={inMenu() ? "menuitem" : undefined}
@@ -413,7 +409,6 @@ const SWITCHER_FIRST: readonly string[] = [
 export default function TerminalView(props: TerminalViewProps) {
   const railId = createUniqueId();
   const store = untrack(() => props.store);
-  const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   const signInSession = createMemo<TerminalSignInSession | null>(
     (shown) => (store.isOpen() ? (props.signInSession ?? null) : shown),
     null,
@@ -779,14 +774,13 @@ export default function TerminalView(props: TerminalViewProps) {
                   </span>
                 ) : tabs().length > 0 ? (
                   <span class={styles.strip}>
-                    <button
+                    <BaseButton
                       ref={(el) => {
                         switcherBtnEl = el;
                         onCleanup(() => {
                           if (switcherBtnEl === el) switcherBtnEl = undefined;
                         });
                       }}
-                      type="button"
                       class={styles.switcher}
                       aria-haspopup="menu"
                       aria-expanded={switcher() !== null ? "true" : "false"}
@@ -850,7 +844,7 @@ export default function TerminalView(props: TerminalViewProps) {
                         class={styles.switcherChevron}
                         aria-hidden="true"
                       />
-                    </button>
+                    </BaseButton>
                   </span>
                 ) : undefined
               }
@@ -987,19 +981,28 @@ export default function TerminalView(props: TerminalViewProps) {
         </div>
       </Show>
 
-      <Popover
+      <MenuPopover
         when={actions.menuTerminal()}
         anchor={() => actions.contextMenu()?.anchor}
         place={placeClippedMenu}
         motion={contextMenuMotion()}
         byKeyboard={Boolean(actions.contextMenu()?.byKeyboard)}
-        instantOpen
         onClose={() => actions.closeContextMenu()}
         class={styles.tabActions}
         data-blinking={actions.menuBlink.isBlinking() ? "true" : undefined}
-        role="menu"
         aria-label="Terminal actions"
-        onKeyDown={moveInMenu}
+        reveal
+        listRef={(el) => {
+          actions.setContextMenuEl(el);
+          const frame = requestAnimationFrame(() => {
+            const target = el.querySelector<HTMLElement>(FIRST_MENU_ITEM);
+            target?.focus({ preventScroll: true });
+            if (target && typeof target.scrollIntoView === "function") {
+              target.scrollIntoView({ block: "nearest", inline: "nearest" });
+            }
+          });
+          onCleanup(() => cancelAnimationFrame(frame));
+        }}
       >
         {(terminal) => {
           const stopping = () => store.isStopping(terminal().id);
@@ -1008,24 +1011,8 @@ export default function TerminalView(props: TerminalViewProps) {
             actions.menuBlink.blinkingKey() === "stop" ||
             stopping();
           return (
-            <div
-              ref={(el) => {
-                actions.setContextMenuEl(el);
-                const frame = requestAnimationFrame(() => {
-                  const target = el.querySelector<HTMLElement>(FIRST_MENU_ITEM);
-                  target?.focus({ preventScroll: true });
-                  if (target && typeof target.scrollIntoView === "function") {
-                    target.scrollIntoView({ block: "nearest", inline: "nearest" });
-                  }
-                });
-                onCleanup(() => cancelAnimationFrame(frame));
-                attachMenuGlide(el);
-                attachRovingTabIndex(el, { items: MENU_ITEMS });
-              }}
-              class={rows.scroll}
-            >
-              <button
-                type="button"
+            <>
+              <BaseButton
                 role="menuitem"
                 class={rows.row}
                 disabled={!store.connected()}
@@ -1036,9 +1023,8 @@ export default function TerminalView(props: TerminalViewProps) {
                   <span class={rows.rowLabel}>Rename</span>
                 </span>
                 <ShortcutHint variant="caps" keys={["F2"]} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
+              </BaseButton>
+              <BaseButton
                 role="menuitem"
                 data-arm={terminal().id}
                 data-selected-blink={
@@ -1072,48 +1058,41 @@ export default function TerminalView(props: TerminalViewProps) {
                     </BusyLabel>
                   </span>
                 </span>
-              </button>
-            </div>
+              </BaseButton>
+            </>
           );
         }}
-      </Popover>
+      </MenuPopover>
 
-      <Popover
+      <MenuPopover
         when={switcher()}
         anchor={() => switcher()?.trigger}
         place={placeLocationMenu}
         motion={switcherMotion()}
-        instantOpen
         onClose={() => {
           actions.rowStopConfirm.disarm();
           setSwitcher(null);
         }}
-        onKeyDown={moveInMenu}
         initialFocus={switcherFocus()}
         class={styles.switcherMenu}
-        role="menu"
         aria-label="Terminals"
+        reveal
+        scrollFade
+        glide={{
+          rows: `.${styles.railRowWrap}`,
+          isSelected: (row) => row.dataset.active === "true",
+        }}
+        listRole="presentation"
+        listRef={(el) => {
+          switcherListEl = el;
+        }}
       >
         {() => (
-          <div
-            ref={(el) => {
-              switcherListEl = el;
-              attachScrollFade(el);
-              attachHoverGlide(el, {
-                rows: `.${styles.railRowWrap}`,
-                isSelected: (row) => row.dataset.active === "true",
-              });
-              attachRovingTabIndex(el, { items: MENU_ITEMS });
-            }}
-            class={rows.scroll}
-            role="presentation"
-          >
-            <Keyed each={tabs()} by={(t) => t.id}>
-              {(t) => renderItem("switcher", t)}
-            </Keyed>
-          </div>
+          <Keyed each={tabs()} by={(t) => t.id}>
+            {(t) => renderItem("switcher", t)}
+          </Keyed>
         )}
-      </Popover>
+      </MenuPopover>
 
       <Popover
         when={actions.picker()}

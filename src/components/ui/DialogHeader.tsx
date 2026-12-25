@@ -1,4 +1,4 @@
-import { children, createEffect, createSignal, Index, on, Show, type JSX } from "solid-js";
+import { children, createEffect, Index, on, Show, type JSX } from "solid-js";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import X from "lucide-solid/icons/x";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
@@ -6,7 +6,6 @@ import { scheduleAnimationFrame } from "../../lib/platform/clock";
 import { revealScrollLeft } from "../../lib/interaction/tabs";
 import { BaseButton } from "./BaseButton";
 import { Button } from "./Button";
-import { FileName } from "./FileName";
 import { Tabs, type TabItem } from "./Tabs";
 import styles from "./DialogHeader.module.css";
 
@@ -18,10 +17,9 @@ export interface Crumb {
 }
 
 export interface DialogHeaderProps<T extends string> {
-  size?: "md" | "sm";
+  compact?: boolean;
   title: string;
   subtitle?: JSX.Element;
-  titlePath?: string;
   titleIcon?: JSX.Element;
   titleContent?: JSX.Element;
   leading?: JSX.Element;
@@ -52,15 +50,6 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
     if (left !== view.scrollLeft) view.scrollLeft = left;
   };
 
-  const [pathShown, setPathShown] = createSignal(false);
-  createEffect(
-    on(
-      () => props.titlePath,
-      () => setPathShown(false),
-      { defer: true },
-    ),
-  );
-
   const meta = children(() => props.meta);
   const subtitle = children(() => props.subtitle);
   const drilled = () => (props.trail?.length ?? 0) > 0;
@@ -69,7 +58,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
   createEffect(on([() => props.tab, drilled], () => scheduleAnimationFrame(revealTab)));
 
   const twoLine = () => subtitle.toArray().length > 0;
-  const truncates = () => props.size === "sm" || twoLine();
+  const truncates = () => Boolean(props.compact) || twoLine();
   const title = () => (
     <h2
       class={styles.title}
@@ -100,7 +89,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
   return (
     <div
       ref={(el) => props.ref?.(el)}
-      class={`${styles.header} ${props.size === "sm" ? styles.sm : ""} ${tabs() ? styles.tabbed : ""} ${props.class ?? ""}`}
+      class={`${styles.header} ${props.compact ? styles.sm : ""} ${tabs() ? styles.tabbed : ""} ${props.class ?? ""}`}
     >
       <div class={styles.top}>
         <Show
@@ -167,21 +156,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
                 data-tooltip={props.title}
                 data-tooltip-overflow="true"
               >
-                <Show when={props.titlePath} fallback={props.titleContent ?? props.title}>
-                  {(path) => (
-                    <button
-                      type="button"
-                      class={styles.titlePath}
-                      translate="no"
-                      aria-expanded={pathShown()}
-                      onClick={() => setPathShown((shown) => !shown)}
-                    >
-                      <Show when={pathShown()} fallback={<FileName name={props.title} />}>
-                        {path()}
-                      </Show>
-                    </button>
-                  )}
-                </Show>
+                {props.titleContent ?? props.title}
               </h2>
             </nav>
             <Show when={twoLine()}>{subtitleLine()}</Show>

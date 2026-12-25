@@ -1,5 +1,6 @@
 @layer primitives {
   .lettermark {
+    --text-lettermark: calc(var(--lettermark-size) * 11 / 24);
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -17,7 +18,7 @@
     align-items: center;
     justify-content: center;
     font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, system-ui, sans-serif);
-    font-size: calc(var(--lettermark-size) * 11 / 24);
+    font-size: var(--text-lettermark);
     font-weight: 600;
     line-height: 1;
     color: currentColor;

@@ -52,7 +52,7 @@ import { describeWakePill, type WakeTarget } from "../../lib/threads/subscriptio
 import { moveAndUnpinThread, type SidebarNode } from "../../lib/sidebar/sidebar";
 import type { ThreadStatusKind } from "../../lib/threads/threads";
 import composer from "../composer/Composer.module.css";
-import slash from "../ui/SlashToken.module.css";
+import slash from "../composer/SlashToken.module.css";
 import { NameDialogHost } from "../ui/NameDialog";
 import { RightSidebar } from "../rightSidebar/RightSidebar";
 import panelStyles from "../rightSidebar/RightSidebarPanel.module.css";

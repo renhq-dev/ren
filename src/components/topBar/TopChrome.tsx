@@ -56,11 +56,6 @@ interface UnitProps {
 function Unit(props: UnitProps) {
   return (
     <div
-      ref={(el) => {
-        createEffect(() => {
-          if (props.collapsed) glassSheen(el);
-        });
-      }}
       class={`${styles.unit} ${styles.glass} ${props.class} ${props.collapsed ? styles.frosted : styles.vibrant}`}
       data-chrome-side={props.side}
       data-collapsed={props.collapsed ? "" : undefined}
@@ -68,6 +63,15 @@ function Unit(props: UnitProps) {
       data-alone={props.alone ? "" : undefined}
       hidden={props.hidden}
     >
+      <span
+        ref={(el) => {
+          createEffect(() => {
+            if (props.collapsed) glassSheen(el);
+          });
+        }}
+        class={styles.pillSurface}
+        aria-hidden="true"
+      />
       {props.children}
     </div>
   );

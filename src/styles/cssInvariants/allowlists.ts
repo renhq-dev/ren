@@ -1,11 +1,4 @@
-export const GLASS_WITHOUT_ON_GLASS_ALLOWLIST = new Set([
-  "src/components/design/ChromeSection.module.css .barPill",
-  "src/components/design/FoundationsSection.module.css .materialMicro",
-  "src/components/design/FoundationsSection.module.css .materialPill",
-  "src/components/design/FoundationsSection.module.css .materialBar",
-  "src/components/design/FoundationsSection.module.css .materialSmoked",
-  "src/components/topBar/TopChrome.module.css .glass",
-]);
+export const GLASS_WITHOUT_ON_GLASS_ALLOWLIST = new Set<string>();
 
 export const STATIC_DOT_ALLOWLIST = new Set([
   "src/components/design/FoundationsSection.module.css .dot",
@@ -33,14 +26,7 @@ export const SHEEN_GRADIENT_ALLOWLIST = new Set([
   "src/components/design/FoundationsSection.module.css .rimGlint",
 ]);
 
-export const UNLAYERED_UI_FILES_ALLOWLIST = new Set([
-  "src/components/ui/ContextMenu.module.css",
-  "src/components/ui/FileActions.module.css",
-  "src/components/ui/ImageLightbox.module.css",
-  "src/components/ui/Markdown.module.css",
-  "src/components/ui/ReadingDialog.module.css",
-  "src/components/ui/SplashScreen.module.css",
-]);
+export const UNLAYERED_UI_FILES_ALLOWLIST = new Set<string>();
 
 export const BACKDROP_FILTER_OWNER_ALLOWLIST = new Set([
   "src/App.module.css",
@@ -59,17 +45,22 @@ export const RAW_CUBIC_BEZIER_ALLOWLIST = new Set([
   "src/components/ui/Overlay.module.css .panel --promote-ease",
 ]);
 
-export const NON_TOKEN_FONT_SIZE_ALLOWLIST = new Set([
-  "src/App.module.css .brand",
-  "src/components/ui/BrandFrame.module.css .lettermark::after",
-  "src/components/ui/Markdown.module.css .prose :not(pre) > code, .prose :global(.ren-file-link)",
-  "src/components/ui/Pill.module.css .xs",
-  "src/components/ui/ReleaseNotesContent.module.css .code",
-]);
+export const NON_TOKEN_FONT_SIZE_ALLOWLIST = new Set<string>();
 
 export const INLINE_PROSE_RING_ALLOWLIST = new Set([
   "src/components/timeline/TimelineRow.module.css .threadMessagePrLink:focus-visible",
   "src/components/ui/InlineLink.module.css .link:focus-visible",
   "src/components/ui/Markdown.module.css .prose :global(.ren-file-link):focus-visible",
   "src/components/ui/Markdown.module.css .prose a[href]:focus-visible, .prose :global(.ren-thread-link):focus-visible",
+]);
+
+export const OUTLINE_NONE_SHELL_ALLOWLIST = new Set([
+  "src/components/composer/ContextMeter.module.css .details",
+  "src/components/git/FileTree.module.css .tree",
+  "src/components/git/GitView.module.css .list",
+  "src/components/settings/RemoteAccessSettings.module.css .access:focus",
+  "src/components/timeline/TimelineRow.module.css .imageHidden",
+  "src/components/ui/ImageLightbox.module.css .overlay",
+  "src/components/ui/Markdown.module.css .prose .inlineImgHidden",
+  "src/components/ui/Overlay.module.css .panel",
 ]);

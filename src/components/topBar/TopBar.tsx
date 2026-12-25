@@ -93,6 +93,7 @@ export function TopBar(props: TopBarProps) {
           ref={(el) => bindWheelPassthrough(el, () => (chromeDrag ? props.onWheelForward : null))}
           class={styles.topBar}
           data-top-bar-header=""
+          data-popover-clip-top=""
           data-tauri-drag-region={chromeDrag}
           data-lead={!layout.isMobile() && layout.leftSidebarOpen() ? undefined : ""}
           data-end={bar().end ? "" : undefined}
@@ -111,11 +112,8 @@ export function TopBar(props: TopBarProps) {
                   </>
                 }
               >
-                <div
-                  ref={glassSheen}
-                  class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}
-                  data-collapsed=""
-                >
+                <div class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`} data-collapsed="">
+                  <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
                   <LeftSidebarToggleButton
                     layout={layout}
                     open={layout.leftSidebarVisible()}
@@ -170,11 +168,8 @@ export function TopBar(props: TopBarProps) {
                   </>
                 }
               >
-                <div
-                  ref={glassSheen}
-                  class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}
-                  data-collapsed=""
-                >
+                <div class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`} data-collapsed="">
+                  <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
                   <TerminalsButton
                     hasTerminals={props.hasTerminals}
                     onOpen={props.onOpenTerminals}

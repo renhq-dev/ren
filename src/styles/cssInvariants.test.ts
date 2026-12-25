@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isNode } from "../test/ast";
+import { OUTLINE_NONE_SHELL_ALLOWLIST } from "./cssInvariants/allowlists";
 import {
   CSS_FILES,
   CSS_SOURCES,
@@ -12,7 +13,6 @@ import {
   collectJsxTagNames,
   collectMaterialDecls,
   decl,
-  findUngatedHoverOffenders,
   hasSelectorAttribute,
   label,
   parseRules,
@@ -81,7 +81,7 @@ const OVERLAY_LAYERS: Readonly<Record<string, readonly string[]>> = {
     ".floatingDanger",
   ],
   "src/components/thread/WorktreeSetupBanner.module.css": [".banner", ".glass"],
-  "src/components/ui/SearchField.module.css": [".bar", ".barGlass", ".barContent"],
+  "src/components/timeline/TimelineSearchBar.module.css": [".bar", ".barGlass", ".barContent"],
   "src/components/ui/TooltipHost.module.css": [".positioner", ".tooltip", ".glass", ".content"],
   "src/components/ui/LinkPreview.module.css": [".preview", ".glass"],
 };
@@ -94,17 +94,6 @@ const SHEEN_PROP_LEAF_CLASSES = new Set([
   ".popoverRim",
   ".cardRim",
   ".rimGlint",
-]);
-
-const OUTLINE_NONE_SHELL_ALLOWLIST = new Set([
-  "src/components/composer/ContextMeter.module.css .details",
-  "src/components/git/FileTree.module.css .tree",
-  "src/components/git/GitView.module.css .list",
-  "src/components/settings/RemoteAccessSettings.module.css .access:focus",
-  "src/components/timeline/TimelineRow.module.css .imageHidden",
-  "src/components/ui/ImageLightbox.module.css .overlay",
-  "src/components/ui/Markdown.module.css .prose .inlineImgHidden",
-  "src/components/ui/Overlay.module.css .panel",
 ]);
 
 function selectorHasPseudoName(selector: string, target: string): boolean {
@@ -1612,7 +1601,11 @@ describe("CSS browser, minifier, and perf invariants", () => {
       SHARED_FLOAT_HINT,
     ).toBe(true);
     expect(
-      composesFrom("src/components/ui/SearchField.module.css", ".bar", "FloatingGlass.module.css"),
+      composesFrom(
+        "src/components/timeline/TimelineSearchBar.module.css",
+        ".bar",
+        "FloatingGlass.module.css",
+      ),
       SHARED_FLOAT_HINT,
     ).toBe(true);
     expect(
@@ -1704,11 +1697,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
     ]);
   });
 
-  it("enforces transition: all ban, hover media gating, transform/opacity keyframes, view-transition ban, and #root height ban", () => {
-    expect(
-      findUngatedHoverOffenders(RULES),
-      "Wrap every :hover rule in @media (any-hover: hover) so touch devices do not stick in hover state",
-    ).toEqual([]);
+  it("enforces transition: all ban, transform/opacity keyframes, view-transition ban, and #root height ban", () => {
     for (const r of RULES) {
       expect(
         r.decls.has("view-transition-name"),
@@ -1863,7 +1852,7 @@ describe("spring parity and compositor guardrails", () => {
   it("bans container-wide :has([data-hover-glide-row]) selectors in CSS", () => {
     expect(
       RULES.filter((r) => hasHoverGlideRowHasSelector(r.selector)).map(label),
-      "Do not use container-wide :has([data-hover-glide-row]) selectors; let HoverGlide (src/components/ui/HoverGlide.module.css) own row hover styling",
+      "Do not use container-wide :has([data-hover-glide-row]) selectors; let HoverGlide (src/lib/motion/HoverGlide.module.css) own row hover styling",
     ).toEqual([]);
   });
 

@@ -11,6 +11,7 @@ import {
   visualPathOpens,
   type SanitizedVisual,
 } from "../../lib/visuals/visualShadow";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { VisualShadow } from "./VisualShadow";
 import styles from "./VisualFrame.module.css";
@@ -132,11 +133,10 @@ export function VisualFrame(props: VisualFrameProps) {
         )}
       </Match>
       <Match when={doc() !== undefined}>
-        <button
+        <BaseButton
           ref={(el) => {
             frameEl = el;
           }}
-          type="button"
           class={styles.envelope}
           data-arrive={arriving() ? "materialize" : undefined}
           onAnimationEnd={settle}
@@ -157,7 +157,7 @@ export function VisualFrame(props: VisualFrameProps) {
             Open
             <Maximize2 size={13} strokeWidth={1.85} />
           </span>
-        </button>
+        </BaseButton>
       </Match>
     </Switch>
   );

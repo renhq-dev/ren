@@ -907,6 +907,7 @@ describe("NewThreadLocationBar", () => {
       const main = document.createElement("main");
       const topBar = document.createElement("header");
       topBar.setAttribute("data-top-bar-header", "");
+      topBar.setAttribute("data-popover-clip-top", "");
       main.append(topBar);
       document.body.append(main);
 

@@ -7,11 +7,7 @@ import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
 import { placeClippedMenu, type Place } from "../../lib/interaction/placement";
-import {
-  attachRovingTabIndex,
-  createRovingFocus,
-  MENU_ITEMS,
-} from "../../lib/interaction/rovingFocus";
+import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { formatHomePath, openLocalPath } from "../../lib/links";
 import type { LocalFileRef } from "../../lib/media/filePreview";
 import { BaseButton } from "./BaseButton";
@@ -19,8 +15,7 @@ import { Button, type IconButtonProps } from "./Button";
 import { CopyIcon } from "./CopyIcon";
 import { MiddleTruncate } from "./MiddleTruncate";
 import rows from "./MenuRows.module.css";
-import { attachMenuGlide } from "./menuGlide";
-import { Popover } from "./Popover";
+import { MenuPopover } from "./MenuPopover";
 import styles from "./FileActions.module.css";
 
 export function CopyPathButton(props: { path: string }) {
@@ -41,10 +36,9 @@ export function CopyPathButton(props: { path: string }) {
   );
 }
 
-interface FileActionsMenuProps extends Pick<
-  IconButtonProps,
-  "size" | "variant" | "class" | "style"
-> {
+interface FileActionsMenuProps extends Pick<IconButtonProps, "class" | "style"> {
+  size?: "xs" | "lg";
+  variant?: "ghost" | "secondary";
   file: LocalFileRef;
   directory?: boolean;
   iconSize?: number;
@@ -114,7 +108,6 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
     }
     focusMenuEdge(edge);
   };
-  const moveInMenu = createRovingFocus({ items: MENU_ITEMS });
 
   return (
     <>
@@ -152,34 +145,27 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
       >
         <Ellipsis size={props.iconSize ?? 16} strokeWidth={props.iconSize === 18 ? 2 : 1.85} />
       </Button>
-      <Popover
+      <MenuPopover
         when={open()}
         anchor={() => triggerEl}
         place={props.place ?? placeClippedMenu}
         motion={popoverMotion()}
         byKeyboard={openedByKeyboard()}
         initialFocus={openedByKeyboard() && openEdge() === "first" ? MENU_ITEM_FIRST : undefined}
-        instantOpen
         onClose={closeMenu}
-        onKeyDown={moveInMenu}
         class={styles.menu}
         data-blinking={blink.isBlinking() ? "true" : undefined}
-        role="menu"
         aria-label="File actions"
+        listRef={(el) => {
+          menuEl = el;
+          if (untrack(openedByKeyboard) && untrack(openEdge) === "last") {
+            const frame = requestAnimationFrame(() => focusMenuEdge("last"));
+            onCleanup(() => cancelAnimationFrame(frame));
+          }
+        }}
       >
         {() => (
-          <div
-            ref={(el) => {
-              menuEl = el;
-              attachMenuGlide(el);
-              attachRovingTabIndex(el, { items: MENU_ITEMS });
-              if (untrack(openedByKeyboard) && untrack(openEdge) === "last") {
-                const frame = requestAnimationFrame(() => focusMenuEdge("last"));
-                onCleanup(() => cancelAnimationFrame(frame));
-              }
-            }}
-            class={rows.scroll}
-          >
+          <>
             <button
               type="button"
               role="menuitem"
@@ -227,9 +213,9 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
                 </span>
               </button>
             </Show>
-          </div>
+          </>
         )}
-      </Popover>
+      </MenuPopover>
     </>
   );
 }

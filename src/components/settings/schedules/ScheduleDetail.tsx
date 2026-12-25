@@ -26,6 +26,7 @@ import {
   type TimeContext,
 } from "../../../lib/settings/schedules";
 import type { ScheduleAction, SchedulesStore } from "../../../lib/settings/schedulesStore";
+import { BaseButton } from "../../ui/BaseButton";
 import { DiagnosticBlock } from "../../ui/Callout";
 import { Disclosure } from "../../ui/Disclosure";
 import { DisclosureChevron } from "../../ui/DisclosureChevron";
@@ -81,14 +82,13 @@ function Prompt(props: { text: string }) {
         {props.text}
       </p>
       <Show when={overflows()}>
-        <button
-          type="button"
+        <BaseButton
           class={styles.promptToggle}
           aria-expanded={expanded()}
           onClick={() => setExpanded((open) => !open)}
         >
           {expanded() ? "Show less" : "Show all"}
-        </button>
+        </BaseButton>
       </Show>
     </>
   );
@@ -128,8 +128,7 @@ function RunRow(props: {
         </div>
       }
     >
-      <button
-        type="button"
+      <BaseButton
         class={styles.run}
         aria-expanded={expanded()}
         onClick={() => setExpanded((open) => !open)}
@@ -161,7 +160,7 @@ function RunRow(props: {
           </span>
           <span class={styles.runDuration}>{props.run.duration}</span>
         </span>
-      </button>
+      </BaseButton>
       <Disclosure open={expanded()} class={styles.runDisclosure}>
         <div class={styles.output} data-host-id={props.hostId ?? ""}>
           <Show
@@ -175,7 +174,7 @@ function RunRow(props: {
                   </p>
                 }
               >
-                <DiagnosticBlock tone="danger" class={styles.outputDiagnostic}>
+                <DiagnosticBlock danger class={styles.outputDiagnostic}>
                   {props.run.text || props.run.snippet}
                 </DiagnosticBlock>
               </Show>

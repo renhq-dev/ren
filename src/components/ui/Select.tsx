@@ -55,8 +55,7 @@ interface SelectProps<O extends SelectOption> {
   searchLabel?: string;
   emptyLabel?: string;
   menuLabel?: string;
-  icon?: (option: O) => JSX.Element;
-  menuIcon?: (option: O) => JSX.Element;
+  icon?: (option: O, place: "trigger" | "menu") => JSX.Element;
   tag?: (option: O) => JSX.Element;
   class?: string;
   "aria-label"?: string;
@@ -110,7 +109,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
   const selected = createMemo(() => props.options.find((o) => o.value === props.value) ?? null);
   const triggerIcon = createMemo(() => {
     const option = selected();
-    return option && props.icon ? props.icon(option) : null;
+    return option && props.icon ? props.icon(option, "trigger") : null;
   });
   const popoverMotion = createMemo<"none" | undefined>(() =>
     openedByKeyboard() ? "none" : undefined,
@@ -433,10 +432,9 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                     <Keyed each={section().items} by={(item) => item.option.value}>
                       {(item) => {
                         const isSelected = () => item().option.value === props.value;
-                        const icon = createMemo(() => {
-                          const render = props.menuIcon ?? props.icon;
-                          return render ? render(item().option) : null;
-                        });
+                        const icon = createMemo(() =>
+                          props.icon ? props.icon(item().option, "menu") : null,
+                        );
                         return (
                           <div
                             id={optionId(item().index)}

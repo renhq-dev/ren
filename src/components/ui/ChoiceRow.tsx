@@ -4,7 +4,7 @@ import styles from "./ChoiceRow.module.css";
 
 interface ChoiceRowProps {
   type: "radio" | "checkbox";
-  variant?: "plain" | "card";
+  card?: boolean;
   name?: string;
   checked: boolean;
   disabled?: boolean;
@@ -53,10 +53,8 @@ export function ChoiceRow(props: ChoiceRowProps) {
 
   return (
     <Show
-      when={props.variant === "card" && "children" in props}
-      fallback={control(
-        `${styles.row} ${props.variant === "card" ? styles.card : ""} ${props.class ?? ""}`,
-      )}
+      when={props.card && "children" in props}
+      fallback={control(`${styles.row} ${props.card ? styles.card : ""} ${props.class ?? ""}`)}
     >
       <div
         class={`${styles.card} ${styles.cardGroup} ${props.class ?? ""}`}

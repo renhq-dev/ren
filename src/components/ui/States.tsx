@@ -34,11 +34,11 @@ import styles from "./States.module.css";
 
 type ActionProps = Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "title">;
 
-export function PaneAction(props: ActionProps & { variant?: "primary" | "secondary" }) {
-  const [local, rest] = splitProps(props, ["class", "variant"]);
+export function PaneAction(props: ActionProps & { primary?: boolean }) {
+  const [local, rest] = splitProps(props, ["class", "primary"]);
   return (
     <Button
-      variant={local.variant ?? "secondary"}
+      variant={local.primary ? "primary" : "secondary"}
       class={`${styles.paneAction} ${local.class ?? ""}`}
       {...rest}
     />
@@ -230,7 +230,7 @@ interface ErrorBannerProps {
   ref?: (el: HTMLDivElement | undefined) => void;
   message: string | null | undefined;
   title?: string | null;
-  action?: "Retry" | "Restore" | "Choose location" | "Choose harness";
+  action?: string;
   disabled?: boolean;
   dismissible?: boolean;
   class?: string;

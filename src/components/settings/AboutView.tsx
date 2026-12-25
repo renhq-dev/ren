@@ -21,6 +21,7 @@ import {
   type CurrentReleaseNotes,
 } from "../../lib/platform/changelog";
 import { usePageCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import buttons from "../ui/Button.module.css";
 import { useTrailStep } from "../ui/DialogTrail";
@@ -184,7 +185,7 @@ export default function AboutView(props: AboutViewProps) {
                 </div>
                 <Show when={whatsNew()}>
                   {(notes) => (
-                    <button type="button" class={list.row} data-whats-new="" onClick={openWhatsNew}>
+                    <BaseButton class={list.row} data-whats-new="" onClick={openWhatsNew}>
                       <span class={list.body}>
                         <span class={list.title}>What's new</span>
                         <span class={list.subtitle}>
@@ -200,7 +201,7 @@ export default function AboutView(props: AboutViewProps) {
                         class={list.chevron}
                         aria-hidden="true"
                       />
-                    </button>
+                    </BaseButton>
                   )}
                 </Show>
                 <div class={list.row}>

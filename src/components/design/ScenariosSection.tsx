@@ -423,7 +423,7 @@ export function ScenariosSection() {
                         }
                         detail="pnpm run verify exited with status 1 in src/styles/cssInvariants.test.ts."
                       >
-                        <DiagnosticBlock tone="neutral">
+                        <DiagnosticBlock>
                           {
                             "FAIL src/styles/cssInvariants.test.ts\nAssertionError: expected [] to deeply equal ['src/components/ui/ReadingDialog.module.css:13 .transcriptWidth width']"
                           }

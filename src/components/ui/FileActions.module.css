@@ -1,85 +1,87 @@
-.pathButton {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--gap-inline);
-  min-width: 0;
-  max-width: 100%;
-  margin-inline: -3px;
-  padding: 0 3px;
-  border: none;
-  border-radius: var(--radius-xs);
-  corner-shape: var(--corner-shape, round);
-  background: none;
-  font: inherit;
-  letter-spacing: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: color var(--dur-press) var(--ease-out);
-}
+@layer primitives {
+  .pathButton {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap-inline);
+    min-width: 0;
+    max-width: 100%;
+    margin-inline: -3px;
+    padding: 0 3px;
+    border: none;
+    border-radius: var(--radius-xs);
+    corner-shape: var(--corner-shape, round);
+    background: none;
+    font: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: color var(--dur-press) var(--ease-out);
+  }
 
-.pathButton:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
+  .pathButton:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
 
-.pathButton > :last-child {
-  color: var(--text-muted);
-  transition: color var(--dur-press) var(--ease-out);
-}
+  .pathButton > :last-child {
+    color: var(--text-muted);
+    transition: color var(--dur-press) var(--ease-out);
+  }
 
-.pathCopied {
-  color: var(--text-secondary);
-}
-
-.pathCopied > :last-child {
-  color: var(--success);
-}
-
-@media (any-hover: hover) {
-  .pathButton:hover:not(:disabled, [aria-disabled="true"]) {
+  .pathCopied {
     color: var(--text-secondary);
   }
 
-  .pathButton:not(.pathCopied):hover:not(:disabled, [aria-disabled="true"]) > :last-child {
+  .pathCopied > :last-child {
+    color: var(--success);
+  }
+
+  @media (any-hover: hover) {
+    .pathButton:hover:not(:disabled, [aria-disabled="true"]) {
+      color: var(--text-secondary);
+    }
+
+    .pathButton:not(.pathCopied):hover:not(:disabled, [aria-disabled="true"]) > :last-child {
+      color: var(--text-primary);
+    }
+  }
+
+  .pathButton:active:not(:disabled, [aria-disabled="true"]) {
+    color: var(--text-primary);
+    transition-duration: var(--dur-press-in);
+  }
+
+  .pathText {
+    min-width: 0;
+    font-family: var(--font-mono);
+    letter-spacing: 0;
+  }
+
+  .menuButton[aria-expanded="true"] {
+    background: var(--bg-active);
     color: var(--text-primary);
   }
-}
 
-.pathButton:active:not(:disabled, [aria-disabled="true"]) {
-  color: var(--text-primary);
-  transition-duration: var(--dur-press-in);
-}
+  .menu {
+    z-index: var(--z-menu);
+    width: 220px;
+  }
 
-.pathText {
-  min-width: 0;
-  font-family: var(--font-mono);
-  letter-spacing: 0;
-}
+  .menuIcon {
+    display: inline-flex;
+  }
 
-.menuButton[aria-expanded="true"] {
-  background: var(--bg-active);
-  color: var(--text-primary);
-}
+  .copyDone {
+    color: var(--success);
+  }
 
-.menu {
-  z-index: var(--z-menu);
-  width: 220px;
-}
-
-.menuIcon {
-  display: inline-flex;
-}
-
-.copyDone {
-  color: var(--success);
-}
-
-@media (max-width: 767px) {
-  .pathButton::before {
-    content: "";
-    position: absolute;
-    inset: -13px -4px -17px;
+  @media (max-width: 767px) {
+    .pathButton::before {
+      content: "";
+      position: absolute;
+      inset: -13px -4px -17px;
+    }
   }
 }

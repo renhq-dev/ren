@@ -63,7 +63,7 @@ export interface VirtualAnchor {
   rect: () => Box;
 }
 
-interface PopoverProps<T> extends Omit<
+export interface PopoverProps<T> extends Omit<
   JSX.HTMLAttributes<HTMLDivElement>,
   "children" | "onClose" | "ref" | "style"
 > {
@@ -116,7 +116,7 @@ function clippingTop(panel: HTMLElement, anchor: VirtualAnchor, main: HTMLElemen
     if (getComputedStyle(el).overflowY === "visible") continue;
     top = Math.max(top, el.getBoundingClientRect().top + el.clientTop);
   }
-  const bar = main?.querySelector<HTMLElement>("[data-top-bar-header]");
+  const bar = main?.querySelector<HTMLElement>("[data-popover-clip-top]");
   if (bar && !bar.contains(panel) && !bar.contains(anchor.element)) {
     top = Math.max(top, bar.getBoundingClientRect().bottom);
   }

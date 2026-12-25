@@ -11,6 +11,7 @@ import { VOICE_CHOICE_LABELS } from "../../lib/voice/voiceChoice";
 import { voiceChoice } from "../../lib/voice/voiceConfig";
 import { usePageCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { getVoiceConfigStore } from "../../lib/voice/voiceConfigStore";
+import { BaseButton } from "../ui/BaseButton";
 import { AccountTag } from "../ui/AccountTag";
 import { SectionHeader } from "../ui/SectionHeader";
 import { glideSettingsRows, glideSplitRows } from "./settingsGlide";
@@ -171,8 +172,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                       </div>
                     )}
                   </Show>
-                  <button
-                    type="button"
+                  <BaseButton
                     class={list.row}
                     data-dictation=""
                     onClick={() => setPage("dictation")}
@@ -185,7 +185,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                       {(label) => <span class={list.state}>{label()}</span>}
                     </Show>
                     <Chevron />
-                  </button>
+                  </BaseButton>
                 </div>
 
                 <Show when={hasThreadAssistance()}>

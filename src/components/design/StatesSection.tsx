@@ -49,7 +49,7 @@ import { Pill, type PillTone } from "../ui/Pill";
 import { GitHubMark, GitLabMark } from "../rightSidebar/RepoHostMark";
 import { Spinner } from "../ui/Spinner";
 import { AlertGlyph, StateGlyph, UpdateGlyph } from "../ui/StateGlyph";
-import { TargetLabel } from "../ui/TargetLabel";
+import { TargetLabel } from "../settings/TargetLabel";
 import { TerminalGlyph } from "../ui/TerminalGlyph";
 import { NewThreadGlyph } from "../topBar/topBarControls";
 import { AutoHint } from "../settings/ThreadTitlesSection";
@@ -340,7 +340,7 @@ function EditorialSpecimens() {
         aside={
           <>
             <EditorialStatus tone="success">Tailscale is connected</EditorialStatus>
-            <EditorialStatus tone="warn">HTTPS certificates are off</EditorialStatus>
+            <EditorialStatus>HTTPS certificates are off</EditorialStatus>
             <EditorialStatus>Remote access is off</EditorialStatus>
           </>
         }
@@ -381,7 +381,6 @@ function EditorialSpecimens() {
       <div class={styles.compactCards}>
         <EditorialCompactCard
           as="h3"
-          tone="accent"
           icon={<Download size={15} strokeWidth={1.85} aria-hidden="true" />}
           title="ren v0.28.4 available"
           detail="Run this on your host, then reload."
@@ -530,7 +529,7 @@ export function StatesSection() {
                 detail="Create one here, or ask a thread to repeat a task, like “look for flaky tests every morning”."
                 icon={<CalendarClock size={18} strokeWidth={1.85} aria-hidden="true" />}
               >
-                <PaneAction variant="primary" onClick={() => create()}>
+                <PaneAction primary onClick={() => create()}>
                   <Plus size={15} strokeWidth={1.85} aria-hidden="true" />
                   New schedule
                 </PaneAction>
@@ -640,13 +639,13 @@ export function StatesSection() {
         </div>
         <Caption>DiagnosticBlock</Caption>
         <div class={styles.calloutStack}>
-          <DiagnosticBlock tone="neutral">
+          <DiagnosticBlock>
             {copy(
               "connect ECONNREFUSED 127.0.0.1:6768",
               `ENOENT: no such file or directory, open ${STRESS_PATH}`,
             )}
           </DiagnosticBlock>
-          <DiagnosticBlock tone="danger">
+          <DiagnosticBlock danger>
             {copy(
               "authentication_failed: Run `/login` to continue.",
               `fatal: worktree remove failed for ${STRESS_PATH}: EBUSY resource busy or locked`,
@@ -1196,13 +1195,13 @@ export function StatesSection() {
             <span class={styles.pillTone}>sm</span>
             <div class={styles.pillGroup}>
               <FileChip
-                size="sm"
+                compact
                 kind="image"
                 label={copy("screenshot.png", "very-long-queued-screenshot-capture-2026.png")}
                 thumb={<img src={LIGHTBOX_PHOTOS[0].src} alt="Specimen attachment" />}
               />
-              <FileChip size="sm" kind="text" label="notes.txt" />
-              <FileChip size="sm" kind="file" label="archive.zip" />
+              <FileChip compact kind="text" label="notes.txt" />
+              <FileChip compact kind="file" label="archive.zip" />
             </div>
           </div>
         </div>

@@ -59,11 +59,6 @@ import {
 import { createDelayedPending } from "../../lib/pending";
 import { placeMenu } from "../../lib/interaction/placement";
 import { createQueueDeckMotion } from "../../lib/composer/queueDeckMotion";
-import {
-  attachRovingTabIndex,
-  createRovingFocus,
-  MENU_ITEMS,
-} from "../../lib/interaction/rovingFocus";
 import { diffQueueItems, resolveQueueDeck, type QueueItemExit } from "../../lib/composer/queueRows";
 import { isAbsoluteFsPath } from "../../lib/links";
 import { imageZoomLabel, videoPlayLabel } from "../../lib/media/lightboxGallery";
@@ -76,17 +71,18 @@ import {
   threadMessagePreview,
   threadSenderName,
 } from "../../lib/timeline/turns";
+import { BaseButton } from "../ui/BaseButton";
 import { AccountTag } from "../ui/AccountTag";
 import { ArmedButton, useArmAnnouncement } from "../ui/ArmedButton";
 import { Button } from "../ui/Button";
 import { FileChip } from "../ui/FileChip";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { LinkPreview } from "../ui/LinkPreview";
-import { attachMenuGlide } from "../ui/menuGlide";
+import { MenuPopover } from "../ui/MenuPopover";
 import rows from "../ui/MenuRows.module.css";
 import { ModelIcon } from "../ui/ModelIcon";
 import { Pill } from "../ui/Pill";
-import { Popover, type VirtualAnchor } from "../ui/Popover";
+import type { VirtualAnchor } from "../ui/Popover";
 import { ThreadLink } from "../ui/ThreadLink";
 import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
 import styles from "./QueueBar.module.css";
@@ -524,7 +520,6 @@ export function QueueBar(props: QueueBarProps) {
   const mounted = createMemo(() => props.queue.items().length > 0 || hasGhosts());
   const [rowMenu, setRowMenu] = createSignal<QueueRowMenuState | null>(null);
   const rowMenuBlink = createMenuSelectionBlink();
-  const moveInRowMenu = createRovingFocus({ items: MENU_ITEMS });
   let rowMenuEl: HTMLDivElement | undefined;
   useArmAnnouncement(
     () => {
@@ -687,14 +682,13 @@ export function QueueBar(props: QueueBarProps) {
                         aria-hidden="true"
                       />
                       <Show when={isInteractiveFront() && !locked()}>
-                        <button
+                        <BaseButton
                           ref={(el) => {
                             deckHitEl = el;
                             onCleanup(() => {
                               if (deckHitEl === el) deckHitEl = undefined;
                             });
                           }}
-                          type="button"
                           class={styles.deckHit}
                           aria-expanded="false"
                           aria-label={`Show all ${deck().total} queued messages`}
@@ -831,7 +825,7 @@ export function QueueBar(props: QueueBarProps) {
                                           when={showVideo()}
                                           fallback={
                                             <FileChip
-                                              size="sm"
+                                              compact
                                               class={styles.attachmentChip}
                                               kind={meta().kind}
                                               label={meta().label}
@@ -842,7 +836,7 @@ export function QueueBar(props: QueueBarProps) {
                                         >
                                           <FileChip
                                             interactive
-                                            size="sm"
+                                            compact
                                             class={styles.attachmentChip}
                                             kind="video"
                                             label={meta().label}
@@ -859,7 +853,7 @@ export function QueueBar(props: QueueBarProps) {
                                     >
                                       <FileChip
                                         interactive
-                                        size="sm"
+                                        compact
                                         class={styles.attachmentChip}
                                         kind={meta().kind}
                                         label={meta().label}
@@ -1003,36 +997,28 @@ export function QueueBar(props: QueueBarProps) {
           <LinkPreview root={() => barEl} />
         </div>
       </Show>
-      <Popover
+      <MenuPopover
         when={rowMenuItem()}
         anchor={() => rowMenu()?.anchor}
         place={placeMenu}
         portal
         motion={rowMenuMotion()}
         byKeyboard={Boolean(rowMenu()?.byKeyboard)}
-        instantOpen
         initialFocus={rowMenuFocus()}
         onClose={closeRowMenu}
         class={styles.menu}
         data-blinking={rowMenuBlink.isBlinking() ? "true" : undefined}
-        role="menu"
         aria-label="Queued message actions"
-        onKeyDown={moveInRowMenu}
+        listRef={(el) => {
+          rowMenuEl = el;
+        }}
       >
         {(target) => {
           const confirming = () =>
             removal.isArmed(target().id) || rowMenuBlink.blinkingKey() === "remove";
           return (
-            <div
-              ref={(el) => {
-                rowMenuEl = el;
-                attachMenuGlide(el);
-                attachRovingTabIndex(el, { items: MENU_ITEMS });
-              }}
-              class={rows.scroll}
-            >
-              <button
-                type="button"
+            <>
+              <BaseButton
                 role="menuitem"
                 class={rows.row}
                 onKeyDown={(e) => {
@@ -1049,9 +1035,8 @@ export function QueueBar(props: QueueBarProps) {
                   <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon} aria-hidden="true" />
                   <span class={rows.rowLabel}>Edit</span>
                 </span>
-              </button>
-              <button
-                type="button"
+              </BaseButton>
+              <BaseButton
                 role="menuitem"
                 data-arm={target().id}
                 data-selected-blink={rowMenuBlink.blinkingKey() === "remove" ? "true" : undefined}
@@ -1085,11 +1070,11 @@ export function QueueBar(props: QueueBarProps) {
                   />
                   <span class={rows.rowLabel}>{confirming() ? "Confirm remove" : "Remove"}</span>
                 </span>
-              </button>
-            </div>
+              </BaseButton>
+            </>
           );
         }}
-      </Popover>
+      </MenuPopover>
     </>
   );
 }

@@ -7,16 +7,12 @@ import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import { placeMenu } from "../../lib/interaction/placement";
-import {
-  attachRovingTabIndex,
-  createRovingFocus,
-  MENU_ITEMS,
-} from "../../lib/interaction/rovingFocus";
+import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { BaseButton } from "../ui/BaseButton";
-import { attachMenuGlide } from "../ui/menuGlide";
+import { MenuPopover } from "../ui/MenuPopover";
 import rows from "../ui/MenuRows.module.css";
-import { Popover, type VirtualAnchor } from "../ui/Popover";
+import type { VirtualAnchor } from "../ui/Popover";
 import styles from "../../App.module.css";
 
 const KEY_STEP_PX = 16;
@@ -46,7 +42,6 @@ export function PaneResizer(props: PaneResizerProps) {
   let downPos: { x: number; y: number } | null = null;
   let dragged = false;
   const [menu, setMenu] = createSignal<ResizeMenuState | null>(null);
-  const move = createRovingFocus({ items: MENU_ITEMS, reveal: true });
 
   const openMenuAt = (y: number | null, byKeyboard: boolean) => {
     const el = separatorEl;
@@ -152,30 +147,22 @@ export function PaneResizer(props: PaneResizerProps) {
           <span class={styles.railGlintBeam} />
         </span>
       </div>
-      <Popover
+      <MenuPopover
         when={menu()}
         anchor={() => menu()?.anchor}
         place={placeMenu}
         portal
-        instantOpen
         byKeyboard={Boolean(menu()?.byKeyboard)}
         motion={menu()?.byKeyboard ? "none" : undefined}
         initialFocus={[FIRST_MENU_ITEM, MENU_ITEMS]}
         returnFocus={() => separatorEl}
         onClose={() => setMenu(null)}
-        role="menu"
         aria-label={props.side === "left" ? "Left sidebar width" : "Right sidebar width"}
         data-pane-resize-menu={props.side}
-        onKeyDown={move}
+        reveal
       >
         {() => (
-          <div
-            ref={(el) => {
-              attachMenuGlide(el);
-              attachRovingTabIndex(el, { items: MENU_ITEMS });
-            }}
-            class={rows.scroll}
-          >
+          <>
             <BaseButton
               ref={(el) => {
                 widerBtn = el;
@@ -234,9 +221,9 @@ export function PaneResizer(props: PaneResizerProps) {
                 <span class={rows.rowLabel}>Reset width</span>
               </span>
             </BaseButton>
-          </div>
+          </>
         )}
-      </Popover>
+      </MenuPopover>
     </>
   );
 }
