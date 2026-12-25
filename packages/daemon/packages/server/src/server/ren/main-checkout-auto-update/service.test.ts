@@ -15,7 +15,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { DEFAULT_GIT_PROCESS_POLICY } from "../../../utils/git-process-scheduler.js";
 import { createIsolatedGitEnv } from "../../../utils/git-test-env.js";
 import { configureGitProcessPolicy, runGitCommand } from "../../../utils/run-git-command.js";
-import type { AgentManagerEvent, ManagedAgent, SubscribeOptions } from "../../agent/agent-manager.js";
+import type {
+  AgentManagerEvent,
+  ManagedAgent,
+  SubscribeOptions,
+} from "../../agent/agent-manager.js";
 import {
   createMainCheckoutAutoUpdate,
   subscribeMainCheckoutAutoUpdate,
@@ -90,15 +94,13 @@ function setup(overrides: Partial<MainCheckoutAutoUpdateOptions> = {}) {
   return { onUpdated, service, run: () => service.afterFetch(path.join(main, ".git")) };
 }
 
-async function expectSkipped(
-  reason: string,
-  overrides: Partial<MainCheckoutAutoUpdateOptions> = {},
-) {
+async function runSkipped(overrides: Partial<MainCheckoutAutoUpdateOptions> = {}) {
   const before = head();
   const { run, onUpdated } = setup(overrides);
-  expect(await run()).toEqual({ status: "skipped", reason });
+  const result = await run();
   expect(head()).toBe(before);
   expect(onUpdated).not.toHaveBeenCalled();
+  return result;
 }
 
 describe("afterFetch", () => {
@@ -125,48 +127,63 @@ describe("afterFetch", () => {
   });
 
   it("does nothing when turned off, including while an attempt is running", async () => {
-    await expectSkipped("off", { isEnabled: () => false });
-    let enabled = true;
-    await expectSkipped("off", {
-      isEnabled: () => enabled,
-      listAgents: () => {
-        enabled = false;
-        return [];
-      },
+    expect(await runSkipped({ isEnabled: () => false })).toEqual({
+      status: "skipped",
+      reason: "off",
     });
+    let enabled = true;
+    expect(
+      await runSkipped({
+        isEnabled: () => enabled,
+        listAgents: () => {
+          enabled = false;
+          return [];
+        },
+      }),
+    ).toEqual({ status: "skipped", reason: "off" });
   });
 
   it("skips repositories without an active project at their main checkout", async () => {
     const linked = path.join(root, "linked");
     git(main, "worktree", "add", "-q", "-b", "feature", linked);
-    await expectSkipped("no-project", { listProjects: async () => [] });
-    await expectSkipped("no-project", {
-      listProjects: async () => [{ projectId: "p", rootPath: main, archivedAt: "2026-01-01" }],
+    expect(await runSkipped({ listProjects: async () => [] })).toEqual({
+      status: "skipped",
+      reason: "no-project",
     });
+    expect(
+      await runSkipped({
+        listProjects: async () => [{ projectId: "p", rootPath: main, archivedAt: "2026-01-01" }],
+      }),
+    ).toEqual({ status: "skipped", reason: "no-project" });
     const linkedHead = head(linked);
-    await expectSkipped("no-project", {
-      listProjects: async () => [{ projectId: "p", rootPath: linked, archivedAt: null }],
-    });
+    expect(
+      await runSkipped({
+        listProjects: async () => [{ projectId: "p", rootPath: linked, archivedAt: null }],
+      }),
+    ).toEqual({ status: "skipped", reason: "no-project" });
     expect(head(linked)).toBe(linkedHead);
   });
 
   it("skips a bare repository", async () => {
     git(main, "config", "core.bare", "true");
-    await expectSkipped("no-work-tree");
+    expect(await runSkipped()).toEqual({ status: "skipped", reason: "no-work-tree" });
   });
 
   it("skips a detached HEAD", async () => {
     git(main, "checkout", "-q", "--detach");
-    await expectSkipped("detached");
+    expect(await runSkipped()).toEqual({ status: "skipped", reason: "detached" });
   });
 
   it("skips a branch other than the project's default", async () => {
     git(main, "checkout", "-q", "-b", "feature");
-    await expectSkipped("other-branch");
+    expect(await runSkipped()).toEqual({ status: "skipped", reason: "other-branch" });
     git(main, "checkout", "-q", "main");
     publish("dev.txt", "dev\n", "develop");
     git(main, "fetch", "-q");
-    await expectSkipped("other-branch", { resolveDefaultBaseBranch: async () => "develop" });
+    expect(await runSkipped({ resolveDefaultBaseBranch: async () => "develop" })).toEqual({
+      status: "skipped",
+      reason: "other-branch",
+    });
   });
 
   it("follows a configured default branch", async () => {
@@ -197,12 +214,14 @@ describe("afterFetch", () => {
   });
 
   it("skips when the checkout changes branch during the checks", async () => {
-    await expectSkipped("other-branch", {
-      listAgents: () => {
-        git(main, "checkout", "-q", "-b", "pinned");
-        return [];
-      },
-    });
+    expect(
+      await runSkipped({
+        listAgents: () => {
+          git(main, "checkout", "-q", "-b", "pinned");
+          return [];
+        },
+      }),
+    ).toEqual({ status: "skipped", reason: "other-branch" });
   });
 
   it("rechecks everything after waiting for other Git commands", async () => {
@@ -214,12 +233,14 @@ describe("afterFetch", () => {
         ["other-branch", () => git(main, "checkout", "-q", "-b", "pinned")],
       ] as const) {
         let checks = 0;
-        await expectSkipped(reason, {
-          listAgents: () => {
-            if ((checks += 1) === 1) change();
-            return [];
-          },
-        });
+        expect(
+          await runSkipped({
+            listAgents: () => {
+              if ((checks += 1) === 1) change();
+              return [];
+            },
+          }),
+        ).toEqual({ status: "skipped", reason });
         rmSync(path.join(main, "scratch.txt"), { force: true });
         git(main, "config", "branch.main.merge", "refs/heads/main");
       }
@@ -258,30 +279,42 @@ describe("afterFetch", () => {
 
   it("skips a branch that tracks another upstream", async () => {
     git(main, "config", "--add", "branch.main.merge", "refs/heads/release");
-    await expectSkipped("other-upstream");
+    expect(await runSkipped()).toEqual({ status: "skipped", reason: "other-upstream" });
     git(main, "config", "--replace-all", "branch.main.merge", "refs/heads/release");
     git(main, "config", "--add", "branch.main.merge", "refs/heads/main");
-    await expectSkipped("other-upstream");
+    expect(await runSkipped()).toEqual({ status: "skipped", reason: "other-upstream" });
     git(main, "config", "--unset-all", "branch.main.merge");
     git(main, "config", "branch.main.merge", "refs/heads/main");
     git(main, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/default");
-    git(main, "config", "--add", "remote.origin.fetch", "+refs/heads/release:refs/remotes/origin/main");
-    await expectSkipped("other-upstream");
+    git(
+      main,
+      "config",
+      "--add",
+      "remote.origin.fetch",
+      "+refs/heads/release:refs/remotes/origin/main",
+    );
+    expect(await runSkipped()).toEqual({ status: "skipped", reason: "other-upstream" });
     git(main, "branch", "--unset-upstream");
-    await expectSkipped("other-upstream");
-    git(main, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
+    expect(await runSkipped()).toEqual({ status: "skipped", reason: "other-upstream" });
+    git(
+      main,
+      "config",
+      "--replace-all",
+      "remote.origin.fetch",
+      "+refs/heads/*:refs/remotes/origin/*",
+    );
     git(main, "config", "branch.main.merge", "refs/heads/release");
-    await expectSkipped("other-upstream");
+    expect(await runSkipped()).toEqual({ status: "skipped", reason: "other-upstream" });
     git(main, "config", "branch.main.merge", "refs/heads/main");
     git(main, "remote", "add", "fork", origin);
     git(main, "fetch", "-q", "fork");
     git(main, "branch", "-q", "--set-upstream-to=fork/main");
-    await expectSkipped("other-upstream");
+    expect(await runSkipped()).toEqual({ status: "skipped", reason: "other-upstream" });
   });
 
   it("skips a branch that fetches leave out, but not one beside it", async () => {
     git(main, "config", "--add", "remote.origin.fetch", "^refs/heads/m*");
-    await expectSkipped("other-upstream");
+    expect(await runSkipped()).toEqual({ status: "skipped", reason: "other-upstream" });
     git(main, "config", "--replace-all", "remote.origin.fetch", "^refs/heads/*/main", "^\\^");
     expect(await setup().run()).toMatchObject({ status: "updated" });
   });
@@ -290,7 +323,7 @@ describe("afterFetch", () => {
     writeFileSync(path.join(main, "local.txt"), "local\n");
     git(main, "add", ".");
     git(main, "commit", "-qm", "Local");
-    await expectSkipped("ahead");
+    expect(await runSkipped()).toEqual({ status: "skipped", reason: "ahead" });
   });
 
   it.each([
@@ -298,7 +331,7 @@ describe("afterFetch", () => {
     ["untracked", "scratch.txt"],
   ])("skips a checkout with %s files", async (_kind, file) => {
     writeFileSync(path.join(main, file), "mine\n");
-    await expectSkipped("dirty");
+    expect(await runSkipped()).toEqual({ status: "skipped", reason: "dirty" });
     expect(readFileSync(path.join(main, file), "utf8")).toBe("mine\n");
   });
 
@@ -317,7 +350,7 @@ describe("afterFetch", () => {
     const target = path.join(main, ".git", marker);
     if (marker.endsWith("/")) mkdirSync(target);
     else writeFileSync(target, `${head()}\n`);
-    await expectSkipped("git-operation");
+    expect(await runSkipped()).toEqual({ status: "skipped", reason: "git-operation" });
   });
 
   it("waits for agents in the main checkout but not for those in linked worktrees", async () => {
@@ -325,8 +358,13 @@ describe("afterFetch", () => {
     const linked = path.join(main, ".git", "trees", "linked");
     mkdirSync(nested, { recursive: true });
     git(main, "worktree", "add", "-q", "-b", "feature", linked);
-    await expectSkipped("busy", { listAgents: () => [{ cwd: main, lifecycle: "running" }] });
-    await expectSkipped("busy", { listAgents: () => [{ cwd: nested, lifecycle: "initializing" }] });
+    expect(await runSkipped({ listAgents: () => [{ cwd: main, lifecycle: "running" }] })).toEqual({
+      status: "skipped",
+      reason: "busy",
+    });
+    expect(
+      await runSkipped({ listAgents: () => [{ cwd: nested, lifecycle: "initializing" }] }),
+    ).toEqual({ status: "skipped", reason: "busy" });
     const { run } = setup({
       listAgents: () => [
         { cwd: linked, lifecycle: "running" },
@@ -366,7 +404,7 @@ describe("beforeThreadStart", () => {
   it("waits out a merge that is already running when its timeout ends", async () => {
     const hook = path.join(main, ".git", "hooks", "post-merge");
     mkdirSync(path.dirname(hook), { recursive: true });
-    writeFileSync(hook, "#!/bin/sh\nsleep 7\ntouch \"$(git rev-parse --git-dir)/merged\"\n", {
+    writeFileSync(hook, '#!/bin/sh\nsleep 7\ntouch "$(git rev-parse --git-dir)/merged"\n', {
       mode: 0o755,
     });
     const { service, onUpdated } = setup();
@@ -550,7 +588,10 @@ describe("subscribeMainCheckoutAutoUpdate", () => {
   function setupSubscriber(initialEvents: AgentManagerEvent[] = []) {
     let listener: ((event: AgentManagerEvent) => void) | null = null;
     let receivedOptions: SubscribeOptions | undefined;
-    const afterAgentIdle = vi.fn(async () => ({ status: "skipped" as const, reason: "up-to-date" as const }));
+    const afterAgentIdle = vi.fn(async () => ({
+      status: "skipped" as const,
+      reason: "up-to-date" as const,
+    }));
     const warn = vi.fn();
     const unsubscribeSpy = vi.fn(() => {
       listener = null;
@@ -576,7 +617,15 @@ describe("subscribeMainCheckoutAutoUpdate", () => {
     const emitRemoved = (agentId: string) => {
       listener?.({ type: "agent_removed", agentId, internal: false });
     };
-    return { afterAgentIdle, warn, unsubscribe, unsubscribeSpy, receivedOptions, emitState, emitRemoved };
+    return {
+      afterAgentIdle,
+      warn,
+      unsubscribe,
+      unsubscribeSpy,
+      receivedOptions,
+      emitState,
+      emitRemoved,
+    };
   }
 
   it("subscribes with includeInternal and triggers on active-to-inactive transitions and removals", () => {
@@ -627,8 +676,14 @@ describe("subscribeMainCheckoutAutoUpdate", () => {
 
   it("seeds replayed states without firing spurious triggers on subscribe", () => {
     const h = setupSubscriber([
-      { type: "agent_state", agent: { id: "idle-1", lifecycle: "idle", cwd: main } as ManagedAgent },
-      { type: "agent_state", agent: { id: "run-1", lifecycle: "running", cwd: main } as ManagedAgent },
+      {
+        type: "agent_state",
+        agent: { id: "idle-1", lifecycle: "idle", cwd: main } as ManagedAgent,
+      },
+      {
+        type: "agent_state",
+        agent: { id: "run-1", lifecycle: "running", cwd: main } as ManagedAgent,
+      },
     ]);
     expect(h.afterAgentIdle).not.toHaveBeenCalled();
 

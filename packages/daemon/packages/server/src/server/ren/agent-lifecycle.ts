@@ -2,7 +2,6 @@ import type { Logger } from "pino";
 import { getParentAgentIdFromLabels } from "@ren/protocol/agent-labels";
 import type { AgentManager } from "../agent/agent-manager.js";
 import type { AgentStorage, StoredAgentRecord } from "../agent/agent-storage.js";
-import { detachAgentCommand } from "../agent/lifecycle-command.js";
 
 export async function deleteAgentCommand(
   {
@@ -59,7 +58,8 @@ export async function detachAgentAndPublish(
   dependencies: DetachDependencies,
   agentId: string,
 ): Promise<void> {
-  const { record, live, previousParentAgentId } = await detachAgentCommand(dependencies, agentId);
+  const { record, live, previousParentAgentId } =
+    await dependencies.agentManager.detachAgent(agentId);
   const workspaceIds = new Set<string>();
   if (!live) await dependencies.publishStoredRecord(record);
   if (record.workspaceId) workspaceIds.add(record.workspaceId);
@@ -81,7 +81,8 @@ async function resolveDelegationRootWorkspaceId(
   let currentAgentId = agentId;
   while (!seen.has(currentAgentId)) {
     seen.add(currentAgentId);
-    const source = agentManager.getAgent(currentAgentId) ?? (await agentStorage.get(currentAgentId));
+    const source =
+      agentManager.getAgent(currentAgentId) ?? (await agentStorage.get(currentAgentId));
     if (!source || ("archivedAt" in source && source.archivedAt)) return null;
     const parentAgentId = getParentAgentIdFromLabels(source.labels);
     if (!parentAgentId) return source.workspaceId ?? null;

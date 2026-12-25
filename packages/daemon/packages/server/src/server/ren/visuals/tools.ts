@@ -22,12 +22,15 @@ export function createVisualTools(options: VisualToolOptions = {}): RenTool[] {
     input: z.object({
       title: z.string().min(1).max(200).describe("Short title, shown as the figure's label"),
       html: z.string().min(1).describe("HTML fragment or full document, self-contained"),
-      exportPng: z.boolean().optional().describe("Also render a PNG beside the HTML to check the layout"),
+      exportPng: z
+        .boolean()
+        .optional()
+        .describe("Also render a PNG beside the HTML to check the layout"),
       mode: z
         .enum(["auto", "static", "interactive"])
         .optional()
         .describe(
-          'auto (default) renders HTML/CSS/SVG inline and JS as a prototype card; static rejects JS, on* handlers, and <canvas>; interactive always opens as a prototype in a dialog'
+          "auto (default) renders HTML/CSS/SVG inline and JS as a prototype card; static rejects JS, on* handlers, and <canvas>; interactive always opens as a prototype in a dialog",
         ),
     }),
     async execute({ title, html, exportPng: wantsPng, mode }, { signal }) {
@@ -39,7 +42,11 @@ export function createVisualTools(options: VisualToolOptions = {}): RenTool[] {
         throw error;
       }
       const stored = await storeVisual(title, built, dir());
-      const lines = [stored.markdown, "", "Paste the line above unchanged, on its own line, where the figure belongs."];
+      const lines = [
+        stored.markdown,
+        "",
+        "Paste the line above unchanged, on its own line, where the figure belongs.",
+      ];
       let pngPath: string | undefined;
       let pngError: string | undefined;
       if (wantsPng) {
@@ -67,7 +74,8 @@ export function createVisualTools(options: VisualToolOptions = {}): RenTool[] {
   const visualGuide = defineRenTool({
     name: "visual_guide",
     title: "Visual guide",
-    description: "Read the playbook for ren visuals: when to use one, sandbox rules, theme tokens, layout, and craft.",
+    description:
+      "Read the playbook for ren visuals: when to use one, sandbox rules, theme tokens, layout, and craft.",
     input: z.object({}),
     execute: async () => ({ text: VISUAL_GUIDE }),
   });

@@ -9,7 +9,9 @@ const VISUAL_LINE_RE = /^\[([^\]]+)\]\(file:\/\/(\/[^)\s]+\.html)\s+"visual"\)\s
 describe("slugifyTitle", () => {
   it("lowercases, joins words with hyphens, and caps the length", () => {
     expect(slugifyTitle("  Sidebar ETA: v2 / Rollout!  ")).toBe("sidebar-eta-v2-rollout");
-    expect(slugifyTitle("x".repeat(30) + " " + "y".repeat(30))).toBe(`${"x".repeat(30)}-${"y".repeat(17)}`);
+    expect(slugifyTitle("x".repeat(30) + " " + "y".repeat(30))).toBe(
+      `${"x".repeat(30)}-${"y".repeat(17)}`,
+    );
     expect(slugifyTitle("a".repeat(47) + " b")).toBe("a".repeat(47));
   });
 
@@ -51,7 +53,9 @@ describe("storeVisual", () => {
     expect(await readFile(stored.path, "utf8")).toBe("<p>a</p>");
     expect(stored.url).toBe(`file://${stored.path}`);
     expect(VISUAL_LINE_RE.exec(stored.markdown)?.slice(1)).toEqual(["Cache hits", stored.path]);
-    expect((await readdir(join(dir, "visuals"))).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+    expect((await readdir(join(dir, "visuals"))).filter((name) => name.endsWith(".tmp"))).toEqual(
+      [],
+    );
   });
 
   it("reuses the same file for identical content and a new one for new content", async () => {

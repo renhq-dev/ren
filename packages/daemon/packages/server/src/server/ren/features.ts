@@ -49,12 +49,12 @@ export function createRenFeatures(host: RenHost): RenFeatures {
   const sidebar = createSidebarStore(defaultStateFile());
   const sidebarTools = createSidebarTools({
     store: sidebar,
-    detachThread: host.detachThread,
+    detachThread: (threadId) => host.detachThread(threadId),
   });
 
   return {
     launchCredentials,
-    prWatchesRestored: prWatch.restored,
+    prWatchesRestored: () => prWatch.restored(),
     plugins: [
       { id: CREDENTIALS_PLUGIN_ID, contribute: contributeCredentials },
       { id: "ren-instructions", contribute: contributeInstructions },

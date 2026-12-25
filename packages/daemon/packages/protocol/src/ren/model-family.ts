@@ -13,7 +13,10 @@ const titleCase = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 
 function baseModelName(modelId: string): string {
   const last = modelId.split("/").at(-1) ?? modelId;
-  return last.replace(/\[.*\]$/, "").trim().toLowerCase();
+  return last
+    .replace(/\[.*\]$/, "")
+    .trim()
+    .toLowerCase();
 }
 
 function claudeFamily(name: string): ModelFamilyRef | null {
@@ -49,6 +52,7 @@ export function familyLabel(key: string): string {
   if (Object.hasOwn(CLAUDE_FAMILIES, key)) return CLAUDE_FAMILIES[key];
   const gpt = /^gpt-(\d+)$/.exec(key);
   if (gpt) return `GPT-${gpt[1]}`;
-  if (key.startsWith("gemini-")) return `Gemini ${key.slice("gemini-".length).split("-").map(titleCase).join(" ")}`;
+  if (key.startsWith("gemini-"))
+    return `Gemini ${key.slice("gemini-".length).split("-").map(titleCase).join(" ")}`;
   return key;
 }

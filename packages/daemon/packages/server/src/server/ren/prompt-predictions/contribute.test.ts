@@ -1,9 +1,10 @@
 import type { PluginHookAgent, PluginServerContext, PluginTurnOutcome } from "@ren/plugin/server";
 import { describe, expect, it, vi } from "vitest";
+import type * as PredictorModule from "./predictor.js";
 
 const generatePromptPredictions = vi.hoisted(() => vi.fn());
 vi.mock("./predictor.js", async (load) => ({
-  ...(await load<typeof import("./predictor.js")>()),
+  ...(await load<typeof PredictorModule>()),
   generatePromptPredictions,
 }));
 
@@ -12,17 +13,24 @@ const { createPromptPredictions } = await import("./contribute.js");
 type BeforeHook = (event: { agent: PluginHookAgent; turnId: string | null }) => Promise<void>;
 type AfterHook = (
   event: { agent: PluginHookAgent; turnId: string | null; outcome: PluginTurnOutcome },
-  context: { ren: unknown }
+  context: { ren: unknown },
 ) => Promise<void>;
 
 type RpcHandler = (input: unknown, context: { ren: unknown }) => Promise<unknown>;
 
 const autoSnapshot = {
   entries: [
-    { provider: "claude", enabled: true, models: [{ id: "claude-haiku-5-5", label: "Haiku 5.5" }], modes: [] },
+    {
+      provider: "claude",
+      enabled: true,
+      models: [{ id: "claude-haiku-5-5", label: "Haiku 5.5" }],
+      modes: [],
+    },
   ],
 };
-const snapshotRen = { providers: { waitForReady: async () => autoSnapshot, snapshot: async () => autoSnapshot } };
+const snapshotRen = {
+  providers: { waitForReady: async () => autoSnapshot, snapshot: async () => autoSnapshot },
+};
 
 function mount() {
   let beforeHook: BeforeHook | null = null;
@@ -47,7 +55,7 @@ function mount() {
       throw new Error(`unexpected hook ${name}`);
     },
   } as unknown as PluginServerContext;
-  const dispose = createPromptPredictions({ deleteThread: async () => undefined })(server) as () => Promise<void>;
+  const dispose = createPromptPredictions({ deleteThread: async () => undefined })(server);
   const makeAgent = (agent: Partial<PluginHookAgent> = {}): PluginHookAgent => ({
     id: "t1",
     workspaceId: "w1",
@@ -64,7 +72,7 @@ function mount() {
       beforeHook!({ agent: makeAgent(agent), turnId: "turn-2" }),
     fireAfter: (
       agent: Partial<PluginHookAgent> = {},
-      outcome: PluginTurnOutcome = { kind: "completed" }
+      outcome: PluginTurnOutcome = { kind: "completed" },
     ) => afterHook!({ agent: makeAgent(agent), turnId: "turn-1", outcome }, { ren: {} }),
     dispose,
     removeBefore,
@@ -82,7 +90,7 @@ describe("prompt predictions plugin hooks", () => {
         spec: Record<string, unknown>,
         prompt: string,
         signal: AbortSignal,
-        validate: (raw: string | null) => boolean
+        validate: (raw: string | null) => boolean,
       ) => Promise<unknown>;
     } | null = null;
     generatePromptPredictions.mockImplementation(async (_agent, _turnId, _ren, helper) => {
@@ -151,7 +159,7 @@ describe("prompt predictions plugin hooks", () => {
       },
       "p",
       new AbortController().signal,
-      () => true
+      () => true,
     );
     logSpy.mockRestore();
 
@@ -181,7 +189,7 @@ describe("prompt predictions plugin hooks", () => {
         signals.push(signal);
         staleChecks.push(isStale);
         return new Promise(() => {});
-      }
+      },
     );
     const { fireBefore, fireAfter, dispose, removeBefore, removeAfter } = mount();
 

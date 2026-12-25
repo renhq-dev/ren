@@ -30,10 +30,10 @@ function newestEntries(raw: unknown): PromptPredictions {
           typeof value === "object" &&
           typeof value.turnKey === "string" &&
           Array.isArray(value.predictions) &&
-          typeof value.updatedAt === "string"
+          typeof value.updatedAt === "string",
       )
       .sort((a, b) => Date.parse(b[1].updatedAt) - Date.parse(a[1].updatedAt))
-      .slice(0, MAX_THREADS)
+      .slice(0, MAX_THREADS),
   );
 }
 

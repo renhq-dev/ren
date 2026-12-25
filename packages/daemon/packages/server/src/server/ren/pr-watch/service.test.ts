@@ -447,13 +447,13 @@ describe("watch service", () => {
       gh.gate = gate.promise;
       const abort = new AbortController();
       const creating = service.create(input, abort.signal);
-      const rejected = expect(creating).rejects.toThrow(
-        mode === "aborted" ? /aborted/ : /archived or deleted/,
-      );
+      void creating.catch(() => undefined);
       if (mode === "aborted") abort.abort();
       else active = false;
       gate.resolve();
-      await rejected;
+      await expect(creating).rejects.toThrow(
+        mode === "aborted" ? /aborted/ : /archived or deleted/,
+      );
       expect(service.snapshot().watches.map(({ id, status }) => [id, status])).toEqual([
         [earlier.id, "active"],
       ]);
@@ -479,18 +479,16 @@ describe("watch service", () => {
       });
       const abort = new AbortController();
       const creating = service
-        .create(
-          { agentId: "t1", prs: [URL], wakeOn: ["after_merge"] },
-          abort.signal,
-        )
+        .create({ agentId: "t1", prs: [URL], wakeOn: ["after_merge"] }, abort.signal)
         .catch((error: Error) => error);
       await learning.promise;
       if (mode === "abort") abort.abort();
       else threadActive = false;
       gate.resolve();
       const result = await creating;
-      if (mode === "abort") expect(result).toMatchObject({ name: "AbortError" });
-      else expect(result).toMatchObject({ message: expect.stringContaining("archived or deleted") });
+      const archivedMessage = expect.stringContaining("archived or deleted");
+      const expected = mode === "abort" ? { name: "AbortError" } : { message: archivedMessage };
+      expect(result).toMatchObject(expected);
       expect(service.snapshot().watches).toEqual([]);
       expect(stored?.watches ?? []).toEqual([]);
       const fetches = gh.fetches.length;

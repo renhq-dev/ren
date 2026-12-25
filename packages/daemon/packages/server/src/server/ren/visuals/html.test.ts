@@ -20,8 +20,8 @@ describe("assertSandboxSafe", () => {
   it("accepts self-contained HTML with outbound links and data images", () => {
     expect(() =>
       assertSandboxSafe(
-        '<style>.a{height:40px;background:url("data:image/png;base64,AA")}</style><a href="https://example.com">x</a><img src="data:image/png;base64,AA">'
-      )
+        '<style>.a{height:40px;background:url("data:image/png;base64,AA")}</style><a href="https://example.com">x</a><img src="data:image/png;base64,AA">',
+      ),
     ).not.toThrow();
   });
 
@@ -72,14 +72,16 @@ describe("assertSandboxSafe", () => {
           '<use href="#icon"/><use xlink:href="#icon"/><image href="data:image/png;base64,AA"/></svg>',
           "<style>@font-face{src:url(data:font/woff2;base64,AA)} .a{mask:url('#m')}</style>",
           '<script src="data:text/javascript,1"></script><img src="data:image/png;base64,AA" srcset="data:image/png;base64,AA 2x">',
-        ].join("")
-      )
+        ].join(""),
+      ),
     ).not.toThrow();
   });
 
   it("ignores viewport units inside CSS strings, comments, and url()", () => {
     expect(() =>
-      assertSandboxSafe('<style>/* 100vh */ .a::after{content:"10vh"} .b{background:url(data:x/10vh)}</style>')
+      assertSandboxSafe(
+        '<style>/* 100vh */ .a::after{content:"10vh"} .b{background:url(data:x/10vh)}</style>',
+      ),
     ).not.toThrow();
   });
 });
@@ -121,7 +123,9 @@ describe("injectTheme", () => {
   });
 
   it("puts the theme first inside an existing head", () => {
-    const html = injectTheme("<!doctype html><html><head>\n<title>x</title></head><body>y</body></html>");
+    const html = injectTheme(
+      "<!doctype html><html><head>\n<title>x</title></head><body>y</body></html>",
+    );
     expect(html.indexOf('id="ren-visual-theme"')).toBeLessThan(html.indexOf("<title>"));
   });
 
@@ -137,7 +141,7 @@ describe("injectTheme", () => {
     const row = /:where\(\.bar-row\) \{([^}]*)\}/.exec(html)?.[1] ?? "";
     const label = /:where\(\.bar-row > :first-child\) \{([^}]*)\}/.exec(html)?.[1] ?? "";
     expect(row).toContain(
-      "grid-template-columns: minmax(0, var(--bar-label, 116px)) minmax(0, 1fr) minmax(var(--bar-val, 68px), auto);"
+      "grid-template-columns: minmax(0, var(--bar-label, 116px)) minmax(0, 1fr) minmax(var(--bar-val, 68px), auto);",
     );
     expect(row).toContain("font-size: 13px;");
     expect(label).toContain("min-width: 0;");
@@ -155,7 +159,12 @@ describe("srcsetUrls", () => {
       "data:image/png;base64,AA",
       "data:image/png;base64,BB",
     ]);
-    expect(srcsetUrls("a.png 480w,b.png 800w , c.png, d.png,")).toEqual(["a.png", "b.png", "c.png", "d.png"]);
+    expect(srcsetUrls("a.png 480w,b.png 800w , c.png, d.png,")).toEqual([
+      "a.png",
+      "b.png",
+      "c.png",
+      "d.png",
+    ]);
     expect(srcsetUrls("c.png,d.png 2x")).toEqual(["c.png,d.png"]);
     expect(srcsetUrls("  ")).toEqual([]);
   });
@@ -168,7 +177,12 @@ describe("sniffImageMime", () => {
     [Buffer.from("GIF89a\x01\x00", "latin1"), "image/gif"],
     [Buffer.from("RIFF\x00\x00\x00\x00WEBPVP8 ", "latin1"), "image/webp"],
     [Buffer.from("\x00\x00\x00\x1cftypmif1\x00\x00\x00\x00mif1avifmiaf", "latin1"), "image/avif"],
-    [Buffer.from('\ufeff<?xml version="1.0"?>\n<!-- logo -->\n<svg xmlns="http://www.w3.org/2000/svg"/>'), "image/svg+xml"],
+    [
+      Buffer.from(
+        '\ufeff<?xml version="1.0"?>\n<!-- logo -->\n<svg xmlns="http://www.w3.org/2000/svg"/>',
+      ),
+      "image/svg+xml",
+    ],
     [Buffer.from("\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom", "latin1"), null],
     [Buffer.from("hello <svg> later"), null],
     [Buffer.from(""), null],
@@ -189,8 +203,12 @@ describe("buildVisualHtml", () => {
   });
 
   it("rejects interactive HTML in static mode and keeps auto unmarked", async () => {
-    await expect(buildVisualHtml("<canvas></canvas>", "static")).rejects.toThrow(VisualValidationError);
-    await expect(buildVisualHtml('<p onclick="x()">x</p>', "static")).rejects.toThrow('pass mode "interactive"');
+    await expect(buildVisualHtml("<canvas></canvas>", "static")).rejects.toThrow(
+      VisualValidationError,
+    );
+    await expect(buildVisualHtml('<p onclick="x()">x</p>', "static")).rejects.toThrow(
+      'pass mode "interactive"',
+    );
     const fixed = await buildVisualHtml("<p>x</p>", "static");
     const auto = await buildVisualHtml("<script>1</script>");
     for (const html of [fixed, auto]) expect(html).not.toContain("ren-visual-mode");
@@ -198,9 +216,16 @@ describe("buildVisualHtml", () => {
 
   it("marks interactive mode once inside the head, ahead of the theme", async () => {
     const fragment = await buildVisualHtml("<p>x</p>", "interactive");
-    expect(fragment.startsWith('<!DOCTYPE html><html><head>\n<meta charset="utf-8">\n<meta name="ren-visual-mode" content="interactive">\n<style id="ren-visual-theme">')).toBe(true);
+    expect(
+      fragment.startsWith(
+        '<!DOCTYPE html><html><head>\n<meta charset="utf-8">\n<meta name="ren-visual-mode" content="interactive">\n<style id="ren-visual-theme">',
+      ),
+    ).toBe(true);
     expect(detectVisualMode(fragment)).toBe("interactive");
-    const documentHtml = await buildVisualHtml("<!doctype html><html><head><title>t</title></head><body>y</body></html>", "interactive");
+    const documentHtml = await buildVisualHtml(
+      "<!doctype html><html><head><title>t</title></head><body>y</body></html>",
+      "interactive",
+    );
     expect(documentHtml.match(/ren-visual-mode/g)).toHaveLength(1);
     expect(documentHtml.indexOf("ren-visual-mode")).toBeLessThan(documentHtml.indexOf("<title>"));
     expect(documentHtml.indexOf("ren-visual-mode")).toBeGreaterThan(documentHtml.indexOf("<head>"));
@@ -209,7 +234,9 @@ describe("buildVisualHtml", () => {
   it("inlines local images from absolute paths and file URLs", async () => {
     const png = join(dir, "shot.png");
     await writeFile(png, PNG);
-    const html = await buildVisualHtml(`<img src="${png}" alt="a"><img src='${pathToFileURL(png).href}'>`);
+    const html = await buildVisualHtml(
+      `<img src="${png}" alt="a"><img src='${pathToFileURL(png).href}'>`,
+    );
     const uri = `src="data:image/png;base64,${PNG.toString("base64")}"`;
     expect(html.split(uri)).toHaveLength(3);
     expect(html).not.toContain(png);
@@ -228,14 +255,14 @@ describe("buildVisualHtml", () => {
     await symlink(join(dir, "note.txt"), join(dir, "image.png"));
     const target = join(await realpath(dir), "note.txt");
     await expect(buildVisualHtml(`<img src="${join(dir, "image.png")}">`)).rejects.toThrow(
-      `Unsupported image type: ${target}`
+      `Unsupported image type: ${target}`,
     );
   });
 
   it("rejects a file whose bytes are not the image its name claims", async () => {
     await writeFile(join(dir, "fake.png"), "just some text, not a picture");
     await expect(buildVisualHtml(`<img src="${join(dir, "fake.png")}">`)).rejects.toThrow(
-      "File is not a supported image"
+      "File is not a supported image",
     );
   });
 
@@ -244,7 +271,9 @@ describe("buildVisualHtml", () => {
     await writeFile(big, Buffer.concat([PNG, Buffer.alloc(3 * 1024 * 1024)]));
     const html = Array.from({ length: 12 }, () => `<img src="${big}">`).join("");
     await expect(buildVisualHtml(html)).rejects.toThrow(`exceeds ${MAX_HTML_BYTES / 1048576} MiB`);
-    await expect(buildVisualHtml(`<img src="${big}">`)).resolves.toContain("data:image/png;base64,");
+    await expect(buildVisualHtml(`<img src="${big}">`)).resolves.toContain(
+      "data:image/png;base64,",
+    );
   });
 
   it.each([

@@ -25,7 +25,7 @@ function fakeRen(fake: Fake): RenApi {
         requestId: "r",
         config: {
           providers: Object.fromEntries(
-            Object.entries(fake.extendsMap ?? {}).map(([id, parent]) => [id, { extends: parent }])
+            Object.entries(fake.extendsMap ?? {}).map(([id, parent]) => [id, { extends: parent }]),
           ),
         },
       }),
@@ -58,7 +58,13 @@ function request(overrides: Partial<PluginSessionOpenRequest> = {}): PluginSessi
     background: false,
     labels: {},
     metadata: {},
-    capabilities: { tools: true, disabledTools: [], appendSystemPrompt: true, mcpServers: true, ...capabilities },
+    capabilities: {
+      tools: true,
+      disabledTools: [],
+      appendSystemPrompt: true,
+      mcpServers: true,
+      ...capabilities,
+    },
     appendSystemPrompt: ["Thread links nudge."],
     tools: [],
     env: {},
@@ -93,20 +99,32 @@ describe("instructions open hook", () => {
   it("appends the harness, then the family, after earlier plugin instructions", async () => {
     const { open, opens } = mount();
     const result = await open({});
-    expect(result?.appendSystemPrompt).toEqual(["Thread links nudge.", "Claude Code text.", "Opus text."]);
+    expect(result?.appendSystemPrompt).toEqual([
+      "Thread links nudge.",
+      "Claude Code text.",
+      "Opus text.",
+    ]);
     expect(opens).toEqual([["t1", { provider: "claude", at: NOW }]]);
   });
 
   it("applies a family in every harness that runs it", async () => {
     const { open } = mount();
     const result = await open({ provider: "antigravity" });
-    expect(result?.appendSystemPrompt).toEqual(["Thread links nudge.", "Antigravity text.", "Opus text."]);
+    expect(result?.appendSystemPrompt).toEqual([
+      "Thread links nudge.",
+      "Antigravity text.",
+      "Opus text.",
+    ]);
   });
 
   it("uses the harness default when no model was picked, and only the harness layer when that is unknown", async () => {
     const { open } = mount();
     const unpicked = await open({ model: null }, { defaults: { claude: "claude-opus-5-5" } });
-    expect(unpicked?.appendSystemPrompt).toEqual(["Thread links nudge.", "Claude Code text.", "Opus text."]);
+    expect(unpicked?.appendSystemPrompt).toEqual([
+      "Thread links nudge.",
+      "Claude Code text.",
+      "Opus text.",
+    ]);
     const unknown = await open({ model: null });
     expect(unknown?.appendSystemPrompt).toEqual(["Thread links nudge.", "Claude Code text."]);
   });
@@ -115,7 +133,7 @@ describe("instructions open hook", () => {
     const { open, opens } = mount();
     const result = await open(
       { provider: "claude-work", model: "claude-sonnet-5-5" },
-      { extendsMap: { "claude-work": "claude" } }
+      { extendsMap: { "claude-work": "claude" } },
     );
     expect(result?.appendSystemPrompt).toEqual(["Thread links nudge.", "Claude Code text."]);
     expect(opens[0][1].provider).toBe("claude-work");
@@ -134,7 +152,14 @@ describe("instructions open hook", () => {
     expect(await open({ internal: true, title: "Commit generator" })).toBeUndefined();
     expect(await open({ purpose: "history" })).toBeUndefined();
     expect(
-      await open({ capabilities: { tools: true, disabledTools: [], appendSystemPrompt: false, mcpServers: true } })
+      await open({
+        capabilities: {
+          tools: true,
+          disabledTools: [],
+          appendSystemPrompt: false,
+          mcpServers: true,
+        },
+      }),
     ).toBeUndefined();
     expect(opens).toEqual([]);
     expect(await open({ workspaceId: null })).toBeDefined();

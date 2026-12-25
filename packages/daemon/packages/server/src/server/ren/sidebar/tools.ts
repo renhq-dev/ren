@@ -31,7 +31,7 @@ function formatFolderList(folders: readonly SidebarFolder[]): string {
 
 function resolveFolder(
   folders: readonly SidebarFolder[],
-  query: string
+  query: string,
 ): { ok: true; folder: SidebarFolder } | { ok: false; error: string } {
   const trimmed = query.trim();
   const byId = folders.find((folder) => folder.id === trimmed);
@@ -51,7 +51,9 @@ function resolveFolder(
   };
 }
 
-function validateFolderName(raw: string | undefined): { ok: true; name: string } | { ok: false; error: string } {
+function validateFolderName(
+  raw: string | undefined,
+): { ok: true; name: string } | { ok: false; error: string } {
   const trimmed = raw?.trim() ?? "";
   if (!trimmed) return { ok: false, error: "Folder name cannot be empty." };
   if (trimmed.length > MAX_FOLDER_NAME_LEN) {
@@ -60,7 +62,10 @@ function validateFolderName(raw: string | undefined): { ok: true; name: string }
   return { ok: true, name: trimmed };
 }
 
-function folderById(folders: readonly SidebarFolder[], id: string | undefined): SidebarFolder | null {
+function folderById(
+  folders: readonly SidebarFolder[],
+  id: string | undefined,
+): SidebarFolder | null {
   if (!id) return null;
   return folders.find((folder) => folder.id === id) ?? null;
 }
@@ -88,12 +93,7 @@ function deleteFolderRefs(map: Record<string, string>, folderId: string): number
   return removed;
 }
 
-function summarizeThread(
-  snapshot: SidebarState,
-  threadId: string,
-  detached: boolean,
-  rev: number
-) {
+function summarizeThread(snapshot: SidebarState, threadId: string, detached: boolean, rev: number) {
   return {
     threadId,
     folder: folderById(snapshot.folders, snapshot.agentFolders[threadId]),
@@ -127,11 +127,22 @@ export function createSidebarTools(options: SidebarToolOptions): RenTool[] {
     description:
       "Move a thread into a sidebar folder (or null/empty for Inbox; unpins unless pinned is passed), pin/unpin it, toggle manual unread, or detach a child thread to top level (detach: true, local threads only; clears folder and unpins unless specified).",
     input: z.object({
-      threadId: z.string().min(1).optional().describe("Defaults to this thread; accepts local ID or serverId:id"),
-      folder: z.string().nullable().optional().describe("Folder ID or exact name, or null/empty for Inbox"),
+      threadId: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("Defaults to this thread; accepts local ID or serverId:id"),
+      folder: z
+        .string()
+        .nullable()
+        .optional()
+        .describe("Folder ID or exact name, or null/empty for Inbox"),
       pinned: z.boolean().optional(),
       unread: z.boolean().optional(),
-      detach: z.boolean().optional().describe("true only; promotes a local child thread to top level"),
+      detach: z
+        .boolean()
+        .optional()
+        .describe("true only; promotes a local child thread to top level"),
     }),
     async execute({ threadId, folder, pinned, unread, detach }, { agentId }) {
       if (detach === false) {
@@ -153,8 +164,10 @@ export function createSidebarTools(options: SidebarToolOptions): RenTool[] {
       let detached = false;
       try {
         const clearFolder = folder === null || (typeof folder === "string" && folder.trim() === "");
-        const targetFolderName = typeof folder === "string" && folder.trim() !== "" ? folder.trim() : null;
-        const targetPinned = pinned ?? (detach === true || folder !== undefined ? false : undefined);
+        const targetFolderName =
+          typeof folder === "string" && folder.trim() !== "" ? folder.trim() : null;
+        const targetPinned =
+          pinned ?? (detach === true || folder !== undefined ? false : undefined);
         if (detach === true) {
           const current = await options.store.read();
           if (targetFolderName !== null) {
@@ -181,7 +194,10 @@ export function createSidebarTools(options: SidebarToolOptions): RenTool[] {
               changed = true;
             }
           }
-          if (targetPinned !== undefined && setMembership(snapshot.pinnedIds, targetId, targetPinned)) {
+          if (
+            targetPinned !== undefined &&
+            setMembership(snapshot.pinnedIds, targetId, targetPinned)
+          ) {
             changed = true;
           }
           if (unread !== undefined && setMembership(snapshot.unreadIds, targetId, unread)) {
@@ -215,8 +231,7 @@ export function createSidebarTools(options: SidebarToolOptions): RenTool[] {
   const manageFolder = defineRenTool({
     name: "manage_folder",
     title: "Manage folder",
-    description:
-      "Create, rename, or delete a ren sidebar folder.",
+    description: "Create, rename, or delete a ren sidebar folder.",
     input: z.object({
       action: z.enum(["create", "rename", "delete"]),
       name: z.string().optional().describe("Folder name for create or rename (1-48 chars)"),
@@ -262,7 +277,7 @@ export function createSidebarTools(options: SidebarToolOptions): RenTool[] {
             }
             const lower = validName.name.toLowerCase();
             const collision = snapshot.folders.find(
-              (entry) => entry.id !== resolved.folder.id && entry.name.toLowerCase() === lower
+              (entry) => entry.id !== resolved.folder.id && entry.name.toLowerCase() === lower,
             );
             if (collision) {
               return {

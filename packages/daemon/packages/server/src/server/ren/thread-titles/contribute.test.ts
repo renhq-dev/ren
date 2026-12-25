@@ -1,24 +1,35 @@
 import type { PluginHookAgent, PluginServerContext } from "@ren/plugin/server";
 import { describe, expect, it, vi } from "vitest";
+import type * as TitleGeneratorModule from "./title-generator.js";
 
 const generateThreadTitle = vi.hoisted(() => vi.fn());
 vi.mock("./title-generator.js", async (load) => ({
-  ...(await load<typeof import("./title-generator.js")>()),
+  ...(await load<typeof TitleGeneratorModule>()),
   generateThreadTitle,
 }));
 
 const { createThreadTitles } = await import("./contribute.js");
 
-type Hook = (event: { agent: PluginHookAgent; turnId: string | null }, context: { ren: unknown }) => Promise<void>;
+type Hook = (
+  event: { agent: PluginHookAgent; turnId: string | null },
+  context: { ren: unknown },
+) => Promise<void>;
 
 type RpcHandler = (input: unknown, context: { ren: unknown }) => Promise<unknown>;
 
 const autoSnapshot = {
   entries: [
-    { provider: "claude", enabled: true, models: [{ id: "claude-haiku-5-5", label: "Haiku 5.5" }], modes: [] },
+    {
+      provider: "claude",
+      enabled: true,
+      models: [{ id: "claude-haiku-5-5", label: "Haiku 5.5" }],
+      modes: [],
+    },
   ],
 };
-const snapshotRen = { providers: { waitForReady: async () => autoSnapshot, snapshot: async () => autoSnapshot } };
+const snapshotRen = {
+  providers: { waitForReady: async () => autoSnapshot, snapshot: async () => autoSnapshot },
+};
 
 function mount() {
   const hooks = new Map<string, Hook>();
@@ -37,7 +48,7 @@ function mount() {
   const dispose = createThreadTitles({
     renameThread: async () => undefined,
     deleteThread: async () => undefined,
-  })(server) as () => Promise<void>;
+  })(server);
   const fire = (agent: Partial<PluginHookAgent>, name = "agent.turn.before") =>
     hooks.get(name)!(
       {
@@ -54,7 +65,7 @@ function mount() {
         },
         turnId: "turn-1",
       },
-      { ren: {} }
+      { ren: {} },
     );
   return { fire, dispose, removeHook, rpcs };
 }
@@ -121,7 +132,10 @@ describe("thread titles hook", () => {
     const { fire } = mount();
     await fire({});
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(log).toHaveBeenCalledWith("[ren-thread-titles] Failed for thread t1:", expect.any(Error));
+    expect(log).toHaveBeenCalledWith(
+      "[ren-thread-titles] Failed for thread t1:",
+      expect.any(Error),
+    );
     log.mockRestore();
   });
 });

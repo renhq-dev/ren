@@ -111,11 +111,10 @@ export function summarizeAgentActivityRange(
   });
 
   const hasRangeBefore =
-    filtered.length > 0 &&
-    renderable.some(({ row }) => row.seqStart < filtered[0]!.row.seqStart);
+    filtered.length > 0 && renderable.some(({ row }) => row.seqStart < filtered[0].row.seqStart);
   const hasRangeAfter =
     filtered.length > 0 &&
-    renderable.some(({ row }) => row.seqStart > filtered[filtered.length - 1]!.row.seqStart);
+    renderable.some(({ row }) => row.seqStart > filtered[filtered.length - 1].row.seqStart);
 
   const positiveLimit =
     typeof limit === "number" && Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
@@ -146,7 +145,7 @@ export function summarizeAgentActivityRange(
   let clippedByChars = false;
 
   for (let index = 0; index < selected.length; index += 1) {
-    const { row, lines: renderedLines } = selected[index]!;
+    const { row, lines: renderedLines } = selected[index];
     const block = renderedLines.join("\n");
     const separator = blocks.length > 0 ? 1 : 0;
     const candidateLength = bodyLength + separator + block.length;
@@ -189,8 +188,8 @@ export function summarizeAgentActivityRange(
   return {
     updateCount: rows.length,
     content: `${countHeader}\n\n${body}`,
-    firstSeq: includedRows.length > 0 ? includedRows[0]!.seqStart : null,
-    lastSeq: includedRows.length > 0 ? includedRows[includedRows.length - 1]!.seqStart : null,
+    firstSeq: includedRows.length > 0 ? includedRows[0].seqStart : null,
+    lastSeq: includedRows.length > 0 ? includedRows[includedRows.length - 1].seqStart : null,
     hasOlder: Boolean(options.hasOlderHint) || hasRangeBefore || clippedOlder,
     hasNewer: Boolean(options.hasNewerHint) || hasRangeAfter || clippedNewer || clippedByChars,
     truncated,

@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import { resolveAutoPick } from "../auto-rpc.js";
 import { findCuratedFallbacks, findCuratedModels } from "./curated-models.js";
 
-const snapshot = (harnesses: Record<string, readonly string[]>, extra: Record<string, unknown> = {}) =>
+const snapshot = (
+  harnesses: Record<string, readonly string[]>,
+  extra: Record<string, unknown> = {},
+) =>
   ({
     entries: Object.entries(harnesses).map(([provider, ids]) => ({
       provider,
@@ -36,7 +39,7 @@ describe("findCuratedModels", () => {
         codex: ["gpt-6.3-astra", "gpt-5.4", "gpt-5.4-mini-high", "gpt-5.4-mini-2026"],
         antigravity: ["gemini-pro", "gemini-4-neon", "gemini-3-flash-image"],
         opencode: ["a/b/claude-haiku-5-5", "claude-haiku-5-5/pro", "mini", "flash"],
-      })
+      }),
     ).toEqual([]);
   });
 
@@ -47,7 +50,7 @@ describe("findCuratedModels", () => {
         opencode: ["openai/gpt-5.4-mini", "anthropic/claude-haiku-5-5"],
         codex: ["gpt-5.4-mini"],
         claude: ["claude-haiku-4-5", "claude-haiku-4-5-20251001", "claude-haiku-5-5"],
-      })
+      }),
     ).toEqual([
       "claude:claude-haiku-5-5",
       "opencode:anthropic/claude-haiku-5-5",
@@ -60,13 +63,17 @@ describe("findCuratedModels", () => {
   });
 
   it("leaves out harnesses that are turned off", () => {
-    expect(findCuratedModels(snapshot({ claude: ["claude-haiku-5-5"] }, { enabled: false }))).toEqual([]);
+    expect(
+      findCuratedModels(snapshot({ claude: ["claude-haiku-5-5"] }, { enabled: false })),
+    ).toEqual([]);
   });
 });
 
 describe("findCuratedFallbacks", () => {
   const order = (harnesses: Record<string, readonly string[]>) =>
-    findCuratedFallbacks(snapshot(harnesses)).map(({ entry, model }) => `${entry.provider}:${model.id}`);
+    findCuratedFallbacks(snapshot(harnesses)).map(
+      ({ entry, model }) => `${entry.provider}:${model.id}`,
+    );
 
   it("tries another built-in harness second, and an extra account never before its primary for the same model", () => {
     expect(
@@ -74,7 +81,7 @@ describe("findCuratedFallbacks", () => {
         "claude-alt": ["claude-haiku-4-5"],
         claude: ["claude-haiku-4-5", "claude-haiku-5-5"],
         pi: ["openai/gpt-5.4-mini", "openai-codex/gpt-5.4-mini"],
-      })
+      }),
     ).toEqual([
       "claude:claude-haiku-5-5",
       "pi:openai/gpt-5.4-mini",
@@ -86,7 +93,9 @@ describe("findCuratedFallbacks", () => {
 
   it("keeps every harness's own models in priority order, and built-in harnesses ahead for the same model", () => {
     const models = ["claude-haiku-5-5", "claude-haiku-4-5", "gpt-5.4-mini"];
-    const offers = Array.from({ length: 8 }, (_, bits) => models.filter((_model, index) => bits & (1 << index)));
+    const offers = Array.from({ length: 8 }, (_, bits) =>
+      models.filter((_model, index) => bits & (1 << index)),
+    );
     for (const claude of offers) {
       for (const codex of offers) {
         for (const extra of offers) {
@@ -121,7 +130,7 @@ describe("findCuratedFallbacks", () => {
         claude: ["claude-haiku-5-5", "claude-haiku-4-5"],
         gemini: ["gemini-2.5-flash"],
         "codex-alt": ["gpt-5.4-mini"],
-      })
+      }),
     ).toEqual([
       "claude:claude-haiku-5-5",
       "codex-alt:gpt-5.4-mini",
@@ -129,7 +138,7 @@ describe("findCuratedFallbacks", () => {
       "claude:claude-haiku-4-5",
     ]);
     expect(
-      order({ "codex-alt": ["gpt-5.4-mini", "gpt-5.4-nano"], "pi-alt": ["openai/gpt-5.4-nano"] })
+      order({ "codex-alt": ["gpt-5.4-mini", "gpt-5.4-nano"], "pi-alt": ["openai/gpt-5.4-nano"] }),
     ).toEqual(["codex-alt:gpt-5.4-mini", "pi-alt:openai/gpt-5.4-nano", "codex-alt:gpt-5.4-nano"]);
   });
 });
@@ -140,15 +149,30 @@ describe("resolveAutoPick", () => {
   });
 
   it("names the model Auto runs next, and tells a usage limit apart from no curated model", () => {
-    const both = snapshot({ claude: ["claude-opus-5-6", "claude-haiku-5-5"], codex: ["gpt-5.4-mini"] });
-    expect(resolveAutoPick(both, helper())).toEqual({ kind: "model", provider: "claude", model: "claude-haiku-5-5" });
-    expect(resolveAutoPick(both, helper("claude"))).toEqual({ kind: "model", provider: "codex", model: "gpt-5.4-mini" });
+    const both = snapshot({
+      claude: ["claude-opus-5-6", "claude-haiku-5-5"],
+      codex: ["gpt-5.4-mini"],
+    });
+    expect(resolveAutoPick(both, helper())).toEqual({
+      kind: "model",
+      provider: "claude",
+      model: "claude-haiku-5-5",
+    });
+    expect(resolveAutoPick(both, helper("claude"))).toEqual({
+      kind: "model",
+      provider: "codex",
+      model: "gpt-5.4-mini",
+    });
     expect(resolveAutoPick(both, helper("claude", "codex"))).toEqual({ kind: "none" });
-    expect(resolveAutoPick(snapshot({ claude: ["claude-opus-5-6"] }), helper())).toEqual({ kind: "not-installed" });
+    expect(resolveAutoPick(snapshot({ claude: ["claude-opus-5-6"] }), helper())).toEqual({
+      kind: "not-installed",
+    });
     expect(resolveAutoPick(snapshot({}), null)).toEqual({ kind: "not-installed" });
   });
 
   it("doesn't report a missing model while a harness is still loading", () => {
-    expect(resolveAutoPick(snapshot({ claude: [] }, { status: "loading" }), helper())).toEqual({ kind: "loading" });
+    expect(resolveAutoPick(snapshot({ claude: [] }, { status: "loading" }), helper())).toEqual({
+      kind: "loading",
+    });
   });
 });

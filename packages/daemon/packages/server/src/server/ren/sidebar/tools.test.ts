@@ -97,20 +97,21 @@ describe("ren-sidebar tools", () => {
     });
 
     const created = await manageFolder.execute({ action: "create", name: "Acme" }, context);
-    const acmeFolder = (created.structuredContent as { folder: { id: string; name: string } }).folder;
+    const acmeFolder = (created.structuredContent as { folder: { id: string; name: string } })
+      .folder;
     expect(acmeFolder.id).toMatch(/^[0-9a-f-]{8}$/);
     expect(created.structuredContent).toEqual({ folder: acmeFolder, created: true, rev: 2 });
 
     const collision = await manageFolder.execute(
       { action: "rename", folder: "acme", name: "WORK" },
-      context
+      context,
     );
     expect(collision.isError).toBe(true);
     expect(collision.text).toContain("already uses that name");
 
     const renamed = await manageFolder.execute(
       { action: "rename", folder: acmeFolder.id, name: "Infra" },
-      context
+      context,
     );
     expect(renamed.structuredContent).toEqual({
       folder: { id: acmeFolder.id, name: "Infra" },
@@ -179,7 +180,7 @@ describe("ren-sidebar tools", () => {
 
     const moved = await organizeThread.execute(
       { folder: "focus", pinned: true, unread: true },
-      context
+      context,
     );
     expect(moved.structuredContent).toEqual({
       threadId: "self-thread",
@@ -192,13 +193,13 @@ describe("ren-sidebar tools", () => {
 
     const noop = await organizeThread.execute(
       { folder: "f1", pinned: true, unread: true },
-      context
+      context,
     );
     expect(noop.structuredContent).toMatchObject({ rev: 3 });
 
     const remote = await organizeThread.execute(
       { threadId: "peer-1:abc", folder: "Focus", pinned: true },
-      context
+      context,
     );
     expect(remote.structuredContent).toMatchObject({
       threadId: "peer-1:abc",
@@ -219,7 +220,7 @@ describe("ren-sidebar tools", () => {
 
     const inboxEmpty = await organizeThread.execute(
       { threadId: "peer-1:abc", folder: "  ", pinned: false },
-      context
+      context,
     );
     expect(inboxEmpty.structuredContent).toEqual({
       threadId: "peer-1:abc",
@@ -247,7 +248,10 @@ describe("ren-sidebar tools", () => {
 
     const home = await organizeThread.execute({ threadId: "home", folder: "Focus" }, context);
     expect(home.structuredContent).toMatchObject({ folder: { id: "f1" }, pinned: false, rev: 2 });
-    const kept = await organizeThread.execute({ threadId: "kept", folder: "Focus", pinned: true }, context);
+    const kept = await organizeThread.execute(
+      { threadId: "kept", folder: "Focus", pinned: true },
+      context,
+    );
     expect(kept.structuredContent).toMatchObject({ folder: { id: "f1" }, pinned: true, rev: 3 });
     const unread = await organizeThread.execute({ threadId: "unread", unread: true }, context);
     expect(unread.structuredContent).toMatchObject({ pinned: true, unread: true, rev: 4 });
@@ -287,7 +291,7 @@ describe("ren-sidebar tools", () => {
 
     const remoteDetach = await organizeThread.execute(
       { threadId: "peer:child1", detach: true },
-      context
+      context,
     );
     expect(remoteDetach.isError).toBe(true);
     expect(remoteDetach.text).toBe("Cannot detach a remote thread from this host.");
@@ -295,7 +299,7 @@ describe("ren-sidebar tools", () => {
 
     const badFolderDetach = await organizeThread.execute(
       { threadId: "child1", detach: true, folder: "Missing" },
-      context
+      context,
     );
     expect(badFolderDetach.isError).toBe(true);
     expect(detach).not.toHaveBeenCalled();
@@ -314,7 +318,7 @@ describe("ren-sidebar tools", () => {
 
     const toFolder = await organizeThread.execute(
       { threadId: "child2", detach: true, folder: "Target" },
-      context
+      context,
     );
     expect(toFolder.structuredContent).toEqual({
       threadId: "child2",
@@ -327,7 +331,7 @@ describe("ren-sidebar tools", () => {
 
     const keepPinned = await organizeThread.execute(
       { threadId: "child3", detach: true, folder: "Target", pinned: true },
-      context
+      context,
     );
     expect(keepPinned.structuredContent).toEqual({
       threadId: "child3",
@@ -369,7 +373,7 @@ describe("ren-sidebar tools", () => {
         pinnedIds: ["child1"],
         unreadIds: [],
       }),
-      "utf8"
+      "utf8",
     );
 
     detach.mockRejectedValueOnce(new Error("daemon boom"));

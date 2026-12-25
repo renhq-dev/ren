@@ -10,8 +10,8 @@ interface FakeTimelineRow {
 }
 
 function createFakeRemoteResolver(rows: readonly FakeTimelineRow[]) {
-  const minSeq = rows.length > 0 ? rows[0]!.seqStart : 0;
-  const maxSeq = rows.length > 0 ? rows[rows.length - 1]!.seqEnd : 0;
+  const minSeq = rows.length > 0 ? rows[0].seqStart : 0;
+  const maxSeq = rows.length > 0 ? rows[rows.length - 1].seqEnd : 0;
 
   const fakeClient = {
     async fetchAgent(agentId: string) {
@@ -53,8 +53,8 @@ function createFakeRemoteResolver(rows: readonly FakeTimelineRow[]) {
         hasNewer = rows.some((row) => row.seqEnd >= before);
       }
 
-      const startSeq = matched.length > 0 ? matched[0]!.seqStart : null;
-      const endSeq = matched.length > 0 ? matched[matched.length - 1]!.seqEnd : null;
+      const startSeq = matched.length > 0 ? matched[0].seqStart : null;
+      const endSeq = matched.length > 0 ? matched[matched.length - 1].seqEnd : null;
 
       return {
         epoch: "epoch-1",

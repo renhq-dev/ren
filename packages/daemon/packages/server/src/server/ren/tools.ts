@@ -28,7 +28,7 @@ export function defineRenTool<Input extends z.ZodType>(tool: {
   input: Input;
   execute(input: z.output<Input>, context: RenToolContext): Promise<AgentToolResult>;
 }): RenTool {
-  return tool as RenTool;
+  return tool;
 }
 
 export function registerRenTools(options: {
@@ -40,9 +40,9 @@ export function registerRenTools(options: {
     handler: (input: unknown, context: RenToolExecutionContext) => Promise<RenToolResult>,
   ): void;
 }): void {
-  const { tools, callerAgentId, registerTool } = options;
+  const { tools, callerAgentId } = options;
   for (const tool of tools) {
-    registerTool(
+    options.registerTool(
       tool.name,
       { title: tool.title, description: tool.description, inputSchema: tool.input },
       async (input, context) => {

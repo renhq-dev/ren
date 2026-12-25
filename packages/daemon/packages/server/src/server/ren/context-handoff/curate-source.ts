@@ -120,8 +120,8 @@ export function curateHandoffSource(input: {
       text: fullText,
       estimatedTokens: estimateTextTokens(fullText),
       itemCount: formattedRows.length,
-      firstSeq: formattedRows[0]!.seq,
-      lastSeq: formattedRows[formattedRows.length - 1]!.seq,
+      firstSeq: formattedRows[0].seq,
+      lastSeq: formattedRows[formattedRows.length - 1].seq,
       truncatedForInput: false,
       omittedBeforeSeq: null,
     };
@@ -130,7 +130,7 @@ export function curateHandoffSource(input: {
   const kept: Array<{ seq: number; text: string }> = [];
   let remaining = maxInputChars;
   for (let i = formattedRows.length - 1; i >= 0; i -= 1) {
-    const entry = formattedRows[i]!;
+    const entry = formattedRows[i];
     const cost = entry.text.length + (kept.length > 0 ? 2 : 0);
     if (cost > remaining) {
       if (kept.length === 0 && remaining > 0) {
@@ -147,10 +147,10 @@ export function curateHandoffSource(input: {
     text,
     estimatedTokens: estimateTextTokens(text),
     itemCount: kept.length,
-    firstSeq: kept[0]!.seq,
-    lastSeq: kept[kept.length - 1]!.seq,
+    firstSeq: kept[0].seq,
+    lastSeq: kept[kept.length - 1].seq,
     truncatedForInput: true,
-    omittedBeforeSeq: kept[0]!.seq,
+    omittedBeforeSeq: kept[0].seq,
   };
 }
 

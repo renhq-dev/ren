@@ -1,8 +1,8 @@
-import { expect, test } from "vitest";
+import { expect, it } from "vitest";
 import { createTestLogger } from "../../test-utils/test-logger.js";
 import { ProviderSnapshotManager } from "./provider-snapshot-manager.js";
 
-test("names the provider an extra account extends, and nothing for an ACP provider", () => {
+it("names the provider an extra account extends, and nothing for an ACP provider", () => {
   const manager = new ProviderSnapshotManager({
     logger: createTestLogger(),
     providerOverrides: {
@@ -12,9 +12,15 @@ test("names the provider an extra account extends, and nothing for an ACP provid
   });
   try {
     const parents = Object.fromEntries(
-      manager.getSnapshot("/tmp/project").records.map(({ entry }) => [entry.provider, entry.extends]),
+      manager
+        .getSnapshot("/tmp/project")
+        .records.map(({ entry }) => [entry.provider, entry.extends]),
     );
-    expect(parents).toMatchObject({ "claude-work": "claude", claude: undefined, "my-acp": undefined });
+    expect(parents).toMatchObject({
+      "claude-work": "claude",
+      claude: undefined,
+      "my-acp": undefined,
+    });
   } finally {
     manager.destroy();
   }

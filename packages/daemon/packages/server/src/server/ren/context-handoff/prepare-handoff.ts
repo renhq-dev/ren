@@ -72,7 +72,12 @@ export async function prepareProviderSwitchHandoff(
     };
   }
 
-  if (curated.itemCount > 0 && !input.hasOlder && !curated.truncatedForInput && curated.estimatedTokens <= threshold) {
+  if (
+    curated.itemCount > 0 &&
+    !input.hasOlder &&
+    !curated.truncatedForInput &&
+    curated.estimatedTokens <= threshold
+  ) {
     const text = wrapHandoffContext({
       body: curated.text,
       agentId: input.agentId,

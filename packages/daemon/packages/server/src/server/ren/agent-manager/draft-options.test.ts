@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, it } from "vitest";
 import { resolveDraftControls, splitDraftOptions } from "./draft-options.js";
 
 describe("draft options turned off", () => {
@@ -16,7 +16,7 @@ describe("draft options turned off", () => {
   ];
   const host = { web: true, effort: "high", tier: "priority", sandbox: "strict" };
 
-  test("keeps null and off away from the provider", () => {
+  it("keeps null and off away from the provider", () => {
     const draft = splitDraftOptions({ web: null, effort: "off", tier: "priority", plan: false });
     expect(draft.enabled).toEqual({ tier: "priority", plan: false });
     expect([...draft.disabled]).toEqual([
@@ -26,7 +26,7 @@ describe("draft options turned off", () => {
     expect(splitDraftOptions({ web: null }).enabled).toBeUndefined();
   });
 
-  test.each([null, "off"])("%j reads as each control's off value, never the host's", (off) => {
+  it.each([null, "off"])("%j reads as each control's off value, never the host's", (off) => {
     const draft = splitDraftOptions({ web: off, effort: off, tier: off });
     expect(
       resolveDraftControls({ found: { controls, options: host }, draft, hostDefaults: host }),
@@ -37,7 +37,7 @@ describe("draft options turned off", () => {
     });
   });
 
-  test("an option with no control stays off", () => {
+  it("an option with no control stays off", () => {
     const draft = splitDraftOptions({ sandbox: null, search: "off" });
     expect(
       resolveDraftControls({ found: { controls, options: host }, draft, hostDefaults: host })
@@ -45,7 +45,7 @@ describe("draft options turned off", () => {
     ).toEqual({ web: true, effort: "high", tier: "priority", search: "off" });
   });
 
-  test("defaults leave out what the draft set itself", () => {
+  it("defaults leave out what the draft set itself", () => {
     const draft = splitDraftOptions({ web: false, plan: true });
     const options = { ...host, web: false, plan: true };
     expect(

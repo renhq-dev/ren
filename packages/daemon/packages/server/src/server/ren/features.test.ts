@@ -64,7 +64,11 @@ function echoPrompts(session: AgentSession): AgentSession {
   };
   session.startTurn = async (prompt, options) => {
     const turn = await startTurn(prompt, options);
-    const item = { type: "user_message" as const, text: String(prompt) };
+    const text =
+      typeof prompt === "string"
+        ? prompt
+        : prompt.map((block) => (block.type === "text" ? block.text : "")).join("");
+    const item = { type: "user_message" as const, text };
     for (const listener of listeners) {
       listener({ type: "timeline", provider: "claude", turnId: turn.turnId, item });
     }
@@ -228,7 +232,7 @@ describe("native ren features", () => {
       saved: false,
       state: { ...next, rev: rev + 1 },
     });
-    await expect(save(null)).rejects.toThrow();
+    await expect(save(null)).rejects.toThrow(/object|rev|invalid/i);
 
     const thread = await client.createAgent({ provider: "claude", cwd });
     await callMcp(daemon, thread.id, "tools/call", {
@@ -349,8 +353,9 @@ describe("native ren features", () => {
       await expect
         .poll(() => updates.filter(({ id }) => id === child.id).map(({ labels }) => labels))
         .toEqual([{}]);
-      expect(published.mock.calls.map(([ids]) => [...ids].sort())).toContainEqual(
-        [parentWorkspace, childWorkspace].sort(),
+      const byName = (a: string, b: string) => a.localeCompare(b);
+      expect(published.mock.calls.map(([ids]) => [...ids].sort(byName))).toContainEqual(
+        [parentWorkspace ?? "", childWorkspace ?? ""].sort(byName),
       );
       unsubscribe();
       await agents.subscription.release();
@@ -371,7 +376,9 @@ describe("native ren features", () => {
       mode: "subscription",
       keySince: null,
     });
-    await expect(credentials("mode", { harness: "codex", mode: "key" })).rejects.toThrow();
+    await expect(credentials("mode", { harness: "codex", mode: "key" })).rejects.toThrow(
+      /invalid|codex|harness/i,
+    );
     await expect(credentials("mode", { harness: "antigravity", mode: "key" })).rejects.toThrow(
       "Save an API key first.",
     );
@@ -446,7 +453,9 @@ describe("native ren features", () => {
     expect(await helpers()).toHaveLength(1);
     await client.patchDaemonConfig({ ren: { threadTitles: { enabled: false } } });
     await expect.poll(helpers, { timeout: 20_000 }).toEqual([]);
-    await expect(client.invokePluginRpc("ren-thread-titles", "auto", {})).rejects.toThrow();
+    await expect(client.invokePluginRpc("ren-thread-titles", "auto", {})).rejects.toThrow(
+      /ren-thread-titles|not found|not running|unknown/i,
+    );
     expect(await client.invokePluginRpc("ren-auto-model", "auto", {})).toMatchObject({
       kind: "model",
       provider: "codex",

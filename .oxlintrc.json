@@ -2,7 +2,14 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "ignorePatterns": [
     "src-tauri/**",
-    "packages/daemon/**"
+    "packages/daemon/*",
+    "!packages/daemon/packages/",
+    "packages/daemon/packages/*/*",
+    "!packages/daemon/packages/*/src/",
+    "packages/daemon/packages/*/src/**",
+    "!packages/daemon/packages/*/src/**/",
+    "!packages/daemon/packages/*/src/**/ren/**",
+    "!packages/daemon/packages/*/src/**/*.ren.test.ts"
   ],
   "plugins": [
     "eslint",
@@ -215,6 +222,21 @@
   "overrides": [
     {
       "files": [
+        "packages/daemon/**/*.ts"
+      ],
+      "plugins": [
+        "eslint",
+        "typescript",
+        "unicorn",
+        "oxc",
+        "import",
+        "promise",
+        "vitest"
+      ],
+      "jsPlugins": []
+    },
+    {
+      "files": [
         "**/*.{ts,tsx}"
       ],
       "rules": {
@@ -302,7 +324,10 @@
         "src/**/*.test.tsx",
         "src/test/**/*.ts",
         "server/**/*.test.ts",
-        "scripts/**/*.test.ts"
+        "scripts/**/*.test.ts",
+        "packages/daemon/packages/*/src/**/ren/**/*.test.ts",
+        "packages/daemon/packages/*/src/**/ren/**/testkit.ts",
+        "packages/daemon/packages/*/src/**/*.ren.test.ts"
       ],
       "rules": {
         "typescript/unbound-method": "off",

@@ -80,11 +80,19 @@ describe("modelFamily", () => {
     expect(modelFamily("gpt-6.3-astra")).toEqual({ key: "gpt-6", label: "GPT-6" });
     expect(modelFamily("gemini-4-neon")).toEqual({ key: "gemini-neon", label: "Gemini Neon" });
     expect(modelFamily("gemini-2.5-pro")).toEqual({ key: "gemini-pro", label: "Gemini Pro" });
-    expect(modelFamily("gemini-3.5-flash-lite")).toEqual({ key: "gemini-flash-lite", label: "Gemini Flash Lite" });
+    expect(modelFamily("gemini-3.5-flash-lite")).toEqual({
+      key: "gemini-flash-lite",
+      label: "Gemini Flash Lite",
+    });
   });
 
   it("names a family from its key alone, matching the label of its models", () => {
-    for (const model of ["claude-opus-5-5", "gpt-6.3-astra", "gemini-4-neon", "gemini-3.5-flash-lite"]) {
+    for (const model of [
+      "claude-opus-5-5",
+      "gpt-6.3-astra",
+      "gemini-4-neon",
+      "gemini-3.5-flash-lite",
+    ]) {
       const family = modelFamily(model)!;
       expect(familyLabel(family.key)).toBe(family.label);
     }

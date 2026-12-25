@@ -48,7 +48,9 @@ const HARNESS_DIRS: Readonly<
 function readEnv(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object") return {};
   return Object.fromEntries(
-    Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+    Object.entries(value).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
   );
 }
 
@@ -59,11 +61,12 @@ export async function resolveSkillRoots(
   const harnesses = new Map(Object.keys(HARNESS_DIRS).map((id) => [id, id]));
   for (const [id, provider] of Object.entries(configured)) {
     const parent = provider.extends;
-    if (typeof parent === "string" && Object.hasOwn(HARNESS_DIRS, parent)) harnesses.set(id, parent);
+    if (typeof parent === "string" && Object.hasOwn(HARNESS_DIRS, parent))
+      harnesses.set(id, parent);
   }
   const roots = new Map<string, Set<string>>();
   for (const [id, harness] of harnesses) {
-    const dirs = await HARNESS_DIRS[harness]!({
+    const dirs = await HARNESS_DIRS[harness]({
       home,
       env: { ...env, ...readEnv(configured[harness]?.env), ...readEnv(configured[id]?.env) },
     });

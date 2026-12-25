@@ -12,29 +12,47 @@ import {
 
 const NOW = "2026-12-19T10:00:00.000Z";
 const entry = (text: string) => ({ text, updatedAt: NOW });
-const opusFamily = (model: string) => (model.includes("opus") ? { key: "opus", label: "Opus" } : null);
+const opusFamily = (model: string) =>
+  model.includes("opus") ? { key: "opus", label: "Opus" } : null;
 
 describe("instructions storage", () => {
   it("round-trips a saved file and drops malformed entries", () => {
     let file = emptyInstructions();
-    file = applyInstructionsChange(file, { scope: "harness", key: "claude", text: "Prefer small diffs." }, NOW);
+    file = applyInstructionsChange(
+      file,
+      { scope: "harness", key: "claude", text: "Prefer small diffs." },
+      NOW,
+    );
     file = applyInstructionsChange(file, { scope: "family", key: "opus", text: "" }, NOW);
-    file = applyInstructionsChange(file, { scope: "model", key: "kimi-k3", text: "Be brief." }, NOW);
+    file = applyInstructionsChange(
+      file,
+      { scope: "model", key: "kimi-k3", text: "Be brief." },
+      NOW,
+    );
     expect(parseInstructionsFile(JSON.parse(JSON.stringify(file)))).toEqual(file);
     expect(file.families).toEqual({ opus: entry("") });
 
     expect(
       parseInstructionsFile({
-        harnesses: { claude: { text: 7 }, codex: entry("ok"), "": entry("x"), ["__proto__"]: entry("x") },
+        harnesses: {
+          claude: { text: 7 },
+          codex: entry("ok"),
+          "": entry("x"),
+          ["__proto__"]: entry("x"),
+        },
         families: [],
         models: { long: entry("x".repeat(4001)) },
-      })
+      }),
     ).toEqual({ harnesses: { codex: entry("ok") }, families: {}, models: {} });
     expect(parseInstructionsFile("nope")).toEqual(emptyInstructions());
   });
 
   it("clears a harness row back to nothing, keeps an emptied model row, and removes rows on request", () => {
-    let file = applyInstructionsChange(emptyInstructions(), { scope: "harness", key: "codex", text: "x" }, NOW);
+    let file = applyInstructionsChange(
+      emptyInstructions(),
+      { scope: "harness", key: "codex", text: "x" },
+      NOW,
+    );
     file = applyInstructionsChange(file, { scope: "harness", key: "codex", text: " " }, NOW);
     expect(file.harnesses).toEqual({});
     file = applyInstructionsChange(file, { scope: "family", key: "opus", text: "x" }, NOW);
@@ -58,12 +76,17 @@ describe("instructions storage", () => {
     expect(parseInstructionsChange({ scope: "profile", key: "x", text: "x" })).toBeNull();
     expect(parseInstructionsChange({ scope: "family", key: " ", text: "x" })).toBeNull();
     expect(parseInstructionsChange({ scope: "family", key: "opus" })).toBeNull();
-    expect(parseInstructionsChange({ scope: "family", key: "opus", text: "x".repeat(4001) })).toBeNull();
+    expect(
+      parseInstructionsChange({ scope: "family", key: "opus", text: "x".repeat(4001) }),
+    ).toBeNull();
     expect(parseInstructionsChange(null)).toBeNull();
   });
 
   it("keeps the newest opens up to the cap", () => {
-    let opens = parseAppliedOpens({ bad: { provider: 1 }, t0: { provider: "claude", model: null, at: "a" } });
+    let opens = parseAppliedOpens({
+      bad: { provider: 1 },
+      t0: { provider: "claude", model: null, at: "a" },
+    });
     expect(opens).toEqual({ t0: { provider: "claude", at: "a" } });
     opens = recordAppliedOpen(opens, "t1", { provider: "codex", at: "b" }, 2);
     opens = recordAppliedOpen(opens, "t2", { provider: "codex", at: "c" }, 2);
@@ -77,7 +100,11 @@ describe("resolveLayers", () => {
   const file: InstructionsFile = {
     harnesses: { claude: entry("Harness text."), codex: entry("  ") },
     families: { opus: entry("Opus text.") },
-    models: { "claude-opus-5-5": entry("Exact text."), "kimi-k3": entry("Kimi text."), empty: entry("") },
+    models: {
+      "claude-opus-5-5": entry("Exact text."),
+      "kimi-k3": entry("Kimi text."),
+      empty: entry(""),
+    },
   };
 
   it("appends the harness, then the family, and skips the exact row when a family matches", () => {
@@ -91,9 +118,9 @@ describe("resolveLayers", () => {
     expect(resolveLayers(file, "antigravity", "kimi-k3", opusFamily)).toEqual([
       { scope: "model", key: "kimi-k3", text: "Kimi text." },
     ]);
-    expect(resolveLayers({ ...file, families: {} }, "claude", "claude-opus-5-5", opusFamily)).toEqual([
-      { scope: "harness", key: "claude", text: "Harness text." },
-    ]);
+    expect(
+      resolveLayers({ ...file, families: {} }, "claude", "claude-opus-5-5", opusFamily),
+    ).toEqual([{ scope: "harness", key: "claude", text: "Harness text." }]);
   });
 
   it("skips empty layers and an unknown model", () => {

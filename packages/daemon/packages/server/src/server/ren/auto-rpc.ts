@@ -26,25 +26,23 @@ export async function loadSnapshot(ren: RenApi, cwd: string): Promise<RenProvide
 export function resolveAutoPick(
   snapshot: RenProviderSnapshotResult,
   helper: Pick<WarmHelper, "skippedUntil"> | null,
-  find: (snapshot: RenProviderSnapshotResult) => ModelMatch[] = findCuratedModels
+  find: (snapshot: RenProviderSnapshotResult) => ModelMatch[] = findCuratedModels,
 ): AutoPick {
   const matches = find(snapshot);
   const next = matches.find(({ entry }) => !helper || helper.skippedUntil(entry.provider) === null);
   if (next) return { kind: "model", provider: next.entry.provider, model: next.model.id };
   if (matches.length > 0) return { kind: "none" };
-  const loading = snapshot.entries.some(
-    (entry) => entry.enabled !== false && entry.status === "loading"
-  );
+  const loading = snapshot.entries.some((entry) => entry.enabled && entry.status === "loading");
   return { kind: loading ? "loading" : "not-installed" };
 }
 
 export function handleAutoRpc(
   server: PluginServerContext,
   helper: Pick<WarmHelper, "skippedUntil"> | null,
-  find?: (snapshot: RenProviderSnapshotResult) => ModelMatch[]
+  find?: (snapshot: RenProviderSnapshotResult) => ModelMatch[],
 ): void {
   server.handle(autoRpc, async (_input, { ren }) =>
-    resolveAutoPick(await loadSnapshot(ren, homedir()), helper, find)
+    resolveAutoPick(await loadSnapshot(ren, homedir()), helper, find),
   );
 }
 

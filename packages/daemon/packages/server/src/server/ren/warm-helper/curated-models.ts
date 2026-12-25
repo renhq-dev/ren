@@ -53,17 +53,18 @@ export function selectableModels(entries: readonly ProviderSnapshotEntry[]): Mod
   return entries.flatMap((entry) =>
     (entry.models ?? [])
       .filter((model) => model.isSelectable !== false)
-      .map((model) => ({ entry, model }))
+      .map((model) => ({ entry, model })),
   );
 }
 
 export function findCuratedModels(snapshot: RenProviderSnapshotResult): ModelMatch[] {
-  return selectableModels(snapshot.entries.filter((entry) => entry.enabled !== false))
+  return selectableModels(snapshot.entries.filter((entry) => entry.enabled))
     .map((match) => ({ match, rank: curatedRank(match.model.id) }))
     .filter(({ rank }) => rank !== -1)
     .sort(
       (a, b) =>
-        a.rank - b.rank || harnessRank(a.match.entry.provider) - harnessRank(b.match.entry.provider)
+        a.rank - b.rank ||
+        harnessRank(a.match.entry.provider) - harnessRank(b.match.entry.provider),
     )
     .map(({ match }) => match);
 }
@@ -77,7 +78,8 @@ export function findCuratedFallbacks(snapshot: RenProviderSnapshotResult): Model
     const { provider } = match.entry;
     const rank = curatedRank(match.model.id);
     const behindPrimary =
-      !isPrimary(match) && rest.some((held) => isPrimary(held) && curatedRank(held.model.id) === rank);
+      !isPrimary(match) &&
+      rest.some((held) => isPrimary(held) && curatedRank(held.model.id) === rank);
     (harnesses.has(provider) || behindPrimary ? rest : lead).push(match);
     harnesses.add(provider);
   }

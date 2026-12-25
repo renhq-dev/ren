@@ -1,11 +1,11 @@
-import { expect, test } from "vitest";
+import { expect, it } from "vitest";
 import {
   MutableDaemonConfigSchema,
   parseServerInfoStatusPayload,
   SessionInboundMessageSchema,
 } from "../messages.js";
 
-test("list commands accepts a draft without an agent id", () => {
+it("list commands accepts a draft without an agent id", () => {
   expect(
     SessionInboundMessageSchema.parse({
       type: "list_commands_request",
@@ -15,7 +15,7 @@ test("list commands accepts a draft without an agent id", () => {
   ).not.toHaveProperty("agentId");
 });
 
-test("server info from an older host keeps the permissions this build knows", () => {
+it("server info from an older host keeps the permissions this build knows", () => {
   const payload = {
     status: "server_info",
     serverId: "srv_older",
@@ -29,7 +29,7 @@ test("server info from an older host keeps the permissions this build knows", ()
   expect(parseServerInfoStatusPayload({ ...payload, serverId: "" })).toBeNull();
 });
 
-test("ren config reads require main checkout updates", () => {
+it("ren config reads require main checkout updates", () => {
   const withoutAutoUpdate = {
     threadTitles: { enabled: true },
     visuals: { enabled: true },
@@ -38,6 +38,6 @@ test("ren config reads require main checkout updates", () => {
   const ren = { ...withoutAutoUpdate, mainCheckoutAutoUpdate: { enabled: false } };
   const read = (value: object) =>
     MutableDaemonConfigSchema.parse({ mcp: { enabled: true }, ren: value }).ren;
-  expect(() => read(withoutAutoUpdate)).toThrow();
+  expect(() => read(withoutAutoUpdate)).toThrow(/mainCheckoutAutoUpdate/);
   expect(read(ren)).toEqual(ren);
 });

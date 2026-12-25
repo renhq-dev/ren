@@ -7,17 +7,20 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { DaemonBackgroundWorkInput } from "../../agent/background-work/index.js";
 import type { RenTool } from "../tools.js";
 import { createPrWatch, type PrWatchHost } from "./contribute.js";
-import type { GhRunner } from "./gh.js";
+import type * as GhModule from "./gh.js";
 import { createWatchService, type CreateWatchInput, type WatchService } from "./service.js";
+import type * as StoreModule from "./store.js";
 import { wakeSummary } from "./message.js";
 import { afterMergeLine, createPrWatchTools } from "./tools.js";
 import type { WatchStateFile } from "./types.js";
+
+type GhRunner = GhModule.GhRunner;
 
 let mockDefaultRunner: GhRunner = async () => "";
 let loadStateHook: (() => Promise<void>) | null = null;
 
 vi.mock("./store.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./store.js")>();
+  const actual = await importOriginal<typeof StoreModule>();
   return {
     ...actual,
     loadState: async (file: string) => {
@@ -28,7 +31,7 @@ vi.mock("./store.js", async (importOriginal) => {
 });
 
 vi.mock("./gh.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./gh.js")>()),
+  ...(await importOriginal<typeof GhModule>()),
   defaultRunner: (...args: Parameters<GhRunner>) => mockDefaultRunner(...args),
 }));
 
@@ -479,9 +482,7 @@ describe("pr watch contribution", () => {
     const dispose = contribute(server);
     expect(hooks).toEqual(["agent.archive.after"]);
     expect(handle.mock.calls.map(([contract]) => contract.name)).toEqual(["stop", "state"]);
-    await (
-      await dispose
-    )?.();
+    await dispose?.();
     expect(remove).toHaveBeenCalledOnce();
   });
 
@@ -547,9 +548,7 @@ describe("pr watch contribution", () => {
       });
       await work.get(`pw_1:${prs[0]}`)?.stop();
       await vi.waitFor(() => expect([...work.keys()]).toEqual([`pw_1:${prs[1]}`]));
-      await (
-        await dispose
-      )?.();
+      await dispose?.();
       expect(work.size).toBe(0);
     } finally {
       process.env.REN_STATE_DIR = previousDir;
@@ -618,9 +617,7 @@ describe("pr watch contribution", () => {
         activeTurnBehavior: "queue",
         messageId: "pr-watch:pw_unsent:1",
       });
-      await (
-        await dispose
-      )?.();
+      await dispose?.();
     } finally {
       process.env.REN_STATE_DIR = previousDir;
       await rm(dir, { recursive: true, force: true });
@@ -705,9 +702,7 @@ describe("pr watch contribution", () => {
         await watchTool.input.parseAsync({ prs: ["acme/app#7"], wakeOn: ["check_failed"] }),
         context,
       );
-      await (
-        await dispose
-      )?.();
+      await dispose?.();
       releaseLoad();
       const result = await creating;
       expect(result.isError).toBe(true);

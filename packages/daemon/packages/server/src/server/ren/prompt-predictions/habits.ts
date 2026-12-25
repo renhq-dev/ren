@@ -64,7 +64,7 @@ function clipEnding(text: string): string {
 export function createHabitPair(
   thread: { id: string; cwd: string },
   exchange: ObservedExchange,
-  recordedAt = new Date().toISOString()
+  recordedAt = new Date().toISOString(),
 ): HabitPair | null {
   const reply = exchange.userText.trim();
   if (!isCleanReply(reply) || SECRET.test(exchange.assistantText)) return null;
@@ -84,7 +84,7 @@ function isHabitPair(value: unknown): value is HabitPair {
   if (!value || typeof value !== "object") return false;
   const pair = value as Record<string, unknown>;
   return ["id", "threadId", "cwd", "assistantEnding", "userReply", "recordedAt"].every(
-    (key) => typeof pair[key] === "string" && pair[key] !== ""
+    (key) => typeof pair[key] === "string" && pair[key] !== "",
   );
 }
 
@@ -111,11 +111,15 @@ export function recordHabit(file: string, pair: HabitPair): Promise<void> {
 
 export function selectHabitExamples(
   pairs: readonly HabitPair[],
-  thread: { id: string; cwd: string }
+  thread: { id: string; cwd: string },
 ): HabitPair[] {
   const tier = (pair: HabitPair) =>
     pair.threadId === thread.id ? 0 : pair.cwd === thread.cwd ? 1 : 2;
-  const ranked = [...pairs].slice().reverse().slice().sort((a, b) => tier(a) - tier(b));
+  const ranked = [...pairs]
+    .slice()
+    .reverse()
+    .slice()
+    .sort((a, b) => tier(a) - tier(b));
   const uses = new Map<string, number>();
   let sameThread = 0;
   const selected: HabitPair[] = [];

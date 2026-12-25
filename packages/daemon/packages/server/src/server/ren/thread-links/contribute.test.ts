@@ -4,7 +4,7 @@ import { contributeThreadLinks, THREAD_LINK_NUDGE } from "./contribute.js";
 
 type OpenHook = (
   payload: { request: PluginSessionOpenRequest },
-  context: unknown
+  context: unknown,
 ) => Promise<PluginSessionOpenRequest | undefined>;
 
 function mount() {
@@ -31,7 +31,13 @@ function mount() {
       background: false,
       labels: {},
       metadata: {},
-      capabilities: { tools: true, disabledTools: [], appendSystemPrompt: true, mcpServers: true, ...capabilities },
+      capabilities: {
+        tools: true,
+        disabledTools: [],
+        appendSystemPrompt: true,
+        mcpServers: true,
+        ...capabilities,
+      },
       appendSystemPrompt: ["Earlier plugin instructions."],
       tools: [],
       env: {},
@@ -49,13 +55,18 @@ describe("thread links open hook", () => {
     expect(result?.appendSystemPrompt).toEqual(["Earlier plugin instructions.", THREAD_LINK_NUDGE]);
     expect(result?.tools).toEqual([]);
     expect(THREAD_LINK_NUDGE).toBe(
-      "When referring to another ren thread or agent, link it as [@<title>](thread://<agent-id>) using its full agent ID."
+      "When referring to another ren thread or agent, link it as [@<title>](thread://<agent-id>) using its full agent ID.",
     );
   });
 
   it("nudges harnesses without tools, since it only needs appended instructions", async () => {
     const result = await mount().open({
-      capabilities: { tools: false, disabledTools: [], appendSystemPrompt: true, mcpServers: false },
+      capabilities: {
+        tools: false,
+        disabledTools: [],
+        appendSystemPrompt: true,
+        mcpServers: false,
+      },
     });
     expect(result?.appendSystemPrompt).toEqual(["Earlier plugin instructions.", THREAD_LINK_NUDGE]);
   });
@@ -70,7 +81,14 @@ describe("thread links open hook", () => {
     expect(await open({ background: true })).toBeUndefined();
     expect(await open({ purpose: "history" })).toBeUndefined();
     expect(
-      await open({ capabilities: { tools: true, disabledTools: [], appendSystemPrompt: false, mcpServers: true } })
+      await open({
+        capabilities: {
+          tools: true,
+          disabledTools: [],
+          appendSystemPrompt: false,
+          mcpServers: true,
+        },
+      }),
     ).toBeUndefined();
   });
 

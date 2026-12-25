@@ -46,13 +46,20 @@ const SCOPE_TABLE: Record<InstructionsScope, keyof InstructionsFile> = {
 
 const MAX_KEY_LENGTH = 200;
 
-export const emptyInstructions = (): InstructionsFile => ({ harnesses: {}, families: {}, models: {} });
+export const emptyInstructions = (): InstructionsFile => ({
+  harnesses: {},
+  families: {},
+  models: {},
+});
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 
 const isKey = (key: unknown): key is string =>
-  typeof key === "string" && key.trim().length > 0 && key.length <= MAX_KEY_LENGTH && key !== "__proto__";
+  typeof key === "string" &&
+  key.trim().length > 0 &&
+  key.length <= MAX_KEY_LENGTH &&
+  key !== "__proto__";
 
 function parseTable(raw: unknown): InstructionsTable {
   if (!isRecord(raw)) return {};
@@ -88,7 +95,7 @@ export function parseInstructionsChange(raw: unknown): InstructionsChange | null
 export function applyInstructionsChange(
   file: InstructionsFile,
   change: InstructionsChange,
-  now: string
+  now: string,
 ): InstructionsFile {
   const tableName = SCOPE_TABLE[change.scope];
   const table = { ...file[tableName] };
@@ -103,7 +110,7 @@ export function applyInstructionsChange(
 export function instructionsEntry(
   file: InstructionsFile,
   scope: InstructionsScope,
-  key: string
+  key: string,
 ): InstructionsEntry | null {
   return file[SCOPE_TABLE[scope]][key] ?? null;
 }
@@ -117,7 +124,7 @@ export function resolveLayers(
   file: InstructionsFile,
   harness: string,
   model: string | null,
-  familyOf: (model: string) => ModelFamilyRef | null
+  familyOf: (model: string) => ModelFamilyRef | null,
 ): InstructionLayer[] {
   const layers: InstructionLayer[] = [];
   const harnessText = textOf(file.harnesses, harness);
@@ -150,10 +157,11 @@ export function recordAppliedOpen(
   opens: AppliedOpens,
   threadId: string,
   open: AppliedOpen,
-  limit = APPLIED_LIMIT
+  limit = APPLIED_LIMIT,
 ): AppliedOpens {
   const entries = Object.entries({ ...opens, [threadId]: open })
-    .slice().sort(([, a], [, b]) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+    .slice()
+    .sort(([, a], [, b]) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
     .slice(0, limit);
   return Object.fromEntries(entries);
 }

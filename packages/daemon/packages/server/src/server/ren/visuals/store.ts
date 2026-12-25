@@ -27,7 +27,12 @@ export function slugifyTitle(title: string): string {
 }
 
 function visualLabel(title: string): string {
-  return title.replace(/[\r\n[\]]+/g, " ").replace(/\s+/g, " ").trim() || "Visual";
+  return (
+    title
+      .replace(/[\r\n[\]]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim() || "Visual"
+  );
 }
 
 export function visualMarkdown(title: string, url: string): string {
@@ -42,7 +47,11 @@ async function readIfExists(file: string): Promise<string | null> {
   }
 }
 
-export async function storeVisual(title: string, html: string, dir = defaultVisualsDir()): Promise<StoredVisual> {
+export async function storeVisual(
+  title: string,
+  html: string,
+  dir = defaultVisualsDir(),
+): Promise<StoredVisual> {
   await mkdir(dir, { recursive: true });
   const digest = createHash("sha256").update(html, "utf8").digest("hex");
   const slug = slugifyTitle(title);

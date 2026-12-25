@@ -22,26 +22,36 @@ export function createThreadTitles(host: ThreadTitlesHost) {
       logPrefix: LOG_PREFIX,
       timeoutMs: HELPER_TIMEOUT_MS,
       maxUses: HELPER_MAX_USES,
-      deleteThread: host.deleteThread,
+      deleteThread: (threadId) => host.deleteThread(threadId),
     });
     const inFlight = new Map<string, AbortController>();
 
-    const removeTurnHook = server.addHook("agent.turn.before", async ({ agent, turnId }, { ren }) => {
-      if (!shouldTitle(agent) || inFlight.has(agent.id)) return;
+    const removeTurnHook = server.addHook(
+      "agent.turn.before",
+      async ({ agent, turnId }, { ren }) => {
+        if (!shouldTitle(agent) || inFlight.has(agent.id)) return;
 
-      const controller = new AbortController();
-      inFlight.set(agent.id, controller);
+        const controller = new AbortController();
+        inFlight.set(agent.id, controller);
 
-      void generateThreadTitle(agent, turnId, ren, controller.signal, warmHelper, host.renameThread)
-        .catch((error: unknown) => {
-          if (!controller.signal.aborted) {
-            console.error(`${LOG_PREFIX} Failed for thread ${agent.id}:`, error);
-          }
-        })
-        .finally(() => {
-          if (inFlight.get(agent.id) === controller) inFlight.delete(agent.id);
-        });
-    });
+        void generateThreadTitle(
+          agent,
+          turnId,
+          ren,
+          controller.signal,
+          warmHelper,
+          (threadId, title) => host.renameThread(threadId, title),
+        )
+          .catch((error: unknown) => {
+            if (!controller.signal.aborted) {
+              console.error(`${LOG_PREFIX} Failed for thread ${agent.id}:`, error);
+            }
+          })
+          .finally(() => {
+            if (inFlight.get(agent.id) === controller) inFlight.delete(agent.id);
+          });
+      },
+    );
 
     const stopTitling = async ({ agent }: { agent: { id: string } }) => {
       inFlight.get(agent.id)?.abort();

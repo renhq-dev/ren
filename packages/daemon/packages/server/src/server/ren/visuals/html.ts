@@ -35,7 +35,16 @@ type Token =
       attrs: Attr[];
     };
 
-const RAW_TEXT_TAGS = new Set(["script", "style", "textarea", "title", "iframe", "noembed", "noframes", "xmp"]);
+const RAW_TEXT_TAGS = new Set([
+  "script",
+  "style",
+  "textarea",
+  "title",
+  "iframe",
+  "noembed",
+  "noframes",
+  "xmp",
+]);
 
 const IMAGE_MIME: Record<string, string> = {
   ".png": "image/png",
@@ -52,7 +61,7 @@ const VIEWPORT_HEIGHT_UNIT =
 
 const CSS_VIEWPORT_HEIGHT_UNIT = new RegExp(
   String.raw`\\[\s\S]|url\(\s*(?:"(?:\\[\s\S]|[^"\\\r\n\f])*"?|'(?:\\[\s\S]|[^'\\\r\n\f])*'?|(?:\\[\s\S]|[^)\s"'])*)\s*\)?|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\(?:\r\n|[\s\S])|[^"\\\r\n\f])*"?|'(?:\\(?:\r\n|[\s\S])|[^'\\\r\n\f])*'?|(${VIEWPORT_HEIGHT_UNIT.source})`,
-  "gi"
+  "gi",
 );
 
 const CSS_URL_RE = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']+))\s*\)/gi;
@@ -133,11 +142,22 @@ function decodeHtmlEntities(raw: string): string {
   return raw.replace(
     /&(?:#(\d+);?|#x([0-9a-f]+);?|(?:amp|quot|apos|lt|gt);)/gi,
     (match, dec: string | undefined, hex: string | undefined) => {
-      const code = dec !== undefined ? Number.parseInt(dec, 10) : hex !== undefined ? Number.parseInt(hex, 16) : null;
+      const code =
+        dec !== undefined
+          ? Number.parseInt(dec, 10)
+          : hex !== undefined
+            ? Number.parseInt(hex, 16)
+            : null;
       if (code !== null) return code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
-      const named: Record<string, string> = { "&amp;": "&", "&quot;": '"', "&apos;": "'", "&lt;": "<", "&gt;": ">" };
+      const named: Record<string, string> = {
+        "&amp;": "&",
+        "&quot;": '"',
+        "&apos;": "'",
+        "&lt;": "<",
+        "&gt;": ">",
+      };
       return named[match.toLowerCase()] ?? match;
-    }
+    },
   );
 }
 
@@ -296,13 +316,23 @@ function collectCssRefs(css: string, refs: AssetRefs): void {
 
 function viewportError(unit: string): VisualValidationError {
   return new VisualValidationError(
-    `Viewport-height unit "${unit}" is not allowed; the frame sizes its height from the content.`
+    `Viewport-height unit "${unit}" is not allowed; the frame sizes its height from the content.`,
   );
 }
 
 function isUrlAttribute(tag: string, name: string): boolean {
   if (name === "src") {
-    return ["img", "input", "script", "audio", "video", "source", "iframe", "embed", "track"].includes(tag);
+    return [
+      "img",
+      "input",
+      "script",
+      "audio",
+      "video",
+      "source",
+      "iframe",
+      "embed",
+      "track",
+    ].includes(tag);
   }
   if (name === "poster") return tag === "video";
   if (name === "data") return tag === "object";
@@ -340,12 +370,12 @@ export function assertSandboxSafe(html: string): void {
   }
   if (refs.external.size > 0) {
     throw new VisualValidationError(
-      `External asset URLs are blocked inside visuals; inline them instead: ${[...refs.external].join(", ")}`
+      `External asset URLs are blocked inside visuals; inline them instead: ${[...refs.external].join(", ")}`,
     );
   }
   if (refs.unresolved.size > 0) {
     throw new VisualValidationError(
-      `Asset references can't resolve inside visuals; inline them as data: URIs: ${[...refs.unresolved].join(", ")}`
+      `Asset references can't resolve inside visuals; inline them as data: URIs: ${[...refs.unresolved].join(", ")}`,
     );
   }
 }
@@ -377,7 +407,8 @@ export function sniffImageMime(bytes: Buffer): string | null {
   if (startsWith(bytes, "ftyp", 4)) {
     const boxEnd = Math.min(bytes.length, bytes.readUInt32BE(0));
     for (let offset = 8; offset + 4 <= boxEnd; offset += 4) {
-      if (startsWith(bytes, "avif", offset) || startsWith(bytes, "avis", offset)) return "image/avif";
+      if (startsWith(bytes, "avif", offset) || startsWith(bytes, "avis", offset))
+        return "image/avif";
     }
     return null;
   }
@@ -388,7 +419,9 @@ export function sniffImageMime(bytes: Buffer): string | null {
 async function inlineImage(raw: string): Promise<{ file: string; load: () => Promise<string> }> {
   const supplied = localImagePath(raw);
   if (!supplied) {
-    throw new VisualValidationError(`Image source "${raw}" must be an absolute path, ~/ path, file:// URL, or data: URI.`);
+    throw new VisualValidationError(
+      `Image source "${raw}" must be an absolute path, ~/ path, file:// URL, or data: URI.`,
+    );
   }
   let file: string;
   try {
@@ -396,7 +429,8 @@ async function inlineImage(raw: string): Promise<{ file: string; load: () => Pro
   } catch {
     throw new VisualValidationError(`Image not found: ${supplied}`);
   }
-  if (!IMAGE_MIME[extname(file).toLowerCase()]) throw new VisualValidationError(`Unsupported image type: ${file}`);
+  if (!IMAGE_MIME[extname(file).toLowerCase()])
+    throw new VisualValidationError(`Unsupported image type: ${file}`);
   const info = await stat(file);
   if (!info.isFile()) throw new VisualValidationError(`Image is not a file: ${file}`);
   if (info.size > MAX_IMAGE_BYTES) {
@@ -414,7 +448,9 @@ async function inlineImage(raw: string): Promise<{ file: string; load: () => Pro
 }
 
 function budgetError(): VisualValidationError {
-  return new VisualValidationError(`HTML with inlined images exceeds ${MAX_HTML_BYTES / 1048576} MiB.`);
+  return new VisualValidationError(
+    `HTML with inlined images exceeds ${MAX_HTML_BYTES / 1048576} MiB.`,
+  );
 }
 
 async function inlineLocalImages(html: string): Promise<string> {
@@ -464,7 +500,11 @@ export function detectVisualMode(raw: string): VisualMode {
     if (token.kind === "doctype") continue;
     if (token.attrs.some((attr) => attr.name.startsWith("on"))) return "interactive";
     if (token.tag === "canvas") return "interactive";
-    if (token.tag === "meta" && attrValue(token, "name") === "ren-visual-mode" && attrValue(token, "content") === "interactive") {
+    if (
+      token.tag === "meta" &&
+      attrValue(token, "name") === "ren-visual-mode" &&
+      attrValue(token, "content") === "interactive"
+    ) {
       return "interactive";
     }
     if (token.kind === "raw-element" && token.tag === "script" && !isBootstrap(token)) {
@@ -501,7 +541,10 @@ export function injectTheme(raw: string, interactive = false): string {
   return `<!DOCTYPE html><html>${headBlock}<body>${html}</body></html>`;
 }
 
-export async function buildVisualHtml(raw: string, mode: VisualModeOption = "auto"): Promise<string> {
+export async function buildVisualHtml(
+  raw: string,
+  mode: VisualModeOption = "auto",
+): Promise<string> {
   if (!raw.trim()) throw new VisualValidationError("HTML is empty.");
   if (Buffer.byteLength(raw, "utf8") > MAX_HTML_BYTES) {
     throw new VisualValidationError(`HTML exceeds ${MAX_HTML_BYTES / 1048576} MiB.`);
@@ -509,7 +552,7 @@ export async function buildVisualHtml(raw: string, mode: VisualModeOption = "aut
   assertSandboxSafe(raw);
   if (mode === "static" && detectVisualMode(raw) === "interactive") {
     throw new VisualValidationError(
-      'A static visual can\'t contain <script>, inline on* event handlers, <canvas>, or the interactive ren-visual-mode meta. Remove them, or pass mode "interactive" to render a prototype that opens in a dialog.'
+      'A static visual can\'t contain <script>, inline on* event handlers, <canvas>, or the interactive ren-visual-mode meta. Remove them, or pass mode "interactive" to render a prototype that opens in a dialog.',
     );
   }
   const html = injectTheme(await inlineLocalImages(raw), mode === "interactive");

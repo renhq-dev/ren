@@ -19,7 +19,7 @@ export function contributeSidebar(store: SidebarStore) {
   return (server: PluginServerContext) => {
     server.handle(saveRpc, (next) => store.save(next));
     server.handle(stateSubscription, async (_input, ctx) =>
-      store.subscribe((state) => void ctx.push(state).catch(() => undefined))
+      store.subscribe((state) => void ctx.push(state).catch(() => undefined)),
     );
     return () => undefined;
   };

@@ -1,5 +1,5 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { DaemonClient, type DaemonTransport } from "./daemon-client";
+import { afterEach, expect, it, vi } from "vitest";
+import { DaemonClient, type DaemonTransport } from "./daemon-client.js";
 
 const clients: DaemonClient[] = [];
 
@@ -10,11 +10,12 @@ afterEach(async () => {
 
 function createClient() {
   const sent: Record<string, unknown>[] = [];
-  let receive: (data: unknown, binary: boolean) => void = () => {};
+  let receive: (data: unknown, binary: boolean) => void | Promise<void> = () => {};
   let opened = () => {};
   const transport: DaemonTransport = {
     send: (data) => {
-      const frame = JSON.parse(String(data));
+      const raw = typeof data === "string" ? data : new TextDecoder().decode(data);
+      const frame = JSON.parse(raw);
       if (frame.type === "session") sent.push(frame.message);
     },
     close: () => {},
@@ -37,8 +38,9 @@ function createClient() {
     transportFactory: () => transport,
   });
   clients.push(client);
-  const triggerMessage = (message: unknown) =>
-    receive(JSON.stringify({ type: "session", message }), false);
+  const triggerMessage = (message: unknown) => {
+    void receive(JSON.stringify({ type: "session", message }), false);
+  };
   const triggerOpen = (features: Record<string, boolean> = { ownedSubscriptions: true }) => {
     opened();
     triggerMessage({
@@ -65,7 +67,7 @@ async function open(
   await connected;
 }
 
-test("asks for whole turns when history is requested before the connection opens", async () => {
+it("asks for whole turns when history is requested before the connection opens", async () => {
   const { client, mock } = createClient();
   const connected = client.connect();
   const subscription = client.subscribeAgentTimeline("agent-1", () => {});
@@ -84,7 +86,7 @@ test("asks for whole turns when history is requested before the connection opens
   expect(fetch).toMatchObject({ type: "fetch_agent_timeline_request", wholeTurns: true });
 });
 
-test("background work observed before the connection opens subscribes once it does", async () => {
+it("background work observed before the connection opens subscribes once it does", async () => {
   const { client, mock } = createClient();
   const observation = client.observeAgentBackgroundWork();
   void observation.ready.catch(() => {});
@@ -99,13 +101,13 @@ test("background work observed before the connection opens subscribes once it do
   );
 });
 
-test("lists draft commands without an agent id", async () => {
+it("lists draft commands without an agent id", async () => {
   const { client, mock } = createClient();
   await open(client, mock);
 
   const draftConfig = { provider: "codex", cwd: "/tmp/project", model: "gpt-5" };
   const promise = client.listCommands({ draftConfig });
-  const request = mock.sent[0]!;
+  const request = mock.sent[0];
   expect(request).toEqual({
     type: "list_commands_request",
     draftConfig,
@@ -122,7 +124,7 @@ test("lists draft commands without an agent id", async () => {
   });
 });
 
-test("inspectPath returns the inspection and throws when the host could not look", async () => {
+it("inspectPath returns the inspection and throws when the host could not look", async () => {
   const { client, mock } = createClient();
   await open(client, mock);
 
@@ -135,7 +137,7 @@ test("inspectPath returns the inspection and throws when the host could not look
     repoRoot: "/srv/app",
   };
   const answer = (index: number, error: string | null) => {
-    const request = mock.sent[index]!;
+    const request = mock.sent[index];
     expect(request).toMatchObject({ type: "path.inspect.request", path: "/srv/app" });
     mock.triggerMessage({
       type: "path.inspect.response",

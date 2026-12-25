@@ -92,9 +92,13 @@ function normalizeProjectDefault(raw: unknown): ProjectDefault | null {
 export function locationKey(location: NewThreadLocation): string {
   if (location.kind === "workspace") return `ws:${location.workspaceId}`;
   if (location.kind === "worktree") {
-    return location.serverId ? `wt:${location.serverId}:${location.projectId}` : `wt:${location.projectId}`;
+    return location.serverId
+      ? `wt:${location.serverId}:${location.projectId}`
+      : `wt:${location.projectId}`;
   }
-  return location.serverId ? `dir:${location.serverId}:${location.directoryPath}` : `dir:${location.directoryPath}`;
+  return location.serverId
+    ? `dir:${location.serverId}:${location.directoryPath}`
+    : `dir:${location.directoryPath}`;
 }
 
 function cleanStr(val: unknown, maxLen = 256): string | null {
@@ -190,7 +194,11 @@ export function normalizeSidebarState(raw: unknown, revOverride?: number): Sideb
   const threadFolders: Record<string, string> = {};
   if (isRecord(obj.agentFolders)) {
     for (const [threadId, folderId] of Object.entries(obj.agentFolders)) {
-      if (typeof threadId === "string" && typeof folderId === "string" && seenFolderIds.has(folderId)) {
+      if (
+        typeof threadId === "string" &&
+        typeof folderId === "string" &&
+        seenFolderIds.has(folderId)
+      ) {
         threadFolders[threadId] = folderId;
       }
     }
@@ -250,8 +258,7 @@ export function normalizeSidebarState(raw: unknown, revOverride?: number): Sideb
       const hasReasoning =
         p.thinkingOptionId === null || cleanStr(p.thinkingOptionId, 128) !== null;
       const hasPermissions = p.modeId === null || cleanStr(p.modeId, 256) !== null;
-      const reasoningId =
-        p.thinkingOptionId === null ? null : cleanStr(p.thinkingOptionId, 128);
+      const reasoningId = p.thinkingOptionId === null ? null : cleanStr(p.thinkingOptionId, 128);
       const permissionId = p.modeId === null ? null : cleanStr(p.modeId, 256);
       if (!modelId && !hasReasoning && !hasPermissions) continue;
       harnessPrefs[cleanHarnessId] = {

@@ -121,7 +121,8 @@ function createFakeClient(handlers: {
 
 describe("escape-inline", () => {
   it("escapes quoted slash commands without altering file paths", () => {
-    const input = "Run /compact now or /fork later, but keep /Users/dev/app and src/foo/bar intact.";
+    const input =
+      "Run /compact now or /fork later, but keep /Users/dev/app and src/foo/bar intact.";
     const escaped = quoteSlashCommands(input);
     expect(escaped).toContain("/\u2060compact");
     expect(escaped).toContain("/\u2060fork");
@@ -398,7 +399,7 @@ describe("compactHandoffWithTargetModel", () => {
     expect(seenPrompt).toContain("Add PKCE unit tests");
     expect(seenPrompt).toContain("[seq 4] [User] Switch to PKCE");
     expect(deniedPermissions).toHaveLength(1);
-    expect(deniedPermissions[0]!.response).toMatchObject({ behavior: "deny" });
+    expect(deniedPermissions[0].response).toMatchObject({ behavior: "deny" });
     expect(closed).toBe(true);
   });
 
@@ -822,7 +823,9 @@ describe("prepareProviderSwitchHandoff & applyInlineHandoffToPrompt", () => {
   it("prepends inline attachment on ordinary prompts and defers on leading slash commands", () => {
     const handoff = {
       text: "<chat-history-summary>brief</chat-history-summary>",
-      attachment: formatInlineHandoffAttachment("<chat-history-summary>brief</chat-history-summary>"),
+      attachment: formatInlineHandoffAttachment(
+        "<chat-history-summary>brief</chat-history-summary>",
+      ),
       summary: {
         includedItems: 2,
         truncated: false,
@@ -856,7 +859,7 @@ describe("prepareProviderSwitchHandoff & applyInlineHandoffToPrompt", () => {
     });
     const match = /<source_transcript_([a-f0-9]+)>/.exec(prompt);
     expect(match).not.toBeNull();
-    const nonce = match![1]!;
+    const nonce = match![1];
     expect(prompt).toContain(`</source_transcript_${nonce}>`);
     expect(prompt).toContain(`<next_goal_${nonce}>`);
     expect(prompt).toContain(`</next_goal_${nonce}>`);

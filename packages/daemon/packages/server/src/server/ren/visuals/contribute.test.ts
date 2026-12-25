@@ -5,7 +5,7 @@ import { VISUAL_NUDGE } from "./guide.js";
 
 type OpenHook = (
   payload: { request: PluginSessionOpenRequest },
-  context: unknown
+  context: unknown,
 ) => Promise<PluginSessionOpenRequest | undefined>;
 
 function mount() {
@@ -32,7 +32,13 @@ function mount() {
       background: false,
       labels: {},
       metadata: {},
-      capabilities: { tools: true, disabledTools: [], appendSystemPrompt: true, mcpServers: true, ...capabilities },
+      capabilities: {
+        tools: true,
+        disabledTools: [],
+        appendSystemPrompt: true,
+        mcpServers: true,
+        ...capabilities,
+      },
       appendSystemPrompt: ["Earlier plugin instructions."],
       tools: [],
       env: {},
@@ -56,7 +62,12 @@ describe("visuals open hook", () => {
 
   it("stays quiet when the harness ignores appended instructions", async () => {
     const result = await mount().open({
-      capabilities: { tools: true, disabledTools: [], appendSystemPrompt: false, mcpServers: false },
+      capabilities: {
+        tools: true,
+        disabledTools: [],
+        appendSystemPrompt: false,
+        mcpServers: false,
+      },
     });
     expect(result).toBeUndefined();
   });
@@ -66,12 +77,24 @@ describe("visuals open hook", () => {
     expect(await open({ background: true })).toBeUndefined();
     expect(await open({ purpose: "history" })).toBeUndefined();
     expect(
-      await open({ capabilities: { tools: false, disabledTools: [], appendSystemPrompt: true, mcpServers: true } })
+      await open({
+        capabilities: {
+          tools: false,
+          disabledTools: [],
+          appendSystemPrompt: true,
+          mcpServers: true,
+        },
+      }),
     ).toBeUndefined();
     expect(
       await open({
-        capabilities: { tools: true, disabledTools: ["render_visual"], appendSystemPrompt: true, mcpServers: true },
-      })
+        capabilities: {
+          tools: true,
+          disabledTools: ["render_visual"],
+          appendSystemPrompt: true,
+          mcpServers: true,
+        },
+      }),
     ).toBeUndefined();
   });
 

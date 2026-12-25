@@ -42,7 +42,7 @@ export interface WarmHelper {
     spec: WarmHelperSpec,
     prompt: string,
     signal: AbortSignal,
-    validate: (raw: string | null) => boolean
+    validate: (raw: string | null) => boolean,
   ): Promise<WarmHelperRunResult | null>;
   dispose(): Promise<void>;
   skippedUntil(provider: string): number | null;
@@ -56,17 +56,25 @@ interface WarmEntry {
 
 export function filterUnskipped<T extends { provider: string }>(
   candidates: readonly T[],
-  helper: Pick<WarmHelper, "skippedUntil">
+  helper: Pick<WarmHelper, "skippedUntil">,
 ): T[] {
   return candidates.filter((candidate) => helper.skippedUntil(candidate.provider) === null);
 }
 
 function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | null> {
-  return new Promise((resolve, reject) => {
-    const onAbort = () => resolve(null);
-    if (signal.aborted) onAbort();
-    signal.addEventListener("abort", onAbort, { once: true });
-    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  if (signal.aborted) {
+    void promise.catch(() => undefined);
+    return Promise.resolve(null);
+  }
+  let onAbort: (() => void) | undefined;
+  return Promise.race([
+    promise,
+    new Promise<null>((resolve) => {
+      onAbort = () => resolve(null);
+      signal.addEventListener("abort", onAbort, { once: true });
+    }),
+  ]).finally(() => {
+    if (onAbort) signal.removeEventListener("abort", onAbort);
   });
 }
 
@@ -108,8 +116,11 @@ export function createWarmHelper(options: WarmHelperOptions): WarmHelper {
 
   const track = <T>(promise: Promise<T>): Promise<T> => {
     inFlight.add(promise);
-    const untrack = () => void inFlight.delete(promise);
-    promise.then(untrack, untrack);
+    void promise
+      .finally(() => {
+        inFlight.delete(promise);
+      })
+      .catch(() => undefined);
     return promise;
   };
 
@@ -120,7 +131,11 @@ export function createWarmHelper(options: WarmHelperOptions): WarmHelper {
       try {
         await handle.archive();
       } catch (archiveError) {
-        console.error(`${logPrefix} Failed to clean up helper ${handle.id}:`, deleteError, archiveError);
+        console.error(
+          `${logPrefix} Failed to clean up helper ${handle.id}:`,
+          deleteError,
+          archiveError,
+        );
       }
     }
   };
@@ -149,7 +164,7 @@ export function createWarmHelper(options: WarmHelperOptions): WarmHelper {
     spec: WarmHelperSpec,
     prompt: string,
     signal: AbortSignal,
-    isOk: (result: WarmHelperRunResult) => boolean
+    isOk: (result: WarmHelperRunResult) => boolean,
   ): Promise<WarmHelperRunResult | null> => {
     const attempt = async (entry: WarmEntry, reply: Promise<WarmHelperRunResult>) => {
       let ok = false;
@@ -168,11 +183,13 @@ export function createWarmHelper(options: WarmHelperOptions): WarmHelper {
 
     const held = takeWarm();
     if (held?.key === spec.key) {
-      const result = await attempt(held, held.handle.run(prompt, { timeoutMs })).catch((error: unknown) => ({
-        status: "error",
-        lastMessage: null,
-        error: error instanceof Error ? error.message : String(error),
-      }));
+      const result = await attempt(held, held.handle.run(prompt, { timeoutMs })).catch(
+        (error: unknown) => ({
+          status: "error",
+          lastMessage: null,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
       if (!result || isOk(result) || resultSkipReason(result) !== null) return result;
     } else if (held) {
       await teardown(held);
@@ -187,7 +204,7 @@ export function createWarmHelper(options: WarmHelperOptions): WarmHelper {
     spec: WarmHelperSpec,
     prompt: string,
     signal: AbortSignal,
-    validate: (raw: string | null) => boolean
+    validate: (raw: string | null) => boolean,
   ): Promise<WarmHelperRunResult | null> => {
     const key = limitKey(spec.provider);
     const skipped = limits.skipped(key, now());
@@ -201,9 +218,12 @@ export function createWarmHelper(options: WarmHelperOptions): WarmHelper {
     const noteSkip = (reason: SkipReason | null) => {
       if (!reason) return;
       const until = limits.recordReason(key, reason, now());
-      console.log(`${logPrefix} skipping ${key} until ${new Date(until).toISOString()} after a ${reason}`);
+      console.log(
+        `${logPrefix} skipping ${key} until ${new Date(until).toISOString()} after a ${reason}`,
+      );
     };
-    const isOk = (result: WarmHelperRunResult) => result.status === "idle" && validate(result.lastMessage);
+    const isOk = (result: WarmHelperRunResult) =>
+      result.status === "idle" && validate(result.lastMessage);
     try {
       const result = await execute(ren, spec, prompt, signal, isOk);
       if (result && !isOk(result)) noteSkip(resultSkipReason(result));

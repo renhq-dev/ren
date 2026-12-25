@@ -29,12 +29,15 @@ describe("isUsageLimitError", () => {
     expect(skipReasonForError(text)).toBe("usage limit");
   });
 
-  it.each([null, "", "Error: spawn claude ENOENT", "Rate limited by tool policy", "Turn timed out"])(
-    "ignores %s",
-    (text) => {
-      expect(isUsageLimitError(text)).toBe(false);
-    }
-  );
+  it.each([
+    null,
+    "",
+    "Error: spawn claude ENOENT",
+    "Rate limited by tool policy",
+    "Turn timed out",
+  ])("ignores %s", (text) => {
+    expect(isUsageLimitError(text)).toBe(false);
+  });
 });
 
 describe("isBillingAuthError", () => {
@@ -91,7 +94,10 @@ describe("skipReasonForIdleOutput", () => {
       'API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}',
       "billing/auth error",
     ],
-    ['{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}', "billing/auth error"],
+    [
+      '{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}',
+      "billing/auth error",
+    ],
   ] as const)("classifies provider diagnostic %s", (text, expected) => {
     expect(skipReasonForIdleOutput(text)).toBe(expected);
   });
@@ -112,7 +118,9 @@ describe("skipReasonForIdleOutput", () => {
 describe("createLimitSkips", () => {
   it("skips a provider for the cooldown after usage limits and billing/auth errors, then lets it through", () => {
     const skips = createLimitSkips();
-    expect(skips.record("codex", "You've hit your usage limit.", NOW)).toBe(NOW + LIMIT_COOLDOWN_MS);
+    expect(skips.record("codex", "You've hit your usage limit.", NOW)).toBe(
+      NOW + LIMIT_COOLDOWN_MS,
+    );
     expect(skips.skipped("codex", NOW + LIMIT_COOLDOWN_MS - 1)).toEqual({
       until: NOW + LIMIT_COOLDOWN_MS,
       reason: "usage limit",

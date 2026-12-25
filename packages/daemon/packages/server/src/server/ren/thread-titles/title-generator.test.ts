@@ -15,10 +15,10 @@ import {
 const renameThread = vi.fn(async (_threadId: string, _title: string): Promise<void> => undefined);
 const deleteThread = vi.fn(async (_threadId: string): Promise<void> => undefined);
 
-
 type Snapshot = RenProviderSnapshotResult;
 
-const snapshot = (entries: unknown[]): Snapshot => ({ entries }) as unknown as Snapshot;
+const snapshot = (entries: Array<Record<string, unknown>>): Snapshot =>
+  ({ entries: entries.map((entry) => ({ enabled: true, ...entry })) }) as unknown as Snapshot;
 
 const hookThread = (overrides: Partial<PluginHookAgent> = {}): PluginHookAgent => ({
   id: "t1",
@@ -45,7 +45,9 @@ interface FakeOptions {
 function fakeRen(options: FakeOptions = {}) {
   const setMetadata = vi.fn(async () => {});
   const created: Array<{ config: { provider: string }; prompt: string }> = [];
-  const results = [...(options.results ?? [{ status: "idle", lastMessage: '{"title":"Sidebar ETA"}' }])];
+  const results = [
+    ...(options.results ?? [{ status: "idle", lastMessage: '{"title":"Sidebar ETA"}' }]),
+  ];
   const thread = {
     id: "t1",
     provider: "claude",
@@ -108,7 +110,12 @@ function fakeRen(options: FakeOptions = {}) {
             ],
             modes: [{ id: "default" }, { id: "plan" }],
           },
-          { provider: "codex", enabled: true, models: [{ id: "gpt-6-luna", label: "Luna" }], modes: [] },
+          {
+            provider: "codex",
+            enabled: true,
+            models: [{ id: "gpt-6-luna", label: "Luna" }],
+            modes: [],
+          },
         ]),
       snapshot: async () => snapshot([]),
     },
@@ -160,7 +167,9 @@ describe("buildTitlePrompt", () => {
   });
 
   it("truncates long prompts", () => {
-    expect(buildTitlePrompt("x".repeat(5000), null, "abc")).toContain(`${"x".repeat(4000)}\n[truncated]`);
+    expect(buildTitlePrompt("x".repeat(5000), null, "abc")).toContain(
+      `${"x".repeat(4000)}\n[truncated]`,
+    );
   });
 });
 
@@ -174,7 +183,11 @@ describe("resolveCandidates", () => {
       ],
       modes: [{ id: "plan" }],
     },
-    { provider: "opencode", models: [{ id: "openrouter/minimax-m3", label: "MiniMax M3" }], modes: [] },
+    {
+      provider: "opencode",
+      models: [{ id: "openrouter/minimax-m3", label: "MiniMax M3" }],
+      modes: [],
+    },
     { provider: "gemini", enabled: false, models: [{ id: "flash", label: "Flash" }] },
   ]);
 
@@ -183,7 +196,7 @@ describe("resolveCandidates", () => {
       resolveCandidates(snap, [
         { provider: "claude", model: "sonnet", thinkingOptionId: "low" },
         { provider: "claude", model: "haiku", thinkingOptionId: "low" },
-      ])
+      ]),
     ).toEqual([
       { provider: "claude", model: "sonnet", modeId: "plan" },
       { provider: "claude", model: "haiku", thinkingOptionId: "low", modeId: "plan" },
@@ -198,10 +211,18 @@ describe("resolveCandidates", () => {
 
   it("tries each harness's best curated model on Auto before a second one from the same harness", () => {
     const auto = snapshot([
-      { provider: "codex", models: [{ id: "gpt-6.3-astra", isDefault: true }, { id: "gpt-5.4-mini" }], modes: [] },
+      {
+        provider: "codex",
+        models: [{ id: "gpt-6.3-astra", isDefault: true }, { id: "gpt-5.4-mini" }],
+        modes: [],
+      },
       {
         provider: "claude",
-        models: [{ id: "claude-opus-5-6", isDefault: true }, { id: "claude-haiku-4-5" }, { id: "claude-haiku-5-5" }],
+        models: [
+          { id: "claude-opus-5-6", isDefault: true },
+          { id: "claude-haiku-4-5" },
+          { id: "claude-haiku-5-5" },
+        ],
         modes: [{ id: "plan" }],
       },
     ]);
@@ -218,7 +239,9 @@ describe("shouldTitle", () => {
     expect(shouldTitle(hookThread())).toBe(true);
     expect(shouldTitle(hookThread({ background: true }))).toBe(false);
     expect(shouldTitle(hookThread({ metadata: { "ren-thread-titles.done": true } }))).toBe(false);
-    expect(shouldTitle(hookThread({ metadata: { [DONE_METADATA_KEY]: "explicit-title" } }))).toBe(false);
+    expect(shouldTitle(hookThread({ metadata: { [DONE_METADATA_KEY]: "explicit-title" } }))).toBe(
+      false,
+    );
   });
 });
 
@@ -264,7 +287,10 @@ describe("generateThreadTitle", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await generateThreadTitle(hookThread(), "turn-1", ren, signal(), oneShotHelper(), renameThread);
     log.mockRestore();
-    expect(created.map((input) => input.config.provider)).toEqual(["claude/haiku", "codex/gpt-6-luna"]);
+    expect(created.map((input) => input.config.provider)).toEqual([
+      "claude/haiku",
+      "codex/gpt-6-luna",
+    ]);
     expect(renameThread).toHaveBeenCalledWith("t1", "shop grid");
   });
 
@@ -275,7 +301,10 @@ describe("generateThreadTitle", () => {
         { provider: "codex", model: "gpt-6-luna" },
       ],
       results: [
-        { status: "error", error: "You've hit your weekly limit · resets Dec 20 at 8pm (America/New_York)" },
+        {
+          status: "error",
+          error: "You've hit your weekly limit · resets Dec 20 at 8pm (America/New_York)",
+        },
         { status: "idle", lastMessage: '{"title":"shop grid"}' },
         { status: "idle", lastMessage: '{"title":"sea"}' },
       ],
@@ -289,8 +318,22 @@ describe("generateThreadTitle", () => {
     });
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    await generateThreadTitle(hookThread({ id: "t1" }), "turn-1", ren, signal(), helper, renameThread);
-    await generateThreadTitle(hookThread({ id: "t2" }), "turn-1", ren, signal(), helper, renameThread);
+    await generateThreadTitle(
+      hookThread({ id: "t1" }),
+      "turn-1",
+      ren,
+      signal(),
+      helper,
+      renameThread,
+    );
+    await generateThreadTitle(
+      hookThread({ id: "t2" }),
+      "turn-1",
+      ren,
+      signal(),
+      helper,
+      renameThread,
+    );
     expect(error).toHaveBeenCalledTimes(1);
     error.mockRestore();
     log.mockRestore();
@@ -328,8 +371,22 @@ describe("generateThreadTitle", () => {
     });
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    await generateThreadTitle(hookThread({ id: "t1" }), "turn-1", ren, signal(), helper, renameThread);
-    await generateThreadTitle(hookThread({ id: "t2" }), "turn-1", ren, signal(), helper, renameThread);
+    await generateThreadTitle(
+      hookThread({ id: "t1" }),
+      "turn-1",
+      ren,
+      signal(),
+      helper,
+      renameThread,
+    );
+    await generateThreadTitle(
+      hookThread({ id: "t2" }),
+      "turn-1",
+      ren,
+      signal(),
+      helper,
+      renameThread,
+    );
     expect(error).toHaveBeenCalledTimes(1);
     error.mockRestore();
     log.mockRestore();
@@ -379,12 +436,26 @@ describe("generateThreadTitle", () => {
 
   it("creates no helper on Auto without a curated model, and runs a pinned frontier model", async () => {
     const auto = fakeRen({ providers: [] });
-    await generateThreadTitle(hookThread(), "turn-1", auto.ren, signal(), oneShotHelper(), renameThread);
+    await generateThreadTitle(
+      hookThread(),
+      "turn-1",
+      auto.ren,
+      signal(),
+      oneShotHelper(),
+      renameThread,
+    );
     expect(auto.create).not.toHaveBeenCalled();
     expect(renameThread).not.toHaveBeenCalled();
 
     const pinned = fakeRen({ providers: [{ provider: "claude", model: "sonnet" }] });
-    await generateThreadTitle(hookThread(), "turn-1", pinned.ren, signal(), oneShotHelper(), renameThread);
+    await generateThreadTitle(
+      hookThread(),
+      "turn-1",
+      pinned.ren,
+      signal(),
+      oneShotHelper(),
+      renameThread,
+    );
     expect(pinned.created.map((input) => input.config.provider)).toEqual(["claude/sonnet"]);
     expect(renameThread).toHaveBeenCalledWith("t1", "sidebar eta");
   });
@@ -411,12 +482,33 @@ describe("generateThreadTitle", () => {
       deleteThread,
     });
 
-    await generateThreadTitle(hookThread({ id: "t1" }), "turn-1", ren, signal(), helper, renameThread);
-    await generateThreadTitle(hookThread({ id: "t2" }), "turn-1", ren, signal(), helper, renameThread);
+    await generateThreadTitle(
+      hookThread({ id: "t1" }),
+      "turn-1",
+      ren,
+      signal(),
+      helper,
+      renameThread,
+    );
+    await generateThreadTitle(
+      hookThread({ id: "t2" }),
+      "turn-1",
+      ren,
+      signal(),
+      helper,
+      renameThread,
+    );
     expect(create).toHaveBeenCalledTimes(1);
 
     options.instructions = "Prefer Linear keys.";
-    await generateThreadTitle(hookThread({ id: "t3" }), "turn-1", ren, signal(), helper, renameThread);
+    await generateThreadTitle(
+      hookThread({ id: "t3" }),
+      "turn-1",
+      ren,
+      signal(),
+      helper,
+      renameThread,
+    );
     expect(create).toHaveBeenCalledTimes(2);
     expect(deleteThread).toHaveBeenCalledWith("helper-1");
 

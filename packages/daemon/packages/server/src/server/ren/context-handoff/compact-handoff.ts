@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ProviderOptions } from "@ren/protocol/agent-types";
@@ -158,19 +159,14 @@ function raceDeadline<T>(promise: Promise<T>, remainingMs: number, message: stri
     return Promise.reject(new Error(message));
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
-  return new Promise<T>((resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), remainingMs);
-    timer.unref?.();
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
+  return Promise.race([
+    promise,
+    new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), remainingMs);
+      timer.unref?.();
+    }),
+  ]).finally(() => {
+    clearTimeout(timer);
   });
 }
 
@@ -262,15 +258,15 @@ export async function compactHandoffWithTargetModel(
     const createPromise = input.targetClient.createSession(compactionConfig, launchContext, {
       persistSession: false,
     });
-    session = await raceDeadline(createPromise, deadlineAt - Date.now(), timeoutMessage).catch(
-      (error) => {
-        if (error instanceof Error && error.message === timeoutMessage) {
-          timedOut = true;
-          void createPromise.then((late) => late.close().catch(() => undefined)).catch(() => undefined);
-        }
-        throw error;
-      },
-    );
+    try {
+      session = await raceDeadline(createPromise, deadlineAt - Date.now(), timeoutMessage);
+    } catch (error) {
+      if (error instanceof Error && error.message === timeoutMessage) {
+        timedOut = true;
+        void createPromise.then((late) => late.close()).catch(() => undefined);
+      }
+      throw error;
+    }
 
     const remainingBeforeRun = deadlineAt - Date.now();
     if (remainingBeforeRun <= 0) {
@@ -336,10 +332,6 @@ export async function compactHandoffWithTargetModel(
     if (session) {
       await boundedIgnore(session.close(), teardownTimeoutMs);
     }
-    try {
-      rmSync(sandboxDir, { recursive: true, force: true });
-    } catch {
-      undefined;
-    }
+    await rm(sandboxDir, { recursive: true, force: true }).catch(() => undefined);
   }
 }

@@ -19,13 +19,7 @@ import {
   type DetectOptions,
   type PrDone,
 } from "./detect.js";
-import {
-  fetchCommitTargets,
-  fetchPr,
-  fetchWorkflowRuns,
-  GhError,
-  type GhRunner,
-} from "./gh.js";
+import { fetchCommitTargets, fetchPr, fetchWorkflowRuns, GhError, type GhRunner } from "./gh.js";
 import { formatWake } from "./message.js";
 import { prUrl, refFromUrl, samePr } from "./pr-ref.js";
 import { loadState, prune, saveState } from "./store.js";

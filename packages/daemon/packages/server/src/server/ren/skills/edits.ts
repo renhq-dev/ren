@@ -22,7 +22,9 @@ async function isEdited(dir: string): Promise<boolean> {
   if (await holdsLink(dir)) return true;
   for (const file of await listFilesRecursive(dir)) {
     if (basename(file) === ".DS_Store") continue;
-    const hash = createHash("sha256").update(await readFile(join(dir, file))).digest("hex");
+    const hash = createHash("sha256")
+      .update(await readFile(join(dir, file)))
+      .digest("hex");
     if (manifest.files[file] !== hash) return true;
   }
   return false;
@@ -35,5 +37,5 @@ export async function findEdited(
   const edited = await Promise.all(
     names.map((name) => Promise.all(roots.map((root) => isEdited(join(root, name))))),
   );
-  return names.filter((_, index) => edited[index]!.includes(true));
+  return names.filter((_, index) => edited[index].includes(true));
 }

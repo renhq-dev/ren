@@ -85,11 +85,9 @@ export function createPrWatch(host: PrWatchHost): PrWatch {
     const service = createWatchService({
       storage: fileStorage(defaultStateFile()),
       run: defaultRunner,
-      isThreadActive: host.isThreadActive,
+      isThreadActive: (threadId) => host.isThreadActive(threadId),
       send: async (agentId, text, messageId) => {
-        await server.ren.agents
-          .ref(agentId)
-          .send(text, { activeTurnBehavior: "queue", messageId });
+        await server.ren.agents.ref(agentId).send(text, { activeTurnBehavior: "queue", messageId });
       },
     });
     const stop = async (watchId: string, pr: string | null) => {
@@ -160,7 +158,7 @@ export function createPrWatch(host: PrWatchHost): PrWatch {
         return running();
       },
       run: defaultRunner,
-      threadCwd: host.threadCwd,
+      threadCwd: (threadId) => host.threadCwd(threadId),
     }),
   };
 }

@@ -1,11 +1,7 @@
 import { defineSubscription } from "@ren/plugin";
 import type { PluginServerContext } from "@ren/plugin/server";
 import { z } from "zod";
-import {
-  generatePromptPredictions,
-  LOG_PREFIX,
-  shouldPredictHook,
-} from "./predictor.js";
+import { generatePromptPredictions, LOG_PREFIX, shouldPredictHook } from "./predictor.js";
 import { handleAutoRpc } from "../auto-rpc.js";
 import { findCuratedFallbacks } from "../warm-helper/curated-models.js";
 import { createWarmHelper } from "../warm-helper/warm-helper.js";
@@ -30,7 +26,7 @@ export function createPromptPredictions(host: PromptPredictionsHost) {
       logPrefix: LOG_PREFIX,
       timeoutMs: HELPER_TIMEOUT_MS,
       maxUses: HELPER_MAX_USES,
-      deleteThread: host.deleteThread,
+      deleteThread: (threadId) => host.deleteThread(threadId),
     });
     const store = createPredictionStore(defaultPredictionsFile());
     const generations = new Map<string, number>();
@@ -52,36 +48,39 @@ export function createPromptPredictions(host: PromptPredictionsHost) {
       bump(agent.id);
     });
 
-    const removeAfterHook = server.addHook("agent.turn.after", async ({ agent, turnId, outcome }, { ren }) => {
-      if (!shouldPredictHook(agent, outcome)) return;
+    const removeAfterHook = server.addHook(
+      "agent.turn.after",
+      async ({ agent, turnId, outcome }, { ren }) => {
+        if (!shouldPredictHook(agent, outcome)) return;
 
-      const gen = bump(agent.id);
-      const controller = new AbortController();
-      inFlight.set(agent.id, controller);
+        const gen = bump(agent.id);
+        const controller = new AbortController();
+        inFlight.set(agent.id, controller);
 
-      void generatePromptPredictions(
-        agent,
-        turnId,
-        ren,
-        warmHelper,
-        store,
-        controller.signal,
-        () => controller.signal.aborted || generations.get(agent.id) !== gen
-      )
-        .catch((error: unknown) => {
-          if (!controller.signal.aborted) {
-            console.error(`${LOG_PREFIX} Failed for thread ${agent.id}:`, error);
-          }
-        })
-        .finally(() => {
-          if (inFlight.get(agent.id) === controller) inFlight.delete(agent.id);
-        });
-    });
+        void generatePromptPredictions(
+          agent,
+          turnId,
+          ren,
+          warmHelper,
+          store,
+          controller.signal,
+          () => controller.signal.aborted || generations.get(agent.id) !== gen,
+        )
+          .catch((error: unknown) => {
+            if (!controller.signal.aborted) {
+              console.error(`${LOG_PREFIX} Failed for thread ${agent.id}:`, error);
+            }
+          })
+          .finally(() => {
+            if (inFlight.get(agent.id) === controller) inFlight.delete(agent.id);
+          });
+      },
+    );
 
     handleAutoRpc(server, warmHelper, findCuratedFallbacks);
 
     server.handle(stateSubscription, async (_input, ctx) =>
-      store.subscribe((changes) => void ctx.push(changes).catch(() => undefined))
+      store.subscribe((changes) => void ctx.push(changes).catch(() => undefined)),
     );
 
     return () => {

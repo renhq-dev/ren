@@ -55,7 +55,7 @@ export async function findSkills(
       const skill = found.get(copy.name) ?? describe(copy);
       found.set(copy.name, skill);
       skill.paths = [...new Set([...skill.paths, tilde(copy.path)])];
-      skill.providers = [...new Set([...skill.providers, ...roots[index]!.providers])];
+      skill.providers = [...new Set([...skill.providers, ...roots[index].providers])];
     }
   });
   return found;

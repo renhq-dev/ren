@@ -34,7 +34,7 @@ export function selectSafeModeId(entry: ProviderSnapshotEntry | undefined): stri
 
 export function readJsonReply<T>(
   raw: string | null | undefined,
-  read: (value: unknown) => T | null
+  read: (value: unknown) => T | null,
 ): T | null {
   const trimmed = raw?.trim();
   if (!trimmed) return null;
@@ -58,7 +58,7 @@ export async function runJsonHelper<T>(
   ren: RenApi,
   helper: WarmHelper,
   request: JsonHelperRequest<T>,
-  signal: AbortSignal
+  signal: AbortSignal,
 ): Promise<T | null> {
   const { feature, candidate, systemPrompt, style = "", parse } = request;
   const provider = describeCandidate(candidate);
@@ -78,11 +78,13 @@ export async function runJsonHelper<T>(
     },
     request.prompt,
     signal,
-    (raw) => parse(raw) !== null
+    (raw) => parse(raw) !== null,
   );
   if (!result || result.status === SKIPPED_STATUS) return null;
   if (result.status !== "idle") {
-    console.error(`[ren-${feature}] ${provider} ended with status=${result.status}: ${result.error ?? "no output"}`);
+    console.error(
+      `[ren-${feature}] ${provider} ended with status=${result.status}: ${result.error ?? "no output"}`,
+    );
     return null;
   }
   return parse(result.lastMessage);

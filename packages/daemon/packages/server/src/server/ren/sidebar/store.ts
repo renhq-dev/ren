@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { MAX_FOLDER_ID_LEN, normalizeSidebarState, type SidebarState } from "@ren/protocol/ren/sidebar";
+import {
+  MAX_FOLDER_ID_LEN,
+  normalizeSidebarState,
+  type SidebarState,
+} from "@ren/protocol/ren/sidebar";
 import { writeJsonAtomic } from "../json-file.js";
 import { renStateDir } from "../state-dir.js";
 
@@ -13,7 +17,7 @@ interface SidebarMutationResult<T> {
 export interface SidebarStore {
   read(): Promise<SidebarState>;
   mutate<T>(
-    fn: (state: SidebarState) => SidebarMutationResult<T> | Promise<SidebarMutationResult<T>>
+    fn: (state: SidebarState) => SidebarMutationResult<T> | Promise<SidebarMutationResult<T>>,
   ): Promise<T>;
   save(next: { rev: number }): Promise<{ saved: boolean; state: SidebarState }>;
   subscribe(listener: (state: SidebarState) => void): Promise<() => void>;

@@ -50,17 +50,24 @@ describe("resolveRenBuild", () => {
 
   it("is null when the daemon runs from source, even beside a built dist", () => {
     packageWith("0123456789ab\n2026-12-22T10:42:00.000Z\n");
-    expect(resolveRenBuild(moduleIn("src/server/ren"))).toEqual({ renBuild: null, renBuiltAt: null });
+    expect(resolveRenBuild(moduleIn("src/server/ren"))).toEqual({
+      renBuild: null,
+      renBuiltAt: null,
+    });
   });
 
-  it.each([null, "", "0123456789", "0123456789abcdef", "ZZZZZZZZZZZZ", "\n2026-12-22T10:42:00.000Z"])(
-    "is null for a stamp of %j",
-    (stamp) => {
-      packageWith(stamp);
-      expect(resolveRenBuild(moduleIn("dist/server/server/ren"))).toEqual({
-        renBuild: null,
-        renBuiltAt: null,
-      });
-    },
-  );
+  it.each([
+    null,
+    "",
+    "0123456789",
+    "0123456789abcdef",
+    "ZZZZZZZZZZZZ",
+    "\n2026-12-22T10:42:00.000Z",
+  ])("is null for a stamp of %j", (stamp) => {
+    packageWith(stamp);
+    expect(resolveRenBuild(moduleIn("dist/server/server/ren"))).toEqual({
+      renBuild: null,
+      renBuiltAt: null,
+    });
+  });
 });

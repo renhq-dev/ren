@@ -68,7 +68,10 @@ class SwitchFakeSession implements AgentSession {
     return { sessionId: this.id, finalText, timeline: [] };
   }
 
-  async startTurn(prompt: AgentPromptInput, options?: AgentRunOptions): Promise<{ turnId: string }> {
+  async startTurn(
+    prompt: AgentPromptInput,
+    options?: AgentRunOptions,
+  ): Promise<{ turnId: string }> {
     this.receivedPrompts.push({ prompt, options });
     this.turnCount += 1;
     const turnId = `${this.provider}-turn-${this.turnCount}`;
@@ -162,7 +165,7 @@ class SwitchFakeClient implements AgentClient {
   }
 
   async resumeSession(): Promise<AgentSession> {
-    return this.created[this.created.length - 1]!.session;
+    return this.created[this.created.length - 1].session;
   }
 
   async fetchCatalog() {
@@ -175,7 +178,7 @@ async function setupHarness(clients: { claude: SwitchFakeClient; codex: SwitchFa
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const logger = createTestLogger();
   const storage = new AgentStorage(join(dir, "agents.json"), logger);
-  const timelineDb = await openTestTimelineDatabase(join(dir, "timeline.sqlite"));
+  const timelineDb = openTestTimelineDatabase(join(dir, "timeline.sqlite"));
   const timeline = createStoredAgentTimeline(timelineDb);
   const definitions = buildProviderRegistry(logger);
   const manager = new AgentManager({
@@ -262,8 +265,8 @@ describe("AgentManager provider switch with target-model compaction", () => {
     });
 
     expect(codexClient.created).toHaveLength(2);
-    const compactionCall = codexClient.created[0]!;
-    const liveCall = codexClient.created[1]!;
+    const compactionCall = codexClient.created[0];
+    const liveCall = codexClient.created[1];
 
     expect(compactionCall.options?.persistSession).toBe(false);
     expect(compactionCall.config.model).toBe("gpt-5.4");
@@ -295,11 +298,9 @@ describe("AgentManager provider switch with target-model compaction", () => {
       codex: codexClient,
     });
 
-    const agent = await manager.createAgent(
-      { provider: "claude", cwd: dir },
-      randomUUID(),
-      { workspaceId: undefined },
-    );
+    const agent = await manager.createAgent({ provider: "claude", cwd: dir }, randomUUID(), {
+      workspaceId: undefined,
+    });
     await runAndWaitIdle(manager, agent.id, "Short prompt with /compact mention", logger);
 
     const switched = await manager.switchAgentProvider(agent.id, {
@@ -331,11 +332,9 @@ describe("AgentManager provider switch with target-model compaction", () => {
       codex: codexClient,
     });
 
-    const agent = await manager.createAgent(
-      { provider: "claude", cwd: dir },
-      randomUUID(),
-      { workspaceId: undefined },
-    );
+    const agent = await manager.createAgent({ provider: "claude", cwd: dir }, randomUUID(), {
+      workspaceId: undefined,
+    });
     await runAndWaitIdle(manager, agent.id, "Earlier turn mentioning /compact", logger);
 
     await expect(
@@ -365,13 +364,13 @@ describe("AgentManager provider switch with target-model compaction", () => {
     });
     await new Promise((r) => setTimeout(r, 20));
 
-    const liveSession = codexClient.created[0]!.session;
+    const liveSession = codexClient.created[0].session;
     expect(liveSession.receivedPrompts).toHaveLength(1);
-    expect(liveSession.receivedPrompts[0]!.prompt).toBe("/plan abc");
+    expect(liveSession.receivedPrompts[0].prompt).toBe("/plan abc");
 
     await runAndWaitIdle(manager, agent.id, "Now continue with the task", logger);
     expect(liveSession.receivedPrompts).toHaveLength(2);
-    const secondPrompt = liveSession.receivedPrompts[1]!.prompt;
+    const secondPrompt = liveSession.receivedPrompts[1].prompt;
     expect(Array.isArray(secondPrompt)).toBe(true);
     const renderedSecond = renderProviderPromptText(secondPrompt);
     expect(renderedSecond).toContain("/\u2060compact");

@@ -121,7 +121,11 @@ describe("createSkillsManager", () => {
 
     await write(join(bundle, "ren-later"), skillFile("ren-later"));
     await skills.autoUpdate();
-    expect(states(await skills.list())).toEqual({ ren: true, "ren-later": true, "ren-panel": false });
+    expect(states(await skills.list())).toEqual({
+      ren: true,
+      "ren-later": true,
+      "ren-panel": false,
+    });
     expect(await installed("ren-later")).toEqual([true, true, true]);
   });
 
@@ -130,7 +134,11 @@ describe("createSkillsManager", () => {
     const skills = manager();
     await skills.set(["ren"], true, []);
     selection = { mode: "custom", skills: ["ren"] };
-    expect(states(await skills.list())).toEqual({ ren: true, "ren-help": false, "ren-panel": false });
+    expect(states(await skills.list())).toEqual({
+      ren: true,
+      "ren-help": false,
+      "ren-panel": false,
+    });
     await skills.set(["ren-panel"], true, []);
     expect(selection).toEqual({ mode: "all", except: ["ren-help"] });
   });
@@ -161,7 +169,10 @@ describe("createSkillsManager", () => {
 
     const asked = await skills.set(["ren-panel"], false, []);
     expect([asked.confirm, states(asked.skills)["ren-panel"]]).toEqual([["ren-panel"], true]);
-    expect([await installed("ren-panel"), selection]).toEqual([[true, true, true], { mode: "all" }]);
+    expect([await installed("ren-panel"), selection]).toEqual([
+      [true, true, true],
+      { mode: "all" },
+    ]);
 
     const done = await skills.set(["ren-panel"], false, ["ren-panel"]);
     expect([done.confirm, states(done.skills)["ren-panel"]]).toEqual([[], false]);

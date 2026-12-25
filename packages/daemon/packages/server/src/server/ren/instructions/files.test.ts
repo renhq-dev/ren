@@ -39,8 +39,8 @@ describe("instructions files", () => {
     await mkdir(dirTarget);
     const broken = createOpenRecorder(dirTarget);
     await expect(
-      broken("t1", { provider: "claude", at: "2026-12-20T00:00:00.000Z" })
-    ).rejects.toThrow();
+      broken("t1", { provider: "claude", at: "2026-12-20T00:00:00.000Z" }),
+    ).rejects.toThrow(/EISDIR|EEXIST|ENOTEMPTY|EPERM/);
     expect((await readdir(dir)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
     await rm(dirTarget, { recursive: true, force: true });
     await broken("t2", { provider: "codex", at: "2026-12-20T00:01:00.000Z" });

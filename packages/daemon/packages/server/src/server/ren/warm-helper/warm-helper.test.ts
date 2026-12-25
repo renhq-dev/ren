@@ -89,7 +89,6 @@ describe("createWarmHelper", () => {
     });
     const signal = new AbortController().signal;
 
-
     for (let i = 1; i < MAX_USES; i++) {
       await helper.run(ren, makeSpec(), `p${i}`, signal, anyOutput);
     }
@@ -134,23 +133,33 @@ describe("createWarmHelper", () => {
     });
     const signal = new AbortController().signal;
 
-    expect(await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p1", signal, anyOutput)).toMatchObject({
+    expect(
+      await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p1", signal, anyOutput),
+    ).toMatchObject({
       status: "error",
     });
     expect(create).toHaveBeenCalledTimes(1);
-    expect(log).toHaveBeenCalledWith("[test] skipping claude until 2026-12-19T05:54:00.000Z after a usage limit");
+    expect(log).toHaveBeenCalledWith(
+      "[test] skipping claude until 2026-12-19T05:54:00.000Z after a usage limit",
+    );
 
-    expect(await helper.run(ren, makeSpec("claude/claude-sonnet-5-5"), "p2", signal, anyOutput)).toMatchObject({
+    expect(
+      await helper.run(ren, makeSpec("claude/claude-sonnet-5-5"), "p2", signal, anyOutput),
+    ).toMatchObject({
       status: SKIPPED_STATUS,
       lastMessage: null,
     });
     expect(create).toHaveBeenCalledTimes(1);
 
-    expect(await helper.run(ren, makeSpec("codex/gpt-6.1-terra"), "p3", signal, anyOutput)).toMatchObject({ status: "idle" });
+    expect(
+      await helper.run(ren, makeSpec("codex/gpt-6.1-terra"), "p3", signal, anyOutput),
+    ).toMatchObject({ status: "idle" });
     expect(create).toHaveBeenCalledTimes(2);
 
     nowMs = NOW + LIMIT_COOLDOWN_MS;
-    expect(await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p4", signal, anyOutput)).toMatchObject({
+    expect(
+      await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p4", signal, anyOutput),
+    ).toMatchObject({
       status: "idle",
     });
     expect(create).toHaveBeenCalledTimes(3);
@@ -163,7 +172,13 @@ describe("createWarmHelper", () => {
     const { ren } = fakeRen([{ status: "error", lastMessage: null, error: limit }]);
     let nowMs = NOW;
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const helper = createWarmHelper({ logPrefix: "[test]", timeoutMs: 5000, maxUses: MAX_USES, deleteThread, now: () => nowMs });
+    const helper = createWarmHelper({
+      logPrefix: "[test]",
+      timeoutMs: 5000,
+      maxUses: MAX_USES,
+      deleteThread,
+      now: () => nowMs,
+    });
     const candidates = [
       { provider: "claude", model: "claude-haiku-5-5" },
       { provider: "codex", model: "gpt-6.1-terra" },
@@ -172,7 +187,13 @@ describe("createWarmHelper", () => {
     expect(helper.skippedUntil("claude")).toBeNull();
     expect(filterUnskipped(candidates, helper)).toEqual(candidates);
 
-    await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p1", new AbortController().signal, anyOutput);
+    await helper.run(
+      ren,
+      makeSpec("claude/claude-haiku-5-5"),
+      "p1",
+      new AbortController().signal,
+      anyOutput,
+    );
     expect(helper.skippedUntil("claude")).toBe(NOW + LIMIT_COOLDOWN_MS);
     expect(helper.skippedUntil("claude/claude-sonnet-5-5")).toBe(NOW + LIMIT_COOLDOWN_MS);
     expect(filterUnskipped(candidates, helper)).toEqual([candidates[1]]);
@@ -201,10 +222,17 @@ describe("createWarmHelper", () => {
     const signal = new AbortController().signal;
 
     await helper.run(ren, makeSpec("claude/haiku"), "p1", signal, anyOutput);
-    expect(await helper.run(ren, makeSpec("claude/haiku"), "p2", signal, anyOutput)).toMatchObject({ status: "error", error: limit });
+    expect(await helper.run(ren, makeSpec("claude/haiku"), "p2", signal, anyOutput)).toMatchObject({
+      status: "error",
+      error: limit,
+    });
     expect(create).toHaveBeenCalledTimes(1);
-    expect(log).toHaveBeenCalledWith("[test] skipping claude until 2026-12-19T05:54:00.000Z after a usage limit");
-    expect(await helper.run(ren, makeSpec("claude/haiku"), "p3", signal, anyOutput)).toMatchObject({ status: SKIPPED_STATUS });
+    expect(log).toHaveBeenCalledWith(
+      "[test] skipping claude until 2026-12-19T05:54:00.000Z after a usage limit",
+    );
+    expect(await helper.run(ren, makeSpec("claude/haiku"), "p3", signal, anyOutput)).toMatchObject({
+      status: SKIPPED_STATUS,
+    });
     expect(create).toHaveBeenCalledTimes(1);
     await helper.run(ren, makeSpec("codex/gpt-6.1-terra"), "p4", signal, anyOutput);
     await helper.run(ren, makeSpec("codex/gpt-6.1-terra"), "p5", signal, anyOutput);
@@ -232,31 +260,39 @@ describe("createWarmHelper", () => {
     const signal = new AbortController().signal;
 
     await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p1", signal, anyOutput);
-    expect(await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p2", signal, anyOutput)).toMatchObject({
+    expect(
+      await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p2", signal, anyOutput),
+    ).toMatchObject({
       status: "error",
       error: billingError,
     });
     expect(create).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledWith(
-      "[test] skipping claude until 2026-12-19T05:54:00.000Z after a billing/auth error"
+      "[test] skipping claude until 2026-12-19T05:54:00.000Z after a billing/auth error",
     );
     expect(helper.skippedUntil("claude")).toBe(NOW + LIMIT_COOLDOWN_MS);
 
-    expect(await helper.run(ren, makeSpec("claude/claude-haiku-4-5"), "p3", signal, anyOutput)).toMatchObject({
+    expect(
+      await helper.run(ren, makeSpec("claude/claude-haiku-4-5"), "p3", signal, anyOutput),
+    ).toMatchObject({
       status: SKIPPED_STATUS,
       lastMessage: null,
       error: "billing/auth error until 2026-12-19T05:54:00.000Z",
     });
     expect(create).toHaveBeenCalledTimes(1);
 
-    expect(await helper.run(ren, makeSpec("codex/gpt-5.4-mini"), "p4", signal, anyOutput)).toMatchObject({
+    expect(
+      await helper.run(ren, makeSpec("codex/gpt-5.4-mini"), "p4", signal, anyOutput),
+    ).toMatchObject({
       status: "idle",
     });
     expect(create).toHaveBeenCalledTimes(2);
 
     nowMs = NOW + LIMIT_COOLDOWN_MS;
     expect(helper.skippedUntil("claude")).toBeNull();
-    expect(await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p5", signal, anyOutput)).toMatchObject({
+    expect(
+      await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p5", signal, anyOutput),
+    ).toMatchObject({
       status: "idle",
     });
     expect(create).toHaveBeenCalledTimes(3);
@@ -289,7 +325,9 @@ describe("createWarmHelper", () => {
 
     await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p1", signal, isValidJson);
     expect(helper.skippedUntil("claude")).toBeNull();
-    expect(await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p2", signal, isValidJson)).toMatchObject({
+    expect(
+      await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p2", signal, isValidJson),
+    ).toMatchObject({
       status: "idle",
       lastMessage: '{"predictions":["fix the not logged in banner"]}',
     });
@@ -298,11 +336,20 @@ describe("createWarmHelper", () => {
   });
 
   it("keeps trying a provider whose failure isn't a usage limit", async () => {
-    const { ren, create } = fakeRen([{ status: "error", lastMessage: null, error: "Turn timed out" }]);
-    const helper = createWarmHelper({ logPrefix: "[test]", timeoutMs: 5000, maxUses: MAX_USES, deleteThread });
+    const { ren, create } = fakeRen([
+      { status: "error", lastMessage: null, error: "Turn timed out" },
+    ]);
+    const helper = createWarmHelper({
+      logPrefix: "[test]",
+      timeoutMs: 5000,
+      maxUses: MAX_USES,
+      deleteThread,
+    });
     const signal = new AbortController().signal;
     await helper.run(ren, makeSpec("claude/haiku"), "p1", signal, anyOutput);
-    expect(await helper.run(ren, makeSpec("claude/haiku"), "p2", signal, anyOutput)).toMatchObject({ status: "idle" });
+    expect(await helper.run(ren, makeSpec("claude/haiku"), "p2", signal, anyOutput)).toMatchObject({
+      status: "idle",
+    });
     expect(create).toHaveBeenCalledTimes(2);
     await helper.dispose();
   });
@@ -329,11 +376,19 @@ describe("createWarmHelper", () => {
     await helper.run(fresh.ren, makeSpec("antigravity/gemini-4-hydrogen"), "p1", signal, isJson);
     expect(helper.skippedUntil("antigravity")).toBeNull();
 
-    const reused = await helper.run(fresh.ren, makeSpec("antigravity/gemini-4-hydrogen"), "p2", signal, isJson);
+    const reused = await helper.run(
+      fresh.ren,
+      makeSpec("antigravity/gemini-4-hydrogen"),
+      "p2",
+      signal,
+      isJson,
+    );
     expect(reused).toMatchObject({ status: "idle", lastMessage: idleLimit });
     expect(fresh.create).toHaveBeenCalledTimes(1);
     expect(helper.skippedUntil("antigravity")).not.toBeNull();
-    expect(await helper.run(fresh.ren, makeSpec("antigravity/gemini-4-hydrogen"), "p3", signal, isJson)).toMatchObject({
+    expect(
+      await helper.run(fresh.ren, makeSpec("antigravity/gemini-4-hydrogen"), "p3", signal, isJson),
+    ).toMatchObject({
       status: SKIPPED_STATUS,
     });
     expect(fresh.create).toHaveBeenCalledTimes(1);
@@ -347,11 +402,23 @@ describe("createWarmHelper", () => {
       deleteThread,
       now: () => nowMs,
     });
-    const created = await helper2.run(onCreate.ren, makeSpec("antigravity/gemini-4-hydrogen"), "p1", signal, isJson);
+    const created = await helper2.run(
+      onCreate.ren,
+      makeSpec("antigravity/gemini-4-hydrogen"),
+      "p1",
+      signal,
+      isJson,
+    );
     expect(created).toMatchObject({ status: "idle", lastMessage: idleLimit });
     expect(helper2.skippedUntil("antigravity")).not.toBeNull();
     expect(
-      await helper2.run(onCreate.ren, makeSpec("antigravity/gemini-4-hydrogen"), "p2", signal, isJson)
+      await helper2.run(
+        onCreate.ren,
+        makeSpec("antigravity/gemini-4-hydrogen"),
+        "p2",
+        signal,
+        isJson,
+      ),
     ).toMatchObject({ status: SKIPPED_STATUS });
     expect(onCreate.create).toHaveBeenCalledTimes(1);
     log.mockRestore();
@@ -513,9 +580,13 @@ describe("createWarmHelper", () => {
     });
     const signal = new AbortController().signal;
 
-    await expect(helper.run(ren, makeSpec(), "p0", signal, anyOutput)).rejects.toThrow("create failed");
+    await expect(helper.run(ren, makeSpec(), "p0", signal, anyOutput)).rejects.toThrow(
+      "create failed",
+    );
 
-    await expect(helper.run(ren, makeSpec(), "p1", signal, anyOutput)).rejects.toThrow("wait failed");
+    await expect(helper.run(ren, makeSpec(), "p1", signal, anyOutput)).rejects.toThrow(
+      "wait failed",
+    );
     expect(deleteThread).toHaveBeenCalledWith("warm-1");
 
     const ok = await helper.run(ren, makeSpec(), "p2", signal, anyOutput);
@@ -538,7 +609,7 @@ describe("createWarmHelper", () => {
     const signal = new AbortController().signal;
     await helper.run(ren, makeSpec(), "p1", signal, (raw) => Boolean(raw?.startsWith("{")));
     await expect(
-      helper.run(ren, makeSpec(), "p2", signal, (raw) => Boolean(raw?.startsWith("{")))
+      helper.run(ren, makeSpec(), "p2", signal, (raw) => Boolean(raw?.startsWith("{"))),
     ).rejects.toThrow("fallback boom");
     expect(create).toHaveBeenCalledTimes(2);
     await helper.dispose();
@@ -550,11 +621,9 @@ describe("createWarmHelper", () => {
       () =>
         new Promise<void>((resolve) => {
           finishDelete = () => resolve();
-        })
+        }),
     );
-    const { ren, create } = fakeRen([
-      { status: "idle", lastMessage: '{"predictions":["One"]}' },
-    ]);
+    const { ren, create } = fakeRen([{ status: "idle", lastMessage: '{"predictions":["One"]}' }]);
     const helper = createWarmHelper({
       logPrefix: "[test]",
       timeoutMs: 5000,
@@ -563,7 +632,13 @@ describe("createWarmHelper", () => {
     });
     await helper.run(ren, makeSpec("claude/haiku"), "p1", new AbortController().signal, anyOutput);
     const controller = new AbortController();
-    const pending = helper.run(ren, makeSpec("antigravity/gemini-4-hydrogen"), "p2", controller.signal, anyOutput);
+    const pending = helper.run(
+      ren,
+      makeSpec("antigravity/gemini-4-hydrogen"),
+      "p2",
+      controller.signal,
+      anyOutput,
+    );
     await Promise.resolve();
     await Promise.resolve();
     controller.abort();
@@ -584,7 +659,7 @@ describe("createWarmHelper", () => {
       () =>
         new Promise((resolve) => {
           resolveCreate = resolve;
-        })
+        }),
     );
     const ren = { agents: { create } } as unknown as RenApi;
     const helper = createWarmHelper({
@@ -660,7 +735,13 @@ describe("createWarmHelper", () => {
     await predictionsHelper.dispose();
     expect(deleteThread).toHaveBeenCalledTimes(1);
 
-    const secondTitle = await titlesHelper.run(second.ren, makeSpec("claude/haiku-titles"), "t2", signal, anyOutput);
+    const secondTitle = await titlesHelper.run(
+      second.ren,
+      makeSpec("claude/haiku-titles"),
+      "t2",
+      signal,
+      anyOutput,
+    );
     expect(secondTitle?.lastMessage).toBe('{"title":"topic 2"}');
     expect(second.create).toHaveBeenCalledTimes(1);
     expect(second.runCalls).toEqual([{ id: "warm-1", prompt: "t2" }]);

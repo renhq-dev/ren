@@ -47,8 +47,8 @@ export function createRenHost(input: {
       detachAgentAndPublish(
         {
           ...agents(),
-          publishStoredRecord: input.publishStoredRecord,
-          publishWorkspaceUpdates: input.publishWorkspaceUpdates,
+          publishStoredRecord: (record) => input.publishStoredRecord(record),
+          publishWorkspaceUpdates: (workspaceIds) => input.publishWorkspaceUpdates(workspaceIds),
         },
         threadId,
       ),

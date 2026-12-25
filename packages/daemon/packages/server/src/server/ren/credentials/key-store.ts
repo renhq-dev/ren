@@ -95,7 +95,9 @@ async function validateKey(issuer: KeyIssuer, apiKey: string): Promise<void> {
     });
   } catch (error) {
     const timedOut = error instanceof Error && error.name === "TimeoutError";
-    throw new Error(timedOut ? `${name} took too long to answer.` : `Couldn't reach ${name}.`);
+    throw new Error(timedOut ? `${name} took too long to answer.` : `Couldn't reach ${name}.`, {
+      cause: error,
+    });
   }
   if (response.ok) {
     await response.body?.cancel().catch(() => undefined);

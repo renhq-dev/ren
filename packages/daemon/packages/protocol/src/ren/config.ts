@@ -11,7 +11,12 @@ export const RenConfigSchema = z.object({
   }),
   visuals: RenFeatureSchema,
   promptPredictions: RenFeatureSchema.extend({
-    model: z.string().regex(/^[^/]+\/.+$/).max(200).nullable().optional(),
+    model: z
+      .string()
+      .regex(/^[^/]+\/.+$/)
+      .max(200)
+      .nullable()
+      .optional(),
   }),
   mainCheckoutAutoUpdate: RenFeatureSchema,
 });
@@ -22,7 +27,12 @@ export const RenConfigPatchSchema = z.object({
   }).optional(),
   visuals: RenFeaturePatchSchema.optional(),
   promptPredictions: RenFeaturePatchSchema.extend({
-    model: z.string().regex(/^[^/]+\/.+$/).max(200).nullable().optional(),
+    model: z
+      .string()
+      .regex(/^[^/]+\/.+$/)
+      .max(200)
+      .nullable()
+      .optional(),
   }).optional(),
   mainCheckoutAutoUpdate: RenFeaturePatchSchema.optional(),
 });

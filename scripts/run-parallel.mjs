@@ -14,7 +14,16 @@ const TASKS = {
   oxfmt: [
     [
       bin("oxfmt"),
-      ["--check", "src", "server", "scripts", "packaging", "vite.config.ts", "vitest.config.ts"],
+      [
+        "--check",
+        "src",
+        "server",
+        "scripts",
+        "packaging",
+        "packages/daemon",
+        "vite.config.ts",
+        "vitest.config.ts",
+      ],
     ],
   ],
   oxlint: [
@@ -26,6 +35,7 @@ const TASKS = {
         "src",
         "server",
         "scripts",
+        "packages/daemon",
         "vite.config.ts",
         "vitest.config.ts",
       ],

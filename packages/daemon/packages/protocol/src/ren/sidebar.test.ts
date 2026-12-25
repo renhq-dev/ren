@@ -58,7 +58,14 @@ describe("sidebar state usage preferences", () => {
   it("trims, dedupes, and caps pin, order, and hidden keys while keeping their order", () => {
     const state = normalizeSidebarState({
       ...STORED_WITHOUT_USAGE,
-      usagePins: [" codex:1/balance/credits ", "claude:1/window/weekly", 4, "", null, "claude:1/window/weekly"],
+      usagePins: [
+        " codex:1/balance/credits ",
+        "claude:1/window/weekly",
+        4,
+        "",
+        null,
+        "claude:1/window/weekly",
+      ],
       usageOrder: ["codex:1", "claude:1", "codex:1", "  "],
       usageHidden: [" codex:1 ", "claude:1/window/weekly", "", null, 7, "codex:1"],
     });
@@ -85,11 +92,12 @@ describe("sidebar state usage preferences", () => {
   it("omits usageUnpinned when empty and caps it keeping the latest unpins", () => {
     expect("usageUnpinned" in DEFAULT_SIDEBAR_STATE).toBe(false);
     expect("usageUnpinned" in normalizeSidebarState(STORED_WITHOUT_USAGE)).toBe(false);
-    expect("usageUnpinned" in normalizeSidebarState({ ...STORED_WITHOUT_USAGE, usageUnpinned: [] })).toBe(
-      false
-    );
     expect(
-      "usageUnpinned" in normalizeSidebarState({ ...STORED_WITHOUT_USAGE, usageUnpinned: "antigravity:1/api-key" })
+      "usageUnpinned" in normalizeSidebarState({ ...STORED_WITHOUT_USAGE, usageUnpinned: [] }),
+    ).toBe(false);
+    expect(
+      "usageUnpinned" in
+        normalizeSidebarState({ ...STORED_WITHOUT_USAGE, usageUnpinned: "antigravity:1/api-key" }),
     ).toBe(false);
 
     const many = Array.from({ length: 80 }, (_, i) => `report:${i}/api-key`);

@@ -14,7 +14,7 @@ function readLines(block: string): Record<string, unknown> {
   const fields: Record<string, unknown> = {};
   for (const line of block.split(/\r?\n/)) {
     const match = /^([\w-]+):\s*(.+?)\s*$/.exec(line);
-    if (match) fields[match[1]!] = match[2]!.replace(/^(['"])(.*)\1$/, "$2");
+    if (match) fields[match[1]] = match[2].replace(/^(['"])(.*)\1$/, "$2");
   }
   return fields;
 }

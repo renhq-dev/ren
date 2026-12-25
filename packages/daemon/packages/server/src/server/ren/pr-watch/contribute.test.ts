@@ -4,11 +4,12 @@ import path from "node:path";
 import type { PluginServerContext } from "@ren/plugin/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DaemonBackgroundWorkInput } from "../../agent/background-work/index.js";
+import type * as GhModule from "./gh.js";
 import { saveState } from "./store.js";
 import type { Watch } from "./types.js";
 
 vi.mock("./gh.js", async (load) => ({
-  ...(await load<typeof import("./gh.js")>()),
+  ...(await load<typeof GhModule>()),
   defaultRunner: () => new Promise<string>(() => {}),
 }));
 

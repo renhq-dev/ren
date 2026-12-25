@@ -51,26 +51,37 @@ describe("visual tools", () => {
     expect(result.isError).toBe(true);
     expect(result.text).toContain("A static visual can't contain");
     expect(await readdir(dir)).toEqual([]);
-    await expect(render.input.parseAsync({ title: "x", html: "<p>x</p>", mode: "dynamic" })).rejects.toThrow();
+    await expect(
+      render.input.parseAsync({ title: "x", html: "<p>x</p>", mode: "dynamic" }),
+    ).rejects.toThrow(/Invalid option|static|interactive/i);
   });
 
   it("marks interactive prototypes and leaves auto visuals for ren to classify", async () => {
     const render = tool(createVisualTools({ dir: () => dir }), "render_visual");
     const forced = await call(render, { title: "Proto", html: "<p>x</p>", mode: "interactive" });
     const auto = await call(render, { title: "Auto", html: "<p>x</p>" });
-    const read = async (result: typeof forced) => readFile((result.structuredContent as { path: string }).path, "utf8");
+    const read = async (result: typeof forced) =>
+      readFile((result.structuredContent as { path: string }).path, "utf8");
     expect(await read(forced)).toContain('<meta name="ren-visual-mode" content="interactive">');
     expect(await read(auto)).not.toContain("ren-visual-mode");
   });
 
   it("rejects a missing title or HTML through the input schema", async () => {
     const render = tool(createVisualTools({ dir: () => dir }), "render_visual");
-    await expect(render.input.parseAsync({ title: "", html: "<p>x</p>" })).rejects.toThrow();
-    await expect(render.input.parseAsync({ title: "x" })).rejects.toThrow();
+    await expect(render.input.parseAsync({ title: "", html: "<p>x</p>" })).rejects.toThrow(
+      /Too small|title|>=1/i,
+    );
+    await expect(render.input.parseAsync({ title: "x" })).rejects.toThrow(
+      /Invalid input|html|string/i,
+    );
   });
 
   it("exports a PNG on request and keeps the visual when the export fails", async () => {
-    const png = vi.fn(async (htmlPath: string) => ({ path: htmlPath.replace(/\.html$/, ".png"), width: 1, height: 1 }));
+    const png = vi.fn(async (htmlPath: string) => ({
+      path: htmlPath.replace(/\.html$/, ".png"),
+      width: 1,
+      height: 1,
+    }));
     const render = tool(createVisualTools({ dir: () => dir, png }), "render_visual");
     const ok = await call(render, { title: "a", html: "<p>a</p>", exportPng: true });
     const okContent = ok.structuredContent as { path: string; pngPath: string };

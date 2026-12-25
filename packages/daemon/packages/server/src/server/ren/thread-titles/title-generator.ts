@@ -25,7 +25,18 @@ export const LOG_PREFIX = "[ren-thread-titles]";
 
 const MAX_TITLE_CHARS = 24;
 const MAX_TITLE_WORDS = 3;
-const TITLE_FILLER_WORDS = new Set(["a", "an", "and", "for", "in", "of", "on", "the", "to", "with"]);
+const TITLE_FILLER_WORDS = new Set([
+  "a",
+  "an",
+  "and",
+  "for",
+  "in",
+  "of",
+  "on",
+  "the",
+  "to",
+  "with",
+]);
 const MAX_PROMPT_CHARS = 4000;
 export const HELPER_TIMEOUT_MS = 45_000;
 const TIMELINE_RETRY_DELAYS_MS = [0, 150, 350, 750];
@@ -80,7 +91,7 @@ async function readFirstPrompt(
   ren: RenApi,
   threadId: string,
   turnId: string | null,
-  signal: AbortSignal
+  signal: AbortSignal,
 ): Promise<FirstPrompt> {
   const ref = ren.agents.ref(threadId);
   for (const waitMs of TIMELINE_RETRY_DELAYS_MS) {
@@ -110,7 +121,7 @@ function selectDefaultModel(models: readonly ProviderModelEntry[]): ProviderMode
 
 function resolveThinkingOptionId(
   model: ProviderModelEntry | undefined,
-  requested: string | undefined
+  requested: string | undefined,
 ): string | undefined {
   if (!requested) return undefined;
   return model?.thinkingOptions?.some((option) => option.id === requested) ? requested : undefined;
@@ -119,10 +130,12 @@ function resolveThinkingOptionId(
 function findNestedProviderModel(
   entries: readonly ProviderSnapshotEntry[],
   providerPrefix: string,
-  modelId: string
+  modelId: string,
 ): ModelMatch | null {
   const composite = `${providerPrefix}/${modelId}`.toLowerCase();
-  return selectableModels(entries).find(({ model }) => model.id.toLowerCase() === composite) ?? null;
+  return (
+    selectableModels(entries).find(({ model }) => model.id.toLowerCase() === composite) ?? null
+  );
 }
 
 function dedupeCandidates(candidates: readonly HelperCandidate[]): HelperCandidate[] {
@@ -138,7 +151,7 @@ function dedupeCandidates(candidates: readonly HelperCandidate[]): HelperCandida
 function resolveConfiguredCandidate(
   configured: ConfiguredProvider,
   modelEntries: readonly ProviderSnapshotEntry[],
-  byProvider: ReadonlyMap<string, ProviderSnapshotEntry>
+  byProvider: ReadonlyMap<string, ProviderSnapshotEntry>,
 ): HelperCandidate | null {
   const provider = configured.provider.trim();
   if (!provider) return null;
@@ -184,17 +197,17 @@ function resolveConfiguredCandidate(
 
 export function resolveCandidates(
   snapshot: RenProviderSnapshotResult,
-  configuredProviders: readonly ConfiguredProvider[]
+  configuredProviders: readonly ConfiguredProvider[],
 ): HelperCandidate[] {
-  const enabledEntries = snapshot.entries.filter((entry) => entry.enabled !== false);
+  const enabledEntries = snapshot.entries.filter((entry) => entry.enabled);
   const modelEntries = enabledEntries.filter((entry) => (entry.models?.length ?? 0) > 0);
   const byProvider = new Map(enabledEntries.map((entry) => [entry.provider, entry]));
 
   if (configuredProviders.length > 0) {
     return dedupeCandidates(
       configuredProviders.flatMap(
-        (configured) => resolveConfiguredCandidate(configured, modelEntries, byProvider) ?? []
-      )
+        (configured) => resolveConfiguredCandidate(configured, modelEntries, byProvider) ?? [],
+      ),
     );
   }
 
@@ -207,7 +220,7 @@ export function resolveCandidates(
 export function buildTitlePrompt(
   userPrompt: string,
   styleInstructions?: string | null,
-  nonce = randomBytes(8).toString("hex")
+  nonce = randomBytes(8).toString("hex"),
 ): string {
   const clippedPrompt =
     userPrompt.length > MAX_PROMPT_CHARS
@@ -282,7 +295,7 @@ export function sanitizeTitle(raw: string): string | null {
 
 function isTitleStillProvisional(
   currentTitle: string | null | undefined,
-  provisionalTitle: string | null
+  provisionalTitle: string | null,
 ): boolean {
   const normalized = currentTitle?.trim() ?? "";
   if (!normalized) return true;
@@ -290,9 +303,7 @@ function isTitleStillProvisional(
 }
 
 export function shouldTitle(thread: Pick<PluginHookAgent, "background" | "metadata">): boolean {
-  return (
-    !thread.background && !thread.metadata[DONE_METADATA_KEY]
-  );
+  return !thread.background && !thread.metadata[DONE_METADATA_KEY];
 }
 
 export async function generateThreadTitle(
@@ -301,7 +312,7 @@ export async function generateThreadTitle(
   ren: RenApi,
   signal: AbortSignal,
   warmHelper: WarmHelper,
-  renameThread: (threadId: string, title: string) => Promise<void>
+  renameThread: (threadId: string, title: string) => Promise<void>,
 ): Promise<void> {
   const ref = ren.agents.ref(hookThread.id);
   const markDone = (value: string | true) =>
@@ -326,7 +337,7 @@ export async function generateThreadTitle(
   const { config } = await ren.config.get();
   const candidates = resolveCandidates(
     await loadSnapshot(ren, thread.cwd),
-    config.metadataGeneration?.providers ?? []
+    config.metadataGeneration?.providers ?? [],
   );
   if (candidates.length === 0) return;
 
@@ -350,7 +361,7 @@ export async function generateThreadTitle(
           prompt,
           parse: parseGeneratedTitle,
         },
-        signal
+        signal,
       );
       if (generatedTitle) break;
     } catch (error) {

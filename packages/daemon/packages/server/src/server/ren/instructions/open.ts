@@ -19,25 +19,23 @@ export interface OpenDeps {
 }
 
 function withTimeout<T>(promise: Promise<T>, ms = LOOKUP_TIMEOUT_MS): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Timed out")), ms);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        reject(error);
-      }
-    );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise,
+    new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error("Timed out")), ms);
+    }),
+  ]).finally(() => {
+    clearTimeout(timer);
   });
 }
 
 async function parentHarness(ren: RenApi, provider: string): Promise<string> {
   try {
     const { config } = await withTimeout(ren.config.get());
-    const entry = (config as { providers?: Record<string, { extends?: unknown }> }).providers?.[provider];
+    const entry = (config as { providers?: Record<string, { extends?: unknown }> }).providers?.[
+      provider
+    ];
     return typeof entry?.extends === "string" && entry.extends ? entry.extends : provider;
   } catch {
     return provider;
@@ -57,7 +55,7 @@ async function defaultModel(ren: RenApi, provider: string, cwd: string): Promise
 export function createOpenHook(deps: OpenDeps) {
   return async (
     { request }: { request: PluginSessionOpenRequest },
-    { ren }: { ren: RenApi }
+    { ren }: { ren: RenApi },
   ): Promise<PluginSessionOpenRequest | undefined> => {
     if (
       request.background ||
@@ -76,12 +74,17 @@ export function createOpenHook(deps: OpenDeps) {
       ]);
       await deps
         .recordOpen(request.agentId, { provider: request.provider, at })
-        .catch((error: unknown) => deps.log?.(`Couldn't record the open of ${request.agentId}`, error));
+        .catch((error: unknown) =>
+          deps.log?.(`Couldn't record the open of ${request.agentId}`, error),
+        );
       const layers = resolveLayers(file, harness, model, deps.familyOf);
       if (layers.length === 0) return undefined;
       return {
         ...request,
-        appendSystemPrompt: [...(request.appendSystemPrompt ?? []), ...layers.map((layer) => layer.text)],
+        appendSystemPrompt: [
+          ...(request.appendSystemPrompt ?? []),
+          ...layers.map((layer) => layer.text),
+        ],
       };
     } catch (error) {
       deps.log?.(`Skipped instructions for ${request.agentId}`, error);

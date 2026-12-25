@@ -14,7 +14,7 @@ let main: string;
 let daemon: TestRenDaemon;
 let client: DaemonClient;
 let headAtLaunch: string | null;
-let turnGate: PromiseWithResolvers<void> | null;
+let turnGate: { promise: Promise<void>; resolve: () => void } | null;
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], {

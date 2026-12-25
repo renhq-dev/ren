@@ -130,7 +130,7 @@ interface TimelinePageLike {
 
 export function shouldPredictHook(
   agent: Pick<PluginHookAgent, "background" | "parentAgentId">,
-  outcome: PluginTurnOutcome
+  outcome: PluginTurnOutcome,
 ): boolean {
   return outcome.kind === "completed" && !agent.background && !agent.parentAgentId;
 }
@@ -138,8 +138,14 @@ export function shouldPredictHook(
 export function isInteractiveTopLevelThread(
   thread: Pick<
     RenAgent,
-    "archivedAt" | "background" | "internal" | "status" | "activeTurn" | "nextTurnPending" | "labels"
-  >
+    | "archivedAt"
+    | "background"
+    | "internal"
+    | "status"
+    | "activeTurn"
+    | "nextTurnPending"
+    | "labels"
+  >,
 ): boolean {
   if (thread.archivedAt || thread.background || thread.internal) return false;
   if (thread.status !== "idle" || thread.activeTurn || thread.nextTurnPending) return false;
@@ -166,13 +172,13 @@ function toCandidate(match: ModelMatch): HelperCandidate {
 function findExactModel(
   entries: readonly ProviderSnapshotEntry[],
   provider: string,
-  modelId: string
+  modelId: string,
 ): ModelMatch | null {
   const lowerProvider = provider.toLowerCase();
   const lowerModel = modelId.toLowerCase();
   const direct = selectableModels(entries).find(
     ({ entry, model }) =>
-      entry.provider.toLowerCase() === lowerProvider && model.id.toLowerCase() === lowerModel
+      entry.provider.toLowerCase() === lowerProvider && model.id.toLowerCase() === lowerModel,
   );
   if (direct) return direct;
   const nested = `${lowerProvider}/${lowerModel}`;
@@ -192,7 +198,7 @@ function dedupeCandidates(candidates: readonly HelperCandidate[]): HelperCandida
 export function resolvePredictionCandidates(
   snapshot: RenProviderSnapshotResult,
   configuredModel: string | null,
-  helper: Pick<WarmHelper, "skippedUntil">
+  helper: Pick<WarmHelper, "skippedUntil">,
 ): HelperCandidate[] {
   if (configuredModel) {
     const slash = configuredModel.indexOf("/");
@@ -200,7 +206,7 @@ export function resolvePredictionCandidates(
     const provider = configuredModel.slice(0, slash);
     const modelId = configuredModel.slice(slash + 1);
     const enabled = snapshot.entries.filter(
-      (entry) => entry.enabled !== false && (entry.models?.length ?? 0) > 0
+      (entry) => entry.enabled && (entry.models?.length ?? 0) > 0,
     );
     const match = findExactModel(enabled, provider, modelId);
     const modeId = match
@@ -211,7 +217,7 @@ export function resolvePredictionCandidates(
       : { provider, model: modelId, ...(modeId ? { modeId } : {}) };
     return filterUnskipped(
       dedupeCandidates([pinned, ...findCuratedFallbacks(snapshot).map(toCandidate)]),
-      helper
+      helper,
     );
   }
 
@@ -245,7 +251,7 @@ function isNonInteractiveTrigger(item: TimelineEntryLike["item"] | undefined): b
 function isInteractiveTriggerTurn(
   entries: readonly TimelineEntryLike[],
   turnId: string | null | undefined,
-  hasOlder: boolean
+  hasOlder: boolean,
 ): boolean {
   if (turnId) {
     const tagged = entries.filter((entry) => entry.turnId != null);
@@ -281,7 +287,7 @@ function entryText(entry: TimelineEntryLike): string {
 
 export function findObservedExchange(
   entries: readonly TimelineEntryLike[],
-  turnId?: string | null
+  turnId?: string | null,
 ): ObservedExchange | null {
   let reply: { entry: TimelineEntryLike; index: number } | null = null;
   for (let i = entries.length - 1; i >= 0; i--) {
@@ -306,7 +312,7 @@ export function findObservedExchange(
 
 export function extractPredictionContext(
   page: TimelinePageLike,
-  turnId?: string | null
+  turnId?: string | null,
 ): PredictionContext | null {
   const epoch = typeof page.epoch === "string" ? page.epoch : "";
   const entries = page.entries ?? [];
@@ -390,7 +396,7 @@ function formatHabits(context: PredictionContext, habits: readonly HabitPair[]):
     habits.length > 0
       ? habits.map(
           (habit) =>
-            `- Assistant ended: ${JSON.stringify(habit.assistantEnding)} -> User replied: ${JSON.stringify(habit.userReply)}`
+            `- Assistant ended: ${JSON.stringify(habit.assistantEnding)} -> User replied: ${JSON.stringify(habit.userReply)}`,
         )
       : context.userExamples.map((example) => `- User replied: ${JSON.stringify(example)}`);
   if (lines.length === 0) return [];
@@ -404,7 +410,7 @@ function formatHabits(context: PredictionContext, habits: readonly HabitPair[]):
 export function buildPredictionPrompt(
   context: PredictionContext,
   habits: readonly HabitPair[] = [],
-  nonce = randomBytes(8).toString("hex")
+  nonce = randomBytes(8).toString("hex"),
 ): string {
   const tag = `conversation_${nonce}`;
   const earlier = context.earlierContext.trim()
@@ -428,7 +434,7 @@ export function buildPredictionPrompt(
         ...earlier,
         "Latest assistant message (predict ONLY a direct next reply to THIS message):",
         context.latestAssistantMessage,
-      ].join("\n")
+      ].join("\n"),
     ),
     `</${tag}>`,
   ].join("\n");
@@ -451,10 +457,7 @@ function isRepeatableReply(key: string): boolean {
   return key.length <= MAX_REPEATABLE_CHARS && key.split(/\s+/).length <= MAX_REPEATABLE_WORDS;
 }
 
-function filterPredictions(
-  candidates: readonly unknown[],
-  lastPrompt: string | null
-): string[] {
+function filterPredictions(candidates: readonly unknown[], lastPrompt: string | null): string[] {
   const seen = new Set<string>();
   const last = lastPrompt ? normalizeComparable(lastPrompt) : null;
   const kept: string[] = [];
@@ -462,7 +465,8 @@ function filterPredictions(
     const text = cleanPrediction(candidate);
     if (!text) continue;
     const key = normalizeComparable(text);
-    if (!key || FILLER.has(key) || (key === last && !isRepeatableReply(key)) || seen.has(key)) continue;
+    if (!key || FILLER.has(key) || (key === last && !isRepeatableReply(key)) || seen.has(key))
+      continue;
     seen.add(key);
     kept.push(text);
     if (kept.length >= MAX_PREDICTIONS) break;
@@ -472,7 +476,7 @@ function filterPredictions(
 
 export function parsePredictionsOutput(
   raw: string | null | undefined,
-  lastUserPrompt: string | null = null
+  lastUserPrompt: string | null = null,
 ): string[] | null {
   return readJsonReply(raw, (value) => {
     const list = (value as { predictions?: unknown } | null)?.predictions;
@@ -484,7 +488,7 @@ async function readContext(
   ren: RenApi,
   threadId: string,
   turnId: string | null,
-  signal: AbortSignal
+  signal: AbortSignal,
 ): Promise<PredictionContext | null> {
   const ref = ren.agents.ref(threadId);
   for (const waitMs of TIMELINE_RETRY_DELAYS_MS) {
@@ -509,7 +513,7 @@ async function readContext(
     if (!older || older.epoch !== page.epoch) return context;
     return extractPredictionContext(
       { epoch: page.epoch, entries: [...older.entries, ...page.entries], hasOlder: older.hasOlder },
-      turnId
+      turnId,
     );
   }
   return null;
@@ -517,7 +521,7 @@ async function readContext(
 
 async function loadHabitExamples(
   thread: Pick<RenAgent, "id" | "cwd">,
-  observed: ObservedExchange | null
+  observed: ObservedExchange | null,
 ): Promise<HabitPair[]> {
   const file = join(renStateDir(), "prompt-predictions-habits.json");
   const pair = observed && createHabitPair(thread, observed);
@@ -536,7 +540,7 @@ export async function generatePromptPredictions(
   warmHelper: WarmHelper,
   store: PredictionStore,
   signal: AbortSignal,
-  isStale: () => boolean = () => signal.aborted
+  isStale: () => boolean = () => signal.aborted,
 ): Promise<void> {
   if (signal.aborted || isStale()) return;
 
@@ -558,7 +562,7 @@ export async function generatePromptPredictions(
   const candidates = resolvePredictionCandidates(
     snapshot,
     config.ren.promptPredictions.model ?? null,
-    warmHelper
+    warmHelper,
   );
   if (candidates.length === 0) return;
 
@@ -579,7 +583,7 @@ export async function generatePromptPredictions(
           prompt,
           parse: (raw) => parsePredictionsOutput(raw, context.lastUserPrompt),
         },
-        signal
+        signal,
       );
       if (predictions !== null) break;
     } catch (error) {

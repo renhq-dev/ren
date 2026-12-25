@@ -52,7 +52,7 @@ describe("createSidebarStore", () => {
         unreadIds: ["a2", "a2"],
         ...extras,
       }),
-      "utf8"
+      "utf8",
     );
 
     const store = createSidebarStore(file);
@@ -120,8 +120,10 @@ describe("createSidebarStore", () => {
     const file = join(dir, "sidebar.json");
     await writeFile(file, "{ broken", "utf8");
     const store = createSidebarStore(file);
-    await expect(store.read()).rejects.toThrow();
-    await expect(store.mutate(() => ({ changed: true, result: null }))).rejects.toThrow();
+    await expect(store.read()).rejects.toThrow(/JSON|property name|Unexpected/i);
+    await expect(store.mutate(() => ({ changed: true, result: null }))).rejects.toThrow(
+      /JSON|property name|Unexpected/i,
+    );
     expect(await readFile(file, "utf8")).toBe("{ broken");
   });
 
@@ -138,7 +140,12 @@ describe("createSidebarStore", () => {
     ]);
     expect(outcomes[0]).toMatchObject({ saved: true, state: { rev: 1, pinnedIds: ["a1"] } });
     expect(outcomes[1]).toMatchObject({ saved: false, state: { rev: 1, pinnedIds: ["a1"] } });
-    expect(await store.read()).toMatchObject({ rev: 2, pinnedIds: ["a1"], unreadIds: ["t1"], sortMode: "name" });
+    expect(await store.read()).toMatchObject({
+      rev: 2,
+      pinnedIds: ["a1"],
+      unreadIds: ["t1"],
+      sortMode: "name",
+    });
   });
 
   it("sends a subscriber the current state, then every saved change until it unsubscribes", async () => {

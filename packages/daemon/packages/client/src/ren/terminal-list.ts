@@ -11,10 +11,9 @@ export interface TerminalListObservation extends Omit<
   "subscribe"
 > {
   subscribe(
-    observer: Omit<
-      Parameters<OwnedSubscription<TerminalListPayload>["subscribe"]>[0],
-      "update"
-    > & { update: (list: TerminalListPayload) => void },
+    observer: Omit<Parameters<OwnedSubscription<TerminalListPayload>["subscribe"]>[0], "update"> & {
+      update: (list: TerminalListPayload) => void;
+    },
   ): () => void;
 }
 
@@ -33,6 +32,6 @@ export function terminalList(
           if (message.type === "terminals_changed") update(message.payload);
         },
       }),
-    release: observation.release,
+    release: () => observation.release(),
   };
 }

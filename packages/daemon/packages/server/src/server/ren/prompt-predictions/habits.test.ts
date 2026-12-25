@@ -82,7 +82,10 @@ describe("createHabitPair", () => {
   });
 
   it("clips the ending to its single-line tail and skips one that carries a secret", () => {
-    const ending = observe("a", `${"intro\n\n".repeat(100)}Pick:\n- a) keep\n- b) drop`)!.assistantEnding;
+    const ending = observe(
+      "a",
+      `${"intro\n\n".repeat(100)}Pick:\n- a) keep\n- b) drop`,
+    )!.assistantEnding;
     expect(ending.length).toBeLessThanOrEqual(180);
     expect(ending).toMatch(/^….*Pick: - a\) keep - b\) drop$/);
     expect(observe("a", `sk-live-abcdef123456 ${"tail ".repeat(60)}`)).toBeNull();
@@ -104,7 +107,9 @@ describe("habit store", () => {
   });
 
   it("writes privately and atomically, serializes concurrent writes, and evicts past the cap", async () => {
-    await Promise.all(Array.from({ length: MAX_HABIT_PAIRS + 5 }, (_, i) => recordHabit(file, pair(`t1:${i}`))));
+    await Promise.all(
+      Array.from({ length: MAX_HABIT_PAIRS + 5 }, (_, i) => recordHabit(file, pair(`t1:${i}`))),
+    );
     const saved = JSON.parse(await readFile(file, "utf8")) as HabitPair[];
     expect(saved).toHaveLength(MAX_HABIT_PAIRS);
     expect(saved[0].id).toBe("t1:5");
@@ -116,7 +121,10 @@ describe("habit store", () => {
   it("never records the same message twice, and replaces it when a new history reuses its position", async () => {
     await recordHabit(file, pair("t1:1", { userReply: "a" }));
     await recordHabit(file, pair("t1:2"));
-    await recordHabit(file, pair("t1:1", { userReply: "a", recordedAt: "2027-01-01T00:00:00.000Z" }));
+    await recordHabit(
+      file,
+      pair("t1:1", { userReply: "a", recordedAt: "2027-01-01T00:00:00.000Z" }),
+    );
     expect(await readHabits(file)).toEqual([pair("t1:1", { userReply: "a" }), pair("t1:2")]);
     await recordHabit(file, pair("t1:1", { userReply: "b" }));
     expect((await readHabits(file)).map((entry) => entry.userReply)).toEqual(["reply t1:2", "b"]);
@@ -152,24 +160,25 @@ describe("selectHabitExamples", () => {
       "g2",
       "g1",
     ]);
-    expect(selectHabitExamples(pairs, { id: "new", cwd: "/new" }).map((entry) => entry.id)).toEqual([
-      "g2",
-      "c2",
-      "s2",
-      "s1",
-      "c1",
-      "g1",
-    ]);
+    expect(selectHabitExamples(pairs, { id: "new", cwd: "/new" }).map((entry) => entry.id)).toEqual(
+      ["g2", "c2", "s2", "s1", "c1", "g1"],
+    );
   });
 
   it("caps the examples and keeps at most two of the same reply", () => {
     const repeats = ["a", "A", "a.", "`a`", " a "].map((userReply, i) =>
-      pair(`r${i}`, { threadId: "t2", userReply })
+      pair(`r${i}`, { threadId: "t2", userReply }),
     );
-    const selected = selectHabitExamples([pair("yeet", { threadId: "t2", userReply: "yeet" }), ...repeats], thread);
+    const selected = selectHabitExamples(
+      [pair("yeet", { threadId: "t2", userReply: "yeet" }), ...repeats],
+      thread,
+    );
     expect(selected.map((entry) => entry.id)).toEqual(["r4", "r3", "yeet"]);
     expect(
-      selectHabitExamples(Array.from({ length: 20 }, (_, i) => pair(`n${i}`, { threadId: `t${i + 2}` })), thread)
+      selectHabitExamples(
+        Array.from({ length: 20 }, (_, i) => pair(`n${i}`, { threadId: `t${i + 2}` })),
+        thread,
+      ),
     ).toHaveLength(MAX_HABIT_EXAMPLES);
   });
 
@@ -198,7 +207,10 @@ describe("selectHabitExamples", () => {
       "g2",
     ]);
     expect(
-      selectHabitExamples(Array.from({ length: 5 }, (_, i) => pair(`only${i}`)), thread)
+      selectHabitExamples(
+        Array.from({ length: 5 }, (_, i) => pair(`only${i}`)),
+        thread,
+      ),
     ).toHaveLength(MAX_SAME_THREAD_HABITS);
 
     const withDupes = [
@@ -208,6 +220,10 @@ describe("selectHabitExamples", () => {
       pair("s3", { userReply: "b" }),
       pair("s4", { userReply: "b" }),
     ];
-    expect(selectHabitExamples(withDupes, thread).map((entry) => entry.id)).toEqual(["s4", "s3", "c1"]);
+    expect(selectHabitExamples(withDupes, thread).map((entry) => entry.id)).toEqual([
+      "s4",
+      "s3",
+      "c1",
+    ]);
   });
 });
