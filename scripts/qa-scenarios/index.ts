@@ -1,12 +1,18 @@
+import { composerDraftMentionQueueScenario } from "./composerDraftMentionQueue.ts";
 import { hostSettingsIsolationScenario } from "./hostSettingsIsolation.ts";
 import { multiHostProvenanceScenario } from "./multiHostProvenance.ts";
+import { offlineReconnectRecoveryScenario } from "./offlineReconnectRecovery.ts";
 import { sidebarAndKeyboardFlowScenario } from "./sidebarAndKeyboardFlow.ts";
+import { timelineScrollAndStreamScenario } from "./timelineScrollAndStream.ts";
 import type { QaScenario } from "./types.ts";
 
 export const QA_SCENARIOS: readonly QaScenario[] = [
   multiHostProvenanceScenario,
   hostSettingsIsolationScenario,
   sidebarAndKeyboardFlowScenario,
+  timelineScrollAndStreamScenario,
+  composerDraftMentionQueueScenario,
+  offlineReconnectRecoveryScenario,
 ];
 
 export const QA_SCENARIO_NAMES: readonly string[] = QA_SCENARIOS.map((scenario) => scenario.name);

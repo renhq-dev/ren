@@ -114,96 +114,82 @@ const INTERACTIVE_STATES = [
   {
     name: 'Resting tone="accent" ghost button',
     mode: "rest",
-    target:
-      '[data-design-section="buttons"] button[data-tone="accent"][class*="ghost"]:not([class*="icon"])',
+    target: '[data-design-section="buttons"] [data-a11y-state="accent-ghost"]',
   },
   {
     name: 'Hovered tone="accent" ghost button',
     mode: "hover",
-    target:
-      '[data-design-section="buttons"] button[data-tone="accent"][class*="ghost"]:not([class*="icon"])',
+    target: '[data-design-section="buttons"] [data-a11y-state="accent-ghost"]',
   },
   {
     name: 'Active tone="accent" ghost button',
     mode: "active",
-    target:
-      '[data-design-section="buttons"] button[data-tone="accent"][class*="ghost"]:not([class*="icon"])',
+    target: '[data-design-section="buttons"] [data-a11y-state="accent-ghost"]',
   },
   {
     name: 'Resting tone="accent" secondary button',
     mode: "rest",
-    target:
-      '[data-design-section="buttons"] button[data-tone="accent"][class*="secondary"]:not([class*="icon"])',
+    target: '[data-design-section="buttons"] [data-a11y-state="accent-secondary"]',
   },
   {
     name: 'Hovered tone="accent" secondary button',
     mode: "hover",
-    target:
-      '[data-design-section="buttons"] button[data-tone="accent"][class*="secondary"]:not([class*="icon"])',
+    target: '[data-design-section="buttons"] [data-a11y-state="accent-secondary"]',
   },
   {
     name: 'Active tone="accent" secondary button',
     mode: "active",
-    target:
-      '[data-design-section="buttons"] button[data-tone="accent"][class*="secondary"]:not([class*="icon"])',
+    target: '[data-design-section="buttons"] [data-a11y-state="accent-secondary"]',
   },
   {
     name: "Hovered primary button",
     mode: "hover",
-    target:
-      '[data-design-section="buttons"] button[class*="primary"]:not([data-tone]):not(:disabled):not([aria-disabled="true"])',
+    target: '[data-design-section="buttons"] [data-a11y-state="primary"]',
   },
   {
     name: "Active primary button",
     mode: "active",
-    target:
-      '[data-design-section="buttons"] button[class*="primary"]:not([data-tone]):not(:disabled):not([aria-disabled="true"])',
+    target: '[data-design-section="buttons"] [data-a11y-state="primary"]',
   },
   {
     name: "Resting solid destructive primary button",
     mode: "rest",
-    target:
-      '[data-design-section="buttons"] button[class*="primary"][data-tone="danger"]:not(:disabled):not([aria-disabled="true"])',
+    target: '[data-design-section="buttons"] [data-a11y-state="primary-danger"]',
   },
   {
     name: "Hovered solid destructive primary button",
     mode: "hover",
-    target:
-      '[data-design-section="buttons"] button[class*="primary"][data-tone="danger"]:not(:disabled):not([aria-disabled="true"])',
+    target: '[data-design-section="buttons"] [data-a11y-state="primary-danger"]',
   },
   {
     name: "Active solid destructive primary button",
     mode: "active",
-    target:
-      '[data-design-section="buttons"] button[class*="primary"][data-tone="danger"]:not(:disabled):not([aria-disabled="true"])',
+    target: '[data-design-section="buttons"] [data-a11y-state="primary-danger"]',
   },
   {
     name: "Selected choice card",
     mode: "rest",
-    target:
-      '[data-design-section="inputs"] label:has(input[type="radio"]:checked):has([class*="description"])',
+    target: '[data-design-section="inputs"] [data-a11y-state="choice-card-selected"]',
   },
   {
     name: "Hovered choice card",
     mode: "hover",
-    target:
-      '[data-design-section="inputs"] label:has(input[type="radio"]:not(:checked):not(:disabled)):has([class*="description"])',
+    target: '[data-design-section="inputs"] [data-a11y-state="choice-card-unselected"]',
   },
   {
     name: "Active choice card",
     mode: "active",
-    target:
-      '[data-design-section="inputs"] label:has(input[type="radio"]:not(:checked):not(:disabled)):has([class*="description"])',
+    target: '[data-design-section="inputs"] [data-a11y-state="choice-card-unselected"]',
   },
   {
     name: "Hovered settings group row",
     mode: "hover",
-    target: '[data-design-section="inputs"] [class*="groupCard"] > button:has([class*="subtitle"])',
+    target: '[data-design-section="inputs"] [data-a11y-state="settings-group-row"]',
   },
   {
     name: "Active settings group row",
     mode: "active",
-    target: '[data-design-section="inputs"] [class*="groupCard"] > button:has([class*="subtitle"])',
+    target: '[data-design-section="inputs"] [data-a11y-state="settings-group-row"]',
   },
   {
     name: "Hovered checked switch",

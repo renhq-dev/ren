@@ -508,6 +508,7 @@ export function InputsSection() {
             checked={card() === "files"}
             label="Rewind messages and files"
             description="Files edited after this message go back too"
+            data-a11y-state="choice-card-selected"
             onChange={() => setCard("files")}
           />
           <ChoiceRow
@@ -534,6 +535,7 @@ export function InputsSection() {
             checked={engine() === "host"}
             label={VOICE_ENGINE_LABELS.host}
             description="Transcribes locally on the primary host after you finish speaking"
+            data-a11y-state="choice-card-unselected"
             onChange={() => setEngine("host")}
           />
           <ChoiceRow
@@ -577,7 +579,7 @@ export function InputsSection() {
                   </span>
                   <Switch checked={visuals()} onChange={setVisuals} aria-label="Visuals" />
                 </label>
-                <button type="button" class={list.row}>
+                <button type="button" class={list.row} data-a11y-state="settings-group-row">
                   <Tags size={18} strokeWidth={2} class={list.icon} />
                   <span class={list.body}>
                     <span class={list.title}>Thread titles</span>

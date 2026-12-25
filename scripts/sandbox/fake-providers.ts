@@ -310,7 +310,7 @@ class SandboxAgentSession implements AgentSession {
       const scenario = !this.scenarioConsumed ? this.scenarioTag : null;
       this.scenarioConsumed = true;
 
-      if (scenario === "streaming") {
+      if (scenario === "streaming" || /\bstart streaming\b/i.test(text)) {
         await this.runStreamingScenario();
         return;
       }
@@ -322,7 +322,7 @@ class SandboxAgentSession implements AgentSession {
         await this.runSubagentScenario();
         return;
       }
-      if (scenario === "queued") {
+      if (scenario === "queued" || /\bhold queue turn\b/i.test(text)) {
         await this.runQueuedHoldScenario();
         return;
       }
@@ -377,12 +377,29 @@ class SandboxAgentSession implements AgentSession {
     });
     const chunks = [
       "Streaming live benchmark notes from `src/stream/coalescer.ts`.\n\n",
+      "### Coalescer findings\n\n",
       "- **Bucket reuse:** avoids cloning the frame array on every incoming delta.\n",
       "- **Scroll anchor:** keeps reading offset locked while new chunks append below.\n",
       "- **Markdown parser:** keeps open fenced blocks out of the LRU until closed.\n\n",
       "```ts\nexport function flushFrame(buckets: Map<string, string[]>): number {\n",
       "  let emitted = 0;\n  for (const parts of buckets.values()) emitted += parts.length;\n",
       "  buckets.clear();\n  return emitted;\n}\n```\n\n",
+      "### Frame budget breakdown\n\n",
+      "1. **Input coalescing:** merges consecutive assistant text deltas inside one animation frame so layout recalculates once per 8.3 ms budget.\n",
+      "2. **Anchor pinning:** records the nearest visible block offset above the fold whenever the reader scrolls away from the live tail.\n",
+      "3. **Turn settle:** reconciles trailing status rows and working slots without snapping a detached reader back to the bottom.\n\n",
+      "```ts\nexport interface FrameSample {\n",
+      "  readonly frame: number;\n",
+      "  readonly commitMs: number;\n",
+      "  readonly anchorDriftPx: number;\n",
+      "}\n\n",
+      "export function withinBudget(sample: FrameSample): boolean {\n",
+      "  return sample.commitMs <= 8.3 && Math.abs(sample.anchorDriftPx) <= 1;\n",
+      "}\n```\n\n",
+      "### Verification checklist\n\n",
+      "- Checked desktop 1440x900 viewport with sidebar open and long code fences rendered.\n",
+      "- Checked mobile 390x844 viewport with touch momentum scrolling and safe-area clearance.\n",
+      "- Checked rapid turn completion handoff into idle state with zero layout jump.\n\n",
       "Continuing live frame sampling while the turn stays active… ",
     ];
     for (const chunk of chunks) {

@@ -8,7 +8,8 @@ interface ChoiceRowProps {
   name?: string;
   checked: boolean;
   disabled?: boolean;
-  "aria-disabled"?: "true" | boolean;
+  "aria-disabled"?: "true" | boolean | undefined;
+  "data-a11y-state"?: string | undefined;
   label: JSX.Element;
   description?: JSX.Element;
   class?: string;
@@ -18,7 +19,7 @@ interface ChoiceRowProps {
 
 export function ChoiceRow(props: ChoiceRowProps) {
   const control = (rowClass: string) => (
-    <label class={rowClass}>
+    <label class={rowClass} data-a11y-state={props["data-a11y-state"]}>
       <span class={styles.indicatorSlot}>
         <input
           type={props.type}

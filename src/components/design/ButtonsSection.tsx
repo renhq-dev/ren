@@ -437,10 +437,10 @@ export function ButtonsSection() {
           <div class={styles.pressTier}>
             <Caption>Tier 2 tactile actions</Caption>
             <div class={s.row}>
-              <Button variant="primary" size="sm">
+              <Button variant="primary" size="sm" data-a11y-state="primary">
                 Save
               </Button>
-              <Button variant="primary" tone="danger" size="sm">
+              <Button variant="primary" tone="danger" size="sm" data-a11y-state="primary-danger">
                 Archive anyway
               </Button>
               <Button variant="secondary" size="sm">
@@ -481,14 +481,24 @@ export function ButtonsSection() {
               <>
                 <Caption>{tone}</Caption>
                 <div class={styles.cell}>
-                  <Button variant="ghost" size="sm" tone={tone}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    tone={tone}
+                    data-a11y-state={tone === "accent" ? "accent-ghost" : undefined}
+                  >
                     {tone === "accent"
                       ? copy("Done", "Done editing 99+ items")
                       : copy("Needs choice", "Choose permissions before running")}
                   </Button>
                 </div>
                 <div class={styles.cell}>
-                  <Button variant="secondary" size="md" tone={tone}>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    tone={tone}
+                    data-a11y-state={tone === "accent" ? "accent-secondary" : undefined}
+                  >
                     <Show
                       when={tone === "accent"}
                       fallback={

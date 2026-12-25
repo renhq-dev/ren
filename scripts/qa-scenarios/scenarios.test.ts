@@ -24,6 +24,9 @@ describe("qa-scenarios registry", () => {
         "multi-host-provenance",
         "host-settings-isolation",
         "sidebar-and-keyboard-flow",
+        "timeline-scroll-and-stream",
+        "composer-draft-mention-queue",
+        "offline-reconnect-recovery",
       ]),
     );
     expect(getQaScenario("missing-scenario")).toBeUndefined();
