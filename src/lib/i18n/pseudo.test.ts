@@ -84,6 +84,18 @@ describe("en-XA pseudo-locale and catalog validator", () => {
     expect(cmdWithProse).toContain("git checkout {branch}");
     expect(cmdWithProse).not.toContain("to switch branches");
 
+    const checkoutMain = pseudoLocalizePlain("Run git checkout main to reset");
+    expect(checkoutMain).toContain("git checkout main");
+    expect(checkoutMain).not.toContain("to reset");
+
+    const vitestRun = pseudoLocalizePlain("Run pnpm vitest run before shipping");
+    expect(vitestRun).toContain("pnpm vitest run");
+    expect(vitestRun).not.toContain("before shipping");
+
+    const gitDiffFile = pseudoLocalizePlain("Inspect git diff {name}.json now");
+    expect(gitDiffFile).toContain("git diff {name}.json");
+    expect(gitDiffFile).not.toContain("{name}.jšööñ");
+
     const placeholderFile = pseudoLocalizePlain("Open {name}.json now");
     expect(placeholderFile).toContain("{name}.json");
     expect(placeholderFile).not.toContain("{name}.jšööñ");

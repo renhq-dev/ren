@@ -23,8 +23,26 @@ const ACCENT_MAP = new Map([
 
 const VOWELS = new Set(["a", "e", "i", "o", "u", "A", "E", "I", "O", "U"]);
 
-const PRESERVED_SPAN_RE =
-  /`[^`\n]+`|https?:\/\/[^\s<>"{}|\\^`[\]]+|\bpnpm\s+(?:run\s+[a-z0-9:._-]+|install|vitest|test|build)(?:\s+(?:--?[a-z0-9-]+|\uE000\d+\uE001))*|\bnpm\s+(?:run\s+[a-z0-9:._-]+|install|test)(?:\s+--?[a-z0-9-]+)*|\bgit\s+(?:status|checkout|pull|push|rebase|merge|diff|log|commit|branch|worktree|stash|fetch|clone)(?:\s+(?:--?[a-z0-9-]+|\uE000\d+\uE001))*|\bcargo\s+(?:build|test|clippy|check|run)(?:\s+--?[a-z0-9-]+)*|\bnode\s+(?:(?:[a-zA-Z0-9._-]|\uE000\d+\uE001)+\/)+(?:[a-zA-Z0-9._-]|\uE000\d+\uE001)+|\bren\s+(?:up|service(?:\s+(?:install|uninstall|restart|status))?|start|stop|restart|status|deploy)\b|\B--[a-z0-9][a-z0-9-]*\b|(?:(?:[a-zA-Z0-9._-]|\uE000\d+\uE001)+\/)+(?:[a-zA-Z0-9._-]|\uE000\d+\uE001)+|(?<![a-zA-Z0-9_])(?:[a-zA-Z0-9_-]|\uE000\d+\uE001)+\.(?:ts|tsx|js|mjs|cjs|json|md|css|html|toml|yml|yaml|sh|rs|swift|lproj)\b|\uE000\d+\uE001/g;
+const CLI_ARG_TOKEN =
+  "(?:--?[a-z0-9][a-z0-9-]*(?:=(?:[a-zA-Z0-9._:/-]|\\uE000\\d+\\uE001)+)?|(?:[a-zA-Z0-9._:/-]|\\uE000\\d+\\uE001)*(?:[./:_\\uE000-](?:[a-zA-Z0-9._:/-]|\\uE000\\d+\\uE001)*)+|(?!(?:to|for|in|and|or|with|before|after|from|then|on|at|of|the|a|an|is|are|now|when|if|that|this)\\b)[a-zA-Z0-9_.-]+)";
+
+const PRESERVED_SPAN_RE = new RegExp(
+  [
+    "`[^`\\n]+`",
+    'https?:\\/\\/[^\\s<>"{}|\\\\^`[\\]]+',
+    `\\bpnpm\\s+(?:run\\s+[a-z0-9:._-]+|install|vitest|test|build)(?:\\s+${CLI_ARG_TOKEN})*`,
+    `\\bnpm\\s+(?:run\\s+[a-z0-9:._-]+|install|test)(?:\\s+${CLI_ARG_TOKEN})*`,
+    `\\bgit\\s+(?:status|checkout|pull|push|rebase|merge|diff|log|commit|branch|worktree|stash|fetch|clone)(?:\\s+${CLI_ARG_TOKEN})*`,
+    `\\bcargo\\s+(?:build|test|clippy|check|run)(?:\\s+${CLI_ARG_TOKEN})*`,
+    "\\bnode\\s+(?:(?:[a-zA-Z0-9._-]|\\uE000\\d+\\uE001)+\\/)+(?:[a-zA-Z0-9._-]|\\uE000\\d+\\uE001)+",
+    "\\bren\\s+(?:up|service(?:\\s+(?:install|uninstall|restart|status))?|start|stop|restart|status|deploy)\\b",
+    "\\B--[a-z0-9][a-z0-9-]*\\b",
+    "(?:(?:[a-zA-Z0-9._-]|\\uE000\\d+\\uE001)+\\/)+(?:[a-zA-Z0-9._-]|\\uE000\\d+\\uE001)+",
+    "(?<![a-zA-Z0-9_])(?:[a-zA-Z0-9_-]|\\uE000\\d+\\uE001)+\\.(?:ts|tsx|js|mjs|cjs|json|md|css|html|toml|yml|yaml|sh|rs|swift|lproj)\\b",
+    "\\uE000\\d+\\uE001",
+  ].join("|"),
+  "g",
+);
 
 const SENTINEL_RE = /\uE000(\d+)\uE001/g;
 
