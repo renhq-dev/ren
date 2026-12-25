@@ -86,18 +86,18 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
       (!active || active === document.body ? topPopover()?.opener?.() : undefined);
     const sidebarEl = options.sidebarEl?.();
     const rowEl =
-      sidebarEl?.querySelector?.<HTMLElement>(
+      sidebarEl?.querySelector<HTMLElement>(
         `[data-drag-key="thread:${escapeSelectorValue(threadId)}"]`,
       ) ?? null;
-    const sidebarMenu = document.querySelector?.("[data-sidebar-menu]") ?? null;
+    const sidebarMenu = document.querySelector("[data-sidebar-menu]");
     const inSidebarMenu = Boolean(
       sidebarMenu &&
-      ((active && sidebarMenu.contains?.(active)) || !active || active === document.body),
+      ((active && sidebarMenu.contains(active)) || !active || active === document.body),
     );
     const inArchivedRow = Boolean(
       rowEl &&
-      ((active && rowEl.contains?.(active)) ||
-        (inSidebarMenu && popoverOrigin && rowEl.contains?.(popoverOrigin))),
+      ((active && rowEl.contains(active)) ||
+        (inSidebarMenu && popoverOrigin && rowEl.contains(popoverOrigin))),
     );
     const sidebarFallback = inArchivedRow ? captureRowRemovalFallback(sidebarEl, rowEl) : [];
 
