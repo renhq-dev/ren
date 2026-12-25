@@ -75,6 +75,7 @@ import type {
   AgentSlashCommand,
   AgentStreamEvent,
   AgentTimelineItem,
+  AgentUsage,
   ImportProviderSessionInput,
   ImportProviderSessionContext,
   ResolveAgentDefaultModeInput,
@@ -16429,6 +16430,82 @@ test("session metrics reach the agent snapshot, stay off the stream, and survive
     agent.id,
   );
   expect(toAgentPayload(resumed).sessionMetrics).toEqual(metrics);
+  await restarted.closeAgent(agent.id);
+});
+
+test("lastUsage survives runtime closure, stored state dispatches, and daemon restart until refreshed", async () => {
+  const workdir = mkdtempSync(join(tmpdir(), "agent-manager-last-usage-"));
+  onTestFinished(() => rmSync(workdir, { recursive: true, force: true }));
+  const storage = new AgentStorage(join(workdir, "agents"), logger);
+  const client = new SessionRecordingAgentClient();
+  const manager = new AgentManager({ clients: { codex: client }, registry: storage, logger });
+  const agent = await manager.createAgent({ provider: "codex", cwd: workdir }, undefined, {
+    workspaceId: undefined,
+  });
+  const initialUsage: AgentUsage = {
+    inputTokens: 1_500,
+    outputTokens: 450,
+    contextWindowMaxTokens: 200_000,
+    contextWindowUsedTokens: 48_000,
+  };
+
+  client.sessions[0].pushEvent({ type: "usage_updated", provider: "codex", usage: initialUsage });
+  await manager.flush();
+  expect(toAgentPayload(manager.getAgent(agent.id)!).lastUsage).toEqual(initialUsage);
+
+  await manager.closeAgent(agent.id);
+  await manager.flush();
+
+  const stored = await storage.get(agent.id);
+  expect(stored?.lastUsage).toEqual(initialUsage);
+  expect(buildStoredAgentPayload(stored!, ["codex"], (_p, own) => own ?? {}).lastUsage).toEqual(
+    initialUsage,
+  );
+
+  const sleepingEvents: AgentManagerEvent[] = [];
+  manager.subscribe((event) => sleepingEvents.push(event), {
+    agentId: agent.id,
+    replayState: false,
+  });
+  await manager.setMetadata(agent.id, { note: "while-sleeping" });
+  expect(sleepingEvents).toContainEqual(
+    expect.objectContaining({
+      type: "agent_state",
+      agent: expect.objectContaining({ lifecycle: "closed", lastUsage: initialUsage }),
+    }),
+  );
+
+  const restarted = new AgentManager({ clients: { codex: client }, registry: storage, logger });
+  const reloadedRecord = await storage.get(agent.id);
+  const resumed = await restarted.resumeAgentFromPersistence(
+    reloadedRecord!.persistence!,
+    { cwd: workdir },
+    agent.id,
+  );
+  expect(toAgentPayload(resumed).lastUsage).toEqual(initialUsage);
+
+  const freshUsage: AgentUsage = {
+    inputTokens: 2_200,
+    outputTokens: 600,
+    contextWindowMaxTokens: 200_000,
+    contextWindowUsedTokens: 61_000,
+  };
+  const resumedSession = resumed.session as TestAgentSession;
+  resumedSession.pushEvent({ type: "usage_updated", provider: "codex", usage: freshUsage });
+  await restarted.flush();
+  expect(toAgentPayload(restarted.getAgent(agent.id)!).lastUsage).toEqual(freshUsage);
+
+  resumedSession.pushEvent({
+    type: "turn_completed",
+    provider: "codex",
+    usage: { outputTokens: 720 },
+  });
+  await restarted.flush();
+  expect(toAgentPayload(restarted.getAgent(agent.id)!).lastUsage).toEqual({
+    ...freshUsage,
+    outputTokens: 720,
+  });
+
   await restarted.closeAgent(agent.id);
 });
 

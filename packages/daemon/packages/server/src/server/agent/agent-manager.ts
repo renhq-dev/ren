@@ -94,7 +94,7 @@ import {
   isSlashCommandPrompt,
   prepareProviderSwitchHandoff,
 } from "../ren/context-handoff/index.js";
-import { toStoredAgentRecord } from "./agent-projections.js";
+import { sanitizeUsage, toStoredAgentRecord } from "./agent-projections.js";
 import { sanitizeAgentMetrics, withModelMetric } from "./agent-metrics.js";
 import {
   applyProviderOptionsPatch,
@@ -2840,6 +2840,7 @@ export class AgentManager {
             metadata: record.metadata,
             attention: extractAttention(record),
             // Shown until the reopened session reports its own.
+            lastUsage: sanitizeUsage(record.lastUsage),
             sessionMetrics: record.sessionMetrics,
             storedRuntimeInfo: record.runtimeInfo,
           }
@@ -3024,6 +3025,7 @@ export class AgentManager {
           controls: undefined,
           capabilities: undefined,
           runtimeInfo: undefined,
+          lastUsage: undefined,
           sessionMetrics: undefined,
           lastStatus: "closed",
           updatedAt: new Date().toISOString(),
@@ -4427,7 +4429,7 @@ export class AgentManager {
         unsubscribeSession: null,
         persistence: record.persistence ?? null,
         lastUserMessageAt: record.lastUserMessageAt ? new Date(record.lastUserMessageAt) : null,
-        lastUsage: undefined,
+        lastUsage: sanitizeUsage(record.lastUsage),
         sessionMetrics: record.sessionMetrics,
         lastError: record.lastError ?? undefined,
         attention,

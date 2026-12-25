@@ -8,7 +8,7 @@ import type { HeapProfiler } from "node:inspector";
 
 import { createTestLogger } from "../../test-utils/test-logger.js";
 import { writeJsonFileAtomic } from "../atomic-file.js";
-import { AgentStorage, type StoredAgentRecord } from "./agent-storage.js";
+import { AgentStorage, parseStoredAgentRecord, type StoredAgentRecord } from "./agent-storage.js";
 import { buildConfigOverrides, buildSessionConfig } from "../persistence-hooks.js";
 import type { ManagedAgent } from "./agent-manager.js";
 import type {
@@ -434,6 +434,37 @@ describe("AgentStorage", () => {
     await reloaded.applySnapshot(createManagedAgent({ id: "agent-metrics" }));
     const cleared = new AgentStorage(storagePath, createTestLogger());
     expect(await cleared.get("agent-metrics")).not.toHaveProperty("sessionMetrics");
+  });
+
+  test("lastUsage survives a daemon restart, clears when absent, and stays optional on legacy records", async () => {
+    const lastUsage = {
+      inputTokens: 1_200,
+      cachedInputTokens: 400,
+      outputTokens: 300,
+      totalCostUsd: 0.042,
+      contextWindowMaxTokens: 200_000,
+      contextWindowUsedTokens: 42_000,
+    };
+    await storage.applySnapshot(createManagedAgent({ id: "agent-usage", lastUsage }));
+
+    const reloaded = new AgentStorage(storagePath, createTestLogger());
+    expect((await reloaded.get("agent-usage"))?.lastUsage).toEqual(lastUsage);
+
+    const parsedWithUsage = parseStoredAgentRecord(
+      JSON.parse(await fs.readFile(findRecordFile(storagePath, "agent-usage"), "utf8")),
+    );
+    expect(parsedWithUsage.lastUsage).toEqual(lastUsage);
+
+    const legacyJson = JSON.parse(
+      await fs.readFile(findRecordFile(storagePath, "agent-usage"), "utf8"),
+    ) as Record<string, unknown>;
+    delete legacyJson.lastUsage;
+    const parsedLegacy = parseStoredAgentRecord(legacyJson);
+    expect(parsedLegacy).not.toHaveProperty("lastUsage");
+
+    await reloaded.applySnapshot(createManagedAgent({ id: "agent-usage" }));
+    const cleared = new AgentStorage(storagePath, createTestLogger());
+    expect(await cleared.get("agent-usage")).not.toHaveProperty("lastUsage");
   });
 
   test("applySnapshot stores and reloads a whole tool policy", async () => {

@@ -584,6 +584,74 @@ describe("toAgentPayload", () => {
     });
   });
 
+  it("persists and projects sanitized lastUsage on stored records and omits it when absent or invalid", () => {
+    const validUsage = {
+      inputTokens: 120,
+      outputTokens: 45,
+      contextWindowMaxTokens: 200_000,
+      contextWindowUsedTokens: 64_000,
+    };
+    const record = toStoredAgentRecord(
+      createManagedAgent({
+        provider: "codex",
+        config: { provider: "codex" },
+        lastUsage: validUsage,
+      }),
+    );
+
+    expect(record.lastUsage).toEqual(validUsage);
+    expect(buildStoredAgentPayload(record, ["codex"], ownOptionsOnly).lastUsage).toEqual(
+      validUsage,
+    );
+
+    const withoutUsage = toStoredAgentRecord(
+      createManagedAgent({ provider: "codex", config: { provider: "codex" } }),
+    );
+    expect(withoutUsage).not.toHaveProperty("lastUsage");
+    expect(buildStoredAgentPayload(withoutUsage, ["codex"], ownOptionsOnly)).not.toHaveProperty(
+      "lastUsage",
+    );
+
+    const invalidRecord = toStoredAgentRecord(
+      createManagedAgent({
+        provider: "codex",
+        config: { provider: "codex" },
+        lastUsage: {
+          inputTokens: 10,
+          contextWindowMaxTokens: "200000" as unknown as number,
+          contextWindowUsedTokens: NaN,
+        },
+      }),
+    );
+    expect(invalidRecord).not.toHaveProperty("lastUsage");
+
+    const emptyRecord = toStoredAgentRecord(
+      createManagedAgent({
+        provider: "codex",
+        config: { provider: "codex" },
+        lastUsage: {},
+      }),
+    );
+    expect(emptyRecord).not.toHaveProperty("lastUsage");
+
+    expect(
+      buildStoredAgentPayload(
+        {
+          ...withoutUsage,
+          lastUsage: {
+            inputTokens: 10,
+            contextWindowUsedTokens: Number.POSITIVE_INFINITY,
+          },
+        },
+        ["codex"],
+        ownOptionsOnly,
+      ),
+    ).not.toHaveProperty("lastUsage");
+    expect(
+      buildStoredAgentPayload({ ...withoutUsage, lastUsage: {} }, ["codex"], ownOptionsOnly),
+    ).not.toHaveProperty("lastUsage");
+  });
+
   it("projects controls, effective options, and legacy features from the same source", () => {
     const controls: AgentOptionControl[] = [
       { type: "toggle", key: "fast_mode", label: "Fast mode" },
