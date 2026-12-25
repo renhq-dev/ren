@@ -17,6 +17,24 @@ import { runRestart, runService } from "./service.ts";
 import { runUp, serve, watchForUpgrade } from "./up.ts";
 import { runUpdate } from "./update.ts";
 
+export const FORWARDED_DAEMON_COMMANDS: ReadonlySet<string> = new Set([
+  "agent",
+  "archive",
+  "delete",
+  "host",
+  "inspect",
+  "logs",
+  "ls",
+  "plugin",
+  "project",
+  "provider",
+  "run",
+  "send",
+  "stop",
+  "wait",
+  "workspace",
+]);
+
 export const USAGE = `usage: ren <command>
 
   up                         run ren server in this terminal
@@ -25,6 +43,10 @@ export const USAGE = `usage: ren <command>
                              manage the dev.renhq.server background service (macOS)
   update [--check] [--force] update ren server to its latest release
   daemon <command> [args]    run low-level ren server commands against this host's state
+  ls|run|logs|stop|delete|send|inspect|wait|archive|agent
+                             manage agents on this host's ren server
+  host|plugin|project|provider|workspace
+                             manage hosts, plugins, projects, providers, and workspaces
   --version                  print ren server versions`;
 
 interface CliOptions {
@@ -45,6 +67,13 @@ const defaultIo: Io = {
 function versionLine(layout: Layout): string {
   const daemon = daemonRelease(layout);
   return `${PACKAGE_NAME} ${layout.version} (ren server ${release(daemon.version || "unknown", daemon.build)})`;
+}
+
+export function forwardedDaemonEnv(env: Env, stateDir: string): Env {
+  if (env.REN_DAEMON_HOME?.trim() || env.REN_DAEMON_HOST) {
+    return { ...env, REN_STATE_DIR: stateDir };
+  }
+  return { ...env, REN_STATE_DIR: stateDir, REN_DAEMON_HOME: path.join(stateDir, "daemon") };
 }
 
 export function daemonArgs(args: readonly string[], home: string): string[] {
@@ -133,18 +162,27 @@ export async function main(argv: readonly string[], options: CliOptions = {}): P
         return 0;
       case "daemon": {
         const stateDir = stateDirOf(env);
-        const result = await run(
-          [...layout.daemon, ...daemonArgs(rest, path.join(stateDir, "daemon"))],
-          {
-            env: { ...env, REN_STATE_DIR: stateDir },
-            inherit: true,
-          },
-        );
+        const args = env.REN_DAEMON_HOST
+          ? ["daemon", ...rest]
+          : daemonArgs(rest, path.join(stateDir, "daemon"));
+        const result = await run([...layout.daemon, ...args], {
+          env: { ...env, REN_STATE_DIR: stateDir },
+          inherit: true,
+        });
         return result.code;
       }
-      default:
+      default: {
+        if (FORWARDED_DAEMON_COMMANDS.has(command)) {
+          const stateDir = stateDirOf(env);
+          const result = await run([...layout.daemon, command, ...rest], {
+            env: forwardedDaemonEnv(env, stateDir),
+            inherit: true,
+          });
+          return result.code;
+        }
         io.err(USAGE);
         return 2;
+      }
     }
   } catch (error) {
     if (error instanceof CliError) {

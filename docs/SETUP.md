@@ -12,7 +12,7 @@ Detailed setup, background services, in-app features, and environment variables 
 
 Press `Ctrl+C` to stop the web server. The daemon stays running in the background; stop it with `node server/cli.ts daemon stop` (or `ren daemon stop` from npm).
 
-Packaged installs ship the prebuilt web app and pin `@renhq/daemon` to the same version. `ren --version` prints both versions, and `ren daemon <command>` runs `ren-daemon daemon` against ren's daemon home.
+Packaged installs ship the prebuilt web app and pin `@renhq/daemon` to the same version. `ren --version` prints both versions, `ren daemon <command>` runs `ren-daemon daemon` against ren's daemon home, and `ren <command>` forwards agent and resource commands (`ls`, `run`, `logs`, `stop`, `delete`, `send`, `inspect`, `wait`, `archive`, `agent`, `host`, `plugin`, `project`, `provider`, `workspace`) to `ren-daemon` targeting `<REN_STATE_DIR>/daemon` (default `~/.local/state/ren/daemon`) unless overridden with `--home`, `--host`, `REN_DAEMON_HOME`, or `REN_DAEMON_HOST`.
 
 ### Updating
 

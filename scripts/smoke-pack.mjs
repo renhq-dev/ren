@@ -42,9 +42,13 @@ async function main() {
 
   const work = mkdtempSync(path.join(os.tmpdir(), "ren-npm-smoke-"));
   const prefix = path.join(work, "prefix");
-  const home = path.join(work, "daemon-home");
+  const stateDir = path.join(work, "state");
+  const home = path.join(stateDir, "daemon");
   const renBin = path.join(prefix, "bin/ren");
   const daemonBin = path.join(prefix, "bin/ren-daemon");
+  const smokeEnv = { ...process.env, REN_STATE_DIR: stateDir };
+  delete smokeEnv.REN_DAEMON_HOME;
+  delete smokeEnv.REN_DAEMON_HOST;
   let startAttempted = false;
   let stopped = false;
 
@@ -77,6 +81,16 @@ async function main() {
     const status = JSON.parse(raw);
     if (status.localDaemon !== "running" || !/^[0-9a-f]{12}$/.test(status.renBuild ?? "")) {
       throw new Error(`smoke-pack: unexpected daemon status: ${JSON.stringify(status)}`);
+    }
+    const agents = JSON.parse(run(renBin, ["ls", "--json"], { env: smokeEnv }));
+    if (!Array.isArray(agents)) {
+      throw new Error(`smoke-pack: unexpected ren ls --json output: ${JSON.stringify(agents)}`);
+    }
+    const providers = JSON.parse(run(renBin, ["provider", "ls", "--json"], { env: smokeEnv }));
+    if (!Array.isArray(providers)) {
+      throw new Error(
+        `smoke-pack: unexpected ren provider ls --json output: ${JSON.stringify(providers)}`,
+      );
     }
     run(daemonBin, ["daemon", "stop", "--home", home], { stdio: "inherit" });
     stopped = true;

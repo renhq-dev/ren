@@ -2,7 +2,8 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { daemonArgs, main, USAGE } from "./cli.ts";
+import { isNode, parseProgram, walk, type AstNode } from "../src/test/ast.ts";
+import { daemonArgs, FORWARDED_DAEMON_COMMANDS, forwardedDaemonEnv, main, USAGE } from "./cli.ts";
 import { resolveLayout } from "./layout.ts";
 
 const repo = path.resolve(import.meta.dirname, "..");
@@ -48,7 +49,13 @@ describe("ren CLI", () => {
     let stderr = "";
     const code = await main(argv, {
       entry,
-      env: { ...process.env, REN_DAEMON_BIN: undefined, ...env },
+      env: {
+        ...process.env,
+        REN_DAEMON_BIN: undefined,
+        REN_DAEMON_HOME: undefined,
+        REN_DAEMON_HOST: undefined,
+        ...env,
+      },
       io: { out: (line) => (stdout += `${line}\n`), err: (line) => (stderr += `${line}\n`) },
     });
     return { code, stdout, stderr };
@@ -95,6 +102,16 @@ describe("ren CLI", () => {
       stderr: "",
     });
     expect(await capture(["start"], path.join(pkgRoot, "bin/ren.mjs"))).toEqual({
+      code: 2,
+      stdout: "",
+      stderr: `${USAGE}\n`,
+    });
+    expect(await capture(["status"], path.join(pkgRoot, "bin/ren.mjs"))).toEqual({
+      code: 2,
+      stdout: "",
+      stderr: `${USAGE}\n`,
+    });
+    expect(await capture(["reload"], path.join(pkgRoot, "bin/ren.mjs"))).toEqual({
       code: 2,
       stdout: "",
       stderr: `${USAGE}\n`,
@@ -183,6 +200,175 @@ describe("ren CLI", () => {
     expect(code).toBe(3);
     expect(await fsp.readFile(log, "utf8")).toBe(
       `${state}|daemon status --json --home ${path.join(state, "daemon")}\n`,
+    );
+  });
+
+  it("omits --home injection on ren daemon when REN_DAEMON_HOST is set", async () => {
+    const stub = path.join(root, "ren-daemon");
+    const log = path.join(root, "calls.log");
+    await fsp.writeFile(
+      stub,
+      `#!/bin/sh\nprintf '%s|%s|%s|%s\\n' "$REN_STATE_DIR" "$REN_DAEMON_HOME" "$REN_DAEMON_HOST" "$*" >> "${log}"\n`,
+      { mode: 0o755 },
+    );
+    const state = path.join(root, "state");
+    const { code } = await capture(
+      ["daemon", "status", "--json"],
+      path.join(pkgRoot, "bin/ren.mjs"),
+      {
+        REN_DAEMON_BIN: stub,
+        REN_STATE_DIR: state,
+        REN_DAEMON_HOST: "box:6768",
+      },
+    );
+    expect(code).toBe(0);
+    expect(await fsp.readFile(log, "utf8")).toBe(`${state}||box:6768|daemon status --json\n`);
+  });
+
+  it("keeps forwarded daemon commands in sync with packages/daemon/packages/cli/src/cli.ts", async () => {
+    const cliSource = await fsp.readFile(
+      path.join(repo, "packages/daemon/packages/cli/src/cli.ts"),
+      "utf8",
+    );
+    const program = parseProgram("cli.ts", cliSource);
+    let manifestNames: string[] | null = null;
+    let hasKnownCommands = false;
+    walk(program, (node) => {
+      if (node.type !== "VariableDeclarator" || !isNode(node.id) || node.id.type !== "Identifier")
+        return;
+      if (node.id.name === "KNOWN_CLI_COMMANDS") {
+        hasKnownCommands = true;
+        return;
+      }
+      if (node.id.name !== "COMMAND_MANIFEST" || !isNode(node.init)) return;
+      if (node.init.type !== "ArrayExpression") return;
+      const elements = node.init.elements as AstNode[];
+      manifestNames = elements.map((element) => {
+        if (!isNode(element) || element.type !== "ObjectExpression") {
+          throw new Error("Expected ObjectExpression in COMMAND_MANIFEST");
+        }
+        const prop = (element.properties as AstNode[]).find(
+          (entry) =>
+            entry.type === "Property" &&
+            isNode(entry.key) &&
+            entry.key.type === "Identifier" &&
+            entry.key.name === "name",
+        );
+        if (
+          !prop ||
+          !isNode(prop.value) ||
+          prop.value.type !== "Literal" ||
+          typeof prop.value.value !== "string"
+        ) {
+          throw new Error("Expected string literal name in COMMAND_MANIFEST entry");
+        }
+        return prop.value.value;
+      });
+    });
+
+    expect(hasKnownCommands).toBe(true);
+    expect(manifestNames).not.toBeNull();
+    const excluded = new Set(["daemon", "start", "status", "restart", "reload"]);
+    for (const name of excluded) {
+      expect(manifestNames).toContain(name);
+    }
+    const expected = new Set((manifestNames ?? []).filter((name) => !excluded.has(name)));
+    expect(FORWARDED_DAEMON_COMMANDS).toEqual(expected);
+  });
+
+  it("defaults REN_DAEMON_HOME in forwardedDaemonEnv without conflicting with REN_DAEMON_HOST", () => {
+    expect(forwardedDaemonEnv({}, "/s")).toEqual({
+      REN_STATE_DIR: "/s",
+      REN_DAEMON_HOME: path.join("/s", "daemon"),
+    });
+    expect(forwardedDaemonEnv({ REN_DAEMON_HOME: "   " }, "/s")).toEqual({
+      REN_STATE_DIR: "/s",
+      REN_DAEMON_HOME: path.join("/s", "daemon"),
+    });
+    expect(forwardedDaemonEnv({ REN_DAEMON_HOME: "/custom" }, "/s")).toEqual({
+      REN_STATE_DIR: "/s",
+      REN_DAEMON_HOME: "/custom",
+    });
+    expect(forwardedDaemonEnv({ REN_DAEMON_HOST: "box:6768" }, "/s")).toEqual({
+      REN_STATE_DIR: "/s",
+      REN_DAEMON_HOST: "box:6768",
+    });
+    expect(
+      forwardedDaemonEnv({ REN_DAEMON_HOME: "/custom", REN_DAEMON_HOST: "box:6768" }, "/s"),
+    ).toEqual({
+      REN_STATE_DIR: "/s",
+      REN_DAEMON_HOME: "/custom",
+      REN_DAEMON_HOST: "box:6768",
+    });
+  });
+
+  it("forwards daemon CLI commands untouched with default daemon home and exit code", async () => {
+    const stub = path.join(root, "ren-daemon");
+    const log = path.join(root, "calls.log");
+    await fsp.writeFile(
+      stub,
+      `#!/bin/sh\nprintf '%s|%s|%s|%s\\n' "$REN_STATE_DIR" "$REN_DAEMON_HOME" "$REN_DAEMON_HOST" "$*" >> "${log}"\nexit 4\n`,
+      { mode: 0o755 },
+    );
+    const state = path.join(root, "state");
+    const daemonHome = path.join(state, "daemon");
+
+    const cases: {
+      argv: string[];
+      env?: Record<string, string | undefined>;
+      expected: string;
+    }[] = [
+      {
+        argv: ["ls", "--json"],
+        expected: `${state}|${daemonHome}||ls --json`,
+      },
+      {
+        argv: ["provider", "ls"],
+        expected: `${state}|${daemonHome}||provider ls`,
+      },
+      {
+        argv: ["plugin", "update", "--version"],
+        expected: `${state}|${daemonHome}||plugin update --version`,
+      },
+      {
+        argv: ["run", "--", "--weird-prompt"],
+        expected: `${state}|${daemonHome}||run -- --weird-prompt`,
+      },
+      {
+        argv: ["ls", "--help"],
+        expected: `${state}|${daemonHome}||ls --help`,
+      },
+      {
+        argv: ["ls", "--home", "/other"],
+        expected: `${state}|${daemonHome}||ls --home /other`,
+      },
+      {
+        argv: ["ls", "--host", "box:6768"],
+        expected: `${state}|${daemonHome}||ls --host box:6768`,
+      },
+      {
+        argv: ["workspace", "ls"],
+        env: { REN_DAEMON_HOME: "/custom" },
+        expected: `${state}|/custom||workspace ls`,
+      },
+      {
+        argv: ["host", "ls", "--json"],
+        env: { REN_DAEMON_HOST: "box:6768" },
+        expected: `${state}||box:6768|host ls --json`,
+      },
+    ];
+
+    for (const item of cases) {
+      const { code } = await capture(item.argv, path.join(pkgRoot, "bin/ren.mjs"), {
+        REN_DAEMON_BIN: stub,
+        REN_STATE_DIR: state,
+        ...item.env,
+      });
+      expect(code).toBe(4);
+    }
+
+    expect((await fsp.readFile(log, "utf8")).trimEnd().split("\n")).toEqual(
+      cases.map((item) => item.expected),
     );
   });
 });

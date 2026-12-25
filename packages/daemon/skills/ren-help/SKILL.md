@@ -30,6 +30,7 @@ Apply later checks to the machine that runs the daemon, not to the client device
 - `ren service install|uninstall|restart|status` manages the macOS LaunchAgent. `install` keeps the `PORT`, `HOST`, and `REN_ALLOWED_HOSTS` it is run with, so pass them again when reinstalling.
 - `ren update --check` looks for a new release, and `ren update` installs it.
 - `ren daemon <command>` runs `ren-daemon daemon <command>` against ren's daemon home.
+- `ren <command>` forwards agent and resource commands (`ls`, `run`, `logs`, `stop`, `delete`, `send`, `inspect`, `wait`, `archive`, `agent`, `host`, `plugin`, `project`, `provider`, `workspace`) to `ren-daemon` against ren's daemon home (`<REN_STATE_DIR>/daemon`, default `~/.local/state/ren/daemon`) unless overridden with `--home`, `--host`, `REN_DAEMON_HOME`, or `REN_DAEMON_HOST`.
 
 A git checkout has no `ren` on `PATH`. Run `node server/cli.ts <command>` from its root instead, such as `node server/cli.ts service status`.
 
@@ -41,12 +42,12 @@ Use the smallest relevant read-only checks:
 ren --version
 ren service status
 ren daemon status --json
-ren-daemon provider diagnostic <provider> --json --home "${REN_DAEMON_HOME:-$HOME/.local/state/ren/daemon}"
+ren provider diagnostic <provider> --json
 ```
 
 `ren service status` reports the LaunchAgent, the web server, and the daemon on macOS.
 
-`ren-daemon` is on `PATH` inside ren's terminals. Without `--home` or `REN_DAEMON_HOME`, it uses `~/.ren-daemon`, which is not the home that `ren up` uses. `REN_STATE_DIR` moves the whole state directory, so for a second instance pass the `daemon home` that `ren service status` prints, or the `daemon/` folder in its state directory.
+`ren <command>` targets `<REN_STATE_DIR>/daemon` (default `~/.local/state/ren/daemon`) automatically from any shell. Inside ren's terminals, `ren-daemon` is also on `PATH` with `REN_DAEMON_HOME` inherited; calling `ren-daemon` directly outside ren without `--home` or `REN_DAEMON_HOME` uses `~/.ren-daemon`, which is not the home that `ren up` uses. `REN_STATE_DIR` moves the whole state directory, so for a second instance pass `REN_STATE_DIR` or `--home` with the `daemon home` that `ren service status` prints.
 
 Do not restart the daemon, edit config, update software, or expose a network listener without the user's explicit permission. A daemon restart can interrupt the agent doing the diagnosis.
 

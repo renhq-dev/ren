@@ -118,19 +118,19 @@ Finish your turn and wait for notifications instead of polling.
 
 ## CLI semantics
 
-The CLI and tools use the same ownership semantics even where their syntax differs:
+The CLI and tools use the same ownership semantics even where their syntax differs. Top-level `ren <command>` forwards agent and resource commands (`ls`, `run`, `logs`, `stop`, `delete`, `send`, `inspect`, `wait`, `archive`, `agent`, `host`, `plugin`, `project`, `provider`, `workspace`) to `ren-daemon` targeting ren's daemon home (`<REN_STATE_DIR>/daemon`, default `~/.local/state/ren/daemon`) automatically unless overridden with `--home`, `--host`, `REN_DAEMON_HOME`, or `REN_DAEMON_HOST`. Inside `ren`'s terminals, `ren-daemon` is also on `PATH` with `REN_DAEMON_HOME` inherited.
 
 ```bash
-ren-daemon workspace create --isolation worktree --mode branch-off --new-branch fix-x --base origin/main
-ren-daemon workspace create --isolation worktree --mode checkout-branch --branch existing-work
-ren-daemon workspace create --isolation worktree --mode checkout-pr --pr-number 42
-ren-daemon run --provider codex/gpt-5.4 --mode full-access --workspace <workspace-id> "<prompt>"
-ren-daemon run --provider codex/gpt-5.4 --mode full-access --new-workspace worktree --worktree-mode branch-off --new-branch fix-x --base origin/main "<prompt>"
-ren-daemon send <agent-id> "<follow-up>"
-ren-daemon send <agent-id> --behavior steer "<follow-up that cannot wait>"
-ren-daemon ls
+ren workspace create --isolation worktree --mode branch-off --new-branch fix-x --base origin/main
+ren workspace create --isolation worktree --mode checkout-branch --branch existing-work
+ren workspace create --isolation worktree --mode checkout-pr --pr-number 42
+ren run --provider codex/gpt-5.4 --mode full-access --workspace <workspace-id> "<prompt>"
+ren run --provider codex/gpt-5.4 --mode full-access --new-workspace worktree --worktree-mode branch-off --new-branch fix-x --base origin/main "<prompt>"
+ren send <agent-id> "<follow-up>"
+ren send <agent-id> --behavior steer "<follow-up that cannot wait>"
+ren ls
 ```
 
-Discover with `ren-daemon --help` and `ren-daemon <cmd> --help`.
+Discover with `ren <cmd> --help` (or `ren-daemon --help` inside `ren`'s terminals).
 
 For product questions, setup, logs, version problems, or troubleshooting, use the **ren-help** skill.
