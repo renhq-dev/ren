@@ -491,16 +491,70 @@ function hostLabelOf(item: QuickSwitcherItem): string {
     : "";
 }
 
+const COMPACT_PREFIX_MAX_LEN = 16;
+const COMPACT_PREFIX_MIN_SHARED = 8;
+const COMPACT_SEP_RE = /[/\-_\s]/;
+
+function commonPrefixLength(a: string, b: string): number {
+  const limit = Math.min(a.length, b.length);
+  let i = 0;
+  while (i < limit && a[i].toLowerCase() === b[i].toLowerCase()) i++;
+  return i;
+}
+
+function compactSharedPrefixes(values: Map<string, string>): Map<string, string> {
+  const entries = [...values.entries()];
+  const out = new Map<string, string>();
+  for (const [key, value] of entries) {
+    if (value.length <= COMPACT_PREFIX_MAX_LEN) {
+      out.set(key, value);
+      continue;
+    }
+    let maxShared = 0;
+    for (const [otherKey, otherValue] of entries) {
+      if (otherKey === key) continue;
+      maxShared = Math.max(maxShared, commonPrefixLength(value, otherValue));
+    }
+    if (maxShared < COMPACT_PREFIX_MIN_SHARED) {
+      out.set(key, value);
+      continue;
+    }
+    let cut: number;
+    if (maxShared >= value.length) {
+      cut = value.length - 1;
+      while (cut > 0 && !COMPACT_SEP_RE.test(value[cut - 1])) cut--;
+      if (cut === 0) cut = Math.max(0, value.length - 8);
+    } else if (COMPACT_SEP_RE.test(value[maxShared])) {
+      cut = maxShared + 1;
+    } else {
+      cut = maxShared;
+      while (cut > 0 && !COMPACT_SEP_RE.test(value[cut - 1]) && maxShared - cut < 10) cut--;
+    }
+    if (cut < 3 || cut >= value.length) {
+      out.set(key, value);
+      continue;
+    }
+    const tail = value.slice(cut).replace(/^[/\-_\s]+/, "");
+    out.set(key, tail ? `…${tail}` : value);
+  }
+  const seen = new Map<string, number>();
+  for (const val of out.values()) {
+    const norm = val.trim().toLowerCase();
+    seen.set(norm, (seen.get(norm) ?? 0) + 1);
+  }
+  for (const [key, val] of out) {
+    if ((seen.get(val.trim().toLowerCase()) ?? 0) > 1) out.set(key, values.get(key)!);
+  }
+  return out;
+}
+
 function resolveThreadCompactDetails(
   items: readonly QuickSwitcherThreadItem[],
 ): Map<string, string> {
-  const candidates = items.filter((item) => !item.shortId);
-  if (candidates.length === 0) return new Map();
-
   const preferred = new Map<string, string | null>(
-    candidates.map((item) => [
+    items.map((item) => [
       item.key,
-      item.parentTitle || item.branch || item.locationLabel || item.detail || null,
+      item.shortId || item.parentTitle || item.branch || item.locationLabel || item.detail || null,
     ]),
   );
 
@@ -520,7 +574,8 @@ function resolveThreadCompactDetails(
   ) => {
     const counts = count(current);
     const next = new Map(current);
-    for (const item of candidates) {
+    for (const item of items) {
+      if (item.shortId) continue;
       const val = current.get(item.key);
       if (val && (counts.get(val.trim().toLowerCase()) ?? 0) === 1) continue;
       const alt = pick(item);
@@ -534,14 +589,37 @@ function resolveThreadCompactDetails(
 
   const finalCounts = count(resolved);
   const shortIds = computeUniqueShortIds(items.map((item) => item.threadId));
-  const out = new Map<string, string>();
-  for (const item of candidates) {
+  const raw = new Map<string, string>();
+  for (const item of items) {
     const val = resolved.get(item.key);
     const unique = val && (finalCounts.get(val.trim().toLowerCase()) ?? 0) === 1;
     const chosen = unique ? val : (shortIds.get(item.threadId) ?? val);
-    if (chosen) out.set(item.key, chosen);
+    if (chosen) raw.set(item.key, chosen);
   }
-  return out;
+  return compactSharedPrefixes(raw);
+}
+
+function resolveGenericCompactDetails(items: readonly QuickSwitcherItem[]): Map<string, string> {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    if (!item.detail) continue;
+    const norm = item.detail.trim().toLowerCase();
+    counts.set(norm, (counts.get(norm) ?? 0) + 1);
+  }
+  const terminalIds = items.every((item) => item.kind === "terminal")
+    ? computeUniqueShortIds(items.map((item) => item.terminalId))
+    : null;
+  const raw = new Map<string, string>();
+  for (const item of items) {
+    const detail = item.detail?.trim() || null;
+    if (detail && (counts.get(detail.toLowerCase()) ?? 0) === 1) {
+      raw.set(item.key, detail);
+    } else if (terminalIds && item.kind === "terminal") {
+      const id = terminalIds.get(item.terminalId);
+      if (id) raw.set(item.key, id);
+    }
+  }
+  return compactSharedPrefixes(raw);
 }
 
 function disambiguateVisibleForPhone(groups: QuickSwitcherGroup[]): QuickSwitcherGroup[] {
@@ -554,15 +632,11 @@ function disambiguateVisibleForPhone(groups: QuickSwitcherGroup[]): QuickSwitche
   const compactByKey = new Map<string, string>();
   for (const bucket of byTitle.values()) {
     if (bucket.length < 2) continue;
-    if (bucket[0].kind === "thread") {
-      for (const [key, value] of resolveThreadCompactDetails(bucket as QuickSwitcherThreadItem[])) {
-        compactByKey.set(key, value);
-      }
-      continue;
-    }
-    for (const item of bucket) {
-      if (item.detail) compactByKey.set(item.key, item.detail);
-    }
+    const resolved =
+      bucket[0].kind === "thread"
+        ? resolveThreadCompactDetails(bucket as QuickSwitcherThreadItem[])
+        : resolveGenericCompactDetails(bucket);
+    for (const [key, value] of resolved) compactByKey.set(key, value);
   }
   if (compactByKey.size === 0) return groups;
   return groups.map((group) => ({

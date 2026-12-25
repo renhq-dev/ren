@@ -379,7 +379,8 @@
     flex-grow: 1;
   }
 
-  .detail {
+  .detail,
+  .shortId {
     display: none;
   }
 

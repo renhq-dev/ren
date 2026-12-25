@@ -269,6 +269,57 @@ describe("quickSwitcher", () => {
       "t-beta": "beta",
     });
     expect(compactOf("feat-auth")["t-branch-a"]).toBeNull();
+
+    const longPrefix = build({
+      agents: [
+        makeThread("t-long-a", { title: "Contrast", workspaceId: "wla" }),
+        makeThread("t-long-b", { title: "Contrast", workspaceId: "wlb" }),
+        makeThread("aaaa1111-0000-4000-8000-000000000001", { title: "Same", workspaceId: "wsame" }),
+        makeThread("bbbb2222-0000-4000-8000-000000000002", { title: "Same", workspaceId: "wsame" }),
+      ],
+      workspaces: [
+        makeLocation("wla", {
+          projectDisplayName: "ren",
+          branch: "feature/design-system-contrast-buttons",
+        }),
+        makeLocation("wlb", {
+          projectDisplayName: "ren",
+          branch: "feature/design-system-contrast-tables",
+        }),
+        makeLocation("wsame", {
+          projectDisplayName: "ren",
+          branch: "main",
+        }),
+      ],
+      terminals: [
+        makeTerminal("term-alpha-1", "ren", { title: "pnpm dev" }),
+        makeTerminal("term-beta-2", "ren", { title: "pnpm dev" }),
+      ],
+    });
+    const compactMap = (query: string, currentId: string | null = null) =>
+      Object.fromEntries(
+        searchQuickSwitcher(longPrefix, query, currentId)
+          .flatMap((g) => g.items)
+          .map((i) => [i.key, i.compactDetail ?? null]),
+      );
+
+    expect(compactMap("contrast")).toEqual({
+      "thread:t-long-a": "…buttons",
+      "thread:t-long-b": "…tables",
+    });
+    expect(compactMap("same")).toEqual({
+      "thread:aaaa1111-0000-4000-8000-000000000001": "aaaa1111-0000",
+      "thread:bbbb2222-0000-4000-8000-000000000002": "bbbb2222-0000",
+    });
+    expect(
+      compactMap("", "aaaa1111-0000-4000-8000-000000000001")[
+        "thread:bbbb2222-0000-4000-8000-000000000002"
+      ],
+    ).toBeNull();
+    expect(compactMap("pnpm dev")).toEqual({
+      "terminal:term-alpha-1": "term-al",
+      "terminal:term-beta-2": "term-be",
+    });
   });
 
   it("ranks match tiers, requires all words, breaks ties deterministically, and caps empty suggestions", () => {

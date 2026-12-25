@@ -224,11 +224,45 @@ window.__a11y = (() => {
     /^[[.#]/.test(target)
       ? document.querySelector(target)
       : [...document.querySelectorAll("button, [role=radio]")].find((el) => el.textContent.trim() === target);
+  let parseCtx;
+  const parseChannel = (token, scale) =>
+    token.endsWith("%") ? (Number.parseFloat(token) / 100) * scale : Number(token);
   const parse = (value) => {
-    const m = value.match(/rgba?\(([^)]+)\)/);
-    if (!m) return null;
-    const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
-    return [p[0], p[1], p[2], p[3] ?? 1];
+    if (!value || value === "transparent") return null;
+    const rgb = value.match(/^rgba?\(([^)]+)\)$/);
+    if (rgb) {
+      const p = rgb[1].split(/[ ,/]+/).filter(Boolean);
+      if (p.length < 3) return null;
+      return [
+        parseChannel(p[0], 255),
+        parseChannel(p[1], 255),
+        parseChannel(p[2], 255),
+        p[3] !== undefined ? parseChannel(p[3], 1) : 1,
+      ];
+    }
+    const srgb = value.match(/^color\(srgb\s+([^)]+)\)$/);
+    if (srgb) {
+      const p = srgb[1].split(/[ ,/]+/).filter(Boolean);
+      if (p.length < 3) return null;
+      return [
+        parseChannel(p[0], 1) * 255,
+        parseChannel(p[1], 1) * 255,
+        parseChannel(p[2], 1) * 255,
+        p[3] !== undefined ? parseChannel(p[3], 1) : 1,
+      ];
+    }
+    if (!parseCtx) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      parseCtx = canvas.getContext("2d", { willReadFrequently: true });
+    }
+    if (!parseCtx) return null;
+    parseCtx.clearRect(0, 0, 1, 1);
+    parseCtx.fillStyle = value;
+    parseCtx.fillRect(0, 0, 1, 1);
+    const d = parseCtx.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2], d[3] / 255];
   };
   const over = (fg, bg) => [0, 1, 2].map((i) => fg[i] * fg[3] + bg[i] * (1 - fg[3])).concat(1);
   const lin = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
