@@ -139,12 +139,24 @@ const TERMINATE_COOLDOWN: Duration = Duration::from_secs(5);
 const TERMINATE_BURST_WINDOW: Duration = Duration::from_secs(60);
 #[cfg(any(target_os = "macos", target_os = "ios", test))]
 const TERMINATE_BURST_LIMIT: usize = 3;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+const TERMINATE_DEFER_SLACK: Duration = Duration::from_millis(20);
+
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RecoveryPermit {
+    Now,
+    Defer { delay: Duration, generation: u64 },
+    Deny,
+}
 
 #[cfg(any(target_os = "macos", target_os = "ios", test))]
 #[derive(Default)]
 struct TerminateRecoveryInner {
     recent: Vec<Instant>,
     pending: bool,
+    deferred_generation: Option<u64>,
+    next_generation: u64,
 }
 
 #[cfg(any(target_os = "macos", target_os = "ios", test))]
@@ -160,31 +172,62 @@ impl TerminateRecoveryGuard {
     }
 
     fn clear_pending(&self) {
-        lock_unpoisoned(&self.inner).pending = false;
+        let mut inner = lock_unpoisoned(&self.inner);
+        inner.pending = false;
+        inner.deferred_generation = None;
     }
 
     fn has_pending(&self) -> bool {
         lock_unpoisoned(&self.inner).pending
     }
 
-    fn allow_at(&self, now: Instant) -> bool {
+    fn request_at(&self, now: Instant) -> RecoveryPermit {
         let mut inner = lock_unpoisoned(&self.inner);
         inner
             .recent
             .retain(|ts| now.saturating_duration_since(*ts) < TERMINATE_BURST_WINDOW);
-        if inner
-            .recent
-            .last()
-            .is_some_and(|last| now.saturating_duration_since(*last) < TERMINATE_COOLDOWN)
-        {
-            return false;
+        if !inner.pending {
+            inner.deferred_generation = None;
+            return RecoveryPermit::Deny;
         }
         if inner.recent.len() >= TERMINATE_BURST_LIMIT {
-            return false;
+            inner.deferred_generation = None;
+            return RecoveryPermit::Deny;
+        }
+        if let Some(&last) = inner.recent.last() {
+            let elapsed = now.saturating_duration_since(last);
+            if elapsed < TERMINATE_COOLDOWN {
+                if inner.deferred_generation.is_some() {
+                    return RecoveryPermit::Deny;
+                }
+                inner.next_generation = inner.next_generation.wrapping_add(1);
+                let generation = inner.next_generation;
+                inner.deferred_generation = Some(generation);
+                return RecoveryPermit::Defer {
+                    delay: TERMINATE_COOLDOWN.saturating_sub(elapsed),
+                    generation,
+                };
+            }
         }
         inner.recent.push(now);
+        inner.deferred_generation = None;
+        RecoveryPermit::Now
+    }
+
+    fn take_deferred(&self, generation: u64) -> bool {
+        let mut inner = lock_unpoisoned(&self.inner);
+        if !inner.pending || inner.deferred_generation != Some(generation) {
+            return false;
+        }
+        inner.deferred_generation = None;
         true
     }
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+fn is_trusted_recovery_commit(url: &Url, pinned: Option<&Url>, home: &Url, dev: bool) -> bool {
+    url.as_str() != "about:blank"
+        && (native::caller_allowed(url, pinned, home, dev) || navigation::same_origin(url, home))
 }
 
 #[cfg(any(target_os = "macos", target_os = "ios", test))]
@@ -218,7 +261,11 @@ fn terminate_recovery_action(
 }
 
 #[cfg(any(target_os = "macos", target_os = "ios", test))]
-fn recover_terminated_webview_at<R: Runtime>(webview: &tauri::Webview<R>, now: Instant) -> bool {
+fn recover_terminated_webview_at<R: Runtime>(
+    webview: &tauri::Webview<R>,
+    now: Instant,
+    schedule_deferred: impl FnOnce(Duration, u64),
+) -> bool {
     let page = webview.url().ok();
     let pinned = lock_unpoisoned(&webview.state::<ServerPin>().0).clone();
     let home = home_url(webview.config());
@@ -228,19 +275,39 @@ fn recover_terminated_webview_at<R: Runtime>(webview: &tauri::Webview<R>, now: I
         guard.clear_pending();
         return false;
     }
-    if !guard.allow_at(now) {
-        return false;
-    }
-    match action {
-        TerminateAction::Reload => webview.reload().is_ok(),
-        TerminateAction::Navigate(target) => webview.navigate(target).is_ok(),
-        TerminateAction::Ignore => false,
+    match guard.request_at(now) {
+        RecoveryPermit::Now => match action {
+            TerminateAction::Reload => webview.reload().is_ok(),
+            TerminateAction::Navigate(target) => webview.navigate(target).is_ok(),
+            TerminateAction::Ignore => false,
+        },
+        RecoveryPermit::Defer { delay, generation } => {
+            schedule_deferred(delay, generation);
+            false
+        }
+        RecoveryPermit::Deny => false,
     }
 }
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
+fn schedule_deferred_recovery(webview: &tauri::Webview, delay: Duration, generation: u64) {
+    let webview = webview.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        std::thread::sleep(delay + TERMINATE_DEFER_SLACK);
+        if webview
+            .state::<TerminateRecoveryGuard>()
+            .take_deferred(generation)
+        {
+            let _ = recover_terminated_webview(&webview);
+        }
+    });
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 fn recover_terminated_webview(webview: &tauri::Webview) -> bool {
-    recover_terminated_webview_at(webview, Instant::now())
+    recover_terminated_webview_at(webview, Instant::now(), |delay, generation| {
+        schedule_deferred_recovery(webview, delay, generation);
+    })
 }
 
 #[cfg(any(target_os = "ios", test))]
@@ -248,18 +315,22 @@ fn dispatch_ios_wake_at<R: Runtime>(
     app: &AppHandle<R>,
     reason: navigation::NativeWakeReason,
     now: Instant,
+    schedule_deferred: impl FnOnce(&tauri::Webview<R>, Duration, u64),
 ) -> bool {
     if app.state::<TerminateRecoveryGuard>().has_pending() {
-        return app
-            .get_webview_window("main")
-            .is_some_and(|window| recover_terminated_webview_at(window.as_ref(), now));
+        return app.get_webview_window("main").is_some_and(|window| {
+            let webview = window.as_ref();
+            recover_terminated_webview_at(webview, now, |delay, generation| {
+                schedule_deferred(webview, delay, generation);
+            })
+        });
     }
     native::notify_native_wake(app, reason)
 }
 
 #[cfg(target_os = "ios")]
 fn dispatch_ios_wake(app: &AppHandle, reason: navigation::NativeWakeReason) -> bool {
-    dispatch_ios_wake_at(app, reason, Instant::now())
+    dispatch_ios_wake_at(app, reason, Instant::now(), schedule_deferred_recovery)
 }
 
 fn home_url(config: &tauri::Config) -> Url {
@@ -344,16 +415,35 @@ fn handle_page_load(
     let _ = window;
     match payload.event() {
         PageLoadEvent::Started => {
-            handle
-                .state::<CommittedPage>()
-                .set_loading(payload.url().clone());
+            let url = payload.url();
+            handle.state::<CommittedPage>().set_loading(url.clone());
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            {
+                let pinned = lock_unpoisoned(&handle.state::<ServerPin>().0).clone();
+                if is_trusted_recovery_commit(
+                    url,
+                    pinned.as_ref(),
+                    &home_url(handle.config()),
+                    tauri::is_dev(),
+                ) {
+                    handle.state::<TerminateRecoveryGuard>().clear_pending();
+                }
+            }
         }
         PageLoadEvent::Finished => {
             let url = payload.url();
             handle.state::<CommittedPage>().set_committed(url.clone());
             #[cfg(any(target_os = "macos", target_os = "ios"))]
-            if url.as_str() != "about:blank" {
-                handle.state::<TerminateRecoveryGuard>().clear_pending();
+            {
+                let pinned = lock_unpoisoned(&handle.state::<ServerPin>().0).clone();
+                if is_trusted_recovery_commit(
+                    url,
+                    pinned.as_ref(),
+                    &home_url(handle.config()),
+                    tauri::is_dev(),
+                ) {
+                    handle.state::<TerminateRecoveryGuard>().clear_pending();
+                }
             }
             #[cfg(target_os = "macos")]
             sync_fullscreen(window, fullscreen_sync, true);
@@ -717,9 +807,9 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::{
-        FOREGROUND_WAKE_DEDUP, ForegroundWakeGate, FullscreenSync, TERMINATE_BURST_WINDOW,
-        TERMINATE_COOLDOWN, TerminateAction, TerminateRecoveryGuard, chrome_bg_rgb,
-        main_window_config, terminate_recovery_action,
+        FOREGROUND_WAKE_DEDUP, ForegroundWakeGate, FullscreenSync, RecoveryPermit,
+        TERMINATE_BURST_WINDOW, TERMINATE_COOLDOWN, TerminateAction, TerminateRecoveryGuard,
+        chrome_bg_rgb, is_trusted_recovery_commit, main_window_config, terminate_recovery_action,
     };
     use std::time::{Duration, Instant};
     use tauri::Url;
@@ -865,26 +955,99 @@ mod tests {
     }
 
     #[test]
-    fn terminate_recovery_guard_tracks_pending_state_and_breaks_crash_loops() {
+    fn terminate_recovery_guard_coalesces_deferred_retries_and_breaks_crash_loops() {
         let guard = TerminateRecoveryGuard::default();
         let t0 = Instant::now();
         assert!(!guard.has_pending());
+        assert_eq!(guard.request_at(t0), RecoveryPermit::Deny);
+
         guard.mark_pending();
         assert!(guard.has_pending());
-        assert!(guard.allow_at(t0));
+        assert_eq!(guard.request_at(t0), RecoveryPermit::Now);
         assert!(guard.has_pending());
-        assert!(!guard.allow_at(t0 + Duration::from_secs(1)));
-        assert!(!guard.allow_at(t0 + TERMINATE_COOLDOWN.saturating_sub(Duration::from_millis(1))));
-        assert!(guard.allow_at(t0 + TERMINATE_COOLDOWN));
-        assert!(guard.allow_at(t0 + TERMINATE_COOLDOWN * 2));
-        assert!(!guard.allow_at(t0 + TERMINATE_COOLDOWN * 3));
-        assert!(guard.allow_at(t0 + TERMINATE_BURST_WINDOW));
+
+        assert_eq!(
+            guard.request_at(t0 + Duration::from_secs(2)),
+            RecoveryPermit::Defer {
+                delay: Duration::from_secs(3),
+                generation: 1,
+            }
+        );
+        assert_eq!(
+            guard.request_at(t0 + Duration::from_secs(3)),
+            RecoveryPermit::Deny
+        );
+        assert!(guard.take_deferred(1));
+        assert!(!guard.take_deferred(1));
+
+        assert_eq!(
+            guard.request_at(t0 + TERMINATE_COOLDOWN),
+            RecoveryPermit::Now
+        );
+        assert_eq!(
+            guard.request_at(t0 + TERMINATE_COOLDOWN * 2),
+            RecoveryPermit::Now
+        );
+        assert_eq!(
+            guard.request_at(t0 + TERMINATE_COOLDOWN * 2 + Duration::from_secs(1)),
+            RecoveryPermit::Deny
+        );
+        assert_eq!(
+            guard.request_at(t0 + TERMINATE_COOLDOWN * 3),
+            RecoveryPermit::Deny
+        );
+        assert_eq!(
+            guard.request_at(t0 + TERMINATE_BURST_WINDOW),
+            RecoveryPermit::Now
+        );
+
+        assert_eq!(
+            guard.request_at(t0 + TERMINATE_BURST_WINDOW * 2),
+            RecoveryPermit::Now
+        );
+        assert_eq!(
+            guard.request_at(t0 + TERMINATE_BURST_WINDOW * 2 + Duration::from_secs(1)),
+            RecoveryPermit::Defer {
+                delay: Duration::from_secs(4),
+                generation: 2,
+            }
+        );
         guard.clear_pending();
         assert!(!guard.has_pending());
+        assert!(!guard.take_deferred(2));
     }
 
     #[test]
-    fn ios_wake_retries_pending_termination_recovery_after_cooldown_and_resumes_normal_wakes() {
+    fn trusted_recovery_commit_clears_only_on_authorized_non_blank_documents() {
+        let home = url("tauri://localhost/");
+        let server = url("https://mac.tail1234.ts.net:5173/");
+        let foreign = url("https://evil.example/");
+        let blank = url("about:blank");
+
+        assert!(is_trusted_recovery_commit(
+            &server,
+            Some(&server),
+            &home,
+            false
+        ));
+        assert!(is_trusted_recovery_commit(&home, None, &home, false));
+        assert!(!is_trusted_recovery_commit(
+            &blank,
+            Some(&server),
+            &home,
+            false
+        ));
+        assert!(!is_trusted_recovery_commit(
+            &foreign,
+            Some(&server),
+            &home,
+            false
+        ));
+        assert!(!is_trusted_recovery_commit(&server, None, &home, false));
+    }
+
+    #[test]
+    fn ios_wake_defers_pending_recovery_during_cooldown_and_resumes_normal_wakes_after_commit() {
         use super::{CommittedPage, ServerPin, dispatch_ios_wake_at, navigation::NativeWakeReason};
         use tauri::test::mock_builder;
         use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
@@ -904,28 +1067,51 @@ mod tests {
 
         let t0 = Instant::now();
         app.state::<TerminateRecoveryGuard>().mark_pending();
-        assert!(app.state::<TerminateRecoveryGuard>().allow_at(t0));
+        assert_eq!(
+            app.state::<TerminateRecoveryGuard>().request_at(t0),
+            RecoveryPermit::Now
+        );
 
+        let mut scheduled = None;
         assert!(!dispatch_ios_wake_at(
             app.handle(),
-            NativeWakeReason::Foreground,
-            t0 + Duration::from_secs(1)
+            NativeWakeReason::Network,
+            t0 + Duration::from_secs(2),
+            |_, delay, generation| {
+                scheduled = Some((delay, generation));
+            }
         ));
+        let (delay, generation) = scheduled.unwrap();
+        assert_eq!(delay, Duration::from_secs(3));
         assert_eq!(main.url().unwrap(), url("about:blank"));
 
+        assert!(
+            app.state::<TerminateRecoveryGuard>()
+                .take_deferred(generation)
+        );
         assert!(dispatch_ios_wake_at(
             app.handle(),
             NativeWakeReason::Network,
-            t0 + TERMINATE_COOLDOWN
+            t0 + TERMINATE_COOLDOWN,
+            |_, _, _| {}
         ));
         assert_eq!(main.url().unwrap(), server);
 
-        app.state::<CommittedPage>().set_committed(server);
         app.state::<TerminateRecoveryGuard>().clear_pending();
+        app.state::<CommittedPage>().set_loading(server.clone());
+        assert!(!dispatch_ios_wake_at(
+            app.handle(),
+            NativeWakeReason::Foreground,
+            t0 + TERMINATE_COOLDOWN + Duration::from_secs(1),
+            |_, _, _| {}
+        ));
+
+        app.state::<CommittedPage>().set_committed(server);
         assert!(dispatch_ios_wake_at(
             app.handle(),
             NativeWakeReason::Foreground,
-            t0 + TERMINATE_COOLDOWN + Duration::from_secs(1)
+            t0 + TERMINATE_COOLDOWN + Duration::from_secs(2),
+            |_, _, _| {}
         ));
     }
 }
