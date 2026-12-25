@@ -17,11 +17,12 @@ export function buildVisualBridge(token: string): string {
 export function injectVisualBridge(rawHtml: string, token: string): string {
   const bridge = buildVisualBridge(token);
   return rawHtml.includes("</body>")
-    ? rawHtml.replace("</body>", `${bridge}</body>`)
+    ? rawHtml.replace("</body>", () => `${bridge}</body>`)
     : `${rawHtml}${bridge}`;
 }
 
 export function stripVisualBridge(html: string, token: string): string | null {
+  if (!token) return null;
   const needle = `var T="${token}"`;
   const at = html.indexOf(needle);
   if (at < 0 || html.includes(needle, at + needle.length)) return null;

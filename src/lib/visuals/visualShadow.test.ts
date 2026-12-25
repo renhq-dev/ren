@@ -16,13 +16,12 @@ const {
   analyzeVisual,
   detectVisualMode,
   mountVisualShadow,
-  safeImageSrc,
-  safeLinkHref,
   sanitizeVisual,
   shadowSelectionActive,
   verifyCss,
   visualPathOpens,
 } = await import("./visualShadow");
+const { safeImageSrc, safeLinkHref } = await import("./visualShadowPolicy");
 const { stripVisualBridge } = await import("./visualBridge");
 
 const PNG = "data:image/png;base64,iVBORw0KGgo=";

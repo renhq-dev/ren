@@ -1,14 +1,31 @@
 import { openExternalUrl } from "../links";
 import { onSurfaceChange } from "../surface";
 import { stripVisualBridge } from "./visualBridge";
-import { formatVisualThemeCss, readBlackVisualThemeVars } from "./visualTheme";
+import { cssValueIsSafe, sanitizeInlineStyle, sanitizeStylesheet } from "./visualCss";
+import { isSafeCssUrl, VISUAL_ROOT_CLASS } from "./visualCssPolicy";
 import {
-  cssValueIsSafe,
-  isSafeCssUrl,
-  sanitizeInlineStyle,
-  sanitizeStylesheet,
-  VISUAL_ROOT_CLASS,
-} from "./visualCss";
+  ARIA_OR_DATA_ATTR,
+  BASE_SHADOW_CSS,
+  BOOTSTRAP_SCRIPTS,
+  DATA_SCRIPT_TYPES,
+  DROP_ELEMENTS,
+  HTML_NS,
+  isAllowedHtmlAttr,
+  isAllowedVisualElement,
+  isInteractiveSvgAnimation,
+  MATHML_ATTRIBUTES,
+  MATHML_NS,
+  OPEN_TAGS,
+  safeImageSrc,
+  safeLinkHref,
+  safeSvgHref,
+  SVG_ANIMATABLE_ATTRS,
+  SVG_ANIMATIONS,
+  SVG_ATTRIBUTES,
+  SVG_NS,
+  XLINK_NS,
+} from "./visualShadowPolicy";
+import { formatVisualThemeCss, readBlackVisualThemeVars } from "./visualTheme";
 
 type VisualMode = "static" | "interactive";
 
@@ -23,526 +40,8 @@ export interface VisualAnalysis {
   visual: SanitizedVisual | null;
 }
 
-const HTML_NS = "http://www.w3.org/1999/xhtml";
-const SVG_NS = "http://www.w3.org/2000/svg";
-const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
-const XLINK_NS = "http://www.w3.org/1999/xlink";
-
-const BOOTSTRAP_SCRIPTS = new Set(["ren-visual-links"]);
-const DATA_SCRIPT_TYPES = new Set(["application/json", "application/ld+json"]);
-const IMAGE_SRC = /^data:image\/(?:png|jpeg|gif|webp|avif|svg\+xml);base64,[a-z0-9+/]*={0,2}$/i;
-const LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
-const OPEN_TAGS = new Set([
-  "a",
-  "area",
-  "summary",
-  "details",
-  "label",
-  "input",
-  "button",
-  "select",
-  "textarea",
-  "option",
-]);
-
-const BASE_CSS = `:host{all:initial;display:block;position:relative;color-scheme:dark;container-type:inline-size;font-family:system-ui,sans-serif;font-size:16px;line-height:normal;color:CanvasText;text-align:start;-webkit-text-size-adjust:100%}
-.${VISUAL_ROOT_CLASS}{display:block;box-sizing:border-box;max-width:100%;overflow-x:auto;user-select:text;-webkit-user-select:text}
-[data-ren-scroll-region="true"]:focus{outline:none}
-[data-ren-scroll-region="true"]:focus-visible{outline:2px solid var(--ring,#6396d6);outline-offset:-2px}
-@media(forced-colors:active){[data-ren-scroll-region="true"]:focus-visible{outline:2px solid Highlight}}`;
-
-const DROP = new Set([
-  "script",
-  "style",
-  "iframe",
-  "frame",
-  "frameset",
-  "object",
-  "embed",
-  "applet",
-  "param",
-  "base",
-  "meta",
-  "link",
-  "noscript",
-  "noembed",
-  "noframes",
-  "template",
-  "canvas",
-  "video",
-  "audio",
-  "source",
-  "track",
-  "portal",
-  "fencedframe",
-  "slot",
-  "dialog",
-  "xmp",
-  "plaintext",
-  "annotation-xml",
-  "handler",
-  "listener",
-  "cursor",
-  "font-face",
-  "tref",
-  "discard",
-]);
-
-const HTML_GLOBAL = new Set([
-  "id",
-  "class",
-  "title",
-  "lang",
-  "dir",
-  "hidden",
-  "tabindex",
-  "role",
-  "translate",
-  "width",
-  "height",
-  "align",
-  "valign",
-]);
-
-const HTML_ELEMENTS: Record<string, string[]> = {
-  a: ["href", "hreflang", "rel"],
-  abbr: [],
-  address: [],
-  area: ["href", "alt", "shape", "coords"],
-  article: [],
-  aside: [],
-  b: [],
-  bdi: [],
-  bdo: [],
-  blockquote: [],
-  br: [],
-  button: ["type", "name", "value", "disabled"],
-  caption: [],
-  center: [],
-  cite: [],
-  code: [],
-  col: ["span"],
-  colgroup: ["span"],
-  data: ["value"],
-  datalist: [],
-  dd: [],
-  del: ["datetime"],
-  details: ["open", "name"],
-  dfn: [],
-  div: [],
-  dl: [],
-  dt: [],
-  em: [],
-  fieldset: ["disabled", "name"],
-  figcaption: [],
-  figure: [],
-  footer: [],
-  h1: [],
-  h2: [],
-  h3: [],
-  h4: [],
-  h5: [],
-  h6: [],
-  header: [],
-  hgroup: [],
-  hr: [],
-  i: [],
-  img: ["src", "alt", "loading", "decoding"],
-  input: [
-    "type",
-    "name",
-    "value",
-    "checked",
-    "disabled",
-    "readonly",
-    "placeholder",
-    "min",
-    "max",
-    "step",
-    "list",
-    "maxlength",
-    "minlength",
-    "multiple",
-    "pattern",
-    "required",
-    "size",
-  ],
-  ins: ["datetime"],
-  kbd: [],
-  label: ["for"],
-  legend: [],
-  li: ["value"],
-  main: [],
-  map: ["name"],
-  mark: [],
-  menu: [],
-  meter: ["value", "min", "max", "low", "high", "optimum"],
-  nav: [],
-  ol: ["start", "reversed", "type"],
-  optgroup: ["label", "disabled"],
-  option: ["value", "selected", "disabled", "label"],
-  output: ["for", "name"],
-  p: [],
-  pre: [],
-  progress: ["value", "max"],
-  q: [],
-  rp: [],
-  rt: [],
-  ruby: [],
-  s: [],
-  samp: [],
-  search: [],
-  section: [],
-  select: ["name", "multiple", "disabled", "required", "size"],
-  small: [],
-  span: [],
-  strong: [],
-  sub: [],
-  summary: [],
-  sup: [],
-  table: ["border", "cellpadding", "cellspacing"],
-  tbody: [],
-  td: ["colspan", "rowspan", "headers", "scope", "abbr"],
-  textarea: [
-    "name",
-    "rows",
-    "cols",
-    "placeholder",
-    "disabled",
-    "readonly",
-    "maxlength",
-    "minlength",
-    "required",
-    "wrap",
-  ],
-  tfoot: [],
-  th: ["colspan", "rowspan", "headers", "scope", "abbr"],
-  thead: [],
-  time: ["datetime"],
-  tr: [],
-  u: [],
-  ul: [],
-  var: [],
-  wbr: [],
-};
-
-const SVG_ELEMENTS = new Set([
-  "svg",
-  "g",
-  "defs",
-  "symbol",
-  "use",
-  "path",
-  "rect",
-  "circle",
-  "ellipse",
-  "line",
-  "polyline",
-  "polygon",
-  "text",
-  "tspan",
-  "textPath",
-  "title",
-  "desc",
-  "linearGradient",
-  "radialGradient",
-  "stop",
-  "pattern",
-  "clipPath",
-  "mask",
-  "marker",
-  "filter",
-  "feBlend",
-  "feColorMatrix",
-  "feComponentTransfer",
-  "feComposite",
-  "feConvolveMatrix",
-  "feDiffuseLighting",
-  "feDisplacementMap",
-  "feDistantLight",
-  "feDropShadow",
-  "feFlood",
-  "feFuncA",
-  "feFuncB",
-  "feFuncG",
-  "feFuncR",
-  "feGaussianBlur",
-  "feImage",
-  "feMerge",
-  "feMergeNode",
-  "feMorphology",
-  "feOffset",
-  "fePointLight",
-  "feSpecularLighting",
-  "feSpotLight",
-  "feTile",
-  "feTurbulence",
-  "image",
-  "a",
-  "switch",
-  "foreignObject",
-  "animate",
-  "animateTransform",
-  "animateMotion",
-  "mpath",
-  "set",
-]);
-
-const SVG_PRESENTATION = [
-  "transform",
-  "x",
-  "y",
-  "x1",
-  "y1",
-  "x2",
-  "y2",
-  "cx",
-  "cy",
-  "r",
-  "rx",
-  "ry",
-  "fx",
-  "fy",
-  "fr",
-  "d",
-  "points",
-  "width",
-  "height",
-  "fill",
-  "fill-opacity",
-  "fill-rule",
-  "stroke",
-  "stroke-width",
-  "stroke-opacity",
-  "stroke-linecap",
-  "stroke-linejoin",
-  "stroke-dasharray",
-  "stroke-dashoffset",
-  "stroke-miterlimit",
-  "opacity",
-  "color",
-  "display",
-  "visibility",
-  "overflow",
-  "clip-path",
-  "clip-rule",
-  "mask",
-  "filter",
-  "marker-start",
-  "marker-mid",
-  "marker-end",
-  "offset",
-  "stop-color",
-  "stop-opacity",
-  "font-family",
-  "font-size",
-  "font-weight",
-  "font-style",
-  "font-variant",
-  "text-anchor",
-  "dominant-baseline",
-  "alignment-baseline",
-  "baseline-shift",
-  "letter-spacing",
-  "word-spacing",
-  "text-decoration",
-  "writing-mode",
-  "dx",
-  "dy",
-  "rotate",
-  "vector-effect",
-  "shape-rendering",
-  "text-rendering",
-  "image-rendering",
-  "color-interpolation",
-  "color-interpolation-filters",
-  "mix-blend-mode",
-  "isolation",
-  "paint-order",
-  "pointer-events",
-  "flood-color",
-  "flood-opacity",
-  "lighting-color",
-  "class",
-];
-
-const SVG_ATTRIBUTES = new Set([
-  ...SVG_PRESENTATION,
-  "id",
-  "lang",
-  "tabindex",
-  "role",
-  "viewBox",
-  "preserveAspectRatio",
-  "pathLength",
-  "clipPathUnits",
-  "maskUnits",
-  "maskContentUnits",
-  "filterUnits",
-  "primitiveUnits",
-  "markerWidth",
-  "markerHeight",
-  "markerUnits",
-  "refX",
-  "refY",
-  "orient",
-  "gradientUnits",
-  "gradientTransform",
-  "spreadMethod",
-  "patternUnits",
-  "patternContentUnits",
-  "patternTransform",
-  "textLength",
-  "lengthAdjust",
-  "startOffset",
-  "method",
-  "spacing",
-  "side",
-  "in",
-  "in2",
-  "result",
-  "stdDeviation",
-  "operator",
-  "k1",
-  "k2",
-  "k3",
-  "k4",
-  "mode",
-  "values",
-  "type",
-  "tableValues",
-  "slope",
-  "intercept",
-  "amplitude",
-  "exponent",
-  "kernelMatrix",
-  "order",
-  "divisor",
-  "bias",
-  "targetX",
-  "targetY",
-  "edgeMode",
-  "kernelUnitLength",
-  "preserveAlpha",
-  "surfaceScale",
-  "diffuseConstant",
-  "specularConstant",
-  "specularExponent",
-  "azimuth",
-  "elevation",
-  "pointsAtX",
-  "pointsAtY",
-  "pointsAtZ",
-  "limitingConeAngle",
-  "scale",
-  "xChannelSelector",
-  "yChannelSelector",
-  "radius",
-  "baseFrequency",
-  "numOctaves",
-  "seed",
-  "stitchTiles",
-  "z",
-  "attributeName",
-  "attributeType",
-  "begin",
-  "dur",
-  "end",
-  "min",
-  "max",
-  "restart",
-  "repeatCount",
-  "repeatDur",
-  "calcMode",
-  "keyTimes",
-  "keySplines",
-  "keyPoints",
-  "from",
-  "to",
-  "by",
-  "additive",
-  "accumulate",
-  "path",
-  "origin",
-  "href",
-  "xlink:href",
-  "xml:space",
-  "focusable",
-]);
-
-const SVG_ANIMATIONS = new Set(["animate", "animateTransform", "animateMotion", "set"]);
-const ANIMATABLE = new Set(SVG_PRESENTATION.filter((name) => name !== "class"));
-const SVG_IMAGE_HREF = new Set(["image", "feImage"]);
-
-const MATHML_ELEMENTS = new Set([
-  "math",
-  "mi",
-  "mn",
-  "mo",
-  "ms",
-  "mtext",
-  "mrow",
-  "msup",
-  "msub",
-  "msubsup",
-  "mfrac",
-  "msqrt",
-  "mroot",
-  "mtable",
-  "mtr",
-  "mtd",
-  "mspace",
-  "mpadded",
-  "mphantom",
-  "mstyle",
-  "munder",
-  "mover",
-  "munderover",
-  "mmultiscripts",
-  "mprescripts",
-  "none",
-  "semantics",
-  "annotation",
-  "merror",
-]);
-
-const MATHML_ATTRIBUTES = new Set([
-  "id",
-  "class",
-  "dir",
-  "display",
-  "displaystyle",
-  "scriptlevel",
-  "mathvariant",
-  "mathsize",
-  "mathcolor",
-  "mathbackground",
-  "linethickness",
-  "stretchy",
-  "fence",
-  "separator",
-  "lspace",
-  "rspace",
-  "accent",
-  "accentunder",
-  "form",
-  "movablelimits",
-  "largeop",
-  "symmetric",
-  "minsize",
-  "maxsize",
-  "width",
-  "height",
-  "depth",
-  "voffset",
-  "columnalign",
-  "rowalign",
-  "columnspan",
-  "rowspan",
-  "encoding",
-]);
-
-const ARIA_OR_DATA = /^(?:aria|data)-[a-z0-9_.-]+$/;
+const CSS_SCAN =
+  /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:-webkit-)?(?:image-set|cross-fade)\(|(?:-moz-)?element\(|(?:src|image|expression)\(|url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^)\s]*))\s*\)|url\(/gi;
 
 export function detectVisualMode(doc: Document): VisualMode {
   for (const meta of Array.from(doc.querySelectorAll("meta[name]"))) {
@@ -560,36 +59,25 @@ export function detectVisualMode(doc: Document): VisualMode {
     for (const attr of Array.from(el.attributes)) {
       if (attr.name.toLowerCase().startsWith("on")) return "interactive";
     }
+    if (
+      el.namespaceURI === SVG_NS &&
+      isInteractiveSvgAnimation(
+        el.localName,
+        el.getAttribute("attributeName"),
+        el.getAttribute("begin"),
+        el.getAttribute("end"),
+      )
+    ) {
+      return "interactive";
+    }
   }
   return "static";
-}
-
-export function safeLinkHref(raw: string): string | null {
-  const value = raw.trim();
-  if (value.startsWith("#")) return value;
-  try {
-    const url = new URL(value);
-    return LINK_PROTOCOLS.has(url.protocol) ? url.href : null;
-  } catch {
-    return null;
-  }
-}
-
-export function safeImageSrc(raw: string): string | null {
-  const value = raw.replace(/[\t\n\f\r ]/g, "");
-  return IMAGE_SRC.test(value) ? value : null;
-}
-
-function safeSvgHref(element: string, raw: string): string | null {
-  const value = raw.trim();
-  if (element === "a") return safeLinkHref(value);
-  if (value.startsWith("#")) return value;
-  return SVG_IMAGE_HREF.has(element) ? safeImageSrc(value) : null;
 }
 
 function styleSources(doc: Document): { sheet: string; isTheme: boolean }[] {
   const sheets: { sheet: string; isTheme: boolean }[] = [];
   for (const style of Array.from(doc.querySelectorAll("style"))) {
+    if (style.closest("noscript")) continue;
     const type = (style.getAttribute("type") ?? "").trim().toLowerCase();
     if (type && type !== "text/css") continue;
     const id = style.getAttribute("id");
@@ -601,9 +89,6 @@ function styleSources(doc: Document): { sheet: string; isTheme: boolean }[] {
   }
   return sheets;
 }
-
-const CSS_SCAN =
-  /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:-webkit-)?(?:image-set|cross-fade)\(|url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^)\s]*))\s*\)|url\(/gi;
 
 function declarationsAreSafe(text: string, font: boolean): boolean {
   for (const match of text.matchAll(CSS_SCAN)) {
@@ -651,21 +136,17 @@ function copyAttributes(source: Element, out: Element, ns: string): boolean {
     let value: string | null = attr.value;
     if (lower === "style") {
       value = sanitizeInlineStyle(value) || null;
-    } else if (ARIA_OR_DATA.test(name)) {
+    } else if (ARIA_OR_DATA_ATTR.test(name)) {
       value = attr.value;
     } else if (ns === HTML_NS) {
-      if (
-        !HTML_GLOBAL.has(lower) &&
-        !(Object.hasOwn(HTML_ELEMENTS, element) && HTML_ELEMENTS[element]?.includes(lower))
-      )
-        continue;
+      if (!isAllowedHtmlAttr(element, lower)) continue;
       if (lower === "href") value = safeLinkHref(value);
       else if (lower === "src") value = element === "img" ? safeImageSrc(value) : null;
     } else if (ns === SVG_NS) {
       if (!SVG_ATTRIBUTES.has(name)) continue;
       if (lower === "href" || lower === "xlink:href") value = safeSvgHref(element, value);
       else if (lower === "attributename") {
-        if (!ANIMATABLE.has(value.trim())) return false;
+        if (!SVG_ANIMATABLE_ATTRS.has(value.trim())) return false;
       } else if (value.includes("(") && !cssValueIsSafe(value)) value = null;
     } else {
       if (!MATHML_ATTRIBUTES.has(lower)) continue;
@@ -686,45 +167,48 @@ function copyAttributes(source: Element, out: Element, ns: string): boolean {
   return true;
 }
 
-function allowed(ns: string, name: string): boolean {
-  if (ns === HTML_NS) return Object.hasOwn(HTML_ELEMENTS, name);
-  if (ns === SVG_NS) return SVG_ELEMENTS.has(name);
-  return MATHML_ELEMENTS.has(name);
+function cloneTree(fromRoot: Node, intoRoot: Node, target: Document): void {
+  const stack: { node: Node; into: Node }[] = [];
+  const pushChildren = (parent: Node, into: Node) => {
+    const children = parent.childNodes;
+    for (let i = children.length - 1; i >= 0; i--) {
+      const child = children[i];
+      if (child) stack.push({ node: child, into });
+    }
+  };
+  pushChildren(fromRoot, intoRoot);
+  while (stack.length > 0) {
+    const item = stack.pop();
+    if (!item) break;
+    const { node, into } = item;
+    if (node.nodeType === 3) {
+      into.appendChild(target.createTextNode((node as Text).data));
+      continue;
+    }
+    if (node.nodeType !== 1) continue;
+    const el = node as Element;
+    const ns = el.namespaceURI ?? "";
+    if (ns !== HTML_NS && ns !== SVG_NS && ns !== MATHML_NS) continue;
+    const name = el.localName;
+    if (DROP_ELEMENTS.has(name) || (ns === HTML_NS && name === "title")) continue;
+    if (!isAllowedVisualElement(ns, name)) {
+      pushChildren(el, into);
+      continue;
+    }
+    const out = target.createElementNS(ns, name);
+    if (!copyAttributes(el, out, ns)) continue;
+    into.appendChild(out);
+    pushChildren(el, out);
+  }
 }
 
 export function sanitizeVisual(source: Document, target: Document): SanitizedVisual {
-  const cloneChildren = (from: Node, into: Node) => {
-    for (const child of Array.from(from.childNodes)) {
-      const copy = cloneNode(child);
-      if (copy) into.appendChild(copy);
-    }
-  };
-
-  const cloneNode = (node: Node): Node | null => {
-    if (node.nodeType === 3) return target.createTextNode((node as Text).data);
-    if (node.nodeType !== 1) return null;
-    const el = node as Element;
-    const ns = el.namespaceURI ?? "";
-    if (ns !== HTML_NS && ns !== SVG_NS && ns !== MATHML_NS) return null;
-    const name = el.localName;
-    if (DROP.has(name) || (ns === HTML_NS && name === "title")) return null;
-    if (!allowed(ns, name)) {
-      const fragment = target.createDocumentFragment();
-      cloneChildren(el, fragment);
-      return fragment;
-    }
-    const out = target.createElementNS(ns, name);
-    if (!copyAttributes(el, out, ns)) return null;
-    cloneChildren(el, out);
-    return out;
-  };
-
   const root = target.createElement("div");
   const body = (source as { body?: HTMLElement | null }).body ?? null;
   if (body) {
     copyAttributes(body, root, HTML_NS);
     root.removeAttribute("id");
-    cloneChildren(body, root);
+    cloneTree(body, root, target);
   }
   root.className = [VISUAL_ROOT_CLASS, root.getAttribute("class") ?? ""].join(" ").trim();
   const content = target.createDocumentFragment();
@@ -787,7 +271,7 @@ export function mountVisualShadow(host: HTMLElement, visual: SanitizedVisual): (
   const doc = host.ownerDocument;
   const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
   const base = doc.createElement("style");
-  base.textContent = BASE_CSS;
+  base.textContent = BASE_SHADOW_CSS;
   const sheet = doc.createElement("style");
   const syncSurface = () => {
     const blackCss =

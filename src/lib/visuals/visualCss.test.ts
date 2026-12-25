@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cssValueIsSafe, isSafeCssUrl, sanitizeInlineStyle, sanitizeStylesheet } from "./visualCss";
+import { cssValueIsSafe, sanitizeInlineStyle, sanitizeStylesheet } from "./visualCss";
+import { isSafeCssUrl } from "./visualCssPolicy";
 
 const PNG = "data:image/png;base64,iVBORw0KGgo=";
 

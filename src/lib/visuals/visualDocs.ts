@@ -39,11 +39,15 @@ const HTML_SPACE = " \t\n\f\r";
 const SANDBOX_DIRECTIVE = /^sandbox(?:\s|$)/i;
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const NOSCRIPT = /<noscript/i;
+const XLINK_NS = "http://www.w3.org/1999/xlink";
 
 interface ParsedElement {
   localName: string;
   previousElementSibling?: ParsedElement | null;
   getAttribute(name: string): string | null;
+  getAttributeNS?(namespace: string | null, localName: string): string | null;
+  hasAttribute?(name: string): boolean;
+  hasAttributeNS?(namespace: string | null, localName: string): boolean;
 }
 
 interface ParsedVisual {
@@ -127,10 +131,24 @@ function parsedVisualIsSafe(doc: ParsedVisual, policy: string): boolean {
   if (meta?.localName !== "meta") return false;
   if (meta.getAttribute("http-equiv")?.toLowerCase() !== "content-security-policy") return false;
   if (meta.getAttribute("content") !== policy || doc.compatMode !== "CSS1Compat") return false;
-  if (doc.querySelector('base, meta[http-equiv="refresh" i]')) return false;
-  return Array.from(doc.querySelectorAll("a[href], area[href]")).every((link) =>
-    isAbsoluteUrl(link.getAttribute("href") ?? ""),
-  );
+  if (doc.querySelector("base")) return false;
+  for (const el of Array.from(doc.querySelectorAll("meta[http-equiv]"))) {
+    if (el.getAttribute("http-equiv")?.trim().toLowerCase() === "refresh") return false;
+  }
+  for (const link of Array.from(doc.querySelectorAll("a, area"))) {
+    const href = link.getAttribute("href");
+    if ((href !== null || link.hasAttribute?.("href")) && !isAbsoluteUrl(href ?? "")) {
+      return false;
+    }
+    const xlinkHref = link.getAttributeNS?.(XLINK_NS, "href") ?? null;
+    if (
+      (xlinkHref !== null || link.hasAttributeNS?.(XLINK_NS, "href")) &&
+      !isAbsoluteUrl(xlinkHref ?? "")
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 const THEME_STYLE_OPEN_RE =

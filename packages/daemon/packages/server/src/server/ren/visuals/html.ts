@@ -58,17 +58,67 @@ const IMAGE_MIME: Record<string, string> = {
 
 const VIEWPORT_HEIGHT_UNIT =
   /(?<![\w.+\\-])[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?[sld]?v(?:h|b|max)(?![\w-])/i;
-
-const CSS_VIEWPORT_HEIGHT_UNIT = new RegExp(
-  String.raw`\\[\s\S]|url\(\s*(?:"(?:\\[\s\S]|[^"\\\r\n\f])*"?|'(?:\\[\s\S]|[^'\\\r\n\f])*'?|(?:\\[\s\S]|[^)\s"'])*)\s*\)?|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\(?:\r\n|[\s\S])|[^"\\\r\n\f])*"?|'(?:\\(?:\r\n|[\s\S])|[^'\\\r\n\f])*'?|(${VIEWPORT_HEIGHT_UNIT.source})`,
-  "gi",
-);
-
-const CSS_URL_RE = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']+))\s*\)/gi;
-const CSS_IMPORT_RE = /@import\s*(?:"([^"]*)"|'([^']*)')/gi;
+const VIEWPORT_HEIGHT_UNIT_NAME = /^[sld]?v(?:h|b|max)$/i;
 const EXTERNAL_URL_RE = /^(?:https?:)?\/\//i;
-
-const BOOTSTRAP_IDS = new Set(["ren-visual-theme", "ren-visual-links"]);
+const CSS_URL_FUNCS = new Set([
+  "src",
+  "image",
+  "image-set",
+  "-webkit-image-set",
+  "cross-fade",
+  "-webkit-cross-fade",
+]);
+const FOREIGN_BREAKOUT_TAGS = new Set([
+  "b",
+  "big",
+  "blockquote",
+  "body",
+  "br",
+  "center",
+  "code",
+  "dd",
+  "div",
+  "dl",
+  "dt",
+  "em",
+  "embed",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "head",
+  "hr",
+  "i",
+  "img",
+  "li",
+  "listing",
+  "menu",
+  "meta",
+  "nobr",
+  "ol",
+  "p",
+  "pre",
+  "ruby",
+  "s",
+  "small",
+  "span",
+  "strong",
+  "strike",
+  "sub",
+  "sup",
+  "table",
+  "tt",
+  "u",
+  "ul",
+  "var",
+]);
+const SVG_HTML_INTEGRATION = new Set(["foreignobject", "desc", "title"]);
+const MATHML_TEXT_INTEGRATION = new Set(["mtext", "mi", "mo", "mn", "ms"]);
+const SVG_ANIMATIONS = new Set(["animate", "animatetransform", "animatemotion", "set"]);
+const SMIL_EVENT_TRIGGER =
+  /(?:^|[;.\s])(?:click|dblclick|mousedown|mouseup|mouseover|mouseout|mousemove|focus|focusin|focusout|blur|keydown|keyup|keypress|touchstart|touchend|pointerdown|pointerup|activate)\b|accesskey\s*\(/i;
 
 const THEME_STYLE = `<style id="ren-visual-theme">
 :root {
@@ -227,35 +277,75 @@ function decodeHtmlEntities(raw: string): string {
   );
 }
 
-function parseAttributes(source: string, start: number, end: number): Attr[] {
+function isHtmlSpace(ch: string): boolean {
+  return ch === " " || ch === "\t" || ch === "\n" || ch === "\f" || ch === "\r";
+}
+
+function forwardFinder(source: string, needle: string): (from: number) => number {
+  let at = -1;
+  return (from: number) => {
+    if (at < from) {
+      const found = source.indexOf(needle, from);
+      at = found < 0 ? Infinity : found;
+    }
+    return at;
+  };
+}
+
+function scanTagAttributes(
+  source: string,
+  from: number,
+): { openEnd: number; selfClosing: boolean; attrs: Attr[] } {
   const attrs: Attr[] = [];
-  let i = start;
-  while (i < end) {
-    while (i < end && /[\s/]/.test(source.charAt(i))) i += 1;
-    if (i >= end) break;
+  const len = source.length;
+  let i = from;
+  let selfClosing = false;
+  while (i < len) {
+    while (i < len && isHtmlSpace(source.charAt(i))) i += 1;
+    if (i >= len) break;
+    const ch = source.charAt(i);
+    if (ch === ">") {
+      i += 1;
+      break;
+    }
+    if (ch === "/") {
+      i += 1;
+      if (i < len && source.charAt(i) === ">") {
+        selfClosing = true;
+        i += 1;
+        break;
+      }
+      selfClosing = false;
+      continue;
+    }
+    selfClosing = false;
     const nameStart = i;
-    while (i < end && !/[\s=/>"']/.test(source.charAt(i))) i += 1;
+    while (i < len) {
+      const c = source.charAt(i);
+      if (isHtmlSpace(c) || c === "=" || c === "/" || c === ">") break;
+      i += 1;
+    }
     if (i === nameStart) {
       i += 1;
       continue;
     }
     const name = source.slice(nameStart, i).toLowerCase();
     let j = i;
-    while (j < end && /\s/.test(source.charAt(j))) j += 1;
-    if (j < end && source[j] === "=") {
+    while (j < len && isHtmlSpace(source.charAt(j))) j += 1;
+    if (j < len && source.charAt(j) === "=") {
       j += 1;
-      while (j < end && /\s/.test(source.charAt(j))) j += 1;
-      if (j < end && (source[j] === '"' || source[j] === "'")) {
-        const quote = source[j];
+      while (j < len && isHtmlSpace(source.charAt(j))) j += 1;
+      if (j < len && (source.charAt(j) === '"' || source.charAt(j) === "'")) {
+        const quote = source.charAt(j);
         const valueStart = j + 1;
         let k = valueStart;
-        while (k < end && source[k] !== quote) k += 1;
-        const attrEnd = k < end ? k + 1 : end;
+        while (k < len && source.charAt(k) !== quote) k += 1;
+        const attrEnd = k < len ? k + 1 : len;
         attrs.push({ name, start: nameStart, end: attrEnd, value: source.slice(valueStart, k) });
         i = attrEnd;
       } else {
         const valueStart = j;
-        while (j < end && !/[\s>]/.test(source.charAt(j))) j += 1;
+        while (j < len && !isHtmlSpace(source.charAt(j)) && source.charAt(j) !== ">") j += 1;
         attrs.push({ name, start: nameStart, end: j, value: source.slice(valueStart, j) });
         i = j;
       }
@@ -264,19 +354,65 @@ function parseAttributes(source: string, start: number, end: number): Attr[] {
       i = j;
     }
   }
-  return attrs;
+  return { openEnd: i, selfClosing, attrs };
 }
+
+function findRawTextClose(
+  html: string,
+  tag: string,
+  from: number,
+): { bodyEnd: number; end: number } {
+  const len = html.length;
+  const closeRe = new RegExp(`<\\/${tag}(?=[\\t\\n\\f\\r />]|$)`, "gi");
+  closeRe.lastIndex = from;
+  const match = closeRe.exec(html);
+  if (!match) return { bodyEnd: len, end: len };
+  const afterName = match.index + match[0].length;
+  const { openEnd } = scanTagAttributes(html, afterName);
+  return { bodyEnd: match.index, end: openEnd };
+}
+
+function isForeignBreakout(tag: string, attrs: readonly Attr[]): boolean {
+  if (FOREIGN_BREAKOUT_TAGS.has(tag)) return true;
+  if (tag === "font") {
+    return attrs.some(
+      (attr) => attr.name === "color" || attr.name === "face" || attr.name === "size",
+    );
+  }
+  return false;
+}
+
+type HtmlScope =
+  | { mode: "html" }
+  | { mode: "foreign"; tag: "svg" | "math" }
+  | { mode: "integration"; tag: string };
 
 function scanHtml(html: string): Token[] {
   const tokens: Token[] = [];
   const len = html.length;
+  const dashClose = forwardFinder(html, "-->");
+  const bangClose = forwardFinder(html, "--!>");
+  const cdataClose = forwardFinder(html, "]]>");
+  const scopes: HtmlScope[] = [{ mode: "html" }];
+  let foreignStyleEnd = 0;
   let i = 0;
   while (i < len) {
     const lt = html.indexOf("<", i);
     if (lt === -1) break;
+    const top = scopes.at(-1) ?? { mode: "html" as const };
     if (html.startsWith("<!--", lt)) {
-      const close = html.indexOf("-->", lt + 4);
-      i = close === -1 ? len : close + 3;
+      const body = lt + 4;
+      if (html.startsWith(">", body)) i = body + 1;
+      else if (html.startsWith("->", body)) i = body + 2;
+      else {
+        const next = Math.min(dashClose(body) + 3, bangClose(body) + 4);
+        i = next === Infinity ? len : next;
+      }
+      continue;
+    }
+    if (top.mode === "foreign" && html.startsWith("<![CDATA[", lt)) {
+      const close = cdataClose(lt + 9);
+      i = close === Infinity ? len : close + 3;
       continue;
     }
     if (/^<!doctype\b/i.test(html.slice(lt, lt + 12))) {
@@ -286,12 +422,33 @@ function scanHtml(html: string): Token[] {
       i = end;
       continue;
     }
-    if (html[lt + 1] === "!" || html[lt + 1] === "?" || html[lt + 1] === "/") {
+    if (html[lt + 1] === "/") {
+      const closeMatch = /^<\/([a-z][a-z0-9:-]*)(?=[\t\n\f\r />]|$)/i.exec(html.slice(lt, lt + 64));
+      if (closeMatch?.[1]) {
+        const closeTag = closeMatch[1].toLowerCase();
+        const { openEnd } = scanTagAttributes(html, lt + 2 + closeMatch[1].length);
+        if (scopes.length > 1) {
+          for (let s = scopes.length - 1; s >= 1; s -= 1) {
+            const entry = scopes.at(s);
+            if (entry && entry.mode !== "html" && entry.tag === closeTag) {
+              scopes.length = s;
+              break;
+            }
+          }
+        }
+        i = openEnd;
+        continue;
+      }
       const gt = html.indexOf(">", lt + 2);
       i = gt === -1 ? len : gt + 1;
       continue;
     }
-    const nameMatch = /^<([a-z][a-z0-9:-]*)(?=[\s/>]|$)/i.exec(html.slice(lt, lt + 64));
+    if (html[lt + 1] === "!" || html[lt + 1] === "?") {
+      const gt = html.indexOf(">", lt + 2);
+      i = gt === -1 ? len : gt + 1;
+      continue;
+    }
+    const nameMatch = /^<([a-z][a-z0-9:-]*)(?=[\t\n\f\r />]|$)/i.exec(html.slice(lt, lt + 64));
     const rawTag = nameMatch?.[1];
     if (!rawTag) {
       i = lt + 1;
@@ -299,30 +456,63 @@ function scanHtml(html: string): Token[] {
     }
     const tag = rawTag.toLowerCase();
     const attrStart = lt + 1 + rawTag.length;
-    let j = attrStart;
-    let quote: string | null = null;
-    while (j < len) {
-      const ch = html[j];
-      if (quote) {
-        if (ch === quote) quote = null;
-      } else if (ch === '"' || ch === "'") {
-        quote = ch;
-      } else if (ch === ">") {
-        break;
-      }
-      j += 1;
+    const { openEnd, selfClosing, attrs } = scanTagAttributes(html, attrStart);
+    if (top.mode === "foreign" && isForeignBreakout(tag, attrs)) {
+      while (scopes.length > 1 && scopes.at(-1)?.mode === "foreign") scopes.pop();
     }
-    const openEnd = j < len ? j + 1 : len;
-    const attrsEnd = j < len && html[j - 1] === "/" && !RAW_TEXT_TAGS.has(tag) ? j - 1 : j;
-    const attrs = parseAttributes(html, attrStart, attrsEnd);
+    const current = scopes.at(-1) ?? { mode: "html" as const };
+    if (current.mode === "foreign") {
+      if (!selfClosing) {
+        if (tag === "svg" || tag === "math") {
+          scopes.push({ mode: "foreign", tag });
+        } else if (current.tag === "svg" && SVG_HTML_INTEGRATION.has(tag)) {
+          scopes.push({ mode: "integration", tag });
+        } else if (current.tag === "math" && MATHML_TEXT_INTEGRATION.has(tag)) {
+          scopes.push({ mode: "integration", tag });
+        } else if (current.tag === "math" && tag === "annotation-xml") {
+          const enc = attrs.find((a) => a.name === "encoding");
+          const encVal = enc ? decodeHtmlEntities(enc.value).trim().toLowerCase() : "";
+          if (encVal === "text/html" || encVal === "application/xhtml+xml") {
+            scopes.push({ mode: "integration", tag });
+          }
+        } else if (tag === "style" && lt >= foreignStyleEnd) {
+          const close = findRawTextClose(html, "style", openEnd);
+          foreignStyleEnd = close.end;
+          tokens.push({
+            kind: "raw-element",
+            tag: "style",
+            start: lt,
+            bodyStart: openEnd,
+            bodyEnd: close.bodyEnd,
+            end: close.end,
+            attrs,
+          });
+          i = openEnd;
+          continue;
+        }
+      }
+      tokens.push({ kind: "start-tag", tag, start: lt, end: openEnd, attrs });
+      i = openEnd;
+      continue;
+    }
+    if ((tag === "svg" || tag === "math") && !selfClosing) {
+      scopes.push({ mode: "foreign", tag });
+      tokens.push({ kind: "start-tag", tag, start: lt, end: openEnd, attrs });
+      i = openEnd;
+      continue;
+    }
     if (RAW_TEXT_TAGS.has(tag)) {
-      const closeRe = new RegExp(`<\\/${tag}\\s*>`, "gi");
-      closeRe.lastIndex = openEnd;
-      const closeMatch = closeRe.exec(html);
-      const bodyEnd = closeMatch ? closeMatch.index : len;
-      const end = closeMatch ? closeMatch.index + closeMatch[0].length : len;
-      tokens.push({ kind: "raw-element", tag, start: lt, bodyStart: openEnd, bodyEnd, end, attrs });
-      i = end;
+      const close = findRawTextClose(html, tag, openEnd);
+      tokens.push({
+        kind: "raw-element",
+        tag,
+        start: lt,
+        bodyStart: openEnd,
+        bodyEnd: close.bodyEnd,
+        end: close.end,
+        attrs,
+      });
+      i = close.end;
       continue;
     }
     tokens.push({ kind: "start-tag", tag, start: lt, end: openEnd, attrs });
@@ -331,20 +521,17 @@ function scanHtml(html: string): Token[] {
   return tokens;
 }
 
-function findViewportHeightInCss(css: string): string | null {
-  for (const match of css.matchAll(CSS_VIEWPORT_HEIGHT_UNIT)) {
-    const found = match.at(1);
-    if (found !== undefined) return found;
-  }
-  return null;
-}
-
 interface AssetRefs {
   external: Set<string>;
   unresolved: Set<string>;
 }
 
-function checkAssetRef(value: string, refs: AssetRefs, allowFragment: boolean): void {
+function normalizeUrlCandidate(raw: string): string {
+  return raw.replace(/[\t\n\r]/g, "").trim();
+}
+
+function checkAssetRef(raw: string, refs: AssetRefs, allowFragment: boolean): void {
+  const value = normalizeUrlCandidate(raw);
   if (/^data:/i.test(value) || (allowFragment && value.startsWith("#"))) return;
   if (EXTERNAL_URL_RE.test(value)) refs.external.add(value);
   else refs.unresolved.add(value || "(empty)");
@@ -373,13 +560,225 @@ export function srcsetUrls(srcset: string): string[] {
   return urls;
 }
 
-function collectCssRefs(css: string, refs: AssetRefs): void {
-  const cleaned = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  for (const re of [CSS_URL_RE, CSS_IMPORT_RE]) {
-    for (const match of cleaned.matchAll(re)) {
-      checkAssetRef((match.at(1) ?? match.at(2) ?? match.at(3) ?? "").trim(), refs, true);
+function scanCssSecurity(css: string, refs: AssetRefs): string | null {
+  const s = css.replace(/\r\n?|\f/g, "\n").replace(/\0/g, "\uFFFD");
+  const len = s.length;
+  let i = 0;
+  let viewportUnit: string | null = null;
+  let expectImportTarget = false;
+  const funcStack: { name: string; argTokens: number }[] = [];
+  const at = (n = 0) => s[i + n] ?? "";
+  const isDigit = (c: string) => c >= "0" && c <= "9";
+  const isHex = (c: string) => isDigit(c) || (c >= "a" && c <= "f") || (c >= "A" && c <= "F");
+  const isWs = (c: string) => c === " " || c === "\t" || c === "\n";
+  const isNameStart = (c: string) =>
+    (c >= "a" && c <= "z") ||
+    (c >= "A" && c <= "Z") ||
+    c === "_" ||
+    (c !== "" && c.charCodeAt(0) >= 0x80);
+  const isName = (c: string) => isNameStart(c) || isDigit(c) || c === "-";
+  const validEscape = (a: string, b: string) => a === "\\" && b !== "\n";
+  const startsIdent = (a: string, b: string, c: string) =>
+    a === "-"
+      ? isNameStart(b) || b === "-" || validEscape(b, c)
+      : isNameStart(a) || validEscape(a, b);
+
+  const readEscape = (): string => {
+    const c = at();
+    if (c === "") return "\uFFFD";
+    if (isHex(c)) {
+      let hex = "";
+      while (hex.length < 6 && isHex(at())) hex += s[i++];
+      if (isWs(at())) i++;
+      const code = Number.parseInt(hex, 16);
+      if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return "\uFFFD";
+      return String.fromCodePoint(code);
     }
+    i++;
+    return c;
+  };
+
+  const readIdent = (): string => {
+    let out = "";
+    while (i < len) {
+      const c = at();
+      if (isName(c)) {
+        out += c;
+        i++;
+      } else if (validEscape(c, at(1))) {
+        i++;
+        out += readEscape();
+      } else {
+        break;
+      }
+    }
+    return out;
+  };
+
+  const readString = (quote: string): string => {
+    let out = "";
+    while (i < len) {
+      const c = at();
+      i++;
+      if (c === quote) return out;
+      if (c === "\n") {
+        i--;
+        return out;
+      }
+      if (c === "\\") {
+        if (at() === "") continue;
+        if (at() === "\n") {
+          i++;
+          continue;
+        }
+        out += readEscape();
+        continue;
+      }
+      out += c;
+    }
+    return out;
+  };
+
+  const readUnquotedUrl = (): string => {
+    while (isWs(at())) i++;
+    let out = "";
+    while (i < len) {
+      const c = at();
+      if (c === ")") {
+        i++;
+        return out.trim();
+      }
+      if (c === "\\") {
+        if (validEscape(c, at(1))) {
+          i++;
+          out += readEscape();
+          continue;
+        }
+        i++;
+        continue;
+      }
+      out += c;
+      i++;
+    }
+    return out.trim();
+  };
+
+  const noteArgToken = () => {
+    const top = funcStack.at(-1);
+    if (top) top.argTokens += 1;
+  };
+
+  while (i < len) {
+    const c = at();
+    if (c === "/" && at(1) === "*") {
+      const end = s.indexOf("*/", i + 2);
+      i = end < 0 ? len : end + 2;
+      continue;
+    }
+    if (isWs(c)) {
+      i++;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      i++;
+      const str = readString(c);
+      noteArgToken();
+      const top = funcStack.at(-1);
+      if (expectImportTarget) {
+        expectImportTarget = false;
+        checkAssetRef(str, refs, false);
+      } else if (
+        top &&
+        (top.name === "url" || top.name === "import-url" || CSS_URL_FUNCS.has(top.name))
+      ) {
+        checkAssetRef(str, refs, top.name !== "import-url");
+      }
+      continue;
+    }
+    if (c === "@") {
+      i++;
+      expectImportTarget = false;
+      if (startsIdent(at(), at(1), at(2))) {
+        if (readIdent().toLowerCase() === "import") expectImportTarget = true;
+      }
+      continue;
+    }
+    if (c === ";") {
+      expectImportTarget = false;
+      i++;
+      continue;
+    }
+    if (c === "(") {
+      noteArgToken();
+      funcStack.push({ name: "", argTokens: 0 });
+      i++;
+      continue;
+    }
+    if (c === ")") {
+      const popped = funcStack.pop();
+      if (popped?.name === "attr" && popped.argTokens > 1) {
+        refs.unresolved.add("attr(...)");
+      }
+      i++;
+      continue;
+    }
+    if (
+      isDigit(c) ||
+      ((c === "+" || c === "-") && (isDigit(at(1)) || (at(1) === "." && isDigit(at(2))))) ||
+      (c === "." && isDigit(at(1)))
+    ) {
+      const numStart = i;
+      if (c === "+" || c === "-") i++;
+      while (isDigit(at())) i++;
+      if (at() === "." && isDigit(at(1))) {
+        i++;
+        while (isDigit(at())) i++;
+      }
+      if (
+        (at() === "e" || at() === "E") &&
+        (isDigit(at(1)) || ((at(1) === "+" || at(1) === "-") && isDigit(at(2))))
+      ) {
+        i += 2;
+        while (isDigit(at())) i++;
+      }
+      const numText = s.slice(numStart, i);
+      if (startsIdent(at(), at(1), at(2))) {
+        const unit = readIdent();
+        if (viewportUnit === null && VIEWPORT_HEIGHT_UNIT_NAME.test(unit)) {
+          viewportUnit = `${numText}${unit}`;
+        }
+      }
+      noteArgToken();
+      expectImportTarget = false;
+      continue;
+    }
+    if (startsIdent(c, at(1), at(2))) {
+      const ident = readIdent().toLowerCase();
+      if (at() === "(") {
+        i++;
+        const forImport = expectImportTarget;
+        expectImportTarget = false;
+        if (ident === "url") {
+          while (isWs(at())) i++;
+          if (at() === '"' || at() === "'") {
+            funcStack.push({ name: forImport ? "import-url" : "url", argTokens: 0 });
+          } else {
+            checkAssetRef(readUnquotedUrl(), refs, !forImport);
+          }
+        } else {
+          noteArgToken();
+          funcStack.push({ name: ident, argTokens: 0 });
+        }
+      } else {
+        noteArgToken();
+        expectImportTarget = false;
+      }
+      continue;
+    }
+    noteArgToken();
+    i++;
   }
+  return viewportUnit;
 }
 
 function viewportError(unit: string): VisualValidationError {
@@ -414,23 +813,22 @@ export function assertSandboxSafe(html: string): void {
     if (token.kind === "doctype") continue;
     if (token.kind === "raw-element" && token.tag === "style") {
       const css = html.slice(token.bodyStart, token.bodyEnd);
-      const unit = findViewportHeightInCss(css);
+      const unit = scanCssSecurity(css, refs);
       if (unit) throw viewportError(unit);
-      collectCssRefs(css, refs);
     }
     for (const attr of token.attrs) {
       const value = decodeHtmlEntities(attr.value).trim();
       if (attr.name === "style") {
-        const unit = findViewportHeightInCss(value);
+        const unit = scanCssSecurity(value, refs);
         if (unit) throw viewportError(unit);
-        collectCssRefs(value, refs);
       } else if (attr.name === "height" || attr.name === "width") {
         const match = VIEWPORT_HEIGHT_UNIT.exec(value);
         if (match) throw viewportError(match[0]);
       } else if (attr.name === "srcset" && (token.tag === "img" || token.tag === "source")) {
         for (const url of srcsetUrls(value)) checkAssetRef(url, refs, false);
       } else if (token.tag === "img" && attr.name === "src") {
-        if (EXTERNAL_URL_RE.test(value)) refs.external.add(value);
+        const normalized = normalizeUrlCandidate(value);
+        if (EXTERNAL_URL_RE.test(normalized)) refs.external.add(normalized);
       } else if (isUrlAttribute(token.tag, attr.name)) {
         checkAssetRef(value, refs, token.tag === "use");
       }
@@ -554,7 +952,11 @@ async function inlineLocalImages(html: string): Promise<string> {
 function isBootstrap(token: Token): boolean {
   if (token.kind !== "raw-element") return false;
   const id = token.attrs.find((attr) => attr.name === "id");
-  return BOOTSTRAP_IDS.has(id ? decodeHtmlEntities(id.value).trim() : "");
+  const value = id ? decodeHtmlEntities(id.value).trim() : "";
+  return (
+    (token.tag === "style" && value === "ren-visual-theme") ||
+    (token.tag === "script" && value === "ren-visual-links")
+  );
 }
 
 function attrValue(token: Token, name: string): string | null {
@@ -575,7 +977,19 @@ export function detectVisualMode(raw: string): VisualMode {
     ) {
       return "interactive";
     }
-    if (token.kind === "raw-element" && token.tag === "script" && !isBootstrap(token)) {
+    if (SVG_ANIMATIONS.has(token.tag)) {
+      const target = attrValue(token, "attributename") ?? "";
+      if (target && (target.startsWith("on") || target === "href" || target === "xlink:href")) {
+        return "interactive";
+      }
+      if (
+        SMIL_EVENT_TRIGGER.test(attrValue(token, "begin") ?? "") ||
+        SMIL_EVENT_TRIGGER.test(attrValue(token, "end") ?? "")
+      ) {
+        return "interactive";
+      }
+    }
+    if (token.tag === "script" && !isBootstrap(token)) {
       if (!DATA_SCRIPT_TYPES.has(attrValue(token, "type") ?? "")) return "interactive";
     }
   }
