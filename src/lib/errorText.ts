@@ -69,7 +69,7 @@ const LEGACY_SDK_PATTERNS: readonly LegacySdkPattern[] = [
   },
   {
     pattern:
-      /^(?:The )?(?:agent|workspace|provider) is (?:archived|already archived|gone|not running|not live|running|already processing)(?:: (.+))?$/di,
+      /^(?:The )?(?:agent|workspace|provider) is (?:archived|already archived|gone|not running|not live|running|already processing|unavailable)(?:: (.+))?$/di,
     opaque: [1],
   },
   {
@@ -114,8 +114,13 @@ const LEGACY_SDK_PATTERNS: readonly LegacySdkPattern[] = [
   { pattern: /^Provider (?:start failed|config offline)$/di },
   {
     pattern:
-      /^Provider '([^']+)' (?:is disabled|does not support (?:importing sessions|MCP servers(.*)))$/di,
-    opaque: [1, 2],
+      /^Provider (?:'([^']+)'|(\S+)) (?:is disabled|is not signed in|is not available(?:\. Please ensure the CLI is installed\.)?|does not support (?:importing sessions|MCP servers(.*)))$/di,
+    opaque: [1, 2, 3],
+  },
+  {
+    pattern:
+      /^Provider '([^']+)' is not available\.(?: Reason: (.+?)\.)? Available providers: ([^.]+)\. Use one of those providers, or install\/configure '([^']+)'\.$/di,
+    opaque: [1, 2, 3, 4],
   },
   {
     pattern: /^No client registered for provider '([^']+)'$/di,
@@ -123,7 +128,7 @@ const LEGACY_SDK_PATTERNS: readonly LegacySdkPattern[] = [
   },
   { pattern: /^Model unavailable for selected provider$/di },
   { pattern: /^Projectless workspaces require a newer client$/di },
-  { pattern: /^Workspace is not a ren worktree$/di },
+  { pattern: /^Workspace is not a (?:ren worktree|Git checkout)$/di },
   {
     pattern:
       /^Workspace (\S+) (?:is not active or (?:has no available directory|does not exist)|has no available directory)$/di,

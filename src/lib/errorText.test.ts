@@ -200,6 +200,10 @@ describe("errorText", () => {
       "Projectless locations require a newer client",
     );
     expect(errorText("provider config offline")).toBe("harness config offline");
+    expect(errorText("Provider 'codex' is not signed in")).toBe("Harness 'codex' is not signed in");
+    expect(errorText("Provider 'agent' is not available")).toBe("Harness 'agent' is not available");
+    expect(errorText("Workspace is unavailable")).toBe("Location is unavailable");
+    expect(errorText("Workspace is not a Git checkout")).toBe("Location is not a Git checkout");
     expect(errorText("Unknown provider: agent")).toBe("Unknown harness: agent");
     expect(errorText("Agent not found: workspace")).toBe("Thread not found: workspace");
     expect(errorText("Request failed: Agent not found: workspace")).toBe(
