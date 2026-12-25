@@ -50,6 +50,8 @@ function loadWhatsNew(version: string) {
 
 const WHATS_NEW = loadWhatsNew(REN_VERSION);
 
+const BROWSER_TARGET = ["chrome121", "edge121", "firefox128", "safari17", "ios17"];
+
 const BUNDLE_MANIFEST = createBundleManifest({
   revision: gitRevision(),
   appVersion: REN_VERSION,
@@ -108,7 +110,8 @@ export default defineConfig({
   ],
   build: {
     chunkSizeWarningLimit: 1500,
-    cssTarget: ["chrome111", "edge111", "firefox115", "safari17", "ios17"],
+    target: BROWSER_TARGET,
+    cssTarget: BROWSER_TARGET,
   },
   server: {
     host: true,

@@ -4,7 +4,7 @@ Design decisions for `ren`'s UI, and the reasons behind them. Read exact token v
 
 - **Automated guardrails:** `.stylelintrc.json`, `src/styles/cssInvariants.test.ts`, `src/styles/cssInvariants/designSystem.test.ts`, and `src/test/contracts/designSystem.test.ts` enforce static CSS, JSX, and primitive-catalog contracts, so mechanical checks stay in tests rather than prose. Run `pnpm run audit:design` for a read-only drift report of raw buttons, allowlist sizes, and catalog coverage.
 
-Related: [TERMINOLOGY.md](TERMINOLOGY.md) for UI terms and copy, [ARCHITECTURE.md](ARCHITECTURE.md) for scrolling, layers, and springs, [UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) for engine and dependency gaps, and [TESTING.md](TESTING.md) for visual QA.
+Related: [TERMINOLOGY.md](TERMINOLOGY.md) for UI terms and copy, [ARCHITECTURE.md](ARCHITECTURE.md) for [browser support](ARCHITECTURE.md#browser-support), scrolling, layers, and springs, [UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) for engine and dependency gaps, and [TESTING.md](TESTING.md) for visual QA.
 
 ## Overview
 
@@ -88,5 +88,5 @@ Open the guide for the area you are changing:
 - [Controls, Dialogs, Status, and Tooltips](design/controls-and-dialogs.md): waiting states, `IconBadge`, confirmation tiers, buttons/pills/keycaps/chips, rows, Settings and `FactList`, `EditorialCard`, dialogs, Stage Back, loading delays, callouts, scroll chaining, and tooltips (`/?design&specimen=variant-and-size`, `/?design&specimen=settings-rows`, `/?design&specimen=dialogheader`, `/?design&specimen=tooltip`).
 - [Keyboard and Focus](design/keyboard-and-focus.md): held-Enter safety, focus continuity, ARIA widget roles, modality/IME/Escape order, live announcements, three-tier `--ring` rings, reading regions, and scroll clearance (`/?design&specimen=focus-rings`, `/?design&specimen=live-announcements`).
 - [Motion and Haptics](design/motion-and-haptics.md): motion vs. instant surfaces, `instantOpen` menus, springs (`createSpringSlot`, `SPRING_CONTROL`), hover glide, FLIP, press and state-swap feedback, reduced motion/transparency, and iPhone `haptic()` (`/?design&specimen=springs`, `/?design&specimen=flip-reorder`, `/?design&specimen=haptics`).
-- [Platform & WebKit Visual Traps](design/webkit-traps.md): un-tested WebKit, Safari, Chrome, macOS, and iOS traps.
+- [Platform & WebKit Visual Traps](design/webkit-traps.md): browser floor baseline vs. Safari 17.0 gates, and un-tested WebKit, Safari, Chrome, macOS, and iOS traps.
 - [Terms and Copy](TERMINOLOGY.md): canonical UI vocabulary, verb pairs, punctuation, pickers, and empty states.

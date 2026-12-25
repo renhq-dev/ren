@@ -1,6 +1,6 @@
 # ren
 
-Web, PWA, and Tauri workspace for AI coding agents on macOS, iPadOS, and iOS. SolidJS + strict TypeScript; `packages/daemon/` is a maintained fork of Paseo. Keep this as the single root guide (no `CLAUDE.md`/`GEMINI.md` duplicates).
+Web, PWA, and Tauri workspace for AI coding agents on macOS, iPadOS, and iOS. SolidJS + strict TypeScript; `packages/daemon/` is a maintained fork of Paseo. Single root guide (no `CLAUDE.md`/`GEMINI.md` duplicates).
 
 ## Guides
 
@@ -25,12 +25,13 @@ Open the relevant guide (harnesses may not auto-load nested ones):
 
 ## Code & Docs
 
-- Put logic/state/protocol/parsers in `src/lib/<subsystem>/` (acyclic DAG in `docs/FEATURE_MAP.json`); keep `src/components/` thin. No code comments, no speculative complexity.
+- Put logic/state/protocol/parsers in `src/lib/<subsystem>/` (acyclic DAG: `docs/FEATURE_MAP.json`), `src/components/` thin; no code comments or speculative complexity.
+- Follow [Browser Support](docs/ARCHITECTURE.md#browser-support) (Chrome/Edge 121+, Firefox 128+, Safari & WKWebView 17+).
 - **Non-linted SolidJS traps:**
   - `<For>` keys by identity — reconcile timeline data and render other daemon lists with `<Keyed>` or rows remount and lose state ([details](docs/ARCHITECTURE.md#lists-and-hover)).
   - Wrap props read in handlers, timers, or async code in `createMemo` at component scope; pass named memos instead of inline `&&`/ternaries.
 - Put shared CSS primitives in `@layer primitives`; keep component CSS Modules unlayered. Use [TERMINOLOGY.md](docs/TERMINOLOGY.md#terms) for UI copy/names (SDK/stored keys keep theirs).
-- Fix daemon bugs in `packages/daemon/` (`UPSTREAM.md`); log external workarounds in `docs/UPSTREAM_WORKAROUNDS.md` in the same change; never file upstream issues without approval.
+- Fix daemon bugs in `packages/daemon/` (`UPSTREAM.md`); log external workarounds in `docs/UPSTREAM_WORKAROUNDS.md` in same change; never file upstream issues unapproved.
 - Keep docs evergreen (no dates, SHAs, PR links, or history). Test logic, boundaries, security, and keyboard/focus flows — never mirror single-component source/CSS/copy or fake layout in jsdom.
 
 ## Verification
@@ -44,6 +45,6 @@ Run `pnpm run build:daemon` after `pnpm install`. Match checks to your diff ([ma
 
 ## Shipping
 
-- Run `gh run list --branch main --limit 5` before pushing; if `main` is red, name the failing workflow and first red commit and leave unrelated failures alone.
+- Run `gh run list --branch main --limit 5` before pushing; if `main` is red, name failing workflow + first red commit, leaving unrelated failures alone.
 - Push small commits to `main`, run `pnpm run deploy` from clean `origin/main`, and restart `ren-app`/daemon when needed ([what to restart](docs/ARCHITECTURE.md#what-to-restart)).
 - Web ships via deploy alone; only `src-tauri/`, icons, entitlements, and plists need a native build. Run `pnpm run deploy:ios` only when asked; never push `v*` tags without approval.
