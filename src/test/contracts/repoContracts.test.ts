@@ -855,6 +855,409 @@ function findVersionMismatches(
   return problems;
 }
 
+function unwrapExpr(node: AstNode): AstNode {
+  let current = node;
+  while (
+    (current.type === "ParenthesizedExpression" ||
+      current.type === "TSAsExpression" ||
+      current.type === "TSSatisfiesExpression") &&
+    isNode(current.expression)
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function extractTsNativeCommandKeys(
+  platformSource: string,
+): { keys: string[]; unsupported: string[] } | null {
+  const result = parseSync("src/lib/platform/platform.ts", platformSource, { lang: "ts" });
+  if (result.errors.length > 0) return null;
+  let parsed: { keys: string[]; unsupported: string[] } | null = null;
+  walk(result.program as unknown as AstNode, (node) => {
+    if (
+      node.type !== "VariableDeclarator" ||
+      !isNode(node.id) ||
+      node.id.type !== "Identifier" ||
+      node.id.name !== "NATIVE_COMMAND_MAP" ||
+      !isNode(node.init)
+    ) {
+      return;
+    }
+    const init = unwrapExpr(node.init);
+    if (init.type !== "ObjectExpression" || !Array.isArray(init.properties)) return;
+    const keys: string[] = [];
+    const unsupported: string[] = [];
+    for (const prop of init.properties) {
+      if (!isNode(prop)) {
+        unsupported.push("unknown property node");
+        continue;
+      }
+      if (prop.type !== "Property" && prop.type !== "ObjectProperty") {
+        unsupported.push(`unsupported ${prop.type} entry`);
+        continue;
+      }
+      if (!isNode(prop.key)) {
+        unsupported.push("missing property key");
+        continue;
+      }
+      if (!prop.computed && prop.key.type === "Identifier" && typeof prop.key.name === "string") {
+        keys.push(prop.key.name);
+      } else if (prop.key.type === "Literal" && typeof prop.key.value === "string") {
+        keys.push(prop.key.value);
+      } else {
+        unsupported.push("unsupported computed or non-string property key");
+      }
+    }
+    parsed = { keys, unsupported };
+  });
+  return parsed;
+}
+
+function extractRustShellCommands(rustNativeSource: string): {
+  targets: string[];
+  commands: string[];
+} {
+  const blockRe =
+    /#\[cfg\((desktop|mobile)\)\]\s*pub\s+const\s+SHELL_COMMANDS\s*:\s*&\[\s*&str\s*\]\s*=\s*&\[([\s\S]*?)\];/g;
+  const targets: string[] = [];
+  const commands: string[] = [];
+  for (const match of rustNativeSource.matchAll(blockRe)) {
+    if (match[1]) targets.push(match[1]);
+    const body = (match[2] ?? "").replace(/\/\/.*$/gm, "");
+    for (const item of body.matchAll(/"([^"]+)"/g)) {
+      if (item[1]) commands.push(item[1]);
+    }
+  }
+  return { targets, commands };
+}
+
+function findNativeCommandMismatches(platformSource: string, rustNativeSource: string): string[] {
+  const problems: string[] = [];
+  const ts = extractTsNativeCommandKeys(platformSource);
+  if (!ts || ts.keys.length === 0) {
+    problems.push(
+      "src/lib/platform/platform.ts: could not parse non-empty NATIVE_COMMAND_MAP keys",
+    );
+  }
+  if (ts) {
+    for (const reason of ts.unsupported) {
+      problems.push(
+        `src/lib/platform/platform.ts NATIVE_COMMAND_MAP: ${reason} (declare static literal command keys directly)`,
+      );
+    }
+  }
+  const rust = extractRustShellCommands(rustNativeSource);
+  for (const required of ["desktop", "mobile"]) {
+    if (!rust.targets.includes(required)) {
+      problems.push(`src-tauri/src/native.rs: missing #[cfg(${required})] SHELL_COMMANDS block`);
+    }
+  }
+  if (!ts || ts.keys.length === 0 || rust.commands.length === 0) return problems;
+
+  const tsSet = new Set(ts.keys);
+  const rustSet = new Set(rust.commands);
+  for (const cmd of [...rustSet].sort()) {
+    if (!tsSet.has(cmd)) {
+      problems.push(
+        `missing in src/lib/platform/platform.ts NATIVE_COMMAND_MAP (present in src-tauri/src/native.rs SHELL_COMMANDS): ${cmd}`,
+      );
+    }
+  }
+  for (const cmd of [...tsSet].sort()) {
+    if (!rustSet.has(cmd)) {
+      problems.push(
+        `missing in src-tauri/src/native.rs SHELL_COMMANDS (present in src/lib/platform/platform.ts NATIVE_COMMAND_MAP): ${cmd}`,
+      );
+    }
+  }
+  return problems;
+}
+
+interface BootColorFiles {
+  tokensCss: string;
+  indexHtml: string;
+  manifest: string;
+  viewportTs: string;
+  tauriConf: string;
+  tauriLibRs: string;
+  launchStoryboard: string;
+}
+
+function normalizeHex6(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(trimmed)) return trimmed;
+  if (/^#[0-9a-f]{3}$/.test(trimmed)) {
+    const [, r, g, b] = trimmed;
+    return `#${r}${r}${g}${g}${b}${b}`;
+  }
+  return null;
+}
+
+function hexToRgbBytes(hex: string): [number, number, number] {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+}
+
+function rgbBytesToHex(r: number, g: number, b: number): string {
+  const byte = (v: number) =>
+    Math.max(0, Math.min(255, Math.round(v)))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${byte(r)}${byte(g)}${byte(b)}`;
+}
+
+function parseRustFloatExpr(expr: string): number | null {
+  const trimmed = expr.trim();
+  const ratio = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/.exec(trimmed);
+  if (ratio) {
+    const num = Number(ratio[1]);
+    const den = Number(ratio[2]);
+    return Number.isFinite(num) && Number.isFinite(den) && den > 0 ? num / den : null;
+  }
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    const value = Number(trimmed);
+    return Number.isFinite(value) ? value : null;
+  }
+  return null;
+}
+
+function parseRustRgbTuple(body: string): [number, number, number] | null {
+  const match = /\(\s*([^,()]+)\s*,\s*([^,()]+)\s*,\s*([^,()]+)\s*,?\s*\)/.exec(body);
+  if (!match) return null;
+  const r = parseRustFloatExpr(match[1] ?? "");
+  const g = parseRustFloatExpr(match[2] ?? "");
+  const b = parseRustFloatExpr(match[3] ?? "");
+  if (r === null || g === null || b === null) return null;
+  return [r, g, b];
+}
+
+function srgbMatchesHex(channels: readonly [number, number, number], expectedHex: string): boolean {
+  const [er, eg, eb] = hexToRgbBytes(expectedHex);
+  const [r, g, b] = channels;
+  return (
+    [
+      [r, er],
+      [g, eg],
+      [b, eb],
+    ] as const
+  ).every(([channel, expected]) => {
+    if (!Number.isFinite(channel) || channel < 0 || channel > 1) return false;
+    return Math.abs(channel * 255 - expected) < 0.5;
+  });
+}
+
+function formatSrgbChannels(channels: readonly [number, number, number]): string {
+  const rounded = rgbBytesToHex(channels[0] * 255, channels[1] * 255, channels[2] * 255);
+  return `${rounded} (${channels.map((c) => Number(c.toFixed(6))).join(", ")})`;
+}
+
+function extractTsStringConst(source: string, file: string, name: string): string | undefined {
+  const result = parseSync(file, source, { lang: "ts" });
+  if (result.errors.length > 0) return undefined;
+  let value: string | undefined;
+  walk(result.program as unknown as AstNode, (node) => {
+    if (
+      node.type === "VariableDeclarator" &&
+      isNode(node.id) &&
+      node.id.type === "Identifier" &&
+      node.id.name === name &&
+      isNode(node.init) &&
+      node.init.type === "Literal" &&
+      typeof node.init.value === "string"
+    ) {
+      value = node.init.value;
+    }
+  });
+  return value;
+}
+
+function parseCanonicalBootColors(tokensCss: string): { shell: string; canvas: string } | null {
+  const rootBlock = /(?:^|\r?\n):root\s*\{([\s\S]*?)\r?\n\}/.exec(tokensCss)?.[1];
+  const shell = normalizeHex6(
+    /--bg-shell\s*:\s*(#[0-9a-fA-F]{3,6})\s*;/.exec(rootBlock ?? "")?.[1],
+  );
+  const canvas = normalizeHex6(
+    /--bg-canvas\s*:\s*(#[0-9a-fA-F]{3,6})\s*;/.exec(rootBlock ?? "")?.[1],
+  );
+  return shell && canvas ? { shell, canvas } : null;
+}
+
+function findBootColorMismatches(files: BootColorFiles): string[] {
+  const problems: string[] = [];
+  const canonical = parseCanonicalBootColors(files.tokensCss);
+  if (!canonical) {
+    return [
+      "src/styles/tokens.css: could not parse canonical :root --bg-shell and --bg-canvas hex values",
+    ];
+  }
+  const { shell, canvas } = canonical;
+
+  const checkHex = (
+    label: string,
+    token: "--bg-shell" | "--bg-canvas",
+    actual: string | undefined,
+  ) => {
+    const expected = token === "--bg-shell" ? shell : canvas;
+    const normalized = normalizeHex6(actual);
+    if (normalized !== expected) {
+      problems.push(`${label}: expected ${expected} (${token}), found ${actual ?? "missing"}`);
+    }
+  };
+
+  const checkSrgb = (
+    label: string,
+    token: "--bg-shell" | "--bg-canvas",
+    channels: readonly [number, number, number] | null,
+  ) => {
+    const expected = token === "--bg-shell" ? shell : canvas;
+    if (!channels) {
+      problems.push(`${label}: expected ${expected} (${token}), found missing/unparseable sRGB`);
+      return;
+    }
+    if (!srgbMatchesHex(channels, expected)) {
+      problems.push(
+        `${label}: expected ${expected} (${token}), found ${formatSrgbChannels(channels)}`,
+      );
+    }
+  };
+
+  const themeMetaTag = /<meta\b[^>]*name=["']theme-color["'][^>]*>/i.exec(files.indexHtml)?.[0];
+  checkHex(
+    'index.html <meta name="theme-color">',
+    "--bg-shell",
+    /\bcontent=["']([^"']+)["']/i.exec(themeMetaTag ?? "")?.[1],
+  );
+
+  const headScript = /<script>([\s\S]*?)<\/script>/i.exec(files.indexHtml)?.[1] ?? "";
+  const bootScriptPhoneMeta =
+    /\(max-width:\s*767px\)[\s\S]*?meta\.setAttribute\(\s*["']content["']\s*,\s*["']([^"']+)["']\s*\)/.exec(
+      headScript,
+    )?.[1];
+  checkHex("index.html phone theme-color script", "--bg-canvas", bootScriptPhoneMeta);
+
+  const resetBlock = /@layer\s+reset\s*\{([\s\S]*?)<\/style>/i.exec(files.indexHtml)?.[1] ?? "";
+  checkHex(
+    "index.html @layer reset html, body background",
+    "--bg-shell",
+    /html\s*,\s*body\s*\{[^}]*\bbackground\s*:\s*(#[0-9a-fA-F]{3,6})\b/i.exec(resetBlock)?.[1],
+  );
+  const resetPhoneBody =
+    /@media\s*\(\s*max-width\s*:\s*767px\s*\)\s*\{\s*html\s*,\s*body\s*\{([^}]*)\}\s*\}/i.exec(
+      resetBlock,
+    )?.[1] ?? "";
+  checkHex(
+    "index.html @layer reset phone html, body background",
+    "--bg-canvas",
+    /\bbackground\s*:\s*(#[0-9a-fA-F]{3,6})\b/i.exec(resetPhoneBody)?.[1],
+  );
+
+  const splashBlock = /#ren-boot-splash\s*\{([^}]*)\}/.exec(files.indexHtml)?.[1] ?? "";
+  checkHex(
+    "index.html #ren-boot-splash background",
+    "--bg-canvas",
+    /\bbackground\s*:\s*(#[0-9a-fA-F]{3,6})\b/i.exec(splashBlock)?.[1],
+  );
+
+  try {
+    const manifest: unknown = JSON.parse(files.manifest);
+    const record =
+      manifest && typeof manifest === "object" && !Array.isArray(manifest)
+        ? (manifest as Record<string, unknown>)
+        : {};
+    checkHex(
+      "public/manifest.webmanifest background_color",
+      "--bg-shell",
+      typeof record.background_color === "string" ? record.background_color : undefined,
+    );
+    checkHex(
+      "public/manifest.webmanifest theme_color",
+      "--bg-shell",
+      typeof record.theme_color === "string" ? record.theme_color : undefined,
+    );
+  } catch {
+    problems.push("public/manifest.webmanifest: invalid JSON");
+  }
+
+  checkHex(
+    "src/lib/platform/viewport.ts WIDE_THEME_COLOR",
+    "--bg-shell",
+    extractTsStringConst(files.viewportTs, "src/lib/platform/viewport.ts", "WIDE_THEME_COLOR"),
+  );
+  checkHex(
+    "src/lib/platform/viewport.ts PHONE_THEME_COLOR",
+    "--bg-canvas",
+    extractTsStringConst(files.viewportTs, "src/lib/platform/viewport.ts", "PHONE_THEME_COLOR"),
+  );
+
+  try {
+    const conf: unknown = JSON.parse(files.tauriConf);
+    const windows =
+      conf &&
+      typeof conf === "object" &&
+      "app" in conf &&
+      conf.app &&
+      typeof conf.app === "object" &&
+      "windows" in conf.app &&
+      Array.isArray(conf.app.windows)
+        ? conf.app.windows
+        : [];
+    const mainWindow = windows.find(
+      (entry): entry is Record<string, unknown> =>
+        Boolean(entry) &&
+        typeof entry === "object" &&
+        (entry as { label?: unknown }).label === "main",
+    );
+    checkHex(
+      "src-tauri/tauri.conf.json main window backgroundColor",
+      "--bg-canvas",
+      typeof mainWindow?.backgroundColor === "string" ? mainWindow.backgroundColor : undefined,
+    );
+  } catch {
+    problems.push("src-tauri/tauri.conf.json: invalid JSON");
+  }
+
+  const shellBgMatch = /const\s+SHELL_BG_RGB\s*:\s*\(f64,\s*f64,\s*f64\)\s*=\s*([^;]+);/.exec(
+    files.tauriLibRs,
+  );
+  const shellBgRgb = shellBgMatch?.[1] ? parseRustRgbTuple(shellBgMatch[1]) : null;
+  checkSrgb("src-tauri/src/lib.rs SHELL_BG_RGB", "--bg-shell", shellBgRgb);
+
+  const chromeFnMatch =
+    /fn\s+chrome_bg_rgb\s*\(\s*is_pad\s*:\s*bool\s*\)\s*->\s*\(f64,\s*f64,\s*f64\)\s*\{\s*if\s+is_pad\s*\{([\s\S]*?)\}\s*else\s*\{([\s\S]*?)\}\s*\}/.exec(
+      files.tauriLibRs,
+    );
+  const padBranch = chromeFnMatch?.[1]?.trim();
+  const phoneBranch = chromeFnMatch?.[2]?.trim();
+  const padRgb =
+    padBranch === "SHELL_BG_RGB" ? shellBgRgb : padBranch ? parseRustRgbTuple(padBranch) : null;
+  checkSrgb("src-tauri/src/lib.rs chrome_bg_rgb(true) iPad", "--bg-shell", padRgb);
+  checkSrgb(
+    "src-tauri/src/lib.rs chrome_bg_rgb(false) iPhone",
+    "--bg-canvas",
+    phoneBranch ? parseRustRgbTuple(phoneBranch) : null,
+  );
+
+  const storyboardTag = /<color\b[^>]*key=["']backgroundColor["'][^>]*>/i.exec(
+    files.launchStoryboard,
+  )?.[0];
+  const storyboardAttr = (name: string): number | null => {
+    const raw = new RegExp(`\\b${name}=["']([^"']+)["']`, "i").exec(storyboardTag ?? "")?.[1];
+    return raw !== undefined ? parseRustFloatExpr(raw) : null;
+  };
+  const sbR = storyboardAttr("red");
+  const sbG = storyboardAttr("green");
+  const sbB = storyboardAttr("blue");
+  checkSrgb(
+    "src-tauri/gen/apple/LaunchScreen.storyboard backgroundColor",
+    "--bg-canvas",
+    sbR !== null && sbG !== null && sbB !== null ? [sbR, sbG, sbB] : null,
+  );
+
+  return problems;
+}
+
 describe("repoContracts", () => {
   const srcFiles = listDirTs(SRC, "src");
   const serverFiles = listDirTs(SERVER, "server");
@@ -1673,5 +2076,130 @@ describe("repoContracts", () => {
       }),
       "Release version sync check in repoContracts.test.ts must detect mismatches across all six non-Cargo.toml fields",
     ).toHaveLength(6);
+  });
+
+  it("keeps TypeScript native commands in src/lib/platform/platform.ts synced with Rust SHELL_COMMANDS", () => {
+    const platformSource = readFileSync(path.join(ROOT, "src/lib/platform/platform.ts"), "utf8");
+    const rustNativeSource = readFileSync(path.join(ROOT, "src-tauri/src/native.rs"), "utf8");
+    expect(
+      findNativeCommandMismatches(platformSource, rustNativeSource),
+      "Keep NATIVE_COMMAND_MAP in src/lib/platform/platform.ts in sync with desktop + mobile SHELL_COMMANDS in src-tauri/src/native.rs (and update src-tauri/AGENTS.md ACL lists when adding commands)",
+    ).toEqual([]);
+
+    expect(
+      findNativeCommandMismatches(
+        platformSource.replace("haptic_tap:", "extra_ts_cmd:"),
+        rustNativeSource,
+      ),
+      "TS↔Rust SHELL_COMMANDS parity check must report both commands missing from TS and extra TS commands missing from Rust",
+    ).toEqual([
+      "missing in src/lib/platform/platform.ts NATIVE_COMMAND_MAP (present in src-tauri/src/native.rs SHELL_COMMANDS): haptic_tap",
+      "missing in src-tauri/src/native.rs SHELL_COMMANDS (present in src/lib/platform/platform.ts NATIVE_COMMAND_MAP): extra_ts_cmd",
+    ]);
+
+    expect(
+      findNativeCommandMismatches(
+        platformSource,
+        rustNativeSource.replace('"relaunch_app",', '"relaunch_app", "rust_only_cmd",'),
+      ),
+      "TS↔Rust SHELL_COMMANDS parity check must report Rust commands absent from NATIVE_COMMAND_MAP",
+    ).toEqual([
+      "missing in src/lib/platform/platform.ts NATIVE_COMMAND_MAP (present in src-tauri/src/native.rs SHELL_COMMANDS): rust_only_cmd",
+    ]);
+
+    expect(
+      findNativeCommandMismatches(
+        platformSource.replace(
+          "const NATIVE_COMMAND_MAP = {",
+          "const NATIVE_COMMAND_MAP = {\n  ...extraCommands,\n  [dynamicKey]: nativeCommandSpec(() => undefined),",
+        ),
+        rustNativeSource,
+      ),
+      "TS↔Rust SHELL_COMMANDS parity check must reject object spreads and computed keys in NATIVE_COMMAND_MAP",
+    ).toEqual([
+      "src/lib/platform/platform.ts NATIVE_COMMAND_MAP: unsupported SpreadElement entry (declare static literal command keys directly)",
+      "src/lib/platform/platform.ts NATIVE_COMMAND_MAP: unsupported computed or non-string property key (declare static literal command keys directly)",
+    ]);
+  });
+
+  it("keeps Slate --bg-shell and --bg-canvas boot colors synced across all 7 surfaces", () => {
+    const files: BootColorFiles = {
+      tokensCss: readFileSync(path.join(ROOT, "src/styles/tokens.css"), "utf8"),
+      indexHtml: readFileSync(path.join(ROOT, "index.html"), "utf8"),
+      manifest: readFileSync(path.join(ROOT, "public/manifest.webmanifest"), "utf8"),
+      viewportTs: readFileSync(path.join(ROOT, "src/lib/platform/viewport.ts"), "utf8"),
+      tauriConf: readFileSync(path.join(ROOT, "src-tauri/tauri.conf.json"), "utf8"),
+      tauriLibRs: readFileSync(path.join(ROOT, "src-tauri/src/lib.rs"), "utf8"),
+      launchStoryboard: readFileSync(
+        path.join(ROOT, "src-tauri/gen/apple/LaunchScreen.storyboard"),
+        "utf8",
+      ),
+    };
+    expect(
+      findBootColorMismatches(files),
+      "Sync Slate --bg-shell and --bg-canvas from src/styles/tokens.css across index.html, public/manifest.webmanifest, src/lib/platform/viewport.ts, src-tauri/tauri.conf.json, src-tauri/src/lib.rs (SHELL_BG_RGB / chrome_bg_rgb), and src-tauri/gen/apple/LaunchScreen.storyboard (see docs/DESIGN_SYSTEM.md#color-and-signals)",
+    ).toEqual([]);
+
+    const canonical = parseCanonicalBootColors(files.tokensCss)!;
+    const altShell = canonical.shell === "#010203" ? "#fefdfc" : "#010203";
+    const altCanvas = canonical.canvas === "#040506" ? "#fcfdfe" : "#040506";
+    const driftedTokens = files.tokensCss.replace(
+      /(^|\r?\n)(:root\s*\{[\s\S]*?\r?\n\})/,
+      (_full, lead: string, block: string) =>
+        `${lead}${block
+          .replace(/--bg-shell\s*:\s*#[0-9a-fA-F]{3,6}\s*;/, `--bg-shell: ${altShell};`)
+          .replace(/--bg-canvas\s*:\s*#[0-9a-fA-F]{3,6}\s*;/, `--bg-canvas: ${altCanvas};`)}`,
+    );
+    expect(
+      findBootColorMismatches({ ...files, tokensCss: driftedTokens }),
+      "Boot-color sync check must flag every synced slot across the 6 non-canonical surfaces when canonical tokens change",
+    ).toHaveLength(14);
+
+    const [canvasR, canvasG, canvasB] = hexToRgbBytes(canonical.canvas);
+    const roundedStoryboard = files.launchStoryboard.replace(
+      /(<color\b[^>]*key=["']backgroundColor["'][^>]*\bred=["'])[^"']+(["'])/i,
+      `$1${(canvasR / 255).toFixed(6)}$2`,
+    );
+    expect(
+      findBootColorMismatches({ ...files, launchStoryboard: roundedStoryboard }),
+      "Boot-color sync check must tolerate rounded sRGB float decimals representing the same byte channel",
+    ).toEqual([]);
+
+    const driftedR = canvasR < 255 ? canvasR + 1 : canvasR - 1;
+    const driftedCanvasHex = rgbBytesToHex(driftedR, canvasG, canvasB);
+    const driftedStoryboard = files.launchStoryboard.replace(
+      /(<color\b[^>]*key=["']backgroundColor["'][^>]*\bred=["'])[^"']+(["'])/i,
+      `$1${driftedR / 255}$2`,
+    );
+    const driftedLibRs = files.tauriLibRs.replace(
+      /(fn\s+chrome_bg_rgb\s*\(\s*is_pad\s*:\s*bool\s*\)\s*->\s*\(f64,\s*f64,\s*f64\)\s*\{[\s\S]*?else\s*\{\s*\(\s*)([^,()]+)(\s*,)/,
+      `$1${driftedR}.0 / 255.0$3`,
+    );
+    const expectedSrgbSuffix = formatSrgbChannels([driftedR / 255, canvasG / 255, canvasB / 255]);
+    expect(
+      findBootColorMismatches({
+        ...files,
+        launchStoryboard: driftedStoryboard,
+        tauriLibRs: driftedLibRs,
+      }),
+      "Boot-color sync check must catch 1-step sRGB drift in LaunchScreen.storyboard and src-tauri/src/lib.rs",
+    ).toEqual([
+      `src-tauri/src/lib.rs chrome_bg_rgb(false) iPhone: expected ${canonical.canvas} (--bg-canvas), found ${expectedSrgbSuffix}`,
+      `src-tauri/gen/apple/LaunchScreen.storyboard backgroundColor: expected ${canonical.canvas} (--bg-canvas), found ${expectedSrgbSuffix}`,
+    ]);
+    expect(driftedCanvasHex).not.toBe(canonical.canvas);
+
+    expect(
+      findBootColorMismatches({
+        ...files,
+        viewportTs: files.viewportTs
+          .replace(
+            /const PHONE_SHEET_THEME_COLOR = "[^"]+";/,
+            'const PHONE_SHEET_THEME_COLOR = "#0a0c0f";',
+          )
+          .replace(/const AMOLED_THEME_COLOR = "[^"]+";/, 'const AMOLED_THEME_COLOR = "#000000";'),
+      }),
+      "Boot-color sync check must leave AMOLED #000000 and dynamically blended phone sheet chrome as intentional variants",
+    ).toEqual([]);
   });
 });

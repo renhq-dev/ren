@@ -7,6 +7,7 @@ import {
   forgetServerUrl,
   getNativeUpdateStatus,
   haptic,
+  hasNativeMediaSave,
   hasNativeUpdater,
   hostsLocalFiles,
   isBundledPage,
@@ -23,11 +24,14 @@ import {
   readNativeShell,
   readServerUrl,
   relaunchNativeApp,
+  saveNativeMedia,
   saveServerUrl,
   SERVER_URL_KEY,
   setupUrl,
   shellNativeApi,
   startScreen,
+  type NativeCommandMap,
+  type NativeMediaSave,
 } from "./platform";
 import { isLoopbackHost } from "./devServer";
 
@@ -232,6 +236,68 @@ describe("platform", () => {
       ["check_native_update", {}],
       ["check_native_update", { automatic: true }],
       ["relaunch_app", {}],
+    ]);
+  });
+
+  it("enforces exclusive url vs dataBase64 on NativeMediaSave and decodes save_media results", async () => {
+    const typeChecks = () => {
+      const byUrl: NativeMediaSave = { url: "https://mac.local/shot.png", filename: "shot.png" };
+      const byData: NativeMediaSave = { dataBase64: "cG5n", filename: "shot.png" };
+      const mapSaveArgs: NativeCommandMap["save_media"]["args"] = byUrl;
+
+      // @ts-expect-error NativeMediaSave must reject both url and dataBase64 together
+      const both: NativeMediaSave = {
+        url: "https://mac.local/shot.png",
+        dataBase64: "cG5n",
+        filename: "shot.png",
+      };
+
+      // @ts-expect-error NativeMediaSave must reject payloads with neither url nor dataBase64
+      const neither: NativeMediaSave = { filename: "shot.png" };
+
+      const ambiguous: { url?: string; dataBase64?: string; filename: string } = {
+        filename: "shot.png",
+      };
+
+      // @ts-expect-error saveNativeMedia must reject both url and dataBase64 together
+      void saveNativeMedia({
+        url: "https://mac.local/shot.png",
+        dataBase64: "cG5n",
+        filename: "shot.png",
+      });
+
+      // @ts-expect-error saveNativeMedia must reject payloads with neither url nor dataBase64
+      void saveNativeMedia({ filename: "shot.png" });
+
+      // @ts-expect-error saveNativeMedia must reject unnarrowed optional url/dataBase64
+      void saveNativeMedia(ambiguous);
+
+      return [byUrl, byData, mapSaveArgs, both, neither];
+    };
+    expect(typeof typeChecks).toBe("function");
+
+    shell("macos", "127.0.0.1", async () => ({ saved: true }), ["pick_directory"]);
+    expect(hasNativeMediaSave()).toBe(false);
+    await expect(
+      saveNativeMedia({ url: "http://127.0.0.1/a.png", filename: "a.png" }),
+    ).rejects.toThrow("can't save media");
+
+    const spy = shell(
+      "ios",
+      "mac.tail1234.ts.net",
+      async (_cmd, args) => ({ saved: "url" in args }),
+      ["save_media"],
+    );
+    expect(hasNativeMediaSave()).toBe(true);
+    await expect(
+      saveNativeMedia({ url: "https://mac.tail1234.ts.net/a.png", filename: "a.png" }),
+    ).resolves.toEqual({ saved: true });
+    await expect(saveNativeMedia({ dataBase64: "cG5n", filename: "b.png" })).resolves.toEqual({
+      saved: false,
+    });
+    expect(spy.mock.calls).toEqual([
+      ["save_media", { url: "https://mac.tail1234.ts.net/a.png", filename: "a.png" }],
+      ["save_media", { dataBase64: "cG5n", filename: "b.png" }],
     ]);
   });
 });

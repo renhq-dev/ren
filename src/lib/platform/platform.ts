@@ -1,4 +1,5 @@
 import { errorText } from "../errorText";
+import { isRecord } from "../records";
 import { isLoopbackHost } from "./devServer";
 
 type NativePlatform = "macos" | "ios";
@@ -180,31 +181,6 @@ export function isDaemonInfoBody(body: unknown): boolean {
   return typeof address === "string" && address.length > 0;
 }
 
-type NativeCommand =
-  | "pick_directory"
-  | "clipboard_read"
-  | "clipboard_write"
-  | "haptic_tap"
-  | "save_media"
-  | "native_update_status"
-  | "check_native_update"
-  | "relaunch_app";
-
-const NATIVE_COMMANDS: ReadonlySet<NativeCommand> = new Set([
-  "pick_directory",
-  "clipboard_read",
-  "clipboard_write",
-  "haptic_tap",
-  "save_media",
-  "native_update_status",
-  "check_native_update",
-  "relaunch_app",
-]);
-
-function isNativeCommand(value: unknown): value is NativeCommand {
-  return NATIVE_COMMANDS.has(value as NativeCommand);
-}
-
 const HAPTIC_STYLES = {
   select: "selection",
   commit: "light",
@@ -213,6 +189,61 @@ const HAPTIC_STYLES = {
 } as const;
 
 export type Haptic = keyof typeof HAPTIC_STYLES;
+type HapticStyle = (typeof HAPTIC_STYLES)[Haptic];
+
+export type NativeMediaSave = (
+  | { url: string; dataBase64?: never }
+  | { dataBase64: string; url?: never }
+) & { filename: string };
+
+interface NativeCommandSpec<Args extends Record<string, unknown>, Result> {
+  readonly decode: (value: unknown) => Result;
+  readonly _args?: (args: Args) => void;
+}
+
+function nativeCommandSpec<Args extends Record<string, unknown>, Result>(
+  decode: (value: unknown) => Result,
+): NativeCommandSpec<Args, Result> {
+  return { decode };
+}
+
+const NATIVE_COMMAND_MAP = {
+  pick_directory: nativeCommandSpec<Record<string, never>, string | null>((value) =>
+    typeof value === "string" && value ? value : null,
+  ),
+  clipboard_read: nativeCommandSpec<Record<string, never>, string | null>((value) =>
+    typeof value === "string" ? value : null,
+  ),
+  clipboard_write: nativeCommandSpec<{ text: string }, void>(() => undefined),
+  haptic_tap: nativeCommandSpec<{ style: HapticStyle }, void>(() => undefined),
+  save_media: nativeCommandSpec<NativeMediaSave, { saved: boolean }>((value) => ({
+    saved: isRecord(value) && value.saved === true,
+  })),
+  native_update_status: nativeCommandSpec<Record<string, never>, NativeUpdateStatus | null>(
+    parseNativeUpdateStatus,
+  ),
+  check_native_update: nativeCommandSpec<{ automatic?: boolean }, NativeUpdateStatus | null>(
+    parseNativeUpdateStatus,
+  ),
+  relaunch_app: nativeCommandSpec<Record<string, never>, void>(() => undefined),
+};
+
+export type NativeCommandMap = {
+  [K in keyof typeof NATIVE_COMMAND_MAP]: (typeof NATIVE_COMMAND_MAP)[K] extends NativeCommandSpec<
+    infer Args,
+    infer Result
+  >
+    ? { args: Args; result: Result }
+    : never;
+};
+
+type NativeCommand = keyof NativeCommandMap;
+
+const NATIVE_COMMANDS: ReadonlySet<string> = new Set(Object.keys(NATIVE_COMMAND_MAP));
+
+function isNativeCommand(value: unknown): value is NativeCommand {
+  return typeof value === "string" && NATIVE_COMMANDS.has(value);
+}
 
 interface TauriInternals {
   invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -222,11 +253,32 @@ function shellHasCommand(shell: NativeShell | null, command: NativeCommand): boo
   return shell?.commands?.includes(command) ?? false;
 }
 
-function nativeCommand(command: NativeCommand): TauriInternals | null {
+function tauriInternals(command: NativeCommand): TauriInternals | null {
   if (typeof window === "undefined" || !shellHasCommand(nativeShell(), command)) return null;
   const internals = (window as { __TAURI_INTERNALS__?: Partial<TauriInternals> })
     .__TAURI_INTERNALS__;
   return typeof internals?.invoke === "function" ? (internals as TauriInternals) : null;
+}
+
+function hasNativeCommand(command: NativeCommand): boolean {
+  return tauriInternals(command) !== null;
+}
+
+type NativeInvokeResult<K extends NativeCommand> =
+  | { available: true; value: NativeCommandMap[K]["result"] }
+  | { available: false };
+
+async function invokeNative<K extends NativeCommand>(
+  command: K,
+  args: NativeCommandMap[K]["args"],
+): Promise<NativeInvokeResult<K>> {
+  const internals = tauriInternals(command);
+  if (!internals) return { available: false };
+  const raw = await internals.invoke(command, { ...args });
+  const decode = NATIVE_COMMAND_MAP[command].decode as (
+    value: unknown,
+  ) => NativeCommandMap[K]["result"];
+  return { available: true, value: decode(raw) };
 }
 
 export function isMacShell(): boolean {
@@ -244,37 +296,31 @@ export function canPickLocalDirectory(): boolean {
 }
 
 export async function pickLocalDirectory(): Promise<string | null> {
-  const native = hostsLocalFiles() ? nativeCommand("pick_directory") : null;
-  if (!native) return null;
+  if (!hostsLocalFiles()) return null;
   try {
-    const picked = await native.invoke("pick_directory", {});
-    return typeof picked === "string" && picked ? picked : null;
+    const result = await invokeNative("pick_directory", {});
+    return result.available ? result.value : null;
   } catch {
     return null;
   }
 }
 
 export function hasNativeClipboard(): boolean {
-  return nativeCommand("clipboard_write") !== null;
+  return hasNativeCommand("clipboard_write");
 }
 
 export async function readNativeClipboard(): Promise<string | null> {
-  const native = nativeCommand("clipboard_read");
-  if (!native) return null;
   try {
-    const text = await native.invoke("clipboard_read", {});
-    return typeof text === "string" ? text : null;
+    const result = await invokeNative("clipboard_read", {});
+    return result.available ? result.value : null;
   } catch {
     return null;
   }
 }
 
 export async function writeNativeClipboard(text: string): Promise<boolean> {
-  const native = nativeCommand("clipboard_write");
-  if (!native) return false;
   try {
-    await native.invoke("clipboard_write", { text });
-    return true;
+    return (await invokeNative("clipboard_write", { text })).available;
   } catch {
     return false;
   }
@@ -282,30 +328,17 @@ export async function writeNativeClipboard(text: string): Promise<boolean> {
 
 export function haptic(moment: Haptic): void {
   if (nativeShell()?.platform !== "ios") return;
-  const native = nativeCommand("haptic_tap");
-  if (!native) return;
-  native.invoke("haptic_tap", { style: HAPTIC_STYLES[moment] }).catch(() => {});
-}
-
-interface NativeMediaSave {
-  url?: string;
-  dataBase64?: string;
-  filename: string;
+  void invokeNative("haptic_tap", { style: HAPTIC_STYLES[moment] }).catch(() => {});
 }
 
 export function hasNativeMediaSave(): boolean {
-  return nativeCommand("save_media") !== null;
+  return hasNativeCommand("save_media");
 }
 
 export async function saveNativeMedia(request: NativeMediaSave): Promise<{ saved: boolean }> {
-  const native = nativeCommand("save_media");
-  if (!native) throw new Error("This app can't save media.");
-  const result = await native.invoke("save_media", { ...request });
-  return {
-    saved: Boolean(
-      result && typeof result === "object" && (result as { saved?: unknown }).saved === true,
-    ),
-  };
+  const result = await invokeNative("save_media", request);
+  if (!result.available) throw new Error("This app can't save media.");
+  return result.value;
 }
 
 export function parseNativeUpdateStatus(value: unknown): NativeUpdateStatus | null {
@@ -336,17 +369,16 @@ export function hasNativeUpdater(shell?: NativeShell | null): boolean {
   }
   return (
     nativeShell()?.platform === "macos" &&
-    nativeCommand("native_update_status") !== null &&
-    nativeCommand("check_native_update") !== null &&
-    nativeCommand("relaunch_app") !== null
+    hasNativeCommand("native_update_status") &&
+    hasNativeCommand("check_native_update") &&
+    hasNativeCommand("relaunch_app")
   );
 }
 
 export async function getNativeUpdateStatus(): Promise<NativeUpdateStatus | null> {
-  const native = nativeCommand("native_update_status");
-  if (!native) return null;
   try {
-    return parseNativeUpdateStatus(await native.invoke("native_update_status", {}));
+    const result = await invokeNative("native_update_status", {});
+    return result.available ? result.value : null;
   } catch {
     return null;
   }
@@ -355,12 +387,12 @@ export async function getNativeUpdateStatus(): Promise<NativeUpdateStatus | null
 export async function checkNativeUpdate(options?: {
   automatic?: boolean;
 }): Promise<NativeUpdateStatus | null> {
-  const native = nativeCommand("check_native_update");
-  if (!native) return null;
   try {
-    return parseNativeUpdateStatus(
-      await native.invoke("check_native_update", options?.automatic ? { automatic: true } : {}),
+    const result = await invokeNative(
+      "check_native_update",
+      options?.automatic ? { automatic: true } : {},
     );
+    return result.available ? result.value : null;
   } catch (err) {
     return {
       status: "error",
@@ -370,7 +402,6 @@ export async function checkNativeUpdate(options?: {
 }
 
 export async function relaunchNativeApp(): Promise<void> {
-  const native = nativeCommand("relaunch_app");
-  if (!native) throw new Error("This app can't restart itself.");
-  await native.invoke("relaunch_app", {});
+  const result = await invokeNative("relaunch_app", {});
+  if (!result.available) throw new Error("This app can't restart itself.");
 }
