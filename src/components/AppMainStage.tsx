@@ -423,6 +423,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 onOpenGit={props.locationGit.openGit}
                 onOpenFiles={props.onOpenFiles}
                 newThreadOpen={props.draftPresented()}
+                hasDraft={props.newThread.hasContent()}
                 hasRightSidebarContent={props.hasRightSidebarContent()}
                 thread={props.presentedReadyThread()}
                 pendingThread={props.presentedPendingThread()}

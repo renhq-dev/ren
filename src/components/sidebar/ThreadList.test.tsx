@@ -67,13 +67,6 @@ function mountList(
     creatingThreadIds?: ReadonlySet<string>;
     selectedId?: string | null;
     draftActive?: boolean;
-    draft?: {
-      active: boolean;
-      label: string;
-      forked?: boolean;
-      hasContent: boolean;
-      folderId?: string | null;
-    } | null;
     onNewThreadIn?: (fid: string) => void;
     onRenameFolder?: (fid: string, name: string) => void;
     onDeleteFolder?: (fid: string) => void;
@@ -82,29 +75,18 @@ function mountList(
     onTogglePin?: (threadId: string) => void;
     onMoveToFolder?: (threadId: string, folderId: string | null) => void;
     onPinThread?: (threadId: string) => void;
-    onMoveDraftToFolder?: (folderId: string | null) => void;
     onSelect?: (threadId: string) => void;
     onPeek?: (threadId: string) => void;
     runPower?: ThreadActionHandlers["runPower"];
     hostLabelFor?: (id: string) => string | null;
     onRegisterFlip?: (run: (<T>(fn: () => T) => T) | null) => void;
-    draftFolderId?: string | null;
   } = {},
 ) {
   const [state, setState] = createSignal<SidebarState>(o.initialState ?? DEFAULT_SIDEBAR_STATE);
   const [selectedId, setSelectedId] = createSignal<string | null>(o.selectedId ?? null);
   const [draftActive, setDraftActive] = createSignal(o.draftActive ?? false);
-  const [customDraft, setDraft] = createSignal(o.draft);
   const [collapsed, setCollapsed] = createSignal<Record<string, boolean>>({});
   const [collapsedSections, setCollapsedSections] = createSignal<CollapsedSections>({});
-  const [draftFolderId, setDraftFolderId] = createSignal(o.draftFolderId);
-  const draft = () => {
-    const explicit = customDraft();
-    if (explicit !== undefined) return explicit;
-    return draftFolderId() === undefined
-      ? null
-      : { active: true, label: "New thread", hasContent: false, folderId: draftFolderId() };
-  };
   const [threads, setThreads] = createSignal<RenAgent[]>(
     o.threads ?? [makeThread("t1", "Inbox task")],
   );
@@ -136,9 +118,7 @@ function mountList(
             setCollapsedSections((p) => ({ ...p, [section]: !p[section] }))
           }
           visible
-          draft={draft()}
           draftActive={draftActive()}
-          onMoveDraftToFolder={o.onMoveDraftToFolder}
           onSortChange={() => {}}
           onSelect={o.onSelect ?? (() => {})}
           onPeek={o.onPeek}
@@ -162,10 +142,8 @@ function mountList(
     setThreads,
     setSelectedId,
     setDraftActive,
-    setDraft,
     setCollapsed,
     setCollapsedSections,
-    setDraftFolderId,
   };
 }
 
@@ -354,8 +332,8 @@ describe("ThreadList contract", () => {
     expect(onRenameFolder).toHaveBeenCalledExactlyOnceWith("f1", "Team");
   });
 
-  it("shows a draft at the top of its folder, and in the Inbox without one", () => {
-    const { setState, setDraftFolderId } = mountList({
+  it("never renders a synthetic draft row and clears active thread highlight while draftActive", () => {
+    const { setDraftActive } = mountList({
       initialState: {
         ...DEFAULT_SIDEBAR_STATE,
         folders: [
@@ -365,24 +343,22 @@ describe("ThreadList contract", () => {
         agentFolders: { ft1: "f1" },
       },
       threads: [makeThread("ft1", "Folder task")],
-      draftFolderId: "f1",
+      selectedId: "ft1",
+      draftActive: false,
     });
     const keys = (root: ParentNode) =>
       [...root.querySelectorAll("[data-thread-row]")].map((el) => el.getAttribute("data-flip-key"));
-    const folder = (id: string) => listEl().querySelector(`[data-folder-id="${id}"]`)!;
-    const inbox = () => listEl().querySelector('[data-flip-key="section:inbox"]');
-    expect([keys(folder("f1")), keys(listEl()).length, inbox()]).toEqual([
-      ["draft", "thread:ft1"],
-      2,
-      null,
-    ]);
-    setDraftFolderId("f2");
-    expect([keys(folder("f2")), folder("f2").textContent?.includes("No threads")]).toEqual([
-      ["draft"],
-      false,
-    ]);
-    setState((s) => ({ ...s, folders: s.folders.slice(0, 1) }));
-    expect([keys(listEl()), inbox() !== null]).toEqual([["thread:ft1", "draft"], true]);
+    expect(keys(listEl())).toEqual(["thread:ft1"]);
+    expect(
+      listEl().querySelector('[data-thread-row-active="true"]')?.getAttribute("data-flip-key"),
+    ).toBe("thread:ft1");
+    expect(listEl().querySelector('[data-flip-key="section:inbox"]')).toBeNull();
+
+    setDraftActive(true);
+    expect(keys(listEl())).toEqual(["thread:ft1"]);
+    expect(listEl().querySelector('[data-thread-row-active="true"]')).toBeNull();
+    expect(listEl().querySelector('[data-flip-key="section:inbox"]')).toBeNull();
+    expect(listEl().querySelector('[data-folder-id="f2"]')?.textContent).toContain("No threads");
   });
 
   it("renders host tags only on remote threads in multi-host mode", () => {
@@ -444,7 +420,7 @@ describe("ThreadList contract", () => {
     }
   });
 
-  it("drags threads to folders, empty Pinned, and Inbox, drags draft without pinning, reorders folders, and suppresses ghost clicks", () => {
+  it("drags threads to folders, empty Pinned, and Inbox, reorders folders, and suppresses ghost clicks", () => {
     stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
       cb(performance.now());
@@ -452,7 +428,6 @@ describe("ThreadList contract", () => {
     });
     const onMoveToFolder = vi.fn();
     const onPinThread = vi.fn();
-    const onMoveDraftToFolder = vi.fn();
     const onReorderFolder = vi.fn();
     const onSelect = vi.fn();
     const onPeek = vi.fn();
@@ -471,10 +446,8 @@ describe("ThreadList contract", () => {
         makeThread("c1", "Creating task"),
       ],
       creatingThreadIds: new Set(["c1"]),
-      draftFolderId: null,
       onMoveToFolder,
       onPinThread,
-      onMoveDraftToFolder,
       onReorderFolder,
       onSelect,
       onPeek,
@@ -491,7 +464,6 @@ describe("ThreadList contract", () => {
       setRect(listEl().querySelector('[data-drag-key="folder:f1"]'), 8, 60, 244, 32);
       setRect(listEl().querySelector('[data-drag-key="folder:f2"]'), 8, 130, 244, 32);
       setRect(listEl().querySelector('[data-section="inbox"]'), 8, 180, 244, 140);
-      setRect(listEl().querySelector('[data-drag-key="draft"]'), 8, 210, 244, 32);
       setRect(listEl().querySelector('[data-drag-key="thread:t1"]'), 8, 244, 244, 32);
       setRect(listEl().querySelector('[data-drag-key="thread:c1"]'), 8, 278, 244, 32);
       setRect(document.querySelector('[data-floating-pin="true"]'), 8, 4, 244, 34);
@@ -546,14 +518,6 @@ describe("ThreadList contract", () => {
     ).toBe("true");
     fire(window, "pointerup", 100, 20);
     expect(onPinThread).toHaveBeenCalledWith("t1");
-
-    const draftRow = listEl().querySelector<HTMLElement>('[data-drag-key="draft"]')!;
-    fire(draftRow, "pointerdown", 100, 226);
-    fire(window, "pointermove", 100, 20);
-    expect(document.querySelector('[data-floating-pin="true"]')).toBeNull();
-    fire(window, "pointermove", 100, 146);
-    fire(window, "pointerup", 100, 146);
-    expect(onMoveDraftToFolder).toHaveBeenCalledWith("f2");
 
     const f1Header = listEl().querySelector<HTMLElement>('[data-drag-key="folder:f1"]')!;
     fire(f1Header, "pointerdown", 100, 76);
@@ -746,11 +710,10 @@ describe("ThreadList contract", () => {
       for (const cb of batchCbs) cb(performance.now());
     };
     const threads = Array.from({ length: 10 }, (_, i) => makeThread(`t${i}`, `Thread ${i}`));
-    const { setSelectedId, setDraftActive, setDraft } = mountList({
+    const { setSelectedId, setDraftActive } = mountList({
       threads,
       selectedId: "t0",
       draftActive: false,
-      draft: { active: false, label: "New thread", hasContent: true, folderId: null },
     });
     const snappedKeys = () =>
       [...listEl().querySelectorAll<HTMLElement>("[data-selection-snap]")].map((el) =>
@@ -771,34 +734,24 @@ describe("ThreadList contract", () => {
 
     rafSpy.mockClear();
     queued = [];
-    batch(() => {
-      setDraftActive(true);
-      setDraft({ active: true, label: "New thread", hasContent: true, folderId: null });
-    });
-    expect(snappedKeys()).toEqual(["draft", "thread:t4"]);
+    setDraftActive(true);
+    expect(snappedKeys()).toEqual(["thread:t4"]);
     flushFrame();
     flushFrame();
     expect(snappedKeys()).toEqual([]);
-    expect(rafSpy).toHaveBeenCalledTimes(4);
-
-    rafSpy.mockClear();
-    queued = [];
-    setDraft({ active: true, label: "Fork of Thread 4", hasContent: true, folderId: null });
-    expect(snappedKeys()).toEqual([]);
-    expect(rafSpy).toHaveBeenCalledTimes(0);
+    expect(rafSpy).toHaveBeenCalledTimes(2);
 
     rafSpy.mockClear();
     queued = [];
     batch(() => {
       setDraftActive(false);
-      setDraft({ active: false, label: "Fork of Thread 4", hasContent: true, folderId: null });
       setSelectedId("t2");
     });
-    expect(snappedKeys()).toEqual(["draft", "thread:t2"]);
+    expect(snappedKeys()).toEqual(["thread:t2"]);
     flushFrame();
     flushFrame();
     expect(snappedKeys()).toEqual([]);
-    expect(rafSpy).toHaveBeenCalledTimes(4);
+    expect(rafSpy).toHaveBeenCalledTimes(2);
   });
 
   it("opens sidebar thread, folder, and sort menus with instantOpen from both right-click and buttons and blinks immediate actions", () => {

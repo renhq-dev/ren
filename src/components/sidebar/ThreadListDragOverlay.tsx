@@ -3,8 +3,6 @@ import { Portal } from "solid-js/web";
 import Folder from "lucide-solid/icons/folder";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import Pin from "lucide-solid/icons/pin";
-import Split from "lucide-solid/icons/split";
-import SquarePen from "lucide-solid/icons/square-pen";
 import type { SidebarDragSnapshot } from "../../lib/sidebar/threadDrag";
 import type { ThreadListDragGhostContent } from "../../lib/sidebar/threadListHelpers";
 import { AccountTag } from "../ui/AccountTag";
@@ -109,23 +107,6 @@ export function ThreadListDragOverlay(props: ThreadListDragOverlayProps) {
                         <Show when={c.hostLabel}>
                           {(host) => <AccountTag label={host()} class={styles.hostTag} />}
                         </Show>
-                      </>
-                    );
-                  }
-                  if (c.kind === "draft") {
-                    return (
-                      <>
-                        <Show
-                          when={c.draft.forked}
-                          fallback={
-                            <SquarePen size={14} strokeWidth={1.85} class={styles.draftIcon} />
-                          }
-                        >
-                          <Split size={14} strokeWidth={1.85} class={styles.draftIcon} />
-                        </Show>
-                        <span class={styles.titleWrap}>
-                          <span class={styles.dragGhostName}>{c.draft.label}</span>
-                        </span>
                       </>
                     );
                   }

@@ -69,9 +69,14 @@ export function QuickSwitcherButton(props: { onOpen: () => void }) {
 
 export function NewThreadButton(props: {
   navigation: ThreadNavigation;
+  hasDraft?: boolean;
   class?: string;
   inert?: boolean;
 }) {
+  const hasDraft = createMemo(() => Boolean(props.hasDraft));
+  const label = createMemo(() => (hasDraft() ? "New thread, draft in progress" : "New thread"));
+  const tooltipDetail = createMemo(() => (hasDraft() ? "Draft in progress" : undefined));
+
   return (
     <Button
       icon
@@ -79,10 +84,16 @@ export function NewThreadButton(props: {
       class={props.class}
       inert={props.inert}
       onClick={() => props.navigation.openNewThread()}
-      aria-label="New thread"
+      aria-label={label()}
       data-tooltip="New thread"
+      data-tooltip-detail={tooltipDetail()}
     >
-      <SquarePen size={20} strokeWidth={1.75} />
+      <span class={styles.glyph} aria-hidden="true">
+        <SquarePen size={20} strokeWidth={1.75} />
+        <Show when={hasDraft()}>
+          <StatusDot tone="accent" class={styles.updateDot} data-draft-dot="true" />
+        </Show>
+      </span>
     </Button>
   );
 }

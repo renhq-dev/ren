@@ -35,6 +35,7 @@ interface TopChromeProps {
   onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   newThreadOpen: boolean;
+  hasDraft?: boolean;
   hasRightSidebarContent: boolean;
   thread: RenAgent | null;
   returnTarget?: ReturnTarget | null;
@@ -87,9 +88,8 @@ export function TopChrome(props: TopChromeProps) {
   const leftCollapsed = createMemo(() => !layout.leftSidebarOpen());
   const rightCollapsed = createMemo(() => !layout.rightSidebarSlot());
   const solo = createMemo(() => leftCollapsed() && props.newThreadOpen);
-  const rightHidden = createMemo(
-    () => rightCollapsed() && !props.hasRightSidebarContent && !layout.rightSidebarDockable(),
-  );
+  const draftDot = createMemo(() => !props.newThreadOpen && Boolean(props.hasDraft));
+  const rightHidden = createMemo(() => rightCollapsed() && !props.hasRightSidebarContent);
   const toggleDock = createMemo(() =>
     layout.rightSidebarDockable() ? layout.toggleRightSidebar : undefined,
   );
@@ -109,7 +109,12 @@ export function TopChrome(props: TopChromeProps) {
       </Unit>
       <Unit class={styles.leftTools} side="left" collapsed={leftCollapsed()} solo={solo()}>
         <QuickSwitcherButton onOpen={props.onOpenQuickSwitcher} />
-        <NewThreadButton navigation={navigation} class={styles.soloHidden} inert={solo()} />
+        <NewThreadButton
+          navigation={navigation}
+          hasDraft={draftDot()}
+          class={styles.soloHidden}
+          inert={solo()}
+        />
       </Unit>
       <Show when={props.returnTarget}>
         {(target) => (

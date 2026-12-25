@@ -67,13 +67,19 @@ describe("router contract", () => {
           setSelectedId(id);
         }),
       );
+      const showDraft = vi.fn((opts?: { clearSelection?: boolean }) =>
+        batch(() => {
+          if (opts?.clearSelection) setSelectedId(null);
+          setDraftOpen(true);
+        }),
+      );
       const router = createThreadRouter({
         ready: () => loaded() && settled(),
         currentThreadId: () => (newThreadOpen() ? null : selectedId()),
         isSelectable: (id) => agents().includes(id),
-        fallbackId: () => agents().find((id) => id === selectedId()) ?? agents()[0] ?? null,
+        fallbackId: () => (selectedId() && agents().includes(selectedId()!) ? selectedId() : null),
         showThread,
-        showDraft: () => setDraftOpen(true),
+        showDraft,
       });
       return {
         win,
@@ -84,6 +90,7 @@ describe("router contract", () => {
         setLoaded,
         setSettled,
         showThread,
+        showDraft,
         boot: () => {
           setLoaded(true);
           setSettled(true);
@@ -122,15 +129,37 @@ describe("router contract", () => {
     expect(planHistorySync(at(""), DRAFT, null, "push")).toBeNull();
   });
 
-  it("holds deep links until ready, guards prototype keys, and resolves last Back/Forward entry during startup", () => {
+  it("holds deep links until ready, falls back to draft for dead links, restores saved thread on /, and resolves last Back/Forward entry during startup", () => {
     for (const id of ["gone", "constructor", "__proto__"]) {
       const ctx = setup([{ url: `/?thread=${id}&debug=1` }]);
       ctx.boot();
-      expect(ctx.showThread.mock.calls).toEqual([["a2"]]);
-      expect(ctx.win.writes()).toEqual(["replace /?thread=a2&debug=1"]);
+      expect(ctx.showThread).not.toHaveBeenCalled();
+      expect(ctx.showDraft).toHaveBeenCalledWith({ clearSelection: true });
+      expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([true, null]);
+      expect(ctx.win.writes()).toEqual(["replace /?debug=1"]);
       ctx.dispose();
       expect(ctx.win.listeners.size).toBe(0);
     }
+
+    const rootRestore = setup([{ url: "/" }], "a2");
+    rootRestore.boot();
+    expect(rootRestore.showThread.mock.calls).toEqual([["a2"]]);
+    expect(rootRestore.win.writes()).toEqual(["replace /?thread=a2"]);
+    rootRestore.dispose();
+
+    const rootEmpty = setup([{ url: "/" }], null);
+    rootEmpty.boot();
+    expect([rootEmpty.newThreadOpen(), rootEmpty.selectedId()]).toEqual([true, null]);
+    expect(rootEmpty.showDraft).toHaveBeenCalledWith({ clearSelection: false });
+    rootEmpty.dispose();
+
+    const reloadDraft = setup([{ url: "/", state: DRAFT }], "a2");
+    reloadDraft.boot();
+    expect([reloadDraft.newThreadOpen(), reloadDraft.showThread.mock.calls.length]).toEqual([
+      true,
+      0,
+    ]);
+    reloadDraft.dispose();
 
     const nav = setup([{ url: "/?thread=a1" }, { url: "/", state: DRAFT }, { url: "/?thread=a3" }]);
     nav.win.go(-1);
@@ -143,7 +172,7 @@ describe("router contract", () => {
     nav.dispose();
   });
 
-  it("keeps user switches over initial links, restores drafts, and repairs archived entries on Back", () => {
+  it("keeps user switches over initial links, restores drafts, and lands on draft on Back onto archived entries", () => {
     const ctx = setup([{ url: "/?thread=a1" }]);
     ctx.setLoaded(true);
     ctx.open("a3");
@@ -155,8 +184,8 @@ describe("router contract", () => {
     ctx.setAgents(["a2"]);
     ctx.win.writes();
     ctx.win.go(-1);
-    expect(ctx.selectedId()).toBe("a2");
-    expect(ctx.win.writes()).toEqual(["replace /?thread=a2"]);
+    expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([true, null]);
+    expect(ctx.win.writes()).toEqual(["replace /"]);
     ctx.dispose();
   });
 });

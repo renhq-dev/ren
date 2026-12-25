@@ -300,7 +300,7 @@ describe("sidebar state, grouping, and sorting", () => {
     expect([
       reconcileSidebarSelectedThreadId(sections, "parent"),
       reconcileSidebarSelectedThreadId(sections, "sub"),
-    ]).toEqual(["f", "sub"]);
+    ]).toEqual([null, "sub"]);
     expect(
       reconcileSidebarSelectedThreadId(
         buildSidebarSections([sub], [], DEFAULT_SIDEBAR_STATE),
@@ -309,13 +309,12 @@ describe("sidebar state, grouping, and sorting", () => {
     ).toBeNull();
   });
 
-  it("satisfies resolveSidebarVisibility placement invariants across all 16 input combinations", () => {
-    for (let mask = 0; mask < 16; mask++) {
+  it("satisfies resolveSidebarVisibility placement invariants across all 8 input combinations", () => {
+    for (let mask = 0; mask < 8; mask++) {
       const input = {
         pinned: mask & 1 ? 1 : 0,
         folders: mask & 2 ? 1 : 0,
         inbox: mask & 4 ? 1 : 0,
-        hasDraftRow: Boolean(mask & 8),
       };
       const v = resolveSidebarVisibility(input);
       const firstVisible = v.pinned ? "pinned" : v.folders ? "folders" : v.inbox ? "inbox" : null;
@@ -323,7 +322,7 @@ describe("sidebar state, grouping, and sorting", () => {
       expect(v.newFolderOn).toBe(v.folders ? "folders" : firstVisible);
       expect(v.sortOn === null || v[v.sortOn]).toBe(true);
       expect(v.newFolderOn === null || v[v.newFolderOn]).toBe(true);
-      expect(!v.empty || (firstVisible === null && !input.hasDraftRow)).toBe(true);
+      expect(!v.empty || firstVisible === null).toBe(true);
     }
   });
 

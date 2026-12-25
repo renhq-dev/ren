@@ -402,12 +402,17 @@ describe("createDaemonStore", () => {
         search: `?thread=${requestedId}`,
         hash: "",
       };
-      const replaceState = vi.fn((_s: unknown, _t: string, url: string) => {
-        location.search = new URL(url, "http://localhost").search;
-      });
+      const history = {
+        state: null as unknown,
+        replaceState: vi.fn((state: unknown, _t: string, url: string) => {
+          history.state = state;
+          location.search = new URL(url, "http://localhost").search;
+        }),
+      };
+      const { replaceState } = history;
       vi.stubGlobal("window", {
         location,
-        history: { state: null, replaceState },
+        history,
         addEventListener: () => {},
         removeEventListener: () => {},
       });
@@ -434,14 +439,21 @@ describe("createDaemonStore", () => {
         });
         createThreadRouter({
           ready: store.initialLoaded,
-          currentThreadId: store.selectedId,
+          currentThreadId: () => (newThread.newThreadOpen() ? null : store.selectedId()),
           isSelectable: isLive,
-          fallbackId: store.selectedId,
+          fallbackId: () => {
+            const id = store.selectedId();
+            return id && isLive(id) ? id : null;
+          },
           showThread: store.setSelectedId,
-          showDraft: newThread.openDraft,
+          showDraft: (opts) => {
+            if (opts?.clearSelection) store.setSelectedId(null);
+            newThread.openDraft("", undefined, { focus: false });
+          },
         });
         return {
           store,
+          newThread,
           dispose: () => {
             store.dispose();
             optimistic.dispose();
@@ -462,6 +474,7 @@ describe("createDaemonStore", () => {
       const out = {
         before,
         after: ctx.store.selectedId(),
+        draftOpen: ctx.newThread.newThreadOpen(),
         saved: saved.get("ren.selectedAgent.v1"),
         urls: replaceState.mock.calls.map((c) => c[2]),
       };
@@ -471,14 +484,16 @@ describe("createDaemonStore", () => {
     for (const id of ["constructor", "__proto__", "toString", "gone", "archived"]) {
       expect(await boot(id)).toEqual({
         before: "last-used",
-        after: "last-used",
-        saved: "last-used",
-        urls: ["/?thread=last-used"],
+        after: null,
+        draftOpen: true,
+        saved: undefined,
+        urls: ["/"],
       });
     }
     expect(await boot("linked")).toEqual({
       before: "last-used",
       after: "linked",
+      draftOpen: false,
       saved: "linked",
       urls: [],
     });

@@ -123,20 +123,6 @@
   transition-duration: var(--dur-press-in);
 }
 
-.draftIcon {
-  color: var(--surface-muted-ink);
-  flex-shrink: 0;
-  margin-inline: 2px;
-}
-
-.rowWrapActive .draftIcon {
-  color: var(--accent);
-}
-
-:root[data-window-active="false"] .rowWrapActive .draftIcon {
-  color: var(--surface-muted-ink);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .rowWrap {
     transition: none;
@@ -239,20 +225,16 @@
 }
 
 @media (any-hover: hover) {
-  .rowWrap:not(:has(.rowActionArmed)):hover .item:not(:last-child):not(:has(.hostTag)) .titleWrap,
-  .rowWrap:not(:has(.rowActionArmed)):focus-within
-    .item:not(:last-child):not(:has(.hostTag))
-    .titleWrap,
-  .rowWrapMenuOpen:not(:has(.rowActionArmed))
-    .item:not(:last-child):not(:has(.hostTag))
-    .titleWrap {
+  .rowWrap:hover .item:not(:last-child):not(:has(.hostTag)) .titleWrap,
+  .rowWrap:focus-within .item:not(:last-child):not(:has(.hostTag)) .titleWrap,
+  .rowWrapMenuOpen .item:not(:last-child):not(:has(.hostTag)) .titleWrap {
     -webkit-mask-image: linear-gradient(to left, transparent 18px, #000 50px);
     mask-image: linear-gradient(to left, transparent 18px, #000 50px);
   }
 
-  .rowWrap:not(:has(.rowActionArmed)):hover .item:not(:last-child) .hostTag,
-  .rowWrap:not(:has(.rowActionArmed)):focus-within .item:not(:last-child) .hostTag,
-  .rowWrapMenuOpen:not(:has(.rowActionArmed)) .item:not(:last-child) .hostTag {
+  .rowWrap:hover .item:not(:last-child) .hostTag,
+  .rowWrap:focus-within .item:not(:last-child) .hostTag,
+  .rowWrapMenuOpen .item:not(:last-child) .hostTag {
     opacity: 0;
     pointer-events: none;
   }
@@ -265,19 +247,16 @@
 }
 
 .rowAction {
+  --btn-ghost-hover: var(--bg-control);
   position: relative;
   z-index: 1;
   margin-right: 2px;
   flex-shrink: 0;
-}
-
-.rowAction:not(.rowActionArmed) {
-  --btn-ghost-hover: var(--bg-control);
   color: var(--surface-muted-ink);
 }
 
 @media (any-hover: hover) {
-  .rowAction:not(.rowActionArmed) {
+  .rowAction {
     color: transparent;
     pointer-events: none;
   }
@@ -305,10 +284,10 @@
   .rowWrap:hover .rowAction,
   .rowWrap:focus-within .rowAction,
   .rowWrapMenuOpen .rowAction,
-  .rowWrap .rowAction.rowActionArmed,
   .folderWrap:hover .rowAction,
   .folderWrap:focus-within .rowAction,
   .folderWrap.rowWrapMenuOpen .rowAction {
+    color: var(--surface-muted-ink);
     pointer-events: auto;
   }
 
@@ -326,33 +305,9 @@
     mask-image: linear-gradient(to left, transparent 48px, #000 76px);
   }
 
-  .rowWrap:hover .rowAction:not(.rowActionArmed),
-  .rowWrap:focus-within .rowAction:not(.rowActionArmed),
-  .rowWrapMenuOpen .rowAction:not(.rowActionArmed),
-  .folderWrap:hover .rowAction,
-  .folderWrap:focus-within .rowAction,
-  .folderWrap.rowWrapMenuOpen .rowAction {
-    color: var(--surface-muted-ink);
-  }
-
-  .rowWrap .rowAction:not(.rowActionArmed):hover:not(:disabled, [aria-disabled="true"]),
+  .rowWrap .rowAction:hover:not(:disabled, [aria-disabled="true"]),
   .folderWrap .rowAction:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--text-primary);
-  }
-}
-
-.rowWrap .rowAction.rowActionArmed {
-  width: auto;
-  margin-right: 5px;
-}
-
-@media (any-hover: hover) {
-  .rowWrap .rowAction.rowActionArmed {
-    position: relative;
-    top: auto;
-    right: auto;
-    bottom: auto;
-    margin-block: 0;
   }
 }
 

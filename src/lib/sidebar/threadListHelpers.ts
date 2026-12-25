@@ -14,14 +14,6 @@ type ThreadDropBucket =
   | { kind: "inbox" }
   | { kind: "folder"; folderId: string };
 
-export interface ThreadListDraftItem {
-  active: boolean;
-  label: string;
-  forked?: boolean;
-  hasContent: boolean;
-  folderId?: string | null;
-}
-
 export type ThreadListMenuTarget =
   | { kind: "agent"; threadId: string }
   | { kind: "folder"; folderId: string }
@@ -35,16 +27,10 @@ export type ThreadListDragGhostContent =
       hostLabel: string | null;
     }
   | {
-      kind: "draft";
-      draft: ThreadListDraftItem;
-    }
-  | {
       kind: "folder";
       name: string;
       collapsed: boolean;
     };
-
-export const DRAFT_KEY = "draft";
 
 export const nodeKey = (node: SidebarNode) => node.thread.id;
 
@@ -56,20 +42,6 @@ export function snapSelection(el: HTMLElement | undefined): void {
       delete el.dataset.selectionSnap;
     }),
   );
-}
-
-export function resolveShownDraft(
-  draft: ThreadListDraftItem | null | undefined,
-): ThreadListDraftItem | null {
-  return draft && (draft.active || draft.hasContent) ? draft : null;
-}
-
-export function resolveDraftFolderId(
-  draft: ThreadListDraftItem | null,
-  folders: readonly SidebarFolderGroup[],
-): string | null {
-  const folderId = draft?.folderId;
-  return folderId && folders.some((g) => g.folder.id === folderId) ? folderId : null;
 }
 
 export function resolveThreadBucket(
@@ -90,7 +62,6 @@ export function shouldShowEmptyInboxDrop(
 ): boolean {
   if (dragState.phase !== "dragging" || inboxVisible) return false;
   if (dragState.item.kind === "thread") return dragState.item.sourceBucket.kind !== "inbox";
-  if (dragState.item.kind === "draft") return dragState.item.sourceBucket.kind !== "inbox";
   return false;
 }
 
@@ -106,7 +77,6 @@ export function isThreadPeekable(
 export function resolveThreadListDragGhost(
   dragState: SidebarDragSnapshot,
   nodeById: ReadonlyMap<string, SidebarNode>,
-  shownDraft: ThreadListDraftItem | null,
   folders: readonly SidebarFolderGroup[],
   collapsedFolders: Readonly<Record<string, boolean>>,
   hostLabelFor?: (threadId: string) => string | null,
@@ -122,10 +92,6 @@ export function resolveThreadListDragGhost(
       name: threadDisplayName(node.thread),
       hostLabel: hostLabelFor?.(node.thread.id) ?? null,
     };
-  }
-  if (item.kind === "draft") {
-    if (!shownDraft) return null;
-    return { kind: "draft", draft: shownDraft };
   }
   const group = folders.find((g) => g.folder.id === item.folderId);
   if (!group) return null;

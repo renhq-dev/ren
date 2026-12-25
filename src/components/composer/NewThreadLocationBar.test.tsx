@@ -1055,4 +1055,50 @@ describe("NewThreadLocationBar", () => {
       vi.useRealTimers();
     }
   });
+
+  it("renders a removable folder chip when an explicit folder is set and restores focus on keyboard removal", () => {
+    const [folderName, setFolderName] = createSignal<string | null>("ren");
+    const [hostOnly, setHostOnly] = createSignal(false);
+    const onClearFolder = vi.fn(() => setFolderName(null));
+    dispose = render(
+      () => (
+        <NewThreadLocationBar
+          catalog={grouped}
+          location={{ kind: "worktree", projectId: "ren", label: "ren" }}
+          chosenLocation={{ kind: "worktree", projectId: "ren", label: "ren" }}
+          worktreeOptions={null}
+          draftWorktreeOptions={null}
+          defaultBaseBranch={() => "main"}
+          host={OFFLINE_HOST}
+          hostOnly={hostOnly()}
+          connected
+          isMobile={false}
+          folderName={folderName()}
+          onClearFolder={onClearFolder}
+          onSelectLocation={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const chip = document.querySelector<HTMLElement>("[data-folder-chip]");
+    expect(chip).not.toBeNull();
+    expect(chip!.textContent).toContain("ren");
+    const removeBtn = chip!.querySelector<HTMLButtonElement>('button[aria-label="Remove folder"]');
+    expect(removeBtn).not.toBeNull();
+    expect(removeBtn!.dataset.tooltip).toBe("Move to Inbox");
+
+    setHostOnly(true);
+    expect(document.querySelector("[data-folder-chip]")).toBeNull();
+    setHostOnly(false);
+
+    const liveRemove = document.querySelector<HTMLButtonElement>(
+      '[data-folder-chip] button[aria-label="Remove folder"]',
+    )!;
+    liveRemove.focus();
+    liveRemove.click();
+    expect(onClearFolder).toHaveBeenCalledTimes(1);
+    expect(document.querySelector("[data-folder-chip]")).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('[data-pill="target"]'));
+  });
 });

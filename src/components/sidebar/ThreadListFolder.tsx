@@ -3,14 +3,12 @@ import Ellipsis from "lucide-solid/icons/ellipsis";
 import Folder from "lucide-solid/icons/folder";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import Plus from "lucide-solid/icons/plus";
-import type { createArmConfirm } from "../../lib/interaction/confirm";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { Keyed } from "../../lib/keyed";
 import type { SidebarFolderGroup } from "../../lib/sidebar/sidebar";
 import {
   nodeKey,
   resolveContextMenuAnchor,
-  type ThreadListDraftItem,
   type ThreadListMenuTarget,
 } from "../../lib/sidebar/threadListHelpers";
 import { Button } from "../ui/Button";
@@ -18,7 +16,7 @@ import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { InlineEmpty } from "../ui/States";
 import styles from "./ThreadList.module.css";
-import { ThreadListDraftRow, ThreadListRow } from "./ThreadListRow";
+import { ThreadListRow } from "./ThreadListRow";
 
 export interface ThreadListFolderProps {
   group: SidebarFolderGroup;
@@ -27,10 +25,6 @@ export interface ThreadListFolderProps {
   menuActive: boolean;
   dragBusy: boolean;
   dragPhase: "dragging" | "settling" | undefined;
-  folderDraft: ThreadListDraftItem | null;
-  draftDragPhase: "dragging" | "settling" | undefined;
-  canDiscardDraft: boolean;
-  discardConfirm: ReturnType<typeof createArmConfirm>;
   creatingThreadIds?: ReadonlySet<string>;
   isSelectedThread: (id: string) => boolean;
   isPeekableThread?: (id: string) => boolean;
@@ -41,8 +35,6 @@ export interface ThreadListFolderProps {
   onNewThreadIn?: (folderId: string) => void;
   onSelectThread: (threadId: string) => void;
   onPeekThread?: (threadId: string, byKeyboard?: boolean) => void;
-  onSelectDraft?: () => void;
-  onDiscardDraftImmediate: () => void;
   onOpenMenu: (
     target: ThreadListMenuTarget,
     element: HTMLElement,
@@ -167,20 +159,8 @@ export function ThreadListFolder(props: ThreadListFolderProps) {
       </div>
 
       <Disclosure id={itemsId} open={!collapsed()} class={styles.folderItems}>
-        <Show when={props.folderDraft}>
-          {(draft) => (
-            <ThreadListDraftRow
-              draft={draft()}
-              dragPhase={props.draftDragPhase}
-              canDiscard={props.canDiscardDraft}
-              discardConfirm={props.discardConfirm}
-              onSelect={props.onSelectDraft}
-              onDiscardImmediate={props.onDiscardDraftImmediate}
-            />
-          )}
-        </Show>
         <Show
-          when={props.group.nodes.length > 0 || props.folderDraft}
+          when={props.group.nodes.length > 0}
           fallback={
             <InlineEmpty class={styles.folderEmpty}>
               <span class={styles.folderEmptyText} data-flip-key={`folder-empty:${fid()}`}>

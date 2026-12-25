@@ -460,11 +460,16 @@ export function ComposerInput(props: ComposerInputProps) {
   };
 
   createEffect(
-    on([threadId, draftMode, () => props.focusKey], ([, inDraft]) => {
+    on([threadId, draftMode, () => props.focusKey], ([, inDraft, key], prev) => {
       closeSuggestions();
       lastSelection = null;
       sizing.scheduleSettle();
-      if (!inDraft || isCoarsePointer()) return;
+      if (!inDraft) return;
+      if (key === 0 && prev && !prev[1]) {
+        if (document.activeElement === textareaEl) textareaEl?.blur();
+        return;
+      }
+      if (isCoarsePointer() || key <= 0 || key === prev?.[2]) return;
       const frame = requestAnimationFrame(() => {
         textareaEl?.focus({ preventScroll: true });
       });

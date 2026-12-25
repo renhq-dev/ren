@@ -21,8 +21,10 @@ afterEach(() => {
 });
 
 describe("LeftSidebar", () => {
-  it("renders Settings in the footer on both desktop and mobile without a version button", () => {
+  it("renders Settings in the footer on both desktop and mobile without a version button and shows the draft dot on mobile NewThreadButton only for background drafts", () => {
     const [isMobile, setIsMobile] = createSignal(false);
+    const [newThreadOpen, setNewThreadOpen] = createSignal(false);
+    const [hasContent, setHasContent] = createSignal(false);
     const onOpenSettings = vi.fn();
     const onCheckForUpdates = vi.fn();
     const emptyState = {
@@ -50,7 +52,6 @@ describe("LeftSidebar", () => {
               displayedSections: () => ({ pinned: [], folders: [], inbox: [] }),
               sidebarNodeMap: () => new Map(),
               openNewThread: () => {},
-              returnToDraft: () => {},
               selectThread: () => {},
             },
             daemon: {
@@ -78,15 +79,11 @@ describe("LeftSidebar", () => {
               expandSection: () => {},
             },
             newThread: {
-              newThreadOpen: () => false,
-              hasContent: () => false,
-              forkSourceTitle: () => null,
+              newThreadOpen,
+              hasContent,
               creatingThreadIds: () => new Set(),
               pendingThreadIds: () => new Set(),
               effectiveSidebarState: () => emptyState,
-              discardDraft: () => {},
-              folderId: () => null,
-              setDraftFolder: () => {},
             },
             usage: {
               reports: () => [],
@@ -166,5 +163,14 @@ describe("LeftSidebar", () => {
     );
     expect(mobileSettings).not.toBeNull();
     expect(host.querySelector('button[aria-label*="check for updates"]')).toBeNull();
+
+    expect(host.querySelector("[data-draft-dot]")).toBeNull();
+    setHasContent(true);
+    expect(host.querySelector("[data-draft-dot]")).not.toBeNull();
+    expect(host.querySelector('button[aria-label="New thread, draft in progress"]')).not.toBeNull();
+    setNewThreadOpen(true);
+    expect(host.querySelector("[data-draft-dot]")).toBeNull();
+    setNewThreadOpen(false);
+    expect(host.querySelector("[data-draft-dot]")).not.toBeNull();
   });
 });

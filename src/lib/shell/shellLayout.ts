@@ -266,14 +266,23 @@ export function createShellLayout(options: ShellLayoutOptions) {
   const effectiveRightSidebarWidth = createMemo(() =>
     Math.min(rightSidebarWidth(), maxRightSidebarWidth()),
   );
-  const rightSidebarSlot = createMemo(() => rightSidebarDockable() && rightSidebarOpen());
+  const hasRightSidebarContent = createMemo(() => options.hasThread() || options.hasDraft());
+  const rightSidebarSlot = createMemo(
+    () => rightSidebarDockable() && rightSidebarOpen() && hasRightSidebarContent(),
+  );
   const rightSidebarPresent = createMemo(() => rightSidebarSlot() || rightSidebarGliding());
   const rightSidebarResizer = createMemo(() => rightSidebarSlot() && !rightSidebarGliding());
-  const hasRightSidebarContent = () => options.hasThread() || options.hasDraft();
   const rightSidebarDocked = createMemo(() => rightSidebarSlot() && options.hasThread());
   const rightSidebarVisible = createMemo(
     () => rightSidebarDocked() || barPopover() === "rightSidebar",
   );
+
+  createEffect(() => {
+    if (!hasRightSidebarContent() && barPopover() === "rightSidebar") {
+      barPopoverClose.cancel();
+      setBarPopover(null);
+    }
+  });
 
   createEffect(
     on(
@@ -756,7 +765,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
     const before = glide ? readChromePose(chromeUnits()) : null;
     const left = next.left ?? leftSidebarOpen();
     const right = next.right ?? rightSidebarOpen();
-    const slot = right && canDockRightSidebar(widthBeside(left));
+    const slot = right && hasRightSidebarContent() && canDockRightSidebar(widthBeside(left));
     const prevRightSidebarWidth = effectiveRightSidebarWidth();
     const leftTrackActive = leftSidebarGliding();
     const rightTrackActive = rightSidebarGliding();
@@ -893,8 +902,9 @@ export function createShellLayout(options: ShellLayoutOptions) {
     commitPanes({ right: open }, intent);
 
   const toggleRightSidebar = (intent?: GlideIntent) => {
+    if (!hasRightSidebarContent()) return;
     if (rightSidebarDockable()) commitRightSidebarOpen(!rightSidebarOpen(), intent);
-    else if (hasRightSidebarContent() && !isModalOpen()) {
+    else if (!isModalOpen()) {
       const nextOpen = barPopover() !== "rightSidebar";
       const byKeyboard = !isPointerGlideIntent(intent);
       const activeEl = asFocusableEl(document.activeElement);
@@ -911,9 +921,10 @@ export function createShellLayout(options: ShellLayoutOptions) {
   };
 
   const openRightSidebar = (intent?: GlideIntent) => {
+    if (!hasRightSidebarContent()) return;
     if (rightSidebarDockable()) {
       commitRightSidebarOpen(true, intent);
-    } else if (hasRightSidebarContent() && !isModalOpen()) {
+    } else if (!isModalOpen()) {
       const byKeyboard = !isPointerGlideIntent(intent);
       setBarPopoverOpen("rightSidebar", true, byKeyboard ? "none" : undefined, byKeyboard, null);
     }

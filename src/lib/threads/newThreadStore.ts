@@ -161,7 +161,9 @@ interface NewThreadStoreOptions {
   sidebar: Pick<
     ReturnType<typeof createSidebarStore>,
     "state" | "mutate" | "expandFolder" | "expandSection"
-  >;
+  > & {
+    initialSettled?: () => boolean;
+  };
   optimistic: OptimisticStore;
   harnessCatalog: () => readonly HarnessCatalogEntry[];
   harnessesSettled?: () => boolean;
@@ -249,15 +251,35 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     setDraft(next);
     if (hasMeaningfulNewThreadDraft(next)) saveNewThreadDraft(next);
   };
-  const setDraftFolder = (folderId: string | null) => {
-    const next = { ...draft(), folderId, hasExplicitFolder: true };
-    setDraft(next);
-    if (folderId) sidebar.expandFolder(folderId);
-    else sidebar.expandSection("inbox");
+  const persistFolderChange = (next: NewThreadDraft) => {
     const holdsSubmission =
       !derived.hasContent() && !next.pendingAgentId && loadNewThreadDraft().pendingAgentId;
     if (!holdsSubmission) saveNewThreadDraft(next);
   };
+  const clearDraftFolder = () => {
+    const cur = draft();
+    if (!cur.hasExplicitFolder && cur.folderId === null) return;
+    const next = { ...cur, folderId: null, hasExplicitFolder: false };
+    setDraft(next);
+    persistFolderChange(next);
+  };
+  const setDraftFolder = (folderId: string | null) => {
+    if (folderId === null) {
+      clearDraftFolder();
+      return;
+    }
+    const next = { ...draft(), folderId, hasExplicitFolder: true };
+    setDraft(next);
+    persistFolderChange(next);
+  };
+
+  createEffect(() => {
+    if (!(sidebar.initialSettled?.() ?? true)) return;
+    const cur = draft();
+    if (!cur.hasExplicitFolder || !cur.folderId) return;
+    if (sidebar.state().folders.some((f) => f.id === cur.folderId)) return;
+    clearDraftFolder();
+  });
 
   createEffect(() => {
     const createdLocationId = draft().createdWorkspaceId;
@@ -291,6 +313,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       setFiles(NO_FILES);
       setForkSource(null);
       setError(null);
+      setFocusKey(0);
     });
   };
 
@@ -357,7 +380,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
 
   const focusComposer = () => setFocusKey((k) => k + 1);
 
-  const openDraft = (text = "", folderId?: string | null) => {
+  const openDraft = (text = "", folderId?: string | null, opts?: { focus?: boolean }) => {
     batch(() => {
       const cur = draft();
       if (!derived.hasContent() && !cur.createdWorkspaceId) {
@@ -372,7 +395,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
         setError(null);
       }
       setDraftOpen(true);
-      focusComposer();
+      if (opts?.focus === false) setFocusKey(0);
+      else focusComposer();
       if (folderId !== undefined) setDraftFolder(folderId);
     });
   };
@@ -391,15 +415,16 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     if (storesOnlyFolder) clearNewThreadDraft();
   };
 
-  const openInboxDraft = (text = "") =>
+  const openInboxDraft = (text = "", opts?: { focus?: boolean }) =>
     batch(() => {
       if (!draft().createdWorkspaceId) dropBlankFolder();
-      openDraft(text);
+      openDraft(text, undefined, opts);
     });
 
   const closeDraft = () => {
     batch(() => {
       if (newThreadOpen()) dropBlankFolder();
+      setFocusKey(0);
       setDraftOpen(false);
     });
   };
@@ -538,6 +563,11 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     });
   };
 
+  const folderName = createMemo(() => {
+    const id = derived.movedFolderId();
+    return id ? (sidebar.state().folders.find((f) => f.id === id)?.name ?? null) : null;
+  });
+
   return {
     newThreadOpen,
     hasContent: derived.hasContent,
@@ -566,7 +596,9 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     forkSourceTitle,
     closeDraft,
     folderId: derived.movedFolderId,
+    folderName,
     setDraftFolder,
+    clearDraftFolder,
     discardDraft,
     focusComposer,
     selectHost,

@@ -85,6 +85,7 @@ describe("createAppShortcuts", () => {
       const [switcherOpen, setSwitcherOpen] = createSignal(false);
       const [newThreadOpen, setDraftOpen] = createSignal(false);
       const [draftHasContent, setDraftHasContent] = createSignal(false);
+      const [canCloseDraft, setCanCloseDraft] = createSignal(true);
       const [ready, setReady] = createSignal<RenAgent | null>(null);
       const [connected, setConnected] = createSignal(true);
       const [holding, setHolding] = createSignal(false);
@@ -135,7 +136,7 @@ describe("createAppShortcuts", () => {
         setQuickSwitcherOpen: setSwitcherOpen,
         newThreadOpen,
         draftHasContent,
-        hasThreads: () => true,
+        canCloseDraft,
         closeDraft: spies.closeDraft,
         readyThread: ready,
         holding,
@@ -179,6 +180,7 @@ describe("createAppShortcuts", () => {
         newThreadOpen,
         setDraftOpen,
         setDraftHasContent,
+        setCanCloseDraft,
         setReady,
         setConnected,
         setHolding,
@@ -210,6 +212,10 @@ describe("createAppShortcuts", () => {
     press(ESCAPE);
     expect(ctx.closeDraft).not.toHaveBeenCalled();
     ctx.setDraftHasContent(false);
+    ctx.setCanCloseDraft(false);
+    press(ESCAPE);
+    expect(ctx.closeDraft).not.toHaveBeenCalled();
+    ctx.setCanCloseDraft(true);
     press(ESCAPE);
     expect(ctx.closeDraft).toHaveBeenCalledTimes(1);
 

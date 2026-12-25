@@ -714,4 +714,43 @@ describe("createShellLayout", () => {
     expect(activeElement).toBe(asideChild);
     vi.useRealTimers();
   });
+
+  it("hides the docked right sidebar when neither a thread nor draft location is active and restores it without losing the saved preference", () => {
+    vi.stubGlobal("window", {
+      ...listeners,
+      innerWidth: 1440,
+      matchMedia: () => ({ matches: false, ...listeners }),
+    });
+    const stored = JSON.stringify({
+      leftWidth: 260,
+      leftOpen: true,
+      detailsOpen: true,
+      detailsWidth: 300,
+    });
+    vi.stubGlobal("localStorage", { getItem: () => stored, setItem: () => {} });
+    const [hasThread, setHasThread] = createSignal(true);
+    const [hasDraft, setHasDraft] = createSignal(false);
+    const layout = createRoot((d) => {
+      dispose = d;
+      return createShellLayout({
+        hasBooted: () => true,
+        hasThread,
+        hasDraft,
+        readyThreadId: () => (hasThread() ? "t1" : undefined),
+      });
+    });
+
+    expect(layout.rightSidebarSlot()).toBe(true);
+    setHasThread(false);
+    expect([layout.rightSidebarSlot(), layout.rightSidebarPresent()]).toEqual([false, false]);
+    layout.toggleRightSidebar("shortcut");
+    expect(layout.rightSidebarSlot()).toBe(false);
+
+    setHasDraft(true);
+    expect(layout.rightSidebarSlot()).toBe(true);
+    setHasDraft(false);
+    expect(layout.rightSidebarSlot()).toBe(false);
+    setHasThread(true);
+    expect(layout.rightSidebarSlot()).toBe(true);
+  });
 });

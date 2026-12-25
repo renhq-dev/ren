@@ -47,6 +47,7 @@ function mount(scene: {
   thread?: RenAgent | null;
   pendingThread?: RenAgent | null;
   newThreadOpen?: boolean;
+  hasDraft?: boolean;
   draft?: DraftDetails | null;
   rightSidebarSlot?: boolean;
   parent?: { id: string; title: string } | null;
@@ -60,6 +61,7 @@ function mount(scene: {
   const rightSidebarSlot = scene.rightSidebarSlot ?? false;
   const parent = scene.parent ?? null;
   const [newThreadOpen, setDraftOpen] = createSignal(scene.newThreadOpen ?? false);
+  const [hasDraft, setHasDraft] = createSignal(scene.hasDraft ?? false);
   const [draft, setDraft] = createSignal<DraftDetails | null>(scene.draft ?? null);
   const [returnTarget, setReturnTarget] = createSignal(
     scene.returnTarget === undefined ? parent : scene.returnTarget,
@@ -102,8 +104,11 @@ function mount(scene: {
     get newThreadOpen() {
       return newThreadOpen();
     },
+    get hasDraft() {
+      return hasDraft();
+    },
     get hasRightSidebarContent() {
-      return selected() !== null || newThreadOpen() || draft() !== null;
+      return selected() !== null || draft() !== null;
     },
     get thread() {
       return selected();
@@ -127,7 +132,7 @@ function mount(scene: {
     },
   } as unknown as TopBarProps;
   dispose = render(() => <TopBar {...props} />, host);
-  return { setReturnTarget, setSelected, setPending, setDraftOpen, setDraft };
+  return { setReturnTarget, setSelected, setPending, setDraftOpen, setHasDraft, setDraft };
 }
 const cluster = (i: 0 | 2) => host.querySelector("header")!.children[i];
 const buttons = (i: 0 | 2) =>
@@ -398,5 +403,80 @@ describe("TopBar & TopChrome", () => {
 
     mount({ isMobile: true, leftSidebarVisible: false, updateDot: "accent" });
     expect(host.querySelector("[data-update-dot]")?.getAttribute("data-update-dot")).toBe("accent");
+  });
+
+  it("shows the draft dot on NewThreadButton only when a background draft has content on desktop and phone", () => {
+    const [newThreadOpen, setNewThreadOpen] = createSignal(false);
+    const [hasDraft, setHasDraft] = createSignal(false);
+    dispose = render(
+      () => (
+        <TopChrome
+          {...({
+            layout: {
+              refs: { chrome: () => {} },
+              leftSidebarOpen: () => true,
+              leftSidebarPresent: () => true,
+              rightSidebarSlot: () => false,
+              rightSidebarDockable: () => true,
+              toggleLeftSidebar: calls.toggleLeftSidebar,
+              toggleRightSidebar: vi.fn(),
+              barPopover: () => null,
+              setBarPopoverOpen: calls.setBarPopoverOpen,
+            },
+            navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
+            details: {
+              host: () => null,
+              remote: () => false,
+              draft: () => null,
+              view: {},
+              activity: {},
+            },
+            held: false,
+            afterSwitch: (run: () => void) => run(),
+            get newThreadOpen() {
+              return newThreadOpen();
+            },
+            get hasDraft() {
+              return hasDraft();
+            },
+            hasRightSidebarContent: false,
+            thread: null,
+            returnTarget: null,
+            sameWorktreeThreads: [],
+            hasTerminals: false,
+            onOpenQuickSwitcher: () => {},
+            onOpenTerminals: calls.openTerminals,
+            onClick: () => {},
+          } as unknown as Parameters<typeof TopChrome>[0])}
+        />
+      ),
+      host,
+    );
+
+    expect(host.querySelector("[data-draft-dot]")).toBeNull();
+    setHasDraft(true);
+    const dotBtn = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="New thread, draft in progress"]',
+    );
+    expect(dotBtn).not.toBeNull();
+    expect(dotBtn?.dataset.tooltipDetail).toBe("Draft in progress");
+    expect(dotBtn?.querySelector("[data-draft-dot]")).not.toBeNull();
+    setNewThreadOpen(true);
+    expect(host.querySelector("[data-draft-dot]")).toBeNull();
+    const rightToggle = host.querySelector('button[aria-label="Open right sidebar"]');
+    expect(rightToggle?.closest("[hidden]")).not.toBeNull();
+    dispose?.();
+    dispose = null;
+
+    const phone = mount({
+      isMobile: true,
+      leftSidebarVisible: false,
+      thread,
+      newThreadOpen: false,
+      hasDraft: true,
+    });
+    expect(host.querySelector("[data-draft-dot]")).not.toBeNull();
+    phone.setHasDraft(false);
+    expect(host.querySelector("[data-draft-dot]")).toBeNull();
   });
 });

@@ -5,8 +5,6 @@ import type { SidebarFolderGroup, SidebarNode } from "./sidebar";
 import type { SidebarDragSnapshot } from "./threadDrag";
 import {
   isThreadPeekable,
-  resolveDraftFolderId,
-  resolveShownDraft,
   resolveThreadBucket,
   resolveThreadListDragGhost,
   shouldShowEmptyInboxDrop,
@@ -34,17 +32,6 @@ const makeNode = (id: string, title: string): SidebarNode => ({
 });
 
 describe("threadListHelpers", () => {
-  it("shows drafts only when active or carrying content and validates folder ownership", () => {
-    const folders: SidebarFolderGroup[] = [{ folder: { id: "f1", name: "Work" }, nodes: [] }];
-    expect(resolveShownDraft(null)).toBeNull();
-    expect(resolveShownDraft({ active: false, label: "New", hasContent: false })).toBeNull();
-
-    const activeDraft = { active: true, label: "New", hasContent: false, folderId: "f1" };
-    expect(resolveShownDraft(activeDraft)).toBe(activeDraft);
-    expect(resolveDraftFolderId(activeDraft, folders)).toBe("f1");
-    expect(resolveDraftFolderId({ ...activeDraft, folderId: "missing" }, folders)).toBeNull();
-  });
-
   it("resolves thread drag buckets across pinned, valid folders, stale folders, and inbox", () => {
     const state: SidebarState = {
       ...DEFAULT_SIDEBAR_STATE,
@@ -58,7 +45,7 @@ describe("threadListHelpers", () => {
     expect(resolveThreadBucket(state, "other")).toEqual({ kind: "inbox" });
   });
 
-  it("shows the empty inbox drop slot only for non-inbox thread or draft drags when inbox is hidden", () => {
+  it("shows the empty inbox drop slot only for non-inbox thread drags when inbox is hidden", () => {
     const rect = { width: 200, height: 32 };
     const pinnedThreadItem = {
       kind: "thread" as const,
@@ -91,7 +78,7 @@ describe("threadListHelpers", () => {
     expect(shouldShowEmptyInboxDrop(folderDrag, false)).toBe(false);
   });
 
-  it("determines peekability and builds drag ghost models for threads, drafts, and folders", () => {
+  it("determines peekability and builds drag ghost models for threads and folders", () => {
     expect(isThreadPeekable("t1", "t1", false, undefined)).toBe(false);
     expect(isThreadPeekable("t1", "t1", true, undefined)).toBe(true);
     expect(isThreadPeekable("t2", "t1", false, new Set(["t2"]))).toBe(false);
@@ -116,7 +103,6 @@ describe("threadListHelpers", () => {
         floatingPinRect: null,
       },
       nodeById,
-      null,
       folders,
       {},
       () => "GPU Box",
@@ -137,7 +123,6 @@ describe("threadListHelpers", () => {
         floatingPinRect: null,
       },
       nodeById,
-      null,
       folders,
       { f1: true },
     );

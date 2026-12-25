@@ -29,6 +29,7 @@ import { createReturnTarget } from "./lib/threads/returnTarget";
 import { focusOpenedThread } from "./lib/threads/mainFocus";
 import { findAdjacentSubagentTarget } from "./lib/threads/subagentTree";
 import { createNewThreadStore } from "./lib/threads/newThreadStore";
+import { resolveDraftDetails } from "./lib/threads/newThreadSidebar";
 import { createPromptPredictionsStore } from "./lib/settings/promptPredictionsStore";
 import { createConnectionConfigSync } from "./lib/settings/connectionConfig";
 import { createSkillCache } from "./lib/composer/skills";
@@ -280,7 +281,18 @@ export default function App() {
   const layout = createShellLayout({
     hasBooted,
     hasThread: () => Boolean(readyThread()),
-    hasDraft: () => newThread.newThreadOpen() || locationGit.draft() !== null,
+    hasDraft: () =>
+      newThread.newThreadOpen()
+        ? resolveDraftDetails(
+            newThread.location(),
+            newThread.catalog(),
+            newThread.worktreeOptions(),
+          ) !== null
+        : Boolean(
+            newThread.selectedPending() &&
+            newThread.selectedPending()?.phase !== "failed" &&
+            newThread.selectedPending()?.input.details,
+          ),
     readyThreadId,
   });
 
@@ -451,7 +463,7 @@ export default function App() {
   const findInThread = (byKeyboard = false) => mainStage?.findInThread(byKeyboard);
 
   const hasRightSidebarContent = createMemo(
-    () => Boolean(presentedReadyThread()) || draftPresented() || details.draft() !== null,
+    () => Boolean(presentedReadyThread()) || details.draft() !== null,
   );
 
   const topBar = createMemo(
@@ -606,7 +618,6 @@ export default function App() {
     splashMounted: overlays.splashMounted,
     onReady: () => {
       setHasBooted(true);
-      if (newThread.newThreadOpen()) newThread.focusComposer();
     },
   });
 
@@ -621,7 +632,7 @@ export default function App() {
     setQuickSwitcherOpen: overlays.setQuickSwitcherOpen,
     newThreadOpen: newThread.newThreadOpen,
     draftHasContent: newThread.hasContent,
-    hasThreads: () => newThread.visibleThreads().length > 0,
+    canCloseDraft: navigation.canCloseDraft,
     closeDraft: newThread.closeDraft,
     readyThread,
     holding: stage.holding,
@@ -816,6 +827,7 @@ export default function App() {
                   onOpenGit={locationGit.openGit}
                   onOpenFiles={openFiles}
                   newThreadOpen={draftPresented()}
+                  hasDraft={newThread.hasContent()}
                   hasRightSidebarContent={hasRightSidebarContent()}
                   thread={presentedReadyThread()}
                   returnTarget={presentedReturnTarget()}

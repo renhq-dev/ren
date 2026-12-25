@@ -7,7 +7,6 @@ import {
 import {
   computeFolderInsertTarget,
   createSidebarDragController,
-  isSameDraftBucket,
   isSameThreadBucket,
   SPRING_LOAD_EXPAND_MS,
   TOUCH_LONG_PRESS_MS,
@@ -161,7 +160,7 @@ describe("threadDrag pure geometry and predicates", () => {
     expect(computeFolderInsertTarget(100, 105, listRect, [folders[0]], 0)).toBeNull();
   });
 
-  it("checks same-bucket identity for threads and drafts", () => {
+  it("checks same-bucket identity for threads", () => {
     expect(isSameThreadBucket({ kind: "pinned" }, { kind: "pinned" })).toBe(true);
     expect(isSameThreadBucket({ kind: "pinned" }, { kind: "inbox" })).toBe(false);
     expect(
@@ -170,8 +169,6 @@ describe("threadDrag pure geometry and predicates", () => {
     expect(
       isSameThreadBucket({ kind: "folder", folderId: "f1" }, { kind: "folder", folderId: "f2" }),
     ).toBe(false);
-    expect(isSameDraftBucket({ kind: "inbox" }, { kind: "inbox" })).toBe(true);
-    expect(isSameDraftBucket({ kind: "inbox" }, { kind: "pinned" })).toBe(false);
   });
 });
 
@@ -281,7 +278,6 @@ describe("createSidebarDragController state machine", () => {
       canStart: () => true,
       isCreatingThread: (id) => id === "creating-1",
       resolveThreadBucket: () => ({ kind: "inbox" }),
-      resolveDraftBucket: () => ({ kind: "inbox" }),
       resolveFolderIndex: () => 0,
       getFolderCount: () => 2,
       isPinnedSectionVisible: () => false,
@@ -296,7 +292,6 @@ describe("createSidebarDragController state machine", () => {
         }
       },
       onDropThread: (id, target) => drops.push(["thread", id, target]),
-      onDropDraft: (target) => drops.push(["draft", target]),
       onReorderFolder: (id, to) => drops.push(["folder", id, to]),
       onExpandFolder: (id) => {
         expanded.push(`folder:${id}`);
@@ -518,7 +513,6 @@ describe("createSidebarDragController state machine", () => {
       canStart: () => true,
       isCreatingThread: () => false,
       resolveThreadBucket: () => ({ kind: "pinned" }),
-      resolveDraftBucket: () => ({ kind: "inbox" }),
       resolveFolderIndex: () => 0,
       getFolderCount: () => 2,
       isPinnedSectionVisible: () => true,
@@ -531,7 +525,6 @@ describe("createSidebarDragController state machine", () => {
         }
       },
       onDropThread: () => {},
-      onDropDraft: () => {},
       onReorderFolder: () => {},
     });
 

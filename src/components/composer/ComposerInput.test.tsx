@@ -112,6 +112,74 @@ describe("ComposerInput refocus", () => {
     view.handle().refocus(true);
     expect([view.textarea.selectionStart, view.textarea.selectionEnd]).toEqual([13, 13]);
   });
+
+  it("leaves the draft textarea unfocused on passive fallback and focuses only when focusKey advances", async () => {
+    const [draftMode, setDraftMode] = createSignal(true);
+    const [focusKey, setFocusKey] = createSignal(0);
+    const [threadId, setThreadId] = createSignal<string | null>(null);
+    host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(() => {
+      const skills = createSkills({
+        client: () => ({ listCommands: async () => [] }),
+        connState: () => "connected",
+        session: () => "draft",
+        source: () => ({ threadId: "draft", harnessId: "codex" }),
+      });
+      return (
+        <ComposerInput
+          ref={() => {}}
+          text=""
+          mentions={[]}
+          sessionKey="draft"
+          threadId={threadId()}
+          draftMode={draftMode()}
+          focusKey={focusKey()}
+          threads={[]}
+          locations={[]}
+          unreadThreadIds={new Set()}
+          workingThreadIds={new Set()}
+          skills={skills}
+          creating={false}
+          recording={false}
+          held={false}
+          canQueue={false}
+          placeholder="Message"
+          prediction={null}
+          predictionKey={null}
+          preview={null}
+          transcribing={false}
+          listening={false}
+          anchorRect={() => new DOMRect()}
+          readSentPrompts={() => []}
+          onCommit={() => {}}
+          onFiles={() => {}}
+          onSubmit={() => {}}
+          onFocusChange={() => {}}
+        >
+          {null}
+        </ComposerInput>
+      );
+    }, host);
+    const textarea = host.querySelector<HTMLTextAreaElement>("textarea")!;
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    expect(document.activeElement).not.toBe(textarea);
+
+    setFocusKey(1);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    expect(document.activeElement).toBe(textarea);
+
+    textarea.blur();
+    setDraftMode(false);
+    setThreadId("t1");
+    textarea.focus();
+    expect(document.activeElement).toBe(textarea);
+    setFocusKey(0);
+    setDraftMode(true);
+    setThreadId(null);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    expect(document.activeElement).not.toBe(textarea);
+  });
 });
 
 describe("ComposerInput prediction accept button", () => {

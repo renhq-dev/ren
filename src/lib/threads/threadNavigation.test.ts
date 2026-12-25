@@ -89,8 +89,11 @@ describe("createThreadNavigation contract", () => {
       };
       const forks: Array<PromiseWithResolvers<ForkContextAttachment>> = [];
       const startForkDraft = vi.fn(() => setDraftOpen(true));
-      const openDraft = vi.fn(() => setDraftOpen(true));
-      const openInboxDraft = vi.fn(() => {
+      const openDraft = vi.fn(
+        (_text?: string, _folderId?: string | null, _opts?: { focus?: boolean }) =>
+          setDraftOpen(true),
+      );
+      const openInboxDraft = vi.fn((_text?: string, _opts?: { focus?: boolean }) => {
         setDraftFolderId(null);
         setDraftOpen(true);
       });
@@ -150,6 +153,7 @@ describe("createThreadNavigation contract", () => {
         collapsedSections,
         setCollapsedSections,
         selectedId,
+        setSelectedId,
         newThreadOpen,
         forks,
         startForkDraft,
@@ -210,14 +214,12 @@ describe("createThreadNavigation contract", () => {
     ctx.dispose();
 
     const empty = setup([{ url: "/" }], { ids: [] });
-    empty.setLoaded(true);
-    empty.setThreads([makeThread("a")]);
-    empty.setThreads([]);
-    expect(empty.openDraft).toHaveBeenCalledOnce();
+    empty.settle();
+    expect(empty.openDraft).toHaveBeenCalledWith("", undefined, { focus: false });
     empty.dispose();
   });
 
-  it("keeps offline peer threads selected and falls back from removed hosts", () => {
+  it("keeps offline peer threads selected and falls back to unfocused draft from removed hosts", () => {
     const offline = setup([{ url: "/?thread=srv_gpu:t1" }], {
       ids: ["a"],
       offlinePeers: ["srv_gpu"],
@@ -231,7 +233,8 @@ describe("createThreadNavigation contract", () => {
 
     const removed = setup([{ url: "/?thread=srv_gone:t1" }], { ids: ["a"] });
     removed.settle();
-    expect(removed.selectedId()).toBe("a");
+    expect([removed.selectedId(), removed.newThreadOpen()]).toEqual([null, true]);
+    expect(removed.openDraft).toHaveBeenLastCalledWith("", undefined, { focus: false });
     removed.dispose();
 
     const onlyPeer = setup([{ url: "/?thread=srv_gpu:t1" }], {
@@ -246,6 +249,58 @@ describe("createThreadNavigation contract", () => {
     expect(onlyPeer.openDraft).not.toHaveBeenCalled();
     expect(onlyPeer.selectedId()).toBe("srv_gpu:t1");
     onlyPeer.dispose();
+  });
+
+  it("falls back to unfocused draft when a top-level thread disappears, and returns to active parent for subagents", () => {
+    const top = setup([{ url: "/?thread=a" }], {
+      ids: ["a", "b"],
+      savedId: "a",
+      booted: true,
+      collapsed: ALL_COLLAPSED,
+    });
+    top.settle();
+    top.opened();
+    top.setThreads([makeThread("b")]);
+    expect(top.nav.reconcileSelectedId("a")).toBeNull();
+    top.setSelectedId(null);
+    expect([top.selectedId(), top.newThreadOpen(), top.opened(), top.nav.canCloseDraft()]).toEqual([
+      null,
+      true,
+      [],
+      false,
+    ]);
+    expect(top.openDraft).toHaveBeenLastCalledWith("", undefined, { focus: false });
+    expect(top.closeMobileLeftSidebar).not.toHaveBeenCalled();
+    top.dispose();
+
+    const sub = setup([{ url: "/?thread=s1" }], { ids: [], booted: true });
+    sub.setThreads([
+      makeThread("p1"),
+      makeThread("s1", { labels: { "ren.parent-agent-id": "p1" } }),
+    ]);
+    sub.settle();
+    expect(sub.selectedId()).toBe("s1");
+    sub.setThreads([makeThread("p1")]);
+    const nextForSub = sub.nav.reconcileSelectedId("s1");
+    expect(nextForSub).toBe("p1");
+    sub.setSelectedId(nextForSub);
+    expect([sub.selectedId(), sub.newThreadOpen()]).toEqual(["p1", false]);
+    sub.dispose();
+
+    const orphanSub = setup([{ url: "/?thread=s1" }], { ids: [], booted: true });
+    orphanSub.setThreads([
+      makeThread("p1"),
+      makeThread("s1", { labels: { "ren.parent-agent-id": "p1" } }),
+      makeThread("other"),
+    ]);
+    orphanSub.settle();
+    orphanSub.setThreads([makeThread("other")]);
+    const nextForOrphan = orphanSub.nav.reconcileSelectedId("s1");
+    expect(nextForOrphan).toBeNull();
+    orphanSub.setSelectedId(nextForOrphan);
+    expect([orphanSub.selectedId(), orphanSub.newThreadOpen()]).toEqual([null, true]);
+    expect(orphanSub.openDraft).toHaveBeenLastCalledWith("", undefined, { focus: false });
+    orphanSub.dispose();
   });
 
   const FOLDERS = {
@@ -367,7 +422,7 @@ describe("createThreadNavigation contract", () => {
     ctx.dispose();
   });
 
-  it("opens where a new draft lands, but not when a reload restores the draft", () => {
+  it("never expands Inbox or folders when entering a draft, and preserves folder context on openLocation", () => {
     const ctx = setup([{ url: "/", state: { renView: "draft" } }], {
       savedId: "a",
       sidebar: FOLDERS,
@@ -377,37 +432,16 @@ describe("createThreadNavigation contract", () => {
     expect([ctx.newThreadOpen(), ctx.opened()]).toEqual([true, []]);
     ctx.setBooted(true);
     ctx.nav.openNewThread();
-    expect(ctx.opened()).toEqual(["inbox"]);
+    expect(ctx.opened()).toEqual([]);
     ctx.setDraftFolderId("f1");
     ctx.nav.openNewThread("", "f1");
-    expect(ctx.opened()).toEqual(["f1"]);
-    ctx.dispose();
-  });
+    expect(ctx.opened()).toEqual([]);
+    expect(ctx.openDraft).toHaveBeenLastCalledWith("", "f1");
 
-  it("starts a new thread in the Inbox but keeps the folder when returning to a draft or opening a location", () => {
-    const ctx = setup([{ url: "/?thread=a" }], { booted: true, sidebar: FOLDERS });
-    ctx.settle();
-    ctx.nav.openNewThread("", "f1");
-    expect([ctx.openDraft.mock.calls, ctx.openInboxDraft.mock.calls]).toEqual([[["", "f1"]], []]);
-    ctx.setDraftFolderId("f1");
-    ctx.opened();
-
-    ctx.nav.returnToDraft();
-    expect([
-      ctx.focusComposer.mock.calls.length,
-      ctx.openDraft.mock.calls.length,
-      ctx.opened(),
-    ]).toEqual([1, 1, ["f1"]]);
     ctx.nav.openLocation({ kind: "workspace", workspaceId: "w1" });
     expect(ctx.selectLocation).toHaveBeenCalledWith({ kind: "workspace", workspaceId: "w1" });
-    expect([ctx.openInboxDraft.mock.calls.length, ctx.opened()]).toEqual([0, ["f1"]]);
-
-    ctx.nav.openNewThread();
-    expect([ctx.openInboxDraft.mock.calls.length, ctx.opened()]).toEqual([1, ["inbox"]]);
-
-    ctx.nav.selectThread("a");
-    ctx.nav.returnToDraft();
-    expect([ctx.newThreadOpen(), ctx.win.current().url]).toEqual([true, "/"]);
+    expect(ctx.opened()).toEqual([]);
+    expect(ctx.nav.canCloseDraft()).toBe(true);
     ctx.dispose();
   });
 });

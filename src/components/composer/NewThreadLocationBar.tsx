@@ -11,6 +11,8 @@ import {
   Show,
   type JSX,
 } from "solid-js";
+import Folder from "lucide-solid/icons/folder";
+import X from "lucide-solid/icons/x";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { isCoarsePointer } from "../../lib/composer/composerKeys";
 import {
@@ -56,10 +58,12 @@ import {
   isEditableElement,
   onVisualViewportResize,
 } from "../../lib/platform/viewport";
+import { BaseButton } from "../ui/BaseButton";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader } from "../ui/DialogHeader";
 import { bindTrailSlide } from "../ui/DialogTrail";
 import { LazyBoundary } from "../ui/LazyBoundary";
+import { Pill } from "../ui/Pill";
 import { Popover } from "../ui/Popover";
 import { LocationHostMenu } from "./LocationHostMenu";
 import {
@@ -90,6 +94,8 @@ interface NewThreadLocationBarProps {
   bottomInset?: number;
   unavailable?: boolean;
   openRequest?: { seq: number; byKeyboard: boolean } | null;
+  folderName?: string | null;
+  onClearFolder?: () => void;
   onSelectLocation: (location: NewThreadLocation, options?: NewWorktreeOptions | null) => void;
   onDonePicker?: () => void;
 }
@@ -619,6 +625,36 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
           onPointerDown={trigger.press}
           onClick={clickTrigger}
         />
+      </Show>
+
+      <Show when={!props.hostOnly && props.onClearFolder ? props.folderName : null}>
+        {(folder) => (
+          <Pill class={styles.folderChip} data-folder-chip="">
+            <Folder size={13} strokeWidth={1.85} class={styles.folderChipIcon} aria-hidden="true" />
+            <span
+              class={styles.folderChipLabel}
+              data-tooltip={folder()}
+              data-tooltip-overflow="true"
+            >
+              {folder()}
+            </span>
+            <BaseButton
+              class={styles.folderChipRemove}
+              aria-label="Remove folder"
+              data-tooltip="Move to Inbox"
+              onClick={(e) => {
+                const hadFocus = document.activeElement === e.currentTarget;
+                const byKeyboard = isKeyboardActivation(e);
+                props.onClearFolder?.();
+                if (hadFocus && (byKeyboard || !isCoarsePointer())) {
+                  triggerEl?.focus({ preventScroll: true });
+                }
+              }}
+            >
+              <X size={12} strokeWidth={2} />
+            </BaseButton>
+          </Pill>
+        )}
       </Show>
 
       <Popover

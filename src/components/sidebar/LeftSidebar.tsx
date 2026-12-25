@@ -57,13 +57,9 @@ interface LeftSidebarProps {
     ReturnType<typeof createNewThreadStore>,
     | "newThreadOpen"
     | "hasContent"
-    | "forkSourceTitle"
     | "creatingThreadIds"
     | "pendingThreadIds"
     | "effectiveSidebarState"
-    | "discardDraft"
-    | "folderId"
-    | "setDraftFolder"
   >;
   usage: ReturnType<typeof createUsageStore>;
   appUpdates: AppUpdatesStore;
@@ -111,17 +107,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
   const onDismissUpdateError = createMemo(() => props.onDismissUpdateError);
   const onOpenWhatsNew = createMemo(() => props.onOpenWhatsNew);
   const onDismissWhatsNew = createMemo(() => props.onDismissWhatsNew);
-  const draft = createMemo(() => {
-    if (!newThread.newThreadOpen() && !newThread.hasContent()) return null;
-    const forkSource = newThread.forkSourceTitle();
-    return {
-      active: newThread.newThreadOpen(),
-      label: forkSource ? `Fork of ${forkSource}` : "New thread",
-      forked: Boolean(forkSource),
-      hasContent: newThread.hasContent(),
-      folderId: newThread.folderId(),
-    };
-  });
+  const draftDot = createMemo(() => !newThread.newThreadOpen() && newThread.hasContent());
 
   const hostLabelFor = (threadId: string): string | null => {
     if (!daemon.hostPool.multiHost()) return null;
@@ -164,7 +150,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
               fallback={<span class={styles.barPair} aria-hidden="true" />}
             >
               <QuickSwitcherButton onOpen={props.onOpenQuickSwitcher} />
-              <NewThreadButton navigation={navigation} />
+              <NewThreadButton navigation={navigation} hasDraft={draftDot()} />
             </Show>
           </div>
         </div>
@@ -192,11 +178,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
           collapsedFolders={sidebar.collapsedFolders()}
           collapsedSections={sidebar.collapsedSections()}
           visible={props.listVisible}
-          draft={draft()}
           draftActive={newThread.newThreadOpen()}
-          onSelectDraft={navigation.returnToDraft}
-          onDiscardDraft={newThread.discardDraft}
-          onMoveDraftToFolder={(folderId) => newThread.setDraftFolder(folderId)}
           onSortChange={(mode) => sidebar.mutate((s) => setSidebarSortMode(s, mode))}
           onSelect={(id) => navigation.selectThread(id, true)}
           onPeek={props.onPeekThread}

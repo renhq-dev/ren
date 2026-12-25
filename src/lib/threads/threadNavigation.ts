@@ -10,7 +10,7 @@ import {
   buildSidebarSections,
   getSidebarAncestorIds,
   indexSidebarNodes,
-  reconcileSidebarSelectedThreadId,
+  readParentThreadId,
   type LockedFocusTier,
   type SidebarNode,
 } from "../sidebar/sidebar";
@@ -77,7 +77,7 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     ),
   );
   const sidebarNodeMap = createMemo(() => indexSidebarNodes(sidebarSections()));
-  const fallbackThreadId = () => reconcileSidebarSelectedThreadId(sidebarSections(), null);
+  const fallbackThreadId = () => null;
 
   const isRemotePeerPending = (id: string | null | undefined) => {
     if (!id || !isRemoteHostKey(id)) return false;
@@ -91,16 +91,42 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     return Boolean(hostId && daemon.hostPool.isPeerOfflineOrPending(hostId));
   };
 
+  const canSelect = (id: string) => isSelectable(id) || isRemotePeerRetained(id);
+
+  let trackedParent: { threadId: string; parentId: string | null } | null = null;
+  createEffect(() => {
+    const id = daemon.selectedId();
+    if (!id) {
+      trackedParent = null;
+      return;
+    }
+    const node = sidebarNodeMap().get(id);
+    if (node) trackedParent = { threadId: id, parentId: node.parentId };
+  });
+
+  const resolveParentId = (id: string): string | null => {
+    const liveParent = sidebarNodeMap().get(id)?.parentId;
+    if (liveParent) return liveParent;
+    if (trackedParent?.threadId === id) return trackedParent.parentId;
+    const thread = daemon.threads().find((a) => a.id === id);
+    if (!thread) return null;
+    const loc = thread.workspaceId
+      ? (newThread.visibleLocations().find((w) => w.id === thread.workspaceId) ?? null)
+      : null;
+    return readParentThreadId(thread, loc, daemon.hostPool.primaryHost()?.serverId ?? null);
+  };
+
   const initialRouteThreadId = readThreadRoute(
     window.location.search,
     window.history.state,
   ).threadId;
 
   const reconcileSelectedId = (currentId: string | null) => {
-    if (currentId && isSelectable(currentId)) return currentId;
-    if (isRemotePeerRetained(currentId)) return currentId;
-    if (!sidebar.initialSettled()) return null;
-    return fallbackThreadId();
+    if (!currentId) return null;
+    if (canSelect(currentId)) return currentId;
+    const parentId = resolveParentId(currentId);
+    if (parentId && canSelect(parentId)) return parentId;
+    return null;
   };
 
   const slotOf = (id: string) => {
@@ -142,17 +168,19 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     if (options.hasBooted()) options.markThreadRead(id);
   };
 
-  const showDraft = (open: () => void = newThread.openDraft) => {
+  const showDraft = (open: () => void = newThread.openDraft, opts?: { focus?: boolean }) => {
+    const focus = opts?.focus ?? true;
     options.refreshCatalog();
     awaitingReveal = null;
     open();
-    const folderId = newThread.folderId();
-    if (!options.hasBooted()) {
-      if (folderId) expandFolderInOpenSection(folderId);
-    } else if (folderId) sidebar.expandFolder(folderId);
-    else sidebar.expandSection("inbox");
-    options.closeMobileLeftSidebar();
+    if (focus) options.closeMobileLeftSidebar();
   };
+
+  const showPassiveDraft = (clearSelection = false) =>
+    batch(() => {
+      if (clearSelection) daemon.setSelectedId(null);
+      showDraft(() => newThread.openDraft("", undefined, { focus: false }), { focus: false });
+    });
 
   const router = createThreadRouter({
     ready: () =>
@@ -160,16 +188,19 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
       sidebar.initialSettled() &&
       !isRemotePeerPending(initialRouteThreadId),
     currentThreadId: routeThreadId,
-    isSelectable: (id) => isSelectable(id) || isRemotePeerRetained(id),
-    fallbackId: () => reconcileSidebarSelectedThreadId(sidebarSections(), daemon.selectedId()),
+    isSelectable: canSelect,
+    fallbackId: () => {
+      const id = daemon.selectedId();
+      return id && canSelect(id) ? id : null;
+    },
     showThread,
-    showDraft: () => showDraft(),
+    showDraft: (routeOpts) => showPassiveDraft(Boolean(routeOpts?.clearSelection)),
   });
 
   createEffect(() => {
-    if (!sidebar.initialSettled() || !daemon.initialLoaded() || daemon.selectedId()) return;
-    const fallback = fallbackThreadId();
-    if (fallback) daemon.setSelectedId(fallback);
+    if (!daemon.initialLoaded() || !sidebar.initialSettled() || !router.settled()) return;
+    if (daemon.selectedId() !== null || untrack(newThread.newThreadOpen)) return;
+    showPassiveDraft(false);
   });
 
   const focusTier = createMemo<LockedFocusTier | null>(
@@ -224,9 +255,9 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     );
   };
 
-  const returnToDraft = () => {
-    router.push(null);
-    showDraft(newThread.newThreadOpen() ? newThread.focusComposer : undefined);
+  const canCloseDraft = () => {
+    const id = daemon.selectedId();
+    return Boolean(id && canSelect(id));
   };
 
   let latestFork = 0;
@@ -243,15 +274,6 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     router.push(null);
     showDraft(() => newThread.startForkDraft(source, attachment));
   };
-
-  let autoEmptyDraftLatched = false;
-  createEffect(() => {
-    if (!daemon.initialLoaded() || newThread.visibleThreads().length > 0 || autoEmptyDraftLatched)
-      return;
-    if (isRemotePeerRetained(daemon.selectedId())) return;
-    autoEmptyDraftLatched = true;
-    if (!untrack(newThread.newThreadOpen)) showDraft();
-  });
 
   const nextAttentionThreadId = () =>
     findNextAttentionThreadId(displayedSections(), routeThreadId(), sidebarNodeMap());
@@ -285,7 +307,7 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     selectedParentThread,
     selectThread,
     openNewThread,
-    returnToDraft,
+    canCloseDraft,
     forkThread,
     openLocation,
     nextAttentionThreadId,

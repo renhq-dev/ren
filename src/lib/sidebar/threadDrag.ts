@@ -35,19 +35,12 @@ type ThreadDropBucket =
   | { kind: "inbox" }
   | { kind: "folder"; folderId: string };
 
-type DraftDropBucket = { kind: "inbox" } | { kind: "folder"; folderId: string };
-
 type SidebarDragItem =
   | {
       kind: "thread";
       threadId: string;
       sourceBucket: ThreadDropBucket;
       sourceKey: string;
-    }
-  | {
-      kind: "draft";
-      sourceBucket: DraftDropBucket;
-      sourceKey: "draft";
     }
   | {
       kind: "folder";
@@ -93,14 +86,12 @@ interface SidebarDragOptions {
   canStart: () => boolean;
   isCreatingThread: (threadId: string) => boolean;
   resolveThreadBucket: (threadId: string) => ThreadDropBucket;
-  resolveDraftBucket: () => DraftDropBucket;
   resolveFolderIndex: (folderId: string) => number;
   getFolderCount: () => number;
   isPinnedSectionVisible: () => boolean;
   onDragStart?: () => void;
   onStateChange: (snapshot: SidebarDragSnapshot) => void;
   onDropThread: (threadId: string, target: ThreadDropBucket) => void;
-  onDropDraft: (target: DraftDropBucket) => void;
   onReorderFolder: (folderId: string, targetIndex: number) => void;
   onExpandFolder?: (folderId: string) => void;
   onExpandSection?: (section: SidebarSectionKey) => void;
@@ -122,14 +113,6 @@ function pointInRect(
 }
 
 export function isSameThreadBucket(source: ThreadDropBucket, target: SidebarDropTarget): boolean {
-  if (source.kind !== target.kind) return false;
-  if (source.kind === "folder" && target.kind === "folder") {
-    return source.folderId === target.folderId;
-  }
-  return true;
-}
-
-export function isSameDraftBucket(source: DraftDropBucket, target: SidebarDropTarget): boolean {
   if (source.kind !== target.kind) return false;
   if (source.kind === "folder" && target.kind === "folder") {
     return source.folderId === target.folderId;
@@ -443,23 +426,18 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
       const expandCandidate: SidebarExpandCandidate | null =
         el.dataset.collapsed === "true" ? { kind: "folder", folderId } : null;
       const candidateTarget: SidebarDropTarget = { kind: "folder", folderId };
-      const same =
-        item.kind === "thread"
-          ? isSameThreadBucket(item.sourceBucket, candidateTarget)
-          : isSameDraftBucket(item.sourceBucket, candidateTarget);
+      const same = isSameThreadBucket(item.sourceBucket, candidateTarget);
       return { target: same ? null : candidateTarget, expandCandidate };
     }
 
-    if (item.kind === "thread") {
-      const pinnedZones = listEl.querySelectorAll<HTMLElement>('[data-drop-zone="pinned"]');
-      for (const el of pinnedZones) {
-        const rect = el.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0 || !pointInRect(pointerX, pointerY, rect)) continue;
-        const expandCandidate: SidebarExpandCandidate | null =
-          el.dataset.collapsed === "true" ? { kind: "section", section: "pinned" } : null;
-        const same = isSameThreadBucket(item.sourceBucket, { kind: "pinned" });
-        return { target: same ? null : { kind: "pinned" }, expandCandidate };
-      }
+    const pinnedZones = listEl.querySelectorAll<HTMLElement>('[data-drop-zone="pinned"]');
+    for (const el of pinnedZones) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0 || !pointInRect(pointerX, pointerY, rect)) continue;
+      const expandCandidate: SidebarExpandCandidate | null =
+        el.dataset.collapsed === "true" ? { kind: "section", section: "pinned" } : null;
+      const same = isSameThreadBucket(item.sourceBucket, { kind: "pinned" });
+      return { target: same ? null : { kind: "pinned" }, expandCandidate };
     }
 
     const inboxZones = listEl.querySelectorAll<HTMLElement>('[data-drop-zone="inbox"]');
@@ -468,10 +446,7 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
       if (rect.width <= 0 || rect.height <= 0 || !pointInRect(pointerX, pointerY, rect)) continue;
       const expandCandidate: SidebarExpandCandidate | null =
         el.dataset.collapsed === "true" ? { kind: "section", section: "inbox" } : null;
-      const same =
-        item.kind === "thread"
-          ? isSameThreadBucket(item.sourceBucket, { kind: "inbox" })
-          : isSameDraftBucket(item.sourceBucket, { kind: "inbox" });
+      const same = isSameThreadBucket(item.sourceBucket, { kind: "inbox" });
       return { target: same ? null : { kind: "inbox" }, expandCandidate };
     }
 
@@ -739,16 +714,6 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
         },
       };
     }
-    if (kind === "draft") {
-      return {
-        sourceEl: dragEl,
-        item: {
-          kind: "draft",
-          sourceBucket: options.resolveDraftBucket(),
-          sourceKey: "draft",
-        },
-      };
-    }
     if (kind === "folder") {
       if (options.getFolderCount() < 2) return null;
       const folderId = dragEl.dataset.dragId;
@@ -851,13 +816,6 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
         !isSameThreadBucket(item.sourceBucket, target)
       ) {
         options.onDropThread(item.threadId, target);
-      }
-    } else if (item.kind === "draft") {
-      if (
-        (target.kind === "inbox" || target.kind === "folder") &&
-        !isSameDraftBucket(item.sourceBucket, target)
-      ) {
-        options.onDropDraft(target);
       }
     } else if (item.kind === "folder") {
       if (target.kind === "folder-slot") {

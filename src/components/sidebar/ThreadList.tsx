@@ -15,7 +15,6 @@ import FolderPlus from "lucide-solid/icons/folder-plus";
 import Inbox from "lucide-solid/icons/inbox";
 import type { SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
-import { createArmConfirm } from "../../lib/interaction/confirm";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { primePoliteAnnouncement } from "../../lib/interaction/liveAnnouncement";
 import { Keyed } from "../../lib/keyed";
@@ -36,16 +35,12 @@ import {
 } from "../../lib/sidebar/threadDrag";
 import {
   captureRowRemovalFallback,
-  DRAFT_KEY,
   isThreadPeekable,
   nodeKey,
-  resolveDraftFolderId,
-  resolveShownDraft,
   resolveThreadBucket,
   resolveThreadListDragGhost,
   restoreFocusAfterRemoval,
   shouldShowEmptyInboxDrop,
-  type ThreadListDraftItem,
   type ThreadListMenuTarget,
 } from "../../lib/sidebar/threadListHelpers";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
@@ -58,7 +53,7 @@ import styles from "./ThreadList.module.css";
 import { ThreadListDragOverlay } from "./ThreadListDragOverlay";
 import { ThreadListFolder } from "./ThreadListFolder";
 import { ThreadListMenus, type ThreadListOpenMenu } from "./ThreadListMenus";
-import { ThreadListDraftRow, ThreadListRow } from "./ThreadListRow";
+import { ThreadListRow } from "./ThreadListRow";
 
 interface ThreadListProps {
   sections: SidebarSections;
@@ -74,11 +69,7 @@ interface ThreadListProps {
   collapsedFolders: Record<string, boolean>;
   collapsedSections: CollapsedSections;
   visible: boolean;
-  draft?: ThreadListDraftItem | null;
   draftActive?: boolean;
-  onSelectDraft?: () => void;
-  onDiscardDraft?: () => void;
-  onMoveDraftToFolder?: (folderId: string | null) => void;
   onSortChange: (mode: SidebarSortMode) => void;
   onSelect: (threadId: string) => void;
   onPeek?: (threadId: string, byKeyboard?: boolean) => void;
@@ -230,29 +221,11 @@ export function ThreadList(props: ThreadListProps) {
 
   const isSortMenuOpen = createMemo(() => openMenu()?.kind === "sort");
 
-  const discardDraftWithFocus = () => {
-    const draftRow = listEl?.querySelector<HTMLElement>(`[data-drag-key="${DRAFT_KEY}"]`) ?? null;
-    const owned = Boolean(draftRow?.contains(document.activeElement));
-    const fallback = owned ? captureRowRemovalFallback(listEl, draftRow) : [];
-    props.onDiscardDraft?.();
-    if (owned) restoreFocusAfterRemoval(listEl, draftRow, fallback);
-  };
-
-  const discardConfirm = createArmConfirm({
-    targetKey: () => (props.draft?.hasContent ? DRAFT_KEY : null),
-    onConfirm: discardDraftWithFocus,
-  });
-
-  const shownDraft = createMemo(() => resolveShownDraft(props.draft));
-  const draftFolderId = createMemo(() => resolveDraftFolderId(shownDraft(), sections().folders));
-  const inboxDraft = createMemo(() => (draftFolderId() === null ? shownDraft() : null));
-
   const visibility = createMemo(() =>
     resolveSidebarVisibility({
       pinned: sections().pinned.length,
       folders: sections().folders.length,
       inbox: sections().inbox.length,
-      hasDraftRow: inboxDraft() !== null,
     }),
   );
 
@@ -298,8 +271,6 @@ export function ThreadList(props: ThreadListProps) {
     const { item } = active;
     if (item.kind === "thread" && !props.nodeById.has(item.threadId)) {
       dragController?.cancelImmediate();
-    } else if (item.kind === "draft" && !shownDraft()) {
-      dragController?.cancelImmediate();
     } else if (
       item.kind === "folder" &&
       !props.sidebarState.folders.some((f) => f.id === item.folderId)
@@ -312,7 +283,6 @@ export function ThreadList(props: ThreadListProps) {
     resolveThreadListDragGhost(
       dragState(),
       props.nodeById,
-      shownDraft(),
       sections().folders,
       props.collapsedFolders,
       props.hostLabelFor,
@@ -424,10 +394,6 @@ export function ThreadList(props: ThreadListProps) {
             Boolean(props.initialLoaded),
           isCreatingThread: (threadId) => Boolean(props.creatingThreadIds?.has(threadId)),
           resolveThreadBucket: (threadId) => resolveThreadBucket(props.sidebarState, threadId),
-          resolveDraftBucket: () => {
-            const folderId = draftFolderId();
-            return folderId ? { kind: "folder", folderId } : { kind: "inbox" };
-          },
           resolveFolderIndex: (folderId) =>
             sections().folders.findIndex((g) => g.folder.id === folderId),
           getFolderCount: () => sections().folders.length,
@@ -448,10 +414,6 @@ export function ThreadList(props: ThreadListProps) {
               const folderId = target.kind === "folder" ? target.folderId : null;
               runExplicitFlip(() => props.threadActions.moveToFolder(threadId, folderId));
             }
-          },
-          onDropDraft: (target) => {
-            const folderId = target.kind === "folder" ? target.folderId : null;
-            runExplicitFlip(() => props.onMoveDraftToFolder?.(folderId));
           },
           onReorderFolder: (folderId, targetIndex) => {
             runExplicitFlip(() => props.onReorderFolder?.(folderId, targetIndex));
@@ -520,9 +482,6 @@ export function ThreadList(props: ThreadListProps) {
               <Keyed each={sections().folders} by={(g) => g.folder.id}>
                 {(g) => {
                   const fid = createMemo(() => g().folder.id);
-                  const folderDraft = createMemo(() =>
-                    draftFolderId() === fid() ? shownDraft() : null,
-                  );
                   return (
                     <ThreadListFolder
                       group={g()}
@@ -531,12 +490,6 @@ export function ThreadList(props: ThreadListProps) {
                       menuActive={isFolderMenuOpen(fid())}
                       dragBusy={dragBusy()}
                       dragPhase={dragSourcePhase(`folder:${fid()}`)}
-                      folderDraft={folderDraft()}
-                      draftDragPhase={dragSourcePhase(DRAFT_KEY)}
-                      canDiscardDraft={
-                        Boolean(folderDraft()?.hasContent) || props.nodeById.size > 0
-                      }
-                      discardConfirm={discardConfirm}
                       creatingThreadIds={props.creatingThreadIds}
                       isSelectedThread={isSelectedThread}
                       isPeekableThread={isPeekableThread}
@@ -547,8 +500,6 @@ export function ThreadList(props: ThreadListProps) {
                       onNewThreadIn={props.onNewThreadIn}
                       onSelectThread={props.onSelect}
                       onPeekThread={props.onPeek}
-                      onSelectDraft={props.onSelectDraft}
-                      onDiscardDraftImmediate={discardDraftWithFocus}
                       onOpenMenu={openMenuAt}
                       onCloseMenu={closeMenu}
                       onAdoptMenuTrigger={adoptMenuTrigger}
@@ -574,18 +525,6 @@ export function ThreadList(props: ThreadListProps) {
               open={!props.collapsedSections.inbox}
               class={styles.sectionItems}
             >
-              <Show when={inboxDraft()}>
-                {(draft) => (
-                  <ThreadListDraftRow
-                    draft={draft()}
-                    dragPhase={dragSourcePhase(DRAFT_KEY)}
-                    canDiscard={draft().hasContent || props.nodeById.size > 0}
-                    discardConfirm={discardConfirm}
-                    onSelect={props.onSelectDraft}
-                    onDiscardImmediate={discardDraftWithFocus}
-                  />
-                )}
-              </Show>
               <Keyed each={sections().inbox} by={nodeKey}>
                 {renderNode}
               </Keyed>

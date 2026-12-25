@@ -55,7 +55,7 @@ interface ThreadRouterOptions {
   isSelectable: (threadId: string) => boolean;
   fallbackId: () => string | null;
   showThread: (threadId: string) => void;
-  showDraft: () => void;
+  showDraft: (options?: { clearSelection?: boolean }) => void;
 }
 
 export function createThreadRouter(options: ThreadRouterOptions) {
@@ -70,9 +70,15 @@ export function createThreadRouter(options: ThreadRouterOptions) {
 
   const apply = ({ threadId, isDraft }: ThreadRoute) => {
     const id =
-      threadId && options.isSelectable(threadId) ? threadId : isDraft ? null : options.fallbackId();
+      threadId !== null
+        ? options.isSelectable(threadId)
+          ? threadId
+          : null
+        : isDraft
+          ? null
+          : options.fallbackId();
     if (id) options.showThread(id);
-    else options.showDraft();
+    else options.showDraft({ clearSelection: threadId !== null });
     sync(id, "replace");
   };
 

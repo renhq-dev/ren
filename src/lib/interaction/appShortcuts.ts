@@ -15,7 +15,7 @@ interface AppShortcutsOptions {
   setQuickSwitcherOpen: (open: boolean | ((open: boolean) => boolean)) => void;
   newThreadOpen: () => boolean;
   draftHasContent: () => boolean;
-  hasThreads: () => boolean;
+  canCloseDraft: () => boolean;
   closeDraft: () => void;
   readyThread: () => RenAgent | null;
   holding: () => boolean;
@@ -111,7 +111,7 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     if (action === "escape") {
       if (options.isMobile() && options.mobileLeftSidebarOpen()) {
         options.closeMobileLeftSidebar({ restoreFocus: true, byKeyboard: true });
-      } else if (options.newThreadOpen() && !options.draftHasContent() && options.hasThreads()) {
+      } else if (options.newThreadOpen() && !options.draftHasContent() && options.canCloseDraft()) {
         options.closeDraft();
       }
       return;

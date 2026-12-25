@@ -162,6 +162,7 @@ function setup(
     );
     const [harnessesSettled, setHarnessesSettled] = createSignal(true);
     const [locationsSettled, setLocationsSettled] = createSignal(true);
+    const [sidebarSettled, setSidebarSettled] = createSignal(true);
     const [projects, setProjects] = createSignal(opts.initialProjects ?? [project]);
     const [remoteProjects, setRemoteProjects] = createSignal<RenProject[]>([]);
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
@@ -195,6 +196,7 @@ function setup(
         mutate: (updater) => void setSidebarState(updater),
         expandFolder,
         expandSection,
+        initialSettled: sidebarSettled,
       },
       optimistic,
       harnessCatalog: harnesses,
@@ -220,6 +222,7 @@ function setup(
       setHarnesses,
       setHarnessesSettled,
       setLocationsSettled,
+      setSidebarSettled,
       setProjects,
       setRemoteProjects,
       setConnState,
@@ -353,10 +356,15 @@ describe("newThreadStore", () => {
     });
   });
 
-  it("opens a draft's folder and keeps the sent thread leading there until it moves", async () => {
+  it("keeps the draft folder without auto-expanding until send, and keeps the sent thread leading there until it moves", async () => {
     ctx.store.openDraft("", "f1");
-    expect([ctx.store.folderId(), ctx.expandFolder.mock.calls]).toEqual(["f1", [["f1"]]]);
+    expect([ctx.store.folderId(), ctx.store.folderName(), ctx.expandFolder.mock.calls]).toEqual([
+      "f1",
+      "Work",
+      [],
+    ]);
     const { options, resolve } = ctx.startThread("Ship it");
+    expect(ctx.expandFolder.mock.calls).toEqual([["f1"]]);
     const id = options.rawThreadId;
     expect(ctx.store.selectedPending()?.input.details).toMatchObject({ projectId: "p1" });
     expect([ctx.store.effectiveSidebarState().agentFolders[id], ctx.store.sentThreadId()]).toEqual([
@@ -371,15 +379,57 @@ describe("newThreadStore", () => {
     expect(ctx.store.sentThreadId()).toBeNull();
   });
 
-  it("opens the Inbox when a draft moves there or starts without a folder, and only the folder otherwise", () => {
+  it("expands the Inbox only when sending without a folder, and clears the folder chip without losing draft content or when the folder is deleted", () => {
     ctx.store.openDraft("", "f1");
     ctx.startThread("In a folder");
     expect(ctx.expandSection).not.toHaveBeenCalled();
+
     ctx.store.openDraft("", "f1");
-    ctx.store.setDraftFolder(null);
-    expect(ctx.expandSection.mock.calls).toEqual([["inbox"]]);
+    ctx.store.composerDraft()!.onTextChange("Keep my draft");
+    ctx.store.clearDraftFolder();
+    expect([
+      ctx.store.folderId(),
+      ctx.store.folderName(),
+      ctx.store.composerDraft()!.text,
+      ctx.expandSection.mock.calls.length,
+    ]).toEqual([null, null, "Keep my draft", 0]);
+    expect(loadNewThreadDraft()).toMatchObject({
+      text: "Keep my draft",
+      folderId: null,
+      hasExplicitFolder: false,
+    });
+
     ctx.startThread("In the Inbox");
-    expect(ctx.expandSection.mock.calls).toEqual([["inbox"], ["inbox"]]);
+    expect(ctx.expandSection.mock.calls).toEqual([["inbox"]]);
+
+    ctx.store.openDraft("", "f1");
+    ctx.store.composerDraft()!.onTextChange("Still here");
+    ctx.setSidebarSettled(false);
+    ctx.setSidebarState((s) => ({ ...s, folders: [] }));
+    expect(loadNewThreadDraft()).toMatchObject({ folderId: "f1", hasExplicitFolder: true });
+    ctx.setSidebarSettled(true);
+    expect([ctx.store.folderId(), ctx.store.folderName(), ctx.store.composerDraft()!.text]).toEqual(
+      [null, null, "Still here"],
+    );
+    expect(loadNewThreadDraft()).toMatchObject({
+      text: "Still here",
+      folderId: null,
+      hasExplicitFolder: false,
+    });
+  });
+
+  it("only increments focusKey on explicit draft opens and resets it on close or passive fallback", () => {
+    ctx.store.openDraft("", undefined, { focus: false });
+    expect([ctx.store.newThreadOpen(), ctx.store.composerDraft()!.focusKey]).toEqual([true, 0]);
+    ctx.store.openInboxDraft("", { focus: false });
+    expect(ctx.store.composerDraft()!.focusKey).toBe(0);
+    ctx.store.openInboxDraft();
+    expect(ctx.store.composerDraft()!.focusKey).toBe(1);
+    ctx.store.openDraft("", "f1");
+    expect(ctx.store.composerDraft()!.focusKey).toBe(2);
+    ctx.store.closeDraft();
+    ctx.store.openDraft("", undefined, { focus: false });
+    expect(ctx.store.composerDraft()!.focusKey).toBe(0);
   });
 
   it("adopts threads that arrive after timeout and stops trusting createdWorkspaceId once listed", async () => {

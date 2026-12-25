@@ -267,7 +267,6 @@ interface SidebarVisibilityInput {
   pinned: number;
   folders: number;
   inbox: number;
-  hasDraftRow: boolean;
 }
 
 interface SidebarVisibility {
@@ -282,7 +281,7 @@ interface SidebarVisibility {
 export function resolveSidebarVisibility(input: SidebarVisibilityInput): SidebarVisibility {
   const pinned = input.pinned > 0;
   const folders = input.folders > 0;
-  const inbox = input.inbox > 0 || input.hasDraftRow;
+  const inbox = input.inbox > 0;
   const sortOn: SidebarSectionKey | null = pinned
     ? "pinned"
     : folders
@@ -573,16 +572,6 @@ export function getSidebarAncestorIds(
   return ancestors;
 }
 
-function firstSidebarThreadId(sections: SidebarSections): string | null {
-  const orderedRoots: SidebarNode[] = [
-    ...sections.pinned,
-    ...sections.folders.flatMap((g) => g.nodes),
-    ...sections.inbox,
-  ];
-  const topLevel = orderedRoots.find((n) => !readParentThreadId(n.thread, n.location));
-  return topLevel?.thread.id ?? null;
-}
-
 export function reconcileSidebarSelectedThreadId(
   sections: SidebarSections,
   currentId: string | null,
@@ -590,5 +579,5 @@ export function reconcileSidebarSelectedThreadId(
   if (currentId && indexSidebarNodes(sections).has(currentId)) {
     return currentId;
   }
-  return firstSidebarThreadId(sections);
+  return null;
 }

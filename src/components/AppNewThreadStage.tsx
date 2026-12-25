@@ -180,6 +180,10 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
           bottomInset={props.composerHeight()}
           unavailable={props.newThread.locationUnavailable()}
           openRequest={props.newThread.locationRequest()}
+          folderName={props.newThread.folderName()}
+          onClearFolder={() => {
+            if (!props.stage.holding()) props.newThread.clearDraftFolder();
+          }}
           onSelectLocation={selectDraftLocation}
           onDonePicker={props.newThread.focusComposer}
         />

@@ -42,6 +42,7 @@ interface TopBarProps {
   onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   newThreadOpen: boolean;
+  hasDraft?: boolean;
   hasRightSidebarContent: boolean;
   thread: RenAgent | null;
   pendingThread?: RenAgent | null;
@@ -67,9 +68,8 @@ export function TopBar(props: TopBarProps) {
     navigation: props.navigation,
     details: props.details,
   }));
-  const showRightSidebarControl = createMemo(
-    () => props.hasRightSidebarContent || layout.rightSidebarDockable(),
-  );
+  const showRightSidebarControl = createMemo(() => props.hasRightSidebarContent);
+  const draftDot = createMemo(() => !props.newThreadOpen && Boolean(props.hasDraft));
   const titlePending = () => !props.thread && Boolean(props.pendingThread);
   const newThreadBtn = createPresence(() => !props.newThreadOpen, PRESENCE_EXIT_MS);
   const newThreadBtnOpen = createEnterPhase({
@@ -119,7 +119,7 @@ export function TopBar(props: TopBarProps) {
                       data-state={newThreadBtnOpen() ? "open" : "closed"}
                       inert={newThreadBtn.exiting()}
                     >
-                      <NewThreadButton navigation={navigation} />
+                      <NewThreadButton navigation={navigation} hasDraft={draftDot()} />
                     </span>
                   </Show>
                 </div>
