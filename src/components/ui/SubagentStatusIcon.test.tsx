@@ -1,6 +1,10 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { HostStatusTone } from "../../lib/daemon/hostsAdmin";
+import type { ThreadStatusKind } from "../../lib/threads/threads";
+import { HostGlyph } from "./HostGlyph";
+import { StateGlyph } from "./StateGlyph";
 import { SubagentStatusIcon } from "./SubagentStatusIcon";
 
 let host: HTMLDivElement;
@@ -64,5 +68,36 @@ describe("SubagentStatusIcon", () => {
   it("stays hidden from screen readers, since its row names the status", () => {
     mount("failed");
     expect(host.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("keeps the same LiveDot mounted across unchanged-status parent refreshes in StateGlyph and HostGlyph", () => {
+    const [row, setRow] = createSignal<{ kind: ThreadStatusKind; title: string }>({
+      kind: "working",
+      title: "First",
+    });
+    const [hostStatus, setHostStatus] = createSignal<{ tone: HostStatusTone; tick: number }>({
+      tone: "connecting",
+      tick: 0,
+    });
+    dispose = render(
+      () => (
+        <>
+          <StateGlyph kind={row().kind} model="claude-opus-4-1" harness="claude" />
+          <HostGlyph tone={hostStatus().tone} size={15} />
+        </>
+      ),
+      host,
+    );
+
+    const [threadDot, hostDot] = [...host.querySelectorAll("[data-live-dot]")];
+    expect(threadDot).toBeDefined();
+    expect(hostDot).toBeDefined();
+
+    setRow({ kind: "working", title: "Updated" });
+    setHostStatus({ tone: "connecting", tick: 1 });
+
+    const [threadDotAfter, hostDotAfter] = [...host.querySelectorAll("[data-live-dot]")];
+    expect(threadDotAfter).toBe(threadDot);
+    expect(hostDotAfter).toBe(hostDot);
   });
 });

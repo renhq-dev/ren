@@ -9,7 +9,7 @@
   }
 
   .neutral {
-    background: var(--status-dot-bg, var(--bg-surface-4));
+    background: var(--bg-surface-4);
   }
 
   .accent {

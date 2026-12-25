@@ -1,31 +1,24 @@
-import { Match, Switch } from "solid-js";
+import { createMemo } from "solid-js";
 import Server from "lucide-solid/icons/server";
 import type { HostStatusTone } from "../../lib/daemon/hostsAdmin";
+import { IconBadge } from "./IconBadge";
 import { LiveDot } from "./LiveDot";
 import { FailedGlyph, WaitingGlyph } from "./StateGlyph";
 import styles from "./HostGlyph.module.css";
 
 export function HostGlyph(props: { tone: HostStatusTone; size: number }) {
+  const tone = createMemo(() => props.tone);
+  const mark = createMemo(() => tone() === "retrying" || tone() === "error");
+  const badge = createMemo(() => {
+    if (tone() === "connecting") return <LiveDot />;
+    if (tone() === "retrying") return <WaitingGlyph size={10} />;
+    if (tone() === "error") return <FailedGlyph size={10} />;
+    return null;
+  });
+
   return (
-    <span class={styles.glyph} aria-hidden="true">
-      <Server size={props.size} strokeWidth={1.85} class={styles.icon} />
-      <Switch>
-        <Match when={props.tone === "connecting"}>
-          <span class={`${styles.badge} ${styles.dot}`}>
-            <LiveDot />
-          </span>
-        </Match>
-        <Match when={props.tone === "retrying"}>
-          <span class={`${styles.badge} ${styles.mark}`}>
-            <WaitingGlyph size={10} />
-          </span>
-        </Match>
-        <Match when={props.tone === "error"}>
-          <span class={`${styles.badge} ${styles.mark}`}>
-            <FailedGlyph size={10} />
-          </span>
-        </Match>
-      </Switch>
-    </span>
+    <IconBadge badge={badge()} mark={mark()} class={styles.glyph}>
+      <Server size={props.size} strokeWidth={1.85} />
+    </IconBadge>
   );
 }

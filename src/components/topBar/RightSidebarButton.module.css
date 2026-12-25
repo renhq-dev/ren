@@ -1,16 +1,3 @@
 .content {
   scrollbar-gutter: stable;
 }
-
-.glyph {
-  position: relative;
-  display: inline-flex;
-  flex-shrink: 0;
-}
-
-.badgeDot {
-  position: absolute;
-  top: -1px;
-  right: -2px;
-  pointer-events: none;
-}

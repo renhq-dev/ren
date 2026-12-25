@@ -4,10 +4,14 @@ import CircleAlert from "lucide-solid/icons/circle-exclamation-point";
 import Download from "lucide-solid/icons/download";
 import ExternalLink from "lucide-solid/icons/external-link";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
+import PanelLeft from "lucide-solid/icons/panel-left";
+import PanelRight from "lucide-solid/icons/panel-right";
 import Plus from "lucide-solid/icons/plus";
 import ScrollText from "lucide-solid/icons/scroll-text";
 import Server from "lucide-solid/icons/server";
+import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import SquareCode from "lucide-solid/icons/square-code";
+import SquarePen from "lucide-solid/icons/square-pen";
 import TimerReset from "lucide-solid/icons/timer-reset";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
 import {
@@ -36,6 +40,8 @@ import { BranchPill } from "../git/BranchPill";
 import { CopyPathButton } from "../ui/FileActions";
 import { FileChip } from "../ui/FileChip";
 import { HarnessIcon } from "../ui/HarnessIcon";
+import { HostGlyph } from "../ui/HostGlyph";
+import { IconBadge } from "../ui/IconBadge";
 import { Kbd, ShortcutHint } from "../ui/Kbd";
 import { LiveDot } from "../ui/LiveDot";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
@@ -45,6 +51,7 @@ import { GitHubMark, GitLabMark } from "../rightSidebar/RepoHostMark";
 import { Spinner } from "../ui/Spinner";
 import { StateGlyph } from "../ui/StateGlyph";
 import { TargetLabel } from "../ui/TargetLabel";
+import { TerminalGlyph } from "../ui/TerminalGlyph";
 import { AutoHint } from "../settings/ThreadTitlesSection";
 import { Button } from "../ui/Button";
 import { Callout, DiagnosticBlock, NoticeDismiss, type CalloutTone } from "../ui/Callout";
@@ -703,6 +710,59 @@ export function StatesSection() {
           <span class={styles.mark}>
             <StatusDot tone="danger" />
             <Caption>Static danger</Caption>
+          </span>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="Icon badges"
+        source="IconBadge.tsx TerminalGlyph.tsx HostGlyph.tsx"
+        note="Corner status dots and 10px marks overlaid on icons and logos share one bottom-right anchor and radial cutout. Chrome presence dots use accent, stepping up to warn when attention is needed."
+      >
+        <div class={s.row} data-icon-badges-specimen="">
+          <span class={styles.mark}>
+            <IconBadge badge={<StatusDot tone="accent" />}>
+              <SquarePen size={20} strokeWidth={1.75} />
+            </IconBadge>
+            <Caption>Draft</Caption>
+          </span>
+          <span class={styles.mark}>
+            <TerminalGlyph badge size={20} />
+            <Caption>Terminals</Caption>
+          </span>
+          <span class={styles.mark}>
+            <TerminalGlyph badge size={16} class={styles.iconSlot} />
+            <Caption>Terminal 16</Caption>
+          </span>
+          <span class={styles.mark}>
+            <IconBadge badge={<StatusDot tone="accent" />}>
+              <PanelLeft size={20} strokeWidth={1.75} />
+            </IconBadge>
+            <Caption>Update</Caption>
+          </span>
+          <span class={styles.mark}>
+            <IconBadge badge={<StatusDot tone="warn" />}>
+              <PanelRight size={20} strokeWidth={1.75} />
+            </IconBadge>
+            <Caption>Attention</Caption>
+          </span>
+          <span class={styles.mark}>
+            <IconBadge badge={<StatusDot tone="accent" />} class={styles.iconSlot}>
+              <SlidersHorizontal size={16} strokeWidth={1.85} />
+            </IconBadge>
+            <Caption>Options</Caption>
+          </span>
+          <span class={styles.mark}>
+            <HostGlyph tone="connecting" size={15} />
+            <Caption>Host live</Caption>
+          </span>
+          <span class={styles.mark}>
+            <HostGlyph tone="retrying" size={15} />
+            <Caption>Host retry</Caption>
+          </span>
+          <span class={styles.mark}>
+            <HostGlyph tone="error" size={15} />
+            <Caption>Host error</Caption>
           </span>
         </div>
       </Specimen>

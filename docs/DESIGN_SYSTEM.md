@@ -45,7 +45,8 @@ When two rules or patterns seem to pull in different directions, resolve them in
 
 ## Status and Waiting
 
-- **`LiveDot`, `Spinner`, or `StatusDot`:** `LiveDot` (6.5px animated) shows work that goes on by itself, such as a thread, subagent, or schedule. `Spinner` shows a short wait for something the user asked for. Never show both for one state, and stop the spinner once the wait is on the user. Static status indicators use `StatusDot` (6px) across `neutral`, `accent`, `success`, `warn`, and `danger`, with optional `pulse` for recording in `DictationBar`; don't hand-roll circular `.dot` elements (except `HostGlyph`'s cutout overlay and drag-reorder end-caps).
+- **`LiveDot`, `Spinner`, or `StatusDot`:** `LiveDot` (6.5px animated) shows work that goes on by itself, such as a thread, subagent, or schedule. `Spinner` shows a short wait for something the user asked for. Never show both for one state, and stop the spinner once the wait is on the user. Static status indicators use `StatusDot` (6px) across `neutral`, `accent`, `success`, `warn`, and `danger`, with optional `pulse` for recording in `DictationBar`; don't hand-roll circular `.dot` elements (except drag-reorder end-caps).
+- **Icon badges (`IconBadge`):** every status dot or 10px mark overlaid on a logo or UI icon (`StateGlyph`, `SubagentStatusIcon`, `HostGlyph`, `TerminalGlyph`, `NewThreadButton`, `LeftSidebarToggleButton`, `RightSidebarButton`, `OptionsPicker`) uses `IconBadge` so it shares one bottom-right anchor and radial cutout. Chrome presence indicators (draft in progress, open terminals, active options, available update, collapsed active subagents) use `StatusDot` in `accent`, stepping up to `warn` when attention is needed; `LiveDot` stays reserved for live background work (`StateGlyph`, `HostGlyph`).
 - **Labels:** pass `label` to either one only when nothing around it names the state.
 - **Thread states:** both sidebars take ink from `THREAD_STATUS_INK`, and `StateGlyph` draws the mark. Every badge shares one anchor, so a state change never moves it.
 - **Hosts** get a badge only when one needs attention.
@@ -141,7 +142,7 @@ Check this index before building a new UI primitive (shared primitives live in `
 
 - **Buttons and actions:** `Button`, `BaseButton`, `ArmedButton`, `StopButton`, `CopyButton`, `CopyIcon`, `GlassPillButton`
 - **Glass and overlays:** `FloatingGlass`, `MicroGlass`, `Dialog`, `ReadingDialog`, `SplitDialog`, `Popover`, `ContextMenu`
-- **Status, badges, and callouts:** `Pill`, `AccountTag`, `StatusDot`, `LiveDot`, `Spinner`, `Shimmer`, `DiffCounts`, `Callout`, `DiagnosticBlock`, `ErrorBanner`, `FloatingNotice`, `MessagePane`, `LoadingPane`, `InlineEmpty`, `InlineLoading`
+- **Status, badges, and callouts:** `Pill`, `AccountTag`, `StatusDot`, `LiveDot`, `IconBadge`, `Spinner`, `Shimmer`, `DiffCounts`, `Callout`, `DiagnosticBlock`, `ErrorBanner`, `FloatingNotice`, `MessagePane`, `LoadingPane`, `InlineEmpty`, `InlineLoading`
 - **Lists, forms, and chrome:** `SettingsList`, `SplitRow`, `FactList`, `ChoiceRow`, `Switch`, `Tabs`, `Select`, `SearchField`, `SectionHeader`, `CollapseToggle`, `DisclosureChevron`, `DragIndicator`, `ReorderControls`, `TitleReveal`, `Kbd`, `ShortcutHint`, `FileChip`, `MiddleTruncate`, `InlineExternalLink`, `ImageErrorTile`, `ImageZoomTrigger`, `BrandFrame`
 
 Authoring rules for shared primitives:

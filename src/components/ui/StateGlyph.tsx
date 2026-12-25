@@ -1,4 +1,4 @@
-import { Match, Switch, type JSX } from "solid-js";
+import { createMemo, type JSX } from "solid-js";
 import type { ThreadStatusKind } from "../../lib/threads/threads";
 import {
   modelIconLabel,
@@ -6,6 +6,7 @@ import {
   resolveModelIconLabel,
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
+import { IconBadge } from "./IconBadge";
 import { ModelIcon } from "./ModelIcon";
 import { LiveDot } from "./LiveDot";
 import styles from "./StateGlyph.module.css";
@@ -74,39 +75,30 @@ export function FailedGlyph(props: { size: number }) {
   );
 }
 
-function CornerStatusBadge(props: { kind: ThreadStatusKind }) {
-  return (
-    <Switch>
-      <Match when={props.kind === "working"}>
-        <span class={`${styles.halo} ${styles.haloDot}`}>
-          <LiveDot />
-        </span>
-      </Match>
-      <Match when={props.kind === "waiting"}>
-        <span class={styles.halo}>
-          <WaitingGlyph size={BADGE_SIZE} />
-        </span>
-      </Match>
-      <Match when={props.kind === "failed"}>
-        <span class={styles.halo}>
-          <FailedGlyph size={BADGE_SIZE} />
-        </span>
-      </Match>
-      <Match when={props.kind === "needs_input"}>
-        <span class={styles.halo}>
-          <AlertGlyph size={BADGE_SIZE} strokeWidth={3.1} />
-        </span>
-      </Match>
-    </Switch>
-  );
-}
-
 export function GlyphSlot(props: { kind: ThreadStatusKind; children: JSX.Element }) {
+  const kind = createMemo(() => props.kind);
+  const mark = createMemo(
+    () => kind() === "waiting" || kind() === "failed" || kind() === "needs_input",
+  );
+  const badge = createMemo(() => {
+    switch (kind()) {
+      case "working":
+        return <LiveDot />;
+      case "waiting":
+        return <WaitingGlyph size={BADGE_SIZE} />;
+      case "failed":
+        return <FailedGlyph size={BADGE_SIZE} />;
+      case "needs_input":
+        return <AlertGlyph size={BADGE_SIZE} strokeWidth={3.1} />;
+      default:
+        return null;
+    }
+  });
+
   return (
-    <span class={styles.slot} data-state-glyph={props.kind} aria-hidden="true">
+    <IconBadge badge={badge()} mark={mark()} class={styles.slot} data-state-glyph={kind()}>
       {props.children}
-      <CornerStatusBadge kind={props.kind} />
-    </span>
+    </IconBadge>
   );
 }
 

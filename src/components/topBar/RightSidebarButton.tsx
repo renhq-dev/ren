@@ -1,4 +1,4 @@
-import { batch, createMemo, Show } from "solid-js";
+import { batch, createMemo } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import PanelRight from "lucide-solid/icons/panel-right";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
@@ -7,6 +7,7 @@ import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { StageDetails } from "../../lib/threads/stageDetails";
 import type { GitTab } from "../../lib/git/locationDiff";
 import rows from "../ui/MenuRows.module.css";
+import { IconBadge } from "../ui/IconBadge";
 import { StatusDot } from "../ui/StatusDot";
 import { TopBarPopover } from "./TopBarPopover";
 import { RightSidebarContent } from "../rightSidebar/RightSidebarPanel";
@@ -56,6 +57,10 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
     if (tree.activeCount > 0) return "Active subagents";
     return undefined;
   });
+  const subagentBadge = createMemo(() => {
+    const tone = subagentBadgeTone();
+    return tone ? <StatusDot tone={tone} /> : null;
+  });
   const closePopover = () => props.layout.setBarPopoverOpen("rightSidebar", false);
   const openedByKeyboard = createMemo(() => props.layout.barPopoverByKeyboard());
   const initialFocus = createMemo(() => (openedByKeyboard() ? POPOVER_INITIAL_FOCUS : undefined));
@@ -92,12 +97,9 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
       triggerFocusKey="right-sidebar"
       triggerRef={(el) => (triggerEl = el)}
       trigger={
-        <span class={styles.glyph} aria-hidden="true">
+        <IconBadge badge={subagentBadge()}>
           <PanelRight size={20} strokeWidth={1.75} />
-          <Show when={subagentBadgeTone()}>
-            {(tone) => <StatusDot tone={tone()} class={styles.badgeDot} />}
-          </Show>
-        </span>
+        </IconBadge>
       }
     >
       <RightSidebarContent

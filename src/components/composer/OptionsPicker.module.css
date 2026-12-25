@@ -1,12 +1,10 @@
 .trigger {
   composes: iconBtn from "./composerControls.module.css";
-  position: relative;
 }
 
-.dot {
-  position: absolute;
-  top: 0;
-  right: 0;
+.triggerIcon {
+  width: var(--sidebar-icon-slot);
+  height: var(--sidebar-icon-slot);
 }
 
 .list {

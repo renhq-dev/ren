@@ -95,7 +95,6 @@ const ON_GLASS_ONLY_TOKENS = new Set([
 const STATIC_DOT_EXEMPT_FILES = new Set([
   "src/components/ui/StatusDot.module.css",
   "src/components/ui/LiveDot.module.css",
-  "src/components/ui/HostGlyph.module.css",
 ]);
 
 const LITERAL_COLOR_EXEMPT_FILES = new Set([TOKENS, MATERIAL, "src/styles/base.css"]);

@@ -1,12 +1,7 @@
 @layer primitives {
   .slot {
-    position: relative;
     width: var(--sidebar-icon-slot);
     height: var(--sidebar-icon-slot);
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
   }
 
   .modelIcon {
@@ -34,40 +29,6 @@
     :global([data-thread-row]:hover) .modelIcon {
       color: var(--text-primary);
     }
-  }
-
-  .slot:has(.halo) > :not(.halo) {
-    --badge-cutout: 6.5px;
-    box-sizing: content-box;
-    padding: 2px;
-    margin: -2px;
-    -webkit-mask-image: radial-gradient(
-      circle at calc(100% - 3.5px) calc(100% - 3.5px),
-      transparent var(--badge-cutout),
-      #000 calc(var(--badge-cutout) + 0.5px)
-    );
-    mask-image: radial-gradient(
-      circle at calc(100% - 3.5px) calc(100% - 3.5px),
-      transparent var(--badge-cutout),
-      #000 calc(var(--badge-cutout) + 0.5px)
-    );
-  }
-
-  .slot:has(.haloDot) > :not(.halo) {
-    --badge-cutout: 5.2px;
-  }
-
-  .halo {
-    position: absolute;
-    right: -3.5px;
-    bottom: -3.5px;
-    width: 10px;
-    height: 10px;
-    border-radius: var(--radius-full);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    pointer-events: none;
   }
 
   .badgeCutout {

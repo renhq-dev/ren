@@ -145,11 +145,8 @@
 }
 
 .glyphSlot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  flex-shrink: 0;
+  width: var(--sidebar-icon-slot);
+  height: var(--sidebar-icon-slot);
   color: var(--surface-muted-ink);
 }
 

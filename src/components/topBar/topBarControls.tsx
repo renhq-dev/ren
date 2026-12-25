@@ -1,4 +1,4 @@
-import { createMemo, Show } from "solid-js";
+import { createMemo } from "solid-js";
 import PanelLeft from "lucide-solid/icons/panel-left";
 import Search from "lucide-solid/icons/search";
 import SquarePen from "lucide-solid/icons/square-pen";
@@ -7,9 +7,9 @@ import { terminalsButtonLabel } from "../../lib/terminals/terminalsStore";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import { preloadTerminalCanvas } from "../terminals/terminalPaneLoader";
 import { Button } from "../ui/Button";
+import { IconBadge } from "../ui/IconBadge";
 import { StatusDot } from "../ui/StatusDot";
 import { TerminalGlyph } from "../ui/TerminalGlyph";
-import styles from "./topBarControls.module.css";
 
 export function LeftSidebarToggleButton(props: {
   layout: ShellLayout;
@@ -26,6 +26,10 @@ export function LeftSidebarToggleButton(props: {
   );
   const tooltipDetail = createMemo(() => (dot() ? "Update available" : undefined));
   const tooltipTone = createMemo(() => (dot() === "warn" ? "warn" : undefined));
+  const badge = createMemo(() => {
+    const tone = dot();
+    return tone ? <StatusDot tone={tone} data-update-dot={tone} /> : null;
+  });
 
   return (
     <Button
@@ -39,12 +43,9 @@ export function LeftSidebarToggleButton(props: {
       data-tooltip-detail={tooltipDetail()}
       data-tooltip-tone={tooltipTone()}
     >
-      <span class={styles.glyph} aria-hidden="true">
+      <IconBadge badge={badge()}>
         <PanelLeft size={20} strokeWidth={1.75} />
-        <Show when={dot()}>
-          {(tone) => <StatusDot tone={tone()} class={styles.updateDot} data-update-dot={tone()} />}
-        </Show>
-      </span>
+      </IconBadge>
     </Button>
   );
 }
@@ -73,6 +74,9 @@ export function NewThreadButton(props: {
   const hasDraft = createMemo(() => Boolean(props.hasDraft));
   const label = createMemo(() => (hasDraft() ? "New thread, draft in progress" : "New thread"));
   const tooltipDetail = createMemo(() => (hasDraft() ? "Draft in progress" : undefined));
+  const badge = createMemo(() =>
+    hasDraft() ? <StatusDot tone="accent" data-draft-dot="true" /> : null,
+  );
 
   return (
     <Button
@@ -85,12 +89,9 @@ export function NewThreadButton(props: {
       data-tooltip="New thread"
       data-tooltip-detail={tooltipDetail()}
     >
-      <span class={styles.glyph} aria-hidden="true">
+      <IconBadge badge={badge()}>
         <SquarePen size={20} strokeWidth={1.75} />
-        <Show when={hasDraft()}>
-          <StatusDot tone="accent" class={styles.updateDot} data-draft-dot="true" />
-        </Show>
-      </span>
+      </IconBadge>
     </Button>
   );
 }

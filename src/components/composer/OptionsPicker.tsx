@@ -29,6 +29,7 @@ import rows from "../ui/MenuRows.module.css";
 import { PickerList, PickerOption, PickerOptionText } from "../ui/PickerList";
 import list from "../ui/PickerList.module.css";
 import { DelayedSpinner } from "../ui/States";
+import { IconBadge } from "../ui/IconBadge";
 import { StatusDot } from "../ui/StatusDot";
 import { Switch as Toggle } from "../ui/Switch";
 import { Tabs } from "../ui/Tabs";
@@ -372,6 +373,8 @@ export function OptionsPicker(props: OptionsPickerProps) {
     () => props.applying.length > 0,
     ACTION_PENDING_DELAY_MS,
   );
+  const hasActive = createMemo(() => activeCount() > 0);
+  const activeBadge = createMemo(() => (hasActive() ? <StatusDot tone="accent" /> : null));
 
   createEffect(() => {
     if (props.open && !hasHarnessOptions()) props.onOpenChange(false);
@@ -399,12 +402,9 @@ export function OptionsPicker(props: OptionsPickerProps) {
         popoverRole="dialog"
         popoverLabel="Options"
         trigger={
-          <>
+          <IconBadge badge={activeBadge()} class={styles.triggerIcon}>
             <SlidersHorizontal size={16} strokeWidth={1.85} />
-            <Show when={activeCount() > 0}>
-              <StatusDot tone="accent" class={styles.dot} />
-            </Show>
-          </>
+          </IconBadge>
         }
       >
         <div class={list.headingRow}>
