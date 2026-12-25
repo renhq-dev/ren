@@ -2,19 +2,15 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseChangelogSections } from "../src/lib/platform/changelog.ts";
+import { findExactChangelogSection } from "./i18n/whats-new.mjs";
 
 const DEFAULT_CHANGELOG = path.resolve(import.meta.dirname, "../CHANGELOG.md");
 const TESTFLIGHT_URL = "https://testflight.apple.com/join/aHVaThwA";
 
 export function extractChangelogSection(changelog, version) {
-  const clean = version.replace(/^v/, "").trim();
-  if (!clean) throw new Error("Version must not be empty");
-  const section = parseChangelogSections(changelog).find((entry) => entry.label === clean);
-  if (!section) throw new Error(`CHANGELOG.md has no section for ${clean}`);
-  if (!section.body) throw new Error(`CHANGELOG.md section for ${clean} is empty`);
+  const section = findExactChangelogSection(changelog, version);
   return {
-    version: clean,
+    version: section.version,
     body: section.body,
     compareUrl: section.compareUrl,
   };

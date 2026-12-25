@@ -294,7 +294,7 @@ describe("WhatsNewDialog", () => {
 
     setOpen(false);
     pending.resolve({ notes: jaNotes });
-    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(onDisplayed).not.toHaveBeenCalled();
 
     setOpen(true);
@@ -303,6 +303,55 @@ describe("WhatsNewDialog", () => {
     );
     expect(document.querySelector("li")?.textContent).toBe("機能：詳細です。");
     expect(onDisplayed).toHaveBeenCalledOnce();
+  });
+
+  it("does not mark seen when release notes resolve while mobile sheet swipe dismissal is in progress", async () => {
+    const pending = Promise.withResolvers<LazyWhatsNewModule>();
+    const loader = createWhatsNewLoader({
+      enabledLocales: ["en"],
+      loadModule: () => pending.promise,
+    });
+    const onDisplayed = vi.fn();
+
+    dispose = render(
+      () => (
+        <WhatsNewDialog
+          open
+          meta={META}
+          loader={loader}
+          isMobile
+          onDisplayed={onDisplayed}
+          onClose={() => {}}
+        />
+      ),
+      container,
+    );
+
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    dialog.dataset.catchable = "true";
+    pending.resolve({ notes: NOTES });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(dialog.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull();
+    expect(onDisplayed).not.toHaveBeenCalled();
+
+    dispose?.();
+    dispose = null;
+    const cachedOnDisplayed = vi.fn();
+    dispose = render(
+      () => (
+        <WhatsNewDialog
+          open
+          meta={META}
+          loader={loader}
+          isMobile={false}
+          onDisplayed={cachedOnDisplayed}
+          onClose={() => {}}
+        />
+      ),
+      container,
+    );
+    expect(document.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull();
+    expect(cachedOnDisplayed).toHaveBeenCalledOnce();
   });
 
   it("closes on Done and Escape and restores focus to the trigger element", async () => {

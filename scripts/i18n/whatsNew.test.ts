@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   ASC_MAX_CHARS,
   buildReleaseMetadata,
+  createWhatsNewPlugin,
   exportAscReleaseNotes,
   parseEnglishWhatsNew,
   pseudoLocalizeWhatsNew,
@@ -265,6 +266,35 @@ describe("whats-new generator, validator, and ASC exporter", () => {
     const missingLocaleResult = validateWhatsNew({ rootDir: okDir, allLocales: true });
     expect(missingLocaleResult.ok).toBe(false);
     expect(missingLocaleResult.errors.some((e: string) => e.includes("es.json"))).toBe(true);
+
+    const nullLocaleDir = makeTempFixture({
+      locales: {
+        en: "null",
+        ja: "null",
+        es: "null",
+        "zh-Hans": "null",
+        "zh-Hant": "null",
+        ko: "null",
+        de: "null",
+        fr: "null",
+        "pt-BR": "null",
+      },
+    });
+    const nullLocaleResult = validateWhatsNew({ rootDir: nullLocaleDir, allLocales: true });
+    expect(nullLocaleResult.ok).toBe(false);
+    expect(nullLocaleResult.errors.some((e: string) => e.includes("en.json"))).toBe(true);
+    expect(nullLocaleResult.errors.some((e: string) => e.includes("ja.json"))).toBe(true);
+
+    const prefixedHeadingDir = makeTempFixture({
+      version: "1.2.3",
+      changelog: "# Changelog\n\n## [v1.2.3] - 2026-12-26\n\n### Added\n\n- Item.\n",
+    });
+    const prefixedResult = validateWhatsNew({
+      rootDir: prefixedHeadingDir,
+      requiredLocales: ["en"],
+    });
+    expect(prefixedResult.ok).toBe(false);
+    expect(prefixedResult.errors[0]).toContain("exact version 1.2.3");
   });
 
   it("enforces the 4,000-character App Store Connect limit without blind truncation and supports storeSummary/storeEntryIds", () => {
@@ -310,12 +340,76 @@ describe("whats-new generator, validator, and ASC exporter", () => {
     expect(badBoth.errors.some((e: string) => e.includes("cannot declare both"))).toBe(true);
   });
 
-  it("runs check and export-asc via CLI cleanly on the repository", async () => {
+  it("runs check and exact-length export-asc via CLI cleanly and restarts dev server when metadata changes", async () => {
     const check = await exec(process.execPath, [SCRIPT, "check"]);
     expect(check.stdout).toContain("i18n:whats-new:check:");
 
     const exported = await exec(process.execPath, [SCRIPT, "export-asc", "--locale", "en"]);
-    expect(exported.stdout.trim().length).toBeGreaterThan(0);
-    expect(exported.stdout.trim().length).toBeLessThanOrEqual(ASC_MAX_CHARS);
+    expect(exported.stdout.length).toBeGreaterThan(0);
+    expect(exported.stdout.length).toBeLessThanOrEqual(ASC_MAX_CHARS);
+
+    const exactSummary = "a".repeat(ASC_MAX_CHARS);
+    const exactChangelog = "# Changelog\n\n## [1.0.0] - 2026-12-26\n\n### Added\n\n- Short item.\n";
+    const en = parseEnglishWhatsNew(exactChangelog, "1.0.0", { exact: true })!;
+    const exactDir = makeTempFixture({
+      version: "1.0.0",
+      changelog: exactChangelog,
+      locales: {
+        en: {
+          version: "1.0.0",
+          sourceDigest: en.sourceDigest,
+          storeSummary: exactSummary,
+        },
+      },
+    });
+    const outFile = path.join(exactDir, "asc.txt");
+    await exec(process.execPath, [
+      SCRIPT,
+      "export-asc",
+      "--version",
+      "1.0.0",
+      "--locale",
+      "en",
+      "--changelog",
+      path.join(exactDir, "CHANGELOG.md"),
+      "--locales-dir",
+      path.join(exactDir, "src/lib/i18n/whats-new/locales"),
+      "--out",
+      outFile,
+    ]);
+    expect(fs.readFileSync(outFile, "utf8").length).toBe(ASC_MAX_CHARS);
+
+    const { plugin } = createWhatsNewPlugin(exactDir);
+    let restarted = 0;
+    let reloaded = 0;
+    const handlers: Array<(file: string) => void> = [];
+    const fakeServer = {
+      watcher: {
+        add: () => {},
+        on: (event: string, fn: (file: string) => void) => {
+          if (event === "change") handlers.push(fn);
+        },
+      },
+      moduleGraph: {
+        getModuleById: () => null,
+        invalidateModule: () => {},
+      },
+      ws: {
+        send: () => {
+          reloaded++;
+        },
+      },
+      restart: async () => {
+        restarted++;
+      },
+    };
+    plugin.configureServer(fakeServer);
+    fs.writeFileSync(
+      path.join(exactDir, "CHANGELOG.md"),
+      "# Changelog\n\n## [1.0.0] - 2026-12-26\n\n### Added\n\n- Updated item.\n",
+    );
+    for (const fn of handlers) fn(path.join(exactDir, "CHANGELOG.md"));
+    expect(restarted).toBe(1);
+    expect(reloaded).toBe(0);
   });
 });

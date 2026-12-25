@@ -147,7 +147,7 @@ describe("whats-new lazy loader and reactive state", () => {
     expect(onDisplayed).toHaveBeenCalledOnce();
 
     jaDeferred.resolve({ notes: jaNotes });
-    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(controller.state()).toEqual({ kind: "ready", notes: esNotes });
 
     setOpen(false);
@@ -159,7 +159,7 @@ describe("whats-new lazy loader and reactive state", () => {
     expect(controller.state()).toEqual({ kind: "loading" });
     setOpen(false);
     enDeferred.resolve({ notes: enNotes });
-    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(controller.state()).toEqual({ kind: "idle" });
     expect(onDisplayed).not.toHaveBeenCalled();
   });

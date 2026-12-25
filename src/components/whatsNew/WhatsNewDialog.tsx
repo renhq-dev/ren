@@ -1,4 +1,4 @@
-import { createMemo } from "solid-js";
+import { createMemo, createSignal, onCleanup } from "solid-js";
 import {
   createWhatsNewState,
   formatWhatsNewDate,
@@ -26,15 +26,34 @@ export interface WhatsNewDialogProps {
 }
 
 export function WhatsNewDialog(props: WhatsNewDialogProps) {
+  const [panel, setPanel] = createSignal<HTMLDivElement>();
   const activeMeta = createMemo(() => (props.open ? props.meta : null));
   const onClose = createMemo(() => props.onClose);
   const onClick = createMemo(() => props.onClick);
   const onDisplayed = createMemo(() => props.onDisplayed);
+  let headerEl: HTMLDivElement | undefined;
+
+  const isDialogInteractive = () => {
+    const panelEl = panel();
+    return Boolean(
+      activeMeta() !== null &&
+      panelEl &&
+      panelEl.dataset.catchable !== "true" &&
+      !headerEl?.closest("[inert]"),
+    );
+  };
+
+  const handleDisplayed = () => {
+    if (!isDialogInteractive()) return;
+    onDisplayed()?.();
+  };
+
   const whatsNew = createWhatsNewState({
     open: () => activeMeta() !== null,
     meta: activeMeta,
     loader: () => props.loader,
-    onDisplayed: () => onDisplayed()?.(),
+    readyToNotify: () => panel() !== undefined,
+    onDisplayed: handleDisplayed,
   });
 
   return (
@@ -42,6 +61,10 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
       when={activeMeta()}
       sheet={props.isMobile}
       tone="canvas"
+      ref={(el) => {
+        setPanel(el);
+        onCleanup(() => setPanel(undefined));
+      }}
       class={`${styles.panel} ${props.isMobile ? styles.sheet : ""}`}
       aria-label="What's new"
       returnFocus={props.getReturnFocusEl}
@@ -55,6 +78,12 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
         return (
           <>
             <DialogHeader
+              ref={(el) => {
+                headerEl = el;
+                onCleanup(() => {
+                  if (headerEl === el) headerEl = undefined;
+                });
+              }}
               title="What's new"
               meta={
                 <Pill size="xs" tone="neutral">

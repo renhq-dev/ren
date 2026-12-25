@@ -140,8 +140,44 @@ export function buildReleaseMetadata(notes) {
   };
 }
 
+export function findExactChangelogSection(markdown, version) {
+  const clean = typeof version === "string" ? version.trim().replace(/^v/i, "") : "";
+  if (!clean) throw new Error("Version must not be empty");
+  const matches = parseChangelogSections(markdown).filter((entry) => entry.label === clean);
+  if (matches.length === 0) throw new Error(`CHANGELOG.md has no section for ${clean}`);
+  if (matches.length > 1) throw new Error(`CHANGELOG.md has duplicate sections for ${clean}`);
+  const section = matches[0];
+  if (!section.body) throw new Error(`CHANGELOG.md section for ${clean} is empty`);
+  return {
+    version: clean,
+    date: section.date,
+    body: section.body,
+    compareUrl: section.compareUrl,
+  };
+}
+
 export function parseEnglishWhatsNew(markdown, targetVersion, options = {}) {
   const exact = options.exact === true;
+
+  if (exact) {
+    const target = normalizeVersion(targetVersion);
+    if (!target) return null;
+    let section;
+    try {
+      section = findExactChangelogSection(markdown, target);
+    } catch {
+      return null;
+    }
+    const { intro: rawIntro, groups: rawGroups } = parseReleaseSectionBody(section.body);
+    if (rawIntro.length === 0 && rawGroups.length === 0) return null;
+    return structureSection({
+      version: target,
+      date: section.date,
+      rawIntro,
+      rawGroups,
+    });
+  }
+
   const parsedSections = [];
 
   for (const raw of parseChangelogSections(markdown)) {
@@ -156,11 +192,10 @@ export function parseEnglishWhatsNew(markdown, targetVersion, options = {}) {
   if (!firstSection) return null;
 
   const target = normalizeVersion(targetVersion);
-  if (!target) return exact ? null : structureSection(firstSection);
+  if (!target) return structureSection(firstSection);
 
   const exactMatch = parsedSections.find((section) => section.version === target);
   if (exactMatch) return structureSection(exactMatch);
-  if (exact) return null;
 
   const latest = parsedSections.reduce((best, section) =>
     isNewerVersion(section.version, best.version) ? section : best,
@@ -686,10 +721,10 @@ function validateLocalizedPayload(locale, raw, english, fileRel, errors) {
 
 function readJsonFile(filePath, fileRel, errors) {
   try {
-    return JSON.parse(fs.readFileSync(filePath, "utf8"));
+    return { ok: true, value: JSON.parse(fs.readFileSync(filePath, "utf8")) };
   } catch (err) {
     errors.push(`${fileRel}: invalid JSON: ${err instanceof Error ? err.message : String(err)}`);
-    return null;
+    return { ok: false, value: null };
   }
 }
 
@@ -809,10 +844,10 @@ export function validateWhatsNew(options = {}) {
       let storeConfig = null;
       const overridePath = presentFiles.get("en");
       if (overridePath) {
-        const raw = readJsonFile(overridePath, `${DEFAULT_LOCALES_REL}/en.json`, errors);
-        if (raw !== null) {
+        const parsed = readJsonFile(overridePath, `${DEFAULT_LOCALES_REL}/en.json`, errors);
+        if (parsed.ok) {
           storeConfig = validateEnglishOverride(
-            raw,
+            parsed.value,
             english,
             `${DEFAULT_LOCALES_REL}/en.json`,
             errors,
@@ -831,14 +866,20 @@ export function validateWhatsNew(options = {}) {
       errors.push(`${fileRel}: missing localized release notes for enabled locale "${locale}"`);
       continue;
     }
-    const raw = readJsonFile(filePath, fileRel, errors);
-    if (raw === null) continue;
+    const parsed = readJsonFile(filePath, fileRel, errors);
+    if (!parsed.ok) continue;
     const beforeErrors = errors.length;
-    const validated = validateLocalizedPayload(locale, raw, english, fileRel, errors);
+    const validated = validateLocalizedPayload(locale, parsed.value, english, fileRel, errors);
     if (validated && errors.length === beforeErrors) {
       const asc = exportAscReleaseNotes(validated.notes, validated.storeConfig);
       if (!asc.ok && asc.error) errors.push(asc.error);
       else ascByLocale.set(locale, asc.text);
+    }
+  }
+
+  for (const locale of requiredLocales) {
+    if (!ascByLocale.has(locale) && errors.length === 0) {
+      errors.push(`${DEFAULT_LOCALES_REL}/${locale}.json: failed to produce validated notes`);
     }
   }
 
@@ -885,14 +926,14 @@ export function loadWhatsNewBundle(rootDir, options = {}) {
       continue;
     }
     const errors = [];
-    const raw = readJsonFile(filePath, `${DEFAULT_LOCALES_REL}/${locale}.json`, errors);
-    if (raw === null || errors.length > 0) {
+    const parsed = readJsonFile(filePath, `${DEFAULT_LOCALES_REL}/${locale}.json`, errors);
+    if (!parsed.ok || errors.length > 0) {
       byLocale.set(locale, null);
       continue;
     }
     const validated = validateLocalizedPayload(
       locale,
-      raw,
+      parsed.value,
       english,
       `${DEFAULT_LOCALES_REL}/${locale}.json`,
       errors,
@@ -934,13 +975,19 @@ export function createWhatsNewPlugin(rootDir) {
         if (resolved !== changelogPath && !resolved.startsWith(`${localesDir}${path.sep}`)) {
           return;
         }
+        const prevMetaKey = JSON.stringify(bundle.meta);
         bundle = loadWhatsNewBundle(rootDir, { exact: false });
+        if (JSON.stringify(bundle.meta) !== prevMetaKey) {
+          void server.restart();
+          return;
+        }
         for (const locale of [...SUPPORTED_LOCALES, PSEUDO_LOCALE]) {
           const mod = server.moduleGraph.getModuleById(
             `${WHATS_NEW_RESOLVED_PREFIX}${locale}${WHATS_NEW_RESOLVED_SUFFIX}`,
           );
           if (mod) server.moduleGraph.invalidateModule(mod);
         }
+        server.ws.send({ type: "full-reload" });
       };
       server.watcher.add(changelogPath);
       if (fs.existsSync(localesDir)) server.watcher.add(localesDir);
@@ -1018,9 +1065,9 @@ function main() {
     }
     if (args.outFile) {
       fs.mkdirSync(path.dirname(path.resolve(args.outFile)), { recursive: true });
-      fs.writeFileSync(path.resolve(args.outFile), `${text}\n`, "utf8");
+      fs.writeFileSync(path.resolve(args.outFile), text, "utf8");
     } else {
-      process.stdout.write(`${text}\n`);
+      process.stdout.write(text);
     }
     return;
   }
