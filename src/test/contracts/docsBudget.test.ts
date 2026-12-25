@@ -1,13 +1,19 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { nextHeadingSlug } from "../../lib/media/headingSlug";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
-const AGENT_GUIDE_BYTE_CEILINGS = {
+const DOC_BYTE_CEILINGS = {
   "AGENTS.md": 6_144,
   "src-tauri/AGENTS.md": 5_120,
   "packages/daemon/AGENTS.md": 2_304,
+  "docs/DESIGN_SYSTEM.md": 16_384,
 } as const;
+
+const DESIGN_SYSTEM_GUIDES = globSync("docs/design/*.md", { cwd: ROOT })
+  .map((file) => file.replace(/\\/g, "/"))
+  .sort((a, b) => a.localeCompare(b));
 
 const REQUIRED_DOC_PATHS = [
   "docs/DESIGN_SYSTEM.md",
@@ -24,6 +30,7 @@ const REQUIRED_DOC_PATHS = [
 const EVERGREEN_DOCS = [
   "AGENTS.md",
   "docs/DESIGN_SYSTEM.md",
+  ...DESIGN_SYSTEM_GUIDES,
   "docs/TERMINOLOGY.md",
   "docs/ARCHITECTURE.md",
   "docs/TESTING.md",
@@ -33,6 +40,7 @@ const EVERGREEN_DOCS = [
 const LINKED_DOCS = [
   "AGENTS.md",
   ...REQUIRED_DOC_PATHS,
+  ...DESIGN_SYSTEM_GUIDES,
   "docs/SETUP.md",
   "README.md",
   "CONTRIBUTING.md",
@@ -58,9 +66,90 @@ const readDoc = (relPath: string) => {
   const full = path.join(ROOT, relPath);
   return existsSync(full) ? readFileSync(full, "utf8") : "";
 };
-const withoutFences = (text: string) => text.replace(/^[ \t]*```[\s\S]*?^[ \t]*```/gm, "");
+
+function withoutFences(text: string): string {
+  const lines = text.split(/\r?\n/);
+  const out: string[] = [];
+  let fenceChar: "`" | "~" | null = null;
+  let fenceLen = 0;
+  for (const line of lines) {
+    if (!fenceChar) {
+      const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (open?.[1]) {
+        fenceChar = open[1][0] as "`" | "~";
+        fenceLen = open[1].length;
+        continue;
+      }
+      out.push(line);
+    } else if (new RegExp(`^ {0,3}${fenceChar}{${fenceLen},}[ \\t]*$`).test(line)) {
+      fenceChar = null;
+      fenceLen = 0;
+    }
+  }
+  return out.join("\n");
+}
+
+const stripInlineCode = (text: string) => text.replace(/(`+)[^\n]*?\1/g, "");
 const codeSpans = (text: string): string[] =>
   [...text.matchAll(/`([^`\n]+)`/g)].flatMap((match) => (match[1] !== undefined ? [match[1]] : []));
+
+function markdownHeadingSlugs(markdown: string): Set<string> {
+  const counts = new Map<string, number>();
+  const slugs = new Set<string>();
+  for (const line of withoutFences(markdown).split("\n")) {
+    const match = /^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$/.exec(line);
+    if (!match?.[1]) continue;
+    const raw = match[1].replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1");
+    const slug = nextHeadingSlug(raw, counts);
+    if (slug) slugs.add(slug);
+  }
+  return slugs;
+}
+
+function findBrokenHeadingAnchors(
+  docs: ReadonlyMap<string, string>,
+  readFallback?: (relPath: string) => string | null,
+): string[] {
+  const slugCache = new Map<string, Set<string> | null>();
+  const slugsFor = (targetPath: string): Set<string> | null => {
+    if (slugCache.has(targetPath)) return slugCache.get(targetPath)!;
+    const content = docs.get(targetPath) ?? readFallback?.(targetPath) ?? null;
+    const slugs = content === null ? null : markdownHeadingSlugs(content);
+    slugCache.set(targetPath, slugs);
+    return slugs;
+  };
+
+  const broken: string[] = [];
+  for (const [relPath, markdown] of docs) {
+    const searchable = stripInlineCode(withoutFences(markdown));
+    for (const match of searchable.matchAll(
+      /\]\((?![a-z][a-z0-9+.-]*:)([^)\s]*?)#([^)\s]*)(?:[ \t]+(?:"[^"]*"|'[^']*'))?\)/gi,
+    )) {
+      const targetRef = match[1] ?? "";
+      const rawFragment = match[2] ?? "";
+      const targetPath = targetRef
+        ? path.posix.normalize(path.posix.join(path.posix.dirname(relPath), targetRef))
+        : relPath;
+      if (targetRef && !/\.(?:md|markdown)$/i.test(targetPath)) continue;
+      if (!rawFragment) {
+        broken.push(`${relPath}: ${targetRef}#`);
+        continue;
+      }
+      let decoded: string;
+      try {
+        decoded = decodeURIComponent(rawFragment);
+      } catch {
+        broken.push(`${relPath}: ${targetRef}#${rawFragment}`);
+        continue;
+      }
+      const targetSlugs = slugsFor(targetPath);
+      if (!targetSlugs?.has(decoded)) {
+        broken.push(`${relPath}: ${targetRef}#${rawFragment}`);
+      }
+    }
+  }
+  return broken;
+}
 
 function codeNames(text: string): string[] {
   return codeSpans(text).flatMap((span) => {
@@ -126,18 +215,25 @@ const byteLength = (text: string) => new TextEncoder().encode(text).byteLength;
 describe("doc budget and anti-drift contracts", () => {
   const agents = readDoc("AGENTS.md");
 
-  it("keeps auto-loaded AGENTS.md guides within their byte ceilings", () => {
-    for (const [relPath, maxBytes] of Object.entries(AGENT_GUIDE_BYTE_CEILINGS)) {
+  it("keeps auto-loaded guides and docs/DESIGN_SYSTEM.md within their byte ceilings", () => {
+    for (const [relPath, maxBytes] of Object.entries(DOC_BYTE_CEILINGS)) {
       const content = readDoc(relPath);
       expect(content.length, relPath).toBeGreaterThan(0);
       expect(byteLength(content), relPath).toBeLessThanOrEqual(maxBytes);
     }
   });
 
-  it("links AGENTS.md to all progressive-disclosure docs and keeps verify-ren deleted", () => {
+  it("links AGENTS.md to all progressive-disclosure docs, links DESIGN_SYSTEM.md to every docs/design guide, and keeps verify-ren deleted", () => {
     for (const relPath of REQUIRED_DOC_PATHS) {
       expect(agents, relPath).toContain(`](${relPath})`);
       expect(readDoc(relPath).length, relPath).toBeGreaterThan(0);
+    }
+    expect(DESIGN_SYSTEM_GUIDES.length).toBeGreaterThan(0);
+    const designHub = readDoc("docs/DESIGN_SYSTEM.md");
+    for (const guide of DESIGN_SYSTEM_GUIDES) {
+      const relLink = path.posix.relative("docs", guide);
+      expect(designHub, guide).toContain(`](${relLink})`);
+      expect(readDoc(guide).length, guide).toBeGreaterThan(0);
     }
     expect(existsSync(path.join(ROOT, ".agents/skills/verify-ren"))).toBe(false);
   });
@@ -201,6 +297,63 @@ describe("doc budget and anti-drift contracts", () => {
       );
     });
     expect(dead).toEqual([]);
+  });
+
+  it("validates Markdown #heading anchors across linked docs", () => {
+    const repoDocs = new Map(LINKED_DOCS.map((relPath) => [relPath, readDoc(relPath)]));
+    const readRepoFallback = (relPath: string) => {
+      const full = path.join(ROOT, relPath);
+      return existsSync(full) ? readFileSync(full, "utf8") : null;
+    };
+    expect(findBrokenHeadingAnchors(repoDocs, readRepoFallback)).toEqual([]);
+
+    const synthetic = new Map<string, string>([
+      [
+        "docs/a.md",
+        [
+          "# Overview",
+          "",
+          "See [overview](#overview), [second setup](#setup-1), [setup one](#setup-1-1),",
+          "[cross](b.md#target-heading), [encoded](b.md#caf%C3%A9),",
+          '[titled](b.md#target-heading "Title"), [external](https://example.com/x#nope),',
+          "and [code line](../src/app.ts#L12).",
+          "",
+          "Inline code `[ignored](#missing-inline)` is skipped.",
+          "",
+          "```md",
+          "## Fenced Heading",
+          "[ignored in fence](#also-missing)",
+          "```",
+          "",
+          "~~~md",
+          "## Tilde Fenced",
+          "~~~",
+          "",
+          "## Setup",
+          "## Setup",
+          "### Setup 1",
+          "",
+          "Broken: [missing](#nope), [third](#setup-2), [fenced](#fenced-heading),",
+          "[tilde](#tilde-fenced), [cross missing](b.md#gone), [empty](#),",
+          "[bad uri](#%ZZ), [missing file](missing.md#intro).",
+        ].join("\n"),
+      ],
+      [
+        "docs/b.md",
+        ["# Target Heading", "", "## Café", "", "Back to [setup](a.md#setup)."].join("\n"),
+      ],
+    ]);
+
+    expect(findBrokenHeadingAnchors(synthetic)).toEqual([
+      "docs/a.md: #nope",
+      "docs/a.md: #setup-2",
+      "docs/a.md: #fenced-heading",
+      "docs/a.md: #tilde-fenced",
+      "docs/a.md: b.md#gone",
+      "docs/a.md: #",
+      "docs/a.md: #%ZZ",
+      "docs/a.md: missing.md#intro",
+    ]);
   });
 
   it("names only code symbols and package scripts that exist", () => {

@@ -4,6 +4,7 @@ import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
 import {
   auditDesignSystem,
+  auditPrimitiveCatalog,
   diffAuditBaseline,
   summarizeAudit,
 } from "../../../scripts/audit-design-system.mjs";
@@ -2528,6 +2529,61 @@ describe("design system TSX contracts", () => {
     });
   });
 
+  it("indexes every public src/components/ui/ component in docs/DESIGN_SYSTEM.md Primitives Catalog with a pruned internal-helper allowlist", () => {
+    const report = auditDesignSystem(ROOT);
+    expect(
+      report.primitiveCatalog.uncataloged,
+      "Add new public src/components/ui/ primitives to ## Primitives Catalog in docs/DESIGN_SYSTEM.md (or, for genuine internal view helpers, UI_CATALOG_INTERNAL_HELPER_ALLOWLIST in scripts/audit-design-system.mjs)",
+    ).toEqual([]);
+    expect(
+      report.primitiveCatalog.staleAllowlist,
+      "Remove dead or already-cataloged entries from UI_CATALOG_INTERNAL_HELPER_ALLOWLIST in scripts/audit-design-system.mjs",
+    ).toEqual([]);
+
+    const syntheticExports = [
+      { name: "Button", file: "src/components/ui/Button.tsx" },
+      { name: "MissingWidget", file: "src/components/ui/MissingWidget.tsx" },
+      { name: "DecisionOnlyWidget", file: "src/components/ui/DecisionOnlyWidget.tsx" },
+      { name: "InternalHelper", file: "src/components/ui/InternalHelper.tsx" },
+      { name: "AlreadyCataloged", file: "src/components/ui/AlreadyCataloged.tsx" },
+    ];
+    const syntheticDoc = [
+      "# Design System",
+      "",
+      "## Primitives Catalog",
+      "",
+      "- **Core:** `Button`, `AlreadyCataloged`",
+      "",
+      "### Sibling-Primitive Decision Map",
+      "",
+      "| `DecisionOnlyWidget` | only in decision map |",
+      "",
+      "## Other Section",
+      "",
+      "Mentions `MissingWidget` outside the catalog.",
+    ].join("\n");
+
+    expect(
+      auditPrimitiveCatalog(
+        syntheticExports,
+        syntheticDoc,
+        new Set(["InternalHelper", "AlreadyCataloged", "GhostHelper"]),
+      ),
+    ).toEqual({
+      totalExports: 5,
+      catalogedCount: 2,
+      allowlistedCount: 1,
+      uncataloged: [
+        { component: "DecisionOnlyWidget", file: "src/components/ui/DecisionOnlyWidget.tsx" },
+        { component: "MissingWidget", file: "src/components/ui/MissingWidget.tsx" },
+      ],
+      staleAllowlist: [
+        "AlreadyCataloged (already in Primitives Catalog)",
+        "GhostHelper (not exported from src/components/ui/)",
+      ],
+    });
+  });
+
   it("ratchets design-system drift ceilings so allowlists, raw buttons, ad-hoc color-mix, and single-caller variants cannot silently grow", () => {
     const CEILINGS = {
       zeroCallerStaticUnions: 30,
@@ -2536,6 +2592,8 @@ describe("design system TSX contracts", () => {
       rawButtons: 71,
       nonTokenColorMix: 0,
       allowlistEntries: 58,
+      uncatalogedUiPrimitives: 0,
+      staleUiCatalogAllowlist: 0,
       allowlistCounts: {
         BACKDROP_FILTER_OWNER_ALLOWLIST: 10,
         RADIUS_FULL_BADGE_ALLOWLIST: 10,
@@ -2565,6 +2623,8 @@ describe("design system TSX contracts", () => {
         rawButtons: 73,
         nonTokenColorMix: 2,
         allowlistEntries: 59,
+        uncatalogedUiPrimitives: 1,
+        staleUiCatalogAllowlist: 0,
         allowlistCounts: { ...CEILINGS.allowlistCounts, STATIC_DOT_ALLOWLIST: 6 },
       },
       CEILINGS,
@@ -2574,6 +2634,7 @@ describe("design system TSX contracts", () => {
       "rawButtons: 71 -> 73 (+2)",
       "nonTokenColorMix: 0 -> 2 (+2)",
       "allowlistEntries: 58 -> 59 (+1)",
+      "uncatalogedUiPrimitives: 0 -> 1 (+1)",
       "allowlist.STATIC_DOT_ALLOWLIST: 5 -> 6 (+1)",
     ]);
     expect(syntheticDiff.improvements).toEqual(["zeroCallerStaticUnions: 30 -> 28 (-2)"]);

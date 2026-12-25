@@ -13,16 +13,15 @@ vi.stubGlobal("window", dom.window);
 
 const { asHostId } = await import("../daemon/hostRef");
 const { LOCAL_FILE_ORIGIN, MAX_HIGHLIGHT_BYTES } = await import("./filePreview");
+const { nextHeadingSlug, slugifyHeading } = await import("./headingSlug");
 const {
   canPreviewMarkdown,
   extractFrontmatter,
   isMarkdownFilePath,
-  nextHeadingSlug,
   renderMarkdownDocument,
   resolveDocumentImage,
   resolveDocumentLink,
   resolveRelativePath,
-  slugifyHeading,
 } = await import("./markdownDocument");
 
 afterAll(() => {

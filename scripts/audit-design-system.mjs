@@ -256,6 +256,16 @@ function registerComponent(components, key, file, compName, decl, ctx, resolver)
   });
 }
 
+const UI_CATALOG_INTERNAL_HELPER_ALLOWLIST = new Set([
+  "CompactArmedButton",
+  "GlyphSlot",
+  "ImageLightboxView",
+  "Lettermark",
+  "LocationFormView",
+  "SplashErrorCard",
+  "WaitingGlyph",
+]);
+
 function collectUiComponents(rootDir) {
   const uiDir = path.join(rootDir, "src/components/ui");
   const uiFiles = listFiles(
@@ -272,6 +282,16 @@ function collectUiComponents(rootDir) {
     for (const stmt of ctx.program.body ?? []) {
       if (stmt.type === "FunctionDeclaration" && stmt.id?.name) {
         localFunctions.set(stmt.id.name, stmt);
+      } else if (stmt.type === "VariableDeclaration") {
+        for (const decl of stmt.declarations ?? []) {
+          if (
+            decl.id?.type === "Identifier" &&
+            (decl.init?.type === "ArrowFunctionExpression" ||
+              decl.init?.type === "FunctionExpression")
+          ) {
+            localFunctions.set(decl.id.name, decl.init);
+          }
+        }
       }
     }
 
@@ -288,6 +308,47 @@ function collectUiComponents(rootDir) {
             ctx,
             resolver,
           );
+        } else if (decl.type === "VariableDeclaration") {
+          for (const varDecl of decl.declarations ?? []) {
+            if (
+              varDecl.id?.type === "Identifier" &&
+              /^[A-Z]/.test(varDecl.id.name) &&
+              (varDecl.init?.type === "ArrowFunctionExpression" ||
+                varDecl.init?.type === "FunctionExpression")
+            ) {
+              registerComponent(
+                components,
+                `${file}#${varDecl.id.name}`,
+                file,
+                varDecl.id.name,
+                varDecl.init,
+                ctx,
+                resolver,
+              );
+            }
+          }
+        }
+      } else if (
+        stmt.type === "ExportNamedDeclaration" &&
+        stmt.specifiers?.length &&
+        !stmt.source
+      ) {
+        for (const spec of stmt.specifiers) {
+          if (spec.exportKind === "type") continue;
+          const localName = spec.local?.name;
+          const exportedName = spec.exported?.name ?? spec.exported?.value;
+          const targetFn = localName ? localFunctions.get(localName) : null;
+          if (targetFn && exportedName && /^[A-Z]/.test(exportedName)) {
+            registerComponent(
+              components,
+              `${file}#${exportedName}`,
+              file,
+              exportedName,
+              targetFn,
+              ctx,
+              resolver,
+            );
+          }
         }
       } else if (stmt.type === "ExportDefaultDeclaration" && stmt.declaration) {
         const decl = stmt.declaration;
@@ -315,6 +376,83 @@ function collectUiComponents(rootDir) {
   }
 
   return components;
+}
+
+function stripMarkdownFences(text) {
+  const lines = text.split(/\r?\n/);
+  const out = [];
+  let fenceChar = null;
+  let fenceLen = 0;
+  for (const line of lines) {
+    if (!fenceChar) {
+      const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (open?.[1]) {
+        fenceChar = open[1][0];
+        fenceLen = open[1].length;
+        continue;
+      }
+      out.push(line);
+    } else if (new RegExp(`^ {0,3}${fenceChar}{${fenceLen},}[ \\t]*$`).test(line)) {
+      fenceChar = null;
+      fenceLen = 0;
+    }
+  }
+  return out.join("\n");
+}
+
+function extractPrimitivesCatalogSection(markdown) {
+  const clean = stripMarkdownFences(markdown);
+  const start = /^##[ \t]+Primitives Catalog[ \t]*$/m.exec(clean);
+  if (!start) return "";
+  const rest = clean.slice(start.index + start[0].length);
+  const nextHeading = /^##{1,2}[ \t]+/m.exec(rest);
+  return nextHeading ? rest.slice(0, nextHeading.index) : rest;
+}
+
+export function auditPrimitiveCatalog(
+  components,
+  designDocMarkdown,
+  allowlist = UI_CATALOG_INTERNAL_HELPER_ALLOWLIST,
+) {
+  const section = extractPrimitivesCatalogSection(designDocMarkdown);
+  const cataloged = new Set(
+    [...section.matchAll(/`([A-Z][A-Za-z0-9]*)`/g)].map((match) => match[1]),
+  );
+  const entries = (components instanceof Map ? [...components.values()] : [...components]).sort(
+    (a, b) => a.name.localeCompare(b.name) || a.file.localeCompare(b.file),
+  );
+  const exportedNames = new Set(entries.map((entry) => entry.name));
+
+  let catalogedCount = 0;
+  let allowlistedCount = 0;
+  const uncataloged = [];
+
+  for (const entry of entries) {
+    if (cataloged.has(entry.name)) {
+      catalogedCount += 1;
+    } else if (allowlist.has(entry.name)) {
+      allowlistedCount += 1;
+    } else {
+      uncataloged.push({ component: entry.name, file: entry.file });
+    }
+  }
+
+  const staleAllowlist = [];
+  for (const name of [...allowlist].sort((a, b) => a.localeCompare(b))) {
+    if (!exportedNames.has(name)) {
+      staleAllowlist.push(`${name} (not exported from src/components/ui/)`);
+    } else if (cataloged.has(name)) {
+      staleAllowlist.push(`${name} (already in Primitives Catalog)`);
+    }
+  }
+
+  return {
+    totalExports: entries.length,
+    catalogedCount,
+    allowlistedCount,
+    uncataloged,
+    staleAllowlist,
+  };
 }
 
 function extractExprStringLiterals(expr) {
@@ -620,11 +758,15 @@ export function auditDesignSystem(rootDir) {
   const uiUsage = analyzeUiUsage(rootDir, components);
   const colorMix = analyzeNonTokenColorMix(rootDir);
   const allowlists = analyzeCssInvariantAllowlists(rootDir);
+  const designDocPath = path.join(rootDir, "docs/DESIGN_SYSTEM.md");
+  const designDoc = fs.existsSync(designDocPath) ? fs.readFileSync(designDocPath, "utf8") : "";
+  const primitiveCatalog = auditPrimitiveCatalog(components, designDoc);
   return {
     uiComponentCount: components.size,
     ...uiUsage,
     nonTokenColorMix: colorMix,
     cssInvariantAllowlists: allowlists,
+    primitiveCatalog,
   };
 }
 
@@ -637,6 +779,8 @@ export function summarizeAudit(report) {
       rawButtons: report.rawButtons ?? 0,
       nonTokenColorMix: report.nonTokenColorMix ?? 0,
       allowlistEntries: report.allowlistEntries ?? 0,
+      uncatalogedUiPrimitives: report.uncatalogedUiPrimitives ?? 0,
+      staleUiCatalogAllowlist: report.staleUiCatalogAllowlist ?? 0,
       allowlistCounts: { ...report.allowlistCounts },
     };
   }
@@ -656,6 +800,8 @@ export function summarizeAudit(report) {
     rawButtons: report.rawButtons?.total ?? 0,
     nonTokenColorMix: report.nonTokenColorMix?.total ?? 0,
     allowlistEntries: report.cssInvariantAllowlists?.totalEntries ?? 0,
+    uncatalogedUiPrimitives: report.primitiveCatalog?.uncataloged?.length ?? 0,
+    staleUiCatalogAllowlist: report.primitiveCatalog?.staleAllowlist?.length ?? 0,
     allowlistCounts,
   };
 }
@@ -667,6 +813,8 @@ const SUMMARY_METRIC_KEYS = [
   "rawButtons",
   "nonTokenColorMix",
   "allowlistEntries",
+  "uncatalogedUiPrimitives",
+  "staleUiCatalogAllowlist",
 ];
 
 export function diffAuditBaseline(currentReport, baselineReport) {
@@ -705,7 +853,7 @@ function formatDelta(delta) {
 }
 
 function printBaselineDiff(diff) {
-  console.log("\n7. Baseline delta");
+  console.log("\n8. Baseline delta");
   for (const key of SUMMARY_METRIC_KEYS) {
     const entry = diff.metrics[key];
     console.log(`  - ${key}: ${entry.baseline} -> ${entry.current} (${formatDelta(entry.delta)})`);
@@ -785,6 +933,21 @@ function printReport(report) {
   );
   for (const item of report.cssInvariantAllowlists.allowlists) {
     console.log(`  - ${String(item.count).padStart(2, " ")}  ${item.name}`);
+  }
+
+  const catalog = report.primitiveCatalog;
+  console.log(
+    `\n7. Public src/components/ui/ primitive catalog (${catalog.catalogedCount} cataloged, ${catalog.allowlistedCount} internal allowlisted, ${catalog.uncataloged.length} uncataloged, ${catalog.staleAllowlist.length} stale allowlist)`,
+  );
+  if (catalog.uncataloged.length === 0 && catalog.staleAllowlist.length === 0) {
+    console.log("  (none)");
+  } else {
+    for (const item of catalog.uncataloged) {
+      console.log(`  - uncataloged: ${item.component} (${item.file})`);
+    }
+    for (const entry of catalog.staleAllowlist) {
+      console.log(`  - stale allowlist: ${entry}`);
+    }
   }
 }
 

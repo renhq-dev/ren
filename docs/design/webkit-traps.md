@@ -1,0 +1,17 @@
+# Platform & WebKit Visual Traps
+
+Un-tested browser, WebKit, Safari, Chrome, macOS, and iOS visual and interaction traps. For dependency patches and engine bug workarounds with removal criteria, see [UPSTREAM_WORKAROUNDS.md](../UPSTREAM_WORKAROUNDS.md). Back to [DESIGN_SYSTEM.md](../DESIGN_SYSTEM.md).
+
+No test covers these:
+
+- **Built CSS:** the minifier adds and drops prefixes for `build.cssTarget`. Look at the built CSS after touching them.
+- **Composer glass:** don't blur the composer's `.card` itself, which would trap the popovers inside it.
+- **`mask-image`** never goes on a scroller that uses `bindBottomAnchor`.
+- **Page pinning:** pin only `body`, never `html`. The boot splash has no safe-area padding.
+- **Released drags** keep an inline `transition: none` until the spring's `onfinish`.
+- **Sheet heights:** any override of height, max height, or bottom padding includes `var(--sheet-overshoot)`.
+- **Reduced transparency** never matches in WebKit on macOS. Key vibrancy on `data-vibrancy="true"`.
+- **Hover on iPad:** use `@media (any-hover: hover)`, because its primary pointer stays coarse and hoverless even with a trackpad.
+- **Copying after a wait:** pass a pending `ClipboardItem` inside the tap (`copyPendingText`). Keep copy and download as separate taps. The native iOS clipboard goes first, to avoid the paste bubble.
+- **Context menu:** the macOS app hides WebKit's `Reload` item outside fields, selections, links, and terminals.
+- **Resize corners:** Chrome ignores `::-webkit-resizer` once `scrollbar-color` is set, so paint a grip over the corner.
