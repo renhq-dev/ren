@@ -1,9 +1,19 @@
 import { createEffect, onCleanup, onMount } from "solid-js";
 import type { RenAgent } from "@ren/client";
+import { isCoarsePointer } from "../composer/composerKeys";
 import { createDeferredClose } from "./dialog";
-import { queryComposerInput } from "./focusHandoff";
-import { dismissTransientPopovers, hasPopover, isModalOpen, isOverlayOpen } from "./overlay";
+import { focusFirstAvailable, isFocusLost, queryComposerInput } from "./focusHandoff";
+import {
+  dismissTransientPopovers,
+  hasPopover,
+  isModalOpen,
+  isOverlayOpen,
+  popoverOpener,
+  topPopover,
+} from "./overlay";
 import { resolveShortcut, type ShortcutAction } from "./shortcuts";
+import { captureRowRemovalFallback, restoreFocusAfterRemoval } from "../sidebar/threadListHelpers";
+import { focusOpenedThread } from "../threads/mainFocus";
 import { isTurnActive } from "../threads/threadActions";
 
 interface AppShortcutsOptions {
@@ -18,16 +28,19 @@ interface AppShortcutsOptions {
   canCloseDraft: () => boolean;
   closeDraft: () => void;
   readyThread: () => RenAgent | null;
+  failedPendingThreadId?: () => string | null;
   holding: () => boolean;
   afterSwitch: (run: () => void) => void;
   connected: () => boolean;
   stopThread: (threadId: string) => void;
-  archiveThread: (threadId: string) => void;
-  confirmArchiveRunningThread: (thread: RenAgent) => void;
+  archiveThread: (threadId: string) => void | Promise<boolean>;
+  dismissFailedThread?: (threadId: string) => void;
+  confirmArchiveRunningThread: (thread: RenAgent) => void | Promise<boolean>;
   findInThread: () => void;
   canDictate: () => boolean;
   toggleDictation: () => void;
   mainEl: () => HTMLElement | undefined;
+  sidebarEl?: () => HTMLElement | undefined;
   runWhenMainInteractive?: (run: () => void) => void;
   focusDraftComposer: () => void;
   terminalOpen: () => boolean;
@@ -46,6 +59,10 @@ interface AppShortcutsOptions {
   selectThread: (threadId: string) => void;
 }
 
+function escapeSelectorValue(value: string): string {
+  return typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(value) : value;
+}
+
 export function createAppShortcuts(options: AppShortcutsOptions) {
   const switcherHandoff = createDeferredClose();
   createEffect(() => {
@@ -53,6 +70,58 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
   });
 
   const focusField = () => queryComposerInput(options.mainEl())?.focus({ preventScroll: true });
+
+  const focusMainFallback = () => {
+    const main = options.mainEl();
+    if (!main) return;
+    const composer = isCoarsePointer() ? null : queryComposerInput(main);
+    focusFirstAvailable([composer, main]);
+  };
+
+  const captureArchiveFocus = (threadId: string) => {
+    if (typeof document === "undefined") return () => {};
+    const active = document.activeElement as HTMLElement | null;
+    const popoverOrigin =
+      (active ? popoverOpener(active) : undefined) ??
+      (!active || active === document.body ? topPopover()?.opener?.() : undefined);
+    const sidebarEl = options.sidebarEl?.();
+    const rowEl =
+      sidebarEl?.querySelector?.<HTMLElement>(
+        `[data-drag-key="thread:${escapeSelectorValue(threadId)}"]`,
+      ) ?? null;
+    const sidebarMenu = document.querySelector?.("[data-sidebar-menu]") ?? null;
+    const inSidebarMenu = Boolean(
+      sidebarMenu &&
+      ((active && sidebarMenu.contains?.(active)) || !active || active === document.body),
+    );
+    const inArchivedRow = Boolean(
+      rowEl &&
+      ((active && rowEl.contains?.(active)) ||
+        (inSidebarMenu && popoverOrigin && rowEl.contains?.(popoverOrigin))),
+    );
+    const sidebarFallback = inArchivedRow ? captureRowRemovalFallback(sidebarEl, rowEl) : [];
+
+    return () => {
+      options.afterSwitch(() => {
+        if (isModalOpen()) return;
+        const scheduleMainFallback = () => {
+          requestAnimationFrame(() => {
+            if (isModalOpen() || !isFocusLost(rowEl)) return;
+            focusMainFallback();
+          });
+        };
+        if (inArchivedRow) {
+          restoreFocusAfterRemoval(sidebarEl, rowEl, sidebarFallback);
+          scheduleMainFallback();
+          return;
+        }
+        if (!options.newThreadOpen() && options.readyThread()) {
+          focusOpenedThread();
+        }
+        scheduleMainFallback();
+      });
+    };
+  };
 
   const focusComposer = () => {
     options.closeMobileLeftSidebar();
@@ -81,10 +150,16 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
         options.closeMobileLeftSidebar();
         options.openTerminal(true);
       }
-    } else if (action === "focusComposer") focusComposer();
-    else if (action === "historyBack") window.history.back();
-    else if (action === "historyForward") window.history.forward();
-    else if (action === "nextSubagent" || action === "previousSubagent") {
+    } else if (action === "focusComposer") {
+      dismissTransientPopovers();
+      focusComposer();
+    } else if (action === "historyBack") {
+      dismissTransientPopovers();
+      window.history.back();
+    } else if (action === "historyForward") {
+      dismissTransientPopovers();
+      window.history.forward();
+    } else if (action === "nextSubagent" || action === "previousSubagent") {
       options.stepSubagent?.(action === "nextSubagent" ? "next" : "previous");
     } else {
       const nextId =
@@ -101,9 +176,11 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
   const onKeyDown = (e: KeyboardEvent) => {
     if (!options.hasBooted()) return;
     const switcherOpen = options.quickSwitcherOpen();
+    const modalOpen = isModalOpen();
     const action = resolveShortcut(e, {
       overlayOpen: isOverlayOpen(),
-      otherModalOpen: isModalOpen() && !switcherOpen,
+      otherModalOpen: modalOpen && !switcherOpen,
+      modalOpen: modalOpen || switcherOpen,
       settingsTopModal: options.isSettingsTopModal?.() ?? false,
       subagentPeekTopModal: (options.isSubagentPeekTopModal?.() ?? false) && !hasPopover(),
     });
@@ -127,19 +204,51 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
       )
         return;
       e.preventDefault();
+      dismissTransientPopovers();
       options.stopThread(thread.id);
       return;
     }
     if (action === "archiveThread") {
+      if (options.holding() || mainBlocked()) return;
+      const failedId = options.failedPendingThreadId?.() ?? null;
+      if (failedId) {
+        e.preventDefault();
+        const restore = captureArchiveFocus(failedId);
+        if (options.dismissFailedThread) {
+          options.dismissFailedThread(failedId);
+          dismissTransientPopovers();
+          restore();
+        } else {
+          const result = options.archiveThread(failedId);
+          dismissTransientPopovers();
+          void Promise.resolve(result).then((done) => {
+            if (done !== false) restore();
+          });
+        }
+        return;
+      }
       const thread = options.readyThread();
-      if (!thread || options.holding() || !options.connected() || mainBlocked()) return;
+      if (!thread || !options.connected()) return;
       e.preventDefault();
-      if (isTurnActive(thread.status)) options.confirmArchiveRunningThread(thread);
-      else options.archiveThread(thread.id);
+      const restore = captureArchiveFocus(thread.id);
+      const running = isTurnActive(thread.status);
+      const result = running
+        ? options.confirmArchiveRunningThread(thread)
+        : options.archiveThread(thread.id);
+      dismissTransientPopovers();
+      if (!running) {
+        void Promise.resolve(result).then((done) => {
+          if (done !== false) restore();
+        });
+      } else if (result && typeof result.then === "function") {
+        void result.then((confirmed) => {
+          if (confirmed) restore();
+        });
+      }
       return;
     }
     if (action === "findInThread") {
-      if (!options.readyThread() || options.holding() || isModalOpen() || mainBlocked()) return;
+      if (!options.readyThread() || options.holding() || modalOpen || mainBlocked()) return;
       e.preventDefault();
       if (!e.repeat) {
         options.findInThread();
@@ -156,7 +265,7 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     if (action === "toggleTerminals") {
       if (options.terminalOpen()) {
         if (options.isTerminalTopModal && !options.isTerminalTopModal()) return;
-      } else if (isModalOpen() && !switcherOpen) {
+      } else if (modalOpen && !switcherOpen) {
         return;
       }
     }

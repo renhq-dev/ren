@@ -34,10 +34,30 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   return Boolean(el?.isContentEditable || (el?.tagName && EDITABLE_TAGS.has(el.tagName)));
 }
 
-export function isTerminalShortcut(
-  e: Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
+const PRINTABLE_ASCII = /^[\x20-\x7e]$/;
+
+function needsPhysicalFallback(key: string): boolean {
+  return !PRINTABLE_ASCII.test(key);
+}
+
+function matchesKey(
+  e: Pick<KeyboardEvent, "key" | "code">,
+  expected: string,
+  code: string,
 ): boolean {
-  return e.code === "Backquote" && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+  const key = e.key.toLowerCase();
+  if (key === expected) return true;
+  return needsPhysicalFallback(e.key) && e.code === code;
+}
+
+export function isTerminalShortcut(
+  e: Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey"> & {
+    key?: string;
+  },
+): boolean {
+  return (
+    (e.code === "Backquote" || e.key === "`") && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
+  );
 }
 
 export function isTerminalFocusExitShortcut(
@@ -57,12 +77,14 @@ export function resolveShortcut(
   {
     overlayOpen,
     otherModalOpen,
+    modalOpen = otherModalOpen,
     settingsTopModal = false,
     subagentPeekTopModal = false,
     mac = isMac(),
   }: {
     overlayOpen: boolean;
     otherModalOpen: boolean;
+    modalOpen?: boolean;
     settingsTopModal?: boolean;
     subagentPeekTopModal?: boolean;
     mac?: boolean;
@@ -75,27 +97,60 @@ export function resolveShortcut(
 
   if (isTerminalShortcut(e)) return e.repeat ? null : "toggleTerminals";
 
+  const key = e.key.toLowerCase();
+  const anyModalOpen = modalOpen || otherModalOpen;
   const mod = isModKey(e, mac);
   if (mod) {
-    const key = e.key.toLowerCase();
-    if (key === "k" && !e.shiftKey && !e.altKey) {
+    if (matchesKey(e, "k", "KeyK") && !e.shiftKey && !e.altKey) {
       return otherModalOpen || e.repeat ? null : "quickSwitcher";
     }
-    if (key === "f" && !e.shiftKey && !e.altKey) return otherModalOpen ? null : "findInThread";
-    if (key === "n" && mac && !e.shiftKey && !e.altKey) return otherModalOpen ? null : "newThread";
-    if (e.code === "KeyB" && e.altKey && !e.shiftKey) {
+    if (matchesKey(e, "f", "KeyF") && !e.shiftKey && !e.altKey) {
+      return otherModalOpen ? null : "findInThread";
+    }
+    if (matchesKey(e, "n", "KeyN") && mac && !e.shiftKey && !e.altKey) {
+      return otherModalOpen ? null : "newThread";
+    }
+    if ((e.code === "KeyB" || key === "b" || e.key === "∫") && e.altKey && !e.shiftKey) {
       return otherModalOpen ? null : "toggleRightSidebar";
     }
-    if (key === "b" && !e.shiftKey && !e.altKey) {
+    if (matchesKey(e, "b", "KeyB") && !e.shiftKey && !e.altKey) {
       return otherModalOpen ? null : "toggleLeftSidebar";
     }
-    if (key === "o" && e.shiftKey && !e.altKey) return otherModalOpen ? null : "newThread";
-    if (key === "," && !e.shiftKey && !e.altKey) {
+    if (matchesKey(e, "o", "KeyO") && e.shiftKey && !e.altKey) {
+      return otherModalOpen ? null : "newThread";
+    }
+    if (matchesKey(e, ",", "Comma") && !e.shiftKey && !e.altKey) {
       return otherModalOpen && !settingsTopModal ? null : "toggleSettings";
+    }
+    if (matchesKey(e, "e", "KeyE") && e.shiftKey && !e.altKey) {
+      return anyModalOpen || e.repeat ? null : "archiveThread";
+    }
+    if (
+      !e.altKey &&
+      (e.key === "/" || (!e.shiftKey && needsPhysicalFallback(e.key) && e.code === "Slash"))
+    ) {
+      return anyModalOpen || e.repeat ? null : "focusComposer";
+    }
+    if (matchesKey(e, ".", "Period") && !e.shiftKey && !e.altKey) {
+      return anyModalOpen || e.repeat ? null : "stopTurn";
+    }
+    if (mac && !e.shiftKey && !e.altKey) {
+      if (matchesKey(e, "[", "BracketLeft")) {
+        return anyModalOpen || e.repeat ? null : "historyBack";
+      }
+      if (matchesKey(e, "]", "BracketRight")) {
+        return anyModalOpen || e.repeat ? null : "historyForward";
+      }
     }
   }
 
-  if (e.code === "Space" && e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+  if (
+    (e.code === "Space" || e.key === " " || e.key === "\u00a0") &&
+    e.altKey &&
+    !e.metaKey &&
+    !e.ctrlKey &&
+    !e.shiftKey
+  ) {
     return otherModalOpen || e.repeat ? null : "toggleDictation";
   }
 
@@ -112,22 +167,12 @@ export function resolveShortcut(
     if (e.key === "ArrowDown") return "nextSubagent";
   }
 
-  if (overlayOpen || otherModalOpen || e.repeat) return null;
-  if (mod) {
-    if (e.altKey) return null;
-    if (e.shiftKey) return e.code === "KeyE" ? "archiveThread" : null;
-    if (e.code === "Slash") return "focusComposer";
-    if (e.code === "Period" || e.key === ".") return "stopTurn";
-    if (!mac) return null;
-    if (e.code === "BracketLeft" || e.key === "[") return "historyBack";
-    if (e.code === "BracketRight" || e.key === "]") return "historyForward";
-    return null;
-  }
+  if (overlayOpen || anyModalOpen || e.repeat) return null;
   if (!e.altKey || e.metaKey || e.ctrlKey || isEditableTarget(e.composedPath?.()[0] ?? e.target)) {
     return null;
   }
   if (e.shiftKey) {
-    if (e.code === "KeyU") return "nextAttention";
+    if (e.code === "KeyU" || key === "u" || e.key === "¨") return "nextAttention";
     if (e.key === "ArrowUp") return "previousSubagent";
     if (e.key === "ArrowDown") return "nextSubagent";
     return null;

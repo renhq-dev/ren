@@ -48,7 +48,11 @@ describe("ThreadActions Move to", () => {
 
   const mount = (
     pinnedIds: string[],
-    options: { status?: RenAgent["status"]; isCreating?: boolean } = {},
+    options: {
+      status?: RenAgent["status"];
+      isCreating?: boolean;
+      showArchiveShortcut?: boolean;
+    } = {},
   ) => {
     const [state, setState] = createSignal<SidebarState>({
       ...DEFAULT_SIDEBAR_STATE,
@@ -73,6 +77,7 @@ describe("ThreadActions Move to", () => {
           thread={{ id: "t1", status: options.status ?? "idle" } as RenAgent}
           sidebarState={state()}
           isCreating={options.isCreating}
+          showArchiveShortcut={options.showArchiveShortcut}
           actions={actions}
           onClose={() => {}}
         />
@@ -111,24 +116,33 @@ describe("ThreadActions Move to", () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it("shows platform-accurate shortcut hints on ready threads and hides archive hint when armed or creating", () => {
+  it("shows platform-accurate shortcut hints only for the current thread and hides archive hint when armed, creating, or non-current", () => {
     const archive = () => root.querySelector<HTMLButtonElement>('[data-arm="archive"]')!;
     const caps = () => [...archive().querySelectorAll("kbd")].map((el) => el.textContent);
 
+    vi.stubGlobal("navigator", { platform: "MacIntel", userAgent: "Mac OS X" });
+    mount([], { status: "idle" });
+    expect(caps()).toEqual([]);
+    dispose();
+
+    mount([], { status: "idle", showArchiveShortcut: false });
+    expect(caps()).toEqual([]);
+    dispose();
+
     vi.stubGlobal("navigator", { platform: "Linux x86_64", userAgent: "Linux" });
-    mount([], { status: "running" });
+    mount([], { status: "running", showArchiveShortcut: true });
     expect(caps()).toEqual(["Ctrl", "Shift", "E"]);
     dispose();
 
     vi.stubGlobal("navigator", { platform: "MacIntel", userAgent: "Mac OS X" });
-    mount([], { status: "running" });
+    mount([], { status: "running", showArchiveShortcut: true });
     expect(caps()).toEqual(["⇧", "⌘", "E"]);
     archive().click();
     expect(archive().textContent).toContain("Confirm archive (running)");
     expect(caps()).toEqual([]);
 
     dispose();
-    mount([], { isCreating: true });
+    mount([], { isCreating: true, showArchiveShortcut: true });
     expect(caps()).toEqual([]);
     vi.unstubAllGlobals();
   });

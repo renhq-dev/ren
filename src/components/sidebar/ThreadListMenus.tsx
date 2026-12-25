@@ -234,6 +234,10 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                 thread={m().thread}
                 sidebarState={props.sidebarState}
                 isCreating={props.pendingThreadIds?.has(m().thread.id)}
+                showArchiveShortcut={
+                  props.findInThreadId === m().thread.id &&
+                  !props.pendingThreadIds?.has(m().thread.id)
+                }
                 actions={props.menuActions}
                 canPeek={
                   Boolean(props.onPeek) &&

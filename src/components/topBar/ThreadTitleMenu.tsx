@@ -91,6 +91,7 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
         thread={props.thread}
         sidebarState={props.sidebarState}
         isSubagent={props.isSubagent}
+        showArchiveShortcut
         actions={props.actions}
         onFindInThread={props.onFindInThread}
         onClose={() => props.onOpenChange(false)}

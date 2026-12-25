@@ -14,7 +14,7 @@ import { formatDocumentTitle, threadDisplayName } from "./lib/threads/threads";
 import { asHostId, PrimaryHostContext, hostIdFromKey } from "./lib/daemon/hostRef";
 import { LOCAL_FILE_ORIGIN, type FileOrigin } from "./lib/media/filePreview";
 import { createHostScope } from "./lib/daemon/hostScope";
-import { topModalPanel } from "./lib/interaction/overlay";
+import { popoverOpener, topModalPanel, topPopover } from "./lib/interaction/overlay";
 import {
   focusablesInScope,
   isFocusableTarget,
@@ -636,19 +636,35 @@ export default function App() {
     canCloseDraft: navigation.canCloseDraft,
     closeDraft: newThread.closeDraft,
     readyThread,
+    failedPendingThreadId: () => {
+      if (newThread.newThreadOpen()) return null;
+      const pending = newThread.selectedPending();
+      return pending?.phase === "failed" ? pending.threadId : null;
+    },
     holding: stage.holding,
     afterSwitch: stage.afterSwitch,
     connected: () => daemon.connState() === "connected" && threadClient() !== null,
     stopThread: (id) => void mainStage?.stopThread(id),
-    archiveThread: (id) => void threadActions.handlers.runPower(id, "archive"),
+    archiveThread: (id) => threadActions.handlers.runPower(id, "archive"),
+    dismissFailedThread: (id) => threadActions.handlers.dismissFailed(id),
     confirmArchiveRunningThread: (thread) => {
-      if (threadActions.handlers.powerState(thread.id)?.pending) return;
-      const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      void requestArchiveConfirm(
+      if (threadActions.handlers.powerState(thread.id)?.pending) return Promise.resolve(false);
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const opener =
+        (active ? popoverOpener(active) : undefined) ??
+        (!active || active === document.body ? topPopover()?.opener?.() : undefined) ??
+        active;
+      return requestArchiveConfirm(
         runningThreadArchiveRequest({
           name: threadDisplayName(thread),
           archive: () => threadActions.handlers.runPower(thread.id, "archive"),
-          returnFocus: () => opener,
+          returnFocus: () =>
+            active &&
+            active !== document.body &&
+            active.isConnected &&
+            !active.closest('[data-popover-exiting="true"], [inert]')
+              ? active
+              : opener,
         }),
       );
     },
@@ -656,6 +672,7 @@ export default function App() {
     canDictate: dictationAvailable,
     toggleDictation: () => mainStage?.toggleDictation(),
     mainEl: layout.main,
+    sidebarEl: layout.aside,
     runWhenMainInteractive: layout.runWhenMainInteractive,
     focusDraftComposer: newThread.focusComposer,
     terminalOpen: threadDialogs.terminals.isOpen,

@@ -66,6 +66,7 @@ function mountList(
     threads?: RenAgent[];
     creatingThreadIds?: ReadonlySet<string>;
     selectedId?: string | null;
+    findInThreadId?: string | null;
     draftActive?: boolean;
     onNewThreadIn?: (fid: string) => void;
     onRenameFolder?: (fid: string, name: string) => void;
@@ -130,6 +131,7 @@ function mountList(
           onNewThreadIn={o.onNewThreadIn}
           hostLabelFor={o.hostLabelFor}
           onRegisterFlip={o.onRegisterFlip}
+          findInThreadId={o.findInThreadId}
           threadActions={threadActions}
         />
         <NameDialogHost sheet={false} />
@@ -1016,5 +1018,26 @@ describe("ThreadList contract", () => {
     rootBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
     expect(onPeek).toHaveBeenCalledWith("root");
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("shows the archive shortcut hint only on the active thread's sidebar menu", async () => {
+    vi.stubGlobal("navigator", { platform: "MacIntel", userAgent: "Mac OS X" });
+    mountList({
+      threads: [makeThread("t1", "Current task"), makeThread("t2", "Other task")],
+      selectedId: "t1",
+      findInThreadId: "t1",
+    });
+
+    const openMenuFor = async (title: string) => {
+      listEl()
+        .querySelector<HTMLButtonElement>(`button[aria-label="Actions for ${title}"]`)!
+        .click();
+      await new Promise((r) => requestAnimationFrame(r));
+      const archiveBtn = document.querySelector<HTMLButtonElement>('[data-arm="archive"]')!;
+      return [...archiveBtn.querySelectorAll("kbd")].map((el) => el.textContent);
+    };
+
+    expect(await openMenuFor("Other task")).toEqual([]);
+    expect(await openMenuFor("Current task")).toEqual(["⇧", "⌘", "E"]);
   });
 });

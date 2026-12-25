@@ -76,6 +76,7 @@ interface ThreadActionsProps {
   sidebarState: SidebarState;
   isSubagent?: boolean;
   isCreating?: boolean;
+  showArchiveShortcut?: boolean;
   actions: ThreadActionHandlers;
   onFindInThread?: (byKeyboard?: boolean) => void;
   canPeek?: boolean;
@@ -593,7 +594,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                     {confirmArchive() ? "Confirm archive (running)" : "Archive"}
                   </span>
                 </span>
-                <Show when={!props.isCreating && !confirmArchive()}>
+                <Show when={props.showArchiveShortcut && !props.isCreating && !confirmArchive()}>
                   <ShortcutHint
                     variant="caps"
                     keys={shortcutKeysFor("archiveThread")}

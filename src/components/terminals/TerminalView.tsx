@@ -295,7 +295,18 @@ function TerminalListItem(props: TerminalListItemProps) {
         onDblClick={() => props.onStartRename()}
         onKeyDown={(e) => {
           if (blockRepeatedEnter(e)) return;
-          if (e.key !== "F2") return;
+          if (
+            e.defaultPrevented ||
+            isImeKeyEvent(e) ||
+            e.repeat ||
+            e.metaKey ||
+            e.ctrlKey ||
+            e.altKey ||
+            e.shiftKey ||
+            e.key !== "F2"
+          ) {
+            return;
+          }
           e.preventDefault();
           props.onStartRename();
         }}
@@ -773,8 +784,18 @@ export default function TerminalView(props: TerminalViewProps) {
                         setSwitcher(wasOpen ? null : { trigger, byKeyboard });
                       }}
                       onKeyDown={(e) => {
+                        if (
+                          e.defaultPrevented ||
+                          isImeKeyEvent(e) ||
+                          e.metaKey ||
+                          e.ctrlKey ||
+                          e.altKey ||
+                          e.shiftKey
+                        ) {
+                          return;
+                        }
                         const active = store.active();
-                        if (e.key === "F2" && active) {
+                        if (e.key === "F2" && active && !e.repeat) {
                           e.preventDefault();
                           actions.startRename(active);
                         } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && switcher()) {

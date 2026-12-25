@@ -539,6 +539,26 @@ describe("GitView changes pane", () => {
     expect(panel.getAttribute("role")).toBe("tabpanel");
     expect(panel.getAttribute("aria-labelledby")).toBe(activeTab.id);
 
+    activeTab.focus();
+    const imeTabArrow = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(imeTabArrow, "keyCode", { value: 229 });
+    activeTab.dispatchEvent(imeTabArrow);
+    expect(imeTabArrow.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(activeTab);
+
+    const preventedTabArrow = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    });
+    preventedTabArrow.preventDefault();
+    activeTab.dispatchEvent(preventedTabArrow);
+    expect(document.activeElement).toBe(activeTab);
+
     const viewTrigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
     viewTrigger.click();
     await Promise.resolve();

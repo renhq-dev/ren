@@ -945,13 +945,53 @@ describe("TerminalDialog phone switcher", () => {
     expect(createButtons(openDialog(true, "t1", { isMobile: true }).dialog)).toHaveLength(0);
   });
 
-  it("drops the count for a single terminal and renames the current terminal with F2", () => {
+  it("drops the count for a single terminal and guards F2 rename against modifiers, repeat, IME, and defaultPrevented", () => {
+    const dispatchGuarded = (target: HTMLElement) => {
+      for (const init of [
+        { key: "F2", metaKey: true },
+        { key: "F2", ctrlKey: true },
+        { key: "F2", altKey: true },
+        { key: "F2", shiftKey: true },
+        { key: "F2", repeat: true },
+        { key: "F2", isComposing: true },
+      ]) {
+        const ev = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
+        target.dispatchEvent(ev);
+        expect(ev.defaultPrevented).toBe(false);
+      }
+      const ime = new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true });
+      Object.defineProperty(ime, "keyCode", { value: 229 });
+      target.dispatchEvent(ime);
+      expect(ime.defaultPrevented).toBe(false);
+
+      const prevented = new KeyboardEvent("keydown", {
+        key: "F2",
+        bubbles: true,
+        cancelable: true,
+      });
+      prevented.preventDefault();
+      target.dispatchEvent(prevented);
+      expect(document.querySelector('[role="dialog"][aria-label="Rename terminal"]')).toBeNull();
+    };
+
+    const desktop = openDialog(false, "t1", {
+      isMobile: false,
+      local: [term("t1", { title: "solo" })],
+    });
+    const railRow = desktop.dialog.querySelector<HTMLButtonElement>(
+      '[data-terminal-row="t1"] > button[aria-keyshortcuts="F2"]',
+    )!;
+    dispatchGuarded(railRow);
+    dispose?.();
+    dispose = null;
+
     const { dialog } = openDialog(false, "t1", {
       isMobile: true,
       local: [term("t1", { title: "solo" })],
     });
     const trigger = switcherButton(dialog);
     expect(trigger.textContent).toBe("solo, switch terminal");
+    dispatchGuarded(trigger);
     trigger.dispatchEvent(
       new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true }),
     );

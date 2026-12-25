@@ -2,6 +2,7 @@ import { createRoot, createSignal } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppShortcuts } from "./appShortcuts";
+import type * as OverlayModule from "./overlay";
 import { createSettingsController } from "../settings/settingsController";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { stubFrames } from "../../test/domStubs";
@@ -11,14 +12,25 @@ const overlays = vi.hoisted(() => ({
   open: false,
   modal: false,
   popover: false,
+  popoverOpenerEl: undefined as HTMLElement | undefined,
+  topPopoverOpenerEl: undefined as HTMLElement | undefined,
   dismissTransientPopovers: vi.fn(),
 }));
-vi.mock("./overlay", () => ({
-  hasPopover: () => overlays.popover,
-  isModalOpen: () => overlays.modal,
-  isOverlayOpen: () => overlays.open || overlays.modal || overlays.popover,
-  dismissTransientPopovers: () => overlays.dismissTransientPopovers(),
-}));
+vi.mock("./overlay", async (importOriginal) => {
+  const actual = await importOriginal<typeof OverlayModule>();
+  return {
+    ...actual,
+    hasPopover: () => overlays.popover,
+    isModalOpen: () => overlays.modal,
+    isOverlayOpen: () => overlays.open || overlays.modal || overlays.popover,
+    popoverOpener: () => overlays.popoverOpenerEl,
+    topPopover: () =>
+      overlays.topPopoverOpenerEl
+        ? { opener: () => overlays.topPopoverOpenerEl, close: () => {} }
+        : undefined,
+    dismissTransientPopovers: () => overlays.dismissTransientPopovers(),
+  };
+});
 
 type Key = Partial<
   Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "repeat">
@@ -31,6 +43,8 @@ const CMD_N: Key = { key: "n", code: "KeyN", metaKey: true };
 const CMD_B: Key = { key: "b", code: "KeyB", metaKey: true };
 const CMD_F: Key = { key: "f", code: "KeyF", metaKey: true };
 const CMD_PERIOD: Key = { key: ".", code: "Period", metaKey: true };
+const CMD_LB: Key = { key: "[", code: "BracketLeft", metaKey: true };
+const CMD_RB: Key = { key: "]", code: "BracketRight", metaKey: true };
 const CMD_SHIFT_E: Key = { key: "E", code: "KeyE", metaKey: true, shiftKey: true };
 const CMD_SLASH: Key = { key: "/", code: "Slash", metaKey: true };
 const OPT_SPACE: Key = { key: " ", code: "Space", altKey: true };
@@ -73,11 +87,18 @@ describe("createAppShortcuts", () => {
     overlays.open = false;
     overlays.modal = false;
     overlays.popover = false;
+    overlays.popoverOpenerEl = undefined;
+    overlays.topPopoverOpenerEl = undefined;
     overlays.dismissTransientPopovers.mockReset();
     vi.unstubAllGlobals();
   });
 
-  function setup() {
+  function setup(extra?: {
+    sidebarEl?: () => HTMLElement | undefined;
+    archiveThread?: (id: string) => void | Promise<boolean>;
+    confirmArchiveRunningThread?: (t: RenAgent) => void | Promise<boolean>;
+    dismissFailedThread?: (id: string) => void;
+  }) {
     return createRoot((dispose) => {
       const [booted, setBooted] = createSignal(true);
       const [isMobile, setIsMobile] = createSignal(false);
@@ -87,6 +108,7 @@ describe("createAppShortcuts", () => {
       const [draftHasContent, setDraftHasContent] = createSignal(false);
       const [canCloseDraft, setCanCloseDraft] = createSignal(true);
       const [ready, setReady] = createSignal<RenAgent | null>(null);
+      const [failedPendingId, setFailedPendingId] = createSignal<string | null>(null);
       const [connected, setConnected] = createSignal(true);
       const [holding, setHolding] = createSignal(false);
       const [terminalOpen, setTerminalOpen] = createSignal(false);
@@ -96,12 +118,18 @@ describe("createAppShortcuts", () => {
       const [canDictate, setCanDictate] = createSignal(true);
       const queued: (() => void)[] = [];
       const field: { current: { focus: () => void } | null } = { current: null };
-      const main = { inert: false, querySelector: () => field.current } as unknown as HTMLElement;
+      const mainFocus = vi.fn();
+      const main = {
+        inert: false,
+        focus: mainFocus,
+        querySelector: () => field.current,
+      } as unknown as HTMLElement;
       const spies = {
         closeDraft: vi.fn(() => setDraftOpen(false)),
         stopThread: vi.fn(),
-        archiveThread: vi.fn(),
-        confirmArchiveRunningThread: vi.fn(),
+        archiveThread: vi.fn(extra?.archiveThread ?? (() => {})),
+        dismissFailedThread: vi.fn(extra?.dismissFailedThread ?? (() => {})),
+        confirmArchiveRunningThread: vi.fn(extra?.confirmArchiveRunningThread ?? (() => {})),
         findInThread: vi.fn(),
         toggleDictation: vi.fn(),
         openTerminal: vi.fn(() => setTerminalOpen(true)),
@@ -113,6 +141,7 @@ describe("createAppShortcuts", () => {
         selectThread: vi.fn(),
         focusDraftComposer: vi.fn(),
         beforeOpen: vi.fn(),
+        mainFocus,
       };
       const settings = createSettingsController({
         daemon: fakeDaemon(),
@@ -139,6 +168,7 @@ describe("createAppShortcuts", () => {
         canCloseDraft,
         closeDraft: spies.closeDraft,
         readyThread: ready,
+        failedPendingThreadId: failedPendingId,
         holding,
         afterSwitch: (run) => {
           if (holding()) queued.push(run);
@@ -147,11 +177,13 @@ describe("createAppShortcuts", () => {
         connected,
         stopThread: spies.stopThread,
         archiveThread: spies.archiveThread,
+        dismissFailedThread: spies.dismissFailedThread,
         confirmArchiveRunningThread: spies.confirmArchiveRunningThread,
         findInThread: spies.findInThread,
         canDictate,
         toggleDictation: spies.toggleDictation,
         mainEl: () => main,
+        sidebarEl: extra?.sidebarEl,
         focusDraftComposer: spies.focusDraftComposer,
         terminalOpen,
         isTerminalTopModal: () => terminalOpen() && terminalTopModal(),
@@ -185,6 +217,7 @@ describe("createAppShortcuts", () => {
         setDraftHasContent,
         setCanCloseDraft,
         setReady,
+        setFailedPendingId,
         setConnected,
         setHolding,
         setTerminalOpen,
@@ -316,10 +349,9 @@ describe("createAppShortcuts", () => {
     press({ ...CMD_B, repeat: true });
     expect(ctx.toggleLeftSidebar).toHaveBeenCalledTimes(1);
     press(CMD_F);
-    const repeatFind = press({ ...CMD_F, repeat: true });
-    expect(repeatFind.defaultPrevented).toBe(true);
+    expect(press({ ...CMD_F, repeat: true }).defaultPrevented).toBe(true);
     expect(ctx.findInThread).toHaveBeenCalledTimes(1);
-    expect(overlays.dismissTransientPopovers).toHaveBeenCalledTimes(1);
+    expect(overlays.dismissTransientPopovers).toHaveBeenCalledTimes(2);
     press(CMD_K);
     expect(ctx.switcherOpen()).toBe(true);
     ctx.dispose();
@@ -390,12 +422,12 @@ describe("createAppShortcuts", () => {
     expect(press(CMD_SHIFT_E).defaultPrevented).toBe(false);
     ctx.setConnected(true);
     expect(press({ ...CMD_SHIFT_E, repeat: true }).defaultPrevented).toBe(false);
-    overlays.open = true;
-    expect(press(CMD_SHIFT_E).defaultPrevented).toBe(false);
-    overlays.open = false;
     overlays.modal = true;
     expect(press(CMD_SHIFT_E).defaultPrevented).toBe(false);
     overlays.modal = false;
+    ctx.setSwitcherOpen(true);
+    expect(press(CMD_SHIFT_E).defaultPrevented).toBe(false);
+    ctx.setSwitcherOpen(false);
     ctx.setIsMobile(true);
     ctx.setMobileLeftSidebarOpen(true);
     expect(press(CMD_SHIFT_E).defaultPrevented).toBe(false);
@@ -407,17 +439,21 @@ describe("createAppShortcuts", () => {
     expect(ctx.archiveThread).not.toHaveBeenCalled();
     expect(ctx.confirmArchiveRunningThread).not.toHaveBeenCalled();
 
+    overlays.open = true;
     const composerEvent = press(CMD_SHIFT_E, (e) => {
       Object.defineProperty(e, "target", { value: { tagName: "TEXTAREA" } });
     });
+    overlays.open = false;
     expect(composerEvent.defaultPrevented).toBe(true);
     expect(ctx.archiveThread).toHaveBeenCalledWith("a");
+    expect(overlays.dismissTransientPopovers).toHaveBeenCalledTimes(1);
 
     const running = thread("running");
     ctx.setReady(running);
     expect(press(CMD_SHIFT_E).defaultPrevented).toBe(true);
     expect(ctx.archiveThread).toHaveBeenCalledTimes(1);
     expect(ctx.confirmArchiveRunningThread).toHaveBeenCalledWith(running);
+    expect(overlays.dismissTransientPopovers).toHaveBeenCalledTimes(2);
 
     const initializing = thread("initializing");
     ctx.setReady(initializing);
@@ -461,6 +497,140 @@ describe("createAppShortcuts", () => {
     overlays.popover = true;
     expect(press(optShiftDown).defaultPrevented).toBe(false);
     expect(ctx.stepSubagent).toHaveBeenCalledTimes(2);
+    ctx.dispose();
+  });
+
+  it("dismisses transient popovers on focusComposer, stopTurn, historyBack/Forward, and blocks them inside QuickSwitcher", () => {
+    const doc = { body: {}, activeElement: {} };
+    vi.stubGlobal("document", doc);
+    const ctx = setup();
+    const input = { focus: vi.fn() };
+    ctx.field.current = input;
+    ctx.setReady(thread("running"));
+    overlays.open = true;
+
+    expect(press(CMD_SLASH).defaultPrevented).toBe(true);
+    expect(input.focus).toHaveBeenCalledTimes(1);
+    expect(press(CMD_PERIOD).defaultPrevented).toBe(true);
+    expect(ctx.stopThread).toHaveBeenCalledWith("a");
+    expect(press(CMD_LB).defaultPrevented).toBe(true);
+    expect(win.history.back).toHaveBeenCalledTimes(1);
+    expect(press(CMD_RB).defaultPrevented).toBe(true);
+    expect(win.history.forward).toHaveBeenCalledTimes(1);
+    expect(overlays.dismissTransientPopovers).toHaveBeenCalledTimes(4);
+
+    ctx.setSwitcherOpen(true);
+    for (const chord of [CMD_SHIFT_E, CMD_SLASH, CMD_PERIOD, CMD_LB, CMD_RB]) {
+      expect(press(chord).defaultPrevented).toBe(false);
+    }
+    expect(overlays.dismissTransientPopovers).toHaveBeenCalledTimes(4);
+    ctx.dispose();
+  });
+
+  it("dismisses selected failed pending threads on mod+shift+E even offline and restores post-archive focus", async () => {
+    const body = {};
+    const makeEl = (extra: Record<string, unknown> = {}) => {
+      const node: Record<string, unknown> = {
+        isConnected: true,
+        contains: (target: unknown) => target === node,
+        ...extra,
+      };
+      node.focus = vi.fn(() => {
+        doc.activeElement = node;
+      });
+      return node;
+    };
+    const composer = makeEl();
+    const rowBtn = makeEl();
+    const neighborBtn = makeEl();
+    const archivedRow = makeEl({
+      contains: (target: unknown) => target === archivedRow || target === rowBtn,
+      querySelector: () => rowBtn,
+      closest: () => null,
+    });
+    const sidebarMenu = makeEl({
+      contains: (target: unknown) => target === sidebarMenu,
+    });
+    const sidebarEl = {
+      querySelector: (selector: string) =>
+        selector.includes("thread:a") || selector.includes("thread:failed-1") ? archivedRow : null,
+      querySelectorAll: (selector: string) =>
+        selector.includes("data-thread-row") ? [rowBtn, neighborBtn] : [],
+    } as unknown as HTMLElement;
+    const titleBtn = makeEl();
+    const doc: {
+      body: object;
+      activeElement: object;
+      querySelector: (selector: string) => unknown;
+    } = {
+      body,
+      activeElement: body,
+      querySelector: (selector: string) => {
+        if (selector === "[data-sidebar-menu]") return sidebarMenu;
+        if (selector.includes("thread-title")) return titleBtn;
+        return null;
+      },
+    };
+    vi.stubGlobal("document", doc);
+
+    let archiveResult = true;
+    const ctx = setup({
+      sidebarEl: () => sidebarEl,
+      archiveThread: async () => {
+        doc.activeElement = body;
+        return archiveResult;
+      },
+      dismissFailedThread: () => {
+        ctx.setFailedPendingId(null);
+        ctx.setDraftOpen(true);
+        doc.activeElement = body;
+      },
+    });
+    ctx.field.current = composer as unknown as { focus: () => void };
+
+    ctx.setConnected(false);
+    ctx.setFailedPendingId("failed-1");
+    doc.activeElement = sidebarMenu;
+    overlays.popoverOpenerEl = rowBtn as unknown as HTMLElement;
+    expect(press(CMD_SHIFT_E).defaultPrevented).toBe(true);
+    expect(ctx.dismissFailedThread).toHaveBeenCalledWith("failed-1");
+    expect(overlays.dismissTransientPopovers).toHaveBeenCalledTimes(1);
+    frames.flush();
+    expect(doc.activeElement).toBe(neighborBtn);
+
+    overlays.popoverOpenerEl = undefined;
+    ctx.setConnected(true);
+    ctx.setReady(thread("idle"));
+    ctx.setDraftOpen(true);
+    doc.activeElement = body;
+    press(CMD_SHIFT_E);
+    await Promise.resolve();
+    frames.flush();
+    expect(doc.activeElement).toBe(composer);
+
+    ctx.setDraftOpen(false);
+    doc.activeElement = body;
+    press(CMD_SHIFT_E);
+    await Promise.resolve();
+    frames.flush();
+    expect(doc.activeElement).toBe(titleBtn);
+
+    const userMoved = makeEl();
+    ctx.setDraftOpen(true);
+    doc.activeElement = body;
+    press(CMD_SHIFT_E);
+    await Promise.resolve();
+    doc.activeElement = userMoved;
+    frames.flush();
+    expect(doc.activeElement).toBe(userMoved);
+
+    archiveResult = false;
+    doc.activeElement = body;
+    press(CMD_SHIFT_E);
+    await Promise.resolve();
+    frames.flush();
+    expect(doc.activeElement).toBe(body);
+
     ctx.dispose();
   });
 });

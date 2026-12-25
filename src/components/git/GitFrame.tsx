@@ -2,6 +2,7 @@ import { children, createUniqueId, Show, type JSX } from "solid-js";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
 import type { GitViewItem, GitViewKey } from "../../lib/git/locationDiff";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { resolveTabKey } from "../../lib/interaction/tabs";
 import split from "../ui/SplitDialog.module.css";
 import { GitRailHeader } from "./BranchPill";
@@ -19,7 +20,17 @@ function GitNav(props: {
   let navEl: HTMLDivElement | undefined;
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !NAV_KEYS.has(e.key)) return;
+    if (
+      e.defaultPrevented ||
+      isImeKeyEvent(e) ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.shiftKey ||
+      !NAV_KEYS.has(e.key)
+    ) {
+      return;
+    }
     const items = props.items;
     const current = items.findIndex((item) => item.id === props.value);
     const next = resolveTabKey(

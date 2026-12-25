@@ -16,6 +16,7 @@ type KeyInit = Partial<Parameters<typeof resolveShortcut>[0]>;
 type ResolveOpts = {
   overlayOpen?: boolean;
   otherModalOpen?: boolean;
+  modalOpen?: boolean;
   settingsTopModal?: boolean;
   subagentPeekTopModal?: boolean;
   mac?: boolean;
@@ -223,20 +224,125 @@ describe("resolveShortcut & isEditableTarget", () => {
       resolve({ ...CMD_SHIFT_E, key: "e" }),
       resolve({ ...CMD_SHIFT_E, metaKey: false, ctrlKey: true }, false, false, { mac: false }),
       resolve({ ...CMD_SHIFT_E, target: el("TEXTAREA") }),
-    ]).toEqual(["archiveThread", "archiveThread", "archiveThread", "archiveThread"]);
+      resolve(CMD_SHIFT_E, true, false),
+    ]).toEqual([
+      "archiveThread",
+      "archiveThread",
+      "archiveThread",
+      "archiveThread",
+      "archiveThread",
+    ]);
     expect([
       resolve({ ...CMD_SHIFT_E, shiftKey: false }),
       resolve({ ...CMD_SHIFT_E, altKey: true }),
-      resolve(CMD_SHIFT_E, true, false),
+      resolve(CMD_SHIFT_E, true, false, { modalOpen: true }),
       resolve(CMD_SHIFT_E, false, true),
       resolve({ ...CMD_SHIFT_E, repeat: true }),
       resolve({ ...CMD_SHIFT_E, isComposing: true }),
       resolve({ ...CMD_SHIFT_E, defaultPrevented: true }),
-      resolve({ ...CMD_SLASH, shiftKey: true }),
+      resolve({ ...CMD_SLASH, key: "?", shiftKey: true }),
       resolve({ ...CMD_PERIOD, shiftKey: true }),
       resolve({ ...CMD_LB, shiftKey: true }),
       resolve({ ...CMD_RB, shiftKey: true }),
     ]).toEqual(Array(11).fill(null));
+  });
+
+  it("allows archiveThread, focusComposer, stopTurn, and Mac history under non-modal overlays while blocking under any modal including QuickSwitcher", () => {
+    const chords = [
+      [CMD_SHIFT_E, "archiveThread"],
+      [CMD_SLASH, "focusComposer"],
+      [CMD_PERIOD, "stopTurn"],
+      [CMD_LB, "historyBack"],
+      [CMD_RB, "historyForward"],
+    ] as const;
+    for (const [chord, action] of chords) {
+      expect(resolve(chord, true, false)).toBe(action);
+      expect(resolve(chord, true, false, { modalOpen: true })).toBeNull();
+      expect(resolve(chord, true, true)).toBeNull();
+      expect(resolve({ ...chord, repeat: true }, true, false)).toBeNull();
+    }
+    expect(resolve(CMD_K, true, false, { modalOpen: true })).toBe("quickSwitcher");
+    expect(resolve(CMD_N, true, false, { modalOpen: true })).toBe("newThread");
+    expect(resolve(CMD_SHIFT_O, true, false, { modalOpen: true })).toBe("newThread");
+    expect(resolve(CMD_B, true, false, { modalOpen: true })).toBe("toggleLeftSidebar");
+    expect(resolve(CMD_OPT_B, true, false, { modalOpen: true })).toBe("toggleRightSidebar");
+    expect(resolve(CMD_COMMA, true, false, { modalOpen: true })).toBe("toggleSettings");
+    expect(resolve(CTRL_BQ, true, false, { modalOpen: true })).toBe("toggleTerminals");
+    expect(resolve(OPT_UP, true, false)).toBeNull();
+    expect(resolve(OPT_SHIFT_U, true, false)).toBeNull();
+    expect(resolve(OPT_LEFT, true, false, { mac: false })).toBeNull();
+  });
+
+  it("supports empty e.code, Dvorak/Colemak, non-Latin layouts, and ISO Cmd+Shift+7 without physical key collisions", () => {
+    expect([
+      resolve({ key: "E", code: "", metaKey: true, shiftKey: true }),
+      resolve({ key: "E", code: "KeyD", metaKey: true, shiftKey: true }),
+      resolve({ key: ">", code: "KeyE", metaKey: true, shiftKey: true }),
+      resolve({ key: "У", code: "KeyE", metaKey: true, shiftKey: true }),
+      resolve({ key: "Dead", code: "KeyE", metaKey: true, shiftKey: true }),
+      resolve({ key: "Unidentified", code: "KeyE", metaKey: true, shiftKey: true }),
+      resolve({ key: "л", code: "KeyK", metaKey: true }),
+      resolve({ key: "а", code: "KeyF", metaKey: true }),
+      resolve({ key: "т", code: "KeyN", metaKey: true }),
+      resolve({ key: "и", code: "KeyB", metaKey: true }),
+      resolve({ key: "Щ", code: "KeyO", metaKey: true, shiftKey: true }),
+      resolve({ key: "б", code: "Comma", metaKey: true }),
+      resolve({ key: "ю", code: "Period", metaKey: true }),
+      resolve({ key: "х", code: "BracketLeft", metaKey: true }),
+      resolve({ key: "ъ", code: "BracketRight", metaKey: true }),
+    ]).toEqual([
+      "archiveThread",
+      "archiveThread",
+      null,
+      "archiveThread",
+      "archiveThread",
+      "archiveThread",
+      "quickSwitcher",
+      "findInThread",
+      "newThread",
+      "toggleLeftSidebar",
+      "newThread",
+      "toggleSettings",
+      "stopTurn",
+      "historyBack",
+      "historyForward",
+    ]);
+
+    expect([
+      resolve({ key: "/", code: "Digit7", metaKey: true, shiftKey: true }),
+      resolve({ key: "/", code: "", metaKey: true }),
+      resolve({ key: "/", code: "", metaKey: true, shiftKey: true }),
+      resolve({ key: "め", code: "Slash", metaKey: true }),
+      resolve({ key: "z", code: "Slash", metaKey: true }),
+      resolve({ key: "?", code: "Slash", metaKey: true, shiftKey: true }),
+      resolve({ key: "/", code: "Digit7", metaKey: true, altKey: true }),
+    ]).toEqual([
+      "focusComposer",
+      "focusComposer",
+      "focusComposer",
+      "focusComposer",
+      null,
+      null,
+      null,
+    ]);
+
+    expect([
+      resolve({ key: "`", code: "", ctrlKey: true }),
+      resolve({ key: "b", code: "", metaKey: true, altKey: true }),
+      resolve({ key: "∫", code: "", metaKey: true, altKey: true }),
+      resolve({ key: "U", code: "", altKey: true, shiftKey: true }),
+      resolve({ key: "¨", code: "", altKey: true, shiftKey: true }),
+      resolve({ key: " ", code: "", altKey: true }),
+      resolve({ key: "\u00a0", code: "", altKey: true }),
+    ]).toEqual([
+      "toggleTerminals",
+      "toggleRightSidebar",
+      "toggleRightSidebar",
+      "nextAttention",
+      "nextAttention",
+      "toggleDictation",
+      "toggleDictation",
+    ]);
   });
 });
 
