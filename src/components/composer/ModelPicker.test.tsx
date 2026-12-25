@@ -147,6 +147,40 @@ describe("ModelPicker contract", () => {
     modelLabel.style.display = "none";
     trigger.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
     expect(lines()).toEqual(["Opus", "Codex"]);
+
+    dispose?.();
+    mount({
+      open: false,
+      harness: "claude-work",
+      harnesses: [CLAUDE, CLAUDE_WORK],
+      alternateAccounts: [
+        {
+          id: "claude-work",
+          parentHarnessId: "claude",
+          label: "Work",
+          configDir: null,
+          enabled: true,
+        },
+      ],
+      activeModel: null,
+      value: null,
+    });
+    const noModelTrigger = document.querySelector<HTMLButtonElement>(
+      'button[aria-haspopup="dialog"]',
+    )!;
+    const noModelLines = () => [
+      noModelTrigger.getAttribute("data-tooltip"),
+      noModelTrigger.getAttribute("data-tooltip-detail"),
+    ];
+    expect(noModelLines()).toEqual([null, null]);
+    const accountWrap = noModelTrigger.querySelector<HTMLElement>("[class*='triggerAccountTag']")!;
+    const noModelLabel = noModelTrigger.querySelector<HTMLElement>("[class*='triggerLabel']")!;
+    accountWrap.style.display = "none";
+    noModelTrigger.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    expect(noModelLines()).toEqual(["Work", null]);
+    noModelLabel.style.display = "none";
+    noModelTrigger.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    expect(noModelLines()).toEqual(["Claude (Work)", null]);
   });
 
   it("delays aria-busy spinner, and omits Default when base harness is disabled", () => {

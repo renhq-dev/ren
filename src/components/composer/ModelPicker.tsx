@@ -217,8 +217,9 @@ export function ModelPicker(props: ModelPickerProps) {
   };
 
   const hiddenHarnessOrAccount = () => {
-    if (props.applying || !activeModelId()) return "";
+    if (props.applying) return "";
     const hidden = triggerHidden();
+    if (!activeModelId()) return hidden.account ? (activeAccountTag() ?? "") : "";
     const harnessVisible = showHarnessPrefix() && !hidden.harness;
     const accountVisible = Boolean(activeAccountTag()) && !hidden.account;
     if (!harnessVisible && !accountVisible) return harnessLabel();
@@ -235,7 +236,7 @@ export function ModelPicker(props: ModelPickerProps) {
 
   const triggerTooltipDetail = () => {
     if (props.applying || !triggerHidden().label) return undefined;
-    return pendingStatus() || hiddenHarnessOrAccount() || undefined;
+    return pendingStatus() || (activeModelId() ? hiddenHarnessOrAccount() : "") || undefined;
   };
 
   const triggerTitle = () => {
