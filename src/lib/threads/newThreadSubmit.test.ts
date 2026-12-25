@@ -15,7 +15,10 @@ import type { NewThreadDraft } from "./newThreadResolution";
 import { submitNewThreadDraft, type CreateThreadOptions } from "./newThreadSubmit";
 import { createPendingThreadsOverlay } from "./pendingThreads";
 
-const NEW_THREAD_SEEDS = Array.from({ length: 30 }, (_, i) => 0x7e4d_0001 + i * 6151);
+const NEW_THREAD_SEEDS = [
+  2119196925,
+  ...Array.from({ length: 30 }, (_, i) => 0x7e4d_0001 + i * 6151),
+];
 
 const drain = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
@@ -186,7 +189,6 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                   ? saved
                   : null;
               const text = reusableDraft ? reusableDraft.text : `prompt-${seed}-${step}`;
-              if (reusableDraft) totalReuses++;
               const draft = {
                 ...makeDraft(text, reusableDraft),
                 destination: dest,
@@ -200,6 +202,13 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                     connState,
                     setSelectedId,
                     createThread: (options) => {
+                      if (
+                        reusableDraft &&
+                        options.rawThreadId === reusableDraft.pendingAgentId &&
+                        options.clientMessageId === reusableDraft.pendingClientMessageId
+                      ) {
+                        totalReuses++;
+                      }
                       const deferred = Promise.withResolvers<void>();
                       const id = ++rpcId;
                       const tid = options.rawThreadId;
@@ -315,6 +324,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                 if (entry) {
                   if (rng.bool(0.45)) {
                     trace.push(`clearFailed(${entry.threadId})`);
+                    optimistic.rejectSend(entry.threadId, entry.clientMessageId);
                     pendingThreads.clearPending(entry.threadId);
                   } else if (entry.onRetry) {
                     trace.push(`retry(${entry.threadId})`);
