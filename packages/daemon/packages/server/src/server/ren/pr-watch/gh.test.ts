@@ -298,7 +298,23 @@ describe("gh calls", () => {
     ).rejects.toThrow("unreadable response");
     await expect(
       fetchWorkflowRuns(
-        async () => JSON.stringify([{ databaseId: "nope" }]),
+        async () => JSON.stringify([{ databaseId: "nope", headSha: "m1" }]),
+        "acme/app",
+        "deploy",
+        "m1",
+      ),
+    ).rejects.toThrow("unreadable response");
+    await expect(
+      fetchWorkflowRuns(
+        async () => JSON.stringify([{ databaseId: null, headSha: "m1" }]),
+        "acme/app",
+        "deploy",
+        "m1",
+      ),
+    ).rejects.toThrow("unreadable response");
+    await expect(
+      fetchWorkflowRuns(
+        async () => JSON.stringify([{ databaseId: 5, headSha: null }]),
         "acme/app",
         "deploy",
         "m1",

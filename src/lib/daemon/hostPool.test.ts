@@ -354,6 +354,20 @@ describe("createHostPool", () => {
         report: { id: "r1", report: { status: "available", windows: [] } },
       },
     });
+    opened(gpu, "status.usage_report_changed")[1].emitUpdate({
+      type: "status",
+      payload: {
+        status: "usage_report_changed",
+        report: {
+          id: "r1",
+          account: {},
+          fetchedAt: "2026-12-25T00:00:00.000Z",
+          sourceId: "claude",
+          sourceLabel: "Claude",
+          report: { status: "available", windows: [null] },
+        },
+      },
+    });
     expect(usageChanged).not.toHaveBeenCalled();
     const validReport = {
       id: "r1",

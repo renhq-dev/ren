@@ -286,12 +286,74 @@ function subscribeRenewedEvent(
   return { ready, release };
 }
 
+function isOptionalNullableNumber(value: unknown): boolean {
+  return value === undefined || value === null || typeof value === "number";
+}
+
+function isUsageWindow(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.label === "string" &&
+    isOptionalNullableNumber(value.usedPct) &&
+    isOptionalNullableNumber(value.remainingPct) &&
+    isOptionalNullableNumber(value.shortfallPct)
+  );
+}
+
+function isUsageBalance(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.label === "string" &&
+    typeof value.unit === "string" &&
+    isOptionalNullableNumber(value.used) &&
+    isOptionalNullableNumber(value.remaining) &&
+    isOptionalNullableNumber(value.limit)
+  );
+}
+
+function isUsageDetail(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.label === "string" &&
+    typeof value.value === "string"
+  );
+}
+
+function isUsageProblem(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  switch (value.kind) {
+    case "expired":
+      return typeof value.expiresAt === "string";
+    case "rejected":
+      return typeof value.status === "number";
+    case "no_quota":
+      return typeof value.detail === "string";
+    default:
+      return false;
+  }
+}
+
+function isAvailableUsageReport(report: Record<string, unknown>): boolean {
+  return (
+    report.status === "available" &&
+    Array.isArray(report.windows) &&
+    report.windows.every(isUsageWindow) &&
+    (report.balances === undefined ||
+      (Array.isArray(report.balances) && report.balances.every(isUsageBalance))) &&
+    (report.details === undefined ||
+      (Array.isArray(report.details) && report.details.every(isUsageDetail)))
+  );
+}
+
 function isUsageReportStatus(report: Record<string, unknown>): boolean {
   switch (report.status) {
     case "available":
-      return Array.isArray(report.windows);
+      return isAvailableUsageReport(report);
     case "unavailable":
-      return isRecord(report.problem);
+      return isUsageProblem(report.problem);
     case "error":
       return typeof report.error === "string";
     case "not_fetched":
@@ -312,7 +374,28 @@ function isUsageReportEntry(value: unknown): value is UsageReportEntry {
     typeof entry.sourceLabel === "string" &&
     isRecord(entry.account) &&
     report !== null &&
-    isUsageReportStatus(report)
+    isUsageReportStatus(report) &&
+    (entry.lastSuccessful === undefined ||
+      (isRecord(entry.lastSuccessful) &&
+        typeof entry.lastSuccessful.fetchedAt === "string" &&
+        isRecord(entry.lastSuccessful.report) &&
+        isAvailableUsageReport(entry.lastSuccessful.report))) &&
+    (entry.unresolved === undefined ||
+      (isRecord(entry.unresolved) &&
+        typeof entry.unresolved.tier === "string" &&
+        typeof entry.unresolved.reason === "string" &&
+        typeof entry.unresolved.title === "string" &&
+        typeof entry.unresolved.detail === "string")) &&
+    (entry.loginErrors === undefined ||
+      (Array.isArray(entry.loginErrors) &&
+        entry.loginErrors.every(
+          (item) =>
+            isRecord(item) &&
+            typeof item.harness === "string" &&
+            isRecord(item.report) &&
+            (item.report.status === "unavailable" || item.report.status === "error") &&
+            isUsageReportStatus(item.report),
+        )))
   );
 }
 

@@ -344,8 +344,9 @@ export async function fetchWorkflowRuns(
   );
   const rows = parseJsonArray(stdout);
   return rows.map((row) => {
-    const id = Number(row.databaseId);
-    if (!Number.isFinite(id)) {
+    const id = row.databaseId;
+    const headSha = str(row.headSha);
+    if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0 || !headSha) {
       throw new GhError("transient", "GitHub returned an unreadable response.");
     }
     return {
@@ -354,7 +355,7 @@ export async function fetchWorkflowRuns(
       status: str(row.status) ?? "unknown",
       conclusion: str(row.conclusion),
       url: str(row.url),
-      headSha: str(row.headSha) ?? "",
+      headSha,
     };
   });
 }

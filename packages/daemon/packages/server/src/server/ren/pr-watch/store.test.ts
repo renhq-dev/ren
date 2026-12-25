@@ -52,6 +52,25 @@ describe("pr watch store", () => {
           null,
           { id: "incomplete" },
           watch("pw_bad_wake", { wakes: [null as unknown as Watch["wakes"][number]] }),
+          watch("pw_bad_wake_event", {
+            wakes: [
+              {
+                seq: 1,
+                messageId: "pr-watch:pw_bad_wake_event:1",
+                at: "",
+                events: [null as unknown as Watch["wakes"][number]["events"][number]],
+                ending: null,
+                sent: false,
+              },
+            ],
+          }),
+          watch("pw_bad_pending_event", {
+            pending: {
+              events: [null as unknown as Watch["wakes"][number]["events"][number]],
+              firstAt: 1,
+              ending: null,
+            },
+          }),
           watch("pw_bad_pending", { pending: "bad" as unknown as Watch["pending"] }),
           watch("pw_valid"),
         ],
