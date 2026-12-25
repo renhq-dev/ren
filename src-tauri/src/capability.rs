@@ -692,23 +692,33 @@ mod tests {
         None
     }
 
-    fn strip_cfg_test_modules(tokens: &[Token]) -> Vec<Token> {
+    fn strip_cfg_test_modules(tokens: &[Token]) -> (Vec<Token>, bool) {
         let mut out = Vec::with_capacity(tokens.len());
+        let mut has_unstripped_cfg_test = false;
         let mut i = 0;
         while i < tokens.len() {
-            if tokens[i] == Token::Punct('#')
-                && tokens.get(i + 1) == Some(&Token::Punct('['))
-                && let Some(close) = matching_delim(tokens, i + 1, '[', ']')
-                && is_cfg_test_attr(&tokens[i + 2..close])
-                && let Some(after_item) = skip_cfg_test_item(tokens, close + 1)
-            {
-                i = after_item;
-                continue;
+            if tokens[i] == Token::Punct('#') {
+                if tokens.get(i + 1) == Some(&Token::Punct('['))
+                    && let Some(close) = matching_delim(tokens, i + 1, '[', ']')
+                    && is_cfg_test_attr(&tokens[i + 2..close])
+                {
+                    if let Some(after_item) = skip_cfg_test_item(tokens, close + 1) {
+                        i = after_item;
+                        continue;
+                    }
+                    has_unstripped_cfg_test = true;
+                } else if tokens.get(i + 1) == Some(&Token::Punct('!'))
+                    && tokens.get(i + 2) == Some(&Token::Punct('['))
+                    && let Some(close) = matching_delim(tokens, i + 2, '[', ']')
+                    && is_cfg_test_attr(&tokens[i + 3..close])
+                {
+                    has_unstripped_cfg_test = true;
+                }
             }
             out.push(tokens[i].clone());
             i += 1;
         }
-        out
+        (out, has_unstripped_cfg_test)
     }
 
     fn parse_command_attr(attr_tokens: &[Token]) -> Option<bool> {
@@ -952,7 +962,12 @@ mod tests {
             errors: Vec::new(),
         };
         for (file, source) in files {
-            let tokens = strip_cfg_test_modules(&tokenize_rust(source));
+            let (tokens, has_unstripped_cfg_test) = strip_cfg_test_modules(&tokenize_rust(source));
+            if has_unstripped_cfg_test {
+                parsed.errors.push(format!(
+                    "{file}: test-only #[cfg(...)] is only supported on items"
+                ));
+            }
             let mut i = 0;
             while i < tokens.len() {
                 if tokens[i] == Token::Ident("as".into())
@@ -1393,7 +1408,12 @@ mod tests {
         let mut errors = Vec::new();
 
         for (file, source) in files {
-            let tokens = strip_cfg_test_modules(&tokenize_rust(source));
+            let (tokens, has_unstripped_cfg_test) = strip_cfg_test_modules(&tokenize_rust(source));
+            if has_unstripped_cfg_test {
+                errors.push(format!(
+                    "{file}: test-only #[cfg(...)] is only supported on items"
+                ));
+            }
             if has_forbidden_unsafe_attr(&tokens) {
                 errors.push(format!(
                     "{file}: forbidden unsafe lint override in production code"
@@ -1437,7 +1457,8 @@ mod tests {
             .collect();
         for &leaf in FORBID_UNSAFE_LEAF_MODULES {
             let source = by_file.get(leaf).expect("leaf module present in src/");
-            let tokens = strip_cfg_test_modules(&tokenize_rust(source));
+            let (tokens, has_unstripped_cfg_test) = strip_cfg_test_modules(&tokenize_rust(source));
+            assert!(!has_unstripped_cfg_test, "{leaf} has unstripped cfg(test)");
             assert!(
                 has_module_forbid_unsafe_code(&tokens),
                 "{leaf} must declare #![forbid(unsafe_code)]"
@@ -1528,7 +1549,7 @@ mod tests {
     }
 
     #[test]
-    fn unsafe_confinement_contract_rejects_stale_entries_and_nested_forbid() {
+    fn server_permission_auth_contract_rejects_non_item_cfg_test_bypasses() {
         let auth_with_cfg_field = vec![
             synthetic_auth_rs(),
             (
@@ -1552,6 +1573,49 @@ mod tests {
             ),
         ];
         assert!(verify_server_command_auth(&auth_with_cfg_if, &["allow-secret-op"]).is_err());
+
+        let auth_with_cfg_authorize_stmt = vec![
+            (
+                "native/auth.rs".to_string(),
+                r#"
+                pub(crate) fn authorized_page<R: Runtime>(webview: &Webview<R>) -> Result<Url, String> {
+                    let pinned = webview.state::<ServerPin>();
+                    if caller_allowed(&page, pinned, &home, false) { Ok(page) } else { Err("no".into()) }
+                }
+                pub(crate) fn authorize<R: Runtime>(webview: &Webview<R>) -> Result<(), String> {
+                    #[cfg(test)]
+                    authorized_page(webview)?;
+                    Ok(())
+                }
+                "#
+                .to_string(),
+            ),
+            (
+                "native.rs".to_string(),
+                "#[tauri::command] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { authorize(&webview)?; Ok(()) }"
+                    .to_string(),
+            ),
+        ];
+        assert!(
+            verify_server_command_auth(&auth_with_cfg_authorize_stmt, &["allow-secret-op"])
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn unsafe_confinement_contract_rejects_stale_entries_and_nested_forbid() {
+        let cfg_test_unsafe_block = vec![(
+            "ffi.rs".to_string(),
+            "pub fn f(p: *const u8) { #[cfg(test)] unsafe { std::ptr::read_volatile(p); } }"
+                .to_string(),
+        )];
+        assert!(verify_unsafe_confinement(&cfg_test_unsafe_block, &["ffi.rs"]).is_err());
+
+        let inner_cfg_test_file = vec![(
+            "ffi.rs".to_string(),
+            "#![cfg(test)] pub fn call() { unsafe {} }".to_string(),
+        )];
+        assert!(verify_unsafe_confinement(&inner_cfg_test_file, &["ffi.rs"]).is_err());
 
         for (label, stale_source) in [
             (
