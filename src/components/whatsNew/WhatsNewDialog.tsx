@@ -91,60 +91,62 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
               closeLabel="Close what's new"
               onClose={() => onClose()()}
             />
-            <div
-              ref={(el) => attachScrollFade(el)}
-              class={styles.body}
-              tabIndex={0}
-              role="region"
-              aria-label="Release notes"
-              data-selectable="true"
-            >
-              <Show when={introParagraphs().length > 0}>
-                <div class={styles.introBlock}>
-                  <For each={introParagraphs()}>
-                    {(paragraph) => (
-                      <p class={styles.intro}>
-                        <InlineNodes nodes={tokenizeInlineMarkdown(paragraph)} />
-                      </p>
-                    )}
-                  </For>
-                </div>
-              </Show>
-              <For each={notes().groups}>
-                {(group) => (
-                  <section class={styles.group}>
-                    <h3 class={styles.groupHeading}>
-                      <span>{group.heading}</span>
-                      <span class={styles.groupCount}>{group.items.length}</span>
-                    </h3>
-                    <ul class={styles.items}>
-                      <For each={group.items}>
-                        {(item) => {
-                          const entry = parseReleaseNoteEntry(item);
-                          return (
-                            <li class={styles.entry}>
-                              <Show when={entry.title}>
-                                {(title) => (
-                                  <p class={styles.entryTitle}>
-                                    <InlineNodes nodes={title()} />
-                                  </p>
-                                )}
-                              </Show>
-                              <For each={entry.paragraphs}>
-                                {(paragraph) => (
-                                  <p class={styles.entryDesc}>
-                                    <InlineNodes nodes={paragraph} />
-                                  </p>
-                                )}
-                              </For>
-                            </li>
-                          );
-                        }}
-                      </For>
-                    </ul>
-                  </section>
-                )}
-              </For>
+            <div class={styles.bodyFrame}>
+              <div
+                ref={(el) => attachScrollFade(el)}
+                class={styles.body}
+                tabIndex={0}
+                role="region"
+                aria-label="Release notes"
+                data-selectable="true"
+              >
+                <Show when={introParagraphs().length > 0}>
+                  <div class={styles.introBlock}>
+                    <For each={introParagraphs()}>
+                      {(paragraph) => (
+                        <p class={styles.intro}>
+                          <InlineNodes nodes={tokenizeInlineMarkdown(paragraph)} />
+                        </p>
+                      )}
+                    </For>
+                  </div>
+                </Show>
+                <For each={notes().groups}>
+                  {(group) => (
+                    <section class={styles.group}>
+                      <h3 class={styles.groupHeading}>
+                        <span>{group.heading}</span>
+                        <span class={styles.groupCount}>{group.items.length}</span>
+                      </h3>
+                      <ul class={styles.items}>
+                        <For each={group.items}>
+                          {(item) => {
+                            const entry = parseReleaseNoteEntry(item);
+                            return (
+                              <li class={styles.entry}>
+                                <Show when={entry.title}>
+                                  {(title) => (
+                                    <p class={styles.entryTitle}>
+                                      <InlineNodes nodes={title()} />
+                                    </p>
+                                  )}
+                                </Show>
+                                <For each={entry.paragraphs}>
+                                  {(paragraph) => (
+                                    <p class={styles.entryDesc}>
+                                      <InlineNodes nodes={paragraph} />
+                                    </p>
+                                  )}
+                                </For>
+                              </li>
+                            );
+                          }}
+                        </For>
+                      </ul>
+                    </section>
+                  )}
+                </For>
+              </div>
             </div>
             <DialogFooter
               class={styles.footer}

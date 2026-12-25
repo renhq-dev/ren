@@ -80,4 +80,31 @@
     outline-offset: -2px;
     box-shadow: inset 0 0 0 2px var(--ring);
   }
+
+  .focusFrame {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .focusFrame:has(> .focusPane:focus-visible)::after,
+  .focusFrame:has(> .edgeFade > .focusPane:focus-visible)::after,
+  .focusFrame:has(> .edgeFade > * > .focusPane:focus-visible)::after {
+    content: "";
+    position: absolute;
+    inset: var(--focus-pane-inset, var(--space-1));
+    z-index: 2;
+    border-radius: var(--focus-pane-radius, var(--radius-focus-pane));
+    corner-shape: var(--corner-shape, round);
+    box-shadow: inset 0 0 0 2px var(--ring);
+    outline: var(--focus-region-outline);
+    outline-offset: -2px;
+    pointer-events: none;
+  }
+
+  .focusPane {
+    outline: none;
+  }
 }

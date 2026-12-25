@@ -231,54 +231,47 @@ function SkillDetail(props: {
         disabled={!props.connected}
         onAction={() => void load()}
       />
-      <div class={styles.detail}>
-        <SettingsScroll
-          class={styles.scroller}
-          tabIndex={0}
-          role="region"
-          aria-label={props.skill.name}
-        >
-          <div class={list.list}>
-            <Show when={props.skill.description}>
-              <p class={parts.lead} data-selectable="true">
-                {props.skill.description}
-              </p>
-            </Show>
-            <div class={list.groupCard}>
-              <FactList>
-                <Show when={props.harnessCatalog.length > 0 || props.skill.providers.length === 0}>
-                  <FactRow label="Harnesses">
-                    {describeSkillHarnesses(props.skill, props.harnessCatalog)}
-                  </FactRow>
-                </Show>
-                <Show when={props.skill.providers.length > 0}>
-                  <FactRow label="Runs">{describeSkillRuns(props.skill)}</FactRow>
-                </Show>
-                <Show when={props.skill.paths.length > 0}>
-                  <FactRow label="Path" mono full>
-                    {props.skill.paths.join("\n")}
-                  </FactRow>
-                </Show>
-              </FactList>
-            </div>
-            <Show when={body()}>
-              {(text) => (
-                <>
-                  <SectionHeader as="h3">SKILL.md</SectionHeader>
-                  <div class={styles.document} data-host-id={props.hostId ?? ""}>
-                    <Markdown
-                      text={text()}
-                      compact
-                      hostId={props.hostId}
-                      readFile={props.client.readFile}
-                    />
-                  </div>
-                </>
-              )}
-            </Show>
+      <SettingsScroll tabIndex={0} role="region" aria-label={props.skill.name}>
+        <div class={list.list}>
+          <Show when={props.skill.description}>
+            <p class={parts.lead} data-selectable="true">
+              {props.skill.description}
+            </p>
+          </Show>
+          <div class={list.groupCard}>
+            <FactList>
+              <Show when={props.harnessCatalog.length > 0 || props.skill.providers.length === 0}>
+                <FactRow label="Harnesses">
+                  {describeSkillHarnesses(props.skill, props.harnessCatalog)}
+                </FactRow>
+              </Show>
+              <Show when={props.skill.providers.length > 0}>
+                <FactRow label="Runs">{describeSkillRuns(props.skill)}</FactRow>
+              </Show>
+              <Show when={props.skill.paths.length > 0}>
+                <FactRow label="Path" mono full>
+                  {props.skill.paths.join("\n")}
+                </FactRow>
+              </Show>
+            </FactList>
           </div>
-        </SettingsScroll>
-      </div>
+          <Show when={body()}>
+            {(text) => (
+              <>
+                <SectionHeader as="h3">SKILL.md</SectionHeader>
+                <div class={styles.document} data-host-id={props.hostId ?? ""}>
+                  <Markdown
+                    text={text()}
+                    compact
+                    hostId={props.hostId}
+                    readFile={props.client.readFile}
+                  />
+                </div>
+              </>
+            )}
+          </Show>
+        </div>
+      </SettingsScroll>
     </>
   );
 }

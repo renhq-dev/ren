@@ -174,51 +174,53 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
   };
 
   return (
-    <div
-      ref={(el) => (scroller = el)}
-      class={styles.scroller}
-      tabIndex={0}
-      role="region"
-      aria-label={regionLabel()}
-      data-selectable="true"
-      data-lightbox-gallery=""
-      onClick={onContentClick}
-    >
-      <div class={styles.doc}>
-        <Show when={doc().frontmatter.length > 0}>
-          <dl class={styles.frontmatter} aria-label="Document metadata">
-            <For each={doc().frontmatter}>
-              {(entry) => (
-                <div class={styles.metaEntry}>
-                  <dt class={styles.metaKey}>{entry.key}</dt>
-                  <dd class={styles.metaValue}>{entry.value}</dd>
-                </div>
+    <div class={styles.scrollerFrame}>
+      <div
+        ref={(el) => (scroller = el)}
+        class={styles.scroller}
+        tabIndex={0}
+        role="region"
+        aria-label={regionLabel()}
+        data-selectable="true"
+        data-lightbox-gallery=""
+        onClick={onContentClick}
+      >
+        <div class={styles.doc}>
+          <Show when={doc().frontmatter.length > 0}>
+            <dl class={styles.frontmatter} aria-label="Document metadata">
+              <For each={doc().frontmatter}>
+                {(entry) => (
+                  <div class={styles.metaEntry}>
+                    <dt class={styles.metaKey}>{entry.key}</dt>
+                    <dd class={styles.metaValue}>{entry.value}</dd>
+                  </div>
+                )}
+              </For>
+            </dl>
+          </Show>
+          <div class={styles.segments}>
+            <Keyed each={doc().segments} by={(seg) => `${fileIdentity()}\0${seg.key}`}>
+              {(seg) => (
+                <Switch>
+                  <Match when={seg().kind === "code"}>
+                    <CodeBlock
+                      lang={(seg() as Extract<DocumentSegment, { kind: "code" }>).lang}
+                      code={(seg() as Extract<DocumentSegment, { kind: "code" }>).code}
+                    />
+                  </Match>
+                  <Match when={seg().kind === "markdown"}>
+                    <Markdown
+                      segment
+                      blocks={(seg() as Extract<DocumentSegment, { kind: "markdown" }>).blocks}
+                      listCode={(block) => <CodeBlock lang={block.lang} code={block.code} />}
+                      hostId={remoteHostId()}
+                      readFile={props.readFile}
+                    />
+                  </Match>
+                </Switch>
               )}
-            </For>
-          </dl>
-        </Show>
-        <div class={styles.segments}>
-          <Keyed each={doc().segments} by={(seg) => `${fileIdentity()}\0${seg.key}`}>
-            {(seg) => (
-              <Switch>
-                <Match when={seg().kind === "code"}>
-                  <CodeBlock
-                    lang={(seg() as Extract<DocumentSegment, { kind: "code" }>).lang}
-                    code={(seg() as Extract<DocumentSegment, { kind: "code" }>).code}
-                  />
-                </Match>
-                <Match when={seg().kind === "markdown"}>
-                  <Markdown
-                    segment
-                    blocks={(seg() as Extract<DocumentSegment, { kind: "markdown" }>).blocks}
-                    listCode={(block) => <CodeBlock lang={block.lang} code={block.code} />}
-                    hostId={remoteHostId()}
-                    readFile={props.readFile}
-                  />
-                </Match>
-              </Switch>
-            )}
-          </Keyed>
+            </Keyed>
+          </div>
         </div>
       </div>
     </div>

@@ -32,9 +32,13 @@
   color: var(--text-muted);
 }
 
+.scrollerFrame {
+  composes: focusFrame from "../../styles/scroll.module.css";
+}
+
 .scroller {
   composes: body from "../../styles/scroll.module.css";
-  composes: focusRegion from "../../styles/scroll.module.css";
+  composes: focusPane from "../../styles/scroll.module.css";
   position: relative;
   overflow-x: hidden;
   touch-action: pan-y;

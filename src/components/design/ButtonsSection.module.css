@@ -238,6 +238,30 @@
   gap: var(--space-3);
 }
 
+.focusPaneShell {
+  display: flex;
+  flex-direction: column;
+  height: 112px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-canvas);
+}
+
+.focusPaneFrame {
+  composes: focusFrame from "../../styles/scroll.module.css";
+}
+
+.focusPaneScroller {
+  composes: body from "../../styles/scroll.module.css";
+  composes: focusPane from "../../styles/scroll.module.css";
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
 .announceDemo {
   display: flex;
   flex-direction: column;

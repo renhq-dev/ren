@@ -491,6 +491,10 @@
   touch-action: pan-y;
 }
 
+.mainWrap[data-top-bar] {
+  --timeline-focus-top: var(--stage-bar-h);
+}
+
 .mainWrap[data-top-bar-title],
 .mainWrap[data-notice-below-bar],
 :root[data-shell="macos"] .mainWrap[data-top-bar] {

@@ -322,6 +322,42 @@ function parseTransitionLayer(layer: string): { property: string | null; duratio
 
 const isZeroDuration = (token: string) => /^0(?:\.0+)?(?:m?s)$/i.test(token.trim());
 
+const BANNED_FOCUS_OUTLINE_TRANSITION_PROPS = new Set([
+  "outline",
+  "outline-width",
+  "outline-offset",
+]);
+
+function findFocusOutlineTransitionOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (!r.file.endsWith(".module.css")) continue;
+    for (const [property, value] of r.entries) {
+      if (property === "transition") {
+        for (const layer of splitTopLevel(value)) {
+          const parsed = parseTransitionLayer(layer);
+          const prop = parsed.property?.toLowerCase();
+          if (!prop || !BANNED_FOCUS_OUTLINE_TRANSITION_PROPS.has(prop)) continue;
+          if (!parsed.duration || !isZeroDuration(parsed.duration)) {
+            offenders.push(`${label(r)} ${layer}`);
+          }
+        }
+      } else if (property === "transition-property") {
+        const durations = splitTopLevel(r.decls.get("transition-duration") ?? "");
+        const props = splitTopLevel(value);
+        for (let i = 0; i < props.length; i++) {
+          const prop = props[i].toLowerCase();
+          if (!BANNED_FOCUS_OUTLINE_TRANSITION_PROPS.has(prop)) continue;
+          if (!isZeroDuration(durations[i] ?? durations[0] ?? "")) {
+            offenders.push(`${label(r)} transition-property: ${value}`);
+          }
+        }
+      }
+    }
+  }
+  return offenders;
+}
+
 function findBoxShadowTransitionOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
   for (const r of rules) {
@@ -1774,6 +1810,24 @@ describe("spring parity and compositor guardrails", () => {
       ],
       stale: ["synthetic/stale.module.css .gone"],
     });
+
+    expect(
+      findFocusOutlineTransitionOffenders(RULES),
+      "Do not animate outline, outline-width, or outline-offset so keyboard focus rings stay instantaneous",
+    ).toEqual([]);
+    const syntheticOutlineTransition = parseRules(
+      "synthetic/outlineTransition.module.css",
+      `
+        .bad { transition: outline 150ms ease-out; }
+        .badOffset { transition: outline-offset var(--dur-press) var(--ease-out); }
+        .okMedia { transition: outline-color var(--dur-press) var(--ease-out); }
+        .okZero { transition: outline 0ms; }
+      `,
+    );
+    expect(findFocusOutlineTransitionOffenders(syntheticOutlineTransition)).toEqual([
+      "synthetic/outlineTransition.module.css:2 .bad outline 150ms ease-out",
+      "synthetic/outlineTransition.module.css:3 .badOffset outline-offset var(--dur-press) var(--ease-out)",
+    ]);
 
     expect(
       findHoverOnlyRevealWithoutFocusOffenders(RULES),

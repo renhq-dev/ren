@@ -131,7 +131,7 @@
   composes: edgeFade from "../../styles/scroll.module.css";
   --scroll-fade-size: 10px;
   margin-top: 0;
-  margin-left: -4px;
+  margin-left: -8px;
 }
 
 .listFrame::before {
@@ -165,9 +165,9 @@
 .list {
   composes: thin from "../../styles/scroll.module.css";
   composes: focusRegion from "../../styles/scroll.module.css";
-  padding-left: 4px;
-  padding-right: 4px;
-  padding-bottom: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape, round);
   max-height: min(320px, calc(var(--vv-height, 100dvh) * 0.45));
   overscroll-behavior-y: auto;
   overflow-anchor: none;
@@ -216,6 +216,10 @@
   position: absolute;
   inset: calc(var(--row-hit-gap, var(--gap-list)) / -2) 0;
   z-index: -1;
+}
+
+.list .stepBtn {
+  padding: 5px 6px;
 }
 
 .singleStepBtn {
@@ -383,6 +387,10 @@
   outline-offset: 2px;
 }
 
+.list .stepBtn:focus-visible {
+  outline-offset: -2px;
+}
+
 .stepBtn:focus-visible .verb,
 .stepBtn:focus-visible .statusSlot:not(.statusSlotFailed, .statusSlotCanceled) {
   color: var(--text-primary);
@@ -462,6 +470,10 @@
     inset: min(0px, calc(50% - 22px)) -4px;
   }
 
+  .list .stepBtn {
+    padding-block: 0;
+  }
+
   .singleStepBtn {
     min-height: 20px;
   }
@@ -478,7 +490,7 @@
 }
 
 .detailCard {
-  margin: 4px 0 6px calc(15px + var(--gap-inline));
+  margin: 4px 6px 6px calc(6px + 15px + var(--gap-inline));
   border-radius: var(--radius-md);
   corner-shape: var(--corner-shape, round);
   background: var(--bg-surface);

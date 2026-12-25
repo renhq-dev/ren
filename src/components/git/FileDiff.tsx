@@ -102,71 +102,73 @@ export function FileDiff(props: FileDiffProps) {
           </div>
         )}
       </Show>
-      <div
-        ref={virtual.ref}
-        class={`${styles.body} ${props.file ? "" : styles.bodyStage}`}
-        style={{
-          "--diff-line-h": `${LINE_HEIGHT_PX}px`,
-          "--diff-meta-h": `${DIFF_META_HEIGHT_PX}px`,
-          ...(virtual.virtualized() ? { "--max-cols": String(virtual.maxCols()) } : {}),
-        }}
-        data-virtualized={virtual.virtualized() ? "true" : undefined}
-        tabIndex={0}
-        role="region"
-        aria-label={props.path ? `Diff for ${props.path}` : "Diff"}
-        data-selectable="true"
-      >
-        <Show
-          when={diffKey()}
-          keyed
-          fallback={
-            <Show
-              when={!props.loading}
-              fallback={<LoadingPane label="Loading diff" shown={props.loadingShown} />}
-            >
-              <MessagePane
-                error={props.isError}
-                title={props.isError ? "Couldn't load diff" : props.fallback}
-                detail={props.isError ? props.fallback : null}
-              >
-                <Show when={props.onRetry}>
-                  {(onRetry) => <PaneAction onClick={() => onRetry()()}>Retry</PaneAction>}
-                </Show>
-              </MessagePane>
-            </Show>
-          }
+      <div class={styles.bodyFrame}>
+        <div
+          ref={virtual.ref}
+          class={`${styles.body} ${props.file ? "" : styles.bodyStage}`}
+          style={{
+            "--diff-line-h": `${LINE_HEIGHT_PX}px`,
+            "--diff-meta-h": `${DIFF_META_HEIGHT_PX}px`,
+            ...(virtual.virtualized() ? { "--max-cols": String(virtual.maxCols()) } : {}),
+          }}
+          data-virtualized={virtual.virtualized() ? "true" : undefined}
+          tabIndex={0}
+          role="region"
+          aria-label={props.path ? `Diff for ${props.path}` : "Diff"}
+          data-selectable="true"
         >
-          {(_path) => (
-            <Show
-              when={virtual.window()}
-              fallback={
-                <div class={styles.lines}>
-                  <DiffLines lines={lines()} />
-                </div>
-              }
-            >
-              {(win) => (
-                <div class={styles.lines}>
-                  <div
-                    class={styles.spacer}
-                    style={{ height: `${win().topSpacerPx}px` }}
-                    aria-hidden="true"
-                  />
-                  <VirtualRows
-                    class={styles.rows}
-                    items={virtual.visibleItems()}
-                    render={(line) => <DiffRow line={line} />}
-                  />
-                  <div
-                    class={styles.spacer}
-                    style={{ height: `${win().bottomSpacerPx}px` }}
-                    aria-hidden="true"
-                  />
-                </div>
-              )}
-            </Show>
-          )}
-        </Show>
+          <Show
+            when={diffKey()}
+            keyed
+            fallback={
+              <Show
+                when={!props.loading}
+                fallback={<LoadingPane label="Loading diff" shown={props.loadingShown} />}
+              >
+                <MessagePane
+                  error={props.isError}
+                  title={props.isError ? "Couldn't load diff" : props.fallback}
+                  detail={props.isError ? props.fallback : null}
+                >
+                  <Show when={props.onRetry}>
+                    {(onRetry) => <PaneAction onClick={() => onRetry()()}>Retry</PaneAction>}
+                  </Show>
+                </MessagePane>
+              </Show>
+            }
+          >
+            {(_path) => (
+              <Show
+                when={virtual.window()}
+                fallback={
+                  <div class={styles.lines}>
+                    <DiffLines lines={lines()} />
+                  </div>
+                }
+              >
+                {(win) => (
+                  <div class={styles.lines}>
+                    <div
+                      class={styles.spacer}
+                      style={{ height: `${win().topSpacerPx}px` }}
+                      aria-hidden="true"
+                    />
+                    <VirtualRows
+                      class={styles.rows}
+                      items={virtual.visibleItems()}
+                      render={(line) => <DiffRow line={line} />}
+                    />
+                    <div
+                      class={styles.spacer}
+                      style={{ height: `${win().bottomSpacerPx}px` }}
+                      aria-hidden="true"
+                    />
+                  </div>
+                )}
+              </Show>
+            )}
+          </Show>
+        </div>
       </div>
     </>
   );

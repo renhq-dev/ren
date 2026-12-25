@@ -123,7 +123,10 @@
 .plan {
   composes: focusRegion from "../../styles/scroll.module.css";
   min-height: calc(var(--text-sm) * var(--text-sm-leading) + 10px);
-  padding: 10px var(--pad-surface-x) 0;
+  margin: 10px var(--space-2) 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
 }
 
 .questions {

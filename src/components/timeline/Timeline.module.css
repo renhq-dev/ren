@@ -6,6 +6,26 @@
   flex-direction: column;
 }
 
+.wrap:not([data-embedded]):has(> .scroll:focus-visible)::after {
+  content: "";
+  position: absolute;
+  top: var(--timeline-focus-top, var(--space-2));
+  right: var(--space-2);
+  bottom: var(--timeline-focus-bottom, var(--space-2));
+  left: var(--space-2);
+  z-index: var(--z-composer);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  box-shadow: inset 0 0 0 2px var(--ring);
+  outline: var(--focus-region-outline);
+  outline-offset: -2px;
+  pointer-events: none;
+}
+
+.wrap[data-search-open]:not([data-embedded]):has(> .scroll:focus-visible)::after {
+  top: calc(var(--timeline-focus-top, var(--space-2)) + 52px);
+}
+
 .wrap[data-offstage] {
   position: absolute;
   inset: 0;
@@ -31,7 +51,7 @@
 
 .scroll {
   composes: body from "../../styles/scroll.module.css";
-  composes: focusRegion from "../../styles/scroll.module.css";
+  composes: focusPane from "../../styles/scroll.module.css";
   --timeline-pad-top: calc(var(--space-4) + var(--bar-inset, 0px));
   position: relative;
   isolation: isolate;

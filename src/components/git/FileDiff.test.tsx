@@ -58,7 +58,10 @@ describe("FileDiff contract", () => {
         ),
         host,
       );
-      return host.querySelector('[role="region"]')!.previousElementSibling?.textContent ?? null;
+      return (
+        host.querySelector('[role="region"]')!.parentElement!.previousElementSibling?.textContent ??
+        null
+      );
     };
     expect(check("src/lib/one.ts", { additions: 3, deletions: 1, tag: null })).toBe(
       "src/lib/+3−13 additions, 1 deletion",

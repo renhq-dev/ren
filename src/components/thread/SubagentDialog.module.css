@@ -43,21 +43,9 @@
   white-space: nowrap;
 }
 
-.transcript:has(> .body:focus-visible)::before {
-  top: 2px;
-  left: 2px;
-  right: 2px;
-}
-
-.transcript:has(> .body:focus-visible)::after {
-  bottom: 2px;
-  left: 2px;
-  right: 2px;
-}
-
 .body {
   composes: body from "../../styles/scroll.module.css";
-  composes: focusRegion from "../../styles/scroll.module.css";
+  composes: focusPane from "../../styles/scroll.module.css";
   position: relative;
   scrollbar-gutter: stable both-edges;
   overflow-anchor: none;

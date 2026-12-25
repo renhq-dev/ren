@@ -230,31 +230,33 @@ function VisualDialogContent(props: VisualDialogContentProps) {
         closeLabel="Close visual"
         onClose={() => props.onClose()}
       />
-      <div
-        ref={(el) => {
-          bodyEl = el;
-        }}
-        class={styles.body}
-        data-host-id={props.target.hostId ?? ""}
-      >
+      <div class={styles.bodyFrame}>
         <div
           ref={(el) => {
-            contentEl = el;
+            bodyEl = el;
           }}
-          class={styles.bodyContent}
+          class={styles.body}
+          data-host-id={props.target.hostId ?? ""}
         >
-          <Switch fallback={<LoadingPane class={styles.loading} label="Loading visual" />}>
-            <Match when={entry()?.visual}>
-              {(visual) => <VisualShadow class={styles.shadowHost} visual={visual()} />}
-            </Match>
-            <Match when={entry() !== undefined}>
-              <VisualDialogFrame
-                target={props.target}
-                panelEl={props.panelEl}
-                onClose={props.onClose}
-              />
-            </Match>
-          </Switch>
+          <div
+            ref={(el) => {
+              contentEl = el;
+            }}
+            class={styles.bodyContent}
+          >
+            <Switch fallback={<LoadingPane class={styles.loading} label="Loading visual" />}>
+              <Match when={entry()?.visual}>
+                {(visual) => <VisualShadow class={styles.shadowHost} visual={visual()} />}
+              </Match>
+              <Match when={entry() !== undefined}>
+                <VisualDialogFrame
+                  target={props.target}
+                  panelEl={props.panelEl}
+                  onClose={props.onClose}
+                />
+              </Match>
+            </Switch>
+          </div>
         </div>
       </div>
     </>

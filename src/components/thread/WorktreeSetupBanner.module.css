@@ -58,6 +58,8 @@
 
 .cardBody {
   composes: focusRegion from "../../styles/scroll.module.css";
+  border-radius: inherit;
+  corner-shape: inherit;
 }
 
 .wrap:not(.wrapInline) .card > :not(:last-child) {

@@ -259,38 +259,43 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
           {`Showing lines ${LINE_NUMBER_FORMAT.format(view().start + 1)}–${LINE_NUMBER_FORMAT.format(view().end)} of ${LINE_NUMBER_FORMAT.format(lineCount())}`}
         </p>
       </Show>
-      <div
-        ref={virtual.ref}
-        class={styles.scroller}
-        style={{
-          "--line-h": `${LINE_HEIGHT_PX}px`,
-          "--gutter": `${digits()}ch`,
-          ...(virtual.virtualized() ? { "--max-cols": String(virtual.maxCols()) } : {}),
-        }}
-        data-virtualized={virtual.virtualized() ? "true" : undefined}
-        tabIndex={0}
-        role="region"
-        aria-label={`${fileBaseName(props.target.path)} contents`}
-        data-selectable="true"
-      >
-        <div class={styles.code}>
-          <Show when={virtual.window()} fallback={<Index each={shownLines()}>{renderLine}</Index>}>
-            {(win) => (
-              <>
-                <div
-                  class={styles.spacer}
-                  style={{ height: `${win().topSpacerPx}px` }}
-                  aria-hidden="true"
-                />
-                <VirtualRows items={virtual.visibleItems()} render={renderVirtualLine} />
-                <div
-                  class={styles.spacer}
-                  style={{ height: `${win().bottomSpacerPx}px` }}
-                  aria-hidden="true"
-                />
-              </>
-            )}
-          </Show>
+      <div class={styles.scrollerFrame}>
+        <div
+          ref={virtual.ref}
+          class={styles.scroller}
+          style={{
+            "--line-h": `${LINE_HEIGHT_PX}px`,
+            "--gutter": `${digits()}ch`,
+            ...(virtual.virtualized() ? { "--max-cols": String(virtual.maxCols()) } : {}),
+          }}
+          data-virtualized={virtual.virtualized() ? "true" : undefined}
+          tabIndex={0}
+          role="region"
+          aria-label={`${fileBaseName(props.target.path)} contents`}
+          data-selectable="true"
+        >
+          <div class={styles.code}>
+            <Show
+              when={virtual.window()}
+              fallback={<Index each={shownLines()}>{renderLine}</Index>}
+            >
+              {(win) => (
+                <>
+                  <div
+                    class={styles.spacer}
+                    style={{ height: `${win().topSpacerPx}px` }}
+                    aria-hidden="true"
+                  />
+                  <VirtualRows items={virtual.visibleItems()} render={renderVirtualLine} />
+                  <div
+                    class={styles.spacer}
+                    style={{ height: `${win().bottomSpacerPx}px` }}
+                    aria-hidden="true"
+                  />
+                </>
+              )}
+            </Show>
+          </div>
         </div>
       </div>
     </div>

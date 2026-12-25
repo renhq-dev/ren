@@ -153,6 +153,18 @@
   color: inherit;
 }
 
+.item:focus-visible,
+.folderBtn:focus-visible {
+  outline: none;
+}
+
+.rowWrap:has(> .item:focus-visible),
+.folderWrap:has(> .folderBtn:focus-visible) {
+  outline: var(--focus-region-outline);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+
 .item::after,
 .folderBtn::after {
   content: "";
@@ -253,6 +265,10 @@
   margin-right: 2px;
   flex-shrink: 0;
   color: var(--surface-muted-ink);
+}
+
+.rowAction:focus-visible {
+  outline-offset: 1px;
 }
 
 @media (any-hover: hover) {

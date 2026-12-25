@@ -108,7 +108,19 @@
   }
 
   .underline > .tab:focus-visible {
+    outline: none;
+  }
+
+  .underline > .tab:focus-visible::after {
+    content: "";
+    position: absolute;
+    inset: 3px 1px 4px;
+    border-radius: var(--radius-sm);
+    corner-shape: var(--corner-shape, round);
+    box-shadow: inset 0 0 0 2px var(--ring);
+    outline: var(--focus-region-outline);
     outline-offset: -2px;
+    pointer-events: none;
   }
 
   .underline > .indicator {

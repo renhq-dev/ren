@@ -142,66 +142,68 @@ function ArchiveWarningPanel(props: {
         closeDisabled={props.running}
         onClose={props.onClose}
       />
-      <div
-        ref={(el) => attachScrollFade(el)}
-        class={styles.body}
-        tabIndex={0}
-        role="region"
-        aria-label={bodyLabel()}
-      >
-        <Show
-          when={notice()}
-          fallback={
-            <ul class={styles.groups} aria-label="Warnings">
-              <For each={groups()}>
-                {(group) => (
-                  <li class={styles.group}>
-                    <Show when={group.title}>
-                      {(title) => (
-                        <span class={styles.groupTitle}>
-                          <span class={styles.groupIcon} aria-hidden="true">
-                            <FolderTree size={13} strokeWidth={1.85} />
-                          </span>
-                          <span
-                            class={styles.groupName}
-                            data-tooltip={title()}
-                            data-tooltip-overflow="true"
-                          >
-                            {title()}
-                          </span>
-                        </span>
-                      )}
-                    </Show>
-                    <Callout variant="filled" tone="danger" class={styles.linesCallout}>
-                      <ul class={styles.lines}>
-                        <For each={group.lines}>{(line) => <WarningLine line={line} />}</For>
-                      </ul>
-                    </Callout>
-                  </li>
-                )}
-              </For>
-            </ul>
-          }
+      <div class={styles.bodyFrame}>
+        <div
+          ref={(el) => attachScrollFade(el)}
+          class={styles.body}
+          tabIndex={0}
+          role="region"
+          aria-label={bodyLabel()}
         >
-          {(left) => (
-            <Callout
-              variant="filled"
-              tone="warn"
-              role="status"
-              class={styles.notice}
-              icon={<TriangleExclamationPoint size={13} strokeWidth={1.85} aria-hidden="true" />}
-            >
-              <div class={styles.noticeText}>
-                <span>{LEFT_BEHIND}</span>
-                <span class={styles.noticePath} data-selectable="true">
-                  {left().path}
-                </span>
-                <span class={styles.noticeReason}>{left().reason}</span>
-              </div>
-            </Callout>
-          )}
-        </Show>
-        <ErrorBanner class={styles.error} message={error()} onDismiss={() => setError(null)} />
+          <Show
+            when={notice()}
+            fallback={
+              <ul class={styles.groups} aria-label="Warnings">
+                <For each={groups()}>
+                  {(group) => (
+                    <li class={styles.group}>
+                      <Show when={group.title}>
+                        {(title) => (
+                          <span class={styles.groupTitle}>
+                            <span class={styles.groupIcon} aria-hidden="true">
+                              <FolderTree size={13} strokeWidth={1.85} />
+                            </span>
+                            <span
+                              class={styles.groupName}
+                              data-tooltip={title()}
+                              data-tooltip-overflow="true"
+                            >
+                              {title()}
+                            </span>
+                          </span>
+                        )}
+                      </Show>
+                      <Callout variant="filled" tone="danger" class={styles.linesCallout}>
+                        <ul class={styles.lines}>
+                          <For each={group.lines}>{(line) => <WarningLine line={line} />}</For>
+                        </ul>
+                      </Callout>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            }
+          >
+            {(left) => (
+              <Callout
+                variant="filled"
+                tone="warn"
+                role="status"
+                class={styles.notice}
+                icon={<TriangleExclamationPoint size={13} strokeWidth={1.85} aria-hidden="true" />}
+              >
+                <div class={styles.noticeText}>
+                  <span>{LEFT_BEHIND}</span>
+                  <span class={styles.noticePath} data-selectable="true">
+                    {left().path}
+                  </span>
+                  <span class={styles.noticeReason}>{left().reason}</span>
+                </div>
+              </Callout>
+            )}
+          </Show>
+          <ErrorBanner class={styles.error} message={error()} onDismiss={() => setError(null)} />
+        </div>
       </div>
       <DialogFooter>
         <Show

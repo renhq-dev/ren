@@ -652,9 +652,18 @@ export function Timeline(props: TimelineProps) {
       : timelineClearance(),
   );
 
+  const focusBottom = createMemo(() =>
+    embedded
+      ? undefined
+      : `max(var(--space-2), calc(${props.bottomInset}px - var(--composer-drop, 0px) + var(--space-2)))`,
+  );
+
   return (
     <div
       class={styles.wrap}
+      style={focusBottom() ? { "--timeline-focus-bottom": focusBottom() } : undefined}
+      data-embedded={embedded ? "" : undefined}
+      data-search-open={!embedded && props.searchOpen ? "" : undefined}
       data-offstage={props.offstage ? "" : undefined}
       data-context-scope=""
       data-host-id={hostId() ?? ""}

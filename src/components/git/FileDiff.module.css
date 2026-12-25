@@ -24,9 +24,13 @@
   color: var(--text-muted);
 }
 
+.bodyFrame {
+  composes: focusFrame from "../../styles/scroll.module.css";
+}
+
 .body {
   composes: body from "../../styles/scroll.module.css";
-  composes: focusRegion from "../../styles/scroll.module.css";
+  composes: focusPane from "../../styles/scroll.module.css";
   --pad-compact-x: 18px;
   overflow-x: hidden;
   touch-action: pan-y;

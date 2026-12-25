@@ -5,9 +5,14 @@
   letter-spacing: var(--text-sm-tracking);
 }
 
+.bodyFrame {
+  composes: focusFrame from "../../styles/scroll.module.css";
+  --focus-pane-radius: var(--radius-md);
+}
+
 .body {
   composes: body from "../../styles/scroll.module.css";
-  composes: focusRegion from "../../styles/scroll.module.css";
+  composes: focusPane from "../../styles/scroll.module.css";
   touch-action: pan-y;
   padding: var(--pad-surface-y) var(--space-2);
   display: flex;

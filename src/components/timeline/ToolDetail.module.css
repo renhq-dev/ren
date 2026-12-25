@@ -1,6 +1,8 @@
 .detail {
   composes: thin from "../../styles/scroll.module.css";
   composes: focusRegion from "../../styles/scroll.module.css";
+  border-radius: inherit;
+  corner-shape: inherit;
   max-height: 260px;
   font-family: var(--font-mono);
   font-size: var(--text-sm);

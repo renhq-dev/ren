@@ -20,7 +20,7 @@ export interface SettingsScrollProps extends Omit<JSX.HTMLAttributes<HTMLDivElem
 }
 
 export function SettingsScroll(props: SettingsScrollProps) {
-  const [local, rest] = splitProps(props, ["class", "ref", "scrollFadeOptions"]);
+  const [local, rest] = splitProps(props, ["class", "ref", "scrollFadeOptions", "hidden"]);
   let scrollEl: HTMLDivElement | undefined;
   onMount(() => {
     if (!scrollEl) return;
@@ -31,14 +31,16 @@ export function SettingsScroll(props: SettingsScrollProps) {
     attachScrollFade(scrollEl, opts);
   });
   return (
-    <div
-      {...rest}
-      ref={(el) => {
-        scrollEl = el;
-        local.ref?.(el);
-      }}
-      class={`${styles.scroll} ${local.class ?? ""}`}
-    />
+    <div class={styles.paneFrame} hidden={local.hidden}>
+      <div
+        {...rest}
+        ref={(el) => {
+          scrollEl = el;
+          local.ref?.(el);
+        }}
+        class={`${styles.scroll} ${local.class ?? ""}`}
+      />
+    </div>
   );
 }
 

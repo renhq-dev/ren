@@ -89,71 +89,76 @@ function RewindPanel(props: RewindPanelProps) {
         onClose={() => props.onClose()}
       />
 
-      <div ref={(el) => attachScrollFade(el, { focusLabel: "Rewind details" })} class={styles.body}>
+      <div class={styles.bodyFrame}>
         <div
-          ref={(el) => attachScrollFade(el, { size: SCROLL_FADE_SM })}
-          class={styles.preview}
-          tabIndex={0}
-          role="region"
-          aria-label="Message to rewind"
-          data-selectable="true"
-        >
-          {preview()}
-        </div>
-
-        <Show
-          when={props.target.modes.length > 1}
-          fallback={
-            <div class={styles.scope}>
-              <span class={styles.scopeLabel}>{MODE_COPY[mode()].label}</span>
-              <span class={styles.scopeDescription}>{MODE_COPY[mode()].description}</span>
-            </div>
-          }
+          ref={(el) => attachScrollFade(el, { focusLabel: "Rewind details" })}
+          class={styles.body}
         >
           <div
-            ref={(el) =>
-              attachHoverGlide(el, {
-                rows: "label:not(:has(:disabled))",
-                isSelected: (row) => Boolean(row.querySelector("input:checked")),
-              })
-            }
-            role="radiogroup"
-            aria-label="What to rewind"
-            class={styles.options}
+            ref={(el) => attachScrollFade(el, { size: SCROLL_FADE_SM })}
+            class={styles.preview}
+            tabIndex={0}
+            role="region"
+            aria-label="Message to rewind"
+            data-selectable="true"
           >
-            <For each={props.target.modes}>
-              {(option) => (
-                <ChoiceRow
-                  type="radio"
-                  variant="card"
-                  name={radioName}
-                  checked={mode() === option}
-                  disabled={props.running}
-                  label={MODE_COPY[option].label}
-                  description={MODE_COPY[option].description}
-                  onChange={() => {
-                    setMode(option);
-                    setError(null);
-                  }}
-                />
-              )}
-            </For>
+            {preview()}
           </div>
-        </Show>
 
-        <Show when={rewindRevertsFiles(mode())}>
-          <Callout
-            variant="filled"
-            tone="danger"
-            role="note"
-            class={styles.banner}
-            icon={<TriangleExclamationPoint size={13} strokeWidth={1.85} aria-hidden="true" />}
+          <Show
+            when={props.target.modes.length > 1}
+            fallback={
+              <div class={styles.scope}>
+                <span class={styles.scopeLabel}>{MODE_COPY[mode()].label}</span>
+                <span class={styles.scopeDescription}>{MODE_COPY[mode()].description}</span>
+              </div>
+            }
           >
-            Uncommitted file changes made since this message will be reverted. Changes made by
-            commands may stay.
-          </Callout>
-        </Show>
-        <ErrorBanner class={styles.error} message={error()} onDismiss={() => setError(null)} />
+            <div
+              ref={(el) =>
+                attachHoverGlide(el, {
+                  rows: "label:not(:has(:disabled))",
+                  isSelected: (row) => Boolean(row.querySelector("input:checked")),
+                })
+              }
+              role="radiogroup"
+              aria-label="What to rewind"
+              class={styles.options}
+            >
+              <For each={props.target.modes}>
+                {(option) => (
+                  <ChoiceRow
+                    type="radio"
+                    variant="card"
+                    name={radioName}
+                    checked={mode() === option}
+                    disabled={props.running}
+                    label={MODE_COPY[option].label}
+                    description={MODE_COPY[option].description}
+                    onChange={() => {
+                      setMode(option);
+                      setError(null);
+                    }}
+                  />
+                )}
+              </For>
+            </div>
+          </Show>
+
+          <Show when={rewindRevertsFiles(mode())}>
+            <Callout
+              variant="filled"
+              tone="danger"
+              role="note"
+              class={styles.banner}
+              icon={<TriangleExclamationPoint size={13} strokeWidth={1.85} aria-hidden="true" />}
+            >
+              Uncommitted file changes made since this message will be reverted. Changes made by
+              commands may stay.
+            </Callout>
+          </Show>
+          <ErrorBanner class={styles.error} message={error()} onDismiss={() => setError(null)} />
+        </div>
       </div>
 
       <DialogFooter status={blocked() ?? undefined}>

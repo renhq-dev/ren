@@ -8,17 +8,21 @@
   letter-spacing: var(--text-sm-tracking);
 }
 
+.paneFrame {
+  composes: focusFrame from "../../styles/scroll.module.css";
+}
+
+.paneFrame[hidden] {
+  display: none;
+}
+
 .scroll {
   composes: body from "../../styles/scroll.module.css";
-  composes: focusRegion from "../../styles/scroll.module.css";
+  composes: focusPane from "../../styles/scroll.module.css";
   display: flex;
   flex-direction: column;
   scroll-padding-block: var(--space-6);
   touch-action: pan-y;
-}
-
-.scroll[hidden] {
-  display: none;
 }
 
 .search {

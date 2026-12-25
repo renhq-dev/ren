@@ -53,12 +53,14 @@ interface ReadingTranscriptProps {
 
 export function ReadingTranscript(props: ReadingTranscriptProps) {
   return (
-    <div
-      ref={(el) => props.ref(el)}
-      class={`${styles.transcript} ${props.class ?? ""}`}
-      data-safe-bottom={props.safeBottom ? "" : undefined}
-    >
-      {props.children}
+    <div class={styles.transcriptFrame}>
+      <div
+        ref={(el) => props.ref(el)}
+        class={`${styles.transcript} ${props.class ?? ""}`}
+        data-safe-bottom={props.safeBottom ? "" : undefined}
+      >
+        {props.children}
+      </div>
     </div>
   );
 }

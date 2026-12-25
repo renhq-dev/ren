@@ -121,6 +121,12 @@
   }
 }
 
+.glass[data-collapsed] > button:focus-visible,
+.glass[data-collapsed] > * > button:focus-visible,
+.mobileSlot > button:focus-visible {
+  outline-offset: -2px;
+}
+
 .glass[data-collapsed] > button:active:not(:disabled, [aria-disabled="true"]),
 .glass[data-collapsed] > * > button:active:not(:disabled, [aria-disabled="true"]) {
   transform: none;

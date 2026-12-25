@@ -305,7 +305,6 @@ export default function SubagentView(
         ref={(el) => {
           transcriptEl = el;
         }}
-        class={styles.transcript}
         safeBottom
       >
         <Show when={timeline()} keyed>

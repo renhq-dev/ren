@@ -27,7 +27,9 @@ import { Disclosure } from "../ui/Disclosure";
 import { InlineAction, InlineExternalLink } from "../ui/InlineLink";
 import { Markdown } from "../ui/Markdown";
 import { Pill } from "../ui/Pill";
+import { SearchField } from "../ui/SearchField";
 import { Select } from "../ui/Select";
+import form from "../ui/FormControls.module.css";
 import list from "../ui/SettingsList.module.css";
 import { SplitRow } from "../ui/SplitRow";
 import { MessageCard } from "../timeline/MessageCard";
@@ -305,6 +307,9 @@ export function ButtonsSection() {
     setSwitches((prev) => ({ ...prev, [key]: next }));
   const [focusHarness, setFocusHarness] = createSignal("claude");
   const [focusTab, setFocusTab] = createSignal<"all" | "pinned">("all");
+  const [focusUnderlineTab, setFocusUnderlineTab] = createSignal<"all" | "pinned">("all");
+  const [focusQuery, setFocusQuery] = createSignal("");
+  const [focusInput, setFocusInput] = createSignal("Focus ring sample");
   const [rowOpen, setRowOpen] = createSignal(false);
   const [open, setOpen] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
@@ -668,11 +673,12 @@ export function ButtonsSection() {
 
       <Specimen
         title="Focus rings"
-        source="reset.css Select Switch ChoiceRow Tabs SplitRow InlineLink Markdown"
-        note="Buttons, pickers, switches, tabs, choice cards, and split rows wear 2px solid var(--ring); inline prose links wear 1.5px solid var(--ring) with 2px horizontal breathing and zero layout shift. Tab across the samples to compare."
+        source="reset.css scroll.module.css FormControls SearchField Tabs SplitRow"
+        note="Three instantaneous :focus-visible tiers: Tier 1 buttons, rows, and links (2px solid var(--ring), 1.5px on inline links); Tier 2 text inputs and search fields (border-color + 1px inner ring); Tier 3 scrollable reading panes (concentric inset frame above fades). Tab across all three tiers to compare."
         wide
       >
         <div class={styles.focusBox} data-focus-parity-specimen="">
+          <Caption>Tier 1 — Buttons, rows &amp; links</Caption>
           <div class={s.row}>
             <Button variant="secondary" size="sm">
               Action button
@@ -689,6 +695,13 @@ export function ButtonsSection() {
               items={FOCUS_TAB_ITEMS}
               value={focusTab()}
               onChange={setFocusTab}
+            />
+            <Tabs
+              variant="underline"
+              aria-label="Browse views"
+              items={FOCUS_TAB_ITEMS}
+              value={focusUnderlineTab()}
+              onChange={setFocusUnderlineTab}
             />
           </div>
           <div class={styles.focusGrid}>
@@ -740,6 +753,44 @@ export function ButtonsSection() {
             </InlineExternalLink>
             .
           </p>
+          <Caption>Tier 2 — Text inputs &amp; search</Caption>
+          <div class={styles.focusGrid}>
+            <input
+              type="text"
+              class={form.input}
+              value={focusInput()}
+              aria-label="Sample text input"
+              onInput={(e) => setFocusInput(e.currentTarget.value)}
+            />
+            <SearchField
+              variant="inline"
+              query={focusQuery()}
+              onQuery={setFocusQuery}
+              placeholder="Search skills…"
+              aria-label="Sample search field"
+            />
+          </div>
+          <Caption>Tier 3 — Scrollable reading pane</Caption>
+          <div class={styles.focusPaneShell}>
+            <div class={styles.focusPaneFrame}>
+              <div
+                class={styles.focusPaneScroller}
+                tabIndex={0}
+                role="region"
+                aria-label="Sample reading pane"
+              >
+                <p class={styles.focusInline}>
+                  Full-bleed dialog and reading scrollers paint a single concentric rounded inset
+                  ring on their non-scrolling frame overlay, staying crisp above edge fades without
+                  clipped corners.
+                </p>
+                <p class={styles.focusInline}>
+                  Scroll or press ArrowDown while focused here to verify the focus ring stays fixed
+                  around the viewport instead of scrolling with the text.
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
       </Specimen>
 

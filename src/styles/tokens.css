@@ -159,6 +159,7 @@
   --radius-md: 10px;
   --radius-lg: 14px;
   --radius-xl: 20px;
+  --radius-focus-pane: calc(var(--radius-xl) - 1px - var(--space-1));
   --radius-bubble: 23px;
   --radius-composer: 27px;
   --radius-full: 9999px;
@@ -568,6 +569,7 @@
 
 @media (prefers-contrast: more) {
   :root {
+    --ring: var(--accent-hover);
     --border-subtle: #2b323c;
     --border-default: #3e4651;
     --border-card: var(--border-strong);
