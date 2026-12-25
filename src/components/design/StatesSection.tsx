@@ -757,7 +757,15 @@ export function StatesSection() {
             <Caption>Attention</Caption>
           </span>
           <span class={styles.mark}>
-            <Button variant="secondary" tone="accent" size="md" icon aria-label="Options: 1 on">
+            <Button
+              variant="secondary"
+              tone="accent"
+              size="md"
+              icon
+              aria-label="Options: 1 on"
+              data-tooltip="Options"
+              data-tooltip-detail="1 on"
+            >
               <SlidersHorizontal size={16} strokeWidth={1.85} />
             </Button>
             <Caption>Options</Caption>
