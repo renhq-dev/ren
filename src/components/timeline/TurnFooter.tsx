@@ -3,32 +3,14 @@ import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import Split from "lucide-solid/icons/split";
 import X from "lucide-solid/icons/x";
 import { createDelayedPending } from "../../lib/pending";
+import { createSharedClock } from "../../lib/platform/clock";
 import { formatThreadActionError } from "../../lib/threads/threadActions";
 import { formatDuration, formatFullTimestamp, formatRelativeTime } from "../../lib/timeline/turns";
 import { Button } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
 import styles from "./TurnFooter.module.css";
 
-const [nowTick, setNowTick] = createSignal(Date.now());
-let nowTickSubscribers = 0;
-let nowTickTimer: number | undefined;
-
-function subscribeNowTick() {
-  if (nowTickSubscribers === 0) {
-    setNowTick(Date.now());
-    if (typeof window !== "undefined") {
-      nowTickTimer = window.setInterval(() => setNowTick(Date.now()), 30_000);
-    }
-  }
-  nowTickSubscribers++;
-  onCleanup(() => {
-    nowTickSubscribers--;
-    if (nowTickSubscribers === 0 && nowTickTimer !== undefined) {
-      window.clearInterval(nowTickTimer);
-      nowTickTimer = undefined;
-    }
-  });
-}
+const useTurnFooterClock = createSharedClock(30_000);
 
 interface TurnFooterProps {
   text: string;
@@ -95,7 +77,7 @@ export function TurnFooterReserve() {
 }
 
 export function TurnFooter(props: TurnFooterProps) {
-  subscribeNowTick();
+  const nowTick = useTurnFooterClock();
   const fork = untrack(() => props.fork) ?? createForkRun();
   const meta = createMemo(() => {
     const rel = formatRelativeTime(props.timestamp, nowTick());

@@ -20,6 +20,7 @@ import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
+import { createInterval } from "../../lib/platform/clock";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { prWatchWorkItemId, withoutPrWatchWork } from "../../lib/prWatch/prWatchDetails";
@@ -100,12 +101,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
     () => props.open && (commands().length > 0 || threads().length > 0 || harness().length > 0),
   );
   const [nowMs, setNowMs] = createSignal(Date.now());
-  createEffect(() => {
-    if (!hasTimedRows()) return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    onCleanup(() => window.clearInterval(id));
-  });
+  createInterval(() => setNowMs(Date.now()), 1000, { enabled: hasTimedRows, immediate: true });
   const formatAge = (iso: string | null | undefined): string | null => {
     if (!iso) return null;
     const ms = Date.parse(iso);

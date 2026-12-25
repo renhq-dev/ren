@@ -328,23 +328,46 @@ function isNegatedRemoteTest(test: AstNode): boolean {
   return false;
 }
 
-function hasEmptyStringFallback(node: AstNode): boolean {
+function isPreviewHostAttrCall(node: AstNode, previewHostAttrLocals: ReadonlySet<string>): boolean {
+  let current = node;
+  while (current.type === "ParenthesizedExpression" && isNode(current.expression)) {
+    current = current.expression;
+  }
+  return (
+    current.type === "CallExpression" &&
+    isNode(current.callee) &&
+    current.callee.type === "Identifier" &&
+    typeof current.callee.name === "string" &&
+    previewHostAttrLocals.has(current.callee.name)
+  );
+}
+
+function hasEmptyStringFallback(
+  node: AstNode,
+  previewHostAttrLocals: ReadonlySet<string>,
+): boolean {
   if (node.type === "Literal") return node.value === "";
   if (node.type === "ParenthesizedExpression" && isNode(node.expression)) {
-    return hasEmptyStringFallback(node.expression);
+    return hasEmptyStringFallback(node.expression, previewHostAttrLocals);
   }
+  if (isPreviewHostAttrCall(node, previewHostAttrLocals)) return true;
   if (node.type === "LogicalExpression" && (node.operator === "??" || node.operator === "||")) {
-    return isNode(node.right) && hasEmptyStringFallback(node.right);
+    return isNode(node.right) && hasEmptyStringFallback(node.right, previewHostAttrLocals);
   }
   if (node.type === "ConditionalExpression") {
     const branch =
       isNode(node.test) && isNegatedRemoteTest(node.test) ? node.consequent : node.alternate;
-    return isNode(branch) && hasEmptyStringFallback(branch);
+    return isNode(branch) && hasEmptyStringFallback(branch, previewHostAttrLocals);
   }
-  if (node.type === "CallExpression") {
+  if (
+    node.type === "CallExpression" &&
+    isNode(node.callee) &&
+    node.callee.type === "Identifier" &&
+    node.callee.name === "createMemo"
+  ) {
     const args = Array.isArray(node.arguments) ? node.arguments : [];
     const first = args[0];
-    return isNode(first) && hasEmptyStringFallback(first);
+    return isNode(first) && hasEmptyStringFallback(first, previewHostAttrLocals);
   }
   if (
     node.type === "ArrowFunctionExpression" ||
@@ -352,21 +375,46 @@ function hasEmptyStringFallback(node: AstNode): boolean {
     node.type === "FunctionDeclaration"
   ) {
     if (!isNode(node.body)) return false;
-    if (node.body.type !== "BlockStatement") return hasEmptyStringFallback(node.body);
+    if (node.body.type !== "BlockStatement") {
+      return hasEmptyStringFallback(node.body, previewHostAttrLocals);
+    }
     const statements = Array.isArray(node.body.body) ? node.body.body : [];
     const lastReturn = [...statements]
       .reverse()
       .find((stmt): stmt is AstNode => isNode(stmt) && stmt.type === "ReturnStatement");
     return Boolean(
-      lastReturn && isNode(lastReturn.argument) && hasEmptyStringFallback(lastReturn.argument),
+      lastReturn &&
+      isNode(lastReturn.argument) &&
+      hasEmptyStringFallback(lastReturn.argument, previewHostAttrLocals),
     );
   }
   return false;
 }
 
-function findRightSidebarHostIdOffenders(file: string, code: string): string[] {
-  const { program } = parseTsx(file, code);
-  const bindings = new Map<string, AstNode>();
+function findHostIdOffenders(
+  file: string,
+  code: string,
+  options?: { required?: boolean },
+): { offenders: string[]; checked: number } {
+  const { program, module } = parseTsx(file, code);
+  const previewHostAttrLocals = new Set<string>();
+  for (const imp of module.staticImports) {
+    if (!/(?:^|\/)filePreview(?:\.ts)?$/.test(imp.moduleRequest.value)) continue;
+    for (const entry of imp.entries) {
+      if (
+        !entry.isType &&
+        entry.importName.kind === "Name" &&
+        entry.importName.name === "previewHostAttr"
+      ) {
+        previewHostAttrLocals.add(entry.localName.value);
+      }
+    }
+  }
+
+  const bindings = new Map<string, AstNode | null>();
+  const registerBinding = (name: string, target: AstNode) => {
+    bindings.set(name, bindings.has(name) ? null : target);
+  };
   walk(program, (node) => {
     if (
       node.type === "VariableDeclarator" &&
@@ -375,14 +423,14 @@ function findRightSidebarHostIdOffenders(file: string, code: string): string[] {
       typeof node.id.name === "string" &&
       isNode(node.init)
     ) {
-      bindings.set(node.id.name, node.init);
+      registerBinding(node.id.name, node.init);
     } else if (
       node.type === "FunctionDeclaration" &&
       isNode(node.id) &&
       node.id.type === "Identifier" &&
       typeof node.id.name === "string"
     ) {
-      bindings.set(node.id.name, node);
+      registerBinding(node.id.name, node);
     }
   });
 
@@ -392,7 +440,12 @@ function findRightSidebarHostIdOffenders(file: string, code: string): string[] {
     const attr = jsxAttributes(node).get("data-host-id");
     if (attr) hostAttrs.push(attr);
   });
-  if (hostAttrs.length === 0) return [`${file}: missing data-host-id attribute`];
+  if (hostAttrs.length === 0) {
+    return {
+      offenders: options?.required ? [`${file}: missing data-host-id attribute`] : [],
+      checked: 0,
+    };
+  }
 
   const offenders: string[] = [];
   for (const attr of hostAttrs) {
@@ -404,7 +457,7 @@ function findRightSidebarHostIdOffenders(file: string, code: string): string[] {
     if (val.type === "Literal" && val.value === "") continue;
     if (val.type === "JSXExpressionContainer" && isNode(val.expression)) {
       const expr = val.expression;
-      if (hasEmptyStringFallback(expr)) continue;
+      if (hasEmptyStringFallback(expr, previewHostAttrLocals)) continue;
       if (
         expr.type === "CallExpression" &&
         isNode(expr.callee) &&
@@ -412,14 +465,14 @@ function findRightSidebarHostIdOffenders(file: string, code: string): string[] {
         typeof expr.callee.name === "string"
       ) {
         const target = bindings.get(expr.callee.name);
-        if (target && hasEmptyStringFallback(target)) continue;
+        if (target && hasEmptyStringFallback(target, previewHostAttrLocals)) continue;
       }
     }
     offenders.push(
       `${file}:${lineAt(code, attr.start)} data-host-id lacks explicit "" fallback for local host`,
     );
   }
-  return offenders;
+  return { offenders, checked: hostAttrs.length };
 }
 
 describe("design system TSX contracts", () => {
@@ -566,25 +619,52 @@ describe("design system TSX contracts", () => {
     ]);
   });
 
-  it('keeps an explicit "" fallback on RightSidebar data-host-id', () => {
-    const file = "src/components/rightSidebar/RightSidebar.tsx";
-    expect(findRightSidebarHostIdOffenders(file, sources.get(file)!)).toEqual([]);
+  it('requires an explicit "" fallback (or previewHostAttr) on every data-host-id in src/components and keeps RightSidebar required', () => {
+    const rightSidebarFile = "src/components/rightSidebar/RightSidebar.tsx";
+    expect(
+      findHostIdOffenders(rightSidebarFile, sources.get(rightSidebarFile)!, { required: true })
+        .offenders,
+      'RightSidebar.tsx must keep data-host-id with explicit "" fallback for primary host',
+    ).toEqual([]);
+
+    const componentFiles = tsxFiles.filter((file) => file.startsWith("src/components/"));
+    let totalChecked = 0;
+    const offenders: string[] = [];
+    for (const file of componentFiles) {
+      const result = findHostIdOffenders(file, sources.get(file)!);
+      totalChecked += result.checked;
+      offenders.push(...result.offenders);
+    }
+    expect(totalChecked).toBeGreaterThan(0);
+    expect(
+      offenders,
+      'Add explicit "" fallback for primary host on data-host-id (or use previewHostAttr for unresolved previews)',
+    ).toEqual([]);
 
     expect(
-      findRightSidebarHostIdOffenders(
+      findHostIdOffenders(
+        "synthetic/RightSidebarMissing.tsx",
+        `export function Missing() { return <div />; }`,
+        { required: true },
+      ).offenders,
+    ).toEqual(["synthetic/RightSidebarMissing.tsx: missing data-host-id attribute"]);
+
+    expect(
+      findHostIdOffenders(
         "synthetic/RightSidebar.tsx",
         `
           export function BadInline(props: { host?: { hostId: string; isPrimary: boolean } }) {
             return <div data-host-id={props.host && !props.host.isPrimary ? props.host.hostId : undefined} />;
           }
         `,
-      ),
+        { required: true },
+      ).offenders,
     ).toEqual([
       'synthetic/RightSidebar.tsx:3 data-host-id lacks explicit "" fallback for local host',
     ]);
 
     expect(
-      findRightSidebarHostIdOffenders(
+      findHostIdOffenders(
         "synthetic/RightSidebarMemo.tsx",
         `
           export function BadMemo(props: { host?: { hostId: string; isPrimary: boolean } }) {
@@ -595,13 +675,14 @@ describe("design system TSX contracts", () => {
             return <div data-host-id={contentHostAttr()} />;
           }
         `,
-      ),
+        { required: true },
+      ).offenders,
     ).toEqual([
       'synthetic/RightSidebarMemo.tsx:7 data-host-id lacks explicit "" fallback for local host',
     ]);
 
     expect(
-      findRightSidebarHostIdOffenders(
+      findHostIdOffenders(
         "synthetic/RightSidebarInverted.tsx",
         `
           export function BadInverted(props: { host?: { hostId: string; isPrimary: boolean }; remote?: boolean }) {
@@ -612,13 +693,14 @@ describe("design system TSX contracts", () => {
             return <div data-host-id={contentHostAttr()} />;
           }
         `,
-      ),
+        { required: true },
+      ).offenders,
     ).toEqual([
       'synthetic/RightSidebarInverted.tsx:7 data-host-id lacks explicit "" fallback for local host',
     ]);
 
     expect(
-      findRightSidebarHostIdOffenders(
+      findHostIdOffenders(
         "synthetic/RightSidebarOk.tsx",
         `
           export function GoodMemo(props: { host?: { hostId: string; isPrimary: boolean }; remote?: boolean }) {
@@ -629,8 +711,50 @@ describe("design system TSX contracts", () => {
             return <div data-host-id={contentHostAttr()} />;
           }
         `,
-      ),
+        { required: true },
+      ).offenders,
     ).toEqual([]);
+
+    expect(
+      findHostIdOffenders(
+        "synthetic/Surfaces.tsx",
+        `
+          import { previewHostAttr, previewHostAttr as hostAttr } from "../../lib/media/filePreview";
+          export function Sample(props: { hostId?: string; target?: { local: boolean } }) {
+            return (
+              <>
+                <div data-host-id="" />
+                <div data-host-id={props.hostId ?? ""} />
+                <div data-host-id={previewHostAttr(props.target)} />
+                <div data-host-id={hostAttr(props.target)} />
+                <div data-host-id />
+                <div data-host-id="srv_gpu" />
+                <div data-host-id={props.hostId} />
+                <div data-host-id={someHelper("")} />
+              </>
+            );
+          }
+        `,
+      ).offenders,
+    ).toEqual([
+      "synthetic/Surfaces.tsx:10 data-host-id has no value",
+      'synthetic/Surfaces.tsx:11 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:12 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:13 data-host-id lacks explicit "" fallback for local host',
+    ]);
+
+    expect(
+      findHostIdOffenders(
+        "synthetic/UnimportedPreview.tsx",
+        `
+          export function BadPreview(props: { target?: { local: boolean } }) {
+            return <div data-host-id={previewHostAttr(props.target)} />;
+          }
+        `,
+      ).offenders,
+    ).toEqual([
+      'synthetic/UnimportedPreview.tsx:3 data-host-id lacks explicit "" fallback for local host',
+    ]);
   });
 
   it("restricts lucide-solid/icons/copy imports in src/components to CopyIcon and its exact allowlist", () => {

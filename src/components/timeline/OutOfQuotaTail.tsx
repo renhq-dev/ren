@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, type JSX } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import {
@@ -13,6 +13,7 @@ import {
   type ApiKeyStore,
 } from "../../lib/usage/apiKeyStore";
 import { isRemoteHostKey } from "../../lib/daemon/hostRef";
+import { createInterval } from "../../lib/platform/clock";
 import { isTurnActive } from "../../lib/threads/threadActions";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import type { UsageAccountRef } from "../../lib/usage/usageIdentity";
@@ -75,11 +76,9 @@ export function createOutOfQuotaTail(deps: OutOfQuotaTailDeps) {
       const store = activeStore();
       if (store) void store.load().catch(() => {});
     });
-    createEffect(() => {
-      if (!activeStore()) return;
-      setNowMs(now());
-      const id = setInterval(() => setNowMs(now()), CLOCK_MS);
-      onCleanup(() => clearInterval(id));
+    createInterval(() => setNowMs(now()), CLOCK_MS, {
+      enabled: () => Boolean(activeStore()),
+      immediate: true,
     });
     const storeContinuation = createMemo(() => activeStore()?.continuation(threadId) ?? null);
     const failureItem = createMemo(() =>

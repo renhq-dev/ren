@@ -1,6 +1,7 @@
-import { createEffect, createSignal, onCleanup, Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { createPresenceValue } from "../../lib/motion/presence";
+import { createInterval } from "../../lib/platform/clock";
 import { STATUS_TIMER_EXIT_MS } from "../../lib/timeline/statusRow";
 import { formatElapsedSeconds } from "../../lib/timeline/turns";
 import styles from "./ElapsedTimer.module.css";
@@ -30,11 +31,9 @@ export function createElapsedClock(options: ElapsedClockOptions): ElapsedClock {
     () => options.resetKey?.(),
   );
 
-  createEffect(() => {
-    if (activeStart() === null) return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    onCleanup(() => window.clearInterval(id));
+  createInterval(() => setNowMs(Date.now()), 1000, {
+    enabled: () => activeStart() !== null,
+    immediate: true,
   });
 
   return {

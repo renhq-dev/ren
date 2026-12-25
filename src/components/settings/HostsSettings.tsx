@@ -30,6 +30,7 @@ import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { Keyed } from "../../lib/keyed";
 import { createDelayedPending } from "../../lib/pending";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
+import { createInterval } from "../../lib/platform/clock";
 import type { NativeShell } from "../../lib/platform/platform";
 import { getRemoteAccessStore } from "../../lib/platform/remoteAccessStore";
 import {
@@ -534,12 +535,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
 
   const needsCountdown = createMemo(() => hasPendingRetryCountdown(props.data.hosts, nowMs()));
 
-  createEffect(() => {
-    if (!needsCountdown()) return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    onCleanup(() => window.clearInterval(id));
-  });
+  createInterval(() => setNowMs(Date.now()), 1000, { enabled: needsCountdown, immediate: true });
 
   const findHost = (registrationId: string) =>
     props.data.hosts.find((h) => h.registrationId === registrationId);

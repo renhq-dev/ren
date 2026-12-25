@@ -3,12 +3,13 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
 import type { HostDirectory } from "@ren/client";
 import { PRIMARY_HOST_LABEL } from "../../lib/daemon/hostOptions";
-import { createServerMode, LOCAL_RESTART_URL } from "../../lib/daemon/reachability";
+import { createServerMode } from "../../lib/daemon/reachability";
 import { formatBuildTooltip, isIosShell } from "../../lib/platform/appUpdates";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import { isLoopbackHost } from "../../lib/platform/devServer";
 import { setupUrl, type NativeShell } from "../../lib/platform/platform";
 import type { RemoteAccessStatus } from "../../lib/platform/remoteAccess";
+import { restartLocalService } from "../../lib/settings/localRestart";
 import { describeDaemon, describePrimaryHost } from "../../lib/settings/systemAdmin";
 import type { SystemStore } from "../../lib/settings/systemStore";
 import { Button } from "../ui/Button";
@@ -119,32 +120,11 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
   const restartTooltip = createMemo(() =>
     localServiceRestart() ? "Restarts ren and its background service" : "Restarts ren",
   );
-  const restartLocalService = async () => {
+  const triggerLocalRestart = () => {
     const store = activeStore();
-    if (!store) return false;
-    let fallback = false;
-    const ok = await store.restart(async () => {
-      const res = await fetch(LOCAL_RESTART_URL, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-      });
-      if (res.status === 404 || res.status === 405 || res.status === 501) {
-        fallback = true;
-        return;
-      }
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
-        const message =
-          typeof body?.error === "string" && body.error.trim()
-            ? body.error.trim()
-            : `HTTP ${res.status}`;
-        throw new Error(message);
-      }
-    });
-    return fallback ? store.restart() : ok;
+    return store ? restartLocalService(store) : Promise.resolve(false);
   };
-  const onRestart = createMemo(() => (localServiceRestart() ? restartLocalService : undefined));
+  const onRestart = createMemo(() => (localServiceRestart() ? triggerLocalRestart : undefined));
 
   return (
     <div ref={glideSettingsRows} class={`${list.groupCard} ${styles.card}`} data-self-host="">

@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
+import { isNode, walk, type AstNode } from "../ast";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const SRC = path.join(ROOT, "src");
@@ -14,6 +15,7 @@ const IS_RECORD_DEF = /\b(?:function\s+isRecord\b|(?:const|let|var)\s+isRecord\s
 const ONLINE_LISTENER = /\baddEventListener\s*\(\s*(["'`])online\1\s*,|\bononline\s*=(?!=)/;
 const ONLINE_LISTENER_OWNER = "src/lib/platform/wake.ts";
 const NODE_EXT = /\.(?:ts|mjs|js|json)$/;
+const GLOBAL_RECEIVERS = new Set(["window", "globalThis", "self"]);
 
 const FOLDER_IMPORTS_EXCLUDED = new Set(["components/design"]);
 
@@ -272,6 +274,53 @@ function findDirectOnlineListeners(files: ReadonlyMap<string, string>): string[]
   for (const [file, code] of files) {
     if (file === ONLINE_LISTENER_OWNER) continue;
     if (ONLINE_LISTENER.test(code)) offenders.push(file);
+  }
+  return offenders;
+}
+
+const lineAt = (code: string, index: number) => code.slice(0, index).split("\n").length;
+
+function unwrapParen(node: AstNode): AstNode {
+  let current = node;
+  while (current.type === "ParenthesizedExpression" && isNode(current.expression)) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function isGlobalCall(node: AstNode, target: string): boolean {
+  if (node.type !== "CallExpression" || !isNode(node.callee)) return false;
+  const callee = unwrapParen(node.callee);
+  if (callee.type === "Identifier" && callee.name === target) return true;
+  if (callee.type !== "MemberExpression" || !isNode(callee.object) || !isNode(callee.property)) {
+    return false;
+  }
+  const obj = unwrapParen(callee.object);
+  if (
+    obj.type !== "Identifier" ||
+    typeof obj.name !== "string" ||
+    !GLOBAL_RECEIVERS.has(obj.name)
+  ) {
+    return false;
+  }
+  if (!callee.computed && callee.property.type === "Identifier") {
+    return callee.property.name === target;
+  }
+  if (callee.computed && callee.property.type === "Literal") {
+    return callee.property.value === target;
+  }
+  return false;
+}
+
+function findGlobalCalls(files: ReadonlyMap<string, string>, target: string): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of files) {
+    if (!code.includes(target)) continue;
+    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+    walk(result.program as unknown as AstNode, (node) => {
+      if (isGlobalCall(node, target)) offenders.push(`${file}:${lineAt(code, node.start)}`);
+    });
   }
   return offenders;
 }
@@ -683,6 +732,88 @@ describe("repoContracts", () => {
       ),
       'Direct "online" listener check in repoContracts.test.ts must flag non-owner listeners while allowing wake.ts and visibilitychange',
     ).toEqual(["src/lib/other.ts", "src/lib/handler.ts"]);
+  });
+
+  it("bans raw fetch() calls in shipped src/components/", () => {
+    const componentSources = new Map(
+      shippedSrc
+        .filter(
+          (file) =>
+            file.startsWith("src/components/") && !file.startsWith("src/components/design/"),
+        )
+        .map((file) => [file, sources.get(file)!]),
+    );
+    expect(
+      findGlobalCalls(componentSources, "fetch"),
+      "Use a src/lib/ helper instead of raw fetch() in src/components/",
+    ).toEqual([]);
+    expect(
+      findGlobalCalls(
+        new Map([
+          [
+            "src/components/feature/BadFetch.tsx",
+            `
+              export function run(client: { fetch: (u: string) => void }) {
+                fetch("/a");
+                window.fetch("/b");
+                globalThis?.fetch?.("/c");
+                self["fetch"]("/d");
+                client.fetch("/ok");
+                return <span>fetch("/ok")</span>;
+              }
+            `,
+          ],
+        ]),
+        "fetch",
+      ),
+      "Raw fetch() detector in repoContracts.test.ts must catch bare and global-receiver calls while ignoring member methods and text",
+    ).toEqual([
+      "src/components/feature/BadFetch.tsx:3",
+      "src/components/feature/BadFetch.tsx:4",
+      "src/components/feature/BadFetch.tsx:5",
+      "src/components/feature/BadFetch.tsx:6",
+    ]);
+  });
+
+  it("bans raw setInterval calls in shipped src/components/", () => {
+    const componentSources = new Map(
+      shippedSrc
+        .filter(
+          (file) =>
+            file.startsWith("src/components/") && !file.startsWith("src/components/design/"),
+        )
+        .map((file) => [file, sources.get(file)!]),
+    );
+    expect(
+      findGlobalCalls(componentSources, "setInterval"),
+      "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval in src/components/",
+    ).toEqual([]);
+    expect(
+      findGlobalCalls(
+        new Map([
+          [
+            "src/components/feature/BadInterval.tsx",
+            `
+              export function run(timer: { setInterval: (fn: () => void, ms: number) => void }) {
+                setInterval(() => {}, 1000);
+                window.setInterval(() => {}, 1000);
+                globalThis?.setInterval?.(() => {}, 1000);
+                self["setInterval"](() => {}, 1000);
+                timer.setInterval(() => {}, 1000);
+                return <span>setInterval</span>;
+              }
+            `,
+          ],
+        ]),
+        "setInterval",
+      ),
+      "Raw setInterval detector in repoContracts.test.ts must catch bare and global-receiver calls while ignoring member methods and text",
+    ).toEqual([
+      "src/components/feature/BadInterval.tsx:3",
+      "src/components/feature/BadInterval.tsx:4",
+      "src/components/feature/BadInterval.tsx:5",
+      "src/components/feature/BadInterval.tsx:6",
+    ]);
   });
 
   it("keeps .oxlintrc.json override file lists pruned to existing, non-duplicate paths", () => {

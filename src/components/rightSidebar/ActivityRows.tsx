@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup, Show, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, type Accessor } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import Activity from "lucide-solid/icons/activity";
@@ -19,6 +19,7 @@ import { createArmConfirm } from "../../lib/interaction/confirm";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
+import { createInterval } from "../../lib/platform/clock";
 import { formatFullTimestamp } from "../../lib/timeline/turns";
 import { Keyed } from "../../lib/keyed";
 import type { HarnessSubagentInfo } from "../../lib/daemon/daemon";
@@ -194,12 +195,7 @@ export function BackgroundRows(props: BackgroundRowsProps) {
   const items = createMemo(() => props.items);
   const activity = createMemo(() => props.activity);
 
-  createEffect(() => {
-    if (!hasItems()) return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    onCleanup(() => window.clearInterval(id));
-  });
+  createInterval(() => setNowMs(Date.now()), 1000, { enabled: hasItems, immediate: true });
 
   const findStop = (key: string) =>
     items().find((item) => item.canStop && stopConfirmKey(item) === key);
