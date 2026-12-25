@@ -19,7 +19,8 @@ import {
   type RawId,
 } from "./hostRef";
 import { createHostRouting } from "./hostRouting";
-import type { RenDaemonClient } from "./client";
+import type { createDaemonStore } from "./daemon";
+import type { RenDaemonClient, RoutedRenDaemonClient } from "./client";
 import { fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
 import { buildSidebarSections, readParentThreadId } from "../sidebar/sidebar";
@@ -100,6 +101,8 @@ describe("hostRef tuple addressing", () => {
 
     const checkRejections = (
       routing: ReturnType<typeof createHostRouting>,
+      daemon: ReturnType<typeof createDaemonStore>,
+      routed: RoutedRenDaemonClient,
       k: HostKey,
       r: RawId,
       h: HostId,
@@ -142,6 +145,12 @@ describe("hostRef tuple addressing", () => {
       toHostKey(k, r);
       // @ts-expect-error RawId cannot be passed as hostId to toHostKey
       toHostKey(r, r);
+      // @ts-expect-error HostKey cannot be passed as senderId to senderThreadKey
+      senderThreadKey({ senderId: k }, h, h);
+      // @ts-expect-error HostKey cannot be passed as senderServerId to senderThreadKey
+      senderThreadKey({ senderId: r, senderServerId: k }, h, h);
+      // @ts-expect-error RawId cannot be passed as senderServerId to senderThreadKey
+      senderThreadKey({ senderId: r, senderServerId: r }, h, h);
       // @ts-expect-error HostKey cannot be passed to asRawId
       asRawId(k);
       // @ts-expect-error HostId cannot be passed to asRawId
@@ -172,6 +181,23 @@ describe("hostRef tuple addressing", () => {
       // @ts-expect-error HostId cannot be passed to resolveHostKey
       routing.resolveHostKey(h);
 
+      // @ts-expect-error RawId cannot be passed to routed sendAgentMessage
+      void routing.getClientForThread(k)?.sendAgentMessage(r, "hello");
+      // @ts-expect-error HostId cannot be passed to routed sendAgentMessage
+      void routed.sendAgentMessage(h, "hello");
+      // @ts-expect-error RawId cannot be passed to routed fetchAgent
+      void routed.fetchAgent({ agentId: r });
+      // @ts-expect-error RawId cannot be passed to routed agents.ref
+      routed.agents.ref(r);
+      // @ts-expect-error RawId cannot be passed to routed listCommands
+      void routed.listCommands({ threadId: r });
+      // @ts-expect-error RawId cannot be passed to routed searchAgentTimeline
+      void routed.searchAgentTimeline({ agentId: r, query: "x" });
+      // @ts-expect-error RawId cannot be passed to resumeThread
+      void daemon.resumeThread({ id: r });
+      // @ts-expect-error RawId cannot be passed to setSelectedId
+      daemon.setSelectedId(r);
+
       return [
         badRawFromKey,
         badHostFromRaw,
@@ -199,16 +225,16 @@ describe("hostRef tuple addressing", () => {
       }),
     });
 
-    expect(routing.resolveHostKey(key)).toEqual({
-      hostId: explicitHost,
-      rawId: explicitRaw,
-      client: peer,
-    });
-    expect(routing.resolveHostKey(toHostKey("srv_mac", "a1", "srv_mac"))).toEqual({
-      hostId: null,
-      rawId: explicitRaw,
-      client: primary,
-    });
+    const peerRoute = routing.resolveHostKey(key);
+    expect(peerRoute?.hostId).toBe(explicitHost);
+    expect(peerRoute?.rawId).toBe(explicitRaw);
+    expect(peerRoute?.client).toBe(peer);
+
+    const primaryRoute = routing.resolveHostKey(toHostKey("srv_mac", "a1", "srv_mac"));
+    expect(primaryRoute?.hostId).toBeNull();
+    expect(primaryRoute?.rawId).toBe(explicitRaw);
+    expect(primaryRoute?.client).toBe(primary);
+
     expect(routing.resolveHostKey(toHostKey("srv_offline", "a1", "srv_mac"))).toBeNull();
 
     expect([

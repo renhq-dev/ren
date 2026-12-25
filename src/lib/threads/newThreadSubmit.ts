@@ -112,7 +112,7 @@ export async function submitNewThreadDraft(deps: NewThreadSubmitDeps): Promise<v
   const rawId =
     (reuseIds && submitted.pendingAgentId && rawIdFromKey(submitted.pendingAgentId)) ||
     crypto.randomUUID();
-  const threadId = targetHostId ? toHostKey(targetHostId, rawId, deps.primaryHostId()) : rawId;
+  const threadId = toHostKey(targetHostId, rawId, deps.primaryHostId());
   const clientMessageId = (reuseIds && submitted.pendingClientMessageId) || crypto.randomUUID();
   const createdAt = new Date().toISOString();
   const currentCatalog = deps.catalog();

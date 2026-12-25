@@ -63,7 +63,7 @@ export function toHostKey(
 export const PrimaryHostContext = createContext<Accessor<string | null>>(() => null);
 
 export function senderThreadKey(
-  message: { senderId: string | null; senderServerId?: string },
+  message: { senderId: RawIdInput | null; senderServerId?: HostIdInput },
   ownerHostId: HostIdInput | null | undefined,
   primaryHostId: HostIdInput | null | undefined,
 ): HostKey | null {

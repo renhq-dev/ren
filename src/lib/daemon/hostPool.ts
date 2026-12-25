@@ -458,12 +458,10 @@ export function createHostPool(options: HostPoolOptions = {}) {
     for (const { hostId } of droppedChannels()) {
       if (!byId.get(hostId)?.enabled) forgetDropped(hostId);
     }
-    const desired = new Set(
-      onlinePeers()
-        .map((h) => h.serverId)
-        .filter((id): id is string => Boolean(id))
-        .map((id) => asHostId(id)),
-    );
+    const desired = new Set<HostId>();
+    for (const host of onlinePeers()) {
+      if (host.serverId) desired.add(asHostId(host.serverId));
+    }
     for (const hostId of [...channels.keys(), ...pending.keys(), ...retryTimers.keys()]) {
       if (!desired.has(hostId)) teardownPeer(hostId);
     }

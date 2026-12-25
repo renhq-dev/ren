@@ -27,7 +27,6 @@ import {
   importRecentSession,
   restoreArchivedWorktree,
   resumeArchivedThread,
-  type ArchivedThread,
   type ArchivedWorktree,
   type RecentSession,
 } from "../threads/archiveHistory";
@@ -60,7 +59,12 @@ import {
   type RawId,
   type RawIdInput,
 } from "./hostRef";
-import { createRenDaemonClient, type ManagedSub, type RenDaemonClient } from "./client";
+import {
+  createRenDaemonClient,
+  type ManagedSub,
+  type RenDaemonClient,
+  type RoutedRenDaemonClient,
+} from "./client";
 import { createHostRouting } from "./hostRouting";
 import { createMergedList } from "./mergedList";
 import { observePluginNotices } from "./pluginNotices";
@@ -124,7 +128,7 @@ interface DaemonConnection {
   daemon: DaemonClient;
   api: RenApi;
   primaryClient: RenDaemonClient;
-  client: RenDaemonClient;
+  client: RoutedRenDaemonClient;
 }
 
 interface DaemonStoreOptions {
@@ -142,7 +146,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   const [selectedId, setSelectedIdSignal] = createSignal<string | null>(loadSelectedThreadId());
   const [clientEpoch, setClientEpoch] = createSignal(0);
 
-  const setSelectedId = (id: string | null) => {
+  const setSelectedId = (id: HostKeyInput | null) => {
     setSelectedIdSignal(id);
     saveSelectedThreadId(id);
   };
@@ -565,7 +569,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     return key;
   };
 
-  const resumeThread = async (thread: Pick<ArchivedThread, "id">): Promise<HostKey> => {
+  const resumeThread = async (thread: { id: HostKeyInput }): Promise<HostKey> => {
     const worktreeKey = archivedThreadWorktrees.get(thread.id);
     if (worktreeKey) {
       pendingWorktreeCleanups.get(worktreeKey)?.abort();

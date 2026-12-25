@@ -9,7 +9,11 @@ import {
   type HostKeyInput,
   type RawId,
 } from "./hostRef";
-import { createRoutedRenDaemonClient, type RenDaemonClient } from "./client";
+import {
+  createRoutedRenDaemonClient,
+  type RenDaemonClient,
+  type RoutedRenDaemonClient,
+} from "./client";
 import type { HostProfiles } from "./profiles";
 
 export interface HostSettingsContext {
@@ -31,7 +35,7 @@ interface ResolvedHostRoute {
 
 interface HostRoutingDeps {
   hostPool: HostPool;
-  connection: () => { primaryClient: RenDaemonClient; client: RenDaemonClient } | null;
+  connection: () => { primaryClient: RenDaemonClient; client: RoutedRenDaemonClient } | null;
   connected: () => boolean;
   primaryContext: () => Omit<HostSettingsContext, "hostId" | "isPrimary" | "client" | "connected">;
 }
@@ -68,7 +72,7 @@ export function createHostRouting({
   const createRoutedClient = (
     primary: RenDaemonClient,
     defaultClient?: RenDaemonClient,
-  ): RenDaemonClient =>
+  ): RoutedRenDaemonClient =>
     createRoutedRenDaemonClient({
       primary,
       ...(defaultClient ? { defaultClient } : {}),
@@ -84,7 +88,7 @@ export function createHostRouting({
         hostPool.connectedChannels().map((ch) => ({ serverId: ch.hostId, client: ch.client })),
     });
 
-  const peerRoutedClients = new WeakMap<RenDaemonClient, RenDaemonClient>();
+  const peerRoutedClients = new WeakMap<RenDaemonClient, RoutedRenDaemonClient>();
 
   const getClientForHost = (hostId: HostIdInput | null): RenDaemonClient | null => {
     const conn = connection();
@@ -105,7 +109,7 @@ export function createHostRouting({
     return { hostId: remoteId, rawId, client: peer.client };
   };
 
-  const getClientForThread = (threadKey: HostKeyInput | null): RenDaemonClient | null => {
+  const getClientForThread = (threadKey: HostKeyInput | null): RoutedRenDaemonClient | null => {
     const conn = connection();
     if (!conn) return null;
     if (!threadKey) return conn.client;

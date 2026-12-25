@@ -516,13 +516,53 @@ interface RoutedClientDeps {
   listPeerClients: () => ReadonlyArray<{ serverId: HostId; client: RenDaemonClient }>;
 }
 
-type IdFirstMethod = {
-  [K in keyof RenDaemonClient]: RenDaemonClient[K] extends (id: string, ...args: never[]) => unknown
-    ? K
-    : never;
-}[keyof RenDaemonClient];
+type WithHostKeyFirstArg<F> = F extends (id: string, ...args: infer A) => infer R
+  ? (id: HostKeyInput, ...args: A) => R
+  : F;
 
-export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RenDaemonClient {
+type RoutedSkillSource =
+  | Exclude<SkillSource, { threadId: string }>
+  | (Omit<Extract<SkillSource, { threadId: string }>, "threadId"> & { threadId: HostKeyInput });
+
+type RoutedAgentRefInput =
+  | HostKeyInput
+  | (Omit<Exclude<Parameters<RenApi["agents"]["ref"]>[0], string>, "id"> & { id: HostKeyInput });
+
+type RoutedIdFirstMethod =
+  | "cancelAgent"
+  | "respondToPermission"
+  | "sendAgentMessage"
+  | "listProviderSubagents"
+  | "fetchProviderSubagentTimeline"
+  | "setAgentModel"
+  | "setAgentThinkingOption"
+  | "setAgentMode"
+  | "setAgentOptions"
+  | "applyAgentConfig"
+  | "switchAgentProvider"
+  | "subscribeBackgroundWork"
+  | "observeWorkspaceSetup"
+  | "runWorkspaceSetup";
+
+export type RoutedRenDaemonClient = Omit<
+  RenDaemonClient,
+  RoutedIdFirstMethod | "agents" | "fetchAgent" | "listCommands" | "searchAgentTimeline"
+> & {
+  [K in RoutedIdFirstMethod]: WithHostKeyFirstArg<RenDaemonClient[K]>;
+} & {
+  agents: {
+    ref(thread: RoutedAgentRefInput): ReturnType<RenApi["agents"]["ref"]>;
+  };
+  fetchAgent(options: { agentId: HostKeyInput }): Promise<{ agent: RenAgent } | null>;
+  listCommands(source: RoutedSkillSource): Promise<SkillEntry[]>;
+  searchAgentTimeline(
+    options: Omit<Parameters<DaemonClient["searchAgentTimeline"]>[0], "agentId"> & {
+      agentId: HostKeyInput;
+    },
+  ): ReturnType<DaemonClient["searchAgentTimeline"]>;
+};
+
+export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDaemonClient {
   const base = deps.defaultClient ?? deps.primary;
   const route = (
     key: HostKeyInput,
@@ -534,11 +574,11 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RenDaemonCl
       client: deps.resolveHostClient(parsed.hostId),
     };
   };
-  const routed = <K extends IdFirstMethod>(method: K) =>
+  const routed = <K extends RoutedIdFirstMethod>(method: K) =>
     ((id: HostKeyInput, ...args: unknown[]) => {
       const { rawId, client } = route(id);
       return (client[method] as (id: RawId, ...args: unknown[]) => unknown)(rawId, ...args);
-    }) as RenDaemonClient[K];
+    }) as RoutedRenDaemonClient[K];
 
   return {
     admin: base.admin,
