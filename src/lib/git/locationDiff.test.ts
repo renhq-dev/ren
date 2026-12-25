@@ -9,6 +9,8 @@ import {
   emptyChangesLabel,
   estimateDiffFilesBytes,
   fileChangeTag,
+  formatFileCount,
+  formatGitCount,
   gitBack,
   gitDepth,
   gitViewItems,
@@ -25,6 +27,8 @@ import {
   trimLocationDiffCache,
   type LocationDiffFile,
 } from "./locationDiff";
+import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { createTranslator } from "../i18n/messages.ts";
 import { must } from "../../test/assert";
 
 const makeFile = (overrides: Partial<LocationDiffFile> = {}): LocationDiffFile => ({
@@ -195,6 +199,20 @@ describe("locationDiff pure helpers", () => {
       "branch",
       { tab: "changes", path: null, sha: null },
     ]);
+
+    const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+    expect(formatGitCount(1_000_000)).toBe("1,000,000");
+    expect([formatFileCount(0), formatFileCount(1), formatFileCount(1_000_000)]).toEqual([
+      "0 files",
+      "1 file",
+      "1,000,000 files",
+    ]);
+    expect(formatFileCount(2, pseudo)).toBe(pseudo.t("format.git.fileCount", { count: 2 }));
+    expect(emptyChangesLabel(null, pseudo)).toBe(pseudo.t("format.git.empty.uncommitted"));
+    expect(must(keyedDiffLines(makeFile({ status: "too_large" }), pseudo)[0]).line).toEqual({
+      kind: "note",
+      text: pseudo.t("format.git.note.tooLarge"),
+    });
   });
 });
 

@@ -1,4 +1,6 @@
 import { createSignal, type Accessor } from "solid-js";
+import { registerActiveFormatLocaleReader } from "../dateFormat";
+import { registerErrorTranslatorReader } from "../errorText";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
 import { nativeShell } from "../platform/platform";
 import { registerPlatformTranslator } from "../platform/platformText";
@@ -18,6 +20,7 @@ import {
 } from "./locales.ts";
 import {
   createTranslator,
+  registerActiveTranslatorReader,
   type CompiledCatalog,
   type PlainTranslateArgs,
   type Translator,
@@ -283,6 +286,9 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
 
 const defaultRuntime = createI18nRuntime();
 registerPlatformTranslator((key, params) => defaultRuntime.i18n().formatKey(key, params));
+registerActiveFormatLocaleReader(() => defaultRuntime.i18n().formatLocale);
+registerActiveTranslatorReader(() => defaultRuntime.i18n());
+registerErrorTranslatorReader(() => defaultRuntime.i18n());
 
 export const i18n = defaultRuntime.i18n;
 export const t = defaultRuntime.t;

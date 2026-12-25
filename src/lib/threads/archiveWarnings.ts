@@ -1,4 +1,6 @@
 import type { RenArchiveWarning, RenWorkspace } from "@ren/client";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 
 export interface ArchiveWarningLine {
   text: string;
@@ -75,41 +77,27 @@ export function worktreeDisplayName(
   );
 }
 
-const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
-
 function numberParam(warning: RenArchiveWarning, key: string): number | null {
   const value = warning.params?.[key];
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-function describeWarning(warning: RenArchiveWarning): string {
+function describeWarning(warning: RenArchiveWarning, translator: Translator): string {
   switch (warning.code) {
     case "agents.running": {
       const count = numberParam(warning, "count");
       if (count === null) break;
-      return plural(
-        count,
-        "1 thread is still running and will be stopped.",
-        `${count} threads are still running and will be stopped.`,
-      );
+      return translator.t("threads.archiveWarning.agentsRunning", { count });
     }
     case "worktree.uncommitted_changes": {
       const files = numberParam(warning, "files");
       if (files === null) break;
-      return plural(
-        files,
-        "1 file has uncommitted changes that will be deleted.",
-        `${files} files have uncommitted changes that will be deleted.`,
-      );
+      return translator.t("threads.archiveWarning.uncommittedChanges", { count: files });
     }
     case "directory.not_empty": {
       const entries = numberParam(warning, "entries");
       if (entries === null) break;
-      return plural(
-        entries,
-        "Its directory has 1 item that will be permanently deleted.",
-        `Its directory has ${entries} items that will be permanently deleted.`,
-      );
+      return translator.t("threads.archiveWarning.directoryNotEmpty", { count: entries });
     }
     default:
       break;
@@ -119,9 +107,10 @@ function describeWarning(warning: RenArchiveWarning): string {
 
 export function toArchiveWarningLines(
   warnings: readonly RenArchiveWarning[],
+  translator: Translator = i18n(),
 ): ArchiveWarningLine[] {
   return warnings.flatMap((warning) => {
-    const text = describeWarning(warning);
+    const text = describeWarning(warning, translator);
     if (!text) return [];
     const isDiff = warning.code === "worktree.uncommitted_changes";
     return [
@@ -138,9 +127,10 @@ export function toArchiveWarningLines(
 export function toArchiveWarningGroups(
   blocked: readonly BlockedWorktree[],
   nameOf: (worktreeId: string) => string | null,
+  translator: Translator = i18n(),
 ): ArchiveWarningGroup[] {
   return blocked.flatMap(({ workspaceId, warnings }) => {
-    const lines = toArchiveWarningLines(warnings);
+    const lines = toArchiveWarningLines(warnings, translator);
     return lines.length > 0 ? [{ title: nameOf(workspaceId), lines }] : [];
   });
 }
@@ -167,6 +157,7 @@ export async function archiveWorktreeSafely(input: {
   name: string;
   confirm: ArchiveConfirm;
   canArchive?: () => Promise<boolean>;
+  translator?: Translator;
 }): Promise<SafeArchiveOutcome> {
   const { client, worktreeId } = input;
   const forceAfterConfirm = async (
@@ -175,7 +166,7 @@ export async function archiveWorktreeSafely(input: {
     const confirmed = await input.confirm({
       action: "archive",
       name: input.name,
-      groups: [{ title: null, lines: toArchiveWarningLines(warnings) }],
+      groups: [{ title: null, lines: toArchiveWarningLines(warnings, input.translator) }],
       proceed: async () => {
         if (input.canArchive && !(await input.canArchive())) return { status: "kept" };
         const result = await client.archive(worktreeId, { force: true });
@@ -217,7 +208,9 @@ export function runningThreadArchiveRequest(input: {
   name: string;
   archive: () => Promise<boolean>;
   returnFocus?: ReturnFocus;
+  translator?: Translator;
 }): ArchiveWarningRequest {
+  const active = input.translator ?? i18n();
   return {
     action: "archiveThread",
     name: input.name,
@@ -226,7 +219,7 @@ export function runningThreadArchiveRequest(input: {
         title: null,
         lines: [
           {
-            text: "This thread is still running and will be stopped.",
+            text: active.t("threads.archiveWarning.thisThreadRunning"),
             source: null,
             additions: null,
             deletions: null,
@@ -248,6 +241,7 @@ export async function removeProjectSafely(input: {
   worktreeName: (worktreeId: string) => string | null;
   confirm: ArchiveConfirm;
   returnFocus?: ReturnFocus;
+  translator?: Translator;
 }): Promise<SafeArchiveOutcome> {
   try {
     await input.remove({ force: false });
@@ -258,7 +252,7 @@ export async function removeProjectSafely(input: {
     const confirmed = await input.confirm({
       action: "remove",
       name: input.name,
-      groups: toArchiveWarningGroups(blocked, input.worktreeName),
+      groups: toArchiveWarningGroups(blocked, input.worktreeName, input.translator),
       returnFocus: input.returnFocus,
       proceed: async () => {
         await input.remove({ force: true });

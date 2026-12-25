@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { allCopy, collectCopy, type Copy } from "./copyCorpus";
-import { THREAD_STATUS_LABELS } from "../../lib/daemon/threads";
+import { THREAD_STATUS_KEYS } from "../../lib/daemon/threads";
+import { catalog as enCatalog } from "../../lib/i18n/generated/catalogs/en.ts";
 
 const EN_CATALOG_DIR = path.resolve(import.meta.dirname, "../../lib/i18n/catalogs/en");
 
@@ -79,11 +80,6 @@ const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
     reason: "Credits the Apache-2.0 project ren server is built from in Settings › About",
   },
   {
-    file: "src/lib/settings/scheduleCron.ts",
-    text: "Custom cron",
-    reason: "Names the expression syntax a schedule uses, not the schedule itself",
-  },
-  {
     file: "src/components/ui/ApiKeyForm.tsx",
     text: "Create a key in Claude Console",
     reason:
@@ -101,7 +97,14 @@ const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
   },
 ];
 
-const ALLOWED_CATALOG: readonly { file: string; key: string; text: string; reason: string }[] = [];
+const ALLOWED_CATALOG: readonly { file: string; key: string; text: string; reason: string }[] = [
+  {
+    file: "src/lib/i18n/catalogs/en/schedules.json",
+    key: "schedules.preset.custom",
+    text: "Custom cron",
+    reason: "Names the expression syntax a schedule uses, not the schedule itself",
+  },
+];
 
 interface CatalogCopyEntry {
   readonly file: string;
@@ -211,8 +214,8 @@ describe("user-facing terminology", () => {
 
   it("names every thread status with the word its code uses", () => {
     expect(
-      Object.entries(THREAD_STATUS_LABELS),
-      "Keep THREAD_STATUS_LABELS aligned 1:1 with ThreadStatusKind in src/lib/threads/threads.ts (needs_input -> 'needs input', failed, working, waiting, finished, idle)",
+      Object.entries(THREAD_STATUS_KEYS).map(([kind, key]) => [kind, enCatalog[key]]),
+      "Keep THREAD_STATUS_KEYS aligned 1:1 with ThreadStatusKind in src/lib/daemon/threads.ts (needs_input -> 'needs input', failed, working, waiting, finished, idle)",
     ).toEqual([
       ["needs_input", "needs input"],
       ["failed", "failed"],

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { RenAgent } from "@ren/client";
+import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { createTranslator } from "../i18n/messages.ts";
 import {
   activeStatusLabel,
   formatDocumentTitle,
+  formatThreadStatusLabel,
   getThreadStatusKind,
   normalizeThreadTitle,
   sortThreads,
@@ -128,5 +131,15 @@ describe("threads helpers", () => {
       "New thread – ren",
     );
     expect(formatDocumentTitle({ id: "abcdef123456", title: "  " }, false)).toBe("abcdef12 – ren");
+    const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+    expect(formatThreadStatusLabel("needs_input", pseudo)).toBe(
+      pseudo.t("threads.status.needsInput"),
+    );
+    expect(formatDocumentTitle(null, true, pseudo)).toBe(
+      pseudo.t("threads.documentTitle.newThread"),
+    );
+    expect(formatDocumentTitle({ id: "abcdef123456", title: "strategy" }, false, pseudo)).toBe(
+      pseudo.t("threads.documentTitle.thread", { title: "strategy" }),
+    );
   });
 });

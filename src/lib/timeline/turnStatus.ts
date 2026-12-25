@@ -1,3 +1,5 @@
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { readText } from "./daemonTools";
 import {
   formatStepsSecondaryHeader,
@@ -43,12 +45,13 @@ function cleanStatusText(text: string): string {
   return text.trim().replace(/[.:…]+$/, "");
 }
 
-export function extractReasoningHeading(text: string | undefined): string | null {
+export function extractReasoningHeading(
+  text: string | undefined,
+  translator: Translator = i18n(),
+): string | null {
   const heading = rawReasoningHeading(text);
-  return heading ? ensureEllipsis(heading) : null;
+  return heading ? ensureEllipsis(heading, translator) : null;
 }
-
-const COMPACTING_STATUS_LABEL = "Compacting context…";
 
 function parseTimestampMs(iso: string | undefined): number | null {
   if (!iso) return null;
@@ -230,18 +233,21 @@ export function sameNullableWorkingStatus(
   return a === b || (a !== null && b !== null && sameWorkingStatus(a, b));
 }
 
-export function formatWorkingStatus(status: WorkingStatus): string {
+export function formatWorkingStatus(
+  status: WorkingStatus,
+  translator: Translator = i18n(),
+): string {
   switch (status.kind) {
     case "starting":
-      return "Starting…";
+      return translator.t("format.status.starting");
     case "thinking":
-      return "Thinking…";
+      return translator.t("format.status.thinking");
     case "working":
-      return "Working…";
+      return translator.t("format.status.working");
     case "compacting":
-      return COMPACTING_STATUS_LABEL;
+      return translator.t("format.status.compacting");
     case "creating_worktree":
-      return "Creating worktree…";
+      return translator.t("format.status.creatingWorktree");
     case "reasoning":
     case "todo":
     case "custom":
@@ -270,13 +276,13 @@ export function deriveWorkingStatus(
     const heading = rawReasoningHeading(tail.text);
     if (!heading) return { kind: "thinking" };
     const cleaned = cleanStatusText(heading);
-    return cleaned ? { kind: "reasoning", label: `${cleaned}…` } : { kind: "working" };
+    return cleaned ? { kind: "reasoning", label: ensureEllipsis(cleaned) } : { kind: "working" };
   }
 
   const todo = turnItems.findLast((item) => item.type === "todo")?.activeTodo;
   if (todo) {
     const cleaned = cleanStatusText(truncateText(todo, 42));
-    return cleaned ? { kind: "todo", label: `${cleaned}…` } : { kind: "working" };
+    return cleaned ? { kind: "todo", label: ensureEllipsis(cleaned) } : { kind: "working" };
   }
 
   if (turnItems.every((it) => it.type === "user_message")) {
@@ -306,11 +312,14 @@ export interface FormattedStepsGroupHeader {
   diff?: FormattedStepsDiff;
 }
 
-export function formatStepsGroupHeader(header: StepsGroupHeader): FormattedStepsGroupHeader {
+export function formatStepsGroupHeader(
+  header: StepsGroupHeader,
+  translator: Translator = i18n(),
+): FormattedStepsGroupHeader {
   switch (header.kind) {
     case "summary": {
       const { summary, runningCount } = header;
-      const label = formatStepsSummaryLabel(summary);
+      const label = formatStepsSummaryLabel(summary, translator);
       if (!summary.diff) return { label, runningCount };
       return {
         label,
@@ -318,9 +327,11 @@ export function formatStepsGroupHeader(header: StepsGroupHeader): FormattedSteps
         diff: {
           added: summary.diff.added,
           removed: summary.diff.removed,
-          secondaryText: summary.secondary ? formatStepsSecondaryHeader(summary.secondary) : null,
+          secondaryText: summary.secondary
+            ? formatStepsSecondaryHeader(summary.secondary, translator)
+            : null,
           secondaryTooltip: summary.secondary
-            ? formatStepsSecondaryTooltip(summary.secondary)
+            ? formatStepsSecondaryTooltip(summary.secondary, translator)
             : null,
         },
       };
@@ -329,17 +340,20 @@ export function formatStepsGroupHeader(header: StepsGroupHeader): FormattedSteps
       return { label: "", runningCount: header.runningCount };
     case "tool_calls":
       return {
-        label: `${header.toolCount} ${header.toolCount === 1 ? "tool call" : "tool calls"}`,
+        label: translator.t("format.steps.toolCalls", { count: header.toolCount }),
         runningCount: header.runningCount,
       };
     case "tools_and_thoughts":
       return {
-        label: `${header.toolCount} ${header.toolCount === 1 ? "tool" : "tools"}, ${header.thoughtCount} ${header.thoughtCount === 1 ? "thought" : "thoughts"}`,
+        label: translator.t("format.steps.toolsAndThoughts", {
+          tools: translator.t("format.steps.tools", { count: header.toolCount }),
+          thoughts: translator.t("format.steps.thoughtsCount", { count: header.thoughtCount }),
+        }),
         runningCount: 0,
       };
     case "thoughts":
       return {
-        label: header.thoughtCount === 1 ? "Thought" : `${header.thoughtCount} thoughts`,
+        label: translator.t("format.steps.thoughts", { count: header.thoughtCount }),
         runningCount: 0,
       };
     default:

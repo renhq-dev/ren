@@ -43,7 +43,18 @@ import {
   setUsageUnpinned,
   toggleUsagePin,
 } from "./usageSidebar";
-import { formatUsageReset, resolveWindowPace } from "./usageFormat";
+import {
+  formatStaleUpdated,
+  formatUsageBalance,
+  formatUsageBalanceShort,
+  formatUsageProblem,
+  formatUsageReset,
+  formatUsageResetPhrase,
+  formatUsageUnresolvedCountLabel,
+  resolveWindowPace,
+} from "./usageFormat";
+import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { createTranslator } from "../i18n/messages.ts";
 import { must } from "../../test/assert";
 
 const HOUR = 3600;
@@ -818,5 +829,53 @@ describe("usage multi-account and multi-host identity", () => {
         { antigravity: false, claude: true },
       ).map((entry) => entry.harness),
     ).toEqual(["claude"]);
+  });
+
+  it("localizes usage formatters across en, en-XA, DST boundaries, USD compact notation, and plural edges", () => {
+    const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+    const reset = formatUsageReset("2026-12-15T06:30:00Z", Date.parse("2026-12-15T04:00:00Z"), {
+      locale: "en-GB",
+      timeZone: "America/New_York",
+      translator: pseudo,
+    });
+    expect(reset?.label).toBe(
+      pseudo.t("usage.reset.weekdayAtTime", { weekday: "Tue", time: "01:30" }),
+    );
+    expect(
+      formatUsageResetPhrase("2026-12-14T08:00:00Z", NOW, {
+        locale: "en-GB",
+        timeZone: "UTC",
+        translator: pseudo,
+      }),
+    ).toBe(pseudo.t("usage.reset.phrase.atTime", { time: "08:00" }));
+
+    const dstReset = formatUsageReset("2026-03-08T14:00:00Z", Date.parse("2026-03-08T05:30:00Z"), {
+      locale: "en-US",
+      timeZone: "America/New_York",
+    });
+    expect(dstReset?.label).toBe("Resets at 10:00 AM");
+
+    expect(
+      formatUsageBalanceShort({ id: "b1", label: "Spend", remaining: 1_500_000, unit: "usd" }),
+    ).toBe("$1.5M");
+    expect(
+      formatUsageBalance({ id: "b2", label: "Credits", remaining: 1_500_000, unit: "credits" }),
+    ).toBe("1.5M left");
+    expect(
+      formatUsageBalance({ id: "b3", label: "Spend", used: 12.4, limit: 50, unit: "usd" }, pseudo),
+    ).toBe(pseudo.t("usage.balance.usedOfLimit", { used: "$12.40", limit: "$50.00" }));
+    expect(formatUsageProblem({ kind: "expired", expiresAt: "2026-12-14T00:00:00Z" }, pseudo)).toBe(
+      pseudo.t("usage.problem.sessionExpired"),
+    );
+    expect(formatUsageUnresolvedCountLabel(0)).toBe("0 harnesses without usage");
+    expect(formatUsageUnresolvedCountLabel(1)).toBe("1 harness without usage");
+    expect(formatUsageUnresolvedCountLabel(1_000_000)).toBe("1,000,000 harnesses without usage");
+    expect(formatUsageUnresolvedCountLabel(2, pseudo)).toBe(
+      pseudo.t("usage.unresolved.count", { count: 2 }),
+    );
+    expect(formatStaleUpdated("2026-12-14T03:00:00Z", NOW)).toBe("1h ago");
+    expect(resolveWindowPace(win({ usedPct: 100, remainingPct: 0 }), NOW, pseudo).runOutLabel).toBe(
+      pseudo.t("usage.pace.limitReached"),
+    );
   });
 });

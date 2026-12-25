@@ -1,0 +1,72 @@
+{
+  "threads.archiveWarning.agentsRunning": {
+    "plural": {
+      "one": "{count} thread is still running and will be stopped.",
+      "other": "{count} threads are still running and will be stopped."
+    },
+    "description": "Archive warning when running threads exist inside a worktree"
+  },
+  "threads.archiveWarning.directoryNotEmpty": {
+    "plural": {
+      "one": "Its directory has {count} item that will be permanently deleted.",
+      "other": "Its directory has {count} items that will be permanently deleted."
+    },
+    "description": "Archive warning when a worktree directory still has files or entries"
+  },
+  "threads.archiveWarning.thisThreadRunning": "This thread is still running and will be stopped.",
+  "threads.archiveWarning.uncommittedChanges": {
+    "plural": {
+      "one": "{count} file has uncommitted changes that will be deleted.",
+      "other": "{count} files have uncommitted changes that will be deleted."
+    },
+    "description": "Archive warning when a worktree has uncommitted file changes"
+  },
+  "threads.documentTitle.app": "ren",
+  "threads.documentTitle.newThread": "New thread – ren",
+  "threads.documentTitle.thread": {
+    "message": "{title} – ren",
+    "description": "Browser window title when viewing a thread",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Thread display name"
+      }
+    }
+  },
+  "threads.link.archived": "Archived thread",
+  "threads.link.loading": "Loading thread",
+  "threads.link.statusWithContext": {
+    "message": "{status}, {context}",
+    "description": "Thread link preview subtitle combining active status and location context",
+    "placeholders": {
+      "status": {
+        "type": "string",
+        "description": "Capitalized thread status label"
+      },
+      "context": {
+        "type": "string",
+        "description": "Project or location context"
+      }
+    }
+  },
+  "threads.link.unknown": "Unknown thread",
+  "threads.messageVerb.canceled": "was canceled",
+  "threads.messageVerb.closed": "closed",
+  "threads.messageVerb.errored": "errored",
+  "threads.messageVerb.finished": "finished",
+  "threads.messageVerb.message": "sent a message",
+  "threads.messageVerb.needsInput": "needs input",
+  "threads.sender.anotherThread": "Another thread",
+  "threads.status.failed": "failed",
+  "threads.status.finished": "finished",
+  "threads.status.idle": "idle",
+  "threads.status.needsInput": "needs input",
+  "threads.status.waiting": "waiting",
+  "threads.status.working": "working",
+  "threads.statusSentence.failed": "Failed",
+  "threads.statusSentence.finished": "Finished",
+  "threads.statusSentence.idle": "Idle",
+  "threads.statusSentence.needsInput": "Needs input",
+  "threads.statusSentence.waiting": "Waiting",
+  "threads.statusSentence.working": "Working"
+}

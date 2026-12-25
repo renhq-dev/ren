@@ -1,5 +1,7 @@
-import { dateFormat } from "../dateFormat";
+import { dateFormat, GREGORIAN_LATIN_LOCALE } from "../dateFormat";
 import type { SchedulesClient } from "../daemon/client";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { fileBaseName, formatHomePath } from "../links";
 import { formatDuration } from "../timeline/turns";
 
@@ -55,6 +57,7 @@ export interface TimeContext {
   nowMs: number;
   timeZone: string;
   locale?: string;
+  translator?: Translator;
 }
 
 export const MINUTE_MS = 60_000;
@@ -76,12 +79,23 @@ export function formatRunSnippet(text: string): string {
     .slice(0, SNIPPET_LENGTH);
 }
 
-export function formatScheduleRunDuration(run: Pick<ScheduleRun, "durationMs">): string {
-  return run.durationMs === null ? "" : formatDuration(run.durationMs);
+export function formatScheduleRunDuration(
+  run: Pick<ScheduleRun, "durationMs">,
+  translator: Translator = i18n(),
+): string {
+  return run.durationMs === null ? "" : formatDuration(run.durationMs, translator);
 }
 
-export function formatScheduleRunSnippet(run: Pick<ScheduleRun, "state" | "text">): string {
-  return formatRunSnippet(run.text) || (run.state === "failed" ? "Failed" : "No output");
+export function formatScheduleRunSnippet(
+  run: Pick<ScheduleRun, "state" | "text">,
+  translator: Translator = i18n(),
+): string {
+  return (
+    formatRunSnippet(run.text) ||
+    (run.state === "failed"
+      ? translator.t("schedules.run.failed")
+      : translator.t("schedules.run.noOutput"))
+  );
 }
 
 function toScheduleRun(run: StoredSchedule["runs"][number]): ScheduleRun {
@@ -177,10 +191,6 @@ export function sortSchedules(schedules: readonly Schedule[]): Schedule[] {
   });
 }
 
-function plural(count: number, unit: string): string {
-  return count === 1 ? `1 ${unit}` : `${count} ${unit}s`;
-}
-
 export function formatClock(ms: number, timeZone: string, locale?: string): string {
   return dateFormat(locale, {
     hour: "2-digit",
@@ -190,7 +200,7 @@ export function formatClock(ms: number, timeZone: string, locale?: string): stri
 }
 
 function dayNumber(ms: number, timeZone: string): number {
-  const parts = dateFormat("en-US", {
+  const parts = dateFormat(GREGORIAN_LATIN_LOCALE, {
     timeZone,
     year: "numeric",
     month: "numeric",
@@ -200,16 +210,16 @@ function dayNumber(ms: number, timeZone: string): number {
   return Date.UTC(read("year"), read("month") - 1, read("day")) / DAY_MS;
 }
 
-const NEAR_DAYS: Partial<Record<number, string>> = { [-1]: "Yesterday", 0: "Today", 1: "Tomorrow" };
-
 function formatDayTime(iso: string, context: TimeContext, style: "short" | "long"): string {
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return "";
-  const { nowMs, timeZone, locale } = context;
+  const active = context.translator ?? i18n();
+  const { nowMs, timeZone } = context;
+  const formatLocale = context.locale ?? active.formatLocale;
   const days = dayNumber(ms, timeZone) - dayNumber(nowMs, timeZone);
-  const time = formatClock(ms, timeZone, locale);
+  const time = formatClock(ms, timeZone, formatLocale);
   const format = (options: Intl.DateTimeFormatOptions) =>
-    dateFormat(locale, {
+    dateFormat(formatLocale, {
       timeZone,
       ...options,
     }).format(ms);
@@ -218,34 +228,75 @@ function formatDayTime(iso: string, context: TimeContext, style: "short" | "long
     isFar
       ? format({ month: "short", day: "numeric", year: "numeric" })
       : format({ month: "short", day: "numeric" });
-  const near = NEAR_DAYS[days];
-  if (style === "long") {
-    const day = near ?? (days > 0 ? `${format({ weekday: "long" })}, ${date()}` : date());
-    return `${day} at ${time}`;
+  if (days === -1) {
+    return active.t(
+      style === "long" ? "schedules.dayTime.long.yesterday" : "schedules.dayTime.short.yesterday",
+      { time },
+    );
   }
-  if (near) return `${near} ${time}`;
-  return days > 0 && days < 7 ? `${format({ weekday: "short" })} ${time}` : `${date()}, ${time}`;
+  if (days === 0) {
+    return active.t(
+      style === "long" ? "schedules.dayTime.long.today" : "schedules.dayTime.short.today",
+      { time },
+    );
+  }
+  if (days === 1) {
+    return active.t(
+      style === "long" ? "schedules.dayTime.long.tomorrow" : "schedules.dayTime.short.tomorrow",
+      { time },
+    );
+  }
+  if (style === "long") {
+    return days > 0
+      ? active.t("schedules.dayTime.long.weekdayDate", {
+          weekday: format({ weekday: "long" }),
+          date: date(),
+          time,
+        })
+      : active.t("schedules.dayTime.long.date", { date: date(), time });
+  }
+  return days > 0 && days < 7
+    ? active.t("schedules.dayTime.short.weekday", {
+        weekday: format({ weekday: "short" }),
+        time,
+      })
+    : active.t("schedules.dayTime.short.date", { date: date(), time });
 }
 
 export function formatRunTime(iso: string, context: TimeContext): string {
   return formatDayTime(iso, context, "long");
 }
 
-function formatTimeUntil(ms: number): string {
-  if (ms <= 0) return "Due now";
+function formatTimeUntil(ms: number, translator: Translator): string {
+  if (ms <= 0) return translator.t("schedules.timeUntil.dueNow");
   const minutes = Math.ceil(ms / MINUTE_MS);
-  if (minutes < 60) return `in ${minutes} min`;
+  if (minutes < 60) {
+    return translator.format.relativeTime(minutes, "minute", {
+      style: "short",
+      numeric: "always",
+    });
+  }
   const hours = Math.round(minutes / 60);
-  return `in ${hours < 24 ? plural(hours, "hour") : plural(Math.round(hours / 24), "day")}`;
+  if (hours < 24) {
+    return translator.format.relativeTime(hours, "hour", {
+      style: "long",
+      numeric: "always",
+    });
+  }
+  return translator.format.relativeTime(Math.round(hours / 24), "day", {
+    style: "long",
+    numeric: "always",
+  });
 }
 
 export function formatScheduleState(schedule: Schedule, context: TimeContext): string {
-  if (schedule.status === "completed") return "Finished";
-  if (schedule.status === "paused") return "Paused";
-  if (!schedule.nextRunAt) return "No more runs";
+  const active = context.translator ?? i18n();
+  if (schedule.status === "completed") return active.t("schedules.state.finished");
+  if (schedule.status === "paused") return active.t("schedules.state.paused");
+  if (!schedule.nextRunAt) return active.t("schedules.state.noMoreRuns");
   const untilMs = Date.parse(schedule.nextRunAt) - context.nowMs;
   return untilMs < 59 * MINUTE_MS
-    ? formatTimeUntil(untilMs)
+    ? formatTimeUntil(untilMs, active)
     : formatDayTime(schedule.nextRunAt, context, "short");
 }
 
@@ -253,13 +304,16 @@ export function describeNextRun(
   schedule: Schedule,
   context: TimeContext,
 ): { text: string; side: string | null } {
-  if (schedule.isRunning) return { text: "Running now", side: null };
-  if (schedule.status === "completed") return { text: "None, all runs finished", side: null };
-  if (schedule.status === "paused") return { text: "Paused", side: null };
-  if (!schedule.nextRunAt) return { text: "No more runs", side: null };
+  const active = context.translator ?? i18n();
+  if (schedule.isRunning) return { text: active.t("schedules.nextRun.runningNow"), side: null };
+  if (schedule.status === "completed") {
+    return { text: active.t("schedules.nextRun.noneFinished"), side: null };
+  }
+  if (schedule.status === "paused") return { text: active.t("schedules.state.paused"), side: null };
+  if (!schedule.nextRunAt) return { text: active.t("schedules.state.noMoreRuns"), side: null };
   return {
     text: formatDayTime(schedule.nextRunAt, context, "long"),
-    side: formatTimeUntil(Date.parse(schedule.nextRunAt) - context.nowMs),
+    side: formatTimeUntil(Date.parse(schedule.nextRunAt) - context.nowMs, active),
   };
 }
 
@@ -267,9 +321,14 @@ export function describeEnds(
   schedule: Pick<Schedule, "maxRuns" | "expiresAt">,
   context: TimeContext,
 ): string | null {
+  const active = context.translator ?? i18n();
   const ends = [
-    schedule.maxRuns === null ? "" : `After ${plural(schedule.maxRuns, "run")}`,
+    schedule.maxRuns === null
+      ? ""
+      : active.t("schedules.ends.afterRuns", { count: schedule.maxRuns }),
     schedule.expiresAt ? formatDayTime(schedule.expiresAt, context, "long") : "",
   ].filter(Boolean);
-  return ends.join(" or ") || null;
+  if (ends.length === 0) return null;
+  if (ends.length === 1) return ends[0] ?? null;
+  return active.format.list(ends, { style: "long", type: "disjunction" });
 }

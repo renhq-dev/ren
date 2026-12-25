@@ -1,0 +1,327 @@
+{
+  "format.dateTime.short": {
+    "message": "{date}, {time}",
+    "description": "Short date and time joined for timestamps older than 24 hours",
+    "placeholders": {
+      "date": {
+        "type": "string",
+        "description": "Localized short month and day"
+      },
+      "time": {
+        "type": "string",
+        "description": "Localized short clock time"
+      }
+    }
+  },
+  "format.git.changeTag.binary": "Binary",
+  "format.git.changeTag.deleted": "Deleted",
+  "format.git.changeTag.new": "New",
+  "format.git.changeTag.renamed": "Renamed",
+  "format.git.empty.againstBase": {
+    "message": "No changes against {base}",
+    "description": "Empty state when comparing a branch against a base ref",
+    "placeholders": {
+      "base": {
+        "type": "string",
+        "description": "Short base branch or ref name"
+      }
+    }
+  },
+  "format.git.empty.uncommitted": "No uncommitted changes",
+  "format.git.fileCount": {
+    "plural": {
+      "one": "{count} file",
+      "other": "{count} files"
+    },
+    "description": "Count of changed files in git views"
+  },
+  "format.git.loadError": "Couldn't load changes",
+  "format.git.note.binaryChanged": "Binary file changed",
+  "format.git.note.deletedBinary": "Deleted binary file",
+  "format.git.note.deletedEmpty": "Deleted empty file",
+  "format.git.note.emptyNew": "Empty new file",
+  "format.git.note.newBinary": "New binary file",
+  "format.git.note.noLineChanges": "No line changes",
+  "format.git.note.renamedFrom": {
+    "message": "Renamed from {path}",
+    "description": "Note indicating the previous path of a renamed file",
+    "placeholders": {
+      "path": {
+        "type": "string",
+        "description": "Previous relative file path"
+      }
+    }
+  },
+  "format.git.note.tooLarge": "Diff too large to display",
+  "format.git.view.changedSince": {
+    "message": "Everything changed since {base}",
+    "description": "Tooltip describing the branch diff view against a base ref",
+    "placeholders": {
+      "base": {
+        "type": "string",
+        "description": "Base branch name"
+      }
+    }
+  },
+  "format.git.view.commits": "Commits",
+  "format.git.view.uncommitted": "Uncommitted",
+  "format.git.view.vsBase": {
+    "message": "vs {base}",
+    "description": "Short tab label comparing working changes against a base branch",
+    "placeholders": {
+      "base": {
+        "type": "string",
+        "description": "Base branch name"
+      }
+    }
+  },
+  "format.harnessSwitch.aria": {
+    "message": "{from} to {to}",
+    "description": "Accessible label describing a switch from one harness or model to another",
+    "placeholders": {
+      "from": {
+        "type": "string",
+        "description": "Source harness or model label"
+      },
+      "to": {
+        "type": "string",
+        "description": "Destination harness or model label"
+      }
+    }
+  },
+  "format.harnessSwitch.itemsCarriedOver": {
+    "plural": {
+      "one": "{count} item carried over",
+      "other": "{count} items carried over"
+    },
+    "description": "Summary of context items carried over during a harness switch"
+  },
+  "format.harnessSwitch.nothingCarriedOver": "Nothing carried over",
+  "format.harnessSwitch.withModel": {
+    "message": "{harness}, {model}",
+    "description": "Combines a harness name and model name in a switch accessible label",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      },
+      "model": {
+        "type": "string",
+        "description": "Model display name"
+      }
+    }
+  },
+  "format.harnessSwitch.withTag": {
+    "message": "{label} ({tag})",
+    "description": "Combines a harness or model label with an account tag",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Harness or model label"
+      },
+      "tag": {
+        "type": "string",
+        "description": "Account tag label"
+      }
+    }
+  },
+  "format.relative.justNow": "just now",
+  "format.status.compacting": "Compacting context…",
+  "format.status.creatingWorktree": "Creating worktree…",
+  "format.status.ellipsis": {
+    "message": "{label}…",
+    "description": "Dynamic working status label with trailing ellipsis",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Dynamic reasoning or task label"
+      }
+    }
+  },
+  "format.status.starting": "Starting…",
+  "format.status.thinking": "Thinking…",
+  "format.status.working": "Working…",
+  "format.steps.cont.editedFile": {
+    "message": "edited {fileName}",
+    "description": "Secondary steps summary clause when a single file was edited",
+    "placeholders": {
+      "fileName": {
+        "type": "string",
+        "description": "Edited file basename"
+      }
+    }
+  },
+  "format.steps.cont.editedFiles": {
+    "plural": {
+      "one": "edited {count} file",
+      "other": "edited {count} files"
+    },
+    "description": "Secondary steps summary clause for multiple edited files"
+  },
+  "format.steps.cont.fetchedPages": {
+    "plural": {
+      "one": "fetched {count} page",
+      "other": "fetched {count} pages"
+    },
+    "description": "Secondary steps summary clause for fetched web pages"
+  },
+  "format.steps.cont.ranCommands": {
+    "plural": {
+      "one": "ran {count} command",
+      "other": "ran {count} commands"
+    },
+    "description": "Secondary steps summary clause for shell commands run"
+  },
+  "format.steps.cont.ranTests": "ran tests",
+  "format.steps.cont.readFile": {
+    "message": "read {fileName}",
+    "description": "Secondary steps summary clause when a single file was read",
+    "placeholders": {
+      "fileName": {
+        "type": "string",
+        "description": "Read file basename"
+      }
+    }
+  },
+  "format.steps.cont.readFiles": {
+    "plural": {
+      "one": "read {count} file",
+      "other": "read {count} files"
+    },
+    "description": "Secondary steps summary clause for multiple read files"
+  },
+  "format.steps.cont.searchedCodebase": "searched codebase",
+  "format.steps.cont.searchedWeb": "searched the web",
+  "format.steps.cont.startedSubagents": {
+    "plural": {
+      "one": "started {count} subagent",
+      "other": "started {count} subagents"
+    },
+    "description": "Secondary steps summary clause for spawned subagents"
+  },
+  "format.steps.lead.editedFile": {
+    "message": "Edited {fileName}",
+    "description": "Primary steps summary clause when a single file was edited",
+    "placeholders": {
+      "fileName": {
+        "type": "string",
+        "description": "Edited file basename"
+      }
+    }
+  },
+  "format.steps.lead.editedFiles": {
+    "plural": {
+      "one": "Edited {count} file",
+      "other": "Edited {count} files"
+    },
+    "description": "Primary steps summary clause for multiple edited files"
+  },
+  "format.steps.lead.fetchedPages": {
+    "plural": {
+      "one": "Fetched {count} page",
+      "other": "Fetched {count} pages"
+    },
+    "description": "Primary steps summary clause for fetched web pages"
+  },
+  "format.steps.lead.ranCommands": {
+    "plural": {
+      "one": "Ran {count} command",
+      "other": "Ran {count} commands"
+    },
+    "description": "Primary steps summary clause for shell commands run"
+  },
+  "format.steps.lead.ranTests": "Ran tests",
+  "format.steps.lead.readFile": {
+    "message": "Read {fileName}",
+    "description": "Primary steps summary clause when a single file was read",
+    "placeholders": {
+      "fileName": {
+        "type": "string",
+        "description": "Read file basename"
+      }
+    }
+  },
+  "format.steps.lead.readFiles": {
+    "plural": {
+      "one": "Read {count} file",
+      "other": "Read {count} files"
+    },
+    "description": "Primary steps summary clause for multiple read files"
+  },
+  "format.steps.lead.searchedCodebase": "Searched codebase",
+  "format.steps.lead.searchedWeb": "Searched the web",
+  "format.steps.lead.startedSubagents": {
+    "plural": {
+      "one": "Started {count} subagent",
+      "other": "Started {count} subagents"
+    },
+    "description": "Primary steps summary clause for spawned subagents"
+  },
+  "format.steps.pair": {
+    "message": "{primary}, {secondary}",
+    "description": "Joins the primary and secondary clauses in a collapsed steps summary",
+    "placeholders": {
+      "primary": {
+        "type": "string",
+        "description": "Primary steps summary clause"
+      },
+      "secondary": {
+        "type": "string",
+        "description": "Secondary steps summary clause"
+      }
+    }
+  },
+  "format.steps.secondaryHeader": {
+    "message": ", {secondary}",
+    "description": "Inline suffix rendered after diff counts in a collapsed steps summary",
+    "placeholders": {
+      "secondary": {
+        "type": "string",
+        "description": "Secondary steps summary clause"
+      }
+    }
+  },
+  "format.steps.thoughts": {
+    "plural": {
+      "one": "Thought",
+      "other": "{count} thoughts"
+    },
+    "allowMissingCount": true,
+    "description": "Fallback collapsed steps header when only reasoning blocks are present"
+  },
+  "format.steps.thoughtsCount": {
+    "plural": {
+      "one": "{count} thought",
+      "other": "{count} thoughts"
+    },
+    "description": "Count of reasoning steps paired with tool calls"
+  },
+  "format.steps.toolCalls": {
+    "plural": {
+      "one": "{count} tool call",
+      "other": "{count} tool calls"
+    },
+    "description": "Fallback collapsed steps header showing the number of tool calls"
+  },
+  "format.steps.tools": {
+    "plural": {
+      "one": "{count} tool",
+      "other": "{count} tools"
+    },
+    "description": "Count of tool calls paired with reasoning steps"
+  },
+  "format.steps.toolsAndThoughts": {
+    "message": "{tools}, {thoughts}",
+    "description": "Fallback collapsed steps header combining tool and thought counts",
+    "placeholders": {
+      "tools": {
+        "type": "string",
+        "description": "Formatted tool count"
+      },
+      "thoughts": {
+        "type": "string",
+        "description": "Formatted thought count"
+      }
+    }
+  }
+}

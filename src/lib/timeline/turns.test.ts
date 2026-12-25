@@ -16,12 +16,16 @@ import {
   resolveWorkingSlotState,
   stepsKeyAfter,
 } from "./turns";
+import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { createTranslator } from "../i18n/messages.ts";
 import {
+  formatThreadMessageVerb,
   harnessSwitchSummary,
   resolveModelLabel,
   shouldToggleThreadMessageButton,
   shouldToggleThreadMessageCard,
   threadMessagePreview,
+  threadSenderName,
   THREAD_MESSAGE_INTERACTIVE_SELECTOR,
   type CardClickEventLike,
   type CardClickTarget,
@@ -894,12 +898,42 @@ describe("labels, headers, and time formatting", () => {
   it("handles duration edge cases and relative timestamps", () => {
     expect(formatDuration(3_599_600)).toBe("1h");
     expect(formatElapsedSeconds(3_599_600)).toBe("59m 59s");
-    expect([undefined, Number.NaN, 999].map(formatDuration)).toEqual(["", "", ""]);
-    expect([Number.NaN, -1, 999].map(formatElapsedSeconds)).toEqual(["0s", "0s", "0s"]);
+    expect([undefined, Number.NaN, 999].map((ms) => formatDuration(ms))).toEqual(["", "", ""]);
+    expect([Number.NaN, -1, 999].map((ms) => formatElapsedSeconds(ms))).toEqual(["0s", "0s", "0s"]);
     const now = Date.parse("2026-12-13T12:40:00.000Z");
     expect(formatRelativeTime("2026-12-13T12:39:05.000Z", now)).toBe("just now");
     expect(formatRelativeTime("2026-12-13T12:35:00.000Z", now)).toBe("5m ago");
     expect(formatRelativeTime("2026-12-11T10:15:00.000Z", now)).toMatch(/Dec\s+11/);
+
+    const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+    expect(formatRelativeTime("2026-12-13T12:39:05.000Z", now, pseudo)).toBe(
+      pseudo.t("format.relative.justNow"),
+    );
+    expect(formatWorkingStatus({ kind: "thinking" }, pseudo)).toBe(
+      pseudo.t("format.status.thinking"),
+    );
+    expect(
+      formatStepsGroupHeader({ kind: "tool_calls", toolCount: 1_000_000, runningCount: 0 }, pseudo)
+        .label,
+    ).toBe(pseudo.t("format.steps.toolCalls", { count: 1_000_000 }));
+    expect(
+      harnessSwitchSummary(
+        {
+          fromHarness: "claude",
+          fromModel: null,
+          toHarness: "codex",
+          toModel: null,
+          context: { includedItems: 0, truncated: false },
+        },
+        pseudo,
+      ),
+    ).toBe(pseudo.t("format.harnessSwitch.nothingCarriedOver"));
+    expect(formatThreadMessageVerb("needs_input", pseudo)).toBe(
+      pseudo.t("threads.messageVerb.needsInput"),
+    );
+    expect(threadSenderName({ senderTitle: null }, undefined, undefined, pseudo)).toBe(
+      pseudo.t("threads.sender.anotherThread"),
+    );
   });
 });
 

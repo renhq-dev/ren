@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import type { Profile } from "../harnesses/profiles";
+import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { createTranslator } from "../i18n/messages.ts";
 import {
   applyCadencePreset,
+  cadencePresets,
   cadenceSource,
   describeCadence,
   describeCadenceInZone,
@@ -263,7 +266,7 @@ describe("cadence, time zones, and cron validation", () => {
     expect(describeCadence(cron("0 9 11,22 * *"), "en-GB")).toBe(
       "Monthly on the 11th and 22nd at 09:00",
     );
-    expect(describeCadence(cron("0 9 * * 1,3,5"), "en-GB")).toBe("Mon, Wed and Fri at 09:00");
+    expect(describeCadence(cron("0 9 * * 1,3,5"), "en-GB")).toBe("Mon, Wed, and Fri at 09:00");
     expect(describeCadence(cron("0 9 * * 2"), "en-GB")).toBe("Tuesdays at 09:00");
     expect(describeCadence({ type: "every", everyMs: 60_000 })).toBe("Every minute");
     expect(describeCadence({ type: "every", everyMs: 5 * 60_000 })).toBe("Every 5 min");
@@ -366,6 +369,48 @@ describe("cadence, time zones, and cron validation", () => {
     expect(formatRunTime("invalid", context)).toBe("");
     expect(describeEnds({ maxRuns: null, expiresAt: null }, context)).toBeNull();
     expect(describeEnds({ maxRuns: 1, expiresAt: null }, context)).toBe("After 1 run");
+    expect(describeEnds({ maxRuns: 0, expiresAt: null }, context)).toBe("After 0 runs");
+    expect(describeEnds({ maxRuns: 1_000_000, expiresAt: null }, context)).toBe(
+      "After 1,000,000 runs",
+    );
+    expect(describeEnds({ maxRuns: 3, expiresAt: "2026-12-16T06:00:00.000Z" }, context)).toBe(
+      "After 3 runs or Tomorrow at 07:00",
+    );
+  });
+
+  it("keeps Gregorian/Latin day math deterministic across DST boundaries and localizes in en-XA", () => {
+    const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+    const springNow = Date.parse("2026-03-08T05:30:00.000Z");
+    const springCtx: TimeContext = {
+      nowMs: springNow,
+      timeZone: "America/New_York",
+      locale: "ar-SA-u-ca-islamic-nu-arab",
+      translator: pseudo,
+    };
+    expect(formatRunTime("2026-03-08T13:00:00.000Z", springCtx)).toContain(
+      pseudo.t("schedules.dayTime.long.today", { time: "" }).slice(0, 5),
+    );
+    expect(formatRunTime("2026-03-09T13:00:00.000Z", springCtx)).toContain(
+      pseudo.t("schedules.dayTime.long.tomorrow", { time: "" }).slice(0, 5),
+    );
+
+    const fallNow = Date.parse("2026-11-01T05:30:00.000Z");
+    const fallCtx: TimeContext = {
+      nowMs: fallNow,
+      timeZone: "America/New_York",
+      locale: "en-US",
+    };
+    expect(formatRunTime("2026-11-02T14:00:00.000Z", fallCtx)).toBe("Tomorrow at 09:00 AM");
+    expect(describeCadence(cron("0 7 * * *"), "en-GB", pseudo)).toBe(
+      pseudo.t("schedules.cron.atTimes.daily", { times: "07:00" }),
+    );
+    expect(cadencePresets(pseudo).map((preset) => preset.label)).toEqual([
+      pseudo.t("schedules.preset.hourly"),
+      pseudo.t("schedules.preset.daily"),
+      pseudo.t("schedules.preset.weekdays"),
+      pseudo.t("schedules.preset.custom"),
+    ]);
+    expect(validateCronExpression("", pseudo)).toBe(pseudo.t("schedules.validation.enterWhen"));
   });
 });
 

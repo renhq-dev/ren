@@ -13,6 +13,7 @@ import {
   CLAUDE_HARNESS_ID,
   closeApiKeySpan,
   CONTINUE_PROMPT,
+  formatApiKeyIneligibleMessage,
   HARNESS_KEY_SPECS,
   isClaudeModel,
   isClaudeQuotaErrorText,
@@ -32,7 +33,7 @@ import { isRemoteHostKey } from "../daemon/hostRef";
 import type { TimelineItem } from "../timeline/timeline";
 import { findDefaultClaudeUsageReport, isAntigravitySource } from "./usagePrefs";
 import {
-  formatUsageReset,
+  formatUsageResetPhrase,
   resolveWindowRemainingPct,
   type UsageResetFormatOptions,
 } from "./usageFormat";
@@ -172,8 +173,7 @@ export function formatResetPhrase(
   nowMs: number,
   options?: UsageResetFormatOptions,
 ): string | null {
-  const reset = formatUsageReset(resetsAt, nowMs, options);
-  return reset ? reset.label.replace(/^Resets/, "resets") : null;
+  return formatUsageResetPhrase(resetsAt, nowMs, options);
 }
 
 function isGeminiWindow(window: UsageReportWindow): boolean {
@@ -525,7 +525,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
   const assertEligibleContinue = (threadId: string) => {
     const thread = options.threads().find((candidate) => candidate.id === threadId);
     if (isRemoteHostKey(threadId) || !thread || !isThread(thread))
-      throw new Error(spec.ineligibleMessage);
+      throw new Error(formatApiKeyIneligibleMessage(spec.harness));
   };
 
   const continueOnKey = async (request: ContinueRequest) => {

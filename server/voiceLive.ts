@@ -1,5 +1,6 @@
 import type http from "node:http";
 import type { Duplex } from "node:stream";
+import type { EdgeErrorParams, VoiceLiveErrorReason } from "../src/lib/platform/edgeContract.ts";
 import {
   DEFAULT_GEMINI_MODEL,
   type GeminiFailureCode,
@@ -140,6 +141,8 @@ const KEY_REFUSED_RE = /api key|permission denied|unauthenticated|credential/i;
 interface UpstreamFailure {
   message: string;
   code?: GeminiFailureCode;
+  reason: VoiceLiveErrorReason;
+  params?: EdgeErrorParams;
 }
 
 function describeUpstreamClose(
@@ -149,22 +152,47 @@ function describeUpstreamClose(
   model: string,
 ): UpstreamFailure {
   const detail = scrubSecrets(reason, [apiKey]);
-  if (code === 1006) return { message: "Couldn't reach Gemini" };
+  if (code === 1006) {
+    return { message: "Couldn't reach Gemini", reason: "voice.gemini_unreachable" };
+  }
   if (code === 1008 && MODEL_REFUSED_RE.test(detail)) {
-    return {
-      message:
-        model === DEFAULT_GEMINI_MODEL
-          ? `Gemini can't stream live with ${model}.`
-          : `${model} can't stream live. Try ${DEFAULT_GEMINI_MODEL}.`,
-    };
+    return model === DEFAULT_GEMINI_MODEL
+      ? {
+          message: `Gemini can't stream live with ${model}.`,
+          reason: "voice.model_cannot_stream_default",
+          params: { model },
+        }
+      : {
+          message: `${model} can't stream live. Try ${DEFAULT_GEMINI_MODEL}.`,
+          reason: "voice.model_cannot_stream",
+          params: { model, fallbackModel: DEFAULT_GEMINI_MODEL },
+        };
   }
   const failure = classifyGeminiFailure({ message: detail, closeCode: code });
-  if (failure === "quota") return { message: GEMINI_QUOTA_MESSAGE, code: failure };
-  if (failure === "rate-limit") return { message: GEMINI_RATE_LIMIT_MESSAGE, code: failure };
-  if (KEY_REFUSED_RE.test(detail)) return { message: "Gemini rejected the API key" };
-  return {
-    message: detail ? `Gemini ended the session: ${detail}` : `Gemini ended the session (${code})`,
-  };
+  if (failure === "quota") {
+    return { message: GEMINI_QUOTA_MESSAGE, code: failure, reason: "voice.gemini_quota" };
+  }
+  if (failure === "rate-limit") {
+    return {
+      message: GEMINI_RATE_LIMIT_MESSAGE,
+      code: failure,
+      reason: "voice.gemini_rate_limit",
+    };
+  }
+  if (KEY_REFUSED_RE.test(detail)) {
+    return { message: "Gemini rejected the API key", reason: "voice.gemini_key_rejected" };
+  }
+  return detail
+    ? {
+        message: `Gemini ended the session: ${detail}`,
+        reason: "voice.session_ended_detail",
+        params: { detail },
+      }
+    : {
+        message: `Gemini ended the session (${code})`,
+        reason: "voice.session_ended_code",
+        params: { closeCode: code },
+      };
 }
 
 interface VoiceLiveOptions {
@@ -229,10 +257,26 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
       upstream = null;
       client?.close(WS_NORMAL);
     };
-    const fail = (message: string, code?: GeminiFailureCode) => {
+    const fail = (
+      message: string,
+      detail?: {
+        code?: GeminiFailureCode | undefined;
+        reason?: VoiceLiveErrorReason | undefined;
+        params?: EdgeErrorParams | undefined;
+      },
+    ) => {
       if (phase === "done") return;
+      const code = detail?.code;
+      const reason = detail?.reason;
+      const params = detail?.params;
       if (code && apiKey) options.onOutcome?.(code, apiKey);
-      send(code ? { type: "error", message, code } : { type: "error", message });
+      send({
+        type: "error",
+        message,
+        ...(code ? { code } : {}),
+        ...(reason ? { reason } : {}),
+        ...(params ? { params } : {}),
+      });
       teardown();
     };
     const complete = () => {
@@ -299,7 +343,7 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
       if (binary) {
         if (phase !== "streaming" || data.length === 0 || data.length % 2 !== 0) return;
         if ((upstream?.backlog?.() ?? 0) > MAX_UPSTREAM_BACKLOG) {
-          fail("Gemini isn't keeping up. Try again shortly.");
+          fail("Gemini isn't keeping up. Try again shortly.", { reason: "voice.gemini_slow" });
           return;
         }
         upstream?.send(geminiAudio(data));
@@ -325,21 +369,25 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
     if (!client) return;
     active.add(teardown);
     setTimer("session", SESSION_MS, () =>
-      phase === "connecting" ? fail("Gemini took too long to answer") : finish(),
+      phase === "connecting"
+        ? fail("Gemini took too long to answer", { reason: "voice.gemini_timeout" })
+        : finish(),
     );
-    setTimer("setup", SETUP_MS, () => fail("Gemini took too long to answer"));
+    setTimer("setup", SETUP_MS, () =>
+      fail("Gemini took too long to answer", { reason: "voice.gemini_timeout" }),
+    );
 
     void options
       .read()
       .then((stored) => {
         if (phase === "done") return;
         if (stored.engine !== "gemini") {
-          fail("Choose Gemini Live in Settings first.");
+          fail("Choose Gemini Live in Settings first.", { reason: "voice.choose_gemini_first" });
           return;
         }
         const target = resolveVoiceTarget(stored, options.env);
         if ("error" in target) {
-          fail(target.error);
+          fail(target.error, { reason: "voice.add_api_key_first" });
           return;
         }
         apiKey = target.apiKey;
@@ -354,11 +402,15 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
               return;
             }
             const failure = describeUpstreamClose(code, reason, target.apiKey, target.model);
-            fail(failure.message, failure.code);
+            fail(failure.message, {
+              code: failure.code,
+              reason: failure.reason,
+              params: failure.params,
+            });
           },
         });
       })
-      .catch(() => fail("Couldn't read voice settings."));
+      .catch(() => fail("Couldn't read voice settings.", { reason: "voice.settings_read_failed" }));
   };
 
   return {

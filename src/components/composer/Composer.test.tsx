@@ -1175,13 +1175,15 @@ describe("Composer", () => {
       .querySelector("form")!
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 
-    await vi.waitFor(() => expect(container.textContent).toContain("Transport closed (code 1006)"));
+    await vi.waitFor(() =>
+      expect(container.textContent).toContain("Connection to ren server was lost."),
+    );
     expect(textarea.value).toBe("2 kurumafu large");
     expect(capturedMessageId).toBeTruthy();
 
     optimistic.recordConfirmedIds("t-reconcile", [capturedMessageId]);
     await vi.waitFor(() =>
-      expect(container.textContent).not.toContain("Transport closed (code 1006)"),
+      expect(container.textContent).not.toContain("Connection to ren server was lost."),
     );
     expect(textarea.value).toBe("");
 
@@ -1249,14 +1251,16 @@ describe("Composer", () => {
       .querySelector("form")!
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 
-    await vi.waitFor(() => expect(container.textContent).toContain("Transport closed (code 1006)"));
+    await vi.waitFor(() =>
+      expect(container.textContent).toContain("Connection to ren server was lost."),
+    );
     const dismissBtn = container.querySelector<HTMLButtonElement>("[data-notice-dismiss]")!;
     dismissBtn.focus();
     expect(document.activeElement).toBe(dismissBtn);
 
     optimistic.recordConfirmedIds("t-reconcile-focus", [capturedMessageId]);
     await vi.waitFor(() =>
-      expect(container.textContent).not.toContain("Transport closed (code 1006)"),
+      expect(container.textContent).not.toContain("Connection to ren server was lost."),
     );
     await Promise.resolve();
     expect(document.activeElement).toBe(textarea);

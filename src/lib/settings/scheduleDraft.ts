@@ -5,6 +5,8 @@ import {
   type HarnessCatalogEntry,
 } from "../harnesses/models";
 import { matchProfile, resolveProfileApplication, type Profile } from "../harnesses/profiles";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { formatHomePath, normalizePosixPath } from "../links";
 import { optionsKey } from "./profileEditor";
 import { isValidTimeZone, normalizeCronExpression, validateCronExpression } from "./scheduleCron";
@@ -228,15 +230,17 @@ function isScheduleCadenceUnchanged(initial: ScheduleDraft, draft: ScheduleDraft
 export function validateScheduleDraft(
   draft: ScheduleDraft,
   initial?: ScheduleDraft,
+  translator: Translator = i18n(),
 ): Partial<Record<ScheduleDraftField, string>> {
   const errors: Partial<Record<ScheduleDraftField, string>> = {};
-  if (!draft.prompt.trim()) errors.prompt = "Enter a prompt.";
-  if (!draft.cwd.trim()) errors.cwd = "Choose a project.";
-  if (!draft.provider) errors.provider = "Choose a harness.";
+  if (!draft.prompt.trim()) errors.prompt = translator.t("schedules.validation.enterPrompt");
+  if (!draft.cwd.trim()) errors.cwd = translator.t("schedules.validation.chooseProject");
+  if (!draft.provider) errors.provider = translator.t("schedules.validation.chooseHarness");
   if (initial && isScheduleCadenceUnchanged(initial, draft)) return errors;
-  const cron = validateCronExpression(draft.expression);
+  const cron = validateCronExpression(draft.expression, translator);
   if (cron) errors.expression = cron;
-  if (!isValidTimeZone(draft.timeZone)) errors.timeZone = "Choose a time zone.";
+  if (!isValidTimeZone(draft.timeZone))
+    errors.timeZone = translator.t("schedules.validation.chooseTimeZone");
   return errors;
 }
 

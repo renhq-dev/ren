@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { createTranslator } from "../i18n/messages.ts";
 import { API_KEY_SWITCH_TYPE } from "../timeline/timeline";
 import {
   API_KEY_OFF_LABEL,
@@ -8,6 +10,7 @@ import {
   boundaryAt,
   closeApiKeySpan,
   findTrailingTurnFailure,
+  formatApiKeySwitchLabel,
   formatKeySince,
   hasOpenApiKeySpan,
   insertApiKeyDividers,
@@ -314,6 +317,19 @@ describe("apiKeyFallback contract", () => {
     ).toHaveLength(2);
 
     expect(restartSummary({ restart: 3, busy: 2 })).toBe("Restarts 3 threads (2 running)");
+    expect(restartSummary({ restart: 0, busy: 0 })).toBe("Restarts 0 threads");
+    expect(restartSummary({ restart: 1, busy: 0 })).toBe("Restarts 1 thread");
+    expect(restartSummary({ restart: 1_000_000, busy: 1_000 })).toBe(
+      "Restarts 1,000,000 threads (1,000 running)",
+    );
+    const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+    expect(restartSummary({ restart: 2, busy: 1 }, pseudo)).toBe(
+      pseudo.t("usage.apiKey.restartsThreadsBusy", { count: 2, busy: 1 }),
+    );
+    expect(formatApiKeySwitchLabel(API_KEY_ON_LABEL, pseudo)).toBe(
+      pseudo.t("usage.apiKey.continuedOnKey"),
+    );
+    expect(formatKeySince(null, { translator: pseudo })).toBe(pseudo.t("usage.apiKey.onKey"));
     expect(
       formatResetPhrase("2026-12-18T11:00:00Z", NOW, { locale: "en-US", timeZone: "UTC" }),
     ).toBeNull();

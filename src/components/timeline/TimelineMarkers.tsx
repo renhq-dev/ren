@@ -7,7 +7,7 @@ import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
 import Undo2 from "lucide-solid/icons/undo-2";
 import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
 import { formatTokenCount } from "../../lib/threads/activeWork";
-import { API_KEY_ON_LABEL } from "../../lib/usage/apiKeyFallback";
+import { API_KEY_ON_LABEL, formatApiKeySwitchLabel } from "../../lib/usage/apiKeyFallback";
 import {
   resolveTimelineErrorCard,
   type TimelineErrorCardContent,
@@ -357,7 +357,7 @@ export function ApiKeyRule(props: {
   arrival?: ArrivalMotion | null | undefined;
   text: string;
 }) {
-  const on = () => props.text === API_KEY_ON_LABEL;
+  const on = () => props.text === API_KEY_ON_LABEL || props.itemKey.endsWith(":on");
   return (
     <Chapter itemKey={props.itemKey} arrival={props.arrival}>
       <div class={styles.rule}>
@@ -380,7 +380,9 @@ export function ApiKeyRule(props: {
               aria-hidden="true"
             />
           </Show>
-          <span class={`${styles.ruleText} ${styles.ruleTo}`}>{props.text}</span>
+          <span class={`${styles.ruleText} ${styles.ruleTo}`}>
+            {formatApiKeySwitchLabel(props.text)}
+          </span>
         </span>
       </div>
     </Chapter>

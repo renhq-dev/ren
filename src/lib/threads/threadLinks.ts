@@ -1,5 +1,7 @@
 import type { RenAgent } from "@ren/client";
 import { activeStatusSentence, threadDisplayName, type ThreadStatusKind } from "../daemon/threads";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { isImeKeyEvent, isKeyboardActivation, isModKey } from "../interaction/keyGuards";
 import type { ThreadLinkInfo } from "../links";
 
@@ -26,6 +28,7 @@ interface ThreadLinkTarget {
   statusKind: ThreadStatusKind;
   context: string | null;
   pending?: boolean;
+  translator?: Translator;
 }
 
 export function describeThreadTarget({
@@ -33,12 +36,25 @@ export function describeThreadTarget({
   statusKind,
   context,
   pending,
+  translator,
 }: ThreadLinkTarget): ThreadLinkInfo {
-  if (!thread)
-    return { title: pending ? "Loading thread" : "Unknown thread", detail: "", glyph: null };
+  const active = translator ?? i18n();
+  if (!thread) {
+    return {
+      title: pending ? active.t("threads.link.loading") : active.t("threads.link.unknown"),
+      detail: "",
+      glyph: null,
+    };
+  }
   const title = threadDisplayName(thread);
-  if (thread.archivedAt) return { title, detail: "Archived thread", glyph: null };
-  const detail = [activeStatusSentence(statusKind), context].filter(Boolean).join(", ");
+  if (thread.archivedAt) {
+    return { title, detail: active.t("threads.link.archived"), glyph: null };
+  }
+  const status = activeStatusSentence(statusKind, active);
+  const detail =
+    status && context
+      ? active.t("threads.link.statusWithContext", { status, context })
+      : (status ?? context ?? "");
   return {
     title,
     detail,

@@ -140,8 +140,9 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       }));
 
   const sendRemoteAccessFailure = (res: http.ServerResponse, err: unknown): void => {
-    if (err instanceof CliError) sendJson(res, 502, { error: err.message });
-    else throw err;
+    if (err instanceof CliError) {
+      sendJson(res, 502, { error: err.message, code: "edge.remote_access_failed" });
+    } else throw err;
   };
 
   const routes: readonly EdgeRoute[] = [
@@ -150,7 +151,7 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       handle: async ({ req, res }) => {
         const port = req.socket.localPort;
         if (!port) {
-          sendText(res, 400, "Bad request");
+          sendText(res, 400, "Bad request", "edge.bad_request");
           return;
         }
         try {
@@ -168,10 +169,11 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       maxBytes: MAX_REMOTE_ACCESS_BODY_BYTES,
       parse: parseRemoteAccessAction,
       invalidMessage: "Invalid remote access request",
+      invalidCode: "edge.remote_access_invalid",
       handle: async ({ req, res, body }) => {
         const port = req.socket.localPort;
         if (!port) {
-          sendText(res, 400, "Bad request");
+          sendText(res, 400, "Bad request", "edge.bad_request");
           return;
         }
         try {
@@ -191,6 +193,7 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
         ) {
           sendJson(res, 501, {
             error: "Local background service restart isn't available on this host.",
+            code: "edge.restart_unavailable",
           });
           return;
         }
@@ -205,7 +208,7 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       handle: async ({ res }) => {
         const manifest = await readBundleManifest();
         if (manifest) sendJson(res, 200, manifest);
-        else sendText(res, 404, "Not found");
+        else sendText(res, 404, "Not found", "edge.not_found");
       },
     }),
     sameOriginRead({
@@ -237,11 +240,15 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       maxBytes: MAX_VOICE_CONFIG_BODY_BYTES,
       parse: parseVoiceConfigUpdate,
       invalidMessage: "Invalid voice settings",
+      invalidCode: "edge.voice_config_invalid",
       handle: async ({ res, body }) => {
         try {
           sendJson(res, 200, await voice.update(body));
         } catch {
-          sendJson(res, 500, { error: "Couldn't save voice settings." });
+          sendJson(res, 500, {
+            error: "Couldn't save voice settings.",
+            code: "edge.voice_config_save_failed",
+          });
         }
       },
     }),
@@ -253,6 +260,7 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       maxBytes: MAX_VOICE_CONFIG_BODY_BYTES,
       parse: parseVoiceTestRequest,
       invalidMessage: "Invalid test request",
+      invalidCode: "edge.voice_test_invalid",
       handle: async ({ res, body }) => {
         const signal = abortOnClose(res);
         try {
@@ -260,7 +268,11 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
           if (!res.writableEnded && !res.destroyed) sendJson(res, 200, result);
         } catch {
           if (!res.writableEnded && !res.destroyed) {
-            sendJson(res, 500, { ok: false, error: "Couldn't run the test" });
+            sendJson(res, 500, {
+              ok: false,
+              error: "Couldn't run the test",
+              code: "edge.voice_test_failed",
+            });
           }
         }
       },

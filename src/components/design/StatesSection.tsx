@@ -20,7 +20,7 @@ import {
   type HarnessBrand,
   type ModelBrand,
 } from "../../lib/harnesses/models";
-import { THREAD_STATUS_LABELS, type ThreadStatusKind } from "../../lib/daemon/threads";
+import { formatThreadStatusLabel, type ThreadStatusKind } from "../../lib/daemon/threads";
 import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
 import { encodeQr, qrPath } from "../../lib/platform/qrCode";
 import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
@@ -861,10 +861,10 @@ export function StatesSection() {
         </Show>
       </Specimen>
 
-      <Specimen title="Thread status" source="StateGlyph.tsx THREAD_STATUS_LABELS" wide>
+      <Specimen title="Thread status" source="StateGlyph.tsx THREAD_STATUS_KEYS" wide>
         <div class={styles.glyphGrid} role="group" aria-label="Thread status glyphs" tabIndex={0}>
           <span />
-          <For each={STATUSES}>{(kind) => <Caption>{THREAD_STATUS_LABELS[kind]}</Caption>}</For>
+          <For each={STATUSES}>{(kind) => <Caption>{formatThreadStatusLabel(kind)}</Caption>}</For>
           <For each={GLYPH_MODELS}>
             {(row) => (
               <>

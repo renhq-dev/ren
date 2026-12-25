@@ -1,5 +1,6 @@
 import type http from "node:http";
 import zlib from "node:zlib";
+import { EDGE_ERROR_CODE_HEADER, type EdgeErrorCode } from "../src/lib/platform/edgeContract.ts";
 import {
   forwardedScheme,
   isAllowedSameOrigin,
@@ -119,8 +120,14 @@ function isJsonContentType(header: string | undefined): boolean {
   return ((header ?? "").split(";")[0] ?? "").trim().toLowerCase() === "application/json";
 }
 
-export function sendText(res: http.ServerResponse, statusCode: number, body: string): void {
+export function sendText(
+  res: http.ServerResponse,
+  statusCode: number,
+  body: string,
+  errorCode?: EdgeErrorCode,
+): void {
   res.statusCode = statusCode;
+  if (errorCode) res.setHeader(EDGE_ERROR_CODE_HEADER, errorCode);
   res.end(body);
 }
 
@@ -171,11 +178,19 @@ export function sendCompressed(res: http.ServerResponse, body: string | Buffer):
   else zlib.gzip(raw, finish);
 }
 
-function sendBodyError(res: http.ServerResponse, err: unknown, message: string): void {
+function sendBodyError(
+  res: http.ServerResponse,
+  err: unknown,
+  message: string,
+  invalidCode?: EdgeErrorCode,
+): void {
   if (res.writableEnded || res.destroyed) return;
   res.setHeader("Connection", "close");
-  if (err instanceof PayloadTooLargeError) sendJson(res, 413, { error: "Too large" });
-  else sendJson(res, 400, { error: message });
+  if (err instanceof PayloadTooLargeError) {
+    sendJson(res, 413, { error: "Too large", code: "edge.payload_too_large" });
+  } else {
+    sendJson(res, 400, { error: message, code: invalidCode ?? "edge.invalid_request" });
+  }
 }
 
 export function writeJsonAtomic(file: string, value: unknown): Promise<void> {
@@ -255,6 +270,7 @@ interface StrictJsonMutationOptions<T> {
   readonly maxBytes: number;
   readonly parse: (raw: unknown) => T | null;
   readonly invalidMessage: string;
+  readonly invalidCode?: EdgeErrorCode;
   readonly handle: (ctx: JsonMutationContext<T>) => void | Promise<void>;
 }
 
@@ -293,19 +309,22 @@ export function strictJsonMutation<T>(options: StrictJsonMutationOptions<T>): Js
     maxBytes: options.maxBytes,
     dispatch: async ({ req, res, url }) => {
       if (!isJsonContentType(req.headers["content-type"])) {
-        sendText(res, 415, "Expected application/json");
+        sendText(res, 415, "Expected application/json", "edge.unsupported_media_type");
         return;
       }
       let raw: unknown;
       try {
         raw = await readJsonBody(req, options.maxBytes);
       } catch (err) {
-        sendBodyError(res, err, options.invalidMessage);
+        sendBodyError(res, err, options.invalidMessage, options.invalidCode);
         return;
       }
       const body = options.parse(raw);
       if (body === null) {
-        sendJson(res, 400, { error: options.invalidMessage });
+        sendJson(res, 400, {
+          error: options.invalidMessage,
+          code: options.invalidCode ?? "edge.invalid_request",
+        });
         return;
       }
       await options.handle({ req, res, url, body });
@@ -334,7 +353,7 @@ export function createRouteDispatcher(routes: readonly EdgeRoute[]): HttpMiddlew
     try {
       url = new URL(req.url || "/", "http://localhost");
     } catch {
-      sendText(res, 400, "Bad request");
+      sendText(res, 400, "Bad request", "edge.bad_request");
       return;
     }
 
@@ -346,19 +365,19 @@ export function createRouteDispatcher(routes: readonly EdgeRoute[]): HttpMiddlew
 
     const route = methodMap.get(req.method ?? "");
     if (!route) {
-      sendText(res, 405, "Method not allowed");
+      sendText(res, 405, "Method not allowed", "edge.method_not_allowed");
       return;
     }
 
     const originOk =
       route.policy.origin === "strict" ? hasStrictOrigin(req) : hasAllowedOrigin(req);
     if (!originOk) {
-      sendText(res, 403, "Forbidden");
+      sendText(res, 403, "Forbidden", "edge.forbidden");
       return;
     }
 
     if (route.policy.locality === "loopback" && !isLocalRequest(req)) {
-      sendText(res, 403, "Forbidden");
+      sendText(res, 403, "Forbidden", "edge.forbidden");
       return;
     }
 
@@ -366,7 +385,7 @@ export function createRouteDispatcher(routes: readonly EdgeRoute[]): HttpMiddlew
     if (pending) {
       void pending.catch(() => {
         if (!res.headersSent && !res.writableEnded && !res.destroyed) {
-          sendText(res, 500, "Internal error");
+          sendText(res, 500, "Internal error", "edge.internal_error");
         } else if (!res.writableEnded && !res.destroyed) {
           res.destroy();
         }

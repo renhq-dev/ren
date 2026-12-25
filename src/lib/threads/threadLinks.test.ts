@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { createTranslator } from "../i18n/messages.ts";
 import {
   formatThreadLink,
   formatThreadLinkLabel,
@@ -94,6 +96,20 @@ describe("describeThreadTarget", () => {
       describeThreadTarget({ thread: null, statusKind: "idle", context: null, pending: true })
         .title,
     ).toBe("Loading thread");
+    const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+    expect(
+      describeThreadTarget({
+        thread,
+        statusKind: "working",
+        context: "ren / main",
+        translator: pseudo,
+      }).detail,
+    ).toBe(
+      pseudo.t("threads.link.statusWithContext", {
+        status: pseudo.t("threads.statusSentence.working"),
+        context: "ren / main",
+      }),
+    );
   });
 
   it("tells a full thread ID from a short or malformed one", () => {

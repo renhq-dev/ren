@@ -13,16 +13,16 @@ import { baseName } from "./gitHistory";
 import type { DiffLine } from "./lineDiff";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { formatAheadBehind, shortRefName } from "../locations/location";
 
-const COUNT_FORMAT = new Intl.NumberFormat("en-US");
-
-export function formatGitCount(count: number): string {
-  return COUNT_FORMAT.format(count);
+export function formatGitCount(count: number, translator: Translator = i18n()): string {
+  return translator.format.number(count);
 }
 
-export function formatFileCount(count: number): string {
-  return `${formatGitCount(count)} ${count === 1 ? "file" : "files"}`;
+export function formatFileCount(count: number, translator: Translator = i18n()): string {
+  return translator.t("format.git.fileCount", { count });
 }
 
 export type LocationDiffFile = Extract<DiffState, { phase: "ready" }>["files"][number];
@@ -148,11 +148,15 @@ export function summarizeDiffFiles(
   return { additions, deletions };
 }
 
-export function fileChangeTag(file: LocationDiffFile): string | null {
-  if (file.status === "binary") return "Binary";
-  if (file.oldPath && file.oldPath !== file.path) return "Renamed";
-  if (file.isNew) return "New";
-  if (file.isDeleted) return "Deleted";
+export function fileChangeTag(
+  file: LocationDiffFile,
+  translator: Translator = i18n(),
+): string | null {
+  if (file.status === "binary") return translator.t("format.git.changeTag.binary");
+  if (file.oldPath && file.oldPath !== file.path)
+    return translator.t("format.git.changeTag.renamed");
+  if (file.isNew) return translator.t("format.git.changeTag.new");
+  if (file.isDeleted) return translator.t("format.git.changeTag.deleted");
   return null;
 }
 
@@ -170,10 +174,16 @@ export function gitViewKey(tab: GitTab, mode: DiffMode): GitViewKey {
   return tab === "commits" ? "commits" : mode;
 }
 
-export function gitViewLabel(key: GitViewKey, baseRef: string | null): string {
-  if (key === "commits") return "Commits";
-  if (key === "branch" && baseRef) return `vs ${baseName(baseRef)}`;
-  return "Uncommitted";
+export function gitViewLabel(
+  key: GitViewKey,
+  baseRef: string | null,
+  translator: Translator = i18n(),
+): string {
+  if (key === "commits") return translator.t("format.git.view.commits");
+  if (key === "branch" && baseRef) {
+    return translator.t("format.git.view.vsBase", { base: baseName(baseRef) });
+  }
+  return translator.t("format.git.view.uncommitted");
 }
 
 export function gitViewItems(input: {
@@ -182,26 +192,36 @@ export function gitViewItems(input: {
   branch: { files: number; settled: boolean };
   ahead: number;
   behind: number;
+  translator?: Translator;
 }): GitViewItem[] {
+  const active = input.translator ?? i18n();
   const fileCount = (side: { files: number; settled: boolean }) =>
     side.files > 0 || side.settled
-      ? { count: String(side.files), countLabel: formatFileCount(side.files) }
+      ? { count: String(side.files), countLabel: formatFileCount(side.files, active) }
       : {};
   const items: GitViewItem[] = [
-    { id: "uncommitted", label: "Uncommitted", ...fileCount(input.uncommitted) },
+    {
+      id: "uncommitted",
+      label: active.t("format.git.view.uncommitted"),
+      ...fileCount(input.uncommitted),
+    },
   ];
   if (input.baseRef) {
     const base = baseName(input.baseRef);
     items.push({
       id: "branch",
-      label: `vs ${base}`,
-      tooltip: `Everything changed since ${base}`,
+      label: active.t("format.git.view.vsBase", { base }),
+      tooltip: active.t("format.git.view.changedSince", { base }),
       noTranslate: true,
       ...fileCount(input.branch),
     });
   }
   const commits = formatAheadBehind(input);
-  items.push({ id: "commits", label: "Commits", ...(commits ? { count: commits } : {}) });
+  items.push({
+    id: "commits",
+    label: active.t("format.git.view.commits"),
+    ...(commits ? { count: commits } : {}),
+  });
   return items;
 }
 
@@ -248,8 +268,10 @@ export function shownChangePath(input: {
   return first;
 }
 
-export function emptyChangesLabel(baseRef: string | null): string {
-  return baseRef ? `No changes against ${shortRefName(baseRef)}` : "No uncommitted changes";
+export function emptyChangesLabel(baseRef: string | null, translator: Translator = i18n()): string {
+  return baseRef
+    ? translator.t("format.git.empty.againstBase", { base: shortRefName(baseRef) })
+    : translator.t("format.git.empty.uncommitted");
 }
 
 export interface KeyedDiffLine {
@@ -291,17 +313,20 @@ const note = (text: string): KeyedDiffLine[] => [
   { key: `note\0${text}`, line: { kind: "note", text } },
 ];
 
-export function keyedDiffLines(file: LocationDiffFile): KeyedDiffLine[] {
+export function keyedDiffLines(
+  file: LocationDiffFile,
+  translator: Translator = i18n(),
+): KeyedDiffLine[] {
   if (file.status === "binary") {
-    if (file.isNew) return note("New binary file");
-    if (file.isDeleted) return note("Deleted binary file");
-    return note("Binary file changed");
+    if (file.isNew) return note(translator.t("format.git.note.newBinary"));
+    if (file.isDeleted) return note(translator.t("format.git.note.deletedBinary"));
+    return note(translator.t("format.git.note.binaryChanged"));
   }
-  if (file.status === "too_large") return note("Diff too large to display");
+  if (file.status === "too_large") return note(translator.t("format.git.note.tooLarge"));
 
   const lines: KeyedDiffLine[] = [];
   if (file.oldPath && file.oldPath !== file.path)
-    lines.push(...note(`Renamed from ${file.oldPath}`));
+    lines.push(...note(translator.t("format.git.note.renamedFrom", { path: file.oldPath })));
 
   let nextOldLine = 1;
   for (const hunk of file.hunks) {
@@ -324,9 +349,9 @@ export function keyedDiffLines(file: LocationDiffFile): KeyedDiffLine[] {
   }
 
   if (lines.length === 0) {
-    if (file.isNew) return note("Empty new file");
-    if (file.isDeleted) return note("Deleted empty file");
-    return note("No line changes");
+    if (file.isNew) return note(translator.t("format.git.note.emptyNew"));
+    if (file.isDeleted) return note(translator.t("format.git.note.deletedEmpty"));
+    return note(translator.t("format.git.note.noLineChanges"));
   }
 
   return lines;
@@ -416,7 +441,7 @@ function createDiffComparison(
     if (!enabled || !client || unavailable()) {
       batch(() => {
         setLoading(enabled && !initial && !unavailable());
-        if (enabled && !cached && unavailable()) setError("Not connected");
+        if (enabled && !cached && unavailable()) setError(i18n().t("errors.common.notConnected"));
       });
       return;
     }
@@ -437,12 +462,12 @@ function createDiffComparison(
             return;
           }
           diffCache.delete(cacheKey);
-          settle([], errorText(state.error, { fallback: "Couldn't load changes" }));
+          settle([], errorText(state.error, { fallback: i18n().t("format.git.loadError") }));
         },
         update: () => {},
       });
     } catch (err) {
-      settle([], errorText(err, { fallback: "Couldn't load changes" }));
+      settle([], errorText(err, { fallback: i18n().t("format.git.loadError") }));
     }
 
     onCleanup(() => {

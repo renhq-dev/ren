@@ -11,7 +11,7 @@ import {
 import {
   threadDisplayName,
   THREAD_STATUS_INK,
-  THREAD_STATUS_LABELS,
+  formatThreadStatusLabel,
 } from "../../lib/daemon/threads";
 import { BaseButton } from "../ui/BaseButton";
 import { AccountTag } from "../ui/AccountTag";
@@ -91,7 +91,7 @@ export function ThreadListRow(props: ThreadListRowProps) {
       <BaseButton
         class={`${styles.item} ${ink() === "primary" ? styles.itemEmphasized : ""} ${ink() === "danger" ? styles.itemError : ""}`}
         aria-current={active() ? "page" : undefined}
-        aria-label={`${name()}${hostLabel() ? `, ${hostLabel()}` : ""} (${THREAD_STATUS_LABELS[kind()]})`}
+        aria-label={`${name()}${hostLabel() ? `, ${hostLabel()}` : ""} (${formatThreadStatusLabel(kind())})`}
         onClick={(e) => {
           const peek = onPeek();
           if (e.altKey && peekable() && peek) peek(id());

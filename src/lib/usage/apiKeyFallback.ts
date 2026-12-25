@@ -1,4 +1,6 @@
 import { dateFormat } from "../dateFormat";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import type {
   ApiKeyHarness,
   HarnessKeyChange,
@@ -18,8 +20,14 @@ const CLAUDE_SPEND_URL = "https://platform.claude.com/settings/billing";
 
 export const API_KEY_SPANS_LABEL = "ren.api-key-spans";
 export const CONTINUE_PROMPT = "continue";
-export const API_KEY_ON_LABEL = "Continued on API key";
-export const API_KEY_OFF_LABEL = "Back on subscription";
+export const API_KEY_ON_LABEL = "api_key_on";
+export const API_KEY_OFF_LABEL = "api_key_off";
+
+export function formatApiKeySwitchLabel(text: string, translator: Translator = i18n()): string {
+  if (text === API_KEY_ON_LABEL) return translator.t("usage.apiKey.continuedOnKey");
+  if (text === API_KEY_OFF_LABEL) return translator.t("usage.apiKey.backOnSubscription");
+  return text;
+}
 
 const MAX_SPANS = 20;
 const QUOTA_RE =
@@ -31,7 +39,7 @@ export interface HarnessKeySpec {
   harness: ApiKeyHarness;
   harnessId: string;
   name: string;
-  ineligibleMessage: string;
+  ineligibleMessageKey: "usage.apiKey.ineligible.antigravity" | "usage.apiKey.ineligible.claude";
   spendUrl: string;
 }
 
@@ -81,18 +89,24 @@ export const HARNESS_KEY_SPECS: Record<ApiKeyHarness, HarnessKeySpec> = {
     harness: "antigravity",
     harnessId: ANTIGRAVITY_HARNESS_ID,
     name: "Antigravity",
-    ineligibleMessage: "Only local Antigravity threads can continue on the API key.",
+    ineligibleMessageKey: "usage.apiKey.ineligible.antigravity",
     spendUrl: GEMINI_SPEND_URL,
   },
   claude: {
     harness: "claude",
     harnessId: CLAUDE_HARNESS_ID,
     name: "Claude",
-    ineligibleMessage:
-      "Only threads on the primary host's default Claude Code account can continue on the API key.",
+    ineligibleMessageKey: "usage.apiKey.ineligible.claude",
     spendUrl: CLAUDE_SPEND_URL,
   },
 };
+
+export function formatApiKeyIneligibleMessage(
+  harness: ApiKeyHarness,
+  translator: Translator = i18n(),
+): string {
+  return translator.t(HARNESS_KEY_SPECS[harness].ineligibleMessageKey);
+}
 
 export function isQuotaErrorText(text: string | null | undefined): boolean {
   return Boolean(text && QUOTA_RE.test(text));
@@ -141,7 +155,7 @@ export function findTrailingTurnFailure<T extends { key: string; type: string; t
       activeContinuationKey &&
       !crossedKeyOn &&
       item.type === API_KEY_SWITCH_TYPE &&
-      item.text === API_KEY_ON_LABEL
+      (item.text === API_KEY_ON_LABEL || item.key.endsWith(":on"))
     ) {
       crossedKeyOn = true;
       continue;
@@ -278,23 +292,30 @@ export function insertApiKeyDividers<T extends { timestamp?: string }>(
   return out;
 }
 
-export function restartSummary(plan: { restart: number; busy: number }): string {
-  const threads = `Restarts ${plan.restart} ${plan.restart === 1 ? "thread" : "threads"}`;
-  return plan.busy > 0 ? `${threads} (${plan.busy} running)` : threads;
+export function restartSummary(
+  plan: { restart: number; busy: number },
+  translator: Translator = i18n(),
+): string {
+  if (plan.busy > 0) {
+    return translator.t("usage.apiKey.restartsThreadsBusy", {
+      count: plan.restart,
+      busy: plan.busy,
+    });
+  }
+  return translator.t("usage.apiKey.restartsThreads", { count: plan.restart });
 }
 
 export function formatKeySince(
   keySince: string | null,
-  options?: { locale?: string; timeZone?: string },
+  options?: { locale?: string; timeZone?: string; translator?: Translator },
 ): string {
+  const active = options?.translator ?? i18n();
   const ms = keySince ? Date.parse(keySince) : Number.NaN;
-  if (!Number.isFinite(ms)) return "On API key";
-  let defaults: Intl.ResolvedDateTimeFormatOptions | null = null;
-  const resolved = () => (defaults ??= new Intl.DateTimeFormat().resolvedOptions());
-  const locale = options?.locale ?? resolved().locale;
-  const timeZone = options?.timeZone ?? resolved().timeZone;
+  if (!Number.isFinite(ms)) return active.t("usage.apiKey.onKey");
+  const locale = options?.locale ?? active.formatLocale;
+  const timeZone = options?.timeZone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone;
   const time = dateFormat(locale, { timeStyle: "short", timeZone })
     .format(ms)
     .replace(/[\u00a0\u202f]/g, " ");
-  return `On API key since ${time}`;
+  return active.t("usage.apiKey.onKeySince", { time });
 }

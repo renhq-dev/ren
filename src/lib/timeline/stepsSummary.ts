@@ -1,4 +1,6 @@
 import { HUNK_HEADER } from "../git/lineDiff";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { readText } from "./daemonTools";
 import { fileBaseName } from "../links";
 import type { TimelineItem } from "./timeline";
@@ -29,8 +31,6 @@ const TEST_COMMAND_BODY =
   /\s*(?:\w+=\S*\s+|timeout\s+(?:-k\s+\S+\s+)?\S+\s+)*(?:(?:npx|bunx|pnpm|npm|yarn|bun|deno|uv|cargo|go|swift|make|python3?)\s+(?:(?:run|exec|dlx|-\S+)\s+)*(?:test|unittest|vitest|jest|pytest|playwright\s+test)|vitest|jest|pytest|playwright\s+test)(?=[\s:;]|$)/;
 const LEADING_TEST_COMMAND = new RegExp(`^${TEST_COMMAND_BODY.source}`);
 const ANY_TEST_COMMAND = new RegExp(`(?:^|&&|\\|\\||;)${TEST_COMMAND_BODY.source}`);
-
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 function normalizeDiffPath(raw: string): string {
   const trimmed = (raw.split("\t")[0] ?? "").trim();
@@ -146,64 +146,86 @@ export function sameFinishedStepsSummary(
   );
 }
 
-function formatStepsClauseLead(clause: StepsClause): string {
+function formatStepsClauseLead(clause: StepsClause, translator: Translator): string {
   switch (clause.kind) {
     case "edited":
-      return `Edited ${clause.fileName ?? plural(clause.count, "file")}`;
+      return clause.fileName
+        ? translator.t("format.steps.lead.editedFile", { fileName: clause.fileName })
+        : translator.t("format.steps.lead.editedFiles", { count: clause.count });
     case "ran_tests":
-      return "Ran tests";
+      return translator.t("format.steps.lead.ranTests");
     case "ran_commands":
-      return `Ran ${plural(clause.count, "command")}`;
+      return translator.t("format.steps.lead.ranCommands", { count: clause.count });
     case "started_subagents":
-      return `Started ${plural(clause.count, "subagent")}`;
+      return translator.t("format.steps.lead.startedSubagents", { count: clause.count });
     case "searched_web":
-      return "Searched the web";
+      return translator.t("format.steps.lead.searchedWeb");
     case "fetched_pages":
-      return `Fetched ${plural(clause.count, "page")}`;
+      return translator.t("format.steps.lead.fetchedPages", { count: clause.count });
     case "read":
-      return `Read ${clause.fileName ?? plural(clause.count, "file")}`;
+      return clause.fileName
+        ? translator.t("format.steps.lead.readFile", { fileName: clause.fileName })
+        : translator.t("format.steps.lead.readFiles", { count: clause.count });
     case "searched_codebase":
-      return "Searched codebase";
+      return translator.t("format.steps.lead.searchedCodebase");
     default:
       return clause satisfies never;
   }
 }
 
-function formatStepsClauseContinuation(clause: StepsClause): string {
+function formatStepsClauseContinuation(clause: StepsClause, translator: Translator): string {
   switch (clause.kind) {
     case "edited":
-      return `edited ${clause.fileName ?? plural(clause.count, "file")}`;
+      return clause.fileName
+        ? translator.t("format.steps.cont.editedFile", { fileName: clause.fileName })
+        : translator.t("format.steps.cont.editedFiles", { count: clause.count });
     case "ran_tests":
-      return "ran tests";
+      return translator.t("format.steps.cont.ranTests");
     case "ran_commands":
-      return `ran ${plural(clause.count, "command")}`;
+      return translator.t("format.steps.cont.ranCommands", { count: clause.count });
     case "started_subagents":
-      return `started ${plural(clause.count, "subagent")}`;
+      return translator.t("format.steps.cont.startedSubagents", { count: clause.count });
     case "searched_web":
-      return "searched the web";
+      return translator.t("format.steps.cont.searchedWeb");
     case "fetched_pages":
-      return `fetched ${plural(clause.count, "page")}`;
+      return translator.t("format.steps.cont.fetchedPages", { count: clause.count });
     case "read":
-      return `read ${clause.fileName ?? plural(clause.count, "file")}`;
+      return clause.fileName
+        ? translator.t("format.steps.cont.readFile", { fileName: clause.fileName })
+        : translator.t("format.steps.cont.readFiles", { count: clause.count });
     case "searched_codebase":
-      return "searched codebase";
+      return translator.t("format.steps.cont.searchedCodebase");
     default:
       return clause satisfies never;
   }
 }
 
-export function formatStepsSummaryLabel(summary: FinishedStepsSummary): string {
-  const lead = formatStepsClauseLead(summary.primary);
+export function formatStepsSummaryLabel(
+  summary: FinishedStepsSummary,
+  translator: Translator = i18n(),
+): string {
+  const lead = formatStepsClauseLead(summary.primary, translator);
   if (summary.diff || !summary.secondary) return lead;
-  return `${lead}, ${formatStepsClauseContinuation(summary.secondary)}`;
+  return translator.t("format.steps.pair", {
+    primary: lead,
+    secondary: formatStepsClauseContinuation(summary.secondary, translator),
+  });
 }
 
-export function formatStepsSecondaryHeader(clause: StepsClause): string {
-  return `, ${formatStepsClauseContinuation(clause)}`;
+export function formatStepsSecondaryHeader(
+  clause: StepsClause,
+  translator: Translator = i18n(),
+): string {
+  return translator.t("format.steps.secondaryHeader", {
+    secondary: formatStepsClauseContinuation(clause, translator),
+  });
 }
 
-export function formatStepsSecondaryTooltip(clause: StepsClause): string {
-  return formatStepsClauseContinuation(clause);
+export function formatStepsSecondaryTooltip(
+  clause: StepsClause,
+  translator: Translator = i18n(),
+): string {
+  return formatStepsClauseContinuation(clause, translator);
 }
 
 export function summarizeFinishedSteps(

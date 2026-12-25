@@ -1,0 +1,87 @@
+{
+  "errors.common.connectionLost": "Connection lost",
+  "errors.common.generic": "Something went wrong",
+  "errors.common.hostOffline": "Host is offline.",
+  "errors.common.notConnected": "Not connected",
+  "errors.common.requestTimedOut": "Request timed out",
+  "errors.common.timedOut": "Timed out",
+  "errors.daemon.authFailed": "Authentication rejected.",
+  "errors.daemon.connectionLost": "Connection to ren server was lost.",
+  "errors.daemon.requestTimeout": "Request timed out.",
+  "errors.daemon.selfHost": "This connection reaches the current host.",
+  "errors.edge.badRequest": "Bad request",
+  "errors.edge.forbidden": "Forbidden",
+  "errors.edge.internalError": "Internal error",
+  "errors.edge.invalidRequest": "Invalid request",
+  "errors.edge.invalidToken": "Invalid token",
+  "errors.edge.methodNotAllowed": "Method not allowed",
+  "errors.edge.notFound": "Not found",
+  "errors.edge.openLocalFailed": "Couldn't open",
+  "errors.edge.openLocalInvalid": "Invalid open-local request",
+  "errors.edge.openLocalLaunchable": "This file can launch a program. Use Reveal in Finder instead.",
+  "errors.edge.openLocalMacosOnly": "Opening files is only available on macOS",
+  "errors.edge.openLocalPathNotAbsolute": "Path must be absolute",
+  "errors.edge.payloadTooLarge": "Too large",
+  "errors.edge.rangeNotSatisfiable": "Range not satisfiable",
+  "errors.edge.remoteAccessFailed": "Remote access request didn't complete.",
+  "errors.edge.remoteAccessInvalid": "Invalid remote access request",
+  "errors.edge.restartUnavailable": "Local background service restart isn't available here.",
+  "errors.edge.unsupportedMediaType": "Expected application/json",
+  "errors.edge.voiceConfigInvalid": "Invalid voice settings",
+  "errors.edge.voiceConfigSaveFailed": "Couldn't save voice settings.",
+  "errors.edge.voiceTestFailed": "Couldn't run the test",
+  "errors.edge.voiceTestInvalid": "Invalid test request",
+  "errors.voiceLive.addApiKeyFirst": "Add a Gemini API key first.",
+  "errors.voiceLive.chooseGeminiFirst": "Choose Gemini Live in Settings first.",
+  "errors.voiceLive.geminiKeyRejected": "Gemini rejected the API key",
+  "errors.voiceLive.geminiQuota": "Gemini's API key is out of credit. Add credit in Google AI Studio, or switch Voice dictation to Host.",
+  "errors.voiceLive.geminiRateLimit": "Gemini rate limit reached. Try again shortly",
+  "errors.voiceLive.geminiSlow": "Gemini isn't keeping up. Try again shortly.",
+  "errors.voiceLive.geminiTimeout": "Gemini took too long to answer",
+  "errors.voiceLive.geminiUnreachable": "Couldn't reach Gemini",
+  "errors.voiceLive.modelCannotStream": {
+    "message": "{model} can't stream live. Try {fallbackModel}.",
+    "description": "Error when a custom Gemini model does not support live audio streaming",
+    "placeholders": {
+      "model": {
+        "type": "string",
+        "description": "Configured Gemini model name"
+      },
+      "fallbackModel": {
+        "type": "string",
+        "description": "Recommended default Gemini model name"
+      }
+    }
+  },
+  "errors.voiceLive.modelCannotStreamDefault": {
+    "message": "Gemini can't stream live with {model}.",
+    "description": "Error when the default Gemini model does not support live audio streaming",
+    "placeholders": {
+      "model": {
+        "type": "string",
+        "description": "Default Gemini model name"
+      }
+    }
+  },
+  "errors.voiceLive.sessionEndedCode": {
+    "message": "Gemini ended the session ({closeCode})",
+    "description": "Error when the Gemini live WebSocket closes with a numeric close code",
+    "placeholders": {
+      "closeCode": {
+        "type": "number",
+        "description": "WebSocket close code"
+      }
+    }
+  },
+  "errors.voiceLive.sessionEndedDetail": {
+    "message": "Gemini ended the session: {detail}",
+    "description": "Error when the Gemini live WebSocket closes with a detail message",
+    "placeholders": {
+      "detail": {
+        "type": "string",
+        "description": "Sanitized upstream close reason"
+      }
+    }
+  },
+  "errors.voiceLive.settingsReadFailed": "Couldn't read voice settings."
+}

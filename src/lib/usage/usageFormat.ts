@@ -1,4 +1,6 @@
-import { dateFormat } from "../dateFormat";
+import { dateFormat, GREGORIAN_LATIN_LOCALE } from "../dateFormat";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import type {
   UsageProblem,
   UsageReportBalance,
@@ -16,6 +18,7 @@ export interface UsageResetLabel {
 export interface UsageResetFormatOptions {
   locale?: string | string[];
   timeZone?: string;
+  translator?: Translator;
 }
 
 export type UsagePaceTone = "default" | "warning" | "danger";
@@ -27,23 +30,6 @@ interface UsageWindowPace {
 }
 
 const USAGE_STALE_MS = 10 * 60_000;
-
-const EN_US_INTEGER_FORMAT = new Intl.NumberFormat("en-US");
-const EN_US_USD_FORMAT = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-const SHORT_DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-});
-const SHORT_YEAR_DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
 
 function clampPct(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -102,17 +88,39 @@ export function formatUsageWindowLabel(label: string): string {
   return parts.join(" ");
 }
 
-function formatUsageDuration(diffMs: number): string {
+function formatUsageUnit(
+  value: number,
+  unit: "minute" | "hour" | "day",
+  translator: Translator,
+): string {
+  return translator.format.number(value, { style: "unit", unit, unitDisplay: "narrow" });
+}
+
+function formatUsageDuration(diffMs: number, translator: Translator): string {
   const diffSec = Math.floor(diffMs / 1000);
-  if (diffSec < 60) return "<1m";
+  if (diffSec < 60) return translator.t("usage.duration.lessThanMinute");
   const totalMin = Math.floor(diffSec / 60);
   const totalHours = Math.floor(totalMin / 60);
   const remMin = totalMin % 60;
   const days = Math.floor(totalHours / 24);
   const remHours = totalHours % 24;
-  if (totalMin < 60) return `${totalMin}m`;
-  if (totalHours < 24) return remMin > 0 ? `${totalHours}h ${remMin}m` : `${totalHours}h`;
-  return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+  if (totalMin < 60) return formatUsageUnit(totalMin, "minute", translator);
+  if (totalHours < 24) {
+    const major = formatUsageUnit(totalHours, "hour", translator);
+    return remMin > 0
+      ? translator.format.list([major, formatUsageUnit(remMin, "minute", translator)], {
+          style: "narrow",
+          type: "unit",
+        })
+      : major;
+  }
+  const major = formatUsageUnit(days, "day", translator);
+  return remHours > 0
+    ? translator.format.list([major, formatUsageUnit(remHours, "hour", translator)], {
+        style: "narrow",
+        type: "unit",
+      })
+    : major;
 }
 
 function calendarDayUtcMs(ms: number, timeZone?: string): number {
@@ -120,7 +128,7 @@ function calendarDayUtcMs(ms: number, timeZone?: string): number {
   if (!timeZone) {
     return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
   }
-  const parts = dateFormat("en-CA", {
+  const parts = dateFormat(GREGORIAN_LATIN_LOCALE, {
     timeZone,
     year: "numeric",
     month: "2-digit",
@@ -137,22 +145,30 @@ function calendarDayUtcMs(ms: number, timeZone?: string): number {
   return Date.UTC(year, month - 1, day);
 }
 
-export function formatUsageReset(
+interface UsageResetParts {
+  readonly kind: "today" | "weekday" | "date";
+  readonly time: string;
+  readonly weekday?: string;
+  readonly monthDay?: string;
+  readonly diffMs: number;
+  readonly translator: Translator;
+}
+
+function computeUsageResetParts(
   resetsAt: string | null | undefined,
   nowMs: number,
   options?: UsageResetFormatOptions,
-): UsageResetLabel | null {
+): UsageResetParts | null {
   if (!resetsAt) return null;
   const targetMs = Date.parse(resetsAt);
   if (!Number.isFinite(targetMs) || !Number.isFinite(nowMs)) return null;
   const diffMs = targetMs - nowMs;
   if (Math.floor(diffMs / 1000) <= 0) return null;
 
+  const active = options?.translator ?? i18n();
   const targetDate = new Date(targetMs);
-  let defaults: Intl.ResolvedDateTimeFormatOptions | null = null;
-  const resolved = () => (defaults ??= new Intl.DateTimeFormat().resolvedOptions());
-  const locale = options?.locale ?? resolved().locale;
-  const timeZone = options?.timeZone ?? resolved().timeZone;
+  const locale = options?.locale ?? active.formatLocale;
+  const timeZone = options?.timeZone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone;
   const time = dateFormat(locale, {
     timeStyle: "short",
     timeZone,
@@ -164,33 +180,84 @@ export function formatUsageReset(
     (calendarDayUtcMs(targetMs, timeZone) - calendarDayUtcMs(nowMs, timeZone)) / 86_400_000,
   );
 
-  let label: string;
-  let compact: string;
   if (dayDiff <= 0) {
-    label = `Resets at ${time}`;
-    compact = time;
-  } else if (dayDiff <= 6) {
-    const weekday = dateFormat("en-US", {
+    return { kind: "today", time, diffMs, translator: active };
+  }
+  if (dayDiff <= 6) {
+    const weekday = dateFormat(locale, {
       weekday: "short",
       timeZone,
     }).format(targetDate);
-    label = `Resets ${weekday} at ${time}`;
-    compact = `${weekday} ${time}`;
+    return { kind: "weekday", time, weekday, diffMs, translator: active };
+  }
+  const monthDay = dateFormat(locale, {
+    month: "short",
+    day: "numeric",
+    timeZone,
+  }).format(targetDate);
+  return { kind: "date", time, monthDay, diffMs, translator: active };
+}
+
+export function formatUsageReset(
+  resetsAt: string | null | undefined,
+  nowMs: number,
+  options?: UsageResetFormatOptions,
+): UsageResetLabel | null {
+  const parts = computeUsageResetParts(resetsAt, nowMs, options);
+  if (!parts) return null;
+  const { translator } = parts;
+  let label: string;
+  let compact: string;
+  if (parts.kind === "today") {
+    label = translator.t("usage.reset.atTime", { time: parts.time });
+    compact = parts.time;
+  } else if (parts.kind === "weekday") {
+    const weekday = parts.weekday ?? "";
+    label = translator.t("usage.reset.weekdayAtTime", { weekday, time: parts.time });
+    compact = translator.t("usage.reset.compactWeekdayTime", { weekday, time: parts.time });
   } else {
-    const monthDay = dateFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      timeZone,
-    }).format(targetDate);
-    label = `Resets ${monthDay} at ${time}`;
-    compact = monthDay;
+    const date = parts.monthDay ?? "";
+    label = translator.t("usage.reset.dateAtTime", { date, time: parts.time });
+    compact = date;
   }
 
-  const tooltip = diffMs < 60_000 ? "Resets soon" : `Resets in ${formatUsageDuration(diffMs)}`;
+  const tooltip =
+    parts.diffMs < 60_000
+      ? translator.t("usage.reset.soon")
+      : translator.t("usage.reset.inDuration", {
+          duration: formatUsageDuration(parts.diffMs, translator),
+        });
   return { label, compact, tooltip };
 }
 
-export function resolveWindowPace(window: UsageReportWindow, nowMs: number): UsageWindowPace {
+export function formatUsageResetPhrase(
+  resetsAt: string | null | undefined,
+  nowMs: number,
+  options?: UsageResetFormatOptions,
+): string | null {
+  const parts = computeUsageResetParts(resetsAt, nowMs, options);
+  if (!parts) return null;
+  const { translator } = parts;
+  if (parts.kind === "today") {
+    return translator.t("usage.reset.phrase.atTime", { time: parts.time });
+  }
+  if (parts.kind === "weekday") {
+    return translator.t("usage.reset.phrase.weekdayAtTime", {
+      weekday: parts.weekday ?? "",
+      time: parts.time,
+    });
+  }
+  return translator.t("usage.reset.phrase.dateAtTime", {
+    date: parts.monthDay ?? "",
+    time: parts.time,
+  });
+}
+
+export function resolveWindowPace(
+  window: UsageReportWindow,
+  nowMs: number,
+  translator: Translator = i18n(),
+): UsageWindowPace {
   const remainingPct = resolveWindowRemainingPct(window);
   const resetsAtMs = parseMs(window.resetsAt);
   const resetsMs =
@@ -206,7 +273,11 @@ export function resolveWindowPace(window: UsageReportWindow, nowMs: number): Usa
   const exactRemainingPct =
     finiteNumber(window.remainingPct) ?? (usedPct === null ? null : 100 - usedPct);
   if (exactRemainingPct !== null && exactRemainingPct <= 0) {
-    return { tone: "danger", runOutLabel: "Limit reached", timeLeftPct };
+    return {
+      tone: "danger",
+      runOutLabel: translator.t("usage.pace.limitReached"),
+      timeLeftPct,
+    };
   }
   const runsOutMs = remainingPct !== null ? parseMs(window.runsOutAt) : null;
   const behind = runsOutMs !== null && resetsMs !== null && runsOutMs < resetsMs;
@@ -218,89 +289,164 @@ export function resolveWindowPace(window: UsageReportWindow, nowMs: number): Usa
         : "default";
   return {
     tone,
-    runOutLabel: behind ? `Runs out in ${formatUsageDuration(runsOutMs - nowMs)}` : null,
+    runOutLabel: behind
+      ? translator.t("usage.pace.runsOutIn", {
+          duration: formatUsageDuration(runsOutMs - nowMs, translator),
+        })
+      : null,
     timeLeftPct,
   };
 }
 
-export function formatStaleUpdated(iso: string | null | undefined, nowMs: number): string | null {
+export function formatStaleUpdated(
+  iso: string | null | undefined,
+  nowMs: number,
+  translator: Translator = i18n(),
+): string | null {
   if (!iso) return null;
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms) || nowMs - ms < USAGE_STALE_MS) return null;
-  return formatRelativeUpdated(iso, nowMs);
+  return formatRelativeUpdated(iso, nowMs, translator);
 }
 
-function formatRelativeUpdated(iso: string | null | undefined, nowMs: number): string | null {
+function formatRelativeUpdated(
+  iso: string | null | undefined,
+  nowMs: number,
+  translator: Translator,
+): string | null {
   if (!iso) return null;
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return null;
   const diffSec = Math.max(0, Math.floor((nowMs - ms) / 1000));
-  if (diffSec < 60) return "Just now";
+  if (diffSec < 60) return translator.t("usage.updated.justNow");
   const mins = Math.floor(diffSec / 60);
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 60) {
+    return translator.format.relativeTime(-mins, "minute", {
+      style: "narrow",
+      numeric: "always",
+    });
+  }
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) {
+    return translator.format.relativeTime(-hours, "hour", {
+      style: "narrow",
+      numeric: "always",
+    });
+  }
   const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
+  if (days < 7) {
+    return translator.format.relativeTime(-days, "day", {
+      style: "narrow",
+      numeric: "always",
+    });
+  }
   const d = new Date(ms);
   const nowDate = new Date(nowMs);
   const sameYear = d.getFullYear() === nowDate.getFullYear();
-  return (sameYear ? SHORT_DATE_FORMAT : SHORT_YEAR_DATE_FORMAT).format(d);
+  return translator.format.date(
+    d,
+    sameYear
+      ? { month: "short", day: "numeric" }
+      : { month: "short", day: "numeric", year: "numeric" },
+  );
 }
 
-function formatCompactCount(value: number): string {
+function formatCompactCount(value: number, translator: Translator): string {
   if (Math.abs(value) >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+    return translator.format.number(value, {
+      notation: "compact",
+      maximumFractionDigits: 1,
+    });
   }
-  return EN_US_INTEGER_FORMAT.format(Math.round(value));
+  return translator.format.number(Math.round(value));
 }
 
-function formatShortAmount(value: number, unit: UsageReportBalance["unit"]): string {
+function formatUsd(value: number, translator: Translator, compact: boolean): string {
+  return translator.format.number(value, {
+    style: "currency",
+    currency: "USD",
+    ...(compact
+      ? { notation: "compact", maximumFractionDigits: 1 }
+      : { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+  });
+}
+
+function formatShortAmount(
+  value: number,
+  unit: UsageReportBalance["unit"],
+  translator: Translator,
+): string {
   const abs = Math.abs(value);
-  const prefix = unit === "usd" ? "$" : "";
-  if (abs >= 1_000_000) return `${prefix}${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
-  if (abs >= 1_000) return `${prefix}${(value / 1_000).toFixed(1).replace(/\.0$/, "")}K`;
-  if (unit === "usd") return `$${value.toFixed(2)}`;
-  return String(Math.round(value));
+  if (unit === "usd") {
+    return formatUsd(value, translator, abs >= 1_000);
+  }
+  if (abs >= 1_000) {
+    return translator.format.number(value, {
+      notation: "compact",
+      maximumFractionDigits: 1,
+    });
+  }
+  return translator.format.number(Math.round(value));
 }
 
-export function formatUsageBalanceShort(balance: UsageReportBalance): string | null {
+export function formatUsageBalanceShort(
+  balance: UsageReportBalance,
+  translator: Translator = i18n(),
+): string | null {
   const remaining = finiteNumber(balance.remaining);
-  if (remaining !== null) return formatShortAmount(remaining, balance.unit);
+  if (remaining !== null) return formatShortAmount(remaining, balance.unit, translator);
   const used = finiteNumber(balance.used);
-  if (used !== null) return `${formatShortAmount(used, balance.unit)} used`;
+  if (used !== null) {
+    return translator.t("usage.balance.used", {
+      amount: formatShortAmount(used, balance.unit, translator),
+    });
+  }
   return null;
 }
 
-export function formatUsageBalance(balance: UsageReportBalance): string {
+export function formatUsageBalance(
+  balance: UsageReportBalance,
+  translator: Translator = i18n(),
+): string {
   const formatUnit = (val: number): string =>
-    balance.unit === "usd" ? EN_US_USD_FORMAT.format(val) : formatCompactCount(val);
+    balance.unit === "usd"
+      ? formatUsd(val, translator, false)
+      : formatCompactCount(val, translator);
 
   if (typeof balance.remaining === "number" && Number.isFinite(balance.remaining)) {
     if (typeof balance.limit === "number" && Number.isFinite(balance.limit) && balance.limit > 0) {
-      return `${formatUnit(balance.remaining)} / ${formatUnit(balance.limit)} left`;
+      return translator.t("usage.balance.remainingOfLimit", {
+        remaining: formatUnit(balance.remaining),
+        limit: formatUnit(balance.limit),
+      });
     }
-    return `${formatUnit(balance.remaining)} left`;
+    return translator.t("usage.balance.remaining", { amount: formatUnit(balance.remaining) });
   }
   if (typeof balance.used === "number" && Number.isFinite(balance.used)) {
     if (typeof balance.limit === "number" && Number.isFinite(balance.limit) && balance.limit > 0) {
-      return `${formatUnit(balance.used)} / ${formatUnit(balance.limit)} used`;
+      return translator.t("usage.balance.usedOfLimit", {
+        used: formatUnit(balance.used),
+        limit: formatUnit(balance.limit),
+      });
     }
-    return `${formatUnit(balance.used)} used`;
+    return translator.t("usage.balance.used", { amount: formatUnit(balance.used) });
   }
   return "–";
 }
 
-export function formatUsageProblem(problem: UsageProblem): string {
+export function formatUsageProblem(problem: UsageProblem, translator: Translator = i18n()): string {
   if (problem.kind === "no_quota") return problem.detail;
-  if (problem.kind === "expired") return "Session expired";
-  return `Access rejected (${problem.status})`;
+  if (problem.kind === "expired") return translator.t("usage.problem.sessionExpired");
+  return translator.t("usage.problem.accessRejected", { status: problem.status });
 }
 
 export function formatUsageUnresolvedSubtitle(unresolved: UsageUnresolved): string {
   return (unresolved.shortReason ?? unresolved.title).trim();
 }
 
-export function formatUsageUnresolvedCountLabel(count: number): string {
-  return `${count} harnesses without usage`;
+export function formatUsageUnresolvedCountLabel(
+  count: number,
+  translator: Translator = i18n(),
+): string {
+  return translator.t("usage.unresolved.count", { count });
 }

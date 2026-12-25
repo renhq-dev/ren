@@ -2340,17 +2340,7 @@
       "return:template": 2
     },
     "src/lib/daemon/threads.ts": {
-      "prop:failed:literal": 1,
-      "prop:finished:literal": 1,
-      "prop:idle:literal": 1,
-      "prop:needs_input:literal": 2,
-      "prop:waiting:literal": 1,
-      "prop:working:literal": 1,
-      "return:literal": 10,
-      "return:template": 1
-    },
-    "src/lib/errorText.ts": {
-      "prop:fallback:literal": 1
+      "return:literal": 8
     },
     "src/lib/git/diffOrder.ts": {
       "literal": 4,
@@ -2371,15 +2361,10 @@
       "prop:text:literal": 1
     },
     "src/lib/git/locationDiff.ts": {
-      "literal": 12,
-      "prop:fallback:literal": 2,
-      "prop:label:literal": 2,
-      "prop:label:template": 1,
+      "literal": 4,
       "prop:rev:literal": 1,
-      "prop:tooltip:template": 1,
-      "return:literal": 13,
-      "return:template": 3,
-      "template": 4
+      "return:literal": 4,
+      "template": 3
     },
     "src/lib/git/locationGitStore.ts": {
       "literal": 1,
@@ -2845,32 +2830,13 @@
       "return:template": 1
     },
     "src/lib/settings/scheduleCron.ts": {
-      "literal": 18,
-      "prop:label:literal": 4,
-      "prop:lead:literal": 3,
-      "prop:lead:template": 2,
-      "prop:tail:template": 2,
-      "prop:text:template": 2,
-      "prop:timeZone:literal": 1,
-      "prop:zoneSeparator:literal": 2,
-      "return:label:literal": 4,
-      "return:label:template": 4,
-      "return:literal": 18,
-      "return:template": 13,
-      "template": 3
+      "literal": 4,
+      "return:literal": 13,
+      "return:template": 2
     },
     "src/lib/settings/scheduleDraft.ts": {
-      "literal": 5,
-      "prop:timeZone:literal": 1
-    },
-    "src/lib/settings/schedules.ts": {
       "literal": 1,
-      "prop::literal": 3,
-      "prop:text:literal": 4,
-      "return:literal": 6,
-      "return:template": 4,
-      "return:text:template": 4,
-      "template": 2
+      "prop:timeZone:literal": 1
     },
     "src/lib/settings/schedulesStore.ts": {
       "literal": 4,
@@ -3025,12 +2991,9 @@
       "var:title:literal": 1
     },
     "src/lib/threads/archiveWarnings.ts": {
-      "literal": 3,
       "prop:action:literal": 4,
       "prop:status:literal": 5,
-      "prop:text:literal": 1,
-      "return:literal": 8,
-      "template": 3
+      "return:literal": 8
     },
     "src/lib/threads/harnessSubagents.ts": {
       "return:literal": 3
@@ -3088,9 +3051,7 @@
       "template": 1
     },
     "src/lib/threads/threadLinks.ts": {
-      "literal": 2,
-      "prop:detail:literal": 1,
-      "prop:title:literal": 2,
+      "literal": 1,
       "return:literal": 3
     },
     "src/lib/threads/threadPeek.ts": {
@@ -3139,10 +3100,7 @@
       "return:template": 1
     },
     "src/lib/timeline/stepsSummary.ts": {
-      "literal": 9,
-      "return:literal": 6,
-      "return:template": 12,
-      "template": 1
+      "literal": 8
     },
     "src/lib/timeline/streamFade.ts": {
       "literal": 10
@@ -3191,22 +3149,11 @@
     },
     "src/lib/timeline/turnCards.ts": {
       "literal": 1,
-      "prop:canceled:literal": 1,
-      "prop:message:literal": 1,
-      "prop:needs_input:literal": 1,
-      "return:literal": 4,
-      "return:template": 4,
-      "template": 1
+      "prop:message:literal": 1
     },
     "src/lib/timeline/turns.ts": {
-      "return:literal": 7,
-      "return:template": 8
-    },
-    "src/lib/timeline/turnStatus.ts": {
-      "literal": 1,
-      "prop:label:literal": 7,
-      "prop:label:template": 5,
-      "return:literal": 4
+      "return:literal": 4,
+      "return:template": 2
     },
     "src/lib/timeline/waitingActivity.ts": {
       "literal": 8,
@@ -3217,11 +3164,7 @@
       "prop:message:literal": 1
     },
     "src/lib/usage/apiKeyFallback.ts": {
-      "prop:ineligibleMessage:literal": 2,
       "prop:name:literal": 2,
-      "return:literal": 1,
-      "return:template": 2,
-      "template": 1,
       "var:text:literal": 2
     },
     "src/lib/usage/apiKeyStore.ts": {
@@ -3245,13 +3188,8 @@
     },
     "src/lib/usage/usageFormat.ts": {
       "prop:currency:literal": 1,
-      "prop:runOutLabel:literal": 1,
-      "prop:runOutLabel:template": 1,
-      "return:literal": 4,
-      "return:template": 20,
-      "template": 4,
-      "var:tooltip:literal": 1,
-      "var:tooltip:template": 1
+      "return:literal": 1,
+      "return:template": 1
     },
     "src/lib/usage/usageIdentity.ts": {
       "return:literal": 1

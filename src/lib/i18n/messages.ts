@@ -379,3 +379,18 @@ export function createTranslator(options: CreateTranslatorOptions): Translator {
     hasKey,
   });
 }
+
+let readActiveTranslator: (() => Translator) | null = null;
+const EMPTY_FALLBACK_TRANSLATOR: Translator = createTranslator({
+  locale: "en",
+  formatLocale: "en",
+  catalog: Object.freeze({}),
+});
+
+export function registerActiveTranslatorReader(reader: () => Translator): void {
+  readActiveTranslator = reader;
+}
+
+export function getActiveTranslator(): Translator {
+  return readActiveTranslator?.() ?? EMPTY_FALLBACK_TRANSLATOR;
+}

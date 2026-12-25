@@ -246,7 +246,10 @@ describe("changing remote access", () => {
     const headers = { origin, "content-type": "application/json" };
     const res = await request("POST", headers, '{"action":"enable"}');
     expect(res.status).toBe(502);
-    expect(JSON.parse(res.text)).toEqual({ error: expect.stringContaining("Couldn't read") });
+    expect(JSON.parse(res.text)).toEqual({
+      error: expect.stringContaining("Couldn't read"),
+      code: "edge.remote_access_failed",
+    });
     expect(await fsp.readdir(`${binDir}-state/serve`)).toEqual([]);
     expect((await request("GET", {})).status).toBe(502);
   });

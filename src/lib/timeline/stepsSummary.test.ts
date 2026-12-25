@@ -1,4 +1,6 @@
 import { expect, it, vi } from "vitest";
+import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { createTranslator } from "../i18n/messages.ts";
 import {
   formatStepsSecondaryHeader,
   formatStepsSecondaryTooltip,
@@ -64,4 +66,17 @@ it("emits structured facts and formats header suffix and tooltip independently w
   expect(formatStepsSummaryLabel(summary!)).toBe("Edited app.ts");
   expect(formatStepsSecondaryHeader(summary!.secondary!)).toBe(", ran 2 commands");
   expect(formatStepsSecondaryTooltip(summary!.secondary!)).toBe("ran 2 commands");
+
+  const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+  expect(formatStepsSummaryLabel(summary!, pseudo)).toBe(
+    pseudo.t("format.steps.lead.editedFile", { fileName: "app.ts" }),
+  );
+  expect(formatStepsSecondaryHeader(summary!.secondary!, pseudo)).toBe(
+    pseudo.t("format.steps.secondaryHeader", {
+      secondary: pseudo.t("format.steps.cont.ranCommands", { count: 2 }),
+    }),
+  );
+  expect(formatStepsSummaryLabel({ primary: { kind: "ran_commands", count: 1_000_000 } })).toBe(
+    "Ran 1,000,000 commands",
+  );
 });

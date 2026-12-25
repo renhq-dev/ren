@@ -1,4 +1,6 @@
-import { dateFormat } from "../dateFormat";
+import { dateFormat, GREGORIAN_LATIN_LOCALE } from "../dateFormat";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { formatDuration } from "../timeline/turns";
 import {
   DAY_MS,
@@ -8,33 +10,45 @@ import {
   type TimeContext,
 } from "./schedules";
 
-const WEEKDAYS = [
-  "Sundays",
-  "Mondays",
-  "Tuesdays",
-  "Wednesdays",
-  "Thursdays",
-  "Fridays",
-  "Saturdays",
+const RECURRING_WEEKDAY_KEYS = [
+  "schedules.weekday.recurring.sunday",
+  "schedules.weekday.recurring.monday",
+  "schedules.weekday.recurring.tuesday",
+  "schedules.weekday.recurring.wednesday",
+  "schedules.weekday.recurring.thursday",
+  "schedules.weekday.recurring.friday",
+  "schedules.weekday.recurring.saturday",
 ] as const;
 
-const WEEKDAY_ABBREVS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const UTC_TIME_ZONE = "UTC";
 
-function joinWords(words: readonly string[]): string {
-  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+function formatWeekdayAbbrev(weekday: number, formatLocale: string): string {
+  return dateFormat(formatLocale, { weekday: "short", timeZone: UTC_TIME_ZONE }).format(
+    Date.UTC(2024, 0, 7 + weekday),
+  );
 }
 
-function ordinal(day: number): string {
-  const teen = day % 100 > 10 && day % 100 < 14;
-  return `${day}${(!teen && ["th", "st", "nd", "rd"][day % 10]) || "th"}`;
+function formatOrdinal(day: number, translator: Translator): string {
+  const category = translator.format.plural(day, { type: "ordinal" });
+  const formattedDay = translator.format.number(day);
+  switch (category) {
+    case "one":
+      return translator.t("schedules.ordinal.one", { day: formattedDay });
+    case "two":
+      return translator.t("schedules.ordinal.two", { day: formattedDay });
+    case "few":
+      return translator.t("schedules.ordinal.few", { day: formattedDay });
+    default:
+      return translator.t("schedules.ordinal.other", { day: formattedDay });
+  }
 }
 
 const CRON_FIELDS = [
-  { name: "minute", min: 0, max: 59 },
-  { name: "hour", min: 0, max: 23 },
-  { name: "day", min: 1, max: 31 },
-  { name: "month", min: 1, max: 12 },
-  { name: "weekday", min: 0, max: 6 },
+  { key: "schedules.validation.field.minute", min: 0, max: 59 },
+  { key: "schedules.validation.field.hour", min: 0, max: 23 },
+  { key: "schedules.validation.field.day", min: 1, max: 31 },
+  { key: "schedules.validation.field.month", min: 1, max: 12 },
+  { key: "schedules.validation.field.weekday", min: 0, max: 6 },
 ] as const;
 
 const cronFields = (expression: string) => expression.trim().split(/\s+/).filter(Boolean);
@@ -205,67 +219,80 @@ export function parseCronCadence(expression: string): ParsedCronCadence {
   return { kind: "parsed", day, time: parseCronTime(minutes, hours, hourField) };
 }
 
-function formatCronDay(day: CronDaySchedule, locale?: string): { lead: string; tail: string } {
-  switch (day.kind) {
-    case "daily":
-      return { lead: "Daily", tail: "" };
-    case "weekdays":
-      return { lead: "Weekdays", tail: "weekdays" };
-    case "weekends":
-      return { lead: "Weekends", tail: "weekends" };
-    case "days_of_week": {
-      const names =
-        day.weekdays.length === 1
-          ? (WEEKDAYS[day.weekdays[0] ?? 0] ?? "")
-          : joinWords(day.weekdays.map((weekday) => WEEKDAY_ABBREVS[weekday] ?? ""));
-      return { lead: names, tail: names };
-    }
-    case "monthly_days": {
-      const dates = joinWords(day.days.map(ordinal));
-      return { lead: `Monthly on the ${dates}`, tail: `on the ${dates} of each month` };
-    }
-    case "annual_date": {
-      const date = dateFormat(locale, {
-        month: "short",
-        day: "numeric",
-        timeZone: "UTC",
-      }).format(Date.UTC(2024, day.month - 1, day.day));
-      return { lead: `On ${date}`, tail: `on ${date}` };
-    }
-    default:
-      return day satisfies never;
-  }
+function formatCronMonthDay(month: number, day: number, formatLocale: string): string {
+  return dateFormat(formatLocale, {
+    month: "short",
+    day: "numeric",
+    timeZone: UTC_TIME_ZONE,
+  }).format(Date.UTC(2024, month - 1, day));
 }
 
-function formatCronTime(time: CronTimeSchedule, locale?: string): string {
+function formatCronDaysOfWeek(
+  weekdays: readonly number[],
+  formatLocale: string,
+  translator: Translator,
+): { single: boolean; text: string } {
+  if (weekdays.length === 1) {
+    const key = RECURRING_WEEKDAY_KEYS[weekdays[0] ?? 0] ?? RECURRING_WEEKDAY_KEYS[0];
+    return { single: true, text: translator.t(key) };
+  }
+  const abbrevs = weekdays.map((weekday) => formatWeekdayAbbrev(weekday, formatLocale));
+  return {
+    single: false,
+    text: translator.format.list(abbrevs, { style: "long", type: "conjunction" }),
+  };
+}
+
+function formatCronPace(
+  time: Exclude<CronTimeSchedule, { kind: "at_times" }>,
+  formatLocale: string,
+  translator: Translator,
+): string {
   const clock = (hour: number, minute: number) =>
-    formatClock(Date.UTC(2000, 0, 1, hour, minute), "UTC", locale);
-  const atMinute = (minute: number) =>
-    minute > 0 ? ` at :${String(minute).padStart(2, "0")}` : "";
+    formatClock(Date.UTC(2000, 0, 1, hour, minute), "UTC", formatLocale);
+  const padMinute = (minute: number) => String(minute).padStart(2, "0");
   switch (time.kind) {
     case "every_minute":
-      return "Every minute";
+      return translator.t("schedules.cron.pace.everyMinute");
     case "every_n_minutes":
-      return `Every ${time.step} min`;
+      return translator.t("schedules.cron.pace.everyNMinutes", { count: time.step });
     case "hourly":
-      return `Hourly${atMinute(time.minute)}`;
+      return time.minute > 0
+        ? translator.t("schedules.cron.pace.hourlyAtMinute", { minute: padMinute(time.minute) })
+        : translator.t("schedules.cron.pace.hourly");
     case "minute_range": {
-      const pace = time.step === 1 ? "Every minute" : `Every ${time.step} min`;
-      return `${pace}, ${clock(time.startHour, time.startMinute)} to ${clock(time.endHour, time.endMinute)}`;
+      const start = clock(time.startHour, time.startMinute);
+      const end = clock(time.endHour, time.endMinute);
+      return time.step === 1
+        ? translator.t("schedules.cron.pace.everyMinuteRange", { start, end })
+        : translator.t("schedules.cron.pace.everyNMinutesRange", {
+            count: time.step,
+            start,
+            end,
+          });
     }
     case "hourly_range":
-      return `Hourly, ${clock(time.startHour, time.startMinute)} to ${clock(time.endHour, time.endMinute)}`;
+      return translator.t("schedules.cron.pace.hourlyRange", {
+        start: clock(time.startHour, time.startMinute),
+        end: clock(time.endHour, time.endMinute),
+      });
     case "every_n_hours": {
-      const start =
-        time.startHour > 0
-          ? ` from ${clock(time.startHour, time.startMinute)}`
-          : atMinute(time.startMinute);
-      return `Every ${time.step} hours${start}`;
+      if (time.startHour > 0) {
+        return translator.t("schedules.cron.pace.everyNHoursFrom", {
+          count: time.step,
+          start: clock(time.startHour, time.startMinute),
+        });
+      }
+      if (time.startMinute > 0) {
+        return translator.t("schedules.cron.pace.everyNHoursAtMinute", {
+          count: time.step,
+          minute: padMinute(time.startMinute),
+        });
+      }
+      return translator.t("schedules.cron.pace.everyNHours", { count: time.step });
     }
     case "times_per_day":
-      return `${time.count} times a day`;
-    case "at_times":
-      return joinWords(time.times.map((entry) => clock(entry.hour, entry.minute)));
+      return translator.t("schedules.cron.pace.timesPerDay", { count: time.count });
     default:
       return time satisfies never;
   }
@@ -273,22 +300,121 @@ function formatCronTime(time: CronTimeSchedule, locale?: string): string {
 
 function describeCron(
   expression: string,
-  locale?: string,
-): { text: string; zoneSeparator: string; isRaw: boolean } {
+  locale: string | undefined,
+  translator: Translator,
+): { text: string; inlineZone: boolean; isRaw: boolean } {
   const parsed = parseCronCadence(expression);
   if (parsed.kind === "unsupported") {
-    return { text: parsed.raw, zoneSeparator: ", ", isRaw: true };
+    return { text: parsed.raw, inlineZone: false, isRaw: true };
   }
-  const dayLabel = formatCronDay(parsed.day, locale);
-  const timeText = formatCronTime(parsed.time, locale);
-  if (parsed.time.kind === "at_times") {
-    return { text: `${dayLabel.lead} at ${timeText}`, zoneSeparator: " ", isRaw: false };
+  const formatLocale = locale ?? translator.formatLocale;
+  const { day, time } = parsed;
+  if (time.kind === "at_times") {
+    const times = translator.format.list(
+      time.times.map((entry) =>
+        formatClock(Date.UTC(2000, 0, 1, entry.hour, entry.minute), "UTC", formatLocale),
+      ),
+      { style: "long", type: "conjunction" },
+    );
+    switch (day.kind) {
+      case "daily":
+        return {
+          text: translator.t("schedules.cron.atTimes.daily", { times }),
+          inlineZone: true,
+          isRaw: false,
+        };
+      case "weekdays":
+        return {
+          text: translator.t("schedules.cron.atTimes.weekdays", { times }),
+          inlineZone: true,
+          isRaw: false,
+        };
+      case "weekends":
+        return {
+          text: translator.t("schedules.cron.atTimes.weekends", { times }),
+          inlineZone: true,
+          isRaw: false,
+        };
+      case "days_of_week": {
+        const formatted = formatCronDaysOfWeek(day.weekdays, formatLocale, translator);
+        return {
+          text: formatted.single
+            ? translator.t("schedules.cron.atTimes.weekday", { weekday: formatted.text, times })
+            : translator.t("schedules.cron.atTimes.weekdaysList", { days: formatted.text, times }),
+          inlineZone: true,
+          isRaw: false,
+        };
+      }
+      case "monthly_days": {
+        const dates = translator.format.list(
+          day.days.map((entry) => formatOrdinal(entry, translator)),
+          { style: "long", type: "conjunction" },
+        );
+        return {
+          text: translator.t("schedules.cron.atTimes.monthly", { dates, times }),
+          inlineZone: true,
+          isRaw: false,
+        };
+      }
+      case "annual_date": {
+        const date = formatCronMonthDay(day.month, day.day, formatLocale);
+        return {
+          text: translator.t("schedules.cron.atTimes.annual", { date, times }),
+          inlineZone: true,
+          isRaw: false,
+        };
+      }
+      default:
+        return day satisfies never;
+    }
   }
-  return {
-    text: dayLabel.tail ? `${timeText}, ${dayLabel.tail}` : timeText,
-    zoneSeparator: ", ",
-    isRaw: false,
-  };
+
+  const pace = formatCronPace(time, formatLocale, translator);
+  switch (day.kind) {
+    case "daily":
+      return { text: pace, inlineZone: false, isRaw: false };
+    case "weekdays":
+      return {
+        text: translator.t("schedules.cron.repeating.weekdays", { pace }),
+        inlineZone: false,
+        isRaw: false,
+      };
+    case "weekends":
+      return {
+        text: translator.t("schedules.cron.repeating.weekends", { pace }),
+        inlineZone: false,
+        isRaw: false,
+      };
+    case "days_of_week": {
+      const formatted = formatCronDaysOfWeek(day.weekdays, formatLocale, translator);
+      return {
+        text: translator.t("schedules.cron.repeating.daysOfWeek", { pace, days: formatted.text }),
+        inlineZone: false,
+        isRaw: false,
+      };
+    }
+    case "monthly_days": {
+      const dates = translator.format.list(
+        day.days.map((entry) => formatOrdinal(entry, translator)),
+        { style: "long", type: "conjunction" },
+      );
+      return {
+        text: translator.t("schedules.cron.repeating.monthly", { pace, dates }),
+        inlineZone: false,
+        isRaw: false,
+      };
+    }
+    case "annual_date": {
+      const date = formatCronMonthDay(day.month, day.day, formatLocale);
+      return {
+        text: translator.t("schedules.cron.repeating.annual", { pace, date }),
+        inlineZone: false,
+        isRaw: false,
+      };
+    }
+    default:
+      return day satisfies never;
+  }
 }
 
 type IntervalUnit = "day" | "hour" | "minute" | "second";
@@ -299,7 +425,7 @@ const INTERVAL_UNITS: readonly (readonly [IntervalUnit, number])[] = [
   ["minute", MINUTE_MS],
 ];
 
-function describeInterval(everyMs: number): string {
+function describeInterval(everyMs: number, translator: Translator): string {
   const [unit, size] = INTERVAL_UNITS.find(([, unitMs]) => everyMs % unitMs === 0) ?? [
     "second" as const,
     1000,
@@ -307,13 +433,13 @@ function describeInterval(everyMs: number): string {
   const count = Math.max(1, Math.round(everyMs / size));
   switch (unit) {
     case "day":
-      return count === 1 ? "Every day" : `Every ${count} days`;
+      return translator.t("schedules.interval.days", { count });
     case "hour":
-      return count === 1 ? "Every hour" : `Every ${count} hours`;
+      return translator.t("schedules.interval.hours", { count });
     case "minute":
-      return count === 1 ? "Every minute" : `Every ${count} min`;
+      return translator.t("schedules.interval.minutes", { count });
     case "second":
-      return count === 1 ? "Every second" : `Every ${count} sec`;
+      return translator.t("schedules.interval.seconds", { count });
     default:
       return unit satisfies never;
   }
@@ -325,7 +451,7 @@ export function scheduleTimeZone(cadence: ScheduleCadence): string | null {
 
 function canonicalTimeZone(timeZone: string): string {
   try {
-    const zone = dateFormat("en-US", {
+    const zone = dateFormat(GREGORIAN_LATIN_LOCALE, {
       timeZone,
     }).resolvedOptions().timeZone;
     return /^(?:Etc\/)?(?:UTC|GMT|UCT|Zulu|Universal)$/.test(zone) ? "UTC" : zone;
@@ -346,77 +472,98 @@ export function formatTimeZone(timeZone: string): string {
   return timeZone.replaceAll("_", " ");
 }
 
-export function describeCadence(cadence: ScheduleCadence, locale?: string): string {
+export function describeCadence(
+  cadence: ScheduleCadence,
+  locale?: string,
+  translator: Translator = i18n(),
+): string {
   return cadence.type === "every"
-    ? describeInterval(cadence.everyMs)
-    : describeCron(cadence.expression, locale).text;
+    ? describeInterval(cadence.everyMs, translator)
+    : describeCron(cadence.expression, locale, translator).text;
 }
 
-export function cadenceSource(cadence: ScheduleCadence): string {
-  return cadence.type === "every" ? formatDuration(cadence.everyMs) : cadence.expression;
+export function cadenceSource(cadence: ScheduleCadence, translator: Translator = i18n()): string {
+  return cadence.type === "every"
+    ? formatDuration(cadence.everyMs, translator)
+    : cadence.expression;
 }
 
 export function describeRepeats(
   cadence: ScheduleCadence,
   locale?: string,
+  translator: Translator = i18n(),
 ): { label: string; source: string | null; isRaw: boolean } {
   if (cadence.type === "every") {
-    return { label: describeInterval(cadence.everyMs), source: null, isRaw: false };
+    return { label: describeInterval(cadence.everyMs, translator), source: null, isRaw: false };
   }
-  const described = describeCron(cadence.expression, locale);
+  const described = describeCron(cadence.expression, locale, translator);
   return {
     label: described.text,
-    source: cadenceSource(cadence),
+    source: cadenceSource(cadence, translator),
     isRaw: described.isRaw,
   };
 }
 
 export function describeCadenceInZone(
   cadence: ScheduleCadence,
-  context: Pick<TimeContext, "timeZone" | "locale">,
+  context: Pick<TimeContext, "timeZone" | "locale" | "translator">,
 ): string {
-  if (cadence.type === "every") return describeInterval(cadence.everyMs);
-  const { text, zoneSeparator } = describeCron(cadence.expression, context.locale);
+  const active = context.translator ?? i18n();
+  if (cadence.type === "every") return describeInterval(cadence.everyMs, active);
+  const { text, inlineZone } = describeCron(cadence.expression, context.locale, active);
   const foreign = foreignTimeZone(cadence, context);
   if (!foreign) return text;
   const zone = canonicalTimeZone(foreign);
   const city =
     zone.includes("/") && !zone.startsWith("Etc/") ? (zone.split("/").at(-1) ?? null) : null;
-  return `${text}${zoneSeparator}${city ? `${formatTimeZone(city)} time` : zone}`;
+  const zoneLabel = city
+    ? active.t("schedules.zone.cityTime", { city: formatTimeZone(city) })
+    : zone;
+  return active.t(
+    inlineZone ? "schedules.cadence.withZoneInline" : "schedules.cadence.withZoneComma",
+    { cadence: text, zone: zoneLabel },
+  );
 }
 
 export type CadencePreset = "hourly" | "daily" | "weekdays" | "custom";
 
-export const CADENCE_PRESETS: readonly { id: CadencePreset; label: string }[] = [
-  { id: "hourly", label: "Hourly" },
-  { id: "daily", label: "Daily" },
-  { id: "weekdays", label: "Weekdays" },
-  { id: "custom", label: "Custom cron" },
-];
+export function cadencePresets(
+  translator: Translator = i18n(),
+): readonly { id: CadencePreset; label: string }[] {
+  return [
+    { id: "hourly", label: translator.t("schedules.preset.hourly") },
+    { id: "daily", label: translator.t("schedules.preset.daily") },
+    { id: "weekdays", label: translator.t("schedules.preset.weekdays") },
+    { id: "custom", label: translator.t("schedules.preset.custom") },
+  ];
+}
 
 const isRealDate = (month: number, day: number) => {
   const date = new Date(Date.UTC(2024, month - 1, day));
   return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 };
 
-export function validateCronExpression(expression: string): string | null {
+export function validateCronExpression(
+  expression: string,
+  translator: Translator = i18n(),
+): string | null {
   const fields = cronFields(expression);
-  if (fields.length === 0) return "Enter when it runs.";
-  if (fields.length !== 5) return "Use 5 fields: minute, hour, day, month, and weekday.";
+  if (fields.length === 0) return translator.t("schedules.validation.enterWhen");
+  if (fields.length !== 5) return translator.t("schedules.validation.fiveFields");
   const parsed: number[][] = [];
   for (let i = 0; i < CRON_FIELDS.length; i++) {
     const spec = CRON_FIELDS[i];
     const field = fields[i];
     if (!spec || field === undefined) continue;
     const values = parseCronField(field, spec.min, spec.max);
-    if (!values) return `Check the ${spec.name} field (${spec.min}-${spec.max}).`;
+    if (!values) return translator.t(spec.key, { min: spec.min, max: spec.max });
     parsed.push(values);
   }
   if (!fields[4]?.startsWith("*")) return null;
   const days = parsed[2] ?? [];
   const months = parsed[3] ?? [];
   const happens = months.some((month) => days.some((day) => isRealDate(month, day)));
-  return happens ? null : "That day never comes in those months.";
+  return happens ? null : translator.t("schedules.validation.impossibleDate");
 }
 
 const plainNumber = (source: string | undefined, min: number, max: number) => {
@@ -448,9 +595,10 @@ export function applyCadencePreset(expression: string, preset: CadencePreset): s
 export function describeCronPreview(
   expression: string,
   timeZone: string,
-  context: Pick<TimeContext, "timeZone" | "locale">,
+  context: Pick<TimeContext, "timeZone" | "locale" | "translator">,
 ): string | null {
-  if (validateCronExpression(expression) !== null) return null;
+  const active = context.translator ?? i18n();
+  if (validateCronExpression(expression, active) !== null) return null;
   const normalized = normalizeCronExpression(expression);
   if (parseCronCadence(normalized).kind === "unsupported") return null;
   return describeCadenceInZone(
@@ -462,7 +610,7 @@ export function describeCronPreview(
 export function isValidTimeZone(timeZone: string): boolean {
   if (!timeZone) return false;
   try {
-    dateFormat("en-US", { timeZone });
+    dateFormat(GREGORIAN_LATIN_LOCALE, { timeZone });
     return true;
   } catch {
     return false;

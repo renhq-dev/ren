@@ -10,6 +10,9 @@ import {
   formatHarnessLabel,
   type HarnessCatalogEntry,
 } from "../harnesses/models";
+import type { PlainMessageKey } from "../i18n/generated/types.ts";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import {
   isUuid,
   type HarnessSwitch,
@@ -60,31 +63,62 @@ export function formatHarnessSwitchAriaLabel(
   toLabel: string | null,
   toTag: string | null,
   harnesses?: { from: string; to: string },
+  translator: Translator = i18n(),
 ): string {
   const side = (label: string | null, tag: string | null, harness: string | undefined) => {
-    if (harness === undefined) return tag ? `${label ?? ""} (${tag})` : (label ?? "");
-    const named = tag ? `${harness} (${tag})` : harness;
-    return label ? `${named}, ${label}` : named;
+    if (harness === undefined) {
+      return tag
+        ? translator.t("format.harnessSwitch.withTag", { label: label ?? "", tag })
+        : (label ?? "");
+    }
+    const named = tag
+      ? translator.t("format.harnessSwitch.withTag", { label: harness, tag })
+      : harness;
+    return label
+      ? translator.t("format.harnessSwitch.withModel", { harness: named, model: label })
+      : named;
   };
-  return `${side(fromLabel, fromTag, harnesses?.from)} to ${side(toLabel, toTag, harnesses?.to)}`;
+  return translator.t("format.harnessSwitch.aria", {
+    from: side(fromLabel, fromTag, harnesses?.from),
+    to: side(toLabel, toTag, harnesses?.to),
+  });
 }
 
-export function harnessSwitchSummary(change: HarnessSwitch): string | null {
+export function harnessSwitchSummary(
+  change: HarnessSwitch,
+  translator: Translator = i18n(),
+): string | null {
   const { context } = change;
   if (!context) return null;
   const count = context.includedItems;
-  if (count === 0) return "Nothing carried over";
-  return `${count} ${count === 1 ? "item" : "items"} carried over`;
+  if (count === 0) return translator.t("format.harnessSwitch.nothingCarriedOver");
+  return translator.t("format.harnessSwitch.itemsCarriedOver", { count });
 }
 
-export const THREAD_MESSAGE_VERBS: Record<ThreadMessageEvent, string> = {
-  message: "sent a message",
-  finished: "finished",
-  errored: "errored",
-  canceled: "was canceled",
-  closed: "closed",
-  needs_input: "needs input",
+type ZeroParamMessageKey =
+  | "threads.messageVerb.message"
+  | "threads.messageVerb.finished"
+  | "threads.messageVerb.errored"
+  | "threads.messageVerb.canceled"
+  | "threads.messageVerb.closed"
+  | "threads.messageVerb.needsInput";
+
+const THREAD_MESSAGE_VERB_KEYS: Readonly<Record<ThreadMessageEvent, ZeroParamMessageKey>> = {
+  message: "threads.messageVerb.message",
+  finished: "threads.messageVerb.finished",
+  errored: "threads.messageVerb.errored",
+  canceled: "threads.messageVerb.canceled",
+  closed: "threads.messageVerb.closed",
+  needs_input: "threads.messageVerb.needsInput",
 };
+
+export function formatThreadMessageVerb(
+  event: ThreadMessageEvent,
+  translator: Translator = i18n(),
+): string {
+  const key: PlainMessageKey & ZeroParamMessageKey = THREAD_MESSAGE_VERB_KEYS[event];
+  return translator.t(key);
+}
 
 export function threadMessagePreview(text: string): string {
   for (const raw of text.split("\n")) {
@@ -103,13 +137,14 @@ export function threadSenderName(
   message: Pick<ThreadMessage, "senderTitle">,
   thread?: Pick<RenAgent, "id" | "title">,
   resolvedTitle?: string,
+  translator: Translator = i18n(),
 ): string {
   const carried = message.senderTitle && !isUuid(message.senderTitle) ? message.senderTitle : null;
   return (
     thread?.title?.trim() ||
     carried ||
     resolvedTitle ||
-    (thread ? threadDisplayName(thread) : "Another thread")
+    (thread ? threadDisplayName(thread) : translator.t("threads.sender.anotherThread"))
   );
 }
 

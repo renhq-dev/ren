@@ -7,6 +7,89 @@ import type { RemoteAccessAction, RemoteAccessResult, RemoteAccessStatus } from 
 export type VoiceEngine = "host" | "gemini";
 export type GeminiFailureCode = "quota" | "rate-limit";
 
+export const EDGE_ERROR_CODE_HEADER = "x-ren-error-code";
+
+const EDGE_ERROR_CODES = [
+  "edge.bad_request",
+  "edge.forbidden",
+  "edge.internal_error",
+  "edge.invalid_request",
+  "edge.invalid_token",
+  "edge.method_not_allowed",
+  "edge.not_found",
+  "edge.open_local.failed",
+  "edge.open_local.invalid_request",
+  "edge.open_local.launchable_file",
+  "edge.open_local.macos_only",
+  "edge.open_local.path_not_absolute",
+  "edge.payload_too_large",
+  "edge.range_not_satisfiable",
+  "edge.remote_access_failed",
+  "edge.remote_access_invalid",
+  "edge.restart_unavailable",
+  "edge.unsupported_media_type",
+  "edge.voice_config_invalid",
+  "edge.voice_config_save_failed",
+  "edge.voice_test_failed",
+  "edge.voice_test_invalid",
+] as const;
+
+export type EdgeErrorCode = (typeof EDGE_ERROR_CODES)[number];
+
+const VOICE_LIVE_ERROR_REASONS = [
+  "voice.add_api_key_first",
+  "voice.choose_gemini_first",
+  "voice.gemini_key_rejected",
+  "voice.gemini_quota",
+  "voice.gemini_rate_limit",
+  "voice.gemini_slow",
+  "voice.gemini_timeout",
+  "voice.gemini_unreachable",
+  "voice.model_cannot_stream",
+  "voice.model_cannot_stream_default",
+  "voice.session_ended_code",
+  "voice.session_ended_detail",
+  "voice.settings_read_failed",
+] as const;
+
+export type VoiceLiveErrorReason = (typeof VOICE_LIVE_ERROR_REASONS)[number];
+
+export type EdgeErrorParams = Readonly<Record<string, string | number>>;
+
+const EDGE_ERROR_CODE_SET: ReadonlySet<string> = new Set(EDGE_ERROR_CODES);
+const VOICE_LIVE_ERROR_REASON_SET: ReadonlySet<string> = new Set(VOICE_LIVE_ERROR_REASONS);
+const MAX_ERROR_PARAM_ENTRIES = 8;
+const MAX_ERROR_PARAM_STRING_LENGTH = 300;
+
+export function parseEdgeErrorCode(value: unknown): EdgeErrorCode | null {
+  return typeof value === "string" && EDGE_ERROR_CODE_SET.has(value)
+    ? (value as EdgeErrorCode)
+    : null;
+}
+
+export function parseVoiceLiveErrorReason(value: unknown): VoiceLiveErrorReason | null {
+  return typeof value === "string" && VOICE_LIVE_ERROR_REASON_SET.has(value)
+    ? (value as VoiceLiveErrorReason)
+    : null;
+}
+
+export function parseEdgeErrorParams(value: unknown): EdgeErrorParams | undefined {
+  if (!isRecord(value)) return undefined;
+  const out: Record<string, string | number> = {};
+  let count = 0;
+  for (const [key, entry] of Object.entries(value)) {
+    if (count >= MAX_ERROR_PARAM_ENTRIES) break;
+    if (typeof entry === "string") {
+      out[key] = entry.slice(0, MAX_ERROR_PARAM_STRING_LENGTH);
+      count++;
+    } else if (typeof entry === "number" && Number.isFinite(entry)) {
+      out[key] = entry;
+      count++;
+    }
+  }
+  return count > 0 ? out : undefined;
+}
+
 export interface GeminiUpdate {
   apiKey?: string;
   model?: string;

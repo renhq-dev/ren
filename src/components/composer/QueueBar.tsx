@@ -42,7 +42,7 @@ import { createDelayedPending } from "../../lib/pending";
 import { createSenderModel } from "../../lib/threads/senderLookup";
 import type { ThreadMessage } from "../../lib/timeline/timeline";
 import {
-  THREAD_MESSAGE_VERBS,
+  formatThreadMessageVerb,
   threadMessagePreview,
   threadSenderName,
 } from "../../lib/timeline/turnCards";
@@ -143,7 +143,7 @@ function QueuedThreadMessage(props: {
             )}
           </Show>
           <span class={styles.threadMessageVerb} data-event={props.message.event}>
-            {THREAD_MESSAGE_VERBS[props.message.event]}
+            {formatThreadMessageVerb(props.message.event)}
           </span>
         </div>
         <Show when={preview()}>

@@ -255,6 +255,7 @@ describe("/api/voice-live", () => {
     expect(client.messages.at(-1)).toEqual({
       type: "error",
       message: "Gemini isn't keeping up. Try again shortly.",
+      reason: "voice.gemini_slow",
     });
     expect(upstream.sent).toHaveLength(1);
     expect(upstream.closed).toBe(true);
@@ -285,20 +286,46 @@ describe("/api/voice-live", () => {
   });
 
   it.each([
-    [1007, `API key not valid. ${KEY}`, "Gemini rejected the API key"],
+    [
+      1007,
+      `API key not valid. ${KEY}`,
+      {
+        type: "error",
+        message: "Gemini rejected the API key",
+        reason: "voice.gemini_key_rejected",
+      },
+    ],
     [
       1008,
       "models/x is not found for API version v1beta, or is not supported for bidiGenerateContent.",
-      "Gemini can't stream live with gemini-transcribe-live-1.",
+      {
+        type: "error",
+        message: "Gemini can't stream live with gemini-transcribe-live-1.",
+        reason: "voice.model_cannot_stream_default",
+        params: { model: "gemini-transcribe-live-1" },
+      },
     ],
-    [1006, "", "Couldn't reach Gemini"],
-    [1011, "Internal error encountered.", "Gemini ended the session: Internal error encountered."],
+    [
+      1006,
+      "",
+      { type: "error", message: "Couldn't reach Gemini", reason: "voice.gemini_unreachable" },
+    ],
+    [
+      1011,
+      "Internal error encountered.",
+      {
+        type: "error",
+        message: "Gemini ended the session: Internal error encountered.",
+        reason: "voice.session_ended_detail",
+        params: { detail: "Internal error encountered." },
+      },
+    ],
   ])("explains an upstream close %i without leaking the key", async (code, reason, expected) => {
     const client = connect();
     await vi.waitFor(() => expect(upstreams).toHaveLength(1));
     firstUpstream().handlers.onClose(code, reason);
     expect(await client.closed).toBe(1000);
-    expect(client.messages).toEqual([{ type: "error", message: expected }]);
+    expect(client.messages).toEqual([expected]);
   });
 
   it("codes an out-of-credit close, flags the view, and clears it after the next good take", async () => {
@@ -310,6 +337,7 @@ describe("/api/voice-live", () => {
       type: "error",
       message: GEMINI_QUOTA_MESSAGE,
       code: "quota",
+      reason: "voice.gemini_quota",
     });
     expect(await view()).toBe(true);
 
@@ -362,7 +390,12 @@ describe("/api/voice-live", () => {
     );
     expect(await client.closed).toBe(1000);
     expect(client.messages).toEqual([
-      { type: "error", message: "gemini-prepay can't stream live. Try gemini-transcribe-live-1." },
+      {
+        type: "error",
+        message: "gemini-prepay can't stream live. Try gemini-transcribe-live-1.",
+        reason: "voice.model_cannot_stream",
+        params: { model: "gemini-prepay", fallbackModel: "gemini-transcribe-live-1" },
+      },
     ]);
   });
 
@@ -375,7 +408,12 @@ describe("/api/voice-live", () => {
     );
     expect(await client.closed).toBe(1000);
     expect(client.messages).toEqual([
-      { type: "error", message: GEMINI_RATE_LIMIT_MESSAGE, code: "rate-limit" },
+      {
+        type: "error",
+        message: GEMINI_RATE_LIMIT_MESSAGE,
+        code: "rate-limit",
+        reason: "voice.gemini_rate_limit",
+      },
     ]);
     expect(await view()).toBeUndefined();
   });
@@ -385,12 +423,22 @@ describe("/api/voice-live", () => {
     const daemon = connect();
     await daemon.closed;
     expect(daemon.messages).toEqual([
-      { type: "error", message: "Choose Gemini Live in Settings first." },
+      {
+        type: "error",
+        message: "Choose Gemini Live in Settings first.",
+        reason: "voice.choose_gemini_first",
+      },
     ]);
     await writeConfig({ engine: "gemini" });
     const keyless = connect();
     await keyless.closed;
-    expect(keyless.messages).toEqual([{ type: "error", message: "Add a Gemini API key first." }]);
+    expect(keyless.messages).toEqual([
+      {
+        type: "error",
+        message: "Add a Gemini API key first.",
+        reason: "voice.add_api_key_first",
+      },
+    ]);
     expect(upstreams).toHaveLength(0);
   });
 

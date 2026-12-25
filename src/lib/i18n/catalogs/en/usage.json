@@ -1,0 +1,217 @@
+{
+  "usage.apiKey.backOnSubscription": "Back on subscription",
+  "usage.apiKey.continuedOnKey": "Continued on API key",
+  "usage.apiKey.ineligible.antigravity": "Only local Antigravity threads can continue on the API key.",
+  "usage.apiKey.ineligible.claude": "Only threads on the primary host's default Claude Code account can continue on the API key.",
+  "usage.apiKey.onKey": "On API key",
+  "usage.apiKey.onKeySince": {
+    "message": "On API key since {time}",
+    "description": "Status showing when API key fallback started",
+    "placeholders": {
+      "time": {
+        "type": "string",
+        "description": "Localized short clock time"
+      }
+    }
+  },
+  "usage.apiKey.restartsThreads": {
+    "plural": {
+      "one": "Restarts {count} thread",
+      "other": "Restarts {count} threads"
+    },
+    "description": "Summary of threads that will restart when switching API key mode"
+  },
+  "usage.apiKey.restartsThreadsBusy": {
+    "plural": {
+      "one": "Restarts {count} thread ({busy} running)",
+      "other": "Restarts {count} threads ({busy} running)"
+    },
+    "description": "Summary of threads that will restart when switching API key mode while some are running",
+    "placeholders": {
+      "busy": {
+        "type": "number",
+        "description": "Number of currently running threads"
+      }
+    }
+  },
+  "usage.balance.remaining": {
+    "message": "{amount} left",
+    "description": "Remaining usage balance without a known limit",
+    "placeholders": {
+      "amount": {
+        "type": "string",
+        "description": "Formatted remaining balance"
+      }
+    }
+  },
+  "usage.balance.remainingOfLimit": {
+    "message": "{remaining} / {limit} left",
+    "description": "Remaining usage balance out of a limit",
+    "placeholders": {
+      "remaining": {
+        "type": "string",
+        "description": "Formatted remaining balance"
+      },
+      "limit": {
+        "type": "string",
+        "description": "Formatted balance limit"
+      }
+    }
+  },
+  "usage.balance.used": {
+    "message": "{amount} used",
+    "description": "Used usage balance without a known limit",
+    "placeholders": {
+      "amount": {
+        "type": "string",
+        "description": "Formatted used balance"
+      }
+    }
+  },
+  "usage.balance.usedOfLimit": {
+    "message": "{used} / {limit} used",
+    "description": "Used usage balance out of a limit",
+    "placeholders": {
+      "used": {
+        "type": "string",
+        "description": "Formatted used balance"
+      },
+      "limit": {
+        "type": "string",
+        "description": "Formatted balance limit"
+      }
+    }
+  },
+  "usage.duration.lessThanMinute": "<1m",
+  "usage.pace.limitReached": "Limit reached",
+  "usage.pace.runsOutIn": {
+    "message": "Runs out in {duration}",
+    "description": "Warning label estimating when a usage window will run out",
+    "placeholders": {
+      "duration": {
+        "type": "string",
+        "description": "Formatted remaining duration"
+      }
+    }
+  },
+  "usage.problem.accessRejected": {
+    "message": "Access rejected ({status})",
+    "description": "Usage fetch error when an upstream endpoint rejects access",
+    "placeholders": {
+      "status": {
+        "type": "number",
+        "description": "HTTP status code"
+      }
+    }
+  },
+  "usage.problem.sessionExpired": "Session expired",
+  "usage.reset.atTime": {
+    "message": "Resets at {time}",
+    "description": "Usage reset label when the reset occurs today",
+    "placeholders": {
+      "time": {
+        "type": "string",
+        "description": "Localized short clock time"
+      }
+    }
+  },
+  "usage.reset.compactWeekdayTime": {
+    "message": "{weekday} {time}",
+    "description": "Compact usage reset label showing abbreviated weekday and time",
+    "placeholders": {
+      "weekday": {
+        "type": "string",
+        "description": "Localized abbreviated weekday"
+      },
+      "time": {
+        "type": "string",
+        "description": "Localized short clock time"
+      }
+    }
+  },
+  "usage.reset.dateAtTime": {
+    "message": "Resets {date} at {time}",
+    "description": "Usage reset label when the reset is more than 6 days away",
+    "placeholders": {
+      "date": {
+        "type": "string",
+        "description": "Localized short month and day"
+      },
+      "time": {
+        "type": "string",
+        "description": "Localized short clock time"
+      }
+    }
+  },
+  "usage.reset.inDuration": {
+    "message": "Resets in {duration}",
+    "description": "Tooltip showing countdown until usage resets",
+    "placeholders": {
+      "duration": {
+        "type": "string",
+        "description": "Formatted countdown duration"
+      }
+    }
+  },
+  "usage.reset.phrase.atTime": {
+    "message": "resets at {time}",
+    "description": "Inline clause for a usage reset happening today",
+    "placeholders": {
+      "time": {
+        "type": "string",
+        "description": "Localized short clock time"
+      }
+    }
+  },
+  "usage.reset.phrase.dateAtTime": {
+    "message": "resets {date} at {time}",
+    "description": "Inline clause for a usage reset more than 6 days away",
+    "placeholders": {
+      "date": {
+        "type": "string",
+        "description": "Localized short month and day"
+      },
+      "time": {
+        "type": "string",
+        "description": "Localized short clock time"
+      }
+    }
+  },
+  "usage.reset.phrase.weekdayAtTime": {
+    "message": "resets {weekday} at {time}",
+    "description": "Inline clause for a usage reset within the next 6 days",
+    "placeholders": {
+      "weekday": {
+        "type": "string",
+        "description": "Localized abbreviated weekday"
+      },
+      "time": {
+        "type": "string",
+        "description": "Localized short clock time"
+      }
+    }
+  },
+  "usage.reset.soon": "Resets soon",
+  "usage.reset.weekdayAtTime": {
+    "message": "Resets {weekday} at {time}",
+    "description": "Usage reset label when the reset is within the next 6 days",
+    "placeholders": {
+      "weekday": {
+        "type": "string",
+        "description": "Localized abbreviated weekday"
+      },
+      "time": {
+        "type": "string",
+        "description": "Localized short clock time"
+      }
+    }
+  },
+  "usage.unresolved.count": {
+    "plural": {
+      "one": "{count} harness without usage",
+      "other": "{count} harnesses without usage"
+    },
+    "description": "Summary count of harnesses that do not report usage data"
+  },
+  "usage.updated.justNow": "Just now"
+}

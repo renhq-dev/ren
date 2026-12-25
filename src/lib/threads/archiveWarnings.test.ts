@@ -1,8 +1,11 @@
 import type { RenArchiveWarning } from "@ren/client";
 import { describe, expect, it, vi } from "vitest";
+import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { createTranslator } from "../i18n/messages.ts";
 import {
   archiveWorktreeSafely,
   removeProjectSafely,
+  runningThreadArchiveRequest,
   toArchiveWarningLines,
   type ArchiveConfirmRequest,
   type ArchiveWarningRequest,
@@ -284,5 +287,26 @@ describe("toArchiveWarningLines", () => {
       ["Raw daemon text.", null],
       ["Open pull request.", "PR guard"],
     ]);
+
+    const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+    expect(
+      toArchiveWarningLines(
+        [
+          { code: "agents.running", message: "x", params: { count: 0 } },
+          { code: "worktree.uncommitted_changes", message: "x", params: { files: 1_000_000 } },
+        ],
+        pseudo,
+      ).map((line) => line.text),
+    ).toEqual([
+      pseudo.t("threads.archiveWarning.agentsRunning", { count: 0 }),
+      pseudo.t("threads.archiveWarning.uncommittedChanges", { count: 1_000_000 }),
+    ]);
+    expect(
+      runningThreadArchiveRequest({
+        name: "t1",
+        archive: async () => true,
+        translator: pseudo,
+      }).groups[0]?.lines[0]?.text,
+    ).toBe(pseudo.t("threads.archiveWarning.thisThreadRunning"));
   });
 });

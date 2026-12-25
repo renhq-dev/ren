@@ -1,5 +1,6 @@
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@ren/protocol/agent-labels";
+import { getActiveTranslator, type Translator } from "../i18n/messages.ts";
 import { parseHostKey, toHostKey } from "./hostRef";
 
 export function isTurnActive(status: RenAgent["status"] | null | undefined): boolean {
@@ -38,22 +39,38 @@ export type ThreadStatusKind =
   | "finished"
   | "idle";
 
-export const THREAD_STATUS_LABELS: Record<ThreadStatusKind, string> = {
-  needs_input: "needs input",
-  failed: "failed",
-  working: "working",
-  waiting: "waiting",
-  finished: "finished",
-  idle: "idle",
+export type ThreadStatusLabelKey =
+  | "threads.status.needsInput"
+  | "threads.status.failed"
+  | "threads.status.working"
+  | "threads.status.waiting"
+  | "threads.status.finished"
+  | "threads.status.idle";
+
+type ThreadStatusSentenceKey =
+  | "threads.statusSentence.needsInput"
+  | "threads.statusSentence.failed"
+  | "threads.statusSentence.working"
+  | "threads.statusSentence.waiting"
+  | "threads.statusSentence.finished"
+  | "threads.statusSentence.idle";
+
+export const THREAD_STATUS_KEYS: Readonly<Record<ThreadStatusKind, ThreadStatusLabelKey>> = {
+  needs_input: "threads.status.needsInput",
+  failed: "threads.status.failed",
+  working: "threads.status.working",
+  waiting: "threads.status.waiting",
+  finished: "threads.status.finished",
+  idle: "threads.status.idle",
 };
 
-const THREAD_STATUS_SENTENCE_LABELS: Record<ThreadStatusKind, string> = {
-  needs_input: "Needs input",
-  failed: "Failed",
-  working: "Working",
-  waiting: "Waiting",
-  finished: "Finished",
-  idle: "Idle",
+const THREAD_STATUS_SENTENCE_KEYS: Readonly<Record<ThreadStatusKind, ThreadStatusSentenceKey>> = {
+  needs_input: "threads.statusSentence.needsInput",
+  failed: "threads.statusSentence.failed",
+  working: "threads.statusSentence.working",
+  waiting: "threads.statusSentence.waiting",
+  finished: "threads.statusSentence.finished",
+  idle: "threads.statusSentence.idle",
 };
 
 export type ThreadInk = "primary" | "secondary" | "muted" | "danger";
@@ -67,12 +84,32 @@ export const THREAD_STATUS_INK: Record<ThreadStatusKind, ThreadInk> = {
   idle: "muted",
 };
 
-export function activeStatusLabel(kind: ThreadStatusKind): string | null {
-  return kind === "idle" ? null : THREAD_STATUS_LABELS[kind];
+export function formatThreadStatusLabel(
+  kind: ThreadStatusKind,
+  translator: Translator = getActiveTranslator(),
+): string {
+  return translator.t(THREAD_STATUS_KEYS[kind]);
 }
 
-export function activeStatusSentence(kind: ThreadStatusKind): string | null {
-  return kind === "idle" ? null : THREAD_STATUS_SENTENCE_LABELS[kind];
+function formatThreadStatusSentence(
+  kind: ThreadStatusKind,
+  translator: Translator = getActiveTranslator(),
+): string {
+  return translator.t(THREAD_STATUS_SENTENCE_KEYS[kind]);
+}
+
+export function activeStatusLabel(
+  kind: ThreadStatusKind,
+  translator: Translator = getActiveTranslator(),
+): string | null {
+  return kind === "idle" ? null : formatThreadStatusLabel(kind, translator);
+}
+
+export function activeStatusSentence(
+  kind: ThreadStatusKind,
+  translator: Translator = getActiveTranslator(),
+): string | null {
+  return kind === "idle" ? null : formatThreadStatusSentence(kind, translator);
 }
 
 export function getThreadStatusKind(
@@ -193,8 +230,9 @@ export function sameThreadNames(
 export function formatDocumentTitle(
   thread: Pick<RenAgent, "id" | "title"> | null,
   newThreadOpen: boolean,
+  translator: Translator = getActiveTranslator(),
 ): string {
-  if (newThreadOpen) return "New thread – ren";
-  if (!thread) return "ren";
-  return `${threadDisplayName(thread)} – ren`;
+  if (newThreadOpen) return translator.t("threads.documentTitle.newThread");
+  if (!thread) return translator.t("threads.documentTitle.app");
+  return translator.t("threads.documentTitle.thread", { title: threadDisplayName(thread) });
 }

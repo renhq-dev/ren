@@ -3,7 +3,12 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import type http from "node:http";
 import path from "node:path";
-import { EDGE_ROUTES, parseOpenLocalRequest } from "../src/lib/platform/edgeContract.ts";
+import {
+  EDGE_ERROR_CODE_HEADER,
+  EDGE_ROUTES,
+  parseOpenLocalRequest,
+  type EdgeErrorCode,
+} from "../src/lib/platform/edgeContract.ts";
 import { injectVisualBridge, VISUAL_CSP } from "../src/lib/visuals/visualBridge.ts";
 import {
   sameOriginRead,
@@ -64,7 +69,7 @@ const LAUNCHABLE_EXTENSIONS = new Set([
 export type LocalOpener = (args: readonly string[]) => Promise<void>;
 type ByteRange = { start: number; end: number } | "unsatisfiable" | null;
 type RangeSpec = { start: number; end: number } | "invalid" | "unsatisfiable";
-type OpenTarget = { real: string } | { status: number; message: string };
+type OpenTarget = { real: string } | { status: number; message: string; code: EdgeErrorCode };
 
 interface LocalMediaContext {
   allowedImageRoots: readonly string[];
@@ -125,6 +130,7 @@ function failVideo(res: http.ServerResponse): void {
   for (const name of ["Content-Range", "Accept-Ranges", "Cache-Control"]) res.removeHeader(name);
   res.statusCode = 500;
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.setHeader(EDGE_ERROR_CODE_HEADER, "edge.internal_error");
   res.setHeader("Content-Length", Buffer.byteLength(body));
   res.end(body);
 }
@@ -142,7 +148,7 @@ async function sendVideo(
   if (range === "unsatisfiable") {
     res.setHeader("Accept-Ranges", "bytes");
     res.setHeader("Content-Range", `bytes */${size}`);
-    sendText(res, 416, "Range not satisfiable");
+    sendText(res, 416, "Range not satisfiable", "edge.range_not_satisfiable");
     return;
   }
   const start = range?.start ?? 0;
@@ -174,19 +180,26 @@ async function resolveOpenTarget(
   reveal: boolean,
   roots: readonly string[],
 ): Promise<OpenTarget> {
-  if (!path.isAbsolute(rawPath)) return { status: 400, message: "Path must be absolute" };
+  if (!path.isAbsolute(rawPath)) {
+    return {
+      status: 400,
+      message: "Path must be absolute",
+      code: "edge.open_local.path_not_absolute",
+    };
+  }
   let real: string;
   try {
     real = await fsp.realpath(rawPath);
   } catch {
-    return { status: 404, message: "Not found" };
+    return { status: 404, message: "Not found", code: "edge.not_found" };
   }
   if (!roots.some((root) => real === root || isInsideDir(real, root))) {
-    return { status: 403, message: "Forbidden" };
+    return { status: 403, message: "Forbidden", code: "edge.forbidden" };
   }
   const stat = await fsp.stat(real);
-  if (!stat.isFile() && !(reveal && stat.isDirectory()))
-    return { status: 403, message: "Forbidden" };
+  if (!stat.isFile() && !(reveal && stat.isDirectory())) {
+    return { status: 403, message: "Forbidden", code: "edge.forbidden" };
+  }
   if (
     !reveal &&
     ((stat.mode & 0o111) !== 0 || LAUNCHABLE_EXTENSIONS.has(path.extname(real).toLowerCase()))
@@ -194,6 +207,7 @@ async function resolveOpenTarget(
     return {
       status: 403,
       message: "This file can launch a program. Use Reveal in Finder instead.",
+      code: "edge.open_local.launchable_file",
     };
   }
   return { real };
@@ -208,12 +222,12 @@ async function resolveLocalFile<T>(
   try {
     real = await fsp.realpath(path.resolve(rawPath));
   } catch {
-    sendText(res, 404, "Not found");
+    sendText(res, 404, "Not found", "edge.not_found");
     return null;
   }
   const value = match(real);
   if (value == null || !(await fsp.stat(real)).isFile()) {
-    sendText(res, 403, "Forbidden");
+    sendText(res, 403, "Forbidden", "edge.forbidden");
     return null;
   }
   return { real, value };
@@ -227,7 +241,7 @@ export function createLocalMediaRoutes(ctx: LocalMediaContext): readonly EdgeRou
       handle: async ({ res, url }) => {
         const rawPath = url.searchParams.get("path");
         if (!rawPath) {
-          sendText(res, 403, "Forbidden");
+          sendText(res, 403, "Forbidden", "edge.forbidden");
           return;
         }
         const found = await resolveLocalFile(res, rawPath, (file) =>
@@ -248,7 +262,7 @@ export function createLocalMediaRoutes(ctx: LocalMediaContext): readonly EdgeRou
       handle: async ({ req, res, url }) => {
         const rawPath = url.searchParams.get("path");
         if (!rawPath) {
-          sendText(res, 403, "Forbidden");
+          sendText(res, 403, "Forbidden", "edge.forbidden");
           return;
         }
         try {
@@ -270,21 +284,27 @@ export function createLocalMediaRoutes(ctx: LocalMediaContext): readonly EdgeRou
       maxBytes: MAX_OPEN_BODY_BYTES,
       parse: parseOpenLocalRequest,
       invalidMessage: "Invalid open-local request",
+      invalidCode: "edge.open_local.invalid_request",
       handle: async ({ res, body }) => {
         if (!ctx.openLocal) {
-          sendText(res, 501, "Opening files is only available on macOS");
+          sendText(
+            res,
+            501,
+            "Opening files is only available on macOS",
+            "edge.open_local.macos_only",
+          );
           return;
         }
         try {
           const target = await resolveOpenTarget(body.path, body.reveal, ctx.allowedImageRoots);
           if (!("real" in target)) {
-            sendText(res, target.status, target.message);
+            sendText(res, target.status, target.message, target.code);
             return;
           }
           await ctx.openLocal(body.reveal ? ["-R", target.real] : [target.real]);
           sendJson(res, 200, { ok: true });
         } catch {
-          if (!res.headersSent) sendText(res, 500, "Couldn't open");
+          if (!res.headersSent) sendText(res, 500, "Couldn't open", "edge.open_local.failed");
         }
       },
     }),
@@ -295,11 +315,11 @@ export function createLocalMediaRoutes(ctx: LocalMediaContext): readonly EdgeRou
         const rawPath = url.searchParams.get("path");
         const token = url.searchParams.get("token") || "";
         if (!rawPath) {
-          sendText(res, 403, "Forbidden");
+          sendText(res, 403, "Forbidden", "edge.forbidden");
           return;
         }
         if (!TOKEN_RE.test(token)) {
-          sendText(res, 400, "Invalid token");
+          sendText(res, 400, "Invalid token", "edge.invalid_token");
           return;
         }
         const found = await resolveLocalFile(res, rawPath, (file) =>

@@ -6,7 +6,7 @@ import type { QuickSwitcherItem } from "../../lib/shell/quickSwitcher";
 import type { SidebarNode, SidebarSections } from "../../lib/sidebar/sidebar";
 import { buildWorkbenchSearch, type WorkbenchScenarioId } from "./workbenchUrl";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
-import { THREAD_STATUS_LABELS, type ThreadStatusKind } from "../../lib/daemon/threads";
+import { formatThreadStatusLabel, type ThreadStatusKind } from "../../lib/daemon/threads";
 import { PromptCard } from "../composer/PromptCard";
 import { ThreadRow } from "../rightSidebar/ActivityRows";
 import { ThreadList } from "../sidebar/ThreadList";
@@ -232,7 +232,7 @@ export function ScenariosSection() {
             value={scenario()}
             onChange={changeScenario}
           />
-          <Pill tone={SCENARIO_TONE[scenario()]}>{THREAD_STATUS_LABELS[statusKind()]}</Pill>
+          <Pill tone={SCENARIO_TONE[scenario()]}>{formatThreadStatusLabel(statusKind())}</Pill>
           <span class={styles.summary}>{SCENARIO_SUMMARY[scenario()]}</span>
           <div class={styles.toolbarEnd}>
             <CopyButton label="Copy scenario link" copiedLabel="Link copied" text={shareUrl()} />
@@ -307,7 +307,7 @@ export function ScenariosSection() {
                       <StateGlyph kind={statusKind()} model="claude-opus-4-1" harness="claude" />
                       <span class={switcherStyles.title}>{threadTitle()}</span>
                       <span class={switcherStyles.srOnly}>
-                        ({THREAD_STATUS_LABELS[statusKind()]})
+                        ({formatThreadStatusLabel(statusKind())})
                       </span>
                       <span class={switcherStyles.detail}>ren / w345-ds-workbench</span>
                       <span class={switcherStyles.shortId}>a3f9c2</span>

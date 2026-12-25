@@ -23,7 +23,7 @@ import { profileHarnesses } from "../../../lib/settings/profileEditor";
 import type { Profile } from "../../../lib/harnesses/profiles";
 import {
   applyCadencePreset,
-  CADENCE_PRESETS,
+  cadencePresets,
   describeCadence,
   describeCronPreview,
   detectCadencePreset,
@@ -430,7 +430,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
               variant="rail"
               stretch
               aria-labelledby="schedule-repeats"
-              items={CADENCE_PRESETS}
+              items={cadencePresets()}
               value={preset()}
               onChange={pickPreset}
             />

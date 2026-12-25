@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { errorText, isDiagnosticText } from "./errorText";
+import { daemonErrorText } from "./daemon/daemonRpc";
+import {
+  classifyError,
+  errorText,
+  isDiagnosticText,
+  presentClassifiedError,
+  readEdgeResponseError,
+} from "./errorText";
+import { catalog as enCatalog } from "./i18n/generated/catalogs/en.ts";
+import { catalog as pseudoCatalog } from "./i18n/generated/catalogs/en-XA.ts";
+import { createTranslator } from "./i18n/messages.ts";
+
+const enTranslator = createTranslator({ locale: "en", catalog: enCatalog });
+const pseudoTranslator = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
 
 describe("errorText", () => {
   it("leaves the request type and code out of daemon errors", () => {
@@ -88,6 +101,95 @@ describe("errorText", () => {
     expect(
       errorText("The archived workspace has 2 agents", { terms: { workspace: "worktree" } }),
     ).toBe("The archived worktree has 2 threads");
+  });
+
+  it("classifies structured edge, voiceLive, daemon, and legacy errors cleanly across en and en-XA", () => {
+    const edgeClassified = classifyError({
+      code: "edge.restart_unavailable",
+      error: "Raw server message",
+    });
+    expect(edgeClassified).toMatchObject({ kind: "edge", code: "edge.restart_unavailable" });
+    expect(presentClassifiedError(edgeClassified, { translator: enTranslator })).toBe(
+      "Local background service restart isn't available here.",
+    );
+    expect(
+      errorText(
+        { code: "edge.restart_unavailable", error: "Raw server message" },
+        { translator: enTranslator },
+      ),
+    ).toBe("Local background service restart isn't available here.");
+    expect(
+      errorText(
+        { code: "edge.restart_unavailable", error: "Raw server message" },
+        { translator: pseudoTranslator },
+      ),
+    ).toBe(pseudoTranslator.t("errors.edge.restartUnavailable"));
+
+    expect(
+      errorText(
+        {
+          reason: "voice.model_cannot_stream",
+          params: { model: "gemini-custom", fallbackModel: "gemini-transcribe-live-1" },
+          message: "raw",
+        },
+        { translator: enTranslator },
+      ),
+    ).toBe("gemini-custom can't stream live. Try gemini-transcribe-live-1.");
+    expect(
+      errorText(
+        {
+          reason: "voice.model_cannot_stream",
+          params: { model: "gemini-custom", fallbackModel: "gemini-transcribe-live-1" },
+          message: "raw",
+        },
+        { translator: pseudoTranslator },
+      ),
+    ).toContain("gemini-custom");
+    expect(
+      errorText(
+        { code: "quota", reason: "voice.gemini_quota", message: "raw" },
+        { translator: pseudoTranslator },
+      ),
+    ).toBe(pseudoTranslator.t("errors.voiceLive.geminiQuota"));
+
+    expect(
+      errorText({ code: "DAEMON_REQUEST_TIMEOUT", message: "raw" }, { translator: enTranslator }),
+    ).toBe("Request timed out.");
+    expect(
+      errorText(
+        { code: "DAEMON_CONNECTION_LOST", message: "raw" },
+        { translator: pseudoTranslator },
+      ),
+    ).toBe(pseudoTranslator.t("errors.daemon.connectionLost"));
+
+    expect(errorText({ code: "FUTURE_UNKNOWN_CODE", message: "Custom daemon failure" })).toBe(
+      "Custom daemon failure",
+    );
+    expect(errorText({ code: "FUTURE_UNKNOWN_CODE" }, { translator: pseudoTranslator })).toBe(
+      pseudoTranslator.t("errors.common.generic"),
+    );
+
+    expect(readEdgeResponseError(null, "edge.open_local.launchable_file", "Launchable")).toEqual({
+      code: "edge.open_local.launchable_file",
+      error: "Launchable",
+    });
+    expect(readEdgeResponseError({ code: "unknown.code" }, "also.unknown")).toBeNull();
+  });
+
+  it("strips Request failed prefix before classification and never rewrites localized text or code spans", () => {
+    expect(
+      daemonErrorText(new Error("Request failed: Not connected"), { translator: pseudoTranslator }),
+    ).toBe(pseudoTranslator.t("errors.common.notConnected"));
+    expect(daemonErrorText(new Error("Request failed: Agent not found"))).toBe("Thread not found");
+    expect(errorText("スレッドの agent が見つかりません")).toBe(
+      "スレッドの agent が見つかりません",
+    );
+    expect(errorText("[Agent not found]")).toBe("[Agent not found]");
+    expect(errorText({ message: "An agent label", localized: true })).toBe("An agent label");
+    expect(errorText("Run `agent start` in an agent")).toBe("Run `agent start` in a thread");
+    expect(errorText("ENOENT: missing agent at /tmp/agent")).toBe(
+      "ENOENT: missing agent at /tmp/agent",
+    );
   });
 });
 

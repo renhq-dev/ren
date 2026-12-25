@@ -11,7 +11,7 @@ import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createSenderModel } from "../../lib/threads/senderLookup";
 import type { ThreadMessage } from "../../lib/timeline/timeline";
 import {
-  THREAD_MESSAGE_VERBS,
+  formatThreadMessageVerb,
   threadMessagePreview,
   threadSenderName,
 } from "../../lib/timeline/turnCards";
@@ -59,7 +59,7 @@ export function ThreadMessageCard(props: {
     const id = senderKey();
     return id ? { threadId: id, label: senderName() } : null;
   });
-  const verb = () => THREAD_MESSAGE_VERBS[props.message.event];
+  const verb = () => formatThreadMessageVerb(props.message.event);
   const bodyId = () => `thread-message-body-${props.itemKey.replace(/[^\w-]/g, "_")}`;
 
   return (

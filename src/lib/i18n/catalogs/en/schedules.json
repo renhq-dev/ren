@@ -1,0 +1,592 @@
+{
+  "schedules.cadence.withZoneComma": {
+    "message": "{cadence}, {zone}",
+    "description": "Appends a foreign time zone label after a repeating cadence",
+    "placeholders": {
+      "cadence": {
+        "type": "string",
+        "description": "Formatted cadence description"
+      },
+      "zone": {
+        "type": "string",
+        "description": "Formatted time zone label"
+      }
+    }
+  },
+  "schedules.cadence.withZoneInline": {
+    "message": "{cadence} {zone}",
+    "description": "Appends a foreign time zone label inline after a clock-time cadence",
+    "placeholders": {
+      "cadence": {
+        "type": "string",
+        "description": "Formatted cadence description"
+      },
+      "zone": {
+        "type": "string",
+        "description": "Formatted time zone label"
+      }
+    }
+  },
+  "schedules.cron.atTimes.annual": {
+    "message": "On {date} at {times}",
+    "description": "Annual schedule running at specific clock times",
+    "placeholders": {
+      "date": {
+        "type": "string",
+        "description": "Localized month and day"
+      },
+      "times": {
+        "type": "string",
+        "description": "Localized list of clock times"
+      }
+    }
+  },
+  "schedules.cron.atTimes.daily": {
+    "message": "Daily at {times}",
+    "description": "Daily schedule running at specific clock times",
+    "placeholders": {
+      "times": {
+        "type": "string",
+        "description": "Localized list of clock times"
+      }
+    }
+  },
+  "schedules.cron.atTimes.monthly": {
+    "message": "Monthly on the {dates} at {times}",
+    "description": "Monthly schedule running on specific day-of-month ordinals at specific clock times",
+    "placeholders": {
+      "dates": {
+        "type": "string",
+        "description": "Localized list of ordinal dates"
+      },
+      "times": {
+        "type": "string",
+        "description": "Localized list of clock times"
+      }
+    }
+  },
+  "schedules.cron.atTimes.weekday": {
+    "message": "{weekday} at {times}",
+    "description": "Weekly schedule running on one recurring weekday at specific clock times",
+    "placeholders": {
+      "weekday": {
+        "type": "string",
+        "description": "Recurring weekday label such as Tuesdays"
+      },
+      "times": {
+        "type": "string",
+        "description": "Localized list of clock times"
+      }
+    }
+  },
+  "schedules.cron.atTimes.weekdays": {
+    "message": "Weekdays at {times}",
+    "description": "Monday-to-Friday schedule running at specific clock times",
+    "placeholders": {
+      "times": {
+        "type": "string",
+        "description": "Localized list of clock times"
+      }
+    }
+  },
+  "schedules.cron.atTimes.weekdaysList": {
+    "message": "{days} at {times}",
+    "description": "Weekly schedule running on multiple days of the week at specific clock times",
+    "placeholders": {
+      "days": {
+        "type": "string",
+        "description": "Localized list of abbreviated weekdays"
+      },
+      "times": {
+        "type": "string",
+        "description": "Localized list of clock times"
+      }
+    }
+  },
+  "schedules.cron.atTimes.weekends": {
+    "message": "Weekends at {times}",
+    "description": "Saturday-and-Sunday schedule running at specific clock times",
+    "placeholders": {
+      "times": {
+        "type": "string",
+        "description": "Localized list of clock times"
+      }
+    }
+  },
+  "schedules.cron.pace.everyMinute": "Every minute",
+  "schedules.cron.pace.everyMinuteRange": {
+    "message": "Every minute, {start} to {end}",
+    "description": "Schedule running every minute within a clock range",
+    "placeholders": {
+      "start": {
+        "type": "string",
+        "description": "Range start clock time"
+      },
+      "end": {
+        "type": "string",
+        "description": "Range end clock time"
+      }
+    }
+  },
+  "schedules.cron.pace.everyNHours": {
+    "plural": {
+      "one": "Every hour",
+      "other": "Every {count} hours"
+    },
+    "allowMissingCount": true,
+    "description": "Schedule running every N hours"
+  },
+  "schedules.cron.pace.everyNHoursAtMinute": {
+    "plural": {
+      "one": "Every hour at :{minute}",
+      "other": "Every {count} hours at :{minute}"
+    },
+    "allowMissingCount": true,
+    "description": "Schedule running every N hours at a specific minute offset",
+    "placeholders": {
+      "minute": {
+        "type": "string",
+        "description": "Two-digit minute offset"
+      }
+    }
+  },
+  "schedules.cron.pace.everyNHoursFrom": {
+    "plural": {
+      "one": "Every hour from {start}",
+      "other": "Every {count} hours from {start}"
+    },
+    "allowMissingCount": true,
+    "description": "Schedule running every N hours starting from a specific clock time",
+    "placeholders": {
+      "start": {
+        "type": "string",
+        "description": "Starting clock time"
+      }
+    }
+  },
+  "schedules.cron.pace.everyNMinutes": {
+    "plural": {
+      "one": "Every minute",
+      "other": "Every {count} min"
+    },
+    "allowMissingCount": true,
+    "description": "Schedule running every N minutes"
+  },
+  "schedules.cron.pace.everyNMinutesRange": {
+    "plural": {
+      "one": "Every minute, {start} to {end}",
+      "other": "Every {count} min, {start} to {end}"
+    },
+    "allowMissingCount": true,
+    "description": "Schedule running every N minutes within a clock range",
+    "placeholders": {
+      "start": {
+        "type": "string",
+        "description": "Range start clock time"
+      },
+      "end": {
+        "type": "string",
+        "description": "Range end clock time"
+      }
+    }
+  },
+  "schedules.cron.pace.hourly": "Hourly",
+  "schedules.cron.pace.hourlyAtMinute": {
+    "message": "Hourly at :{minute}",
+    "description": "Hourly schedule running at a specific minute past the hour",
+    "placeholders": {
+      "minute": {
+        "type": "string",
+        "description": "Two-digit minute offset"
+      }
+    }
+  },
+  "schedules.cron.pace.hourlyRange": {
+    "message": "Hourly, {start} to {end}",
+    "description": "Hourly schedule bounded by a start and end clock time",
+    "placeholders": {
+      "start": {
+        "type": "string",
+        "description": "Range start clock time"
+      },
+      "end": {
+        "type": "string",
+        "description": "Range end clock time"
+      }
+    }
+  },
+  "schedules.cron.pace.timesPerDay": {
+    "plural": {
+      "one": "{count} time a day",
+      "other": "{count} times a day"
+    },
+    "description": "Schedule running a given number of times per day"
+  },
+  "schedules.cron.repeating.annual": {
+    "message": "{pace}, on {date}",
+    "description": "Repeating pace filtered to a single annual date",
+    "placeholders": {
+      "pace": {
+        "type": "string",
+        "description": "Formatted repeating pace"
+      },
+      "date": {
+        "type": "string",
+        "description": "Localized month and day"
+      }
+    }
+  },
+  "schedules.cron.repeating.daysOfWeek": {
+    "message": "{pace}, {days}",
+    "description": "Repeating pace filtered to specific days of the week",
+    "placeholders": {
+      "pace": {
+        "type": "string",
+        "description": "Formatted repeating pace"
+      },
+      "days": {
+        "type": "string",
+        "description": "Formatted weekday or weekday list"
+      }
+    }
+  },
+  "schedules.cron.repeating.monthly": {
+    "message": "{pace}, on the {dates} of each month",
+    "description": "Repeating pace filtered to specific days of each month",
+    "placeholders": {
+      "pace": {
+        "type": "string",
+        "description": "Formatted repeating pace"
+      },
+      "dates": {
+        "type": "string",
+        "description": "Localized list of ordinal dates"
+      }
+    }
+  },
+  "schedules.cron.repeating.weekdays": {
+    "message": "{pace}, weekdays",
+    "description": "Repeating pace filtered to Monday through Friday",
+    "placeholders": {
+      "pace": {
+        "type": "string",
+        "description": "Formatted repeating pace"
+      }
+    }
+  },
+  "schedules.cron.repeating.weekends": {
+    "message": "{pace}, weekends",
+    "description": "Repeating pace filtered to Saturday and Sunday",
+    "placeholders": {
+      "pace": {
+        "type": "string",
+        "description": "Formatted repeating pace"
+      }
+    }
+  },
+  "schedules.dayTime.long.date": {
+    "message": "{date} at {time}",
+    "description": "Long schedule timestamp with date and clock time",
+    "placeholders": {
+      "date": {
+        "type": "string",
+        "description": "Localized short date"
+      },
+      "time": {
+        "type": "string",
+        "description": "Localized clock time"
+      }
+    }
+  },
+  "schedules.dayTime.long.today": {
+    "message": "Today at {time}",
+    "description": "Long schedule timestamp for today",
+    "placeholders": {
+      "time": {
+        "type": "string",
+        "description": "Localized clock time"
+      }
+    }
+  },
+  "schedules.dayTime.long.tomorrow": {
+    "message": "Tomorrow at {time}",
+    "description": "Long schedule timestamp for tomorrow",
+    "placeholders": {
+      "time": {
+        "type": "string",
+        "description": "Localized clock time"
+      }
+    }
+  },
+  "schedules.dayTime.long.weekdayDate": {
+    "message": "{weekday}, {date} at {time}",
+    "description": "Long future schedule timestamp with weekday, date, and clock time",
+    "placeholders": {
+      "weekday": {
+        "type": "string",
+        "description": "Localized full weekday name"
+      },
+      "date": {
+        "type": "string",
+        "description": "Localized short date"
+      },
+      "time": {
+        "type": "string",
+        "description": "Localized clock time"
+      }
+    }
+  },
+  "schedules.dayTime.long.yesterday": {
+    "message": "Yesterday at {time}",
+    "description": "Long schedule timestamp for yesterday",
+    "placeholders": {
+      "time": {
+        "type": "string",
+        "description": "Localized clock time"
+      }
+    }
+  },
+  "schedules.dayTime.short.date": {
+    "message": "{date}, {time}",
+    "description": "Compact schedule timestamp with date and clock time",
+    "placeholders": {
+      "date": {
+        "type": "string",
+        "description": "Localized short date"
+      },
+      "time": {
+        "type": "string",
+        "description": "Localized clock time"
+      }
+    }
+  },
+  "schedules.dayTime.short.today": {
+    "message": "Today {time}",
+    "description": "Compact schedule timestamp for today",
+    "placeholders": {
+      "time": {
+        "type": "string",
+        "description": "Localized clock time"
+      }
+    }
+  },
+  "schedules.dayTime.short.tomorrow": {
+    "message": "Tomorrow {time}",
+    "description": "Compact schedule timestamp for tomorrow",
+    "placeholders": {
+      "time": {
+        "type": "string",
+        "description": "Localized clock time"
+      }
+    }
+  },
+  "schedules.dayTime.short.weekday": {
+    "message": "{weekday} {time}",
+    "description": "Compact upcoming schedule timestamp within the next week",
+    "placeholders": {
+      "weekday": {
+        "type": "string",
+        "description": "Localized abbreviated weekday"
+      },
+      "time": {
+        "type": "string",
+        "description": "Localized clock time"
+      }
+    }
+  },
+  "schedules.dayTime.short.yesterday": {
+    "message": "Yesterday {time}",
+    "description": "Compact schedule timestamp for yesterday",
+    "placeholders": {
+      "time": {
+        "type": "string",
+        "description": "Localized clock time"
+      }
+    }
+  },
+  "schedules.ends.afterRuns": {
+    "plural": {
+      "one": "After {count} run",
+      "other": "After {count} runs"
+    },
+    "description": "Schedule end condition after a fixed number of runs"
+  },
+  "schedules.interval.days": {
+    "plural": {
+      "one": "Every day",
+      "other": "Every {count} days"
+    },
+    "allowMissingCount": true,
+    "description": "Interval schedule repeating every N days"
+  },
+  "schedules.interval.hours": {
+    "plural": {
+      "one": "Every hour",
+      "other": "Every {count} hours"
+    },
+    "allowMissingCount": true,
+    "description": "Interval schedule repeating every N hours"
+  },
+  "schedules.interval.minutes": {
+    "plural": {
+      "one": "Every minute",
+      "other": "Every {count} min"
+    },
+    "allowMissingCount": true,
+    "description": "Interval schedule repeating every N minutes"
+  },
+  "schedules.interval.seconds": {
+    "plural": {
+      "one": "Every second",
+      "other": "Every {count} sec"
+    },
+    "allowMissingCount": true,
+    "description": "Interval schedule repeating every N seconds"
+  },
+  "schedules.nextRun.noneFinished": "None, all runs finished",
+  "schedules.nextRun.runningNow": "Running now",
+  "schedules.ordinal.few": {
+    "message": "{day}rd",
+    "description": "Ordinal day of month for CLDR few category (e.g. 3rd, 23rd)",
+    "placeholders": {
+      "day": {
+        "type": "string",
+        "description": "Formatted day number"
+      }
+    }
+  },
+  "schedules.ordinal.one": {
+    "message": "{day}st",
+    "description": "Ordinal day of month for CLDR one category (e.g. 1st, 21st)",
+    "placeholders": {
+      "day": {
+        "type": "string",
+        "description": "Formatted day number"
+      }
+    }
+  },
+  "schedules.ordinal.other": {
+    "message": "{day}th",
+    "description": "Ordinal day of month for CLDR other category (e.g. 4th, 11th)",
+    "placeholders": {
+      "day": {
+        "type": "string",
+        "description": "Formatted day number"
+      }
+    }
+  },
+  "schedules.ordinal.two": {
+    "message": "{day}nd",
+    "description": "Ordinal day of month for CLDR two category (e.g. 2nd, 22nd)",
+    "placeholders": {
+      "day": {
+        "type": "string",
+        "description": "Formatted day number"
+      }
+    }
+  },
+  "schedules.preset.custom": "Custom cron",
+  "schedules.preset.daily": "Daily",
+  "schedules.preset.hourly": "Hourly",
+  "schedules.preset.weekdays": "Weekdays",
+  "schedules.run.failed": "Failed",
+  "schedules.run.noOutput": "No output",
+  "schedules.state.finished": "Finished",
+  "schedules.state.noMoreRuns": "No more runs",
+  "schedules.state.paused": "Paused",
+  "schedules.timeUntil.dueNow": "Due now",
+  "schedules.validation.chooseHarness": "Choose a harness.",
+  "schedules.validation.chooseProject": "Choose a project.",
+  "schedules.validation.chooseTimeZone": "Choose a time zone.",
+  "schedules.validation.enterPrompt": "Enter a prompt.",
+  "schedules.validation.enterWhen": "Enter when it runs.",
+  "schedules.validation.field.day": {
+    "message": "Check the day field ({min}-{max}).",
+    "description": "Validation error for an invalid day-of-month schedule field",
+    "placeholders": {
+      "min": {
+        "type": "number",
+        "description": "Minimum allowed value"
+      },
+      "max": {
+        "type": "number",
+        "description": "Maximum allowed value"
+      }
+    }
+  },
+  "schedules.validation.field.hour": {
+    "message": "Check the hour field ({min}-{max}).",
+    "description": "Validation error for an invalid hour schedule field",
+    "placeholders": {
+      "min": {
+        "type": "number",
+        "description": "Minimum allowed value"
+      },
+      "max": {
+        "type": "number",
+        "description": "Maximum allowed value"
+      }
+    }
+  },
+  "schedules.validation.field.minute": {
+    "message": "Check the minute field ({min}-{max}).",
+    "description": "Validation error for an invalid minute schedule field",
+    "placeholders": {
+      "min": {
+        "type": "number",
+        "description": "Minimum allowed value"
+      },
+      "max": {
+        "type": "number",
+        "description": "Maximum allowed value"
+      }
+    }
+  },
+  "schedules.validation.field.month": {
+    "message": "Check the month field ({min}-{max}).",
+    "description": "Validation error for an invalid month schedule field",
+    "placeholders": {
+      "min": {
+        "type": "number",
+        "description": "Minimum allowed value"
+      },
+      "max": {
+        "type": "number",
+        "description": "Maximum allowed value"
+      }
+    }
+  },
+  "schedules.validation.field.weekday": {
+    "message": "Check the weekday field ({min}-{max}).",
+    "description": "Validation error for an invalid weekday schedule field",
+    "placeholders": {
+      "min": {
+        "type": "number",
+        "description": "Minimum allowed value"
+      },
+      "max": {
+        "type": "number",
+        "description": "Maximum allowed value"
+      }
+    }
+  },
+  "schedules.validation.fiveFields": "Use 5 fields: minute, hour, day, month, and weekday.",
+  "schedules.validation.impossibleDate": "That day never comes in those months.",
+  "schedules.weekday.recurring.friday": "Fridays",
+  "schedules.weekday.recurring.monday": "Mondays",
+  "schedules.weekday.recurring.saturday": "Saturdays",
+  "schedules.weekday.recurring.sunday": "Sundays",
+  "schedules.weekday.recurring.thursday": "Thursdays",
+  "schedules.weekday.recurring.tuesday": "Tuesdays",
+  "schedules.weekday.recurring.wednesday": "Wednesdays",
+  "schedules.zone.cityTime": {
+    "message": "{city} time",
+    "description": "Formats a foreign IANA city name as a human time zone label",
+    "placeholders": {
+      "city": {
+        "type": "string",
+        "description": "City name from the IANA time zone identifier"
+      }
+    }
+  }
+}

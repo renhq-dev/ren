@@ -54,7 +54,7 @@ import {
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { HistoryTab } from "../../lib/sidebar/switcherHistory";
-import { THREAD_STATUS_LABELS } from "../../lib/daemon/threads";
+import { formatThreadStatusLabel } from "../../lib/daemon/threads";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
@@ -480,7 +480,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     const active = () => isActive(key);
     const status = () => {
       const current = item();
-      return current.kind === "thread" ? THREAD_STATUS_LABELS[current.status] : null;
+      return current.kind === "thread" ? formatThreadStatusLabel(current.status) : null;
     };
     const idle = () => {
       const current = item();

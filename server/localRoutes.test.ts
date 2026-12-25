@@ -480,7 +480,10 @@ describe("local restart route", () => {
         headers: { Origin: target.origin },
       });
       expect(res.status).toBe(501);
-      expect(await res.json()).toEqual({ error: expect.any(String) });
+      expect(await res.json()).toEqual({
+        error: expect.any(String),
+        code: "edge.restart_unavailable",
+      });
       expect(target.restartService).not.toHaveBeenCalled();
     }
   });
@@ -913,7 +916,7 @@ describe("registered edge route security matrix", () => {
     expect(unmatched).toEqual({ status: 404, body: "next" });
   });
 
-  it("returns 501 on /api/open-local when no local opener is configured", async () => {
+  it("returns 501 on /api/open-local when no local opener is configured and attaches X-Ren-Error-Code headers", async () => {
     const { origin, rawRequest } = await startMatrixServer({ openLocal: null });
     const res = await rawRequest(
       "POST",
@@ -922,5 +925,31 @@ describe("registered edge route security matrix", () => {
       JSON.stringify({ path: "/tmp/example.txt" }),
     );
     expect(res).toEqual({ status: 501, body: "Opening files is only available on macOS" });
+
+    const macosRes = await fetch(`${origin}/api/open-local`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ path: "/tmp/example.txt" }),
+    });
+    expect(macosRes.status).toBe(501);
+    expect(macosRes.headers.get("x-ren-error-code")).toBe("edge.open_local.macos_only");
+    expect(await macosRes.text()).toBe("Opening files is only available on macOS");
+
+    const badJson = await fetch(`${origin}/api/voice-config`, {
+      method: "PUT",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ engine: "invalid" }),
+    });
+    expect(badJson.status).toBe(400);
+    expect(await badJson.json()).toEqual({
+      error: "Invalid voice settings",
+      code: "edge.voice_config_invalid",
+    });
+
+    const badToken = await fetch(`${origin}/local-visual?path=/tmp/a.html&token=bad`, {
+      headers: { Origin: origin },
+    });
+    expect(badToken.status).toBe(400);
+    expect(badToken.headers.get("x-ren-error-code")).toBe("edge.invalid_token");
   });
 });

@@ -300,7 +300,7 @@ describe("composerDelivery contract", () => {
     expect(t.delivery.sendState("a")).toBe("idle");
     expect(t.drafts.a).toMatchObject({
       text: "2 kurumafu",
-      error: "Transport closed (code 1006)",
+      error: "Connection to ren server was lost.",
       failedSend: null,
       rejectedSend: { messageId: sentId, restoredIntoDraft: true },
     });

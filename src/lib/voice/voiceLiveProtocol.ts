@@ -1,5 +1,11 @@
 import type { GeminiFailureCode } from "./voiceConfig";
-import { EDGE_WS_ROUTES } from "../platform/edgeContract.ts";
+import {
+  EDGE_WS_ROUTES,
+  parseEdgeErrorParams,
+  parseVoiceLiveErrorReason,
+  type EdgeErrorParams,
+  type VoiceLiveErrorReason,
+} from "../platform/edgeContract.ts";
 import { readRecord } from "../records.ts";
 
 export const VOICE_LIVE_PATH = EDGE_WS_ROUTES.voiceLive.path;
@@ -12,7 +18,13 @@ export type VoiceLiveServerMessage =
   | { type: "ready" }
   | { type: "partial"; text: string }
   | { type: "final"; text: string }
-  | { type: "error"; message: string; code?: GeminiFailureCode };
+  | {
+      type: "error";
+      message: string;
+      code?: GeminiFailureCode;
+      reason?: VoiceLiveErrorReason;
+      params?: EdgeErrorParams;
+    };
 
 type VoiceLiveClientMessage = { type: "finish" } | { type: "cancel" };
 
@@ -34,7 +46,15 @@ export function parseVoiceLiveServerMessage(raw: string): VoiceLiveServerMessage
   if (rec.type === "error" && typeof rec.message === "string") {
     const message = rec.message.slice(0, MAX_VOICE_LIVE_ERROR);
     const code = rec.code === "quota" || rec.code === "rate-limit" ? rec.code : null;
-    return code ? { type: "error", message, code } : { type: "error", message };
+    const reason = parseVoiceLiveErrorReason(rec.reason);
+    const params = reason ? parseEdgeErrorParams(rec.params) : undefined;
+    return {
+      type: "error",
+      message,
+      ...(code ? { code } : {}),
+      ...(reason ? { reason } : {}),
+      ...(params ? { params } : {}),
+    };
   }
   return null;
 }

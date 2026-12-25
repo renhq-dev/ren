@@ -195,10 +195,12 @@
         "lib/timeline"
       ],
       "lib/daemon": [
+        "lib/i18n",
         "lib/platform"
       ],
       "lib/git": [
         "lib/daemon",
+        "lib/i18n",
         "lib/locations",
         "lib/platform"
       ],
@@ -235,6 +237,7 @@
         "lib/composer",
         "lib/daemon",
         "lib/harnesses",
+        "lib/i18n",
         "lib/interaction",
         "lib/locations",
         "lib/platform",
@@ -278,6 +281,7 @@
         "lib/daemon",
         "lib/git",
         "lib/harnesses",
+        "lib/i18n",
         "lib/interaction",
         "lib/locations",
         "lib/motion",
@@ -291,6 +295,7 @@
         "lib/daemon",
         "lib/git",
         "lib/harnesses",
+        "lib/i18n",
         "lib/motion",
         "lib/platform",
         "lib/prWatch"
@@ -298,6 +303,7 @@
       "lib/usage": [
         "lib/daemon",
         "lib/harnesses",
+        "lib/i18n",
         "lib/platform",
         "lib/timeline"
       ],

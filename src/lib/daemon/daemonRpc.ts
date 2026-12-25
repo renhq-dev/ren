@@ -6,8 +6,6 @@ import type {
 } from "@ren/protocol/ren/plugin-rpc";
 import { errorText } from "../errorText";
 
-const REQUEST_FAILED = /^Request failed: /;
-
 type IsExactMember<Expected, ActualMember> = true extends (
   Expected extends unknown
     ? ActualMember extends Expected
@@ -57,5 +55,5 @@ export function invokeRenAdminRpc<
 }
 
 export function daemonErrorText(err: unknown, options?: Parameters<typeof errorText>[1]): string {
-  return errorText(err, options).replace(REQUEST_FAILED, "");
+  return errorText(err, { ...options, stripRequestFailed: true });
 }
