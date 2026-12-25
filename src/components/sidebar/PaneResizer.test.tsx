@@ -72,3 +72,16 @@ it("drags and resets its own pane by double-click, Enter, or 0", () => {
   expect(press("Enter", { repeat: true })).toEqual({ value: "300", prevented: true });
   expect(layout.resetPaneWidth).toHaveBeenCalledTimes(3);
 });
+
+it("ignores IME keyCode 229 keyboard events", () => {
+  const { separator } = mount("left");
+  const ev = new KeyboardEvent("keydown", {
+    key: "ArrowRight",
+    bubbles: true,
+    cancelable: true,
+  });
+  Object.defineProperty(ev, "keyCode", { value: 229 });
+  separator.dispatchEvent(ev);
+  expect(ev.defaultPrevented).toBe(false);
+  expect(separator.getAttribute("aria-valuenow")).toBe("300");
+});

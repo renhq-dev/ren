@@ -5,6 +5,8 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import Download from "lucide-solid/icons/download";
 import FileQuestion from "lucide-solid/icons/file-question-mark";
 import X from "lucide-solid/icons/x";
+import ZoomIn from "lucide-solid/icons/zoom-in";
+import ZoomOut from "lucide-solid/icons/zoom-out";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { bindDialog } from "../../lib/interaction/dialog";
 import { hasPopover } from "../../lib/interaction/overlay";
@@ -22,7 +24,7 @@ import {
   type LightboxImage,
 } from "../../lib/media/lightboxGallery";
 import { createSaveMediaAction } from "../../lib/media/saveMediaAction";
-import { isZoomed } from "../../lib/media/zoom";
+import { isZoomed, MAX_ZOOM } from "../../lib/media/zoom";
 import { Button } from "./Button";
 import { CopyPathButton, FileActionsMenu } from "./FileActions";
 import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "./States";
@@ -150,6 +152,41 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
   const saveDisabled = createMemo(
     () => save.busy() || ctrl.awaitingFile() || (ctrl.isActiveVideo() && !ctrl.activeItem()?.src),
   );
+  const showZoomControls = createMemo(() => !ctrl.isActiveVideo() && !ctrl.awaitingFile());
+  const zoomed = createMemo(() => isZoomed(ctrl.view()));
+  const canZoomIn = createMemo(() => showZoomControls() && ctrl.view().scale < MAX_ZOOM - 0.01);
+  const canZoomOut = createMemo(() => showZoomControls() && zoomed());
+  const zoomPercent = createMemo(() => Math.round(ctrl.view().scale * 100));
+  const [liveStatus, setLiveStatus] = createSignal("");
+
+  let prevOpen = false;
+  let prevIndex = -1;
+  let prevZoom = 100;
+  createEffect(() => {
+    const open = ctrl.activeItem() !== null;
+    const idx = ctrl.activeIndex();
+    const total = ctrl.activeItems().length;
+    const zoom = zoomPercent();
+    const isVideo = ctrl.isActiveVideo();
+    if (!open) {
+      prevOpen = false;
+      prevIndex = -1;
+      prevZoom = 100;
+      setLiveStatus("");
+      return;
+    }
+    if (!prevOpen || idx !== prevIndex) {
+      prevOpen = true;
+      prevIndex = idx;
+      prevZoom = zoom;
+      setLiveStatus(total > 1 ? `${isVideo ? "Video" : "Image"} ${idx + 1} of ${total}` : "");
+      return;
+    }
+    if (!isVideo && zoom !== prevZoom) {
+      prevZoom = zoom;
+      setLiveStatus(zoom <= 101 ? "Zoom reset to fit" : `Zoom ${zoom}%`);
+    }
+  });
 
   return (
     <Show when={ctrl.activeItem()}>
@@ -173,12 +210,21 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
             onKeyDown={ctrl.onKeyDown}
           >
             <div ref={ctrl.setBackdropEl} class={styles.backdrop} />
+            <div
+              class={styles.srOnly}
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              data-lightbox-status=""
+            >
+              {liveStatus()}
+            </div>
             <Show when={!hasMediaInfo() && position()}>
               <div
                 ref={glassSheen}
                 class={styles.counter}
                 data-lightbox-counter=""
-                aria-live="polite"
+                aria-hidden="true"
               >
                 {position()}
               </div>
@@ -223,7 +269,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                       {img().alt}
                     </span>
                     <Show when={position()}>
-                      <span class={styles.filePosition} data-lightbox-counter="" aria-live="polite">
+                      <span class={styles.filePosition} data-lightbox-counter="" aria-hidden="true">
                         {position()}
                       </span>
                     </Show>
@@ -315,6 +361,55 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                   data-tooltip={nextLabel()}
                 >
                   <ChevronRight size={18} strokeWidth={2} />
+                </Button>
+              </div>
+            </Show>
+
+            <Show when={showZoomControls()}>
+              <div ref={ctrl.setZoomEl} class={styles.zoomBar} role="group" aria-label="Zoom">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  icon
+                  size="lg"
+                  ref={glassSheen}
+                  class={styles.actionBtn}
+                  style={{ "--button-lg": "40px" }}
+                  disabled={!canZoomOut()}
+                  onClick={ctrl.zoomOut}
+                  aria-label="Zoom out"
+                  data-tooltip="Zoom out"
+                >
+                  <ZoomOut size={18} strokeWidth={2} />
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="lg"
+                  ref={glassSheen}
+                  class={styles.zoomReset}
+                  style={{ "--button-lg": "40px" }}
+                  disabled={!zoomed()}
+                  onClick={ctrl.resetZoom}
+                  aria-label={`Reset zoom, ${zoomPercent()}%`}
+                  data-tooltip="Reset zoom"
+                >
+                  {zoomPercent()}%
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  icon
+                  size="lg"
+                  ref={glassSheen}
+                  class={styles.actionBtn}
+                  style={{ "--button-lg": "40px" }}
+                  disabled={!canZoomIn()}
+                  onClick={ctrl.zoomIn}
+                  aria-label="Zoom in"
+                  data-tooltip="Zoom in"
+                >
+                  <ZoomIn size={18} strokeWidth={2} />
                 </Button>
               </div>
             </Show>

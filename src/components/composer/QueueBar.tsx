@@ -31,7 +31,11 @@ import {
   pickNeighbor,
 } from "../../lib/interaction/focusHandoff";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
-import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import {
+  blockRepeatedEnter,
+  isImeKeyEvent,
+  isKeyboardActivation,
+} from "../../lib/interaction/keyGuards";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { glassSheen } from "../../lib/motion/glassSheen";
@@ -509,7 +513,7 @@ export function QueueBar(props: QueueBarProps) {
   };
 
   const onZoneKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || e.defaultPrevented || !expanded()) return;
+    if (e.key !== "Escape" || e.defaultPrevented || isImeKeyEvent(e) || !expanded()) return;
     e.preventDefault();
     e.stopPropagation();
     collapseDeck(true);

@@ -96,6 +96,7 @@ function LocationFormView(props: LocationFormViewProps) {
   const [browsing, setBrowsing] = createSignal(false);
   const [activeSuggestion, setActiveSuggestion] = createSignal(-1);
   const suggestionsId = createUniqueId();
+  const errorId = `${suggestionsId}-error`;
   let suggestionsEl: HTMLDivElement | undefined;
 
   useTrailStep({
@@ -179,9 +180,10 @@ function LocationFormView(props: LocationFormViewProps) {
       setActiveSuggestion(-1);
       return;
     }
-    if (e.key === "Enter" && !e.repeat && activeSuggestion() >= 0) {
+    if (e.key === "Enter" && activeSuggestion() >= 0) {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-      if (pickAt(activeSuggestion())) e.preventDefault();
+      e.preventDefault();
+      if (!e.repeat) pickAt(activeSuggestion());
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
@@ -225,7 +227,14 @@ function LocationFormView(props: LocationFormViewProps) {
     placeholder: () => string,
     attrs: JSX.InputHTMLAttributes<HTMLInputElement> = {},
   ) => {
-    const drivesSuggestions = () => flow.shownSuggestionField() === name;
+    const drivesSuggestions = () =>
+      name !== "directoryName" && flow.shownSuggestionField() === name;
+    const hasError = () => Boolean(flow.shownError());
+    const describedBy = () => {
+      const base = attrs["aria-describedby"];
+      if (!hasError()) return base;
+      return base ? `${base} ${errorId}` : errorId;
+    };
     return (
       <label class={styles.field}>
         <span class={styles.fieldLabel}>{label}</span>
@@ -242,6 +251,8 @@ function LocationFormView(props: LocationFormViewProps) {
           aria-expanded={drivesSuggestions() ? (hasSuggestions() ? "true" : "false") : undefined}
           aria-controls={drivesSuggestions() && hasSuggestions() ? suggestionsId : undefined}
           aria-activedescendant={drivesSuggestions() ? activeOptionId() : undefined}
+          aria-invalid={hasError() ? "true" : undefined}
+          aria-describedby={describedBy()}
           autocomplete="off"
           autocapitalize="off"
           autocorrect="off"
@@ -353,8 +364,9 @@ function LocationFormView(props: LocationFormViewProps) {
 
         <Show when={flow.shownError()}>
           <div
+            id={errorId}
             ref={(el) => {
-              requestAnimationFrame(() => el.scrollIntoView({ block: "nearest" }));
+              requestAnimationFrame(() => el.scrollIntoView?.({ block: "nearest" }));
             }}
             class={styles.error}
           >

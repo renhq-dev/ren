@@ -208,6 +208,49 @@
   transition: opacity var(--dur-press) var(--ease-exit);
 }
 
+.zoomBar {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--space-4));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-raised);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-press) var(--ease-exit);
+}
+
+.overlay[data-state="open"] .zoomBar {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity var(--dur-popover) var(--ease-out);
+}
+
+.overlay[data-chrome="hidden"] .zoomBar:not(:has(:focus-visible)),
+.overlay[data-swiping="true"] .zoomBar {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-press) var(--ease-exit);
+}
+
+.zoomReset {
+  composes: pillButton from "./GlassPillButton.module.css";
+  --glass-pill-shadow: var(--shadow-floating-glass);
+  min-width: 60px;
+  height: 40px;
+  padding: 0 12px;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-variant-numeric: tabular-nums;
+}
+
+.srOnly {
+  composes: srOnly from "../../styles/layout.module.css";
+}
+
 .fileState {
   position: absolute;
   inset: 0;

@@ -882,4 +882,55 @@ describe("ImageLightbox unified video and mixed galleries", () => {
       vi.useRealTimers();
     }
   });
+
+  it("provides single-pointer zoom-in, zoom-out, and reset-fit controls with polite live status updates", () => {
+    const items: LightboxImage[] = [
+      { kind: "image", src: "https://example.test/one.png", alt: "Shot one" },
+      { kind: "video", src: "https://example.test/clip.mp4", alt: "clip.mp4" },
+    ];
+    const [index, setIndex] = createSignal<number | null>(0);
+    const host = document.createElement("div");
+    document.body.append(host);
+
+    dispose = render(
+      () => (
+        <ImageLightboxView
+          image={index() === null ? null : items[index()!]}
+          items={items}
+          index={index() ?? 0}
+          onIndexChange={setIndex}
+          onClose={() => setIndex(null)}
+        />
+      ),
+      host,
+    );
+
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const status = () => dialog.querySelector<HTMLElement>("[data-lightbox-status]")!;
+    const zoomIn = () => dialog.querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]')!;
+    const zoomOut = () => dialog.querySelector<HTMLButtonElement>('button[aria-label="Zoom out"]')!;
+    const resetZoom = () =>
+      dialog.querySelector<HTMLButtonElement>('button[aria-label^="Reset zoom"]')!;
+
+    expect(status().getAttribute("role")).toBe("status");
+    expect(status().getAttribute("aria-live")).toBe("polite");
+    expect(status().textContent).toBe("Image 1 of 2");
+    expect(zoomOut().getAttribute("aria-disabled")).toBe("true");
+    expect(resetZoom().getAttribute("aria-disabled")).toBe("true");
+    expect(resetZoom().textContent).toBe("100%");
+
+    zoomIn().click();
+    expect(resetZoom().textContent).toBe("150%");
+    expect(zoomOut().getAttribute("aria-disabled")).toBeNull();
+    expect(resetZoom().getAttribute("aria-disabled")).toBeNull();
+    expect(status().textContent).toBe("Zoom 150%");
+
+    resetZoom().click();
+    expect(resetZoom().textContent).toBe("100%");
+    expect(status().textContent).toBe("Zoom reset to fit");
+
+    dialog.querySelector<HTMLButtonElement>('button[aria-label="Next item"]')!.click();
+    expect(status().textContent).toBe("Video 2 of 2");
+    expect(dialog.querySelector('button[aria-label="Zoom in"]')).toBeNull();
+  });
 });

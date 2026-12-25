@@ -62,4 +62,42 @@ describe("TurnFooter", () => {
     expect(clearIntervalSpy).toHaveBeenCalledTimes(2);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("keeps blocked Fork and Rewind focusable via aria-disabled with descriptions and hands off focus on fork error dismiss", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const onFork = vi.fn(async () => {
+      throw new Error("Fork failed");
+    });
+    const dispose = render(
+      () => (
+        <TurnFooter
+          text="Hello"
+          align="right"
+          onRewind={() => {}}
+          rewindBlocked="Reconnect before rewinding"
+          onFork={onFork}
+        />
+      ),
+      host,
+    );
+    disposers.push(dispose);
+
+    const rewindBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Rewind to here"]')!;
+    expect(rewindBtn.disabled).toBe(false);
+    expect(rewindBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(rewindBtn.getAttribute("aria-description")).toBe("Reconnect before rewinding");
+    expect(rewindBtn.getAttribute("data-tooltip")).toBe("Reconnect before rewinding");
+
+    const forkBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Fork from here"]')!;
+    forkBtn.click();
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
+
+    const dismissBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!;
+    dismissBtn.focus();
+    dismissBtn.click();
+    await Promise.resolve();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(document.activeElement).toBe(forkBtn);
+  });
 });

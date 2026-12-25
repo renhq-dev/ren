@@ -9,6 +9,8 @@ import {
 import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
 import { Keyed } from "../../lib/keyed";
 import { createDelayedPending } from "../../lib/pending";
+import { focusFirstAvailable, isFocusLost } from "../../lib/interaction/focusHandoff";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { createRovingFocus } from "../../lib/interaction/rovingFocus";
 import { Button } from "../ui/Button";
 import buttons from "../ui/Button.module.css";
@@ -65,19 +67,44 @@ export default function AddHarnessList(props: AddHarnessListProps) {
     mounted = false;
   });
 
-  const add = async (entry: AcpCatalogEntry) => {
+  const add = async (entry: AcpCatalogEntry, button?: HTMLButtonElement) => {
     setError(null);
     const result = await props.store.addHarness(entry);
     if (!mounted) return;
-    if (result.ok) props.onAdded(entry.id);
-    else if (result.error) setError(result.error);
+    if (result.ok) {
+      props.onAdded(entry.id);
+      return;
+    }
+    if (result.error) setError(result.error);
+    queueMicrotask(() => {
+      if (!mounted || !isFocusLost()) return;
+      focusFirstAvailable(
+        [
+          button,
+          listEl?.querySelector<HTMLElement>(`[data-acp-add="${CSS.escape(entry.id)}"]`),
+          firstAction(),
+          searchEl,
+        ],
+        { reveal: true },
+      );
+    });
   };
 
   const firstAction = () =>
     listEl?.isConnected ? listEl.querySelector<HTMLElement>(ROW_ACTIONS) : null;
 
   const onSearchKey = (e: KeyboardEvent) => {
-    if (e.key !== "ArrowDown" || e.isComposing) return;
+    if (
+      e.key !== "ArrowDown" ||
+      e.defaultPrevented ||
+      isImeKeyEvent(e) ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.shiftKey
+    ) {
+      return;
+    }
     const target = firstAction();
     if (!target) return;
     e.preventDefault();
@@ -86,7 +113,7 @@ export default function AddHarnessList(props: AddHarnessListProps) {
   };
 
   const onListKey = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || e.isComposing) return;
+    if (e.defaultPrevented || isImeKeyEvent(e)) return;
     if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) {
       searchEl?.focus({ preventScroll: true });
       return;
@@ -168,7 +195,7 @@ export default function AddHarnessList(props: AddHarnessListProps) {
                             aria-label={`Add ${entry().title}`}
                             disabled={!props.connected || adding() !== null}
                             pending={adding() === entry().id && addingSlow()}
-                            onClick={() => void add(entry().entry)}
+                            onClick={(e) => void add(entry().entry, e.currentTarget)}
                           >
                             Add
                           </Button>

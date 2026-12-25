@@ -22,6 +22,7 @@ import {
   type HostAddHarness,
 } from "../../lib/harnesses/acpHarnesses";
 import { createAction } from "../../lib/actionStatus";
+import { createCopyFeedback } from "../../lib/copyFeedback";
 import { copyPendingText } from "../../lib/platform/clipboard";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { errorText } from "../../lib/errorText";
@@ -218,10 +219,13 @@ function HarnessDetail(props: HarnessDetailProps) {
     return harnessInstallUrl(props.harness, detail());
   });
 
+  const copyFeedback = createCopyFeedback(() =>
+    copyPendingText(props.store.diagnostic(harnessId())),
+  );
   const copy = createAction(async (isCurrent) => {
     setCopyError(null);
     try {
-      const copied = await copyPendingText(props.store.diagnostic(harnessId()));
+      const copied = await copyFeedback.copy(harnessId(), "diagnostic", "Copied diagnostic");
       if (!copied && isCurrent()) setCopyError("Couldn't copy the diagnostic. Try again.");
       return copied;
     } catch (err) {

@@ -317,4 +317,62 @@ describe("ModelField", () => {
       popover.querySelector<HTMLInputElement>('input[aria-label="Search models"]')!.value,
     ).toBe("");
   });
+
+  it("uses dialog popup semantics and guards IME keyCode 229 and disabled trigger arrows", () => {
+    dispose = render(
+      () => (
+        <div role="dialog">
+          <ModelField
+            mode="single"
+            id="mf-ime"
+            harnessId="claude"
+            entry={catalog[0]}
+            catalog={catalog}
+            value=""
+            onSelect={() => {}}
+          />
+          <ModelField
+            mode="single"
+            id="mf-disabled"
+            harnessId="claude"
+            entry={catalog[0]}
+            catalog={catalog}
+            value=""
+            disabled
+            onSelect={() => {}}
+          />
+        </div>
+      ),
+      document.body,
+    );
+
+    const trigger = document.querySelector<HTMLButtonElement>("#mf-ime")!;
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    const ime = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(ime, "keyCode", { value: 229 });
+    trigger.dispatchEvent(ime);
+    expect(ime.defaultPrevented).toBe(false);
+    expect(document.querySelector('[role="dialog"] [data-popover]')).toBeNull();
+
+    const disabledTrigger = document.querySelector<HTMLButtonElement>("#mf-disabled")!;
+    const disabledArrow = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    });
+    disabledTrigger.dispatchEvent(disabledArrow);
+    expect(disabledArrow.defaultPrevented).toBe(false);
+    expect(document.querySelector('[role="dialog"] [data-popover]')).toBeNull();
+
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    const popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
+    expect(popover.getAttribute("role")).toBe("dialog");
+    expect(popover.getAttribute("data-motion")).toBe("none");
+  });
 });

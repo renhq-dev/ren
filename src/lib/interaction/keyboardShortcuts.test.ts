@@ -141,7 +141,11 @@ describe("SHORTCUT_GROUPS", () => {
       expect(shortcutLabelFor(id, false)).not.toBe("");
     }
     expect(row("Browse Git changes and commits").subtitle).toContain("Esc steps back");
-    expect(row("Browse Git changes and commits").subtitle).toContain("Left in mobile commit files");
+    expect(row("Browse Git changes and commits").subtitle).toContain(
+      "Backspace steps back before Left in mobile trees",
+    );
+    expect(row("Open item menu").keys).toEqual([["shift", "F10"], "or", ["Menu"]]);
+    expect(row("Move within a terminal rail row").keys).toEqual([["←"], "/", ["→"]]);
     expect(row("Resize left or right sidebar").subtitle).toContain("Home or End for min/max");
     expect(row("Step, pan, or zoom in the image viewer")).toBeDefined();
     expect(row("Peek a thread in the quick switcher")).toBeDefined();

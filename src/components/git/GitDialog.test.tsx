@@ -147,7 +147,7 @@ describe("GitDialog on desktop", () => {
   it("names the shown file once, in the stage header, with no second diff header", async () => {
     await open(false);
     const titles = all("h2").map((title) => title.textContent);
-    expect(titles).toEqual(["Git", "src/a.ts+2−1"]);
+    expect(titles).toEqual(["Git", "src/a.ts+2−12 additions, 1 deletion"]);
     expect(control('[data-tooltip="src/a.ts"]')).not.toBeNull();
     expect(all("[data-git-pane] h3")).toHaveLength(0);
   });
@@ -272,12 +272,22 @@ describe("GitDialog on a phone", () => {
     control('[aria-label="Changed files"] [data-key="src/core.ts"]').click();
     expect(view()).toEqual({ tab: "changes", path: "src/core.ts", sha: null });
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("1 / 3");
+    const status = document.querySelector<HTMLElement>(
+      '[role="group"][aria-label="Step through files"] [role="status"]',
+    )!;
+    expect(status.textContent).toBe("File 1 of 3");
+    expect(status.getAttribute("aria-hidden")).toBeNull();
+    expect(
+      document.querySelector('[role="group"][aria-label="Step through files"] [aria-hidden="true"]')
+        ?.textContent,
+    ).toBe("1 / 3");
 
     const nextBtn = control('[aria-label="Next file"]');
     nextBtn.focus();
     nextBtn.click();
     expect(view()?.path).toBe("src/core.test.ts");
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("2 / 3");
+    expect(status.textContent).toBe("File 2 of 3");
     expect(document.activeElement).toBe(nextBtn);
 
     diff.setUncommitted([

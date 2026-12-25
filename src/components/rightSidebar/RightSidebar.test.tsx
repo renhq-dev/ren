@@ -181,7 +181,7 @@ describe("RightSidebar", () => {
 
     setLine({ kind: "files", files: 1_024, additions: 12_480, deletions: 3_910 });
     expect(changesRow().children).toHaveLength(2);
-    expect(changesRow().textContent).toBe("Changes+12,480−3,910");
+    expect(changesRow().textContent).toBe("Changes+12,480−3,91012,480 additions, 3,910 deletions");
     expect(changesRow().getAttribute("data-tooltip")).toBe(
       "Uncommitted and branch changes vs origin/main",
     );
@@ -190,17 +190,17 @@ describe("RightSidebar", () => {
 
     setLine({ kind: "files", files: 2, additions: 5, deletions: 0 });
     expect(changesRow().children).toHaveLength(2);
-    expect(changesRow().textContent).toBe("Changes+5");
+    expect(changesRow().textContent).toBe("Changes+55 additions");
     expect(changesRow().getAttribute("data-tooltip-detail")).toBe("2 files");
 
     setLine({ kind: "files", files: 2, additions: 0, deletions: 4 });
     expect(changesRow().children).toHaveLength(2);
-    expect(changesRow().textContent).toBe("Changes−4");
+    expect(changesRow().textContent).toBe("Changes−44 deletions");
     expect(changesRow().getAttribute("data-tooltip-detail")).toBe("2 files");
 
     setLine({ kind: "summary", text: "18 vs main", additions: 312, deletions: 48 });
     expect(changesRow().children).toHaveLength(2);
-    expect(changesRow().textContent).toBe("Changes+312−48");
+    expect(changesRow().textContent).toBe("Changes+312−48312 additions, 48 deletions");
     expect(changesRow().getAttribute("data-tooltip")).toBe(
       "Uncommitted and branch changes vs origin/main",
     );
@@ -221,7 +221,7 @@ describe("RightSidebar", () => {
       deletions: 48,
     });
     expect(changesRow().children).toHaveLength(2);
-    expect(changesRow().textContent).toBe("Changes+312−48");
+    expect(changesRow().textContent).toBe("Changes+312−48312 additions, 48 deletions");
     expect(changesRow().getAttribute("data-tooltip")).toBe(
       "Uncommitted and branch changes vs origin/main",
     );
@@ -249,13 +249,13 @@ describe("RightSidebar", () => {
     });
     expect(changesRow().getAttribute("data-tooltip")).toBe("Changes since the last commit");
     expect(changesRow().getAttribute("data-tooltip-detail")).toBe("18 files");
-    expect(changesRow().textContent).toBe("Changes+2,603−412");
+    expect(changesRow().textContent).toBe("Changes+2,603−4122,603 additions, 412 deletions");
   });
 
   it("splits ahead and behind between Commits and Branch, mirrors behind status onto Copy branch, and clears detail while copied", async () => {
     const behind = () =>
       [...section("Git")!.querySelectorAll<HTMLElement>("[data-tooltip]")].find((el) =>
-        el.textContent?.endsWith("behind"),
+        el.textContent?.includes("behind"),
       );
     const copyBranch = () =>
       section("Git")!.querySelector<HTMLButtonElement>(
@@ -274,7 +274,7 @@ describe("RightSidebar", () => {
       behind()!.textContent,
       behind()!.dataset.tooltip,
       behind()!.dataset.tooltipDetail,
-    ]).toEqual(["5 behind", "5 commits behind main", undefined]);
+    ]).toEqual(["5 behind, 5 commits behind main", "5 commits behind main", undefined]);
     expect([
       copyBranch().dataset.tooltip,
       copyBranch().dataset.tooltipDetail,

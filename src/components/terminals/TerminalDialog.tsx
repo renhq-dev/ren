@@ -1,6 +1,7 @@
 import { batch, createEffect, createMemo, createSignal, lazy, onCleanup, Show } from "solid-js";
 import TerminalIcon from "lucide-solid/icons/terminal";
 import { isCoarsePointer } from "../../lib/composer/composerKeys";
+import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { preloadSoon } from "../../lib/idle";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
@@ -213,6 +214,13 @@ export function TerminalDialog(props: TerminalDialogProps) {
     </Show>
   );
 
+  const contentHostId = createMemo(
+    () =>
+      hostIdFromKey(props.store.activeId?.() ?? null) ??
+      props.store.quickCreateScope?.()?.hostId ??
+      "",
+  );
+
   return (
     <Dialog
       when={props.store.isOpen()}
@@ -221,6 +229,7 @@ export function TerminalDialog(props: TerminalDialogProps) {
       tone="surface"
       motion={props.motion}
       data-terminal-dialog=""
+      data-host-id={contentHostId()}
       data-rail-collapsed={isSplit() && railCollapsed() ? "true" : undefined}
       data-rail-gliding={isSplit() && railGliding() ? "true" : undefined}
       expandForKeyboard

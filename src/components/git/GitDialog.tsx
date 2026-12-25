@@ -398,6 +398,7 @@ export function GitDialog(props: GitDialogProps) {
       surface={props.isMobile ? "opaque" : "split"}
       tone="canvas"
       motion={props.motion}
+      data-host-id={props.diff.hostId() ?? ""}
       ref={(el) => {
         setPanel(el);
         onCleanup(() => setPanel(undefined));

@@ -76,6 +76,7 @@ describe("promptRecall contract", () => {
       { altKey: true },
       { shiftKey: true },
       { isComposing: true },
+      { keyCode: 229 },
     ]) {
       expect(c.key("ArrowUp", mod)).toBeNull();
     }

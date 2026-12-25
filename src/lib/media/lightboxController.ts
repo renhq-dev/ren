@@ -1425,6 +1425,23 @@ export function createLightboxController(input: LightboxControllerInput) {
     jumpToSlide(untrack(activeIndex) + delta);
   };
 
+  const canZoom = () => !untrack(closing) && !activeIsVideo() && !revealPending();
+
+  const zoomIn = () => {
+    if (!canZoom()) return;
+    zoomAtCenter(KEY_ZOOM_STEP);
+  };
+
+  const zoomOut = () => {
+    if (!canZoom()) return;
+    zoomAtCenter(1 / KEY_ZOOM_STEP);
+  };
+
+  const resetZoom = () => {
+    if (!canZoom()) return;
+    glideTo(FIT_VIEW);
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || untrack(closing)) return;
     const target = e.target as HTMLElement | null;
@@ -1502,6 +1519,9 @@ export function createLightboxController(input: LightboxControllerInput) {
     holdsPage,
     requestClose,
     stepSlide,
+    zoomIn,
+    zoomOut,
+    resetZoom,
     overlayRef: () => overlayEl,
     setOverlayEl: (el: HTMLDivElement) => {
       overlayEl = el;
@@ -1516,6 +1536,9 @@ export function createLightboxController(input: LightboxControllerInput) {
       el.addEventListener("pointerdown", () => setChromeHidden(false));
     },
     setNavEl: (el: HTMLDivElement) => {
+      el.addEventListener("pointerdown", () => setChromeHidden(false));
+    },
+    setZoomEl: (el: HTMLDivElement) => {
       el.addEventListener("pointerdown", () => setChromeHidden(false));
     },
     bindStage,

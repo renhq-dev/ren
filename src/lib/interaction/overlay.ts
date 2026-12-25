@@ -65,11 +65,22 @@ function isVisibleInTree(el: HTMLElement, view: Window): boolean {
   return true;
 }
 
-export function canTakeFocus(el: HTMLElement, options?: { includeAriaHidden?: boolean }): boolean {
+export interface FocusabilityOptions {
+  includeAriaHidden?: boolean;
+  includeAriaDisabled?: boolean;
+  requireLayout?: boolean;
+}
+
+export function canTakeFocus(
+  el: HTMLElement | null | undefined,
+  options?: FocusabilityOptions,
+): el is HTMLElement {
+  if (!el || ("isConnected" in el && !el.isConnected)) return false;
   if (
-    el.matches(":disabled") ||
-    el.closest("[inert]") ||
-    (!options?.includeAriaHidden && el.closest('[aria-hidden="true"]'))
+    el.matches?.(":disabled") ||
+    (options?.includeAriaDisabled === false && el.matches?.('[aria-disabled="true"]')) ||
+    el.closest?.("[inert]") ||
+    (!options?.includeAriaHidden && el.closest?.('[aria-hidden="true"]'))
   ) {
     return false;
   }
@@ -78,6 +89,9 @@ export function canTakeFocus(el: HTMLElement, options?: { includeAriaHidden?: bo
     view && typeof view.getComputedStyle === "function" ? view.getComputedStyle(el) : null;
   if (style && (style.visibility === "hidden" || style.visibility === "collapse")) return false;
   if (el.offsetParent !== null) return true;
+  if (options?.requireLayout === false) {
+    return !style || !view || isVisibleInTree(el, view);
+  }
   return Boolean(
     style && style.position === "fixed" && el.isConnected && isVisibleInTree(el, view!),
   );

@@ -1,3 +1,5 @@
+import { canTakeFocus } from "./overlay";
+
 const FOCUSABLE_SELECTOR =
   'button:not(:disabled):not([aria-disabled="true"]), input:not(:disabled):not([aria-disabled="true"]), select:not(:disabled):not([aria-disabled="true"]), textarea:not(:disabled):not([aria-disabled="true"]), a[href], [tabindex]:not([tabindex="-1"])';
 
@@ -26,26 +28,7 @@ export function isFocusLost(within?: Node | null): boolean {
 }
 
 export function isFocusableTarget(el: HTMLElement | null | undefined): el is HTMLElement {
-  if (!el || ("isConnected" in el && !el.isConnected)) return false;
-  if (
-    el.matches?.(':disabled, [aria-disabled="true"]') ||
-    el.closest?.("[inert]") ||
-    el.closest?.('[aria-hidden="true"]')
-  ) {
-    return false;
-  }
-  const view = el.ownerDocument?.defaultView;
-  if (view && typeof view.getComputedStyle === "function") {
-    const style = view.getComputedStyle(el);
-    if (
-      style.display === "none" ||
-      style.visibility === "hidden" ||
-      style.visibility === "collapse"
-    ) {
-      return false;
-    }
-  }
-  return true;
+  return canTakeFocus(el, { includeAriaDisabled: false, requireLayout: false });
 }
 
 export function focusablesInScope(root: ParentNode | null | undefined): HTMLElement[] {

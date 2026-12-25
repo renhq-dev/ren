@@ -29,6 +29,11 @@ import {
 } from "../../lib/harnesses/models";
 import { createFlipController, FLIP_KEY, rowLeavesScrollport } from "../../lib/motion/flip";
 import {
+  focusablesInScope,
+  focusFirstAvailable,
+  isFocusLost,
+} from "../../lib/interaction/focusHandoff";
+import {
   createListDragController,
   type ListDragController,
   type ListDragSnapshot,
@@ -1175,7 +1180,21 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
                 title="All usage hidden"
                 detail="Edit usage to show hidden harnesses or metrics again."
               >
-                <PaneAction onClick={() => props.onEditingChange(true)}>Edit</PaneAction>
+                <PaneAction
+                  onClick={() => {
+                    const container = scrollEl?.parentElement ?? scrollEl;
+                    props.onEditingChange(true);
+                    queueMicrotask(() => {
+                      if (!isFocusLost()) return;
+                      focusFirstAvailable(
+                        [...focusablesInScope(scrollEl), ...focusablesInScope(container)],
+                        { reveal: true },
+                      );
+                    });
+                  }}
+                >
+                  Edit
+                </PaneAction>
               </MessagePane>
             }
           >

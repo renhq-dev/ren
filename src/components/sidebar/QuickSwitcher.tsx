@@ -520,29 +520,49 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       >
         {renderLeading(item)}
         <span class={styles.title}>{item().title}</span>
-        <Show when={status()}>{(label) => <span class={styles.srOnly}>({label()})</span>}</Show>
+        <Show when={status()}>{(label) => <span class={styles.srOnly}>, {label()}</span>}</Show>
         <Show when={item().detail}>
           {(detail) => (
-            <Show when={locationKind()} fallback={<span class={styles.detail}>{detail()}</span>}>
-              {(kind) => (
-                <span class={`${styles.detail} ${styles.location}`}>
-                  <LocationKindIcon kind={kind()} size={13} class={styles.locationIcon} />
-                  <span class={styles.locationText}>{detail()}</span>
-                </span>
-              )}
-            </Show>
+            <>
+              <span class={styles.srOnly}>, </span>
+              <Show when={locationKind()} fallback={<span class={styles.detail}>{detail()}</span>}>
+                {(kind) => (
+                  <span class={`${styles.detail} ${styles.location}`}>
+                    <LocationKindIcon kind={kind()} size={13} class={styles.locationIcon} />
+                    <span class={styles.locationText}>{detail()}</span>
+                  </span>
+                )}
+              </Show>
+            </>
           )}
         </Show>
         <Show when={compactDetail()}>
-          {(tiebreaker) => <span class={styles.phoneDetail}>{tiebreaker()}</span>}
+          {(tiebreaker) => (
+            <>
+              <span class={styles.srOnly}>, </span>
+              <span class={styles.phoneDetail}>{tiebreaker()}</span>
+            </>
+          )}
         </Show>
-        <Show when={shortId()}>{(id) => <span class={styles.shortId}>{id()}</span>}</Show>
+        <Show when={shortId()}>
+          {(id) => (
+            <>
+              <span class={styles.srOnly}>, </span>
+              <span class={styles.shortId}>{id()}</span>
+            </>
+          )}
+        </Show>
+        <Show when={hostLabel()}>
+          <span class={styles.srOnly}>, </span>
+        </Show>
         <AccountTag
           class={`${styles.hostTag} ${item().detail || compactDetail() || shortId() ? "" : styles.hostTagEnd}`}
           label={hostLabel()}
         />
         <Show when={shortcut()}>
-          {(keys) => <ShortcutHint variant="caps" keys={keys()} class={styles.shortcut} />}
+          {(keys) => (
+            <ShortcutHint variant="caps" keys={keys()} class={styles.shortcut} aria-hidden="true" />
+          )}
         </Show>
       </button>
     );

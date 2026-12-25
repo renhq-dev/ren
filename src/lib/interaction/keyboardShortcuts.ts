@@ -276,8 +276,13 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       {
         action: "Browse Git changes and commits",
         subtitle:
-          "Arrows move lists; Enter or Right drills into commits or mobile files, Esc steps back (Left in mobile commit files)",
-        keys: [["↑"], ["↓"], "/", ["→"], "/", ESC],
+          "Arrows move lists; Right expands or opens, Left collapses or moves up a folder, Backspace steps back before Left in mobile trees, Esc steps back",
+        keys: [["↑"], ["↓"], "/", ["←"], ["→"], "/", ["Backspace"], "/", ESC],
+      },
+      {
+        action: "Open item menu",
+        subtitle: "On a focused thread, folder, file, or queued message",
+        keys: [["shift", "F10"], "or", ["Menu"]],
       },
       {
         action: "Step, pan, or zoom in the image viewer",
@@ -296,6 +301,11 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
         action: "Leave terminal input",
         subtitle: "Moves focus out of the terminal without closing",
         keys: [["ctrl", "shift", "Esc"], "or", ["F6"]],
+      },
+      {
+        action: "Move within a terminal rail row",
+        subtitle: "Steps between the terminal tab and its close button",
+        keys: [["←"], "/", ["→"]],
       },
       {
         action: "Rename a terminal tab",

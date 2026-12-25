@@ -1,5 +1,6 @@
 import { onCleanup } from "solid-js";
 import { containsAcrossShadows } from "./dialog";
+import { isImeKeyEvent } from "./keyGuards";
 
 export const WAAPI_SAFETY_EXIT_MS = 1200;
 
@@ -20,7 +21,7 @@ export function bindExitingFocus(
 ): void {
   const inExiting = (node: Node | null) => Boolean(node && containsAcrossShadows(exiting, node));
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Tab" && !e.defaultPrevented && !e.isComposing) onTab(e, inExiting);
+    if (e.key === "Tab" && !e.defaultPrevented && !isImeKeyEvent(e)) onTab(e, inExiting);
   };
   const onFocusIn = (e: FocusEvent) => {
     const target = e.target as HTMLElement | null;

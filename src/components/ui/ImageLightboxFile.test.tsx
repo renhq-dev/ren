@@ -276,7 +276,7 @@ describe("ImageLightbox for a linked file", () => {
     setImage({ src: "https://example.test/a.png", alt: "Shot" });
     expect(
       [...dialog()!.querySelectorAll("button")].map((el) => el.getAttribute("aria-label")),
-    ).toEqual(["Save image", "Close preview"]);
+    ).toEqual(["Save image", "Close preview", "Zoom out", "Reset zoom, 100%", "Zoom in"]);
   });
 });
 

@@ -377,7 +377,7 @@ export function RightSidebar(props: RightSidebarProps) {
     }
   };
 
-  const pathActions = (target: () => string) => (
+  const pathActions = (target: () => string, copyKey: "project-path" | "location-path") => (
     <span class={styles.pathActions}>
       <Show when={canReveal()}>
         <Button
@@ -398,7 +398,7 @@ export function RightSidebar(props: RightSidebarProps) {
         copiedLabel="Copied path"
         reveal="hover"
         feedback={copy}
-        copyKey="path"
+        copyKey={copyKey}
         class={styles.copyBtn}
       />
     </span>
@@ -463,7 +463,9 @@ export function RightSidebar(props: RightSidebarProps) {
                           />
                         }
                         actions={
-                          <Show when={rows().project.path}>{(path) => pathActions(path)}</Show>
+                          <Show when={rows().project.path}>
+                            {(path) => pathActions(path, "project-path")}
+                          </Show>
                         }
                       >
                         <span
@@ -514,7 +516,9 @@ export function RightSidebar(props: RightSidebarProps) {
                     label={LOCATION_KIND_LABELS[location().kind]}
                     icon={<LocationKindIcon kind={location().kind} />}
                     actions={
-                      <Show when={location().path}>{pathActions(() => location().path)}</Show>
+                      <Show when={location().path}>
+                        {pathActions(() => location().path, "location-path")}
+                      </Show>
                     }
                   >
                     <span
@@ -614,6 +618,7 @@ export function RightSidebar(props: RightSidebarProps) {
                     class={styles.copyBtn}
                     data-tooltip-detail={branchCopyDetail()}
                     data-tooltip-tone={branchCopyTone()}
+                    aria-description={branchCopyDetail()}
                   />
                 }
               >
@@ -625,7 +630,10 @@ export function RightSidebar(props: RightSidebarProps) {
                     data-tooltip-detail={behindDetail()}
                     data-tooltip-tone={behindTone()}
                   >
-                    {formatAheadBehind({ behind: behindCount() })}
+                    <span aria-hidden="true">{formatAheadBehind({ behind: behindCount() })}</span>
+                    <span class={styles.srOnly}>
+                      {`, ${behindTooltip(behindCount(), baseRef())}${behindDetail() ? `. ${behindDetail()}` : ""}`}
+                    </span>
                   </span>
                 </Show>
               </MetaRow>

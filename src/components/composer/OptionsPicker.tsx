@@ -95,7 +95,7 @@ function OptionTitle(props: { option: HarnessOption; active: boolean; id?: strin
 function ToggleRow(props: OptionRowProps<ToggleOption>) {
   const descId = createUniqueId();
   return (
-    <label class={`${rows.row} ${styles.toggle}`} data-tooltip={props.option.tooltip}>
+    <label class={`${rows.row} ${styles.toggle}`}>
       <span class={styles.text}>
         <OptionTitle option={props.option} active={props.active} />
         <Show when={props.option.description}>
@@ -108,6 +108,7 @@ function ToggleRow(props: OptionRowProps<ToggleOption>) {
         checked={props.value === true}
         aria-label={props.option.label}
         aria-describedby={props.option.description ? descId : undefined}
+        data-tooltip={props.option.tooltip}
         onChange={(checked) => props.onPick(checked)}
       />
     </label>

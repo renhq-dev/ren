@@ -467,9 +467,9 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
             )}
           </Show>
         </span>
-        <span class={styles.historyAction} aria-hidden="true">
+        <span class={styles.historyAction}>
           <BusyLabel busy={pending()} label={`${option().action} in progress`}>
-            {option().action}
+            <span aria-hidden="true">{option().action}</span>
           </BusyLabel>
         </span>
       </button>

@@ -1,4 +1,4 @@
-import { createMemo, Show, type Accessor } from "solid-js";
+import { createMemo, createUniqueId, Show, type Accessor } from "solid-js";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import {
   ancestorFolderKeys,
@@ -13,7 +13,7 @@ import {
 } from "../../lib/git/fileTree";
 import { scrollRowIntoView } from "../../lib/git/gitHistory";
 import { isImeComposing } from "../../lib/interaction/ime";
-import { formatGitCount } from "../../lib/git/locationDiff";
+import { formatFileCount, formatGitCount } from "../../lib/git/locationDiff";
 import { Keyed } from "../../lib/keyed";
 import { DiffCounts } from "../ui/DiffCounts";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
@@ -68,6 +68,8 @@ interface TreeBranchProps<T extends FileTreeFileDisplay> {
 
 function FolderRow<T extends FileTreeFileDisplay>(props: {
   node: FileTreeFolderNode<T>;
+  setSize: number;
+  posInSet: number;
   collapsed: ReadonlySet<string>;
   selectedPath: string | null;
   tabbableKey: string | null;
@@ -76,12 +78,14 @@ function FolderRow<T extends FileTreeFileDisplay>(props: {
   onFocusKey: (key: string) => void;
   onSelectFile: (path: string) => void;
 }) {
+  const groupId = `${createUniqueId()}-group`;
   const nodeKey = createMemo(() => props.node.key);
   const onFocusKey = createMemo(() => props.onFocusKey);
   const onToggleFolder = createMemo(() => props.onToggleFolder);
   const isCollapsed = createMemo(() => props.collapsed.has(nodeKey()));
   const tabbable = createMemo(() => nodeKey() === props.tabbableKey);
   const countLabel = createMemo(() => formatGitCount(props.node.fileCount));
+  const countSrLabel = createMemo(() => formatFileCount(props.node.fileCount));
   const toggle = () => {
     const key = nodeKey();
     onFocusKey()(key);
@@ -95,7 +99,10 @@ function FolderRow<T extends FileTreeFileDisplay>(props: {
         type="button"
         role="treeitem"
         aria-expanded={isCollapsed() ? "false" : "true"}
+        aria-owns={isCollapsed() ? undefined : groupId}
         aria-level={props.node.depth + 1}
+        aria-setsize={props.setSize}
+        aria-posinset={props.posInSet}
         tabIndex={tabbable() ? 0 : -1}
         data-key={nodeKey()}
         data-tree-key={nodeKey()}
@@ -118,11 +125,14 @@ function FolderRow<T extends FileTreeFileDisplay>(props: {
           <span>{props.node.name}</span>
         </span>
         <Show when={isCollapsed()}>
-          <span class={styles.folderCount}>{countLabel()}</span>
+          <span class={styles.folderCount} aria-hidden="true">
+            {countLabel()}
+          </span>
+          <span class={styles.srOnly}>, {countSrLabel()}</span>
         </Show>
       </button>
       <Show when={!isCollapsed()}>
-        <div class={styles.branch} role="group">
+        <div id={groupId} class={styles.branch} role="group">
           <TreeNodes
             nodes={props.node.children}
             collapsed={props.collapsed}
@@ -141,6 +151,8 @@ function FolderRow<T extends FileTreeFileDisplay>(props: {
 
 function TreeFileRow<T extends FileTreeFileDisplay>(props: {
   node: FileTreeFileNode<T>;
+  setSize: number;
+  posInSet: number;
   selectedPath: string | null;
   tabbableKey: string | null;
   isMobile: boolean;
@@ -173,8 +185,10 @@ function TreeFileRow<T extends FileTreeFileDisplay>(props: {
     <button
       type="button"
       role="treeitem"
-      aria-selected={selected()}
+      aria-selected={props.isMobile ? undefined : selected()}
       aria-level={props.node.depth + 1}
+      aria-setsize={props.setSize}
+      aria-posinset={props.posInSet}
       tabIndex={tabbable() ? 0 : -1}
       data-key={nodePath()}
       data-tree-key={nodeKey()}
@@ -207,12 +221,14 @@ function TreeFileRow<T extends FileTreeFileDisplay>(props: {
 function TreeNodes<T extends FileTreeFileDisplay>(props: TreeBranchProps<T>) {
   return (
     <Keyed each={props.nodes} by={(node) => node.key}>
-      {(node: Accessor<FileTreeNode<T>>) => (
+      {(node: Accessor<FileTreeNode<T>>, index: Accessor<number>) => (
         <Show
           when={node().kind === "folder"}
           fallback={
             <TreeFileRow
               node={node() as FileTreeFileNode<T>}
+              setSize={props.nodes.length}
+              posInSet={index() + 1}
               selectedPath={props.selectedPath}
               tabbableKey={props.tabbableKey}
               isMobile={props.isMobile}
@@ -223,6 +239,8 @@ function TreeNodes<T extends FileTreeFileDisplay>(props: TreeBranchProps<T>) {
         >
           <FolderRow
             node={node() as FileTreeFolderNode<T>}
+            setSize={props.nodes.length}
+            posInSet={index() + 1}
             collapsed={props.collapsed}
             selectedPath={props.selectedPath}
             tabbableKey={props.tabbableKey}

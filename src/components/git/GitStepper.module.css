@@ -15,6 +15,10 @@
   color: var(--text-muted);
 }
 
+.srOnly {
+  composes: srOnly from "../../styles/layout.module.css";
+}
+
 @media (max-width: 767px) {
   .count {
     display: none;

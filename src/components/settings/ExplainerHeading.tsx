@@ -1,5 +1,6 @@
-import { createSignal, type JSX } from "solid-js";
+import { createSignal, createUniqueId, type JSX } from "solid-js";
 import Info from "lucide-solid/icons/info";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { placeClippedMenuStart } from "../../lib/interaction/placement";
 import { Popover } from "../ui/Popover";
 import { SectionAction, SectionHeader } from "../ui/SectionHeader";
@@ -11,8 +12,12 @@ interface ExplainerHeadingProps {
   children: JSX.Element;
 }
 
+const DIALOG_SELF = ['[role="dialog"]'];
+
 export function ExplainerHeading(props: ExplainerHeadingProps) {
   const [open, setOpen] = createSignal(false);
+  const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
+  const bodyId = `${createUniqueId()}-body`;
   let button: HTMLButtonElement | undefined;
 
   return (
@@ -28,7 +33,10 @@ export function ExplainerHeading(props: ExplainerHeadingProps) {
             aria-expanded={open()}
             aria-haspopup="dialog"
             data-tooltip={props.title}
-            onClick={() => setOpen((current) => !current)}
+            onClick={(e: MouseEvent) => {
+              if (!open()) setOpenedByKeyboard(isKeyboardActivation(e));
+              setOpen((current) => !current);
+            }}
           >
             <Info size={14} strokeWidth={1.85} aria-hidden="true" />
           </SectionAction>
@@ -39,15 +47,20 @@ export function ExplainerHeading(props: ExplainerHeadingProps) {
         anchor={() => button}
         place={placeClippedMenuStart}
         portal="dialog"
+        byKeyboard={openedByKeyboard()}
+        motion={openedByKeyboard() ? "none" : undefined}
+        initialFocus={openedByKeyboard() ? DIALOG_SELF : undefined}
+        tabIndex={-1}
         onClose={() => setOpen(false)}
         class={styles.popover}
         role="dialog"
         aria-label={props.title}
+        aria-describedby={bodyId}
       >
         {() => (
           <div class={styles.explainer}>
             <span class={styles.explainerTitle}>{props.title}</span>
-            {props.children}
+            <div id={bodyId}>{props.children}</div>
           </div>
         )}
       </Popover>

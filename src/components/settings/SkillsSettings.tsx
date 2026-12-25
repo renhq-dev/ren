@@ -58,7 +58,11 @@ function createSkillSwitches(store: HostSkillsStore, view: () => HTMLElement | u
   );
   const control = (name: string) =>
     view()?.querySelector<HTMLElement>(`[data-skill-control="${CSS.escape(name)}"]`);
-  const focus = (name: string) => control(name)?.focus({ preventScroll: true });
+  const focus = (name: string) => {
+    const el = control(name);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView?.({ block: "nearest" });
+  };
   const confirm = createArmConfirm({
     targetKey: () => asking()?.name ?? null,
     onConfirm: (name) => press([name, ...asking()!.rest], asking()!.on, [name]),
@@ -71,13 +75,18 @@ function createSkillSwitches(store: HostSkillsStore, view: () => HTMLElement | u
   ) => {
     const pressed = document.activeElement;
     const [name, ...rest] = await store.set(names, on, confirmed);
+    const stillOwned =
+      document.activeElement === pressed ||
+      (!pressed?.isConnected && document.activeElement === document.body);
     if (name !== undefined) {
       confirm.disarm();
       setAsking({ name, on, rest });
       confirm.arm(name);
+      if (stillOwned) focus(name);
+      return;
     }
     if (!pressed?.isConnected && document.activeElement === document.body) {
-      focus(name ?? names[0]);
+      focus(names[0]);
     }
   };
 

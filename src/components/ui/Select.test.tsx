@@ -128,7 +128,7 @@ describe("Select keyboard", () => {
       document.body,
     );
     const trigger = document.body.querySelector<HTMLButtonElement>(
-      'button[aria-haspopup="listbox"]',
+      'button[aria-haspopup="dialog"]',
     )!;
     const press = (key: string) =>
       trigger.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
@@ -149,12 +149,13 @@ describe("Select keyboard", () => {
       document.body,
     );
     const trigger = document.body.querySelector<HTMLButtonElement>(
-      'button[aria-haspopup="listbox"]',
+      'button[aria-haspopup="dialog"]',
     )!;
     expect(trigger.getAttribute("role")).toBeNull();
     expect(trigger.getAttribute("aria-activedescendant")).toBeNull();
 
     trigger.click();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     const comboboxes = [...document.querySelectorAll('[role="combobox"]')];
     expect(comboboxes).toHaveLength(1);
     const search = comboboxes[0] as HTMLInputElement;
@@ -164,7 +165,7 @@ describe("Select keyboard", () => {
 
     search.value = "nonexistent";
     search.dispatchEvent(new InputEvent("input", { bubbles: true }));
-    expect(search.getAttribute("aria-expanded")).toBe("false");
+    expect(search.getAttribute("aria-expanded")).toBe("true");
     expect(search.getAttribute("aria-controls")).toBeNull();
     expect(document.querySelector('[role="listbox"]')).toBeNull();
     expect(document.querySelector('[role="status"]')?.textContent).toBe("No matches");
@@ -240,7 +241,7 @@ describe("Select keyboard", () => {
       document.body,
     );
     const trigger = document.body.querySelector<HTMLButtonElement>(
-      'button[aria-haspopup="listbox"]',
+      'button[aria-haspopup="dialog"]',
     )!;
     trigger.focus();
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
@@ -260,5 +261,47 @@ describe("Select keyboard", () => {
       'input[aria-label="Search"]',
     );
     expect(document.activeElement).toBe(searchAfterKeyboard);
+  });
+
+  it("reconciles active index when options change while open and rejects modified movement arrows while keeping Alt+ArrowUp commit", () => {
+    const [options, setOptions] = createSignal(OPTIONS);
+    const onChange = vi.fn();
+    dispose = render(
+      () => <Select aria-label="Model" value="opus" options={options()} onChange={onChange} />,
+      document.body,
+    );
+    const trigger = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-haspopup="listbox"]',
+    )!;
+    const press = (key: string, init: KeyboardEventInit = {}) => {
+      const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+      trigger.dispatchEvent(ev);
+      return ev;
+    };
+
+    trigger.focus();
+    expect(press("ArrowDown", { metaKey: true }).defaultPrevented).toBe(false);
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+
+    press("ArrowDown");
+    const firstActive = trigger.getAttribute("aria-activedescendant");
+    expect(press("ArrowDown", { ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(press("ArrowDown", { altKey: true }).defaultPrevented).toBe(false);
+    expect(press("ArrowDown", { shiftKey: true }).defaultPrevented).toBe(false);
+    expect(trigger.getAttribute("aria-activedescendant")).toBe(firstActive);
+
+    press("ArrowDown");
+    const secondActive = trigger.getAttribute("aria-activedescendant");
+    expect(secondActive).not.toBe(firstActive);
+
+    setOptions([{ value: "opus", label: "Opus" }]);
+    expect(trigger.getAttribute("aria-activedescendant")).toBe(
+      document.querySelector('[role="option"]')!.id,
+    );
+
+    setOptions(OPTIONS);
+    press("ArrowDown");
+    expect(press("ArrowUp", { altKey: true }).defaultPrevented).toBe(true);
+    expect(onChange).toHaveBeenCalledWith("haiku", OPTIONS[2]);
   });
 });

@@ -6,6 +6,7 @@ import {
   createUniqueId,
   on,
   onCleanup,
+  onMount,
   Show,
   untrack,
   type Accessor,
@@ -40,7 +41,11 @@ import {
   pickNeighbor,
 } from "../../lib/interaction/focusHandoff";
 import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
-import { announcePolite, formatMoveAnnouncement } from "../../lib/interaction/liveAnnouncement";
+import {
+  announcePolite,
+  formatMoveAnnouncement,
+  primePoliteAnnouncement,
+} from "../../lib/interaction/liveAnnouncement";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { createFlipController } from "../../lib/motion/flip";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
@@ -157,6 +162,7 @@ const DRAFT_KEY = "draft";
 const nodeKey = (node: SidebarNode) => node.thread.id;
 
 export function ThreadList(props: ThreadListProps) {
+  onMount(primePoliteAnnouncement);
   const sectionListId = createUniqueId();
   const [openMenu, setOpenMenu] = createSignal<OpenMenu | null>(null);
   const [dragState, setDragState] = createSignal<SidebarDragSnapshot>({ phase: "idle" });
@@ -1302,6 +1308,7 @@ export function ThreadList(props: ThreadListProps) {
         data-sidebar-menu="true"
         data-blinking={folderBlink.isBlinking() ? "true" : undefined}
         role="menu"
+        aria-label={folderMenu() ? `Folder actions for ${folderMenu()!.name}` : undefined}
         onKeyDown={moveInFolderMenu}
       >
         {(folder) => (

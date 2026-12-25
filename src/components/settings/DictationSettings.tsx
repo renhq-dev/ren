@@ -312,7 +312,7 @@ function GeminiForm(props: GeminiFormProps) {
         />
         <Show when={keyProblem()}>
           {(message) => (
-            <p id={fieldId("key-error")} class={form.fieldError}>
+            <p id={fieldId("key-error")} class={form.fieldError} role="alert">
               {message()}
             </p>
           )}
@@ -374,7 +374,7 @@ function GeminiForm(props: GeminiFormProps) {
             />
             <Show when={modelProblem()}>
               {(message) => (
-                <p id={fieldId("model-error")} class={form.fieldError}>
+                <p id={fieldId("model-error")} class={form.fieldError} role="alert">
                   {message()}
                 </p>
               )}

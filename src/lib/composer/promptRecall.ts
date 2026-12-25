@@ -1,4 +1,5 @@
 import type { TimelineItem } from "../timeline/timeline";
+import { isImeComposing } from "../interaction/ime";
 import { isPrWakeMessage } from "../prWatch/prWatchCore";
 
 export interface RecallKey {
@@ -8,6 +9,7 @@ export interface RecallKey {
   altKey: boolean;
   shiftKey: boolean;
   isComposing: boolean;
+  keyCode?: number;
 }
 
 interface RecallInput {
@@ -61,7 +63,7 @@ export function createPromptRecall<T extends RecallEntry>(): PromptRecall<T> {
     handleKey(event, input, readAt) {
       if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return null;
       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return null;
-      if (event.isComposing) return null;
+      if (isImeComposing(event)) return null;
       const { text, selectionStart: caret, selectionEnd } = input;
       if (caret !== selectionEnd) return null;
 

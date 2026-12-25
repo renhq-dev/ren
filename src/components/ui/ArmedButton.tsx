@@ -261,7 +261,7 @@ export function ArmedButton(props: ArmedButtonProps) {
           size="sm"
           pending={local.pending}
           class={local.class}
-          aria-label={local["aria-label"]}
+          aria-label={asking() ? local.confirmLabel : local["aria-label"]}
           data-tooltip={asking() ? undefined : local["data-tooltip"]}
           data-arm={armKey()}
           data-armed={asking() ? "true" : undefined}

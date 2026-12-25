@@ -215,6 +215,35 @@ describe("ArmedButton", () => {
     expect(live()?.textContent).toBe("");
   });
 
+  it("updates text ArmedButton aria-label to confirmLabel while armed and restores it on cancel", () => {
+    const extra = document.createElement("div");
+    document.body.append(extra);
+    let stop: (() => void) | null = null;
+    try {
+      stop = render(() => {
+        const confirm = createArmConfirm({ onConfirm: () => {} });
+        return (
+          <ArmedButton
+            confirm={confirm}
+            armKey="sched-1"
+            label="Delete"
+            confirmLabel="Confirm delete"
+            aria-label="Delete schedule"
+          />
+        );
+      }, extra);
+      const btn = extra.querySelector<HTMLButtonElement>("button")!;
+      expect(btn.getAttribute("aria-label")).toBe("Delete schedule");
+      btn.click();
+      expect(btn.getAttribute("aria-label")).toBe("Confirm delete");
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(btn.getAttribute("aria-label")).toBe("Delete schedule");
+    } finally {
+      stop?.();
+      extra.remove();
+    }
+  });
+
   it("crossfades ArmedButton on first activation and keeps Button pending/done overlapping", () => {
     vi.useFakeTimers();
     const frames = stubFrames();

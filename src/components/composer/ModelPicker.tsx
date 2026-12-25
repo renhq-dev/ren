@@ -241,6 +241,9 @@ export function ModelPicker(props: ModelPickerProps) {
         </>
       }
       place={placeModelPicker}
+      haspopup="dialog"
+      popoverRole="dialog"
+      popoverLabel="Select model"
       popoverClass={`${styles.popover} ${hasProfiles() ? styles.popoverWide : ""}`}
     >
       <div class={list.headingRow}>

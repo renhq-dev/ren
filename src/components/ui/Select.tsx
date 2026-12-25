@@ -99,7 +99,10 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
   const popoverMotion = createMemo<"none" | undefined>(() =>
     openedByKeyboard() ? "none" : undefined,
   );
-  const activeId = () => (open() && active() >= 0 ? optionId(active()) : undefined);
+  const activeId = () => {
+    const idx = active();
+    return open() && idx >= 0 && idx < visible().length ? optionId(idx) : undefined;
+  };
 
   const reveal = (index: number, center: boolean) => {
     const list = listEl;
@@ -161,14 +164,25 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
   const onKeyDown = (e: KeyboardEvent, fromSearch: boolean) => {
     if (props.disabled || isImeKeyEvent(e) || e.defaultPrevented) return;
     if (open()) {
-      const step = MOVES[e.key];
-      if (step && !(fromSearch && (e.key === "Home" || e.key === "End"))) {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key === "ArrowUp") {
         e.preventDefault();
-        if (e.altKey && e.key === "ArrowUp") choose(visible()[active()]);
-        else move(moveSelectActive(visible(), active(), step));
+        choose(visible()[active()]);
         return;
       }
-      if (e.key === "Enter") {
+      const step = MOVES[e.key];
+      if (
+        step &&
+        !e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.shiftKey &&
+        !(fromSearch && (e.key === "Home" || e.key === "End"))
+      ) {
+        e.preventDefault();
+        move(moveSelectActive(visible(), active(), step));
+        return;
+      }
+      if (e.key === "Enter" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
         e.preventDefault();
         choose(visible()[active()]);
         return;
@@ -177,7 +191,13 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
         hide(fromSearch);
         return;
       }
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    } else if (
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.shiftKey &&
+      (e.key === "ArrowDown" || e.key === "ArrowUp")
+    ) {
       e.preventDefault();
       show(true);
       return;
@@ -221,6 +241,19 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
 
   createEffect(
     on(
+      visible,
+      (options) => {
+        if (!open()) return;
+        const current = active();
+        if (current >= 0 && current < options.length && !options[current].disabled) return;
+        setActive(initialSelectActive(options, props.value));
+      },
+      { defer: true },
+    ),
+  );
+
+  createEffect(
+    on(
       query,
       () => {
         if (!open()) return;
@@ -245,9 +278,9 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
         role={props.searchable ? undefined : "combobox"}
         class={`${form.input} ${styles.trigger} ${props.class ?? ""}`}
         aria-disabled={props.disabled || undefined}
-        aria-haspopup="listbox"
+        aria-haspopup={props.searchable ? "dialog" : "listbox"}
         aria-expanded={open()}
-        aria-controls={open() && visible().length > 0 ? listId : undefined}
+        aria-controls={open() && !props.searchable && visible().length > 0 ? listId : undefined}
         aria-activedescendant={props.searchable ? undefined : activeId()}
         aria-invalid={props.invalid ? "true" : undefined}
         aria-label={props["aria-label"]}
@@ -286,6 +319,12 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
         motion={popoverMotion()}
         byKeyboard={openedByKeyboard()}
         instantOpen
+        role={props.searchable ? "dialog" : undefined}
+        aria-label={
+          props.searchable
+            ? (props.menuLabel ?? props["aria-label"] ?? props.searchLabel ?? "Search")
+            : undefined
+        }
         class={styles.menu}
         onClose={() => setOpen(false)}
       >
@@ -306,7 +345,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                   placeholder={props.searchLabel ?? "Search"}
                   aria-label={props.searchLabel ?? "Search"}
                   role="combobox"
-                  aria-expanded={visible().length > 0 ? "true" : "false"}
+                  aria-expanded="true"
                   aria-controls={visible().length > 0 ? listId : undefined}
                   aria-autocomplete="list"
                   aria-activedescendant={activeId()}

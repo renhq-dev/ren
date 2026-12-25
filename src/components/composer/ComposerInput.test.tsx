@@ -676,9 +676,14 @@ describe("ComposerInput mention dismissal", () => {
       new InputEvent("input", { bubbles: true, inputType: "insertText" }),
     );
     await vi.waitFor(() =>
-      expect(document.querySelector('[role="listbox"]')?.textContent).toContain("No matching"),
+      expect(document.querySelector('[data-suggestion-popover="true"]')?.textContent).toContain(
+        "No matching",
+      ),
     );
-    expect(document.querySelector('[role="listbox"]')?.textContent).not.toContain("↑↓ ↵");
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    expect(document.querySelector('[data-suggestion-popover="true"]')?.textContent).not.toContain(
+      "↑↓ ↵",
+    );
 
     const arrow = new KeyboardEvent("keydown", {
       key: "ArrowDown",
@@ -737,7 +742,9 @@ describe("ComposerInput skill list", () => {
     const view = mount(ENTRIES);
     await type(view, value);
     expect(list()!.getAttribute("aria-label")).toBe("Insert skill");
-    expect(list()!.querySelector(`.${suggestions.heading}`)!.textContent).toBe("Skills");
+    const popover = document.querySelector('[data-suggestion-popover="true"]')!;
+    expect(popover.querySelector(`.${suggestions.heading}`)!.textContent).toBe("Skills");
+    expect(list()!.querySelector(`.${suggestions.heading}`)).toBeNull();
     expect(rows()).toEqual(expected);
   });
 
@@ -853,8 +860,15 @@ describe("ComposerInput skill list", () => {
     view.textarea.dispatchEvent(
       new InputEvent("input", { bubbles: true, inputType: "insertText" }),
     );
-    await vi.waitFor(() => expect(list()?.textContent).toContain("No matching skills"));
-    expect(list()?.textContent).not.toContain("↑↓ ↵");
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-suggestion-popover="true"]')?.textContent).toContain(
+        "No matching skills",
+      ),
+    );
+    expect(list()).toBeNull();
+    expect(document.querySelector('[data-suggestion-popover="true"]')?.textContent).not.toContain(
+      "↑↓ ↵",
+    );
 
     const arrow = new KeyboardEvent("keydown", {
       key: "ArrowDown",

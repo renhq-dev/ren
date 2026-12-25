@@ -1,7 +1,7 @@
 import { createSignal, Show } from "solid-js";
 import { createAction } from "../../lib/actionStatus";
+import { createCopyFeedback } from "../../lib/copyFeedback";
 import { formatBytes } from "../../lib/composer/queue";
-import { copyText } from "../../lib/platform/clipboard";
 import { nativeShell } from "../../lib/platform/platform";
 import { useCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { diagnosticsFileName } from "../../lib/settings/systemAdmin";
@@ -26,8 +26,9 @@ interface HostDiagnosticsViewProps {
 
 export function HostDiagnosticsView(props: HostDiagnosticsViewProps) {
   const [copyFailed, setCopyFailed] = createSignal(false);
+  const copyFeedback = createCopyFeedback();
   const copy = createAction(async () => {
-    const copied = await copyText(props.text);
+    const copied = await copyFeedback.copy(props.text, "diagnostics", "Copied diagnostics");
     setCopyFailed(!copied);
     return copied;
   });

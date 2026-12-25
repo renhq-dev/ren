@@ -96,7 +96,7 @@ describe("GitView changes pane", () => {
       deletions: 0,
     };
     mount([fixtureFile("src/a.ts"), renamed], null);
-    expect(stageTitle().textContent).toBe("src/a.ts+2−1");
+    expect(stageTitle().textContent).toBe("src/a.ts+2−12 additions, 1 deletion");
     host.querySelector<HTMLElement>('[data-key="src/new.ts"]')!.click();
     expect(stageTitle().textContent).toBe("src/new.tsRenamed");
     expect(stageTitle().querySelector("[data-tooltip]")!.getAttribute("data-tooltip")).toBe(
@@ -139,7 +139,7 @@ describe("GitView changes pane", () => {
       "AGENTS.md",
       "pnpm-lock.yaml",
     ]);
-    expect(stageTitle().textContent).toBe("src/lib/git/locationDiff.ts+2−1");
+    expect(stageTitle().textContent).toBe("src/lib/git/locationDiff.ts+2−12 additions, 1 deletion");
 
     const trigger = topHeader.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
     expect(trigger.getAttribute("aria-label")).toBe("View files: Tree · Smart");
@@ -196,7 +196,7 @@ describe("GitView changes pane", () => {
       "AGENTS.md",
       "pnpm-lock.yaml",
     ]);
-    expect(stageTitle().textContent).toBe("src/lib/git/locationDiff.ts+2−1");
+    expect(stageTitle().textContent).toBe("src/lib/git/locationDiff.ts+2−12 additions, 1 deletion");
 
     trigger.click();
     menuOption("List").click();
@@ -213,7 +213,7 @@ describe("GitView changes pane", () => {
       "src/lib/git/locationDiff.test.ts",
       "src/lib/git/locationDiff.ts",
     ]);
-    expect(stageTitle().textContent).toBe("src/lib/git/locationDiff.ts+2−1");
+    expect(stageTitle().textContent).toBe("src/lib/git/locationDiff.ts+2−12 additions, 1 deletion");
     expect(
       host
         .querySelector<HTMLElement>('[data-key="src/lib/git/locationDiff.ts"]')!
@@ -235,9 +235,9 @@ describe("GitView changes pane", () => {
 
     folder().click();
     expect(folder().getAttribute("aria-expanded")).toBe("false");
-    expect(folder().textContent).toBe("src/lib/git2");
+    expect(folder().textContent).toBe("src/lib/git2, 2 files");
     expect(host.querySelector('[data-key="src/lib/git/a.ts"]')).toBeNull();
-    expect(stageTitle().textContent).toBe("src/lib/git/a.ts+2−1");
+    expect(stageTitle().textContent).toBe("src/lib/git/a.ts+2−12 additions, 1 deletion");
 
     setView({ tab: "changes", path: "src/lib/git/b.ts", sha: null });
     expect(folder().getAttribute("aria-expanded")).toBe("true");
@@ -255,12 +255,12 @@ describe("GitView changes pane", () => {
     const folder = () => host.querySelector<HTMLElement>('[data-key="d:core:src/lib/git"]')!;
     folder().click();
     expect(folder().getAttribute("aria-expanded")).toBe("false");
-    expect(folder().textContent).toBe("src/lib/git2");
+    expect(folder().textContent).toBe("src/lib/git2, 2 files");
 
     host.querySelector<HTMLElement>('[data-key="README.md"]')!.click();
     setView({ tab: "changes", path: null, sha: null });
     expect(folder().getAttribute("aria-expanded")).toBe("false");
-    expect(folder().textContent).toBe("src/lib/git2");
+    expect(folder().textContent).toBe("src/lib/git2, 2 files");
   });
 
   it("shows Files header when flat on desktop, hides view trigger for <= 1 file, and keeps mobile list free of view controls", () => {
@@ -303,11 +303,11 @@ describe("GitView changes pane", () => {
 
     const fileRow = rows()[1];
     fileRow.focus();
-    expect(stageTitle().textContent).toBe("src/a.ts+2−1");
+    expect(stageTitle().textContent).toBe("src/a.ts+2−12 additions, 1 deletion");
 
     fileRow.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     expect(document.activeElement).toBe(rows()[2]);
-    expect(stageTitle().textContent).toBe("src/a.ts+2−1");
+    expect(stageTitle().textContent).toBe("src/a.ts+2−12 additions, 1 deletion");
 
     rows()[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
     expect(rows()[2].getAttribute("aria-expanded")).toBe("false");
@@ -319,7 +319,7 @@ describe("GitView changes pane", () => {
 
     rows()[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     expect(document.activeElement).toBe(host.querySelector('[data-key="src/a.test.ts"]'));
-    expect(stageTitle().textContent).toBe("src/a.test.ts+2−1");
+    expect(stageTitle().textContent).toBe("src/a.test.ts+2−12 additions, 1 deletion");
 
     document.activeElement!.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
@@ -330,13 +330,13 @@ describe("GitView changes pane", () => {
       new KeyboardEvent("keydown", { key: "End", bubbles: true }),
     );
     expect(document.activeElement).toBe(host.querySelector('[data-key="AGENTS.md"]'));
-    expect(stageTitle().textContent).toBe("AGENTS.md+2−1");
+    expect(stageTitle().textContent).toBe("AGENTS.md+2−12 additions, 1 deletion");
 
     document.activeElement!.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Home", bubbles: true }),
     );
     expect(document.activeElement).toBe(rows()[0]);
-    expect(stageTitle().textContent).toBe("AGENTS.md+2−1");
+    expect(stageTitle().textContent).toBe("AGENTS.md+2−12 additions, 1 deletion");
   });
 
   it("preserves keyboard focus when live diff updates flip between flat and grouped, without stealing focus from View", () => {
@@ -390,7 +390,7 @@ describe("GitView changes pane", () => {
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
     );
     expect(document.activeElement).toBe(row("src/c.ts"));
-    expect(stageTitle().textContent).toBe("src/c.ts+2−1");
+    expect(stageTitle().textContent).toBe("src/c.ts+2−12 additions, 1 deletion");
 
     setUncommitted([fixtureFile("src/a.ts"), fixtureFile("src/b.ts"), fixtureFile("src/c.ts")]);
     expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(0);
@@ -613,5 +613,42 @@ describe("GitView changes pane", () => {
     shaBtn.click();
     await vi.waitFor(() => expect(copyAnnouncement()?.message).toBe("Copied commit SHA"));
     expect(document.querySelector('[data-live-announcement="polite"]')).toBeNull();
+  });
+
+  it("wires FileTree aria-owns, aria-setsize, aria-posinset, accessible collapsed counts, and omits aria-selected on mobile drill rows", () => {
+    const files = [fixtureFile("src/a.ts"), fixtureFile("src/b.ts"), fixtureFile("README.md")];
+    mount(files, null, false);
+    const tree = host.querySelector<HTMLElement>('[role="tree"][aria-label="Changed files"]')!;
+    const folder = tree.querySelector<HTMLButtonElement>('[data-key="d:core:src"]')!;
+    const ownedId = folder.getAttribute("aria-owns");
+    expect(ownedId).toBeTruthy();
+    const group = document.getElementById(ownedId!);
+    expect(group?.getAttribute("role")).toBe("group");
+    expect(folder.getAttribute("aria-setsize")).toBe("1");
+    expect(folder.getAttribute("aria-posinset")).toBe("1");
+
+    const fileA = group!.querySelector<HTMLButtonElement>('[data-key="src/a.ts"]')!;
+    const fileB = group!.querySelector<HTMLButtonElement>('[data-key="src/b.ts"]')!;
+    expect(fileA.getAttribute("aria-setsize")).toBe("2");
+    expect(fileA.getAttribute("aria-posinset")).toBe("1");
+    expect(fileA.getAttribute("aria-selected")).toBe("true");
+    expect(fileB.getAttribute("aria-setsize")).toBe("2");
+    expect(fileB.getAttribute("aria-posinset")).toBe("2");
+    expect(fileB.getAttribute("aria-selected")).toBe("false");
+
+    folder.click();
+    expect(folder.getAttribute("aria-expanded")).toBe("false");
+    expect(folder.getAttribute("aria-owns")).toBeNull();
+    expect(document.getElementById(ownedId!)).toBeNull();
+    const visibleCount = [...folder.querySelectorAll('span[aria-hidden="true"]')].find(
+      (el) => el.textContent === "2",
+    );
+    expect(visibleCount).toBeDefined();
+    expect(folder.textContent).toContain("2 files");
+
+    unmount();
+    mount(files, null, true);
+    const mobileFile = host.querySelector<HTMLButtonElement>('[data-key="src/a.ts"]')!;
+    expect(mobileFile.getAttribute("aria-selected")).toBeNull();
   });
 });

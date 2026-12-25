@@ -15,4 +15,8 @@
   .removed {
     color: var(--diff-del-text);
   }
+
+  .srOnly {
+    composes: srOnly from "../../styles/layout.module.css";
+  }
 }

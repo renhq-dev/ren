@@ -263,7 +263,7 @@ describe("Composer", () => {
       }) as unknown as RenAgent;
     const strip = () => host!.querySelector('[role="status"][data-tooltip]')?.textContent ?? null;
     const pick = (tab: string, model: string) => {
-      host!.querySelector<HTMLButtonElement>('form button[aria-haspopup="listbox"]')!.click();
+      host!.querySelector<HTMLButtonElement>('form button[data-picker-trigger="model"]')!.click();
       const menu = [...document.querySelectorAll('[data-picker-popover="model"]')].at(-1)!;
       [...menu.querySelectorAll<HTMLElement>('[role="tab"]')]
         .find((el) => el.textContent === tab)!

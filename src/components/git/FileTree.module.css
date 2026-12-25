@@ -70,6 +70,10 @@
   color: var(--row-muted, var(--text-muted));
 }
 
+.srOnly {
+  composes: srOnly from "../../styles/layout.module.css";
+}
+
 .fileRow {
   scroll-margin-block: 20px;
   gap: var(--gap-inline);

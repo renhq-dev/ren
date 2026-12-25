@@ -131,6 +131,9 @@ interface PickerProps extends Pick<
   spinnerSize?: number;
   trigger: JSX.Element;
   place?: Place;
+  haspopup?: "listbox" | "dialog";
+  popoverRole?: "dialog";
+  popoverLabel?: string;
   popoverClass: string;
   children: JSX.Element;
 }
@@ -152,6 +155,9 @@ export function Picker(props: PickerProps) {
     "spinnerSize",
     "trigger",
     "place",
+    "haspopup",
+    "popoverRole",
+    "popoverLabel",
     "popoverClass",
     "children",
   ]);
@@ -162,7 +168,9 @@ export function Picker(props: PickerProps) {
       {...button}
       popoverName={local.name}
       triggerName={local.name}
-      haspopup="listbox"
+      haspopup={local.haspopup ?? "listbox"}
+      popoverRole={local.popoverRole}
+      popoverLabel={local.popoverLabel}
       open={local.open}
       onOpenChange={local.onOpenChange}
       class={`${local.class ?? ""} ${applyingSlow() ? styles.triggerApplying : ""}`}

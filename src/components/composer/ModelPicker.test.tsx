@@ -122,7 +122,7 @@ describe("ModelPicker contract", () => {
         return state().applying;
       },
     });
-    const trigger = document.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+    const trigger = document.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
     const lines = () => [
       trigger.getAttribute("data-tooltip"),
       trigger.getAttribute("data-tooltip-detail"),
@@ -148,7 +148,7 @@ describe("ModelPicker contract", () => {
           return applying();
         },
       });
-      const trigger = document.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+      const trigger = document.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
       expect(trigger.getAttribute("aria-busy")).toBeNull();
       vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
       expect(trigger.getAttribute("aria-busy")).toBe("true");

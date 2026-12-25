@@ -1,4 +1,5 @@
 import type { ShellLayout } from "../../lib/shell/shellLayout";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import styles from "../../App.module.css";
 
@@ -28,7 +29,7 @@ export function PaneResizer(props: PaneResizerProps) {
       aria-valuemax={props.max}
       aria-valuenow={props.width}
       onKeyDown={(e) => {
-        if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.defaultPrevented || isImeKeyEvent(e) || e.metaKey || e.ctrlKey || e.altKey) return;
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
           e.preventDefault();
           const step = e.shiftKey ? LARGE_KEY_STEP_PX : KEY_STEP_PX;

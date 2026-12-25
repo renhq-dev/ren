@@ -173,9 +173,82 @@ describe("LocationFormView", () => {
     press("ArrowDown");
     press("ArrowDown");
     expect(input.getAttribute("aria-activedescendant")).toBe(options[1].id);
+    const repeatEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(repeatEnter);
+    expect(repeatEnter.defaultPrevented).toBe(true);
+    expect(input.value).toBe("~/");
+    expect(addProject).not.toHaveBeenCalled();
+
     const enter = press("Enter");
     expect(enter.defaultPrevented).toBe(true);
     expect(input.value).toBe("/home/dev/beta");
     expect(addProject).not.toHaveBeenCalled();
+  });
+
+  it("links form errors via aria-invalid and aria-describedby and omits combobox role on directoryName", async () => {
+    const host: LocationHost = {
+      addProject: vi.fn(async () => {
+        throw new Error("Path does not exist");
+      }),
+      cloneProject: vi.fn(async () => {
+        throw new Error("unused");
+      }),
+      createDirectory: vi.fn(async () => {
+        throw new Error("Invalid name");
+      }),
+      setWorktreeBaseBranch: vi.fn(async () => {}),
+      suggestBranches: vi.fn(async () => []),
+      suggestDirectories: vi.fn(async () => []),
+      inspectPath: vi.fn(async (path: string) => ({
+        path,
+        exists: false,
+        isDirectory: false,
+        isGit: false,
+        branch: null,
+        repoRoot: null,
+      })),
+      searchRepositories: vi.fn(async () => []),
+    };
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    dispose = createRoot((rootDispose) => {
+      const flow = createLocationFlow({
+        host,
+        catalog: () => buildNewThreadCatalog([], [], []),
+        location: () => null,
+        chosenLocation: () => null,
+        worktreeOptions: () => null,
+        connected: () => true,
+        isOpen: () => true,
+        onSelect: () => {},
+        onDone: () => {},
+      });
+      flow.openAdd();
+      flow.patch({ source: "create", directoryName: "demo", parentDirectory: "/tmp" });
+      const unmount = render(() => <LocationFormView flow={flow} />, container);
+      return () => {
+        unmount();
+        rootDispose();
+      };
+    });
+
+    const dirName = container.querySelector<HTMLInputElement>('input[data-field="directoryName"]')!;
+    expect(dirName.getAttribute("role")).toBeNull();
+    expect(dirName.getAttribute("aria-invalid")).toBeNull();
+    expect(dirName.getAttribute("aria-describedby")).toBeNull();
+
+    container
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(dirName.getAttribute("aria-invalid")).toBe("true"));
+    const errorId = dirName.getAttribute("aria-describedby")!;
+    expect(errorId).toBeTruthy();
+    expect(document.getElementById(errorId)?.textContent).toContain("Invalid name");
   });
 });

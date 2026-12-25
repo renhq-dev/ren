@@ -3,6 +3,11 @@ import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import Split from "lucide-solid/icons/split";
 import X from "lucide-solid/icons/x";
 import { createDelayedPending } from "../../lib/pending";
+import {
+  focusablesInScope,
+  focusFirstAvailable,
+  isFocusLost,
+} from "../../lib/interaction/focusHandoff";
 import { createSharedClock } from "../../lib/platform/clock";
 import { formatThreadActionError } from "../../lib/threads/threadActions";
 import { formatDuration, formatFullTimestamp, formatRelativeTime } from "../../lib/timeline/turns";
@@ -53,17 +58,24 @@ export function createForkRun() {
 
 type ForkRun = ReturnType<typeof createForkRun>;
 
-function ForkButton(props: { blocked?: string | null; run: ForkRun; onFork: () => Promise<void> }) {
+function ForkButton(props: {
+  blocked?: string | null;
+  run: ForkRun;
+  onFork: () => Promise<void>;
+  ref?: (el: HTMLButtonElement) => void;
+}) {
   const forkSlow = createDelayedPending(() => props.run.forking());
 
   return (
     <Button
+      ref={props.ref}
       icon
       size="xs"
       class={styles.action}
       disabled={Boolean(props.blocked) || props.run.forking()}
       pending={forkSlow()}
       aria-label="Fork from here"
+      aria-description={props.blocked || undefined}
       data-tooltip={props.blocked || "Fork from here"}
       onClick={() => void props.run.run(props.onFork)}
     >
@@ -77,6 +89,8 @@ export function TurnFooterReserve() {
 }
 
 export function TurnFooter(props: TurnFooterProps) {
+  let footerEl: HTMLDivElement | undefined;
+  let forkBtnEl: HTMLButtonElement | undefined;
   const nowTick = useTurnFooterClock();
   const fork = untrack(() => props.fork) ?? createForkRun();
   const meta = createMemo(() => {
@@ -85,6 +99,18 @@ export function TurnFooter(props: TurnFooterProps) {
     if (rel && dur) return `${rel}, ${dur}`;
     return rel || dur;
   });
+
+  const dismissForkError = (trigger: HTMLButtonElement) => {
+    const owned = trigger === document.activeElement;
+    fork.setError(null);
+    if (!owned) return;
+    queueMicrotask(() => {
+      if (!isFocusLost(trigger)) return;
+      const scope = footerEl;
+      const fallback = scope ? focusablesInScope(scope) : [];
+      focusFirstAvailable([forkBtnEl, ...fallback], { reveal: true });
+    });
+  };
 
   const renderCopyBtn = () => (
     <Show when={props.text.trim().length > 0}>
@@ -101,7 +127,16 @@ export function TurnFooter(props: TurnFooterProps) {
         </Show>
       }
     >
-      {(onFork) => <ForkButton blocked={props.forkBlocked} run={fork} onFork={() => onFork()()} />}
+      {(onFork) => (
+        <ForkButton
+          ref={(el) => {
+            forkBtnEl = el;
+          }}
+          blocked={props.forkBlocked}
+          run={fork}
+          onFork={() => onFork()()}
+        />
+      )}
     </Show>
   );
 
@@ -134,7 +169,7 @@ export function TurnFooter(props: TurnFooterProps) {
             class={styles.action}
             aria-label="Dismiss"
             data-tooltip="Dismiss"
-            onClick={() => fork.setError(null)}
+            onClick={(e) => dismissForkError(e.currentTarget)}
           >
             <X size={14} strokeWidth={1.85} />
           </Button>
@@ -145,6 +180,9 @@ export function TurnFooter(props: TurnFooterProps) {
 
   return (
     <div
+      ref={(el) => {
+        footerEl = el;
+      }}
       class={`${styles.footer} ${props.align === "right" ? styles.right : ""}`}
       data-arrive={untrack(() => props.arrive) ? "" : undefined}
     >
@@ -174,6 +212,7 @@ export function TurnFooter(props: TurnFooterProps) {
               class={styles.action}
               disabled={Boolean(props.rewindBlocked)}
               aria-label="Rewind to here"
+              aria-description={props.rewindBlocked || undefined}
               data-tooltip={props.rewindBlocked || "Rewind to here"}
               onClick={() => onRewind()()}
             >

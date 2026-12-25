@@ -18,8 +18,11 @@ export function GitStepper(props: {
   };
   return (
     <div class={styles.stepper} role="group" aria-label="Step through files">
-      <span class={styles.count} role="status" aria-live="polite" aria-atomic="true">
+      <span class={styles.count} aria-hidden="true">
         {props.index + 1} / {props.total}
+      </span>
+      <span class={styles.srOnly} role="status" aria-live="polite" aria-atomic="true">
+        File {props.index + 1} of {props.total}
       </span>
       <Button
         icon

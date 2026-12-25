@@ -129,7 +129,7 @@ describe("CommitsPane", () => {
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "docs/guide.md" });
     expect(shown(overview())).toBe(false);
     expect(host.querySelector(`[aria-label="Back to ${OWN.shortSha}"]`)).not.toBeNull();
-    expect(stageTitle().textContent).toBe("docs/guide.md+3−1");
+    expect(stageTitle().textContent).toBe("docs/guide.md+3−13 additions, 1 deletion");
     expect(stage().querySelector("h3")).toBeNull();
     expect(host.textContent).toContain("2 / 3");
 
@@ -195,7 +195,7 @@ describe("CommitsPane", () => {
       overview()!.querySelector<HTMLElement>('[data-key="d:supporting:docs"]')!;
     docsFolder().click();
     expect(docsFolder().getAttribute("aria-expanded")).toBe("false");
-    expect(docsFolder().textContent).toBe("docs1");
+    expect(docsFolder().textContent).toBe("docs1, 1 file");
 
     overview()!.querySelector<HTMLElement>('[data-key="src/lib/one.ts"]')!.click();
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "src/lib/one.ts" });
@@ -205,7 +205,7 @@ describe("CommitsPane", () => {
     setView({ tab: "commits", sha: OWN.sha, path: null });
     expect(shown(overview())).toBe(true);
     expect(docsFolder().getAttribute("aria-expanded")).toBe("false");
-    expect(docsFolder().textContent).toBe("docs1");
+    expect(docsFolder().textContent).toBe("docs1, 1 file");
     expect(document.activeElement).toBe(
       overview()!.querySelector<HTMLElement>('[data-key="src/lib/one.ts"]'),
     );

@@ -61,7 +61,11 @@ import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
 import { placeLocationList, placeTargetPicker } from "../../lib/interaction/placement";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
-import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import {
+  attachRovingTabIndex,
+  createRovingFocus,
+  MENU_ITEMS,
+} from "../../lib/interaction/rovingFocus";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { haptic } from "../../lib/platform/platform";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
@@ -1074,6 +1078,10 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
                 ref={(el) => {
                   attachScrollFade(el);
                   attachMenuGlide(el);
+                  attachRovingTabIndex(el, {
+                    items: MENU_ITEMS,
+                    preferred: '[role="menuitemradio"][aria-checked="true"]',
+                  });
                 }}
                 class={rows.scroll}
               >

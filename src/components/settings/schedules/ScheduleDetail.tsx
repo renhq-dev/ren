@@ -3,6 +3,7 @@ import Check from "lucide-solid/icons/check";
 import type { RegisteredAlternateAccount } from "../../../lib/harnesses/accountRegistry";
 import { resolveHarnessIdentity } from "../../../lib/harnesses/harnessAccounts";
 import { createArmConfirm } from "../../../lib/interaction/confirm";
+import { focusFirstAvailable, isFocusLost } from "../../../lib/interaction/focusHandoff";
 import { attachHoverGlide } from "../../../lib/motion/hoverGlide";
 import { Keyed } from "../../../lib/keyed";
 import {
@@ -245,9 +246,18 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
   const isFinished = () => props.schedule.status === "completed";
   const isPaused = () => props.schedule.status === "paused";
 
+  let deleteEl: HTMLButtonElement | undefined;
+  let pauseEl: HTMLButtonElement | undefined;
   const act = async (action: ScheduleAction, button: HTMLButtonElement | undefined) => {
     await store.act(props.schedule.id, action);
     if (document.activeElement === document.body) button?.focus({ preventScroll: true });
+  };
+  const runNow = async (button: HTMLButtonElement) => {
+    await store.runNow(props.schedule.id);
+    queueMicrotask(() => {
+      if (!isFocusLost()) return;
+      focusFirstAvailable([button, pauseEl, deleteEl]);
+    });
   };
 
   const showEarlierRuns = async () => {
@@ -256,7 +266,6 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
     setRunLimit(shown + RUNS_PAGE);
   };
 
-  let deleteEl: HTMLButtonElement | undefined;
   const confirmDelete = createArmConfirm({
     targetKey: () => props.schedule.id,
     onConfirm: () => void act("delete", deleteEl),
@@ -429,6 +438,9 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
       >
         <Show when={!isFinished()}>
           <Button
+            ref={(el) => {
+              pauseEl = el;
+            }}
             size="sm"
             disabled={isBusy()}
             pending={shownAction() === "pause" || shownAction() === "resume"}
@@ -441,7 +453,7 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
             size="sm"
             disabled={isBusy() || props.schedule.isRunning || store.startingId() !== null}
             pending={startSlow()}
-            onClick={() => void store.runNow(props.schedule.id)}
+            onClick={(e) => void runNow(e.currentTarget)}
           >
             Run now
           </Button>

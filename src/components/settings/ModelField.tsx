@@ -9,6 +9,7 @@ import {
   mergeSavedModelsIntoCatalog,
   MODEL_SEARCH_THRESHOLD,
 } from "../../lib/harnesses/modelPicker";
+import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import {
   pickDefaultModel,
@@ -165,7 +166,8 @@ export function ModelField(props: ModelFieldProps) {
   };
 
   const onTriggerKeyDown = (e: KeyboardEvent) => {
-    if (e.isComposing || e.defaultPrevented) return;
+    if (props.disabled || isImeKeyEvent(e) || e.defaultPrevented) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     if (!open() && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
       show(true);
@@ -254,7 +256,7 @@ export function ModelField(props: ModelFieldProps) {
         id={props.id}
         class={`${form.input} ${selectStyles.trigger} ${props.disabled ? styles.triggerDisabled : ""}`}
         aria-disabled={props.disabled || undefined}
-        aria-haspopup="listbox"
+        aria-haspopup="dialog"
         aria-expanded={open()}
         aria-describedby={props["aria-describedby"]}
         onClick={(e) => {
@@ -262,8 +264,7 @@ export function ModelField(props: ModelFieldProps) {
             hide(false);
             return;
           }
-          const byKeyboard = e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));
-          show(byKeyboard);
+          show(isKeyboardActivation(e));
         }}
         onKeyDown={onTriggerKeyDown}
       >
@@ -333,9 +334,12 @@ export function ModelField(props: ModelFieldProps) {
         anchor={() => triggerEl}
         place={(metrics) => place()(metrics)}
         portal="dialog"
+        byKeyboard={openedByKeyboard()}
         motion={popoverMotion()}
         instantOpen
         initialFocus={SELECTED_OPTION_FIRST}
+        role="dialog"
+        aria-label={props.menuLabel ?? "Select model"}
         class={selectStyles.menu}
         onClose={() => setOpen(false)}
       >

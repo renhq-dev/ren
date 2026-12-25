@@ -2,6 +2,11 @@ import { createMemo, Match, Show, Switch } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import X from "lucide-solid/icons/x";
 import { createCopyFeedback } from "../../lib/copyFeedback";
+import {
+  focusablesInScope,
+  focusFirstAvailable,
+  isFocusLost,
+} from "../../lib/interaction/focusHandoff";
 import { openExternalUrl } from "../../lib/links";
 import {
   RELEASES_URL,
@@ -78,6 +83,7 @@ interface UpdateCardModel {
 }
 
 export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
+  let slotEl: HTMLDivElement | undefined;
   const copy = createCopyFeedback();
   const onReload = createMemo(() => props.onReload);
   const onCheckAgain = createMemo(() => props.onCheckAgain);
@@ -89,6 +95,35 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
   const onOpenWhatsNew = createMemo(() => props.onOpenWhatsNew);
   const onDismissWhatsNew = createMemo(() => props.onDismissWhatsNew);
   const feedback = createMemo(() => props.feedback ?? IDLE_FEEDBACK);
+
+  const dismissWithHandoff = (trigger: HTMLButtonElement, run: (() => void) | undefined) => {
+    const slot = slotEl;
+    const owned =
+      Boolean(slot?.contains(document.activeElement)) || trigger === document.activeElement;
+    let candidates: HTMLElement[] = [];
+    if (owned && slot) {
+      const scope = slot.closest<HTMLElement>("aside, nav, [role='dialog']") ?? document.body;
+      const inScope = focusablesInScope(scope);
+      const firstInside = inScope.findIndex((el) => slot.contains(el));
+      const after =
+        firstInside >= 0 ? inScope.slice(firstInside).filter((el) => !slot.contains(el)) : [];
+      const before =
+        firstInside > 0
+          ? inScope
+              .slice(0, firstInside)
+              .filter((el) => !slot.contains(el))
+              .reverse()
+          : [];
+      candidates = [...after, ...before];
+    }
+    run?.();
+    if (owned) {
+      queueMicrotask(() => {
+        if (!isFocusLost(slot)) return;
+        focusFirstAvailable(candidates, { reveal: true });
+      });
+    }
+  };
 
   const view = createMemo(() => {
     const current = feedback();
@@ -226,6 +261,9 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
     <Show when={view()}>
       {(current) => (
         <div
+          ref={(el) => {
+            slotEl = el;
+          }}
           class={styles.slot}
           data-sidebar-update={current().kind === "notice" ? props.notice : current().kind}
         >
@@ -268,7 +306,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                       class={styles.whatsNewDismiss}
                       aria-label="Dismiss what's new"
                       data-tooltip="Dismiss"
-                      onClick={() => onDismissWhatsNew()?.()}
+                      onClick={(e) => dismissWithHandoff(e.currentTarget, onDismissWhatsNew())}
                     >
                       <X size={13} strokeWidth={1.85} />
                     </Button>
@@ -291,7 +329,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                       class={styles.dismiss}
                       aria-label={card().dismissLabel}
                       data-tooltip="Dismiss"
-                      onClick={() => card().onDismiss()}
+                      onClick={(e) => dismissWithHandoff(e.currentTarget, card().onDismiss)}
                     >
                       <X size={13} strokeWidth={1.85} />
                     </Button>
