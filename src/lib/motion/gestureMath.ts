@@ -98,6 +98,18 @@ export interface ScrollerTopState {
   reachedTopAt: number;
 }
 
+export function hasHorizontalScroller(target: Element, boundary: HTMLElement): boolean {
+  for (let cur: Element | null = target; cur && cur !== boundary; cur = cur.parentElement) {
+    if (!(cur instanceof HTMLElement)) continue;
+    if (cur.scrollWidth <= cur.clientWidth + 1) continue;
+    const style = window.getComputedStyle(cur);
+    if (["auto", "scroll", "overlay"].includes(style.overflowX) && style.touchAction !== "pan-y") {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function scrollerOwnsDrag(
   target: Element,
   boundary: HTMLElement,

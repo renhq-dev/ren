@@ -408,13 +408,14 @@ describe("gestures", () => {
     setOpen(false);
     onOpen.mockClear();
     fire(content, "pointerdown", 40, 300, { pointerId: 2 });
+    vi.advanceTimersByTime(200);
+    fire(content, "pointermove", 100, 300, { pointerId: 2 });
     vi.advanceTimersByTime(16);
-    fire(content, "pointermove", 60, 300, { pointerId: 2 });
+    fire(content, "pointermove", 88, 300, { pointerId: 2 });
     vi.advanceTimersByTime(16);
-    fire(content, "pointermove", 80, 300, { pointerId: 2 });
-    vi.advanceTimersByTime(16);
-    fire(content, "pointermove", 55, 300, { pointerId: 2 });
-    fire(content, "pointerup", 55, 300, { pointerId: 2 });
+    fire(content, "pointermove", 75, 300, { pointerId: 2 });
+    vi.advanceTimersByTime(6);
+    fire(content, "pointerup", 75, 300, { pointerId: 2 });
     expect(onOpen).not.toHaveBeenCalled();
     aside.anim.last()?.finish();
 
@@ -471,6 +472,97 @@ describe("gestures", () => {
     fire(content, "pointermove", 320, 300, { pointerId: 9 });
     fire(content, "pointerup", 320, 300, { pointerId: 9 });
     expect([onOpen.mock.calls.length, open]).toEqual([1, true]);
+  });
+
+  it("prevents native horizontal pan at scrollLeft 0, skips onOpenCommit on pointercancel, and cancels reversed post-hold sheet/notice drags", () => {
+    const shell = new FakeElement();
+    const aside = Object.assign(new FakeElement(), {
+      isConnected: true,
+      computed: { transform: "matrix(1, 0, 0, 1, -300, 0)" },
+    });
+    const main = new FakeElement();
+    const table = Object.assign(new FakeElement(), {
+      scrollWidth: 680,
+      clientWidth: 350,
+      scrollLeft: 0,
+      computed: { overflowX: "auto", touchAction: "auto" },
+    });
+    const cell = new FakeElement();
+    shell.append(aside, main.append(table.append(cell)));
+    const onOpen = vi.fn();
+    const onOpenCommit = vi.fn();
+    unbind = bindMobileDrawerDrag({
+      shellEl: asEl(shell),
+      mainEl: asEl(main),
+      asideEl: asEl(aside),
+      getScrimEl: () => undefined,
+      isDrawer: () => true,
+      isEnabled: () => true,
+      isOpen: () => false,
+      onOpen,
+      onOpenCommit,
+      onClose: () => {},
+    });
+
+    const fireTouchMove = (x: number, y: number) => {
+      const ev = Object.assign(new Event("touchmove", { cancelable: true }), {
+        touches: [{ clientX: x, clientY: y }],
+      });
+      win.dispatchEvent(ev);
+      return ev;
+    };
+
+    fire(cell, "pointerdown", 60, 200, { pointerId: 1 });
+    expect(fireTouchMove(68, 200).defaultPrevented).toBe(true);
+    expect(fireTouchMove(52, 200).defaultPrevented).toBe(false);
+    vi.advanceTimersByTime(16);
+    fire(cell, "pointermove", 90, 200, { pointerId: 1 });
+    fire(cell, "pointercancel", 90, 200, { pointerId: 1 });
+    vi.advanceTimersByTime(64);
+    expect([onOpen.mock.calls.length, onOpenCommit.mock.calls.length]).toEqual([0, 0]);
+    expect(fireTouchMove(120, 200).defaultPrevented).toBe(false);
+
+    table.scrollLeft = 40;
+    fire(cell, "pointerdown", 60, 200, { pointerId: 2 });
+    expect(fireTouchMove(75, 200).defaultPrevented).toBe(false);
+    fire(cell, "pointerup", 75, 200, { pointerId: 2 });
+    unbind();
+
+    const sheet = new FakeElement();
+    const onSheetDismiss = vi.fn();
+    unbind = bindBottomSheetDrag({
+      sheetEl: asEl(sheet),
+      scrimEl: asEl(new FakeElement()),
+      onDismiss: onSheetDismiss,
+    });
+    fire(sheet, "pointerdown", 100, 100, { pointerId: 3 });
+    vi.advanceTimersByTime(200);
+    fire(sheet, "pointermove", 100, 160, { pointerId: 3 });
+    vi.advanceTimersByTime(16);
+    fire(sheet, "pointermove", 100, 148, { pointerId: 3 });
+    vi.advanceTimersByTime(16);
+    fire(sheet, "pointermove", 100, 135, { pointerId: 3 });
+    vi.advanceTimersByTime(6);
+    fire(sheet, "pointerup", 100, 135, { pointerId: 3 });
+    expect(onSheetDismiss).not.toHaveBeenCalled();
+    unbind();
+
+    const notice = Object.assign(new FakeElement(), { offsetHeight: 40 });
+    const onNoticeDismiss = vi.fn();
+    unbind = bindFloatingNoticeDrag({
+      noticeEl: asEl(notice),
+      onDismiss: onNoticeDismiss,
+    });
+    fire(notice, "pointerdown", 100, 200, { pointerId: 4 });
+    vi.advanceTimersByTime(200);
+    fire(notice, "pointermove", 100, 140, { pointerId: 4 });
+    vi.advanceTimersByTime(16);
+    fire(notice, "pointermove", 100, 152, { pointerId: 4 });
+    vi.advanceTimersByTime(16);
+    fire(notice, "pointermove", 100, 165, { pointerId: 4 });
+    vi.advanceTimersByTime(6);
+    fire(notice, "pointerup", 100, 165, { pointerId: 4 });
+    expect(onNoticeDismiss).not.toHaveBeenCalled();
   });
 
   it("yields to an active sidebar thread drag both on begin and after touch long-press lift", () => {
