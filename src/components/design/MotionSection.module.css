@@ -206,6 +206,7 @@
 }
 
 .workbenchBar {
+  container-type: inline-size;
   grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
@@ -237,10 +238,32 @@
 }
 
 .tuner {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+}
+
+.tunerTrack {
+  overflow: hidden;
+}
+
+.tunerTick {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: var(--border-strong);
+  pointer-events: none;
+}
+
+.tunerTick[data-tick="start"] {
+  left: calc(12px + (100cqw - 24px) * 0.25);
+}
+
+.tunerTick[data-tick="end"] {
+  left: calc(12px + (100cqw - 24px) * 0.75);
 }
 
 .tunerPresets {
@@ -303,6 +326,11 @@
   overflow-wrap: anywhere;
 }
 
+.abGridWrap {
+  container-type: inline-size;
+  min-width: 0;
+}
+
 .abGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -310,6 +338,7 @@
 }
 
 .abStack {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -326,6 +355,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  min-width: 0;
   padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -497,6 +527,25 @@
   font-weight: 500;
   white-space: nowrap;
   color: var(--text-primary);
+}
+
+@container (max-width: 820px) {
+  .workbenchGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 480px) {
+  .abGrid,
+  .abRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 460px) {
+  .sliders {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 767px) {

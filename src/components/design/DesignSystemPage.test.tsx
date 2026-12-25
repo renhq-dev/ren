@@ -85,9 +85,22 @@ describe("design workbench sections and URL state", () => {
     expect(output?.textContent).toContain("stiffness: 640");
     expect(output?.textContent).toContain("satisfies SpringPreset");
     expect(host.querySelector("[data-tabs-clip-probe]")).toBeTruthy();
+
+    stiffnessInput!.value = "2000";
+    stiffnessInput!.dispatchEvent(new Event("input", { bubbles: true }));
+    const massInput = host.querySelector<HTMLInputElement>('input[aria-label="Spring mass"]');
+    massInput!.value = "3";
+    massInput!.dispatchEvent(new Event("input", { bubbles: true }));
+    const snapBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "Snap ζ = 1.00",
+    );
+    snapBtn!.click();
+    const dampingInput = host.querySelector<HTMLInputElement>('input[aria-label="Spring damping"]');
+    expect(Number(dampingInput!.max)).toBeGreaterThanOrEqual(155);
+    expect(dampingInput!.value).toBe("154.9");
   });
 
-  it("scopes the dev-only OKLCH neutral chroma probe to preview cards without mutating :root", () => {
+  it("scopes the dev-only OKLCH neutral chroma probe to preview cards and pins reference card tokens", () => {
     dispose = render(() => <FoundationsSection />, host);
 
     const slider = host.querySelector<HTMLInputElement>("#oklch-chroma-slider");
@@ -98,8 +111,11 @@ describe("design workbench sections and URL state", () => {
     const compare = host.querySelector<HTMLElement>("[data-oklch-chroma]");
     expect(compare?.dataset.oklchChroma).toBe("35");
     expect(document.documentElement.style.getPropertyValue("--bg-canvas")).toBe("");
+    const baseCard = compare?.children[0] as HTMLElement | undefined;
     const tunedCard = compare?.children[1] as HTMLElement | undefined;
+    expect(baseCard?.style.getPropertyValue("--bg-canvas")).toBe("#151a20");
     expect(tunedCard?.style.getPropertyValue("--bg-canvas")).toMatch(/^#[0-9a-f]{6}$/);
+    expect(tunedCard?.style.getPropertyValue("--bg-canvas")).not.toBe("#151a20");
   });
 
   it("hydrates DesignSystemPage state from shareable URL query params", () => {

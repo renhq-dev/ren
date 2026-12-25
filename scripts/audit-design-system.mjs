@@ -632,6 +632,7 @@ export function summarizeAudit(report) {
   if (report && typeof report.nonTokenColorMix === "number") {
     return {
       zeroCallerStaticUnions: report.zeroCallerStaticUnions ?? 0,
+      singleCallerUnions: report.singleCallerUnions ?? 0,
       singleCallerProps: report.singleCallerProps ?? 0,
       rawButtons: report.rawButtons ?? 0,
       nonTokenColorMix: report.nonTokenColorMix ?? 0,
@@ -642,11 +643,15 @@ export function summarizeAudit(report) {
   const zeroCallerStaticUnions = (report.lowCallerUnions ?? []).filter(
     (item) => item.callerCount === 0 && item.dynamicCallerCount === 0,
   ).length;
+  const singleCallerUnions = (report.lowCallerUnions ?? []).filter(
+    (item) => item.callerCount === 1,
+  ).length;
   const allowlistCounts = Object.fromEntries(
     (report.cssInvariantAllowlists?.allowlists ?? []).map((item) => [item.name, item.count]),
   );
   return {
     zeroCallerStaticUnions,
+    singleCallerUnions,
     singleCallerProps: report.singleCallerProps?.length ?? 0,
     rawButtons: report.rawButtons?.total ?? 0,
     nonTokenColorMix: report.nonTokenColorMix?.total ?? 0,
@@ -657,6 +662,7 @@ export function summarizeAudit(report) {
 
 const SUMMARY_METRIC_KEYS = [
   "zeroCallerStaticUnions",
+  "singleCallerUnions",
   "singleCallerProps",
   "rawButtons",
   "nonTokenColorMix",

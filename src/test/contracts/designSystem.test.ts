@@ -1223,6 +1223,7 @@ describe("design system TSX contracts", () => {
   it("ratchets design-system drift ceilings so allowlists, raw buttons, ad-hoc color-mix, and single-caller variants cannot silently grow", () => {
     const CEILINGS = {
       zeroCallerStaticUnions: 30,
+      singleCallerUnions: 51,
       singleCallerProps: 114,
       rawButtons: 71,
       nonTokenColorMix: 0,
@@ -1250,6 +1251,7 @@ describe("design system TSX contracts", () => {
     const syntheticDiff = diffAuditBaseline(
       {
         zeroCallerStaticUnions: 28,
+        singleCallerUnions: 52,
         singleCallerProps: 114,
         rawButtons: 73,
         nonTokenColorMix: 2,
@@ -1259,6 +1261,7 @@ describe("design system TSX contracts", () => {
       CEILINGS,
     );
     expect(syntheticDiff.regressions).toEqual([
+      "singleCallerUnions: 51 -> 52 (+1)",
       "rawButtons: 71 -> 73 (+2)",
       "nonTokenColorMix: 0 -> 2 (+2)",
       "allowlistEntries: 50 -> 51 (+1)",

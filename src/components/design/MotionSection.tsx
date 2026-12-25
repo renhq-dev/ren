@@ -3,6 +3,7 @@ import Plus from "lucide-solid/icons/plus";
 import Shuffle from "lucide-solid/icons/shuffle";
 import Sparkles from "lucide-solid/icons/sparkles";
 import { speedRate, type WorkbenchSpeedId } from "./workbenchUrl";
+import { createTabIndicator, measureIndicator } from "../../lib/interaction/tabs";
 import { captureRects, playFlip, type FlipHandle } from "../../lib/motion/flip";
 import { rubberband } from "../../lib/motion/gestures";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
@@ -28,6 +29,7 @@ import { CopyIcon } from "../ui/CopyIcon";
 import { ReorderControls } from "../ui/ReorderControls";
 import { BusyLabel } from "../ui/States";
 import { Tabs } from "../ui/Tabs";
+import tabsStyles from "../ui/Tabs.module.css";
 import { Caption, Section, Specimen, specimenSettings } from "./Specimen";
 import s from "./Specimen.module.css";
 import styles from "./MotionSection.module.css";
@@ -221,8 +223,14 @@ function SpringTuner() {
   const snippet = createMemo(() => formatSpringSnippet(preset()));
   const estimatedMs = createMemo(() => settleMs(preset(), -1, 0, REST_UNIT));
 
-  const pose = (value: number) =>
-    `translate3d(calc((100cqw - ${PUCK}px) * ${value.toFixed(5)}), 0, 0)`;
+  const pose = (value: number) => {
+    const mapped = Math.min(1, Math.max(0, 0.25 + value * 0.5));
+    return `translate3d(calc((100cqw - ${PUCK}px) * ${mapped.toFixed(5)}), 0, 0)`;
+  };
+
+  onMount(() => {
+    puck.style.transform = pose(0);
+  });
 
   const launch = () => {
     const next = side() === 0 ? 1 : 0;
@@ -291,8 +299,8 @@ function SpringTuner() {
           <input
             type="range"
             min="8"
-            max="120"
-            step="0.5"
+            max="160"
+            step="0.1"
             value={damping()}
             aria-label="Spring damping"
             class={styles.range}
@@ -317,7 +325,9 @@ function SpringTuner() {
         </label>
       </div>
 
-      <span class={styles.track} aria-hidden="true">
+      <span class={`${styles.track} ${styles.tunerTrack}`} aria-hidden="true">
+        <span class={styles.tunerTick} data-tick="start" />
+        <span class={styles.tunerTick} data-tick="end" />
         <span ref={(el) => (puck = el)} class={styles.puck} data-lane="tuner" />
       </span>
 
@@ -384,21 +394,23 @@ function HoverGlideAB() {
   );
 
   return (
-    <div class={styles.abGrid}>
-      {renderColumn(
-        "SPRING_UI",
-        "stiffness 360, softer trail",
-        SPRING_UI,
-        selectedUi,
-        setSelectedUi,
-      )}
-      {renderColumn(
-        "SPRING_CONTROL",
-        "stiffness 1100, production glide",
-        SPRING_CONTROL,
-        selectedControl,
-        setSelectedControl,
-      )}
+    <div class={styles.abGridWrap}>
+      <div class={styles.abGrid}>
+        {renderColumn(
+          "SPRING_UI",
+          "stiffness 360, softer trail",
+          SPRING_UI,
+          selectedUi,
+          setSelectedUi,
+        )}
+        {renderColumn(
+          "SPRING_CONTROL",
+          "stiffness 1100, production glide",
+          SPRING_CONTROL,
+          selectedControl,
+          setSelectedControl,
+        )}
+      </div>
     </div>
   );
 }
@@ -517,11 +529,47 @@ function TabsClipPathProbe() {
   const { speed } = specimenSettings;
   const [value, setValue] = createSignal<ClipTabId>("full");
   const [lastStats, setLastStats] = createSignal("Click any tab or Cycle to inspect");
+  let prodListEl!: HTMLDivElement;
+  let prodIndicatorEl!: HTMLSpanElement;
+  const prodTabEls = new Map<ClipTabId, HTMLButtonElement>();
   let railEl!: HTMLDivElement;
   let overlayEl!: HTMLDivElement;
   const tabEls = new Map<ClipTabId, HTMLButtonElement>();
   const motion = createSpringSlot();
   let placed: { left: number; right: number } | null = null;
+
+  const prodController = createTabIndicator({
+    variant: () => "rail",
+    target: () => prodIndicatorEl,
+    playbackRate: () => speedRate(speed()),
+    write: (pose, ready) => {
+      if (!prodIndicatorEl) return;
+      if (!ready) {
+        delete prodIndicatorEl.dataset.ready;
+        return;
+      }
+      if (prodIndicatorEl.style.width !== pose.width) prodIndicatorEl.style.width = pose.width;
+      prodIndicatorEl.style.transform = pose.transform;
+      prodIndicatorEl.dataset.ready = "";
+    },
+  });
+
+  const measureProd = (id: ClipTabId) => {
+    const el = prodTabEls.get(id);
+    if (!el || !prodListEl) return null;
+    const tab = el.getBoundingClientRect();
+    const box = prodListEl.getBoundingClientRect();
+    return measureIndicator(
+      { left: tab.left, width: tab.width, layoutWidth: parseFloat(getComputedStyle(el).width) },
+      {
+        left: box.left,
+        width: box.width,
+        layoutWidth: parseFloat(getComputedStyle(prodListEl).width),
+        borderLeft: prodListEl.clientLeft,
+        scrollLeft: prodListEl.scrollLeft,
+      },
+    );
+  };
 
   const measureClip = (id: ClipTabId) => {
     const el = tabEls.get(id);
@@ -551,7 +599,10 @@ function TabsClipPathProbe() {
     const from = motion.stop() ?? { value: [placed.left, placed.right], velocity: [0, 0] };
     placed = next;
     applyInset(next.left, next.right);
-    const channels = springChannels(from, [next.left, next.right], REST_PX);
+    const channels = springChannels(from, [next.left, next.right], {
+      restDelta: 0.5,
+      restSpeed: 8,
+    });
     const handle = motion.play({
       channels,
       layers: [
@@ -566,15 +617,23 @@ function TabsClipPathProbe() {
       playbackRate: speedRate(speed()),
     });
     const setupMs = performance.now() - start;
-    setLastStats(`clip-path setup ${setupMs.toFixed(2)} ms, ${handle.duration} ms spring`);
+    setLastStats(
+      `Synced at ${speed()}×, clip-path setup ${setupMs.toFixed(2)} ms, ${handle.duration} ms spring`,
+    );
   };
 
   onMount(() => {
+    prodController.place(measureProd(value()), false);
     syncClip(value(), false);
-    const observer = new ResizeObserver(() => syncClip(value(), false));
+    const observer = new ResizeObserver(() => {
+      prodController.resize(measureProd(value()));
+      syncClip(value(), false);
+    });
+    observer.observe(prodListEl);
     observer.observe(railEl);
     onCleanup(() => {
       observer.disconnect();
+      prodController.stop();
       motion.stop();
     });
   });
@@ -583,6 +642,7 @@ function TabsClipPathProbe() {
     on(
       value,
       (current) => {
+        prodController.place(measureProd(current), true);
         if (placed) syncClip(current, true);
       },
       { defer: true },
@@ -603,13 +663,32 @@ function TabsClipPathProbe() {
             <code class={styles.laneName}>Production Tabs rail</code>
             <Caption>width + translate3d, preserves specular and corner-shape</Caption>
           </div>
-          <Tabs
-            variant="rail"
+          <div
+            ref={(el) => (prodListEl = el)}
+            class={`${tabsStyles.tabs} ${tabsStyles.rail}`}
+            role="radiogroup"
             aria-label="Production tabs rail probe"
-            items={CLIP_TABS}
-            value={value()}
-            onChange={setValue}
-          />
+          >
+            <span
+              ref={(el) => (prodIndicatorEl = el)}
+              class={tabsStyles.indicator}
+              aria-hidden="true"
+            />
+            <For each={CLIP_TABS}>
+              {(item) => (
+                <button
+                  ref={(el) => prodTabEls.set(item.id, el)}
+                  type="button"
+                  role="radio"
+                  aria-checked={value() === item.id ? "true" : "false"}
+                  class={`${tabsStyles.tab} ${value() === item.id ? tabsStyles.active : ""}`}
+                  onClick={() => setValue(item.id)}
+                >
+                  <span class={tabsStyles.label}>{item.label}</span>
+                </button>
+              )}
+            </For>
+          </div>
         </div>
 
         <div class={styles.abColumn}>

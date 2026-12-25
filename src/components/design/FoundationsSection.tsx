@@ -736,6 +736,11 @@ function OklchNeutralChromaProbe() {
     </div>
   );
 
+  const baseCardStyle: Record<string, string> = {
+    ...NEUTRAL_PALETTE_BASE,
+    "--surface-muted-ink": NEUTRAL_PALETTE_BASE["--text-muted"],
+  };
+
   return (
     <Specimen
       id="oklch-neutral-chroma-probe"
@@ -797,7 +802,7 @@ function OklchNeutralChromaProbe() {
       </div>
 
       <div class={styles.chromaCompare} data-oklch-chroma={chroma()}>
-        {renderCard("Current cool slate (100%)")}
+        {renderCard("Current cool slate (100%)", baseCardStyle)}
         {renderCard(`Tuned OKLCH (${chroma()}%)`, overrides())}
       </div>
 
