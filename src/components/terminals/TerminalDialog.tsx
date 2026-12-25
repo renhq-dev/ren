@@ -1,8 +1,7 @@
 import { batch, createEffect, createMemo, createSignal, lazy, onCleanup, Show } from "solid-js";
 import TerminalIcon from "lucide-solid/icons/terminal";
-import { isCoarsePointer } from "../../lib/platform/media";
+import { isCoarsePointer, prefersReducedMotion } from "../../lib/platform/media";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
-import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { preloadSoon } from "../../lib/idle";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import { isTerminalFocusExitShortcut } from "../../lib/interaction/shortcuts";

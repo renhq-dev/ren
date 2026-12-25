@@ -14,7 +14,7 @@ import {
 import { ensureEllipsis, truncateText } from "./labelText";
 import { parseMessageSegments } from "./segments";
 import { summarizeFinishedSteps, type StepsDiffSummary } from "./stepsSummary";
-import { describeTool, formatLiveLabel } from "./toolDescription";
+import { describeTool } from "./toolDescription";
 import { readText } from "./daemonTools";
 import { stepStartMs } from "./toolCalls";
 import { threadDisplayName } from "../threads/threads";
@@ -358,13 +358,6 @@ export function harnessSwitchSummary(change: HarnessSwitch): string | null {
   const count = context.includedItems;
   if (count === 0) return "Nothing carried over";
   return `${count} ${count === 1 ? "item" : "items"} carried over`;
-}
-
-export function formatToolActivityLabel(
-  item: TimelineItem,
-  threadNames?: ReadonlyMap<string, string>,
-): string {
-  return formatLiveLabel(describeTool(item, threadNames));
 }
 
 function rawReasoningHeading(text: string | undefined): string | null {
@@ -800,10 +793,6 @@ export function stepsGroupSummary(items: readonly TimelineItem[]): StepsGroupHea
     label: thoughtCount === 1 ? "Thought" : `${thoughtCount} thoughts`,
     runningCount: 0,
   };
-}
-
-export function stepsGroupHeader(items: readonly TimelineItem[]): StepsGroupHeader {
-  return stepsGroupSummary(items);
 }
 
 const GENERIC_WORKING_LABELS = new Set(["Starting…", "Thinking…"]);

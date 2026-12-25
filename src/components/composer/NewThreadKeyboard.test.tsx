@@ -189,8 +189,6 @@ function mountStage(options: { height: number; centered: boolean }) {
             onHeightChange={setDock}
             centerLift={centered() ? lift() : 0}
             handleRef={(handle) => (arm = handle?.armLaunchGlide ?? null)}
-            onDictatingChange={() => {}}
-            onFocusChange={() => {}}
             readSentPrompts={() => []}
             onEngage={() => {}}
           />

@@ -63,7 +63,7 @@ describe("collectHarnessIds", () => {
       kilo: { enabled: false },
       " Junie ": {},
     });
-    expect([...ids].slice().sort()).toEqual(["claude", "junie", "kilo"]);
+    expect([...ids].sort()).toEqual(["claude", "junie", "kilo"]);
   });
 });
 

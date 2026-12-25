@@ -1,4 +1,4 @@
-import { batch, createMemo, Show, untrack, type Accessor } from "solid-js";
+import { batch, createMemo, Show, type Accessor } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import type { ApiKeyStore } from "../lib/usage/apiKeyStore";
@@ -9,7 +9,7 @@ import type { BootPhase } from "../lib/boot";
 import type { HarnessSubagentStore } from "../lib/threads/harnessSubagents";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
 import { fileReadHostId, type FileOrigin } from "../lib/media/filePreview";
-import { createHostScope, type HostScope } from "../lib/daemon/hostScope";
+import type { HostScope } from "../lib/daemon/hostScope";
 import type { LocationGitStore } from "../lib/git/locationGitStore";
 import { buildNewThreadCatalog } from "../lib/locations/locationCatalog";
 import type { createNewThreadStore } from "../lib/threads/newThreadStore";
@@ -37,7 +37,6 @@ import { SettingsDialog } from "./settings/SettingsDialog";
 import { GitDialog } from "./git/GitDialog";
 import { NameDialogHost } from "./ui/NameDialog";
 import { ArchiveWarningDialogHost } from "./thread/ArchiveWarningDialog";
-import { SubagentDialog } from "./thread/SubagentDialog";
 import { TerminalDialog } from "./terminals/TerminalDialog";
 import { ThreadPeekDialog, type ThreadPeekSummary } from "./thread/ThreadPeekDialog";
 import { FilePreviewDialog } from "./timeline/FilePreviewDialog";
@@ -229,17 +228,6 @@ export function AppOverlays(props: AppOverlaysProps) {
     }
   };
   const gitBranch = createMemo(() => props.locationGit.location()?.branch ?? null);
-  const subagentHostId = createMemo(() =>
-    hostIdFromKey(props.threadDialogs.subagentParentThreadId()),
-  );
-  const subagentOpen = createMemo(() => props.threadDialogs.selectedSubagent() !== null);
-  const subagentScope = createHostScope({
-    daemon: untrack(() => props.daemon),
-    hostId: subagentHostId,
-    client: () => props.threadDialogs.subagentClient(),
-    primaryCatalog: () => props.harnessCatalog.catalog(),
-    enabled: subagentOpen,
-  });
   const aheadCount = createMemo(() => props.locationGit.location()?.aheadCount ?? 0);
   const behindCount = createMemo(() => props.locationGit.location()?.behindCount ?? 0);
   const historyBinding = {
@@ -353,26 +341,6 @@ export function AppOverlays(props: AppOverlaysProps) {
         onRetrySignIn={props.threadDialogs.retrySignIn}
         getReturnFocusEl={props.threadDialogs.terminalReturnFocus}
         onClose={props.threadDialogs.closeTerminal}
-      />
-      <SubagentDialog
-        client={props.threadDialogs.subagentClient()}
-        subscription={props.harnessSubagents.subscription(
-          props.threadDialogs.subagentParentThreadId(),
-        )}
-        onRecover={props.harnessSubagents.recover}
-        parentThreadId={props.threadDialogs.subagentParentThreadId()}
-        subagent={props.threadDialogs.selectedSubagent()}
-        cwd={selectedCwd()}
-        threads={props.daemon.threads()}
-        catalog={subagentScope.catalog()}
-        alternateAccounts={subagentScope.alternateAccounts()}
-        isMobile={props.layout.isMobile()}
-        byKeyboard={props.threadDialogs.subagentOpenedByKeyboard()}
-        getReturnFocusEl={props.threadDialogs.subagentReturnFocus}
-        restoreFocus={props.threadDialogs.subagentRestoreFocus()}
-        onTimeline={props.harnessSubagents.onTimeline}
-        onClick={props.onDialogClick}
-        onClose={props.threadDialogs.closeSubagent}
       />
       <ThreadPeekDialog
         peek={props.peek}

@@ -1,5 +1,5 @@
 import { batch, createEffect, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
-import { prefersReducedMotion } from "./gestures";
+import { prefersReducedMotion } from "../platform/media";
 
 export const TITLE_REVEAL_IN_MS = 220;
 export const DEFAULT_UNTITLED_FALLBACK = "New thread";

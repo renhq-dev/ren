@@ -14,7 +14,7 @@ import {
 import Check from "lucide-solid/icons/check";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
-import { prefersReducedMotion } from "../../lib/motion/gestures";
+import { prefersReducedMotion } from "../../lib/platform/media";
 import { diffOrderMode, setDiffOrderMode, type DiffOrderMode } from "../../lib/git/diffOrder";
 import { diffLayoutMode, setDiffLayoutMode, type DiffLayoutMode } from "../../lib/git/fileTree";
 import { isRowVisibleInList, railKeyIntent, scrollRowIntoView } from "../../lib/git/gitHistory";

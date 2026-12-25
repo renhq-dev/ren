@@ -11,7 +11,7 @@ import {
 import { createDeferredClose } from "../interaction/dialog";
 import { isImeComposing } from "../interaction/ime";
 import { focusFirstAvailable, isFocusLost } from "../interaction/focusHandoff";
-import { bindMobileDrawerDrag, prefersReducedMotion } from "../motion/gestures";
+import { bindMobileDrawerDrag } from "../motion/gestures";
 import {
   canDockRightSidebar,
   clampRightSidebarWidth,
@@ -23,7 +23,7 @@ import {
   maxRightSidebarWidthForViewport,
   saveLayoutPrefs,
 } from "./layout";
-import { MOBILE_BREAKPOINT } from "../platform/media";
+import { MOBILE_BREAKPOINT, prefersReducedMotion } from "../platform/media";
 import {
   hasPopover,
   isModalOpen,

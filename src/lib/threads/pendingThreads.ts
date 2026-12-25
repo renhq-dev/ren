@@ -168,7 +168,6 @@ interface PendingThreadsOverlayOptions {
   setThreadPinned: (threadId: string, pinned: boolean) => void;
   setThreadUnread: (threadId: string, unread: boolean) => void;
   optimistic: OptimisticStore;
-  fallbackThreadId: Accessor<string | null>;
   clearDraftIfFor: (threadId: string) => void;
 }
 
@@ -298,7 +297,7 @@ export function createPendingThreadsOverlay(options: PendingThreadsOverlayOption
       if (sidebar.unreadIds.includes(threadId)) options.setThreadUnread(threadId, false);
       clearPending(threadId);
       if (options.selectedId() === threadId) {
-        options.setSelectedId(options.fallbackThreadId());
+        options.setSelectedId(null);
       }
     });
   };

@@ -7,7 +7,7 @@ import { haptic } from "../../lib/platform/platform";
 import type { SidebarFolder } from "@ren/protocol/ren/sidebar";
 import rows from "./MenuRows.module.css";
 import styles from "./FolderMenuRows.module.css";
-import { requestName } from "./NameDialog";
+import { requestName } from "../../lib/interaction/namePrompt";
 import { StatusDot } from "./StatusDot";
 
 interface FolderMenuRowsProps {

@@ -446,7 +446,7 @@ function sortRoots(
   leadThreadId: string | null,
 ): SidebarSections {
   const sorted = (nodes: readonly SidebarNode[]) =>
-    [...nodes].slice().sort((a, b) => compareNodes(a, b, mode, lock));
+    [...nodes].sort((a, b) => compareNodes(a, b, mode, lock));
   const led = (nodes: SidebarNode[]) => {
     const lead = leadThreadId ? nodes.findIndex((n) => n.thread.id === leadThreadId) : -1;
     if (lead > 0) nodes.unshift(...nodes.splice(lead, 1));

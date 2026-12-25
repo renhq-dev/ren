@@ -102,7 +102,7 @@ function applyAuthoritativeDefaultEnabled(
 }
 
 export function sortUsageReports(reports: readonly UsageReportEntry[]): UsageReportEntry[] {
-  return [...reports].slice().sort((a, b) => {
+  return [...reports].sort((a, b) => {
     const aUnresolved = a.unresolved ? 1 : 0;
     const bUnresolved = b.unresolved ? 1 : 0;
     if (aUnresolved !== bUnresolved) return aUnresolved - bUnresolved;

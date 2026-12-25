@@ -5,7 +5,6 @@ import {
   bindFloatingNoticeDrag,
   bindMobileDrawerDrag,
   classifyAxisDrag,
-  completeDurationMs,
   DRAWER_OVERSHOOT_LIMIT_PX,
   NOTICE_OVERSHOOT_LIMIT_PX,
   parseTranslate,
@@ -13,7 +12,6 @@ import {
   rubberband,
   SCROLL_TOP_COOLDOWN_MS,
   SHEET_OVERSHOOT_LIMIT_PX,
-  snapBackDurationMs,
   visibleExtent,
 } from "./gestures";
 
@@ -112,12 +110,7 @@ describe("gestures", () => {
       rubberband(100_000, DRAWER_OVERSHOOT_LIMIT_PX) < DRAWER_OVERSHOOT_LIMIT_PX,
     ]).toEqual([0, true, true]);
     expect([visibleExtent(420, 100, 300), visibleExtent(90, 130, 360)]).toEqual([320, 1]);
-    expect([
-      releaseCompletes(160, 400, 0),
-      releaseCompletes(14, 400, 3000),
-      completeDurationMs(300, 4),
-      snapBackDurationMs(900),
-    ]).toEqual([true, false, 220, 320]);
+    expect([releaseCompletes(160, 400, 0), releaseCompletes(14, 400, 3000)]).toEqual([true, false]);
     expect([
       classifyAxisDrag(9, 0, 1.2),
       classifyAxisDrag(10, 0, 1.2),

@@ -232,7 +232,7 @@ function parseCronField(source: string, min: number, max: number): number[] | nu
     if (start < min || end > max || start > end) return null;
     for (let value = start; value <= end; value += Number(match.at(4) ?? 1)) values.add(value);
   }
-  return [...values].slice().sort((a, b) => a - b);
+  return [...values].sort((a, b) => a - b);
 }
 
 function evenStep(values: readonly number[], size: number): number | null {

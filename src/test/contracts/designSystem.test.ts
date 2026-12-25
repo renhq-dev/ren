@@ -188,7 +188,6 @@ const RAW_COPY_IMPORT_ALLOWLIST = new Set([
 const REQUIRED_HOST_ID_DIALOGS = new Set([
   "src/components/git/GitDialog.tsx",
   "src/components/terminals/TerminalDialog.tsx",
-  "src/components/thread/SubagentDialog.tsx",
   "src/components/thread/ThreadPeekDialog.tsx",
   "src/components/timeline/FilePreviewDialog.tsx",
   "src/components/timeline/VisualDialog.tsx",

@@ -40,7 +40,7 @@ A path or ID from another host must never be read or opened on this one.
   - `data-host-id="<hostId>"`: that host.
   - `data-host-id=""`: the primary host.
   - No attribute: unresolved, which is not the same as local. Previews read through the composer's host, and every local file action stays hidden.
-- Set the attribute on each new surface that renders thread or workspace content, including `GitDialog`, `TerminalDialog`, `SubagentDialog`, `ThreadPeekDialog`, `FilePreviewDialog`, `VisualDialog`, `RightSidebar`, sender links, and `/?design` specimens. Local surfaces need the explicit empty value.
+- Set the attribute on each new surface that renders thread or workspace content, including `GitDialog`, `TerminalDialog`, `ThreadPeekDialog`, `FilePreviewDialog`, `VisualDialog`, `RightSidebar`, sender links, and `/?design` specimens. Local surfaces need the explicit empty value.
 - `RightSidebarPanel` takes `remote` from `locationGit.remote()` instead of looking the host up, so `Reveal in Finder` stays hidden after a host leaves the pool.
 - Moving a draft to another host drops its uploads, because they exist only on the old host.
 

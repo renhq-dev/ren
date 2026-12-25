@@ -196,7 +196,6 @@ export default function App() {
     harnessCatalog: harnessCatalog.catalog,
     harnessesSettled: harnessCatalog.loaded,
     locationsSettled: () => daemon.initialLoaded(),
-    fallbackThreadId: () => navigation.fallbackThreadId(),
     draftPresented: () => stageSwitch?.presented().kind === "draft",
     onLaunch: () => mainStage?.armLaunch(),
   });
@@ -380,7 +379,6 @@ export default function App() {
     readyThread,
     readyThreadId,
     threadLocation: locationGit.threadLocation,
-    harnessSubagents: threadActivity.harnessSubagents,
     onVerifySignIn: (page, hostId) =>
       settings.openSettings({ tab: "harnesses", page }, null, hostId),
   });

@@ -133,6 +133,7 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
     "lib/interaction",
     "lib/media",
     "lib/motion",
+    "lib/platform",
     "lib/prWatch",
     "lib/threads",
     "lib/usage",
@@ -155,10 +156,7 @@ const FS_SCAN_ALLOWLIST = new Set([
   "src/lib/platform/viewport.test.ts",
 ]);
 
-const LIB_COMPONENT_RUNTIME_ALLOWLIST = new Set([
-  "src/lib/motion/hoverGlide.ts",
-  "src/lib/terminals/terminalViewActions.ts",
-]);
+const LIB_COMPONENT_RUNTIME_ALLOWLIST = new Set(["src/lib/motion/hoverGlide.ts"]);
 
 const TOP_LEVEL_LIB_ALLOWLIST = new Set(["src/lib/memoryTrim.ts"]);
 
@@ -188,7 +186,6 @@ const FOCUSABLE_SELECTOR_RE =
 
 const RUNTIME_REEXPORT_ALLOWLIST = new Set([
   "src/lib/git/locationGitStore.ts",
-  "src/lib/motion/gestures.ts",
   "src/lib/sidebar/sidebar.ts",
   "src/lib/timeline/turns.ts",
   "src/lib/voice/dictation.ts",

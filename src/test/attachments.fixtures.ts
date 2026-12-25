@@ -1,4 +1,4 @@
-import type { ImageAttachment, UploadedFileAttachment } from "./images";
+import type { ImageAttachment, UploadedFileAttachment } from "../lib/composer/images";
 
 export const imageAttachment = (): ImageAttachment => ({
   id: "local-1",

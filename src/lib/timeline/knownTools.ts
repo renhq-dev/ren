@@ -1,6 +1,5 @@
 import { describeDaemonTool, firstLine, readMcpTool, readText } from "./daemonTools";
 import type { TimelineItem } from "./timeline";
-import { ensureEllipsis, truncateText } from "./labelText";
 import type { StepAction, StepIconKind, ToolDescription, ToolVerbs } from "./toolDescription";
 import { readRecord } from "../records";
 
@@ -260,9 +259,6 @@ export function describeKnownTool(
       targetKind: "text",
       icon: "web",
       action: "web",
-      live: query
-        ? ensureEllipsis(`Searching web for “${truncateText(query, 24)}”`)
-        : "Searching web…",
     };
   }
   const name = item.name ?? "";

@@ -66,6 +66,23 @@ it("follows one thread's background work and shows its last known items at once 
   expect([ref.mock.calls, stop.mock.calls]).toEqual([[["b"]], [[item]]]);
   dispose();
   expect(subs.every((sub) => vi.mocked(sub.release).mock.calls.length === 1)).toBe(true);
+
+  const isolated = createRoot((d) => {
+    const [threadId] = createSignal("a");
+    const nextStore = createThreadActivityStore({
+      client: () => client,
+      clientEpoch: () => 1,
+      threadId,
+      node: () => null,
+      findNode: () => undefined,
+      primaryHostId: () => null,
+      hostLabelFor: () => null,
+      harnessSubagents: () => [],
+    });
+    return { nextStore, dispose: d };
+  });
+  expect([isolated.nextStore.bgItems(), isolated.nextStore.bgKnown()]).toEqual([[], false]);
+  isolated.dispose();
 });
 
 it("clears stale cached background work on return when the node reports none without reacting to live node updates", () => {

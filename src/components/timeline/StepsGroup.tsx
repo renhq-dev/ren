@@ -66,7 +66,7 @@ import {
   isStepsGroupOpen,
   readToolImage,
   sameStepsGroupHeader,
-  stepsGroupHeader,
+  stepsGroupSummary,
   type StepsGroupHeader,
   type ToolImage,
 } from "../../lib/timeline/turns";
@@ -238,7 +238,7 @@ function StepsGroupHeaderRow(props: {
   active: boolean;
   onToggle: () => void;
 }) {
-  const rawHeader = createMemo(() => stepsGroupHeader(props.items), undefined, {
+  const rawHeader = createMemo(() => stepsGroupSummary(props.items), undefined, {
     equals: sameStepsGroupHeader,
   });
   const header = createStepsHeaderHold({

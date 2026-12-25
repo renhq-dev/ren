@@ -2,9 +2,8 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HarnessSubagentInfo, RenDaemonClient } from "../../lib/daemon/daemon";
-import { SubagentDialog } from "./SubagentDialog";
-import "./SubagentView";
-import styles from "./SubagentDialog.module.css";
+import SubagentView from "./SubagentView";
+import styles from "./SubagentView.module.css";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
 let host: HTMLDivElement;
@@ -44,11 +43,10 @@ const page = (rows: Array<{ seq: number; item: Record<string, unknown> }>, hasOl
   hasOlder,
 });
 
-function mountDialog(opts: {
+function mountView(opts: {
   client: RenDaemonClient;
   parentThreadId?: string;
   subagent?: HarnessSubagentInfo;
-  catalog?: Parameters<typeof SubagentDialog>[0]["catalog"];
   cwd?: string;
   onTimeline?: (
     handler: (ref: { parentAgentId: string; subagentId: string }) => void,
@@ -56,20 +54,15 @@ function mountDialog(opts: {
 }) {
   dispose = render(
     () => (
-      <SubagentDialog
+      <SubagentView
         client={opts.client}
         subscription="ready"
         parentThreadId={opts.parentThreadId ?? "parent-1"}
         subagent={opts.subagent ?? SUBAGENT}
-        catalog={opts.catalog}
         cwd={opts.cwd ?? "/tmp/repo"}
         threads={[]}
-        isMobile={false}
-        getReturnFocusEl={() => null}
         onTimeline={opts.onTimeline ?? (() => () => {})}
         onRecover={() => {}}
-        onClick={() => {}}
-        onClose={() => {}}
       />
     ),
     host,
@@ -81,7 +74,7 @@ function setupReveal() {
   const fetch = vi.fn(() => new Promise((resolve) => (resolveFetch = resolve)));
   let resolveFetch: ((value: unknown) => void) | undefined;
   const client = { fetchProviderSubagentTimeline: fetch } as unknown as RenDaemonClient;
-  mountDialog({ client });
+  mountView({ client });
   const attachScroll = (el: HTMLElement) => {
     let scrollHeight = 2000;
     let scrollTop = 0;
@@ -104,40 +97,7 @@ function setupReveal() {
   return { frames, getResolve: () => resolveFetch, attachScroll };
 }
 
-describe("SubagentDialog", () => {
-  it("reads remote parent transcript images through the parent host, never /local-image", async () => {
-    const readFile = vi.fn(() => new Promise<never>(() => {}));
-    const client = {
-      readFile,
-      fetchProviderSubagentTimeline: vi.fn().mockResolvedValue(
-        page([
-          {
-            seq: 1,
-            item: {
-              type: "assistant_message",
-              text: "![plot](/home/peer/plot.png)",
-              messageId: "a1",
-            },
-          },
-        ]),
-      ),
-    } as unknown as RenDaemonClient;
-    mountDialog({ client, parentThreadId: "srv_gpu:parent-1", cwd: "/home/peer" });
-    await vi.waitFor(() => expect(readFile).toHaveBeenCalled());
-    expect(readFile.mock.calls[0]).toEqual([
-      "/home/peer",
-      "plot.png",
-      undefined,
-      expect.any(Number),
-      expect.any(Number),
-    ]);
-    expect(
-      [...document.querySelectorAll("img")].some((img) =>
-        (img.getAttribute("src") ?? "").includes("/local-image"),
-      ),
-    ).toBe(false);
-  });
-
+describe("SubagentView", () => {
   it("renders a settled trailing assistant message until successive snapshots grow while running", async () => {
     vi.useFakeTimers();
     const handlers = new Set<(ref: { parentAgentId: string; subagentId: string }) => void>();
@@ -160,7 +120,7 @@ describe("SubagentDialog", () => {
         };
       }),
     } as unknown as RenDaemonClient;
-    mountDialog({
+    mountView({
       client,
       subagent: { ...SUBAGENT, status: "running" },
       onTimeline: (handler) => {
@@ -189,7 +149,7 @@ describe("SubagentDialog", () => {
       ),
     } as unknown as RenDaemonClient;
     const [status, setStatus] = createSignal("running");
-    mountDialog({
+    mountView({
       client,
       get subagent() {
         return { ...SUBAGENT, status: status() };
@@ -269,7 +229,7 @@ describe("SubagentDialog", () => {
             (resolve) => (resolveRetry = () => resolve({ ...tail, rows: [], hasOlder: false })),
           ),
       );
-    mountDialog({
+    mountView({
       client: { fetchProviderSubagentTimeline: fetchPage } as unknown as RenDaemonClient,
     });
 
@@ -290,46 +250,6 @@ describe("SubagentDialog", () => {
     await vi.waitFor(() => expect(fetchPage).toHaveBeenCalledTimes(3));
     expect(document.querySelector('[role="region"] [role="alert"]')).toBeNull();
     resolveRetry();
-  });
-
-  it("renders model icon and formatted model label in header when known, and omits it when null", async () => {
-    const client = {
-      fetchProviderSubagentTimeline: vi.fn().mockResolvedValue(page([])),
-    } as unknown as RenDaemonClient;
-    mountDialog({
-      client,
-      subagent: {
-        ...SUBAGENT,
-        provider: "claude",
-        model: "claude-haiku-4-5",
-        subtitle: "Explore, High, 16.5k tokens",
-      },
-      catalog: [
-        {
-          provider: "claude",
-          label: "Claude Code",
-          models: [{ id: "claude-haiku-4-5", label: "Haiku 4.5", thinkingOptions: [] }],
-          modes: [],
-        },
-      ],
-    });
-    const meta = await vi.waitFor(() => document.querySelector<HTMLElement>(`.${styles.meta}`)!);
-    expect(meta.textContent).toContain("Finished");
-    expect(meta.textContent).toContain("Haiku 4.5");
-    expect(meta.textContent).toContain("Explore, High, 16.5k tokens");
-    expect(meta.querySelector(`.${styles.metaModel} svg`)).not.toBeNull();
-
-    dispose?.();
-    dispose = null;
-    mountDialog({
-      client,
-      subagent: { ...SUBAGENT, model: null, subtitle: "Explore" },
-    });
-    const fallbackMeta = await vi.waitFor(() =>
-      document.querySelector<HTMLElement>(`.${styles.meta}`)!,
-    );
-    expect(fallbackMeta.querySelector(`.${styles.metaModel}`)).toBeNull();
-    expect(fallbackMeta.textContent).toContain("Explore");
   });
 
   it("paces TurnStatusRow working status and active StepsGroup headers in SubagentView and flushes when the subagent completes", async () => {
@@ -425,7 +345,7 @@ describe("SubagentDialog", () => {
       })),
     } as unknown as RenDaemonClient;
     const [status, setStatus] = createSignal("running");
-    mountDialog({
+    mountView({
       client,
       get subagent() {
         return { ...SUBAGENT, status: status() };

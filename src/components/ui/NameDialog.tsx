@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import { errorText } from "../../lib/errorText";
+import { clearNameRequest, nameRequest, type NameRequest } from "../../lib/interaction/namePrompt";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { createDelayedPending } from "../../lib/pending";
 import { Button } from "./Button";
@@ -10,23 +11,6 @@ import form from "./FormControls.module.css";
 import { ErrorBanner } from "./States";
 import styles from "./NameDialog.module.css";
 import { discardChangesConfirm } from "../../lib/settings/settingsDirtyGuard";
-
-interface NameRequest {
-  title: string;
-  inputLabel: string;
-  placeholder: string;
-  maxLength: number;
-  initialValue: string;
-  submitLabel: string;
-  errorFallback: string;
-  normalize: (value: string) => string | null;
-  returnFocus?: () => HTMLElement | null | undefined;
-  onSubmit: (value: string) => void | Promise<void>;
-}
-
-const [request, setRequest] = createSignal<NameRequest | null>(null);
-
-export const requestName = (next: NameRequest) => setRequest(next);
 
 type NameGuard = (reason: OverlayCloseReason) => boolean;
 
@@ -166,24 +150,24 @@ function NameForm(props: NameFormProps) {
 
 export function NameDialogHost(props: { sheet: boolean }) {
   const [savingFor, setSavingFor] = createSignal<NameRequest | null>(null);
-  const isSaving = () => savingFor() !== null && savingFor() === request();
+  const isSaving = () => savingFor() !== null && savingFor() === nameRequest();
 
   let guard: NameGuard | null = null;
   let lastReturnFocus: (() => HTMLElement | null | undefined) | undefined;
   const close = (reason: OverlayCloseReason) => {
     if (isSaving() || guard?.(reason)) return;
-    setRequest(null);
+    clearNameRequest();
   };
 
   return (
     <Dialog
-      when={request()}
+      when={nameRequest()}
       sheet={props.sheet}
       expandForKeyboard
       class={styles.dialog}
-      aria-label={request()?.title ?? ""}
+      aria-label={nameRequest()?.title ?? ""}
       returnFocus={() => {
-        const current = request();
+        const current = nameRequest();
         if (current) lastReturnFocus = current.returnFocus;
         return lastReturnFocus?.();
       }}
@@ -197,8 +181,8 @@ export function NameDialogHost(props: { sheet: boolean }) {
           <NameForm
             request={current()}
             saving={saving()}
-            onSaving={(next) => setSavingFor(next ? request() : null)}
-            onDone={() => setRequest(null)}
+            onSaving={(next) => setSavingFor(next ? nameRequest() : null)}
+            onDone={clearNameRequest}
             onRegisterGuard={(next) => {
               guard = next;
             }}

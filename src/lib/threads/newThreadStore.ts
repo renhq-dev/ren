@@ -147,7 +147,9 @@ interface NewThreadStoreOptions {
   daemon: Pick<
     ReturnType<typeof createDaemonStore>,
     | "threads"
+    | "primaryThreads"
     | "locations"
+    | "primaryLocations"
     | "projects"
     | "profiles"
     | "connState"
@@ -174,7 +176,6 @@ interface NewThreadStoreOptions {
   harnessCatalog: () => readonly HarnessCatalogEntry[];
   harnessesSettled?: () => boolean;
   locationsSettled?: () => boolean;
-  fallbackThreadId: () => string | null;
   draftPresented?: () => boolean;
   onLaunch?: () => void;
 }
@@ -212,7 +213,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     setThreadPinned: sidebar.setThreadPinned,
     setThreadUnread: sidebar.setThreadUnread,
     optimistic,
-    fallbackThreadId: options.fallbackThreadId,
     clearDraftIfFor: clearNewThreadDraftIfFor,
   });
 

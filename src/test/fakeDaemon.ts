@@ -1,4 +1,4 @@
-import { asHostId, type HostInfo } from "../lib/daemon/hostRef";
+import { asHostId, isRemoteHostKey, type HostInfo } from "../lib/daemon/hostRef";
 import type { createDaemonStore, RenDaemonClient } from "../lib/daemon/daemon";
 import type { HostPool, PeerChannel } from "../lib/daemon/hostPool";
 import type { HostProfiles } from "../lib/daemon/profiles";
@@ -117,5 +117,16 @@ export function fakeDaemon(overrides: Partial<DaemonStore> = {}) {
       alternateAccounts: base.alternateAccounts(),
     }),
   });
-  return { getClientForHost, getClientForThread, getHostContext, ...base };
+  const primaryThreads =
+    overrides.primaryThreads ?? (() => base.threads().filter((a) => !isRemoteHostKey(a.id)));
+  const primaryLocations =
+    overrides.primaryLocations ?? (() => base.locations().filter((w) => !isRemoteHostKey(w.id)));
+  return {
+    getClientForHost,
+    getClientForThread,
+    getHostContext,
+    ...base,
+    primaryThreads,
+    primaryLocations,
+  };
 }

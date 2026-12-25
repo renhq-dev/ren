@@ -1,7 +1,6 @@
 import { firstLine, humanizeName, readMcpTool, readText } from "./daemonTools";
 import { fileBaseName } from "../links";
 import { cleanCommand, describeKnownTool, formatHost, INLINE_URL } from "./knownTools";
-import { ensureEllipsis, truncateText } from "./labelText";
 import { isUuid, type TimelineItem } from "./timeline";
 import { readRecord } from "../records";
 
@@ -39,7 +38,6 @@ export interface ToolDescription {
   icon: StepIconKind;
   action?: StepAction;
   tag?: string;
-  live?: string;
 }
 
 const MCP_ARGUMENT_MAX = 80;
@@ -59,7 +57,6 @@ function describeDetail(item: TimelineItem): ToolDescription {
     const value = detail[key];
     return typeof value === "string" ? value : "";
   };
-  const liveName = `Running ${item.name ?? "tool"}…`;
   const file = (verbs: ToolVerbs, action: "edit" | "read"): ToolDescription => {
     const path = raw("filePath");
     return {
@@ -68,10 +65,9 @@ function describeDetail(item: TimelineItem): ToolDescription {
       targetKind: "path",
       icon: action,
       action,
-      live: path ? ensureEllipsis(`${verbs[1]} ${truncateText(fileBaseName(path), 32)}`) : liveName,
     };
   };
-  const named = (target: string, live = liveName): ToolDescription => {
+  const named = (target: string): ToolDescription => {
     const name = humanizeName(item.name ?? "");
     return {
       verbs: [name, name],
@@ -79,7 +75,6 @@ function describeDetail(item: TimelineItem): ToolDescription {
       targetKind: "text",
       icon: "mcp",
       action: ACTION_BY_TOOL_NAME.get(item.name ?? ""),
-      live,
     };
   };
 
@@ -93,7 +88,6 @@ function describeDetail(item: TimelineItem): ToolDescription {
           target: proxied[1],
           targetKind: "text",
           icon: "mcp",
-          live: ensureEllipsis(`Running ${truncateText(command, 36)}`),
         };
       }
       const cleaned = firstLine(cleanCommand(command));
@@ -103,7 +97,6 @@ function describeDetail(item: TimelineItem): ToolDescription {
         targetKind: "code",
         icon: "terminal",
         action: "command",
-        live: cleaned ? ensureEllipsis(`Running ${truncateText(cleaned, 36)}`) : "Running command…",
       };
     }
     case "edit":
@@ -121,7 +114,6 @@ function describeDetail(item: TimelineItem): ToolDescription {
         targetKind: "text",
         icon: "search",
         action: "search",
-        live: query ? ensureEllipsis(`Searching “${truncateText(query, 28)}”`) : "Searching files…",
       };
     }
     case "fetch": {
@@ -132,53 +124,32 @@ function describeDetail(item: TimelineItem): ToolDescription {
         targetKind: "text",
         icon: "web",
         action: "fetch",
-        live: url
-          ? ensureEllipsis(`Fetching ${truncateText(formatHost(url), 32)}`)
-          : "Fetching URL…",
       };
     }
-    case "sub_agent": {
-      const description = raw("description").trim();
-      const kind = raw("subAgentType").trim();
-      const live = description
-        ? `Waiting on ${truncateText(description, 32)}`
-        : `Running ${truncateText(kind, 28) || "subagent"}`;
+    case "sub_agent":
       return {
         verbs: ["Subagent", "Subagent"],
         target: firstLine(readText(detail.description)),
         targetKind: "text",
         icon: "subagent",
         action: "subagent",
-        live: ensureEllipsis(live),
       };
-    }
-    case "worktree_setup": {
-      const branch = raw("branchName");
+    case "worktree_setup":
       return {
         verbs: ["Set up worktree", "Setting up worktree"],
-        target: readText(branch),
+        target: readText(raw("branchName")),
         targetKind: "text",
         icon: "worktree_setup",
-        live: branch
-          ? ensureEllipsis(`Setting up ${truncateText(branch, 28)}`)
-          : "Setting up worktree…",
       };
-    }
     case "plan":
       return {
         verbs: ["Planned", "Planning"],
         target: firstLine(readText(detail.text)),
         targetKind: "text",
         icon: "plan",
-        live: "Planning…",
       };
-    case "plain_text": {
-      const label = raw("label").trim() || raw("text").trim();
-      return named(
-        firstLine(readText(detail.label) || readText(detail.text)),
-        label ? ensureEllipsis(truncateText(label, 38)) : undefined,
-      );
-    }
+    case "plain_text":
+      return named(firstLine(readText(detail.label) || readText(detail.text)));
     default: {
       const values = Object.values(readRecord(detail.input) ?? {});
       const argument = values.find((value) => typeof value === "string" && value.trim());
@@ -195,10 +166,6 @@ function mcpTarget(input: Record<string, unknown> | null): string {
       (text) => text && text.length <= MCP_ARGUMENT_MAX && !isUuid(text) && !INLINE_URL.test(text),
     );
   return argument ? formatHost(argument) : "";
-}
-
-export function formatLiveLabel({ verbs, target, live }: ToolDescription): string {
-  return live ?? ensureEllipsis(target ? `${verbs[1]} ${truncateText(target, 32)}` : verbs[1]);
 }
 
 export function describeTool(
@@ -225,7 +192,6 @@ export function describeTool(
       target: firstLine(prompt),
       targetKind: "text",
       icon: "image",
-      live: "Generating image…",
     };
   }
   return describeDetail(item);

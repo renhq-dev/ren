@@ -90,7 +90,6 @@ const mount = (
         onCommit={(next: string, _mentions: DraftMentionBinding[]) => setText(next)}
         onFiles={() => {}}
         onSubmit={onSubmit}
-        onFocusChange={() => {}}
       >
         {null}
       </ComposerInput>
@@ -155,7 +154,6 @@ describe("ComposerInput refocus", () => {
           onCommit={() => {}}
           onFiles={() => {}}
           onSubmit={() => {}}
-          onFocusChange={() => {}}
         >
           {null}
         </ComposerInput>
@@ -912,7 +910,6 @@ describe("ComposerInput skill list", () => {
           onCommit={(next: string) => setText(next)}
           onFiles={() => {}}
           onSubmit={() => {}}
-          onFocusChange={() => {}}
         >
           {null}
         </ComposerInput>

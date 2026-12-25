@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
-import { prefersReducedMotion } from "../../lib/motion/gestures";
+import { prefersReducedMotion } from "../../lib/platform/media";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { onSurfaceChange, surface } from "../../lib/surface";
 import {

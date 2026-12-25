@@ -452,7 +452,6 @@ describe("createDaemonStore", () => {
           },
           optimistic,
           harnessCatalog: () => [],
-          fallbackThreadId: () => null,
         });
         createThreadRouter({
           ready: store.initialLoaded,

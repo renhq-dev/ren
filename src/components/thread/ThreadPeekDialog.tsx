@@ -476,19 +476,10 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                     subscription={view().bridge.subscriptionFor(view().harness.parentThreadId)}
                     parentThreadId={view().harness.parentThreadId}
                     subagent={view().sub}
-                    shown={view().sub}
                     cwd={view().bridge.cwdFor(view().harness.parentThreadId)}
                     threads={props.threads}
-                    catalog={props.scope.catalog()}
-                    alternateAccounts={props.scope.alternateAccounts()}
-                    isMobile={props.isMobile}
-                    byKeyboard={peek.openedByKeyboard()}
-                    getReturnFocusEl={peek.returnFocusEl}
-                    restoreFocus={peek.restoreFocus()}
                     onTimeline={view().bridge.onTimeline}
                     onRecover={view().bridge.onRecover}
-                    onClick={props.onClick}
-                    onClose={() => peek.close()}
                   />
                 </LazyBoundary>
               )}

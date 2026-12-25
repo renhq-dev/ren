@@ -1500,7 +1500,6 @@ describe("CSS browser, minifier, and perf invariants", () => {
 
   it("opens everything read from a thread in the shared ReadingDialog shell", () => {
     const readers = [
-      "src/components/thread/SubagentDialog.tsx",
       "src/components/thread/ThreadPeekDialog.tsx",
       "src/components/timeline/FilePreviewDialog.tsx",
       "src/components/timeline/VisualDialog.tsx",

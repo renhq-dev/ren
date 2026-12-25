@@ -136,7 +136,6 @@ interface ComposerInputProps {
   onCommit: (text: string, mentions: DraftMentionBinding[]) => void;
   onFiles: (files: File[]) => void;
   onSubmit: (mode: DeliveryMode) => void;
-  onFocusChange: (focused: boolean) => void;
   children: JSX.Element;
 }
 
@@ -723,11 +722,9 @@ export function ComposerInput(props: ComposerInputProps) {
               sizing.scheduleSettle();
             }}
             onFocus={(e) => {
-              props.onFocusChange(true);
               captureSelection(e.currentTarget);
             }}
             onBlur={() => {
-              props.onFocusChange(false);
               if (skills().trigger() && !skills().open()) skills().close();
             }}
             onSelect={(e) => {

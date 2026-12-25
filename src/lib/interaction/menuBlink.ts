@@ -1,5 +1,5 @@
 import { createSignal, getOwner, onCleanup, type Accessor } from "solid-js";
-import { prefersReducedMotion } from "../motion/gestures";
+import { prefersReducedMotion } from "../platform/media";
 import { cancelHoverGlidesWithin } from "../motion/hoverGlide";
 
 export const MENU_SELECTION_BLINK_MS = 85;

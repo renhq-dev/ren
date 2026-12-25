@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { imageAttachment, pdfUpload } from "./attachments.fixtures";
+import { imageAttachment, pdfUpload } from "../../test/attachments.fixtures";
 import { messageSendOptions } from "./images";
 import { parseUserFiles } from "../timeline/timeline";
 

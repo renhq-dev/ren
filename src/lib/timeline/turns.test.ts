@@ -12,7 +12,6 @@ import {
   formatDuration,
   formatElapsedSeconds,
   formatRelativeTime,
-  formatToolActivityLabel,
   groupTimelineBlocks,
   harnessSwitchSummary,
   holdsTurnFooter,
@@ -27,7 +26,6 @@ import {
   sameStepsGroupHeader,
   shouldToggleThreadMessageButton,
   shouldToggleThreadMessageCard,
-  stepsGroupHeader,
   stepsGroupSummary,
   stepsKeyAfter,
   runningTurnCommands,
@@ -547,52 +545,7 @@ describe("working status and holds", () => {
 });
 
 describe("labels, headers, and time formatting", () => {
-  it("resolves ren MCP thread names, truncates without double ellipsis, and formats model/switch summaries", () => {
-    const names = new Map([["f84e0ba7-38ff-460e-b5e6-c3814fab8bd3", "captain"]]);
-    const call = (name: string, input: Record<string, unknown> = {}) =>
-      toTimelineItem(
-        makeToolCall(name, { name, status: "running", detail: { type: "unknown", input } }),
-        name,
-      );
-
-    expect(
-      formatToolActivityLabel(
-        call("mcp__ren__send_agent_prompt", { agentId: "f84e0ba7-38ff-460e-b5e6-c3814fab8bd3" }),
-        names,
-      ),
-    ).toBe("Messaging captain…");
-    expect(
-      formatToolActivityLabel(
-        call("mcp__ren__send_agent_prompt", { agentId: "99999999-aaaa-bbbb-cccc-dddddddddddd" }),
-        names,
-      ),
-    ).toBe("Messaging…");
-    expect(
-      formatToolActivityLabel(
-        call("mcp__ren__respond_to_permission", { agentId: "f84e0ba7" }),
-        names,
-      ),
-    ).toBe("Answering prompt captain…");
-    expect(formatToolActivityLabel(call("mcp__linear__get_issue"))).toBe("Get issue…");
-    const agent = (detail: Record<string, unknown>) =>
-      tool("a", "running", { type: "sub_agent", ...detail }, "Agent");
-    expect(
-      formatToolActivityLabel(
-        agent({ subAgentType: "Explore", description: "Audit the waiting states" }),
-      ),
-    ).toBe("Waiting on Audit the waiting states…");
-    expect(formatToolActivityLabel(agent({ subAgentType: "Explore" }))).toBe("Running Explore…");
-
-    const longShell = formatToolActivityLabel(
-      tool(
-        "s",
-        "running",
-        { type: "shell", command: "pnpm exec vitest run src/lib/turns.test.ts --reporter verbose" },
-        "shell",
-      ),
-    );
-    expect(longShell.endsWith("…") && !longShell.includes("……")).toBe(true);
-
+  it("formats model/switch summaries and thread message previews", () => {
     expect(
       resolveModelLabel(
         [
@@ -629,20 +582,20 @@ describe("labels, headers, and time formatting", () => {
     expect(threadMessagePreview("## Title\n\nBody")).toBe("Title");
   });
 
-  it("derives truthful stepsGroupHeader solely from items, equality, open gate, and reveal clamp", () => {
+  it("derives truthful stepsGroupSummary solely from items, equality, open gate, and reveal clamp", () => {
     const running = tool("1", "running", { type: "shell", command: "pnpm test" }, "shell");
     const running2 = tool("2", "running", { type: "shell", command: "pnpm lint" }, "shell");
     const completedRead = tool("3", "completed", { type: "read", filePath: "/w/a.ts" }, "Read");
     const unknownDone = tool("4", "completed", { type: "unknown", input: {} }, "mcp__linear__get");
-    expect(stepsGroupHeader([running, running2])).toEqual({
+    expect(stepsGroupSummary([running, running2])).toEqual({
       label: "",
       runningCount: 2,
     });
-    expect(stepsGroupHeader([completedRead, running])).toEqual({
+    expect(stepsGroupSummary([completedRead, running])).toEqual({
       label: "Read a.ts",
       runningCount: 1,
     });
-    expect(stepsGroupHeader([unknownDone, running])).toEqual({
+    expect(stepsGroupSummary([unknownDone, running])).toEqual({
       label: "1 tool call",
       runningCount: 1,
     });
@@ -820,15 +773,15 @@ describe("labels, headers, and time formatting", () => {
 
     it("compares diff counts and combines completed summary with running count", () => {
       const items = [edit("1", "/w/a.ts", plusTwoMinusOne), run("2", "pnpm test")];
-      const header = stepsGroupHeader(items);
-      expect(sameStepsGroupHeader(header, stepsGroupHeader(items))).toBe(true);
+      const header = stepsGroupSummary(items);
+      expect(sameStepsGroupHeader(header, stepsGroupSummary(items))).toBe(true);
       for (const change of [{ added: 9 }, { removed: 9 }, { suffix: "" }]) {
         expect(
           sameStepsGroupHeader(header, { ...header, diff: { ...header.diff!, ...change } }),
         ).toBe(false);
       }
       expect(sameStepsGroupHeader(header, { ...header, diff: undefined })).toBe(false);
-      expect(stepsGroupHeader([...items, run("3", "pnpm run test:daemon", "running")])).toEqual({
+      expect(stepsGroupSummary([...items, run("3", "pnpm run test:daemon", "running")])).toEqual({
         label: "Edited a.ts",
         diff: { added: 2, removed: 1, suffix: ", ran tests" },
         runningCount: 1,

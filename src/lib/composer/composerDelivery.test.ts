@@ -1,7 +1,7 @@
 import { createRoot } from "solid-js";
 import { DaemonConnectionError, DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { imageAttachment, pdfUpload } from "./attachments.fixtures";
+import { imageAttachment, pdfUpload } from "../../test/attachments.fixtures";
 import {
   createComposerDelivery,
   createTextSender,

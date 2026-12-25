@@ -1,6 +1,7 @@
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NameDialogHost, requestName } from "./NameDialog";
+import { requestName } from "../../lib/interaction/namePrompt";
+import { NameDialogHost } from "./NameDialog";
 import { stubMatchMedia } from "../../test/domStubs";
 
 let dispose: (() => void) | null = null;

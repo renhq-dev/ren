@@ -10,12 +10,11 @@ import {
   type JSX,
 } from "solid-js";
 import { Portal } from "solid-js/web";
-import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { cancelHoverGlidesWithin } from "../../lib/motion/hoverGlide";
 import { focusFirstMenuItem } from "../../lib/interaction/menuKeys";
-import { createOpenSession } from "../../lib/threads/openSession";
-import { isCoarsePointer } from "../../lib/platform/media";
+import { createOpenSession } from "../../lib/interaction/openSession";
+import { isCoarsePointer, prefersReducedMotion } from "../../lib/platform/media";
 import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import {
   bindOverlay,

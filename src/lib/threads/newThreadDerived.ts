@@ -31,7 +31,9 @@ interface NewThreadDerivedDeps {
   daemon: Pick<
     ReturnType<typeof createDaemonStore>,
     | "threads"
+    | "primaryThreads"
     | "locations"
+    | "primaryLocations"
     | "projects"
     | "profiles"
     | "connState"
@@ -56,12 +58,8 @@ interface NewThreadDerivedDeps {
 export function createNewThreadDerived(deps: NewThreadDerivedDeps) {
   const { daemon, sidebar, draft } = deps;
 
-  const primaryLocations = createMemo(() =>
-    daemon.locations().filter((w) => !isRemoteHostKey(w.id)),
-  );
-  const primaryThreads = createMemo(() => daemon.threads().filter((a) => !isRemoteHostKey(a.id)));
   const primaryCatalog = createMemo(() =>
-    buildNewThreadCatalog(daemon.projects(), primaryLocations(), primaryThreads()),
+    buildNewThreadCatalog(daemon.projects(), daemon.primaryLocations(), daemon.primaryThreads()),
   );
   const activeHostId = createMemo(() =>
     deps.remoteHostId(draft().hostId ?? locationHostId(draft().destination)),

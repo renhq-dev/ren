@@ -257,7 +257,7 @@ function cardFor(
   events: readonly WakeEvent[],
   lookup: PrStatusLookup | undefined,
 ): PrWakeCard & { rank: number } {
-  const top = [...events].slice().sort((a, b) => significance(a) - significance(b))[0];
+  const top = [...events].sort((a, b) => significance(a) - significance(b))[0];
   const status = lookup?.(top.repo, top.number) ?? null;
   const { verb, danger } = verbOf(top);
   const shown = [

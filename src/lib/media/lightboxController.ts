@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import { createEnterPhase } from "../interaction/dialog";
 import { isImeKeyEvent } from "../interaction/keyGuards";
-import { prefersReducedMotion } from "../motion/gestures";
+import { prefersReducedMotion } from "../platform/media";
 import {
   createCarouselTrack,
   createLightboxFlight,

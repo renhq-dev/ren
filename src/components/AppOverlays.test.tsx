@@ -120,13 +120,6 @@ describe("AppOverlays", () => {
               terminalReturnFocus: () => null,
               closeTerminal: () => {},
               openTerminal: () => {},
-              subagentClient: () => null,
-              subagentParentThreadId: () => "",
-              selectedSubagent: () => null,
-              subagentOpenedByKeyboard: () => false,
-              subagentReturnFocus: () => null,
-              subagentRestoreFocus: () => true,
-              closeSubagent: () => {},
               startSignIn: () => {},
             } as never
           }

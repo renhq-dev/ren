@@ -1,4 +1,4 @@
-import { clamp, clampUnit } from "../interaction/placement";
+import { clampUnit } from "../interaction/placement";
 import { prefersReducedMotion } from "../platform/media";
 import {
   animateSpring,
@@ -13,8 +13,6 @@ import {
   type SpringState,
   type WaapiSpringHandle,
 } from "./spring";
-
-export { prefersReducedMotion };
 
 export const DRAG_HYSTERESIS_PX = 10;
 export const SCROLL_TOP_COOLDOWN_MS = 100;
@@ -53,15 +51,6 @@ export function releaseCompletes(
     distance >= threshold ||
     (distance > FLICK_MIN_PX && projectMomentum(distance, velocityPxPerSec) >= threshold)
   );
-}
-
-export function completeDurationMs(remainingPx: number, velocityPxMs: number): number {
-  const speed = Math.max(Math.abs(velocityPxMs), 0.45);
-  return clamp(Math.round(Math.max(0, remainingPx) / speed), 220, 420);
-}
-
-export function snapBackDurationMs(travelPx: number): number {
-  return clamp(Math.round(Math.abs(travelPx) / 0.9), 220, 320);
 }
 
 export function classifyAxisDrag(
@@ -261,10 +250,6 @@ function bindAxisDrag({
     paint();
   };
 
-  const setDuration = (duration: string) => {
-    for (const el of [panelEl, getScrimEl()]) if (el) el.style.transitionDuration = duration;
-  };
-
   const afterRelease = (ms: number, settle: () => void) => {
     const ended = new AbortController();
     const finish = () => {
@@ -277,8 +262,7 @@ function bindAxisDrag({
     panelEl.addEventListener(
       "transitionend",
       (e) => {
-        if (e.target !== panelEl) return;
-        if (e.propertyName === "transform" || e.propertyName === "opacity") finish();
+        if (e.target === panelEl && e.propertyName === "opacity") finish();
       },
       { signal: ended.signal },
     );
@@ -398,25 +382,14 @@ function bindAxisDrag({
       });
       return;
     }
-    const applied = released.applied(position);
-    let durationMs = REDUCED_RELEASE_MS;
-    if (!reduced) {
-      durationMs = completed
-        ? completeDurationMs((restAt - applied) * released.direction, velocity / 1000)
-        : snapBackDurationMs(applied - restAt);
-    }
     panelEl.getBoundingClientRect();
     delete panelEl.dataset.swiping;
     delete scrimEl?.dataset.swiping;
     panelEl.getBoundingClientRect();
-    if (!reduced) {
-      setDuration(`${durationMs}ms`);
-      afterRelease(durationMs, () => setDuration(""));
-    }
-    if (completed) released.onComplete(durationMs);
+    if (completed) released.onComplete(REDUCED_RELEASE_MS);
     else if (!disposing) released.onCancel?.();
-    if (reduced && restAt !== 0) {
-      afterRelease(durationMs, () => {
+    if (reduced && !disposing && restAt !== 0) {
+      afterRelease(REDUCED_RELEASE_MS, () => {
         panelEl.style.transform = "";
       });
     } else panelEl.style.transform = "";

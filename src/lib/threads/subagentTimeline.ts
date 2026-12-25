@@ -87,7 +87,7 @@ function mergeSubagentItems(
   incoming: readonly TimelineItem[],
 ): TimelineItem[] {
   const byKey = new Map([...prev, ...incoming].map((item) => [item.key, item]));
-  return [...byKey.values()].slice().sort((a, b) => (a.seqStart ?? 0) - (b.seqStart ?? 0));
+  return [...byKey.values()].sort((a, b) => (a.seqStart ?? 0) - (b.seqStart ?? 0));
 }
 
 export interface SubagentStreamState {

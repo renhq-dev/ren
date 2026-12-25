@@ -123,8 +123,6 @@ function mountComposer(
         onHeightChange={opts.onHeightChange ?? (() => {})}
         handleRef={opts.handleRef}
         held={opts.held?.()}
-        onDictatingChange={() => {}}
-        onFocusChange={() => {}}
         readSentPrompts={() => []}
         onEngage={opts.onEngage ?? (() => {})}
         dropZone={opts.dropZone}
@@ -189,8 +187,6 @@ describe("Composer", () => {
           harnessPrefs={{}}
           onHarnessSwitched={() => {}}
           onHeightChange={() => {}}
-          onDictatingChange={() => {}}
-          onFocusChange={() => {}}
           readSentPrompts={() => []}
           onEngage={() => {}}
           dropZone={zone}
@@ -622,8 +618,6 @@ describe("Composer", () => {
           onHeightChange={() => {}}
           centerLift={lift()}
           handleRef={(handle) => (arm = handle?.armLaunchGlide ?? null)}
-          onDictatingChange={() => {}}
-          onFocusChange={() => {}}
           readSentPrompts={() => []}
           onEngage={() => {}}
         />
@@ -739,8 +733,6 @@ describe("Composer", () => {
           onHeightChange={() => {}}
           centerAnchor={anchor()}
           handleRef={(handle) => (arm = handle?.armLaunchGlide ?? null)}
-          onDictatingChange={() => {}}
-          onFocusChange={() => {}}
           readSentPrompts={() => []}
           onEngage={() => {}}
         />
@@ -1077,8 +1069,6 @@ describe("Composer", () => {
           onHarnessSwitched={() => {}}
           onHeightChange={onHeightChange}
           handleRef={(next) => (handle = next)}
-          onDictatingChange={() => {}}
-          onFocusChange={() => {}}
           readSentPrompts={() => []}
           onEngage={() => {}}
         />

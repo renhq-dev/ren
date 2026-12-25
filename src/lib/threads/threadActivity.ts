@@ -41,8 +41,6 @@ export interface ThreadActivityStore extends ThreadRelations {
   clearStopError: () => void;
 }
 
-const bgWorkCache = new Map<string, RenAgentBackgroundWorkItem[]>();
-
 interface ThreadRelationsOptions {
   threadId: Accessor<string | null>;
   node: Accessor<SidebarNode | null>;
@@ -125,6 +123,7 @@ export function createThreadActivityStore(
     clientEpoch: Accessor<number>;
   },
 ): ThreadActivityStore {
+  const bgWorkCache = new Map<string, RenAgentBackgroundWorkItem[]>();
   const [bgItems, setBgItems] = createSignal<RenAgentBackgroundWorkItem[]>([]);
   const [bgKnownId, setBgKnownId] = createSignal<string | null>(null);
   const [stoppingIds, setStoppingIds] = createSignal<Record<string, boolean>>({});

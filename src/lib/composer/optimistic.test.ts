@@ -2,7 +2,7 @@ import { createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenAgentQueueItem } from "@ren/client";
 import { findArrivals, planLiveLanding } from "../timeline/arrivals";
-import { imageAttachment, pdfUpload } from "./attachments.fixtures";
+import { imageAttachment, pdfUpload } from "../../test/attachments.fixtures";
 import { imagePreviewRefs } from "./images";
 import {
   createOptimisticStore,

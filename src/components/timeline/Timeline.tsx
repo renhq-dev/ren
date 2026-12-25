@@ -30,7 +30,7 @@ import {
 } from "../../lib/interaction/focusHandoff";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { addFlightPart } from "../../lib/platform/keyboardFlight";
-import { prefersReducedMotion } from "../../lib/motion/gestures";
+import { prefersReducedMotion } from "../../lib/platform/media";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
 import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
 import type { SkillCache } from "../../lib/composer/skills";

@@ -222,7 +222,7 @@ describe("createPresenceTracker", () => {
     const t = setupTracker();
     t.tracker.dispose();
     expect(t.removed.slice().sort()).toEqual(
-      ["blur", "focus", "keydown", "pointerdown", "touchstart", "wheel"].slice().sort(),
+      ["blur", "focus", "keydown", "pointerdown", "touchstart", "wheel"].sort(),
     );
     t.fire(t.win, "keydown");
     t.fire(t.win, "focus");

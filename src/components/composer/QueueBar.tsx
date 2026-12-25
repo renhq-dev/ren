@@ -37,7 +37,7 @@ import {
   isKeyboardActivation,
 } from "../../lib/interaction/keyGuards";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
-import { prefersReducedMotion } from "../../lib/motion/gestures";
+import { prefersReducedMotion } from "../../lib/platform/media";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { isRemoteHostKey, PrimaryHostContext, hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";

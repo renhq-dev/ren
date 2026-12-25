@@ -77,7 +77,6 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     ),
   );
   const sidebarNodeMap = createMemo(() => indexSidebarNodes(sidebarSections()));
-  const fallbackThreadId = () => null;
 
   const isRemotePeerPending = (id: string | null | undefined) => {
     if (!id || !isRemoteHostKey(id)) return false;
@@ -305,7 +304,6 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     isSelectable,
     routeThreadId,
     reconcileSelectedId,
-    fallbackThreadId,
     sidebarSections,
     sidebarNodeMap,
     displayedSections,

@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
-import { requestName } from "../../components/ui/NameDialog";
+import { requestName } from "../interaction/namePrompt";
 import { isCoarsePointer } from "../platform/media";
 import { PRIMARY_HOST_VALUE } from "../daemon/hostOptions";
 import { createArmConfirm } from "../interaction/confirm";

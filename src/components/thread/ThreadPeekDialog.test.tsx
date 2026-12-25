@@ -6,11 +6,12 @@ import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { contentHostId } from "../../lib/daemon/hostRef";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import type { HarnessSubagentInfo, RenDaemonClient } from "../../lib/daemon/daemon";
 import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { createSkillCache } from "../../lib/composer/skills";
 import { createThreadPeek, resolvePeekTarget } from "../../lib/threads/threadPeek";
 import { ThreadPeekDialog, type ThreadPeekSummary } from "./ThreadPeekDialog";
+import dialogStyles from "./ThreadPeekDialog.module.css";
 import "./SubagentView";
 import "./ThreadPeekView";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -616,5 +617,196 @@ describe("ThreadPeekDialog", () => {
       expect(document.body.textContent).toContain("Parent message");
     });
     expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe("Parent thread");
+  });
+
+  it("reads remote harness subagent transcript images through the parent host, never /local-image", async () => {
+    const remoteParentId = `srv_gpu:${ID}`;
+    const readFile = vi.fn(() => new Promise<never>(() => {}));
+    const remoteClient = {
+      readFile,
+      fetchProviderSubagentTimeline: vi.fn().mockResolvedValue({
+        epoch: "e1",
+        window: { maxSeq: 1 },
+        startCursor: { epoch: "e1", seq: 1 },
+        hasOlder: false,
+        rows: [
+          {
+            seq: 1,
+            timestamp: "2026-12-25T00:00:00.000Z",
+            item: {
+              type: "assistant_message",
+              text: "![plot](/home/peer/plot.png)",
+              messageId: "a1",
+            },
+          },
+        ],
+      }),
+    } as unknown as RenDaemonClient;
+    const subagent: HarnessSubagentInfo = {
+      id: "sub-remote",
+      title: "Audit remote plot",
+      subtitle: "Codex",
+      status: "completed",
+      cwd: "/home/peer",
+      provider: "codex",
+      model: null,
+      createdAt: "2026-12-25T00:00:00.000Z",
+    };
+    const scope: Parameters<typeof ThreadPeekDialog>[0]["scope"] = {
+      client: () => remoteClient,
+      epoch: () => 0,
+      catalog: () => [],
+      alternateAccounts: () => [],
+      hostLabel: () => "GPU Box",
+      offlineNotice: () => null,
+    };
+    dispose = render(() => {
+      const peek = createThreadPeek();
+      peek.peekHarness(remoteParentId, subagent.id);
+      return (
+        <ThreadPeekDialog
+          peek={peek}
+          lookup={{ get: () => null, request: () => {}, reset: () => {} }}
+          scope={scope}
+          connState="connected"
+          threads={[]}
+          skillCache={createSkillCache()}
+          isMobile={false}
+          summarize={() => ({ statusKind: "idle", context: null, modelLabel: null })}
+          harness={{
+            resolve: (parentId, subId) =>
+              parentId === remoteParentId && subId === subagent.id ? subagent : null,
+            clientFor: () => remoteClient,
+            cwdFor: () => "/home/peer",
+            subscriptionFor: () => "ready",
+            onTimeline: () => () => {},
+            onRecover: () => {},
+          }}
+          canOpen={() => false}
+          onOpen={() => {}}
+          onClick={() => {}}
+          onTurnStatusChange={() => {}}
+          onRespond={() => Promise.resolve()}
+          onRestore={() => Promise.resolve()}
+        />
+      );
+    }, host);
+
+    await vi.waitFor(() => expect(readFile).toHaveBeenCalled());
+    expect(contentHostId(document.querySelector('[role="region"]'))).toBe("srv_gpu");
+    expect(readFile.mock.calls[0]).toEqual([
+      "/home/peer",
+      "plot.png",
+      undefined,
+      expect.any(Number),
+      expect.any(Number),
+    ]);
+    expect(
+      [...document.querySelectorAll("img")].some((img) =>
+        (img.getAttribute("src") ?? "").includes("/local-image"),
+      ),
+    ).toBe(false);
+  });
+
+  it("renders subagent model icon and formatted model label in header when known, and omits it when null", async () => {
+    const harnessClient = {
+      fetchProviderSubagentTimeline: vi.fn().mockResolvedValue({
+        epoch: "e1",
+        window: { maxSeq: 0 },
+        startCursor: null,
+        hasOlder: false,
+        rows: [],
+      }),
+    } as unknown as RenDaemonClient;
+    const mountSubagent = (
+      subagent: HarnessSubagentInfo,
+      catalog: readonly HarnessCatalogEntry[] = [],
+    ) => {
+      const scope: Parameters<typeof ThreadPeekDialog>[0]["scope"] = {
+        client: () => harnessClient,
+        epoch: () => 0,
+        catalog: () => catalog,
+        alternateAccounts: () => [],
+        hostLabel: () => null,
+        offlineNotice: () => null,
+      };
+      dispose = render(() => {
+        const peek = createThreadPeek();
+        peek.peekHarness(ID, subagent.id);
+        return (
+          <ThreadPeekDialog
+            peek={peek}
+            lookup={{ get: () => null, request: () => {}, reset: () => {} }}
+            scope={scope}
+            connState="connected"
+            threads={[]}
+            skillCache={createSkillCache()}
+            isMobile={false}
+            summarize={() => ({ statusKind: "idle", context: null, modelLabel: null })}
+            harness={{
+              resolve: (parentId, subId) =>
+                parentId === ID && subId === subagent.id ? subagent : null,
+              clientFor: () => harnessClient,
+              cwdFor: () => "/tmp/repo",
+              subscriptionFor: () => "ready",
+              onTimeline: () => () => {},
+              onRecover: () => {},
+            }}
+            canOpen={() => false}
+            onOpen={() => {}}
+            onClick={() => {}}
+            onTurnStatusChange={() => {}}
+            onRespond={() => Promise.resolve()}
+            onRestore={() => Promise.resolve()}
+          />
+        );
+      }, host);
+    };
+
+    mountSubagent(
+      {
+        id: "sub-model",
+        title: "Explore repo",
+        provider: "claude",
+        model: "claude-haiku-4-5",
+        subtitle: "Explore, High, 16.5k tokens",
+        status: "completed",
+        cwd: "/tmp/repo",
+        createdAt: "2026-12-25T00:00:00.000Z",
+      },
+      [
+        {
+          provider: "claude",
+          label: "Claude Code",
+          models: [{ id: "claude-haiku-4-5", label: "Haiku 4.5", thinkingOptions: [] }],
+          modes: [],
+        },
+      ],
+    );
+    const meta = await vi.waitFor(() =>
+      document.querySelector<HTMLElement>(`.${dialogStyles.meta}`)!,
+    );
+    expect(meta.textContent).toContain("Finished");
+    expect(meta.textContent).toContain("Haiku 4.5");
+    expect(meta.textContent).toContain("Explore, High, 16.5k tokens");
+    expect(meta.querySelector(`.${dialogStyles.metaModel} svg`)).not.toBeNull();
+
+    dispose?.();
+    dispose = null;
+    mountSubagent({
+      id: "sub-null",
+      title: "Explore repo",
+      provider: "codex",
+      model: null,
+      subtitle: "Explore",
+      status: "completed",
+      cwd: "/tmp/repo",
+      createdAt: "2026-12-25T00:00:00.000Z",
+    });
+    const fallbackMeta = await vi.waitFor(() =>
+      document.querySelector<HTMLElement>(`.${dialogStyles.meta}`)!,
+    );
+    expect(fallbackMeta.querySelector(`.${dialogStyles.metaModel}`)).toBeNull();
+    expect(fallbackMeta.textContent).toContain("Explore");
   });
 });

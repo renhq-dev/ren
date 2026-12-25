@@ -79,7 +79,6 @@
       {
         "customReactiveFunctions": [
           "attachCustomKeyEventHandler",
-          "bindOfflineRetryClock",
           "bindScrollFadeRefresh",
           "createHeldMemo",
           "createModeSwitch",

@@ -86,7 +86,7 @@ export function partitionTerminals(
   const groups: TerminalGroups = { local: [], other: [] };
   const cwd = normalizeFsPath(scope?.cwd);
   const scopeHost = scope?.hostId ?? null;
-  for (const terminal of [...terminals].slice().sort((a, b) => startedAt(a) - startedAt(b))) {
+  for (const terminal of [...terminals].sort((a, b) => startedAt(a) - startedAt(b))) {
     const dir = normalizeFsPath(terminal.cwd);
     const sameHost = (hostIdFromKey(terminal.id) ?? null) === scopeHost;
     const isLocal = sameHost && cwd !== "" && (dir === cwd || dir.startsWith(`${cwd}/`));

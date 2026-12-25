@@ -230,7 +230,6 @@ describe("pendingThreads & draft storage", () => {
         setThreadUnread: (threadId, unread) =>
           setSidebarState(setThreadUnread(sidebarState(), threadId, unread)),
         optimistic,
-        fallbackThreadId: () => "fallback",
         clearDraftIfFor,
       });
 
@@ -304,7 +303,6 @@ describe("pendingThreads & draft storage", () => {
         setThreadPinned: setPinnedSpy,
         setThreadUnread: setUnreadSpy,
         optimistic,
-        fallbackThreadId: () => "fallback",
         clearDraftIfFor,
       });
 
@@ -326,10 +324,11 @@ describe("pendingThreads & draft storage", () => {
       expect(overlay.pendingThreadIds().size).toBe(0);
       expect(sidebarState().pinnedIds).toEqual(["keep-pin"]);
       expect(sidebarState().unreadIds).toEqual(["keep-unread"]);
-      expect(selectedId()).toBe("fallback");
+      expect(selectedId()).toBeNull();
 
       setPinnedSpy.mockClear();
       setUnreadSpy.mockClear();
+      setSelectedId("other-thread");
       overlay.register({
         threadId: "ag-clean",
         clientMessageId: "m2",
@@ -339,6 +338,8 @@ describe("pendingThreads & draft storage", () => {
         input: { ...input, threadId: "ag-clean" },
       });
       overlay.dismissFailed("ag-clean");
+      expect(selectedId()).toBe("other-thread");
+      expect(overlay.pendingThreadIds().size).toBe(0);
       expect(setPinnedSpy).not.toHaveBeenCalled();
       expect(setUnreadSpy).not.toHaveBeenCalled();
       dispose();

@@ -1,5 +1,5 @@
 import { createSignal, Show } from "solid-js";
-import { prefersReducedMotion } from "../../lib/motion/gestures";
+import { prefersReducedMotion } from "../../lib/platform/media";
 import { createPresenceValue } from "../../lib/motion/presence";
 import { createInterval } from "../../lib/platform/clock";
 import { STATUS_TIMER_EXIT_MS } from "../../lib/timeline/statusRow";

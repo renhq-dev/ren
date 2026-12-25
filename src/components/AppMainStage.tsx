@@ -640,8 +640,6 @@ export function AppMainStage(props: AppMainStageProps) {
                 onHeightChange={setComposerHeight}
                 centerAnchor={composerAnchor()}
                 handleRef={(handle) => (composer = handle)}
-                onDictatingChange={() => {}}
-                onFocusChange={() => {}}
                 readSentPrompts={(threadId) => timeline()?.readSentPrompts(threadId) ?? []}
                 skillCache={props.skillCache}
                 onEngage={props.attention.markThreadRead}

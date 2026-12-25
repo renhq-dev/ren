@@ -100,7 +100,7 @@ export function filterHarnesses<T extends SearchableHarness>(
   query: string,
 ): readonly T[] {
   const terms = normalize(query).split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return [...entries].slice().sort(byTitle);
+  if (terms.length === 0) return [...entries].sort(byTitle);
   const first = terms[0];
   return entries
     .filter((entry) => {

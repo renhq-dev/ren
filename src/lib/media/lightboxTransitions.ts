@@ -1,5 +1,5 @@
 import { untrack } from "solid-js";
-import { prefersReducedMotion } from "../motion/gestures";
+import { prefersReducedMotion } from "../platform/media";
 import {
   createDecodeGate,
   createSourceConcealer,

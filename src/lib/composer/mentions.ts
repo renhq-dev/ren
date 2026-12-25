@@ -601,9 +601,7 @@ export function splitDraftMentions(
 ): DraftTextSegment[] {
   const slashStarts = new Set(slashes.map((r) => r.start));
   const all: readonly TextRange[] =
-    slashes.length > 0
-      ? [...bindings, ...slashes].slice().sort((a, b) => a.start - b.start)
-      : bindings;
+    slashes.length > 0 ? [...bindings, ...slashes].sort((a, b) => a.start - b.start) : bindings;
   const segments: DraftTextSegment[] = [];
   let offset = 0;
   for (const r of all) {

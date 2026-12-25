@@ -35,7 +35,7 @@ import {
 import { useArmAnnouncement } from "../ui/ArmedButton";
 import { attachMenuGlide } from "../ui/menuGlide";
 import rows from "../ui/MenuRows.module.css";
-import { requestName } from "../ui/NameDialog";
+import { requestName } from "../../lib/interaction/namePrompt";
 import { Popover, type VirtualAnchor } from "../ui/Popover";
 import { SortPicker } from "./SortPicker";
 import styles from "./ThreadList.module.css";

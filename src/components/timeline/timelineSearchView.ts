@@ -1,5 +1,5 @@
 import { createEffect, createSelector, createSignal, on, onCleanup, untrack } from "solid-js";
-import { prefersReducedMotion } from "../../lib/motion/gestures";
+import { prefersReducedMotion } from "../../lib/platform/media";
 import {
   clearSearchHighlights,
   findRowRanges,

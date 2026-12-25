@@ -65,7 +65,7 @@ export function sortPeerHosts(hosts: readonly HostSummary[]): HostSummary[] {
     if (host.status === "offline") return 2;
     return 3;
   };
-  return [...hosts].slice().sort((a, b) => {
+  return [...hosts].sort((a, b) => {
     const r = rank(a) - rank(b);
     if (r !== 0) return r;
     return hostDisplayLabel(a).localeCompare(hostDisplayLabel(b), undefined, {

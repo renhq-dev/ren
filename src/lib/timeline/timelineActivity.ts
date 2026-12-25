@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { hasWaitingWork, withRunningCommands, type WaitingActivity } from "../threads/activeWork";
-import { prefersReducedMotion } from "../motion/gestures";
+import { prefersReducedMotion } from "../platform/media";
 import { createWorkingStatusHold, REPLY_HANDOFF_MS, REPLY_SETTLE_MS } from "./statusRow";
 import { isTurnActive } from "../threads/threadActions";
 import type { TimelineItem } from "./timeline";

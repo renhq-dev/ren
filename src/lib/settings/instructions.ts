@@ -121,7 +121,7 @@ export function modelRows(
       text: entry.text,
       harnesses: harnessesRunning(groups, (id) => id === key),
     }));
-  return [...families, ...models].slice().sort((a, b) => a.label.localeCompare(b.label));
+  return [...families, ...models].sort((a, b) => a.label.localeCompare(b.label));
 }
 
 export function addableModels(

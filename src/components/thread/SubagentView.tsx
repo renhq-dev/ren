@@ -31,8 +31,11 @@ import { TimelineRow } from "../timeline/TimelineRow";
 import { Button } from "../ui/Button";
 import { ReadingError, ReadingTranscript } from "../ui/ReadingDialog";
 import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
-import type { SubagentDialogProps } from "./SubagentDialog";
-import styles from "./SubagentDialog.module.css";
+import type {
+  HarnessSubagentStore,
+  HarnessSubagentSubscription,
+} from "../../lib/threads/harnessSubagents";
+import styles from "./SubagentView.module.css";
 import { LinkPreview } from "../ui/LinkPreview";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 
@@ -276,18 +279,25 @@ function Transcript(props: TranscriptProps) {
   );
 }
 
-export default function SubagentView(
-  props: SubagentDialogProps & {
-    shown: HarnessSubagentInfo;
-  },
-) {
+export interface SubagentViewProps {
+  client: RenDaemonClient | null;
+  subscription: HarnessSubagentSubscription;
+  parentThreadId: string;
+  subagent: HarnessSubagentInfo;
+  cwd: string | null;
+  threads: readonly RenAgent[];
+  onTimeline: HarnessSubagentStore["onTimeline"];
+  onRecover: () => void;
+}
+
+export default function SubagentView(props: SubagentViewProps) {
   const parentThreadId = createMemo(() => props.parentThreadId);
   const timeline = createSubagentTimeline({
     client: () => props.client,
     subscription: () => props.subscription,
     recover: () => props.onRecover(),
     parentThreadId,
-    subagentId: () => props.subagent?.id ?? null,
+    subagentId: () => props.subagent.id,
     onTimeline: (handler) => props.onTimeline(handler),
     prepare: (items) => preloadVisuals(items, parentThreadId()),
   });
@@ -311,8 +321,8 @@ export default function SubagentView(
           {(current) => (
             <Transcript
               timeline={current}
-              subagent={props.shown}
-              cwd={props.shown.cwd ?? props.cwd}
+              subagent={props.subagent}
+              cwd={props.subagent.cwd ?? props.cwd}
               hostId={hostIdFromKey(parentThreadId())}
               client={props.client}
               threads={props.threads}

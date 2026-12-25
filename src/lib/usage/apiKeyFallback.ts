@@ -151,7 +151,7 @@ export function findTrailingTurnFailure<T extends { key: string; type: string; t
 }
 
 function normalizeSpans(spans: readonly ApiKeySpan[]): ApiKeySpan[] {
-  const sorted = [...spans].slice().sort((a, b) => Date.parse(a.from) - Date.parse(b.from));
+  const sorted = [...spans].sort((a, b) => Date.parse(a.from) - Date.parse(b.from));
   const out = sorted.map((span, index): ApiKeySpan => {
     const next = sorted.at(index + 1);
     if (span.to || !next) return span;

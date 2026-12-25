@@ -10,7 +10,7 @@ import {
   useContext,
   type JSX,
 } from "solid-js";
-import { prefersReducedMotion } from "../../lib/motion/gestures";
+import { prefersReducedMotion } from "../../lib/platform/media";
 import {
   animateSpring,
   REST_OVERLAY,

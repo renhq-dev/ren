@@ -20,11 +20,12 @@ import {
   resolveDialogExitMs,
   type DialogExitVariant,
 } from "../../lib/interaction/dialog";
-import { bindBottomSheetDrag, prefersReducedMotion } from "../../lib/motion/gestures";
+import { bindBottomSheetDrag } from "../../lib/motion/gestures";
+import { prefersReducedMotion } from "../../lib/platform/media";
 import { registerSheetThemeColor } from "../../lib/platform/viewport";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { cancelHoverGlidesWithin } from "../../lib/motion/hoverGlide";
-import { createOpenSession } from "../../lib/threads/openSession";
+import { createOpenSession } from "../../lib/interaction/openSession";
 import {
   hasPopover,
   tabbableIn,

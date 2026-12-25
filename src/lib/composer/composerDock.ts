@@ -7,7 +7,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
-import { prefersReducedMotion } from "../motion/gestures";
+import { prefersReducedMotion } from "../platform/media";
 import type { WaapiSpringHandle } from "../motion/spring";
 import { addFlightPart, retargetFlight } from "../platform/keyboardFlight";
 import { onVisualViewportResize } from "../platform/viewport";

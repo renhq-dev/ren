@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { describeKnownTool } from "./knownTools";
 import type { TimelineItem } from "./timeline";
 import { describeStep, describeStepSections, stepIconKind } from "./toolCalls";
-import { formatToolActivityLabel } from "./turns";
 
 const UUID = "0b7c2f7e-3c55-4c0e-9a51-6f1f7f0f8a11";
 const call = (
@@ -64,11 +63,11 @@ describe("knownTools", () => {
       describeStep(unknown("webfetch", { url: "https://www.example.com/docs?q=1" })).target,
     ).toBe("example.com");
     expect(
-      formatToolActivityLabel({
+      describeStep({
         ...unknown("WebSearch", { query: "solid signals" }),
         status: "running",
       }),
-    ).toBe("Searching web for “solid signals”…");
+    ).toMatchObject({ verb: "Searching the web", target: "solid signals" });
   });
 
   it("leaves unrelated MCP servers and mismatched shapes alone while keeping raw details in opened sections", () => {

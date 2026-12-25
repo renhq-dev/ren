@@ -40,7 +40,7 @@ import {
 import { FolderMenuRows, requestNewFolder } from "../ui/FolderMenuRows";
 import { useArmAnnouncement } from "../ui/ArmedButton";
 import { ShortcutHint } from "../ui/Kbd";
-import { requestName } from "../ui/NameDialog";
+import { requestName } from "../../lib/interaction/namePrompt";
 import { bindTrailSlide } from "../ui/DialogTrail";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";

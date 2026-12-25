@@ -215,7 +215,6 @@ function setup(
       harnessCatalog: harnesses,
       harnessesSettled,
       locationsSettled,
-      fallbackThreadId: () => agents()[0]?.id ?? null,
     });
     const startThread = (text: string) => {
       store.openDraft();

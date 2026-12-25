@@ -121,8 +121,6 @@ export interface ComposerProps {
   centerLift?: number;
   centerAnchor?: ComposerStageAnchor | null;
   handleRef?: (handle: ComposerHandle | null) => void;
-  onDictatingChange: (active: boolean) => void;
-  onFocusChange: (focused: boolean) => void;
   readSentPrompts: (threadId: string) => readonly string[];
   skillCache?: SkillCache;
   onEngage: (threadId: string) => void;
@@ -131,7 +129,6 @@ export interface ComposerProps {
 
 export function Composer(props: ComposerProps) {
   const [openMenu, setOpenMenu] = createSignal<PickerMenuId | null>(null);
-  const [inputFocused, setInputFocused] = createSignal(false);
   let cardEl: HTMLFormElement | undefined;
   let errorBannerEl: HTMLDivElement | undefined;
   let toolbarEl: HTMLDivElement | undefined;
@@ -352,8 +349,6 @@ export function Composer(props: ComposerProps) {
     },
     onError: drafts.setComposerError,
   });
-  createEffect(() => props.onDictatingChange(dictation.active()));
-  createEffect(() => props.onFocusChange(inputFocused() && !isCreating()));
 
   createEffect(on([threadId, isDraftMode, draftFocusKey], () => setOpenMenu(null)));
   createEffect(() => {
@@ -680,7 +675,6 @@ export function Composer(props: ComposerProps) {
                   onCommit={drafts.commitText}
                   onFiles={drafts.addFiles}
                   onSubmit={(mode) => void submit(mode, true)}
-                  onFocusChange={setInputFocused}
                 >
                   <ComposerAttachments
                     sessionKey={sessionKey()}

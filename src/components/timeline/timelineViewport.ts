@@ -16,7 +16,7 @@ import {
   type ArrivalMotion,
 } from "../../lib/timeline/arrivals";
 import { timelineAtBottom } from "../../lib/threads/autoRead";
-import { prefersReducedMotion } from "../../lib/motion/gestures";
+import { prefersReducedMotion } from "../../lib/platform/media";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
 import { createPresence, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import {

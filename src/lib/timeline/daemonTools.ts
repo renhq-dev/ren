@@ -14,7 +14,6 @@ interface DaemonToolSpec {
   verbs: ToolVerbs | ((input: Detail | null) => ToolVerbs);
   icon: StepIconKind | ((input: Detail | null) => StepIconKind);
   action?: (input: Detail | null) => StepAction | undefined;
-  live?: string;
   target?: (
     input: Detail | null,
     threadNames?: ReadonlyMap<string, string>,
@@ -204,7 +203,6 @@ const REN_TOOLS: Record<string, DaemonToolSpec> = {
   render_visual: {
     verbs: ["Rendered visual", "Rendering visual"],
     icon: "visual",
-    live: "Rendering visual…",
     target: (input) => firstLine(readText(input?.title)),
   },
   visual_guide: {
@@ -475,7 +473,6 @@ export function describeDaemonTool(
     targetKind: targetInfo.targetKind ?? "text",
     icon: typeof spec.icon === "function" ? spec.icon(input) : spec.icon,
     action: spec.action?.(input),
-    live: spec.live,
     ...(tag ? { tag } : {}),
   };
 }

@@ -1,5 +1,5 @@
 import { createMemo, onCleanup, Show, untrack, type Accessor, type JSX } from "solid-js";
-import { prefersReducedMotion } from "../../lib/motion/gestures";
+import { prefersReducedMotion } from "../../lib/platform/media";
 import { createStatusLabelState, type StatusLabelMirror } from "../../lib/timeline/statusRow";
 
 interface SwapLabelTwin {
