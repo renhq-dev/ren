@@ -96,9 +96,10 @@ function textRuns(children: readonly AstNode[]): { start: AstNode; raw: string }
   const runs: { start: AstNode; raw: string }[] = [];
   let run: AstNode[] = [];
   const flush = () => {
-    if (run.some(isText) && run.some(isInline)) {
+    const start = run[0];
+    if (start && run.some(isText) && run.some(isInline)) {
       runs.push({
-        start: run[0],
+        start,
         raw: run.map((node) => (node.type === "JSXText" ? String(node.value) : "{}")).join(""),
       });
     }

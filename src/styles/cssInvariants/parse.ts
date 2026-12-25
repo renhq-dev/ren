@@ -311,7 +311,7 @@ export const CSS_SOURCES: Readonly<Record<string, string>> = Object.fromEntries(
   CSS_FILES.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
 );
 export const RULES: readonly Rule[] = CSS_FILES.flatMap((file) =>
-  parseRules(file, CSS_SOURCES[file]),
+  parseRules(file, CSS_SOURCES[file] ?? ""),
 );
 export const NON_TEST_SOURCES: Readonly<Record<string, string>> = Object.fromEntries(
   listSrcFiles(/\.(?:ts|tsx)$/)
@@ -507,7 +507,7 @@ function resolveRelativeSourcePath(
   sources: Readonly<Record<string, string>>,
 ): string | null {
   if (!spec.startsWith(".")) return null;
-  const clean = spec.split("?")[0];
+  const clean = spec.split("?")[0] ?? "";
   const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), clean));
   for (const candidate of [
     `${base}.tsx`,

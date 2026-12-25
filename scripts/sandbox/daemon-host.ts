@@ -151,11 +151,12 @@ async function triggerLiveScenarios(
   try {
     for (const spec of liveSpecs) {
       const cwd = repoPaths[spec.repoKey];
+      if (!cwd) throw new Error(`Missing sandbox repo path for "${spec.repoKey}"`);
       const workspaceId = workspaceIds[spec.repoKey];
       const created = await client.createAgent({
         provider: spec.provider,
         cwd,
-        workspaceId,
+        ...(workspaceId !== undefined ? { workspaceId } : {}),
         title: spec.title,
         model: spec.model,
         ...(spec.modeId !== undefined ? { modeId: spec.modeId } : {}),
@@ -211,8 +212,10 @@ async function runHost(input: DaemonHostInput): Promise<void> {
       await client.connect();
       try {
         for (const repo of config.repos) {
+          const repoPath = repoPaths[repo.key];
+          if (!repoPath) throw new Error(`Missing sandbox repo path for "${repo.key}"`);
           const res = await client.createWorkspace({
-            source: { kind: "directory", path: repoPaths[repo.key] },
+            source: { kind: "directory", path: repoPath },
           });
           if (!res.workspace) {
             throw new Error(`Failed to create workspace for repo "${repo.key}"`);
@@ -234,11 +237,13 @@ async function runHost(input: DaemonHostInput): Promise<void> {
   const isoAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
 
   for (const spec of staticSpecs) {
+    const cwd = repoPaths[spec.repoKey];
+    if (!cwd) throw new Error(`Missing sandbox repo path for "${spec.repoKey}"`);
     threadIds[spec.alias] = spec.id;
     const record: StoredAgentRecord = {
       id: spec.id,
       provider: spec.provider,
-      cwd: repoPaths[spec.repoKey],
+      cwd,
       workspaceId: workspaceIds[spec.repoKey],
       createdAt: isoAgo(spec.createdAgoMin),
       updatedAt: isoAgo(spec.updatedAgoMin),

@@ -196,7 +196,7 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
     out(`up: initialized ren server state in ${daemonHome} listening on ${listen}`);
   } else if (wantedPort !== null) {
     const configured = field(readJsonFile(configFile), "daemon.listen");
-    const first = configured.split(",")[0].trim();
+    const first = (configured.split(",")[0] ?? "").trim();
     if (first.slice(first.lastIndexOf(":") + 1) !== String(wantedPort)) {
       fail(
         `ren server in ${daemonHome} listens on ${configured || "the default address"}, not port ${wantedPort}; unset REN_DAEMON_PORT, or set REN_STATE_DIR to a new directory`,
@@ -242,7 +242,7 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
     );
   }
 
-  const listen = status.listen.split(",")[0].trim();
+  const listen = (status.listen.split(",")[0] ?? "").trim();
   if (!listen) fail(`ren server in ${daemonHome} publishes no listen address`);
   const needsHostPort = () =>
     fail(`ren server in ${daemonHome} listens on ${listen}, and ren needs host:port`);
@@ -283,7 +283,7 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
   let tailnet = "";
   let url = "";
   for (const line of tailscale.code === 0 ? tailscale.stdout.split("\n") : []) {
-    if (line.startsWith("https://")) url = line.split(/\s+/)[0];
+    if (line.startsWith("https://")) url = line.split(/\s+/)[0] ?? "";
     if (line.trimEnd().endsWith(`proxy http://127.0.0.1:${port}`)) {
       tailnet = url;
       break;

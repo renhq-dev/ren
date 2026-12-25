@@ -529,8 +529,9 @@ export function buildPresetHostPlans(
 
     for (let i = 4; i <= 65; i += 1) {
       const id = uuid(2, i);
-      const provider = providers[i % providers.length];
+      const provider = providers[i % providers.length] ?? "claude";
       const folder = folders[i % folders.length];
+      if (!folder) throw new Error("Missing stress folder");
       agentFolders[id] = folder.id;
       if (i % 7 === 0) unreadIds.push(id);
       threads.push({

@@ -98,7 +98,7 @@ function parseSectionBody(body: string): { intro: string | null; groups: Changel
     }
 
     const sub = SUBHEADING_RE.exec(trimmed);
-    if (sub) {
+    if (sub?.[1] !== undefined) {
       flushParagraph();
       inListItem = false;
       sawBlankInItem = false;
@@ -114,7 +114,12 @@ function parseSectionBody(body: string): { intro: string | null; groups: Changel
 
     const indent = leadingIndent(rawLine);
     const item = LIST_ITEM_RE.exec(rawLine);
-    if (item && (!inListItem || indent < itemIndent)) {
+    if (
+      item &&
+      item[1] !== undefined &&
+      item[2] !== undefined &&
+      (!inListItem || indent < itemIndent)
+    ) {
       currentGroup.items.push(item[2].trim());
       inListItem = true;
       sawBlankInItem = false;
@@ -167,9 +172,10 @@ export function parseCurrentReleaseNotes(
     sections.push({ version, date, intro, groups });
   }
 
-  if (sections.length === 0) return null;
+  const [firstSection] = sections;
+  if (!firstSection) return null;
   const target = normalizeVersion(currentVersion);
-  if (!target) return sections[0];
+  if (!target) return firstSection;
   const exact = sections.find((section) => section.version === target);
   if (exact) return exact;
   const latest = sections.reduce((best, section) =>
@@ -327,7 +333,7 @@ export function tokenizeInlineMarkdown(input: string, allowLinks = true): Change
       }
     }
 
-    pushText(nodes, input[i]);
+    pushText(nodes, input.charAt(i));
     i++;
   }
 
@@ -350,7 +356,7 @@ function stripTrailingColon(nodes: readonly ChangelogInlineNode[]): {
   const copy = nodes.map((node) => ({ ...node }));
   for (let i = copy.length - 1; i >= 0; i--) {
     const node = copy[i];
-    if (node.kind !== "text") return { nodes: copy, stripped: false };
+    if (!node || node.kind !== "text") return { nodes: copy, stripped: false };
     if (/:\s*$/.test(node.text)) {
       const trimmed = node.text.replace(/:\s*$/, "").trimEnd();
       if (trimmed) {
@@ -374,7 +380,7 @@ function trimLeadingNodes(
   let strippedColon = false;
   while (copy.length > 0) {
     const first = copy[0];
-    if (first.kind !== "text") break;
+    if (!first || first.kind !== "text") break;
     let text = first.text;
     if (stripColon && !strippedColon) {
       const match = /^\s*:\s*/.exec(text);
@@ -404,18 +410,17 @@ function capitalizeLeadingProse(nodes: ChangelogInlineNode[]): ChangelogInlineNo
   if (!first || first.kind !== "text") return nodes;
   if (!/^[a-z]+(?:$|\s|[,.;:!?])/.test(first.text)) return nodes;
   return [
-    { kind: "text", text: first.text[0].toUpperCase() + first.text.slice(1) },
+    { kind: "text", text: first.text.charAt(0).toUpperCase() + first.text.slice(1) },
     ...nodes.slice(1),
   ];
 }
 
 export function parseReleaseNoteEntry(item: string): ReleaseNoteEntry {
   const rawParagraphs = item.split(/\n\n+/).filter(Boolean);
-  if (rawParagraphs.length === 0) return { title: null, paragraphs: [] };
-  const firstNodes = tokenizeInlineMarkdown(rawParagraphs[0]);
-  const extraParagraphs = rawParagraphs
-    .slice(1)
-    .map((paragraph) => tokenizeInlineMarkdown(paragraph));
+  const [firstParagraph, ...restParagraphs] = rawParagraphs;
+  if (!firstParagraph) return { title: null, paragraphs: [] };
+  const firstNodes = tokenizeInlineMarkdown(firstParagraph);
+  const extraParagraphs = restParagraphs.map((paragraph) => tokenizeInlineMarkdown(paragraph));
   const lead = firstNodes[0];
   if (lead?.kind === "strong") {
     const strippedTitle = stripTrailingColon(lead.children);

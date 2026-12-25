@@ -226,7 +226,7 @@ function collectModuleSpecifiers(file: string, code: string) {
   for (const item of mod.dynamicImports) {
     const raw = code.slice(item.moduleRequest.start, item.moduleRequest.end).trim();
     const match = /^["']([^"']+)["']$/.exec(raw);
-    if (match) {
+    if (match?.[1] !== undefined) {
       allImports.push(match[1]);
       runtimeImports.push(match[1]);
     }
@@ -254,7 +254,7 @@ function collectModuleSpecifiers(file: string, code: string) {
 
 function resolveRelative(from: string, spec: string): string | null {
   if (!spec.startsWith(".")) return null;
-  const clean = spec.split("?")[0];
+  const clean = spec.split("?")[0] ?? "";
   const base = path.posix.normalize(path.posix.join(path.posix.dirname(from), clean));
   for (const candidate of [
     base,
@@ -362,7 +362,12 @@ function isAllowedIsComposingSite(
   if (kind === "input-handler") {
     for (let i = ancestors.length - 1; i >= 0; i--) {
       const anc = ancestors[i];
-      if (anc.type !== "JSXAttribute" || !isNode(anc.name) || anc.name.type !== "JSXIdentifier") {
+      if (
+        !anc ||
+        anc.type !== "JSXAttribute" ||
+        !isNode(anc.name) ||
+        anc.name.type !== "JSXIdentifier"
+      ) {
         continue;
       }
       return anc.name.name === "onBeforeInput" || anc.name.name === "onInput";
@@ -371,7 +376,7 @@ function isAllowedIsComposingSite(
   }
   for (let i = ancestors.length - 1; i >= 0; i--) {
     const anc = ancestors[i];
-    if (anc.type !== "CallExpression" || !isNode(anc.callee)) continue;
+    if (!anc || anc.type !== "CallExpression" || !isNode(anc.callee)) continue;
     if (
       anc.callee.type !== "Identifier" ||
       (anc.callee.name !== "isImeKeyEvent" && anc.callee.name !== "isImeComposing")
@@ -510,7 +515,7 @@ function findRuntimeReExports(file: string, code: string): string[] {
 
 function resolveLiteralRelative(from: string, spec: string): string | null {
   if (!spec.startsWith(".")) return null;
-  return path.posix.normalize(path.posix.join(path.posix.dirname(from), spec.split("?")[0]));
+  return path.posix.normalize(path.posix.join(path.posix.dirname(from), spec.split("?")[0] ?? ""));
 }
 
 function isExistingFile(relPath: string): boolean {
@@ -676,6 +681,7 @@ describe("repoContracts", () => {
       const area = areaOf(file);
       if (!Object.hasOwn(FOLDER_IMPORTS, area)) continue;
       const allowed = FOLDER_IMPORTS[area];
+      if (!allowed) continue;
       const { allImports } =
         specs.get(file) ??
         collectModuleSpecifiers(file, readFileSync(path.join(ROOT, file), "utf8"));

@@ -7,9 +7,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildVisualBridge, stripVisualBridge } from "../src/lib/visuals/visualBridge.ts";
 import { createLocalRoutes } from "./localRoutes.ts";
 
-const bridgeScript = (token: string) => {
+const bridgeScript = (token: string): string => {
   const match = /<script id="ren-visual-bridge">([\s\S]*)<\/script>/.exec(buildVisualBridge(token));
-  if (!match) throw new Error("bridge script missing");
+  if (match?.[1] === undefined) throw new Error("bridge script missing");
   return match[1];
 };
 

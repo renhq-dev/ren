@@ -21,19 +21,9 @@ import {
   type WebSocketLike,
 } from "@ren/client/internal/daemon-client";
 import { createTestRenDaemon, type TestRenDaemon } from "./test-utils/ren-daemon.js";
-import {
-  asAgentManager,
-  asAgentStorage,
-  asCheckoutDiffManager,
-  asDaemonConfigStore,
-  asGitHubService,
-  asScheduleService,
-  asWorkspaceGitService,
-  createAgentMessageDeliveryStub,
-  createProviderSnapshotManagerStub,
-  createTestCreationService,
-  createTestProjectConfigResources,
-} from "./test-utils/session-stubs.js";
+import { CreationService } from "./creation/index.js";
+import { ProjectConfigStore } from "../utils/ren-config-file.js";
+import { createStub } from "./test-utils/class-mocks.js";
 
 const tempDirs: string[] = [];
 
@@ -55,11 +45,9 @@ function makeManagedAgent(overrides: Partial<ManagedAgent> = {}): ManagedAgent {
     id: "agent-1",
     provider: "claude",
     cwd: "/tmp/repo",
-    status: "idle",
     config: { provider: "claude", cwd: "/tmp/repo", title: "Fitness" },
     createdAt: now,
     updatedAt: now,
-    lastActivityAt: now,
     lastUserMessageAt: null,
     capabilities: {
       supportsStreaming: true,
@@ -89,6 +77,8 @@ function makeManagedAgent(overrides: Partial<ManagedAgent> = {}): ManagedAgent {
 
 function createSessionHarness(options: {
   receiptDir: string;
+  clientId?: string;
+  messageReceipts?: SessionOptions["messageReceipts"];
   agentManager?: { [K in keyof SessionOptions["agentManager"]]?: unknown };
   agentStorage?: { [K in keyof SessionOptions["agentStorage"]]?: unknown };
   agentMessages?: SessionOptions["agentMessages"];
@@ -96,18 +86,54 @@ function createSessionHarness(options: {
   const targeted: Array<{ source: object; message: SessionOutboundMessage }> = [];
   const messages: SessionOutboundMessage[] = [];
   const github = { invalidate: vi.fn() };
+  const providerSnapshotManager = createStub<SessionOptions["providerSnapshotManager"]>({
+    on: () => providerSnapshotManager,
+    off: () => providerSnapshotManager,
+    destroy: vi.fn(),
+    getSnapshot: (cwd?: string) => ({ cwd: cwd ?? "__global__", records: [] }),
+    listProviders: vi.fn(async () => []),
+    hasProvider: vi.fn(() => false),
+    listRegisteredProviderIds: vi.fn(() => []),
+  });
+  const agentMessages =
+    options.agentMessages ??
+    createAgentMessageDelivery({
+      store: createMemoryAgentMessageQueueStore(),
+      dispatch: async () => {
+        throw new Error("Unexpected agent message in session fixture");
+      },
+      onError: (error) => {
+        throw error;
+      },
+    });
   const session = new Session({
     workspaceRuntimeStore: createWorkspaceRuntimeStore(),
-    messageReceipts: new MessageReceipts(options.receiptDir),
-    agentMessages: options.agentMessages ?? createAgentMessageDeliveryStub(),
-    creationService: createTestCreationService(),
-    ...createTestProjectConfigResources(),
-    clientId: "test-send-recovery",
-    onMessage: (message) => messages.push(message),
-    onMessageToSource: (source, message) => targeted.push({ source, message }),
+    messageReceipts: options.messageReceipts ?? new MessageReceipts(options.receiptDir),
+    agentMessages,
+    creationService: new CreationService(
+      makeTempDir("session-creation-"),
+      pino({ level: "silent" }),
+    ),
+    projectConfigStore: new ProjectConfigStore(),
+    clientId: options.clientId ?? "test-send-recovery",
+    onMessage: (message) => {
+      messages.push(message);
+    },
+    onMessageToSource: (source, message) => {
+      targeted.push({ source, message });
+    },
     logger: pino({ level: "silent" }),
     renHome: options.receiptDir,
-    agentManager: asAgentManager({
+    agentManager: createStub<SessionOptions["agentManager"]>({
+      listProviderSubagentActivity: () => [],
+      getRetiredInternalAgent: () => null,
+      effectiveOptionsFor: (_provider: string, own?: Record<string, unknown>) => own ?? {},
+      getAgentBackgroundWorkSummary: () => undefined,
+      getAgentWaitingOn: () => 0,
+      getAgentWaitingPeers: () => [],
+      getAgentSubscribedTo: () => [],
+      getAgentLocalWaitingOn: () => 0,
+      storedCapabilitiesFor: () => undefined,
       listAgents: vi.fn(() => []),
       listProviderAvailability: vi.fn(async () => []),
       invalidateProviderAvailability: vi.fn(),
@@ -120,9 +146,15 @@ function createSessionHarness(options: {
       setTitle: vi.fn(async () => {}),
       ...options.agentManager,
     }),
-    agentStorage: asAgentStorage({
+    agentStorage: createStub<SessionOptions["agentStorage"]>({
+      listAll: async () => [],
+      listActive: async () => [],
+      listByWorkspaces: async () => [],
+      lastUserMessageAtByWorkspace: async () => new Map<string, string>(),
+      listByProviderSession: async () => [],
+      listByWorkspace: async () => [],
+      onRecordChange: () => () => {},
       get: vi.fn(async () => ({ id: "agent-1", title: "Fitness", lastUserMessageAt: null })),
-      list: vi.fn(async () => []),
       ...options.agentStorage,
     }),
     projectRegistry: {
@@ -130,34 +162,33 @@ function createSessionHarness(options: {
       get: vi.fn(),
       getOrCreateActiveByRoot: vi.fn(),
       upsert: vi.fn(),
+      update: vi.fn(),
       archive: vi.fn(),
       remove: vi.fn(),
       initialize: vi.fn(),
     },
-    workspaceRegistry: {
+    workspaceRegistry: createStub<SessionOptions["workspaceRegistry"]>({
       listActive: async () => [],
       get: vi.fn(),
-      list: vi.fn(async () => []),
-    },
-    scheduleService: asScheduleService(),
-    checkoutDiffManager: asCheckoutDiffManager({}),
-    github: asGitHubService(github),
-    workspaceGitService: asWorkspaceGitService({
+    }),
+    scheduleService: createStub<SessionOptions["scheduleService"]>({}),
+    checkoutDiffManager: createStub<SessionOptions["checkoutDiffManager"]>({}),
+    github: createStub<NonNullable<SessionOptions["github"]>>(github),
+    workspaceGitService: createStub<SessionOptions["workspaceGitService"]>({
       getCheckout: vi.fn(),
       getSnapshot: vi.fn(),
       suggestBranchesForCwd: vi.fn(),
       resolveRepoRoot: vi.fn(),
-      getWorkspaceGitMetadata: vi.fn(),
       resolveForge: vi.fn(async () => ({ forge: "github", service: github })),
       invalidateForge: vi.fn(),
     }),
-    daemonConfigStore: asDaemonConfigStore({
-      readServicePorts: async () => undefined,
+    workspaceAutoName: createStub<SessionOptions["workspaceAutoName"]>({}),
+    daemonConfigStore: createStub<SessionOptions["daemonConfigStore"]>({
       get: vi.fn(() => ({ mcp: { enabled: true }, providers: {} })),
       onChange: vi.fn(() => () => {}),
     }),
     terminalManager: null,
-    providerSnapshotManager: createProviderSnapshotManagerStub().manager,
+    providerSnapshotManager,
     permissions: OWNER_PERMISSIONS,
   });
   return { session, messages, targeted };
@@ -290,7 +321,7 @@ describe("send reconnect recovery (daemon server)", () => {
       agentManager: {
         getAgent: (id: string) => (id === "agent-1" ? currentAgent : undefined),
         switchAgentProvider: async (
-          agentId: string,
+          _agentId: string,
           params: {
             toProvider: string;
             admitFirstTurn: (
@@ -508,67 +539,17 @@ describe("send reconnect recovery (daemon server)", () => {
         throw error;
       },
     });
-    const targeted: Array<{ source: object; message: SessionOutboundMessage }> = [];
-    const github = { invalidate: vi.fn() };
-    const session = new Session({
-      workspaceRuntimeStore: createWorkspaceRuntimeStore(),
+    const { session, targeted } = createSessionHarness({
+      receiptDir,
+      clientId: "test-queued-switch",
       messageReceipts: receipts,
       agentMessages,
-      creationService: createTestCreationService(),
-      ...createTestProjectConfigResources(),
-      clientId: "test-queued-switch",
-      onMessage: () => {},
-      onMessageToSource: (source, message) => targeted.push({ source, message }),
-      logger: pino({ level: "silent" }),
-      renHome: receiptDir,
-      agentManager: asAgentManager({
-        listAgents: vi.fn(() => []),
-        listProviderAvailability: vi.fn(async () => []),
-        invalidateProviderAvailability: vi.fn(),
-        subscribe: vi.fn(() => () => {}),
-        waitForAgentClose: vi.fn(async () => undefined),
+      agentManager: {
         getAgent: (id: string) =>
-          id === "agent-1" ? makeManagedAgent({ status: running ? "running" : "idle" }) : undefined,
-        setTitle: vi.fn(async () => {}),
-      }),
-      agentStorage: asAgentStorage({
-        get: vi.fn(async () => ({ id: "agent-1", title: "Fitness", lastUserMessageAt: null })),
-        list: vi.fn(async () => []),
-      }),
-      projectRegistry: {
-        list: vi.fn(async () => []),
-        get: vi.fn(),
-        getOrCreateActiveByRoot: vi.fn(),
-        upsert: vi.fn(),
-        archive: vi.fn(),
-        remove: vi.fn(),
-        initialize: vi.fn(),
+          id === "agent-1"
+            ? makeManagedAgent({ lifecycle: running ? "running" : "idle" })
+            : undefined,
       },
-      workspaceRegistry: {
-        listActive: async () => [],
-        get: vi.fn(),
-        list: vi.fn(async () => []),
-      },
-      scheduleService: asScheduleService(),
-      checkoutDiffManager: asCheckoutDiffManager({}),
-      github: asGitHubService(github),
-      workspaceGitService: asWorkspaceGitService({
-        getCheckout: vi.fn(),
-        getSnapshot: vi.fn(),
-        suggestBranchesForCwd: vi.fn(),
-        resolveRepoRoot: vi.fn(),
-        getWorkspaceGitMetadata: vi.fn(),
-        resolveForge: vi.fn(async () => ({ forge: "github", service: github })),
-        invalidateForge: vi.fn(),
-      }),
-      daemonConfigStore: asDaemonConfigStore({
-        readServicePorts: async () => undefined,
-        get: vi.fn(() => ({ mcp: { enabled: true }, providers: {} })),
-        onChange: vi.fn(() => () => {}),
-      }),
-      terminalManager: null,
-      providerSnapshotManager: createProviderSnapshotManagerStub().manager,
-      permissions: OWNER_PERMISSIONS,
     });
 
     const source = { id: "ws-q" };
@@ -640,67 +621,17 @@ describe("send reconnect recovery (daemon server)", () => {
         throw error;
       },
     });
-    const targeted: Array<{ source: object; message: SessionOutboundMessage }> = [];
-    const github = { invalidate: vi.fn() };
-    const session = new Session({
-      workspaceRuntimeStore: createWorkspaceRuntimeStore(),
+    const { session, targeted } = createSessionHarness({
+      receiptDir,
+      clientId: "test-withdrawn-retry",
       messageReceipts: receipts,
       agentMessages,
-      creationService: createTestCreationService(),
-      ...createTestProjectConfigResources(),
-      clientId: "test-withdrawn-retry",
-      onMessage: () => {},
-      onMessageToSource: (source, message) => targeted.push({ source, message }),
-      logger: pino({ level: "silent" }),
-      renHome: receiptDir,
-      agentManager: asAgentManager({
-        listAgents: vi.fn(() => []),
-        listProviderAvailability: vi.fn(async () => []),
-        invalidateProviderAvailability: vi.fn(),
-        subscribe: vi.fn(() => () => {}),
-        waitForAgentClose: vi.fn(async () => undefined),
+      agentManager: {
         getAgent: (id: string) =>
-          id === "agent-1" ? makeManagedAgent({ status: running ? "running" : "idle" }) : undefined,
-        setTitle: vi.fn(async () => {}),
-      }),
-      agentStorage: asAgentStorage({
-        get: vi.fn(async () => ({ id: "agent-1", title: "Fitness", lastUserMessageAt: null })),
-        list: vi.fn(async () => []),
-      }),
-      projectRegistry: {
-        list: vi.fn(async () => []),
-        get: vi.fn(),
-        getOrCreateActiveByRoot: vi.fn(),
-        upsert: vi.fn(),
-        archive: vi.fn(),
-        remove: vi.fn(),
-        initialize: vi.fn(),
+          id === "agent-1"
+            ? makeManagedAgent({ lifecycle: running ? "running" : "idle" })
+            : undefined,
       },
-      workspaceRegistry: {
-        listActive: async () => [],
-        get: vi.fn(),
-        list: vi.fn(async () => []),
-      },
-      scheduleService: asScheduleService(),
-      checkoutDiffManager: asCheckoutDiffManager({}),
-      github: asGitHubService(github),
-      workspaceGitService: asWorkspaceGitService({
-        getCheckout: vi.fn(),
-        getSnapshot: vi.fn(),
-        suggestBranchesForCwd: vi.fn(),
-        resolveRepoRoot: vi.fn(),
-        getWorkspaceGitMetadata: vi.fn(),
-        resolveForge: vi.fn(async () => ({ forge: "github", service: github })),
-        invalidateForge: vi.fn(),
-      }),
-      daemonConfigStore: asDaemonConfigStore({
-        readServicePorts: async () => undefined,
-        get: vi.fn(() => ({ mcp: { enabled: true }, providers: {} })),
-        onChange: vi.fn(() => () => {}),
-      }),
-      terminalManager: null,
-      providerSnapshotManager: createProviderSnapshotManagerStub().manager,
-      permissions: OWNER_PERMISSIONS,
     });
 
     const source = { id: "ws-w" };
@@ -788,24 +719,12 @@ describe("send reconnect recovery (daemon server)", () => {
         throw error;
       },
     });
-    const targeted: Array<{ source: object; message: SessionOutboundMessage }> = [];
-    const github = { invalidate: vi.fn() };
-    const session = new Session({
-      workspaceRuntimeStore: createWorkspaceRuntimeStore(),
+    const { session } = createSessionHarness({
+      receiptDir,
+      clientId: "test-archive-race",
       messageReceipts: receipts,
       agentMessages,
-      creationService: createTestCreationService(),
-      ...createTestProjectConfigResources(),
-      clientId: "test-archive-race",
-      onMessage: () => {},
-      onMessageToSource: (source, message) => targeted.push({ source, message }),
-      logger: pino({ level: "silent" }),
-      renHome: receiptDir,
-      agentManager: asAgentManager({
-        listAgents: vi.fn(() => []),
-        listProviderAvailability: vi.fn(async () => []),
-        invalidateProviderAvailability: vi.fn(),
-        subscribe: vi.fn(() => () => {}),
+      agentManager: {
         waitForAgentClose: vi.fn(async () => {
           if (holdClose) {
             retryEnteredCloseWait.resolve();
@@ -813,47 +732,8 @@ describe("send reconnect recovery (daemon server)", () => {
           }
         }),
         getAgent: (id: string) =>
-          id === "agent-1" ? makeManagedAgent({ status: "running" }) : undefined,
-        setTitle: vi.fn(async () => {}),
-      }),
-      agentStorage: asAgentStorage({
-        get: vi.fn(async () => ({ id: "agent-1", title: "Fitness", lastUserMessageAt: null })),
-        list: vi.fn(async () => []),
-      }),
-      projectRegistry: {
-        list: vi.fn(async () => []),
-        get: vi.fn(),
-        getOrCreateActiveByRoot: vi.fn(),
-        upsert: vi.fn(),
-        archive: vi.fn(),
-        remove: vi.fn(),
-        initialize: vi.fn(),
+          id === "agent-1" ? makeManagedAgent({ lifecycle: "running" }) : undefined,
       },
-      workspaceRegistry: {
-        listActive: async () => [],
-        get: vi.fn(),
-        list: vi.fn(async () => []),
-      },
-      scheduleService: asScheduleService(),
-      checkoutDiffManager: asCheckoutDiffManager({}),
-      github: asGitHubService(github),
-      workspaceGitService: asWorkspaceGitService({
-        getCheckout: vi.fn(),
-        getSnapshot: vi.fn(),
-        suggestBranchesForCwd: vi.fn(),
-        resolveRepoRoot: vi.fn(),
-        getWorkspaceGitMetadata: vi.fn(),
-        resolveForge: vi.fn(async () => ({ forge: "github", service: github })),
-        invalidateForge: vi.fn(),
-      }),
-      daemonConfigStore: asDaemonConfigStore({
-        readServicePorts: async () => undefined,
-        get: vi.fn(() => ({ mcp: { enabled: true }, providers: {} })),
-        onChange: vi.fn(() => () => {}),
-      }),
-      terminalManager: null,
-      providerSnapshotManager: createProviderSnapshotManagerStub().manager,
-      permissions: OWNER_PERMISSIONS,
     });
 
     const source = { id: "ws-race" };
@@ -937,24 +817,12 @@ describe("send reconnect recovery (daemon server)", () => {
         throw error;
       },
     });
-    const targeted: Array<{ source: object; message: SessionOutboundMessage }> = [];
-    const github = { invalidate: vi.fn() };
-    const session = new Session({
-      workspaceRuntimeStore: createWorkspaceRuntimeStore(),
+    const { session } = createSessionHarness({
+      receiptDir,
+      clientId: "test-complete-race",
       messageReceipts: receipts,
       agentMessages,
-      creationService: createTestCreationService(),
-      ...createTestProjectConfigResources(),
-      clientId: "test-complete-race",
-      onMessage: () => {},
-      onMessageToSource: (source, message) => targeted.push({ source, message }),
-      logger: pino({ level: "silent" }),
-      renHome: receiptDir,
-      agentManager: asAgentManager({
-        listAgents: vi.fn(() => []),
-        listProviderAvailability: vi.fn(async () => []),
-        invalidateProviderAvailability: vi.fn(),
-        subscribe: vi.fn(() => () => {}),
+      agentManager: {
         waitForAgentClose: vi.fn(async () => {
           if (holdPrepare) {
             holdPrepare = false;
@@ -963,47 +831,10 @@ describe("send reconnect recovery (daemon server)", () => {
           }
         }),
         getAgent: (id: string) =>
-          id === "agent-1" ? makeManagedAgent({ status: running ? "running" : "idle" }) : undefined,
-        setTitle: vi.fn(async () => {}),
-      }),
-      agentStorage: asAgentStorage({
-        get: vi.fn(async () => ({ id: "agent-1", title: "Fitness", lastUserMessageAt: null })),
-        list: vi.fn(async () => []),
-      }),
-      projectRegistry: {
-        list: vi.fn(async () => []),
-        get: vi.fn(),
-        getOrCreateActiveByRoot: vi.fn(),
-        upsert: vi.fn(),
-        archive: vi.fn(),
-        remove: vi.fn(),
-        initialize: vi.fn(),
+          id === "agent-1"
+            ? makeManagedAgent({ lifecycle: running ? "running" : "idle" })
+            : undefined,
       },
-      workspaceRegistry: {
-        listActive: async () => [],
-        get: vi.fn(),
-        list: vi.fn(async () => []),
-      },
-      scheduleService: asScheduleService(),
-      checkoutDiffManager: asCheckoutDiffManager({}),
-      github: asGitHubService(github),
-      workspaceGitService: asWorkspaceGitService({
-        getCheckout: vi.fn(),
-        getSnapshot: vi.fn(),
-        suggestBranchesForCwd: vi.fn(),
-        resolveRepoRoot: vi.fn(),
-        getWorkspaceGitMetadata: vi.fn(),
-        resolveForge: vi.fn(async () => ({ forge: "github", service: github })),
-        invalidateForge: vi.fn(),
-      }),
-      daemonConfigStore: asDaemonConfigStore({
-        readServicePorts: async () => undefined,
-        get: vi.fn(() => ({ mcp: { enabled: true }, providers: {} })),
-        onChange: vi.fn(() => () => {}),
-      }),
-      terminalManager: null,
-      providerSnapshotManager: createProviderSnapshotManagerStub().manager,
-      permissions: OWNER_PERMISSIONS,
     });
 
     const source = { id: "ws-cr" };

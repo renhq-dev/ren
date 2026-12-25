@@ -35,7 +35,7 @@ export const manifest = (name: string, version: string, dependencies: Record<str
 export const patch = (root: string, wait: string) =>
   `diff --git a/${root}lib/conpty.js b/${root}lib/conpty.js\n--- a/${root}lib/conpty.js\n+++ b/${root}lib/conpty.js\n@@ -1 +1 @@\n-wait(1);\n+wait(${wait});\n`;
 
-export const PASEO: Files = {
+export const PASEO = {
   "package.json": manifest("paseo", "1.0.0", {}),
   [MANIFEST]: manifest("@getpaseo/server", "1.0.0", { alpha: "1.0.0", omega: "1.0.0" }),
   [LOADING]: body("loadAgent", "loadAgentCommands"),
@@ -47,10 +47,10 @@ export const PASEO: Files = {
   "packages/server/src/paseo-home.ts": `export const home = process.env.PASEO_HOME;\n`,
   "packages/app/index.ts": body("app"),
   "patches/node-pty+1.0.0.patch": patch("node_modules/node-pty/", "5000"),
-};
+} satisfies Files;
 
 export const FIX = "fix(server): fetch every branch (#1)";
-export const FIXED = (PASEO[GIT] ?? "").replace('return "fetch"', 'return "fetch --all"');
+export const FIXED = PASEO[GIT].replace('return "fetch"', 'return "fetch --all"');
 
 export function usePaseo() {
   let template = "";

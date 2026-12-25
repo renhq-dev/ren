@@ -87,8 +87,9 @@ describe("sandbox provider isolation", () => {
       const clients = createSandboxAgentClients(mode);
       const expected = new Set(installedProvidersForMode(mode));
       for (const providerId of BUILTIN_PROVIDER_IDS) {
-        expect(clients[providerId], `${mode}:${providerId}`).toBeDefined();
-        expect(await clients[providerId].isAvailable()).toBe(expected.has(providerId));
+        const client = clients[providerId];
+        expect(client, `${mode}:${providerId}`).toBeDefined();
+        expect(await client?.isAvailable()).toBe(expected.has(providerId));
       }
     }
   });
@@ -184,7 +185,7 @@ describe("sandbox onboarding states", () => {
         address: "127.0.0.1:1",
         serverMode: "service",
       });
-      expect(hosts.primary.status).toBe("offline");
+      expect(hosts.primary?.status).toBe("offline");
     } finally {
       await sandbox.close();
     }
@@ -260,18 +261,29 @@ describe("sandbox daemon integration", () => {
       const client = new DaemonClient({ url: `${daemonUrl}/ws`, clientId: "test-live" });
       await client.connect();
       try {
-        const streaming = await client.fetchAgent(threads.streaming);
+        const streamingId = threads.streaming ?? "";
+        const permissionId = threads.permission ?? "";
+        const subagentId = threads.subagent ?? "";
+        const queuedId = threads.queued ?? "";
+        const errorId = threads.error ?? "";
+        expect(streamingId).toBeTruthy();
+        expect(permissionId).toBeTruthy();
+        expect(subagentId).toBeTruthy();
+        expect(queuedId).toBeTruthy();
+        expect(errorId).toBeTruthy();
+
+        const streaming = await client.fetchAgent(streamingId);
         expect(streaming?.agent.status).toBe("running");
 
-        const perm = await client.fetchAgent(threads.permission);
-        expect(perm?.agent.pendingPermissions.length).toBeGreaterThan(0);
-        const reqId = perm!.agent.pendingPermissions[0].id;
-        await client.respondToPermission(threads.permission, reqId, { behavior: "allow" });
+        const perm = await client.fetchAgent(permissionId);
+        const firstPerm = perm?.agent.pendingPermissions[0];
+        if (!firstPerm) throw new Error("Expected a pending permission");
+        await client.respondToPermission(permissionId, firstPerm.id, { behavior: "allow" });
 
         const deadline = Date.now() + 8000;
         let settled = false;
         while (Date.now() < deadline) {
-          const after = await client.fetchAgent(threads.permission);
+          const after = await client.fetchAgent(permissionId);
           if (after?.agent.pendingPermissions.length === 0 && after.agent.status === "idle") {
             settled = true;
             break;
@@ -280,13 +292,13 @@ describe("sandbox daemon integration", () => {
         }
         expect(settled).toBe(true);
 
-        const subagent = await client.fetchAgent(threads.subagent);
+        const subagent = await client.fetchAgent(subagentId);
         expect(subagent?.agent.backgroundWork?.count ?? 0).toBeGreaterThan(0);
 
-        const queued = await client.fetchAgent(threads.queued);
+        const queued = await client.fetchAgent(queuedId);
         expect(queued?.agent.status).toBe("running");
 
-        const errored = await client.fetchAgent(threads.error);
+        const errored = await client.fetchAgent(errorId);
         expect(errored?.agent.lastError).toBeTruthy();
       } finally {
         await client.close();

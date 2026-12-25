@@ -43,11 +43,11 @@ describe("cssInvariants PostCSS and AST parsers", () => {
       [".commentInString", 6],
       [".dataUrl", 11],
     ]);
-    expect(rules[0].decls.get("content")).toBe('"a \\" } ; b"');
-    expect(rules[0].decls.get("color")).toBe("var(--text-primary)");
-    expect(rules[1].decls.get("content")).toBe('"/* not a comment */"');
-    expect(rules[1].decls.get("background")).toBe("var(--bg-surface)");
-    expect(rules[2].decls.get("opacity")).toBe("1");
+    expect(rules[0]?.decls.get("content")).toBe('"a \\" } ; b"');
+    expect(rules[0]?.decls.get("color")).toBe("var(--text-primary)");
+    expect(rules[1]?.decls.get("content")).toBe('"/* not a comment */"');
+    expect(rules[1]?.decls.get("background")).toBe("var(--bg-surface)");
+    expect(rules[2]?.decls.get("opacity")).toBe("1");
   });
 
   it("handles CSS nesting, @property at-rules, duplicate declarations, and :line labels", () => {
@@ -79,14 +79,14 @@ describe("cssInvariants PostCSS and AST parsers", () => {
       "synthetic/nested.module.css .parent",
       "synthetic/nested.module.css &:hover",
     ]);
-    expect(rules[0].decls.get("inherits")).toBe("false");
-    expect(rules[1].entries).toEqual([
+    expect(rules[0]?.decls.get("inherits")).toBe("false");
+    expect(rules[1]?.entries).toEqual([
       ["color", "var(--text-muted)"],
       ["color", "var(--text-primary)"],
     ]);
-    expect(rules[1].decls.get("color")).toBe("var(--text-primary)");
-    expect(rules[1].context).toEqual(["@media (any-hover: hover)"]);
-    expect(rules[2].context).toEqual(["@media (any-hover: hover)", ".parent"]);
+    expect(rules[1]?.decls.get("color")).toBe("var(--text-primary)");
+    expect(rules[1]?.context).toEqual(["@media (any-hover: hover)"]);
+    expect(rules[2]?.context).toEqual(["@media (any-hover: hover)", ".parent"]);
   });
 
   it("strips real CSS comments while preserving comments inside string literals", () => {
@@ -171,11 +171,11 @@ describe("cssInvariants PostCSS and AST parsers", () => {
       `,
     };
     const file = "src/components/ui/ReadingDialog.tsx";
-    const { program } = parseTsModule(file, sources[file]);
+    const { program } = parseTsModule(file, sources[file] ?? "");
     const dialogs = collectJsxOpeningElements(program, new Set(["Dialog"]));
     const classExpr = (i: number) => {
-      const attr = dialogs[i].attrs.get("class")!;
-      if (!isNode(attr.value)) throw new Error("expected JSX attribute value");
+      const attr = dialogs[i]?.attrs.get("class");
+      if (!attr || !isNode(attr.value)) throw new Error("expected JSX attribute value");
       return attr.value.type === "JSXExpressionContainer" && isNode(attr.value.expression)
         ? attr.value.expression
         : attr.value;
@@ -195,8 +195,9 @@ describe("cssInvariants PostCSS and AST parsers", () => {
       unresolved: ["props.dynamic"],
     });
 
-    const surfaceAttr = dialogs[0].attrs.get("surface")!;
-    if (!isNode(surfaceAttr.value)) throw new Error("expected surface attribute value");
+    const surfaceAttr = dialogs[0]?.attrs.get("surface");
+    if (!surfaceAttr || !isNode(surfaceAttr.value))
+      throw new Error("expected surface attribute value");
     const surfaceExpr =
       surfaceAttr.value.type === "JSXExpressionContainer" && isNode(surfaceAttr.value.expression)
         ? surfaceAttr.value.expression

@@ -14,7 +14,10 @@ it("names the provider an extra account extends, and nothing for an ACP provider
     const parents = Object.fromEntries(
       manager
         .getSnapshot("/tmp/project")
-        .records.map(({ entry }) => [entry.provider, entry.extends]),
+        .records.map(({ entry }) => [
+          entry.provider,
+          "extends" in entry ? entry.extends : undefined,
+        ]),
     );
     expect(parents).toMatchObject({
       "claude-work": "claude",

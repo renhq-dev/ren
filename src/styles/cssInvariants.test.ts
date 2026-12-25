@@ -277,11 +277,15 @@ function hasTwinBefore(r: Rule, webkitProp: string, standardProp: string): boole
   const at = (prop: string) => r.entries.flatMap(([name], i) => (name === prop ? [i] : []));
   const w = at(webkitProp);
   const s = at(standardProp);
+  const wi = w[0];
+  const si = s[0];
   return (
     w.length === 1 &&
     s.length === 1 &&
-    w[0] === s[0] - 1 &&
-    r.entries[w[0]][1] === r.entries[s[0]][1]
+    wi !== undefined &&
+    si !== undefined &&
+    wi === si - 1 &&
+    r.entries[wi]?.[1] === r.entries[si]?.[1]
   );
 }
 
@@ -546,7 +550,17 @@ function hasEaseInCurve(value: string): boolean {
     /cubic-bezier\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)/gi,
   )) {
     const [, x1, y1, x2, y2] = match.map(Number);
-    if (x1 >= 0.3 && y1 === 0 && x2 >= 0.9 && y2 >= 0.9) return true;
+    if (
+      x1 !== undefined &&
+      y1 !== undefined &&
+      x2 !== undefined &&
+      y2 !== undefined &&
+      x1 >= 0.3 &&
+      y1 === 0 &&
+      x2 >= 0.9 &&
+      y2 >= 0.9
+    )
+      return true;
   }
   return false;
 }
@@ -558,6 +572,10 @@ function isSpatialExitEase(value: string): boolean {
   )) {
     const [, x1, y1, x2, y2] = match.map(Number);
     if (
+      x1 !== undefined &&
+      y1 !== undefined &&
+      x2 !== undefined &&
+      y2 !== undefined &&
       Math.abs(x1 - 0.4) < 0.01 &&
       Math.abs(y1) < 0.01 &&
       Math.abs(x2 - 0.2) < 0.01 &&
@@ -733,11 +751,14 @@ function findUniversalHiddenDescendantOffenders(rules: readonly Rule[]): string[
 function selectorHasUniversalSibling(selector: SelectorNode): boolean {
   const nodes = selector.nodes.filter((n) => n.type !== "comment");
   for (let i = 0; i + 2 < nodes.length; i++) {
+    const first = nodes[i];
+    const second = nodes[i + 1];
+    const third = nodes[i + 2];
     if (
-      nodes[i].type === "universal" &&
-      nodes[i + 1].type === "combinator" &&
-      (nodes[i + 1].value?.trim() === "+" || nodes[i + 1].value?.trim() === "~") &&
-      nodes[i + 2].type === "universal"
+      first?.type === "universal" &&
+      second?.type === "combinator" &&
+      (second.value?.trim() === "+" || second.value?.trim() === "~") &&
+      third?.type === "universal"
     ) {
       return true;
     }
@@ -759,7 +780,7 @@ function targetsBareImg(selector: string): boolean {
     const subject = subjectCompound(sel);
     if (subject.length === 0) return false;
     const first = subject[0];
-    if (first.type !== "tag" || first.value?.toLowerCase() !== "img") return false;
+    if (!first || first.type !== "tag" || first.value?.toLowerCase() !== "img") return false;
     return subject
       .slice(1)
       .every(
@@ -775,11 +796,12 @@ function targetsBareImg(selector: string): boolean {
 function isSimpleClassAfterSelector(selector: string): boolean {
   return parseSelectors(selector).some((sel) => {
     const nodes = sel.nodes.filter((n) => n.type !== "comment");
+    const [first, second] = nodes;
     return (
       nodes.length === 2 &&
-      nodes[0].type === "class" &&
-      nodes[1].type === "pseudo" &&
-      nodes[1].value === "::after"
+      first?.type === "class" &&
+      second?.type === "pseudo" &&
+      second.value === "::after"
     );
   });
 }
@@ -1053,7 +1075,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
       "Do not use plus-lighter in TS/TSX; use standard color tokens from src/styles/tokens.css",
     ).toEqual([]);
     expect(
-      CSS_FILES.filter((file) => CSS_SOURCES[file].includes("plus-lighter")),
+      CSS_FILES.filter((file) => (CSS_SOURCES[file] ?? "").includes("plus-lighter")),
       "Do not use plus-lighter in CSS; use standard color tokens from src/styles/tokens.css",
     ).toEqual([]);
 
@@ -1239,7 +1261,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
       "src/components/timeline/VisualDialog.tsx",
     ];
     const tagsByReader = new Map(
-      readers.map((file) => [file, collectJsxTagNames(file, NON_TEST_SOURCES[file])]),
+      readers.map((file) => [file, collectJsxTagNames(file, NON_TEST_SOURCES[file] ?? "")]),
     );
     const uses = (tag: string) => (file: string) => tagsByReader.get(file)?.has(tag) ?? false;
     expect(
@@ -1393,7 +1415,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
           return [];
         return r.entries
           .filter(([property]) => property === "transition" || property === "transition-property")
-          .flatMap(([, value]) => splitTopLevel(value).map((layer) => layer.split(/\s+/)[0]))
+          .flatMap(([, value]) => splitTopLevel(value).map((layer) => layer.split(/\s+/)[0] ?? ""))
           .filter((property) => !composited.has(property))
           .map((property) => `${label(r)} ${property}`);
       });
@@ -1608,7 +1630,7 @@ describe("spring parity and compositor guardrails", () => {
       "Expected src/lib/shell/paneGlide.ts to exist for pane layout-animation guardrails",
     ).toBeTruthy();
     expect(
-      findPaneGlideLayoutOffenders(paneGlide),
+      findPaneGlideLayoutOffenders(paneGlide ?? ""),
       "Animate panes in src/lib/shell/paneGlide.ts with transform/clip-path instead of margin or width layout properties",
     ).toEqual([]);
     expect(

@@ -59,7 +59,8 @@ const readDoc = (relPath: string) => {
   return existsSync(full) ? readFileSync(full, "utf8") : "";
 };
 const withoutFences = (text: string) => text.replace(/^[ \t]*```[\s\S]*?^[ \t]*```/gm, "");
-const codeSpans = (text: string) => [...text.matchAll(/`([^`\n]+)`/g)].map((match) => match[1]);
+const codeSpans = (text: string): string[] =>
+  [...text.matchAll(/`([^`\n]+)`/g)].flatMap((match) => (match[1] !== undefined ? [match[1]] : []));
 
 function codeNames(text: string): string[] {
   return codeSpans(text).flatMap((span) => {
@@ -115,7 +116,9 @@ function findWorkaroundProblems(markdown: string): string[] {
 function workspaceKeys(section: string): string[] {
   const yaml = readDoc("pnpm-workspace.yaml");
   const body = new RegExp(`^${section}:\\n((?:[ \\t]+.*\\n?)*)`, "m").exec(yaml)?.[1] ?? "";
-  return [...body.matchAll(/^ {2}'?([^\s'].*?)'?:(?:\s|$)/gm)].map((match) => match[1]);
+  return [...body.matchAll(/^ {2}'?([^\s'].*?)'?:(?:\s|$)/gm)].flatMap((match) =>
+    match[1] !== undefined ? [match[1]] : [],
+  );
 }
 
 const byteLength = (text: string) => new TextEncoder().encode(text).byteLength;
@@ -185,7 +188,7 @@ describe("doc budget and anti-drift contracts", () => {
         .filter((span) => /^[\w./-]+\.test\.tsx?$/.test(span))
         .filter((span) => !tests.has(path.basename(span)));
       const missingLinks = [...text.matchAll(/\]\((?![a-z]+:|#)([^)#\s]+)/g)]
-        .map((match) => match[1])
+        .flatMap((match) => (match[1] !== undefined ? [match[1]] : []))
         .filter((link) => !existsSync(path.join(ROOT, path.dirname(relPath), link)));
       const missingPaths = codeSpans(text)
         .filter((span) => REPO_PATH.test(span) && !span.includes("/dist/"))
@@ -211,7 +214,7 @@ describe("doc budget and anti-drift contracts", () => {
         (name) => !known.has(name) && !Object.hasOwn(NAMES_FROM_ELSEWHERE, name),
       );
       const missingScripts = [...text.matchAll(/\bpnpm run ([a-z][\w:-]*)(?!\S*\*)/g)]
-        .map((match) => match[1])
+        .flatMap((match) => (match[1] !== undefined ? [match[1]] : []))
         .filter((script) => !Object.hasOwn(scripts, script));
       return [...missingNames, ...missingScripts].map((name) => `${relPath}: ${name}`);
     });

@@ -11,6 +11,9 @@ const TASKS = {
   "build:daemon": [node("scripts/build-daemon.mjs")],
   "tsc:app": [[bin("tsc"), ["--noEmit"]]],
   "tsc:node": [[bin("tsc"), ["--noEmit", "-p", "tsconfig.node.json"]]],
+  "tsc:daemon-ren-tests": [
+    [bin("tsc"), ["--noEmit", "-p", "packages/daemon/tsconfig.ren-tests.json"]],
+  ],
   oxfmt: [
     [
       bin("oxfmt"),
@@ -48,11 +51,20 @@ const TASKS = {
 };
 
 export const GROUPS = {
-  typecheck: { prereqs: [], parallel: ["tsc:app", "tsc:node"] },
+  typecheck: { prereqs: [], parallel: ["tsc:app", "tsc:node", "tsc:daemon-ren-tests"] },
   lint: { prereqs: [], parallel: ["oxfmt", "oxlint", "stylelint", "css-modules", "knip"] },
   static: {
     prereqs: [],
-    parallel: ["tsc:app", "tsc:node", "oxfmt", "oxlint", "stylelint", "css-modules", "knip"],
+    parallel: [
+      "tsc:app",
+      "tsc:node",
+      "tsc:daemon-ren-tests",
+      "oxfmt",
+      "oxlint",
+      "stylelint",
+      "css-modules",
+      "knip",
+    ],
   },
   build: { prereqs: ["build:daemon"], parallel: ["tsc:app", "vite:build"] },
   verify: {
@@ -60,6 +72,7 @@ export const GROUPS = {
     parallel: [
       "tsc:app",
       "tsc:node",
+      "tsc:daemon-ren-tests",
       "oxfmt",
       "oxlint",
       "stylelint",

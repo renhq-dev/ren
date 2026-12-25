@@ -87,7 +87,7 @@ export function leadingDoctypeEnd(html: string): number {
   const bangClose = forwardFinder(html, "--!>");
   let pos = 0;
   while (pos < html.length) {
-    if (HTML_SPACE.includes(html[pos])) {
+    if (HTML_SPACE.includes(html.charAt(pos))) {
       pos++;
       continue;
     }
@@ -107,7 +107,7 @@ export function leadingDoctypeEnd(html: string): number {
 
 function skipSpace(html: string, from: number): number {
   let pos = from;
-  while (pos < html.length && HTML_SPACE.includes(html[pos])) pos++;
+  while (pos < html.length && HTML_SPACE.includes(html.charAt(pos))) pos++;
   return pos;
 }
 

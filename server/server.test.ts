@@ -139,7 +139,7 @@ describe("standalone ren server", () => {
           child.stdout.on("data", (chunk: Buffer) => {
             out += chunk.toString("utf8");
             const match = /listening on http:\/\/127\.0\.0\.1:(\d+) \((\S+)\)/.exec(out);
-            if (match) {
+            if (match?.[1] && match[2]) {
               resolve({ childPort: Number(match[1]), daemonUrl: match[2] });
             }
           });
@@ -411,7 +411,7 @@ describe("standalone ren server", () => {
     for (const [file, type] of [
       ["gen.avif", "image/avif"],
       ["gen.bmp", "image/bmp"],
-    ]) {
+    ] as const) {
       const imagePath = path.join(imageDir, file);
       await fsp.writeFile(imagePath, "img");
       const res = await httpRequest(port, `/local-image?path=${encodeURIComponent(imagePath)}`);

@@ -24,6 +24,7 @@ function registerLazyImports(): Plugin {
       if (!id.startsWith(SRC) || /\.test\.tsx?$/.test(id)) return null;
       const ids = new Set<string>();
       for (const [, specifier] of code.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) {
+        if (!specifier) continue;
         const resolved = await this.resolve(specifier, id);
         if (resolved?.id.startsWith(SRC)) ids.add(resolved.id);
       }

@@ -416,6 +416,7 @@ describe("scripts/asc_build.py", () => {
       `import asc_build\nprint(asc_build.make_token(${JSON.stringify(keyPath)}, "KEY123", "issuer-1", now=1000))`,
     );
     const [header, payload, signature] = stdout.trim().split(".");
+    if (!header || !payload || !signature) throw new Error("Expected 3 JWT segments");
     expect(JSON.parse(Buffer.from(header, "base64url").toString())).toEqual({
       alg: "ES256",
       kid: "KEY123",

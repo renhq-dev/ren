@@ -66,12 +66,19 @@ describe("/api/voice-live", () => {
     return { socket, messages, closed };
   };
 
-  const ready = async (client: Client) => {
+  const firstUpstream = (): FakeUpstream => {
+    const upstream = upstreams[0];
+    if (!upstream) throw new Error("Expected an upstream connection");
+    return upstream;
+  };
+
+  const ready = async (client: Client): Promise<FakeUpstream> => {
     await vi.waitFor(() => expect(upstreams).toHaveLength(1));
-    upstreams[0].handlers.onOpen();
-    upstreams[0].emit(setupComplete);
+    const upstream = firstUpstream();
+    upstream.handlers.onOpen();
+    upstream.emit(setupComplete);
     await vi.waitFor(() => expect(client.messages).toContainEqual({ type: "ready" }));
-    return upstreams[0];
+    return upstream;
   };
 
   const view = async () => {
@@ -154,7 +161,7 @@ describe("/api/voice-live", () => {
     expect(upstream.url).not.toContain(KEY);
     expect(upstream.apiKey).toBe(KEY);
     expect(upstream.sent[0]).toBe(geminiSetup("gemini-transcribe-live-1"));
-    expect(JSON.parse(upstream.sent[0])).toEqual({
+    expect(JSON.parse(upstream.sent[0] ?? "")).toEqual({
       setup: {
         model: "models/gemini-transcribe-live-1",
         generationConfig: { responseModalities: ["TEXT"] },
@@ -166,7 +173,7 @@ describe("/api/voice-live", () => {
     client.socket.send(pcm);
     client.socket.send(Buffer.from([1, 2, 3]));
     await vi.waitFor(() => expect(upstream.sent).toHaveLength(2));
-    expect(JSON.parse(upstream.sent[1])).toEqual({
+    expect(JSON.parse(upstream.sent[1] ?? "")).toEqual({
       realtimeInput: { audio: { data: pcm.toString("base64"), mimeType: "audio/pcm;rate=16000" } },
     });
 
@@ -289,7 +296,7 @@ describe("/api/voice-live", () => {
   ])("explains an upstream close %i without leaking the key", async (code, reason, expected) => {
     const client = connect();
     await vi.waitFor(() => expect(upstreams).toHaveLength(1));
-    upstreams[0].handlers.onClose(code, reason);
+    firstUpstream().handlers.onClose(code, reason);
     expect(await client.closed).toBe(1000);
     expect(client.messages).toEqual([{ type: "error", message: expected }]);
   });
@@ -349,7 +356,10 @@ describe("/api/voice-live", () => {
     await writeConfig({ engine: "gemini", gemini: { apiKey: KEY, model: "gemini-prepay" } });
     const client = connect();
     await vi.waitFor(() => expect(upstreams).toHaveLength(1));
-    upstreams[0].handlers.onClose(1008, "models/gemini-prepay is not found for API version v1beta");
+    firstUpstream().handlers.onClose(
+      1008,
+      "models/gemini-prepay is not found for API version v1beta",
+    );
     expect(await client.closed).toBe(1000);
     expect(client.messages).toEqual([
       { type: "error", message: "gemini-prepay can't stream live. Try gemini-transcribe-live-1." },
@@ -359,7 +369,7 @@ describe("/api/voice-live", () => {
   it("codes a rate-limited close without flagging the view", async () => {
     const client = connect();
     await vi.waitFor(() => expect(upstreams).toHaveLength(1));
-    upstreams[0].handlers.onClose(
+    firstUpstream().handlers.onClose(
       1011,
       "You exceeded your current quota, please check your plan and billing details.",
     );
@@ -388,8 +398,8 @@ describe("/api/voice-live", () => {
     await writeConfig({ engine: "gemini" });
     env.GEMINI_API_KEY = "env-live-key-ENVK";
     const client = connect();
-    await ready(client);
-    expect(upstreams[0].apiKey).toBe("env-live-key-ENVK");
+    const upstream = await ready(client);
+    expect(upstream.apiKey).toBe("env-live-key-ENVK");
   });
 
   it("caps concurrent sessions", async () => {

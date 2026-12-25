@@ -46,7 +46,7 @@ describe("release checker", () => {
       { latestVersion: "0.2.0", checkedAt: START },
     ]);
     expect(npm).toHaveBeenCalledTimes(1);
-    expect(npm.mock.calls[0][0]).toBe(RELEASE_URL);
+    expect(npm.mock.calls[0]?.[0]).toBe(RELEASE_URL);
 
     answer = published("0.3.0");
     clock += RELEASE_TTL_MS - 1;

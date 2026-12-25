@@ -140,6 +140,7 @@ describe("user-facing terminology", () => {
       "planted.tsx",
       "<h1>ren server is based on Paseo, © Paseo contributors, Apache License 2.0</h1>",
     );
+    if (!heading) throw new Error("Expected heading copy");
     expect(heading.text).toBe(
       "ren server is based on Paseo, © Paseo contributors, Apache License 2.0",
     );

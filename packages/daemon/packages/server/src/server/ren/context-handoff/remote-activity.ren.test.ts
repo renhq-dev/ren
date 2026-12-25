@@ -72,7 +72,7 @@ function createFakeRemoteResolver(rows: readonly FakeTimelineRow[]) {
     serverId: "srv_local",
     local: {} as HostOperations,
     hosts: () => ({
-      directory: () => [],
+      directory: async () => ({ self: { serverId: "srv_local", label: "local" }, hosts: [] }),
       async use<T>(_serverId: string, fn: (client: never) => Promise<T>): Promise<T> {
         return fn(fakeClient as never);
       },
@@ -112,7 +112,7 @@ describe("remote get_agent_activity pagination", () => {
     ];
     const resolver = createFakeRemoteResolver(rows);
     const res = await resolver.use("srv_remote", (host) =>
-      host.getActivity({ agentId: "ag-1", limit: 1 }),
+      host.getActivity({ agentId: "ag-1", limit: 1 }, {}),
     );
     const data = parseResult(res);
     expect(data.firstSeq).toBe(1);
@@ -148,7 +148,7 @@ describe("remote get_agent_activity pagination", () => {
 
     const fwd1 = parseResult(
       await resolver.use("srv_remote", (host) =>
-        host.getActivity({ agentId: "ag-1", afterSeq: 1, limit: 1 }),
+        host.getActivity({ agentId: "ag-1", afterSeq: 1, limit: 1 }, {}),
       ),
     );
     expect(fwd1.hasNewer).toBe(true);
@@ -157,7 +157,7 @@ describe("remote get_agent_activity pagination", () => {
 
     const fwd2 = parseResult(
       await resolver.use("srv_remote", (host) =>
-        host.getActivity({ agentId: "ag-1", afterSeq: fwd1.lastSeq!, limit: 1 }),
+        host.getActivity({ agentId: "ag-1", afterSeq: fwd1.lastSeq!, limit: 1 }, {}),
       ),
     );
     expect(fwd2.firstSeq).toBe(602);
@@ -166,7 +166,7 @@ describe("remote get_agent_activity pagination", () => {
 
     const bwd1 = parseResult(
       await resolver.use("srv_remote", (host) =>
-        host.getActivity({ agentId: "ag-1", beforeSeq: 602, limit: 1 }),
+        host.getActivity({ agentId: "ag-1", beforeSeq: 602, limit: 1 }, {}),
       ),
     );
     expect(bwd1.hasOlder).toBe(true);
@@ -175,7 +175,7 @@ describe("remote get_agent_activity pagination", () => {
 
     const bwd2 = parseResult(
       await resolver.use("srv_remote", (host) =>
-        host.getActivity({ agentId: "ag-1", beforeSeq: bwd1.firstSeq!, limit: 1 }),
+        host.getActivity({ agentId: "ag-1", beforeSeq: bwd1.firstSeq!, limit: 1 }, {}),
       ),
     );
     expect(bwd2.firstSeq).toBe(1);

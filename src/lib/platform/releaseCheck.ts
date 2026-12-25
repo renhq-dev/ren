@@ -25,8 +25,13 @@ export function isNewerVersion(candidate: string, current: string): boolean {
   const next = versionParts(candidate);
   const base = versionParts(current);
   if (!next || !base) return false;
-  const changed = next.findIndex((part, index) => part !== base[index]);
-  return changed !== -1 && next[changed] > base[changed];
+  for (let i = 0; i < next.length; i++) {
+    const a = next[i];
+    const b = base[i];
+    if (a === undefined || b === undefined) return false;
+    if (a !== b) return a > b;
+  }
+  return false;
 }
 
 export function parseReleaseCheck(value: unknown): ReleaseCheck | null {

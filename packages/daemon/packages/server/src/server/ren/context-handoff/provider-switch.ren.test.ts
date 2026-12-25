@@ -359,7 +359,9 @@ describe("AgentManager provider switch with target-model compaction", () => {
           switchReservationToken,
           runOptions: { clientMessageId: randomUUID() },
         });
-        await dispatch.started;
+        if (dispatch.disposition === "turn_started") {
+          await dispatch.started;
+        }
       },
     });
     await new Promise((r) => setTimeout(r, 20));

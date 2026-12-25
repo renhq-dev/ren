@@ -45,16 +45,18 @@ function toYamlLines(source: string): YamlLine[] {
 }
 
 function findYamlBlock(lines: YamlLine[], key: string): YamlLine[] {
-  if (lines.length === 0) throw new Error(`Missing YAML block: ${key}`);
-  const baseIndent = lines[0].indent;
+  const first = lines[0];
+  if (!first) throw new Error(`Missing YAML block: ${key}`);
+  const baseIndent = first.indent;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
-    if (line.indent !== baseIndent) continue;
+    if (!line || line.indent !== baseIndent) continue;
     if (line.text !== `${key}:`) continue;
     const block: YamlLine[] = [];
     for (let j = i + 1; j < lines.length; j += 1) {
-      if (lines[j].indent <= baseIndent) break;
-      block.push(lines[j]);
+      const next = lines[j];
+      if (!next || next.indent <= baseIndent) break;
+      block.push(next);
     }
     return block;
   }
@@ -72,11 +74,12 @@ function parseYamlScalar(raw: string): string | boolean {
 
 function parseYamlMapping(lines: YamlLine[]): Record<string, YamlValue> {
   const record: Record<string, YamlValue> = {};
-  if (lines.length === 0) return record;
-  const baseIndent = lines[0].indent;
+  const first = lines[0];
+  if (!first) return record;
+  const baseIndent = first.indent;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
-    if (line.indent !== baseIndent) continue;
+    if (!line || line.indent !== baseIndent) continue;
     const colon = line.text.indexOf(":");
     if (colon <= 0) throw new Error(`Expected YAML mapping entry: ${line.text}`);
     const key = line.text.slice(0, colon).trim();
@@ -87,13 +90,16 @@ function parseYamlMapping(lines: YamlLine[]): Record<string, YamlValue> {
       continue;
     }
     const nested: YamlLine[] = [];
-    while (i + 1 < lines.length && lines[i + 1].indent > baseIndent) {
+    while (i + 1 < lines.length) {
+      const next = lines[i + 1];
+      if (!next || next.indent <= baseIndent) break;
       i += 1;
-      nested.push(lines[i]);
+      nested.push(next);
     }
-    if (nested.length === 0) {
+    const firstNested = nested[0];
+    if (!firstNested) {
       record[key] = "";
-    } else if (nested[0].text.startsWith("- ")) {
+    } else if (firstNested.text.startsWith("- ")) {
       record[key] = nested.map((entry) => entry.text);
     } else {
       record[key] = parseYamlMapping(nested);

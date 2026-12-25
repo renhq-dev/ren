@@ -26,7 +26,8 @@ export function selectContentEncoding(acceptEncoding: string | undefined): Conte
     let q = 1;
     let validQ = true;
     for (let i = 1; i < segments.length; i++) {
-      const seg = segments[i].trim();
+      const seg = segments[i]?.trim();
+      if (!seg) continue;
       if (/^q\s*=/i.test(seg)) {
         if (!QVALUE_RE.test(seg)) {
           validQ = false;
@@ -122,7 +123,7 @@ export function resolveDevServerMode(
 }
 
 export function isOptimizedDepModuleId(id: string): boolean {
-  const clean = id.split("?", 1)[0].replace(/\\/g, "/");
+  const clean = (id.split("?", 1)[0] ?? "").replace(/\\/g, "/");
   return clean.includes("/.vite/deps/") && /\.(?:m?js)$/.test(clean);
 }
 
@@ -229,6 +230,6 @@ export function forwardedScheme(
   header: string | readonly string[] | undefined,
 ): "http" | "https" | null {
   const raw = typeof header === "string" ? header : header?.[0];
-  const first = typeof raw === "string" ? raw.split(",")[0].trim().toLowerCase() : "";
+  const first = typeof raw === "string" ? (raw.split(",")[0] ?? "").trim().toLowerCase() : "";
   return first === "http" || first === "https" ? first : null;
 }

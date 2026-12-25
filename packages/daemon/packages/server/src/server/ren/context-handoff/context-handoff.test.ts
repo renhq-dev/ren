@@ -60,6 +60,9 @@ function createFakeClient(handlers: {
   return {
     provider: "codex",
     capabilities: BASE_CAPABILITIES,
+    async isAvailable() {
+      return true;
+    },
     async createSession(config, _launchContext, options) {
       const listeners = new Set<(event: AgentStreamEvent) => void>();
       const hooks = handlers.onCreate?.(config, options) ?? {};
@@ -188,6 +191,7 @@ describe("summarizeAgentActivityRange", () => {
         seqEnd: 4,
         item: {
           type: "tool_call" as const,
+          callId: "call-overlap-1",
           name: "shell",
           status: "completed" as const,
           error: null,
@@ -280,6 +284,7 @@ describe("curateHandoffSource", () => {
       makeRow(1, { type: "user_message", text: "Run tests" }),
       makeRow(2, {
         type: "tool_call",
+        callId: "call-curate-1",
         name: "shell",
         status: "completed",
         error: null,
@@ -418,6 +423,7 @@ describe("compactHandoffWithTargetModel", () => {
               provider: "opencode",
               item: {
                 type: "tool_call",
+                callId: "call-opencode-1",
                 name: "shell",
                 status: "running",
                 error: null,
@@ -561,6 +567,9 @@ describe("compactHandoffWithTargetModel", () => {
     const slowCreateClient: AgentClient = {
       provider: "codex",
       capabilities: BASE_CAPABILITIES,
+      async isAvailable() {
+        return true;
+      },
       async createSession() {
         await new Promise((r) => setTimeout(r, 35));
         return {
@@ -612,6 +621,9 @@ describe("compactHandoffWithTargetModel", () => {
     const stalledCreateClient: AgentClient = {
       provider: "codex",
       capabilities: BASE_CAPABILITIES,
+      async isAvailable() {
+        return true;
+      },
       createSession() {
         return new Promise<AgentSession>((resolve) => {
           resolveCreate = resolve;

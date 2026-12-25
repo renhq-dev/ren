@@ -644,7 +644,7 @@ function enclosingSemanticJsxElement(
 ): AstNode | null {
   for (let i = ancestors.length - 1; i >= 0; i--) {
     const anc = ancestors[i];
-    if (anc.type !== "JSXElement" || !isNode(anc.openingElement)) continue;
+    if (!anc || anc.type !== "JSXElement" || !isNode(anc.openingElement)) continue;
     if (anc.openingElement === selfOpening) continue;
     const tag = jsxTagName(anc.openingElement);
     if (tag && CONTROL_FLOW_TAGS.has(tag)) continue;
@@ -1791,9 +1791,11 @@ describe("design system TSX contracts", () => {
   it("ensures every ContextMenu action and onContextMenu surface has a non-right-click trigger", () => {
     const contextLib = readFileSync(path.join(ROOT, "src/lib/interaction/contextMenu.ts"), "utf8");
     const actionUnionMatch = /export type ContextMenuAction =([\s\S]*?);/.exec(contextLib);
-    expect(actionUnionMatch).not.toBeNull();
-    const declaredActions = [...actionUnionMatch![1].matchAll(/"([^"]+)"/g)]
+    const actionUnionBody = actionUnionMatch?.[1];
+    expect(actionUnionBody).toBeDefined();
+    const declaredActions = [...(actionUnionBody ?? "").matchAll(/"([^"]+)"/g)]
       .map((match) => match[1])
+      .filter((action): action is string => action !== undefined)
       .sort();
 
     const auditedActionPaths: Readonly<Record<string, string>> = {

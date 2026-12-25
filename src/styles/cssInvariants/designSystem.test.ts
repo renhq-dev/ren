@@ -366,16 +366,16 @@ function selectorHasAriaDisabled(selectorNode: SelectorNode): boolean {
 
 function isSinglePseudo(selectorNode: SelectorNode, pseudoValue: string): boolean {
   const meaningful = selectorNode.nodes.filter((n) => n.type !== "comment");
+  const [only] = meaningful;
   return (
-    meaningful.length === 1 &&
-    meaningful[0].type === "pseudo" &&
-    meaningful[0].value?.toLowerCase() === pseudoValue
+    meaningful.length === 1 && only?.type === "pseudo" && only.value?.toLowerCase() === pseudoValue
   );
 }
 
 function isSingleAriaDisabled(selectorNode: SelectorNode): boolean {
   const meaningful = selectorNode.nodes.filter((n) => n.type !== "comment");
-  return meaningful.length === 1 && isAriaDisabledAttr(meaningful[0]);
+  const [only] = meaningful;
+  return meaningful.length === 1 && only !== undefined && isAriaDisabledAttr(only);
 }
 
 function hasUnpairedDisabled(selectorNode: SelectorNode): boolean {
@@ -398,18 +398,23 @@ function hasUnpairedDisabled(selectorNode: SelectorNode): boolean {
             if (fn !== ":is" && fn !== ":not" && fn !== ":where") return false;
             const innerSelectors = pseudo.nodes ?? [];
             if (innerSelectors.some(selectorHasAriaDisabled)) return true;
+            const [singleInner] = innerSelectors;
             if (
               fn === ":not" &&
               innerSelectors.length === 1 &&
-              isSinglePseudo(innerSelectors[0], ":disabled")
+              singleInner &&
+              isSinglePseudo(singleInner, ":disabled")
             ) {
-              return outerCompound.some(
-                (sibling) =>
+              return outerCompound.some((sibling) => {
+                const siblingInner = sibling.nodes?.[0];
+                return (
                   sibling.type === "pseudo" &&
                   sibling.value?.toLowerCase() === ":not" &&
                   (sibling.nodes?.length ?? 0) === 1 &&
-                  isSingleAriaDisabled(sibling.nodes![0]),
-              );
+                  siblingInner !== undefined &&
+                  isSingleAriaDisabled(siblingInner)
+                );
+              });
             }
             return false;
           });
@@ -483,7 +488,8 @@ function findDuplicateOpacityKeyframesOffenders(rules: readonly Rule[]): string[
         opacityOnly = false;
         break;
       }
-      const value = Number(r.entries[r.entries.length - 1][1]);
+      const lastEntry = r.entries.at(-1);
+      const value = lastEntry ? Number(lastEntry[1]) : Number.NaN;
       if (!Number.isFinite(value)) {
         opacityOnly = false;
         break;
@@ -584,7 +590,8 @@ function findUnusedRootTokenOffenders(
   for (const [file, raw] of Object.entries(sourcesByFile)) {
     const content = file.endsWith(".css") ? stripCssComments(file, raw) : raw;
     for (const match of content.matchAll(/var\(\s*(--[\w-]+)(?=[\s,)])|["'`](--[\w-]+)["'`]/g)) {
-      referenced.add(match[1] ?? match[2]);
+      const token = match[1] ?? match[2];
+      if (token) referenced.add(token);
     }
   }
   return [...rootTokens]

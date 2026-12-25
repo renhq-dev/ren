@@ -194,6 +194,6 @@ describe("check-css-modules", () => {
     expect(errors.map((e) => [e.kind, e.file, e.target])).toEqual([
       ["composed-and-imported", "src/Panel.tsx", "src/shared.module.css"],
     ]);
-    expect(errors[0].message).toContain("Compose the class");
+    expect(errors[0]?.message).toContain("Compose the class");
   });
 });

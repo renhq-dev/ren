@@ -79,6 +79,7 @@ export function forwardedDaemonEnv(env: Env, stateDir: string): Env {
 function daemonSubcommand(args: readonly string[]): string | undefined {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
+    if (arg === undefined) continue;
     if (arg === "--") return args[i + 1];
     if (arg === "--format" || arg === "--home" || arg === "--host" || /^-[a-zA-Z]*o$/.test(arg)) {
       i++;

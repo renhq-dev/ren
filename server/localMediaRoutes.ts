@@ -110,8 +110,9 @@ function parseRangeSpec(spec: string, size: number): RangeSpec {
 export function parseByteRange(header: string | undefined, size: number): ByteRange {
   if (!header) return null;
   const unit = /^\s*bytes\s*=(.*)$/i.exec(header);
-  if (!unit) return null;
-  const specs = unit[1].split(",").map((spec) => parseRangeSpec(spec, size));
+  const rangeList = unit?.[1];
+  if (rangeList === undefined) return null;
+  const specs = rangeList.split(",").map((spec) => parseRangeSpec(spec, size));
   if (specs.includes("invalid") || specs.every((spec) => spec === "unsatisfiable")) {
     return "unsatisfiable";
   }
@@ -250,6 +251,10 @@ export function handleLocalMediaRoute(
         );
         if (!real) return;
         const mime = imageMime(real);
+        if (!mime) {
+          sendText(res, 403, "Forbidden");
+          return;
+        }
         const data = await fsp.readFile(real);
         res.setHeader("Content-Type", mime);
         res.setHeader("X-Content-Type-Options", "nosniff");
@@ -282,7 +287,12 @@ export function handleLocalMediaRoute(
             Boolean(videoMime(file)) && ctx.mediaRoots.some((root) => isInsideDir(file, root)),
         );
         if (!real) return;
-        await sendVideo(req, res, real, videoMime(real));
+        const mime = videoMime(real);
+        if (!mime) {
+          sendText(res, 403, "Forbidden");
+          return;
+        }
+        await sendVideo(req, res, real, mime);
       } catch {
         failVideo(res);
       }

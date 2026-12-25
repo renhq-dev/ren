@@ -278,11 +278,14 @@ describe("voice routes", () => {
     expect(typeof res.json().latencyMs).toBe("number");
     expect(fetchCalls).toHaveLength(1);
     const call = fetchCalls[0];
-    expect(call.url).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-pro");
-    expect(call.url).not.toContain(GEMINI_KEY);
-    expect(call.init.method).toBe("GET");
-    expect(call.init.headers).toEqual({ "x-goog-api-key": GEMINI_KEY });
-    expect(call.init.redirect).toBe("error");
+    expect(call).toBeDefined();
+    expect(call?.url).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-pro",
+    );
+    expect(call?.url).not.toContain(GEMINI_KEY);
+    expect(call?.init.method).toBe("GET");
+    expect(call?.init.headers).toEqual({ "x-goog-api-key": GEMINI_KEY });
+    expect(call?.init.redirect).toBe("error");
   });
 
   it("returns a scrubbed failure when the key is rejected", async () => {
@@ -351,7 +354,7 @@ describe("voice routes", () => {
     };
     const failed = await postJson("/api/voice-config/test", { apiKey: "AIzaTYPED0000001" });
     expect(failed.json()).toEqual({ ok: false, error: "Couldn't reach Gemini" });
-    expect(fetchCalls[0].init.headers).toEqual({ "x-goog-api-key": "AIzaTYPED0000001" });
+    expect(fetchCalls[0]?.init.headers).toEqual({ "x-goog-api-key": "AIzaTYPED0000001" });
   });
 
   it("aborts the upstream test when the client disconnects", async () => {

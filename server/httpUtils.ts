@@ -112,7 +112,7 @@ export function isLocalRequest(req: http.IncomingMessage): boolean {
 }
 
 export function isJsonContentType(header: string | undefined): boolean {
-  return (header ?? "").split(";")[0].trim().toLowerCase() === "application/json";
+  return ((header ?? "").split(";")[0] ?? "").trim().toLowerCase() === "application/json";
 }
 
 export function sendText(res: http.ServerResponse, statusCode: number, body: string): void {

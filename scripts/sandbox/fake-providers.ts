@@ -224,6 +224,7 @@ class SandboxAgentSession implements AgentSession {
 
   constructor(provider: string, config: AgentSessionConfig, sessionId?: string) {
     const catalog = PROVIDER_CATALOGS[provider];
+    if (!catalog) throw new Error(`Unknown sandbox provider: ${provider}`);
     this.provider = provider;
     this.id = sessionId ?? randomUUID();
     this.modes = catalog.modes;
@@ -779,7 +780,9 @@ function createAvailableClient(provider: string): AgentClient {
       },
     },
     async fetchCatalog(): Promise<ProviderCatalog> {
-      return PROVIDER_CATALOGS[provider];
+      const catalog = PROVIDER_CATALOGS[provider];
+      if (!catalog) throw new Error(`Unknown sandbox provider: ${provider}`);
+      return catalog;
     },
     async listCommands(): Promise<AgentSlashCommand[]> {
       return SLASH_COMMANDS;

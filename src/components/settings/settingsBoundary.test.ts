@@ -28,7 +28,7 @@ function parse(file: string) {
 
 function resolve(from: string, request: string): string | null {
   if (!request.startsWith(".")) return null;
-  const base = path.join(path.dirname(from), request.split("?")[0]);
+  const base = path.join(path.dirname(from), request.split("?")[0] ?? "");
   for (const candidate of [
     base,
     `${base}.ts`,

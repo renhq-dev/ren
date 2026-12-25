@@ -38,7 +38,7 @@ export function rejectUpgrade(socket: Duplex, status: number, message: string): 
 
 function header(req: http.IncomingMessage, name: string): string {
   const value = req.headers[name];
-  return (Array.isArray(value) ? value[0] : (value ?? "")).trim();
+  return ((Array.isArray(value) ? value[0] : value) ?? "").trim();
 }
 
 function webSocketKey(req: http.IncomingMessage): string | null {
@@ -163,12 +163,15 @@ export function acceptWebSocket(
   const parse = () => {
     while (buffered.length >= 2) {
       if (!open) return;
-      const fin = (buffered[0] & 0x80) !== 0;
-      const opcode = buffered[0] & 0x0f;
-      const masked = (buffered[1] & 0x80) !== 0;
-      let length = buffered[1] & 0x7f;
+      const first = buffered[0];
+      const second = buffered[1];
+      if (first === undefined || second === undefined) return;
+      const fin = (first & 0x80) !== 0;
+      const opcode = first & 0x0f;
+      const masked = (second & 0x80) !== 0;
+      let length = second & 0x7f;
       let offset = 2;
-      if (!masked || (buffered[0] & 0x70) !== 0) return close(WS_PROTOCOL_ERROR);
+      if (!masked || (first & 0x70) !== 0) return close(WS_PROTOCOL_ERROR);
       if (length === 126) {
         if (buffered.length < 4) return;
         length = buffered.readUInt16BE(2);
@@ -187,7 +190,9 @@ export function acceptWebSocket(
       if (buffered.length < offset + 4 + length) return;
       const mask = buffered.subarray(offset, offset + 4);
       const payload = Buffer.from(buffered.subarray(offset + 4, offset + 4 + length));
-      for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
+      for (let i = 0; i < payload.length; i++) {
+        payload[i] = payload.readUInt8(i) ^ mask.readUInt8(i & 3);
+      }
       buffered = buffered.subarray(offset + 4 + length);
 
       if (control) {
@@ -206,7 +211,8 @@ export function acceptWebSocket(
       fragments.push(payload);
       fragmentBytes += payload.length;
       if (!fin) continue;
-      const message = fragments.length === 1 ? fragments[0] : Buffer.concat(fragments);
+      const message =
+        fragments.length === 1 && fragments[0] ? fragments[0] : Buffer.concat(fragments);
       fragments = [];
       fragmentBytes = 0;
       deliver(fragmentBinary ? OP_BINARY : OP_TEXT, message);

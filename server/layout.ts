@@ -18,7 +18,7 @@ export interface Layout {
   root: string;
   entry: string;
   version: string;
-  daemon: readonly string[];
+  daemon: readonly [string, ...string[]];
   daemonManifest: string;
   daemonStamp: string;
   appSource: string | null;
@@ -63,7 +63,7 @@ export function readVersion(manifest: string): string {
 
 function readBuild(stamp: string): string {
   try {
-    return readFileSync(stamp, "utf8").split("\n", 1)[0].trim();
+    return (readFileSync(stamp, "utf8").split("\n", 1)[0] ?? "").trim();
   } catch {
     return "";
   }
@@ -163,6 +163,10 @@ export function run(
 ): Promise<RunResult> {
   return new Promise((resolve) => {
     const [file, ...args] = command;
+    if (!file) {
+      resolve({ code: 127, stdout: "", stderr: "missing command" });
+      return;
+    }
     let stdout = "";
     let stderr = "";
     const child = spawn(file, args, {

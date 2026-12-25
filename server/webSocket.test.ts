@@ -11,7 +11,9 @@ function frame(opcode: number, payload: Buffer, { fin = true, masked = true } = 
   if (payload.length < 126) head.push((masked ? 0x80 : 0) | payload.length);
   else head.push((masked ? 0x80 : 0) | 126, payload.length >> 8, payload.length & 0xff);
   const body = Buffer.from(payload);
-  if (masked) for (let i = 0; i < body.length; i++) body[i] ^= mask[i & 3];
+  if (masked) {
+    for (let i = 0; i < body.length; i++) body[i] = body.readUInt8(i) ^ mask.readUInt8(i & 3);
+  }
   return Buffer.concat([Buffer.from(head), masked ? mask : Buffer.alloc(0), body]);
 }
 

@@ -42,10 +42,13 @@ function parseUpdateArgs(args: readonly string[]): UpdateOptions {
   const options: UpdateOptions = { check: false, force: false, finish: null };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
+    const next = args[i + 1];
     if (arg === "--check") options.check = true;
     else if (arg === "--force") options.force = true;
-    else if (arg === "--finish" && args[i + 1]) options.finish = args[++i];
-    else throw new CliError("usage: ren update [--check] [--force]", 2);
+    else if (arg === "--finish" && next) {
+      options.finish = next;
+      i++;
+    } else throw new CliError("usage: ren update [--check] [--force]", 2);
   }
   return options;
 }
@@ -221,11 +224,12 @@ async function updateCheckout(ctx: UpdateContext, options: UpdateOptions): Promi
     out("ren is up to date with origin/main");
     return;
   }
-  for (const command of [
+  const commands: readonly [string, ...string[]][] = [
     [git, "pull", "--ff-only"],
     [pnpm, "install", "--frozen-lockfile"],
     [pnpm, "run", "deploy"],
-  ]) {
+  ];
+  for (const command of commands) {
     if ((await run(command, { ...inRoot, inherit: true })).code !== 0)
       fail(`${path.basename(command[0])} ${command.slice(1).join(" ")} failed`);
   }

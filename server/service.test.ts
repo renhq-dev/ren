@@ -87,7 +87,7 @@ function readPlist(xml: string) {
   const strings = (block: string) =>
     Object.fromEntries(
       [...block.matchAll(/<key>([^<]+)<\/key>\s*<string>([^]*?)<\/string>/g)].map(
-        ([, key, value]) => [key, decode(value)],
+        ([, key = "", value = ""]) => [key, decode(value)],
       ),
     );
   const env = xml.match(/<key>EnvironmentVariables<\/key>\s*<dict>([^]*?)<\/dict>/)?.[1] ?? "";
@@ -95,7 +95,7 @@ function readPlist(xml: string) {
   return {
     top: strings(xml.replace(env, "")),
     env: strings(env),
-    args: [...args.matchAll(/<string>([^]*?)<\/string>/g)].map(([, value]) => decode(value)),
+    args: [...args.matchAll(/<string>([^]*?)<\/string>/g)].map(([, value = ""]) => decode(value)),
   };
 }
 

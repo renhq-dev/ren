@@ -53,7 +53,7 @@ export function joinTranscript(parts: readonly string[]): string {
     const glue =
       out &&
       !SPACE_EDGE_RE.test(out.slice(-1)) &&
-      !SPACE_EDGE_RE.test(part[0]) &&
+      !SPACE_EDGE_RE.test(part.charAt(0)) &&
       !ATTACHED_START_RE.test(part)
         ? " "
         : "";
