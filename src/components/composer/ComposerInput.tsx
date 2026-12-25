@@ -1,4 +1,5 @@
 import {
+  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -60,11 +61,35 @@ import { createComposerSizing } from "./composerSizing";
 import { Button } from "../ui/Button";
 import { Shimmer } from "../ui/Shimmer";
 import { MentionPopover } from "./MentionPopover";
-import { suggestionOptionId } from "./SuggestionPopover";
 import slash from "../ui/SlashToken.module.css";
 import styles from "./Composer.module.css";
 
 type DraftText = { text: string; mentions: DraftMentionBinding[] };
+
+type ActiveSuggestion = {
+  kind: "mention" | "skill";
+  listId: string;
+  count: number;
+  index: number;
+  key: string | null;
+  label: string | null;
+  empty: string;
+};
+
+type SuggestionAnnouncementState = {
+  kind: "mention" | "skill";
+  count: number;
+  index: number;
+  key: string | null;
+  label: string | null;
+  text: string;
+};
+
+function formatMentionAnnouncementLabel(candidate: MentionCandidate): string {
+  return [candidate.title, candidate.contextLabel, candidate.disambiguator]
+    .filter(Boolean)
+    .join(", ");
+}
 
 export interface ComposerInputHandle {
   element: () => HTMLTextAreaElement | undefined;
@@ -203,30 +228,84 @@ export function ComposerInput(props: ComposerInputProps) {
     }
     return pred;
   });
-  const activeSuggestion = createMemo(() => {
+  const activeSuggestion = createMemo<ActiveSuggestion | null>(() => {
     if (mentionList.open()) {
       const items = mentionList.items();
       const idx = mentionList.selectedIndex();
+      const item = idx >= 0 && idx < items.length ? items[idx] : undefined;
       return {
+        kind: "mention",
         listId: mentionListId,
-        optionId:
-          idx >= 0 && idx < items.length ? suggestionOptionId(mentionListId, idx) : undefined,
+        count: items.length,
+        index: item ? idx : -1,
+        key: item ? item.id : null,
+        label: item ? formatMentionAnnouncementLabel(item) : null,
+        empty: "No matching threads",
       };
     }
     if (skills().open()) {
       const items = skills().items();
       const idx = skills().selectedIndex();
+      const item = idx >= 0 && idx < items.length ? items[idx] : undefined;
       return {
+        kind: "skill",
         listId: skillListId,
-        optionId: idx >= 0 && idx < items.length ? suggestionOptionId(skillListId, idx) : undefined,
+        count: items.length,
+        index: item ? idx : -1,
+        key: item ? item.name : null,
+        label: item ? `/${item.name}` : null,
+        empty: "No matching skills",
       };
     }
     return null;
   });
+  const activeSuggestionListId = createMemo(() => activeSuggestion()?.listId);
+  const [syncingSuggestions, setSyncingSuggestions] = createSignal(false);
+  const suggestionAnnouncement = createMemo<SuggestionAnnouncementState | null>((prev) => {
+    if (syncingSuggestions()) return prev ?? null;
+    const active = activeSuggestion();
+    if (!active) return null;
+    if (
+      prev &&
+      prev.kind === active.kind &&
+      prev.count === active.count &&
+      prev.index === active.index &&
+      prev.key === active.key &&
+      prev.label === active.label
+    ) {
+      return prev;
+    }
+    if (active.count === 0 || !active.label) {
+      return {
+        kind: active.kind,
+        count: 0,
+        index: -1,
+        key: null,
+        label: null,
+        text: active.empty,
+      };
+    }
+    const item = `${active.label}, ${active.index + 1} of ${active.count}`;
+    const announceAvailability = !prev || prev.kind !== active.kind || prev.count === 0;
+    const noun = active.kind === "mention" ? "thread" : "skill";
+    const plural = active.count === 1 ? "suggestion" : "suggestions";
+    const nextText = announceAvailability ? `${active.count} ${noun} ${plural}. ${item}` : item;
+    return {
+      kind: active.kind,
+      count: active.count,
+      index: active.index,
+      key: active.key,
+      label: active.label,
+      text: prev?.text === nextText ? `${nextText}\u00A0` : nextText,
+    };
+  });
+  const suggestionAnnouncementText = createMemo(() => suggestionAnnouncement()?.text ?? "");
 
   const closeSuggestions = () => {
-    mentionList.close();
-    skills().close();
+    batch(() => {
+      mentionList.close();
+      skills().close();
+    });
   };
 
   const captureSelection = (el?: HTMLTextAreaElement) => {
@@ -244,9 +323,14 @@ export function ComposerInput(props: ComposerInputProps) {
     bindings: readonly DraftMentionBinding[],
   ) => {
     if (recording()) return;
-    mentionList.sync(value, caret, bindings);
-    if (mentionList.trigger()) skills().close();
-    else skills().sync(value, caret, bindings);
+    setSyncingSuggestions(true);
+    try {
+      mentionList.sync(value, caret, bindings);
+      if (mentionList.trigger()) skills().close();
+      else skills().sync(value, caret, bindings);
+    } finally {
+      setSyncingSuggestions(false);
+    }
   };
 
   const syncSuggestionsFromSelection = (el: HTMLTextAreaElement) => {
@@ -590,12 +674,7 @@ export function ComposerInput(props: ComposerInputProps) {
             placeholder={activePrediction() ? "" : props.placeholder}
             aria-label="Message"
             aria-describedby={activePrediction() ? predictionHintId : undefined}
-            role={activeSuggestion() ? "combobox" : undefined}
-            aria-haspopup={activeSuggestion() ? "listbox" : undefined}
-            aria-expanded={activeSuggestion() ? "true" : undefined}
-            aria-controls={activeSuggestion()?.listId}
-            aria-autocomplete={activeSuggestion() ? "list" : undefined}
-            aria-activedescendant={activeSuggestion()?.optionId}
+            aria-controls={activeSuggestionListId()}
             enterkeyhint="enter"
             disabled={creating()}
             readOnly={recording() || held()}
@@ -793,6 +872,15 @@ export function ComposerInput(props: ComposerInputProps) {
               props.onSubmit(mode);
             }}
           />
+          <span
+            class={styles.srOnly}
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            data-suggestion-status=""
+          >
+            {suggestionAnnouncementText()}
+          </span>
           <Show when={activePrediction()}>
             {(prediction) => (
               <>

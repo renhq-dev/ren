@@ -314,7 +314,7 @@ describe("ComposerInput mention keys", () => {
     expect(highlighted()).toBe(order[0]);
   });
 
-  it("wires aria-controls, aria-autocomplete, aria-activedescendant, tabIndex=-1, and leaves Shift+Tab alone", async () => {
+  it("keeps native textarea semantics with polite live option announcements across open, move, empty, and close, and leaves Shift+Tab alone", async () => {
     const ws = {
       id: "ws-1",
       name: "ren",
@@ -339,36 +339,61 @@ describe("ComposerInput mention keys", () => {
       ],
       [ws],
     );
-    expect(view.textarea.getAttribute("role")).toBeNull();
-    expect(view.textarea.getAttribute("aria-haspopup")).toBeNull();
-    expect(view.textarea.getAttribute("aria-expanded")).toBeNull();
+    const status = host!.querySelector<HTMLSpanElement>("[data-suggestion-status]")!;
+    expect(status).not.toBeNull();
+    expect(status.getAttribute("role")).toBe("status");
+    expect(status.getAttribute("aria-live")).toBe("polite");
+    expect(status.getAttribute("aria-atomic")).toBe("true");
+    expect(status.textContent).toBe("");
+
+    const expectNativeTextarea = () => {
+      expect(view.textarea.getAttribute("role")).toBeNull();
+      expect(view.textarea.getAttribute("aria-haspopup")).toBeNull();
+      expect(view.textarea.getAttribute("aria-expanded")).toBeNull();
+      expect(view.textarea.getAttribute("aria-autocomplete")).toBeNull();
+      expect(view.textarea.getAttribute("aria-activedescendant")).toBeNull();
+    };
+
+    const type = (value: string) => {
+      view.textarea.value = value;
+      view.textarea.setSelectionRange(value.length, value.length);
+      view.textarea.dispatchEvent(
+        new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+      );
+    };
+
+    expectNativeTextarea();
     expect(view.textarea.getAttribute("aria-controls")).toBeNull();
-    expect(view.textarea.getAttribute("aria-autocomplete")).toBeNull();
-    expect(view.textarea.getAttribute("aria-activedescendant")).toBeNull();
 
     view.textarea.focus();
-    view.textarea.value = "@";
-    view.textarea.setSelectionRange(1, 1);
-    view.textarea.dispatchEvent(
-      new InputEvent("input", { bubbles: true, inputType: "insertText" }),
-    );
+    type("@");
     await vi.waitFor(() => expect(document.querySelectorAll('[role="option"]')).toHaveLength(2));
 
     const listbox = document.querySelector<HTMLElement>('[role="listbox"]')!;
     const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    const order = options.map((row) => row.textContent?.match(/Alpha|Beta/)?.[0] ?? "");
     expect(listbox.id).toBeTruthy();
-    expect(options.every((opt) => opt.tabIndex === -1 && Boolean(opt.id))).toBe(true);
-    expect(view.textarea.getAttribute("role")).toBe("combobox");
-    expect(view.textarea.getAttribute("aria-haspopup")).toBe("listbox");
-    expect(view.textarea.getAttribute("aria-expanded")).toBe("true");
+    expect(options.every((opt) => opt.tabIndex === -1)).toBe(true);
+    expectNativeTextarea();
     expect(view.textarea.getAttribute("aria-controls")).toBe(listbox.id);
-    expect(view.textarea.getAttribute("aria-autocomplete")).toBe("list");
-    expect(view.textarea.getAttribute("aria-activedescendant")).toBe(options[0].id);
+    expect(status.textContent).toBe(`2 thread suggestions. ${order[0]}, ren / main, 1 of 2`);
 
     view.textarea.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
-    expect(view.textarea.getAttribute("aria-activedescendant")).toBe(options[1].id);
+    expectNativeTextarea();
+    expect(status.textContent).toBe(`${order[1]}, ren / main, 2 of 2`);
+
+    view.textarea.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+    );
+    expectNativeTextarea();
+    expect(status.textContent).toBe(`${order[0]}, ren / main, 1 of 2`);
+
+    view.textarea.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    expect(status.textContent).toBe(`${order[1]}, ren / main, 2 of 2`);
 
     const shiftTab = new KeyboardEvent("keydown", {
       key: "Tab",
@@ -380,15 +405,105 @@ describe("ComposerInput mention keys", () => {
     expect(shiftTab.defaultPrevented).toBe(false);
     expect(view.text()).toBe("@");
 
+    const statusWrites: { oldValue: string | null; text: string }[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        statusWrites.push({ oldValue: record.oldValue, text: status.textContent ?? "" });
+      }
+    });
+    observer.observe(status, {
+      childList: true,
+      characterData: true,
+      characterDataOldValue: true,
+      subtree: true,
+    });
+
+    type("@zzz");
+    await vi.waitFor(() => expect(status.textContent).toBe("No matching threads"));
+    expectNativeTextarea();
+    expect(view.textarea.getAttribute("aria-controls")).toBe(listbox.id);
+    expect(document.querySelector("[data-live-announce]")?.textContent ?? "").toBe("");
+    expect(statusWrites).toEqual([
+      { oldValue: `${order[1]}, ren / main, 2 of 2`, text: "No matching threads" },
+    ]);
+
+    type("@zzzz");
+    await Promise.resolve();
+    expect(status.textContent).toBe("No matching threads");
+    expect(statusWrites).toHaveLength(1);
+
+    type("@al");
+    await vi.waitFor(() => expect(document.querySelectorAll('[role="option"]')).toHaveLength(1));
+    expect(status.textContent).toBe("1 thread suggestion. Alpha, ren / main, 1 of 1");
+
+    type("@alp");
+    await Promise.resolve();
+    expect(status.textContent).toBe("1 thread suggestion. Alpha, ren / main, 1 of 1");
+    expect(statusWrites).toEqual([
+      { oldValue: `${order[1]}, ren / main, 2 of 2`, text: "No matching threads" },
+      { oldValue: "No matching threads", text: "1 thread suggestion. Alpha, ren / main, 1 of 1" },
+    ]);
+    observer.disconnect();
+
     view.textarea.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
     await vi.waitFor(() => expect(view.textarea.getAttribute("aria-controls")).toBeNull());
-    expect(view.textarea.getAttribute("role")).toBeNull();
-    expect(view.textarea.getAttribute("aria-haspopup")).toBeNull();
-    expect(view.textarea.getAttribute("aria-expanded")).toBeNull();
-    expect(view.textarea.getAttribute("aria-autocomplete")).toBeNull();
-    expect(view.textarea.getAttribute("aria-activedescendant")).toBeNull();
+    expectNativeTextarea();
+    expect(status.textContent).toBe("");
+  });
+
+  it("announces candidate changes when switching between same-titled threads in different projects", async () => {
+    const ws = (id: string, project: string) =>
+      ({
+        id,
+        name: project,
+        projectDisplayName: project,
+        branch: "main",
+      }) as RenWorkspace;
+    const agent = (id: string, workspaceId: string) =>
+      ({
+        id,
+        title: "Review",
+        provider: "codex",
+        status: "idle",
+        workspaceId,
+        cwd: `/${workspaceId}`,
+      }) as unknown as RenAgent;
+    const view = mount(
+      [],
+      "",
+      [
+        agent("aaaa1111-0000-4000-8000-000000000001", "ws-apple"),
+        agent("bbbb2222-0000-4000-8000-000000000002", "ws-pear"),
+      ],
+      [ws("ws-apple", "apple"), ws("ws-pear", "pear")],
+    );
+    const status = host!.querySelector<HTMLSpanElement>("[data-suggestion-status]")!;
+    const type = (value: string) => {
+      view.textarea.value = value;
+      view.textarea.setSelectionRange(value.length, value.length);
+      view.textarea.dispatchEvent(
+        new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+      );
+    };
+
+    view.textarea.focus();
+    type("@apple");
+    await vi.waitFor(() =>
+      expect(status.textContent).toBe("1 thread suggestion. Review, apple / main, 1 of 1"),
+    );
+
+    const writes: string[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const _record of records) writes.push(status.textContent ?? "");
+    });
+    observer.observe(status, { childList: true, characterData: true, subtree: true });
+
+    type("@pear");
+    await vi.waitFor(() => expect(status.textContent).toBe("Review, pear / main, 1 of 1"));
+    expect(writes).toEqual(["Review, pear / main, 1 of 1"]);
+    observer.disconnect();
   });
 
   it("does not submit when holding Enter after accepting a mention suggestion until keyup", async () => {
@@ -757,5 +872,75 @@ describe("ComposerInput skill list", () => {
     view.textarea.dispatchEvent(enter);
     expect(enter.defaultPrevented).toBe(true);
     expect(view.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("announces skill suggestions, active option moves, empty state once, and clears on accept without combobox attributes", async () => {
+    const view = mount(ENTRIES);
+    const status = host!.querySelector<HTMLSpanElement>("[data-suggestion-status]")!;
+    const expectNativeTextarea = () => {
+      expect(view.textarea.getAttribute("role")).toBeNull();
+      expect(view.textarea.getAttribute("aria-haspopup")).toBeNull();
+      expect(view.textarea.getAttribute("aria-expanded")).toBeNull();
+      expect(view.textarea.getAttribute("aria-autocomplete")).toBeNull();
+      expect(view.textarea.getAttribute("aria-activedescendant")).toBeNull();
+    };
+
+    await type(view, "/");
+    expectNativeTextarea();
+    expect(view.textarea.getAttribute("aria-controls")).toBe(list()!.id);
+    expect(status.textContent).toBe("3 skill suggestions. /compact, 1 of 3");
+
+    view.textarea.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    expectNativeTextarea();
+    expect(status.textContent).toBe("/plan, 2 of 3");
+
+    view.textarea.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "n",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(status.textContent).toBe("/my-yeet, 3 of 3");
+
+    view.textarea.value = "/compzz";
+    view.textarea.setSelectionRange(7, 7);
+    view.textarea.dispatchEvent(
+      new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+    );
+    await vi.waitFor(() => expect(status.textContent).toBe("No matching skills"));
+    expectNativeTextarea();
+
+    const statusMutations: string[] = [];
+    const observer = new MutationObserver(() => statusMutations.push(status.textContent ?? ""));
+    observer.observe(status, { childList: true, characterData: true, subtree: true });
+
+    view.textarea.value = "/compzzz";
+    view.textarea.setSelectionRange(8, 8);
+    view.textarea.dispatchEvent(
+      new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+    );
+    await Promise.resolve();
+    expect(statusMutations).toEqual([]);
+    observer.disconnect();
+
+    view.textarea.value = "/comp";
+    view.textarea.setSelectionRange(5, 5);
+    view.textarea.dispatchEvent(
+      new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+    );
+    await vi.waitFor(() => expect(status.textContent).toBe("1 skill suggestion. /compact, 1 of 1"));
+
+    view.textarea.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }),
+    );
+    expect(view.text()).toBe("/compact ");
+    expect(view.textarea.getAttribute("aria-controls")).toBeNull();
+    expectNativeTextarea();
+    expect(status.textContent).toBe("");
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Tab", bubbles: true }));
   });
 });

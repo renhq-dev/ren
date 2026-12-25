@@ -1,6 +1,5 @@
 import { createEffect, createUniqueId, onCleanup, Show, type Accessor, type JSX } from "solid-js";
 import { Keyed } from "../../lib/keyed";
-import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { placeMentions } from "../../lib/interaction/placement";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
@@ -13,10 +12,6 @@ import { InlineEmpty } from "../ui/States";
 import styles from "./SuggestionPopover.module.css";
 
 const MIN_LIST_HEIGHT = 32;
-
-export function suggestionOptionId(listId: string, index: number): string {
-  return `${listId}-option-${index}`;
-}
 
 export interface SuggestionListProps<T> {
   listId?: string;
@@ -55,12 +50,6 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
 
   createEffect(() => {
     if (!props.open) lastPointerPos = null;
-  });
-
-  createEffect(() => {
-    if (props.open && props.items.length === 0 && props.empty) {
-      announcePolite(props.empty);
-    }
   });
 
   const dismissWhenHidden = (el: HTMLElement) => {
@@ -120,7 +109,6 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
                   return (
                     <button
                       type="button"
-                      id={suggestionOptionId(listId(), index())}
                       tabIndex={-1}
                       role="option"
                       aria-selected={selected()}
