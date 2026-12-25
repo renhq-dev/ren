@@ -96,7 +96,7 @@ REN_ASC_APP_ID=1234567890
    - Update the bottom reference links: point `[Unreleased]` to `https://github.com/renhq-dev/ren/compare/vX.Y.Z...HEAD` and add `[X.Y.Z]: https://github.com/renhq-dev/ren/compare/vPREV...vX.Y.Z`.
 3. **Native API gate (rare):** only if the web build [needs a new native command](../src-tauri/AGENTS.md#adding-a-command) without a web fallback, bump `APP_NATIVE_API` and `MIN_NATIVE_API` together, and deploy that web build only after the new native apps ship.
 4. **Verify locally:** run `pnpm run check && pnpm run build`, the [native checks](../src-tauri/AGENTS.md#verification), and `node scripts/pack.mjs --out /tmp/ren-pack` (spot-checking the packed `@renhq/daemon` and `renhq` tarballs).
-5. **Commit and push `main`:** use a conventional commit (`chore(release): prepare vX.Y.Z`) and wait for `Check`, `Daemon` (when triggered), and `Rust` CI on `main` to pass (check `gh run list --branch main --workflow rust.yml --limit 3` explicitly since `gh run list --limit 5` can be filled by `Check`; GitHub `macos-latest` capacity queues can delay `macos-release` and `ios-testflight`).
+5. **Commit and push `main`:** use a conventional commit (`chore(release): prepare vX.Y.Z`) and wait for `Check`, `Daemon` (when triggered), and `Rust` CI on `main` to pass (check `gh run list --branch main --workflow rust.yml --limit 3` explicitly since `gh run list --limit 5` can be filled by `Check`; GitHub `xcode-27` capacity queues can delay `macos-release` and `ios-testflight`).
 6. **Tag and push** once [approved](../AGENTS.md#shipping):
    ```sh
    git tag -a vX.Y.Z -m "ren vX.Y.Z"

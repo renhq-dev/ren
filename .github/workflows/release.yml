@@ -22,7 +22,7 @@ env:
 
 jobs:
   macos-release:
-    runs-on: macos-latest
+    runs-on: xcode-27
     environment: release
     permissions:
       contents: write
@@ -90,7 +90,7 @@ jobs:
 
   ios-testflight:
     needs: macos-release
-    runs-on: macos-latest
+    runs-on: xcode-27
     environment: release
     permissions:
       contents: read
