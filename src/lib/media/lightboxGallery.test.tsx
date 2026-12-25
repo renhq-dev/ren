@@ -105,6 +105,33 @@ describe("lightboxGallery video provenance", () => {
     expect(gallery.items[0].file).toBeUndefined();
   });
 
+  it("blocks same-origin absolute, protocol-relative, and relative /local-video URLs for remote and unresolved nodes", () => {
+    const origin = window.location.origin;
+    const host = window.location.host;
+    const bypassUrls = [
+      `${origin}/local-video?path=%2FUsers%2Fme%2Fclip.mp4`,
+      `//${host}/local-video?path=%2FUsers%2Fme%2Fclip.mp4`,
+      "./local-video?path=%2FUsers%2Fme%2Fclip.mp4",
+      "local-video?path=%2FUsers%2Fme%2Fclip.mp4",
+      "/nested/../local-video?path=%2FUsers%2Fme%2Fclip.mp4",
+    ];
+    for (const hostAttr of ["srv_b", null] as const) {
+      for (const src of bypassUrls) {
+        const trigger = mountVideoTrigger({
+          hostAttr,
+          src,
+          path: "/Users/me/clip.mp4",
+          label: "clip.mp4",
+        });
+        expect(resolveZoomableMedia(trigger)).toBeNull();
+        expect(collectLightboxGallery(trigger)).toEqual({
+          items: [{ kind: "video", src: "", alt: "clip.mp4" }],
+          index: 0,
+        });
+      }
+    }
+  });
+
   it("resolves DOM data-host-id provenance into local, remote, and unresolved FileOrigin values", () => {
     const local = mountVideoTrigger({ hostAttr: "", src: "/local-video?path=%2Fa.mp4" });
     const remote = mountVideoTrigger({ hostAttr: "srv_b", src: "https://cdn.example.com/a.mp4" });

@@ -5,6 +5,7 @@ import {
   imageAltDetail,
   isImageFetchActive,
   isLocalImageUrl,
+  isLocalVideoUrl,
   stripImageRetryParam,
   withImageRetryParam,
   withLightboxImageParam,
@@ -38,6 +39,28 @@ describe("imageLoad URL helpers", () => {
   it("appends and strips retry params only for same-origin /local-image URLs", () => {
     const local = "/local-image?path=%2Ftmp%2Fshot.png";
     expect(isLocalImageUrl(local)).toBe(true);
+    expect(isLocalVideoUrl("/local-video?path=%2Ftmp%2Fclip.mp4")).toBe(true);
+    expect(
+      isLocalVideoUrl(
+        "https://ren.local:5173/local-video?path=%2Ftmp%2Fclip.mp4",
+        "https://ren.local:5173",
+      ),
+    ).toBe(true);
+    expect(
+      isLocalVideoUrl(
+        "//ren.local:5173/local-video?path=%2Ftmp%2Fclip.mp4",
+        "https://ren.local:5173",
+      ),
+    ).toBe(true);
+    expect(isLocalVideoUrl("./local-video?path=%2Ftmp%2Fclip.mp4", "https://ren.local:5173")).toBe(
+      true,
+    );
+    expect(
+      isLocalVideoUrl(
+        "https://evil.example.com/local-video?path=%2Ftmp%2Fclip.mp4",
+        "https://ren.local:5173",
+      ),
+    ).toBe(false);
     expect(withImageRetryParam(local, 0)).toBe(local);
     expect(withImageRetryParam(local, 1)).toBe("/local-image?path=%2Ftmp%2Fshot.png&_r=1");
     expect(withImageRetryParam("/local-image?path=%2Ftmp%2Fshot.png&_r=1", 2)).toBe(

@@ -56,8 +56,9 @@ function defaultPageHref(): string {
   return "http://ren.local/";
 }
 
-function parseLocalImageUrl(
+function parseLocalMediaUrl(
   src: string,
+  expectedPath: "/local-image" | "/local-video",
   origin?: string | null,
 ): { url: URL; relative: boolean } | null {
   const trimmed = src.trim();
@@ -71,7 +72,7 @@ function parseLocalImageUrl(
     try {
       const base = resolvedOrigin.endsWith("/") ? resolvedOrigin : `${resolvedOrigin}/`;
       const url = new URL(trimmed, base);
-      if (url.pathname !== "/local-image") return null;
+      if (url.pathname !== expectedPath) return null;
       if (url.origin !== new URL(base).origin) return null;
       return { url, relative: false };
     } catch {
@@ -87,15 +88,26 @@ function parseLocalImageUrl(
         : defaultPageHref();
     const baseUrl = new URL(base);
     const url = new URL(trimmed, baseUrl);
-    if (url.origin !== baseUrl.origin || url.pathname !== "/local-image") return null;
+    if (url.origin !== baseUrl.origin || url.pathname !== expectedPath) return null;
     return { url, relative: true };
   } catch {
     return null;
   }
 }
 
+function parseLocalImageUrl(
+  src: string,
+  origin?: string | null,
+): { url: URL; relative: boolean } | null {
+  return parseLocalMediaUrl(src, "/local-image", origin);
+}
+
 export function isLocalImageUrl(src: string, origin?: string | null): boolean {
   return parseLocalImageUrl(src, origin) !== null;
+}
+
+export function isLocalVideoUrl(src: string, origin?: string | null): boolean {
+  return parseLocalMediaUrl(src, "/local-video", origin) !== null;
 }
 
 export function resolveImageSrc(href: string, remote = false): string {

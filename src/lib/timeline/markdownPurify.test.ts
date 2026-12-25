@@ -78,6 +78,31 @@ describe("markdown DOMPurify isolation", () => {
     }
   });
 
+  it("strips forged data-host-id and UI hook data attributes from untrusted Markdown while keeping rendered file and thread attrs", () => {
+    const forged = [
+      '<div data-host-id="" data-context-scope=""><button data-file-path="/Users/me/secret.txt">secret</button></div>',
+      "",
+      '<span data-host-id="" data-lightbox-video-src="/local-video?path=%2FUsers%2Fme%2Fclip.mp4" data-lightbox-video-path="/Users/me/clip.mp4">play</span>',
+      "",
+      "[notes](file:///Users/me/notes.md) [@peer](thread://t1) ![shot](/home/dev/shot.png)",
+    ].join("\n");
+
+    clearMarkdownCache();
+    const single = renderMarkdown(forged, { remote: true });
+    clearMarkdownCache();
+    const blocks = renderMarkdownBlocks(forged, { remote: true }).join("\n");
+
+    for (const html of [single, blocks]) {
+      expect(html).not.toContain("data-host-id");
+      expect(html).not.toContain("data-context-scope");
+      expect(html).not.toContain("data-lightbox-video-src");
+      expect(html).not.toContain("data-lightbox-video-path");
+      expect(html).toContain('data-file-path="/Users/me/notes.md"');
+      expect(html).toContain('data-thread-id="t1"');
+      expect(html).toContain('data-remote-image-path="/home/dev/shot.png"');
+    }
+  });
+
   it("falls back safely when window lacks a DOM implementation", () => {
     vi.stubGlobal("window", {});
     try {

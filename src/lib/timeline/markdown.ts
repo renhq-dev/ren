@@ -178,8 +178,21 @@ marked.use({
 });
 
 const SANITIZE_CONFIG = {
-  ADD_ATTR: ["target", "rel", "decoding"],
-  FORBID_ATTR: ["data-word", "title"],
+  ALLOW_DATA_ATTR: false,
+  ADD_ATTR: [
+    "target",
+    "rel",
+    "decoding",
+    "data-remote-image-path",
+    "data-image-blocked",
+    "data-file-path",
+    "data-file-line",
+    "data-file-line-end",
+    "data-file-fragment",
+    "data-thread-id",
+    "data-lang",
+  ],
+  FORBID_ATTR: ["title"],
 };
 
 const SANITIZE_BATCH_CONFIG = { ...SANITIZE_CONFIG, RETURN_DOM_FRAGMENT: true as const };

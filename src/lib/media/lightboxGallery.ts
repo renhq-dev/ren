@@ -1,6 +1,6 @@
 import { fileBaseName } from "../links";
 import { fileOriginFromDom, type FilePreviewTarget } from "./filePreview";
-import { stripImageRetryParam } from "./imageLoad";
+import { isLocalVideoUrl, stripImageRetryParam } from "./imageLoad";
 
 export type ImageFileTarget = Pick<FilePreviewTarget, "path" | "origin">;
 
@@ -43,7 +43,7 @@ function isAllowedVideoSource(el: HTMLElement): boolean {
   const src = el.dataset?.lightboxVideoSrc?.trim();
   if (!src) return false;
   const origin = fileOriginFromDom(el);
-  if (origin.kind !== "local" && src.startsWith("/local-video")) return false;
+  if (origin.kind !== "local" && isLocalVideoUrl(src)) return false;
   return true;
 }
 
@@ -96,7 +96,7 @@ function galleryItem(node: HTMLElement): LightboxImage {
   const alt = node.dataset?.lightboxVideoLabel?.trim() || undefined;
   const rawPath = node.dataset?.lightboxVideoPath?.trim();
   const origin = fileOriginFromDom(node);
-  const src = origin.kind !== "local" && rawSrc.startsWith("/local-video") ? "" : rawSrc;
+  const src = origin.kind !== "local" && isLocalVideoUrl(rawSrc) ? "" : rawSrc;
   const file: ImageFileTarget | undefined =
     rawPath && origin.kind === "local" ? { path: rawPath, origin } : undefined;
   return {
