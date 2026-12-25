@@ -105,6 +105,7 @@
   }
 
   .focusPane {
+    --focus-ring-frame: 1;
     outline: none;
   }
 }

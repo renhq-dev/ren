@@ -202,6 +202,16 @@ function applyOverflowFocus(el: HTMLElement, overflows: boolean, label: string):
   if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
 }
 
+function suspendsMaskOnFocus(el: HTMLElement): boolean {
+  try {
+    if (!el.matches?.(":focus-visible")) return false;
+  } catch {
+    return false;
+  }
+  if (typeof getComputedStyle !== "function") return true;
+  return getComputedStyle(el).getPropertyValue("--focus-ring-frame").trim() !== "1";
+}
+
 export function attachScrollFade(
   el: HTMLElement,
   options: ScrollFadeOptions = {},
@@ -211,6 +221,26 @@ export function attachScrollFade(
   const { readMetrics, focusLabel } = options;
   let last: ScrollFadeState | null = null;
   let lastOverflows: boolean | null = null;
+  let maskSuspended = suspendsMaskOnFocus(el);
+
+  const applyMask = () => {
+    if (!last || !last.active || maskSuspended) {
+      clearScrollFadeStyles(el);
+      return;
+    }
+    applyScrollFadeStyles(el, axis, last);
+  };
+
+  const onFocusChange = () => {
+    const nextSuspended = suspendsMaskOnFocus(el);
+    if (nextSuspended === maskSuspended) return;
+    maskSuspended = nextSuspended;
+    applyMask();
+  };
+
+  el.addEventListener("focus", onFocusChange);
+  el.addEventListener("blur", onFocusChange);
+
   return observeScroll(el, {
     contentEl: options.contentEl,
     mutations: options.observeMutations ?? true,
@@ -234,9 +264,11 @@ export function attachScrollFade(
         return;
       }
       last = next;
-      applyScrollFadeStyles(el, axis, next);
+      applyMask();
     },
     clear: () => {
+      el.removeEventListener("focus", onFocusChange);
+      el.removeEventListener("blur", onFocusChange);
       clearScrollFadeStyles(el);
       if (focusLabel) {
         lastOverflows = null;

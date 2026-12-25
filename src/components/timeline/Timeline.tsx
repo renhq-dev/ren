@@ -652,6 +652,14 @@ export function Timeline(props: TimelineProps) {
       : timelineClearance(),
   );
 
+  const focusTop = createMemo(() => {
+    if (embedded) return undefined;
+    const base = props.searchOpen
+      ? "calc(var(--timeline-focus-top, var(--space-2)) + 52px)"
+      : "var(--timeline-focus-top, var(--space-2))";
+    const extra = topOverlayInset();
+    return extra > 0 ? `max(${base}, calc(${extra}px + var(--space-2)))` : base;
+  });
   const focusBottom = createMemo(() =>
     embedded
       ? undefined
@@ -661,9 +669,15 @@ export function Timeline(props: TimelineProps) {
   return (
     <div
       class={styles.wrap}
-      style={focusBottom() ? { "--timeline-focus-bottom": focusBottom() } : undefined}
+      style={
+        !embedded
+          ? {
+              "--timeline-focus-top-resolved": focusTop(),
+              "--timeline-focus-bottom": focusBottom(),
+            }
+          : undefined
+      }
       data-embedded={embedded ? "" : undefined}
-      data-search-open={!embedded && props.searchOpen ? "" : undefined}
       data-offstage={props.offstage ? "" : undefined}
       data-context-scope=""
       data-host-id={hostId() ?? ""}

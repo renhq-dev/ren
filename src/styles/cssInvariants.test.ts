@@ -306,7 +306,8 @@ function parseTransitionLayer(layer: string): { property: string | null; duratio
     }
   }
   if (current) tokens.push(current);
-  const duration = tokens.find((t) => /^-?(?:\d+\.?\d*|\.\d+)m?s$/i.test(t)) ?? null;
+  const duration =
+    tokens.find((t) => /^(?:-?(?:\d+\.?\d*|\.\d+)m?s|var\(--dur-[\w-]+\))$/i.test(t)) ?? null;
   const property =
     tokens.find(
       (t) =>
@@ -321,6 +322,9 @@ function parseTransitionLayer(layer: string): { property: string | null; duratio
 }
 
 const isZeroDuration = (token: string) => /^0(?:\.0+)?(?:m?s)$/i.test(token.trim());
+
+const durationAt = (durations: readonly string[], index: number) =>
+  durations.length > 0 ? durations[index % durations.length] : "";
 
 const BANNED_FOCUS_OUTLINE_TRANSITION_PROPS = new Set([
   "outline",
@@ -348,7 +352,7 @@ function findFocusOutlineTransitionOffenders(rules: readonly Rule[]): string[] {
         for (let i = 0; i < props.length; i++) {
           const prop = props[i].toLowerCase();
           if (!BANNED_FOCUS_OUTLINE_TRANSITION_PROPS.has(prop)) continue;
-          if (!isZeroDuration(durations[i] ?? durations[0] ?? "")) {
+          if (!isZeroDuration(durationAt(durations, i))) {
             offenders.push(`${label(r)} transition-property: ${value}`);
           }
         }
@@ -373,9 +377,11 @@ function findBoxShadowTransitionOffenders(rules: readonly Rule[]): string[] {
       } else if (property === "transition-property" && /\bbox-shadow\b/i.test(value)) {
         const durations = splitTopLevel(r.decls.get("transition-duration") ?? "");
         const props = splitTopLevel(value);
-        const idx = props.findIndex((p) => p.toLowerCase() === "box-shadow");
-        if (!isZeroDuration(durations[idx] ?? durations[0] ?? "")) {
-          offenders.push(`${label(r)} transition-property: ${value}`);
+        for (let i = 0; i < props.length; i++) {
+          if (props[i].toLowerCase() !== "box-shadow") continue;
+          if (!isZeroDuration(durationAt(durations, i))) {
+            offenders.push(`${label(r)} transition-property: ${value}`);
+          }
         }
       }
     }
@@ -1820,6 +1826,8 @@ describe("spring parity and compositor guardrails", () => {
       `
         .bad { transition: outline 150ms ease-out; }
         .badOffset { transition: outline-offset var(--dur-press) var(--ease-out); }
+        .badDelay { transition: outline-offset var(--dur-press) ease 0ms; }
+        .badCycle { transition-property: color, background-color, opacity, outline-offset; transition-duration: 0ms, 150ms; }
         .okMedia { transition: outline-color var(--dur-press) var(--ease-out); }
         .okZero { transition: outline 0ms; }
       `,
@@ -1827,6 +1835,8 @@ describe("spring parity and compositor guardrails", () => {
     expect(findFocusOutlineTransitionOffenders(syntheticOutlineTransition)).toEqual([
       "synthetic/outlineTransition.module.css:2 .bad outline 150ms ease-out",
       "synthetic/outlineTransition.module.css:3 .badOffset outline-offset var(--dur-press) var(--ease-out)",
+      "synthetic/outlineTransition.module.css:4 .badDelay outline-offset var(--dur-press) ease 0ms",
+      "synthetic/outlineTransition.module.css:5 .badCycle transition-property: color, background-color, opacity, outline-offset",
     ]);
 
     expect(

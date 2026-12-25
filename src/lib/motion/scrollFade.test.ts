@@ -356,4 +356,44 @@ describe("scrollFade math & attachments", () => {
     edgeHandle.stop();
     expect(yEl.attrs.get("tabindex")).toBeUndefined();
   });
+
+  it("suspends scroll-fade mask during :focus-visible on self-ringed scrollers and preserves it on framed panes", () => {
+    const { flush } = stubFrames();
+    let focusVisible = false;
+    let frameFlag = "";
+    vi.stubGlobal("getComputedStyle", () => ({
+      getPropertyValue: (prop: string) => (prop === "--focus-ring-frame" ? frameFlag : ""),
+    }));
+
+    const region = createFakeEl({ scrollTop: 80, scrollHeight: 480, clientHeight: 200 });
+    Object.assign(region.el, {
+      matches: (sel: string) => sel === ":focus-visible" && focusVisible,
+    });
+    const handle = attachScrollFade(region.el as unknown as HTMLElement, {
+      observeMutations: false,
+    });
+    flush();
+    expect(region.attrs.get("data-scroll-fade")).toBe("y");
+    expect(region.styleProps.has("mask-image")).toBe(true);
+
+    focusVisible = true;
+    region.el.dispatch("focus");
+    expect(region.attrs.has("data-scroll-fade")).toBe(false);
+    expect(region.styleProps.has("mask-image")).toBe(false);
+
+    focusVisible = false;
+    region.el.dispatch("blur");
+    expect(region.attrs.get("data-scroll-fade")).toBe("y");
+    expect(region.styleProps.has("mask-image")).toBe(true);
+
+    frameFlag = "1";
+    focusVisible = true;
+    region.el.dispatch("focus");
+    expect(region.attrs.get("data-scroll-fade")).toBe("y");
+    expect(region.styleProps.has("mask-image")).toBe(true);
+
+    handle.stop();
+    expect(region.listeners.get("focus")?.size ?? 0).toBe(0);
+    expect(region.listeners.get("blur")?.size ?? 0).toBe(0);
+  });
 });

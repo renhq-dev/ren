@@ -9,7 +9,7 @@
 .wrap:not([data-embedded]):has(> .scroll:focus-visible)::after {
   content: "";
   position: absolute;
-  top: var(--timeline-focus-top, var(--space-2));
+  top: var(--timeline-focus-top-resolved, var(--timeline-focus-top, var(--space-2)));
   right: var(--space-2);
   bottom: var(--timeline-focus-bottom, var(--space-2));
   left: var(--space-2);
@@ -20,10 +20,6 @@
   outline: var(--focus-region-outline);
   outline-offset: -2px;
   pointer-events: none;
-}
-
-.wrap[data-search-open]:not([data-embedded]):has(> .scroll:focus-visible)::after {
-  top: calc(var(--timeline-focus-top, var(--space-2)) + 52px);
 }
 
 .wrap[data-offstage] {
