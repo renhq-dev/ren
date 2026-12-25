@@ -521,7 +521,7 @@ type WithHostKeyFirstArg<F> = F extends (id: string, ...args: infer A) => infer 
   : F;
 
 type RoutedSkillSource =
-  | Exclude<SkillSource, { threadId: string }>
+  | (Exclude<SkillSource, { threadId: string }> & { threadId?: never })
   | (Omit<Extract<SkillSource, { threadId: string }>, "threadId"> & { threadId: HostKeyInput });
 
 type RoutedAgentRefInput =
@@ -609,7 +609,7 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
     respondToPermission: routed("respondToPermission"),
     sendAgentMessage: routed("sendAgentMessage"),
     listCommands: (source) => {
-      if ("threadId" in source) {
+      if ("threadId" in source && source.threadId !== undefined) {
         const { rawId, client } = route(source.threadId);
         return client.listCommands({ ...source, threadId: rawId });
       }
