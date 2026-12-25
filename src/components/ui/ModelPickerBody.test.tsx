@@ -95,14 +95,14 @@ describe("ModelPickerBody", () => {
       "Opus",
       "Sonnet",
     ]);
-    const toggle = list.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    const toggle = document.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
     expect(toggle.textContent).toContain("Earlier models (1)");
     toggle.click();
-    expect([...list.querySelectorAll('[role="option"]')].map((el) => el.textContent)).toEqual([
-      "Opus",
-      "Sonnet",
-      "Old Opus",
-    ]);
+    expect(
+      [
+        ...document.querySelectorAll('[role="listbox"]:not([aria-label="Auto"]) [role="option"]'),
+      ].map((el) => el.textContent),
+    ).toEqual(["Opus", "Sonnet", "Old Opus"]);
 
     const workTab = [
       ...document.querySelectorAll<HTMLElement>('[role="radiogroup"] [role="radio"]'),
@@ -153,8 +153,8 @@ describe("ModelPickerBody", () => {
 
     search.value = "vintage";
     search.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(list.textContent).toContain("Vintage X");
-    expect(list.textContent).not.toContain("Harness default");
+    expect(document.body.textContent).toContain("Vintage X");
+    expect(document.body.textContent).not.toContain("Harness default");
   });
 
   it("disables rows matching isModelDisabled and keeps selected legacy models visible", () => {
@@ -237,10 +237,10 @@ describe("ModelPickerBody", () => {
     const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
     const imeEnter = new KeyboardEvent("keydown", {
       key: "Enter",
-      keyCode: 229,
       bubbles: true,
       cancelable: true,
     });
+    Object.defineProperty(imeEnter, "keyCode", { value: 229 });
     search.dispatchEvent(imeEnter);
     expect(imeEnter.defaultPrevented).toBe(false);
     expect(onSelectModel).not.toHaveBeenCalled();

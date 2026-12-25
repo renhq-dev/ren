@@ -7,7 +7,9 @@ const FALLBACK_COMPOSER_SELECTOR = 'textarea:not(:disabled):not([aria-disabled="
 export function queryComposerInput(
   scope: ParentNode | null | undefined,
 ): HTMLTextAreaElement | null {
-  if (!scope || typeof scope.querySelector !== "function") return null;
+  if (!scope || typeof (scope as { querySelector?: unknown }).querySelector !== "function") {
+    return null;
+  }
   const marked = scope.querySelector<HTMLTextAreaElement>(COMPOSER_INPUT_SELECTOR);
   if (marked) return marked;
   if (scope.querySelector("[data-composer-input]")) return null;
@@ -47,7 +49,9 @@ export function isFocusableTarget(el: HTMLElement | null | undefined): el is HTM
 }
 
 export function focusablesInScope(root: ParentNode | null | undefined): HTMLElement[] {
-  if (!root || typeof root.querySelectorAll !== "function") return [];
+  if (!root || typeof (root as { querySelectorAll?: unknown }).querySelectorAll !== "function") {
+    return [];
+  }
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
     (el) => isFocusableTarget(el) && (!el.hasAttribute("tabindex") || el.tabIndex >= 0),
   );

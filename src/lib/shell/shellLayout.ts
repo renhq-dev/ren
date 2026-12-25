@@ -202,7 +202,9 @@ export function createShellLayout(options: ShellLayoutOptions) {
         mainEl?.querySelector?.<HTMLElement>('[data-focus-key="left-sidebar"]') ??
         null;
       const coarse =
-        typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer: coarse)").matches);
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(pointer: coarse)").matches;
       const allowOpener =
         Boolean(opener) &&
         !asideEl?.contains(opener) &&
@@ -854,7 +856,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
     batch(() => {
       if (open || motion !== undefined) setBarPopoverMotion(motion);
       if (open) {
-        setBarPopoverByKeyboard(Boolean(byKeyboard ?? motion === "none"));
+        setBarPopoverByKeyboard(byKeyboard ?? motion === "none");
         setBarPopoverReturnFocus(returnFocus ?? null);
       }
       setBarPopover((current) => (open ? name : current === name ? null : current));

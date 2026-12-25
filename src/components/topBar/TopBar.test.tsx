@@ -182,7 +182,7 @@ describe("TopBar & TopChrome", () => {
       calls.toggleLeftSidebar.mock.calls.length,
       calls.openTerminals.mock.calls.length,
       calls.setBarPopoverOpen.mock.calls,
-    ]).toEqual([1, 1, [["rightSidebar", true]]]);
+    ]).toEqual([1, 1, [["rightSidebar", true, "none", true, rightSidebarBtn]]]);
   });
 
   it("seats a notice in the free phone center with a working Retry, and gives the center back to the title", () => {

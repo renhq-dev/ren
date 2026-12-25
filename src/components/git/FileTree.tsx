@@ -12,6 +12,7 @@ import {
   type FileTreeNode,
 } from "../../lib/git/fileTree";
 import { scrollRowIntoView } from "../../lib/git/gitHistory";
+import { isImeComposing } from "../../lib/interaction/ime";
 import { formatGitCount } from "../../lib/git/locationDiff";
 import { Keyed } from "../../lib/keyed";
 import { DiffCounts } from "../ui/DiffCounts";
@@ -286,6 +287,7 @@ export function FileTree<T extends FileTreeFileDisplay>(props: FileTreeProps<T>)
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
+    if (isImeComposing(e)) return;
     const container = treeEl;
     if (!container) return;
     const items = navItems();

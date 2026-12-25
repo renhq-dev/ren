@@ -160,18 +160,21 @@ export function AppOverlays(props: AppOverlaysProps) {
     });
   };
   const focusTimelinePane = () => {
-    props.layout.closeMobileLeftSidebar({ restoreFocus: false, byKeyboard: true });
-    props.layout.runWhenMainInteractive(() => {
-      const main = props.layout.main();
+    const layout = props.layout;
+    layout.closeMobileLeftSidebar({ restoreFocus: false, byKeyboard: true });
+    layout.runWhenMainInteractive(() => {
+      const main = layout.main();
       const timeline = main?.querySelector<HTMLElement>("[data-timeline-scroll]");
       focusFirstAvailable([timeline, main]);
     });
   };
   const focusComposerPane = () => {
-    props.layout.closeMobileLeftSidebar({ restoreFocus: false, byKeyboard: true });
-    props.layout.runWhenMainInteractive(() => {
-      if (props.newThread.newThreadOpen()) props.newThread.focusComposer();
-      const main = props.layout.main();
+    const layout = props.layout;
+    const newThread = props.newThread;
+    layout.closeMobileLeftSidebar({ restoreFocus: false, byKeyboard: true });
+    layout.runWhenMainInteractive(() => {
+      if (newThread.newThreadOpen()) newThread.focusComposer();
+      const main = layout.main();
       const input = queryComposerInput(main);
       focusFirstAvailable([input, ...focusablesInScope(main), main]);
     });

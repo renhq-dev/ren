@@ -19,9 +19,15 @@ import { diffOrderMode, setDiffOrderMode, type DiffOrderMode } from "../../lib/g
 import { diffLayoutMode, setDiffLayoutMode, type DiffLayoutMode } from "../../lib/git/fileTree";
 import { isRowVisibleInList, railKeyIntent, scrollRowIntoView } from "../../lib/git/gitHistory";
 import { splitFilePath } from "../../lib/git/locationDiff";
+import { isImeComposing } from "../../lib/interaction/ime";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { placeClippedMenu } from "../../lib/interaction/placement";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
-import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import {
+  attachRovingTabIndex,
+  createRovingFocus,
+  MENU_ITEMS,
+} from "../../lib/interaction/rovingFocus";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { haptic } from "../../lib/platform/platform";
 import { Button } from "../ui/Button";
@@ -103,6 +109,7 @@ function DiffViewPicker(props: {
         listEl = el;
         attachScrollFade(el);
         attachMenuGlide(el);
+        attachRovingTabIndex(el, { items: MENU_ITEMS });
       }}
       class={`${picker.scroll} ${styles.viewMenu}`}
       onKeyDown={moveInList}
@@ -186,9 +193,7 @@ export function DiffViewButton(props: {
     }
     setOpen((current) => {
       const next = !current;
-      if (next) {
-        setOpenedByKeyboard(e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType)));
-      }
+      if (next) setOpenedByKeyboard(isKeyboardActivation(e));
       return next;
     });
   };
@@ -251,6 +256,7 @@ export function DiffViewButton(props: {
         role="menu"
         aria-label="View files"
         motion={popoverMotion()}
+        byKeyboard={openedByKeyboard()}
         instantOpen
         onClose={() => setOpen(false)}
         class={styles.viewPopover}
@@ -269,6 +275,7 @@ interface RailKeys {
 }
 
 export function railKeyDown(e: KeyboardEvent, container: HTMLElement, keys: RailKeys) {
+  if (isImeComposing(e)) return;
   const items = Array.from(container.querySelectorAll<HTMLElement>('[role="option"]'));
   let current = items.findIndex((item) => item.contains(document.activeElement));
   if (current < 0 && document.activeElement === container) {

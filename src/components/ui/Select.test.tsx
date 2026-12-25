@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Select } from "./Select";
+import { stubMatchMedia } from "../../test/domStubs";
 
 let dispose: (() => void) | null = null;
 
@@ -10,6 +11,7 @@ afterEach(() => {
   dispose = null;
   document.body.replaceChildren();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 const OPTIONS = [
@@ -200,10 +202,10 @@ describe("Select keyboard", () => {
     trigger.focus();
     const imeOpen = new KeyboardEvent("keydown", {
       key: "ArrowDown",
-      keyCode: 229,
       bubbles: true,
       cancelable: true,
     });
+    Object.defineProperty(imeOpen, "keyCode", { value: 229 });
     trigger.dispatchEvent(imeOpen);
     expect(imeOpen.defaultPrevented).toBe(false);
     expect(document.querySelector('[role="listbox"]')).toBeNull();
@@ -213,63 +215,50 @@ describe("Select keyboard", () => {
     );
     const imeCommit = new KeyboardEvent("keydown", {
       key: "Enter",
-      keyCode: 229,
       bubbles: true,
       cancelable: true,
     });
+    Object.defineProperty(imeCommit, "keyCode", { value: 229 });
     trigger.dispatchEvent(imeCommit);
     expect(imeCommit.defaultPrevented).toBe(false);
     expect(onChange).not.toHaveBeenCalled();
   });
 
   it("focuses search input on coarse-pointer keyboard open while skipping it on touch click", async () => {
-    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
-      matches: query === "(pointer: coarse)",
-      media: query,
-      onchange: null,
-      addListener: () => {},
-      removeListener: () => {},
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => false,
-    }));
-    try {
-      const [value, setValue] = createSignal("opus");
-      dispose = render(
-        () => (
-          <Select
-            aria-label="Model"
-            searchable
-            value={value()}
-            options={OPTIONS}
-            onChange={(next) => setValue(next)}
-          />
-        ),
-        document.body,
-      );
-      const trigger = document.body.querySelector<HTMLButtonElement>(
-        'button[aria-haspopup="listbox"]',
-      )!;
-      trigger.focus();
-      trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
-      const searchAfterPointer = document.querySelector<HTMLInputElement>(
-        'input[aria-label="Search"]',
-      );
-      expect(searchAfterPointer).not.toBeNull();
-      expect(document.activeElement).not.toBe(searchAfterPointer);
+    stubMatchMedia((query) => query === "(pointer: coarse)");
+    const [value, setValue] = createSignal("opus");
+    dispose = render(
+      () => (
+        <Select
+          aria-label="Model"
+          searchable
+          value={value()}
+          options={OPTIONS}
+          onChange={(next) => setValue(next)}
+        />
+      ),
+      document.body,
+    );
+    const trigger = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-haspopup="listbox"]',
+    )!;
+    trigger.focus();
+    trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    const searchAfterPointer = document.querySelector<HTMLInputElement>(
+      'input[aria-label="Search"]',
+    );
+    expect(searchAfterPointer).not.toBeNull();
+    expect(document.activeElement).not.toBe(searchAfterPointer);
 
-      trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-      trigger.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
-      );
-      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
-      const searchAfterKeyboard = document.querySelector<HTMLInputElement>(
-        'input[aria-label="Search"]',
-      );
-      expect(document.activeElement).toBe(searchAfterKeyboard);
-    } finally {
-      matchMedia.mockRestore();
-    }
+    trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    const searchAfterKeyboard = document.querySelector<HTMLInputElement>(
+      'input[aria-label="Search"]',
+    );
+    expect(document.activeElement).toBe(searchAfterKeyboard);
   });
 });

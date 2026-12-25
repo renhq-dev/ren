@@ -41,6 +41,7 @@ describe("AppOverlays", () => {
           layout={
             {
               isMobile: () => false,
+              main: () => undefined,
               revealFolder: () => {},
               toggleLeftSidebar: () => {},
               toggleRightSidebar: () => {},
@@ -120,6 +121,7 @@ describe("AppOverlays", () => {
               subagentClient: () => null,
               subagentParentThreadId: () => "",
               selectedSubagent: () => null,
+              subagentOpenedByKeyboard: () => false,
               subagentReturnFocus: () => null,
               subagentRestoreFocus: () => true,
               closeSubagent: () => {},
@@ -161,6 +163,7 @@ describe("AppOverlays", () => {
           peek={
             {
               threadId: () => null,
+              openedByKeyboard: () => false,
               depth: () => 0,
               previousThreadId: () => null,
               exitVariant: () => undefined,

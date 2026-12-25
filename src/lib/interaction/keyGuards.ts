@@ -1,7 +1,8 @@
+import { isImeComposing, type ImeKeyEvent } from "./ime";
 import { isMac } from "./keyboardShortcuts";
 
-export function isImeKeyEvent(e: Pick<KeyboardEvent, "isComposing" | "keyCode">): boolean {
-  return e.isComposing || e.keyCode === 229;
+export function isImeKeyEvent(e: ImeKeyEvent): boolean {
+  return isImeComposing(e);
 }
 
 export function isModKey(e: Pick<KeyboardEvent, "metaKey" | "ctrlKey">, mac = isMac()): boolean {

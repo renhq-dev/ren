@@ -984,68 +984,55 @@ describe("Popover contract", () => {
   });
 
   it("restores editable focus on coarse-pointer Escape while suppressing it on outside pointer dismiss", async () => {
-    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
-      matches: query === "(pointer: coarse)",
-      media: query,
-      onchange: null,
-      addListener: () => {},
-      removeListener: () => {},
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => false,
-    }));
-    try {
-      const mountCoarse = () => {
-        const [open, setOpen] = createSignal(false);
-        let input!: HTMLTextAreaElement;
-        let trigger!: HTMLButtonElement;
-        let itemBtn!: HTMLButtonElement;
-        dispose = render(
-          () => (
-            <>
-              <textarea ref={(el) => (input = el)} />
-              <button type="button" ref={(el) => (trigger = el)}>
-                Open
-              </button>
-              <Popover
-                when={open()}
-                anchor={() => trigger}
-                returnFocus={() => input}
-                place={place}
-                motion="none"
-                onClose={() => setOpen(false)}
-              >
-                {() => (
-                  <button type="button" ref={(el) => (itemBtn = el)}>
-                    Action
-                  </button>
-                )}
-              </Popover>
-            </>
-          ),
-          document.body,
-        );
-        return { open, setOpen, input, itemBtn: () => itemBtn };
-      };
-      const m = mountCoarse();
+    stubMatchMedia((query) => query === "(pointer: coarse)");
+    const mountCoarse = () => {
+      const [open, setOpen] = createSignal(false);
+      let input!: HTMLTextAreaElement;
+      let trigger!: HTMLButtonElement;
+      let itemBtn!: HTMLButtonElement;
+      dispose = render(
+        () => (
+          <>
+            <textarea ref={(el) => (input = el)} />
+            <button type="button" ref={(el) => (trigger = el)}>
+              Open
+            </button>
+            <Popover
+              when={open()}
+              anchor={() => trigger}
+              returnFocus={() => input}
+              place={place}
+              motion="none"
+              onClose={() => setOpen(false)}
+            >
+              {() => (
+                <button type="button" ref={(el) => (itemBtn = el)}>
+                  Action
+                </button>
+              )}
+            </Popover>
+          </>
+        ),
+        document.body,
+      );
+      return { open, setOpen, input, itemBtn: () => itemBtn };
+    };
+    const m = mountCoarse();
 
-      m.setOpen(true);
-      m.itemBtn().focus();
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-      expect(m.open()).toBe(false);
-      expect(document.activeElement).toBe(m.input);
+    m.setOpen(true);
+    m.itemBtn().focus();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(m.open()).toBe(false);
+    expect(document.activeElement).toBe(m.input);
 
-      m.setOpen(true);
-      m.itemBtn().focus();
-      const outside = document.createElement("div");
-      document.body.append(outside);
-      outside.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-      await frame();
-      expect(m.open()).toBe(false);
-      expect(document.activeElement).not.toBe(m.input);
-    } finally {
-      matchMedia.mockRestore();
-    }
+    m.setOpen(true);
+    m.itemBtn().focus();
+    const outside = document.createElement("div");
+    document.body.append(outside);
+    outside.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await frame();
+    expect(m.open()).toBe(false);
+    expect(document.activeElement).not.toBe(m.input);
   });
 
   it("skips aria-disabled anchors when focusing MENU_ITEM_FIRST", async () => {

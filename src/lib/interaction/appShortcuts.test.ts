@@ -413,8 +413,10 @@ describe("createAppShortcuts", () => {
     const doc = { body: {}, activeElement: {} };
     vi.stubGlobal("document", doc);
     const ctx = setup();
-    ctx.main.querySelector = (selector: string) =>
-      (selector.includes("data-composer-input") ? composerTextarea : promptTextarea) as never;
+    Object.assign(ctx.main, {
+      querySelector: (selector: string) =>
+        (selector.includes("data-composer-input") ? composerTextarea : promptTextarea) as never,
+    });
     press(CMD_SLASH);
     expect(composerTextarea.focus).toHaveBeenCalledWith({ preventScroll: true });
     expect(promptTextarea.focus).not.toHaveBeenCalled();

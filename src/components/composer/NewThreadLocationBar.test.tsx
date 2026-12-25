@@ -665,34 +665,30 @@ describe("NewThreadLocationBar", () => {
 
   it("never injects desktop SectionHeaders or browsed highlights while the mobile sheet is exiting", async () => {
     vi.useFakeTimers();
-    mount({ kind: "workspace", workspaceId: "root", projectId: "ren" }, { isMobile: true });
-    openTarget();
-    await vi.advanceTimersByTimeAsync(50);
-    expect(picker()).not.toBeNull();
-    expect(locationsTitle()).not.toContain("Location in ren");
+    try {
+      mount({ kind: "workspace", workspaceId: "root", projectId: "ren" }, { isMobile: true });
+      document
+        .querySelector<HTMLButtonElement>('[data-pill="target"]')!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      await vi.advanceTimersByTimeAsync(50);
+      expect(picker()).not.toBeNull();
+      expect(locationsTitle()).not.toContain("Location in ren");
 
-    row("New worktree").click();
-    await Promise.resolve();
-    expect(picker()).not.toBeNull();
-    expect(locationsTitle()).not.toContain("Location in ren");
-    expect(picker()!.querySelectorAll("[data-browsed='true']")).toHaveLength(0);
+      row("New worktree").click();
+      await Promise.resolve();
+      expect(picker()).not.toBeNull();
+      expect(locationsTitle()).not.toContain("Location in ren");
+      expect(picker()!.querySelectorAll("[data-browsed='true']")).toHaveLength(0);
 
-    await vi.advanceTimersByTimeAsync(500);
-    expect(picker()).toBeNull();
-    vi.useRealTimers();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(picker()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("focuses search on coarse-pointer keyboard open, remembers browsed column focus, reveals target, and ignores modified arrows", async () => {
-    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
-      matches: query === "(pointer: coarse)",
-      media: query,
-      onchange: null,
-      addListener: () => {},
-      removeListener: () => {},
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => false,
-    }));
+    stubMatchMedia((query) => query === "(pointer: coarse)");
     const scrollIntoView = vi.fn();
     const prevScrollIntoView = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = scrollIntoView;
@@ -750,81 +746,65 @@ describe("NewThreadLocationBar", () => {
       expect(scrollIntoView).toHaveBeenCalledTimes(2);
     } finally {
       Element.prototype.scrollIntoView = prevScrollIntoView;
-      matchMedia.mockRestore();
     }
   });
 
   it("respects pointer vs keyboard openRequest on coarse pointers", async () => {
-    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
-      matches: query === "(pointer: coarse)",
-      media: query,
-      onchange: null,
-      addListener: () => {},
-      removeListener: () => {},
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => false,
-    }));
-    try {
-      const [req, setReq] = createSignal<{ seq: number; byKeyboard: boolean } | null>(null);
-      const catalog = buildNewThreadCatalog(
-        [
-          {
-            projectId: "ren",
-            projectDisplayName: "ren",
-            projectRootPath: "/Users/h/ren",
-            projectKind: "git",
-          },
-        ],
-        [],
-        [],
-      );
-      dispose = render(
-        () => (
-          <NewThreadLocationBar
-            catalog={catalog}
-            location={null}
-            chosenLocation={null}
-            worktreeOptions={null}
-            draftWorktreeOptions={null}
-            defaultBaseBranch={() => "main"}
-            host={
-              {
-                addProject: vi.fn(),
-                createProject: vi.fn(),
-                cloneProject: vi.fn(),
-                inspectPath: vi.fn(),
-                browseFolder: vi.fn(),
-                setDefaultBaseBranch: vi.fn(),
-                listBranches: vi.fn(),
-                listPullRequests: vi.fn(),
-              } as never
-            }
-            connected
-            isMobile={false}
-            openRequest={req()}
-            onSelectLocation={() => {}}
-          />
-        ),
-        document.body,
-      );
+    stubMatchMedia((query) => query === "(pointer: coarse)");
+    const [req, setReq] = createSignal<{ seq: number; byKeyboard: boolean } | null>(null);
+    const catalog = buildNewThreadCatalog(
+      [
+        {
+          projectId: "ren",
+          projectDisplayName: "ren",
+          projectRootPath: "/Users/h/ren",
+          projectKind: "git",
+        },
+      ],
+      [],
+      [],
+    );
+    dispose = render(
+      () => (
+        <NewThreadLocationBar
+          catalog={catalog}
+          location={null}
+          chosenLocation={null}
+          worktreeOptions={null}
+          draftWorktreeOptions={null}
+          defaultBaseBranch={() => "main"}
+          host={
+            {
+              addProject: vi.fn(),
+              createProject: vi.fn(),
+              cloneProject: vi.fn(),
+              inspectPath: vi.fn(),
+              browseFolder: vi.fn(),
+              setDefaultBaseBranch: vi.fn(),
+              listBranches: vi.fn(),
+              listPullRequests: vi.fn(),
+            } as never
+          }
+          connected
+          isMobile={false}
+          openRequest={req()}
+          onSelectLocation={() => {}}
+        />
+      ),
+      document.body,
+    );
 
-      setReq({ seq: 1, byKeyboard: false });
-      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
-      const searchEl = () =>
-        document.querySelector<HTMLInputElement>(
-          'input[aria-label="Search projects or worktrees"]',
-        );
-      expect(searchEl()).not.toBeNull();
-      expect(document.activeElement).not.toBe(searchEl());
+    setReq({ seq: 1, byKeyboard: false });
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    const searchEl = () =>
+      document.querySelector<HTMLInputElement>('input[aria-label="Search projects or worktrees"]');
+    expect(searchEl()).not.toBeNull();
+    expect(document.activeElement).not.toBe(searchEl());
 
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-      setReq({ seq: 2, byKeyboard: true });
-      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
-      expect(document.activeElement).toBe(searchEl());
-    } finally {
-      matchMedia.mockRestore();
-    }
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    setReq({ seq: 2, byKeyboard: true });
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    expect(document.activeElement).toBe(searchEl());
   });
 
   it("memoizes host rail tab items across Tabs reads and host selection changes", () => {

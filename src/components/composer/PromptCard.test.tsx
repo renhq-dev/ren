@@ -417,10 +417,10 @@ describe("PromptCard responses", () => {
 
     const imeEnter = new KeyboardEvent("keydown", {
       key: "Enter",
-      keyCode: 229,
       bubbles: true,
       cancelable: true,
     });
+    Object.defineProperty(imeEnter, "keyCode", { value: 229 });
     input.dispatchEvent(imeEnter);
     expect(imeEnter.defaultPrevented).toBe(false);
     expect(onRespond).not.toHaveBeenCalled();

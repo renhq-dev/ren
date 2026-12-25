@@ -422,7 +422,7 @@ describe("visual Shadow DOM mount", () => {
     );
     const { root, unmount } = mount('<div style="width:900px">Wide chart</div>');
     const visualRoot = root.querySelector<HTMLElement>(".ren-visual-root")!;
-    let clientWidth = 400;
+    const clientWidth = 400;
     let scrollWidth = 900;
     Object.defineProperty(visualRoot, "clientWidth", {
       configurable: true,

@@ -513,7 +513,8 @@ describe("GitView changes pane", () => {
     expect(mobileTabbable).toHaveLength(1);
   });
 
-  it("keeps a single roving tab stop in mobile ChangesRail and pairs desktop GitNav tabs with tabpanel", async () => {
+  it("keeps a single roving tab stop in mobile list ChangesRail, View popover menu, and pairs desktop GitNav tabs with tabpanel", async () => {
+    setDiffLayoutMode("list");
     mount([fixtureFile("src/a.ts"), fixtureFile("src/b.ts"), fixtureFile("src/c.ts")], null, true);
     await Promise.resolve();
     const mobileRows = [
@@ -528,11 +529,37 @@ describe("GitView changes pane", () => {
     expect(mobileRows.map((el) => el.tabIndex)).toEqual([-1, 0, -1]);
 
     unmount();
-    mount([fixtureFile("src/a.ts")], null, false);
+    setDiffLayoutMode("tree");
+    mount([fixtureFile("src/a.ts"), fixtureFile("src/b.ts")], null, false);
     const activeTab = host.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')!;
     const panelId = activeTab.getAttribute("aria-controls")!;
     const panel = document.getElementById(panelId)!;
     expect(panel.getAttribute("role")).toBe("tabpanel");
     expect(panel.getAttribute("aria-labelledby")).toBe(activeTab.id);
+
+    const viewTrigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    viewTrigger.click();
+    await Promise.resolve();
+    const viewItems = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[role="menu"][aria-label="View files"] [role="menuitemradio"]',
+      ),
+    ];
+    expect(viewItems.filter((el) => el.tabIndex === 0)).toHaveLength(1);
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    const treeItem = host.querySelector<HTMLButtonElement>(
+      '[role="tree"][aria-label="Changed files"] [role="treeitem"]',
+    )!;
+    treeItem.focus();
+    const imeArrow = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(imeArrow, "keyCode", { value: 229 });
+    treeItem.dispatchEvent(imeArrow);
+    expect(imeArrow.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(treeItem);
   });
 });

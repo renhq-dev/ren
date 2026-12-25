@@ -85,6 +85,6 @@ describe("TurnStatusRow lazy WaitingMenu failure", () => {
     });
 
     trigger.click();
-    expect(peek).toHaveBeenCalledWith("t1");
+    expect(peek).toHaveBeenCalledWith("t1", true);
   });
 });

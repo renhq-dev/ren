@@ -520,7 +520,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
             <Show when={!isEmpty()}>
               <div id={props.listId} role="listbox" aria-label="Recent sessions">
                 <Keyed each={sessionOptions()} by={(option) => option.key}>
-                  {renderOption}
+                  {(option) => renderOption(option)}
                 </Keyed>
               </div>
               {renderFooter(sessions)}

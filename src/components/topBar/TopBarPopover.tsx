@@ -38,7 +38,7 @@ const ALIGN = {
 export function TopBarPopover(props: TopBarPopoverProps) {
   let triggerEl: HTMLButtonElement | undefined;
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
-  const effectiveByKeyboard = createMemo(() => Boolean(props.byKeyboard || openedByKeyboard()));
+  const effectiveByKeyboard = createMemo(() => Boolean(props.byKeyboard) || openedByKeyboard());
   const popoverMotion = createMemo<"none" | undefined>(() =>
     props.motion === "none" || effectiveByKeyboard() ? "none" : undefined,
   );

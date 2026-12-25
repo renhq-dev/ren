@@ -637,10 +637,9 @@ describe("createShellLayout", () => {
     mobileMatches = false;
     for (const fn of mqListeners) fn();
     layout.toggleRightSidebar("shortcut");
-    if (layout.barPopover() === "rightSidebar") {
-      expect(layout.barPopoverByKeyboard()).toBe(true);
-      expect(layout.barPopoverReturnFocus()).toBe(originEl);
-    }
+    expect(layout.barPopover()).toBe("rightSidebar");
+    expect(layout.barPopoverByKeyboard()).toBe(true);
+    expect(layout.barPopoverReturnFocus()).toBe(originEl);
 
     mobileMatches = true;
     for (const fn of mqListeners) fn();
