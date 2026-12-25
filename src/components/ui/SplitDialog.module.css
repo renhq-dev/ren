@@ -12,7 +12,7 @@
     border-left: 1px solid var(--on-glass-border-subtle);
     border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
     corner-shape: inherit;
-    background: var(--bg-canvas) padding-box;
+    background: var(--bg-dialog-canvas) padding-box;
     opacity: 0;
     pointer-events: none;
   }
@@ -349,7 +349,7 @@
   }
 
   .pane {
-    --edge-fade-surface: var(--bg-canvas);
+    --edge-fade-surface: var(--bg-dialog-canvas);
     min-width: 0;
     min-height: 0;
     display: flex;

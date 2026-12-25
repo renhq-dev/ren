@@ -13,7 +13,9 @@
         function parse(v) {
           if (typeof v !== "string") return null;
           var s = v.trim().toLowerCase();
-          return s === "slate" || s === "amoled" ? s : null;
+          if (s === "slate") return "slate";
+          if (s === "amoled" || s === "black") return "amoled";
+          return null;
         }
         var query = null;
         try {

@@ -561,8 +561,10 @@
   border-right: 1px solid var(--border-subtle);
 }
 
-:root[data-vibrancy="true"]:not([data-fullscreen="true"]) .mainLeftEdge[data-border-left],
-:root[data-vibrancy="true"]:not([data-fullscreen="true"]) .mainRightEdge[data-border-right] {
+:root[data-vibrancy="true"]:not([data-fullscreen="true"]):not([data-surface="amoled"])
+  .mainLeftEdge[data-border-left],
+:root[data-vibrancy="true"]:not([data-fullscreen="true"]):not([data-surface="amoled"])
+  .mainRightEdge[data-border-right] {
   border-color: var(--on-glass-border-subtle);
 }
 
@@ -577,7 +579,8 @@
   will-change: transform;
 }
 
-:root[data-vibrancy="true"]:not([data-fullscreen="true"]) .glideDivider {
+:root[data-vibrancy="true"]:not([data-fullscreen="true"]):not([data-surface="amoled"])
+  .glideDivider {
   background: var(--on-glass-border-subtle);
 }
 

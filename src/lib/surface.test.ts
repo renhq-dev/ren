@@ -63,6 +63,8 @@ describe("surface preference", () => {
     expect(parseSurface("slate")).toBe("slate");
     expect(parseSurface("amoled")).toBe("amoled");
     expect(parseSurface("  AMOLED ")).toBe("amoled");
+    expect(parseSurface("black")).toBe("amoled");
+    expect(parseSurface("  BLACK ")).toBe("amoled");
     expect(parseSurface("SLATE")).toBe("slate");
     expect(parseSurface("high-contrast")).toBeNull();
     expect(parseSurface("")).toBeNull();
@@ -73,8 +75,10 @@ describe("surface preference", () => {
   it("resolves query override over storage and falls back to slate for invalid values", () => {
     expect(resolveSurface({})).toBe("slate");
     expect(resolveSurface({ stored: "amoled" })).toBe("amoled");
+    expect(resolveSurface({ stored: "black" })).toBe("amoled");
     expect(resolveSurface({ stored: "invalid" })).toBe("slate");
     expect(resolveSurface({ search: "?surface=amoled", stored: "slate" })).toBe("amoled");
+    expect(resolveSurface({ search: "?surface=black", stored: "slate" })).toBe("amoled");
     expect(resolveSurface({ search: "?surface=slate", stored: "amoled" })).toBe("slate");
     expect(resolveSurface({ search: "?surface=unknown", stored: "amoled" })).toBe("amoled");
     expect(resolveSurface({ search: "?surface=unknown", stored: "bad" })).toBe("slate");

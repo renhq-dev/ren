@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { injectVisualBridge, stripVisualBridge } from "./visualBridge";
 import {
   createVisualDocs,
   instantiateVisualDoc,
@@ -141,5 +142,37 @@ describe("visualDocs cache & multi-host loading", () => {
     await sized.load("/v/b.html", "t");
     expect(sized.trim(0)).toBe(2);
     expect([sized.size(), sized.bytes()]).toEqual([0, 0]);
+  });
+
+  it("stamps initial Black surface on interactive templates from one cached entry without breaking CSP or bridge stripping", async () => {
+    const raw =
+      '<!DOCTYPE html><html><head><style id="ren-visual-theme">:root{--bg:#1a1f26}</style><style>:root{--accent:#ff0000}</style></head><body><script>1</script></body></html>';
+    const bridged = injectVisualBridge(raw, "tok-init");
+    expect(stripVisualBridge(bridged, "tok-init")).toBe(raw);
+    const template = prepareVisualDoc(bridged, CSP, "tok-init");
+    expect(template).not.toBeNull();
+
+    const slateHtml = instantiateVisualDoc(template!, "tok-1", "slate");
+    const blackHtml = instantiateVisualDoc(template!, "tok-2", "amoled");
+    expect(slateHtml).toContain('var T="tok-1",S=0');
+    expect(blackHtml).toContain('var T="tok-2",S=1');
+    expect(blackHtml.startsWith(`<!DOCTYPE html><meta http-equiv="Content-Security-Policy"`)).toBe(
+      true,
+    );
+
+    const request = vi.fn(async (url: string, _init: { signal: AbortSignal }) => {
+      const token = new URL(url, "http://ren.test").searchParams.get("token") ?? "";
+      return {
+        ok: true,
+        headers: new Headers({ "Content-Security-Policy": CSP }),
+        text: async () => injectVisualBridge(raw, token),
+      };
+    });
+    const docs = createVisualDocs(VISUAL_DOC_LIMIT, request);
+    const loadedBlack = await docs.load("/v/theme.html", "t-black", undefined, null, "amoled");
+    const cachedSlate = docs.cached("/v/theme.html", "t-slate", null, "slate");
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(loadedBlack).toContain('var T="t-black",S=1');
+    expect(cachedSlate).toContain('var T="t-slate",S=0');
   });
 });

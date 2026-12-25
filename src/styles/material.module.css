@@ -1,6 +1,7 @@
 @layer primitives {
   .onGlass,
-  :where(:root[data-vibrancy="true"]:not([data-fullscreen="true"])) .onVibrancy {
+  :where(:root[data-vibrancy="true"]:not([data-fullscreen="true"]):not([data-surface="amoled"]))
+    .onVibrancy {
     --icon-well-bg: var(--on-glass-control);
     --bg-surface: var(--on-glass-surface);
     --bg-card-soft: var(--on-glass-card-soft);

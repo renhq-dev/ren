@@ -1,4 +1,5 @@
 import {
+  createEffect,
   createMemo,
   createSignal,
   Match,
@@ -16,6 +17,7 @@ import { copyText } from "../../lib/platform/clipboard";
 import { openExternalUrl } from "../../lib/links";
 import { topModalPanel } from "../../lib/interaction/overlay";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { surface } from "../../lib/surface";
 import { visualFrameSrc } from "../../lib/visuals/visualDocs";
 import { visualDocs, type VisualDoc } from "../../lib/visuals/visualStore";
 import {
@@ -60,8 +62,9 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
   const [mounted, setMounted] = createSignal(false);
   const interactive = createMemo(() => ready() && trusted());
   const [doc, setDoc] = createSignal<string | null | undefined>(
-    untrack(() => visualDocs.cached(props.target.path, frameToken, props.target.hostId)) ??
-      undefined,
+    untrack(() =>
+      visualDocs.cached(props.target.path, frameToken, props.target.hostId, surface()),
+    ) ?? undefined,
   );
 
   let frameEl: HTMLIFrameElement | undefined;
@@ -108,6 +111,15 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
     setTrusted(session.isTrusted());
   };
 
+  createEffect(() => {
+    const nextSurface = surface();
+    if (!trusted()) return;
+    frameEl?.contentWindow?.postMessage(
+      { type: "ren-visual:surface", token: frameToken, surface: nextSurface },
+      "*",
+    );
+  });
+
   onMount(() => {
     window.addEventListener("message", onMessage);
     messageBound = true;
@@ -115,7 +127,7 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
 
     if (doc() === undefined) {
       void visualDocs
-        .load(props.target.path, frameToken, docLoad.signal, remoteSource())
+        .load(props.target.path, frameToken, docLoad.signal, remoteSource(), untrack(surface))
         .then((html) => {
           if (!disposed) setDoc(html);
         });

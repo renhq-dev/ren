@@ -1,5 +1,6 @@
 import { openExternalUrl } from "../links";
-import { stripVisualBridge } from "./visualBridge";
+import { onSurfaceChange } from "../surface";
+import { BLACK_VISUAL_HOST_CSS, stripVisualBridge } from "./visualBridge";
 import {
   cssValueIsSafe,
   isSafeCssUrl,
@@ -12,6 +13,7 @@ type VisualMode = "static" | "interactive";
 
 export interface SanitizedVisual {
   css: string;
+  themeEnd?: number;
   content: DocumentFragment;
 }
 
@@ -584,15 +586,17 @@ function safeSvgHref(element: string, raw: string): string | null {
   return SVG_IMAGE_HREF.has(element) ? safeImageSrc(value) : null;
 }
 
-function styleSources(doc: Document): string[] {
-  const sheets: string[] = [];
+function styleSources(doc: Document): { sheet: string; isTheme: boolean }[] {
+  const sheets: { sheet: string; isTheme: boolean }[] = [];
   for (const style of Array.from(doc.querySelectorAll("style"))) {
     const type = (style.getAttribute("type") ?? "").trim().toLowerCase();
     if (type && type !== "text/css") continue;
-    if (style.getAttribute("id") === "ren-visual-fit") continue;
+    const id = style.getAttribute("id");
+    if (id === "ren-visual-fit") continue;
     const text = style.textContent ?? "";
     const media = (style.getAttribute("media") ?? "").trim();
-    sheets.push(media && media.toLowerCase() !== "all" ? `@media ${media}{${text}}` : text);
+    const sheet = media && media.toLowerCase() !== "all" ? `@media ${media}{${text}}` : text;
+    sheets.push({ sheet, isTheme: id === "ren-visual-theme" });
   }
   return sheets;
 }
@@ -725,11 +729,18 @@ export function sanitizeVisual(source: Document, target: Document): SanitizedVis
   const content = target.createDocumentFragment();
   content.appendChild(root);
 
-  const css = styleSources(source)
-    .map((sheet) => sanitizeStylesheet(sheet))
-    .filter((sheet) => sheet && verifyCss(sheet))
-    .join("\n");
-  return { css, content };
+  const sanitizedSheets: string[] = [];
+  let themeEnd: number | undefined;
+  for (const { sheet, isTheme } of styleSources(source)) {
+    const clean = sanitizeStylesheet(sheet);
+    if (!clean || !verifyCss(clean)) continue;
+    sanitizedSheets.push(clean);
+    if (isTheme && themeEnd === undefined) {
+      themeEnd = sanitizedSheets.join("\n").length;
+    }
+  }
+  const css = sanitizedSheets.join("\n");
+  return { css, ...(themeEnd !== undefined ? { themeEnd } : {}), content };
 }
 
 export function analyzeVisual(html: string, fetchToken: string): VisualAnalysis {
@@ -777,11 +788,30 @@ export function mountVisualShadow(host: HTMLElement, visual: SanitizedVisual): (
   const base = doc.createElement("style");
   base.textContent = BASE_CSS;
   const sheet = doc.createElement("style");
-  sheet.textContent = visual.css;
+  const syncSurface = () => {
+    const isAmoled = doc.documentElement?.dataset?.surface === "amoled";
+    sheet.textContent =
+      isAmoled && visual.themeEnd !== undefined
+        ? `${visual.css.slice(0, visual.themeEnd)}\n${BLACK_VISUAL_HOST_CSS}${visual.css.slice(visual.themeEnd)}`
+        : visual.css;
+  };
+  syncSurface();
   root.replaceChildren(base, sheet, visual.content.cloneNode(true));
 
   const visualRoot = root.querySelector<HTMLElement>(`.${VISUAL_ROOT_CLASS}`);
   const win = doc.defaultView;
+  const MO =
+    (win as { MutationObserver?: typeof MutationObserver } | null)?.MutationObserver ??
+    (typeof MutationObserver !== "undefined" ? MutationObserver : undefined);
+  let surfaceMo: MutationObserver | null = null;
+  if (visual.themeEnd !== undefined && MO && doc.documentElement) {
+    surfaceMo = new MO(syncSurface);
+    surfaceMo.observe(doc.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-surface"],
+    });
+  }
+  const offSurface = visual.themeEnd !== undefined ? onSurfaceChange(syncSurface) : null;
   const RO =
     (win as { ResizeObserver?: typeof ResizeObserver } | null)?.ResizeObserver ??
     (typeof ResizeObserver !== "undefined" ? ResizeObserver : undefined);
@@ -878,6 +908,8 @@ export function mountVisualShadow(host: HTMLElement, visual: SanitizedVisual): (
   root.addEventListener("submit", onSubmit);
   root.addEventListener("toggle", syncOverflow, true);
   return () => {
+    surfaceMo?.disconnect();
+    offSurface?.();
     ro?.disconnect();
     managed.clear();
     observed.clear();

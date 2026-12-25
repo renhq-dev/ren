@@ -50,7 +50,7 @@ const COPY = [
 
 const SURFACES = [
   { id: "slate" as const, label: "Slate" },
-  { id: "amoled" as const, label: "AMOLED" },
+  { id: "amoled" as const, label: "Black" },
 ];
 
 const PHONE_QUERY = "(max-width: 767px)";

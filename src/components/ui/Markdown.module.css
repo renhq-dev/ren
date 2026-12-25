@@ -352,7 +352,7 @@
 
 .prose pre:not(:global(.ren-list-code) > * *) {
   background: var(--bg-surface);
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--code-card-border);
   border-radius: var(--radius-lg);
   corner-shape: var(--corner-shape, round);
   box-shadow: var(--shadow-code-card);

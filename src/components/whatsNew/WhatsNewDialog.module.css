@@ -4,7 +4,7 @@
   --sheet-h: 88%;
   --reading-safe-bottom: 0px;
   --pad-dialog-x: var(--space-5);
-  --grabber-bg: var(--bg-canvas);
+  --grabber-bg: var(--bg-dialog-canvas);
 }
 
 .sheet {

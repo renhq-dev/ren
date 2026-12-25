@@ -19,14 +19,14 @@ When two rules or patterns seem to pull in different directions, resolve them in
 ## Intentional Non-Goals
 
 - **No notifications or app badges:** attention stays inside the app on purpose. Don't add OS notifications, alert sounds, or Dock and app-icon badges.
-- **Dark only:** `ren` offers two cool neutral dark surfaces — default `Slate` and optional pure-black `AMOLED` (`data-surface`) in Settings. Don't add light mode, theme pickers, or custom app icons.
+- **Dark only:** `ren` offers two cool neutral dark surfaces — default `Slate` and optional pure-black `Black` (`data-surface="amoled"`) in Settings. Don't add light mode, theme pickers, or custom app icons.
 - **Read-only Git:** Git views inspect status and diffs without mutating the repo. Don't add stage, commit, push, discard, or hunk-reject actions.
 - **Single-window reading room:** keep the app focused on conversations instead of turning it into an IDE. Don't add multi-window management, a file editor, or an embedded browser.
 
 ## Color and Signals
 
 - **One cool neutral hue:** all neutral surfaces and borders share it. No pure white text and no saturated chrome.
-- **Matching boot colors:** `--bg-shell` and `--bg-canvas` have the same values in `index.html`, `public/manifest.webmanifest`, `src/lib/platform/viewport.ts`, `src-tauri/tauri.conf.json`, `SHELL_BG_RGB` and `chrome_bg_rgb` in `src-tauri/src/lib.rs`, and `LaunchScreen.storyboard`. If one differs, the app flashes at launch. On phones, `bindThemeColor` blends `#151a20` toward `#0b0d10` across phone sheet open and drag progress via `registerSheetThemeColor` so Safari chrome matches the 50% sheet scrim without scaling `#root`. Under `AMOLED`, `index.html` and `bindThemeColor` hold `#000000` before paint and across phone sheets.
+- **Matching boot colors:** `--bg-shell` and `--bg-canvas` have the same values in `index.html`, `public/manifest.webmanifest`, `src/lib/platform/viewport.ts`, `src-tauri/tauri.conf.json`, `SHELL_BG_RGB` and `chrome_bg_rgb` in `src-tauri/src/lib.rs`, and `LaunchScreen.storyboard`. If one differs, the app flashes at launch. On phones, `bindThemeColor` blends `#151a20` toward `#0b0d10` across phone sheet open and drag progress via `registerSheetThemeColor` so Safari chrome matches the 50% sheet scrim without scaling `#root`. Under `Black`, `index.html` and `bindThemeColor` hold `#000000` before paint and across phone sheets, `--bg-dialog-canvas` lifts dialog reading panes above the `#000` app, `--bg-user-bubble`, `--glass-queue-bg`, `--code-card-border`, and `--border-control` separate content from interactive chrome, macOS `.onVibrancy` and pane dividers stay opaque, and `#ren-visual-theme` variables adapt client-side for both static and interactive visuals.
 - **Neutral first:** routine controls and the resolved `Permissions` picker stay neutral. Each signal has one job, and every semantic hue (`--accent`, `--success`, `--warn`, `--danger`) defines the symmetric slot ladder (`-soft`, `-soft-hover`, `-soft-active`, `-border`, `-tint`):
 
 | Hue | Primary job | Solid states | Soft / tint fills | Edge & label |

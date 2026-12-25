@@ -2170,6 +2170,77 @@ describe("design system CSS guardrails", () => {
     expect(contrastReduced.get("--on-glass-border-default")).toBe("var(--border-default)");
     expect(contrastReduced.get("--on-glass-border-strong")).toBe("var(--border-strong)");
 
+    const amoledBase = new Map(
+      RULES.filter(
+        (r) =>
+          r.file === TOKENS &&
+          r.selector === ':root[data-surface="amoled"]' &&
+          r.context.length === 0,
+      ).flatMap((r) => r.entries),
+    );
+    const amoledContrast = new Map(
+      RULES.filter(
+        (r) =>
+          r.file === TOKENS &&
+          r.selector === ':root[data-surface="amoled"]' &&
+          r.context.includes(HIGH_CONTRAST),
+      ).flatMap((r) => r.entries),
+    );
+    const amoledReduced = new Map(
+      RULES.filter(
+        (r) =>
+          r.file === TOKENS &&
+          r.selector === ':root[data-surface="amoled"]' &&
+          r.context.includes(REDUCED_TRANSPARENCY),
+      ).flatMap((r) => r.entries),
+    );
+    const amoledContrastReduced = new Map(
+      RULES.filter(
+        (r) =>
+          r.file === TOKENS &&
+          r.selector === ':root[data-surface="amoled"]' &&
+          r.context.includes(
+            "@media (prefers-contrast: more) and (prefers-reduced-transparency: reduce)",
+          ),
+      ).flatMap((r) => r.entries),
+    );
+    const amoledRimOffenders: string[] = [];
+    for (const token of ["--glass-rim-micro", "--glass-rim-pill", "--glass-rim-smoked"]) {
+      const baseVal = amoledBase.get(token);
+      if (!baseVal) continue;
+      const hiVal = amoledContrast.get(token);
+      if (!hiVal || hiVal === baseVal) {
+        amoledRimOffenders.push(`${token}: missing stepped-up ${HIGH_CONTRAST} override`);
+      }
+      if (amoledReduced.get(token) !== "none") {
+        amoledRimOffenders.push(`${token}: missing ${REDUCED_TRANSPARENCY} reset to none`);
+      }
+      if (amoledContrastReduced.get(token) !== "none") {
+        amoledRimOffenders.push(
+          `${token}: missing combined high-contrast + reduced-transparency reset to none`,
+        );
+      }
+    }
+    expect(
+      amoledRimOffenders,
+      `Keep --glass-rim-* under :root[data-surface="amoled"] compatible with ${HIGH_CONTRAST} and ${REDUCED_TRANSPARENCY} in ${TOKENS}`,
+    ).toEqual([]);
+
+    const vibrancyOffenders = RULES.filter((r) => r.file !== TOKENS).flatMap((r) =>
+      splitSelectorList(r.selector)
+        .filter(
+          (part) =>
+            part.includes('[data-vibrancy="true"]') &&
+            !part.includes(':not([data-vibrancy="true"])') &&
+            !part.includes(':not([data-surface="amoled"])'),
+        )
+        .map((part) => `${r.file}:${r.line} ${part}`),
+    );
+    expect(
+      vibrancyOffenders,
+      'Exclude :not([data-surface="amoled"]) on every positive [data-vibrancy="true"] rule outside tokens.css so Black stays opaque over macOS vibrancy',
+    ).toEqual([]);
+
     const MD = "src/components/ui/Markdown.module.css";
     expect(decl(MD, ".prose table", "font-variant-numeric")).toBe("tabular-nums");
     expect(decl(MD, ".prose th", "font-weight")).toBe("500");

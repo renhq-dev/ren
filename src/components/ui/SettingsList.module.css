@@ -94,7 +94,7 @@
     border: 1px solid var(--border-card);
     border-radius: var(--radius-lg);
     corner-shape: var(--corner-shape, round);
-    box-shadow: var(--shadow-row-edge);
+    box-shadow: var(--shadow-group-card);
     margin-inline: var(--pad-row-x);
     overflow: hidden;
     --surface-muted-ink: var(--text-muted-raised);

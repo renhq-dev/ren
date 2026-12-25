@@ -159,7 +159,7 @@
   z-index: -2;
   border-radius: calc(var(--radius-lg) - 1px);
   corner-shape: var(--corner-shape, round);
-  background: var(--glass-smoked-bg);
+  background: var(--glass-queue-bg);
   -webkit-backdrop-filter: var(--glass-smoked-blur);
   backdrop-filter: var(--glass-smoked-blur);
   pointer-events: none;

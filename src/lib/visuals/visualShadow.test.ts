@@ -513,4 +513,47 @@ describe("visual Shadow DOM mount", () => {
       visualRoot.getAttribute("aria-label"),
     ]).toEqual([null, "figure", "Latency chart"]);
   });
+
+  it("adapts #ren-visual-theme variables in Black mode, preserves author overrides, ignores unthemed visuals, and switches live", async () => {
+    const doc = dom.window.document;
+    doc.documentElement.dataset.surface = "amoled";
+    const themed = sanitizeVisual(
+      page("<p>Card</p>", "<style>:root{--bg:#201a16}.box{background:var(--surface)}</style>"),
+      doc,
+    );
+    const host = doc.createElement("div");
+    doc.body.appendChild(host);
+    const unmount = mountVisualShadow(host, themed);
+    const sheet = host.shadowRoot!.querySelectorAll("style")[1];
+    expect(host.shadowRoot!.querySelectorAll("style")).toHaveLength(2);
+    const cssText = sheet.textContent ?? "";
+    const themeIdx = cssText.indexOf(":host{--bg:#1b1f22}");
+    const blackIdx = cssText.indexOf(":host{--bg:#0f1217;--surface:#151920;");
+    const authorIdx = cssText.indexOf(":host{--bg:#201a16}");
+    expect(themeIdx).toBeGreaterThanOrEqual(0);
+    expect(blackIdx).toBeGreaterThan(themeIdx);
+    expect(authorIdx).toBeGreaterThan(blackIdx);
+
+    delete doc.documentElement.dataset.surface;
+    await Promise.resolve();
+    expect(sheet.textContent).not.toContain("--bg:#0f1217");
+    expect(sheet.textContent).toContain(":host{--bg:#1b1f22}");
+    expect(sheet.textContent).toContain(":host{--bg:#201a16}");
+
+    doc.documentElement.dataset.surface = "amoled";
+    await Promise.resolve();
+    expect(sheet.textContent).toContain("--bg:#0f1217");
+    unmount();
+
+    const unthemedDoc = parse(
+      "<!DOCTYPE html><html><head><style>:root{--bg:#112233}</style></head><body><p>Raw</p></body></html>",
+    );
+    const unthemedHost = doc.createElement("div");
+    doc.body.appendChild(unthemedHost);
+    const unmountUnthemed = mountVisualShadow(unthemedHost, sanitizeVisual(unthemedDoc, doc));
+    expect(unthemedHost.shadowRoot!.querySelectorAll("style")[1].textContent).toBe(
+      ":host{--bg:#112233}",
+    );
+    unmountUnthemed();
+  });
 });

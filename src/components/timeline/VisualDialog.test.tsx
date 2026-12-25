@@ -3,6 +3,7 @@ import { render } from "solid-js/web";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { actionFailure, clearActionFailures } from "../../lib/actionFailure";
 import * as clipboard from "../../lib/platform/clipboard";
+import { setSurface } from "../../lib/surface";
 import { stubMatchMedia } from "../../test/domStubs";
 import type { VisualDialogTarget } from "../../lib/visuals/visualInteract";
 import { contentHostId } from "../../lib/daemon/hostRef";
@@ -219,5 +220,79 @@ it("announces visual iframe copy success politely and reports failure when clipb
   } finally {
     clearActionFailures();
     copySpy.mockRestore();
+  }
+});
+
+it("syncs Black surface into interactive iframe srcdoc and posts live surface updates after handshake", async () => {
+  const { injectVisualBridge, VISUAL_CSP } = await import("../../lib/visuals/visualBridge");
+  const raw =
+    '<!DOCTYPE html><html><head><style id="ren-visual-theme">:root{--bg:#1a1f26}</style></head><body><script>1</script></body></html>';
+  setSurface("amoled", null);
+  visualDocs.clear();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const rawUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const token = new URL(rawUrl, "https://ren.test").searchParams.get("token") ?? "";
+      return new Response(injectVisualBridge(raw, token), {
+        status: 200,
+        headers: {
+          "content-type": "text/html",
+          "Content-Security-Policy": VISUAL_CSP,
+        },
+      });
+    }),
+  );
+  try {
+    dispose = render(
+      () => (
+        <VisualDialog
+          target={{ title: "Themed interactive", path: "/v/themed-live.html", hostId: null }}
+          isMobile={false}
+          onClose={() => {}}
+        />
+      ),
+      host,
+    );
+    const iframe = await vi.waitFor(() => {
+      const el = document.querySelector<HTMLIFrameElement>('[role="dialog"] iframe');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    const srcdoc = iframe.getAttribute("srcdoc") ?? "";
+    const token = /var T="([^"]+)"/.exec(srcdoc)?.[1] ?? "";
+    expect(srcdoc).toContain(`var T="${token}",S=1`);
+
+    const postSpy = vi.fn();
+    Object.defineProperty(iframe, "contentWindow", {
+      configurable: true,
+      value: { postMessage: postSpy },
+    });
+
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        origin: "null",
+        source: iframe.contentWindow,
+        data: { type: "ren-visual:ready", token },
+      }),
+    );
+    await vi.waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        { type: "ren-visual:surface", token, surface: "amoled" },
+        "*",
+      );
+    });
+
+    setSurface("slate", null);
+    await vi.waitFor(() => {
+      expect(postSpy).toHaveBeenLastCalledWith(
+        { type: "ren-visual:surface", token, surface: "slate" },
+        "*",
+      );
+    });
+  } finally {
+    setSurface("slate", null);
+    visualDocs.clear();
   }
 });

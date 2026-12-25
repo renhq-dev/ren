@@ -153,19 +153,17 @@ describe("GeneralSettings contract", () => {
     expect(s.container.textContent).not.toContain("Paseo");
   });
 
-  it("renders the Surface rail first in Reading & input and toggles between Slate and AMOLED", () => {
+  it("renders the Surface rail first in Reading & input and toggles between Slate and Black", () => {
     const unbind = bindSurface(document, { location: { search: "" } }, null);
     const s = mount();
     const firstCard = s.container.querySelector("[data-surface-row]")!.parentElement!;
     expect(firstCard.firstElementChild?.hasAttribute("data-surface-row")).toBe(true);
     expect(firstCard.firstElementChild?.textContent).toContain("Surface");
-    expect(firstCard.firstElementChild?.textContent).toContain(
-      "Soft cool gray or pure black for OLED screens",
-    );
+    expect(firstCard.firstElementChild?.textContent).toContain("Cool gray or pure black");
 
     const group = s.container.querySelector('[role="radiogroup"][aria-label="Surface"]')!;
     const radios = [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
-    expect(radios.map((el) => el.textContent?.trim())).toEqual(["Slate", "AMOLED"]);
+    expect(radios.map((el) => el.textContent?.trim())).toEqual(["Slate", "Black"]);
     expect(radios[0].getAttribute("aria-checked")).toBe("true");
     expect(radios[1].getAttribute("aria-checked")).toBe("false");
 

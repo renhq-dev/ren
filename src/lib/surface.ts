@@ -29,7 +29,9 @@ let boundStorage: SurfaceStorage | null | undefined;
 export function parseSurface(value: string | null | undefined): Surface | null {
   if (typeof value !== "string") return null;
   const normalized = value.trim().toLowerCase();
-  return normalized === "slate" || normalized === "amoled" ? normalized : null;
+  if (normalized === "slate") return "slate";
+  if (normalized === "amoled" || normalized === "black") return "amoled";
+  return null;
 }
 
 export function resolveSurface(input: { search?: string | null; stored?: string | null }): Surface {

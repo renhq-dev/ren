@@ -30,7 +30,7 @@ type GeneralPage = "list" | "titles" | "predictions" | GeneralEntryPage;
 
 const SURFACE_ITEMS: readonly TabItem<Surface>[] = [
   { id: "slate", label: "Slate" },
-  { id: "amoled", label: "AMOLED" },
+  { id: "amoled", label: "Black" },
 ];
 
 const PAGE_ROWS: Record<Exclude<GeneralPage, "list">, string> = {
@@ -141,9 +141,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                   <div class={list.row} data-surface-row="">
                     <div class={list.body}>
                       <span class={list.title}>Surface</span>
-                      <span class={list.subtitle}>
-                        Soft cool gray or pure black for OLED screens
-                      </span>
+                      <span class={list.subtitle}>Cool gray or pure black</span>
                     </div>
                     <Tabs
                       variant="rail"

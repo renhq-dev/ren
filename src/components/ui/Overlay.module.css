@@ -211,7 +211,7 @@
   }
 
   .toneCanvas {
-    --dialog-tone: var(--bg-canvas);
+    --dialog-tone: var(--bg-dialog-canvas);
     --surface-muted-ink: var(--text-muted);
   }
 

@@ -36,7 +36,7 @@ export const ARCTIC_INK_TERMINAL_COLORS = {
 };
 
 export const AMOLED_TERMINAL_COLORS = {
-  background: "#090b0f",
+  background: "#090b0e",
   foreground: "#e6eaf2",
   cursor: "#6ca3e8",
 };

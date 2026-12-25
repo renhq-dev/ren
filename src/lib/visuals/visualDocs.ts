@@ -1,6 +1,8 @@
 import { createByteLru } from "../byteLru";
 import { injectVisualBridge, VISUAL_CSP } from "./visualBridge";
 
+type VisualSurface = "slate" | "amoled";
+
 export const VISUAL_DOC_LIMIT = 48;
 export const VISUAL_DOC_MAX_BYTES = 12 * 1024 * 1024;
 export const VISUAL_DOC_DEADLINE_MS = 10_000;
@@ -146,9 +148,14 @@ export function prepareVisualDoc(
   return safe ? { html: prepared, needle } : null;
 }
 
-export function instantiateVisualDoc(template: VisualDocTemplate, token: string): string {
-  const [before, after] = template.html.split(template.needle);
-  return `${before}${bridgeNeedle(token)}${after}`;
+export function instantiateVisualDoc(
+  template: VisualDocTemplate,
+  token: string,
+  surface: VisualSurface = "slate",
+): string {
+  const [before = "", after = ""] = template.html.split(template.needle);
+  const rest = surface === "amoled" && after.startsWith(",S=0") ? `,S=1${after.slice(4)}` : after;
+  return `${before}${bridgeNeedle(token)}${rest}`;
 }
 
 type Request = (
@@ -281,18 +288,23 @@ export function createVisualDocs<A extends object = object>(
     });
   };
 
-  const instance = (doc: VisualDoc | null, token: string) =>
-    doc?.template ? instantiateVisualDoc(doc.template, token) : null;
+  const instance = (doc: VisualDoc | null, token: string, surface: VisualSurface = "slate") =>
+    doc?.template ? instantiateVisualDoc(doc.template, token, surface) : null;
 
-  const cached = (path: string, token: string, hostId?: string | null): string | null =>
-    instance(peek(path, hostId), token);
+  const cached = (
+    path: string,
+    token: string,
+    hostId?: string | null,
+    surface: VisualSurface = "slate",
+  ): string | null => instance(peek(path, hostId), token, surface);
 
   const load = async (
     path: string,
     token: string,
     signal?: AbortSignal,
     remote?: RemoteVisualSource | null,
-  ): Promise<string | null> => instance(await fetchDoc(path, signal, remote), token);
+    surface: VisualSurface = "slate",
+  ): Promise<string | null> => instance(await fetchDoc(path, signal, remote), token, surface);
 
   return {
     peek,

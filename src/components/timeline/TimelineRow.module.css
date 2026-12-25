@@ -47,9 +47,9 @@
   padding: 10px var(--pad-surface-x);
   border-radius: var(--radius-bubble);
   corner-shape: var(--corner-shape-bubble, round);
-  background: var(--bg-active);
+  background: var(--bg-user-bubble);
   border: 1px solid transparent;
-  box-shadow: var(--specular);
+  box-shadow: var(--shadow-user-bubble);
   color: var(--text-primary);
   font-size: var(--text-base);
   line-height: 1.5;
