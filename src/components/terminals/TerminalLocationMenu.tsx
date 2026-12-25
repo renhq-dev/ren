@@ -69,7 +69,8 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
     <BaseButton
       role="menuitem"
       class={rows.row}
-      data-tooltip={location().scope.cwd}
+      data-tooltip={location().label}
+      data-tooltip-overflow="true"
       disabled={props.disabled}
       onClick={() => props.onPick(location())}
     >

@@ -14,8 +14,8 @@ export function BranchPill(props: { branch: string; class?: string }) {
     <BaseButton
       class={`${styles.branch} ${props.class ?? ""}`}
       aria-label={copied() ? "Copied branch" : `Copy branch ${props.branch}`}
-      data-tooltip={copied() ? "Copied" : props.branch}
-      data-tooltip-detail={copied() ? undefined : "Copy branch"}
+      data-tooltip={copied() ? "Copied" : "Copy branch"}
+      data-tooltip-overflow-text={copied() ? undefined : props.branch}
       onClick={() => void copy.copy(props.branch, "branch", "Copied branch")}
     >
       <Show when={copied()} fallback={<GitBranch size={12} strokeWidth={2} aria-hidden="true" />}>

@@ -28,13 +28,7 @@ export function SkillPopover(props: SuggestionListProps<SkillEntry>) {
               </span>
             </Show>
           </span>
-          <span
-            class={styles.description}
-            data-tooltip={item().description}
-            data-tooltip-overflow="true"
-          >
-            {item().description}
-          </span>
+          <span class={styles.description}>{item().description}</span>
         </span>
       )}
     </SuggestionPopover>

@@ -52,10 +52,13 @@
 
 .errorNote {
   font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
+  line-height: var(--text-sm-prose-leading);
   letter-spacing: var(--text-sm-tracking);
   color: var(--danger-text);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }

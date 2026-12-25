@@ -479,20 +479,26 @@ describe("renderMarkdownDocument", () => {
   });
 
   it("renders standalone and inline images host-safely and strips XSS payloads via DOMPurify", () => {
-    const md = [
-      "![Diagram](./diagram.png)",
-      "",
-      'Safe text <script>alert(1)</script><img src=x onerror="alert(2)"><span data-word="0">ok</span> [bad](javascript:alert(3))',
-    ].join("\n");
-
-    const localDoc = renderMarkdownDocument(md, {
-      filePath: "/Users/me/ren/docs/README.md",
-      local: true,
-      hostId: null,
-    });
+    const localDoc = renderMarkdownDocument(
+      [
+        '![Diagram](./diagram.png "Diagram caption")',
+        "",
+        '[Docs](https://example.com/docs "External title")',
+        "",
+        '<a href="https://example.com" title="Raw title">raw</a>',
+        "",
+        'Safe text <script>alert(1)</script><img src=x onerror="alert(2)"><span data-word="0">ok</span> [bad](javascript:alert(3))',
+      ].join("\n"),
+      {
+        filePath: "/Users/me/ren/docs/README.md",
+        local: true,
+        hostId: null,
+      },
+    );
     const localHtml =
       localDoc.segments[0]?.kind === "markdown" ? localDoc.segments[0].blocks.join("\n") : "";
     expect(localHtml).toContain('src="/local-image?path=%2FUsers%2Fme%2Fren%2Fdocs%2Fdiagram.png"');
+    expect(localHtml).not.toContain("title=");
     expect(localHtml).not.toContain("<script");
     expect(localHtml).not.toContain("onerror");
     expect(localHtml).not.toContain("javascript:");

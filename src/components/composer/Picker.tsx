@@ -36,6 +36,9 @@ export interface ComposerPopoverProps extends Pick<
   "data-tooltip"?: string;
   "data-tooltip-detail"?: string;
   "data-tooltip-tone"?: string;
+  "data-tooltip-overflow"?: string;
+  "data-tooltip-overflow-text"?: string;
+  "data-tooltip-overflow-detail"?: string;
   trigger: JSX.Element;
   place?: Place;
   instantOpen?: boolean;
@@ -121,9 +124,12 @@ interface PickerProps extends Pick<
   open: boolean;
   onOpenChange: (open: boolean) => void;
   label: string;
-  tooltip: string;
+  tooltip?: string;
   "data-tooltip-detail"?: string;
   "data-tooltip-tone"?: string;
+  "data-tooltip-overflow"?: string;
+  "data-tooltip-overflow-text"?: string;
+  "data-tooltip-overflow-detail"?: string;
   applying?: boolean;
   applyingLabel: string;
   applyingTooltip: string;
@@ -148,6 +154,9 @@ export function Picker(props: PickerProps) {
     "tooltip",
     "data-tooltip-detail",
     "data-tooltip-tone",
+    "data-tooltip-overflow",
+    "data-tooltip-overflow-text",
+    "data-tooltip-overflow-detail",
     "applying",
     "applyingLabel",
     "applyingTooltip",
@@ -179,6 +188,11 @@ export function Picker(props: PickerProps) {
       data-tooltip={applyingSlow() ? local.applyingTooltip : local.tooltip}
       data-tooltip-detail={local.applying ? undefined : local["data-tooltip-detail"]}
       data-tooltip-tone={local.applying ? undefined : local["data-tooltip-tone"]}
+      data-tooltip-overflow={applyingSlow() ? undefined : local["data-tooltip-overflow"]}
+      data-tooltip-overflow-text={local.applying ? undefined : local["data-tooltip-overflow-text"]}
+      data-tooltip-overflow-detail={
+        local.applying ? undefined : local["data-tooltip-overflow-detail"]
+      }
       place={local.place}
       instantOpen
       initialFocus={SELECTED_OPTION_FIRST}

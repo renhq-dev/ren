@@ -369,10 +369,8 @@ export function ProfileList(props: ProfileListProps) {
                         </span>
                         <Show when={p().notes}>
                           <span
-                            class={`${list.subtitle} ${list.subtitleTruncate}`}
+                            class={`${list.subtitle} ${list.subtitleClamp2}`}
                             data-profile-notes="true"
-                            data-tooltip={p().notes}
-                            data-tooltip-overflow="true"
                           >
                             {p().notes}
                           </span>

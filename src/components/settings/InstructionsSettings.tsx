@@ -137,13 +137,7 @@ function RowButton(props: {
       <span class={list.body}>
         <span class={list.title}>{props.label}</span>
         <Show when={props.subtitle}>
-          <span
-            class={`${list.subtitle} ${list.subtitleTruncate}`}
-            data-tooltip={props.subtitle ?? undefined}
-            data-tooltip-overflow="true"
-          >
-            {props.subtitle}
-          </span>
+          <span class={`${list.subtitle} ${list.subtitleTruncate}`}>{props.subtitle}</span>
         </Show>
       </span>
       <Show when={props.state}>

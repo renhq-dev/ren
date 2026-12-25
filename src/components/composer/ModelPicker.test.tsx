@@ -108,7 +108,7 @@ describe("ModelPicker contract", () => {
     expect(onSelectModel).toHaveBeenCalledWith("claude-work", "sonnet");
   });
 
-  it("puts the model on the first tooltip line and the harness or pending switch on the second", () => {
+  it("shows only hidden harness or pending status at rest and promotes full model on overflow", () => {
     const [state, setState] = createSignal({ harness: "claude", pending: false, applying: false });
     mount({
       open: false,
@@ -123,17 +123,35 @@ describe("ModelPicker contract", () => {
       },
     });
     const trigger = document.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
-    const lines = () => [
+    const attrs = () => [
       trigger.getAttribute("data-tooltip"),
       trigger.getAttribute("data-tooltip-detail"),
+      trigger.getAttribute("data-tooltip-overflow"),
+      trigger.getAttribute("data-tooltip-overflow-text"),
+      trigger.getAttribute("data-tooltip-overflow-detail"),
     ];
-    expect(lines()).toEqual(["Opus", "Claude"]);
+    expect(attrs()).toEqual(["Claude", null, null, "Opus", "Claude"]);
     setState({ harness: "claude", pending: true, applying: false });
-    expect(lines()).toEqual(["Opus", "Applying updated settings on next message"]);
+    expect(attrs()).toEqual([
+      "Applying updated settings on next message",
+      null,
+      null,
+      "Opus",
+      "Applying updated settings on next message",
+    ]);
     setState({ harness: "codex", pending: true, applying: false });
-    expect(lines()).toEqual(["Opus", "Switching to Codex on next message"]);
+    expect(attrs()).toEqual([
+      "Switching to Codex on next message",
+      null,
+      null,
+      "Opus",
+      "Switching to Codex on next message",
+    ]);
     setState({ harness: "codex", pending: true, applying: true });
-    expect(lines()).toEqual(["Opus", null]);
+    expect(attrs()).toEqual(["Opus", null, "true", null, null]);
+
+    setState({ harness: "codex", pending: false, applying: false });
+    expect(attrs()).toEqual(["Opus", "Codex", "true", null, null]);
   });
 
   it("delays aria-busy spinner, and omits Default when base harness is disabled", () => {

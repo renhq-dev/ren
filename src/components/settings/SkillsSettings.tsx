@@ -174,11 +174,7 @@ function SkillRow(props: {
           when={props.warning}
           fallback={
             <Show when={props.skill.description}>
-              <span
-                class={`${list.subtitle} ${list.subtitleTruncate}`}
-                data-tooltip={props.skill.description}
-                data-tooltip-overflow="true"
-              >
+              <span class={`${list.subtitle} ${list.subtitleClamp2}`}>
                 {props.skill.description}
               </span>
             </Show>

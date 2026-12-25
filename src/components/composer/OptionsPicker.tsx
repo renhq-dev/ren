@@ -94,6 +94,14 @@ function OptionTitle(props: { option: HarnessOption; active: boolean; id?: strin
 
 function ToggleRow(props: OptionRowProps<ToggleOption>) {
   const descId = createUniqueId();
+  const tooltip = () => {
+    const tip = props.option.tooltip?.trim();
+    if (!tip) return undefined;
+    if (tip === props.option.description?.trim() || tip === props.option.label.trim()) {
+      return undefined;
+    }
+    return tip;
+  };
   return (
     <label class={`${rows.row} ${styles.toggle}`}>
       <span class={styles.text}>
@@ -108,7 +116,7 @@ function ToggleRow(props: OptionRowProps<ToggleOption>) {
         checked={props.value === true}
         aria-label={props.option.label}
         aria-describedby={props.option.description ? descId : undefined}
-        data-tooltip={props.option.tooltip}
+        data-tooltip={tooltip()}
         onChange={(checked) => props.onPick(checked)}
       />
     </label>
@@ -120,13 +128,17 @@ function SelectRow(props: OptionRowProps<SelectOption>) {
   const descId = createUniqueId();
   const groupName = createUniqueId();
   const segmented = () => props.option.choices.length <= MAX_SEGMENTS;
-  const segments = createMemo(() =>
-    props.option.choices.map((choice) => ({
-      id: choice.value,
-      label: choice.label,
-      tooltip: choice.description,
-    })),
-  );
+  const segments = createMemo(() => {
+    const optionDesc = props.option.description?.trim();
+    return props.option.choices.map((choice) => {
+      const desc = choice.description?.trim();
+      return {
+        id: choice.value,
+        label: choice.label,
+        tooltip: desc && desc !== choice.label.trim() && desc !== optionDesc ? desc : undefined,
+      };
+    });
+  });
   const pick = (value: string) => {
     if (value !== props.value) props.onPick(value);
   };
@@ -219,7 +231,8 @@ function ToggleButton(props: {
       data-labeled={labeled() ? "" : undefined}
       aria-label={props.option.label}
       data-tooltip={props.option.label}
-      data-tooltip-detail={props.on ? "On" : "Off"}
+      data-tooltip-detail={labeled() ? undefined : props.on ? "On" : "Off"}
+      data-tooltip-overflow={labeled() ? "true" : undefined}
     >
       <Show
         when={!labeled()}
@@ -262,8 +275,10 @@ function SelectButton(props: {
       onOpenChange={props.onOpenChange}
       data-labeled={label() ? "" : undefined}
       aria-label={`${props.option.label}: ${current()}`}
-      data-tooltip={props.option.label}
-      data-tooltip-detail={current()}
+      data-tooltip={!label() || choice() ? props.option.label : current()}
+      data-tooltip-detail={!label() ? current() : undefined}
+      data-tooltip-overflow-text={label() && !choice() ? props.option.label : undefined}
+      data-tooltip-overflow-detail={choice() ? current() : undefined}
       initialFocus={SELECTED_OPTION_FIRST}
       instantOpen
       popoverClass={`${picker.popover} ${styles.singlePopover}`}

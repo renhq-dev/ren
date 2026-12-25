@@ -189,6 +189,18 @@ export function ModelPicker(props: ModelPickerProps) {
     return harness ? `Switching to ${harness} on next message` : "Switching on next message";
   };
 
+  const fullTriggerTooltip = () =>
+    activeModelId() ? activeLabel() : harnessLabel() || activeLabel();
+
+  const hiddenTriggerInfo = () => {
+    if (props.applying) return undefined;
+    if (props.pending) return triggerDetail();
+    if (activeModelId() && !showHarnessPrefix()) {
+      return (activeAccountTag() ? parentHarnessLabel() : harnessLabel()) || undefined;
+    }
+    return undefined;
+  };
+
   const triggerTitle = () => {
     const provLabel = harnessLabel();
     const label = activeLabel();
@@ -211,8 +223,11 @@ export function ModelPicker(props: ModelPickerProps) {
         props.onOpenChange(open);
       }}
       label={triggerTitle()}
-      tooltip={activeModelId() ? activeLabel() : harnessLabel() || activeLabel()}
-      data-tooltip-detail={triggerDetail()}
+      tooltip={hiddenTriggerInfo() ?? fullTriggerTooltip()}
+      data-tooltip-detail={hiddenTriggerInfo() ? undefined : triggerDetail()}
+      data-tooltip-overflow={hiddenTriggerInfo() ? undefined : "true"}
+      data-tooltip-overflow-text={hiddenTriggerInfo() ? fullTriggerTooltip() : undefined}
+      data-tooltip-overflow-detail={hiddenTriggerInfo() ? triggerDetail() : undefined}
       applying={props.applying}
       applyingLabel={applyingTitle()}
       applyingTooltip={applyingTitle()}
@@ -230,14 +245,18 @@ export function ModelPicker(props: ModelPickerProps) {
       trigger={
         <>
           <Show when={showHarnessPrefix()}>
-            <span class={styles.triggerHarnessTag} translate="no">
+            <span class={styles.triggerHarnessTag} translate="no" data-tooltip-collapsible="">
               {activeAccountTag() ? parentHarnessLabel() : harnessLabel()}
             </span>
           </Show>
-          <span class={styles.triggerLabel} translate="no">
+          <span class={styles.triggerLabel} translate="no" data-tooltip-collapsible="">
             {activeLabel()}
           </span>
-          <AccountTag label={activeAccountTag()} class={styles.triggerAccountTag} />
+          <Show when={activeAccountTag()}>
+            <span class={styles.triggerAccountTag} data-tooltip-collapsible="">
+              <AccountTag label={activeAccountTag()} />
+            </span>
+          </Show>
         </>
       }
       place={placeModelPicker}
@@ -344,15 +363,7 @@ export function ModelPicker(props: ModelPickerProps) {
                           </span>
                         </div>
                         <Show when={formatProfileDetail(p(), props.harnesses)}>
-                          {(detail) => (
-                            <div
-                              class={styles.profileDesc}
-                              data-tooltip={detail()}
-                              data-tooltip-overflow="true"
-                            >
-                              {detail()}
-                            </div>
-                          )}
+                          {(detail) => <div class={styles.profileDesc}>{detail()}</div>}
                         </Show>
                       </div>
                     </div>

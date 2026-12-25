@@ -69,6 +69,10 @@ export function PermissionsPicker(props: PermissionsPickerProps) {
     const state = props.unresolved ? heading() : `Permissions: ${label()}`;
     return props.note ? `${state}. ${props.note}.` : state;
   };
+  const unresolvedLines = () =>
+    [currentPermission() ? `Currently ${currentPermission()!.label}` : null, props.note].filter(
+      (line): line is string => Boolean(line),
+    );
   const tooltipDetail = () => {
     const state = props.unresolved
       ? currentPermission()
@@ -94,8 +98,17 @@ export function PermissionsPicker(props: PermissionsPickerProps) {
         open={props.open}
         onOpenChange={props.onOpenChange}
         label={title()}
-        tooltip={props.unresolved ? "Choose permissions" : "Permissions"}
-        data-tooltip-detail={tooltipDetail()}
+        tooltip={props.unresolved ? (unresolvedLines()[0] ?? "Choose permissions") : "Permissions"}
+        data-tooltip-detail={props.unresolved ? unresolvedLines()[1] : tooltipDetail()}
+        data-tooltip-overflow={
+          props.unresolved && unresolvedLines().length === 0 ? "true" : undefined
+        }
+        data-tooltip-overflow-text={
+          props.unresolved && unresolvedLines().length > 0 ? "Choose permissions" : undefined
+        }
+        data-tooltip-overflow-detail={
+          props.unresolved && unresolvedLines().length > 0 ? tooltipDetail() : undefined
+        }
         data-tooltip-tone={props.note ? "warn" : undefined}
         applying={props.applying}
         applyingLabel={`Updating permissions to ${label()}…`}
@@ -107,7 +120,9 @@ export function PermissionsPicker(props: PermissionsPickerProps) {
         }
         trigger={
           <Show when={props.unresolved}>
-            <span class={styles.triggerLabel}>{label()}</span>
+            <span class={styles.triggerLabel} data-tooltip-collapsible="">
+              {label()}
+            </span>
           </Show>
         }
         popoverClass={styles.popover}

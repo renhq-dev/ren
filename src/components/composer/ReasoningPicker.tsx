@@ -74,13 +74,17 @@ export function ReasoningPicker(props: ReasoningPickerProps) {
         onOpenChange={props.onOpenChange}
         label={`Reasoning: ${activeLabel()}`}
         tooltip="Reasoning"
-        data-tooltip-detail={props.value ? activeLabel() : undefined}
+        data-tooltip-overflow-detail={props.value ? activeLabel() : undefined}
         applying={props.applying}
         applyingLabel={`Updating reasoning to ${activeLabel()}…`}
         applyingTooltip="Updating reasoning…"
         glyph={<ReasoningIcon angle={activeAngle()} />}
         spinnerSize={14}
-        trigger={<span class={styles.triggerLabel}>{activeLabel()}</span>}
+        trigger={
+          <span class={styles.triggerLabel} data-tooltip-collapsible="">
+            {activeLabel()}
+          </span>
+        }
         popoverClass={`${styles.popover} ${styles.popoverCompact}`}
       >
         <div class={list.heading}>Reasoning</div>

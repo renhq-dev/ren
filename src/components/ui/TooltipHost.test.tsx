@@ -183,33 +183,40 @@ describe("TooltipHost", () => {
     expect(tip()).toBeNull();
   });
 
-  it("stays open when the pointer crosses onto the tooltip bubble, closes after leaving it, and still dismisses on first Escape", () => {
+  it("does not hover-lock on the tooltip bubble, still dismisses on Escape, and suppresses warm cascades on overflow rows", () => {
     const a = trigger("Long tooltip description", 400);
     openCold(a);
     const bubble = tip()!;
     expect(bubble.tabIndex).toBe(-1);
 
-    pointer("pointerout", a, document.body);
-    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS - 20);
-    pointer("pointerover", bubble, document.body);
-    vi.advanceTimersByTime(1000);
-    expect(tip()?.dataset.state).toBe("open");
-
     expect(pressEscape().defaultPrevented).toBe(true);
     expect(tip()).toBeNull();
 
     openCold(a);
-    const reopened = tip()!;
-    pointer("pointerout", a, reopened);
-    pointer("pointerover", reopened, a);
-    vi.advanceTimersByTime(500);
-    expect(tip()?.dataset.state).toBe("open");
-    pointer("pointerout", reopened, document.body);
+    pointer("pointerout", a, document.body);
     vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + TOOLTIP_EXIT_MS);
     expect(tip()).toBeNull();
+
+    const row1 = trigger("First overflow row", 400, 300);
+    const row2 = trigger("Second overflow row", 400, 340);
+    row1.dataset.tooltipOverflow = "true";
+    row2.dataset.tooltipOverflow = "true";
+    clip(row1);
+    clip(row2);
+
+    openCold(row1);
+    expect(tip()?.textContent).toBe("First overflow row");
+
+    move(row1, row2);
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + TOOLTIP_EXIT_MS);
+    expect(tip()).toBeNull();
+    vi.advanceTimersByTime(420 - (PREVIEW_LEAVE_DELAY_MS + TOOLTIP_EXIT_MS) - 1);
+    expect(tip()).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(tip()?.textContent).toBe("Second overflow row");
   });
 
-  it("gates pointerover and overflow layout reads during active scroll plus 150ms cooldown", () => {
+  it("gates pointerover and overflow layout reads during scroll and wheel 250ms cooldowns", () => {
     const overflowEl = trigger("Long title", 400);
     overflowEl.dataset.tooltipOverflow = "true";
     const scrollWidthGetter = vi.spyOn(overflowEl, "scrollWidth", "get").mockReturnValue(200);
@@ -217,7 +224,7 @@ describe("TooltipHost", () => {
 
     window.dispatchEvent(new Event("scroll"));
     pointer("pointerover", overflowEl, document.body);
-    vi.advanceTimersByTime(149);
+    vi.advanceTimersByTime(249);
     pointer("pointerover", overflowEl, document.body);
     vi.advanceTimersByTime(500);
     expect(tip()).toBeNull();
@@ -228,6 +235,45 @@ describe("TooltipHost", () => {
     vi.advanceTimersByTime(460);
     expect(tip()?.textContent).toBe("Long title");
     expect(scrollWidthGetter).toHaveBeenCalled();
+
+    scrollWidthGetter.mockClear();
+    clientWidthGetter.mockClear();
+    window.dispatchEvent(new WheelEvent("wheel", { deltaY: 32 }));
+    expect(tip()).toBeNull();
+    pointer("pointerover", overflowEl, document.body);
+    vi.advanceTimersByTime(249);
+    pointer("pointerover", overflowEl, document.body);
+    vi.advanceTimersByTime(500);
+    expect(tip()).toBeNull();
+    expect(scrollWidthGetter).not.toHaveBeenCalled();
+    expect(clientWidthGetter).not.toHaveBeenCalled();
+  });
+
+  it("promotes overflow text and detail only when truncated or collapsed", () => {
+    const pill = trigger("Copy branch", 400);
+    pill.dataset.tooltipOverflowText = "feat/very-long-branch";
+    openCold(pill);
+    expect(tip()?.textContent).toBe("Copy branch");
+    dismissActiveTooltips();
+
+    clip(pill);
+    openCold(pill);
+    expect(tip()?.textContent).toBe("feat/very-long-branchCopy branch");
+    dismissActiveTooltips();
+
+    const reasoning = trigger("Reasoning", 440);
+    reasoning.dataset.tooltipOverflowDetail = "High";
+    const label = document.createElement("span");
+    label.dataset.tooltipCollapsible = "";
+    label.textContent = "High";
+    reasoning.append(label);
+    openCold(reasoning);
+    expect(tip()?.textContent).toBe("Reasoning");
+    dismissActiveTooltips();
+
+    label.style.display = "none";
+    openCold(reasoning);
+    expect(tip()?.textContent).toBe("ReasoningHigh");
   });
 
   const pressEscape = () => {

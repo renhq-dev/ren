@@ -143,21 +143,16 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
   const metaLabel = createMemo(
     () => modelLabel() ?? activeHarnessSubagentLabel(props.subagent.status),
   );
-  const tooltipDetail = createMemo(() => {
-    const model = modelLabel();
-    const subtitle = props.subagent.subtitle?.trim() || "";
-    if (model && subtitle) return `${model}, ${subtitle}`;
-    return subtitle || model || undefined;
-  });
+  const subtitle = createMemo(() => props.subagent.subtitle?.trim() || "");
   return (
     <button
       type="button"
       role={props.role}
       class={`${styles.navRow} ${inkClass(harnessSubagentKind(props.subagent.status))}`}
       data-subagent-row="true"
-      data-tooltip={props.subagent.title}
-      data-tooltip-detail={tooltipDetail()}
-      data-tooltip-overflow={props.subagent.subtitle ? undefined : "true"}
+      data-tooltip={subtitle() || props.subagent.title}
+      data-tooltip-overflow-text={subtitle() ? props.subagent.title : undefined}
+      data-tooltip-overflow={subtitle() ? undefined : "true"}
       onClick={(e) => {
         if (isKeyboardActivation(e)) open()(subagentId(), e.currentTarget, true);
         else open()(subagentId(), e.currentTarget);
@@ -256,12 +251,19 @@ function BackgroundRow(props: BackgroundRowProps) {
   const startedAt = () => formatFullTimestamp(it().startedAt);
   const stopLabel = () =>
     stopping() ? `Stopping ${label()}` : armed() ? formatStopConfirmLabel(it()) : `Stop ${label()}`;
+  const commandTooltip = () => {
+    if (confirming()) return undefined;
+    const raw = it().command?.trim() ?? "";
+    if (raw && !raw.includes("\n")) return raw;
+    const text = label();
+    return text && !text.includes("\n") ? text : undefined;
+  };
   return (
     <div
       class={styles.bgCard}
       role={props.role ? "none" : undefined}
-      data-tooltip={confirming() ? undefined : it().command || label()}
-      data-tooltip-overflow={it().command && it().command !== label() ? undefined : "true"}
+      data-tooltip={commandTooltip()}
+      data-tooltip-overflow="true"
     >
       <span class={styles.bgIcon} aria-hidden="true">
         <Dynamic component={BG_ICONS[backgroundWorkIconKind(it())]} size={14} strokeWidth={1.85} />

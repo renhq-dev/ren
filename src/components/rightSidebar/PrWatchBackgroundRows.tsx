@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, Show, useContext } from "solid-js";
 import ExternalLink from "lucide-solid/icons/external-link";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { isElementOverflowing } from "../../lib/interaction/tooltip";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
@@ -37,6 +38,14 @@ export function PrWatchRowCard(props: {
         : `Stop watching ${label()}`;
   const onStop = createMemo(() => props.onStop);
   const onBlur = createMemo(() => props.onBlur);
+  let labelEl: HTMLSpanElement | undefined;
+  const [labelOverflows, setLabelOverflows] = createSignal(false);
+  const checkOverflow = () => setLabelOverflows(Boolean(labelEl && isElementOverflowing(labelEl)));
+  const tooltip = () => (labelOverflows() ? label() : props.row.summary[0] || undefined);
+  const tooltipDetail = () => {
+    if (labelOverflows()) return props.row.summary.join("\n") || undefined;
+    return props.row.summary.slice(1).join("\n") || undefined;
+  };
   return (
     <div class={`${styles.bgCard} ${styles.bgPrCard}`} data-pr-watch-row={props.row.key}>
       <a
@@ -45,14 +54,21 @@ export function PrWatchRowCard(props: {
         target="_blank"
         rel="noopener noreferrer"
         aria-label={`Open ${label()} on GitHub`}
-        data-tooltip={label()}
-        data-tooltip-detail={props.row.summary.join("\n") || undefined}
+        data-tooltip={tooltip()}
+        data-tooltip-detail={tooltipDetail()}
+        onPointerEnter={checkOverflow}
+        onFocus={checkOverflow}
       />
       <span class={styles.bgIcon} aria-hidden="true">
         <PrGlyphIcon glyph={props.row.glyph} />
       </span>
       <div class={styles.bgTop}>
-        <span class={styles.bgLabel}>
+        <span
+          ref={(el) => {
+            labelEl = el;
+          }}
+          class={styles.bgLabel}
+        >
           <span class={styles.bgPrNumber}>{`#${props.row.number}`}</span>
           <Show when={props.row.title}>{` ${props.row.title}`}</Show>
         </span>

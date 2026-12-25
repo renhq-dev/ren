@@ -16,7 +16,6 @@ import { Keyed } from "../../lib/keyed";
 import { isAbsoluteFsPath, isVideoPath } from "../../lib/links";
 import { videoPlayLabel } from "../../lib/media/lightboxGallery";
 import { createDelayedPending } from "../../lib/pending";
-import { truncateText } from "../../lib/timeline/turns";
 import {
   describeQueueAttachment,
   formatBytes,
@@ -31,8 +30,6 @@ import { FileChip } from "../ui/FileChip";
 import { ImageZoomTrigger } from "../ui/ImageZoomTrigger";
 import { Spinner } from "../ui/Spinner";
 import styles from "./Composer.module.css";
-
-const PROMPT_TOOLTIP_MAX = 240;
 
 const attachmentFlipKeys = new WeakMap<QueueAttachment, string>();
 let nextAttachmentFlipKey = 0;
@@ -378,7 +375,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
             class={styles.attachmentChips}
           >
             <Show when={props.systemPrompt}>
-              {(prompt) => {
+              {(_prompt) => {
                 const enter = arrival.shouldAnimate();
                 return (
                   <FileChip
@@ -390,7 +387,6 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                     }
                     enter={enter}
                     data-flip-key="system-prompt"
-                    data-tooltip={truncateText(prompt(), PROMPT_TOOLTIP_MAX)}
                     onRemove={() => {
                       const clear = onClearSystemPrompt();
                       removeWithFocus(() => clear(), true);

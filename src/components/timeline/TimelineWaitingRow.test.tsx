@@ -331,8 +331,12 @@ describe("Timeline waiting row", () => {
     ];
     expect(withModel.textContent).toContain("claude-haiku-4-5");
     expect(withModel.textContent).not.toContain("working");
-    expect(withModel.dataset.tooltipDetail).toBe("claude-haiku-4-5, Explore, High");
+    expect(withModel.dataset.tooltip).toBe("Explore, High");
+    expect(withModel.dataset.tooltipDetail).toBeUndefined();
+    expect(withModel.dataset.tooltipOverflowText).toBe("Audit lanes");
     expect(withoutModel.textContent).toContain("working");
+    expect(withoutModel.dataset.tooltip).toBe("Fallback scan");
+    expect(withoutModel.dataset.tooltipOverflow).toBe("true");
   });
 
   it("closes the waiting menu when its trigger is pressed again", async () => {

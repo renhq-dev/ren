@@ -156,11 +156,7 @@ function RunRow(props: {
             </span>
             {when()}
           </span>
-          <span
-            class={`${styles.runSnippet} ${failed() ? styles.runSnippetFailed : ""}`}
-            data-tooltip={expanded() ? undefined : props.run.snippet}
-            data-tooltip-overflow="true"
-          >
+          <span class={`${styles.runSnippet} ${failed() ? styles.runSnippetFailed : ""}`}>
             {props.run.snippet}
           </span>
           <span class={styles.runDuration}>{props.run.duration}</span>

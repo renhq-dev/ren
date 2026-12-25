@@ -21,7 +21,7 @@ import styles from "./LinkPreview.module.css";
 
 const LINK_SELECTOR = "a[href], button[data-file-path], button[data-thread-id]";
 const PREVIEW_SCOPE = `[data-selectable='true'], .${THREAD_LINK_CLASS}`;
-const SCROLL_COOLDOWN_MS = 150;
+const SCROLL_COOLDOWN_MS = 250;
 
 interface LinkPreviewProps {
   root: () => HTMLElement | undefined;
@@ -222,27 +222,10 @@ export function LinkPreview(props: LinkPreviewProps) {
     };
 
     const leave = (link: HTMLElement | null, to: EventTarget | null) => {
-      if (!link || (to instanceof Node && (link.contains(to) || el.contains(to)))) return;
+      if (!link || (to instanceof Node && link.contains(to))) return;
       intent.leave(link);
     };
 
-    el.addEventListener(
-      "pointerover",
-      (e) => {
-        if (e.pointerType === "mouse") intent.enterSurface();
-      },
-      passive,
-    );
-    el.addEventListener(
-      "pointerout",
-      (e) => {
-        if (e.pointerType !== "mouse") return;
-        const to = e.relatedTarget;
-        if (to instanceof Node && (el.contains(to) || intent.shown()?.contains(to))) return;
-        intent.leaveSurface();
-      },
-      passive,
-    );
     root.addEventListener(
       "pointerover",
       (e) => {
@@ -303,6 +286,14 @@ export function LinkPreview(props: LinkPreviewProps) {
         ) {
           intent.scroll();
         }
+      },
+      capture,
+    );
+    window.addEventListener(
+      "wheel",
+      () => {
+        markScrolling();
+        intent.dismiss();
       },
       capture,
     );

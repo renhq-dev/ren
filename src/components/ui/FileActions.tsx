@@ -29,8 +29,8 @@ export function CopyPathButton(props: { path: string }) {
   return (
     <BaseButton
       class={`${styles.pathButton} ${copied() ? styles.pathCopied : ""}`}
-      data-tooltip={copied() ? "Copied" : props.path}
-      data-tooltip-detail={copied() ? undefined : "Copy path"}
+      data-tooltip={copied() ? "Copied" : "Copy path"}
+      data-tooltip-overflow-text={copied() ? undefined : displayPath()}
       aria-label={copied() ? "Copied path" : `Copy path ${props.path}`}
       onClick={() => void feedback.copy(props.path)}
     >

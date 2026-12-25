@@ -841,15 +841,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                                     )}
                                   </Show>
                                   <Show when={note()}>
-                                    {(msg) => (
-                                      <span
-                                        class={styles.errorNote}
-                                        data-tooltip={msg()}
-                                        data-tooltip-overflow="true"
-                                      >
-                                        {msg()}
-                                      </span>
-                                    )}
+                                    {(msg) => <span class={styles.errorNote}>{msg()}</span>}
                                   </Show>
                                 </span>
                               </SplitRow>

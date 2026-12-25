@@ -236,11 +236,8 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                           {(dir) => (
                             <span
                               class={`${list.subtitle} ${parts.mono}`}
-                              data-tooltip={
-                                account().configDir && account().configDir !== dir()
-                                  ? account().configDir!
-                                  : undefined
-                              }
+                              data-tooltip={dir()}
+                              data-tooltip-overflow="true"
                             >
                               {dir()}
                             </span>

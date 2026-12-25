@@ -135,7 +135,6 @@ const DOCUMENT_SANITIZE_CONFIG = {
     "rel",
     "src",
     "alt",
-    "title",
     "width",
     "height",
     "decoding",
@@ -576,7 +575,7 @@ documentRenderer.heading = function ({ tokens, depth }) {
   }
 };
 
-documentRenderer.link = function ({ href, title, tokens }) {
+documentRenderer.link = function ({ href, tokens }) {
   const label = this.parser.parseInline(tokens);
   const resolved = href ? resolveDocumentLink(href, activeContext.baseDir) : null;
   if (!resolved) return `<a>${label}</a>`;
@@ -588,29 +587,27 @@ documentRenderer.link = function ({ href, title, tokens }) {
       activeContext.inHeading,
     );
   }
-  const titleAttr = title ? ` title="${escapeAttr(title)}"` : "";
   if (resolved.kind === "anchor") {
-    return `<a href="${escapeAttr(resolved.href)}"${titleAttr}>${label}</a>`;
+    return `<a href="${escapeAttr(resolved.href)}">${label}</a>`;
   }
   const isHttp = /^https?:\/\//i.test(resolved.href);
   const targetAttr = isHttp ? ` target="_blank" rel="noopener noreferrer"` : "";
-  return `<a href="${escapeAttr(resolved.href)}"${titleAttr}${targetAttr}>${label}</a>`;
+  return `<a href="${escapeAttr(resolved.href)}"${targetAttr}>${label}</a>`;
 };
 
-documentRenderer.image = ({ href, title, text }) => {
+documentRenderer.image = ({ href, text }) => {
   const altAttr = escapeAttr(text || "");
-  const titleAttr = title ? ` title="${escapeAttr(title)}"` : "";
   const resolved = resolveDocumentImage(href ?? "", activeContext.baseDir, activeContext.hostMode);
   if (resolved.kind === "video") {
     return renderFileLink(resolved.link, altAttr, text || "");
   }
   if (resolved.kind === "remote") {
-    return `<img data-remote-image-path="${escapeAttr(resolved.path)}" alt="${altAttr}"${titleAttr} decoding="async" />`;
+    return `<img data-remote-image-path="${escapeAttr(resolved.path)}" alt="${altAttr}" decoding="async" />`;
   }
   if (resolved.kind === "local" || resolved.kind === "external") {
-    return `<img src="${escapeAttr(resolved.src)}" alt="${altAttr}"${titleAttr} decoding="async" />`;
+    return `<img src="${escapeAttr(resolved.src)}" alt="${altAttr}" decoding="async" />`;
   }
-  return `<img alt="${altAttr}"${titleAttr} decoding="async" />`;
+  return `<img alt="${altAttr}" decoding="async" />`;
 };
 
 documentRenderer.br = () => "<br>\n";

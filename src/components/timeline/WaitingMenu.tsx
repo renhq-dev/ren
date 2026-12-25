@@ -260,7 +260,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
                 class={styles.commandRow}
                 role={asMenu() ? "none" : undefined}
                 data-waiting-command=""
-                data-tooltip={cmd().rawCommand}
+                data-tooltip={cmd().rawCommand.includes("\n") ? cmd().command : cmd().rawCommand}
                 data-tooltip-overflow="true"
               >
                 <span class={styles.commandIcon} aria-hidden="true">

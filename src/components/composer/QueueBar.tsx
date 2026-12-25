@@ -143,9 +143,6 @@ function QueuedThreadMessage(props: {
   );
   const name = () => threadSenderName(props.message, sender(), senderModel()?.title);
   const preview = createMemo(() => threadMessagePreview(props.message.text));
-  const previewOverflowOnly = createMemo(() =>
-    preview() === props.message.text.trim() ? "true" : undefined,
-  );
   return (
     <div class={styles.threadMessage} data-context-scope="">
       <span class={styles.threadMessageIcon} aria-hidden="true">
@@ -191,13 +188,7 @@ function QueuedThreadMessage(props: {
           </span>
         </div>
         <Show when={preview()}>
-          <span
-            class={styles.threadMessagePreview}
-            data-tooltip={props.message.text}
-            data-tooltip-overflow={previewOverflowOnly()}
-          >
-            {preview()}
-          </span>
+          <span class={styles.threadMessagePreview}>{preview()}</span>
         </Show>
       </div>
     </div>
@@ -878,13 +869,7 @@ export function QueueBar(props: QueueBarProps) {
                             </div>
                           </Show>
                           <Show when={!threadMessage() && !prWake() && hasText()}>
-                            <span
-                              class={styles.text}
-                              data-tooltip={displayText()}
-                              data-tooltip-overflow="true"
-                            >
-                              {displayText()}
-                            </span>
+                            <span class={styles.text}>{displayText()}</span>
                           </Show>
                         </div>
                         <div class={styles.actions} onClick={(e) => e.stopPropagation()}>

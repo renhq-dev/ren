@@ -232,6 +232,8 @@ function TerminalListItem(props: TerminalListItemProps) {
     return name === label() ? "" : name;
   };
   const tip = () => terminalTooltipParts(props.terminal);
+  const hasHiddenMeta = () =>
+    tip().title !== label() || Boolean(props.hostLabel && terminalAlias(props.terminal));
   const showClose = () => !inMenu() || props.selected;
   const stopAriaLabel = () =>
     props.stopping
@@ -264,6 +266,7 @@ function TerminalListItem(props: TerminalListItemProps) {
         class={styles.railRowMain}
         data-tooltip={inMenu() ? undefined : tip().title}
         data-tooltip-detail={inMenu() ? undefined : tip().detail}
+        data-tooltip-overflow={inMenu() || hasHiddenMeta() ? undefined : "true"}
         onPointerDown={(e) => {
           tappedSelected = inMenu() && e.pointerType === "touch" && props.selected;
         }}

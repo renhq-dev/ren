@@ -25,7 +25,6 @@ import { Keyed } from "../../lib/keyed";
 import {
   buildProjectList,
   buildWorktreeList,
-  describeMainCheckout,
   describeProjectPill,
   describeWorktreePill,
   formatAheadBehind,
@@ -143,7 +142,6 @@ interface PickRowProps {
   selected: boolean;
   browsed?: boolean;
   tooltip?: string;
-  tooltipDetail?: string;
   drill?: boolean;
   onClick: () => void;
 }
@@ -155,8 +153,8 @@ function PickRow(props: PickRowProps) {
       aria-current={props.selected ? "true" : undefined}
       data-browsed={props.browsed ? "true" : undefined}
       class={`${rows.row} ${styles.row} ${props.selected || props.browsed ? rows.rowActive : ""}`}
-      data-tooltip={props.tooltip || undefined}
-      data-tooltip-detail={props.tooltipDetail || undefined}
+      data-tooltip={props.tooltip || props.title}
+      data-tooltip-overflow={props.tooltip ? undefined : "true"}
       onClick={() => props.onClick()}
     >
       <span class={`${rows.rowLeft} ${styles.rowLeft}`}>
@@ -259,14 +257,18 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     return unavailable() ? "No longer available" : "";
   });
   const triggerHost = createMemo(() => (props.hostPicker?.isRemote ? props.hostPicker.label : ""));
-  const triggerTitle = createMemo(() => projectPill().label);
   const triggerPathTooltip = createMemo(() =>
     showsLocation() ? worktreePill().tooltip : projectPill().tooltip,
   );
-  const triggerDetail = createMemo(() => {
-    if (!showsLocation()) return projectPill().tooltip;
-    const wt = worktreePill();
-    return [wt.label, wt.tooltip].filter(Boolean).join("\n");
+  const fullTriggerLabel = createMemo(() =>
+    showsLocation() ? `${projectPill().label} / ${worktreePill().label}` : projectPill().label,
+  );
+  const triggerHiddenDetail = createMemo(() => {
+    const tip = triggerPathTooltip();
+    if (!tip || tip === projectPill().label || (showsLocation() && tip === worktreePill().label)) {
+      return "";
+    }
+    return tip;
   });
   const triggerAria = createMemo(() =>
     [
@@ -615,7 +617,6 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
             icon={kindIcon(choice().kind)}
             title={choice().label}
             aside={choice().aside}
-            tooltip={shortDisplayPath(choice().path)}
             selected={selected()}
             browsed={browsed()}
             drill={choice().isGit}
@@ -797,7 +798,6 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
           icon={kindIcon(choice().kind)}
           title={choice().title}
           aside={choice().aside}
-          tooltip={shortDisplayPath(choice().path)}
           selected={selected()}
           onClick={() => pick(choice().location, selected())}
         />
@@ -843,8 +843,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
           title={LOCATION_KIND_LABELS.main}
           aside={list().main.aside}
           behind={formatAheadBehind({ behind: list().main.behindCount })}
-          tooltip={shortDisplayPath(list().main.path)}
-          tooltipDetail={describeMainCheckout(list().main)}
+          tooltip={list().main.isDirty ? "Uncommitted changes" : undefined}
           selected={mainSelected()}
           onClick={() => pick(list().main.location, mainSelected())}
         />
@@ -1018,9 +1017,11 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
           data-project-cue={addsProject() ? (primaryProjectCue() ? "primary" : "quiet") : undefined}
           aria-haspopup="dialog"
           aria-expanded={open()}
-          data-tooltip={addsProject() ? undefined : triggerTitle()}
-          data-tooltip-detail={addsProject() ? undefined : triggerDetail() || undefined}
-          data-tooltip-overflow={addsProject() || triggerDetail() ? undefined : "true"}
+          data-tooltip={addsProject() ? undefined : triggerHiddenDetail() || fullTriggerLabel()}
+          data-tooltip-overflow-text={
+            addsProject() || !triggerHiddenDetail() ? undefined : fullTriggerLabel()
+          }
+          data-tooltip-overflow={addsProject() || triggerHiddenDetail() ? undefined : "true"}
           aria-label={addsProject() ? "Add project" : triggerAria()}
           onPointerDown={trigger.press}
           onClick={clickTrigger}

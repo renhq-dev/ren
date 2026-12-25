@@ -15,6 +15,8 @@ export interface TooltipContent {
   detail: string | null;
   tone: TooltipTone | null;
   overflowOnly: boolean;
+  overflowText: string | null;
+  overflowDetail: string | null;
 }
 
 export interface TooltipAnchor {
@@ -60,12 +62,34 @@ export function readTooltipContent(el: Element): TooltipContent | null {
   const text = el.getAttribute("data-tooltip")?.trim() ?? "";
   if (!text) return null;
   const rawDetail = el.getAttribute("data-tooltip-detail")?.trim() ?? "";
+  const rawOverflowText = el.getAttribute("data-tooltip-overflow-text")?.trim() ?? "";
+  const rawOverflowDetail = el.getAttribute("data-tooltip-overflow-detail")?.trim() ?? "";
   return {
     text,
     detail: rawDetail || null,
     tone: parseTooltipTone(el.getAttribute("data-tooltip-tone")),
     overflowOnly: el.getAttribute("data-tooltip-overflow") === "true",
+    overflowText: rawOverflowText || null,
+    overflowDetail: rawOverflowDetail || null,
   };
+}
+
+export function resolveTooltipContent(el: HTMLElement): TooltipContent | null {
+  const content = readTooltipContent(el);
+  if (!content) return null;
+  if (!content.overflowOnly && !content.overflowText && !content.overflowDetail) return content;
+  const overflowing = isElementOverflowing(el);
+  if (content.overflowOnly && !overflowing) return null;
+  if (!overflowing) return content;
+  const text = content.overflowText ?? content.text;
+  const detail =
+    content.overflowDetail ??
+    (content.overflowText
+      ? content.detail
+        ? `${content.text}\n${content.detail}`
+        : content.text
+      : content.detail);
+  return { ...content, text, detail };
 }
 
 function isBoxOverflowing(el: HTMLElement): boolean {
@@ -86,7 +110,13 @@ export function isElementOverflowing(el: HTMLElement): boolean {
     if (!(node instanceof HTMLElement)) continue;
     if (node.hasAttribute("data-tooltip")) continue;
     if (node.getAttribute("aria-hidden") === "true") continue;
-    if (node.offsetWidth > 0 && node.offsetHeight > 0) {
+    if (
+      node.hasAttribute("data-tooltip-collapsible") &&
+      getComputedStyle(node).display === "none"
+    ) {
+      return true;
+    }
+    if (node.offsetWidth > 0 || node.offsetHeight > 0) {
       const style = getComputedStyle(node);
       if (
         (style.textOverflow === "ellipsis" ||
@@ -234,6 +264,7 @@ interface TooltipIntentOptions<T> {
   setTimer: (run: () => void, ms: number) => number;
   clearTimer: (id: number) => void;
   now: () => number;
+  allowWarm?: (target: T) => boolean;
   channel?: HoverChannel;
 }
 
@@ -273,6 +304,7 @@ export function createTooltipIntent<T>(options: TooltipIntentOptions<T>): Previe
     warmMs: TOOLTIP_WARM_MS,
     focusDelayMs: TOOLTIP_FOCUS_DELAY_MS,
     focusInstant: false,
+    allowWarm: options.allowWarm,
     channel: options.channel ?? SHARED_HOVER_CHANNEL,
   });
 }

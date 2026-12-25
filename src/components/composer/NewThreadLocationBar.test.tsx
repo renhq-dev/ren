@@ -204,20 +204,20 @@ function mount(
 
 describe("NewThreadLocationBar", () => {
   it.each([
-    ["root", "ren", "ren/Main checkout", "Main checkout"],
-    ["tree", "ren", "ren/sort-fix", "sort-fix"],
-    ["notes-root", "notes", "notes", "~/notes"],
+    ["root", "ren", "ren/Main checkout", "~/ren", "ren / Main checkout"],
+    ["tree", "ren", "ren/sort-fix", "~/.ren-daemon/worktrees/x/sort-fix", "ren / sort-fix"],
+    ["notes-root", "notes", "notes", "~/notes", "notes"],
   ])(
     "names the project and, for Git, its location on one target pill (%s)",
-    (workspaceId, projectId, text, detail) => {
+    (workspaceId, projectId, text, tooltip, overflowText) => {
       mount({ kind: "workspace", workspaceId, projectId }, { isMobile: false });
       const pills = document.querySelectorAll<HTMLButtonElement>("[data-pill]");
       expect(pills).toHaveLength(1);
       expect(pills[0].dataset.pill).toBe("target");
       expect(pills[0].textContent).toBe(text);
-      expect(pills[0].dataset.tooltip).toBe(projectId);
-      expect(pills[0].dataset.tooltip).not.toContain(" / ");
-      expect(pills[0].dataset.tooltipDetail).toContain(detail);
+      expect(pills[0].dataset.tooltip).toBe(tooltip);
+      expect(pills[0].dataset.tooltipDetail).toBeUndefined();
+      expect(pills[0].dataset.tooltipOverflowText).toBe(overflowText);
     },
   );
 
@@ -262,7 +262,8 @@ describe("NewThreadLocationBar", () => {
     };
     const stale = open(5);
     expect(stale.textContent).toBe("Main checkoutmain5 behind");
-    expect(stale.dataset.tooltipDetail).toBe("main, 5 behind\nUncommitted changes");
+    expect(stale.dataset.tooltip).toBe("Uncommitted changes");
+    expect(stale.dataset.tooltipDetail).toBeUndefined();
     dispose?.();
     document.body.replaceChildren();
     expect(open(0).textContent).toBe("Main checkoutmain");

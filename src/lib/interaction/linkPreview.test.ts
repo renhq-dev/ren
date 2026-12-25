@@ -185,23 +185,16 @@ describe("createPreviewIntent", () => {
     expect(t.open).toHaveBeenLastCalledWith("c", false, 0);
   });
 
-  it("keeps a shown preview open across transit grace when entering its bubble or while focus remains", () => {
+  it("closes after leave grace unless keyboard focus remains, and gates warm handoff via allowWarm", () => {
     const t = setup();
     t.intent.hover("a", 0);
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
     t.intent.leave("a");
     vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS - 1);
     expect(t.close).not.toHaveBeenCalled();
-    t.intent.enterSurface();
-    vi.advanceTimersByTime(1000);
-    expect(t.close).not.toHaveBeenCalled();
-    expect(t.intent.shown()).toBe("a");
-
-    t.intent.leaveSurface();
-    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS - 1);
-    expect(t.close).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(t.close).toHaveBeenLastCalledWith(false);
+    expect(t.intent.shown()).toBeNull();
 
     t.focused.add("a");
     t.intent.hover("a", 0);
@@ -211,6 +204,30 @@ describe("createPreviewIntent", () => {
     expect(t.intent.shown()).toBe("a");
     expect(t.intent.dismiss()).toBe(true);
     expect(t.intent.shown()).toBeNull();
+
+    const open = vi.fn((_target: string, _instant: boolean, _y: number | null) => true);
+    const close = vi.fn((_instant: boolean) => {});
+    const cold = createPreviewIntent<string>({
+      open,
+      close,
+      stillFocused: () => false,
+      setTimer: (run, ms) => setTimeout(run, ms),
+      clearTimer: (id) => clearTimeout(id),
+      now: () => Date.now(),
+      allowWarm: (target) => !target.startsWith("row"),
+    });
+    cold.hover("row-1", 0);
+    vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    expect(open).toHaveBeenLastCalledWith("row-1", false, 0);
+    cold.leave("row-1");
+    cold.hover("row-2", 0);
+    expect(open).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS);
+    expect(close).toHaveBeenLastCalledWith(false);
+    vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS - PREVIEW_LEAVE_DELAY_MS - 1);
+    expect(open).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    expect(open).toHaveBeenLastCalledWith("row-2", false, 0);
   });
 
   it("closes the original preview when keyboard focus passes briefly through a second link to a non-link", () => {

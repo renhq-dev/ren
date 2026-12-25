@@ -50,15 +50,15 @@ const hoverLink = () =>
   );
 
 describe("LinkPreview", () => {
-  it("gates pointerover during active scroll plus 150ms cooldown and resumes afterward", () => {
+  it("gates pointerover during active scroll plus 250ms cooldown and resumes afterward", () => {
     const closestSpy = vi.spyOn(linkEl, "closest");
     const rectsSpy = vi.spyOn(linkEl, "getClientRects");
 
     scrollEl.dispatchEvent(new Event("scroll", { bubbles: false }));
     hoverLink();
-    vi.advanceTimersByTime(149);
+    vi.advanceTimersByTime(249);
     scrollEl.dispatchEvent(new Event("scroll", { bubbles: false }));
-    vi.advanceTimersByTime(149);
+    vi.advanceTimersByTime(249);
     hoverLink();
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS + 20);
     expect(preview()).toBeNull();
@@ -71,7 +71,7 @@ describe("LinkPreview", () => {
     expect(closestSpy).toHaveBeenCalled();
   });
 
-  it("dismisses an open preview on scroll and refuses to reopen until cooldown expires", () => {
+  it("dismisses an open preview on scroll or wheel and refuses to reopen until 250ms cooldown expires", () => {
     hoverLink();
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
     expect(preview()?.dataset.state).toBe("open");
@@ -80,7 +80,18 @@ describe("LinkPreview", () => {
     expect(preview()?.dataset.state).toBe("closed");
 
     hoverLink();
-    vi.advanceTimersByTime(149);
+    vi.advanceTimersByTime(249);
+    expect(preview()?.dataset.state).toBe("closed");
+
+    vi.advanceTimersByTime(1);
+    hoverLink();
+    vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    expect(preview()?.dataset.state).toBe("open");
+
+    window.dispatchEvent(new WheelEvent("wheel", { deltaY: 24 }));
+    expect(preview()?.dataset.state).toBe("closed");
+    hoverLink();
+    vi.advanceTimersByTime(249);
     expect(preview()?.dataset.state).toBe("closed");
 
     vi.advanceTimersByTime(1);
@@ -89,7 +100,7 @@ describe("LinkPreview", () => {
     expect(preview()?.dataset.state).toBe("open");
   });
 
-  it("opens on Tab focus even when scrolling into view fires inside the 150ms hover cooldown", () => {
+  it("opens on Tab focus even when scrolling into view fires inside the 250ms hover cooldown", () => {
     const origMatches = linkEl.matches.bind(linkEl);
     vi.spyOn(linkEl, "matches").mockImplementation((sel) =>
       sel === ":focus-visible" ? true : origMatches(sel),
@@ -103,7 +114,7 @@ describe("LinkPreview", () => {
     expect(preview()?.dataset.state).toBe("open");
   });
 
-  it("stays open while hovering the preview bubble, dismisses on Escape, and opens on keyboard focus without hover capability", () => {
+  it("closes after leaving the link without bubble hover-lock, dismisses on Escape, and opens on keyboard focus without hover capability", () => {
     hoverLink();
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
     const bubble = preview()!;
@@ -116,9 +127,11 @@ describe("LinkPreview", () => {
         pointerType: "mouse",
       }),
     );
-    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS - 20);
-    bubble.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS);
+    expect(bubble.dataset.state).toBe("closed");
+
+    hoverLink();
+    vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
     expect(bubble.dataset.state).toBe("open");
 
     const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });

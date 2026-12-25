@@ -197,15 +197,19 @@ Images and videos share one role-based hierarchy across input chrome, reading su
 
 ## Tooltips
 
-Tooltips come from `data-tooltip` and `TooltipHost`, never `title=`. A control earns one in four cases, and a label that is fully visible and explains itself never does:
+Tooltips come from `data-tooltip` and `TooltipHost`, never native HTML `title=` attributes (including in rendered Markdown links and images). A control earns one in four cases, and a label that is fully visible and explains itself never does:
 
 - **Icon-only actions.**
 - **Compact controls and badges** whose state isn't spelled out: the state goes in `data-tooltip-detail`, with a `warn` or `danger` tone when it needs attention.
-- **Shortened values:** clipped text with `data-tooltip-overflow="true"`, and the full date behind a relative one.
+- **Shortened single-line identifiers:** clipped paths, titles, branches, or commands with `data-tooltip-overflow="true"`, and the full date behind a relative one.
 - **Blocked controls:** the reason, such as `Reconnect before forking`.
 
 Rules for all of them:
 
+- **Pass-through surfaces:** `TooltipHost` and `LinkPreview` stay strictly non-interactive (`pointer-events: none`) in every state so they never trap hover, swallow clicks, or hijack WebKit scroll latching.
+- **Scroll suppression and warm timing:** `scroll` and `wheel` events dismiss active tooltips and link previews immediately and suppress reopening during the scroll cooldown. Warm instant-open (`SHARED_WARM_MS`) applies only to compact controls and links, never to `data-tooltip-overflow="true"` list rows, which always wait for the cold hover delay (`TOOLTIP_HOVER_DELAY_MS`).
+- **No prose paragraphs:** tooltips are for short labels, states, and single-line identifiers — never multi-sentence prose, descriptions, notes, or message bodies. Put long descriptions in 2-line inline previews (`.subtitleClamp2`) or click-to-open detail views instead.
+- **No duplicate visible info:** never fire a tooltip solely to expand `~` to a home path, repeat a visible button or picker label, or stack per-row path tooltips over items inside an open dropdown menu. When a control needs an action or hidden state at full width and its full label only when clipped or collapsed, use `data-tooltip-overflow-text` or `data-tooltip-overflow-detail`.
 - **Two lines, two ideas:** the first line is a short verb, a noun, or the full value. The current value, status, or second action (`Copy branch`) goes in the detail. Don't join two ideas with `:`, `/`, or `.`. No periods, and no shortcuts.
 - **Hidden when redundant:** `TooltipHost` hides the tooltip of an open popup's trigger. Drop it yourself once an armed button shows `Confirm <verb>`.
 - **`aria-label` is specific, the tooltip is short:** `Close settings` and `Close`, `Remove foo.png` and `Remove`, `Copy branch feat/x` and `Copy branch`, then `Copied`.

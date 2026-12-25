@@ -27,11 +27,10 @@ import {
   createTooltipMorph,
   findFocusTooltipTarget,
   findTooltipTarget,
-  isElementOverflowing,
   isModifierKey,
   onTooltipDismiss,
   placeTooltip,
-  readTooltipContent,
+  resolveTooltipContent,
   shouldGlideTooltip,
   TOOLTIP_EXIT_MS,
   TOOLTIP_INSET,
@@ -54,13 +53,15 @@ interface ActiveTooltip {
 const LINK_PREVIEW_SELECTOR = "a[href], button[data-file-path], button[data-thread-id]";
 const LINK_PREVIEW_SCOPE = `[data-selectable='true'], .${THREAD_LINK_CLASS}`;
 const NAVIGATION_KEY = /^(Tab|Arrow|Home|End)/;
-const SCROLL_COOLDOWN_MS = 150;
+const SCROLL_COOLDOWN_MS = 250;
 
 const OBSERVED_ATTRS = [
   "data-tooltip",
   "data-tooltip-detail",
   "data-tooltip-tone",
   "data-tooltip-overflow",
+  "data-tooltip-overflow-text",
+  "data-tooltip-overflow-detail",
   "aria-expanded",
 ];
 
@@ -240,9 +241,8 @@ export function TooltipHost() {
       if (scrolling) return false;
       if (!navigating && !window.matchMedia("(any-hover: hover)").matches) return false;
       if (!target.isConnected) return false;
-      const content = readTooltipContent(target);
+      const content = resolveTooltipContent(target);
       if (!content) return false;
-      if (content.overflowOnly && !isElementOverflowing(target)) return false;
 
       const savedState = handoffState;
       clearHandoff();
@@ -267,6 +267,7 @@ export function TooltipHost() {
     setTimer: (run, ms) => window.setTimeout(run, ms),
     clearTimer: (id) => window.clearTimeout(id),
     now: () => performance.now(),
+    allowWarm: (target) => target.getAttribute("data-tooltip-overflow") !== "true",
   });
 
   createEffect(() => {
@@ -292,8 +293,8 @@ export function TooltipHost() {
         intent.dismiss();
         return;
       }
-      const next = readTooltipContent(target);
-      if (!next || (next.overflowOnly && !isElementOverflowing(target))) {
+      const next = resolveTooltipContent(target);
+      if (!next) {
         intent.dismiss();
         return;
       }
@@ -367,8 +368,7 @@ export function TooltipHost() {
     };
 
     const leave = (target: HTMLElement | null, to: EventTarget | null) => {
-      const tipEl = untrack(panel);
-      if (!target || (to instanceof Node && (target.contains(to) || tipEl?.contains(to)))) return;
+      if (!target || (to instanceof Node && target.contains(to))) return;
       intent.leave(target);
     };
 
@@ -376,11 +376,6 @@ export function TooltipHost() {
       "pointerover",
       (e) => {
         if (e.pointerType === "touch" || scrolling) return;
-        const tipEl = untrack(panel);
-        if (tipEl && e.target instanceof Node && tipEl.contains(e.target)) {
-          intent.enterSurface();
-          return;
-        }
         if (isLinkPreviewTrigger(e.target)) {
           const shown = intent.shown();
           if (shown) intent.leave(shown);
@@ -405,13 +400,6 @@ export function TooltipHost() {
       "pointerout",
       (e) => {
         if (e.pointerType === "touch") return;
-        const tipEl = untrack(panel);
-        if (tipEl && e.target instanceof Node && tipEl.contains(e.target)) {
-          const to = e.relatedTarget;
-          if (to instanceof Node && (tipEl.contains(to) || intent.shown()?.contains(to))) return;
-          intent.leaveSurface();
-          return;
-        }
         const from =
           e.target instanceof Element ? e.target.closest<HTMLElement>("[data-tooltip]") : null;
         if (from) leave(from, e.relatedTarget);
@@ -473,7 +461,14 @@ export function TooltipHost() {
       },
       capture,
     );
-    window.addEventListener("wheel", dismiss, capture);
+    window.addEventListener(
+      "wheel",
+      () => {
+        markScrolling();
+        intent.dismiss();
+      },
+      capture,
+    );
     window.addEventListener("resize", dismiss, passive);
     window.addEventListener("blur", dismiss, passive);
     const stopDismissListener = onTooltipDismiss(dismiss);
