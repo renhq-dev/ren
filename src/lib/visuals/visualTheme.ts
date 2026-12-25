@@ -64,23 +64,47 @@ export function formatVisualThemeCss(
   return body ? `${selector}{${body}}` : null;
 }
 
+function readGlobalDocument(): SurfaceDocumentLike | null {
+  const value: unknown = Reflect.get(globalThis, "document");
+  if (!value || typeof value !== "object") return null;
+  return value;
+}
+
+function readGlobalComputedStyle(el: SurfaceRootElement): StyleLookup | null {
+  const fn: unknown = Reflect.get(globalThis, "getComputedStyle");
+  if (typeof fn !== "function") return null;
+  const result: unknown = Reflect.apply(fn, globalThis, [el]);
+  if (
+    !result ||
+    typeof result !== "object" ||
+    typeof Reflect.get(result, "getPropertyValue") !== "function"
+  ) {
+    return null;
+  }
+  return result as StyleLookup;
+}
+
+function readComputedFromDocument<E extends SurfaceRootElement>(
+  target: SurfaceDocumentLike<E>,
+): StyleLookup | null {
+  const root = target.documentElement;
+  if (!root || root.dataset?.surface !== "amoled") return null;
+  const view = target.defaultView;
+  return typeof view?.getComputedStyle === "function"
+    ? view.getComputedStyle(root)
+    : readGlobalComputedStyle(root);
+}
+
 export function readBlackVisualThemeVars<E extends SurfaceRootElement>(
   doc?: SurfaceDocumentLike<E> | null,
 ): VisualThemeVars | null {
-  const g = globalThis as unknown as {
-    document?: SurfaceDocumentLike<E>;
-    getComputedStyle?: (el: E) => StyleLookup;
-  };
-  const target = doc ?? g.document ?? null;
-  const root = target?.documentElement;
-  if (!root || root.dataset?.surface !== "amoled") return null;
-  const view = target?.defaultView;
-  const computed =
-    typeof view?.getComputedStyle === "function"
-      ? view.getComputedStyle(root)
-      : typeof g.getComputedStyle === "function"
-        ? g.getComputedStyle(root)
-        : null;
+  const target = doc ?? null;
+  const computed = target
+    ? readComputedFromDocument(target)
+    : (() => {
+        const globalDoc = readGlobalDocument();
+        return globalDoc ? readComputedFromDocument(globalDoc) : null;
+      })();
   if (!computed) return null;
   const out: VisualThemeVars = {};
   let count = 0;
