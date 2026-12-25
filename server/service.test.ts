@@ -645,6 +645,38 @@ describe("ren service", () => {
       req.url === "/" ? html(res) : json(res, '{"address":"127.0.0.1:6768"}'),
     );
     expect(ren).toMatch(/^server: up at http:\/\/127\.0\.0\.1:\d+$/);
+
+    let badPortServer: http.Server | null = null;
+    let boundPort: number | null = null;
+    for (const candidate of [6000, 6665, 6666, 6667, 6668, 6669, 6697]) {
+      const server = http.createServer((req, res) =>
+        req.url === "/" ? html(res) : json(res, '{"address":"127.0.0.1:6768"}'),
+      );
+      const bound = await new Promise<boolean>((resolve) => {
+        server.once("error", () => resolve(false));
+        server.listen(candidate, "127.0.0.1", () => resolve(true));
+      });
+      if (bound) {
+        badPortServer = server;
+        boundPort = candidate;
+        break;
+      }
+    }
+    expect(boundPort).not.toBeNull();
+    try {
+      const badPortStatus = await run(
+        "status",
+        { REN_SERVICE_URL: `http://127.0.0.1:${boundPort}` },
+        "darwin",
+        "checkout",
+        null,
+      );
+      expect(badPortStatus.stdout.split("\n")[1]).toBe(
+        `server: up at http://127.0.0.1:${boundPort}`,
+      );
+    } finally {
+      await new Promise((resolve) => badPortServer?.close(resolve));
+    }
   });
 
   it("reports an installed LaunchAgent launchd hasn't loaded and a stopped daemon", async () => {
@@ -796,7 +828,21 @@ describe("ren service", () => {
     ]);
   });
 
+  it("refuses detached restart on Linux or when the LaunchAgent isn't installed without touching the daemon", async () => {
+    const onLinux = await runRestartCmd(["--detached"], {}, "linux");
+    expect(onLinux.code).toBe(1);
+    expect(onLinux.stderr).toContain("macOS-only");
+    expect(onLinux.calls).toEqual([]);
+
+    const missingPlist = await runRestartCmd(["--detached"], {}, "darwin");
+    expect(missingPlist.code).toBe(1);
+    expect(missingPlist.stderr).toContain(`${LABEL} isn't installed`);
+    expect(missingPlist.calls).toEqual([]);
+  });
+
   it("spawns a detached service restart that keeps terminals before kickstarting launchd", async () => {
+    await fsp.mkdir(agents, { recursive: true });
+    await fsp.writeFile(plist, "<plist/>");
     const env = {
       ...process.env,
       HOME: home,

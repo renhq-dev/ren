@@ -329,6 +329,15 @@ export async function runRestart(args: readonly string[], ctx: ServiceContext): 
     if (rawUid !== undefined && !/^\d+$/.test(rawUid)) {
       throw new CliError("usage: ren restart", 2);
     }
+    const paths = servicePaths(ctx.env);
+    if (ctx.platform !== "darwin") {
+      throw new CliError("restart: detached background service restart is macOS-only");
+    }
+    if (!existsSync(paths.plist)) {
+      throw new CliError(
+        `restart: ${SERVICE_LABEL} isn't installed; run ${installHint(ctx.layout)} first`,
+      );
+    }
     const uid = rawUid !== undefined ? Number(rawUid) : ctx.uid;
     await runDetachedServiceRestart({ ...ctx, uid });
     return;

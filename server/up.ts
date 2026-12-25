@@ -244,7 +244,8 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
   }
 
   const tailscale = await inspectTailscale(env, port, ctx.platform);
-  const tailnet = tailscale?.access.state === "active" ? (tailscale.access.url ?? "") : "";
+  const access = tailscale?.access;
+  const tailnet = access?.state === "active" ? (access.url ?? "") : "";
   const local = `http://${reachableHost(host)}:${port}`;
   const serverMode = resolveServerMode(env);
   if (serverMode !== "service" && (await serverUp(local, ctx.fetch))) {
@@ -274,13 +275,22 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
     );
   }
 
+  const tailscaleCli = tailscale?.cli?.shown ?? "tailscale";
   out("");
   out(`ren: ${local}`);
-  out(
-    tailnet
-      ? `ren: ${tailnet}`
-      : `To reach ren from other devices, run: tailscale serve --bg --https=${port} http://127.0.0.1:${port}`,
-  );
+  if (tailnet) {
+    out(`ren: ${tailnet}`);
+  } else if (access?.state === "conflict") {
+    const detail =
+      access.exposure !== "none"
+        ? `Tailscale already serves ren on port ${access.servePort}`
+        : `Tailscale already serves ${access.conflict ?? "another page"} on port ${access.servePort}`;
+    out(`${detail}; inspect it with: ${tailscaleCli} serve status`);
+  } else {
+    out(
+      `To reach ren from other devices, run: ${tailscaleCli} serve --bg --https=${port} http://127.0.0.1:${port}`,
+    );
+  }
   out("");
   out("Install ren as an app:");
   if (darwin)

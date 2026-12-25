@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
+import http from "node:http";
+import https from "node:https";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -288,6 +290,60 @@ export interface ProbeResult {
   body: string;
 }
 
+function isBadPortError(err: unknown): boolean {
+  return err instanceof Error && err.cause instanceof Error && err.cause.message === "bad port";
+}
+
+function httpProbe(url: string, accept: string, readBody: boolean): Promise<ProbeResult | null> {
+  return new Promise((resolve) => {
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      resolve(null);
+      return;
+    }
+    const transport =
+      parsed.protocol === "https:" ? https : parsed.protocol === "http:" ? http : null;
+    if (!transport) {
+      resolve(null);
+      return;
+    }
+    let settled = false;
+    const finish = (result: ProbeResult | null) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+    const req = transport.request(
+      parsed,
+      { method: "GET", headers: { Accept: accept }, signal: AbortSignal.timeout(2000) },
+      (res) => {
+        const status = res.statusCode ?? 0;
+        const contentType = res.headers["content-type"] ?? "";
+        if (!readBody) {
+          res.resume();
+          finish({ status, contentType, body: "" });
+          return;
+        }
+        if (status < 200 || status >= 300) {
+          res.resume();
+          finish(null);
+          return;
+        }
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        res.on("end", () =>
+          finish({ status, contentType, body: Buffer.concat(chunks).toString("utf8") }),
+        );
+        res.on("error", () => finish(null));
+      },
+    );
+    req.on("error", () => finish(null));
+    req.end();
+  });
+}
+
 export async function probe(
   url: string,
   accept: string,
@@ -311,7 +367,10 @@ export async function probe(
       return null;
     }
     return { status: res.status, contentType, body: await res.text() };
-  } catch {
+  } catch (err) {
+    if (options.fetcher === undefined && isBadPortError(err)) {
+      return httpProbe(url, accept, readBody);
+    }
     return null;
   }
 }

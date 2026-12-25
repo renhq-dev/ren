@@ -543,7 +543,7 @@ describe("ren up", { timeout: 15_000 }, () => {
     }
   });
 
-  it("prints the active Tailscale HTTPS URL from JSON inspection", async () => {
+  it("prints the active Tailscale HTTPS URL from JSON inspection and reports conflicts without suggesting --bg", async () => {
     const tsDir = await fsp.mkdtemp(path.join(os.tmpdir(), "ren-up-ts-"));
     const tsBin = path.join(tsDir, "tailscale");
     await fsp.writeFile(
@@ -562,6 +562,26 @@ esac
       }));
       expect(code).toBe(0);
       expect(stdout).toContain("ren: https://box.tail1.ts.net\n");
+      await fsp.rm(root, { recursive: true, force: true });
+
+      await fsp.writeFile(
+        tsBin,
+        `#!/bin/sh
+case "$1" in
+  status) printf '{"BackendState":"Running","Self":{"DNSName":"box.tail1.ts.net."},"CertDomains":["box.tail1.ts.net"]}' ;;
+  serve) printf '{"TCP":{"443":{"HTTPS":true}},"Web":{"box.tail1.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:5199"},"/files":{"Path":"/srv/files"}}}},"AllowFunnel":{"box.tail1.ts.net:443":true}}' ;;
+esac
+`,
+        { mode: 0o755 },
+      );
+      const conflict = await run("127.0.0.1:6768", [RUNNING], {}, () => ({
+        TAILSCALE_BIN: tsBin,
+      }));
+      expect(conflict.code).toBe(0);
+      expect(conflict.stdout).toContain(
+        "Tailscale already serves ren on port 443; inspect it with: tailscale serve status",
+      );
+      expect(conflict.stdout).not.toContain("tailscale serve --bg");
     } finally {
       await fsp.rm(tsDir, { recursive: true, force: true });
     }
