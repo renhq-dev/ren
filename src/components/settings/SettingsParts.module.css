@@ -92,6 +92,18 @@
   padding: 0 var(--button-pad-x, 12px);
 }
 
+.rowSelect {
+  width: auto;
+  max-width: 55%;
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  .rowSelect {
+    max-width: 62%;
+  }
+}
+
 .facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

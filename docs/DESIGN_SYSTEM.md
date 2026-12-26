@@ -34,6 +34,7 @@ When two rules or patterns seem to pull in different directions, resolve them in
 - **Keep interactions zero-shift and keyboard-first:** reserve space for pending/footer states, open high-frequency menus immediately (`instantOpen`), route tooltips through `data-tooltip` / `TooltipHost`, and pair every drag or context-menu action with a keyboard and single-pointer path.
 - **Drill in instead of swapping dialogs:** subviews launched from rows with a trailing `ChevronRight` inside `SettingsDialog` / `SplitDialog` stay inside the container via `DialogTrail` (`useTrailStep` paired with `usePageCloseGuard` for `Escape`) rather than closing and replacing the dialog.
 - **Rely on `Dialog` / `ReadingDialog` for modal backdrop continuity:** `<Dialog>` automatically maintains one steady shared base backdrop across dialog replacements while dimming inert lower dialogs on stacked modals (`depth >= 2`); never add per-caller scrim-suppression props or manual backdrop handoff hacks.
+- **Design for localization and text expansion:** route UI copy through `src/lib/i18n/`, show language choices in native autonyms alongside localized `System language`, keep flexible widths/wrapping so `en-XA` (~35% expansion), `de`, and `fr` never clip or overflow on desktop or phone, and keep `translate="no"` on technical tokens.
 
 ### Don't
 

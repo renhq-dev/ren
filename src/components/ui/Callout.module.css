@@ -139,6 +139,22 @@
     }
   }
 
+  @media (max-width: 480px) {
+    .banner.withControls {
+      flex-wrap: wrap;
+      row-gap: var(--space-2);
+      padding: var(--pad-compact-y) var(--pad-compact-x);
+    }
+
+    .banner.withControls .body {
+      flex: 1 1 180px;
+    }
+
+    .banner.withControls .controls {
+      margin-left: auto;
+    }
+  }
+
   .diagnostic {
     min-width: 0;
     padding: 6px 10px;

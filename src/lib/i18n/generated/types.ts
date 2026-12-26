@@ -1151,6 +1151,10 @@ export interface PlainMessageArgs {
   "settings.fields.reasoning": never;
   "settings.general.dictation.subtitle": never;
   "settings.general.hostPrefsOffline": never;
+  "settings.general.language.nativeIos": never;
+  "settings.general.language.nativeMacos": never;
+  "settings.general.language.subtitle": never;
+  "settings.general.language.system": never;
   "settings.general.loadingHostPrefs": never;
   "settings.general.section.readingAndInput": never;
   "settings.general.section.threadAssistance": never;

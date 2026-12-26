@@ -9,6 +9,14 @@ import { fetchAutoPick, type AutoPick, type AutoPluginId } from "../../lib/setti
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { PromptPredictions, ThreadTitles } from "../../lib/settings/systemAdmin";
+import {
+  LANGUAGE_STORAGE_KEY,
+  LOCALE_AUTONYMS,
+  PSEUDO_LOCALE,
+  SUPPORTED_LOCALES,
+} from "../../lib/i18n/locales";
+import type * as I18nRuntime from "../../lib/i18n/runtime";
+import type { I18nSwitchResult } from "../../lib/i18n/runtime";
 import { bindSurface, surface } from "../../lib/surface";
 import { DEFAULT_VOICE_CONFIG_VIEW } from "../../lib/voice/voiceConfig";
 import { fakeStore, mountSettings, type MountedSettings } from "./settingsTrail.fixtures";
@@ -54,13 +62,28 @@ vi.mock("../../lib/voice/voiceConfigStore", async (load) => ({
   ...(await load<object>()),
   getVoiceConfigStore: () => voiceStore,
 }));
+let languageSwitchOverride: ((pref: string) => Promise<I18nSwitchResult>) | null = null;
+const realI18nRuntime = await vi.importActual<typeof I18nRuntime>("../../lib/i18n/runtime");
+vi.mock("../../lib/i18n/runtime", async (load) => {
+  const actual = await load<typeof I18nRuntime>();
+  return {
+    ...actual,
+    setLanguagePreference: (pref: Parameters<typeof actual.setLanguagePreference>[0]) =>
+      languageSwitchOverride ? languageSwitchOverride(pref) : actual.setLanguagePreference(pref),
+  };
+});
 const { default: GeneralSettings } = await import("./GeneralSettings");
 
 let view: MountedSettings | null = null;
-afterEach(() => {
+afterEach(async () => {
   view?.close();
   view = null;
   stores.clear();
+  languageSwitchOverride = null;
+  delete (window as { __REN_SHELL__?: unknown }).__REN_SHELL__;
+  localStorage.removeItem(LANGUAGE_STORAGE_KEY);
+  await realI18nRuntime.setLanguagePreference("system");
+  await realI18nRuntime.setLocale("en", "en");
   resetRegisteredAlternateAccounts();
   const off = bindSurface(document, { location: { search: "" } }, null);
   off();
@@ -269,5 +292,142 @@ describe("GeneralSettings contract", () => {
     expect(s.escape()).toBe(true);
     expect(s.title()).toBe("Settings");
     expect(s.errors).toEqual([]);
+  });
+
+  it("renders the Language picker after Surface in browser/PWA mode, switches live with autonyms, and excludes en-XA", async () => {
+    const s = mount();
+    const surfaceRow = must(
+      s.container.querySelector("[data-surface-row]") ?? undefined,
+      "Surface row",
+    );
+    const languageRow = must(
+      s.container.querySelector("[data-language-row]") ?? undefined,
+      "Language row",
+    );
+    expect(surfaceRow.nextElementSibling).toBe(languageRow);
+    expect(languageRow.hasAttribute("data-language-native")).toBe(false);
+
+    const trigger = must(
+      languageRow.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Language"]') ??
+        undefined,
+      "Language combobox",
+    );
+    expect(trigger.textContent).toContain("System language");
+
+    trigger.click();
+    const options = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
+    const labels = options.map((opt) => opt.textContent?.trim());
+    expect(labels).toEqual([
+      "System language",
+      ...SUPPORTED_LOCALES.map((locale) => LOCALE_AUTONYMS[locale]),
+    ]);
+    expect(labels.some((label) => label?.includes(PSEUDO_LOCALE))).toBe(false);
+
+    const jaOption = must(
+      options.find((opt) => opt.textContent?.trim() === "日本語"),
+      "Japanese option",
+    );
+    jaOption.click();
+
+    await vi.waitFor(() => {
+      expect(document.documentElement.lang).toBe("ja");
+    });
+    expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe("ja");
+    expect(s.container.querySelector("h3")?.textContent?.trim()).toBe("表示と入力");
+    expect(trigger.getAttribute("aria-label")).toBe("言語");
+    expect(trigger.textContent).toContain("日本語");
+    expect(document.activeElement).toBe(trigger);
+
+    trigger.click();
+    const jaOptions = [
+      ...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'),
+    ];
+    const systemOption = must(jaOptions[0], "System language option");
+    expect(systemOption.textContent?.trim()).toBe("システムの言語");
+    systemOption.click();
+
+    await vi.waitFor(() => {
+      expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBeNull();
+    });
+    expect(s.errors).toEqual([]);
+  });
+
+  it("keeps the active language and shows a dismissible alert when a language pack fails to load", async () => {
+    languageSwitchOverride = async () => ({
+      ok: false,
+      stale: false,
+      error: "Couldn't load language pack.",
+    });
+    const s = mount();
+    const trigger = must(
+      s.container.querySelector<HTMLButtonElement>(
+        '[data-language-row] [role="combobox"][aria-label="Language"]',
+      ) ?? undefined,
+      "Language combobox",
+    );
+
+    trigger.click();
+    const deOption = must(
+      [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')].find(
+        (opt) => opt.textContent?.trim() === "Deutsch",
+      ),
+      "German option",
+    );
+    deOption.click();
+
+    await vi.waitFor(() => {
+      expect(s.container.querySelector('[role="alert"]')?.textContent).toContain(
+        "Couldn't load language pack.",
+      );
+    });
+    expect(document.documentElement.lang).toBe("en");
+    expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBeNull();
+    expect(trigger.textContent).toContain("System language");
+
+    const dismiss = must(
+      s.container.querySelector<HTMLButtonElement>('[role="alert"] button') ?? undefined,
+      "Dismiss button",
+    );
+    dismiss.click();
+    expect(s.container.querySelector('[role="alert"]')).toBeNull();
+    expect(s.errors).toEqual([]);
+  });
+
+  it("shows a read-only Language row with OS System Settings guidance on native macOS and iOS shells", async () => {
+    await realI18nRuntime.setLocale("ja", "ja");
+    (window as { __REN_SHELL__?: unknown }).__REN_SHELL__ = {
+      platform: "macos",
+      home: "http://127.0.0.1:5174",
+      nativeApi: 1,
+      locale: "ja",
+    };
+    const mac = mount();
+    const macRow = must(
+      mac.container.querySelector("[data-language-row]") ?? undefined,
+      "macOS Language row",
+    );
+    expect(macRow.getAttribute("data-language-native")).toBe("macos");
+    expect(macRow.querySelector('[role="combobox"]')).toBeNull();
+    expect(macRow.textContent).toContain("日本語");
+    expect(macRow.textContent).toContain("システム設定 › ren › 言語で変更");
+    mac.close();
+
+    await realI18nRuntime.setLocale("en", "en");
+    (window as { __REN_SHELL__?: unknown }).__REN_SHELL__ = {
+      platform: "ios",
+      home: "tauri://localhost",
+      nativeApi: 1,
+      locale: "en",
+    };
+    const ios = mount();
+    const iosRow = must(
+      ios.container.querySelector("[data-language-row]") ?? undefined,
+      "iOS Language row",
+    );
+    expect(iosRow.getAttribute("data-language-native")).toBe("ios");
+    expect(iosRow.querySelector('[role="combobox"]')).toBeNull();
+    expect(iosRow.textContent).toContain("English");
+    expect(iosRow.textContent).toContain("Change in iOS Settings › ren › Language");
+    expect(ios.errors).toEqual([]);
   });
 });

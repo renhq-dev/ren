@@ -4,7 +4,16 @@ import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { createAutoPick, lacksFastModel, noFastModelLabel } from "../../lib/settings/autoModel";
-import { t } from "../../lib/i18n/runtime";
+import {
+  ENABLED_LOCALES,
+  isSupportedLocale,
+  LOCALE_AUTONYMS,
+  PSEUDO_LOCALE,
+  PSEUDO_LOCALE_AUTONYM,
+  SYSTEM_LANGUAGE_PREFERENCE,
+} from "../../lib/i18n/locales";
+import { i18n, localePreference, setLanguagePreference, t } from "../../lib/i18n/runtime";
+import { nativeShell } from "../../lib/platform/platform";
 import { summarizePromptPredictions, summarizeThreadTitles } from "../../lib/settings/systemAdmin";
 import { getSystemStore } from "../../lib/settings/systemStore";
 import { setSurface, surface, type Surface } from "../../lib/surface";
@@ -15,9 +24,10 @@ import { getVoiceConfigStore } from "../../lib/voice/voiceConfigStore";
 import { BaseButton } from "../ui/BaseButton";
 import { AccountTag } from "../ui/AccountTag";
 import { SectionHeader } from "../ui/SectionHeader";
+import { Select } from "../ui/Select";
 import { glideSettingsRows, glideSplitRows } from "./settingsGlide";
 import list from "../ui/SettingsList.module.css";
-import { InlineEmpty, InlineLoading } from "../ui/States";
+import { ErrorBanner, InlineEmpty, InlineLoading } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
 import { Tabs, type TabItem } from "../ui/Tabs";
 import DictationSettings from "./DictationSettings";
@@ -82,6 +92,37 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
   const frames = createAnimationFrames();
   const store = createMemo(() => (props.client ? getSystemStore(props.client) : null));
   const currentSurface = createMemo(() => surface());
+  const shell = nativeShell();
+  const [languageError, setLanguageError] = createSignal<string | null>(null);
+  const languageOptions = createMemo(() => [
+    { value: SYSTEM_LANGUAGE_PREFERENCE, label: t("settings.general.language.system") },
+    ...ENABLED_LOCALES.map((locale) => ({
+      value: locale,
+      label: LOCALE_AUTONYMS[locale],
+    })),
+  ]);
+  const activeLanguageLabel = createMemo(() => {
+    const current = i18n().locale;
+    return current === PSEUDO_LOCALE ? PSEUDO_LOCALE_AUTONYM : LOCALE_AUTONYMS[current];
+  });
+  const nativeLanguageGuidance = () =>
+    shell?.platform === "ios"
+      ? t("settings.general.language.nativeIos")
+      : t("settings.general.language.nativeMacos");
+  const handleLanguageChange = async (next: string) => {
+    const pref =
+      next === SYSTEM_LANGUAGE_PREFERENCE
+        ? SYSTEM_LANGUAGE_PREFERENCE
+        : isSupportedLocale(next)
+          ? next
+          : null;
+    if (!pref) return;
+    setLanguageError(null);
+    const result = await setLanguagePreference(pref);
+    if (!result.ok && !result.stale) {
+      setLanguageError(result.error);
+    }
+  };
   const voice = getVoiceConfigStore();
   const [page, setPage] = createSignal<GeneralPage>(untrack(() => props.entryPage) ?? "list");
   if (untrack(() => props.entryPage)) untrack(() => props.onEntryPageShown());
@@ -150,6 +191,12 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
         fallback={
           <>
             {banner()}
+            <ErrorBanner
+              class={parts.banner}
+              message={languageError()}
+              dismissible
+              onDismiss={() => setLanguageError(null)}
+            />
             <SettingsScroll>
               <div class={list.list}>
                 <SectionHeader as="h3">
@@ -168,6 +215,34 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                       value={currentSurface()}
                       onChange={setSurface}
                     />
+                  </div>
+                  <div
+                    class={list.row}
+                    data-language-row=""
+                    data-language-native={shell ? shell.platform : undefined}
+                  >
+                    <div class={list.body}>
+                      <span class={list.title}>{t("settings.language.title")}</span>
+                      <span class={list.subtitle}>
+                        {shell ? nativeLanguageGuidance() : t("settings.general.language.subtitle")}
+                      </span>
+                    </div>
+                    <Show
+                      when={shell}
+                      fallback={
+                        <Select
+                          class={parts.rowSelect}
+                          aria-label={t("settings.language.title")}
+                          value={localePreference()}
+                          options={languageOptions()}
+                          onChange={(value) => void handleLanguageChange(value)}
+                        />
+                      }
+                    >
+                      <span class={list.state} data-selectable="true">
+                        {activeLanguageLabel()}
+                      </span>
+                    </Show>
                   </div>
                   <Show when={store()?.visuals()}>
                     {(visuals) => (

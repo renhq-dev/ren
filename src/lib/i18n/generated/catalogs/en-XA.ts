@@ -1353,6 +1353,11 @@ export const catalog: CompiledCatalog = {
   "settings.fields.reasoning": "[Rééååšööñîîñg]",
   "settings.general.dictation.subtitle": "[Trååñšçrîîbéé špééééçh îîñtöö théé çöömpööšéér]",
   "settings.general.hostPrefsOffline": "[Hööšt prééféérééñçééš lööååd ööñçéé çööññééçtééd]",
+  "settings.general.language.nativeIos": "[Çhååñgéé îîñ îîÖÖŠ Šééttîîñgš › rééñ › Lååñgüüåågéé]",
+  "settings.general.language.nativeMacos":
+    "[Çhååñgéé îîñ Šýštéém Šééttîîñgš › rééñ › Lååñgüüåågéé ö]",
+  "settings.general.language.subtitle": "[Mééñüüš, lååbéélš, ååñd dååtéé föörmååtš]",
+  "settings.general.language.system": "[Šýštéém lååñgüüåågéé ü]",
   "settings.general.loadingHostPrefs": "[Lööåådîîñg hööšt prééféérééñçééš]",
   "settings.general.section.readingAndInput": "[Rééåådîîñg & îîñpüüt î]",
   "settings.general.section.threadAssistance": "[Thrééååd ååššîîštååñçéé é]",

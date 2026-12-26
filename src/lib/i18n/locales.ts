@@ -16,11 +16,13 @@ export const PSEUDO_LOCALE = "en-XA" as const;
 
 export type RuntimeLocale = Locale | typeof PSEUDO_LOCALE;
 
-export const ENABLED_LOCALES: readonly Locale[] = ["en"];
+export const ENABLED_LOCALES: readonly Locale[] = [...SUPPORTED_LOCALES];
 
 export const LANGUAGE_STORAGE_KEY = "ren:language:v1";
 
-export type LanguagePreference = "system" | Locale;
+export const SYSTEM_LANGUAGE_PREFERENCE = "system" as const;
+
+export type LanguagePreference = typeof SYSTEM_LANGUAGE_PREFERENCE | Locale;
 
 export const LOCALE_AUTONYMS: Readonly<Record<Locale, string>> = Object.freeze({
   en: "English",
@@ -180,7 +182,7 @@ export function parseLanguagePreference(
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
-  if (trimmed === "system") return "system";
+  if (trimmed === SYSTEM_LANGUAGE_PREFERENCE) return SYSTEM_LANGUAGE_PREFERENCE;
   const matched = matchSupportedLocale(trimmed, { allowed, allowPseudo: false });
   return matched && matched !== PSEUDO_LOCALE ? matched : null;
 }

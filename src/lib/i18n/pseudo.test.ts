@@ -209,19 +209,25 @@ describe("en-XA pseudo-locale and catalog validator", () => {
   });
 
   it("formats long generated RichMessageSpec declarations identically to oxfmt", async () => {
-    const dir = createTempFixture({
-      "src/lib/i18n/catalogs/en/common.json": {
-        "common.changes.discardWarning": {
-          rich: true,
-          message: "Discard changes by {author} in <file>{filename}</file>?",
-          slots: { file: "Monospace filename span" },
-          placeholders: {
-            author: { type: "string" },
-            filename: { type: "string" },
-          },
+    const richEntry = {
+      "common.changes.discardWarning": {
+        rich: true,
+        message: "Discard changes by {author} in <file>{filename}</file>?",
+        slots: { file: "Monospace filename span" },
+        placeholders: {
+          author: { type: "string" },
+          filename: { type: "string" },
         },
       },
-    });
+    };
+    const dir = createTempFixture(
+      Object.fromEntries(
+        SUPPORTED_LOCALES.map((locale) => [
+          `src/lib/i18n/catalogs/${locale}/common.json`,
+          richEntry,
+        ]),
+      ),
+    );
 
     const generated = await generateI18nArtifacts(dir);
     expect(generated.errors).toEqual([]);

@@ -15,7 +15,7 @@ import {
 } from "./locales.ts";
 
 describe("i18n locales and negotiation", () => {
-  it("registers all 9 launch locales with native autonyms while gating production discovery to English", () => {
+  it("registers and enables all 9 launch locales with native autonyms while excluding en-XA", () => {
     expect(SUPPORTED_LOCALES).toEqual([
       "en",
       "ja",
@@ -27,7 +27,7 @@ describe("i18n locales and negotiation", () => {
       "fr",
       "pt-BR",
     ]);
-    expect(ENABLED_LOCALES).toEqual(["en"]);
+    expect(ENABLED_LOCALES).toEqual(SUPPORTED_LOCALES);
     expect(LANGUAGE_STORAGE_KEY).toBe("ren:language:v1");
     expect(PSEUDO_LOCALE_AUTONYM).toContain(PSEUDO_LOCALE);
     for (const locale of SUPPORTED_LOCALES) {
@@ -182,6 +182,15 @@ describe("i18n locales and negotiation", () => {
         nativeLocale: "ja-JP",
         storedPreference: "ja",
         navigatorLanguages: ["ja-JP"],
+      }),
+    ).toEqual({ locale: "ja", formatLocale: "ja-JP", source: "native" });
+
+    expect(
+      resolveLocale({
+        nativeLocale: "ja-JP",
+        storedPreference: "ja",
+        navigatorLanguages: ["ja-JP"],
+        enabledLocales: ["en"],
       }),
     ).toEqual({ locale: "en", formatLocale: "en", source: "default" });
 

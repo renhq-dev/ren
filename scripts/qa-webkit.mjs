@@ -7,11 +7,36 @@ import { parseArgs as parseFlags } from "node:util";
 import { webkit } from "playwright-core";
 import { formatQaScenarioList, getQaScenario, QA_SCENARIO_NAMES } from "./qa-scenarios/index.ts";
 import { cliArgs, parseChoice, readSandboxOptions, SANDBOX_OPTIONS } from "./sandbox/args.ts";
+import { PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
 
 const require = createRequire(import.meta.url);
 const FAIL_IMPACTS = new Set(["serious", "critical"]);
 const WEBKIT_PLACARD_ERROR_RE =
   /^Button failed to load, iconName = (?:invalid|pip|airplay)-placard, layoutTraits = \[MacOSLayoutTraits Inline\], src = blob:/;
+const RUNTIME_LOCALES = [...SUPPORTED_LOCALES, PSEUDO_LOCALE];
+const CONTEXT_LOCALES = {
+  en: "en-US",
+  ja: "ja-JP",
+  es: "es-ES",
+  "zh-Hans": "zh-CN",
+  "zh-Hant": "zh-TW",
+  ko: "ko-KR",
+  de: "de-DE",
+  fr: "fr-FR",
+  "pt-BR": "pt-BR",
+};
+const LOCALE_PATTERN = [...RUNTIME_LOCALES]
+  .sort((a, b) => b.length - a.length)
+  .map((locale) => locale.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+  .join("|");
+const BUILT_CATALOG_CHUNK_RE = new RegExp(`^/assets/(${LOCALE_PATTERN})-[A-Za-z0-9_-]{6,12}\\.js$`);
+const DEV_CATALOG_CHUNK_RE = new RegExp(
+  `^/src/lib/i18n/generated/catalogs/(${LOCALE_PATTERN})\\.ts$`,
+);
+const BUILT_WHATS_NEW_CHUNK_RE = new RegExp(
+  `^/assets/_?whats-new-(${LOCALE_PATTERN})-[A-Za-z0-9_-]{6,12}\\.js$`,
+);
+const DEV_WHATS_NEW_CHUNK_RE = new RegExp(`virtual:ren-whats-new/(${LOCALE_PATTERN})(?:$|[?#])`);
 
 const VIEWPORTS = {
   desktop: { width: 1440, height: 900, deviceScaleFactor: 2 },
@@ -38,8 +63,69 @@ export function shouldIgnoreConsoleError(text, state) {
   return state === "daemon-down" && DAEMON_SOCKET_ERROR_RE.test(text);
 }
 
+export function classifyI18nChunkUrl(rawUrl, origin) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.origin !== origin) return null;
+  const pathname = parsed.pathname;
+  const builtWhatsNew = BUILT_WHATS_NEW_CHUNK_RE.exec(pathname);
+  if (builtWhatsNew?.[1]) return { kind: "whats-new", locale: builtWhatsNew[1] };
+  const devWhatsNew = DEV_WHATS_NEW_CHUNK_RE.exec(pathname);
+  if (devWhatsNew?.[1]) return { kind: "whats-new", locale: devWhatsNew[1] };
+  const builtCatalog = BUILT_CATALOG_CHUNK_RE.exec(pathname);
+  if (builtCatalog?.[1]) return { kind: "catalog", locale: builtCatalog[1] };
+  const devCatalog = DEV_CATALOG_CHUNK_RE.exec(pathname);
+  if (devCatalog?.[1]) return { kind: "catalog", locale: devCatalog[1] };
+  return null;
+}
+
+export function checkColdBootI18nChunks(urls, origin, expectedLocale) {
+  const catalogLocales = [];
+  const whatsNewLocales = [];
+  for (const rawUrl of urls) {
+    const match = classifyI18nChunkUrl(rawUrl, origin);
+    if (!match) continue;
+    if (match.kind === "catalog" && !catalogLocales.includes(match.locale)) {
+      catalogLocales.push(match.locale);
+    } else if (match.kind === "whats-new" && !whatsNewLocales.includes(match.locale)) {
+      whatsNewLocales.push(match.locale);
+    }
+  }
+  const errors = [];
+  if (whatsNewLocales.length > 0) {
+    errors.push(`unexpected whats-new chunks loaded at cold boot: ${whatsNewLocales.join(", ")}`);
+  }
+  if (catalogLocales.length > 1) {
+    errors.push(
+      `expected at most 1 locale catalog chunk at cold boot, loaded ${catalogLocales.length}: ${catalogLocales.join(", ")}`,
+    );
+  }
+  if (expectedLocale) {
+    if (catalogLocales.length === 0) {
+      errors.push(`expected locale catalog chunk "${expectedLocale}" at cold boot, loaded none`);
+    } else if (catalogLocales.length === 1 && catalogLocales[0] !== expectedLocale) {
+      errors.push(
+        `expected locale catalog chunk "${expectedLocale}" at cold boot, loaded "${catalogLocales[0]}"`,
+      );
+    }
+  }
+  return { catalogLocales, whatsNewLocales, errors };
+}
+
+export function applyTargetLang(rawUrl, lang) {
+  if (!rawUrl || !lang) return rawUrl;
+  const url = new URL(rawUrl);
+  url.searchParams.set("lang", lang);
+  return url.toString();
+}
+
 export function resolvePresetTargetUrl(baseUrl, manifest, opts) {
   const base = new URL(baseUrl);
+  let resolvedUrl = baseUrl;
   if (opts.thread) {
     const resolvedId = manifest.threads[opts.thread];
     if (!resolvedId) {
@@ -51,19 +137,19 @@ export function resolvePresetTargetUrl(baseUrl, manifest, opts) {
     }
     const url = new URL(baseUrl);
     url.searchParams.set("thread", resolvedId);
-    return url.toString();
-  }
-  if (opts.entry) return new URL(ENTRIES[opts.entry].path, base).toString();
-  if (opts.path) {
+    resolvedUrl = url.toString();
+  } else if (opts.entry) {
+    resolvedUrl = new URL(ENTRIES[opts.entry].path, base).toString();
+  } else if (opts.path) {
     const resolved = new URL(opts.path, base);
     if (resolved.origin !== base.origin) {
       throw new Error(
         `qa-webkit: --path "${opts.path}" must stay on the sandbox origin (${base.origin})`,
       );
     }
-    return resolved.toString();
+    resolvedUrl = resolved.toString();
   }
-  return baseUrl;
+  return applyTargetLang(resolvedUrl, opts.lang);
 }
 
 export function parseArgs(argv) {
@@ -75,6 +161,7 @@ export function parseArgs(argv) {
       thread: { type: "string", default: "" },
       path: { type: "string", default: "" },
       entry: { type: "string" },
+      lang: { type: "string" },
       out: { type: "string", default: "" },
       viewports: { type: "string", default: "desktop,phone" },
       axe: { type: "boolean", default: false },
@@ -96,6 +183,9 @@ export function parseArgs(argv) {
     thread: values.thread,
     path: values.path,
     entry: parseChoice("--entry", values.entry, Object.keys(ENTRIES)),
+    ...(values.lang !== undefined
+      ? { lang: parseChoice("--lang", values.lang, RUNTIME_LOCALES) }
+      : {}),
     out: values.out,
     viewports: [
       ...new Set(names.map((name) => parseChoice("--viewports", name, Object.keys(VIEWPORTS)))),
@@ -158,6 +248,11 @@ export function parseArgs(argv) {
   if (opts.entry && opts.built) {
     throw new Error("qa-webkit: --entry needs the dev-only shell preview, so it can't use --built");
   }
+  if (opts.lang === PSEUDO_LOCALE && opts.built) {
+    throw new Error(
+      `qa-webkit: --lang ${PSEUDO_LOCALE} needs the dev server, so it can't use --built`,
+    );
+  }
   if (opts.url) {
     let parsed;
     try {
@@ -206,10 +301,16 @@ async function waitForDaemonDown(page) {
   );
 }
 
-async function failHostProbe(page) {
+async function failHostProbe(page, lang) {
   await page.route(`${UNREACHABLE_HOST_URL}/**`, (route) => route.abort("connectionrefused"));
-  await page.getByLabel("Web server address").fill(UNREACHABLE_HOST_URL);
-  await page.getByRole("button", { name: "Connect" }).click();
+  const input =
+    !lang || lang === "en" ? page.getByLabel("Host address") : page.locator('input[type="url"]');
+  const submit =
+    !lang || lang === "en"
+      ? page.getByRole("button", { name: "Connect" })
+      : page.locator('button[type="submit"]');
+  await input.fill(UNREACHABLE_HOST_URL);
+  await submit.click();
   await page.waitForSelector('input[aria-invalid="true"]', { timeout: 15_000 });
 }
 
@@ -231,7 +332,7 @@ async function run() {
   let browser = null;
   let summary = null;
   try {
-    let targetUrl = opts.url;
+    let targetUrl = applyTargetLang(opts.url, opts.lang);
     if (opts.preset) {
       const { startSandbox } = await import("./sandbox/runner.ts");
       sandbox = await startSandbox({
@@ -247,15 +348,19 @@ async function run() {
     const targetOrigin = new URL(targetUrl).origin;
     summary = {
       url: targetUrl,
+      ...(opts.lang ? { lang: opts.lang } : {}),
       ...(scenario ? { scenario: scenario.name } : {}),
       ...(sandbox ? { preset: sandbox.manifest.preset, sandbox: sandbox.manifest } : {}),
       out: outDir,
       viewports: opts.viewports,
       shots: [],
+      i18nBoot: {},
       errors: [],
       violations: [],
     };
 
+    const contextLocale =
+      opts.lang && opts.lang !== PSEUDO_LOCALE ? CONTEXT_LOCALES[opts.lang] : undefined;
     browser = await webkit.launch({ headless: true });
     for (const name of opts.viewports) {
       const viewport = VIEWPORTS[name];
@@ -264,9 +369,12 @@ async function run() {
         deviceScaleFactor: viewport.deviceScaleFactor,
         hasTouch: viewport.hasTouch ?? false,
         isMobile: viewport.isMobile ?? false,
+        ...(contextLocale ? { locale: contextLocale } : {}),
       });
       try {
         const page = await context.newPage();
+        const bootRequests = [];
+        let capturingBoot = true;
         const isSameOrigin = (raw) => {
           try {
             return new URL(raw).origin === targetOrigin;
@@ -274,6 +382,10 @@ async function run() {
             return false;
           }
         };
+        page.on("request", (req) => {
+          const url = req.url();
+          if (capturingBoot && isSameOrigin(url)) bootRequests.push(url);
+        });
         page.on("pageerror", (error) => {
           summary.errors.push({
             viewport: name,
@@ -317,8 +429,32 @@ async function run() {
         if (entry?.splashError) await waitForSplashError(page);
         else if (opts.state === "daemon-down") await waitForDaemonDown(page);
         else if (sandbox) await waitForAppReady(page);
-        if (entry?.failProbe) await failHostProbe(page);
-        if (hook) await hook({ page, viewport, name, sandbox: sandbox?.manifest ?? null });
+        capturingBoot = false;
+        const bootCheck = checkColdBootI18nChunks(
+          bootRequests,
+          targetOrigin,
+          !entry?.splashError && opts.state !== "daemon-down" ? opts.lang : undefined,
+        );
+        summary.i18nBoot[name] = {
+          catalogLocales: bootCheck.catalogLocales,
+          whatsNewLocales: bootCheck.whatsNewLocales,
+        };
+        for (const message of bootCheck.errors) {
+          summary.errors.push({ viewport: name, kind: "i18n-boot", message });
+        }
+        if (entry?.failProbe) await failHostProbe(page, opts.lang);
+        if (hook) {
+          await hook({
+            page,
+            context,
+            viewport,
+            name,
+            sandbox: sandbox?.manifest ?? null,
+            outDir,
+            targetUrl,
+            bootRequests,
+          });
+        }
         await page.evaluate(async () => {
           await document.fonts?.ready;
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
