@@ -71,7 +71,7 @@ export const THEME_STYLE = `<style id="ren-visual-theme">
   --hairline: #2b323c;
   --fill-muted: #4a5468;
   --ring: #6396d6;
-  --accent: #6ca3e8;
+  --accent: #7db1f2;
   --accent-soft: #253141;
   --success: #65b89e;
   --success-soft: #243437;
@@ -79,7 +79,7 @@ export const THEME_STYLE = `<style id="ren-visual-theme">
   --blue-soft: var(--accent-soft);
   --warn: #d4ae6a;
   --warn-soft: #343330;
-  --danger: #d97886;
+  --danger: #e48896;
   --danger-soft: #352b33;
   --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
   --font-mono: "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;

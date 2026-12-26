@@ -33,10 +33,10 @@
 
   --text-primary: #eef0f5;
   --text-secondary: #b4bbca;
-  --text-muted: #7b879e;
-  --text-muted-raised: #8f99ae;
+  --text-muted: #8f97a6;
+  --text-muted-raised: #9ea6b5;
   --surface-muted-ink: var(--text-muted);
-  --text-placeholder: #748093;
+  --text-placeholder: #7e8695;
 
   --border-subtle: #232a32;
   --border-default: #2b323c;
@@ -47,9 +47,9 @@
   --border-divider: color-mix(in srgb, var(--border-subtle) 78%, transparent);
   --code-card-border: var(--border-subtle);
 
-  --accent: #6ca3e8;
-  --accent-hover: #7eb2f2;
-  --accent-active: #5d94dc;
+  --accent: #7db1f2;
+  --accent-hover: #8fbef9;
+  --accent-active: #6ba3e8;
   --accent-text: #96c1f5;
   --accent-sky: #7ac7ff;
   --accent-tint: color-mix(in srgb, var(--accent) 8%, transparent);
@@ -85,9 +85,9 @@
   --warn-soft-active: color-mix(in srgb, var(--warn) 26%, transparent);
   --warn-border: color-mix(in srgb, var(--warn) 24%, transparent);
   --warn-tint: color-mix(in srgb, var(--warn) 9%, transparent);
-  --danger: #d97886;
-  --danger-hover: #e38a97;
-  --danger-active: #ce6a78;
+  --danger: #e48896;
+  --danger-hover: #ec9aa6;
+  --danger-active: #d97887;
   --danger-soft: color-mix(in srgb, var(--danger) 14%, transparent);
   --danger-soft-hover: color-mix(in srgb, var(--danger) 24%, transparent);
   --danger-soft-active: color-mix(in srgb, var(--danger) 28%, transparent);
@@ -215,7 +215,7 @@
   --glass-sheen-peak: 255, 255, 255;
   --glass-sheen-tail: 170, 205, 255;
   --glass-bevel: inset 0 1px 0 rgba(232, 242, 255, 0.035);
-  --glass-bevel-bar-focus: var(--glass-bevel), inset 0 0 0 1px rgba(108, 163, 232, 0.16);
+  --glass-bevel-bar-focus: var(--glass-bevel), inset 0 0 0 1px rgba(125, 177, 242, 0.16);
   --media-ring: rgba(255, 255, 255, 0.09);
   --media-ring-hover: rgba(255, 255, 255, 0.18);
   --media-stage-max-h: 420px;
@@ -277,29 +277,37 @@
   --on-glass-text-placeholder: rgba(248, 250, 255, 0.43);
 
   --specular: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  --shadow-code-card: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-code-card: inset 0 1px 2px rgba(4, 8, 14, 0.32);
   --shadow-user-bubble: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   --shadow-group-card: var(--shadow-row-edge);
-  --shadow-seated-base: 0 1px 2px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(0, 0, 0, 0.2);
-  --shadow-floating-base: 0 2px 6px rgba(0, 0, 0, 0.24), 0 8px 24px rgba(0, 0, 0, 0.34);
+  --shadow-seated-base:
+    0 1px 2px rgba(4, 8, 14, 0.24), 0 3px 8px rgba(4, 8, 14, 0.18), 0 8px 18px rgba(4, 8, 14, 0.22);
+  --shadow-floating-base:
+    0 1px 2px rgba(4, 8, 14, 0.34), 0 4px 12px rgba(4, 8, 14, 0.26),
+    0 12px 28px rgba(4, 8, 14, 0.36);
   --shadow-seated: var(--shadow-seated-base), var(--specular);
   --shadow-floating: var(--shadow-floating-base), var(--specular);
   --shadow-micro-drop:
-    0 0 0 1px rgba(0, 0, 0, 0.34), 0 2px 6px rgba(0, 0, 0, 0.22), 0 8px 18px rgba(0, 0, 0, 0.34);
+    0 0 0 1px rgba(4, 8, 14, 0.38), 0 1px 2px rgba(4, 8, 14, 0.3), 0 4px 10px rgba(4, 8, 14, 0.24),
+    0 10px 22px rgba(4, 8, 14, 0.34);
   --shadow-seated-glass:
-    0 0 0 1px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.22), 0 8px 18px rgba(0, 0, 0, 0.28),
-    var(--glass-bevel);
-  --shadow-seated-drop: 0 0 0 1px rgba(0, 0, 0, 0.38), var(--shadow-seated-base);
+    0 0 0 1px rgba(4, 8, 14, 0.34), 0 1px 2px rgba(4, 8, 14, 0.28), 0 4px 10px rgba(4, 8, 14, 0.22),
+    0 10px 22px rgba(4, 8, 14, 0.28), var(--glass-bevel);
+  --shadow-seated-drop: 0 0 0 1px rgba(4, 8, 14, 0.42), var(--shadow-seated-base);
   --shadow-floating-glass:
-    0 0 0 1px rgba(0, 0, 0, 0.3), var(--shadow-floating-base), var(--glass-bevel);
-  --shadow-floating-drop: 0 0 0 1px rgba(0, 0, 0, 0.38), var(--shadow-floating-base);
+    0 0 0 1px rgba(4, 8, 14, 0.34), var(--shadow-floating-base), var(--glass-bevel);
+  --shadow-floating-drop: 0 0 0 1px rgba(4, 8, 14, 0.42), var(--shadow-floating-base);
   --shadow-popover-drop:
-    0 0 0 1px rgba(0, 0, 0, 0.38), 0 4px 12px rgba(0, 0, 0, 0.28), 0 16px 40px rgba(0, 0, 0, 0.48);
+    0 0 0 1px rgba(4, 8, 14, 0.42), 0 1px 2px rgba(4, 8, 14, 0.45), 0 6px 16px rgba(4, 8, 14, 0.36),
+    0 18px 42px rgba(4, 8, 14, 0.48);
   --shadow-modal-drop:
-    0 0 0 1px rgba(0, 0, 0, 0.38), 0 6px 18px rgba(0, 0, 0, 0.34), 0 24px 60px rgba(0, 0, 0, 0.62);
+    0 0 0 1px rgba(4, 8, 14, 0.42), 0 1px 3px rgba(4, 8, 14, 0.48), 0 8px 24px rgba(4, 8, 14, 0.4),
+    0 26px 64px rgba(4, 8, 14, 0.62);
   --window-edge: var(--bg-canvas);
-  --shadow-window: 0 0 0 1px rgba(0, 0, 0, 0.54), var(--shadow-modal-drop);
-  --shadow-drawer: 4px 0 18px rgba(0, 0, 0, 0.48);
+  --shadow-window: 0 0 0 1px rgba(4, 8, 14, 0.58), var(--shadow-modal-drop);
+  --shadow-drawer:
+    1px 0 2px rgba(4, 8, 14, 0.34), 4px 0 14px rgba(4, 8, 14, 0.36),
+    12px 0 32px rgba(4, 8, 14, 0.44);
   --shadow-row-edge: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 
   --chrome-h: 52px;
@@ -407,9 +415,9 @@
 
   --text-primary: #e6eaf2;
   --text-secondary: #aab2c2;
-  --text-muted: #79859a;
-  --text-muted-raised: #8f99ad;
-  --text-placeholder: #747e91;
+  --text-muted: #8991a0;
+  --text-muted-raised: #98a0af;
+  --text-placeholder: #7a8291;
 
   --border-subtle: #161a21;
   --border-default: #232933;
@@ -591,7 +599,7 @@
   }
 
   :root[data-surface="amoled"] {
-    --text-muted: #828da2;
+    --text-muted: #8c94a3;
     --glass-pill-bg: var(--bg-user-bubble);
     --glass-bar-bg: var(--bg-raised);
     --glass-queue-bg: var(--bg-card-soft);
@@ -619,7 +627,7 @@
     --on-glass-border-strong: var(--border-strong);
     --on-glass-border-control: var(--border-control);
     --on-glass-text-muted: var(--text-muted);
-    --on-glass-text-placeholder: #7b8599;
+    --on-glass-text-placeholder: #7e8695;
     --glass-danger-bg: #261115;
     --edge-fade-top-bg: linear-gradient(
       to bottom,
@@ -721,6 +729,19 @@
     --on-glass-border-default: var(--border-default);
     --on-glass-border-strong: var(--border-strong);
     --on-glass-border-control: var(--border-control);
+  }
+}
+
+@media (color-gamut: p3) {
+  :root {
+    --accent: oklch(0.75 0.132 254.5);
+    --accent-hover: oklch(0.79 0.11 254.5);
+    --accent-active: oklch(0.705 0.142 254.3);
+    --success: oklch(0.722 0.112 171.3);
+    --warn: oklch(0.77 0.115 81.1);
+    --danger: oklch(0.728 0.134 10.5);
+    --danger-hover: oklch(0.771 0.12 10.1);
+    --danger-active: oklch(0.684 0.142 10.9);
   }
 }
 

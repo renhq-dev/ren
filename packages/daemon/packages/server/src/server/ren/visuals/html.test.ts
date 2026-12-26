@@ -182,11 +182,12 @@ describe("injectTheme", () => {
     const appVars = extractRootVars(await readFile(APP_TOKENS_PATH, "utf8"));
     const visualVars = extractRootVars(injectTheme("<p>x</p>"));
     expect(visualVars["--accent"]).toBe(appVars["--accent"]);
-    expect(visualVars["--accent"]).toBe("#6ca3e8");
+    expect(visualVars["--accent"]).toBe("#7db1f2");
     expect(visualVars["--success"]).toBe(appVars["--success"]);
     expect(visualVars["--success"]).toBe("#65b89e");
     expect(visualVars["--warn"]).toBe(appVars["--warn"]);
     expect(visualVars["--danger"]).toBe(appVars["--danger"]);
+    expect(visualVars["--danger"]).toBe("#e48896");
     expect(visualVars["--ring"]).toBe(appVars["--ring"]);
     expect(visualVars["--bg"]).toBe(appVars["--bg-raised"]);
     expect(visualVars["--surface"]).toBe(appVars["--bg-control"]);

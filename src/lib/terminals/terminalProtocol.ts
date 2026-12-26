@@ -59,13 +59,13 @@ export type TerminalKey = "escape" | "tab" | "up" | "down" | "left" | "right" | 
 export const ARCTIC_INK_TERMINAL_COLORS = {
   background: "#11151b",
   foreground: "#eef0f5",
-  cursor: "#6ca3e8",
+  cursor: "#7db1f2",
 };
 
 export const BLACK_TERMINAL_COLORS = {
   background: "#090b0e",
   foreground: "#e6eaf2",
-  cursor: "#6ca3e8",
+  cursor: "#7db1f2",
 };
 
 export function activeTerminalColors() {
