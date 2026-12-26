@@ -58,7 +58,6 @@
   z-index: var(--z-menu);
   width: 244px;
   max-width: calc(100vw - 24px);
-  max-height: calc(var(--vv-height, 100dvh) - var(--safe-top) - 24px);
 }
 
 .viewHeading {
@@ -124,10 +123,17 @@
 }
 
 .fileDir {
+  display: inline-grid;
+  grid-template-columns: auto;
   flex: 0 1000 auto;
-  min-width: 0;
+  min-width: auto;
+  overflow: visible;
   font-weight: 400;
   color: var(--text-muted);
+}
+
+.fileDir:has(> :nth-child(2)) {
+  grid-template-columns: minmax(1.5ch, auto) auto;
 }
 
 .fileName {

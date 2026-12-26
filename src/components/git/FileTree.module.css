@@ -60,10 +60,17 @@
 }
 
 .folderPrefix {
+  display: inline-grid;
+  grid-template-columns: auto;
   flex: 0 1000 auto;
-  min-width: 0;
+  min-width: auto;
+  overflow: visible;
   font-weight: 400;
   color: var(--row-muted, var(--text-muted));
+}
+
+.folderPrefix:has(> :nth-child(2)) {
+  grid-template-columns: minmax(1.5ch, auto) auto;
 }
 
 .folderName {

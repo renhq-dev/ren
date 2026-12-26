@@ -829,15 +829,23 @@ describe("GitView changes pane", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(document.activeElement).toBe(trigger);
 
-    trigger.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
-    );
-    await new Promise((r) => requestAnimationFrame(r));
-    const items = [
-      ...document.querySelectorAll<HTMLElement>(
-        '[role="menu"][aria-label="View files"] [role="menuitemradio"]',
-      ),
-    ];
-    expect(document.activeElement).toBe(items.at(-1));
+    const scrollIntoView = vi.fn();
+    const origScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    try {
+      trigger.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+      );
+      await new Promise((r) => requestAnimationFrame(r));
+      const items = [
+        ...document.querySelectorAll<HTMLElement>(
+          '[role="menu"][aria-label="View files"] [role="menuitemradio"]',
+        ),
+      ];
+      expect(document.activeElement).toBe(items.at(-1));
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+    } finally {
+      HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+    }
   });
 });

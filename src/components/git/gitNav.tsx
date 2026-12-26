@@ -23,7 +23,7 @@ import { t } from "../../lib/i18n/runtime";
 import { isImeComposing } from "../../lib/interaction/ime";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { VERTICAL_LIST_KEYS } from "../../lib/interaction/listNav";
-import { placeClippedMenu } from "../../lib/interaction/placement";
+import { createAnchoredPlacer, MENU_GAP, MENU_ORIGIN_INSET } from "../../lib/interaction/placement";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
 import { bindEvent, createKeyedSignal } from "../../lib/interaction/reactive";
 import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
@@ -68,6 +68,18 @@ const DIFF_ORDER_OPTIONS = [
 ];
 
 const CHECKED_ITEM = '[aria-checked="true"]';
+
+const placeDiffViewMenu = createAnchoredPlacer({
+  side: "below-or-above",
+  align: "end",
+  bounds: "clipped",
+  gap: MENU_GAP,
+  maxHeight: 400,
+  minRoom: 200,
+  verticalAnchor: "top",
+  origin: "menu",
+  originInset: MENU_ORIGIN_INSET,
+});
 
 function diffLayoutLabel(mode: DiffLayoutMode): string {
   const opt = DIFF_LAYOUT_OPTIONS.find((item) => item.id === mode);
@@ -190,6 +202,9 @@ export function DiffViewButton(props: {
       : (menuEl?.querySelector<HTMLElement>(CHECKED_ITEM) ??
         menuEl?.querySelector<HTMLElement>(MENU_ITEMS));
     target?.focus({ preventScroll: true });
+    if (target && typeof target.scrollIntoView === "function") {
+      target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
   };
   const toggle = (e: MouseEvent) => {
     if (trigger.closes(e)) {
@@ -284,7 +299,7 @@ export function DiffViewButton(props: {
       <MenuPopover
         when={open()}
         anchor={() => triggerEl}
-        place={placeClippedMenu}
+        place={placeDiffViewMenu}
         portal="dialog"
         aria-label={t("git.viewMenu.tooltip")}
         motion={popoverMotion()}
