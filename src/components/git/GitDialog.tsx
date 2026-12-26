@@ -311,15 +311,15 @@ function GitPhoneHeader(
           when={stepper()}
           fallback={
             <>
+              <Show when={showOrder()}>
+                <DiffViewButton variant="header" resetKey={orderResetKey()} />
+              </Show>
               <Show when={depth() === 0}>
                 <GitRefreshButton
                   pending={Boolean(props.refreshControl()?.pending())}
                   onRefresh={(trigger) => props.refreshControl()?.refresh(trigger)}
                   onFocusOut={() => props.refreshControl()?.clearFocusHold()}
                 />
-              </Show>
-              <Show when={showOrder()}>
-                <DiffViewButton variant="header" resetKey={orderResetKey()} />
               </Show>
             </>
           }

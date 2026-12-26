@@ -572,4 +572,24 @@ describe("GitDialog across the phone breakpoint", () => {
       await setLocale("en", "en");
     }
   });
+
+  it("keeps mobile Refresh anchored next to Close when live changes cross the one-file threshold", async () => {
+    const { diff } = await open(true, {
+      start: { tab: "changes", path: null, sha: null },
+      uncommitted: [fixtureFile("src/a.ts")],
+    });
+    const refresh = control("[data-git-refresh]");
+    const close = control('[aria-label="Close Git"]');
+    const actionsRow = must(close.parentElement ?? undefined, "header actions");
+    expect([...actionsRow.children]).toEqual([refresh, close]);
+
+    const onlyRow = control('[data-key="src/a.ts"]');
+    onlyRow.focus();
+    diff.setUncommitted([fixtureFile("src/a.ts"), fixtureFile("src/b.ts")]);
+
+    const viewMenu = control('[aria-haspopup="menu"]');
+    expect(refresh.getAttribute("data-git-pending-refresh")).toBe("true");
+    expect([...actionsRow.children]).toEqual([viewMenu, refresh, close]);
+    expect(refresh.nextElementSibling).toBe(close);
+  });
 });
