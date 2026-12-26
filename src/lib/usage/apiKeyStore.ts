@@ -196,16 +196,33 @@ function isExhausted(window: UsageReportWindow, nowMs: number): boolean {
   return !(Number.isFinite(resetMs) && resetMs <= nowMs);
 }
 
+function parsedResetMs(resetsAt: string | null | undefined): number {
+  const ms = resetsAt ? Date.parse(resetsAt) : Number.NaN;
+  return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
+}
+
 function pickLatestExhausted(
   windows: readonly UsageReportWindow[],
   nowMs: number,
 ): QuotaWindow | null {
   const exhausted = windows.filter((window) => isExhausted(window, nowMs));
   if (exhausted.length === 0) return null;
-  const latest = exhausted.reduce((best, window) =>
-    Date.parse(window.resetsAt ?? "") > Date.parse(best.resetsAt ?? "") ? window : best,
-  );
-  return { windowId: latest.id, resetsAt: latest.resetsAt ?? null };
+  let latest = exhausted[0];
+  if (!latest) return null;
+  let latestMs = parsedResetMs(latest.resetsAt);
+  for (let i = 1; i < exhausted.length; i++) {
+    const window = exhausted[i];
+    if (!window) continue;
+    const resetMs = parsedResetMs(window.resetsAt);
+    if (resetMs > latestMs) {
+      latest = window;
+      latestMs = resetMs;
+    }
+  }
+  return {
+    windowId: latest.id,
+    resetsAt: Number.isFinite(latestMs) ? (latest.resetsAt ?? null) : null,
+  };
 }
 
 export function findExhaustedQuotaWindow(
@@ -304,7 +321,8 @@ function createApiKeyStore<T extends ApiKeyThread>(
   const now = options.now ?? Date.now;
   const [view, setView] = createSignal<HarnessKeyView | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
-  const [switching, setSwitching] = createSignal(false);
+  const [switchCount, setSwitchCount] = createSignal(0);
+  const switching = () => switchCount() > 0;
   const [running, setRunning] = createSignal(0);
   const [switchFailure, setSwitchFailure] = createSignal<ModeSwitchFailure | null>(null);
   const [continuations, setContinuations] = createSignal<ReadonlyMap<string, ContinuationState>>(
@@ -312,6 +330,8 @@ function createApiKeyStore<T extends ApiKeyThread>(
   );
   let queue: Promise<unknown> = Promise.resolve();
   let failedThreadIds: readonly string[] | null = null;
+  let activeClient = untrack(options.client);
+  let hostEpoch = 0;
   let loadSeq = 0;
 
   const isLive = (thread: T) =>
@@ -341,6 +361,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
     });
 
   const load = async (): Promise<HarnessKeyView | null> => {
+    const epoch = hostEpoch;
     const seq = ++loadSeq;
     try {
       const next = readable(
@@ -350,21 +371,22 @@ function createApiKeyStore<T extends ApiKeyThread>(
           ),
         ),
       );
-      if (seq === loadSeq) commit(next);
+      if (epoch === hostEpoch && seq === loadSeq) commit(next);
       return next;
     } catch (err) {
-      if (seq === loadSeq)
+      if (epoch === hostEpoch && seq === loadSeq)
         setLoadError(errorText(err, { fallback: t("usage.apiKey.unreachable") }));
       throw err;
     }
   };
 
-  const apply = (next: HarnessKeyView) => {
+  const apply = (next: HarnessKeyView, epoch: number) => {
+    if (epoch !== hostEpoch) return;
     loadSeq += 1;
     commit(next);
   };
 
-  const putMode = async (mode: HarnessKeyMode) =>
+  const putMode = async (mode: HarnessKeyMode, epoch: number) =>
     apply(
       readable(
         parseKeyChange(
@@ -376,6 +398,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
           ),
         ),
       ),
+      epoch,
     );
 
   const setContinuation = (threadId: string, state: ContinuationState | null) =>
@@ -394,29 +417,36 @@ function createApiKeyStore<T extends ApiKeyThread>(
     return next.finally(() => setRunning((n) => n - 1));
   };
 
-  const putKey = async (apiKey: string) =>
-    apply(
-      readable(
-        parseKeyView(
-          await runRpc((client) =>
-            invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "save", {
-              harness: spec.harness,
-              apiKey,
-            }),
+  const putKey = (apiKey: string) => {
+    const epoch = hostEpoch;
+    return exclusive(async () => {
+      if (epoch !== hostEpoch) return;
+      apply(
+        readable(
+          parseKeyView(
+            await runRpc((client) =>
+              invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "save", {
+                harness: spec.harness,
+                apiKey,
+              }),
+            ),
           ),
         ),
-      ),
-    );
+        epoch,
+      );
+    });
+  };
 
   const planModeSwitch = async (): Promise<ModeSwitchPlan> => {
     const live = (await options.listThreads()).filter(isLive);
     return { restart: live.length, busy: live.filter(isBusy).length };
   };
 
-  const putKeyMode = async () => {
+  const putKeyMode = async (epoch: number) => {
     const current = await load();
+    if (epoch !== hostEpoch) return;
     if (!current?.hasKey) throw new Error(t("usage.apiKey.saveFirst"));
-    await putMode("key");
+    await putMode("key", epoch);
   };
 
   const markSpan = async (
@@ -432,12 +462,18 @@ function createApiKeyStore<T extends ApiKeyThread>(
       .catch(() => {});
   };
 
-  const restartThreads = async (target: HarnessKeyMode, retryIds?: readonly string[] | null) => {
+  const restartThreads = async (
+    target: HarnessKeyMode,
+    epoch: number,
+    retryIds?: readonly string[] | null,
+  ) => {
+    if (epoch !== hostEpoch) return;
     setSwitchFailure(null);
     let threads: readonly T[];
     try {
       threads = await options.listThreads();
     } catch (err) {
+      if (epoch !== hostEpoch) return;
       failedThreadIds = retryIds ?? null;
       setSwitchFailure({
         target,
@@ -445,6 +481,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
       });
       return;
     }
+    if (epoch !== hostEpoch) return;
     const nextFailed: string[] = [];
     const activeRetryIds = retryIds && retryIds.length > 0 ? retryIds : null;
     const byId = activeRetryIds ? new Map(threads.map((thread) => [thread.id, thread])) : null;
@@ -456,6 +493,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
           })
         : threads.filter(isThread);
     for (const thread of targets) {
+      if (epoch !== hostEpoch) return;
       const shouldRefresh = activeRetryIds !== null ? !thread.archivedAt : isLive(thread);
       if (shouldRefresh) {
         try {
@@ -465,9 +503,11 @@ function createApiKeyStore<T extends ApiKeyThread>(
           continue;
         }
       }
+      if (epoch !== hostEpoch) return;
       if (shouldRefresh || target === "subscription")
         await markSpan(thread, target, thread.updatedAt);
     }
+    if (epoch !== hostEpoch) return;
     failedThreadIds = nextFailed.length > 0 ? nextFailed : null;
     if (nextFailed.length > 0)
       setSwitchFailure({ target, message: restartFailure(nextFailed.length, target) });
@@ -475,31 +515,48 @@ function createApiKeyStore<T extends ApiKeyThread>(
 
   const runSwitch = async (
     target: HarnessKeyMode,
-    write: () => Promise<unknown>,
+    write: (epoch: number) => Promise<unknown>,
     retryIds?: readonly string[] | null,
   ) => {
     if (switching()) return;
-    setSwitching(true);
+    const epoch = hostEpoch;
+    setSwitchCount((n) => n + 1);
+    let released = false;
+    const releaseSwitch = () => {
+      if (released) return;
+      released = true;
+      setSwitchCount((n) => n - 1);
+    };
     try {
       await exclusive(async () => {
-        await write();
-        await restartThreads(target, retryIds);
+        try {
+          if (epoch !== hostEpoch) return;
+          await write(epoch);
+          if (epoch !== hostEpoch) return;
+          await restartThreads(target, epoch, retryIds);
+        } finally {
+          releaseSwitch();
+        }
       });
     } finally {
-      setSwitching(false);
+      releaseSwitch();
     }
   };
 
   const switchMode = (target: HarnessKeyMode) =>
-    runSwitch(target, target === "key" ? putKeyMode : () => putMode("subscription"));
+    runSwitch(
+      target,
+      target === "key" ? (epoch) => putKeyMode(epoch) : (epoch) => putMode("subscription", epoch),
+    );
 
   const retrySwitch = async () => {
     const target = switchFailure()?.target;
     if (!target) return;
     await runSwitch(
       target,
-      async () => {
+      async (epoch) => {
         const current = await load();
+        if (epoch !== hostEpoch) return;
         if (current && current.mode !== target) {
           throw new Error(
             current.mode === "key"
@@ -513,7 +570,9 @@ function createApiKeyStore<T extends ApiKeyThread>(
   };
 
   const removeKey = async () => {
-    const result = await exclusive(async () => {
+    const epoch = hostEpoch;
+    await exclusive(async () => {
+      if (epoch !== hostEpoch) return;
       const removed = readable(
         parseKeyChange(
           await runRpc((client) =>
@@ -521,10 +580,16 @@ function createApiKeyStore<T extends ApiKeyThread>(
           ),
         ),
       );
-      apply(removed);
-      return removed;
+      apply(removed, epoch);
+      if (removed.changed && epoch === hostEpoch) {
+        setSwitchCount((n) => n + 1);
+        try {
+          await restartThreads("subscription", epoch);
+        } finally {
+          setSwitchCount((n) => n - 1);
+        }
+      }
     });
-    if (result.changed) await runSwitch("subscription", () => Promise.resolve());
   };
 
   const assertEligibleContinue = (threadId: string) => {
@@ -533,35 +598,60 @@ function createApiKeyStore<T extends ApiKeyThread>(
       throw new Error(formatApiKeyIneligibleMessage(spec.harness));
   };
 
-  const continueOnKey = async (request: ContinueRequest) => {
+  const continueOnKey = async (request: ContinueRequest, epoch: number): Promise<boolean> => {
+    if (epoch !== hostEpoch) return false;
     assertEligibleContinue(request.threadId);
-    await putKeyMode();
+    await putKeyMode(epoch);
+    if (epoch !== hostEpoch) return false;
     await options.refreshThread(request.threadId);
+    if (epoch !== hostEpoch) return false;
     const thread = options.threads().find((candidate) => candidate.id === request.threadId);
     await markSpan({ id: request.threadId, labels: thread?.labels ?? {} }, "key", request.after);
+    if (epoch !== hostEpoch) return false;
     const report = hooks.findUsageReport(options.reports());
     if (report) void options.refreshUsage(report.id);
+    return true;
   };
 
   const continueThread = async (request: ContinueRequest) => {
     assertEligibleContinue(request.threadId);
     if (continuing(request.threadId)) return;
+    const epoch = hostEpoch;
     setContinuation(request.threadId, { turnKey: request.turnKey, busy: true, error: null });
     try {
-      await exclusive(() => continueOnKey(request));
+      const ready = await exclusive(() => continueOnKey(request, epoch));
+      if (!ready || epoch !== hostEpoch) return;
       await options.sendText(request.threadId, CONTINUE_PROMPT);
-      setContinuation(request.threadId, null);
+      if (epoch === hostEpoch) setContinuation(request.threadId, null);
     } catch (err) {
-      setContinuation(request.threadId, {
-        turnKey: request.turnKey,
-        busy: false,
-        error: errorText(err, { fallback: t("usage.apiKey.continueFailed") }),
-      });
+      if (epoch === hostEpoch) {
+        setContinuation(request.threadId, {
+          turnKey: request.turnKey,
+          busy: false,
+          error: errorText(err, { fallback: t("usage.apiKey.continueFailed") }),
+        });
+      }
     }
   };
 
   const refresh = () => {
-    if (options.client() && options.connected()) void untrack(load).catch(() => {});
+    const client = options.client();
+    const connected = options.connected();
+    if (client !== activeClient) {
+      activeClient = client;
+      hostEpoch += 1;
+      loadSeq += 1;
+      failedThreadIds = null;
+      batch(() => {
+        setView(null);
+        setLoadError(null);
+        setSwitchFailure(null);
+        setContinuations(new Map());
+      });
+    } else if (!connected) {
+      loadSeq += 1;
+    }
+    if (client && connected) void untrack(load).catch(() => {});
   };
   createEffect(refresh);
 
@@ -582,7 +672,11 @@ function createApiKeyStore<T extends ApiKeyThread>(
     planModeSwitch,
     switchMode,
     retrySwitch,
-    dispose: () => {},
+    dispose: () => {
+      hostEpoch += 1;
+      loadSeq += 1;
+      failedThreadIds = null;
+    },
   };
 }
 
@@ -609,10 +703,12 @@ type ModeSwitchStore = Pick<
 export function createModeSwitch(store: ModeSwitchStore, options: { harnessLabel?: string } = {}) {
   const harnessLabel = options.harnessLabel ?? "Antigravity";
   const [pending, setPending] = createSignal<PendingModeSwitch | null>(null);
-  const [planning, setPlanning] = createSignal(false);
+  const [planningCount, setPlanningCount] = createSignal(0);
   const [error, setError] = createSignal<string | null>(null);
+  let planSeq = 0;
 
   const apply = (target: HarnessKeyMode) => {
+    planSeq += 1;
     setPending(null);
     return store.switchMode(target).catch((err) =>
       setError(
@@ -625,42 +721,54 @@ export function createModeSwitch(store: ModeSwitchStore, options: { harnessLabel
   };
 
   const request = async (target: HarnessKeyMode) => {
+    if (store.busy()) return;
+    const seq = ++planSeq;
     setError(null);
     setPending(null);
-    setPlanning(true);
+    setPlanningCount((n) => n + 1);
     let plan: ModeSwitchPlan;
     try {
       plan = await store.planModeSwitch();
     } catch (err) {
-      setError(
-        t("usage.apiKey.listHarnessThreadsFailed", {
-          harness: harnessLabel,
-          error: errorText(err),
-        }),
-      );
+      if (seq === planSeq) {
+        setError(
+          t("usage.apiKey.listHarnessThreadsFailed", {
+            harness: harnessLabel,
+            error: errorText(err),
+          }),
+        );
+      }
       return;
     } finally {
-      setPlanning(false);
+      setPlanningCount((n) => n - 1);
     }
+    if (seq !== planSeq || store.busy()) return;
     if (plan.restart === 0) await apply(target);
     else setPending({ target, ...plan });
   };
 
   return {
     pending,
-    busy: () => planning() || store.busy(),
+    busy: () => planningCount() > 0 || store.busy(),
     failure: () => store.switchFailure(),
     error,
     dismissError: () => setError(null),
     request,
     confirm: async () => {
+      if (planningCount() > 0 || store.busy()) return;
       const current = pending();
       if (current) await apply(current.target);
     },
-    cancel: () => setPending(null),
+    cancel: () => {
+      planSeq += 1;
+      setPending(null);
+    },
     retry: () => {
+      if (planningCount() > 0 || store.busy()) return;
+      planSeq += 1;
+      setPending(null);
       setError(null);
-      store
+      void store
         .retrySwitch()
         .catch((err) =>
           setError(errorText(err, { fallback: t("usage.apiKey.restartFailedFallback") })),

@@ -69,7 +69,11 @@ function parseCronField(source: string, min: number, max: number): number[] | nu
     const start = isWildcard ? min : Number(match[2]);
     const end = isWildcard ? max : Number(endMatch ?? match[2]);
     if (start < min || end > max || start > end) return null;
-    for (let value = start; value <= end; value += Number(stepMatch ?? 1)) values.add(value);
+    const step = stepMatch === undefined ? 1 : Number(stepMatch);
+    if (!Number.isSafeInteger(step) || (stepMatch !== undefined && String(step) !== stepMatch)) {
+      return null;
+    }
+    for (let value = start; value <= end; value += step) values.add(value);
   }
   return [...values].sort((a, b) => a - b);
 }
@@ -137,6 +141,7 @@ function parseCronDay(
   const firstMonth = months[0];
   const firstDay = days[0];
   if (firstMonth === undefined || firstDay === undefined) return null;
+  if (!isRealDate(firstMonth, firstDay)) return null;
   return { kind: "annual_date", month: firstMonth, day: firstDay };
 }
 

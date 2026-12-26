@@ -72,6 +72,59 @@ export function hasMeaningfulNewThreadDraft(
   return Boolean(attachedCount > 0 || (draft?.text && draft.text.trim().length > 0));
 }
 
+const FORBIDDEN_OPTION_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const MAX_OPTION_DEPTH = 16;
+
+function sanitizeOptionValue(value: unknown, depth: number): unknown {
+  if (value === null || typeof value !== "object") return value;
+  if (depth >= MAX_OPTION_DEPTH) return null;
+  if (Array.isArray(value)) return value.map((item) => sanitizeOptionValue(item, depth + 1));
+  const clean: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (FORBIDDEN_OPTION_KEYS.has(key)) continue;
+    clean[key] = sanitizeOptionValue(entry, depth + 1);
+  }
+  return clean;
+}
+
+function sanitizeProviderOptions(
+  options: Record<string, unknown> | null,
+): Record<string, unknown> | null {
+  if (!options) return null;
+  const clean: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(options)) {
+    if (FORBIDDEN_OPTION_KEYS.has(key)) continue;
+    clean[key] = sanitizeOptionValue(entry, 1);
+  }
+  return clean;
+}
+
+function sameLocationIdentity(a: NewThreadLocation | null, b: NewThreadLocation | null): boolean {
+  if (a === null || b === null) return a === b;
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "workspace" && b.kind === "workspace") {
+    return a.workspaceId === b.workspaceId && (a.projectId ?? null) === (b.projectId ?? null);
+  }
+  if (a.kind === "worktree" && b.kind === "worktree") {
+    return a.projectId === b.projectId && (a.serverId ?? null) === (b.serverId ?? null);
+  }
+  if (a.kind === "directory" && b.kind === "directory") {
+    return (
+      a.directoryPath === b.directoryPath &&
+      (a.projectId ?? null) === (b.projectId ?? null) &&
+      (a.serverId ?? null) === (b.serverId ?? null)
+    );
+  }
+  return false;
+}
+
+export interface PendingSubmissionReuseTarget {
+  hostId?: string | null;
+  destination?: NewThreadLocation | null;
+  cwd?: string | null;
+  provider?: string | null;
+}
+
 export function loadNewThreadDraft(
   storage: Pick<Storage, "getItem"> | null = browserStorage(),
 ): NewThreadDraft {
@@ -82,18 +135,65 @@ export function loadNewThreadDraft(
     if (!raw) return empty;
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) return empty;
-    return parseNewThreadDraftRecord(parsed);
+    const draft = parseNewThreadDraftRecord(parsed);
+    return {
+      ...draft,
+      providerOptions: sanitizeProviderOptions(draft.providerOptions),
+    };
   } catch {
     return empty;
   }
 }
 
 export function canReusePendingSubmissionIds(
-  draft: Pick<NewThreadDraft, "pendingAgentId" | "pendingHadImages" | "pendingHadAttachments">,
+  draft: Pick<NewThreadDraft, "pendingAgentId" | "pendingHadImages" | "pendingHadAttachments"> &
+    Partial<Pick<NewThreadDraft, "hostId" | "destination" | "provider">>,
   imageCount = 0,
+  target?: PendingSubmissionReuseTarget,
 ): boolean {
-  if (!draft.pendingAgentId) return false;
-  return !draft.pendingHadAttachments && (!draft.pendingHadImages || imageCount > 0);
+  if (!draft.pendingAgentId?.trim()) return false;
+  if (draft.pendingHadAttachments || (draft.pendingHadImages && imageCount <= 0)) return false;
+
+  const pendingHost: string | null = hostIdFromKey(draft.pendingAgentId);
+  const hasDraftHostContext = draft.hostId !== undefined || draft.destination !== undefined;
+  let effectiveDraftHost: string | null = pendingHost;
+  if (hasDraftHostContext) {
+    const draftHost = draft.hostId ?? null;
+    const destHost = locationHostId(draft.destination);
+    if (draft.destination) {
+      if (draftHost !== null && draftHost !== destHost) return false;
+      effectiveDraftHost = destHost;
+    } else {
+      effectiveDraftHost = draftHost;
+    }
+    if (pendingHost !== effectiveDraftHost) return false;
+  }
+
+  if (target) {
+    if (target.hostId !== undefined) {
+      const targetHost = target.hostId ?? null;
+      if (targetHost !== pendingHost || targetHost !== effectiveDraftHost) return false;
+    }
+    if (
+      target.destination !== undefined &&
+      !sameLocationIdentity(draft.destination ?? null, target.destination ?? null)
+    ) {
+      return false;
+    }
+    if (target.cwd !== undefined) {
+      if (
+        draft.destination?.kind !== "directory" ||
+        draft.destination.directoryPath !== target.cwd
+      ) {
+        return false;
+      }
+    }
+    if (target.provider !== undefined && (draft.provider ?? null) !== (target.provider ?? null)) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 export function hasCreatedPendingThread(
@@ -523,8 +623,19 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       catalog: derived.catalog,
       harnessCatalogFor: derived.harnessCatalogFor,
       movedFolderId: derived.movedFolderId,
-      canReusePendingIds: canReusePendingSubmissionIds,
-      saveDraft: saveNewThreadDraft,
+      canReusePendingIds: (submittedDraft, imageCount) =>
+        canReusePendingSubmissionIds(submittedDraft, imageCount, {
+          hostId: remoteHostId(locationHostId(derived.draftLocation()) ?? derived.activeHostId()),
+          destination: derived.draftLocation(),
+          provider: derived.harnessEntry()?.provider ?? null,
+        }),
+      saveDraft: (next) =>
+        saveNewThreadDraft({
+          ...next,
+          hostId:
+            next.hostId ?? remoteHostId(locationHostId(next.destination) ?? derived.activeHostId()),
+          provider: next.provider ?? derived.harnessEntry()?.provider ?? null,
+        }),
       clearDraftIfFor: clearNewThreadDraftIfFor,
       patchStoredDraftFor,
       setError,
