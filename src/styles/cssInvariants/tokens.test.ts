@@ -363,6 +363,7 @@ const REDUCED_TRANSPARENCY_GLASS_PAIRS: readonly (readonly [fg: string, bg: stri
   ["--on-glass-text-muted", "--glass-smoked-bg"],
   ["--on-glass-text-muted", "--glass-queue-bg"],
   ["--on-glass-text-muted", "--glass-rail-bg"],
+  ["--on-glass-text-muted", "--on-glass-active"],
   ["--on-glass-text-muted-raised", "--glass-smoked-bg"],
 ];
 
@@ -401,6 +402,12 @@ const INK_LADDER = [
   "--text-muted-raised",
   "--text-secondary",
   "--text-primary",
+] as const;
+
+const REDUCED_ON_GLASS_INK_LADDER = [
+  "--on-glass-text-placeholder",
+  "--on-glass-text-muted",
+  "--on-glass-text-secondary",
 ] as const;
 
 const SLATE_SURFACE_LADDER = [
@@ -452,6 +459,94 @@ function findContrastFailures(
     }
   }
   return failures;
+}
+
+function parseColorRgba(
+  valueOrToken: string,
+  tokens: ReadonlyMap<string, string>,
+): { rgb: [number, number, number]; alpha: number } {
+  const resolved = resolveVarChain(valueOrToken, tokens);
+  const rgbMatch = RGB_RE.exec(resolved);
+  const rgbInner = rgbMatch?.[1];
+  if (rgbInner !== undefined) {
+    const parts = rgbInner.split(/[\s,/]+/).filter(Boolean);
+    if (parts.length < 3 || parts.length > 4) {
+      throw new Error(`Unsupported rgb() color: ${resolved}`);
+    }
+    const parseChannel = (part: string) =>
+      part.endsWith("%") ? (Number.parseFloat(part) / 100) * 255 : Number(part);
+    const [rPart, gPart, bPart, aPart] = parts;
+    if (!rPart || !gPart || !bPart) throw new Error(`Unsupported rgb() color: ${resolved}`);
+    const alpha =
+      aPart === undefined
+        ? 1
+        : aPart.endsWith("%")
+          ? Number.parseFloat(aPart) / 100
+          : Number(aPart);
+    return { rgb: [parseChannel(rPart), parseChannel(gPart), parseChannel(bPart)], alpha };
+  }
+  return { rgb: parseOpaqueHexToRgb(resolveOpaqueHex(resolved, tokens)), alpha: 1 };
+}
+
+function compositeOverHex(
+  valueOrToken: string,
+  bgHex: string,
+  tokens: ReadonlyMap<string, string>,
+): string {
+  const fg = parseColorRgba(valueOrToken, tokens);
+  const bg = parseOpaqueHexToRgb(bgHex);
+  const alpha = Math.min(1, Math.max(0, fg.alpha));
+  return rgbToHex(
+    fg.rgb[0] * alpha + bg[0] * (1 - alpha),
+    fg.rgb[1] * alpha + bg[1] * (1 - alpha),
+    fg.rgb[2] * alpha + bg[2] * (1 - alpha),
+  );
+}
+
+function findBlackGlassHierarchyOffenders(
+  black: ReadonlyMap<string, string>,
+  slateCanvasL: number,
+): string[] {
+  const offenders: string[] = [];
+  const canvasHex = resolveOpaqueHex("--bg-canvas", black);
+  const barHex = compositeOverHex("--glass-bar-bg", canvasHex, black);
+  const pillHex = compositeOverHex("--glass-pill-bg", canvasHex, black);
+  const smokedHex = compositeOverHex("--glass-smoked-bg", canvasHex, black);
+  const barL = hexToOklch(barHex).l;
+  const pillL = hexToOklch(pillHex).l;
+  const smokedL = hexToOklch(smokedHex).l;
+
+  if (!(barL < pillL && pillL < smokedL)) {
+    offenders.push(
+      `Expected composited bar (${barHex}, L=${barL.toFixed(4)}) < pill (${pillHex}, L=${pillL.toFixed(4)}) < smoked (${smokedHex}, L=${smokedL.toFixed(4)})`,
+    );
+  }
+  const deltaL = smokedL - barL;
+  if (deltaL > 0.02) {
+    offenders.push(
+      `Composer->Popover delta L=${deltaL.toFixed(4)} (${barHex} -> ${smokedHex}) exceeds 0.02`,
+    );
+  }
+  if (!(smokedL < slateCanvasL)) {
+    offenders.push(
+      `Black popover (${smokedHex}, L=${smokedL.toFixed(4)}) must stay calmer than Slate canvas (L=${slateCanvasL.toFixed(4)})`,
+    );
+  }
+
+  for (const [glassToken, tintToken] of [
+    ["--glass-hover", "--glass-tint-hover"],
+    ["--glass-active", "--glass-tint-active"],
+  ] as const) {
+    const directHex = compositeOverHex(glassToken, canvasHex, black);
+    const tintedHex = compositeOverHex(tintToken, pillHex, black);
+    const diff = Math.abs(hexToOklch(directHex).l - hexToOklch(tintedHex).l);
+    if (diff > 0.01) {
+      offenders.push(
+        `${glassToken} (${directHex}) diverges from ${tintToken} over pill (${tintedHex}) by dL=${diff.toFixed(4)}`,
+      );
+    }
+  }
+  return offenders;
 }
 
 function findLadderFailures(
@@ -569,6 +664,17 @@ describe("static token contrast, ladder, polarity, and workbench sync contracts"
     expect(findLadderFailures(black, BLACK_SURFACE_LADDER, "black surfaces")).toEqual([]);
     expect(findLadderFailures(black, INK_LADDER, "black inks")).toEqual([]);
 
+    for (const mode of ALL_MODES.filter((entry) => entry.reducedTransparency)) {
+      const reducedTokens = resolveTokenMap(TOKEN_RULES, mode);
+      expect(
+        findLadderFailures(
+          reducedTokens,
+          REDUCED_ON_GLASS_INK_LADDER,
+          `${mode.name} on-glass inks`,
+        ),
+      ).toEqual([]);
+    }
+
     for (const [name, tokens] of [
       ["slate", slate],
       ["black", black],
@@ -588,6 +694,40 @@ describe("static token contrast, ladder, polarity, and workbench sync contracts"
     expect(findLadderFailures(inverted, ["--bg-surface", "--bg-canvas"], "inverted")).toHaveLength(
       1,
     );
+  });
+
+  it("keeps Black composited floating-glass hierarchy bounded and pill hover/active states aligned", () => {
+    const slate = resolveTokenMap(TOKEN_RULES, SLATE_MODE);
+    const black = resolveTokenMap(TOKEN_RULES, BLACK_MODE);
+    const slateCanvasL = hexToOklch(resolveOpaqueHex("--bg-canvas", slate)).l;
+
+    expect(findBlackGlassHierarchyOffenders(black, slateCanvasL)).toEqual([]);
+
+    const blackMutedL = hexToOklch(resolveOpaqueHex("--text-muted", black)).l;
+    const slateMutedL = hexToOklch(resolveOpaqueHex("--text-muted", slate)).l;
+    expect(blackMutedL).toBeLessThan(slateMutedL);
+
+    const overshooting = resolveTokenMap(
+      parseRules(
+        TOKENS,
+        `
+          :root {
+            --glass-tint-hover: rgba(205, 228, 255, 0.08);
+            --glass-tint-active: rgba(205, 228, 255, 0.13);
+          }
+          :root[data-surface="amoled"] {
+            --bg-canvas: #000;
+            --glass-bar-bg: rgba(18, 22, 28, 0.88);
+            --glass-pill-bg: rgba(24, 29, 36, 0.84);
+            --glass-smoked-bg: rgba(24, 29, 36, 0.92);
+            --glass-hover: rgba(41, 48, 57, 0.85);
+            --glass-active: rgba(51, 59, 69, 0.86);
+          }
+        `,
+      ),
+      BLACK_MODE,
+    );
+    expect(findBlackGlassHierarchyOffenders(overshooting, slateCanvasL).length).toBeGreaterThan(0);
   });
 
   it("resolves every Black VISUAL_THEME_TOKEN_MAP entry to a valid hex color in tokens.css", () => {

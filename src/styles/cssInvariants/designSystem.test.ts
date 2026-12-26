@@ -230,6 +230,50 @@ function findMaterialParityOffenders(rules: readonly Rule[]): string[] {
   return offenders;
 }
 
+function findAmoledSpecificityParityOffenders(rules: readonly Rule[]): string[] {
+  const COMBINED_CONTRAST_REDUCED =
+    "@media (prefers-contrast: more) and (prefers-reduced-transparency: reduce)";
+  const collectDecls = (selector: string, media?: string) =>
+    new Map(
+      rules
+        .filter(
+          (r) =>
+            r.file === TOKENS &&
+            r.selector === selector &&
+            (media ? r.context.includes(media) : r.context.length === 0),
+        )
+        .flatMap((r) => r.entries),
+    );
+
+  const rootReduced = collectDecls(":root", REDUCED_TRANSPARENCY);
+  const rootContrast = collectDecls(":root", HIGH_CONTRAST);
+  const rootCombined = collectDecls(":root", COMBINED_CONTRAST_REDUCED);
+  const amoledBase = collectDecls(':root[data-surface="amoled"]');
+  const amoledReduced = collectDecls(':root[data-surface="amoled"]', REDUCED_TRANSPARENCY);
+  const amoledContrast = collectDecls(':root[data-surface="amoled"]', HIGH_CONTRAST);
+  const amoledCombined = collectDecls(':root[data-surface="amoled"]', COMBINED_CONTRAST_REDUCED);
+
+  const offenders: string[] = [];
+  for (const [token, baseVal] of amoledBase) {
+    if (!token.startsWith("--")) continue;
+    if (rootReduced.has(token) && !amoledReduced.has(token)) {
+      offenders.push(`${token}: missing ${REDUCED_TRANSPARENCY} override on amoled`);
+    }
+    if (rootContrast.has(token)) {
+      const hiVal = amoledContrast.get(token);
+      const varRef = /^var\(\s*(--[a-z0-9-]+)\s*\)$/i.exec(baseVal)?.[1];
+      const delegatedToSteppedVar = varRef !== undefined && amoledContrast.has(varRef);
+      if (!delegatedToSteppedVar && (!hiVal || hiVal === baseVal)) {
+        offenders.push(`${token}: missing stepped-up ${HIGH_CONTRAST} override on amoled`);
+      }
+    }
+    if (rootCombined.has(token) && !amoledCombined.has(token)) {
+      offenders.push(`${token}: missing ${COMBINED_CONTRAST_REDUCED} override on amoled`);
+    }
+  }
+  return offenders;
+}
+
 function findMissingReducedOnGlassOffenders(rules: readonly Rule[]): string[] {
   const rootTokens = [
     ...new Set(
@@ -2214,6 +2258,49 @@ describe("design system CSS guardrails", () => {
       amoledRimOffenders,
       `Keep --glass-rim-* under :root[data-surface="amoled"] compatible with ${HIGH_CONTRAST} and ${REDUCED_TRANSPARENCY} in ${TOKENS}`,
     ).toEqual([]);
+
+    expect(
+      findAmoledSpecificityParityOffenders(RULES),
+      `Mirror every base :root[data-surface="amoled"] token overridden in :root media blocks across ${REDUCED_TRANSPARENCY}, ${HIGH_CONTRAST}, and combined blocks in ${TOKENS}`,
+    ).toEqual([]);
+
+    const badAmoledParity = parseRules(
+      TOKENS,
+      `
+        :root {
+          --on-glass-hover: rgba(205, 228, 255, 0.065);
+          --on-glass-border-subtle: rgba(215, 232, 255, 0.08);
+        }
+        :root[data-surface="amoled"] {
+          --on-glass-hover: rgba(205, 228, 255, 0.045);
+          --on-glass-border-subtle: rgba(215, 232, 255, 0.055);
+        }
+        @media (prefers-reduced-transparency: reduce) {
+          :root {
+            --on-glass-hover: var(--bg-control);
+            --on-glass-border-subtle: var(--border-subtle);
+          }
+          :root[data-surface="amoled"] {
+            --on-glass-border-subtle: var(--border-subtle);
+          }
+        }
+        @media (prefers-contrast: more) {
+          :root {
+            --on-glass-border-subtle: rgba(215, 232, 255, 0.18);
+          }
+        }
+        @media (prefers-contrast: more) and (prefers-reduced-transparency: reduce) {
+          :root {
+            --on-glass-border-subtle: var(--border-subtle);
+          }
+        }
+      `,
+    );
+    expect(findAmoledSpecificityParityOffenders(badAmoledParity)).toEqual([
+      "--on-glass-hover: missing @media (prefers-reduced-transparency: reduce) override on amoled",
+      "--on-glass-border-subtle: missing stepped-up @media (prefers-contrast: more) override on amoled",
+      "--on-glass-border-subtle: missing @media (prefers-contrast: more) and (prefers-reduced-transparency: reduce) override on amoled",
+    ]);
 
     const vibrancyOffenders = RULES.flatMap((r) =>
       splitSelectorList(r.selector)

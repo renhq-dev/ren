@@ -400,14 +400,14 @@
   --bg-surface-3: #272e39;
   --bg-surface-4: #343d4a;
   --bg-card-soft: #0c0f13;
-  --bg-user-bubble: #13171d;
+  --bg-user-bubble: #11151b;
   --bg-group-card: #151920;
   --bg-scrim: rgba(0, 0, 0, 0.68);
   --bg-media: #000;
 
   --text-primary: #e6eaf2;
   --text-secondary: #aab2c2;
-  --text-muted: #828da2;
+  --text-muted: #79859a;
   --text-muted-raised: #8f99ad;
   --text-placeholder: #747e91;
 
@@ -422,16 +422,45 @@
 
   --code-card-header-bg: rgba(205, 228, 255, 0.024);
 
-  --glass-pill-bg: rgba(24, 29, 36, 0.84);
+  --glass-pill-bg: rgba(20, 24, 30, 0.86);
   --glass-bar-bg: rgba(18, 22, 28, 0.88);
   --glass-queue-bg: rgba(14, 17, 22, 0.88);
-  --glass-smoked-bg: rgba(24, 29, 36, 0.92);
+  --glass-smoked-bg: rgba(20, 24, 30, 0.92);
   --glass-peek-bg: rgba(12, 15, 19, 0.94);
   --glass-rail-bg: rgba(9, 11, 15, 0.86);
-  --glass-hover: rgba(41, 48, 57, 0.85);
-  --glass-active: rgba(51, 59, 69, 0.86);
+  --glass-hover: rgba(32, 37, 45, 0.86);
+  --glass-active: rgba(40, 46, 54, 0.86);
+  --glass-tint-rest: rgba(205, 228, 255, 0.038);
+  --glass-tint-hover: rgba(205, 228, 255, 0.055);
+  --glass-tint-active: rgba(205, 228, 255, 0.09);
+  --glass-rim-micro: linear-gradient(
+    180deg,
+    rgba(222, 236, 255, 0.062) 0%,
+    rgba(218, 234, 255, 0.046) 100%
+  );
+  --glass-rim-pill: linear-gradient(
+    180deg,
+    rgba(222, 236, 255, 0.065) 0%,
+    rgba(218, 234, 255, 0.048) 100%
+  );
+  --glass-rim-smoked: linear-gradient(
+    180deg,
+    rgba(222, 236, 255, 0.048) 0%,
+    rgba(218, 234, 255, 0.036) 100%
+  );
+  --glass-bevel: inset 0 1px 0 rgba(232, 242, 255, 0.022);
   --glass-danger-bg: rgba(38, 17, 21, 0.94);
 
+  --on-glass-surface: rgba(205, 228, 255, 0.032);
+  --on-glass-card-soft: rgba(205, 228, 255, 0.025);
+  --on-glass-hover: rgba(205, 228, 255, 0.045);
+  --on-glass-control: rgba(205, 228, 255, 0.06);
+  --on-glass-active: rgba(205, 228, 255, 0.085);
+  --on-glass-surface-3: rgba(205, 228, 255, 0.115);
+  --on-glass-surface-4: rgba(205, 228, 255, 0.155);
+  --on-glass-border-subtle: rgba(215, 232, 255, 0.055);
+  --on-glass-border-default: rgba(215, 232, 255, 0.085);
+  --on-glass-border-strong: rgba(215, 232, 255, 0.12);
   --on-glass-border-control: var(--border-control);
   --on-glass-text-placeholder: rgba(248, 250, 255, 0.48);
 
@@ -562,15 +591,33 @@
   }
 
   :root[data-surface="amoled"] {
+    --text-muted: #828da2;
     --glass-pill-bg: var(--bg-user-bubble);
     --glass-bar-bg: var(--bg-raised);
     --glass-queue-bg: var(--bg-card-soft);
     --glass-smoked-bg: var(--bg-group-card);
     --glass-peek-bg: var(--bg-card-soft);
     --glass-rail-bg: var(--bg-surface);
+    --glass-rim-micro: none;
+    --glass-rim-pill: none;
+    --glass-rim-smoked: none;
+    --glass-bevel: var(--specular);
+    --glass-tint-rest: var(--bg-control);
+    --glass-tint-hover: var(--bg-control);
+    --glass-tint-active: var(--bg-active);
     --glass-hover: var(--bg-control);
     --glass-active: var(--bg-active);
+    --on-glass-surface: var(--bg-surface);
+    --on-glass-card-soft: var(--bg-card-soft);
     --on-glass-hover: var(--bg-control);
+    --on-glass-control: var(--bg-control);
+    --on-glass-active: var(--bg-active);
+    --on-glass-surface-3: var(--bg-surface-3);
+    --on-glass-surface-4: var(--bg-surface-4);
+    --on-glass-border-subtle: var(--border-subtle);
+    --on-glass-border-default: var(--border-default);
+    --on-glass-border-strong: var(--border-strong);
+    --on-glass-border-control: var(--border-control);
     --on-glass-text-muted: var(--text-muted);
     --on-glass-text-placeholder: #7b8599;
     --glass-danger-bg: #261115;
@@ -634,11 +681,39 @@
     --border-control: var(--text-muted);
     --scrollbar-thumb: var(--text-muted);
     --code-card-border: var(--border-default);
+    --glass-rim-micro: linear-gradient(
+      180deg,
+      rgba(222, 236, 255, 0.2) 0%,
+      rgba(218, 234, 255, 0.16) 100%
+    );
+    --glass-rim-pill: linear-gradient(
+      180deg,
+      rgba(222, 236, 255, 0.22) 0%,
+      rgba(218, 234, 255, 0.18) 100%
+    );
+    --glass-rim-smoked: linear-gradient(
+      180deg,
+      rgba(222, 236, 255, 0.18) 0%,
+      rgba(218, 234, 255, 0.14) 100%
+    );
+    --on-glass-border-subtle: rgba(215, 232, 255, 0.16);
+    --on-glass-border-default: rgba(215, 232, 255, 0.24);
+    --on-glass-border-strong: rgba(215, 232, 255, 0.32);
   }
 }
 
 @media (prefers-contrast: more) and (prefers-reduced-transparency: reduce) {
   :root {
+    --glass-rim-micro: none;
+    --glass-rim-pill: none;
+    --glass-rim-smoked: none;
+    --on-glass-border-subtle: var(--border-subtle);
+    --on-glass-border-default: var(--border-default);
+    --on-glass-border-strong: var(--border-strong);
+    --on-glass-border-control: var(--border-control);
+  }
+
+  :root[data-surface="amoled"] {
     --glass-rim-micro: none;
     --glass-rim-pill: none;
     --glass-rim-smoked: none;
