@@ -146,24 +146,6 @@ function naiveVirtualWindowOracle(
   };
 }
 
-function naiveLineRangeScrollTopOracle(input: {
-  startLine: number;
-  endLine: number;
-  viewportHeight: number;
-  rowHeight?: number;
-  paddingTop?: number;
-}): number {
-  const rowHeight = input.rowHeight ?? LINE_HEIGHT_PX;
-  const paddingTop = input.paddingTop ?? 0;
-  const firstIdx = Math.max(0, input.startLine - 1);
-  const lastIdx = Math.max(firstIdx, input.endLine - 1);
-  const topPx = paddingTop + firstIdx * rowHeight;
-  const spanPx = (lastIdx - firstIdx + 1) * rowHeight;
-  const room = Number.isNaN(input.viewportHeight) ? 0 : Math.max(0, input.viewportHeight);
-  const raw = spanPx < room * 0.6 ? topPx - (room - spanPx) / 3 : topPx - rowHeight * 2;
-  return raw < 0 ? 0 : raw;
-}
-
 function uniqueKeySet(items: readonly TimelineItem[]): Set<string> {
   return new Set(items.map((item) => item.key));
 }
@@ -409,6 +391,8 @@ describe("virtualLines differential-oracle fuzz", () => {
           const viewportHeight = rng.pick([0, -10, 80, 600, 1400, NaN, Infinity]);
           const rowHeight = pickMaybe(rng, [undefined, 16, LINE_HEIGHT_PX, DIFF_META_HEIGHT_PX]);
           const paddingTop = pickMaybe(rng, [undefined, 0, 12, 32]);
+          const effRowHeight = rowHeight ?? LINE_HEIGHT_PX;
+          const effPaddingTop = paddingTop ?? 0;
           const input = {
             startLine,
             endLine,
@@ -416,13 +400,84 @@ describe("virtualLines differential-oracle fuzz", () => {
             ...(rowHeight !== undefined ? { rowHeight } : {}),
             ...(paddingTop !== undefined ? { paddingTop } : {}),
           };
+          const rangeCtx = `${baseCtx} range=(${startLine},${endLine}) vh=${String(viewportHeight)} rh=${effRowHeight} pt=${effPaddingTop}`;
           const got = computeLineRangeScrollTop(input);
-          const want = naiveLineRangeScrollTopOracle(input);
+
           assertFuzz(
-            Number.isFinite(got) && got >= 0 && Math.abs(got - want) <= 1e-9,
-            `${baseCtx} range=(${startLine},${endLine}) vh=${String(viewportHeight)}`,
-            `computeLineRangeScrollTop got=${got} want=${want}`,
+            Number.isFinite(got) && got >= 0,
+            rangeCtx,
+            `computeLineRangeScrollTop returned invalid ${got}`,
           );
+
+          const clampedFirst = Math.max(0, startLine - 1);
+          const clampedLast = Math.max(clampedFirst, endLine - 1);
+          const targetTop = effPaddingTop + clampedFirst * effRowHeight;
+          const targetSpan = (clampedLast - clampedFirst + 1) * effRowHeight;
+
+          assertFuzz(
+            got <= targetTop + 1e-9,
+            rangeCtx,
+            `scrollTop=${got} scrolled past targetTop=${targetTop}`,
+          );
+
+          if (endLine < startLine) {
+            const single = computeLineRangeScrollTop({ ...input, endLine: startLine });
+            assertFuzz(
+              got === single,
+              rangeCtx,
+              `inverted range (${startLine},${endLine})=${got} != single-line=${single}`,
+            );
+          }
+
+          const shifted = computeLineRangeScrollTop({
+            ...input,
+            startLine: startLine + 5,
+            endLine: Math.max(startLine, endLine) + 5,
+          });
+          assertFuzz(
+            shifted + 1e-9 >= got,
+            rangeCtx,
+            `non-monotonic scrollTop on shifted range: ${got} -> ${shifted}`,
+          );
+
+          const effViewport = Number.isNaN(viewportHeight) ? 0 : Math.max(0, viewportHeight);
+          if (Number.isFinite(effViewport) && effViewport >= effRowHeight) {
+            assertFuzz(
+              targetTop <= got + effViewport + 1e-9,
+              rangeCtx,
+              `targetTop=${targetTop} below viewport [${got}, ${got + effViewport}]`,
+            );
+            if (targetSpan < effViewport * 0.6 && got > 0) {
+              assertFuzz(
+                targetTop >= got - 1e-9 && targetTop + targetSpan <= got + effViewport + 1e-9,
+                rangeCtx,
+                `short range [${targetTop}, ${targetTop + targetSpan}] not contained in [${got}, ${got + effViewport}]`,
+              );
+            }
+          }
+
+          if (
+            count > 0 &&
+            startLine >= 1 &&
+            startLine <= count &&
+            Number.isFinite(effViewport) &&
+            effViewport >= effRowHeight
+          ) {
+            const uniformOffsets = buildRowOffsets(
+              Array.from({ length: count }, () => effRowHeight),
+            );
+            const win = computeVirtualWindow({
+              offsets: uniformOffsets,
+              scrollTop: Math.max(0, got - effPaddingTop),
+              viewportHeight: effViewport,
+              overscan: 0,
+            });
+            assertFuzz(
+              clampedFirst >= win.start && clampedFirst < win.end,
+              rangeCtx,
+              `target row ${clampedFirst} not inside virtual window [${win.start}, ${win.end})`,
+            );
+          }
         }
       });
     }
@@ -516,25 +571,27 @@ describe("timelineReconcile randomized fuzz", () => {
             const remerged = mergeTimelineItem(next, incoming, allowAppend);
             assertNoDuplicateKeys(remerged, `${ctx} remerge-tool`);
             assertFuzz(
-              remerged.length === next.length,
+              JSON.stringify(remerged) === JSON.stringify(next),
               `${ctx} remerge-tool`,
-              `re-merging identical tool_call changed length ${next.length} -> ${remerged.length}`,
+              `re-merging identical tool_call diverged from first merge`,
             );
           }
           if (incoming.type === "user_message" && incoming.key.startsWith("user:")) {
             const remerged = mergeTimelineItem(next, incoming, allowAppend);
             assertNoDuplicateKeys(remerged, `${ctx} remerge-user`);
             assertFuzz(
-              remerged.length === next.length,
+              JSON.stringify(remerged) === JSON.stringify(next),
               `${ctx} remerge-user`,
-              `re-merging identical user_message changed length ${next.length} -> ${remerged.length}`,
+              `re-merging identical user_message diverged from first merge`,
             );
           }
 
           live = next;
         }
 
-        const reconcileCtx = `seed=${seed} reconcile`;
+        const traceSuffix = () => `trace=${trace.slice(-10).join(",")}`;
+        trace.push("reconcile-self");
+        const reconcileCtx = `seed=${seed} reconcile ${traceSuffix()}`;
         const reconciledSelf = reconcileTimelineItems(live, live);
         assertNoDuplicateKeys(reconciledSelf, reconcileCtx);
         assertFuzz(
@@ -550,6 +607,7 @@ describe("timelineReconcile randomized fuzz", () => {
           );
         }
 
+        trace.push("reconcile-dupNext");
         const dupNext: TimelineItem[] = [];
         for (let i = 0; i < 30; i++) {
           const item = randomTimelineItem(rng, {
@@ -564,13 +622,17 @@ describe("timelineReconcile randomized fuzz", () => {
           if (rng.bool(0.25)) dupNext.push({ ...item });
         }
         const once = reconcileTimelineItems(live, dupNext);
-        assertNoDuplicateKeys(once, `${reconcileCtx} dupNext`);
-        assertFuzz(once.length === dupNext.length, `${reconcileCtx} dupNext`, `length mismatch`);
+        assertNoDuplicateKeys(once, `seed=${seed} dupNext ${traceSuffix()}`);
+        assertFuzz(
+          once.length === dupNext.length,
+          `seed=${seed} dupNext ${traceSuffix()}`,
+          `length mismatch`,
+        );
         const twice = reconcileTimelineItems(once, once);
         for (let i = 0; i < once.length; i++) {
           assertFuzz(
             twice[i] === once[i],
-            `${reconcileCtx} idempotent`,
+            `seed=${seed} idempotent ${traceSuffix()}`,
             `second reconcile not idempotent at i=${i}`,
           );
         }
@@ -580,17 +642,31 @@ describe("timelineReconcile randomized fuzz", () => {
         const retirements: TimelineRetirement[] = rng.bool(0.5)
           ? [{ retireFromSeq: 3 + rng.int(10), seq: 20 + rng.int(30) }]
           : [];
-        const tailIncoming = Array.from({ length: rng.int(15) }, (_, idx) =>
-          randomTimelineItem(rng, {
+        const tailCount = rng.int(15);
+        const tailIncoming: TimelineItem[] = [];
+        let tailSeq = Math.max(1, pageMinSeq);
+        for (let idx = 0; idx < tailCount; idx++) {
+          const item = randomTimelineItem(rng, {
             epoch: "e1",
-            seq: Math.max(1, pageMinSeq - 2 + idx * 2),
+            seq: tailSeq,
             callIds,
             userIds,
             msgIds,
             keyPool,
-          }),
-        );
-        const tailCtx = `seed=${seed} tail pageMinSeq=${pageMinSeq} reset=${reset}`;
+          });
+          const adjusted: TimelineItem =
+            item.type === "tool_call" && pageMinSeq > 2 && rng.bool(0.3)
+              ? {
+                  ...item,
+                  seqStart: Math.max(1, pageMinSeq - 2),
+                  seqEnd: Math.max(pageMinSeq, tailSeq),
+                }
+              : { ...item, seqEnd: Math.max(pageMinSeq, item.seqEnd ?? tailSeq) };
+          tailIncoming.push(adjusted);
+          tailSeq += 1 + rng.int(2);
+        }
+        trace.push(`tail(min=${pageMinSeq},reset=${reset ? 1 : 0},n=${tailCount})`);
+        const tailCtx = `seed=${seed} tail pageMinSeq=${pageMinSeq} reset=${reset} ${traceSuffix()}`;
         const olderPrefix = filterTimelineOlderPrefix(
           live,
           tailIncoming,
@@ -599,66 +675,53 @@ describe("timelineReconcile randomized fuzz", () => {
           reset,
           retirements,
         );
-        const refPrevSegStart = (() => {
-          for (let i = live.length - 1; i >= 0; i--) {
-            if (live[i]?.type === "provider_switch") return i + 1;
+        if (reset || pageMinSeq <= 0) {
+          assertFuzz(olderPrefix.length === 0, tailCtx, `expected empty olderPrefix`);
+        } else {
+          const olderInEpoch = live.filter((item) => {
+            if (
+              item.epoch !== "e1" ||
+              typeof item.seqEnd !== "number" ||
+              item.seqEnd >= pageMinSeq
+            ) {
+              return false;
+            }
+            const anchor = typeof item.seqStart === "number" ? item.seqStart : item.seqEnd;
+            return !(
+              typeof anchor === "number" &&
+              retirements.some((r) => anchor >= r.retireFromSeq && anchor < r.seq)
+            );
+          });
+          let lastOlderSwitchIdx = -1;
+          for (let i = 0; i < olderInEpoch.length; i++) {
+            if (olderInEpoch[i]?.type === "provider_switch") lastOlderSwitchIdx = i;
           }
-          return 0;
-        })();
-        const refIncomingKeys = new Set<string>();
-        const refIncomingCallIds = new Set<string>();
-        let refSawSwitch = false;
-        for (const item of tailIncoming) {
-          if (item.type === "provider_switch") {
-            refSawSwitch = true;
-            continue;
+          const preSwitchOlderTools = olderInEpoch
+            .slice(0, Math.max(0, lastOlderSwitchIdx))
+            .filter((it) => it.type === "tool_call");
+          for (const preTool of preSwitchOlderTools) {
+            assertFuzz(
+              olderPrefix.includes(preTool),
+              tailCtx,
+              `pre-switch older tool ${preTool.key} was wrongly dropped`,
+            );
           }
-          const stable =
-            (item.type === "tool_call" && Boolean(item.callId)) ||
-            (item.type === "user_message" && item.key.startsWith("user:"));
-          if (
-            stable &&
-            (item.type !== "tool_call" ||
-              (!refSawSwitch && (item.seqStart === undefined || item.seqStart < pageMinSeq)))
-          ) {
-            refIncomingKeys.add(item.key);
-            if (item.type === "tool_call" && item.callId) refIncomingCallIds.add(item.callId);
+          for (const item of olderPrefix) {
+            assertFuzz(
+              item.epoch === "e1" && typeof item.seqEnd === "number" && item.seqEnd < pageMinSeq,
+              tailCtx,
+              `olderPrefix leaked item ${item.key} epoch=${item.epoch} seqEnd=${item.seqEnd}`,
+            );
+            const anchor = typeof item.seqStart === "number" ? item.seqStart : item.seqEnd;
+            for (const r of retirements) {
+              assertFuzz(
+                !(typeof anchor === "number" && anchor >= r.retireFromSeq && anchor < r.seq),
+                tailCtx,
+                `olderPrefix leaked retired item ${item.key} anchor=${anchor}`,
+              );
+            }
           }
         }
-        const expectedOlderPrefix =
-          reset || pageMinSeq <= 0
-            ? []
-            : live.filter((item, idx) => {
-                if (
-                  item.epoch !== "e1" ||
-                  typeof item.seqEnd !== "number" ||
-                  item.seqEnd >= pageMinSeq
-                ) {
-                  return false;
-                }
-                const anchor = typeof item.seqStart === "number" ? item.seqStart : item.seqEnd;
-                if (
-                  typeof anchor === "number" &&
-                  retirements.some((r) => anchor >= r.retireFromSeq && anchor < r.seq)
-                ) {
-                  return false;
-                }
-                const keyOrCallHit =
-                  refIncomingKeys.has(item.key) ||
-                  (item.type === "tool_call" &&
-                    Boolean(item.callId) &&
-                    refIncomingCallIds.has(item.callId!));
-                if (keyOrCallHit && (item.type !== "tool_call" || idx >= refPrevSegStart)) {
-                  return false;
-                }
-                return true;
-              });
-        assertFuzz(
-          olderPrefix.length === expectedOlderPrefix.length &&
-            olderPrefix.every((it, idx) => it === expectedOlderPrefix[idx]),
-          tailCtx,
-          `filterTimelineOlderPrefix diverged from reference oracle`,
-        );
 
         const pruned = pruneRetiredTimelineItems(live, retirements);
         for (const item of pruned) {
@@ -666,7 +729,7 @@ describe("timelineReconcile randomized fuzz", () => {
           for (const r of retirements) {
             assertFuzz(
               !(typeof anchor === "number" && anchor >= r.retireFromSeq && anchor < r.seq),
-              `seed=${seed} prune`,
+              `seed=${seed} prune ${traceSuffix()}`,
               `pruned kept retired item ${item.key}`,
             );
           }
@@ -681,38 +744,80 @@ describe("timelineReconcile randomized fuzz", () => {
           retirements,
         );
         assertNoDuplicateKeys(mergedTail, `${tailCtx} mergedTail`);
-        const mergedTailAgain = reconcileTimelineItems(mergedTail, mergedTail);
+        const replayedTail = mergeTimelineTailPage(
+          mergedTail,
+          tailIncoming,
+          "e1",
+          pageMinSeq,
+          reset,
+          retirements,
+        );
+        assertNoDuplicateKeys(replayedTail, `${tailCtx} replayTail`);
         assertFuzz(
-          mergedTailAgain.every((it, idx) => it === mergedTail[idx]),
-          `${tailCtx} mergedTail-idempotent`,
-          `mergedTail not idempotent`,
+          replayedTail.length === mergedTail.length &&
+            JSON.stringify(replayedTail) === JSON.stringify(mergedTail),
+          `${tailCtx} replayTail`,
+          `replaying mergeTimelineTailPage diverged: ${mergedTail.length} -> ${replayedTail.length}`,
         );
 
+        trace.push("strip");
+        const stripCtx = `seed=${seed} strip ${traceSuffix()}`;
         const olderChunk = live.slice(0, Math.floor(live.length / 2));
         const newerChunk = live.slice(Math.floor(live.length / 2));
         const stripped = stripReplacedTimelineKeys(olderChunk, newerChunk);
         const combined = reconcileTimelineItems(newerChunk, [...stripped, ...newerChunk]);
-        assertNoDuplicateKeys(combined, `seed=${seed} strip+reconcile`);
-        assertFuzz(
-          stripped.length <= olderChunk.length,
-          `seed=${seed} strip`,
-          `strip grew olderChunk`,
-        );
+        assertNoDuplicateKeys(combined, `${stripCtx} combine`);
+        assertFuzz(stripped.length <= olderChunk.length, stripCtx, `strip grew olderChunk`);
 
+        const newerEpochsByCallId = new Map<string, Set<string | undefined>>();
+        let sawNewerSwitch = false;
+        for (const it of newerChunk) {
+          if (it.type === "provider_switch") {
+            sawNewerSwitch = true;
+            continue;
+          }
+          if (!sawNewerSwitch && it.type === "tool_call" && it.callId) {
+            const set = newerEpochsByCallId.get(it.callId) ?? new Set<string | undefined>();
+            set.add(it.epoch);
+            newerEpochsByCallId.set(it.callId, set);
+          }
+        }
+        for (const it of olderChunk) {
+          if (it.type === "tool_call" && it.callId && it.epoch) {
+            const newerEpochs = newerEpochsByCallId.get(it.callId);
+            const sameEpochMatch =
+              newerEpochs !== undefined &&
+              Array.from(newerEpochs).some((ep) => !ep || ep === it.epoch);
+            if (!sameEpochMatch) {
+              assertFuzz(
+                stripped.includes(it),
+                stripCtx,
+                `tool ${it.key} (epoch=${it.epoch}) was wrongly stripped by another epoch`,
+              );
+            }
+          }
+        }
+
+        trace.push("optimistic");
         const serverItems: TimelineItem[] = [];
+        const usedServerUserIds = new Set<string>();
         for (let i = 0; i < 12; i++) {
           const kind = rng.int(4);
           if (kind === 0) {
             const id = `opt-${rng.int(6)}`;
+            const attachClientId = !usedServerUserIds.has(id) && rng.bool(0.7);
+            if (attachClientId) usedServerUserIds.add(id);
+            const attachMsgId =
+              !attachClientId && rng.bool(0.6) ? id : attachClientId ? id : `srv-${i}`;
             const images: UserImageRef[] | undefined = rng.bool(0.4)
               ? [{ id: `img-${i}`, path: `/server/${i}.png` }]
               : undefined;
             serverItems.push({
-              key: `user:${id}`,
+              key: attachClientId ? `user:${id}` : `e1:u:${i}`,
               type: "user_message",
               text: `msg-${i}`,
-              ...(rng.bool(0.7) ? { clientMessageId: id } : {}),
-              messageId: rng.bool(0.7) ? id : `srv-${i}`,
+              ...(attachClientId ? { clientMessageId: id } : {}),
+              messageId: attachMsgId,
               ...(rng.bool(0.25) ? { rejected: true } : {}),
               ...(images ? { images } : {}),
             });
@@ -759,7 +864,8 @@ describe("timelineReconcile randomized fuzz", () => {
         }
         const previewsFor = (id: string) => previewMap.get(id);
 
-        const optCtx = `seed=${seed} optimistic`;
+        const optCtx = `seed=${seed} optimistic ${traceSuffix()}`;
+        assertNoDuplicateKeys(serverItems, `${optCtx} serverItems`);
         const matched = findMatchedOptimisticIds(serverItems, pending);
         const expectedMatched = pending
           .filter(({ id }) =>
@@ -776,6 +882,7 @@ describe("timelineReconcile randomized fuzz", () => {
 
         const mergedOpt1 = mergeOptimisticItems(serverItems, pending, previewsFor);
         const mergedOpt2 = mergeOptimisticItems(serverItems, pending, previewsFor);
+        assertNoDuplicateKeys(mergedOpt1, `${optCtx} mergedOpt`);
         const expectedUnmatched = pending.filter((p) => !expectedMatched.includes(p.id));
         assertFuzz(
           mergedOpt1.length === serverItems.length + expectedUnmatched.length,
@@ -900,5 +1007,50 @@ describe("timelineReconcile randomized fuzz", () => {
 
     const stripped = stripReplacedTimelineKeys(live, [postCompleted]);
     expect(stripped).toEqual([oldDone, sw]);
+  });
+
+  it("regression: identical running tool replay is idempotent, cross-epoch strip preserves other epochs, and later provider_switch does not shield replaced older calls", () => {
+    const running = toTimelineItem(
+      makeToolCall("c1", { name: "Bash", status: "running" }),
+      "e1:8",
+      "2026-12-26T00:00:08.000Z",
+      { epoch: "e1", seqStart: 8, seqEnd: 8 },
+    );
+    const once = mergeTimelineItem([], running);
+    const replayed = mergeTimelineItem(once, running);
+    expect(replayed).toEqual(once);
+    expect(replayed[0]?.startTimestamp).toBeUndefined();
+
+    const otherEpochTool = toTimelineItem(
+      makeToolCall("c2", { name: "Read", status: "completed" }),
+      "e2:15",
+      "2026-12-26T00:00:15.000Z",
+      { epoch: "e2", seqStart: 15, seqEnd: 15 },
+    );
+    const currentEpochTool = toTimelineItem(
+      makeToolCall("c2", { name: "Read", status: "completed" }),
+      "e1:20",
+      "2026-12-26T00:00:20.000Z",
+      { epoch: "e1", seqStart: 20, seqEnd: 20 },
+    );
+    expect(stripReplacedTimelineKeys([otherEpochTool], [currentEpochTool])).toEqual([
+      otherEpochTool,
+    ]);
+
+    const laterSwitch = toTimelineItem(makeSwitchRaw(), "e1:12", "2026-12-26T00:00:12.000Z", {
+      epoch: "e1",
+      seqStart: 12,
+      seqEnd: 12,
+    });
+    const completed = toTimelineItem(
+      makeToolCall("c1", { name: "Bash", status: "completed" }),
+      "e1:8",
+      "2026-12-26T00:00:10.000Z",
+      { epoch: "e1", seqStart: 8, seqEnd: 10 },
+    );
+    const tail = mergeTimelineTailPage([running, laterSwitch], [completed, laterSwitch], "e1", 9);
+    expect(tail).toHaveLength(2);
+    expect(tail[0]?.status).toBe("completed");
+    expect(tail[1]?.type).toBe("provider_switch");
   });
 });

@@ -109,7 +109,12 @@ export function mergeTimelineItem(
         replacement = { ...replacement, detail: existing.detail };
       }
       if (sameToolCallLifecycle(existing, incoming)) {
-        const startTimestamp = existing.startTimestamp ?? existing.timestamp;
+        const startTimestamp =
+          existing.startTimestamp ??
+          (isToolRunning(existing.status) &&
+          (!isToolRunning(incoming.status) || incoming.timestamp !== existing.timestamp)
+            ? existing.timestamp
+            : undefined);
         if (startTimestamp && startTimestamp !== replacement.startTimestamp) {
           replacement = { ...replacement, startTimestamp };
         }
@@ -354,7 +359,7 @@ export function stripReplacedTimelineKeys<T extends readonly TimelineItem[]>(
 ): T | TimelineItem[] {
   if (older.length === 0 || newer.length === 0) return older;
   const replaced = new Set<string>();
-  const replacedCallIds = new Set<string>();
+  const replacedCalls = new Map<string, Set<string | undefined>>();
   let sawSwitch = false;
   for (const item of newer) {
     if (item.type === "provider_switch") {
@@ -362,21 +367,30 @@ export function stripReplacedTimelineKeys<T extends readonly TimelineItem[]>(
       continue;
     }
     if (isStableReplacementKey(item) && (!sawSwitch || item.type !== "tool_call")) {
-      replaced.add(item.key);
       if (item.type === "tool_call" && item.callId) {
-        replacedCallIds.add(item.callId);
+        const epochs = replacedCalls.get(item.callId);
+        if (epochs) epochs.add(item.epoch);
+        else replacedCalls.set(item.callId, new Set([item.epoch]));
+      } else {
+        replaced.add(item.key);
       }
     }
   }
-  if (replaced.size === 0 && replacedCallIds.size === 0) return older;
+  if (replaced.size === 0 && replacedCalls.size === 0) return older;
   const olderSegStart = currentProviderSegmentStart(older);
+  const matchesReplacedCall = (item: TimelineItem): boolean => {
+    if (item.type !== "tool_call" || item.callId === undefined) return false;
+    const epochs = replacedCalls.get(item.callId);
+    if (!epochs) return false;
+    for (const epoch of epochs) {
+      if (sameTimelineEpoch(epoch, item.epoch)) return true;
+    }
+    return false;
+  };
   const kept = older.filter(
     (item, index) =>
       !(
-        (replaced.has(item.key) ||
-          (item.type === "tool_call" &&
-            item.callId !== undefined &&
-            replacedCallIds.has(item.callId))) &&
+        (replaced.has(item.key) || matchesReplacedCall(item)) &&
         (item.type !== "tool_call" || index >= olderSegStart)
       ),
   );
@@ -405,7 +419,9 @@ export function filterTimelineOlderPrefix<T extends readonly TimelineItem[]>(
     if (
       isStableReplacementKey(item) &&
       (item.type !== "tool_call" ||
-        (!sawSwitch && (item.seqStart === undefined || item.seqStart < pageMinSeq)))
+        (!sawSwitch &&
+          sameTimelineEpoch(item.epoch, epoch) &&
+          (item.seqStart === undefined || item.seqStart < pageMinSeq)))
     ) {
       incomingStableKeys.add(item.key);
       if (item.type === "tool_call" && item.callId) {
@@ -413,20 +429,24 @@ export function filterTimelineOlderPrefix<T extends readonly TimelineItem[]>(
       }
     }
   }
-  const prevSegStart = currentProviderSegmentStart(prev);
-  const kept = prev.filter(
-    (item, index) =>
+  const candidates = prev.filter(
+    (item) =>
       item.epoch === epoch &&
       typeof item.seqEnd === "number" &&
       item.seqEnd < pageMinSeq &&
+      !isRetiredItem(item, retirements),
+  );
+  if (candidates.length === 0) return [];
+  const olderSegStart = currentProviderSegmentStart(candidates);
+  const kept = candidates.filter(
+    (item, index) =>
       !(
         (incomingStableKeys.has(item.key) ||
           (item.type === "tool_call" &&
             item.callId !== undefined &&
             incomingCallIds.has(item.callId))) &&
-        (item.type !== "tool_call" || index >= prevSegStart)
-      ) &&
-      !isRetiredItem(item, retirements),
+        (item.type !== "tool_call" || index >= olderSegStart)
+      ),
   );
   return kept.length === prev.length ? prev : kept;
 }

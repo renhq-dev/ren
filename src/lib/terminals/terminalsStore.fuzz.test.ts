@@ -670,6 +670,7 @@ describe("createTerminalsStore lifecycle state-machine fuzz", () => {
               ctx,
               `disconnected store reported listState=${listState}`,
             );
+            assertFuzz(!store.creating(), ctx, `disconnected store remained creating`);
           } else {
             assertFuzz(
               listState === "pending" || listState === "ready" || listState === "failed",
@@ -884,5 +885,46 @@ describe("createTerminalsStore lifecycle state-machine fuzz", () => {
     }
 
     expect(totalSteps).toBe(STORE_SEEDS.length * 50);
+  });
+
+  it("regression: disconnecting during terminal creation clears creating state and ignores late RPC resolution", async () => {
+    const api = makeFakeHostApi("p");
+    const [client] = createSignal(api as unknown as RenDaemonClient);
+    const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+    const { store, dispose } = createRoot((d) => ({
+      store: createTerminalsStore({
+        client,
+        connState,
+        threadId: () => "th-1",
+        scope: () => ({ locationId: null, cwd: "/home/me/ren" }),
+        locationSources: () => EMPTY_SOURCES,
+        remoteHosts: () => [],
+        primaryHostId: () => "srv_mac",
+        primaryHostLabel: () => "Mac",
+        multiHost: () => false,
+      }),
+      dispose: d,
+    }));
+
+    try {
+      store.open();
+      const pending = store.create({ locationId: null, cwd: "/home/me/ren" });
+      expect(store.creating()).toBe(true);
+
+      setConnState("reconnecting");
+      expect(store.listState()).toBe("offline");
+      expect(store.creating()).toBe(false);
+
+      api.createCalls[0]?.resolve({
+        terminal: { id: "late-1", name: "late-1", cwd: "/home/me/ren" },
+        error: null,
+      });
+      await pending;
+      await drain();
+      expect(store.creating()).toBe(false);
+      expect(store.activeId()).toBeNull();
+    } finally {
+      dispose();
+    }
   });
 });

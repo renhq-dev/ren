@@ -622,6 +622,15 @@ export function createTerminalsStore(options: {
       dispatchSession({ type: "close" });
     });
   createEffect(on(options.threadId, close, { defer: true }));
+  createEffect(
+    on(
+      connected,
+      (isConnected) => {
+        if (!isConnected) abandonCreate();
+      },
+      { defer: true },
+    ),
+  );
 
   const patchHostTerminals = (
     hostId: string | null,

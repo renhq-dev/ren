@@ -568,13 +568,16 @@ export function createDialogBackdropCoordinator(
       return;
     }
 
-    const baseExit = resolveDialogExitMs({
-      sheet: state.sheet,
-      hasLeft: state.hasLeft,
-      exitMs: state.exitMs,
-      exitVariant: state.exitVariant,
-      motion: state.motion,
-    });
+    const baseExit =
+      env.prefersReducedMotion() && (!state.sheet || state.exitVariant === "promote")
+        ? 0
+        : resolveDialogExitMs({
+            sheet: state.sheet,
+            hasLeft: state.hasLeft,
+            exitMs: state.exitMs,
+            exitVariant: state.exitVariant,
+            motion: state.motion,
+          });
     if (baseExit <= 0) {
       startZeroExitHold();
       return;

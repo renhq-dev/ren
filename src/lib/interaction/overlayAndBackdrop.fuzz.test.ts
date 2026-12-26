@@ -521,7 +521,9 @@ describe("createOverlayRegistry state-machine fuzz", () => {
             const keyCode = !isComposing && rng.bool(0.1) ? 229 : 0;
             const prevented = rng.bool(0.1);
             const top = refStack.at(-1);
-            const lowerLogsBefore = refStack.slice(0, -1).map((l) => l.closeLog.length);
+            const lowerBefore = refStack
+              .slice(0, -1)
+              .map((layer) => ({ layer, logLen: layer.closeLog.length }));
             const topLogBefore = top?.closeLog.length ?? 0;
 
             trace.push(
@@ -559,16 +561,12 @@ describe("createOverlayRegistry state-machine fuzz", () => {
               }
             }
 
-            const remainingLower = refStack.filter((l) => l !== top);
-            for (const [idx, layer] of remainingLower.entries()) {
-              const before = lowerLogsBefore[idx];
-              if (before !== undefined) {
-                assertFuzz(
-                  layer.closeLog.length === before,
-                  ctx(),
-                  `Escape leaked to non-top layer ${layer.id}`,
-                );
-              }
+            for (const { layer, logLen } of lowerBefore) {
+              assertFuzz(
+                refStack.includes(layer) && layer.closeLog.length === logLen,
+                ctx(),
+                `Escape leaked to non-top layer ${layer.id}`,
+              );
             }
           } else if (roll < 82) {
             trace.push("metaF");
@@ -578,6 +576,9 @@ describe("createOverlayRegistry state-machine fuzz", () => {
             }
           } else if (roll < 90) {
             const top = refStack.at(-1);
+            const lowerBefore = refStack
+              .slice(0, -1)
+              .map((layer) => ({ layer, logLen: layer.closeLog.length }));
             const inside = Boolean(top && !top.modal && rng.bool(0.5));
             const targetEl = inside ? top?.panel : { id: "outside" };
             const topLogBefore = top?.closeLog.length ?? 0;
@@ -596,6 +597,13 @@ describe("createOverlayRegistry state-machine fuzz", () => {
                 top.closeLog.length === topLogBefore,
                 ctx(),
                 `pointerdown wrongly closed ${top.id}`,
+              );
+            }
+            for (const { layer, logLen } of lowerBefore) {
+              assertFuzz(
+                refStack.includes(layer) && layer.closeLog.length === logLen,
+                ctx(),
+                `pointerdown leaked to non-top layer ${layer.id}`,
               );
             }
           } else if (refStack.length > 0) {
@@ -703,6 +711,107 @@ describe("createDialogBackdropCoordinator state-machine fuzz", () => {
         const refOpenStack: FuzzDialogSlot[] = [];
         const trace: string[] = [];
         let nextId = 1;
+        const ref: {
+          baseOwner: FuzzDialogSlot | null;
+          phase: "idle" | "mounting" | "open" | "holding-zero-exit" | "exiting";
+          baseVisualOpened: boolean;
+        } = {
+          baseOwner: null,
+          phase: "idle",
+          baseVisualOpened: false,
+        };
+
+        const syncRefOpen = (slot: FuzzDialogSlot, isOpen: boolean) => {
+          if (isOpen) {
+            if (!refOpenStack.includes(slot)) refOpenStack.push(slot);
+            if (refOpenStack.length === 1) {
+              ref.baseOwner = slot;
+              if (ref.phase === "idle" || ref.phase === "mounting") {
+                ref.phase = "mounting";
+                ref.baseVisualOpened = false;
+              } else {
+                ref.phase = "open";
+                ref.baseVisualOpened = true;
+              }
+            }
+            return;
+          }
+          const idx = refOpenStack.indexOf(slot);
+          if (idx >= 0) refOpenStack.splice(idx, 1);
+          if (refOpenStack.length > 0 && slot === ref.baseOwner) {
+            ref.baseOwner = refOpenStack[0] ?? null;
+            ref.phase = "open";
+            ref.baseVisualOpened = true;
+          }
+        };
+
+        const syncRefState = (slot: FuzzDialogSlot, state: DialogBackdropState) => {
+          if (!state.mounted && !state.isOpen) {
+            if (slot === ref.baseOwner && refOpenStack.length === 0) {
+              if (ref.phase === "mounting") {
+                ref.phase = "idle";
+                ref.baseOwner = null;
+              } else if (ref.phase === "exiting") {
+                if (h.runningAnimations() === 0) {
+                  ref.phase = "idle";
+                  ref.baseOwner = null;
+                }
+              } else if (ref.phase === "open") {
+                if (state.hasLeft) {
+                  ref.phase = "idle";
+                  ref.baseOwner = null;
+                } else {
+                  ref.phase = "holding-zero-exit";
+                }
+              }
+            }
+            return;
+          }
+          if (slot !== ref.baseOwner) return;
+          if (state.isOpen) {
+            if (ref.phase === "mounting" && state.visualOpen) {
+              ref.phase = "open";
+              ref.baseVisualOpened = true;
+            }
+            return;
+          }
+          if (refOpenStack.length > 0) return;
+          if (
+            ref.phase === "idle" ||
+            ref.phase === "holding-zero-exit" ||
+            ref.phase === "exiting"
+          ) {
+            return;
+          }
+          if (ref.phase === "mounting" || state.hasLeft) {
+            ref.phase = "idle";
+            ref.baseOwner = null;
+            return;
+          }
+          const zeroExit =
+            state.motion === "none" ||
+            state.exitMs === 0 ||
+            (!state.sheet && reducedMotion) ||
+            (state.exitVariant === "promote" && reducedMotion);
+          ref.phase = zeroExit ? "holding-zero-exit" : "exiting";
+        };
+
+        const syncRefDispose = (slot: FuzzDialogSlot) => {
+          if (refOpenStack.includes(slot)) syncRefOpen(slot, false);
+          if (slot === ref.baseOwner && refOpenStack.length === 0) {
+            if (ref.phase === "open") {
+              if (slot.hasLeft) {
+                ref.phase = "idle";
+                ref.baseOwner = null;
+              } else {
+                ref.phase = "holding-zero-exit";
+              }
+            } else if (ref.phase === "mounting" || ref.phase === "exiting") {
+              ref.phase = "idle";
+              ref.baseOwner = null;
+            }
+          }
+        };
 
         const makeDialogState = (slot: FuzzDialogSlot): DialogBackdropState => ({
           isOpen: slot.open,
@@ -792,12 +901,13 @@ describe("createDialogBackdropCoordinator state-machine fuzz", () => {
             );
           }
 
+          assertFuzz(phase === ref.phase, ctx, `phase=${phase} != expected refPhase=${ref.phase}`);
           if (refOpenStack.length > 0) {
             const expectedBase = refOpenStack[0]!;
             assertFuzz(
-              phase === "mounting" || phase === "open",
+              !ref.baseVisualOpened || phase === "open",
               ctx,
-              `open dialogs (${refOpenStack.length}) with unexpected phase=${phase}`,
+              `visually open base dialog ${expectedBase.id} stuck in phase=${phase}`,
             );
             assertFuzz(
               expectedBase.entry.role() === "base" &&
@@ -836,21 +946,28 @@ describe("createDialogBackdropCoordinator state-machine fuzz", () => {
               s.visualOpen = rng.bool(0.5);
               s.dismissing = false;
               s.hasLeft = false;
-              refOpenStack.push(s);
-              trace.push(`open(${s.id})`);
+              trace.push(`open(${s.id},v=${s.visualOpen ? 1 : 0})`);
+              syncRefOpen(s, true);
               s.entry.syncOpen(true);
-              if (rng.bool(0.8)) s.entry.syncState(makeDialogState(s));
+              if (rng.bool(0.8)) {
+                const st = makeDialogState(s);
+                s.entry.syncState(st);
+                syncRefState(s, st);
+              }
             } else {
               s.open = false;
               s.visualOpen = false;
               s.dismissing = false;
               s.hasLeft = rng.bool(0.2);
               s.mounted = !s.hasLeft && rng.bool(0.6);
-              const idx = refOpenStack.indexOf(s);
-              if (idx >= 0) refOpenStack.splice(idx, 1);
               trace.push(`close(${s.id},m=${s.mounted ? 1 : 0})`);
+              syncRefOpen(s, false);
               s.entry.syncOpen(false);
-              if (rng.bool(0.85)) s.entry.syncState(makeDialogState(s));
+              if (rng.bool(0.85)) {
+                const st = makeDialogState(s);
+                s.entry.syncState(st);
+                syncRefState(s, st);
+              }
             }
           } else if (roll < 56) {
             const s = rng.pick(liveSlots);
@@ -867,7 +984,9 @@ describe("createDialogBackdropCoordinator state-machine fuzz", () => {
             trace.push(
               `state(${s.id},o=${s.open ? 1 : 0},m=${s.mounted ? 1 : 0},v=${s.visualOpen ? 1 : 0})`,
             );
-            s.entry.syncState(makeDialogState(s));
+            const st = makeDialogState(s);
+            s.entry.syncState(st);
+            syncRefState(s, st);
           } else if (roll < 64) {
             const s = rng.pick(liveSlots);
             trace.push(`sheetOp(${s.id})`);
@@ -913,25 +1032,53 @@ describe("createDialogBackdropCoordinator state-machine fuzz", () => {
             }
           } else if (roll < 84) {
             trace.push("anim");
+            let finishedAny = false;
             for (const el of h.createdElements) {
               for (const anim of Array.from(el.anims.running)) {
                 if (rng.bool(0.5)) anim.seek(10 + rng.int(80));
-                else anim.finish();
+                else {
+                  anim.finish();
+                  finishedAny = true;
+                }
               }
             }
+            if (
+              finishedAny &&
+              ref.phase === "exiting" &&
+              refOpenStack.length === 0 &&
+              h.runningAnimations() === 0
+            ) {
+              ref.phase = "idle";
+              ref.baseOwner = null;
+            }
           } else if (roll < 92) {
-            trace.push("microtask");
-            if (rng.bool(0.5)) h.stepMicrotasks();
-            else h.flushMicrotasks();
+            const flushAll = rng.bool(0.5);
+            trace.push(flushAll ? "flushMicrotasks" : "stepMicrotasks");
+            if (flushAll) {
+              h.flushMicrotasks();
+              if (ref.phase === "holding-zero-exit" && refOpenStack.length === 0) {
+                ref.phase = "idle";
+                ref.baseOwner = null;
+              }
+            } else {
+              h.stepMicrotasks();
+              if (
+                ref.phase === "holding-zero-exit" &&
+                refOpenStack.length === 0 &&
+                h.microtasks.length === 0
+              ) {
+                ref.phase = "idle";
+                ref.baseOwner = null;
+              }
+            }
           } else {
             const s = rng.pick(liveSlots);
             s.open = false;
             s.mounted = false;
             s.visualOpen = false;
             s.disposed = true;
-            const idx = refOpenStack.indexOf(s);
-            if (idx >= 0) refOpenStack.splice(idx, 1);
             trace.push(`dispose(${s.id})`);
+            syncRefDispose(s);
             s.entry.dispose();
           }
 
@@ -989,6 +1136,47 @@ describe("createDialogBackdropCoordinator state-machine fuzz", () => {
 
     expect(totalSteps).toBe(BACKDROP_SEEDS.length * 55);
   });
+
+  it("regression: honors coordinator prefersReducedMotion when resolving zero-exit hold", () => {
+    const h = createBackdropHarness({ reducedMotion: true });
+    const entry = h.coordinator.register({
+      sheet: () => false,
+      motion: () => undefined,
+      onDismiss: () => {},
+      canDismissOnScrim: () => true,
+    });
+    entry.syncOpen(true);
+    entry.syncState({
+      isOpen: true,
+      mounted: true,
+      visualOpen: true,
+      dismissing: false,
+      hasLeft: false,
+      sheet: false,
+      motion: undefined,
+      exitMs: undefined,
+      exitVariant: undefined,
+    });
+    expect(h.coordinator.getPhase()).toBe("open");
+
+    entry.syncOpen(false);
+    entry.syncState({
+      isOpen: false,
+      mounted: true,
+      visualOpen: false,
+      dismissing: false,
+      hasLeft: false,
+      sheet: false,
+      motion: undefined,
+      exitMs: undefined,
+      exitVariant: undefined,
+    });
+    expect(h.coordinator.getPhase()).toBe("holding-zero-exit");
+    h.flushMicrotasks();
+    expect(h.coordinator.getPhase()).toBe("idle");
+    expect(h.connected.size).toBe(0);
+    entry.dispose();
+  });
 });
 
 describe("overlay + dialogBackdrop coordinated fuzz", () => {
@@ -1011,6 +1199,7 @@ describe("overlay + dialogBackdrop coordinated fuzz", () => {
 
         const modals: ModalPair[] = [];
         const popovers: Array<{ remove: () => void; open: boolean }> = [];
+        const trace: string[] = [];
         let nextId = 1;
 
         const closeModal = (pair: ModalPair) => {
@@ -1034,12 +1223,13 @@ describe("overlay + dialogBackdrop coordinated fuzz", () => {
 
         for (let step = 0; step < 40; step++) {
           totalSteps++;
-          const ctx = `seed=${seed} step=${step}`;
+          const ctx = () => `seed=${seed} step=${step} trace=${trace.slice(-10).join(",")}`;
           const roll = rng.int(100);
           const openModals = modals.filter((m) => m.open);
 
           if (roll < 30 && openModals.length < 3) {
             const id = nextId++;
+            trace.push(`openModal(${id})`);
             const panel = makePanel(`m-${id}`);
             const pair: ModalPair = {
               id,
@@ -1078,12 +1268,15 @@ describe("overlay + dialogBackdrop coordinated fuzz", () => {
             modals.push(pair);
           } else if (roll < 55) {
             const topModal = openModals.at(-1);
-            const opener: FakeOverlayEl = { id: `op-${nextId++}` };
+            const popId = nextId++;
+            const persistent = rng.bool(0.3);
+            trace.push(`openPop(${popId},${persistent ? "p" : "t"})`);
+            const opener: FakeOverlayEl = { id: `op-${popId}` };
             if (topModal) topModal.panel.children.add(opener);
             const pop = { remove: () => {}, open: true };
             pop.remove = ov.registry.add({
               modal: false,
-              persistent: rng.bool(0.3),
+              persistent,
               contains: () => false,
               opener: () => opener as unknown as HTMLElement,
               onClose: () => {
@@ -1097,27 +1290,30 @@ describe("overlay + dialogBackdrop coordinated fuzz", () => {
             const openCountBefore = modals.filter((m) => m.open).length;
             const el = bd.coordinator.getElement() as unknown as FuzzBackdropElement | null;
             if (el) {
+              trace.push(`scrimClick(pop=${hadPopover ? 1 : 0})`);
               el.dispatchEvent(new Event("pointerdown"));
               el.dispatchEvent(new Event("click"));
               const openCountAfter = modals.filter((m) => m.open).length;
               if (hadPopover) {
                 assertFuzz(
                   openCountAfter === openCountBefore,
-                  ctx,
+                  ctx(),
                   `scrim click closed modal while popover was open`,
                 );
               }
             }
           } else if (roll < 90) {
+            trace.push("esc");
             ov.dispatchKey("Escape");
           } else {
+            trace.push("flush");
             bd.flushMicrotasks();
           }
 
           const currentlyOpenModals = modals.filter((m) => m.open);
           assertFuzz(
             ov.registry.hasModal() === currentlyOpenModals.length > 0,
-            ctx,
+            ctx(),
             `hasModal desynced from open modal list`,
           );
         }
@@ -1132,7 +1328,7 @@ describe("overlay + dialogBackdrop coordinated fuzz", () => {
         bd.finishAllAnimations();
         bd.flushMicrotasks();
 
-        const drainCtx = `seed=${seed} combined-drain`;
+        const drainCtx = `seed=${seed} combined-drain trace=${trace.slice(-10).join(",")}`;
         assertFuzz(
           !ov.registry.hasOpen() &&
             ov.listeners.length === 0 &&
