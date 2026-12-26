@@ -66,6 +66,15 @@ Specimens: `/?design&specimen=variant-and-size`, `/?design&specimen=pills`, `/?d
 - **Error details:** `MessagePane` keeps readable prose under the title and moves technical text into a selectable `DiagnosticBlock`.
 - **Wheel events and nested scrollers:** `bindWheelPassthrough` belongs only on the macOS drag bands. Never attach non-passive `wheel` listeners or JS wheel-owner locks to scrollers — leave scroll momentum and trackpad latching to the browser so native async scrolling cannot desync or drop off the compositor. Nested vertical scrollers inside the timeline (`StepsList` and `ToolDetail`) set `overscroll-behavior-y: auto` so scrolling chains cleanly back to the timeline at their top and bottom edges, while `.thin` keeps `overscroll-behavior: contain` for sidebars, dialogs, and popovers.
 
+## Stable Click Targets
+
+Interactive rows must never reorder beneath a pointer or active keyboard focus. Every list falls into one of four surface classes:
+
+- **Transient pickers, popovers, menus, comboboxes, and switchers:** freeze row order on open via `createStableOrder` or `createOpenSnapshot` (`src/lib/interaction/stableOrder.ts`). Update row metadata in place without moving rows, splicing new arrivals above existing rows, or shifting rows upward on removal. Track active selection by stable item key or value (never numeric index), and render dynamic or derived option lists with `<Keyed>` instead of `<For>` so updates never remount focused or clicked rows.
+- **Settings and management lists:** prefer inherently stable sort keys (alphabetical, user-ordered, or creation-order with deterministic ID tiebreakers) over volatile runtime status (`online`/`offline`, `active`/`paused`, `installed`/`not_installed`, `available`/`unresolved`) when status is already shown inline. Where entry grouping helps (schedules, dictation models, usage, harnesses), pin order and buckets for the viewing session so toggles and background polls never teleport rows. Never insert transient warning/error banners or async option cards above already-rendered interactive rows.
+- **Async autocomplete and concurrent upload lists:** never race a second async probe to prepend a submit action at index 0 above fill suggestions, and preserve insertion order across concurrent uploads without teleporting items across sections.
+- **Live status monitors (documented exception):** continuous live reordering is reserved for `ThreadList` in the left sidebar, which still protects the selected row via `LockedFocusTier` in `attention` sort. Persistent inspector and diff panels (`RightSidebar`, `GitDialog`) pause structural reorders while hovered or focused and freeze on open when hosted inside a transient popover (`RightSidebarButton`).
+
 ## Tooltips
 
 Specimen: `/?design&specimen=tooltip`.

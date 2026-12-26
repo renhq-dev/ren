@@ -3,7 +3,6 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
-  For,
   onCleanup,
   onMount,
   type Component,
@@ -20,6 +19,7 @@ import Split from "lucide-solid/icons/split";
 import { reportActionFailure } from "../../lib/actionFailure";
 import type { PlainMessageArgs, PlainMessageKey } from "../../lib/i18n/generated/types.ts";
 import { t } from "../../lib/i18n/runtime";
+import { Keyed } from "../../lib/keyed";
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { copyText } from "../../lib/platform/clipboard";
 import {
@@ -269,25 +269,27 @@ export function ContextMenuHost() {
         listRef={focusFirst}
       >
         {(open) => (
-          <For each={open().items}>
+          <Keyed each={open().items} by={(item) => item.action}>
             {(item) => {
-              const { labelKey, icon: Icon, defersClose, opensSurface } = ACTIONS[item.action];
+              const action = item().action;
+              const { labelKey, icon: Icon, defersClose, opensSurface } = ACTIONS[action];
               return (
                 <BaseButton
                   role="menuitem"
                   class={rows.row}
-                  disabled={Boolean(item.blocked)}
-                  data-tooltip={item.blocked ?? undefined}
-                  data-selected-blink={blink.blinkingKey() === item.action ? "true" : undefined}
+                  disabled={Boolean(item().blocked)}
+                  data-tooltip={item().blocked ?? undefined}
+                  data-selected-blink={blink.blinkingKey() === action ? "true" : undefined}
                   onClick={() => {
+                    const entry = item();
                     if (deferredClose.pending() || blink.isBlinking()) return;
                     if (defersClose) {
                       const current = open();
                       deferredClose.handoff(() => {
                         committing = true;
                         try {
-                          if (item.action === "peek-thread") restoreMenuFocus(current);
-                          item.run();
+                          if (entry.action === "peek-thread") restoreMenuFocus(current);
+                          entry.run();
                         } finally {
                           committing = false;
                         }
@@ -296,15 +298,15 @@ export function ContextMenuHost() {
                     }
                     if (opensSurface) {
                       close();
-                      item.run();
+                      entry.run();
                       return;
                     }
                     blink.trigger(
-                      item.action,
+                      entry.action,
                       () => {
                         committing = true;
                         try {
-                          item.run();
+                          entry.run();
                         } finally {
                           committing = false;
                         }
@@ -321,7 +323,7 @@ export function ContextMenuHost() {
                 </BaseButton>
               );
             }}
-          </For>
+          </Keyed>
         )}
       </MenuPopover>
     </>

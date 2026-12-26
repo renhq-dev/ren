@@ -798,6 +798,379 @@ function isDynamicRovingRoleAttr(
   return dynamic || literals.some((lit) => ROVING_WIDGET_ROLES.has(lit));
 }
 
+const INTERACTIVE_FOR_SURFACE_TAGS = new Set([
+  "PickerList",
+  "MenuPopover",
+  "Popover",
+  "PromptCard",
+]);
+
+const MUTATING_ARRAY_METHODS = new Set([
+  "push",
+  "pop",
+  "shift",
+  "unshift",
+  "splice",
+  "sort",
+  "reverse",
+  "fill",
+  "copyWithin",
+]);
+
+function unwrapStaticTypeWrappers(node: AstNode): AstNode {
+  let current = node;
+  while (
+    (current.type === "ParenthesizedExpression" ||
+      current.type === "TSAsExpression" ||
+      current.type === "TSSatisfiesExpression" ||
+      current.type === "TSTypeAssertion" ||
+      current.type === "TSNonNullExpression") &&
+    isNode(current.expression)
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function isStaticConstValue(node: AstNode): boolean {
+  const expr = unwrapStaticTypeWrappers(node);
+  if (expr.type === "Literal") return true;
+  if (expr.type === "Identifier" && expr.name === "undefined") return true;
+  if (
+    expr.type === "UnaryExpression" &&
+    (expr.operator === "-" || expr.operator === "+") &&
+    isNode(expr.argument)
+  ) {
+    const inner = unwrapStaticTypeWrappers(expr.argument);
+    return inner.type === "Literal" && typeof inner.value === "number";
+  }
+  if (
+    expr.type === "TemplateLiteral" &&
+    Array.isArray(expr.expressions) &&
+    expr.expressions.length === 0
+  ) {
+    return true;
+  }
+  if (expr.type === "ArrayExpression" && Array.isArray(expr.elements)) {
+    return expr.elements.every(
+      (el) => isNode(el) && el.type !== "SpreadElement" && isStaticConstValue(el),
+    );
+  }
+  if (expr.type === "ObjectExpression" && Array.isArray(expr.properties)) {
+    return expr.properties.every(
+      (prop) =>
+        isNode(prop) &&
+        prop.type === "Property" &&
+        prop.kind === "init" &&
+        !prop.computed &&
+        !prop.method &&
+        isNode(prop.value) &&
+        isStaticConstValue(prop.value),
+    );
+  }
+  return false;
+}
+
+function isStaticConstArrayLiteral(node: AstNode): boolean {
+  const expr = unwrapStaticTypeWrappers(node);
+  if (expr.type === "ArrayExpression") return isStaticConstValue(expr);
+  if (
+    expr.type === "CallExpression" &&
+    isNode(expr.callee) &&
+    expr.callee.type === "MemberExpression" &&
+    !expr.callee.computed &&
+    isNode(expr.callee.object) &&
+    expr.callee.object.type === "Identifier" &&
+    expr.callee.object.name === "Object" &&
+    isNode(expr.callee.property) &&
+    expr.callee.property.type === "Identifier" &&
+    expr.callee.property.name === "freeze" &&
+    Array.isArray(expr.arguments) &&
+    expr.arguments.length === 1 &&
+    isNode(expr.arguments[0])
+  ) {
+    return isStaticConstArrayLiteral(expr.arguments[0]);
+  }
+  return false;
+}
+
+function collectPatternNames(pattern: AstNode, names: Set<string>): void {
+  if (pattern.type === "Identifier" && typeof pattern.name === "string") {
+    names.add(pattern.name);
+    return;
+  }
+  if (pattern.type === "AssignmentPattern" && isNode(pattern.left)) {
+    collectPatternNames(pattern.left, names);
+    return;
+  }
+  if (pattern.type === "RestElement" && isNode(pattern.argument)) {
+    collectPatternNames(pattern.argument, names);
+    return;
+  }
+  if (pattern.type === "ArrayPattern" && Array.isArray(pattern.elements)) {
+    for (const el of pattern.elements) {
+      if (isNode(el)) collectPatternNames(el, names);
+    }
+    return;
+  }
+  if (pattern.type === "ObjectPattern" && Array.isArray(pattern.properties)) {
+    for (const prop of pattern.properties) {
+      if (!isNode(prop)) continue;
+      if (prop.type === "RestElement" && isNode(prop.argument)) {
+        collectPatternNames(prop.argument, names);
+      } else if (prop.type === "Property" && isNode(prop.value)) {
+        collectPatternNames(prop.value, names);
+      }
+    }
+  }
+}
+
+function isShadowedInAncestors(name: string, ancestors: readonly AstNode[]): boolean {
+  for (let i = ancestors.length - 1; i >= 1; i--) {
+    const anc = ancestors[i];
+    if (!anc) continue;
+    if (
+      anc.type === "FunctionDeclaration" ||
+      anc.type === "FunctionExpression" ||
+      anc.type === "ArrowFunctionExpression"
+    ) {
+      if (Array.isArray(anc.params)) {
+        const paramNames = new Set<string>();
+        for (const param of anc.params) {
+          if (isNode(param)) collectPatternNames(param, paramNames);
+        }
+        if (paramNames.has(name)) return true;
+      }
+    } else if (anc.type === "BlockStatement" && Array.isArray(anc.body)) {
+      const blockNames = new Set<string>();
+      for (const stmt of anc.body) {
+        if (!isNode(stmt)) continue;
+        if (stmt.type === "VariableDeclaration" && Array.isArray(stmt.declarations)) {
+          for (const decl of stmt.declarations) {
+            if (isNode(decl) && decl.type === "VariableDeclarator" && isNode(decl.id)) {
+              collectPatternNames(decl.id, blockNames);
+            }
+          }
+        } else if (
+          stmt.type === "FunctionDeclaration" &&
+          isNode(stmt.id) &&
+          stmt.id.type === "Identifier" &&
+          typeof stmt.id.name === "string"
+        ) {
+          blockNames.add(stmt.id.name);
+        }
+      }
+      if (blockNames.has(name)) return true;
+    } else if (anc.type === "CatchClause" && isNode(anc.param)) {
+      const catchNames = new Set<string>();
+      collectPatternNames(anc.param, catchNames);
+      if (catchNames.has(name)) return true;
+    }
+  }
+  return false;
+}
+
+function solidForTagsForModule(module: ReturnType<typeof parseTsx>["module"]): Set<string> {
+  const tags = new Set<string>();
+  let forBoundElsewhere = false;
+  for (const imp of module.staticImports) {
+    const fromSolid = imp.moduleRequest.value === "solid-js";
+    for (const entry of imp.entries) {
+      if (entry.isType) continue;
+      if (fromSolid && entry.importName.kind === "Name" && entry.importName.name === "For") {
+        tags.add(entry.localName.value);
+      } else if (entry.localName.value === "For") {
+        forBoundElsewhere = true;
+      }
+    }
+  }
+  if (tags.size === 0 && !forBoundElsewhere) tags.add("For");
+  return tags;
+}
+
+function memberRootIdentifier(node: AstNode): string | null {
+  let current = unwrapStaticTypeWrappers(node);
+  while (current.type === "MemberExpression" && isNode(current.object)) {
+    current = unwrapStaticTypeWrappers(current.object);
+  }
+  return current.type === "Identifier" && typeof current.name === "string" ? current.name : null;
+}
+
+function findInteractiveSurfaceForOffenders(file: string, code: string): string[] {
+  if (!code.includes("For")) return [];
+  const { program, module } = parseTsx(file, code);
+  const solidForTags = solidForTagsForModule(module);
+  if (solidForTags.size === 0) return [];
+
+  const moduleConstArrays = new Set<string>();
+  const componentDefs = new Map<string, AstNode>();
+
+  const topLevelStmts = Array.isArray(program.body) ? program.body : [];
+  for (const rawStmt of topLevelStmts) {
+    if (!isNode(rawStmt)) continue;
+    const stmt =
+      (rawStmt.type === "ExportNamedDeclaration" || rawStmt.type === "ExportDefaultDeclaration") &&
+      isNode(rawStmt.declaration)
+        ? rawStmt.declaration
+        : rawStmt;
+    if (stmt.type === "VariableDeclaration" && Array.isArray(stmt.declarations)) {
+      for (const decl of stmt.declarations) {
+        if (
+          !isNode(decl) ||
+          decl.type !== "VariableDeclarator" ||
+          !isNode(decl.id) ||
+          decl.id.type !== "Identifier" ||
+          typeof decl.id.name !== "string" ||
+          !isNode(decl.init)
+        ) {
+          continue;
+        }
+        if (stmt.kind === "const" && isStaticConstArrayLiteral(decl.init)) {
+          moduleConstArrays.add(decl.id.name);
+        }
+        const init = unwrapStaticTypeWrappers(decl.init);
+        if (
+          (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression") &&
+          /^[A-Z]/.test(decl.id.name)
+        ) {
+          componentDefs.set(decl.id.name, init);
+        }
+      }
+    } else if (
+      stmt.type === "FunctionDeclaration" &&
+      isNode(stmt.id) &&
+      stmt.id.type === "Identifier" &&
+      typeof stmt.id.name === "string" &&
+      /^[A-Z]/.test(stmt.id.name)
+    ) {
+      componentDefs.set(stmt.id.name, stmt);
+    }
+  }
+
+  if (moduleConstArrays.size > 0) {
+    walk(program, (node) => {
+      if (node.type === "AssignmentExpression" && isNode(node.left)) {
+        const root = memberRootIdentifier(node.left);
+        if (root && moduleConstArrays.has(root)) moduleConstArrays.delete(root);
+      } else if (
+        node.type === "CallExpression" &&
+        isNode(node.callee) &&
+        node.callee.type === "MemberExpression" &&
+        !node.callee.computed &&
+        isNode(node.callee.object) &&
+        isNode(node.callee.property) &&
+        node.callee.property.type === "Identifier" &&
+        typeof node.callee.property.name === "string" &&
+        MUTATING_ARRAY_METHODS.has(node.callee.property.name)
+      ) {
+        const obj = unwrapStaticTypeWrappers(node.callee.object);
+        if (obj.type === "Identifier" && typeof obj.name === "string") {
+          moduleConstArrays.delete(obj.name);
+        }
+      }
+    });
+  }
+
+  const interactiveByName = new Map<string, string>();
+  const queue: string[] = [];
+  for (const name of componentDefs.keys()) {
+    if (INTERACTIVE_FOR_SURFACE_TAGS.has(name)) {
+      interactiveByName.set(name, name);
+      queue.push(name);
+    }
+  }
+
+  walkWithAncestors(program, (node, ancestors) => {
+    if (node.type !== "JSXOpeningElement") return;
+    const tag = jsxTagName(node);
+    if (!tag || !componentDefs.has(tag) || interactiveByName.has(tag)) return;
+    for (let i = ancestors.length - 1; i >= 0; i--) {
+      const anc = ancestors[i];
+      if (anc?.type !== "JSXElement" || !isNode(anc.openingElement) || anc.openingElement === node)
+        continue;
+      const ancTag = jsxTagName(anc.openingElement);
+      if (ancTag && INTERACTIVE_FOR_SURFACE_TAGS.has(ancTag)) {
+        interactiveByName.set(tag, ancTag);
+        queue.push(tag);
+        break;
+      }
+    }
+  });
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    const surface = interactiveByName.get(current)!;
+    const fnNode = componentDefs.get(current);
+    if (!fnNode) continue;
+    walk(fnNode, (desc) => {
+      if (desc.type !== "JSXOpeningElement") return;
+      const tag = jsxTagName(desc);
+      if (tag && componentDefs.has(tag) && !interactiveByName.has(tag)) {
+        interactiveByName.set(tag, surface);
+        queue.push(tag);
+      }
+    });
+  }
+
+  const interactiveFnNodes = new Map<AstNode, string>();
+  for (const [name, surface] of interactiveByName) {
+    const fnNode = componentDefs.get(name);
+    if (fnNode) interactiveFnNodes.set(fnNode, surface);
+  }
+
+  const offenders: string[] = [];
+  walkWithAncestors(program, (node, ancestors) => {
+    if (node.type !== "JSXOpeningElement") return;
+    const tag = jsxTagName(node);
+    if (!tag || !solidForTags.has(tag)) return;
+
+    let surface: string | null = null;
+    for (let i = ancestors.length - 1; i >= 0; i--) {
+      const anc = ancestors[i];
+      if (anc?.type === "JSXElement" && isNode(anc.openingElement) && anc.openingElement !== node) {
+        const ancTag = jsxTagName(anc.openingElement);
+        if (ancTag && INTERACTIVE_FOR_SURFACE_TAGS.has(ancTag)) {
+          surface = ancTag;
+          break;
+        }
+      }
+    }
+    if (!surface) {
+      for (let i = ancestors.length - 1; i >= 0; i--) {
+        const anc = ancestors[i];
+        if (!anc) continue;
+        const matched = interactiveFnNodes.get(anc);
+        if (matched) {
+          surface = matched;
+          break;
+        }
+      }
+    }
+    if (!surface) return;
+
+    const eachAttr = jsxAttributes(node).get("each");
+    const isStatic =
+      eachAttr !== undefined &&
+      isNode(eachAttr.value) &&
+      eachAttr.value.type === "JSXExpressionContainer" &&
+      isNode(eachAttr.value.expression) &&
+      (() => {
+        const expr = unwrapStaticTypeWrappers(eachAttr.value.expression);
+        if (isStaticConstArrayLiteral(expr)) return true;
+        return (
+          expr.type === "Identifier" &&
+          typeof expr.name === "string" &&
+          moduleConstArrays.has(expr.name) &&
+          !isShadowedInAncestors(expr.name, ancestors)
+        );
+      })();
+    if (!isStatic) {
+      offenders.push(`${file}:${lineAt(code, node.start)} <${tag}> inside <${surface}>`);
+    }
+  });
+  return offenders;
+}
+
 function findRovingRefWithDynamicRoleOffenders(file: string, code: string): string[] {
   if (!code.includes("attachRovingTabIndex")) return [];
   const offenders: string[] = [];
@@ -2598,6 +2971,99 @@ describe("design system TSX contracts", () => {
         "GhostHelper (not exported from src/components/ui/)",
       ],
     });
+  });
+
+  it("bans SolidJS <For> over dynamic lists inside interactive picker, menu, popover, and prompt surfaces", () => {
+    const offenders = tsxFiles.flatMap((file) =>
+      file.startsWith("src/components/") && !file.startsWith("src/components/design/")
+        ? findInteractiveSurfaceForOffenders(file, sources.get(file)!)
+        : [],
+    );
+    expect(
+      offenders,
+      "Use <Keyed> (src/lib/keyed.ts) instead of SolidJS <For> for dynamic or derived lists inside PickerList, MenuPopover, Popover, and PromptCard surfaces so updates never remount focused or clicked rows",
+    ).toEqual([]);
+
+    expect(
+      findInteractiveSurfaceForOffenders(
+        "synthetic/InteractiveFor.tsx",
+        `
+          import { For as SolidFor } from "solid-js";
+          const STATIC_MODES = ["attention", "recent", "name"] as const;
+          const STATIC_OPTS = [{ id: "tree" as const, labelKey: "a" as const }];
+          const FROZEN_OPTS = Object.freeze(["x", "y"]);
+          const MUTATED_OPTS = ["a", "b"];
+          MUTATED_OPTS.push("c");
+          let REASSIGNABLE = ["a", "b"];
+
+          function PromptBody(props: { actions: string[] }) {
+            return <SolidFor each={props.actions}>{(a) => <button>{a}</button>}</SolidFor>;
+          }
+
+          export function PromptCard(props: { actions: string[] }) {
+            return <PromptBody actions={props.actions} />;
+          }
+
+          function DynamicMenuHelper(props: { items: string[] }) {
+            return <SolidFor each={props.items}>{(item) => <div>{item}</div>}</SolidFor>;
+          }
+
+          function StaticMenuHelper() {
+            return <SolidFor each={STATIC_OPTS}>{(opt) => <div>{opt.id}</div>}</SolidFor>;
+          }
+
+          export function Sample(props: { items: () => string[]; cond: boolean }) {
+            const shadowed = () => {
+              const STATIC_MODES = props.items();
+              return (
+                <PickerList label="Shadowed">
+                  <SolidFor each={STATIC_MODES}>{(m) => <div>{m}</div>}</SolidFor>
+                </PickerList>
+              );
+            };
+            return (
+              <>
+                {shadowed()}
+                <PickerList label="Dynamic">
+                  <SolidFor each={props.items()}>{(item) => <div>{item}</div>}</SolidFor>
+                </PickerList>
+                <MenuPopover when={true} aria-label="Dynamic menu">
+                  {() => <DynamicMenuHelper items={props.items()} />}
+                </MenuPopover>
+                <Popover when={true}>
+                  <SolidFor each={MUTATED_OPTS}>{(item) => <div>{item}</div>}</SolidFor>
+                  <SolidFor each={REASSIGNABLE}>{(item) => <div>{item}</div>}</SolidFor>
+                  <SolidFor each={props.cond ? STATIC_MODES : FROZEN_OPTS}>{(item) => <div>{item}</div>}</SolidFor>
+                </Popover>
+                <PromptCard actions={props.items()}>
+                  <SolidFor each={props.items()}>{(item) => <div>{item}</div>}</SolidFor>
+                </PromptCard>
+                <PickerList label="Static">
+                  <SolidFor each={STATIC_MODES}>{(m) => <div>{m}</div>}</SolidFor>
+                  <SolidFor each={FROZEN_OPTS}>{(m) => <div>{m}</div>}</SolidFor>
+                  <SolidFor each={["a", "b"]}>{(m) => <div>{m}</div>}</SolidFor>
+                </PickerList>
+                <MenuPopover when={true} aria-label="Static menu">
+                  {() => <StaticMenuHelper />}
+                </MenuPopover>
+                <div>
+                  <SolidFor each={props.items()}>{(item) => <div>{item}</div>}</SolidFor>
+                </div>
+              </>
+            );
+          }
+        `,
+      ),
+    ).toEqual([
+      "synthetic/InteractiveFor.tsx:11 <SolidFor> inside <PromptCard>",
+      "synthetic/InteractiveFor.tsx:19 <SolidFor> inside <MenuPopover>",
+      "synthetic/InteractiveFor.tsx:31 <SolidFor> inside <PickerList>",
+      "synthetic/InteractiveFor.tsx:39 <SolidFor> inside <PickerList>",
+      "synthetic/InteractiveFor.tsx:45 <SolidFor> inside <Popover>",
+      "synthetic/InteractiveFor.tsx:46 <SolidFor> inside <Popover>",
+      "synthetic/InteractiveFor.tsx:47 <SolidFor> inside <Popover>",
+      "synthetic/InteractiveFor.tsx:50 <SolidFor> inside <PromptCard>",
+    ]);
   });
 
   it("ratchets design-system allowlist and raw-button ceilings so structural debt cannot silently grow", () => {
