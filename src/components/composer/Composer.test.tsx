@@ -1343,4 +1343,112 @@ describe("Composer", () => {
     expect(textarea.placeholder).toBe(englishPlaceholder);
     expect(submitBtn().getAttribute("aria-label")).toBe(englishSubmitLabel);
   });
+
+  it("dismisses a dictation error without discarding a recoverable failed send", async () => {
+    let rejectSend: ((err: Error) => void) | null = null;
+    const client = new Proxy(
+      {
+        sendAgentMessage: vi.fn(
+          () =>
+            new Promise<never>((_resolve, reject) => {
+              rejectSend = reject;
+            }),
+        ),
+        subscribeDictationEvents: () => () => {},
+        cancelDictationStream: vi.fn(async () => {}),
+      },
+      {
+        get(target, key) {
+          if (key in target) return target[key as keyof typeof target];
+          return idle();
+        },
+      },
+    ) as unknown as RenDaemonClient;
+    const thread = {
+      id: "t-dictation-failed-send",
+      provider: "claude",
+      model: "haiku",
+      status: "idle",
+      title: "Dictation dismiss check",
+      cwd: "/repo",
+    } as unknown as RenAgent;
+
+    const prevSecure = Object.getOwnPropertyDescriptor(window, "isSecureContext");
+    const prevMediaDevices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+    const prevAudioContext = Object.getOwnPropertyDescriptor(window, "AudioContext");
+    Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn(async () => {
+          throw Object.assign(new Error("denied"), { name: "NotAllowedError" });
+        }),
+      },
+    });
+    Object.defineProperty(window, "AudioContext", {
+      configurable: true,
+      value: class {
+        resume = vi.fn(async () => {});
+        close = vi.fn(async () => {});
+      },
+    });
+
+    try {
+      const container = mountComposer({
+        thread,
+        client,
+        catalog: [entry("claude", "Claude")],
+      });
+      const textarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
+      textarea.value = "unsent recoverable message";
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      container
+        .querySelector("form")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+
+      await vi.waitFor(() => expect(rejectSend).not.toBeNull());
+      textarea.value = "newer draft";
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      rejectSend!(new Error("Send failed"));
+
+      await vi.waitFor(() =>
+        expect(
+          [...container.querySelectorAll<HTMLButtonElement>("button")].some(
+            (b) => b.textContent?.trim() === "Restore",
+          ),
+        ).toBe(true),
+      );
+
+      const micBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Dictate"]')!;
+      micBtn.click();
+
+      await vi.waitFor(() =>
+        expect(container.textContent).toContain("Microphone access is blocked."),
+      );
+      expect(
+        [...container.querySelectorAll<HTMLButtonElement>("button")].some(
+          (b) => b.textContent?.trim() === "Restore",
+        ),
+      ).toBe(false);
+
+      container.querySelector<HTMLButtonElement>("[data-notice-dismiss]")!.click();
+
+      await vi.waitFor(() =>
+        expect(container.textContent).toContain("Couldn't send the previous message."),
+      );
+      const restoreBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+        (b) => b.textContent?.trim() === "Restore",
+      )!;
+      expect(restoreBtn).toBeTruthy();
+      restoreBtn.click();
+      expect(textarea.value).toContain("unsent recoverable message");
+    } finally {
+      if (prevSecure) Object.defineProperty(window, "isSecureContext", prevSecure);
+      else Reflect.deleteProperty(window, "isSecureContext");
+      if (prevMediaDevices) Object.defineProperty(navigator, "mediaDevices", prevMediaDevices);
+      else Reflect.deleteProperty(navigator, "mediaDevices");
+      if (prevAudioContext) Object.defineProperty(window, "AudioContext", prevAudioContext);
+      else Reflect.deleteProperty(window, "AudioContext");
+    }
+  });
 });

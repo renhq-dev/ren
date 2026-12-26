@@ -16,6 +16,7 @@ import {
   removeImage,
   type FileDraft,
 } from "./fileAttachments";
+import { describeQueueAttachment } from "./queue";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { must } from "../../test/assert";
 
@@ -187,6 +188,13 @@ describe("fileAttachments", () => {
       expect(calls[0]?.input.fileName).toBe("attachment");
       must(calls[0]).resolve(uploaded("u-empty", "attachment"));
       await pending;
+      const settled = must(read("unnamed").attachments[0]);
+      expect(settled.type === "uploaded_file" ? settled.fileName : null).toBe("");
+      const pseudoLabel = describeQueueAttachment(settled).label;
+      expect(pseudoLabel).not.toBe("attachment");
+      expect(pseudoLabel).not.toBe("Attached file");
+      await setLocale("en");
+      expect(describeQueueAttachment(settled).label).toBe("Attached file");
     } finally {
       await setLocale("en");
     }

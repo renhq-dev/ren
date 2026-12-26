@@ -136,7 +136,7 @@ async function uploadFile(
   if (result.error !== null || !result.file) {
     throw new Error(result.error || t("composer.attachments.uploadNoFile"));
   }
-  return result.file;
+  return upload.fileName ? result.file : { ...result.file, fileName: "" };
 }
 
 function failureReason(err: unknown): string {

@@ -392,7 +392,9 @@ export function Composer(props: ComposerProps) {
   });
 
   const dismissError = () => {
-    if (!drafts.dismissError() && !dictation.dismissNotice()) settings.dismissOptionsError();
+    if (drafts.error()) drafts.dismissError();
+    else if (dictation.dismissNotice()) return;
+    else if (!drafts.dismissError()) settings.dismissOptionsError();
   };
 
   const bannerMessage = () =>
@@ -547,7 +549,11 @@ export function Composer(props: ComposerProps) {
             }}
             class={styles.error}
             message={bannerMessage()}
-            action={drafts.failedSend() ? t("composer.actions.restore") : undefined}
+            action={
+              drafts.failedSend() && (drafts.error() || !dictation.notice())
+                ? t("composer.actions.restore")
+                : undefined
+            }
             onAction={restoreFailedSend}
             onDismiss={dismissError}
           />
