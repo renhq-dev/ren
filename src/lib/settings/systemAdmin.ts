@@ -6,6 +6,7 @@ import {
 } from "../harnesses/models";
 import type { AdminClient, RenDaemonClient } from "../daemon/daemon";
 import type { DaemonConfig } from "../daemon/hostConfigStore";
+import { i18n, t } from "../i18n/runtime";
 import { formatBuildTooltip } from "../platform/appUpdateState";
 import type { ServerMode } from "../platform/devServer";
 import { formatBytes } from "../composer/queue";
@@ -96,16 +97,22 @@ export function describeSpeechModel(model: SpeechModel): { text: string; danger:
   const size = formatBytes(model.downloadSizeBytes) ?? "";
   switch (model.status) {
     case "installed":
-      return { text: model.inUse ? `${size}, in use` : size, danger: false };
+      return {
+        text: model.inUse ? t("settings.dictation.modelInUse", { size }) : size,
+        danger: false,
+      };
     case "downloading": {
       const total = model.totalBytes || model.downloadSizeBytes;
       const percent = total > 0 ? Math.floor(((model.receivedBytes ?? 0) / total) * 100) : 0;
-      return { text: `${size}, ${Math.min(100, percent)}% downloaded`, danger: false };
+      return {
+        text: t("settings.dictation.modelDownloading", { size, percent: Math.min(100, percent) }),
+        danger: false,
+      };
     }
     case "extracting":
-      return { text: `${size}, unpacking`, danger: false };
+      return { text: t("settings.dictation.modelUnpacking", { size }), danger: false };
     case "failed":
-      return { text: model.error?.trim() || "Download failed", danger: true };
+      return { text: model.error?.trim() || t("settings.dictation.downloadFailed"), danger: true };
     default:
       return { text: size, danger: false };
   }
@@ -139,10 +146,15 @@ export function readDaemonSummary(
   };
 }
 
-const SERVER_MODE_LABELS: Record<ServerMode, string> = {
-  service: "Background service",
-  terminal: "Running in terminal",
-  dev: "Dev",
+const SERVER_MODE_KEYS: Record<
+  ServerMode,
+  | "settings.hosts.primaryStatus.service"
+  | "settings.hosts.primaryStatus.terminal"
+  | "settings.hosts.primaryStatus.dev"
+> = {
+  service: "settings.hosts.primaryStatus.service",
+  terminal: "settings.hosts.primaryStatus.terminal",
+  dev: "settings.hosts.primaryStatus.dev",
 };
 
 export function describePrimaryHost(
@@ -151,11 +163,13 @@ export function describePrimaryHost(
   serverHost: string,
   clients: number | null,
 ): string {
-  if (!connected) return "Not connected";
-  const server = `${mode ? SERVER_MODE_LABELS[mode] : "Running"} on ${serverHost}`;
+  if (!connected) return t("errors.common.notConnected");
+  const server = mode
+    ? t(SERVER_MODE_KEYS[mode], { host: serverHost })
+    : t("settings.hosts.primaryStatus.running", { host: serverHost });
   return clients === null
     ? server
-    : `${server}, ${clients}\u00a0${clients === 1 ? "client" : "clients"}`;
+    : t("settings.hosts.primaryStatus.withClients", { server, count: clients });
 }
 
 const SHORT_BUILD_CHARS = 8;
@@ -166,10 +180,10 @@ export function describeDaemon(
   const parts = [
     summary?.version && `v${summary.version}`,
     summary?.build?.slice(0, SHORT_BUILD_CHARS),
-  ].filter(Boolean);
+  ].filter((part): part is string => Boolean(part));
   if (!summary || parts.length === 0) return null;
   return {
-    text: parts.join(", "),
+    text: i18n().format.list(parts, { type: "unit", style: "short" }),
     ...(summary.build && { tooltip: formatBuildTooltip(summary.build, summary.builtAt) }),
   };
 }
@@ -180,7 +194,7 @@ export function daemonFacts(summary: DaemonSummary | null): Fact[] {
   const version = summary.version ? `v${summary.version}` : summary.build;
   if (version) {
     facts.push({
-      label: "Version",
+      label: t("settings.hosts.fact.version"),
       value: version,
       mono: true,
       ...(summary.version &&
@@ -189,9 +203,16 @@ export function daemonFacts(summary: DaemonSummary | null): Fact[] {
     });
   }
   if (summary.listen.length > 0)
-    facts.push({ label: "Listen", value: summary.listen.join(", "), mono: true });
+    facts.push({
+      label: t("settings.hosts.fact.listen"),
+      value: i18n().format.list(summary.listen, { type: "unit", style: "short" }),
+      mono: true,
+    });
   if (summary.clients !== null)
-    facts.push({ label: "Clients", value: `${summary.clients} connected` });
+    facts.push({
+      label: t("settings.hosts.fact.clients"),
+      value: t("settings.hosts.fact.clientsConnected", { count: summary.clients }),
+    });
   return facts;
 }
 
@@ -366,9 +387,10 @@ function describeTitleModel(
   pick: ModelPick | null,
   catalog: readonly HarnessCatalogEntry[],
 ): string {
-  if (!pick) return "Auto model";
+  if (!pick) return t("settings.threadTitles.autoModel");
   const display = resolveTargetDisplay({ harnessId: pick.provider, modelId: pick.model, catalog });
-  if (!display.modelLabel) return `${display.harnessLabel} default`;
+  if (!display.modelLabel)
+    return t("settings.threadTitles.harnessDefault", { harness: display.harnessLabel });
   return formatTargetDisplayText({ ...display, accountTag: null }, { harness: "always" });
 }
 
@@ -376,6 +398,8 @@ export function summarizeThreadTitles(
   titles: ThreadTitles,
   catalog: readonly HarnessCatalogEntry[],
 ): string {
-  const style = titles.instructions.trim() ? "Custom style" : "Default style";
-  return `${style}, ${describeTitleModel(titles.primary, catalog)}`;
+  const model = describeTitleModel(titles.primary, catalog);
+  return titles.instructions.trim()
+    ? t("settings.threadTitles.summaryCustom", { model })
+    : t("settings.threadTitles.summaryDefault", { model });
 }

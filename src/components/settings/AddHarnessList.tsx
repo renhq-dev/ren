@@ -7,6 +7,7 @@ import {
   type HostAddHarness,
 } from "../../lib/harnesses/acpHarnesses";
 import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
+import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { createDelayedPending } from "../../lib/pending";
@@ -32,9 +33,12 @@ type HostRow = Extract<AddHarnessRow, { kind: "host" }>;
 const asCatalog = (row: AddHarnessRow): CatalogRow | null => (row.kind === "catalog" ? row : null);
 const asHost = (row: AddHarnessRow): HostRow | null => (row.kind === "host" ? row : null);
 
-const PLACEMENT_TEXT: Record<HostAddHarness["placement"], string> = {
-  not_installed: "Not installed",
-  unavailable: "Unavailable",
+const PLACEMENT_KEYS: Record<
+  HostAddHarness["placement"],
+  "settings.harnesses.placement.notInstalled" | "settings.harnesses.placement.unavailable"
+> = {
+  not_installed: "settings.harnesses.placement.notInstalled",
+  unavailable: "settings.harnesses.placement.unavailable",
 };
 
 interface AddHarnessListProps {
@@ -145,8 +149,8 @@ export default function AddHarnessList(props: AddHarnessListProps) {
           inputRef={(el) => {
             searchEl = el;
           }}
-          placeholder="Search harnesses…"
-          aria-label="Search harnesses"
+          placeholder={t("settings.harnesses.searchPlaceholder")}
+          aria-label={t("settings.harnesses.searchAria")}
           onKeyDown={onSearchKey}
         />
       </div>
@@ -157,10 +161,13 @@ export default function AddHarnessList(props: AddHarnessListProps) {
             fallback={
               <Show
                 when={props.query.trim()}
-                fallback={<MessagePane title="All available harnesses are installed" />}
+                fallback={<MessagePane title={t("settings.harnesses.allInstalled")} />}
               >
                 {(query) => (
-                  <MessagePane title={`No matches for “${query()}”`} detail="Try another name." />
+                  <MessagePane
+                    title={t("settings.harnesses.noMatches", { query: query() })}
+                    detail={t("settings.harnesses.tryAnotherName")}
+                  />
                 )}
               </Show>
             }
@@ -196,12 +203,12 @@ export default function AddHarnessList(props: AddHarnessListProps) {
                             class={styles.action}
                             data-add-focus
                             data-acp-add={entry().id}
-                            aria-label={`Add ${entry().title}`}
+                            aria-label={t("settings.harnesses.addAria", { title: entry().title })}
                             disabled={!props.connected || adding() !== null}
                             pending={adding() === entry().id && addingSlow()}
                             onClick={(e) => void add(entry().entry, e.currentTarget)}
                           >
-                            Add
+                            {t("settings.actions.add")}
                           </Button>
                         </div>
                       )}
@@ -223,9 +230,11 @@ export default function AddHarnessList(props: AddHarnessListProps) {
                                   rel="noopener noreferrer"
                                   data-add-focus
                                   data-install-link={host().id}
-                                  aria-label={`Install ${host().title}`}
+                                  aria-label={t("settings.harnesses.installAria", {
+                                    title: host().title,
+                                  })}
                                 >
-                                  Install
+                                  {t("settings.harnesses.install")}
                                   <ExternalLink size={12} strokeWidth={2} aria-hidden="true" />
                                 </a>
                               )}
@@ -235,7 +244,7 @@ export default function AddHarnessList(props: AddHarnessListProps) {
                           {icon(host())}
                           <span class={list.body}>
                             <span class={list.title}>{host().title}</span>
-                            <span class={list.subtitle}>{PLACEMENT_TEXT[host().placement]}</span>
+                            <span class={list.subtitle}>{t(PLACEMENT_KEYS[host().placement])}</span>
                           </span>
                         </SplitRow>
                       )}

@@ -1,21 +1,52 @@
+import { getActiveTranslator } from "../i18n/messages.ts";
+
+type SettingsNavLabelKey =
+  | "settings.nav.general"
+  | "settings.nav.instructions"
+  | "settings.nav.hosts"
+  | "settings.nav.harnesses"
+  | "settings.nav.profiles"
+  | "settings.nav.projects"
+  | "settings.nav.skills"
+  | "settings.nav.schedules"
+  | "settings.nav.shortcuts"
+  | "settings.nav.about";
+
+type SettingsLoadingKey =
+  | "settings.nav.loadingName.general"
+  | "settings.nav.loadingName.instructions"
+  | "settings.nav.loadingName.hosts"
+  | "settings.nav.loadingName.harnesses"
+  | "settings.nav.loadingName.profiles"
+  | "settings.nav.loadingName.projects"
+  | "settings.nav.loadingName.skills"
+  | "settings.nav.loadingName.schedules"
+  | "settings.nav.loadingName.shortcuts"
+  | "settings.nav.loadingName.about";
+
+type SettingsTabSpec<Id extends string, Key extends SettingsNavLabelKey> = {
+  readonly id: Id;
+  readonly labelKey: Key;
+};
+
 const APP_TABS = [
-  { id: "general", label: "General" },
-  { id: "instructions", label: "Instructions" },
-  { id: "hosts", label: "Hosts" },
-] as const;
+  { id: "general", labelKey: "settings.nav.general" },
+  { id: "instructions", labelKey: "settings.nav.instructions" },
+  { id: "hosts", labelKey: "settings.nav.hosts" },
+] as const satisfies readonly SettingsTabSpec<string, SettingsNavLabelKey>[];
 
 const HOST_TABS = [
-  { id: "harnesses", label: "Harnesses" },
-  { id: "profiles", label: "Profiles" },
-  { id: "projects", label: "Projects" },
-  { id: "skills", label: "Skills" },
-  { id: "schedules", label: "Schedules" },
-] as const;
+  { id: "harnesses", labelKey: "settings.nav.harnesses" },
+  { id: "profiles", labelKey: "settings.nav.profiles" },
+  { id: "projects", labelKey: "settings.nav.projects" },
+  { id: "skills", labelKey: "settings.nav.skills" },
+  { id: "schedules", labelKey: "settings.nav.schedules" },
+] as const satisfies readonly SettingsTabSpec<string, SettingsNavLabelKey>[];
 
 const UTILITY_VIEWS = [
-  { id: "shortcuts", label: "Keyboard shortcuts" },
-  { id: "about", label: "About ren" },
-] as const;
+  { id: "shortcuts", labelKey: "settings.nav.shortcuts" },
+  { id: "about", labelKey: "settings.nav.about" },
+] as const satisfies readonly SettingsTabSpec<string, SettingsNavLabelKey>[];
 
 type AppSettingsTab = (typeof APP_TABS)[number]["id"];
 type HostSettingsTab = (typeof HOST_TABS)[number]["id"];
@@ -35,18 +66,35 @@ export interface SettingsGroup {
   tabs: ReadonlyArray<{ id: SettingsTab; label: string }>;
 }
 
+const makeTab = <Id extends SettingsTab>(spec: {
+  readonly id: Id;
+  readonly labelKey: SettingsNavLabelKey;
+}) => ({
+  id: spec.id,
+  get label() {
+    return getActiveTranslator().t(spec.labelKey);
+  },
+});
+
+const APP_TAB_ITEMS = APP_TABS.map(makeTab);
+const HOST_TAB_ITEMS = HOST_TABS.map(makeTab);
+
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   {
     id: "app",
-    label: "App",
+    get label() {
+      return getActiveTranslator().t("settings.nav.group.app");
+    },
     scope: "app",
-    tabs: APP_TABS,
+    tabs: APP_TAB_ITEMS,
   },
   {
     id: "host",
-    label: "Host",
+    get label() {
+      return getActiveTranslator().t("settings.nav.group.host");
+    },
     scope: "host",
-    tabs: HOST_TABS,
+    tabs: HOST_TAB_ITEMS,
   },
 ];
 
@@ -60,17 +108,34 @@ export const SETTINGS_PAGE_IDS: readonly SettingsPage[] = [
 
 const HOST_TAB_IDS = new Set<string>(HOST_TABS.map((tab) => tab.id));
 
-const PAGE_LABELS = new Map<SettingsPage, string>([
-  ...APP_TABS.map((tab) => [tab.id, tab.label] as const),
-  ...HOST_TABS.map((tab) => [tab.id, tab.label] as const),
-  ...UTILITY_VIEWS.map((view) => [view.id, view.label] as const),
+const PAGE_LABEL_KEYS = new Map<SettingsPage, SettingsNavLabelKey>([
+  ...APP_TABS.map((tab) => [tab.id, tab.labelKey] as const),
+  ...HOST_TABS.map((tab) => [tab.id, tab.labelKey] as const),
+  ...UTILITY_VIEWS.map((view) => [view.id, view.labelKey] as const),
 ]);
 
-export const settingsTabLabel = (view: SettingsView) =>
-  view === "index" ? "Settings" : (PAGE_LABELS.get(view) ?? "Settings");
+const PAGE_LOADING_KEYS: Readonly<Record<SettingsPage, SettingsLoadingKey>> = {
+  general: "settings.nav.loadingName.general",
+  instructions: "settings.nav.loadingName.instructions",
+  hosts: "settings.nav.loadingName.hosts",
+  harnesses: "settings.nav.loadingName.harnesses",
+  profiles: "settings.nav.loadingName.profiles",
+  projects: "settings.nav.loadingName.projects",
+  skills: "settings.nav.loadingName.skills",
+  schedules: "settings.nav.loadingName.schedules",
+  shortcuts: "settings.nav.loadingName.shortcuts",
+  about: "settings.nav.loadingName.about",
+};
+
+export const settingsTabLabel = (view: SettingsView) => {
+  const tr = getActiveTranslator();
+  if (view === "index") return tr.t("settings.nav.settings");
+  const key = PAGE_LABEL_KEYS.get(view);
+  return key ? tr.t(key) : tr.t("settings.nav.settings");
+};
 
 export const settingsPageLoadingName = (page: SettingsPage) =>
-  page === "general" ? "general settings" : settingsTabLabel(page).toLowerCase();
+  getActiveTranslator().t(PAGE_LOADING_KEYS[page]);
 
 export const isHostSettingsTab = (view: SettingsView): view is HostSettingsPage =>
   HOST_TAB_IDS.has(view);

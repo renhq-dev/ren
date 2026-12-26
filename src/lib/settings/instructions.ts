@@ -14,6 +14,7 @@ import {
   type HarnessCatalogEntry,
   type ModelBrand,
 } from "../harnesses/models";
+import { i18n, t } from "../i18n/runtime";
 
 interface InstructionsTarget {
   scope: InstructionsScope | "thread";
@@ -178,7 +179,12 @@ export function instructionsLayers(
 
 export function instructionsChipLabel(layers: readonly InstructionsLayerInfo[]): string | null {
   return layers.length > 0
-    ? `Instructions: ${layers.map((layer) => layer.label).join(", ")}`
+    ? t("settings.instructions.chipLabel", {
+        layers: i18n().format.list(
+          layers.map((layer) => layer.label),
+          { type: "unit", style: "short" },
+        ),
+      })
     : null;
 }
 

@@ -19,6 +19,7 @@ import type {
   SettingsHostScope,
 } from "./settingsData";
 import { isHostSettingsTab, type SettingsPage, type SettingsView } from "./settingsTabs";
+import { t } from "../i18n/runtime";
 import { createDeferredClose } from "../interaction/dialog";
 import {
   buildHostOptions,
@@ -301,7 +302,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
     const known = schedulesByHost.get(hostId);
     if (known) return known;
     const data = runWithOwner(owner, () => createSchedulesData(hostId));
-    if (!data) throw new Error("Couldn't initialize schedules data");
+    if (!data) throw new Error(t("settings.schedules.initFailed"));
     schedulesByHost.set(hostId, data);
     return data;
   };

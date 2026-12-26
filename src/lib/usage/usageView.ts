@@ -7,6 +7,7 @@ import {
   resolveParentHarness,
   type HarnessBrand,
 } from "../harnesses/models";
+import { t } from "../i18n/runtime";
 import { resolveUsageSectionIdentity, type UsageAccountRef } from "./usageIdentity";
 import { isAntigravitySource, resolveUsageHarnessId } from "./usagePrefs";
 import type { UsageReportEntry } from "./usageReconcile";
@@ -97,14 +98,15 @@ export function resolveUsageCardHeaderTooltip(options: {
   staleAge: string | null;
 }): UsageCardHeaderTooltip {
   if (options.editing) return { tooltip: undefined, detail: undefined };
+  const updated = options.staleAge ? t("usage.updated.age", { age: options.staleAge }) : undefined;
   if (options.hasSingleWindow) {
     return {
-      tooltip: options.planLabel ?? (options.staleAge ? `Updated ${options.staleAge}` : undefined),
-      detail: options.planLabel && options.staleAge ? `Updated ${options.staleAge}` : undefined,
+      tooltip: options.planLabel ?? updated,
+      detail: options.planLabel && updated ? updated : undefined,
     };
   }
   return {
-    tooltip: options.planLabel && options.staleAge ? `Updated ${options.staleAge}` : undefined,
+    tooltip: options.planLabel && updated ? updated : undefined,
     detail: undefined,
   };
 }

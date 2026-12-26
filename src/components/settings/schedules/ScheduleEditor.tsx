@@ -8,6 +8,7 @@ import {
   untrack,
 } from "solid-js";
 import { isCoarsePointer } from "../../../lib/platform/media";
+import { t } from "../../../lib/i18n/runtime";
 import { isImeKeyEvent, isKeyboardActivation } from "../../../lib/interaction/keyGuards";
 import {
   permissionsFieldOptions,
@@ -115,8 +116,18 @@ const FIELD_ORDER: readonly ScheduleDraftField[] = [
 ];
 
 const LOCATIONS = [
-  { id: "local", label: "Main checkout" },
-  { id: "worktree", label: "New worktree" },
+  {
+    id: "local",
+    get label() {
+      return t("settings.schedules.location.mainCheckout");
+    },
+  },
+  {
+    id: "worktree",
+    get label() {
+      return t("settings.schedules.location.newWorktree");
+    },
+  },
 ] as const;
 
 export function ScheduleEditor(props: ScheduleEditorProps) {
@@ -337,7 +348,11 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
     >
       <ErrorBanner
         class={parts.banner}
-        title={schedule ? "Couldn't save schedule" : "Couldn't create schedule"}
+        title={
+          schedule
+            ? t("settings.schedules.editor.saveFailedTitle")
+            : t("settings.schedules.editor.createFailedTitle")
+        }
         message={error()}
         onDismiss={() => setError(null)}
       />
@@ -346,7 +361,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
           <div class={form.gridTwo}>
             <div class={form.field}>
               <label class={form.label} for="schedule-name">
-                Name
+                {t("settings.fields.name")}
               </label>
               <input
                 ref={(el) => {
@@ -357,23 +372,23 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
                 type="text"
                 autocomplete="off"
                 enterkeyhint="done"
-                placeholder="Optional"
+                placeholder={t("settings.schedules.editor.optionalPlaceholder")}
                 value={draft().name}
                 onInput={(e) => patch({ name: e.currentTarget.value })}
               />
             </div>
             <div class={form.field}>
               <label class={form.label} for={FIELD_IDS.cwd}>
-                Project
+                {t("settings.schedules.fields.project")}
               </label>
               <Select
                 id={FIELD_IDS.cwd}
                 value={draft().cwd}
                 options={projectOptions()}
-                placeholder="Choose a project"
+                placeholder={t("settings.schedules.editor.chooseProject")}
                 searchable={projectOptions().length > 10}
-                searchLabel="Search projects"
-                menuLabel="Project"
+                searchLabel={t("settings.schedules.editor.searchProjects")}
+                menuLabel={t("settings.schedules.fields.project")}
                 invalid={invalid("cwd") === "true"}
                 aria-describedby={describedBy("cwd")}
                 onChange={(cwd) =>
@@ -386,7 +401,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
 
           <div class={form.field}>
             <label class={form.label} for={FIELD_IDS.prompt}>
-              Prompt
+              {t("settings.schedules.fields.prompt")}
             </label>
             <div class={form.textareaFrame}>
               <textarea
@@ -400,7 +415,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
                 id={FIELD_IDS.prompt}
                 class={form.textarea}
                 rows={3}
-                placeholder="What each run should do…"
+                placeholder={t("settings.schedules.editor.promptPlaceholder")}
                 value={draft().prompt}
                 aria-invalid={invalid("prompt")}
                 aria-describedby={describedBy("prompt")}
@@ -416,7 +431,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
           <div class={form.field}>
             <div class={form.labelRow}>
               <span id="schedule-repeats" class={form.label}>
-                Repeats
+                {t("settings.schedules.fields.repeats")}
               </span>
               <Show when={preview()}>
                 {(text) => (
@@ -439,7 +454,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
           <div class={form.gridTwo}>
             <div class={form.field}>
               <label class={form.label} for={FIELD_IDS.expression}>
-                Expression
+                {t("settings.schedules.fields.expression")}
               </label>
               <input
                 ref={(el) => {
@@ -454,7 +469,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
                 autocorrect="off"
                 spellcheck="false"
                 enterkeyhint="done"
-                placeholder="minute hour day month weekday"
+                placeholder={t("settings.schedules.editor.expressionPlaceholder")}
                 value={draft().expression}
                 aria-invalid={invalid("expression")}
                 aria-describedby={describedBy("expression")}
@@ -468,16 +483,16 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
             </div>
             <div class={form.field}>
               <label class={form.label} for={FIELD_IDS.timeZone}>
-                Time zone
+                {t("settings.schedules.fields.timeZone")}
               </label>
               <Select
                 id={FIELD_IDS.timeZone}
                 value={draft().timeZone}
                 options={timeZoneOptions()}
                 searchable
-                searchLabel="Search time zones"
-                emptyLabel="No matching time zones"
-                menuLabel="Time zone"
+                searchLabel={t("settings.schedules.editor.searchTimeZones")}
+                emptyLabel={t("settings.schedules.editor.noMatchingTimeZones")}
+                menuLabel={t("settings.schedules.fields.timeZone")}
                 invalid={invalid("timeZone") === "true"}
                 aria-describedby={describedBy("timeZone")}
                 onChange={(timeZone) => patch({ timeZone })}
@@ -489,14 +504,14 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
           <Show when={props.profiles.length > 0}>
             <div class={form.field}>
               <label class={form.label} for="schedule-profile">
-                Profile
+                {t("settings.schedules.fields.profile")}
               </label>
               <Select
                 id="schedule-profile"
                 value={profile()?.id ?? ""}
                 options={profileOptions()}
-                placeholder="No profile"
-                menuLabel="Profile"
+                placeholder={t("settings.schedules.editor.noProfile")}
+                menuLabel={t("settings.schedules.fields.profile")}
                 icon={(option) => (
                   <ModelIcon
                     brand={resolveModelBrand(option.profile.model, option.profile.provider)}
@@ -528,7 +543,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
           <div class={form.gridTwo}>
             <div class={form.field}>
               <label class={form.label} for="schedule-model">
-                Model
+                {t("settings.fields.model")}
               </label>
               <ModelField
                 mode="single"
@@ -537,8 +552,8 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
                 entry={harness()}
                 catalog={props.harnessCatalog}
                 value={draft().model}
-                defaultLabel="Harness default"
-                menuLabel="Model"
+                defaultLabel={t("settings.harnessFields.harnessDefault")}
+                menuLabel={t("settings.fields.model")}
                 onSelect={(model) =>
                   setDraft((current) => pickScheduleModel(current, model, props.harnessCatalog))
                 }
@@ -547,33 +562,33 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
             <Show when={reasoning().length > 1}>
               <div class={form.field}>
                 <label class={form.label} for="schedule-reasoning">
-                  Reasoning
+                  {t("settings.fields.reasoning")}
                 </label>
                 <Select
                   id="schedule-reasoning"
                   value={draft().thinkingOptionId}
                   options={reasoning()}
-                  menuLabel="Reasoning"
+                  menuLabel={t("settings.fields.reasoning")}
                   onChange={(reasoningId) => patch({ thinkingOptionId: reasoningId })}
                 />
               </div>
             </Show>
             <div class={form.field}>
               <label class={form.label} for="schedule-permissions">
-                Permissions
+                {t("settings.fields.permissions")}
               </label>
               <Select
                 id="schedule-permissions"
                 value={draft().permissionId}
                 options={permissions()}
-                menuLabel="Permissions"
+                menuLabel={t("settings.fields.permissions")}
                 onChange={(permissionId) => patch({ permissionId })}
               />
             </div>
           </div>
           <div class={form.field}>
             <span id="schedule-place" class={form.label}>
-              Location
+              {t("settings.schedules.fields.location")}
             </span>
             <Tabs
               variant="rail"
@@ -593,7 +608,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
           disabled={store.saving()}
           onClick={(e) => back(isKeyboardActivation(e))}
         >
-          Cancel
+          {t("common.actions.cancel")}
         </Button>
         <Button
           type="submit"
@@ -609,7 +624,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
             submitByKeyboard = isKeyboardActivation(e);
           }}
         >
-          {schedule ? "Save" : "Create"}
+          {schedule ? t("common.actions.save") : t("settings.actions.create")}
         </Button>
       </DialogFooter>
     </form>

@@ -6,6 +6,7 @@ import type {
 } from "@ren/protocol/ren/instructions";
 import { primaryHostConfigStore, type HostConfigStore } from "../daemon/hostConfigStore";
 import { errorText } from "../errorText";
+import { t } from "../i18n/runtime";
 import type { InstructionsApi } from "./instructionsApi";
 
 type InstructionsStatus = "idle" | "loading" | "ready" | "error";
@@ -46,7 +47,7 @@ export function createInstructionsStore(options: {
   const threadPrompt = () => hostConfig()?.config()?.appendSystemPrompt ?? null;
   const threadPromptError = () => {
     const err = hostConfig()?.error() ?? null;
-    return err ? `Couldn't load the instructions for every thread. ${err}` : null;
+    return err ? t("settings.instructions.loadEveryThreadFailed", { error: err }) : null;
   };
 
   const reload = async () => {

@@ -4,6 +4,7 @@ import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
 import Server from "lucide-solid/icons/server";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
 import { createAction } from "../../lib/actionStatus";
+import { t } from "../../lib/i18n/runtime";
 import { openExternalUrl } from "../../lib/links";
 import { createDelayedPending } from "../../lib/pending";
 import { encodeQr, qrPath } from "../../lib/platform/qrCode";
@@ -36,37 +37,40 @@ const HTTPS_ADMIN_URL = "https://login.tailscale.com/admin/dns";
 const QUIET_MODULES = 4;
 const MODULE_PX = 4;
 
-const DEVICE_STEPS = [
-  { detail: "Install Tailscale on the device and sign in to the same Tailscale network." },
-  { detail: "Scan the code with the Camera app to open ren in Safari." },
-  { detail: "Tap Share, then Add to Home Screen." },
+const deviceSteps = () => [
+  { detail: t("settings.remoteAccess.deviceStep1") },
+  { detail: t("settings.remoteAccess.deviceStep2") },
+  { detail: t("settings.remoteAccess.deviceStep3") },
 ];
 
-const TAILSCALE_STEPS = [
+const tailscaleSteps = () => [
   {
-    title: "Private connection",
-    detail:
-      "Your devices reach the primary host over your own Tailscale network, not the open internet.",
+    title: t("settings.remoteAccess.tailscaleStep1Title"),
+    detail: t("settings.remoteAccess.tailscaleStep1Detail"),
   },
   {
-    title: "Automatic HTTPS",
-    detail: "Tailscale gives ren a secure address and renews its certificate.",
+    title: t("settings.remoteAccess.tailscaleStep2Title"),
+    detail: t("settings.remoteAccess.tailscaleStep2Detail"),
   },
 ];
 
-const HTTPS_STEPS = [
-  { detail: "Open Tailscale's admin page and go to DNS." },
-  { detail: "Under HTTPS Certificates, choose Enable HTTPS." },
-  { detail: "Come back here and turn on remote access." },
+const httpsSteps = () => [
+  { detail: t("settings.remoteAccess.httpsStep1") },
+  { detail: t("settings.remoteAccess.httpsStep2") },
+  { detail: t("settings.remoteAccess.httpsStep3") },
 ];
 
-const READY_POINTS = [
+const readyPoints = () => [
   {
     icon: MonitorSmartphone,
-    title: "Private to your tailnet",
-    detail: "Only devices signed in to your Tailscale network can connect.",
+    title: t("settings.remoteAccess.readyPoint1Title"),
+    detail: t("settings.remoteAccess.readyPoint1Detail"),
   },
-  { icon: Lock, title: "Automatic HTTPS", detail: "Tailscale issues and renews the certificate." },
+  {
+    icon: Lock,
+    title: t("settings.remoteAccess.readyPoint2Title"),
+    detail: t("settings.remoteAccess.readyPoint2Detail"),
+  },
 ];
 
 interface AccessCopy {
@@ -78,58 +82,61 @@ function describeAccess(status: RemoteAccessStatus): AccessCopy {
   switch (status.state) {
     case "missing":
       return {
-        title: "Tailscale isn't installed",
-        detail:
-          "ren uses Tailscale to reach the primary host from your other devices. Install it here first.",
+        title: t("settings.remoteAccess.status.missingTitle"),
+        detail: t("settings.remoteAccess.status.missingDetail"),
       };
     case "stopped":
       return status.signedOut
         ? {
-            title: "Tailscale is signed out",
-            detail: "Sign in to Tailscale on the primary host, then check again.",
+            title: t("settings.remoteAccess.status.signedOutTitle"),
+            detail: t("settings.remoteAccess.status.signedOutDetail"),
           }
         : {
-            title: "Tailscale isn't connected",
-            detail: "Open Tailscale on the primary host and connect, then check again.",
+            title: t("settings.remoteAccess.status.disconnectedTitle"),
+            detail: t("settings.remoteAccess.status.disconnectedDetail"),
           };
     case "no_https":
       return {
-        title: "Tailscale needs HTTPS",
-        detail:
-          "Turn on HTTPS certificates for your Tailscale network, then turn on remote access.",
+        title: t("settings.remoteAccess.status.noHttpsTitle"),
+        detail: t("settings.remoteAccess.status.noHttpsDetail"),
       };
     case "ready":
       return {
-        title: "Remote access is off",
-        detail: "Open ren from your phone, tablet, or another computer.",
+        title: t("settings.remoteAccess.status.readyTitle"),
+        detail: t("settings.remoteAccess.status.readyDetail"),
       };
     case "active":
       return status.exposure === "public"
         ? {
-            title: "Remote access is public",
-            detail:
-              "Tailscale Funnel lets anyone on the internet open ren. Turn remote access off to stop it.",
+            title: t("settings.remoteAccess.status.publicTitle"),
+            detail: t("settings.remoteAccess.status.publicDetail"),
           }
         : {
-            title: "Remote access is on",
-            detail: "Only devices on your Tailscale network can open ren.",
+            title: t("settings.remoteAccess.status.activeTitle"),
+            detail: t("settings.remoteAccess.status.activeDetail"),
           };
     case "conflict":
       if (status.exposure === "public") {
         return {
-          title: "ren may be public",
-          detail: `Tailscale Funnel opens ren's port to the internet through port ${status.servePort}. Stop it, then check again.`,
+          title: t("settings.remoteAccess.status.conflictPublicTitle"),
+          detail: t("settings.remoteAccess.status.conflictPublicDetail", {
+            port: status.servePort,
+          }),
         };
       }
       if (status.exposure === "tailnet") {
         return {
-          title: "Tailscale already uses ren's port",
-          detail: `Its settings for port ${status.servePort} point there, and ren can't change them. Remove them, then check again.`,
+          title: t("settings.remoteAccess.status.conflictTailnetTitle"),
+          detail: t("settings.remoteAccess.status.conflictTailnetDetail", {
+            port: status.servePort,
+          }),
         };
       }
       return {
-        title: `Port ${status.servePort} is taken`,
-        detail: `Tailscale already serves ${status.conflict ?? "something else"} there. Free the port, then check again.`,
+        title: t("settings.remoteAccess.status.conflictPortTitle", { port: status.servePort }),
+        detail: status.conflict
+          ? t("settings.remoteAccess.status.conflictPortDetailNamed", { service: status.conflict })
+          : t("settings.remoteAccess.status.conflictPortDetailOther"),
       };
     default:
       return status.state satisfies never;
@@ -141,10 +148,11 @@ function accessTone(status: RemoteAccessStatus): "neutral" | "warn" | "danger" {
   return status.state === "no_https" || status.state === "conflict" ? "warn" : "neutral";
 }
 
-const COMMAND_TITLES: Partial<Record<RemoteAccessStatus["state"], string>> = {
-  active: "Command to turn it off",
-  conflict: "Command to see what's there",
-};
+function commandTitle(state: RemoteAccessStatus["state"]): string {
+  if (state === "active") return t("settings.remoteAccess.commandTurnOff");
+  if (state === "conflict") return t("settings.remoteAccess.commandInspect");
+  return t("settings.remoteAccess.commandTurnOn");
+}
 
 function CopyRow(props: { title: string; value: string; label: string }) {
   return (
@@ -178,7 +186,7 @@ function QrCode(props: { url: string }) {
           width={qr().size * MODULE_PX}
           height={qr().size * MODULE_PX}
           role="img"
-          aria-label={`QR code for ${props.url}`}
+          aria-label={t("settings.remoteAccess.qrAria", { url: props.url })}
         >
           <path d={qr().path} />
         </svg>
@@ -193,9 +201,9 @@ function DeviceGuide(props: { url: string | null }) {
       <Show when={props.url}>{(url) => <QrCode url={url()} />}</Show>
       <div class={styles.steps}>
         <EditorialSteps
-          title="iPhone and iPad"
-          steps={DEVICE_STEPS}
-          note="In the ren app, enter the address above instead."
+          title={t("settings.remoteAccess.deviceGuideTitle")}
+          steps={deviceSteps()}
+          note={t("settings.remoteAccess.deviceGuideNote")}
         />
       </div>
     </div>
@@ -206,10 +214,7 @@ function AccessCommand(props: { status: RemoteAccessStatus }) {
   return (
     <Show when={props.status.command}>
       {(command) => (
-        <EditorialCommand
-          label={COMMAND_TITLES[props.status.state] ?? "Command to turn it on"}
-          command={command()}
-        />
+        <EditorialCommand label={commandTitle(props.status.state)} command={command()} />
       )}
     </Show>
   );
@@ -225,7 +230,7 @@ function ActiveTurnOffCommand(props: { command: string }) {
         class={styles.commandToggle}
         onToggle={() => setOpen((shown) => !shown)}
       >
-        Command to turn it off
+        {t("settings.remoteAccess.commandTurnOff")}
       </CollapseToggle>
       <Disclosure open={open()}>
         <EditorialCommand command={props.command} />
@@ -235,16 +240,16 @@ function ActiveTurnOffCommand(props: { command: string }) {
 }
 
 function conflictSteps(status: RemoteAccessStatus) {
-  const look = status.command ? [{ detail: "Run the command to see what Tailscale serves." }] : [];
+  const look = status.command ? [{ detail: t("settings.remoteAccess.conflictStepLook") }] : [];
   return [
     ...look,
     {
       detail:
         status.exposure === "public"
-          ? `Turn off Tailscale Funnel for port ${status.servePort} on the primary host.`
-          : `Remove what Tailscale serves on port ${status.servePort}.`,
+          ? t("settings.remoteAccess.conflictStepFunnel", { port: status.servePort })
+          : t("settings.remoteAccess.conflictStepRemove", { port: status.servePort }),
     },
-    { detail: "Come back here and check again." },
+    { detail: t("settings.remoteAccess.conflictStepRecheck") },
   ];
 }
 
@@ -253,31 +258,44 @@ function AccessAside(props: { status: RemoteAccessStatus }) {
   return (
     <Switch>
       <Match when={is("missing")}>
-        <EditorialSteps title="What Tailscale adds" steps={TAILSCALE_STEPS} />
+        <EditorialSteps
+          title={t("settings.remoteAccess.aside.whatTailscaleAdds")}
+          steps={tailscaleSteps()}
+        />
       </Match>
       <Match when={is("stopped")}>
-        <EditorialStatus tone="success">Tailscale is installed</EditorialStatus>
-        <EditorialStatus>{props.status.signedOut ? "Signed out" : "Not connected"}</EditorialStatus>
-        <EditorialStatus>Remote access is waiting for Tailscale</EditorialStatus>
+        <EditorialStatus tone="success">
+          {t("settings.remoteAccess.aside.tailscaleInstalled")}
+        </EditorialStatus>
+        <EditorialStatus>
+          {props.status.signedOut
+            ? t("settings.remoteAccess.aside.signedOut")
+            : t("errors.common.notConnected")}
+        </EditorialStatus>
+        <EditorialStatus>{t("settings.remoteAccess.aside.waitingForTailscale")}</EditorialStatus>
       </Match>
       <Match when={is("no_https")}>
-        <EditorialSteps title="Turn on HTTPS certificates" steps={HTTPS_STEPS} />
+        <EditorialSteps
+          title={t("settings.remoteAccess.aside.enableHttpsTitle")}
+          steps={httpsSteps()}
+        />
         <AccessCommand status={props.status} />
       </Match>
       <Match when={is("ready")}>
-        <EditorialStatus tone="success">HTTPS certificates are on</EditorialStatus>
-        <EditorialStatus>{`Port ${props.status.servePort} is free`}</EditorialStatus>
+        <EditorialStatus tone="success">
+          {t("settings.remoteAccess.aside.httpsEnabled")}
+        </EditorialStatus>
+        <EditorialStatus>
+          {t("settings.remoteAccess.aside.portFree", { port: props.status.servePort })}
+        </EditorialStatus>
         <AccessCommand status={props.status} />
       </Match>
       <Match when={is("active") && props.status.exposure === "public"}>
         <EditorialSteps
-          title="Make ren private again"
+          title={t("settings.remoteAccess.aside.makePrivateTitle")}
           steps={[
-            { detail: "Turn off remote access here, or run the command on the primary host." },
-            {
-              detail:
-                "If ren is still public after that, turn off Tailscale Funnel on the primary host too.",
-            },
+            { detail: t("settings.remoteAccess.aside.makePrivateStep1") },
+            { detail: t("settings.remoteAccess.aside.makePrivateStep2") },
           ]}
         />
         <AccessCommand status={props.status} />
@@ -287,7 +305,11 @@ function AccessAside(props: { status: RemoteAccessStatus }) {
       </Match>
       <Match when={is("conflict")}>
         <EditorialSteps
-          title={props.status.exposure === "public" ? "Make ren private again" : "Free the port"}
+          title={
+            props.status.exposure === "public"
+              ? t("settings.remoteAccess.aside.makePrivateTitle")
+              : t("settings.remoteAccess.aside.freePortTitle")
+          }
           steps={conflictSteps(props.status)}
         />
         <AccessCommand status={props.status} />
@@ -300,13 +322,19 @@ function AccessState(props: { status: RemoteAccessStatus }) {
   return (
     <Switch>
       <Match when={props.status.exposure === "public"}>
-        <EditorialStatus tone="danger">Public through Tailscale Funnel</EditorialStatus>
+        <EditorialStatus tone="danger">
+          {t("settings.remoteAccess.state.publicFunnel")}
+        </EditorialStatus>
       </Match>
       <Match when={props.status.state === "active"}>
-        <EditorialStatus tone="success">Private over Tailscale</EditorialStatus>
+        <EditorialStatus tone="success">
+          {t("settings.remoteAccess.state.privateTailscale")}
+        </EditorialStatus>
       </Match>
       <Match when={props.status.state === "ready"}>
-        <EditorialStatus tone="success">Tailscale connected</EditorialStatus>
+        <EditorialStatus tone="success">
+          {t("settings.remoteAccess.state.tailscaleConnected")}
+        </EditorialStatus>
       </Match>
     </Switch>
   );
@@ -357,28 +385,37 @@ function ServiceSection(props: AccessProps) {
         primary
         compact
       >
-        Install
+        {t("settings.harnesses.install")}
       </ActionButton>
     ) : undefined,
   );
   return (
     <section>
-      <SectionHeader as="h3">Background service</SectionHeader>
+      <SectionHeader as="h3">{t("settings.remoteAccess.service.heading")}</SectionHeader>
       <div class={`${parts.listInset} ${styles.access}`} data-access-row="service" tabIndex={-1}>
         <EditorialCompactCard
           as="h3"
           tone="neutral"
           icon={<Server size={15} strokeWidth={1.85} aria-hidden="true" />}
-          title={props.status.serviceInstalled ? "Installed" : "ren is running in a terminal"}
+          title={
+            props.status.serviceInstalled
+              ? t("settings.remoteAccess.service.installedTitle")
+              : t("settings.remoteAccess.service.terminalTitle")
+          }
           detail={
             props.status.serviceInstalled
-              ? "It takes over once you stop ren in the terminal."
-              : "ren stops when you close the terminal. The background service keeps it running and starts it at login."
+              ? t("settings.remoteAccess.service.installedDetail")
+              : t("settings.remoteAccess.service.terminalDetail")
           }
           actions={installAction()}
         >
           <Show when={props.status.serviceCommand}>
-            {(command) => <EditorialCommand label="Command to install it" command={command()} />}
+            {(command) => (
+              <EditorialCommand
+                label={t("settings.remoteAccess.service.commandLabel")}
+                command={command()}
+              />
+            )}
           </Show>
         </EditorialCompactCard>
       </div>
@@ -416,7 +453,7 @@ function ManageAccess(props: AccessProps & { onCheck: () => void; checkingSlow: 
             <>
               <Show when={props.status.state === "missing"}>
                 <Button variant="primary" onClick={() => openExternalUrl(DOWNLOAD_URL)}>
-                  Get Tailscale
+                  {t("settings.remoteAccess.actions.getTailscale")}
                 </Button>
               </Show>
               <Show
@@ -428,7 +465,7 @@ function ManageAccess(props: AccessProps & { onCheck: () => void; checkingSlow: 
                     pending={props.checkingSlow}
                     onClick={() => props.onCheck()}
                   >
-                    Check again
+                    {t("settings.remoteAccess.actions.checkAgain")}
                   </Button>
                 }
               >
@@ -440,13 +477,15 @@ function ManageAccess(props: AccessProps & { onCheck: () => void; checkingSlow: 
                   run={on() ? "disable" : "enable"}
                   primary={!on()}
                 >
-                  {on() ? "Turn off" : "Turn on"}
+                  {on()
+                    ? t("settings.remoteAccess.actions.turnOff")
+                    : t("settings.remoteAccess.actions.turnOn")}
                 </ActionButton>
               </Show>
               <Show when={props.status.state === "no_https"}>
                 <span class={styles.link}>
                   <InlineExternalLink href={props.store.adminUrl() ?? HTTPS_ADMIN_URL}>
-                    Open Tailscale's admin page
+                    {t("settings.remoteAccess.actions.openAdmin")}
                   </InlineExternalLink>
                 </span>
               </Show>
@@ -455,12 +494,14 @@ function ManageAccess(props: AccessProps & { onCheck: () => void; checkingSlow: 
           aside={<AccessAside status={props.status} />}
         >
           <Show when={props.status.state === "ready"}>
-            <EditorialPoints points={READY_POINTS} />
+            <EditorialPoints points={readyPoints()} />
           </Show>
           <Show when={on() && props.status.exposure !== "public"}>
             <div class={styles.commands}>
               <Show when={props.status.url}>
-                {(url) => <EditorialCommand label="Address" command={url()} />}
+                {(url) => (
+                  <EditorialCommand label={t("settings.remoteAccess.address")} command={url()} />
+                )}
               </Show>
               <Show when={props.status.command}>
                 {(command) => <ActiveTurnOffCommand command={command()} />}
@@ -486,16 +527,14 @@ function ViewAccess(props: { status: RemoteAccessStatus }) {
     <div class={list.groupCard}>
       <div class={list.row}>
         <div class={list.body}>
-          <span class={list.title}>Connected from another device</span>
-          <span class={list.subtitle}>
-            To change remote access, open this page on the host that runs ren.
-          </span>
+          <span class={list.title}>{t("settings.remoteAccess.viewOnly.title")}</span>
+          <span class={list.subtitle}>{t("settings.remoteAccess.viewOnly.subtitle")}</span>
         </div>
       </div>
       <CopyRow
-        title="Address"
+        title={t("settings.remoteAccess.address")}
         value={props.status.url ?? window.location.origin}
-        label="Copy address"
+        label={t("settings.remoteAccess.copyAddress")}
       />
     </div>
   );
@@ -538,7 +577,7 @@ function RemoteAccessBody(props: { store: RemoteAccessStore }) {
         message={
           props.store.actionError() ?? (props.store.status() ? props.store.loadError() : null)
         }
-        action={props.store.actionError() ? undefined : "Retry"}
+        action={props.store.actionError() ? undefined : t("settings.actions.retry")}
         dismissible
         onAction={() => void recheck()}
         onDismiss={() => props.store.dismissError()}
@@ -548,12 +587,16 @@ function RemoteAccessBody(props: { store: RemoteAccessStore }) {
         fallback={
           <Show
             when={props.store.loadError()}
-            fallback={<LoadingPane label="Checking remote access" />}
+            fallback={<LoadingPane label={t("settings.remoteAccess.checking")} />}
           >
             {(message) => (
-              <MessagePane error title="Couldn't check remote access" detail={message()}>
+              <MessagePane
+                error
+                title={t("settings.remoteAccess.checkFailedTitle")}
+                detail={message()}
+              >
                 <PaneAction disabled={check.busy()} onClick={() => void recheck()}>
-                  Retry
+                  {t("settings.actions.retry")}
                 </PaneAction>
               </MessagePane>
             )}
@@ -593,7 +636,7 @@ export function RemoteAccessPage(props: {
 }) {
   const onBack = createMemo(() => props.onBack);
   useTrailStep({
-    label: () => "Remote access",
+    label: () => t("settings.remoteAccess.title"),
     back: () => onBack()(),
     busy: () => props.store.pending() !== null,
   });

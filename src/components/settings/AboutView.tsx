@@ -19,6 +19,7 @@ import {
   formatWhatsNewDate,
   type WhatsNewLoader,
 } from "../../lib/i18n/whats-new/loader";
+import { t } from "../../lib/i18n/runtime";
 import { CHANGELOG_URL, type ReleaseMetadata } from "../../lib/platform/changelog";
 import { usePageCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { BaseButton } from "../ui/BaseButton";
@@ -26,6 +27,7 @@ import { Button } from "../ui/Button";
 import buttons from "../ui/Button.module.css";
 import { useTrailStep } from "../ui/DialogTrail";
 import { InlineExternalLink } from "../ui/InlineLink";
+import { Localized } from "../ui/Localized";
 import { Pill } from "../ui/Pill";
 import { ReleaseNotesContent } from "../ui/ReleaseNotesContent";
 import list from "../ui/SettingsList.module.css";
@@ -94,7 +96,7 @@ export default function AboutView(props: AboutViewProps) {
   });
 
   useTrailStep({
-    label: () => "What's new",
+    label: () => t("settings.about.whatsNew"),
     back: closeWhatsNew,
     when: () => activeWhatsNew() !== null,
   });
@@ -163,7 +165,7 @@ export default function AboutView(props: AboutViewProps) {
                                   class={styles.statusIcon ?? ""}
                                   aria-hidden="true"
                                 />
-                                <span>Up to date</span>
+                                <span>{t("settings.about.upToDate")}</span>
                               </span>
                             </Match>
                             <Match when={errorFeedback()}>
@@ -186,16 +188,17 @@ export default function AboutView(props: AboutViewProps) {
                     pending={checkSlow()}
                     onClick={() => void handleCheck()}
                   >
-                    Check for updates
+                    {t("settings.about.checkForUpdates")}
                   </Button>
                 </div>
                 <Show when={whatsNew()}>
                   {(meta) => (
                     <BaseButton class={list.row} data-whats-new="" onClick={openWhatsNew}>
                       <span class={list.body}>
-                        <span class={list.title}>What's new</span>
+                        <span class={list.title}>{t("settings.about.whatsNew")}</span>
                         <span class={list.subtitle}>
-                          {formatWhatsNewDate(meta().date) ?? "Latest release notes"}
+                          {formatWhatsNewDate(meta().date) ??
+                            t("settings.about.latestReleaseNotes")}
                         </span>
                       </span>
                       <Pill size="xs" tone="neutral">
@@ -212,9 +215,9 @@ export default function AboutView(props: AboutViewProps) {
                 </Show>
                 <div class={list.row}>
                   <div class={list.body}>
-                    <span class={list.title}>About</span>
+                    <span class={list.title}>{t("settings.about.heading")}</span>
                     <span class={list.subtitle} data-selectable="true">
-                      ren server is based on Paseo, © Paseo contributors, Apache License 2.0
+                      {t("settings.about.paseoCredit")}
                     </span>
                   </div>
                   <a
@@ -223,14 +226,20 @@ export default function AboutView(props: AboutViewProps) {
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    View source
+                    {t("settings.about.viewSource")}
                     <ExternalLink size={14} strokeWidth={1.85} aria-hidden="true" />
                   </a>
                 </div>
               </div>
               <p class={parts.crossLink}>
-                Looking for earlier releases?{" "}
-                <InlineExternalLink href={CHANGELOG_URL}>Full changelog</InlineExternalLink>
+                <Localized
+                  id="settings.about.earlierReleases"
+                  slots={{
+                    changelog: (label) => (
+                      <InlineExternalLink href={CHANGELOG_URL}>{label}</InlineExternalLink>
+                    ),
+                  }}
+                />
               </p>
             </div>
           </SettingsScroll>

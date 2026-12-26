@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 import { createAction } from "../../lib/actionStatus";
+import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm, type ArmConfirm } from "../../lib/interaction/confirm";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";
@@ -91,10 +92,10 @@ function SpeechModelRow(props: SpeechModelRowProps) {
               class={parts.action}
               disabled={pending() || !props.connected}
               pending={slow()}
-              aria-label={`Download ${props.model.label}`}
+              aria-label={t("settings.dictation.downloadModelAria", { model: props.model.label })}
               onClick={() => void props.store.downloadModel(props.model)}
             >
-              Download
+              {t("settings.dictation.download")}
             </Button>
           }
         >
@@ -108,11 +109,15 @@ function SpeechModelRow(props: SpeechModelRowProps) {
               class={parts.action}
               disabled={pending() || !props.connected || waitsForDictation()}
               pending={slow()}
-              aria-label={`${armed() ? "Confirm delete" : "Delete"} ${props.model.label}`}
+              aria-label={
+                armed()
+                  ? t("settings.dictation.confirmDeleteModelAria", { model: props.model.label })
+                  : t("settings.dictation.deleteModelAria", { model: props.model.label })
+              }
               confirm={props.deletion}
               armKey={props.model.id}
-              label="Delete"
-              confirmLabel="Confirm delete"
+              label={t("settings.actions.delete")}
+              confirmLabel={t("settings.actions.confirmDelete")}
               acting={pending()}
             />
           </Match>
@@ -157,20 +162,22 @@ function DaemonDictation(props: { store: SystemStore; connected: boolean }) {
       <Show when={empty() && !store.loadError()}>
         <Switch>
           <Match when={store.loaded()}>
-            <InlineEmpty class={parts.pending}>Not set up on the primary host</InlineEmpty>
+            <InlineEmpty class={parts.pending}>
+              {t("settings.dictation.notSetUpOnPrimaryHost")}
+            </InlineEmpty>
           </Match>
           <Match when={props.connected}>
-            <InlineLoading class={parts.pending} label="Loading voice dictation" />
+            <InlineLoading class={parts.pending} label={t("settings.dictation.loading")} />
           </Match>
           <Match when={true}>
-            <InlineEmpty class={parts.pending}>Voice dictation loads once connected</InlineEmpty>
+            <InlineEmpty class={parts.pending}>{t("settings.dictation.loadsOffline")}</InlineEmpty>
           </Match>
         </Switch>
       </Show>
       <Show when={models().length > 0}>
-        <section class={styles.group} aria-label="Speech to text">
+        <section class={styles.group} aria-label={t("settings.dictation.speechToText")}>
           <SectionHeader as="h3" class={styles.modelsHeader}>
-            Speech to text
+            {t("settings.dictation.speechToText")}
           </SectionHeader>
           {rows(() => split().shown)}
           <Show when={split().other.length > 0}>
@@ -180,7 +187,7 @@ function DaemonDictation(props: { store: SystemStore; connected: boolean }) {
               class={styles.modelsToggle}
               onToggle={() => setOthersOpen((open) => !open)}
             >
-              Other local models ({split().other.length})
+              {t("settings.dictation.otherLocalModels", { count: split().other.length })}
             </CollapseToggle>
             <Disclosure open={othersOpen()}>{rows(() => split().other)}</Disclosure>
           </Show>
@@ -229,8 +236,10 @@ function GeminiForm(props: GeminiFormProps) {
   const keyStatus = () => geminiKeyStatus(props.view, props.draft);
   const keyGuidance = () =>
     props.hostFallback
-      ? `Billed through Google AI Studio. Falls back to ${VOICE_ENGINE_LABELS.host} while no key is saved or if credit runs out.`
-      : "Billed through Google AI Studio. Host dictation is off, so dictation won't work while no key is saved or if credit runs out.";
+      ? t("settings.dictation.gemini.guidanceWithFallback", {
+          hostEngine: VOICE_ENGINE_LABELS.host,
+        })
+      : t("settings.dictation.gemini.guidanceNoFallback");
   const [advancedChoice, setAdvancedChoice] = createSignal<boolean | null>(null);
   const advancedOpen = () => advancedChoice() ?? saved().model !== DEFAULT_GEMINI_MODEL;
   bindObserver(modelProblem, () => {
@@ -245,7 +254,7 @@ function GeminiForm(props: GeminiFormProps) {
       <div class={form.field}>
         <div class={form.labelActionRow}>
           <label class={form.label} for={fieldId("key")}>
-            API key
+            {t("settings.dictation.gemini.apiKeyLabel")}
           </label>
           <div class={styles.labelActions}>
             <Show
@@ -255,7 +264,7 @@ function GeminiForm(props: GeminiFormProps) {
                   disabled={props.busy || saved().source !== "saved" || Boolean(props.draft.apiKey)}
                   onClick={() => props.onFields({ clearKey: true, apiKey: undefined })}
                 >
-                  Clear
+                  {t("settings.actions.clear")}
                 </InlineAction>
               }
             >
@@ -263,11 +272,11 @@ function GeminiForm(props: GeminiFormProps) {
                 disabled={props.busy}
                 onClick={() => props.onFields({ clearKey: undefined })}
               >
-                Undo
+                {t("settings.actions.undo")}
               </InlineAction>
             </Show>
             <InlineExternalLink href={GEMINI_KEY_URL}>
-              Get a key in Google AI Studio
+              {t("settings.dictation.gemini.getKeyLink")}
             </InlineExternalLink>
           </div>
         </div>
@@ -281,8 +290,8 @@ function GeminiForm(props: GeminiFormProps) {
           spellcheck="false"
           placeholder={
             saved().source === "saved" && !props.draft.clearKey
-              ? "Type a new key to replace it"
-              : "Paste an API key"
+              ? t("settings.dictation.gemini.replaceKeyPlaceholder")
+              : t("settings.dictation.gemini.pasteKeyPlaceholder")
           }
           value={props.draft.apiKey}
           disabled={props.busy}
@@ -313,24 +322,26 @@ function GeminiForm(props: GeminiFormProps) {
             <p id={fieldId("key-hint")} class={`${form.hint} ${styles.hint}`} role="status">
               <span class={styles.warn}>
                 {props.hostFallback
-                  ? `No key yet, so dictation uses ${VOICE_ENGINE_LABELS.host}`
-                  : "No key yet, and host dictation is off, so dictation won't work"}
+                  ? t("settings.dictation.gemini.noKeyFallback", {
+                      hostEngine: VOICE_ENGINE_LABELS.host,
+                    })
+                  : t("settings.dictation.gemini.noKeyDisabled")}
               </span>
             </p>
           </Match>
           <Match when={keyStatus() === "out-of-credit"}>
             <p id={fieldId("key-hint")} class={`${form.hint} ${styles.hint}`} role="status">
-              <span class={parts.danger}>
-                This key is out of credit, so dictation falls back to the primary host
-              </span>
-              <InlineExternalLink href={GEMINI_BILLING_URL}>Add credit</InlineExternalLink>
+              <span class={parts.danger}>{t("settings.dictation.gemini.outOfCredit")}</span>
+              <InlineExternalLink href={GEMINI_BILLING_URL}>
+                {t("settings.dictation.gemini.addCredit")}
+              </InlineExternalLink>
             </p>
           </Match>
         </Switch>
       </div>
       <div class={styles.advanced}>
         <CollapseToggle open={advancedOpen()} bleed onToggle={toggleAdvanced}>
-          Advanced
+          {t("settings.dictation.gemini.advanced")}
           <Show when={!advancedOpen()}>
             {" "}
             <span class={styles.modelSummary}>
@@ -341,7 +352,7 @@ function GeminiForm(props: GeminiFormProps) {
         <Disclosure open={advancedOpen()} class={styles.advancedFields}>
           <div class={form.field}>
             <label class={form.label} for={fieldId("model")}>
-              Model
+              {t("settings.fields.model")}
             </label>
             <input
               id={fieldId("model")}
@@ -377,24 +388,29 @@ function GeminiForm(props: GeminiFormProps) {
           done={testing.done()}
           onClick={() => void testing.start()}
         >
-          Test
+          {t("settings.dictation.gemini.test")}
         </Button>
         <Show
           when={!problem() && result()}
-          fallback={<span class={styles.testNote}>Checks the key and model without recording</span>}
+          fallback={<span class={styles.testNote}>{t("settings.dictation.gemini.testNote")}</span>}
         >
           {(shown) => {
             const value = shown();
             return value.ok ? (
               <span class={`${styles.testNote} ${styles.pass}`} role="status">
-                Connected to {value.model} in {value.latencyMs} ms
+                {t("settings.dictation.gemini.testPassed", {
+                  model: value.model,
+                  ms: value.latencyMs,
+                })}
               </span>
             ) : (
               <span class={`${styles.testNote} ${parts.danger}`} role="status">
                 {value.error}
                 <Show when={value.code === "quota"}>
                   {" "}
-                  <InlineExternalLink href={GEMINI_BILLING_URL}>Add credit</InlineExternalLink>
+                  <InlineExternalLink href={GEMINI_BILLING_URL}>
+                    {t("settings.dictation.gemini.addCredit")}
+                  </InlineExternalLink>
                 </Show>
               </span>
             );
@@ -476,19 +492,18 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
   };
 
   useTrailStep({
-    label: () => "Voice dictation",
+    label: () => t("settings.dictation.title"),
     back: leaving.back,
     busy: saving,
     confirming: leaving.confirming,
   });
 
   const engineNote = (id: VoiceChoice) => {
-    if (id === "host")
-      return "Runs offline on the primary host after you finish speaking. Private, no API key needed.";
-    if (id === "off") return "No microphone in the composer";
+    if (id === "host") return t("settings.dictation.engine.hostNote");
+    if (id === "off") return t("settings.dictation.engine.offNote");
     return voice.engineKnown()
-      ? "Streams words as you speak and handles code and technical terms much better than local models. Needs a Gemini API key."
-      : "Gemini is available once voice settings load";
+      ? t("settings.dictation.engine.geminiNote")
+      : t("settings.dictation.engine.geminiLoadingNote");
   };
 
   const engineTitle = (id: VoiceChoice) =>
@@ -496,7 +511,7 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
       <span class={styles.engineTitle}>
         {VOICE_CHOICE_LABELS[id]}{" "}
         <Pill size="xs" tone="accent">
-          Recommended
+          {t("settings.dictation.recommended")}
         </Pill>
       </span>
     ) : (
@@ -506,13 +521,18 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
   const unavailable = (id: VoiceChoice) =>
     !voice.engineKnown() || (id === "off" && store.dictation() === null);
 
+  const voiceLoadError = () => {
+    const err = voice.loadError();
+    return err ? t("settings.dictation.loadVoiceFailed", { error: err }) : null;
+  };
+
   return (
     <div class={parts.view}>
       <HostBanner store={store} connected={props.connected} />
       <ErrorBanner
         class={parts.banner}
-        message={voice.loadError() && `Couldn't load voice settings. ${voice.loadError()}`}
-        action="Retry"
+        message={voiceLoadError()}
+        action={t("settings.actions.retry")}
         onAction={() => void voice.load()}
       />
       <SettingsScroll>
@@ -520,7 +540,7 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
           <div class={parts.form}>
             <div class={form.field}>
               <span class={form.label} id="voice-engine-label">
-                Engine
+                {t("settings.dictation.engineLabel")}
               </span>
               <div class={styles.engines} role="radiogroup" aria-labelledby="voice-engine-label">
                 <For each={VOICE_CHOICES}>
@@ -560,12 +580,12 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
       </SettingsScroll>
       <Show when={dirty() || saving() || leaving.confirming() || saveError()}>
         <DialogFooter
-          status={dirty() ? "Unsaved" : undefined}
+          status={dirty() ? t("settings.status.unsaved") : undefined}
           notice={saveError()}
           confirm={leaving.confirm()}
         >
           <Button variant="ghost" size="sm" disabled={!dirty() || saving()} onClick={discard}>
-            Discard
+            {t("settings.dirtyGuard.discard")}
           </Button>
           <Button
             variant="primary"
@@ -577,7 +597,7 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
             aria-busy={saving() || undefined}
             onClick={() => void save()}
           >
-            Save
+            {t("common.actions.save")}
           </Button>
         </DialogFooter>
       </Show>
@@ -587,12 +607,16 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
 
 export default function DictationSettings(props: DictationSettingsProps) {
   useTrailStep({
-    label: () => "Voice dictation",
+    label: () => t("settings.dictation.title"),
     back: () => props.onBack(),
     when: () => !props.client,
   });
   return (
-    <Show when={props.client} keyed fallback={<MessagePane title="Not connected" />}>
+    <Show
+      when={props.client}
+      keyed
+      fallback={<MessagePane title={t("errors.common.notConnected")} />}
+    >
       {(client) => <DictationView {...props} store={getSystemStore(client)} />}
     </Show>
   );

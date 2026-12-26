@@ -2,6 +2,7 @@ import { batch, createSignal } from "solid-js";
 import { SKILLS_PLUGIN_ID, type HostSkills } from "@ren/protocol/ren/skills";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { daemonErrorText, invokeRenAdminRpc } from "../daemon/daemonRpc";
+import { t } from "../i18n/runtime";
 
 export function createHostSkillsStore(client: RenDaemonClient) {
   const [skills, setSkills] = createSignal<HostSkills | null>(null);
@@ -67,9 +68,18 @@ export function createHostSkillsStore(client: RenDaemonClient) {
         show(change.skills);
         return change.confirm.filter((name) => current().includes(name));
       } catch (err) {
-        const what = names.length === 1 ? names[0] : "the built-in skills";
         if (current().length > 0) {
-          setActionError(`Couldn't turn ${what} ${on ? "on" : "off"}. ${daemonErrorText(err)}`);
+          const error = daemonErrorText(err);
+          const single = names.length === 1 ? names[0] : undefined;
+          setActionError(
+            single !== undefined
+              ? on
+                ? t("settings.skills.toggleOnFailed", { name: single, error })
+                : t("settings.skills.toggleOffFailed", { name: single, error })
+              : on
+                ? t("settings.skills.toggleBuiltInOnFailed", { error })
+                : t("settings.skills.toggleBuiltInOffFailed", { error }),
+          );
         }
         return [];
       } finally {

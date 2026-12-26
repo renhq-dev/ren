@@ -17,6 +17,7 @@ import { getHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { errorText } from "../../lib/errorText";
+import { i18n, t } from "../../lib/i18n/runtime";
 import { bindHostResource } from "../../lib/settings/hostResource";
 import {
   addableModels,
@@ -53,6 +54,7 @@ import { Disclosure } from "../ui/Disclosure";
 import form from "../ui/FormControls.module.css";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { InlineAction } from "../ui/InlineLink";
+import { Localized } from "../ui/Localized";
 import { ModelIcon } from "../ui/ModelIcon";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
@@ -79,28 +81,35 @@ interface InstructionsSettingsProps {
   onRequestDialogClose: () => void;
 }
 
-const THREAD_TARGET: EditTarget = { scope: "thread", key: "all", label: "Every thread" };
+const THREAD_TARGET: EditTarget = {
+  scope: "thread",
+  key: "all",
+  get label() {
+    return t("settings.instructions.everyThread");
+  },
+};
 
 const ADD_ROW = "add:entry";
 
 const targetId = (target: { scope: string; key: string }) => `${target.scope}:${target.key}`;
 
 function instructionsNote(target: EditTarget): string {
-  if (target.scope === "thread")
-    return "Applies to every thread on the primary host when it starts or reloads.";
-  const where =
-    target.scope === "harness"
-      ? `in ${target.label} threads`
-      : `in threads running ${target.label}`;
-  return `Added after your Every thread instructions, only ${where}. Applies when they start or reload.`;
+  if (target.scope === "thread") return t("settings.instructions.note.thread");
+  return target.scope === "harness"
+    ? t("settings.instructions.note.harness", { label: target.label })
+    : t("settings.instructions.note.model", { label: target.label });
 }
 
-const PLACEHOLDERS: Record<EditTarget["scope"], string> = {
-  thread:
-    "For example: I'm new to Rust, so explain the why. Start with the answer, then the details. Ask before adding dependencies or deleting files.",
-  harness: "For example: Don't start subagents unless I ask.",
-  family: "For example: You tend to over-explain. Keep replies under five sentences.",
-  model: "For example: You tend to over-explain. Keep replies under five sentences.",
+const PLACEHOLDER_KEYS: Record<
+  EditTarget["scope"],
+  | "settings.instructions.placeholder.thread"
+  | "settings.instructions.placeholder.harness"
+  | "settings.instructions.placeholder.model"
+> = {
+  thread: "settings.instructions.placeholder.thread",
+  harness: "settings.instructions.placeholder.harness",
+  family: "settings.instructions.placeholder.model",
+  model: "settings.instructions.placeholder.model",
 };
 
 function harnessRowIcon(row: InstructionsRow, muted = false) {
@@ -171,7 +180,7 @@ function SavedRow(props: {
       target={props.target}
       label={props.label}
       subtitle={preview()}
-      state={preview() ? undefined : "Not set"}
+      state={preview() ? undefined : t("settings.instructions.notSet")}
       icon={props.icon}
       muted={props.muted}
       onOpen={props.onOpen}
@@ -227,7 +236,7 @@ function InstructionsEditor(props: EditorProps) {
           await props.onRemove();
           props.onBack();
         } catch (err: unknown) {
-          setProblem(`Couldn't remove these instructions. ${errorText(err)}`);
+          setProblem(t("settings.instructions.removeFailed", { error: errorText(err) }));
         } finally {
           setRemoving(false);
         }
@@ -244,14 +253,15 @@ function InstructionsEditor(props: EditorProps) {
       await props.onSave(text());
       props.onBack();
     } catch (err) {
-      setProblem(`Couldn't save these instructions. ${errorText(err)}`);
+      setProblem(t("settings.instructions.saveFailed", { error: errorText(err) }));
     } finally {
       setSaving(false);
     }
   };
 
   useTrailStep({
-    label: () => props.target.label,
+    label: () =>
+      props.target.scope === "thread" ? t("settings.instructions.everyThread") : props.target.label,
     back: leaving.back,
     busy,
     confirming: leaving.confirming,
@@ -270,7 +280,7 @@ function InstructionsEditor(props: EditorProps) {
         >
           <div class={form.field}>
             <label class={form.label} for="instructions-text">
-              Instructions
+              {t("settings.nav.instructions")}
             </label>
             <div class={form.textareaFrame}>
               <textarea
@@ -283,7 +293,7 @@ function InstructionsEditor(props: EditorProps) {
                 rows={8}
                 maxLength={MAX_INSTRUCTIONS}
                 disabled={busy()}
-                placeholder={PLACEHOLDERS[props.target.scope]}
+                placeholder={t(PLACEHOLDER_KEYS[props.target.scope])}
                 aria-describedby="instructions-note"
                 value={text()}
                 onInput={(e) => {
@@ -308,15 +318,15 @@ function InstructionsEditor(props: EditorProps) {
               pending={slowRemove()}
               confirm={remove}
               armKey={targetId(props.target)}
-              label="Remove"
-              confirmLabel="Confirm remove"
+              label={t("settings.actions.remove")}
+              confirmLabel={t("settings.actions.confirmRemove")}
               acting={removing()}
             />
           </Show>
         }
       >
         <Button type="button" variant="ghost" size="sm" disabled={busy()} onClick={leaving.back}>
-          Cancel
+          {t("common.actions.cancel")}
         </Button>
         <Button
           type="button"
@@ -327,7 +337,7 @@ function InstructionsEditor(props: EditorProps) {
           aria-busy={saving() || undefined}
           onClick={() => void save()}
         >
-          Save
+          {t("common.actions.save")}
         </Button>
       </DialogFooter>
     </>
@@ -345,7 +355,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
   const threadPrompt = () => hostConfig()?.config()?.appendSystemPrompt ?? null;
   const threadError = () => {
     const err = hostConfig()?.error() ?? null;
-    return err ? `Couldn't load the instructions for every thread. ${err}` : null;
+    return err ? t("settings.instructions.loadEveryThreadFailed", { error: err }) : null;
   };
   const file = () => store?.file() ?? null;
   const coldLoading = () =>
@@ -482,11 +492,11 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
   const saveTarget = async (target: EditTarget, text: string) => {
     if (target.scope === "thread") {
       const configStore = hostConfig();
-      if (!configStore) throw new Error("Not connected");
+      if (!configStore) throw new Error(t("errors.common.notConnected"));
       await configStore.patch({ appendSystemPrompt: text });
       return;
     }
-    if (!store) throw new Error("Not connected");
+    if (!store) throw new Error(t("errors.common.notConnected"));
     await store.save({ scope: target.scope, key: target.key, text });
   };
 
@@ -499,34 +509,42 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
     setPage({ kind: "edit", target: { scope: row.scope, key: row.key, label: row.label } });
 
   useTrailStep({
-    label: () => "Add harness or model",
+    label: () => t("settings.instructions.addTitle"),
     back: goBack,
     when: () => page().kind === "add",
   });
+
+  const listLoadError = () => {
+    const err = store?.error();
+    return err ? t("settings.instructions.loadFailed", { error: err }) : null;
+  };
 
   const listView = () => (
     <>
       <ErrorBanner
         class={parts.banner}
-        message={store?.error() ? `Couldn't load instructions. ${store.error()}` : null}
-        action="Retry"
+        message={listLoadError()}
+        action={t("settings.actions.retry")}
         onAction={() => void store?.reload()}
       />
       <SettingsScroll>
         <div class={list.list}>
-          <p class={parts.lead}>
-            What your threads should always know. They read this when they start and follow it
-            throughout.
-          </p>
+          <p class={parts.lead}>{t("settings.instructions.lead")}</p>
           <Show
             when={store}
-            fallback={<InlineEmpty class={parts.listInset}>Not connected</InlineEmpty>}
+            fallback={
+              <InlineEmpty class={parts.listInset}>{t("errors.common.notConnected")}</InlineEmpty>
+            }
           >
             <Show
               when={!coldLoading()}
               fallback={
                 <Show when={showColdLoading()}>
-                  <InlineLoading class={parts.listInset} label="Loading instructions" shown />
+                  <InlineLoading
+                    class={parts.listInset}
+                    label={t("settings.instructions.loading")}
+                    shown
+                  />
                 </Show>
               }
             >
@@ -535,13 +553,17 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                 fallback={
                   <Show
                     when={threadError()}
-                    fallback={<InlineEmpty class={parts.listInset}>Not connected</InlineEmpty>}
+                    fallback={
+                      <InlineEmpty class={parts.listInset}>
+                        {t("errors.common.notConnected")}
+                      </InlineEmpty>
+                    }
                   >
                     {(message) => <ErrorBanner class={parts.listInset} message={message()} />}
                   </Show>
                 }
               >
-                <SectionHeader as="h3">Global</SectionHeader>
+                <SectionHeader as="h3">{t("settings.instructions.section.global")}</SectionHeader>
                 <div ref={glideSettingsRows} class={list.groupCard}>
                   <SavedRow
                     target={THREAD_TARGET}
@@ -555,9 +577,11 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                 <Match when={harnesses()}>
                   {(rows) => (
                     <>
-                      <SectionHeader as="h3">By harness or model</SectionHeader>
+                      <SectionHeader as="h3">
+                        {t("settings.instructions.section.byHarnessOrModel")}
+                      </SectionHeader>
                       <p class={parts.sectionNote}>
-                        Each one has its own habits. Correct one here without changing the rest.
+                        {t("settings.instructions.section.byHarnessOrModelNote")}
                       </p>
                       <div ref={glideSettingsRows} class={list.groupCard}>
                         <Keyed each={customHarnesses()} by={targetId}>
@@ -591,7 +615,9 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                               onClick={() => props.onOpenHarnesses()}
                             >
                               <span class={list.body}>
-                                <span class={list.title}>Turn on a harness</span>
+                                <span class={list.title}>
+                                  {t("settings.instructions.turnOnHarness")}
+                                </span>
                               </span>
                               <ArrowUpRight
                                 size={14}
@@ -604,7 +630,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                         >
                           <AddRow
                             data-instructions-row={ADD_ROW}
-                            label="Add harness or model…"
+                            label={t("settings.instructions.addEllipsis")}
                             onClick={() => setPage({ kind: "add" })}
                           />
                         </Show>
@@ -614,7 +640,9 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                           open={inactiveOpen()}
                           onToggle={() => setInactiveChoice(!inactiveOpen())}
                         >
-                          Inactive ({rows().missing.length})
+                          {t("settings.instructions.inactiveCount", {
+                            count: rows().missing.length,
+                          })}
                         </CollapseToggle>
                         <Disclosure open={inactiveOpen()}>
                           <div ref={glideSettingsRows} class={list.groupCard}>
@@ -634,16 +662,22 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                         </Disclosure>
                       </Show>
                       <p class={parts.crossLink}>
-                        Only matters for certain tasks?{" "}
-                        <InlineAction onClick={() => props.onOpenSkills()}>
-                          Use a skill
-                        </InlineAction>
+                        <Localized
+                          id="settings.instructions.useSkillPrompt"
+                          slots={{
+                            action: (label) => (
+                              <InlineAction onClick={() => props.onOpenSkills()}>
+                                {label}
+                              </InlineAction>
+                            ),
+                          }}
+                        />
                       </p>
                     </>
                   )}
                 </Match>
                 <Match when={!props.connected}>
-                  <MessagePane title="Not connected" />
+                  <MessagePane title={t("errors.common.notConnected")} />
                 </Match>
               </Switch>
             </Show>
@@ -657,8 +691,8 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
     <SettingsScroll>
       <div class={list.list}>
         <Show when={addableHarnesses().length > 0}>
-          <SectionHeader as="h3">Harnesses</SectionHeader>
-          <p class={parts.sectionNote}>For how a tool works, like when it starts subagents.</p>
+          <SectionHeader as="h3">{t("settings.nav.harnesses")}</SectionHeader>
+          <p class={parts.sectionNote}>{t("settings.instructions.add.harnessesNote")}</p>
           <div ref={glideSettingsRows} class={list.groupCard}>
             <Keyed each={addableHarnesses()} by={targetId}>
               {(row) => (
@@ -673,17 +707,18 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
           </div>
         </Show>
         <Show when={addable().length > 0}>
-          <SectionHeader as="h3">Models</SectionHeader>
-          <p class={parts.sectionNote}>
-            For how a model behaves, like writing too much, in any harness.
-          </p>
+          <SectionHeader as="h3">{t("settings.harnesses.models")}</SectionHeader>
+          <p class={parts.sectionNote}>{t("settings.instructions.add.modelsNote")}</p>
           <div ref={glideSettingsRows} class={list.groupCard}>
             <Keyed each={addable()} by={targetId}>
               {(row) => (
                 <RowButton
                   target={row()}
                   label={row().label}
-                  state={row().harnesses.map(harnessName).join(", ")}
+                  state={i18n().format.list(row().harnesses.map(harnessName), {
+                    type: "unit",
+                    style: "short",
+                  })}
                   icon={modelRowIcon(row())}
                   onOpen={() => open(row())}
                 />
@@ -693,8 +728,8 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
         </Show>
         <Show when={addableHarnesses().length + addable().length === 0}>
           <MessagePane
-            title="Everything added"
-            detail="Every available harness and model already has instructions."
+            title={t("settings.instructions.add.emptyTitle")}
+            detail={t("settings.instructions.add.emptyDetail")}
           />
         </Show>
       </div>

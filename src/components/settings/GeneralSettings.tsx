@@ -3,7 +3,8 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
-import { createAutoPick, lacksFastModel, NO_FAST_MODEL } from "../../lib/settings/autoModel";
+import { createAutoPick, lacksFastModel, noFastModelLabel } from "../../lib/settings/autoModel";
+import { t } from "../../lib/i18n/runtime";
 import { summarizePromptPredictions, summarizeThreadTitles } from "../../lib/settings/systemAdmin";
 import { getSystemStore } from "../../lib/settings/systemStore";
 import { setSurface, surface, type Surface } from "../../lib/surface";
@@ -31,8 +32,18 @@ import { ThreadTitlesSection } from "./ThreadTitlesSection";
 type GeneralPage = "list" | "titles" | "predictions" | GeneralEntryPage;
 
 const SURFACE_ITEMS: readonly TabItem<Surface>[] = [
-  { id: "slate", label: "Slate" },
-  { id: "amoled", label: "Black" },
+  {
+    id: "slate",
+    get label() {
+      return t("settings.general.surface.slate");
+    },
+  },
+  {
+    id: "amoled",
+    get label() {
+      return t("settings.general.surface.black");
+    },
+  },
 ];
 
 const PAGE_ROWS: Record<Exclude<GeneralPage, "list">, string> = {
@@ -141,16 +152,18 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
             {banner()}
             <SettingsScroll>
               <div class={list.list}>
-                <SectionHeader as="h3">Reading &amp; input</SectionHeader>
+                <SectionHeader as="h3">
+                  {t("settings.general.section.readingAndInput")}
+                </SectionHeader>
                 <div ref={glideSettingsRows} class={list.groupCard}>
                   <div class={list.row} data-surface-row="">
                     <div class={list.body}>
-                      <span class={list.title}>Surface</span>
-                      <span class={list.subtitle}>Cool gray or pure black</span>
+                      <span class={list.title}>{t("settings.general.surface.title")}</span>
+                      <span class={list.subtitle}>{t("settings.general.surface.subtitle")}</span>
                     </div>
                     <Tabs
                       variant="rail"
-                      aria-label="Surface"
+                      aria-label={t("settings.general.surface.title")}
                       items={SURFACE_ITEMS}
                       value={currentSurface()}
                       onChange={setSurface}
@@ -160,14 +173,14 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                     {(visuals) => (
                       <div class={list.row}>
                         <div class={list.body}>
-                          <span class={list.title}>Visuals</span>
+                          <span class={list.title}>{t("settings.general.visuals.title")}</span>
                           <span class={list.subtitle}>
-                            Renders inline charts and interactive mockups
+                            {t("settings.general.visuals.subtitle")}
                           </span>
                         </div>
                         <Toggle
                           checked={store()?.pendingVisuals() ?? visuals().enabled}
-                          aria-label="Visuals"
+                          aria-label={t("settings.general.visuals.title")}
                           disabled={store()?.pendingVisuals() !== null || !props.connected}
                           onChange={() => void store()?.toggleVisuals()}
                         />
@@ -180,8 +193,8 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                     onClick={() => setPage("dictation")}
                   >
                     <span class={list.body}>
-                      <span class={list.title}>Voice dictation</span>
-                      <span class={list.subtitle}>Transcribe speech into the composer</span>
+                      <span class={list.title}>{t("settings.dictation.title")}</span>
+                      <span class={list.subtitle}>{t("settings.general.dictation.subtitle")}</span>
                     </span>
                     <Show when={dictationLabel()}>
                       {(label) => <span class={list.state}>{label()}</span>}
@@ -191,7 +204,9 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                 </div>
 
                 <Show when={hasThreadAssistance()}>
-                  <SectionHeader as="h3">Thread assistance</SectionHeader>
+                  <SectionHeader as="h3">
+                    {t("settings.general.section.threadAssistance")}
+                  </SectionHeader>
                   <div ref={glideSplitRows} class={list.groupCard}>
                     <Show when={store()?.titles()}>
                       {(titles) => {
@@ -210,19 +225,19 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                                   store()?.pendingTitles() !== null ||
                                   !props.connected
                                 }
-                                aria-label="Thread titles"
+                                aria-label={t("settings.threadTitles.title")}
                                 onChange={() => void store()?.toggleTitles()}
                               />
                             }
                           >
                             <span class={list.body}>
-                              <span class={list.title}>Thread titles</span>
+                              <span class={list.title}>{t("settings.threadTitles.title")}</span>
                               <span class={list.subtitle}>
                                 <Show
                                   when={titlesLackModel()}
                                   fallback={summarizeThreadTitles(titles(), props.harnessCatalog)}
                                 >
-                                  {NO_FAST_MODEL}
+                                  {noFastModelLabel()}
                                 </Show>
                                 <SummaryTag harnessId={titles().primary?.provider ?? null} />
                               </span>
@@ -249,13 +264,15 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                                   store()?.pendingPredictions() !== null ||
                                   !props.connected
                                 }
-                                aria-label="Prompt predictions"
+                                aria-label={t("settings.promptPredictions.title")}
                                 onChange={() => void store()?.togglePredictions()}
                               />
                             }
                           >
                             <span class={list.body}>
-                              <span class={list.title}>Prompt predictions</span>
+                              <span class={list.title}>
+                                {t("settings.promptPredictions.title")}
+                              </span>
                               <span class={list.subtitle}>
                                 <Show
                                   when={predictionsLackModel()}
@@ -264,7 +281,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                                     props.harnessCatalog,
                                   )}
                                 >
-                                  {NO_FAST_MODEL}
+                                  {noFastModelLabel()}
                                 </Show>
                                 <SummaryTag harnessId={predictions().model?.provider ?? null} />
                               </span>
@@ -281,11 +298,14 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                     when={props.connected}
                     fallback={
                       <InlineEmpty class={parts.pending}>
-                        Host preferences load once connected
+                        {t("settings.general.hostPrefsOffline")}
                       </InlineEmpty>
                     }
                   >
-                    <InlineLoading class={parts.pending} label="Loading host preferences" />
+                    <InlineLoading
+                      class={parts.pending}
+                      label={t("settings.general.loadingHostPrefs")}
+                    />
                   </Show>
                 </Show>
               </div>

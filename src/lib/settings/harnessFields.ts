@@ -3,6 +3,7 @@ import {
   type GroupedHarnessParent,
 } from "../harnesses/harnessAccounts";
 import { formatReasoningLabel, type HarnessCatalogEntry } from "../harnesses/models";
+import { t } from "../i18n/runtime";
 import { draftModel, withSelected, type EditorDraft } from "./profileEditor";
 
 type HarnessDraft = Pick<EditorDraft, "provider" | "model" | "thinkingOptionId" | "permissionId">;
@@ -33,7 +34,7 @@ export function reasoningFieldOptions(
     (id) => ({ id, label: id }),
   );
   return [
-    { value: "", label: "Model default" },
+    { value: "", label: t("settings.harnessFields.modelDefault") },
     ...options.map((option) => ({
       value: option.id,
       label: formatReasoningLabel(option.label) || option.id,
@@ -50,7 +51,7 @@ export function permissionsFieldOptions(
     label: id,
   }));
   return [
-    { value: "", label: "Harness default" },
+    { value: "", label: t("settings.harnessFields.harnessDefault") },
     ...options.map((option) => ({ value: option.id, label: option.label })),
   ];
 }

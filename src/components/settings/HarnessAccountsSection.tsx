@@ -3,6 +3,7 @@ import { createMemo, createUniqueId, Match, Show, Switch } from "solid-js";
 import LogIn from "lucide-solid/icons/log-in";
 import Trash from "lucide-solid/icons/trash";
 import { ANTIGRAVITY_HARNESS_ID } from "../../lib/usage/apiKeyFallback";
+import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { evaluateAccountAuthStatus } from "../../lib/usage/accountAuth";
 import {
@@ -20,6 +21,7 @@ import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import { ArmedButton } from "../ui/ArmedButton";
 import { Button } from "../ui/Button";
 import { LiveDot } from "../ui/LiveDot";
+import { Localized } from "../ui/Localized";
 import { Pill } from "../ui/Pill";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
@@ -44,21 +46,46 @@ interface HarnessAccountsSectionProps {
 function AntigravityAccountsSection(props: { hasApiKey: boolean }) {
   return (
     <>
-      <ExplainerHeading heading="Accounts" title="Why only one account">
+      <ExplainerHeading
+        heading={t("settings.harnesses.accounts.heading")}
+        title={t("settings.harnesses.accounts.whyOneAccount")}
+      >
         <ul>
           <li>
-            Antigravity terms prohibit pooling quota across accounts, and <code>agy</code> keeps a
-            single sign-in slot per machine.
+            <Localized
+              id="settings.harnesses.accounts.antigravityRule1"
+              slots={{ cmd: (text) => <code>{text}</code> }}
+            />
           </li>
           <li>
-            To switch accounts manually, run <code>agy logout</code> and <code>agy login</code> in a
-            terminal.
+            <Localized
+              id="settings.harnesses.accounts.antigravityRule2"
+              slots={{
+                logout: (text) => <code>{text}</code>,
+                login: (text) => <code>{text}</code>,
+              }}
+            />
           </li>
           <li>
-            For extra capacity on this account, turn on AI credit overages in <code>agy</code>{" "}
-            <code>/settings</code>
-            <Show when={props.hasApiKey} fallback=".">
-              {" or use the Gemini API key below."}
+            <Show
+              when={props.hasApiKey}
+              fallback={
+                <Localized
+                  id="settings.harnesses.accounts.antigravityRule3"
+                  slots={{
+                    cmd: (text) => <code>{text}</code>,
+                    settings: (text) => <code>{text}</code>,
+                  }}
+                />
+              }
+            >
+              <Localized
+                id="settings.harnesses.accounts.antigravityRule3WithApiKey"
+                slots={{
+                  cmd: (text) => <code>{text}</code>,
+                  settings: (text) => <code>{text}</code>,
+                }}
+              />
             </Show>
           </li>
         </ul>
@@ -66,10 +93,10 @@ function AntigravityAccountsSection(props: { hasApiKey: boolean }) {
       <div class={list.groupCard} data-accounts-card>
         <div class={list.row} data-account-row="default">
           <span class={list.body}>
-            <span class={list.title}>Default</span>
+            <span class={list.title}>{t("settings.harnesses.accounts.default")}</span>
             <span class={`${list.subtitle} ${parts.mono}`}>~/.gemini/antigravity-cli</span>
           </span>
-          <span class={list.state}>Single account</span>
+          <span class={list.state}>{t("settings.harnesses.accounts.singleAccount")}</span>
         </div>
       </div>
     </>
@@ -125,11 +152,11 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
       }
     >
       <>
-        <SectionHeader as="h3">Accounts</SectionHeader>
+        <SectionHeader as="h3">{t("settings.harnesses.accounts.heading")}</SectionHeader>
         <div class={list.groupCard} data-accounts-card>
           <div class={list.row} data-account-row="default">
             <span class={list.body}>
-              <span class={list.title}>Default</span>
+              <span class={list.title}>{t("settings.harnesses.accounts.default")}</span>
               <span class={`${list.subtitle} ${parts.mono}`}>{defaultDisplayDir()}</span>
             </span>
           </div>
@@ -186,10 +213,16 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                 const current = state();
                 if (!current) return null;
                 if (current.kind === "signed_in" && current.highlight) {
-                  return { label: "Signed in", tone: "success" as const };
+                  return {
+                    label: t("settings.harnesses.accounts.signedIn"),
+                    tone: "success" as const,
+                  };
                 }
                 if (current.kind === "not_signed_in" && !current.afterSignIn) {
-                  return { label: "Not signed in", tone: "warn" as const };
+                  return {
+                    label: t("settings.harnesses.accounts.notSignedIn"),
+                    tone: "warn" as const,
+                  };
                 }
                 return null;
               };
@@ -201,8 +234,10 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                       size: "xs",
                       icon: true,
                       class: undefined,
-                      "aria-label": `Sign in again for ${account().label}`,
-                      "data-tooltip": "Sign in again",
+                      "aria-label": t("settings.harnesses.accounts.signInAgainAria", {
+                        account: account().label,
+                      }),
+                      "data-tooltip": t("settings.harnesses.accounts.signInAgain"),
                     } as const)
                   : ({
                       variant: "secondary",
@@ -270,7 +305,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                           <span class={styles.accountLiveSlot} aria-hidden="true">
                             <LiveDot />
                           </span>
-                          <span>Setting up…</span>
+                          <span>{t("settings.harnesses.accounts.settingUp")}</span>
                         </span>
                       </Match>
                       <Match when={state()?.kind === "checking_sign_in"}>
@@ -282,7 +317,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                           <span class={styles.accountLiveSlot} aria-hidden="true">
                             <LiveDot />
                           </span>
-                          <span>Checking sign-in…</span>
+                          <span>{t("settings.harnesses.accounts.checkingSignIn")}</span>
                         </span>
                       </Match>
                       <Match
@@ -297,7 +332,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                           role="status"
                           aria-live="polite"
                         >
-                          Not signed in yet
+                          {t("settings.harnesses.accounts.notSignedInYet")}
                         </span>
                       </Match>
                       <Match when={accountError()}>
@@ -335,9 +370,11 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                       data-account-remove={account().id}
                       confirm={accountRemoval}
                       armKey={account().id}
-                      label={`Remove ${account().label}`}
-                      confirmLabel="Confirm remove"
-                      data-tooltip="Remove account"
+                      label={t("settings.harnesses.accounts.removeAria", {
+                        account: account().label,
+                      })}
+                      confirmLabel={t("settings.actions.confirmRemove")}
+                      data-tooltip={t("settings.harnesses.accounts.removeTooltip")}
                       acting={removing()}
                     />
                   </div>
@@ -348,7 +385,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
           <AddRow
             disabled={!props.connected}
             data-add-account
-            label="Add account…"
+            label={t("settings.harnesses.accounts.addEllipsis")}
             onClick={() => props.onAddAccount()}
           />
         </div>

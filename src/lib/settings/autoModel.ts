@@ -7,6 +7,7 @@ import {
   type HarnessCatalogEntry,
   type TargetDisplay,
 } from "../harnesses/models";
+import { t } from "../i18n/runtime";
 
 export const AUTO_RPC = "auto";
 export type { AutoPick };
@@ -28,17 +29,17 @@ export function lacksFastModel(chosen: object | null, pick: AutoPick | null): bo
 }
 
 export function describeAutoDetail(pick: AutoPick | null): string {
-  return pick?.kind === "not-installed" ? "None available" : "Fastest available";
+  return pick?.kind === "not-installed"
+    ? t("settings.autoModel.noneAvailable")
+    : t("settings.autoModel.fastestAvailable");
 }
 
-export const NO_FAST_MODEL = "No fast model installed";
+export const noFastModelLabel = () => t("settings.autoModel.noFastModel");
 
 export interface AutoLine {
   text: string;
   target: TargetDisplay | null;
 }
-
-export const AUTO_USING = "Auto is using";
 
 export function describeAutoPick(
   pick: AutoPick | null,
@@ -46,11 +47,13 @@ export function describeAutoPick(
 ): AutoLine | null {
   if (!pick || pick.kind === "loading") return null;
   if (pick.kind === "not-installed")
-    return { text: "Choose a model to turn this on", target: null };
-  if (pick.kind === "none") return { text: "No model available right now", target: null };
+    return { text: t("settings.autoModel.chooseModel"), target: null };
+  if (pick.kind === "none") return { text: t("settings.autoModel.noneRightNow"), target: null };
   const target = resolveTargetDisplay({ harnessId: pick.provider, modelId: pick.model, catalog });
   return {
-    text: `${AUTO_USING} ${formatTargetDisplayText(target, { harness: "always" })}`,
+    text: t("settings.autoModel.using", {
+      target: formatTargetDisplayText(target, { harness: "always" }),
+    }),
     target,
   };
 }

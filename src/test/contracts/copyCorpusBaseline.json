@@ -617,452 +617,80 @@
       "literal": 2
     },
     "src/components/settings/AboutView.tsx": {
-      "jsx:a:jsx-text": 1,
-      "jsx:Button:jsx-text": 1,
-      "jsx:InlineExternalLink:jsx-text": 1,
-      "jsx:p:jsx-run": 1,
-      "jsx:p:jsx-text": 1,
       "jsx:Pill:jsx-run": 1,
       "jsx:Pill:jsx-text": 1,
       "jsx:span:jsx-run": 1,
-      "jsx:span:jsx-text": 6,
-      "jsx:span:literal": 1,
-      "prop:label:literal": 1
+      "jsx:span:jsx-text": 2
     },
     "src/components/settings/AddAccountForm.tsx": {
-      "jsx:Button:jsx-text": 2,
-      "jsx:input:jsx-attr:placeholder:literal": 1,
-      "jsx:input:jsx-attr:placeholder:template": 1,
-      "jsx:label:jsx-text": 2,
-      "prop:label:literal": 1
+      "jsx:input:jsx-attr:placeholder:template": 1
     },
     "src/components/settings/AddHarnessList.tsx": {
-      "jsx:a:jsx-attr:aria-label:template": 1,
-      "jsx:a:jsx-text": 1,
-      "jsx:Button:jsx-attr:aria-label:template": 1,
-      "jsx:Button:jsx-text": 1,
       "jsx:Keyed:jsx-attr:by:template": 1,
-      "jsx:MessagePane:jsx-attr:detail:literal": 1,
-      "jsx:MessagePane:jsx-attr:title:literal": 1,
-      "jsx:MessagePane:jsx-attr:title:template": 1,
-      "jsx:SearchField:jsx-attr:aria-label:literal": 1,
-      "jsx:SearchField:jsx-attr:placeholder:literal": 1,
-      "literal": 2,
-      "prop:not_installed:literal": 1,
-      "prop:unavailable:literal": 1
+      "literal": 2
     },
     "src/components/settings/ApiKeySection.tsx": {
-      "jsx:ApiKeyForm:jsx-attr:hint:literal": 1,
-      "jsx:ApiKeyForm:jsx-attr:submitLabel:literal": 1,
-      "jsx:ArmedButton:jsx-attr:confirmLabel:literal": 1,
-      "jsx:ArmedButton:jsx-attr:label:literal": 1,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 1,
-      "jsx:Button:jsx-text": 3,
-      "jsx:Button:literal": 2,
-      "jsx:ErrorBanner:jsx-attr:action:literal": 2,
-      "jsx:ExplainerHeading:jsx-attr:title:literal": 1,
-      "jsx:InlineExternalLink:jsx-text": 1,
-      "jsx:span:jsx-text": 2,
-      "jsx:Toggle:jsx-attr:aria-label:literal": 1,
       "literal": 6,
-      "prop:heading:literal": 2,
-      "prop:steps:literal": 8,
-      "prop:subscriptionSubtitle:literal": 2,
-      "return:literal": 4,
-      "template": 2
+      "template": 1
     },
     "src/components/settings/DictationSettings.tsx": {
-      "jsx:ArmedButton:jsx-attr:aria-label:literal": 2,
-      "jsx:ArmedButton:jsx-attr:aria-label:template": 1,
-      "jsx:ArmedButton:jsx-attr:confirmLabel:literal": 1,
-      "jsx:ArmedButton:jsx-attr:label:literal": 1,
-      "jsx:Button:jsx-attr:aria-label:template": 1,
-      "jsx:Button:jsx-text": 4,
-      "jsx:CollapseToggle:jsx-run": 1,
-      "jsx:CollapseToggle:jsx-text": 3,
-      "jsx:DialogFooter:jsx-attr:status:literal": 1,
-      "jsx:ErrorBanner:jsx-attr:action:literal": 1,
-      "jsx:ErrorBanner:jsx-attr:message:template": 1,
-      "jsx:InlineAction:jsx-text": 2,
-      "jsx:InlineEmpty:jsx-text": 2,
-      "jsx:InlineExternalLink:jsx-text": 3,
-      "jsx:InlineLoading:jsx-attr:label:literal": 1,
-      "jsx:input:jsx-attr:placeholder:literal": 2,
-      "jsx:label:jsx-text": 2,
-      "jsx:MessagePane:jsx-attr:title:literal": 1,
-      "jsx:Pill:jsx-text": 1,
-      "jsx:section:jsx-attr:aria-label:literal": 1,
-      "jsx:SectionHeader:jsx-text": 1,
-      "jsx:span:jsx-run": 1,
-      "jsx:span:jsx-text": 6,
-      "jsx:span:literal": 1,
-      "jsx:span:template": 1,
-      "literal": 1,
-      "prop:label:literal": 2,
       "prop:targetKey:literal": 2,
-      "return:description:literal": 4,
-      "template": 2
+      "template": 1
     },
     "src/components/settings/GeneralSettings.tsx": {
-      "jsx:InlineEmpty:jsx-text": 1,
-      "jsx:InlineLoading:jsx-attr:label:literal": 1,
-      "jsx:SectionHeader:jsx-text": 2,
-      "jsx:span:jsx-text": 8,
-      "jsx:Tabs:jsx-attr:aria-label:literal": 1,
-      "jsx:Toggle:jsx-attr:aria-label:literal": 3,
-      "prop:label:literal": 2,
       "prop:predictions:literal": 1,
       "prop:titles:literal": 1
     },
     "src/components/settings/HarnessAccountsSection.tsx": {
-      "jsx:AddRow:jsx-attr:label:literal": 1,
-      "jsx:ArmedButton:jsx-attr:confirmLabel:literal": 1,
-      "jsx:ArmedButton:jsx-attr:data-tooltip:literal": 1,
-      "jsx:ArmedButton:jsx-attr:label:template": 1,
-      "jsx:code:jsx-text": 5,
-      "jsx:ExplainerHeading:jsx-attr:heading:literal": 1,
-      "jsx:ExplainerHeading:jsx-attr:title:literal": 1,
-      "jsx:li:jsx-text": 6,
-      "jsx:SectionHeader:jsx-text": 1,
-      "jsx:Show:jsx-attr:fallback:literal": 1,
-      "jsx:Show:literal": 1,
-      "jsx:span:jsx-text": 7,
-      "prop:aria-label:template": 1,
-      "prop:data-tooltip:literal": 1,
-      "prop:label:literal": 2
+      "jsx:span:jsx-text": 1
     },
     "src/components/settings/HarnessFields.tsx": {
-      "jsx:label:jsx-text": 1,
-      "jsx:Select:jsx-attr:menuLabel:literal": 1,
-      "jsx:Select:jsx-attr:placeholder:literal": 1,
-      "jsx:span:jsx-text": 2,
       "template": 1
     },
     "src/components/settings/HarnessesSettings.tsx": {
-      "jsx:AddRow:jsx-attr:label:literal": 1,
-      "jsx:ArmedButton:jsx-attr:confirmLabel:literal": 1,
-      "jsx:ArmedButton:jsx-attr:label:literal": 1,
-      "jsx:Button:jsx-attr:aria-label:literal": 1,
-      "jsx:Button:jsx-attr:aria-label:template": 1,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 1,
-      "jsx:Button:jsx-text": 4,
-      "jsx:EditorialCompactCard:jsx-attr:title:literal": 1,
-      "jsx:ErrorBanner:jsx-attr:action:literal": 2,
-      "jsx:InlineAction:jsx-text": 1,
-      "jsx:LazyBoundary:jsx-attr:label:literal": 1,
-      "jsx:LazyBoundary:jsx-attr:title:literal": 1,
-      "jsx:LoadingPane:jsx-attr:label:literal": 1,
-      "jsx:MessagePane:jsx-attr:detail:literal": 1,
-      "jsx:MessagePane:jsx-attr:detail:template": 1,
-      "jsx:MessagePane:jsx-attr:title:literal": 4,
-      "jsx:p:jsx-run": 2,
-      "jsx:p:jsx-text": 3,
-      "jsx:PaneAction:jsx-text": 2,
-      "jsx:span:jsx-text": 6,
-      "jsx:span:literal": 1,
-      "jsx:span:template": 2,
-      "jsx:Spinner:jsx-attr:label:literal": 1,
-      "jsx:Toggle:jsx-attr:aria-label:template": 2,
-      "literal": 4,
-      "prop:label:literal": 1,
-      "return:template": 1,
-      "template": 2
-    },
-    "src/components/settings/HostDiagnosticsView.tsx": {
-      "jsx:Button:jsx-text": 2,
-      "jsx:SettingsScroll:jsx-attr:aria-label:literal": 1,
-      "literal": 1,
-      "prop:label:literal": 1,
-      "var:notice:literal": 2
+      "jsx:span:template": 1
     },
     "src/components/settings/HostSystemActions.tsx": {
-      "jsx:ArmedButton:jsx-attr:confirmLabel:literal": 1,
-      "jsx:ArmedButton:jsx-attr:label:literal": 1,
-      "jsx:Button:jsx-text": 1,
-      "literal": 1,
       "template": 1
     },
-    "src/components/settings/HostsSettings.tsx": {
-      "jsx:ArmedButton:jsx-attr:confirmLabel:literal": 1,
-      "jsx:ArmedButton:jsx-attr:label:literal": 1,
-      "jsx:Button:jsx-text": 4,
-      "jsx:HeaderAddButton:jsx-attr:label:literal": 1,
-      "jsx:InlineEmpty:jsx-text": 2,
-      "jsx:InlineLoading:jsx-attr:label:literal": 1,
-      "jsx:input:jsx-attr:placeholder:literal": 3,
-      "jsx:label:jsx-text": 4,
-      "jsx:p:jsx-text": 2,
-      "jsx:section:jsx-attr:aria-label:literal": 1,
-      "jsx:SectionHeader:jsx-text": 1,
-      "jsx:span:literal": 1,
-      "jsx:Toggle:jsx-attr:aria-label:template": 1,
-      "prop:label:literal": 1
-    },
     "src/components/settings/InstructionsSettings.tsx": {
-      "jsx:AddRow:jsx-attr:label:literal": 1,
-      "jsx:ArmedButton:jsx-attr:confirmLabel:literal": 1,
-      "jsx:ArmedButton:jsx-attr:label:literal": 1,
-      "jsx:Button:jsx-text": 2,
-      "jsx:CollapseToggle:jsx-run": 1,
-      "jsx:CollapseToggle:jsx-text": 2,
-      "jsx:ErrorBanner:jsx-attr:action:literal": 1,
-      "jsx:ErrorBanner:jsx-attr:message:template": 1,
-      "jsx:InlineAction:jsx-text": 1,
-      "jsx:InlineEmpty:jsx-text": 2,
-      "jsx:InlineLoading:jsx-attr:label:literal": 1,
-      "jsx:label:jsx-text": 1,
-      "jsx:MessagePane:jsx-attr:detail:literal": 1,
-      "jsx:MessagePane:jsx-attr:title:literal": 2,
-      "jsx:p:jsx-run": 1,
-      "jsx:p:jsx-text": 5,
-      "jsx:RowButton:jsx-attr:state:literal": 1,
-      "jsx:SectionHeader:jsx-text": 4,
-      "jsx:span:jsx-text": 1,
-      "literal": 3,
-      "prop:family:literal": 1,
-      "prop:harness:literal": 1,
-      "prop:label:literal": 2,
-      "prop:model:literal": 1,
-      "prop:thread:literal": 1,
-      "return:literal": 1,
-      "return:template": 2,
-      "template": 5
+      "template": 1
     },
     "src/components/settings/ModelField.tsx": {
-      "jsx:ModelPickerBody:jsx-attr:listLabel:literal": 1,
-      "jsx:Popover:jsx-attr:aria-label:literal": 1,
       "literal": 3,
-      "prop:modelLabel:literal": 1,
-      "return:literal": 1,
-      "return:template": 2,
-      "var:label:literal": 1
+      "return:template": 2
     },
     "src/components/settings/PrimaryHostCard.tsx": {
-      "jsx:Button:jsx-attr:aria-label:literal": 1,
-      "jsx:Button:jsx-text": 1,
-      "jsx:InlineLoading:jsx-attr:label:literal": 1,
-      "jsx:span:jsx-text": 1,
       "jsx:span:template": 1,
-      "literal": 2,
-      "prop:state:literal": 7,
-      "prop:subtitle:literal": 7,
-      "prop:subtitle:template": 1
-    },
-    "src/components/settings/ProfileEditor.tsx": {
-      "jsx:ArmedButton:jsx-attr:confirmLabel:literal": 1,
-      "jsx:ArmedButton:jsx-attr:label:literal": 1,
-      "jsx:Button:jsx-text": 1,
-      "jsx:Button:literal": 2,
-      "jsx:ErrorBanner:jsx-attr:action:literal": 1,
-      "jsx:ErrorBanner:jsx-attr:message:template": 1,
-      "jsx:input:jsx-attr:placeholder:literal": 1,
-      "jsx:label:jsx-text": 6,
-      "jsx:ModelField:jsx-attr:defaultLabel:literal": 1,
-      "jsx:ModelField:jsx-attr:menuLabel:literal": 1,
-      "jsx:p:jsx-text": 2,
-      "jsx:Select:jsx-attr:menuLabel:literal": 2,
-      "jsx:span:jsx-text": 2,
-      "jsx:textarea:jsx-attr:placeholder:literal": 2,
-      "prop:label:literal": 1
-    },
-    "src/components/settings/ProfileList.tsx": {
-      "jsx:InlineAction:jsx-text": 1,
-      "jsx:LoadingPane:jsx-attr:label:literal": 1,
-      "jsx:MessagePane:jsx-attr:detail:literal": 1,
-      "jsx:MessagePane:jsx-attr:title:literal": 2,
-      "jsx:p:jsx-run": 1,
-      "jsx:p:jsx-text": 2,
-      "jsx:PaneAction:jsx-text": 2,
-      "jsx:Pill:jsx-text": 2
-    },
-    "src/components/settings/ProfilesSettings.tsx": {
-      "jsx:ErrorBanner:jsx-attr:action:literal": 1,
-      "jsx:HeaderAddButton:jsx-attr:label:literal": 1,
-      "prop:label:literal": 1
+      "prop:state:literal": 1
     },
     "src/components/settings/ProjectsSettings.tsx": {
-      "jsx:ArmedButton:jsx-attr:confirmLabel:literal": 1,
-      "jsx:ArmedButton:jsx-attr:label:literal": 1,
-      "jsx:Button:jsx-text": 2,
-      "jsx:ErrorBanner:jsx-attr:action:literal": 1,
-      "jsx:HeaderAddButton:jsx-attr:label:literal": 1,
-      "jsx:input:jsx-attr:placeholder:literal": 1,
-      "jsx:label:jsx-text": 4,
-      "jsx:MessagePane:jsx-attr:detail:literal": 1,
-      "jsx:MessagePane:jsx-attr:title:literal": 2,
-      "jsx:p:jsx-text": 1,
-      "jsx:p:literal": 3,
-      "jsx:PaneAction:jsx-text": 1,
-      "jsx:SectionHeader:jsx-text": 1,
-      "jsx:Select:jsx-attr:menuLabel:literal": 1,
-      "jsx:span:jsx-text": 2,
-      "jsx:textarea:jsx-attr:placeholder:literal": 1,
-      "jsx:Toggle:jsx-attr:aria-label:literal": 1
-    },
-    "src/components/settings/PromptPredictionsSection.tsx": {
-      "jsx:label:jsx-text": 1,
-      "jsx:LoadingPane:jsx-attr:label:literal": 1,
-      "jsx:MessagePane:jsx-attr:title:literal": 1,
-      "jsx:ModelField:jsx-attr:emptyLabel:literal": 1,
-      "jsx:ModelField:jsx-attr:menuLabel:literal": 1,
-      "jsx:p:jsx-text": 1,
-      "jsx:Show:jsx-attr:fallback:literal": 1,
-      "jsx:span:jsx-text": 1,
-      "jsx:Toggle:jsx-attr:aria-label:literal": 1,
-      "prop:label:literal": 1
+      "jsx:textarea:jsx-attr:placeholder:literal": 1
     },
     "src/components/settings/RemoteAccessSettings.tsx": {
-      "jsx:ActionButton:jsx-text": 1,
-      "jsx:ActionButton:literal": 2,
-      "jsx:Button:jsx-text": 2,
-      "jsx:CollapseToggle:jsx-text": 1,
-      "jsx:CopyRow:jsx-attr:label:literal": 1,
-      "jsx:CopyRow:jsx-attr:title:literal": 1,
-      "jsx:EditorialCommand:jsx-attr:label:literal": 3,
-      "jsx:EditorialCompactCard:jsx-attr:detail:literal": 2,
-      "jsx:EditorialCompactCard:jsx-attr:title:literal": 2,
-      "jsx:EditorialStatus:jsx-text": 6,
-      "jsx:EditorialStatus:literal": 2,
-      "jsx:EditorialStatus:template": 1,
-      "jsx:EditorialSteps:jsx-attr:note:literal": 1,
-      "jsx:EditorialSteps:jsx-attr:title:literal": 6,
-      "jsx:ErrorBanner:jsx-attr:action:literal": 1,
-      "jsx:InlineExternalLink:jsx-text": 1,
-      "jsx:LoadingPane:jsx-attr:label:literal": 1,
-      "jsx:MessagePane:jsx-attr:title:literal": 1,
-      "jsx:PaneAction:jsx-text": 1,
-      "jsx:SectionHeader:jsx-text": 1,
-      "jsx:span:jsx-text": 2,
-      "jsx:svg:jsx-attr:aria-label:template": 1,
       "jsx:svg:jsx-attr:viewBox:template": 1,
-      "prop:active:literal": 1,
-      "prop:conflict:literal": 1,
-      "prop:detail:literal": 22,
-      "prop:detail:template": 5,
-      "prop:label:literal": 1,
-      "prop:title:literal": 13,
-      "prop:title:template": 1,
       "return:literal": 3
     },
     "src/components/settings/ReorderRow.tsx": {
       "template": 2
     },
-    "src/components/settings/SettingsDialog.tsx": {
-      "jsx:DialogHeader:jsx-attr:closeLabel:literal": 1,
-      "jsx:LazyBoundary:jsx-attr:label:template": 2,
-      "jsx:LazyBoundary:jsx-attr:title:template": 2,
-      "literal": 1,
-      "prop:live:literal": 1,
-      "return:label:literal": 2
-    },
     "src/components/settings/SettingsNav.tsx": {
-      "jsx:BaseButton:jsx-attr:aria-label:literal": 1,
-      "jsx:BaseButton:jsx-attr:aria-label:template": 1,
       "jsx:BaseButton:template": 1,
-      "jsx:div:jsx-attr:aria-label:literal": 1,
-      "jsx:h2:jsx-text": 1,
-      "jsx:nav:jsx-attr:aria-label:literal": 2,
-      "jsx:SectionHeader:jsx-text": 1,
-      "jsx:Select:jsx-attr:aria-label:literal": 1,
-      "jsx:span:jsx-text": 5,
       "jsx:span:template": 1,
       "literal": 4
     },
     "src/components/settings/SettingsParts.tsx": {
-      "jsx:ErrorBanner:jsx-attr:action:literal": 1,
-      "jsx:FactRow:literal": 1,
-      "return:message:template": 1
-    },
-    "src/components/settings/ShortcutsView.tsx": {
-      "jsx:SettingsScroll:jsx-attr:aria-label:literal": 1
+      "jsx:FactRow:literal": 1
     },
     "src/components/settings/SkillsSettings.tsx": {
-      "jsx:Button:jsx-attr:aria-label:template": 1,
-      "jsx:Button:jsx-text": 1,
-      "jsx:ErrorBanner:jsx-attr:action:literal": 2,
-      "jsx:ErrorBanner:jsx-attr:message:template": 1,
-      "jsx:FactRow:jsx-attr:label:literal": 3,
-      "jsx:InlineAction:jsx-text": 1,
-      "jsx:InlineEmpty:jsx-text": 1,
-      "jsx:LoadingPane:jsx-attr:label:literal": 1,
-      "jsx:MessagePane:jsx-attr:detail:literal": 2,
-      "jsx:MessagePane:jsx-attr:title:literal": 3,
-      "jsx:MessagePane:jsx-attr:title:template": 1,
-      "jsx:p:jsx-run": 1,
-      "jsx:p:jsx-text": 2,
-      "jsx:PaneAction:jsx-text": 1,
-      "jsx:SearchField:jsx-attr:aria-label:literal": 1,
-      "jsx:SearchField:jsx-attr:placeholder:literal": 1,
-      "jsx:SectionHeader:jsx-text": 3,
-      "jsx:span:jsx-text": 1,
-      "jsx:Toggle:jsx-attr:aria-label:template": 1,
-      "literal": 5,
-      "prop:label:literal": 1,
-      "template": 1
-    },
-    "src/components/settings/ThreadTitlesSection.tsx": {
-      "jsx:Button:jsx-text": 2,
-      "jsx:DialogFooter:jsx-attr:status:literal": 1,
-      "jsx:InlineAction:jsx-text": 1,
-      "jsx:label:jsx-text": 3,
-      "jsx:LoadingPane:jsx-attr:label:literal": 1,
-      "jsx:MessagePane:jsx-attr:title:literal": 1,
-      "jsx:ModelField:jsx-attr:emptyLabel:literal": 2,
-      "jsx:ModelField:jsx-attr:menuLabel:literal": 2,
-      "jsx:span:jsx-text": 1,
-      "jsx:textarea:jsx-attr:placeholder:literal": 1,
-      "jsx:Toggle:jsx-attr:aria-label:literal": 1,
-      "prop:label:literal": 1
-    },
-    "src/components/settings/schedules/ScheduleDetail.tsx": {
-      "jsx:ArmedButton:jsx-attr:confirmLabel:literal": 1,
-      "jsx:ArmedButton:jsx-attr:label:literal": 1,
-      "jsx:BaseButton:literal": 2,
-      "jsx:Button:jsx-text": 3,
-      "jsx:div:jsx-attr:aria-label:literal": 1,
-      "jsx:FactRow:jsx-attr:label:literal": 7,
-      "jsx:FactRow:literal": 2,
-      "jsx:InlineEmpty:jsx-text": 1,
       "jsx:SectionHeader:jsx-text": 1,
-      "jsx:span:jsx-attr:aria-label:literal": 2,
-      "jsx:span:jsx-attr:data-tooltip:literal": 2,
-      "jsx:span:jsx-text": 2,
-      "jsx:span:literal": 2,
-      "literal": 2,
-      "return:literal": 3
+      "literal": 1
     },
     "src/components/settings/schedules/ScheduleEditor.tsx": {
-      "jsx:Button:jsx-text": 1,
-      "jsx:Button:literal": 2,
-      "jsx:ErrorBanner:jsx-attr:title:literal": 2,
-      "jsx:input:jsx-attr:placeholder:literal": 2,
-      "jsx:label:jsx-text": 9,
-      "jsx:ModelField:jsx-attr:defaultLabel:literal": 1,
-      "jsx:ModelField:jsx-attr:menuLabel:literal": 1,
-      "jsx:Select:jsx-attr:emptyLabel:literal": 1,
-      "jsx:Select:jsx-attr:menuLabel:literal": 5,
-      "jsx:Select:jsx-attr:placeholder:literal": 2,
-      "jsx:Select:jsx-attr:searchLabel:literal": 2,
-      "jsx:span:jsx-text": 2,
       "jsx:Tabs:jsx-attr:value:literal": 2,
-      "jsx:textarea:jsx-attr:placeholder:literal": 1,
       "literal": 2,
-      "prop:label:literal": 2,
       "template": 2,
       "var:value:literal": 1
-    },
-    "src/components/settings/schedules/SchedulesSettings.tsx": {
-      "jsx:Button:jsx-attr:aria-label:literal": 1,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 1,
-      "jsx:ErrorBanner:jsx-attr:action:literal": 1,
-      "jsx:HeaderAddButton:jsx-attr:label:literal": 1,
-      "jsx:LoadingPane:jsx-attr:label:literal": 1,
-      "jsx:MessagePane:jsx-attr:detail:literal": 1,
-      "jsx:MessagePane:jsx-attr:title:literal": 2,
-      "jsx:p:jsx-text": 1,
-      "jsx:PaneAction:jsx-text": 2,
-      "jsx:span:jsx-text": 2,
-      "prop:label:literal": 2
     },
     "src/components/settings/settingsGlide.ts": {
       "prop:rows:template": 1,
@@ -1821,42 +1449,12 @@
       "return:literal": 4,
       "return:template": 1
     },
-    "src/lib/settings/autoModel.ts": {
-      "literal": 2,
-      "prop:text:literal": 2,
-      "prop:text:template": 1,
-      "return:literal": 2
-    },
-    "src/lib/settings/harnessFields.ts": {
-      "prop:label:literal": 2
-    },
     "src/lib/settings/harnessesSettingsController.ts": {
-      "literal": 3,
-      "template": 5
-    },
-    "src/lib/settings/hostSkills.ts": {
-      "literal": 1,
-      "return:literal": 2,
-      "return:template": 2
-    },
-    "src/lib/settings/hostSkillsStore.ts": {
-      "literal": 1,
-      "template": 1
+      "literal": 2,
+      "template": 3
     },
     "src/lib/settings/hostsSettingsController.ts": {
-      "prop:fallback:literal": 4,
-      "template": 2
-    },
-    "src/lib/settings/instructions.ts": {
-      "literal": 1,
-      "return:template": 1
-    },
-    "src/lib/settings/instructionsApi.ts": {
-      "literal": 1,
       "template": 1
-    },
-    "src/lib/settings/instructionsStore.ts": {
-      "return:template": 1
     },
     "src/lib/settings/localRestart.ts": {
       "return:literal": 3,
@@ -1866,15 +1464,8 @@
       "return:template": 1
     },
     "src/lib/settings/projectSettings.ts": {
-      "literal": 7,
-      "prop:label:literal": 4,
       "prop:value:template": 2,
-      "return:literal": 4,
-      "return:template": 3,
-      "template": 3
-    },
-    "src/lib/settings/projectsSettingsController.ts": {
-      "template": 4
+      "return:template": 2
     },
     "src/lib/settings/promptPredictions.ts": {
       "return:template": 1
@@ -1888,45 +1479,20 @@
       "literal": 1,
       "prop:timeZone:literal": 1
     },
-    "src/lib/settings/schedulesStore.ts": {
-      "literal": 4,
-      "prop:error:literal": 2,
-      "return:loadError:literal": 1
-    },
     "src/lib/settings/settingsController.ts": {
-      "literal": 2,
+      "literal": 1,
       "return:connState:literal": 2
     },
     "src/lib/settings/settingsDialogLifecycle.ts": {
       "template": 1
     },
-    "src/lib/settings/settingsDirtyGuard.ts": {
-      "prop:confirmLabel:literal": 1,
-      "prop:keepLabel:literal": 1,
-      "prop:prompt:literal": 1
-    },
-    "src/lib/settings/settingsTabs.ts": {
-      "literal": 3,
-      "prop:label:literal": 12
-    },
     "src/lib/settings/systemAdmin.ts": {
-      "literal": 5,
       "prop:detail:template": 1,
-      "prop:dev:literal": 1,
-      "prop:label:literal": 3,
-      "prop:service:literal": 1,
-      "prop:terminal:literal": 1,
-      "prop:text:literal": 1,
-      "prop:text:template": 3,
-      "prop:value:template": 1,
-      "return:literal": 4,
-      "return:template": 5,
-      "template": 1,
+      "return:template": 2,
       "var:value:template": 1
     },
     "src/lib/settings/systemStore.ts": {
-      "literal": 10,
-      "template": 6
+      "literal": 1
     },
     "src/lib/shell/appDaemon.ts": {
       "literal": 8,
@@ -2168,28 +1734,17 @@
     "src/lib/timeline/waitingActivity.ts": {
       "literal": 1
     },
-    "src/lib/usage/accountAuth.ts": {
-      "prop:message:literal": 1
-    },
     "src/lib/usage/apiKeyFallback.ts": {
       "prop:name:literal": 2,
       "var:text:literal": 2
     },
     "src/lib/usage/apiKeyStore.ts": {
-      "literal": 6,
-      "prop:fallback:literal": 5,
-      "prop:message:template": 1,
-      "return:message:literal": 2,
-      "return:message:template": 1,
-      "template": 3
+      "literal": 1
     },
     "src/lib/usage/turnFailure.ts": {
-      "literal": 3,
-      "prop:rate_limit_error:literal": 1,
-      "prop:rate_limit:literal": 1,
+      "literal": 2,
       "return:literal": 4,
-      "template": 1,
-      "var:title:literal": 1
+      "template": 1
     },
     "src/lib/usage/usageCache.ts": {
       "prop:text:literal": 17
@@ -2199,27 +1754,15 @@
       "return:literal": 1,
       "return:template": 1
     },
-    "src/lib/usage/usageIdentity.ts": {
-      "return:literal": 1
-    },
     "src/lib/usage/usagePrefs.ts": {
       "literal": 1,
       "prop:label:literal": 2,
       "return:template": 3
     },
     "src/lib/usage/usageSidebar.ts": {
-      "literal": 4,
-      "prop:detailLabel:template": 2,
-      "return:literal": 1,
-      "return:template": 2,
-      "template": 2
-    },
-    "src/lib/usage/usageStore.ts": {
-      "prop:fallback:literal": 2
+      "var:status:template": 1
     },
     "src/lib/usage/usageView.ts": {
-      "prop:detail:template": 1,
-      "prop:tooltip:template": 2,
       "return:literal": 2
     },
     "src/lib/visuals/visualBridge.ts": {

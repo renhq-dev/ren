@@ -8,6 +8,7 @@ import {
   type InstructionsFile,
 } from "@ren/protocol/ren/instructions";
 import { invokeRenRpc, type DaemonRpcClient } from "../daemon/daemonRpc";
+import { t } from "../i18n/runtime";
 
 export interface InstructionsApi {
   load: () => Promise<InstructionsFile>;
@@ -18,7 +19,7 @@ export interface InstructionsApi {
 export function createInstructionsApi(client: () => DaemonRpcClient | null): InstructionsApi {
   const connected = () => {
     const host = client();
-    if (!host) throw new Error("Not connected to the primary host.");
+    if (!host) throw new Error(t("settings.instructions.notConnected"));
     return host;
   };
 
@@ -27,9 +28,7 @@ export function createInstructionsApi(client: () => DaemonRpcClient | null): Ins
       parseInstructionsFile(await invokeRenRpc(connected(), INSTRUCTIONS_PLUGIN_ID, "get", {})),
     save: async (change) => {
       if ("text" in change && change.text.length > MAX_INSTRUCTIONS) {
-        throw new Error(
-          `Keep instructions under ${MAX_INSTRUCTIONS.toLocaleString("en-US")} characters.`,
-        );
+        throw new Error(t("settings.instructions.tooLong", { max: MAX_INSTRUCTIONS }));
       }
       return parseInstructionsFile(
         await invokeRenRpc(connected(), INSTRUCTIONS_PLUGIN_ID, "update", change),

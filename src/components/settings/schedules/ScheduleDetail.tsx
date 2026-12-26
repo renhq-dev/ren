@@ -2,6 +2,7 @@ import { createMemo, createSignal, onCleanup, Show, untrack, type Accessor } fro
 import Check from "lucide-solid/icons/check";
 import type { RegisteredAlternateAccount } from "../../../lib/harnesses/accountRegistry";
 import { resolveHarnessIdentity } from "../../../lib/harnesses/harnessAccounts";
+import { i18n, t } from "../../../lib/i18n/runtime";
 import { createArmConfirm } from "../../../lib/interaction/confirm";
 import { focusFirstAvailable, isFocusLost } from "../../../lib/interaction/focusHandoff";
 import { attachHoverGlide } from "../../../lib/motion/hoverGlide";
@@ -91,7 +92,9 @@ function Prompt(props: { text: string }) {
           aria-expanded={expanded()}
           onClick={() => setExpanded((open) => !open)}
         >
-          {expanded() ? "Show less" : "Show all"}
+          {expanded()
+            ? t("settings.schedules.detail.showLess")
+            : t("settings.schedules.detail.showAll")}
         </BaseButton>
       </Show>
     </>
@@ -129,7 +132,7 @@ function RunRow(props: {
               </span>
               {when()}
             </span>
-            <span class={styles.runSnippet}>Running</span>
+            <span class={styles.runSnippet}>{t("settings.schedules.liveBadge")}</span>
           </div>
         </div>
       }
@@ -147,8 +150,12 @@ function RunRow(props: {
             <span
               class={styles.runStatus}
               role="img"
-              aria-label={failed() ? "Failed" : "Succeeded"}
-              data-tooltip={failed() ? "Failed" : "Succeeded"}
+              aria-label={
+                failed() ? t("schedules.run.failed") : t("settings.schedules.detail.succeeded")
+              }
+              data-tooltip={
+                failed() ? t("schedules.run.failed") : t("settings.schedules.detail.succeeded")
+              }
             >
               <Show
                 when={failed()}
@@ -202,7 +209,9 @@ function RunRow(props: {
             when={threadId()}
             fallback={
               <Show when={!failed()}>
-                <span class={styles.outputNote}>Thread archived</span>
+                <span class={styles.outputNote}>
+                  {t("settings.schedules.detail.threadArchived")}
+                </span>
               </Show>
             }
           >
@@ -213,7 +222,7 @@ function RunRow(props: {
                 class={styles.outputButton}
                 onClick={() => props.onOpenThread(id())}
               >
-                Open thread
+                {t("settings.schedules.detail.openThread")}
               </Button>
             )}
           </Show>
@@ -278,8 +287,10 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
   });
   const deleting = () => pendingAction() === "delete";
   const pauseLabel = () => {
-    if (pendingAction() === "pause") return "Pause";
-    return isPaused() || pendingAction() === "resume" ? "Resume" : "Pause";
+    if (pendingAction() === "pause") return t("settings.schedules.detail.pause");
+    return isPaused() || pendingAction() === "resume"
+      ? t("settings.schedules.detail.resume")
+      : t("settings.schedules.detail.pause");
   };
 
   const renderRun = (run: Accessor<ScheduleRun>) => (
@@ -309,7 +320,7 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
               <Prompt text={props.schedule.prompt} />
             </div>
             <FactList>
-              <FactRow label="Next run">
+              <FactRow label={t("settings.schedules.detail.nextRun")}>
                 <span class={`${styles.factLine} ${styles.factLineWrap}`}>
                   <span>{nextRun().text}</span>
                   <Show when={nextRun().side}>
@@ -317,7 +328,7 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
                   </Show>
                 </span>
               </FactRow>
-              <FactRow label="Repeats">
+              <FactRow label={t("settings.schedules.fields.repeats")}>
                 <span class={`${styles.factLine} ${styles.factLineWrap}`}>
                   <Show
                     when={!cadence().isRaw}
@@ -342,12 +353,16 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
                 </span>
               </FactRow>
               <Show when={foreignTimeZone(props.schedule.cadence, props.time)}>
-                {(zone) => <FactRow label="Time zone">{formatTimeZone(zone())}</FactRow>}
+                {(zone) => (
+                  <FactRow label={t("settings.schedules.fields.timeZone")}>
+                    {formatTimeZone(zone())}
+                  </FactRow>
+                )}
               </Show>
               <Show when={describeEnds(props.schedule, props.time)}>
-                {(ends) => <FactRow label="Ends">{ends()}</FactRow>}
+                {(ends) => <FactRow label={t("settings.schedules.detail.ends")}>{ends()}</FactRow>}
               </Show>
-              <FactRow label="Model">
+              <FactRow label={t("settings.fields.model")}>
                 <span class={`${styles.factLine} ${styles.factLineWrap}`}>
                   <span class={styles.modelValue}>
                     <ModelIcon
@@ -366,9 +381,13 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
                       class={styles.modelIcon}
                     />
                     <span>
-                      {[choices().model ?? "Harness default", choices().reasoning]
-                        .filter(Boolean)
-                        .join(", ")}
+                      {i18n().format.list(
+                        [
+                          choices().model ?? t("settings.harnessFields.harnessDefault"),
+                          choices().reasoning,
+                        ].filter((part): part is string => Boolean(part)),
+                        { type: "unit", style: "short" },
+                      )}
                     </span>
                   </span>
                   <span class={styles.sideGroup}>
@@ -377,7 +396,7 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
                   </span>
                 </span>
               </FactRow>
-              <FactRow label="Location" full>
+              <FactRow label={t("settings.schedules.fields.location")} full>
                 <span class={styles.factLine}>
                   <span
                     class={`${styles.value} ${styles.path}`}
@@ -388,25 +407,33 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
                     <bdi>{props.schedule.path}</bdi>
                   </span>
                   <span class={styles.side}>
-                    {props.schedule.usesWorktree ? "New worktree" : "Main checkout"}
+                    {props.schedule.usesWorktree
+                      ? t("settings.schedules.location.newWorktree")
+                      : t("settings.schedules.location.mainCheckout")}
                   </span>
                 </span>
               </FactRow>
-              <FactRow label="When done">
-                {props.schedule.archivesThread ? "Archive thread" : "Keep thread"}
+              <FactRow label={t("settings.schedules.detail.whenDone")}>
+                {props.schedule.archivesThread
+                  ? t("settings.schedules.detail.archiveThread")
+                  : t("settings.schedules.detail.keepThread")}
               </FactRow>
             </FactList>
           </div>
-          <SectionHeader as="h3">Runs</SectionHeader>
+          <SectionHeader as="h3">{t("settings.schedules.detail.runs")}</SectionHeader>
           <Show
             when={props.schedule.runs.length > 0}
-            fallback={<InlineEmpty class={parts.pending}>No runs yet</InlineEmpty>}
+            fallback={
+              <InlineEmpty class={parts.pending}>
+                {t("settings.schedules.detail.noRunsYet")}
+              </InlineEmpty>
+            }
           >
             <div
               ref={(el) => attachHoverGlide(el, { rows: `button.${styles.run}` })}
               class={list.groupCard}
               role="list"
-              aria-label="Runs"
+              aria-label={t("settings.schedules.detail.runs")}
             >
               <Keyed each={props.schedule.runs.slice(0, runLimit())} by={(run) => run.id}>
                 {renderRun}
@@ -420,7 +447,7 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
                 pending={loadingRunsSlow()}
                 onClick={() => void showEarlierRuns()}
               >
-                Show earlier runs
+                {t("settings.schedules.detail.showEarlierRuns")}
               </Button>
             </Show>
           </Show>
@@ -436,8 +463,8 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
             pending={deleting() && actionSlow()}
             confirm={confirmDelete}
             armKey={props.schedule.id}
-            label="Delete"
-            confirmLabel="Confirm delete"
+            label={t("settings.actions.delete")}
+            confirmLabel={t("settings.actions.confirmDelete")}
             acting={deleting()}
           />
         }
@@ -461,7 +488,7 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
             pending={startSlow()}
             onClick={(e) => void runNow(e.currentTarget)}
           >
-            Run now
+            {t("settings.schedules.detail.runNow")}
           </Button>
         </Show>
       </DialogFooter>

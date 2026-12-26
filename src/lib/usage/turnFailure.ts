@@ -1,4 +1,5 @@
 import { isDiagnosticText } from "../errorText";
+import { t } from "../i18n/runtime";
 
 export const SYSTEM_ERROR_PREFIX = "[System Error]";
 
@@ -18,16 +19,16 @@ export interface TimelineErrorCardContent {
 
 export type TurnFailureKind = "sign_in" | "api_key" | "generic";
 
-const DEFAULT_ERROR_TITLE = "Turn failed";
+const defaultErrorTitle = () => t("usage.turnFailure.defaultTitle");
 const CODE_RE = /^code: (\S+)$/;
 const LEAD_RE = /^([^:.\n]{1,48}):\s+(\S[\s\S]*)$/;
 const HEADING_PUNCTUATION_RE = /[.!?·•:]/;
 const CLI_USAGE_CREDITS_RE = /\/usage-credits\b/i;
 const TECHNICAL_DIAGNOSTIC_RE =
   /^(?:stderr|stdout|warning|error|fatal|panic|traceback|caused by)\s*:|^[{[]|\n/i;
-const KNOWN_ERROR_TITLES: Readonly<Record<string, string>> = {
-  rate_limit: "Rate limit reached",
-  rate_limit_error: "Rate limit reached",
+const KNOWN_ERROR_TITLE_KEYS: Readonly<Record<string, "usage.turnFailure.rateLimit">> = {
+  rate_limit: "usage.turnFailure.rateLimit",
+  rate_limit_error: "usage.turnFailure.rateLimit",
 };
 const API_KEY_CODE_RE = /^(?:invalid_api_key|api_key_invalid|api_key_rejected|api_key_expired)$/i;
 const API_KEY_TEXT_RE =
@@ -48,7 +49,7 @@ export function parseTurnFailure(text: string | null | undefined): TurnFailure |
     if (match?.[1] !== undefined) code = match[1];
     else if (paragraph) paragraphs.push(paragraph);
   }
-  const [first = "Turn failed", ...rest] = paragraphs;
+  const [first = defaultErrorTitle(), ...rest] = paragraphs;
   const split = LEAD_RE.exec(first);
   const splitLead = split?.[1];
   const splitBody = split?.[2];
@@ -128,14 +129,16 @@ export function resolveTimelineErrorCard(input: {
   const rawDetail = input.detail?.trim() || null;
   const rawDiagnostic = input.diagnostic?.trim() || null;
   const code = input.code?.trim() || null;
-  const codeTitle = code ? (KNOWN_ERROR_TITLES[code.toLowerCase()] ?? null) : null;
+  const fallbackTitle = defaultErrorTitle();
+  const codeTitleKey = code ? (KNOWN_ERROR_TITLE_KEYS[code.toLowerCase()] ?? null) : null;
+  const codeTitle = codeTitleKey ? t(codeTitleKey) : null;
 
   if (!rawText) {
     const split = rawDetail
       ? splitDetailAndDiagnostic(rawDetail)
       : { detail: null, diagnostic: null };
     return {
-      title: codeTitle ?? DEFAULT_ERROR_TITLE,
+      title: codeTitle ?? fallbackTitle,
       detail: split.detail,
       diagnostic: joinBlocks(split.diagnostic, rawDiagnostic),
       code,
@@ -155,13 +158,13 @@ export function resolveTimelineErrorCard(input: {
     if (rawDiagnostic) {
       return { title: rawText, detail: null, diagnostic: rawDiagnostic, code };
     }
-    if (rawText.toLowerCase() === DEFAULT_ERROR_TITLE.toLowerCase()) {
-      return { title: codeTitle ?? DEFAULT_ERROR_TITLE, detail: null, diagnostic: null, code };
+    if (rawText.toLowerCase() === fallbackTitle.toLowerCase()) {
+      return { title: codeTitle ?? fallbackTitle, detail: null, diagnostic: null, code };
     }
     return { title: rawText, detail: null, diagnostic: null, code };
   }
 
-  const title = codeTitle ?? DEFAULT_ERROR_TITLE;
+  const title = codeTitle ?? fallbackTitle;
   const cleanedLead = stripCliUsageCredits(rawText);
   const detail = cleanedLead.toLowerCase() === title.toLowerCase() ? null : cleanedLead;
   if (rawDetail || rawDiagnostic) {
@@ -184,9 +187,10 @@ export function resolveTimelineErrorCard(input: {
 }
 
 export function resolveErrorBoxCard(text: string | undefined): TimelineErrorCardContent {
+  const fallbackTitle = defaultErrorTitle();
   const trimmed = text?.trim() ?? "";
   if (!trimmed) {
-    return { title: DEFAULT_ERROR_TITLE, detail: null, diagnostic: null, code: null };
+    return { title: fallbackTitle, detail: null, diagnostic: null, code: null };
   }
   const paragraphs = trimmed
     .split(/\n\s*\n/)
@@ -195,28 +199,28 @@ export function resolveErrorBoxCard(text: string | undefined): TimelineErrorCard
   if (paragraphs.length === 1) {
     const [only] = paragraphs;
     if (only === undefined) {
-      return { title: DEFAULT_ERROR_TITLE, detail: null, diagnostic: null, code: null };
+      return { title: fallbackTitle, detail: null, diagnostic: null, code: null };
     }
     if (only.includes("\n")) {
-      return { title: DEFAULT_ERROR_TITLE, detail: null, diagnostic: only, code: null };
+      return { title: fallbackTitle, detail: null, diagnostic: only, code: null };
     }
     const cleaned = stripCliUsageCredits(only);
     return {
-      title: DEFAULT_ERROR_TITLE,
-      detail: cleaned.toLowerCase() === DEFAULT_ERROR_TITLE.toLowerCase() ? null : cleaned,
+      title: fallbackTitle,
+      detail: cleaned.toLowerCase() === fallbackTitle.toLowerCase() ? null : cleaned,
       diagnostic: null,
       code: null,
     };
   }
   const [first, ...rest] = paragraphs;
   if (first === undefined) {
-    return { title: DEFAULT_ERROR_TITLE, detail: null, diagnostic: null, code: null };
+    return { title: fallbackTitle, detail: null, diagnostic: null, code: null };
   }
   if (TECHNICAL_DIAGNOSTIC_RE.test(first)) {
-    return { title: DEFAULT_ERROR_TITLE, detail: null, diagnostic: trimmed, code: null };
+    return { title: fallbackTitle, detail: null, diagnostic: trimmed, code: null };
   }
   return {
-    title: DEFAULT_ERROR_TITLE,
+    title: fallbackTitle,
     detail: stripCliUsageCredits(first),
     diagnostic: rest.join("\n\n"),
     code: null,

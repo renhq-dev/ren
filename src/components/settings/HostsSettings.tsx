@@ -8,6 +8,7 @@ import {
   describeVersionDrift,
 } from "../../lib/daemon/hostsAdmin";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import type { NativeShell } from "../../lib/platform/platform";
@@ -70,7 +71,7 @@ function AddHostForm(props: {
   });
 
   useTrailStep({
-    label: () => "Add host",
+    label: () => t("settings.hosts.addHost"),
     busy: ctrl.submitting,
     confirming: ctrl.leaving.confirming,
     back: ctrl.leaving.back,
@@ -82,14 +83,14 @@ function AddHostForm(props: {
       <SettingsScroll class={parts.form}>
         <div class={formControls.field}>
           <label class={formControls.label} for="ren-host-connection">
-            Connection
+            {t("settings.hosts.fields.connection")}
           </label>
           <input
             ref={ctrl.setConnectionInputEl}
             id="ren-host-connection"
             type="text"
             class={formControls.input}
-            placeholder="ssh://user@host, host:port, or wss://…"
+            placeholder={t("settings.hosts.fields.connectionPlaceholder")}
             autocomplete="off"
             autocapitalize="off"
             autocorrect="off"
@@ -113,20 +114,20 @@ function AddHostForm(props: {
             )}
           </Show>
           <p id="ren-host-connection-hint" class={formControls.hint}>
-            Connect over SSH, direct host:port, or a wss:// URL.
+            {t("settings.hosts.fields.connectionHint")}
           </p>
         </div>
 
         <div class={formControls.field}>
           <label class={formControls.label} for="ren-host-label">
-            Label
+            {t("settings.hosts.fields.label")}
           </label>
           <input
             id="ren-host-label"
             type="text"
             class={formControls.input}
             enterkeyhint="done"
-            placeholder="Optional display name"
+            placeholder={t("settings.hosts.fields.labelPlaceholder")}
             maxLength={64}
             value={ctrl.label()}
             disabled={ctrl.submitting()}
@@ -143,7 +144,7 @@ function AddHostForm(props: {
           disabled={ctrl.submitting()}
           onClick={ctrl.leaving.back}
         >
-          Cancel
+          {t("common.actions.cancel")}
         </Button>
         <Button
           type="submit"
@@ -153,7 +154,7 @@ function AddHostForm(props: {
           pending={ctrl.slowSubmit()}
           aria-busy={ctrl.submitting() || undefined}
         >
-          Add
+          {t("settings.actions.add")}
         </Button>
       </DialogFooter>
     </form>
@@ -204,7 +205,7 @@ function EditHostView(props: {
             <SettingsScroll class={parts.form}>
               <div class={formControls.field}>
                 <label class={formControls.label} for="ren-edit-host-label">
-                  Label
+                  {t("settings.hosts.fields.label")}
                 </label>
                 <input
                   id="ren-edit-host-label"
@@ -221,14 +222,14 @@ function EditHostView(props: {
 
               <div class={formControls.field}>
                 <label class={formControls.label} for="ren-edit-host-connection">
-                  Connection
+                  {t("settings.hosts.fields.connection")}
                 </label>
                 <input
                   ref={ctrl.setConnectionInputEl}
                   id="ren-edit-host-connection"
                   type="text"
                   class={formControls.input}
-                  placeholder="Leave blank to keep current connection"
+                  placeholder={t("settings.hosts.fields.keepConnectionPlaceholder")}
                   autocomplete="off"
                   autocapitalize="off"
                   autocorrect="off"
@@ -276,8 +277,8 @@ function EditHostView(props: {
                   pending={ctrl.slowRemove()}
                   confirm={ctrl.removeConfirm}
                   armKey={props.host.registrationId}
-                  label="Remove"
-                  confirmLabel="Confirm remove"
+                  label={t("settings.actions.remove")}
+                  confirmLabel={t("settings.actions.confirmRemove")}
                   acting={ctrl.removing()}
                 />
               }
@@ -289,7 +290,7 @@ function EditHostView(props: {
                 disabled={ctrl.busy()}
                 onClick={ctrl.leaving.back}
               >
-                Cancel
+                {t("common.actions.cancel")}
               </Button>
               <Button
                 type="submit"
@@ -299,7 +300,7 @@ function EditHostView(props: {
                 pending={ctrl.slowSave()}
                 aria-busy={ctrl.saving() || undefined}
               >
-                Save
+                {t("common.actions.save")}
               </Button>
             </DialogFooter>
           </form>
@@ -328,7 +329,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
       <Show when={ctrl.showAddHost()}>
         <HeaderAddButton
           ref={ctrl.setAddHostBtnEl}
-          label="Add host"
+          label={t("settings.hosts.addHost")}
           data-add-host=""
           isMobile={props.isMobile}
           disabled={!props.connected}
@@ -396,10 +397,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
           />
           <SettingsScroll ref={ctrl.setListScrollEl}>
             <div class={list.list}>
-              <p class={parts.lead}>
-                Computers running ren. Connect another Mac or server to run threads and projects
-                there.
-              </p>
+              <p class={parts.lead}>{t("settings.hosts.lead")}</p>
 
               <section class={styles.section} aria-label={primaryHostLabel()}>
                 <SectionHeader as="h3">{primaryHostLabel()}</SectionHeader>
@@ -415,24 +413,31 @@ export default function HostsSettings(props: HostsSettingsProps) {
                 />
               </section>
 
-              <section class={styles.section} aria-label="Remote hosts">
-                <SectionHeader as="h3">Remote hosts</SectionHeader>
+              <section class={styles.section} aria-label={t("settings.hosts.section.remote")}>
+                <SectionHeader as="h3">{t("settings.hosts.section.remote")}</SectionHeader>
                 <Show
                   when={props.connected || props.data.loaded}
                   fallback={
                     <InlineEmpty class={parts.pending}>
-                      Reconnect to the primary host to manage remote hosts
+                      {t("settings.hosts.remoteOffline")}
                     </InlineEmpty>
                   }
                 >
                   <Show
                     when={props.data.loaded}
-                    fallback={<InlineLoading class={parts.pending} label="Loading remote hosts" />}
+                    fallback={
+                      <InlineLoading
+                        class={parts.pending}
+                        label={t("settings.hosts.loadingRemote")}
+                      />
+                    }
                   >
                     <Show
                       when={props.data.hosts.length > 0}
                       fallback={
-                        <InlineEmpty class={parts.pending}>No remote hosts yet</InlineEmpty>
+                        <InlineEmpty class={parts.pending}>
+                          {t("settings.hosts.remoteEmpty")}
+                        </InlineEmpty>
                       }
                     >
                       <div class={list.groupCard} ref={glideSplitRows}>
@@ -464,7 +469,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                                     class={split.control}
                                     checked={enabled()}
                                     disabled={!props.connected || busy()}
-                                    aria-label={`Enable ${name()}`}
+                                    aria-label={t("settings.hosts.enableAria", { host: name() })}
                                     onChange={(next) => void ctrl.toggleHost(host(), next)}
                                   />
                                 }
@@ -479,7 +484,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                                       class={showWord() ? styles.stateText : styles.srOnly}
                                       data-tone={status().tone}
                                     >
-                                      {retry() ? "Offline" : status().label}
+                                      {retry() ? t("settings.nav.hostOffline") : status().label}
                                     </span>
                                   </span>
                                   <span

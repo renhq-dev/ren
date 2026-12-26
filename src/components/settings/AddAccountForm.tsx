@@ -4,6 +4,7 @@ import {
   suggestAccountConfigDir,
 } from "../../lib/harnesses/harnessAccounts";
 import { createDelayedPending } from "../../lib/pending";
+import { t } from "../../lib/i18n/runtime";
 import {
   createDirtyGuard,
   useCloseGuard,
@@ -56,7 +57,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
   useCloseGuard((guard) => props.onRegisterCloseGuard(guard), leaving.guard);
 
   useTrailStep({
-    label: () => "Add account",
+    label: () => t("settings.harnesses.accounts.addTitle"),
     busy: saving,
     back: leaving.back,
     confirming: leaving.confirming,
@@ -94,7 +95,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
       <SettingsScroll class={parts.form}>
         <div class={formControls.field}>
           <label class={formControls.label} for={nameId}>
-            Name
+            {t("settings.fields.name")}
           </label>
           <input
             ref={(el) => {
@@ -103,7 +104,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
             id={nameId}
             class={formControls.input}
             value={name()}
-            placeholder="Alternate"
+            placeholder={t("settings.harnesses.accounts.namePlaceholder")}
             disabled={saving()}
             autocomplete="off"
             autocorrect="off"
@@ -129,7 +130,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
         </div>
         <div class={formControls.field}>
           <label class={formControls.label} for={dirId}>
-            Config directory
+            {t("settings.harnesses.accounts.configDir")}
           </label>
           <input
             ref={(el) => {
@@ -165,7 +166,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
       </SettingsScroll>
       <DialogFooter confirm={leaving.confirm()}>
         <Button type="button" variant="ghost" size="sm" disabled={saving()} onClick={leaving.back}>
-          Cancel
+          {t("common.actions.cancel")}
         </Button>
         <Button
           type="submit"
@@ -175,7 +176,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
           pending={slowSave()}
           aria-busy={saving() || undefined}
         >
-          Add
+          {t("settings.actions.add")}
         </Button>
       </DialogFooter>
     </form>

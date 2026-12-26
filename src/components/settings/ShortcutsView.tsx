@@ -5,6 +5,7 @@ import {
   SHORTCUT_GROUPS,
   shortcutRuns,
 } from "../../lib/interaction/keyboardShortcuts";
+import { t } from "../../lib/i18n/runtime";
 import { Kbd } from "../ui/Kbd";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
@@ -17,7 +18,7 @@ export default function ShortcutsView() {
 
   return (
     <div class={parts.view}>
-      <SettingsScroll tabIndex={0} role="region" aria-label="Keyboard shortcuts">
+      <SettingsScroll tabIndex={0} role="region" aria-label={t("settings.nav.shortcuts")}>
         <div class={list.list}>
           <For each={SHORTCUT_GROUPS}>
             {(group) => (

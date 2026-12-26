@@ -29,6 +29,7 @@ import {
 } from "./apiKeyFallback";
 import { daemonErrorText, invokeRenAdminRpc, type DaemonRpcClient } from "../daemon/daemonRpc";
 import { errorText } from "../errorText";
+import { t } from "../i18n/runtime";
 import { isRemoteHostKey } from "../daemon/hostRef";
 import type { TimelineItem } from "../timeline/timeline";
 import { findDefaultClaudeUsageReport, isAntigravitySource } from "./usagePrefs";
@@ -284,12 +285,13 @@ function isBusy(thread: ApiKeyThread): boolean {
 }
 
 function restartFailure(count: number, target: HarnessKeyMode): string {
-  const credential = target === "key" ? "the API key" : "your subscription";
-  return `${count} ${count === 1 ? "thread" : "threads"} couldn't restart on ${credential}.`;
+  return target === "key"
+    ? t("usage.apiKey.restartFailed.key", { count })
+    : t("usage.apiKey.restartFailed.subscription", { count });
 }
 
 function readable<T>(value: T | null): T {
-  if (!value) throw new Error("The primary host sent settings ren can't read.");
+  if (!value) throw new Error(t("usage.apiKey.unreadableSettings"));
   return value;
 }
 
@@ -319,7 +321,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
     call: (client: { admin: DaemonRpcClient }) => Promise<R>,
   ): Promise<R> => {
     const client = options.client();
-    if (!client || !options.connected()) throw new Error("Not connected to the primary host.");
+    if (!client || !options.connected()) throw new Error(t("usage.apiKey.notConnected"));
     try {
       return await call(client);
     } catch (err) {
@@ -352,7 +354,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
       return next;
     } catch (err) {
       if (seq === loadSeq)
-        setLoadError(errorText(err, { fallback: "Couldn't reach the primary host." }));
+        setLoadError(errorText(err, { fallback: t("usage.apiKey.unreachable") }));
       throw err;
     }
   };
@@ -413,7 +415,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
 
   const putKeyMode = async () => {
     const current = await load();
-    if (!current?.hasKey) throw new Error("Save an API key first.");
+    if (!current?.hasKey) throw new Error(t("usage.apiKey.saveFirst"));
     await putMode("key");
   };
 
@@ -437,7 +439,10 @@ function createApiKeyStore<T extends ApiKeyThread>(
       threads = await options.listThreads();
     } catch (err) {
       failedThreadIds = retryIds ?? null;
-      setSwitchFailure({ target, message: `Couldn't list threads to restart. ${errorText(err)}` });
+      setSwitchFailure({
+        target,
+        message: t("usage.apiKey.listRestartFailed", { error: errorText(err) }),
+      });
       return;
     }
     const nextFailed: string[] = [];
@@ -498,8 +503,8 @@ function createApiKeyStore<T extends ApiKeyThread>(
         if (current && current.mode !== target) {
           throw new Error(
             current.mode === "key"
-              ? `${spec.name} is on the API key again.`
-              : `${spec.name} is on your subscription again.`,
+              ? t("usage.apiKey.alreadyOnKey", { harness: spec.name })
+              : t("usage.apiKey.alreadyOnSubscription", { harness: spec.name }),
           );
         }
       },
@@ -550,7 +555,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
       setContinuation(request.threadId, {
         turnKey: request.turnKey,
         busy: false,
-        error: errorText(err, { fallback: "Couldn't continue on the API key." }),
+        error: errorText(err, { fallback: t("usage.apiKey.continueFailed") }),
       });
     }
   };
@@ -612,7 +617,8 @@ export function createModeSwitch(store: ModeSwitchStore, options: { harnessLabel
     return store.switchMode(target).catch((err) =>
       setError(
         errorText(err, {
-          fallback: target === "key" ? "Couldn't use the API key." : "Couldn't switch back.",
+          fallback:
+            target === "key" ? t("usage.apiKey.useKeyFailed") : t("usage.apiKey.switchBackFailed"),
         }),
       ),
     );
@@ -626,7 +632,12 @@ export function createModeSwitch(store: ModeSwitchStore, options: { harnessLabel
     try {
       plan = await store.planModeSwitch();
     } catch (err) {
-      setError(`Couldn't list ${harnessLabel} threads. ${errorText(err)}`);
+      setError(
+        t("usage.apiKey.listHarnessThreadsFailed", {
+          harness: harnessLabel,
+          error: errorText(err),
+        }),
+      );
       return;
     } finally {
       setPlanning(false);
@@ -651,7 +662,9 @@ export function createModeSwitch(store: ModeSwitchStore, options: { harnessLabel
       setError(null);
       store
         .retrySwitch()
-        .catch((err) => setError(errorText(err, { fallback: "Couldn't restart the threads." })));
+        .catch((err) =>
+          setError(errorText(err, { fallback: t("usage.apiKey.restartFailedFallback") })),
+        );
     },
   };
 }

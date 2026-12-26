@@ -1,6 +1,7 @@
 import type { AlternateAccount } from "../daemon/hostRouting";
 import type { UsageReportEntry } from "../daemon/client";
 import type { Harness } from "../harnesses/harnessesAdmin";
+import { t } from "../i18n/runtime";
 import { formatUsageProblem } from "./usageFormat";
 import { matchAccountUsageReport } from "./usageIdentity";
 
@@ -22,7 +23,7 @@ export function evaluateAccountAuthStatus(input: AccountAuthInput): AccountAuthO
   const harness = input.harnesses.find((entry) => entry.provider.trim().toLowerCase() === cleanId);
   if (harness?.authStatus === "not_signed_in") return { kind: "not_signed_in" };
   if (harness && (harness.status === "error" || harness.error)) {
-    return { kind: "error", message: harness.error ?? "Couldn't verify sign-in." };
+    return { kind: "error", message: harness.error ?? t("usage.auth.verifyFailed") };
   }
 
   const report = matchAccountUsageReport(

@@ -14,6 +14,7 @@ import {
 import { shortDisplayPath } from "../locations/locationCatalog";
 import type { Profile } from "../harnesses/profiles";
 import type { SelectGroup, SelectOption } from "../interaction/select";
+import { t } from "../i18n/runtime";
 import type { ProjectDefault } from "@ren/protocol/ren/sidebar";
 
 export type { ProjectConfig, ProjectConfigSnapshot };
@@ -115,13 +116,13 @@ export function nextCustomName(row: Pick<ProjectRow, "name" | "customName">, raw
 export function describeConfigError(error: ProjectConfigError): string {
   switch (error.code) {
     case "project_not_found":
-      return "This project is no longer on the host.";
+      return t("settings.projects.configError.notFound");
     case "invalid_project_config":
-      return "ren.json in this project isn't valid, so ren can't change it. Fix it in the repository first.";
+      return t("settings.projects.configError.invalid");
     case "stale_project_config":
-      return "ren.json changed on the host. Save again to apply your edit to the new version.";
+      return t("settings.projects.configError.stale");
     case "write_failed":
-      return "Couldn't write ren.json.";
+      return t("settings.projects.configError.writeFailed");
     default:
       return error satisfies never;
   }
@@ -129,17 +130,14 @@ export function describeConfigError(error: ProjectConfigError): string {
 
 export function describeRemoval(input: { threads: number; isGit: boolean }): string {
   const { threads, isGit } = input;
-  const effects = [
-    ...(threads > 0 ? [`archives its ${threads === 1 ? "1 thread" : `${threads} threads`}`] : []),
-    ...(isGit ? ["deletes the worktrees ren manages for it"] : []),
-    "stops its terminals",
-  ];
-  const list =
-    effects.length < 3
-      ? effects.join(" and ")
-      : `${effects.slice(0, -1).join(", ")}, and ${effects.at(-1)}`;
-  const kept = isGit ? "Its main checkout stays on disk." : "Its directory stays on disk.";
-  return `Removing it ${list}. ${kept}`;
+  if (isGit) {
+    return threads > 0
+      ? t("settings.projects.removeWarning.gitWithThreads", { count: threads })
+      : t("settings.projects.removeWarning.git");
+  }
+  return threads > 0
+    ? t("settings.projects.removeWarning.dirWithThreads", { count: threads })
+    : t("settings.projects.removeWarning.dir");
 }
 
 export function guardAddProject(
@@ -185,7 +183,9 @@ export function buildProjectDefaultOptions(input: {
   const parentHarnessByAccountId = buildParentHarnessByAccountId(input.accounts);
   const grouped = groupCatalogByParent(input.harnesses, parentHarnessByAccountId, input.accounts);
   const hasProfiles = input.profiles.length > 0;
-  const options: ProjectDefaultOption[] = [{ value: "", label: "Last used", kind: "global" }];
+  const options: ProjectDefaultOption[] = [
+    { value: "", label: t("settings.projects.default.lastUsed"), kind: "global" },
+  ];
 
   for (const profile of input.profiles) {
     options.push({
@@ -218,7 +218,7 @@ export function buildProjectDefaultOptions(input: {
     if (input.current.kind === "profile") {
       options.push({
         value: currentVal,
-        label: "Removed profile",
+        label: t("settings.projects.default.removedProfile"),
         ...(hasProfiles ? { group: "profiles" } : {}),
         kind: "profile",
       });
@@ -244,8 +244,8 @@ export function buildProjectDefaultOptions(input: {
 
   const groups: SelectGroup[] | undefined = hasProfiles
     ? [
-        { id: "profiles", label: "Profiles" },
-        { id: "harnesses", label: "Harnesses" },
+        { id: "profiles", label: t("settings.projects.default.groupProfiles") },
+        { id: "harnesses", label: t("settings.projects.default.groupHarnesses") },
       ]
     : undefined;
 

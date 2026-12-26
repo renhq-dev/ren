@@ -1,4 +1,5 @@
 import { createSignal, onCleanup } from "solid-js";
+import { t } from "../i18n/runtime";
 import type { DialogFooterConfirm } from "../interaction/dialog";
 
 export type SettingsCloseGuard = (reason: "escape" | "close", departing?: boolean) => boolean;
@@ -75,9 +76,9 @@ export function discardChangesConfirm(
   onConfirm: () => void,
 ): DialogFooterConfirm {
   return {
-    prompt: "Discard unsaved changes?",
-    keepLabel: "Keep editing",
-    confirmLabel: "Discard",
+    prompt: t("settings.dirtyGuard.prompt"),
+    keepLabel: t("settings.dirtyGuard.keepEditing"),
+    confirmLabel: t("settings.dirtyGuard.discard"),
     onKeep,
     onConfirm,
   };

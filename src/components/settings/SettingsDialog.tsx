@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
+import { t } from "../../lib/i18n/runtime";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import type { ApiKeyStore } from "../../lib/usage/apiKeyStore";
 import type { AppUpdatesStore } from "../../lib/platform/appUpdates";
@@ -198,7 +199,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
     const kept = untrack(schedulesStores).get(key);
     if (kept) return kept;
     const store = runWithOwner(owner, create);
-    if (!store) throw new Error("Couldn't initialize schedules store");
+    if (!store) throw new Error(t("settings.schedules.initStoreFailed"));
     setSchedulesStores((prev) => {
       const next = new Map(prev);
       next.set(key, store);
@@ -212,8 +213,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
   const title = () => current()?.label() ?? settingsTabLabel(props.tab);
   const rootCrumbLabel = () => {
     const scope = props.hostScope;
-    if (!scope || !isHostSettingsTab(props.tab)) return "Settings";
-    return scope.options.find((option) => option.value === scope.value)?.label ?? "Settings";
+    if (!scope || !isHostSettingsTab(props.tab)) return t("settings.nav.settings");
+    return (
+      scope.options.find((option) => option.value === scope.value)?.label ??
+      t("settings.nav.settings")
+    );
   };
   const crumbs = createMemo<Crumb[]>(() => {
     const disabled = busy();
@@ -242,7 +246,9 @@ export function SettingsDialog(props: SettingsDialogProps) {
     const schedules = schedulesStore()?.schedules() ?? [];
     return {
       schedules: {
-        live: schedules.some((schedule) => schedule.isRunning) ? "Running" : null,
+        live: schedules.some((schedule) => schedule.isRunning)
+          ? t("settings.schedules.liveBadge")
+          : null,
       },
     };
   });
@@ -385,7 +391,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 title={title()}
                 titleIcon={current()?.icon?.()}
                 trail={crumbs()}
-                closeLabel="Close settings"
+                closeLabel={t("settings.dialog.close")}
                 closeDisabled={busy()}
                 action={(current() ?? trail.root())?.action?.()}
                 class={props.isMobile ? undefined : split.paneHeader}
@@ -416,7 +422,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
                     if (active.scope === "host") {
                       const descriptor = SETTINGS_PAGE_DESCRIPTORS[active.page];
                       return (
-                        <LazyBoundary title={`Couldn't load ${name}`} label={`Loading ${name}`}>
+                        <LazyBoundary
+                          title={t("settings.dialog.loadPageFailed", { page: name })}
+                          label={t("settings.dialog.loadingPage", { page: name })}
+                        >
                           <Dynamic
                             component={descriptor.render}
                             isActiveHost={props.open && hostScopeKey() === active.hostKey}
@@ -451,7 +460,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
                     }
                     const descriptor = SETTINGS_PAGE_DESCRIPTORS[active.page];
                     return (
-                      <LazyBoundary title={`Couldn't load ${name}`} label={`Loading ${name}`}>
+                      <LazyBoundary
+                        title={t("settings.dialog.loadPageFailed", { page: name })}
+                        label={t("settings.dialog.loadingPage", { page: name })}
+                      >
                         <Dynamic
                           component={descriptor.render}
                           primaryClient={props.primaryClient}

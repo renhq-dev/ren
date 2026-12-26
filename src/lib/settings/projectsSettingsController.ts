@@ -1,6 +1,7 @@
 import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import type { ProjectsHost, RenDaemonClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
+import { t } from "../i18n/runtime";
 import { buildParentHarnessByAccountId } from "../harnesses/accountRegistry";
 import type { AlternateAccount } from "../harnesses/harnessAccounts";
 import type { HarnessCatalogEntry } from "../harnesses/models";
@@ -203,16 +204,19 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
         ? null
         : host.renameProject(row.projectId, customName).then(
             () => null,
-            (err: unknown) => `Couldn't rename the project. ${errorText(err)}`,
+            (err: unknown) => t("settings.projects.renameFailed", { error: errorText(err) }),
           ),
       editedBase === null
         ? null
         : host.setDefaultBaseBranch(row.projectId, editedBase).then(
             () => null,
-            (err: unknown) => `Couldn't save the base branch. ${errorText(err)}`,
+            (err: unknown) =>
+              t("settings.projects.saveBaseBranchFailed", { error: errorText(err) }),
           ),
       setupChanged()
-        ? writeSetup().catch((err: unknown) => `Couldn't save the setup command. ${errorText(err)}`)
+        ? writeSetup().catch((err: unknown) =>
+            t("settings.projects.saveSetupFailed", { error: errorText(err) }),
+          )
         : null,
     ]);
     if (disposed) return;
@@ -261,7 +265,7 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
       if (disposed) return;
       batch(() => {
         setPending(null);
-        setError(`Couldn't remove the project. ${errorText(err)}`);
+        setError(t("settings.projects.removeFailed", { error: errorText(err) }));
       });
     }
   };

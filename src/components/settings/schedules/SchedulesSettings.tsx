@@ -14,6 +14,7 @@ import Pencil from "lucide-solid/icons/pencil";
 import Plus from "lucide-solid/icons/plus";
 import type { RegisteredAlternateAccount } from "../../../lib/harnesses/accountRegistry";
 import { resolveHarnessIdentity } from "../../../lib/harnesses/harnessAccounts";
+import { t } from "../../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../../lib/interaction/keyGuards";
 import { Keyed } from "../../../lib/keyed";
 import { resolveModelBrand, resolveModelIconLabel } from "../../../lib/harnesses/models";
@@ -109,7 +110,7 @@ function ScheduleRow(props: {
           >
             <span class={`${styles.rowState} ${styles.rowRunning}`}>
               <LiveDot />
-              Running
+              {t("settings.schedules.liveBadge")}
             </span>
           </Show>
         </span>
@@ -131,7 +132,7 @@ function ScheduleRow(props: {
             </Show>
           </span>
           <Show when={props.schedule.lastRunFailed}>
-            <span class={styles.rowFailed}>Last run failed</span>
+            <span class={styles.rowFailed}>{t("settings.schedules.lastRunFailed")}</span>
           </Show>
         </span>
       </span>
@@ -234,7 +235,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
           ref={(el) => {
             newEl = el;
           }}
-          label="New schedule"
+          label={t("settings.schedules.newSchedule")}
           isMobile={props.isMobile}
           disabled={!store.connected()}
           onClick={(e) => openEditor(null, isKeyboardActivation(e))}
@@ -255,8 +256,8 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
           variant="ghost"
           class={dialogHeader.iconAction}
           disabled={!store.connected() || store.pending() !== null || store.startingId() !== null}
-          aria-label="Edit schedule"
-          data-tooltip="Edit schedule"
+          aria-label={t("settings.schedules.editScheduleAria")}
+          data-tooltip={t("settings.schedules.editScheduleAria")}
           onClick={(e) => {
             const item = selected();
             if (item) openEditor(item.id, isKeyboardActivation(e));
@@ -270,7 +271,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
   useTrailStep({
     when: () => editing() !== null,
     focus: false,
-    label: () => (editing()?.id ? "Edit" : "New schedule"),
+    label: () => (editing()?.id ? t("settings.actions.edit") : t("settings.schedules.newSchedule")),
     busy: store.saving,
     confirming: () => editorStep?.confirming() ?? false,
     back: (byKeyboard) => {
@@ -312,10 +313,18 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
   );
 
   const renderStage = () => (
-    <Show when={store.loadError()} fallback={<LoadingPane label="Loading schedules" />}>
+    <Show
+      when={store.loadError()}
+      fallback={<LoadingPane label={t("settings.schedules.loading")} />}
+    >
       {(message) => (
-        <MessagePane error title="Couldn't load schedules" detail={message()} class={styles.stage}>
-          <PaneAction onClick={store.retry}>Retry</PaneAction>
+        <MessagePane
+          error
+          title={t("settings.schedules.loadErrorTitle")}
+          detail={message()}
+          class={styles.stage}
+        >
+          <PaneAction onClick={store.retry}>{t("settings.actions.retry")}</PaneAction>
         </MessagePane>
       )}
     </Show>
@@ -324,8 +333,8 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
   const renderEmpty = () => (
     <MessagePane
       icon={<CalendarClock size={18} strokeWidth={1.85} aria-hidden="true" />}
-      title="No schedules yet"
-      detail="Create one here, or ask a thread to repeat a task, like “look for flaky tests every morning”."
+      title={t("settings.schedules.emptyTitle")}
+      detail={t("settings.schedules.emptyDetail")}
       class={styles.stage}
     >
       <PaneAction
@@ -337,7 +346,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
         onClick={(e) => openEditor(null, isKeyboardActivation(e))}
       >
         <Plus size={15} strokeWidth={1.85} aria-hidden="true" />
-        New schedule
+        {t("settings.schedules.newSchedule")}
       </PaneAction>
     </MessagePane>
   );
@@ -348,7 +357,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
         class={parts.banner}
         title={bannerTitle()}
         message={banner()}
-        action={store.actionError() ? undefined : "Retry"}
+        action={store.actionError() ? undefined : t("settings.actions.retry")}
         dismissible
         onAction={() => store.retry()}
         onDismiss={() => store.actionError() && store.clearActionError()}
@@ -363,10 +372,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
               hidden={selected() !== null || editing() !== null}
             >
               <div class={list.list}>
-                <p class={parts.lead}>
-                  Recurring tasks that start a fresh thread each run. Create one here, or ask any
-                  thread to repeat a task.
-                </p>
+                <p class={parts.lead}>{t("settings.schedules.lead")}</p>
                 <div ref={glideSettingsRows} class={list.groupCard}>
                   <Keyed each={schedules()} by={(schedule) => schedule.id}>
                     {renderRow}

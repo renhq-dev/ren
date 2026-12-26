@@ -2,6 +2,7 @@ import { For, onMount, Show, splitProps, type JSX, type ParentProps } from "soli
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Plus from "lucide-solid/icons/plus";
 import type { Fact } from "../../lib/harnesses/harnessesAdmin";
+import { t } from "../../lib/i18n/runtime";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { SystemLoadSource, SystemStore } from "../../lib/settings/systemStore";
 import { BaseButton, type BaseButtonProps } from "../ui/BaseButton";
@@ -144,13 +145,13 @@ export function HostBanner(props: {
   const actionError = () => props.store?.actionError();
   const problem = () => {
     const message = props.store?.loadError(props.sources);
-    return message ? `Couldn't load everything from the host. ${message}` : null;
+    return message ? t("settings.hostBanner.loadFailed", { error: message }) : null;
   };
   return (
     <ErrorBanner
       class={styles.banner}
       message={actionError() ?? problem()}
-      action={actionError() ? undefined : "Retry"}
+      action={actionError() ? undefined : t("settings.actions.retry")}
       disabled={!props.connected}
       dismissible
       onAction={() => (props.onRetry ? props.onRetry() : void props.store?.load())}

@@ -10,6 +10,7 @@ import {
   resolveParentHarness,
   type HarnessBrand,
 } from "../harnesses/models";
+import { t } from "../i18n/runtime";
 import type { UsageReportEntry } from "./usageReconcile";
 
 export interface UsageAccountRef {
@@ -94,7 +95,7 @@ export function resolveUsageSectionIdentity(
     }
     const tag = harnessId === parent ? resolveAccountTag(parent, accounts) : null;
     if (tag) return tag;
-    return (sourceCounts.get(parent) ?? 1) > 1 ? accountLabel || "Default" : null;
+    return (sourceCounts.get(parent) ?? 1) > 1 ? accountLabel || t("usage.account.default") : null;
   };
 
   const accountBadge = resolveBadge();

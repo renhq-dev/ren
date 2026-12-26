@@ -17,8 +17,10 @@ import {
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
 import { formatProfileBundleSummary, type Profile } from "../../lib/harnesses/profiles";
+import { t } from "../../lib/i18n/runtime";
 import { AccountTag } from "../ui/AccountTag";
 import { InlineAction } from "../ui/InlineLink";
+import { Localized } from "../ui/Localized";
 import { ModelIcon } from "../ui/ModelIcon";
 import { Pill } from "../ui/Pill";
 import { focusMoved } from "../ui/ReorderControls";
@@ -213,10 +215,13 @@ export function ProfileList(props: ProfileListProps) {
       <Show
         when={hasList()}
         fallback={
-          <Show when={props.error} fallback={<LoadingPane label="Loading profiles" />}>
-            <MessagePane error title="Couldn't load profiles" detail={props.error}>
+          <Show
+            when={props.error}
+            fallback={<LoadingPane label={t("settings.profiles.loading")} />}
+          >
+            <MessagePane error title={t("settings.profiles.loadErrorTitle")} detail={props.error}>
               <PaneAction disabled={props.offline} onClick={() => props.onRetry()}>
-                Retry
+                {t("settings.actions.retry")}
               </PaneAction>
             </MessagePane>
           </Show>
@@ -227,8 +232,8 @@ export function ProfileList(props: ProfileListProps) {
           fallback={
             <MessagePane
               icon={<SlidersHorizontal size={18} strokeWidth={1.85} aria-hidden="true" />}
-              title="No profiles yet"
-              detail="Save harness, model, reasoning, and permissions as reusable setups."
+              title={t("settings.profiles.emptyTitle")}
+              detail={t("settings.profiles.emptyDetail")}
             >
               <PaneAction
                 primary
@@ -237,7 +242,7 @@ export function ProfileList(props: ProfileListProps) {
                 onClick={() => props.onNew()}
               >
                 <Plus size={15} strokeWidth={1.85} aria-hidden="true" />
-                New profile
+                {t("settings.profiles.newProfile")}
               </PaneAction>
             </MessagePane>
           }
@@ -251,10 +256,7 @@ export function ProfileList(props: ProfileListProps) {
             }}
             class={`${list.list} ${reorder.dragList}`}
           >
-            <p class={parts.lead}>
-              Saved setups of harness, model, permissions, and starter instructions. Pick one for a
-              new thread, subagent, or schedule.
-            </p>
+            <p class={parts.lead}>{t("settings.profiles.lead")}</p>
             <div
               ref={(el) => {
                 setItemsEl(el);
@@ -315,7 +317,7 @@ export function ProfileList(props: ProfileListProps) {
                           <AccountTag label={identity().accountTag} />
                           <Show when={p().systemPrompt}>
                             <Pill size="xs" tone="neutral">
-                              Instructions
+                              {t("settings.nav.instructions")}
                             </Pill>
                           </Show>
                         </span>
@@ -341,10 +343,16 @@ export function ProfileList(props: ProfileListProps) {
             </div>
             <Show when={props.onOpenInstructions}>
               <p class={parts.crossLink}>
-                Want instructions on every thread instead?{" "}
-                <InlineAction onClick={() => props.onOpenInstructions?.()}>
-                  Use instructions
-                </InlineAction>
+                <Localized
+                  id="settings.profiles.useInstructionsPrompt"
+                  slots={{
+                    action: (label) => (
+                      <InlineAction onClick={() => props.onOpenInstructions?.()}>
+                        {label}
+                      </InlineAction>
+                    ),
+                  }}
+                />
               </p>
             </Show>
             <Show when={dropLine()}>
@@ -398,7 +406,7 @@ export function ProfileList(props: ProfileListProps) {
                       <AccountTag label={ghost().identity.accountTag} />
                       <Show when={ghost().profile.systemPrompt}>
                         <Pill size="xs" tone="neutral">
-                          Instructions
+                          {t("settings.nav.instructions")}
                         </Pill>
                       </Show>
                     </span>

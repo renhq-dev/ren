@@ -29,6 +29,7 @@ import {
 import { hasPopover } from "../../lib/interaction/overlay";
 import { closedTooltip } from "../../lib/interaction/tooltip";
 import { errorText } from "../../lib/errorText";
+import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
 import { InlineExternalLink } from "../ui/InlineLink";
@@ -57,29 +58,46 @@ export type ApiKeyControls = Pick<
   | "switchMode"
 >;
 
-const COPY: Record<
-  ApiKeyHarness,
-  { heading: string; steps: readonly string[]; subscriptionSubtitle: string }
-> = {
+type ApiKeyCopyKey =
+  | "settings.apiKey.antigravity.heading"
+  | "settings.apiKey.antigravity.step1"
+  | "settings.apiKey.antigravity.step2"
+  | "settings.apiKey.antigravity.step3"
+  | "settings.apiKey.antigravity.step4"
+  | "settings.apiKey.antigravity.subscriptionSubtitle"
+  | "settings.apiKey.claude.heading"
+  | "settings.apiKey.claude.step1"
+  | "settings.apiKey.claude.step2"
+  | "settings.apiKey.claude.step3"
+  | "settings.apiKey.claude.step4"
+  | "settings.apiKey.claude.subscriptionSubtitle";
+
+type ApiKeyCopySpec = {
+  readonly headingKey: ApiKeyCopyKey;
+  readonly steps: readonly ApiKeyCopyKey[];
+  readonly subscriptionSubtitleKey: ApiKeyCopyKey;
+};
+
+const COPY_KEYS: Record<ApiKeyHarness, ApiKeyCopySpec> = {
   antigravity: {
-    heading: "Gemini API key",
+    headingKey: "settings.apiKey.antigravity.heading",
     steps: [
-      "Threads run on your Google AI subscription as usual.",
-      "When one runs out, Continue on API key picks up in the same thread, billed per token.",
-      "Turn Use API key on or off here anytime. It applies to every Antigravity thread.",
-      "Claude models through Antigravity run only on the subscription.",
+      "settings.apiKey.antigravity.step1",
+      "settings.apiKey.antigravity.step2",
+      "settings.apiKey.antigravity.step3",
+      "settings.apiKey.antigravity.step4",
     ],
-    subscriptionSubtitle: "Using your Google AI subscription",
+    subscriptionSubtitleKey: "settings.apiKey.antigravity.subscriptionSubtitle",
   },
   claude: {
-    heading: "Claude API key",
+    headingKey: "settings.apiKey.claude.heading",
     steps: [
-      "Threads run on your Claude subscription as usual.",
-      "When one runs out, Continue on API key picks up in the same thread, billed per token.",
-      "Turn Use API key on or off here anytime. It applies to threads on the primary host's default Claude Code account.",
-      "Alternate accounts stay on their own sign-in.",
+      "settings.apiKey.claude.step1",
+      "settings.apiKey.claude.step2",
+      "settings.apiKey.claude.step3",
+      "settings.apiKey.claude.step4",
     ],
-    subscriptionSubtitle: "Using your Claude subscription",
+    subscriptionSubtitleKey: "settings.apiKey.claude.subscriptionSubtitle",
   },
 };
 
@@ -88,7 +106,7 @@ export function ApiKeySection(props: {
   store: ApiKeyControls;
   connected: boolean;
 }) {
-  const copy = createMemo(() => COPY[props.harness]);
+  const copy = createMemo(() => COPY_KEYS[props.harness]);
   const armKey = createMemo(() => `${props.harness}-key`);
   const view = () => props.store.view();
   const onKey = createMemo(() => isOnApiKey(view()));
@@ -171,7 +189,7 @@ export function ApiKeySection(props: {
           await props.store.removeKey();
         } catch (err) {
           failed = true;
-          setActionError(`Couldn't remove the key. ${errorText(err)}`);
+          setActionError(t("settings.apiKey.removeFailed", { error: errorText(err) }));
         } finally {
           stopWatch();
           setRemoving(false);
@@ -201,17 +219,19 @@ export function ApiKeySection(props: {
   });
 
   const modeTitle = () => {
-    if (!asking()) return "Use API key";
-    return onKey() ? "Switch back to subscription?" : "Use API key?";
+    if (!asking()) return t("settings.apiKey.useApiKey");
+    return onKey()
+      ? t("settings.apiKey.switchBackConfirmTitle")
+      : t("settings.apiKey.useApiKeyConfirmTitle");
   };
   const failed = () => (asking() || restartingSlow() ? null : change.failure());
   const modeDetail = () => {
     const plan = asking();
     if (plan) return restartSummary(plan);
-    if (restartingSlow()) return "Restarting threads…";
+    if (restartingSlow()) return t("settings.apiKey.restartingThreads");
     return (
       failed()?.message ??
-      (onKey() ? formatKeySince(view()?.keySince ?? null) : copy().subscriptionSubtitle)
+      (onKey() ? formatKeySince(view()?.keySince ?? null) : t(copy().subscriptionSubtitleKey))
     );
   };
 
@@ -322,7 +342,7 @@ export function ApiKeySection(props: {
           <ErrorBanner
             class={parts.listInset}
             message={message()}
-            action="Retry"
+            action={t("settings.actions.retry")}
             onAction={() => void props.store.load().catch(() => {})}
           />
         )}
@@ -330,9 +350,12 @@ export function ApiKeySection(props: {
       <Show when={view()}>
         {(current) => (
           <>
-            <ExplainerHeading heading={copy().heading} title="How the API key works">
+            <ExplainerHeading
+              heading={t(copy().headingKey)}
+              title={t("settings.apiKey.howItWorks")}
+            >
               <ol>
-                <For each={copy().steps}>{(step) => <li>{step}</li>}</For>
+                <For each={copy().steps}>{(step) => <li>{t(step)}</li>}</For>
               </ol>
             </ExplainerHeading>
             <ErrorBanner
@@ -343,7 +366,7 @@ export function ApiKeySection(props: {
                 hiddenFailure()?.message ??
                 props.store.loadError()
               }
-              action={actionError() || change.error() ? undefined : "Retry"}
+              action={actionError() || change.error() ? undefined : t("settings.actions.retry")}
               dismissible
               onAction={() => {
                 if (hiddenFailure()) change.retry();
@@ -370,12 +393,8 @@ export function ApiKeySection(props: {
                   <ApiKeyForm
                     variant={props.harness}
                     class={styles.form}
-                    submitLabel="Save"
-                    hint={
-                      replacing()
-                        ? undefined
-                        : "Used only once you turn it on or continue a thread that ran out."
-                    }
+                    submitLabel={t("common.actions.save")}
+                    hint={replacing() ? undefined : t("settings.apiKey.formHint")}
                     disabled={!props.connected}
                     autofocus={replacing()}
                     onSubmit={save}
@@ -423,14 +442,14 @@ export function ApiKeySection(props: {
                               disabled={switchDisabled()}
                               onClick={change.retry}
                             >
-                              Retry
+                              {t("settings.actions.retry")}
                             </Button>
                           </Show>
                           <Toggle
                             checked={onKey()}
                             disabled={removing() || !props.connected}
                             aria-disabled={change.busy() ? "true" : undefined}
-                            aria-label="Use API key"
+                            aria-label={t("settings.apiKey.useApiKey")}
                             aria-describedby={modeDetailId}
                             onChange={toggleMode}
                           />
@@ -463,7 +482,7 @@ export function ApiKeySection(props: {
                           }}
                           onClick={(e) => cancelSwitch(e)}
                         >
-                          Cancel
+                          {t("common.actions.cancel")}
                         </Button>
                         <Button
                           variant="primary"
@@ -475,21 +494,23 @@ export function ApiKeySection(props: {
                           }}
                           onClick={(e) => confirmSwitch(e)}
                         >
-                          {onKey() ? "Switch back" : "Use API key"}
+                          {onKey()
+                            ? t("settings.apiKey.switchBack")
+                            : t("settings.apiKey.useApiKey")}
                         </Button>
                       </span>
                     </Show>
                   </div>
                   <div class={list.row}>
                     <span class={list.body}>
-                      <span class={list.title}>API key</span>
+                      <span class={list.title}>{t("settings.dictation.gemini.apiKeyLabel")}</span>
                       <span class={`${list.subtitle} ${styles.spend}`}>
                         <Show when={current().hint}>
                           {(hint) => <span class={`${styles.hint} ${parts.mono}`}>{hint()}</span>}
                         </Show>
-                        Billed per token
+                        {t("settings.apiKey.billedPerToken")}
                         <InlineExternalLink href={HARNESS_KEY_SPECS[props.harness].spendUrl} muted>
-                          Spend
+                          {t("settings.apiKey.spend")}
                         </InlineExternalLink>
                       </span>
                     </span>
@@ -502,7 +523,9 @@ export function ApiKeySection(props: {
                         size="sm"
                         class={parts.action}
                         disabled={removing() || removal.isArmed() || change.busy() || onKey()}
-                        data-tooltip={onKey() ? "Switch back before replacing the key" : undefined}
+                        data-tooltip={
+                          onKey() ? t("settings.apiKey.replaceDisabledTooltip") : undefined
+                        }
                         onKeyDown={(e) => {
                           blockRepeatedEnter(e);
                         }}
@@ -511,7 +534,7 @@ export function ApiKeySection(props: {
                           setReplacing(true);
                         }}
                       >
-                        Replace
+                        {t("settings.apiKey.replace")}
                       </Button>
                       <ArmedButton
                         ref={(el) => {
@@ -525,8 +548,8 @@ export function ApiKeySection(props: {
                         pending={removingSlow()}
                         confirm={removal}
                         armKey={armKey()}
-                        label="Remove"
-                        confirmLabel="Confirm remove"
+                        label={t("settings.actions.remove")}
+                        confirmLabel={t("settings.actions.confirmRemove")}
                         acting={removing()}
                       />
                     </span>

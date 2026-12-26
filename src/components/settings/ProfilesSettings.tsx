@@ -1,5 +1,6 @@
 import { createMemo, createSignal, Show, untrack } from "solid-js";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { t } from "../../lib/i18n/runtime";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { focusFirstAvailable, pickNeighbor } from "../../lib/interaction/focusHandoff";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
@@ -135,7 +136,7 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
         <Show when={props.profiles.list().length > 0}>
           <HeaderAddButton
             ref={setNewButton}
-            label="New profile"
+            label={t("settings.profiles.newProfile")}
             isMobile={props.isMobile}
             disabled={!canMutate()}
             onClick={openNew}
@@ -147,7 +148,7 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
   useTrailStep({
     when: () => editor() !== null,
     focus: false,
-    label: () => editor()?.original?.name ?? "New profile",
+    label: () => editor()?.original?.name ?? t("settings.profiles.newProfile"),
     back: session.back,
     busy: saving,
     confirming: session.confirming,
@@ -171,7 +172,7 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
       <ErrorBanner
         class={parts.banner}
         message={session.error() ?? staleError()}
-        action={session.error() ? undefined : "Retry"}
+        action={session.error() ? undefined : t("settings.actions.retry")}
         disabled={isOffline()}
         onAction={() => retryLoad()}
         onDismiss={dismissSessionError()}

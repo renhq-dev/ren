@@ -2,6 +2,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import { createAction } from "../../lib/actionStatus";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { formatBytes } from "../../lib/composer/queue";
+import { t } from "../../lib/i18n/runtime";
 import { createTimeouts } from "../../lib/platform/clock";
 import { nativeShell } from "../../lib/platform/platform";
 import { useCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
@@ -15,9 +16,10 @@ import parts from "./SettingsParts.module.css";
 
 const isPaired = nativeShell()?.platform === "ios";
 
-const copyFailedNotice = isPaired
-  ? "Couldn't copy. Select the text instead."
-  : "Couldn't copy. Download the report or select the text instead.";
+const copyFailedNotice = () =>
+  isPaired
+    ? t("settings.hosts.diagnostics.copyFailedPaired")
+    : t("settings.hosts.diagnostics.copyFailed");
 
 interface HostDiagnosticsViewProps {
   text: string;
@@ -29,7 +31,11 @@ export function HostDiagnosticsView(props: HostDiagnosticsViewProps) {
   const [copyFailed, setCopyFailed] = createSignal(false);
   const copyFeedback = createCopyFeedback();
   const copy = createAction(async () => {
-    const copied = await copyFeedback.copy(props.text, "diagnostics", "Copied diagnostics");
+    const copied = await copyFeedback.copy(
+      props.text,
+      "diagnostics",
+      t("settings.hosts.diagnostics.copied"),
+    );
     setCopyFailed(!copied);
     return copied;
   });
@@ -63,19 +69,19 @@ export function HostDiagnosticsView(props: HostDiagnosticsViewProps) {
     },
   );
   useTrailStep({
-    label: () => "Diagnostics",
+    label: () => t("settings.hosts.diagnostics.title"),
     back: () => props.onBack(),
     action: () => <span class={parts.headerNote}>{formatBytes(props.text.length)}</span>,
   });
 
   return (
     <div class={parts.view}>
-      <SettingsScroll tabIndex={0} role="region" aria-label="Diagnostics">
+      <SettingsScroll tabIndex={0} role="region" aria-label={t("settings.hosts.diagnostics.title")}>
         <pre class={`${styles.diagnostics} ${parts.mono}`} data-selectable="true">
           {props.text}
         </pre>
       </SettingsScroll>
-      <DialogFooter notice={copyFailed() ? copyFailedNotice : null}>
+      <DialogFooter notice={copyFailed() ? copyFailedNotice() : null}>
         <Button
           variant="secondary"
           size="sm"
@@ -84,11 +90,11 @@ export function HostDiagnosticsView(props: HostDiagnosticsViewProps) {
           done={copy.done()}
           onClick={() => void copy.start()}
         >
-          Copy
+          {t("common.actions.copy")}
         </Button>
         <Show when={!isPaired}>
           <Button variant="primary" size="sm" onClick={download}>
-            Download
+            {t("settings.dictation.download")}
           </Button>
         </Show>
       </DialogFooter>

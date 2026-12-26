@@ -2,6 +2,7 @@ import { createMemo, createUniqueId, For, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
+import { t } from "../../lib/i18n/runtime";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { resolveTabKey } from "../../lib/interaction/tabs";
@@ -69,12 +70,12 @@ function HostScopePicker(props: {
   return (
     <div class={props.compact ? styles.hostScope : styles.hostScopeIndex} data-host-scope="">
       <SectionHeader id={labelId} class={props.compact ? styles.srOnly : styles.hostScopeLabel}>
-        Configuring host
+        {t("settings.nav.configuringHost")}
       </SectionHeader>
       <Select
         value={props.scope.value}
         options={props.scope.options}
-        aria-label="Configuring host"
+        aria-label={t("settings.nav.configuringHost")}
         class={props.compact ? styles.hostSelect : undefined}
         disabled={props.disabled}
         icon={(option, place) =>
@@ -84,9 +85,9 @@ function HostScopePicker(props: {
         }
         tag={(option) =>
           option.online ? (
-            <span class={styles.srOnly}>Online</span>
+            <span class={styles.srOnly}>{t("settings.nav.hostOnline")}</span>
           ) : (
-            <span class={styles.hostOffline}>Offline</span>
+            <span class={styles.hostOffline}>{t("settings.nav.hostOffline")}</span>
           )
         }
         onChange={(value) => props.scope.onChange(value)}
@@ -203,7 +204,7 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
   return (
     <div class={split.rail}>
       <div class={split.railHeader}>
-        <h2 class={split.railTitle}>Settings</h2>
+        <h2 class={split.railTitle}>{t("settings.nav.settings")}</h2>
       </div>
       <nav
         ref={(el) => {
@@ -212,7 +213,7 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
           attachHoverGlide(el, { rows: `.${split.railRow}:not(:disabled)` });
         }}
         class={`${split.railNav} ${styles.nav}`}
-        aria-label="Settings sections"
+        aria-label={t("settings.nav.sections")}
         onKeyDown={onKeyDown}
       >
         <RailGroups
@@ -250,13 +251,13 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
             split.railRowActive ? { [split.railRowActive]: props.view === "shortcuts" } : undefined
           }
           data-settings-utility="shortcuts"
-          aria-label="Keyboard shortcuts"
+          aria-label={t("settings.nav.shortcuts")}
           aria-current={props.view === "shortcuts" ? "page" : undefined}
           disabled={props.disabled}
           onClick={() => props.onSelect("shortcuts")}
         >
           <TabIcon tab="shortcuts" size={13} />
-          <span>Shortcuts</span>
+          <span>{t("settings.nav.shortcutsShort")}</span>
         </BaseButton>
         <BaseButton
           class={`${split.railRow} ${styles.footerButton} ${styles.versionButton}`}
@@ -264,7 +265,7 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
             split.railRowActive ? { [split.railRowActive]: props.view === "about" } : undefined
           }
           data-settings-utility="about"
-          aria-label={`About ren v${__REN_VERSION__}`}
+          aria-label={t("settings.nav.aboutVersionAria", { version: __REN_VERSION__ })}
           aria-current={props.view === "about" ? "page" : undefined}
           disabled={props.disabled}
           onClick={() => props.onSelect("about")}
@@ -334,7 +335,7 @@ export function SettingsIndex(props: SettingsNavProps) {
   const hasHostScope = createMemo(() => Boolean(props.hostScope));
 
   return (
-    <nav ref={attachScrollFade} class={styles.index} aria-label="Settings sections">
+    <nav ref={attachScrollFade} class={styles.index} aria-label={t("settings.nav.sections")}>
       <div class={list.list}>
         <IndexGroups
           groups={APP_GROUPS}
@@ -351,7 +352,12 @@ export function SettingsIndex(props: SettingsNavProps) {
           badges={props.badges}
           onSelect={props.onSelect}
         />
-        <div ref={glideSettingsRows} class={list.groupCard} role="group" aria-label="More">
+        <div
+          ref={glideSettingsRows}
+          class={list.groupCard}
+          role="group"
+          aria-label={t("settings.nav.more")}
+        >
           <BaseButton
             class={list.row}
             data-settings-tab="shortcuts"
@@ -361,7 +367,7 @@ export function SettingsIndex(props: SettingsNavProps) {
               <TabIcon tab="shortcuts" size={18} />
             </span>
             <span class={list.body}>
-              <span class={list.title}>Keyboard shortcuts</span>
+              <span class={list.title}>{t("settings.nav.shortcuts")}</span>
             </span>
             <ChevronRight
               size={15}
@@ -379,7 +385,7 @@ export function SettingsIndex(props: SettingsNavProps) {
               <TabIcon tab="about" size={18} />
             </span>
             <span class={list.body}>
-              <span class={list.title}>About ren</span>
+              <span class={list.title}>{t("settings.nav.about")}</span>
             </span>
             <span class={list.state}>{`v${__REN_VERSION__}`}</span>
             <ChevronRight

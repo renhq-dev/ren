@@ -1,5 +1,6 @@
 import { createMemo, onMount, Show, type Accessor } from "solid-js";
 import { isCoarsePointer } from "../../lib/platform/media";
+import { t } from "../../lib/i18n/runtime";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import type { ArmConfirm } from "../../lib/interaction/confirm";
 import { permissionsFieldOptions, reasoningFieldOptions } from "../../lib/settings/harnessFields";
@@ -120,7 +121,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
         >
           <div class={form.field}>
             <label class={form.label} for="profile-name">
-              Name
+              {t("settings.fields.name")}
             </label>
             <input
               ref={(el) => {
@@ -130,7 +131,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
               type="text"
               class={form.input}
               enterkeyhint="done"
-              placeholder="e.g. Opus Extra"
+              placeholder={t("settings.profiles.editor.namePlaceholder")}
               disabled={locked()}
               value={draft().name}
               onInput={(e) => {
@@ -150,7 +151,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
 
           <div class={form.field}>
             <label class={form.label} for="profile-model">
-              Model
+              {t("settings.fields.model")}
             </label>
             <ModelField
               mode="single"
@@ -159,9 +160,9 @@ export function ProfileEditor(props: ProfileEditorProps) {
               entry={harness()}
               catalog={props.harnessCatalog}
               value={draft().model}
-              defaultLabel="Harness default"
+              defaultLabel={t("settings.harnessFields.harnessDefault")}
               disabled={locked()}
-              menuLabel="Model"
+              menuLabel={t("settings.fields.model")}
               onSelect={selectModel}
             />
           </div>
@@ -169,14 +170,14 @@ export function ProfileEditor(props: ProfileEditorProps) {
           <div class={form.gridTwo}>
             <div class={form.field}>
               <label class={form.label} for="profile-reasoning">
-                Reasoning
+                {t("settings.fields.reasoning")}
               </label>
               <Select
                 id="profile-reasoning"
                 disabled={locked()}
                 value={draft().thinkingOptionId}
                 options={reasoning()}
-                menuLabel="Reasoning"
+                menuLabel={t("settings.fields.reasoning")}
                 onChange={(reasoningId) =>
                   props.onEdit((cur) => ({ ...cur, thinkingOptionId: reasoningId }))
                 }
@@ -185,14 +186,14 @@ export function ProfileEditor(props: ProfileEditorProps) {
 
             <div class={form.field}>
               <label class={form.label} for="profile-permissions">
-                Permissions
+                {t("settings.fields.permissions")}
               </label>
               <Select
                 id="profile-permissions"
                 disabled={locked()}
                 value={draft().permissionId}
                 options={permissions()}
-                menuLabel="Permissions"
+                menuLabel={t("settings.fields.permissions")}
                 onChange={(permissionId) => props.onEdit((cur) => ({ ...cur, permissionId }))}
               />
             </div>
@@ -201,10 +202,10 @@ export function ProfileEditor(props: ProfileEditorProps) {
           <Show when={props.harnessOptions.error()}>
             {(problem) => (
               <div class={form.field}>
-                <span class={form.label}>Options</span>
+                <span class={form.label}>{t("settings.fields.options")}</span>
                 <ErrorBanner
-                  message={`Couldn't load this model's options. ${problem()}`}
-                  action="Retry"
+                  message={t("settings.profiles.editor.optionsLoadFailed", { error: problem() })}
+                  action={t("settings.actions.retry")}
                   disabled={locked()}
                   onAction={() => props.harnessOptions.retry()}
                 />
@@ -214,7 +215,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
 
           <Show when={props.harnessOptions.available().length > 0}>
             <div class={form.field}>
-              <span class={form.label}>Options</span>
+              <span class={form.label}>{t("settings.fields.options")}</span>
               <div class={`${list.groupCard} ${parts.formCard}`}>
                 <Keyed each={props.harnessOptions.available()} by={(c) => c.key}>
                   {(c) => {
@@ -241,7 +242,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
                               disabled={optionsLocked()}
                               value={picked()}
                               options={[
-                                { value: "", label: "Harness default" },
+                                { value: "", label: t("settings.harnessFields.harnessDefault") },
                                 ...(c().choices ?? []),
                               ]}
                               onChange={(next) => editOption(c().key, next)}
@@ -268,7 +269,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
 
           <div class={form.field}>
             <label class={form.label} for="profile-notes">
-              Notes
+              {t("settings.profiles.editor.notesLabel")}
             </label>
             <div class={form.textareaFrame}>
               <textarea
@@ -283,7 +284,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
                 class={form.textarea}
                 disabled={locked()}
                 rows={2}
-                placeholder="When to use this profile…"
+                placeholder={t("settings.profiles.editor.notesPlaceholder")}
                 aria-describedby="profile-notes-hint"
                 value={draft().notes}
                 onInput={(e) => {
@@ -294,13 +295,13 @@ export function ProfileEditor(props: ProfileEditorProps) {
               />
             </div>
             <p id="profile-notes-hint" class={form.hint}>
-              Shown in picker and to orchestrating threads
+              {t("settings.profiles.editor.notesHint")}
             </p>
           </div>
 
           <div class={form.field}>
             <label class={form.label} for="profile-prompt">
-              Instructions
+              {t("settings.nav.instructions")}
             </label>
             <div class={form.textareaFrame}>
               <textarea
@@ -315,7 +316,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
                 class={form.textarea}
                 disabled={locked()}
                 rows={3}
-                placeholder="For example: Review only. Don't edit files, and list the most serious problems first."
+                placeholder={t("settings.profiles.editor.instructionsPlaceholder")}
                 aria-describedby="profile-prompt-hint"
                 value={draft().systemPrompt}
                 onInput={(e) => {
@@ -326,7 +327,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
               />
             </div>
             <p id="profile-prompt-hint" class={form.hint}>
-              New threads only
+              {t("settings.profiles.editor.instructionsHint")}
             </p>
           </div>
         </div>
@@ -342,8 +343,8 @@ export function ProfileEditor(props: ProfileEditorProps) {
                 pending={props.deletePending}
                 confirm={props.deleteConfirm}
                 armKey={original().id}
-                label="Delete"
-                confirmLabel="Confirm delete"
+                label={t("settings.actions.delete")}
+                confirmLabel={t("settings.actions.confirmDelete")}
                 acting={props.deleting}
               />
             )}
@@ -357,7 +358,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
           disabled={props.saving}
           onClick={() => props.onCancel()}
         >
-          Cancel
+          {t("common.actions.cancel")}
         </Button>
         <Button
           type="submit"
@@ -371,7 +372,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
           pending={props.savePending}
           aria-busy={(props.saving && !props.deleting) || undefined}
         >
-          {draft().original ? "Save" : "Create"}
+          {draft().original ? t("common.actions.save") : t("settings.actions.create")}
         </Button>
       </DialogFooter>
     </form>

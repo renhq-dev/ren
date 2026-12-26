@@ -10,6 +10,7 @@ import {
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
 import type { Profile } from "../../lib/harnesses/profiles";
+import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { projectLocationKind } from "../../lib/locations/location";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
@@ -113,7 +114,7 @@ function ProjectEditor(props: ProjectEditorProps) {
         <div class={props.row.isGit ? formControls.gridTwo : undefined}>
           <div class={formControls.field}>
             <label class={formControls.label} for={`project-name-${props.row.projectId}`}>
-              Display name
+              {t("settings.projects.editor.displayName")}
             </label>
             <input
               ref={ctrl.setNameInputEl}
@@ -146,14 +147,14 @@ function ProjectEditor(props: ProjectEditorProps) {
           <Show when={props.row.isGit}>
             <div class={formControls.field}>
               <label class={formControls.label} for={`project-base-${props.row.projectId}`}>
-                Default base branch
+                {t("settings.projects.editor.defaultBaseBranch")}
               </label>
               <input
                 ref={ctrl.setBaseInputEl}
                 id={`project-base-${props.row.projectId}`}
                 class={`${formControls.input} ${parts.mono}`}
                 value={ctrl.baseBranch()}
-                placeholder="Repository default"
+                placeholder={t("settings.projects.editor.repoDefault")}
                 disabled={ctrl.pending() !== null}
                 aria-invalid={ctrl.baseError() ? "true" : undefined}
                 aria-describedby={
@@ -182,7 +183,7 @@ function ProjectEditor(props: ProjectEditorProps) {
         </div>
         <div class={formControls.field}>
           <label class={formControls.label} for={`default-harness-${props.row.projectId}`}>
-            Default harness
+            {t("settings.projects.editor.defaultHarness")}
           </label>
           <Select<ProjectDefaultOption>
             id={`default-harness-${props.row.projectId}`}
@@ -190,7 +191,7 @@ function ProjectEditor(props: ProjectEditorProps) {
             options={ctrl.defaultMenu().options}
             groups={ctrl.defaultMenu().groups}
             disabled={ctrl.pending() !== null}
-            menuLabel="Select default harness"
+            menuLabel={t("settings.projects.editor.selectDefaultHarness")}
             icon={(option) =>
               option.kind === "profile" ? (
                 <ModelIcon
@@ -233,14 +234,14 @@ function ProjectEditor(props: ProjectEditorProps) {
         <Show when={props.row.isGit}>
           <div class={formControls.field}>
             <label class={formControls.label} for={`setup-${props.row.projectId}`}>
-              Worktree setup command
+              {t("settings.projects.editor.worktreeSetup")}
             </label>
             <Switch>
               <Match when={ctrl.configError()}>
                 {(problem) => (
                   <ErrorBanner
                     message={problem()}
-                    action="Retry"
+                    action={t("settings.actions.retry")}
                     disabled={!props.connected}
                     onAction={() => void ctrl.loadConfig()}
                   />
@@ -291,10 +292,10 @@ function ProjectEditor(props: ProjectEditorProps) {
                 </Show>
                 <p id={`setup-${props.row.projectId}-hint`} class={formControls.hint}>
                   {ctrl.savedSetup()?.editable === false
-                    ? "Some steps span several lines, so edit them in ren.json."
+                    ? t("settings.projects.editor.setupHintMultiline")
                     : ctrl.savedSetup()?.kind === "string"
-                      ? "Saved to ren.json as one script."
-                      : "One command per line, saved to ren.json."}
+                      ? t("settings.projects.editor.setupHintString")
+                      : t("settings.projects.editor.setupHintLines")}
                 </p>
               </Match>
             </Switch>
@@ -315,8 +316,8 @@ function ProjectEditor(props: ProjectEditorProps) {
             pending={ctrl.pending() === "remove" && ctrl.slow()}
             confirm={ctrl.removal}
             armKey={props.row.projectId}
-            label="Remove"
-            confirmLabel="Confirm remove"
+            label={t("settings.actions.remove")}
+            confirmLabel={t("settings.actions.confirmRemove")}
             acting={ctrl.pending() === "remove"}
           />
         }
@@ -328,7 +329,7 @@ function ProjectEditor(props: ProjectEditorProps) {
           disabled={ctrl.pending() !== null}
           onClick={ctrl.leaving.back}
         >
-          Cancel
+          {t("common.actions.cancel")}
         </Button>
         <Button
           type="submit"
@@ -338,7 +339,7 @@ function ProjectEditor(props: ProjectEditorProps) {
           pending={ctrl.pending() === "save" && ctrl.slow()}
           aria-busy={ctrl.pending() === "save" || undefined}
         >
-          Save
+          {t("common.actions.save")}
         </Button>
       </DialogFooter>
     </form>
@@ -358,7 +359,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
     action: () => (
       <Show when={ctrl.rows().length > 0}>
         <HeaderAddButton
-          label="Add project"
+          label={t("settings.projects.addProject")}
           isMobile={props.isMobile}
           data-add-project
           disabled={!props.connected}
@@ -407,8 +408,8 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
               fallback={
                 <MessagePane
                   icon={<FolderGit2 size={18} strokeWidth={1.85} aria-hidden="true" />}
-                  title="No projects yet"
-                  detail="Add a local path, clone from GitHub, or start a new directory."
+                  title={t("settings.projects.emptyTitle")}
+                  detail={t("settings.projects.emptyDetail")}
                 >
                   <PaneAction
                     primary
@@ -417,16 +418,13 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                     onClick={ctrl.openAdd}
                   >
                     <Plus size={15} strokeWidth={1.85} aria-hidden="true" />
-                    Add project
+                    {t("settings.projects.addProject")}
                   </PaneAction>
                 </MessagePane>
               }
             >
               <div class={list.list}>
-                <p class={parts.lead}>
-                  Registered repositories and directories. Set a default harness, base branch, or
-                  worktree setup command per project.
-                </p>
+                <p class={parts.lead}>{t("settings.projects.lead")}</p>
                 <div ref={glideSettingsRows} class={list.groupCard}>
                   <Keyed each={ctrl.rows()} by={(row) => row.projectId}>
                     {(row) => (
@@ -467,20 +465,22 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                 <Show when={ctrl.system()?.mainCheckoutAutoUpdate()}>
                   {(autoUpdate) => (
                     <>
-                      <SectionHeader as="h3">Git</SectionHeader>
+                      <SectionHeader as="h3">{t("settings.projects.section.git")}</SectionHeader>
                       <div class={list.groupCard}>
                         <div class={list.row}>
                           <div class={list.body}>
-                            <span class={list.title}>Keep main checkout up to date</span>
+                            <span class={list.title}>
+                              {t("settings.projects.mainCheckoutUpdate.title")}
+                            </span>
                             <span class={list.subtitle}>
-                              Fast-forwards clean, idle main checkouts after fetch
+                              {t("settings.projects.mainCheckoutUpdate.subtitle")}
                             </span>
                           </div>
                           <Toggle
                             checked={
                               ctrl.system()?.pendingMainCheckoutAutoUpdate() ?? autoUpdate().enabled
                             }
-                            aria-label="Keep main checkout up to date"
+                            aria-label={t("settings.projects.mainCheckoutUpdate.title")}
                             disabled={
                               ctrl.system()?.pendingMainCheckoutAutoUpdate() !== null ||
                               !props.connected
@@ -503,7 +503,11 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
 
 export default function ProjectsSettings(props: ProjectsSettingsProps) {
   return (
-    <Show when={props.client} keyed fallback={<MessagePane title="Not connected" />}>
+    <Show
+      when={props.client}
+      keyed
+      fallback={<MessagePane title={t("errors.common.notConnected")} />}
+    >
       {(client) => <ProjectsView {...props} host={client.projects} />}
     </Show>
   );

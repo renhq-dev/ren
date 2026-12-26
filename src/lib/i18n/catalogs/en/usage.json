@@ -1,8 +1,55 @@
 {
+  "usage.account.default": "Default",
+  "usage.apiKey.alreadyOnKey": {
+    "message": "{harness} is on the API key again.",
+    "description": "Error shown when retrying a mode switch after the harness is already on its API key",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "usage.apiKey.alreadyOnSubscription": {
+    "message": "{harness} is on your subscription again.",
+    "description": "Error shown when retrying a mode switch after the harness is already back on its subscription",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
   "usage.apiKey.backOnSubscription": "Back on subscription",
+  "usage.apiKey.continueFailed": "Couldn't continue on the API key.",
   "usage.apiKey.continuedOnKey": "Continued on API key",
   "usage.apiKey.ineligible.antigravity": "Only local Antigravity threads can continue on the API key.",
   "usage.apiKey.ineligible.claude": "Only threads on the primary host's default Claude Code account can continue on the API key.",
+  "usage.apiKey.listHarnessThreadsFailed": {
+    "message": "Couldn't list {harness} threads. {error}",
+    "description": "Error shown when listing threads for a harness before switching API key mode fails",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      },
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "usage.apiKey.listRestartFailed": {
+    "message": "Couldn't list threads to restart. {error}",
+    "description": "Error shown when listing threads to restart after an API key mode switch fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "usage.apiKey.notConnected": "Not connected to the primary host.",
   "usage.apiKey.onKey": "On API key",
   "usage.apiKey.onKeySince": {
     "message": "On API key since {time}",
@@ -14,6 +61,21 @@
       }
     }
   },
+  "usage.apiKey.restartFailed.key": {
+    "plural": {
+      "one": "{count} thread couldn't restart on the API key.",
+      "other": "{count} threads couldn't restart on the API key."
+    },
+    "description": "Error shown when one or more threads failed to restart after switching to an API key"
+  },
+  "usage.apiKey.restartFailed.subscription": {
+    "plural": {
+      "one": "{count} thread couldn't restart on your subscription.",
+      "other": "{count} threads couldn't restart on your subscription."
+    },
+    "description": "Error shown when one or more threads failed to restart after switching back to a subscription"
+  },
+  "usage.apiKey.restartFailedFallback": "Couldn't restart the threads.",
   "usage.apiKey.restartsThreads": {
     "plural": {
       "one": "Restarts {count} thread",
@@ -34,6 +96,12 @@
       }
     }
   },
+  "usage.apiKey.saveFirst": "Save an API key first.",
+  "usage.apiKey.switchBackFailed": "Couldn't switch back.",
+  "usage.apiKey.unreadableSettings": "The primary host sent settings ren can't read.",
+  "usage.apiKey.unreachable": "Couldn't reach the primary host.",
+  "usage.apiKey.useKeyFailed": "Couldn't use the API key.",
+  "usage.auth.verifyFailed": "Couldn't verify sign-in.",
   "usage.balance.remaining": {
     "message": "{amount} left",
     "description": "Remaining usage balance without a known limit",
@@ -206,12 +274,129 @@
       }
     }
   },
+  "usage.sidebar.balanceDetail": {
+    "message": "{source}, {label} ({value})",
+    "description": "Detailed sidebar usage tooltip entry for a balance metric",
+    "placeholders": {
+      "source": {
+        "type": "string",
+        "description": "Usage source label with optional qualifiers"
+      },
+      "label": {
+        "type": "string",
+        "description": "Balance metric label"
+      },
+      "value": {
+        "type": "string",
+        "description": "Formatted balance summary"
+      }
+    }
+  },
+  "usage.sidebar.onApiKey": {
+    "message": "{labels} on API key",
+    "description": "Sidebar usage note listing harnesses currently running on API keys",
+    "placeholders": {
+      "labels": {
+        "type": "string",
+        "description": "Formatted list of harness names"
+      }
+    }
+  },
+  "usage.sidebar.sourceWithQualifier": {
+    "message": "{source} ({qualifier})",
+    "description": "Usage source label followed by account or host qualifiers",
+    "placeholders": {
+      "source": {
+        "type": "string",
+        "description": "Harness display label"
+      },
+      "qualifier": {
+        "type": "string",
+        "description": "Formatted account and host qualifier list"
+      }
+    }
+  },
+  "usage.sidebar.tooltip": {
+    "message": "Usage: {details}",
+    "description": "Tooltip summarizing pinned usage metrics in the sidebar footer",
+    "placeholders": {
+      "details": {
+        "type": "string",
+        "description": "Formatted list of pinned usage details"
+      }
+    }
+  },
+  "usage.sidebar.tooltipEmpty": "Usage",
+  "usage.sidebar.tooltipWithError": {
+    "message": "Usage: {details}, refresh failed",
+    "description": "Tooltip summarizing pinned usage metrics when a usage refresh failed",
+    "placeholders": {
+      "details": {
+        "type": "string",
+        "description": "Formatted list of pinned usage details"
+      }
+    }
+  },
+  "usage.sidebar.windowDetail": {
+    "message": "{source}, {window} ({percent}% remaining)",
+    "description": "Detailed sidebar usage tooltip entry for a quota window",
+    "placeholders": {
+      "source": {
+        "type": "string",
+        "description": "Usage source label with optional qualifiers"
+      },
+      "window": {
+        "type": "string",
+        "description": "Quota window label"
+      },
+      "percent": {
+        "type": "number",
+        "description": "Remaining quota percentage"
+      }
+    }
+  },
+  "usage.sidebar.windowDetailWithStatus": {
+    "message": "{source}, {window} ({percent}% remaining, {status})",
+    "description": "Detailed sidebar usage tooltip entry for a quota window with pace warning status",
+    "placeholders": {
+      "source": {
+        "type": "string",
+        "description": "Usage source label with optional qualifiers"
+      },
+      "window": {
+        "type": "string",
+        "description": "Quota window label"
+      },
+      "percent": {
+        "type": "number",
+        "description": "Remaining quota percentage"
+      },
+      "status": {
+        "type": "string",
+        "description": "Lowercase pace warning status"
+      }
+    }
+  },
+  "usage.store.loadFailed": "Couldn't load usage.",
+  "usage.store.refreshFailed": "Couldn't refresh usage.",
+  "usage.turnFailure.defaultTitle": "Turn failed",
+  "usage.turnFailure.rateLimit": "Rate limit reached",
   "usage.unresolved.count": {
     "plural": {
       "one": "{count} harness without usage",
       "other": "{count} harnesses without usage"
     },
     "description": "Summary count of harnesses that do not report usage data"
+  },
+  "usage.updated.age": {
+    "message": "Updated {age}",
+    "description": "Stale usage timestamp shown in usage tooltips",
+    "placeholders": {
+      "age": {
+        "type": "string",
+        "description": "Formatted relative age since last update"
+      }
+    }
   },
   "usage.updated.justNow": "Just now"
 }

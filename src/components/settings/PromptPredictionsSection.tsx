@@ -3,9 +3,10 @@ import {
   describeAutoDetail,
   describeAutoPick,
   lacksFastModel,
-  NO_FAST_MODEL,
+  noFastModelLabel,
   type AutoPick,
 } from "../../lib/settings/autoModel";
+import { t } from "../../lib/i18n/runtime";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { useCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { formatModelPickString, type PromptPredictions } from "../../lib/settings/systemAdmin";
@@ -53,19 +54,19 @@ function PredictionsForm(props: PredictionsFormProps) {
         <div class={`${list.groupCard} ${parts.formCard}`}>
           <div class={list.row}>
             <div class={list.body}>
-              <span class={list.title}>Suggest likely next replies</span>
+              <span class={list.title}>{t("settings.promptPredictions.toggleTitle")}</span>
               <span class={list.subtitle}>
                 <Show
                   when={noFastModel()}
-                  fallback="Predicts follow-ups in the composer while you read"
+                  fallback={t("settings.promptPredictions.toggleSubtitle")}
                 >
-                  {NO_FAST_MODEL}
+                  {noFastModelLabel()}
                 </Show>
               </span>
             </div>
             <Toggle
               checked={enabled() && !noFastModel()}
-              aria-label="Prompt predictions"
+              aria-label={t("settings.promptPredictions.title")}
               disabled={
                 noFastModel() || props.store.pendingPredictions() !== null || !props.connected
               }
@@ -75,17 +76,17 @@ function PredictionsForm(props: PredictionsFormProps) {
         </div>
         <div class={form.field}>
           <label class={form.label} for="prompt-predictions-model">
-            Model
+            {t("settings.fields.model")}
           </label>
           <ModelField
             mode="combined"
             id="prompt-predictions-model"
-            emptyLabel="Auto"
+            emptyLabel={t("settings.autoModel.auto")}
             emptyDetail={describeAutoDetail(props.autoPick)}
             value={props.predictions.model}
             catalog={props.catalog}
             disabled={props.busy}
-            menuLabel="Model"
+            menuLabel={t("settings.fields.model")}
             aria-describedby={showsHint() ? HINT_ID : undefined}
             onSelect={chooseModel}
           />
@@ -94,7 +95,7 @@ function PredictionsForm(props: PredictionsFormProps) {
               when={autoLine()}
               fallback={
                 <p id={HINT_ID} class={form.hint}>
-                  Auto prefers the fastest available model
+                  {t("settings.promptPredictions.autoHint")}
                 </p>
               }
             >
@@ -122,7 +123,7 @@ export function PromptPredictionsSection(props: PromptPredictionsSectionProps) {
   useCloseGuard((guard) => props.onRegisterCloseGuard(guard), saving);
 
   useTrailStep({
-    label: () => "Prompt predictions",
+    label: () => t("settings.promptPredictions.title"),
     back: () => {
       if (!saving()) props.onBack();
     },
@@ -135,8 +136,11 @@ export function PromptPredictionsSection(props: PromptPredictionsSectionProps) {
       <Show
         when={props.store.predictions()}
         fallback={
-          <Show when={props.connected} fallback={<MessagePane title="Not connected" />}>
-            <LoadingPane label="Loading prompt predictions" />
+          <Show
+            when={props.connected}
+            fallback={<MessagePane title={t("errors.common.notConnected")} />}
+          >
+            <LoadingPane label={t("settings.promptPredictions.loading")} />
           </Show>
         }
       >

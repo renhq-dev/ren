@@ -9,6 +9,7 @@ import TriangleExclamationPoint from "lucide-solid/icons/triangle-exclamation-po
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { describeAcpRemoval, installLinkHost } from "../../lib/harnesses/acpHarnesses";
+import { i18n, t } from "../../lib/i18n/runtime";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import {
   canToggleHarness,
@@ -36,6 +37,7 @@ import dialogHeader from "../ui/DialogHeader.module.css";
 import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
 import { EditorialCompactCard } from "../ui/EditorialCard";
 import { InlineAction } from "../ui/InlineLink";
+import { Localized } from "../ui/Localized";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import { LiveDot } from "../ui/LiveDot";
 import list from "../ui/SettingsList.module.css";
@@ -106,7 +108,7 @@ function HarnessRow(props: HarnessRowProps) {
           <Toggle
             class={split.control}
             checked={switching() ?? props.harness.enabled}
-            aria-label={`${props.harness.label} enabled`}
+            aria-label={t("settings.harnesses.enabledAria", { harness: props.harness.label })}
             data-harness-switch={harnessId()}
             disabled={switching() !== undefined || updating() || !props.connected}
             onChange={(on) => props.onToggle(on)}
@@ -199,7 +201,7 @@ function HarnessDetail(props: HarnessDetailProps) {
               <ErrorBanner
                 class={parts.listInset}
                 message={ctrl.problems()}
-                action="Retry"
+                action={t("settings.actions.retry")}
                 dismissible
                 disabled={!props.connected}
                 onAction={() => void props.store.refresh()}
@@ -212,15 +214,19 @@ function HarnessDetail(props: HarnessDetailProps) {
               <div ref={glideSettingsRows} class={list.groupCard} data-harness-card>
                 <div class={list.row}>
                   <span class={list.body}>
-                    <span class={list.title}>Enabled</span>
+                    <span class={list.title}>{t("settings.harnesses.enabled")}</span>
                   </span>
                   <Show
                     when={canToggleHarness(props.harness)}
-                    fallback={<span class={list.state}>Install CLI to use</span>}
+                    fallback={
+                      <span class={list.state}>{t("settings.harnesses.installCliToUse")}</span>
+                    }
                   >
                     <Toggle
                       checked={ctrl.switching() ?? props.harness.enabled}
-                      aria-label={`${props.harness.label} enabled`}
+                      aria-label={t("settings.harnesses.enabledAria", {
+                        harness: props.harness.label,
+                      })}
                       disabled={
                         ctrl.switching() !== undefined ||
                         ctrl.phase() === "updating" ||
@@ -233,7 +239,7 @@ function HarnessDetail(props: HarnessDetailProps) {
                 </div>
                 <div class={list.row} data-version-row>
                   <span class={`${list.body} ${styles.versionLabel}`}>
-                    <span class={list.title}>Version</span>
+                    <span class={list.title}>{t("settings.hosts.fact.version")}</span>
                   </span>
                   <span class={`${list.state} ${styles.value}`}>
                     <span class={styles.current}>
@@ -256,10 +262,12 @@ function HarnessDetail(props: HarnessDetailProps) {
                       }
                       pending={ctrl.phase() !== "updated" && ctrl.slow()}
                       done={ctrl.phase() === "updated"}
-                      aria-label={`Update ${props.harness.label}`}
+                      aria-label={t("settings.harnesses.updateAria", {
+                        harness: props.harness.label,
+                      })}
                       onClick={() => void props.store.update(ctrl.harnessId())}
                     >
-                      Update
+                      {t("settings.harnesses.update")}
                     </Button>
                   </Show>
                 </div>
@@ -273,7 +281,7 @@ function HarnessDetail(props: HarnessDetailProps) {
                       data-install-link
                     >
                       <span class={list.body}>
-                        <span class={list.title}>Install</span>
+                        <span class={list.title}>{t("settings.harnesses.install")}</span>
                         <span class={list.subtitle}>{installLinkHost(href())}</span>
                       </span>
                       <ExternalLink
@@ -289,7 +297,7 @@ function HarnessDetail(props: HarnessDetailProps) {
                   {(models) => (
                     <div class={list.row}>
                       <span class={list.body}>
-                        <span class={list.title}>Models</span>
+                        <span class={list.title}>{t("settings.harnesses.models")}</span>
                       </span>
                       <span class={`${list.state} ${styles.current}`}>{models()}</span>
                     </div>
@@ -309,9 +317,22 @@ function HarnessDetail(props: HarnessDetailProps) {
                       }
                     >
                       <span class={list.body}>
-                        <span class={list.title}>Instructions</span>
+                        <span class={list.title}>{t("settings.nav.instructions")}</span>
                         <span class={list.subtitle}>
-                          {`${summary().count > 0 ? summary().count : "None"} set for ${summary().names.join(", ")}`}
+                          {summary().count > 0
+                            ? t("settings.harnesses.instructionsSetCount", {
+                                count: summary().count,
+                                names: i18n().format.list(summary().names, {
+                                  type: "unit",
+                                  style: "short",
+                                }),
+                              })
+                            : t("settings.harnesses.instructionsSetNone", {
+                                names: i18n().format.list(summary().names, {
+                                  type: "unit",
+                                  style: "short",
+                                }),
+                              })}
                         </span>
                       </span>
                       <ArrowUpRight
@@ -334,7 +355,7 @@ function HarnessDetail(props: HarnessDetailProps) {
                     onClick={() => void ctrl.copy.start()}
                   >
                     <Copy size={14} strokeWidth={1.85} aria-hidden="true" />
-                    Copy diagnostic
+                    {t("settings.harnesses.copyDiagnostic")}
                   </Button>
                 </div>
               </div>
@@ -375,8 +396,8 @@ function HarnessDetail(props: HarnessDetailProps) {
                   data-remove-harness={ctrl.harnessId()}
                   confirm={ctrl.removal}
                   armKey={ctrl.harnessId()}
-                  label="Remove"
-                  confirmLabel="Confirm remove"
+                  label={t("settings.actions.remove")}
+                  confirmLabel={t("settings.actions.confirmRemove")}
                   acting={ctrl.removing()}
                 />
               }
@@ -398,11 +419,12 @@ export function HarnessesOffWarningCard(props: {
   onRefresh: () => void;
 }) {
   const onRefresh = createMemo(() => props.onRefresh);
-  const badge = createMemo(() => `${props.count} off`);
+  const badge = createMemo(() => t("settings.harnesses.offCount", { count: props.count }));
   const detail = createMemo(() => {
-    const subject = props.count === 1 ? "1 harness is" : `${props.count} harnesses are`;
-    const host = props.hostLabel?.trim() || "the primary host";
-    return `${subject} installed on ${host}, but turned off. Turn one on below to start threads.`;
+    const host = props.hostLabel?.trim();
+    return host
+      ? t("settings.harnesses.offWarning.detailNamedHost", { count: props.count, host })
+      : t("settings.harnesses.offWarning.detailPrimaryHost", { count: props.count });
   });
   const actions = createMemo(() => (
     <Button
@@ -412,7 +434,7 @@ export function HarnessesOffWarningCard(props: {
       pending={props.refreshing}
       onClick={() => onRefresh()()}
     >
-      Refresh
+      {t("settings.actions.refresh")}
     </Button>
   ));
 
@@ -422,7 +444,7 @@ export function HarnessesOffWarningCard(props: {
       tone="warn"
       class={props.class}
       icon={<TriangleExclamationPoint size={15} strokeWidth={1.85} aria-hidden="true" />}
-      title="Turn on a harness to start threads"
+      title={t("settings.harnesses.offWarning.title")}
       badge={badge()}
       detail={detail()}
       actions={actions()}
@@ -463,7 +485,7 @@ function HarnessesView(props: HarnessesViewProps) {
   });
 
   useTrailStep({
-    label: () => "Add harness",
+    label: () => t("settings.harnesses.addTitle"),
     back: ctrl.goBack,
     when: ctrl.isAddStepActive,
     focus: false,
@@ -478,12 +500,12 @@ function HarnessesView(props: HarnessesViewProps) {
           variant="ghost"
           class={`${dialogHeader.iconAction} ${ctrl.refresh.busy() ? styles.refreshing : ""}`}
           disabled={ctrl.refresh.busy() || !props.connected}
-          aria-label="Refresh harnesses"
-          data-tooltip="Refresh harnesses"
+          aria-label={t("settings.harnesses.refreshAria")}
+          data-tooltip={t("settings.harnesses.refreshAria")}
           onClick={() => void ctrl.refresh.start()}
         >
           <Show when={ctrl.refresh.slow()} fallback={<RefreshCw size={14} strokeWidth={1.85} />}>
-            <Spinner fade size={14} label="Refreshing harnesses" />
+            <Spinner fade size={14} label={t("settings.harnesses.refreshing")} />
           </Show>
         </Button>
       </Show>
@@ -503,22 +525,41 @@ function HarnessesView(props: HarnessesViewProps) {
     />
   );
 
-  const hostPlace = () => props.hostLabel?.trim() || "the primary host";
+  const namedHost = () => props.hostLabel?.trim() || null;
+  const emptyDetail = () => {
+    const host = namedHost();
+    return host
+      ? t("settings.harnesses.emptyDetailNamedHost", { host })
+      : t("settings.harnesses.emptyDetailPrimaryHost");
+  };
+  const leadText = () => {
+    const host = namedHost();
+    return host
+      ? t("settings.harnesses.leadNamedHost", { host })
+      : t("settings.harnesses.leadPrimaryHost");
+  };
 
   const harnessList = () => (
     <Show
       when={store.harnesses()}
       fallback={
-        <Switch fallback={<LoadingPane label="Loading harnesses" />}>
+        <Switch fallback={<LoadingPane label={t("settings.harnesses.loading")} />}>
           <Match when={store.loadError()}>
-            <MessagePane error title="Couldn't load harnesses" detail={store.loadError()}>
+            <MessagePane
+              error
+              title={t("settings.harnesses.loadErrorTitle")}
+              detail={store.loadError()}
+            >
               <PaneAction disabled={!props.connected} onClick={() => void store.retry()}>
-                Retry
+                {t("settings.actions.retry")}
               </PaneAction>
             </MessagePane>
           </Match>
           <Match when={!props.connected}>
-            <MessagePane title="Not connected" detail="Harnesses load once reconnected." />
+            <MessagePane
+              title={t("errors.common.notConnected")}
+              detail={t("settings.harnesses.offlineDetail")}
+            />
           </Match>
         </Switch>
       }
@@ -526,7 +567,7 @@ function HarnessesView(props: HarnessesViewProps) {
       <ErrorBanner
         class={parts.banner}
         message={store.actionError() ?? ctrl.loadProblem()}
-        action={store.actionError() ? undefined : "Retry"}
+        action={store.actionError() ? undefined : t("settings.actions.retry")}
         disabled={!props.connected}
         dismissible
         onAction={() => void store.retry()}
@@ -537,8 +578,8 @@ function HarnessesView(props: HarnessesViewProps) {
         fallback={
           <MessagePane
             icon={<SquareCode size={18} strokeWidth={1.85} aria-hidden="true" />}
-            title="No harnesses"
-            detail={`Install a supported CLI harness on ${hostPlace()}, then refresh.`}
+            title={t("settings.harnesses.emptyTitle")}
+            detail={emptyDetail()}
           >
             <div class={styles.emptyActions}>
               <PaneAction
@@ -548,7 +589,7 @@ function HarnessesView(props: HarnessesViewProps) {
                 onClick={() => ctrl.setPage({ kind: "add" })}
               >
                 <Plus size={15} strokeWidth={1.85} aria-hidden="true" />
-                Add harness…
+                {t("settings.harnesses.addEllipsis")}
               </PaneAction>
               <Button
                 variant="secondary"
@@ -556,7 +597,7 @@ function HarnessesView(props: HarnessesViewProps) {
                 pending={ctrl.refresh.slow()}
                 onClick={() => void ctrl.refresh.start()}
               >
-                Refresh
+                {t("settings.actions.refresh")}
               </Button>
             </div>
           </MessagePane>
@@ -564,10 +605,7 @@ function HarnessesView(props: HarnessesViewProps) {
       >
         <SettingsScroll>
           <div class={list.list}>
-            <p class={parts.lead}>
-              The coding CLIs ren runs on {hostPlace()}. Turn them on, keep them updated, or add
-              alternate accounts.
-            </p>
+            <p class={parts.lead}>{leadText()}</p>
             <Show when={needsHarnessTurnedOn(ctrl.listed())}>
               <HarnessesOffWarningCard
                 count={ctrl.disabledCount()}
@@ -585,16 +623,20 @@ function HarnessesView(props: HarnessesViewProps) {
               <AddRow
                 split
                 data-add-harness
-                label="Add harness…"
+                label={t("settings.harnesses.addEllipsis")}
                 onClick={() => ctrl.setPage({ kind: "add" })}
               />
             </div>
             <Show when={props.onOpenProfiles}>
               <p class={parts.crossLink}>
-                Reuse a model and permissions?{" "}
-                <InlineAction onClick={() => props.onOpenProfiles?.()}>
-                  Create a profile
-                </InlineAction>
+                <Localized
+                  id="settings.harnesses.createProfilePrompt"
+                  slots={{
+                    action: (label) => (
+                      <InlineAction onClick={() => props.onOpenProfiles?.()}>{label}</InlineAction>
+                    ),
+                  }}
+                />
               </p>
             </Show>
           </div>
@@ -607,7 +649,10 @@ function HarnessesView(props: HarnessesViewProps) {
     <div ref={ctrl.setViewEl} class={parts.view}>
       <Switch fallback={harnessList()}>
         <Match when={ctrl.page().kind === "add"}>
-          <LazyBoundary title="Couldn't load harnesses" label="Loading harnesses">
+          <LazyBoundary
+            title={t("settings.harnesses.loadErrorTitle")}
+            label={t("settings.harnesses.loading")}
+          >
             <AddHarnessList
               store={store}
               connected={props.connected}
@@ -653,7 +698,11 @@ export const warm = (client: RenDaemonClient, options?: { syncGlobalRegistry?: b
 
 export default function HarnessesSettings(props: HarnessesSettingsProps) {
   return (
-    <Show when={props.client} keyed fallback={<MessagePane title="Not connected" />}>
+    <Show
+      when={props.client}
+      keyed
+      fallback={<MessagePane title={t("errors.common.notConnected")} />}
+    >
       {(client) => (
         <HarnessesView
           {...props}

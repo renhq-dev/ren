@@ -11,14 +11,14 @@ import {
   type JSX,
 } from "solid-js";
 import {
-  AUTO_USING,
   describeAutoDetail,
   describeAutoPick,
   lacksFastModel,
-  NO_FAST_MODEL,
+  noFastModelLabel,
   type AutoLine,
   type AutoPick,
 } from "../../lib/settings/autoModel";
+import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import {
   attachScrollFade,
@@ -46,6 +46,7 @@ import {
 } from "../../lib/settings/systemAdmin";
 import type { SystemStore } from "../../lib/settings/systemStore";
 import { InlineAction } from "../ui/InlineLink";
+import { Localized } from "../ui/Localized";
 import { Button } from "../ui/Button";
 import { DialogFooter } from "../ui/DialogFooter";
 import { useTrailStep } from "../ui/DialogTrail";
@@ -63,9 +64,10 @@ export function AutoHint(props: { id?: string; line: AutoLine }) {
     <p id={props.id} class={form.hint} data-auto-hint="">
       <Show when={props.line.target} fallback={props.line.text}>
         {(target) => (
-          <>
-            {AUTO_USING} <TargetLabel display={target()} iconSize={13} />
-          </>
+          <Localized
+            id="settings.autoModel.usingRich"
+            slots={{ target: () => <TargetLabel display={target()} iconSize={13} /> }}
+          />
         )}
       </Show>
     </p>
@@ -135,14 +137,14 @@ function TitlesForm(props: TitlesFormProps) {
         <div class={`${list.groupCard} ${parts.formCard}`}>
           <div class={list.row}>
             <div class={list.body}>
-              <span class={list.title}>Auto-name new threads</span>
+              <span class={list.title}>{t("settings.threadTitles.autoNameToggle")}</span>
               <Show when={props.noFastModel}>
-                <span class={list.subtitle}>{NO_FAST_MODEL}</span>
+                <span class={list.subtitle}>{noFastModelLabel()}</span>
               </Show>
             </div>
             <Toggle
               checked={enabled() && !props.noFastModel}
-              aria-label="Thread titles"
+              aria-label={t("settings.threadTitles.title")}
               disabled={
                 props.noFastModel || props.store.pendingTitles() !== null || !props.connected
               }
@@ -153,18 +155,18 @@ function TitlesForm(props: TitlesFormProps) {
         <div class={form.gridTwo}>
           <div class={form.field}>
             <label class={form.label} for="thread-titles-primary">
-              Primary model
+              {t("settings.threadTitles.primaryModel")}
             </label>
             <ModelField
               mode="combined"
               id="thread-titles-primary"
-              emptyLabel="Auto"
+              emptyLabel={t("settings.autoModel.auto")}
               emptyDetail={describeAutoDetail(props.autoPick)}
               value={props.draft.primary}
               saved={savedTargets()}
               catalog={props.catalog}
               disabled={props.busy}
-              menuLabel="Primary model"
+              menuLabel={t("settings.threadTitles.primaryModel")}
               aria-describedby={autoLine() ? "thread-titles-primary-hint" : undefined}
               onSelect={(pick) => choose("primary", pick)}
             />
@@ -174,18 +176,18 @@ function TitlesForm(props: TitlesFormProps) {
           </div>
           <div class={form.field}>
             <label class={form.label} for="thread-titles-fallback">
-              Fallback model
+              {t("settings.threadTitles.fallbackModel")}
             </label>
             <ModelField
               mode="combined"
               id="thread-titles-fallback"
-              emptyLabel="None"
+              emptyLabel={t("settings.fields.none")}
               value={props.draft.fallback}
               saved={savedTargets()}
               catalog={props.catalog}
               disabled={props.busy || !props.draft.primary}
               isModelDisabled={takenByPrimary}
-              menuLabel="Fallback model"
+              menuLabel={t("settings.threadTitles.fallbackModel")}
               onSelect={(pick) => choose("fallback", pick)}
             />
           </div>
@@ -193,13 +195,13 @@ function TitlesForm(props: TitlesFormProps) {
         <div class={form.field}>
           <div class={form.labelActionRow}>
             <label class={form.label} for="thread-titles-style">
-              Style instructions
+              {t("settings.threadTitles.styleInstructions")}
             </label>
             <InlineAction
               disabled={props.busy || !text().trim()}
               onClick={() => props.onInstructions("")}
             >
-              Reset default
+              {t("settings.threadTitles.resetDefault")}
             </InlineAction>
           </div>
           <div class={form.textareaFrame}>
@@ -216,7 +218,7 @@ function TitlesForm(props: TitlesFormProps) {
               rows={3}
               maxLength={MAX_TITLE_INSTRUCTIONS}
               disabled={props.busy}
-              placeholder="Default style: a short lowercase topic of 1 or 2 words"
+              placeholder={t("settings.threadTitles.stylePlaceholder")}
               value={text()}
               onInput={(e) => props.onInstructions(e.currentTarget.value)}
             />
@@ -299,7 +301,7 @@ export function ThreadTitlesSection(props: ThreadTitlesSectionProps) {
   };
 
   useTrailStep({
-    label: () => "Thread titles",
+    label: () => t("settings.threadTitles.title"),
     back: leaving.back,
     busy: saving,
     confirming: leaving.confirming,
@@ -311,8 +313,11 @@ export function ThreadTitlesSection(props: ThreadTitlesSectionProps) {
       <Show
         when={store.titles()}
         fallback={
-          <Show when={props.connected} fallback={<MessagePane title="Not connected" />}>
-            <LoadingPane label="Loading thread titles" />
+          <Show
+            when={props.connected}
+            fallback={<MessagePane title={t("errors.common.notConnected")} />}
+          >
+            <LoadingPane label={t("settings.threadTitles.loading")} />
           </Show>
         }
       >
@@ -331,14 +336,17 @@ export function ThreadTitlesSection(props: ThreadTitlesSectionProps) {
               onInstructions={editInstructions}
             />
             <Show when={showsFooter()}>
-              <DialogFooter status={dirty() ? "Unsaved" : undefined} confirm={leaving.confirm()}>
+              <DialogFooter
+                status={dirty() ? t("settings.status.unsaved") : undefined}
+                confirm={leaving.confirm()}
+              >
                 <Button
                   variant="ghost"
                   size="sm"
                   disabled={!dirty() || saving()}
                   onClick={() => setEdit(NO_TITLES_EDIT)}
                 >
-                  Discard
+                  {t("settings.dirtyGuard.discard")}
                 </Button>
                 <Button
                   variant="primary"
@@ -348,7 +356,7 @@ export function ThreadTitlesSection(props: ThreadTitlesSectionProps) {
                   aria-busy={saving() || undefined}
                   onClick={() => void save()}
                 >
-                  Save
+                  {t("common.actions.save")}
                 </Button>
               </DialogFooter>
             </Show>

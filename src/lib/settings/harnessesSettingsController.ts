@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, onCleanup, untrack } from "soli
 import { createAction } from "../actionStatus";
 import { createCopyFeedback } from "../copyFeedback";
 import { errorText } from "../errorText";
+import { t } from "../i18n/runtime";
 import type { HostAddHarness } from "../harnesses/acpHarnesses";
 import { groupHarnessesByParent, type AlternateAccount } from "../harnesses/harnessAccounts";
 import {
@@ -105,11 +106,16 @@ export function createHarnessDetailController(options: HarnessDetailControllerOp
   const copy = createAction(async (isCurrent) => {
     setCopyError(null);
     try {
-      const copied = await copyFeedback.copy(harnessId(), "diagnostic", "Copied diagnostic");
-      if (!copied && isCurrent()) setCopyError("Couldn't copy the diagnostic. Try again.");
+      const copied = await copyFeedback.copy(
+        harnessId(),
+        "diagnostic",
+        t("settings.harnesses.copiedDiagnostic"),
+      );
+      if (!copied && isCurrent()) setCopyError(t("settings.harnesses.copyDiagnosticFailed"));
       return copied;
     } catch (err) {
-      if (isCurrent()) setCopyError(`Couldn't run the diagnostic. ${errorText(err)}`);
+      if (isCurrent())
+        setCopyError(t("settings.harnesses.runDiagnosticFailed", { error: errorText(err) }));
       return false;
     }
   });
@@ -238,8 +244,12 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
     return current.kind === "harness" ? (find(current.harnessId) ?? null) : null;
   });
   const openHarnessId = createMemo(() => openHarness()?.provider ?? null);
-  const loadProblem = () =>
-    store.loadError() ? `Couldn't load harnesses. ${store.loadError()}` : store.checkError();
+  const loadProblem = () => {
+    const loadError = store.loadError();
+    return loadError
+      ? t("settings.harnesses.loadFailed", { error: loadError })
+      : store.checkError();
+  };
 
   const focusInView = (selector: string, reveal = false) =>
     frames.replace(() => {

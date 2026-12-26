@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import { describeHistoryError } from "../threads/archiveHistory";
 import type { DaemonConnState } from "../daemon/daemon";
+import { t } from "../i18n/runtime";
 import { createInterval } from "../platform/clock";
 import {
   applyScheduleState,
@@ -201,12 +202,13 @@ export function createSchedulesStore(options: {
 
   const requireClient = () => {
     const client = options.client();
-    if (!client) throw new Error("Not connected");
+    if (!client) throw new Error(t("errors.common.notConnected"));
     return client;
   };
 
   const titleOf = (id: string) =>
-    schedules()?.find((schedule) => schedule.id === id)?.title ?? "Schedule";
+    schedules()?.find((schedule) => schedule.id === id)?.title ??
+    t("settings.schedules.fallbackTitle");
 
   const load = async (current: number) => {
     const list = await requireClient().scheduleList();
@@ -280,8 +282,9 @@ export function createSchedulesStore(options: {
       error: string | null;
     }>,
   ): Promise<ScheduleSaveResult> => {
-    if (saving()) return { id: null, error: "Already saving" };
-    if (mutationState().kind !== "idle") return { id: null, error: "Already busy" };
+    if (saving()) return { id: null, error: t("settings.schedules.alreadySaving") };
+    if (mutationState().kind !== "idle")
+      return { id: null, error: t("settings.schedules.alreadyBusy") };
     batch(() => {
       dispatchRunsLoad({ type: "clear-error" });
       dispatchMutation({ type: "start-save" });
@@ -289,7 +292,7 @@ export function createSchedulesStore(options: {
     try {
       const { schedule: stored, error } = await send(requireClient());
       if (error) throw new Error(error);
-      if (!stored) throw new Error("Couldn't read the saved schedule.");
+      if (!stored) throw new Error(t("settings.schedules.readSavedFailed"));
       const saved = toSchedule({ ...stored, runs: stored.runs ?? [] });
       if (saved) {
         setSchedules((prev) =>
@@ -344,7 +347,7 @@ export function createSchedulesStore(options: {
       const { schedule, error } = await requireClient().scheduleInspect({ id });
       if (error) throw new Error(error);
       const full = schedule && toSchedule(schedule);
-      if (!full) throw new Error("Schedule not found");
+      if (!full) throw new Error(t("settings.schedules.notFound"));
       setSchedules(
         (prev) =>
           prev?.map((entry) => {
@@ -418,7 +421,7 @@ export function createSchedulesStore(options: {
     connected,
     actionError,
     loadError: () => {
-      if (options.connState() === "error") return "Not connected";
+      if (options.connState() === "error") return t("errors.common.notConnected");
       const current = loadState();
       return current.kind === "error" ? current.message : null;
     },

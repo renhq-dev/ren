@@ -1,6 +1,7 @@
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import { registeredParentHarnessByAccountId } from "../harnesses/accountRegistry";
 import { formatHarnessLabel, resolveHarnessBrand, type HarnessBrand } from "../harnesses/models";
+import { i18n, t } from "../i18n/runtime";
 import {
   formatUsageBalance,
   formatUsageBalanceShort,
@@ -193,7 +194,11 @@ export function formatSidebarApiKeyNote(entries: readonly SidebarApiKeyEntry[]):
   const labels = API_KEY_DESCRIPTORS.filter(({ harness }) =>
     entries.some((entry) => entry.harness === harness),
   ).map(({ label }) => label);
-  return labels.length > 0 ? `${labels.join(", ")} on API key` : null;
+  return labels.length > 0
+    ? t("usage.sidebar.onApiKey", {
+        labels: i18n().format.list(labels, { type: "unit", style: "short" }),
+      })
+    : null;
 }
 
 export function setUsagePin(
@@ -293,23 +298,46 @@ export function selectSidebarUsageSources(
       prefs.accounts,
       prefs.parentHarnessByAccountId,
     ).accountBadge;
-    const qualifier = [accountBadge, entry.hostLabel?.trim() || null].filter(Boolean).join(", ");
-    const accountSourceLabel = qualifier ? `${sourceLabel} (${qualifier})` : sourceLabel;
+    const qualifierParts = [accountBadge, entry.hostLabel?.trim() || null].filter(
+      (part): part is string => Boolean(part),
+    );
+    const qualifier =
+      qualifierParts.length > 0
+        ? i18n().format.list(qualifierParts, { type: "unit", style: "short" })
+        : "";
+    const accountSourceLabel = qualifier
+      ? t("usage.sidebar.sourceWithQualifier", { source: sourceLabel, qualifier })
+      : sourceLabel;
 
     const values: SidebarUsageValue[] = windows.map(({ window, remainingPct }) => {
       const title = formatUsageWindowLabel(window.label);
       const pace = resolveWindowPace(window, prefs.nowMs ?? Number.NaN);
       const runOut = pace.runOutLabel;
-      const status = runOut ? `, ${runOut.charAt(0).toLowerCase()}${runOut.slice(1)}` : "";
+      const paceStatus = runOut ? `${runOut.charAt(0).toLowerCase()}${runOut.slice(1)}` : null;
       return {
         valueText: `${remainingPct}%`,
-        detailLabel: `${accountSourceLabel}, ${title} (${remainingPct}% remaining${status})`,
+        detailLabel: paceStatus
+          ? t("usage.sidebar.windowDetailWithStatus", {
+              source: accountSourceLabel,
+              window: title,
+              percent: remainingPct,
+              status: paceStatus,
+            })
+          : t("usage.sidebar.windowDetail", {
+              source: accountSourceLabel,
+              window: title,
+              percent: remainingPct,
+            }),
       };
     });
     for (const balance of balances) {
       values.push({
         valueText: formatUsageBalanceShort(balance) ?? "–",
-        detailLabel: `${accountSourceLabel}, ${balance.label} (${formatUsageBalance(balance)})`,
+        detailLabel: t("usage.sidebar.balanceDetail", {
+          source: accountSourceLabel,
+          label: balance.label,
+          value: formatUsageBalance(balance),
+        }),
       });
     }
     if (values.length === 0) continue;
@@ -334,9 +362,11 @@ export function formatSidebarUsageTooltip(
 ): string {
   const parts = sources.flatMap((source) => source.values.map((val) => val.detailLabel));
   if (note) parts.push(note);
-  if (parts.length === 0) return "Usage";
-  const suffix = sources.some((source) => source.hasError) ? ", refresh failed" : "";
-  return `Usage: ${parts.join(", ")}${suffix}`;
+  if (parts.length === 0) return t("usage.sidebar.tooltipEmpty");
+  const details = i18n().format.list(parts, { type: "unit", style: "short" });
+  return sources.some((source) => source.hasError)
+    ? t("usage.sidebar.tooltipWithError", { details })
+    : t("usage.sidebar.tooltip", { details });
 }
 
 function isUsageKeyPinned(state: SidebarState, key: string, defaults: readonly string[]): boolean {

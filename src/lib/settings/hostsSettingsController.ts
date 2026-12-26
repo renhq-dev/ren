@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack } f
 import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
 import { reportActionFailure } from "../actionFailure";
 import { errorText } from "../errorText";
+import { t } from "../i18n/runtime";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { hostDisplayLabel } from "../daemon/hostRef";
 import {
@@ -82,7 +83,7 @@ export function createAddHostController(options: AddHostControllerOptions) {
       options.onDone(added.registrationId);
     } catch (err) {
       failed = true;
-      setError(errorText(err, { fallback: "Couldn't add the host." }));
+      setError(errorText(err, { fallback: t("settings.hosts.addFailed") }));
     } finally {
       setSubmitting(false);
     }
@@ -178,7 +179,7 @@ export function createEditHostController(options: EditHostControllerOptions) {
         await options.onRemoveHost(options.host().registrationId);
         options.onDone(true);
       } catch (err) {
-        setError(errorText(err, { fallback: "Couldn't remove the host." }));
+        setError(errorText(err, { fallback: t("settings.hosts.removeFailed") }));
       } finally {
         setPending(null);
       }
@@ -230,7 +231,7 @@ export function createEditHostController(options: EditHostControllerOptions) {
       options.onDone();
     } catch (err) {
       failed = true;
-      setError(errorText(err, { fallback: "Couldn't update the host." }));
+      setError(errorText(err, { fallback: t("settings.hosts.updateFailed") }));
     } finally {
       setPending(null);
     }
@@ -366,9 +367,11 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     try {
       await options.data().onUpdateHost(host.registrationId, { enabled });
     } catch (err) {
-      const message = errorText(err, { fallback: "Couldn't update the host." });
+      const message = errorText(err, { fallback: t("settings.hosts.updateFailed") });
       if (listHidden()) {
-        reportActionFailure(`Couldn't update “${hostDisplayLabel(host)}”. ${message}`);
+        reportActionFailure(
+          t("settings.hosts.updateNamedFailed", { host: hostDisplayLabel(host), error: message }),
+        );
       } else {
         setActionError(message);
       }

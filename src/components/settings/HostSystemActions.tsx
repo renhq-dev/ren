@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
 import { createAction } from "../../lib/actionStatus";
+import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { createDelayedPending } from "../../lib/pending";
 import type { SystemStore } from "../../lib/settings/systemStore";
@@ -22,7 +23,9 @@ export function HostSystemActions(props: HostSystemActionsProps) {
   const [restarting, setRestarting] = createSignal(false);
   const restartSlow = createDelayedPending(restarting);
   const onRestart = createMemo(() => props.onRestart);
-  const restartTooltip = createMemo(() => props.restartTooltip ?? "Restarts ren");
+  const restartTooltip = createMemo(
+    () => props.restartTooltip ?? t("settings.hosts.restartTooltip"),
+  );
   const armKey = () => `restart:${props.hostKey}`;
   const restart = createArmConfirm({
     targetKey: () => (props.store ? armKey() : null),
@@ -60,8 +63,8 @@ export function HostSystemActions(props: HostSystemActionsProps) {
           pending={restartSlow()}
           confirm={restart}
           armKey={armKey()}
-          label="Restart"
-          confirmLabel="Confirm restart"
+          label={t("settings.hosts.actions.restart")}
+          confirmLabel={t("settings.hosts.actions.confirmRestart")}
           acting={restarting()}
           data-tooltip={restartTooltip()}
         />
@@ -76,7 +79,7 @@ export function HostSystemActions(props: HostSystemActionsProps) {
         pending={collect.slow()}
         onClick={() => void collect.start()}
       >
-        Diagnostics
+        {t("settings.hosts.diagnostics.title")}
       </Button>
     </div>
   );

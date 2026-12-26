@@ -1,5 +1,6 @@
 import { batch, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { errorText } from "../errorText";
+import { t } from "../i18n/runtime";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { createInterval } from "../platform/clock";
 import {
@@ -167,7 +168,7 @@ export function createUsageStore(options: UsageStoreOptions) {
       batch(() => {
         if (partial.length > 0) setPrimaryReports((prev) => partial.reduce(mergeUsageReport, prev));
         if (options.connState() !== "reconnecting") {
-          setError(errorText(err, { fallback: "Couldn't load usage." }));
+          setError(errorText(err, { fallback: t("usage.store.loadFailed") }));
         }
       });
     } finally {
@@ -227,7 +228,7 @@ export function createUsageStore(options: UsageStoreOptions) {
       });
     } catch (err) {
       if (disposed) return;
-      setError(errorText(err, { fallback: "Couldn't refresh usage." }));
+      setError(errorText(err, { fallback: t("usage.store.refreshFailed") }));
     } finally {
       if (!disposed) {
         setRefreshingIds((prev) => {

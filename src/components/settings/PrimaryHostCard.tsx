@@ -3,6 +3,7 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
 import type { HostDirectory } from "@ren/client";
 import { primaryHostLabel } from "../../lib/daemon/hostOptions";
+import { t } from "../../lib/i18n/runtime";
 import { createServerMode } from "../../lib/daemon/reachability";
 import { formatBuildTooltip, isIosShell } from "../../lib/platform/appUpdateState";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
@@ -32,7 +33,7 @@ interface RemoteAccessRowSummary {
 function summarizeRemoteAccess(status: RemoteAccessStatus | null): RemoteAccessRowSummary {
   if (!status) {
     return {
-      subtitle: "Open ren from iPhone, iPad, or another computer",
+      subtitle: t("settings.hosts.remoteAccess.defaultSubtitle"),
       state: null,
       tone: "muted",
     };
@@ -40,13 +41,13 @@ function summarizeRemoteAccess(status: RemoteAccessStatus | null): RemoteAccessR
   if (status.state === "active") {
     if (status.exposure === "public") {
       return {
-        subtitle: "Public through Tailscale Funnel",
-        state: "Public",
+        subtitle: t("settings.remoteAccess.state.publicFunnel"),
+        state: t("settings.hosts.remoteAccess.state.public"),
         tone: "danger",
       };
     }
     return {
-      subtitle: status.url ?? "Private over Tailscale",
+      subtitle: status.url ?? t("settings.remoteAccess.state.privateTailscale"),
       state: "Tailscale",
       tone: "ok",
       mono: Boolean(status.url),
@@ -54,35 +55,35 @@ function summarizeRemoteAccess(status: RemoteAccessStatus | null): RemoteAccessR
   }
   if (status.state === "ready") {
     return {
-      subtitle: "Open ren from iPhone, iPad, or another computer",
-      state: "Off",
+      subtitle: t("settings.hosts.remoteAccess.defaultSubtitle"),
+      state: t("settings.hosts.remoteAccess.state.off"),
       tone: "muted",
     };
   }
   if (status.state === "conflict") {
     if (status.exposure === "public") {
       return {
-        subtitle: "Tailscale Funnel may expose ren",
-        state: "Public",
+        subtitle: t("settings.hosts.remoteAccess.funnelMayExpose"),
+        state: t("settings.hosts.remoteAccess.state.public"),
         tone: "danger",
       };
     }
     return {
-      subtitle: `Tailscale uses port ${status.servePort}`,
-      state: "Needs setup",
+      subtitle: t("settings.hosts.remoteAccess.usesPort", { port: status.servePort }),
+      state: t("settings.hosts.remoteAccess.state.needsSetup"),
       tone: "warn",
     };
   }
   if (status.state === "no_https") {
     return {
-      subtitle: "Enable HTTPS certificates in Tailscale",
-      state: "Needs setup",
+      subtitle: t("settings.hosts.remoteAccess.enableHttps"),
+      state: t("settings.hosts.remoteAccess.state.needsSetup"),
       tone: "warn",
     };
   }
   return {
-    subtitle: "Open ren from iPhone, iPad, or another computer",
-    state: "Needs setup",
+    subtitle: t("settings.hosts.remoteAccess.defaultSubtitle"),
+    state: t("settings.hosts.remoteAccess.state.needsSetup"),
     tone: "muted",
   };
 }
@@ -119,7 +120,9 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
       !isIosShell(props.shell),
   );
   const restartTooltip = createMemo(() =>
-    localServiceRestart() ? "Restarts ren and its background service" : "Restarts ren",
+    localServiceRestart()
+      ? t("settings.hosts.restartServiceTooltip")
+      : t("settings.hosts.restartTooltip"),
   );
   const triggerLocalRestart = () => {
     const store = activeStore();
@@ -144,7 +147,9 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
           </span>
           <Show
             when={!isLoading()}
-            fallback={<InlineLoading class={styles.loading} label="Loading host details" />}
+            fallback={
+              <InlineLoading class={styles.loading} label={t("settings.hosts.loadingDetails")} />
+            }
           >
             <span class={styles.summary} data-host-summary="" data-selectable="true">
               {describePrimaryHost(
@@ -175,7 +180,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
               <MonitorSmartphone size={15} strokeWidth={1.85} aria-hidden="true" />
             </span>
             <span class={list.body}>
-              <span class={list.title}>Remote access</span>
+              <span class={list.title}>{t("settings.remoteAccess.title")}</span>
               <span
                 class={`${list.subtitle} ${remoteAccess().mono ? `${list.subtitleTruncate} ${parts.mono}` : ""}`}
                 data-tooltip={remoteAccess().mono ? remoteAccess().subtitle : undefined}
@@ -213,10 +218,10 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
               variant="ghost"
               size="sm"
               class={parts.action}
-              aria-label="Change host"
+              aria-label={t("settings.hosts.changeHostAria")}
               onClick={() => window.location.assign(setupUrl(paired()))}
             >
-              Change
+              {t("settings.hosts.changeHost")}
             </Button>
           )}
         </Show>

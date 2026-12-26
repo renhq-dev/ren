@@ -10,6 +10,7 @@ import {
   MODEL_SEARCH_THRESHOLD,
 } from "../../lib/harnesses/modelPicker";
 import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { t } from "../../lib/i18n/runtime";
 import { SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import {
   pickDefaultModel,
@@ -131,14 +132,14 @@ export function ModelField(props: ModelFieldProps) {
       catalog: props.catalog,
     });
     if (!props.value.model) {
-      return { ...resolved, modelLabel: "Harness default" };
+      return { ...resolved, modelLabel: t("settings.harnessFields.harnessDefault") };
     }
     return resolved;
   });
 
   const singleLabel = createMemo(() => {
     if (props.mode !== "single") return "";
-    if (!props.value) return props.defaultLabel ?? "Harness default";
+    if (!props.value) return props.defaultLabel ?? t("settings.harnessFields.harnessDefault");
     return props.entry?.models.find((model) => model.id === props.value)?.label ?? props.value;
   });
 
@@ -219,7 +220,7 @@ export function ModelField(props: ModelFieldProps) {
         },
       };
     }
-    const label = props.defaultLabel ?? "Harness default";
+    const label = props.defaultLabel ?? t("settings.harnessFields.harnessDefault");
     const defaultId = singleDefaultModelId();
     return {
       label,
@@ -346,7 +347,7 @@ export function ModelField(props: ModelFieldProps) {
         instantOpen
         initialFocus={SELECTED_OPTION_FIRST}
         role="dialog"
-        aria-label={props.menuLabel ?? "Select model"}
+        aria-label={props.menuLabel ?? t("settings.modelField.selectModel")}
         class={selectStyles.menu}
         onClose={() => setOpen(false)}
       >
@@ -366,7 +367,7 @@ export function ModelField(props: ModelFieldProps) {
               specialOption={specialOption()}
               isModelDisabled={isModelDisabled()}
               onSelectModel={handleSelectModel}
-              listLabel={props.menuLabel ?? "Select model"}
+              listLabel={props.menuLabel ?? t("settings.modelField.selectModel")}
             />
           </div>
         )}

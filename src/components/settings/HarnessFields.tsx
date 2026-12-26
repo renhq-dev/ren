@@ -4,6 +4,7 @@ import {
   pickParentGroupHarnessId,
 } from "../../lib/harnesses/harnessAccounts";
 import { harnessTabSelection } from "../../lib/settings/harnessFields";
+import { t } from "../../lib/i18n/runtime";
 import {
   formatHarnessLabel,
   resolveHarnessBrand,
@@ -55,7 +56,7 @@ export function HarnessFields(props: HarnessFieldsProps) {
           fallback={
             <>
               <label class={form.label} for={id("harness")}>
-                Harness
+                {t("settings.fields.harness")}
               </label>
               <Select
                 id={id("harness")}
@@ -65,8 +66,8 @@ export function HarnessFields(props: HarnessFieldsProps) {
                     ? [{ value: props.harnessId, label: formatHarnessLabel(props.harnessId) }]
                     : []
                 }
-                placeholder="Choose a harness"
-                menuLabel="Harness"
+                placeholder={t("settings.harnessFields.chooseHarness")}
+                menuLabel={t("settings.fields.harness")}
                 invalid={Boolean(props.error)}
                 aria-describedby={errorId()}
                 onChange={(harnessId) => props.onSelect(harnessId)}
@@ -75,7 +76,7 @@ export function HarnessFields(props: HarnessFieldsProps) {
           }
         >
           <span id={id("harness-label")} class={form.label}>
-            Harness
+            {t("settings.fields.harness")}
           </span>
           <Tabs
             variant="rail"
@@ -99,7 +100,7 @@ export function HarnessFields(props: HarnessFieldsProps) {
       <Show when={selection().accounts.length > 1}>
         <div class={form.field}>
           <span id={id("account")} class={form.label}>
-            Account
+            {t("settings.fields.account")}
           </span>
           <Tabs
             variant="rail"

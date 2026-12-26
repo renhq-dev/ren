@@ -14,6 +14,7 @@ import { createAnimationFrames } from "../../lib/platform/clock";
 import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
+import { t } from "../../lib/i18n/runtime";
 import {
   describeSkillHarnesses,
   describeSkillRuns,
@@ -30,6 +31,7 @@ import { useArmAnnouncement } from "../ui/ArmedButton";
 import { Button } from "../ui/Button";
 import { useTrailStep } from "../ui/DialogTrail";
 import { InlineAction } from "../ui/InlineLink";
+import { Localized } from "../ui/Localized";
 import { SearchField } from "../ui/SearchField";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
@@ -49,8 +51,10 @@ interface SkillsSettingsProps extends AdminSettingsProps {
   onOpenInstructions: () => void;
 }
 
-const confirmLabel = (on: boolean) => (on ? "Confirm replace" : "Confirm delete");
-const confirmDetail = (on: boolean) => (on ? "Replaces your copy" : "Deletes your edits");
+const confirmLabel = (on: boolean) =>
+  on ? t("settings.skills.confirmReplace") : t("settings.actions.confirmDelete");
+const confirmDetail = (on: boolean) =>
+  on ? t("settings.skills.replacesCopy") : t("settings.skills.deletesEdits");
 
 function createSkillSwitches(store: HostSkillsStore, view: () => HTMLElement | undefined) {
   const [asking, setAsking] = createSignal<{ name: string; on: boolean; rest: string[] } | null>(
@@ -138,7 +142,7 @@ function SkillSwitch(props: {
         <Toggle
           class={split.control}
           checked={props.store.switching().get(name()) ?? props.skill.on}
-          aria-label={`${name()} enabled`}
+          aria-label={t("settings.skills.enabledAria", { name: name() })}
           data-skill-control={name()}
           disabled={!props.connected}
           onChange={(next) => void props.switches.press([name()], next)}
@@ -152,7 +156,11 @@ function SkillSwitch(props: {
           class={`${parts.action} ${split.control}`}
           data-arm={name()}
           data-skill-control={name()}
-          aria-label={`${confirmLabel(asked().on)}, ${name()}. ${confirmDetail(asked().on)}.`}
+          aria-label={
+            asked().on
+              ? t("settings.skills.confirmReplaceAria", { name: name() })
+              : t("settings.skills.confirmDeleteAria", { name: name() })
+          }
           disabled={!props.connected}
           onKeyDown={(e) => {
             blockRepeatedEnter(e);
@@ -197,7 +205,7 @@ function SkillRow(props: {
         </Show>
       </span>
       <Show when={!props.skill.modelInvocable}>
-        <span class={list.state}>Only when you ask</span>
+        <span class={list.state}>{t("settings.skills.onlyWhenAsked")}</span>
       </Show>
     </SplitRow>
   );
@@ -224,7 +232,8 @@ function SkillDetail(props: {
       const next = await props.store.read(props.skill.name);
       if (!disposed) setBody(next);
     } catch (err) {
-      if (!disposed) setProblem(`Couldn't load SKILL.md. ${daemonErrorText(err)}`);
+      if (!disposed)
+        setProblem(t("settings.skills.loadSkillMdFailed", { error: daemonErrorText(err) }));
     }
   };
   bindHostResource(
@@ -239,7 +248,7 @@ function SkillDetail(props: {
       <ErrorBanner
         class={parts.banner}
         message={problem()}
-        action="Retry"
+        action={t("settings.actions.retry")}
         disabled={!props.connected}
         onAction={() => void load()}
       />
@@ -253,15 +262,17 @@ function SkillDetail(props: {
           <div class={list.groupCard}>
             <FactList>
               <Show when={props.harnessCatalog.length > 0 || props.skill.providers.length === 0}>
-                <FactRow label="Harnesses">
+                <FactRow label={t("settings.nav.harnesses")}>
                   {describeSkillHarnesses(props.skill, props.harnessCatalog)}
                 </FactRow>
               </Show>
               <Show when={props.skill.providers.length > 0}>
-                <FactRow label="Runs">{describeSkillRuns(props.skill)}</FactRow>
+                <FactRow label={t("settings.skills.fact.runs")}>
+                  {describeSkillRuns(props.skill)}
+                </FactRow>
               </Show>
               <Show when={props.skill.paths.length > 0}>
-                <FactRow label="Path" mono full>
+                <FactRow label={t("settings.skills.fact.path")} mono full>
                   {props.skill.paths.join("\n")}
                 </FactRow>
               </Show>
@@ -351,7 +362,7 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
   );
 
   useTrailStep({
-    label: () => openSkill()?.name ?? "Skill",
+    label: () => openSkill()?.name ?? t("settings.skills.fallbackTitle"),
     back: goBack,
     when: () => openSkill() !== null,
   });
@@ -363,16 +374,13 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
           variant="inline"
           query={query()}
           onQuery={setQuery}
-          placeholder="Search skills…"
-          aria-label="Search skills"
+          placeholder={t("settings.skills.searchPlaceholder")}
+          aria-label={t("settings.skills.searchAria")}
         />
       </div>
       <SettingsScroll>
         <div class={list.list}>
-          <p class={parts.lead}>
-            Know-how for certain tasks. A thread opens a skill when the task matches, or when you
-            type / and its name.
-          </p>
+          <p class={parts.lead}>{t("settings.skills.lead")}</p>
           <Show when={builtIn().length > 0}>
             <SectionHeader
               as="h3"
@@ -392,12 +400,12 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
                       );
                     }}
                   >
-                    Turn all on
+                    {t("settings.skills.turnAllOn")}
                   </Button>
                 </Show>
               }
             >
-              Built-in
+              {t("settings.skills.section.builtIn")}
             </SectionHeader>
             <div ref={glideSplitRows} class={list.groupCard} data-skill-group="built-in">
               <Keyed each={builtIn()} by={(skill) => skill.name}>
@@ -427,14 +435,12 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
           </Show>
           <Show when={personal().length > 0 || !query()}>
             <SectionHeader as="h3" meta={personal().length || undefined}>
-              Yours
+              {t("settings.skills.section.yours")}
             </SectionHeader>
             <Show
               when={personal().length > 0}
               fallback={
-                <InlineEmpty class={parts.listInset}>
-                  Skills you add to a harness show up here.
-                </InlineEmpty>
+                <InlineEmpty class={parts.listInset}>{t("settings.skills.yoursEmpty")}</InlineEmpty>
               }
             >
               <div ref={glideSplitRows} class={list.groupCard} data-skill-group="personal">
@@ -446,14 +452,21 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
           </Show>
           <Show when={!query()}>
             <p class={parts.crossLink}>
-              Should it apply every time?{" "}
-              <InlineAction onClick={() => props.onOpenInstructions()}>
-                Use instructions
-              </InlineAction>
+              <Localized
+                id="settings.skills.useInstructionsPrompt"
+                slots={{
+                  action: (label) => (
+                    <InlineAction onClick={() => props.onOpenInstructions()}>{label}</InlineAction>
+                  ),
+                }}
+              />
             </p>
           </Show>
           <Show when={query() && builtIn().length + personal().length === 0}>
-            <MessagePane title={`No matches for “${query().trim()}”`} detail="Try another word." />
+            <MessagePane
+              title={t("settings.harnesses.noMatches", { query: query().trim() })}
+              detail={t("settings.skills.tryAnotherWord")}
+            />
           </Show>
         </div>
       </SettingsScroll>
@@ -474,23 +487,33 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
       />
       <ErrorBanner
         class={parts.banner}
-        message={
-          store.skills() && store.loadError() && `Couldn't refresh skills. ${store.loadError()}`
-        }
-        action="Retry"
+        message={(() => {
+          const err = store.skills() ? store.loadError() : null;
+          return err ? t("settings.skills.refreshFailed", { error: err }) : null;
+        })()}
+        action={t("settings.actions.retry")}
         disabled={!props.connected}
         onAction={() => void store.reload()}
       />
       <Show
         when={store.skills()}
         fallback={
-          <Switch fallback={<LoadingPane label="Loading skills" />}>
+          <Switch fallback={<LoadingPane label={t("settings.skills.loading")} />}>
             <Match when={!props.connected}>
-              <MessagePane title="Not connected" detail="Skills load once reconnected." />
+              <MessagePane
+                title={t("errors.common.notConnected")}
+                detail={t("settings.skills.offlineDetail")}
+              />
             </Match>
             <Match when={store.loadError()}>
-              <MessagePane error title="Couldn't load skills" detail={store.loadError()}>
-                <PaneAction onClick={() => void store.reload()}>Retry</PaneAction>
+              <MessagePane
+                error
+                title={t("settings.skills.loadErrorTitle")}
+                detail={store.loadError()}
+              >
+                <PaneAction onClick={() => void store.reload()}>
+                  {t("settings.actions.retry")}
+                </PaneAction>
               </MessagePane>
             </Match>
           </Switch>
@@ -515,7 +538,11 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
 
 export default function SkillsSettings(props: SkillsSettingsProps) {
   return (
-    <Show when={props.client} keyed fallback={<MessagePane title="Not connected" />}>
+    <Show
+      when={props.client}
+      keyed
+      fallback={<MessagePane title={t("errors.common.notConnected")} />}
+    >
       {(client) => <SkillsView {...props} client={client} />}
     </Show>
   );

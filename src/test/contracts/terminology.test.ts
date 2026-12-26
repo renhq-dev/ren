@@ -65,11 +65,6 @@ const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
     reason: "The selector for focusable elements, and is never shown",
   },
   {
-    file: "src/components/settings/AboutView.tsx",
-    text: "ren server is based on Paseo, © Paseo contributors, Apache License 2.0",
-    reason: "Credits the Apache-2.0 project ren server is built from in Settings › About",
-  },
-  {
     file: "src/components/design/SetupSpecimens.tsx",
     text: "pnpm run build:daemon",
     reason: "Repo package script shown in a worktree setup log specimen",
@@ -94,6 +89,12 @@ const ALLOWED_CATALOG: readonly { file: string; key: string; text: string; reaso
     text: "Create a key in Claude Console",
     reason:
       "Names Anthropic's Claude Console website where users create an API key, never a Terminal",
+  },
+  {
+    file: "src/lib/i18n/catalogs/en/settings.json",
+    key: "settings.about.paseoCredit",
+    text: "ren server is based on Paseo, © Paseo contributors, Apache License 2.0",
+    reason: "Credits the Apache-2.0 project ren server is built from in Settings › About",
   },
 ];
 
@@ -233,16 +234,29 @@ describe("user-facing terminology", () => {
   });
 
   it("allows an exception only in the file that owns it", () => {
-    const [heading] = collectCopy(
-      "planted.tsx",
-      "<h1>ren server is based on Paseo, © Paseo contributors, Apache License 2.0</h1>",
-    );
-    if (!heading) throw new Error("Expected heading copy");
-    expect(heading.text).toBe(
-      "ren server is based on Paseo, © Paseo contributors, Apache License 2.0",
-    );
-    expect(isAllowed("src/components/planted.tsx", heading.text)).toBe(false);
-    expect(isAllowed("src/components/settings/AboutView.tsx", heading.text)).toBe(true);
-    expect(findLeaks([heading])).toHaveLength(1);
+    const [link] = collectCopy("planted.tsx", "<a>Create a key in Claude Console</a>");
+    if (!link) throw new Error("Expected link copy");
+    expect(link.text).toBe("Create a key in Claude Console");
+    expect(isAllowed("src/components/planted.tsx", link.text)).toBe(false);
+    expect(isAllowed("src/components/ui/ApiKeyForm.tsx", link.text)).toBe(true);
+    expect(findLeaks([link])).toHaveLength(1);
+    expect(
+      findCatalogLeaks([
+        {
+          file: "src/lib/i18n/catalogs/en/other.json",
+          key: "settings.about.paseoCredit",
+          text: "ren server is based on Paseo, © Paseo contributors, Apache License 2.0",
+        },
+      ]),
+    ).toHaveLength(1);
+    expect(
+      findCatalogLeaks([
+        {
+          file: "src/lib/i18n/catalogs/en/settings.json",
+          key: "settings.about.paseoCredit",
+          text: "ren server is based on Paseo, © Paseo contributors, Apache License 2.0",
+        },
+      ]),
+    ).toEqual([]);
   });
 });

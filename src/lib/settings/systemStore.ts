@@ -1,6 +1,7 @@
 import { batch, createSignal } from "solid-js";
 import { fetchAutoPick, type AutoPluginId } from "./autoModel";
 import { errorText } from "../errorText";
+import { t } from "../i18n/runtime";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { getHostConfigStore } from "../daemon/hostConfigStore";
 import {
@@ -175,7 +176,7 @@ export function createSystemStore(client: RenDaemonClient) {
       await run();
       return true;
     } catch (err) {
-      setActionError(`${problem} ${errorText(err)}`);
+      setActionError(t("settings.system.actionFailed", { problem, error: errorText(err) }));
       return false;
     }
   };
@@ -191,14 +192,12 @@ export function createSystemStore(client: RenDaemonClient) {
 
   const switchFeature = async (
     feature: keyof RenFeatures,
-    label: string,
+    problem: string,
     enabled: boolean,
     setPending: (value: boolean | null) => void,
   ) => {
     setPending(enabled);
-    await act(`Couldn't turn ${label} ${enabled ? "on" : "off"}.`, () =>
-      patchFeature(feature, { enabled }),
-    );
+    await act(problem, () => patchFeature(feature, { enabled }));
     setPending(null);
   };
 
@@ -237,7 +236,7 @@ export function createSystemStore(client: RenDaemonClient) {
     try {
       await client.admin.deleteLocalSpeechModel(model.id);
     } catch (err) {
-      throw isModelInUse(err) ? new Error("The host still uses it for dictation.") : err;
+      throw isModelInUse(err) ? new Error(t("settings.system.error.modelInUse")) : err;
     }
   };
 
@@ -245,7 +244,9 @@ export function createSystemStore(client: RenDaemonClient) {
     try {
       await writeDictation(false);
     } catch (err) {
-      throw new Error(`Couldn't turn dictation off first. ${errorText(err)}`, { cause: err });
+      throw new Error(t("settings.system.error.disableDictationFirst", { error: errorText(err) }), {
+        cause: err,
+      });
     }
     await deleteFromHost(model);
   };
@@ -300,7 +301,7 @@ export function createSystemStore(client: RenDaemonClient) {
     },
     setDictationEnabled: async (enabled: boolean) => {
       if (pendingDictation() !== null)
-        throw new Error("Dictation is still changing on the primary host.");
+        throw new Error(t("settings.system.error.dictationChanging"));
       setPendingDictation(enabled);
       try {
         await writeDictation(enabled);
@@ -312,30 +313,56 @@ export function createSystemStore(client: RenDaemonClient) {
     toggleTitles: async () => {
       const current = titles();
       if (!current || pendingTitles() !== null) return;
-      await switchFeature("threadTitles", "thread titles", !current.enabled, setPendingTitles);
+      const next = !current.enabled;
+      await switchFeature(
+        "threadTitles",
+        t(
+          next
+            ? "settings.system.error.turnOnThreadTitles"
+            : "settings.system.error.turnOffThreadTitles",
+        ),
+        next,
+        setPendingTitles,
+      );
     },
     toggleVisuals: async () => {
       const current = visuals();
       if (!current || pendingVisuals() !== null) return;
-      await switchFeature("visuals", "visuals", !current.enabled, setPendingVisuals);
+      const next = !current.enabled;
+      await switchFeature(
+        "visuals",
+        t(next ? "settings.system.error.turnOnVisuals" : "settings.system.error.turnOffVisuals"),
+        next,
+        setPendingVisuals,
+      );
     },
     toggleMainCheckoutAutoUpdate: async () => {
       const current = mainCheckoutAutoUpdate();
       if (!current || pendingMainCheckoutAutoUpdate() !== null) return;
+      const next = !current.enabled;
       await switchFeature(
         "mainCheckoutAutoUpdate",
-        "main checkout updates",
-        !current.enabled,
+        t(
+          next
+            ? "settings.system.error.turnOnMainCheckoutUpdates"
+            : "settings.system.error.turnOffMainCheckoutUpdates",
+        ),
+        next,
         setPendingMainCheckoutAutoUpdate,
       );
     },
     togglePredictions: async () => {
       const current = predictions();
       if (!current || pendingPredictions() !== null) return;
+      const next = !current.enabled;
       await switchFeature(
         "promptPredictions",
-        "prompt predictions",
-        !current.enabled,
+        t(
+          next
+            ? "settings.system.error.turnOnPromptPredictions"
+            : "settings.system.error.turnOffPromptPredictions",
+        ),
+        next,
         setPendingPredictions,
       );
     },
@@ -343,7 +370,7 @@ export function createSystemStore(client: RenDaemonClient) {
     savePredictionModel: async (model: string | null, turnOn = false) => {
       if (savingPredictions()) return;
       setSavingPredictions(true);
-      await act("Couldn't save prompt predictions model.", () =>
+      await act(t("settings.system.error.savePredictionsModel"), () =>
         patchFeature("promptPredictions", { model, ...(turnOn ? { enabled: true } : {}) }),
       );
       setSavingPredictions(false);
@@ -355,7 +382,7 @@ export function createSystemStore(client: RenDaemonClient) {
       if (!changes.models && changes.instructions === null) return NO_TITLES_EDIT;
       setSavingTitles(true);
       const { models, instructions } = changes;
-      const ok = await act("Couldn't save thread titles.", async () => {
+      const ok = await act(t("settings.system.error.saveThreadTitles"), async () => {
         const enable = !current.enabled && turnOn && models !== null;
         const threadTitles = {
           ...(enable ? { enabled: true } : {}),
@@ -370,32 +397,28 @@ export function createSystemStore(client: RenDaemonClient) {
       return ok ? NO_TITLES_EDIT : edit;
     },
     downloadModel: (model: SpeechModel) =>
-      changeModel(model.id, `Couldn't download ${model.label}.`, "downloading", () =>
-        client.admin.downloadLocalSpeechModel(model.id),
+      changeModel(
+        model.id,
+        t("settings.system.error.downloadModel", { model: model.label }),
+        "downloading",
+        () => client.admin.downloadLocalSpeechModel(model.id),
       ),
     deleteModel: async (model: SpeechModel) => {
       const held = model.inUse;
       if (held && pendingDictation() !== null) return;
+      const problem = t("settings.system.error.deleteModel", { model: model.label });
       return held && dictation()?.enabled === true
-        ? changeModel(
-            model.id,
-            `Couldn't delete ${model.label}.`,
-            "not_installed",
-            () => deleteInUse(model),
-            true,
-          )
-        : changeModel(model.id, `Couldn't delete ${model.label}.`, "not_installed", () =>
-            deleteFromHost(model),
-          );
+        ? changeModel(model.id, problem, "not_installed", () => deleteInUse(model), true)
+        : changeModel(model.id, problem, "not_installed", () => deleteFromHost(model));
     },
     collectDiagnostics: () =>
-      act("Couldn't collect diagnostics.", async () => {
+      act(t("settings.system.error.collectDiagnostics"), async () => {
         const { diagnostic } = await client.admin.collectDiagnostics();
         setDiagnostics(diagnostic);
       }),
     restart: (run?: () => Promise<void>) =>
       act(
-        "Couldn't restart ren.",
+        t("settings.system.error.restartFailed"),
         run ??
           (async () => {
             await client.admin.restartServer("Requested in ren settings");

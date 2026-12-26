@@ -1,0 +1,1378 @@
+{
+  "settings.about.checkForUpdates": "Check for updates",
+  "settings.about.earlierReleases": {
+    "rich": true,
+    "message": "Looking for earlier releases? <changelog>Full changelog</changelog>",
+    "description": "Footer prompt in About linking to the full changelog",
+    "slots": {
+      "changelog": "External link to the full changelog"
+    }
+  },
+  "settings.about.heading": "About",
+  "settings.about.latestReleaseNotes": "Latest release notes",
+  "settings.about.paseoCredit": "ren server is based on Paseo, © Paseo contributors, Apache License 2.0",
+  "settings.about.upToDate": "Up to date",
+  "settings.about.viewSource": "View source",
+  "settings.about.whatsNew": "What's new",
+  "settings.actions.add": "Add",
+  "settings.actions.clear": "Clear",
+  "settings.actions.confirmDelete": "Confirm delete",
+  "settings.actions.confirmRemove": "Confirm remove",
+  "settings.actions.create": "Create",
+  "settings.actions.delete": "Delete",
+  "settings.actions.edit": "Edit",
+  "settings.actions.refresh": "Refresh",
+  "settings.actions.remove": "Remove",
+  "settings.actions.retry": "Retry",
+  "settings.actions.undo": "Undo",
+  "settings.apiKey.antigravity.heading": "Gemini API key",
+  "settings.apiKey.antigravity.step1": "Threads run on your Google AI subscription as usual.",
+  "settings.apiKey.antigravity.step2": "When one runs out, Continue on API key picks up in the same thread, billed per token.",
+  "settings.apiKey.antigravity.step3": "Turn Use API key on or off here anytime. It applies to every Antigravity thread.",
+  "settings.apiKey.antigravity.step4": "Claude models through Antigravity run only on the subscription.",
+  "settings.apiKey.antigravity.subscriptionSubtitle": "Using your Google AI subscription",
+  "settings.apiKey.billedPerToken": "Billed per token",
+  "settings.apiKey.claude.heading": "Claude API key",
+  "settings.apiKey.claude.step1": "Threads run on your Claude subscription as usual.",
+  "settings.apiKey.claude.step2": "When one runs out, Continue on API key picks up in the same thread, billed per token.",
+  "settings.apiKey.claude.step3": "Turn Use API key on or off here anytime. It applies to threads on the primary host's default Claude Code account.",
+  "settings.apiKey.claude.step4": "Alternate accounts stay on their own sign-in.",
+  "settings.apiKey.claude.subscriptionSubtitle": "Using your Claude subscription",
+  "settings.apiKey.formHint": "Used only once you turn it on or continue a thread that ran out.",
+  "settings.apiKey.howItWorks": "How the API key works",
+  "settings.apiKey.removeFailed": {
+    "message": "Couldn't remove the key. {error}",
+    "description": "Error banner shown when removing a saved harness API key fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.apiKey.replace": "Replace",
+  "settings.apiKey.replaceDisabledTooltip": "Switch back before replacing the key",
+  "settings.apiKey.restartingThreads": "Restarting threads…",
+  "settings.apiKey.spend": "Spend",
+  "settings.apiKey.switchBack": "Switch back",
+  "settings.apiKey.switchBackConfirmTitle": "Switch back to subscription?",
+  "settings.apiKey.useApiKey": "Use API key",
+  "settings.apiKey.useApiKeyConfirmTitle": "Use API key?",
+  "settings.autoModel.auto": "Auto",
+  "settings.autoModel.chooseModel": "Choose a model to turn this on",
+  "settings.autoModel.fastestAvailable": "Fastest available",
+  "settings.autoModel.noFastModel": "No fast model installed",
+  "settings.autoModel.noneAvailable": "None available",
+  "settings.autoModel.noneRightNow": "No model available right now",
+  "settings.autoModel.using": {
+    "message": "Auto is using {target}",
+    "description": "Status line showing which model Auto mode currently selects",
+    "placeholders": {
+      "target": {
+        "type": "string",
+        "description": "Formatted harness and model label"
+      }
+    }
+  },
+  "settings.autoModel.usingRich": {
+    "rich": true,
+    "message": "Auto is using <target>model</target>",
+    "description": "Hint showing which model Auto mode currently selects, with an inline model badge",
+    "slots": {
+      "target": "Inline TargetLabel component showing the active harness and model"
+    }
+  },
+  "settings.dialog.close": "Close settings",
+  "settings.dialog.loadPageFailed": {
+    "message": "Couldn't load {page}",
+    "description": "Error boundary title when a lazy-loaded settings page fails to load",
+    "placeholders": {
+      "page": {
+        "type": "string",
+        "description": "Localized lowercase settings page name"
+      }
+    }
+  },
+  "settings.dialog.loadingPage": {
+    "message": "Loading {page}",
+    "description": "Loading label when a lazy-loaded settings page is loading",
+    "placeholders": {
+      "page": {
+        "type": "string",
+        "description": "Localized lowercase settings page name"
+      }
+    }
+  },
+  "settings.dictation.confirmDeleteModelAria": {
+    "message": "Confirm delete {model}",
+    "description": "Accessible label for confirming deletion of a local speech model",
+    "placeholders": {
+      "model": {
+        "type": "string",
+        "description": "Speech model display name"
+      }
+    }
+  },
+  "settings.dictation.deleteModelAria": {
+    "message": "Delete {model}",
+    "description": "Accessible label for deleting a local speech model",
+    "placeholders": {
+      "model": {
+        "type": "string",
+        "description": "Speech model display name"
+      }
+    }
+  },
+  "settings.dictation.download": "Download",
+  "settings.dictation.downloadFailed": "Download failed",
+  "settings.dictation.downloadModelAria": {
+    "message": "Download {model}",
+    "description": "Accessible label for downloading a local speech model",
+    "placeholders": {
+      "model": {
+        "type": "string",
+        "description": "Speech model display name"
+      }
+    }
+  },
+  "settings.dictation.engine.geminiLoadingNote": "Gemini is available once voice settings load",
+  "settings.dictation.engine.geminiNote": "Streams words as you speak and handles code and technical terms much better than local models. Needs a Gemini API key.",
+  "settings.dictation.engine.hostNote": "Runs offline on the primary host after you finish speaking. Private, no API key needed.",
+  "settings.dictation.engine.offNote": "No microphone in the composer",
+  "settings.dictation.engineLabel": "Engine",
+  "settings.dictation.gemini.addCredit": "Add credit",
+  "settings.dictation.gemini.advanced": "Advanced",
+  "settings.dictation.gemini.apiKeyLabel": "API key",
+  "settings.dictation.gemini.getKeyLink": "Get a key in Google AI Studio",
+  "settings.dictation.gemini.guidanceNoFallback": "Billed through Google AI Studio. Host dictation is off, so dictation won't work while no key is saved or if credit runs out.",
+  "settings.dictation.gemini.guidanceWithFallback": {
+    "message": "Billed through Google AI Studio. Falls back to {hostEngine} while no key is saved or if credit runs out.",
+    "description": "Guidance hint below the Gemini dictation API key field when host fallback is enabled",
+    "placeholders": {
+      "hostEngine": {
+        "type": "string",
+        "description": "Localized label for host dictation engine"
+      }
+    }
+  },
+  "settings.dictation.gemini.noKeyDisabled": "No key yet, and host dictation is off, so dictation won't work",
+  "settings.dictation.gemini.noKeyFallback": {
+    "message": "No key yet, so dictation uses {hostEngine}",
+    "description": "Status warning when Gemini dictation is selected without a key while host fallback is on",
+    "placeholders": {
+      "hostEngine": {
+        "type": "string",
+        "description": "Localized label for host dictation engine"
+      }
+    }
+  },
+  "settings.dictation.gemini.outOfCredit": "This key is out of credit, so dictation falls back to the primary host",
+  "settings.dictation.gemini.pasteKeyPlaceholder": "Paste an API key",
+  "settings.dictation.gemini.replaceKeyPlaceholder": "Type a new key to replace it",
+  "settings.dictation.gemini.test": "Test",
+  "settings.dictation.gemini.testNote": "Checks the key and model without recording",
+  "settings.dictation.gemini.testPassed": {
+    "message": "Connected to {model} in {ms} ms",
+    "description": "Success status after testing the Gemini dictation key and model",
+    "placeholders": {
+      "model": {
+        "type": "string",
+        "description": "Tested Gemini model ID"
+      },
+      "ms": {
+        "type": "number",
+        "description": "Connection latency in milliseconds"
+      }
+    }
+  },
+  "settings.dictation.loadVoiceFailed": {
+    "message": "Couldn't load voice settings. {error}",
+    "description": "Error banner when loading voice dictation configuration fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.dictation.loading": "Loading voice dictation",
+  "settings.dictation.loadsOffline": "Voice dictation loads once connected",
+  "settings.dictation.modelDownloading": {
+    "message": "{size}, {percent}% downloaded",
+    "description": "Subtitle for a local speech model currently downloading",
+    "placeholders": {
+      "size": {
+        "type": "string",
+        "description": "Formatted download size"
+      },
+      "percent": {
+        "type": "number",
+        "description": "Download completion percentage"
+      }
+    }
+  },
+  "settings.dictation.modelInUse": {
+    "message": "{size}, in use",
+    "description": "Subtitle for an installed local speech model currently used for dictation",
+    "placeholders": {
+      "size": {
+        "type": "string",
+        "description": "Formatted model size"
+      }
+    }
+  },
+  "settings.dictation.modelUnpacking": {
+    "message": "{size}, unpacking",
+    "description": "Subtitle for a local speech model being extracted after download",
+    "placeholders": {
+      "size": {
+        "type": "string",
+        "description": "Formatted model size"
+      }
+    }
+  },
+  "settings.dictation.notSetUpOnPrimaryHost": "Not set up on the primary host",
+  "settings.dictation.otherLocalModels": {
+    "message": "Other local models ({count})",
+    "description": "Disclosure button label for showing additional downloadable speech models",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of additional speech models"
+      }
+    }
+  },
+  "settings.dictation.recommended": "Recommended",
+  "settings.dictation.speechToText": "Speech to text",
+  "settings.dictation.title": "Voice dictation",
+  "settings.dirtyGuard.discard": "Discard",
+  "settings.dirtyGuard.keepEditing": "Keep editing",
+  "settings.dirtyGuard.prompt": "Discard unsaved changes?",
+  "settings.fields.account": "Account",
+  "settings.fields.harness": "Harness",
+  "settings.fields.model": "Model",
+  "settings.fields.name": "Name",
+  "settings.fields.none": "None",
+  "settings.fields.options": "Options",
+  "settings.fields.permissions": "Permissions",
+  "settings.fields.reasoning": "Reasoning",
+  "settings.general.dictation.subtitle": "Transcribe speech into the composer",
+  "settings.general.hostPrefsOffline": "Host preferences load once connected",
+  "settings.general.loadingHostPrefs": "Loading host preferences",
+  "settings.general.section.readingAndInput": "Reading & input",
+  "settings.general.section.threadAssistance": "Thread assistance",
+  "settings.general.surface.black": "Black",
+  "settings.general.surface.slate": "Slate",
+  "settings.general.surface.subtitle": "Cool gray or pure black",
+  "settings.general.surface.title": "Surface",
+  "settings.general.visuals.subtitle": "Renders inline charts and interactive mockups",
+  "settings.general.visuals.title": "Visuals",
+  "settings.harnessFields.chooseHarness": "Choose a harness",
+  "settings.harnessFields.harnessDefault": "Harness default",
+  "settings.harnessFields.modelDefault": "Model default",
+  "settings.harnesses.accounts.addEllipsis": "Add account…",
+  "settings.harnesses.accounts.addTitle": "Add account",
+  "settings.harnesses.accounts.antigravityRule1": {
+    "rich": true,
+    "message": "Antigravity terms prohibit pooling quota across accounts, and <cmd>agy</cmd> keeps a single sign-in slot per machine.",
+    "description": "Explainer item describing why Antigravity supports one account per machine",
+    "slots": {
+      "cmd": "Inline code formatting for the agy CLI command"
+    }
+  },
+  "settings.harnesses.accounts.antigravityRule2": {
+    "rich": true,
+    "message": "To switch accounts manually, run <logout>agy logout</logout> and <login>agy login</login> in a terminal.",
+    "description": "Explainer item describing how to switch Antigravity accounts manually",
+    "slots": {
+      "logout": "Inline code formatting for the logout command",
+      "login": "Inline code formatting for the login command"
+    }
+  },
+  "settings.harnesses.accounts.antigravityRule3": {
+    "rich": true,
+    "message": "For extra capacity on this account, turn on AI credit overages in <cmd>agy</cmd> <settings>/settings</settings>.",
+    "description": "Explainer item describing AI credit overages when Gemini API key fallback is not available",
+    "slots": {
+      "cmd": "Inline code formatting for the agy CLI command",
+      "settings": "Inline code formatting for the /settings command"
+    }
+  },
+  "settings.harnesses.accounts.antigravityRule3WithApiKey": {
+    "rich": true,
+    "message": "For extra capacity on this account, turn on AI credit overages in <cmd>agy</cmd> <settings>/settings</settings> or use the Gemini API key below.",
+    "description": "Explainer item describing AI credit overages and Gemini API key fallback",
+    "slots": {
+      "cmd": "Inline code formatting for the agy CLI command",
+      "settings": "Inline code formatting for the /settings command"
+    }
+  },
+  "settings.harnesses.accounts.checkingSignIn": "Checking sign-in…",
+  "settings.harnesses.accounts.configDir": "Config directory",
+  "settings.harnesses.accounts.default": "Default",
+  "settings.harnesses.accounts.heading": "Accounts",
+  "settings.harnesses.accounts.namePlaceholder": "Alternate",
+  "settings.harnesses.accounts.notSignedIn": "Not signed in",
+  "settings.harnesses.accounts.notSignedInYet": "Not signed in yet",
+  "settings.harnesses.accounts.removeAria": {
+    "message": "Remove {account}",
+    "description": "Accessible label for removing an alternate harness account",
+    "placeholders": {
+      "account": {
+        "type": "string",
+        "description": "Alternate account label"
+      }
+    }
+  },
+  "settings.harnesses.accounts.removeTooltip": "Remove account",
+  "settings.harnesses.accounts.settingUp": "Setting up…",
+  "settings.harnesses.accounts.signInAgain": "Sign in again",
+  "settings.harnesses.accounts.signInAgainAria": {
+    "message": "Sign in again for {account}",
+    "description": "Accessible label for signing in again to an alternate harness account",
+    "placeholders": {
+      "account": {
+        "type": "string",
+        "description": "Alternate account label"
+      }
+    }
+  },
+  "settings.harnesses.accounts.signedIn": "Signed in",
+  "settings.harnesses.accounts.singleAccount": "Single account",
+  "settings.harnesses.accounts.whyOneAccount": "Why only one account",
+  "settings.harnesses.addAria": {
+    "message": "Add {title}",
+    "description": "Accessible label for adding a harness from the catalog",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "settings.harnesses.addEllipsis": "Add harness…",
+  "settings.harnesses.addTitle": "Add harness",
+  "settings.harnesses.allInstalled": "All available harnesses are installed",
+  "settings.harnesses.copiedDiagnostic": "Copied diagnostic",
+  "settings.harnesses.copyDiagnostic": "Copy diagnostic",
+  "settings.harnesses.copyDiagnosticFailed": "Couldn't copy the diagnostic. Try again.",
+  "settings.harnesses.createProfilePrompt": {
+    "rich": true,
+    "message": "Reuse a model and permissions? <action>Create a profile</action>",
+    "description": "Cross-link below the harnesses list pointing to Profiles settings",
+    "slots": {
+      "action": "Inline action button that opens Profiles settings"
+    }
+  },
+  "settings.harnesses.emptyDetailNamedHost": {
+    "message": "Install a supported CLI harness on {host}, then refresh.",
+    "description": "Empty state detail when no harnesses are installed on a named remote host",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Remote host display name"
+      }
+    }
+  },
+  "settings.harnesses.emptyDetailPrimaryHost": "Install a supported CLI harness on the primary host, then refresh.",
+  "settings.harnesses.emptyTitle": "No harnesses",
+  "settings.harnesses.enabled": "Enabled",
+  "settings.harnesses.enabledAria": {
+    "message": "{harness} enabled",
+    "description": "Accessible label for toggling whether a harness is enabled",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "settings.harnesses.install": "Install",
+  "settings.harnesses.installAria": {
+    "message": "Install {title}",
+    "description": "Accessible label for opening a harness installation link",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "settings.harnesses.installCliToUse": "Install CLI to use",
+  "settings.harnesses.instructionsSetCount": {
+    "message": "{count} set for {names}",
+    "description": "Subtitle on a harness's Instructions row showing how many instruction layers are configured",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of configured instruction layers"
+      },
+      "names": {
+        "type": "string",
+        "description": "Formatted list of harness and model family names"
+      }
+    }
+  },
+  "settings.harnesses.instructionsSetNone": {
+    "message": "None set for {names}",
+    "description": "Subtitle on a harness's Instructions row when no instruction layers are configured",
+    "placeholders": {
+      "names": {
+        "type": "string",
+        "description": "Formatted list of harness and model family names"
+      }
+    }
+  },
+  "settings.harnesses.leadNamedHost": {
+    "message": "The coding CLIs ren runs on {host}. Turn them on, keep them updated, or add alternate accounts.",
+    "description": "Lead paragraph at the top of Harnesses settings for a named remote host",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Remote host display name"
+      }
+    }
+  },
+  "settings.harnesses.leadPrimaryHost": "The coding CLIs ren runs on the primary host. Turn them on, keep them updated, or add alternate accounts.",
+  "settings.harnesses.loadErrorTitle": "Couldn't load harnesses",
+  "settings.harnesses.loadFailed": {
+    "message": "Couldn't load harnesses. {error}",
+    "description": "Error banner shown when loading the host's harness list fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.harnesses.loading": "Loading harnesses",
+  "settings.harnesses.models": "Models",
+  "settings.harnesses.noMatches": {
+    "message": "No matches for “{query}”",
+    "description": "Empty search result heading in Add harness",
+    "placeholders": {
+      "query": {
+        "type": "string",
+        "description": "User search query"
+      }
+    }
+  },
+  "settings.harnesses.offCount": {
+    "message": "{count} off",
+    "description": "Badge showing how many installed harnesses are currently turned off",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of disabled harnesses"
+      }
+    }
+  },
+  "settings.harnesses.offWarning.detailNamedHost": {
+    "plural": {
+      "one": "{count} harness is installed on {host}, but turned off. Turn one on below to start threads.",
+      "other": "{count} harnesses are installed on {host}, but turned off. Turn one on below to start threads."
+    },
+    "description": "Warning detail when all installed harnesses on a named remote host are turned off",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Remote host display name"
+      }
+    }
+  },
+  "settings.harnesses.offWarning.detailPrimaryHost": {
+    "plural": {
+      "one": "{count} harness is installed on the primary host, but turned off. Turn one on below to start threads.",
+      "other": "{count} harnesses are installed on the primary host, but turned off. Turn one on below to start threads."
+    },
+    "description": "Warning detail when all installed harnesses on the primary host are turned off"
+  },
+  "settings.harnesses.offWarning.title": "Turn on a harness to start threads",
+  "settings.harnesses.offlineDetail": "Harnesses load once reconnected.",
+  "settings.harnesses.placement.notInstalled": "Not installed",
+  "settings.harnesses.placement.unavailable": "Unavailable",
+  "settings.harnesses.refreshAria": "Refresh harnesses",
+  "settings.harnesses.refreshing": "Refreshing harnesses",
+  "settings.harnesses.runDiagnosticFailed": {
+    "message": "Couldn't run the diagnostic. {error}",
+    "description": "Error banner shown when running a harness diagnostic fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.harnesses.searchAria": "Search harnesses",
+  "settings.harnesses.searchPlaceholder": "Search harnesses…",
+  "settings.harnesses.tryAnotherName": "Try another name.",
+  "settings.harnesses.update": "Update",
+  "settings.harnesses.updateAria": {
+    "message": "Update {harness}",
+    "description": "Accessible label for updating a harness",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "settings.hostBanner.loadFailed": {
+    "message": "Couldn't load everything from the host. {error}",
+    "description": "Error banner shown when loading host settings partially or completely fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.hosts.actions.confirmRestart": "Confirm restart",
+  "settings.hosts.actions.restart": "Restart",
+  "settings.hosts.addFailed": "Couldn't add the host.",
+  "settings.hosts.addHost": "Add host",
+  "settings.hosts.changeHost": "Change",
+  "settings.hosts.changeHostAria": "Change host",
+  "settings.hosts.diagnostics.copied": "Copied diagnostics",
+  "settings.hosts.diagnostics.copyFailed": "Couldn't copy. Download the report or select the text instead.",
+  "settings.hosts.diagnostics.copyFailedPaired": "Couldn't copy. Select the text instead.",
+  "settings.hosts.diagnostics.title": "Diagnostics",
+  "settings.hosts.enableAria": {
+    "message": "Enable {host}",
+    "description": "Accessible label for toggling whether a remote host is enabled",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Remote host display name"
+      }
+    }
+  },
+  "settings.hosts.fact.clients": "Clients",
+  "settings.hosts.fact.clientsConnected": {
+    "message": "{count} connected",
+    "description": "Host fact value showing the number of connected clients",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of connected client sessions"
+      }
+    }
+  },
+  "settings.hosts.fact.listen": "Listen",
+  "settings.hosts.fact.version": "Version",
+  "settings.hosts.fields.connection": "Connection",
+  "settings.hosts.fields.connectionHint": "Connect over SSH, direct host:port, or a wss:// URL.",
+  "settings.hosts.fields.connectionPlaceholder": "ssh://user@host, host:port, or wss://…",
+  "settings.hosts.fields.keepConnectionPlaceholder": "Leave blank to keep current connection",
+  "settings.hosts.fields.label": "Label",
+  "settings.hosts.fields.labelPlaceholder": "Optional display name",
+  "settings.hosts.lead": "Computers running ren. Connect another Mac or server to run threads and projects there.",
+  "settings.hosts.loadingDetails": "Loading host details",
+  "settings.hosts.loadingRemote": "Loading remote hosts",
+  "settings.hosts.primaryStatus.dev": {
+    "message": "Dev on {host}",
+    "description": "Primary host status line when running in development mode",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Server host address"
+      }
+    }
+  },
+  "settings.hosts.primaryStatus.running": {
+    "message": "Running on {host}",
+    "description": "Primary host status line when the server mode is unknown",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Server host address"
+      }
+    }
+  },
+  "settings.hosts.primaryStatus.service": {
+    "message": "Background service on {host}",
+    "description": "Primary host status line when running as a background service",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Server host address"
+      }
+    }
+  },
+  "settings.hosts.primaryStatus.terminal": {
+    "message": "Running in terminal on {host}",
+    "description": "Primary host status line when running interactively in a terminal",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Server host address"
+      }
+    }
+  },
+  "settings.hosts.primaryStatus.withClients": {
+    "plural": {
+      "one": "{server}, {count} client",
+      "other": "{server}, {count} clients"
+    },
+    "description": "Primary host status line appending the connected client count",
+    "placeholders": {
+      "server": {
+        "type": "string",
+        "description": "Formatted primary host mode and address"
+      }
+    }
+  },
+  "settings.hosts.remoteAccess.defaultSubtitle": "Open ren from iPhone, iPad, or another computer",
+  "settings.hosts.remoteAccess.enableHttps": "Enable HTTPS certificates in Tailscale",
+  "settings.hosts.remoteAccess.funnelMayExpose": "Tailscale Funnel may expose ren",
+  "settings.hosts.remoteAccess.state.needsSetup": "Needs setup",
+  "settings.hosts.remoteAccess.state.off": "Off",
+  "settings.hosts.remoteAccess.state.public": "Public",
+  "settings.hosts.remoteAccess.usesPort": {
+    "message": "Tailscale uses port {port}",
+    "description": "Subtitle on the primary host remote access row when Tailscale already uses the serve port",
+    "placeholders": {
+      "port": {
+        "type": "number",
+        "description": "TCP port number configured in Tailscale"
+      }
+    }
+  },
+  "settings.hosts.remoteEmpty": "No remote hosts yet",
+  "settings.hosts.remoteOffline": "Reconnect to the primary host to manage remote hosts",
+  "settings.hosts.removeFailed": "Couldn't remove the host.",
+  "settings.hosts.restartServiceTooltip": "Restarts ren and its background service",
+  "settings.hosts.restartTooltip": "Restarts ren",
+  "settings.hosts.section.remote": "Remote hosts",
+  "settings.hosts.updateFailed": "Couldn't update the host.",
+  "settings.hosts.updateNamedFailed": {
+    "message": "Couldn't update “{host}”. {error}",
+    "description": "Global failure notice when toggling a remote host fails after leaving Hosts settings",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Remote host display label"
+      },
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.instructions.add.emptyDetail": "Every available harness and model already has instructions.",
+  "settings.instructions.add.emptyTitle": "Everything added",
+  "settings.instructions.add.harnessesNote": "For how a tool works, like when it starts subagents.",
+  "settings.instructions.add.modelsNote": "For how a model behaves, like writing too much, in any harness.",
+  "settings.instructions.addEllipsis": "Add harness or model…",
+  "settings.instructions.addTitle": "Add harness or model",
+  "settings.instructions.chipLabel": {
+    "message": "Instructions: {layers}",
+    "description": "Composer chip label summarizing active instruction layers",
+    "placeholders": {
+      "layers": {
+        "type": "string",
+        "description": "Formatted list of active instruction layer names"
+      }
+    }
+  },
+  "settings.instructions.everyThread": "Every thread",
+  "settings.instructions.inactiveCount": {
+    "message": "Inactive ({count})",
+    "description": "Disclosure button label for instructions configured for uninstalled or inactive harnesses",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of inactive harness instruction entries"
+      }
+    }
+  },
+  "settings.instructions.lead": "What your threads should always know. They read this when they start and follow it throughout.",
+  "settings.instructions.loadEveryThreadFailed": {
+    "message": "Couldn't load the instructions for every thread. {error}",
+    "description": "Error banner when reading the host's global instructions fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.instructions.loadFailed": {
+    "message": "Couldn't load instructions. {error}",
+    "description": "Error banner shown when loading custom instructions fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.instructions.loading": "Loading instructions",
+  "settings.instructions.notConnected": "Not connected to the primary host.",
+  "settings.instructions.notSet": "Not set",
+  "settings.instructions.note.harness": {
+    "message": "Added after your Every thread instructions, only in {label} threads. Applies when they start or reload.",
+    "description": "Helper text below the harness-scoped instructions editor",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "settings.instructions.note.model": {
+    "message": "Added after your Every thread instructions, only in threads running {label}. Applies when they start or reload.",
+    "description": "Helper text below the model- or family-scoped instructions editor",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Model or model family display name"
+      }
+    }
+  },
+  "settings.instructions.note.thread": "Applies to every thread on the primary host when it starts or reloads.",
+  "settings.instructions.placeholder.harness": "For example: Don't start subagents unless I ask.",
+  "settings.instructions.placeholder.model": "For example: You tend to over-explain. Keep replies under five sentences.",
+  "settings.instructions.placeholder.thread": "For example: I'm new to Rust, so explain the why. Start with the answer, then the details. Ask before adding dependencies or deleting files.",
+  "settings.instructions.removeFailed": {
+    "message": "Couldn't remove these instructions. {error}",
+    "description": "Error banner shown when removing scoped instructions fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.instructions.saveFailed": {
+    "message": "Couldn't save these instructions. {error}",
+    "description": "Error banner shown when saving instructions fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.instructions.section.byHarnessOrModel": "By harness or model",
+  "settings.instructions.section.byHarnessOrModelNote": "Each one has its own habits. Correct one here without changing the rest.",
+  "settings.instructions.section.global": "Global",
+  "settings.instructions.tooLong": {
+    "message": "Keep instructions under {max} characters.",
+    "description": "Validation error when instructions exceed the maximum character limit",
+    "placeholders": {
+      "max": {
+        "type": "number",
+        "description": "Maximum allowed character count"
+      }
+    }
+  },
+  "settings.instructions.turnOnHarness": "Turn on a harness",
+  "settings.instructions.useSkillPrompt": {
+    "rich": true,
+    "message": "Only matters for certain tasks? <action>Use a skill</action>",
+    "description": "Cross-link below the instructions list pointing to Skills settings",
+    "slots": {
+      "action": "Inline action button that opens Skills settings"
+    }
+  },
+  "settings.modelField.selectModel": "Select model",
+  "settings.nav.about": "About ren",
+  "settings.nav.aboutVersionAria": {
+    "message": "About ren v{version}",
+    "description": "Accessible label for the version button in the settings sidebar footer",
+    "placeholders": {
+      "version": {
+        "type": "string",
+        "description": "Current ren version string"
+      }
+    }
+  },
+  "settings.nav.configuringHost": "Configuring host",
+  "settings.nav.general": "General",
+  "settings.nav.group.app": "App",
+  "settings.nav.group.host": "Host",
+  "settings.nav.harnesses": "Harnesses",
+  "settings.nav.hostOffline": "Offline",
+  "settings.nav.hostOnline": "Online",
+  "settings.nav.hosts": "Hosts",
+  "settings.nav.instructions": "Instructions",
+  "settings.nav.loadingName.about": "about ren",
+  "settings.nav.loadingName.general": "general settings",
+  "settings.nav.loadingName.harnesses": "harnesses",
+  "settings.nav.loadingName.hosts": "hosts",
+  "settings.nav.loadingName.instructions": "instructions",
+  "settings.nav.loadingName.profiles": "profiles",
+  "settings.nav.loadingName.projects": "projects",
+  "settings.nav.loadingName.schedules": "schedules",
+  "settings.nav.loadingName.shortcuts": "keyboard shortcuts",
+  "settings.nav.loadingName.skills": "skills",
+  "settings.nav.more": "More",
+  "settings.nav.profiles": "Profiles",
+  "settings.nav.projects": "Projects",
+  "settings.nav.schedules": "Schedules",
+  "settings.nav.sections": "Settings sections",
+  "settings.nav.settings": "Settings",
+  "settings.nav.shortcuts": "Keyboard shortcuts",
+  "settings.nav.shortcutsShort": "Shortcuts",
+  "settings.nav.skills": "Skills",
+  "settings.profiles.editor.instructionsHint": "New threads only",
+  "settings.profiles.editor.instructionsPlaceholder": "For example: Review only. Don't edit files, and list the most serious problems first.",
+  "settings.profiles.editor.namePlaceholder": "e.g. Opus Extra",
+  "settings.profiles.editor.notesHint": "Shown in picker and to orchestrating threads",
+  "settings.profiles.editor.notesLabel": "Notes",
+  "settings.profiles.editor.notesPlaceholder": "When to use this profile…",
+  "settings.profiles.editor.optionsLoadFailed": {
+    "message": "Couldn't load this model's options. {error}",
+    "description": "Error banner when loading model-specific options in the profile editor fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.profiles.emptyDetail": "Save harness, model, reasoning, and permissions as reusable setups.",
+  "settings.profiles.emptyTitle": "No profiles yet",
+  "settings.profiles.lead": "Saved setups of harness, model, permissions, and starter instructions. Pick one for a new thread, subagent, or schedule.",
+  "settings.profiles.loadErrorTitle": "Couldn't load profiles",
+  "settings.profiles.loading": "Loading profiles",
+  "settings.profiles.newProfile": "New profile",
+  "settings.profiles.useInstructionsPrompt": {
+    "rich": true,
+    "message": "Want instructions on every thread instead? <action>Use instructions</action>",
+    "description": "Cross-link below the profiles list pointing to Instructions settings",
+    "slots": {
+      "action": "Inline action button that opens Instructions settings"
+    }
+  },
+  "settings.projects.addProject": "Add project",
+  "settings.projects.configError.invalid": "ren.json in this project isn't valid, so ren can't change it. Fix it in the repository first.",
+  "settings.projects.configError.notFound": "This project is no longer on the host.",
+  "settings.projects.configError.stale": "ren.json changed on the host. Save again to apply your edit to the new version.",
+  "settings.projects.configError.writeFailed": "Couldn't write ren.json.",
+  "settings.projects.default.groupHarnesses": "Harnesses",
+  "settings.projects.default.groupProfiles": "Profiles",
+  "settings.projects.default.lastUsed": "Last used",
+  "settings.projects.default.removedProfile": "Removed profile",
+  "settings.projects.editor.defaultBaseBranch": "Default base branch",
+  "settings.projects.editor.defaultHarness": "Default harness",
+  "settings.projects.editor.displayName": "Display name",
+  "settings.projects.editor.repoDefault": "Repository default",
+  "settings.projects.editor.selectDefaultHarness": "Select default harness",
+  "settings.projects.editor.setupHintLines": "One command per line, saved to ren.json.",
+  "settings.projects.editor.setupHintMultiline": "Some steps span several lines, so edit them in ren.json.",
+  "settings.projects.editor.setupHintString": "Saved to ren.json as one script.",
+  "settings.projects.editor.worktreeSetup": "Worktree setup command",
+  "settings.projects.emptyDetail": "Add a local path, clone from GitHub, or start a new directory.",
+  "settings.projects.emptyTitle": "No projects yet",
+  "settings.projects.lead": "Registered repositories and directories. Set a default harness, base branch, or worktree setup command per project.",
+  "settings.projects.mainCheckoutUpdate.subtitle": "Fast-forwards clean, idle main checkouts after fetch",
+  "settings.projects.mainCheckoutUpdate.title": "Keep main checkout up to date",
+  "settings.projects.removeFailed": {
+    "message": "Couldn't remove the project. {error}",
+    "description": "Error banner shown when removing a project fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.projects.removeWarning.dir": "Removing it stops its terminals. Its directory stays on disk.",
+  "settings.projects.removeWarning.dirWithThreads": {
+    "plural": {
+      "one": "Removing it archives its {count} thread and stops its terminals. Its directory stays on disk.",
+      "other": "Removing it archives its {count} threads and stops its terminals. Its directory stays on disk."
+    },
+    "description": "Confirmation note explaining what happens when removing a non-Git project that has threads"
+  },
+  "settings.projects.removeWarning.git": "Removing it deletes the worktrees ren manages for it and stops its terminals. Its main checkout stays on disk.",
+  "settings.projects.removeWarning.gitWithThreads": {
+    "plural": {
+      "one": "Removing it archives its {count} thread, deletes the worktrees ren manages for it, and stops its terminals. Its main checkout stays on disk.",
+      "other": "Removing it archives its {count} threads, deletes the worktrees ren manages for it, and stops its terminals. Its main checkout stays on disk."
+    },
+    "description": "Confirmation note explaining what happens when removing a Git project that has threads"
+  },
+  "settings.projects.renameFailed": {
+    "message": "Couldn't rename the project. {error}",
+    "description": "Inline field error when renaming a project fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.projects.saveBaseBranchFailed": {
+    "message": "Couldn't save the base branch. {error}",
+    "description": "Inline field error when saving a project's default base branch fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.projects.saveSetupFailed": {
+    "message": "Couldn't save the setup command. {error}",
+    "description": "Inline field error when saving a project's worktree setup command fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.projects.section.git": "Git",
+  "settings.promptPredictions.autoHint": "Auto prefers the fastest available model",
+  "settings.promptPredictions.loading": "Loading prompt predictions",
+  "settings.promptPredictions.title": "Prompt predictions",
+  "settings.promptPredictions.toggleSubtitle": "Predicts follow-ups in the composer while you read",
+  "settings.promptPredictions.toggleTitle": "Suggest likely next replies",
+  "settings.remoteAccess.actions.checkAgain": "Check again",
+  "settings.remoteAccess.actions.getTailscale": "Get Tailscale",
+  "settings.remoteAccess.actions.openAdmin": "Open Tailscale's admin page",
+  "settings.remoteAccess.actions.turnOff": "Turn off",
+  "settings.remoteAccess.actions.turnOn": "Turn on",
+  "settings.remoteAccess.address": "Address",
+  "settings.remoteAccess.aside.enableHttpsTitle": "Turn on HTTPS certificates",
+  "settings.remoteAccess.aside.freePortTitle": "Free the port",
+  "settings.remoteAccess.aside.httpsEnabled": "HTTPS certificates are on",
+  "settings.remoteAccess.aside.makePrivateStep1": "Turn off remote access here, or run the command on the primary host.",
+  "settings.remoteAccess.aside.makePrivateStep2": "If ren is still public after that, turn off Tailscale Funnel on the primary host too.",
+  "settings.remoteAccess.aside.makePrivateTitle": "Make ren private again",
+  "settings.remoteAccess.aside.portFree": {
+    "message": "Port {port} is free",
+    "description": "Status line indicating the remote access serve port is available",
+    "placeholders": {
+      "port": {
+        "type": "number",
+        "description": "TCP port number"
+      }
+    }
+  },
+  "settings.remoteAccess.aside.signedOut": "Signed out",
+  "settings.remoteAccess.aside.tailscaleInstalled": "Tailscale is installed",
+  "settings.remoteAccess.aside.waitingForTailscale": "Remote access is waiting for Tailscale",
+  "settings.remoteAccess.aside.whatTailscaleAdds": "What Tailscale adds",
+  "settings.remoteAccess.checkFailedTitle": "Couldn't check remote access",
+  "settings.remoteAccess.checking": "Checking remote access",
+  "settings.remoteAccess.commandInspect": "Command to see what's there",
+  "settings.remoteAccess.commandTurnOff": "Command to turn it off",
+  "settings.remoteAccess.commandTurnOn": "Command to turn it on",
+  "settings.remoteAccess.conflictStepFunnel": {
+    "message": "Turn off Tailscale Funnel for port {port} on the primary host.",
+    "description": "Resolution step when Tailscale Funnel is exposing the serve port publicly",
+    "placeholders": {
+      "port": {
+        "type": "number",
+        "description": "TCP port number"
+      }
+    }
+  },
+  "settings.remoteAccess.conflictStepLook": "Run the command to see what Tailscale serves.",
+  "settings.remoteAccess.conflictStepRecheck": "Come back here and check again.",
+  "settings.remoteAccess.conflictStepRemove": {
+    "message": "Remove what Tailscale serves on port {port}.",
+    "description": "Resolution step when Tailscale already serves another target on the port",
+    "placeholders": {
+      "port": {
+        "type": "number",
+        "description": "TCP port number"
+      }
+    }
+  },
+  "settings.remoteAccess.copyAddress": "Copy address",
+  "settings.remoteAccess.deviceGuideNote": "In the ren app, enter the address above instead.",
+  "settings.remoteAccess.deviceGuideTitle": "iPhone and iPad",
+  "settings.remoteAccess.deviceStep1": "Install Tailscale on the device and sign in to the same Tailscale network.",
+  "settings.remoteAccess.deviceStep2": "Scan the code with the Camera app to open ren in Safari.",
+  "settings.remoteAccess.deviceStep3": "Tap Share, then Add to Home Screen.",
+  "settings.remoteAccess.httpsStep1": "Open Tailscale's admin page and go to DNS.",
+  "settings.remoteAccess.httpsStep2": "Under HTTPS Certificates, choose Enable HTTPS.",
+  "settings.remoteAccess.httpsStep3": "Come back here and turn on remote access.",
+  "settings.remoteAccess.qrAria": {
+    "message": "QR code for {url}",
+    "description": "Accessible label for the remote access QR code SVG",
+    "placeholders": {
+      "url": {
+        "type": "string",
+        "description": "Remote access URL encoded in the QR code"
+      }
+    }
+  },
+  "settings.remoteAccess.readyPoint1Detail": "Only devices signed in to your Tailscale network can connect.",
+  "settings.remoteAccess.readyPoint1Title": "Private to your tailnet",
+  "settings.remoteAccess.readyPoint2Detail": "Tailscale issues and renews the certificate.",
+  "settings.remoteAccess.readyPoint2Title": "Automatic HTTPS",
+  "settings.remoteAccess.service.commandLabel": "Command to install it",
+  "settings.remoteAccess.service.heading": "Background service",
+  "settings.remoteAccess.service.installedDetail": "It takes over once you stop ren in the terminal.",
+  "settings.remoteAccess.service.installedTitle": "Installed",
+  "settings.remoteAccess.service.terminalDetail": "ren stops when you close the terminal. The background service keeps it running and starts it at login.",
+  "settings.remoteAccess.service.terminalTitle": "ren is running in a terminal",
+  "settings.remoteAccess.state.privateTailscale": "Private over Tailscale",
+  "settings.remoteAccess.state.publicFunnel": "Public through Tailscale Funnel",
+  "settings.remoteAccess.state.tailscaleConnected": "Tailscale connected",
+  "settings.remoteAccess.status.activeDetail": "Only devices on your Tailscale network can open ren.",
+  "settings.remoteAccess.status.activeTitle": "Remote access is on",
+  "settings.remoteAccess.status.conflictPortDetailNamed": {
+    "message": "Tailscale already serves {service} there. Free the port, then check again.",
+    "description": "Conflict detail naming the existing service occupying the remote access port",
+    "placeholders": {
+      "service": {
+        "type": "string",
+        "description": "Target currently served by Tailscale"
+      }
+    }
+  },
+  "settings.remoteAccess.status.conflictPortDetailOther": "Tailscale already serves something else there. Free the port, then check again.",
+  "settings.remoteAccess.status.conflictPortTitle": {
+    "message": "Port {port} is taken",
+    "description": "Conflict heading when another Tailscale service occupies the remote access port",
+    "placeholders": {
+      "port": {
+        "type": "number",
+        "description": "TCP port number"
+      }
+    }
+  },
+  "settings.remoteAccess.status.conflictPublicDetail": {
+    "message": "Tailscale Funnel opens ren's port to the internet through port {port}. Stop it, then check again.",
+    "description": "Conflict detail when Tailscale Funnel publicly exposes ren's port",
+    "placeholders": {
+      "port": {
+        "type": "number",
+        "description": "TCP port number"
+      }
+    }
+  },
+  "settings.remoteAccess.status.conflictPublicTitle": "ren may be public",
+  "settings.remoteAccess.status.conflictTailnetDetail": {
+    "message": "Its settings for port {port} point there, and ren can't change them. Remove them, then check again.",
+    "description": "Conflict detail when an existing tailnet Serve entry points at ren's port",
+    "placeholders": {
+      "port": {
+        "type": "number",
+        "description": "TCP port number"
+      }
+    }
+  },
+  "settings.remoteAccess.status.conflictTailnetTitle": "Tailscale already uses ren's port",
+  "settings.remoteAccess.status.disconnectedDetail": "Open Tailscale on the primary host and connect, then check again.",
+  "settings.remoteAccess.status.disconnectedTitle": "Tailscale isn't connected",
+  "settings.remoteAccess.status.missingDetail": "ren uses Tailscale to reach the primary host from your other devices. Install it here first.",
+  "settings.remoteAccess.status.missingTitle": "Tailscale isn't installed",
+  "settings.remoteAccess.status.noHttpsDetail": "Turn on HTTPS certificates for your Tailscale network, then turn on remote access.",
+  "settings.remoteAccess.status.noHttpsTitle": "Tailscale needs HTTPS",
+  "settings.remoteAccess.status.publicDetail": "Tailscale Funnel lets anyone on the internet open ren. Turn remote access off to stop it.",
+  "settings.remoteAccess.status.publicTitle": "Remote access is public",
+  "settings.remoteAccess.status.readyDetail": "Open ren from your phone, tablet, or another computer.",
+  "settings.remoteAccess.status.readyTitle": "Remote access is off",
+  "settings.remoteAccess.status.signedOutDetail": "Sign in to Tailscale on the primary host, then check again.",
+  "settings.remoteAccess.status.signedOutTitle": "Tailscale is signed out",
+  "settings.remoteAccess.tailscaleStep1Detail": "Your devices reach the primary host over your own Tailscale network, not the open internet.",
+  "settings.remoteAccess.tailscaleStep1Title": "Private connection",
+  "settings.remoteAccess.tailscaleStep2Detail": "Tailscale gives ren a secure address and renews its certificate.",
+  "settings.remoteAccess.tailscaleStep2Title": "Automatic HTTPS",
+  "settings.remoteAccess.title": "Remote access",
+  "settings.remoteAccess.viewOnly.subtitle": "To change remote access, open this page on the host that runs ren.",
+  "settings.remoteAccess.viewOnly.title": "Connected from another device",
+  "settings.schedules.alreadyBusy": "Already busy",
+  "settings.schedules.alreadySaving": "Already saving",
+  "settings.schedules.detail.archiveThread": "Archive thread",
+  "settings.schedules.detail.ends": "Ends",
+  "settings.schedules.detail.keepThread": "Keep thread",
+  "settings.schedules.detail.nextRun": "Next run",
+  "settings.schedules.detail.noRunsYet": "No runs yet",
+  "settings.schedules.detail.openThread": "Open thread",
+  "settings.schedules.detail.pause": "Pause",
+  "settings.schedules.detail.resume": "Resume",
+  "settings.schedules.detail.runNow": "Run now",
+  "settings.schedules.detail.runs": "Runs",
+  "settings.schedules.detail.showAll": "Show all",
+  "settings.schedules.detail.showEarlierRuns": "Show earlier runs",
+  "settings.schedules.detail.showLess": "Show less",
+  "settings.schedules.detail.succeeded": "Succeeded",
+  "settings.schedules.detail.threadArchived": "Thread archived",
+  "settings.schedules.detail.whenDone": "When done",
+  "settings.schedules.editScheduleAria": "Edit schedule",
+  "settings.schedules.editor.chooseProject": "Choose a project",
+  "settings.schedules.editor.createFailedTitle": "Couldn't create schedule",
+  "settings.schedules.editor.expressionPlaceholder": "minute hour day month weekday",
+  "settings.schedules.editor.noMatchingTimeZones": "No matching time zones",
+  "settings.schedules.editor.noProfile": "No profile",
+  "settings.schedules.editor.optionalPlaceholder": "Optional",
+  "settings.schedules.editor.promptPlaceholder": "What each run should do…",
+  "settings.schedules.editor.saveFailedTitle": "Couldn't save schedule",
+  "settings.schedules.editor.searchProjects": "Search projects",
+  "settings.schedules.editor.searchTimeZones": "Search time zones",
+  "settings.schedules.emptyDetail": "Create one here, or ask a thread to repeat a task, like “look for flaky tests every morning”.",
+  "settings.schedules.emptyTitle": "No schedules yet",
+  "settings.schedules.fallbackTitle": "Schedule",
+  "settings.schedules.fields.expression": "Expression",
+  "settings.schedules.fields.location": "Location",
+  "settings.schedules.fields.profile": "Profile",
+  "settings.schedules.fields.project": "Project",
+  "settings.schedules.fields.prompt": "Prompt",
+  "settings.schedules.fields.repeats": "Repeats",
+  "settings.schedules.fields.timeZone": "Time zone",
+  "settings.schedules.initFailed": "Couldn't initialize schedules data",
+  "settings.schedules.initStoreFailed": "Couldn't initialize schedules store",
+  "settings.schedules.lastRunFailed": "Last run failed",
+  "settings.schedules.lead": "Recurring tasks that start a fresh thread each run. Create one here, or ask any thread to repeat a task.",
+  "settings.schedules.liveBadge": "Running",
+  "settings.schedules.loadErrorTitle": "Couldn't load schedules",
+  "settings.schedules.loading": "Loading schedules",
+  "settings.schedules.location.mainCheckout": "Main checkout",
+  "settings.schedules.location.newWorktree": "New worktree",
+  "settings.schedules.newSchedule": "New schedule",
+  "settings.schedules.notFound": "Schedule not found",
+  "settings.schedules.readSavedFailed": "Couldn't read the saved schedule.",
+  "settings.skills.confirmDeleteAria": {
+    "message": "Confirm delete, {name}. Deletes your edits.",
+    "description": "Accessible label for confirming deletion of a customized built-in skill",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Skill name"
+      }
+    }
+  },
+  "settings.skills.confirmReplace": "Confirm replace",
+  "settings.skills.confirmReplaceAria": {
+    "message": "Confirm replace, {name}. Replaces your copy.",
+    "description": "Accessible label for confirming replacement of a user-modified built-in skill",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Skill name"
+      }
+    }
+  },
+  "settings.skills.deletesEdits": "Deletes your edits",
+  "settings.skills.enabledAria": {
+    "message": "{name} enabled",
+    "description": "Accessible label for toggling whether a built-in skill is enabled",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Skill name"
+      }
+    }
+  },
+  "settings.skills.fact.path": "Path",
+  "settings.skills.fact.runs": "Runs",
+  "settings.skills.fallbackTitle": "Skill",
+  "settings.skills.lead": "Know-how for certain tasks. A thread opens a skill when the task matches, or when you type / and its name.",
+  "settings.skills.loadErrorTitle": "Couldn't load skills",
+  "settings.skills.loadSkillMdFailed": {
+    "message": "Couldn't load SKILL.md. {error}",
+    "description": "Error banner shown when reading a skill's SKILL.md body fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.skills.loading": "Loading skills",
+  "settings.skills.none": "None",
+  "settings.skills.offlineDetail": "Skills load once reconnected.",
+  "settings.skills.onlyWhenAsked": "Only when you ask",
+  "settings.skills.refreshFailed": {
+    "message": "Couldn't refresh skills. {error}",
+    "description": "Error banner shown when reloading the skills list fails after an initial load",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.skills.replacesCopy": "Replaces your copy",
+  "settings.skills.runsMatch": "When a task matches",
+  "settings.skills.runsMatchOrSlash": {
+    "message": "When a task matches, or with /{name}",
+    "description": "Skill trigger description when it can be invoked automatically or via slash command",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Skill slash command name"
+      }
+    }
+  },
+  "settings.skills.runsOnlySlash": {
+    "message": "Only with /{name}",
+    "description": "Skill trigger description when it can only be invoked via slash command",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Skill slash command name"
+      }
+    }
+  },
+  "settings.skills.searchAria": "Search skills",
+  "settings.skills.searchPlaceholder": "Search skills…",
+  "settings.skills.section.builtIn": "Built-in",
+  "settings.skills.section.yours": "Yours",
+  "settings.skills.toggleBuiltInOffFailed": {
+    "message": "Couldn't turn the built-in skills off. {error}",
+    "description": "Error banner when disabling all built-in skills fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.skills.toggleBuiltInOnFailed": {
+    "message": "Couldn't turn the built-in skills on. {error}",
+    "description": "Error banner when enabling all built-in skills fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.skills.toggleOffFailed": {
+    "message": "Couldn't turn {name} off. {error}",
+    "description": "Error banner when disabling a single skill fails",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Skill name"
+      },
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.skills.toggleOnFailed": {
+    "message": "Couldn't turn {name} on. {error}",
+    "description": "Error banner when enabling a single skill fails",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Skill name"
+      },
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.skills.tryAnotherWord": "Try another word.",
+  "settings.skills.turnAllOn": "Turn all on",
+  "settings.skills.useInstructionsPrompt": {
+    "rich": true,
+    "message": "Should it apply every time? <action>Use instructions</action>",
+    "description": "Cross-link below the skills list pointing to Instructions settings",
+    "slots": {
+      "action": "Inline action button that opens Instructions settings"
+    }
+  },
+  "settings.skills.yoursEmpty": "Skills you add to a harness show up here.",
+  "settings.status.unsaved": "Unsaved",
+  "settings.system.actionFailed": {
+    "message": "{problem} {error}",
+    "description": "Combines a failed system action sentence with its error detail",
+    "placeholders": {
+      "problem": {
+        "type": "string",
+        "description": "Localized summary of what action failed"
+      },
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.system.error.collectDiagnostics": "Couldn't collect diagnostics.",
+  "settings.system.error.deleteModel": {
+    "message": "Couldn't delete {model}.",
+    "description": "Action failure summary when deleting a local speech model fails",
+    "placeholders": {
+      "model": {
+        "type": "string",
+        "description": "Speech model display name"
+      }
+    }
+  },
+  "settings.system.error.dictationChanging": "Dictation is still changing on the primary host.",
+  "settings.system.error.disableDictationFirst": {
+    "message": "Couldn't turn dictation off first. {error}",
+    "description": "Error when turning dictation off before deleting an active speech model fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.system.error.downloadModel": {
+    "message": "Couldn't download {model}.",
+    "description": "Action failure summary when downloading a local speech model fails",
+    "placeholders": {
+      "model": {
+        "type": "string",
+        "description": "Speech model display name"
+      }
+    }
+  },
+  "settings.system.error.modelInUse": "The host still uses it for dictation.",
+  "settings.system.error.restartFailed": "Couldn't restart ren.",
+  "settings.system.error.savePredictionsModel": "Couldn't save prompt predictions model.",
+  "settings.system.error.saveThreadTitles": "Couldn't save thread titles.",
+  "settings.system.error.turnOffMainCheckoutUpdates": "Couldn't turn main checkout updates off.",
+  "settings.system.error.turnOffPromptPredictions": "Couldn't turn prompt predictions off.",
+  "settings.system.error.turnOffThreadTitles": "Couldn't turn thread titles off.",
+  "settings.system.error.turnOffVisuals": "Couldn't turn visuals off.",
+  "settings.system.error.turnOnMainCheckoutUpdates": "Couldn't turn main checkout updates on.",
+  "settings.system.error.turnOnPromptPredictions": "Couldn't turn prompt predictions on.",
+  "settings.system.error.turnOnThreadTitles": "Couldn't turn thread titles on.",
+  "settings.system.error.turnOnVisuals": "Couldn't turn visuals on.",
+  "settings.threadTitles.autoModel": "Auto model",
+  "settings.threadTitles.autoNameToggle": "Auto-name new threads",
+  "settings.threadTitles.fallbackModel": "Fallback model",
+  "settings.threadTitles.harnessDefault": {
+    "message": "{harness} default",
+    "description": "Thread titles model label when using a harness's default model",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "settings.threadTitles.loading": "Loading thread titles",
+  "settings.threadTitles.primaryModel": "Primary model",
+  "settings.threadTitles.resetDefault": "Reset default",
+  "settings.threadTitles.styleInstructions": "Style instructions",
+  "settings.threadTitles.stylePlaceholder": "Default style: a short lowercase topic of 1 or 2 words",
+  "settings.threadTitles.summaryCustom": {
+    "message": "Custom style, {model}",
+    "description": "Summary subtitle for thread titles with custom style instructions",
+    "placeholders": {
+      "model": {
+        "type": "string",
+        "description": "Formatted model label"
+      }
+    }
+  },
+  "settings.threadTitles.summaryDefault": {
+    "message": "Default style, {model}",
+    "description": "Summary subtitle for thread titles with default style",
+    "placeholders": {
+      "model": {
+        "type": "string",
+        "description": "Formatted model label"
+      }
+    }
+  },
+  "settings.threadTitles.title": "Thread titles"
+}

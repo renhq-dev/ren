@@ -284,6 +284,10 @@ function resolveRepoModule(rootDir, fromRelPath, specifier) {
 function extractSettingsPages(rootDir) {
   const tabsPath = "src/lib/settings/settingsTabs.ts";
   const tabsParsed = parseSource(rootDir, tabsPath);
+  const settingsCatalogPath = path.join(rootDir, "src/lib/i18n/catalogs/en/settings.json");
+  const settingsCatalog = fs.existsSync(settingsCatalogPath)
+    ? JSON.parse(fs.readFileSync(settingsCatalogPath, "utf8"))
+    : {};
   const metaById = new Map();
 
   for (const [varName, group] of [
@@ -298,7 +302,18 @@ function extractSettingsPages(rootDir) {
     for (const el of arr.elements) {
       const fields = Object.fromEntries(readObjectEntries(el, `${varName} entry`));
       const id = readString(fields.id, `${varName}.id`);
-      const label = readString(fields.label, `${varName}.label`);
+      let label;
+      if (fields.labelKey) {
+        const key = readString(fields.labelKey, `${varName}.labelKey`);
+        const entry = settingsCatalog[key];
+        const resolved = typeof entry === "string" ? entry : entry?.message;
+        if (typeof resolved !== "string") {
+          throw new Error(`feature-map: missing settings catalog key "${key}" for ${varName}`);
+        }
+        label = resolved;
+      } else {
+        label = readString(fields.label, `${varName}.label`);
+      }
       metaById.set(id, { group, label });
     }
   }
