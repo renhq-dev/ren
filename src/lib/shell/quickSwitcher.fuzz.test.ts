@@ -548,8 +548,8 @@ describe("quickSwitcher adversarial pool and search fuzz", () => {
     const astralBoundaryItems = buildQuickSwitcherItems({
       sections: buildSidebarSections(
         [
-          makeThread("t-astral-mid", { title: "𠮷ren" }),
-          makeThread("t-word", { title: "fix ren" }),
+          makeThread("t-astral-mid", { title: "𠮷ren", updatedAt: "2026-12-14T10:05:00.000Z" }),
+          makeThread("t-word", { title: "fix ren", updatedAt: "2026-12-14T10:00:00.000Z" }),
         ],
         [],
         DEFAULT_SIDEBAR_STATE,

@@ -474,12 +474,15 @@ describe("mentions stateful edit-sequence and short-ID fuzz", () => {
             const resolved = resolveAtomicMentionEdit(text, bindings, range, inputType);
             if (resolved) {
               atomicHits++;
+              trace.push(
+                `atomic(${inputType},[${range.start},${range.end}]->[${resolved.start},${resolved.end}])`,
+              );
               assertInvariant(
                 resolved.start >= 0 &&
                   resolved.start <= resolved.end &&
                   resolved.end <= text.length,
                 ctx(step),
-                `resolveAtomicMentionEdit produced invalid [${resolved.start},${resolved.end}]`,
+                `resolveAtomicMentionEdit(${inputType}, [${range.start},${range.end}]) produced invalid [${resolved.start},${resolved.end}]`,
               );
               assertNoPartialOverlap(resolved, bindings, ctx(step), `step-atomic(${inputType})`);
               const replacement =
@@ -491,9 +494,6 @@ describe("mentions stateful edit-sequence and short-ID fuzz", () => {
               const nextText =
                 text.slice(0, resolved.start) + replacement + text.slice(resolved.end);
               const nextCaret = resolved.start + replacement.length;
-              trace.push(
-                `atomic(${inputType},[${range.start},${range.end}]->[${resolved.start},${resolved.end}])`,
-              );
               bindings = reconcileMentionBindings(text, nextText, bindings, {
                 prevStart: resolved.start,
                 prevEnd: resolved.end,
@@ -563,6 +563,7 @@ describe("mentions stateful edit-sequence and short-ID fuzz", () => {
             const trig = detectMentionTrigger(text, caret, bindings);
             if (trig && rng.bool(0.5)) {
               const candidate = rng.pick(CANDIDATE_POOL);
+              trace.push(`snap+select(${candidate.id.slice(0, 8)})`);
               const applied = applyMentionSelection(text, trig, candidate, bindings);
               text = applied.text;
               bindings = applied.bindings;

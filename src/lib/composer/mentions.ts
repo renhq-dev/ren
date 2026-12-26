@@ -94,6 +94,13 @@ function parseTimestampMs(raw: string | null | undefined): number {
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 
+function isAsciiString(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) > 0x7f) return false;
+  }
+  return true;
+}
+
 function isInsideSurrogatePair(text: string, index: number): boolean {
   if (index <= 0 || index >= text.length) return false;
   const prev = text.charCodeAt(index - 1);
@@ -156,18 +163,22 @@ function computeUniqueShortId(
   id: string,
   allIds: readonly { id: string; lower: string }[],
 ): string {
+  const isAscii = isAsciiString(id);
+  const lowerId = isAscii ? id.toLowerCase() : "";
   const minLen = UUID_PREFIX_TOKEN_RE.test(id.slice(0, UUID_SHORT_ID_LENGTH))
     ? UUID_SHORT_ID_LENGTH
     : MIN_SHORT_ID_LENGTH;
 
   for (let len = minLen; len < id.length; len++) {
-    if (id[len - 1] === "-" || isInsideSurrogatePair(id, len)) continue;
-    const prefix = id.slice(0, len).toLowerCase();
-    const hasCollision = allIds.some(
-      (other) =>
-        other.id !== id &&
-        (other.lower.startsWith(prefix) || other.id.slice(0, len).toLowerCase() === prefix),
-    );
+    if (id[len - 1] === "-" || (!isAscii && isInsideSurrogatePair(id, len))) continue;
+    const prefix = isAscii ? lowerId.slice(0, len) : id.slice(0, len).toLowerCase();
+    const hasCollision = isAscii
+      ? allIds.some((other) => other.id !== id && other.lower.startsWith(prefix))
+      : allIds.some(
+          (other) =>
+            other.id !== id &&
+            (other.lower.startsWith(prefix) || other.id.slice(0, len).toLowerCase() === prefix),
+        );
     if (!hasCollision) return id.slice(0, len);
   }
   return id;
