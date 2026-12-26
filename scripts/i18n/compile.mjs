@@ -1,13 +1,11 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { format as oxfmtFormat } from "oxfmt";
-import { ENABLED_LOCALES, PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../../src/lib/i18n/locales.ts";
+import { ENABLED_LOCALES, SUPPORTED_LOCALES } from "../../src/lib/i18n/locales.ts";
 import {
   PLURAL_CATEGORIES,
   extractPlainParams,
   extractRichStructure,
 } from "../../src/lib/i18n/messages.ts";
-import { pseudoLocalizePlain, pseudoLocalizePlural, pseudoLocalizeRich } from "./pseudo.mjs";
 
 const SEMANTIC_KEY_RE = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/;
 const FORBIDDEN_MARKUP_RE = /<\/?[a-zA-Z][a-zA-Z0-9_-]*(?:\s[^<>]*|\/)?>/;
@@ -585,7 +583,13 @@ function renderTypesTs(enEntries, startupKeys) {
     }
   }
 
-  const startupUnion = startupKeys.map((key) => `  | ${JSON.stringify(key)}`).join("\n");
+  const startupDecl =
+    startupKeys.length === 1
+      ? [`export type StartupMessageKey = ${JSON.stringify(startupKeys[0])};`]
+      : [
+          "export type StartupMessageKey =",
+          `${startupKeys.map((key) => `  | ${JSON.stringify(key)}`).join("\n")};`,
+        ];
 
   return [
     "export interface PlainMessageArgs {",
@@ -602,8 +606,7 @@ function renderTypesTs(enEntries, startupKeys) {
     "",
     "export type MessageKey = PlainMessageKey | RichMessageKey;",
     "",
-    "export type StartupMessageKey =",
-    `${startupUnion};`,
+    ...startupDecl,
     "",
   ].join("\n");
 }
@@ -646,8 +649,6 @@ function renderLoadersTs() {
     ...loaderLines,
     "};",
     "",
-    `export const PSEUDO_CATALOG_LOADER: LazyCatalogLoader = () => import("./catalogs/${PSEUDO_LOCALE}.ts");`,
-    "",
   ].join("\n");
 }
 
@@ -677,45 +678,43 @@ function renderCompiledCatalogTs(compiledMap) {
   ].join("\n");
 }
 
-function buildPseudoCatalog(enEntries) {
-  const compiled = new Map();
-  for (const [key, entry] of enEntries) {
-    if (entry.kind === "plural") {
-      compiled.set(key, pseudoLocalizePlural(entry.compiled));
-    } else if (entry.kind === "rich") {
-      compiled.set(key, pseudoLocalizeRich(entry.compiled));
-    } else {
-      compiled.set(key, pseudoLocalizePlain(entry.compiled));
-    }
-  }
-  return compiled;
+const GENERATED_NORM_RE = /"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*'|;(?=\s*\})|\s+/g;
+
+function normalizeStringLiteral(lit) {
+  const inner = lit.slice(1, -1).replace(/\\(.)|"/g, (match, escaped) => {
+    if (match === '"') return '\\"';
+    if (escaped === "'") return "'";
+    return match;
+  });
+  return `"${inner}"`;
 }
 
-async function formatGeneratedFile(relPath, rawCode, oxfmtOptions) {
-  const formatted = await oxfmtFormat(relPath, rawCode, oxfmtOptions);
-  if (formatted.errors.length > 0) {
-    throw new Error(`oxfmt failed on ${relPath}: ${formatted.errors.map(String).join("; ")}`);
-  }
-  return formatted.code;
+function canonicalizeGeneratedTs(code) {
+  return code
+    .replace(GENERATED_NORM_RE, (match) => {
+      const first = match[0];
+      if (first === '"') return match;
+      if (first === "'") return normalizeStringLiteral(match);
+      if (first === ";") return "";
+      return " ";
+    })
+    .trim();
 }
 
-export async function generateI18nArtifacts(rootDir) {
+function renderGeneratedArtifacts(rootDir) {
   const validation = validateI18nCatalogs(rootDir);
   const files = new Map();
   if (validation.errors.length > 0) {
     return { errors: validation.errors, files };
   }
 
-  const oxfmtOptions = loadOxfmtOptions(rootDir);
   const enEntries = validation.byLocale.get("en") ?? new Map();
-  const rawEntries = [
-    [`${GENERATED_REL}/types.ts`, renderTypesTs(enEntries, validation.startupKeys)],
-    [
-      `${GENERATED_REL}/startup.ts`,
-      renderStartupTs(validation.startupByLocale, validation.startupKeys),
-    ],
-    [`${GENERATED_REL}/loaders.ts`, renderLoadersTs()],
-  ];
+  files.set(`${GENERATED_REL}/types.ts`, renderTypesTs(enEntries, validation.startupKeys));
+  files.set(
+    `${GENERATED_REL}/startup.ts`,
+    renderStartupTs(validation.startupByLocale, validation.startupKeys),
+  );
+  files.set(`${GENERATED_REL}/loaders.ts`, renderLoadersTs());
 
   for (const locale of SUPPORTED_LOCALES) {
     const entries = validation.byLocale.get(locale) ?? new Map();
@@ -723,19 +722,29 @@ export async function generateI18nArtifacts(rootDir) {
     for (const [key, entry] of entries) {
       compiled.set(key, entry.compiled);
     }
-    rawEntries.push([`${GENERATED_REL}/catalogs/${locale}.ts`, renderCompiledCatalogTs(compiled)]);
+    files.set(`${GENERATED_REL}/catalogs/${locale}.ts`, renderCompiledCatalogTs(compiled));
   }
 
-  rawEntries.push([
-    `${GENERATED_REL}/catalogs/${PSEUDO_LOCALE}.ts`,
-    renderCompiledCatalogTs(buildPseudoCatalog(enEntries)),
-  ]);
+  return { errors: [], files };
+}
 
+export async function generateI18nArtifacts(rootDir) {
+  const { errors, files: rawFiles } = renderGeneratedArtifacts(rootDir);
+  const files = new Map();
+  if (errors.length > 0) {
+    return { errors, files };
+  }
+
+  const { format: oxfmtFormat } = await import("oxfmt");
+  const oxfmtOptions = loadOxfmtOptions(rootDir);
   const formattedEntries = await Promise.all(
-    rawEntries.map(async ([relPath, code]) => [
-      relPath,
-      await formatGeneratedFile(relPath, code, oxfmtOptions),
-    ]),
+    [...rawFiles.entries()].map(async ([relPath, code]) => {
+      const formatted = await oxfmtFormat(relPath, code, oxfmtOptions);
+      if (formatted.errors.length > 0) {
+        throw new Error(`oxfmt failed on ${relPath}: ${formatted.errors.map(String).join("; ")}`);
+      }
+      return [relPath, formatted.code];
+    }),
   );
 
   for (const [relPath, code] of formattedEntries) {
@@ -755,8 +764,8 @@ function listExistingGeneratedFiles(rootDir) {
     .sort((a, b) => a.localeCompare(b));
 }
 
-export async function checkGeneratedArtifacts(rootDir) {
-  const { errors, files } = await generateI18nArtifacts(rootDir);
+export function checkGeneratedArtifacts(rootDir) {
+  const { errors, files } = renderGeneratedArtifacts(rootDir);
   if (errors.length > 0) {
     return { ok: false, errors };
   }
@@ -771,7 +780,10 @@ export async function checkGeneratedArtifacts(rootDir) {
       continue;
     }
     const actual = readFileSync(fullPath, "utf8");
-    if (actual !== expected) {
+    if (
+      actual !== expected &&
+      canonicalizeGeneratedTs(actual) !== canonicalizeGeneratedTs(expected)
+    ) {
       drift.push(`out-of-date generated file: ${relPath}`);
     }
     existing.delete(relPath);

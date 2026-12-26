@@ -3,8 +3,14 @@ import os from "node:os";
 import path from "node:path";
 import { format as oxfmtFormat } from "oxfmt";
 import { afterEach, describe, expect, it } from "vitest";
-import { generateI18nArtifacts, validateI18nCatalogs } from "../../../scripts/i18n/compile.mjs";
 import {
+  checkGeneratedArtifacts,
+  generateI18nArtifacts,
+  validateI18nCatalogs,
+  writeGeneratedArtifacts,
+} from "../../../scripts/i18n/compile.mjs";
+import {
+  createPseudoCatalogPlugin,
   pseudoLocalizePlain,
   pseudoLocalizePlural,
   pseudoLocalizeRich,
@@ -239,5 +245,84 @@ describe("en-XA pseudo-locale and catalog validator", () => {
       semi: true,
     });
     expect(typesContent).toBe(formatted.code);
+  });
+
+  it("verifies checkGeneratedArtifacts accepts oxfmt-formatted files and detects drift or stale en-XA.ts without running oxfmt", async () => {
+    const fixtureEntry = {
+      "common.quoted.hint": 'Use "." or ".." paths carefully when selecting a long directory name.',
+      "common.changes.discardWarning": {
+        rich: true,
+        message: "Discard changes by {author} in <file>{filename}</file>?",
+        slots: { file: "Monospace filename span" },
+        placeholders: {
+          author: { type: "string" },
+          filename: { type: "string" },
+        },
+      },
+    };
+    const dir = createTempFixture(
+      Object.fromEntries(
+        SUPPORTED_LOCALES.map((locale) => [
+          `src/lib/i18n/catalogs/${locale}/common.json`,
+          fixtureEntry,
+        ]),
+      ),
+    );
+
+    const written = await writeGeneratedArtifacts(dir);
+    expect(written.ok).toBe(true);
+    expect(written.written).not.toContain("src/lib/i18n/generated/catalogs/en-XA.ts");
+    expect(checkGeneratedArtifacts(dir)).toEqual({ ok: true, errors: [] });
+
+    const stalePseudo = path.join(dir, "src/lib/i18n/generated/catalogs/en-XA.ts");
+    writeFileSync(stalePseudo, "export const catalog = {};\n");
+    const staleCheck = checkGeneratedArtifacts(dir);
+    expect(staleCheck.ok).toBe(false);
+    expect(staleCheck.errors).toContain(
+      "unexpected stale generated file: src/lib/i18n/generated/catalogs/en-XA.ts",
+    );
+    rmSync(stalePseudo);
+
+    const enCatalogPath = path.join(dir, "src/lib/i18n/generated/catalogs/en.ts");
+    writeFileSync(enCatalogPath, 'export const catalog = { "common.quoted.hint": "changed" };\n');
+    const driftCheck = checkGeneratedArtifacts(dir);
+    expect(driftCheck.ok).toBe(false);
+    expect(driftCheck.errors).toContain(
+      "out-of-date generated file: src/lib/i18n/generated/catalogs/en.ts",
+    );
+  });
+
+  it("serves virtual en-XA catalog in serve/gallery/test modes and blocks it in production builds", () => {
+    const dir = createTempFixture({
+      "src/lib/i18n/catalogs/en/common.json": {
+        "common.actions.save": "Save",
+        "common.items.count": {
+          plural: { one: "{count} item", other: "{count} items" },
+        },
+        "common.help.learnMore": {
+          rich: true,
+          message: "Read <docs>docs</docs>.",
+          slots: { docs: "Link" },
+        },
+      },
+    });
+    const plugin = createPseudoCatalogPlugin(dir);
+
+    plugin.configResolved({ command: "build", mode: "production" });
+    expect(plugin.resolveId("virtual:ren-i18n/en-XA")).toBeNull();
+
+    for (const cfg of [
+      { command: "serve", mode: "development" },
+      { command: "build", mode: "gallery" },
+      { command: "serve", mode: "test" },
+    ]) {
+      plugin.configResolved(cfg);
+      const resolvedId = plugin.resolveId("virtual:ren-i18n/en-XA");
+      expect(resolvedId).toBeTruthy();
+      const loaded = plugin.load(resolvedId);
+      expect(typeof loaded).toBe("string");
+      expect(loaded).toContain("common.actions.save");
+      expect(loaded).toContain("<docs>");
+    }
   });
 });

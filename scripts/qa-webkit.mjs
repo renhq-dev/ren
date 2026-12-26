@@ -31,7 +31,7 @@ const LOCALE_PATTERN = [...RUNTIME_LOCALES]
   .join("|");
 const BUILT_CATALOG_CHUNK_RE = new RegExp(`^/assets/(${LOCALE_PATTERN})-[A-Za-z0-9_-]{6,12}\\.js$`);
 const DEV_CATALOG_CHUNK_RE = new RegExp(
-  `^/src/lib/i18n/generated/catalogs/(${LOCALE_PATTERN})\\.ts$`,
+  `(?:^/src/lib/i18n/generated/catalogs/(${LOCALE_PATTERN})\\.ts$|^/@id/__x00__i18n-catalog-(${LOCALE_PATTERN})\\.js$|virtual:ren-i18n/(${LOCALE_PATTERN})(?:$|[?#]))`,
 );
 const BUILT_WHATS_NEW_CHUNK_RE = new RegExp(
   `^/assets/_?whats-new-(${LOCALE_PATTERN})-[A-Za-z0-9_-]{6,12}\\.js$`,
@@ -209,7 +209,8 @@ export function classifyI18nChunkUrl(rawUrl, origin) {
   const builtCatalog = BUILT_CATALOG_CHUNK_RE.exec(pathname);
   if (builtCatalog?.[1]) return { kind: "catalog", locale: builtCatalog[1] };
   const devCatalog = DEV_CATALOG_CHUNK_RE.exec(pathname);
-  if (devCatalog?.[1]) return { kind: "catalog", locale: devCatalog[1] };
+  const devCatalogLocale = devCatalog?.[1] ?? devCatalog?.[2] ?? devCatalog?.[3];
+  if (devCatalogLocale) return { kind: "catalog", locale: devCatalogLocale };
   return null;
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { daemonErrorText } from "./daemon/daemonRpc";
 import { classifyError, errorText, isDiagnosticText, presentClassifiedError } from "./errorText";
 import { catalog as enCatalog } from "./i18n/generated/catalogs/en.ts";
-import { catalog as pseudoCatalog } from "./i18n/generated/catalogs/en-XA.ts";
+import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
 import { createTranslator } from "./i18n/messages.ts";
 import { setLocale } from "./i18n/runtime.ts";
 import { createRemoteAccessStore } from "./platform/remoteAccessStore.ts";

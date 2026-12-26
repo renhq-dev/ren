@@ -3,7 +3,6 @@ import { runSeeded, type SeededPrng } from "../../test/prng.ts";
 import {
   clearFormatterCaches,
   createFormatters,
-  getCollator,
   getDateTimeFormat,
   getFormatterCacheSizes,
   getListFormat,
@@ -654,17 +653,12 @@ describe("i18n message, locale, formatter, and runtime fuzzing", () => {
             expect(rtf).toBeInstanceOf(Intl.RelativeTimeFormat);
             expect(typeof rtf.format(-1, "day")).toBe("string");
 
-            const col = getCollator(rawLocaleStr, opts as Intl.CollatorOptions);
-            expect(col).toBeInstanceOf(Intl.Collator);
-            expect(typeof col.compare("a", "b")).toBe("number");
-
             const sizes = getFormatterCacheSizes();
             expect(sizes.dateTime).toBeLessThanOrEqual(64);
             expect(sizes.number).toBeLessThanOrEqual(64);
             expect(sizes.pluralRules).toBeLessThanOrEqual(64);
             expect(sizes.list).toBeLessThanOrEqual(64);
             expect(sizes.relativeTime).toBeLessThanOrEqual(64);
-            expect(sizes.collator).toBeLessThanOrEqual(64);
           });
           checked += 1;
         }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RenAgent } from "@ren/client";
-import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
 import { createTranslator } from "../i18n/messages.ts";
 import {
   activeStatusLabel,

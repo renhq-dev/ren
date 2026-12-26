@@ -14,5 +14,3 @@ export const CATALOG_LOADERS: Readonly<Record<Locale, LazyCatalogLoader>> = {
   fr: () => import("./catalogs/fr.ts"),
   "pt-BR": () => import("./catalogs/pt-BR.ts"),
 };
-
-export const PSEUDO_CATALOG_LOADER: LazyCatalogLoader = () => import("./catalogs/en-XA.ts");

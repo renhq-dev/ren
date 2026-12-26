@@ -18,7 +18,7 @@ async function main() {
       `i18n:gen: wrote ${result.written.length} catalog files and ${nativeResult.written.length} native InfoPlist.strings files`,
     );
   } else if (command === "check") {
-    const result = await checkGeneratedArtifacts(ROOT);
+    const result = checkGeneratedArtifacts(ROOT);
     const nativeResult = checkNativePlistFiles(ROOT);
     const errors = [...result.errors, ...nativeResult.errors];
     if (!result.ok || !nativeResult.ok) {

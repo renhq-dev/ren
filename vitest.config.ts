@@ -3,6 +3,7 @@ import type { Plugin } from "vite";
 import solid from "vite-plugin-solid";
 import { configDefaults, defineConfig } from "vitest/config";
 import pkg from "./package.json" with { type: "json" };
+import { createPseudoCatalogPlugin } from "./scripts/i18n/pseudo.mjs";
 import { createWhatsNewPlugin } from "./scripts/i18n/whats-new.mjs";
 
 const SRC = path.join(import.meta.dirname, "src") + path.sep;
@@ -13,6 +14,7 @@ const HEAVY_SCRIPT_TESTS = [
   "scripts/pack.test.ts",
 ];
 const { meta: WHATS_NEW_META, plugin: whatsNewPlugin } = createWhatsNewPlugin(import.meta.dirname);
+const pseudoCatalogPlugin = createPseudoCatalogPlugin(import.meta.dirname);
 
 function registerLazyImports(): Plugin {
   return {
@@ -36,7 +38,7 @@ function registerLazyImports(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [whatsNewPlugin],
+  plugins: [whatsNewPlugin, pseudoCatalogPlugin],
   define: {
     __REN_VERSION__: JSON.stringify(pkg.version),
     __REN_BUNDLE_MANIFEST__: JSON.stringify({

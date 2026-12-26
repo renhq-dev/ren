@@ -70,7 +70,6 @@ const numberCache = createBoundedCache<Intl.NumberFormat>();
 const pluralRulesCache = createBoundedCache<Intl.PluralRules>();
 const listCache = createBoundedCache<Intl.ListFormat>();
 const relativeTimeCache = createBoundedCache<Intl.RelativeTimeFormat>();
-const collatorCache = createBoundedCache<Intl.Collator>();
 
 function getOrCreateFormatter<V, O extends object>(
   cache: BoundedCache<V>,
@@ -168,22 +167,12 @@ export function getRelativeTimeFormat(
   );
 }
 
-export function getCollator(locale: string, options?: Intl.CollatorOptions): Intl.Collator {
-  return getOrCreateFormatter(
-    collatorCache,
-    locale,
-    options,
-    (resolvedLocale, resolvedOptions) => new Intl.Collator(resolvedLocale, resolvedOptions),
-  );
-}
-
 export function clearFormatterCaches(): void {
   dateTimeCache.clear();
   numberCache.clear();
   pluralRulesCache.clear();
   listCache.clear();
   relativeTimeCache.clear();
-  collatorCache.clear();
 }
 
 export function getFormatterCacheSizes(): Readonly<{
@@ -192,7 +181,6 @@ export function getFormatterCacheSizes(): Readonly<{
   pluralRules: number;
   list: number;
   relativeTime: number;
-  collator: number;
 }> {
   return {
     dateTime: dateTimeCache.size(),
@@ -200,7 +188,6 @@ export function getFormatterCacheSizes(): Readonly<{
     pluralRules: pluralRulesCache.size(),
     list: listCache.size(),
     relativeTime: relativeTimeCache.size(),
-    collator: collatorCache.size(),
   };
 }
 
@@ -216,7 +203,6 @@ export interface LocaleFormatters {
     unit: Intl.RelativeTimeFormatUnit,
     options?: Intl.RelativeTimeFormatOptions,
   ) => string;
-  readonly compare: (a: string, b: string, options?: Intl.CollatorOptions) => number;
 }
 
 export function createFormatters(
@@ -247,9 +233,6 @@ export function createFormatters(
       options?: Intl.RelativeTimeFormatOptions,
     ): string {
       return getRelativeTimeFormat(effectiveMessageLocale, options).format(value, unit);
-    },
-    compare(a: string, b: string, options?: Intl.CollatorOptions): number {
-      return getCollator(resolvedFormatLocale, options).compare(a, b);
     },
   });
 }

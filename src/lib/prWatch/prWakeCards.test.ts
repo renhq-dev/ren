@@ -1,6 +1,6 @@
 import type { WakeEvent, WatchedStatus } from "@ren/protocol/ren/pr-watch";
 import { describe, expect, it } from "vitest";
-import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
 import { createTranslator } from "../i18n/messages.ts";
 import { prWakeEvent as event } from "../../test/prWakeEvent";
 import { prWakeCards } from "./prWakeCards";

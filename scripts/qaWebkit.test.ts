@@ -354,6 +354,14 @@ describe("qa-webkit cold-boot i18n chunk checks", () => {
         locale: "de",
       },
     );
+    expect(classifyI18nChunkUrl(`${origin}/@id/__x00__i18n-catalog-en-XA.js`, origin)).toEqual({
+      kind: "catalog",
+      locale: "en-XA",
+    });
+    expect(classifyI18nChunkUrl(`${origin}/@id/__x00__virtual:ren-i18n/en-XA`, origin)).toEqual({
+      kind: "catalog",
+      locale: "en-XA",
+    });
     expect(classifyI18nChunkUrl(`${origin}/@id/__x00__whats-new-ja.js`, origin)).toEqual({
       kind: "whats-new",
       locale: "ja",
@@ -398,10 +406,7 @@ describe("qa-webkit cold-boot i18n chunk checks", () => {
     expect(bad.errors).toHaveLength(2);
 
     const devBad = checkColdBootI18nChunks(
-      [
-        `${origin}/src/lib/i18n/generated/catalogs/en-XA.ts`,
-        `${origin}/@id/__x00__whats-new-en-XA.js`,
-      ],
+      [`${origin}/@id/__x00__i18n-catalog-en-XA.js`, `${origin}/@id/__x00__whats-new-en-XA.js`],
       origin,
       "en-XA",
     );

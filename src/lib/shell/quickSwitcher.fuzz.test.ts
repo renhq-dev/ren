@@ -1,7 +1,7 @@
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import { describe, expect, it } from "vitest";
-import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
 import { createTranslator } from "../i18n/messages.ts";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
 import type { LocationKind } from "../locations/location";

@@ -1,4 +1,13 @@
-import { parsePlainMessage, parseRichMessage } from "../../src/lib/i18n/messages.ts";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import {
+  PLURAL_CATEGORIES,
+  parsePlainMessage,
+  parseRichMessage,
+} from "../../src/lib/i18n/messages.ts";
+
+const PSEUDO_CATALOG_VIRTUAL_ID = "virtual:ren-i18n/en-XA";
+const PSEUDO_CATALOG_RESOLVED_ID = "\0i18n-catalog-en-XA.js";
 
 const ACCENT_MAP = new Map([
   ["a", "å"],
@@ -179,4 +188,78 @@ export function pseudoLocalizePlural(plural) {
     result[category] = pseudoLocalizePlain(branch);
   }
   return result;
+}
+
+function buildPseudoCatalogFromEnJson(rootDir) {
+  const enDir = path.join(rootDir, "src/lib/i18n/catalogs/en");
+  const files = readdirSync(enDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b));
+
+  const entries = [];
+  for (const fileName of files) {
+    const parsed = JSON.parse(readFileSync(path.join(enDir, fileName), "utf8"));
+    for (const [key, raw] of Object.entries(parsed)) {
+      if (typeof raw === "string") {
+        entries.push([key, pseudoLocalizePlain(raw)]);
+      } else if (raw && typeof raw === "object") {
+        if (raw.plural && typeof raw.plural === "object") {
+          const ordered = {};
+          for (const category of PLURAL_CATEGORIES) {
+            if (Object.hasOwn(raw.plural, category)) {
+              ordered[category] = pseudoLocalizePlain(raw.plural[category]);
+            }
+          }
+          entries.push([key, ordered]);
+        } else if (raw.rich === true && typeof raw.message === "string") {
+          entries.push([key, pseudoLocalizeRich(raw.message)]);
+        } else if (typeof raw.message === "string") {
+          entries.push([key, pseudoLocalizePlain(raw.message)]);
+        }
+      }
+    }
+  }
+
+  entries.sort(([a], [b]) => a.localeCompare(b));
+  return Object.fromEntries(entries);
+}
+
+export function createPseudoCatalogPlugin(rootDir) {
+  const enDir = path.join(rootDir, "src/lib/i18n/catalogs/en");
+  let cachedCode = null;
+  let enabled = false;
+
+  return {
+    name: "ren:pseudo-catalog",
+    configResolved(config) {
+      enabled = config.command === "serve" || config.mode === "gallery" || config.mode === "test";
+    },
+    resolveId(id) {
+      if (id !== PSEUDO_CATALOG_VIRTUAL_ID) return null;
+      if (!enabled) return null;
+      return PSEUDO_CATALOG_RESOLVED_ID;
+    },
+    load(id) {
+      if (id !== PSEUDO_CATALOG_RESOLVED_ID) return null;
+      cachedCode ??= `export const catalog = ${JSON.stringify(buildPseudoCatalogFromEnJson(rootDir))};\n`;
+      return cachedCode;
+    },
+    configureServer(server) {
+      const invalidate = (changedFile) => {
+        const resolved = path.resolve(changedFile);
+        if (!resolved.startsWith(`${enDir}${path.sep}`)) return;
+        cachedCode = null;
+        const mod = server.moduleGraph.getModuleById(PSEUDO_CATALOG_RESOLVED_ID);
+        if (mod) {
+          server.moduleGraph.invalidateModule(mod);
+          server.ws.send({ type: "full-reload" });
+        }
+      };
+      if (existsSync(enDir)) server.watcher.add(enDir);
+      server.watcher.on("change", invalidate);
+      server.watcher.on("add", invalidate);
+      server.watcher.on("unlink", invalidate);
+    },
+  };
 }

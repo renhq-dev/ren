@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseWakeMessageId, wakeMessageId } from "@ren/protocol/ren/pr-watch";
-import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
 import { createTranslator } from "../i18n/messages.ts";
 import { isPrWakeMessage, readPrWatchCall, watchEndedLabel, watchSummary } from "./prWatchCore";
 

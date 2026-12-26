@@ -10,7 +10,6 @@ import {
   MACOS_INFO_PLIST_KEYS,
   MACOS_LPROJ_ROOT_REL,
   NATIVE_INFO_PLIST_SOURCE_REL,
-  parseStringsFile,
   renderStringsFile,
 } from "./i18n/nativePlist.mjs";
 
@@ -281,7 +280,7 @@ describe("iOS & macOS Info.plist and .lproj localization contract", () => {
     expect(macPlist.CFBundleLocalizations).toEqual([...SUPPORTED_LOCALES]);
   });
 
-  it("keeps all 9 iOS and macOS .lproj/InfoPlist.strings files in sync with canonical source and valid .strings syntax", async () => {
+  it("keeps all 9 iOS and macOS .lproj/InfoPlist.strings files in sync with canonical source and renders escaped .strings output", async () => {
     const check = checkNativePlistFiles(repo);
     expect(check.errors, 'Run "pnpm run i18n:gen" to sync native InfoPlist.strings').toEqual([]);
     expect(check.ok).toBe(true);
@@ -291,37 +290,31 @@ describe("iOS & macOS Info.plist and .lproj localization contract", () => {
     ) as Record<string, Record<string, string>>;
 
     for (const locale of SUPPORTED_LOCALES) {
+      const localeEntries = canonical[locale];
+      expect(localeEntries, `canonical infoPlist entries for ${locale}`).toBeDefined();
       const iosRaw = await fsp.readFile(
         path.join(repo, IOS_LPROJ_ROOT_REL, `${locale}.lproj/InfoPlist.strings`),
         "utf8",
       );
-      const iosParsed: Record<string, string> = parseStringsFile(iosRaw);
-      expect(Object.keys(iosParsed)).toEqual([...IOS_INFO_PLIST_KEYS]);
-      for (const key of IOS_INFO_PLIST_KEYS) {
-        expect(iosParsed[key], `iOS ${locale} ${key}`).toBe(canonical[locale]?.[key]);
-      }
+      expect(iosRaw, `iOS ${locale} InfoPlist.strings`).toBe(
+        renderStringsFile(localeEntries, IOS_INFO_PLIST_KEYS),
+      );
 
       const macRaw = await fsp.readFile(
         path.join(repo, MACOS_LPROJ_ROOT_REL, `${locale}.lproj/InfoPlist.strings`),
         "utf8",
       );
-      const macParsed: Record<string, string> = parseStringsFile(macRaw);
-      expect(Object.keys(macParsed)).toEqual([...MACOS_INFO_PLIST_KEYS]);
-      for (const key of MACOS_INFO_PLIST_KEYS) {
-        expect(macParsed[key], `macOS ${locale} ${key}`).toBe(canonical[locale]?.[key]);
-      }
+      expect(macRaw, `macOS ${locale} InfoPlist.strings`).toBe(
+        renderStringsFile(localeEntries, MACOS_INFO_PLIST_KEYS),
+      );
     }
 
-    const roundTrip = renderStringsFile(
-      { NSMicrophoneUsageDescription: 'Say "hi" \\ now\nnext\tline' },
-      ["NSMicrophoneUsageDescription"],
-    );
-    expect(parseStringsFile(roundTrip)).toEqual({
-      NSMicrophoneUsageDescription: 'Say "hi" \\ now\nnext\tline',
-    });
+    expect(
+      renderStringsFile({ NSMicrophoneUsageDescription: 'Say "hi" \\ now\nnext\tline' }, [
+        "NSMicrophoneUsageDescription",
+      ]),
+    ).toBe('"NSMicrophoneUsageDescription" = "Say \\"hi\\" \\\\ now\\nnext\\tline";\n');
     expect(escapeStringsValue('a"b\\c\nd')).toBe('a\\"b\\\\c\\nd');
-    expect(() => parseStringsFile('"KEY" = "unterminated')).toThrow(/Unterminated/);
-    expect(() => parseStringsFile('"KEY" = "a";\n"KEY" = "b";\n')).toThrow(/Duplicate key/);
   });
 
   it("wires macOS bundle.macOS.files without shared bundle.resources and registers all 9 locales in project.pbxproj", async () => {

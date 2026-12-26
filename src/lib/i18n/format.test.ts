@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   clearFormatterCaches,
   createFormatters,
-  getCollator,
   getDateTimeFormat,
   getFormatterCacheSizes,
   getListFormat,
@@ -31,9 +30,6 @@ describe("i18n Intl formatter caches", () => {
     );
     expect(getRelativeTimeFormat("ja", { numeric: "auto" })).toBe(
       getRelativeTimeFormat("ja", { numeric: "auto" }),
-    );
-    expect(getCollator("de", { sensitivity: "base" })).toBe(
-      getCollator("de", { sensitivity: "base" }),
     );
   });
 
@@ -77,7 +73,6 @@ describe("i18n Intl formatter caches", () => {
     expect(mixed.plural(1)).toBe("one");
     expect(mixed.plural(0)).toBe("other");
     expect(mixed.date(Date.UTC(2026, 0, 15), { timeZone: "UTC", year: "numeric" })).toBe("2026");
-    expect(mixed.compare("a", "b")).toBeLessThan(0);
 
     const pseudo = createFormatters("en-XA");
     expect(pseudo.formatLocale).toBe("en");

@@ -4,7 +4,7 @@ import { registerErrorTranslatorReader } from "../errorText";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
 import { nativeShell } from "../platform/platform";
 import { registerPlatformTranslator } from "../platform/platformText";
-import { CATALOG_LOADERS, PSEUDO_CATALOG_LOADER } from "./generated/loaders.ts";
+import { CATALOG_LOADERS } from "./generated/loaders.ts";
 import type { PlainMessageKey } from "./generated/types.ts";
 import {
   ENABLED_LOCALES,
@@ -73,7 +73,16 @@ export interface I18nRuntime {
 const EMPTY_CATALOG: CompiledCatalog = Object.freeze({});
 
 export function defaultCatalogLoader(locale: RuntimeLocale): Promise<CatalogModule> {
-  if (locale === PSEUDO_LOCALE) return PSEUDO_CATALOG_LOADER();
+  if (locale === PSEUDO_LOCALE) {
+    if (
+      import.meta.env.DEV ||
+      import.meta.env.MODE === "gallery" ||
+      import.meta.env.MODE === "test"
+    ) {
+      return import("virtual:ren-i18n/en-XA");
+    }
+    return Promise.reject(new Error());
+  }
   return CATALOG_LOADERS[locale]();
 }
 

@@ -16,7 +16,7 @@ import {
   resolveWorkingSlotState,
   stepsKeyAfter,
 } from "./turns";
-import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
 import { createTranslator } from "../i18n/messages.ts";
 import {
   formatThreadMessageVerb,

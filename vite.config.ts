@@ -10,6 +10,7 @@ import type { Duplex } from "node:stream";
 import { hasAllowedOrigin } from "./server/httpUtils.ts";
 import { createLocalRoutes } from "./server/localRoutes.ts";
 import { BUNDLE_MANIFEST_FILE, createBundleManifest } from "./src/lib/platform/bundleManifest.ts";
+import { createPseudoCatalogPlugin } from "./scripts/i18n/pseudo.mjs";
 import { createWhatsNewPlugin } from "./scripts/i18n/whats-new.mjs";
 import {
   buildAllowedDevHosts,
@@ -40,6 +41,7 @@ function gitRevision(): string | null {
 }
 
 const { meta: WHATS_NEW_META, plugin: whatsNewPlugin } = createWhatsNewPlugin(import.meta.dirname);
+const pseudoCatalogPlugin = createPseudoCatalogPlugin(import.meta.dirname);
 
 const BROWSER_TARGET = ["chrome121", "edge121", "firefox128", "safari17", "ios17"];
 
@@ -59,6 +61,7 @@ export default defineConfig({
   plugins: [
     solid(),
     whatsNewPlugin,
+    pseudoCatalogPlugin,
     {
       name: "strip-optimized-dep-sourcemaps",
       apply: "serve",

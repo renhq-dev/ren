@@ -213,7 +213,7 @@ function findStaticCatalogImports(fileRel: string, code: string): string[] {
   const offenders: string[] = [];
   for (const item of parsed.module.staticImports) {
     const spec = item.moduleRequest.value;
-    if (spec.includes("generated/catalogs/")) {
+    if (spec.includes("generated/catalogs/") || spec.startsWith("virtual:ren-i18n/")) {
       offenders.push(`${fileRel}: static import "${spec}"`);
     }
   }
@@ -246,8 +246,8 @@ function inspectLoadersIsolation(code: string): string[] {
       issues.push(`loaders.ts missing lazy dynamic loader for ${expected}`);
     }
   }
-  if (!dynamicTargets.includes("./catalogs/en-XA.ts")) {
-    issues.push("loaders.ts missing lazy dynamic loader for ./catalogs/en-XA.ts");
+  if (dynamicTargets.includes("./catalogs/en-XA.ts")) {
+    issues.push("loaders.ts must not reference committed ./catalogs/en-XA.ts");
   }
   return issues;
 }
@@ -546,8 +546,8 @@ describe("i18n contracts", () => {
     expect(reviewImports).toEqual([]);
   });
 
-  it("keeps checked-in generated i18n declarations and compiled catalogs in sync", async () => {
-    const result = await checkGeneratedArtifacts(ROOT);
+  it("keeps checked-in generated i18n declarations and compiled catalogs in sync", () => {
+    const result = checkGeneratedArtifacts(ROOT);
     expect(
       result.errors,
       'Generated i18n artifacts are out of date. Run "pnpm run i18n:gen".',
