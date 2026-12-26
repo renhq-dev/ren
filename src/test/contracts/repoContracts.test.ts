@@ -3378,6 +3378,9 @@ describe("repoContracts", () => {
       findVersionMismatches(pkg.version, files),
       "Sync release version strings in src-tauri/Cargo.toml, src-tauri/Cargo.lock, Apple manifests, and packaging/homebrew/ren.rb with package.json",
     ).toEqual([]);
+    expect(
+      findVersionMismatches(pkg.version, { ...files, homebrewCask: '  version "0.0.0"\n' }),
+    ).toEqual([`packaging/homebrew/ren.rb: expected ${pkg.version}, found 0.0.0`]);
   });
 
   it("keeps TypeScript native commands in src/lib/platform/platform.ts synced with Rust SHELL_COMMANDS", () => {
@@ -3395,6 +3398,7 @@ describe("repoContracts", () => {
       "src-tauri/src",
       /\.(?:rs|js)$/,
     );
+    expect(rustFileNames.length).toBeGreaterThan(0);
     const rustFiles = new Map(
       rustFileNames.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
     );
@@ -3421,6 +3425,7 @@ describe("repoContracts", () => {
 
   it("keeps __REN_SHELL__, data-shell, data-vibrancy, data-keyboard-flying, and native dataset bridge tokens synced", () => {
     const cssFileNames = listDirMatching(SRC, "src", /\.css$/);
+    expect(cssFileNames.length).toBeGreaterThan(0);
     const cssFiles = new Map(
       cssFileNames.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
     );
@@ -3441,6 +3446,29 @@ describe("repoContracts", () => {
       findShellBridgeTokenMismatches(bridgeFiles),
       "Keep __REN_SHELL__, data-shell, data-vibrancy, data-keyboard-flying, and all Rust-written dataset.* bridge tokens synced between src-tauri/src/ and src/ consumers",
     ).toEqual([]);
+    const badCss = new Map(cssFiles);
+    badCss.set(
+      "src/styles/tokens.css",
+      `${cssFiles.get("src/styles/tokens.css")}\n:root[data-shell="linux"] {}\n`,
+    );
+    expect(
+      findShellBridgeTokenMismatches({
+        ...bridgeFiles,
+        navigationRs: bridgeFiles.navigationRs
+          .replace("__REN_SHELL__", "__REN_SHELL_V2__")
+          .concat("\nfn extra() { \"document.documentElement.dataset.orphanFlag = '1';\"; }"),
+        surfaceTs: bridgeFiles.surfaceTs.replace(
+          'attributeFilter: ["data-vibrancy"]',
+          'attributeFilter: ["data-vibrant"]',
+        ),
+        cssFiles: badCss,
+      }),
+    ).toEqual([
+      "src/lib/platform/platform.ts nativeShell(): does not read window.__REN_SHELL_V2__ defined in src-tauri/src/navigation.rs",
+      'src/ CSS: [data-shell="linux"] does not match any src-tauri/src/lib.rs PLATFORM value',
+      'src/lib/surface.ts: MutationObserver attributeFilter missing "data-vibrancy"',
+      'Rust bridge attribute "data-orphan-flag" emitted by src-tauri/src/ has no shipped TS or CSS consumer in src/',
+    ]);
   });
 
   it("keeps runtime Slate chrome/surface colors and unified #000000 boot splash surfaces synced", () => {
@@ -3460,6 +3488,25 @@ describe("repoContracts", () => {
       findBootColorMismatches(files),
       "Sync runtime Slate --bg-shell/--bg-canvas (index.html, themeColor.ts, SHELL_BG_RGB) and unified #000000 boot/splash surfaces (#ren-boot-splash, manifest.webmanifest, tauri.conf.json, LAUNCH_BG_RGB, LaunchScreen.storyboard) — see docs/DESIGN_SYSTEM.md#color-and-signals",
     ).toEqual([]);
+    const badLaunchRs = files.tauriLibRs.replace(
+      /(const\s+LAUNCH_BG_RGB\s*:\s*\(f64,\s*f64,\s*f64\)\s*=\s*\(\s*)([^,()]+)(\s*,)/,
+      "$11.0 / 255.0$3",
+    );
+    const badStoryboard = files.launchStoryboard.replace(
+      /(<color\b[^>]*key=["']backgroundColor["'][^>]*\bred=["'])[^"']+(["'])/i,
+      `$1${1 / 255}$2`,
+    );
+    const drifted = formatSrgbChannels([1 / 255, 0, 0]);
+    expect(
+      findBootColorMismatches({
+        ...files,
+        tauriLibRs: badLaunchRs,
+        launchStoryboard: badStoryboard,
+      }),
+    ).toEqual([
+      `src-tauri/src/lib.rs LAUNCH_BG_RGB: expected ${UNIFIED_BOOT_SPLASH_HEX} (unified boot splash), found ${drifted}`,
+      `src-tauri/gen/apple/LaunchScreen.storyboard backgroundColor: expected ${UNIFIED_BOOT_SPLASH_HEX} (unified boot splash), found ${drifted}`,
+    ]);
   });
 
   it("keeps public/manifest.webmanifest structure and icon files valid", () => {
@@ -3495,5 +3542,225 @@ describe("repoContracts", () => {
       fresh.actual,
       'docs/FEATURE_MAP.json must match scripts/feature-map.mjs output. Run "pnpm run feature-map".',
     ).toBe(fresh.expected);
+    expect(checkFeatureMap(ROOT, `${fresh.expected.trimEnd()}\n  "stale": true\n`).ok).toBe(false);
+    expect(checkFeatureMap(ROOT, null).ok).toBe(false);
+  });
+});
+
+describe("contract detector non-vacuity", () => {
+  it("catches cross-language native command, bridge event, and native API bound mismatches", () => {
+    const okCmdRs =
+      '#[cfg(desktop)]\npub const SHELL_COMMANDS: &[&str] = &["ok_cmd"];\n#[cfg(mobile)]\npub const SHELL_COMMANDS: &[&str] = &["ok_cmd"];';
+    expect(
+      findNativeCommandMismatches("const NATIVE_COMMAND_MAP = { ok_cmd: 1 };", okCmdRs),
+    ).toEqual([]);
+    const cmdErrs = findNativeCommandMismatches(
+      "const NATIVE_COMMAND_MAP = { ok_cmd: 1, ts_only: 1, ...extra, [dyn]: 1 };",
+      '#[cfg(desktop)]\npub const SHELL_COMMANDS: &[&str] = &["ok_cmd", "rs_only"];\n#[cfg(mobile)]\npub const SHELL_COMMANDS: &[&str] = &["ok_cmd"];',
+    );
+    expect(cmdErrs).toEqual([
+      "src/lib/platform/platform.ts NATIVE_COMMAND_MAP: unsupported SpreadElement entry (declare static literal command keys directly)",
+      "src/lib/platform/platform.ts NATIVE_COMMAND_MAP: unsupported computed or non-string property key (declare static literal command keys directly)",
+      "missing in src/lib/platform/platform.ts NATIVE_COMMAND_MAP (present in src-tauri/src/native.rs SHELL_COMMANDS): rs_only",
+      "missing in src-tauri/src/native.rs SHELL_COMMANDS (present in src/lib/platform/platform.ts NATIVE_COMMAND_MAP): ts_only",
+    ]);
+
+    const rustEv = new Map([
+      [
+        "src-tauri/src/nav.rs",
+        'pub fn a() -> &str { "ren-native-ok" }\npub fn b() -> &str { "ren-native-rust-only" }\n#[cfg(test)] mod t { const SKIP: &str = "ren-native-ignored"; }\npub fn tmp() -> &str { "ren-native-test-tmp" }',
+      ],
+    ]);
+    const tsEv = new Map([
+      [
+        "src/lib/platform/synth.ts",
+        'const OK = "ren-native-ok";\nconst ORPHAN = "ren-native-orphan";\nwindow.addEventListener(OK, () => {});',
+      ],
+      ["src/components/bad.tsx", 'window.addEventListener("ren-native-raw", () => {});'],
+    ]);
+    expect(findNativeBridgeEventMismatches(rustEv, tsEv)).toEqual([
+      "missing in src-tauri/src/ (listened by src/lib/platform/): ren-native-raw",
+      "missing in src/lib/platform/ (emitted by src-tauri/src/): ren-native-rust-only",
+      'src/components/bad.tsx: hardcoded "ren-native-raw" string must use a constant exported from src/lib/platform/',
+      'src/components/bad.tsx: raw "ren-native-raw" addEventListener literal must reference a constant from src/lib/platform/',
+      'src/lib/platform/synth.ts: ORPHAN ("ren-native-orphan") has no shipped addEventListener consumer',
+    ]);
+
+    expect(
+      findNativeApiBoundMismatches(
+        "pub const APP_NATIVE_API: u32 = 3;",
+        "export const MIN_NATIVE_API = 2;",
+      ),
+    ).toEqual([]);
+    expect(
+      findNativeApiBoundMismatches(
+        "pub const APP_NATIVE_API: u32 = 2;",
+        "export const MIN_NATIVE_API = 3;",
+      ),
+    ).toEqual([
+      "src-tauri/src/navigation.rs APP_NATIVE_API (2) must be >= src/lib/platform/bundleManifest.ts MIN_NATIVE_API (3)",
+    ]);
+  });
+
+  it("catches architecture and code-hygiene contract violations", () => {
+    const fxFiles = new Map([
+      [
+        "src/components/feature/A.tsx",
+        'import { createEffect as fx } from "solid-js";\nfx(() => {});',
+      ],
+      [
+        "src/components/ui/Btn.tsx",
+        'import { createEffect } from "solid-js";\ncreateEffect(() => {});',
+      ],
+    ]);
+    expect(
+      findDisallowedComponentEffects(fxFiles, { "src/components/feature/Stale.tsx": 1 }),
+    ).toEqual({
+      offenders: ["src/components/feature/A.tsx:2"],
+      stale: ["src/components/feature/Stale.tsx: listed 1, found 0"],
+    });
+
+    const libCode: Record<string, string> = {
+      "src/lib/bad.ts": 'import { Foo } from "../components/Foo";\nexport const x = Foo;',
+      "src/lib/clean.ts": 'import type { Foo } from "../components/Foo";\nexport type T = Foo;',
+    };
+    const libBad = findLibComponentRuntimeImports(
+      Object.keys(libCode),
+      (f) => collectModuleSpecifiers(f, libCode[f] ?? "").runtimeImports,
+      (from, spec) =>
+        path.posix.normalize(path.posix.join(path.posix.dirname(from), `${spec}.tsx`)),
+    );
+    expect(libBad).toEqual(["src/lib/bad.ts -> src/components/Foo.tsx"]);
+
+    const barrelCode: Record<string, string> = {
+      "src/lib/wild.ts": 'export * from "./a";',
+      "src/lib/re.ts": 'export { x } from "./b";',
+      "src/lib/types.ts": 'export type { T } from "./c";',
+    };
+    expect(
+      findDisallowedReExportBarrels(Object.keys(barrelCode), (f) =>
+        collectModuleSpecifiers(f, barrelCode[f] ?? ""),
+      ),
+    ).toEqual({
+      wildcards: ["src/lib/wild.ts: export * from ./a"],
+      offenders: ["src/lib/re.ts: re-exports from ./b", "src/lib/wild.ts: re-exports from ./a"],
+    });
+
+    const srv: Record<string, string> = {
+      "server/a.ts": 'import "./b";\nimport "./missing.ts";\nimport "./ok.ts";',
+      "server/b.ts": "export const b = 1;",
+      "server/ok.ts": "export const ok = 1;",
+    };
+    expect(
+      findServerMissingExtensions(
+        ["server/a.ts"],
+        (f) => srv[f] ?? "",
+        (f) => Object.hasOwn(srv, f),
+      ),
+    ).toEqual([
+      'server/a.ts: Node requires an explicit file extension on "./b"',
+      'server/a.ts: literal Node import "./missing.ts" does not exist at server/missing.ts',
+    ]);
+
+    const rm = findDisallowedReducedMotionQueries(
+      new Map([["src/components/a.ts", 'matchMedia("(prefers-reduced-motion: reduce)")']]),
+      new Set(["src/lib/platform/stale.ts"]),
+    );
+    expect(rm).toEqual({
+      offenders: ["src/components/a.ts"],
+      stale: ["src/lib/platform/stale.ts"],
+    });
+
+    expect(
+      findDirectOnlineListeners(new Map([["src/a.ts", 'window.addEventListener("online", fn);']])),
+    ).toEqual(["src/a.ts"]);
+    const vis = findDirectVisibilityListeners(
+      new Map([
+        [
+          "src/a.ts",
+          'document.addEventListener("visibilitychange", fn);\ndocument.onvisibilitychange = fn;',
+        ],
+      ]),
+    );
+    expect(vis).toEqual(["src/a.ts:1", "src/a.ts:2"]);
+
+    const timerFiles = new Map([
+      ["src/components/a.tsx", "requestAnimationFrame(cb);"],
+      [
+        "src/components/b.tsx",
+        "const id = setTimeout(cb, 1);\nclearTimeout(id);\nsetTimeout(cb, 2);",
+      ],
+    ]);
+    expect(
+      findUncancelledComponentTimers(timerFiles, "requestAnimationFrame", "cancelAnimationFrame"),
+    ).toEqual(["src/components/a.tsx:1"]);
+    expect(findUncancelledComponentTimers(timerFiles, "setTimeout", "clearTimeout")).toEqual([
+      "src/components/b.tsx:3",
+    ]);
+
+    const edge = findRawEdgeRouteLiterals(
+      new Map([
+        [
+          "src/a.ts",
+          'import x from "./api/ok";\nexport const u = "/api/foo";\nexport const r = /\\/local-image/;',
+        ],
+      ]),
+    );
+    expect(edge).toEqual(['src/a.ts:2 "/api/foo"', "src/a.ts:3 /\\/local-image/"]);
+
+    const parity = findEdgeRouteParityProblems(
+      [
+        { path: "/api/a", methods: ["GET", "GET"] },
+        { path: "/api/srv", methods: ["POST"] },
+      ],
+      [
+        { path: "/api/a", methods: ["GET"] },
+        { path: "/api/contract", methods: ["GET"] },
+      ],
+    );
+    expect(parity).toEqual([
+      "duplicate in server routes: GET /api/a",
+      "missing in EDGE_ROUTES (registered on server): POST /api/srv",
+      "missing on server (declared in EDGE_ROUTES): GET /api/contract",
+    ]);
+
+    expect(
+      findJsonParseCasts(
+        new Map([
+          ["src/bad.ts", "const x = JSON.parse(s) as Foo;"],
+          ["src/ok.ts", "const x: unknown = JSON.parse(s);"],
+        ]),
+      ),
+    ).toEqual(["src/bad.ts:1"]);
+    expect(
+      findDoubleCasts(
+        new Map([
+          ["src/bad.ts", "const x = y as unknown as Foo;"],
+          ["src/ok.ts", "const x = y as Foo;"],
+        ]),
+      ),
+    ).toEqual(["src/bad.ts:1"]);
+
+    const ime = findRawIsComposingAccesses(
+      new Map([["src/components/a.tsx", "export const f = (e: KeyboardEvent) => e.isComposing;"]]),
+      { "src/components/stale.tsx": { kind: "input-handler", count: 1 } },
+    );
+    expect(ime).toEqual({
+      offenders: ["src/components/a.tsx:1"],
+      stale: ["src/components/stale.tsx: listed 1, found 0"],
+    });
+
+    const foc = findDuplicateFocusabilityOffenders(
+      new Map([
+        [
+          "src/components/a.ts",
+          'function isFocusableCustom() { return true; }\nconst SEL = "button, textarea, [tabindex]";',
+        ],
+      ]),
+    );
+    expect(foc).toEqual([
+      "src/components/a.ts:1 function isFocusableCustom",
+      "src/components/a.ts:2 selector SEL",
+    ]);
   });
 });

@@ -21,6 +21,7 @@ import {
   decl,
   hasSelectorAttribute,
   label,
+  parseRules,
   parseSelectorTarget,
   parseSelectors,
   readExportedNumberConstant,
@@ -479,6 +480,30 @@ function hasTwinBefore(r: Rule, webkitProp: string, standardProp: string): boole
     wi === si - 1 &&
     r.entries[wi]?.[1] === r.entries[si]?.[1]
   );
+}
+
+function findWebkitTwinOrderOffenders(
+  rules: readonly Rule[],
+  webkitProp: string,
+  standardProp: string,
+): { offenders: string[]; checked: number } {
+  const matched = rules.filter(
+    (r) => r.file !== TOKENS && r.entries.some(([p]) => p === standardProp || p === webkitProp),
+  );
+  return {
+    checked: matched.length,
+    offenders: matched.filter((r) => !hasTwinBefore(r, webkitProp, standardProp)).map(label),
+  };
+}
+
+function findTranslateBeforeTransformOffenders(rules: readonly Rule[]): string[] {
+  return rules
+    .filter((r) => {
+      const translateAt = r.entries.findIndex(([p]) => p === "translate");
+      const transformAt = r.entries.findIndex(([p]) => p === "transform");
+      return translateAt >= 0 && transformAt > translateAt;
+    })
+    .map(label);
 }
 
 function parseTransitionLayer(layer: string): { property: string | null; duration: string | null } {
@@ -1237,45 +1262,34 @@ describe("CSS browser, minifier, and perf invariants", () => {
   });
 
   it("pairs -webkit-backdrop-filter and -webkit-mask-image directly before their standard twins", () => {
-    const backdrop = RULES.filter(
-      (r) =>
-        r.file !== TOKENS &&
-        r.entries.some(([p]) => p === "backdrop-filter" || p === "-webkit-backdrop-filter"),
+    const backdrop = findWebkitTwinOrderOffenders(
+      RULES,
+      "-webkit-backdrop-filter",
+      "backdrop-filter",
     );
     expect(
-      backdrop.length,
+      backdrop.checked,
       `Expected at least one backdrop-filter rule outside ${TOKENS} to verify -webkit-backdrop-filter pairing`,
     ).toBeGreaterThan(0);
     expect(
-      backdrop
-        .filter((r) => !hasTwinBefore(r, "-webkit-backdrop-filter", "backdrop-filter"))
-        .map(label),
+      backdrop.offenders,
       "Declare -webkit-backdrop-filter immediately before backdrop-filter with the exact same value",
     ).toEqual([]);
 
-    const masks = RULES.filter(
-      (r) =>
-        r.file !== TOKENS &&
-        r.entries.some(([p]) => p === "mask-image" || p === "-webkit-mask-image"),
-    );
+    const masks = findWebkitTwinOrderOffenders(RULES, "-webkit-mask-image", "mask-image");
     expect(
-      masks.length,
+      masks.checked,
       `Expected at least one mask-image rule outside ${TOKENS} to verify -webkit-mask-image pairing`,
     ).toBeGreaterThan(0);
     expect(
-      masks.filter((r) => !hasTwinBefore(r, "-webkit-mask-image", "mask-image")).map(label),
+      masks.offenders,
       "Declare -webkit-mask-image immediately before mask-image with the exact same value",
     ).toEqual([]);
   });
 
   it("never declares translate before transform in the same rule (production minifier trap)", () => {
-    const offenders = RULES.filter((r) => {
-      const translateAt = r.entries.findIndex(([p]) => p === "translate");
-      const transformAt = r.entries.findIndex(([p]) => p === "transform");
-      return translateAt >= 0 && transformAt > translateAt;
-    }).map(label);
     expect(
-      offenders,
+      findTranslateBeforeTransformOffenders(RULES),
       "Declare transform before translate (or use transform only) to avoid the production CSS minifier reordering trap",
     ).toEqual([]);
   });
@@ -1753,5 +1767,122 @@ describe("spring parity and compositor guardrails", () => {
   it("scans a non-empty set of CSS files and parsed rules", () => {
     expect(CSS_FILES.length).toBeGreaterThan(0);
     expect(RULES.length).toBeGreaterThan(0);
+  });
+});
+
+describe("cssInvariants detector non-vacuity", () => {
+  it("catches WebKit corner-shape hazards, -webkit- twin drift, translate-before-transform, focus rings, and hover-only reveals", () => {
+    const clip = parseRules(
+      "s/clip.module.css",
+      ".bad { corner-shape: superellipse(1.55); overflow: hidden; box-shadow: var(--shadow-window); will-change: transform; } .ok { corner-shape: superellipse(1.55); overflow: visible; box-shadow: var(--shadow-window); will-change: transform; }",
+    );
+    expect(findCornerShapeClipShadowViolations(clip)).toEqual(["s/clip.module.css .bad"]);
+
+    const blur = parseRules(
+      "s/blur.module.css",
+      ".bad { corner-shape: superellipse(1.55); backdrop-filter: blur(8px); box-shadow: var(--shadow-window); } .pill { border-radius: var(--radius-full); backdrop-filter: blur(8px); box-shadow: var(--shadow-window); }",
+    );
+    expect(findCornerShapeBlurShadowViolations(blur)).toEqual(["s/blur.module.css .bad"]);
+
+    const twins = parseRules(
+      "s/twin.module.css",
+      ".badB { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); } .okB { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); } .badM { mask-image: linear-gradient(#000, transparent); }",
+    );
+    expect(
+      findWebkitTwinOrderOffenders(twins, "-webkit-backdrop-filter", "backdrop-filter").offenders,
+    ).toEqual(["s/twin.module.css:1 .badB"]);
+    expect(
+      findWebkitTwinOrderOffenders(twins, "-webkit-mask-image", "mask-image").offenders,
+    ).toEqual(["s/twin.module.css:1 .badM"]);
+
+    const minifier = parseRules(
+      "s/min.module.css",
+      ".bad { translate: 0 4px; transform: scale(0.98); } .ok { transform: scale(0.98); translate: 0 4px; }",
+    );
+    expect(findTranslateBeforeTransformOffenders(minifier)).toEqual(["s/min.module.css:1 .bad"]);
+
+    const focus = parseRules(
+      "s/focus.module.css",
+      ".bare { outline: none; }\n.zSh { outline: none; }\n.zSh:focus-visible { box-shadow: 0 0 0 0; }\n.zBd { outline: none; }\n.zBd:focus-visible { border: 0px solid; }\n.ok { outline: none; }\n.ok:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }",
+    );
+    expect(
+      findOutlineNoneWithoutFocusIndicatorOffenders(
+        focus,
+        new Set(["s/focus.module.css .ok"]),
+        {},
+        {},
+      ),
+    ).toEqual({
+      offenders: [
+        "s/focus.module.css:1 .bare outline: none",
+        "s/focus.module.css:2 .zSh outline: none",
+        "s/focus.module.css:4 .zBd outline: none",
+      ],
+      stale: ["s/focus.module.css .ok"],
+    });
+
+    const outTrans = parseRules(
+      "s/ot.module.css",
+      ".bad { transition: outline 150ms; } .ok { transition: outline 0s; }",
+    );
+    expect(findFocusOutlineTransitionOffenders(outTrans)).toEqual([
+      "s/ot.module.css:1 .bad outline 150ms",
+    ]);
+
+    const hover = parseRules(
+      "s/hv.module.css",
+      "@media (any-hover: hover) { .c .bad { opacity: 0; } .c:hover .bad { opacity: 1; } .c .ok { opacity: 0; } .c:hover .ok, .c .ok:focus-visible { opacity: 1; } }",
+    );
+    expect(findHoverOnlyRevealWithoutFocusOffenders(hover)).toEqual([
+      "s/hv.module.css:1 .c .bad hides hover-revealed action without :focus-within/:focus-visible",
+    ]);
+  });
+
+  it("catches box-shadow transitions, overlay exit curves, sheen transitions, dialog shell, breakpoints, and paneGlide layout writes", () => {
+    const sh = parseRules(
+      "s/sh.module.css",
+      ".bad { transition: box-shadow 150ms; } .ok { transition: box-shadow 0s; }",
+    );
+    expect(findBoxShadowTransitionOffenders(sh)).toEqual([
+      "s/sh.module.css:1 .bad box-shadow 150ms",
+    ]);
+
+    const ov = parseRules(
+      "s/ov.module.css",
+      ".a { transition: transform 150ms var(--ease-exit), opacity 120ms ease-in; }",
+    );
+    expect(findOverlayExitCurveOffenders(ov, { "s/ov.module.css": [".a"] })).toEqual([
+      "s/ov.module.css:1 .a transition: transform 150ms var(--ease-exit), opacity 120ms ease-in",
+      "s/ov.module.css:1 .a transform uses exit curve: transform 150ms var(--ease-exit)",
+    ]);
+
+    const sheen = parseRules(
+      "s/sn.module.css",
+      ".box { transition: --go 150ms; } .box::after { transition: --go 150ms; }",
+    );
+    expect(findInheritedSheenTransitionOffenders(sheen)).toEqual(["s/sn.module.css:1 .box (.box)"]);
+
+    const bp = parseRules(
+      "s/bp.module.css",
+      "@media (max-width: 768px) { .a { min-height: 44px; } }",
+    );
+    expect(findPhoneBreakpointOffenders(bp)).toEqual([
+      "s/bp.module.css:1 .a: write the phone breakpoint as (max-width: 767px), not 768px",
+      "s/bp.module.css:1 .a: move the 44px touch size (min-height) to @media (max-width: 767px), not @media (max-width: 768px)",
+    ]);
+
+    const dlgSrc = {
+      "s/Dlg.tsx":
+        'import s from "./Dlg.module.css";\nexport const D = () => <Dialog class={s.bad} />;',
+    };
+    expect(
+      findDialogShellOffenders(dlgSrc, parseRules("s/Dlg.module.css", ".bad { width: 400px; }")),
+    ).toEqual(["s/Dlg.module.css:1 .bad width"]);
+
+    expect(
+      findPaneGlideLayoutOffenders(
+        "el.style.width = '100px'; el.style.setProperty('margin-left', '0');",
+      ),
+    ).toEqual(["style.width", "style.setProperty('margin-left'"]);
   });
 });

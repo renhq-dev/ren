@@ -17,6 +17,7 @@ import {
   findUngatedHoverOffenders,
   hasPseudoElement,
   label,
+  parseRules,
   parseSelectors,
   ruleKey,
   selectorCompounds,
@@ -1206,5 +1207,170 @@ describe("design system CSS guardrails", () => {
   it("scans a non-empty set of CSS sources and parsed rules", () => {
     expect(Object.keys(CSS_SOURCES).length).toBeGreaterThan(0);
     expect(RULES.length).toBeGreaterThan(0);
+  });
+});
+
+describe("design system CSS detector non-vacuity", () => {
+  const f = "src/components/a.module.css";
+
+  it("catches unpaired :disabled, unlayered UI primitives, AMOLED parity drift, and .onGlass/.onVibrancy mismatches", () => {
+    const dis = parseRules(
+      f,
+      '.bad:disabled { opacity: 0.5; } .ok:is(:disabled, [aria-disabled="true"]) { opacity: 0.5; }',
+    );
+    expect(findUnpairedDisabledOffenders(dis)).toEqual([`${f}:1 .bad:disabled`]);
+
+    const ui = parseRules(
+      "src/components/ui/Btn.module.css",
+      ".bad { color: red; } @layer primitives { .ok { color: blue; } }",
+    );
+    expect(findUnlayeredUiPrimitiveOffenders(ui)).toEqual([
+      "src/components/ui/Btn.module.css:1 .bad",
+    ]);
+
+    const amoled = parseRules(
+      TOKENS,
+      ':root[data-surface="amoled"] { --a: 1; } @media (prefers-reduced-transparency: reduce) { :root { --a: 2; } } @media (prefers-contrast: more) { :root { --a: 3; } } @media (prefers-contrast: more) and (prefers-reduced-transparency: reduce) { :root { --a: 4; } }',
+    );
+    expect(findAmoledSpecificityParityOffenders(amoled)).toEqual([
+      `--a: missing ${REDUCED_TRANSPARENCY} override on amoled`,
+      `--a: missing stepped-up ${HIGH_CONTRAST} override on amoled`,
+      "--a: missing @media (prefers-contrast: more) and (prefers-reduced-transparency: reduce) override on amoled",
+    ]);
+
+    const mat = parseRules(
+      MATERIAL,
+      ".onGlass { --bg-surface: #111; --extra: 1; } .onVibrancy { --bg-surface: #222; }",
+    );
+    expect(findMaterialParityOffenders(mat)).toEqual(
+      expect.arrayContaining([
+        "--bg-surface: .onGlass=#111 vs .onVibrancy=#222",
+        "--extra: .onGlass=1 vs .onVibrancy=missing",
+      ]),
+    );
+
+    const redGlass = parseRules(
+      TOKENS,
+      ":root { --on-glass-a: 1; --on-glass-b: 2; } @media (prefers-reduced-transparency: reduce) { :root { --on-glass-a: 3; } }",
+    );
+    expect(findMissingReducedOnGlassOffenders(redGlass)).toEqual(["--on-glass-b"]);
+
+    const gComp = parseRules(
+      f,
+      ".bad { composes: glassPill from '../styles/material.module.css'; } .ok { composes: glassPill onGlass from '../styles/material.module.css'; }",
+    );
+    expect(findGlassWithoutOnGlassOffenders(gComp)).toEqual([`${f}:1 .bad`]);
+  });
+
+  it("catches ungated hover, rail row drift, typography/pill/hover-layout violations, and allowlisted CSS drift", () => {
+    const hv = parseRules(
+      f,
+      ".bad:hover { color: red; } @media (hover: hover) { .bad2:hover { color: red; } } @media (any-hover: hover) { .ok:hover { color: red; } }",
+    );
+    expect(findUngatedHoverOffenders(hv)).toEqual([`${f}:1 .bad:hover`, `${f}:1 .bad2:hover`]);
+
+    const rail = parseRules(
+      "src/components/sidebar/ThreadList.module.css",
+      ".rowWrap { border-radius: 4px; } .rowWrapActive { background: var(--bg-control); }",
+    );
+    expect(findSelectedRailRowOffenders(rail)).toEqual([
+      "src/components/sidebar/ThreadList.module.css .rowWrap border-radius=4px",
+      "src/components/sidebar/ThreadList.module.css .rowWrapActive background=var(--bg-control)",
+      "src/components/sidebar/ThreadList.module.css:1 .rowWrapActive background: var(--bg-control)",
+      'src/components/sidebar/ThreadList.module.css :root[data-window-active="false"] .rowWrapActive missing inactive-window dimming',
+    ]);
+
+    expect(
+      findMissingSmTrackingOffenders(
+        parseRules(
+          f,
+          ".bad { font-size: var(--text-sm); } .ok { font-size: var(--text-sm); letter-spacing: var(--text-sm-tracking); }",
+        ),
+      ),
+    ).toEqual([`${f}:1 .bad`]);
+    expect(
+      findFontWeightOffenders(
+        parseRules(
+          "src/components/ui/Button.module.css",
+          ".a { font-weight: 600; font-size: var(--text-sm); }",
+        ),
+      ),
+    ).toEqual([
+      "src/components/ui/Button.module.css:1 .a font-weight: 600 with --text-sm",
+      "src/components/ui/Button.module.css:1 .a font-weight: 600 in Button.module.css",
+    ]);
+    expect(
+      findPillCornerShapeOffenders(
+        parseRules(
+          f,
+          ".bad { border-radius: var(--radius-full); corner-shape: superellipse(1.55); }",
+        ),
+      ),
+    ).toEqual([`${f}:1 .bad border-radius: var(--radius-full); corner-shape: superellipse(1.55)`]);
+    expect(
+      findHoverLayoutShiftOffenders(parseRules(f, ".bad:hover { padding-left: 8px; }")),
+    ).toEqual([`${f}:1 .bad:hover padding-left: 8px`]);
+    expect(findInFlowHoverHiddenOffenders(parseRules(f, ".bad { color: transparent; }"))).toEqual([
+      `${f}:1 .bad missing pointer-events: none`,
+      `${f}:1 .bad missing position: absolute overlay`,
+    ]);
+
+    expect(
+      findPillDriftOffenders(
+        parseRules(f, ".bad { border-radius: var(--radius-full); padding: 0 8px; }"),
+        new Set([`${f} .stale`]),
+      ),
+    ).toEqual({
+      badgeOffenders: [`${f}:1 .bad`],
+      staleBadges: [`${f} .stale`],
+    });
+    expect(
+      findStaticStatusDotOffenders(
+        parseRules(f, ".dot { border-radius: 50%; width: 6px; height: 6px; }"),
+        new Set([`${f} .stale`]),
+      ),
+    ).toEqual({
+      offenders: [`${f}:1 .dot`],
+      stale: [`${f} .stale`],
+    });
+    expect(
+      findBackdropAncestorWillChangeOpacityOffenders(
+        parseRules("src/components/ui/Overlay.module.css", ".panel { will-change: opacity; }"),
+      ),
+    ).toEqual(["src/components/ui/Overlay.module.css:1 .panel will-change: opacity"]);
+    expect(
+      findThinFocusRingOffenders(
+        parseRules(f, ".bad:focus-visible { outline: 1.5px solid var(--ring); }"),
+        new Set([`${f} .stale`]),
+      ),
+    ).toEqual({
+      offenders: [`${f}:1 .bad:focus-visible`],
+      stale: [`${f} .stale`],
+    });
+    expect(
+      findBackdropFilterOwnerOffenders(
+        parseRules(f, ".bad { backdrop-filter: blur(8px); }"),
+        new Set(["src/components/stale.module.css"]),
+      ),
+    ).toEqual({
+      offenders: [`${f}:1 .bad`],
+      stale: ["src/components/stale.module.css"],
+    });
+    expect(
+      findDuplicateOpacityKeyframesOffenders(
+        parseRules(f, "@keyframes myFade { from { opacity: 0; } to { opacity: 1; } }"),
+      ),
+    ).toEqual([`${f} @keyframes myFade`]);
+    expect(
+      findUnusedRootTokenOffenders(parseRules(TOKENS, ":root { --used-tok: 1; --dead-tok: 2; }"), {
+        "src/a.css": ".a { color: var(--used-tok); }",
+      }),
+    ).toEqual(["--dead-tok"]);
+    expect(
+      findGlassSurfaceSwapBlurOffenders(
+        parseRules(f, ".g { backdrop-filter: blur(8px); } .bad { filter: var(--swap-blur); }"),
+        new Set(),
+      ),
+    ).toEqual([`${f}:1 .bad filter: var(--swap-blur)`]);
   });
 });

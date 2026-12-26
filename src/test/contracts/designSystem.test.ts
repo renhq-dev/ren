@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { auditDesignSystem } from "../../../scripts/audit-design-system.mjs";
 import {
+  childNodes,
   isNode,
   jsxAttributes,
   lineAt,
@@ -1969,20 +1970,96 @@ function hasEmptyStringFallback(node: AstNode): boolean {
   return false;
 }
 
-function containsPreviewLocal(node: AstNode, previewLocals: ReadonlySet<string>): boolean {
+function isDirectPreviewHostAttrCall(node: AstNode, previewLocals: ReadonlySet<string>): boolean {
+  const expr = unwrapParens(node);
+  return (
+    expr.type === "CallExpression" &&
+    isNode(expr.callee) &&
+    expr.callee.type === "Identifier" &&
+    typeof expr.callee.name === "string" &&
+    previewLocals.has(expr.callee.name)
+  );
+}
+
+function nodeReferencesPreview(
+  node: AstNode,
+  previewLocals: ReadonlySet<string>,
+  taintedNames: ReadonlySet<string>,
+): boolean {
   if (previewLocals.size === 0) return false;
-  let found = false;
-  walk(node, (child) => {
-    if (
-      !found &&
-      child.type === "Identifier" &&
-      typeof child.name === "string" &&
-      previewLocals.has(child.name)
+  if (isDirectPreviewHostAttrCall(node, previewLocals)) return true;
+  if (node.type === "Identifier" && typeof node.name === "string") {
+    return previewLocals.has(node.name) || taintedNames.has(node.name);
+  }
+  if (node.type === "MemberExpression") {
+    return (
+      (isNode(node.object) && nodeReferencesPreview(node.object, previewLocals, taintedNames)) ||
+      (node.computed === true &&
+        isNode(node.property) &&
+        nodeReferencesPreview(node.property, previewLocals, taintedNames))
+    );
+  }
+  if (node.type === "VariableDeclarator") {
+    return isNode(node.init) && nodeReferencesPreview(node.init, previewLocals, taintedNames);
+  }
+  if (node.type === "Property" || node.type === "ObjectProperty") {
+    return (
+      (isNode(node.value) && nodeReferencesPreview(node.value, previewLocals, taintedNames)) ||
+      (node.computed === true &&
+        isNode(node.key) &&
+        nodeReferencesPreview(node.key, previewLocals, taintedNames))
+    );
+  }
+  if (
+    node.type === "ArrowFunctionExpression" ||
+    node.type === "FunctionExpression" ||
+    node.type === "FunctionDeclaration"
+  ) {
+    return isNode(node.body) && nodeReferencesPreview(node.body, previewLocals, taintedNames);
+  }
+  return childNodes(node).some((child) =>
+    nodeReferencesPreview(child, previewLocals, taintedNames),
+  );
+}
+
+function collectTaintedPreviewNames(
+  program: AstNode,
+  previewLocals: ReadonlySet<string>,
+): Set<string> {
+  const tainted = new Set<string>();
+  if (previewLocals.size === 0) return tainted;
+  const defs: Array<{ name: string; source: AstNode }> = [];
+  walk(program, (node) => {
+    if (node.type === "VariableDeclarator" && isNode(node.id) && isNode(node.init)) {
+      const names = new Set<string>();
+      collectPatternNames(node.id, names);
+      for (const name of names) defs.push({ name, source: node.init });
+    } else if (node.type === "AssignmentExpression" && isNode(node.left) && isNode(node.right)) {
+      const names = new Set<string>();
+      collectPatternNames(node.left, names);
+      for (const name of names) defs.push({ name, source: node.right });
+    } else if (
+      node.type === "FunctionDeclaration" &&
+      isNode(node.id) &&
+      node.id.type === "Identifier" &&
+      typeof node.id.name === "string" &&
+      isNode(node.body)
     ) {
-      found = true;
+      defs.push({ name: node.id.name, source: node.body });
     }
   });
-  return found;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const def of defs) {
+      if (tainted.has(def.name)) continue;
+      if (nodeReferencesPreview(def.source, previewLocals, tainted)) {
+        tainted.add(def.name);
+        changed = true;
+      }
+    }
+  }
+  return tainted;
 }
 
 function findHostIdOffenders(
@@ -2005,6 +2082,7 @@ function findHostIdOffenders(
     }
   }
 
+  const taintedPreviewNames = collectTaintedPreviewNames(program, previewLocals);
   const bindings = new Map<string, AstNode | null>();
   const hostAttrs: AstNode[] = [];
   walk(program, (node) => {
@@ -2035,13 +2113,6 @@ function findHostIdOffenders(
     };
   }
 
-  const previewNames = new Set(previewLocals);
-  if (previewLocals.size > 0) {
-    for (const [name, target] of bindings) {
-      if (target && containsPreviewLocal(target, previewLocals)) previewNames.add(name);
-    }
-  }
-
   const offenders: string[] = [];
   for (const attr of hostAttrs) {
     const val = attr.value;
@@ -2052,14 +2123,8 @@ function findHostIdOffenders(
     if (val.type === "Literal" && val.value === "") continue;
     if (val.type === "JSXExpressionContainer" && isNode(val.expression)) {
       const expr = unwrapParens(val.expression);
-      const isDirectPreviewCall =
-        expr.type === "CallExpression" &&
-        isNode(expr.callee) &&
-        expr.callee.type === "Identifier" &&
-        typeof expr.callee.name === "string" &&
-        previewLocals.has(expr.callee.name);
-      if (isDirectPreviewCall) continue;
-      if (!containsPreviewLocal(expr, previewNames)) {
+      if (isDirectPreviewHostAttrCall(expr, previewLocals)) continue;
+      if (!nodeReferencesPreview(expr, previewLocals, taintedPreviewNames)) {
         if (hasEmptyStringFallback(expr)) continue;
         if (
           expr.type === "CallExpression" &&
@@ -2072,7 +2137,7 @@ function findHostIdOffenders(
           const target = bindings.get(expr.callee.name);
           if (
             target &&
-            !containsPreviewLocal(target, previewNames) &&
+            !nodeReferencesPreview(target, previewLocals, taintedPreviewNames) &&
             hasEmptyStringFallback(target)
           ) {
             continue;
@@ -2402,5 +2467,216 @@ describe("design system TSX contracts", () => {
   it("scans a non-empty set of src TSX files", () => {
     expect(tsxFiles.length).toBeGreaterThan(0);
     expect(sources.size).toBe(tsxFiles.length);
+  });
+});
+
+describe("design system TSX detector non-vacuity", () => {
+  it("tracks multi-hop previewHostAttr aliases and catches missing or leaky data-host-id fallbacks", () => {
+    expect(
+      findHostIdOffenders("s/Missing.tsx", "export const A = () => <div />;", { required: true })
+        .offenders,
+    ).toEqual(["s/Missing.tsx: missing data-host-id attribute"]);
+
+    const hostCases = `
+      import { previewHostAttr, previewHostAttr as hostAttr } from "../../lib/media/filePreview";
+      export function MemberClean(p: { host?: string }) { return <div data-host-id={p.host ?? ""} />; }
+      export function SiblingCollision(p: { hostId?: string }) { const host = p.hostId; return <div data-host-id={host ?? ""} />; }
+      export function Sample(p: { hostId?: string; target?: { local: boolean }; remote?: boolean }) {
+        const fnAlias = previewHostAttr;
+        const hop1 = fnAlias(p.target);
+        const hop2 = hop1;
+        const memoHop = createMemo(() => hop2 ?? "");
+        const { destr } = { destr: hop2 };
+        let reassigned: string | undefined = "";
+        reassigned = hop2;
+        const host = previewHostAttr(p.target);
+        const earlyUndef = createMemo(() => { if (p.remote) return undefined; return ""; });
+        const goodMemo = createMemo(() => (p.remote ? undefined : ""));
+        return (
+          <>
+            <div data-host-id="" />
+            <div data-host-id={p.hostId ?? ""} />
+            <div data-host-id={previewHostAttr(p.target)} />
+            <div data-host-id={hostAttr(p.target)} />
+            <div data-host-id={goodMemo()} />
+            <div data-host-id />
+            <div data-host-id="srv_gpu" />
+            <div data-host-id={p.hostId} />
+            <div data-host-id={previewHostAttr(p.target) ?? ""} />
+            <div data-host-id={hop2 ?? ""} />
+            <div data-host-id={memoHop()} />
+            <div data-host-id={destr ?? ""} />
+            <div data-host-id={reassigned ?? ""} />
+            <div data-host-id={host ?? ""} />
+            <div data-host-id={earlyUndef()} />
+            <div data-host-id={p.target?.local ? undefined : (p.hostId ?? "")} />
+          </>
+        );
+      }
+    `;
+    const lack = (line: number) =>
+      `s/Host.tsx:${line} data-host-id lacks explicit "" fallback for local host`;
+    expect(findHostIdOffenders("s/Host.tsx", hostCases).offenders).toEqual([
+      lack(4),
+      "s/Host.tsx:23 data-host-id has no value",
+      lack(24),
+      lack(25),
+      lack(26),
+      lack(27),
+      lack(28),
+      lack(29),
+      lack(30),
+      lack(31),
+      lack(32),
+      lack(33),
+    ]);
+    expect(
+      findHostIdOffenders(
+        "s/Unimp.tsx",
+        "export const X = (p: any) => <div data-host-id={previewHostAttr(p)} />;",
+      ).offenders,
+    ).toEqual(['s/Unimp.tsx:1 data-host-id lacks explicit "" fallback for local host']);
+
+    const dlgs = new Map([
+      [
+        "src/components/f/BadDialog.tsx",
+        'export const B = () => <div data-selectable="true">Hi</div>;',
+      ],
+      [
+        "src/components/f/OkDialog.tsx",
+        'export const O = (p: { hostId?: string }) => <div data-host-id={p.hostId ?? ""}><Markdown text="hi" /></div>;',
+      ],
+    ]);
+    expect(
+      findContentDialogHostIdOffenders(
+        [...dlgs.keys()],
+        dlgs,
+        new Set(["src/components/f/MissingDialog.tsx"]),
+        new Set(["src/components/f/OkDialog.tsx"]),
+      ),
+    ).toEqual({
+      offenders: [
+        "src/components/f/MissingDialog.tsx: required dialog not found",
+        "src/components/f/BadDialog.tsx: missing data-host-id attribute",
+      ],
+      staleAllowlist: ["src/components/f/OkDialog.tsx"],
+    });
+  });
+
+  it("catches dynamic <For> inside interactive surfaces and remaining TSX contract violations", () => {
+    const pickerFiles = new Map([
+      [
+        "src/components/f/Picker.tsx",
+        [
+          'import { For } from "solid-js";',
+          'const STATIC = ["a"] as const;',
+          "function Wrap(p: { children: unknown }) { return <MenuPopover>{p.children}</MenuPopover>; }",
+          "export const S = (p: { r: () => string[] }) => (<>",
+          "<PickerList><For each={p.r()}>{(x) => <div>{x}</div>}</For></PickerList>",
+          "<Wrap><For each={p.r()}>{(x) => <div>{x}</div>}</For></Wrap>",
+          "<PickerList><For each={STATIC}>{(x) => <div>{x}</div>}</For><Keyed each={p.r()} by={(x) => x}>{(x) => <div>{x()}</div>}</Keyed></PickerList>",
+          "<div><For each={p.r()}>{(x) => <div>{x}</div>}</For></div></> );",
+        ].join("\n"),
+      ],
+    ]);
+    expect(findInteractiveSurfaceForOffenders([...pickerFiles.keys()], pickerFiles)).toEqual([
+      "src/components/f/Picker.tsx:5 <For> inside <PickerList>",
+      "src/components/f/Picker.tsx:6 <For> inside <MenuPopover>",
+    ]);
+
+    expect(
+      findHtmlTitleOffenders(
+        "s/a.tsx",
+        'export const A = () => <><div title="bad" /><iframe title="ok" /></>;',
+      ),
+    ).toEqual(["s/a.tsx:1 <div title=...>"]);
+    expect(
+      findDisabledRawButtonTooltipOffenders(
+        "s/a.tsx",
+        'export const A = () => <button disabled data-tooltip="t" />;',
+      ),
+    ).toEqual(["s/a.tsx:1 <button disabled data-tooltip>"]);
+    expect(findRawKbdOffenders("s/a.tsx", "export const A = () => <kbd>K</kbd>;")).toEqual([
+      "s/a.tsx:1 <kbd>",
+    ]);
+    expect(
+      findLucideStrokeWidthOffenders(
+        "s/a.tsx",
+        'import { Check, Plus } from "lucide-solid";\nexport const A = () => <><Plus size={16} strokeWidth={2} /><Check strokeWidth={1.85} /><Plus size={16} strokeWidth={1.85} /></>;',
+      ).offenders,
+    ).toEqual([
+      "s/a.tsx:2 <Plus size={16} strokeWidth={2}> violates stroke scale",
+      "s/a.tsx:2 <Check size={dynamic} strokeWidth={1.85}> must use 2",
+    ]);
+    expect(
+      findArmedButtonOffenders(
+        ["src/components/f/a.tsx"],
+        new Map([
+          [
+            "src/components/f/a.tsx",
+            'export const A = () => <><Button data-arm /><Button data-arm role="menuitem" /></>;',
+          ],
+        ]),
+        new Set(["src/components/f/stale.tsx"]),
+      ),
+    ).toEqual({
+      offenders: ["src/components/f/a.tsx:1 <Button data-arm>"],
+      stale: ["src/components/f/stale.tsx"],
+    });
+    expect(
+      findMenuPopoverMotionOffenders(
+        "s/a.tsx",
+        'export const A = () => <><Popover role="menu" /><Popover role="menu" instantOpen /></>;',
+      ),
+    ).toEqual(['s/a.tsx:1 <Popover role="menu"> missing instantOpen']);
+    expect(
+      findTextareaComboboxOffenders(
+        "s/a.tsx",
+        'export const A = () => <textarea role="combobox" />;',
+      ),
+    ).toEqual(['s/a.tsx:1 <textarea role="combobox">']);
+    expect(
+      findUnnamedMenuOffenders(
+        "s/a.tsx",
+        'export const A = () => <><MenuPopover /><div role="menu" /><MenuPopover aria-label="M" /></>;',
+      ),
+    ).toEqual(["s/a.tsx:1 <MenuPopover>", 's/a.tsx:1 <div role="menu">']);
+    expect(
+      findLiveInsideAriaHiddenOffenders(
+        "s/a.tsx",
+        'export const A = () => <div aria-hidden="true"><BusyLabel /></div>;',
+      ),
+    ).toEqual(['s/a.tsx:1 <BusyLabel> inside aria-hidden="true"']);
+    expect(
+      findAlertInMenuOrListboxAndPopoverListboxOffenders(
+        "s/a.tsx",
+        'export const A = () => <><div role="menu"><ErrorBanner /></div><div role="listbox"><div role="group"><div>x</div></div></div><Popover role="listbox"><InlineEmpty /></Popover></>;',
+      ),
+    ).toEqual([
+      's/a.tsx:1 <ErrorBanner> inside role="menu"',
+      's/a.tsx:1 non-option <div> inside role="group" in role="listbox"',
+      's/a.tsx:1 <Popover role="listbox"> wrapping non-option chrome',
+    ]);
+    expect(
+      findRovingRefWithDynamicRoleOffenders(
+        "s/a.tsx",
+        "export const A = (p: { r: () => string }) => <div role={p.r()} ref={(el) => attachRovingTabIndex(el)} />;",
+      ),
+    ).toEqual(["s/a.tsx:1 <div> attachRovingTabIndex in ref with dynamic role"]);
+    expect(
+      findStaticTagTooltipOffenders(
+        ["src/components/f/a.tsx"],
+        new Map([
+          [
+            "src/components/f/a.tsx",
+            'export const A = () => <><span data-tooltip="b" /><span data-tooltip="o" data-tooltip-overflow="true" /></>;',
+          ],
+        ]),
+        { "src/components/f/stale.tsx": 1 },
+      ),
+    ).toEqual({
+      offenders: ["src/components/f/a.tsx:1 <span data-tooltip>"],
+      stale: ["src/components/f/stale.tsx: listed 1, found 0"],
+    });
   });
 });
