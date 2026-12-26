@@ -1,6 +1,6 @@
 import type http from "node:http";
 import type { Duplex } from "node:stream";
-import { WebSocketServer, type RawData, type WebSocket as WsSocket } from "ws";
+import { WebSocketServer, type RawData, type ServerOptions, type WebSocket as WsSocket } from "ws";
 import type { EdgeErrorParams, VoiceLiveErrorReason } from "../src/lib/platform/edgeContract.ts";
 import {
   DEFAULT_GEMINI_MODEL,
@@ -31,6 +31,8 @@ export const GEMINI_LIVE_URL =
 const WS_NORMAL = 1000;
 const MAX_CLIENT_MESSAGE_BYTES = 64 * 1024;
 const MAX_CLIENT_BUFFERED_BYTES = 1024 * 1024;
+const MAX_CLIENT_FRAGMENTS = 256;
+const CLIENT_CLOSE_TIMEOUT_MS = 1000;
 const MAX_SESSIONS = 4;
 const SESSION_MS = 10 * 60 * 1000 - 15000;
 const IDLE_MS = 30000;
@@ -220,15 +222,23 @@ function rawDataToBuffer(data: RawData): Buffer {
   return Buffer.from(data);
 }
 
+interface VoiceWsServerOptions extends ServerOptions {
+  closeTimeout?: number;
+  maxFragments?: number;
+}
+
 type Phase = "connecting" | "streaming" | "finishing" | "done";
 
 export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
   const connect = options.connect ?? connectGemini;
-  const wss = new WebSocketServer({
+  const wsServerOptions: VoiceWsServerOptions = {
     noServer: true,
     maxPayload: MAX_CLIENT_MESSAGE_BYTES,
+    maxFragments: MAX_CLIENT_FRAGMENTS,
+    closeTimeout: CLIENT_CLOSE_TIMEOUT_MS,
     perMessageDeflate: false,
-  });
+  };
+  const wss = new WebSocketServer(wsServerOptions);
   const active = new Set<() => void>();
 
   const run = (client: WsSocket) => {
@@ -430,6 +440,11 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
     accept(req, socket, head) {
       if (active.size >= MAX_SESSIONS) {
         rejectUpgrade(socket, 429, "Too Many Requests");
+        return;
+      }
+      const version = req.headers["sec-websocket-version"];
+      if (typeof version !== "string" || version.trim() !== "13") {
+        rejectUpgrade(socket, 400, "Bad Request");
         return;
       }
       wss.handleUpgrade(req, socket, head, run);

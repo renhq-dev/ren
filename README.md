@@ -30,7 +30,7 @@
 
 ## Quick start
 
-You need a **macOS or Linux host** (WSL2 on Windows), **Node 22.16+** (Node 22.18+ with **pnpm** for a git checkout), and at least one supported AI coding CLI installed and signed in.
+You need a **macOS or Linux host** (WSL2 on Windows), **Node 22.18+** (with **pnpm** for a git checkout), and at least one supported AI coding CLI installed and signed in.
 
 ```sh
 npm install --global renhq

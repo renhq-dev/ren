@@ -469,19 +469,80 @@ describe("/api/voice-live", () => {
   });
 
   it("rejects a malformed WebSocket upgrade handshake before opening upstream", async () => {
+    const rawHandshake = async (version: string, key: string) => {
+      const socket = net.connect(port, "127.0.0.1");
+      const chunks: Buffer[] = [];
+      socket.on("data", (chunk: Buffer) => chunks.push(chunk));
+      const ended = new Promise<void>((resolve) => socket.on("close", () => resolve()));
+      await new Promise<void>((resolve) => socket.on("connect", () => resolve()));
+      socket.write(
+        `GET /api/voice-live HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: ${version}\r\nSec-WebSocket-Key: ${key}\r\n\r\n`,
+      );
+      await ended;
+      return Buffer.concat(chunks).toString("utf8");
+    };
+
+    const badKey = await rawHandshake("13", "short");
+    expect(badKey).toContain("400");
+    expect(badKey).not.toContain("101");
+
+    const legacyVersion = await rawHandshake("8", "dGhlIHNhbXBsZSBub25jZQ==");
+    expect(legacyVersion).toContain("400");
+    expect(legacyVersion).not.toContain("101");
+    expect(upstreams).toHaveLength(0);
+  });
+
+  it("rejects messages exceeding 256 fragments without forwarding them", async () => {
+    const maskedFrame = (opcode: number, payload: Buffer, fin: boolean) => {
+      const mask = Buffer.from([1, 2, 3, 4]);
+      const head = Buffer.from([(fin ? 0x80 : 0) | opcode, 0x80 | payload.length]);
+      const body = Buffer.from(payload);
+      for (let i = 0; i < body.length; i++) body[i] = body.readUInt8(i) ^ mask.readUInt8(i & 3);
+      return Buffer.concat([head, mask, body]);
+    };
+
     const socket = net.connect(port, "127.0.0.1");
     const chunks: Buffer[] = [];
     socket.on("data", (chunk: Buffer) => chunks.push(chunk));
     const ended = new Promise<void>((resolve) => socket.on("close", () => resolve()));
     await new Promise<void>((resolve) => socket.on("connect", () => resolve()));
     socket.write(
-      `GET /api/voice-live HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: short\r\n\r\n`,
+      `GET /api/voice-live HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`,
     );
+    await vi.waitFor(() => expect(Buffer.concat(chunks).toString()).toContain("101"));
+    await vi.waitFor(() => expect(upstreams).toHaveLength(1));
+    const upstream = firstUpstream();
+    upstream.handlers.onOpen();
+    upstream.emit(setupComplete);
+
+    const fragments = [
+      maskedFrame(0x2, Buffer.from([1, 2]), false),
+      ...Array.from({ length: 256 }, () => maskedFrame(0x0, Buffer.alloc(0), false)),
+      maskedFrame(0x0, Buffer.alloc(0), true),
+    ];
+    socket.write(Buffer.concat(fragments));
     await ended;
-    const response = Buffer.concat(chunks).toString("utf8");
-    expect(response).toContain("400");
-    expect(response).not.toContain("101");
-    expect(upstreams).toHaveLength(0);
+    await vi.waitFor(() => expect(upstream.closed).toBe(true));
+    expect(upstream.sent).toHaveLength(1);
+  });
+
+  it("destroys a stalled client socket after the 1s close timeout on shutdown", async () => {
+    const socket = net.connect(port, "127.0.0.1");
+    const chunks: Buffer[] = [];
+    socket.on("data", (chunk: Buffer) => chunks.push(chunk));
+    const ended = new Promise<void>((resolve) => socket.on("close", () => resolve()));
+    await new Promise<void>((resolve) => socket.on("connect", () => resolve()));
+    socket.write(
+      `GET /api/voice-live HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`,
+    );
+    await vi.waitFor(() => expect(Buffer.concat(chunks).toString()).toContain("101"));
+    await vi.waitFor(() => expect(upstreams).toHaveLength(1));
+
+    const started = performance.now();
+    closeRoutes();
+    await ended;
+    expect(performance.now() - started).toBeLessThan(2500);
+    expect(firstUpstream().closed).toBe(true);
   });
 });
 

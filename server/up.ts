@@ -151,7 +151,7 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
   const daemonHome = path.join(stateDir, "daemon");
   const app = path.join(stateDir, "app");
   const rawPort = env.PORT?.trim() ?? "";
-  const parsedPort = rawPort ? parsePort(rawPort) : 5173;
+  const parsedPort = rawPort ? parsePort(rawPort, { allowLeadingZeros: true }) : 5173;
   if (parsedPort === null) return fail(`PORT must be a port number, not ${rawPort}`);
   const port = parsedPort;
   const host = env.HOST?.trim() || "127.0.0.1";

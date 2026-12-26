@@ -22,7 +22,13 @@ client from @opencode/client (https://github.com/anomalyco/opencode), licensed
 under the MIT License.
 Copyright (c) 2025 opencode
 
-It is provided under the following MIT License terms:
+The renhq npm package bundles ws (https://github.com/websockets/ws), licensed
+under the MIT License.
+Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
+Copyright (c) 2013 Arnout Kazemier and contributors
+Copyright (c) 2016 Luigi Pinca and contributors
+
+They are provided under the following MIT License terms:
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
