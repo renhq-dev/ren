@@ -283,8 +283,16 @@ describe("design workbench sections and URL state", () => {
     switcherInput!.value = "d4c81e";
     switcherInput!.dispatchEvent(new Event("input", { bubbles: true }));
     expect(switcher?.textContent).toContain("Lint sweep");
+    switcherInput!.value = "b71e0a";
+    switcherInput!.dispatchEvent(new Event("input", { bubbles: true }));
+    switcherInput!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
     switcherInput!.value = "";
     switcherInput!.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(switcherInput!.getAttribute("aria-activedescendant")).toContain(
+      "thread:specimen-qs-neighbor",
+    );
     const archivedTab = [...(switcher?.querySelectorAll('[role="tab"]') ?? [])].find(
       (btn) => btn.textContent?.trim() === "Archived",
     ) as HTMLElement | undefined;

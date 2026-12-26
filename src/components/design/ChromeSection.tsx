@@ -1786,7 +1786,13 @@ function QuickSwitcherSpecimen() {
       if (tab() === "active") moveActive(delta, false);
       else historyNav()?.move(delta, false);
     } else if (plain && e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
-      if (tab() !== "active") {
+      if (tab() === "active") {
+        const item = currentActive();
+        if (item) {
+          e.preventDefault();
+          setActiveKey(item.key);
+        }
+      } else {
         e.preventDefault();
         historyNav()?.activate();
       }
