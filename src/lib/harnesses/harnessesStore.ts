@@ -9,6 +9,7 @@ import {
 import { setRegisteredAlternateAccounts } from "./accountRegistry";
 import { errorText } from "../errorText";
 import { i18n } from "../i18n/runtime";
+import { readRecord } from "../records";
 import {
   parseDisabledBaseHarnesses,
   parseAlternateAccounts,
@@ -23,6 +24,7 @@ import {
 } from "./harnessesAdmin";
 import { hostHomeDir } from "../daemon/client";
 import type { RenDaemonClient } from "../daemon/daemon";
+import { getHostConfigStore } from "../daemon/hostConfigStore";
 import {
   createAccountAuthFlow,
   resolveAddAccountTarget,
@@ -40,15 +42,10 @@ export function createHarnessesStore(
   storeOptions: HarnessesStoreOptions = {},
 ) {
   const syncGlobalRegistry = storeOptions.syncGlobalRegistry !== false;
+  const hostConfig = getHostConfigStore(client);
   const [harnesses, setHarnesses] = createSignal<readonly Harness[] | null>(null);
-  const [accounts, setAccounts] = createSignal<readonly AlternateAccount[]>([]);
-  const [accountsSynced, setAccountsSynced] = createSignal(false);
-  const [defaultConfigDirs, setDefaultConfigDirs] = createSignal<ReadonlyMap<string, string>>(
-    new Map(),
-  );
   const [switching, setSwitching] = createSignal<ReadonlyMap<string, boolean>>(new Map());
   const [removingAccounts, setRemovingAccounts] = createSignal<ReadonlySet<string>>(new Set());
-  const [harnessConfig, setHarnessConfig] = createSignal<Record<string, unknown> | null>(null);
   const [addingHarness, setAddingHarness] = createSignal<string | null>(null);
   const [removingHarness, setRemovingHarness] = createSignal<string | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
@@ -56,6 +53,41 @@ export function createHarnessesStore(
     message: string;
     harnessId: string | null;
   } | null>(null);
+
+  let cachedConfigSource: unknown;
+  let cachedHarnessConfig: Record<string, unknown> | null = null;
+  let cachedAccounts: readonly AlternateAccount[] = [];
+  let cachedDefaultDirs: ReadonlyMap<string, string> = new Map();
+
+  const syncDerivedConfig = () => {
+    const cfg = hostConfig.config();
+    if (cfg === cachedConfigSource) return;
+    cachedConfigSource = cfg;
+    if (!cfg) {
+      cachedHarnessConfig = null;
+      cachedAccounts = [];
+      cachedDefaultDirs = new Map();
+      return;
+    }
+    const providers = readRecord(cfg.providers) ?? {};
+    cachedHarnessConfig = providers;
+    cachedAccounts = parseAlternateAccounts(providers);
+    cachedDefaultDirs = parseParentConfigDirs(providers);
+  };
+
+  const harnessConfig = () => {
+    syncDerivedConfig();
+    return cachedHarnessConfig;
+  };
+  const accounts = () => {
+    syncDerivedConfig();
+    return cachedAccounts;
+  };
+  const accountsSynced = () => hostConfig.loaded();
+  const defaultConfigDirs = () => {
+    syncDerivedConfig();
+    return cachedDefaultDirs;
+  };
 
   const diagnostics = new Map<string, Promise<string>>();
   let listSeq = 0;
@@ -84,25 +116,32 @@ export function createHarnessesStore(
     reload: () => load(false),
   });
 
-  const commitHarnessConfigs = (harnessConfigs: Record<string, unknown> | null | undefined) => {
+  const syncConfigSideEffects = (harnessConfigs: Record<string, unknown> | null | undefined) => {
     const parsed = parseAlternateAccounts(harnessConfigs);
     if (syncGlobalRegistry) {
       setRegisteredAlternateAccounts(parsed, {
         disabledBaseHarnesses: parseDisabledBaseHarnesses(harnessConfigs),
       });
     }
-    batch(() => {
-      setHarnessConfig(harnessConfigs ?? {});
-      setAccounts(parsed);
-      setAccountsSynced(true);
-      setDefaultConfigDirs(parseParentConfigDirs(harnessConfigs));
-      accountFlow.pruneRemovedAccountStates(parsed);
-    });
+    accountFlow.pruneRemovedAccountStates(parsed);
   };
 
-  const readHarnessConfigs = async () => (await client.config.get()).config.providers;
-  const patchHarnessConfigs = async (patch: Parameters<RenDaemonClient["config"]["patch"]>[0]) =>
-    commitHarnessConfigs((await client.config.patch(patch)).config.providers);
+  const readHarnessConfigs = async (): Promise<Record<string, unknown>> => {
+    const res = await hostConfig.capture();
+    if (res.status === "fulfilled") {
+      res.commit();
+      return readRecord(res.config?.providers) ?? {};
+    }
+    if (res.status === "rejected") throw res.reason;
+    return readRecord(hostConfig.config()?.providers) ?? {};
+  };
+
+  const patchHarnessConfigs = async (patch: Parameters<RenDaemonClient["config"]["patch"]>[0]) => {
+    const next = await hostConfig.patch(patch);
+    const providers = readRecord(next.providers) ?? {};
+    syncConfigSideEffects(providers);
+    return providers;
+  };
 
   const setSwitch = (harnessId: string, enabled: boolean | null) =>
     setSwitching((prev) => {
@@ -146,7 +185,7 @@ export function createHarnessesStore(
           if (activeLoad && activeLoad !== current.run) await activeLoad;
           return;
         }
-        if (harnessConfigs !== undefined) commitHarnessConfigs(harnessConfigs);
+        if (harnessConfigs !== undefined) syncConfigSideEffects(harnessConfigs);
         const prev = harnesses() ?? [];
         const list = normalizeHarnesses(snapshot.entries, prev);
         if (prev.length > 0) forgetChangedDiagnostics(prev, list);
@@ -241,10 +280,14 @@ export function createHarnessesStore(
       setActionFailure(null);
       diagnostics.clear();
       discovery.resetOnOpen();
-      const off = client.providers.subscribe(() => void load(false));
+      const offProviders = client.providers.subscribe(() => void load(false));
+      const offConfig = hostConfig.subscribe((cfg) => {
+        if (cfg) syncConfigSideEffects(readRecord(cfg.providers) ?? {});
+      });
       void load(false);
       return () => {
-        off();
+        offProviders();
+        offConfig();
         openCount -= 1;
         if (isOpen()) return;
         discovery.closeObservers();
@@ -274,7 +317,7 @@ export function createHarnessesStore(
         setSwitch(harnessId, enabled);
       });
       try {
-        await client.config.patch({ providers: { [harnessId]: { enabled } } });
+        await patchHarnessConfigs({ providers: { [harnessId]: { enabled } } });
         await client.providers.refresh();
         await load(false);
       } catch (err) {
@@ -379,7 +422,7 @@ export function createHarnessesStore(
       setAddingHarness(entry.id);
       try {
         const current = await readHarnessConfigs();
-        commitHarnessConfigs(current);
+        syncConfigSideEffects(current);
         const patch = buildAcpAddPatch(entry, collectHarnessIds(harnesses() ?? [], current));
         if (!patch) return { ok: false, error: null };
         await patchHarnessConfigs(patch);

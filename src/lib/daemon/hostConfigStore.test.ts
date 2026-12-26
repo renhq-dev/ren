@@ -242,4 +242,80 @@ describe("hostConfigStore", () => {
     await p2;
     expect([store.config()?.appendSystemPrompt, store.error()]).toEqual(["Final", null]);
   });
+
+  it("subscribes to status.daemon_config_changed, invalidates in-flight gets, and renews on reconnect", async () => {
+    let resolveGet!: (res: { config: DaemonConfig }) => void;
+    const get = vi.fn(
+      () =>
+        new Promise<{ config: DaemonConfig }>((resolve) => {
+          resolveGet = resolve;
+        }),
+    );
+    const statusListeners = new Set<(state: { status: string }) => void>();
+    const subs: Array<{
+      update?: ((msg: unknown) => void) | undefined;
+      error?: ((err: unknown) => void) | undefined;
+      release: ReturnType<typeof vi.fn>;
+    }> = [];
+    const daemon = {
+      isConnected: true,
+      subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
+        statusListeners.add(listener);
+        return () => statusListeners.delete(listener);
+      },
+    };
+    const api = {
+      observeEvents: vi.fn(() => {
+        const entry: (typeof subs)[number] = { release: vi.fn(async () => {}) };
+        subs.push(entry);
+        return {
+          ready: Promise.resolve({}),
+          subscribe: (obs: { update?: (msg: unknown) => void; error?: (err: unknown) => void }) => {
+            entry.update = obs.update;
+            entry.error = obs.error;
+            return () => {
+              entry.update = undefined;
+              entry.error = undefined;
+            };
+          },
+          release: entry.release,
+        };
+      }),
+    };
+    const client = { config: { get, patch: vi.fn() } } as unknown as RenDaemonClient;
+    const store = createHostConfigStore(client);
+    const seen: Array<string | null> = [];
+    const unsubChanges = store.subscribe((cfg) => seen.push(cfg?.appendSystemPrompt ?? null));
+    const stopObserving = store.observe(daemon as never, api as never);
+
+    const staleRead = store.capture();
+    const pushed = makeConfig({ appendSystemPrompt: "Pushed live." });
+    subs[0]!.update?.({
+      type: "status",
+      payload: { status: "daemon_config_changed", config: pushed },
+    });
+    resolveGet({ config: makeConfig({ appendSystemPrompt: "Stale read." }) });
+    const settled = await staleRead;
+    settled.commit();
+
+    expect(settled.status).toBe("stale");
+    expect(store.config()?.appendSystemPrompt).toBe("Pushed live.");
+    expect(seen).toEqual(["Pushed live."]);
+
+    subs[0]!.error?.(new Error("dropped"));
+    for (const listener of statusListeners) listener({ status: "connected" });
+    expect(api.observeEvents).toHaveBeenCalledTimes(2);
+
+    const afterReconnect = makeConfig({ appendSystemPrompt: "After reconnect." });
+    subs[1]!.update?.({
+      type: "status",
+      payload: { status: "daemon_config_changed", config: afterReconnect },
+    });
+    expect(store.config()?.appendSystemPrompt).toBe("After reconnect.");
+    expect(seen).toEqual(["Pushed live.", "After reconnect."]);
+
+    stopObserving();
+    unsubChanges();
+    expect(subs[1]!.release).toHaveBeenCalledTimes(1);
+  });
 });

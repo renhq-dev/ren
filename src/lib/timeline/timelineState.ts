@@ -1,14 +1,8 @@
-import type { RenAgent } from "@ren/client";
 import type { RenThreadHandle } from "../daemon/client";
-import type { DaemonConnState } from "../daemon/daemon";
-import type { StageGate } from "./stageSwitch";
-import type {
-  TimelineCursor,
-  TimelineItem,
-  TimelineOptimisticStore,
-  TimelineRetirement,
-} from "./timeline";
-import type { TimelineTurnFloor } from "./turns";
+import type { TimelineItem, TimelineRetirement } from "./timeline";
+import { sliceCachedTimelineTail } from "./timelinePaging";
+import { mergeTimelineItem } from "./timelineReconcile";
+import { isStepItem, type TimelineTurnFloor } from "./turns";
 
 export type TimelinePhase =
   | { kind: "idle" }
@@ -207,36 +201,6 @@ export type OlderPageState =
   | { kind: "loading" }
   | { kind: "error"; message: string };
 
-export type OlderPageEvent =
-  | { type: "reset" }
-  | { type: "sync-availability"; hasOlder: boolean }
-  | { type: "start-load" }
-  | { type: "finish-load"; hasOlder: boolean }
-  | { type: "fail-load"; message: string }
-  | { type: "clear-error"; hasOlder: boolean };
-
-export function reduceOlderPage(prev: OlderPageState, event: OlderPageEvent): OlderPageState {
-  switch (event.type) {
-    case "reset":
-      return prev.kind === "exhausted" ? prev : { kind: "exhausted" };
-    case "sync-availability":
-      if (!event.hasOlder) return { kind: "exhausted" };
-      return prev.kind === "exhausted" ? { kind: "idle" } : prev;
-    case "start-load":
-      return { kind: "loading" };
-    case "finish-load":
-      if (prev.kind !== "loading") return prev;
-      return event.hasOlder ? { kind: "idle" } : { kind: "exhausted" };
-    case "fail-load":
-      return { kind: "error", message: event.message };
-    case "clear-error":
-      if (prev.kind !== "error") return prev;
-      return event.hasOlder ? { kind: "idle" } : { kind: "exhausted" };
-    default:
-      return prev;
-  }
-}
-
 export interface PendingLiveEntry {
   item: TimelineItem;
   epoch: string;
@@ -258,6 +222,19 @@ export interface LoadSession {
 export interface EarlyTail {
   turnEpoch: number;
   page: ReturnType<RenThreadHandle["timeline"]["refetch"]>;
+}
+
+export interface LoadRunState {
+  refetchSeq: number;
+  pendingRefetch: number;
+  activeRefetches: number;
+  turnEpoch: number;
+  initialDone: boolean;
+  retriedInitial: boolean;
+  earlyTail: EarlyTail | null;
+  pendingRetirements: TimelineRetirement[];
+  earlyEvents: PendingLiveEntry[];
+  recentLive: PendingLiveEntry[];
 }
 
 export interface TimelineSessionView {
@@ -283,70 +260,109 @@ export interface TimelineSessionView {
   reset: () => void;
 }
 
-export interface TimelineBufferState {
-  current: LoadSession | null;
-  pendingLive: PendingLiveEntry[];
-  newTurnBoundary: boolean;
-  bufferedOlder: TimelineItem[];
-  olderCursor: TimelineCursor | null;
-  hasNetworkOlder: boolean;
-  expandedOlder: boolean;
-  slicedOnReopen: boolean;
-  pagedOlder: boolean;
-  showingFallback: boolean;
-  connDrops: number;
-  confirmedEpoch: string;
-  confirmedMaxSeq: number;
-  activeRefetch: ((missedEvents?: boolean) => Promise<void>) | null;
-  unsub: (() => void) | null;
+function receivingKey(
+  before: readonly TimelineItem[],
+  after: readonly TimelineItem[],
+): string | null {
+  if (after.length > before.length) return after[after.length - 1]?.key ?? null;
+  for (let i = after.length - 1; i >= 0; i--) {
+    const item = after[i];
+    if (item && item !== before[i]) return item.key;
+  }
+  return null;
 }
 
-export interface LoadRunState {
-  refetchSeq: number;
-  pendingRefetch: number;
-  activeRefetches: number;
-  turnEpoch: number;
-  initialDone: boolean;
-  retriedInitial: boolean;
-  earlyTail: EarlyTail | null;
-  pendingRetirements: TimelineRetirement[];
-  earlyEvents: PendingLiveEntry[];
-  recentLive: PendingLiveEntry[];
+export function applyLiveBatch(
+  prev: readonly TimelineItem[],
+  entries: readonly PendingLiveEntry[],
+): { items: TimelineItem[]; streamingKey: string | null | undefined } {
+  let acc: TimelineItem[] = prev as TimelineItem[];
+  let streamingKey: string | null | undefined;
+  for (const entry of entries) {
+    const before = acc;
+    acc = mergeTimelineItem(acc, entry.item, entry.allowAppend);
+    if (entry.item.type === "assistant_message") {
+      streamingKey = receivingKey(before, acc);
+    } else if (entry.item.type === "user_message" || acc.length > before.length) {
+      streamingKey = null;
+    }
+  }
+  return { items: acc, streamingKey };
 }
 
-export interface TimelineSessionCore {
-  state: TimelineBufferState;
-  view: TimelineSessionView;
-  stage: StageGate;
-  connState: () => DaemonConnState | undefined;
-  threadStatus: () => RenAgent["status"] | null | undefined;
-  optimistic: () => TimelineOptimisticStore | undefined;
-  items: () => TimelineItem[];
-  setItems: (next: TimelineItem[] | ((prev: TimelineItem[]) => TimelineItem[])) => void;
-  phase: () => TimelinePhase;
-  dispatchPhase: (event: TimelinePhaseEvent) => void;
-  olderPage: () => OlderPageState;
-  dispatchOlder: (event: OlderPageEvent) => void;
-  renderedThreadId: () => string | null;
-  ready: () => boolean;
-  switching: () => boolean;
-  leaving: () => boolean;
-  streamBusy: () => boolean;
-  setStreamBusy: (value: boolean) => void;
-  streamingItemKey: () => string | null;
-  setStreamingItemKey: (value: string | null) => void;
-  setLiveTurnStartMs: (value: number | null) => void;
-  setTurnFloor: (
-    next: TimelineTurnFloor | null | ((prev: TimelineTurnFloor | null) => TimelineTurnFloor | null),
-  ) => void;
-  setHydratingSnapshot: (value: boolean) => void;
-  setHandoffPending: (value: boolean) => void;
-  setBehind: (value: boolean) => void;
-  setHistoryVersion: (value: string) => void;
-  incrementTurnCompletions: () => void;
-  hasAnyOlder: () => boolean;
-  fullCachedItems: (visible: TimelineItem[]) => TimelineItem[];
-  getDroppedAt: () => number | null;
-  onReadyChange: (threadId: string | null) => void;
-  onTurnStatusChange: (status: RenAgent["status"]) => void;
+export function settledStreamingKey(
+  items: readonly TimelineItem[],
+  key: string | null,
+): string | null {
+  if (key === null) return null;
+  const index = items.findIndex((item) => item.key === key);
+  if (index < 0 || items[index]?.type !== "assistant_message") return null;
+  for (let i = index + 1; i < items.length; i++) {
+    const item = items[i];
+    if (!item || !isStepItem(item)) return null;
+  }
+  return key;
+}
+
+export function computeTimelineFloor(
+  confirmedEpoch: string,
+  confirmedMaxSeq: number,
+  items: readonly TimelineItem[],
+  pendingLive: readonly PendingLiveEntry[],
+  earlyEvents: readonly PendingLiveEntry[],
+): TimelineTurnFloor | null {
+  let floorEpoch = confirmedEpoch;
+  let floorSeq = confirmedMaxSeq;
+  const scanItem = (item: TimelineItem) => {
+    const itemSeq = item.seqEnd ?? item.seqStart;
+    if (!item.epoch || typeof itemSeq !== "number") return;
+    if (!floorEpoch || item.epoch !== floorEpoch) {
+      floorEpoch = item.epoch;
+      floorSeq = itemSeq;
+    } else if (itemSeq > floorSeq) {
+      floorSeq = itemSeq;
+    }
+  };
+  for (const item of items) scanItem(item);
+  for (const entry of pendingLive) scanItem(entry.item);
+  for (const entry of earlyEvents) scanItem(entry.item);
+  return floorEpoch && floorSeq >= 0 ? { epoch: floorEpoch, seq: floorSeq } : null;
+}
+
+export function dropRetired(entries: PendingLiveEntry[], retireFrom: number): void {
+  for (let k = entries.length - 1; k >= 0; k--) {
+    if ((entries[k]?.seq ?? -1) >= retireFrom) entries.splice(k, 1);
+  }
+}
+
+function earliestSeq(items: readonly TimelineItem[]): number | null {
+  let min = Number.POSITIVE_INFINITY;
+  for (const item of items) {
+    const seq = typeof item.seqStart === "number" ? item.seqStart : item.seqEnd;
+    if (typeof seq === "number" && seq < min) min = seq;
+  }
+  return Number.isFinite(min) ? min : null;
+}
+
+export function peelBufferedOlder(
+  items: TimelineItem[],
+  untilSeq?: number,
+): { remaining: TimelineItem[]; chunk: TimelineItem[]; reachedUntil: boolean } {
+  let remaining = items;
+  const parts: TimelineItem[][] = [];
+  let minSeq = Number.POSITIVE_INFINITY;
+  while (remaining.length > 0) {
+    const step = sliceCachedTimelineTail(remaining);
+    parts.push(step.visible);
+    remaining = step.older;
+    const stepMin = earliestSeq(step.visible);
+    if (stepMin !== null && stepMin < minSeq) minSeq = stepMin;
+    if (untilSeq === undefined || (Number.isFinite(minSeq) && minSeq <= untilSeq)) break;
+  }
+  const chunk = parts.length === 1 ? (parts[0] ?? []) : parts.reverse().flat();
+  return {
+    remaining,
+    chunk,
+    reachedUntil: untilSeq === undefined || (Number.isFinite(minSeq) && minSeq <= untilSeq),
+  };
 }

@@ -8,6 +8,7 @@ import {
   Show,
   Suspense,
   useContext,
+  type Accessor,
 } from "solid-js";
 import SquareTerminal from "lucide-solid/icons/square-terminal";
 import {
@@ -80,9 +81,44 @@ function conciseCommandTooltip(cmd: RunningTurnCommand): string | undefined {
   return undefined;
 }
 
+function createFrozenSection<T>(
+  live: Accessor<readonly T[]>,
+  key: (item: T) => string,
+  when: Accessor<boolean>,
+  resetKey: Accessor<string | null>,
+  settle?: (item: T) => T,
+) {
+  const liveKeys = createMemo(() => new Set(live().map(key)));
+  const pinned = createStableOrder({
+    items: live,
+    key,
+    when,
+    resetKey,
+    onAdd: "defer",
+    onRemove: "keep",
+  });
+  const items = createMemo(() => {
+    if (!settle) return pinned();
+    const current = liveKeys();
+    return pinned().map((item) => (!when() || current.has(key(item)) ? item : settle(item)));
+  });
+  const isSettled = (itemKey: string) => when() && !liveKeys().has(itemKey);
+  const settledKeys = createMemo(() => {
+    if (!when()) return new Set<string>();
+    const current = liveKeys();
+    return new Set(
+      pinned()
+        .filter((item) => !current.has(key(item)))
+        .map(key),
+    );
+  });
+  return { live, items, isSettled, settledKeys };
+}
+
 interface WaitingMenuProps {
   open: boolean;
   byKeyboard?: boolean;
+  popupRole?: "menu" | "dialog";
   anchor: () => HTMLElement | undefined;
   targets: WaitingTargets;
   activity: ThreadActivityStore;
@@ -109,6 +145,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
   const threadIds = createMemo(() => new Set(props.targets.threadIds));
   const harnessIds = createMemo(() => new Set(props.targets.harnessSubagentIds));
   const bgIds = createMemo(() => new Set(props.targets.bgItemIds));
+
   const allKnownThreads = createMemo(() => {
     const map = new Map<string, ReturnType<typeof selectWaitingThreads>[number]>();
     for (const node of props.activity.subagents()) map.set(node.thread.id, node);
@@ -117,49 +154,27 @@ export default function WaitingMenu(props: WaitingMenuProps) {
     }
     return map;
   });
-  const liveThreads = createMemo(() =>
-    selectWaitingThreads(props.activity.subagents(), props.activity.waitingPeers(), threadIds()),
+  const threadsSection = createFrozenSection(
+    createMemo(() =>
+      selectWaitingThreads(props.activity.subagents(), props.activity.waitingPeers(), threadIds()),
+    ),
+    (n) => n.thread.id,
+    isOpen,
+    sessionKey,
+    (n) => settleWaitingThread(allKnownThreads().get(n.thread.id) ?? n),
   );
-  const liveThreadIds = createMemo(() => new Set(liveThreads().map((n) => n.thread.id)));
-  const pinnedThreads = createStableOrder({
-    items: liveThreads,
-    key: (n) => n.thread.id,
-    when: isOpen,
-    resetKey: sessionKey,
-    onAdd: "defer",
-    onRemove: "keep",
-  });
-  const threads = createMemo(() => {
-    const live = liveThreadIds();
-    const knownMap = allKnownThreads();
-    return pinnedThreads().map((n) => {
-      if (!isOpen() || live.has(n.thread.id)) return n;
-      return settleWaitingThread(knownMap.get(n.thread.id) ?? n);
-    });
-  });
+
   const allKnownHarness = createMemo(
     () => new Map(props.activity.harnessSubagents().map((s) => [s.id, s])),
   );
-  const liveHarness = createMemo(() =>
-    props.activity.harnessSubagents().filter((s) => harnessIds().has(s.id)),
+  const harnessSection = createFrozenSection(
+    createMemo(() => props.activity.harnessSubagents().filter((s) => harnessIds().has(s.id))),
+    (s) => s.id,
+    isOpen,
+    sessionKey,
+    (s) => allKnownHarness().get(s.id) ?? s,
   );
-  const liveHarnessIds = createMemo(() => new Set(liveHarness().map((s) => s.id)));
-  const pinnedHarness = createStableOrder({
-    items: liveHarness,
-    key: (s) => s.id,
-    when: isOpen,
-    resetKey: sessionKey,
-    onAdd: "defer",
-    onRemove: "keep",
-  });
-  const harness = createMemo(() => {
-    const live = liveHarnessIds();
-    const knownMap = allKnownHarness();
-    return pinnedHarness().map((s) => {
-      if (!isOpen() || live.has(s.id)) return s;
-      return knownMap.get(s.id) ?? s;
-    });
-  });
+
   const waitingWork = createMemo(() => props.activity.bgItems().filter((b) => bgIds().has(b.id)));
   const prWatch = useContext(PrWatchContext);
   const invokedSubagents = useContext(InvokedSubagentContext);
@@ -171,64 +186,40 @@ export default function WaitingMenu(props: WaitingMenuProps) {
       ? buildParentHarnessByAccountId(invokedSubagents.alternateAccounts())
       : undefined,
   );
-  const livePrRows = createMemo(() =>
-    props.threadId
-      ? (prWatch()?.watchedPrs(props.threadId) ?? []).filter((row) =>
-          bgIds().has(prWatchWorkItemId(row)),
-        )
-      : [],
+
+  const prSection = createFrozenSection(
+    createMemo(() =>
+      props.threadId
+        ? (prWatch()?.watchedPrs(props.threadId) ?? []).filter((row) =>
+            bgIds().has(prWatchWorkItemId(row)),
+          )
+        : [],
+    ),
+    (row) => row.key,
+    isOpen,
+    sessionKey,
   );
-  const livePrKeys = createMemo(() => new Set(livePrRows().map((row) => row.key)));
-  const prRows = createStableOrder({
-    items: livePrRows,
-    key: (row) => row.key,
-    when: isOpen,
-    resetKey: sessionKey,
-    onAdd: "defer",
-    onRemove: "keep",
-  });
-  const settledPrKeys = createMemo(() => {
-    if (!isOpen()) return new Set<string>();
-    const live = livePrKeys();
-    return new Set(
-      prRows()
-        .filter((row) => !live.has(row.key))
-        .map((row) => row.key),
-    );
-  });
-  const liveTasks = createMemo(() => withoutPrWatchWork(waitingWork(), livePrRows()));
-  const liveTaskIds = createMemo(() => new Set(liveTasks().map((item) => item.id)));
-  const tasks = createStableOrder({
-    items: liveTasks,
-    key: (item) => item.id,
-    when: isOpen,
-    resetKey: sessionKey,
-    onAdd: "defer",
-    onRemove: "keep",
-  });
-  const settledTaskIds = createMemo(() => {
-    if (!isOpen()) return new Set<string>();
-    const live = liveTaskIds();
-    return new Set(
-      tasks()
-        .filter((item) => !live.has(item.id))
-        .map((item) => item.id),
-    );
-  });
-  const liveCommands = createMemo(() => props.targets.commands ?? []);
-  const liveCommandKeys = createMemo(() => new Set(liveCommands().map((c) => c.key)));
-  const commands = createStableOrder({
-    items: liveCommands,
-    key: (c) => c.key,
-    when: isOpen,
-    resetKey: sessionKey,
-    onAdd: "defer",
-    onRemove: "keep",
-  });
+
+  const tasksSection = createFrozenSection(
+    createMemo(() => withoutPrWatchWork(waitingWork(), prSection.live())),
+    (item) => item.id,
+    isOpen,
+    sessionKey,
+  );
+
+  const commandsSection = createFrozenSection(
+    createMemo(() => props.targets.commands ?? []),
+    (c) => c.key,
+    isOpen,
+    sessionKey,
+  );
+
   const hasTimedRows = createMemo(
     () =>
       props.open &&
-      (liveCommands().length > 0 || liveThreads().length > 0 || liveHarness().length > 0),
+      (commandsSection.live().length > 0 ||
+        threadsSection.live().length > 0 ||
+        harnessSection.live().length > 0),
   );
   const [nowMs, setNowMs] = createSignal(Date.now());
   createInterval(() => setNowMs(Date.now()), 1000, { when: hasTimedRows, immediate: true });
@@ -238,16 +229,24 @@ export default function WaitingMenu(props: WaitingMenuProps) {
     return Number.isFinite(ms) ? formatElapsedSeconds(nowMs() - ms) : null;
   };
   const hostId = createMemo(() => hostIdFromKey(props.threadId));
-  const hasThreads = createMemo(() => threads().length + harness().length > 0);
-  const livePopupRole = createMemo(() =>
-    waitingPopupRole({
-      hasThreads: liveThreads().length + liveHarness().length > 0,
-      tasks: waitingWork(),
-      commands: liveCommands(),
-      stopError: props.activity.stopError(),
-    }),
+  const hasThreads = createMemo(
+    () => threadsSection.items().length + harnessSection.items().length > 0,
   );
-  const popupRole = createOpenSnapshot(livePopupRole, isOpen, sessionKey);
+  const fallbackPopupRole = createOpenSnapshot(
+    createMemo(() =>
+      props.popupRole !== undefined
+        ? props.popupRole
+        : waitingPopupRole({
+            hasThreads: threadsSection.live().length + harnessSection.live().length > 0,
+            tasks: waitingWork(),
+            commands: commandsSection.live(),
+            stopError: props.activity.stopError(),
+          }),
+    ),
+    isOpen,
+    sessionKey,
+  );
+  const popupRole = () => props.popupRole ?? fallbackPopupRole();
   const asMenu = () => popupRole() === "menu";
 
   const focusPopupTarget = () => {
@@ -283,7 +282,16 @@ export default function WaitingMenu(props: WaitingMenuProps) {
 
   createEffect(
     on(
-      [threads, harness, tasks, prRows, commands, popupRole, settledTaskIds, settledPrKeys],
+      [
+        threadsSection.items,
+        harnessSection.items,
+        tasksSection.items,
+        prSection.items,
+        commandsSection.items,
+        popupRole,
+        tasksSection.settledKeys,
+        prSection.settledKeys,
+      ],
       () => {
         if (!isOpen()) return;
         const recover = () => {
@@ -347,9 +355,9 @@ export default function WaitingMenu(props: WaitingMenuProps) {
             if (asMenu()) move(e);
           }}
         >
-          <Keyed each={threads()} by={(n) => n.thread.id}>
+          <Keyed each={threadsSection.items()} by={(n) => n.thread.id}>
             {(n) => {
-              const settled = () => isOpen() && !liveThreadIds().has(n().thread.id);
+              const settled = () => threadsSection.isSettled(n().thread.id);
               return (
                 <ThreadRow
                   node={n()}
@@ -373,9 +381,9 @@ export default function WaitingMenu(props: WaitingMenuProps) {
               );
             }}
           </Keyed>
-          <Keyed each={harness()} by={(s) => s.id}>
+          <Keyed each={harnessSection.items()} by={(s) => s.id}>
             {(s) => {
-              const settled = () => isOpen() && !liveHarnessIds().has(s().id);
+              const settled = () => harnessSection.isSettled(s().id);
               return (
                 <HarnessSubagentRow
                   subagent={s()}
@@ -394,31 +402,39 @@ export default function WaitingMenu(props: WaitingMenuProps) {
               );
             }}
           </Keyed>
-          <Show when={hasThreads() && tasks().length + prRows().length + commands().length > 0}>
+          <Show
+            when={
+              hasThreads() &&
+              tasksSection.items().length +
+                prSection.items().length +
+                commandsSection.items().length >
+                0
+            }
+          >
             <div class={rows.divider} role="separator" />
           </Show>
           <BackgroundRows
-            items={tasks()}
+            items={tasksSection.items()}
             activity={props.activity}
             threadId={props.threadId}
             role={asMenu() ? "menuitem" : undefined}
-            endedIds={settledTaskIds()}
+            endedIds={tasksSection.settledKeys()}
             hideError
           />
-          <Show when={prRows().length > 0 && props.threadId}>
+          <Show when={prSection.items().length > 0 && props.threadId}>
             {(threadKey) => (
               <Suspense>
                 <PrWatchBackgroundRows
                   threadKey={threadKey()}
-                  rows={prRows()}
-                  endedKeys={settledPrKeys()}
+                  rows={prSection.items()}
+                  endedKeys={prSection.settledKeys()}
                 />
               </Suspense>
             )}
           </Show>
-          <Keyed each={commands()} by={(c) => c.key}>
+          <Keyed each={commandsSection.items()} by={(c) => c.key}>
             {(cmd) => {
-              const settled = () => isOpen() && !liveCommandKeys().has(cmd().key);
+              const settled = () => commandsSection.isSettled(cmd().key);
               const tip = () => conciseCommandTooltip(cmd());
               const age = () => {
                 if (settled()) return t("timeline.waiting.status.finished");

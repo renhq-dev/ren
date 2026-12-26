@@ -10,44 +10,30 @@ import {
 } from "solid-js";
 import { createArrivalMark, opensPrompt, type BottomAnchor } from "../motion/scrollAnchor";
 import { prefersReducedMotion } from "../platform/media";
-import { timelineAtBottom, type TimelineItem } from "./timeline";
+import { timelineAtBottom, type TimelineItem, type TimelineOptimisticStore } from "./timeline";
 import { collectConfirmedMessageIds, findMatchedOptimisticIds } from "./timelineReconcile";
 import type { TimelineSession } from "./timelineSession";
 
 type PendingTimelineMessages = Parameters<typeof findMatchedOptimisticIds>[1];
 
-interface TimelineOptimisticSink {
-  confirmPromotedItems: (threadId: string, items: readonly TimelineItem[]) => void;
-  recordConfirmedIds: (threadId: string, ids: readonly string[]) => void;
-  messagesFor: (threadId: string | null) => PendingTimelineMessages;
-  confirmMessages: (threadId: string, ids: readonly string[]) => void;
-}
-
-export function bindTimelineOptimisticConfirm(options: {
-  switching: Accessor<boolean>;
-  renderedThreadId: Accessor<string | null>;
-  activeThreadId: Accessor<string | null>;
-  items: Accessor<readonly TimelineItem[]>;
-  optimistic: () => TimelineOptimisticSink | undefined;
-}): void {
-  createEffect(() => {
-    if (options.switching()) return;
-    const id = options.renderedThreadId();
-    if (!id || id !== options.activeThreadId()) return;
-    const serverItems = options.items();
-    const optimistic = options.optimistic();
-    optimistic?.confirmPromotedItems(id, serverItems);
-    const confirmed = collectConfirmedMessageIds(serverItems);
-    if (confirmed.length > 0) {
-      optimistic?.recordConfirmedIds(id, confirmed);
-    }
-    const pending = optimistic?.messagesFor(id) ?? [];
-    if (pending.length === 0) return;
-    const matched = findMatchedOptimisticIds(serverItems, pending);
-    if (matched.length > 0) {
-      optimistic?.confirmMessages(id, matched);
-    }
-  });
+export function confirmTimelineOptimistic(
+  optimistic: TimelineOptimisticStore | undefined,
+  threadId: string,
+  serverItems: readonly TimelineItem[],
+): void {
+  if (!optimistic) return;
+  optimistic.confirmPromotedItems?.(threadId, serverItems);
+  const confirmed = collectConfirmedMessageIds(serverItems);
+  if (confirmed.length > 0) {
+    optimistic.recordConfirmedIds?.(threadId, confirmed);
+  }
+  if (!optimistic.confirmMessages) return;
+  const pending = optimistic.messagesFor(threadId) as PendingTimelineMessages;
+  if (pending.length === 0) return;
+  const matched = findMatchedOptimisticIds(serverItems, pending);
+  if (matched.length > 0) {
+    optimistic.confirmMessages(threadId, matched);
+  }
 }
 
 export function createTimelineStatusArrival(options: {
@@ -59,41 +45,42 @@ export function createTimelineStatusArrival(options: {
   hydratingSnapshot: Accessor<boolean>;
   replyHandoff: Accessor<boolean>;
 }): Accessor<"materialize" | null> {
-  let shownThreadId: string | null = null;
+  const [shownThreadId, setShownThreadId] = createSignal<string | null>(null);
   createEffect(() => {
     const id = options.renderedThreadId();
     const visible = options.columnVisible();
     if (!visible || !id) {
-      shownThreadId = null;
+      setShownThreadId(null);
       return;
     }
-    if (shownThreadId !== id) {
+    if (untrack(shownThreadId) !== id) {
       queueMicrotask(() => {
         if (untrack(options.renderedThreadId) === id && untrack(options.columnVisible)) {
-          shownThreadId = id;
+          setShownThreadId(id);
         }
       });
     }
   });
 
-  let handoffThreadId: string | null = null;
+  const [handoffThreadId, setHandoffThreadId] = createSignal<string | null>(null);
   createEffect(() => {
     const id = options.renderedThreadId();
     if (options.handoff() && id) {
-      handoffThreadId = id;
-    } else if (id !== handoffThreadId || !options.working()) {
-      handoffThreadId = null;
+      setHandoffThreadId(id);
+    } else if (id !== untrack(handoffThreadId) || !options.working()) {
+      setHandoffThreadId(null);
     }
   });
 
   return () => {
+    const id = options.renderedThreadId();
     if (
       options.handoff() ||
-      (handoffThreadId !== null && handoffThreadId === options.renderedThreadId()) ||
+      (handoffThreadId() !== null && handoffThreadId() === id) ||
       options.switching() ||
       options.hydratingSnapshot() ||
       options.replyHandoff() ||
-      shownThreadId !== options.renderedThreadId()
+      shownThreadId() !== id
     ) {
       return null;
     }

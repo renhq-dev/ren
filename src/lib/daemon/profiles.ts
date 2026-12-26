@@ -1,8 +1,6 @@
-import { batch, createSignal, type Accessor } from "solid-js";
-import type { RenApi } from "@ren/client";
-import { errorText } from "../errorText";
+import { createSignal, type Accessor } from "solid-js";
 import { i18n } from "../i18n/runtime";
-import { readRecord } from "../records";
+import type { DaemonConfig, HostConfigStore } from "./hostConfigStore";
 import {
   deleteProfile,
   generateProfileId,
@@ -14,7 +12,6 @@ import {
   upsertProfile,
   type Profile,
 } from "./profileRecords";
-import { subscribeScopedEvent, type ManagedSub } from "./clientSubscriptions";
 
 export type ProfileInput = Omit<Profile, "id" | "icon" | "color" | "extra"> & { id?: string };
 
@@ -29,39 +26,17 @@ export interface HostProfiles {
   moveTo: (profileId: string, toIndex: number) => Promise<Profile[]>;
 }
 
-const fetchDaemonConfig = async (
-  api: RenApi,
-): Promise<{
-  profiles: Profile[];
-  providers?: Record<string, unknown>;
-}> => {
-  const res = await api.config.get();
-  const cfg = readRecord(res.config);
-  const harnessConfigs =
-    cfg && "providers" in cfg ? (readRecord(cfg.providers) ?? undefined) : undefined;
-  return {
-    profiles: normalizeProfiles(res.config.agentProfiles),
-    ...(harnessConfigs ? { providers: harnessConfigs } : {}),
-  };
-};
+const sameOrder = (a: readonly Profile[], b: readonly Profile[]) =>
+  a.length === b.length && a.every((p, index) => p.id === b[index]?.id);
 
-export function createProfilesStore(
-  connection: () => { api: RenApi } | null,
-  onHarnessConfigs?: (harnessConfigs: Record<string, unknown> | undefined) => void,
-) {
-  const [profiles, setProfiles] = createSignal<Profile[]>([]);
-  const [profilesLoaded, setProfilesLoaded] = createSignal(false);
-  const [profilesError, setProfilesError] = createSignal<string | null>(null);
-  let epoch = 0;
+export function createProfilesStore(getStore: () => HostConfigStore | null) {
+  const [optimistic, setOptimistic] = createSignal<Profile[] | null>(null);
+  const [stale, setStale] = createSignal(false);
+  let staleConfig: DaemonConfig | null = null;
+  let cachedRaw: unknown;
+  let cachedProfiles: Profile[] = [];
   let mutationSeq = 0;
-  let inFlightOptimistic = 0;
-  let committed: Profile[] = [];
-  let latestRemote: Profile[] | null = null;
   let writeChain: Promise<unknown> = Promise.resolve();
-  let sub: ManagedSub | null = null;
-
-  const sameOrder = (a: readonly Profile[], b: readonly Profile[]) =>
-    a.length === b.length && a.every((p, index) => p.id === b[index]?.id);
 
   const enqueueWrite = <T>(task: () => Promise<T>): Promise<T> => {
     const run = writeChain.then(task, task);
@@ -72,69 +47,67 @@ export function createProfilesStore(
     return run;
   };
 
-  const commit = (next: Profile[]) => {
-    committed = next;
-    batch(() => {
-      setProfiles(next);
-      setProfilesLoaded(true);
-      setProfilesError(null);
-    });
+  const committed = (): Profile[] => {
+    const raw = getStore()?.config()?.agentProfiles;
+    if (raw === cachedRaw) return cachedProfiles;
+    cachedRaw = raw;
+    cachedProfiles = normalizeProfiles(raw);
+    return cachedProfiles;
   };
 
-  const capture = async (api: RenApi): Promise<() => void> => {
-    const start = epoch;
-    try {
-      const fetched = await fetchDaemonConfig(api);
-      return () => {
-        if (epoch === start && inFlightOptimistic === 0) {
-          commit(fetched.profiles);
-          if (fetched.providers !== undefined) onHarnessConfigs?.(fetched.providers);
-        }
-      };
-    } catch (err) {
-      const message = errorText(err);
-      return () => {
-        if (epoch === start && inFlightOptimistic === 0) setProfilesError(message);
-      };
-    }
+  const list = (): Profile[] => optimistic() ?? committed();
+
+  const loaded = (): boolean => {
+    const store = getStore();
+    if (!store?.loaded()) return false;
+    if (stale() && store.config() === staleConfig) return false;
+    return true;
   };
+
+  const error = (): string | null => getStore()?.error() ?? null;
 
   const refresh = async (): Promise<Profile[]> => {
-    const conn = connection();
-    if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
-    const start = epoch;
-    try {
-      const fetched = await fetchDaemonConfig(conn.api);
-      if (connection() !== conn) return profiles();
-      if (epoch === start && inFlightOptimistic === 0) {
-        commit(fetched.profiles);
-        if (fetched.providers !== undefined) onHarnessConfigs?.(fetched.providers);
-      }
-      return fetched.profiles;
-    } catch (err) {
-      setProfilesError(errorText(err));
-      throw err;
+    const store = getStore();
+    if (!store) throw new Error(i18n().t("errors.common.notConnected"));
+    const config = await store.refresh();
+    if (getStore() !== store) return list();
+    setStale(false);
+    staleConfig = null;
+    return normalizeProfiles(config?.agentProfiles);
+  };
+
+  const persistProfiles = async (compute: (fresh: Profile[]) => Profile[]): Promise<Profile[]> => {
+    const store = getStore();
+    if (!store) throw new Error(i18n().t("errors.common.notConnected"));
+    const res = await store.capture();
+    let freshConfig: DaemonConfig | null;
+    if (res.status === "fulfilled") {
+      res.commit();
+      freshConfig = res.config;
+    } else if (res.status === "rejected") {
+      throw res.reason;
+    } else {
+      if (getStore() !== store) throw new Error(i18n().t("errors.common.notConnected"));
+      freshConfig = store.config();
     }
+    const fresh = normalizeProfiles(freshConfig?.agentProfiles);
+    const prevById = new Map(fresh.map((p) => [p.id, p]));
+    const serialized = compute(fresh).map((p) => serializeProfile(p, prevById.get(p.id)));
+    const saved = await store.patch({ agentProfiles: serialized });
+    setStale(false);
+    staleConfig = null;
+    return normalizeProfiles(saved.agentProfiles);
   };
 
   const mutate = (change: (fresh: Profile[]) => Profile[]): Promise<Profile[]> => {
-    if (!connection()) return Promise.reject(new Error(i18n().t("errors.common.notConnected")));
+    if (!getStore()) return Promise.reject(new Error(i18n().t("errors.common.notConnected")));
     const seq = ++mutationSeq;
     return enqueueWrite(async () => {
-      const conn = connection();
-      if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
-      const { profiles: fresh } = await fetchDaemonConfig(conn.api);
-      committed = fresh;
-      const prevById = new Map(fresh.map((p) => [p.id, p]));
-      const serialized = change(fresh).map((p) => serializeProfile(p, prevById.get(p.id)));
-      const res = await conn.api.config.patch({ agentProfiles: serialized });
-      const saved = normalizeProfiles(res.config.agentProfiles);
-      committed = saved;
-      if (mutationSeq === seq) {
-        epoch++;
-        commit(saved);
+      try {
+        return await persistProfiles(change);
+      } finally {
+        if (mutationSeq === seq) setOptimistic(null);
       }
-      return saved;
     });
   };
 
@@ -142,45 +115,17 @@ export function createProfilesStore(
     optimisticNext: (current: Profile[]) => Profile[],
     remoteNext: (fresh: Profile[]) => Profile[],
   ): Promise<Profile[]> => {
-    if (!connection()) return Promise.reject(new Error(i18n().t("errors.common.notConnected")));
-    const previous = profiles();
-    const optimistic = optimisticNext(previous);
-    if (sameOrder(previous, optimistic)) return Promise.resolve(previous);
+    if (!getStore()) return Promise.reject(new Error(i18n().t("errors.common.notConnected")));
+    const previous = list();
+    const next = optimisticNext(previous);
+    if (sameOrder(previous, next)) return Promise.resolve(previous);
     const seq = ++mutationSeq;
-    epoch++;
-    inFlightOptimistic++;
-    if (inFlightOptimistic === 1) latestRemote = null;
-    batch(() => {
-      setProfiles(optimistic);
-      setProfilesError(null);
-    });
+    setOptimistic(next);
     return enqueueWrite(async () => {
-      let freshSnapshot: Profile[] | null = null;
       try {
-        const conn = connection();
-        if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
-        const { profiles: fresh } = await fetchDaemonConfig(conn.api);
-        committed = fresh;
-        freshSnapshot = fresh;
-        const prevById = new Map(fresh.map((p) => [p.id, p]));
-        const serialized = remoteNext(fresh).map((p) => serializeProfile(p, prevById.get(p.id)));
-        const res = await conn.api.config.patch({ agentProfiles: serialized });
-        const saved = normalizeProfiles(res.config.agentProfiles);
-        committed = saved;
-        if (mutationSeq === seq) {
-          epoch++;
-          commit(saved);
-        }
-        return saved;
-      } catch (err) {
-        if (mutationSeq === seq) {
-          epoch++;
-          setProfiles(latestRemote ?? freshSnapshot ?? committed);
-        }
-        throw err;
+        return await persistProfiles(remoteNext);
       } finally {
-        inFlightOptimistic--;
-        if (inFlightOptimistic === 0) latestRemote = null;
+        if (mutationSeq === seq) setOptimistic(null);
       }
     });
   };
@@ -216,55 +161,21 @@ export function createProfilesStore(
       (fresh) => moveProfileToIndex(fresh, profileId, toIndex),
     );
 
-  const observe = (api: RenApi, isCurrent: () => boolean) => {
-    if (sub) return;
-    const managed = subscribeScopedEvent(
-      api,
-      "status.daemon_config_changed",
-      (msg) => {
-        if (!isCurrent() || msg.type !== "status") return;
-        const payload = readRecord(msg.payload);
-        if (payload?.status !== "daemon_config_changed") return;
-        const cfg = readRecord(payload.config);
-        if (!cfg) return;
-        if ("providers" in cfg) {
-          onHarnessConfigs?.(readRecord(cfg.providers) ?? undefined);
-        }
-        if (!("agentProfiles" in cfg)) return;
-        const next = normalizeProfiles(cfg.agentProfiles);
-        committed = next;
-        if (inFlightOptimistic > 0) {
-          latestRemote = next;
-          return;
-        }
-        epoch++;
-        commit(next);
-      },
-      () => {
-        if (!isCurrent()) return;
-        if (sub === managed) sub = null;
-      },
-    );
-    sub = managed;
+  const markStale = () => {
+    staleConfig = getStore()?.config() ?? null;
+    setStale(true);
   };
-
-  const release = () => {
-    if (!sub) return;
-    sub.release();
-    sub = null;
-  };
-
-  const markStale = () => setProfilesLoaded(false);
 
   const reset = () => {
-    setProfilesLoaded(false);
-    setProfilesError(null);
+    staleConfig = null;
+    setStale(false);
+    setOptimistic(null);
   };
 
   const handle: HostProfiles = {
-    list: profiles,
-    loaded: profilesLoaded,
-    error: profilesError,
+    list,
+    loaded,
+    error,
     refresh,
     save,
     remove,
@@ -274,9 +185,6 @@ export function createProfilesStore(
 
   return {
     handle,
-    capture,
-    observe,
-    release,
     markStale,
     reset,
   };

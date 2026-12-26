@@ -354,6 +354,7 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
               <WaitingMenu
                 open={menuOpen()}
                 byKeyboard={menuByKeyboard()}
+                popupRole={waitingMenuRole()}
                 anchor={() => triggerEl}
                 targets={waitingTargets()}
                 activity={currentActions().activity}

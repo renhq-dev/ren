@@ -5,12 +5,8 @@ import { DaemonConnectionError } from "@ren/client/internal/daemon-client";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { runSeeded } from "../../test/prng";
 import { toTimelineItem, type TimelineItem } from "../timeline/timeline";
-import { bindTimelineOptimisticConfirm } from "../timeline/timelineEffects";
-import {
-  collectConfirmedMessageIds,
-  findMatchedOptimisticIds,
-  mergeOptimisticItems,
-} from "../timeline/timelineReconcile";
+import { confirmTimelineOptimistic } from "../timeline/timelineEffects";
+import { mergeOptimisticItems } from "../timeline/timelineReconcile";
 import { createComposerDelivery } from "./composerDelivery";
 import { EMPTY_DRAFT, type ThreadDraft } from "./composerDrafts";
 import { createOptimisticStore, PROMOTE_HANDOFF_DELAY_MS } from "./optimistic";
@@ -274,7 +270,6 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
         const [connState, setConnState] = createSignal<DaemonConnState>("connected");
         const [clientEpoch, setClientEpoch] = createSignal(1);
         const [upcoming, setUpcoming] = createSignal<ThreadQueueSource | null>(null);
-        const [activeTimeline, setActiveTimeline] = createSignal<readonly TimelineItem[]>([]);
 
         const pushQueue = (tid: string) => {
           const items = (serverQueue.get(tid) ?? []).map((it) => ({ ...it }));
@@ -282,11 +277,6 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
             observedServerQueue.set(tid, items);
             listeners.get(tid)?.({ items });
           }
-        };
-
-        const syncActiveTimeline = () => {
-          const id = untrack(activeThreadId);
-          setActiveTimeline(id ? [...(serverTimeline.get(id) ?? [])] : []);
         };
 
         const { optimistic, delivery, queue, dispose } = createRoot((d) => {
@@ -322,15 +312,13 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
             },
             onEngage: () => {},
           });
-          bindTimelineOptimisticConfirm({
-            switching: () => false,
-            renderedThreadId: activeThreadId,
-            activeThreadId,
-            items: activeTimeline,
-            optimistic: () => optimistic,
-          });
           return { optimistic, delivery, queue, dispose: d };
         });
+
+        const syncActiveTimeline = () => {
+          const id = untrack(activeThreadId);
+          if (id) confirmTimelineOptimistic(optimistic, id, serverTimeline.get(id) ?? []);
+        };
 
         const confirmTimelineEcho = (tid: string, messageId: string) => {
           const list = serverTimeline.get(tid) ?? [];
@@ -340,15 +328,7 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
           }
           confirmedServerIds.get(tid)?.add(messageId);
           const cur = serverTimeline.get(tid) ?? [];
-          if (untrack(activeThreadId) === tid) {
-            setActiveTimeline([...cur]);
-          } else {
-            optimistic.confirmPromotedItems(tid, cur);
-            const confirmed = collectConfirmedMessageIds(cur);
-            if (confirmed.length > 0) optimistic.recordConfirmedIds(tid, confirmed);
-            const matched = findMatchedOptimisticIds(cur, optimistic.messagesFor(tid));
-            if (matched.length > 0) optimistic.confirmMessages(tid, matched);
-          }
+          confirmTimelineOptimistic(optimistic, tid, cur);
         };
 
         const checkInvariants = (ctx: string) => {

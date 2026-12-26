@@ -1,11 +1,5 @@
 import { batch, createEffect, createMemo, createSignal, untrack } from "solid-js";
-import {
-  createRenApi,
-  type RenAgent,
-  type RenApi,
-  type RenProject,
-  type RenWorkspace,
-} from "@ren/client";
+import { createRenApi, type RenAgent, type RenApi, type RenWorkspace } from "@ren/client";
 import {
   DaemonClient,
   DaemonConnectionError,
@@ -27,23 +21,12 @@ import {
   type HostKeyInput,
   type RawId,
 } from "./hostRef";
-import {
-  createRenDaemonClient,
-  type ManagedSub,
-  type RenDaemonClient,
-  type RoutedRenDaemonClient,
-} from "./client";
+import type { RenDaemonClient, RoutedRenDaemonClient } from "./client";
+import { getHostConfigStore } from "./hostConfigStore";
 import { createHostRouting, type AlternateAccount } from "./hostRouting";
+import { createHostSession, type HostSessionConnection } from "./hostSession";
 import { createMergedList } from "./mergedList";
-import { observePluginNotices } from "./pluginNotices";
-import { createProfilesStore } from "./profiles";
-import { createProjectsHost, observeProjects } from "./projects";
-import {
-  applyThreadDelta,
-  applyLocationDelta,
-  createThreadList,
-  type ThreadList,
-} from "./threadList";
+import { applyThreadDelta, applyLocationDelta, type ThreadList } from "./threadList";
 import { normalizeThreadTitle, sortThreads } from "./threads";
 
 export type {
@@ -58,7 +41,7 @@ export type {
 
 const THREAD_PAGE_SIZE = 200;
 const BROWSER_CONNECT_TIMEOUT_MS = 8_000;
-export type { AlternateAccount, HostSettingsContext } from "./hostRouting";
+export type { HostSettingsContext } from "./hostRouting";
 export type { HostProfiles, ProfileInput } from "./profiles";
 export type { ProjectsHost } from "./projects";
 
@@ -149,8 +132,6 @@ export interface DaemonStoreOptions {
 export function createDaemonStore(options: DaemonStoreOptions) {
   const [connState, setConnState] = createSignal<DaemonConnState>("connecting");
   const [error, setError] = createSignal<string | null>(null);
-  const [projects, setProjects] = createSignal<RenProject[]>([]);
-  const [alternateAccounts, setAlternateAccounts] = createSignal<AlternateAccount[]>([]);
   const [initialLoaded, setInitialLoaded] = createSignal(false);
   const [selectedId, setSelectedIdSignal] = createSignal<string | null>(loadSelectedThreadId());
   const [clientEpoch, setClientEpoch] = createSignal(0);
@@ -163,23 +144,12 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   const [connection, setConnection] = createSignal<DaemonConnection | null>(null);
   const activeConn = () => untrack(connection);
   let unsubStatus: (() => void) | null = null;
-  let projectsSub: ManagedSub | null = null;
-  let releasePluginNotices: (() => void) | null = null;
-  let threadsSub: ManagedSub | null = null;
-  let locationsSub: ManagedSub | null = null;
   let connectSeq = 0;
 
   let bootCommitted = false;
   let auxSettled = false;
   let pendingThreads: RenAgent[] | null = null;
   let pendingLocations: RenWorkspace[] | null = null;
-
-  const threadList = createThreadList({
-    connection: activeConn,
-    admitThread: (thread) => admitThread(thread),
-    onThreadsApplied: () => reconcileSelection(),
-  });
-  const { threads: primaryThreads, locations: primaryLocations } = threadList;
 
   const isCurrent = (seq: number, conn: DaemonConnection) =>
     seq === connectSeq && activeConn() === conn;
@@ -195,6 +165,27 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     daemon: DaemonClient | null,
   ): RenAgent =>
     options.admitThread ? options.admitThread(thread, hostId, daemon, admitContext) : thread;
+
+  const admitThread = (thread: RenAgent): RenAgent =>
+    admitThreadFor(thread, null, activeConn()?.daemon ?? null);
+
+  const primarySession = createHostSession({
+    hostId: null,
+    connection: activeConn,
+    admitThread,
+    onThreadsApplied: () => reconcileSelection(),
+    refreshThreads: () => refreshThreads(),
+    parseAlternateAccounts: options.parseAlternateAccounts,
+    onHarnessConfigs: options.onPrimaryHarnessConfigs,
+  });
+  const {
+    threadList,
+    projects,
+    alternateAccounts,
+    projectsHost,
+    profiles: profileStore,
+  } = primarySession;
+  const { threads: primaryThreads, locations: primaryLocations } = threadList;
 
   const hostPool: HostPool = createHostPool({
     admitPeerThread: (hostId, thread) => {
@@ -263,9 +254,6 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   });
   const threads = mergedThreads.items;
   const locations = mergedLocations.items;
-
-  const admitThread = (thread: RenAgent): RenAgent =>
-    admitThreadFor(thread, null, activeConn()?.daemon ?? null);
 
   const reconcileSelection = () => {
     const current = selectedId();
@@ -359,46 +347,20 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     await threadList.refreshThreads();
   };
 
-  const commitHarnessConfigs = (harnessConfigs: Record<string, unknown> | undefined) => {
-    const next = options.parseAlternateAccounts
-      ? options.parseAlternateAccounts(harnessConfigs)
-      : [];
-    batch(() => {
-      options.onPrimaryHarnessConfigs?.(harnessConfigs);
-      setAlternateAccounts(next);
-    });
-  };
-
-  const profileStore = createProfilesStore(activeConn, commitHarnessConfigs);
+  const sessionConnectionOf = (conn: DaemonConnection): HostSessionConnection => ({
+    daemon: conn.daemon,
+    api: conn.api,
+    client: conn.primaryClient,
+  });
 
   const refreshAuxSnapshots = async (seq: number, conn: DaemonConnection) => {
-    const [, applyProfiles] = await Promise.all([
-      conn.api.projects.list().then(
-        (res) => {
-          if (isCurrent(seq, conn)) setProjects(res.projects);
-        },
-        () => {},
-      ),
-      profileStore.capture(conn.api),
-    ]);
+    await primarySession.refreshAux(sessionConnectionOf(conn), () => isCurrent(seq, conn));
     if (!isCurrent(seq, conn)) return;
-    applyProfiles();
     if (!auxSettled) {
       auxSettled = true;
       maybeCommitBoot();
     }
   };
-
-  const projectsHost = createProjectsHost({
-    connection: activeConn,
-    projects,
-    setProjects,
-    locations: primaryLocations,
-    threads: primaryThreads,
-    upsertLocation: threadList.upsertLocalLocation,
-    refreshLocations: threadList.refreshLocations,
-    refreshThreads,
-  });
 
   const renameThread = async (threadId: HostKeyInput, name: string) => {
     const target = resolveThreadTarget(threadId);
@@ -481,16 +443,27 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     }
   };
 
-  const attachThreadsSubscription = (
-    seq: number,
-    conn: DaemonConnection,
-    sub: ReturnType<DaemonClient["observeAgents"]>,
-  ) => {
-    let managed: ManagedSub | null = null;
-    const off = sub.subscribe({
-      snapshot: (snap) => {
-        if (!isCurrent(seq, conn)) return;
-        const sorted = threadList.admitThreads(snap.entries.map((e) => e.agent));
+  const ensureSubscriptions = (seq: number, conn: DaemonConnection) => {
+    primarySession.ensureObservers(sessionConnectionOf(conn), {
+      isCurrent: () => isCurrent(seq, conn),
+      onLocationsSnapshot: (entries) => {
+        if (!bootCommitted) {
+          pendingLocations = entries;
+          maybeCommitBoot();
+          return;
+        }
+        threadList.applyLocations(entries);
+      },
+      onLocationsUpdate: (payload) => {
+        if (!bootCommitted) {
+          if (pendingLocations === null) return;
+          pendingLocations = applyLocationDelta(pendingLocations, payload);
+          return;
+        }
+        threadList.applyLocationUpdate(payload);
+      },
+      onLocationsError: handleBootSubError,
+      onThreadsSnapshot: (sorted) => {
         if (!bootCommitted) {
           pendingThreads = sorted;
           maybeCommitBoot();
@@ -499,91 +472,16 @@ export function createDaemonStore(options: DaemonStoreOptions) {
         threadList.applyThreads(sorted);
         options.onThreadsListed?.(sorted);
       },
-      update: (msg) => {
-        if (!isCurrent(seq, conn) || msg.type !== "agent_update") return;
+      onThreadsUpdate: (payload) => {
         if (!bootCommitted) {
           if (pendingThreads === null) return;
-          pendingThreads = applyThreadDelta(pendingThreads, msg.payload, admitThread);
+          pendingThreads = applyThreadDelta(pendingThreads, payload, admitThread);
           return;
         }
-        threadList.applyThreadUpdate(msg.payload);
+        threadList.applyThreadUpdate(payload);
       },
-      error: (err) => {
-        if (!isCurrent(seq, conn)) return;
-        if (threadsSub === managed) threadsSub = null;
-        handleBootSubError(err);
-      },
+      onThreadsError: handleBootSubError,
     });
-    managed = {
-      release: () => {
-        off();
-        void sub.release().catch(() => {});
-      },
-    };
-    threadsSub = managed;
-  };
-
-  const attachLocationsSubscription = (
-    seq: number,
-    conn: DaemonConnection,
-    sub: ReturnType<DaemonClient["observeWorkspaces"]>,
-  ) => {
-    let managed: ManagedSub | null = null;
-    const off = sub.subscribe({
-      snapshot: (snap) => {
-        if (!isCurrent(seq, conn)) return;
-        const entries = snap.entries;
-        if (!bootCommitted) {
-          pendingLocations = entries;
-          maybeCommitBoot();
-          return;
-        }
-        threadList.applyLocations(entries);
-      },
-      update: (msg) => {
-        if (!isCurrent(seq, conn) || msg.type !== "workspace_update") return;
-        if (!bootCommitted) {
-          if (pendingLocations === null) return;
-          pendingLocations = applyLocationDelta(pendingLocations, msg.payload);
-          return;
-        }
-        threadList.applyLocationUpdate(msg.payload);
-      },
-      error: (err) => {
-        if (!isCurrent(seq, conn)) return;
-        if (locationsSub === managed) locationsSub = null;
-        handleBootSubError(err);
-      },
-    });
-    managed = {
-      release: () => {
-        off();
-        void sub.release().catch(() => {});
-      },
-    };
-    locationsSub = managed;
-  };
-
-  const ensureSubscriptions = (seq: number, conn: DaemonConnection) => {
-    if (!locationsSub) {
-      attachLocationsSubscription(seq, conn, conn.daemon.observeWorkspaces());
-    }
-    if (!threadsSub) {
-      attachThreadsSubscription(seq, conn, conn.daemon.observeAgents());
-    }
-    profileStore.observe(conn.api, () => isCurrent(seq, conn));
-    if (!projectsSub) {
-      const managed = observeProjects(
-        conn.api,
-        () => isCurrent(seq, conn),
-        setProjects,
-        () => {
-          if (projectsSub === managed) projectsSub = null;
-        },
-      );
-      projectsSub = managed;
-    }
-    releasePluginNotices ??= observePluginNotices(conn.daemon, conn.api);
     hostPool.ensureAttached(conn);
   };
 
@@ -605,14 +503,9 @@ export function createDaemonStore(options: DaemonStoreOptions) {
       },
     });
     const api = createRenApi(daemon);
-    const primaryClient = createRenDaemonClient({
-      daemon,
-      api,
-      projectsHost,
-      confirmLocalThread: threadList.confirmLocalThread,
-      mergeLocalOptions: threadList.mergeLocalOptions,
-      upsertLocalThread: (thread) => upsertPrimaryThread(daemon, thread),
-    });
+    const primaryClient = primarySession.createClient(daemon, api, (thread) =>
+      upsertPrimaryThread(daemon, thread),
+    );
     return { daemon, api, primaryClient, client: createRoutedClient(primaryClient) };
   };
 
@@ -677,6 +570,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
           }
           batch(() => {
             profileStore.markStale();
+            getHostConfigStore(conn.primaryClient).cancelPending();
             setConnState(state.nextRetryAt ? "reconnecting" : "error");
             if (!state.nextRetryAt && state.reason) {
               setError(state.reason);
@@ -717,19 +611,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
         unsubStatus();
         unsubStatus = null;
       }
-      if (threadsSub) {
-        threadsSub.release();
-        threadsSub = null;
-      }
-      if (locationsSub) {
-        locationsSub.release();
-        locationsSub = null;
-      }
-      projectsSub?.release();
-      projectsSub = null;
-      releasePluginNotices?.();
-      releasePluginNotices = null;
-      profileStore.release();
+      primarySession.releaseObservers();
       hostPool.detach();
       const conn = activeConn();
       if (conn) {
@@ -741,8 +623,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
             void conn.daemon.close().catch(() => {});
           });
       }
-      profileStore.reset();
-      commitHarnessConfigs(undefined);
+      primarySession.reset();
     });
   };
 

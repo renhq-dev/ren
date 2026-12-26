@@ -48,7 +48,6 @@ import type { TimelineItem } from "../../lib/timeline/timeline";
 import { mergeOptimisticItems } from "../../lib/timeline/timelineReconcile";
 import { createTimelineActivity } from "../../lib/timeline/timelineActivity";
 import {
-  bindTimelineOptimisticConfirm,
   createTimelineStatusArrival,
   createTopOverlayInset,
 } from "../../lib/timeline/timelineEffects";
@@ -200,14 +199,6 @@ export function Timeline(props: TimelineProps) {
       (msgId) => props.optimistic?.imagePreviewsFor(msgId),
     ),
   );
-
-  bindTimelineOptimisticConfirm({
-    switching,
-    renderedThreadId,
-    activeThreadId: session.activeThreadId,
-    items,
-    optimistic: () => props.optimistic,
-  });
 
   viewport.bind(session, {
     threadId: () => props.threadId,

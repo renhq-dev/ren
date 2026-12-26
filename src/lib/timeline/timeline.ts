@@ -13,8 +13,11 @@ import { localVideoUrl } from "../platform/edgeContract";
 export const API_KEY_SWITCH_TYPE = "api_key_switch";
 
 export interface TimelineOptimisticStore {
-  messagesFor: (threadId: string) => readonly { state: string }[];
+  messagesFor: (threadId: string) => readonly { id?: string; item?: TimelineItem; state: string }[];
   clearStarting: (threadId: string) => void;
+  confirmPromotedItems?: (threadId: string, items: readonly TimelineItem[]) => void;
+  recordConfirmedIds?: (threadId: string, ids: readonly string[]) => void;
+  confirmMessages?: (threadId: string, ids: readonly string[]) => void;
 }
 
 export interface TimelineBottomState {

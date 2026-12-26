@@ -1,6 +1,7 @@
 import { createRoot } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { RenApi } from "@ren/client";
+import { createHostConfigStore, type DaemonConfig } from "./hostConfigStore";
 import { createProfilesStore } from "./profiles";
 import { must } from "../../test/assert";
 
@@ -31,17 +32,19 @@ describe("createProfilesStore optimistic moveTo", () => {
       current = body.agentProfiles;
       return patchDeferred.promise;
     });
-    const conn = { api: { config: { get, patch } } as unknown as RenApi };
+    const hostConfig = createHostConfigStore({
+      config: { get, patch } as unknown as RenApi["config"],
+    });
 
     const store = createRoot((d) => {
       dispose = d;
-      return createProfilesStore(() => conn);
+      return createProfilesStore(() => hostConfig);
     });
 
     try {
-      const boot = store.capture(conn.api);
+      const boot = hostConfig.refresh();
       getDeferred.resolve({ config: { agentProfiles: current } });
-      (await boot)();
+      await boot;
       expect(store.handle.list().map((p) => p.id)).toEqual(["a", "b", "c"]);
 
       const noOp = await store.handle.moveTo("b", 1);
@@ -105,17 +108,19 @@ describe("createProfilesStore optimistic moveTo", () => {
       patchQueue.push(next);
       return next.promise;
     });
-    const conn = { api: { config: { get, patch } } as unknown as RenApi };
+    const hostConfig = createHostConfigStore({
+      config: { get, patch } as unknown as RenApi["config"],
+    });
 
     const store = createRoot((d) => {
       dispose = d;
-      return createProfilesStore(() => conn);
+      return createProfilesStore(() => hostConfig);
     });
 
     try {
-      const boot = store.capture(conn.api);
+      const boot = hostConfig.refresh();
       must(getQueue[0]).resolve({ config: { agentProfiles: daemonState } });
-      (await boot)();
+      await boot;
       expect(store.handle.list().map((p) => p.id)).toEqual(["a", "b", "c"]);
 
       const move1 = store.handle.moveTo("c", 0);
@@ -152,39 +157,37 @@ describe("createProfilesStore optimistic moveTo", () => {
       await expect(fail2).rejects.toThrow("read 2 failed");
 
       expect(store.handle.list().map((p) => p.id)).toEqual(["c", "b", "a"]);
+      expect(store.handle.error()).toBeNull();
     } finally {
       dispose();
     }
   });
 
-  it("prevents stale refreshes on a stable connection from overwriting an in-flight optimistic reorder", async () => {
+  it("prevents stale refreshes and remote pushes from clobbering an in-flight optimistic reorder and rolls back to latest remote push", async () => {
     let dispose = () => {};
     let daemonState = [...INITIAL];
     const staleRefresh = deferred<{ config: { agentProfiles: typeof INITIAL } }>();
-    const moveGet = deferred<{ config: { agentProfiles: typeof INITIAL } }>();
     const movePatch = deferred<{ config: { agentProfiles: typeof INITIAL } }>();
     let calls = 0;
-    const conn = {
-      api: {
-        config: {
-          get: vi.fn(() => {
-            calls++;
-            if (calls === 1) return Promise.resolve({ config: { agentProfiles: daemonState } });
-            if (calls === 2) return staleRefresh.promise;
-            if (calls === 3) return moveGet.promise;
-            return Promise.resolve({ config: { agentProfiles: daemonState } });
-          }),
-          patch: vi.fn((body: { agentProfiles: typeof INITIAL }) => {
-            daemonState = body.agentProfiles;
-            return movePatch.promise;
-          }),
-        },
-      } as unknown as RenApi,
+    const configApi = {
+      get: vi.fn(() => {
+        calls++;
+        if (calls === 1) return Promise.resolve({ config: { agentProfiles: daemonState } });
+        if (calls === 2) return staleRefresh.promise;
+        return Promise.resolve({ config: { agentProfiles: daemonState } });
+      }),
+      patch: vi.fn((body: { agentProfiles: typeof INITIAL }) => {
+        daemonState = body.agentProfiles;
+        return movePatch.promise;
+      }),
     };
+    const hostConfig = createHostConfigStore({
+      config: configApi as unknown as RenApi["config"],
+    });
 
     const store = createRoot((d) => {
       dispose = d;
-      return createProfilesStore(() => conn);
+      return createProfilesStore(() => hostConfig);
     });
 
     try {
@@ -200,11 +203,28 @@ describe("createProfilesStore optimistic moveTo", () => {
       expect(store.handle.list().map((p) => p.id)).toEqual(["c", "a", "b"]);
 
       const reordered = [must(INITIAL[2]), must(INITIAL[0]), must(INITIAL[1])];
-      moveGet.resolve({ config: { agentProfiles: INITIAL } });
-      await vi.waitFor(() => expect(conn.api.config.patch).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(configApi.patch).toHaveBeenCalledTimes(1));
       movePatch.resolve({ config: { agentProfiles: reordered } });
       await movePromise;
       expect(store.handle.list().map((p) => p.id)).toEqual(["c", "a", "b"]);
+
+      const failPatch = deferred<{ config: { agentProfiles: typeof INITIAL } }>();
+      configApi.patch.mockImplementationOnce(() => failPatch.promise);
+      const failingMove = store.handle.moveTo("a", 0);
+      expect(store.handle.list().map((p) => p.id)).toEqual(["a", "c", "b"]);
+
+      await vi.waitFor(() => expect(configApi.patch).toHaveBeenCalledTimes(2));
+      const remoteUpdated = [
+        { id: "b", name: "Beta Remote", provider: "codex" },
+        { id: "c", name: "Gamma", provider: "antigravity" },
+        { id: "a", name: "Alpha", provider: "claude" },
+      ];
+      hostConfig.applyRemote({ agentProfiles: remoteUpdated } as unknown as DaemonConfig);
+      expect(store.handle.list().map((p) => p.id)).toEqual(["a", "c", "b"]);
+
+      failPatch.reject(new Error("conflict"));
+      await expect(failingMove).rejects.toThrow("conflict");
+      expect(store.handle.list().map((p) => p.name)).toEqual(["Beta Remote", "Gamma", "Alpha"]);
 
       daemonState = [must(INITIAL[1]), must(INITIAL[2]), must(INITIAL[0])];
       await store.handle.refresh();

@@ -1102,7 +1102,6 @@
       "var:value:literal": 1
     },
     "src/lib/daemon/hostPool.ts": {
-      "literal": 3,
       "prop:status:literal": 2
     },
     "src/lib/daemon/hostsAdmin.ts": {

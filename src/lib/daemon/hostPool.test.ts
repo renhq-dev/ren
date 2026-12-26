@@ -151,6 +151,7 @@ describe("createHostPool", () => {
   it("reopens a peer's route as soon as the primary reconnects", async () => {
     const statusListeners = new Set<(state: { status: string }) => void>();
     const rawListeners = new Set<(message: unknown) => void>();
+    const helloCapabilities: Array<Record<string, unknown> | undefined> = [];
     let status = "connected";
     let routes = 0;
     const setStatus = (next: string) => {
@@ -175,7 +176,9 @@ describe("createHostPool", () => {
         return () => statusListeners.delete(listener);
       },
       sendHostFrame: async (routeId: string, data: string) => {
-        if (JSON.parse(data).type !== "hello") return;
+        const parsed = JSON.parse(data);
+        if (parsed.type !== "hello") return;
+        helloCapabilities.push(parsed.capabilities);
         const info = {
           status: "server_info",
           serverId: "srv_linux",
@@ -204,6 +207,7 @@ describe("createHostPool", () => {
       await flush();
       const channel = pool.getChannel("srv_linux")!;
       expect(channel.daemon.isConnected).toBe(true);
+      expect(helloCapabilities[0]?.workspace_archive_warnings).toBe(true);
       setStatus("disconnected");
       await flush();
       expect([channel.daemon.isConnected, openHostRoute.mock.calls.length]).toEqual([false, 1]);
@@ -695,8 +699,7 @@ describe("createHostPool", () => {
     let calls = 0;
     peer.routed.api.config.get = vi.fn(() => {
       calls++;
-      if (calls === 1) return Promise.resolve({ config: { agentProfiles: [] } });
-      if (calls === 2) {
+      if (calls === 1) {
         return new Promise((_, reject) => {
           rejectFirst = reject;
         });
@@ -727,6 +730,17 @@ describe("createHostPool", () => {
       peer.setStatus("connected");
       await flush();
       expect(configStore.config()?.ren.mainCheckoutAutoUpdate.enabled).toBe(false);
+
+      const configSub = peer.events.find((e) => e.event === "status.daemon_config_changed");
+      expect(configSub).toBeDefined();
+      configSub!.emitUpdate({
+        type: "status",
+        payload: {
+          status: "daemon_config_changed",
+          config: { ren: { mainCheckoutAutoUpdate: { enabled: true } } },
+        },
+      });
+      expect(configStore.config()?.ren.mainCheckoutAutoUpdate.enabled).toBe(true);
 
       pool.detach();
       cleanup();

@@ -10,8 +10,8 @@ import {
   type RenProject,
   type RenWorkspace,
 } from "@ren/client";
-import { DaemonClient } from "@ren/client/internal/daemon-client";
-import { createHostChannelTransport, reconnectWithOrigin } from "@ren/client/internal/hosts";
+import type { DaemonClient } from "@ren/client/internal/daemon-client";
+import { openRoutedHostClient, type RoutedHostClient } from "@ren/client/internal/hosts";
 import {
   asHostId,
   hostDisplayLabel,
@@ -21,20 +21,15 @@ import {
 } from "./hostRef";
 import type { AlternateAccount } from "./hostRouting";
 import { sortPeerHosts } from "./hostsAdmin";
-import { createRenDaemonClient, type ManagedSub, type RenDaemonClient } from "./client";
-import { peekHostConfigStore } from "./hostConfigStore";
+import type { ManagedSub, RenDaemonClient } from "./client";
+import { getHostConfigStore } from "./hostConfigStore";
 import { i18n } from "../i18n/runtime";
 import { primaryHostLabel } from "./hostOptions";
-import { observePluginNotices } from "./pluginNotices";
-import { createProfilesStore, type HostProfiles } from "./profiles";
-import { createProjectsHost, observeProjects } from "./projects";
-import { createThreadList, type ThreadList } from "./threadList";
+import { createHostSession, type HostSessionConnection } from "./hostSession";
+import type { HostProfiles } from "./profiles";
+import type { ThreadList } from "./threadList";
 
-export interface RoutedHostChannel {
-  daemon: DaemonClient;
-  api: RenApi;
-  dispose: () => Promise<void>;
-}
+export type RoutedHostChannel = RoutedHostClient;
 
 export interface HostPoolOrigin {
   daemon: DaemonClient;
@@ -73,59 +68,12 @@ export interface HostPoolOptions {
 
 export const PEER_GRACE_MS = 10_000;
 
-async function openRoutedHostChannel(
+function openRoutedHostChannel(
   origin: HostPoolOrigin,
   hostId: HostId,
   signal: AbortSignal,
 ): Promise<RoutedHostChannel> {
-  const isAborted = () => signal.aborted;
-  if (isAborted()) throw new Error("Host route canceled");
-  const scopeId = crypto.randomUUID();
-  const cancel = () => origin.daemon.cancelHostRoute(scopeId);
-  signal.addEventListener("abort", cancel, { once: true });
-  let routeId: string;
-  try {
-    routeId = await origin.daemon.openHostRoute(hostId, scopeId);
-  } finally {
-    signal.removeEventListener("abort", cancel);
-  }
-  if (isAborted()) {
-    origin.daemon.closeHostRoute(routeId);
-    throw new Error("Host route canceled");
-  }
-  const frameCodecs = origin.daemon.getFrameCodecs();
-  const daemon = new DaemonClient({
-    url: "ws://routed-host/ws",
-    clientId: scopeId,
-    ...(frameCodecs.length > 0 ? { frameCodecs: [...frameCodecs] } : {}),
-    transportFactory: createHostChannelTransport(origin.daemon, hostId, scopeId, routeId),
-    reconnect: { enabled: false },
-  });
-  const api = createRenApi(daemon, { signal });
-  let stopFollowing = () => {};
-  const dispose = async () => {
-    stopFollowing();
-    try {
-      await api.dispose();
-    } catch {
-      return;
-    } finally {
-      await daemon.close().catch(() => {});
-    }
-  };
-  try {
-    await daemon.connect();
-    daemon.setReconnectEnabled(true);
-    if (isAborted()) {
-      await dispose();
-      throw new Error("Host route canceled");
-    }
-    stopFollowing = reconnectWithOrigin(origin.daemon, daemon);
-    return { daemon, api, dispose };
-  } catch (err) {
-    await dispose();
-    throw err;
-  }
+  return openRoutedHostClient(origin.daemon, hostId, { signal, api: createRenApi });
 }
 
 function createPeerChannel(
@@ -139,162 +87,76 @@ function createPeerChannel(
   const [projectsListed, setProjectsListed] = createSignal(false);
   const threadsLoaded = () => threadsListed() && locationsListed();
   const catalogLoaded = () => projectsListed() && threadsLoaded();
-  const [projects, setProjects] = createSignal<RenProject[]>([]);
-  const [alternateAccounts, setAlternateAccounts] = createSignal<AlternateAccount[]>([]);
   let alive = true;
-  let threadsSub: ManagedSub | null = null;
-  let locationsSub: ManagedSub | null = null;
 
-  const conn = { daemon, api };
-  const connection = () => (alive ? conn : null);
-
-  const threadList = createThreadList({
-    connection,
-    admitThread: (thread) => (admitPeerThread ? admitPeerThread(hostId, thread) : thread),
-  });
-  const { threads, locations } = threadList;
-
-  const projectsHost = createProjectsHost({
+  let currentConn: HostSessionConnection | null = null;
+  const session = createHostSession({
     hostId,
-    connection,
-    projects,
-    setProjects,
-    locations,
-    threads,
-    upsertLocation: threadList.upsertLocalLocation,
-    refreshLocations: threadList.refreshLocations,
-    refreshThreads: threadList.refreshThreads,
+    connection: () => (alive ? currentConn : null),
+    admitThread: (thread) => (admitPeerThread ? admitPeerThread(hostId, thread) : thread),
+    parseAlternateAccounts,
   });
+  const client = session.createClient(daemon, api);
+  const conn: HostSessionConnection = { daemon, api, client };
+  currentConn = conn;
+  const hostConfig = getHostConfigStore(client);
 
-  const profileStore = createProfilesStore(connection, (providers) => {
-    if (alive)
-      setAlternateAccounts(parseAlternateAccounts ? parseAlternateAccounts(providers) : []);
-  });
-
-  const client = createRenDaemonClient({
-    daemon,
-    api,
-    projectsHost,
-    confirmLocalThread: threadList.confirmLocalThread,
-    mergeLocalOptions: threadList.mergeLocalOptions,
-    upsertLocalThread: threadList.upsertLocalThread,
-  });
-
-  const locationsObserver = daemon.observeWorkspaces();
-  const offLocations = locationsObserver.subscribe({
-    snapshot: (snap) => {
-      if (!alive) return;
+  const observerHooks = {
+    isCurrent: () => alive,
+    onLocationsSnapshot: (entries: RenWorkspace[]) => {
       batch(() => {
-        threadList.applyLocations(snap.entries);
+        session.threadList.applyLocations(entries);
         setLocationsListed(true);
       });
     },
-    update: (msg) => {
-      if (alive && msg.type === "workspace_update") threadList.applyLocationUpdate(msg.payload);
-    },
-    error: () => {
+    onLocationsError: () => {
       if (alive) setLocationsListed(true);
     },
-  });
-  locationsSub = {
-    release: () => {
-      offLocations();
-      void locationsObserver.release().catch(() => {});
-    },
-  };
-
-  const threadsObserver = daemon.observeAgents();
-  const offThreads = threadsObserver.subscribe({
-    snapshot: (snap) => {
-      if (!alive) return;
-      const listed = threadList.admitThreads(snap.entries.map((e) => e.agent));
+    onThreadsSnapshot: (listed: RenAgent[]) => {
       batch(() => {
-        threadList.applyThreads(listed);
+        session.threadList.applyThreads(listed);
         setThreadsListed(true);
       });
       onPeerThreadsListed?.(hostId, listed);
     },
-    update: (msg) => {
-      if (alive && msg.type === "agent_update") threadList.applyThreadUpdate(msg.payload);
-    },
-    error: () => {
+    onThreadsError: () => {
       if (alive) setThreadsListed(true);
-    },
-  });
-  threadsSub = {
-    release: () => {
-      offThreads();
-      void threadsObserver.release().catch(() => {});
     },
   };
 
-  profileStore.observe(api, () => alive);
-  const releasePluginNotices = observePluginNotices(daemon, api);
-  let projectsSub: ManagedSub | null = null;
-  const watchProjects = () => {
-    if (projectsSub || !alive) return;
-    const managed = observeProjects(
-      api,
-      () => alive,
-      setProjects,
-      () => {
-        if (projectsSub === managed) projectsSub = null;
-      },
-    );
-    projectsSub = managed;
-  };
-  const listProjects = () =>
-    void api.projects.list().then(
-      (res) => {
-        if (!alive) return;
-        batch(() => {
-          setProjects(res.projects);
-          setProjectsListed(true);
-        });
-      },
-      () => {
-        if (alive) setProjectsListed(true);
-      },
-    );
-  watchProjects();
-  listProjects();
+  session.ensureObservers(conn, observerHooks);
+  void session.refreshAux(conn, () => alive, {
+    onProjectsSettled: () => setProjectsListed(true),
+  });
+
   let dropped = false;
   let hadPendingConfig = false;
   const offStatus = daemon.subscribeConnectionStatus((state) => {
     if (!alive) return;
     if (state.status === "disconnected") {
       dropped = true;
-      hadPendingConfig =
-        hadPendingConfig || (peekHostConfigStore(client)?.cancelPending() ?? false);
+      session.profiles.markStale();
+      hadPendingConfig = hadPendingConfig || hostConfig.cancelPending();
       return;
     }
     if (state.status !== "connected" || !dropped) return;
     dropped = false;
-    watchProjects();
-    listProjects();
-    const configStore = peekHostConfigStore(client);
-    if (configStore && (configStore.loaded() || configStore.error() !== null || hadPendingConfig)) {
-      hadPendingConfig = false;
-      void configStore.refresh().catch(() => {});
-    }
-  });
-  void profileStore.capture(api).then((applyProfiles) => {
-    if (alive) applyProfiles();
+    session.ensureObservers(conn, observerHooks);
+    const shouldRefreshConfig =
+      hostConfig.loaded() || hostConfig.error() !== null || hadPendingConfig;
+    hadPendingConfig = false;
+    void session.refreshAux(conn, () => alive, {
+      refreshConfig: shouldRefreshConfig,
+      onProjectsSettled: () => setProjectsListed(true),
+    });
   });
 
   const dispose = async () => {
     if (!alive) return;
     alive = false;
-    threadsSub?.release();
-    threadsSub = null;
-    locationsSub?.release();
-    locationsSub = null;
     offStatus();
-    projectsSub?.release();
-    projectsSub = null;
-    profileStore.release();
-    releasePluginNotices();
-    await routed.dispose();
+    session.releaseObservers();
+    await routed.dispose().catch(() => {});
   };
 
   return {
@@ -302,14 +164,14 @@ function createPeerChannel(
     daemon,
     api,
     client,
-    threadList,
-    threads,
+    threadList: session.threadList,
+    threads: session.threadList.threads,
     threadsLoaded,
     catalogLoaded,
-    locations,
-    projects,
-    profiles: profileStore.handle,
-    alternateAccounts,
+    locations: session.threadList.locations,
+    projects: session.projects,
+    profiles: session.profiles.handle,
+    alternateAccounts: session.alternateAccounts,
     dispose,
   };
 }

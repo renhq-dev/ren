@@ -153,6 +153,86 @@ export function createHostChannelTransport(
   };
 }
 
+export interface RoutedHostClient {
+  daemon: DaemonClient;
+  api: RenApi;
+  dispose: () => Promise<void>;
+}
+
+export async function openRoutedHostClient(
+  origin: DaemonClient,
+  serverId: string,
+  options: {
+    signal: AbortSignal;
+    api: typeof createRenApi;
+    own?: <T extends { release(): Promise<void> }>(create: () => T) => T;
+    assertActive?: () => void;
+  },
+): Promise<RoutedHostClient> {
+  const assertActive =
+    options.assertActive ??
+    (() => {
+      if (options.signal.aborted) throw new Error("Host route canceled");
+    });
+  assertActive();
+  const scopeId = safeRandomId();
+  const cancel = () => origin.cancelHostRoute(scopeId);
+  options.signal.addEventListener("abort", cancel, { once: true });
+  let routeId: string;
+  try {
+    routeId = await origin.openHostRoute(serverId, scopeId);
+  } catch (error) {
+    throw Object.assign(error instanceof Error ? error : new Error(String(error)), {
+      serverId,
+    });
+  } finally {
+    options.signal.removeEventListener("abort", cancel);
+  }
+  if (options.signal.aborted) {
+    origin.closeHostRoute(routeId);
+    assertActive();
+  }
+  const frameCodecs = origin.getFrameCodecs();
+  const client = new DaemonClient({
+    url: "ws://routed-host/ws",
+    clientId: scopeId,
+    // The routed API's archive returns warnings and takes `force`, like the origin SDK.
+    capabilities: { [CLIENT_CAPS.workspaceArchiveWarnings]: true },
+    ...(frameCodecs.length > 0 ? { frameCodecs } : {}),
+    transportFactory: createHostChannelTransport(origin, serverId, scopeId, routeId),
+    // Initial acquisition has a deadline; established scopes restore demand on loss.
+    reconnect: { enabled: false },
+  });
+  const api = options.api(client, { signal: options.signal });
+  let stopFollowing = () => {};
+  const release = async () => {
+    stopFollowing();
+    try {
+      await api.dispose();
+    } finally {
+      await client.close();
+    }
+  };
+  const scope = options.own ? options.own(() => ({ release })) : { release };
+  try {
+    await client.connect();
+    client.setReconnectEnabled(true);
+    assertActive();
+    stopFollowing = reconnectWithOrigin(origin, client);
+    return { daemon: client, api, dispose: () => scope.release() };
+  } catch (error) {
+    const failure = Object.assign(
+      error instanceof Error ? error : new Error("Host handshake failed"),
+      {
+        code: error instanceof Error && "code" in error ? error.code : "host_offline",
+        serverId,
+      },
+    );
+    await scope.release();
+    throw failure;
+  }
+}
+
 export function createHostActions(
   origin: DaemonClient,
   owner: {
@@ -190,63 +270,13 @@ export function createHostActions(
         const scope = owner.own(() => ({ release: () => api.dispose() }));
         return { ...api, dispose: () => scope.release() };
       }
-      const scopeId = safeRandomId();
-      const cancel = () => origin.cancelHostRoute(scopeId);
-      owner.signal.addEventListener("abort", cancel, { once: true });
-      let routeId: string;
-      try {
-        routeId = await origin.openHostRoute(serverId, scopeId);
-      } catch (error) {
-        throw Object.assign(error instanceof Error ? error : new Error(String(error)), {
-          serverId,
-        });
-      } finally {
-        owner.signal.removeEventListener("abort", cancel);
-      }
-      if (owner.signal.aborted) {
-        origin.closeHostRoute(routeId);
-        assertActive();
-      }
-      const frameCodecs = origin.getFrameCodecs();
-      const client = new DaemonClient({
-        url: "ws://routed-host/ws",
-        clientId: scopeId,
-        // The routed API's archive returns warnings and takes `force`, like the origin SDK.
-        capabilities: { [CLIENT_CAPS.workspaceArchiveWarnings]: true },
-        ...(frameCodecs.length > 0 ? { frameCodecs } : {}),
-        transportFactory: createHostChannelTransport(origin, serverId, scopeId, routeId),
-        // Initial acquisition has a deadline; established scopes restore demand on loss.
-        reconnect: { enabled: false },
+      const routed = await openRoutedHostClient(origin, serverId, {
+        signal: owner.signal,
+        api: owner.api,
+        own: owner.own,
+        assertActive,
       });
-      const api = owner.api(client, { signal: owner.signal });
-      let stopFollowing = () => {};
-      const scope = owner.own(() => ({
-        release: async () => {
-          stopFollowing();
-          try {
-            await api.dispose();
-          } finally {
-            await client.close();
-          }
-        },
-      }));
-      try {
-        await client.connect();
-        client.setReconnectEnabled(true);
-        assertActive();
-        stopFollowing = reconnectWithOrigin(origin, client);
-        return { ...api, dispose: () => scope.release() };
-      } catch (error) {
-        const failure = Object.assign(
-          error instanceof Error ? error : new Error("Host handshake failed"),
-          {
-            code: error instanceof Error && "code" in error ? error.code : "host_offline",
-            serverId,
-          },
-        );
-        await scope.release();
-        throw failure;
-      }
+      return { ...routed.api, dispose: routed.dispose };
     },
   };
 }

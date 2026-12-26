@@ -1,4 +1,6 @@
+import { createEffect, createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
+import { createTimelineStatusArrival } from "./timelineEffects";
 import {
   phaseIsLeaving,
   phaseIsLoading,
@@ -6,9 +8,7 @@ import {
   phaseIsSwitching,
   phaseLoadError,
   phaseRenderedThreadId,
-  reduceOlderPage,
   reduceTimelinePhase,
-  type OlderPageState,
   type TimelinePhase,
 } from "./timelineState";
 
@@ -72,27 +72,50 @@ describe("timelineState reducers", () => {
     expect(phase).toEqual({ kind: "idle" });
   });
 
-  it("preserves errors across finish-load and clears stale errors when older history is exhausted", () => {
-    let page: OlderPageState = { kind: "exhausted" };
-
-    expect(reduceOlderPage(page, { type: "finish-load", hasOlder: true })).toBe(page);
-    expect(reduceOlderPage(page, { type: "clear-error", hasOlder: true })).toBe(page);
-
-    page = reduceOlderPage(page, { type: "sync-availability", hasOlder: true });
-    expect(page).toEqual({ kind: "idle" });
-
-    page = reduceOlderPage(page, { type: "start-load" });
-    expect(page).toEqual({ kind: "loading" });
-
-    page = reduceOlderPage(page, { type: "fail-load", message: "Timed out" });
-    expect(page).toEqual({ kind: "error", message: "Timed out" });
-
-    expect(reduceOlderPage(page, { type: "finish-load", hasOlder: true })).toEqual({
-      kind: "error",
-      message: "Timed out",
+  it("tracks shownThreadId and handoffThreadId reactively in createTimelineStatusArrival", async () => {
+    const [renderedThreadId, setRenderedThreadId] = createSignal<string | null>("t1");
+    const [columnVisible, setColumnVisible] = createSignal(true);
+    const [handoff, setHandoff] = createSignal(false);
+    const [working, setWorking] = createSignal(false);
+    const seen: Array<"materialize" | null> = [];
+    const dispose = createRoot((d) => {
+      const arrival = createTimelineStatusArrival({
+        renderedThreadId,
+        columnVisible,
+        handoff,
+        working,
+        switching: () => false,
+        hydratingSnapshot: () => false,
+        replyHandoff: () => false,
+      });
+      createEffect(() => {
+        seen.push(arrival());
+      });
+      return d;
     });
 
-    page = reduceOlderPage(page, { type: "sync-availability", hasOlder: false });
-    expect(page).toEqual({ kind: "exhausted" });
+    try {
+      expect(seen.at(-1)).toBeNull();
+      await Promise.resolve();
+      expect(seen.at(-1)).toBe("materialize");
+
+      setHandoff(true);
+      setWorking(true);
+      expect(seen.at(-1)).toBeNull();
+      setHandoff(false);
+      expect(seen.at(-1)).toBeNull();
+      setWorking(false);
+      expect(seen.at(-1)).toBe("materialize");
+
+      setRenderedThreadId("t2");
+      expect(seen.at(-1)).toBeNull();
+      await Promise.resolve();
+      expect(seen.at(-1)).toBe("materialize");
+
+      setColumnVisible(false);
+      expect(seen.at(-1)).toBeNull();
+    } finally {
+      dispose();
+    }
   });
 });

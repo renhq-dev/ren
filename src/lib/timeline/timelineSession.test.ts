@@ -13,13 +13,13 @@ import {
 } from "./timeline";
 import { makeTimelineEntry, makeTimelinePage, makeToolCall } from "../../test/builders";
 import {
-  applyLiveBatch,
   createTimelineSession,
   RECONNECT_HOLD_MS,
   SWITCH_HOLD_MS,
   SWITCH_LEAVE_MS,
   type TimelineSession,
 } from "./timelineSession";
+import { applyLiveBatch } from "./timelineState";
 import {
   createCachedTimelineWarmer,
   MAX_CACHED_THREADS,

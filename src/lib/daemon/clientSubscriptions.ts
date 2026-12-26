@@ -1,4 +1,10 @@
-import type { RenAgent, RenAgentBackgroundWorkItem, RenApi } from "@ren/client";
+import type {
+  OwnedSubscription,
+  RenAgent,
+  RenAgentBackgroundWorkItem,
+  RenApi,
+  SubscriptionObserver,
+} from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import type { AgentTimelineItem } from "@ren/protocol/agent-types";
 import type { Translator } from "../i18n/messages.ts";
@@ -87,33 +93,59 @@ type EventMessageHandler = Parameters<
   ReturnType<RenApi["observeEvents"]>["subscribe"]
 >[0]["update"];
 
+function bindOwnedSub<T>(
+  sub: Pick<OwnedSubscription<T>, "ready" | "subscribe" | "release">,
+  observer: SubscriptionObserver<T & { subscriptionId: string }>,
+): { ready: Promise<unknown>; release: () => void } {
+  let disposed = false;
+  void Promise.resolve(sub.ready).catch(() => {});
+  const off = sub.subscribe({
+    snapshot: (snap) => {
+      if (!disposed) observer.snapshot(snap);
+    },
+    update: (msg) => {
+      if (!disposed) observer.update(msg);
+    },
+    ...(observer.binary
+      ? {
+          binary: (payload: Uint8Array) => {
+            if (!disposed) observer.binary?.(payload);
+          },
+        }
+      : {}),
+    error: (err) => {
+      if (!disposed) observer.error?.(err);
+    },
+  });
+  return {
+    ready: sub.ready,
+    release: () => {
+      if (disposed) return;
+      disposed = true;
+      off();
+      void sub.release().catch(() => {});
+    },
+  };
+}
+
 export function observeWorktreeSetup(
   daemon: Pick<DaemonClient, "observeWorkspaceSetup" | "subscribeConnectionStatus">,
   worktreeId: string,
   onSnapshot: (snapshot: WorktreeSetupSnapshot | null) => void,
 ): () => void {
-  return subscribeWithRenewal(daemon, (lost) => {
-    let disposed = false;
-    const sub = daemon.observeWorkspaceSetup(worktreeId);
-    const off = sub.subscribe({
-      snapshot: (res) => {
-        if (!disposed) onSnapshot(res.snapshot);
-      },
-      update: (msg) => {
-        if (disposed || msg.type !== "workspace_setup_progress") return;
-        if (msg.payload.workspaceId === worktreeId) onSnapshot(msg.payload);
-      },
-      error: () => {
-        if (!disposed) lost();
-      },
-    });
-    return () => {
-      if (disposed) return;
-      disposed = true;
-      off();
-      void sub.release().catch(() => {});
-    };
-  });
+  return subscribeWithRenewal(
+    daemon,
+    (lost) =>
+      bindOwnedSub(daemon.observeWorkspaceSetup(worktreeId), {
+        snapshot: (res) => onSnapshot(res.snapshot),
+        update: (msg) => {
+          if (msg.type === "workspace_setup_progress" && msg.payload.workspaceId === worktreeId) {
+            onSnapshot(msg.payload);
+          }
+        },
+        error: () => lost(),
+      }).release,
+  );
 }
 
 export function toHarnessSubagentInfo(
@@ -166,29 +198,11 @@ export function subscribeScopedEvent(
   onError?: () => void,
   onSnapshot?: () => void,
 ): { ready: Promise<unknown>; release: () => void } {
-  let disposed = false;
-  const obs = api.observeEvents([event]);
-  void Promise.resolve(obs.ready).catch(() => {});
-  const off = obs.subscribe({
-    snapshot: () => {
-      if (!disposed) onSnapshot?.();
-    },
-    update: (msg) => {
-      if (!disposed) onUpdate(msg);
-    },
-    error: () => {
-      if (!disposed) onError?.();
-    },
+  return bindOwnedSub(api.observeEvents([event]), {
+    snapshot: () => onSnapshot?.(),
+    update: onUpdate,
+    error: () => onError?.(),
   });
-  return {
-    ready: obs.ready,
-    release: () => {
-      if (disposed) return;
-      disposed = true;
-      off();
-      void obs.release().catch(() => {});
-    },
-  };
 }
 
 export function subscribeRenewedEvent(
@@ -291,10 +305,6 @@ export function subscribeArchivedThreadsForDaemon(
     let snapshotGeneration = 0;
     let byId = new Map<string, RenAgent>();
     let dirtyIds = new Set<string>();
-    const sub = daemon.observeAgents({
-      filter: { archivedOnly: true },
-      page: { limit: 200 },
-    });
     const isCurrent = (gen: number) => !disposed && gen === snapshotGeneration;
     const loadRemaining = async (gen: number, initialCursor: string) => {
       let cursor: string | null = initialCursor;
@@ -326,46 +336,47 @@ export function subscribeArchivedThreadsForDaemon(
         handlers.onSnapshot("", [...byId.values()]);
       }
     };
-    const off = sub.subscribe({
-      snapshot: (snap) => {
-        if (disposed) return;
-        const gen = ++snapshotGeneration;
-        byId = new Map<string, RenAgent>();
-        dirtyIds = new Set<string>();
-        for (const entry of snap.entries) {
-          if (entry.agent.archivedAt) byId.set(entry.agent.id, entry.agent);
-        }
-        handlers.onSnapshot("", [...byId.values()]);
-        if (snap.pageInfo.hasMore && snap.pageInfo.nextCursor) {
-          void loadRemaining(gen, snap.pageInfo.nextCursor);
-        }
-      },
-      update: (msg) => {
-        if (disposed || msg.type !== "agent_update") return;
-        if (msg.payload.kind === "upsert") {
-          const agent = msg.payload.agent;
-          dirtyIds.add(agent.id);
-          if (agent.archivedAt) {
-            byId.set(agent.id, agent);
-            handlers.onUpsert("", agent);
-          } else if (byId.delete(agent.id)) {
-            handlers.onRemove("", agent.id);
+    const bound = bindOwnedSub(
+      daemon.observeAgents({
+        filter: { archivedOnly: true },
+        page: { limit: 200 },
+      }),
+      {
+        snapshot: (snap) => {
+          const gen = ++snapshotGeneration;
+          byId = new Map<string, RenAgent>();
+          dirtyIds = new Set<string>();
+          for (const entry of snap.entries) {
+            if (entry.agent.archivedAt) byId.set(entry.agent.id, entry.agent);
           }
-        } else {
-          dirtyIds.add(msg.payload.agentId);
-          byId.delete(msg.payload.agentId);
-          handlers.onRemove("", msg.payload.agentId);
-        }
+          handlers.onSnapshot("", [...byId.values()]);
+          if (snap.pageInfo.hasMore && snap.pageInfo.nextCursor) {
+            void loadRemaining(gen, snap.pageInfo.nextCursor);
+          }
+        },
+        update: (msg) => {
+          if (msg.type !== "agent_update") return;
+          if (msg.payload.kind === "upsert") {
+            const agent = msg.payload.agent;
+            dirtyIds.add(agent.id);
+            if (agent.archivedAt) {
+              byId.set(agent.id, agent);
+              handlers.onUpsert("", agent);
+            } else if (byId.delete(agent.id)) {
+              handlers.onRemove("", agent.id);
+            }
+          } else {
+            dirtyIds.add(msg.payload.agentId);
+            byId.delete(msg.payload.agentId);
+            handlers.onRemove("", msg.payload.agentId);
+          }
+        },
+        error: () => lost(),
       },
-      error: () => {
-        if (!disposed) lost();
-      },
-    });
+    );
     return () => {
-      if (disposed) return;
       disposed = true;
-      off();
-      void sub.release().catch(() => {});
+      bound.release();
     };
   });
   return {

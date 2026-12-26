@@ -1,7 +1,11 @@
 import { batch, createSignal, type Accessor } from "solid-js";
+import type { RenApi } from "@ren/client";
+import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { errorText } from "../errorText";
 import { i18n } from "../i18n/runtime";
+import { isRecord, readRecord } from "../records";
 import type { RenDaemonClient } from "./client";
+import { subscribeRenewedEvent } from "./clientSubscriptions";
 
 export type DaemonConfig = Awaited<ReturnType<RenDaemonClient["config"]["get"]>>["config"];
 type DaemonConfigPatch = Parameters<RenDaemonClient["config"]["patch"]>[0];
@@ -22,21 +26,46 @@ export interface HostConfigStore {
   capture: (options?: { reuseLoaded?: boolean }) => Promise<HostConfigCapture>;
   refresh: () => Promise<DaemonConfig | null>;
   patch: (change: DaemonConfigPatch) => Promise<DaemonConfig>;
+  applyRemote: (next: DaemonConfig) => void;
+  observe: (
+    daemon: Pick<DaemonClient, "subscribeConnectionStatus" | "isConnected">,
+    api: Pick<RenApi, "observeEvents">,
+  ) => () => void;
+  subscribe: (listener: (config: DaemonConfig | null) => void) => () => void;
   cancelPending: () => boolean;
   clear: () => void;
 }
 
-const configApiOf = (client: { config?: RenDaemonClient["config"] }) => client.config;
+type ConfigClientLike = { config?: RenDaemonClient["config"] };
 
-export function createHostConfigStore(client: RenDaemonClient): HostConfigStore {
+const configApiOf = (client: ConfigClientLike) => client.config;
+
+function isDaemonConfig(value: unknown): value is DaemonConfig {
+  return isRecord(value);
+}
+
+export function createHostConfigStore(client: ConfigClientLike): HostConfigStore {
   const [config, setConfig] = createSignal<DaemonConfig | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const loaded = () => config() !== null;
+  const listeners = new Set<(next: DaemonConfig | null) => void>();
 
   let seq = 0;
   let patchSeq = 0;
   let committedPatchSeq = 0;
   let inFlight: { seq: number; promise: Promise<DaemonConfig> } | null = null;
+
+  const notify = (next: DaemonConfig | null) => {
+    for (const listener of listeners) listener(next);
+  };
+
+  const commitConfig = (next: DaemonConfig) => {
+    batch(() => {
+      setConfig(next);
+      setError(null);
+      notify(next);
+    });
+  };
 
   const staleCapture = (): HostConfigCapture => ({
     status: "stale",
@@ -84,10 +113,7 @@ export function createHostConfigStore(client: RenDaemonClient): HostConfigStore 
         isCurrent: () => mySeq === seq,
         commit: () => {
           if (mySeq !== seq) return;
-          batch(() => {
-            setConfig(next);
-            setError(null);
-          });
+          commitConfig(next);
         },
       };
     } catch (err) {
@@ -126,12 +152,37 @@ export function createHostConfigStore(client: RenDaemonClient): HostConfigStore 
       committedPatchSeq = writeId;
       seq++;
       inFlight = null;
-      batch(() => {
-        setConfig(next);
-        setError(null);
-      });
+      commitConfig(next);
     }
     return next;
+  };
+
+  const applyRemote = (next: DaemonConfig) => {
+    seq++;
+    inFlight = null;
+    commitConfig(next);
+  };
+
+  const observe: HostConfigStore["observe"] = (daemon, api) =>
+    subscribeRenewedEvent(
+      daemon as DaemonClient,
+      api as RenApi,
+      "status.daemon_config_changed",
+      (msg) => {
+        if (msg.type !== "status") return;
+        const payload = readRecord(msg.payload);
+        if (payload?.status !== "daemon_config_changed") return;
+        if (!isDaemonConfig(payload.config)) return;
+        applyRemote(payload.config);
+      },
+      {},
+    ).release;
+
+  const subscribe: HostConfigStore["subscribe"] = (listener) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
   };
 
   const cancelPending = () => {
@@ -148,6 +199,7 @@ export function createHostConfigStore(client: RenDaemonClient): HostConfigStore 
     batch(() => {
       setConfig(null);
       setError(null);
+      notify(null);
     });
   };
 
@@ -158,6 +210,9 @@ export function createHostConfigStore(client: RenDaemonClient): HostConfigStore 
     capture,
     refresh,
     patch,
+    applyRemote,
+    observe,
+    subscribe,
     cancelPending,
     clear,
   };
@@ -165,12 +220,12 @@ export function createHostConfigStore(client: RenDaemonClient): HostConfigStore 
 
 const stores = new WeakMap<object, HostConfigStore>();
 
-export function peekHostConfigStore(client: RenDaemonClient): HostConfigStore | null {
+export function peekHostConfigStore(client: ConfigClientLike): HostConfigStore | null {
   const key: object = configApiOf(client) ?? client;
   return stores.get(key) ?? null;
 }
 
-export function getHostConfigStore(client: RenDaemonClient): HostConfigStore {
+export function getHostConfigStore(client: ConfigClientLike): HostConfigStore {
   const key: object = configApiOf(client) ?? client;
   const existing = stores.get(key);
   if (existing) return existing;
