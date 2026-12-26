@@ -53,12 +53,21 @@ export function assertDomLeakBounds(
   let peakNodes = baseline.nodeCount;
   let peakCycle = 0;
   let finalNodes = baseline.nodeCount;
+  let prevNodes = baseline.nodeCount;
+  let increasingSteps = 0;
+  let decreasingSteps = 0;
+  const midIndex = Math.floor(samples.length / 2) - 1;
+  let firstHalfEnd = baseline.nodeCount;
   for (const [index, sample] of samples.entries()) {
     const cycle = index + 1;
     assertScenario(
       sample.lingeringOverlays.length === 0,
       `cycle ${cycle} left ${sample.lingeringOverlays.length} lingering overlay(s): ${sample.lingeringOverlays.join(", ")}`,
     );
+    if (sample.nodeCount > prevNodes) increasingSteps++;
+    else if (sample.nodeCount < prevNodes) decreasingSteps++;
+    prevNodes = sample.nodeCount;
+    if (index === midIndex) firstHalfEnd = sample.nodeCount;
     finalNodes = sample.nodeCount;
     if (sample.nodeCount > peakNodes) {
       peakNodes = sample.nodeCount;
@@ -77,6 +86,16 @@ export function assertDomLeakBounds(
   assertScenario(
     peakDelta <= maxDelta,
     `DOM node count peaked +${peakDelta} at cycle ${peakCycle} (limit ${maxDelta}; baseline=${baseline.nodeCount}, peak=${peakNodes}, series=[${series}])`,
+  );
+
+  const sustainedGrowth =
+    samples.length >= 3 &&
+    finalNodes > firstHalfEnd &&
+    firstHalfEnd > baseline.nodeCount &&
+    (decreasingSteps === 0 || increasingSteps >= Math.ceil(samples.length * 0.7));
+  assertScenario(
+    !sustainedGrowth,
+    `DOM node count kept climbing without plateauing across ${samples.length} cycles (baseline=${baseline.nodeCount}, midpoint=${firstHalfEnd}, final=${finalNodes}, series=[${series}])`,
   );
 }
 

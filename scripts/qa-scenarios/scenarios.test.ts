@@ -72,6 +72,32 @@ describe("dom-leak-cycle bounds", () => {
     ).toThrow(/DOM node count grew by 40 across 10 cycles/);
   });
 
+  it("fails when DOM node count climbs steadily every cycle even under the absolute cap", () => {
+    expect(() =>
+      assertDomLeakBounds(
+        { nodeCount: 640, lingeringOverlays: [] },
+        Array.from({ length: 10 }, (_, idx) => ({
+          nodeCount: 640 + (idx + 1),
+          lingeringOverlays: [],
+        })),
+        25,
+      ),
+    ).toThrow(/DOM node count kept climbing without plateauing across 10 cycles/);
+  });
+
+  it("passes when an initial bounded bump plateaus across remaining cycles", () => {
+    expect(() =>
+      assertDomLeakBounds(
+        { nodeCount: 640, lingeringOverlays: [] },
+        Array.from({ length: 10 }, () => ({
+          nodeCount: 644,
+          lingeringOverlays: [],
+        })),
+        25,
+      ),
+    ).not.toThrow();
+  });
+
   it("fails when an overlay or backdrop lingers after closing", () => {
     expect(() =>
       assertDomLeakBounds(
