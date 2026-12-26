@@ -160,17 +160,20 @@
     color: var(--text-secondary);
   }
 
+  .rail[data-ready] > .tab.active {
+    color: var(--tab-ink);
+  }
+
+  .rail[data-ready] > .tab.active .count {
+    color: var(--text-muted);
+  }
+
   .rail[data-ready]:not([data-wiping]) > .tab.active > * {
     opacity: 0;
   }
 
-  .rail[data-wiping] > .tab.active {
-    color: var(--tab-ink);
+  .rail[data-wiping] > .tab:not(:active) {
     transition-duration: 0ms;
-  }
-
-  .rail[data-wiping] > .active .count {
-    color: var(--text-muted);
   }
 
   .rail > .indicator {
@@ -184,27 +187,14 @@
 
   .inkLayer {
     position: absolute;
-    inset: 0;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 0;
     z-index: 2;
-    display: flex;
-    align-items: flex-start;
-    gap: var(--gap-list);
-    padding: var(--rail-frame);
+    overflow: hidden;
     pointer-events: none;
     opacity: 0;
-  }
-
-  .inkLayer.stretch {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(min-content, 1fr);
-    width: auto;
-  }
-
-  .scroller > .inkLayer {
-    right: auto;
-    min-width: 100%;
-    width: max-content;
   }
 
   .rail[data-ready] > .inkLayer {
@@ -212,9 +202,13 @@
   }
 
   .inkTab {
+    position: absolute;
+    top: var(--rail-frame);
+    left: 0;
     min-width: 0;
     height: var(--tab-h);
     padding: 0 var(--tab-pad-x);
+    overflow: hidden;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -294,6 +288,14 @@
   @media (forced-colors: active) {
     .inkLayer {
       display: none;
+    }
+
+    .rail[data-ready] > .tab.active {
+      color: var(--text-primary);
+    }
+
+    .rail[data-ready] > .tab.active .count {
+      color: var(--text-secondary);
     }
 
     .rail[data-ready]:not([data-wiping]) > .tab.active > * {

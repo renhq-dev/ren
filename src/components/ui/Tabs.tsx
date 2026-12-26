@@ -60,6 +60,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   let indicator: HTMLSpanElement | undefined;
   let inkLayer: HTMLDivElement | undefined;
   const buttons = new Map<T, HTMLButtonElement>();
+  const inkTabs = new Map<T, HTMLSpanElement>();
   let intent: T | null = null;
   const [visited, setVisited] = createSignal<T | null>(null);
 
@@ -84,7 +85,10 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
     writeClip: (clipPath) => {
       if (!inkLayer) return;
       if (clipPath) inkLayer.style.clipPath = clipPath;
-      else inkLayer.style.removeProperty("clip-path");
+      else {
+        inkLayer.style.removeProperty("clip-path");
+        inkLayer.style.removeProperty("width");
+      }
     },
     onMotionChange: (running) => {
       if (!list) return;
@@ -98,23 +102,55 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
     if (!el || !list) return null;
     const tab = el.getBoundingClientRect();
     const box = list.getBoundingClientRect();
+    const listStyle = getComputedStyle(list);
+    const listBox = {
+      left: box.left,
+      width: box.width,
+      layoutWidth: parseFloat(listStyle.width),
+      borderLeft: list.clientLeft,
+      scrollLeft: list.scrollLeft,
+    };
     const measured = measureIndicator(
       { left: tab.left, width: tab.width, layoutWidth: parseFloat(getComputedStyle(el).width) },
-      {
-        left: box.left,
-        width: box.width,
-        layoutWidth: parseFloat(getComputedStyle(list).width),
-        borderLeft: list.clientLeft,
-        scrollLeft: list.scrollLeft,
-      },
+      listBox,
     );
     if (!measured) return null;
     if (props.variant !== "rail") return measured;
-    const containerWidth =
-      inkLayer && inkLayer.offsetWidth > 0
-        ? inkLayer.offsetWidth
-        : Math.max(list.scrollWidth, list.clientWidth);
-    const insetY = parseFloat(getComputedStyle(list).paddingTop);
+    const borderRight = parseFloat(listStyle.borderRightWidth) || 0;
+    const paddingRight = parseFloat(listStyle.paddingRight) || 0;
+    const innerWidth = Math.max(0, listBox.layoutWidth - listBox.borderLeft - borderRight);
+    let maxRight = measured.x + measured.width;
+    for (const item of props.items) {
+      const btn = buttons.get(item.id);
+      const mirror = inkTabs.get(item.id);
+      if (!btn || !mirror) continue;
+      const rect =
+        item.id === props.value
+          ? measured
+          : (() => {
+              const btnBox = btn.getBoundingClientRect();
+              return measureIndicator(
+                {
+                  left: btnBox.left,
+                  width: btnBox.width,
+                  layoutWidth: parseFloat(getComputedStyle(btn).width),
+                },
+                listBox,
+              );
+            })();
+      if (!rect) continue;
+      const leftPx = `${rect.x}px`;
+      const widthPx = `${rect.width}px`;
+      if (mirror.style.left !== leftPx) mirror.style.left = leftPx;
+      if (mirror.style.width !== widthPx) mirror.style.width = widthPx;
+      maxRight = Math.max(maxRight, rect.x + rect.width);
+    }
+    const containerWidth = Math.round(Math.max(innerWidth, maxRight + paddingRight) * 100) / 100;
+    if (inkLayer) {
+      const layerWidthPx = `${containerWidth}px`;
+      if (inkLayer.style.width !== layerWidthPx) inkLayer.style.width = layerWidthPx;
+    }
+    const insetY = parseFloat(listStyle.paddingTop);
     const radius = indicator
       ? parseFloat(getComputedStyle(indicator).borderTopLeftRadius)
       : Number.NaN;
@@ -169,7 +205,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   createEffect(on(ids, () => place(false), { defer: true }));
   createEffect(
     on(
-      () => props.variant,
+      () => [props.variant, props.stretch, props.scrollable] as const,
       () => place(false),
       { defer: true },
     ),
@@ -309,12 +345,21 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
               if (inkLayer === el) inkLayer = undefined;
             });
           }}
-          class={`${styles.inkLayer} ${props.stretch ? styles.stretch : ""}`}
+          class={styles.inkLayer}
           aria-hidden="true"
         >
           <Keyed each={props.items} by={(item) => item.id}>
             {(item) => (
-              <span class={`${styles.inkTab} ${!enabled(item()) ? styles.inkTabDisabled : ""}`}>
+              <span
+                ref={(el) => {
+                  const id = item().id;
+                  inkTabs.set(id, el);
+                  onCleanup(() => {
+                    if (inkTabs.get(id) === el) inkTabs.delete(id);
+                  });
+                }}
+                class={`${styles.inkTab} ${!enabled(item()) ? styles.inkTabDisabled : ""}`}
+              >
                 <Show when={item().icon}>{(icon) => icon()()}</Show>
                 <span class={styles.label} translate={item().noTranslate ? "no" : undefined}>
                   {item().label}
