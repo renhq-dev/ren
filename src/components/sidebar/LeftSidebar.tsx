@@ -205,6 +205,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
       </div>
 
       <SidebarUpdateCard
+        floating
         notice={appUpdates.notice()}
         shell={appUpdates.shell}
         feedback={props.updateFeedback}

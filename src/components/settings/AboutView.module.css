@@ -1,29 +1,67 @@
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--space-2);
-  row-gap: var(--space-1);
-  min-width: 0;
+.srOnly {
+  composes: srOnly from "../../styles/layout.module.css";
 }
 
 .build {
-  flex-shrink: 0;
+  align-self: flex-start;
+  max-width: 100%;
   font-variant-numeric: tabular-nums;
 }
 
-.status {
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
+.checkButton[data-status="up-to-date"] {
+  background: var(--success-soft);
+  border-color: var(--success-border);
+  color: var(--text-primary);
 }
 
-.statusOk {
+@media (any-hover: hover) {
+  .checkButton[data-status="up-to-date"]:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--success-soft-hover);
+    border-color: var(--success-border);
+  }
+}
+
+.checkButton[data-status="up-to-date"]:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--success-soft-active);
+  border-color: var(--success-border);
+}
+
+.checkLabel {
+  display: inline-grid;
+  place-items: center;
+}
+
+.checkIdle,
+.checkOk {
+  grid-area: 1 / 1;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  transition:
+    opacity var(--dur-press) var(--ease-out),
+    transform var(--dur-press) var(--ease-out),
+    filter var(--dur-press) var(--ease-out);
+}
+
+.checkIdle[data-hidden="true"] {
+  opacity: 0;
+  transform: var(--swap-scale);
+  filter: var(--swap-blur);
+  pointer-events: none;
+}
+
+.checkOk {
   gap: var(--space-1);
-  color: var(--text-muted-raised);
-  white-space: nowrap;
+  opacity: 0;
+  transform: var(--swap-scale);
+  filter: var(--swap-blur);
+  pointer-events: none;
+}
+
+.checkOk[data-shown="true"] {
+  opacity: 1;
+  transform: none;
+  filter: var(--swap-blur-rest);
 }
 
 .statusIcon {
@@ -31,9 +69,18 @@
   color: var(--success);
 }
 
-.statusError {
-  color: var(--danger-text);
-  overflow-wrap: anywhere;
+.checkError {
+  margin-top: var(--space-3);
+}
+
+@media (forced-colors: active) {
+  .checkButton[data-status="up-to-date"] {
+    border-color: ButtonBorder;
+  }
+
+  .statusIcon {
+    color: currentColor;
+  }
 }
 
 .whatsNewMeta {

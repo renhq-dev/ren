@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ManualCheckFeedback } from "../../lib/platform/appUpdateState";
 import { stubMatchMedia } from "../../test/domStubs";
 import { LeftSidebar } from "./LeftSidebar";
 
@@ -25,6 +26,12 @@ describe("LeftSidebar", () => {
     const [isMobile, setIsMobile] = createSignal(false);
     const [newThreadOpen, setNewThreadOpen] = createSignal(false);
     const [hasContent, setHasContent] = createSignal(false);
+    const [manualChecking, setManualChecking] = createSignal(false);
+    const [updateFeedback, setUpdateFeedback] = createSignal<ManualCheckFeedback>({
+      kind: "error",
+      title: "Couldn't check for updates",
+      detail: null,
+    });
     const onOpenSettings = vi.fn();
     const onCheckForUpdates = vi.fn();
     const emptyState = {
@@ -108,14 +115,14 @@ describe("LeftSidebar", () => {
               nativeVersion: () => null,
               nativeBusy: () => false,
               nativeError: () => null,
-              manualChecking: () => false,
+              manualChecking,
               reload: async () => {},
               checkNow: async () => {},
               relaunchApp: async () => {},
               installNativeUpdate: async () => {},
               dismiss: () => {},
             },
-            updateFeedback: { kind: "error", title: "Couldn't check for updates", detail: null },
+            updateFeedback: updateFeedback(),
             onCheckForUpdates,
             onDismissUpdateError: () => {},
             antigravityKeyView: null,
@@ -147,9 +154,29 @@ describe("LeftSidebar", () => {
 
     const retryBtn = [...host.querySelectorAll("button")].find(
       (b) => b.textContent?.trim() === "Retry",
-    );
-    retryBtn!.click();
+    ) as HTMLButtonElement;
+    retryBtn.click();
     expect(onCheckForUpdates).toHaveBeenCalledTimes(1);
+
+    setManualChecking(true);
+    setUpdateFeedback({ kind: "checking" });
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "Couldn't check for updates",
+    );
+    expect(
+      (
+        [...host.querySelectorAll("button")].find(
+          (b) => b.textContent?.trim() === "Retry",
+        ) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+
+    setManualChecking(false);
+    setUpdateFeedback({ kind: "up-to-date" });
+    const floatingStatus = host.querySelector<HTMLElement>("[data-sidebar-update-status]");
+    expect(floatingStatus?.dataset.sidebarUpdateStatus).toBe("up-to-date");
+    expect(floatingStatus?.dataset.floating).toBe("true");
+    expect(floatingStatus?.querySelector('[role="status"]')?.textContent).toContain("Up to date");
 
     const desktopAside = host.querySelector("aside")!;
     expect(desktopAside.getAttribute("role")).toBeNull();

@@ -44,6 +44,7 @@ export interface SidebarUpdateCardProps {
   nativeError?: string | null;
   checking?: boolean;
   checkPending?: boolean;
+  floating?: boolean;
   onReload?: () => void;
   onCheckAgain?: () => void;
   onRetryCheck?: () => void;
@@ -94,6 +95,17 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
   const onOpenWhatsNew = createMemo(() => props.onOpenWhatsNew);
   const onDismissWhatsNew = createMemo(() => props.onDismissWhatsNew);
   const feedback = createMemo(() => props.feedback ?? IDLE_FEEDBACK);
+  const floating = createMemo(() => Boolean(props.floating));
+  const isChecking = createMemo(() => Boolean(props.checking) || feedback().kind === "checking");
+  const isCheckPending = createMemo(() => Boolean(props.checkPending));
+
+  type ErrorFeedback = Extract<ManualCheckFeedback, { kind: "error" }>;
+  const activeError = createMemo<ErrorFeedback | null>((prev) => {
+    const current = feedback();
+    if (current.kind === "error") return current;
+    if (current.kind === "checking") return prev ?? null;
+    return null;
+  }, null);
 
   const dismissWithHandoff = (trigger: HTMLButtonElement, run: (() => void) | undefined) => {
     const slot = slotEl;
@@ -124,17 +136,16 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
     }
   };
 
-  const view = createMemo(() => {
-    const current = feedback();
-    if (current.kind === "checking" || current.kind === "error") return current;
+  const persistentView = createMemo(() => {
+    const error = activeError();
+    if (error) return { kind: "error" as const, error };
     if (props.notice) return { kind: "notice" as const, notice: props.notice };
-    if (current.kind === "up-to-date") return current;
     if (props.whatsNew) return { kind: "whats-new" as const, notes: props.whatsNew };
     return null;
   });
 
   const spec = createMemo(() => {
-    const current = view();
+    const current = persistentView();
     if (current?.kind !== "notice") return null;
     return sidebarUpdateSpec(current.notice, props.shell, {
       latestVersion: props.latestVersion,
@@ -145,6 +156,49 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
       nativeAvailableVersion: props.nativeAvailableVersion,
     });
   });
+
+  const noticeHasCheckAction = createMemo(() => {
+    const kind = spec()?.action.kind;
+    return kind === "reload" || kind === "check-again";
+  });
+
+  const transientStatus = createMemo<{ kind: "checking" | "up-to-date" } | null>(() => {
+    const current = feedback();
+    if (current.kind === "checking") {
+      if (activeError()) return null;
+      if (props.notice && noticeHasCheckAction()) return null;
+      return { kind: "checking" };
+    }
+    if (current.kind === "up-to-date") {
+      if (activeError() || props.notice) return null;
+      return { kind: "up-to-date" };
+    }
+    return null;
+  });
+
+  const hasContent = createMemo(() => persistentView() !== null || transientStatus() !== null);
+
+  const slotAttribute = createMemo(() => {
+    const persistent = persistentView();
+    if (persistent) return persistent.kind === "notice" ? persistent.notice : persistent.kind;
+    return transientStatus()?.kind;
+  });
+
+  const slotClass = createMemo(() =>
+    [styles.slot, floating() && persistentView() === null ? styles.slotFloating : ""]
+      .filter(Boolean)
+      .join(" "),
+  );
+
+  const transientSlotClass = createMemo(() =>
+    [
+      styles.transientSlot,
+      floating() ? styles.transientFloating : "",
+      floating() && persistentView() !== null ? styles.transientAboveCard : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
 
   const showNativeDownloading = createMemo(
     () =>
@@ -161,7 +215,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
 
   const primaryDisabled = createMemo(() => {
     const kind = spec()?.action.kind;
-    if (kind === "reload" || kind === "check-again") return Boolean(props.checking);
+    if (kind === "reload" || kind === "check-again") return isChecking();
     if (kind === "relaunch-app" || kind === "install-native-update")
       return Boolean(props.nativeBusy);
     return false;
@@ -169,7 +223,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
 
   const primaryPending = createMemo(() => {
     const kind = spec()?.action.kind;
-    if (kind === "reload" || kind === "check-again") return Boolean(props.checkPending);
+    if (kind === "reload" || kind === "check-again") return isCheckPending();
     if (kind === "relaunch-app" || kind === "install-native-update") {
       return Boolean(props.nativePending);
     }
@@ -192,7 +246,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
   };
 
   const whatsNewModel = createMemo(() => {
-    const current = view();
+    const current = persistentView();
     if (current?.kind !== "whats-new") return null;
     const totalCount = current.notes.itemCount;
     return {
@@ -205,19 +259,21 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
   });
 
   const cardModel = createMemo<UpdateCardModel | null>(() => {
-    const current = view();
+    const current = persistentView();
     if (!current) return null;
     if (current.kind === "error") {
       return {
         tone: "danger",
         role: "alert",
-        title: current.title,
-        detail: current.detail,
+        title: current.error.title,
+        detail: current.error.detail,
         dismissLabel: t("sidebar.update.dismissStatus"),
         onDismiss: () => onDismissError()?.(),
         primaryAction: {
           label: t("sidebar.actions.retry"),
           variant: "secondary",
+          disabled: isChecking(),
+          pending: isCheckPending(),
           onClick: () => onRetryCheck()?.(),
         },
       };
@@ -257,147 +313,165 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
   });
 
   return (
-    <Show when={view()}>
-      {(current) => (
-        <div
-          ref={(el) => {
-            slotEl = el;
-          }}
-          class={styles.slot}
-          data-sidebar-update={current().kind === "notice" ? props.notice : current().kind}
-        >
-          <Switch>
-            <Match when={current().kind === "checking"}>
-              <div class={styles.statusRow} role="status">
-                <Spinner size={12} />
-                <span>{t("sidebar.update.checking")}</span>
-              </div>
-            </Match>
-            <Match when={current().kind === "up-to-date"}>
-              <div class={styles.statusRow} role="status">
-                <Check size={12} strokeWidth={2} class={styles.statusOk ?? ""} aria-hidden="true" />
-                <span>{t("sidebar.update.upToDate")}</span>
-              </div>
-            </Match>
-            <Match when={whatsNewModel()}>
-              {(entry) => (
-                <div class={`${styles.card} ${styles.whatsNewCard}`} data-tone="success">
-                  <div class={styles.whatsNewMain}>
-                    <StatusDot tone="success" class={styles.dot} />
-                    <div class={styles.whatsNewText}>
-                      <span class={styles.whatsNewTitle}>
-                        {t("sidebar.update.updatedToVersion", { version: entry().version })}
-                      </span>
-                      <span class={styles.whatsNewSub}>{entry().subtitle}</span>
-                    </div>
-                  </div>
-                  <div class={styles.whatsNewActions}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      class={styles.whatsNewView}
-                      onClick={(e) => onOpenWhatsNew()?.(e.currentTarget)}
-                    >
-                      {t("sidebar.update.viewWhatsNew")}
-                    </Button>
-                    <Button
-                      icon
-                      size="xs"
-                      variant="ghost"
-                      class={styles.whatsNewDismiss}
-                      aria-label={t("sidebar.update.dismissWhatsNew")}
-                      data-tooltip={t("sidebar.update.dismiss")}
-                      onClick={(e) => dismissWithHandoff(e.currentTarget, onDismissWhatsNew())}
-                    >
-                      <X size={13} strokeWidth={1.85} />
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </Match>
-            <Match when={cardModel()}>
-              {(card) => (
-                <div class={styles.card} data-tone={card().tone} role={card().role}>
-                  <div class={styles.header}>
-                    <div class={styles.titleWrap}>
-                      <StatusDot tone={card().tone} class={styles.dot} />
-                      <span class={styles.title}>{card().title}</span>
-                    </div>
-                    <Button
-                      icon
-                      size="xs"
-                      variant="ghost"
-                      class={styles.dismiss}
-                      aria-label={card().dismissLabel}
-                      data-tooltip={t("sidebar.update.dismiss")}
-                      onClick={(e) => dismissWithHandoff(e.currentTarget, card().onDismiss)}
-                    >
-                      <X size={13} strokeWidth={1.85} />
-                    </Button>
-                  </div>
-                  <Show when={card().detail}>
-                    {(detail) => <p class={styles.detail}>{detail()}</p>}
-                  </Show>
-                  <Show when={card().command}>
-                    {(command) => (
-                      <div class={styles.command}>
-                        <code class={styles.code} data-selectable="true">
-                          {command()}
-                        </code>
-                        <CopyButton
-                          text={command()}
-                          label={t("common.actions.copy")}
-                          aria-label={t("sidebar.update.copyCommand", { command: command() })}
-                          feedback={copy}
-                          copyKey="command"
-                          class={styles.commandCopy}
+    <Show when={hasContent()}>
+      <div
+        ref={(el) => {
+          slotEl = el;
+        }}
+        class={slotClass()}
+        data-sidebar-update={slotAttribute()}
+      >
+        <Show when={transientStatus()}>
+          {(status) => (
+            <div
+              class={transientSlotClass()}
+              data-sidebar-update-status={status().kind}
+              data-floating={floating() ? "true" : undefined}
+            >
+              <div class={styles.statusRow} data-state="open" role="status">
+                <span class={styles.statusGlass} aria-hidden="true" />
+                <span class={styles.statusContent}>
+                  <Show
+                    when={status().kind === "checking"}
+                    fallback={
+                      <>
+                        <Check
+                          size={12}
+                          strokeWidth={2}
+                          class={styles.statusOk ?? ""}
+                          aria-hidden="true"
                         />
-                      </div>
-                    )}
+                        <span class={styles.statusText}>{t("sidebar.update.upToDate")}</span>
+                      </>
+                    }
+                  >
+                    <Spinner size={12} />
+                    <span class={styles.statusText}>{t("sidebar.update.checking")}</span>
                   </Show>
-                  <Show when={card().downloading}>
-                    <p class={styles.progress} role="status">
-                      {t("sidebar.update.downloading")}
-                    </p>
-                  </Show>
-                  <Show when={card().error}>
-                    {(error) => (
-                      <p class={styles.error} role="alert">
-                        {error()}
-                      </p>
-                    )}
-                  </Show>
-                  <div class={styles.actions}>
-                    <Button
-                      variant={card().primaryAction.variant}
-                      size="sm"
-                      class={styles.actionBtn}
-                      disabled={card().primaryAction.disabled}
-                      pending={card().primaryAction.pending}
-                      done={card().primaryAction.done}
-                      onClick={() => card().primaryAction.onClick()}
-                    >
-                      {card().primaryAction.label}
-                    </Button>
-                    <Show when={card().secondaryAction}>
-                      {(secondary) => (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          class={styles.actionBtn}
-                          onClick={() => secondary().onClick()}
-                        >
-                          {secondary().label}
-                        </Button>
-                      )}
-                    </Show>
+                </span>
+              </div>
+            </div>
+          )}
+        </Show>
+        <Switch>
+          <Match when={whatsNewModel()}>
+            {(entry) => (
+              <div class={`${styles.card} ${styles.whatsNewCard}`} data-tone="success">
+                <div class={styles.whatsNewMain}>
+                  <StatusDot tone="success" class={styles.dot} />
+                  <div class={styles.whatsNewText}>
+                    <span class={styles.whatsNewTitle}>
+                      {t("sidebar.update.updatedToVersion", { version: entry().version })}
+                    </span>
+                    <span class={styles.whatsNewSub}>{entry().subtitle}</span>
                   </div>
                 </div>
-              )}
-            </Match>
-          </Switch>
-        </div>
-      )}
+                <div class={styles.whatsNewActions}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    class={styles.whatsNewView}
+                    onClick={(e) => onOpenWhatsNew()?.(e.currentTarget)}
+                  >
+                    {t("sidebar.update.viewWhatsNew")}
+                  </Button>
+                  <Button
+                    icon
+                    size="xs"
+                    variant="ghost"
+                    class={styles.whatsNewDismiss}
+                    aria-label={t("sidebar.update.dismissWhatsNew")}
+                    data-tooltip={t("sidebar.update.dismiss")}
+                    onClick={(e) => dismissWithHandoff(e.currentTarget, onDismissWhatsNew())}
+                  >
+                    <X size={13} strokeWidth={1.85} />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </Match>
+          <Match when={cardModel()}>
+            {(card) => (
+              <div class={styles.card} data-tone={card().tone} role={card().role}>
+                <div class={styles.header}>
+                  <div class={styles.titleWrap}>
+                    <StatusDot tone={card().tone} class={styles.dot} />
+                    <span class={styles.title}>{card().title}</span>
+                  </div>
+                  <Button
+                    icon
+                    size="xs"
+                    variant="ghost"
+                    class={styles.dismiss}
+                    aria-label={card().dismissLabel}
+                    data-tooltip={t("sidebar.update.dismiss")}
+                    onClick={(e) => dismissWithHandoff(e.currentTarget, card().onDismiss)}
+                  >
+                    <X size={13} strokeWidth={1.85} />
+                  </Button>
+                </div>
+                <Show when={card().detail}>
+                  {(detail) => <p class={styles.detail}>{detail()}</p>}
+                </Show>
+                <Show when={card().command}>
+                  {(command) => (
+                    <div class={styles.command}>
+                      <code class={styles.code} data-selectable="true">
+                        {command()}
+                      </code>
+                      <CopyButton
+                        text={command()}
+                        label={t("common.actions.copy")}
+                        aria-label={t("sidebar.update.copyCommand", { command: command() })}
+                        feedback={copy}
+                        copyKey="command"
+                        class={styles.commandCopy}
+                      />
+                    </div>
+                  )}
+                </Show>
+                <Show when={card().downloading}>
+                  <p class={styles.progress} role="status">
+                    {t("sidebar.update.downloading")}
+                  </p>
+                </Show>
+                <Show when={card().error}>
+                  {(error) => (
+                    <p class={styles.error} role="alert">
+                      {error()}
+                    </p>
+                  )}
+                </Show>
+                <div class={styles.actions}>
+                  <Button
+                    variant={card().primaryAction.variant}
+                    size="sm"
+                    class={styles.actionBtn}
+                    disabled={card().primaryAction.disabled}
+                    pending={card().primaryAction.pending}
+                    done={card().primaryAction.done}
+                    onClick={() => card().primaryAction.onClick()}
+                  >
+                    {card().primaryAction.label}
+                  </Button>
+                  <Show when={card().secondaryAction}>
+                    {(secondary) => (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        class={styles.actionBtn}
+                        onClick={() => secondary().onClick()}
+                      >
+                        {secondary().label}
+                      </Button>
+                    )}
+                  </Show>
+                </div>
+              </div>
+            )}
+          </Match>
+        </Switch>
+      </div>
     </Show>
   );
 }

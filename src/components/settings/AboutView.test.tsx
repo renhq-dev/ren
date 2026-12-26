@@ -123,9 +123,10 @@ function mountAbout(
   );
   const button = (label: string) =>
     [...host.querySelectorAll<HTMLButtonElement>("button")].find(
-      (el) => el.textContent?.trim() === label,
+      (el) => (el.getAttribute("aria-label") ?? el.textContent)?.trim() === label,
     )!;
   const status = () => host.querySelector<HTMLElement>('[role="status"]');
+  const alert = () => host.querySelector<HTMLElement>('[role="alert"]');
   return {
     store,
     onShowUpdateInSidebar,
@@ -133,6 +134,7 @@ function mountAbout(
     getCloseGuard: () => closeGuard,
     button,
     status,
+    alert,
   };
 }
 
@@ -205,67 +207,99 @@ describe("AboutView", () => {
 
     await vi.advanceTimersByTimeAsync(1);
     expect(status()?.textContent).toContain("Up to date");
+    expect(checkBtn.dataset.status).toBe("up-to-date");
+    expect(checkBtn.getAttribute("aria-label")).toBe("Up to date");
+    expect(checkBtn.textContent).toContain("Check for updates");
+    expect(checkBtn.textContent).toContain("Up to date");
+    expect(checkBtn.querySelector('[data-hidden="true"]')?.getAttribute("aria-hidden")).toBe(
+      "true",
+    );
+    expect(checkBtn.querySelector('[data-shown="true"]')?.getAttribute("aria-hidden")).toBeNull();
     expect(checkBtn.disabled).toBe(false);
     expect(checkBtn.getAttribute("aria-busy")).toBeNull();
     expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(UP_TO_DATE_CLEAR_MS - PENDING_MIN_VISIBLE_MS - 1);
     expect(status()?.textContent).toContain("Up to date");
+    expect(checkBtn.dataset.status).toBe("up-to-date");
     await vi.advanceTimersByTimeAsync(1);
     expect(status()?.textContent).toBe("");
+    expect(checkBtn.dataset.status).toBeUndefined();
+    expect(checkBtn.getAttribute("aria-label")).toBe("Check for updates");
+    expect(checkBtn.querySelector('[data-shown="false"]')?.getAttribute("aria-hidden")).toBe(
+      "true",
+    );
 
     const secondHost = Promise.withResolvers<BundleManifest>();
     hostAnswer = () => Promise.resolve(CURRENT);
     checkBtn.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(status()?.textContent).toContain("Up to date");
+    expect(checkBtn.dataset.status).toBe("up-to-date");
     expect(checkBtn.getAttribute("aria-busy")).toBeNull();
     await vi.advanceTimersByTimeAsync(UP_TO_DATE_CLEAR_MS - 500);
     hostAnswer = () => secondHost.promise;
     checkBtn.click();
     expect(status()?.textContent).toBe("");
+    expect(checkBtn.dataset.status).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1000);
     secondHost.resolve(CURRENT);
     await vi.advanceTimersByTimeAsync(0);
     expect(status()?.textContent).toContain("Up to date");
+    expect(checkBtn.dataset.status).toBe("up-to-date");
     await vi.advanceTimersByTimeAsync(UP_TO_DATE_CLEAR_MS);
     expect(status()?.textContent).toBe("");
+    expect(checkBtn.dataset.status).toBeUndefined();
   });
 
-  it("shows inline error text for host, npm, and native check failures and allows retrying", async () => {
+  it("shows below-card alert callouts for host, npm, and native check failures and clears them on retry", async () => {
     let hostAnswer: () => Promise<BundleManifest> = () => Promise.reject(new Error("HTTP 502"));
     let releaseAnswer: () => Promise<ReleaseCheck> = () => Promise.resolve(published("0.0.1"));
     let nativeAnswer: () => Promise<NativeUpdateStatus> = () => Promise.resolve({ status: "idle" });
-    const { button, status, onShowUpdateInSidebar } = mountAbout({
+    const { button, status, alert, onShowUpdateInSidebar } = mountAbout({
       shell: MAC_UPDATER,
       host: () => hostAnswer(),
       release: () => releaseAnswer(),
       checkNativeUpdate: () => nativeAnswer(),
     });
 
-    button("Check for updates").click();
-    await vi.waitFor(() =>
-      expect(status()?.textContent).toBe("Couldn't check for updates. HTTP 502"),
-    );
+    const checkBtn = button("Check for updates");
+    const firstRow = checkBtn.parentElement!;
+    const groupCard = firstRow.parentElement!;
 
-    hostAnswer = () => Promise.resolve(CURRENT);
+    checkBtn.click();
+    await vi.waitFor(() =>
+      expect(alert()?.textContent).toBe("Couldn't check for updates. HTTP 502"),
+    );
+    expect(groupCard.contains(alert())).toBe(false);
+    expect(firstRow.textContent).not.toContain("HTTP 502");
+    expect(status()?.textContent).toBe("");
+
+    const pendingRetry = Promise.withResolvers<BundleManifest>();
+    hostAnswer = () => pendingRetry.promise;
     releaseAnswer = () => Promise.resolve(published(null, { error: "offline" }));
-    button("Check for updates").click();
-    await vi.waitFor(() => expect(status()?.textContent).toBe("Couldn't reach npm"));
+    checkBtn.click();
+    expect(alert()).toBeNull();
+    pendingRetry.resolve(CURRENT);
+    await vi.waitFor(() => expect(alert()?.textContent).toBe("Couldn't reach npm"));
+    expect(groupCard.contains(alert())).toBe(false);
 
     releaseAnswer = () => Promise.resolve(published("0.0.1"));
     nativeAnswer = () =>
       Promise.resolve({ status: "error", message: "Signature verification failed" });
-    button("Check for updates").click();
+    checkBtn.click();
     await vi.waitFor(() =>
-      expect(status()?.textContent).toBe(
+      expect(alert()?.textContent).toBe(
         "Couldn't check for app updates. Signature verification failed",
       ),
     );
+    expect(groupCard.contains(alert())).toBe(false);
 
     nativeAnswer = () => Promise.resolve({ status: "idle" });
-    button("Check for updates").click();
+    checkBtn.click();
     await vi.waitFor(() => expect(status()?.textContent).toContain("Up to date"));
+    expect(alert()).toBeNull();
+    expect(checkBtn.dataset.status).toBe("up-to-date");
     expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
   });
 

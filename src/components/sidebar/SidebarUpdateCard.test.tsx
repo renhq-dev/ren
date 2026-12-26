@@ -63,12 +63,17 @@ describe("SidebarUpdateCard", () => {
     const onRetryCheck = vi.fn();
     const onDismissError = vi.fn();
     const [feedback, setFeedback] = createSignal<ManualCheckFeedback>({ kind: "idle" });
+    const [checking, setChecking] = createSignal(false);
+    const [checkPending, setCheckPending] = createSignal(false);
     dispose = render(
       () => (
         <SidebarUpdateCard
+          floating
           notice={null}
           shell={null}
           feedback={feedback()}
+          checking={checking()}
+          checkPending={checkPending()}
           onRetryCheck={onRetryCheck}
           onDismissError={onDismissError}
         />
@@ -79,11 +84,17 @@ describe("SidebarUpdateCard", () => {
     expect(host.firstElementChild).toBeNull();
 
     setFeedback({ kind: "checking" });
+    const checkingOverlay = host.querySelector<HTMLElement>("[data-sidebar-update-status]");
+    expect(checkingOverlay?.dataset.sidebarUpdateStatus).toBe("checking");
+    expect(checkingOverlay?.dataset.floating).toBe("true");
     expect(host.querySelector('[role="status"]')?.textContent).toContain("Checking for updates…");
     expect(button("Dismiss update")).toBeUndefined();
     expect(button("Dismiss update status")).toBeUndefined();
 
     setFeedback({ kind: "up-to-date" });
+    const upToDateOverlay = host.querySelector<HTMLElement>("[data-sidebar-update-status]");
+    expect(upToDateOverlay?.dataset.sidebarUpdateStatus).toBe("up-to-date");
+    expect(upToDateOverlay?.dataset.floating).toBe("true");
     expect(host.querySelector('[role="status"]')?.textContent).toContain("Up to date");
     expect(button("Dismiss update status")).toBeUndefined();
 
@@ -92,14 +103,112 @@ describe("SidebarUpdateCard", () => {
       title: "Couldn't check for updates",
       detail: "HTTP 502",
     });
+    expect(host.querySelector("[data-sidebar-update-status]")).toBeNull();
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(
       "Couldn't check for updates",
     );
     expect(host.textContent).toContain("HTTP 502");
-    button("Retry")!.click();
+    const retryBtn = button("Retry") as HTMLButtonElement;
+    retryBtn.click();
     expect(onRetryCheck).toHaveBeenCalledOnce();
+
+    setFeedback({ kind: "checking" });
+    setChecking(true);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "Couldn't check for updates",
+    );
+    expect(host.querySelector("[data-sidebar-update-status]")).toBeNull();
+    expect((button("Retry") as HTMLButtonElement).disabled).toBe(true);
+    expect((button("Retry") as HTMLButtonElement).getAttribute("aria-busy")).toBeNull();
+
+    setCheckPending(true);
+    expect((button("Retry") as HTMLButtonElement).getAttribute("aria-busy")).toBe("true");
+
+    setCheckPending(false);
+    setChecking(false);
+    setFeedback({ kind: "up-to-date" });
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("Up to date");
+
+    setFeedback({
+      kind: "error",
+      title: "Couldn't check for updates",
+      detail: "HTTP 503",
+    });
     button("Dismiss update status")!.click();
     expect(onDismissError).toHaveBeenCalledOnce();
+  });
+
+  it("keeps transient status in flow when rendered standalone outside the sidebar", () => {
+    mount({
+      notice: null,
+      shell: null,
+      feedback: { kind: "checking" },
+    });
+    const statusWrap = host.querySelector<HTMLElement>("[data-sidebar-update-status]");
+    expect(statusWrap?.dataset.sidebarUpdateStatus).toBe("checking");
+    expect(statusWrap?.dataset.floating).toBeUndefined();
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("Checking for updates…");
+  });
+
+  it("keeps notice cards mounted during re-checks with inline button state or floating status", () => {
+    const [feedback, setFeedback] = createSignal<ManualCheckFeedback>({ kind: "idle" });
+    const [checking, setChecking] = createSignal(false);
+    const [checkPending, setCheckPending] = createSignal(false);
+
+    dispose = render(
+      () => (
+        <SidebarUpdateCard
+          floating
+          notice="release-available"
+          shell={IOS_SHELL}
+          latestVersion="0.28.4"
+          hostLabel="studio"
+          feedback={feedback()}
+          checking={checking()}
+          checkPending={checkPending()}
+        />
+      ),
+      host,
+    );
+
+    setFeedback({ kind: "checking" });
+    setChecking(true);
+    setCheckPending(true);
+    expect(host.textContent).toContain("ren server v0.28.4");
+    expect(host.querySelector("[data-sidebar-update-status]")).toBeNull();
+    const checkAgainBtn = button("Check again") as HTMLButtonElement;
+    expect(checkAgainBtn.disabled).toBe(true);
+    expect(checkAgainBtn.getAttribute("aria-busy")).toBe("true");
+
+    dispose?.();
+    setFeedback({ kind: "idle" });
+    setChecking(false);
+    setCheckPending(false);
+
+    dispose = render(
+      () => (
+        <SidebarUpdateCard
+          floating
+          notice="release-available"
+          shell={null}
+          latestVersion="0.28.4"
+          feedback={feedback()}
+          checking={checking()}
+          checkPending={checkPending()}
+        />
+      ),
+      host,
+    );
+
+    setFeedback({ kind: "checking" });
+    setChecking(true);
+    expect(host.textContent).toContain("ren server v0.28.4");
+    expect(host.querySelector("code")?.textContent).toBe("ren update");
+    const floatingStatus = host.querySelector<HTMLElement>("[data-sidebar-update-status]");
+    expect(floatingStatus?.dataset.sidebarUpdateStatus).toBe("checking");
+    expect(floatingStatus?.dataset.floating).toBe("true");
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("Checking for updates…");
   });
 
   it("shows manual check error ahead of a cached notice and reveals the notice after dismissing the error", () => {
@@ -311,7 +420,7 @@ describe("SidebarUpdateCard", () => {
     open.mockRestore();
   });
 
-  it("shows the post-update What's new card when idle and yields to active notices and check feedback", () => {
+  it("keeps the post-update What's new card mounted during transient checks and yields to active notices", () => {
     const notes: ReleaseMetadata = {
       version: "0.2.0",
       date: "2026-12-24",
@@ -327,6 +436,7 @@ describe("SidebarUpdateCard", () => {
     dispose = render(
       () => (
         <SidebarUpdateCard
+          floating
           notice={notice()}
           shell={null}
           feedback={feedback()}
@@ -350,12 +460,15 @@ describe("SidebarUpdateCard", () => {
     expect(onDismissWhatsNew).toHaveBeenCalledOnce();
 
     setFeedback({ kind: "checking" });
-    expect(host.textContent).toContain("Checking for updates…");
-    expect(host.textContent).not.toContain("Updated to v0.2.0");
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("Checking for updates…");
+    expect(host.querySelector<HTMLElement>("[data-sidebar-update-status]")?.dataset.floating).toBe(
+      "true",
+    );
+    expect(host.textContent).toContain("Updated to v0.2.0");
 
     setFeedback({ kind: "up-to-date" });
-    expect(host.textContent).toContain("Up to date");
-    expect(host.textContent).not.toContain("Updated to v0.2.0");
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("Up to date");
+    expect(host.textContent).toContain("Updated to v0.2.0");
 
     setFeedback({ kind: "idle" });
     setNotice("update-ready");

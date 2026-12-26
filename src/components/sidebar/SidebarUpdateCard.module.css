@@ -1,24 +1,81 @@
 .slot {
   composes: onVibrancy from "../../styles/material.module.css";
+  position: relative;
   flex-shrink: 0;
   padding: 0 var(--space-2) var(--space-1);
+  z-index: var(--z-floating);
+}
+
+.slotFloating {
+  height: 0;
+  padding: 0;
+}
+
+.transientSlot {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.transientFloating {
+  position: absolute;
+  left: var(--space-2);
+  right: var(--space-2);
+  bottom: var(--space-1);
+  pointer-events: none;
+}
+
+.transientAboveCard {
+  bottom: calc(100% + var(--space-2));
 }
 
 .statusRow {
-  display: flex;
+  composes: pill from "../ui/FloatingGlass.module.css";
+  --glass-bg: var(--glass-smoked-bg);
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  max-width: 100%;
+  min-width: 0;
   min-height: 28px;
-  padding: var(--space-1) var(--pad-row-x);
+  padding: var(--space-1) var(--space-3);
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
-  color: var(--text-secondary);
+  color: var(--text-primary);
+}
+
+.statusRow[data-state="open"] {
+  pointer-events: none;
+}
+
+.statusGlass {
+  composes: backdrop from "../ui/FloatingGlass.module.css";
+}
+
+.statusContent {
+  composes: content from "../ui/FloatingGlass.module.css";
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+}
+
+.statusText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .statusOk {
   flex-shrink: 0;
   color: var(--success);
+}
+
+@media (forced-colors: active) {
+  .statusOk {
+    color: currentColor;
+  }
 }
 
 .card {

@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
+import { createMemo, createSignal, onCleanup, Show } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import ExternalLink from "lucide-solid/icons/external-link";
@@ -25,6 +25,7 @@ import { usePageCloseGuard, type RegisterCloseGuard } from "../../lib/settings/s
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import buttons from "../ui/Button.module.css";
+import { Callout } from "../ui/Callout";
 import { useTrailStep } from "../ui/DialogTrail";
 import { InlineExternalLink } from "../ui/InlineLink";
 import { Localized } from "../ui/Localized";
@@ -122,6 +123,13 @@ export default function AboutView(props: AboutViewProps) {
     const current = check.feedback();
     return current.kind === "error" ? current : null;
   });
+  const showUpToDate = createMemo(
+    () => !visuallyChecking() && check.feedback().kind === "up-to-date",
+  );
+  const visibleError = createMemo(() => (!visuallyChecking() ? errorFeedback() : null));
+  const checkButtonLabel = createMemo(() =>
+    showUpToDate() ? t("settings.about.upToDate") : t("settings.about.checkForUpdates"),
+  );
 
   const handleCheck = async () => {
     const outcome = await check.run();
@@ -146,49 +154,49 @@ export default function AboutView(props: AboutViewProps) {
                 <div class={list.row}>
                   <div class={list.body}>
                     <span class={list.title}>ren</span>
-                    <div class={styles.meta}>
-                      <span
-                        class={`${list.subtitle} ${styles.build}`}
-                        data-selectable="true"
-                        data-tooltip={buildTooltip()}
-                      >
-                        {versionLabel()}
-                      </span>
-                      <span class={styles.status} role="status">
-                        <Show when={!visuallyChecking()}>
-                          <Switch>
-                            <Match when={check.feedback().kind === "up-to-date"}>
-                              <span class={styles.statusOk}>
-                                <Check
-                                  size={12}
-                                  strokeWidth={2}
-                                  class={styles.statusIcon ?? ""}
-                                  aria-hidden="true"
-                                />
-                                <span>{t("settings.about.upToDate")}</span>
-                              </span>
-                            </Match>
-                            <Match when={errorFeedback()}>
-                              {(err) => (
-                                <span class={styles.statusError}>
-                                  {formatManualCheckError(err())}
-                                </span>
-                              )}
-                            </Match>
-                          </Switch>
-                        </Show>
-                      </span>
-                    </div>
+                    <span
+                      class={`${list.subtitle} ${styles.build}`}
+                      data-selectable="true"
+                      data-tooltip={buildTooltip()}
+                    >
+                      {versionLabel()}
+                    </span>
                   </div>
+                  <span class={styles.srOnly} role="status">
+                    <Show when={showUpToDate()}>{t("settings.about.upToDate")}</Show>
+                  </span>
                   <Button
                     variant="secondary"
                     size="sm"
-                    class={parts.action}
+                    class={`${parts.action} ${styles.checkButton}`}
+                    data-status={showUpToDate() ? "up-to-date" : undefined}
+                    aria-label={checkButtonLabel()}
                     disabled={visuallyChecking()}
                     pending={checkSlow()}
                     onClick={() => void handleCheck()}
                   >
-                    {t("settings.about.checkForUpdates")}
+                    <span class={styles.checkLabel}>
+                      <span
+                        class={styles.checkIdle}
+                        data-hidden={showUpToDate() ? "true" : undefined}
+                        aria-hidden={showUpToDate() ? "true" : undefined}
+                      >
+                        {t("settings.about.checkForUpdates")}
+                      </span>
+                      <span
+                        class={styles.checkOk}
+                        data-shown={showUpToDate() ? "true" : "false"}
+                        aria-hidden={showUpToDate() ? undefined : "true"}
+                      >
+                        <Check
+                          size={12}
+                          strokeWidth={2}
+                          class={styles.statusIcon ?? ""}
+                          aria-hidden="true"
+                        />
+                        <span>{t("settings.about.upToDate")}</span>
+                      </span>
+                    </span>
                   </Button>
                 </div>
                 <Show when={whatsNew()}>
@@ -231,6 +239,19 @@ export default function AboutView(props: AboutViewProps) {
                   </a>
                 </div>
               </div>
+              <Show when={visibleError()}>
+                {(err) => (
+                  <Callout
+                    variant="banner"
+                    tone="danger"
+                    role="alert"
+                    class={`${parts.listInset} ${styles.checkError}`}
+                    data-selectable="true"
+                  >
+                    {formatManualCheckError(err())}
+                  </Callout>
+                )}
+              </Show>
               <p class={parts.crossLink}>
                 <Localized
                   id="settings.about.earlierReleases"
