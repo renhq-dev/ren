@@ -105,6 +105,7 @@ const PROXY_HEADERS = [
   "x-forwarded-for",
   "x-forwarded-host",
   "x-forwarded-proto",
+  "x-real-ip",
   "tailscale-user-login",
 ] as const;
 
@@ -381,15 +382,20 @@ export function createRouteDispatcher(routes: readonly EdgeRoute[]): HttpMiddlew
       return;
     }
 
-    const pending = route.dispatch({ req, res, url });
-    if (pending) {
-      void pending.catch(() => {
-        if (!res.headersSent && !res.writableEnded && !res.destroyed) {
-          sendText(res, 500, "Internal error", "edge.internal_error");
-        } else if (!res.writableEnded && !res.destroyed) {
-          res.destroy();
-        }
-      });
+    const handleError = () => {
+      if (!res.headersSent && !res.writableEnded && !res.destroyed) {
+        sendText(res, 500, "Internal error", "edge.internal_error");
+      } else if (!res.writableEnded && !res.destroyed) {
+        res.destroy();
+      }
+    };
+    try {
+      const pending = route.dispatch({ req, res, url });
+      if (pending) {
+        void pending.catch(handleError);
+      }
+    } catch {
+      handleError();
     }
   };
 }

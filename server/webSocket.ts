@@ -79,8 +79,16 @@ function validUtf8(payload: Buffer): boolean {
   }
 }
 
+function truncateUtf8(text: string, maxBytes: number): Buffer {
+  const buf = Buffer.from(text, "utf8");
+  if (buf.length <= maxBytes) return buf;
+  let end = maxBytes;
+  while (end > 0 && (buf.readUInt8(end) & 0xc0) === 0x80) end--;
+  return buf.subarray(0, end);
+}
+
 function closePayload(code: number, reason: string): Buffer {
-  const text = Buffer.from(reason, "utf8").subarray(0, MAX_CONTROL_PAYLOAD - 2);
+  const text = truncateUtf8(reason, MAX_CONTROL_PAYLOAD - 2);
   const out = Buffer.alloc(2 + text.length);
   out.writeUInt16BE(code, 0);
   text.copy(out, 2);
@@ -107,7 +115,9 @@ export function acceptWebSocket(
     `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
   );
 
-  let buffered: Buffer = head.length > 0 ? Buffer.from(head) : Buffer.alloc(0);
+  const maxInboundBytes = Math.max(MAX_BUFFERED_BYTES, maxMessageBytes + 1024);
+  const oversizedHead = head.length > maxInboundBytes;
+  let buffered: Buffer = !oversizedHead && head.length > 0 ? Buffer.from(head) : Buffer.alloc(0);
   let fragments: Buffer[] = [];
   let fragmentBytes = 0;
   let fragmentBinary = false;
@@ -141,8 +151,10 @@ export function acceptWebSocket(
     write(OP_CLOSE, closePayload(code, reason));
     open = false;
     socket.end();
-    destroyTimer = setTimeout(() => socket.destroy(), 1000);
-    destroyTimer.unref();
+    if (!closed) {
+      destroyTimer = setTimeout(() => socket.destroy(), 1000);
+      destroyTimer.unref();
+    }
   };
 
   const deliver = (opcode: number, payload: Buffer) => {
@@ -193,6 +205,15 @@ export function acceptWebSocket(
         close(WS_PROTOCOL_ERROR);
         return;
       }
+      const control = opcode >= OP_CLOSE;
+      if (opcode > OP_PONG || (!control && opcode > OP_BINARY)) {
+        close(WS_PROTOCOL_ERROR);
+        return;
+      }
+      if (control && (!fin || length > MAX_CONTROL_PAYLOAD)) {
+        close(WS_PROTOCOL_ERROR);
+        return;
+      }
       if (length === 126) {
         if (buffered.length < 4) return;
         length = buffered.readUInt16BE(2);
@@ -200,21 +221,16 @@ export function acceptWebSocket(
       } else if (length === 127) {
         if (buffered.length < 10) return;
         const big = buffered.readBigUInt64BE(2);
+        if ((big & (1n << 63n)) !== 0n) {
+          close(WS_PROTOCOL_ERROR);
+          return;
+        }
         if (big > BigInt(maxMessageBytes)) {
           close(WS_TOO_LARGE);
           return;
         }
         length = Number(big);
         offset = 10;
-      }
-      const control = opcode >= OP_CLOSE;
-      if (opcode > OP_PONG) {
-        close(WS_PROTOCOL_ERROR);
-        return;
-      }
-      if (control && (!fin || length > MAX_CONTROL_PAYLOAD)) {
-        close(WS_PROTOCOL_ERROR);
-        return;
       }
       if (!control && fragmentBytes + length > maxMessageBytes) {
         close(WS_TOO_LARGE);
@@ -226,7 +242,8 @@ export function acceptWebSocket(
       for (let i = 0; i < payload.length; i++) {
         payload[i] = payload.readUInt8(i) ^ mask.readUInt8(i & 3);
       }
-      buffered = buffered.subarray(offset + 4 + length);
+      const rest = offset + 4 + length;
+      buffered = rest < buffered.length ? buffered.subarray(rest) : Buffer.alloc(0);
 
       if (control) {
         deliver(opcode, payload);
@@ -237,15 +254,12 @@ export function acceptWebSocket(
           close(WS_PROTOCOL_ERROR);
           return;
         }
-      } else if (opcode === OP_TEXT || opcode === OP_BINARY) {
+      } else {
         if (fragments.length > 0) {
           close(WS_PROTOCOL_ERROR);
           return;
         }
         fragmentBinary = opcode === OP_BINARY;
-      } else {
-        close(WS_PROTOCOL_ERROR);
-        return;
       }
       if (fragments.length >= MAX_FRAGMENTS) {
         close(WS_TOO_LARGE);
@@ -263,7 +277,12 @@ export function acceptWebSocket(
   };
 
   socket.on("data", (chunk: Buffer) => {
-    if (!open) return;
+    if (!open || oversizedHead) return;
+    if (buffered.length + chunk.length > maxInboundBytes) {
+      buffered = Buffer.alloc(0);
+      close(WS_TOO_LARGE);
+      return;
+    }
     buffered = buffered.length > 0 ? Buffer.concat([buffered, chunk]) : chunk;
     parse();
   });
@@ -274,7 +293,13 @@ export function acceptWebSocket(
     socket.destroy();
   });
 
-  queueMicrotask(parse);
+  queueMicrotask(() => {
+    if (oversizedHead) {
+      close(WS_TOO_LARGE);
+      return;
+    }
+    parse();
+  });
 
   return {
     sendText: (text) => write(OP_TEXT, Buffer.from(text, "utf8")),

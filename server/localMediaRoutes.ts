@@ -110,6 +110,7 @@ export function parseByteRange(header: string | undefined, size: number): ByteRa
   const unit = /^\s*bytes\s*=(.*)$/i.exec(header);
   const rangeList = unit?.[1];
   if (rangeList === undefined) return null;
+  if (!Number.isSafeInteger(size) || size < 0) return "unsatisfiable";
   const specs = rangeList.split(",").map((spec) => parseRangeSpec(spec, size));
   if (specs.includes("invalid") || specs.every((spec) => spec === "unsatisfiable")) {
     return "unsatisfiable";

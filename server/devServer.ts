@@ -143,19 +143,34 @@ export function buildAllowedDevHosts(hostname: string, extra?: string): string[]
   return hosts;
 }
 
+const IPV4_OCTET = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
+const LOOPBACK_IPV4_RE = new RegExp(
+  `^(?:::ffff:)?127\\.${IPV4_OCTET}\\.${IPV4_OCTET}\\.${IPV4_OCTET}$`,
+);
+
 function extractHostname(hostHeader: string | undefined): string | null {
   if (!hostHeader) return null;
   const trimmed = hostHeader.trim();
-  if (!trimmed) return null;
+  if (!trimmed || /[@/?#\\]/.test(trimmed)) return null;
   try {
-    return new URL(`http://${trimmed}`).hostname.toLowerCase().replace(/\.$/, "");
+    const parsed = new URL(`http://${trimmed}`);
+    if (
+      parsed.username ||
+      parsed.password ||
+      parsed.pathname !== "/" ||
+      parsed.search ||
+      parsed.hash
+    ) {
+      return null;
+    }
+    return parsed.hostname.toLowerCase().replace(/\.$/, "");
   } catch {
     return null;
   }
 }
 
 export function isLoopbackAddress(address: string | undefined): boolean {
-  return address === "::1" || /^(?:::ffff:)?127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(address ?? "");
+  return address === "::1" || LOOPBACK_IPV4_RE.test(address ?? "");
 }
 
 export function isLoopbackHostHeader(hostHeader: string | undefined): boolean {
@@ -192,7 +207,11 @@ export function isAllowedSameOrigin(origin: string | undefined, host: string | u
   if (!host || origin === "null") return false;
   try {
     const parsed = new URL(origin);
-    return (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.host === host;
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      parsed.origin === origin &&
+      parsed.host === host
+    );
   } catch {
     return false;
   }
