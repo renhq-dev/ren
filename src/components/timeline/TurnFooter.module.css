@@ -1,5 +1,5 @@
 .footer {
-  --copy-hover-ink: var(--text-secondary);
+  --copy-hover-ink: var(--text-primary);
   --icon-hit-top: 0;
   --icon-hit-ty: 0;
   --icon-hit-w: 30px;
@@ -22,7 +22,7 @@
 
 @media (any-hover: hover) {
   .footer .action:hover:not(:disabled, [aria-disabled="true"]) {
-    color: var(--text-secondary);
+    color: var(--text-primary);
   }
 }
 

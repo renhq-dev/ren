@@ -165,7 +165,7 @@ function mount(initial: {
   );
   return { peek, openSubagent, setChildren, setBg, setStopError };
 }
-const rowButton = () => host.querySelector<HTMLElement>("[data-working-status] [role='button']");
+const rowButton = () => host.querySelector<HTMLButtonElement>("[data-working-status] button");
 const menu = () => document.querySelector<HTMLElement>("[data-waiting-menu]");
 
 describe("Timeline waiting row", () => {
@@ -176,7 +176,7 @@ describe("Timeline waiting row", () => {
     const b1 = await vi.waitFor(() => (expect(rowButton()).not.toBeNull(), rowButton()!));
     pointerClick(b1);
     expect([p.peek.mock.calls, menu()]).toEqual([[["c1"]], null]);
-    b1.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    b1.click();
     expect(p.peek).toHaveBeenLastCalledWith("c1", true);
     dispose!();
 
@@ -197,7 +197,7 @@ describe("Timeline waiting row", () => {
     const b2 = await vi.waitFor(() => (expect(rowButton()).not.toBeNull(), rowButton()!));
     pointerClick(b2);
     expect(h.openSubagent).toHaveBeenCalledWith("s1", b2);
-    b2.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    b2.click();
     expect(h.openSubagent).toHaveBeenLastCalledWith("s1", b2, true);
     dispose!();
 
@@ -437,6 +437,7 @@ describe("Timeline waiting row", () => {
       const cmdRow = menu()!.querySelector<HTMLElement>("[data-waiting-command]")!;
       expect(cmdRow.textContent).toContain("pnpm run test:daemon --all");
       expect(cmdRow.textContent).toContain("2m 14s");
+      expect(cmdRow.querySelector("[class*='commandLabel']")?.getAttribute("translate")).toBe("no");
     } finally {
       vi.useRealTimers();
     }

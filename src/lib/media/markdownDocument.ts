@@ -631,6 +631,7 @@ function enforceDocumentHostPolicy(root: ParentNode, ctx: ActiveDocumentContext)
     const button = doc.createElement("button");
     button.setAttribute("type", "button");
     button.setAttribute("class", "ren-file-link");
+    button.setAttribute("translate", "no");
     button.setAttribute("data-file-path", link.path);
     if (link.line) button.setAttribute("data-file-line", String(link.line));
     if (link.endLine) button.setAttribute("data-file-line-end", String(link.endLine));

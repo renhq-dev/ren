@@ -1,4 +1,4 @@
-import { createMemo, Show, useContext } from "solid-js";
+import { createMemo, Match, Show, Switch, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { PrimaryHostContext, senderThreadKey } from "../../lib/daemon/hostRef";
@@ -8,7 +8,10 @@ import {
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { Keyed } from "../../lib/keyed";
+import { isLocalVideoUrl } from "../../lib/platform/edgeContract";
 import { createSenderModel } from "../../lib/threads/senderLookup";
+import { parseMessageSegments } from "../../lib/timeline/segments";
 import { formatThreadMessageText, type ThreadMessage } from "../../lib/timeline/timeline";
 import { t } from "../../lib/i18n/runtime";
 import {
@@ -19,9 +22,12 @@ import {
 import { ModelIcon } from "../ui/ModelIcon";
 import { ThreadLink } from "../ui/ThreadLink";
 import { Markdown } from "../ui/Markdown";
+import { CodeBlock } from "./CodeBlock";
 import { MessageCard } from "./MessageCard";
+import { StandaloneImage, StandaloneVideo } from "./TimelineMedia";
 import styles from "./TimelineRow.module.css";
 import { TurnFooter } from "./TurnFooter";
+import { VisualFrame } from "./VisualFrame";
 
 const THREAD_MESSAGE_TONES: Partial<Record<ThreadMessage["event"], string | undefined>> = {
   errored: styles.threadMessageVerbDanger,
@@ -55,6 +61,7 @@ export function ThreadMessageCard(props: {
   );
   const senderName = () => threadSenderName(props.message, sender(), senderModel()?.title);
   const bodyText = createMemo(() => formatThreadMessageText(props.message));
+  const segments = createMemo(() => parseMessageSegments(bodyText()));
   const preview = createMemo(() => threadMessagePreview(bodyText()));
   const expandable = createMemo(() => Boolean(bodyText()));
   const peek = createMemo(() => {
@@ -136,13 +143,80 @@ export function ThreadMessageCard(props: {
           </>
         }
       >
-        <Markdown
-          text={bodyText()}
-          compact
-          hostId={props.hostId}
-          readFile={props.client?.readFile ?? null}
-          connected={props.connected}
-        />
+        <div class={styles.threadMessageSegments}>
+          <Keyed each={segments()} by={(seg) => seg.key}>
+            {(seg) => {
+              const code = () => {
+                const current = seg();
+                return current.kind === "code" ? current : null;
+              };
+              const visual = () => {
+                const current = seg();
+                return current.kind === "visual" ? current : null;
+              };
+              const image = () => {
+                const current = seg();
+                return current.kind === "image" ? current : null;
+              };
+              const video = () => {
+                const current = seg();
+                return current.kind === "video" ? current : null;
+              };
+              const markdown = () => {
+                const current = seg();
+                return current.kind === "markdown" ? current : null;
+              };
+              return (
+                <Switch>
+                  <Match when={visual()}>
+                    {(item) => (
+                      <VisualFrame
+                        title={item().title}
+                        path={item().path}
+                        hostId={props.hostId}
+                        readFile={props.client?.readFile ?? null}
+                      />
+                    )}
+                  </Match>
+                  <Match when={code()}>
+                    {(item) => <CodeBlock lang={item().lang} code={item().code} />}
+                  </Match>
+                  <Match when={image()}>
+                    {(item) => (
+                      <StandaloneImage
+                        src={item().src}
+                        alt={item().alt}
+                        hostId={props.hostId}
+                        readFile={props.client?.readFile ?? null}
+                        connected={props.connected}
+                      />
+                    )}
+                  </Match>
+                  <Match when={video()}>
+                    {(item) => (
+                      <Show when={!props.hostId || !isLocalVideoUrl(item().src)}>
+                        <StandaloneVideo src={item().src} caption={item().caption} />
+                      </Show>
+                    )}
+                  </Match>
+                  <Match when={markdown()}>
+                    {(item) => (
+                      <Markdown
+                        segment
+                        compact
+                        listCode={(block) => <CodeBlock lang={block.lang} code={block.code} />}
+                        text={item().text}
+                        hostId={props.hostId}
+                        readFile={props.client?.readFile ?? null}
+                        connected={props.connected}
+                      />
+                    )}
+                  </Match>
+                </Switch>
+              );
+            }}
+          </Keyed>
+        </div>
       </MessageCard>
       <TurnFooter text={bodyText()} align="right" timestamp={props.timestamp} />
     </div>

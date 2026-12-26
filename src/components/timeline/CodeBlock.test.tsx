@@ -49,6 +49,7 @@ describe("CodeBlock accessibility", () => {
     const lang = region.querySelector<HTMLElement>("[data-tooltip-overflow]")!;
     expect(lang.textContent).toBe("typescript");
     expect(lang.getAttribute("aria-hidden")).toBe("true");
+    expect(lang.getAttribute("translate")).toBe("no");
     expect(lang.getAttribute("data-tooltip")).toBe("typescript");
 
     const button = region.querySelector<HTMLButtonElement>("button")!;
@@ -96,6 +97,7 @@ describe("CodeBlock accessibility", () => {
     const lang = region.querySelector<HTMLElement>("[data-tooltip-overflow]")!;
     expect(lang.textContent).toBe("text");
     expect(lang.getAttribute("aria-hidden")).toBe("true");
+    expect(lang.getAttribute("translate")).toBeNull();
     expect(lang.getAttribute("data-tooltip")).toBeNull();
 
     const button = region.querySelector<HTMLButtonElement>("button")!;
@@ -108,5 +110,34 @@ describe("CodeBlock accessibility", () => {
     expect(button.getAttribute("aria-label")).toBe("Copied code");
     expect(button.getAttribute("data-tooltip")).toBe("Copied");
     expect(announcer.textContent).toBe("Copied code");
+  });
+
+  it("marks fenced diff blocks with full-row add/del markers and tinted signs without trailing newlines", () => {
+    dispose = render(
+      () => (
+        <CodeBlock
+          lang="diff"
+          code={"--- a/tokens.css\n+++ b/tokens.css\n@@ -1 +1 @@\n-old\n+new\n context\n"}
+        />
+      ),
+      host,
+    );
+
+    const pre = host.querySelector<HTMLElement>("pre")!;
+    expect(pre.getAttribute("data-diff")).toBe("true");
+    const lines = [...pre.querySelectorAll<HTMLElement>("[class*='line']")];
+    expect(lines.map((el) => el.getAttribute("data-diff"))).toEqual([
+      null,
+      null,
+      null,
+      "del",
+      "add",
+      null,
+    ]);
+    expect(lines[3]?.textContent).toBe("-old");
+    expect(lines[3]?.firstElementChild?.textContent).toBe("-");
+    expect(lines[4]?.textContent).toBe("+new");
+    expect(lines[4]?.firstElementChild?.textContent).toBe("+");
+    expect(lines[5]?.textContent).toBe(" context");
   });
 });

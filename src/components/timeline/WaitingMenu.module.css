@@ -17,7 +17,6 @@
 
 .list [data-settled="true"] {
   color: var(--text-muted);
-  opacity: 0.72;
 }
 
 .commandRow {

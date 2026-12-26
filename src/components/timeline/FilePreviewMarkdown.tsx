@@ -195,7 +195,9 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
                 {(entry) => (
                   <div class={styles.metaEntry}>
                     <dt class={styles.metaKey}>{entry.key}</dt>
-                    <dd class={styles.metaValue}>{entry.value}</dd>
+                    <dd class={styles.metaValue} translate="no">
+                      {entry.value}
+                    </dd>
                   </div>
                 )}
               </For>

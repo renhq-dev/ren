@@ -9,6 +9,7 @@ import {
   toolSectionKeys,
   type ToolSection,
 } from "../../lib/timeline/toolCalls";
+import { CopyButton } from "../ui/CopyButton";
 import styles from "./ToolDetail.module.css";
 
 const SIGNS: Record<Exclude<DiffLine["kind"], "gap">, string> = {
@@ -18,6 +19,29 @@ const SIGNS: Record<Exclude<DiffLine["kind"], "gap">, string> = {
   note: "",
 };
 
+function formatToolSectionsForCopy(sections: readonly ToolSection[]): string {
+  return sections
+    .map((section) => {
+      if (section.kind === "diff") {
+        return section.lines
+          .map((line) =>
+            line.kind === "gap"
+              ? t("timeline.diff.unchangedLines", { count: line.count })
+              : [SIGNS[line.kind], line.text].join(""),
+          )
+          .join("\n");
+      }
+      if (section.kind === "fields") {
+        return section.fields
+          .map(([key, value]) => [key, ":", value.includes("\n") ? "\n" : " ", value].join(""))
+          .join("\n");
+      }
+      return section.text;
+    })
+    .filter((part) => part.length > 0)
+    .join("\n\n");
+}
+
 export function DiffRow(props: { line: DiffLine }) {
   return (
     <div
@@ -25,9 +49,19 @@ export function DiffRow(props: { line: DiffLine }) {
       data-kind={props.line.kind}
       translate={props.line.kind === "gap" ? undefined : "no"}
     >
-      {props.line.kind === "gap"
-        ? t("timeline.diff.unchangedLines", { count: props.line.count })
-        : `${SIGNS[props.line.kind]}${props.line.text}`}
+      <Show
+        when={props.line.kind !== "gap"}
+        fallback={t("timeline.diff.unchangedLines", {
+          count: (props.line as Extract<DiffLine, { kind: "gap" }>).count,
+        })}
+      >
+        <Show when={props.line.kind !== "note"}>
+          <span class={styles.sign}>
+            {SIGNS[props.line.kind as Exclude<DiffLine["kind"], "gap" | "note">]}
+          </span>
+        </Show>
+        {(props.line as Exclude<DiffLine, { kind: "gap" }>).text}
+      </Show>
     </div>
   );
 }
@@ -58,68 +92,86 @@ export function ToolDetail(props: ToolDetailProps) {
     const keys = toolSectionKeys(list);
     return list.map((section, i) => ({ key: keys[i] ?? `${section.kind}:${i}`, section }));
   });
+  const copyText = createMemo(() => formatToolSectionsForCopy(slots()));
 
   onMount(() => {
     if (scrollEl && props.startAtEnd) scrollEl.scrollTop = scrollEl.scrollHeight;
   });
 
   return (
-    <div
-      ref={(el) => {
-        scrollEl = el;
-        attachScrollFade(el, { size: SCROLL_FADE_SM });
-      }}
-      class={styles.detail}
-      tabIndex={0}
-      role="region"
-      aria-label={t("timeline.steps.detailsLabel")}
-      data-selectable="true"
-    >
-      <Show
-        when={keyed().length > 0}
-        fallback={<div class={styles.empty}>{t("timeline.steps.noDetails")}</div>}
+    <div class={styles.wrap} data-has-copy={copyText() ? "true" : undefined}>
+      <div
+        ref={(el) => {
+          scrollEl = el;
+          attachScrollFade(el, { size: SCROLL_FADE_SM });
+        }}
+        class={styles.detail}
+        tabIndex={0}
+        role="region"
+        aria-label={t("timeline.steps.detailsLabel")}
+        data-selectable="true"
       >
-        <Keyed each={keyed()} by={(slot) => slot.key}>
-          {(slot) => {
-            const section = () => slot().section;
-            const kind = untrack(section).kind;
-            const text = () => {
-              const s = section();
-              return "text" in s ? s.text : "";
-            };
-            const lines = () => {
-              const s = section();
-              return s.kind === "diff" ? s.lines : [];
-            };
-            const fields = () => {
-              const s = section();
-              return s.kind === "fields" ? s.fields : [];
-            };
-            const body =
-              kind === "diff" ? (
-                <DiffLines lines={lines()} />
-              ) : kind === "fields" ? (
-                <For each={fields()}>
-                  {([key, value]) => (
-                    <div>
-                      <span class={styles.key}>{key}:</span>
-                      <Show when={value.includes("\n")} fallback=" ">
-                        <br />
-                      </Show>
-                      {value}
-                    </div>
-                  )}
-                </For>
-              ) : (
-                <AppendingText text={text()} />
+        <Show
+          when={keyed().length > 0}
+          fallback={<div class={styles.empty}>{t("timeline.steps.noDetails")}</div>}
+        >
+          <Keyed each={keyed()} by={(slot) => slot.key}>
+            {(slot) => {
+              const section = () => slot().section;
+              const kind = untrack(section).kind;
+              const text = () => {
+                const s = section();
+                return "text" in s ? s.text : "";
+              };
+              const lines = () => {
+                const s = section();
+                return s.kind === "diff" ? s.lines : [];
+              };
+              const fields = () => {
+                const s = section();
+                return s.kind === "fields" ? s.fields : [];
+              };
+              const body =
+                kind === "diff" ? (
+                  <DiffLines lines={lines()} />
+                ) : kind === "fields" ? (
+                  <For each={fields()}>
+                    {([key, value]) => (
+                      <div>
+                        <span class={styles.key}>{key}:</span>
+                        <Show when={value.includes("\n")} fallback=" ">
+                          <br />
+                        </Show>
+                        {value}
+                      </div>
+                    )}
+                  </For>
+                ) : (
+                  <AppendingText text={text()} />
+                );
+              return (
+                <div
+                  class={styles.section}
+                  data-kind={kind}
+                  translate={kind === "diff" ? undefined : "no"}
+                >
+                  {body}
+                </div>
               );
-            return (
-              <div class={styles.section} data-kind={kind} translate="no">
-                {body}
-              </div>
-            );
-          }}
-        </Keyed>
+            }}
+          </Keyed>
+        </Show>
+      </div>
+      <Show when={copyText()}>
+        {(text) => (
+          <div class={styles.copy}>
+            <CopyButton
+              text={text()}
+              label={t("timeline.steps.copyDetails")}
+              copiedLabel={t("timeline.steps.copiedDetails")}
+            />
+          </div>
+        )}
       </Show>
     </div>
   );

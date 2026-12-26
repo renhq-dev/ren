@@ -75,6 +75,7 @@ import {
 import { DiffCounts } from "../ui/DiffCounts";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
+import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { Shimmer } from "../ui/Shimmer";
 import { createElapsedClock } from "./ElapsedTimer";
 import { SwapContent, SwapLabel } from "./SwapLabel";
@@ -117,7 +118,12 @@ const STEP_ICONS: Record<StepIconKind, StepGlyph> = {
   mcp: Plug,
 };
 
-function StepSwap(props: { text: string; stepKey: string; class: string | undefined }) {
+function StepSwap(props: {
+  text: string;
+  stepKey: string;
+  class: string | undefined;
+  overflowTooltip?: boolean;
+}) {
   return (
     <SwapLabel
       text={props.text}
@@ -125,6 +131,7 @@ function StepSwap(props: { text: string; stepKey: string; class: string | undefi
       class={props.class}
       textClass={styles.swapText}
       outClass={styles.swapOut}
+      overflowTooltip={Boolean(props.overflowTooltip)}
     />
   );
 }
@@ -134,20 +141,43 @@ function StepTarget(props: {
   stepKey: string;
   streams: boolean;
   arriving: boolean;
+  mirror?: boolean;
 }) {
   const arriving = untrack(() => props.arriving);
+  const isCode = () => props.step.targetKind === "code";
+  const usesMiddle = () => !props.streams && (props.step.targetKind === "path" || isCode());
   const targetClass = () =>
-    `${styles.target} ${props.step.targetKind === "code" ? styles.targetCode : ""} ${arriving ? styles.arriving : ""}`;
+    `${styles.target} ${isCode() ? styles.targetCode : ""} ${arriving ? styles.arriving : ""}`;
   return (
     <Show
       when={!props.streams}
       fallback={
         <span class={targetClass()}>
-          <span class={styles.swapText}>{props.step.target}</span>
+          <span
+            class={styles.swapText}
+            data-tooltip={!props.mirror ? props.step.target : undefined}
+            data-tooltip-overflow={!props.mirror ? "true" : undefined}
+          >
+            {props.step.target}
+          </span>
         </span>
       }
     >
-      <StepSwap text={props.step.target} stepKey={props.stepKey} class={targetClass()} />
+      <Show
+        when={usesMiddle()}
+        fallback={
+          <StepSwap
+            text={props.step.target}
+            stepKey={props.stepKey}
+            class={targetClass()}
+            overflowTooltip={!props.mirror}
+          />
+        }
+      >
+        <span class={targetClass()} translate={isCode() ? "no" : undefined}>
+          <MiddleTruncate text={props.step.target} tooltip={!props.mirror} />
+        </span>
+      </Show>
     </Show>
   );
 }
@@ -398,15 +428,21 @@ function StepRow(props: StepRowProps) {
           </Show>
         </span>
         <Shimmer active={running()} primed={live()} class={styles.stepContent}>
-          {() => (
+          {(copy) => (
             <>
-              <StepSwap text={description().verb} stepKey={props.item().key} class={styles.verb} />
+              <StepSwap
+                text={description().verb}
+                stepKey={props.item().key}
+                class={styles.verb}
+                overflowTooltip={!copy}
+              />
               <Show when={description().target}>
                 <StepTarget
                   step={description()}
                   stepKey={props.item().key}
                   streams={props.item().type === "reasoning"}
                   arriving={rowMounted && props.item().type !== "reasoning"}
+                  mirror={copy}
                 />
               </Show>
               <Show when={stepTag()}>{(tag) => <AccountTag label={tag()} />}</Show>

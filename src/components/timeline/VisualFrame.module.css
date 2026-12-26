@@ -143,9 +143,4 @@
   .card {
     transition: none;
   }
-
-  .card[data-arrive="materialize"],
-  .envelope[data-arrive="materialize"] {
-    animation: none;
-  }
 }

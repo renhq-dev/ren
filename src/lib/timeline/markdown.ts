@@ -267,6 +267,7 @@ export function renderFileLink(
   if (link.line) trusted["data-file-line"] = String(link.line);
   if (link.endLine) trusted["data-file-line-end"] = String(link.endLine);
   if (fragment) trusted["data-file-fragment"] = fragment;
+  trusted.translate = "no";
   const attrs = [
     `type="button"`,
     `class="ren-file-link"`,
@@ -305,6 +306,11 @@ const baseTableRenderer = new Renderer();
 export function createBaseMarkdownRenderer(): Renderer {
   const next = new Renderer();
   next.br = () => "<br>\n";
+  next.codespan = function (token) {
+    const rendered = baseTableRenderer.codespan.call(this, token);
+    const attrs = registerTrustedAttrs("code", { translate: "no" });
+    return rendered.replace(">", [" ", attrs, ">"].join(""));
+  };
   next.table = function (token) {
     return `<div class="ren-table-wrap">${baseTableRenderer.table.call(this, token).trimEnd()}</div>\n`;
   };

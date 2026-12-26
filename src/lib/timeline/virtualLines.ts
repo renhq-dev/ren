@@ -371,6 +371,7 @@ function readElementVerticalPadding(el: Element | null): number | null {
 
 export function createVirtualLineScroller<T>(options: {
   items: Accessor<readonly T[]>;
+  enabled?: Accessor<boolean>;
   rowHeight?: (item: T) => number;
   paddingTop: number;
   paddingBottom?: number;
@@ -391,6 +392,7 @@ export function createVirtualLineScroller<T>(options: {
   };
 
   const rowOffsets = createMemo(() => {
+    if (options.enabled && !options.enabled()) return null;
     const list = options.items();
     if (!shouldVirtualizeLines(list.length)) return null;
     const measure = options.rowHeight;
@@ -447,7 +449,7 @@ export function createVirtualLineScroller<T>(options: {
     });
   });
 
-  createEffect(on(options.items, () => fadeHandle?.update(), { defer: true }));
+  createEffect(on([options.items, virtualized], () => fadeHandle?.update(), { defer: true }));
 
   createEffect(() => {
     if (!virtualized() || !scrollerEl) return;

@@ -160,3 +160,31 @@ describe("thread message on a remote thread", () => {
     expect(follow.mock.calls[0]?.[0]).toBe("srv_ci:s1");
   });
 });
+
+describe("thread message markdown and code blocks", () => {
+  it("routes fenced code blocks through CodeBlock with header and CopyButton inside compact Markdown", () => {
+    const item = toTimelineItem(
+      makeToolCall("m3", {
+        name: "agent_message",
+        status: "completed",
+        agentMessage: {
+          event: "message",
+          sender: { id: "s1", title: "worker" },
+          text: "Run this check:\n\n```ts\nexport const ok = true;\n```\n",
+        },
+      }),
+      "12",
+    );
+
+    dispose = render(() => <TimelineRow item={item} threads={[]} />, document.body);
+
+    const toggle = document.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    toggle.click();
+
+    const codeRegion = document.querySelector<HTMLElement>('[role="region"][aria-label="ts code"]');
+    expect(codeRegion).not.toBeNull();
+    expect(codeRegion?.querySelector('button[aria-label="Copy ts code"]')).not.toBeNull();
+    expect(codeRegion?.querySelector("pre")?.getAttribute("translate")).toBe("no");
+    expect(document.querySelector("[class*='proseCompact']")).not.toBeNull();
+  });
+});

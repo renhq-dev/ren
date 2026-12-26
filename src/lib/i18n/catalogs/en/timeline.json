@@ -226,6 +226,18 @@
   "timeline.prWatch.update": "Watch update",
   "timeline.prWatch.updateLower": "watch update",
   "timeline.preview.close": "Close preview",
+  "timeline.preview.copiedFile": "Copied file",
+  "timeline.preview.copyFile": "Copy file",
+  "timeline.preview.copyFileAria": {
+    "message": "Copy {name}",
+    "description": "Accessible label to copy the contents of a previewed file",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "File name"
+      }
+    }
+  },
   "timeline.preview.dialogLabel": "File preview",
   "timeline.preview.directoryLoadErrorTitle": "Couldn't load the directory",
   "timeline.preview.directoryMissingTitle": "Directory not found",
@@ -308,8 +320,10 @@
   },
   "timeline.preview.tooLargeDetail": "Previews stop at 1 MB.",
   "timeline.preview.tooLargeTitle": "Too large to preview",
+  "timeline.preview.unwrapLines": "Unwrap lines",
   "timeline.preview.videoLoadErrorDetail": "It may have been moved, deleted, or use an unsupported format.",
   "timeline.preview.videoLoadErrorTitle": "Couldn't load the video",
+  "timeline.preview.wrapLines": "Wrap lines",
   "timeline.quota.claudeAddKey": "Add a Claude API key to continue now, billed per token.",
   "timeline.quota.claudeHasKey": "Continue on your Claude API key, billed per token.",
   "timeline.quota.claudeOnGeminiDetail": {
@@ -470,6 +484,8 @@
       }
     }
   },
+  "timeline.steps.copiedDetails": "Copied details",
+  "timeline.steps.copyDetails": "Copy details",
   "timeline.steps.detailsLabel": "Step details",
   "timeline.steps.noDetails": "No details",
   "timeline.steps.openSubagent": "Open subagent",

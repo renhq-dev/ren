@@ -134,13 +134,27 @@ describe("StatusRow header", () => {
     }
   });
 
-  it("guards custom button Space/Enter against modifiers, IME composition, and stray keyup", () => {
+  it("renders a native BaseButton when interactive, prevents held-Enter repeats, and tracks plain Space press/cancel", () => {
     const onClick = vi.fn();
+    const onSpaceDown = vi.fn();
+    const onSpaceCancel = vi.fn();
     dispose = render(
-      () => <StatusRow label="Waiting" running startedAtMs={Date.now()} onClick={onClick} />,
+      () => (
+        <StatusRow
+          label="Waiting"
+          running
+          startedAtMs={Date.now()}
+          onClick={onClick}
+          onSpaceDown={onSpaceDown}
+          onSpaceCancel={onSpaceCancel}
+        />
+      ),
       host,
     );
-    const btn = host.querySelector<HTMLElement>('[role="button"]')!;
+    const btn = host.querySelector<HTMLButtonElement>("button")!;
+    expect(btn).not.toBeNull();
+    expect(btn.type).toBe("button");
+    expect(btn.getAttribute("role")).toBeNull();
     btn.focus();
 
     const optSpace = new KeyboardEvent("keydown", {
@@ -152,42 +166,48 @@ describe("StatusRow header", () => {
     btn.dispatchEvent(optSpace);
     btn.dispatchEvent(new KeyboardEvent("keyup", { key: " ", altKey: true, bubbles: true }));
     expect(optSpace.defaultPrevented).toBe(false);
-    expect(onClick).not.toHaveBeenCalled();
+    expect(onSpaceDown).not.toHaveBeenCalled();
 
-    const ctrlSpace = new KeyboardEvent("keydown", {
+    const imeSpace = new KeyboardEvent("keydown", {
       key: " ",
-      ctrlKey: true,
       bubbles: true,
       cancelable: true,
     });
-    btn.dispatchEvent(ctrlSpace);
-    expect(ctrlSpace.defaultPrevented).toBe(false);
+    Object.defineProperty(imeSpace, "keyCode", { value: 229 });
+    btn.dispatchEvent(imeSpace);
+    expect(onSpaceDown).not.toHaveBeenCalled();
 
-    const imeEnter = new KeyboardEvent("keydown", {
+    const repeatEnter = new KeyboardEvent("keydown", {
       key: "Enter",
+      repeat: true,
       bubbles: true,
       cancelable: true,
     });
-    Object.defineProperty(imeEnter, "keyCode", { value: 229 });
-    btn.dispatchEvent(imeEnter);
-    expect(imeEnter.defaultPrevented).toBe(false);
-    expect(onClick).not.toHaveBeenCalled();
+    btn.dispatchEvent(repeatEnter);
+    expect(repeatEnter.defaultPrevented).toBe(true);
 
-    btn.dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true, cancelable: true }));
-    expect(onClick).not.toHaveBeenCalled();
+    const firstEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: false,
+      bubbles: true,
+      cancelable: true,
+    });
+    btn.dispatchEvent(firstEnter);
+    expect(firstEnter.defaultPrevented).toBe(false);
 
     btn.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
+    expect(onSpaceDown).toHaveBeenCalledTimes(1);
     btn.dispatchEvent(new FocusEvent("blur"));
-    btn.dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true, cancelable: true }));
-    expect(onClick).not.toHaveBeenCalled();
+    expect(onSpaceCancel).toHaveBeenCalledTimes(1);
 
-    btn.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
-    btn.dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true, cancelable: true }));
+    btn.click();
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
 
-    btn.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
-    );
-    expect(onClick).toHaveBeenCalledTimes(2);
+  it("renders a non-interactive container without a button when onClick is omitted", () => {
+    dispose = render(() => <StatusRow label="Working…" running startedAtMs={Date.now()} />, host);
+    expect(host.querySelector("button")).toBeNull();
+    expect(host.querySelector('[role="button"]')).toBeNull();
+    expect(host.textContent).toContain("Working…");
   });
 });

@@ -2022,6 +2022,9 @@ export interface PlainMessageArgs {
   "timeline.media.viewTarget": { readonly label: string };
   "timeline.notice.unknownStatus": never;
   "timeline.preview.close": never;
+  "timeline.preview.copiedFile": never;
+  "timeline.preview.copyFile": never;
+  "timeline.preview.copyFileAria": { readonly name: string };
   "timeline.preview.dialogLabel": never;
   "timeline.preview.directoryLoadErrorTitle": never;
   "timeline.preview.directoryMissingTitle": never;
@@ -2055,8 +2058,10 @@ export interface PlainMessageArgs {
   "timeline.preview.showSource": never;
   "timeline.preview.tooLargeDetail": never;
   "timeline.preview.tooLargeTitle": never;
+  "timeline.preview.unwrapLines": never;
   "timeline.preview.videoLoadErrorDetail": never;
   "timeline.preview.videoLoadErrorTitle": never;
+  "timeline.preview.wrapLines": never;
   "timeline.prWatch.andMore": { readonly count: number };
   "timeline.prWatch.hideDetails": { readonly pr: string };
   "timeline.prWatch.showDetails": { readonly pr: string };
@@ -2129,6 +2134,8 @@ export interface PlainMessageArgs {
   "timeline.state.scrollToLatest": never;
   "timeline.status.openTarget": { readonly name: string };
   "timeline.status.peekTarget": { readonly name: string };
+  "timeline.steps.copiedDetails": never;
+  "timeline.steps.copyDetails": never;
   "timeline.steps.detailsLabel": never;
   "timeline.steps.noDetails": never;
   "timeline.steps.openSubagent": never;

@@ -842,7 +842,6 @@
       "return:arrivalFor:literal": 1
     },
     "src/components/timeline/ToolDetail.tsx": {
-      "jsx:div:template": 1,
       "jsx:span:jsx-run": 1,
       "jsx:span:jsx-text": 1,
       "prop:add:literal": 1,

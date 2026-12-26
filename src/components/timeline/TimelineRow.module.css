@@ -1015,6 +1015,18 @@ button.rule:focus-visible .ruleLabel {
   padding-top: 2px;
 }
 
+.threadMessageSegments {
+  display: flow-root;
+}
+
+:where(.threadMessageSegments) > * {
+  margin-bottom: var(--space-2);
+}
+
+.threadMessageSegments > :last-child {
+  margin-bottom: 0;
+}
+
 .threadMessageBody > :first-child > :last-child {
   margin-bottom: 0;
 }
@@ -1068,10 +1080,6 @@ button.rule:focus-visible .ruleLabel {
   }
 
   .userRow[data-arrive="handoff"] {
-    animation: none;
-  }
-
-  .videoFigure[data-arrive="materialize"] {
     animation: none;
   }
 }

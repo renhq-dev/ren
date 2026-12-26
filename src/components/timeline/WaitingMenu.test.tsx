@@ -289,7 +289,7 @@ describe("WaitingMenu stability", () => {
       host,
     );
 
-    const pill = () => host.querySelector<HTMLElement>('[role="button"]')!;
+    const pill = () => host.querySelector<HTMLButtonElement>("button")!;
     const menu = () => document.querySelector<HTMLElement>("[data-waiting-menu]");
 
     pill().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
@@ -357,7 +357,7 @@ describe("WaitingMenu stability", () => {
       host,
     );
 
-    const pill = () => host.querySelector<HTMLElement>('[role="button"]')!;
+    const pill = () => host.querySelector<HTMLButtonElement>("button")!;
     const menu = () => document.querySelector<HTMLElement>("[data-waiting-menu]");
 
     pill().focus();
@@ -366,6 +366,7 @@ describe("WaitingMenu stability", () => {
     );
     setChildren([makeChild("c2", "Beta")]);
     pill().dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true, cancelable: true }));
+    pill().click();
 
     await vi.waitFor(() => expect(menu()).not.toBeNull());
     expect(peek).not.toHaveBeenCalled();

@@ -571,6 +571,11 @@ describe("FilePreviewDialog markdown preview", () => {
     expect(preview.querySelector('[aria-label="Document metadata"]')?.textContent).toContain(
       "client · daemon",
     );
+    expect(
+      [...preview.querySelectorAll('[aria-label="Document metadata"] dd')].every(
+        (dd) => dd.getAttribute("translate") === "no",
+      ),
+    ).toBe(true);
     expect(preview.querySelector("pre code")?.textContent).toContain("export const ok = true;");
     expect(preview.querySelector("script")).toBeNull();
     expect(preview.innerHTML).not.toContain("onerror");

@@ -65,7 +65,7 @@ describe("TurnStatusRow lazy WaitingMenu failure", () => {
       host,
     );
 
-    const trigger = host.querySelector<HTMLElement>('[role="button"]')!;
+    const trigger = host.querySelector<HTMLButtonElement>("button")!;
     expect(trigger).not.toBeNull();
     trigger.click();
 

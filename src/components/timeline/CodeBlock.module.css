@@ -12,13 +12,6 @@
   animation: global(ren-fade-in) var(--dur-reveal) var(--ease-reveal) backwards;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .card[data-arrive="materialize"],
-  .line[data-arrive="materialize"] {
-    animation: none;
-  }
-}
-
 .header {
   display: flex;
   align-items: center;
@@ -54,6 +47,26 @@
   letter-spacing: 0;
   white-space: pre-wrap;
   overflow-wrap: break-word;
+}
+
+.pre[data-diff="true"] {
+  padding-inline: 0;
+}
+
+.pre[data-diff="true"] .line {
+  display: block;
+  min-height: 1lh;
+  padding-inline: var(--pad-surface-x);
+}
+
+.line[data-diff="add"] {
+  background: var(--diff-add-bg);
+  color: var(--text-primary);
+}
+
+.line[data-diff="del"] {
+  background: var(--diff-del-bg);
+  color: var(--text-primary);
 }
 
 .code {

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, Index, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, Index, Show, untrack } from "solid-js";
 import { createCodeBlockLines } from "../../lib/timeline/codeLines";
 import { t } from "../../lib/i18n/runtime";
 import { loadLanguage, normalizeLanguage, type CodeToken } from "../../lib/timeline/highlight";
@@ -13,33 +13,85 @@ interface CodeBlockProps {
   hydrating?: boolean | undefined;
 }
 
-function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean }) {
+function diffLineKind(tokens: readonly CodeToken[], isDiff: boolean): 1 | -1 | 0 {
+  const first = tokens[0];
+  if (!first) return 0;
+  if (first.kind === "addition") return 1;
+  if (first.kind === "deletion") return -1;
+  if (!isDiff || first.kind !== null) return 0;
+  if (first.text.startsWith("+") && !first.text.startsWith("+++")) return 1;
+  if (first.text.startsWith("-") && !first.text.startsWith("---")) return -1;
+  return 0;
+}
+
+function stripTrailingNewline(tokens: readonly CodeToken[]): readonly CodeToken[] {
+  const last = tokens.at(-1);
+  if (!last?.text.endsWith("\n")) return tokens;
+  const trimmed = last.text.slice(0, -1);
+  const head = tokens.slice(0, -1);
+  return trimmed ? [...head, { kind: last.kind, text: trimmed }] : head;
+}
+
+function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean; isDiff: boolean }) {
   const [fading, setFading] = createSignal(untrack(() => props.arrive));
   const settle = (e: AnimationEvent) => {
     if (e.target === e.currentTarget) setFading(false);
   };
+  const diffKind = createMemo(() => diffLineKind(props.tokens, props.isDiff));
+  const displayTokens = createMemo(() =>
+    props.isDiff ? stripTrailingNewline(props.tokens) : props.tokens,
+  );
+  const diffParts = createMemo(() => {
+    const kind = diffKind();
+    if (!kind) return null;
+    const text = displayTokens()
+      .map((token) => token.text)
+      .join("");
+    return {
+      kind,
+      sign: text.slice(0, 1),
+      rest: text.slice(1),
+    };
+  });
+
   return (
     <span
       class={styles.line}
+      data-diff={diffKind() === 1 ? "add" : diffKind() === -1 ? "del" : undefined}
       data-arrive={fading() ? "materialize" : undefined}
       onAnimationEnd={settle}
       onAnimationCancel={settle}
     >
-      <Index each={props.tokens}>
-        {(token) => {
-          const tokenClass = () => {
-            const { kind } = token();
-            return kind ? styles[kind] : undefined;
-          };
-          return <span class={tokenClass()}>{token().text}</span>;
-        }}
-      </Index>
+      <Show
+        when={diffParts()}
+        fallback={
+          <Index each={displayTokens()}>
+            {(token) => {
+              const tokenClass = () => {
+                const { kind } = token();
+                return kind ? styles[kind] : undefined;
+              };
+              return <span class={tokenClass()}>{token().text}</span>;
+            }}
+          </Index>
+        }
+      >
+        {(parts) => (
+          <>
+            <span class={parts().kind === 1 ? styles.addition : styles.deletion}>
+              {parts().sign}
+            </span>
+            {parts().rest}
+          </>
+        )}
+      </Show>
     </span>
   );
 }
 
 export function CodeBlock(props: CodeBlockProps) {
   const language = createMemo(() => normalizeLanguage(props.lang));
+  const isDiff = createMemo(() => language() === "diff");
   const langLabel = createMemo(() => props.lang.trim());
   const regionLabel = createMemo(() =>
     langLabel() ? t("timeline.code.regionLang", { lang: langLabel() }) : t("timeline.code.region"),
@@ -76,7 +128,7 @@ export function CodeBlock(props: CodeBlockProps) {
         <span
           class={styles.lang}
           aria-hidden="true"
-          translate="no"
+          translate={langLabel() ? "no" : undefined}
           data-tooltip={langLabel() || undefined}
           data-tooltip-overflow="true"
         >
@@ -89,10 +141,18 @@ export function CodeBlock(props: CodeBlockProps) {
           copiedLabel={copiedAriaLabel()}
         />
       </div>
-      <pre class={styles.pre} data-selectable="true" data-search-text="" translate="no">
+      <pre
+        class={styles.pre}
+        data-diff={isDiff() ? "true" : undefined}
+        data-selectable="true"
+        data-search-text=""
+        translate="no"
+      >
         <code class={styles.code}>
           <Index each={state.lines()}>
-            {(line, index) => <CodeLine tokens={line()} arrive={state.shouldFadeLine(index)} />}
+            {(line, index) => (
+              <CodeLine tokens={line()} arrive={state.shouldFadeLine(index)} isDiff={isDiff()} />
+            )}
           </Index>
         </code>
       </pre>

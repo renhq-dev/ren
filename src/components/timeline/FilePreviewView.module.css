@@ -25,11 +25,43 @@
   animation: global(ren-fade-in) var(--dur-press) var(--ease-out);
 }
 
-.notice {
+.toolbar {
   composes: bar from "./PaneSubHeader.module.css";
+  justify-content: space-between;
+}
+
+.notice,
+.lineCount {
   margin: 0;
+  min-width: 0;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
+}
+
+.toolbarActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  margin-left: auto;
+  margin-right: -5px;
+  --icon-hit-w: 34px;
+}
+
+.wrapBtn {
+  color: var(--text-muted);
+}
+
+.wrapActive {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+
+@media (forced-colors: active) {
+  .wrapActive {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
 }
 
 .scrollerFrame {
@@ -40,19 +72,23 @@
   composes: body from "../../styles/scroll.module.css";
   composes: focusPane from "../../styles/scroll.module.css";
   position: relative;
+  overflow-x: auto;
+  touch-action: pan-x pan-y;
+}
+
+.scroller[data-wrap="true"] {
   overflow-x: hidden;
   touch-action: pan-y;
 }
 
 .scroller[data-virtualized="true"] {
-  overflow-x: auto;
   overflow-anchor: none;
-  touch-action: pan-x pan-y;
 }
 
 .code {
   display: block;
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
   padding: 10px 0 calc(14px + var(--reading-safe-bottom));
   font-family: var(--font-mono);
   font-size: var(--text-sm);
@@ -62,8 +98,11 @@
   tab-size: 4;
 }
 
+.scroller[data-wrap="true"] .code {
+  width: 100%;
+}
+
 .scroller[data-virtualized="true"] .code {
-  width: max-content;
   min-width: max(100%, calc(50px + var(--gutter) + var(--max-cols, 0) * 1ch));
 }
 
@@ -75,12 +114,15 @@
   display: flex;
   min-height: var(--line-h);
   padding-right: 18px;
+  white-space: pre;
+}
+
+.scroller[data-wrap="true"] .line {
   white-space: pre-wrap;
 }
 
 .scroller[data-virtualized="true"] .line {
   height: var(--line-h);
-  white-space: pre;
   overflow: hidden;
 }
 
@@ -106,14 +148,14 @@
 }
 
 .lineText {
-  flex: 1 1 0;
+  flex: 1 0 auto;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
 }
 
-.scroller[data-virtualized="true"] .lineText {
-  flex: 1 0 auto;
-  overflow-wrap: normal;
+.scroller[data-wrap="true"] .lineText {
+  flex: 1 1 0;
+  overflow-wrap: anywhere;
 }
 
 .media {

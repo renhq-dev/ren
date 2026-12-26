@@ -165,6 +165,68 @@ describe("FilePreviewView CodeView DOM stability", () => {
       forgetPreview(previewCacheKey(path, null));
     }
   });
+
+  it("toggles Wrap consistently across virtualized and non-virtualized files, marks code translate=no, and copies file contents", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    const path = "/Users/me/long-wrap.ts";
+    const text = Array.from(
+      { length: 2600 },
+      (_, i) => `const line_${i + 1} = "${"x".repeat(80)}";`,
+    ).join("\n");
+    const readFile = textReader(text);
+    try {
+      dispose = render(
+        () => (
+          <FilePreviewView
+            target={{ path, line: null, endLine: null, origin: LOCAL_FILE_ORIGIN }}
+            readFile={readFile as unknown as Parameters<typeof FilePreviewView>[0]["readFile"]}
+            listDirectory={null}
+            connected
+            onOpen={() => {}}
+            onOpenLightbox={() => {}}
+            onListing={() => {}}
+          />
+        ),
+        host,
+      );
+      await vi.waitFor(() =>
+        expect(host.querySelector('[aria-label="long-wrap.ts contents"]')).not.toBeNull(),
+      );
+      const scroller = host.querySelector<HTMLElement>('[aria-label="long-wrap.ts contents"]')!;
+      expect(scroller.getAttribute("data-virtualized")).toBe("true");
+      expect(scroller.getAttribute("data-wrap")).toBeNull();
+      expect(scroller.firstElementChild?.getAttribute("translate")).toBe("no");
+
+      const wrapBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Wrap lines"]')!;
+      expect(wrapBtn.getAttribute("aria-pressed")).toBe("false");
+      scroller.scrollLeft = 240;
+
+      wrapBtn.click();
+      expect(wrapBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(wrapBtn.getAttribute("aria-label")).toBe("Unwrap lines");
+      expect(scroller.getAttribute("data-wrap")).toBe("true");
+      expect(scroller.getAttribute("data-virtualized")).toBeNull();
+      expect(scroller.scrollLeft).toBe(0);
+
+      wrapBtn.click();
+      expect(wrapBtn.getAttribute("aria-pressed")).toBe("false");
+      expect(scroller.getAttribute("data-wrap")).toBeNull();
+      expect(scroller.getAttribute("data-virtualized")).toBe("true");
+
+      const copyBtn = host.querySelector<HTMLButtonElement>(
+        'button[aria-label="Copy long-wrap.ts"]',
+      )!;
+      copyBtn.click();
+      await Promise.resolve();
+      expect(writeText).toHaveBeenCalledWith(text);
+    } finally {
+      forgetPreview(previewCacheKey(path, null));
+    }
+  });
 });
 
 function setVideoMetrics(

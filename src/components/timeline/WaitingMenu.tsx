@@ -437,6 +437,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
                   </span>
                   <span
                     class={styles.commandLabel}
+                    translate="no"
                     data-tooltip={tip()}
                     data-tooltip-overflow={tip() ? "true" : undefined}
                   >

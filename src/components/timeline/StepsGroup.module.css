@@ -499,6 +499,10 @@
   overflow: hidden;
 }
 
+.group[data-single-step] .detailCard {
+  margin: 4px 0 6px calc(15px + var(--gap-inline));
+}
+
 .detailActions {
   display: flex;
   padding: var(--space-1) var(--space-1) 0;

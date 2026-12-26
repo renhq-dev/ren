@@ -80,7 +80,7 @@ describe("markdown rendering & security", () => {
     expect(blocks[1]).toContain('<th scope="col" align="center">Role</th>');
     expect(blocks[1]).toContain('<th scope="col" align="right">Size</th>');
     expect(blocks[1]).toContain('<td align="center">core</td>');
-    expect(blocks[1]).toContain('<td align="right"><code>src/a.ts</code></td>');
+    expect(blocks[1]).toContain('<td align="right"><code translate="no">src/a.ts</code></td>');
     expect(
       renderMarkdownBlocks(`- item\n\n${table.replace(/^/gm, "  ")}`)
         .join("")
@@ -278,7 +278,7 @@ describe("file links & thread links", () => {
       "See [Composer.tsx](file:///Users/me/src/Composer.tsx#L1018-L1026) and [x](file:///tmp/a%22%3E%3Cimg%20src=x%3E.md) and ![demo](file:///tmp/demo.mp4).",
     );
     expect(html).toContain(
-      'data-file-path="/Users/me/src/Composer.tsx" data-file-line="1018" data-file-line-end="1026"',
+      'data-file-path="/Users/me/src/Composer.tsx" data-file-line="1018" data-file-line-end="1026" translate="no"',
     );
     expect(html).toContain('data-file-path="/tmp/a&quot;&gt;&lt;img src=x&gt;.md"');
     expect(html).toContain('data-file-path="/tmp/demo.mp4"');

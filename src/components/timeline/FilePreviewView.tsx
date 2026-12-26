@@ -10,6 +10,7 @@ import {
   type JSX,
 } from "solid-js";
 import FileQuestion from "lucide-solid/icons/file-question-mark";
+import TextWrap from "lucide-solid/icons/text-wrap";
 import {
   clampLineRange,
   fileReadHostId,
@@ -53,6 +54,7 @@ import {
 import { bindObserver } from "../../lib/interaction/reactive";
 import { formatBytes } from "../../lib/composer/queue";
 import { i18n, t } from "../../lib/i18n/runtime";
+import { haptic } from "../../lib/platform/platform";
 import { tokenize, type CodeToken } from "../../lib/timeline/highlight";
 import { fileBaseName } from "../../lib/links";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
@@ -62,6 +64,8 @@ import {
   lineColumns,
   VirtualRows,
 } from "../../lib/timeline/virtualLines";
+import { Button } from "../ui/Button";
+import { CopyButton } from "../ui/CopyButton";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
 import code from "./CodeBlock.module.css";
 import { DirectoryView } from "./DirectoryView";
@@ -127,11 +131,21 @@ interface PreviewLineEntry {
   tokens: CodeToken[];
 }
 
-function CodeView(props: { text: string; size: number; target: FilePreviewTarget }) {
+function CodeView(props: {
+  text: string;
+  size: number;
+  target: FilePreviewTarget;
+  wrap: boolean;
+  onToggleWrap: () => void;
+}) {
   const highlight = createMemo(() => highlightLanguage(props.target.path, props.size));
   const active = useHighlightLanguage(highlight);
   const lines = createMemo<CodeToken[][]>(() => splitTokenLines(tokenize(active(), props.text)));
   const lineCount = createMemo(() => lines().length);
+  const fileName = createMemo(() => fileBaseName(props.target.path));
+  const wrapLabel = createMemo(() =>
+    props.wrap ? t("timeline.preview.unwrapLines") : t("timeline.preview.wrapLines"),
+  );
   const view = createMemo(() => previewWindow(lineCount(), props.target), undefined, {
     equals: (a, b) => a.start === b.start && a.end === b.end,
   });
@@ -156,6 +170,7 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
   const digits = () => String(view().end).length;
   const virtual = createVirtualLineScroller({
     items: shownLines,
+    enabled: () => !props.wrap,
     paddingTop: CODE_PADDING_TOP_PX,
     paddingBottom: CODE_PADDING_BOTTOM_PX,
     lineCols: (line) => {
@@ -164,6 +179,14 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
       return col;
     },
   });
+
+  bindObserver(
+    () => props.wrap,
+    () => {
+      const scroller = virtual.element();
+      if (scroller) scroller.scrollLeft = 0;
+    },
+  );
 
   bindLineRangeScroll({
     viewTarget,
@@ -209,15 +232,44 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
 
   return (
     <div class={styles.codePane}>
-      <Show when={truncated()}>
-        <p class={styles.notice}>
-          {t("timeline.preview.showingLines", {
-            start: i18n().format.number(view().start + 1),
-            end: i18n().format.number(view().end),
-            total: i18n().format.number(lineCount()),
-          })}
-        </p>
-      </Show>
+      <div class={styles.toolbar}>
+        <Show
+          when={truncated()}
+          fallback={
+            <span class={styles.lineCount}>
+              {t("timeline.tool.lineCount", { count: lineCount() })}
+            </span>
+          }
+        >
+          <p class={styles.notice}>
+            {t("timeline.preview.showingLines", {
+              start: i18n().format.number(view().start + 1),
+              end: i18n().format.number(view().end),
+              total: i18n().format.number(lineCount()),
+            })}
+          </p>
+        </Show>
+        <div class={styles.toolbarActions}>
+          <Button
+            icon
+            size="xs"
+            variant="ghost"
+            class={`${styles.wrapBtn} ${props.wrap ? styles.wrapActive : ""}`}
+            aria-pressed={props.wrap}
+            aria-label={wrapLabel()}
+            data-tooltip={wrapLabel()}
+            onClick={() => props.onToggleWrap()}
+          >
+            <TextWrap size={14} strokeWidth={1.85} aria-hidden="true" />
+          </Button>
+          <CopyButton
+            text={props.text}
+            label={t("timeline.preview.copyFile")}
+            aria-label={t("timeline.preview.copyFileAria", { name: fileName() })}
+            copiedLabel={t("timeline.preview.copiedFile")}
+          />
+        </div>
+      </div>
       <div class={styles.scrollerFrame}>
         <div
           ref={virtual.ref}
@@ -228,12 +280,13 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
             ...(virtual.virtualized() ? { "--max-cols": String(virtual.maxCols()) } : {}),
           }}
           data-virtualized={virtual.virtualized() ? "true" : undefined}
+          data-wrap={props.wrap ? "true" : undefined}
           tabIndex={0}
           role="region"
-          aria-label={t("timeline.preview.fileContents", { name: fileBaseName(props.target.path) })}
+          aria-label={t("timeline.preview.fileContents", { name: fileName() })}
           data-selectable="true"
         >
-          <div class={styles.code}>
+          <div class={styles.code} translate="no">
             <Show
               when={virtual.window()}
               fallback={<Index each={shownLines()}>{renderLine}</Index>}
@@ -480,6 +533,7 @@ function VideoView(props: { file: LocalFileRef }) {
 }
 
 export default function FilePreviewView(props: FilePreviewViewProps) {
+  const [wrap, setWrap] = createSignal(false);
   const loader = createFilePreviewLoader({
     target: () => props.target,
     mode: () => props.mode,
@@ -559,7 +613,16 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
                     <Show
                       when={loader.showMarkdown()}
                       fallback={
-                        <CodeView text={text().text} size={text().size} target={props.target} />
+                        <CodeView
+                          text={text().text}
+                          size={text().size}
+                          target={props.target}
+                          wrap={wrap()}
+                          onToggleWrap={() => {
+                            haptic("select");
+                            setWrap((prev) => !prev);
+                          }}
+                        />
                       }
                     >
                       <FilePreviewMarkdown

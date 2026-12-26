@@ -611,4 +611,55 @@ describe("StepsGroup", () => {
     expect(rows()[0]?.textContent).toBe(englishReadVerb);
     expect(rows()[1]?.textContent).toBe(englishRunVerb);
   });
+
+  it("scopes ToolDetail translate=no away from diff gap banners, tints diff signs, copies details, and middle-truncates StepTarget", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    const edit = toTimelineItem(
+      makeToolCall("e1", {
+        name: "Edit",
+        status: "completed",
+        detail: {
+          type: "edit",
+          filePath: "/w/src/components/timeline/FilePreviewView.tsx",
+          unifiedDiff: "@@ -1,2 +1,2 @@\n-old\n+new\n@@ -20,1 +20,1 @@\n-a\n+b\n",
+        },
+      }),
+      "e1",
+    );
+    mountGroup([edit], true);
+
+    const loneBtn = host.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    const targetTooltip = loneBtn.querySelector<HTMLElement>(
+      '[data-tooltip-overflow="true"][translate="no"]',
+    );
+    expect(targetTooltip?.textContent).toBe("FilePreviewView.tsx");
+    expect(loneBtn.querySelector("[data-shimmer-copy] [data-tooltip]")).toBeNull();
+
+    const diffSection = host.querySelector<HTMLElement>(
+      '.detailCard [data-kind="diff"], [data-kind="diff"]',
+    )!;
+    expect(diffSection.getAttribute("translate")).toBeNull();
+    const headingSection = host.querySelector<HTMLElement>('[data-kind="heading"]')!;
+    expect(headingSection.getAttribute("translate")).toBe("no");
+
+    const gapRow = diffSection.querySelector<HTMLElement>('[data-kind="gap"]')!;
+    expect(gapRow.getAttribute("translate")).toBeNull();
+    const addRow = diffSection.querySelector<HTMLElement>('[data-kind="add"]')!;
+    expect(addRow.getAttribute("translate")).toBe("no");
+    expect(addRow.querySelector("[class*='sign']")?.textContent).toBe("+ ");
+    const removeRow = diffSection.querySelector<HTMLElement>('[data-kind="remove"]')!;
+    expect(removeRow.getAttribute("translate")).toBe("no");
+    expect(removeRow.querySelector("[class*='sign']")?.textContent).toBe("- ");
+
+    const copyBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Copy details"]')!;
+    copyBtn.click();
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledWith(
+      "/w/src/components/timeline/FilePreviewView.tsx\n\n- old\n+ new\n17 unchanged lines\n- a\n+ b",
+    );
+  });
 });

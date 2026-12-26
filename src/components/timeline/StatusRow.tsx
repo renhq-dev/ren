@@ -22,6 +22,7 @@ import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
 import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
+import { BaseButton } from "../ui/BaseButton";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { createElapsedClock, ElapsedTimer } from "./ElapsedTimer";
 import { Shimmer } from "../ui/Shimmer";
@@ -69,21 +70,16 @@ export function StatusRow(props: StatusRowProps) {
     startedAtMs: () => (props.running ? props.startedAtMs : null),
     resetKey: () => props.resetKey,
   });
-  const labelTwin = createSwapLabelTwin();
   let spacePressed = false;
   const isPlainKey = (e: KeyboardEvent) => !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (!props.onClick || e.defaultPrevented || isImeKeyEvent(e) || !isPlainKey(e)) return;
-    if (e.key === "Enter" && !e.repeat) {
+    if (e.key === "Enter" && e.repeat) {
       e.preventDefault();
-      props.onClick();
-    } else if (e.key === " ") {
-      e.preventDefault();
-      if (!e.repeat) {
-        spacePressed = true;
-        props.onSpaceDown?.();
-      }
+    } else if (e.key === " " && !e.repeat) {
+      spacePressed = true;
+      props.onSpaceDown?.();
     }
   };
 
@@ -92,10 +88,7 @@ export function StatusRow(props: StatusRowProps) {
     spacePressed = false;
     if (!props.onClick || e.defaultPrevented || isImeKeyEvent(e) || !isPlainKey(e)) {
       props.onSpaceCancel?.();
-      return;
     }
-    e.preventDefault();
-    props.onClick();
   };
 
   const onBlur = () => {
@@ -105,46 +98,58 @@ export function StatusRow(props: StatusRowProps) {
     }
   };
 
+  const renderBody = () => {
+    const labelTwin = createSwapLabelTwin();
+    return (
+      <Shimmer active={shouldShimmer()} primed={props.running} class={styles.body}>
+        {(copy) => (
+          <>
+            <SwapLabel
+              text={props.label}
+              resetKey={props.resetKey}
+              class={styles.labelTrack}
+              textClass={styles.label}
+              outClass={styles.labelOut}
+              twin={labelTwin}
+              mirror={copy}
+              overflowTooltip={!copy && !props.tooltip && !props.expanded}
+            />
+            {copy ? null : props.trailing}
+            <ElapsedTimer clock={clock} />
+          </>
+        )}
+      </Shimmer>
+    );
+  };
+
   return (
     <div class={`${styles.row} ${props.class ?? ""}`}>
-      <div
-        ref={(el) => props.buttonRef?.(el)}
-        role={interactive() ? "button" : undefined}
-        tabIndex={interactive() ? 0 : undefined}
-        class={`${styles.pill} ${interactive() ? styles.pillButton : ""}`}
-        data-tone={props.tone}
-        data-tooltip={props.tooltip}
-        data-disclosure=""
-        aria-expanded={interactive() ? props.expanded : undefined}
-        aria-haspopup={interactive() ? props.haspopup : undefined}
-        onPointerDown={() => props.onPointerDown?.()}
-        onClick={(e) => props.onClick?.(e)}
-        onKeyDown={onKeyDown}
-        onKeyUp={onKeyUp}
-        onBlur={onBlur}
+      <Show
+        when={interactive()}
+        fallback={
+          <div class={styles.pill} data-tone={props.tone}>
+            {renderBody()}
+          </div>
+        }
       >
-        <Shimmer active={shouldShimmer()} primed={props.running} class={styles.body}>
-          {(copy) => (
-            <>
-              <SwapLabel
-                text={props.label}
-                resetKey={props.resetKey}
-                class={styles.labelTrack}
-                textClass={styles.label}
-                outClass={styles.labelOut}
-                twin={labelTwin}
-                mirror={copy}
-                overflowTooltip={!copy && !props.tooltip && !props.expanded}
-              />
-              {copy ? null : props.trailing}
-              <ElapsedTimer clock={clock} />
-            </>
-          )}
-        </Shimmer>
-        <Show when={interactive()}>
+        <BaseButton
+          ref={(el) => props.buttonRef?.(el)}
+          class={`${styles.pill} ${styles.pillButton}`}
+          data-tone={props.tone}
+          data-tooltip={props.tooltip}
+          data-disclosure=""
+          aria-expanded={props.expanded}
+          aria-haspopup={props.haspopup}
+          onPointerDown={() => props.onPointerDown?.()}
+          onClick={(e) => props.onClick?.(e)}
+          onKeyDown={onKeyDown}
+          onKeyUp={onKeyUp}
+          onBlur={onBlur}
+        >
+          {renderBody()}
           <DisclosureChevron down={opensMenu()} open={Boolean(props.expanded)} />
-        </Show>
-      </div>
+        </BaseButton>
+      </Show>
     </div>
   );
 }
