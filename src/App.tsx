@@ -369,7 +369,8 @@ export default function App() {
   const instructions = createInstructionsStore({
     api: createInstructionsApi(() => daemon.getClientForHost(null)?.admin ?? null),
     hostConfig: primaryHostConfigStore,
-    open: (page, opener) => settings.openSettings({ tab: "instructions", page }, opener),
+    open: (page, opener, byKeyboard) =>
+      settings.openSettings({ tab: "instructions", page }, opener, undefined, byKeyboard),
   });
   const rightSidebarState = createRightSidebarState({
     stage,

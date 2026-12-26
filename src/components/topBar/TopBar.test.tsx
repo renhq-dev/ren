@@ -216,11 +216,21 @@ describe("TopBar & TopChrome", () => {
     host.querySelector<HTMLButtonElement>('button[aria-label="Open left sidebar"]')!.click();
     host.querySelector<HTMLButtonElement>('button[aria-label="Terminals"]')!.click();
     host.querySelector<HTMLButtonElement>('button[aria-label="Open right sidebar"]')!.click();
+    titleBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    titleBtn.click();
     expect([
       calls.toggleLeftSidebar.mock.calls.length,
       calls.openTerminals.mock.calls.length,
       calls.setBarPopoverOpen.mock.calls,
-    ]).toEqual([1, 1, [["rightSidebar", true, "none", true, rightSidebarBtn]]]);
+    ]).toEqual([
+      1,
+      1,
+      [
+        ["rightSidebar", true, "none", true, rightSidebarBtn],
+        ["title", true, undefined, false],
+        ["title", true, "none", true],
+      ],
+    ]);
   });
 
   it("seats a notice in the free phone center with a working Retry, and gives the center back to the title", () => {

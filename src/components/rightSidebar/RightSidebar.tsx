@@ -2,6 +2,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   lazy,
   Match,
   on,
@@ -169,7 +170,7 @@ interface NavRowProps {
   metaText?: string | undefined;
   trailing?: JSX.Element;
   disabled?: boolean;
-  onClick: (e: MouseEvent) => void;
+  onClick: (e: MouseEvent & { currentTarget: HTMLButtonElement }) => void;
 }
 
 function NavRow(props: NavRowProps) {
@@ -488,6 +489,7 @@ export function RightSidebar(props: RightSidebarProps) {
     () => (completedEntries().length > 0 ? (threadId() ?? "") : null),
     () => false,
   );
+  const completedListId = createUniqueId();
   const sameHostAsSelected = (parentThreadId: string) =>
     hostIdFromKey(parentThreadId) === hostIdFromKey(threadId());
   const hasSubscribedTo = createMemo(() => threadId() !== null && subscriptions().peers.length > 0);
@@ -863,8 +865,12 @@ export function RightSidebar(props: RightSidebarProps) {
                     ? t("rightSidebar.instructions.afterReloadMeta")
                     : undefined
                 }
-                onClick={() =>
-                  instructions?.open({ scope: layer().scope, key: layer().key, edit: true })
+                onClick={(e) =>
+                  instructions?.open(
+                    { scope: layer().scope, key: layer().key, edit: true },
+                    e.currentTarget,
+                    isKeyboardActivation(e),
+                  )
                 }
               />
             )}
@@ -962,12 +968,17 @@ export function RightSidebar(props: RightSidebarProps) {
                   <BaseButton
                     class={styles.completedToggle}
                     aria-expanded={completedOpen()}
+                    aria-controls={completedOpen() ? completedListId : undefined}
                     onClick={() => setCompletedOpen((open) => !open)}
                   >
                     <DisclosureChevron open={completedOpen()} />
                     <span>{t("rightSidebar.subagents.completed")}</span>
                   </BaseButton>
-                  <Disclosure open={completedOpen()} class={styles.completedList}>
+                  <Disclosure
+                    id={completedListId}
+                    open={completedOpen()}
+                    class={styles.completedList}
+                  >
                     <Keyed each={completedEntries()} by={(entry) => entry.key}>
                       {(entry) => {
                         const archivedEntry = () => {

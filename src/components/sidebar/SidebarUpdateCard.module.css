@@ -31,7 +31,6 @@
 
 .statusRow {
   composes: pill from "../ui/FloatingGlass.module.css";
-  --glass-bg: var(--glass-smoked-bg);
   display: inline-flex;
   align-items: center;
   max-width: 100%;
@@ -168,6 +167,11 @@
   border-radius: var(--radius-sm);
   corner-shape: var(--corner-shape, round);
   background: var(--bg-surface);
+}
+
+:root[data-vibrancy-active="true"]:not([data-fullscreen="true"]) .command {
+  background: var(--bg-shell);
+  box-shadow: var(--shadow-code-card);
 }
 
 .code {

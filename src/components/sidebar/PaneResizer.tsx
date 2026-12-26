@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 import Minus from "lucide-solid/icons/minus";
 import Plus from "lucide-solid/icons/plus";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
@@ -20,6 +20,7 @@ const KEY_STEP_PX = 16;
 const POINTER_STEP_PX = 32;
 const LARGE_KEY_STEP_PX = 64;
 const CLICK_SLOP_PX = 4;
+const DBLCLICK_DELAY_MS = 220;
 
 interface PaneResizerProps {
   side: "left" | "right";
@@ -42,7 +43,16 @@ export function PaneResizer(props: PaneResizerProps) {
   let resetBtn: HTMLButtonElement | undefined;
   let downPos: { x: number; y: number } | null = null;
   let dragged = false;
+  let clickTimer: number | undefined;
   const [menu, setMenu] = createSignal<ResizeMenuState | null>(null);
+
+  const cancelPendingClick = () => {
+    if (clickTimer !== undefined) {
+      window.clearTimeout(clickTimer);
+      clickTimer = undefined;
+    }
+  };
+  onCleanup(cancelPendingClick);
 
   const openMenuAt = (y: number | null, byKeyboard: boolean) => {
     const el = separatorEl;
@@ -71,6 +81,7 @@ export function PaneResizer(props: PaneResizerProps) {
         }}
         class={`${styles.resizer} ${props.layout.draggingPane() === props.side ? styles.resizerDragging : ""}`}
         onPointerDown={(e) => {
+          cancelPendingClick();
           if (e.pointerType !== "mouse" || e.button === 0) {
             downPos = { x: e.clientX, y: e.clientY };
             dragged = false;
@@ -81,6 +92,7 @@ export function PaneResizer(props: PaneResizerProps) {
           if (!downPos || dragged) return;
           if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > CLICK_SLOP_PX) {
             dragged = true;
+            cancelPendingClick();
             setMenu(null);
           }
         }}
@@ -88,20 +100,32 @@ export function PaneResizer(props: PaneResizerProps) {
           const wasDragged = dragged;
           downPos = null;
           dragged = false;
+          cancelPendingClick();
           if (wasDragged || e.detail > 1) return;
           if (menu()) {
             setMenu(null);
             return;
           }
-          openMenuAt(e.clientY || null, e.detail === 0);
+          const byKeyboard = e.detail === 0;
+          const anchorY = e.clientY || null;
+          if (byKeyboard) {
+            openMenuAt(anchorY, true);
+            return;
+          }
+          clickTimer = window.setTimeout(() => {
+            clickTimer = undefined;
+            openMenuAt(anchorY, false);
+          }, DBLCLICK_DELAY_MS);
         }}
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
+          cancelPendingClick();
           const byKeyboard = e.clientX === 0 && e.clientY === 0;
           openMenuAt(byKeyboard ? null : e.clientY, byKeyboard);
         }}
         onDblClick={() => {
+          cancelPendingClick();
           setMenu(null);
           props.layout.resetPaneWidth(props.side, { fromDoubleClick: true });
         }}
@@ -118,6 +142,7 @@ export function PaneResizer(props: PaneResizerProps) {
           if (e.defaultPrevented || isImeKeyEvent(e) || e.metaKey || e.ctrlKey || e.altKey) return;
           if ((e.key === "F10" && e.shiftKey) || (e.key === "ContextMenu" && !e.shiftKey)) {
             e.preventDefault();
+            cancelPendingClick();
             openMenuAt(null, true);
             return;
           }

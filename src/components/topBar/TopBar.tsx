@@ -154,7 +154,15 @@ export function TopBar(props: TopBarProps) {
                   onFindInThread={props.onFindInThread}
                   interactive={!titlePending()}
                   open={layout.barPopover() === "title"}
-                  onOpenChange={(open) => layout.setBarPopoverOpen("title", open)}
+                  byKeyboard={layout.barPopoverByKeyboard()}
+                  onOpenChange={(open, byKeyboard) =>
+                    layout.setBarPopoverOpen(
+                      "title",
+                      open,
+                      byKeyboard ? "none" : undefined,
+                      byKeyboard,
+                    )
+                  }
                 />
               )}
             </Show>

@@ -31,7 +31,8 @@ interface ThreadTitleMenuProps {
   onFindInThread: (byKeyboard?: boolean) => void;
   interactive?: boolean;
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  byKeyboard?: boolean;
+  onOpenChange: (open: boolean, byKeyboard?: boolean) => void;
 }
 
 export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
@@ -43,6 +44,11 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
   });
   const [groupEl, setGroupEl] = createSignal<HTMLDivElement>();
   const [triggerEl, setTriggerEl] = createSignal<HTMLButtonElement>();
+  const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
+  const effectiveByKeyboard = createMemo(() =>
+    props.byKeyboard !== undefined ? props.byKeyboard : openedByKeyboard(),
+  );
+  const initialFocus = createMemo(() => (effectiveByKeyboard() ? TITLE_MENU_FOCUS : undefined));
   const backTarget = createMemo(() => (props.onReturn ? (props.returnTarget ?? null) : null));
   const hasBack = createMemo(() => backTarget() !== null);
   const groupClass = createMemo(() => (hasBack() ? styles.splitPill : undefined));
@@ -113,7 +119,11 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
   return (
     <TopBarPopover
       open={props.open}
-      onOpenChange={props.onOpenChange}
+      byKeyboard={effectiveByKeyboard()}
+      onOpenChange={(next, byKeyboard) => {
+        if (next) setOpenedByKeyboard(Boolean(byKeyboard));
+        props.onOpenChange(next, byKeyboard);
+      }}
       align="center"
       label={t("chrome.threadTitle.menuLabel")}
       triggerLabel={triggerLabel()}
@@ -125,7 +135,7 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
       triggerRef={setTriggerEl}
       triggerFocusKey={STAGE_TITLE_FOCUS_KEY}
       escapeStep={() => escapeStep}
-      initialFocus={TITLE_MENU_FOCUS}
+      initialFocus={initialFocus()}
       instantOpen
       leading={
         <Show when={backTarget()}>

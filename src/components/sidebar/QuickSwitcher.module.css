@@ -116,15 +116,21 @@
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
+
+  .historyRow[aria-disabled="true"] {
+    opacity: 1;
+    color: GrayText;
+  }
 }
 
 @media (any-hover: hover) {
-  .row:hover {
+  .row:hover:not(:disabled, [aria-disabled="true"]) {
     --surface-muted-ink: var(--text-muted-raised);
   }
 
-  .row:hover:where(:not([data-hover-glide] *)) {
+  .row:hover:not(:disabled, [aria-disabled="true"]):where(:not([data-hover-glide] *)) {
     background: var(--bg-hover);
+    transition-duration: 0ms;
   }
 }
 
@@ -170,7 +176,7 @@
   display: none;
 }
 
-.rowActive :is(.title, .historyTitle) {
+.rowActive:not(:disabled, [aria-disabled="true"]) :is(.title, .historyTitle) {
   font-weight: 500;
 }
 
@@ -185,7 +191,7 @@
   flex-shrink: 0;
 }
 
-.detail + .shortId {
+.detail ~ .shortId {
   margin-left: 0;
 }
 
@@ -227,23 +233,15 @@
   letter-spacing: var(--text-sm-tracking);
 }
 
-.historyGroup {
-  display: flex;
-  flex-direction: column;
-}
-
-.historyGroup + .historyGroup {
-  margin-top: var(--space-2);
-}
-
-.historyGroup > [role="listbox"] {
+.historyGroup,
+.historyList {
   display: flex;
   flex-direction: column;
   gap: var(--gap-list);
 }
 
 .historyGroup:first-child .groupLabel {
-  padding-top: 4px;
+  padding-top: var(--space-1);
 }
 
 .historyRow {
@@ -252,6 +250,7 @@
 }
 
 .historyRow[aria-disabled="true"] {
+  opacity: 0.45;
   cursor: default;
 }
 
@@ -335,10 +334,6 @@
 .rowActive .historyAction,
 .historyRow[aria-busy="true"] .historyAction {
   opacity: 1;
-}
-
-.rowActive[aria-disabled="true"]:not([data-stale], [aria-busy="true"]) .historyAction {
-  opacity: 0.45;
 }
 
 .historyNotice {

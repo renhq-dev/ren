@@ -60,6 +60,7 @@ import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { HistoryTab } from "../../lib/sidebar/switcherHistory";
 import { formatThreadStatusLabel } from "../../lib/daemon/threads";
 import { AccountTag } from "../ui/AccountTag";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { ShortcutHint } from "../ui/Kbd";
@@ -416,7 +417,12 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
         ].filter((el) => !el.closest("[hidden]"))
       : [];
     return [inputEl, clearEl, selectedTab, ...resultButtons, closeEl].filter(
-      (el): el is HTMLElement => Boolean(el?.isConnected),
+      (el): el is HTMLElement =>
+        Boolean(
+          el?.isConnected &&
+          !el.matches(":disabled") &&
+          el.getAttribute("aria-disabled") !== "true",
+        ),
     );
   };
 
@@ -548,8 +554,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     };
     const compactDetail = () => item().compactDetail ?? null;
     return (
-      <button
-        type="button"
+      <BaseButton
         id={optionId(key)}
         role="option"
         tabIndex={-1}
@@ -617,7 +622,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
             <ShortcutHint variant="caps" keys={keys()} class={styles.shortcut} aria-hidden="true" />
           )}
         </Show>
-      </button>
+      </BaseButton>
     );
   };
 
@@ -635,7 +640,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
         onQuery={(next) => {
           if (!isActionLocked()) search(next);
         }}
-        readOnly={isActionLocked()}
+        disabled={isActionLocked()}
         clear={props.isMobile ? "text" : "icon"}
         busy={tab() !== "active" && historyBusy().busy}
         busyShown={historyBusy().shown}
@@ -676,6 +681,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
           variant="underline"
           items={tabs()}
           value={tab()}
+          disabled={isActionLocked()}
           tabId={tabId}
           panelId={(id) => (id === tab() ? panelId(id) : undefined)}
           aria-label={t("switcher.tabs.ariaLabel")}
@@ -690,7 +696,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
           });
           attachScrollFade(el);
           hoverGlide = attachHoverGlide(el, {
-            rows: `.${styles.row}`,
+            rows: `.${styles.row}:not(:disabled):not([aria-disabled="true"])`,
             cursor: '[aria-selected="true"]',
             isSelected: () => false,
             suspended: isActionLocked,

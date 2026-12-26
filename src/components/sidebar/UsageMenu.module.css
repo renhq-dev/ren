@@ -40,10 +40,12 @@
   .trigger:hover {
     background: var(--bg-hover);
     color: var(--text-primary);
+    transition-duration: 0ms;
   }
   .triggerOpen:hover {
     background: var(--bg-active);
     color: var(--text-primary);
+    transition-duration: 0ms;
   }
 }
 
@@ -717,6 +719,8 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   gap: var(--space-2);
   padding: 7px 10px;
   min-width: 0;
+  border-radius: calc(var(--radius-md) - 1px);
+  corner-shape: var(--corner-shape, round);
   text-align: left;
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
@@ -725,14 +729,25 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   transition: background var(--dur-press) var(--ease-out);
 }
 
+.unresolvedToggle[aria-expanded="true"] {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.unresolvedToggle:focus-visible {
+  outline-offset: -2px;
+}
+
 @media (any-hover: hover) {
   .unresolvedToggle:hover {
     background: var(--bg-hover);
+    transition-duration: 0ms;
   }
 }
 
 .unresolvedToggle:active {
   background: var(--bg-active);
+  transition-duration: var(--dur-press-in);
 }
 
 .unresolvedLead {

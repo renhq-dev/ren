@@ -16,7 +16,7 @@
 }
 
 .section + .section {
-  margin-top: var(--space-5);
+  margin-top: var(--space-4);
 }
 
 .metaRow {
@@ -233,10 +233,10 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--gap-list) var(--space-2);
-  margin: 0 var(--bg-card-inset, var(--pad-row-x)) var(--space-1);
+  margin: 0 0 var(--space-1);
   padding: var(--space-2) var(--pad-row-x);
   border: 1px solid transparent;
-  border-radius: var(--radius-lg);
+  border-radius: var(--right-sidebar-row-radius);
   corner-shape: var(--corner-shape, round);
   background: var(--bg-card-soft);
   font-size: var(--text-sm);
@@ -318,6 +318,8 @@
 }
 
 .completedToggle {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: var(--gap-inline);
@@ -332,13 +334,34 @@
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   text-align: left;
-  transition: color var(--dur-press) var(--ease-out);
+  transition:
+    background var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
+}
+
+.completedToggle:focus-visible {
+  outline-offset: -2px;
+}
+
+.completedToggle::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--row-hit-gap, var(--gap-list)) / -2) 0;
+  z-index: -1;
 }
 
 @media (any-hover: hover) {
   .completedToggle:hover {
+    background: var(--bg-hover);
     color: var(--text-primary);
+    transition-duration: 0ms;
   }
+}
+
+.completedToggle:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--bg-active);
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
 }
 
 .completedList {
@@ -363,7 +386,23 @@
   --row-muted: var(--text-secondary);
   --surface-muted-ink: var(--text-secondary);
   background: var(--bg-active);
+  box-shadow: var(--row-edge, none);
   color: var(--text-primary);
+}
+
+@media (any-hover: hover) {
+  .navRowActive:hover:not(:disabled, [aria-disabled="true"]) {
+    --row-muted: var(--text-secondary);
+    --surface-muted-ink: var(--text-secondary);
+    background: var(--bg-active);
+  }
+}
+
+:root[data-window-active="false"] .navRowActive {
+  --row-muted: var(--text-muted-raised);
+  --surface-muted-ink: var(--text-muted-raised);
+  background: var(--bg-hover);
+  box-shadow: none;
 }
 
 .navRowActive .navLabel {
@@ -432,6 +471,51 @@
   color: var(--text-secondary);
 }
 
+.navRow.navRowActive:active:not(:disabled, [aria-disabled="true"]) {
+  --row-muted: var(--text-secondary);
+  --surface-muted-ink: var(--text-secondary);
+  background: var(--bg-surface-3);
+  transition-duration: var(--dur-press-in);
+}
+
+@media (forced-colors: active) {
+  .navRowActive,
+  :root[data-window-active="false"] .navRowActive,
+  .navRow.navRowActive:active:not(:disabled, [aria-disabled="true"]) {
+    forced-color-adjust: none;
+    --row-muted: HighlightText;
+    --surface-muted-ink: HighlightText;
+    --text-primary: HighlightText;
+    --text-secondary: HighlightText;
+    --text-muted: HighlightText;
+    --text-muted-raised: HighlightText;
+    --forced-indicator-fg: HighlightText;
+    --forced-indicator-bg: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .navRowActive:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
+  }
+}
+
+@media (forced-colors: active) and (any-hover: hover) {
+  .navRowActive:hover:not(:disabled, [aria-disabled="true"]) {
+    --row-muted: HighlightText;
+    --surface-muted-ink: HighlightText;
+    --text-primary: HighlightText;
+    --text-secondary: HighlightText;
+    --text-muted: HighlightText;
+    --text-muted-raised: HighlightText;
+    --forced-indicator-fg: HighlightText;
+    --forced-indicator-bg: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
 .notice {
   margin: 2px var(--pad-row-x) 4px;
 }
@@ -447,7 +531,8 @@
 
 @media (max-width: 767px) {
   .metaRow,
-  .navRow {
+  .navRow,
+  .completedToggle {
     min-height: 44px;
   }
 
@@ -507,14 +592,16 @@
   .bgPrCard:has(.bgPrLink:hover) {
     background: var(--bg-hover);
     border-color: var(--border-default);
+    transition-duration: 0ms;
   }
 
   .bgPrCard:has(.bgPrLink:hover) .bgMeta {
     color: var(--text-muted-raised);
   }
 
-  .bgPrCard:hover .bgPrArrow {
+  .bgPrCard:has(.bgPrLink:hover) .bgPrArrow {
     color: var(--text-primary);
+    transition-duration: 0ms;
   }
 }
 

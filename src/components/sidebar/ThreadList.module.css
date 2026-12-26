@@ -27,8 +27,8 @@
   transition: background var(--dur-press) var(--ease-out);
 }
 
-.sectionGroup:not(:first-child) {
-  margin-top: calc(var(--gap-section) - var(--space-1));
+.sectionGroup + .sectionGroup {
+  margin-top: calc(var(--gap-section) - var(--gap-list));
 }
 
 .sectionGroup[data-section="inbox"] {

@@ -76,6 +76,18 @@ describe("ThreadTitleMenu", () => {
     )!;
     findItem2.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     expect(onFindInThread).toHaveBeenLastCalledWith(false);
+
+    setOpen(false);
+    await frame();
+    trigger.focus();
+    trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    await frame();
+    await frame();
+    const menuAfterPointer = document.querySelector<HTMLElement>(
+      "[role='menu'][aria-label='Thread actions']",
+    )!;
+    expect(menuAfterPointer).not.toBeNull();
+    expect(menuAfterPointer.contains(document.activeElement)).toBe(false);
   });
 
   it("shows the parent suffix in the title pill without duplicating a trail switcher in the menu", async () => {

@@ -398,7 +398,8 @@ describe("QuickSwitcher search", () => {
     expect(options()[1]?.getAttribute("aria-disabled")).toBe("true");
 
     const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
-    expect(input.readOnly).toBe(true);
+    expect(input.disabled).toBe(true);
+    expect(tabNamed("Active").disabled).toBe(true);
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
@@ -497,13 +498,15 @@ describe("QuickSwitcher search", () => {
 
     option()!.click();
     const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
-    expect(input.readOnly).toBe(true);
+    expect(input.disabled).toBe(true);
+    expect(tabNamed("Active").disabled).toBe(true);
 
     rejectResume(new Error("Branch is checked out elsewhere"));
     await vi.waitFor(() =>
       expect(option()!.textContent).toContain("Branch is checked out elsewhere"),
     );
-    expect(input.readOnly).toBe(false);
+    expect(input.disabled).toBe(false);
+    expect(tabNamed("Active").disabled).toBe(false);
     expect(option()!.getAttribute("aria-busy")).toBeNull();
     const listbox = document.querySelector('[role="listbox"][aria-label="Archived results"]')!;
     expect(listbox.querySelector('[role="alert"]')).toBeNull();

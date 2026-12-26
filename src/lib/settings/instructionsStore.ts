@@ -27,13 +27,21 @@ export interface InstructionsStore {
   save: (change: InstructionsChange) => Promise<InstructionsFile>;
   applied: (threadId: string) => AppliedOpen | null | undefined;
   loadApplied: (threadId: string) => Promise<void>;
-  open: (target: InstructionsTargetRequest, opener?: HTMLElement | null) => void;
+  open: (
+    target: InstructionsTargetRequest,
+    opener?: HTMLElement | null,
+    byKeyboard?: boolean,
+  ) => void;
 }
 
 export function createInstructionsStore(options: {
   api: InstructionsApi;
   hostConfig?: Accessor<HostConfigStore | null>;
-  open?: (target: InstructionsTargetRequest, opener?: HTMLElement | null) => void;
+  open?: (
+    target: InstructionsTargetRequest,
+    opener?: HTMLElement | null,
+    byKeyboard?: boolean,
+  ) => void;
 }): InstructionsStore {
   const { api } = options;
   const hostConfig = options.hostConfig ?? primaryHostConfigStore;
@@ -99,7 +107,7 @@ export function createInstructionsStore(options: {
     save,
     applied: (threadId) => applied().get(threadId),
     loadApplied,
-    open: (target, opener) => options.open?.(target, opener),
+    open: (target, opener, byKeyboard) => options.open?.(target, opener, byKeyboard),
   };
 }
 

@@ -48,6 +48,7 @@ import {
 } from "../../lib/sidebar/switcherHistory";
 import { formatRelativeTime } from "../../lib/timeline/turns";
 import { AccountTag } from "../ui/AccountTag";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { LocationKindIcon } from "../ui/LocationKindIcon";
@@ -417,8 +418,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
       );
     const descriptionId = `${props.optionId(key)}-description`;
     return (
-      <button
-        type="button"
+      <BaseButton
         id={props.optionId(key)}
         role="option"
         tabIndex={-1}
@@ -435,12 +435,12 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
           const moved =
             lastPointerPos && (lastPointerPos.x !== e.clientX || lastPointerPos.y !== e.clientY);
           lastPointerPos = { x: e.clientX, y: e.clientY };
-          if (moved && !frozen()) setActiveKey(key);
+          if (moved && !frozen() && !isDisabled(option())) setActiveKey(key);
         }}
         onClick={() => {
           if (frozen()) return;
           setActiveKey(key);
-          if (!isDisabled(option())) option().run();
+          option().run();
         }}
       >
         <span id={descriptionId} class={styles.srOnly}>
@@ -475,7 +475,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
             <span aria-hidden="true">{actionLabel()}</span>
           </BusyLabel>
         </span>
-      </button>
+      </BaseButton>
     );
   };
 
@@ -529,6 +529,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
               <div
                 id={props.listId}
                 role="listbox"
+                class={styles.historyList}
                 aria-label={t("switcher.history.recentSessionsAria")}
               >
                 <Keyed each={sessionOptions()} by={(option) => option.key}>

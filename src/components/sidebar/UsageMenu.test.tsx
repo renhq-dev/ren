@@ -161,6 +161,7 @@ describe("UsageMenu", () => {
 
     const desktop = mount(null);
     desktop.trigger.click();
+    expect(document.querySelector("[role=dialog]")?.getAttribute("tabindex")).toBe("-1");
     expect(document.querySelector('[role=dialog] [aria-busy="true"]')).not.toBeNull();
     panelGate.release();
     await import("./UsageMenuView");

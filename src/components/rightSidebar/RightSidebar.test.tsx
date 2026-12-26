@@ -676,8 +676,13 @@ describe("RightSidebar", () => {
     expect(rows()).toHaveLength(2);
     expect(hasReloadNote()).toBe(false);
     expect(section("Instructions")!.textContent).not.toContain("Applies after reload");
-    must(rows()[0], "first instruction row").click();
-    expect(open).toHaveBeenCalledWith({ scope: "harness", key: "claude", edit: true }, undefined);
+    const firstRow = must(rows()[0], "first instruction row");
+    firstRow.click();
+    expect(open).toHaveBeenCalledWith(
+      { scope: "harness", key: "claude", edit: true },
+      firstRow,
+      true,
+    );
 
     setCurrent({ ...thread, id: "a" });
     void store.loadApplied("a");
@@ -686,8 +691,13 @@ describe("RightSidebar", () => {
     pending.get("a")!({ provider: "claude", at: "2026-01-01T00:00:00.000Z" });
     await vi.waitFor(() => expect(hasReloadNote()).toBe(true));
 
-    must(rows()[1], "second instruction row").click();
-    expect(open).toHaveBeenCalledWith({ scope: "family", key: "fable", edit: true }, undefined);
+    const secondRow = must(rows()[1], "second instruction row");
+    secondRow.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(open).toHaveBeenCalledWith(
+      { scope: "family", key: "fable", edit: true },
+      secondRow,
+      false,
+    );
 
     setCurrent({ ...thread, id: "b" });
     await vi.waitFor(() => expect(hasReloadNote()).toBe(false));
@@ -866,13 +876,20 @@ describe("RightSidebar", () => {
       );
 
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(toggle().getAttribute("aria-controls")).toBeNull();
     expect(findRow("Cache review")).toBeUndefined();
     expect(findRow("Subagent completed")).toBeUndefined();
 
     toggle().click();
     expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    const controlledId = toggle().getAttribute("aria-controls");
+    expect(controlledId).toBeTruthy();
+    const controlledList = controlledId ? document.getElementById(controlledId) : null;
+    expect(controlledList).not.toBeNull();
     const archivedBtn = findRow("Cache review")!;
     const harnessBtn = findRow("Subagent completed")!;
+    expect(controlledList?.contains(archivedBtn)).toBe(true);
+    expect(controlledList?.contains(harnessBtn)).toBe(true);
     expect(archivedBtn).toBeDefined();
     expect(harnessBtn).toBeDefined();
     expect(archivedBtn.getAttribute("data-thread-id")).toBeNull();

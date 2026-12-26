@@ -367,6 +367,8 @@ export function UsageMenu(props: UsageMenuProps) {
         place={placeUsage}
         portal
         motion={overlayMotion()}
+        byKeyboard={openedByKeyboard()}
+        tabIndex={-1}
         onClose={(reason) => {
           if (dragging() || (reason === "dismiss" && suppressPopoverDismiss)) return;
           close();
@@ -383,6 +385,7 @@ export function UsageMenu(props: UsageMenuProps) {
         when={open() && props.isMobile}
         sheet
         motion={overlayMotion()}
+        byKeyboard={openedByKeyboard()}
         ref={(el) => {
           sheetEl = el;
         }}
