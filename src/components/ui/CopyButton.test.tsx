@@ -6,6 +6,7 @@ import {
   COPY_REANNOUNCE_DELAY_MS,
   createCopyFeedback,
 } from "../../lib/copyFeedback";
+import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { must } from "../../test/assert";
 import { CopyButton } from "./CopyButton";
 
@@ -101,5 +102,15 @@ describe("CopyButton", () => {
     expect(branchBtn.getAttribute("aria-label")).toBe("Copy branch");
     expect(branchBtn.getAttribute("data-tooltip")).toBe("Copy branch");
     expect(announcer.textContent).toBe("");
+
+    branchBtn.click();
+    await Promise.resolve();
+    branchBtn.click();
+    await Promise.resolve();
+    expect(announcer.textContent).toBe("");
+    announcePolite("Confirm remove", Symbol("arm"));
+    expect(announcer.textContent).toBe("Confirm remove");
+    await vi.advanceTimersByTimeAsync(COPY_REANNOUNCE_DELAY_MS);
+    expect(announcer.textContent).toBe("Confirm remove");
   });
 });

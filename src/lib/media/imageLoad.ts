@@ -116,6 +116,7 @@ export interface CreateImageLoadInput {
   hostId?: () => string | null | undefined;
   readFile?: () => RenDaemonClient["readFile"] | null | undefined;
   connected?: () => boolean;
+  allowBlob?: () => boolean;
   delaysMs?: readonly number[];
   wakeSource?: WakeSource;
 }
@@ -313,7 +314,11 @@ export function createImageLoad(input: CreateImageLoadInput) {
     if (isRemote()) return "";
     const raw = input.src();
     const host = hostId();
-    const resolved = host ? resolveImageSrc(raw, true) : resolveImageSrc(raw);
+    const resolved = resolveImageUrl(raw, {
+      remote: Boolean(host),
+      allowBlob: Boolean(input.allowBlob?.()),
+      allowCrossOriginEdgePaths: true,
+    });
     if (host && isLocalImageUrl(resolved)) return "";
     return stripImageRetryParam(resolved);
   });

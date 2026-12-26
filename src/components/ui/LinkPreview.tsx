@@ -164,7 +164,7 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
     const scope =
       props.root?.() ??
       link.closest<HTMLElement>(
-        "[data-selectable='true'], [role='dialog'], main, aside, header, footer",
+        "[data-timeline-scroll], [role='dialog'], main, aside, header, footer",
       ) ??
       document.body;
     const mutations = new MutationObserver((records) => {

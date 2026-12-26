@@ -69,6 +69,7 @@ export function UserImage(props: {
     hostId: () => props.hostId,
     readFile: () => props.readFile,
     connected: () => props.connected ?? true,
+    allowBlob: () => !props.hostId,
   });
   const isLoaded = createMemo(() => image.isLoaded());
   const isLoading = createMemo(() => image.isLoading());

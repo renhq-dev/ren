@@ -198,9 +198,22 @@ describe("LinkPreview", () => {
     expect(bubble.dataset.state).toBe("closed");
   });
 
-  it("works globally across open modal dialogs while ignoring inert subtrees", () => {
+  it("works globally across open modal dialogs while ignoring inert subtrees, and repositions when sibling media shifts layout", () => {
     dispose?.();
     dispose = null;
+
+    const main = document.createElement("main");
+    const siblingImg = document.createElement("img");
+    const bgScope = document.createElement("div");
+    bgScope.dataset.selectable = "true";
+    const bgLink = document.createElement("a");
+    bgLink.href = "https://bg.example.com/guide";
+    bgLink.textContent = "Guide";
+    let bgTop = 200;
+    bgLink.getClientRects = () => [new DOMRect(80, bgTop, 60, 18)] as unknown as DOMRectList;
+    bgLink.getBoundingClientRect = () => new DOMRect(80, bgTop, 60, 18);
+    bgScope.append(bgLink);
+    main.append(siblingImg, bgScope);
 
     const modal = document.createElement("div");
     modal.setAttribute("role", "dialog");
@@ -213,12 +226,17 @@ describe("LinkPreview", () => {
     modalLink.getBoundingClientRect = () => new DOMRect(120, 240, 60, 18);
     modalScope.append(modalLink);
     modal.append(modalScope);
-    document.body.append(modal);
 
-    scrollEl.inert = true;
-    dispose = render(() => <LinkPreview />, host);
+    const previewHost = document.createElement("div");
+    document.body.append(main, modal, previewHost);
 
-    hoverLink();
+    main.setAttribute("inert", "");
+    dispose = render(() => <LinkPreview />, previewHost);
+
+    expect(bgLink.isConnected).toBe(true);
+    bgLink.dispatchEvent(
+      new PointerEvent("pointerover", { bubbles: true, clientY: 208, pointerType: "mouse" }),
+    );
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
     expect(preview()).toBeNull();
 
@@ -233,5 +251,22 @@ describe("LinkPreview", () => {
     modalLink.dispatchEvent(esc);
     expect(esc.defaultPrevented).toBe(true);
     expect(preview()?.dataset.state).toBe("closed");
+
+    main.removeAttribute("inert");
+    const origMatches = bgLink.matches.bind(bgLink);
+    vi.spyOn(bgLink, "matches").mockImplementation((sel) =>
+      sel === ":focus-visible" ? true : origMatches(sel),
+    );
+    bgLink.focus();
+    bgLink.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    vi.advanceTimersByTime(PREVIEW_FOCUS_SETTLE_MS);
+    const bubble = preview()!;
+    expect(bubble.dataset.state).toBe("open");
+    const topBefore = bubble.style.top;
+
+    bgTop = 320;
+    siblingImg.dispatchEvent(new Event("load", { bubbles: false }));
+    vi.advanceTimersByTime(20);
+    expect(bubble.style.top).not.toBe(topBefore);
   });
 });

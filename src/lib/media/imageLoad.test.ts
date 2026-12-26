@@ -45,6 +45,31 @@ describe("imageLoad URL helpers", () => {
     expect(resolveImageSrc(blobUrl, true)).toBe(blobUrl);
     expect(resolveImageUrl(blobUrl, { allowBlob: false })).toBe("");
     expect(resolveImageUrl(blobUrl, { remote: true, allowBlob: false })).toBe("");
+
+    const defaultBlocked = createRoot((dispose) => {
+      const img = createImageLoad({ src: () => blobUrl });
+      const res = { canonical: img.canonicalSrc(), mountKey: img.imgMountKey() };
+      dispose();
+      return res;
+    });
+    expect(defaultBlocked).toEqual({ canonical: "", mountKey: null });
+
+    const remoteBlocked = createRoot((dispose) => {
+      const img = createImageLoad({ src: () => blobUrl, hostId: () => "srv_gpu" });
+      const res = { canonical: img.canonicalSrc(), mountKey: img.imgMountKey() };
+      dispose();
+      return res;
+    });
+    expect(remoteBlocked).toEqual({ canonical: "", mountKey: null });
+
+    const explicitAllowed = createRoot((dispose) => {
+      const img = createImageLoad({ src: () => blobUrl, allowBlob: () => true });
+      const res = { canonical: img.canonicalSrc(), mountKey: img.imgMountKey() };
+      dispose();
+      return res;
+    });
+    expect(explicitAllowed.canonical).toBe(blobUrl);
+    expect(explicitAllowed.mountKey).not.toBeNull();
   });
 
   it("appends and strips retry params only for same-origin /local-image URLs", () => {

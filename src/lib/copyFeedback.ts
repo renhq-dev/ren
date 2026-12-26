@@ -3,6 +3,7 @@ import { i18n } from "./i18n/runtime";
 import {
   announcePolite,
   clearPoliteAnnouncement,
+  politeAnnouncementSeq,
   primePoliteAnnouncement,
 } from "./interaction/liveAnnouncement";
 import { copyText } from "./platform/clipboard";
@@ -55,8 +56,10 @@ function announceCopy(message?: string): void {
   if (needsClearCycle) {
     setCopyAnnouncement(null);
     clearPoliteAnnouncement(COPY_ANNOUNCEMENT_OWNER);
+    const seqAtClear = politeAnnouncementSeq();
     announcementDelayTimer = setTimeout(() => {
       announcementDelayTimer = undefined;
+      if (politeAnnouncementSeq() !== seqAtClear) return;
       commit();
     }, COPY_REANNOUNCE_DELAY_MS);
     return;

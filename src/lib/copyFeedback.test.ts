@@ -8,6 +8,7 @@ import {
   createCopyFeedback,
 } from "./copyFeedback";
 import { setLocale, t } from "./i18n/runtime";
+import { announcePolite } from "./interaction/liveAnnouncement";
 
 describe("createCopyFeedback", () => {
   let dispose = () => {};
@@ -101,6 +102,17 @@ describe("createCopyFeedback", () => {
     expect(feedback.isCopied("path")).toBe(false);
     expect(copyAnnouncement()).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not overwrite a newer polite announcement when a repeated-copy delay fires", async () => {
+    const feedback = setup();
+    await feedback.copy("x", "", "Copied code");
+    await feedback.copy("x", "", "Copied code");
+    expect(copyAnnouncement()).toBeNull();
+
+    announcePolite("Confirm remove", Symbol("arm"));
+    vi.advanceTimersByTime(COPY_REANNOUNCE_DELAY_MS);
+    expect(copyAnnouncement()).toBeNull();
   });
 
   it("reads the default copied announcement from the active locale", async () => {

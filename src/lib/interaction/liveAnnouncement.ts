@@ -61,10 +61,10 @@ function commitPoliteMessage(region: HTMLSpanElement, message: string): void {
 }
 
 export function announcePolite(message: string, owner?: symbol): void {
-  const result = ensurePoliteRegion();
-  if (!result) return;
   activeOwner = owner ?? null;
   const seq = ++announceSeq;
+  const result = ensurePoliteRegion();
+  if (!result) return;
   if (!result.inserted) {
     commitPoliteMessage(result.region, message);
     return;
@@ -73,6 +73,10 @@ export function announcePolite(message: string, owner?: symbol): void {
     if (seq !== announceSeq || !result.region.isConnected) return;
     commitPoliteMessage(result.region, message);
   });
+}
+
+export function politeAnnouncementSeq(): number {
+  return announceSeq;
 }
 
 export function clearPoliteAnnouncement(owner?: symbol): void {
