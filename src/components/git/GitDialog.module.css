@@ -17,19 +17,38 @@
   align-items: center;
   max-width: 100%;
   min-height: 44px;
-  padding: 0;
+  padding: 0 var(--space-1);
   border: 0;
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape, round);
   background: none;
   color: inherit;
   font: inherit;
   letter-spacing: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background var(--dur-press) var(--ease-out);
+}
+
+.titlePath:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (any-hover: hover) {
+  .titlePath:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--bg-hover);
+    transition-duration: 0ms;
+  }
+}
+
+.titlePath:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--bg-active);
+  transition-duration: var(--dur-press-in);
 }
 
 .titlePath[aria-expanded="true"] {
   display: block;
-  padding-block: 12px;
+  padding: 12px var(--space-1);
   white-space: normal;
   overflow-wrap: anywhere;
 }

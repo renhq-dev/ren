@@ -1738,4 +1738,77 @@ describe("TerminalDialog phone switcher", () => {
     expect(hostTabs()[0]?.disabled).toBe(false);
     expect(hostTabs()[1]?.disabled).toBe(true);
   });
+
+  it("portals TerminalView popovers directly into the dialog root and mirrors PasteField text in its sizer", () => {
+    const { dialog } = openDialog(false, "t1", {
+      local: [term("t1", { title: "one" }), term("t2", { title: "two" })],
+    });
+    const row = dialog.querySelector<HTMLElement>('[data-terminal-row="t1"]')!;
+    row.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 60 }),
+    );
+    const contextMenu = document.querySelector<HTMLElement>(
+      '[role="menu"][aria-label="Terminal actions"]',
+    )!;
+    expect(contextMenu.parentElement?.parentElement).toBe(dialog);
+
+    const createBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="New terminal"]')!;
+    createBtn.click();
+    const locationDialog = document.querySelector<HTMLElement>(
+      '[data-popover][role="dialog"][aria-label="New terminal in"]',
+    )!;
+    expect(locationDialog.parentElement?.parentElement).toBe(dialog);
+
+    dispose?.();
+    dispose = null;
+
+    const mobile = openDialog(false, "t1", {
+      isMobile: true,
+      local: [term("t1", { title: "one" }), term("t2", { title: "two" })],
+    });
+    const switcher = mobile.dialog.querySelector<HTMLButtonElement>(
+      'button[aria-haspopup="menu"]',
+    )!;
+    switcher.click();
+    const switcherMenu = document.querySelector<HTMLElement>(
+      '[role="menu"][aria-label="Terminals"]',
+    )!;
+    expect(switcherMenu.parentElement?.parentElement).toBe(mobile.dialog);
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const state = createKeybarState();
+    const unmount = render(
+      () => (
+        <TerminalKeybar
+          state={state}
+          disabled={false}
+          onKey={() => {}}
+          onPaste={() => {}}
+          onDone={() => {}}
+        />
+      ),
+      host,
+    );
+    const pasteBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent === "Paste",
+    )!;
+    pasteBtn.click();
+    const area = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Text to paste"]')!;
+    const sizer = host.querySelector<HTMLElement>("[data-paste-sizer]")!;
+    expect(sizer.textContent).toBe("");
+
+    area.value = "line 1\nline 2";
+    area.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(sizer.textContent).toBe("line 1\nline 2");
+
+    area.value = "line 1\nline 2漢";
+    area.dispatchEvent(new Event("compositionupdate", { bubbles: true }));
+    expect(sizer.textContent).toBe("line 1\nline 2漢");
+    area.dispatchEvent(new Event("compositionend", { bubbles: true }));
+    expect(sizer.textContent).toBe("line 1\nline 2");
+
+    unmount();
+    host.remove();
+  });
 });

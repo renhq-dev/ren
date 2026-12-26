@@ -1,4 +1,4 @@
-import { For, onMount, Show } from "solid-js";
+import { createSignal, For, onMount, Show } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { isImeComposing } from "../../lib/interaction/ime";
@@ -160,6 +160,7 @@ interface PasteFieldProps {
 
 function PasteField(props: PasteFieldProps) {
   let fieldEl!: HTMLTextAreaElement;
+  const [composing, setComposing] = createSignal<string | null>(null);
   onMount(() => {
     if (props.autofocus) fieldEl.focus();
   });
@@ -195,20 +196,36 @@ function PasteField(props: PasteFieldProps) {
         props.onClose();
       }}
     >
-      <textarea
-        ref={(el) => {
-          fieldEl = el;
-        }}
-        class={`${form.input} ${styles.pasteField}`}
-        rows={1}
-        value={props.text}
-        placeholder={t("terminals.keybar.pastePlaceholder")}
-        aria-label={t("terminals.keybar.pasteInputAria")}
-        autocapitalize="off"
-        autocorrect="off"
-        spellcheck="false"
-        onInput={(e) => props.onInput(e.currentTarget.value)}
-      />
+      <div class={styles.pasteFieldWrap}>
+        <div
+          class={`${styles.pasteFieldMetrics} ${styles.pasteSizer}`}
+          data-paste-sizer=""
+          aria-hidden="true"
+        >
+          {composing() ?? props.text}
+        </div>
+        <textarea
+          ref={(el) => {
+            fieldEl = el;
+          }}
+          class={`${form.input} ${styles.pasteFieldMetrics} ${styles.pasteField}`}
+          rows={1}
+          value={props.text}
+          placeholder={t("terminals.keybar.pastePlaceholder")}
+          aria-label={t("terminals.keybar.pasteInputAria")}
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          onCompositionStart={(e) => setComposing(e.currentTarget.value)}
+          onCompositionUpdate={(e) => setComposing(e.currentTarget.value)}
+          onCompositionEnd={() => setComposing(null)}
+          onInput={(e) => {
+            if (isImeComposing(e)) setComposing(e.currentTarget.value);
+            else if (composing() !== null) setComposing(null);
+            props.onInput(e.currentTarget.value);
+          }}
+        />
+      </div>
       <Button
         variant="secondary"
         class={styles.pasteBtn}

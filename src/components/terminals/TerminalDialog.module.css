@@ -184,17 +184,6 @@ button.railRowMain::after {
   background: var(--bg-surface);
 }
 
-.paneHeader h2 {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.paneHeader > div > div > h2 {
-  flex: 0 1 auto;
-}
-
 .paneTitle {
   display: block;
   min-width: 0;
@@ -203,7 +192,7 @@ button.railRowMain::after {
   white-space: nowrap;
 }
 
-.panel[data-rail-gliding="true"] .paneHeader [data-tooltip="Close"] {
+.panel[data-rail-gliding="true"] .paneHeader [data-dialog-close] {
   position: relative;
   z-index: 2;
   background: var(--bg-surface);
@@ -268,6 +257,7 @@ button.railRowMain::after {
 @media (any-hover: hover) {
   .switcher:hover {
     background: var(--bg-hover);
+    transition-duration: 0ms;
   }
 }
 
@@ -382,10 +372,13 @@ button.railRowMain::after {
   max-width: 480px;
 }
 
-.create[aria-expanded="true"],
-.emptyCreate[aria-expanded="true"] {
+.create[aria-expanded="true"] {
   background: var(--bg-active);
   color: var(--text-primary);
+}
+
+.emptyCreate[aria-expanded="true"] {
+  background: var(--accent-active);
 }
 
 .emptyCreate {
@@ -471,7 +464,6 @@ button.railRowMain::after {
   transition:
     background var(--dur-press) var(--ease-out),
     color var(--dur-press) var(--ease-out),
-    filter var(--dur-press) var(--ease-out),
     transform var(--dur-press) var(--ease-out);
 }
 
@@ -479,6 +471,18 @@ button.railRowMain::after {
   content: "";
   position: absolute;
   inset: -4px -2px;
+}
+
+@media (any-hover: hover) {
+  .key:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--bg-surface-3);
+    transition-duration: 0ms, 0ms, var(--dur-press);
+  }
+
+  .key[aria-pressed="true"]:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--accent-hover);
+    transition-duration: 0ms, 0ms, var(--dur-press);
+  }
 }
 
 .key:active:not(:disabled, [aria-disabled="true"]) {
@@ -502,6 +506,39 @@ button.railRowMain::after {
   transition-duration: var(--dur-press-in);
 }
 
+@media (forced-colors: active) {
+  .key[aria-pressed="true"],
+  .key[aria-pressed="true"]:active:not(:disabled, [aria-disabled="true"]) {
+    forced-color-adjust: none;
+    background: Highlight;
+    border: 1px solid Highlight;
+    color: HighlightText;
+  }
+
+  .key[aria-pressed="true"]:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+
+  .key[aria-pressed="true"]:is(:disabled, [aria-disabled="true"]) {
+    background: Canvas;
+    border-color: GrayText;
+    color: GrayText;
+  }
+
+  .emptyCreate[aria-expanded="true"] {
+    background: Highlight;
+  }
+}
+
+@media (forced-colors: active) and (any-hover: hover) {
+  .key[aria-pressed="true"]:hover:not(:disabled, [aria-disabled="true"]) {
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+}
+
 .pasteBar {
   align-items: flex-end;
 }
@@ -510,19 +547,47 @@ button.railRowMain::after {
   height: 36px;
 }
 
-.pasteField {
-  composes: thin from "../../styles/scroll.module.css";
+.pasteFieldWrap {
   flex: 1;
-  width: auto;
   min-width: 0;
-  height: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pasteFieldMetrics {
+  grid-area: 1 / 1;
+  width: 100%;
+  min-width: 0;
   min-height: 36px;
   max-height: 96px;
   padding: 7px var(--pad-popover-field);
-  field-sizing: content;
-  resize: none;
   font-family: var(--font-mono);
+  font-size: var(--text-input);
+  line-height: var(--text-sm-leading);
   letter-spacing: 0;
+  overflow-x: hidden;
+  overflow-wrap: break-word;
+}
+
+.pasteSizer {
+  border: 1px solid transparent;
+  visibility: hidden;
+  pointer-events: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.pasteSizer::after {
+  content: "\200b";
+}
+
+.pasteField {
+  composes: thin from "../../styles/scroll.module.css";
+  height: 100%;
+  overflow-y: auto;
+  resize: none;
 }
 
 @media (max-width: 767px) {

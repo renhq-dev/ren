@@ -813,6 +813,7 @@ export default function TerminalView(props: TerminalViewProps) {
         when={ctrl.actions.menuTerminal()}
         anchor={() => ctrl.actions.contextMenu()?.anchor}
         place={placeClippedMenu}
+        portal="dialog"
         motion={ctrl.contextMenuMotion()}
         byKeyboard={Boolean(ctrl.actions.contextMenu()?.byKeyboard)}
         onClose={() => ctrl.actions.closeContextMenu()}
@@ -903,6 +904,7 @@ export default function TerminalView(props: TerminalViewProps) {
         when={ctrl.switcher()}
         anchor={() => ctrl.switcher()?.trigger}
         place={placeLocationMenu}
+        portal="dialog"
         motion={ctrl.switcherMotion()}
         onClose={ctrl.closeSwitcher}
         initialFocus={ctrl.switcherFocus()}
@@ -928,6 +930,7 @@ export default function TerminalView(props: TerminalViewProps) {
         when={ctrl.actions.picker()}
         anchor={() => ctrl.actions.picker() ?? undefined}
         place={placeLocationMenu}
+        portal="dialog"
         motion={ctrl.pickerMotion()}
         byKeyboard={ctrl.pickerByKeyboard()}
         instantOpen

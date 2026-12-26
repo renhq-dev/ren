@@ -1772,7 +1772,7 @@
       "return:template": 1
     },
     "src/styles/cssInvariants/allowlists.ts": {
-      "literal": 29
+      "literal": 28
     },
     "src/styles/cssInvariants/parse.ts": {
       "literal": 62,

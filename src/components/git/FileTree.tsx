@@ -16,9 +16,11 @@ import { isImeComposing } from "../../lib/interaction/ime";
 import { t } from "../../lib/i18n/runtime";
 import { formatFileCount, formatGitCount } from "../../lib/git/locationDiff";
 import { Keyed } from "../../lib/keyed";
+import { BaseButton } from "../ui/BaseButton";
 import { DiffCounts } from "../ui/DiffCounts";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { FileName } from "../ui/FileName";
+import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { SectionHeader } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./FileTree.module.css";
@@ -96,8 +98,7 @@ function FolderRow<T extends FileTreeFileDisplay>(props: {
 
   return (
     <div class={styles.folderGroup} role="none">
-      <button
-        type="button"
+      <BaseButton
         role="treeitem"
         aria-expanded={isCollapsed() ? "false" : "true"}
         aria-owns={isCollapsed() ? undefined : groupId}
@@ -121,9 +122,9 @@ function FolderRow<T extends FileTreeFileDisplay>(props: {
           data-tooltip-overflow="true"
         >
           <Show when={props.node.prefix}>
-            {(prefix) => <span class={styles.folderPrefix}>{prefix()}</span>}
+            {(prefix) => <MiddleTruncate class={styles.folderPrefix} text={prefix()} />}
           </Show>
-          <span>{props.node.name}</span>
+          <MiddleTruncate class={styles.folderName} text={props.node.name} />
         </span>
         <Show when={isCollapsed()}>
           <span class={styles.folderCount} aria-hidden="true">
@@ -133,7 +134,7 @@ function FolderRow<T extends FileTreeFileDisplay>(props: {
             {t("git.fileTree.folderCountSr", { files: countSrLabel() })}
           </span>
         </Show>
-      </button>
+      </BaseButton>
       <Show when={!isCollapsed()}>
         <div id={groupId} class={styles.branch} role="group">
           <TreeNodes
@@ -186,8 +187,7 @@ function TreeFileRow<T extends FileTreeFileDisplay>(props: {
   const focus = () => onFocusKey()(nodeKey());
 
   return (
-    <button
-      type="button"
+    <BaseButton
       role="treeitem"
       aria-selected={props.isMobile ? undefined : selected()}
       aria-level={props.node.depth + 1}
@@ -223,7 +223,7 @@ function TreeFileRow<T extends FileTreeFileDisplay>(props: {
           aria-hidden="true"
         />
       </Show>
-    </button>
+    </BaseButton>
   );
 }
 

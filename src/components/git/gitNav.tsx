@@ -8,6 +8,7 @@ import {
   on,
   onCleanup,
   Show,
+  untrack,
   type JSX,
 } from "solid-js";
 import Check from "lucide-solid/icons/check";
@@ -21,15 +22,18 @@ import { splitFilePath } from "../../lib/git/locationDiff";
 import { t } from "../../lib/i18n/runtime";
 import { isImeComposing } from "../../lib/interaction/ime";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { VERTICAL_LIST_KEYS } from "../../lib/interaction/listNav";
 import { placeClippedMenu } from "../../lib/interaction/placement";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
 import { bindEvent, createKeyedSignal } from "../../lib/interaction/reactive";
+import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { haptic } from "../../lib/platform/platform";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { DiffCounts } from "../ui/DiffCounts";
 import { FileName } from "../ui/FileName";
 import { MenuPopover } from "../ui/MenuPopover";
+import { MiddleTruncate } from "../ui/MiddleTruncate";
 import rows from "../ui/MenuRows.module.css";
 import { PickerOptionText } from "../ui/PickerList";
 import picker from "../ui/PickerList.module.css";
@@ -62,6 +66,8 @@ const DIFF_ORDER_OPTIONS = [
     descriptionKey: "git.viewMenu.order.pathDescription" as const,
   },
 ];
+
+const CHECKED_ITEM = '[aria-checked="true"]';
 
 function diffLayoutLabel(mode: DiffLayoutMode): string {
   const opt = DIFF_LAYOUT_OPTIONS.find((item) => item.id === mode);
@@ -153,11 +159,13 @@ export function DiffViewButton(props: {
     () => false,
   );
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
+  const [focusLast, setFocusLast] = createSignal(false);
   const trigger = createPressToggle(open);
   const popoverMotion = createMemo<"none" | undefined>(() =>
     openedByKeyboard() ? "none" : undefined,
   );
   let triggerEl: HTMLButtonElement | undefined;
+  let menuEl: HTMLDivElement | undefined;
 
   bindEvent(
     () => (open() ? document : null),
@@ -176,6 +184,13 @@ export function DiffViewButton(props: {
     }),
   );
   const ariaLabel = createMemo(() => t("git.viewMenu.ariaLabel", { detail: detail() }));
+  const focusMenuItem = (last: boolean) => {
+    const target = last
+      ? [...(menuEl?.querySelectorAll<HTMLElement>(MENU_ITEMS) ?? [])].at(-1)
+      : (menuEl?.querySelector<HTMLElement>(CHECKED_ITEM) ??
+        menuEl?.querySelector<HTMLElement>(MENU_ITEMS));
+    target?.focus({ preventScroll: true });
+  };
   const toggle = (e: MouseEvent) => {
     if (trigger.closes(e)) {
       setOpen(false);
@@ -183,9 +198,35 @@ export function DiffViewButton(props: {
     }
     setOpen((current) => {
       const next = !current;
-      if (next) setOpenedByKeyboard(isKeyboardActivation(e));
+      if (next) {
+        setOpenedByKeyboard(isKeyboardActivation(e));
+        setFocusLast(false);
+      }
       return next;
     });
+  };
+  const enterMenu = (e: KeyboardEvent) => {
+    if (
+      e.defaultPrevented ||
+      isImeComposing(e) ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.shiftKey
+    ) {
+      return;
+    }
+    const move = VERTICAL_LIST_KEYS[e.key];
+    if (move !== "next" && move !== "previous") return;
+    e.preventDefault();
+    const last = move === "previous";
+    if (!open()) {
+      setOpenedByKeyboard(true);
+      setFocusLast(last);
+      setOpen(true);
+      return;
+    }
+    focusMenuItem(last);
   };
   const pickLayout = (mode: DiffLayoutMode) => {
     setOpen(false);
@@ -219,6 +260,7 @@ export function DiffViewButton(props: {
             data-tooltip-detail={detail()}
             onPointerDown={trigger.press}
             onClick={toggle}
+            onKeyDown={enterMenu}
           >
             <SlidersHorizontal size={15} strokeWidth={1.85} aria-hidden="true" />
           </Button>
@@ -234,6 +276,7 @@ export function DiffViewButton(props: {
           data-tooltip-detail={detail()}
           onPointerDown={trigger.press}
           onClick={toggle}
+          onKeyDown={enterMenu}
         >
           <SlidersHorizontal size={15} strokeWidth={1.85} aria-hidden="true" />
         </SectionAction>
@@ -246,13 +289,18 @@ export function DiffViewButton(props: {
         aria-label={t("git.viewMenu.tooltip")}
         motion={popoverMotion()}
         byKeyboard={openedByKeyboard()}
+        preferred={CHECKED_ITEM}
         scrollFade
         reveal
         listClass={picker.scroll}
         listRef={(el) => {
-          const raf = requestAnimationFrame(() =>
-            el.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true }),
-          );
+          menuEl = el;
+          onCleanup(() => {
+            if (menuEl === el) menuEl = undefined;
+          });
+          if (!untrack(openedByKeyboard)) return;
+          const last = untrack(focusLast);
+          const raf = requestAnimationFrame(() => focusMenuItem(last));
           onCleanup(() => cancelAnimationFrame(raf));
         }}
         onClose={() => setOpen(false)}
@@ -441,8 +489,7 @@ export function RailRow(props: {
   const secondary = children(() => props.secondary);
   const end = children(() => props.end);
   return (
-    <button
-      type="button"
+    <BaseButton
       role="option"
       aria-selected={props.selected}
       tabIndex={props.tabbable ? 0 : -1}
@@ -470,7 +517,7 @@ export function RailRow(props: {
           aria-hidden="true"
         />
       </Show>
-    </button>
+    </BaseButton>
   );
 }
 
@@ -496,9 +543,7 @@ export function FileRow(props: {
       tooltip={props.tooltip ?? props.path}
       tooltipOverflow={props.tooltipOverflow ?? !props.tooltip}
       primary={<FileName name={parts().name} />}
-      secondary={
-        parts().dir ? <span translate="no">{parts().dir.replace(/\/$/, "")}</span> : undefined
-      }
+      secondary={parts().dir ? <MiddleTruncate text={parts().dir.replace(/\/$/, "")} /> : undefined}
       end={
         props.additions > 0 || props.deletions > 0 ? (
           <DiffCounts added={props.additions} removed={props.deletions} hideZero />
@@ -531,11 +576,7 @@ export function FileTitle(props: {
         data-tooltip-overflow={!props.oldPath ? "true" : undefined}
       >
         <Show when={parts().dir}>
-          {(dir) => (
-            <span class={styles.fileDir} translate="no">
-              {dir()}
-            </span>
-          )}
+          {(dir) => <MiddleTruncate class={styles.fileDir} text={dir()} />}
         </Show>
         <FileName class={styles.fileName} name={parts().name} />
       </span>

@@ -20,6 +20,14 @@
 }
 
 @media (max-width: 767px) {
+  .stepper {
+    --icon-hit-w: calc(var(--dialog-close-size) + var(--gap-list));
+  }
+
+  .stepper + button {
+    --icon-hit-w: calc(var(--dialog-close-size) + var(--space-2));
+  }
+
   .count {
     display: none;
   }

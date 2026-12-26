@@ -41,10 +41,12 @@
   @media (any-hover: hover) {
     .pathButton:hover:not(:disabled, [aria-disabled="true"]) {
       color: var(--text-secondary);
+      transition-duration: 0ms;
     }
 
     .pathButton:not(.pathCopied):hover:not(:disabled, [aria-disabled="true"]) > :last-child {
       color: var(--text-primary);
+      transition-duration: 0ms;
     }
   }
 

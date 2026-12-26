@@ -71,6 +71,7 @@ function ConfirmedEmpty(props: EmptyStateProps) {
       detail={props.hasTabs ? null : t("terminals.empty.noneDetail")}
     >
       <PaneAction
+        primary
         ref={(el) => {
           buttonEl = el;
           props.triggerRef(el);

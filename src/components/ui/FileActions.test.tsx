@@ -82,4 +82,28 @@ describe("FileActionsMenu", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(copyAnnouncement()?.message).toBe(t("common.actions.copied"));
   });
+
+  it("portals FileActionsMenu into its ancestor dialog root rather than an inner clipped wrapper", () => {
+    dispose = render(
+      () => (
+        <div role="dialog" data-test-dialog="">
+          <div data-test-body="">
+            <FileActionsMenu
+              file={{ path: "/tmp/readme.md", origin: LOCAL_FILE_ORIGIN }}
+              onError={() => {}}
+            />
+          </div>
+        </div>
+      ),
+      document.body,
+    );
+    const dialog = document.querySelector<HTMLElement>("[data-test-dialog]")!;
+    const body = document.querySelector<HTMLElement>("[data-test-body]")!;
+    const trigger = body.querySelector<HTMLButtonElement>('button[aria-label="File actions"]')!;
+    trigger.click();
+
+    const menu = document.querySelector<HTMLElement>('[role="menu"][aria-label="File actions"]')!;
+    expect(menu.parentElement?.parentElement).toBe(dialog);
+    expect(body.contains(menu)).toBe(false);
+  });
 });

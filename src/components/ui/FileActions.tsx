@@ -154,6 +154,7 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
         when={open()}
         anchor={() => triggerEl}
         place={props.place ?? placeClippedMenu}
+        portal="dialog"
         motion={popoverMotion()}
         byKeyboard={openedByKeyboard()}
         initialFocus={openedByKeyboard() && openEdge() === "first" ? MENU_ITEM_FIRST : undefined}

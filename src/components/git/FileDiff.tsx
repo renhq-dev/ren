@@ -17,6 +17,7 @@ import {
 } from "../../lib/timeline/virtualLines";
 import { DiffLines, DiffRow } from "../timeline/ToolDetail";
 import { DiffCounts } from "../ui/DiffCounts";
+import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
 import styles from "./FileDiff.module.css";
 
@@ -96,9 +97,7 @@ export function FileDiff(props: FileDiffProps) {
                   }
                   data-tooltip-overflow={props.file?.oldPath ? undefined : "true"}
                 >
-                  <span class={styles.dir} translate="no">
-                    {shown()}
-                  </span>
+                  <MiddleTruncate class={styles.dir} text={shown()} />
                 </h3>
               )}
             </Show>

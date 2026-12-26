@@ -5,6 +5,7 @@ import type { GitViewItem, GitViewKey } from "../../lib/git/locationDiff";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { t } from "../../lib/i18n/runtime";
 import { resolveTabKey } from "../../lib/interaction/tabs";
+import { BaseButton } from "../ui/BaseButton";
 import split from "../ui/SplitDialog.module.css";
 import { GitRailHeader } from "./BranchPill";
 import styles from "./GitView.module.css";
@@ -65,8 +66,7 @@ function GitNav(props: {
         {(item) => {
           const active = () => item().id === props.value;
           return (
-            <button
-              type="button"
+            <BaseButton
               role="tab"
               id={props.tabId(item().id)}
               aria-controls={active() ? props.panelId : undefined}
@@ -93,7 +93,7 @@ function GitNav(props: {
               <Show when={item().count}>
                 {(count) => <span class={styles.navCount}>{count()}</span>}
               </Show>
-            </button>
+            </BaseButton>
           );
         }}
       </Keyed>

@@ -795,4 +795,49 @@ describe("GitView changes pane", () => {
     expect(fileKeys()).toEqual(["src/new1.ts", "src/new2.ts"]);
     expect(refreshBtn()).toBeNull();
   });
+
+  it("gates DiffViewButton focus on keyboard open and supports ArrowDown/ArrowUp open and entry", async () => {
+    mount([fixtureFile("src/a.ts"), fixtureFile("src/b.ts")], null, false);
+
+    const trigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    trigger.focus();
+
+    trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(trigger);
+
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
+    expect(document.querySelector<HTMLElement>("[data-popover]")?.getAttribute("data-motion")).toBe(
+      "none",
+    );
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.activeElement).toBe(trigger);
+
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+    );
+    await new Promise((r) => requestAnimationFrame(r));
+    const items = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[role="menu"][aria-label="View files"] [role="menuitemradio"]',
+      ),
+    ];
+    expect(document.activeElement).toBe(items.at(-1));
+  });
 });
