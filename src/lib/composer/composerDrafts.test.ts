@@ -1,4 +1,4 @@
-import { createRenderEffect, createRoot, createSignal } from "solid-js";
+import { createEffect, createRenderEffect, createRoot, createSignal, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createComposerDelivery } from "./composerDelivery";
 import {
@@ -44,6 +44,9 @@ const tick = () => new Promise<void>((r) => setTimeout(r));
 let dispose = () => {};
 afterEach(() => {
   dispose();
+  dispose = () => {};
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.mocked(attachImages).mockReset();
 });
 
@@ -464,5 +467,187 @@ describe("composer draft persistence", () => {
       a1: "keep me",
       a3: "line 1\nline 2",
     });
+  });
+
+  it("debounces typing into a single write across 50 populated drafts and flushes synchronously on pagehide, visibility hidden, thread switch, clear, send, and dispose", async () => {
+    vi.useFakeTimers();
+    const store = new Map<string, string>();
+    const setItem = vi.fn((key: string, value: string) => {
+      store.set(key, value);
+    });
+    const removeItem = vi.fn((key: string) => {
+      store.delete(key);
+    });
+    const getItem = vi.fn((key: string) => store.get(key) ?? null);
+    vi.stubGlobal("localStorage", { getItem, setItem, removeItem });
+
+    const windowListeners = new Map<string, Set<() => void>>();
+    vi.stubGlobal("window", {
+      addEventListener: (type: string, fn: () => void) => {
+        if (!windowListeners.has(type)) windowListeners.set(type, new Set());
+        windowListeners.get(type)!.add(fn);
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        windowListeners.get(type)?.delete(fn);
+      },
+    });
+
+    const docListeners = new Map<string, Set<() => void>>();
+    let visibilityState: DocumentVisibilityState = "visible";
+    vi.stubGlobal("document", {
+      get visibilityState() {
+        return visibilityState;
+      },
+      addEventListener: (type: string, fn: () => void) => {
+        if (!docListeners.has(type)) docListeners.set(type, new Set());
+        docListeners.get(type)!.add(fn);
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        docListeners.get(type)?.delete(fn);
+      },
+    });
+
+    const seed: Record<string, string> = {};
+    for (let i = 0; i < 50; i++) seed[`d${i}`] = `draft-${i}`;
+    store.set("ren.drafts.v1", JSON.stringify(seed));
+
+    const t = setup();
+    t.setThreadId("d49");
+    setItem.mockClear();
+
+    let typed = "";
+    for (let i = 0; i < 50; i++) {
+      typed += "a";
+      t.drafts.commitText(typed, []);
+    }
+    expect(setItem).toHaveBeenCalledTimes(0);
+
+    vi.advanceTimersByTime(249);
+    expect(setItem).toHaveBeenCalledTimes(0);
+    vi.advanceTimersByTime(1);
+    expect(setItem).toHaveBeenCalledTimes(1);
+    expect(parseSavedDrafts(store.get("ren.drafts.v1") ?? null).d49).toBe(typed);
+
+    t.drafts.commitText("pagehide text", []);
+    expect(setItem).toHaveBeenCalledTimes(1);
+    for (const fn of windowListeners.get("pagehide") ?? []) fn();
+    expect(setItem).toHaveBeenCalledTimes(2);
+    expect(parseSavedDrafts(store.get("ren.drafts.v1") ?? null).d49).toBe("pagehide text");
+    vi.advanceTimersByTime(300);
+    expect(setItem).toHaveBeenCalledTimes(2);
+
+    t.drafts.commitText("hidden text", []);
+    visibilityState = "visible";
+    for (const fn of docListeners.get("visibilitychange") ?? []) fn();
+    expect(setItem).toHaveBeenCalledTimes(2);
+    visibilityState = "hidden";
+    for (const fn of docListeners.get("visibilitychange") ?? []) fn();
+    expect(setItem).toHaveBeenCalledTimes(3);
+    expect(parseSavedDrafts(store.get("ren.drafts.v1") ?? null).d49).toBe("hidden text");
+
+    visibilityState = "visible";
+    t.drafts.commitText("switch text", []);
+    expect(setItem).toHaveBeenCalledTimes(3);
+    t.setThreadId("d48");
+    expect(setItem).toHaveBeenCalledTimes(4);
+    expect(parseSavedDrafts(store.get("ren.drafts.v1") ?? null).d49).toBe("switch text");
+
+    t.drafts.commitText("", []);
+    expect(setItem).toHaveBeenCalledTimes(5);
+    expect(parseSavedDrafts(store.get("ren.drafts.v1") ?? null).d48).toBeUndefined();
+
+    t.drafts.commitText("send me", []);
+    expect(setItem).toHaveBeenCalledTimes(5);
+    const sending = t.send("d48");
+    expect(setItem).toHaveBeenCalledTimes(6);
+    expect(parseSavedDrafts(store.get("ren.drafts.v1") ?? null).d48).toBeUndefined();
+    must(t.sends[0]).resolve({ messageId: "m-1" });
+    await sending;
+
+    t.drafts.commitText("dispose text", []);
+    expect(setItem).toHaveBeenCalledTimes(6);
+    dispose();
+    dispose = () => {};
+    expect(setItem).toHaveBeenCalledTimes(7);
+    expect(parseSavedDrafts(store.get("ren.drafts.v1") ?? null).d48).toBe("dispose text");
+    expect(windowListeners.get("pagehide")?.size ?? 0).toBe(0);
+    expect(docListeners.get("visibilitychange")?.size ?? 0).toBe(0);
+  });
+
+  it("flushes restored failed sends immediately while hidden and never resurrects synchronously reconciled drafts", async () => {
+    vi.useFakeTimers();
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    });
+    let visibilityState: DocumentVisibilityState = "visible";
+    vi.stubGlobal("document", {
+      get visibilityState() {
+        return visibilityState;
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    });
+
+    const t = setup();
+    t.drafts.commitText("important prompt", []);
+    const sending = t.send("a");
+    expect(parseSavedDrafts(store.get("ren.drafts.v1") ?? null).a).toBeUndefined();
+
+    visibilityState = "hidden";
+    must(t.sends[0]).reject(new Error("offline"));
+    await sending;
+    expect(parseSavedDrafts(store.get("ren.drafts.v1") ?? null).a).toBe("important prompt");
+
+    dispose();
+    dispose = () => {};
+    visibilityState = "visible";
+    store.clear();
+
+    const confirmed = new Set(["m-confirmed"]);
+    const { drafts: reconciledDrafts, stop } = createRoot((d) => {
+      const [threadId] = createSignal<string | null>("a");
+      const drafts = createComposerDrafts({
+        threadId,
+        draft: () => null,
+        threads: () => [],
+        client: () => null,
+        creating: () => false,
+      });
+      createEffect(() => {
+        const cur = drafts.snapshot("a");
+        if (cur.rejectedSend && confirmed.has(cur.rejectedSend.messageId)) {
+          untrack(() => drafts.reconcileConfirmed("a", confirmed));
+        }
+      });
+      return { drafts, stop: d };
+    });
+    try {
+      reconciledDrafts.update("a", (cur) =>
+        restoreRejectedSend(
+          cur,
+          {
+            text: "already delivered",
+            mentions: [],
+            images: [],
+            attachments: [],
+            messageId: "m-confirmed",
+          },
+          "Transport closed",
+        ),
+      );
+      expect(parseSavedDrafts(store.get("ren.drafts.v1") ?? null).a).toBeUndefined();
+      vi.advanceTimersByTime(500);
+      expect(parseSavedDrafts(store.get("ren.drafts.v1") ?? null).a).toBeUndefined();
+    } finally {
+      stop();
+    }
+    expect(parseSavedDrafts(store.get("ren.drafts.v1") ?? null).a).toBeUndefined();
   });
 });

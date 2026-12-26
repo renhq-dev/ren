@@ -216,7 +216,7 @@ export function createTopOverlayInset(options: {
 }
 
 interface TimelineViewportOptimisticSink {
-  sendSeqFor: (threadId: string | null) => number;
+  lastSend: () => { readonly threadId: string; readonly seq: number } | null;
   messagesFor: (threadId: string | null) => readonly unknown[];
 }
 
@@ -265,22 +265,17 @@ export function bindTimelineViewportEffects(options: {
     ),
   );
 
-  let lastSendThreadId: string | null = null;
-  let lastSendSeq = 0;
-  const consumedSends = new Map<string, number>();
+  let prevThreadId: string | null = null;
+  let handledSeq = 0;
   createEffect(() => {
     const id = options.threadId();
-    const seq = options.optimistic()?.sendSeqFor(id) ?? 0;
+    const last = options.optimistic()?.lastSend() ?? null;
     const creating = options.creating();
-    const consumed = id === null ? 0 : (consumedSends.get(id) ?? 0);
-    const sent =
-      id !== null &&
-      seq > 0 &&
-      (id === lastSendThreadId ? seq > lastSendSeq : creating && seq > consumed);
-    lastSendThreadId = id;
-    lastSendSeq = seq;
-    if (!sent || !id) return;
-    consumedSends.set(id, seq);
+    const sameThread = id === prevThreadId;
+    prevThreadId = id;
+    if (!id || !last || last.threadId !== id || last.seq <= handledSeq) return;
+    handledSeq = last.seq;
+    if (!sameThread && !creating) return;
     threadArrival.cancel();
     const message = untrack(() => options.optimistic()?.messagesFor(id) ?? []).at(-1);
     anchor.grace(450);

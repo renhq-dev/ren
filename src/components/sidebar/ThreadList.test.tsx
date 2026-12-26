@@ -1151,4 +1151,49 @@ describe("ThreadList contract", () => {
     document.querySelector<HTMLButtonElement>('[data-arm="archive"]')!.click();
     expect(onDismissFailed).toHaveBeenCalledExactlyOnceWith("e1");
   });
+
+  it("toggles menu-open state on only the targeted thread, folder, or sort trigger", () => {
+    mountList({
+      initialState: {
+        ...DEFAULT_SIDEBAR_STATE,
+        folders: [
+          { id: "f1", name: "Work" },
+          { id: "f2", name: "Personal" },
+        ],
+        agentFolders: { ft1: "f1" },
+      },
+      threads: [
+        makeThread("ft1", "Folder task"),
+        makeThread("t1", "Inbox one"),
+        makeThread("t2", "Inbox two"),
+      ],
+    });
+    const expandedLabels = () =>
+      [...listEl().querySelectorAll<HTMLButtonElement>('button[aria-expanded="true"]')]
+        .map((el) => el.getAttribute("aria-label") ?? el.textContent?.trim())
+        .filter((label) => !["Folders", "Inbox", "Work", "Personal"].includes(label ?? ""));
+
+    const t1Btn = listEl().querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for Inbox one"]',
+    )!;
+    const t2Btn = listEl().querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for Inbox two"]',
+    )!;
+    const f1Btn = listEl().querySelector<HTMLButtonElement>(
+      'button[aria-label="Folder actions for Work"]',
+    )!;
+    const sortBtn = listEl().querySelector<HTMLButtonElement>('button[aria-label^="Sort"]')!;
+
+    expect(expandedLabels()).toEqual([]);
+    t1Btn.click();
+    expect(expandedLabels()).toEqual(["Actions for Inbox one"]);
+    t2Btn.click();
+    expect(expandedLabels()).toEqual(["Actions for Inbox two"]);
+    f1Btn.click();
+    expect(expandedLabels()).toEqual(["Folder actions for Work"]);
+    sortBtn.click();
+    expect(expandedLabels()).toEqual([sortBtn.getAttribute("aria-label")]);
+    sortBtn.click();
+    expect(expandedLabels()).toEqual([]);
+  });
 });

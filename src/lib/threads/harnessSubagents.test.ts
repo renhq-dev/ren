@@ -345,6 +345,8 @@ describe("createHarnessSubagentStore", () => {
       await flush();
       expect(listProviderSubagents).toHaveBeenCalledWith("arch-1");
       expect(store.forThread("arch-1").map((s) => s.id)).toEqual(["h-done"]);
+      expect(store.forThread(null)).toEqual([]);
+      expect(store.forThread("missing")).toEqual([]);
       expect([...store.runningThreadIds()]).toEqual([]);
       dispose();
     });

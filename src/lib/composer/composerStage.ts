@@ -15,27 +15,9 @@ export interface ComposerStageAnchor {
   lift: number;
 }
 
-interface StageBox {
-  getBoundingClientRect(): { bottom: number };
-  getClientRects(): { length: number };
-}
-
 interface StageRectBox {
   getBoundingClientRect(): { top: number; bottom: number };
   getClientRects(): { length: number };
-}
-
-export function composerLift(stageBottom: number, slotBottom: number): number {
-  if (!Number.isFinite(stageBottom) || !Number.isFinite(slotBottom)) return 0;
-  return Math.max(0, Math.round(stageBottom - slotBottom));
-}
-
-export function measureComposerLift(
-  stage: StageBox | undefined,
-  slot: StageBox | undefined,
-): number {
-  if (!stage || !slot || slot.getClientRects().length === 0) return 0;
-  return composerLift(stage.getBoundingClientRect().bottom, slot.getBoundingClientRect().bottom);
 }
 
 export function composerStageAnchor(

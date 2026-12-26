@@ -58,6 +58,7 @@ export function createHarnessesStore(
   let cachedHarnessConfig: Record<string, unknown> | null = null;
   let cachedAccounts: readonly AlternateAccount[] = [];
   let cachedDefaultDirs: ReadonlyMap<string, string> = new Map();
+  let cachedAcpIds: ReadonlySet<string> = new Set();
 
   const syncDerivedConfig = () => {
     const cfg = hostConfig.config();
@@ -67,12 +68,14 @@ export function createHarnessesStore(
       cachedHarnessConfig = null;
       cachedAccounts = [];
       cachedDefaultDirs = new Map();
+      cachedAcpIds = new Set();
       return;
     }
     const providers = readRecord(cfg.providers) ?? {};
     cachedHarnessConfig = providers;
     cachedAccounts = parseAlternateAccounts(providers);
     cachedDefaultDirs = parseParentConfigDirs(providers);
+    cachedAcpIds = new Set(parseAcpHarnessIds(providers));
   };
 
   const harnessConfig = () => {
@@ -234,7 +237,10 @@ export function createHarnessesStore(
     }
   };
 
-  const acpHarnessIds = () => new Set(parseAcpHarnessIds(harnessConfig()));
+  const acpHarnessIds = () => {
+    syncDerivedConfig();
+    return cachedAcpIds;
+  };
 
   return {
     harnesses,

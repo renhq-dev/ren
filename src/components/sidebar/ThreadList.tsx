@@ -207,15 +207,17 @@ export function ThreadList(props: ThreadListProps) {
     if (menu) menu.anchor.element = element;
   };
 
-  const isThreadMenuOpen = (threadId: string) => {
+  const openThreadMenuId = createMemo(() => {
     const m = openMenu();
-    return m?.kind === "agent" && m.threadId === threadId;
-  };
+    return m?.kind === "agent" ? m.threadId : null;
+  });
+  const isThreadMenuOpen = createSelector<string | null, string>(openThreadMenuId);
 
-  const isFolderMenuOpen = (folderId: string) => {
+  const openFolderMenuId = createMemo(() => {
     const m = openMenu();
-    return m?.kind === "folder" && m.folderId === folderId;
-  };
+    return m?.kind === "folder" ? m.folderId : null;
+  });
+  const isFolderMenuOpen = createSelector<string | null, string>(openFolderMenuId);
 
   const isSortMenuOpen = createMemo(() => openMenu()?.kind === "sort");
 

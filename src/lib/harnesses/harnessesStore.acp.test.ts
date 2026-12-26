@@ -84,11 +84,14 @@ describe("harnessesStore ACP contract", () => {
       },
     });
     expect(store.isAcpHarness("qwen-code")).toBe(true);
+    expect(store.isAcpHarness("  QWEN-CODE ")).toBe(true);
+    expect(store.isAcpHarness("claude")).toBe(false);
     expect(store.details().get("qwen-code")?.installation?.inspection?.status).toBe(
       "not_installed",
     );
 
     expect(await store.removeHarness("qwen-code", "Qwen Code")).toBe(true);
+    expect(store.isAcpHarness("qwen-code")).toBe(false);
     expect(store.details().has("qwen-code")).toBe(false);
 
     vi.mocked(client.admin.inspectProviderInstallation).mockResolvedValueOnce({

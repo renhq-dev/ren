@@ -1,8 +1,18 @@
-import { batch, createMemo, createSignal, type Accessor } from "solid-js";
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  untrack,
+  type Accessor,
+} from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
+import { onVisibilityChange } from "../platform/wake";
 import { isInsideSurrogatePair, isRecord, isSafeRecordKey } from "../records";
 import {
   attachFiles,
@@ -26,6 +36,7 @@ import type { RenDaemonClient } from "../daemon/daemon";
 import { isImageQueueAttachment, mergeQueueAttachments, type QueueAttachment } from "./queue";
 
 const DRAFTS_STORAGE_KEY = "ren.drafts.v1";
+const DRAFT_PERSIST_DEBOUNCE_MS = 250;
 const MAX_STORED_DRAFTS = 50;
 const MAX_DRAFT_CHARS = 32_768;
 
@@ -376,20 +387,82 @@ export function createComposerDrafts(input: {
 }) {
   const [drafts, setDrafts] = createSignal<Record<string, ThreadDraft>>(buildInitialDrafts());
   const [readingByKey, setReadingByKey] = createSignal<Record<string, number>>({});
+  let persistTimer: ReturnType<typeof setTimeout> | null = null;
+  let dirty = false;
+  let updateSeq = 0;
+
+  const isDocumentHidden = (): boolean => {
+    if (typeof document === "undefined") return false;
+    const { visibilityState, hidden } = document as Partial<
+      Pick<Document, "visibilityState" | "hidden">
+    >;
+    return typeof visibilityState === "string" ? visibilityState === "hidden" : Boolean(hidden);
+  };
+
+  const clearPersistTimer = () => {
+    if (persistTimer !== null) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+  };
+
+  const flushPersist = () => {
+    clearPersistTimer();
+    if (!dirty) return;
+    dirty = false;
+    persistDraftsMap(untrack(drafts));
+  };
+
+  const schedulePersist = (immediate: boolean) => {
+    dirty = true;
+    if (immediate) {
+      flushPersist();
+      return;
+    }
+    clearPersistTimer();
+    persistTimer = setTimeout(flushPersist, DRAFT_PERSIST_DEBOUNCE_MS);
+  };
+
+  const stopVisibility = onVisibilityChange((hidden) => {
+    if (hidden) flushPersist();
+  });
+  if (typeof window !== "undefined") {
+    window.addEventListener("pagehide", flushPersist);
+  }
+  createEffect(
+    on(() => [input.threadId(), input.draft() !== null] as const, flushPersist, { defer: true }),
+  );
+  onCleanup(() => {
+    stopVisibility();
+    if (typeof window !== "undefined") {
+      window.removeEventListener("pagehide", flushPersist);
+    }
+    flushPersist();
+  });
 
   const readDraft = (map: Readonly<Record<string, ThreadDraft>>, id: string): ThreadDraft =>
     Object.hasOwn(map, id) ? (map[id] ?? EMPTY_DRAFT) : EMPTY_DRAFT;
 
   const update = (id: string, updater: (cur: ThreadDraft) => ThreadDraft) => {
+    const pending = { seq: 0, immediate: false };
     setDrafts((prev) => {
       const cur = readDraft(prev, id);
       const updated = updater(cur);
       const next = { ...prev, [id]: updated };
-      if (updated.text !== cur.text || updated.mentions !== cur.mentions) {
-        persistDraftsMap(next);
+      const mentionsChanged =
+        updated.mentions !== cur.mentions &&
+        (updated.mentions.length > 0 || cur.mentions.length > 0);
+      if (updated.text !== cur.text || mentionsChanged) {
+        pending.seq = ++updateSeq;
+        pending.immediate = updated.text.length === 0 || isDocumentHidden();
+        dirty = true;
+      } else if (updated.text.length === 0 && dirty) {
+        pending.seq = ++updateSeq;
+        pending.immediate = true;
       }
       return next;
     });
+    if (dirty && pending.seq === updateSeq) schedulePersist(pending.immediate);
   };
 
   const snapshot = (id: string): ThreadDraft => readDraft(drafts(), id);

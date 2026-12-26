@@ -1,14 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeAnimatable } from "../../test/waapi";
 import {
-  composerLift,
   composerStageAnchor,
   ghostExit,
   glideDistance,
   glidesToDock,
   glideToDock,
   measureComposerAnchor,
-  measureComposerLift,
 } from "./composerStage";
 
 const box = (bottom: number, shown = true, top = bottom - 108) => ({
@@ -19,20 +17,6 @@ const box = (bottom: number, shown = true, top = bottom - 108) => ({
 afterEach(() => vi.unstubAllGlobals());
 
 describe("composer stage", () => {
-  it("lifts the composer from the dock up to its slot and never pushes it below the dock", () => {
-    expect(composerLift(800, 512.4)).toBe(288);
-    expect(composerLift(800, 800)).toBe(0);
-    expect(composerLift(620, 700)).toBe(0);
-    expect(composerLift(Number.NaN, 400)).toBe(0);
-  });
-
-  it("measures no lift without a visible slot", () => {
-    expect(measureComposerLift(box(800), box(500))).toBe(300);
-    expect(measureComposerLift(box(800), box(500, false))).toBe(0);
-    expect(measureComposerLift(box(800), undefined)).toBe(0);
-    expect(measureComposerLift(undefined, box(500))).toBe(0);
-  });
-
   it("glides only when a send drops a lifted composer to the dock", () => {
     expect(glidesToDock(300, 0, true)).toBe(true);
     expect(glidesToDock(300, 0, false)).toBe(false);

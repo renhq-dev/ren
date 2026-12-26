@@ -903,7 +903,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
           Boolean(unsub) && startDrops === connDrops && untrack(options.connState) === "connected";
         batch(() => {
           if (pendingStatus !== null) {
-            if (pendingStatus !== "running" && pendingStatus !== "initializing") {
+            if (!isTurnActive(pendingStatus)) {
               setStreamBusy(false);
               clearStartingIfSettled(threadId);
             }
@@ -976,12 +976,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
             return visible;
           });
           stampCachedTimeline(threadId, page.agent?.updatedAt);
-          if (
-            pendingStatus !== null &&
-            pendingStatus !== "running" &&
-            pendingStatus !== "initializing" &&
-            !untrack(streamBusy)
-          ) {
+          if (pendingStatus !== null && !isTurnActive(pendingStatus) && !untrack(streamBusy)) {
             setTurnFloor(currentTimelineFloor());
           }
           if (settledKey !== undefined) setStreamingItemKey(settledKey);
@@ -1378,7 +1373,6 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   return {
     items,
     renderedThreadId,
-    activeThreadId: () => current?.threadId ?? null,
     clockResets,
     loading,
     switching,
@@ -1399,7 +1393,6 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     historyVersion,
     loadOlder,
     ensureLoaded,
-    commitPendingLive,
     prepareForSentTurn,
     reload,
     resync,

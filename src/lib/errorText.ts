@@ -153,12 +153,12 @@ type KnownDaemonErrorCode =
   | "auth_failed"
   | "self_host";
 
-const KNOWN_DAEMON_CODES: ReadonlyArray<readonly [RegExp, KnownDaemonErrorCode]> = [
-  [/^DAEMON_CONNECTION_LOST$/, "daemon_connection_lost"],
-  [/^DAEMON_REQUEST_TIMEOUT$/, "daemon_request_timeout"],
-  [/^auth_failed$/, "auth_failed"],
-  [/^self_host$/, "self_host"],
-];
+const KNOWN_DAEMON_CODES: Readonly<Record<string, KnownDaemonErrorCode>> = {
+  DAEMON_CONNECTION_LOST: "daemon_connection_lost",
+  DAEMON_REQUEST_TIMEOUT: "daemon_request_timeout",
+  auth_failed: "auth_failed",
+  self_host: "self_host",
+};
 
 type LegacyPatternKey =
   | "errors.common.connectionLost"
@@ -167,13 +167,13 @@ type LegacyPatternKey =
   | "errors.common.requestTimedOut"
   | "errors.common.timedOut";
 
-const LEGACY_PATTERNS: ReadonlyArray<readonly [RegExp, LegacyPatternKey]> = [
-  [/^Connection lost$/, "errors.common.connectionLost"],
-  [/^Host is offline\.$/, "errors.common.hostOffline"],
-  [/^Not connected$/, "errors.common.notConnected"],
-  [/^Request timed out$/, "errors.common.requestTimedOut"],
-  [/^Timed out$/, "errors.common.timedOut"],
-];
+const LEGACY_PATTERNS: Readonly<Record<string, LegacyPatternKey>> = {
+  "Connection lost": "errors.common.connectionLost",
+  "Host is offline.": "errors.common.hostOffline",
+  "Not connected": "errors.common.notConnected",
+  "Request timed out": "errors.common.requestTimedOut",
+  "Timed out": "errors.common.timedOut",
+};
 
 export type ClassifiedError =
   | { readonly kind: "empty" }
@@ -254,18 +254,13 @@ function extractRawText(err: unknown, stripRequestFailed: boolean): string {
 }
 
 function parseKnownDaemonCode(value: unknown): KnownDaemonErrorCode | null {
-  if (typeof value !== "string") return null;
-  for (const [pattern, code] of KNOWN_DAEMON_CODES) {
-    if (pattern.test(value)) return code;
-  }
-  return null;
+  return typeof value === "string" && Object.hasOwn(KNOWN_DAEMON_CODES, value)
+    ? (KNOWN_DAEMON_CODES[value] ?? null)
+    : null;
 }
 
 function matchLegacyPattern(text: string): LegacyPatternKey | null {
-  for (const [pattern, key] of LEGACY_PATTERNS) {
-    if (pattern.test(text)) return key;
-  }
-  return null;
+  return Object.hasOwn(LEGACY_PATTERNS, text) ? (LEGACY_PATTERNS[text] ?? null) : null;
 }
 
 function matchLegacySdkSegments(text: string): readonly LegacySdkSegment[] | null {
@@ -349,56 +344,37 @@ export function classifyError(err: unknown, options: ClassifyErrorOptions = {}):
   return { kind: "passthrough", text };
 }
 
-function presentEdgeError(code: EdgeErrorCode, translator: Translator): string {
-  switch (code) {
-    case "edge.bad_request":
-      return translator.t("errors.edge.badRequest");
-    case "edge.forbidden":
-      return translator.t("errors.edge.forbidden");
-    case "edge.internal_error":
-      return translator.t("errors.edge.internalError");
-    case "edge.invalid_request":
-      return translator.t("errors.edge.invalidRequest");
-    case "edge.invalid_token":
-      return translator.t("errors.edge.invalidToken");
-    case "edge.method_not_allowed":
-      return translator.t("errors.edge.methodNotAllowed");
-    case "edge.not_found":
-      return translator.t("errors.edge.notFound");
-    case "edge.open_local.failed":
-      return translator.t("errors.edge.openLocalFailed");
-    case "edge.open_local.invalid_request":
-      return translator.t("errors.edge.openLocalInvalid");
-    case "edge.open_local.launchable_file":
-      return translator.t("errors.edge.openLocalLaunchable");
-    case "edge.open_local.macos_only":
-      return translator.t("errors.edge.openLocalMacosOnly");
-    case "edge.open_local.path_not_absolute":
-      return translator.t("errors.edge.openLocalPathNotAbsolute");
-    case "edge.payload_too_large":
-      return translator.t("errors.edge.payloadTooLarge");
-    case "edge.range_not_satisfiable":
-      return translator.t("errors.edge.rangeNotSatisfiable");
-    case "edge.remote_access_failed":
-      return translator.t("errors.edge.remoteAccessFailed");
-    case "edge.remote_access_invalid":
-      return translator.t("errors.edge.remoteAccessInvalid");
-    case "edge.restart_unavailable":
-      return translator.t("errors.edge.restartUnavailable");
-    case "edge.unsupported_media_type":
-      return translator.t("errors.edge.unsupportedMediaType");
-    case "edge.voice_config_invalid":
-      return translator.t("errors.edge.voiceConfigInvalid");
-    case "edge.voice_config_save_failed":
-      return translator.t("errors.edge.voiceConfigSaveFailed");
-    case "edge.voice_test_failed":
-      return translator.t("errors.edge.voiceTestFailed");
-    case "edge.voice_test_invalid":
-      return translator.t("errors.edge.voiceTestInvalid");
-    default:
-      return code satisfies never;
-  }
-}
+const EDGE_ERROR_KEYS = {
+  "edge.bad_request": "errors.edge.badRequest",
+  "edge.forbidden": "errors.edge.forbidden",
+  "edge.internal_error": "errors.edge.internalError",
+  "edge.invalid_request": "errors.edge.invalidRequest",
+  "edge.invalid_token": "errors.edge.invalidToken",
+  "edge.method_not_allowed": "errors.edge.methodNotAllowed",
+  "edge.not_found": "errors.edge.notFound",
+  "edge.open_local.failed": "errors.edge.openLocalFailed",
+  "edge.open_local.invalid_request": "errors.edge.openLocalInvalid",
+  "edge.open_local.launchable_file": "errors.edge.openLocalLaunchable",
+  "edge.open_local.macos_only": "errors.edge.openLocalMacosOnly",
+  "edge.open_local.path_not_absolute": "errors.edge.openLocalPathNotAbsolute",
+  "edge.payload_too_large": "errors.edge.payloadTooLarge",
+  "edge.range_not_satisfiable": "errors.edge.rangeNotSatisfiable",
+  "edge.remote_access_failed": "errors.edge.remoteAccessFailed",
+  "edge.remote_access_invalid": "errors.edge.remoteAccessInvalid",
+  "edge.restart_unavailable": "errors.edge.restartUnavailable",
+  "edge.unsupported_media_type": "errors.edge.unsupportedMediaType",
+  "edge.voice_config_invalid": "errors.edge.voiceConfigInvalid",
+  "edge.voice_config_save_failed": "errors.edge.voiceConfigSaveFailed",
+  "edge.voice_test_failed": "errors.edge.voiceTestFailed",
+  "edge.voice_test_invalid": "errors.edge.voiceTestInvalid",
+} as const satisfies Record<EdgeErrorCode, string>;
+
+const DAEMON_CODE_KEYS = {
+  daemon_connection_lost: "errors.daemon.connectionLost",
+  daemon_request_timeout: "errors.daemon.requestTimeout",
+  auth_failed: "errors.daemon.authFailed",
+  self_host: "errors.daemon.selfHost",
+} as const satisfies Record<KnownDaemonErrorCode, string>;
 
 function presentVoiceLiveError(
   reason: VoiceLiveErrorReason,
@@ -458,21 +434,6 @@ function presentVoiceLiveError(
   }
 }
 
-function presentDaemonCode(code: KnownDaemonErrorCode, translator: Translator): string {
-  switch (code) {
-    case "daemon_connection_lost":
-      return translator.t("errors.daemon.connectionLost");
-    case "daemon_request_timeout":
-      return translator.t("errors.daemon.requestTimeout");
-    case "auth_failed":
-      return translator.t("errors.daemon.authFailed");
-    case "self_host":
-      return translator.t("errors.daemon.selfHost");
-    default:
-      return code satisfies never;
-  }
-}
-
 function matchCase(word: string, term: string): string {
   const head = term[0];
   return head && /^[A-Z]/.test(word) ? head.toUpperCase() + term.slice(1) : term;
@@ -512,7 +473,7 @@ export function presentClassifiedError(
       return options.fallback ?? active?.t("errors.common.generic") ?? "";
     case "edge":
       return active
-        ? presentEdgeError(classified.code, active)
+        ? active.t(EDGE_ERROR_KEYS[classified.code])
         : classified.rawMessage || (options.fallback ?? "");
     case "voice_live":
       return active
@@ -520,7 +481,7 @@ export function presentClassifiedError(
         : classified.rawMessage || (options.fallback ?? "");
     case "daemon_code":
       return active
-        ? presentDaemonCode(classified.code, active)
+        ? active.t(DAEMON_CODE_KEYS[classified.code])
         : classified.rawMessage || (options.fallback ?? "");
     case "legacy_pattern":
       return active ? active.t(classified.key) : classified.rawMessage;

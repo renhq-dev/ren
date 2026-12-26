@@ -57,7 +57,7 @@ export interface OptimisticStore {
   sendingNowMaskFor(threadId: string | null): ReadonlySet<string>;
   isStarting(threadId: string | null): boolean;
   startingThreadIds(): ReadonlySet<string>;
-  sendSeqFor(threadId: string | null): number;
+  lastSend(): { readonly threadId: string; readonly seq: number } | null;
   startSend(options: {
     id: string;
     threadId: string;
@@ -151,7 +151,10 @@ export function createOptimisticStore(): OptimisticStore {
   const [queueByThread, setQueueByThread] = createSignal<
     Partial<Record<string, RenAgentQueueItem[]>>
   >({});
-  const [sendSeqByThread, setSendSeqByThread] = createSignal<Partial<Record<string, number>>>({});
+  const [lastSend, setLastSend] = createSignal<{
+    readonly threadId: string;
+    readonly seq: number;
+  } | null>(null);
   const [sendingNowMaskByThread, setSendingNowMaskByThread] = createSignal<
     Partial<Record<string, ReadonlySet<string>>>
   >({});
@@ -233,10 +236,7 @@ export function createOptimisticStore(): OptimisticStore {
       ...prev,
       [threadId]: [...(prev[threadId] ?? []), entry],
     }));
-    setSendSeqByThread((prev) => ({
-      ...prev,
-      [threadId]: (prev[threadId] ?? 0) + 1,
-    }));
+    setLastSend((prev) => ({ threadId, seq: (prev?.seq ?? 0) + 1 }));
   };
 
   const ackSend = (
@@ -346,10 +346,7 @@ export function createOptimisticStore(): OptimisticStore {
           .map(([threadId]) => threadId),
       );
     },
-    sendSeqFor(threadId) {
-      if (!threadId) return 0;
-      return sendSeqByThread()[threadId] ?? 0;
-    },
+    lastSend,
     startSend,
     startSendNow({ threadId, item, delayMs, startWorking, landsAsUserMessage = true, serverItem }) {
       const { id } = item;

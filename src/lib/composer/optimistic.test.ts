@@ -9,6 +9,7 @@ import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { landsAsUserMessage } from "./queue";
 import { createThreadQueue } from "./threadQueue";
 import { toTimelineItem } from "../timeline/timeline";
+import { bindTimelineViewportEffects } from "../timeline/timelineEffects";
 import { findMatchedOptimisticIds, mergeOptimisticItems } from "../timeline/timelineReconcile";
 import { must } from "../../test/assert";
 
@@ -40,9 +41,9 @@ describe("optimistic store", () => {
     expect([
       store.isStarting("a1"),
       store.isStarting("a2"),
-      store.sendSeqFor("a1"),
+      store.lastSend(),
       must(store.messagesFor("a1")[0]).state,
-    ]).toEqual([true, false, 2, "sending"]);
+    ]).toEqual([true, false, { threadId: "a2", seq: 3 }, "sending"]);
 
     store.rejectSend("a1", "m1");
     expect(store.isStarting("a1")).toBe(true);
@@ -447,5 +448,88 @@ describe("send now", () => {
     expect(rows()).toEqual([]);
     push();
     expect(optimistic.sendingNowMaskFor("t1").has("m2")).toBe(false);
+  });
+});
+
+describe("timeline viewport send effects", () => {
+  it("glides on active-thread sends and creating launches without re-firing on thread switches or background sends", async () => {
+    const optimistic = createOptimisticStore();
+    const grace = vi.fn();
+    const glide = vi.fn();
+    const cancelArrival = vi.fn();
+    const prepareForSentTurn = vi.fn(() => true);
+    const send = (id: string, threadId: string) =>
+      optimistic.startSend({ id, threadId, item: userEcho(id), startWorking: true });
+    const flushMicrotasks = async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+
+    let dispose = () => {};
+    const { setThreadId, setCreating } = createRoot((d) => {
+      dispose = d;
+      const [threadId, setThreadId] = createSignal<string | null>("a");
+      const [creating, setCreating] = createSignal(false);
+      bindTimelineViewportEffects({
+        session: {
+          ready: () => true,
+          loadError: () => null,
+          behind: () => false,
+          prepareForSentTurn,
+        },
+        anchor: { grace, arrive: vi.fn(), sync: vi.fn(), glide },
+        threadArrival: { cancel: cancelArrival },
+        atLatest: () => true,
+        threadId,
+        creating,
+        optimistic: () => optimistic,
+        bottomInset: () => 0,
+        promptOpen: () => false,
+        searchOpen: () => false,
+        onAtBottomChange: () => {},
+      });
+      return { setThreadId, setCreating };
+    });
+
+    try {
+      send("m1", "a");
+      send("m2", "a");
+      await flushMicrotasks();
+      expect(cancelArrival).toHaveBeenCalledTimes(2);
+      expect(grace).toHaveBeenCalledTimes(2);
+      expect(glide).toHaveBeenCalledTimes(2);
+      expect(prepareForSentTurn.mock.calls).toEqual([["a"], ["a"]]);
+
+      setThreadId("b");
+      setThreadId("a");
+      await flushMicrotasks();
+      expect(glide).toHaveBeenCalledTimes(2);
+
+      send("bg1", "b");
+      setThreadId("b");
+      await flushMicrotasks();
+      expect(glide).toHaveBeenCalledTimes(2);
+
+      send("m3", "b");
+      await flushMicrotasks();
+      expect(glide).toHaveBeenCalledTimes(3);
+      expect(prepareForSentTurn).toHaveBeenLastCalledWith("b");
+
+      send("n1", "new-1");
+      setCreating(true);
+      setThreadId("new-1");
+      await flushMicrotasks();
+      expect(glide).toHaveBeenCalledTimes(4);
+      expect(prepareForSentTurn).toHaveBeenLastCalledWith("new-1");
+
+      setThreadId("a");
+      setThreadId("new-1");
+      setCreating(false);
+      await flushMicrotasks();
+      expect(glide).toHaveBeenCalledTimes(4);
+    } finally {
+      dispose();
+      optimistic.dispose();
+    }
   });
 });

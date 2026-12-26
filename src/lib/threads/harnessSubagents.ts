@@ -289,6 +289,17 @@ export function createHarnessSubagentStore(options: {
     readyTracker()?.sync(trackedThreadIds());
   });
 
+  const threadsById = createMemo(() => {
+    const map = new Map<string, Pick<RenAgent, "id" | "status">>();
+    for (const thread of options.threads()) {
+      if (!map.has(thread.id)) map.set(thread.id, thread);
+    }
+    for (const thread of options.archivedThreads?.() ?? []) {
+      if (!map.has(thread.id)) map.set(thread.id, thread);
+    }
+    return map;
+  });
+
   const runningThreadIds = createMemo<ReadonlySet<string>>(
     () => selectThreadIdsWithRunningSubagents(options.threads(), byThread()),
     new Set<string>(),
@@ -298,8 +309,7 @@ export function createHarnessSubagentStore(options: {
   return {
     forThread: (threadId: string | null): readonly HarnessSubagentInfo[] =>
       selectHarnessSubagents(
-        options.threads().find((a) => a.id === threadId) ??
-          options.archivedThreads?.().find((a) => a.id === threadId),
+        threadId !== null ? threadsById().get(threadId) : undefined,
         byThread(),
       ),
     runningThreadIds,
