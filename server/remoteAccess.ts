@@ -24,17 +24,60 @@ import { installHint, runService, servicePaths } from "./service.ts";
 const MAC_APP_CLI = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
 const MAX_ERROR_CHARS = 400;
 const DEFAULT_PORT = Number(new URL(DEFAULT_SERVICE_URL).port);
-const ADMIN_URL_RE = /https:\/\/login\.tailscale\.com\/[^\s"'<>]+(?=\s)/;
+const ADMIN_URL_CANDIDATE_RE =
+  /(?:^|[\s"'(<[])(https:\/\/login\.tailscale\.com\/[^\s"'<>\\`]+)(?=\s)/g;
+const DNS_NAME_RE =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
+const MAX_SECTION_DEPTH = 16;
 
 const stillServed = (port: number) =>
   `Tailscale's settings for port ${port} still point to ren's port.`;
 
+function parseTcpPort(raw: string): number | null {
+  if (!/^[1-9]\d*$/.test(raw)) return null;
+  const port = Number(raw);
+  return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : null;
+}
+
+function hasControlOrBackslash(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || code === 0x5c) return true;
+  }
+  return false;
+}
+
+function isValidAdminUrl(candidate: string): boolean {
+  if (hasControlOrBackslash(candidate)) return false;
+  try {
+    const parsed = new URL(candidate);
+    return (
+      parsed.protocol === "https:" &&
+      parsed.hostname === "login.tailscale.com" &&
+      parsed.port === "" &&
+      parsed.username === "" &&
+      parsed.password === "" &&
+      (parsed.pathname.length > 1 || parsed.search.length > 1)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function extractAdminUrl(output: string): string | null {
+  for (const match of output.matchAll(ADMIN_URL_CANDIDATE_RE)) {
+    const candidate = match[1];
+    if (candidate && isValidAdminUrl(candidate)) return candidate;
+  }
+  return null;
+}
+
 export function findAdminUrl(output: string): string | null {
-  return ADMIN_URL_RE.exec(`${output}\n`)?.[0] ?? null;
+  return extractAdminUrl(`${output}\n`);
 }
 
 export function hasCompleteAdminUrl(output: string): boolean {
-  return ADMIN_URL_RE.test(output);
+  return extractAdminUrl(output) !== null;
 }
 
 function enableArgs(port: number): string[] {
@@ -59,10 +102,9 @@ const text = (value: unknown): string | null =>
 
 function splitHostPort(key: string): { host: string; port: number } | null {
   const colon = key.lastIndexOf(":");
-  const port = Number(key.slice(colon + 1));
-  return colon > 0 && Number.isInteger(port) && port > 0
-    ? { host: key.slice(0, colon), port }
-    : null;
+  if (colon <= 0) return null;
+  const port = parseTcpPort(key.slice(colon + 1));
+  return port !== null ? { host: key.slice(0, colon), port } : null;
 }
 
 type SectionKind = "node" | "foreground" | "service";
@@ -88,9 +130,16 @@ const DEFAULT_PORTS: Partial<Record<string, number>> = {
 
 const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
 
-function readSections(config: Record<string, unknown>, kind: SectionKind = "node"): Section[] {
+function readSections(
+  config: Record<string, unknown>,
+  kind: SectionKind = "node",
+  depth = 0,
+): Section[] {
+  if (depth >= MAX_SECTION_DEPTH) return [{ kind, config }];
   const nested = (value: unknown, nestedKind: SectionKind) =>
-    Object.values(record(value)).flatMap((section) => readSections(record(section), nestedKind));
+    Object.values(record(value)).flatMap((section) =>
+      readSections(record(section), nestedKind, depth + 1),
+    );
   return [
     { kind, config },
     ...nested(config.Foreground, "foreground"),
@@ -113,16 +162,19 @@ function readEndpoints({ kind, config }: Section): Endpoint[] {
         plain: proxy === target && Object.keys(record(handler)).length === 1,
       };
     });
-    return [{ kind, ...address, secure: record(tcp[address.port]).HTTPS === true, routes }];
+    const tcpEntry = Object.hasOwn(tcp, String(address.port)) ? tcp[address.port] : undefined;
+    return [{ kind, ...address, secure: record(tcpEntry).HTTPS === true, routes }];
   });
-  const forwards = Object.entries(tcp).flatMap(([port, handler]) => {
+  const forwards = Object.entries(tcp).flatMap(([rawPort, handler]) => {
+    const port = parseTcpPort(rawPort);
+    if (port === null) return [];
     const { HTTP: http, HTTPS: https, TCPForward: forward } = record(handler);
     if (http === true || https === true) return [];
     const target = text(forward);
     const routes = [
       { mount: "/", target: target ?? "another service", proxied: target !== null, plain: false },
     ];
-    return [{ kind, host: null, port: Number(port), secure: false, routes }];
+    return [{ kind, host: null, port, secure: false, routes }];
   });
   return [...sites, ...forwards];
 }
@@ -133,7 +185,7 @@ function mayReachPort(target: string, port: number): boolean {
   const address = target.includes("://") ? target : `http://${target}`;
   if (!URL.canParse(address)) return true;
   const url = new URL(address);
-  const targetPort = Number(url.port) || DEFAULT_PORTS[url.protocol];
+  const targetPort = url.port !== "" ? Number(url.port) : DEFAULT_PORTS[url.protocol];
   return targetPort === undefined || targetPort === port;
 }
 
@@ -147,6 +199,7 @@ export function describeTailscale(input: {
   port: number;
 }): TailscaleAccess | null {
   const { port } = input;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
   const base = {
     signedOut: false,
     dnsName: null,
@@ -162,7 +215,7 @@ export function describeTailscale(input: {
   const serve = parseServeConfig(input.serve);
   if (!serve) return null;
   const dnsName = text(record(status.Self).DNSName)?.replace(/\.$/, "");
-  if (!dnsName) return null;
+  if (!dnsName || dnsName.length > 253 || !DNS_NAME_RE.test(dnsName)) return null;
   const sections = readSections(serve);
   const funnelPorts = new Set(
     sections

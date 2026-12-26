@@ -53,14 +53,53 @@ class VoiceError extends Error {
   }
 }
 
+const GOOGLE_KEY_RE = /AIza[0-9A-Za-z_-]{10,}/g;
+const QUERY_KEY_RE = /([?&](?:api[_-]?)?key=)[^&#\s"'<>)\]]+/gi;
+const ENCODED_QUERY_KEY_RE =
+  /(%(?:3f|26)(?:api(?:%5f|_|-)?)?key%3d)(?:(?!%(?:26|23))[^\s"'<>&#)\]])+/gi;
+const HEADER_KEY_RE = /(\bx-goog-api-key\s*:\s*["']?)[^\s"',;}\]]+/gi;
+const BEARER_TOKEN_RE = /(\bBearer\s+)[^\s"',;}\]]+/gi;
+const JSON_KEY_RE =
+  /("(?:api[_-]?key|x-goog-api-key|access[_-]?token|authorization)"\s*:\s*")((?:\\.|[^"\\])*)(")/gi;
+
+function expandSecretVariants(secrets: readonly (string | null | undefined)[]): string[] {
+  const variants = new Set<string>();
+  const add = (value: string) => {
+    if (value.length >= 4) variants.add(value);
+  };
+  for (const secret of secrets) {
+    if (!secret || secret.length < 4) continue;
+    add(secret);
+    const trimmed = secret.trim();
+    if (trimmed !== secret) add(trimmed);
+    for (const base of trimmed !== secret && trimmed.length >= 4 ? [secret, trimmed] : [secret]) {
+      const encoded = encodeURIComponent(base);
+      if (encoded !== base) {
+        add(encoded);
+        add(encoded.replace(/%[0-9A-F]{2}/g, (match) => match.toLowerCase()));
+      }
+      const jsonEscaped = JSON.stringify(base).slice(1, -1);
+      if (jsonEscaped !== base) add(jsonEscaped);
+    }
+  }
+  return [...variants].sort((a, b) => b.length - a.length);
+}
+
 export function scrubSecrets(
   message: string,
   secrets: readonly (string | null | undefined)[],
 ): string {
   let out = message;
-  for (const secret of secrets) {
-    if (secret && secret.length >= 4) out = out.split(secret).join("…");
+  for (const variant of expandSecretVariants(secrets)) {
+    out = out.split(variant).join("…");
   }
+  out = out
+    .replace(JSON_KEY_RE, "$1…$3")
+    .replace(QUERY_KEY_RE, "$1…")
+    .replace(ENCODED_QUERY_KEY_RE, "$1…")
+    .replace(HEADER_KEY_RE, "$1…")
+    .replace(BEARER_TOKEN_RE, "$1…")
+    .replace(GOOGLE_KEY_RE, "…");
   out = out.replace(/\s+/g, " ").trim();
   return out.length > MAX_ERROR_CHARS ? `${out.slice(0, MAX_ERROR_CHARS - 1)}…` : out;
 }

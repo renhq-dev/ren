@@ -64,9 +64,31 @@ function installedUrl(plist: string): string {
     return DEFAULT_SERVICE_URL;
   }
   const value = (key: string) =>
-    xml.match(new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`))?.[1];
-  const host = value("HOST") ?? "127.0.0.1";
-  return `http://${reachableHost(host)}:${value("PORT") ?? "5173"}`;
+    xml.match(new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`))?.[1]?.trim();
+  const rawHost = value("HOST");
+  const rawPort = value("PORT");
+  const host = rawHost || "127.0.0.1";
+  const port = rawPort || "5173";
+  if (/[\s@/?#\\]/.test(host) || !/^[1-9]\d*$/.test(port) || Number(port) > 65535) {
+    return DEFAULT_SERVICE_URL;
+  }
+  const candidate = `http://${reachableHost(host)}:${port}`;
+  try {
+    const parsed = new URL(candidate);
+    if (
+      parsed.protocol !== "http:" ||
+      parsed.username !== "" ||
+      parsed.password !== "" ||
+      parsed.pathname !== "/" ||
+      parsed.search !== "" ||
+      parsed.hash !== ""
+    ) {
+      return DEFAULT_SERVICE_URL;
+    }
+    return candidate;
+  } catch {
+    return DEFAULT_SERVICE_URL;
+  }
 }
 
 export function servicePaths(env: Env) {

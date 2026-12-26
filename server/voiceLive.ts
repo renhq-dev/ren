@@ -208,8 +208,12 @@ interface VoiceLive {
 }
 
 export function isVoiceLivePath(rawUrl: string | undefined): boolean {
+  if (!rawUrl || !rawUrl.startsWith("/") || /^\/[/\\]/.test(rawUrl) || /[\r\n]/.test(rawUrl)) {
+    return false;
+  }
   try {
-    return new URL(rawUrl || "/", "http://localhost").pathname === VOICE_LIVE_PATH;
+    const parsed = new URL(rawUrl, "http://localhost");
+    return parsed.origin === "http://localhost" && parsed.pathname === VOICE_LIVE_PATH;
   } catch {
     return false;
   }

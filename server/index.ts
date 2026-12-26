@@ -44,9 +44,20 @@ interface RenServerOptions extends LocalRoutesOptions {
   allowedHosts?: readonly string[];
 }
 
+function isOriginFormUrl(rawUrl: string | undefined): rawUrl is string {
+  return (
+    typeof rawUrl === "string" &&
+    rawUrl.startsWith("/") &&
+    !/^\/[/\\]/.test(rawUrl) &&
+    !/[\r\n]/.test(rawUrl)
+  );
+}
+
 function isWsPath(rawUrl: string | undefined): boolean {
+  if (!isOriginFormUrl(rawUrl)) return false;
   try {
-    return new URL(rawUrl || "/", "http://localhost").pathname === "/ws";
+    const parsed = new URL(rawUrl, "http://localhost");
+    return parsed.origin === "http://localhost" && parsed.pathname === "/ws";
   } catch {
     return false;
   }
@@ -83,6 +94,7 @@ function proxyWebSocketUpgrade(
   activeSockets: Set<Duplex>,
 ): void {
   if (
+    req.method !== "GET" ||
     !isAllowedHost(req.headers.host, allowedHosts) ||
     !isWsPath(req.url) ||
     !hasAllowedOrigin(req)
@@ -177,10 +189,29 @@ export function createRenServer(options: RenServerOptions = {}): {
       return;
     }
 
+    const rawUrl = req.url || "/";
+    if (!isOriginFormUrl(rawUrl)) {
+      res.statusCode = 400;
+      res.end("Bad request");
+      return;
+    }
+
     let pathname: string;
     try {
-      pathname = decodeURIComponent(new URL(req.url || "/", "http://localhost").pathname);
+      const parsed = new URL(rawUrl, "http://localhost");
+      if (parsed.origin !== "http://localhost") {
+        res.statusCode = 400;
+        res.end("Bad request");
+        return;
+      }
+      pathname = decodeURIComponent(parsed.pathname);
     } catch {
+      res.statusCode = 400;
+      res.end("Bad request");
+      return;
+    }
+
+    if (pathname.includes("\0")) {
       res.statusCode = 400;
       res.end("Bad request");
       return;
@@ -199,7 +230,8 @@ export function createRenServer(options: RenServerOptions = {}): {
       const mime = STATIC_MIME[ext] ?? "application/octet-stream";
       const etag = `"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
       const isHtmlDocument = resolved.isIndex || ext === ".html";
-      const isHashedAsset = !resolved.isIndex && pathname.startsWith("/assets/");
+      const relPath = path.relative(appRoot, resolved.filePath);
+      const isHashedAsset = !isHtmlDocument && relPath.startsWith(`assets${path.sep}`);
 
       res.setHeader("Content-Type", mime);
       res.setHeader("X-Content-Type-Options", "nosniff");
@@ -281,7 +313,9 @@ export function parseCliArgs(argv: readonly string[]): {
       host = next;
       i++;
     } else if (arg === "--port" && next) {
-      port = Number.parseInt(next, 10);
+      const parsedPort = /^(?:0|[1-9]\d*)$/.test(next) ? Number(next) : Number.NaN;
+      port =
+        Number.isInteger(parsedPort) && parsedPort >= 0 && parsedPort <= 65535 ? parsedPort : 5173;
       i++;
     } else if (arg === "--appDir" && next) {
       appDir = path.resolve(next);
@@ -291,7 +325,7 @@ export function parseCliArgs(argv: readonly string[]): {
 
   return {
     host,
-    port: Number.isFinite(port) && port >= 0 ? port : 5173,
+    port: Number.isInteger(port) && port >= 0 && port <= 65535 ? port : 5173,
     ...(appDir !== undefined ? { appDir } : {}),
   };
 }
