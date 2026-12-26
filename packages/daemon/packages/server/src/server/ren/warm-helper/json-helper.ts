@@ -273,23 +273,6 @@ function findBalancedObjectEnd(text: string, start: number, budget: { remaining:
   return -1;
 }
 
-function collectObjectCandidates(trimmed: string): string[] {
-  const out: string[] = [];
-  const budget = { remaining: MAX_OBJECT_SCAN_STEPS };
-  for (
-    let i = 0;
-    i < trimmed.length && out.length < MAX_OBJECT_CANDIDATES && budget.remaining > 0;
-    i++
-  ) {
-    if (trimmed.charCodeAt(i) !== 0x7b || !isJsonObjectStart(trimmed, i)) continue;
-    const end = findBalancedObjectEnd(trimmed, i, budget);
-    if (end !== -1) {
-      out.push(trimmed.slice(i, end));
-    }
-  }
-  return out;
-}
-
 function parseJsonSafe(text: string): { ok: true; value: unknown } | { ok: false } {
   try {
     const value: unknown = JSON.parse(text, (key, val: unknown) =>
@@ -307,26 +290,42 @@ export function readJsonReply<T>(
 ): T | null {
   const trimmed = raw?.trim();
   if (!trimmed) return null;
-  const seen = new Set<string>();
-  const tryCandidate = (text: string): T | null => {
-    if (!text || seen.has(text)) return null;
-    seen.add(text);
+  const seen = new Map<string, boolean>();
+  const tryCandidate = (text: string): { parsed: boolean; result: T | null } => {
+    if (!text) return { parsed: false, result: null };
+    const cached = seen.get(text);
+    if (cached !== undefined) return { parsed: cached, result: null };
     const parsed = parseJsonSafe(text);
-    if (!parsed.ok) return null;
-    return read(parsed.value);
+    seen.set(text, parsed.ok);
+    if (!parsed.ok) return { parsed: false, result: null };
+    return { parsed: true, result: read(parsed.value) };
   };
 
   for (const fenced of collectFencedCandidates(trimmed)) {
-    const result = tryCandidate(fenced);
-    if (result !== null) return result;
+    const attempt = tryCandidate(fenced);
+    if (attempt.result !== null) return attempt.result;
   }
 
   const direct = tryCandidate(trimmed);
-  if (direct !== null) return direct;
+  if (direct.result !== null) return direct.result;
+  if (direct.parsed) return null;
 
-  for (const candidate of collectObjectCandidates(trimmed)) {
-    const result = tryCandidate(candidate);
-    if (result !== null) return result;
+  const budget = { remaining: MAX_OBJECT_SCAN_STEPS };
+  let attempts = 0;
+  for (
+    let i = 0;
+    i < trimmed.length && attempts < MAX_OBJECT_CANDIDATES && budget.remaining > 0;
+    i++
+  ) {
+    if (trimmed.charCodeAt(i) !== 0x7b || !isJsonObjectStart(trimmed, i)) continue;
+    const end = findBalancedObjectEnd(trimmed, i, budget);
+    if (end === -1) continue;
+    attempts += 1;
+    const attempt = tryCandidate(trimmed.slice(i, end));
+    if (attempt.result !== null) return attempt.result;
+    if (attempt.parsed) {
+      i = end - 1;
+    }
   }
   return null;
 }

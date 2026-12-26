@@ -410,7 +410,7 @@ mod tests {
         let parsed = tauri::Url::parse(&url_str).unwrap();
         assert_eq!(parsed.scheme(), "http");
         assert_eq!(parsed.host_str(), Some("127.0.0.1"));
-        assert_eq!(parsed.port(), Some(port_num));
+        assert_eq!(parsed.port_or_known_default(), Some(port_num));
 
         let code = *rng.choose(&[
             "local_server_not_installed",
@@ -461,6 +461,14 @@ mod tests {
             "</dict>".repeat(4_000)
         );
         assert_eq!(parse_plist_port(&deep), None);
+
+        for boundary_port in [1u16, 80, 443, 5173, u16::MAX] {
+            let xml = format!(
+                "<plist><dict><key>EnvironmentVariables</key><dict><key>PORT</key><string>{boundary_port}</string></dict></dict></plist>"
+            );
+            assert_eq!(parse_plist_port(&xml), Some(boundary_port));
+            assert_port_helpers(boundary_port, &mut rng);
+        }
 
         let mut valid_hits = 0usize;
         let mut none_hits = 0usize;

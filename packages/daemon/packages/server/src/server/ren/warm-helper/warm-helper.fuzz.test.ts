@@ -216,6 +216,23 @@ describe("readJsonReply adversarial fuzzing", () => {
       readJsonReply('```text\n{bad}\n```\n```json\n{"title": "second fence"}\n```', readTitleField),
     ).toBe("second fence");
 
+    expect(readJsonReply('{"metadata":{"title":"draft"}} {"title":"final"}', readTitleField)).toBe(
+      "final",
+    );
+    expect(
+      readJsonReply(
+        '```json\n{"metadata":{"title":"draft"}}\n```\n{"title":"final"}',
+        readTitleField,
+      ),
+    ).toBe("final");
+    expect(readJsonReply('{"__proto__":{"title":"draft"}}', readTitleField)).toBeNull();
+    expect(
+      readJsonReply('```json\n{"__proto__":{"title":"draft"}}\n```', readTitleField),
+    ).toBeNull();
+    expect(readJsonReply('{"broken": foo {"title":"recovered"}}', readTitleField)).toBe(
+      "recovered",
+    );
+
     let captured: unknown = null;
     readJsonReply('{"__proto__":{"polluted":true},"title":"safe"}', (value) => {
       captured = value;
@@ -376,9 +393,21 @@ describe("limits and runJsonHelperWithFallback adversarial fuzzing", () => {
     let repeatClock = 1_000_000;
     for (let i = 0; i < 2_000; i++) {
       repeatClock += 1_000;
+      repeatSkips.recordReason("claude", "usage limit", repeatClock);
+    }
+    expect(repeatSkips.size).toBe(1);
+
+    const stepMs = Math.floor(LIMIT_COOLDOWN_MS / 10);
+    for (let i = 0; i < 200; i++) {
+      repeatClock += stepMs;
       repeatSkips.recordReason(`ephemeral-${i}`, "usage limit", repeatClock);
       repeatSkips.recordReason("claude", "usage limit", repeatClock);
     }
+    expect(repeatSkips.size).toBeLessThanOrEqual(11);
+
+    repeatClock += LIMIT_COOLDOWN_MS;
+    repeatSkips.recordReason("claude", "usage limit", repeatClock);
+    expect(repeatSkips.size).toBe(1);
     expect(repeatSkips.skippedUntil("ephemeral-0", repeatClock)).toBeNull();
     expect(repeatSkips.skippedUntil("claude", repeatClock)).toBe(repeatClock + LIMIT_COOLDOWN_MS);
   });

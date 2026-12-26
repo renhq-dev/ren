@@ -63,6 +63,7 @@ export interface LimitSkips {
   recordReason(key: string, reason: SkipReason, nowMs: number): number;
   skipped(key: string, nowMs: number): LimitSkipEntry | null;
   skippedUntil(key: string, nowMs: number): number | null;
+  readonly size: number;
 }
 
 export function limitKey(providerSpec: string): string {
@@ -110,6 +111,9 @@ export function createLimitSkips(): LimitSkips {
     skipped: readEntry,
     skippedUntil(key, nowMs) {
       return readEntry(key, nowMs)?.until ?? null;
+    },
+    get size() {
+      return entries.size;
     },
   };
 }
