@@ -198,7 +198,7 @@ function buildShellAwarePrefixRegex(prefix: string): string {
   let out = "";
   for (const ch of prefix) {
     const escaped = escapeRegExp(ch);
-    out += /[\s()[\]{}$&;|*?'"`<>!~#]/u.test(ch) ? `\\\\?${escaped}` : escaped;
+    out += /[^a-zA-Z0-9/\\]/u.test(ch) ? `\\\\?${escaped}` : escaped;
   }
   return out;
 }
@@ -232,7 +232,7 @@ function buildPortableHandoffPathPattern(handoffsDir: string | undefined): RegEx
   if (prefixes.size === 0) return null;
   const sorted = [...prefixes].sort((left, right) => right.length - left.length);
   const boundaryChars = String.raw`[/\\\s"'` + "`" + String.raw`<>)}\],;:|&]|\.(?=\s|$)`;
-  const pathTailChar = String.raw`[^\s"'` + "`" + String.raw`<>)}\],;:|&.]|\.(?!\s|$)`;
+  const pathTailChar = String.raw`\\[^\r\n]|[^\s"'` + "`" + String.raw`<>)}\],;:|&.]|\.(?!\s|$)`;
   return new RegExp(
     `(?:${sorted.map(buildShellAwarePrefixRegex).join("|")})(?=$|${boundaryChars})(?:[/\\\\](?:${pathTailChar})*)?`,
     "gu",
@@ -266,7 +266,13 @@ function scrubStringValues(value: unknown, pattern: RegExp): unknown {
       const scrubbedKey = scrubString(key, pattern);
       const scrubbedEntry = scrubStringValues(entry, pattern);
       if (scrubbedKey !== key || scrubbedEntry !== entry) changed = true;
-      copy[scrubbedKey] = scrubbedEntry;
+      let targetKey = scrubbedKey;
+      if (Object.hasOwn(copy, targetKey)) {
+        let suffix = 2;
+        while (Object.hasOwn(copy, `${scrubbedKey}#${suffix}`)) suffix += 1;
+        targetKey = `${scrubbedKey}#${suffix}`;
+      }
+      copy[targetKey] = scrubbedEntry;
     }
     return changed ? copy : value;
   }

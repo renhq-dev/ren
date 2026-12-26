@@ -898,9 +898,9 @@ describe("buildUnifiedForkHandoff", () => {
 
   it("scrubs earlier handoff bundle paths from portable tool history in both verbatim and masked modes", async () => {
     const dir = makeTempDir("ren-fork-portable-scrub-");
-    const spacedRoot = path.join(dir, "ren state");
+    const spacedRoot = path.join(dir, "Ren, Inc");
     const handoffsDir = path.join(spacedRoot, "handoffs");
-    const escapedHandoffsDir = handoffsDir.replaceAll(" ", "\\ ");
+    const escapedHandoffsDir = handoffsDir.replaceAll(",", "\\,").replaceAll(" ", "\\ ");
     const oldBundleReadPath = path.join(handoffsDir, "agent-old-1000-abcd1234", "conversation.md");
     const oldBundleIndexPath = path.join(handoffsDir, "agent-old-1000-abcd1234", "index.md");
     const escapedOldBundleIndexPath = `${escapedHandoffsDir}/agent-old-1000-abcd1234/index.md`;
@@ -930,7 +930,7 @@ describe("buildUnifiedForkHandoff", () => {
 
     const portableVerbatim = await buildUnifiedForkHandoff({
       agentId: "agent-scrub-v",
-      agentTitle: `Investigate ${oldBundleReadPath}`,
+      agentTitle: `Investigate ${escapedOldBundleIndexPath}`,
       rows: verbatimRows,
       epoch: "ep-1",
       cursorBoundary: { timelineEpoch: "ep-1", cursor: { epoch: "ep-1", seq: 3 } },
@@ -946,7 +946,7 @@ describe("buildUnifiedForkHandoff", () => {
     expect(portableVerbatim.attachment.text).toContain("|grep failed");
     expect(portableVerbatim.attachment.text).toContain(siblingDashPath);
     expect(portableVerbatim.attachment.text).toContain(siblingDotPath);
-    expect(portableVerbatim.attachment.forkSource?.title).not.toContain(oldBundleReadPath);
+    expect(portableVerbatim.attachment.forkSource?.title).not.toContain(escapedHandoffsDir);
     expect(
       verbatimRows[1]?.item.type === "tool_call" && verbatimRows[1].item.detail.type === "shell"
         ? verbatimRows[1].item.detail.command
@@ -960,7 +960,7 @@ describe("buildUnifiedForkHandoff", () => {
         callId: "c-read-bundle",
         name: "read",
         status: "failed",
-        error: { [oldBundleReadPath]: "ENOENT" },
+        error: { [oldBundleReadPath]: "EACCES", [oldBundleIndexPath]: "ENOENT" },
         detail: {
           type: "read",
           filePath: oldBundleReadPath,
@@ -975,7 +975,7 @@ describe("buildUnifiedForkHandoff", () => {
 
     const portableMasked = await buildUnifiedForkHandoff({
       agentId: "agent-scrub-m",
-      agentTitle: `Review ${oldBundleIndexPath}`,
+      agentTitle: `Review ${escapedOldBundleIndexPath}`,
       rows: maskedRows,
       epoch: "ep-1",
       cursorBoundary: { timelineEpoch: "ep-1", cursor: { epoch: "ep-1", seq: 3 } },
@@ -988,8 +988,10 @@ describe("buildUnifiedForkHandoff", () => {
     expect(portableMasked.attachment.text).not.toContain(escapedHandoffsDir);
     expect(portableMasked.attachment.text).not.toContain(oldBundleReadPath);
     expect(portableMasked.attachment.text).not.toContain(oldBundleIndexPath);
+    expect(portableMasked.attachment.text).toContain("EACCES");
+    expect(portableMasked.attachment.text).toContain("ENOENT");
     expect(portableMasked.attachment.text).toContain(siblingDotPath);
-    expect(portableMasked.attachment.forkSource?.title).not.toContain(oldBundleIndexPath);
+    expect(portableMasked.attachment.forkSource?.title).not.toContain(escapedHandoffsDir);
   });
 
   it("emits exact forkSource metadata for whole-thread and checkpoint forks on verbatim and masked paths", async () => {
