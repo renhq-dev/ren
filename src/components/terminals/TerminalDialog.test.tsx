@@ -1443,6 +1443,13 @@ describe("TerminalDialog phone switcher", () => {
         (b) => b.textContent?.trim() === "Open Hosts",
       )!;
       expect(openHostsBtn).toBeDefined();
+      openHostsBtn.focus();
+      setOfflineHost({
+        message: "GPU Box is offline · retrying in 11s",
+        busy: true,
+        connecting: false,
+      });
+      expect(document.activeElement).toBe(openHostsBtn);
       openHostsBtn.click();
       expect(onOpenHosts).toHaveBeenCalledTimes(1);
 
@@ -1458,15 +1465,30 @@ describe("TerminalDialog phone switcher", () => {
       expect(reconnNotice.textContent).toContain("Reconnecting…");
       expect(reconnNotice.querySelector("button")).toBeNull();
 
+      setConnState("connected");
+      setReconnecting(false);
+      expect(reconnNotice.getAttribute("data-state")).toBe("closed");
+      expect(reconnNotice.inert).toBe(true);
+      expect(dialog.querySelectorAll("[data-floating-notice]")).toHaveLength(1);
+      vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      expect(dialog.querySelector<HTMLElement>("[data-floating-notice]")?.textContent).toContain(
+        "Connecting to GPU Box…",
+      );
+
+      setConnState("reconnecting");
+      setReconnecting(true);
+      vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      const reconnNotice2 = dialog.querySelector<HTMLElement>("[data-floating-notice]")!;
+
       setReconnectAction("retry");
-      const retryBtn = [...reconnNotice.querySelectorAll<HTMLButtonElement>("button")].find(
+      const retryBtn = [...reconnNotice2.querySelectorAll<HTMLButtonElement>("button")].find(
         (b) => b.textContent?.trim() === "Retry",
       )!;
       retryBtn.click();
       expect(onRetryConnection).toHaveBeenCalledTimes(1);
 
       setReconnectAction("reload");
-      const reloadBtn = [...reconnNotice.querySelectorAll<HTMLButtonElement>("button")].find(
+      const reloadBtn = [...reconnNotice2.querySelectorAll<HTMLButtonElement>("button")].find(
         (b) => b.textContent?.trim() === "Reload",
       )!;
       reloadBtn.click();
@@ -1474,22 +1496,22 @@ describe("TerminalDialog phone switcher", () => {
 
       setConnState("error");
       setConnError("Socket closed");
-      expect(reconnNotice.getAttribute("role")).toBe("alert");
-      expect(reconnNotice.textContent).toContain("Socket closed");
-      const dangerRetry = [...reconnNotice.querySelectorAll<HTMLButtonElement>("button")].find(
+      expect(reconnNotice2.getAttribute("role")).toBe("alert");
+      expect(reconnNotice2.textContent).toContain("Socket closed");
+      const dangerRetry = [...reconnNotice2.querySelectorAll<HTMLButtonElement>("button")].find(
         (b) => b.textContent?.trim() === "Retry",
       )!;
       dangerRetry.click();
       expect(onRetryConnection).toHaveBeenCalledTimes(2);
 
       setConnError(null);
-      expect(reconnNotice.textContent).toContain("Disconnected");
+      expect(reconnNotice2.textContent).toContain("Disconnected");
 
       setOfflineHost(null);
       setConnState("connected");
       setReconnecting(false);
-      expect(reconnNotice.getAttribute("data-state")).toBe("closed");
-      expect(reconnNotice.inert).toBe(true);
+      expect(reconnNotice2.getAttribute("data-state")).toBe("closed");
+      expect(reconnNotice2.inert).toBe(true);
       vi.advanceTimersByTime(PRESENCE_EXIT_MS);
       expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("Transient error");
     } finally {

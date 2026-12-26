@@ -1311,4 +1311,75 @@ describe("newThreadStore", () => {
     void ctx.store.composerDraft()!.onSubmit();
     expect(must(ctx.calls[0]).options.prompt).toBe("ask [@Alpha](thread://a1)");
   });
+
+  it("keeps an in-progress project-default draft's model and permissions stable when an earlier launch settles", async () => {
+    ctx.dispose();
+    localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
+    ctx = setup({
+      initialSidebar: setProjectDefault(DEFAULT_SIDEBAR_STATE, "p1", {
+        kind: "harness",
+        provider: "codex",
+      }),
+    });
+
+    ctx.store.openDraft();
+    ctx.store.composerDraft()!.onModelChange("codex", "gpt-next");
+    ctx.store.composerDraft()!.onPermissionsChange("full");
+    ctx.store.composerDraft()!.onTextChange("First");
+    const first = must(ctx.calls[0] ?? (void ctx.store.composerDraft()!.onSubmit(), ctx.calls[0]));
+
+    ctx.store.openDraft();
+    expect([ctx.store.composerDraft()!.modelId, ctx.store.composerDraft()!.permissionId]).toEqual([
+      "gpt",
+      "ask",
+    ]);
+    ctx.store.composerDraft()!.onTextChange("Second");
+
+    first.resolve();
+    await settle();
+    expect([ctx.store.composerDraft()!.modelId, ctx.store.composerDraft()!.permissionId]).toEqual([
+      "gpt",
+      "ask",
+    ]);
+  });
+
+  it("rehydrates saved host-qualified remote mentions once daemon threads arrive", () => {
+    const remoteId = toHostKey("srv_gpu", "11111111-1111-4000-8000-000000000001");
+    saveNewThreadDraft({
+      ...createEmptyNewThreadDraft(),
+      text: `ask [@Alpha](thread://${remoteId})`,
+    });
+    ctx.dispose();
+    ctx = setup({ initialAgents: [] });
+    ctx.store.openDraft();
+    expect(ctx.store.composerDraft()!.mentions).toEqual([]);
+
+    ctx.setAgents([agent(remoteId, { title: "Alpha" })]);
+    expect(ctx.store.composerDraft()!.text).toBe("ask @Alpha");
+    expect(ctx.store.composerDraft()!.mentions).toEqual([
+      { start: 4, end: 10, label: "Alpha", threadId: remoteId },
+    ]);
+  });
+
+  it("does not apply saved providerPrefs when switching back to primary from a remote host", async () => {
+    ctx.dispose();
+    localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
+    ctx = setup({
+      initialCatalog: [must(catalog[1]), must(catalog[0])],
+      remoteCatalog: [must(catalog[0])],
+      initialSidebar: {
+        lastProvider: "codex",
+        providerPrefs: { codex: { modelId: "gpt-next", modeId: "full" } },
+      },
+    });
+    ctx.store.openDraft();
+    ctx.store.selectHost("srv_gpu");
+    await settle();
+    ctx.store.selectHost(null);
+    expect([
+      ctx.store.composerDraft()!.provider,
+      ctx.store.composerDraft()!.modelId,
+      ctx.store.composerDraft()!.permissionId,
+    ]).toEqual(["codex", "gpt", "ask"]);
+  });
 });

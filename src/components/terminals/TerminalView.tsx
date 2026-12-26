@@ -1,4 +1,4 @@
-import { createMemo, createUniqueId, For, Match, onCleanup, Show, Switch, untrack } from "solid-js";
+import { createMemo, createUniqueId, Match, onCleanup, Show, Switch, untrack } from "solid-js";
 import ChevronsUpDown from "lucide-solid/icons/chevrons-up-down";
 import PanelLeft from "lucide-solid/icons/panel-left";
 import Pencil from "lucide-solid/icons/pencil";
@@ -249,11 +249,18 @@ export function SignInTerminalFailureCard(props: {
   );
 }
 
+interface TerminalNoticeAction {
+  id: string;
+  label: string;
+  danger?: boolean | undefined;
+  run: () => void;
+}
+
 interface TerminalNoticeDescriptor {
   message: string;
   danger?: boolean | undefined;
   busy?: boolean | undefined;
-  actions?: readonly { label: string; danger?: boolean | undefined; run: () => void }[] | undefined;
+  actions?: readonly TerminalNoticeAction[] | undefined;
   dismiss?: { label: string; run: () => void } | undefined;
 }
 
@@ -279,13 +286,13 @@ function TerminalNoticeItem(props: {
           onDismiss={item().dismiss ? handleSwipeDismiss : undefined}
           action={
             <>
-              <For each={item().actions ?? []}>
+              <Keyed each={item().actions ?? []} by={(action) => action.id}>
                 {(action) => (
-                  <NoticeAction danger={action.danger} onClick={() => action.run()}>
-                    {action.label}
+                  <NoticeAction danger={action().danger} onClick={() => action().run()}>
+                    {action().label}
                   </NoticeAction>
                 )}
-              </For>
+              </Keyed>
               <Show when={item().dismiss}>
                 {(dismiss) => (
                   <NoticeDismiss
@@ -318,7 +325,7 @@ export default function TerminalView(props: TerminalViewProps) {
     t("terminals.actions.confirmStop"),
   );
 
-  const wantedStatusNotice = createMemo<TerminalNoticeDescriptor | null>(() => {
+  const wantedConnection = createMemo<TerminalNoticeDescriptor | null>(() => {
     const conn = props.connection;
     if (!conn) return null;
     const state = conn.connState();
@@ -326,17 +333,32 @@ export default function TerminalView(props: TerminalViewProps) {
       return {
         danger: true,
         message: conn.error() || t("chrome.notice.disconnected"),
-        actions: [{ label: t("chrome.notice.retry"), danger: true, run: conn.onRetryConnection }],
+        actions: [
+          {
+            id: "retry-connection",
+            label: t("chrome.notice.retry"),
+            danger: true,
+            run: conn.onRetryConnection,
+          },
+        ],
       };
     }
     if (state === "reconnecting" && conn.reconnecting()) {
       const reconnectAction = conn.reconnectAction();
-      const actions: { label: string; run: () => void }[] = [];
+      const actions: TerminalNoticeAction[] = [];
       if (reconnectAction === "retry" || reconnectAction === "reload") {
-        actions.push({ label: t("chrome.notice.retry"), run: conn.onRetryConnection });
+        actions.push({
+          id: "retry-connection",
+          label: t("chrome.notice.retry"),
+          run: conn.onRetryConnection,
+        });
       }
       if (reconnectAction === "reload" && conn.onReload) {
-        actions.push({ label: t("chrome.notice.reload"), run: conn.onReload });
+        actions.push({
+          id: "reload",
+          label: t("chrome.notice.reload"),
+          run: conn.onReload,
+        });
       }
       return {
         busy: true,
@@ -344,19 +366,28 @@ export default function TerminalView(props: TerminalViewProps) {
         actions: actions.length > 0 ? actions : undefined,
       };
     }
-    const offline = conn.offlineHost?.() ?? null;
+    return null;
+  });
+  const connectionPresence = createPresenceValue(wantedConnection, PRESENCE_EXIT_MS);
+  const connectionHolds = () => wantedConnection() !== null || connectionPresence.value() !== null;
+
+  const wantedOffline = createMemo<TerminalNoticeDescriptor | null>(() => {
+    if (connectionHolds()) return null;
+    const offline = props.connection?.offlineHost?.() ?? null;
     if (!offline) return null;
+    const onOpenHosts = props.connection?.onOpenHosts;
     return {
       busy: offline.busy,
       message: offline.message,
       actions:
-        !offline.connecting && conn.onOpenHosts
-          ? [{ label: t("chrome.notice.openHosts"), run: conn.onOpenHosts }]
+        !offline.connecting && onOpenHosts
+          ? [{ id: "open-hosts", label: t("chrome.notice.openHosts"), run: onOpenHosts }]
           : undefined,
     };
   });
-  const statusPresence = createPresenceValue(wantedStatusNotice, PRESENCE_EXIT_MS);
-  const statusHolds = () => wantedStatusNotice() !== null || statusPresence.value() !== null;
+  const offlinePresence = createPresenceValue(wantedOffline, PRESENCE_EXIT_MS);
+  const statusHolds = () =>
+    connectionHolds() || wantedOffline() !== null || offlinePresence.value() !== null;
 
   const wantedViewNotice = createMemo<TerminalNoticeDescriptor | null>(() => {
     if (statusHolds()) return null;
@@ -372,7 +403,14 @@ export default function TerminalView(props: TerminalViewProps) {
     return {
       danger: true,
       message: notice.message,
-      actions: [{ label: t("terminals.actions.retry"), danger: true, run: store.retryList }],
+      actions: [
+        {
+          id: "retry-list",
+          label: t("terminals.actions.retry"),
+          danger: true,
+          run: store.retryList,
+        },
+      ],
     };
   });
   const viewNoticePresence = createPresenceValue(wantedViewNotice, PRESENCE_EXIT_MS);
@@ -387,6 +425,7 @@ export default function TerminalView(props: TerminalViewProps) {
       actions: notice.retry
         ? [
             {
+              id: "retry-pane",
               label: t("terminals.actions.retry"),
               danger: notice.kind === "error",
               run: notice.retry,
@@ -525,7 +564,8 @@ export default function TerminalView(props: TerminalViewProps) {
       </Switch>
       <Show when={!ctrl.signInSession() || store.activeId()}>
         <div class={styles.notices}>
-          <TerminalNoticeItem presence={statusPresence} onRestoreFocus={restoreDismissFocus} />
+          <TerminalNoticeItem presence={connectionPresence} onRestoreFocus={restoreDismissFocus} />
+          <TerminalNoticeItem presence={offlinePresence} onRestoreFocus={restoreDismissFocus} />
           <TerminalNoticeItem presence={viewNoticePresence} onRestoreFocus={restoreDismissFocus} />
           <TerminalNoticeItem presence={paneNoticePresence} onRestoreFocus={restoreDismissFocus} />
         </div>

@@ -8,6 +8,7 @@ import { hasPendingUploads, isUploadPending, type FileDraft } from "../composer/
 import { NO_PROJECT_REASON, needsProjectCue, UNSET_PROJECT_REASON } from "../composer/firstRun";
 import { imagePreviewRefs, outgoingAttachments } from "../composer/images";
 import {
+  hasPotentialWireMention,
   hydrateDraftFromWireText,
   serializeMentionsForWire,
   type DraftMentionBinding,
@@ -408,12 +409,14 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   };
 
   const initialDraft = loadNewThreadDraft();
+  const initialHydrated = hydrateContent(initialDraft.text);
   const [newThreadOpen, setDraftOpen] = createSignal(false);
   const [passiveFallback, setPassiveFallback] = createSignal(false);
   const draftShown = createMemo(() => newThreadOpen() || Boolean(options.draftPresented?.()));
   const [draft, setDraft] = createSignal<NewThreadDraft>(initialDraft);
-  const [draftContent, setDraftContent] = createSignal<DraftContent>(
-    hydrateContent(initialDraft.text),
+  const [draftContent, setDraftContent] = createSignal<DraftContent>(initialHydrated);
+  const [pendingWireHydration, setPendingWireHydration] = createSignal(
+    hasPotentialWireMention(initialHydrated.text),
   );
   const [sessionId, setSessionId] = createSignal(1);
   const [files, setFiles] = createSignal(NO_FILES);
@@ -570,15 +573,38 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     const hasProjectDef = hasConfiguredProjectDefault(null, loc, primaryCatalog(), sidebar.state());
     const scopeKey = `${sessionId()}\0${projectId}\0${hasProjectDef ? 1 : 0}`;
     if (projectSeed) {
-      return { scopeKey, settled: false, choice: projectSeed };
+      if (
+        prev &&
+        prev.settled &&
+        prev.scopeKey === scopeKey &&
+        prev.choice.harnessOrigin === "project" &&
+        prev.choice.provider === projectSeed.provider &&
+        (prev.choice.profileId ?? null) === (projectSeed.profileId ?? null)
+      ) {
+        if (prev.choice.modelId === null && projectSeed.modelId !== null) {
+          const { modelId, thinkingOptionId, modeId } = projectSeed;
+          return {
+            ...prev,
+            choice: { ...prev.choice, modelId, thinkingOptionId, modeId },
+          };
+        }
+        return prev;
+      }
+      const settled =
+        newThreadOpen() &&
+        harnessesSettled() &&
+        entries.length > 0 &&
+        Boolean(projectSeed.provider);
+      return { scopeKey, settled, choice: projectSeed };
     }
     if (
-      cur.provider &&
+      (cur.provider || cur.harnessOrigin === "global") &&
       cur.harnessOrigin !== "project" &&
       !(
         hasProjectDef &&
         harnessesSettled() &&
         entries.length > 0 &&
+        cur.provider !== null &&
         !entries.some((e) => e.provider === cur.provider)
       )
     ) {
@@ -762,6 +788,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       setSessionId((id) => id + 1);
       setDraft(createEmptyNewThreadDraft());
       setDraftContent({ text: "", mentions: [] });
+      setPendingWireHydration(false);
       setFiles(NO_FILES);
       setForkSource(null);
       setError(null);
@@ -769,6 +796,19 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       setPassiveFallback(false);
     });
   };
+
+  createEffect(() => {
+    if (!pendingWireHydration() || !draftShown()) return;
+    const threads = daemon.threads();
+    const wire = untrack(() => draft().text);
+    const hydrated = hydrateDraftFromWireText(wire, threads);
+    if (hydrated.text !== untrack(draftContent).text) {
+      setDraftContent({ text: hydrated.text, mentions: hydrated.bindings });
+    }
+    if (!hasPotentialWireMention(hydrated.text)) {
+      setPendingWireHydration(false);
+    }
+  });
 
   createEffect(() => {
     const threads = daemon.threads();
@@ -807,7 +847,9 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
           text,
           ...(keepsFolder ? { folderId: cur.folderId, hasExplicitFolder: true } : {}),
         });
-        setDraftContent(hydrateContent(text));
+        const hydrated = hydrateContent(text);
+        setDraftContent(hydrated);
+        setPendingWireHydration(hasPotentialWireMention(hydrated.text));
         setError(null);
       }
       const passive = opts?.focus === false;
@@ -1179,6 +1221,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     },
     onTextChange: (text: string, mentions: DraftMentionBinding[] = []) => {
       batch(() => {
+        setPendingWireHydration(false);
         setDraftContent({ text, mentions });
         editDraft({ text: serializeMentionsForWire(text, mentions) });
       });
