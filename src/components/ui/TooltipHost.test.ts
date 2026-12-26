@@ -30,8 +30,34 @@ const missingIconTooltip: TagCheck = (tag, attributes, iconOnly) => {
 };
 
 const TOUCH_ONLY_ICON_BUTTONS = [
-  "src/components/composer/ComposerInput.tsx <Button data-tooltip> Accept suggestion",
+  'src/components/composer/ComposerInput.tsx <Button data-tooltip> t("composer.input.acceptSuggestion")',
 ];
+
+const stringLiteral = (node: unknown): string | null =>
+  isNode(node) && node.type === "Literal" && typeof node.value === "string" ? node.value : null;
+
+function ariaLabelOf(attribute: AstNode | undefined): string {
+  const value = attribute?.value;
+  const direct = stringLiteral(value);
+  if (direct !== null) return direct;
+  if (!isNode(value) || value.type !== "JSXExpressionContainer" || !isNode(value.expression)) {
+    return "";
+  }
+  const expr = value.expression;
+  const wrapped = stringLiteral(expr);
+  if (wrapped !== null) return wrapped;
+  if (
+    expr.type === "CallExpression" &&
+    isNode(expr.callee) &&
+    expr.callee.type === "Identifier" &&
+    expr.callee.name === "t" &&
+    Array.isArray(expr.arguments)
+  ) {
+    const key = stringLiteral(expr.arguments[0]);
+    if (key !== null) return `t("${key}")`;
+  }
+  return "";
+}
 
 const tagName = (element: AstNode, code: string) => {
   const name = element.name as AstNode;
@@ -68,11 +94,11 @@ function findJsx(file: string, code: string, check: TagCheck): string[] {
     if (!hit) return;
     const attribute = attributes.get(hit);
     const line = code.slice(0, (attribute ?? opening).start).split("\n").length;
-    const label = (attributes.get("aria-label")?.value as AstNode | undefined)?.value;
+    const label = ariaLabelOf(attributes.get("aria-label"));
     hits.push(
       attribute
         ? `${file}:${line} <${tag} ${hit}=...>`
-        : `${file}:${line} <${tag} ${hit}> ${typeof label === "string" ? label : ""}`.trim(),
+        : `${file}:${line} <${tag} ${hit}> ${label}`.trim(),
     );
   });
   return hits;
@@ -117,11 +143,14 @@ describe("TooltipHost contract", () => {
         `const a = (
           <div>
             <Button icon aria-label="Close" />
+            <Button icon aria-label={t("common.accept")} />
             <Button>Save</Button>
             <Button icon data-tooltip={armed() ? undefined : "Close"} />
             <SectionAction><Plus size={14} /></SectionAction>
             <StopButton armed={false} />
             <button aria-label="Remove"><X size={12} /></button>
+            <button aria-label={t("common.remove", { count })}><X size={12} /></button>
+            <button aria-label={other("ignored")}><X size={12} /></button>
             <button><X size={12} /> Remove</button>
           </div>
         );`,
@@ -129,9 +158,12 @@ describe("TooltipHost contract", () => {
       ),
     ).toEqual([
       "synthetic.tsx:3 <Button data-tooltip> Close",
-      "synthetic.tsx:6 <SectionAction data-tooltip>",
-      "synthetic.tsx:7 <StopButton data-tooltip>",
-      "synthetic.tsx:8 <button data-tooltip> Remove",
+      'synthetic.tsx:4 <Button data-tooltip> t("common.accept")',
+      "synthetic.tsx:7 <SectionAction data-tooltip>",
+      "synthetic.tsx:8 <StopButton data-tooltip>",
+      "synthetic.tsx:9 <button data-tooltip> Remove",
+      'synthetic.tsx:10 <button data-tooltip> t("common.remove")',
+      "synthetic.tsx:11 <button data-tooltip>",
     ]);
   });
 
