@@ -108,7 +108,7 @@
   "settings.general.dictation.subtitle": "將語音轉錄至輸入區",
   "settings.general.hostPrefsOffline": "連線後將載入主機偏好設定",
   "settings.general.language.nativeIos": "在 iOS 設定 › ren › 語言中變更",
-  "settings.general.language.nativeMacos": "在系統設定 › ren › 語言中變更",
+  "settings.general.language.nativeMacos": "在系統設定 › 一般 › 語言與地區中變更",
   "settings.general.language.subtitle": "選單、標籤與日期格式",
   "settings.general.language.system": "系統語言",
   "settings.general.loadingHostPrefs": "正在載入主機偏好設定",

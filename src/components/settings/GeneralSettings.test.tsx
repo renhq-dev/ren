@@ -409,7 +409,7 @@ describe("GeneralSettings contract", () => {
     expect(macRow.getAttribute("data-language-native")).toBe("macos");
     expect(macRow.querySelector('[role="combobox"]')).toBeNull();
     expect(macRow.textContent).toContain("日本語");
-    expect(macRow.textContent).toContain("システム設定 › ren › 言語で変更");
+    expect(macRow.textContent).toContain("システム設定 › 一般 › 言語と地域で変更");
     mac.close();
 
     await realI18nRuntime.setLocale("en", "en");
@@ -429,5 +429,50 @@ describe("GeneralSettings contract", () => {
     expect(iosRow.textContent).toContain("English");
     expect(iosRow.textContent).toContain("Change in iOS Settings › ren › Language");
     expect(ios.errors).toEqual([]);
+  });
+
+  it("allows reselecting the previous language to cancel an in-flight switch", async () => {
+    const jaDeferred = Promise.withResolvers<I18nSwitchResult>();
+    const calls: string[] = [];
+    languageSwitchOverride = (pref) => {
+      calls.push(pref);
+      if (pref === "ja") return jaDeferred.promise;
+      return Promise.resolve({ ok: true, locale: "en", formatLocale: "en" });
+    };
+
+    const s = mount();
+    const trigger = must(
+      s.container.querySelector<HTMLButtonElement>(
+        '[data-language-row] [role="combobox"][aria-label="Language"]',
+      ) ?? undefined,
+      "Language combobox",
+    );
+
+    trigger.click();
+    must(
+      [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')].find(
+        (opt) => opt.textContent?.trim() === "日本語",
+      ),
+      "Japanese option",
+    ).click();
+    expect(trigger.textContent).toContain("日本語");
+
+    trigger.click();
+    must(
+      [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')].find(
+        (opt) => opt.textContent?.trim() === "System language",
+      ),
+      "System language option",
+    ).click();
+
+    await vi.waitFor(() => {
+      expect(calls).toEqual(["ja", "system"]);
+    });
+
+    jaDeferred.resolve({ ok: false, stale: true });
+    await flush();
+    expect(trigger.textContent).toContain("System language");
+    expect(s.container.querySelector('[role="alert"]')).toBeNull();
+    expect(s.errors).toEqual([]);
   });
 });

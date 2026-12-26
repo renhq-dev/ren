@@ -1336,7 +1336,8 @@ export const catalog: CompiledCatalog = {
   "settings.general.dictation.subtitle": "Sprache direkt in das Eingabefeld transkribieren",
   "settings.general.hostPrefsOffline": "Host-Einstellungen laden nach Verbindung",
   "settings.general.language.nativeIos": "In iOS-Einstellungen › ren › Sprache ändern",
-  "settings.general.language.nativeMacos": "In Systemeinstellungen › ren › Sprache ändern",
+  "settings.general.language.nativeMacos":
+    "In Systemeinstellungen › Allgemein › Sprache & Region ändern",
   "settings.general.language.subtitle": "Menüs, Beschriftungen und Datumsformate",
   "settings.general.language.system": "Systemsprache",
   "settings.general.loadingHostPrefs": "Host-Einstellungen werden geladen",

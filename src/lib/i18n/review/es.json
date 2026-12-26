@@ -18,7 +18,7 @@
     "composer": {
       "status": "draft",
       "sourceDigest": "d4db17ae413c30758740974cdeca97c28d92f996fa3253d4448eca4061bc6175",
-      "translationDigest": "d61b20bc7d431671ead7bb51595f27949d2b3fc19a308caa0497b25b54e9a9ca",
+      "translationDigest": "31280adcef10e2930c198ca6c4535555eb30e444477000530d102f0eaf11e291",
       "glossaryRevision": "1e3dcc947ed853a329109e97f6815c0d2652bc45d4357b89e8356e7958bb0577"
     },
     "errors": {
@@ -71,8 +71,8 @@
     },
     "settings": {
       "status": "draft",
-      "sourceDigest": "e9b2ebb02a385bf2480241d84a1e323799cb285151bc300fa0fdcaf700b96baf",
-      "translationDigest": "35dc9b45157fc4722920743e14f91fcaac770db37916bfb7471c35f7cfce2578",
+      "sourceDigest": "6fede303b3b95e8aab8c1caa4bcb0f938b5218b3884097acc9cde8daaeaa5bc0",
+      "translationDigest": "c78e5b605a1320eb233b95fc8f39b4643c7fc636d38d3a5fa99eb676a50407a2",
       "glossaryRevision": "1e3dcc947ed853a329109e97f6815c0d2652bc45d4357b89e8356e7958bb0577"
     },
     "sidebar": {

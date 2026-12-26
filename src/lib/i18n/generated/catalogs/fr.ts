@@ -155,7 +155,7 @@ export const catalog: CompiledCatalog = {
   "composer.input.label": "Message",
   "composer.input.listening": "Écoute…",
   "composer.input.noHarnessPlaceholder": "Connectez un harness pour commencer…",
-  "composer.input.placeholder": "Demandez tout, @ pour mentionner, / pour les compétences",
+  "composer.input.placeholder": "Demandez, @ mentionner, / compétences",
   "composer.input.suggestedReplyHint":
     "Réponse suggérée : {prediction}. Appuyez sur Tab pour accepter ou sur Échap pour masquer.",
   "composer.input.transcribing": "Transcription…",
@@ -1382,7 +1382,8 @@ export const catalog: CompiledCatalog = {
   "settings.general.dictation.subtitle": "Transcrit la voix dans la zone de saisie",
   "settings.general.hostPrefsOffline": "Les préférences de l’hôte chargent une fois connecté",
   "settings.general.language.nativeIos": "Modifier dans Réglages iOS › ren › Langue",
-  "settings.general.language.nativeMacos": "Modifier dans Réglages Système › ren › Langue",
+  "settings.general.language.nativeMacos":
+    "Modifier dans Réglages Système › Général › Langue et région",
   "settings.general.language.subtitle": "Menus, libellés et formats de date",
   "settings.general.language.system": "Langue du système",
   "settings.general.loadingHostPrefs": "Chargement des préférences de l’hôte",

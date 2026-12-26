@@ -108,7 +108,7 @@
   "settings.general.dictation.subtitle": "将语音转写到输入框中",
   "settings.general.hostPrefsOffline": "连接后将加载主机偏好设置",
   "settings.general.language.nativeIos": "在 iOS 设置 › ren › 语言中更改",
-  "settings.general.language.nativeMacos": "在系统设置 › ren › 语言中更改",
+  "settings.general.language.nativeMacos": "在系统设置 › 通用 › 语言与地区中更改",
   "settings.general.language.subtitle": "菜单、标签和日期格式",
   "settings.general.language.system": "系统语言",
   "settings.general.loadingHostPrefs": "正在加载主机偏好设置",

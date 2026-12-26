@@ -1286,7 +1286,8 @@ export const catalog: CompiledCatalog = {
   "settings.general.dictation.subtitle": "Transcribe speech into the composer",
   "settings.general.hostPrefsOffline": "Host preferences load once connected",
   "settings.general.language.nativeIos": "Change in iOS Settings › ren › Language",
-  "settings.general.language.nativeMacos": "Change in System Settings › ren › Language",
+  "settings.general.language.nativeMacos":
+    "Change in System Settings › General › Language & Region",
   "settings.general.language.subtitle": "Menus, labels, and date formats",
   "settings.general.language.system": "System language",
   "settings.general.loadingHostPrefs": "Loading host preferences",

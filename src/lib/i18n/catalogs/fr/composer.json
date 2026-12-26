@@ -50,7 +50,7 @@
   "composer.input.label": "Message",
   "composer.input.listening": "Écoute…",
   "composer.input.noHarnessPlaceholder": "Connectez un harness pour commencer…",
-  "composer.input.placeholder": "Demandez tout, @ pour mentionner, / pour les compétences",
+  "composer.input.placeholder": "Demandez, @ mentionner, / compétences",
   "composer.input.suggestedReplyHint": "Réponse suggérée : {prediction}. Appuyez sur Tab pour accepter ou sur Échap pour masquer.",
   "composer.input.transcribing": "Transcription…",
   "composer.location.addProject": "Ajouter un projet",

@@ -1278,7 +1278,7 @@ export const catalog: CompiledCatalog = {
   "settings.general.dictation.subtitle": "音声を文字起こしして入力欄に入力",
   "settings.general.hostPrefsOffline": "接続するとホスト環境設定が読み込まれます",
   "settings.general.language.nativeIos": "iOS の設定 › ren › 言語で変更",
-  "settings.general.language.nativeMacos": "システム設定 › ren › 言語で変更",
+  "settings.general.language.nativeMacos": "システム設定 › 一般 › 言語と地域で変更",
   "settings.general.language.subtitle": "メニュー、ラベル、日付の形式",
   "settings.general.language.system": "システムの言語",
   "settings.general.loadingHostPrefs": "ホスト環境設定を読み込み中",

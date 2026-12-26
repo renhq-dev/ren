@@ -18,7 +18,7 @@
     "composer": {
       "status": "draft",
       "sourceDigest": "d4db17ae413c30758740974cdeca97c28d92f996fa3253d4448eca4061bc6175",
-      "translationDigest": "1b42e5da34f1089a2f4b8fedbb564654ec6d7674913ebde553c12d3bf1f1ede0",
+      "translationDigest": "5ac5275b96c2a8cc2e7608f3bd1e7fb5fa74a65be715de09f51222e5f64c7108",
       "glossaryRevision": "267ff424e2eb476e4974b7f9b300b9e566a6a07ad7b0c79f9e07a475d066ebae"
     },
     "errors": {
@@ -71,8 +71,8 @@
     },
     "settings": {
       "status": "draft",
-      "sourceDigest": "e9b2ebb02a385bf2480241d84a1e323799cb285151bc300fa0fdcaf700b96baf",
-      "translationDigest": "82b8e53db50688cd94ccf566afed4befd7e91b8c7a311129cbe58a80c0e8c9cf",
+      "sourceDigest": "6fede303b3b95e8aab8c1caa4bcb0f938b5218b3884097acc9cde8daaeaa5bc0",
+      "translationDigest": "f4c38f328a0414a77ec00964191b3d7253c5dadc8c486749fc0948d91ccc5133",
       "glossaryRevision": "267ff424e2eb476e4974b7f9b300b9e566a6a07ad7b0c79f9e07a475d066ebae"
     },
     "sidebar": {

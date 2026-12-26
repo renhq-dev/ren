@@ -36,7 +36,9 @@ const DEV_CATALOG_CHUNK_RE = new RegExp(
 const BUILT_WHATS_NEW_CHUNK_RE = new RegExp(
   `^/assets/_?whats-new-(${LOCALE_PATTERN})-[A-Za-z0-9_-]{6,12}\\.js$`,
 );
-const DEV_WHATS_NEW_CHUNK_RE = new RegExp(`virtual:ren-whats-new/(${LOCALE_PATTERN})(?:$|[?#])`);
+const DEV_WHATS_NEW_CHUNK_RE = new RegExp(
+  `(?:^/@id/__x00__whats-new-(${LOCALE_PATTERN})\\.js$|virtual:ren-whats-new/(${LOCALE_PATTERN})(?:$|[?#]))`,
+);
 
 const VIEWPORTS = {
   desktop: { width: 1440, height: 900, deviceScaleFactor: 2 },
@@ -75,7 +77,8 @@ export function classifyI18nChunkUrl(rawUrl, origin) {
   const builtWhatsNew = BUILT_WHATS_NEW_CHUNK_RE.exec(pathname);
   if (builtWhatsNew?.[1]) return { kind: "whats-new", locale: builtWhatsNew[1] };
   const devWhatsNew = DEV_WHATS_NEW_CHUNK_RE.exec(pathname);
-  if (devWhatsNew?.[1]) return { kind: "whats-new", locale: devWhatsNew[1] };
+  const devWhatsNewLocale = devWhatsNew?.[1] ?? devWhatsNew?.[2];
+  if (devWhatsNewLocale) return { kind: "whats-new", locale: devWhatsNewLocale };
   const builtCatalog = BUILT_CATALOG_CHUNK_RE.exec(pathname);
   if (builtCatalog?.[1]) return { kind: "catalog", locale: builtCatalog[1] };
   const devCatalog = DEV_CATALOG_CHUNK_RE.exec(pathname);

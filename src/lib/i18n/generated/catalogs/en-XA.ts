@@ -1355,7 +1355,7 @@ export const catalog: CompiledCatalog = {
   "settings.general.hostPrefsOffline": "[Hööšt prééféérééñçééš lööååd ööñçéé çööññééçtééd]",
   "settings.general.language.nativeIos": "[Çhååñgéé îîñ îîÖÖŠ Šééttîîñgš › rééñ › Lååñgüüåågéé]",
   "settings.general.language.nativeMacos":
-    "[Çhååñgéé îîñ Šýštéém Šééttîîñgš › rééñ › Lååñgüüåågéé ö]",
+    "[Çhååñgéé îîñ Šýštéém Šééttîîñgš › Gééñééråål › Lååñgüüåågéé & Réégîîööñ]",
   "settings.general.language.subtitle": "[Mééñüüš, lååbéélš, ååñd dååtéé föörmååtš]",
   "settings.general.language.system": "[Šýštéém lååñgüüåågéé ü]",
   "settings.general.loadingHostPrefs": "[Lööåådîîñg hööšt prééféérééñçééš]",

@@ -329,6 +329,14 @@ describe("qa-webkit cold-boot i18n chunk checks", () => {
         locale: "de",
       },
     );
+    expect(classifyI18nChunkUrl(`${origin}/@id/__x00__whats-new-ja.js`, origin)).toEqual({
+      kind: "whats-new",
+      locale: "ja",
+    });
+    expect(classifyI18nChunkUrl(`${origin}/@id/__x00__whats-new-en-XA.js`, origin)).toEqual({
+      kind: "whats-new",
+      locale: "en-XA",
+    });
     expect(classifyI18nChunkUrl(`${origin}/@id/__x00__virtual:ren-whats-new/es`, origin)).toEqual({
       kind: "whats-new",
       locale: "es",
@@ -363,6 +371,17 @@ describe("qa-webkit cold-boot i18n chunk checks", () => {
     expect(bad.catalogLocales).toEqual(["en", "ja"]);
     expect(bad.whatsNewLocales).toEqual(["ja"]);
     expect(bad.errors).toHaveLength(2);
+
+    const devBad = checkColdBootI18nChunks(
+      [
+        `${origin}/src/lib/i18n/generated/catalogs/en-XA.ts`,
+        `${origin}/@id/__x00__whats-new-en-XA.js`,
+      ],
+      origin,
+      "en-XA",
+    );
+    expect(devBad.whatsNewLocales).toEqual(["en-XA"]);
+    expect(devBad.errors).toEqual(["unexpected whats-new chunks loaded at cold boot: en-XA"]);
 
     const wrong = checkColdBootI18nChunks([`${origin}/assets/en-Bk-OoPmH.js`], origin, "de");
     expect(wrong.errors).toEqual(['expected locale catalog chunk "de" at cold boot, loaded "en"']);

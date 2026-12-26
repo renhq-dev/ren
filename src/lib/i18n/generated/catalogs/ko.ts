@@ -1257,7 +1257,7 @@ export const catalog: CompiledCatalog = {
   "settings.general.dictation.subtitle": "음성을 입력창에 텍스트로 변환",
   "settings.general.hostPrefsOffline": "연결되면 호스트 환경설정을 불러옵니다",
   "settings.general.language.nativeIos": "iOS 설정 › ren › 언어에서 변경",
-  "settings.general.language.nativeMacos": "시스템 설정 › ren › 언어에서 변경",
+  "settings.general.language.nativeMacos": "시스템 설정 › 일반 › 언어 및 지역에서 변경",
   "settings.general.language.subtitle": "메뉴, 레이블 및 날짜 형식",
   "settings.general.language.system": "시스템 언어",
   "settings.general.loadingHostPrefs": "호스트 환경설정 불러오는 중",

@@ -11,6 +11,7 @@ import {
   PSEUDO_LOCALE,
   PSEUDO_LOCALE_AUTONYM,
   SYSTEM_LANGUAGE_PREFERENCE,
+  type LanguagePreference,
 } from "../../lib/i18n/locales";
 import { i18n, localePreference, setLanguagePreference, t } from "../../lib/i18n/runtime";
 import { nativeShell } from "../../lib/platform/platform";
@@ -93,7 +94,9 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
   const store = createMemo(() => (props.client ? getSystemStore(props.client) : null));
   const currentSurface = createMemo(() => surface());
   const shell = nativeShell();
+  const [pendingLanguage, setPendingLanguage] = createSignal<LanguagePreference | null>(null);
   const [languageError, setLanguageError] = createSignal<string | null>(null);
+  let languageSwitchSeq = 0;
   const languageOptions = createMemo(() => [
     { value: SYSTEM_LANGUAGE_PREFERENCE, label: t("settings.general.language.system") },
     ...ENABLED_LOCALES.map((locale) => ({
@@ -117,8 +120,12 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
           ? next
           : null;
     if (!pref) return;
+    const seq = ++languageSwitchSeq;
+    setPendingLanguage(pref);
     setLanguageError(null);
     const result = await setLanguagePreference(pref);
+    if (seq !== languageSwitchSeq) return;
+    setPendingLanguage(null);
     if (!result.ok && !result.stale) {
       setLanguageError(result.error);
     }
@@ -217,7 +224,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                     />
                   </div>
                   <div
-                    class={list.row}
+                    class={`${list.row} ${shell ? "" : (parts.selectRow ?? "")}`}
                     data-language-row=""
                     data-language-native={shell ? shell.platform : undefined}
                   >
@@ -233,7 +240,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                         <Select
                           class={parts.rowSelect}
                           aria-label={t("settings.language.title")}
-                          value={localePreference()}
+                          value={pendingLanguage() ?? localePreference()}
                           options={languageOptions()}
                           onChange={(value) => void handleLanguageChange(value)}
                         />
