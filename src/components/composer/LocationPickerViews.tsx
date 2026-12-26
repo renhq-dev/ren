@@ -74,6 +74,22 @@ function PickRow(props: PickRowProps) {
       ? splitFromBaseTemplate(t("locations.worktree.fromBase", { base: BASE_PLACEHOLDER }))
       : null,
   );
+  const titleNode = () => (
+    <Show
+      when={props.middleTitle}
+      fallback={
+        <span
+          class={`${rows.rowLabel} ${styles.rowTitle}`}
+          data-tooltip={props.title}
+          data-tooltip-overflow="true"
+        >
+          {props.title}
+        </span>
+      }
+    >
+      <MiddleTruncate text={props.title} tooltip class={`${rows.rowLabel} ${styles.rowTitle}`} />
+    </Show>
+  );
   return (
     <BaseButton
       aria-current={props.selected ? "true" : undefined}
@@ -85,55 +101,43 @@ function PickRow(props: PickRowProps) {
       <span class={`${rows.rowLeft} ${styles.rowLeft}`}>
         {props.icon}
         <Show
-          when={props.middleTitle}
-          fallback={
-            <span
-              class={`${rows.rowLabel} ${styles.rowTitle}`}
-              data-tooltip={props.title}
-              data-tooltip-overflow="true"
-            >
-              {props.title}
-            </span>
-          }
-        >
-          <MiddleTruncate
-            text={props.title}
-            tooltip
-            class={`${rows.rowLabel} ${styles.rowTitle}`}
-          />
-        </Show>
-        <Show
           when={props.fromBase}
           fallback={
-            <Show when={props.aside}>
-              {(aside) => (
-                <Show
-                  when={props.middleAside}
-                  fallback={
-                    <span
-                      class={styles.rowAside}
-                      data-tooltip={aside()}
-                      data-tooltip-overflow="true"
-                    >
-                      {aside()}
-                    </span>
-                  }
-                >
-                  <MiddleTruncate text={aside()} tooltip class={styles.rowAside} />
-                </Show>
-              )}
-            </Show>
+            <>
+              {titleNode()}
+              <Show when={props.aside}>
+                {(aside) => (
+                  <Show
+                    when={props.middleAside}
+                    fallback={
+                      <span
+                        class={styles.rowAside}
+                        data-tooltip={aside()}
+                        data-tooltip-overflow="true"
+                      >
+                        {aside()}
+                      </span>
+                    }
+                  >
+                    <MiddleTruncate text={aside()} tooltip class={styles.rowAside} />
+                  </Show>
+                )}
+              </Show>
+            </>
           }
         >
           {(base) => (
-            <span class={`${styles.rowAside} ${styles.rowAsideFrom}`}>
-              <Show when={fromBaseParts()?.[0]}>
-                {(prefix) => <span class={styles.rowAsideAffix}>{prefix()}</span>}
-              </Show>
-              <MiddleTruncate text={base()} tooltip class={styles.rowAsideBranch} />
-              <Show when={fromBaseParts()?.[1]}>
-                {(suffix) => <span class={styles.rowAsideAffix}>{suffix()}</span>}
-              </Show>
+            <span class={styles.rowText}>
+              {titleNode()}
+              <span class={styles.rowAsideFrom}>
+                <Show when={fromBaseParts()?.[0]}>
+                  {(prefix) => <span class={styles.rowAsideAffix}>{prefix()}</span>}
+                </Show>
+                <MiddleTruncate text={base()} tooltip class={styles.rowAsideBranch} />
+                <Show when={fromBaseParts()?.[1]}>
+                  {(suffix) => <span class={styles.rowAsideAffix}>{suffix()}</span>}
+                </Show>
+              </span>
             </span>
           )}
         </Show>

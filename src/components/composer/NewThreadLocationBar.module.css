@@ -454,9 +454,27 @@
   transition: opacity var(--dur-press) var(--ease-out);
 }
 
+.rowText {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--space-2);
+  row-gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
 .rowAsideFrom {
   display: inline-flex;
   align-items: baseline;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--row-muted, var(--text-muted));
+  overflow: hidden;
+  white-space: nowrap;
+  transition: opacity var(--dur-press) var(--ease-out);
 }
 
 .rowAsideAffix {
