@@ -78,6 +78,7 @@ export interface CreateTranslatorOptions {
 
 const PARAM_NAME_RE = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 const SLOT_NAME_RE = /^[a-z][a-zA-Z0-9_]*$/;
+const MAX_RICH_SLOT_DEPTH = 32;
 
 export function parsePlainMessage(template: string): readonly PlainToken[] {
   const tokens: PlainToken[] = [];
@@ -196,6 +197,9 @@ export function parseRichMessage(template: string): readonly RichNode[] {
         if (stack.some((frame) => frame.name === rawTag)) {
           throw new Error(`Nested duplicate slot "<${rawTag}>" in rich message`);
         }
+        if (stack.length - 1 >= MAX_RICH_SLOT_DEPTH) {
+          throw new Error("rich_slot_depth_exceeded");
+        }
         stack.push({ name: rawTag, children: [] });
       }
       i = closeAngle + 1;
@@ -253,7 +257,7 @@ export function selectPluralBranch(
   count: number,
 ): string {
   const category = selectPluralCategory(locale, count);
-  return message[category] ?? message.other;
+  return (Object.hasOwn(message, category) ? message[category] : undefined) ?? message.other;
 }
 
 export function formatParamValue(
@@ -287,7 +291,7 @@ export function formatPlainTemplate(
         break;
       }
       const name = template.slice(i + 1, closeIndex);
-      if (params && Object.hasOwn(params, name)) {
+      if (params && typeof params === "object" && Object.hasOwn(params, name)) {
         const value = params[name];
         if (value !== undefined) {
           out += formatParamValue(value, numberFormat);
@@ -323,7 +327,10 @@ function formatCompiledMessage(
 ): string {
   const numberFormat = getNumberFormat(formatLocale);
   if (isPluralMessage(entry)) {
-    const rawCount = params?.count;
+    const rawCount =
+      params && typeof params === "object" && Object.hasOwn(params, "count")
+        ? params.count
+        : undefined;
     const count = typeof rawCount === "number" ? rawCount : Number(rawCount ?? 0);
     const branch = selectPluralBranch(locale, entry, Number.isFinite(count) ? count : 0);
     return formatPlainTemplate(branch, params, numberFormat);

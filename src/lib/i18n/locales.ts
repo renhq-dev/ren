@@ -80,6 +80,7 @@ export function isRuntimeLocale(value: unknown): value is RuntimeLocale {
 }
 
 function parseBcp47Tag(raw: string): ParsedTag | null {
+  if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > MAX_TAG_LENGTH) return null;
   const normalized = trimmed.replace(/_/g, "-");
@@ -188,7 +189,7 @@ export function parseLanguagePreference(
 }
 
 function readQueryLang(search: string | null | undefined): string | null {
-  if (!search) return null;
+  if (typeof search !== "string" || !search) return null;
   const params = new URLSearchParams(search);
   return params.get("lang");
 }
@@ -224,7 +225,7 @@ export function resolveLocale(input: ResolveLocaleInput): ResolvedLocale {
     }
   }
 
-  if (input.nativeLocale && input.nativeLocale.trim() !== "system") {
+  if (typeof input.nativeLocale === "string" && input.nativeLocale.trim() !== "system") {
     const matched = matchSupportedLocale(input.nativeLocale, {
       allowed: enabledLocales,
       allowPseudo: false,
@@ -248,7 +249,7 @@ export function resolveLocale(input: ResolveLocaleInput): ResolvedLocale {
   }
 
   const candidates: string[] = [];
-  if (input.navigatorLanguages) {
+  if (Array.isArray(input.navigatorLanguages)) {
     for (const lang of input.navigatorLanguages) {
       if (typeof lang === "string" && lang.trim()) candidates.push(lang);
     }

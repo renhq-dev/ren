@@ -1,6 +1,7 @@
-import { PSEUDO_LOCALE, type RuntimeLocale } from "./locales.ts";
+import { canonicalizeBcp47, PSEUDO_LOCALE, type RuntimeLocale } from "./locales.ts";
 
 const DEFAULT_CACHE_LIMIT = 64;
+const FALLBACK_LOCALE = "en";
 
 interface BoundedCache<V> {
   readonly get: (key: string) => V | undefined;
@@ -37,16 +38,31 @@ function createBoundedCache<V>(limit = DEFAULT_CACHE_LIMIT): BoundedCache<V> {
   };
 }
 
-function serializeOptions(options: object | undefined): string {
-  if (!options) return "";
-  const entries = Object.entries(options)
-    .filter(([, value]) => value !== undefined)
-    .sort(([a], [b]) => a.localeCompare(b));
-  return JSON.stringify(entries);
+function normalizeFormatLocale(locale: unknown): string {
+  if (typeof locale !== "string") return FALLBACK_LOCALE;
+  const trimmed = locale.trim();
+  if (!trimmed) return FALLBACK_LOCALE;
+  const lower = trimmed.toLowerCase();
+  if (lower === "en-xa" || lower === "en_xa") return FALLBACK_LOCALE;
+  return canonicalizeBcp47(trimmed) ?? FALLBACK_LOCALE;
 }
 
-function cacheKey(locale: string, options: object | undefined): string {
-  return `${locale}\0${serializeOptions(options)}`;
+function serializeOptions(options: unknown): string | null {
+  if (options === undefined || options === null) return "";
+  if (typeof options !== "object" || Array.isArray(options)) return null;
+  try {
+    const entries = Object.entries(options)
+      .filter(([, value]) => value !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    if (entries.length === 0) return "";
+    return JSON.stringify(entries);
+  } catch {
+    return null;
+  }
+}
+
+function cacheKey(locale: string, serialized: string): string {
+  return `${locale}\0${serialized}`;
 }
 
 const dateTimeCache = createBoundedCache<Intl.DateTimeFormat>();
@@ -56,22 +72,53 @@ const listCache = createBoundedCache<Intl.ListFormat>();
 const relativeTimeCache = createBoundedCache<Intl.RelativeTimeFormat>();
 const collatorCache = createBoundedCache<Intl.Collator>();
 
-function getOrCreate<V>(cache: BoundedCache<V>, key: string, create: () => V): V {
-  const cached = cache.get(key);
-  if (cached !== undefined) return cached;
-  const created = create();
-  cache.set(key, created);
-  return created;
+function getOrCreateFormatter<V, O extends object>(
+  cache: BoundedCache<V>,
+  locale: string,
+  options: O | undefined,
+  create: (resolvedLocale: string, resolvedOptions?: O) => V,
+): V {
+  const safeLocale = normalizeFormatLocale(locale);
+  const serialized = serializeOptions(options);
+  if (serialized !== null) {
+    const key = cacheKey(safeLocale, serialized);
+    const cached = cache.get(key);
+    if (cached !== undefined) return cached;
+    try {
+      const created = create(safeLocale, serialized ? options : undefined);
+      cache.set(key, created);
+      return created;
+    } catch {
+      void 0;
+    }
+  }
+
+  const fallbackKey = cacheKey(safeLocale, "");
+  const cachedFallback = cache.get(fallbackKey);
+  if (cachedFallback !== undefined) return cachedFallback;
+  try {
+    const created = create(safeLocale, undefined);
+    cache.set(fallbackKey, created);
+    return created;
+  } catch {
+    const defaultKey = cacheKey(FALLBACK_LOCALE, "");
+    const cachedDefault = cache.get(defaultKey);
+    if (cachedDefault !== undefined) return cachedDefault;
+    const created = create(FALLBACK_LOCALE, undefined);
+    cache.set(defaultKey, created);
+    return created;
+  }
 }
 
 export function getDateTimeFormat(
   locale: string,
   options?: Intl.DateTimeFormatOptions,
 ): Intl.DateTimeFormat {
-  return getOrCreate(
+  return getOrCreateFormatter(
     dateTimeCache,
-    cacheKey(locale, options),
-    () => new Intl.DateTimeFormat(locale, options),
+    locale,
+    options,
+    (resolvedLocale, resolvedOptions) => new Intl.DateTimeFormat(resolvedLocale, resolvedOptions),
   );
 }
 
@@ -79,10 +126,11 @@ export function getNumberFormat(
   locale: string,
   options?: Intl.NumberFormatOptions,
 ): Intl.NumberFormat {
-  return getOrCreate(
+  return getOrCreateFormatter(
     numberCache,
-    cacheKey(locale, options),
-    () => new Intl.NumberFormat(locale, options),
+    locale,
+    options,
+    (resolvedLocale, resolvedOptions) => new Intl.NumberFormat(resolvedLocale, resolvedOptions),
   );
 }
 
@@ -90,18 +138,20 @@ export function getPluralRules(
   locale: string,
   options?: Intl.PluralRulesOptions,
 ): Intl.PluralRules {
-  return getOrCreate(
+  return getOrCreateFormatter(
     pluralRulesCache,
-    cacheKey(locale, options),
-    () => new Intl.PluralRules(locale, options),
+    locale,
+    options,
+    (resolvedLocale, resolvedOptions) => new Intl.PluralRules(resolvedLocale, resolvedOptions),
   );
 }
 
 export function getListFormat(locale: string, options?: Intl.ListFormatOptions): Intl.ListFormat {
-  return getOrCreate(
+  return getOrCreateFormatter(
     listCache,
-    cacheKey(locale, options),
-    () => new Intl.ListFormat(locale, options),
+    locale,
+    options,
+    (resolvedLocale, resolvedOptions) => new Intl.ListFormat(resolvedLocale, resolvedOptions),
   );
 }
 
@@ -109,18 +159,21 @@ export function getRelativeTimeFormat(
   locale: string,
   options?: Intl.RelativeTimeFormatOptions,
 ): Intl.RelativeTimeFormat {
-  return getOrCreate(
+  return getOrCreateFormatter(
     relativeTimeCache,
-    cacheKey(locale, options),
-    () => new Intl.RelativeTimeFormat(locale, options),
+    locale,
+    options,
+    (resolvedLocale, resolvedOptions) =>
+      new Intl.RelativeTimeFormat(resolvedLocale, resolvedOptions),
   );
 }
 
 export function getCollator(locale: string, options?: Intl.CollatorOptions): Intl.Collator {
-  return getOrCreate(
+  return getOrCreateFormatter(
     collatorCache,
-    cacheKey(locale, options),
-    () => new Intl.Collator(locale, options),
+    locale,
+    options,
+    (resolvedLocale, resolvedOptions) => new Intl.Collator(resolvedLocale, resolvedOptions),
   );
 }
 

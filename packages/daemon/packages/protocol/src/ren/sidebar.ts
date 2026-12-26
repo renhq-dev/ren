@@ -75,6 +75,15 @@ const MAX_RECENT_LOCATIONS = 8;
 const MAX_HARNESS_PREFS = 16;
 const MAX_USAGE_KEYS = 64;
 const MAX_PROJECT_DEFAULTS = 256;
+const FORBIDDEN_RECORD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function isSafeRecordKey(key: string): boolean {
+  return !FORBIDDEN_RECORD_KEYS.has(key);
+}
+
+function normalizeRev(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+}
 
 function normalizeProjectDefault(raw: unknown): ProjectDefault | null {
   const rec = asRecord(raw);
@@ -104,7 +113,7 @@ export function locationKey(location: NewThreadLocation): string {
 
 function cleanStr(val: unknown, maxLen = 256): string | null {
   if (typeof val !== "string") return null;
-  const trimmed = val.trim().slice(0, maxLen);
+  const trimmed = val.trim().slice(0, maxLen).trim();
   return trimmed || null;
 }
 
@@ -166,17 +175,20 @@ export function normalizeSidebarState(raw: unknown, revOverride?: number): Sideb
   const obj = asRecord(raw);
   if (!obj) {
     return {
-      ...DEFAULT_SIDEBAR_STATE,
-      rev: revOverride !== undefined ? revOverride : 0,
+      version: 1,
+      rev: revOverride !== undefined ? normalizeRev(revOverride) : 0,
+      folders: [],
+      agentFolders: {},
+      pinnedIds: [],
+      unreadIds: [],
+      sortMode: "attention",
+      recentDestinations: [],
+      lastProvider: null,
+      providerPrefs: {},
     };
   }
 
-  const rev =
-    revOverride !== undefined
-      ? revOverride
-      : typeof obj.rev === "number" && Number.isFinite(obj.rev) && obj.rev >= 0
-        ? Math.floor(obj.rev)
-        : 0;
+  const rev = revOverride !== undefined ? normalizeRev(revOverride) : normalizeRev(obj.rev);
 
   const seenFolderIds = new Set<string>();
   const folders: SidebarFolder[] = [];
@@ -186,7 +198,7 @@ export function normalizeSidebarState(raw: unknown, revOverride?: number): Sideb
       if (!rec) continue;
       const id = cleanStr(rec.id, MAX_FOLDER_ID_LEN) ?? "";
       const name = cleanStr(rec.name, MAX_FOLDER_NAME_LEN) ?? "";
-      if (!id || !name || seenFolderIds.has(id)) continue;
+      if (!id || !name || !isSafeRecordKey(id) || seenFolderIds.has(id)) continue;
       seenFolderIds.add(id);
       folders.push({ id, name });
     }
@@ -197,6 +209,8 @@ export function normalizeSidebarState(raw: unknown, revOverride?: number): Sideb
     for (const [threadId, folderId] of Object.entries(obj.agentFolders)) {
       if (
         typeof threadId === "string" &&
+        threadId.trim().length > 0 &&
+        isSafeRecordKey(threadId) &&
         typeof folderId === "string" &&
         seenFolderIds.has(folderId)
       ) {
@@ -251,7 +265,7 @@ export function normalizeSidebarState(raw: unknown, revOverride?: number): Sideb
     for (const [harnessId, rawPref] of Object.entries(obj.providerPrefs)) {
       const cleanHarnessId = cleanStr(harnessId, 64);
       const p = asRecord(rawPref);
-      if (!cleanHarnessId || !p) continue;
+      if (!cleanHarnessId || !isSafeRecordKey(cleanHarnessId) || !p) continue;
       const modelId = cleanStr(p.modelId, 160);
       const hasReasoning =
         p.thinkingOptionId === null || cleanStr(p.thinkingOptionId, 128) !== null;
@@ -259,13 +273,14 @@ export function normalizeSidebarState(raw: unknown, revOverride?: number): Sideb
       const reasoningId = p.thinkingOptionId === null ? null : cleanStr(p.thinkingOptionId, 128);
       const permissionId = p.modeId === null ? null : cleanStr(p.modeId, 256);
       if (!modelId && !hasReasoning && !hasPermissions) continue;
+      const isNew = !Object.hasOwn(harnessPrefs, cleanHarnessId);
+      if (isNew && count >= MAX_HARNESS_PREFS) break;
       harnessPrefs[cleanHarnessId] = {
         ...(modelId ? { modelId } : {}),
         ...(hasReasoning ? { thinkingOptionId: reasoningId } : {}),
         ...(hasPermissions ? { modeId: permissionId } : {}),
       };
-      count++;
-      if (count >= MAX_HARNESS_PREFS) break;
+      if (isNew) count++;
     }
   }
 
@@ -275,10 +290,11 @@ export function normalizeSidebarState(raw: unknown, revOverride?: number): Sideb
     for (const [projectId, rawDefault] of Object.entries(obj.projectDefaults)) {
       const id = cleanStr(projectId, 128);
       const parsed = normalizeProjectDefault(rawDefault);
-      if (!id || !parsed) continue;
+      if (!id || !isSafeRecordKey(id) || !parsed) continue;
+      const isNew = !Object.hasOwn(projectDefaults, id);
+      if (isNew && count >= MAX_PROJECT_DEFAULTS) break;
       projectDefaults[id] = parsed;
-      count++;
-      if (count >= MAX_PROJECT_DEFAULTS) break;
+      if (isNew) count++;
     }
   }
 

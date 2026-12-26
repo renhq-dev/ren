@@ -48,13 +48,14 @@ export const HarnessKeyChangeSchema = HarnessKeyViewSchema.extend({
 }) satisfies z.ZodType<HarnessKeyChange>;
 
 const MAX_INSTRUCTION_KEY_LENGTH = 200;
+const FORBIDDEN_RECORD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 export const InstructionsScopeSchema = z.enum(["harness", "family", "model"]);
 
 const InstructionKeySchema = z
   .string()
   .max(MAX_INSTRUCTION_KEY_LENGTH)
-  .refine((key) => key.trim().length > 0 && key !== "__proto__");
+  .refine((key) => key.trim().length > 0 && !FORBIDDEN_RECORD_KEYS.has(key));
 
 export const InstructionsEntrySchema = z.object({
   text: z.string(),

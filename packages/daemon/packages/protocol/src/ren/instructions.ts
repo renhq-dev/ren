@@ -48,6 +48,7 @@ const SCOPE_TABLE: Record<InstructionsScope, keyof InstructionsFile> = {
 };
 
 const MAX_KEY_LENGTH = 200;
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 export const emptyInstructions = (): InstructionsFile => ({
   harnesses: {},
@@ -59,7 +60,7 @@ const isKey = (key: unknown): key is string =>
   typeof key === "string" &&
   key.trim().length > 0 &&
   key.length <= MAX_KEY_LENGTH &&
-  key !== "__proto__";
+  !FORBIDDEN_KEYS.has(key);
 
 function parseTable(raw: unknown): InstructionsTable {
   if (!isRecord(raw)) return {};
@@ -97,12 +98,26 @@ export function applyInstructionsChange(
   change: InstructionsChange,
   now: string,
 ): InstructionsFile {
-  const tableName = SCOPE_TABLE[change.scope];
-  const table = { ...file[tableName] };
-  if ("remove" in change || (change.scope === "harness" && !change.text.trim())) {
-    delete table[change.key];
+  const raw: unknown = change;
+  if (!isRecord(raw) || typeof raw.scope !== "string" || !Object.hasOwn(SCOPE_TABLE, raw.scope)) {
+    return file;
+  }
+  const scope = raw.scope as InstructionsScope;
+  if (!isKey(raw.key)) return file;
+  const tableName = SCOPE_TABLE[scope];
+  const table: InstructionsTable = {};
+  for (const [key, entry] of Object.entries(file[tableName])) {
+    if (isKey(key)) table[key] = entry;
+  }
+  if (raw.remove === true) {
+    delete table[raw.key];
   } else {
-    table[change.key] = { text: change.text, updatedAt: now };
+    if (typeof raw.text !== "string" || raw.text.length > MAX_INSTRUCTIONS) return file;
+    if (scope === "harness" && !raw.text.trim()) {
+      delete table[raw.key];
+    } else {
+      table[raw.key] = { text: raw.text, updatedAt: typeof now === "string" ? now : "" };
+    }
   }
   return { ...file, [tableName]: table };
 }
@@ -112,7 +127,9 @@ export function instructionsEntry(
   scope: InstructionsScope,
   key: string,
 ): InstructionsEntry | null {
-  return file[SCOPE_TABLE[scope]][key] ?? null;
+  if (!Object.hasOwn(SCOPE_TABLE, scope)) return null;
+  const table = file[SCOPE_TABLE[scope]];
+  return Object.hasOwn(table, key) ? (table[key] ?? null) : null;
 }
 
 const textOf = (table: InstructionsTable, key: string | null | undefined) => {
@@ -160,9 +177,15 @@ export function recordAppliedOpen(
   open: AppliedOpen,
   limit = APPLIED_LIMIT,
 ): AppliedOpens {
-  const entries = Object.entries({ ...opens, [threadId]: open })
-    .slice()
+  if (!isKey(threadId)) return opens;
+  const cap = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
+  const next: AppliedOpens = {};
+  for (const [id, entry] of Object.entries(opens)) {
+    if (isKey(id)) next[id] = entry;
+  }
+  next[threadId] = open;
+  const entries = Object.entries(next)
     .sort(([, a], [, b]) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
-    .slice(0, limit);
+    .slice(0, cap);
   return Object.fromEntries(entries);
 }

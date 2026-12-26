@@ -10,6 +10,7 @@ import {
   ENABLED_LOCALES,
   LANGUAGE_STORAGE_KEY,
   PSEUDO_LOCALE,
+  isRuntimeLocale,
   parseLanguagePreference,
   resolveLocale,
   type LanguagePreference,
@@ -98,6 +99,10 @@ function defaultDocument(): { readonly documentElement: { lang: string } } | nul
   return typeof document !== "undefined" ? document : null;
 }
 
+function isCatalogRecord(value: unknown): value is CompiledCatalog {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function isDevOrQaMode(): boolean {
   return (
     import.meta.env.DEV || import.meta.env.MODE === "gallery" || import.meta.env.MODE === "test"
@@ -170,7 +175,6 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
     persistPreference = false,
   ): Promise<I18nSwitchResult> {
     const seq = ++loadSeq;
-    const previousLocale = translator().locale;
     setPendingPreference(nextPreference ?? null);
     setStatus("loading");
     setError(null);
@@ -178,11 +182,18 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
     try {
       let catalog = catalogCache.get(targetLocale);
       if (!catalog) {
-        const mod = await loadCatalog(targetLocale);
+        const mod: unknown = await loadCatalog(targetLocale);
         if (seq !== loadSeq) {
           return { ok: false, stale: true };
         }
-        catalog = mod.catalog;
+        const loaded =
+          typeof mod === "object" && mod !== null && "catalog" in mod
+            ? (mod as { readonly catalog?: unknown }).catalog
+            : undefined;
+        if (!isCatalogRecord(loaded)) {
+          throw new Error();
+        }
+        catalog = loaded;
         catalogCache.set(targetLocale, catalog);
         if (targetLocale === "en" && !fallbackCatalog) {
           fallbackCatalog = catalog;
@@ -215,11 +226,12 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
       if (seq !== loadSeq) {
         return { ok: false, stale: true };
       }
-      const message = startupText(previousLocale, "startup.catalogLoadFailed");
+      const currentLocale = translator().locale;
+      const message = startupText(currentLocale, "startup.catalogLoadFailed");
       setPendingPreference(null);
       setStatus("error");
       setError(message);
-      applyHtmlLang(doc, previousLocale);
+      applyHtmlLang(doc, currentLocale);
       return { ok: false, stale: false, error: message };
     }
   }
@@ -248,10 +260,22 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
     return commitLocale(resolved.locale, resolved.formatLocale, resolved.source, pref, false);
   }
 
+  function failImmediate(): I18nSwitchResult {
+    loadSeq += 1;
+    const currentLocale = translator().locale;
+    const message = startupText(currentLocale, "startup.catalogLoadFailed");
+    setPendingPreference(null);
+    setStatus("error");
+    setError(message);
+    applyHtmlLang(doc, currentLocale);
+    return { ok: false, stale: false, error: message };
+  }
+
   async function setLocale(
     locale: RuntimeLocale,
     formatLocale?: string,
   ): Promise<I18nSwitchResult> {
+    if (!isRuntimeLocale(locale)) return failImmediate();
     const resolvedFormat = formatLocale ?? (locale === PSEUDO_LOCALE ? "en" : locale);
     return commitLocale(locale, resolvedFormat, "query");
   }
@@ -261,13 +285,7 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
       const resolved = resolveFromEnvironment("system");
       return commitLocale(resolved.locale, resolved.formatLocale, resolved.source, "system", true);
     }
-    if (!enabledLocales.includes(nextPref)) {
-      const previousLocale = translator().locale;
-      const message = startupText(previousLocale, "startup.catalogLoadFailed");
-      setStatus("error");
-      setError(message);
-      return { ok: false, stale: false, error: message };
-    }
+    if (!enabledLocales.includes(nextPref)) return failImmediate();
     return commitLocale(nextPref, nextPref, "storage", nextPref, true);
   }
 

@@ -172,10 +172,15 @@ export function wakeMessageId(watchId: string, seq: number): string {
 export function parseWakeMessageId(
   messageId: string | null | undefined,
 ): { watchId: string; seq: number } | null {
-  const match = messageId ? /^pr-watch:(.+):([1-9]\d*)$/.exec(messageId) : null;
-  const watchId = match?.[1];
-  const seq = match?.[2];
-  return watchId && seq ? { watchId, seq: Number(seq) } : null;
+  if (typeof messageId !== "string" || !messageId.startsWith(MESSAGE_PREFIX)) return null;
+  const sep = messageId.lastIndexOf(":");
+  if (sep <= MESSAGE_PREFIX.length) return null;
+  const watchId = messageId.slice(MESSAGE_PREFIX.length, sep);
+  if (/[\r\n]/.test(watchId)) return null;
+  const seqRaw = messageId.slice(sep + 1);
+  if (!/^[1-9]\d*$/.test(seqRaw)) return null;
+  const seq = Number(seqRaw);
+  return Number.isSafeInteger(seq) ? { watchId, seq } : null;
 }
 
 export function prWatchWorkId(watchId: string, prUrl: string): string {
