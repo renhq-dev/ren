@@ -18,6 +18,7 @@ import {
   type StreamingMarkdownState,
 } from "../../lib/timeline/markdown";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { t } from "../../lib/i18n/runtime";
 import { createImageLoad, imageAltDetail } from "../../lib/media/imageLoad";
 import { getCachedImageDims, setCachedImageDims, type ImageDims } from "../../lib/media/mediaCache";
 import {
@@ -284,7 +285,7 @@ function InlineMarkdownImage(props: {
       </Show>
       <Show when={isLoading()}>
         <span class={styles.inlineImageLoading} aria-busy="true">
-          <DelayedSpinner size={18} label="Loading image" />
+          <DelayedSpinner size={18} label={t("ui.markdown.loadingImage")} />
         </span>
       </Show>
       <Show when={isError()}>
@@ -391,6 +392,33 @@ function createTableFades(root: HTMLElement) {
 
   const ignoredAttrsFor = (el: HTMLElement) => (fades.has(el) ? FADE_ATTRS : undefined);
 
+  const attachWrap = (wrap: HTMLElement, focusLabel: string) =>
+    runWithOwner(null, () =>
+      attachScrollFade(wrap, {
+        axis: "x",
+        size: SCROLL_FADE_SM,
+        contentEl: wrap.querySelector("table"),
+        observeMutations: false,
+        focusLabel,
+      }),
+    );
+
+  createEffect(
+    on(
+      () => t("ui.markdown.scrollableTable"),
+      (focusLabel) => {
+        for (const [wrap, fade] of Array.from(fades)) {
+          fade.stop();
+          fades.delete(wrap);
+          if (!root.contains(wrap)) continue;
+          const next = attachWrap(wrap, focusLabel);
+          if (next) fades.set(wrap, next);
+        }
+      },
+      { defer: true },
+    ),
+  );
+
   const keep = (patch: () => void) => {
     patch();
     for (const [wrap, fade] of fades) {
@@ -401,17 +429,10 @@ function createTableFades(root: HTMLElement) {
         fade.update();
       }
     }
+    const focusLabel = untrack(() => t("ui.markdown.scrollableTable"));
     for (const wrap of root.querySelectorAll<HTMLElement>(".ren-table-wrap")) {
       if (fades.has(wrap)) continue;
-      const fade = runWithOwner(null, () =>
-        attachScrollFade(wrap, {
-          axis: "x",
-          size: SCROLL_FADE_SM,
-          contentEl: wrap.querySelector("table"),
-          observeMutations: false,
-          focusLabel: "Scrollable table",
-        }),
-      );
+      const fade = attachWrap(wrap, focusLabel);
       if (fade) fades.set(wrap, fade);
     }
   };

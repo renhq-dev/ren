@@ -2,6 +2,7 @@ import { createMemo, Show } from "solid-js";
 import PanelLeft from "lucide-solid/icons/panel-left";
 import Search from "lucide-solid/icons/search";
 import SquarePen from "lucide-solid/icons/square-pen";
+import { t } from "../../lib/i18n/runtime";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import { terminalsButtonLabel } from "../../lib/terminals/terminalsStore";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
@@ -51,12 +52,14 @@ export function LeftSidebarToggleButton(props: {
   const updateTone = createMemo(() => (!props.open ? (props.updateDot ?? null) : null));
   const label = createMemo(() =>
     props.open
-      ? "Close left sidebar"
+      ? t("chrome.topBar.closeLeftSidebar")
       : updateTone()
-        ? "Open left sidebar, update available"
-        : "Open left sidebar",
+        ? t("chrome.topBar.openLeftSidebarUpdate")
+        : t("chrome.topBar.openLeftSidebar"),
   );
-  const tooltipDetail = createMemo(() => (updateTone() ? "Update available" : undefined));
+  const tooltipDetail = createMemo(() =>
+    updateTone() ? t("chrome.topBar.updateAvailable") : undefined,
+  );
   const tooltipTone = createMemo(() => (updateTone() === "warn" ? "warn" : undefined));
   const badge = createMemo(() => {
     const tone = updateTone();
@@ -71,7 +74,7 @@ export function LeftSidebarToggleButton(props: {
       aria-label={label()}
       data-focus-key="left-sidebar"
       aria-expanded={props.open}
-      data-tooltip="Toggle left sidebar"
+      data-tooltip={t("chrome.topBar.toggleLeftSidebar")}
       data-tooltip-detail={tooltipDetail()}
       data-tooltip-tone={tooltipTone()}
     >
@@ -89,8 +92,8 @@ export function QuickSwitcherButton(props: { onOpen: () => void }) {
       size="lg"
       variant="ghost"
       onClick={() => props.onOpen()}
-      aria-label="Open quick switcher"
-      data-tooltip="Quick switcher"
+      aria-label={t("chrome.topBar.openQuickSwitcher")}
+      data-tooltip={t("chrome.topBar.quickSwitcher")}
     >
       <Search size={20} strokeWidth={1.75} />
     </Button>
@@ -104,8 +107,12 @@ export function NewThreadButton(props: {
   inert?: boolean;
 }) {
   const hasDraft = createMemo(() => Boolean(props.hasDraft));
-  const label = createMemo(() => (hasDraft() ? "New thread, draft in progress" : "New thread"));
-  const tooltipDetail = createMemo(() => (hasDraft() ? "Draft in progress" : undefined));
+  const label = createMemo(() =>
+    hasDraft() ? t("chrome.topBar.newThreadWithDraft") : t("chrome.topBar.newThread"),
+  );
+  const tooltipDetail = createMemo(() =>
+    hasDraft() ? t("chrome.topBar.draftInProgress") : undefined,
+  );
 
   return (
     <Button
@@ -115,7 +122,7 @@ export function NewThreadButton(props: {
       inert={props.inert}
       onClick={() => props.navigation.openNewThread()}
       aria-label={label()}
-      data-tooltip="New thread"
+      data-tooltip={t("chrome.topBar.newThread")}
       data-tooltip-detail={tooltipDetail()}
     >
       <NewThreadGlyph active={hasDraft()} />
@@ -139,7 +146,7 @@ export function TerminalsButton(props: {
       onPointerEnter={() => void preloadTerminalCanvas().catch(() => {})}
       onFocus={() => void preloadTerminalCanvas().catch(() => {})}
       aria-label={terminalsButtonLabel(props.hasTerminals)}
-      data-tooltip="Terminals"
+      data-tooltip={t("chrome.topBar.terminals")}
     >
       <TerminalGlyph badge={props.hasTerminals} size={20} />
     </Button>

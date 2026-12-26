@@ -1,5 +1,6 @@
 import { createMemo, createUniqueId, For, Show, type Component, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
+import { t } from "../../lib/i18n/runtime";
 import { CopyButton } from "./CopyButton";
 import { LiveDot } from "./LiveDot";
 import { Pill } from "./Pill";
@@ -256,8 +257,8 @@ export function EditorialCommand(props: { command: string; label?: string }) {
         <CopyButton
           text={props.command}
           copyKey={props.command}
-          label="Copy"
-          aria-label={`Copy ${props.command}`}
+          label={t("common.actions.copy")}
+          aria-label={t("ui.editorialCard.copyCommandAria", { command: props.command })}
         />
       </div>
     </div>

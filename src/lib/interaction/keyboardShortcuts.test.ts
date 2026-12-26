@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { createTranslator } from "../i18n/messages.ts";
+import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { setLocale } from "../i18n/runtime";
 import {
   formatShortcut,
   formatShortcutLabel,
+  getShortcutGroups,
   isMac,
   messageSearchHint,
   SHORTCUT_BY_ID,
@@ -12,6 +16,7 @@ import {
   shortcutRuns,
   type ShortcutId,
 } from "./keyboardShortcuts";
+import { formatMoveAnnouncement } from "./liveAnnouncement";
 import { isTerminalFocusExitShortcut, resolveShortcut, type ShortcutAction } from "./shortcuts";
 
 const row = (action: string) =>
@@ -161,6 +166,34 @@ describe("messageSearchHint", () => {
     expect(shortcutLabelFor("findInThread", false)).toBe("Ctrl+F");
     expect(messageSearchHint(true)).toContain("⌘F");
     expect(messageSearchHint(false)).toContain("Ctrl+F");
+  });
+
+  it("localizes shortcut metadata, search hint, and move announcements with explicit and active translators", async () => {
+    const pseudo = createTranslator({
+      locale: "en-XA",
+      formatLocale: "en",
+      catalog: pseudoCatalog,
+    });
+    const pseudoGroups = getShortcutGroups(pseudo);
+    expect(pseudoGroups[0]?.label).not.toBe("Global & layout");
+    expect(shortcutDescriptorFor("quickSwitcher", pseudo).action).not.toBe("Quick switcher");
+    expect(messageSearchHint(true, pseudo)).toContain("⌘F");
+    expect(messageSearchHint(true, pseudo)).not.toBe(messageSearchHint(true));
+    expect(formatMoveAnnouncement("Inbox", 1, 3, pseudo)).toContain("Inbox");
+    expect(formatMoveAnnouncement("Inbox", 1, 3, pseudo)).not.toBe(
+      "Inbox moved to position 2 of 3",
+    );
+
+    await setLocale("en-XA", "en");
+    try {
+      expect(SHORTCUT_GROUPS[0]?.label).toBe(pseudoGroups[0]?.label);
+      expect(SHORTCUT_BY_ID.quickSwitcher.action).toBe(
+        shortcutDescriptorFor("quickSwitcher", pseudo).action,
+      );
+      expect(shortcutKeysFor("quickSwitcher", true)).toEqual(["⌘", "K"]);
+    } finally {
+      await setLocale("en", "en");
+    }
   });
 });
 

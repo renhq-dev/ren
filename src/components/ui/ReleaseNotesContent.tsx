@@ -174,7 +174,7 @@ export function ReleaseNotesContent(props: ReleaseNotesContentProps) {
               class={styles.body}
               tabIndex={0}
               role="region"
-              aria-label="Release notes"
+              aria-label={t("ui.releaseNotes.regionLabel")}
               data-selectable="true"
             >
               {props.children}

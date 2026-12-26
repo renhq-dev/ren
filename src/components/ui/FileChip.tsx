@@ -1,6 +1,7 @@
 import { createMemo, Show, splitProps, type JSX } from "solid-js";
 import X from "lucide-solid/icons/x";
 import type { QueueAttachmentKind } from "../../lib/composer/queue";
+import { t } from "../../lib/i18n/runtime";
 import { AttachmentKindIcon } from "./AttachmentKindIcon";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import { MiddleTruncate } from "./MiddleTruncate";
@@ -96,8 +97,10 @@ export function FileChip(props: FileChipProps) {
       .join(" ");
 
   const enterAttr = () => (local.enter ? "true" : undefined);
-  const removeLabel = createMemo(() => local.removeLabel ?? `Remove ${local.label}`);
-  const removeTooltip = createMemo(() => local.removeTooltip ?? "Remove");
+  const removeLabel = createMemo(
+    () => local.removeLabel ?? t("ui.fileChip.removeNamed", { label: local.label }),
+  );
+  const removeTooltip = createMemo(() => local.removeTooltip ?? t("ui.fileChip.remove"));
 
   const leading = () => (
     <Show

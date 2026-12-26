@@ -18,6 +18,8 @@ import Maximize2 from "lucide-solid/icons/maximize-2";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import Split from "lucide-solid/icons/split";
 import { reportActionFailure } from "../../lib/actionFailure";
+import type { PlainMessageArgs, PlainMessageKey } from "../../lib/i18n/generated/types.ts";
+import { t } from "../../lib/i18n/runtime";
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { copyText } from "../../lib/platform/clipboard";
 import {
@@ -56,25 +58,29 @@ interface OpenContextMenu {
   byKeyboard: boolean;
 }
 
+type ZeroParamKey = {
+  [K in PlainMessageKey]: [PlainMessageArgs[K]] extends [never] ? K : never;
+}[PlainMessageKey];
+
 interface ActionInfo {
-  label: string;
+  labelKey: ZeroParamKey;
   icon: Component<{ size: number; strokeWidth: number; class: string }>;
   defersClose?: boolean;
   opensSurface?: boolean;
 }
 
 const ACTIONS: Record<ContextMenuAction, ActionInfo> = {
-  "copy-message": { label: "Copy message", icon: Copy },
-  fork: { label: "Fork from here", icon: Split },
-  rewind: { label: "Rewind to here", icon: RotateCcw, opensSurface: true },
-  "copy-code": { label: "Copy code", icon: Copy },
-  "open-preview": { label: "Open preview", icon: Maximize2, opensSurface: true },
-  "save-image": { label: "Save image", icon: Download },
-  "copy-path": { label: "Copy path", icon: Copy },
-  reveal: { label: "Reveal in Finder", icon: FolderOpen },
-  "peek-thread": { label: "Peek thread", icon: Eye, defersClose: true },
-  "open-thread": { label: "Open thread", icon: ArrowUpRight, defersClose: true },
-  "copy-thread-id": { label: "Copy thread ID", icon: Copy },
+  "copy-message": { labelKey: "ui.contextMenu.copyMessage", icon: Copy },
+  fork: { labelKey: "ui.contextMenu.fork", icon: Split },
+  rewind: { labelKey: "ui.contextMenu.rewind", icon: RotateCcw, opensSurface: true },
+  "copy-code": { labelKey: "ui.contextMenu.copyCode", icon: Copy },
+  "open-preview": { labelKey: "ui.contextMenu.openPreview", icon: Maximize2, opensSurface: true },
+  "save-image": { labelKey: "ui.contextMenu.saveImage", icon: Download },
+  "copy-path": { labelKey: "ui.contextMenu.copyPath", icon: Copy },
+  reveal: { labelKey: "ui.contextMenu.revealInFinder", icon: FolderOpen },
+  "peek-thread": { labelKey: "ui.contextMenu.peekThread", icon: Eye, defersClose: true },
+  "open-thread": { labelKey: "ui.contextMenu.openThread", icon: ArrowUpRight, defersClose: true },
+  "copy-thread-id": { labelKey: "ui.contextMenu.copyThreadId", icon: Copy },
 };
 
 const providers = new WeakMap<Element, ContextMenuProvider>();
@@ -83,13 +89,13 @@ export function provideContextMenu(el: Element, provider: ContextMenuProvider): 
   providers.set(el, provider);
 }
 
-const copy = (text: string, announcement = "Copied") =>
+const copy = (text: string, announcement = t("common.actions.copied")) =>
   void copyText(text).then(
     (copied) => {
       if (copied) announcePolite(announcement);
-      else reportActionFailure("Couldn't copy");
+      else reportActionFailure(t("ui.contextMenu.copyFailed"));
     },
-    () => reportActionFailure("Couldn't copy"),
+    () => reportActionFailure(t("ui.contextMenu.copyFailed")),
   );
 
 function returnTarget(focused: HTMLElement | null, source: Element): HTMLElement | undefined {
@@ -106,12 +112,12 @@ const saveImage = async (src: string) => {
     const { saveMedia } = await import("../../lib/media/saveMedia");
     await saveMedia(src, "image");
   } catch {
-    reportActionFailure("Couldn't save the image");
+    reportActionFailure(t("ui.contextMenu.saveImageFailed"));
   }
 };
 
 const reveal = (file: LocalFileRef) =>
-  void openLocalPath(file, true).catch(() => reportActionFailure("Couldn't reveal the file"));
+  void openLocalPath(file, true).catch(() => reportActionFailure(t("ui.contextMenu.revealFailed")));
 
 function itemsFor(target: Element): { el: Element; items: readonly ContextMenuItem[] } | null {
   const found = resolveContextTarget(target, (el) => providers.get(el));
@@ -125,7 +131,8 @@ function itemsFor(target: Element): { el: Element; items: readonly ContextMenuIt
       items: threadMenuItems({
         peek: () => followThreadLink(threadRef, "peek", sourceHostId),
         open: () => followThreadLink(threadRef, "open", sourceHostId),
-        copyId: () => copy(threadLinkId(threadRef, sourceHostId), "Copied thread ID"),
+        copyId: () =>
+          copy(threadLinkId(threadRef, sourceHostId), t("ui.contextMenu.copiedThreadId")),
       }),
     };
   }
@@ -138,7 +145,7 @@ function itemsFor(target: Element): { el: Element; items: readonly ContextMenuIt
       items: fileMenuItems({
         path,
         open,
-        copy: (value) => copy(value, "Copied path"),
+        copy: (value) => copy(value, t("ui.contextMenu.copiedPath")),
         reveal: isMacDesktop() && localFile ? () => reveal(localFile) : undefined,
       }),
     };
@@ -146,7 +153,7 @@ function itemsFor(target: Element): { el: Element; items: readonly ContextMenuIt
   if (found.kind === "code") {
     return {
       el: found.el,
-      items: codeMenuItems(found.code, (value) => copy(value, "Copied code")),
+      items: codeMenuItems(found.code, (value) => copy(value, t("ui.contextMenu.copiedCode"))),
     };
   }
   if (found.kind === "image") {
@@ -255,7 +262,7 @@ export function ContextMenuHost() {
         }}
         id={menuId}
         class={styles.menu}
-        aria-label="Actions"
+        aria-label={t("ui.contextMenu.actionsAriaLabel")}
         data-context-menu=""
         data-blinking={blink.isBlinking() ? "true" : undefined}
         items={contextMenuItems}
@@ -264,7 +271,7 @@ export function ContextMenuHost() {
         {(open) => (
           <For each={open().items}>
             {(item) => {
-              const { label, icon: Icon, defersClose, opensSurface } = ACTIONS[item.action];
+              const { labelKey, icon: Icon, defersClose, opensSurface } = ACTIONS[item.action];
               return (
                 <BaseButton
                   role="menuitem"
@@ -309,7 +316,7 @@ export function ContextMenuHost() {
                 >
                   <span class={rows.rowLeft}>
                     <Icon size={14} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
-                    <span class={rows.rowLabel}>{label}</span>
+                    <span class={rows.rowLabel}>{t(labelKey)}</span>
                   </span>
                 </BaseButton>
               );

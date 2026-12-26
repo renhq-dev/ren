@@ -8,6 +8,7 @@ import {
   untrack,
 } from "solid-js";
 import { errorText } from "../../lib/errorText";
+import { t } from "../../lib/i18n/runtime";
 import { clearNameRequest, nameRequest, type NameRequest } from "../../lib/interaction/namePrompt";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { createDelayedPending } from "../../lib/pending";
@@ -107,7 +108,7 @@ function NameForm(props: NameFormProps) {
     >
       <DialogHeader
         title={props.request.title}
-        closeLabel={`Close ${props.request.title}`}
+        closeLabel={t("ui.nameDialog.closeTitle", { title: props.request.title })}
         closeDisabled={saving()}
         onClose={close}
       />
@@ -144,7 +145,7 @@ function NameForm(props: NameFormProps) {
         }
       >
         <Button variant="ghost" size="sm" disabled={saving()} onClick={close}>
-          Cancel
+          {t("common.actions.cancel")}
         </Button>
         <Button
           type="submit"

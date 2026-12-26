@@ -1,5 +1,6 @@
 import { splitProps } from "solid-js";
 import Square from "lucide-solid/icons/square";
+import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import { CompactArmedButton } from "./ArmedButton";
 import type { BaseButtonProps } from "./BaseButton";
@@ -23,7 +24,7 @@ export function StopButton(props: StopButtonProps) {
       busy={local.stopping}
       aria-disabled={local.stopping || rest["aria-disabled"] || undefined}
       icon={<Square size={11} fill="currentColor" strokeWidth={0} aria-hidden="true" />}
-      confirmLabel={local.confirmLabel ?? "Stop"}
+      confirmLabel={local.confirmLabel ?? t("ui.actions.stop")}
       spinnerSize={11}
     />
   );

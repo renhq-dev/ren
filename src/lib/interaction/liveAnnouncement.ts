@@ -1,3 +1,6 @@
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
+
 let politeRegion: HTMLSpanElement | null = null;
 let announceSeq = 0;
 
@@ -70,6 +73,15 @@ export function announcePolite(message: string): void {
   });
 }
 
-export function formatMoveAnnouncement(label: string, index: number, count: number): string {
-  return `${label} moved to position ${index + 1} of ${count}`;
+export function formatMoveAnnouncement(
+  label: string,
+  index: number,
+  count: number,
+  translator: Translator = i18n(),
+): string {
+  return translator.t("interaction.live.movedPosition", {
+    label,
+    position: index + 1,
+    total: count,
+  });
 }

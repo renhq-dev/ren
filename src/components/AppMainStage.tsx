@@ -24,6 +24,7 @@ import {
 } from "../lib/harnesses/harnessAccounts";
 import { HarnessScopeContext, type HarnessScope } from "../lib/harnesses/harnessScopeContext";
 import type { HostScope } from "../lib/harnesses/hostScope";
+import { t } from "../lib/i18n/runtime";
 import {
   dismissFloatingNotice,
   findComposerInput,
@@ -343,22 +344,24 @@ export function AppMainStage(props: AppMainStageProps) {
         <Switch>
           <Match when={connIsError()}>
             <NoticeAction danger onClick={retryConnection}>
-              Retry
+              {t("chrome.notice.retry")}
             </NoticeAction>
           </Match>
           <Match when={reconnectAction() === "retry"}>
-            <NoticeAction onClick={retryConnection}>Retry</NoticeAction>
+            <NoticeAction onClick={retryConnection}>{t("chrome.notice.retry")}</NoticeAction>
           </Match>
           <Match when={reconnectAction() === "reload"}>
             <>
-              <NoticeAction onClick={retryConnection}>Retry</NoticeAction>
-              <NoticeAction onClick={reloadPage}>Reload</NoticeAction>
+              <NoticeAction onClick={retryConnection}>{t("chrome.notice.retry")}</NoticeAction>
+              <NoticeAction onClick={reloadPage}>{t("chrome.notice.reload")}</NoticeAction>
             </>
           </Match>
         </Switch>
       }
     >
-      {connIsError() ? props.stores.daemon.error() || "Disconnected" : "Reconnecting…"}
+      {connIsError()
+        ? props.stores.daemon.error() || t("chrome.notice.disconnected")
+        : t("chrome.notice.reconnecting")}
     </FloatingNotice>
   );
   const offlineNotice = (inline: boolean) => (
@@ -373,7 +376,7 @@ export function AppMainStage(props: AppMainStageProps) {
           <NoticeAction
             onClick={(e) => props.stores.settings.openSettings("hosts", e.currentTarget)}
           >
-            Open Hosts
+            {t("chrome.notice.openHosts")}
           </NoticeAction>
         </Show>
       }
@@ -421,7 +424,9 @@ export function AppMainStage(props: AppMainStageProps) {
       toggleDictation: () => composer?.toggleDictation(),
       stopThread: (id) => composer?.stopThread(id) ?? Promise.resolve(),
       sendText: (threadId, text) =>
-        composer ? composer.sendText(threadId, text) : Promise.reject(new Error("Not connected.")),
+        composer
+          ? composer.sendText(threadId, text)
+          : Promise.reject(new Error(t("chrome.errors.notConnected"))),
       hasTimelineNotice,
     }),
   );
@@ -431,7 +436,11 @@ export function AppMainStage(props: AppMainStageProps) {
     <main
       id="main-content"
       tabIndex={-1}
-      aria-label={props.view.draftPresented() ? "New thread" : "Thread"}
+      aria-label={
+        props.view.draftPresented()
+          ? t("chrome.main.newThreadAriaLabel")
+          : t("chrome.main.threadAriaLabel")
+      }
       ref={props.stores.layout.refs.main}
       class={styles.mainWrap}
       data-glide={props.stores.layout.mainGliding() ? "" : undefined}
@@ -529,7 +538,7 @@ export function AppMainStage(props: AppMainStageProps) {
                       onDismiss={dismissActionFailure}
                       action={
                         <NoticeDismiss
-                          aria-label="Dismiss error"
+                          aria-label={t("chrome.notice.dismissError")}
                           onClick={(e) =>
                             dismissFloatingNotice(e, dismissActionFailure, (scope) => {
                               focusFirstAvailable(

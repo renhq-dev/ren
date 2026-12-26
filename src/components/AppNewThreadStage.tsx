@@ -1,6 +1,7 @@
 import { createMemo, ErrorBoundary, lazy, Show, Suspense, type Accessor } from "solid-js";
 import { buildHostOptions, hostIdFromValue, hostValue } from "../lib/daemon/hostOptions";
 import type { HostScope } from "../lib/harnesses/hostScope";
+import { t } from "../lib/i18n/runtime";
 import type { AppDaemonStore } from "../lib/shell/appDaemon";
 import type { ShellLayout } from "../lib/shell/shellLayout";
 import { isLoopbackHost } from "../lib/platform/devServer";
@@ -47,7 +48,9 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
   const noHarnessHostLabel = createMemo(() => {
     const hostId = props.newThread.newThreadHostId();
     if (hostId) return props.daemon.hostPool.hostLabelFor(hostId);
-    return props.daemon.hostPool.primaryHost()?.label.trim() || "the primary host";
+    return (
+      props.daemon.hostPool.primaryHost()?.label.trim() || t("chrome.firstRun.primaryHostFallback")
+    );
   });
   const selectDraftLocation: NewThreadStore["selectLocation"] = (...args) => {
     if (!props.stage.holding()) props.newThread.selectLocation(...args);
@@ -142,7 +145,10 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
       forkSourceTitle={props.newThread.forkSourceTitle()}
       noHarnesses={props.harnessBlocked()}
       harnessSetup={
-        <LazyBoundary title="Couldn't load harnesses" label="Looking for harnesses">
+        <LazyBoundary
+          title={t("chrome.firstRun.loadHarnessesError")}
+          label={t("chrome.firstRun.lookingForHarnesses")}
+        >
           <HarnessSetup
             client={props.composerScope().client()}
             remote={Boolean(props.newThread.newThreadHostId())}

@@ -6,6 +6,7 @@ import {
   type AlternateAccount,
 } from "../../lib/harnesses/harnessAccounts";
 import { Keyed } from "../../lib/keyed";
+import { t } from "../../lib/i18n/runtime";
 import {
   filterModelOptions,
   matchesSpecialOption,
@@ -380,7 +381,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
           stretch
           scrollable
           class={styles.harnessTabs}
-          aria-label="Select harness"
+          aria-label={t("ui.modelPicker.selectHarness")}
           items={harnessTabs()}
           value={browsedParent() ?? ""}
           tabId={tabId}
@@ -401,7 +402,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
             stretch
             scrollable
             class={styles.accountTabs}
-            aria-label="Select account"
+            aria-label={t("ui.modelPicker.selectAccount")}
             items={accountTabs()}
             value={browsedHarness() ?? ""}
             onChange={handleAccountTabChange}
@@ -417,8 +418,8 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
               }}
               query={query()}
               onQuery={setQuery}
-              placeholder="Search models"
-              aria-label="Search models"
+              placeholder={t("ui.modelPicker.searchModels")}
+              aria-label={t("ui.modelPicker.searchModels")}
               onKeyDown={onSearchKeyDown}
             />
           </div>
@@ -437,7 +438,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
           <Show when={hasPrimaryRows()}>
             <div
               role="listbox"
-              aria-label={props.listLabel ?? "Select model"}
+              aria-label={props.listLabel ?? t("ui.modelPicker.selectModel")}
               class={styles.optionGroup}
             >
               <Show when={inlineSpecialVisible() && props.specialOption}>
@@ -457,10 +458,14 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
                 if (!searching()) setShowLegacy((v) => !v);
               }}
             >
-              Earlier models ({filteredLegacy().length})
+              {t("ui.modelPicker.earlierModelsCount", { count: filteredLegacy().length })}
             </CollapseToggle>
             <Disclosure open={legacyOpen()}>
-              <div role="listbox" aria-label="Earlier models" class={styles.optionGroup}>
+              <div
+                role="listbox"
+                aria-label={t("ui.modelPicker.earlierModels")}
+                class={styles.optionGroup}
+              >
                 <Keyed each={filteredLegacy()} by={modelKey}>
                   {renderOption}
                 </Keyed>
@@ -470,7 +475,9 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
 
           <Show when={!hasAnyVisibleRow()}>
             <div class={styles.empty} role="status">
-              {searching() ? "No matching models" : "No models available"}
+              {searching()
+                ? t("ui.modelPicker.noMatchingModels")
+                : t("ui.modelPicker.noModelsAvailable")}
             </div>
           </Show>
         </div>

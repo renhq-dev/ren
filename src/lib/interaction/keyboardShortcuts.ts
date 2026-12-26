@@ -1,3 +1,11 @@
+import type { PlainMessageArgs, PlainMessageKey } from "../i18n/generated/types.ts";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
+
+type ZeroParamKey = {
+  [K in PlainMessageKey]: [PlainMessageArgs[K]] extends [never] ? K : never;
+}[PlainMessageKey];
+
 export type SingleShortcutAction =
   | "quickSwitcher"
   | "newThread"
@@ -27,6 +35,19 @@ export interface ShortcutRow {
 interface ShortcutGroup {
   label: string;
   rows: readonly ShortcutRow[];
+}
+
+interface ShortcutRowDef {
+  readonly id?: ShortcutId;
+  readonly actionKey: ZeroParamKey;
+  readonly subtitleKey?: ZeroParamKey;
+  readonly keys: readonly ShortcutPart[];
+  readonly macKeys?: readonly ShortcutPart[];
+}
+
+interface ShortcutGroupDef {
+  readonly labelKey: ZeroParamKey;
+  readonly rows: readonly ShortcutRowDef[];
 }
 
 type FormattedPart = { caps: string[] } | { joiner: "or" | "/" };
@@ -78,24 +99,24 @@ export function formatShortcutLabel(
   return mac ? first.caps.join("") : first.caps.join("+");
 }
 
-export function shortcutDescriptorFor(id: ShortcutId): ShortcutRow {
-  return SHORTCUT_BY_ID[id];
+export function shortcutDescriptorFor(id: ShortcutId, translator?: Translator): ShortcutRow {
+  return translator ? materializeRow(SHORTCUT_DEF_BY_ID[id], translator) : SHORTCUT_BY_ID[id];
 }
 
 export function shortcutLabelFor(id: ShortcutId, mac = isMac()): string {
-  return formatShortcutLabel(SHORTCUT_BY_ID[id], mac);
+  return formatShortcutLabel(SHORTCUT_DEF_BY_ID[id], mac);
 }
 
 export function shortcutKeysFor(id: ShortcutId, mac = isMac()): string[] {
-  const first = formatShortcut(SHORTCUT_BY_ID[id], mac).find(
+  const first = formatShortcut(SHORTCUT_DEF_BY_ID[id], mac).find(
     (part): part is { caps: string[] } => "caps" in part,
   );
   return first ? first.caps : [];
 }
 
-export function messageSearchHint(mac = isMac()): string {
+export function messageSearchHint(mac = isMac(), translator: Translator = i18n()): string {
   const keys = shortcutLabelFor("findInThread", mac);
-  return keys ? `Press ${keys} in a thread to search its messages.` : "";
+  return keys ? translator.t("interaction.shortcuts.messageSearchHint", { keys }) : "";
 }
 
 export function shortcutRuns(parts: readonly FormattedPart[]): FormattedPart[][] {
@@ -113,216 +134,318 @@ export function shortcutRuns(parts: readonly FormattedPart[]): FormattedPart[][]
 
 const ESC = ["Esc"];
 
-export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
+const SHORTCUT_GROUP_DEFS: readonly ShortcutGroupDef[] = [
   {
-    label: "Global & layout",
+    labelKey: "interaction.shortcuts.group.global",
     rows: [
-      { id: "quickSwitcher", action: "Quick switcher", keys: [["mod", "K"]] },
+      {
+        id: "quickSwitcher",
+        actionKey: "interaction.shortcuts.row.quickSwitcher.action",
+        keys: [["mod", "K"]],
+      },
       {
         id: "newThread",
-        action: "New thread",
+        actionKey: "interaction.shortcuts.row.newThread.action",
         keys: [["mod", "shift", "O"]],
         macKeys: [["mod", "N"], "or", ["mod", "shift", "O"]],
       },
-      { id: "archiveThread", action: "Archive current thread", keys: [["mod", "shift", "E"]] },
+      {
+        id: "archiveThread",
+        actionKey: "interaction.shortcuts.row.archiveThread.action",
+        keys: [["mod", "shift", "E"]],
+      },
       {
         id: "toggleLeftSidebar",
-        action: "Toggle left sidebar",
-        subtitle: "Or the drawer on mobile",
+        actionKey: "interaction.shortcuts.row.toggleLeftSidebar.action",
+        subtitleKey: "interaction.shortcuts.row.toggleLeftSidebar.subtitle",
         keys: [["mod", "B"]],
       },
-      { id: "toggleRightSidebar", action: "Toggle right sidebar", keys: [["alt", "mod", "B"]] },
+      {
+        id: "toggleRightSidebar",
+        actionKey: "interaction.shortcuts.row.toggleRightSidebar.action",
+        keys: [["alt", "mod", "B"]],
+      },
       {
         id: "toggleSettings",
-        action: "Open or close Settings",
-        subtitle: "Asks before discarding edits",
+        actionKey: "interaction.shortcuts.row.toggleSettings.action",
+        subtitleKey: "interaction.shortcuts.row.toggleSettings.subtitle",
         keys: [["mod", ","]],
       },
-      { id: "toggleTerminals", action: "Toggle terminals", keys: [["ctrl", "`"]] },
       {
-        action: "Close the drawer or an empty draft",
-        subtitle: "When nothing else takes it",
+        id: "toggleTerminals",
+        actionKey: "interaction.shortcuts.row.toggleTerminals.action",
+        keys: [["ctrl", "`"]],
+      },
+      {
+        actionKey: "interaction.shortcuts.row.closeDrawerOrDraft.action",
+        subtitleKey: "interaction.shortcuts.row.closeDrawerOrDraft.subtitle",
         keys: [ESC],
       },
     ],
   },
   {
-    label: "Thread navigation",
+    labelKey: "interaction.shortcuts.group.navigation",
     rows: [
       {
-        action: "Previous or next thread",
-        subtitle: "Walks the visible sidebar, outside text fields",
+        actionKey: "interaction.shortcuts.row.previousNextThread.action",
+        subtitleKey: "interaction.shortcuts.row.previousNextThread.subtitle",
         keys: [["alt", "↑"], "/", ["alt", "↓"]],
       },
       {
-        action: "Previous or next subagent",
-        subtitle: "Walks the active subagent tree, outside text fields",
+        actionKey: "interaction.shortcuts.row.previousNextSubagent.action",
+        subtitleKey: "interaction.shortcuts.row.previousNextSubagent.subtitle",
         keys: [["alt", "shift", "↑"], "/", ["alt", "shift", "↓"]],
       },
       {
         id: "nextAttention",
-        action: "Next finished or needs input",
-        subtitle: "Across every folder, outside text fields",
+        actionKey: "interaction.shortcuts.row.nextAttention.action",
+        subtitleKey: "interaction.shortcuts.row.nextAttention.subtitle",
         keys: [["alt", "shift", "U"]],
       },
       {
-        action: "Back or forward",
-        subtitle: "Through the threads you opened; Alt arrows stay outside text fields",
+        actionKey: "interaction.shortcuts.row.backForward.action",
+        subtitleKey: "interaction.shortcuts.row.backForward.subtitle",
         keys: [["alt", "←"], "/", ["alt", "→"]],
         macKeys: [["mod", "["], "/", ["mod", "]"]],
       },
       {
         id: "peekThread",
-        action: "Peek a thread",
-        subtitle: "Click a sidebar row that isn't open",
+        actionKey: "interaction.shortcuts.row.peekThread.action",
+        subtitleKey: "interaction.shortcuts.row.peekThread.subtitle",
         keys: [["alt", "Click"]],
       },
       {
-        action: "Peek or open a thread link",
-        subtitle: "In messages; Enter peeks, modifier+Enter opens",
+        actionKey: "interaction.shortcuts.row.peekOrOpenThreadLink.action",
+        subtitleKey: "interaction.shortcuts.row.peekOrOpenThreadLink.subtitle",
         keys: [["Click"], "/", ["mod", "Click"]],
       },
-      { action: "Open the peeked thread", keys: [["mod", "enter"]] },
-      { action: "Back in Peek", subtitle: "Closes Peek at its first thread", keys: [ESC] },
       {
-        action: "Resize left or right sidebar",
-        subtitle:
-          "Divider focused; Shift for bigger steps, Home or End for min/max, 0 or Enter to reset",
+        actionKey: "interaction.shortcuts.row.openPeekedThread.action",
+        keys: [["mod", "enter"]],
+      },
+      {
+        actionKey: "interaction.shortcuts.row.backInPeek.action",
+        subtitleKey: "interaction.shortcuts.row.backInPeek.subtitle",
+        keys: [ESC],
+      },
+      {
+        actionKey: "interaction.shortcuts.row.resizeSidebar.action",
+        subtitleKey: "interaction.shortcuts.row.resizeSidebar.subtitle",
         keys: [["←"], "/", ["→"]],
       },
     ],
   },
   {
-    label: "Composer, dictation & prompts",
+    labelKey: "interaction.shortcuts.group.composer",
     rows: [
       {
         id: "focusComposer",
-        action: "Focus composer",
-        subtitle: "From anywhere in the thread",
+        actionKey: "interaction.shortcuts.row.focusComposer.action",
+        subtitleKey: "interaction.shortcuts.row.focusComposer.subtitle",
         keys: [["mod", "/"]],
       },
-      { id: "stopTurn", action: "Stop the running turn", keys: [["mod", "."]] },
       {
-        action: "Send or queue",
-        subtitle: "Hardware keyboard, composer focused",
+        id: "stopTurn",
+        actionKey: "interaction.shortcuts.row.stopTurn.action",
+        keys: [["mod", "."]],
+      },
+      {
+        actionKey: "interaction.shortcuts.row.sendOrQueue.action",
+        subtitleKey: "interaction.shortcuts.row.sendOrQueue.subtitle",
         keys: [["enter"]],
       },
       {
-        action: "Send now",
-        subtitle: "Steers a running turn instead of queueing",
+        actionKey: "interaction.shortcuts.row.sendNow.action",
+        subtitleKey: "interaction.shortcuts.row.sendNow.subtitle",
         keys: [["mod", "enter"]],
       },
       {
-        action: "New line",
-        subtitle: "Enter alone does this on a touch keyboard",
+        actionKey: "interaction.shortcuts.row.newLine.action",
+        subtitleKey: "interaction.shortcuts.row.newLine.subtitle",
         keys: [["shift", "enter"]],
       },
-      { id: "toggleDictation", action: "Start or finish dictation", keys: [["alt", "Space"]] },
-      { action: "Discard dictation", keys: [ESC] },
       {
-        action: "Recall a previous or later prompt",
-        subtitle: "Caret on the first or last line",
+        id: "toggleDictation",
+        actionKey: "interaction.shortcuts.row.toggleDictation.action",
+        keys: [["alt", "Space"]],
+      },
+      {
+        actionKey: "interaction.shortcuts.row.discardDictation.action",
+        keys: [ESC],
+      },
+      {
+        actionKey: "interaction.shortcuts.row.recallPrompt.action",
+        subtitleKey: "interaction.shortcuts.row.recallPrompt.subtitle",
         keys: [["↑"], "/", ["↓"]],
       },
       {
-        action: "Move through suggestions",
-        subtitle: "Mentions and skills",
+        actionKey: "interaction.shortcuts.row.moveSuggestions.action",
+        subtitleKey: "interaction.shortcuts.row.moveSuggestions.subtitle",
         keys: [["↑"], "/", ["↓"], "or", ["ctrl", "P"], "/", ["ctrl", "N"]],
       },
       {
-        action: "Accept or dismiss a suggestion",
-        subtitle: "Mentions and skills",
+        actionKey: "interaction.shortcuts.row.acceptSuggestion.action",
+        subtitleKey: "interaction.shortcuts.row.acceptSuggestion.subtitle",
         keys: [["Tab"], "or", ["enter"], "/", ESC],
       },
       {
-        action: "Accept or dismiss a prompt prediction",
-        subtitle: "When the composer is empty",
+        actionKey: "interaction.shortcuts.row.acceptPrediction.action",
+        subtitleKey: "interaction.shortcuts.row.acceptPrediction.subtitle",
         keys: [["Tab"], "/", ESC],
       },
       {
-        action: "Answer with your own text",
-        subtitle: "Other field of a question",
+        actionKey: "interaction.shortcuts.row.answerOther.action",
+        subtitleKey: "interaction.shortcuts.row.answerOther.subtitle",
         keys: [["enter"]],
       },
     ],
   },
   {
-    label: "Timeline & search",
+    labelKey: "interaction.shortcuts.group.timeline",
     rows: [
-      { id: "findInThread", action: "Find in thread", keys: [["mod", "F"]] },
       {
-        action: "Next or previous match",
-        subtitle: "Search field focused",
+        id: "findInThread",
+        actionKey: "interaction.shortcuts.row.findInThread.action",
+        keys: [["mod", "F"]],
+      },
+      {
+        actionKey: "interaction.shortcuts.row.nextPreviousMatch.action",
+        subtitleKey: "interaction.shortcuts.row.nextPreviousMatch.subtitle",
         keys: [["enter"], "/", ["shift", "enter"]],
       },
-      { action: "Close search", subtitle: "Returns focus", keys: [ESC] },
       {
-        action: "Scroll the timeline",
-        subtitle: "Scrolling up stops following new output",
+        actionKey: "interaction.shortcuts.row.closeSearch.action",
+        subtitleKey: "interaction.shortcuts.row.closeSearch.subtitle",
+        keys: [ESC],
+      },
+      {
+        actionKey: "interaction.shortcuts.row.scrollTimeline.action",
+        subtitleKey: "interaction.shortcuts.row.scrollTimeline.subtitle",
         keys: [["↑"], ["↓"], ["PgUp"], ["PgDn"], ["Home"], ["End"], ["Space"], ["shift", "Space"]],
       },
     ],
   },
   {
-    label: "Overlays, quick switcher & terminal",
+    labelKey: "interaction.shortcuts.group.overlays",
     rows: [
       {
-        action: "Move, open, or close in the quick switcher",
-        subtitle: "PageUp and PageDown jump long lists; Tab moves between buttons",
+        actionKey: "interaction.shortcuts.row.quickSwitcherNav.action",
+        subtitleKey: "interaction.shortcuts.row.quickSwitcherNav.subtitle",
         keys: [["↑"], ["↓"], "/", ["enter"], "/", ESC],
       },
       {
-        action: "Peek a thread in the quick switcher",
+        actionKey: "interaction.shortcuts.row.peekInQuickSwitcher.action",
         keys: [["alt", "enter"]],
       },
       {
-        action: "Browse Git changes and commits",
-        subtitle:
-          "Arrows move lists; Right expands or opens, Left collapses or moves up a directory, Backspace steps back before Left in mobile trees, Esc steps back",
+        actionKey: "interaction.shortcuts.row.browseGit.action",
+        subtitleKey: "interaction.shortcuts.row.browseGit.subtitle",
         keys: [["↑"], ["↓"], "/", ["←"], ["→"], "/", ["Backspace"], "/", ESC],
       },
       {
-        action: "Open item menu",
-        subtitle: "On a focused thread, folder, terminal tab, or timeline item",
+        actionKey: "interaction.shortcuts.row.openItemMenu.action",
+        subtitleKey: "interaction.shortcuts.row.openItemMenu.subtitle",
         keys: [["shift", "F10"], "or", ["Menu"]],
       },
       {
-        action: "Step, pan, or zoom in the media viewer",
-        subtitle: "Arrows switch items or pan zoomed images; + / − / 0 zooms images",
+        actionKey: "interaction.shortcuts.row.mediaViewer.action",
+        subtitleKey: "interaction.shortcuts.row.mediaViewer.subtitle",
         keys: [["←"], ["→"], "/", ["+"], ["−"], ["0"]],
       },
-      { action: "Cancel a two-step action", subtitle: "A second press closes", keys: [ESC] },
       {
-        action: "Step back or close",
-        subtitle: "Search, then the page, then the overlay",
+        actionKey: "interaction.shortcuts.row.cancelTwoStep.action",
+        subtitleKey: "interaction.shortcuts.row.cancelTwoStep.subtitle",
         keys: [ESC],
       },
-      { action: "Switch tabs", keys: [["←"], ["→"], ["Home"], ["End"]] },
-      { action: "Change a segmented choice", keys: [["←"], ["→"], ["↑"], ["↓"]] },
       {
-        action: "Leave terminal input",
-        subtitle: "Moves focus out of the terminal without closing",
+        actionKey: "interaction.shortcuts.row.stepBackOrClose.action",
+        subtitleKey: "interaction.shortcuts.row.stepBackOrClose.subtitle",
+        keys: [ESC],
+      },
+      {
+        actionKey: "interaction.shortcuts.row.switchTabs.action",
+        keys: [["←"], ["→"], ["Home"], ["End"]],
+      },
+      {
+        actionKey: "interaction.shortcuts.row.changeSegmentedChoice.action",
+        keys: [["←"], ["→"], ["↑"], ["↓"]],
+      },
+      {
+        actionKey: "interaction.shortcuts.row.leaveTerminalInput.action",
+        subtitleKey: "interaction.shortcuts.row.leaveTerminalInput.subtitle",
         keys: [["ctrl", "shift", "Esc"], "or", ["F6"]],
       },
       {
-        action: "Move within a terminal rail row",
-        subtitle: "Steps between the terminal tab and its close button",
+        actionKey: "interaction.shortcuts.row.moveTerminalRailRow.action",
+        subtitleKey: "interaction.shortcuts.row.moveTerminalRailRow.subtitle",
         keys: [["←"], "/", ["→"]],
       },
       {
-        action: "Rename a terminal tab",
-        subtitle: "Then Enter saves, Esc cancels",
+        actionKey: "interaction.shortcuts.row.renameTerminalTab.action",
+        subtitleKey: "interaction.shortcuts.row.renameTerminalTab.subtitle",
         keys: [["F2"]],
       },
       {
-        action: "Insert pasted text",
-        subtitle: "Touch paste bar, with a new line",
+        actionKey: "interaction.shortcuts.row.insertPastedText.action",
+        subtitleKey: "interaction.shortcuts.row.insertPastedText.subtitle",
         keys: [["enter"], "/", ["shift", "enter"]],
       },
-      { action: "Save or cancel a folder name", keys: [["enter"], "/", ESC] },
+      {
+        actionKey: "interaction.shortcuts.row.saveOrCancelFolderName.action",
+        keys: [["enter"], "/", ESC],
+      },
     ],
   },
 ];
+
+function materializeRow(def: ShortcutRowDef, translator: Translator): ShortcutRow {
+  return {
+    ...(def.id ? { id: def.id } : {}),
+    action: translator.t(def.actionKey),
+    ...(def.subtitleKey ? { subtitle: translator.t(def.subtitleKey) } : {}),
+    keys: def.keys,
+    ...(def.macKeys ? { macKeys: def.macKeys } : {}),
+  };
+}
+
+function createReactiveRow(def: ShortcutRowDef): ShortcutRow {
+  const row: ShortcutRow = {
+    ...(def.id ? { id: def.id } : {}),
+    get action() {
+      return i18n().t(def.actionKey);
+    },
+    keys: def.keys,
+    ...(def.macKeys ? { macKeys: def.macKeys } : {}),
+  };
+  if (def.subtitleKey) {
+    const subtitleKey = def.subtitleKey;
+    Object.defineProperty(row, "subtitle", {
+      enumerable: true,
+      get: () => i18n().t(subtitleKey),
+    });
+  }
+  return row;
+}
+
+export function getShortcutGroups(translator: Translator = i18n()): readonly ShortcutGroup[] {
+  return SHORTCUT_GROUP_DEFS.map((group) => ({
+    label: translator.t(group.labelKey),
+    rows: group.rows.map((row) => materializeRow(row, translator)),
+  }));
+}
+
+const SHORTCUT_DEF_BY_ID: Readonly<Record<ShortcutId, ShortcutRowDef>> = Object.fromEntries(
+  SHORTCUT_GROUP_DEFS.flatMap((group) => group.rows)
+    .filter((entry): entry is ShortcutRowDef & { id: ShortcutId } => entry.id !== undefined)
+    .map((entry) => [entry.id, entry]),
+) as Record<ShortcutId, ShortcutRowDef>;
+
+export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = SHORTCUT_GROUP_DEFS.map((group) => ({
+  get label() {
+    return i18n().t(group.labelKey);
+  },
+  rows: group.rows.map(createReactiveRow),
+}));
 
 export const SHORTCUT_BY_ID: Readonly<Record<ShortcutId, ShortcutRow>> = Object.fromEntries(
   SHORTCUT_GROUPS.flatMap((group) => group.rows)

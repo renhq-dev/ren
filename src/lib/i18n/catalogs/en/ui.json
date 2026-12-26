@@ -1,0 +1,505 @@
+{
+  "ui.actions.dismiss": {
+    "message": "Dismiss",
+    "description": "Tooltip and accessible label for dismissing a callout or notice"
+  },
+  "ui.actions.done": {
+    "message": "Done",
+    "description": "Button label finishing an edit or reorder mode"
+  },
+  "ui.actions.edit": {
+    "message": "Edit",
+    "description": "Button label entering an edit or reorder mode"
+  },
+  "ui.actions.reload": {
+    "message": "Reload",
+    "description": "Action button to reload the page after a lazy view fails to load"
+  },
+  "ui.actions.retry": {
+    "message": "Retry",
+    "description": "Action button to retry a failed UI load or operation"
+  },
+  "ui.actions.stop": {
+    "message": "Stop",
+    "description": "Default confirmation label on an armed stop button"
+  },
+  "ui.apiKeyForm.claudeAriaLabel": {
+    "message": "Claude API key",
+    "description": "Accessible label for the Claude API key password input"
+  },
+  "ui.apiKeyForm.createClaudeKey": {
+    "message": "Create a key in Claude Console",
+    "description": "External link text pointing to Anthropic's Claude Console to create an API key"
+  },
+  "ui.apiKeyForm.createGeminiKey": {
+    "message": "Create a key in Google AI Studio",
+    "description": "External link text pointing to Google AI Studio to create a Gemini API key"
+  },
+  "ui.apiKeyForm.emptyError": {
+    "message": "Enter an API key.",
+    "description": "Validation error shown when submitting an empty API key form"
+  },
+  "ui.apiKeyForm.geminiAriaLabel": {
+    "message": "Gemini API key",
+    "description": "Accessible label for the Gemini API key password input"
+  },
+  "ui.apiKeyForm.geminiPlaceholder": {
+    "message": "Paste a Gemini API key…",
+    "description": "Placeholder text inside the Gemini API key input"
+  },
+  "ui.apiKeyForm.saveFailed": {
+    "message": "Couldn't save the key.",
+    "description": "Fallback error message when saving an API key fails"
+  },
+  "ui.contextMenu.actionsAriaLabel": {
+    "message": "Actions",
+    "description": "Accessible label for the floating context menu"
+  },
+  "ui.contextMenu.copiedCode": {
+    "message": "Copied code",
+    "description": "Screen reader announcement after copying a code block from the context menu"
+  },
+  "ui.contextMenu.copiedPath": {
+    "message": "Copied path",
+    "description": "Screen reader announcement after copying a file path from the context menu"
+  },
+  "ui.contextMenu.copiedThreadId": {
+    "message": "Copied thread ID",
+    "description": "Screen reader announcement after copying a thread ID from the context menu"
+  },
+  "ui.contextMenu.copyCode": "Copy code",
+  "ui.contextMenu.copyFailed": {
+    "message": "Couldn't copy",
+    "description": "Error notice when copying to the clipboard fails"
+  },
+  "ui.contextMenu.copyMessage": "Copy message",
+  "ui.contextMenu.copyPath": "Copy path",
+  "ui.contextMenu.copyThreadId": "Copy thread ID",
+  "ui.contextMenu.fork": "Fork from here",
+  "ui.contextMenu.openPreview": "Open preview",
+  "ui.contextMenu.openThread": "Open thread",
+  "ui.contextMenu.peekThread": "Peek thread",
+  "ui.contextMenu.revealFailed": {
+    "message": "Couldn't reveal the file",
+    "description": "Error notice when revealing a local file in Finder fails"
+  },
+  "ui.contextMenu.revealInFinder": "Reveal in Finder",
+  "ui.contextMenu.rewind": "Rewind to here",
+  "ui.contextMenu.saveImage": "Save image",
+  "ui.contextMenu.saveImageFailed": {
+    "message": "Couldn't save the image",
+    "description": "Error notice when saving an image from the context menu fails"
+  },
+  "ui.dialogHeader.backTo": {
+    "message": "Back to {label}",
+    "description": "Accessible label on the parent breadcrumb button in a dialog header",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Parent breadcrumb title"
+      }
+    }
+  },
+  "ui.dialogHeader.breadcrumbAriaLabel": {
+    "message": "Breadcrumb",
+    "description": "Accessible landmark label for the dialog breadcrumb trail"
+  },
+  "ui.diffCounts.additions": {
+    "plural": {
+      "one": "{formatted} addition",
+      "other": "{formatted} additions"
+    },
+    "allowMissingCount": true,
+    "description": "Screen reader text describing added line count in a diff",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Numeric addition count for plural selection"
+      },
+      "formatted": {
+        "type": "string",
+        "description": "Formatted addition count string"
+      }
+    }
+  },
+  "ui.diffCounts.both": {
+    "message": "{additions}, {deletions}",
+    "description": "Screen reader text joining diff addition and deletion counts",
+    "placeholders": {
+      "additions": {
+        "type": "string",
+        "description": "Localized additions count phrase"
+      },
+      "deletions": {
+        "type": "string",
+        "description": "Localized deletions count phrase"
+      }
+    }
+  },
+  "ui.diffCounts.deletions": {
+    "plural": {
+      "one": "{formatted} deletion",
+      "other": "{formatted} deletions"
+    },
+    "allowMissingCount": true,
+    "description": "Screen reader text describing deleted line count in a diff",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Numeric deletion count for plural selection"
+      },
+      "formatted": {
+        "type": "string",
+        "description": "Formatted deletion count string"
+      }
+    }
+  },
+  "ui.editorialCard.copyCommandAria": {
+    "message": "Copy {command}",
+    "description": "Accessible label for copying a shell command from an editorial card",
+    "placeholders": {
+      "command": {
+        "type": "string",
+        "description": "Shell command text"
+      }
+    }
+  },
+  "ui.fileActions.copiedPath": {
+    "message": "Copied path",
+    "description": "Accessible label and menu row text immediately after copying a file path"
+  },
+  "ui.fileActions.copyPath": {
+    "message": "Copy path",
+    "description": "Tooltip and menu item label to copy a file path"
+  },
+  "ui.fileActions.copyPathAria": {
+    "message": "Copy path {path}",
+    "description": "Accessible label for copying a specific file path",
+    "placeholders": {
+      "path": {
+        "type": "string",
+        "description": "File path to copy"
+      }
+    }
+  },
+  "ui.fileActions.menuLabel": {
+    "message": "File actions",
+    "description": "Accessible label and tooltip for the file actions menu trigger and popover"
+  },
+  "ui.fileActions.openFailed": {
+    "message": "Couldn't open the file.",
+    "description": "Fallback error when opening or revealing a local file fails"
+  },
+  "ui.fileActions.openInDefaultApp": {
+    "message": "Open in default app",
+    "description": "Menu item to open a local file in the OS default application"
+  },
+  "ui.fileActions.revealInFinder": {
+    "message": "Reveal in Finder",
+    "description": "Menu item to reveal a local file in macOS Finder"
+  },
+  "ui.fileChip.remove": {
+    "message": "Remove",
+    "description": "Default tooltip for the remove button on a removable file chip"
+  },
+  "ui.fileChip.removeNamed": {
+    "message": "Remove {label}",
+    "description": "Default accessible label for removing a named file chip",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "File chip display label"
+      }
+    }
+  },
+  "ui.folderMenu.create": {
+    "message": "Create",
+    "description": "Submit button label in the new folder name dialog"
+  },
+  "ui.folderMenu.createFailed": {
+    "message": "Couldn't create folder.",
+    "description": "Fallback error message when creating a sidebar folder fails"
+  },
+  "ui.folderMenu.inbox": {
+    "message": "Inbox",
+    "description": "Default top-level folder row representing threads outside custom folders"
+  },
+  "ui.folderMenu.newFolderAction": {
+    "message": "New folder…",
+    "description": "Menu row that opens the create folder dialog"
+  },
+  "ui.folderMenu.newFolderInputLabel": {
+    "message": "New folder name",
+    "description": "Accessible label for the new folder name text input"
+  },
+  "ui.folderMenu.newFolderPlaceholder": {
+    "message": "Folder name…",
+    "description": "Placeholder text in the new folder name input"
+  },
+  "ui.folderMenu.newFolderTitle": {
+    "message": "New folder",
+    "description": "Title of the dialog to create a new sidebar folder"
+  },
+  "ui.imageError.clickToRetry": {
+    "message": "Click to retry",
+    "description": "Tooltip detail on a compact failed image tile"
+  },
+  "ui.imageError.loadFailed": {
+    "message": "Couldn't load image",
+    "description": "Title and tooltip shown when an inline image fails to load"
+  },
+  "ui.imageError.retryAria": {
+    "message": "Retry loading image",
+    "description": "Accessible label on a compact failed image tile button"
+  },
+  "ui.lightbox.closePreview": {
+    "message": "Close preview",
+    "description": "Accessible label for the close button in the media lightbox"
+  },
+  "ui.lightbox.failure.errorTitle": "Couldn't load the image",
+  "ui.lightbox.failure.hostOfflineTitle": "Host is offline",
+  "ui.lightbox.failure.missingDetail": "It may have been moved or deleted.",
+  "ui.lightbox.failure.missingTitle": "Image not found",
+  "ui.lightbox.failure.notFileDetail": "This path is a directory or a special file.",
+  "ui.lightbox.failure.notFileTitle": "Not a file",
+  "ui.lightbox.failure.offlineDetail": "The image loads after reconnecting.",
+  "ui.lightbox.failure.offlineTitle": "Not connected",
+  "ui.lightbox.failure.tooLargeDetail": "Image previews stop at 8 MB.",
+  "ui.lightbox.failure.tooLargeTitle": "Too large to preview",
+  "ui.lightbox.failure.unreadableDetail": "The file may be damaged.",
+  "ui.lightbox.failure.unreadableTitle": "Couldn't show the image",
+  "ui.lightbox.imagePreview": {
+    "message": "Image preview",
+    "description": "Default dialog label for the media lightbox when viewing an image without alt text"
+  },
+  "ui.lightbox.loadingImage": {
+    "message": "Loading image",
+    "description": "Loading label shown while fetching an image file for the lightbox"
+  },
+  "ui.lightbox.nextImage": "Next image",
+  "ui.lightbox.nextItem": "Next item",
+  "ui.lightbox.panDown": "Pan down",
+  "ui.lightbox.panGroup": "Pan",
+  "ui.lightbox.panLeft": "Pan left",
+  "ui.lightbox.panRight": "Pan right",
+  "ui.lightbox.panUp": "Pan up",
+  "ui.lightbox.position": {
+    "message": "{current} / {total}",
+    "description": "Gallery slide position counter in the media lightbox",
+    "placeholders": {
+      "current": {
+        "type": "number",
+        "description": "1-based current slide index"
+      },
+      "total": {
+        "type": "number",
+        "description": "Total number of slides"
+      }
+    }
+  },
+  "ui.lightbox.previousImage": "Previous image",
+  "ui.lightbox.previousItem": "Previous item",
+  "ui.lightbox.resetZoom": "Reset zoom",
+  "ui.lightbox.resetZoomPercent": {
+    "message": "Reset zoom, {percent}%",
+    "description": "Accessible label for the zoom reset button displaying the current zoom percentage",
+    "placeholders": {
+      "percent": {
+        "type": "number",
+        "description": "Current zoom level percentage"
+      }
+    }
+  },
+  "ui.lightbox.saveFailed": {
+    "message": "Couldn't save",
+    "description": "Inline status text shown when saving media from the lightbox fails"
+  },
+  "ui.lightbox.saveImage": "Save image",
+  "ui.lightbox.saveVideo": "Save video",
+  "ui.lightbox.statusImageOf": {
+    "message": "Image {current} of {total}",
+    "description": "Screen reader announcement when navigating to an image slide in a gallery",
+    "placeholders": {
+      "current": {
+        "type": "number",
+        "description": "1-based current slide index"
+      },
+      "total": {
+        "type": "number",
+        "description": "Total number of slides"
+      }
+    }
+  },
+  "ui.lightbox.statusVideoOf": {
+    "message": "Video {current} of {total}",
+    "description": "Screen reader announcement when navigating to a video slide in a gallery",
+    "placeholders": {
+      "current": {
+        "type": "number",
+        "description": "1-based current slide index"
+      },
+      "total": {
+        "type": "number",
+        "description": "Total number of slides"
+      }
+    }
+  },
+  "ui.lightbox.statusZoomPercent": {
+    "message": "Zoom {percent}%",
+    "description": "Screen reader announcement when zooming an image in the lightbox",
+    "placeholders": {
+      "percent": {
+        "type": "number",
+        "description": "Current zoom level percentage"
+      }
+    }
+  },
+  "ui.lightbox.statusZoomReset": {
+    "message": "Zoom reset to fit",
+    "description": "Screen reader announcement when lightbox zoom is reset to fit"
+  },
+  "ui.lightbox.video": {
+    "message": "Video",
+    "description": "Fallback accessible label for a video element without alt text"
+  },
+  "ui.lightbox.videoPreview": {
+    "message": "Video preview",
+    "description": "Default dialog label for the media lightbox when viewing a video without alt text"
+  },
+  "ui.lightbox.zoomGroup": "Zoom",
+  "ui.lightbox.zoomIn": "Zoom in",
+  "ui.lightbox.zoomOut": "Zoom out",
+  "ui.lightbox.zoomPercent": {
+    "message": "{percent}%",
+    "description": "Visible zoom percentage label on the lightbox reset button",
+    "placeholders": {
+      "percent": {
+        "type": "number",
+        "description": "Current zoom level percentage"
+      }
+    }
+  },
+  "ui.locationForm.action.add": "Add",
+  "ui.locationForm.action.clone": "Clone",
+  "ui.locationForm.action.create": "Create",
+  "ui.locationForm.action.use": "Use",
+  "ui.locationForm.addDirectoryOption": {
+    "message": "Add “{name}”",
+    "description": "Suggestion option that adds the typed local directory path directly",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Directory display name"
+      }
+    }
+  },
+  "ui.locationForm.branchSourceLabel": "Branch source",
+  "ui.locationForm.browse": "Browse…",
+  "ui.locationForm.cloneProtocolLabel": "Clone protocol",
+  "ui.locationForm.field.base": "Base",
+  "ui.locationForm.field.branch": "Branch",
+  "ui.locationForm.field.from": "From",
+  "ui.locationForm.field.in": "In",
+  "ui.locationForm.field.into": "Into",
+  "ui.locationForm.field.name": "Name",
+  "ui.locationForm.field.number": "Number",
+  "ui.locationForm.field.path": "Path",
+  "ui.locationForm.field.protocol": "Protocol",
+  "ui.locationForm.field.repository": "Repository",
+  "ui.locationForm.loadingBranches": "Loading branches",
+  "ui.locationForm.loadingDirectories": "Loading directories",
+  "ui.locationForm.loadingRepositories": "Loading repositories",
+  "ui.locationForm.noDirectoryAtPath": "No directory at this path",
+  "ui.locationForm.noMatchingBranches": "No matching branches",
+  "ui.locationForm.noMatchingDirectories": "No matching directories",
+  "ui.locationForm.noMatchingRepositories": "No matching repositories",
+  "ui.locationForm.placeholder.automatic": "Automatic",
+  "ui.locationForm.placeholder.branchName": "Branch name",
+  "ui.locationForm.placeholder.defaultBranch": "Default branch",
+  "ui.locationForm.placeholder.repository": "owner/repo or GitHub URL",
+  "ui.locationForm.projectSource.create": "New directory",
+  "ui.locationForm.projectSource.directory": "Local path",
+  "ui.locationForm.projectSource.github": "Clone GitHub",
+  "ui.locationForm.projectSourceLabel": "Project source",
+  "ui.locationForm.suggestionsAriaLabel": "Suggestions",
+  "ui.locationForm.worktreeMode.branchOff": "New branch",
+  "ui.locationForm.worktreeMode.checkoutBranch": "Existing branch",
+  "ui.locationForm.worktreeMode.checkoutPr": "Pull request",
+  "ui.markdown.loadingImage": {
+    "message": "Loading image",
+    "description": "Spinner label while an inline Markdown image is loading"
+  },
+  "ui.markdown.scrollableTable": {
+    "message": "Scrollable table",
+    "description": "Accessible label for a horizontally scrollable Markdown table container"
+  },
+  "ui.modelPicker.earlierModels": "Earlier models",
+  "ui.modelPicker.earlierModelsCount": {
+    "message": "Earlier models ({count})",
+    "description": "Disclosure toggle showing how many legacy models are collapsed",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Count of legacy models"
+      }
+    }
+  },
+  "ui.modelPicker.noMatchingModels": "No matching models",
+  "ui.modelPicker.noModelsAvailable": "No models available",
+  "ui.modelPicker.searchModels": "Search models",
+  "ui.modelPicker.selectAccount": "Select account",
+  "ui.modelPicker.selectHarness": "Select harness",
+  "ui.modelPicker.selectModel": "Select model",
+  "ui.nameDialog.closeTitle": {
+    "message": "Close {title}",
+    "description": "Accessible label for the close button in a generic name prompt dialog",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Dialog title"
+      }
+    }
+  },
+  "ui.releaseNotes.regionLabel": {
+    "message": "Release notes",
+    "description": "Accessible region label for the scrollable release notes body"
+  },
+  "ui.reorder.moveDown": "Move down",
+  "ui.reorder.moveItemDown": {
+    "message": "Move {label} down",
+    "description": "Accessible label for moving a list item down",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Item display label"
+      }
+    }
+  },
+  "ui.reorder.moveItemUp": {
+    "message": "Move {label} up",
+    "description": "Accessible label for moving a list item up",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Item display label"
+      }
+    }
+  },
+  "ui.reorder.moveUp": "Move up",
+  "ui.searchField.clear": {
+    "message": "Clear",
+    "description": "Visible text on the text-style search clear button"
+  },
+  "ui.searchField.clearSearch": {
+    "message": "Clear search",
+    "description": "Accessible label and tooltip for clearing a search input"
+  },
+  "ui.select.noMatches": {
+    "message": "No matches",
+    "description": "Default empty state message when a searchable select has no matching options"
+  },
+  "ui.select.search": {
+    "message": "Search",
+    "description": "Default search input placeholder and accessible label in a searchable select"
+  }
+}

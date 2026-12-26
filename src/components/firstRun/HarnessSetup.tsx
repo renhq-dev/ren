@@ -11,6 +11,7 @@ import { groupHarnessesByParent } from "../../lib/harnesses/harnessAccounts";
 import type { Harness } from "../../lib/harnesses/harnessesAdmin";
 import { describeHarnessSetup } from "../../lib/harnesses/harnessSetup";
 import { getHarnessesStore, type HarnessesStore } from "../../lib/harnesses/harnessesStore";
+import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { AcpIcon } from "../settings/AcpIcon";
 import { glideSettingsRows, glideSplitRows } from "../settings/settingsGlide";
@@ -43,7 +44,7 @@ function HarnessToggleRow(props: {
     const inspection = props.store.details().get(harnessId())?.installation?.inspection;
     return inspection?.status === "installed" ? inspection.version : null;
   };
-  const status = () => (on() ? "Checking…" : version());
+  const status = () => (on() ? t("chrome.firstRun.checking") : version());
   return (
     <div class={list.row}>
       <AcpIcon
@@ -59,7 +60,7 @@ function HarnessToggleRow(props: {
       </span>
       <Toggle
         checked={on()}
-        aria-label={`${props.harness.label} enabled`}
+        aria-label={t("chrome.firstRun.harnessEnabledAria", { harness: props.harness.label })}
         disabled={switching() !== undefined}
         onChange={(next) => props.onToggle(next)}
       />
@@ -97,7 +98,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
     }
     return provider;
   };
-  const place = () => props.hostLabel ?? "the primary host";
+  const place = () => props.hostLabel ?? t("chrome.firstRun.primaryHostFallback");
   const check = createAction(() => props.store.refresh());
   let rootEl: HTMLDivElement | undefined;
   let turnedOn = false;
@@ -128,32 +129,34 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
       pending={check.slow()}
       onClick={(e) => void recheck(e.currentTarget)}
     >
-      Check again
+      {t("chrome.firstRun.checkAgain")}
     </Button>
   );
   const OpenHarnesses = () => (
     <Button variant="secondary" onClick={(e) => props.onOpenHarnesses(e.currentTarget)}>
-      Open harnesses
+      {t("chrome.firstRun.openHarnesses")}
     </Button>
   );
   const blockedTitle = (harnesses: readonly Harness[]) => {
     const only = harnesses.length === 1 ? harnesses[0] : undefined;
-    return only ? `${only.label} isn't ready` : "No harness is ready";
+    return only
+      ? t("chrome.firstRun.harnessNotReadyTitle", { harness: only.label })
+      : t("chrome.firstRun.noHarnessReadyTitle");
   };
   const blockedDetail = (harnesses: readonly Harness[]) =>
     harnesses.length === 1
-      ? `ren can't use it on ${place()} yet. Fix the problem, then check again.`
-      : `ren can't use any of them on ${place()} yet. Fix one, then check again.`;
+      ? t("chrome.firstRun.oneHarnessNotReadyDetail", { host: place() })
+      : t("chrome.firstRun.manyHarnessesNotReadyDetail", { host: place() });
 
   return (
     <div ref={(el) => (rootEl = el)} class={styles.setup}>
-      <Switch fallback={<LoadingPane label="Looking for harnesses" />}>
+      <Switch fallback={<LoadingPane label={t("chrome.firstRun.lookingForHarnesses")} />}>
         <Match when={props.store.harnesses() === null && props.store.loadError()}>
           {(message) => (
             <MessagePane
               class={styles.failed}
               error
-              title="Couldn't look for harnesses"
+              title={t("chrome.firstRun.lookForHarnessesError")}
               detail={message()}
             >
               <Button
@@ -163,7 +166,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                 pending={check.slow()}
                 onClick={(e) => void recheck(e.currentTarget)}
               >
-                Retry
+                {t("chrome.firstRun.retry")}
               </Button>
             </MessagePane>
           )}
@@ -173,8 +176,8 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
             <EditorialSplitCard
               as={props.as}
               icon={<SquareCode size={18} strokeWidth={1.85} aria-hidden="true" />}
-              title="Turn on a harness to start"
-              detail={`Already installed on ${place()}.`}
+              title={t("chrome.firstRun.turnOnTitle")}
+              detail={t("chrome.firstRun.turnOnDetail", { host: place() })}
               actions={<OpenHarnesses />}
               aside={
                 <EditorialList>
@@ -200,8 +203,8 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
             <EditorialSplitCard
               as={props.as}
               icon={<SquareCode size={18} strokeWidth={1.85} aria-hidden="true" />}
-              title="Install a harness to start"
-              detail={`Install a coding CLI on ${place()}, sign in to it, then check again.`}
+              title={t("chrome.firstRun.installTitle")}
+              detail={t("chrome.firstRun.installDetail", { host: place() })}
               actions={
                 <>
                   <CheckAgain />
@@ -211,7 +214,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
               aside={
                 <Show
                   when={entries().length > 0}
-                  fallback={<p>Open harnesses to see every CLI that ren works with.</p>}
+                  fallback={<p>{t("chrome.firstRun.installEmptyFallback")}</p>}
                 >
                   <EditorialList ref={glideSettingsRows}>
                     <Keyed each={entries()} by={(entry) => entry.harness.provider}>
@@ -230,7 +233,11 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                             class={list.icon}
                           />
                           <span class={list.body}>
-                            <span class={list.title}>Install {entry().harness.label}</span>
+                            <span class={list.title}>
+                              {t("chrome.firstRun.installHarness", {
+                                harness: entry().harness.label,
+                              })}
+                            </span>
                           </span>
                           <ExternalLink
                             size={14}
@@ -249,13 +256,13 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                 points={[
                   {
                     icon: CircleUser,
-                    title: "Uses your existing plans",
-                    detail: "Sign in with the subscription or API key you already have.",
+                    title: t("chrome.firstRun.pointExistingPlansTitle"),
+                    detail: t("chrome.firstRun.pointExistingPlansDetail"),
                   },
                   {
                     icon: Server,
-                    title: `Stays on ${place()}`,
-                    detail: "The CLI runs there, next to your files.",
+                    title: t("chrome.firstRun.pointStaysOnHostTitle", { host: place() }),
+                    detail: t("chrome.firstRun.pointStaysOnHostDetail"),
                   },
                 ]}
               />
@@ -293,7 +300,9 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                             <Show
                               when={harness().error}
                               fallback={
-                                <p class={list.subtitle}>Open harnesses to see what it needs.</p>
+                                <p class={list.subtitle}>
+                                  {t("chrome.firstRun.openHarnessesNeeds")}
+                                </p>
                               }
                             >
                               {(error) => (
@@ -314,7 +323,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                         />
                         <span class={list.title}>{harness().label}</span>{" "}
                         <span class={styles.blockedAction}>
-                          <span>Open</span>
+                          <span>{t("chrome.firstRun.open")}</span>
                           <ChevronRight
                             size={15}
                             strokeWidth={1.85}

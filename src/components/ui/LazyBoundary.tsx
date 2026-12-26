@@ -1,4 +1,5 @@
 import { ErrorBoundary, onMount, Suspense, untrack, type JSX } from "solid-js";
+import { t } from "../../lib/i18n/runtime";
 import { LoadingStartContext } from "../../lib/pending";
 import { LoadingPane, MessagePane, PaneAction } from "./States";
 
@@ -32,7 +33,9 @@ export function LazyBoundary(props: LazyBoundaryProps) {
         <>
           {props.header}
           <MessagePane error title={props.title} class={props.stageClass}>
-            <PaneAction onClick={() => window.location.reload()}>Reload</PaneAction>
+            <PaneAction onClick={() => window.location.reload()}>
+              {t("ui.actions.reload")}
+            </PaneAction>
           </MessagePane>
         </>
       }

@@ -1,0 +1,448 @@
+{
+  "chrome.app.skipToMainContent": {
+    "message": "Skip to main content",
+    "description": "Skip link at top of document that moves focus to main stage"
+  },
+  "chrome.app.thisThread": {
+    "message": "this thread",
+    "description": "Fallback thread reference in background action error notices when thread title is unavailable"
+  },
+  "chrome.errors.notConnected": {
+    "message": "Not connected.",
+    "description": "Error message when attempting to send a message while disconnected from ren server"
+  },
+  "chrome.firstRun.checkAgain": {
+    "message": "Check again",
+    "description": "Button to re-scan installed coding CLIs on the host"
+  },
+  "chrome.firstRun.checking": {
+    "message": "Checking…",
+    "description": "Row status shown while checking a newly enabled harness"
+  },
+  "chrome.firstRun.harnessEnabledAria": {
+    "message": "{harness} enabled",
+    "description": "Accessible label for the toggle switch enabling or disabling a harness",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "chrome.firstRun.harnessNotReadyTitle": {
+    "message": "{harness} isn't ready",
+    "description": "Heading when a single installed harness has a setup problem",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "chrome.firstRun.installDetail": {
+    "message": "Install a coding CLI on {host}, sign in to it, then check again.",
+    "description": "Instructions when no coding CLI harnesses are installed on the host",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Host name or fallback host phrase"
+      }
+    }
+  },
+  "chrome.firstRun.installEmptyFallback": {
+    "message": "Open harnesses to see every CLI that ren works with.",
+    "description": "Fallback text when no harness install links are available"
+  },
+  "chrome.firstRun.installHarness": {
+    "message": "Install {harness}",
+    "description": "External link label to install a specific coding CLI harness",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "chrome.firstRun.installTitle": {
+    "message": "Install a harness to start",
+    "description": "Heading when no coding CLI harness is installed yet"
+  },
+  "chrome.firstRun.loadHarnessesError": {
+    "message": "Couldn't load harnesses",
+    "description": "Error boundary title when the HarnessSetup lazy chunk fails to load"
+  },
+  "chrome.firstRun.lookForHarnessesError": {
+    "message": "Couldn't look for harnesses",
+    "description": "Error pane heading when scanning harnesses on the host fails"
+  },
+  "chrome.firstRun.lookingForHarnesses": {
+    "message": "Looking for harnesses",
+    "description": "Loading indicator label while checking installed harnesses"
+  },
+  "chrome.firstRun.manyHarnessesNotReadyDetail": {
+    "message": "ren can't use any of them on {host} yet. Fix one, then check again.",
+    "description": "Detail text when multiple installed harnesses are not ready",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Host name or fallback host phrase"
+      }
+    }
+  },
+  "chrome.firstRun.noHarnessReadyTitle": {
+    "message": "No harness is ready",
+    "description": "Heading when multiple installed harnesses are all blocked"
+  },
+  "chrome.firstRun.oneHarnessNotReadyDetail": {
+    "message": "ren can't use it on {host} yet. Fix the problem, then check again.",
+    "description": "Detail text when a single installed harness is not ready",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Host name or fallback host phrase"
+      }
+    }
+  },
+  "chrome.firstRun.open": {
+    "message": "Open",
+    "description": "Row action label opening settings for a blocked harness"
+  },
+  "chrome.firstRun.openHarnesses": {
+    "message": "Open harnesses",
+    "description": "Button opening Harnesses settings"
+  },
+  "chrome.firstRun.openHarnessesNeeds": {
+    "message": "Open harnesses to see what it needs.",
+    "description": "Fallback text in a blocked harness row when no error diagnostic is present"
+  },
+  "chrome.firstRun.pointExistingPlansDetail": {
+    "message": "Sign in with the subscription or API key you already have.",
+    "description": "Onboarding bullet detail explaining account reuse"
+  },
+  "chrome.firstRun.pointExistingPlansTitle": {
+    "message": "Uses your existing plans",
+    "description": "Onboarding bullet heading explaining account reuse"
+  },
+  "chrome.firstRun.pointStaysOnHostDetail": {
+    "message": "The CLI runs there, next to your files.",
+    "description": "Onboarding bullet detail explaining local CLI execution"
+  },
+  "chrome.firstRun.pointStaysOnHostTitle": {
+    "message": "Stays on {host}",
+    "description": "Onboarding bullet heading naming the host where the CLI runs",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Host name or fallback host phrase"
+      }
+    }
+  },
+  "chrome.firstRun.primaryHostFallback": {
+    "message": "the primary host",
+    "description": "Fallback phrase inserted after prepositions like 'on' when the primary host has no custom label"
+  },
+  "chrome.firstRun.retry": {
+    "message": "Retry",
+    "description": "Button to retry scanning harnesses after an error"
+  },
+  "chrome.firstRun.turnOnDetail": {
+    "message": "Already installed on {host}.",
+    "description": "Subtitle when harnesses are installed on the host but disabled",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Host name or fallback host phrase"
+      }
+    }
+  },
+  "chrome.firstRun.turnOnTitle": {
+    "message": "Turn on a harness to start",
+    "description": "Heading when installed harnesses are currently turned off"
+  },
+  "chrome.hostSetup.addFirstProjectDetail": {
+    "message": "Threads run inside a project",
+    "description": "Subtitle for the add-first-project setup checklist row"
+  },
+  "chrome.hostSetup.addFirstProjectTitle": {
+    "message": "Add your first project",
+    "description": "Title for the add-first-project setup checklist row"
+  },
+  "chrome.hostSetup.addProject": {
+    "message": "Add project",
+    "description": "Primary button in the host setup card to add a project"
+  },
+  "chrome.hostSetup.dismissAria": {
+    "message": "Dismiss setup",
+    "description": "Accessible label for dismissing the host setup checklist card"
+  },
+  "chrome.hostSetup.done.dictation": {
+    "message": "Voice dictation is on",
+    "description": "Completed checklist item title when voice dictation is enabled"
+  },
+  "chrome.hostSetup.done.harness": {
+    "message": "Harness ready",
+    "description": "Completed checklist item title when a harness is ready"
+  },
+  "chrome.hostSetup.done.project": {
+    "message": "First project added",
+    "description": "Completed checklist item title when a first project has been added"
+  },
+  "chrome.hostSetup.done.remoteAccess": {
+    "message": "Remote access is on",
+    "description": "Completed checklist item title when remote access is enabled"
+  },
+  "chrome.hostSetup.done.service": {
+    "message": "Background service installed",
+    "description": "Completed checklist item title when the background service is installed"
+  },
+  "chrome.hostSetup.item.dictationDetail": {
+    "message": "Talk instead of typing",
+    "description": "Subtitle for the voice dictation setup row"
+  },
+  "chrome.hostSetup.item.dictationTitle": {
+    "message": "Voice dictation",
+    "description": "Title for the voice dictation setup row"
+  },
+  "chrome.hostSetup.item.remoteAccessDetail": {
+    "message": "Open ren from your phone or tablet",
+    "description": "Subtitle for the remote access setup row"
+  },
+  "chrome.hostSetup.item.remoteAccessTitle": {
+    "message": "Remote access",
+    "description": "Title for the remote access setup row"
+  },
+  "chrome.hostSetup.item.serviceDetail": {
+    "message": "Keep ren running after you close the terminal",
+    "description": "Subtitle for the background service setup row"
+  },
+  "chrome.hostSetup.item.serviceTitle": {
+    "message": "Background service",
+    "description": "Title for the background service setup row"
+  },
+  "chrome.hostSetup.progress": {
+    "message": "{done} of {total}",
+    "description": "Progress pill text showing completed steps out of total setup steps",
+    "placeholders": {
+      "done": {
+        "type": "number",
+        "description": "Completed setup step count"
+      },
+      "total": {
+        "type": "number",
+        "description": "Total setup step count"
+      }
+    }
+  },
+  "chrome.hostSetup.titleFallback": {
+    "message": "Finish host setup",
+    "description": "Host setup card title when no host name is set"
+  },
+  "chrome.hostSetup.titleNamed": {
+    "message": "Set up {host}",
+    "description": "Host setup card title naming the host being configured",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Primary host label"
+      }
+    }
+  },
+  "chrome.main.newThreadAriaLabel": {
+    "message": "New thread",
+    "description": "Accessible landmark label for the main region when drafting a new thread"
+  },
+  "chrome.main.threadAriaLabel": {
+    "message": "Thread",
+    "description": "Accessible landmark label for the main region when viewing an existing thread"
+  },
+  "chrome.notice.disconnected": {
+    "message": "Disconnected",
+    "description": "Fallback floating notice message when connection enters error state without detail"
+  },
+  "chrome.notice.dismissError": {
+    "message": "Dismiss error",
+    "description": "Accessible label for dismissing an action failure notice"
+  },
+  "chrome.notice.openHosts": {
+    "message": "Open Hosts",
+    "description": "Notice action button that opens Hosts settings when a remote host is offline"
+  },
+  "chrome.notice.reconnecting": {
+    "message": "Reconnecting…",
+    "description": "Floating notice text while automatically reconnecting to ren server"
+  },
+  "chrome.notice.reload": {
+    "message": "Reload",
+    "description": "Notice action button to reload the page during prolonged reconnect"
+  },
+  "chrome.notice.retry": {
+    "message": "Retry",
+    "description": "Notice action button to retry connecting to ren server"
+  },
+  "chrome.threadTitle.actionsFor": {
+    "message": "Actions for {title}",
+    "description": "Accessible label for the thread title menu button",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Thread display title"
+      }
+    }
+  },
+  "chrome.threadTitle.actionsForInParent": {
+    "message": "Actions for {title} in {mainThread}",
+    "description": "Accessible label for a subagent thread title menu button showing its enclosing thread",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Subagent display title"
+      },
+      "mainThread": {
+        "type": "string",
+        "description": "Enclosing thread display title"
+      }
+    }
+  },
+  "chrome.threadTitle.actionsForInParentOnHost": {
+    "message": "Actions for {title} in {mainThread}, {host}",
+    "description": "Accessible label for a remote subagent thread title menu button showing enclosing thread and host",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Subagent display title"
+      },
+      "mainThread": {
+        "type": "string",
+        "description": "Enclosing thread display title"
+      },
+      "host": {
+        "type": "string",
+        "description": "Remote host display label"
+      }
+    }
+  },
+  "chrome.threadTitle.actionsForOnHost": {
+    "message": "Actions for {title}, {host}",
+    "description": "Accessible label for a remote thread title menu button showing host",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Thread display title"
+      },
+      "host": {
+        "type": "string",
+        "description": "Remote host display label"
+      }
+    }
+  },
+  "chrome.threadTitle.back": {
+    "message": "Back",
+    "description": "Tooltip for the back segment inside the thread title pill"
+  },
+  "chrome.threadTitle.backTo": {
+    "message": "Back to {title}",
+    "description": "Accessible label for returning to the previous or parent thread from the title bar",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Target thread title"
+      }
+    }
+  },
+  "chrome.threadTitle.inParent": {
+    "message": "in {mainThread}",
+    "description": "Enclosing thread suffix shown after a subagent title in the top bar pill",
+    "placeholders": {
+      "mainThread": {
+        "type": "string",
+        "description": "Enclosing thread display title"
+      }
+    }
+  },
+  "chrome.threadTitle.menuLabel": {
+    "message": "Thread menu",
+    "description": "Accessible label for the thread title popover dialog"
+  },
+  "chrome.threadTitle.titleInParent": {
+    "message": "{title} in {mainThread}",
+    "description": "Overflow tooltip combining subagent title and enclosing thread title",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Subagent display title"
+      },
+      "mainThread": {
+        "type": "string",
+        "description": "Enclosing thread display title"
+      }
+    }
+  },
+  "chrome.topBar.activeSubagents": {
+    "message": "Active subagents",
+    "description": "Tooltip detail on the right sidebar button when subagents are actively working"
+  },
+  "chrome.topBar.closeLeftSidebar": {
+    "message": "Close left sidebar",
+    "description": "Accessible label for the left sidebar toggle button when open"
+  },
+  "chrome.topBar.closeRightSidebar": {
+    "message": "Close right sidebar",
+    "description": "Accessible label for the right sidebar button when expanded"
+  },
+  "chrome.topBar.draftInProgress": {
+    "message": "Draft in progress",
+    "description": "Tooltip detail on the new thread button when an unsent draft exists"
+  },
+  "chrome.topBar.newThread": {
+    "message": "New thread",
+    "description": "Accessible label and tooltip for the new thread top bar button"
+  },
+  "chrome.topBar.newThreadWithDraft": {
+    "message": "New thread, draft in progress",
+    "description": "Accessible label for the new thread button when a draft is in progress"
+  },
+  "chrome.topBar.openLeftSidebar": {
+    "message": "Open left sidebar",
+    "description": "Accessible label for the left sidebar toggle button when closed"
+  },
+  "chrome.topBar.openLeftSidebarUpdate": {
+    "message": "Open left sidebar, update available",
+    "description": "Accessible label for the collapsed left sidebar toggle when an update badge is shown"
+  },
+  "chrome.topBar.openQuickSwitcher": {
+    "message": "Open quick switcher",
+    "description": "Accessible label for the quick switcher button in the top bar"
+  },
+  "chrome.topBar.openRightSidebar": {
+    "message": "Open right sidebar",
+    "description": "Accessible label for the right sidebar button when collapsed"
+  },
+  "chrome.topBar.quickSwitcher": {
+    "message": "Quick switcher",
+    "description": "Tooltip for the quick switcher button in the top bar"
+  },
+  "chrome.topBar.rightSidebar": {
+    "message": "Right sidebar",
+    "description": "Accessible dialog label for the right sidebar popover"
+  },
+  "chrome.topBar.subagentNeedsInput": {
+    "message": "Subagent needs input",
+    "description": "Tooltip detail on the right sidebar button when a subagent is waiting for user input"
+  },
+  "chrome.topBar.terminals": {
+    "message": "Terminals",
+    "description": "Tooltip for the terminals button in the top bar"
+  },
+  "chrome.topBar.toggleLeftSidebar": {
+    "message": "Toggle left sidebar",
+    "description": "Tooltip for the left sidebar toggle button"
+  },
+  "chrome.topBar.toggleRightSidebar": {
+    "message": "Toggle right sidebar",
+    "description": "Tooltip for the right sidebar toggle button"
+  },
+  "chrome.topBar.updateAvailable": {
+    "message": "Update available",
+    "description": "Tooltip detail on the collapsed left sidebar button when an app or server update is available"
+  }
+}

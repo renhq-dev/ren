@@ -12,6 +12,7 @@ import {
 import { selectSameWorktreeThreads } from "./lib/threads/activeWork";
 import { formatDocumentTitle, isTurnActive, threadDisplayName } from "./lib/daemon/threads";
 import { asHostId, PrimaryHostContext, hostIdFromKey } from "./lib/daemon/hostRef";
+import { t } from "./lib/i18n/runtime";
 import { LOCAL_FILE_ORIGIN, type FileOrigin } from "./lib/media/filePreview";
 import { createHostScope } from "./lib/harnesses/hostScope";
 import { popoverOpener, topModalPanel, topPopover } from "./lib/interaction/overlay";
@@ -115,7 +116,7 @@ export default function App() {
       reportActionFailure(
         describeBackgroundActionError(
           action,
-          thread ? threadDisplayName(thread) : "this thread",
+          thread ? threadDisplayName(thread) : t("chrome.app.thisThread"),
           message,
         ),
       );
@@ -376,7 +377,7 @@ export default function App() {
   });
   const threadLookup = createThreadLookup(async (threadId) => {
     const client = daemon.getClient();
-    if (!client) throw new Error("Not connected");
+    if (!client) throw new Error(t("errors.common.notConnected"));
     return (await client.fetchAgent({ agentId: threadId }))?.agent ?? null;
   });
   createEffect(
@@ -606,7 +607,8 @@ export default function App() {
     updateThreadLabels: daemon.updateThreadLabels,
     refreshUsage: usage.refreshReport,
     sendText: (threadId, text) =>
-      mainStage()?.sendText(threadId, text) ?? Promise.reject(new Error("Not connected.")),
+      mainStage()?.sendText(threadId, text) ??
+      Promise.reject(new Error(t("chrome.errors.notConnected"))),
   };
   const apiKeys = {
     antigravity: createAntigravityKeyStore(apiKeyStoreOptions),
@@ -854,7 +856,7 @@ export default function App() {
               class={`${styles.shell} ${layout.draggingPane() ? styles.isDragging : ""}`}
             >
               <a href="#main-content" tabIndex={0} class={styles.skipLink} onClick={skipToMain}>
-                Skip to main content
+                {t("chrome.app.skipToMainContent")}
               </a>
               <Show when={!layout.isMobile()}>
                 <TopChrome

@@ -1,5 +1,6 @@
 import { createMemo, onCleanup, Show } from "solid-js";
 import ImageOff from "lucide-solid/icons/image-off";
+import { t } from "../../lib/i18n/runtime";
 import type { ImageErrorLayout } from "../../lib/timeline/imageErrorLayout";
 import { BaseButton } from "./BaseButton";
 import { Button } from "./Button";
@@ -55,7 +56,7 @@ export function ImageErrorTile(props: ImageErrorTileProps) {
           <span class={styles.icon} aria-hidden="true">
             <ImageOff size={iconSize()} strokeWidth={1.85} />
           </span>
-          <span class={styles.title}>Couldn't load image</span>
+          <span class={styles.title}>{t("ui.imageError.loadFailed")}</span>
           <Show when={showDetail() ? detail() : null}>
             {(text) => (
               <span class={styles.detail} data-tooltip={text()} data-tooltip-overflow="true">
@@ -72,7 +73,7 @@ export function ImageErrorTile(props: ImageErrorTileProps) {
               aria-disabled={retrying() ? "true" : undefined}
               pending={retrying()}
             >
-              Retry
+              {t("ui.actions.retry")}
             </Button>
           </Show>
         </span>
@@ -84,9 +85,9 @@ export function ImageErrorTile(props: ImageErrorTileProps) {
         data-image-error-tile=""
         disabled={retrying()}
         aria-busy={retrying() || undefined}
-        aria-label="Retry loading image"
-        data-tooltip="Couldn't load image"
-        data-tooltip-detail="Click to retry"
+        aria-label={t("ui.imageError.retryAria")}
+        data-tooltip={t("ui.imageError.loadFailed")}
+        data-tooltip-detail={t("ui.imageError.clickToRetry")}
       >
         <Show
           when={retrying()}

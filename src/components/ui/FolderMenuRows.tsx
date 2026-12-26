@@ -3,6 +3,7 @@ import Check from "lucide-solid/icons/check";
 import FolderPlus from "lucide-solid/icons/folder-plus";
 import Inbox from "lucide-solid/icons/inbox";
 import { Keyed } from "../../lib/keyed";
+import { t } from "../../lib/i18n/runtime";
 import { haptic } from "../../lib/platform/platform";
 import type { SidebarFolder } from "@ren/protocol/ren/sidebar";
 import rows from "./MenuRows.module.css";
@@ -49,7 +50,7 @@ export function FolderMenuRows(props: FolderMenuRowsProps) {
     <>
       {pickRow(
         null,
-        () => "Inbox",
+        () => t("ui.folderMenu.inbox"),
         () => (
           <Inbox size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
         ),
@@ -67,7 +68,7 @@ export function FolderMenuRows(props: FolderMenuRowsProps) {
       <button type="button" role="menuitem" class={rows.row} onClick={() => props.onNewFolder()}>
         <span class={rows.rowLeft}>
           <FolderPlus size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
-          <span class={rows.rowLabel}>New folder…</span>
+          <span class={rows.rowLabel}>{t("ui.folderMenu.newFolderAction")}</span>
         </span>
       </button>
     </>
@@ -76,13 +77,13 @@ export function FolderMenuRows(props: FolderMenuRowsProps) {
 
 export const requestNewFolder = (onSubmit: (name: string) => void) =>
   requestName({
-    title: "New folder",
-    inputLabel: "New folder name",
-    placeholder: "Folder name…",
+    title: t("ui.folderMenu.newFolderTitle"),
+    inputLabel: t("ui.folderMenu.newFolderInputLabel"),
+    placeholder: t("ui.folderMenu.newFolderPlaceholder"),
     maxLength: 48,
     initialValue: "",
-    submitLabel: "Create",
-    errorFallback: "Couldn't create folder.",
+    submitLabel: t("ui.folderMenu.create"),
+    errorFallback: t("ui.folderMenu.createFailed"),
     normalize: (value) => value.trim(),
     onSubmit,
   });

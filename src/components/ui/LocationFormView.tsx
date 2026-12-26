@@ -13,6 +13,7 @@ import {
 import GitBranch from "lucide-solid/icons/git-branch";
 import Plus from "lucide-solid/icons/plus";
 import { Keyed } from "../../lib/keyed";
+import { t } from "../../lib/i18n/runtime";
 import {
   locationFormTitle,
   type LocationField,
@@ -48,21 +49,9 @@ interface LocationFormViewProps {
   ref?: (el: HTMLFormElement) => void;
 }
 
-const WORKTREE_MODES: readonly TabItem<NewWorktreeMode>[] = [
-  { id: "branch-off", label: "New branch" },
-  { id: "checkout-branch", label: "Existing branch" },
-  { id: "checkout-pr", label: "Pull request" },
-];
-
-const PROJECT_SOURCES: readonly TabItem<ProjectSource>[] = [
-  { id: "directory", label: "Local path" },
-  { id: "github", label: "Clone GitHub" },
-  { id: "create", label: "New directory" },
-];
-
 const PROTOCOLS: readonly TabItem<CloneProtocol>[] = [
-  { id: "https", label: "HTTPS" },
-  { id: "ssh", label: "SSH" },
+  { id: "https", label: "HTTPS", noTranslate: true },
+  { id: "ssh", label: "SSH", noTranslate: true },
 ];
 
 function Rail<T extends string>(props: {
@@ -108,12 +97,28 @@ function LocationFormView(props: LocationFormViewProps) {
     busy: flow.busy,
   });
 
+  const worktreeModes = createMemo<readonly TabItem<NewWorktreeMode>[]>(() => [
+    { id: "branch-off", label: t("ui.locationForm.worktreeMode.branchOff") },
+    { id: "checkout-branch", label: t("ui.locationForm.worktreeMode.checkoutBranch") },
+    { id: "checkout-pr", label: t("ui.locationForm.worktreeMode.checkoutPr") },
+  ]);
+
+  const projectSources = createMemo<readonly TabItem<ProjectSource>[]>(() => [
+    { id: "directory", label: t("ui.locationForm.projectSource.directory") },
+    { id: "github", label: t("ui.locationForm.projectSource.github") },
+    { id: "create", label: t("ui.locationForm.projectSource.create") },
+  ]);
+
   const action = () => {
     const { kind } = view();
-    if (kind === "worktree") return "Use";
-    if (kind === "base") return "Save";
+    if (kind === "worktree") return t("ui.locationForm.action.use");
+    if (kind === "base") return t("common.actions.save");
     const { source } = form();
-    return source === "github" ? "Clone" : source === "create" ? "Create" : "Add";
+    return source === "github"
+      ? t("ui.locationForm.action.clone")
+      : source === "create"
+        ? t("ui.locationForm.action.create")
+        : t("ui.locationForm.action.add");
   };
 
   const busySlow = createDelayedPending(flow.shownBusy);
@@ -205,9 +210,25 @@ function LocationFormView(props: LocationFormViewProps) {
     }
   };
 
-  const suggestionNoun = () => {
+  const suggestionTarget = (): "branches" | "repositories" | "directories" => {
     if (view().kind !== "add") return "branches";
     return flow.shownSuggestionField() === "repository" ? "repositories" : "directories";
+  };
+
+  const loadingSuggestionsLabel = () => {
+    const target = suggestionTarget();
+    if (target === "branches") return t("ui.locationForm.loadingBranches");
+    return target === "repositories"
+      ? t("ui.locationForm.loadingRepositories")
+      : t("ui.locationForm.loadingDirectories");
+  };
+
+  const noMatchingSuggestionsLabel = () => {
+    const target = suggestionTarget();
+    if (target === "branches") return t("ui.locationForm.noMatchingBranches");
+    return target === "repositories"
+      ? t("ui.locationForm.noMatchingRepositories")
+      : t("ui.locationForm.noMatchingDirectories");
   };
 
   const suggestionKind = (): LocationKind | null => {
@@ -257,7 +278,7 @@ function LocationFormView(props: LocationFormViewProps) {
 
   const field = (
     name: LocationField,
-    label: string,
+    label: () => string,
     placeholder: () => string,
     attrs: JSX.InputHTMLAttributes<HTMLInputElement> = {},
   ) => {
@@ -271,7 +292,7 @@ function LocationFormView(props: LocationFormViewProps) {
     };
     return (
       <label class={styles.field}>
-        <span class={styles.fieldLabel}>{label}</span>
+        <span class={styles.fieldLabel}>{label()}</span>
         <input
           enterkeyhint="done"
           {...attrs}
@@ -310,7 +331,11 @@ function LocationFormView(props: LocationFormViewProps) {
   };
 
   const pathField = () => {
-    const input = field("path", "Path", () => "~/Developer/project");
+    const input = field(
+      "path",
+      () => t("ui.locationForm.field.path"),
+      () => "~/Developer/project",
+    );
     if (!canBrowse()) return input;
     return (
       <div class={styles.browseRow}>
@@ -322,7 +347,7 @@ function LocationFormView(props: LocationFormViewProps) {
           disabled={flow.shownBusy() || browsing()}
           onClick={(e) => void browse(e.currentTarget)}
         >
-          Browse…
+          {t("ui.locationForm.browse")}
         </Button>
       </div>
     );
@@ -348,44 +373,73 @@ function LocationFormView(props: LocationFormViewProps) {
         <Switch>
           <Match when={view().kind === "worktree"}>
             <Rail
-              label="Branch source"
-              tabs={WORKTREE_MODES}
+              label={t("ui.locationForm.branchSourceLabel")}
+              tabs={worktreeModes()}
               value={form().mode}
               onChange={(mode) => flow.patch({ mode })}
             />
             <Switch>
               <Match when={form().mode === "branch-off"}>
-                {field("branchName", "Name", () => "Automatic")}
-                {field("baseBranch", "From", () => flow.inheritedBase() || "Default branch")}
+                {field(
+                  "branchName",
+                  () => t("ui.locationForm.field.name"),
+                  () => t("ui.locationForm.placeholder.automatic"),
+                )}
+                {field(
+                  "baseBranch",
+                  () => t("ui.locationForm.field.from"),
+                  () => flow.inheritedBase() || t("ui.locationForm.placeholder.defaultBranch"),
+                )}
               </Match>
               <Match when={form().mode === "checkout-branch"}>
-                {field("branch", "Branch", () => "Branch name")}
+                {field(
+                  "branch",
+                  () => t("ui.locationForm.field.branch"),
+                  () => t("ui.locationForm.placeholder.branchName"),
+                )}
               </Match>
               <Match when={form().mode === "checkout-pr"}>
-                {field("prNumber", "Number", () => "123", { inputmode: "numeric" })}
+                {field(
+                  "prNumber",
+                  () => t("ui.locationForm.field.number"),
+                  () => "123",
+                  { inputmode: "numeric" },
+                )}
               </Match>
             </Switch>
           </Match>
           <Match when={view().kind === "base"}>
-            {field("baseRef", "Base", () => shortRefName(flow.currentBase()) || "Branch name")}
+            {field(
+              "baseRef",
+              () => t("ui.locationForm.field.base"),
+              () => shortRefName(flow.currentBase()) || t("ui.locationForm.placeholder.branchName"),
+            )}
           </Match>
           <Match when={view().kind === "add"}>
             <Rail
-              label="Project source"
-              tabs={PROJECT_SOURCES}
+              label={t("ui.locationForm.projectSourceLabel")}
+              tabs={projectSources()}
               value={form().source}
               disabled={flow.shownBusy()}
               onChange={(source) => flow.patch({ source })}
             />
             <Switch fallback={pathField()}>
               <Match when={form().source === "github"}>
-                {field("repository", "Repository", () => "owner/repo or GitHub URL")}
-                {field("targetDirectory", "Into", () => "~/Developer")}
+                {field(
+                  "repository",
+                  () => t("ui.locationForm.field.repository"),
+                  () => t("ui.locationForm.placeholder.repository"),
+                )}
+                {field(
+                  "targetDirectory",
+                  () => t("ui.locationForm.field.into"),
+                  () => "~/Developer",
+                )}
                 <div class={styles.field}>
-                  <span class={styles.fieldLabel}>Protocol</span>
+                  <span class={styles.fieldLabel}>{t("ui.locationForm.field.protocol")}</span>
                   <Rail
                     class={styles.fieldRail}
-                    label="Clone protocol"
+                    label={t("ui.locationForm.cloneProtocolLabel")}
                     tabs={PROTOCOLS}
                     value={repoProtocol() ?? form().protocol}
                     disabled={flow.shownBusy() || repoProtocol() !== null}
@@ -394,8 +448,16 @@ function LocationFormView(props: LocationFormViewProps) {
                 </div>
               </Match>
               <Match when={form().source === "create"}>
-                {field("directoryName", "Name", () => "new-project")}
-                {field("parentDirectory", "In", () => "~/Developer")}
+                {field(
+                  "directoryName",
+                  () => t("ui.locationForm.field.name"),
+                  () => "new-project",
+                )}
+                {field(
+                  "parentDirectory",
+                  () => t("ui.locationForm.field.in"),
+                  () => "~/Developer",
+                )}
               </Match>
             </Switch>
           </Match>
@@ -421,7 +483,7 @@ function LocationFormView(props: LocationFormViewProps) {
           <div class={styles.error}>
             <ErrorBanner
               message={flow.shownSuggestions.error()}
-              action="Retry"
+              action={t("ui.actions.retry")}
               disabled={!flow.connected()}
               onAction={flow.shownSuggestions.retry}
             />
@@ -436,14 +498,14 @@ function LocationFormView(props: LocationFormViewProps) {
                   flow.shownSuggestions.status() === "loading" || pathCheck()?.kind === "pending"
                 }
               >
-                <InlineLoading label={`Loading ${suggestionNoun()}`} />
+                <InlineLoading label={loadingSuggestionsLabel()} />
               </Match>
               <Match when={pathCheck()?.kind === "missing" && flow.shownError()}>{null}</Match>
               <Match when={flow.shownSuggestions.status() === "ready"}>
                 <InlineEmpty>
                   {pathCheck()?.kind === "missing"
-                    ? "No directory at this path"
-                    : `No matching ${suggestionNoun()}`}
+                    ? t("ui.locationForm.noDirectoryAtPath")
+                    : noMatchingSuggestionsLabel()}
                 </InlineEmpty>
               </Match>
             </Switch>
@@ -457,7 +519,7 @@ function LocationFormView(props: LocationFormViewProps) {
               id={suggestionsId}
               class={styles.suggestionList}
               role="listbox"
-              aria-label="Suggestions"
+              aria-label={t("ui.locationForm.suggestionsAriaLabel")}
             >
               <Show when={addRow()}>
                 {(row) => {
@@ -484,7 +546,7 @@ function LocationFormView(props: LocationFormViewProps) {
                         </span>
                         <span class={styles.addText}>
                           <span class={`${rows.rowLabel} ${styles.suggestionLabel}`}>
-                            Add “{row().name}”
+                            {t("ui.locationForm.addDirectoryOption", { name: row().name })}
                           </span>
                           <span class={styles.addMeta}>{row().meta}</span>
                         </span>
@@ -552,7 +614,7 @@ function LocationFormView(props: LocationFormViewProps) {
           disabled={flow.shownBusy()}
           onClick={flow.back}
         >
-          Cancel
+          {t("common.actions.cancel")}
         </Button>
         <Button
           type="submit"

@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import type { RenAgent } from "@ren/client";
 import { threadDisplayName } from "../../lib/daemon/threads";
+import { t } from "../../lib/i18n/runtime";
 import { createTitleReveal } from "../../lib/motion/titleReveal";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
@@ -45,12 +46,32 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
   const hasBack = createMemo(() => backTarget() !== null);
   const groupClass = createMemo(() => (hasBack() ? styles.splitPill : undefined));
   const triggerClass = createMemo(() => (hasBack() ? styles.splitTrigger : styles.trigger));
-  const triggerLabel = createMemo(
-    () =>
-      `Actions for ${title()}${props.parentTitle ? ` in ${props.parentTitle}` : ""}${props.hostLabel ? `, ${props.hostLabel}` : ""}`,
-  );
+  const triggerLabel = createMemo(() => {
+    const threadTitle = title();
+    const parent = props.parentTitle;
+    const host = props.hostLabel;
+    if (parent && host) {
+      return t("chrome.threadTitle.actionsForInParentOnHost", {
+        title: threadTitle,
+        mainThread: parent,
+        host,
+      });
+    }
+    if (parent) {
+      return t("chrome.threadTitle.actionsForInParent", {
+        title: threadTitle,
+        mainThread: parent,
+      });
+    }
+    if (host) {
+      return t("chrome.threadTitle.actionsForOnHost", { title: threadTitle, host });
+    }
+    return t("chrome.threadTitle.actionsFor", { title: threadTitle });
+  });
   const triggerTooltip = createMemo(() =>
-    props.parentTitle ? `${title()} in ${props.parentTitle}` : title(),
+    props.parentTitle
+      ? t("chrome.threadTitle.titleInParent", { title: title(), mainThread: props.parentTitle })
+      : title(),
   );
   const onReturn = createMemo(() => props.onReturn);
 
@@ -73,7 +94,7 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
       open={props.open}
       onOpenChange={props.onOpenChange}
       align="center"
-      label="Thread menu"
+      label={t("chrome.threadTitle.menuLabel")}
       triggerLabel={triggerLabel()}
       triggerTooltip={triggerTooltip()}
       triggerTooltipOverflow
@@ -93,8 +114,8 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
               size="lg"
               class={styles.backSegment}
               onClick={handleBackClick}
-              aria-label={`Back to ${target().title}`}
-              data-tooltip="Back"
+              aria-label={t("chrome.threadTitle.backTo", { title: target().title })}
+              data-tooltip={t("chrome.threadTitle.back")}
               data-tooltip-detail={target().title}
             >
               <ChevronLeft size={18} strokeWidth={1.85} />
@@ -119,8 +140,8 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
           <Show when={props.parentTitle}>
             {(parent) => (
               <span class={styles.parent}>
-                {" in "}
-                {parent()}
+                {" "}
+                {t("chrome.threadTitle.inParent", { mainThread: parent() })}
               </span>
             )}
           </Show>

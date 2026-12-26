@@ -1,6 +1,7 @@
 import { batch, createMemo } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import PanelRight from "lucide-solid/icons/panel-right";
+import { t } from "../../lib/i18n/runtime";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
@@ -53,8 +54,8 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
   });
   const subagentTooltipDetail = createMemo(() => {
     const kind = subagentBadgeKind();
-    if (kind === "needs_input") return "Subagent needs input";
-    if (kind === "working") return "Active subagents";
+    if (kind === "needs_input") return t("chrome.topBar.subagentNeedsInput");
+    if (kind === "working") return t("chrome.topBar.activeSubagents");
     return undefined;
   });
   const subagentBadge = createMemo(() => {
@@ -91,9 +92,11 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
       onTriggerClick={props.onToggle}
       expanded={props.onToggle ? Boolean(props.docked) : undefined}
       align="right"
-      label="Right sidebar"
-      triggerLabel={expanded() ? "Close right sidebar" : "Open right sidebar"}
-      triggerTooltip="Toggle right sidebar"
+      label={t("chrome.topBar.rightSidebar")}
+      triggerLabel={
+        expanded() ? t("chrome.topBar.closeRightSidebar") : t("chrome.topBar.openRightSidebar")
+      }
+      triggerTooltip={t("chrome.topBar.toggleRightSidebar")}
       triggerTooltipDetail={subagentTooltipDetail()}
       triggerTooltipTone={subagentBadgeKind() === "needs_input" ? "warn" : undefined}
       triggerIcon

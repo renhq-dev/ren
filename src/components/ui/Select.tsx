@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import { isCoarsePointer } from "../../lib/platform/media";
+import { t } from "../../lib/i18n/runtime";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import {
@@ -346,7 +347,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
         role={props.searchable ? "dialog" : undefined}
         aria-label={
           props.searchable
-            ? (props.menuLabel ?? props["aria-label"] ?? props.searchLabel ?? "Search")
+            ? (props.menuLabel ?? props["aria-label"] ?? props.searchLabel ?? t("ui.select.search"))
             : undefined
         }
         class={styles.menu}
@@ -375,8 +376,8 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                   variant="inline"
                   query={query()}
                   onQuery={setQuery}
-                  placeholder={props.searchLabel ?? "Search"}
-                  aria-label={props.searchLabel ?? "Search"}
+                  placeholder={props.searchLabel ?? t("ui.select.search")}
+                  aria-label={props.searchLabel ?? t("ui.select.search")}
                   role="combobox"
                   aria-expanded="true"
                   aria-controls={listId}
@@ -405,7 +406,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
             </Show>
             <Show when={visible().length === 0}>
               <div class={styles.empty} role="status">
-                {props.emptyLabel ?? "No matches"}
+                {props.emptyLabel ?? t("ui.select.noMatches")}
               </div>
             </Show>
             <div

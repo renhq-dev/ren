@@ -1,6 +1,7 @@
 import { children, createEffect, Index, on, Show, type JSX } from "solid-js";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import X from "lucide-solid/icons/x";
+import { t } from "../../lib/i18n/runtime";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { scheduleAnimationFrame } from "../../lib/platform/clock";
 import { revealScrollLeft } from "../../lib/interaction/tabs";
@@ -107,7 +108,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
           }
         >
           <div class={twoLine() ? styles.titles : styles.trailOnly}>
-            <nav class={styles.trail} aria-label="Breadcrumb">
+            <nav class={styles.trail} aria-label={t("ui.dialogHeader.breadcrumbAriaLabel")}>
               <Index each={props.trail}>
                 {(crumb, index) => {
                   const isParent = () => index === (props.trail?.length ?? 0) - 1;
@@ -118,7 +119,11 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
                         classList={styles.ancestor ? { [styles.ancestor]: !isParent() } : undefined}
                         data-crumb-back={isParent() ? "" : undefined}
                         disabled={crumb().disabled}
-                        aria-label={isParent() ? `Back to ${crumb().label}` : undefined}
+                        aria-label={
+                          isParent()
+                            ? t("ui.dialogHeader.backTo", { label: crumb().label })
+                            : undefined
+                        }
                         data-tooltip={crumb().label}
                         data-tooltip-overflow="true"
                         onClick={(e) => crumb().onSelect(e.detail === 0)}
@@ -171,7 +176,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
             disabled={props.closeDisabled}
             onClick={() => props.onClose()}
             aria-label={props.closeLabel}
-            data-tooltip="Close"
+            data-tooltip={t("common.actions.close")}
           >
             <X size={16} strokeWidth={1.85} />
           </Button>

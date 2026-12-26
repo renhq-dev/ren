@@ -76,7 +76,7 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "lib/git": ["lib/daemon", "lib/i18n", "lib/locations", "lib/platform"],
   "lib/harnesses": ["lib/daemon", "lib/platform"],
   "lib/i18n": ["lib/platform"],
-  "lib/interaction": ["lib/motion", "lib/platform"],
+  "lib/interaction": ["lib/i18n", "lib/motion", "lib/platform"],
   "lib/locations": ["lib/daemon", "lib/interaction"],
   "lib/media": ["lib/daemon", "lib/interaction", "lib/motion", "lib/platform", "lib/timeline"],
   "lib/motion": ["lib/platform"],

@@ -70,12 +70,6 @@ const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
     reason: "Credits the Apache-2.0 project ren server is built from in Settings › About",
   },
   {
-    file: "src/components/ui/ApiKeyForm.tsx",
-    text: "Create a key in Claude Console",
-    reason:
-      "Names Anthropic's Claude Console website where users create an API key, never a Terminal",
-  },
-  {
     file: "src/components/design/SetupSpecimens.tsx",
     text: "pnpm run build:daemon",
     reason: "Repo package script shown in a worktree setup log specimen",
@@ -93,6 +87,13 @@ const ALLOWED_CATALOG: readonly { file: string; key: string; text: string; reaso
     key: "schedules.preset.custom",
     text: "Custom cron",
     reason: "Names the expression syntax a schedule uses, not the schedule itself",
+  },
+  {
+    file: "src/lib/i18n/catalogs/en/ui.json",
+    key: "ui.apiKeyForm.createClaudeKey",
+    text: "Create a key in Claude Console",
+    reason:
+      "Names Anthropic's Claude Console website where users create an API key, never a Terminal",
   },
 ];
 

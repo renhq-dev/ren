@@ -1,5 +1,6 @@
 import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronUp from "lucide-solid/icons/chevron-up";
+import { i18n, t } from "../../lib/i18n/runtime";
 import { isDisabled } from "../../lib/interaction/disabled";
 import { announcePolite, formatMoveAnnouncement } from "../../lib/interaction/liveAnnouncement";
 import { haptic } from "../../lib/platform/platform";
@@ -22,7 +23,7 @@ export function ReorderControls(props: ReorderControlsProps) {
     const nextIndex = props.index + delta;
     if (nextIndex < 0 || nextIndex >= props.count) return;
     haptic("select");
-    announcePolite(formatMoveAnnouncement(props.label, nextIndex, props.count));
+    announcePolite(formatMoveAnnouncement(props.label, nextIndex, props.count, i18n()));
     props.onMove(delta);
   };
   return (
@@ -31,8 +32,8 @@ export function ReorderControls(props: ReorderControlsProps) {
         class={styles.move}
         data-move={`${props.id}:up`}
         disabled={props.disabled || props.index <= 0}
-        aria-label={`Move ${props.label} up`}
-        data-tooltip="Move up"
+        aria-label={t("ui.reorder.moveItemUp", { label: props.label })}
+        data-tooltip={t("ui.reorder.moveUp")}
         onClick={() => move(-1)}
       >
         <ChevronUp size={14} strokeWidth={1.85} />
@@ -41,8 +42,8 @@ export function ReorderControls(props: ReorderControlsProps) {
         class={styles.move}
         data-move={`${props.id}:down`}
         disabled={props.disabled || props.index >= props.count - 1}
-        aria-label={`Move ${props.label} down`}
-        data-tooltip="Move down"
+        aria-label={t("ui.reorder.moveItemDown", { label: props.label })}
+        data-tooltip={t("ui.reorder.moveDown")}
         onClick={() => move(1)}
       >
         <ChevronDown size={14} strokeWidth={1.85} />
@@ -60,7 +61,7 @@ export function EditToggle(props: { editing: boolean; onToggle: () => void }) {
       class={styles.editToggle}
       onClick={() => props.onToggle()}
     >
-      {props.editing ? "Done" : "Edit"}
+      {props.editing ? t("ui.actions.done") : t("ui.actions.edit")}
     </Button>
   );
 }

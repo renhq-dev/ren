@@ -1,0 +1,130 @@
+{
+  "interaction.live.movedPosition": {
+    "message": "{label} moved to position {position} of {total}",
+    "description": "Screen reader announcement when an item is reordered in a list",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Name of the moved item"
+      },
+      "position": {
+        "type": "number",
+        "description": "1-based new position in the list"
+      },
+      "total": {
+        "type": "number",
+        "description": "Total number of items in the list"
+      }
+    }
+  },
+  "interaction.shortcuts.group.composer": {
+    "message": "Composer, dictation & prompts",
+    "description": "Keyboard shortcuts section heading for composer and dictation actions"
+  },
+  "interaction.shortcuts.group.global": {
+    "message": "Global & layout",
+    "description": "Keyboard shortcuts section heading for app-wide and layout actions"
+  },
+  "interaction.shortcuts.group.navigation": {
+    "message": "Thread navigation",
+    "description": "Keyboard shortcuts section heading for moving between threads and subagents"
+  },
+  "interaction.shortcuts.group.overlays": {
+    "message": "Overlays, quick switcher & terminal",
+    "description": "Keyboard shortcuts section heading for modals, quick switcher, Git, and terminal"
+  },
+  "interaction.shortcuts.group.timeline": {
+    "message": "Timeline & search",
+    "description": "Keyboard shortcuts section heading for timeline scrolling and in-thread search"
+  },
+  "interaction.shortcuts.messageSearchHint": {
+    "message": "Press {keys} in a thread to search its messages.",
+    "description": "Hint explaining how to open in-thread message search",
+    "placeholders": {
+      "keys": {
+        "type": "string",
+        "description": "Platform-formatted shortcut keycap label such as ⌘F or Ctrl+F"
+      }
+    }
+  },
+  "interaction.shortcuts.row.acceptPrediction.action": "Accept or dismiss a prompt prediction",
+  "interaction.shortcuts.row.acceptPrediction.subtitle": "When the composer is empty",
+  "interaction.shortcuts.row.acceptSuggestion.action": "Accept or dismiss a suggestion",
+  "interaction.shortcuts.row.acceptSuggestion.subtitle": "Mentions and skills",
+  "interaction.shortcuts.row.answerOther.action": "Answer with your own text",
+  "interaction.shortcuts.row.answerOther.subtitle": "Other field of a question",
+  "interaction.shortcuts.row.archiveThread.action": "Archive current thread",
+  "interaction.shortcuts.row.backForward.action": "Back or forward",
+  "interaction.shortcuts.row.backForward.subtitle": "Through the threads you opened; Alt arrows stay outside text fields",
+  "interaction.shortcuts.row.backInPeek.action": "Back in Peek",
+  "interaction.shortcuts.row.backInPeek.subtitle": "Closes Peek at its first thread",
+  "interaction.shortcuts.row.browseGit.action": "Browse Git changes and commits",
+  "interaction.shortcuts.row.browseGit.subtitle": "Arrows move lists; Right expands or opens, Left collapses or moves up a directory, Backspace steps back before Left in mobile trees, Esc steps back",
+  "interaction.shortcuts.row.cancelTwoStep.action": "Cancel a two-step action",
+  "interaction.shortcuts.row.cancelTwoStep.subtitle": "A second press closes",
+  "interaction.shortcuts.row.changeSegmentedChoice.action": "Change a segmented choice",
+  "interaction.shortcuts.row.closeDrawerOrDraft.action": "Close the drawer or an empty draft",
+  "interaction.shortcuts.row.closeDrawerOrDraft.subtitle": "When nothing else takes it",
+  "interaction.shortcuts.row.closeSearch.action": "Close search",
+  "interaction.shortcuts.row.closeSearch.subtitle": "Returns focus",
+  "interaction.shortcuts.row.discardDictation.action": "Discard dictation",
+  "interaction.shortcuts.row.findInThread.action": "Find in thread",
+  "interaction.shortcuts.row.focusComposer.action": "Focus composer",
+  "interaction.shortcuts.row.focusComposer.subtitle": "From anywhere in the thread",
+  "interaction.shortcuts.row.insertPastedText.action": "Insert pasted text",
+  "interaction.shortcuts.row.insertPastedText.subtitle": "Touch paste bar, with a new line",
+  "interaction.shortcuts.row.leaveTerminalInput.action": "Leave terminal input",
+  "interaction.shortcuts.row.leaveTerminalInput.subtitle": "Moves focus out of the terminal without closing",
+  "interaction.shortcuts.row.mediaViewer.action": "Step, pan, or zoom in the media viewer",
+  "interaction.shortcuts.row.mediaViewer.subtitle": "Arrows switch items or pan zoomed images; + / − / 0 zooms images",
+  "interaction.shortcuts.row.moveSuggestions.action": "Move through suggestions",
+  "interaction.shortcuts.row.moveSuggestions.subtitle": "Mentions and skills",
+  "interaction.shortcuts.row.moveTerminalRailRow.action": "Move within a terminal rail row",
+  "interaction.shortcuts.row.moveTerminalRailRow.subtitle": "Steps between the terminal tab and its close button",
+  "interaction.shortcuts.row.newLine.action": "New line",
+  "interaction.shortcuts.row.newLine.subtitle": "Enter alone does this on a touch keyboard",
+  "interaction.shortcuts.row.newThread.action": "New thread",
+  "interaction.shortcuts.row.nextAttention.action": "Next finished or needs input",
+  "interaction.shortcuts.row.nextAttention.subtitle": "Across every folder, outside text fields",
+  "interaction.shortcuts.row.nextPreviousMatch.action": "Next or previous match",
+  "interaction.shortcuts.row.nextPreviousMatch.subtitle": "Search field focused",
+  "interaction.shortcuts.row.openItemMenu.action": "Open item menu",
+  "interaction.shortcuts.row.openItemMenu.subtitle": "On a focused thread, folder, terminal tab, or timeline item",
+  "interaction.shortcuts.row.openPeekedThread.action": "Open the peeked thread",
+  "interaction.shortcuts.row.peekInQuickSwitcher.action": "Peek a thread in the quick switcher",
+  "interaction.shortcuts.row.peekOrOpenThreadLink.action": "Peek or open a thread link",
+  "interaction.shortcuts.row.peekOrOpenThreadLink.subtitle": "In messages; Enter peeks, modifier+Enter opens",
+  "interaction.shortcuts.row.peekThread.action": "Peek a thread",
+  "interaction.shortcuts.row.peekThread.subtitle": "Click a sidebar row that isn't open",
+  "interaction.shortcuts.row.previousNextSubagent.action": "Previous or next subagent",
+  "interaction.shortcuts.row.previousNextSubagent.subtitle": "Walks the active subagent tree, outside text fields",
+  "interaction.shortcuts.row.previousNextThread.action": "Previous or next thread",
+  "interaction.shortcuts.row.previousNextThread.subtitle": "Walks the visible sidebar, outside text fields",
+  "interaction.shortcuts.row.quickSwitcher.action": "Quick switcher",
+  "interaction.shortcuts.row.quickSwitcherNav.action": "Move, open, or close in the quick switcher",
+  "interaction.shortcuts.row.quickSwitcherNav.subtitle": "PageUp and PageDown jump long lists; Tab moves between buttons",
+  "interaction.shortcuts.row.recallPrompt.action": "Recall a previous or later prompt",
+  "interaction.shortcuts.row.recallPrompt.subtitle": "Caret on the first or last line",
+  "interaction.shortcuts.row.renameTerminalTab.action": "Rename a terminal tab",
+  "interaction.shortcuts.row.renameTerminalTab.subtitle": "Then Enter saves, Esc cancels",
+  "interaction.shortcuts.row.resizeSidebar.action": "Resize left or right sidebar",
+  "interaction.shortcuts.row.resizeSidebar.subtitle": "Divider focused; Shift for bigger steps, Home or End for min/max, 0 or Enter to reset",
+  "interaction.shortcuts.row.saveOrCancelFolderName.action": "Save or cancel a folder name",
+  "interaction.shortcuts.row.scrollTimeline.action": "Scroll the timeline",
+  "interaction.shortcuts.row.scrollTimeline.subtitle": "Scrolling up stops following new output",
+  "interaction.shortcuts.row.sendNow.action": "Send now",
+  "interaction.shortcuts.row.sendNow.subtitle": "Steers a running turn instead of queueing",
+  "interaction.shortcuts.row.sendOrQueue.action": "Send or queue",
+  "interaction.shortcuts.row.sendOrQueue.subtitle": "Hardware keyboard, composer focused",
+  "interaction.shortcuts.row.stepBackOrClose.action": "Step back or close",
+  "interaction.shortcuts.row.stepBackOrClose.subtitle": "Search, then the page, then the overlay",
+  "interaction.shortcuts.row.stopTurn.action": "Stop the running turn",
+  "interaction.shortcuts.row.switchTabs.action": "Switch tabs",
+  "interaction.shortcuts.row.toggleDictation.action": "Start or finish dictation",
+  "interaction.shortcuts.row.toggleLeftSidebar.action": "Toggle left sidebar",
+  "interaction.shortcuts.row.toggleLeftSidebar.subtitle": "Or the drawer on mobile",
+  "interaction.shortcuts.row.toggleRightSidebar.action": "Toggle right sidebar",
+  "interaction.shortcuts.row.toggleSettings.action": "Open or close Settings",
+  "interaction.shortcuts.row.toggleSettings.subtitle": "Asks before discarding edits",
+  "interaction.shortcuts.row.toggleTerminals.action": "Toggle terminals"
+}

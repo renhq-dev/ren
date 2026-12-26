@@ -1,6 +1,7 @@
 import { Show, splitProps, type JSX } from "solid-js";
 import Search from "lucide-solid/icons/search";
 import CircleX from "lucide-solid/icons/circle-x";
+import { t } from "../../lib/i18n/runtime";
 import { BaseButton } from "./BaseButton";
 import { DelayedSpinner } from "./States";
 import styles from "./SearchField.module.css";
@@ -73,8 +74,8 @@ export function SearchField(props: SearchFieldProps) {
             local.onQuery("");
             inputEl?.focus({ preventScroll: true });
           }}
-          aria-label="Clear search"
-          data-tooltip={asText() ? undefined : "Clear search"}
+          aria-label={t("ui.searchField.clearSearch")}
+          data-tooltip={asText() ? undefined : t("ui.searchField.clearSearch")}
         >
           <Show
             when={asText()}
@@ -82,7 +83,7 @@ export function SearchField(props: SearchFieldProps) {
               <CircleX size={iconSize()} strokeWidth={1.85} class={styles.clearGlyph ?? ""} />
             }
           >
-            Clear
+            {t("ui.searchField.clear")}
           </Show>
         </BaseButton>
       </Show>

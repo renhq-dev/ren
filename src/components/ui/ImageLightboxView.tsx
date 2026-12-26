@@ -12,6 +12,8 @@ import X from "lucide-solid/icons/x";
 import ZoomIn from "lucide-solid/icons/zoom-in";
 import ZoomOut from "lucide-solid/icons/zoom-out";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import type { PlainMessageArgs, PlainMessageKey } from "../../lib/i18n/generated/types.ts";
+import { t } from "../../lib/i18n/runtime";
 import { bindDialog } from "../../lib/interaction/dialog";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { hasPopover, wrapFocus } from "../../lib/interaction/overlay";
@@ -44,19 +46,49 @@ export interface ImageLightboxProps {
   onClose: () => void;
 }
 
-const FAILURE_COPY: Record<ImageFileFailure["reason"], { title: string; detail: string | null }> = {
-  missing: { title: "Image not found", detail: "It may have been moved or deleted." },
-  too_large: { title: "Too large to preview", detail: "Image previews stop at 8 MB." },
-  not_file: { title: "Not a file", detail: "This path is a directory or a special file." },
-  unreadable: { title: "Couldn't show the image", detail: "The file may be damaged." },
-  offline: { title: "Not connected", detail: "The image loads after reconnecting." },
-  error: { title: "Couldn't load the image", detail: null },
+type ZeroParamKey = {
+  [K in PlainMessageKey]: [PlainMessageArgs[K]] extends [never] ? K : never;
+}[PlainMessageKey];
+
+const FAILURE_COPY: Record<
+  ImageFileFailure["reason"],
+  { titleKey: ZeroParamKey; detailKey: ZeroParamKey | null }
+> = {
+  missing: {
+    titleKey: "ui.lightbox.failure.missingTitle",
+    detailKey: "ui.lightbox.failure.missingDetail",
+  },
+  too_large: {
+    titleKey: "ui.lightbox.failure.tooLargeTitle",
+    detailKey: "ui.lightbox.failure.tooLargeDetail",
+  },
+  not_file: {
+    titleKey: "ui.lightbox.failure.notFileTitle",
+    detailKey: "ui.lightbox.failure.notFileDetail",
+  },
+  unreadable: {
+    titleKey: "ui.lightbox.failure.unreadableTitle",
+    detailKey: "ui.lightbox.failure.unreadableDetail",
+  },
+  offline: {
+    titleKey: "ui.lightbox.failure.offlineTitle",
+    detailKey: "ui.lightbox.failure.offlineDetail",
+  },
+  error: {
+    titleKey: "ui.lightbox.failure.errorTitle",
+    detailKey: null,
+  },
 };
 
 const failureTitle = (failure: ImageFileFailure, file: ImageFileTarget | undefined) =>
   failure.reason === "offline" && fileReadHostId(file?.origin)
-    ? "Host is offline"
-    : FAILURE_COPY[failure.reason].title;
+    ? t("ui.lightbox.failure.hostOfflineTitle")
+    : t(FAILURE_COPY[failure.reason].titleKey);
+
+const failureDetail = (failure: ImageFileFailure) => {
+  const key = FAILURE_COPY[failure.reason].detailKey;
+  return key ? t(key) : failure.message;
+};
 
 export default function ImageLightboxView(props: ImageLightboxProps) {
   const resetSave: { current?: () => void } = {};
@@ -141,7 +173,12 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
   const canPrev = createMemo(() => ctrl.activeIndex() > 0);
   const canNext = createMemo(() => ctrl.activeIndex() < ctrl.activeItems().length - 1);
   const position = createMemo(() =>
-    hasGallery() ? `${ctrl.activeIndex() + 1} / ${ctrl.activeItems().length}` : null,
+    hasGallery()
+      ? t("ui.lightbox.position", {
+          current: ctrl.activeIndex() + 1,
+          total: ctrl.activeItems().length,
+        })
+      : null,
   );
   const hasMediaInfo = createMemo(() => {
     const item = ctrl.activeItem();
@@ -152,11 +189,20 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
   );
   const dialogLabel = createMemo(() => {
     const item = ctrl.activeItem();
-    return item?.alt || (isLightboxVideo(item) ? "Video preview" : "Image preview");
+    return (
+      item?.alt ||
+      (isLightboxVideo(item) ? t("ui.lightbox.videoPreview") : t("ui.lightbox.imagePreview"))
+    );
   });
-  const saveLabel = createMemo(() => (ctrl.isActiveVideo() ? "Save video" : "Save image"));
-  const prevLabel = createMemo(() => (hasMixedGallery() ? "Previous item" : "Previous image"));
-  const nextLabel = createMemo(() => (hasMixedGallery() ? "Next item" : "Next image"));
+  const saveLabel = createMemo(() =>
+    ctrl.isActiveVideo() ? t("ui.lightbox.saveVideo") : t("ui.lightbox.saveImage"),
+  );
+  const prevLabel = createMemo(() =>
+    hasMixedGallery() ? t("ui.lightbox.previousItem") : t("ui.lightbox.previousImage"),
+  );
+  const nextLabel = createMemo(() =>
+    hasMixedGallery() ? t("ui.lightbox.nextItem") : t("ui.lightbox.nextImage"),
+  );
   const saveDisabled = createMemo(
     () => save.busy() || ctrl.awaitingFile() || (ctrl.isActiveVideo() && !ctrl.activeItem()?.src),
   );
@@ -223,12 +269,22 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
       prevOpen = true;
       prevIndex = idx;
       prevZoom = zoom;
-      setLiveStatus(total > 1 ? `${isVideo ? "Video" : "Image"} ${idx + 1} of ${total}` : "");
+      setLiveStatus(
+        total > 1
+          ? isVideo
+            ? t("ui.lightbox.statusVideoOf", { current: idx + 1, total })
+            : t("ui.lightbox.statusImageOf", { current: idx + 1, total })
+          : "",
+      );
       return;
     }
     if (!isVideo && zoom !== prevZoom) {
       prevZoom = zoom;
-      setLiveStatus(zoom <= 101 ? "Zoom reset to fit" : `Zoom ${zoom}%`);
+      setLiveStatus(
+        zoom <= 101
+          ? t("ui.lightbox.statusZoomReset")
+          : t("ui.lightbox.statusZoomPercent", { percent: zoom }),
+      );
     }
   });
 
@@ -278,7 +334,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
               <div class={styles.fileState}>
                 <Show
                   when={activeImageFile()?.failure()}
-                  fallback={<LoadingPane canvas label="Loading image" />}
+                  fallback={<LoadingPane canvas label={t("ui.lightbox.loadingImage")} />}
                 >
                   {(failure) => (
                     <MessagePane
@@ -286,9 +342,9 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                       error={failure().reason === "error"}
                       icon={<FileQuestion size={18} strokeWidth={1.85} aria-hidden="true" />}
                       title={failureTitle(failure(), img().file)}
-                      detail={FAILURE_COPY[failure().reason].detail ?? failure().message}
+                      detail={failureDetail(failure())}
                     >
-                      <PaneAction onClick={retry}>Retry</PaneAction>
+                      <PaneAction onClick={retry}>{t("ui.actions.retry")}</PaneAction>
                     </MessagePane>
                   )}
                 </Show>
@@ -324,7 +380,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
               </Show>
               <Show when={save.failed()}>
                 <span ref={glassSheen} class={styles.saveError} role="status">
-                  Couldn't save
+                  {t("ui.lightbox.saveFailed")}
                 </span>
               </Show>
               <Show when={localFile()}>
@@ -368,8 +424,8 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                 class={styles.actionBtn}
                 style={{ "--button-lg": "40px" }}
                 onClick={ctrl.requestClose}
-                aria-label="Close preview"
-                data-tooltip="Close"
+                aria-label={t("ui.lightbox.closePreview")}
+                data-tooltip={t("common.actions.close")}
               >
                 <X size={18} strokeWidth={2} />
               </Button>
@@ -419,7 +475,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                     }}
                     class={styles.panBar}
                     role="group"
-                    aria-label="Pan"
+                    aria-label={t("ui.lightbox.panGroup")}
                   >
                     <Button
                       type="button"
@@ -431,8 +487,8 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                       style={{ "--button-lg": "40px" }}
                       disabled={!canPanLeft()}
                       onClick={(e) => ctrl.panBy("ArrowLeft", !isKeyboardActivation(e))}
-                      aria-label="Pan left"
-                      data-tooltip="Pan left"
+                      aria-label={t("ui.lightbox.panLeft")}
+                      data-tooltip={t("ui.lightbox.panLeft")}
                     >
                       <ArrowLeft size={18} strokeWidth={2} />
                     </Button>
@@ -446,8 +502,8 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                       style={{ "--button-lg": "40px" }}
                       disabled={!canPanUp()}
                       onClick={(e) => ctrl.panBy("ArrowUp", !isKeyboardActivation(e))}
-                      aria-label="Pan up"
-                      data-tooltip="Pan up"
+                      aria-label={t("ui.lightbox.panUp")}
+                      data-tooltip={t("ui.lightbox.panUp")}
                     >
                       <ArrowUp size={18} strokeWidth={2} />
                     </Button>
@@ -461,8 +517,8 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                       style={{ "--button-lg": "40px" }}
                       disabled={!canPanDown()}
                       onClick={(e) => ctrl.panBy("ArrowDown", !isKeyboardActivation(e))}
-                      aria-label="Pan down"
-                      data-tooltip="Pan down"
+                      aria-label={t("ui.lightbox.panDown")}
+                      data-tooltip={t("ui.lightbox.panDown")}
                     >
                       <ArrowDown size={18} strokeWidth={2} />
                     </Button>
@@ -476,14 +532,14 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                       style={{ "--button-lg": "40px" }}
                       disabled={!canPanRight()}
                       onClick={(e) => ctrl.panBy("ArrowRight", !isKeyboardActivation(e))}
-                      aria-label="Pan right"
-                      data-tooltip="Pan right"
+                      aria-label={t("ui.lightbox.panRight")}
+                      data-tooltip={t("ui.lightbox.panRight")}
                     >
                       <ArrowRight size={18} strokeWidth={2} />
                     </Button>
                   </div>
                 </Show>
-                <div class={styles.zoomBar} role="group" aria-label="Zoom">
+                <div class={styles.zoomBar} role="group" aria-label={t("ui.lightbox.zoomGroup")}>
                   <Button
                     type="button"
                     variant="secondary"
@@ -494,8 +550,8 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                     style={{ "--button-lg": "40px" }}
                     disabled={!canZoomOut()}
                     onClick={(e) => ctrl.zoomOut(!isKeyboardActivation(e))}
-                    aria-label="Zoom out"
-                    data-tooltip="Zoom out"
+                    aria-label={t("ui.lightbox.zoomOut")}
+                    data-tooltip={t("ui.lightbox.zoomOut")}
                   >
                     <ZoomOut size={18} strokeWidth={2} />
                   </Button>
@@ -508,10 +564,10 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                     style={{ "--button-lg": "40px" }}
                     disabled={!zoomed()}
                     onClick={(e) => ctrl.resetZoom(!isKeyboardActivation(e))}
-                    aria-label={`Reset zoom, ${zoomPercent()}%`}
-                    data-tooltip="Reset zoom"
+                    aria-label={t("ui.lightbox.resetZoomPercent", { percent: zoomPercent() })}
+                    data-tooltip={t("ui.lightbox.resetZoom")}
                   >
-                    {zoomPercent()}%
+                    {t("ui.lightbox.zoomPercent", { percent: zoomPercent() })}
                   </Button>
                   <Button
                     type="button"
@@ -523,8 +579,8 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                     style={{ "--button-lg": "40px" }}
                     disabled={!canZoomIn()}
                     onClick={(e) => ctrl.zoomIn(!isKeyboardActivation(e))}
-                    aria-label="Zoom in"
-                    data-tooltip="Zoom in"
+                    aria-label={t("ui.lightbox.zoomIn")}
+                    data-tooltip={t("ui.lightbox.zoomIn")}
                   >
                     <ZoomIn size={18} strokeWidth={2} />
                   </Button>
@@ -616,7 +672,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                                   class={styles.video}
                                   tabIndex={slot() === 0 ? undefined : -1}
                                   data-active-slide={slot() === 0 ? "true" : undefined}
-                                  aria-label={slideItem().alt || "Video"}
+                                  aria-label={slideItem().alt || t("ui.lightbox.video")}
                                 />
                               </div>
                             </Show>

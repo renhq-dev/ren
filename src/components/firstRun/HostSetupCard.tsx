@@ -6,6 +6,7 @@ import Mic from "lucide-solid/icons/mic";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
 import Server from "lucide-solid/icons/server";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { Keyed } from "../../lib/keyed";
 import { getRemoteAccessStore } from "../../lib/platform/remoteAccessStore";
@@ -29,28 +30,28 @@ import styles from "./HostSetupCard.module.css";
 const ITEMS = {
   "remote-access": {
     icon: MonitorSmartphone,
-    title: "Remote access",
-    detail: "Open ren from your phone or tablet",
+    titleKey: "chrome.hostSetup.item.remoteAccessTitle",
+    detailKey: "chrome.hostSetup.item.remoteAccessDetail",
   },
   service: {
     icon: Server,
-    title: "Background service",
-    detail: "Keep ren running after you close the terminal",
+    titleKey: "chrome.hostSetup.item.serviceTitle",
+    detailKey: "chrome.hostSetup.item.serviceDetail",
   },
   dictation: {
     icon: Mic,
-    title: "Voice dictation",
-    detail: "Talk instead of typing",
+    titleKey: "chrome.hostSetup.item.dictationTitle",
+    detailKey: "chrome.hostSetup.item.dictationDetail",
   },
-} satisfies Record<HostSetupItem, unknown>;
+} as const satisfies Record<HostSetupItem, unknown>;
 
-const DONE_TITLES: Record<HostSetupStep["id"], string> = {
-  harness: "Harness ready",
-  project: "First project added",
-  "remote-access": "Remote access is on",
-  service: "Background service installed",
-  dictation: "Voice dictation is on",
-};
+const DONE_TITLE_KEYS = {
+  harness: "chrome.hostSetup.done.harness",
+  project: "chrome.hostSetup.done.project",
+  "remote-access": "chrome.hostSetup.done.remoteAccess",
+  service: "chrome.hostSetup.done.service",
+  dictation: "chrome.hostSetup.done.dictation",
+} as const satisfies Record<HostSetupStep["id"], string>;
 
 const itemOf = (step: HostSetupStep): HostSetupItem | null =>
   step.id === "harness" || step.id === "project" ? null : step.id;
@@ -71,7 +72,10 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
   );
   const progress = createMemo(() =>
     hasProject()
-      ? `${props.steps.filter((step) => step.done).length} of ${props.steps.length}`
+      ? t("chrome.hostSetup.progress", {
+          done: props.steps.filter((step) => step.done).length,
+          total: props.steps.length,
+        })
       : null,
   );
   return (
@@ -79,11 +83,18 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
       <EditorialCompactCard
         as={props.as}
         class={styles.card}
-        title={props.hostLabel ? `Set up ${props.hostLabel}` : "Finish host setup"}
+        title={
+          props.hostLabel
+            ? t("chrome.hostSetup.titleNamed", { host: props.hostLabel })
+            : t("chrome.hostSetup.titleFallback")
+        }
         badge={progress()}
         dismiss={
           <Show when={hasProject()}>
-            <NoticeDismiss aria-label="Dismiss setup" onClick={() => props.onDismiss()} />
+            <NoticeDismiss
+              aria-label={t("chrome.hostSetup.dismissAria")}
+              onClick={() => props.onDismiss()}
+            />
           </Show>
         }
       >
@@ -100,7 +111,7 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
                       aria-hidden="true"
                     />
                     <span class={list.body}>
-                      <span class={list.title}>{DONE_TITLES[step().id]}</span>
+                      <span class={list.title}>{t(DONE_TITLE_KEYS[step().id])}</span>
                     </span>
                     <Show when={step().id === "harness" && props.harnessLabel}>
                       {(label) => <span class={list.state}>{label()}</span>}
@@ -116,21 +127,23 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
                       aria-hidden="true"
                     />
                     <span class={list.body}>
-                      <span class={list.title}>Add your first project</span>
-                      <span class={list.subtitle}>Threads run inside a project</span>
+                      <span class={list.title}>{t("chrome.hostSetup.addFirstProjectTitle")}</span>
+                      <span class={list.subtitle}>
+                        {t("chrome.hostSetup.addFirstProjectDetail")}
+                      </span>
                     </span>
                     <Button
                       variant="primary"
                       size="sm"
                       onClick={(e) => props.onAddProject(isKeyboardActivation(e))}
                     >
-                      Add project
+                      {t("chrome.hostSetup.addProject")}
                     </Button>
                   </div>
                 </Match>
                 <Match when={itemOf(step())} keyed>
                   {(item) => {
-                    const { icon: Icon, title, detail } = ITEMS[item];
+                    const { icon: Icon, titleKey, detailKey } = ITEMS[item];
                     return (
                       <BaseButton
                         class={list.row}
@@ -143,8 +156,8 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
                           aria-hidden="true"
                         />
                         <span class={list.body}>
-                          <span class={list.title}>{title}</span>
-                          <span class={list.subtitle}>{detail}</span>
+                          <span class={list.title}>{t(titleKey)}</span>
+                          <span class={list.subtitle}>{t(detailKey)}</span>
                         </span>
                         <ArrowUpRight
                           size={14}

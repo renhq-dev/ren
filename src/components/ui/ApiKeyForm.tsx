@@ -2,6 +2,7 @@ import { createSignal, createUniqueId, onCleanup, onMount, Show } from "solid-js
 import { normalizeKey } from "@ren/protocol/ren/credentials";
 import { CLAUDE_CONSOLE_KEYS_URL, GEMINI_KEY_URL } from "../../lib/usage/apiKeyFallback";
 import { errorText } from "../../lib/errorText";
+import { t } from "../../lib/i18n/runtime";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import {
   blockRepeatedEnter,
@@ -51,7 +52,7 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
     if (props.disabled || saving()) return;
     const apiKey = normalizeKey(value());
     if (!apiKey) {
-      setError("Enter an API key.");
+      setError(t("ui.apiKeyForm.emptyError"));
       inputEl?.focus();
       return;
     }
@@ -75,7 +76,7 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
       setValue("");
     } catch (err) {
       failed = true;
-      setError(errorText(err, { fallback: "Couldn't save the key." }));
+      setError(errorText(err, { fallback: t("ui.apiKeyForm.saveFailed") }));
     } finally {
       stopWatch();
       setSaving(false);
@@ -116,8 +117,10 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
         autocorrect="off"
         spellcheck="false"
         enterkeyhint="done"
-        placeholder={isClaude() ? "sk-ant-…" : "Paste a Gemini API key…"}
-        aria-label={isClaude() ? "Claude API key" : "Gemini API key"}
+        placeholder={isClaude() ? "sk-ant-…" : t("ui.apiKeyForm.geminiPlaceholder")}
+        aria-label={
+          isClaude() ? t("ui.apiKeyForm.claudeAriaLabel") : t("ui.apiKeyForm.geminiAriaLabel")
+        }
         aria-invalid={Boolean(error()) || undefined}
         aria-describedby={hintId}
         value={value()}
@@ -143,7 +146,7 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
                 cancel()();
               }}
             >
-              {props.cancelLabel ?? "Cancel"}
+              {props.cancelLabel ?? t("common.actions.cancel")}
             </Button>
           )}
         </Show>
@@ -173,7 +176,7 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
           )}
         </Show>
         <InlineExternalLink href={isClaude() ? CLAUDE_CONSOLE_KEYS_URL : GEMINI_KEY_URL}>
-          {isClaude() ? "Create a key in Claude Console" : "Create a key in Google AI Studio"}
+          {isClaude() ? t("ui.apiKeyForm.createClaudeKey") : t("ui.apiKeyForm.createGeminiKey")}
         </InlineExternalLink>
       </p>
     </form>

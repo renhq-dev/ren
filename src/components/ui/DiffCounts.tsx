@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import { t } from "../../lib/i18n/runtime";
 import styles from "./DiffCounts.module.css";
 
 export interface DiffCountsProps {
@@ -14,14 +15,16 @@ export function DiffCounts(props: DiffCountsProps) {
   const showRemoved = () => !props.hideZero || props.removed > 0;
   const format = (count: number) => (props.format ? props.format(count) : String(count));
   const srLabel = () => {
-    const parts: string[] = [];
-    if (showAdded()) {
-      parts.push(`${format(props.added)} ${props.added === 1 ? "addition" : "additions"}`);
+    const added = showAdded()
+      ? t("ui.diffCounts.additions", { count: props.added, formatted: format(props.added) })
+      : null;
+    const removed = showRemoved()
+      ? t("ui.diffCounts.deletions", { count: props.removed, formatted: format(props.removed) })
+      : null;
+    if (added && removed) {
+      return t("ui.diffCounts.both", { additions: added, deletions: removed });
     }
-    if (showRemoved()) {
-      parts.push(`${format(props.removed)} ${props.removed === 1 ? "deletion" : "deletions"}`);
-    }
-    return parts.join(", ");
+    return added ?? removed ?? "";
   };
 
   return (

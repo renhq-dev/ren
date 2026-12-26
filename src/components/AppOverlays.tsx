@@ -6,6 +6,7 @@ import type { SkillCache } from "../lib/composer/skills";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
 import type { LocationGitStore } from "../lib/git/locationGitStore";
 import type { HostScope } from "../lib/harnesses/hostScope";
+import { t } from "../lib/i18n/runtime";
 import {
   focusablesInScope,
   focusFirstAvailable,
@@ -285,7 +286,7 @@ export function AppOverlays(props: AppOverlaysProps) {
     response: RenAgentPermissionResponse,
   ) => {
     const client = daemon().getClientForThread(id);
-    if (!client) throw new Error("Host is offline.");
+    if (!client) throw new Error(t("errors.common.hostOffline"));
     attention().markThreadRead(id);
     await client.respondToPermission(id, requestId, response);
   };

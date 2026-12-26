@@ -3,6 +3,7 @@ import Ellipsis from "lucide-solid/icons/ellipsis";
 import ExternalLink from "lucide-solid/icons/external-link";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import { createCopyFeedback } from "../../lib/copyFeedback";
+import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
@@ -25,9 +26,13 @@ export function CopyPathButton(props: { path: string }) {
   return (
     <BaseButton
       class={`${styles.pathButton} ${copied() ? styles.pathCopied : ""}`}
-      data-tooltip={copied() ? "Copied" : "Copy path"}
+      data-tooltip={copied() ? t("common.actions.copied") : t("ui.fileActions.copyPath")}
       data-tooltip-overflow-text={copied() ? undefined : displayPath()}
-      aria-label={copied() ? "Copied path" : `Copy path ${props.path}`}
+      aria-label={
+        copied()
+          ? t("ui.fileActions.copiedPath")
+          : t("ui.fileActions.copyPathAria", { path: props.path })
+      }
       onClick={() => void feedback.copy(props.path)}
     >
       <MiddleTruncate text={displayPath()} class={styles.pathText} />
@@ -80,7 +85,7 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
         reportError(null);
         void openLocalPath(target, reveal).catch((err) => {
           if (disposed || untrack(file).path !== target.path) return;
-          reportError(err instanceof Error ? err.message : "Couldn't open the file.");
+          reportError(err instanceof Error ? err.message : t("ui.fileActions.openFailed"));
         });
       },
       closeMenu,
@@ -119,8 +124,8 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
           triggerEl = el;
           props.triggerRef?.(el);
         }}
-        aria-label="File actions"
-        data-tooltip="File actions"
+        aria-label={t("ui.fileActions.menuLabel")}
+        data-tooltip={t("ui.fileActions.menuLabel")}
         aria-haspopup="menu"
         aria-expanded={open()}
         onClick={(e) => {
@@ -155,7 +160,7 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
         onClose={closeMenu}
         class={styles.menu}
         data-blinking={blink.isBlinking() ? "true" : undefined}
-        aria-label="File actions"
+        aria-label={t("ui.fileActions.menuLabel")}
         listRef={(el) => {
           menuEl = el;
           if (untrack(openedByKeyboard) && untrack(openEdge) === "last") {
@@ -177,7 +182,9 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
                   <CopyIcon copied={feedback.isCopied()} size={15} checkClass={styles.copyDone} />
                 </span>
                 <span class={rows.rowLabel}>
-                  {feedback.isCopied() ? "Copied path" : "Copy path"}
+                  {feedback.isCopied()
+                    ? t("ui.fileActions.copiedPath")
+                    : t("ui.fileActions.copyPath")}
                 </span>
               </span>
             </button>
@@ -196,7 +203,7 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
                   class={rows.rowIcon ?? ""}
                   aria-hidden="true"
                 />
-                <span class={rows.rowLabel}>Reveal in Finder</span>
+                <span class={rows.rowLabel}>{t("ui.fileActions.revealInFinder")}</span>
               </span>
             </button>
             <Show when={!props.directory}>
@@ -214,7 +221,7 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
                     class={rows.rowIcon ?? ""}
                     aria-hidden="true"
                   />
-                  <span class={rows.rowLabel}>Open in default app</span>
+                  <span class={rows.rowLabel}>{t("ui.fileActions.openInDefaultApp")}</span>
                 </span>
               </button>
             </Show>

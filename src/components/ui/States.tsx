@@ -17,6 +17,7 @@ import {
   useLoadingStart,
 } from "../../lib/pending";
 import { isDiagnosticText } from "../../lib/errorText";
+import { t } from "../../lib/i18n/runtime";
 import { createEnterPhase } from "../../lib/motion/presence";
 import {
   focusablesInScope,
@@ -108,7 +109,8 @@ interface LoadingPaneProps {
   class?: string | undefined;
 }
 
-const formatSlowLabel = (label: string) => (label.endsWith("…") ? label : `${label}…`);
+const formatSlowLabel = (label: string) =>
+  label.endsWith("…") ? label : t("format.status.ellipsis", { label });
 
 export function LoadingPane(props: LoadingPaneProps) {
   const startedAt = useLoadingStart();

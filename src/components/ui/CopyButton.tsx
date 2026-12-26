@@ -6,6 +6,7 @@ import {
   createCopyFeedback,
   type CopyFeedback,
 } from "../../lib/copyFeedback";
+import { t } from "../../lib/i18n/runtime";
 import { Button, type ButtonProps } from "./Button";
 import { CopyIcon } from "./CopyIcon";
 import styles from "./CopyButton.module.css";
@@ -60,7 +61,7 @@ export function CopyButton(props: CopyButtonProps) {
   const feedback = createMemo(() => local.feedback ?? own);
   const text = createMemo(() => local.text);
   const copyKey = createMemo(() => local.copyKey ?? "");
-  const copiedLabel = createMemo(() => local.copiedLabel ?? "Copied");
+  const copiedLabel = createMemo(() => local.copiedLabel ?? t("common.actions.copied"));
   const copied = createMemo(() => feedback().isCopied(copyKey()));
 
   return (
@@ -73,7 +74,7 @@ export function CopyButton(props: CopyButtonProps) {
       data-copied={copied() ? "true" : undefined}
       onClick={() => void feedback().copy(text(), copyKey(), copiedLabel())}
       aria-label={copied() ? copiedLabel() : (local["aria-label"] ?? local.label)}
-      data-tooltip={copied() ? "Copied" : (local["data-tooltip"] ?? local.label)}
+      data-tooltip={copied() ? t("common.actions.copied") : (local["data-tooltip"] ?? local.label)}
     >
       <CopyIcon copied={copied()} size={14} />
     </Button>

@@ -1,5 +1,6 @@
 import { createMemo, Show, splitProps, type JSX } from "solid-js";
 import X from "lucide-solid/icons/x";
+import { t } from "../../lib/i18n/runtime";
 import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import styles from "./Callout.module.css";
@@ -12,7 +13,7 @@ export function NoticeDismiss(props: Omit<BaseButtonProps, "children"> & { "aria
     <BaseButton
       class={`${styles.dismiss} ${local.class ?? ""}`}
       data-notice-dismiss=""
-      data-tooltip="Dismiss"
+      data-tooltip={t("ui.actions.dismiss")}
       onKeyDown={(e) => {
         if (blockRepeatedEnter(e)) return;
         const handler = local.onKeyDown;
@@ -89,7 +90,7 @@ export function Callout(props: CalloutProps) {
         <span class={styles.controls}>
           {action()}
           <Show when={hasDismiss()}>
-            <NoticeDismiss aria-label="Dismiss" onClick={() => onDismiss()?.()} />
+            <NoticeDismiss aria-label={t("ui.actions.dismiss")} onClick={() => onDismiss()?.()} />
           </Show>
         </span>
       </Show>

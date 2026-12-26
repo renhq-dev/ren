@@ -2,22 +2,6 @@
   "version": 1,
   "files": {
     "src/App.tsx": {
-      "jsx:a:jsx-text": 1,
-      "literal": 4
-    },
-    "src/components/AppMainStage.tsx": {
-      "jsx:FloatingNotice:literal": 2,
-      "jsx:main:jsx-attr:aria-label:literal": 2,
-      "jsx:NoticeAction:jsx-text": 5,
-      "jsx:NoticeDismiss:jsx-attr:aria-label:literal": 1,
-      "literal": 1
-    },
-    "src/components/AppNewThreadStage.tsx": {
-      "jsx:LazyBoundary:jsx-attr:label:literal": 1,
-      "jsx:LazyBoundary:jsx-attr:title:literal": 1,
-      "return:literal": 1
-    },
-    "src/components/AppOverlays.tsx": {
       "literal": 1
     },
     "src/components/composer/Composer.tsx": {
@@ -723,39 +707,6 @@
     "src/components/design/workbenchUrl.ts": {
       "return:literal": 1,
       "return:template": 2
-    },
-    "src/components/firstRun/HarnessSetup.tsx": {
-      "jsx:Button:jsx-text": 3,
-      "jsx:EditorialSplitCard:jsx-attr:detail:template": 2,
-      "jsx:EditorialSplitCard:jsx-attr:title:literal": 2,
-      "jsx:LoadingPane:jsx-attr:label:literal": 1,
-      "jsx:MessagePane:jsx-attr:title:literal": 1,
-      "jsx:p:jsx-text": 2,
-      "jsx:span:jsx-run": 1,
-      "jsx:span:jsx-text": 2,
-      "jsx:Toggle:jsx-attr:aria-label:template": 1,
-      "literal": 2,
-      "prop:detail:literal": 2,
-      "prop:title:literal": 1,
-      "prop:title:template": 1,
-      "return:title:literal": 1,
-      "return:title:template": 1,
-      "var:detail:template": 2
-    },
-    "src/components/firstRun/HostSetupCard.tsx": {
-      "jsx:Button:jsx-text": 1,
-      "jsx:EditorialCompactCard:jsx-attr:title:literal": 1,
-      "jsx:EditorialCompactCard:jsx-attr:title:template": 1,
-      "jsx:NoticeDismiss:jsx-attr:aria-label:literal": 1,
-      "jsx:span:jsx-text": 2,
-      "prop:detail:literal": 3,
-      "prop:dictation:literal": 1,
-      "prop:harness:literal": 1,
-      "prop:project:literal": 1,
-      "prop:remote-access:literal": 1,
-      "prop:service:literal": 1,
-      "prop:title:literal": 3,
-      "template": 1
     },
     "src/components/git/BranchPill.tsx": {
       "jsx:BaseButton:jsx-attr:aria-label:literal": 1,
@@ -1724,36 +1675,20 @@
       "literal": 1
     },
     "src/components/topBar/RightSidebarButton.tsx": {
-      "jsx:TopBarPopover:jsx-attr:label:literal": 1,
-      "jsx:TopBarPopover:jsx-attr:triggerLabel:literal": 2,
-      "jsx:TopBarPopover:jsx-attr:triggerTooltip:literal": 1,
-      "return:literal": 4
-    },
-    "src/components/topBar/ThreadTitleMenu.tsx": {
-      "jsx:Button:jsx-attr:aria-label:template": 1,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 1,
-      "jsx:span:literal": 1,
-      "jsx:TopBarPopover:jsx-attr:label:literal": 1,
-      "template": 4
+      "return:literal": 2
     },
     "src/components/topBar/topBarControls.tsx": {
-      "jsx:Button:jsx-attr:aria-label:literal": 1,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 4,
       "jsx:path:jsx-attr:d:literal": 2,
       "jsx:svg:jsx-attr:viewBox:literal": 1,
-      "literal": 8
+      "literal": 1
     },
     "src/components/topBar/TopBarPopover.tsx": {
       "literal": 1,
       "prop:origin:template": 1
     },
     "src/components/ui/ApiKeyForm.tsx": {
-      "jsx:Button:literal": 1,
-      "jsx:InlineExternalLink:literal": 2,
-      "jsx:input:jsx-attr:aria-label:literal": 2,
-      "jsx:input:jsx-attr:placeholder:literal": 2,
-      "literal": 4,
-      "prop:fallback:literal": 1
+      "jsx:input:jsx-attr:placeholder:literal": 1,
+      "literal": 3
     },
     "src/components/ui/BrandFrame.tsx": {
       "jsx:svg:jsx-attr:viewBox:literal": 1,
@@ -1767,24 +1702,13 @@
       "literal": 2
     },
     "src/components/ui/Callout.tsx": {
-      "jsx:BaseButton:jsx-attr:data-tooltip:literal": 1,
-      "jsx:NoticeDismiss:jsx-attr:aria-label:literal": 1,
       "literal": 1
     },
     "src/components/ui/ChoiceRow.tsx": {
       "template": 2
     },
     "src/components/ui/ContextMenu.tsx": {
-      "jsx:MenuPopover:jsx-attr:aria-label:literal": 1,
-      "literal": 5,
-      "prop:copy:literal": 1,
-      "prop:copyId:literal": 1,
-      "prop:label:literal": 11,
       "return:literal": 1
-    },
-    "src/components/ui/CopyButton.tsx": {
-      "jsx:Button:jsx-attr:data-tooltip:literal": 1,
-      "literal": 1
     },
     "src/components/ui/Dialog.tsx": {
       "literal": 6,
@@ -1796,9 +1720,6 @@
       "literal": 1
     },
     "src/components/ui/DialogHeader.tsx": {
-      "jsx:BaseButton:jsx-attr:aria-label:template": 1,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 1,
-      "jsx:nav:jsx-attr:aria-label:literal": 1,
       "jsx:span:jsx-text": 1
     },
     "src/components/ui/DialogTrail.ts": {
@@ -1807,74 +1728,27 @@
     },
     "src/components/ui/DiffCounts.tsx": {
       "jsx:span:jsx-run": 2,
-      "jsx:span:jsx-text": 2,
-      "literal": 1,
-      "template": 2
+      "jsx:span:jsx-text": 2
     },
     "src/components/ui/EditorialCard.tsx": {
-      "jsx:CopyButton:jsx-attr:aria-label:template": 1,
-      "jsx:CopyButton:jsx-attr:label:literal": 1,
       "literal": 1
     },
     "src/components/ui/FileActions.tsx": {
-      "jsx:BaseButton:jsx-attr:aria-label:literal": 1,
-      "jsx:BaseButton:jsx-attr:aria-label:template": 1,
-      "jsx:BaseButton:jsx-attr:data-tooltip:literal": 2,
-      "jsx:Button:jsx-attr:aria-label:literal": 1,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 1,
-      "jsx:MenuPopover:jsx-attr:aria-label:literal": 1,
-      "jsx:span:jsx-text": 2,
-      "jsx:span:literal": 2,
-      "literal": 5
+      "literal": 4
     },
     "src/components/ui/FileChip.tsx": {
-      "literal": 2,
-      "template": 1
-    },
-    "src/components/ui/FolderMenuRows.tsx": {
-      "jsx:span:jsx-text": 1,
-      "literal": 1,
-      "prop:errorFallback:literal": 1,
-      "prop:inputLabel:literal": 1,
-      "prop:placeholder:literal": 1,
-      "prop:submitLabel:literal": 1,
-      "prop:title:literal": 1
+      "literal": 1
     },
     "src/components/ui/HarnessIcon.tsx": {
       "literal": 26,
       "prop:d:literal": 11,
       "template": 1
     },
-    "src/components/ui/ImageErrorTile.tsx": {
-      "jsx:BaseButton:jsx-attr:aria-label:literal": 1,
-      "jsx:BaseButton:jsx-attr:data-tooltip-detail:literal": 1,
-      "jsx:BaseButton:jsx-attr:data-tooltip:literal": 1,
-      "jsx:Button:jsx-text": 1,
-      "jsx:span:jsx-text": 1
-    },
     "src/components/ui/ImageLightbox.tsx": {
       "literal": 1
     },
     "src/components/ui/ImageLightboxView.tsx": {
-      "jsx:Button:jsx-attr:aria-label:literal": 7,
-      "jsx:Button:jsx-attr:aria-label:template": 1,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 8,
-      "jsx:Button:jsx-run": 1,
-      "jsx:Button:jsx-text": 1,
-      "jsx:div:jsx-attr:aria-label:literal": 2,
-      "jsx:LoadingPane:jsx-attr:label:literal": 1,
-      "jsx:PaneAction:jsx-text": 1,
-      "jsx:span:jsx-text": 1,
-      "jsx:video:jsx-attr:aria-label:literal": 1,
-      "literal": 19,
-      "prop:detail:literal": 5,
-      "prop:title:literal": 6,
-      "return:literal": 2,
-      "template": 3,
-      "var:title:literal": 1
-    },
-    "src/components/ui/LazyBoundary.tsx": {
-      "jsx:PaneAction:jsx-text": 1
+      "literal": 10
     },
     "src/components/ui/LinkPreview.tsx": {
       "literal": 1,
@@ -1884,26 +1758,15 @@
       "return:template": 1
     },
     "src/components/ui/LocationFormView.tsx": {
-      "jsx:Button:jsx-text": 2,
-      "jsx:div:jsx-attr:aria-label:literal": 1,
-      "jsx:ErrorBanner:jsx-attr:action:literal": 1,
-      "jsx:InlineEmpty:literal": 1,
-      "jsx:InlineEmpty:template": 1,
-      "jsx:InlineLoading:jsx-attr:label:template": 1,
-      "jsx:Rail:jsx-attr:label:literal": 3,
-      "jsx:span:jsx-run": 1,
-      "jsx:span:jsx-text": 3,
-      "literal": 30,
-      "prop:label:literal": 8,
-      "return:literal": 19,
+      "literal": 15,
+      "prop:label:literal": 2,
+      "return:literal": 14,
       "return:template": 1,
       "template": 1
     },
     "src/components/ui/Markdown.tsx": {
-      "jsx:DelayedSpinner:jsx-attr:label:literal": 1,
       "literal": 2,
-      "prop:aspect-ratio:template": 1,
-      "prop:focusLabel:literal": 1
+      "prop:aspect-ratio:template": 1
     },
     "src/components/ui/menuGlide.ts": {
       "prop:rows:template": 1
@@ -1912,43 +1775,15 @@
       "literal": 6
     },
     "src/components/ui/ModelPickerBody.tsx": {
-      "jsx:CollapseToggle:jsx-run": 1,
-      "jsx:CollapseToggle:jsx-text": 2,
-      "jsx:div:jsx-attr:aria-label:literal": 2,
-      "jsx:div:literal": 2,
-      "jsx:SearchField:jsx-attr:aria-label:literal": 1,
-      "jsx:SearchField:jsx-attr:placeholder:literal": 1,
-      "jsx:Tabs:jsx-attr:aria-label:literal": 2,
       "literal": 13,
       "template": 2
-    },
-    "src/components/ui/NameDialog.tsx": {
-      "jsx:Button:jsx-text": 1,
-      "jsx:DialogHeader:jsx-attr:closeLabel:template": 1
     },
     "src/components/ui/Popover.tsx": {
       "literal": 2,
       "prop:transform:template": 1,
       "template": 1
     },
-    "src/components/ui/ReleaseNotesContent.tsx": {
-      "jsx:div:jsx-attr:aria-label:literal": 1
-    },
-    "src/components/ui/ReorderControls.tsx": {
-      "jsx:BaseButton:jsx-attr:aria-label:template": 2,
-      "jsx:BaseButton:jsx-attr:data-tooltip:literal": 2,
-      "jsx:Button:literal": 2
-    },
-    "src/components/ui/SearchField.tsx": {
-      "jsx:BaseButton:jsx-attr:aria-label:literal": 1,
-      "jsx:BaseButton:jsx-attr:data-tooltip:literal": 1,
-      "jsx:Show:jsx-text": 1
-    },
     "src/components/ui/Select.tsx": {
-      "jsx:div:literal": 1,
-      "jsx:Popover:jsx-attr:aria-label:literal": 1,
-      "jsx:SearchField:jsx-attr:aria-label:literal": 1,
-      "jsx:SearchField:jsx-attr:placeholder:literal": 1,
       "literal": 11,
       "template": 1
     },
@@ -1964,11 +1799,7 @@
       "jsx:svg:jsx-attr:viewBox:literal": 4
     },
     "src/components/ui/States.tsx": {
-      "literal": 2,
-      "template": 1
-    },
-    "src/components/ui/StopButton.tsx": {
-      "jsx:CompactArmedButton:jsx-attr:confirmLabel:literal": 1
+      "literal": 2
     },
     "src/components/ui/Tabs.tsx": {
       "literal": 2
@@ -2316,17 +2147,13 @@
     },
     "src/lib/interaction/keyboardShortcuts.ts": {
       "literal": 1,
-      "prop:action:literal": 47,
       "prop:alt:literal": 2,
       "prop:ctrl:literal": 1,
       "prop:enter:literal": 1,
       "prop:keys:literal": 29,
-      "prop:label:literal": 5,
       "prop:macKeys:literal": 2,
       "prop:mod:literal": 1,
-      "prop:shift:literal": 1,
-      "prop:subtitle:literal": 33,
-      "return:template": 1
+      "prop:shift:literal": 1
     },
     "src/lib/interaction/keyGuards.ts": {
       "literal": 1
@@ -2337,7 +2164,6 @@
     },
     "src/lib/interaction/liveAnnouncement.ts": {
       "literal": 1,
-      "return:template": 1,
       "template": 1
     },
     "src/lib/interaction/menuKeys.ts": {
