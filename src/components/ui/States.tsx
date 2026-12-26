@@ -333,7 +333,7 @@ interface FloatingNoticeProps {
   state?: "open" | "closed";
   animated?: boolean;
   inert?: boolean;
-  onDismiss?: (() => void) | undefined;
+  onDismiss?: ((noticeEl?: HTMLElement) => void) | undefined;
   children: JSX.Element;
   action?: JSX.Element;
 }
@@ -371,7 +371,7 @@ export function FloatingNotice(props: FloatingNoticeProps) {
       bindFloatingNoticeDrag({
         noticeEl: el,
         canDismiss: () => !props.inert && (props.state ?? "open") === "open",
-        onDismiss: () => props.onDismiss?.(),
+        onDismiss: () => props.onDismiss?.(el),
       }),
     );
   });

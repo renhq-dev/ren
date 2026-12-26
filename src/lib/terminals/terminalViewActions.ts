@@ -218,7 +218,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   };
 
   const openContextMenu = (terminal: TerminalInfo, e: MouseEvent) => {
-    if (!store.connected()) return;
+    if (!store.isTerminalOnline(terminal.id)) return;
     e.preventDefault();
     menuBlink.clear();
     rowStopConfirm.disarm();
@@ -232,7 +232,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   };
 
   const startRename = (terminal: TerminalInfo) => {
-    if (!store.connected()) return;
+    if (!store.isTerminalOnline(terminal.id)) return;
     const currentLabel = terminalLabel(terminal);
     const active = document.activeElement;
     const fromShadow = Boolean(active?.hasAttribute(SHADOW_FOCUS_HOST));

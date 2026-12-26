@@ -444,6 +444,9 @@ export function createTerminalsStore(options: {
   const clientForTerminal = (terminalKey: string): RenDaemonClient | null =>
     clientForHost(hostIdFromKey(terminalKey));
 
+  const isTerminalOnline = (terminalKey: string): boolean =>
+    clientForTerminal(terminalKey) !== null;
+
   const hostLabelFor = (terminalKey: string): string | null => {
     if (!options.multiHost()) return null;
     const hostId = hostIdFromKey(terminalKey);
@@ -876,8 +879,8 @@ export function createTerminalsStore(options: {
 
   return {
     client,
-    connState: options.connState,
     clientForTerminal,
+    isTerminalOnline,
     hostLabelFor,
     onlineHosts,
     list: terminals,

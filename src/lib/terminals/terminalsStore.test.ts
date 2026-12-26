@@ -733,12 +733,15 @@ describe("createTerminalsStore", () => {
     setRemoteHosts([]);
     expect(store.activeId()).toBe("srv_gpu:t1");
     expect(store.clientForTerminal("srv_gpu:t1")).toBeNull();
+    expect(store.isTerminalOnline("srv_gpu:t1")).toBe(false);
+    expect(store.isTerminalOnline("local-1")).toBe(true);
     expect(store.hostLabelFor("srv_gpu:t1")).toBe("GPU Box");
     expect(ids(store.list())).toContain("srv_gpu:t1");
 
     setRemoteHosts([peer]);
     expect(store.activeId()).toBe("srv_gpu:t1");
     expect(store.clientForTerminal("srv_gpu:t1")).toBe(peer.client);
+    expect(store.isTerminalOnline("srv_gpu:t1")).toBe(true);
 
     peerApi.emitSnapshot([]);
     expect(store.activeId()).toBeNull();

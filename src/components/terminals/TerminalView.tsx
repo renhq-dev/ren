@@ -9,6 +9,7 @@ import { rawIdFromKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
 import {
   dismissFloatingNotice,
+  dismissSwipedFloatingNotice,
   findNextNoticeAction,
   focusFirstAvailable,
 } from "../../lib/interaction/focusHandoff";
@@ -28,7 +29,6 @@ import { Keyed } from "../../lib/keyed";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
-import { createDelayedPending, RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
 import { isCoarsePointer } from "../../lib/platform/media";
 import type { ReconnectAction } from "../../lib/shell/appNotices";
 import type { TerminalInfo, TerminalPaneNotice } from "../../lib/terminals/terminalProtocol";
@@ -275,46 +275,25 @@ export default function TerminalView(props: TerminalViewProps) {
     t("terminals.actions.confirmStop"),
   );
 
-  const fallbackReconnecting = createDelayedPending(
-    () => !props.connection && store.connState() === "reconnecting",
-    RECONNECT_NOTICE_DELAY_MS,
-  );
   const wantedConnection = createMemo<TerminalConnectionNotice | null>(() => {
     const conn = props.connection;
-    if (conn) {
-      const state = conn.connState();
-      if (state === "error") {
-        return {
-          kind: "error",
-          message: conn.error() || t("chrome.notice.disconnected"),
-          reconnectAction: "none",
-          retry: conn.onRetryConnection,
-        };
-      }
-      if (state === "reconnecting" && conn.reconnecting()) {
-        return {
-          kind: "reconnecting",
-          message: t("chrome.notice.reconnecting"),
-          reconnectAction: conn.reconnectAction(),
-          retry: conn.onRetryConnection,
-          reload: conn.onReload,
-        };
-      }
-      return null;
-    }
-    const state = store.connState();
+    if (!conn) return null;
+    const state = conn.connState();
     if (state === "error") {
       return {
         kind: "error",
-        message: t("chrome.notice.disconnected"),
+        message: conn.error() || t("chrome.notice.disconnected"),
         reconnectAction: "none",
+        retry: conn.onRetryConnection,
       };
     }
-    if (state === "reconnecting" && fallbackReconnecting()) {
+    if (state === "reconnecting" && conn.reconnecting()) {
       return {
         kind: "reconnecting",
         message: t("chrome.notice.reconnecting"),
-        reconnectAction: "none",
+        reconnectAction: conn.reconnectAction(),
+        retry: conn.onRetryConnection,
+        reload: conn.onReload,
       };
     }
     return null;
@@ -346,6 +325,19 @@ export default function TerminalView(props: TerminalViewProps) {
     if (focusFirstAvailable([findNextNoticeAction(ctrl.getBodyEl())])) return;
     ctrl.actions.exitTerminalFocus();
   };
+
+  const onViewNoticeDismiss = createMemo<((noticeEl?: HTMLElement) => void) | undefined>(() =>
+    viewNoticePresence.value()?.kind === "action-error"
+      ? (el) => dismissSwipedFloatingNotice(el, store.clearError, restoreDismissFocus)
+      : undefined,
+  );
+
+  const onPaneNoticeDismiss = createMemo<((noticeEl?: HTMLElement) => void) | undefined>(() => {
+    const dismiss = paneNoticePresence.value()?.dismiss;
+    return dismiss
+      ? (el) => dismissSwipedFloatingNotice(el, dismiss, restoreDismissFocus)
+      : undefined;
+  });
 
   const exitHint = () => (
     <Show when={ctrl.shouldMountExitHint()}>
@@ -389,7 +381,7 @@ export default function TerminalView(props: TerminalViewProps) {
         tabbable={t().id === ctrl.tabbableTerminalId()}
         armed={ctrl.actions.rowStopConfirm.isArmed(t().id)}
         stopping={store.isStopping(t().id)}
-        connected={store.connected()}
+        connected={store.isTerminalOnline(t().id)}
         onSelect={(byKeyboard) => ctrl.selectItem(t(), inMenu, byKeyboard)}
         onClosePress={(byKeyboard) => ctrl.pressItemClose(t(), inMenu, byKeyboard)}
         onCloseBlur={() => ctrl.actions.rowStopConfirm.blur()}
@@ -543,7 +535,7 @@ export default function TerminalView(props: TerminalViewProps) {
                 state={viewNoticePresence.visible() ? "open" : "closed"}
                 animated={viewNoticePresence.animated()}
                 inert={viewNoticePresence.exiting()}
-                onDismiss={item().kind === "action-error" ? store.clearError : undefined}
+                onDismiss={onViewNoticeDismiss()}
                 action={
                   <Show
                     when={item().kind === "action-error"}
@@ -573,7 +565,7 @@ export default function TerminalView(props: TerminalViewProps) {
                 state={paneNoticePresence.visible() ? "open" : "closed"}
                 animated={paneNoticePresence.animated()}
                 inert={paneNoticePresence.exiting()}
-                onDismiss={item().dismiss}
+                onDismiss={onPaneNoticeDismiss()}
                 action={
                   <>
                     <Show when={item().retry}>
@@ -841,6 +833,7 @@ export default function TerminalView(props: TerminalViewProps) {
         }}
       >
         {(terminal) => {
+          const online = () => store.isTerminalOnline(terminal().id);
           const stopping = () => store.isStopping(terminal().id);
           const confirming = () =>
             ctrl.actions.menuStopConfirm.isArmed() ||
@@ -851,7 +844,7 @@ export default function TerminalView(props: TerminalViewProps) {
               <BaseButton
                 role="menuitem"
                 class={rows.row}
-                disabled={!store.connected()}
+                disabled={!online()}
                 onClick={() => ctrl.actions.startRename(terminal())}
               >
                 <span class={rows.rowLeft}>
@@ -872,7 +865,7 @@ export default function TerminalView(props: TerminalViewProps) {
                   ctrl.actions.menuBlink.blinkingKey() === "stop" ? "true" : undefined
                 }
                 class={`${rows.row} ${confirming() ? rows.rowDanger : ""}`}
-                disabled={!store.connected() || stopping()}
+                disabled={!online() || stopping()}
                 onKeyDown={(e) => {
                   blockRepeatedEnter(e);
                 }}

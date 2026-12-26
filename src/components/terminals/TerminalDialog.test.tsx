@@ -116,8 +116,7 @@ function openDialog(
     onlineHosts?: HostOption[];
     locationsFor?: (serverId?: string | null) => TerminalLocationSections;
     actionError?: string;
-    listState?: "ready" | "failed" | "offline" | "pending";
-    listError?: string | null;
+    isTerminalOnline?: (id: string) => boolean;
     connection?: TerminalConnectionState;
     scope?: TerminalScope;
     rename?: (
@@ -150,11 +149,18 @@ function openDialog(
     worktrees: [place(OWL_SCOPE, "calm-owl", { detail: "atlas" })],
     home: HOME,
   };
+  const defaultConnection: TerminalConnectionState = {
+    connState: () => "connected",
+    error: () => null,
+    reconnecting: () => false,
+    reconnectAction: () => "none",
+    onRetryConnection: () => {},
+  };
   const store = {
     isOpen: () => true,
     client: () => null,
-    connState: () => "connected",
     clientForTerminal: () => null,
+    isTerminalOnline: (id: string) => extra?.isTerminalOnline?.(id) ?? true,
     hostLabelFor: (id: string) => extra?.hostLabelFor?.(id) ?? null,
     onlineHosts,
     connected: () => true,
@@ -164,8 +170,8 @@ function openDialog(
     active: () => all().find((t) => t.id === active()) ?? null,
     activeId: active,
     actionError,
-    listState: () => extra?.listState ?? "ready",
-    listError: () => extra?.listError ?? null,
+    listState: () => "ready",
+    listError: () => null,
     isStopping: () => false,
     isRenaming: () => false,
     quickCreateScope: () => extra?.scope ?? SCOPE,
@@ -184,7 +190,7 @@ function openDialog(
       <>
         <TerminalDialog
           store={store}
-          connection={extra?.connection}
+          connection={extra?.connection ?? defaultConnection}
           isMobile={extra?.isMobile ?? false}
           signInSession={
             signIn ? { parentHarnessId: "claude", accountId: "claude-work", label: "Work" } : null
@@ -204,7 +210,6 @@ function openDialog(
     rename,
     activeId: active,
     actionError,
-    setActionError,
     setLocal,
     setOther,
     setActive,
@@ -1490,6 +1495,103 @@ describe("TerminalDialog phone switcher", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("swipes actionError and Process exited cleanly without unowned-memo throws and preserves focus handoff", async () => {
+    vi.useFakeTimers();
+    try {
+      const { dialog } = openDialog(false, "t1", {
+        local: [term("t1", { title: "dev" })],
+        actionError: "Couldn't stop this terminal.",
+      });
+      const dismissExited = vi.fn(() => paneProps.at(-1)!.onPaneNotice?.(null));
+      paneProps.at(-1)!.onPaneNotice?.({
+        kind: "exited",
+        message: "Process exited",
+        dismiss: dismissExited,
+      });
+
+      const swipeUp = (el: HTMLElement) => {
+        const down = new Event("pointerdown", { bubbles: true, cancelable: true });
+        Object.defineProperties(down, {
+          button: { value: 0 },
+          pointerId: { value: 1 },
+          pointerType: { value: "touch" },
+          clientX: { value: 120 },
+          clientY: { value: 100 },
+        });
+        const move = new Event("pointermove", { bubbles: true, cancelable: true });
+        Object.defineProperties(move, {
+          pointerId: { value: 1 },
+          clientX: { value: 120 },
+          clientY: { value: 40 },
+        });
+        const up = new Event("pointerup", { bubbles: true, cancelable: true });
+        Object.defineProperties(up, {
+          pointerId: { value: 1 },
+          clientX: { value: 120 },
+          clientY: { value: 40 },
+        });
+        el.dispatchEvent(down);
+        window.dispatchEvent(move);
+        window.dispatchEvent(up);
+      };
+
+      const notices = [...dialog.querySelectorAll<HTMLElement>("[data-floating-notice]")];
+      const errorNotice = must(notices[0], "error notice");
+      const exitedNotice = must(notices[1], "exited notice");
+      const dismissErrorBtn = dialog.querySelector<HTMLButtonElement>(
+        'button[aria-label="Dismiss error"]',
+      )!;
+      const dismissExitedBtn = dialog.querySelector<HTMLButtonElement>(
+        'button[aria-label="Dismiss notice"]',
+      )!;
+
+      dismissExitedBtn.focus();
+      swipeUp(exitedNotice);
+      await Promise.resolve();
+      expect(dismissExited).toHaveBeenCalledTimes(1);
+      expect(exitedNotice.getAttribute("data-state")).toBe("closed");
+      expect(exitedNotice.inert).toBe(true);
+      expect(document.activeElement).toBe(dismissErrorBtn);
+
+      swipeUp(errorNotice);
+      await Promise.resolve();
+      expect(errorNotice.getAttribute("data-state")).toBe("closed");
+      expect(errorNotice.inert).toBe(true);
+      expect(document.activeElement).toBe(
+        dialog.querySelector('[data-terminal-row="t1"] > button[aria-keyshortcuts="F2"]'),
+      );
+
+      expect(() => vi.advanceTimersByTime(PRESENCE_EXIT_MS)).not.toThrow();
+      expect(dialog.querySelectorAll("[data-floating-notice]")).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("disables Stop and Rename for a retained offline remote terminal while keeping online terminals actionable", () => {
+    const { dialog, stop } = openDialog(false, "srv_gpu:t1", {
+      local: [term("local-1", { title: "local" }), term("srv_gpu:t1", { title: "remote" })],
+      isTerminalOnline: (id) => !id.startsWith("srv_gpu:"),
+    });
+    const remoteStop = dialog.querySelector<HTMLButtonElement>('[aria-label="Stop remote"]')!;
+    const localStop = dialog.querySelector<HTMLButtonElement>('[aria-label="Stop local"]')!;
+    expect(remoteStop.getAttribute("aria-disabled")).toBe("true");
+    expect(localStop.getAttribute("aria-disabled")).toBeNull();
+    remoteStop.click();
+    remoteStop.click();
+    expect(stop).not.toHaveBeenCalled();
+
+    const remoteRow = dialog.querySelector<HTMLElement>('[data-terminal-row="srv_gpu:t1"]')!;
+    remoteRow.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    expect(document.querySelector('[role="menu"][aria-label="Terminal actions"]')).toBeNull();
+
+    remoteRow
+      .querySelector<HTMLButtonElement>('button[aria-keyshortcuts="F2"]')!
+      .dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(document.querySelector('[role="dialog"][aria-label="Rename terminal"]')).toBeNull();
+    expect(stop).not.toHaveBeenCalled();
   });
 
   it("restores keyboard exit focus to the header New terminal button after a rail collapse glide", async () => {

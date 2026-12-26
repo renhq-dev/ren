@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import {
   dismissFloatingNotice,
+  dismissSwipedFloatingNotice,
   focusablesInScope,
   focusFirstAvailable,
 } from "../../lib/interaction/focusHandoff";
@@ -180,6 +181,17 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     };
   });
   const standalonePresence = createPresenceValue(standaloneNotice, PRESENCE_EXIT_MS);
+  const onStandaloneDismiss = createMemo<((noticeEl?: HTMLElement) => void) | undefined>(() => {
+    const dismiss = standalonePresence.value()?.dismiss;
+    if (!dismiss) return undefined;
+    return (el) => {
+      const exit = onExitFocus();
+      dismissSwipedFloatingNotice(el, dismiss, (scope) => {
+        if (exit) exit();
+        else if (scope) focusFirstAvailable(focusablesInScope(scope));
+      });
+    };
+  });
 
   let frame = 0;
   let lastFitWidth = 0;
@@ -367,7 +379,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
                   state={standalonePresence.visible() ? "open" : "closed"}
                   animated={standalonePresence.animated()}
                   inert={standalonePresence.exiting()}
-                  onDismiss={current().dismiss}
+                  onDismiss={onStandaloneDismiss()}
                   action={
                     <>
                       <Show when={current().action}>

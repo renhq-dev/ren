@@ -82,21 +82,30 @@ export function findNextNoticeAction(scope: ParentNode | null | undefined): HTML
   return null;
 }
 
-export function dismissFloatingNotice(
-  e: MouseEvent & { currentTarget: HTMLElement },
+export function dismissSwipedFloatingNotice(
+  noticeEl: HTMLElement | undefined,
   dismiss: () => void,
   restore: (scope: HTMLElement | null) => void,
 ): void {
-  const noticeEl = e.currentTarget.closest<HTMLElement>("[data-floating-notice]");
   const scope =
-    e.currentTarget.closest<HTMLElement>('[role="dialog"]') ??
-    e.currentTarget.closest<HTMLElement>("main");
+    noticeEl?.closest<HTMLElement>('[role="dialog"]') ??
+    noticeEl?.closest<HTMLElement>("main") ??
+    null;
   const owned = Boolean(noticeEl?.contains(document.activeElement));
-  if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
   dismiss();
   if (!owned) return;
   queueMicrotask(() => {
     if (!isFocusLost(noticeEl)) return;
     restore(scope);
   });
+}
+
+export function dismissFloatingNotice(
+  e: MouseEvent & { currentTarget: HTMLElement },
+  dismiss: () => void,
+  restore: (scope: HTMLElement | null) => void,
+): void {
+  const noticeEl = e.currentTarget.closest<HTMLElement>("[data-floating-notice]") ?? undefined;
+  if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
+  dismissSwipedFloatingNotice(noticeEl, dismiss, restore);
 }
