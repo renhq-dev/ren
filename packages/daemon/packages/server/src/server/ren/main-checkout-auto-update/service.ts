@@ -123,8 +123,9 @@ function parseFetchSource(refspec: string, ref: string): FetchSourceResult {
   const sides = body.split(":");
   if (sides.length > 2) return { kind: "invalid" };
   const source = sides[0] ?? "";
+  if (!source) return { kind: "invalid" };
   if (sides.length === 1) {
-    return source.split("*").length > 2 ? { kind: "invalid" } : { kind: "none" };
+    return source.includes("*") ? { kind: "invalid" } : { kind: "none" };
   }
   const destination = sides[1] ?? "";
   const srcParts = source.split("*");

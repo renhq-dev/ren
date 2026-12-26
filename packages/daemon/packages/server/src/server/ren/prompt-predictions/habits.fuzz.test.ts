@@ -95,10 +95,21 @@ function randomAdversarialSecretOrEnvelope(rng: SeededRng, allowMultiline: boole
         rng,
         rng.pick(["password", "passwd", "secret", "token", "api_key", "api-key", "apikey"]),
       );
-      const quote = rng.pick(["", '"', "'", "`"]);
+      const [openWrap, closeWrap] = rng.pick([
+        ["", ""],
+        ['"', '"'],
+        ["'", "'"],
+        ["`", "`"],
+        ["**", "**"],
+        ["__", "__"],
+        ["“", "”"],
+        ["[", "]"],
+      ] as const);
       const sep = rng.pick(["=", ":", " = ", ": "]);
-      const valQuote = quote === '"' ? '"' : quote === "'" ? "'" : "";
-      return `${quote}${prefix}${key}${quote}${sep}${valQuote}${body}${valQuote}`;
+      const valQuote =
+        openWrap === '"' || openWrap === "'" ? openWrap : openWrap === "“" ? "“" : "";
+      const valClose = valQuote === "“" ? "”" : valQuote;
+      return `${openWrap}${prefix}${key}${closeWrap}${sep}${valQuote}${body}${valClose}`;
     }
     case 9: {
       const sep = allowMultiline ? rng.pick([" ", "\t", "\n"]) : rng.pick([" ", "\t"]);
@@ -190,6 +201,9 @@ describe("prompt predictions habits and store fuzzing", () => {
       '{"DB_PASSWORD":"demoValue456"}',
       "{'api_key': 'secret123'}",
       "`password` = hunter2",
+      "**Token**: demoValue123",
+      "“api_key”: “demoValue789”",
+      "__DB_PASSWORD__ = hunter2",
       "DB_PASSWORD=hunter2",
       "OPENAI_API_KEY=plainvalue123",
       "AUTH_TOKEN: mytoken123",

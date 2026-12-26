@@ -193,6 +193,8 @@ describe("main checkout auto-update fuzzing", () => {
                 `+refs/heads/other:${remoteRef}:extra`,
                 `+${head}:refs/remotes/origin/*`,
                 "+refs/heads/*:refs/remotes/origin/*/*",
+                "+refs/heads/*",
+                `:${remoteRef}`,
                 "^refs/heads/a:b",
                 "^refs/heads/*/*",
                 "^",
