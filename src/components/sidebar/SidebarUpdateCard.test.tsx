@@ -220,6 +220,81 @@ describe("SidebarUpdateCard", () => {
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
+  it("does not let an occluded native error override or emit announcements during manual host error retries", () => {
+    const [feedback, setFeedback] = createSignal<ManualCheckFeedback>({
+      kind: "error",
+      title: "Couldn't check for updates",
+      detail: "HTTP 502",
+    });
+    const [checking, setChecking] = createSignal(false);
+    const [nativeError, setNativeError] = createSignal<string | null>("Download failed");
+    const liveAnnounce = () =>
+      document.querySelector<HTMLElement>("[data-live-announce]")?.textContent ?? "";
+
+    dispose = render(
+      () => (
+        <SidebarUpdateCard
+          floating
+          notice="native-update-required"
+          shell={MAC_SHELL}
+          hostVersion="0.29.0"
+          nativeStatus={{ status: "error", message: "Download failed" }}
+          nativeError={nativeError()}
+          feedback={feedback()}
+          checking={checking()}
+        />
+      ),
+      host,
+    );
+
+    batch(() => {
+      setFeedback({ kind: "checking" });
+      setChecking(true);
+      setNativeError(null);
+    });
+    batch(() => {
+      setNativeError("Download failed");
+      setChecking(false);
+    });
+    setFeedback({
+      kind: "error",
+      title: "Couldn't check for updates",
+      detail: "HTTP 502",
+    });
+    expect(liveAnnounce().trim()).toBe("Couldn't check for updates. HTTP 502");
+
+    const afterRepeat = liveAnnounce();
+    batch(() => {
+      setFeedback({ kind: "checking" });
+      setChecking(true);
+      setNativeError(null);
+    });
+    batch(() => {
+      setNativeError("Download failed");
+      setChecking(false);
+    });
+    setFeedback({
+      kind: "error",
+      title: "Couldn't check for updates",
+      detail: "HTTP 503",
+    });
+    expect(liveAnnounce()).toBe(afterRepeat);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("HTTP 503");
+
+    batch(() => {
+      setFeedback({ kind: "checking" });
+      setChecking(true);
+      setNativeError(null);
+    });
+    batch(() => {
+      setNativeError("Download failed");
+      setChecking(false);
+    });
+    setFeedback({ kind: "idle" });
+    expect(liveAnnounce()).toBe(afterRepeat);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Download failed");
+  });
+
   it("keeps transient status in flow when rendered standalone outside the sidebar", () => {
     mount({
       notice: null,

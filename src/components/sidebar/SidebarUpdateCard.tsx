@@ -261,9 +261,10 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
 
       let nativeErrorBeforeCheck = prev.nativeErrorBeforeCheck;
       if (!prev.prevChecking && checkingNow) {
-        nativeErrorBeforeCheck = retainedNative;
+        nativeErrorBeforeCheck = retained === null ? retainedNative : null;
       } else if (prev.prevChecking && !checkingNow) {
         if (
+          retained === null &&
           rawNative !== null &&
           nativeErrorBeforeCheck !== null &&
           nativeErrorBeforeCheck.notice === props.notice &&
