@@ -351,8 +351,8 @@ describe("createLocalMediaRoutes security boundary fuzz", () => {
       path.join(fx.siblingEvil, "trap.png"),
       path.join(fx.root, "escape-img.png"),
       path.join(fx.root, "sibling-escape.png"),
-      path.join(fx.root, "nested", "..", "..", "outside", "secret.png"),
-      path.join(fx.root, "nested", "..", "..", "root-evil", "trap.png"),
+      `${fx.root}/nested/../../outside/secret.png`,
+      `${fx.root}/nested/../../root-evil/trap.png`,
       path.join(fx.root, "nested", "photo.png") + "\x00.png",
       path.join(fx.root, "nested", "doc.txt"),
       path.join(fx.root, "dangling.png"),
@@ -394,7 +394,7 @@ describe("createLocalMediaRoutes security boundary fuzz", () => {
       path.join(fx.outside, "secret.mp4"),
       path.join(fx.siblingEvil, "trap.mp4"),
       path.join(fx.root, "escape-vid.mp4"),
-      path.join(fx.root, "nested", "..", "..", "outside", "secret.mp4"),
+      `${fx.root}/nested/../../outside/secret.mp4`,
       path.join(fx.root, "nested", "clip.mp4") + "\x00.mp4",
       path.join(fx.root, "nested", "doc.txt"),
     ];
@@ -439,7 +439,7 @@ describe("createLocalMediaRoutes security boundary fuzz", () => {
       path.join(fx.visualsRoot, "escape-vis.html"),
       path.join(fx.visualsRoot, "sibling-vis.html"),
       path.join(fx.visualsRoot, "not-html.txt"),
-      path.join(fx.visualsRoot, "nested", "..", "..", "outside", "secret.html"),
+      `${fx.visualsRoot}/nested/../../outside/secret.html`,
       validVisual + "\x00.html",
     ];
     for (const target of outsideVisualTargets) {
@@ -490,7 +490,7 @@ describe("createLocalMediaRoutes security boundary fuzz", () => {
       path.join(fx.siblingEvil, "trap.txt"),
       path.join(fx.root, "escape-doc.txt"),
       path.join(fx.root, "bundle.App"),
-      path.join(fx.root, "nested", "..", "..", "outside", "secret.txt"),
+      `${fx.root}/nested/../../outside/secret.txt`,
       path.join(fx.root, "nested", "doc.txt") + "\x00",
       "relative/doc.txt",
     ];

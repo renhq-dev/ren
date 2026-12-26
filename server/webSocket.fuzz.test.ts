@@ -639,27 +639,49 @@ describe("webSocket RFC 6455 adversarial fuzz", () => {
     expect(burstClosed).toBe(1);
   });
 
-  it("cleans up destroy timers even when close does not immediately tear down the socket", async () => {
-    vi.useFakeTimers();
+  it("cancels destroy timers on early socket close and tears down stalled sockets on timeout", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      const socket = new MemoryDuplex(false);
-      let closeCount = 0;
-      const conn = acceptWebSocket(
+      const earlySocket = new MemoryDuplex(false);
+      let earlyCloseCount = 0;
+      const earlyConn = acceptWebSocket(
         makeUpgradeReq(),
-        socket,
+        earlySocket,
         Buffer.alloc(0),
         {
           onMessage: () => {},
           onClose: () => {
-            closeCount += 1;
+            earlyCloseCount += 1;
           },
         },
         64,
       );
-      conn?.close(WS_NORMAL);
+      earlyConn?.close(WS_NORMAL);
+      expect(vi.getTimerCount()).toBe(1);
+      earlySocket.destroy();
+      await flushTicks();
+      expect(earlyCloseCount).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+
+      const stalledSocket = new MemoryDuplex(false);
+      let stalledCloseCount = 0;
+      const stalledConn = acceptWebSocket(
+        makeUpgradeReq(),
+        stalledSocket,
+        Buffer.alloc(0),
+        {
+          onMessage: () => {},
+          onClose: () => {
+            stalledCloseCount += 1;
+          },
+        },
+        64,
+      );
+      stalledConn?.close(WS_NORMAL);
       expect(vi.getTimerCount()).toBe(1);
       await vi.advanceTimersByTimeAsync(1000);
-      expect(closeCount).toBe(1);
+      await flushTicks();
+      expect(stalledCloseCount).toBe(1);
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
