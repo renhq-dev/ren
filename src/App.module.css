@@ -236,7 +236,7 @@
 .brand {
   position: relative;
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--gap-inline);
   font-family: var(--font-display);
   font-weight: 600;
@@ -244,7 +244,6 @@
   line-height: 1;
   letter-spacing: -0.045em;
   color: var(--text-primary);
-  transform: translateY(-0.11em);
   transition:
     color var(--dur-press) var(--ease-out),
     opacity var(--dur-press) var(--ease-out);
@@ -252,10 +251,11 @@
 
 .brandMark {
   position: relative;
-  height: 0.78em;
+  height: 0.68em;
   aspect-ratio: 532 / 618;
   flex-shrink: 0;
   display: block;
+  transform: translateY(-0.03em);
   background-color: currentColor;
   -webkit-mask: url("./assets/brand-mark.svg") center / contain no-repeat;
   mask: url("./assets/brand-mark.svg") center / contain no-repeat;
@@ -275,6 +275,7 @@
   position: relative;
   display: inline-flex;
   align-items: baseline;
+  transform: translateY(-0.105em);
 }
 
 .brandBloom {
@@ -313,7 +314,7 @@
 }
 
 @container (width < 150px) {
-  .brand {
+  .brandMark {
     transform: none;
   }
 
