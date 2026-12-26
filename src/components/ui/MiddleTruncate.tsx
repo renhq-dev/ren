@@ -92,7 +92,7 @@ export interface MiddleTruncateProps extends Omit<
 
 export function MiddleTruncate(props: MiddleTruncateProps) {
   const [local, rest] = splitProps(props, ["text", "tooltip", "class"]);
-  const parts = createMemo(() => splitMiddleText(local.text));
+  const parts = createMemo(() => splitMiddleText(local.text.replace(/\r\n|\r|\n/g, " ")));
 
   return (
     <span

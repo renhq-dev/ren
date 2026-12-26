@@ -38,4 +38,29 @@ describe("FileName", () => {
       expect(Array.from(el.children, (child) => child.textContent)).toEqual(sample.parts);
     }
   });
+
+  it("flattens embedded line breaks so filenames stay single-line under white-space pre", () => {
+    const samples = [
+      { name: "one\ntwo.txt", display: "one two.txt", parts: ["one two", ".txt"] },
+      { name: "one\r\n.txt", display: "one .txt", parts: ["one ", ".txt"] },
+      { name: "report.\rmd", display: "report. md", parts: ["report", ". md"] },
+    ];
+
+    dispose = render(
+      () => (
+        <div>
+          <For each={samples}>{(sample) => <FileName name={sample.name} />}</For>
+        </div>
+      ),
+      document.body,
+    );
+
+    const items = Array.from(document.body.firstElementChild!.children) as HTMLElement[];
+    expect(items).toHaveLength(samples.length);
+    for (const [index, sample] of samples.entries()) {
+      const el = items[index]!;
+      expect(el.textContent).toBe(sample.display);
+      expect(Array.from(el.children, (child) => child.textContent)).toEqual(sample.parts);
+    }
+  });
 });

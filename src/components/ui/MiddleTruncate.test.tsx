@@ -112,6 +112,32 @@ describe("MiddleTruncate", () => {
       expect(`${el.children[0]?.textContent ?? ""}${el.children[1]?.textContent ?? ""}`).toBe(text);
     }
   });
+
+  it("flattens embedded line breaks for single-line display while preserving raw copy and tooltip values", () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const rawPath = "/demo/one\ntwo\r\nthree.txt";
+    dispose = render(
+      () => (
+        <div>
+          <MiddleTruncate text={rawPath} tooltip />
+          <CopyPathButton path={rawPath} />
+        </div>
+      ),
+      document.body,
+    );
+
+    const truncateEl = document.body.querySelector<HTMLElement>('[data-tooltip-overflow="true"]')!;
+    expect(truncateEl.textContent).toBe("/demo/one two three.txt");
+    expect(truncateEl.getAttribute("data-tooltip")).toBe(rawPath);
+
+    const pathBtn = document.body.querySelector<HTMLButtonElement>("button")!;
+    expect(pathBtn.getAttribute("aria-label")).toBe(`Copy path ${rawPath}`);
+    expect(pathBtn.querySelector('[translate="no"]')?.textContent).toBe("/demo/one two three.txt");
+    pathBtn.click();
+    expect(writeText).toHaveBeenCalledWith(rawPath);
+  });
+
   it("applies translate=no, preserves full accessible/selectable text, and wires overflow tooltip", () => {
     const fullPath = "~/Developer/ren/src/components/ui/MiddleTruncate.tsx";
     dispose = render(() => <MiddleTruncate text={fullPath} tooltip />, document.body);
