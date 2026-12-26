@@ -229,6 +229,20 @@ describe("readJsonReply adversarial fuzzing", () => {
     expect(
       readJsonReply('```json\n{"__proto__":{"title":"draft"}}\n```', readTitleField),
     ).toBeNull();
+    expect(
+      readJsonReply('```json\n[{"title":"draft"}]\n```\n{"title":"final"}', readTitleField),
+    ).toBe("final");
+    expect(readJsonReply('[{"title":"draft"}] {"title":"final"}', readTitleField)).toBe("final");
+    const deepSibling = `${"[".repeat(5_000)}${"]".repeat(5_000)}`;
+    expect(
+      readJsonReply(`{"__proto__":{"title":"draft"},"d":${deepSibling}}`, readTitleField),
+    ).toBeNull();
+    expect(
+      readJsonReply(
+        `{"__proto__":{"title":"draft"},"d":${deepSibling}} {"title":"final"}`,
+        readTitleField,
+      ),
+    ).toBe("final");
     expect(readJsonReply('{"broken": foo {"title":"recovered"}}', readTitleField)).toBe(
       "recovered",
     );

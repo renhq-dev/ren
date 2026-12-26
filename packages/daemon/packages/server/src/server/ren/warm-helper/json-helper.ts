@@ -231,19 +231,40 @@ function isJsonObjectStart(text: string, braceIndex: number): boolean {
   return false;
 }
 
-function collectFencedCandidates(trimmed: string): string[] {
-  const candidates: string[] = [];
+interface TextSpan {
+  start: number;
+  end: number;
+}
+
+interface FencedCandidate extends TextSpan {
+  text: string;
+}
+
+function collectFencedCandidates(trimmed: string): FencedCandidate[] {
+  const candidates: FencedCandidate[] = [];
   const regex = /```(?:json)?\s*([\s\S]*?)```/gi;
   let match: RegExpExecArray | null = regex.exec(trimmed);
   while (match !== null && candidates.length < MAX_FENCED_CANDIDATES) {
     const inner = match.at(1)?.trim();
-    if (inner) candidates.push(inner);
+    if (inner) {
+      candidates.push({
+        text: inner,
+        start: match.index,
+        end: match.index + match[0].length,
+      });
+    }
     match = regex.exec(trimmed);
   }
   return candidates;
 }
 
-function findBalancedObjectEnd(text: string, start: number, budget: { remaining: number }): number {
+function findBalancedContainerEnd(
+  text: string,
+  start: number,
+  openCode: number,
+  closeCode: number,
+  budget: { remaining: number },
+): number {
   let depth = 0;
   let inString = false;
   let escaped = false;
@@ -263,9 +284,9 @@ function findBalancedObjectEnd(text: string, start: number, budget: { remaining:
     }
     if (ch === 0x22) {
       inString = true;
-    } else if (ch === 0x7b) {
+    } else if (ch === openCode) {
       depth += 1;
-    } else if (ch === 0x7d) {
+    } else if (ch === closeCode) {
       depth -= 1;
       if (depth === 0) return i + 1;
     }
@@ -273,14 +294,39 @@ function findBalancedObjectEnd(text: string, start: number, budget: { remaining:
   return -1;
 }
 
-function parseJsonSafe(text: string): { ok: true; value: unknown } | { ok: false } {
+function stripProtoKeys(root: unknown): void {
+  const stack: unknown[] = [root];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (Array.isArray(current)) {
+      for (const item of current) {
+        if (item !== null && typeof item === "object") {
+          stack.push(item);
+        }
+      }
+    } else if (current !== null && typeof current === "object") {
+      const record = current as Record<string, unknown>;
+      if (Object.hasOwn(record, "__proto__")) {
+        Reflect.deleteProperty(record, "__proto__");
+      }
+      for (const value of Object.values(record)) {
+        if (value !== null && typeof value === "object") {
+          stack.push(value);
+        }
+      }
+    }
+  }
+}
+
+function parseJsonSafe(
+  text: string,
+): { ok: true; value: unknown } | { ok: false; skipInterior: boolean } {
   try {
-    const value: unknown = JSON.parse(text, (key, val: unknown) =>
-      key === "__proto__" ? undefined : val,
-    );
+    const value: unknown = JSON.parse(text);
+    stripProtoKeys(value);
     return { ok: true, value };
-  } catch {
-    return { ok: false };
+  } catch (error) {
+    return { ok: false, skipInterior: error instanceof RangeError };
   }
 }
 
@@ -291,39 +337,69 @@ export function readJsonReply<T>(
   const trimmed = raw?.trim();
   if (!trimmed) return null;
   const seen = new Map<string, boolean>();
-  const tryCandidate = (text: string): { parsed: boolean; result: T | null } => {
-    if (!text) return { parsed: false, result: null };
+  const tryCandidate = (text: string): { skipInterior: boolean; result: T | null } => {
+    if (!text) return { skipInterior: false, result: null };
     const cached = seen.get(text);
-    if (cached !== undefined) return { parsed: cached, result: null };
+    if (cached !== undefined) return { skipInterior: cached, result: null };
     const parsed = parseJsonSafe(text);
-    seen.set(text, parsed.ok);
-    if (!parsed.ok) return { parsed: false, result: null };
-    return { parsed: true, result: read(parsed.value) };
+    if (!parsed.ok) {
+      seen.set(text, parsed.skipInterior);
+      return { skipInterior: parsed.skipInterior, result: null };
+    }
+    seen.set(text, true);
+    return { skipInterior: true, result: read(parsed.value) };
   };
 
+  const skippedRanges: TextSpan[] = [];
   for (const fenced of collectFencedCandidates(trimmed)) {
-    const attempt = tryCandidate(fenced);
+    const attempt = tryCandidate(fenced.text);
     if (attempt.result !== null) return attempt.result;
+    if (attempt.skipInterior) {
+      skippedRanges.push({ start: fenced.start, end: fenced.end });
+    }
   }
 
   const direct = tryCandidate(trimmed);
   if (direct.result !== null) return direct.result;
-  if (direct.parsed) return null;
+  if (direct.skipInterior) return null;
 
   const budget = { remaining: MAX_OBJECT_SCAN_STEPS };
   let attempts = 0;
+  let rangeIndex = 0;
   for (
     let i = 0;
     i < trimmed.length && attempts < MAX_OBJECT_CANDIDATES && budget.remaining > 0;
     i++
   ) {
-    if (trimmed.charCodeAt(i) !== 0x7b || !isJsonObjectStart(trimmed, i)) continue;
-    const end = findBalancedObjectEnd(trimmed, i, budget);
+    while (rangeIndex < skippedRanges.length) {
+      const range = skippedRanges.at(rangeIndex);
+      if (!range || i < range.end) break;
+      rangeIndex += 1;
+    }
+    const activeRange = skippedRanges.at(rangeIndex);
+    if (activeRange && i >= activeRange.start && i < activeRange.end) {
+      i = activeRange.end - 1;
+      continue;
+    }
+    const ch = trimmed.charCodeAt(i);
+    if (ch === 0x5b) {
+      const end = findBalancedContainerEnd(trimmed, i, 0x5b, 0x5d, budget);
+      if (end === -1) continue;
+      attempts += 1;
+      const attempt = tryCandidate(trimmed.slice(i, end));
+      if (attempt.result !== null) return attempt.result;
+      if (attempt.skipInterior) {
+        i = end - 1;
+      }
+      continue;
+    }
+    if (ch !== 0x7b || !isJsonObjectStart(trimmed, i)) continue;
+    const end = findBalancedContainerEnd(trimmed, i, 0x7b, 0x7d, budget);
     if (end === -1) continue;
     attempts += 1;
     const attempt = tryCandidate(trimmed.slice(i, end));
     if (attempt.result !== null) return attempt.result;
-    if (attempt.parsed) {
+    if (attempt.skipInterior) {
       i = end - 1;
     }
   }
