@@ -276,7 +276,7 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     const attachment = await daemon.buildForkContext(threadId, boundary);
     if (fork !== latestFork) return;
     router.push(null);
-    showDraft(() => newThread.startForkDraft(source, attachment));
+    showDraft(() => newThread.startForkDraft(source, attachment, boundary));
   };
 
   const nextAttentionThreadId = () =>

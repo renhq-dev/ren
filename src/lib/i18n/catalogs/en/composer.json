@@ -222,6 +222,40 @@
   "composer.error.sendFailed": "Couldn't send message.",
   "composer.error.stopFailed": "Couldn't stop this thread.",
   "composer.error.switchingThreads": "Switching threads",
+  "composer.fork.closePreview": "Close preview",
+  "composer.fork.fullHistory": "Full history",
+  "composer.fork.preview": "Preview",
+  "composer.fork.previewDialogLabel": "Fork context preview",
+  "composer.fork.previewRegionLabel": "Fork context",
+  "composer.fork.refreshError": "Couldn't update fork context.",
+  "composer.fork.remove": "Remove",
+  "composer.fork.retry": "Retry",
+  "composer.fork.upToTurn": {
+    "message": "Up to turn {turn}",
+    "description": "Scope label under the fork draft heading for a checkpoint fork",
+    "placeholders": {
+      "turn": {
+        "type": "number",
+        "description": "1-based turn number included in the fork"
+      }
+    }
+  },
+  "composer.fork.upToTurnOfTotal": {
+    "message": "Up to turn {turn} of {total}",
+    "description": "Scope label under the fork draft heading for a checkpoint fork when total turn count is known",
+    "placeholders": {
+      "turn": {
+        "type": "number",
+        "description": "1-based turn number included in the fork"
+      },
+      "total": {
+        "type": "number",
+        "description": "Total turns in the source thread"
+      }
+    }
+  },
+  "composer.fork.updateFailed": "Couldn't update context",
+  "composer.fork.updatingContext": "Updating context…",
   "composer.input.acceptSuggestion": "Accept suggestion",
   "composer.input.label": "Message",
   "composer.input.listening": "Listening…",

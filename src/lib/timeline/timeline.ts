@@ -11,6 +11,14 @@ import { isVideoPath } from "../links";
 import { localVideoUrl } from "../platform/edgeContract";
 
 export const API_KEY_SWITCH_TYPE = "api_key_switch";
+export const FORK_ORIGIN_TYPE = "fork_origin";
+
+export interface ForkOrigin {
+  sourceAgentId: string | null;
+  sourceTitle: string | null;
+  turnNumber: number | null;
+  totalTurns: number | null;
+}
 
 export interface TimelineOptimisticStore {
   messagesFor: (threadId: string) => readonly { id?: string; item?: TimelineItem; state: string }[];
@@ -115,6 +123,7 @@ export interface TimelineItem {
   preTokens?: number;
   harnessSwitch?: HarnessSwitch;
   threadMessage?: ThreadMessage;
+  forkOrigin?: ForkOrigin;
 }
 
 interface TimelineItemMeta {
@@ -189,7 +198,77 @@ function parseUploadedFile(att: FileAttachment): UserFileRef | null {
 
 function parseUserFile(att: SentAttachment): UserFileRef | null {
   if (att.type === "uploaded_file") return parseUploadedFile(att);
+  if (att.type === "text" && att.contextKind === "chat_history") return null;
   return att.type === "text" ? { fileName: att.title?.trim() ?? "", kind: "text" } : null;
+}
+
+const LEGACY_CHAT_HISTORY_RE = /^chat history$/i;
+const LEGACY_FORK_PREFIX_RE = /^forked from\s+(.+)$/i;
+
+function parseLegacyForkTitle(rawTitle: string | null | undefined): string | null {
+  const trimmed = rawTitle?.trim() ?? "";
+  if (!trimmed || LEGACY_CHAT_HISTORY_RE.test(trimmed)) return null;
+  const prefixed = LEGACY_FORK_PREFIX_RE.exec(trimmed);
+  if (prefixed) {
+    const inner = prefixed[1]?.trim() ?? "";
+    return inner || null;
+  }
+  return trimmed;
+}
+
+function positiveInt(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
+}
+
+export function parseForkOrigin(
+  attachments: readonly SentAttachment[] | undefined,
+): ForkOrigin | undefined {
+  if (!attachments?.length) return undefined;
+  for (const att of attachments) {
+    if (att.type !== "text" || att.contextKind !== "chat_history") continue;
+    const source = att.forkSource;
+    if (source) {
+      return {
+        sourceAgentId: source.agentId.trim() || null,
+        sourceTitle: source.title?.trim() || parseLegacyForkTitle(att.title),
+        turnNumber: positiveInt(source.turnNumber),
+        totalTurns: positiveInt(source.totalTurns),
+      };
+    }
+    return {
+      sourceAgentId: null,
+      sourceTitle: parseLegacyForkTitle(att.title),
+      turnNumber: null,
+      totalTurns: null,
+    };
+  }
+  return undefined;
+}
+
+const forkOriginDividerCache = new WeakMap<TimelineItem, TimelineItem>();
+
+export function insertForkOriginDividers<T extends readonly TimelineItem[]>(
+  items: T,
+): T | TimelineItem[] {
+  if (!items.some((item) => item.type === "user_message" && item.forkOrigin)) return items;
+  const out: TimelineItem[] = [];
+  for (const item of items) {
+    if (item.type === "user_message" && item.forkOrigin) {
+      let divider = forkOriginDividerCache.get(item);
+      if (!divider) {
+        divider = {
+          key: `fork:${item.key}`,
+          type: FORK_ORIGIN_TYPE,
+          forkOrigin: item.forkOrigin,
+          ...(item.timestamp !== undefined ? { timestamp: item.timestamp } : {}),
+        };
+        forkOriginDividerCache.set(item, divider);
+      }
+      out.push(divider);
+    }
+    out.push(item);
+  }
+  return out;
 }
 
 export function formatUserFileName(
@@ -337,6 +416,7 @@ export function toTimelineItem(
   switch (raw.type) {
     case "user_message": {
       const files = parseUserFiles(raw.attachments);
+      const forkOrigin = parseForkOrigin(raw.attachments);
       return {
         ...item,
         key: raw.clientMessageId ? `user:${raw.clientMessageId}` : fallbackKey,
@@ -345,6 +425,7 @@ export function toTimelineItem(
         ...(raw.clientMessageId ? { clientMessageId: raw.clientMessageId } : {}),
         ...(raw.images?.length ? { images: raw.images } : {}),
         ...(files ? { files } : {}),
+        ...(forkOrigin ? { forkOrigin } : {}),
         ...(raw.attachments?.length ? { attachments: raw.attachments } : {}),
       };
     }

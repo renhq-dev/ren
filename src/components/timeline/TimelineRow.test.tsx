@@ -1,13 +1,20 @@
-import { createSignal } from "solid-js";
+import { createSignal, For } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RenAgent } from "@ren/client";
 import { actionFailure, clearActionFailures } from "../../lib/actionFailure";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { bindContextMenus } from "../../lib/interaction/contextMenu";
 import { resetMediaCachesForTest } from "../../lib/media/mediaCache";
 import { clearRemoteImageCache } from "../../lib/media/remoteMedia";
 import * as clipboard from "../../lib/platform/clipboard";
-import type { TimelineItem } from "../../lib/timeline/timeline";
+import { bindThreadLinks, setThreadLinkHandler } from "../../lib/threads/threadLinks";
+import {
+  FORK_ORIGIN_TYPE,
+  insertForkOriginDividers,
+  toTimelineItem,
+  type TimelineItem,
+} from "../../lib/timeline/timeline";
 import { ContextMenuHost } from "../ui/ContextMenu";
 import { stubMatchMedia } from "../../test/domStubs";
 import { TimelineRow } from "./TimelineRow";
@@ -179,6 +186,185 @@ describe("TimelineRow user images", () => {
       clearActionFailures();
       stopMenus();
       copySpy.mockRestore();
+    }
+  });
+});
+
+describe("ForkChapterRule and forked Turn 1", () => {
+  const makeThread = (id: string, extra: Partial<RenAgent> = {}): RenAgent =>
+    ({
+      id,
+      title: "Stream cache latency",
+      status: "idle",
+      provider: "claude",
+      cwd: "/tmp/ren",
+      pendingPermissions: [],
+      labels: {},
+      ...extra,
+    }) as unknown as RenAgent;
+
+  it("renders a static ForkChapterRule above Turn 1 without a Chat history chip and links only live same-host threads", () => {
+    const follow = vi.fn();
+    const unhandle = setThreadLinkHandler({ follow, describe: vi.fn(), resolve: (ref) => ref });
+    const unbind = bindThreadLinks(host);
+    try {
+      const turn1 = toTimelineItem(
+        {
+          type: "user_message",
+          text: "Try the ring-buffer approach instead",
+          clientMessageId: "fork-t1",
+          attachments: [
+            {
+              type: "text",
+              mimeType: "text/plain",
+              contextKind: "chat_history",
+              title: "Chat history",
+              text: "Prior history",
+              forkSource: {
+                agentId: "src-live",
+                title: "Stream cache latency",
+                turnNumber: 3,
+                totalTurns: 5,
+              },
+            },
+          ],
+        },
+        "e1:1",
+      );
+      const rows = insertForkOriginDividers([turn1]);
+      const threads = [makeThread("src-live"), makeThread("srv_gpu:src-remote")];
+
+      dispose = render(
+        () => (
+          <div data-host-id="">
+            <For each={rows}>
+              {(row) => <TimelineRow item={row} hostId={null} threads={threads} />}
+            </For>
+          </div>
+        ),
+        host,
+      );
+
+      const chapter = host.querySelector<HTMLElement>("[data-fork-chapter]")!;
+      expect(chapter).not.toBeNull();
+      expect(chapter.hasAttribute("aria-expanded")).toBe(false);
+      expect(chapter.textContent).toBe("Forked from Stream cache latency, turn 3");
+      const link = chapter.querySelector<HTMLButtonElement>('button[data-thread-id="src-live"]')!;
+      expect(link).not.toBeNull();
+      expect(link.textContent).toBe("Stream cache latency");
+      link.click();
+      expect(follow).toHaveBeenCalledWith("src-live", "peek", undefined, true);
+
+      const bubble = host.querySelector<HTMLElement>("[data-user-message]")!;
+      expect(bubble.textContent).toContain("Try the ring-buffer approach instead");
+      expect(bubble.textContent).not.toContain("Chat history");
+      expect(bubble.textContent).not.toContain("Transcript");
+
+      dispose();
+      host.replaceChildren();
+      follow.mockClear();
+
+      const crossHostItem: TimelineItem = {
+        key: "fork:remote",
+        type: FORK_ORIGIN_TYPE,
+        forkOrigin: {
+          sourceAgentId: "src-live",
+          sourceTitle: "Stream cache latency",
+          turnNumber: null,
+          totalTurns: 5,
+        },
+      };
+      dispose = render(
+        () => (
+          <div data-host-id="srv_gpu">
+            <TimelineRow item={crossHostItem} hostId="srv_gpu" threads={threads} />
+          </div>
+        ),
+        host,
+      );
+      expect(host.querySelector("[data-fork-chapter]")?.textContent).toBe(
+        "Forked from Stream cache latency",
+      );
+      expect(host.querySelector("button[data-thread-id]")).toBeNull();
+
+      dispose();
+      host.replaceChildren();
+
+      const sameRemoteItem: TimelineItem = {
+        key: "fork:same-remote",
+        type: FORK_ORIGIN_TYPE,
+        forkOrigin: {
+          sourceAgentId: "src-remote",
+          sourceTitle: "Remote cache thread",
+          turnNumber: null,
+          totalTurns: null,
+        },
+      };
+      dispose = render(
+        () => (
+          <div data-host-id="srv_gpu">
+            <TimelineRow item={sameRemoteItem} hostId="srv_gpu" threads={threads} />
+          </div>
+        ),
+        host,
+      );
+      const remoteLink = host.querySelector<HTMLButtonElement>(
+        'button[data-thread-id="srv_gpu:src-remote"]',
+      )!;
+      expect(remoteLink).not.toBeNull();
+      remoteLink.click();
+      expect(follow).toHaveBeenCalledWith("srv_gpu:src-remote", "peek", "srv_gpu", true);
+
+      dispose();
+      host.replaceChildren();
+
+      const archivedAndLegacy: TimelineItem[] = [
+        {
+          key: "fork:archived",
+          type: FORK_ORIGIN_TYPE,
+          forkOrigin: {
+            sourceAgentId: "src-archived",
+            sourceTitle: "Archived thread",
+            turnNumber: 2,
+            totalTurns: 4,
+          },
+        },
+        {
+          key: "fork:legacy",
+          type: FORK_ORIGIN_TYPE,
+          forkOrigin: {
+            sourceAgentId: null,
+            sourceTitle: null,
+            turnNumber: null,
+            totalTurns: null,
+          },
+        },
+      ];
+      dispose = render(
+        () => (
+          <div data-host-id="">
+            <For each={archivedAndLegacy}>
+              {(item) => (
+                <TimelineRow
+                  item={item}
+                  hostId={null}
+                  threads={[makeThread("src-archived", { archivedAt: "2026-12-25T00:00:00.000Z" })]}
+                />
+              )}
+            </For>
+          </div>
+        ),
+        host,
+      );
+      const chapters = [...host.querySelectorAll<HTMLElement>("[data-fork-chapter]")];
+      expect(chapters.map((el) => el.textContent)).toEqual([
+        "Forked from Archived thread, turn 2",
+        "Forked from earlier thread",
+      ]);
+      expect(host.querySelector("button[data-thread-id]")).toBeNull();
+    } finally {
+      unbind();
+      unhandle();
     }
   });
 });

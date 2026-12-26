@@ -222,6 +222,7 @@ function sameItemContent(a: TimelineItem, b: TimelineItem): boolean {
     a.preTokens === b.preTokens &&
     sameValue(a.harnessSwitch, b.harnessSwitch) &&
     sameValue(a.threadMessage, b.threadMessage) &&
+    sameValue(a.forkOrigin, b.forkOrigin) &&
     sameValue(a.error, b.error) &&
     sameValue(a.mcp, b.mcp) &&
     sameImages(a.images, b.images) &&

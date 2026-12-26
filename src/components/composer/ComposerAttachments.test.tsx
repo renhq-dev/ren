@@ -609,4 +609,61 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
     ).toBe(removeBtn);
     expect(document.activeElement).toBe(removeBtn);
   });
+
+  it("omits fork chat_history transcripts from composer chips while rendering real attachments", () => {
+    const forkAtt = {
+      type: "text" as const,
+      mimeType: "text/plain" as const,
+      contextKind: "chat_history",
+      title: "Chat history",
+      text: "User: hi\nAssistant: hello",
+    };
+    const pastedAtt = {
+      type: "text" as const,
+      mimeType: "text/plain" as const,
+      title: "Pasted notes",
+      text: "Important details",
+    };
+    const uploadedAtt = {
+      type: "uploaded_file" as const,
+      id: "doc-1",
+      fileName: "spec.md",
+      mimeType: "text/markdown",
+      size: 2048,
+      path: "/tmp/spec.md",
+    };
+
+    const [attachments, setAttachments] = createSignal<
+      Array<typeof forkAtt | typeof pastedAtt | typeof uploadedAtt>
+    >([forkAtt]);
+
+    dispose = render(
+      () => (
+        <ComposerAttachments
+          images={[]}
+          imageAttachments={[]}
+          fileAttachments={attachments()}
+          uploads={[]}
+          systemPrompt={null}
+          systemPromptSource={null}
+          instructions={null}
+          removable
+          onRemoveImage={() => {}}
+          onRemoveAttachment={() => {}}
+          onCancelUpload={() => {}}
+          onClearSystemPrompt={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    expect(document.body.textContent).toBe("");
+    expect(document.body.querySelector("[data-flip-key]")).toBeNull();
+
+    setAttachments([forkAtt, pastedAtt, uploadedAtt]);
+    expect(document.body.textContent).not.toContain("Transcript");
+    expect(document.body.textContent).not.toContain("Chat history");
+    expect(document.body.textContent).toContain("Pasted notes");
+    expect(document.body.textContent).toContain("spec.md");
+  });
 });

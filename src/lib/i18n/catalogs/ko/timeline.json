@@ -28,6 +28,16 @@
   "timeline.markers.compactedTokens": "{tokens} 토큰",
   "timeline.markers.contextCompacted": "컨텍스트 압축됨",
   "timeline.markers.error": "오류",
+  "timeline.markers.forkedFrom": {
+    "rich": true,
+    "message": "<source>{title}</source>에서 포크됨"
+  },
+  "timeline.markers.forkedFromEarlier": "이전 스레드에서 포크됨",
+  "timeline.markers.forkedFromEarlierTurn": "이전 스레드에서 포크됨, 턴 {turn}",
+  "timeline.markers.forkedFromTurn": {
+    "rich": true,
+    "message": "<source>{title}</source>에서 포크됨, 턴 {turn}"
+  },
   "timeline.markers.notice": "알림",
   "timeline.markers.warning": "경고",
   "timeline.media.attachedFile": "첨부 파일",

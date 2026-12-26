@@ -115,6 +115,49 @@
   },
   "timeline.markers.contextCompacted": "Context compacted",
   "timeline.markers.error": "Error",
+  "timeline.markers.forkedFrom": {
+    "rich": true,
+    "message": "Forked from <source>{title}</source>",
+    "description": "Chapter header above Turn 1 of a whole-thread fork",
+    "slots": {
+      "source": "Source thread title or interactive thread peek link"
+    },
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Source thread title"
+      }
+    }
+  },
+  "timeline.markers.forkedFromEarlier": "Forked from earlier thread",
+  "timeline.markers.forkedFromEarlierTurn": {
+    "message": "Forked from earlier thread, turn {turn}",
+    "description": "Chapter header above Turn 1 of a checkpoint fork when the source thread title is absent",
+    "placeholders": {
+      "turn": {
+        "type": "number",
+        "description": "1-based checkpoint turn number"
+      }
+    }
+  },
+  "timeline.markers.forkedFromTurn": {
+    "rich": true,
+    "message": "Forked from <source>{title}</source>, turn {turn}",
+    "description": "Chapter header above Turn 1 of a checkpoint fork",
+    "slots": {
+      "source": "Source thread title or interactive thread peek link"
+    },
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Source thread title"
+      },
+      "turn": {
+        "type": "number",
+        "description": "1-based checkpoint turn number"
+      }
+    }
+  },
   "timeline.markers.notice": "Notice",
   "timeline.markers.warning": "Warning",
   "timeline.media.attachedFile": "Attached file",

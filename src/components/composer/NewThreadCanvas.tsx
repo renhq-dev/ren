@@ -1,6 +1,7 @@
 import {
   createEffect,
   createMemo,
+  createSignal,
   on,
   onCleanup,
   onMount,
@@ -8,14 +9,19 @@ import {
   untrack,
   type JSX,
 } from "solid-js";
+import Split from "lucide-solid/icons/split";
 import {
   ghostExit,
   measureComposerAnchor,
   type ComposerStageAnchor,
 } from "../../lib/composer/composerStage";
 import { t } from "../../lib/i18n/runtime";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { addFlightPart } from "../../lib/platform/keyboardFlight";
 import { attachScrollFade, SCROLL_FADE_LG } from "../../lib/motion/scrollFade";
+import type { ForkDraftContext } from "../../lib/threads/newThreadStore";
+import { Button } from "../ui/Button";
+import { ReadingDialog, ReadingHeader } from "../ui/ReadingDialog";
 import styles from "./NewThreadCanvas.module.css";
 
 interface NewThreadCanvasProps {
@@ -23,6 +29,11 @@ interface NewThreadCanvasProps {
   held?: boolean;
   selector: JSX.Element;
   forkSourceTitle?: string | null;
+  forkContext?: ForkDraftContext | null;
+  onRemoveFork?: (() => void) | undefined;
+  onRetryFork?: (() => void) | undefined;
+  hostId?: string | null;
+  isMobile?: boolean;
   noHarnesses?: boolean;
   harnessSetup?: JSX.Element;
   hostSetup?: JSX.Element;
@@ -35,12 +46,39 @@ interface NewThreadCanvasProps {
 
 let lingeringGhost: (() => void) | null = null;
 
+function formatForkScope(fork: Pick<ForkDraftContext, "turnNumber" | "totalTurns">): string {
+  if (fork.turnNumber !== null) {
+    if (fork.totalTurns !== null && fork.totalTurns > fork.turnNumber) {
+      return t("composer.fork.upToTurnOfTotal", {
+        turn: fork.turnNumber,
+        total: fork.totalTurns,
+      });
+    }
+    return t("composer.fork.upToTurn", { turn: fork.turnNumber });
+  }
+  return t("composer.fork.fullHistory");
+}
+
 export function NewThreadCanvas(props: NewThreadCanvasProps) {
   let canvasEl: HTMLDivElement | undefined;
   let innerEl: HTMLDivElement | undefined;
   let slotEl: HTMLDivElement | undefined;
   let belowEl: HTMLDivElement | undefined;
+  let previewBtnEl: HTMLButtonElement | undefined;
+  let previewOpenerEl: HTMLElement | null = null;
+  const [previewOpen, setPreviewOpen] = createSignal(false);
+  const [previewByKeyboard, setPreviewByKeyboard] = createSignal(false);
   const centered = createMemo(() => Boolean(props.centered) && !props.noHarnesses);
+  const forkSourceTitle = createMemo(
+    () => props.forkContext?.sourceTitle ?? props.forkSourceTitle ?? null,
+  );
+  const previewFork = createMemo(() => {
+    if (!previewOpen()) return null;
+    const fork = props.forkContext;
+    return fork && fork.text !== null ? fork : null;
+  });
+  const onRemoveFork = createMemo(() => props.onRemoveFork);
+  const onRetryFork = createMemo(() => props.onRetryFork);
 
   const syncLift = () => {
     const anchor = centered() ? measureComposerAnchor(canvasEl, slotEl, props.bottomInset) : null;
@@ -106,6 +144,14 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
     props.onLift?.(0);
   });
 
+  const openPreview = (e: MouseEvent) => {
+    previewOpenerEl = e.currentTarget as HTMLElement;
+    setPreviewByKeyboard(isKeyboardActivation(e));
+    setPreviewOpen(true);
+  };
+
+  const closePreview = () => setPreviewOpen(false);
+
   return (
     <div
       ref={(el) => {
@@ -135,24 +181,89 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
           }
         >
           <div class={styles.hero}>
-            <h1
-              class={styles.heading}
-              data-tooltip={
-                props.forkSourceTitle
-                  ? t("composer.newThread.forkOf", { title: props.forkSourceTitle })
-                  : undefined
-              }
-              data-tooltip-overflow="true"
-            >
-              <Show when={props.forkSourceTitle} fallback={t("composer.newThread.prompt")}>
-                {(title) => (
-                  <span class={styles.fork}>
-                    <span class={styles.forkLead}>{t("composer.newThread.forkLead")}</span>
-                    <span class={styles.forkSource}>{title()}</span>
-                  </span>
-                )}
+            <div class={styles.headingGroup}>
+              <h1
+                class={styles.heading}
+                data-tooltip={(() => {
+                  const title = forkSourceTitle();
+                  return title ? t("composer.newThread.forkOf", { title }) : undefined;
+                })()}
+                data-tooltip-overflow="true"
+              >
+                <Show when={forkSourceTitle()} fallback={t("composer.newThread.prompt")}>
+                  {(title) => (
+                    <span class={styles.fork}>
+                      <span class={styles.forkLead}>{t("composer.newThread.forkLead")}</span>
+                      <span class={styles.forkSource}>{title()}</span>
+                    </span>
+                  )}
+                </Show>
+              </h1>
+              <Show when={props.forkContext}>
+                {(fork) => {
+                  const hasError = () => Boolean(fork().error && fork().text === null);
+                  const scopeLabel = () => {
+                    if (fork().refreshing) return t("composer.fork.updatingContext");
+                    if (hasError()) return t("composer.fork.updateFailed");
+                    return formatForkScope(fork());
+                  };
+                  return (
+                    <div class={styles.forkMeta} data-fork-meta="">
+                      <span
+                        class={`${styles.forkScope} ${hasError() ? styles.forkScopeError : ""}`}
+                        aria-live="polite"
+                      >
+                        {scopeLabel()}
+                      </span>
+                      <div class={styles.forkActions}>
+                        <Show
+                          when={hasError() && onRetryFork()}
+                          fallback={
+                            <Button
+                              ref={(el) => (previewBtnEl = el)}
+                              variant="ghost"
+                              size="sm"
+                              class={styles.forkAction}
+                              disabled={fork().refreshing || fork().text === null}
+                              aria-haspopup="dialog"
+                              onClick={openPreview}
+                            >
+                              {t("composer.fork.preview")}
+                            </Button>
+                          }
+                        >
+                          {(retry) => (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              class={styles.forkAction}
+                              onClick={() => retry()()}
+                            >
+                              {t("composer.fork.retry")}
+                            </Button>
+                          )}
+                        </Show>
+                        <Show when={onRemoveFork()}>
+                          {(remove) => (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              class={styles.forkAction}
+                              onClick={() => {
+                                setPreviewOpen(false);
+                                remove()();
+                              }}
+                            >
+                              {t("composer.fork.remove")}
+                            </Button>
+                          )}
+                        </Show>
+                      </div>
+                    </div>
+                  );
+                }}
               </Show>
-            </h1>
+            </div>
             <div class={styles.pills}>{props.selector}</div>
           </div>
         </Show>
@@ -176,6 +287,53 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
       >
         {props.hostSetup}
       </div>
+      <ReadingDialog
+        kind="transcript"
+        when={previewFork()}
+        sheet={Boolean(props.isMobile)}
+        byKeyboard={previewByKeyboard()}
+        aria-label={t("composer.fork.previewDialogLabel")}
+        data-host-id={props.hostId ?? ""}
+        data-fork-preview-dialog=""
+        returnFocus={() => previewOpenerEl ?? previewBtnEl ?? null}
+        onClose={closePreview}
+      >
+        {(fork) => (
+          <>
+            <ReadingHeader
+              title={t("composer.newThread.forkOf", { title: fork().sourceTitle })}
+              leading={
+                <Split
+                  size={14}
+                  strokeWidth={1.85}
+                  class={styles.previewIcon ?? ""}
+                  aria-hidden="true"
+                />
+              }
+              subtitle={formatForkScope(fork())}
+              closeLabel={t("composer.fork.closePreview")}
+              onClose={closePreview}
+            />
+            <div class={styles.previewFrame}>
+              <div
+                ref={(el) => {
+                  attachScrollFade(el);
+                }}
+                class={styles.previewBody}
+                tabIndex={0}
+                role="region"
+                aria-label={t("composer.fork.previewRegionLabel")}
+              >
+                <div class={styles.previewWell}>
+                  <pre class={styles.previewText} data-selectable="true">
+                    {fork().text ?? ""}
+                  </pre>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+      </ReadingDialog>
     </div>
   );
 }

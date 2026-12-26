@@ -13,7 +13,12 @@ import {
   type LocationRecord,
   type TerminalLocationSections,
 } from "../../lib/terminals/terminalLocations";
-import type { HarnessSwitch, TimelineItem } from "../../lib/timeline/timeline";
+import {
+  FORK_ORIGIN_TYPE,
+  type ForkOrigin,
+  type HarnessSwitch,
+  type TimelineItem,
+} from "../../lib/timeline/timeline";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import designClip from "./design-clip.mp4";
 
@@ -367,6 +372,39 @@ export function assistantReply(text: string): TimelineItem {
 
 export function userMessage(text: string): TimelineItem {
   return { key: "design-user", type: "user_message", text, messageId: "m-user" };
+}
+
+export function forkChapters(sourceAgentId: string | null, stress: boolean): TimelineItem[] {
+  const entries: Array<[string, ForkOrigin]> = [
+    [
+      "design-fork-linked",
+      {
+        sourceAgentId,
+        sourceTitle: stress ? STRESS_THREAD_TITLE : "Stream cache latency",
+        turnNumber: 3,
+        totalTurns: 5,
+      },
+    ],
+    [
+      "design-fork-plain",
+      {
+        sourceAgentId: null,
+        sourceTitle: stress ? STRESS_THREAD_TITLE : "Auth refresh",
+        turnNumber: null,
+        totalTurns: null,
+      },
+    ],
+    [
+      "design-fork-legacy",
+      {
+        sourceAgentId: null,
+        sourceTitle: null,
+        turnNumber: null,
+        totalTurns: null,
+      },
+    ],
+  ];
+  return entries.map(([key, forkOrigin]) => ({ key, type: FORK_ORIGIN_TYPE, forkOrigin }));
 }
 
 const DESIGN_UPLOADS = "/Users/sam/.ren-daemon/uploads";

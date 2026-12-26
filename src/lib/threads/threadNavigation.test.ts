@@ -229,7 +229,21 @@ describe("createThreadNavigation contract", () => {
     const fresh = ctx.nav.forkThread("b");
     must(ctx.forks[1]).resolve(att);
     await fresh;
-    expect(ctx.startForkDraft).toHaveBeenCalledWith(expect.objectContaining({ id: "b" }), att);
+    expect(ctx.startForkDraft).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "b" }),
+      att,
+      undefined,
+    );
+
+    const boundary = { boundaryMessageId: "m3" };
+    const checkpoint = ctx.nav.forkThread("b", boundary);
+    must(ctx.forks[2]).resolve(att);
+    await checkpoint;
+    expect(ctx.startForkDraft).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: "b" }),
+      att,
+      boundary,
+    );
     ctx.dispose();
 
     const empty = setup([{ url: "/" }], { ids: [] });

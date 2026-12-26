@@ -28,6 +28,7 @@ import {
   designClipSrc,
   DONE_STEP_ITEMS,
   AMBIGUOUS_SWITCH_CATALOG,
+  forkChapters,
   harnessSwitch,
   INLINE_TOKENS_SAMPLE,
   LIGHTBOX_PHOTOS,
@@ -597,12 +598,15 @@ export function TimelineSection() {
 
       <Specimen
         title="Chapter dividers"
-        source="provider_switch compaction api_key_switch"
-        note="A switch that changes harness names the harness, account, and model on each side, and a model-only switch names just the models. Phones put each side on its own line with the arrow ending the first."
+        source="provider_switch compaction api_key_switch fork_origin"
+        note="A switch that changes harness names the harness, account, and model on each side, and a model-only switch names just the models. Phones put each side on its own line with the arrow ending the first. Fork headers link same-host live sources to ThreadPeek and fall back to calm plain text when deleted, cross-host, or legacy."
         wide
       >
         <WidthFrame>
-          <div class={styles.column}>
+          <div class={styles.column} data-host-id="">
+            <For each={forkChapters(threads()[0]?.id ?? null, copy(false, true))}>
+              {(item) => <TimelineRow item={item} threads={threads()} />}
+            </For>
             <HarnessScopeContext.Provider value={{ catalog: () => SWITCH_CATALOG }}>
               <TimelineRow
                 item={harnessSwitch("harness", {

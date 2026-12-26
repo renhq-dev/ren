@@ -1,6 +1,7 @@
 import { createSignal, Show } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ForkDraftContext } from "../../lib/threads/newThreadStore";
 import { NewThreadCanvas } from "./NewThreadCanvas";
 
 let dispose: (() => void) | null = null;
@@ -183,5 +184,116 @@ describe("NewThreadCanvas", () => {
 
     setCentered(false);
     expect(stageObservers()[0]?.disconnected).toBe(true);
+  });
+
+  it("renders fork scope, opens ReadingDialog preview with Escape focus return, and handles Remove and Retry", async () => {
+    const onRemoveFork = vi.fn();
+    const onRetryFork = vi.fn();
+    const [forkContext, setForkContext] = createSignal<ForkDraftContext | null>({
+      sourceTitle: "Stream cache latency",
+      turnNumber: 3,
+      totalTurns: 5,
+      text: "## Prior conversation\n\nUser: Check ring buffer\nAssistant: Measured 6.4ms.",
+      refreshing: false,
+      error: null,
+      portable: false,
+    });
+    const root = document.createElement("div");
+    document.body.append(root);
+    dispose = render(
+      () => (
+        <NewThreadCanvas
+          bottomInset={0}
+          forkContext={forkContext()}
+          onRemoveFork={onRemoveFork}
+          onRetryFork={onRetryFork}
+          hostId={null}
+          selector={<button type="button">ren</button>}
+        />
+      ),
+      root,
+    );
+
+    const meta = () => root.querySelector<HTMLElement>("[data-fork-meta]");
+    expect(meta()?.textContent).toContain("Up to turn 3 of 5");
+
+    const previewBtn = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent === "Preview",
+    )!;
+    const removeBtn = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent === "Remove",
+    )!;
+    expect(previewBtn).toBeDefined();
+    expect(removeBtn).toBeDefined();
+
+    previewBtn.focus();
+    previewBtn.click();
+    const dialog = () => document.body.querySelector<HTMLElement>("[data-fork-preview-dialog]");
+    expect(dialog()).not.toBeNull();
+    expect(dialog()?.textContent).toContain("Fork of Stream cache latency");
+    expect(dialog()?.textContent).toContain("Up to turn 3 of 5");
+    expect(dialog()?.querySelector('[data-selectable="true"]')?.textContent).toContain(
+      "Measured 6.4ms.",
+    );
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await vi.waitFor(() => {
+      expect(dialog()).toBeNull();
+    });
+    expect(document.activeElement).toBe(previewBtn);
+
+    setForkContext({
+      sourceTitle: "Stream cache latency",
+      turnNumber: null,
+      totalTurns: 5,
+      text: "Full transcript text",
+      refreshing: false,
+      error: null,
+      portable: false,
+    });
+    expect(meta()?.textContent).toContain("Full history");
+
+    setForkContext({
+      sourceTitle: "Stream cache latency",
+      turnNumber: 3,
+      totalTurns: 3,
+      text: "Turn 3 text",
+      refreshing: false,
+      error: null,
+      portable: false,
+    });
+    expect(meta()?.textContent).toContain("Up to turn 3");
+    expect(meta()?.textContent).not.toContain("of 3");
+
+    setForkContext({
+      sourceTitle: "Stream cache latency",
+      turnNumber: 3,
+      totalTurns: 5,
+      text: null,
+      refreshing: true,
+      error: null,
+      portable: true,
+    });
+    expect(meta()?.textContent).toContain("Updating context…");
+    expect(previewBtn.disabled).toBe(true);
+
+    setForkContext({
+      sourceTitle: "Stream cache latency",
+      turnNumber: 3,
+      totalTurns: 5,
+      text: null,
+      refreshing: false,
+      error: "Update the ren host to build portable fork context.",
+      portable: true,
+    });
+    expect(meta()?.textContent).toContain("Couldn't update context");
+    const retryBtn = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent === "Retry",
+    )!;
+    retryBtn.click();
+    expect(onRetryFork).toHaveBeenCalledTimes(1);
+
+    removeBtn.click();
+    expect(onRemoveFork).toHaveBeenCalledTimes(1);
   });
 });

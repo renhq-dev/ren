@@ -1,12 +1,22 @@
-import { createMemo, Show, untrack, type JSX } from "solid-js";
+import { createMemo, Show, untrack, useContext, type JSX } from "solid-js";
+import type { RenAgent } from "@ren/client";
 import ArrowsToAxis from "lucide-solid/icons/arrows-to-axis-horizontal";
 import CircleAlert from "lucide-solid/icons/circle-exclamation-point";
 import Info from "lucide-solid/icons/info";
 import KeyRound from "lucide-solid/icons/key-round";
+import Split from "lucide-solid/icons/split";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
 import Undo2 from "lucide-solid/icons/undo-2";
+import {
+  hostIdFromKey,
+  isRemoteHostKey,
+  PrimaryHostContext,
+  toHostKey,
+} from "../../lib/daemon/hostRef";
+import { threadDisplayName } from "../../lib/daemon/threads";
 import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
 import { t } from "../../lib/i18n/runtime";
+import { THREAD_LINK_CLASS } from "../../lib/links";
 import { formatTokenCount } from "../../lib/threads/activeWork";
 import { API_KEY_ON_LABEL, formatApiKeySwitchLabel } from "../../lib/usage/apiKeyFallback";
 import {
@@ -23,17 +33,19 @@ import {
   shouldShowHarnessPrefix,
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
-import type { HarnessSwitch, NoticeLevel } from "../../lib/timeline/timeline";
+import type { ForkOrigin, HarnessSwitch, NoticeLevel } from "../../lib/timeline/timeline";
 import {
   formatHarnessSwitchAriaLabel,
   resolveModelLabel,
   resolveSwitchHarnessLabel,
 } from "../../lib/timeline/turnCards";
 import { AccountTag } from "../ui/AccountTag";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { Callout, DiagnosticBlock, type CalloutTone } from "../ui/Callout";
 import { EditorialCompactCard } from "../ui/EditorialCard";
 import { HarnessIcon } from "../ui/HarnessIcon";
+import { Localized } from "../ui/Localized";
 import { ModelIcon } from "../ui/ModelIcon";
 import { createArrival } from "./MessageCard";
 import styles from "./TimelineRow.module.css";
@@ -329,6 +341,114 @@ export function ApiKeyRule(props: {
           </Show>
           <span class={`${styles.ruleText} ${styles.ruleTo}`}>
             {formatApiKeySwitchLabel(props.text)}
+          </span>
+        </span>
+      </div>
+    </Chapter>
+  );
+}
+
+export function ForkChapterRule(props: {
+  itemKey: string;
+  arrival?: ArrivalMotion | null | undefined;
+  origin: ForkOrigin;
+  threadId?: string | null | undefined;
+  hostId?: string | null | undefined;
+  threads?: readonly RenAgent[] | undefined;
+}) {
+  const primaryHostId = useContext(PrimaryHostContext);
+  const sameHostSource = createMemo(() => {
+    const raw = props.origin.sourceAgentId?.trim();
+    if (!raw) return null;
+    const currentHost = props.hostId ?? null;
+    if (isRemoteHostKey(raw)) {
+      if (hostIdFromKey(raw) !== currentHost) return null;
+      return (
+        props.threads?.find(
+          (thread) => !thread.archivedAt && thread.id === raw && thread.id !== props.threadId,
+        ) ?? null
+      );
+    }
+    const targetKey = toHostKey(currentHost, raw, primaryHostId());
+    return (
+      props.threads?.find(
+        (thread) => !thread.archivedAt && thread.id === targetKey && thread.id !== props.threadId,
+      ) ?? null
+    );
+  });
+  const sourceTitle = createMemo(() => {
+    const explicit = props.origin.sourceTitle?.trim();
+    if (explicit) return explicit;
+    const live = sameHostSource();
+    return live ? threadDisplayName(live) : null;
+  });
+  const turnNumber = () => props.origin.turnNumber;
+
+  const renderSource = (children: JSX.Element) => (
+    <Show
+      when={sameHostSource()}
+      fallback={
+        <span
+          class={styles.ruleForkSource}
+          data-tooltip={sourceTitle() ?? undefined}
+          data-tooltip-overflow="true"
+        >
+          {children}
+        </span>
+      }
+    >
+      {(live) => (
+        <BaseButton
+          class={`${THREAD_LINK_CLASS} ${styles.ruleForkLink}`}
+          data-thread-id={live().id}
+          data-host-id={props.hostId ?? ""}
+        >
+          <span class={styles.ruleForkSourceLabel}>{children}</span>
+        </BaseButton>
+      )}
+    </Show>
+  );
+
+  return (
+    <Chapter itemKey={props.itemKey} arrival={props.arrival}>
+      <div class={styles.rule} data-fork-chapter="">
+        <span class={styles.ruleFork}>
+          <Split size={13} strokeWidth={1.85} class={styles.ruleIcon ?? ""} aria-hidden="true" />
+          <span class={styles.ruleForkContent}>
+            <Show
+              when={sourceTitle()}
+              fallback={
+                <span class={styles.ruleText}>
+                  {(() => {
+                    const turn = turnNumber();
+                    return turn !== null
+                      ? t("timeline.markers.forkedFromEarlierTurn", { turn })
+                      : t("timeline.markers.forkedFromEarlier");
+                  })()}
+                </span>
+              }
+            >
+              {(title) => (
+                <Show
+                  when={turnNumber()}
+                  fallback={
+                    <Localized
+                      id="timeline.markers.forkedFrom"
+                      params={{ title: title() }}
+                      slots={{ source: renderSource }}
+                    />
+                  }
+                >
+                  {(turn) => (
+                    <Localized
+                      id="timeline.markers.forkedFromTurn"
+                      params={{ title: title(), turn: turn() }}
+                      slots={{ source: renderSource }}
+                    />
+                  )}
+                </Show>
+              )}
+            </Show>
           </span>
         </span>
       </div>

@@ -17,8 +17,8 @@
     },
     "composer": {
       "status": "draft",
-      "sourceDigest": "d4db17ae413c30758740974cdeca97c28d92f996fa3253d4448eca4061bc6175",
-      "translationDigest": "3bd7dae48d48841ddfa8d79227e44a125d7f8cb32f636ed62906d2fbee6249f5",
+      "sourceDigest": "6c72ec26a8336a145cc185e8989da823212692d2164c6abcd8888d8a23ec9b18",
+      "translationDigest": "fa162c419f68ed619161cfa4b2832cadca747379d62ed5a3f852f2d98f0b067a",
       "glossaryRevision": "0809f4df4730bb0a20db7c745a9acb889cc7b060a09dea52760f9acfe635e3d3"
     },
     "errors": {
@@ -113,8 +113,8 @@
     },
     "timeline": {
       "status": "draft",
-      "sourceDigest": "87852af3744232af81512da7ce1d4f9252c82c164a1496fb79a3fb470d307369",
-      "translationDigest": "0d6cdb060737255898fae6755b6ebbdda60ccf0dda1466415eb7e5b4dc29c438",
+      "sourceDigest": "6511db2a65f088c2bb28e5f156e3b98f76d6476815ed3a2d00aad8ae731e6e33",
+      "translationDigest": "0dd76eebac20bbc55e5d46a0d264f1f591b739aad06ca49e91a4776d866f316b",
       "glossaryRevision": "0809f4df4730bb0a20db7c745a9acb889cc7b060a09dea52760f9acfe635e3d3"
     },
     "ui": {

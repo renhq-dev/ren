@@ -26,6 +26,7 @@ import { createDelayedPending } from "../../lib/pending";
 import {
   describeQueueAttachment,
   formatBytes,
+  isForkTranscript,
   isVideoQueueAttachment,
   type QueueAttachment,
 } from "../../lib/composer/queue";
@@ -289,7 +290,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
   const onClearSystemPrompt = createMemo(() => props.onClearSystemPrompt);
   const videoAttachments = createMemo(() => props.fileAttachments.filter(isVideoQueueAttachment));
   const otherFileAttachments = createMemo(() =>
-    props.fileAttachments.filter((att) => !isVideoQueueAttachment(att)),
+    props.fileAttachments.filter((att) => !isVideoQueueAttachment(att) && !isForkTranscript(att)),
   );
   const videoUploads = createMemo(() => props.uploads.filter(isVideoUpload));
   const fileUploads = createMemo(() => props.uploads.filter((upload) => !isVideoUpload(upload)));

@@ -395,6 +395,10 @@
   contain: layout style;
 }
 
+.chapter:first-child {
+  margin-top: 0;
+}
+
 .rule {
   display: flex;
   align-items: center;
@@ -497,6 +501,94 @@
 .ruleCount {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
+}
+
+.ruleFork {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: calc(100% - 4 * var(--space-3));
+  padding: 2px 6px;
+}
+
+.ruleForkContent {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+}
+
+.ruleForkSource {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.ruleForkLink {
+  display: inline-flex;
+  align-items: baseline;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0 -2px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--radius-2xs);
+  background: transparent;
+  font: inherit;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--dur-press) var(--ease-out);
+}
+
+.ruleForkSourceLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (any-hover: hover) {
+  .ruleForkLink:hover {
+    color: var(--text-primary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+.ruleForkLink:active {
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+
+.ruleForkLink:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .ruleForkLink {
+    position: relative;
+  }
+
+  .ruleForkLink::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: -6px;
+    right: -6px;
+    height: 44px;
+    transform: translateY(-50%);
+  }
 }
 
 .notice {

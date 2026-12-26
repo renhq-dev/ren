@@ -151,6 +151,7 @@ function setup(
     initialAgents?: RenAgent[];
     initialSelected?: string | null;
     remoteCatalog?: HarnessCatalogEntry[];
+    buildForkContext?: ReturnType<typeof fakeDaemon>["buildForkContext"];
   } = {},
 ) {
   return createRoot((dispose) => {
@@ -196,6 +197,7 @@ function setup(
         connState,
         selectedId,
         setSelectedId,
+        ...(opts.buildForkContext ? { buildForkContext: opts.buildForkContext } : {}),
         createThread: (options) =>
           new Promise<void>((resolve, reject) => calls.push({ options, resolve, reject })),
       }),
@@ -613,15 +615,17 @@ describe("newThreadStore", () => {
 
   it("holds submit during uploads, drops uploads on discard or host switch, and renews retry ids on new attachment", () => {
     ctx.store.openDraft();
-    ctx.store.startForkDraft(agent("a1"), {
-      type: "text",
-      mimeType: "text/plain",
-      contextKind: "chat_history",
-      text: "User: hi",
-    });
     const { sessionId, onUpdateFiles } = ctx.store.composerDraft()!;
-    onUpdateFiles((d) => startUploads(d, [pendingUpload("u1")]), sessionId);
-    onUpdateFiles((d) => startImages(d, [image("i1")]), sessionId);
+    onUpdateFiles(
+      (d) => ({
+        ...startImages(startUploads(d, [pendingUpload("u1")]), [image("i1")]),
+        attachments: [
+          ...d.attachments,
+          { type: "text", mimeType: "text/plain", title: "Notes", text: "keep me" },
+        ],
+      }),
+      sessionId,
+    );
     expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
 
     ctx.store.selectHost("srv_gpu");
@@ -1450,5 +1454,197 @@ describe("newThreadStore", () => {
       ctx.store.composerDraft()!.modelId,
       ctx.store.composerDraft()!.permissionId,
     ]).toEqual(["codex", "gpt-next", "full"]);
+  });
+
+  it("tracks forkSourceRef, clears fork context without losing user draft, and re-fetches portable fork context race-safely across host switches", async () => {
+    const forkRequests: Array<{
+      threadId: string;
+      options: Parameters<NonNullable<ReturnType<typeof fakeDaemon>["buildForkContext"]>>[1];
+      deferred: PromiseWithResolvers<
+        Awaited<ReturnType<NonNullable<ReturnType<typeof fakeDaemon>["buildForkContext"]>>>
+      >;
+    }> = [];
+    const remoteWs = workspace("srv_gpu:w-remote", "p-remote");
+    reopen({
+      initialWorkspaces: [workspace("w1"), remoteWs],
+      remoteCatalog: [must(catalog[0])],
+      buildForkContext: (threadId, options) => {
+        const deferred =
+          Promise.withResolvers<
+            Awaited<ReturnType<NonNullable<ReturnType<typeof fakeDaemon>["buildForkContext"]>>>
+          >();
+        forkRequests.push({ threadId, options, deferred });
+        return deferred.promise;
+      },
+    });
+    const source = agent("a1", { title: "Stream cache latency" });
+    const boundary = { boundaryMessageId: "m3" };
+    ctx.store.startForkDraft(
+      source,
+      {
+        type: "text",
+        mimeType: "text/plain",
+        contextKind: "chat_history",
+        title: "Chat history",
+        text: "Host-A bundle at /Users/host-a/handoffs/b1",
+        forkSource: {
+          agentId: "a1",
+          title: "Stream cache latency",
+          turnNumber: 3,
+          totalTurns: 5,
+        },
+      },
+      boundary,
+    );
+
+    expect(ctx.store.forkSourceRef()).toEqual({ threadId: "a1", hostId: null, boundary });
+    expect(ctx.store.forkContext()).toEqual({
+      sourceTitle: "Stream cache latency",
+      turnNumber: 3,
+      totalTurns: 5,
+      text: "Host-A bundle at /Users/host-a/handoffs/b1",
+      refreshing: false,
+      error: null,
+      portable: false,
+    });
+
+    ctx.store.composerDraft()!.onTextChange("Try ring buffer instead");
+    ctx.store.selectHost("srv_gpu");
+    expect(ctx.store.composerDraft()!.attachments).toEqual([]);
+    expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
+    expect(ctx.store.composerDraft()!.blockedReason).toBe("Updating context…");
+    expect(ctx.store.forkContext()).toMatchObject({
+      sourceTitle: "Stream cache latency",
+      turnNumber: 3,
+      totalTurns: 5,
+      text: null,
+      refreshing: true,
+      error: null,
+      portable: true,
+    });
+    expect(forkRequests).toHaveLength(1);
+    expect(must(forkRequests[0])).toMatchObject({
+      threadId: "a1",
+      options: { boundaryMessageId: "m3", portable: true },
+    });
+
+    ctx.store.selectHost(null);
+    expect(forkRequests).toHaveLength(2);
+    expect(must(forkRequests[1])).toMatchObject({
+      threadId: "a1",
+      options: { boundaryMessageId: "m3", portable: false },
+    });
+
+    must(forkRequests[0]).deferred.resolve({
+      type: "text",
+      mimeType: "text/plain",
+      contextKind: "chat_history",
+      title: "Chat history",
+      text: "Stale portable payload",
+      forkSource: { agentId: "a1", title: "Stream cache latency", turnNumber: 3, totalTurns: 5 },
+    });
+    await settle();
+    expect(ctx.store.forkContext()?.refreshing).toBe(true);
+    expect(ctx.store.composerDraft()!.attachments).toEqual([]);
+
+    must(forkRequests[1]).deferred.resolve({
+      type: "text",
+      mimeType: "text/plain",
+      contextKind: "chat_history",
+      title: "Chat history",
+      text: "Fresh Host-A bundle payload",
+      forkSource: { agentId: "a1", title: "Stream cache latency", turnNumber: 3, totalTurns: 5 },
+    });
+    await settle();
+    expect(ctx.store.forkContext()).toMatchObject({
+      text: "Fresh Host-A bundle payload",
+      refreshing: false,
+      error: null,
+      portable: false,
+    });
+    expect(ctx.store.composerDraft()!.canSubmit).toBe(true);
+
+    ctx.store.selectLocation({
+      kind: "workspace",
+      workspaceId: remoteWs.id,
+      projectId: "p-remote",
+    });
+    expect(forkRequests).toHaveLength(3);
+    expect(must(forkRequests[2])).toMatchObject({
+      threadId: "a1",
+      options: { boundaryMessageId: "m3", portable: true },
+    });
+    expect(ctx.store.composerDraft()!.attachments).toEqual([]);
+    must(forkRequests[2]).deferred.reject(
+      new Error("Update the ren host to build portable fork context."),
+    );
+    await settle();
+    expect(ctx.store.forkContext()).toMatchObject({
+      text: null,
+      refreshing: false,
+      error: "Update the ren host to build portable fork context.",
+      portable: true,
+    });
+    expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
+    await ctx.store.composerDraft()!.onSubmit();
+    expect(ctx.calls).toHaveLength(0);
+
+    ctx.store.retryForkContext();
+    expect(forkRequests).toHaveLength(4);
+    must(forkRequests[3]).deferred.resolve({
+      type: "text",
+      mimeType: "text/plain",
+      contextKind: "chat_history",
+      title: "Chat history",
+      text: "Portable scrubbed payload",
+      forkSource: { agentId: "a1", title: "Stream cache latency", turnNumber: 3, totalTurns: 5 },
+    });
+    await settle();
+    expect(ctx.store.forkContext()).toMatchObject({
+      text: "Portable scrubbed payload",
+      refreshing: false,
+      error: null,
+      portable: true,
+    });
+
+    const s = ctx.store.composerDraft()!.sessionId;
+    ctx.store.composerDraft()!.onUpdateFiles(
+      (d) => ({
+        ...d,
+        attachments: [
+          ...d.attachments,
+          { type: "text", mimeType: "text/plain", title: "User note", text: "Keep this" },
+        ],
+      }),
+      s,
+    );
+    ctx.store.clearForkContext();
+    expect(ctx.store.forkSourceTitle()).toBeNull();
+    expect(ctx.store.forkContext()).toBeNull();
+    expect(ctx.store.composerDraft()!.text).toBe("Try ring buffer instead");
+    expect(ctx.store.composerDraft()!.attachments).toEqual([
+      { type: "text", mimeType: "text/plain", title: "User note", text: "Keep this" },
+    ]);
+
+    ctx.store.startForkDraft(source, {
+      type: "text",
+      mimeType: "text/plain",
+      contextKind: "chat_history",
+      title: "Chat history",
+      text: "Host-A full history",
+      forkSource: { agentId: "a1", title: "Stream cache latency", turnNumber: null, totalTurns: 4 },
+    });
+    ctx.store.composerDraft()!.onTextChange("Continue from here");
+    void ctx.store.composerDraft()!.onSubmit();
+    const sentId = must(ctx.calls[0]).options.rawThreadId;
+    const optimisticItems = ctx.optimistic.messagesFor(sentId);
+    expect(optimisticItems).toHaveLength(1);
+    expect(must(optimisticItems[0]).item.files).toEqual([{ fileName: "User note", kind: "text" }]);
+    expect(must(optimisticItems[0]).item.forkOrigin).toEqual({
+      sourceAgentId: "a1",
+      sourceTitle: "Stream cache latency",
+      turnNumber: null,
+      totalTurns: 4,
+    });
   });
 });

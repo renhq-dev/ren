@@ -28,6 +28,16 @@
   "timeline.markers.compactedTokens": "{tokens} トークン",
   "timeline.markers.contextCompacted": "コンテキストを圧縮しました",
   "timeline.markers.error": "エラー",
+  "timeline.markers.forkedFrom": {
+    "rich": true,
+    "message": "<source>{title}</source> からフォーク"
+  },
+  "timeline.markers.forkedFromEarlier": "以前のスレッドからフォーク",
+  "timeline.markers.forkedFromEarlierTurn": "以前のスレッドからフォーク、ターン {turn}",
+  "timeline.markers.forkedFromTurn": {
+    "rich": true,
+    "message": "<source>{title}</source> からフォーク、ターン {turn}"
+  },
   "timeline.markers.notice": "お知らせ",
   "timeline.markers.warning": "警告",
   "timeline.media.attachedFile": "添付ファイル",

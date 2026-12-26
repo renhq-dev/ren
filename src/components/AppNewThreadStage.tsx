@@ -127,6 +127,15 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
       onAnchor={(anchor) => props.onAnchor(anchor)}
       exitRef={(exit) => props.exitRef(exit)}
       forkSourceTitle={app.newThread.forkSourceTitle()}
+      forkContext={app.newThread.forkContext()}
+      onRemoveFork={() => {
+        if (!app.stage.holding()) app.newThread.clearForkContext();
+      }}
+      onRetryFork={() => {
+        if (!app.stage.holding()) app.newThread.retryForkContext();
+      }}
+      hostId={app.newThread.newThreadHostId()}
+      isMobile={app.layout.isMobile()}
       noHarnesses={app.harnessBlocked()}
       harnessSetup={
         <LazyBoundary

@@ -129,6 +129,15 @@
   gap: var(--space-3);
 }
 
+.headingGroup {
+  width: 100%;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .heading {
   font-family: var(--font-display);
   font-size: var(--text-prose-h1);
@@ -189,4 +198,79 @@
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--accent);
+}
+
+.forkMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
+  max-width: 100%;
+  min-height: 28px;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-muted);
+}
+
+.forkScope {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: var(--space-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.forkScopeError {
+  color: var(--danger-text);
+}
+
+.forkActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+.forkAction {
+  --button-pad-x: var(--space-2);
+}
+
+.previewIcon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.previewFrame {
+  composes: focusFrame from "../../styles/scroll.module.css";
+}
+
+.previewBody {
+  composes: body from "../../styles/scroll.module.css";
+  composes: focusPane from "../../styles/scroll.module.css";
+  touch-action: pan-y;
+  padding: var(--space-4) var(--pad-surface-x)
+    calc(var(--space-5) + var(--reading-safe-bottom, 0px));
+}
+
+.previewWell {
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-surface);
+}
+
+.previewText {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-prose-leading);
+  letter-spacing: 0;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

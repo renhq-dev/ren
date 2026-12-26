@@ -46,6 +46,7 @@ import {
 } from "../../lib/threads/threadActions";
 import {
   API_KEY_SWITCH_TYPE,
+  FORK_ORIGIN_TYPE,
   userVideoSrc,
   type TimelineItem,
   type UserFileRef,
@@ -65,6 +66,7 @@ import { ThreadMessageCard } from "./ThreadMessageCard";
 import {
   ApiKeyRule,
   CompactionRule,
+  ForkChapterRule,
   HarnessSwitchRule,
   TimelineErrorCard,
   TimelineNotice,
@@ -612,6 +614,18 @@ export function TimelineRow(props: TimelineRowProps) {
       </Match>
       <Match when={item().type === API_KEY_SWITCH_TYPE}>
         <ApiKeyRule itemKey={item().key} arrival={props.arrival} text={item().text ?? ""} />
+      </Match>
+      <Match when={item().type === FORK_ORIGIN_TYPE ? item().forkOrigin : undefined}>
+        {(origin) => (
+          <ForkChapterRule
+            itemKey={item().key}
+            arrival={props.arrival}
+            origin={origin()}
+            threadId={props.threadId}
+            hostId={props.hostId}
+            threads={props.threads}
+          />
+        )}
       </Match>
       <Match when={item().type === "notification"}>
         <TimelineNotice

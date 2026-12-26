@@ -28,6 +28,16 @@
   "timeline.markers.compactedTokens": "{tokens} tokens",
   "timeline.markers.contextCompacted": "內容視窗已壓縮",
   "timeline.markers.error": "錯誤",
+  "timeline.markers.forkedFrom": {
+    "rich": true,
+    "message": "分岔自 <source>{title}</source>"
+  },
+  "timeline.markers.forkedFromEarlier": "分岔自先前的討論串",
+  "timeline.markers.forkedFromEarlierTurn": "分岔自先前的討論串，第 {turn} 回合",
+  "timeline.markers.forkedFromTurn": {
+    "rich": true,
+    "message": "分岔自 <source>{title}</source>，第 {turn} 回合"
+  },
   "timeline.markers.notice": "通知",
   "timeline.markers.warning": "警告",
   "timeline.media.attachedFile": "已附加檔案",

@@ -44,7 +44,7 @@ import {
   type RewindMode,
 } from "../../lib/threads/threadActions";
 import type { StageGate } from "../../lib/timeline/stageSwitch";
-import type { TimelineItem } from "../../lib/timeline/timeline";
+import { insertForkOriginDividers, type TimelineItem } from "../../lib/timeline/timeline";
 import { mergeOptimisticItems } from "../../lib/timeline/timelineReconcile";
 import { createTimelineActivity } from "../../lib/timeline/timelineActivity";
 import {
@@ -220,7 +220,9 @@ export function Timeline(props: TimelineProps) {
     equals: (a, b) => a?.[API_KEY_SPANS_LABEL] === b?.[API_KEY_SPANS_LABEL],
   });
   const apiKeyDividers = createMemo(() => apiKeySwitchItems(parseApiKeySpans(apiKeyLabels())));
-  const timelineItems = createMemo(() => insertApiKeyDividers(displayedItems(), apiKeyDividers()));
+  const timelineItems = createMemo(() =>
+    insertForkOriginDividers(insertApiKeyDividers(displayedItems(), apiKeyDividers())),
+  );
 
   const isActiveView = () => renderedThreadId() === props.threadId && !switching();
   const blocks = createMemo<TimelineBlock[]>(

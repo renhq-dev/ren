@@ -28,6 +28,16 @@
   "timeline.markers.compactedTokens": "{tokens} tokens",
   "timeline.markers.contextCompacted": "上下文已压缩",
   "timeline.markers.error": "错误",
+  "timeline.markers.forkedFrom": {
+    "rich": true,
+    "message": "派生自 <source>{title}</source>"
+  },
+  "timeline.markers.forkedFromEarlier": "派生自之前的线程",
+  "timeline.markers.forkedFromEarlierTurn": "派生自之前的线程，第 {turn} 轮",
+  "timeline.markers.forkedFromTurn": {
+    "rich": true,
+    "message": "派生自 <source>{title}</source>，第 {turn} 轮"
+  },
   "timeline.markers.notice": "提示",
   "timeline.markers.warning": "警告",
   "timeline.media.attachedFile": "已附加文件",

@@ -29,6 +29,16 @@
   "timeline.markers.compactedTokens": "{tokens} Tokens",
   "timeline.markers.contextCompacted": "Kontext komprimiert",
   "timeline.markers.error": "Fehler",
+  "timeline.markers.forkedFrom": {
+    "rich": true,
+    "message": "Geforkt von <source>{title}</source>"
+  },
+  "timeline.markers.forkedFromEarlier": "Von einem früheren Thread geforkt",
+  "timeline.markers.forkedFromEarlierTurn": "Von einem früheren Thread geforkt, Durchgang {turn}",
+  "timeline.markers.forkedFromTurn": {
+    "rich": true,
+    "message": "Geforkt von <source>{title}</source>, Durchgang {turn}"
+  },
   "timeline.markers.notice": "Hinweis",
   "timeline.markers.warning": "Warnung",
   "timeline.media.attachedFile": "Angehängte Datei",

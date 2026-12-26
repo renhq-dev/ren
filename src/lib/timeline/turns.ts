@@ -2,7 +2,12 @@ import { localDateFormat } from "../dateFormat";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { parseMessageSegments } from "./segments";
-import { API_KEY_SWITCH_TYPE, isThreadMessageItem, type TimelineItem } from "./timeline";
+import {
+  API_KEY_SWITCH_TYPE,
+  FORK_ORIGIN_TYPE,
+  isThreadMessageItem,
+  type TimelineItem,
+} from "./timeline";
 
 export function truncateText(text: string, maxLen: number): string {
   const clean = text.replace(/\s+/g, " ").trim();
@@ -101,7 +106,8 @@ export function isChapterItem(item: TimelineItem): boolean {
   return (
     (item.type === "provider_switch" && Boolean(item.harnessSwitch)) ||
     (item.type === "compaction" && item.status === "completed") ||
-    (item.type === API_KEY_SWITCH_TYPE && Boolean(item.text))
+    (item.type === API_KEY_SWITCH_TYPE && Boolean(item.text)) ||
+    (item.type === FORK_ORIGIN_TYPE && Boolean(item.forkOrigin))
   );
 }
 

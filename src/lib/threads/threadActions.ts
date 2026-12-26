@@ -29,6 +29,11 @@ export type RewindMode = "conversation" | "files" | "both";
 
 export type ForkBoundary = { boundaryMessageId: string } | { boundaryCursor: TimelineCursor };
 
+export type ForkContextOptions =
+  | { boundaryMessageId: string; portable?: boolean }
+  | { boundaryCursor: TimelineCursor; portable?: boolean }
+  | { portable?: boolean };
+
 export type ForkContextAttachment = Extract<QueueAttachment, { type: "text" }>;
 
 export type ThreadAction = "fork" | "reload" | "detach" | "archive";

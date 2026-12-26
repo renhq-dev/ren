@@ -145,6 +145,18 @@ export interface PlainMessageArgs {
   "composer.error.sendFailed": never;
   "composer.error.stopFailed": never;
   "composer.error.switchingThreads": never;
+  "composer.fork.closePreview": never;
+  "composer.fork.fullHistory": never;
+  "composer.fork.preview": never;
+  "composer.fork.previewDialogLabel": never;
+  "composer.fork.previewRegionLabel": never;
+  "composer.fork.refreshError": never;
+  "composer.fork.remove": never;
+  "composer.fork.retry": never;
+  "composer.fork.updateFailed": never;
+  "composer.fork.updatingContext": never;
+  "composer.fork.upToTurn": { readonly turn: number };
+  "composer.fork.upToTurnOfTotal": { readonly total: number; readonly turn: number };
   "composer.input.acceptSuggestion": never;
   "composer.input.label": never;
   "composer.input.listening": never;
@@ -2006,6 +2018,8 @@ export interface PlainMessageArgs {
   "timeline.markers.compactedTokens": { readonly tokens: string };
   "timeline.markers.contextCompacted": never;
   "timeline.markers.error": never;
+  "timeline.markers.forkedFromEarlier": never;
+  "timeline.markers.forkedFromEarlierTurn": { readonly turn: number };
   "timeline.markers.notice": never;
   "timeline.markers.warning": never;
   "timeline.media.attachedFile": never;
@@ -2607,6 +2621,14 @@ export interface RichMessageSpec {
   "settings.instructions.useSkillPrompt": { readonly params: never; readonly slots: "action" };
   "settings.profiles.useInstructionsPrompt": { readonly params: never; readonly slots: "action" };
   "settings.skills.useInstructionsPrompt": { readonly params: never; readonly slots: "action" };
+  "timeline.markers.forkedFrom": {
+    readonly params: { readonly title: string };
+    readonly slots: "source";
+  };
+  "timeline.markers.forkedFromTurn": {
+    readonly params: { readonly title: string; readonly turn: number };
+    readonly slots: "source";
+  };
 }
 
 export type PlainMessageKey = keyof PlainMessageArgs;

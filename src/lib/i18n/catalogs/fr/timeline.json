@@ -30,6 +30,16 @@
   "timeline.markers.compactedTokens": "{tokens} jetons",
   "timeline.markers.contextCompacted": "Contexte compacté",
   "timeline.markers.error": "Erreur",
+  "timeline.markers.forkedFrom": {
+    "rich": true,
+    "message": "Dupliqué depuis <source>{title}</source>"
+  },
+  "timeline.markers.forkedFromEarlier": "Dupliqué depuis un fil précédent",
+  "timeline.markers.forkedFromEarlierTurn": "Dupliqué depuis un fil précédent, tour {turn}",
+  "timeline.markers.forkedFromTurn": {
+    "rich": true,
+    "message": "Dupliqué depuis <source>{title}</source>, tour {turn}"
+  },
   "timeline.markers.notice": "Avis",
   "timeline.markers.warning": "Avertissement",
   "timeline.media.attachedFile": "Fichier joint",

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AgentTimelineItem } from "@ren/protocol/agent-types";
 import {
+  FORK_ORIGIN_TYPE,
   formatThreadMessageText,
   formatUserFileName,
+  insertForkOriginDividers,
+  parseForkOrigin,
   parseUserFiles,
   shouldRefetchOnEvent,
   toTimelineItem,
@@ -12,6 +15,7 @@ import {
   type TimelineItem,
   type TimelinePageFetchOptions,
 } from "./timeline";
+import { groupTimelineBlocks, isChapterItem } from "./turns";
 import {
   fetchTimelineMessagePage,
   isVisibleMessageItem,
@@ -799,5 +803,105 @@ describe("mergeTimelineItem anchors", () => {
     );
     const stripped = stripReplacedTimelineKeys([oldDone, switchItem, olderSameSeg], [secondDone]);
     expect(stripped).toEqual([oldDone, switchItem]);
+  });
+});
+
+describe("fork origin parsing and chapter dividers", () => {
+  it("suppresses chat_history chips from user files, extracts structured and legacy forkOrigin, and inserts stable chapter dividers", () => {
+    const structured = toTimelineItem(
+      {
+        type: "user_message",
+        text: "Try the ring-buffer approach instead",
+        clientMessageId: "fork-1",
+        attachments: [
+          {
+            type: "text",
+            mimeType: "text/plain",
+            contextKind: "chat_history",
+            title: "Chat history",
+            text: "Prior turns",
+            forkSource: {
+              agentId: "src-1",
+              title: "Stream cache latency",
+              turnNumber: 3,
+              totalTurns: 5,
+            },
+          },
+          {
+            type: "text",
+            mimeType: "text/plain",
+            title: "Notes",
+            text: "Keep me",
+          },
+        ],
+      },
+      "e1:1",
+      "2026-12-26T00:00:00.000Z",
+    );
+
+    expect(structured.files).toEqual([{ fileName: "Notes", kind: "text" }]);
+    expect(structured.forkOrigin).toEqual({
+      sourceAgentId: "src-1",
+      sourceTitle: "Stream cache latency",
+      turnNumber: 3,
+      totalTurns: 5,
+    });
+
+    expect(
+      parseUserFiles([
+        {
+          type: "text",
+          mimeType: "text/plain",
+          contextKind: "chat_history",
+          title: "Chat history",
+          text: "Prior turns",
+        },
+      ]),
+    ).toBeUndefined();
+
+    expect(
+      parseForkOrigin([
+        {
+          type: "text",
+          mimeType: "text/plain",
+          contextKind: "chat_history",
+          title: "Chat history",
+          text: "Legacy",
+        },
+      ]),
+    ).toEqual({
+      sourceAgentId: null,
+      sourceTitle: null,
+      turnNumber: null,
+      totalTurns: null,
+    });
+
+    expect(
+      parseForkOrigin([
+        {
+          type: "text",
+          mimeType: "text/plain",
+          contextKind: "chat_history",
+          title: "Forked from Auth refresh",
+          text: "Legacy prefixed",
+        },
+      ]),
+    ).toEqual({
+      sourceAgentId: null,
+      sourceTitle: "Auth refresh",
+      turnNumber: null,
+      totalTurns: null,
+    });
+
+    const withDividers = insertForkOriginDividers([structured]);
+    expect(withDividers).toHaveLength(2);
+    expect(must(withDividers[0]).type).toBe(FORK_ORIGIN_TYPE);
+    expect(isChapterItem(must(withDividers[0]))).toBe(true);
+    expect(insertForkOriginDividers([structured])[0]).toBe(withDividers[0]);
+
+    const blocks = groupTimelineBlocks(withDividers);
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0]).toMatchObject({ kind: "item", item: { type: FORK_ORIGIN_TYPE } });
+    expect(blocks[1]).toMatchObject({ kind: "item", isTurnStart: false });
   });
 });

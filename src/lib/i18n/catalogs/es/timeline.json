@@ -30,6 +30,16 @@
   "timeline.markers.compactedTokens": "{tokens} tokens",
   "timeline.markers.contextCompacted": "Contexto compactado",
   "timeline.markers.error": "Error",
+  "timeline.markers.forkedFrom": {
+    "rich": true,
+    "message": "Bifurcado de <source>{title}</source>"
+  },
+  "timeline.markers.forkedFromEarlier": "Bifurcado de un hilo anterior",
+  "timeline.markers.forkedFromEarlierTurn": "Bifurcado de un hilo anterior, turno {turn}",
+  "timeline.markers.forkedFromTurn": {
+    "rich": true,
+    "message": "Bifurcado de <source>{title}</source>, turno {turn}"
+  },
   "timeline.markers.notice": "Aviso",
   "timeline.markers.warning": "Advertencia",
   "timeline.media.attachedFile": "Archivo adjunto",
