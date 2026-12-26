@@ -113,10 +113,13 @@ describe("i18n SolidJS runtime", () => {
     });
 
     const slowJa = runtime.setLanguagePreference("ja");
+    expect(runtime.pendingPreference()).toBe("ja");
     const fastEs = runtime.setLanguagePreference("es");
+    expect(runtime.pendingPreference()).toBe("es");
 
     esDeferred.resolve({ catalog: esCatalog });
     expect(await fastEs).toEqual({ ok: true, locale: "es", formatLocale: "es" });
+    expect(runtime.pendingPreference()).toBeNull();
     expect(runtime.i18n().locale).toBe("es");
     expect(doc.documentElement.lang).toBe("es");
     expect(storage.getItem(LANGUAGE_STORAGE_KEY)).toBe("es");
@@ -155,6 +158,7 @@ describe("i18n SolidJS runtime", () => {
     expect(storage.getItem(LANGUAGE_STORAGE_KEY)).toBe("en");
     expect(doc.documentElement.lang).toBe("en");
     expect(runtime.status()).toBe("error");
+    expect(runtime.pendingPreference()).toBeNull();
     expect(runtime.error()).toBe(startupText("en", "startup.catalogLoadFailed"));
   });
 

@@ -15,6 +15,7 @@ import {
   PSEUDO_LOCALE,
   SUPPORTED_LOCALES,
 } from "../../lib/i18n/locales";
+import type { LanguagePreference } from "../../lib/i18n/locales";
 import type * as I18nRuntime from "../../lib/i18n/runtime";
 import type { I18nSwitchResult } from "../../lib/i18n/runtime";
 import { bindSurface, surface } from "../../lib/surface";
@@ -62,12 +63,16 @@ vi.mock("../../lib/voice/voiceConfigStore", async (load) => ({
   ...(await load<object>()),
   getVoiceConfigStore: () => voiceStore,
 }));
-let languageSwitchOverride: ((pref: string) => Promise<I18nSwitchResult>) | null = null;
+const [mockPendingPreference, setMockPendingPreference] = createSignal<LanguagePreference | null>(
+  null,
+);
+let languageSwitchOverride: ((pref: LanguagePreference) => Promise<I18nSwitchResult>) | null = null;
 const realI18nRuntime = await vi.importActual<typeof I18nRuntime>("../../lib/i18n/runtime");
 vi.mock("../../lib/i18n/runtime", async (load) => {
   const actual = await load<typeof I18nRuntime>();
   return {
     ...actual,
+    pendingLocalePreference: () => mockPendingPreference() ?? actual.pendingLocalePreference(),
     setLanguagePreference: (pref: Parameters<typeof actual.setLanguagePreference>[0]) =>
       languageSwitchOverride ? languageSwitchOverride(pref) : actual.setLanguagePreference(pref),
   };
@@ -80,6 +85,7 @@ afterEach(async () => {
   view = null;
   stores.clear();
   languageSwitchOverride = null;
+  setMockPendingPreference(null);
   delete (window as { __REN_SHELL__?: unknown }).__REN_SHELL__;
   localStorage.removeItem(LANGUAGE_STORAGE_KEY);
   await realI18nRuntime.setLanguagePreference("system");
@@ -431,33 +437,45 @@ describe("GeneralSettings contract", () => {
     expect(ios.errors).toEqual([]);
   });
 
-  it("allows reselecting the previous language to cancel an in-flight switch", async () => {
+  it("allows reselecting the previous language to cancel an in-flight switch even after remounting General", async () => {
     const jaDeferred = Promise.withResolvers<I18nSwitchResult>();
     const calls: string[] = [];
     languageSwitchOverride = (pref) => {
       calls.push(pref);
+      setMockPendingPreference(pref);
       if (pref === "ja") return jaDeferred.promise;
+      setMockPendingPreference(null);
       return Promise.resolve({ ok: true, locale: "en", formatLocale: "en" });
     };
 
-    const s = mount();
-    const trigger = must(
-      s.container.querySelector<HTMLButtonElement>(
+    const first = mount();
+    const firstTrigger = must(
+      first.container.querySelector<HTMLButtonElement>(
         '[data-language-row] [role="combobox"][aria-label="Language"]',
       ) ?? undefined,
       "Language combobox",
     );
 
-    trigger.click();
+    firstTrigger.click();
     must(
       [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')].find(
         (opt) => opt.textContent?.trim() === "日本語",
       ),
       "Japanese option",
     ).click();
-    expect(trigger.textContent).toContain("日本語");
+    expect(firstTrigger.textContent).toContain("日本語");
+    first.close();
 
-    trigger.click();
+    const reopened = mount();
+    const reopenedTrigger = must(
+      reopened.container.querySelector<HTMLButtonElement>(
+        '[data-language-row] [role="combobox"][aria-label="Language"]',
+      ) ?? undefined,
+      "Reopened Language combobox",
+    );
+    expect(reopenedTrigger.textContent).toContain("日本語");
+
+    reopenedTrigger.click();
     must(
       [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')].find(
         (opt) => opt.textContent?.trim() === "System language",
@@ -471,8 +489,8 @@ describe("GeneralSettings contract", () => {
 
     jaDeferred.resolve({ ok: false, stale: true });
     await flush();
-    expect(trigger.textContent).toContain("System language");
-    expect(s.container.querySelector('[role="alert"]')).toBeNull();
-    expect(s.errors).toEqual([]);
+    expect(reopenedTrigger.textContent).toContain("System language");
+    expect(reopened.container.querySelector('[role="alert"]')).toBeNull();
+    expect(reopened.errors).toEqual([]);
   });
 });

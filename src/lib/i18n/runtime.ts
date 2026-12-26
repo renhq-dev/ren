@@ -59,6 +59,7 @@ export interface I18nRuntime {
   readonly i18n: Accessor<Translator>;
   readonly t: <K extends PlainMessageKey>(key: K, ...args: PlainTranslateArgs<K>) => string;
   readonly preference: Accessor<LanguagePreference>;
+  readonly pendingPreference: Accessor<LanguagePreference | null>;
   readonly status: Accessor<I18nLoadStatus>;
   readonly error: Accessor<string | null>;
   readonly source: Accessor<LocaleResolutionSource>;
@@ -152,6 +153,7 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
 
   const [translator, setTranslator] = createSignal<Translator>(initialTranslator);
   const [preference, setPreference] = createSignal<LanguagePreference>(initialPref);
+  const [pendingPreference, setPendingPreference] = createSignal<LanguagePreference | null>(null);
   const [status, setStatus] = createSignal<I18nLoadStatus>(
     options.initialCatalog ? "ready" : "idle",
   );
@@ -169,6 +171,7 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
   ): Promise<I18nSwitchResult> {
     const seq = ++loadSeq;
     const previousLocale = translator().locale;
+    setPendingPreference(nextPreference ?? null);
     setStatus("loading");
     setError(null);
 
@@ -203,6 +206,7 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
           writeStorage(nextPreference === "system" ? null : nextPreference);
         }
       }
+      setPendingPreference(null);
       applyHtmlLang(doc, targetLocale);
       setStatus("ready");
       setError(null);
@@ -212,6 +216,7 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
         return { ok: false, stale: true };
       }
       const message = startupText(previousLocale, "startup.catalogLoadFailed");
+      setPendingPreference(null);
       setStatus("error");
       setError(message);
       applyHtmlLang(doc, previousLocale);
@@ -274,6 +279,7 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
     i18n: translator,
     t: translate,
     preference,
+    pendingPreference,
     status,
     error,
     source,
@@ -293,6 +299,7 @@ registerErrorTranslatorReader(() => defaultRuntime.i18n());
 export const i18n = defaultRuntime.i18n;
 export const t = defaultRuntime.t;
 export const localePreference = defaultRuntime.preference;
+export const pendingLocalePreference = defaultRuntime.pendingPreference;
 export const i18nStatus = defaultRuntime.status;
 export const i18nError = defaultRuntime.error;
 export const resolveInitialLocale = defaultRuntime.resolveInitialLocale;
