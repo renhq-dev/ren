@@ -13,7 +13,7 @@ import { createKeyboardFlight } from "../../lib/platform/keyboardFlight";
 import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { stubFrames } from "../../test/domStubs";
 import { setLocale } from "../../lib/i18n/runtime";
-import { Composer, type ComposerProps } from "./Composer";
+import { Composer, type ComposerHandle, type ComposerProps } from "./Composer";
 
 let dispose: (() => void) | null = null;
 let host: HTMLDivElement | null = null;
@@ -1535,5 +1535,82 @@ describe("Composer", () => {
       if (prevAudioContext) Object.defineProperty(window, "AudioContext", prevAudioContext);
       else Reflect.deleteProperty(window, "AudioContext");
     }
+  });
+
+  it("appends plain visual drafts via ComposerHandle, preserves mentions, focuses caret at end, and rejects mismatched or archived threads", () => {
+    let handle: ComposerHandle | null = null;
+    const active = {
+      id: "t-draft",
+      provider: "claude",
+      model: "haiku",
+      status: "idle",
+      title: "Visual draft",
+      cwd: "/repo",
+    } as unknown as RenAgent;
+    const [thread, setThread] = createSignal<RenAgent | null>(active);
+    const [held, setHeld] = createSignal(false);
+
+    host = document.createElement("div");
+    document.body.append(host);
+    const client = idle() as RenDaemonClient;
+    dispose = render(
+      () => (
+        <Composer
+          client={client}
+          dictationClient={client}
+          clientEpoch={1}
+          thread={thread()}
+          threads={thread() ? [thread()!] : []}
+          locations={[]}
+          unreadThreadIds={new Set()}
+          workingThreadIds={new Set()}
+          connState="connected"
+          optimistic={createOptimisticStore()}
+          creating={false}
+          held={held()}
+          newThread={null}
+          harnessCatalog={[entry("claude", "Claude")]}
+          profiles={[]}
+          harnessPrefs={{}}
+          onHarnessSwitched={() => {}}
+          onHeightChange={() => {}}
+          handleRef={(next) => (handle = next)}
+          readSentPrompts={() => []}
+          onEngage={() => {}}
+        />
+      ),
+      host,
+    );
+
+    const textarea = host.querySelector<HTMLTextAreaElement>("textarea")!;
+    expect(handle!.canAppendDraft("t-draft")).toBe(true);
+    expect(handle!.canAppendDraft("t-other")).toBe(false);
+    expect(handle!.appendDraft("t-other", "nope")).toBe(false);
+    expect(textarea.value).toBe("");
+
+    expect(handle!.appendDraft("t-draft", "Use Balanced (32px).")).toBe(true);
+    expect(textarea.value).toBe("Use Balanced (32px).");
+    expect(document.activeElement).toBe(textarea);
+    expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([
+      textarea.value.length,
+      textarea.value.length,
+    ]);
+
+    expect(handle!.appendDraft("t-draft", "Keep spring glide.")).toBe(true);
+    expect(textarea.value).toBe("Use Balanced (32px).\n\nKeep spring glide.");
+    expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([
+      textarea.value.length,
+      textarea.value.length,
+    ]);
+
+    setHeld(true);
+    expect(handle!.canAppendDraft("t-draft")).toBe(false);
+    expect(handle!.appendDraft("t-draft", "blocked while held")).toBe(false);
+    setHeld(false);
+
+    setThread({ ...active, archivedAt: "2026-01-01T00:00:00Z" } as unknown as RenAgent);
+    expect(handle!.canAppendDraft("t-draft")).toBe(false);
+    expect(handle!.appendDraft("t-draft", "blocked when archived")).toBe(false);
+    expect(textarea.value).toBe("Use Balanced (32px).\n\nKeep spring glide.");
   });
 });

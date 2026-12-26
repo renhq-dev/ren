@@ -38,6 +38,7 @@ import { TimelineRow } from "./TimelineRow";
 interface TimelineBlocksProps {
   blocks: readonly TimelineBlock[];
   renderedId: string | null;
+  draftThreadId?: string | null | undefined;
   cwd: string | null;
   working: boolean;
   showWorking?: boolean;
@@ -182,6 +183,7 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
                   <TimelineRow
                     item={b().item}
                     threadId={renderedId()}
+                    draftThreadId={props.draftThreadId ?? null}
                     harnessId={
                       rowHarnessIds().get(b().item.key) ?? currentThread()?.provider ?? null
                     }

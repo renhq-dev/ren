@@ -1,4 +1,5 @@
 import { batch, createMemo, Show } from "solid-js";
+import { Portal } from "solid-js/web";
 import type { RenAgentPermissionResponse } from "@ren/client";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
 import { createOfflineRetryClock, describeOfflineHost } from "../lib/harnesses/hostScope";
@@ -10,6 +11,7 @@ import {
 } from "../lib/interaction/focusHandoff";
 import { buildNewThreadCatalog } from "../lib/locations/locationCatalog";
 import { fileReadHostId, type FileOrigin } from "../lib/media/filePreview";
+import { createPresenceValue } from "../lib/motion/presence";
 import { createAnimationFrames } from "../lib/platform/clock";
 import type { AppDaemonStore } from "../lib/shell/appDaemon";
 import { buildQuickSwitcherItems, type QuickSwitcherItem } from "../lib/shell/quickSwitcher";
@@ -28,12 +30,15 @@ import { ImageLightbox } from "./ui/ImageLightbox";
 import { LinkPreview } from "./ui/LinkPreview";
 import { NameDialogHost } from "./ui/NameDialog";
 import { SplashScreen } from "./ui/SplashScreen";
+import { FloatingNotice } from "./ui/States";
 import { TooltipHost } from "./ui/TooltipHost";
 import { WhatsNewDialog } from "./whatsNew/WhatsNewDialog";
+import styles from "../App.module.css";
 
 export function AppOverlays() {
   const app = useAppContext();
   const frames = createAnimationFrames();
+  const copiedNoticePresence = createPresenceValue(app.overlays.copiedNotice);
   const lightboxImage = createMemo(() => {
     const gallery = app.overlays.lightboxGallery();
     return gallery ? (gallery.items[gallery.index] ?? null) : null;
@@ -295,7 +300,8 @@ export function AppOverlays() {
       <VisualDialog
         target={app.overlays.visualDialog()}
         isMobile={app.layout.isMobile()}
-        onClose={app.overlays.closeVisualDialog}
+        restoreFocus={app.overlays.visualDialogRestoreFocus()}
+        onClose={() => app.overlays.closeVisualDialog()}
       />
       <WhatsNewDialog
         open={app.overlays.whatsNewOpen()}
@@ -435,6 +441,21 @@ export function AppOverlays() {
       />
       <NameDialogHost sheet={app.layout.isMobile()} />
       <ArchiveWarningDialogHost sheet={app.layout.isMobile()} />
+      <Portal>
+        <Show when={copiedNoticePresence.value()} keyed>
+          {(message) => (
+            <div class={styles.copyOverlay}>
+              <FloatingNotice
+                state={copiedNoticePresence.visible() ? "open" : "closed"}
+                animated={copiedNoticePresence.animated()}
+                inert={copiedNoticePresence.exiting()}
+              >
+                {message}
+              </FloatingNotice>
+            </div>
+          )}
+        </Show>
+      </Portal>
       <Show when={app.overlays.splashMounted()}>
         <SplashScreen
           phase={app.bootPhase()}

@@ -368,7 +368,7 @@ export function ComposerInput(props: ComposerInputProps) {
   const replace = (range: TextRange, inserted: string, next: DraftText, caret: number) => {
     const prev = { text: text(), mentions: mentions() };
     focusRange(range.start, range.end);
-    if (document.activeElement === textareaEl) {
+    if (document.activeElement === textareaEl && typeof document.execCommand === "function") {
       insertedMentions = next.mentions;
       document.execCommand("insertText", false, inserted);
       insertedMentions = null;
@@ -512,6 +512,7 @@ export function ComposerInput(props: ComposerInputProps) {
         if (toEnd) {
           const pos = textareaEl.value.length;
           textareaEl.setSelectionRange(selectFrom ?? pos, pos);
+          if (selectFrom === undefined) textareaEl.scrollTop = textareaEl.scrollHeight;
         }
         captureSelection();
       },

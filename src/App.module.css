@@ -835,6 +835,17 @@
   justify-content: center;
 }
 
+.copyOverlay {
+  position: fixed;
+  top: calc(max(var(--space-2), var(--safe-top)) + var(--space-1));
+  left: var(--space-3);
+  right: var(--space-3);
+  z-index: var(--z-tooltip);
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .resizer::after {
     transition: none !important;

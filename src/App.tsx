@@ -16,11 +16,13 @@ import { t } from "./lib/i18n/runtime";
 import { LOCAL_FILE_ORIGIN, type FileOrigin } from "./lib/media/filePreview";
 import { createHostScope } from "./lib/harnesses/hostScope";
 import { popoverOpener, topModalPanel, topPopover } from "./lib/interaction/overlay";
+import { announcePolite } from "./lib/interaction/liveAnnouncement";
 import {
   focusablesInScope,
   isFocusableTarget,
   queryComposerInput,
 } from "./lib/interaction/focusHandoff";
+import { copyText } from "./lib/platform/clipboard";
 import { bindThreadLinks, setThreadLinkHandler } from "./lib/threads/threadLinks";
 import { createThreadLookup, createThreadPeek } from "./lib/threads/threadPeek";
 import { createAppBoot } from "./lib/daemon/appBoot";
@@ -92,7 +94,12 @@ import { AppOverlays } from "./components/AppOverlays";
 import { createOutOfQuotaTail } from "./components/timeline/OutOfQuotaTail";
 import { RightSidebarPanel } from "./components/rightSidebar/RightSidebarPanel";
 import { TopChrome } from "./components/topBar/TopChrome";
-import { setVisualDialogHandler } from "./lib/visuals/visualInteract";
+import {
+  sanitizeVisualDraftText,
+  setVisualDialogHandler,
+  setVisualDraftHandler,
+  type VisualDraftRequest,
+} from "./lib/visuals/visualInteract";
 import { guardFileDrops } from "./lib/composer/fileDrop";
 import { PrWatchContext } from "./lib/prWatch/prWatchContext";
 import {
@@ -811,9 +818,50 @@ export default function App() {
       if (settings.open()) settings.close();
     },
   });
+  const canAppendVisualDraft = (
+    targetThreadId: string | null | undefined,
+  ): targetThreadId is string => {
+    if (!targetThreadId) return false;
+    if (draftPresented() || stage.holding()) return false;
+    if (presentedId() !== targetThreadId || daemon.selectedId() !== targetThreadId) return false;
+    const thread = presentedReadyThread();
+    if (!thread || thread.id !== targetThreadId || Boolean(thread.archivedAt)) return false;
+    if (composerScope().offlineNotice()) return false;
+    return mainStage()?.canAppendDraft(targetThreadId) ?? false;
+  };
+
+  const copyVisualDraftFallback = (text: string) => {
+    void copyText(text).then(
+      (copied) => {
+        if (copied) {
+          const label = t("common.actions.copied");
+          announcePolite(label);
+          overlays.showCopiedNotice(label);
+        } else {
+          reportActionFailure(t("timeline.row.couldNotCopy"));
+        }
+      },
+      () => reportActionFailure(t("timeline.row.couldNotCopy")),
+    );
+  };
+
+  const handleVisualDraft = (request: VisualDraftRequest) => {
+    const text = sanitizeVisualDraftText(request.text);
+    if (!text) return;
+    if (canAppendVisualDraft(request.threadId)) {
+      if (request.fromDialog) overlays.closeVisualDialog({ restoreFocus: false });
+      if (mainStage()?.appendDraft(request.threadId, text)) return;
+    }
+    if (request.fromDialog) overlays.closeVisualDialog();
+    copyVisualDraftFallback(text);
+  };
+
   onCleanup(setThreadLinkHandler(threadLinks.linkHandler));
   onCleanup(setVisualDialogHandler(overlays.openVisualDialog));
-  onMount(() => onCleanup(bindThreadLinks(document)));
+  onMount(() => {
+    onCleanup(bindThreadLinks(document));
+    onCleanup(setVisualDraftHandler(handleVisualDraft));
+  });
 
   const threadActions = createThreadActionHandlers({
     daemon,

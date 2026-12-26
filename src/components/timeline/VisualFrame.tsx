@@ -1,11 +1,15 @@
-import { Match, onCleanup, Switch, untrack } from "solid-js";
+import { createMemo, Match, onCleanup, Switch, untrack } from "solid-js";
 import Maximize2 from "lucide-solid/icons/maximize-2";
 import Play from "lucide-solid/icons/play";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { t } from "../../lib/i18n/runtime";
 import { createVisualFrameState, VISUAL_LOAD_EVENT } from "../../lib/visuals/visualArrival";
 import { visualDocs } from "../../lib/visuals/visualStore";
-import { bindVisualInspect, openVisualDialog } from "../../lib/visuals/visualInteract";
+import {
+  addVisualDraft,
+  bindVisualInspect,
+  openVisualDialog,
+} from "../../lib/visuals/visualInteract";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import {
   shadowSelectionActive,
@@ -21,6 +25,7 @@ interface VisualFrameProps {
   title: string;
   path: string;
   hostId?: string | null | undefined;
+  draftThreadId?: string | null | undefined;
   readFile?: RenDaemonClient["readFile"] | null;
   arrive?: boolean;
 }
@@ -31,6 +36,7 @@ interface StaticVisualProps {
   arrive?: boolean;
   onSettle?: (e: AnimationEvent) => void;
   onOpen: (trigger: HTMLElement, byKeyboard: boolean) => void;
+  onAddDraft: (text: string) => void;
   frameRef: (el: HTMLElement) => void;
 }
 
@@ -66,6 +72,7 @@ function StaticVisual(props: StaticVisualProps) {
       <VisualShadow
         class={styles.shadowHost}
         visual={props.visual}
+        onAddDraft={(text) => props.onAddDraft(text)}
         ref={(el) => {
           hostEl = el;
         }}
@@ -107,16 +114,22 @@ export function VisualFrame(props: VisualFrameProps) {
   });
 
   const titleLabel = () => props.title || t("timeline.visual.title");
+  const draftThreadId = createMemo(() => props.draftThreadId ?? null);
 
   const openModal = (trigger: HTMLElement, byKeyboard = false) => {
     openVisualDialog({
       title: props.title,
       path: props.path,
       hostId: props.hostId ?? null,
+      threadId: draftThreadId(),
       readFile: props.readFile ?? null,
       returnFocus: () => trigger,
       byKeyboard,
     });
+  };
+
+  const handleAddDraft = (text: string) => {
+    addVisualDraft({ text, threadId: draftThreadId(), fromDialog: false });
   };
 
   return (
@@ -129,6 +142,7 @@ export function VisualFrame(props: VisualFrameProps) {
             arrive={arriving()}
             onSettle={settle}
             onOpen={openModal}
+            onAddDraft={handleAddDraft}
             frameRef={(el) => {
               frameEl = el;
             }}

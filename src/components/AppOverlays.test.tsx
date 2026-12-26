@@ -316,4 +316,36 @@ describe("AppOverlays", () => {
     );
     expect(nullOptions.some((text) => text?.includes("What's new"))).toBe(false);
   });
+
+  it("renders brief portaled FloatingNotice feedback for copiedNotice and tracks visualDialog restoreFocus", async () => {
+    vi.useFakeTimers();
+    const overlays = createAppOverlayStore();
+    try {
+      dispose = render(
+        () => (
+          <AppContext.Provider value={createTestContext({ overlays })}>
+            <AppOverlays />
+          </AppContext.Provider>
+        ),
+        document.body,
+      );
+
+      overlays.openVisualDialog({ title: "Visual", path: "/v/a.html", threadId: "t1" });
+      expect(overlays.visualDialogRestoreFocus()).toBe(true);
+      overlays.closeVisualDialog({ restoreFocus: false });
+      expect(overlays.visualDialog()).toBeNull();
+      expect(overlays.visualDialogRestoreFocus()).toBe(false);
+
+      overlays.showCopiedNotice("Copied", 1500);
+      const notice = document.querySelector<HTMLElement>('[role="status"][data-floating-notice]');
+      expect(notice?.textContent?.trim()).toBe("Copied");
+
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(overlays.copiedNotice()).toBeNull();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(document.querySelector('[role="status"][data-floating-notice]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

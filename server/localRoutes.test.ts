@@ -40,6 +40,7 @@ function runBridge(
   const body = { getBoundingClientRect };
   const posted: Record<string, unknown>[] = [];
   const listeners = new Map<string, { fn: (e: unknown) => void; options: unknown }>();
+  const docListeners = new Map<string, { fn: (e: unknown) => void; options: unknown }>();
   const rafQueue = new Map<number, () => void>();
   const timerQueue = new Map<number, () => void>();
   let nextRafId = 1;
@@ -101,6 +102,8 @@ function runBridge(
       documentElement: html,
       fonts: { ready: fontsReady },
       getElementById: () => null,
+      addEventListener: (type: string, fn: (e: unknown) => void, opts?: unknown) =>
+        docListeners.set(type, { fn, options: opts }),
     },
     ResizeObserver,
   });
@@ -127,14 +130,26 @@ function runBridge(
       ...event,
     });
   };
+  const docClick = (event: Record<string, unknown>) => {
+    const preventDefault = vi.fn();
+    docListeners.get("click")?.fn({
+      isTrusted: true,
+      button: 0,
+      preventDefault,
+      ...event,
+    });
+    return { preventDefault };
+  };
   return {
     html,
     body,
     posted,
     listeners,
+    docListeners,
     grow,
     load,
     keydown,
+    docClick,
     flushRaf,
     flushTimers,
     resolveFonts,
@@ -182,6 +197,50 @@ describe("buildVisualBridge", () => {
     bridge.keydown({ key: "Escape" });
     expect(bridge.posted.filter((m) => m.type === "ren-visual:escape")).toEqual([
       { type: "ren-visual:escape", token: "tok123" },
+    ]);
+  });
+
+  it("posts ren-visual:add-draft only on trusted primary clicks of enabled [data-ren-draft] controls", () => {
+    const bridge = runBridge();
+    const makeBtn = (
+      attrs: Record<string, string | null>,
+      opts: { disabled?: boolean; matchesDisabled?: boolean } = {},
+    ) => {
+      const btn = {
+        nodeType: 1,
+        disabled: Boolean(opts.disabled),
+        closest: (selector: string) => (selector === "[data-ren-draft]" ? btn : null),
+        getAttribute: (name: string) => attrs[name] ?? null,
+        matches: (selector: string) => selector === ":disabled" && Boolean(opts.matchesDisabled),
+      };
+      return btn;
+    };
+
+    const enabled = makeBtn({ "data-ren-draft": "Use Balanced" });
+    const textChild = { nodeType: 3, parentNode: enabled };
+    const r1 = bridge.docClick({ target: textChild });
+    expect(r1.preventDefault).toHaveBeenCalledTimes(1);
+
+    const untrusted = bridge.docClick({ isTrusted: false, target: enabled });
+    const rightClick = bridge.docClick({ button: 2, target: enabled });
+    const nativeDisabled = bridge.docClick({
+      target: makeBtn({ "data-ren-draft": "No" }, { disabled: true }),
+    });
+    const ariaDisabled = bridge.docClick({
+      target: makeBtn({ "data-ren-draft": "No", "aria-disabled": "true" }),
+    });
+    const fieldsetDisabled = bridge.docClick({
+      target: makeBtn({ "data-ren-draft": "No" }, { matchesDisabled: true }),
+    });
+    const blank = bridge.docClick({ target: makeBtn({ "data-ren-draft": "   " }) });
+
+    expect(
+      [untrusted, rightClick, nativeDisabled, ariaDisabled, fieldsetDisabled, blank].every(
+        (res) => res.preventDefault.mock.calls.length === 0,
+      ),
+    ).toBe(true);
+    expect(bridge.posted.filter((m) => m.type === "ren-visual:add-draft")).toEqual([
+      { type: "ren-visual:add-draft", token: "tok123", text: "Use Balanced" },
     ]);
   });
 

@@ -112,6 +112,8 @@ describe("visual tools", () => {
     expect(VISUAL_GUIDE).toContain("Interactive prototype state");
     expect(VISUAL_GUIDE).toContain("Reject generated-design reflexes");
     expect(VISUAL_GUIDE).toContain('refX="0"');
+    expect(VISUAL_GUIDE).toContain("data-ren-draft");
+    expect(VISUAL_GUIDE).toContain("dataset.renDraft");
   });
 
   it("documents every injected theme token and public class with no stale symbols", () => {

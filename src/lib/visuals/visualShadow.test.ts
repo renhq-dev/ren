@@ -322,12 +322,12 @@ describe("visual stylesheet conditions and verification", () => {
 });
 
 describe("visual Shadow DOM mount", () => {
-  function mount(body: string) {
+  function mount(body: string, onAddDraft?: (text: string) => void) {
     const doc = dom.window.document;
     const visual = sanitizeVisual(page(body), doc);
     const host = doc.createElement("div");
     doc.body.appendChild(host);
-    const unmount = mountVisualShadow(host, visual);
+    const unmount = mountVisualShadow(host, visual, onAddDraft ? { onAddDraft } : undefined);
     return { doc, host, root: host.shadowRoot!, unmount };
   }
 
@@ -605,5 +605,85 @@ describe("visual Shadow DOM mount", () => {
         parse('<math><title><svg><set attributeName="opacity" to="1"/></svg></title></math>'),
       ),
     ).toBe("static");
+  });
+
+  it("dispatches trusted [data-ren-draft] clicks in static Shadow DOM and rejects untrusted, disabled, or blank buttons", () => {
+    const onAddDraft = vi.fn();
+    let shadowClickListener: ((event: Event) => void) | null = null;
+    const origAdd = dom.window.ShadowRoot.prototype.addEventListener;
+    const addSpy = vi
+      .spyOn(dom.window.ShadowRoot.prototype, "addEventListener")
+      .mockImplementation(function (this: ShadowRoot, type, listener, options) {
+        if (type === "click" && typeof listener === "function") {
+          shadowClickListener = listener;
+        }
+        return origAdd.call(this, type, listener, options);
+      });
+    try {
+      const { root, host, unmount } = mount(
+        [
+          '<button id="ok" type="button" data-ren-draft="Use Balanced\u0007\n\tstep 2"><span>Use Balanced</span></button>',
+          '<button id="dis" type="button" disabled data-ren-draft="No">Disabled</button>',
+          '<button id="aria" type="button" aria-disabled="true" data-ren-draft="No">Aria disabled</button>',
+          '<fieldset disabled><button id="fs" type="button" data-ren-draft="No">Fieldset disabled</button></fieldset>',
+          '<button id="empty" type="button" data-ren-draft="   ">Empty</button>',
+          '<div id="custom" data-ren-draft="Custom">Custom</div>',
+        ].join(""),
+        onAddDraft,
+      );
+
+      const pathToRoot = (el: Element): EventTarget[] => {
+        const out: EventTarget[] = [];
+        let cur: Node | null = el;
+        while (cur) {
+          out.push(cur);
+          if (cur === root) break;
+          cur = cur.parentNode;
+        }
+        out.push(host);
+        return out;
+      };
+
+      const fireTrusted = (el: Element, button = 0) => {
+        const preventDefault = vi.fn();
+        shadowClickListener!({
+          isTrusted: true,
+          button,
+          defaultPrevented: false,
+          composedPath: () => pathToRoot(el),
+          preventDefault,
+        } as unknown as Event);
+        return preventDefault;
+      };
+
+      const okBtn = root.getElementById("ok")!;
+      const okSpan = okBtn.querySelector("span")!;
+      expect(visualPathOpens([okSpan, okBtn, root, host], host)).toBe(false);
+      expect(visualPathOpens([root.getElementById("custom")!, root, host], host)).toBe(false);
+
+      const synthetic = new dom.window.MouseEvent("click", {
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      });
+      okSpan.dispatchEvent(synthetic);
+      expect(synthetic.defaultPrevented).toBe(false);
+      expect(onAddDraft).not.toHaveBeenCalled();
+
+      expect(fireTrusted(okSpan, 2)).not.toHaveBeenCalled();
+      expect(onAddDraft).not.toHaveBeenCalled();
+
+      for (const id of ["dis", "aria", "fs", "empty"]) {
+        expect(fireTrusted(root.getElementById(id)!), id).not.toHaveBeenCalled();
+      }
+      expect(onAddDraft).not.toHaveBeenCalled();
+
+      expect(fireTrusted(okSpan)).toHaveBeenCalledTimes(1);
+      expect(onAddDraft).toHaveBeenCalledTimes(1);
+      expect(onAddDraft).toHaveBeenCalledWith("Use Balanced\n\tstep 2");
+      unmount();
+    } finally {
+      addSpy.mockRestore();
+    }
   });
 });

@@ -709,6 +709,7 @@ export function Timeline(props: TimelineProps) {
           <TimelineBlocks
             blocks={blocks()}
             renderedId={renderedThreadId()}
+            draftThreadId={embedded ? null : renderedThreadId()}
             cwd={renderedCwd()}
             working={working()}
             showWorking={showWorking()}

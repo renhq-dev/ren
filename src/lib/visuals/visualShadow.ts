@@ -15,6 +15,7 @@ import { onSurfaceChange } from "../surface";
 import { stripVisualBridge } from "./visualBridge";
 import { cssValueIsSafe, sanitizeInlineStyle, sanitizeStylesheet } from "./visualCss";
 import { isSafeCssUrl, VISUAL_ROOT_CLASS } from "./visualCssPolicy";
+import { sanitizeVisualDraftText } from "./visualInteract";
 import {
   ARIA_OR_DATA_ATTR,
   BASE_SHADOW_CSS,
@@ -280,10 +281,33 @@ export function analyzeVisual(
 export function visualPathOpens(path: readonly EventTarget[], boundary: EventTarget): boolean {
   for (const node of path) {
     if (node === boundary) return true;
-    const name = (node as { localName?: unknown }).localName;
+    const el = node as Partial<Element>;
+    if (typeof el.hasAttribute === "function" && el.hasAttribute("data-ren-draft")) return false;
+    const name = el.localName;
     if (typeof name === "string" && OPEN_TAGS.has(name.toLowerCase())) return false;
   }
   return true;
+}
+
+function draftControlIn(path: readonly EventTarget[], boundary: EventTarget): Element | null {
+  for (const node of path) {
+    if (node === boundary) return null;
+    const el = node as Partial<Element>;
+    if (typeof el.hasAttribute === "function" && el.hasAttribute("data-ren-draft")) {
+      return el as Element;
+    }
+  }
+  return null;
+}
+
+function isDisabledDraftControl(el: Element): boolean {
+  if ((el as { disabled?: unknown }).disabled === true) return true;
+  if (el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true") return true;
+  try {
+    return typeof el.matches === "function" && el.matches(":disabled");
+  } catch {
+    return false;
+  }
 }
 
 function linkIn(path: readonly EventTarget[], boundary: EventTarget): Element | null {
@@ -301,7 +325,15 @@ function linkIn(path: readonly EventTarget[], boundary: EventTarget): Element | 
   return null;
 }
 
-export function mountVisualShadow(host: HTMLElement, visual: SanitizedVisual): () => void {
+export interface MountVisualShadowOptions {
+  onAddDraft?: ((text: string) => void) | undefined;
+}
+
+export function mountVisualShadow(
+  host: HTMLElement,
+  visual: SanitizedVisual,
+  options?: MountVisualShadowOptions,
+): () => void {
   const doc = host.ownerDocument;
   const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
   const base = doc.createElement("style");
@@ -409,7 +441,19 @@ export function mountVisualShadow(host: HTMLElement, visual: SanitizedVisual): (
   syncOverflow();
 
   const onClick = (event: Event) => {
-    const link = linkIn(event.composedPath(), root);
+    const path = typeof event.composedPath === "function" ? event.composedPath() : [];
+    const draftControl = draftControlIn(path, root);
+    if (draftControl) {
+      if (!event.isTrusted) return;
+      if ("button" in event && typeof event.button === "number" && event.button !== 0) return;
+      if (isDisabledDraftControl(draftControl)) return;
+      const text = sanitizeVisualDraftText(draftControl.getAttribute("data-ren-draft"));
+      if (!text) return;
+      event.preventDefault();
+      options?.onAddDraft?.(text);
+      return;
+    }
+    const link = linkIn(path, root);
     if (!link || event.defaultPrevented) return;
     const href = (link.getAttribute("href") ?? link.getAttributeNS(XLINK_NS, "href") ?? "").trim();
     if (href.toLowerCase().startsWith("mailto:")) return;

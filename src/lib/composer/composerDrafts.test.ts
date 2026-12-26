@@ -2,6 +2,7 @@ import { createEffect, createRenderEffect, createRoot, createSignal, untrack } f
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createComposerDelivery } from "./composerDelivery";
 import {
+  appendDraftText,
   createComposerDrafts,
   EMPTY_DRAFT,
   joinDrafts,
@@ -818,5 +819,54 @@ describe("composer draft persistence", () => {
       error: null,
       rejectedSend: null,
     });
+  });
+
+  it("appends plain draft text with blank-line separation, preserves mentions and attachments, and clamps safely to MAX_DRAFT_CHARS", () => {
+    expect(appendDraftText(EMPTY_DRAFT, "   \r\n\t ")).toBeNull();
+
+    const first = appendDraftText(
+      { ...EMPTY_DRAFT, text: "   ", images: [image("i1")], attachments: [report] },
+      "  Use Balanced\r\noption  ",
+    );
+    expect(first).toMatchObject({
+      text: "Use Balanced\noption",
+      mentions: [],
+      images: [image("i1")],
+      attachments: [report],
+      error: null,
+      rejectedSend: null,
+    });
+
+    const withExisting = appendDraftText(
+      {
+        ...EMPTY_DRAFT,
+        text: "  ask @Alpha  ",
+        mentions: [{ ...alpha, start: 6, end: 12 }],
+        images: [image("i1")],
+        attachments: [report],
+        error: "stale",
+      },
+      "Use Balanced (32px row).",
+    );
+    expect(withExisting).toMatchObject({
+      text: "ask @Alpha\n\nUse Balanced (32px row).",
+      mentions: [alpha],
+      images: [image("i1")],
+      attachments: [report],
+      error: null,
+      rejectedSend: null,
+    });
+
+    const nearCap = appendDraftText(
+      { ...EMPTY_DRAFT, text: "a".repeat(32_765), mentions: [] },
+      "😀overflow",
+    );
+    expect(nearCap?.text.length).toBe(32_767);
+    expect(nearCap?.text.endsWith("\n\n")).toBe(true);
+
+    const t = setup();
+    t.drafts.commitText("ask @Alpha", [alpha]);
+    expect(t.drafts.appendDraft("a", "Use Relaxed.")?.text).toBe("ask @Alpha\n\nUse Relaxed.");
+    expect(t.drafts.mentions()).toEqual([alpha]);
   });
 });

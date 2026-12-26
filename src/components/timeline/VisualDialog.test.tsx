@@ -8,7 +8,7 @@ import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
 import type { VisualDialogTarget } from "../../lib/visuals/visualInteract";
 import { contentHostId } from "../../lib/daemon/hostRef";
-import { setVisualDialogHandler } from "../../lib/visuals/visualInteract";
+import { setVisualDialogHandler, setVisualDraftHandler } from "../../lib/visuals/visualInteract";
 import { visualDocs } from "../../lib/visuals/visualStore";
 import { VisualDialog } from "./VisualDialog";
 import { VisualFrame } from "./VisualFrame";
@@ -308,5 +308,229 @@ it("syncs Black surface into interactive iframe srcdoc before scripts and posts 
     document.documentElement.style.removeProperty("--bg-group-card");
     setSurface("slate", null);
     visualDocs.clear();
+  }
+});
+
+it("dispatches inline [data-ren-draft] clicks from VisualFrame with thread provenance without opening VisualDialog", () => {
+  const onOpen = vi.fn();
+  const onDraft = vi.fn();
+  const clearDialog = setVisualDialogHandler(onOpen);
+  const clearDraft = setVisualDraftHandler(onDraft);
+  const content = document.createElement("div");
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.setAttribute("data-ren-draft", "Use Balanced (32px row).");
+  btn.textContent = "Use Balanced";
+  content.append(btn);
+  const peekSpy = vi.spyOn(visualDocs, "peek").mockReturnValue({
+    path: "/v/options.html",
+    raw: "<div></div>",
+    interactive: false,
+    visual: { css: "", content },
+  } as never);
+  const shadowClicks = new WeakMap<ShadowRoot, (event: Event) => void>();
+  const origAdd = ShadowRoot.prototype.addEventListener;
+  const addSpy = vi.spyOn(ShadowRoot.prototype, "addEventListener").mockImplementation(function (
+    this: ShadowRoot,
+    type,
+    listener,
+    options,
+  ) {
+    if (type === "click" && typeof listener === "function") {
+      shadowClicks.set(this, listener);
+    }
+    return origAdd.call(this, type, listener, options);
+  });
+  try {
+    dispose = render(
+      () => <VisualFrame title="Density" path="/v/options.html" draftThreadId="t-active" />,
+      host,
+    );
+    const shadowHost = host.querySelector<HTMLElement>("[data-shadow-focus]")!;
+    const root = shadowHost.shadowRoot!;
+    const shadowBtn = root.querySelector<HTMLButtonElement>("button[data-ren-draft]")!;
+    shadowBtn.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true, cancelable: true }),
+    );
+    expect(onDraft).not.toHaveBeenCalled();
+
+    const preventDefault = vi.fn();
+    shadowClicks.get(root)!({
+      isTrusted: true,
+      button: 0,
+      defaultPrevented: false,
+      composedPath: () => [shadowBtn, root, shadowHost],
+      preventDefault,
+    } as unknown as Event);
+
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(onDraft).toHaveBeenCalledTimes(1);
+    expect(onDraft).toHaveBeenCalledWith({
+      text: "Use Balanced (32px row).",
+      threadId: "t-active",
+      fromDialog: false,
+    });
+    expect(onOpen).not.toHaveBeenCalled();
+
+    const openBtn = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Open visual Density"]',
+    )!;
+    openBtn.click();
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect((must(onOpen.mock.calls[0])[0] as VisualDialogTarget).threadId).toBe("t-active");
+  } finally {
+    addSpy.mockRestore();
+    clearDialog();
+    clearDraft();
+    peekSpy.mockRestore();
+  }
+});
+
+it("dispatches [data-ren-draft] from interactive and expanded static VisualDialog and skips returnFocus when closing to composer", async () => {
+  const opener = document.createElement("button");
+  opener.textContent = "Open visual";
+  const composer = document.createElement("textarea");
+  host.append(opener, composer);
+  opener.focus();
+
+  const html =
+    '<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'"></head><body><script>1</script><script id="ren-visual-bridge">(function(){var T="__TOK__";})();</script></body></html>';
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const token = new URL(raw, "https://ren.test").searchParams.get("token") ?? "";
+      return new Response(html.replace("__TOK__", token), {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      });
+    }),
+  );
+
+  const [target, setTarget] = createSignal<VisualDialogTarget | null>({
+    title: "Explorer",
+    path: "/v/explorer.html",
+    hostId: null,
+    threadId: "t-active",
+    returnFocus: () => opener,
+  });
+  const [restoreFocus, setRestoreFocus] = createSignal(true);
+  const received: Array<{ text: string; threadId?: string | null }> = [];
+
+  dispose = render(
+    () => (
+      <VisualDialog
+        target={target()}
+        isMobile={false}
+        restoreFocus={restoreFocus()}
+        onClose={() => setTarget(null)}
+        onAddDraft={(text, current) => {
+          received.push({ text, threadId: current.threadId });
+          setRestoreFocus(false);
+          setTarget(null);
+          composer.value = text;
+          composer.focus();
+          composer.setSelectionRange(text.length, text.length);
+        }}
+      />
+    ),
+    host,
+  );
+
+  const iframe = await vi.waitFor(() => {
+    const el = document.querySelector<HTMLIFrameElement>('[role="dialog"] iframe');
+    expect(el).not.toBeNull();
+    return el!;
+  });
+  const src = iframe.getAttribute("src") ?? "";
+  const token =
+    /var T="([^"]+)"/.exec(iframe.getAttribute("srcdoc") ?? "")?.[1] ??
+    new URL(src, "https://ren.test").searchParams.get("token") ??
+    "";
+
+  window.dispatchEvent(
+    new MessageEvent("message", {
+      origin: "null",
+      source: iframe.contentWindow,
+      data: { type: "ren-visual:ready", token },
+    }),
+  );
+
+  window.dispatchEvent(
+    new MessageEvent("message", {
+      origin: "null",
+      source: iframe.contentWindow,
+      data: { type: "ren-visual:add-draft", token: "wrong-token", text: "ignored" },
+    }),
+  );
+  expect(received).toEqual([]);
+
+  window.dispatchEvent(
+    new MessageEvent("message", {
+      origin: "null",
+      source: iframe.contentWindow,
+      data: { type: "ren-visual:add-draft", token, text: "Use 14px inner gap." },
+    }),
+  );
+
+  await vi.waitFor(() => {
+    expect(received).toEqual([{ text: "Use 14px inner gap.", threadId: "t-active" }]);
+  });
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  expect(composer.value).toBe("Use 14px inner gap.");
+  expect(document.activeElement).toBe(composer);
+  expect(composer.selectionStart).toBe(composer.value.length);
+
+  const staticContent = document.createElement("div");
+  const staticBtn = document.createElement("button");
+  staticBtn.type = "button";
+  staticBtn.setAttribute("data-ren-draft", "Use Compact.");
+  staticBtn.textContent = "Use Compact";
+  staticContent.append(staticBtn);
+  const peekSpy = vi.spyOn(visualDocs, "peek").mockReturnValue({
+    path: "/v/static-dialog.html",
+    raw: "<div></div>",
+    interactive: false,
+    visual: { css: "", content: staticContent },
+  } as never);
+  const staticShadowClicks = new WeakMap<ShadowRoot, (event: Event) => void>();
+  const origStaticAdd = ShadowRoot.prototype.addEventListener;
+  const staticAddSpy = vi
+    .spyOn(ShadowRoot.prototype, "addEventListener")
+    .mockImplementation(function (this: ShadowRoot, type, listener, options) {
+      if (type === "click" && typeof listener === "function") {
+        staticShadowClicks.set(this, listener);
+      }
+      return origStaticAdd.call(this, type, listener, options);
+    });
+  try {
+    setRestoreFocus(true);
+    setTarget({
+      title: "Static dialog",
+      path: "/v/static-dialog.html",
+      hostId: null,
+      threadId: "t-active",
+      returnFocus: () => opener,
+    });
+    const { root, shadowBtn } = await vi.waitFor(() => {
+      const shadowHost = document.querySelector<HTMLElement>('[role="dialog"] [data-shadow-focus]');
+      const shadowRoot = shadowHost?.shadowRoot;
+      const el = shadowRoot?.querySelector<HTMLButtonElement>("button[data-ren-draft]");
+      expect(el).toBeTruthy();
+      return { root: shadowRoot!, shadowBtn: el! };
+    });
+    staticShadowClicks.get(root)!({
+      isTrusted: true,
+      button: 0,
+      defaultPrevented: false,
+      composedPath: () => [shadowBtn, root],
+      preventDefault: vi.fn(),
+    } as unknown as Event);
+    expect(received.at(-1)).toEqual({ text: "Use Compact.", threadId: "t-active" });
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(document.activeElement).toBe(composer);
+  } finally {
+    staticAddSpy.mockRestore();
+    peekSpy.mockRestore();
   }
 });

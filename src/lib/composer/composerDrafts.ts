@@ -313,6 +313,24 @@ export function mergeSentMessage(
   };
 }
 
+export function appendDraftText(cur: ThreadDraft, rawText: string): ThreadDraft | null {
+  const incoming = rawText.replace(/\r\n?/g, "\n").trim();
+  if (!incoming) return null;
+  const merged =
+    cur.text.trim().length > 0
+      ? joinDrafts(cur, { text: incoming, mentions: [] }, "\n\n")
+      : { text: incoming, mentions: [] };
+  const text = sliceUtf16Safe(merged.text, MAX_DRAFT_CHARS);
+  const mentions = normalizeMentions(text, merged.mentions);
+  return {
+    ...cur,
+    text,
+    mentions,
+    error: null,
+    rejectedSend: null,
+  };
+}
+
 export function parseSavedDrafts(raw: string | null): Record<string, string> {
   if (!raw) return {};
   try {
@@ -669,6 +687,17 @@ export function createComposerDrafts(input: {
     return { selectFrom };
   };
 
+  const appendDraft = (targetId: string, rawText: string): ThreadDraft | null => {
+    let result: ThreadDraft | null = null;
+    update(targetId, (cur) => {
+      const next = appendDraftText(cur, rawText);
+      if (!next) return cur;
+      result = next;
+      return next;
+    });
+    return result;
+  };
+
   return {
     text,
     mentions,
@@ -698,6 +727,7 @@ export function createComposerDrafts(input: {
     restoreFailed,
     dismissError,
     restoreMessage,
+    appendDraft,
     reconcileConfirmed,
   };
 }

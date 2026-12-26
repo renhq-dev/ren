@@ -89,6 +89,7 @@ const PrTimelineRow = lazy(() => import("./PrWatchRows"));
 interface TimelineRowProps {
   item: TimelineItem;
   threadId?: string | null;
+  draftThreadId?: string | null | undefined;
   harnessId?: string | null | undefined;
   hostId?: string | null | undefined;
   connected?: boolean;
@@ -364,6 +365,7 @@ function AssistantMessageRow(props: {
                         title={seg().title}
                         path={seg().path}
                         hostId={props.row.hostId}
+                        draftThreadId={props.row.draftThreadId ?? null}
                         readFile={props.row.client?.readFile ?? null}
                         arrive={live}
                       />
@@ -589,6 +591,7 @@ export function TimelineRow(props: TimelineRowProps) {
             timestamp={item().timestamp}
             isTurnStart={props.isTurnStart}
             hostId={props.hostId}
+            draftThreadId={props.draftThreadId ?? null}
             connected={props.connected}
             client={props.client}
             threads={props.threads}

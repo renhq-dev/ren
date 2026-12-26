@@ -1,12 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  addVisualDraft,
   bindVisualInspect,
   clampVisualHeight,
   createVisualDialogMessageSession,
   createVisualRevealGate,
   openVisualDialog,
+  sanitizeVisualDraftText,
   setVisualDialogHandler,
+  setVisualDraftHandler,
   VISUAL_MAX_COPY_CHARS,
+  VISUAL_MAX_DRAFT_CHARS,
   VISUAL_SRCDOC_REVEAL_FALLBACK_MS,
   VISUAL_TAP_SLOP_PX,
 } from "./visualInteract";
@@ -121,11 +125,13 @@ describe("visualInteract", () => {
     const onCopyText = vi.fn();
     const onOpenUrl = vi.fn();
     const onEscape = vi.fn();
+    const onAddDraft = vi.fn();
     const s = createVisualDialogMessageSession("tok-1", () => frame, {
       onResize,
       onCopyText,
       onOpenUrl,
       onEscape,
+      onAddDraft,
     });
 
     s.handleMessage({
@@ -133,7 +139,12 @@ describe("visualInteract", () => {
       source: frame,
       data: { type: "ren-visual:escape", token: "tok-1" },
     });
-    expect(onEscape).not.toHaveBeenCalled();
+    s.handleMessage({
+      origin: "null",
+      source: frame,
+      data: { type: "ren-visual:add-draft", token: "tok-1", text: "before ready" },
+    });
+    expect([onEscape.mock.calls.length, onAddDraft.mock.calls.length]).toEqual([0, 0]);
     s.handleMessage({
       origin: "https://evil.test",
       source: frame,
@@ -193,11 +204,32 @@ describe("visualInteract", () => {
       source: frame,
       data: { type: "ren-visual:escape", token: "tok-1" },
     });
-    expect([onCopyText.mock.calls, onOpenUrl.mock.calls, onEscape.mock.calls.length]).toEqual([
-      [["ok"]],
-      [["https://example.com"]],
-      1,
-    ]);
+    s.handleMessage({
+      origin: "null",
+      source: frame,
+      data: { type: "ren-visual:add-draft", token: "bad", text: "wrong token" },
+    });
+    s.handleMessage({
+      origin: "null",
+      source: frame,
+      data: { type: "ren-visual:add-draft", text: "missing token" },
+    });
+    s.handleMessage({
+      origin: "null",
+      source: frame,
+      data: { type: "ren-visual:add-draft", token: "tok-1", text: "\u0000   \u0007" },
+    });
+    s.handleMessage({
+      origin: "null",
+      source: frame,
+      data: { type: "ren-visual:add-draft", token: "tok-1", text: "Line 1\u0000\r\n\tLine 2" },
+    });
+    expect([
+      onCopyText.mock.calls,
+      onOpenUrl.mock.calls,
+      onEscape.mock.calls.length,
+      onAddDraft.mock.calls,
+    ]).toEqual([[["ok"]], [["https://example.com"]], 1, [["Line 1\n\tLine 2"]]]);
 
     s.onFrameLoad();
     expect(s.isTrusted()).toBe(false);
@@ -206,7 +238,35 @@ describe("visualInteract", () => {
       source: frame,
       data: { type: "ren-visual:escape", token: "tok-1" },
     });
-    expect(onEscape).toHaveBeenCalledTimes(1);
+    s.handleMessage({
+      origin: "null",
+      source: frame,
+      data: { type: "ren-visual:add-draft", token: "tok-1", text: "after reload" },
+    });
+    expect([onEscape.mock.calls.length, onAddDraft.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it("sanitizes visual draft payloads and routes addVisualDraft to the active handler", () => {
+    expect(sanitizeVisualDraftText(null)).toBeNull();
+    expect(sanitizeVisualDraftText("   \u0000\u001f\u007f  ")).toBeNull();
+    expect(sanitizeVisualDraftText("  A\u0000B\r\n\tC\u0085  ")).toBe("AB\n\tC");
+
+    const boundary = `${"a".repeat(VISUAL_MAX_DRAFT_CHARS - 1)}😀tail`;
+    const capped = sanitizeVisualDraftText(boundary);
+    expect(capped).toBe("a".repeat(VISUAL_MAX_DRAFT_CHARS - 1));
+
+    const first = vi.fn();
+    const second = vi.fn();
+    const d1 = setVisualDraftHandler(first);
+    expect(addVisualDraft({ text: "  \u0000  ", threadId: "t1" })).toBe(false);
+    expect(addVisualDraft({ text: "Pick A\u0000", threadId: "t1", fromDialog: false })).toBe(true);
+    const d2 = setVisualDraftHandler(second);
+    d1();
+    expect(addVisualDraft({ text: "Pick B", threadId: null, fromDialog: true })).toBe(true);
+    expect(first.mock.calls).toEqual([[{ text: "Pick A", threadId: "t1", fromDialog: false }]]);
+    expect(second.mock.calls).toEqual([[{ text: "Pick B", threadId: null, fromDialog: true }]]);
+    d2();
+    expect(addVisualDraft({ text: "Pick C", threadId: "t1" })).toBe(false);
   });
 
   it("reveals srcdoc frames via 350ms fallback or immediate load and cancels timers/frames on dispose", () => {

@@ -27,6 +27,7 @@ import { visualFrameSrc } from "../../lib/visuals/visualDocs";
 import { readBlackVisualThemeVars } from "../../lib/visuals/visualTheme";
 import { visualDocs, type VisualDoc } from "../../lib/visuals/visualStore";
 import {
+  addVisualDraft,
   clampVisualHeight,
   createVisualDialogMessageSession,
   createVisualRevealGate,
@@ -40,7 +41,9 @@ import styles from "./VisualDialog.module.css";
 interface VisualDialogProps {
   target: VisualDialogTarget | null;
   isMobile: boolean;
+  restoreFocus?: boolean | undefined;
   onClose: () => void;
+  onAddDraft?: ((text: string, target: VisualDialogTarget) => void) | undefined;
 }
 
 const DEFAULT_VISUAL_HEIGHT = 280;
@@ -49,6 +52,7 @@ interface VisualDialogFrameProps {
   target: VisualDialogTarget;
   panelEl: Accessor<HTMLDivElement | undefined>;
   onClose: () => void;
+  onAddDraft: (text: string) => void;
 }
 
 interface VisualDialogContentProps extends VisualDialogFrameProps {
@@ -103,6 +107,9 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
     },
     onOpenUrl: (url) => {
       openExternalUrl(url);
+    },
+    onAddDraft: (text) => {
+      props.onAddDraft(text);
     },
     onEscape: () => {
       const top = topModalPanel();
@@ -295,13 +302,20 @@ function VisualDialogContent(props: VisualDialogContentProps) {
               fallback={<LoadingPane class={styles.loading} label={t("timeline.visual.loading")} />}
             >
               <Match when={entry()?.visual}>
-                {(visual) => <VisualShadow class={styles.shadowHost} visual={visual()} />}
+                {(visual) => (
+                  <VisualShadow
+                    class={styles.shadowHost}
+                    visual={visual()}
+                    onAddDraft={props.onAddDraft}
+                  />
+                )}
               </Match>
               <Match when={entry() !== undefined}>
                 <VisualDialogFrame
                   target={props.target}
                   panelEl={props.panelEl}
                   onClose={props.onClose}
+                  onAddDraft={props.onAddDraft}
                 />
               </Match>
             </Switch>
@@ -318,7 +332,17 @@ export function VisualDialog(props: VisualDialogProps) {
     (prev) => (props.target ? Boolean(props.target.byKeyboard) : prev),
     false,
   );
+  const onAddDraftProp = createMemo(() => props.onAddDraft);
   let headerEl: HTMLDivElement | undefined;
+
+  const dispatchDraft = (text: string, target: VisualDialogTarget) => {
+    const custom = onAddDraftProp();
+    if (custom) {
+      custom(text, target);
+      return;
+    }
+    addVisualDraft({ text, threadId: target.threadId ?? null, fromDialog: true });
+  };
 
   return (
     <ReadingDialog
@@ -329,6 +353,7 @@ export function VisualDialog(props: VisualDialogProps) {
       aria-label={props.target?.title || t("timeline.visual.title")}
       ref={setPanelEl}
       returnFocus={() => props.target?.returnFocus?.()}
+      restoreFocus={props.restoreFocus}
       dragHandle={() => headerEl}
       onClose={() => props.onClose()}
     >
@@ -342,6 +367,7 @@ export function VisualDialog(props: VisualDialogProps) {
                 headerEl = el;
               }}
               onClose={() => props.onClose()}
+              onAddDraft={(text) => dispatchDraft(text, target())}
             />
           )}
         </Show>

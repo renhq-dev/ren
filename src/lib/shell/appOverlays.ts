@@ -1,4 +1,5 @@
-import { createSignal } from "solid-js";
+import { batch, createSignal, getOwner, onCleanup } from "solid-js";
+import { COPY_FEEDBACK_MS } from "../copyFeedback";
 import type { FilePreviewTarget } from "../media/filePreview";
 import type { LightboxGallery } from "../media/lightboxGallery";
 import type { VisualDialogTarget } from "../visuals/visualInteract";
@@ -11,6 +12,9 @@ export function createAppOverlayStore() {
   const [filePreviewByKeyboard, setFilePreviewByKeyboard] = createSignal(false);
   let filePreviewReturnFocusEl: HTMLElement | null = null;
   const [visualDialog, setVisualDialog] = createSignal<VisualDialogTarget | null>(null);
+  const [visualDialogRestoreFocus, setVisualDialogRestoreFocus] = createSignal(true);
+  const [copiedNotice, setCopiedNotice] = createSignal<string | null>(null);
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   const [whatsNewOpen, setWhatsNewOpen] = createSignal(false);
   const [whatsNewByKeyboard, setWhatsNewByKeyboard] = createSignal(false);
   let whatsNewReturnFocusEl: HTMLElement | null = null;
@@ -19,6 +23,16 @@ export function createAppOverlayStore() {
   let worktreeSetupReturnFocusEl: HTMLElement | null = null;
   const [quickSwitcherOpen, setQuickSwitcherOpen] = createSignal(false);
   const [splashMounted, setSplashMounted] = createSignal(true);
+
+  const clearCopiedNotice = () => {
+    if (copiedTimer !== undefined) {
+      clearTimeout(copiedTimer);
+      copiedTimer = undefined;
+    }
+    setCopiedNotice(null);
+  };
+
+  if (getOwner()) onCleanup(clearCopiedNotice);
 
   return {
     lightboxGallery,
@@ -40,8 +54,27 @@ export function createAppOverlayStore() {
     filePreviewReturnFocus: () => filePreviewReturnFocusEl,
     closeFilePreview: () => setFilePreview(null),
     visualDialog,
-    openVisualDialog: (target: VisualDialogTarget) => setVisualDialog(target),
-    closeVisualDialog: () => setVisualDialog(null),
+    visualDialogRestoreFocus,
+    openVisualDialog: (target: VisualDialogTarget) =>
+      batch(() => {
+        setVisualDialogRestoreFocus(true);
+        setVisualDialog(target);
+      }),
+    closeVisualDialog: (options?: { restoreFocus?: boolean }) =>
+      batch(() => {
+        setVisualDialogRestoreFocus(options?.restoreFocus !== false);
+        setVisualDialog(null);
+      }),
+    copiedNotice,
+    showCopiedNotice: (message: string, durationMs = COPY_FEEDBACK_MS) => {
+      if (copiedTimer !== undefined) clearTimeout(copiedTimer);
+      setCopiedNotice(message);
+      copiedTimer = setTimeout(() => {
+        copiedTimer = undefined;
+        setCopiedNotice(null);
+      }, durationMs);
+    },
+    clearCopiedNotice,
     whatsNewOpen,
     whatsNewByKeyboard,
     openWhatsNew: (returnFocusEl: HTMLElement | null = null, byKeyboard = false) => {

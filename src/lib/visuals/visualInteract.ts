@@ -1,12 +1,43 @@
 import type { RenDaemonClient } from "../daemon/daemon";
-import { readRecord } from "../records";
+import { isInsideSurrogatePair, readRecord } from "../records";
 import { MAX_VISUAL_HEIGHT } from "./visualBridge";
 
 export const VISUAL_TAP_SLOP_PX = 6;
 export const VISUAL_MAX_COPY_CHARS = 16384;
+export const VISUAL_MAX_DRAFT_CHARS = 8_192;
 export const VISUAL_SRCDOC_REVEAL_FALLBACK_MS = 350;
 
 const VISUAL_DOUBLE_CLICK_MS = 250;
+const VISUAL_MAX_RAW_DRAFT_CHARS = VISUAL_MAX_DRAFT_CHARS * 4;
+
+function stripDraftControlChars(text: string): string {
+  let out = "";
+  let last = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    const isControl =
+      (code <= 0x1f && code !== 0x09 && code !== 0x0a) || (code >= 0x7f && code <= 0x9f);
+    if (!isControl) continue;
+    if (i > last) out += text.slice(last, i);
+    last = i + 1;
+  }
+  if (last === 0) return text;
+  return last < text.length ? out + text.slice(last) : out;
+}
+
+export function sanitizeVisualDraftText(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const bounded =
+    raw.length > VISUAL_MAX_RAW_DRAFT_CHARS ? raw.slice(0, VISUAL_MAX_RAW_DRAFT_CHARS) : raw;
+  const cleaned = stripDraftControlChars(bounded.replace(/\r\n?/g, "\n")).trim();
+  if (!cleaned) return null;
+  if (cleaned.length <= VISUAL_MAX_DRAFT_CHARS) return cleaned;
+  const end = isInsideSurrogatePair(cleaned, VISUAL_MAX_DRAFT_CHARS)
+    ? VISUAL_MAX_DRAFT_CHARS - 1
+    : VISUAL_MAX_DRAFT_CHARS;
+  const capped = cleaned.slice(0, end).trimEnd();
+  return capped || null;
+}
 
 interface PointerLike extends Event {
   pointerId: number;
@@ -146,6 +177,7 @@ export interface VisualDialogTarget {
   title: string;
   path: string;
   hostId?: string | null;
+  threadId?: string | null;
   readFile?: RenDaemonClient["readFile"] | null;
   returnFocus?: () => HTMLElement | null | undefined;
   byKeyboard?: boolean;
@@ -166,6 +198,30 @@ export function openVisualDialog(target: VisualDialogTarget): void {
   dialogHandler?.(target);
 }
 
+export interface VisualDraftRequest {
+  text: string;
+  threadId?: string | null;
+  fromDialog?: boolean;
+}
+
+type VisualDraftHandler = (request: VisualDraftRequest) => void;
+
+let draftHandler: VisualDraftHandler | null = null;
+
+export function setVisualDraftHandler(next: VisualDraftHandler): () => void {
+  draftHandler = next;
+  return () => {
+    if (draftHandler === next) draftHandler = null;
+  };
+}
+
+export function addVisualDraft(request: VisualDraftRequest): boolean {
+  const text = sanitizeVisualDraftText(request.text);
+  if (!text || !draftHandler) return false;
+  draftHandler({ ...request, text });
+  return true;
+}
+
 export function clampVisualHeight(heightPx: number): number {
   return Math.max(33, Math.min(Math.ceil(heightPx), MAX_VISUAL_HEIGHT));
 }
@@ -175,6 +231,7 @@ interface VisualDialogMessageCallbacks {
   onCopyText: (text: string) => void;
   onOpenUrl: (url: string) => void;
   onEscape: () => void;
+  onAddDraft?: (text: string) => void;
 }
 
 interface VisualDialogMessageSession {
@@ -234,6 +291,12 @@ export function createVisualDialogMessageSession(
 
       if (data.type === "ren-visual:escape" && data.token === frameToken) {
         callbacks.onEscape();
+        return;
+      }
+
+      if (data.type === "ren-visual:add-draft" && data.token === frameToken) {
+        const text = sanitizeVisualDraftText(data.text);
+        if (text) callbacks.onAddDraft?.(text);
         return;
       }
 

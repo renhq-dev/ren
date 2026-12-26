@@ -55,6 +55,7 @@ export function ThreadMessageCard(props: {
   timestamp?: string | undefined;
   isTurnStart?: boolean | undefined;
   hostId?: string | null | undefined;
+  draftThreadId?: string | null | undefined;
   connected?: boolean | undefined;
   client?: RenDaemonClient | null | undefined;
   threads?: readonly RenAgent[] | undefined;
@@ -188,6 +189,7 @@ export function ThreadMessageCard(props: {
                         title={item().title}
                         path={item().path}
                         hostId={props.hostId}
+                        draftThreadId={props.draftThreadId ?? null}
                         readFile={props.client?.readFile ?? null}
                       />
                     )}

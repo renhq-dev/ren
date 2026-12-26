@@ -49,6 +49,10 @@ The initial state must read cleanly on its own, since a PNG export captures only
 3. Motion or interaction demos: easing, a \`Before / After\` toggle in place, or a clickable mockup of a proposed menu, popover, or state.
 4. Action builders, such as clicking items to compose a copyable command.
 
+### Draft buttons
+
+Put \`data-ren-draft="plain text"\` on any \`<button type="button">\` to append that text to the active thread's composer draft when clicked (joined with a blank line when the draft already has text; never auto-sent). Works both inline in static visuals (for 1-click option choices such as \`<button type="button" data-ren-draft="Use option B">Use B</button>\`) and inside interactive prototypes (update \`btn.dataset.renDraft\` on input or in the button's own click handler before bubbling). Place the button where it belongs in the figure; ren adds no extra dialog or composer chrome. In Peek or read-only views, clicking copies the text to the clipboard instead.
+
 ## Canvas and overflow
 
 ren renders inline visuals up to ${CANVAS_WIDTH}px wide (${CANVAS_WIDTH - 32}px inside the 16px body padding), and as narrow as about 340px on phones, and anything wider scrolls sideways.

@@ -10,6 +10,7 @@ import {
 import { createComposerDock } from "../../lib/composer/composerDock";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import {
+  appendDraftText,
   createComposerDrafts,
   type NewThreadDraftSource,
   type SentMessage,
@@ -84,6 +85,8 @@ export interface ComposerHandle {
   stopThread: (threadId: string) => Promise<void>;
   sendText: (threadId: string, text: string) => Promise<void>;
   restoreMessage: (threadId: string, message: SentMessage) => void;
+  canAppendDraft: (threadId: string) => boolean;
+  appendDraft: (threadId: string, text: string) => boolean;
   armLaunchGlide: () => void;
   flushHeight: () => void;
 }
@@ -462,6 +465,51 @@ export function Composer(props: ComposerProps) {
     }
   };
 
+  const canAppendDraft = (targetId: string): boolean =>
+    !isDraftMode() &&
+    !held() &&
+    !inputLocked() &&
+    !isCreating() &&
+    !dictation.active() &&
+    threadId() === targetId &&
+    props.thread?.id === targetId &&
+    !props.thread.archivedAt;
+
+  const appendDraft = (targetId: string, rawText: string): boolean => {
+    if (!canAppendDraft(targetId)) return false;
+    const cur = drafts.snapshot(targetId);
+    const next = appendDraftText(cur, rawText);
+    if (!next) return false;
+    if (field?.element()) {
+      const trimmedEnd = cur.text.trimEnd().length;
+      const canIncrementalAppend =
+        cur.text.trim().length > 0 &&
+        next.text.length >= trimmedEnd &&
+        next.text.startsWith(cur.text.slice(0, trimmedEnd));
+      const range = canIncrementalAppend
+        ? { start: trimmedEnd, end: cur.text.length }
+        : { start: 0, end: cur.text.length };
+      const inserted = canIncrementalAppend ? next.text.slice(trimmedEnd) : next.text;
+      field.replace(
+        range,
+        inserted,
+        { text: next.text, mentions: next.mentions },
+        next.text.length,
+      );
+      if (drafts.snapshot(targetId).text !== next.text) {
+        drafts.update(targetId, () => next);
+      }
+      frames.schedule(() => {
+        const el = field?.element();
+        if (el && document.activeElement !== el) field?.refocus(true);
+      });
+    } else {
+      drafts.update(targetId, () => next);
+      frames.schedule(() => field?.refocus(true));
+    }
+    return true;
+  };
+
   const transferBar = createMemo<TransferBarView | null>((sending) => {
     const executing = sendState() === "switch";
     if (executing && sending?.executing) return sending;
@@ -511,6 +559,8 @@ export function Composer(props: ComposerProps) {
       stopThread: drafts.stopThread,
       sendText,
       restoreMessage,
+      canAppendDraft,
+      appendDraft,
       armLaunchGlide: dock.armLaunchGlide,
       flushHeight: dock.flushHeight,
     }),
