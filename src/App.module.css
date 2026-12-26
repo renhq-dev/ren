@@ -237,7 +237,7 @@
   position: relative;
   display: inline-flex;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--gap-inline);
   font-family: var(--font-display);
   font-weight: 600;
   font-size: var(--text-brand);
