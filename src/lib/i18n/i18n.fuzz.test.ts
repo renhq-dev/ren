@@ -187,25 +187,36 @@ const LOCALE_FRAGMENTS = [
   "en-" + "a".repeat(200),
 ] as const;
 
+function toSerializable(value: unknown, seen = new WeakSet()): unknown {
+  if (typeof value === "bigint") return `${value}n`;
+  if (typeof value === "number" && !Number.isFinite(value)) return String(value);
+  if (typeof value === "symbol") return String(value);
+  if (typeof value === "function") return `[Function:${value.name || "anonymous"}]`;
+  if (typeof value !== "object" || value === null) return value;
+  if (seen.has(value)) return "[Circular]";
+  seen.add(value);
+  if (Array.isArray(value)) return value.map((item) => toSerializable(item, seen));
+  const out = Object.create(null) as Record<string, unknown>;
+  for (const key of Object.keys(value)) {
+    try {
+      out[key] = toSerializable((value as Record<string, unknown>)[key], seen);
+    } catch {
+      out[key] = "[ThrowingGetter]";
+    }
+  }
+  return out;
+}
+
 function safeSerialize(value: unknown): string {
-  const seen = new WeakSet<object>();
   try {
-    return JSON.stringify(value, (_key, val: unknown) => {
-      if (typeof val === "bigint") return `${val}n`;
-      if (typeof val === "number" && !Number.isFinite(val)) return String(val);
-      if (typeof val === "object" && val !== null) {
-        if (seen.has(val)) return "[Circular]";
-        seen.add(val);
-      }
-      return val;
-    });
+    return JSON.stringify(toSerializable(value));
   } catch {
     return "[Unserializable]";
   }
 }
 
 function failContext(detail: string, input: unknown): never {
-  throw new Error(`${detail} | input=${safeSerialize(input)}`);
+  throw new Error(`${detail} | detail=${safeSerialize(input)}`);
 }
 
 function withCaseContext<T>(label: string, input: unknown, fn: () => T): T {
@@ -213,8 +224,7 @@ function withCaseContext<T>(label: string, input: unknown, fn: () => T): T {
     return fn();
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes("| input=")) throw err;
-    throw new Error(`${label}: ${msg} | input=${safeSerialize(input)}`, { cause: err });
+    throw new Error(`${label}: ${msg} | case=${safeSerialize(input)}`, { cause: err });
   }
 }
 

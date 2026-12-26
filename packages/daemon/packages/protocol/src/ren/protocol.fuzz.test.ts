@@ -104,25 +104,36 @@ function createRng(seed: number): SeededRng {
   return { seed: seed >>> 0, next, int, bool, pick };
 }
 
+function toSerializable(value: unknown, seen = new WeakSet()): unknown {
+  if (typeof value === "bigint") return `${value}n`;
+  if (typeof value === "number" && !Number.isFinite(value)) return String(value);
+  if (typeof value === "symbol") return String(value);
+  if (typeof value === "function") return `[Function:${value.name || "anonymous"}]`;
+  if (typeof value !== "object" || value === null) return value;
+  if (seen.has(value)) return "[Circular]";
+  seen.add(value);
+  if (Array.isArray(value)) return value.map((item) => toSerializable(item, seen));
+  const out = Object.create(null) as Record<string, unknown>;
+  for (const key of Object.keys(value)) {
+    try {
+      out[key] = toSerializable((value as Record<string, unknown>)[key], seen);
+    } catch {
+      out[key] = "[ThrowingGetter]";
+    }
+  }
+  return out;
+}
+
 function safeSerialize(value: unknown): string {
-  const seen = new WeakSet();
   try {
-    return JSON.stringify(value, (_key, val: unknown) => {
-      if (typeof val === "bigint") return `${val}n`;
-      if (typeof val === "number" && !Number.isFinite(val)) return String(val);
-      if (typeof val === "object" && val !== null) {
-        if (seen.has(val)) return "[Circular]";
-        seen.add(val);
-      }
-      return val;
-    });
+    return JSON.stringify(toSerializable(value));
   } catch {
     return "[Unserializable]";
   }
 }
 
 function failFuzz(suite: string, seed: number, detail: string, input: unknown): never {
-  throw new Error(`[${suite} seed=${seed}] ${detail} | input=${safeSerialize(input)}`);
+  throw new Error(`[${suite} seed=${seed}] ${detail} | detail=${safeSerialize(input)}`);
 }
 
 function withFuzzContext<T>(suite: string, seed: number, input: unknown, fn: () => T): T {
@@ -130,8 +141,7 @@ function withFuzzContext<T>(suite: string, seed: number, input: unknown, fn: () 
     return fn();
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    if (detail.includes(`seed=${seed}`) && detail.includes("| input=")) throw err;
-    throw new Error(`[${suite} seed=${seed}] ${detail} | input=${safeSerialize(input)}`, {
+    throw new Error(`[${suite} seed=${seed}] ${detail} | case=${safeSerialize(input)}`, {
       cause: err,
     });
   }
