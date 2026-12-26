@@ -2,17 +2,11 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseSync } from "vite";
 
 const stylelintReq = createRequire(import.meta.resolve("stylelint/package.json"));
 const postcss = stylelintReq("postcss");
 const selectorParser = stylelintReq("postcss-selector-parser");
-
-const rootReq = createRequire(import.meta.url);
-const solidReq = createRequire(rootReq.resolve("vite-plugin-solid"));
-const babelCoreReq = createRequire(solidReq.resolve("@babel/core"));
-const babelParser = babelCoreReq("@babel/parser");
-const traverseMod = babelCoreReq("@babel/traverse");
-const traverse = traverseMod.default?.default ?? traverseMod.default ?? traverseMod;
 
 const KEYFRAMES_AT_RULE = /^(?:-\w+-)?keyframes$/i;
 const COMPOSES_FROM_GLOBAL_RE = /^(.+?)\s+from\s+global$/i;
@@ -143,54 +137,549 @@ function parseCssModule(absPath) {
   return { defined, keyframes, composes };
 }
 
+const SKIP_CHILD_KEYS = new Set([
+  "typeAnnotation",
+  "typeParameters",
+  "typeArguments",
+  "returnType",
+  "implements",
+  "superTypeArguments",
+]);
+
+function createLineCounter(code) {
+  const lineStarts = [0];
+  for (let i = 0; i < code.length; i++) {
+    const ch = code.charCodeAt(i);
+    if (ch === 13) {
+      if (code.charCodeAt(i + 1) === 10) i++;
+      lineStarts.push(i + 1);
+    } else if (ch === 10 || ch === 0x2028 || ch === 0x2029) {
+      lineStarts.push(i + 1);
+    }
+  }
+  return (offset) => {
+    let lo = 0;
+    let hi = lineStarts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (lineStarts[mid] <= offset) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo + 1;
+  };
+}
+
+function unwrapParens(node) {
+  let current = node;
+  while (current?.type === "ParenthesizedExpression") current = current.expression;
+  return current;
+}
+
 function staticKeyName(node, computed) {
-  if (!computed) return node.name;
-  if (node.type === "StringLiteral") return node.value;
-  if (node.type === "TemplateLiteral" && node.expressions.length === 0)
+  if (!computed) return node.type === "Identifier" ? node.name : null;
+  if (node.type === "Literal" && typeof node.value === "string") return node.value;
+  if (
+    node.type === "TemplateLiteral" &&
+    node.expressions.length === 0 &&
+    node.quasis.length === 1 &&
+    typeof node.quasis[0].value.cooked === "string"
+  ) {
     return node.quasis[0].value.cooked;
+  }
   return null;
+}
+
+function extendScope(shadowed, names) {
+  if (names.size === 0) return shadowed;
+  const next = new Set(shadowed);
+  for (const name of names) next.add(name);
+  return next;
+}
+
+function collectPatternNames(node, out = new Set()) {
+  if (!node) return out;
+  switch (node.type) {
+    case "Identifier":
+      out.add(node.name);
+      return out;
+    case "AssignmentPattern":
+      return collectPatternNames(node.left, out);
+    case "RestElement":
+      return collectPatternNames(node.argument, out);
+    case "ArrayPattern":
+      for (const el of node.elements) collectPatternNames(el, out);
+      return out;
+    case "ObjectPattern":
+      for (const prop of node.properties) {
+        if (prop.type === "RestElement") collectPatternNames(prop.argument, out);
+        else collectPatternNames(prop.value, out);
+      }
+      return out;
+    case "TSParameterProperty":
+      return collectPatternNames(node.parameter, out);
+    default:
+      return out;
+  }
+}
+
+function collectBlockBindings(statements, out = new Set()) {
+  for (const stmt of statements) {
+    if (!stmt || stmt.declare) continue;
+    switch (stmt.type) {
+      case "VariableDeclaration":
+        if (stmt.kind !== "var") {
+          for (const decl of stmt.declarations) collectPatternNames(decl.id, out);
+        }
+        break;
+      case "FunctionDeclaration":
+      case "ClassDeclaration":
+      case "TSEnumDeclaration":
+        if (stmt.id?.type === "Identifier") out.add(stmt.id.name);
+        break;
+      case "TSModuleDeclaration":
+        if (stmt.id?.type === "Identifier") out.add(stmt.id.name);
+        break;
+      case "ExportNamedDeclaration":
+        if (stmt.exportKind !== "type" && stmt.declaration) {
+          collectBlockBindings([stmt.declaration], out);
+        }
+        break;
+      case "ExportDefaultDeclaration":
+        if (
+          stmt.exportKind !== "type" &&
+          (stmt.declaration?.type === "FunctionDeclaration" ||
+            stmt.declaration?.type === "ClassDeclaration") &&
+          !stmt.declaration.declare &&
+          stmt.declaration.id?.type === "Identifier"
+        ) {
+          out.add(stmt.declaration.id.name);
+        }
+        break;
+    }
+  }
+  return out;
+}
+
+function collectVarBindings(node, out = new Set()) {
+  if (!node || typeof node !== "object") return out;
+  switch (node.type) {
+    case "FunctionDeclaration":
+    case "FunctionExpression":
+    case "ArrowFunctionExpression":
+    case "StaticBlock":
+    case "TSModuleDeclaration":
+      return out;
+    case "VariableDeclaration":
+      if (node.kind === "var" && !node.declare) {
+        for (const decl of node.declarations) collectPatternNames(decl.id, out);
+      }
+      return out;
+    case "BlockStatement":
+      for (const stmt of node.body) collectVarBindings(stmt, out);
+      return out;
+    case "IfStatement":
+      collectVarBindings(node.consequent, out);
+      collectVarBindings(node.alternate, out);
+      return out;
+    case "ForStatement":
+      collectVarBindings(node.init, out);
+      collectVarBindings(node.body, out);
+      return out;
+    case "ForInStatement":
+    case "ForOfStatement":
+      collectVarBindings(node.left, out);
+      collectVarBindings(node.body, out);
+      return out;
+    case "WhileStatement":
+    case "DoWhileStatement":
+    case "WithStatement":
+    case "LabeledStatement":
+      collectVarBindings(node.body, out);
+      return out;
+    case "SwitchStatement":
+      for (const item of node.cases) {
+        for (const stmt of item.consequent) collectVarBindings(stmt, out);
+      }
+      return out;
+    case "TryStatement":
+      collectVarBindings(node.block, out);
+      if (node.handler) collectVarBindings(node.handler.body, out);
+      collectVarBindings(node.finalizer, out);
+      return out;
+    case "ExportNamedDeclaration":
+      collectVarBindings(node.declaration, out);
+      return out;
+    default:
+      return out;
+  }
+}
+
+function collectVarBindingsFromStatements(statements, out = new Set()) {
+  for (const stmt of statements) collectVarBindings(stmt, out);
+  return out;
 }
 
 function parseSourceFile(absPath, onImport, onUnsupported) {
   const code = fs.readFileSync(absPath, "utf8");
   if (!code.includes(".module.css")) return;
-  const ast = babelParser.parse(code, {
-    sourceType: "module",
-    plugins: absPath.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
-  });
-  const isCssModule = (node) =>
-    Boolean(node.source?.value.startsWith(".") && node.source.value.endsWith(".module.css"));
-  const lineOf = (node) => node.loc.start.line;
-  const rejectExport = ({ node }) => {
-    if (node.exportKind !== "type" && isCssModule(node))
-      onUnsupported(lineOf(node), "re-exports a CSS module");
-  };
+  const { program, errors } = parseSync(absPath, code, { sourceType: "module" });
+  if (errors.length > 0) {
+    throw new Error(`Failed to parse ${absPath}: ${errors[0].message}`);
+  }
 
-  traverse(ast, {
-    ImportDeclaration(importPath) {
-      const { node } = importPath;
-      if (node.importKind === "type" || !isCssModule(node)) return;
-      const [specifier] = node.specifiers;
-      if (node.specifiers.length !== 1 || specifier.type !== "ImportDefaultSpecifier") {
-        onUnsupported(lineOf(node), "imports a CSS module without a single default import");
+  const lineOf = createLineCounter(code);
+  const isCssModule = (node) =>
+    Boolean(
+      node.source &&
+      typeof node.source.value === "string" &&
+      node.source.value.startsWith(".") &&
+      node.source.value.endsWith(".module.css"),
+    );
+
+  const bindings = new Map();
+
+  for (const stmt of program.body) {
+    if (stmt.type === "ImportDeclaration") {
+      if (stmt.importKind === "type" || !isCssModule(stmt)) continue;
+      const [specifier] = stmt.specifiers;
+      if (stmt.specifiers.length !== 1 || specifier.type !== "ImportDefaultSpecifier") {
+        onUnsupported(lineOf(stmt.start), "imports a CSS module without a single default import");
+        continue;
+      }
+      const info = onImport(
+        path.resolve(path.dirname(absPath), stmt.source.value),
+        lineOf(stmt.start),
+      );
+      bindings.set(specifier.local.name, info);
+    } else if (stmt.type === "ExportNamedDeclaration" || stmt.type === "ExportAllDeclaration") {
+      if (stmt.exportKind !== "type" && isCssModule(stmt)) {
+        onUnsupported(lineOf(stmt.start), "re-exports a CSS module");
+      }
+    }
+  }
+
+  if (bindings.size === 0) return;
+
+  function reportUnsupportedRef(name, offset) {
+    onUnsupported(lineOf(offset), `uses "${name}" without reading a class from it`);
+  }
+
+  function visitBindingPattern(node, shadowed) {
+    if (!node) return;
+    switch (node.type) {
+      case "Identifier":
+        return;
+      case "AssignmentPattern":
+        visitBindingPattern(node.left, shadowed);
+        visit(node.right, shadowed);
+        return;
+      case "RestElement":
+        visitBindingPattern(node.argument, shadowed);
+        return;
+      case "ArrayPattern":
+        for (const el of node.elements) visitBindingPattern(el, shadowed);
+        return;
+      case "ObjectPattern":
+        for (const prop of node.properties) {
+          if (prop.type === "RestElement") {
+            visitBindingPattern(prop.argument, shadowed);
+          } else {
+            if (prop.computed) visit(prop.key, shadowed);
+            visitBindingPattern(prop.value, shadowed);
+          }
+        }
+        return;
+      case "TSParameterProperty":
+        if (node.decorators) {
+          for (const dec of node.decorators) visit(dec, shadowed);
+        }
+        visitBindingPattern(node.parameter, shadowed);
+        return;
+    }
+  }
+
+  function visit(node, shadowed) {
+    if (!node || typeof node !== "object") return;
+    switch (node.type) {
+      case "Identifier":
+        if (bindings.has(node.name) && !shadowed.has(node.name)) {
+          reportUnsupportedRef(node.name, node.start);
+        }
+        return;
+      case "MemberExpression": {
+        const obj = unwrapParens(node.object);
+        if (obj?.type === "Identifier" && bindings.has(obj.name) && !shadowed.has(obj.name)) {
+          const info = bindings.get(obj.name);
+          const prop = node.computed ? unwrapParens(node.property) : node.property;
+          const key = staticKeyName(prop, node.computed);
+          if (key === null) {
+            info.markDynamic();
+            if (node.computed) visit(node.property, shadowed);
+          } else {
+            info.recordStatic(key, lineOf(prop.start));
+          }
+          return;
+        }
+        visit(node.object, shadowed);
+        if (node.computed) visit(node.property, shadowed);
         return;
       }
-      const info = onImport(path.resolve(path.dirname(absPath), node.source.value), lineOf(node));
-      for (const { node: ref, parent } of importPath.scope.getBinding(specifier.local.name)
-        .referencePaths) {
-        if (parent.type === "TSTypeQuery") continue;
-        if (!/^(?:Optional)?MemberExpression$/.test(parent.type) || parent.object !== ref) {
-          onUnsupported(lineOf(ref), `uses "${ref.name}" without reading a class from it`);
-          continue;
-        }
-        const key = staticKeyName(parent.property, parent.computed);
-        if (key === null) info.markDynamic();
-        else info.recordStatic(key, lineOf(parent.property));
+      case "ChainExpression":
+      case "ParenthesizedExpression":
+        visit(node.expression, shadowed);
+        return;
+      case "BlockStatement": {
+        const inner = extendScope(shadowed, collectBlockBindings(node.body));
+        for (const stmt of node.body) visit(stmt, inner);
+        return;
       }
-    },
-    ExportNamedDeclaration: rejectExport,
-    ExportAllDeclaration: rejectExport,
-  });
+      case "SwitchStatement": {
+        visit(node.discriminant, shadowed);
+        const switchBindings = new Set();
+        for (const item of node.cases) collectBlockBindings(item.consequent, switchBindings);
+        const inner = extendScope(shadowed, switchBindings);
+        for (const item of node.cases) {
+          visit(item.test, inner);
+          for (const stmt of item.consequent) visit(stmt, inner);
+        }
+        return;
+      }
+      case "ForStatement": {
+        let loopScope = shadowed;
+        if (node.init?.type === "VariableDeclaration" && node.init.kind !== "var") {
+          const names = new Set();
+          for (const decl of node.init.declarations) collectPatternNames(decl.id, names);
+          loopScope = extendScope(shadowed, names);
+        }
+        visit(node.init, loopScope);
+        visit(node.test, loopScope);
+        visit(node.update, loopScope);
+        visit(node.body, loopScope);
+        return;
+      }
+      case "ForInStatement":
+      case "ForOfStatement": {
+        let loopScope = shadowed;
+        if (node.left?.type === "VariableDeclaration" && node.left.kind !== "var") {
+          const names = new Set();
+          for (const decl of node.left.declarations) collectPatternNames(decl.id, names);
+          loopScope = extendScope(shadowed, names);
+        }
+        visit(node.left, loopScope);
+        visit(node.right, loopScope);
+        visit(node.body, loopScope);
+        return;
+      }
+      case "CatchClause": {
+        const catchScope = node.param
+          ? extendScope(shadowed, collectPatternNames(node.param))
+          : shadowed;
+        if (node.param) visitBindingPattern(node.param, catchScope);
+        visit(node.body, catchScope);
+        return;
+      }
+      case "VariableDeclaration":
+        if (node.declare) return;
+        for (const decl of node.declarations) {
+          visitBindingPattern(decl.id, shadowed);
+          visit(decl.init, shadowed);
+        }
+        return;
+      case "FunctionDeclaration":
+      case "FunctionExpression":
+      case "ArrowFunctionExpression": {
+        if (node.declare) return;
+        const paramNames = new Set();
+        if (node.type === "FunctionExpression" && node.id?.type === "Identifier") {
+          paramNames.add(node.id.name);
+        }
+        for (const param of node.params) collectPatternNames(param, paramNames);
+        const paramScope = extendScope(shadowed, paramNames);
+        for (const param of node.params) visitBindingPattern(param, paramScope);
+        const bodyScope =
+          node.body?.type === "BlockStatement"
+            ? extendScope(paramScope, collectVarBindingsFromStatements(node.body.body))
+            : paramScope;
+        visit(node.body, bodyScope);
+        return;
+      }
+      case "ClassDeclaration":
+      case "ClassExpression": {
+        if (node.declare) return;
+        if (node.decorators) {
+          for (const dec of node.decorators) visit(dec, shadowed);
+        }
+        const classScope =
+          node.type === "ClassExpression" && node.id?.type === "Identifier"
+            ? extendScope(shadowed, new Set([node.id.name]))
+            : shadowed;
+        visit(node.superClass, classScope);
+        for (const member of node.body.body) visit(member, classScope);
+        return;
+      }
+      case "MethodDefinition":
+      case "PropertyDefinition":
+      case "AccessorProperty":
+        if (node.declare) return;
+        if (node.decorators) {
+          for (const dec of node.decorators) visit(dec, shadowed);
+        }
+        if (node.computed) visit(node.key, shadowed);
+        visit(node.value, shadowed);
+        return;
+      case "StaticBlock": {
+        const staticBindings = collectBlockBindings(node.body);
+        collectVarBindingsFromStatements(node.body, staticBindings);
+        const staticScope = extendScope(shadowed, staticBindings);
+        for (const stmt of node.body) visit(stmt, staticScope);
+        return;
+      }
+      case "ObjectExpression":
+      case "ObjectPattern":
+        for (const prop of node.properties) {
+          if (prop.type === "SpreadElement" || prop.type === "RestElement") {
+            visit(prop.argument, shadowed);
+          } else {
+            if (prop.computed) visit(prop.key, shadowed);
+            visit(prop.value, shadowed);
+          }
+        }
+        return;
+      case "ArrayPattern":
+        for (const el of node.elements) visit(el, shadowed);
+        return;
+      case "AssignmentPattern":
+        visit(node.left, shadowed);
+        visit(node.right, shadowed);
+        return;
+      case "RestElement":
+        visit(node.argument, shadowed);
+        return;
+      case "LabeledStatement":
+        visit(node.body, shadowed);
+        return;
+      case "BreakStatement":
+      case "ContinueStatement":
+      case "ImportDeclaration":
+      case "ExportAllDeclaration":
+      case "MetaProperty":
+      case "PrivateIdentifier":
+      case "Literal":
+      case "ThisExpression":
+      case "Super":
+      case "DebuggerStatement":
+      case "EmptyStatement":
+      case "TemplateElement":
+      case "JSXText":
+      case "JSXEmptyExpression":
+      case "JSXClosingElement":
+      case "JSXOpeningFragment":
+      case "JSXClosingFragment":
+        return;
+      case "ExportNamedDeclaration":
+        if (node.exportKind === "type") return;
+        if (node.declaration) {
+          visit(node.declaration, shadowed);
+        } else if (!node.source && node.specifiers) {
+          for (const spec of node.specifiers) {
+            if (spec.exportKind !== "type") visit(spec.local, shadowed);
+          }
+        }
+        return;
+      case "ExportDefaultDeclaration":
+        if (node.exportKind === "type") return;
+        visit(node.declaration, shadowed);
+        return;
+      case "JSXElement":
+        visit(node.openingElement, shadowed);
+        for (const child of node.children) visit(child, shadowed);
+        return;
+      case "JSXFragment":
+        for (const child of node.children) visit(child, shadowed);
+        return;
+      case "JSXOpeningElement": {
+        const tag = node.name;
+        if (tag?.type === "JSXIdentifier") {
+          if (/^[A-Z_$]/.test(tag.name) && bindings.has(tag.name) && !shadowed.has(tag.name)) {
+            reportUnsupportedRef(tag.name, tag.start);
+          }
+        } else if (tag?.type === "JSXMemberExpression") {
+          let root = tag.object;
+          while (root?.type === "JSXMemberExpression") root = root.object;
+          if (
+            root?.type === "JSXIdentifier" &&
+            bindings.has(root.name) &&
+            !shadowed.has(root.name)
+          ) {
+            reportUnsupportedRef(root.name, root.start);
+          }
+        }
+        for (const attr of node.attributes) visit(attr, shadowed);
+        return;
+      }
+      case "JSXAttribute":
+        visit(node.value, shadowed);
+        return;
+      case "JSXSpreadAttribute":
+        visit(node.argument, shadowed);
+        return;
+      case "JSXExpressionContainer":
+      case "JSXSpreadChild":
+        visit(node.expression, shadowed);
+        return;
+      case "TSAsExpression":
+      case "TSSatisfiesExpression":
+      case "TSNonNullExpression":
+      case "TSTypeAssertion":
+      case "TSInstantiationExpression":
+      case "TSExportAssignment":
+        visit(node.expression, shadowed);
+        return;
+      case "TSEnumDeclaration": {
+        if (node.declare || !node.body?.members) return;
+        const memberNames = new Set();
+        for (const member of node.body.members) {
+          if (!member.computed && member.id?.type === "Identifier") {
+            memberNames.add(member.id.name);
+          }
+        }
+        const enumScope = extendScope(shadowed, memberNames);
+        for (const member of node.body.members) {
+          if (member.computed) visit(member.id, enumScope);
+          visit(member.initializer, enumScope);
+        }
+        return;
+      }
+      case "TSModuleDeclaration":
+        if (node.declare || !node.body) return;
+        if (node.body.type === "TSModuleBlock") {
+          const nsBindings = collectBlockBindings(node.body.body);
+          collectVarBindingsFromStatements(node.body.body, nsBindings);
+          const nsScope = extendScope(shadowed, nsBindings);
+          for (const stmt of node.body.body) visit(stmt, nsScope);
+        } else {
+          visit(node.body, shadowed);
+        }
+        return;
+      default:
+        if (node.type.startsWith("TS")) return;
+        for (const [key, value] of Object.entries(node)) {
+          if (SKIP_CHILD_KEYS.has(key) || !value || typeof value !== "object") continue;
+          if (Array.isArray(value)) {
+            for (const item of value) {
+              if (item && typeof item === "object" && typeof item.type === "string") {
+                visit(item, shadowed);
+              }
+            }
+          } else if (typeof value.type === "string") {
+            visit(value, shadowed);
+          }
+        }
+    }
+  }
+
+  const topShadowed = new Set();
+  for (const stmt of program.body) visit(stmt, topShadowed);
 }
 
 export function checkCssModules(rootDir) {
