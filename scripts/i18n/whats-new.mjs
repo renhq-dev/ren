@@ -140,6 +140,8 @@ export function analyzeReleaseMarkdown(markdown, context = "release notes", erro
 
   const intros = [];
   const sections = [];
+  const extraCodes = [];
+  const extraHrefs = [];
   let currentSection = null;
 
   for (const token of tokens) {
@@ -158,7 +160,13 @@ export function analyzeReleaseMarkdown(markdown, context = "release notes", erro
           headingHrefs,
         );
       }
-      currentSection = { heading, hasHeading: true, items: [] };
+      currentSection = {
+        heading,
+        hasHeading: true,
+        codes: headingCodes,
+        hrefs: headingHrefs,
+        items: [],
+      };
       sections.push(currentSection);
       continue;
     }
@@ -177,7 +185,7 @@ export function analyzeReleaseMarkdown(markdown, context = "release notes", erro
     }
     if (token.type === "list" && Array.isArray(token.items)) {
       if (!currentSection) {
-        currentSection = { heading: "", hasHeading: false, items: [] };
+        currentSection = { heading: "", hasHeading: false, codes: [], hrefs: [], items: [] };
         sections.push(currentSection);
       }
       for (const item of token.items) {
@@ -186,19 +194,27 @@ export function analyzeReleaseMarkdown(markdown, context = "release notes", erro
       }
       continue;
     }
-    collectMarkdownInlineTokens([token], context, errors, [], []);
+    collectMarkdownInlineTokens([token], context, errors, extraCodes, extraHrefs);
   }
 
   const itemCount = sections.reduce((sum, section) => sum + section.items.length, 0);
   const codes = [
     ...intros.flatMap((intro) => intro.codes),
-    ...sections.flatMap((section) => section.items.flatMap((item) => item.codes)),
+    ...sections.flatMap((section) => [
+      ...section.codes,
+      ...section.items.flatMap((item) => item.codes),
+    ]),
+    ...extraCodes,
   ];
   const hrefs = [
     ...intros.flatMap((intro) => intro.hrefs),
-    ...sections.flatMap((section) => section.items.flatMap((item) => item.hrefs)),
+    ...sections.flatMap((section) => [
+      ...section.hrefs,
+      ...section.items.flatMap((item) => item.hrefs),
+    ]),
+    ...extraHrefs,
   ];
-  return { intros, sections, itemCount, codes, hrefs };
+  return { intros, sections, extraCodes, extraHrefs, itemCount, codes, hrefs };
 }
 
 export function buildReleaseMetadata(notes, analysis = analyzeReleaseMarkdown(notes.markdown)) {
@@ -475,6 +491,7 @@ function validateLocalizedPayload(locale, raw, english, enAnalysis, fileRel, err
           `${secCtx}: heading presence (${String(locSec.hasHeading)}) does not match English (${String(enSec.hasHeading)})`,
         );
       }
+      validateTokenParity(enSec, locSec, secCtx, errors);
       if (locSec.items.length !== enSec.items.length) {
         errors.push(`${secCtx}: has ${locSec.items.length} items, expected ${enSec.items.length}`);
         continue;
@@ -502,6 +519,13 @@ function validateLocalizedPayload(locale, raw, english, enAnalysis, fileRel, err
       }
     }
   }
+
+  validateTokenParity(
+    { codes: enAnalysis.extraCodes, hrefs: enAnalysis.extraHrefs },
+    { codes: locAnalysis.extraCodes, hrefs: locAnalysis.extraHrefs },
+    fileRel,
+    errors,
+  );
 
   return {
     version: english.version,

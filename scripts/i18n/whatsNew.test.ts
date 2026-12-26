@@ -95,6 +95,8 @@ describe("whats-new markdown generator and validator", () => {
         {
           heading: "Added",
           hasHeading: true,
+          codes: [],
+          hrefs: [],
           items: [
             {
               paragraphCount: 1,
@@ -122,6 +124,8 @@ describe("whats-new markdown generator and validator", () => {
         {
           heading: "Fixed",
           hasHeading: true,
+          codes: [],
+          hrefs: [],
           items: [
             {
               paragraphCount: 1,
@@ -133,6 +137,8 @@ describe("whats-new markdown generator and validator", () => {
           ],
         },
       ],
+      extraCodes: [],
+      extraHrefs: [],
       itemCount: 4,
       codes: ["ren", "v2", "ren", "cmd"],
       hrefs: ["https://renhq.dev/docs", "https://renhq.dev/docs"],
@@ -360,6 +366,36 @@ describe("whats-new markdown generator and validator", () => {
     });
     expect(missingPara.ok).toBe(false);
     expect(missingPara.errors.some((e: string) => e.includes("paragraph count"))).toBe(true);
+
+    const headingLinkDir = makeTempFixture({
+      locales: {
+        ja: makeLocaleDoc(
+          { version: "0.2.0", locale: "ja", sourceDigest: en.sourceDigest },
+          validJaBody.replace("### 追加", "### [追加](https://evil.example/x)"),
+        ),
+      },
+    });
+    const headingLink = validateWhatsNew({
+      rootDir: headingLinkDir,
+      requiredLocales: ["en", "ja"],
+    });
+    expect(headingLink.ok).toBe(false);
+    expect(headingLink.errors.some((e: string) => e.includes("link href mismatch"))).toBe(true);
+
+    const trailingLinkDir = makeTempFixture({
+      locales: {
+        ja: makeLocaleDoc(
+          { version: "0.2.0", locale: "ja", sourceDigest: en.sourceDigest },
+          `${validJaBody}\n\n[余分なリンク](https://evil.example/y)`,
+        ),
+      },
+    });
+    const trailingLink = validateWhatsNew({
+      rootDir: trailingLinkDir,
+      requiredLocales: ["en", "ja"],
+    });
+    expect(trailingLink.ok).toBe(false);
+    expect(trailingLink.errors.some((e: string) => e.includes("link href mismatch"))).toBe(true);
 
     const missingLocaleResult = validateWhatsNew({ rootDir: okDir, allLocales: true });
     expect(missingLocaleResult.ok).toBe(false);
