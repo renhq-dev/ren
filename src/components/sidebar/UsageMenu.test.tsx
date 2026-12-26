@@ -75,11 +75,13 @@ function mount(
   reports = REPORTS,
   {
     isMobile = false,
+    nowMs = Date.parse("2026-12-18T12:00:00Z"),
     onClick = () => {},
     onRefreshReport = () => {},
     onOpenHarness = () => {},
   }: {
     isMobile?: boolean;
+    nowMs?: number | (() => number);
     onClick?: (e: MouseEvent) => void;
     onRefreshReport?: (reportId: string) => void;
     onOpenHarness?: (harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void;
@@ -102,7 +104,7 @@ function mount(
             refreshingAll={false}
             refreshingIds={new Set<string>()}
             error={null}
-            nowMs={Date.parse("2026-12-18T12:00:00Z")}
+            nowMs={typeof nowMs === "function" ? nowMs() : nowMs}
             isMobile={isMobile}
             leftSidebarVisible
             onEnsureFresh={() => {}}
@@ -362,6 +364,157 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     expect(dialogText()).toContain("Runs out in 1d");
     expect(dialogText()).toContain("Limit reached");
     expect(dialogText()).toContain("Updated 1h ago");
+  });
+
+  it("renders the pace caret across edge timeLeftPct values and omits it only when timing is unavailable", () => {
+    const nowMs = Date.parse("2026-12-18T12:00:00Z");
+    const isoAfter = (ms: number) => new Date(nowMs + ms).toISOString();
+    const weekSec = 604_800;
+    const weekMs = weekSec * 1000;
+    const multiEntry: UsageReportEntry = {
+      id: "antigravity:1",
+      sourceId: "antigravity",
+      sourceLabel: "Antigravity",
+      account: {},
+      fetchedAt: "2026-12-18T11:55:00Z",
+      successfulAt: "2026-12-18T11:55:00Z",
+      report: {
+        status: "available",
+        windows: [
+          {
+            id: "near-start",
+            label: "Claude and GPT Weekly",
+            usedPct: 10,
+            remainingPct: 90,
+            resetsAt: isoAfter(Math.round(weekMs * 0.985)),
+            durationSeconds: weekSec,
+            tone: "default",
+          },
+          {
+            id: "full-window",
+            label: "Gemini Weekly",
+            usedPct: 5,
+            remainingPct: 95,
+            resetsAt: isoAfter(weekMs),
+            durationSeconds: weekSec,
+            tone: "default",
+          },
+          {
+            id: "near-reset",
+            label: "Claude and GPT 5h",
+            usedPct: 68,
+            remainingPct: 32,
+            resetsAt: isoAfter(Math.round(18_000_000 * 0.005)),
+            durationSeconds: 18_000,
+            tone: "default",
+          },
+          {
+            id: "sub-second",
+            label: "Flash 5h",
+            usedPct: 40,
+            remainingPct: 60,
+            resetsAt: isoAfter(500),
+            durationSeconds: 18_000,
+            tone: "default",
+          },
+          {
+            id: "no-reset",
+            label: "Untouched Weekly",
+            usedPct: 0,
+            remainingPct: 100,
+            resetsAt: null,
+            durationSeconds: weekSec,
+            tone: "default",
+          },
+          {
+            id: "expired",
+            label: "Expired 5h",
+            usedPct: 20,
+            remainingPct: 80,
+            resetsAt: isoAfter(-60_000),
+            durationSeconds: 18_000,
+            tone: "default",
+          },
+          {
+            id: "no-duration",
+            label: "Untimed Window",
+            usedPct: 25,
+            remainingPct: 75,
+            resetsAt: isoAfter(3_600_000),
+            tone: "default",
+          },
+        ],
+      },
+    };
+    const singleEntry: UsageReportEntry = {
+      id: "codex:1",
+      sourceId: "codex",
+      sourceLabel: "Codex",
+      account: {},
+      fetchedAt: "2026-12-18T11:55:00Z",
+      successfulAt: "2026-12-18T11:55:00Z",
+      report: {
+        status: "available",
+        windows: [
+          {
+            id: "weekly",
+            label: "Weekly",
+            usedPct: 50,
+            remainingPct: 50,
+            resetsAt: isoAfter(Math.round(weekMs * 0.5)),
+            durationSeconds: weekSec,
+            tone: "default",
+          },
+        ],
+      },
+    };
+
+    const [clockMs, setClockMs] = createSignal(nowMs);
+    mount(null, undefined, [multiEntry, singleEntry], { nowMs: clockMs }).trigger.click();
+    const sections = [...document.querySelectorAll<HTMLElement>("[role=dialog] section")];
+    const multiSection = must(
+      sections.find((el) => el.dataset.flipKey === "antigravity:1"),
+      "multi-window section",
+    );
+    const multiCarets = [...multiSection.querySelectorAll<HTMLElement>('[data-pace-caret="true"]')];
+    expect(multiCarets).toHaveLength(4);
+    expect(
+      Number.parseFloat(
+        must(multiCarets[0], "near-start caret").style.getPropertyValue("--pace-left"),
+      ),
+    ).toBeCloseTo(98.5, 1);
+    expect(
+      Number.parseFloat(
+        must(multiCarets[1], "full-window caret").style.getPropertyValue("--pace-left"),
+      ),
+    ).toBe(100);
+    expect(
+      Number.parseFloat(
+        must(multiCarets[2], "near-reset caret").style.getPropertyValue("--pace-left"),
+      ),
+    ).toBeCloseTo(0.5, 1);
+    expect(
+      Number.parseFloat(
+        must(multiCarets[3], "sub-second caret").style.getPropertyValue("--pace-left"),
+      ),
+    ).toBeGreaterThan(0);
+
+    setClockMs(nowMs + 30_000);
+    expect(multiSection.querySelectorAll<HTMLElement>('[data-pace-caret="true"]')).toHaveLength(3);
+
+    const singleSection = must(
+      sections.find((el) => el.dataset.flipKey === "codex:1"),
+      "single-window section",
+    );
+    const singleCarets = [
+      ...singleSection.querySelectorAll<HTMLElement>('[data-pace-caret="true"]'),
+    ];
+    expect(singleCarets).toHaveLength(1);
+    expect(
+      Number.parseFloat(
+        must(singleCarets[0], "single caret").style.getPropertyValue("--pace-left"),
+      ),
+    ).toBeCloseTo(50, 1);
   });
 
   it("gates header drag handles behind Edit mode with >1 source and updates footer order on reorder", () => {

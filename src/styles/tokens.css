@@ -219,8 +219,7 @@
   --media-ring: rgba(255, 255, 255, 0.09);
   --media-ring-hover: rgba(255, 255, 255, 0.18);
   --media-stage-max-h: 420px;
-  --meter-tick: rgba(248, 250, 255, 0.85);
-  --meter-tick-halo: rgba(10, 12, 16, 0.58);
+  --meter-tick: rgba(238, 240, 245, 0.58);
   --glass-danger-bg: rgba(45, 24, 28, 0.94);
   --glass-danger-border: color-mix(in srgb, var(--danger) 32%, transparent);
 
@@ -555,8 +554,7 @@
     --shadow-row-edge: none;
     --media-ring: var(--border-default);
     --media-ring-hover: var(--border-strong);
-    --meter-tick: var(--text-primary);
-    --meter-tick-halo: var(--bg-shell);
+    --meter-tick: var(--text-muted-raised);
   }
 
   :root[data-vibrancy-active="true"] {
@@ -618,6 +616,7 @@
     --on-glass-border-control: rgba(215, 232, 255, 0.56);
     --media-ring: var(--border-strong);
     --media-ring-hover: var(--text-muted);
+    --meter-tick: var(--text-primary);
     --file-link-ring: var(--accent);
     --quote-border: var(--accent);
     --diff-add: #7eb8ff;
@@ -654,5 +653,6 @@
   :root {
     --focus-region-outline: 2px solid Highlight;
     --glass-edge: CanvasText;
+    --meter-tick: CanvasText;
   }
 }

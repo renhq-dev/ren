@@ -75,13 +75,20 @@ function ResetTime(props: { label: UsageResetLabel }) {
 function WindowTrack(props: { remainingPct: number; timeLeftPct: number | null }) {
   const paceTick = createMemo(() => {
     const pct = props.timeLeftPct;
-    return pct !== null && pct > 2 && pct < 98 ? pct : null;
+    if (pct === null || !Number.isFinite(pct)) return null;
+    return { pct: Math.max(0, Math.min(100, pct)) };
   });
   return (
     <div class={styles.track} aria-hidden="true">
       <div class={styles.fill} style={{ "--fill-inset": `${100 - props.remainingPct}%` }} />
       <Show when={paceTick()}>
-        {(pct) => <div class={styles.paceTick} style={{ left: `${pct()}%` }} />}
+        {(tick) => (
+          <div
+            class={styles.paceTick}
+            data-pace-caret="true"
+            style={{ "--pace-left": `${tick().pct}%` }}
+          />
+        )}
       </Show>
     </div>
   );

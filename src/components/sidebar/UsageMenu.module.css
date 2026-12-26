@@ -339,7 +339,7 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
 .windows {
   display: flex;
   flex-direction: column;
-  gap: var(--gap-row);
+  gap: var(--space-3);
 }
 
 .windowRow {
@@ -350,7 +350,12 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
 }
 
 .singleWindow {
-  gap: var(--gap-inline);
+  gap: var(--space-1);
+}
+
+.windows + .metaList,
+.singleWindow + .metaList {
+  margin-top: var(--space-1);
 }
 
 .rowActions {
@@ -443,9 +448,14 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
 .track {
   position: relative;
   height: 4px;
+  margin-bottom: 2px;
   border-radius: var(--radius-full);
   background: var(--bg-control);
   transition: opacity var(--dur-press) var(--ease-out);
+}
+
+.track:last-child {
+  margin-bottom: var(--space-1);
 }
 
 .fill {
@@ -488,16 +498,20 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
 
 .paceTick {
   position: absolute;
-  top: -2px;
-  bottom: -2px;
-  width: 2px;
-  box-sizing: content-box;
-  margin-left: -2px;
-  border: 1px solid var(--meter-tick-halo);
-  border-radius: var(--radius-full);
+  top: calc(100% + 1px);
+  left: clamp(2.5px, var(--pace-left, 0%), calc(100% - 2.5px));
+  width: 5px;
+  height: 3px;
+  transform: translateX(-50%);
   background: var(--meter-tick);
-  background-clip: padding-box;
+  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
   pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .paceTick {
+    forced-color-adjust: none;
+  }
 }
 
 .windowCaption {
@@ -588,6 +602,11 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
 
   .windows {
     gap: var(--space-3);
+  }
+
+  .windows + .metaList,
+  .singleWindow + .metaList {
+    margin-top: 0;
   }
 
   .windowTop {
