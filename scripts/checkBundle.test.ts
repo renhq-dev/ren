@@ -3,6 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
+import { measureInitialStaticGraph } from "./check-bundle.mjs";
 
 const script = path.resolve(import.meta.dirname, "check-bundle.mjs");
 const dirs: string[] = [];
@@ -163,5 +165,103 @@ describe("check-bundle", () => {
     );
     const okResult = spawnSync(process.execPath, [script, dynamicOk], { encoding: "utf8" });
     expect(okResult.status).toBe(0);
+  });
+
+  it("allows lazy non-English locale catalogs and English or non-locale static chunks", () => {
+    const dir = createDist(
+      {
+        "assets/index-CtmRyyuI.js": [
+          'import "./en-Bvwn47mv.js";',
+          'import "./core-y2e7eihY.js";',
+          'import "./c-9Uu1V0WS.js";',
+          'import "./go-UQtpkr2G.js";',
+          'import "./de-debug-helper-12345678.js";',
+          'export const loaders = [() => import("./ja-CpDegiH9.js"), () => import("./pt-BR-C_pD3chY.js"), () => import("./zh-Hans-CgAgipjI.js"), () => import("./en-XA-Djbi2KO5.js")];',
+        ].join("\n"),
+        "assets/en-Bvwn47mv.js": "export const catalog = {};",
+        "assets/core-y2e7eihY.js": "export const core = 1;",
+        "assets/c-9Uu1V0WS.js": "export const cLang = 1;",
+        "assets/go-UQtpkr2G.js": "export const goLang = 1;",
+        "assets/de-debug-helper-12345678.js": "export const helper = 1;",
+        "assets/ja-CpDegiH9.js": "export const catalog = {};",
+        "assets/pt-BR-C_pD3chY.js": "export const catalog = {};",
+        "assets/zh-Hans-CgAgipjI.js": "export const catalog = {};",
+        "assets/en-XA-Djbi2KO5.js": "export const catalog = {};",
+      },
+      '<script type="module" crossorigin src="/assets/index-CtmRyyuI.js"></script>',
+    );
+
+    const measurement = measureInitialStaticGraph(dir);
+    expect(measurement.ok).toBe(true);
+    const cli = spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
+    expect(cli.status).toBe(0);
+    expect(cli.stderr).toBe("");
+  });
+
+  it("rejects non-English locale catalog chunks leaked via static import, re-export, modulepreload, or script tag", () => {
+    const nonEnLocales = [...SUPPORTED_LOCALES.filter((locale) => locale !== "en"), PSEUDO_LOCALE];
+    for (const locale of nonEnLocales) {
+      const chunk = `assets/${locale}-D4oW5v-r.js`;
+      const dir = createDist(
+        {
+          "assets/index-CtmRyyuI.js": `import "./${locale}-D4oW5v-r.js";`,
+          [chunk]: "export const catalog = {};",
+        },
+        '<script type="module" crossorigin src="/assets/index-CtmRyyuI.js"></script>',
+      );
+      const measurement = measureInitialStaticGraph(dir);
+      expect(measurement, locale).toEqual({
+        ok: false,
+        error: expect.stringContaining(`${chunk} (${locale}) leaked into initial static graph`),
+      });
+    }
+
+    const transitiveReExport = createDist(
+      {
+        "assets/index-CtmRyyuI.js": 'import "./shared-Ab12Cd34.js";',
+        "assets/shared-Ab12Cd34.js": 'export { catalog } from "./zh-Hant-CbsGYgq7.js";',
+        "assets/zh-Hant-CbsGYgq7.js": "export const catalog = {};",
+      },
+      '<script type="module" crossorigin src="/assets/index-CtmRyyuI.js"></script>',
+    );
+    const reExportCli = spawnSync(process.execPath, [script, transitiveReExport], {
+      encoding: "utf8",
+    });
+    expect(reExportCli.status).toBe(1);
+    expect(reExportCli.stderr).toContain(
+      "assets/zh-Hant-CbsGYgq7.js (zh-Hant) leaked into initial static graph",
+    );
+
+    const preloadLeak = createDist(
+      {
+        "assets/index-CtmRyyuI.js": "export const boot = 1;",
+        "assets/pt-BR-C_pD3chY.js": "export const catalog = {};",
+      },
+      [
+        '<link href="/assets/pt-BR-C_pD3chY.js" rel="modulepreload" crossorigin>',
+        '<script type="module" crossorigin src="/assets/index-CtmRyyuI.js"></script>',
+      ].join("\n"),
+    );
+    const preloadCli = spawnSync(process.execPath, [script, preloadLeak], { encoding: "utf8" });
+    expect(preloadCli.status).toBe(1);
+    expect(preloadCli.stderr).toContain(
+      "assets/pt-BR-C_pD3chY.js (pt-BR) leaked into initial static graph",
+    );
+
+    const scriptLeak = createDist(
+      {
+        "assets/index-CtmRyyuI.js": "export const boot = 1;",
+        "assets/en-XA-Djbi2KO5.js": "export const catalog = {};",
+      },
+      [
+        '<script src="/assets/en-XA-Djbi2KO5.js" type="module" crossorigin></script>',
+        '<script type="module" crossorigin src="/assets/index-CtmRyyuI.js"></script>',
+      ].join("\n"),
+    );
+    const scriptCli = spawnSync(process.execPath, [script, scriptLeak], { encoding: "utf8" });
+    expect(scriptCli.status).toBe(1);
+    expect(scriptCli.stderr).toContain(
+      "assets/en-XA-Djbi2KO5.js (en-XA) leaked into initial static graph",
+    );
   });
 });

@@ -1,4 +1,5 @@
 import { composerDraftMentionQueueScenario } from "./composerDraftMentionQueue.ts";
+import { domLeakCycleScenario } from "./domLeakCycle.ts";
 import { hostSettingsIsolationScenario } from "./hostSettingsIsolation.ts";
 import { multiHostProvenanceScenario } from "./multiHostProvenance.ts";
 import { offlineReconnectRecoveryScenario } from "./offlineReconnectRecovery.ts";
@@ -13,6 +14,7 @@ export const QA_SCENARIOS: readonly QaScenario[] = [
   timelineScrollAndStreamScenario,
   composerDraftMentionQueueScenario,
   offlineReconnectRecoveryScenario,
+  domLeakCycleScenario,
 ];
 
 export const QA_SCENARIO_NAMES: readonly string[] = QA_SCENARIOS.map((scenario) => scenario.name);

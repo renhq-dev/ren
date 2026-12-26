@@ -2,20 +2,39 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseSync } from "vite";
+import { PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
 
 const LIMIT = 3_000_000;
 const BUDGET = 2_000_000;
 const LAZY_ONLY_INITIAL_CHUNK_RE = /^assets\/_?whats-new-[^/]+\.js$/;
+const NON_EN_LOCALES = [...SUPPORTED_LOCALES.filter((locale) => locale !== "en"), PSEUDO_LOCALE];
+const NON_EN_LOCALE_PATTERN = [...NON_EN_LOCALES]
+  .sort((a, b) => b.length - a.length)
+  .map((locale) => locale.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+  .join("|");
+const NON_EN_LOCALE_INITIAL_CHUNK_RE = new RegExp(
+  `^assets\\/(${NON_EN_LOCALE_PATTERN})-[A-Za-z0-9_-]{6,12}\\.js$`,
+);
 
 function extractStaticAssetPaths(html) {
-  const entry = /<script[^>]*type="module"[^>]*src="\/?(assets\/index-[^"]+\.js)"/.exec(html)?.[1];
-  const preloads = [];
-  for (const match of html.matchAll(
-    /<link[^>]*rel="modulepreload"[^>]*href="\/?(assets\/[^"]+\.js)"/g,
-  )) {
-    if (match[1]) preloads.push(match[1]);
+  let entry;
+  const scripts = [];
+  for (const match of html.matchAll(/<script\b([^>]*)>/gi)) {
+    const attrs = match[1] ?? "";
+    if (!/\btype\s*=\s*["']module["']/i.test(attrs)) continue;
+    const src = /\bsrc\s*=\s*["']\/?(assets\/[^"'?#]+\.js)(?:[?#][^"']*)?["']/i.exec(attrs)?.[1];
+    if (!src) continue;
+    if (!entry && /^assets\/index-[^/]+\.js$/.test(src)) entry = src;
+    else scripts.push(src);
   }
-  return { entry, preloads };
+  const preloads = [];
+  for (const match of html.matchAll(/<link\b([^>]*)>/gi)) {
+    const attrs = match[1] ?? "";
+    if (!/\brel\s*=\s*["']modulepreload["']/i.test(attrs)) continue;
+    const href = /\bhref\s*=\s*["']\/?(assets\/[^"'?#]+\.js)(?:[?#][^"']*)?["']/i.exec(attrs)?.[1];
+    if (href) preloads.push(href);
+  }
+  return { entry, scripts, preloads };
 }
 
 function collectStaticImportSpecifiers(relAsset, code) {
@@ -47,16 +66,16 @@ function resolveRelativeAsset(fromRel, specifier) {
   return path.posix.normalize(path.posix.join(path.posix.dirname(fromRel), clean));
 }
 
-function measureInitialStaticGraph(outDir) {
+export function measureInitialStaticGraph(outDir) {
   const htmlPath = path.join(outDir, "index.html");
   const html = fs.readFileSync(htmlPath, "utf8");
-  const { entry, preloads } = extractStaticAssetPaths(html);
+  const { entry, scripts, preloads } = extractStaticAssetPaths(html);
   if (!entry) {
     return { ok: false, error: `check-bundle: no index-*.js entry in ${htmlPath}` };
   }
 
   const visited = new Map();
-  const queue = [entry, ...preloads];
+  const queue = [entry, ...scripts, ...preloads];
 
   while (queue.length > 0) {
     const relAsset = queue.shift();
@@ -65,6 +84,13 @@ function measureInitialStaticGraph(outDir) {
       return {
         ok: false,
         error: `check-bundle: lazy release-note chunk ${relAsset} leaked into initial static graph`,
+      };
+    }
+    const leakedLocale = NON_EN_LOCALE_INITIAL_CHUNK_RE.exec(relAsset)?.[1];
+    if (leakedLocale) {
+      return {
+        ok: false,
+        error: `check-bundle: non-English locale catalog chunk ${relAsset} (${leakedLocale}) leaked into initial static graph`,
       };
     }
     const fullPath = path.join(outDir, relAsset);

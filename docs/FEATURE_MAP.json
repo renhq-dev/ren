@@ -338,6 +338,11 @@
       "file": "scripts/qa-scenarios/composerDraftMentionQueue.ts",
       "preset": "live"
     },
+    "dom-leak-cycle": {
+      "description": "Verify bounded DOM node count and zero lingering overlays across repeated thread switches and dialog open/close cycles",
+      "file": "scripts/qa-scenarios/domLeakCycle.ts",
+      "preset": "default"
+    },
     "host-settings-isolation": {
       "description": "Verify host-scoped Settings tabs re-key across hosts without mutating primary settings and Escape closes layers in order",
       "file": "scripts/qa-scenarios/hostSettingsIsolation.ts",

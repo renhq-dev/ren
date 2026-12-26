@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PRESET_NAMES } from "../sandbox/types.ts";
+import { assertDomLeakBounds } from "./domLeakCycle.ts";
 import { formatQaScenarioList, getQaScenario, QA_SCENARIO_NAMES, QA_SCENARIOS } from "./index.ts";
 
 describe("qa-scenarios registry", () => {
@@ -27,6 +28,7 @@ describe("qa-scenarios registry", () => {
         "timeline-scroll-and-stream",
         "composer-draft-mention-queue",
         "offline-reconnect-recovery",
+        "dom-leak-cycle",
       ]),
     );
     expect(getQaScenario("missing-scenario")).toBeUndefined();
@@ -39,5 +41,44 @@ describe("qa-scenarios registry", () => {
       expect(output).toContain(`[preset: ${scenario.preset}]`);
       expect(output).toContain(scenario.description);
     }
+  });
+});
+
+describe("dom-leak-cycle bounds", () => {
+  it("passes when DOM node counts plateau with zero lingering overlays", () => {
+    expect(() =>
+      assertDomLeakBounds(
+        { nodeCount: 640, lingeringOverlays: [] },
+        [
+          { nodeCount: 642, lingeringOverlays: [] },
+          { nodeCount: 640, lingeringOverlays: [] },
+          { nodeCount: 644, lingeringOverlays: [] },
+        ],
+        25,
+      ),
+    ).not.toThrow();
+  });
+
+  it("fails when DOM node count grows past the bounded delta", () => {
+    expect(() =>
+      assertDomLeakBounds(
+        { nodeCount: 640, lingeringOverlays: [] },
+        Array.from({ length: 10 }, (_, idx) => ({
+          nodeCount: 640 + (idx + 1) * 4,
+          lingeringOverlays: [],
+        })),
+        25,
+      ),
+    ).toThrow(/DOM node count grew by 40 across 10 cycles/);
+  });
+
+  it("fails when an overlay or backdrop lingers after closing", () => {
+    expect(() =>
+      assertDomLeakBounds(
+        { nodeCount: 640, lingeringOverlays: [] },
+        [{ nodeCount: 641, lingeringOverlays: ["<div data-dialog-backdrop>"] }],
+        25,
+      ),
+    ).toThrow(/cycle 1 left 1 lingering overlay\(s\): <div data-dialog-backdrop>/);
   });
 });
