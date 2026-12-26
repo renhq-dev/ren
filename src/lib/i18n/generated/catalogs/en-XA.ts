@@ -691,6 +691,7 @@ export const catalog: CompiledCatalog = {
   "switcher.history.threadsHeading": "[Thrééåådš îö]",
   "switcher.history.worktreesHeading": "[Wöörktrééééš ü]",
   "switcher.item.inThread": "[îîñ {thread} î]",
+  "switcher.item.subagentOf": "[Šüübåågééñt ööf {thread} å]",
   "switcher.keyword.subagent": "[Šüübåågééñt ö]",
   "switcher.keyword.terminal": "[Téérmîîñåål ö]",
   "switcher.results.ariaLabel": "[Rééšüültš îö]",

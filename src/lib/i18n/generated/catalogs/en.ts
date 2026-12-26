@@ -674,6 +674,7 @@ export const catalog: CompiledCatalog = {
   "switcher.history.threadsHeading": "Threads",
   "switcher.history.worktreesHeading": "Worktrees",
   "switcher.item.inThread": "in {thread}",
+  "switcher.item.subagentOf": "Subagent of {thread}",
   "switcher.keyword.subagent": "Subagent",
   "switcher.keyword.terminal": "Terminal",
   "switcher.results.ariaLabel": "Results",

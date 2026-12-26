@@ -218,12 +218,13 @@ type SwitcherZeroArgKey = {
   [K in PlainMessageKey]: K extends `switcher.${string}` ? K : never;
 }[PlainMessageKey];
 
-const SUBAGENT_ENGLISH_ALIASES = ["subagent"] as const;
+const SUBAGENT_ENGLISH_ALIASES = ["subagent", "in"] as const;
+const CHILD_SUBAGENT_ENGLISH_ALIASES = ["subagent", "of"] as const;
 const TERMINAL_ENGLISH_ALIASES = ["terminal"] as const;
 
 const ACTION_ENGLISH_ALIASES: Readonly<Record<QuickSwitcherAction, readonly string[]>> = {
   newThread: ["new", "thread"],
-  nextAttention: ["jump", "next", "finished", "needs", "input", "unread"],
+  nextAttention: ["jump", "to", "next", "finished", "or", "needs", "input", "unread"],
   focusThreads: ["focus", "threads", "left", "sidebar", "list"],
   focusTimeline: ["focus", "timeline", "messages", "reading"],
   focusComposer: ["focus", "composer", "message", "reply", "input"],
@@ -234,7 +235,7 @@ const ACTION_ENGLISH_ALIASES: Readonly<Record<QuickSwitcherAction, readonly stri
   openTerminals: ["terminals", "terminal"],
   openSchedules: ["schedules", "scheduled", "threads", "recurring", "cron"],
   openShortcuts: ["shortcuts", "keyboard", "keys", "hotkeys"],
-  checkForUpdates: ["check", "updates", "update", "version", "upgrade", "restart"],
+  checkForUpdates: ["check", "for", "updates", "update", "version", "upgrade", "restart"],
   openSettings: ["settings", "profile"],
 };
 
@@ -242,20 +243,29 @@ function describeThread(
   node: SidebarNode,
   folderName: string | null,
   parentTitle: string | null,
+  translator: Translator,
 ): { detail: string; branch: string | null; locationLabel: string | null; keywords: string[] } {
   const context = formatMentionContext(node.thread, node.location, parentTitle);
+  const detail = parentTitle
+    ? translator.t("switcher.item.subagentOf", { thread: parentTitle })
+    : context.contextLabel;
+  const localizedKeywords = presentStrings([
+    detail,
+    parentTitle ? translator.t("switcher.keyword.subagent") : null,
+    parentTitle,
+    node.contextLabel,
+    context.projectName,
+    context.locationName,
+    context.branch,
+    folderName,
+  ]);
   return {
-    detail: context.contextLabel,
+    detail,
     branch: context.branch,
     locationLabel: context.projectName || context.locationName || null,
-    keywords: presentStrings([
-      context.contextLabel,
-      node.contextLabel,
-      context.projectName,
-      context.locationName,
-      context.branch,
-      folderName,
-    ]),
+    keywords: parentTitle
+      ? mergeKeywords(localizedKeywords, CHILD_SUBAGENT_ENGLISH_ALIASES)
+      : localizedKeywords,
   };
 }
 
@@ -264,13 +274,14 @@ function buildThreadItems(
   folderName: string | null,
   parentTitle: string | null,
   rootThreadId: string | null,
+  translator: Translator,
   hostLabelFor?: (key: string) => string | null,
 ): QuickSwitcherThreadItem[] {
   return nodes.flatMap((node) => {
     const { thread } = node;
     const title = threadDisplayName(thread);
     const hostLabel = hostLabelFor?.(thread.id) ?? null;
-    const described = describeThread(node, folderName, parentTitle);
+    const described = describeThread(node, folderName, parentTitle, translator);
     const owningRootId = rootThreadId ?? thread.id;
     return [
       {
@@ -291,7 +302,7 @@ function buildThreadItems(
         latestActivityAt: node.latestActivityAt,
         ...(hostLabel ? { hostLabel } : {}),
       },
-      ...buildThreadItems(node.children, folderName, title, owningRootId, hostLabelFor),
+      ...buildThreadItems(node.children, folderName, title, owningRootId, translator, hostLabelFor),
     ];
   });
 }
@@ -539,11 +550,18 @@ export function buildQuickSwitcherItems(input: QuickSwitcherInput): QuickSwitche
       ...pinned.flatMap((node) => {
         const folderId = input.threadFolders[node.thread.id];
         const folderName = folderId !== undefined ? (folderNames.get(folderId) ?? null) : null;
-        return buildThreadItems([node], folderName, null, null, input.hostLabelFor);
+        return buildThreadItems([node], folderName, null, null, translator, input.hostLabelFor);
       }),
-      ...buildThreadItems(inbox, null, null, null, input.hostLabelFor),
+      ...buildThreadItems(inbox, null, null, null, translator, input.hostLabelFor),
       ...folders.flatMap((group) =>
-        buildThreadItems(group.nodes, group.folder.name, null, null, input.hostLabelFor),
+        buildThreadItems(
+          group.nodes,
+          group.folder.name,
+          null,
+          null,
+          translator,
+          input.hostLabelFor,
+        ),
       ),
     ]),
     ...disambiguateHarnessSubagents(

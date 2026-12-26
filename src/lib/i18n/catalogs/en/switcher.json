@@ -135,6 +135,16 @@
       }
     }
   },
+  "switcher.item.subagentOf": {
+    "message": "Subagent of {thread}",
+    "description": "Detail text for a subagent thread item in Quick Switcher naming its owning thread",
+    "placeholders": {
+      "thread": {
+        "type": "string",
+        "description": "Owning thread title"
+      }
+    }
+  },
   "switcher.keyword.subagent": "Subagent",
   "switcher.keyword.terminal": "Terminal",
   "switcher.results.ariaLabel": "Results",

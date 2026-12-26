@@ -527,6 +527,8 @@ describe("quickSwitcher", () => {
     const child = makeThread("child", {
       title: "Fix auth",
       labels: { "ren.parent-agent-id": "root" },
+      requiresAttention: true,
+      attentionReason: "permission",
       updatedAt: at(11),
     });
     const other = makeThread("other", { title: "Other work", updatedAt: at(9) });
@@ -585,9 +587,24 @@ describe("quickSwitcher", () => {
     expect(matchKeys("Terminal")).toEqual(
       expect.arrayContaining(["terminal:t1", "action:openTerminals"]),
     );
-    expect(matchKeys("Subagent")).toContain("harness:root:h1");
+    expect(matchKeys("Subagent")).toEqual(
+      expect.arrayContaining(["thread:child", "harness:root:h1"]),
+    );
+    expect(matchKeys("Subagent of Auth overhaul")).toContain("thread:child");
+    expect(matchKeys(pseudo.t("switcher.keyword.subagent"))).toEqual(
+      expect.arrayContaining(["thread:child", "harness:root:h1"]),
+    );
+
+    const enActions = enItems.filter((item) => item.kind === "action");
+    expect(enActions.length).toBe(14);
+    for (const actionItem of enActions) {
+      expect(matchKeys(actionItem.title)).toContain(actionItem.key);
+    }
 
     expect(find(pseudoItems, "action:openSettings")?.title).not.toBe("Settings");
+    expect(find(pseudoItems, "thread:child")?.detail).toBe(
+      pseudo.t("switcher.item.subagentOf", { thread: "Auth overhaul" }),
+    );
     expect(find(pseudoItems, "folder:f1")?.detail).not.toBe("1 thread");
   });
 });

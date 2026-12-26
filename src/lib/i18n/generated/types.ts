@@ -572,6 +572,7 @@ export interface PlainMessageArgs {
   "switcher.history.threadsHeading": never;
   "switcher.history.worktreesHeading": never;
   "switcher.item.inThread": { readonly thread: string };
+  "switcher.item.subagentOf": { readonly thread: string };
   "switcher.keyword.subagent": never;
   "switcher.keyword.terminal": never;
   "switcher.results.ariaLabel": never;
