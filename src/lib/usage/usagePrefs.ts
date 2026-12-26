@@ -385,20 +385,30 @@ export function resolveApiKeyReportIdSet(
 export function filterHiddenUsageReports(
   visible: readonly UsageReportEntry[],
   hidden?: readonly string[],
-  options: UsageApiKeyOptions = {},
+  options: UsageApiKeyOptions & { keepIds?: ReadonlySet<string> | undefined } = {},
 ): UsageReportEntry[] {
   if (!hidden || hidden.length === 0) return [...visible];
   const hiddenSet = new Set(hidden);
+  const keepIds = options.keepIds;
   const active: UsageReportEntry[] = [];
   const apiKeyIds = resolveApiKeyReportIdSet(visible, options);
 
   for (const entry of visible) {
-    if (hiddenSet.has(entry.id)) continue;
+    const keep = keepIds?.has(entry.id) ?? false;
+    if (hiddenSet.has(entry.id) && !keep) continue;
     const hasApiKey = apiKeyIds.has(entry.id);
 
     if (entry.report.status === "available") {
       const filtered = filterAvailableMetrics(entry.id, entry.report, hiddenSet, hasApiKey);
-      if (filtered.empty) continue;
+      if (filtered.empty) {
+        if (keep) {
+          active.push({
+            ...entry,
+            report: { ...entry.report, windows: [], balances: [], details: [] },
+          });
+        }
+        continue;
+      }
       active.push(
         filtered.available === entry.report ? entry : { ...entry, report: filtered.available },
       );
@@ -412,7 +422,23 @@ export function filterHiddenUsageReports(
         hiddenSet,
         hasApiKey,
       );
-      if (filtered.empty) continue;
+      if (filtered.empty) {
+        if (keep) {
+          active.push({
+            ...entry,
+            lastSuccessful: {
+              ...entry.lastSuccessful,
+              report: {
+                ...entry.lastSuccessful.report,
+                windows: [],
+                balances: [],
+                details: [],
+              },
+            },
+          });
+        }
+        continue;
+      }
       active.push(
         filtered.available === entry.lastSuccessful.report
           ? entry

@@ -183,12 +183,13 @@ export function createUsageStore(options: UsageStoreOptions) {
   const refreshReport = async (reportId: string) => {
     if (options.connState() !== "connected") return;
     const entry = reports().find((item) => item.id === reportId);
-    const peer = entry?.hostId
+    if (!entry) return;
+    const peer = entry.hostId
       ? (options.getPeers?.() ?? []).find((item) => item.serverId === entry.hostId)
       : undefined;
-    if (entry?.hostId && !peer) return;
+    if (entry.hostId && !peer) return;
     const client = peer ? peer.client : options.getClient();
-    const targetId = peer ? (entry?.rawReportId ?? reportId) : reportId;
+    const targetId = peer ? (entry.rawReportId ?? reportId) : reportId;
     if (!client) return;
     if (refreshingIds().has(reportId)) return;
     setRefreshingIds((prev) => {
@@ -214,7 +215,7 @@ export function createUsageStore(options: UsageStoreOptions) {
       );
       if (disposed) return;
       batch(() => {
-        const replaceSourceId = entry?.unresolved ? entry.sourceId : undefined;
+        const replaceSourceId = entry.unresolved ? entry.sourceId : undefined;
         if (peer) {
           setPeerList(peer, (prev) =>
             reconcileTargetedUsageRefresh(prev, targetId, res.reports, replaceSourceId),

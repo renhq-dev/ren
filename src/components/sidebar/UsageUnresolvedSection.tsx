@@ -28,6 +28,7 @@ function UnresolvedDetailBlock(props: {
   entry: UsageReportEntry;
   identity: UnresolvedUsageIdentity;
   showHeader?: boolean | undefined;
+  retired?: boolean | undefined;
   refreshingAll: boolean;
   refreshingIds: ReadonlySet<string>;
   onRefreshReport: (reportId: string) => void | Promise<void>;
@@ -45,11 +46,12 @@ function UnresolvedDetailBlock(props: {
   );
   const retrySlow = createDelayedPending(() => props.refreshingIds.has(entryId()));
   const unresolved = createMemo(() => props.entry.unresolved);
+  const retired = () => Boolean(props.retired);
 
   return (
     <Show when={unresolved()}>
       {(info) => (
-        <div class={styles.unresolvedDetailBlock}>
+        <div class={styles.unresolvedDetailBlock} data-recovered={retired() ? "true" : undefined}>
           <Show when={props.showHeader}>
             <div class={styles.unresolvedItemHeader}>
               <UsageSourceIcon
@@ -67,8 +69,13 @@ function UnresolvedDetailBlock(props: {
               />
             </div>
           </Show>
-          <div class={styles.unresolvedTitle}>{info().title}</div>
-          <p class={styles.unresolvedDetail}>{info().detail}</p>
+          <Show
+            when={!retired()}
+            fallback={<p class={styles.unresolvedDetail}>{t("sidebar.usage.title")}</p>}
+          >
+            <div class={styles.unresolvedTitle}>{info().title}</div>
+            <p class={styles.unresolvedDetail}>{info().detail}</p>
+          </Show>
           <div class={styles.unresolvedActions}>
             <Button
               size="sm"
@@ -81,9 +88,11 @@ function UnresolvedDetailBlock(props: {
             <Button
               size="sm"
               variant="ghost"
-              disabled={isEntryRefreshing()}
-              pending={retrySlow()}
-              onClick={() => void onRefreshReport()(entryId())}
+              disabled={isEntryRefreshing() || retired()}
+              pending={!retired() && retrySlow()}
+              onClick={() => {
+                if (!retired()) void onRefreshReport()(entryId());
+              }}
             >
               {t("sidebar.actions.retry")}
             </Button>
@@ -97,6 +106,7 @@ function UnresolvedDetailBlock(props: {
 export function UsageUnresolvedFooter(props: {
   items: readonly UsageReportEntry[];
   open: boolean;
+  retiredIds?: ReadonlySet<string> | undefined;
   parentHarnessByAccountId: ReturnType<typeof buildParentHarnessByAccountId>;
   refreshingAll: boolean;
   refreshingIds: ReadonlySet<string>;
@@ -108,6 +118,9 @@ export function UsageUnresolvedFooter(props: {
   const [expanded, setExpanded] = createSignal(false);
   const unresolvedId = createUniqueId();
   const single = createMemo(() => (props.items.length === 1 ? props.items[0] : null));
+  const allRetired = createMemo(
+    () => props.items.length > 0 && props.items.every((entry) => props.retiredIds?.has(entry.id)),
+  );
 
   createEffect(() => {
     if (!props.open || props.items.length === 0) {
@@ -119,7 +132,11 @@ export function UsageUnresolvedFooter(props: {
     <Show
       when={single()}
       fallback={
-        <div class={styles.unresolvedBox} data-unresolved-footer="multi">
+        <div
+          class={styles.unresolvedBox}
+          data-unresolved-footer="multi"
+          data-recovered={allRetired() ? "true" : undefined}
+        >
           <BaseButton
             class={styles.unresolvedToggle}
             aria-expanded={expanded()}
@@ -127,7 +144,7 @@ export function UsageUnresolvedFooter(props: {
             onClick={() => setExpanded((cur) => !cur)}
           >
             <span class={styles.unresolvedLead}>
-              <StatusDot tone="warn" />
+              <StatusDot tone={allRetired() ? "success" : "warn"} />
               <span class={styles.unresolvedName}>
                 {formatUsageUnresolvedCountLabel(props.items.length)}
               </span>
@@ -149,6 +166,7 @@ export function UsageUnresolvedFooter(props: {
                         entry={entry()}
                         identity={identity()}
                         showHeader
+                        retired={props.retiredIds?.has(entry().id) ?? false}
                         refreshingAll={props.refreshingAll}
                         refreshingIds={props.refreshingIds}
                         onRefreshReport={props.onRefreshReport}
@@ -167,11 +185,13 @@ export function UsageUnresolvedFooter(props: {
         const identity = createMemo(() =>
           resolveUnresolvedUsageIdentity(entry(), props.parentHarnessByAccountId),
         );
+        const retired = () => props.retiredIds?.has(entry().id) ?? false;
         return (
           <div
             class={styles.unresolvedBox}
             data-unresolved-footer="single"
             data-host-id={entry().hostId ?? ""}
+            data-recovered={retired() ? "true" : undefined}
           >
             <BaseButton
               class={styles.unresolvedToggle}
@@ -195,8 +215,10 @@ export function UsageUnresolvedFooter(props: {
                 />
               </span>
               <span class={styles.unresolvedMeta}>
-                <StatusDot tone="warn" />
-                <span class={styles.unresolvedStatus}>{t("sidebar.usage.noUsage")}</span>
+                <StatusDot tone={retired() ? "success" : "warn"} />
+                <span class={styles.unresolvedStatus}>
+                  {retired() ? t("sidebar.usage.title") : t("sidebar.usage.noUsage")}
+                </span>
                 <DisclosureChevron open={expanded()} down />
               </span>
             </BaseButton>
@@ -205,6 +227,7 @@ export function UsageUnresolvedFooter(props: {
                 <UnresolvedDetailBlock
                   entry={entry()}
                   identity={identity()}
+                  retired={retired()}
                   refreshingAll={props.refreshingAll}
                   refreshingIds={props.refreshingIds}
                   onRefreshReport={props.onRefreshReport}
@@ -222,6 +245,7 @@ export function UsageUnresolvedFooter(props: {
 export function UsageNotReportingSection(props: {
   items: readonly UsageReportEntry[];
   hiddenKeys: ReadonlySet<string>;
+  retiredIds?: ReadonlySet<string> | undefined;
   parentHarnessByAccountId: ReturnType<typeof buildParentHarnessByAccountId>;
   onToggleHidden: (key: string) => void;
   onOpenHarness?:
@@ -242,12 +266,16 @@ export function UsageNotReportingSection(props: {
             const identity = createMemo(() =>
               resolveUnresolvedUsageIdentity(entry(), props.parentHarnessByAccountId),
             );
-            const hideable = createMemo(() => entry().unresolved?.tier === "attention");
+            const retired = () => props.retiredIds?.has(entry().id) ?? false;
+            const hideable = createMemo(
+              () => !retired() && entry().unresolved?.tier === "attention",
+            );
             const rowHidden = createMemo(
               () => hideable() && isUsageKeyHidden(props.hiddenKeys, entry().id),
             );
             const rowMutedTone = createMemo(() => (rowHidden() ? ("muted" as const) : undefined));
             const subtitle = createMemo(() => {
+              if (retired()) return t("sidebar.usage.title");
               const info = entry().unresolved;
               return info ? formatUsageUnresolvedSubtitle(info) : "";
             });
@@ -259,6 +287,7 @@ export function UsageNotReportingSection(props: {
               <div
                 class={`${styles.notReportingRow} ${rowHidden() ? styles.notReportingRowHidden : ""}`}
                 data-host-id={entry().hostId ?? ""}
+                data-recovered={retired() ? "true" : undefined}
               >
                 <div class={styles.notReportingInfo}>
                   <div class={styles.notReportingHead}>

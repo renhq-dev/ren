@@ -55,3 +55,7 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+.stopError {
+  margin: var(--space-1) 0 0;
+}

@@ -45,6 +45,7 @@ export interface UsageReorderIntent {
   placement: "before" | "after";
   fallbackIndex: number;
   reports: readonly UsageReportEntry[];
+  displayedIds?: readonly string[] | undefined;
 }
 
 type UsagePrefsSidebar = {
@@ -229,8 +230,12 @@ export function reorderUsageSource(
   reports: readonly UsageReportEntry[],
   reportId: string,
   toIndex: number,
+  displayedIds?: readonly string[],
 ): string[] {
-  const ids = orderUsageReports(reports, order).map((entry) => entry.id);
+  const ids =
+    displayedIds && displayedIds.length > 0
+      ? [...displayedIds]
+      : orderUsageReports(reports, order).map((entry) => entry.id);
   const from = ids.indexOf(reportId);
   if (from === -1 || ids.length < 2) return [...(order ?? [])];
   const target = Math.max(0, Math.min(ids.length - 1, Math.trunc(toIndex)));
@@ -247,12 +252,16 @@ export function moveUsageSource(
   reports: readonly UsageReportEntry[],
   reportId: string,
   delta: -1 | 1,
+  displayedIds?: readonly string[],
 ): string[] {
-  const ids = orderUsageReports(reports, order).map((entry) => entry.id);
+  const ids =
+    displayedIds && displayedIds.length > 0
+      ? [...displayedIds]
+      : orderUsageReports(reports, order).map((entry) => entry.id);
   const from = ids.indexOf(reportId);
   const target = from + delta;
   if (from === -1 || target < 0 || target >= ids.length) return [...(order ?? [])];
-  return reorderUsageSource(order, reports, reportId, target);
+  return reorderUsageSource(order, reports, reportId, target, ids);
 }
 
 export function selectSidebarUsageSources(
@@ -386,7 +395,10 @@ export function applyUsagePin(state: SidebarState, input: UsagePinIntent): Sideb
 }
 
 export function applyUsageReorder(state: SidebarState, input: UsageReorderIntent): SidebarState {
-  const ids = orderUsageReports(input.reports, state.usageOrder).map((entry) => entry.id);
+  const ids =
+    input.displayedIds && input.displayedIds.length > 0
+      ? [...input.displayedIds]
+      : orderUsageReports(input.reports, state.usageOrder).map((entry) => entry.id);
   if (!ids.includes(input.reportId)) return state;
   const next = [...new Set([...(state.usageOrder ?? []), ...ids])].filter(
     (id) => id !== input.reportId,
@@ -400,6 +412,7 @@ export function applyUsageReorder(state: SidebarState, input: UsageReorderIntent
         input.reports,
         input.reportId,
         input.fallbackIndex,
+        ids,
       ),
     };
   }
@@ -424,10 +437,12 @@ export function reorderUsageReport(
   reportId: string,
   toIndex: number,
   reports: readonly UsageReportEntry[],
+  displayedIds?: readonly string[],
 ): void {
-  const initialIds = orderUsageReports(reports, sidebar.state().usageOrder).map(
-    (entry) => entry.id,
-  );
+  const initialIds =
+    displayedIds && displayedIds.length > 0
+      ? [...displayedIds]
+      : orderUsageReports(reports, sidebar.state().usageOrder).map((entry) => entry.id);
   const from = initialIds.indexOf(reportId);
   if (from === -1 || initialIds.length < 2) return;
   const target = Math.max(0, Math.min(initialIds.length - 1, Math.trunc(toIndex)));
@@ -440,6 +455,7 @@ export function reorderUsageReport(
     placement: target > from ? "after" : "before",
     fallbackIndex: target,
     reports,
+    displayedIds: initialIds,
   });
 }
 
@@ -448,14 +464,16 @@ export function moveUsageReport(
   reportId: string,
   delta: -1 | 1,
   reports: readonly UsageReportEntry[],
+  displayedIds?: readonly string[],
 ): void {
-  const initialIds = orderUsageReports(reports, sidebar.state().usageOrder).map(
-    (entry) => entry.id,
-  );
+  const initialIds =
+    displayedIds && displayedIds.length > 0
+      ? [...displayedIds]
+      : orderUsageReports(reports, sidebar.state().usageOrder).map((entry) => entry.id);
   const from = initialIds.indexOf(reportId);
   const target = from + delta;
   if (from === -1 || target < 0 || target >= initialIds.length) return;
-  reorderUsageReport(sidebar, reportId, target, reports);
+  reorderUsageReport(sidebar, reportId, target, reports, initialIds);
 }
 
 export function toggleUsageHidden(sidebar: UsagePrefsSidebar, key: string): void {

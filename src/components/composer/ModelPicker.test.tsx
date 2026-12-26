@@ -226,20 +226,23 @@ describe("ModelPicker contract", () => {
   });
 
   it("pins profile chrome and profile order while open across live profile updates", () => {
+    const onSelectProfile = vi.fn();
     const [profiles, setProfiles] = createSignal([
       { id: "p1", name: "Fast", provider: "claude", model: "sonnet", effort: null, mode: null },
       { id: "p2", name: "Deep", provider: "claude", model: "opus", effort: null, mode: null },
     ]);
     mount({
+      onSelectProfile,
       get profiles() {
         return profiles();
       },
     });
 
+    const profileOptions = () => [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="listbox"] [role="option"]'),
+    ];
     const profileNames = () =>
-      [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')].map((el) =>
-        el.querySelector("[class*='profileName']")?.textContent?.trim(),
-      );
+      profileOptions().map((el) => el.querySelector("[class*='profileName']")?.textContent?.trim());
 
     expect(profileNames()).toEqual(["Fast", "Deep"]);
     expect(
@@ -272,5 +275,8 @@ describe("ModelPicker contract", () => {
       document.querySelector('[role="tablist"][aria-label="Model picker view"]'),
     ).not.toBeNull();
     expect(profileNames()).toEqual(["Fast Renamed", "Deep Renamed"]);
+    expect(profileOptions().every((el) => el.disabled)).toBe(true);
+    must(profileOptions()[0], "removed profile").click();
+    expect(onSelectProfile).not.toHaveBeenCalled();
   });
 });

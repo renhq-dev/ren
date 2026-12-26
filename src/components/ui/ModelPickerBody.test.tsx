@@ -318,4 +318,40 @@ describe("ModelPickerBody", () => {
     expect(primaryLabels()).toEqual(["Opus Updated", "Sonnet Updated"]);
     expect(document.querySelector('input[type="search"]')).toBeNull();
   });
+
+  it("populates once an initially empty catalog arrives and disables retained rows for removed models", () => {
+    const onSelectModel = vi.fn();
+    const [entries, setEntries] = createSignal<readonly HarnessCatalogEntry[]>([]);
+    dispose = render(
+      () => (
+        <ModelPickerBody
+          entries={entries()}
+          activeHarnessId={null}
+          activeModelId={null}
+          showHarnessTabs={false}
+          onSelectModel={onSelectModel}
+        />
+      ),
+      document.body,
+    );
+
+    const options = () => [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[role="listbox"][aria-label="Select model"] [role="option"]',
+      ),
+    ];
+    expect(options()).toHaveLength(0);
+
+    setEntries([CLAUDE]);
+    expect(options().map((el) => el.textContent)).toEqual(["Opus", "Sonnet"]);
+
+    setEntries([{ ...CLAUDE, models: [model("sonnet", "Sonnet")] }]);
+    expect(options().map((el) => el.textContent)).toEqual(["Opus", "Sonnet"]);
+    expect(must(options()[0], "removed opus").disabled).toBe(true);
+    must(options()[0], "removed opus").click();
+    expect(onSelectModel).not.toHaveBeenCalled();
+
+    must(options()[1], "live sonnet").click();
+    expect(onSelectModel).toHaveBeenCalledExactlyOnceWith("claude", "sonnet");
+  });
 });

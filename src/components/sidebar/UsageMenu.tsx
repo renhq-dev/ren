@@ -64,11 +64,17 @@ export interface UsageMenuProps {
     nextPinned?: boolean,
     hideKey?: string,
   ) => void;
-  onMoveReport: (reportId: string, delta: -1 | 1, reports: readonly UsageReportEntry[]) => void;
+  onMoveReport: (
+    reportId: string,
+    delta: -1 | 1,
+    reports: readonly UsageReportEntry[],
+    displayedIds?: readonly string[],
+  ) => void;
   onReorderReport?: (
     reportId: string,
     toIndex: number,
     reports: readonly UsageReportEntry[],
+    displayedIds?: readonly string[],
   ) => void;
   onToggleHidden: (key: string) => void;
 }

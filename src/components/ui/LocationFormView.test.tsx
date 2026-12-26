@@ -413,4 +413,84 @@ describe("LocationFormView", () => {
     expect(input.value).toBe("/home/dev/Developer/alpha");
     expect(addProject).not.toHaveBeenCalled();
   });
+
+  it("hides stale prior-query suggestions while loading and never submits the form on Enter if a selected fill option vanishes", async () => {
+    let resolveDirs!: (dirs: string[]) => void;
+    const addProject = vi.fn(async () => {
+      throw new Error("should not submit");
+    });
+    const suggestDirectories = vi
+      .fn<(query: string) => Promise<string[]>>()
+      .mockResolvedValueOnce(["/home/dev/Desktop"])
+      .mockImplementationOnce(
+        () =>
+          new Promise<string[]>((resolve) => {
+            resolveDirs = resolve;
+          }),
+      );
+    const host: LocationHost = {
+      addProject,
+      cloneProject: vi.fn(async () => {
+        throw new Error("unused");
+      }),
+      createDirectory: vi.fn(async () => {
+        throw new Error("unused");
+      }),
+      setWorktreeBaseBranch: vi.fn(async () => {}),
+      suggestBranches: vi.fn(async () => []),
+      suggestDirectories,
+      inspectPath: vi.fn(async (path: string) => ({
+        path,
+        exists: path === "~/Developer",
+        isDirectory: path === "~/Developer",
+        isGit: false,
+        branch: null,
+        repoRoot: null,
+      })),
+      searchRepositories: vi.fn(async () => []),
+    };
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    dispose = createRoot((rootDispose) => {
+      const flow = createLocationFlow({
+        host,
+        catalog: () => buildNewThreadCatalog([], [], []),
+        location: () => null,
+        chosenLocation: () => null,
+        worktreeOptions: () => null,
+        connected: () => true,
+        isOpen: () => true,
+        onSelect: () => {},
+        onDone: () => {},
+      });
+      flow.openAdd();
+      const unmount = render(() => <LocationFormView flow={flow} />, container);
+      return () => {
+        unmount();
+        rootDispose();
+      };
+    });
+
+    const input = container.querySelector<HTMLInputElement>('input[data-field="path"]')!;
+    input.focus();
+    input.value = "~/D";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await vi.waitFor(() => expect(container.querySelectorAll('[role="option"]')).toHaveLength(1));
+
+    input.value = "~/Developer/";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(
+      [...container.querySelectorAll('[role="option"]')].some((el) =>
+        el.textContent?.includes("Desktop"),
+      ),
+    ).toBe(false);
+
+    await vi.waitFor(() => expect(suggestDirectories).toHaveBeenCalledTimes(2));
+    resolveDirs([]);
+    await vi.waitFor(() =>
+      expect(container.querySelector('[data-add-directory-option="true"]')).not.toBeNull(),
+    );
+    expect(addProject).not.toHaveBeenCalled();
+  });
 });

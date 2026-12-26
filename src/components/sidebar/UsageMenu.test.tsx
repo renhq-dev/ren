@@ -121,11 +121,11 @@ function mount(
               setPins((cur) => setUsagePin(cur, defaults, key, pinned));
               setUnpinned((cur) => setUsageUnpinned(cur, key, pinned));
             }}
-            onMoveReport={(id, delta, list) =>
-              setOrder((cur) => moveUsageSource(cur, list, id, delta))
+            onMoveReport={(id, delta, list, displayedIds) =>
+              setOrder((cur) => moveUsageSource(cur, list, id, delta, displayedIds))
             }
-            onReorderReport={(id, toIndex, list) =>
-              setOrder((cur) => reorderUsageSource(cur, list, id, toIndex))
+            onReorderReport={(id, toIndex, list, displayedIds) =>
+              setOrder((cur) => reorderUsageSource(cur, list, id, toIndex, displayedIds))
             }
             onToggleHidden={(key) =>
               setHidden((cur) => (cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key]))
@@ -798,7 +798,10 @@ describe("UsageMenu API key, pin/hide & captions", () => {
       copilotOptionalPending,
     ]);
     const [order, setOrder] = createSignal<string[] | undefined>(undefined);
+    let savedOrder: string[] = [];
+    const [hidden, setHidden] = createSignal<string[]>([]);
     const [error, setError] = createSignal<string | null>(null);
+    const onRefreshReport = vi.fn();
     const host = document.createElement("div");
     document.body.append(host);
     disposers.push(
@@ -816,18 +819,26 @@ describe("UsageMenu API key, pin/hide & captions", () => {
             leftSidebarVisible
             onEnsureFresh={() => {}}
             onRefreshAll={() => {}}
-            onRefreshReport={() => {}}
+            onRefreshReport={onRefreshReport}
             pins={undefined}
             order={order()}
-            hidden={[]}
+            hidden={hidden()}
             onTogglePin={() => {}}
-            onMoveReport={(id, delta, list) =>
-              setOrder((cur) => moveUsageSource(cur, list, id, delta))
+            onMoveReport={(id, delta, list, displayedIds) =>
+              setOrder((cur) => {
+                savedOrder = moveUsageSource(cur, list, id, delta, displayedIds);
+                return savedOrder;
+              })
             }
-            onReorderReport={(id, toIndex, list) =>
-              setOrder((cur) => reorderUsageSource(cur, list, id, toIndex))
+            onReorderReport={(id, toIndex, list, displayedIds) =>
+              setOrder((cur) => {
+                savedOrder = reorderUsageSource(cur, list, id, toIndex, displayedIds);
+                return savedOrder;
+              })
             }
-            onToggleHidden={() => {}}
+            onToggleHidden={(key) =>
+              setHidden((cur) => (cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key]))
+            }
           />
         ),
         host,
@@ -856,9 +867,10 @@ describe("UsageMenu API key, pin/hide & captions", () => {
           detail: "Re-authenticate.",
         },
       },
-      report("codex", "Codex", 91, { id: "codex:__unresolved__" }),
+      report("codex", "Codex", 91, { id: "codex:acct-1" }),
       report("copilot", "Copilot", 75, { defaultEnabled: false }),
     ]);
+    setHidden(["claude:1"]);
     setError("Couldn't refresh usage.");
 
     expect(cardIds()).toEqual(["claude:1", "antigravity:1"]);
@@ -870,7 +882,15 @@ describe("UsageMenu API key, pin/hide & captions", () => {
       '[data-unresolved-footer="single"]',
     )!;
     expect(unresolvedFooter).not.toBeNull();
-    expect(unresolvedFooter.textContent).toContain("Codex");
+    expect(unresolvedFooter.dataset.recovered).toBe("true");
+    unresolvedFooter.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    expect(unresolvedFooter.textContent).not.toContain("No login");
+    const retiredRetry = [...unresolvedFooter.querySelectorAll<HTMLButtonElement>("button")].find(
+      (el) => el.textContent === "Retry",
+    )!;
+    expect(retiredRetry.disabled).toBe(true);
+    retiredRetry.click();
+    expect(onRefreshReport).not.toHaveBeenCalled();
 
     const cardsWrap = document.querySelector<HTMLElement>("[role=dialog] [class*='cards']")!;
     const alert = document.querySelector<HTMLElement>("[role=dialog] [role='alert']")!;
@@ -881,9 +901,64 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     edit();
     btn("Move Antigravity up")!.click();
     expect(cardIds()).toEqual(["antigravity:1", "claude:1"]);
+    expect(savedOrder).toEqual(["antigravity:1", "claude:1"]);
 
     trigger.click();
     trigger.click();
-    expect(cardIds()).toContain("copilot:1");
+    expect(cardIds()).toEqual(["antigravity:1", "codex:acct-1", "copilot:1"]);
+  });
+
+  it("keeps a not-fetched card visible in place when refresh returns only a previously hidden metric", () => {
+    const [liveReports, setLiveReports] = createSignal<UsageReportEntry[]>([
+      report("claude", "Claude", 80),
+      {
+        id: "antigravity:1",
+        sourceId: "antigravity",
+        sourceLabel: "Antigravity",
+        account: {},
+        fetchedAt: "2026-12-18T11:00:00Z",
+        report: { status: "not_fetched" },
+      },
+    ]);
+    const host = document.createElement("div");
+    document.body.append(host);
+    disposers.push(
+      render(
+        () => (
+          <UsageMenu
+            reports={liveReports()}
+            antigravityKeyView={null}
+            loaded
+            refreshingAll={false}
+            refreshingIds={new Set()}
+            error={null}
+            nowMs={Date.parse("2026-12-18T12:00:00Z")}
+            isMobile={false}
+            leftSidebarVisible
+            onEnsureFresh={() => {}}
+            onRefreshAll={() => {}}
+            onRefreshReport={() => {}}
+            pins={undefined}
+            order={undefined}
+            hidden={[usageWindowPinKey("antigravity:1", "weekly")]}
+            onTogglePin={() => {}}
+            onMoveReport={() => {}}
+            onToggleHidden={() => {}}
+          />
+        ),
+        host,
+      ),
+    );
+
+    const trigger = host.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!;
+    const cardIds = () =>
+      [...document.querySelectorAll<HTMLElement>("[role=dialog] section[data-reorder-item]")].map(
+        (el) => el.dataset.reorderItem,
+      );
+    trigger.click();
+    expect(cardIds()).toEqual(["claude:1", "antigravity:1"]);
+
+    setLiveReports([report("claude", "Claude", 80), report("antigravity", "Antigravity", 50)]);
+    expect(cardIds()).toEqual(["claude:1", "antigravity:1"]);
   });
 });

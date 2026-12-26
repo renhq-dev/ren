@@ -86,6 +86,10 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     freezeOpen,
     () => null as readonly string[] | null,
   );
+  const [manualHidden, setManualHidden] = createKeyedSignal(
+    freezeOpen,
+    () => null as readonly string[] | null,
+  );
 
   const liveVisibleReports = createMemo(() =>
     orderUsageReports(filterVisibleUsageReports(props.reports), props.order),
@@ -93,14 +97,36 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
   const liveUnresolvedGroups = createMemo(() =>
     selectUnresolvedUsageReports(props.reports, props.hiddenKeys),
   );
-  const openSnapshot = createOpenSnapshot(
-    () => ({
-      visibleIds: liveVisibleReports().map((entry) => entry.id),
+  const openHidden = createOpenSnapshot(() => props.hidden, freezeOpen);
+  const effectiveHidden = createMemo(() =>
+    freezeOpen() ? (manualHidden() ?? openHidden()) : props.hidden,
+  );
+  const effectiveHiddenKeys = createMemo(() => new Set(effectiveHidden() ?? []));
+  const openSnapshot = createOpenSnapshot(() => {
+    const visible = liveVisibleReports();
+    const active = filterHiddenUsageReports(visible, props.hidden, {
+      hasAntigravityKey: props.hasAntigravityKey,
+      hasClaudeKey: props.hasClaudeKey,
+      accounts: props.alternateAccounts,
+      parentHarnessByAccountId: props.parentHarnessByAccountId,
+    });
+    return {
+      visibleIds: visible.map((entry) => entry.id),
+      activeIds: new Set(active.map((entry) => entry.id)),
       notReportingIds: liveUnresolvedGroups().notReporting.map((entry) => entry.id),
       attentionAllIds: liveUnresolvedGroups().attentionAll.map((entry) => entry.id),
-    }),
-    freezeOpen,
+    };
+  }, freezeOpen);
+
+  const liveReportIds = createMemo(() => new Set(props.reports.map((entry) => entry.id)));
+  const liveUnresolvedIds = createMemo(
+    () => new Set(props.reports.filter((entry) => entry.unresolved).map((entry) => entry.id)),
   );
+  const retiredUnresolvedIds = createMemo(() => {
+    if (!freezeOpen()) return new Set<string>();
+    const live = liveUnresolvedIds();
+    return new Set(openSnapshot().notReportingIds.filter((id) => !live.has(id)));
+  });
 
   const trackedEntries = createMemo<{
     active: boolean;
@@ -145,7 +171,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     return list;
   });
   const attentionUnresolved = createMemo(() =>
-    attentionAllUnresolved().filter((entry) => !isUsageKeyHidden(props.hiddenKeys, entry.id)),
+    attentionAllUnresolved().filter((entry) => !isUsageKeyHidden(effectiveHiddenKeys(), entry.id)),
   );
   const notReportingUnresolved = createMemo<UsageReportEntry[]>(() => {
     if (!freezeOpen()) return liveUnresolvedGroups().notReporting;
@@ -165,14 +191,20 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
       parentHarnessByAccountId: props.parentHarnessByAccountId,
     }),
   );
-  const activeReports = createMemo(() =>
-    filterHiddenUsageReports(visibleReports(), props.hidden, {
+  const activeReports = createMemo(() => {
+    const keepOpenActive = freezeOpen() && manualHidden() === null;
+    const openActive = keepOpenActive ? openSnapshot().activeIds : undefined;
+    const source = openActive
+      ? visibleReports().filter((entry) => openActive.has(entry.id))
+      : visibleReports();
+    return filterHiddenUsageReports(source, effectiveHidden(), {
       hasAntigravityKey: props.hasAntigravityKey,
       hasClaudeKey: props.hasClaudeKey,
       accounts: props.alternateAccounts,
       parentHarnessByAccountId: props.parentHarnessByAccountId,
-    }),
-  );
+      keepIds: openActive,
+    });
+  });
   const personalClaudeReportId = createMemo(() =>
     props.hasClaudeKey
       ? (findDefaultClaudeUsageReport(
@@ -208,10 +240,11 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
   const reorderReport = (reportId: string, toIndex: number) => {
     const container = scrollEl;
     const beforeReports = visibleReports();
+    const currentIds = pinnedVisibleIds();
     const armed = flip.capture(container);
-    const nextIds = reorderIdList(pinnedVisibleIds(), reportId, toIndex);
+    const nextIds = reorderIdList(currentIds, reportId, toIndex);
     setManualOrder(nextIds);
-    props.onReorderReport?.(reportId, toIndex, beforeReports);
+    props.onReorderReport?.(reportId, toIndex, beforeReports, currentIds);
     if (armed) flip.commit(container);
   };
 
@@ -255,12 +288,25 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
 
   const togglePin = (key: string, rowHidden: boolean, hideKey = key) => {
     const nextPinned = rowHidden ? true : !props.pinnedKeys.has(key);
+    if (nextPinned && hideKey) {
+      const cur = effectiveHidden() ?? [];
+      if (cur.includes(hideKey)) {
+        setManualHidden(cur.filter((item) => item !== hideKey));
+      }
+    }
     props.onTogglePin(key, defaultPins(), nextPinned, nextPinned ? hideKey : undefined);
   };
 
   const toggleHidden = (key: string) => {
     flip.cancel();
+    const cur = effectiveHidden() ?? [];
+    setManualHidden(cur.includes(key) ? cur.filter((item) => item !== key) : [...cur, key]);
     props.onToggleHidden(key);
+  };
+
+  const refreshReport = (reportId: string) => {
+    if (!liveReportIds().has(reportId)) return;
+    return props.onRefreshReport(reportId);
   };
 
   const moveReport = (reportId: string, delta: -1 | 1) => {
@@ -273,7 +319,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     if (from !== -1 && target >= 0 && target < currentIds.length) {
       setManualOrder(reorderIdList(currentIds, reportId, target));
     }
-    props.onMoveReport(reportId, delta, beforeReports);
+    props.onMoveReport(reportId, delta, beforeReports, currentIds);
     const moved = container?.querySelector<HTMLElement>(`[${FLIP_KEY}="${CSS.escape(reportId)}"]`);
     if (container && moved && rowLeavesScrollport(container, moved)) {
       flip.cancel();
@@ -416,7 +462,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
                       nowMs={props.nowMs}
                       refreshingAll={props.refreshingAll}
                       refreshingIds={props.refreshingIds}
-                      hiddenKeys={props.hiddenKeys}
+                      hiddenKeys={effectiveHiddenKeys()}
                       pinnedKeys={props.pinnedKeys}
                       hasAntigravityKey={props.hasAntigravityKey}
                       hasClaudeKey={props.hasClaudeKey}
@@ -427,7 +473,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
                       onTogglePin={togglePin}
                       onToggleHidden={toggleHidden}
                       onMoveReport={moveReport}
-                      onRefreshReport={props.onRefreshReport}
+                      onRefreshReport={refreshReport}
                     />
                   )}
                 </Keyed>
@@ -447,17 +493,19 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
               <UsageUnresolvedFooter
                 items={attentionUnresolved()}
                 open={isOpen()}
+                retiredIds={retiredUnresolvedIds()}
                 parentHarnessByAccountId={props.parentHarnessByAccountId}
                 refreshingAll={props.refreshingAll}
                 refreshingIds={props.refreshingIds}
-                onRefreshReport={props.onRefreshReport}
+                onRefreshReport={refreshReport}
                 onOpenHarness={props.onOpenHarness}
               />
             </Show>
             <Show when={editingMenu() && notReportingUnresolved().length > 0}>
               <UsageNotReportingSection
                 items={notReportingUnresolved()}
-                hiddenKeys={props.hiddenKeys}
+                hiddenKeys={effectiveHiddenKeys()}
+                retiredIds={retiredUnresolvedIds()}
                 parentHarnessByAccountId={props.parentHarnessByAccountId}
                 onToggleHidden={toggleHidden}
                 onOpenHarness={props.onOpenHarness}

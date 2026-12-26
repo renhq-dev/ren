@@ -48,6 +48,7 @@ import {
 } from "../rightSidebar/ActivityRows";
 import rows from "../ui/MenuRows.module.css";
 import { Popover } from "../ui/Popover";
+import { ErrorBanner } from "../ui/States";
 import styles from "./WaitingMenu.module.css";
 
 const PrWatchBackgroundRows = lazy(() => import("../rightSidebar/PrWatchBackgroundRows"));
@@ -380,6 +381,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
             threadId={props.threadId}
             role={asMenu() ? "menuitem" : undefined}
             endedIds={settledTaskIds()}
+            hideError
           />
           <Show when={prRows().length > 0 && props.threadId}>
             {(threadKey) => (
@@ -425,6 +427,11 @@ export default function WaitingMenu(props: WaitingMenuProps) {
               );
             }}
           </Keyed>
+          <ErrorBanner
+            class={styles.stopError}
+            message={props.activity.stopError()}
+            onDismiss={() => props.activity.clearStopError()}
+          />
         </div>
       )}
     </Popover>

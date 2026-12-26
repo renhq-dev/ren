@@ -498,4 +498,76 @@ describe("Timeline waiting row", () => {
     await vi.waitFor(() => expect(menu()).not.toBeNull());
     expect(menu()!.getAttribute("role")).toBe("dialog");
   });
+
+  it("keeps TurnStatusRow and open WaitingMenu mounted when an idle parent drops to zero waiting work until dismissed", async () => {
+    const [children, setChildren] = createSignal<SidebarNode[]>([
+      child("c1", "worker one"),
+      child("c2", "worker two"),
+    ]);
+    const [bg, setBg] = createSignal<RenAgentBackgroundWorkItem[]>([task("b1", "build")]);
+    const peers = () =>
+      children().map((n) => ({ threadId: n.thread.id, name: n.thread.title ?? "", node: n }));
+    const activity: ThreadActivityStore = {
+      subagents: children,
+      subagentHostLabel: () => null,
+      waitingPeers: peers,
+      subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
+      harnessSubagents: () => [],
+      runningHarnessSubagents: () => [],
+      bgItems: bg,
+      bgKnown: () => true,
+      stoppingIds: () => ({}),
+      stopWork: vi.fn(async () => {}),
+      stopError: () => null,
+      clearStopError: () => {},
+    };
+    const parentNode = (): SidebarNode => {
+      const active = children().length > 0 || bg().length > 0;
+      return {
+        ...child("p", "parent"),
+        parentId: null,
+        ownStatus: active ? "waiting" : "idle",
+        effectiveStatus: active ? "waiting" : "idle",
+        children: children(),
+      };
+    };
+
+    dispose = render(
+      () => (
+        <Timeline
+          client={client}
+          threadId="p"
+          thread={{ status: "idle" } as RenAgent}
+          waitingActivity={resolveWaitingActivity(parentNode(), [], bg(), peers())}
+          waitingActions={{ activity, threadId: "p", peek: vi.fn(), openSubagent: vi.fn() }}
+          connState="connected"
+          bottomInset={0}
+          searchOpen={false}
+          onCloseSearch={() => {}}
+          isMobile={false}
+          refresh={null}
+          historyDiverged={false}
+          onDismissHistoryDiverged={() => {}}
+          onRewind={() => Promise.resolve()}
+          onFork={() => Promise.resolve()}
+        />
+      ),
+      host,
+    );
+
+    const btn = await vi.waitFor(() => (expect(rowButton()).not.toBeNull(), rowButton()!));
+    btn.click();
+    await vi.waitFor(() => expect(menu()).not.toBeNull());
+
+    setChildren([]);
+    setBg([]);
+    await Promise.resolve();
+    expect(menu()).not.toBeNull();
+    expect(menu()!.querySelectorAll('[data-thread-id][data-settled="true"]')).toHaveLength(2);
+
+    btn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    btn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    await vi.waitFor(() => expect(menu()).toBeNull());
+    await vi.waitFor(() => expect(rowButton()).toBeNull());
+  });
 });

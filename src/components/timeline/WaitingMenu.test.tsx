@@ -234,6 +234,11 @@ describe("WaitingMenu stability", () => {
     expect(settledCmd.dataset.settled).toBe("true");
     expect(settledCmd.textContent).toContain("finished");
 
+    const stopAlert = menu().querySelector<HTMLElement>('[role="alert"]')!;
+    expect(
+      settledCmd.compareDocumentPosition(stopAlert) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
     must(threadRows[1], "slot 2").dispatchEvent(
       new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
     );
@@ -310,5 +315,59 @@ describe("WaitingMenu stability", () => {
     pill().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     pill().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     await vi.waitFor(() => expect(menu()).toBeNull());
+  });
+
+  it("honors Space keydown menu intent when items drop 2->1 before keyup", async () => {
+    const [children, setChildren] = createSignal<SidebarNode[]>([
+      makeChild("c1", "Alpha"),
+      makeChild("c2", "Beta"),
+    ]);
+    const peek = vi.fn();
+    const peers = () =>
+      children().map((n) => ({ threadId: n.thread.id, name: n.thread.title ?? "", node: n }));
+    const activity: ThreadActivityStore = {
+      subagents: children,
+      subagentHostLabel: () => null,
+      waitingPeers: peers,
+      subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
+      harnessSubagents: () => [],
+      runningHarnessSubagents: () => [],
+      bgItems: () => [],
+      bgKnown: () => true,
+      stoppingIds: () => ({}),
+      stopWork: vi.fn(async () => {}),
+      stopError: () => null,
+      clearStopError: () => {},
+    };
+    const parentNode = (): SidebarNode => ({
+      ...makeChild("p", "parent", "waiting"),
+      parentId: null,
+      children: children(),
+    });
+
+    dispose = render(
+      () => (
+        <TurnStatusRow
+          label="Waiting…"
+          resetKey="p"
+          waiting={resolveWaitingActivity(parentNode(), [], [], peers())}
+          waitingActions={{ activity, threadId: "p", peek, openSubagent: vi.fn() }}
+        />
+      ),
+      host,
+    );
+
+    const pill = () => host.querySelector<HTMLElement>('[role="button"]')!;
+    const menu = () => document.querySelector<HTMLElement>("[data-waiting-menu]");
+
+    pill().focus();
+    pill().dispatchEvent(
+      new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }),
+    );
+    setChildren([makeChild("c2", "Beta")]);
+    pill().dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true, cancelable: true }));
+
+    await vi.waitFor(() => expect(menu()).not.toBeNull());
+    expect(peek).not.toHaveBeenCalled();
   });
 });

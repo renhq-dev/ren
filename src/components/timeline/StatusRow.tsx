@@ -52,6 +52,8 @@ interface StatusRowProps {
   resetKey?: string | null | undefined;
   onClick?: ((e?: MouseEvent) => void) | undefined;
   onPointerDown?: () => void;
+  onSpaceDown?: () => void;
+  onSpaceCancel?: () => void;
   expanded?: boolean | undefined;
   haspopup?: "menu" | "dialog" | undefined;
   tooltip?: string | undefined;
@@ -78,20 +80,29 @@ export function StatusRow(props: StatusRowProps) {
       props.onClick();
     } else if (e.key === " ") {
       e.preventDefault();
-      if (!e.repeat) spacePressed = true;
+      if (!e.repeat) {
+        spacePressed = true;
+        props.onSpaceDown?.();
+      }
     }
   };
 
   const onKeyUp = (e: KeyboardEvent) => {
     if (!spacePressed || e.key !== " ") return;
     spacePressed = false;
-    if (!props.onClick || e.defaultPrevented || isImeKeyEvent(e) || !isPlainKey(e)) return;
+    if (!props.onClick || e.defaultPrevented || isImeKeyEvent(e) || !isPlainKey(e)) {
+      props.onSpaceCancel?.();
+      return;
+    }
     e.preventDefault();
     props.onClick();
   };
 
   const onBlur = () => {
-    spacePressed = false;
+    if (spacePressed) {
+      spacePressed = false;
+      props.onSpaceCancel?.();
+    }
   };
 
   return (
@@ -140,6 +151,7 @@ export function StatusRow(props: StatusRowProps) {
 
 interface TurnStatusRowProps {
   label: string;
+  running?: boolean;
   promptStatus?: string | null;
   startedAtMs?: number | null;
   resetKey?: string | null;
@@ -147,6 +159,7 @@ interface TurnStatusRowProps {
   waitingBackground?: boolean;
   waitingActions?: WaitingActions | undefined;
   arrival?: ArrivalMotion | null;
+  onMenuOpenChange?: ((open: boolean) => void) | undefined;
 }
 
 const EMPTY_WAITING_TARGETS: WaitingTargets = {
@@ -158,6 +171,7 @@ const EMPTY_WAITING_TARGETS: WaitingTargets = {
 export function TurnStatusRow(props: TurnStatusRowProps) {
   let triggerEl: HTMLElement | undefined;
   let pressedTarget: WaitingTarget | null = null;
+  let pressedSpaceTarget: WaitingTarget | null = null;
   const [arriving, setArriving] = createSignal(untrack(() => props.arrival ?? null));
   const [menuUsed, setMenuUsed] = createSignal(false);
   const [menuByKeyboard, setMenuByKeyboard] = createSignal(false);
@@ -172,6 +186,10 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
   const menuResetKey = createMemo(() => (actions() ? (props.resetKey ?? "") : null));
   const [rawMenuOpen, setMenuOpen] = createKeyedSignal(menuResetKey, () => false);
   const menuOpen = createMemo(() => Boolean(actions()) && rawMenuOpen());
+  bindObserver(menuOpen, () => {
+    props.onMenuOpenChange?.(true);
+    return () => props.onMenuOpenChange?.(false);
+  });
   const trigger = createPressToggle(menuOpen);
   const waitingTargets = createMemo<WaitingTargets>(
     () => props.waiting?.targets ?? EMPTY_WAITING_TARGETS,
@@ -217,12 +235,14 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
     if (!run) return;
     if (trigger.closes(e) || menuOpen()) {
       pressedTarget = null;
+      pressedSpaceTarget = null;
       setMenuOpen(false);
       return;
     }
     const byKeyboard = !e || isKeyboardActivation(e);
-    const current = (!byKeyboard && pressedTarget) || waitingTarget();
+    const current = (byKeyboard ? pressedSpaceTarget : pressedTarget) || waitingTarget();
     pressedTarget = null;
+    pressedSpaceTarget = null;
     if (!current) return;
     if (current.kind === "thread") {
       if (byKeyboard) run.peek(current.threadId, true);
@@ -238,10 +258,13 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
     }
   };
 
-  const label = () =>
+  const liveLabel = () =>
     props.promptStatus ? props.promptStatus : (props.waiting?.label ?? props.label);
+  const heldLabel = createOpenSnapshot(liveLabel, menuOpen, menuResetKey);
+  const isRunning = () => props.running !== false;
+  const label = () => (menuOpen() && !isRunning() ? heldLabel() : liveLabel());
   const tone = () => (props.promptStatus ? "warn" : props.waitingBackground ? "wait" : undefined);
-  const shimmer = () => !props.promptStatus && !props.waitingBackground;
+  const shimmer = () => isRunning() && !props.promptStatus && !props.waitingBackground;
   const onClick = createMemo<((e?: MouseEvent) => void) | undefined>(() =>
     waitingTarget() || menuOpen() ? openWaiting : undefined,
   );
@@ -256,10 +279,10 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
     >
       <StatusRow
         label={label()}
-        running
+        running={isRunning()}
         shimmer={shimmer()}
         tone={tone()}
-        startedAtMs={props.startedAtMs}
+        startedAtMs={isRunning() ? props.startedAtMs : null}
         resetKey={props.resetKey}
         tooltip={waitingTooltip()}
         expanded={waitingMenuMode() ? menuOpen() : undefined}
@@ -276,6 +299,12 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
         onPointerDown={() => {
           trigger.press();
           pressedTarget = menuOpen() ? null : waitingTarget();
+        }}
+        onSpaceDown={() => {
+          pressedSpaceTarget = menuOpen() ? null : waitingTarget();
+        }}
+        onSpaceCancel={() => {
+          pressedSpaceTarget = null;
         }}
         onClick={onClick()}
       />

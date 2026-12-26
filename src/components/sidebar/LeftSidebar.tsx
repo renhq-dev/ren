@@ -259,9 +259,11 @@ export function LeftSidebar(props: LeftSidebarProps) {
             onTogglePin={(key, defaults, nextPinned, hideKey) =>
               toggleUsagePin(sidebar, key, defaults, nextPinned, hideKey)
             }
-            onMoveReport={(id, delta, reports) => moveUsageReport(sidebar, id, delta, reports)}
-            onReorderReport={(id, toIndex, reports) =>
-              reorderUsageReport(sidebar, id, toIndex, reports)
+            onMoveReport={(id, delta, reports, displayedIds) =>
+              moveUsageReport(sidebar, id, delta, reports, displayedIds)
+            }
+            onReorderReport={(id, toIndex, reports, displayedIds) =>
+              reorderUsageReport(sidebar, id, toIndex, reports, displayedIds)
             }
             onToggleHidden={(key) => toggleUsageHidden(sidebar, key)}
           />

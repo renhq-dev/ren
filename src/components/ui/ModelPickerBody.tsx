@@ -83,13 +83,18 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
     () => new Map(props.entries.map((entry) => [entry.provider, entry])),
   );
 
+  const catalogFrozen = createMemo<boolean>((prev) => {
+    if (!isOpen()) return false;
+    return prev || props.entries.length > 0;
+  }, false);
+
   const liveParentGroups = createMemo(() =>
     groupCatalogByParent(props.entries, parentHarnessByAccountId(), props.alternateAccounts),
   );
   const parentGroups = createStableOrder({
     items: liveParentGroups,
     key: (group) => group.parentHarnessId,
-    when: isOpen,
+    when: catalogFrozen,
     onAdd: "defer",
     onRemove: "keep",
   });
@@ -125,11 +130,11 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
     if (entries.length === 0) return active;
     if (active && entries.some((entry) => entry.provider === active)) return active;
     return entries[0]?.provider ?? active;
-  }, isOpen);
+  }, catalogFrozen);
 
   const browsedHarness = createMemo(() => pickedHarness() ?? initialHarness());
 
-  const showHarnessTabs = createOpenSnapshot(() => props.showHarnessTabs, isOpen);
+  const showHarnessTabs = createOpenSnapshot(() => props.showHarnessTabs, catalogFrozen);
 
   const browsedParent = createMemo(() => resolveParentFor(browsedHarness()));
   const browsedGroup = createMemo(() => {
@@ -160,7 +165,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   const pinnedGroupAccounts = createStableOrder({
     items: liveGroupAccounts,
     key: (acct) => acct.harnessId,
-    when: isOpen,
+    when: catalogFrozen,
     resetKey: browsedParent,
     onAdd: "defer",
     onRemove: "keep",
@@ -198,6 +203,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   const liveBrowsedModels = createMemo<readonly ModelOption[]>(
     () => entryById().get(browsedHarness() ?? "")?.models ?? [],
   );
+  const liveModelIds = createMemo(() => new Set(liveBrowsedModels().map((model) => model.id)));
   const modelsFrozen = createMemo<{ key: string | null; frozen: boolean }>(
     (prev) => {
       const key = browsedHarness();
@@ -375,7 +381,9 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   const renderOption = (getModel: () => ModelOption) => {
     const disabled = () => {
       const harness = browsedHarness();
-      return harness ? (props.isModelDisabled?.(harness, getModel().id) ?? false) : false;
+      if (!harness) return true;
+      if (modelsFreezeActive() && !liveModelIds().has(getModel().id)) return true;
+      return props.isModelDisabled?.(harness, getModel().id) ?? false;
     };
     const iconLabel = () =>
       resolveModelIconLabel(

@@ -90,11 +90,22 @@ function LocationFormView(props: LocationFormViewProps) {
   const canBrowse = () => props.allowBrowse !== false && canPickLocalDirectory();
   const [browsing, setBrowsing] = createSignal(false);
   const [activeSuggestionKey, setActiveSuggestionKey] = createSignal<string | null>(null);
+  let activeFillItem: ReturnType<LocationFlow["shownSuggestions"]["items"]>[number] | null = null;
   const suggestionsId = createUniqueId();
   const errorId = `${suggestionsId}-error`;
   let suggestionsEl: HTMLDivElement | undefined;
   const ADD_OPTION_KEY = "\0add";
   const itemOptionKey = (value: string) => value;
+
+  const setActiveOption = (key: string | null) => {
+    setActiveSuggestionKey(key);
+    if (key === null || key === ADD_OPTION_KEY) {
+      activeFillItem = null;
+      return;
+    }
+    const found = listed().find((item) => itemOptionKey(item.value) === key);
+    if (found) activeFillItem = found;
+  };
 
   useTrailStep({
     when: inSettings,
@@ -143,6 +154,7 @@ function LocationFormView(props: LocationFormViewProps) {
     return null;
   });
   const listed = createMemo(() => {
+    if (flow.shownSuggestions.status() === "loading") return [];
     const targetPath = dedupePath();
     const items = flow.shownSuggestions.items();
     if (!targetPath) return items;
@@ -170,7 +182,7 @@ function LocationFormView(props: LocationFormViewProps) {
   createEffect(
     on(
       () => [view().kind, flow.shownSuggestionField(), form()[flow.shownSuggestionField()]],
-      () => setActiveSuggestionKey(null),
+      () => setActiveOption(null),
     ),
   );
 
@@ -180,12 +192,12 @@ function LocationFormView(props: LocationFormViewProps) {
     if (index < items.length) {
       const item = items[index];
       if (!item) return false;
-      setActiveSuggestionKey(null);
+      setActiveOption(null);
       flow.pick(item);
       return true;
     }
     if (addRow() && index === items.length) {
-      setActiveSuggestionKey(null);
+      setActiveOption(null);
       flow.submit();
       return true;
     }
@@ -193,21 +205,33 @@ function LocationFormView(props: LocationFormViewProps) {
   };
 
   const onSuggestionKeyDown = (e: KeyboardEvent) => {
-    if (isImeKeyEvent(e) || e.defaultPrevented || !hasSuggestions()) return;
-    const count = totalSuggestions();
-    if (count === 0) return;
-    if (e.key === "Escape" && activeSuggestion() >= 0) {
+    if (isImeKeyEvent(e) || e.defaultPrevented) return;
+    if (e.key === "Escape" && activeSuggestionKey() !== null) {
       e.preventDefault();
       e.stopPropagation();
-      setActiveSuggestionKey(null);
+      setActiveOption(null);
       return;
     }
-    if (e.key === "Enter" && activeSuggestion() >= 0) {
+    if (e.key === "Enter" && activeSuggestionKey() !== null) {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       e.preventDefault();
-      if (!e.repeat) pickAt(activeSuggestion());
+      if (!e.repeat) {
+        const idx = activeSuggestion();
+        if (idx >= 0) {
+          pickAt(idx);
+        } else if (activeFillItem) {
+          const picked = activeFillItem;
+          setActiveOption(null);
+          flow.pick(picked);
+        } else {
+          setActiveOption(null);
+        }
+      }
       return;
     }
+    if (!hasSuggestions()) return;
+    const count = totalSuggestions();
+    if (count === 0) return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     const move = VERTICAL_LIST_KEYS[e.key];
     if (!move) return;
@@ -215,7 +239,7 @@ function LocationFormView(props: LocationFormViewProps) {
     const next = moveListIndex(allEnabled(count), activeSuggestion(), move, true);
     if (next < 0) return;
     e.preventDefault();
-    setActiveSuggestionKey(optionKeys()[next] ?? null);
+    setActiveOption(optionKeys()[next] ?? null);
     const activeOption = suggestionsEl?.querySelector<HTMLElement>(
       `#${CSS.escape(optionIdAt(next))}`,
     );
@@ -329,7 +353,7 @@ function LocationFormView(props: LocationFormViewProps) {
           spellcheck="false"
           onFocus={() => flow.setField(name)}
           onBlur={() => {
-            if (drivesSuggestions()) setActiveSuggestionKey(null);
+            if (drivesSuggestions()) setActiveOption(null);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && e.repeat && !isImeKeyEvent(e)) {
@@ -556,9 +580,9 @@ function LocationFormView(props: LocationFormViewProps) {
                       data-active={isHighlighted() ? "true" : undefined}
                       class={`${rows.row} ${styles.suggestion} ${isSelected() ? rows.rowActive : ""}`}
                       onMouseDown={(e) => e.preventDefault()}
-                      onPointerMove={() => setActiveSuggestionKey(key())}
+                      onPointerMove={() => setActiveOption(key())}
                       onClick={() => {
-                        setActiveSuggestionKey(null);
+                        setActiveOption(null);
                         flow.pick(item());
                       }}
                     >
@@ -603,9 +627,9 @@ function LocationFormView(props: LocationFormViewProps) {
                         data-add-directory-option="true"
                         class={`${rows.row} ${styles.suggestion} ${selected() ? rows.rowActive : ""}`}
                         onMouseDown={(e) => e.preventDefault()}
-                        onPointerMove={() => setActiveSuggestionKey(ADD_OPTION_KEY)}
+                        onPointerMove={() => setActiveOption(ADD_OPTION_KEY)}
                         onClick={() => {
-                          setActiveSuggestionKey(null);
+                          setActiveOption(null);
                           flow.submit();
                         }}
                       >

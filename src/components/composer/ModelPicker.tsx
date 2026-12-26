@@ -148,6 +148,7 @@ export function ModelPicker(props: ModelPickerProps) {
   const hasProfiles = createOpenSnapshot(liveHasProfiles, isOpen);
   const activeView = () => (hasProfiles() ? pickerView() : "models");
   const openShowHarnessTabs = createOpenSnapshot(showHarnessTabs, isOpen);
+  const liveProfileIds = createMemo(() => new Set(props.profiles.map((profile) => profile.id)));
   const pinnedProfiles = createStableOrder({
     items: () => props.profiles,
     key: (profile) => profile.id,
@@ -414,11 +415,14 @@ export function ModelPicker(props: ModelPickerProps) {
                     omitAccount: Boolean(profileAccountTag(p().provider)),
                     parentHarnessByAccountId: parentHarnessByAccountId(),
                   });
+                const removed = () => isOpen() && !liveProfileIds().has(p().id);
                 return (
                   <PickerOption
                     class={list.optionTop}
                     selected={props.matchedProfileId === p().id}
+                    disabled={removed()}
                     onPick={() => {
+                      if (removed()) return;
                       props.onOpenChange(false);
                       props.onSelectProfile(p());
                     }}

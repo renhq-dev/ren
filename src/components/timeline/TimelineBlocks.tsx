@@ -2,6 +2,7 @@ import { createMemo, Show, untrack, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type { WaitingActivity } from "../../lib/threads/activeWork";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
+import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";
@@ -94,6 +95,8 @@ const buildSubagentOpener =
 
 export function TimelineBlocks(props: TimelineBlocksProps) {
   const renderedId = createMemo(() => props.renderedId);
+  const [waitingMenuOpen, setWaitingMenuOpen] = createKeyedSignal(renderedId, () => false);
+  const showStatusRow = createMemo(() => Boolean(props.showWorking) || waitingMenuOpen());
   const hostId = createMemo(() => hostIdFromKey(renderedId()));
   const connected = createMemo(() => props.connected ?? props.connState === "connected");
   const rowClient = createMemo(() =>
@@ -237,9 +240,10 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
           );
         }}
       </Keyed>
-      <Show when={props.showWorking}>
+      <Show when={showStatusRow()}>
         <TurnStatusRow
           label={props.statusLabel ?? t("format.status.working")}
+          running={Boolean(props.showWorking)}
           promptStatus={props.working ? props.promptStatus : null}
           startedAtMs={statusStartMs()}
           resetKey={renderedId()}
@@ -247,6 +251,7 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
           waitingBackground={waitingBackground()}
           waitingActions={props.waitingActions}
           arrival={props.statusArrival?.() ?? null}
+          onMenuOpenChange={setWaitingMenuOpen}
         />
       </Show>
     </>

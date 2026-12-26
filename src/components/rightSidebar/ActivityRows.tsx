@@ -284,6 +284,7 @@ interface BackgroundRowsProps {
   activity: ThreadActivityStore;
   threadId: string | null;
   role?: RowRole;
+  hideError?: boolean | undefined;
 }
 
 export function BackgroundRows(props: BackgroundRowsProps) {
@@ -314,11 +315,13 @@ export function BackgroundRows(props: BackgroundRowsProps) {
 
   return (
     <>
-      <ErrorBanner
-        class={styles.notice}
-        message={props.activity.stopError()}
-        onDismiss={() => activity().clearStopError()}
-      />
+      <Show when={!props.hideError}>
+        <ErrorBanner
+          class={styles.notice}
+          message={props.activity.stopError()}
+          onDismiss={() => activity().clearStopError()}
+        />
+      </Show>
 
       <Keyed each={props.items} by={(b) => b.id}>
         {(it) => (
