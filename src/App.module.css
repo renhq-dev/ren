@@ -635,7 +635,7 @@
 }
 
 @media (min-width: 768px) {
-  .mainWrap[data-top-bar] .mainInner::before {
+  .mainInner::before {
     content: "";
     position: absolute;
     top: -1px;
@@ -644,7 +644,16 @@
     height: 64px;
     z-index: var(--z-floating);
     background: var(--edge-fade-top-desktop-bg);
+    opacity: 0;
     pointer-events: none;
+  }
+
+  .mainWrap[data-top-bar] .mainInner::before {
+    opacity: 1;
+  }
+
+  .mainWrap[data-glide] .mainInner::before {
+    transition: opacity var(--dur-morph) var(--ease-drawer);
   }
 }
 
@@ -874,7 +883,8 @@
   .brandBloom,
   .brandMark::after,
   .paneHeader button,
-  .topBar button {
+  .topBar button,
+  .mainWrap[data-glide] .mainInner::before {
     transition: none;
   }
 
