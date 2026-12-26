@@ -4,6 +4,7 @@ import { bindSurface, setSurface } from "../../lib/surface";
 import { stubMatchMedia } from "../../test/domStubs";
 import { ChromeSection } from "./ChromeSection";
 import { FoundationsSection } from "./FoundationsSection";
+import { SetupSpecimens } from "./SetupSpecimens";
 import { specimenSettings } from "./Specimen";
 import DesignSystemPage from "./DesignSystemPage";
 
@@ -178,5 +179,30 @@ describe("design workbench sections and URL state", () => {
         "OpenCode Go",
       );
     });
+  });
+
+  it("keeps sibling Updates specimen cards mounted and retains focus when a card enters and exits busy state", async () => {
+    vi.useFakeTimers();
+    try {
+      dispose = render(() => <SetupSpecimens />, host);
+      const grid = host.querySelector<HTMLElement>('[data-recovery-specimen="updates"]');
+      expect(grid).toBeTruthy();
+      const cells = [...(grid?.children ?? [])];
+      expect(cells).toHaveLength(12);
+      const relaunchBtn = cells[0]?.querySelector<HTMLButtonElement>("button");
+      const cliBtn = cells[2]?.querySelector<HTMLButtonElement>("button");
+      expect(relaunchBtn).toBeTruthy();
+      expect(cliBtn).toBeTruthy();
+
+      relaunchBtn!.click();
+      cliBtn!.focus();
+      expect(document.activeElement).toBe(cliBtn);
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(cliBtn!.isConnected).toBe(true);
+      expect(document.activeElement).toBe(cliBtn);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

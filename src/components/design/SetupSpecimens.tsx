@@ -1,5 +1,5 @@
 import type { RenAgent } from "@ren/client";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
 import type { RightSidebarView } from "../../lib/git/locationGitStore";
 import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
 import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
@@ -723,129 +723,151 @@ function UpdatesSpecimens() {
     setBusy(true);
     void wait(900).then(() => setBusy(false));
   };
-  const cells = createMemo<
-    readonly { caption: string; props: Parameters<typeof SidebarUpdateCard>[0] }[]
-  >(() => [
+  const cells: readonly { caption: string; render: () => JSX.Element }[] = [
     {
       caption: "ren client ready",
-      props: {
-        notice: "native-update-ready",
-        shell: MAC_SHELL,
-        nativeStatus: { status: "ready", version: "0.29.0" },
-        nativeVersion: "0.29.0",
-        nativeBusy: relaunching(),
-        nativePending: relaunching(),
-        onRelaunch: pulse(setRelaunching),
-        onDismiss: () => {},
-      },
+      render: () => (
+        <SidebarUpdateCard
+          notice="native-update-ready"
+          shell={MAC_SHELL}
+          nativeStatus={{ status: "ready", version: "0.29.0" }}
+          nativeVersion="0.29.0"
+          nativeBusy={relaunching()}
+          nativePending={relaunching()}
+          onRelaunch={pulse(setRelaunching)}
+          onDismiss={() => {}}
+        />
+      ),
     },
     {
       caption: "Host reload",
-      props: {
-        notice: "update-ready",
-        shell: null,
-        hostVersion: "0.28.4",
-        checking: reloading(),
-        checkPending: reloading(),
-        onReload: pulse(setReloading),
-        onDismiss: () => {},
-      },
+      render: () => (
+        <SidebarUpdateCard
+          notice="update-ready"
+          shell={null}
+          hostVersion="0.28.4"
+          checking={reloading()}
+          checkPending={reloading()}
+          onReload={pulse(setReloading)}
+          onDismiss={() => {}}
+        />
+      ),
     },
     {
       caption: "CLI release",
-      props: {
-        notice: "release-available",
-        shell: null,
-        latestVersion: "0.28.4",
-        hostLabel: hostLabel(),
-        onDismiss: () => {},
-      },
+      render: () => (
+        <SidebarUpdateCard
+          notice="release-available"
+          shell={null}
+          latestVersion="0.28.4"
+          hostLabel={hostLabel()}
+          onDismiss={() => {}}
+        />
+      ),
     },
     {
       caption: "iOS host update",
-      props: {
-        notice: "release-available",
-        shell: IOS_SHELL,
-        latestVersion: "0.28.4",
-        hostLabel: hostLabel(),
-        checking: checking(),
-        checkPending: checking(),
-        onCheckAgain: pulse(setChecking),
-        onDismiss: () => {},
-      },
+      render: () => (
+        <SidebarUpdateCard
+          notice="release-available"
+          shell={IOS_SHELL}
+          latestVersion="0.28.4"
+          hostLabel={hostLabel()}
+          checking={checking()}
+          checkPending={checking()}
+          onCheckAgain={pulse(setChecking)}
+          onDismiss={() => {}}
+        />
+      ),
     },
     {
       caption: "Mac native required",
-      props: {
-        notice: "native-update-required",
-        shell: MAC_SHELL,
-        hostVersion: "0.29.0",
-        nativeStatus: { status: "idle" },
-        nativeBusy: installing(),
-        nativePending: installing(),
-        onInstallNative: pulse(setInstalling),
-        onDismiss: () => {},
-      },
+      render: () => (
+        <SidebarUpdateCard
+          notice="native-update-required"
+          shell={MAC_SHELL}
+          hostVersion="0.29.0"
+          nativeStatus={{ status: "idle" }}
+          nativeBusy={installing()}
+          nativePending={installing()}
+          onInstallNative={pulse(setInstalling)}
+          onDismiss={() => {}}
+        />
+      ),
     },
     {
       caption: "Mac native required (legacy)",
-      props: {
-        notice: "native-update-required",
-        shell: MAC_LEGACY_SHELL,
-        hostVersion: "0.29.0",
-        onDismiss: () => {},
-      },
+      render: () => (
+        <SidebarUpdateCard
+          notice="native-update-required"
+          shell={MAC_LEGACY_SHELL}
+          hostVersion="0.29.0"
+          onDismiss={() => {}}
+        />
+      ),
     },
     {
       caption: "iOS TestFlight required",
-      props: {
-        notice: "native-update-required",
-        shell: IOS_SHELL,
-        hostVersion: "0.29.0",
-        onDismiss: () => {},
-      },
+      render: () => (
+        <SidebarUpdateCard
+          notice="native-update-required"
+          shell={IOS_SHELL}
+          hostVersion="0.29.0"
+          onDismiss={() => {}}
+        />
+      ),
     },
     {
       caption: "iOS client update",
-      props: {
-        notice: "native-update-available",
-        shell: IOS_SHELL,
-        nativeAvailableVersion: "0.29.0",
-        onDismiss: () => {},
-      },
+      render: () => (
+        <SidebarUpdateCard
+          notice="native-update-available"
+          shell={IOS_SHELL}
+          nativeAvailableVersion="0.29.0"
+          onDismiss={() => {}}
+        />
+      ),
     },
     {
       caption: "Mac legacy client update",
-      props: {
-        notice: "native-update-available",
-        shell: MAC_LEGACY_SHELL,
-        nativeAvailableVersion: "0.29.0",
-        onDismiss: () => {},
-      },
+      render: () => (
+        <SidebarUpdateCard
+          notice="native-update-available"
+          shell={MAC_LEGACY_SHELL}
+          nativeAvailableVersion="0.29.0"
+          onDismiss={() => {}}
+        />
+      ),
     },
     {
       caption: "Manual check: Checking",
-      props: { notice: null, shell: null, feedback: { kind: "checking" } },
+      render: () => (
+        <SidebarUpdateCard notice={null} shell={null} feedback={{ kind: "checking" }} />
+      ),
     },
     {
       caption: "Manual check: Up to date",
-      props: { notice: null, shell: null, feedback: { kind: "up-to-date" } },
+      render: () => (
+        <SidebarUpdateCard notice={null} shell={null} feedback={{ kind: "up-to-date" }} />
+      ),
     },
     {
       caption: "Manual check: Error",
-      props: {
-        notice: null,
-        shell: null,
-        feedback: {
-          kind: "error",
-          title: "Couldn't check for updates",
-          detail: copy("HTTP 502", "connect ETIMEDOUT registry.npmjs.org:443"),
-        },
-        onRetryCheck: () => {},
-        onDismissError: () => {},
-      },
+      render: () => (
+        <SidebarUpdateCard
+          notice={null}
+          shell={null}
+          feedback={{
+            kind: "error",
+            title: "Couldn't check for updates",
+            detail: copy("HTTP 502", "connect ETIMEDOUT registry.npmjs.org:443"),
+          }}
+          onRetryCheck={() => {}}
+          onDismissError={() => {}}
+        />
+      ),
     },
-  ]);
+  ];
   return (
     <Specimen
       title="Updates"
@@ -854,13 +876,11 @@ function UpdatesSpecimens() {
       wide
     >
       <div class={statesStyles.sidebarUpdateGrid} data-recovery-specimen="updates">
-        <For each={cells()}>
+        <For each={cells}>
           {(cell) => (
             <div class={statesStyles.sidebarUpdateCell}>
               <Caption>{cell.caption}</Caption>
-              <div class={statesStyles.sidebarFrame}>
-                <SidebarUpdateCard {...cell.props} />
-              </div>
+              <div class={statesStyles.sidebarFrame}>{cell.render()}</div>
             </div>
           )}
         </For>
