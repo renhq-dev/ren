@@ -19,6 +19,7 @@ import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { addFlightPart } from "../../lib/platform/keyboardFlight";
 import { attachScrollFade, SCROLL_FADE_LG } from "../../lib/motion/scrollFade";
+import { ACTION_PENDING_DELAY_MS, createDelayedPending } from "../../lib/pending";
 import type { ForkDraftContext } from "../../lib/threads/newThreadStore";
 import { Button } from "../ui/Button";
 import { ReadingDialog, ReadingHeader } from "../ui/ReadingDialog";
@@ -79,6 +80,10 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
   });
   const onRemoveFork = createMemo(() => props.onRemoveFork);
   const onRetryFork = createMemo(() => props.onRetryFork);
+  const refreshingSlow = createDelayedPending(
+    () => Boolean(props.forkContext?.refreshing),
+    ACTION_PENDING_DELAY_MS,
+  );
 
   const syncLift = () => {
     const anchor = centered() ? measureComposerAnchor(canvasEl, slotEl, props.bottomInset) : null;
@@ -207,27 +212,13 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
                     !canRetry() && (fork().refreshing || fork().text === null);
                   const reserveRefresh = () =>
                     Boolean(props.hostSwitchable) || fork().refreshing || hasError();
-                  const scopeLabel = () =>
-                    fork().refreshing
-                      ? t("composer.fork.updatingContext")
-                      : formatForkScope(fork());
                   return (
                     <div class={styles.forkMeta} data-fork-meta="">
-                      <span class={styles.forkScopeSlot}>
-                        <span
-                          class={`${styles.forkScope} ${hasError() ? styles.forkScopeError : ""}`}
-                          aria-live="polite"
-                        >
-                          {scopeLabel()}
-                        </span>
-                        <Show when={reserveRefresh()}>
-                          <span class={styles.forkScopeMeasure} aria-hidden="true">
-                            {formatForkScope(fork())}
-                          </span>
-                          <span class={styles.forkScopeMeasure} aria-hidden="true">
-                            {t("composer.fork.updatingContext")}
-                          </span>
-                        </Show>
+                      <span
+                        class={`${styles.forkScope} ${hasError() ? styles.forkScopeError : ""}`}
+                        data-fork-scope=""
+                      >
+                        {formatForkScope(fork())}
                       </span>
                       <div class={styles.forkActions}>
                         <Button
@@ -235,6 +226,7 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
                           variant="ghost"
                           size="sm"
                           class={styles.forkAction}
+                          pending={refreshingSlow()}
                           disabled={previewUnavailable()}
                           data-tooltip={
                             fork().refreshing ? t("composer.fork.updatingContext") : undefined

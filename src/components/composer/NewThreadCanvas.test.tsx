@@ -1,6 +1,7 @@
 import { createSignal, Show } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
 import type { ForkDraftContext } from "../../lib/threads/newThreadStore";
 import { NewThreadCanvas } from "./NewThreadCanvas";
 
@@ -218,12 +219,12 @@ describe("NewThreadCanvas", () => {
     );
 
     const meta = () => root.querySelector<HTMLElement>("[data-fork-meta]");
-    const liveScope = () => meta()?.querySelector<HTMLElement>('[aria-live="polite"]')?.textContent;
+    const scopeEl = () => meta()?.querySelector<HTMLElement>("[data-fork-scope]");
     const primaryLabel = () =>
       primaryBtn.querySelector<HTMLElement>(":scope > span > span > span:not([aria-hidden])")
         ?.textContent;
-    expect(liveScope()).toBe("Up to turn 3 of 5");
-    expect(meta()?.querySelectorAll('[aria-hidden="true"]')).toHaveLength(4);
+    expect(scopeEl()?.textContent).toBe("Up to turn 3 of 5");
+    expect(meta()?.querySelectorAll('[aria-hidden="true"]')).toHaveLength(2);
 
     const primaryBtn = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
       (btn) => btn.getAttribute("aria-haspopup") === "dialog",
@@ -260,7 +261,7 @@ describe("NewThreadCanvas", () => {
       error: null,
       portable: false,
     });
-    expect(liveScope()).toBe("Full history");
+    expect(scopeEl()?.textContent).toBe("Full history");
 
     setForkContext({
       sourceTitle: "Stream cache latency",
@@ -271,52 +272,68 @@ describe("NewThreadCanvas", () => {
       error: null,
       portable: false,
     });
-    expect(liveScope()).toBe("Up to turn 3");
+    expect(scopeEl()?.textContent).toBe("Up to turn 3");
 
-    setForkContext({
-      sourceTitle: "Stream cache latency",
-      turnNumber: 3,
-      totalTurns: 5,
-      text: null,
-      refreshing: true,
-      error: null,
-      portable: true,
-    });
-    expect(liveScope()).toBe("Updating context…");
-    expect(primaryBtn.getAttribute("aria-disabled")).toBe("true");
-    primaryBtn.click();
-    expect(dialog()).toBeNull();
+    vi.useFakeTimers();
+    try {
+      setForkContext({
+        sourceTitle: "Stream cache latency",
+        turnNumber: 3,
+        totalTurns: 5,
+        text: null,
+        refreshing: true,
+        error: null,
+        portable: true,
+      });
+      expect(scopeEl()?.textContent).toBe("Up to turn 3 of 5");
+      expect(primaryBtn.getAttribute("aria-disabled")).toBe("true");
+      expect(primaryBtn.getAttribute("data-tooltip")).toBe("Updating context…");
+      expect(primaryBtn.getAttribute("aria-busy")).toBeNull();
+      vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
+      expect(primaryBtn.getAttribute("aria-busy")).toBeNull();
+      vi.advanceTimersByTime(1);
+      expect(primaryBtn.getAttribute("aria-busy")).toBe("true");
+      primaryBtn.click();
+      expect(dialog()).toBeNull();
 
-    setForkContext({
-      sourceTitle: "Stream cache latency",
-      turnNumber: 3,
-      totalTurns: 5,
-      text: null,
-      refreshing: false,
-      error: "Update the ren host to build portable fork context.",
-      portable: true,
-    });
-    expect(liveScope()).toBe("Up to turn 3 of 5");
-    expect(primaryLabel()).toBe("Retry");
-    primaryBtn.focus();
-    primaryBtn.click();
-    expect(onRetryFork).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).toBe(primaryBtn);
-    expect(primaryBtn.getAttribute("aria-disabled")).toBe("true");
-    expect(liveScope()).toBe("Updating context…");
+      setForkContext({
+        sourceTitle: "Stream cache latency",
+        turnNumber: 3,
+        totalTurns: 5,
+        text: null,
+        refreshing: false,
+        error: "Update the ren host to build portable fork context.",
+        portable: true,
+      });
+      expect(scopeEl()?.textContent).toBe("Up to turn 3 of 5");
+      expect(primaryLabel()).toBe("Retry");
+      expect(primaryBtn.getAttribute("aria-busy")).toBeNull();
+      primaryBtn.focus();
+      primaryBtn.click();
+      expect(onRetryFork).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(primaryBtn);
+      expect(primaryBtn.getAttribute("aria-disabled")).toBe("true");
+      expect(primaryBtn.getAttribute("data-tooltip")).toBe("Updating context…");
+      expect(scopeEl()?.textContent).toBe("Up to turn 3 of 5");
+      vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
+      expect(primaryBtn.getAttribute("aria-busy")).toBe("true");
 
-    setForkContext({
-      sourceTitle: "Stream cache latency",
-      turnNumber: 3,
-      totalTurns: 5,
-      text: "Recovered portable context",
-      refreshing: false,
-      error: null,
-      portable: true,
-    });
-    expect(document.activeElement).toBe(primaryBtn);
-    expect(primaryLabel()).toBe("Preview");
-    expect(primaryBtn.getAttribute("aria-disabled")).toBeNull();
+      setForkContext({
+        sourceTitle: "Stream cache latency",
+        turnNumber: 3,
+        totalTurns: 5,
+        text: "Recovered portable context",
+        refreshing: false,
+        error: null,
+        portable: true,
+      });
+      expect(document.activeElement).toBe(primaryBtn);
+      expect(primaryLabel()).toBe("Preview");
+      expect(primaryBtn.getAttribute("aria-disabled")).toBeNull();
+      expect(primaryBtn.getAttribute("aria-busy")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
 
     removeBtn.click();
     expect(onRemoveFork).toHaveBeenCalledTimes(1);
