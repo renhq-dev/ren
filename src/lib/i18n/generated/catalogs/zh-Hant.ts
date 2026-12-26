@@ -152,7 +152,6 @@ export const catalog: CompiledCatalog = {
   "composer.fork.refreshError": "無法更新分岔上下文。",
   "composer.fork.remove": "移除",
   "composer.fork.retry": "重試",
-  "composer.fork.updateFailed": "無法更新上下文",
   "composer.fork.updatingContext": "正在更新上下文…",
   "composer.fork.upToTurn": "截至第 {turn} 回合",
   "composer.fork.upToTurnOfTotal": "截至第 {turn} 回合（共 {total} 回合）",

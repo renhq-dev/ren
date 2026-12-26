@@ -156,7 +156,6 @@ export const catalog: CompiledCatalog = {
   "composer.fork.refreshError": "フォークコンテキストを更新できませんでした。",
   "composer.fork.remove": "取り除く",
   "composer.fork.retry": "再試行",
-  "composer.fork.updateFailed": "コンテキストを更新できませんでした",
   "composer.fork.updatingContext": "コンテキストを更新中…",
   "composer.fork.upToTurn": "ターン {turn} まで",
   "composer.fork.upToTurnOfTotal": "全 {total} ターン中ターン {turn} まで",

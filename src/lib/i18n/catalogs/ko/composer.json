@@ -56,7 +56,6 @@
   "composer.fork.retry": "다시 시도",
   "composer.fork.upToTurn": "턴 {turn}까지",
   "composer.fork.upToTurnOfTotal": "총 {total}턴 중 턴 {turn}까지",
-  "composer.fork.updateFailed": "컨텍스트를 업데이트할 수 없음",
   "composer.fork.updatingContext": "컨텍스트 업데이트 중…",
   "composer.input.acceptSuggestion": "추천 수락",
   "composer.input.label": "메시지",

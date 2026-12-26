@@ -153,7 +153,6 @@ export const catalog: CompiledCatalog = {
   "composer.fork.refreshError": "포크 컨텍스트를 업데이트할 수 없습니다.",
   "composer.fork.remove": "제거",
   "composer.fork.retry": "다시 시도",
-  "composer.fork.updateFailed": "컨텍스트를 업데이트할 수 없음",
   "composer.fork.updatingContext": "컨텍스트 업데이트 중…",
   "composer.fork.upToTurn": "턴 {turn}까지",
   "composer.fork.upToTurnOfTotal": "총 {total}턴 중 턴 {turn}까지",

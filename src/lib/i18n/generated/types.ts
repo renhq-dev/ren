@@ -153,7 +153,6 @@ export interface PlainMessageArgs {
   "composer.fork.refreshError": never;
   "composer.fork.remove": never;
   "composer.fork.retry": never;
-  "composer.fork.updateFailed": never;
   "composer.fork.updatingContext": never;
   "composer.fork.upToTurn": { readonly turn: number };
   "composer.fork.upToTurnOfTotal": { readonly total: number; readonly turn: number };

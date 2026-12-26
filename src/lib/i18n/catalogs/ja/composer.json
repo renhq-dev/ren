@@ -56,7 +56,6 @@
   "composer.fork.retry": "再試行",
   "composer.fork.upToTurn": "ターン {turn} まで",
   "composer.fork.upToTurnOfTotal": "全 {total} ターン中ターン {turn} まで",
-  "composer.fork.updateFailed": "コンテキストを更新できませんでした",
   "composer.fork.updatingContext": "コンテキストを更新中…",
   "composer.input.acceptSuggestion": "候補を採用",
   "composer.input.label": "メッセージ",

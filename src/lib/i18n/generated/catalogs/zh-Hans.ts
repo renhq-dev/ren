@@ -152,7 +152,6 @@ export const catalog: CompiledCatalog = {
   "composer.fork.refreshError": "无法更新派生上下文。",
   "composer.fork.remove": "移除",
   "composer.fork.retry": "重试",
-  "composer.fork.updateFailed": "无法更新上下文",
   "composer.fork.updatingContext": "正在更新上下文…",
   "composer.fork.upToTurn": "截至第 {turn} 轮",
   "composer.fork.upToTurnOfTotal": "截至第 {turn} 轮（共 {total} 轮）",

@@ -159,7 +159,6 @@ export const catalog: CompiledCatalog = {
   "composer.fork.refreshError": "Der Fork-Kontext konnte nicht aktualisiert werden.",
   "composer.fork.remove": "Entfernen",
   "composer.fork.retry": "Erneut versuchen",
-  "composer.fork.updateFailed": "Kontext konnte nicht aktualisiert werden",
   "composer.fork.updatingContext": "Kontext wird aktualisiert…",
   "composer.fork.upToTurn": "Bis Durchgang {turn}",
   "composer.fork.upToTurnOfTotal": "Bis Durchgang {turn} von {total}",

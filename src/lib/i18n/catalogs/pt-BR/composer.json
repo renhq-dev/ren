@@ -56,7 +56,6 @@
   "composer.fork.retry": "Tentar novamente",
   "composer.fork.upToTurn": "Até o turno {turn}",
   "composer.fork.upToTurnOfTotal": "Até o turno {turn} de {total}",
-  "composer.fork.updateFailed": "Não foi possível atualizar o contexto",
   "composer.fork.updatingContext": "Atualizando contexto…",
   "composer.input.acceptSuggestion": "Aceitar sugestão",
   "composer.input.label": "Mensagem",

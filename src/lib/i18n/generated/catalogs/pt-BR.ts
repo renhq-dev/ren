@@ -159,7 +159,6 @@ export const catalog: CompiledCatalog = {
   "composer.fork.refreshError": "Não foi possível atualizar o contexto da bifurcação.",
   "composer.fork.remove": "Remover",
   "composer.fork.retry": "Tentar novamente",
-  "composer.fork.updateFailed": "Não foi possível atualizar o contexto",
   "composer.fork.updatingContext": "Atualizando contexto…",
   "composer.fork.upToTurn": "Até o turno {turn}",
   "composer.fork.upToTurnOfTotal": "Até o turno {turn} de {total}",

@@ -258,6 +258,22 @@
   --button-pad-x: var(--space-2);
 }
 
+.forkActionSlot {
+  display: inline-grid;
+  align-items: center;
+  justify-items: center;
+}
+
+.forkActionSlot > * {
+  grid-area: 1 / 1;
+}
+
+.forkActionMeasure {
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
 .previewIcon {
   flex-shrink: 0;
   color: var(--text-muted);

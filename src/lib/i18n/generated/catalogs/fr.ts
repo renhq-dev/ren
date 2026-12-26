@@ -159,7 +159,6 @@ export const catalog: CompiledCatalog = {
   "composer.fork.refreshError": "Impossible de mettre à jour le contexte de copie.",
   "composer.fork.remove": "Retirer",
   "composer.fork.retry": "Réessayer",
-  "composer.fork.updateFailed": "Impossible de mettre à jour le contexte",
   "composer.fork.updatingContext": "Mise à jour du contexte…",
   "composer.fork.upToTurn": "Jusqu’au tour {turn}",
   "composer.fork.upToTurnOfTotal": "Jusqu’au tour {turn} sur {total}",

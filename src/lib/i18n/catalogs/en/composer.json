@@ -254,7 +254,6 @@
       }
     }
   },
-  "composer.fork.updateFailed": "Couldn't update context",
   "composer.fork.updatingContext": "Updating context…",
   "composer.input.acceptSuggestion": "Accept suggestion",
   "composer.input.label": "Message",

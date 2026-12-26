@@ -56,7 +56,6 @@
   "composer.fork.retry": "重试",
   "composer.fork.upToTurn": "截至第 {turn} 轮",
   "composer.fork.upToTurnOfTotal": "截至第 {turn} 轮（共 {total} 轮）",
-  "composer.fork.updateFailed": "无法更新上下文",
   "composer.fork.updatingContext": "正在更新上下文…",
   "composer.input.acceptSuggestion": "采纳建议",
   "composer.input.label": "消息",

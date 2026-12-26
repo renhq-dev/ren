@@ -219,16 +219,20 @@ describe("NewThreadCanvas", () => {
 
     const meta = () => root.querySelector<HTMLElement>("[data-fork-meta]");
     const liveScope = () => meta()?.querySelector<HTMLElement>('[aria-live="polite"]')?.textContent;
+    const primaryLabel = () =>
+      primaryBtn.querySelector<HTMLElement>(":scope > span > span > span:not([aria-hidden])")
+        ?.textContent;
     expect(liveScope()).toBe("Up to turn 3 of 5");
-    expect(meta()?.querySelectorAll('[aria-hidden="true"]')).toHaveLength(2);
+    expect(meta()?.querySelectorAll('[aria-hidden="true"]')).toHaveLength(4);
 
     const primaryBtn = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
-      (btn) => btn.textContent === "Preview",
+      (btn) => btn.getAttribute("aria-haspopup") === "dialog",
     )!;
     const removeBtn = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
       (btn) => btn.textContent === "Remove",
     )!;
     expect(primaryBtn).toBeDefined();
+    expect(primaryLabel()).toBe("Preview");
     expect(removeBtn).toBeDefined();
 
     primaryBtn.focus();
@@ -292,8 +296,8 @@ describe("NewThreadCanvas", () => {
       error: "Update the ren host to build portable fork context.",
       portable: true,
     });
-    expect(liveScope()).toBe("Couldn't update context");
-    expect(primaryBtn.textContent).toBe("Retry");
+    expect(liveScope()).toBe("Up to turn 3 of 5");
+    expect(primaryLabel()).toBe("Retry");
     primaryBtn.focus();
     primaryBtn.click();
     expect(onRetryFork).toHaveBeenCalledTimes(1);
@@ -311,7 +315,7 @@ describe("NewThreadCanvas", () => {
       portable: true,
     });
     expect(document.activeElement).toBe(primaryBtn);
-    expect(primaryBtn.textContent).toBe("Preview");
+    expect(primaryLabel()).toBe("Preview");
     expect(primaryBtn.getAttribute("aria-disabled")).toBeNull();
 
     removeBtn.click();
