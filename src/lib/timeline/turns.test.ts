@@ -20,7 +20,6 @@ import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
 import { createTranslator } from "../i18n/messages.ts";
 import {
   formatThreadMessageVerb,
-  harnessSwitchSummary,
   resolveModelLabel,
   shouldToggleThreadMessageButton,
   shouldToggleThreadMessageCard,
@@ -615,42 +614,6 @@ describe("labels, headers, and time formatting", () => {
       ),
     ).toBe("Opus");
     expect(resolveModelLabel([], "antigravity", null)).toBe("Antigravity");
-    expect(
-      harnessSwitchSummary({
-        fromHarness: "claude",
-        toHarness: "codex",
-        fromModel: null,
-        toModel: null,
-        context: { includedItems: 1, truncated: false },
-      }),
-    ).toBe("1 item carried over");
-    expect(
-      harnessSwitchSummary({
-        fromHarness: "claude",
-        toHarness: "codex",
-        fromModel: null,
-        toModel: null,
-        context: { includedItems: 1, truncated: true },
-      }),
-    ).toBe("1 item carried over, condensed");
-    expect(
-      harnessSwitchSummary({
-        fromHarness: "claude",
-        toHarness: "codex",
-        fromModel: null,
-        toModel: null,
-        context: { includedItems: 64, truncated: true },
-      }),
-    ).toBe("64 items carried over, condensed");
-    expect(
-      harnessSwitchSummary({
-        fromHarness: "claude",
-        toHarness: "codex",
-        fromModel: null,
-        toModel: null,
-        context: null,
-      }),
-    ).toBeNull();
     expect(threadMessagePreview("## Title\n\nBody")).toBe("Title");
   });
 
@@ -934,18 +897,6 @@ describe("labels, headers, and time formatting", () => {
       formatStepsGroupHeader({ kind: "tool_calls", toolCount: 1_000_000, runningCount: 0 }, pseudo)
         .label,
     ).toBe(pseudo.t("format.steps.toolCalls", { count: 1_000_000 }));
-    expect(
-      harnessSwitchSummary(
-        {
-          fromHarness: "claude",
-          fromModel: null,
-          toHarness: "codex",
-          toModel: null,
-          context: { includedItems: 0, truncated: false },
-        },
-        pseudo,
-      ),
-    ).toBe(pseudo.t("format.harnessSwitch.nothingCarriedOver"));
     expect(formatThreadMessageVerb("needs_input", pseudo)).toBe(
       pseudo.t("threads.messageVerb.needsInput"),
     );

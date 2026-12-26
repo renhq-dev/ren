@@ -442,17 +442,6 @@ export const catalog: CompiledCatalog = {
   "format.git.view.uncommitted": "Não confirmadas",
   "format.git.view.vsBase": "vs {base}",
   "format.harnessSwitch.aria": "{from} para {to}",
-  "format.harnessSwitch.itemsCarriedOver": {
-    one: "{count} item mantido",
-    many: "{count} de itens mantidos",
-    other: "{count} itens mantidos",
-  },
-  "format.harnessSwitch.itemsCarriedOverCondensed": {
-    one: "{count} item mantido, condensado",
-    many: "{count} de itens mantidos, condensados",
-    other: "{count} itens mantidos, condensados",
-  },
-  "format.harnessSwitch.nothingCarriedOver": "Nada mantido",
   "format.harnessSwitch.withModel": "{harness}, {model}",
   "format.harnessSwitch.withTag": "{label} ({tag})",
   "format.relative.justNow": "agora mesmo",

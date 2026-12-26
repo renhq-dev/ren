@@ -414,13 +414,6 @@ export const catalog: CompiledCatalog = {
   "format.git.view.uncommitted": "未提交",
   "format.git.view.vsBase": "对比 {base}",
   "format.harnessSwitch.aria": "从 {from} 切换到 {to}",
-  "format.harnessSwitch.itemsCarriedOver": {
-    other: "已带入 {count} 项",
-  },
-  "format.harnessSwitch.itemsCarriedOverCondensed": {
-    other: "已精简带入 {count} 项",
-  },
-  "format.harnessSwitch.nothingCarriedOver": "未带入任何内容",
   "format.harnessSwitch.withModel": "{harness}，{model}",
   "format.harnessSwitch.withTag": "{label}（{tag}）",
   "format.relative.justNow": "刚刚",

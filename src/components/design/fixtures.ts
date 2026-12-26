@@ -962,15 +962,11 @@ export const AMBIGUOUS_SWITCH_CATALOG: HarnessCatalogEntry[] = [
   },
 ];
 
-export function harnessSwitch(
-  key: string,
-  change: Omit<HarnessSwitch, "context">,
-  truncated = false,
-): TimelineItem {
+export function harnessSwitch(key: string, change: Omit<HarnessSwitch, "context">): TimelineItem {
   return {
     key: `design-switch-${key}`,
     type: "provider_switch",
-    harnessSwitch: { ...change, context: { includedItems: 64, truncated } },
+    harnessSwitch: { ...change, context: { includedItems: 64, truncated: false } },
   };
 }
 

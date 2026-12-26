@@ -13,12 +13,7 @@ import {
 import type { PlainMessageKey } from "../i18n/generated/types.ts";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-import {
-  isUuid,
-  type HarnessSwitch,
-  type ThreadMessage,
-  type ThreadMessageEvent,
-} from "./timeline";
+import { isUuid, type ThreadMessage, type ThreadMessageEvent } from "./timeline";
 
 export function resolveModelLabel(
   catalog: readonly HarnessCatalogEntry[],
@@ -82,20 +77,6 @@ export function formatHarnessSwitchAriaLabel(
     from: side(fromLabel, fromTag, harnesses?.from),
     to: side(toLabel, toTag, harnesses?.to),
   });
-}
-
-export function harnessSwitchSummary(
-  change: HarnessSwitch,
-  translator: Translator = i18n(),
-): string | null {
-  const { context } = change;
-  if (!context) return null;
-  const count = context.includedItems;
-  if (count === 0) return translator.t("format.harnessSwitch.nothingCarriedOver");
-  if (context.truncated) {
-    return translator.t("format.harnessSwitch.itemsCarriedOverCondensed", { count });
-  }
-  return translator.t("format.harnessSwitch.itemsCarriedOver", { count });
 }
 
 type ZeroParamMessageKey =

@@ -65,25 +65,20 @@ const mountSwitch = (
     harnessSwitch: { ...change, context },
   };
   dispose = mountRow(item, { catalog: () => CATALOG });
-  return document.body.querySelector<HTMLButtonElement>("button")!;
+  return document.body.querySelector<HTMLDivElement>('[role="separator"]')!;
 };
 
-const isCue = (el: Element) =>
-  el.matches("[data-disclosure-chevron]") || el.querySelector("[data-disclosure-chevron]") !== null;
-
 const marks = (side: Element) =>
-  [...side.querySelectorAll(":scope > svg")]
-    .filter((svg) => !isCue(svg))
-    .map((svg) => {
-      if (svg.innerHTML.includes("M20.998")) return "claude-code";
-      if (svg.innerHTML.includes("M21.751")) return "antigravity";
-      return "model";
-    });
+  [...side.querySelectorAll(":scope > svg")].map((svg) => {
+    if (svg.innerHTML.includes("M20.998")) return "claude-code";
+    if (svg.innerHTML.includes("M21.751")) return "antigravity";
+    return "model";
+  });
 
 const parts = (el: Element) =>
-  [...el.children]
-    .filter((child) => !isCue(child))
-    .map((child) => (child.tagName.toLowerCase() === "svg" ? "icon" : child.textContent));
+  [...el.children].map((child) =>
+    child.tagName.toLowerCase() === "svg" ? "icon" : child.textContent,
+  );
 
 describe("Harness switch rule", () => {
   it("names the harness and account on each side when the harness changes, with the arrow ending the from side", () => {
@@ -159,7 +154,7 @@ describe("Harness switch rule", () => {
     });
 
     expect(rule.querySelector("[data-rule-side]")).toBeNull();
-    expect([...rule.querySelectorAll("svg")].filter((svg) => !isCue(svg))).toHaveLength(2);
+    expect(rule.querySelectorAll("svg")).toHaveLength(2);
     expect(rule.textContent).toBe("Sonnet 5.5→Opus 5.5");
     expect(rule.getAttribute("aria-label")).toBe("Sonnet 5.5 to Opus 5.5");
   });
@@ -204,62 +199,38 @@ describe("Harness switch rule", () => {
     dispose = mountRow(item, {
       catalog: () => [gemini("antigravity", "Antigravity"), gemini("gemini", "Gemini CLI")],
     });
-    const rule = document.body.querySelector<HTMLButtonElement>("button")!;
+    const rule = document.body.querySelector<HTMLDivElement>('[role="separator"]')!;
     expect(rule.textContent).toBe("AntigravityGemini 3 Pro→Gemini 3 Flash");
     expect(rule.getAttribute("aria-label")).toBe("Antigravity / Gemini 3 Pro to Gemini 3 Flash");
   });
 
-  it("trails only a chevron and opens to a calm condensed caption without warning marks", () => {
-    const rule = mountSwitch(
-      { fromHarness: "claude", toHarness: "antigravity", fromModel: null, toModel: null },
+  it("renders as a static non-interactive separator without disclosure chrome across context states", () => {
+    const cases: HarnessSwitch["context"][] = [
       { includedItems: 64, truncated: true },
-    );
-
-    const to = rule.querySelector('[data-rule-side="to"]')!;
-    expect(to.lastElementChild?.lastElementChild?.hasAttribute("data-disclosure-chevron")).toBe(
-      true,
-    );
-    expect(rule.querySelector("[data-rule-trimmed]")).toBeNull();
-    expect(rule.getAttribute("aria-label")).toBe("Claude Code to Antigravity");
-
-    rule.click();
-    expect(rule.getAttribute("aria-expanded")).toBe("true");
-    const note = document.body.textContent ?? "";
-    expect(note).toContain("64 items carried over, condensed");
-    expect(note).not.toContain("Older context trimmed");
-    expect(note).not.toContain("Switched from");
-  });
-
-  it("omits the condensed qualifier when full history or zero items carried over", () => {
-    const fullRule = mountSwitch(
-      { fromHarness: "claude", toHarness: "antigravity", fromModel: null, toModel: null },
       { includedItems: 12, truncated: false },
-    );
-    fullRule.click();
-    expect(document.body.textContent).toContain("12 items carried over");
-    expect(document.body.textContent).not.toContain("condensed");
-
-    dispose?.();
-    dispose = null;
-    document.body.replaceChildren();
-
-    const emptyRule = mountSwitch(
-      { fromHarness: "claude", toHarness: "antigravity", fromModel: null, toModel: null },
       { includedItems: 0, truncated: true },
-    );
-    emptyRule.click();
-    expect(document.body.textContent).toContain("Nothing carried over");
-    expect(document.body.textContent).not.toContain("condensed");
-  });
-
-  it("draws no chevron on a switch without carried context", () => {
-    mountSwitch(
-      { fromHarness: "claude", toHarness: "antigravity", fromModel: null, toModel: null },
       null,
-    );
+    ];
+    for (const context of cases) {
+      const rule = mountSwitch(
+        { fromHarness: "claude", toHarness: "antigravity", fromModel: null, toModel: null },
+        context,
+      );
 
-    expect(document.body.querySelector("button")).toBeNull();
-    expect(document.body.querySelector("[data-disclosure-chevron]")).toBeNull();
+      expect(rule.tagName).toBe("DIV");
+      expect(rule.getAttribute("role")).toBe("separator");
+      expect(rule.getAttribute("aria-label")).toBe("Claude Code to Antigravity");
+      expect(rule.hasAttribute("data-disclosure")).toBe(false);
+      expect(rule.hasAttribute("aria-expanded")).toBe(false);
+      expect(document.body.querySelector("button")).toBeNull();
+      expect(document.body.querySelector("[data-disclosure-chevron]")).toBeNull();
+      expect(document.body.querySelector("[data-trail]")).toBeNull();
+      expect(document.body.textContent).toBe("Claude Code→Antigravity");
+
+      dispose?.();
+      dispose = null;
+      document.body.replaceChildren();
+    }
   });
 
   it("resolves remote-only alternate accounts from host alternateAccounts without local registry entries", () => {
@@ -301,7 +272,7 @@ describe("Harness switch rule", () => {
       catalog: () => remoteCatalog,
       alternateAccounts: () => remoteAccounts,
     });
-    const rule = document.body.querySelector<HTMLButtonElement>("button")!;
+    const rule = document.body.querySelector<HTMLDivElement>('[role="separator"]')!;
     const from = rule.querySelector('[data-rule-side="from"]')!;
     const to = rule.querySelector('[data-rule-side="to"]')!;
     expect(parts(from)).toEqual(["icon", "Claude Code", "Default", "icon", "Opus 5.5", "→"]);

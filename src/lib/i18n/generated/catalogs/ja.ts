@@ -430,13 +430,6 @@ export const catalog: CompiledCatalog = {
   "format.git.view.uncommitted": "未コミット",
   "format.git.view.vsBase": "vs {base}",
   "format.harnessSwitch.aria": "{from} から {to} へ",
-  "format.harnessSwitch.itemsCarriedOver": {
-    other: "{count} 件の項目を引き継ぎました",
-  },
-  "format.harnessSwitch.itemsCarriedOverCondensed": {
-    other: "{count} 件の項目を要約して引き継ぎました",
-  },
-  "format.harnessSwitch.nothingCarriedOver": "引き継いだ項目はありません",
   "format.harnessSwitch.withModel": "{harness}、{model}",
   "format.harnessSwitch.withTag": "{label}（{tag}）",
   "format.relative.justNow": "たった今",

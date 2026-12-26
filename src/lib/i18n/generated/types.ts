@@ -411,9 +411,6 @@ export interface PlainMessageArgs {
   "format.git.view.uncommitted": never;
   "format.git.view.vsBase": { readonly base: string };
   "format.harnessSwitch.aria": { readonly from: string; readonly to: string };
-  "format.harnessSwitch.itemsCarriedOver": { readonly count: number };
-  "format.harnessSwitch.itemsCarriedOverCondensed": { readonly count: number };
-  "format.harnessSwitch.nothingCarriedOver": never;
   "format.harnessSwitch.withModel": { readonly harness: string; readonly model: string };
   "format.harnessSwitch.withTag": { readonly label: string; readonly tag: string };
   "format.relative.justNow": never;

@@ -202,12 +202,6 @@ const INTERACTIVE_STATES = [
 const EXCLUSIONS = [
   {
     rule: "label-content-name-mismatch",
-    selector: '[data-timeline-key] > button[aria-expanded][aria-label*=" to "]',
-    reason:
-      "The harness-switch divider draws an arrow between its two models, and its name says to instead.",
-  },
-  {
-    rule: "label-content-name-mismatch",
     selector: '[data-tooltip="Usage details"]',
     reason: "The Usage trigger shows bare values, not a label, so its name describes them instead.",
   },

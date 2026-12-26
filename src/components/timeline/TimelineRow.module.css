@@ -401,11 +401,6 @@
   gap: var(--space-3);
   width: 100%;
   min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
@@ -422,22 +417,6 @@
   background: var(--border-subtle);
 }
 
-button.rule {
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-@media (max-width: 767px) {
-  button.rule {
-    padding-block: 11px;
-    margin-block: -11px;
-  }
-}
-
-button.rule:focus-visible {
-  outline: none;
-}
-
 .ruleLabel {
   display: inline-flex;
   align-items: center;
@@ -445,28 +424,7 @@ button.rule:focus-visible {
   min-width: 0;
   max-width: calc(100% - 4 * var(--space-3));
   padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  corner-shape: var(--corner-shape, round);
   white-space: nowrap;
-  transition: background-color var(--dur-press) var(--ease-out);
-}
-
-@media (any-hover: hover) {
-  button.rule:hover .ruleLabel {
-    background: var(--bg-hover);
-    color: var(--text-muted-raised);
-  }
-}
-
-button.rule:active:not(:disabled, [aria-disabled="true"]) .ruleLabel {
-  background: var(--bg-active);
-  color: var(--text-secondary);
-  transition-duration: var(--dur-press-in);
-}
-
-button.rule:focus-visible .ruleLabel {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 .ruleIcon {
@@ -539,45 +497,6 @@ button.rule:focus-visible .ruleLabel {
 .ruleCount {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
-}
-
-.ruleLabel[data-trail] {
-  position: relative;
-  padding-inline: calc(6px + var(--gap-inline) + 13px);
-}
-
-.ruleLabel[data-trail] .ruleSide {
-  position: relative;
-}
-
-.ruleTrail {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 100%;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--gap-inline);
-  margin-left: var(--gap-inline);
-}
-
-.ruleLabel > .ruleTrail {
-  left: auto;
-  right: 6px;
-  margin-left: 0;
-}
-
-.chapterNote {
-  width: fit-content;
-  max-width: 100%;
-  margin: var(--space-1) auto 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  text-wrap: pretty;
 }
 
 .notice {

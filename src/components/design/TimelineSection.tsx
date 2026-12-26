@@ -646,7 +646,7 @@ export function TimelineSection() {
       <Specimen
         title="Chapter dividers"
         source="provider_switch compaction api_key_switch"
-        note="A switch that changes harness names the harness, account, and model on each side, and a model-only switch names just the models. Phones put each side on its own line with the arrow ending the first. Press a label to open what carried over."
+        note="A switch that changes harness names the harness, account, and model on each side, and a model-only switch names just the models. Phones put each side on its own line with the arrow ending the first."
         wide
       >
         <WidthFrame>
@@ -664,16 +664,12 @@ export function TimelineSection() {
                 })}
               />
               <TimelineRow
-                item={harnessSwitch(
-                  "harness-model",
-                  {
-                    fromHarness: "claude",
-                    toHarness: "antigravity",
-                    fromModel: "claude-opus-4-1",
-                    toModel: "gemini-2.5-pro",
-                  },
-                  copy(false, true),
-                )}
+                item={harnessSwitch("harness-model", {
+                  fromHarness: "claude",
+                  toHarness: "antigravity",
+                  fromModel: "claude-opus-4-1",
+                  toModel: "gemini-2.5-pro",
+                })}
               />
               <TimelineRow
                 item={harnessSwitch("model", {

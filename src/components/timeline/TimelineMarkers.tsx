@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Show, untrack, type JSX } from "solid-js";
+import { createMemo, Show, untrack, type JSX } from "solid-js";
 import ArrowsToAxis from "lucide-solid/icons/arrows-to-axis-horizontal";
 import CircleAlert from "lucide-solid/icons/circle-exclamation-point";
 import Info from "lucide-solid/icons/info";
@@ -26,16 +26,12 @@ import {
 import type { HarnessSwitch, NoticeLevel } from "../../lib/timeline/timeline";
 import {
   formatHarnessSwitchAriaLabel,
-  harnessSwitchSummary,
   resolveModelLabel,
   resolveSwitchHarnessLabel,
 } from "../../lib/timeline/turnCards";
-import { BaseButton } from "../ui/BaseButton";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import { Callout, DiagnosticBlock, type CalloutTone } from "../ui/Callout";
-import { Disclosure } from "../ui/Disclosure";
-import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { EditorialCompactCard } from "../ui/EditorialCard";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { ModelIcon } from "../ui/ModelIcon";
@@ -71,7 +67,6 @@ function HarnessSwitchSide(props: {
   disabledBases?: ReadonlySet<string> | undefined;
   parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
   accountTag: string | null;
-  trailing?: JSX.Element | undefined;
 }) {
   const fromIconClass = () => (props.side === "from" ? ` ${styles.ruleFromIcon}` : "");
   return (
@@ -122,7 +117,6 @@ function HarnessSwitchSide(props: {
           →
         </span>
       </Show>
-      {props.trailing}
     </span>
   );
 }
@@ -133,9 +127,7 @@ export function HarnessSwitchRule(props: {
   change: HarnessSwitch;
   catalog: readonly HarnessCatalogEntry[];
   alternateAccounts?: readonly RegisteredAlternateAccount[] | undefined;
-  holdPosition?: ((apply: () => void) => void) | undefined;
 }) {
-  const [open, setOpen] = createSignal(false);
   const fromIdentity = createMemo(() =>
     resolveHarnessIdentity(props.change.fromHarness, props.catalog, props.alternateAccounts),
   );
@@ -157,7 +149,6 @@ export function HarnessSwitchRule(props: {
       parentHarnessByAccountId: parentHarnessByAccountId(),
     });
   const harnessChanged = () => props.change.fromHarness !== props.change.toHarness;
-  const summary = createMemo(() => harnessSwitchSummary(props.change));
   const switchHarnessOptions = () => ({
     accounts: props.alternateAccounts,
     disabledBaseHarnesses: disabledBases(),
@@ -198,21 +189,8 @@ export function HarnessSwitchRule(props: {
       },
     );
   };
-  const toggle = () => {
-    const apply = () => setOpen((value) => !value);
-    if (props.holdPosition) props.holdPosition(apply);
-    else apply();
-  };
-  const trailing = () => (
-    <Show when={summary()}>
-      <span class={styles.ruleTrail}>
-        <DisclosureChevron open={open()} rest="open" />
-      </span>
-    </Show>
-  );
-  const trail = createMemo(() => (summary() ? "chevron" : undefined));
   const modelOnlyLabel = () => (
-    <span class={styles.ruleLabel} data-trail={trail()}>
+    <span class={styles.ruleLabel}>
       <Show when={modelOnlyHarness()}>
         {(harness) => <span class={styles.ruleText}>{harness()}</span>}
       </Show>
@@ -253,11 +231,10 @@ export function HarnessSwitchRule(props: {
       />
       <span class={`${styles.ruleText} ${styles.ruleTo}`}>{toLabel()}</span>
       <AccountTag label={toTag()} />
-      {trailing()}
     </span>
   );
   const harnessLabel = () => (
-    <span class={`${styles.ruleLabel} ${styles.ruleSwitch}`} data-trail={trail()}>
+    <span class={`${styles.ruleLabel} ${styles.ruleSwitch}`}>
       <HarnessSwitchSide
         side="from"
         harness={props.change.fromHarness}
@@ -277,32 +254,16 @@ export function HarnessSwitchRule(props: {
         disabledBases={disabledBases()}
         parentHarnessByAccountId={parentHarnessByAccountId()}
         accountTag={toTag()}
-        trailing={trailing()}
       />
     </span>
   );
-  const label = (
-    <Show when={harnessChanged()} fallback={modelOnlyLabel()}>
-      {harnessLabel()}
-    </Show>
-  );
-  const disclosureOpen = createMemo(() => open() && Boolean(summary()));
   return (
     <Chapter itemKey={props.itemKey} arrival={props.arrival}>
-      <Show when={summary()} fallback={<div class={styles.rule}>{label}</div>}>
-        <BaseButton
-          class={styles.rule}
-          data-disclosure=""
-          aria-expanded={open()}
-          aria-label={switchAriaLabel()}
-          onClick={toggle}
-        >
-          {label}
-        </BaseButton>
-      </Show>
-      <Disclosure open={disclosureOpen()}>
-        <Show when={summary()}>{(text) => <div class={styles.chapterNote}>{text()}</div>}</Show>
-      </Disclosure>
+      <div class={styles.rule} role="separator" aria-label={switchAriaLabel()}>
+        <Show when={harnessChanged()} fallback={modelOnlyLabel()}>
+          {harnessLabel()}
+        </Show>
+      </div>
     </Chapter>
   );
 }

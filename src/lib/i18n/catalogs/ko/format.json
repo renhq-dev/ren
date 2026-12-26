@@ -25,17 +25,6 @@
   "format.git.view.uncommitted": "커밋 전",
   "format.git.view.vsBase": "vs {base}",
   "format.harnessSwitch.aria": "{from}에서 {to}로 전환",
-  "format.harnessSwitch.itemsCarriedOver": {
-    "plural": {
-      "other": "항목 {count}개 전달됨"
-    }
-  },
-  "format.harnessSwitch.itemsCarriedOverCondensed": {
-    "plural": {
-      "other": "항목 {count}개 요약해 전달됨"
-    }
-  },
-  "format.harnessSwitch.nothingCarriedOver": "전달된 항목 없음",
   "format.harnessSwitch.withModel": "{harness}, {model}",
   "format.harnessSwitch.withTag": "{label} ({tag})",
   "format.relative.justNow": "방금 전",

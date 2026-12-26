@@ -442,15 +442,6 @@ export const catalog: CompiledCatalog = {
   "format.git.view.uncommitted": "Uncommittet",
   "format.git.view.vsBase": "vs {base}",
   "format.harnessSwitch.aria": "{from} zu {to}",
-  "format.harnessSwitch.itemsCarriedOver": {
-    one: "{count} Element übernommen",
-    other: "{count} Elemente übernommen",
-  },
-  "format.harnessSwitch.itemsCarriedOverCondensed": {
-    one: "{count} Element übernommen, verdichtet",
-    other: "{count} Elemente übernommen, verdichtet",
-  },
-  "format.harnessSwitch.nothingCarriedOver": "Nichts übernommen",
   "format.harnessSwitch.withModel": "{harness}, {model}",
   "format.harnessSwitch.withTag": "{label} ({tag})",
   "format.relative.justNow": "gerade eben",

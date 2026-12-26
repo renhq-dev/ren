@@ -604,7 +604,6 @@ export function TimelineRow(props: TimelineRowProps) {
             change={change()}
             catalog={harnessScope?.catalog() ?? []}
             alternateAccounts={harnessScope?.alternateAccounts?.()}
-            holdPosition={props.holdPosition}
           />
         )}
       </Match>
