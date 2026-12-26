@@ -1,21 +1,18 @@
 import { createSignal, Show, type JSX } from "solid-js";
-import {
-  slugifySpecimen,
-  type WorkbenchScenarioId,
-  type WorkbenchSpeedId,
-  type WorkbenchWidth,
-} from "./workbenchUrl";
 import styles from "./Specimen.module.css";
 
-type ChromaScope = "preview" | "page";
+export type WorkbenchWidth = "full" | "820" | "390";
+
+export function slugifySpecimen(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
 
 const [width, setWidth] = createSignal<WorkbenchWidth>("full");
 const [stress, setStress] = createSignal(false);
 const [phone, setPhone] = createSignal(false);
-const [scenario, setScenario] = createSignal<WorkbenchScenarioId>("needs_input");
-const [speed, setSpeed] = createSignal<WorkbenchSpeedId>("1");
-const [chroma, setChroma] = createSignal(100);
-const [chromaScope, setChromaScope] = createSignal<ChromaScope>("preview");
 const [focusedSpecimen, setFocusedSpecimen] = createSignal<string | null>(null);
 
 export const specimenSettings = {
@@ -25,14 +22,6 @@ export const specimenSettings = {
   setStress,
   phone,
   setPhone,
-  scenario,
-  setScenario,
-  speed,
-  setSpeed,
-  chroma,
-  setChroma,
-  chromaScope,
-  setChromaScope,
   focusedSpecimen,
   setFocusedSpecimen,
 };

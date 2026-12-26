@@ -1,9 +1,4 @@
 import { describe, expect, it } from "vitest";
-import {
-  contrastRatioHex,
-  hexToOklch,
-  NEUTRAL_PALETTE_BASE,
-} from "../../components/design/oklchProbe";
 import { VISUAL_THEME_VAR_NAMES } from "../../lib/visuals/visualTheme";
 import { isNode, walk, type AstNode } from "../../test/ast";
 import {
@@ -181,6 +176,43 @@ function parseOpaqueHexToRgb(hex: string): [number, number, number] {
       : clean;
   const num = Number.parseInt(full, 16);
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function srgbToLinear(c: number): number {
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+function hexToOklch(hex: string): { l: number; c: number; h: number } {
+  const [r8, g8, b8] = parseOpaqueHexToRgb(hex);
+  const r = srgbToLinear(r8 / 255);
+  const g = srgbToLinear(g8 / 255);
+  const b = srgbToLinear(b8 / 255);
+
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const bLab = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+
+  const C = Math.hypot(a, bLab);
+  const H = C < 1e-6 ? 0 : ((Math.atan2(bLab, a) * 180) / Math.PI + 360) % 360;
+  return { l: L, c: C, h: H };
+}
+
+function contrastRatioHex(fgHex: string, bgHex: string): number {
+  const lum = (hex: string) => {
+    const [r8, g8, b8] = parseOpaqueHexToRgb(hex);
+    return (
+      0.2126 * srgbToLinear(r8 / 255) +
+      0.7152 * srgbToLinear(g8 / 255) +
+      0.0722 * srgbToLinear(b8 / 255)
+    );
+  };
+  const l1 = lum(fgHex);
+  const l2 = lum(bgHex);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
 function parseColorMixArg(
@@ -754,17 +786,5 @@ describe("static token contrast, ladder, polarity, and workbench sync contracts"
     expect(HEX_COLOR_RE.test(resolveVarChain("--bg-group-card", badBlack))).toBe(false);
     expect(HEX_COLOR_RE.test(resolveVarChain("--visual-fill-muted", badBlack))).toBe(false);
     expect(HEX_COLOR_RE.test(resolveVarChain("--visual-accent-soft", badBlack))).toBe(false);
-  });
-
-  it("keeps oklchProbe NEUTRAL_PALETTE_BASE synchronized with Slate :root tokens.css", () => {
-    const slate = resolveTokenMap(TOKEN_RULES, SLATE_MODE);
-    const drift: string[] = [];
-    for (const [token, probeHex] of Object.entries(NEUTRAL_PALETTE_BASE)) {
-      const cssHex = resolveOpaqueHex(token, slate);
-      if (probeHex.toLowerCase() !== cssHex) {
-        drift.push(`${token}: oklchProbe=${probeHex} vs tokens.css=${cssHex}`);
-      }
-    }
-    expect(drift).toEqual([]);
   });
 });

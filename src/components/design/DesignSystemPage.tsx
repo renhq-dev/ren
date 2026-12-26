@@ -1,12 +1,5 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, onMount } from "solid-js";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
-import { buildNeutralChromaOverrides } from "./oklchProbe";
-import {
-  buildWorkbenchSearch,
-  parseWorkbenchQuery,
-  stripWorkbenchSearch,
-  type WorkbenchSectionId,
-} from "./workbenchUrl";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { isPhoneViewport, PHONE_MEDIA_QUERY, subscribeMediaQuery } from "../../lib/platform/media";
 import { setSurface, surface } from "../../lib/surface";
@@ -18,18 +11,14 @@ import { ButtonsSection } from "./ButtonsSection";
 import { ChromeSection } from "./ChromeSection";
 import { FoundationsSection } from "./FoundationsSection";
 import { InputsSection } from "./InputsSection";
-import { MotionSection } from "./MotionSection";
 import { OverlaysSection } from "./OverlaysSection";
-import { ScenariosSection } from "./ScenariosSection";
-import { specimenSettings } from "./Specimen";
+import { slugifySpecimen, specimenSettings, type WorkbenchWidth } from "./Specimen";
 import { StatesSection } from "./StatesSection";
 import { TimelineSection } from "./TimelineSection";
 import styles from "./DesignSystemPage.module.css";
 
 const SECTIONS = [
   { id: "foundations", label: "Foundations" },
-  { id: "scenarios", label: "Scenarios" },
-  { id: "motion", label: "Motion" },
   { id: "buttons", label: "Buttons" },
   { id: "inputs", label: "Inputs & Lists" },
   { id: "overlays", label: "Overlays & Navigation" },
@@ -37,6 +26,12 @@ const SECTIONS = [
   { id: "timeline", label: "Timeline" },
   { id: "chrome", label: "Chrome" },
 ] as const;
+
+type WorkbenchSectionId = (typeof SECTIONS)[number]["id"];
+
+const SECTION_SET = new Set<string>(SECTIONS.map((section) => section.id));
+const WIDTH_SET = new Set<string>(["full", "820", "390"]);
+const WORKBENCH_QUERY_KEYS = ["design", "section", "specimen", "width", "stress", "copy"] as const;
 
 const WIDTHS = [
   { id: "full" as const, label: "Full" },
@@ -56,34 +51,39 @@ const SURFACES = [
 
 const ACTIVE_OFFSET = 96;
 
+function readInitialQuery(search: string): {
+  section: WorkbenchSectionId | null;
+  specimen: string | null;
+  width: WorkbenchWidth;
+  stress: boolean;
+} {
+  const params = new URLSearchParams(search);
+  const rawSection = params.get("section")?.trim().toLowerCase() ?? "";
+  const rawSpecimen = params.get("specimen")?.trim().toLowerCase() ?? "";
+  const rawWidth = params.get("width")?.trim() ?? "";
+  const rawStress = params.get("stress")?.trim().toLowerCase() ?? "";
+  const rawCopy = params.get("copy")?.trim().toLowerCase() ?? "";
+  return {
+    section: SECTION_SET.has(rawSection) ? (rawSection as WorkbenchSectionId) : null,
+    specimen: rawSpecimen ? slugifySpecimen(rawSpecimen) || null : null,
+    width: WIDTH_SET.has(rawWidth) ? (rawWidth as WorkbenchWidth) : "full",
+    stress: rawStress === "1" || rawStress === "true" || rawCopy === "stress",
+  };
+}
+
 function appHref(): string {
-  return `${location.pathname}${stripWorkbenchSearch(location.search)}`;
+  const params = new URLSearchParams(location.search);
+  for (const key of WORKBENCH_QUERY_KEYS) params.delete(key);
+  const encoded = params.toString();
+  return `${location.pathname}${encoded ? `?${encoded}` : ""}`;
 }
 
 export default function DesignSystemPage() {
-  const {
-    width,
-    setWidth,
-    stress,
-    setStress,
-    setPhone,
-    scenario,
-    setScenario,
-    speed,
-    setSpeed,
-    chroma,
-    setChroma,
-    chromaScope,
-    focusedSpecimen,
-    setFocusedSpecimen,
-  } = specimenSettings;
+  const { width, setWidth, stress, setStress, setPhone, setFocusedSpecimen } = specimenSettings;
 
-  const initial = parseWorkbenchQuery(location.search);
+  const initial = readInitialQuery(location.search);
   setWidth(initial.width);
   setStress(initial.stress);
-  setScenario(initial.scenario);
-  setSpeed(initial.speed);
-  setChroma(initial.chroma);
   setFocusedSpecimen(initial.specimen);
 
   const [active, setActive] = createSignal<WorkbenchSectionId>(initial.section ?? "foundations");
@@ -95,11 +95,6 @@ export default function DesignSystemPage() {
   let stageEl!: HTMLElement;
   let navEl!: HTMLElement;
   let frame = 0;
-
-  const pageChromaStyle = createMemo<Record<string, string> | undefined>(() => {
-    if (chromaScope() !== "page" || chroma() === 100) return undefined;
-    return buildNeutralChromaOverrides(chroma());
-  });
 
   const sectionEl = (id: WorkbenchSectionId) =>
     stageEl.querySelector<HTMLElement>(`[data-design-section="${id}"]`);
@@ -141,21 +136,6 @@ export default function DesignSystemPage() {
     revealPill(id);
   };
 
-  createEffect(() => {
-    const nextSearch = buildWorkbenchSearch(location.search, {
-      section: active(),
-      specimen: focusedSpecimen(),
-      width: width(),
-      stress: stress(),
-      scenario: scenario(),
-      speed: speed(),
-      chroma: chroma(),
-    });
-    if (nextSearch !== location.search) {
-      history.replaceState(null, "", `${location.pathname}${nextSearch}${location.hash}`);
-    }
-  });
-
   onMount(() => {
     const previousTitle = document.title;
     document.title = "ren design system";
@@ -189,7 +169,7 @@ export default function DesignSystemPage() {
   });
 
   return (
-    <div class={styles.page} style={pageChromaStyle()}>
+    <div class={styles.page}>
       <header class={styles.strip}>
         <a class={styles.back} href={appHref()}>
           <ChevronLeft size={16} strokeWidth={1.85} aria-hidden="true" />
@@ -252,8 +232,6 @@ export default function DesignSystemPage() {
         >
           <div class={styles.column} data-stress={stress() ? "true" : undefined}>
             <FoundationsSection />
-            <ScenariosSection />
-            <MotionSection />
             <ButtonsSection />
             <InputsSection />
             <OverlaysSection />

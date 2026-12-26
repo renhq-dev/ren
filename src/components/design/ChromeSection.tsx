@@ -1,23 +1,8 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  For,
-  Index,
-  onCleanup,
-  onMount,
-  Show,
-  untrack,
-  type Accessor,
-  type JSX,
-} from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { createMemo, createSignal, For, Index, onCleanup, onMount, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type { InstructionsFile } from "@ren/protocol/ren/instructions";
 import type { SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import ArrowUp from "lucide-solid/icons/arrow-up";
-import GitCompareArrows from "lucide-solid/icons/git-compare-arrows";
 import ListPlus from "lucide-solid/icons/list-plus";
 import Mic from "lucide-solid/icons/mic";
 import Plus from "lucide-solid/icons/plus";
@@ -26,7 +11,6 @@ import Square from "lucide-solid/icons/square";
 import { createRightSidebarView } from "../../lib/git/locationGitStore";
 import { WAVEFORM_BARS } from "../../lib/voice/dictation";
 import { glassSheen } from "../../lib/motion/glassSheen";
-import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { splitDraftMentions, type DraftMentionBinding } from "../../lib/composer/mentions";
 import { findSkillTokens } from "../../lib/composer/skills";
 import { resolveThreadLocation } from "../../lib/locations/location";
@@ -35,21 +19,14 @@ import { optionsToolbarMode, type OptionValues } from "../../lib/harnesses/optio
 import { composerPlaceholder } from "../../lib/composer/prompts";
 import { describeTransferBar, formatTransferTarget } from "../../lib/composer/pendingHarnessSwitch";
 import type { HostInfo } from "../../lib/daemon/hostRef";
-import { formatThreadStatusLabel, type ThreadStatusKind } from "../../lib/daemon/threads";
-import { i18n, t } from "../../lib/i18n/runtime";
-import { isImeComposing } from "../../lib/interaction/inputGuards";
+import type { ThreadStatusKind } from "../../lib/daemon/threads";
+import { t } from "../../lib/i18n/runtime";
 import { isMac, shortcutKeysFor } from "../../lib/interaction/keyboardShortcuts";
-import { allEnabled, moveListIndex } from "../../lib/interaction/listNav";
-import { Keyed } from "../../lib/keyed";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
 import { InstructionsContext, type InstructionsStore } from "../../lib/settings/instructionsStore";
-import {
-  searchQuickSwitcher,
-  type QuickSwitcherAction,
-  type QuickSwitcherItem,
-} from "../../lib/shell/quickSwitcher";
+import type { QuickSwitcherItem } from "../../lib/shell/quickSwitcher";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import {
   buildSidebarSections,
@@ -60,7 +37,6 @@ import {
   type SidebarNode,
   type SidebarSectionKey,
 } from "../../lib/sidebar/sidebar";
-import type { HistoryTab } from "../../lib/sidebar/switcherHistory";
 import type { HistoryClient } from "../../lib/threads/archiveHistory";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { resolveStageBackTarget, type ReturnTarget } from "../../lib/threads/returnTarget";
@@ -85,10 +61,8 @@ import slash from "../composer/SlashToken.module.css";
 import { NameDialogHost } from "../ui/NameDialog";
 import { RightSidebar } from "../rightSidebar/RightSidebar";
 import panelStyles from "../rightSidebar/RightSidebarPanel.module.css";
-import { QuickSwitcher, type SwitcherHistoryNav } from "../sidebar/QuickSwitcher";
-import switcherStyles from "../sidebar/QuickSwitcher.module.css";
+import { QuickSwitcher } from "../sidebar/QuickSwitcher";
 import { SortPicker } from "../sidebar/SortPicker";
-import SwitcherHistory from "../sidebar/SwitcherHistory";
 import { ThreadList } from "../sidebar/ThreadList";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import { UsageMenu } from "../sidebar/UsageMenu";
@@ -101,18 +75,9 @@ import {
   QuickSwitcherButton,
   TerminalsButton,
 } from "../topBar/topBarControls";
-import { AccountTag } from "../ui/AccountTag";
-import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
-import { ShortcutHint } from "../ui/Kbd";
-import { LocationKindIcon } from "../ui/LocationKindIcon";
-import { SearchField } from "../ui/SearchField";
-import { SectionHeader } from "../ui/SectionHeader";
-import { StateGlyph } from "../ui/StateGlyph";
 import { InlineEmpty } from "../ui/States";
-import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
 import { Tabs } from "../ui/Tabs";
-import { TerminalGlyph } from "../ui/TerminalGlyph";
 import { draftDetailsEmpty } from "../../lib/locations/newThreadSidebar";
 import { fakeClaudeKeyView, fakeKeyView } from "./AntigravitySpecimens";
 import { HostsSpecimen } from "./HostsSpecimen";
@@ -231,9 +196,8 @@ const COMPOSER_STATES = [
 ];
 
 const DICTATION_PHASES = [
-  { id: "off", label: "Off" },
-  { id: "recording", label: "Recording" },
-  { id: "transcribing", label: "Transcribing" },
+  { id: "recording" as const, label: "Recording" },
+  { id: "transcribing" as const, label: "Transcribing" },
 ];
 
 const DICTATION_DRAFTS = [
@@ -244,76 +208,25 @@ const DICTATION_DRAFTS = [
 
 const DICTATION_DRAFT_TEXT = "Tighten the radius ladder so the composer corners stay concentric,";
 const DICTATION_LIVE_WORDS = "and keep the toolbar circles in their slots";
-const DICTATION_PROSE = [
-  "Finished the token audit. Three surfaces still wrote a literal hex, and each now reads a semantic token, so the glass, the seated cards, and the floating pills share one ladder from E1 to E4.",
-  "The composer card keeps its G3 Bar glass over the timeline, and the stage bar pills keep G2 Pill glass, so a long reply scrolling under either stays legible without a hard edge.",
-  "Next, dictation stays inside the card at its resting height: an empty draft shows a blinking caret and Listening…, any draft keeps its text open, and the toolbar crossfades into the waveform row in its place.",
-];
-
-function wavePoint(tick: number): number {
-  const swell = 0.5 + 0.5 * Math.sin(tick / 7);
-  const grain = 0.5 + 0.5 * Math.sin(tick * 2.3) * Math.cos(tick * 0.9);
+const STATIC_WAVEFORM = Array.from({ length: WAVEFORM_BARS }, (_, i) => {
+  const swell = 0.5 + 0.5 * Math.sin(i / 7);
+  const grain = 0.5 + 0.5 * Math.sin(i * 2.3) * Math.cos(i * 0.9);
   return Math.max(0, Math.min(1, swell * 0.55 + grain * 0.45 - 0.08));
-}
+});
 
 function ComposerDictationSpecimen() {
-  const [phase, setPhase] = createSignal("recording");
+  const [phase, setPhase] = createSignal<"recording" | "transcribing">("recording");
   const [draft, setDraft] = createSignal("empty");
-  const [tick, setTick] = createSignal(WAVEFORM_BARS);
-  const [onScreen, setOnScreen] = createSignal(false);
-  let finishTimer = 0;
-  let inputWrapEl: HTMLDivElement | undefined;
-  let stageEl: HTMLDivElement | undefined;
 
-  onMount(() => {
-    if (!stageEl || typeof IntersectionObserver === "undefined") {
-      setOnScreen(true);
-      return;
-    }
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry) setOnScreen(entry.isIntersecting);
-    });
-    observer.observe(stageEl);
-    onCleanup(() => observer.disconnect());
-  });
-
-  createEffect(() => {
-    if (phase() !== "recording" || !onScreen()) return;
-    const id = window.setInterval(() => setTick((t) => t + 1), 75);
-    onCleanup(() => window.clearInterval(id));
-  });
-  onCleanup(() => window.clearTimeout(finishTimer));
-
-  const view = createMemo((): DictationView | null => {
-    const current = phase();
-    if (current !== "recording" && current !== "transcribing") return null;
-    const end = tick();
-    return {
-      phase: current,
-      live: false,
-      seconds: Math.floor((end - WAVEFORM_BARS) * 0.075),
-      waveform: Array.from({ length: WAVEFORM_BARS }, (_, i) => wavePoint(end - WAVEFORM_BARS + i)),
-    };
-  });
-  const active = () => view() !== null;
-  const listening = () => active() && draft() === "empty";
+  const view = createMemo((): DictationView => ({
+    phase: phase(),
+    live: false,
+    seconds: 12,
+    waveform: STATIC_WAVEFORM,
+  }));
+  const listening = () => draft() === "empty";
   const text = () => (draft() === "empty" ? "" : DICTATION_DRAFT_TEXT);
-  const spoken = () => (active() && draft() === "live" ? DICTATION_LIVE_WORDS : "");
-  const dictationMinHeight = createMemo<string | undefined>((prev) => {
-    if (!active()) return undefined;
-    if (prev !== undefined) return prev;
-    const height = inputWrapEl?.offsetHeight ?? 0;
-    return height > 0 ? `${height}px` : undefined;
-  });
-
-  const finish = () => {
-    setPhase("transcribing");
-    window.clearTimeout(finishTimer);
-    finishTimer = window.setTimeout(() => {
-      setPhase("off");
-      setDraft("text");
-    }, 1600);
-  };
+  const spoken = () => (draft() === "live" ? DICTATION_LIVE_WORDS : "");
 
   return (
     <div class={s.stack}>
@@ -325,10 +238,7 @@ function ComposerDictationSpecimen() {
             aria-label="Dictation"
             items={DICTATION_PHASES}
             value={phase()}
-            onChange={(id) => {
-              window.clearTimeout(finishTimer);
-              setPhase(id);
-            }}
+            onChange={setPhase}
           />
         </div>
         <div class={s.labeled}>
@@ -343,127 +253,50 @@ function ComposerDictationSpecimen() {
         </div>
       </div>
       <WidthFrame>
-        <div
-          ref={(el) => {
-            stageEl = el;
-          }}
-          class={`${styles.composerStage} ${styles.dictationStage}`}
-        >
-          <div class={styles.dictationProse} aria-hidden="true">
-            <For each={DICTATION_PROSE}>{(line) => <p>{line}</p>}</For>
-          </div>
-          <div class={`${composer.column} ${styles.dictationColumn}`}>
+        <div class={styles.composerStage}>
+          <div class={composer.column}>
             <form
-              class={`${composer.card} ${active() ? composer.cardDisabled : ""}`}
-              data-dictation={view()?.phase}
+              class={`${composer.card} ${composer.cardDisabled}`}
+              data-dictation={phase()}
               onSubmit={(e) => e.preventDefault()}
             >
               <span class={composer.cardGlass} aria-hidden="true" />
               <div class={composer.body}>
-                <div
-                  ref={(el) => {
-                    inputWrapEl = el;
-                  }}
-                  class={composer.inputWrap}
-                >
-                  <Show when={!active()}>
-                    <div class={`${composer.input} ${composer.inputSizer}`} aria-hidden="true">
-                      {`${text()}\u200b`}
-                    </div>
-                  </Show>
-                  <Show when={active()}>
-                    <div
-                      class={`${composer.input} ${composer.dictationLayer}`}
-                      style={{ "min-height": dictationMinHeight() }}
-                    >
-                      {text() ? `${text()} ` : ""}
-                      <span class={composer.dictationSpoken}>{spoken()}</span>
+                <div class={composer.inputWrap}>
+                  <div class={`${composer.input} ${composer.dictationLayer}`}>
+                    {text() ? `${text()} ` : ""}
+                    <span class={composer.dictationSpoken}>{spoken()}</span>
+                    <span
+                      class={`${composer.dictationCaret} ${
+                        phase() === "transcribing" ? composer.dictationCaretHidden : ""
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <DictationStatus
+                      transcribing={phase() === "transcribing"}
+                      overlay={listening()}
+                    />
+                    <Show when={listening()}>
                       <span
-                        class={`${composer.dictationCaret} ${
-                          phase() === "transcribing" ? composer.dictationCaretHidden : ""
+                        class={`${composer.dictationHint} ${
+                          phase() === "transcribing" ? composer.dictationHintHidden : ""
                         }`}
                         aria-hidden="true"
-                      />
-                      <DictationStatus
-                        transcribing={phase() === "transcribing"}
-                        overlay={listening()}
-                      />
-                      <Show when={listening()}>
-                        <span
-                          class={`${composer.dictationHint} ${
-                            phase() === "transcribing" ? composer.dictationHintHidden : ""
-                          }`}
-                          aria-hidden="true"
-                        >
-                          Listening…
-                        </span>
-                      </Show>
-                      {"\u200b"}
-                    </div>
-                  </Show>
-                  <textarea
-                    class={`${composer.input} ${composer.inputField} ${active() ? composer.inputHidden : ""}`}
-                    rows={1}
-                    value={text()}
-                    placeholder={composerPlaceholder(undefined)}
-                    aria-label="Message"
-                    readOnly={active()}
-                    inert={active()}
-                    onInput={(e) => setDraft(e.currentTarget.value ? "text" : "empty")}
-                  />
+                      >
+                        Listening…
+                      </span>
+                    </Show>
+                    {"\u200b"}
+                  </div>
                 </div>
               </div>
               <div class={composer.controls}>
-                <div class={composer.toolbar} inert={active()}>
-                  <div class={composer.leftActions}>
-                    <Button
-                      variant="ghost"
-                      size="lg"
-                      icon
-                      class={composer.attachBtn}
-                      aria-label="Attach files"
-                      data-tooltip="Attach files"
-                    >
-                      <Plus size={18} strokeWidth={2} />
-                    </Button>
-                    <Button variant="ghost" size="md">
-                      Opus 4.1
-                    </Button>
-                  </div>
-                  <div class={composer.actions}>
-                    <Button
-                      variant="ghost"
-                      size="lg"
-                      icon
-                      class={composer.micBtn}
-                      onClick={() => setPhase("recording")}
-                      aria-label="Dictate"
-                      data-tooltip="Dictate"
-                    >
-                      <Mic size={17} strokeWidth={2} />
-                    </Button>
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      size="lg"
-                      icon
-                      disabled={!text()}
-                      aria-label="Send message"
-                      data-tooltip="Send"
-                    >
-                      <ArrowUp size={18} strokeWidth={2} />
-                    </Button>
-                  </div>
-                </div>
                 <DictationBar
                   view={view()}
                   sessionKey="specimen"
                   shouldFocusFinish={() => false}
-                  onDiscard={() => {
-                    window.clearTimeout(finishTimer);
-                    setPhase("off");
-                  }}
-                  onFinish={finish}
+                  onDiscard={() => setPhase("recording")}
+                  onFinish={() => setPhase("transcribing")}
                 />
               </div>
             </form>
@@ -1500,13 +1333,6 @@ function RightSidebarSpecimen() {
   );
 }
 
-type SpecimenSwitcherTab = "active" | HistoryTab;
-
-const SWITCHER_ACTION_ICONS: Partial<Record<QuickSwitcherAction, typeof Settings>> = {
-  openGitChanges: GitCompareArrows,
-  openSettings: Settings,
-};
-
 const SPECIMEN_HISTORY_CLIENT = {
   fetchAgentHistory: async ({ search }: { search?: string } = {}) => {
     const query = search?.trim().toLowerCase() ?? "";
@@ -1622,26 +1448,9 @@ const SPECIMEN_HISTORY_CLIENT = {
 function QuickSwitcherSpecimen() {
   const copy = useCopy();
   const { phone } = specimenSettings;
-  const [tab, setTab] = createSignal<SpecimenSwitcherTab>("active");
-  const [query, setQuery] = createSignal("");
-  const [activeKey, setActiveKey] = createSignal<string | null>("thread:specimen-qs-sub");
-  const [historyNav, setHistoryNav] = createSignal<SwitcherHistoryNav | null>(null);
   const [modalOpen, setModalOpen] = createSignal(false);
-  const listId = createUniqueId();
-  const historyListId = `${listId}-history`;
-  const optionId = (key: string) => `${listId}-${key}`;
-  const tabId = (id: SpecimenSwitcherTab) => `${listId}-tab-${id}`;
-  const panelId = (id: SpecimenSwitcherTab) => `${listId}-panel-${id}`;
-  let inputEl: HTMLInputElement | undefined;
-  let lastPointerPos: { x: number; y: number } | null = null;
   const mac = isMac();
   const settingsShortcut = shortcutKeysFor("toggleSettings", mac);
-
-  const tabs = createMemo<ReadonlyArray<{ id: SpecimenSwitcherTab; label: string }>>(() => [
-    { id: "active", label: t("switcher.tabs.active") },
-    { id: "archived", label: t("switcher.tabs.archived") },
-    { id: "sessions", label: t("switcher.tabs.sessions") },
-  ]);
 
   const items = createMemo<readonly QuickSwitcherItem[]>(() => [
     {
@@ -1732,105 +1541,6 @@ function QuickSwitcherSpecimen() {
     },
   ]);
 
-  const groups = createMemo(() =>
-    searchQuickSwitcher(items(), query(), "specimen-qs-root", i18n()),
-  );
-  const results = createMemo(() => groups().flatMap((group) => group.items));
-  const currentActive = createMemo(
-    () => results().find((item) => item.key === activeKey()) ?? results()[0],
-  );
-  const moveActive = (delta: number, wrap = true) => {
-    const list = results();
-    if (list.length === 0) return;
-    const current = currentActive();
-    const currentIndex = current ? list.indexOf(current) : -1;
-    let next: number;
-    if (Math.abs(delta) === 1 && wrap) {
-      next = moveListIndex(
-        allEnabled(list.length),
-        currentIndex,
-        delta > 0 ? "next" : "previous",
-        true,
-      );
-    } else {
-      const base = currentIndex === -1 ? (delta > 0 ? 0 : list.length - 1) : currentIndex + delta;
-      next = Math.max(0, Math.min(list.length - 1, base));
-    }
-    const nextItem = list[next];
-    if (nextItem) setActiveKey(nextItem.key);
-  };
-  const onPanelKeyDown = (e: KeyboardEvent) => {
-    if (isImeComposing(e)) return;
-    const plain = !e.shiftKey && !e.metaKey && !e.altKey && !e.ctrlKey;
-    const ctrlOnly = e.ctrlKey && !e.shiftKey && !e.metaKey && !e.altKey;
-    const lower = e.key.toLowerCase();
-    if (
-      (plain && (e.key === "ArrowDown" || e.key === "ArrowUp")) ||
-      (ctrlOnly && (lower === "n" || lower === "p"))
-    ) {
-      const hasOptions =
-        tab() === "active" ? results().length > 0 : Boolean(historyNav()?.hasOptions());
-      if (!hasOptions) return;
-      e.preventDefault();
-      if (e.target !== inputEl) inputEl?.focus({ preventScroll: true });
-      const delta = e.key === "ArrowDown" || lower === "n" ? 1 : -1;
-      if (tab() === "active") moveActive(delta);
-      else historyNav()?.move(delta);
-    } else if (plain && (e.key === "PageDown" || e.key === "PageUp")) {
-      const hasOptions =
-        tab() === "active" ? results().length > 0 : Boolean(historyNav()?.hasOptions());
-      if (!hasOptions) return;
-      e.preventDefault();
-      if (e.target !== inputEl) inputEl?.focus({ preventScroll: true });
-      const delta = e.key === "PageDown" ? 8 : -8;
-      if (tab() === "active") moveActive(delta, false);
-      else historyNav()?.move(delta, false);
-    } else if (plain && e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
-      if (tab() === "active") {
-        const item = currentActive();
-        if (item) {
-          e.preventDefault();
-          setActiveKey(item.key);
-        }
-      } else {
-        e.preventDefault();
-        historyNav()?.activate();
-      }
-    }
-  };
-  const historyTab = (): HistoryTab | null => {
-    const current = tab();
-    return current === "active" ? null : current;
-  };
-  const controlledListId = () =>
-    tab() === "active" ? (results().length > 0 ? listId : undefined) : historyNav()?.listId();
-  const activeDescendant = () => {
-    if (!controlledListId()) return undefined;
-    if (tab() !== "active") return historyNav()?.activeOptionId();
-    const item = currentActive();
-    return item ? optionId(item.key) : undefined;
-  };
-
-  const renderLeading = (item: Accessor<QuickSwitcherItem>): JSX.Element => {
-    const current = item();
-    if (current.kind === "terminal") {
-      return <TerminalGlyph badge size={16} class={switcherStyles.icon} />;
-    }
-    if (current.kind === "harnessSubagent") {
-      return <SubagentStatusIcon status={current.status} />;
-    }
-    if (current.kind === "action") {
-      const Icon = SWITCHER_ACTION_ICONS[current.action] ?? Settings;
-      return (
-        <Dynamic component={Icon} size={16} strokeWidth={1.85} class={switcherStyles.icon ?? ""} />
-      );
-    }
-    if (current.kind === "thread") {
-      return <StateGlyph kind={current.status} model={current.model} harness={current.harness} />;
-    }
-    return <LocationKindIcon kind="worktree" size={16} class={switcherStyles.icon} />;
-  };
-
   const historyActions = {
     client: SPECIMEN_HISTORY_CLIENT,
     onResume: async () => "specimen-qs-root",
@@ -1843,251 +1553,11 @@ function QuickSwitcherSpecimen() {
   return (
     <div class={s.stack} data-host-id="">
       <div class={styles.switcherToolbar}>
-        <Caption>Inline Active / Archived / Sessions tabs + live modal</Caption>
+        <Caption>Live QuickSwitcher modal (Active, Archived, Sessions)</Caption>
         <Button variant="secondary" size="sm" onClick={() => setModalOpen(true)}>
           Open switcher modal
         </Button>
       </div>
-      <WidthFrame>
-        <div
-          class={styles.switcherPanel}
-          data-specimen-quick-switcher=""
-          onKeyDown={onPanelKeyDown}
-        >
-          <SearchField
-            variant="strip"
-            inputRef={(el) => {
-              inputEl = el;
-            }}
-            query={query()}
-            onQuery={setQuery}
-            clear={phone() ? "text" : "icon"}
-            role="combobox"
-            placeholder={
-              tab() === "archived"
-                ? t("switcher.search.placeholder.archived")
-                : tab() === "sessions"
-                  ? t("switcher.search.placeholder.sessions")
-                  : t("switcher.search.placeholder.active")
-            }
-            aria-label="Search quick switcher specimen"
-            aria-expanded={controlledListId() ? "true" : "false"}
-            aria-controls={controlledListId()}
-            aria-autocomplete="list"
-            aria-activedescendant={activeDescendant()}
-          />
-          <div class={switcherStyles.tabsRow}>
-            <Tabs
-              variant="underline"
-              items={tabs()}
-              value={tab()}
-              tabId={tabId}
-              panelId={(id) => (id === tab() ? panelId(id) : undefined)}
-              aria-label="Quick switcher specimen sections"
-              onChange={(next) => {
-                setTab(next);
-                setQuery("");
-              }}
-            />
-          </div>
-          <div
-            class={switcherStyles.results}
-            ref={(el) => {
-              attachHoverGlide(el, {
-                rows: `.${switcherStyles.row}:not(:disabled):not([aria-disabled="true"])`,
-                cursor: '[aria-selected="true"]',
-                isSelected: () => false,
-              });
-            }}
-          >
-            <div
-              id={panelId("active")}
-              role="tabpanel"
-              aria-labelledby={tabId("active")}
-              hidden={tab() !== "active"}
-            >
-              <Show
-                when={results().length > 0}
-                fallback={
-                  <InlineEmpty>
-                    {t("switcher.empty.noMatches", { query: query().trim() })}
-                  </InlineEmpty>
-                }
-              >
-                <div id={listId} role="listbox" aria-label="Quick switcher specimen results">
-                  <Keyed each={groups()} by={(group) => group.id}>
-                    {(group) => (
-                      <div role="group" aria-label={group().label} class={switcherStyles.group}>
-                        <Show when={!query().trim()}>
-                          <SectionHeader class={switcherStyles.groupLabel} aria-hidden="true">
-                            {group().label}
-                          </SectionHeader>
-                        </Show>
-                        <Keyed each={group().items} by={(item) => item.key}>
-                          {(item) => {
-                            const key = item().key;
-                            const active = () => currentActive()?.key === key;
-                            const status = () => {
-                              const current = item();
-                              return current.kind === "thread"
-                                ? formatThreadStatusLabel(current.status, i18n())
-                                : null;
-                            };
-                            const idle = () => {
-                              const current = item();
-                              return current.kind === "thread" && current.status === "idle";
-                            };
-                            const shortId = () => {
-                              const current = item();
-                              return current.kind === "thread" || current.kind === "harnessSubagent"
-                                ? current.shortId
-                                : null;
-                            };
-                            const hostLabel = () => {
-                              const current = item();
-                              return current.kind === "thread" ||
-                                current.kind === "harnessSubagent" ||
-                                current.kind === "project" ||
-                                current.kind === "terminal"
-                                ? (current.hostLabel ?? null)
-                                : null;
-                            };
-                            const locationKind = () => {
-                              const current = item();
-                              return current.kind === "terminal" ? current.locationKind : null;
-                            };
-                            const shortcut = () => {
-                              const current = item();
-                              return current.kind === "action" ? current.shortcut : null;
-                            };
-                            return (
-                              <BaseButton
-                                id={optionId(key)}
-                                role="option"
-                                tabIndex={-1}
-                                aria-selected={active()}
-                                data-thread-row={item().kind === "thread" ? "true" : undefined}
-                                data-thread-row-active={
-                                  item().kind === "thread" && active() ? "true" : undefined
-                                }
-                                class={`${switcherStyles.row} ${active() ? switcherStyles.rowActive : ""} ${idle() ? switcherStyles.rowIdle : ""}`}
-                                onMouseDown={(e) => e.preventDefault()}
-                                onPointerMove={(e) => {
-                                  if (e.pointerType !== "mouse") return;
-                                  const moved =
-                                    lastPointerPos &&
-                                    (lastPointerPos.x !== e.clientX ||
-                                      lastPointerPos.y !== e.clientY);
-                                  lastPointerPos = { x: e.clientX, y: e.clientY };
-                                  if (moved) setActiveKey(key);
-                                }}
-                                onClick={() => setActiveKey(key)}
-                              >
-                                {renderLeading(item)}
-                                <span class={switcherStyles.title}>{item().title}</span>
-                                <Show when={status()}>
-                                  {(label) => (
-                                    <span class={switcherStyles.srOnly}>
-                                      {t("switcher.sr.status", { status: label() })}
-                                    </span>
-                                  )}
-                                </Show>
-                                <Show when={item().detail}>
-                                  {(detail) => (
-                                    <>
-                                      <span class={switcherStyles.srOnly}>
-                                        {t("switcher.sr.separator")}
-                                      </span>
-                                      <Show
-                                        when={locationKind()}
-                                        fallback={
-                                          <span class={switcherStyles.detail}>{detail()}</span>
-                                        }
-                                      >
-                                        {(kind) => (
-                                          <span
-                                            class={`${switcherStyles.detail} ${switcherStyles.location}`}
-                                          >
-                                            <LocationKindIcon
-                                              kind={kind()}
-                                              size={13}
-                                              class={switcherStyles.locationIcon}
-                                            />
-                                            <span class={switcherStyles.locationText}>
-                                              {detail()}
-                                            </span>
-                                          </span>
-                                        )}
-                                      </Show>
-                                    </>
-                                  )}
-                                </Show>
-                                <Show when={shortId()}>
-                                  {(id) => (
-                                    <>
-                                      <span class={switcherStyles.srOnly}>
-                                        {t("switcher.sr.separator")}
-                                      </span>
-                                      <span class={switcherStyles.shortId}>{id()}</span>
-                                    </>
-                                  )}
-                                </Show>
-                                <Show when={hostLabel()}>
-                                  <span class={switcherStyles.srOnly}>
-                                    {t("switcher.sr.separator")}
-                                  </span>
-                                </Show>
-                                <AccountTag
-                                  class={`${switcherStyles.hostTag} ${item().detail || shortId() ? "" : switcherStyles.hostTagEnd}`}
-                                  label={hostLabel()}
-                                />
-                                <Show when={shortcut()}>
-                                  {(keys) => (
-                                    <ShortcutHint
-                                      variant="caps"
-                                      keys={keys()}
-                                      class={switcherStyles.shortcut}
-                                      aria-hidden="true"
-                                    />
-                                  )}
-                                </Show>
-                              </BaseButton>
-                            );
-                          }}
-                        </Keyed>
-                      </div>
-                    )}
-                  </Keyed>
-                </div>
-              </Show>
-            </div>
-            <Show when={historyTab()}>
-              {(currentHistoryTab) => (
-                <div
-                  id={panelId(currentHistoryTab())}
-                  role="tabpanel"
-                  aria-labelledby={tabId(currentHistoryTab())}
-                  class={switcherStyles.historyPane}
-                >
-                  <SwitcherHistory
-                    {...historyActions}
-                    tab={currentHistoryTab()}
-                    query={query()}
-                    open
-                    listId={historyListId}
-                    optionId={optionId}
-                    register={(nav) => setHistoryNav(() => nav)}
-                    onBusy={() => {}}
-                    onActionPending={() => {}}
-                    scrollToTop={() => {}}
-                    onPromote={() => false}
-                  />
-                </div>
-              )}
-            </Show>
-          </div>
-        </div>
-      </WidthFrame>
       <QuickSwitcher
         open={modalOpen()}
         isMobile={phone()}
@@ -2479,7 +1949,7 @@ export function ChromeSection() {
       <Specimen
         title="Composer dictation"
         source="Composer.tsx DictationBar.tsx"
-        note="Dictation happens inside the card at its resting height, where Discard takes the Attach slot and Finish dictation takes Send's, and the toolbar and the row crossfade in lockstep. An empty draft shows a blinking caret and Listening… until words arrive, and a draft or live words stay open in place. Recording tints the edge toward the accent and lifts the card to the floating shadow. Transcribing crossfades the caret and Listening… into a breathing dot and a shimmering Transcribing… at the insertion point, inline after a draft, while the row keeps the captured waveform dimmed and the final time muted, and Finish holds a spinner. Finish here fakes a transcript after a moment."
+        note="Dictation happens inside the card at its resting height, where Discard takes the Attach slot and Finish dictation takes Send's, and the toolbar and the row crossfade in lockstep. An empty draft shows a blinking caret and Listening… until words arrive, and a draft or live words stay open in place. Recording tints the edge toward the accent and lifts the card to the floating shadow. Transcribing crossfades the caret and Listening… into a breathing dot and a shimmering Transcribing… at the insertion point, inline after a draft, while the row keeps the captured waveform dimmed and the final time muted, and Finish holds a spinner."
         wide
       >
         <ComposerDictationSpecimen />

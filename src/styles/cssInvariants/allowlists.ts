@@ -2,7 +2,6 @@ export const GLASS_WITHOUT_ON_GLASS_ALLOWLIST = new Set<string>();
 
 export const STATIC_DOT_ALLOWLIST = new Set([
   "src/components/design/FoundationsSection.module.css .dot",
-  "src/components/design/MotionSection.module.css .state::before",
   "src/components/design/TimelineSection.module.css .stillDot",
   "src/components/ui/DragIndicator.module.css .dropLine::before",
   'src/components/ui/ChoiceRow.module.css .indicator[type="radio"]:checked::before',

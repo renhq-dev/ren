@@ -70,7 +70,7 @@ Use Chrome DevTools MCP only for DevTools performance traces (idle `requestAnima
 
 ## Dev Preview Flags & Viewport Matrix
 
-- **`/?design`:** Daemon-free specimen (`Full`/`820`/`390` frames, `Normal`/`Stress` copy, `Motion` lab; target of `pnpm run a11y`). Only the Vite dev server has it. `pnpm run a11y -- --built` makes its own temporary build in the `gallery` mode, because `dist/` leaves the gallery out.
+- **`/?design`:** Daemon-free specimen (`Full`/`820`/`390` frames, `Normal`/`Stress` copy; target of `pnpm run a11y`). Only the Vite dev server has it. `pnpm run a11y -- --built` makes its own temporary build in the `gallery` mode, because `dist/` leaves the gallery out.
 - **`?ren-shell=macos` / `?ren-shell=ios`:** Vite dev-only shell previews (`36px` top chrome, traffic lights, drag band).
 
 | Preset | Size & DPR | Profile | Key layout check |

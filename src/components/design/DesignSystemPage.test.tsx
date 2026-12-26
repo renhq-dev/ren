@@ -4,8 +4,6 @@ import { bindSurface, setSurface } from "../../lib/surface";
 import { stubMatchMedia } from "../../test/domStubs";
 import { ChromeSection } from "./ChromeSection";
 import { FoundationsSection } from "./FoundationsSection";
-import { MotionSection } from "./MotionSection";
-import { ScenariosSection } from "./ScenariosSection";
 import { specimenSettings } from "./Specimen";
 import DesignSystemPage from "./DesignSystemPage";
 
@@ -17,10 +15,6 @@ describe("design workbench sections and URL state", () => {
     stubMatchMedia(() => false);
     specimenSettings.setWidth("full");
     specimenSettings.setStress(false);
-    specimenSettings.setScenario("needs_input");
-    specimenSettings.setSpeed("1");
-    specimenSettings.setChroma(100);
-    specimenSettings.setChromaScope("preview");
     specimenSettings.setFocusedSpecimen(null);
     host = document.createElement("div");
     document.body.append(host);
@@ -32,117 +26,6 @@ describe("design workbench sections and URL state", () => {
     host.remove();
     vi.unstubAllGlobals();
     history.replaceState(null, "", "/");
-  });
-
-  it("renders all four cross-surface scenario panes and switches between needs_input, running, and error", () => {
-    dispose = render(() => <ScenariosSection />, host);
-
-    const grid = host.querySelector<HTMLElement>("[data-scenario-state]");
-    expect(grid?.dataset.scenarioState).toBe("needs_input");
-    expect(grid?.getAttribute("data-host-id")).toBe("");
-    expect(host.textContent).toContain("Left sidebar");
-    expect(host.textContent).toContain("Quick switcher");
-    expect(host.textContent).toContain("Right sidebar");
-    expect(host.textContent).toContain("Run production build");
-
-    const runningTab = [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
-      (btn) => btn.textContent?.trim() === "Running",
-    );
-    expect(runningTab).toBeTruthy();
-    runningTab!.click();
-    expect(grid?.dataset.scenarioState).toBe("running");
-    expect(host.textContent).toContain("Running verification checks");
-
-    const errorTab = [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
-      (btn) => btn.textContent?.trim() === "Error",
-    );
-    expect(errorTab).toBeTruthy();
-    errorTab!.click();
-    expect(grid?.dataset.scenarioState).toBe("error");
-    expect(host.textContent).toContain("Verification command failed");
-  });
-
-  it("drives Motion playback speed toggle across core motion specimens", () => {
-    dispose = render(() => <MotionSection />, host);
-
-    const bar = host.querySelector<HTMLElement>("[data-motion-speed]");
-    expect(bar?.dataset.motionSpeed).toBe("1");
-
-    const pucks = [...host.querySelectorAll<HTMLElement>("[data-lane]")];
-    expect(pucks.length).toBeGreaterThan(0);
-
-    const durations: number[] = [];
-    const active: Array<{
-      onfinish: (() => void) | null;
-      cancel: () => void;
-      currentTime: number;
-    }> = [];
-    for (const puck of pucks) {
-      puck.animate = (
-        _keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
-        options?: number | KeyframeAnimationOptions,
-      ) => {
-        const duration = typeof options === "number" ? options : Number(options?.duration ?? 0);
-        durations.push(duration);
-        const anim = { onfinish: null as (() => void) | null, cancel() {}, currentTime: 0 };
-        active.push(anim);
-        return anim as unknown as Animation;
-      };
-    }
-
-    const reverse = host.querySelector<HTMLButtonElement>("[data-spring-reverse]");
-    expect(reverse).toBeTruthy();
-    reverse!.click();
-    const normalDurations = durations.splice(0);
-    expect(normalDurations).toHaveLength(pucks.length);
-    for (const anim of active.splice(0)) anim.onfinish?.();
-
-    const quarter = [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
-      (btn) => btn.textContent?.trim() === "0.25×",
-    );
-    expect(quarter).toBeTruthy();
-    quarter!.click();
-    expect(bar?.dataset.motionSpeed).toBe("0.25");
-
-    reverse!.click();
-    const slowDurations = durations.splice(0);
-    expect(slowDurations).toEqual(normalDurations.map((d) => d * 4));
-    expect(host.querySelector("[data-spring-pad]")).toBeTruthy();
-    expect(host.querySelector("[data-flip-list]")).toBeTruthy();
-  });
-
-  it("scopes the dev-only OKLCH neutral chroma probe to preview cards and pins reference card tokens", () => {
-    const unbind = bindSurface(document, window, null);
-    try {
-      setSurface("amoled", null);
-      dispose = render(() => <FoundationsSection />, host);
-
-      const compare = host.querySelector<HTMLElement>("[data-oklch-chroma]");
-      const baseCard = compare?.children[0] as HTMLElement | undefined;
-      const tunedCard = compare?.children[1] as HTMLElement | undefined;
-      expect(compare?.dataset.oklchChroma).toBe("100");
-      expect(baseCard?.style.getPropertyValue("--bg-canvas")).toBe("#161a20");
-      expect(tunedCard?.style.getPropertyValue("--bg-canvas")).toBe("#161a20");
-      expect(tunedCard?.style.getPropertyValue("--bg-raised")).toBe("#1b1f26");
-
-      const slider = host.querySelector<HTMLInputElement>("#oklch-chroma-slider");
-      expect(slider).toBeTruthy();
-      slider!.value = "35";
-      slider!.dispatchEvent(new Event("input", { bubbles: true }));
-
-      expect(compare?.dataset.oklchChroma).toBe("35");
-      expect(document.documentElement.style.getPropertyValue("--bg-canvas")).toBe("");
-      expect(baseCard?.style.getPropertyValue("--bg-canvas")).toBe("#161a20");
-      expect(tunedCard?.style.getPropertyValue("--bg-canvas")).toMatch(/^#[0-9a-f]{6}$/);
-      expect(tunedCard?.style.getPropertyValue("--bg-canvas")).not.toBe("#161a20");
-      expect(host.textContent).toContain("Cool slate vs graphite over --bg-raised");
-      expect(host.textContent).not.toContain("over --bg-canvas");
-      expect(host.textContent).toContain("Base (--bg-raised): primary 14.5:1, muted-raised 6.7:1");
-      expect(host.textContent).toContain("(--bg-canvas) muted 5.9:1");
-    } finally {
-      setSurface("slate", null);
-      unbind();
-    }
   });
 
   it("tracks the active surface in the palette specimen title with a stable id and no poetic names", () => {
@@ -166,21 +49,16 @@ describe("design workbench sections and URL state", () => {
     }
   });
 
-  it("hydrates DesignSystemPage state from shareable URL query params and derives nav specimen counts", () => {
-    history.replaceState(
-      null,
-      "",
-      "/?design&section=scenarios&width=820&stress=1&scenario=error&speed=0.5&chroma=65",
-    );
+  it("hydrates DesignSystemPage state from URL query params, strips workbench params for Back to app, and derives nav specimen counts", () => {
+    history.replaceState(null, "", "/?design&section=chrome&width=820&stress=1&ren-shell=macos");
     dispose = render(() => <DesignSystemPage />, host);
 
     expect(specimenSettings.width()).toBe("820");
     expect(specimenSettings.stress()).toBe(true);
-    expect(specimenSettings.scenario()).toBe("error");
-    expect(specimenSettings.speed()).toBe("0.5");
-    expect(specimenSettings.chroma()).toBe(65);
-    const activeNav = host.querySelector<HTMLButtonElement>('[data-nav="scenarios"]');
+    const activeNav = host.querySelector<HTMLButtonElement>('[data-nav="chrome"]');
     expect(activeNav?.getAttribute("aria-current")).toBe("true");
+    const backLink = host.querySelector<HTMLAnchorElement>("a");
+    expect(backLink?.getAttribute("href")).toBe("/?ren-shell=macos");
 
     const navItems = [...host.querySelectorAll<HTMLButtonElement>("[data-nav]")];
     expect(navItems.length).toBeGreaterThan(0);
@@ -198,24 +76,7 @@ describe("design workbench sections and URL state", () => {
     expect(inputsCount).toBeGreaterThanOrEqual(10);
   });
 
-  it("matches production srOnly separator spans between detail and shortId in ScenariosSection QuickSwitcher preview", () => {
-    dispose = render(() => <ScenariosSection />, host);
-
-    const previewRows = [
-      ...host.querySelectorAll<HTMLButtonElement>('button[data-thread-row="true"]'),
-    ];
-    expect(previewRows).toHaveLength(2);
-    for (const row of previewRows) {
-      const children = [...row.children];
-      const detailIdx = children.findIndex((el) => el.textContent?.includes("ren / "));
-      const shortIdIdx = children.findIndex((el) => /^[a-f0-9]{6}$/.test(el.textContent ?? ""));
-      expect(detailIdx).toBeGreaterThan(0);
-      expect(shortIdIdx).toBe(detailIdx + 2);
-      expect(children[detailIdx + 1]?.textContent).toBe(", ");
-    }
-  });
-
-  it("renders synced ChromeSection specimens (flat stage, LeftSidebar + SortPicker, RightSidebar subagentTree/Instructions/Host/PrWatch/SameWorktree, QuickSwitcher + SwitcherHistory, unresolved Usage)", async () => {
+  it("renders synced ChromeSection specimens (flat stage, LeftSidebar + SortPicker, RightSidebar, live QuickSwitcher modal, unresolved Usage)", async () => {
     dispose = render(() => <ChromeSection />, host);
 
     const stageSpecimen = host.querySelector<HTMLElement>('[data-specimen="stage-bar"]');
@@ -267,48 +128,37 @@ describe("design workbench sections and URL state", () => {
     expect(rightAside?.querySelector('[data-host-id="srv_gpu"]')).toBeTruthy();
     expect(rightAside?.textContent).not.toContain("Instructions");
 
-    const switcher = host.querySelector<HTMLElement>("[data-specimen-quick-switcher]");
-    expect(switcher?.textContent).toContain("Lint sweep");
-    expect(switcher?.textContent).toContain("Git changes");
-    const switcherInput = switcher?.querySelector<HTMLInputElement>('input[role="combobox"]');
-    expect(switcherInput).toBeTruthy();
-    const initialActiveId = switcherInput!.getAttribute("aria-activedescendant");
-    switcherInput!.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    const openSwitcherBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "Open switcher modal",
     );
-    expect(switcherInput!.getAttribute("aria-activedescendant")).not.toBe(initialActiveId);
-    switcherInput!.value = "GPU Box";
-    switcherInput!.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(switcher?.textContent).toContain("Lint sweep");
-    switcherInput!.value = "d4c81e";
-    switcherInput!.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(switcher?.textContent).toContain("Lint sweep");
-    switcherInput!.value = "b71e0a";
-    switcherInput!.dispatchEvent(new Event("input", { bubbles: true }));
-    switcherInput!.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
-    );
-    switcherInput!.value = "";
-    switcherInput!.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(switcherInput!.getAttribute("aria-activedescendant")).toContain(
-      "thread:specimen-qs-neighbor",
-    );
-    const archivedTab = [...(switcher?.querySelectorAll('[role="tab"]') ?? [])].find(
+    expect(openSwitcherBtn).toBeTruthy();
+    openSwitcherBtn!.click();
+    await vi.waitFor(() => {
+      expect(document.querySelector('[role="dialog"] input[role="combobox"]')).toBeTruthy();
+    });
+    const switcherDialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(switcherDialog.textContent).toContain("Lint sweep");
+    expect(switcherDialog.textContent).toContain("Git changes");
+    const archivedTab = [...switcherDialog.querySelectorAll<HTMLElement>('[role="tab"]')].find(
       (btn) => btn.textContent?.trim() === "Archived",
-    ) as HTMLElement | undefined;
+    );
     expect(archivedTab).toBeTruthy();
     archivedTab!.click();
     await vi.waitFor(() => {
-      expect(switcher?.textContent).toContain("Migrate surface opacity tokens");
-      expect(switcher?.textContent).toContain("brawny-tiger");
+      expect(switcherDialog.textContent).toContain("Migrate surface opacity tokens");
+      expect(switcherDialog.textContent).toContain("brawny-tiger");
     });
-    const sessionsTab = [...(switcher?.querySelectorAll('[role="tab"]') ?? [])].find(
+    const sessionsTab = [...switcherDialog.querySelectorAll<HTMLElement>('[role="tab"]')].find(
       (btn) => btn.textContent?.trim() === "Sessions",
-    ) as HTMLElement | undefined;
+    );
     expect(sessionsTab).toBeTruthy();
     sessionsTab!.click();
     await vi.waitFor(() => {
-      expect(switcher?.textContent).toContain("Refactor right sidebar hover glide");
+      expect(switcherDialog.textContent).toContain("Refactor right sidebar hover glide");
+    });
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await vi.waitFor(() => {
+      expect(document.querySelector('[role="dialog"] input[role="combobox"]')).toBeNull();
     });
 
     const usageTrigger = host.querySelector<HTMLButtonElement>('[data-tooltip="Usage details"]');

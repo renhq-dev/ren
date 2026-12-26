@@ -198,34 +198,6 @@
   gap: var(--gap-section);
 }
 
-.dictationStage {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  min-height: 240px;
-  padding-bottom: var(--space-6);
-}
-
-.dictationProse {
-  max-width: var(--column-max-w);
-  margin: 0 auto -96px;
-  padding: 0 var(--space-4);
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
-  color: var(--text-primary);
-  font-size: var(--text-base);
-  line-height: var(--text-base-leading);
-  letter-spacing: var(--text-base-tracking);
-}
-
-.dictationProse p + p {
-  margin-top: var(--space-3);
-}
-
-.dictationColumn {
-  width: 100%;
-}
-
 @media (max-width: 767px) {
   .shell:not(:has(.rightSidebar)) {
     background: var(--bg-canvas);
@@ -310,16 +282,4 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-}
-
-.switcherPanel {
-  width: min(580px, 100%);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--bg-raised);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-xl);
-  corner-shape: var(--corner-shape, round);
-  box-shadow: var(--shadow-floating);
 }

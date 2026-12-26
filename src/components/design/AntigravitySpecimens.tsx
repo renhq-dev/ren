@@ -34,13 +34,19 @@ export function fakeClaudeKeyView(hasKey: boolean, mode: AntigravityKeyMode): Ha
   };
 }
 
-function fakeStore(
+function fakeApiKeyStore(
+  harness: "antigravity" | "claude",
   hasKey: boolean,
   mode: AntigravityKeyMode,
   failed = false,
   restart = 3,
 ): ApiKeyControls {
-  const [view, setView] = createSignal<HarnessKeyView | null>(fakeKeyView(hasKey, mode));
+  const buildView = harness === "claude" ? fakeClaudeKeyView : fakeKeyView;
+  const rejectMessage =
+    harness === "claude"
+      ? "Anthropic rejected the API key. Invalid API key."
+      : "Gemini rejected the API key. API key not valid.";
+  const [view, setView] = createSignal<HarnessKeyView | null>(buildView(hasKey, mode));
   const [switching, setSwitching] = createSignal(false);
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   return {
@@ -50,12 +56,12 @@ function fakeStore(
     load: async () => view(),
     saveKey: async (apiKey) => {
       await wait(600);
-      if (apiKey.length < 12) throw new Error("Gemini rejected the API key. API key not valid.");
-      setView(fakeKeyView(true, view()?.mode ?? "subscription"));
+      if (apiKey.length < 12) throw new Error(rejectMessage);
+      setView(buildView(true, view()?.mode ?? "subscription"));
     },
     removeKey: async () => {
       await wait(400);
-      setView(fakeKeyView(false, "subscription"));
+      setView(buildView(false, "subscription"));
     },
     busy: switching,
     switchFailure: () =>
@@ -69,73 +75,35 @@ function fakeStore(
     planModeSwitch: async () => ({ restart, busy: restart > 0 ? 1 : 0 }),
     switchMode: async (target) => {
       setSwitching(true);
-      setView(fakeKeyView(true, target));
+      setView(buildView(true, target));
       await wait(restart > 0 ? 600 : 0);
       setSwitching(false);
     },
   };
 }
 
-function fakeClaudeStore(
-  hasKey: boolean,
-  mode: AntigravityKeyMode,
-  failed = false,
-  restart = 2,
-): ApiKeyControls {
-  const [view, setView] = createSignal<HarnessKeyView | null>(fakeClaudeKeyView(hasKey, mode));
-  const [switching, setSwitching] = createSignal(false);
-  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  return {
-    view,
-    loadError: () => null,
-    switching,
-    load: async () => view(),
-    saveKey: async (apiKey) => {
-      await wait(600);
-      if (apiKey.length < 12) throw new Error("Anthropic rejected the API key. Invalid API key.");
-      setView(fakeClaudeKeyView(true, view()?.mode ?? "subscription"));
-    },
-    removeKey: async () => {
-      await wait(400);
-      setView(fakeClaudeKeyView(false, "subscription"));
-    },
-    busy: switching,
-    switchFailure: () =>
-      failed && view()?.mode === mode
-        ? {
-            target: mode,
-            message: `1 thread couldn't restart on ${mode === "key" ? "the API key" : "your subscription"}.`,
-          }
-        : null,
-    retrySwitch: async () => {},
-    planModeSwitch: async () => ({ restart, busy: restart > 0 ? 1 : 0 }),
-    switchMode: async (target) => {
-      setSwitching(true);
-      setView(fakeClaudeKeyView(true, target));
-      await wait(restart > 0 ? 600 : 0);
-      setSwitching(false);
-    },
-  };
-}
-
-const DIVIDERS: TimelineItem[] = [
+export const API_KEY_DIVIDERS: TimelineItem[] = [
   { key: "design-api-key-on", type: API_KEY_SWITCH_TYPE, text: API_KEY_ON_LABEL },
   { key: "design-api-key-off", type: API_KEY_SWITCH_TYPE, text: API_KEY_OFF_LABEL },
 ];
 
-export const API_KEY_DIVIDERS = DIVIDERS;
-
 export function AntigravityKeySpecimen() {
   const states = [
-    { label: "No key", store: fakeStore(false, "subscription"), state: "none" },
-    { label: "Saved, on subscription", store: fakeStore(true, "subscription"), state: "saved" },
-    { label: "On API key", store: fakeStore(true, "key"), state: "key" },
-    { label: "No open threads", store: fakeStore(true, "subscription", false, 0), state: "idle" },
-    { label: "A thread couldn't restart", store: fakeStore(true, "key", true), state: "failed" },
     {
-      label: "Key removed, a thread couldn't restart",
-      store: fakeStore(false, "subscription", true),
-      state: "removed",
+      label: "No key",
+      store: fakeApiKeyStore("antigravity", false, "subscription"),
+      state: "none",
+    },
+    {
+      label: "Saved, on subscription",
+      store: fakeApiKeyStore("antigravity", true, "subscription"),
+      state: "saved",
+    },
+    { label: "On API key", store: fakeApiKeyStore("antigravity", true, "key"), state: "key" },
+    {
+      label: "A thread couldn't restart",
+      store: fakeApiKeyStore("antigravity", true, "key", true),
+      state: "failed",
     },
   ];
   return (
@@ -165,23 +133,12 @@ export function AntigravityKeySpecimen() {
 
 export function ClaudeKeySpecimen() {
   const states = [
-    { label: "No key", store: fakeClaudeStore(false, "subscription"), state: "none" },
     {
       label: "Saved, on subscription",
-      store: fakeClaudeStore(true, "subscription"),
+      store: fakeApiKeyStore("claude", true, "subscription", false, 2),
       state: "saved",
     },
-    { label: "On API key", store: fakeClaudeStore(true, "key"), state: "key" },
-    {
-      label: "No open threads",
-      store: fakeClaudeStore(true, "subscription", false, 0),
-      state: "idle",
-    },
-    {
-      label: "A thread couldn't restart",
-      store: fakeClaudeStore(true, "key", true),
-      state: "failed",
-    },
+    { label: "On API key", store: fakeApiKeyStore("claude", true, "key", false, 2), state: "key" },
   ];
   return (
     <Specimen
@@ -278,20 +235,6 @@ export function OutOfQuotaSpecimen() {
               error={null}
               onSaveKey={noop}
               onContinue={continueOnKey}
-              onWait={() => {}}
-            />
-          </div>
-          <div data-design-quota="claude-no-key">
-            <Caption>Default Claude Code account, no key</Caption>
-            <OutOfQuotaCard
-              card={card("claude", false)}
-              hasKey={false}
-              nowMs={NOW_MS}
-              connected
-              continuing={false}
-              error={null}
-              onSaveKey={noop}
-              onContinue={noop}
               onWait={() => {}}
             />
           </div>

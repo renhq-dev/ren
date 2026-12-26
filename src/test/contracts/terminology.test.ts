@@ -64,16 +64,6 @@ const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
     text: "button, input, select, textarea, a[href], [tabindex], video[controls], audio[controls], iframe",
     reason: "The selector for focusable elements, and is never shown",
   },
-  {
-    file: "src/components/design/SetupSpecimens.tsx",
-    text: "pnpm run build:daemon",
-    reason: "Repo package script shown in a worktree setup log specimen",
-  },
-  {
-    file: "src/components/design/ChromeSection.tsx",
-    text: "/Users/sam/.ren-daemon/worktrees/ren/{}",
-    reason: "Specimen filesystem path, not UI terminology",
-  },
 ];
 
 const ALLOWED_CATALOG: readonly { file: string; key: string; text: string; reason: string }[] = [
@@ -234,12 +224,12 @@ describe("user-facing terminology", () => {
   });
 
   it("allows an exception only in the file that owns it", () => {
-    const [specimen] = collectCopy("planted.tsx", "<pre>pnpm run build:daemon</pre>");
-    if (!specimen) throw new Error("Expected specimen copy");
-    expect(specimen.text).toBe("pnpm run build:daemon");
-    expect(isAllowed("src/components/planted.tsx", specimen.text)).toBe(false);
-    expect(isAllowed("src/components/design/SetupSpecimens.tsx", specimen.text)).toBe(true);
-    expect(findLeaks([specimen])).toHaveLength(1);
+    const [raw] = collectCopy("planted.ts", 'const msg = "is not in the tracked conversation";');
+    if (!raw) throw new Error("Expected copy entry");
+    expect(raw.text).toBe("is not in the tracked conversation");
+    expect(isAllowed("src/lib/planted.ts", raw.text)).toBe(false);
+    expect(isAllowed("src/lib/threads/threadActions.ts", raw.text)).toBe(true);
+    expect(findLeaks([raw])).toHaveLength(1);
     expect(
       findCatalogLeaks([
         {

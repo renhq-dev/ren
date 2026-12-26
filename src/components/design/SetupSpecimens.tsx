@@ -1,6 +1,5 @@
 import type { RenAgent } from "@ren/client";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { describeUnreachable } from "../../lib/daemon/reachability";
 import type { RightSidebarView } from "../../lib/git/locationGitStore";
 import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
 import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
@@ -24,13 +23,8 @@ import { PairServerView } from "../setup/ServerSetup";
 import { SidebarUpdateCard } from "../sidebar/SidebarUpdateCard";
 import { SignInTerminalFailureCard } from "../terminals/TerminalView";
 import { WorktreeSetupDialog } from "../thread/WorktreeSetupDialog";
-import { OutOfQuotaCard } from "../timeline/OutOfQuotaCard";
 import { TimelineSignInCard } from "../timeline/TimelineMarkers";
-import CircleExclamationPoint from "lucide-solid/icons/circle-exclamation-point";
 import { Button } from "../ui/Button";
-import { DiagnosticBlock } from "../ui/Callout";
-import { EditorialCommand, EditorialCompactCard, EditorialStatus } from "../ui/EditorialCard";
-import { resolveSplashError } from "../ui/SplashScreen";
 import { STRESS_PATH } from "./fixtures";
 import { Caption, Specimen, useCopy } from "./Specimen";
 import s from "./Specimen.module.css";
@@ -355,10 +349,6 @@ function FirstRunSpecimens() {
   );
 }
 
-const QUOTA_NOW_MS = Date.parse("2026-12-23T12:00:00.000Z");
-const QUOTA_RESETS_AT = "2026-12-23T14:14:00.000Z";
-const noopAsync = () => Promise.resolve();
-
 function createWorktreeSetupSpecimen(
   getSnapshot: () => WorktreeSetupSnapshot,
   blockedCommands?: () => readonly string[],
@@ -396,67 +386,6 @@ function createWorktreeSetupSpecimen(
       setStarting(false);
     },
   };
-}
-
-function OutOfQuotaSpecimens() {
-  const copy = useCopy();
-  const [continuing, setContinuing] = createSignal(false);
-  const runContinue = async () => {
-    setContinuing(true);
-    await wait(900);
-    setContinuing(false);
-  };
-  return (
-    <Specimen
-      title="Out of quota"
-      source="OutOfQuotaCard.tsx"
-      note="Shows the reset countdown badge in the header across every state, with API key continuation or inline key entry."
-      wide
-    >
-      <div class={s.specimenBody} data-recovery-specimen="out-of-quota">
-        <Caption>With saved API key</Caption>
-        <OutOfQuotaCard
-          as="h3"
-          card={{ harness: "claude", turnKey: "q1", claude: false, resetsAt: QUOTA_RESETS_AT }}
-          accountTag={copy("Default", "Enterprise Research Sandbox")}
-          hasKey
-          nowMs={QUOTA_NOW_MS}
-          connected
-          continuing={continuing()}
-          error={null}
-          onSaveKey={noopAsync}
-          onContinue={runContinue}
-          onWait={() => {}}
-        />
-        <Caption>Without API key</Caption>
-        <OutOfQuotaCard
-          as="h3"
-          card={{ harness: "antigravity", turnKey: "q2", claude: false, resetsAt: QUOTA_RESETS_AT }}
-          hasKey={false}
-          nowMs={QUOTA_NOW_MS}
-          connected
-          continuing={false}
-          error={null}
-          onSaveKey={noopAsync}
-          onContinue={noopAsync}
-          onWait={() => {}}
-        />
-        <Caption>Unsupported model</Caption>
-        <OutOfQuotaCard
-          as="h3"
-          card={{ harness: "antigravity", turnKey: "q3", claude: true, resetsAt: QUOTA_RESETS_AT }}
-          hasKey
-          nowMs={QUOTA_NOW_MS}
-          connected
-          continuing={false}
-          error={null}
-          onSaveKey={noopAsync}
-          onContinue={noopAsync}
-          onWait={() => {}}
-        />
-      </div>
-    </Specimen>
-  );
 }
 
 const SETUP_SPECIMEN_THREAD = {
@@ -543,26 +472,6 @@ function WorktreeSetupSpecimens() {
     },
     error: null,
   }));
-  const completed = createWorktreeSetupSpecimen(() => ({
-    status: "completed",
-    detail: {
-      type: "worktree_setup",
-      worktreePath: "/repo/wt",
-      branchName: "feat/editorial",
-      log: "",
-      commands: [
-        {
-          index: 0,
-          command: "pnpm install --frozen-lockfile",
-          cwd: "/repo/wt",
-          status: "completed",
-          exitCode: 0,
-          log: "Packages: +42\nDone in 2.4s",
-        },
-      ],
-    },
-    error: null,
-  }));
   const failed = createWorktreeSetupSpecimen(() => ({
     status: "failed",
     detail: {
@@ -625,13 +534,6 @@ function WorktreeSetupSpecimens() {
       name: "goofy-ostrich",
       branch: "feat/editorial",
       setup: running,
-    },
-    {
-      id: "completed",
-      caption: "Completed",
-      name: "goofy-ostrich",
-      branch: "feat/editorial",
-      setup: completed,
     },
     {
       id: "failed",
@@ -761,13 +663,6 @@ function RecoveryCardsSpecimens() {
   );
 }
 
-const IOS_SHELL: NativeShell = {
-  platform: "ios",
-  home: "tauri://localhost",
-  nativeApi: 1,
-  appVersion: "0.28.3",
-};
-
 const MAC_SHELL: NativeShell = {
   platform: "macos",
   home: "tauri://localhost",
@@ -776,17 +671,8 @@ const MAC_SHELL: NativeShell = {
   commands: ["native_update_status", "check_native_update", "relaunch_app"],
 };
 
-const MAC_LEGACY_SHELL: NativeShell = {
-  platform: "macos",
-  home: "tauri://localhost",
-  nativeApi: 1,
-  appVersion: "0.28.3",
-};
-
 function UpdatesSpecimens() {
   const copy = useCopy();
-  const [reloading, setReloading] = createSignal(false);
-  const [checking, setChecking] = createSignal(false);
   const [relaunching, setRelaunching] = createSignal(false);
   const [installing, setInstalling] = createSignal(false);
   const hostLabel = () => copy("studio", LONG_HOST);
@@ -794,7 +680,7 @@ function UpdatesSpecimens() {
     <Specimen
       title="Updates"
       source="SidebarUpdateCard.tsx appUpdates.ts"
-      note="Single update surface anchored above Usage in the left sidebar across all actionable and transient manual-check states."
+      note="Single update surface anchored above Usage in the left sidebar across actionable and manual-check states."
       wide
     >
       <div class={statesStyles.sidebarUpdateGrid} data-recovery-specimen="updates">
@@ -817,23 +703,6 @@ function UpdatesSpecimens() {
           </div>
         </div>
         <div class={statesStyles.sidebarUpdateCell}>
-          <Caption>Host reload</Caption>
-          <div class={statesStyles.sidebarFrame}>
-            <SidebarUpdateCard
-              notice="update-ready"
-              shell={null}
-              hostVersion="0.28.4"
-              checking={reloading()}
-              checkPending={reloading()}
-              onReload={() => {
-                setReloading(true);
-                void wait(900).then(() => setReloading(false));
-              }}
-              onDismiss={() => {}}
-            />
-          </div>
-        </div>
-        <div class={statesStyles.sidebarUpdateCell}>
           <Caption>CLI release</Caption>
           <div class={statesStyles.sidebarFrame}>
             <SidebarUpdateCard
@@ -841,24 +710,6 @@ function UpdatesSpecimens() {
               shell={null}
               latestVersion="0.28.4"
               hostLabel={hostLabel()}
-              onDismiss={() => {}}
-            />
-          </div>
-        </div>
-        <div class={statesStyles.sidebarUpdateCell}>
-          <Caption>iOS host update</Caption>
-          <div class={statesStyles.sidebarFrame}>
-            <SidebarUpdateCard
-              notice="release-available"
-              shell={IOS_SHELL}
-              latestVersion="0.28.4"
-              hostLabel={hostLabel()}
-              checking={checking()}
-              checkPending={checking()}
-              onCheckAgain={() => {
-                setChecking(true);
-                void wait(900).then(() => setChecking(false));
-              }}
               onDismiss={() => {}}
             />
           </div>
@@ -877,50 +728,6 @@ function UpdatesSpecimens() {
                 setInstalling(true);
                 void wait(900).then(() => setInstalling(false));
               }}
-              onDismiss={() => {}}
-            />
-          </div>
-        </div>
-        <div class={statesStyles.sidebarUpdateCell}>
-          <Caption>Mac native required (legacy)</Caption>
-          <div class={statesStyles.sidebarFrame}>
-            <SidebarUpdateCard
-              notice="native-update-required"
-              shell={MAC_LEGACY_SHELL}
-              hostVersion="0.29.0"
-              onDismiss={() => {}}
-            />
-          </div>
-        </div>
-        <div class={statesStyles.sidebarUpdateCell}>
-          <Caption>iOS TestFlight required</Caption>
-          <div class={statesStyles.sidebarFrame}>
-            <SidebarUpdateCard
-              notice="native-update-required"
-              shell={IOS_SHELL}
-              hostVersion="0.29.0"
-              onDismiss={() => {}}
-            />
-          </div>
-        </div>
-        <div class={statesStyles.sidebarUpdateCell}>
-          <Caption>iOS client update</Caption>
-          <div class={statesStyles.sidebarFrame}>
-            <SidebarUpdateCard
-              notice="native-update-available"
-              shell={IOS_SHELL}
-              nativeAvailableVersion="0.29.0"
-              onDismiss={() => {}}
-            />
-          </div>
-        </div>
-        <div class={statesStyles.sidebarUpdateCell}>
-          <Caption>Mac legacy client update</Caption>
-          <div class={statesStyles.sidebarFrame}>
-            <SidebarUpdateCard
-              notice="native-update-available"
-              shell={MAC_LEGACY_SHELL}
-              nativeAvailableVersion="0.29.0"
               onDismiss={() => {}}
             />
           </div>
@@ -958,74 +765,6 @@ function UpdatesSpecimens() {
   );
 }
 
-function SplashErrorPreview(props: {
-  error: string | null;
-  diagnostic?: string | null;
-  command?: string | null;
-  hint?: string | null;
-  retrying?: boolean;
-}) {
-  const resolved = createMemo(() => resolveSplashError(props));
-  return (
-    <EditorialCompactCard
-      as="h3"
-      tone="danger"
-      icon={<CircleExclamationPoint size={15} strokeWidth={1.85} aria-hidden="true" />}
-      title={resolved().title}
-      detail={resolved().detail ?? undefined}
-      meta={props.retrying ? <EditorialStatus live>Retrying…</EditorialStatus> : undefined}
-      actions={
-        <Button variant="secondary" size="sm" onClick={() => {}}>
-          Retry
-        </Button>
-      }
-    >
-      <Show when={props.command}>
-        {(command) => <EditorialCommand label="Start it with" command={command()} />}
-      </Show>
-      <Show when={resolved().diagnostic}>
-        {(text) => <DiagnosticBlock>{text()}</DiagnosticBlock>}
-      </Show>
-    </EditorialCompactCard>
-  );
-}
-
-function SplashErrorSpecimens() {
-  const copy = useCopy();
-  const prodDaemon = describeUnreachable({ kind: "daemon", address: "127.0.0.1:6768" }, false);
-  return (
-    <Specimen
-      title="Splash & startup errors"
-      source="SplashScreen.tsx reachability.ts"
-      note="Boot errors pair a calm human title with a production start command chip and separate monospace diagnostics."
-      wide
-    >
-      <div class={s.specimenBody} data-recovery-specimen="splash-error">
-        <Caption>ren unreachable (production)</Caption>
-        <SplashErrorPreview
-          error={prodDaemon.title}
-          hint={prodDaemon.hint}
-          command={prodDaemon.command}
-          diagnostic={copy(
-            "connect ECONNREFUSED 127.0.0.1:6768",
-            `ENOENT: no such file or directory, open ${STRESS_PATH}`,
-          )}
-          retrying
-        />
-        <Caption>Mac startup failure</Caption>
-        <SplashErrorPreview
-          error="Couldn't reach ren"
-          hint="Make sure ren is running on this Mac, then retry."
-          diagnostic={copy(
-            "probe failed: connection refused on 127.0.0.1:5173",
-            `probe failed: connect ECONNREFUSED ${STRESS_PATH}`,
-          )}
-        />
-      </div>
-    </Specimen>
-  );
-}
-
 export function SetupSpecimens() {
   return (
     <>
@@ -1033,11 +772,9 @@ export function SetupSpecimens() {
       <RemoteAccessSpecimens />
       <PairingSpecimens />
       <FirstRunSpecimens />
-      <OutOfQuotaSpecimens />
       <WorktreeSetupSpecimens />
       <RecoveryCardsSpecimens />
       <UpdatesSpecimens />
-      <SplashErrorSpecimens />
     </>
   );
 }

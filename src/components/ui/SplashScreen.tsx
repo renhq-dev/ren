@@ -17,7 +17,7 @@ export function isSplashDiagnostic(text: string): boolean {
   return isDiagnosticText(text) || SPLASH_DIAGNOSTIC_RE.test(text) || text.includes("\n");
 }
 
-export function resolveSplashError(input: {
+function resolveSplashError(input: {
   error: string | null;
   diagnostic?: string | null | undefined;
   hint?: string | null | undefined;

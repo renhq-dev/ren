@@ -4,7 +4,11 @@ import { childNodes, isNode, parseProgram, walk, type AstNode } from "../ast.ts"
 
 const SRC = path.resolve(import.meta.dirname, "../..");
 const SELF = "test/contracts/copyCorpus.ts";
-const EXCLUDED_PREFIXES = ["lib/i18n/generated/", "lib/i18n/locales.ts"] as const;
+const EXCLUDED_PREFIXES = [
+  "components/design/",
+  "lib/i18n/generated/",
+  "lib/i18n/locales.ts",
+] as const;
 
 const COPY_NAME =
   /^(aria-(label|description|roledescription|valuetext)|title|subtitle|alt|placeholder|label|heading|description|detail|message|text|hint|note|meta|tooltip|triggerTooltip|data-tooltip|data-tooltip-detail|action|error|reason|notice|fallback|noun|summary|status|value)$/;

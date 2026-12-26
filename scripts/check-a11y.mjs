@@ -20,17 +20,7 @@ const VIEWPORTS = [
   { name: "phone", width: 390, height: 844, mobile: true },
 ];
 
-const SECTIONS = [
-  "foundations",
-  "scenarios",
-  "motion",
-  "buttons",
-  "inputs",
-  "overlays",
-  "states",
-  "timeline",
-  "chrome",
-];
+const SECTIONS = ["foundations", "buttons", "inputs", "overlays", "states", "timeline", "chrome"];
 
 const COPY_MODES = ["Normal", "Stress"];
 
@@ -599,13 +589,18 @@ async function openGallery(browser, origin, viewport, options = {}) {
   }
 }
 
-async function runPreferenceSweep(browser, origin, viewport, sweep) {
+async function runSweep(browser, origin, task) {
+  const { viewport } = task;
+  const isViewport = task.kind === "viewport";
+  const sweep = isViewport ? null : task.sweep;
+  const label = task.name;
+  const interactive = isViewport ? !viewport.mobile : sweep.interactive;
+  const overlays = isViewport ? OVERLAYS : sweep.overlays;
   const runs = [];
   const violations = [];
   const inkFailures = [];
   const coverage = [];
-  const label = `${viewport.name}:${sweep.name}`;
-  const page = await openGallery(browser, origin, viewport, sweep);
+  const page = await openGallery(browser, origin, viewport, sweep ?? undefined);
   const call = (method, ...args) =>
     page.evaluate(([name, params]) => window.__a11y[name](...params), [method, args]);
   const resize = (height) => page.setViewportSize({ width: viewport.width, height });
@@ -638,8 +633,7 @@ async function runPreferenceSweep(browser, origin, viewport, sweep) {
     runs.push({ viewport: label, state });
   };
 
-  try {
-    await call("ready");
+  const runFullPage = async (state) => {
     let height = viewport.height;
     for (let i = 0; i < 4; i++) {
       const next = Math.max(viewport.height, await call("stageHeight"));
@@ -649,173 +643,75 @@ async function runPreferenceSweep(browser, origin, viewport, sweep) {
       await call("ready");
     }
     const full = await call("axeFullPage", SECTIONS, EXCLUSIONS, FAIL_IMPACTS);
-    for (const v of full.violations) violations.push({ viewport: label, state: "normal", ...v });
+    for (const v of full.violations) violations.push({ viewport: label, state, ...v });
     for (const section of SECTIONS) {
-      coverage.push({ viewport: label, state: "normal", section, ...full.counts[section] });
+      coverage.push({ viewport: label, state, section, ...full.counts[section] });
     }
     coverage.push({
       viewport: label,
-      state: "normal",
+      state,
       section: "inks",
-      contrastChecked: await runInks("normal", "body"),
+      contrastChecked: await runInks(state, "body"),
     });
-    runs.push({ viewport: label, state: "normal", height });
+    runs.push({ viewport: label, state, height });
+  };
 
-    if (sweep.interactive) {
-      for (const item of INTERACTIVE_STATES) {
-        const point = await call("point", item.target);
-        let counts = { contrastChecked: 0, contrastIncomplete: 0 };
-        let inks = 0;
-        if (point) {
-          if (item.mode === "hover" || item.mode === "active") {
-            await page.mouse.move(point.x, point.y);
-          }
-          if (item.mode === "active") {
-            await page.mouse.down();
-          }
-          await call("settle");
-          counts = await runAxe(item.name, item.mode, { include: [[item.target]] });
-          inks = await runInks(item.name, item.target, STATE_INK_CHECKS);
-          if (item.mode === "active") {
-            await page.mouse.move(0, 0);
-            await page.mouse.up();
-          } else if (item.mode === "hover") {
-            await page.mouse.move(0, 0);
-          }
+  const runInteractiveStates = async () => {
+    for (const item of INTERACTIVE_STATES) {
+      const point = await call("point", item.target);
+      let counts = { contrastChecked: 0, contrastIncomplete: 0 };
+      let inks = 0;
+      if (point) {
+        if (item.mode === "hover" || item.mode === "active") {
+          await page.mouse.move(point.x, point.y);
         }
-        coverage.push({
-          viewport: label,
-          state: item.name,
-          section: `state:${item.mode}`,
-          ...counts,
-          inks,
-          stateCheck: true,
-        });
-        runs.push({ viewport: label, state: item.name });
+        if (item.mode === "active") {
+          await page.mouse.down();
+        }
+        await call("settle");
+        counts = await runAxe(item.name, item.mode, { include: [[item.target]] });
+        inks = await runInks(item.name, item.target, STATE_INK_CHECKS);
+        if (item.mode === "active") {
+          await page.mouse.move(0, 0);
+          await page.mouse.up();
+        } else if (item.mode === "hover") {
+          await page.mouse.move(0, 0);
+        }
       }
+      coverage.push({
+        viewport: label,
+        state: item.name,
+        section: `state:${item.mode}`,
+        ...counts,
+        inks,
+        stateCheck: true,
+      });
+      runs.push({ viewport: label, state: item.name });
     }
-
-    await resize(viewport.height);
-    for (const overlay of sweep.overlays) {
-      await call("click", overlay.trigger);
-      await call("waitFor", overlay.surface);
-      await runSurface(overlay.trigger, "overlay", overlay.surface);
-      await call("dismiss", overlay.surface);
-    }
-    return { runs, violations, inkFailures, coverage };
-  } finally {
-    await page.context().close();
-  }
-}
-
-async function runViewport(browser, origin, viewport) {
-  const runs = [];
-  const violations = [];
-  const inkFailures = [];
-  const coverage = [];
-  const page = await openGallery(browser, origin, viewport);
-  const call = (method, ...args) =>
-    page.evaluate(([name, params]) => window.__a11y[name](...params), [method, args]);
-  const resize = (height) => page.setViewportSize({ width: viewport.width, height });
-
-  const runAxe = async (state, scope, context) => {
-    const { violations: found, ...counts } = await call("axe", context, EXCLUSIONS, FAIL_IMPACTS);
-    for (const v of found)
-      for (const node of v.nodes)
-        violations.push({
-          viewport: viewport.name,
-          state,
-          scope,
-          rule: v.id,
-          impact: v.impact,
-          ...node,
-        });
-    return counts;
-  };
-
-  const runInks = async (state, scope, checks = INK_CHECKS) => {
-    const { failures, checked } = await call("inks", checks, scope);
-    for (const failure of failures)
-      inkFailures.push({ viewport: viewport.name, state, ...failure });
-    return checked;
-  };
-
-  const runSurface = async (state, section, selector) => {
-    const counts = await runAxe(state, section, { include: [[selector]] });
-    const inks = await runInks(state, selector);
-    coverage.push({ viewport: viewport.name, state, section, ...counts, inks, overlay: true });
-    runs.push({ viewport: viewport.name, state });
   };
 
   try {
     await call("ready");
-    for (const mode of COPY_MODES) {
-      await call("click", mode);
-      let height = viewport.height;
-      for (let i = 0; i < 4; i++) {
-        const next = Math.max(viewport.height, await call("stageHeight"));
-        if (next === height) break;
-        height = next;
-        await resize(height);
-        await call("ready");
+    if (isViewport) {
+      for (const mode of COPY_MODES) {
+        await call("click", mode);
+        await runFullPage(mode.toLowerCase());
+        if (interactive && mode === COPY_MODES[0]) await runInteractiveStates();
       }
-      const state = mode.toLowerCase();
-      const full = await call("axeFullPage", SECTIONS, EXCLUSIONS, FAIL_IMPACTS);
-      for (const v of full.violations) violations.push({ viewport: viewport.name, state, ...v });
-      for (const section of SECTIONS) {
-        coverage.push({ viewport: viewport.name, state, section, ...full.counts[section] });
+      await call("click", COPY_MODES[0]);
+      for (const interaction of INTERACTIONS) {
+        for (const step of interaction.steps) await call("click", step);
+        await call("waitFor", interaction.ready);
+        await runSurface(interaction.name, "interaction", interaction.scope);
+        if (interaction.overlay) await call("dismiss", interaction.scope);
+        for (const step of interaction.reset) await call("click", step);
       }
-      coverage.push({
-        viewport: viewport.name,
-        state,
-        section: "inks",
-        contrastChecked: await runInks(state, "body"),
-      });
-      runs.push({ viewport: viewport.name, state, height });
-      if (mode !== COPY_MODES[0] || viewport.mobile) continue;
-      for (const item of INTERACTIVE_STATES) {
-        const point = await call("point", item.target);
-        let counts = { contrastChecked: 0, contrastIncomplete: 0 };
-        let inks = 0;
-        if (point) {
-          if (item.mode === "hover" || item.mode === "active") {
-            await page.mouse.move(point.x, point.y);
-          }
-          if (item.mode === "active") {
-            await page.mouse.down();
-          }
-          await call("settle");
-          counts = await runAxe(item.name, item.mode, { include: [[item.target]] });
-          inks = await runInks(item.name, item.target, STATE_INK_CHECKS);
-          if (item.mode === "active") {
-            await page.mouse.move(0, 0);
-            await page.mouse.up();
-          } else if (item.mode === "hover") {
-            await page.mouse.move(0, 0);
-          }
-        }
-        coverage.push({
-          viewport: viewport.name,
-          state: item.name,
-          section: `state:${item.mode}`,
-          ...counts,
-          inks,
-          stateCheck: true,
-        });
-        runs.push({ viewport: viewport.name, state: item.name });
-      }
-    }
-
-    await call("click", "Normal");
-    for (const interaction of INTERACTIONS) {
-      for (const step of interaction.steps) await call("click", step);
-      await call("waitFor", interaction.ready);
-      await runSurface(interaction.name, "interaction", interaction.scope);
-      if (interaction.overlay) await call("dismiss", interaction.scope);
-      for (const step of interaction.reset) await call("click", step);
+    } else {
+      await runFullPage("normal");
+      if (interactive) await runInteractiveStates();
     }
     await resize(viewport.height);
-    for (const overlay of OVERLAYS) {
+    for (const overlay of overlays) {
       await call("click", overlay.trigger);
       await call("waitFor", overlay.surface);
       await runSurface(overlay.trigger, "overlay", overlay.surface);
@@ -1012,9 +908,7 @@ async function main() {
     gallery = await serveGallery(args.built);
     const { origin } = gallery;
     const results = await runWithConcurrency(tasks, args.concurrency, (task) =>
-      task.kind === "viewport"
-        ? runViewport(browser, origin, task.viewport)
-        : runPreferenceSweep(browser, origin, task.viewport, task.sweep),
+      runSweep(browser, origin, task),
     );
     for (const key of Object.keys(report)) report[key] = results.flatMap((result) => result[key]);
   } finally {
