@@ -7276,6 +7276,9 @@ describe("compaction feedback", () => {
                 update({ sessionUpdate: "usage_update", used: 466075, size: 1048576 });
               }, 80);
             }, 320);
+          } else if (turn === 2) {
+            update({ sessionUpdate: "usage_update", used: 466075, size: 1048576 });
+            send({ id: message.id, error: { code: -32000, message: "transient failure" } });
           } else {
             writeLines([
               { step_index: 12, type: "USER_INPUT", status: "DONE", content: "<USER_REQUEST>\\nhello\\n</USER_REQUEST>" },
@@ -7347,6 +7350,22 @@ describe("compaction feedback", () => {
       });
 
       await new Promise((resolve) => setTimeout(resolve, 160));
+      expect(usageEvents(events, "root-bare").at(-1)).toEqual({
+        contextWindowMaxTokens: 1048576,
+      });
+
+      await connection.send({
+        type: "session.prompt",
+        sessionId: "root-bare",
+        prompt: {
+          clientMessageId: "c-bare-fail",
+          delivery: "auto",
+          input: { type: "message", content: [{ type: "text", text: "fails before output" }] },
+        },
+      });
+      await expect
+        .poll(() => events.find(turnEvent("root-bare", "failed", "acp:c-bare-fail")))
+        .toBeDefined();
       expect(usageEvents(events, "root-bare").at(-1)).toEqual({
         contextWindowMaxTokens: 1048576,
       });
@@ -8024,8 +8043,11 @@ describe("compaction feedback", () => {
             },
           ]);
           setTimeout(() => {
-            update({ sessionUpdate: "compaction_update", compactionId: "native-late", status: "completed" });
+            update({ sessionUpdate: "usage_update", used: 185000, size: 1048576 });
             send({ id: message.id, result: { stopReason: "end_turn" } });
+            setTimeout(() => {
+              update({ sessionUpdate: "compaction_update", compactionId: "native-post-turn", status: "completed" });
+            }, 30);
           }, 320);
         } else if (message.method === "session/close") {
           send({ id: message.id, result: {} });
@@ -8060,6 +8082,10 @@ describe("compaction feedback", () => {
         },
       });
       await expect.poll(() => events.find(turnEvent("root-poll-first", "completed", "acp:pf-1"))).toBeDefined();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(usageEvents(events, "root-poll-first").at(-1)).toEqual({
+        contextWindowMaxTokens: 1048576,
+      });
 
       expect(compactionItems(events, "root-poll-first").filter((item) => item.status === "completed")).toEqual([
         {
@@ -8100,7 +8126,11 @@ describe("compaction feedback", () => {
           promptCount += 1;
           if (promptCount === 1) {
             update({ sessionUpdate: "tool_call", toolCallId: "bg-1", name: "run_command", title: "Run", status: "in_progress", rawInput: { CommandLine: "sleep 1" } });
+            update({ sessionUpdate: "usage_update", used: 466075, size: 1048576 });
             send({ id: message.id, result: { stopReason: "end_turn" } });
+            writeLines([
+              { step_index: 4, source: "SYSTEM", type: "CHECKPOINT", status: "DONE", input_tokens: 90000, cache_read_tokens: 0, content: "# Pre-steer auto" },
+            ]);
           } else if (promptCount === 2) {
             setTimeout(() => {
               send({ id: message.id, error: { code: -32000, message: "steer compact failed" } });
@@ -8114,6 +8144,7 @@ describe("compaction feedback", () => {
             writeLines([
               { step_index: 6, source: "SYSTEM", type: "CHECKPOINT", status: "DONE", input_tokens: 222000, cache_read_tokens: 0, content: "# Steer 1" },
             ]);
+            update({ sessionUpdate: "usage_update", used: 225000, size: 1048576 });
             send({ id: message.id, result: { stopReason: "end_turn" } });
           } else {
             writeLines([
@@ -8203,9 +8234,10 @@ describe("compaction feedback", () => {
       expect(compactionItems(events, "root-steer")).toEqual([
         {
           type: "compaction",
-          id: "agy-steer-compact:compaction:s-fail",
-          status: "loading",
-          trigger: "manual",
+          id: "agy-steer-compact:compaction:step:4",
+          status: "completed",
+          trigger: "auto",
+          preTokens: 90000,
         },
         {
           type: "compaction",
@@ -8216,31 +8248,30 @@ describe("compaction feedback", () => {
         },
         {
           type: "compaction",
-          id: "agy-steer-compact:compaction:s-ok-1",
-          status: "loading",
-          trigger: "manual",
-        },
-        {
-          type: "compaction",
-          id: "agy-steer-compact:compaction:s-ok-1",
+          id: "agy-steer-compact:compaction:step:6",
           status: "completed",
           trigger: "manual",
           preTokens: 222000,
         },
         {
           type: "compaction",
-          id: "agy-steer-compact:compaction:s-ok-2",
-          status: "loading",
-          trigger: "manual",
-        },
-        {
-          type: "compaction",
-          id: "agy-steer-compact:compaction:s-ok-2",
+          id: "agy-steer-compact:compaction:step:7",
           status: "completed",
           trigger: "manual",
           preTokens: 333000,
         },
       ]);
+      expect(
+        usageEvents(events, "root-steer").some(
+          (usage) =>
+            usage.contextWindowMaxTokens === 1048576 &&
+            usage.contextWindowUsedTokens === undefined,
+        ),
+      ).toBe(true);
+      expect(usageEvents(events, "root-steer").at(-1)).toMatchObject({
+        contextWindowUsedTokens: 20000,
+        contextWindowMaxTokens: 1048576,
+      });
     } finally {
       await connection.close();
     }

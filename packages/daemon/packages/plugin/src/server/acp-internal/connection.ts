@@ -1167,7 +1167,6 @@ class AcpRuntime {
       .map((part) => part.text)
       .join("\n");
     this.replayWindow = null;
-    this.suppressStaleCompactionUsage = false;
     this.observerCompletedCompactionsInTurn = 0;
     const turnId = `acp:${input.prompt.clientMessageId}`;
     this.fallbackChunkIds.clear();
@@ -2123,6 +2122,7 @@ class AcpRuntime {
       return;
     }
     if (update.sessionUpdate === "plan") {
+      if (this.replayWindow === null) this.suppressStaleCompactionUsage = false;
       this.fallbackChunkIds.clear();
       this.recordLastAssistantMessage(undefined);
     }
@@ -2810,7 +2810,6 @@ class AcpRuntime {
       );
     }
     if (active.retired || this.retirementFinalized) return;
-    this.observerCompletedCompactionsInTurn = 0;
     this.emitTurnEnd(active.turnId, state, error);
   }
 
@@ -2824,7 +2823,6 @@ class AcpRuntime {
     for (const observer of this.observers) {
       this.runObserverSync("onTurnEnd", () => observer.onTurnEnd?.(outcome));
     }
-    this.observerCompletedCompactionsInTurn = 0;
     this.emitTurnEnd(turnId, state, error);
   }
 
@@ -2885,8 +2883,16 @@ class AcpRuntime {
           return;
         }
         steerStarted = true;
-        this.suppressStaleCompactionUsage = false;
         this.observerCompletedCompactionsInTurn = 0;
+        await this.flushObserversBeforeTimelineOutput();
+        if (
+          this.closing ||
+          this.processFailed ||
+          active.cancelling ||
+          active.deferred !== deferred
+        ) {
+          return;
+        }
         for (const observer of this.observers) {
           this.runObserverSync("onPromptStart", () =>
             observer.onPromptStart?.({

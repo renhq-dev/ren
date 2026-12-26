@@ -207,8 +207,11 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
   private readonly handledTerminalCalls = new Set<string>();
   private readonly seenCheckpointStepIndices = new Set<number>();
   private activeRootTurnId: string | null = null;
-  private activeManualCompact: { id: string; turnId: string; clientMessageId: string } | null =
-    null;
+  private activeManualCompact: {
+    id: string | null;
+    turnId: string;
+    clientMessageId: string;
+  } | null = null;
   private rootLastUserInputWasCompact = false;
   private rootCompactionAwaitingPlanner = false;
   private replayingHistory = false;
@@ -263,22 +266,27 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
       this.rootLastUserInputWasCompact = false;
     }
     if (isManualCompactPrompt(prompt.text) && !this.sawNativeCompaction) {
-      const id = `${this.context.nativeSessionId}:compaction:${prompt.clientMessageId}`;
+      const id =
+        prompt.delivery === "steer"
+          ? null
+          : `${this.context.nativeSessionId}:compaction:${prompt.clientMessageId}`;
       this.activeManualCompact = {
         id,
         turnId: prompt.turnId,
         clientMessageId: prompt.clientMessageId,
       };
-      this.emitEvent({
-        type: "timeline.item",
-        sessionId: this.context.sessionId,
-        item: {
-          type: "compaction",
-          id,
-          status: "loading",
-          trigger: "manual",
-        },
-      });
+      if (id !== null) {
+        this.emitEvent({
+          type: "timeline.item",
+          sessionId: this.context.sessionId,
+          item: {
+            type: "compaction",
+            id,
+            status: "loading",
+            trigger: "manual",
+          },
+        });
+      }
     }
     this.syncCompactionPollingTimer();
   }
@@ -291,7 +299,6 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
   onCompactionUpdate(): void {
     this.sawNativeCompaction = true;
     this.activeManualCompact = null;
-    this.rootCompactionAwaitingPlanner = false;
   }
 
   async onSteerEnd(outcome: {
@@ -302,6 +309,15 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
     if (this.closed || this.inReplay) return;
     await this.enqueueCompaction(async () => {
       await this.pollRootCompactions(true);
+      if (this.rootCompactionAwaitingPlanner) {
+        this.emitEvent({
+          type: "session.usage",
+          sessionId: this.context.sessionId,
+          turnId: outcome.turnId,
+          usage: {},
+        });
+        this.rootCompactionAwaitingPlanner = false;
+      }
       if (this.activeManualCompact?.clientMessageId === outcome.clientMessageId) {
         this.activeManualCompact = null;
       }
@@ -344,7 +360,7 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
     if (this.inReplay) return;
     await this.enqueueCompaction(async () => {
       await this.pollRootCompactions(true);
-      if (this.rootCompactionAwaitingPlanner && !this.sawNativeCompaction) {
+      if (this.rootCompactionAwaitingPlanner) {
         this.emitEvent({
           type: "session.usage",
           sessionId: this.context.sessionId,
