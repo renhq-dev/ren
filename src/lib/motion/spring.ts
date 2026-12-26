@@ -227,21 +227,9 @@ export class Spring {
   }
 
   setTarget(target: number, preset?: SpringPreset): void {
-    if (Number.isFinite(target)) {
-      const prevTarget = this.target;
-      const curOffset = this.currentOffset();
-      let nextOffset: number;
-      if (this.value !== this.syncedValue) {
-        nextOffset = this.value - target;
-      } else {
-        const byDelta = prevTarget - target + curOffset;
-        const byValue = prevTarget + curOffset - target;
-        const preferred =
-          Math.abs(prevTarget - target) <= Math.abs(prevTarget + curOffset) ? byDelta : byValue;
-        nextOffset = Number.isFinite(preferred) ? preferred : this.value - target;
-      }
+    if (Number.isFinite(target) && target !== this.target) {
       this.target = target;
-      this.offset = nextOffset;
+      this.offset = this.value - target;
       this.syncedValue = this.value;
       this.syncedTarget = target;
     }

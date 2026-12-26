@@ -919,6 +919,17 @@ describe("pointerDrag and axisDrag state-machine fuzz", () => {
     expect(retargeted.value).toBe(1);
     expect(retargeted.velocity).toBe(0);
 
+    const restingRetarget = new Spring(100);
+    restingRetarget.setTarget(1e20);
+    restingRetarget.setTarget(100);
+    expect(restingRetarget.isAtRest()).toBe(true);
+    restingRetarget.step(1 / 60);
+    expect([restingRetarget.value, restingRetarget.velocity, restingRetarget.isAtRest()]).toEqual([
+      100,
+      0,
+      true,
+    ]);
+
     expect(
       computeAutoScrollVelocity(
         Number.NaN,
