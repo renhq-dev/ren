@@ -285,7 +285,7 @@
     },
     {
       "source": "API key",
-      "target": "Clave API",
+      "target": "Clave de API",
       "notes": "Pay-per-token fallback API key."
     },
     {
