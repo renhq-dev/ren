@@ -67,6 +67,15 @@ const FORBIDDEN_KEYS = ["__proto__", "constructor", "prototype"] as const;
 const SCOPES: readonly InstructionsScope[] = ["harness", "family", "model"];
 const SORT_MODES = ["attention", "recent", "name", "bogus", "", null, 42] as const;
 const LOCATION_KINDS = ["workspace", "worktree", "directory", "bogus", null, 7] as const;
+const DATE_SAMPLES = [
+  "2026-12-26T00:00:00.000Z",
+  "not-a-date",
+  "9999-99-99T99:99:99Z",
+  "",
+  "1970-01-01",
+  null,
+  12345,
+] as const;
 
 interface SeededRng {
   readonly seed: number;
@@ -95,8 +104,37 @@ function createRng(seed: number): SeededRng {
   return { seed: seed >>> 0, next, int, bool, pick };
 }
 
+function safeSerialize(value: unknown): string {
+  const seen = new WeakSet();
+  try {
+    return JSON.stringify(value, (_key, val: unknown) => {
+      if (typeof val === "bigint") return `${val}n`;
+      if (typeof val === "number" && !Number.isFinite(val)) return String(val);
+      if (typeof val === "object" && val !== null) {
+        if (seen.has(val)) return "[Circular]";
+        seen.add(val);
+      }
+      return val;
+    });
+  } catch {
+    return "[Unserializable]";
+  }
+}
+
 function failFuzz(suite: string, seed: number, detail: string, input: unknown): never {
-  throw new Error(`[${suite} seed=${seed}] ${detail} | input=${JSON.stringify(input)}`);
+  throw new Error(`[${suite} seed=${seed}] ${detail} | input=${safeSerialize(input)}`);
+}
+
+function withFuzzContext<T>(suite: string, seed: number, input: unknown, fn: () => T): T {
+  try {
+    return fn();
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    if (detail.includes(`seed=${seed}`) && detail.includes("| input=")) throw err;
+    throw new Error(`[${suite} seed=${seed}] ${detail} | input=${safeSerialize(input)}`, {
+      cause: err,
+    });
+  }
 }
 
 function randomAdversarialString(rng: SeededRng): string {
@@ -146,6 +184,7 @@ function randomHostileValue(rng: SeededRng, depth = 0): unknown {
       Number.NaN,
       Number.POSITIVE_INFINITY,
       Number.NEGATIVE_INFINITY,
+      2 ** 53,
       Number.MAX_SAFE_INTEGER + 10,
     ]);
   }
@@ -165,6 +204,40 @@ function randomHostileValue(rng: SeededRng, depth = 0): unknown {
     entries.push([randomAdversarialString(rng), randomHostileValue(rng, depth + 1)]);
   }
   return Object.fromEntries(entries);
+}
+
+function randomInstructionsTable(rng: SeededRng): unknown {
+  if (rng.bool(0.15)) return rng.pick([null, [], "bad", 42]);
+  const base: Record<string, unknown> = rng.bool(0.35)
+    ? (JSON.parse(
+        `{"__proto__":{"text":"evil","updatedAt":"2026-01-01T00:00:00Z"},"constructor":{"text":"bad","updatedAt":"x"},"prototype":{"text":"bad","updatedAt":"x"}}`,
+      ) as Record<string, unknown>)
+    : {};
+  const count = 1 + rng.int(6);
+  for (let i = 0; i < count; i++) {
+    const key = rng.bool(0.5) ? `key-${rng.int(5)}` : randomAdversarialString(rng);
+    if (key === "__proto__") continue;
+    base[key] = rng.bool(0.2)
+      ? randomHostileValue(rng, 2)
+      : {
+          text: rng.bool(0.25)
+            ? "t".repeat(MAX_INSTRUCTIONS + 1)
+            : rng.bool(0.2)
+              ? 123
+              : `instruction ${rng.int(20)}`,
+          updatedAt: rng.pick(DATE_SAMPLES),
+        };
+  }
+  return base;
+}
+
+function randomHostileInstructionsFile(rng: SeededRng): unknown {
+  if (rng.bool(0.15)) return randomHostileValue(rng, 0);
+  return {
+    harnesses: randomInstructionsTable(rng),
+    families: randomInstructionsTable(rng),
+    models: randomInstructionsTable(rng),
+  };
 }
 
 function randomHostileSidebarPayload(rng: SeededRng): unknown {
@@ -240,6 +313,7 @@ function randomHostileSidebarPayload(rng: SeededRng): unknown {
       5,
       1.9,
       -3,
+      2 ** 53,
       Number.NaN,
       Number.POSITIVE_INFINITY,
       Number.NEGATIVE_INFINITY,
@@ -274,6 +348,177 @@ function randomHostileSidebarPayload(rng: SeededRng): unknown {
   };
 }
 
+function randomStructuredRpcPayload(rng: SeededRng): unknown {
+  const kind = rng.int(11);
+  if (kind === 0) {
+    return rng.pick([
+      { kind: "model", provider: randomAdversarialString(rng), model: "gpt-6" },
+      { kind: "none" },
+      { kind: "loading" },
+      { kind: "not-installed" },
+      { kind: "bogus", provider: 1 },
+    ]);
+  }
+  if (kind === 1) return randomHostileInstructionsFile(rng);
+  if (kind === 2) {
+    return {
+      scope: rng.pick([...SCOPES, "bogus", null]),
+      key: randomAdversarialString(rng),
+      ...(rng.bool(0.4)
+        ? { remove: rng.pick([true, false, "yes"]) }
+        : { text: randomAdversarialString(rng) }),
+    };
+  }
+  if (kind === 3) {
+    return {
+      provider: rng.pick(["claude", "codex", null, 7]),
+      at: rng.pick(DATE_SAMPLES),
+    };
+  }
+  if (kind === 4) {
+    const eventKind = rng.pick([
+      "check_failed",
+      "checks_finished",
+      "review_or_comment",
+      "ready_to_merge",
+      "conflicts",
+      "merged_or_closed",
+      "workflow_finished",
+      "after_merge",
+      "watch_error",
+      "unknown",
+    ]);
+    return {
+      kind: eventKind,
+      repo: "owner/repo",
+      number: rng.pick([1, 42, Number.NaN, "bad"]),
+      title: "PR title",
+      headSha: rng.pick(["abc123", null, 9]),
+      pending: rng.pick([0, 2, Number.POSITIVE_INFINITY]),
+      passed: rng.pick([1, 0, Number.NaN]),
+      check: { name: "ci", url: null, description: rng.pick([null, "ok", 4]) },
+      failed: [{ name: "lint", url: null, description: null }],
+      other: [{ name: "skip", url: null, description: null, state: rng.pick(["skipped", "bad"]) }],
+      author: "alice",
+      type: rng.pick(["review", "review_comment", "comment", "bogus"]),
+      state: rng.pick(["merged", "closed", null, "bad"]),
+      path: null,
+      line: rng.pick([10, null, Number.NaN]),
+      url: null,
+      excerpt: "lgtm",
+      mergeState: "CLEAN",
+      mergeCommitSha: null,
+      workflow: "ci",
+      conclusion: "success",
+      runId: rng.pick([99, Number.NaN]),
+      sha: "deadbeef",
+      target: "deploy",
+      finished: [{ name: "job", url: null }],
+      missing: ["check"],
+      message: "err",
+    };
+  }
+  if (kind === 5) {
+    const status = {
+      url: "https://github.com/o/r/pull/1",
+      repo: "o/r",
+      number: rng.pick([1, Number.NaN]),
+      title: "PR",
+      state: rng.pick(["open", "merged", "closed", "bad"]),
+      isDraft: rng.bool(),
+      headSha: null,
+      checks: {
+        total: 1,
+        passed: 1,
+        pending: 0,
+        failed: [],
+        other: 0,
+        ignored: 0,
+      },
+      reviewDecision: null,
+      comments: 0,
+      mergeStateStatus: null,
+      mergeable: null,
+      autoMerge: false,
+      inMergeQueue: false,
+      workflowRun: rng.bool(0.5)
+        ? { name: "ci", status: "completed", conclusion: "success", url: null }
+        : null,
+      fetchedAt: rng.pick(DATE_SAMPLES),
+      error: null,
+      watching: true,
+      afterMerge: rng.bool(0.5) ? ["deploy"] : null,
+    };
+    return rng.bool(0.5)
+      ? status
+      : {
+          id: "pw-1",
+          agentId: "ag-1",
+          prs: ["https://github.com/o/r/pull/1"],
+          wakeOn: [rng.pick(["check_failed", "ready_to_merge", "bad"])],
+          workflow: null,
+          ignore: [],
+          startedAt: rng.pick(DATE_SAMPLES),
+          status: rng.pick(["active", "ended", "bad"]),
+          endReason: rng.pick(["merged", null, "bad"]),
+          endedAt: rng.pick(DATE_SAMPLES),
+          endDetail: null,
+          statuses: [status],
+          wakes: [
+            {
+              seq: rng.pick([1, Number.NaN]),
+              messageId: "pr-watch:pw-1:1",
+              at: rng.pick(DATE_SAMPLES),
+              events: [],
+              ending: null,
+            },
+          ],
+        };
+  }
+  if (kind === 6) return randomHostileSidebarPayload(rng);
+  if (kind === 7) {
+    return {
+      saved: rng.bool(),
+      state: normalizeSidebarState(randomHostileSidebarPayload(rng)),
+    };
+  }
+  if (kind === 8) {
+    const skill = {
+      name: randomAdversarialString(rng),
+      description: "desc",
+      paths: ["/tmp/a"],
+      providers: ["codex"],
+      modelInvocable: true,
+      userInvocable: true,
+      on: rng.bool(),
+    };
+    return {
+      skills: { builtIn: [skill], personal: [skill] },
+      confirm: ["a"],
+      builtIn: [skill],
+      personal: [skill],
+    };
+  }
+  if (kind === 9) {
+    return {
+      harness: rng.pick(["claude", "codex", "gemini", "bogus"]),
+      apiKey: randomAdversarialString(rng),
+      mode: rng.pick(["api-key", "subscription", "bogus"]),
+      hasKey: rng.bool(),
+      hint: rng.pick(["sk-***", null, 5]),
+      keySince: rng.pick(DATE_SAMPLES),
+      changed: rng.bool(),
+    };
+  }
+  return rng.pick([
+    {},
+    JSON.parse('{"__proto__":{"polluted":true}}') as unknown,
+    { watchId: randomAdversarialString(rng), pr: randomAdversarialString(rng) },
+    { names: [randomAdversarialString(rng)], on: rng.bool(), confirmed: [] },
+    { threadId: randomAdversarialString(rng) },
+  ]);
+}
+
 function assertCleanMap(map: Record<string, unknown>, suite: string, seed: number, label: string) {
   if (Object.getPrototypeOf(map) !== Object.prototype) {
     failFuzz(suite, seed, `${label} prototype chain mutated`, Object.getPrototypeOf(map));
@@ -282,6 +527,35 @@ function assertCleanMap(map: Record<string, unknown>, suite: string, seed: numbe
     if (Object.hasOwn(map, key)) {
       failFuzz(suite, seed, `${label} contains forbidden own key ${key}`, Object.keys(map));
     }
+  }
+}
+
+function assertRecursivePrototypesClean(
+  value: unknown,
+  suite: string,
+  seed: number,
+  label: string,
+  seen = new WeakSet(),
+): void {
+  if (!value || typeof value !== "object") return;
+  if (seen.has(value)) return;
+  seen.add(value);
+  const proto = Object.getPrototypeOf(value);
+  if (Array.isArray(value)) {
+    if (proto !== Array.prototype) {
+      failFuzz(suite, seed, `${label} array prototype mutated`, proto);
+    }
+    for (const item of value) assertRecursivePrototypesClean(item, suite, seed, label, seen);
+    return;
+  }
+  if (proto !== Object.prototype) {
+    failFuzz(suite, seed, `${label} object prototype mutated`, proto);
+  }
+  if (Object.hasOwn(value, "__proto__")) {
+    failFuzz(suite, seed, `${label} retained own __proto__ key`, Object.keys(value));
+  }
+  for (const v of Object.values(value)) {
+    assertRecursivePrototypesClean(v, suite, seed, label, seen);
   }
 }
 
@@ -439,25 +713,29 @@ describe("protocol wire normalizers and Zod RPC schema fuzzing", () => {
               7,
               -1,
               3.8,
+              2 ** 53,
               Number.NaN,
               Number.POSITIVE_INFINITY,
               Number.NEGATIVE_INFINITY,
             ])
           : undefined;
-        const normalized = normalizeSidebarState(raw, revOverride);
-        assertSidebarInvariants(normalized, seed, raw, revOverride);
-        checked += 1;
-
         const rawLoc = randomHostileValue(rng, 1);
-        const loc = normalizeLocation(rawLoc);
-        if (loc !== null) {
-          if (
-            typeof locationKey(loc) !== "string" ||
-            JSON.stringify(normalizeLocation(loc)) !== JSON.stringify(loc)
-          ) {
-            failFuzz("sidebar", seed, "normalizeLocation was not idempotent", { rawLoc, loc });
+
+        withFuzzContext("sidebar", seed, { iter: i, raw, revOverride, rawLoc }, () => {
+          const normalized = normalizeSidebarState(raw, revOverride);
+          assertSidebarInvariants(normalized, seed, raw, revOverride);
+
+          const loc = normalizeLocation(rawLoc);
+          if (loc !== null) {
+            if (
+              typeof locationKey(loc) !== "string" ||
+              JSON.stringify(normalizeLocation(loc)) !== JSON.stringify(loc)
+            ) {
+              failFuzz("sidebar", seed, "normalizeLocation was not idempotent", { rawLoc, loc });
+            }
           }
-        }
+        });
+        checked += 1;
       }
     }
 
@@ -465,7 +743,7 @@ describe("protocol wire normalizers and Zod RPC schema fuzzing", () => {
     assertObjectPrototypeUnpolluted();
   });
 
-  it("covers sidebar regressions: boundary truncation idempotency, __proto__ prototype mutation, and DEFAULT_SIDEBAR_STATE isolation", () => {
+  it("covers sidebar regressions: boundary truncation idempotency, __proto__ mutation, unsafe rev, and DEFAULT_SIDEBAR_STATE isolation", () => {
     const boundaryId = `${"a".repeat(MAX_FOLDER_ID_LEN - 1)}   trailing`;
     const boundaryName = `${"b".repeat(MAX_FOLDER_NAME_LEN - 1)}   trailing`;
     const once = normalizeSidebarState({
@@ -492,6 +770,13 @@ describe("protocol wire normalizers and Zod RPC schema fuzzing", () => {
     expect(clean.agentFolders).toEqual({});
     expect(clean.projectDefaults).toBeUndefined();
 
+    expect(normalizeSidebarState({ rev: 2 ** 53 }).rev).toBe(0);
+    expect(normalizeSidebarState({}, 2 ** 53).rev).toBe(0);
+    expect(normalizeSidebarState(null, 2 ** 53).rev).toBe(0);
+    expect(normalizeSidebarState({ rev: Number.MAX_SAFE_INTEGER }).rev).toBe(
+      Number.MAX_SAFE_INTEGER,
+    );
+
     const empty = normalizeSidebarState(null, -5);
     expect(empty.rev).toBe(0);
     empty.pinnedIds.push("mutated");
@@ -505,25 +790,14 @@ describe("protocol wire normalizers and Zod RPC schema fuzzing", () => {
     const familyOf = (model: string) =>
       model.startsWith("fam-") ? { key: model.slice(4), label: model } : null;
 
+    let populatedFilesParsed = 0;
     for (const seed of INSTRUCTIONS_SEEDS) {
       const rng = createRng(seed);
       let file: InstructionsFile = emptyInstructions();
       let opens = parseAppliedOpens(null);
 
       for (let i = 0; i < 60; i++) {
-        const hostileFile = randomHostileValue(rng, 0);
-        const parsedFile = parseInstructionsFile(hostileFile);
-        expect(parseInstructionsFile(parsedFile)).toEqual(parsedFile);
-        expect(InstructionsFileSchema.safeParse(parsedFile).success).toBe(true);
-        for (const table of [parsedFile.harnesses, parsedFile.families, parsedFile.models]) {
-          assertCleanMap(table, "instructions", seed, "parsedTable");
-          for (const [k, v] of Object.entries(table)) {
-            if (k.trim().length === 0 || k.length > 200 || v.text.length > MAX_INSTRUCTIONS) {
-              failFuzz("instructions", seed, "parsed entry violated bounds", { k, v });
-            }
-          }
-        }
-
+        const hostileFile = randomHostileInstructionsFile(rng);
         const rawChange = rng.bool(0.5)
           ? {
               scope: rng.bool(0.85) ? rng.pick(SCOPES) : randomAdversarialString(rng),
@@ -531,95 +805,123 @@ describe("protocol wire normalizers and Zod RPC schema fuzzing", () => {
               ...(rng.bool(0.25) ? { remove: true } : { text: randomAdversarialString(rng) }),
             }
           : randomHostileValue(rng, 1);
-
-        const parsedChange = parseInstructionsChange(rawChange);
-        const zodChange = InstructionsChangeSchema.safeParse(rawChange);
-        if (parsedChange !== null && !zodChange.success) {
-          failFuzz("instructions", seed, "parseInstructionsChange accepted value rejected by Zod", {
-            rawChange,
-            parsedChange,
-          });
-        }
-
-        const candidate = (parsedChange ?? rawChange) as InstructionsChange;
-        const snapshotBefore = JSON.stringify(file);
-        const next = applyInstructionsChange(file, candidate, "2026-12-26T00:00:00.000Z");
-        expect(JSON.stringify(file)).toBe(snapshotBefore);
-
-        for (const table of [next.harnesses, next.families, next.models]) {
-          assertCleanMap(table, "instructions", seed, "appliedTable");
-          for (const [k, v] of Object.entries(table)) {
-            if (k.trim().length === 0 || k.length > 200 || v.text.length > MAX_INSTRUCTIONS) {
-              failFuzz("instructions", seed, "applyInstructionsChange violated bounds", {
-                k,
-                len: v.text.length,
-                candidate,
-              });
-            }
-          }
-        }
-        file = next;
-
-        const scope = rng.pick(SCOPES);
-        const probeKey = rng.pick([...FORBIDDEN_KEYS, "toString", "valueOf", "k0", ""]);
-        const looked = instructionsEntry(file, scope, probeKey);
-        if (
-          looked !== null &&
-          (typeof looked.text !== "string" || typeof looked.updatedAt !== "string")
-        ) {
-          failFuzz("instructions", seed, "instructionsEntry leaked non-entry value", {
-            scope,
-            probeKey,
-            looked,
-          });
-        }
-
-        const layers = resolveLayers(
-          file,
-          rng.pick(["toString", "constructor", "k0", "claude"]),
-          rng.bool(0.2) ? null : rng.pick(["fam-toString", "fam-k0", "constructor", "k1"]),
-          familyOf,
-        );
-        expect(layers.length).toBeLessThanOrEqual(2);
-        for (const layer of layers) {
-          expect(layer.text.length).toBeGreaterThan(0);
-        }
-
         const rawOpens = randomHostileValue(rng, 1);
-        const parsedOpens = parseAppliedOpens(rawOpens);
-        assertCleanMap(parsedOpens, "instructions", seed, "parsedOpens");
-
         const limit = rng.pick([0, -2, Number.NaN, 1, 5, 10]);
         const openKey = randomAdversarialString(rng);
-        const prevLen = Object.keys(opens).length;
-        opens = recordAppliedOpen(
-          opens,
-          openKey,
-          { provider: "claude", at: `2026-12-26T00:00:${String(i).padStart(2, "0")}Z` },
-          limit,
-        );
-        assertCleanMap(opens, "instructions", seed, "recordedOpens");
-        const validOpenKey =
-          openKey.trim().length > 0 &&
-          openKey.length <= 200 &&
-          !(FORBIDDEN_KEYS as readonly string[]).includes(openKey);
-        if (validOpenKey && Number.isFinite(limit) && limit >= 0) {
-          if (Object.keys(opens).length > limit) {
-            failFuzz("instructions", seed, "recordAppliedOpen exceeded limit", {
+
+        withFuzzContext(
+          "instructions",
+          seed,
+          { iter: i, hostileFile, rawChange, openKey, limit },
+          () => {
+            const parsedFile = parseInstructionsFile(hostileFile);
+            expect(parseInstructionsFile(parsedFile)).toEqual(parsedFile);
+            expect(InstructionsFileSchema.safeParse(parsedFile).success).toBe(true);
+            let totalEntries = 0;
+            for (const table of [parsedFile.harnesses, parsedFile.families, parsedFile.models]) {
+              assertCleanMap(table, "instructions", seed, "parsedTable");
+              for (const [k, v] of Object.entries(table)) {
+                totalEntries += 1;
+                if (k.trim().length === 0 || k.length > 200 || v.text.length > MAX_INSTRUCTIONS) {
+                  failFuzz("instructions", seed, "parsed entry violated bounds", { k, v });
+                }
+              }
+            }
+            if (totalEntries > 0) populatedFilesParsed += 1;
+
+            const parsedChange = parseInstructionsChange(rawChange);
+            const zodChange = InstructionsChangeSchema.safeParse(rawChange);
+            if (parsedChange !== null && !zodChange.success) {
+              failFuzz(
+                "instructions",
+                seed,
+                "parseInstructionsChange accepted value rejected by Zod",
+                {
+                  rawChange,
+                  parsedChange,
+                },
+              );
+            }
+
+            const candidate = (parsedChange ?? rawChange) as InstructionsChange;
+            const snapshotBefore = JSON.stringify(file);
+            const next = applyInstructionsChange(file, candidate, "2026-12-26T00:00:00.000Z");
+            expect(JSON.stringify(file)).toBe(snapshotBefore);
+
+            for (const table of [next.harnesses, next.families, next.models]) {
+              assertCleanMap(table, "instructions", seed, "appliedTable");
+              for (const [k, v] of Object.entries(table)) {
+                if (k.trim().length === 0 || k.length > 200 || v.text.length > MAX_INSTRUCTIONS) {
+                  failFuzz("instructions", seed, "applyInstructionsChange violated bounds", {
+                    k,
+                    len: v.text.length,
+                    candidate,
+                  });
+                }
+              }
+            }
+            file = next;
+
+            const scope = rng.pick(SCOPES);
+            const probeKey = rng.pick([...FORBIDDEN_KEYS, "toString", "valueOf", "k0", ""]);
+            const looked = instructionsEntry(file, scope, probeKey);
+            if (
+              looked !== null &&
+              (typeof looked.text !== "string" || typeof looked.updatedAt !== "string")
+            ) {
+              failFuzz("instructions", seed, "instructionsEntry leaked non-entry value", {
+                scope,
+                probeKey,
+                looked,
+              });
+            }
+
+            const layers = resolveLayers(
+              file,
+              rng.pick(["toString", "constructor", "k0", "claude"]),
+              rng.bool(0.2) ? null : rng.pick(["fam-toString", "fam-k0", "constructor", "k1"]),
+              familyOf,
+            );
+            expect(layers.length).toBeLessThanOrEqual(2);
+            for (const layer of layers) {
+              expect(layer.text.length).toBeGreaterThan(0);
+            }
+
+            const parsedOpens = parseAppliedOpens(rawOpens);
+            assertCleanMap(parsedOpens, "instructions", seed, "parsedOpens");
+
+            const prevLen = Object.keys(opens).length;
+            opens = recordAppliedOpen(
+              opens,
+              openKey,
+              { provider: "claude", at: `2026-12-26T00:00:${String(i).padStart(2, "0")}Z` },
               limit,
-              count: Object.keys(opens).length,
-            });
-          }
-        } else if (!validOpenKey && Object.keys(opens).length !== prevLen) {
-          failFuzz("instructions", seed, "recordAppliedOpen mutated map on invalid key", {
-            openKey,
-            prevLen,
-            nextLen: Object.keys(opens).length,
-          });
-        }
+            );
+            assertCleanMap(opens, "instructions", seed, "recordedOpens");
+            const validOpenKey =
+              openKey.trim().length > 0 &&
+              openKey.length <= 200 &&
+              !(FORBIDDEN_KEYS as readonly string[]).includes(openKey);
+            if (validOpenKey && Number.isFinite(limit) && limit >= 0) {
+              if (Object.keys(opens).length > limit) {
+                failFuzz("instructions", seed, "recordAppliedOpen exceeded limit", {
+                  limit,
+                  count: Object.keys(opens).length,
+                });
+              }
+            } else if (!validOpenKey && Object.keys(opens).length !== prevLen) {
+              failFuzz("instructions", seed, "recordAppliedOpen mutated map on invalid key", {
+                openKey,
+                prevLen,
+                nextLen: Object.keys(opens).length,
+              });
+            }
+          },
+        );
       }
     }
 
+    expect(populatedFilesParsed).toBeGreaterThan(0);
     assertObjectPrototypeUnpolluted();
   });
 
@@ -666,37 +968,40 @@ describe("protocol wire normalizers and Zod RPC schema fuzzing", () => {
         const seq = rng.bool(0.15)
           ? rng.pick([1, 2, 999_999, Number.MAX_SAFE_INTEGER])
           : 1 + rng.int(1_000_000);
-        const encoded = wakeMessageId(watchId, seq);
-        const parsed = parseWakeMessageId(encoded);
-        if (!parsed || parsed.watchId !== watchId || parsed.seq !== seq) {
-          failFuzz("pr-watch", seed, "wakeMessageId failed round-trip", {
-            watchId,
-            seq,
-            encoded,
-            parsed,
-          });
-        }
-        expect(wakeMessageId(parsed.watchId, parsed.seq)).toBe(encoded);
-
-        const workId = prWatchWorkId(watchId, `https://github.com/org/repo/pull/${seq}`);
-        expect(workId.startsWith(`${watchId}:`)).toBe(true);
-
         const hostile = rng.bool(0.5)
           ? randomHostileValue(rng, 2)
           : `pr-watch:${randomAdversarialString(rng)}:${randomAdversarialString(rng)}`;
-        const hostileParsed = parseWakeMessageId(hostile as string);
-        if (
-          hostileParsed !== null &&
-          (hostileParsed.watchId.length === 0 ||
-            !Number.isSafeInteger(hostileParsed.seq) ||
-            hostileParsed.seq < 1 ||
-            wakeMessageId(hostileParsed.watchId, hostileParsed.seq) !== hostile)
-        ) {
-          failFuzz("pr-watch", seed, "hostile parseWakeMessageId did not round-trip", {
-            hostile,
-            hostileParsed,
-          });
-        }
+
+        withFuzzContext("pr-watch", seed, { iter: i, watchId, seq, hostile }, () => {
+          const encoded = wakeMessageId(watchId, seq);
+          const parsed = parseWakeMessageId(encoded);
+          if (!parsed || parsed.watchId !== watchId || parsed.seq !== seq) {
+            failFuzz("pr-watch", seed, "wakeMessageId failed round-trip", {
+              watchId,
+              seq,
+              encoded,
+              parsed,
+            });
+          }
+          expect(wakeMessageId(parsed.watchId, parsed.seq)).toBe(encoded);
+
+          const workId = prWatchWorkId(watchId, `https://github.com/org/repo/pull/${seq}`);
+          expect(workId.startsWith(`${watchId}:`)).toBe(true);
+
+          const hostileParsed = parseWakeMessageId(hostile as string);
+          if (
+            hostileParsed !== null &&
+            (hostileParsed.watchId.length === 0 ||
+              !Number.isSafeInteger(hostileParsed.seq) ||
+              hostileParsed.seq < 1 ||
+              wakeMessageId(hostileParsed.watchId, hostileParsed.seq) !== hostile)
+          ) {
+            failFuzz("pr-watch", seed, "hostile parseWakeMessageId did not round-trip", {
+              hostile,
+              hostileParsed,
+            });
+          }
+        });
       }
     }
 
@@ -726,30 +1031,31 @@ describe("protocol wire normalizers and Zod RPC schema fuzzing", () => {
     }
   });
 
-  it("fuzzes all exported Zod RPC schemas across hostile JSON payloads without uncaught exceptions or prototype pollution", () => {
+  it("fuzzes all exported Zod RPC schemas across both structured and arbitrary hostile payloads", () => {
+    let acceptedStructured = 0;
+    let rejectedPayloads = 0;
     for (const seed of SCHEMA_SEEDS) {
       const rng = createRng(seed);
       for (let i = 0; i < 40; i++) {
-        const hostile = randomHostileValue(rng, 0);
+        const payload = rng.bool(0.65)
+          ? randomStructuredRpcPayload(rng)
+          : randomHostileValue(rng, 0);
         for (const [name, schema] of ALL_EXPORTED_SCHEMAS) {
-          let result: { readonly success: boolean; readonly data?: unknown };
-          try {
-            result = schema.safeParse(hostile);
-          } catch (err) {
-            failFuzz("rpc-schemas", seed, `${name}.safeParse threw: ${String(err)}`, hostile);
-          }
-          if (
-            result.success &&
-            result.data &&
-            typeof result.data === "object" &&
-            Object.getPrototypeOf(result.data) === null
-          ) {
-            failFuzz("rpc-schemas", seed, `${name} returned null-prototype object`, hostile);
-          }
+          withFuzzContext("rpc-schemas", seed, { iter: i, schema: name, payload }, () => {
+            const result = schema.safeParse(payload);
+            if (result.success) {
+              acceptedStructured += 1;
+              assertRecursivePrototypesClean(result.data, "rpc-schemas", seed, name);
+            } else {
+              rejectedPayloads += 1;
+            }
+          });
         }
       }
     }
 
+    expect(acceptedStructured).toBeGreaterThan(0);
+    expect(rejectedPayloads).toBeGreaterThan(0);
     expect(EmptyRpcInputSchema.safeParse(JSON.parse('{"__proto__":{}}')).success).toBe(false);
     expect(SidebarSaveInputSchema.safeParse({ rev: Number.NaN }).success).toBe(false);
     expect(SidebarSaveInputSchema.safeParse({ rev: Number.POSITIVE_INFINITY }).success).toBe(false);

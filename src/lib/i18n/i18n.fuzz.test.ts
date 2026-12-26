@@ -38,6 +38,7 @@ import {
   selectPluralCategory,
   type CompiledCatalog,
   type MessageParams,
+  type PlainToken,
   type PluralCategory,
   type PluralMessage,
   type RichNode,
@@ -186,8 +187,35 @@ const LOCALE_FRAGMENTS = [
   "en-" + "a".repeat(200),
 ] as const;
 
+function safeSerialize(value: unknown): string {
+  const seen = new WeakSet<object>();
+  try {
+    return JSON.stringify(value, (_key, val: unknown) => {
+      if (typeof val === "bigint") return `${val}n`;
+      if (typeof val === "number" && !Number.isFinite(val)) return String(val);
+      if (typeof val === "object" && val !== null) {
+        if (seen.has(val)) return "[Circular]";
+        seen.add(val);
+      }
+      return val;
+    });
+  } catch {
+    return "[Unserializable]";
+  }
+}
+
 function failContext(detail: string, input: unknown): never {
-  throw new Error(`${detail} | input=${JSON.stringify(input)}`);
+  throw new Error(`${detail} | input=${safeSerialize(input)}`);
+}
+
+function withCaseContext<T>(label: string, input: unknown, fn: () => T): T {
+  try {
+    return fn();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("| input=")) throw err;
+    throw new Error(`${label}: ${msg} | input=${safeSerialize(input)}`, { cause: err });
+  }
 }
 
 function randomTemplate(rng: SeededPrng): string {
@@ -301,9 +329,6 @@ function createMemoryStorage(initial: Record<string, string> = {}) {
     removeItem(key: string) {
       map.delete(key);
     },
-    snapshot() {
-      return Object.fromEntries(map.entries());
-    },
   };
 }
 
@@ -335,75 +360,126 @@ afterAll(() => {
 
 describe("i18n message, locale, formatter, and runtime fuzzing", () => {
   it("fuzzes plain and rich message parsers, plurals, and param formatting without stack overflows or prototype leaks", async () => {
+    let checked = 0;
     for (const seed of MESSAGE_SEEDS) {
       await runSeeded("i18n-messages", seed, (rng) => {
         for (let i = 0; i < 160; i++) {
           const template = rng.bool(0.25)
             ? randomValidRichTemplate(rng, rng.bool(0.15) ? 40 : 8)
             : randomTemplate(rng);
-
-          try {
-            const tokens = parsePlainMessage(template);
-            const expectedParams = new Set<string>();
-            for (const token of tokens) {
-              if (token.type === "text") {
-                if (token.value.length === 0) failContext("empty plain text token", template);
-              } else {
-                if (!PARAM_NAME_RE.test(token.name)) {
-                  failContext("invalid plain param token", { token, template });
-                }
-                expectedParams.add(token.name);
-              }
-            }
-            expect(extractPlainParams(template)).toEqual(
-              [...expectedParams].sort((a, b) => a.localeCompare(b)),
-            );
-          } catch (err) {
-            if (!(err instanceof Error) || err instanceof RangeError || err instanceof TypeError) {
-              failContext(`unexpected plain parser error: ${String(err)}`, template);
-            }
-          }
-
-          try {
-            const ast = parseRichMessage(template);
-            const walk = assertRichAstWellFormed(ast, new Set(), 0, template);
-            expect(walk.maxDepth).toBeLessThanOrEqual(MAX_RICH_DEPTH);
-            const structure = extractRichStructure(template);
-            expect(structure.params).toEqual([...walk.params].sort((a, b) => a.localeCompare(b)));
-            expect(structure.slots).toEqual([...walk.slots].sort((a, b) => a.localeCompare(b)));
-          } catch (err) {
-            if (!(err instanceof Error) || err instanceof RangeError || err instanceof TypeError) {
-              failContext(`unexpected rich parser error: ${String(err)}`, template);
-            }
-          }
-
-          const emptyParams: MessageParams = {};
-          const formattedEmpty = formatPlainTemplate(template, emptyParams, getNumberFormat("en"));
-          expect(typeof formattedEmpty).toBe("string");
-          if (formattedEmpty.includes("[native code]") || formattedEmpty.includes("function ")) {
-            failContext("prototype function leaked into formatted output", {
-              template,
-              formattedEmpty,
-            });
-          }
-
           const count = rng.pick(EXTREME_COUNTS);
           const locale = rng.pick(ALL_RUNTIME_LOCALES);
-          const cat = selectPluralCategory(locale, count);
-          expect(PLURAL_SET.has(cat)).toBe(true);
-          const pluralMsg: PluralMessage = {
-            ...(rng.bool(0.4) ? { one: "one {count}" } : {}),
-            ...(rng.bool(0.3) ? { many: "many {count}" } : {}),
-            other: "other {count}",
-          };
-          const branch = selectPluralBranch(locale, pluralMsg, count);
-          expect(typeof branch).toBe("string");
-          const formattedNum = formatParamValue(count, getNumberFormat(locale));
-          expect(typeof formattedNum).toBe("string");
+
+          withCaseContext(`iter=${i}`, { template, count, locale }, () => {
+            let plainTokens: readonly PlainToken[] | null = null;
+            try {
+              plainTokens = parsePlainMessage(template);
+            } catch (err) {
+              if (
+                !(err instanceof Error) ||
+                err instanceof RangeError ||
+                err instanceof TypeError
+              ) {
+                failContext(`unexpected plain parser error: ${String(err)}`, template);
+              }
+            }
+            if (plainTokens !== null) {
+              const expectedParams = new Set<string>();
+              for (const token of plainTokens) {
+                if (token.type === "text") {
+                  if (token.value.length === 0) failContext("empty plain text token", template);
+                } else {
+                  if (!PARAM_NAME_RE.test(token.name)) {
+                    failContext("invalid plain param token", { token, template });
+                  }
+                  expectedParams.add(token.name);
+                }
+              }
+              const extracted = extractPlainParams(template);
+              const expectedSorted = [...expectedParams].sort((a, b) => a.localeCompare(b));
+              if (JSON.stringify(extracted) !== JSON.stringify(expectedSorted)) {
+                failContext("extractPlainParams mismatch", {
+                  extracted,
+                  expectedSorted,
+                  template,
+                });
+              }
+            }
+
+            let richAst: readonly RichNode[] | null = null;
+            try {
+              richAst = parseRichMessage(template);
+            } catch (err) {
+              if (
+                !(err instanceof Error) ||
+                err instanceof RangeError ||
+                err instanceof TypeError
+              ) {
+                failContext(`unexpected rich parser error: ${String(err)}`, template);
+              }
+            }
+            if (richAst !== null) {
+              const walk = assertRichAstWellFormed(richAst, new Set(), 0, template);
+              if (walk.maxDepth > MAX_RICH_DEPTH) {
+                failContext("rich AST exceeded max depth", { depth: walk.maxDepth, template });
+              }
+              const structure = extractRichStructure(template);
+              const expectedParams = [...walk.params].sort((a, b) => a.localeCompare(b));
+              const expectedSlots = [...walk.slots].sort((a, b) => a.localeCompare(b));
+              if (
+                JSON.stringify(structure.params) !== JSON.stringify(expectedParams) ||
+                JSON.stringify(structure.slots) !== JSON.stringify(expectedSlots)
+              ) {
+                failContext("extractRichStructure mismatch", {
+                  structure,
+                  expectedParams,
+                  expectedSlots,
+                  template,
+                });
+              }
+            }
+
+            const emptyParams: MessageParams = {};
+            const formattedEmpty = formatPlainTemplate(
+              template,
+              emptyParams,
+              getNumberFormat("en"),
+            );
+            if (
+              typeof formattedEmpty !== "string" ||
+              formattedEmpty.includes("[native code]") ||
+              formattedEmpty.includes("function ")
+            ) {
+              failContext("prototype function leaked into formatted output", {
+                template,
+                formattedEmpty,
+              });
+            }
+
+            const cat = selectPluralCategory(locale, count);
+            if (!PLURAL_SET.has(cat)) {
+              failContext("invalid plural category", { locale, count, cat });
+            }
+            const pluralMsg: PluralMessage = {
+              ...(rng.bool(0.4) ? { one: "one {count}" } : {}),
+              ...(rng.bool(0.3) ? { many: "many {count}" } : {}),
+              other: "other {count}",
+            };
+            const branch = selectPluralBranch(locale, pluralMsg, count);
+            if (typeof branch !== "string") {
+              failContext("non-string plural branch", { locale, count, branch });
+            }
+            const formattedNum = formatParamValue(count, getNumberFormat(locale));
+            if (typeof formattedNum !== "string") {
+              failContext("non-string formatted number", { locale, count, formattedNum });
+            }
+          });
+          checked += 1;
         }
       });
     }
 
+    expect(checked).toBe(MESSAGE_SEEDS.length * 160);
     assertPrototypeClean(BASELINE_OBJECT_PROTO_NAMES);
   });
 
@@ -504,6 +580,7 @@ describe("i18n message, locale, formatter, and runtime fuzzing", () => {
       { maximumFractionDigits: 2, useGrouping: true },
     ];
 
+    let checked = 0;
     for (const seed of LOCALE_SEEDS) {
       await runSeeded("i18n-locales-format", seed, (rng) => {
         for (let i = 0; i < 60; i++) {
@@ -516,93 +593,147 @@ describe("i18n message, locale, formatter, and runtime fuzzing", () => {
               : rng.pick(LOCALE_FRAGMENTS);
           const rawLocaleStr = rawLocale as string;
           const opts = hostileOptions[rng.int(hostileOptions.length)];
+          const countSample = rng.pick(EXTREME_COUNTS);
 
-          expect(typeof isSupportedLocale(rawLocale)).toBe("boolean");
-          expect(typeof isRuntimeLocale(rawLocale)).toBe("boolean");
-          const canonical = canonicalizeBcp47(rawLocaleStr);
-          expect(canonical === null || typeof canonical === "string").toBe(true);
-          const matched = matchSupportedLocale(rawLocaleStr, { allowPseudo: rng.bool() });
-          expect(matched === null || isRuntimeLocale(matched)).toBe(true);
-          const parsedPref = parseLanguagePreference(rawLocaleStr);
-          expect(
-            parsedPref === null || parsedPref === "system" || isSupportedLocale(parsedPref),
-          ).toBe(true);
+          withCaseContext(`iter=${i}`, { rawLocale, opts, countSample }, () => {
+            expect(typeof isSupportedLocale(rawLocale)).toBe("boolean");
+            expect(typeof isRuntimeLocale(rawLocale)).toBe("boolean");
+            const canonical = canonicalizeBcp47(rawLocaleStr);
+            expect(canonical === null || typeof canonical === "string").toBe(true);
+            const matched = matchSupportedLocale(rawLocaleStr, { allowPseudo: rng.bool() });
+            expect(matched === null || isRuntimeLocale(matched)).toBe(true);
+            const parsedPref = parseLanguagePreference(rawLocaleStr);
+            expect(
+              parsedPref === null || parsedPref === "system" || isSupportedLocale(parsedPref),
+            ).toBe(true);
 
-          const resolved = resolveLocale({
-            search: rng.bool(0.4)
-              ? `?lang=${encodeURIComponent(typeof rawLocale === "string" ? rawLocale : "")}`
-              : null,
-            allowQueryOverride: rng.bool(),
-            allowPseudo: rng.bool(),
-            nativeLocale: rng.bool(0.3) ? rawLocaleStr : null,
-            storedPreference: rng.bool(0.3) ? rawLocaleStr : null,
-            navigatorLanguages: rng.bool(0.5)
-              ? [rawLocaleStr, rng.pick(LOCALE_FRAGMENTS)]
-              : (badNavLangs[rng.int(badNavLangs.length)] as readonly string[]),
-            navigatorLanguage: rng.bool(0.4) ? rawLocaleStr : null,
+            const resolved = resolveLocale({
+              search: rng.bool(0.4)
+                ? `?lang=${encodeURIComponent(typeof rawLocale === "string" ? rawLocale : "")}`
+                : null,
+              allowQueryOverride: rng.bool(),
+              allowPseudo: rng.bool(),
+              nativeLocale: rng.bool(0.3) ? rawLocaleStr : null,
+              storedPreference: rng.bool(0.3) ? rawLocaleStr : null,
+              navigatorLanguages: rng.bool(0.5)
+                ? [rawLocaleStr, rng.pick(LOCALE_FRAGMENTS)]
+                : (badNavLangs[rng.int(badNavLangs.length)] as readonly string[]),
+              navigatorLanguage: rng.bool(0.4) ? rawLocaleStr : null,
+            });
+            expect(isRuntimeLocale(resolved.locale)).toBe(true);
+            expect(typeof resolved.formatLocale).toBe("string");
+            expect(resolved.formatLocale.length).toBeGreaterThan(0);
+
+            const dtf = getDateTimeFormat(rawLocaleStr, opts as Intl.DateTimeFormatOptions);
+            expect(dtf).toBeInstanceOf(Intl.DateTimeFormat);
+            expect(typeof dtf.format(0)).toBe("string");
+
+            const nf = getNumberFormat(rawLocaleStr, opts as Intl.NumberFormatOptions);
+            expect(nf).toBeInstanceOf(Intl.NumberFormat);
+            expect(typeof nf.format(countSample)).toBe("string");
+
+            const pr = getPluralRules(rawLocaleStr, opts as Intl.PluralRulesOptions);
+            expect(pr).toBeInstanceOf(Intl.PluralRules);
+            expect(PLURAL_SET.has(pr.select(countSample))).toBe(true);
+
+            const lf = getListFormat(rawLocaleStr, opts as Intl.ListFormatOptions);
+            expect(lf).toBeInstanceOf(Intl.ListFormat);
+            expect(typeof lf.format(["a", "b"])).toBe("string");
+
+            const rtf = getRelativeTimeFormat(rawLocaleStr, opts as Intl.RelativeTimeFormatOptions);
+            expect(rtf).toBeInstanceOf(Intl.RelativeTimeFormat);
+            expect(typeof rtf.format(-1, "day")).toBe("string");
+
+            const col = getCollator(rawLocaleStr, opts as Intl.CollatorOptions);
+            expect(col).toBeInstanceOf(Intl.Collator);
+            expect(typeof col.compare("a", "b")).toBe("number");
+
+            const sizes = getFormatterCacheSizes();
+            expect(sizes.dateTime).toBeLessThanOrEqual(64);
+            expect(sizes.number).toBeLessThanOrEqual(64);
+            expect(sizes.pluralRules).toBeLessThanOrEqual(64);
+            expect(sizes.list).toBeLessThanOrEqual(64);
+            expect(sizes.relativeTime).toBeLessThanOrEqual(64);
+            expect(sizes.collator).toBeLessThanOrEqual(64);
           });
-          expect(isRuntimeLocale(resolved.locale)).toBe(true);
-          expect(typeof resolved.formatLocale).toBe("string");
-          expect(resolved.formatLocale.length).toBeGreaterThan(0);
-
-          const dtf = getDateTimeFormat(rawLocaleStr, opts as Intl.DateTimeFormatOptions);
-          expect(dtf).toBeInstanceOf(Intl.DateTimeFormat);
-          expect(typeof dtf.format(0)).toBe("string");
-
-          const nf = getNumberFormat(rawLocaleStr, opts as Intl.NumberFormatOptions);
-          expect(nf).toBeInstanceOf(Intl.NumberFormat);
-          expect(typeof nf.format(rng.pick(EXTREME_COUNTS))).toBe("string");
-
-          const pr = getPluralRules(rawLocaleStr, opts as Intl.PluralRulesOptions);
-          expect(pr).toBeInstanceOf(Intl.PluralRules);
-          expect(PLURAL_SET.has(pr.select(rng.pick(EXTREME_COUNTS)))).toBe(true);
-
-          const lf = getListFormat(rawLocaleStr, opts as Intl.ListFormatOptions);
-          expect(lf).toBeInstanceOf(Intl.ListFormat);
-          expect(typeof lf.format(["a", "b"])).toBe("string");
-
-          const rtf = getRelativeTimeFormat(rawLocaleStr, opts as Intl.RelativeTimeFormatOptions);
-          expect(rtf).toBeInstanceOf(Intl.RelativeTimeFormat);
-          expect(typeof rtf.format(-1, "day")).toBe("string");
-
-          const col = getCollator(rawLocaleStr, opts as Intl.CollatorOptions);
-          expect(col).toBeInstanceOf(Intl.Collator);
-          expect(typeof col.compare("a", "b")).toBe("number");
-
-          const sizes = getFormatterCacheSizes();
-          expect(sizes.dateTime).toBeLessThanOrEqual(64);
-          expect(sizes.number).toBeLessThanOrEqual(64);
-          expect(sizes.pluralRules).toBeLessThanOrEqual(64);
-          expect(sizes.list).toBeLessThanOrEqual(64);
-          expect(sizes.relativeTime).toBeLessThanOrEqual(64);
-          expect(sizes.collator).toBeLessThanOrEqual(64);
+          checked += 1;
         }
       });
     }
 
+    expect(checked).toBe(LOCALE_SEEDS.length * 60);
     const fallbackFormatters = createFormatters("en", "__proto__");
     expect(fallbackFormatters.number(1234)).toBe("1,234");
     expect(fallbackFormatters.date(0, { timeZone: "Mars/Olympus" })).toBeTruthy();
     assertPrototypeClean(BASELINE_OBJECT_PROTO_NAMES);
   });
 
-  it("fuzzes overlapping setLanguagePreference and setLocale switches with out-of-order and failing loaders", async () => {
+  it("fuzzes overlapping setLanguagePreference and setLocale switches with per-step stale-overwrite assertions", async () => {
     const enabledSubset: readonly Locale[] = ["en", "ja", "es", "fr", "de"];
     const disabledLocales: readonly Locale[] = ["ko", "pt-BR"];
     const makeCatalog = (locale: RuntimeLocale): CompiledCatalog => ({
       "common.actions.save": `save:${locale}`,
     });
 
+    let totalStaleDrains = 0;
     for (const seed of RUNTIME_SEEDS) {
       await runSeeded("i18n-runtime-concurrency", seed, async (rng) => {
         const storage = createMemoryStorage();
         const doc = { documentElement: { lang: "en" } };
-        const pendingLoads: Array<{
+        const cachedLocales = new Set<RuntimeLocale>(["en"]);
+        let navLocale: Locale = rng.pick(enabledSubset);
+
+        interface PendingJob {
+          readonly seq: number;
           readonly locale: RuntimeLocale;
           readonly deferred: Deferred<CatalogModule>;
           readonly mode: "ok" | "reject" | "malformed";
-        }> = [];
-        let navLocale: Locale = rng.pick(enabledSubset);
+          readonly nextPreference: LanguagePreference | undefined;
+          readonly persistPreference: boolean;
+          promise: Promise<I18nSwitchResult> | null;
+        }
+
+        const pendingLoads: PendingJob[] = [];
+        let activeLoadSeq = 0;
+        let expectedActiveLocale: RuntimeLocale = "en";
+        let expectedPreference: LanguagePreference = "system";
+        let expectedPendingPreference: LanguagePreference | null = null;
+        let expectedStatus: "idle" | "loading" | "ready" | "error" = "ready";
+        let expectedStoredPref: string | null = null;
+        let nextJobMeta: {
+          readonly seq: number;
+          readonly nextPreference: LanguagePreference | undefined;
+          readonly persistPreference: boolean;
+        } | null = null;
+        const history: string[] = [];
+
+        const assertRuntimeMatchesModel = (point: string) => {
+          const actual = {
+            locale: runtime.i18n().locale,
+            lang: doc.documentElement.lang,
+            preference: runtime.preference(),
+            pendingPreference: runtime.pendingPreference(),
+            status: runtime.status(),
+            stored: storage.getItem(LANGUAGE_STORAGE_KEY),
+          };
+          const expected = {
+            locale: expectedActiveLocale,
+            lang: expectedActiveLocale,
+            preference: expectedPreference,
+            pendingPreference: expectedPendingPreference,
+            status: expectedStatus,
+            stored: expectedStoredPref,
+          };
+          if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+            failContext(`runtime diverged from model at ${point}`, { actual, expected, history });
+          }
+          if (!isRuntimeLocale(runtime.i18n().locale)) {
+            failContext(`invalid active locale at ${point}`, { actual, history });
+          }
+          if (typeof runtime.t("common.actions.save") !== "string") {
+            failContext(`t() failed at ${point}`, { actual, history });
+          }
+        };
 
         const runtime = createI18nRuntime({
           document: doc,
@@ -614,57 +745,116 @@ describe("i18n message, locale, formatter, and runtime fuzzing", () => {
           readNavigatorLanguages: () => [navLocale],
           readNavigatorLanguage: () => navLocale,
           loadCatalog: (locale) => {
+            if (!nextJobMeta) {
+              failContext("unexpected loadCatalog without metadata", { locale, history });
+            }
             if (rng.bool(0.1)) {
+              history.push(`syncThrow(${locale})`);
               throw new Error(`sync boom ${locale}`);
             }
             const d = createDeferred<CatalogModule>();
             const mode = rng.bool(0.65) ? "ok" : rng.bool(0.7) ? "reject" : "malformed";
-            pendingLoads.push({ locale, deferred: d, mode });
+            pendingLoads.push({
+              seq: nextJobMeta.seq,
+              locale,
+              deferred: d,
+              mode,
+              nextPreference: nextJobMeta.nextPreference,
+              persistPreference: nextJobMeta.persistPreference,
+              promise: null,
+            });
             return d.promise;
           },
         });
 
-        interface CallRecord {
+        const calls: Array<{
           readonly seq: number;
-          readonly label: string;
-          readonly targetLocale: RuntimeLocale | null;
           readonly promise: Promise<I18nSwitchResult>;
-          settled: I18nSwitchResult | null;
-        }
+        }> = [];
 
-        const calls: CallRecord[] = [];
-        const history: string[] = [];
-        let latestSeq = 0;
+        const drainOne = async (index: number) => {
+          const [job] = pendingLoads.splice(index, 1);
+          if (!job?.promise) return;
+          const isStale = job.seq !== activeLoadSeq;
+          const beforeLocale = runtime.i18n().locale;
+          const beforeLang = doc.documentElement.lang;
+          const beforePref = runtime.preference();
+          const beforePending = runtime.pendingPreference();
+          const beforeStatus = runtime.status();
+          const beforeStored = storage.getItem(LANGUAGE_STORAGE_KEY);
 
-        const drainOne = async () => {
-          if (pendingLoads.length === 0) return;
-          const idx = rng.int(pendingLoads.length);
-          const [job] = pendingLoads.splice(idx, 1);
-          if (!job) return;
           if (job.mode === "ok") {
-            history.push(`resolve(${job.locale})`);
+            history.push(`resolve#${job.seq}(${job.locale})`);
             job.deferred.resolve({ catalog: makeCatalog(job.locale) });
           } else if (job.mode === "malformed") {
-            history.push(`malformed(${job.locale})`);
+            history.push(`malformed#${job.seq}(${job.locale})`);
             job.deferred.resolve({ catalog: null as unknown as CompiledCatalog });
           } else {
-            history.push(`reject(${job.locale})`);
+            history.push(`reject#${job.seq}(${job.locale})`);
             job.deferred.reject(new Error(`async fail ${job.locale}`));
           }
-          await Promise.resolve();
-          await Promise.resolve();
+
+          const settled = await job.promise;
+          if (isStale) {
+            totalStaleDrains += 1;
+            if (settled.ok || !settled.stale) {
+              failContext("stale load did not settle as stale", { job: job.seq, settled, history });
+            }
+            if (
+              runtime.i18n().locale !== beforeLocale ||
+              doc.documentElement.lang !== beforeLang ||
+              runtime.preference() !== beforePref ||
+              runtime.pendingPreference() !== beforePending ||
+              runtime.status() !== beforeStatus ||
+              storage.getItem(LANGUAGE_STORAGE_KEY) !== beforeStored
+            ) {
+              failContext("stale load mutated runtime state", {
+                job: job.seq,
+                beforeLocale,
+                afterLocale: runtime.i18n().locale,
+                history,
+              });
+            }
+          } else if (job.mode === "ok") {
+            cachedLocales.add(job.locale);
+            expectedActiveLocale = job.locale;
+            if (job.nextPreference !== undefined) {
+              expectedPreference = job.nextPreference;
+              if (job.persistPreference) {
+                expectedStoredPref = job.nextPreference === "system" ? null : job.nextPreference;
+              }
+            }
+            expectedPendingPreference = null;
+            expectedStatus = "ready";
+            if (!settled.ok || settled.locale !== job.locale) {
+              failContext("winning load did not settle ok", { job: job.seq, settled, history });
+            }
+          } else {
+            expectedPendingPreference = null;
+            expectedStatus = "error";
+            if (settled.ok || settled.stale) {
+              failContext("winning failed load did not settle non-stale error", {
+                job: job.seq,
+                settled,
+                history,
+              });
+            }
+          }
+          assertRuntimeMatchesModel(`after-drain#${job.seq}`);
         };
 
         for (let step = 0; step < 32; step++) {
           const op = rng.int(100);
           if (op < 35 && pendingLoads.length > 0) {
-            await drainOne();
+            await drainOne(rng.int(pendingLoads.length));
           } else {
-            latestSeq += 1;
-            const seq = latestSeq;
+            activeLoadSeq += 1;
+            const seq = activeLoadSeq;
+            const pendingBefore = pendingLoads.length;
             let promise: Promise<I18nSwitchResult>;
-            let label: string;
             let targetLocale: RuntimeLocale | null;
+            let nextPref: LanguagePreference | undefined;
+            let persistPref = false;
 
             if (op < 65) {
               const currentLocale = runtime.i18n().locale;
@@ -674,19 +864,25 @@ describe("i18n message, locale, formatter, and runtime fuzzing", () => {
                 ? "system"
                 : rng.bool(0.15)
                   ? rng.pick(disabledLocales)
-                  : rng.bool(0.25)
+                  : rng.bool(0.3)
                     ? activeLocalePref
                     : rng.pick(enabledSubset);
               if (pref === "system") {
                 navLocale = rng.pick(enabledSubset);
                 targetLocale = navLocale;
+                nextPref = "system";
+                persistPref = true;
               } else if (enabledSubset.includes(pref)) {
                 targetLocale = pref;
+                nextPref = pref;
+                persistPref = true;
               } else {
                 targetLocale = null;
               }
-              label = `setLanguagePreference(${pref})`;
+              history.push(`${seq}:setLanguagePreference(${pref})`);
+              nextJobMeta = { seq, nextPreference: nextPref, persistPreference: persistPref };
               promise = runtime.setLanguagePreference(pref);
+              nextJobMeta = null;
             } else if (op < 88) {
               const loc = rng.bool(0.1)
                 ? ("xx-invalid" as RuntimeLocale)
@@ -694,75 +890,98 @@ describe("i18n message, locale, formatter, and runtime fuzzing", () => {
                   ? PSEUDO_LOCALE
                   : rng.pick(enabledSubset);
               targetLocale = isRuntimeLocale(loc) ? loc : null;
-              label = `setLocale(${loc})`;
+              nextPref = undefined;
+              persistPref = false;
+              history.push(`${seq}:setLocale(${loc})`);
+              nextJobMeta = { seq, nextPreference: undefined, persistPreference: false };
               promise = runtime.setLocale(loc);
+              nextJobMeta = null;
             } else {
-              label = "init()";
-              const expected = runtime.resolveInitialLocale();
-              targetLocale = expected.locale;
+              const resolvedInit = runtime.resolveInitialLocale();
+              const storedPref = parseLanguagePreference(
+                storage.getItem(LANGUAGE_STORAGE_KEY),
+                enabledSubset,
+              );
+              targetLocale = resolvedInit.locale;
+              nextPref = storedPref ?? "system";
+              persistPref = false;
+              history.push(`${seq}:init(${targetLocale})`);
+              nextJobMeta = { seq, nextPreference: nextPref, persistPreference: false };
               promise = runtime.init();
+              nextJobMeta = null;
             }
 
-            history.push(`${seq}:${label}`);
-            const rec: CallRecord = { seq, label, targetLocale, promise, settled: null };
-            void promise.then((res) => {
-              rec.settled = res;
-            });
-            calls.push(rec);
-          }
+            calls.push({ seq, promise });
 
-          expect(isRuntimeLocale(runtime.i18n().locale)).toBe(true);
-          expect(doc.documentElement.lang).toBe(runtime.i18n().locale);
-          expect(typeof runtime.t("common.actions.save")).toBe("string");
+            const enqueuedJob =
+              pendingLoads.length > pendingBefore ? pendingLoads[pendingLoads.length - 1] : null;
+            if (enqueuedJob) {
+              enqueuedJob.promise = promise;
+              expectedPendingPreference = nextPref ?? null;
+              expectedStatus = "loading";
+            } else if (targetLocale !== null && cachedLocales.has(targetLocale)) {
+              const syncResult = await promise;
+              if (!syncResult.ok || syncResult.locale !== targetLocale) {
+                failContext("cached locale switch did not commit synchronously", {
+                  seq,
+                  targetLocale,
+                  syncResult,
+                  history,
+                });
+              }
+              expectedActiveLocale = targetLocale;
+              if (nextPref !== undefined) {
+                expectedPreference = nextPref;
+                if (persistPref) {
+                  expectedStoredPref = nextPref === "system" ? null : nextPref;
+                }
+              }
+              expectedPendingPreference = null;
+              expectedStatus = "ready";
+            } else {
+              const immediateFailure = await promise;
+              if (immediateFailure.ok || immediateFailure.stale) {
+                failContext("immediate rejection did not settle as non-stale error", {
+                  seq,
+                  immediateFailure,
+                  history,
+                });
+              }
+              expectedPendingPreference = null;
+              expectedStatus = "error";
+            }
+
+            assertRuntimeMatchesModel(`after-step#${seq}`);
+          }
         }
 
         while (pendingLoads.length > 0) {
-          await drainOne();
+          await drainOne(rng.int(pendingLoads.length));
         }
         const results = await Promise.all(calls.map((c) => c.promise));
-
         if (runtime.pendingPreference() !== null) {
           failContext("pendingPreference did not settle to null", {
             pending: runtime.pendingPreference(),
             history,
           });
         }
-
-        const lastCall = calls[calls.length - 1];
-        const lastResult = results[results.length - 1];
-        if (!lastCall || !lastResult) failContext("no calls recorded", history);
-
-        if (lastResult.ok) {
-          if (
-            runtime.i18n().locale !== lastResult.locale ||
-            runtime.status() !== "ready" ||
-            runtime.error() !== null ||
-            doc.documentElement.lang !== lastResult.locale
-          ) {
-            failContext("stale load overwrote latest winning locale", {
-              active: runtime.i18n().locale,
-              expected: lastResult.locale,
-              status: runtime.status(),
-              error: runtime.error(),
-              lang: doc.documentElement.lang,
+        for (let idx = 0; idx < calls.length; idx++) {
+          const call = calls[idx];
+          const res = results[idx];
+          if (!call || !res) continue;
+          if (call.seq === activeLoadSeq && !res.ok && res.stale) {
+            failContext("final call unexpectedly settled as stale", {
+              call: call.seq,
+              res,
               history,
             });
           }
-        } else if (lastResult.stale || runtime.status() !== "error" || runtime.error() === null) {
-          failContext("latest failed switch did not settle in error state", {
-            lastResult,
-            status: runtime.status(),
-            error: runtime.error(),
-            history,
-          });
         }
-
-        expect(isRuntimeLocale(runtime.i18n().locale)).toBe(true);
-        expect(doc.documentElement.lang).toBe(runtime.i18n().locale);
-        const storedPref = storage.getItem(LANGUAGE_STORAGE_KEY);
-        expect(storedPref === null || isSupportedLocale(storedPref)).toBe(true);
+        assertRuntimeMatchesModel("final");
       });
     }
+
+    expect(totalStaleDrains).toBeGreaterThan(0);
   });
 
   it("supersedes an in-flight switch and clears pendingPreference when selecting a disabled locale or receiving a malformed catalog", async () => {

@@ -82,7 +82,9 @@ function isSafeRecordKey(key: string): boolean {
 }
 
 function normalizeRev(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return 0;
+  const floored = Math.floor(value);
+  return Number.isSafeInteger(floored) ? floored : 0;
 }
 
 function normalizeProjectDefault(raw: unknown): ProjectDefault | null {
