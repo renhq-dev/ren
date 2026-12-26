@@ -534,16 +534,27 @@ describe("providers.subscribe renewal", () => {
         };
       }),
     } as unknown as RenApi;
+    const staleUpdates: unknown[] = [];
     const liveSub = subscribeRenewedEvent(
       daemon,
       staleApi,
       "providers_snapshot_update",
-      () => {},
+      (msg) => staleUpdates.push(msg),
       {},
     );
     staleObservers[0]?.error?.(new Error("first-drop"));
     for (const l of statusListeners) l({ status: "connected" });
     expect(staleApi.observeEvents).toHaveBeenCalledTimes(2);
+    staleObservers[0]?.update?.({
+      type: "providers_snapshot_update",
+      payload: { entries: [], seq: 1 },
+    });
+    expect(staleUpdates).toEqual([]);
+    staleObservers[1]?.update?.({
+      type: "providers_snapshot_update",
+      payload: { entries: [], seq: 2 },
+    });
+    expect(staleUpdates).toHaveLength(1);
     staleObservers[0]?.error?.(new Error("late-stale-error"));
     for (const l of statusListeners) l({ status: "connected" });
     expect(staleApi.observeEvents).toHaveBeenCalledTimes(2);

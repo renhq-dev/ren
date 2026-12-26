@@ -530,7 +530,42 @@ describe("permission-tier safety matrix and catalog guard regressions", () => {
         entries,
         queuedSwitch,
       });
+      const tag = `home=${String(homeTier)} queued=${String(queuedTier)} target=${JSON.stringify(targetTiers)}`;
       const target = switchTarget(pick(pickCtx, targetEntry));
+      const profileNoModeAction = resolveProfilePick(pickCtx, {
+        id: "prof-no-mode",
+        name: "No Mode",
+        provider: targetEntry.provider,
+        model: "m1",
+      });
+      if (profileNoModeAction.kind !== "switch") {
+        throw new Error(`expected profile switch (${tag})`);
+      }
+      if (
+        profileNoModeAction.target.permissionId !== target.permissionId ||
+        profileNoModeAction.target.looserThan !== target.looserThan
+      ) {
+        throw new Error(`profile without modeId diverged from model pick (${tag})`);
+      }
+      const sameProviderModelChange = resolveModelPick(
+        context(agentOn(homeEntry, homeMode?.id ?? null), {
+          entries,
+          queuedSwitch,
+          pendingHarnessSwitch: target,
+        }),
+        { harness: targetEntry.provider, modelId: "m2", savedReasoningId: "low" },
+      );
+      if (sameProviderModelChange?.kind !== "switch") {
+        throw new Error(`expected switch on same-provider pending model change (${tag})`);
+      }
+      if (
+        sameProviderModelChange.target.permissionId !== target.permissionId ||
+        sameProviderModelChange.target.looserThan !== target.looserThan
+      ) {
+        throw new Error(
+          `same-provider pending model change lost permissionId or looserThan (${tag})`,
+        );
+      }
       const switchPlan = planHarnessSwitch({
         pendingHarnessSwitch: target,
         entry: targetEntry,
@@ -539,7 +574,6 @@ describe("permission-tier safety matrix and catalog guard regressions", () => {
         running: false,
         switchQueued: queuedSwitch !== null,
       });
-      const tag = `home=${String(homeTier)} queued=${String(queuedTier)} target=${JSON.stringify(targetTiers)}`;
 
       if ((switchPlan.issue !== null) !== (describePlanProblem(switchPlan) !== null)) {
         throw new Error(`describePlanProblem mismatch (${tag})`);

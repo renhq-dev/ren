@@ -15,7 +15,9 @@ import { createThreadQueue, type ThreadQueueSource } from "./threadQueue";
 const DELIVERY_SEEDS = [
   4340090,
   1419908,
-  ...Array.from({ length: 6 }, (_, i) => 0xd311_0001 + i * 7919),
+  3541249231,
+  3541312583,
+  ...Array.from({ length: 4 }, (_, i) => 0xd311_0001 + i * 7919),
 ];
 const STEPS_PER_SEED = 35;
 

@@ -526,7 +526,11 @@ describe("createSidebarStore", () => {
       expect(host.state.pinnedIds).toEqual(expect.arrayContaining(["local-t", "remote-t"]));
       expect(host.state.agentFolders["local-t"]).toBe("lf-1");
       const folderOrder = host.state.folders.map((f) => f.id);
-      expect(folderOrder.indexOf("f-b")).toBeLessThan(folderOrder.indexOf("f-a"));
+      const idxB = folderOrder.indexOf("f-b");
+      const idxA = folderOrder.indexOf("f-a");
+      expect(idxB).toBeGreaterThanOrEqual(0);
+      expect(idxA).toBeGreaterThanOrEqual(0);
+      expect(idxB).toBeLessThan(idxA);
 
       setClient(null);
       setClient(host.plugin.client);

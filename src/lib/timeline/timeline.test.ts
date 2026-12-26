@@ -814,6 +814,13 @@ describe("mergeTimelineItem anchors", () => {
     expect(mergeTimelineTailPage([], [], "e1", 10)).toEqual([]);
     expect(mergeOptimisticItems([], [])).toEqual([]);
 
+    const large = Array.from({ length: 600 }, (_, i) =>
+      assistant(i + 1, i + 1, `line-${i}`, `m-${i}`),
+    );
+    const reconciledLarge = reconcileTimelineItems(large, large);
+    expect(reconciledLarge).toHaveLength(600);
+    expect(new Set(reconciledLarge.map((it) => it.key)).size).toBe(600);
+
     const first = toTimelineItem({ type: "notification", level: "info", message: "a" }, "e1:1");
     const second = toTimelineItem({ type: "error", message: "b" }, "e1:1");
     const mergedDup = mergeTimelineItem([first], second);
@@ -862,11 +869,9 @@ describe("mergeTimelineItem anchors", () => {
     expect(filterTimelineOlderPrefix(live, [postCompleted], "e1", 9, false)).toEqual([oldDone, sw]);
     const mergedTail = mergeTimelineTailPage(live, [postCompleted], "e1", 9, false);
     expect(mergedTail).toHaveLength(3);
-    expect([mergedTail[0], mergedTail[1], mergedTail[2]?.status]).toEqual([
-      oldDone,
-      sw,
-      "completed",
-    ]);
+    expect(mergedTail[0]).toBe(oldDone);
+    expect(mergedTail[1]).toBe(sw);
+    expect(mergedTail[2]?.status).toBe("completed");
     expect(new Set(mergedTail.map((it) => it.key)).size).toBe(3);
     expect(stripReplacedTimelineKeys(live, [postCompleted])).toEqual([oldDone, sw]);
 

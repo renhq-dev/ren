@@ -125,6 +125,9 @@ describe("changelog parser and URLs", () => {
     expect(parseChangelogSections("## [0.2.0]\n\n[0.2.0]: javascript:alert(1)\n")).toEqual([
       { label: "0.2.0", date: null, body: "", compareUrl: null },
     ]);
+    for (const badHref of ["java\tscript:alert(1)", "file:///etc/passwd", "vbscript:msgbox(1)"]) {
+      expect(safeExternalHref(badHref), badHref).toBeNull();
+    }
 
     const start = performance.now();
     const sections = parseChangelogSections(`## [0.2.0]\n${"\n[".repeat(25_000)}`);

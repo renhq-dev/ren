@@ -636,7 +636,12 @@ describe("apiKeyStore", () => {
     });
     hostAGate.resolve({ hasKey: true, hint: "…AAA2", mode: "subscription", keySince: null });
     await expect(saveOnA).rejects.toThrow("Not connected to the primary host.");
-    expect(isoStore.view()?.hasKey).toBe(false);
+    expect(isoStore.view()).toEqual({
+      hasKey: false,
+      hint: null,
+      mode: "subscription",
+      keySince: null,
+    });
     const cancelledBeforeStart = isoStore.saveKey("AIzaQueued");
     setClient(hostA);
     await expect(cancelledBeforeStart).rejects.toThrow("Not connected to the primary host.");
