@@ -49,6 +49,22 @@ function sortedMultiset(values) {
   return [...values].sort((a, b) => a.localeCompare(b));
 }
 
+function inlineTokensPlainText(tokens) {
+  let out = "";
+  for (const token of tokens) {
+    if (token.type === "codespan") {
+      out += codespanText(token.raw);
+    } else if (Array.isArray(token.tokens)) {
+      out += inlineTokensPlainText(token.tokens);
+    } else if (typeof token.text === "string") {
+      out += token.text;
+    } else if (typeof token.raw === "string") {
+      out += token.raw;
+    }
+  }
+  return out;
+}
+
 function collectMarkdownInlineTokens(tokens, context, errors, codes, hrefs, insideLink = false) {
   for (const token of tokens) {
     if (token.type === "codespan") {
@@ -85,14 +101,44 @@ function collectMarkdownInlineTokens(tokens, context, errors, codes, hrefs, insi
   }
 }
 
+function analyzeListItem(item, context, errors) {
+  const codes = [];
+  const hrefs = [];
+  if (Array.isArray(item.tokens)) {
+    collectMarkdownInlineTokens(item.tokens, context, errors, codes, hrefs);
+  }
+
+  const contentBlocks = (item.tokens ?? []).filter((token) => token.type !== "space");
+  const paragraphCount = contentBlocks.length;
+  if (paragraphCount === 0 || !item.text?.trim()) {
+    errors.push(`${context}: list item must not be empty`);
+    return { paragraphCount: 0, hasLeadingTitle: false, hasBody: false, codes, hrefs };
+  }
+
+  const firstBlock = contentBlocks[0];
+  const firstInline = Array.isArray(firstBlock?.tokens) ? firstBlock.tokens : [];
+  const firstToken = firstInline[0];
+  const hasLeadingTitle =
+    firstToken?.type === "strong" &&
+    Array.isArray(firstToken.tokens) &&
+    inlineTokensPlainText(firstToken.tokens).trim().length > 0;
+
+  let hasBody = paragraphCount > 1 || !hasLeadingTitle;
+  if (!hasBody && hasLeadingTitle) {
+    const restText = inlineTokensPlainText(firstInline.slice(1))
+      .replace(/^[\s:：]+/, "")
+      .trim();
+    hasBody = restText.length > 0;
+  }
+
+  return { paragraphCount, hasLeadingTitle, hasBody, codes, hrefs };
+}
+
 export function analyzeReleaseMarkdown(markdown, context = "release notes", errors = []) {
   const normalized = normalizeMarkdown(markdown);
   const tokens = Lexer.lex(normalized, MARKED_OPTS);
-  const codes = [];
-  const hrefs = [];
-  collectMarkdownInlineTokens(tokens, context, errors, codes, hrefs);
 
-  let introCount = 0;
+  const intros = [];
   const sections = [];
   let currentSection = null;
 
@@ -101,40 +147,65 @@ export function analyzeReleaseMarkdown(markdown, context = "release notes", erro
     if (token.type === "heading" && token.depth === 3) {
       const heading = typeof token.text === "string" ? token.text.trim() : "";
       if (!heading) errors.push(`${context}: section heading must not be empty`);
-      currentSection = { heading, itemCount: 0 };
+      const headingCodes = [];
+      const headingHrefs = [];
+      if (Array.isArray(token.tokens)) {
+        collectMarkdownInlineTokens(
+          token.tokens,
+          `${context}: heading "${heading}"`,
+          errors,
+          headingCodes,
+          headingHrefs,
+        );
+      }
+      currentSection = { heading, hasHeading: true, items: [] };
       sections.push(currentSection);
       continue;
     }
-    if (!currentSection) {
-      if (token.type === "paragraph") {
-        introCount++;
-      } else if (token.type === "list" && Array.isArray(token.items)) {
-        sections.push({ heading: "", itemCount: token.items.length });
+    if (!currentSection && token.type === "paragraph") {
+      const codes = [];
+      const hrefs = [];
+      const introCtx = `${context}: intro[${intros.length}]`;
+      if (Array.isArray(token.tokens)) {
+        collectMarkdownInlineTokens(token.tokens, introCtx, errors, codes, hrefs);
       }
+      if (!token.text?.trim()) {
+        errors.push(`${introCtx}: intro paragraph must not be empty`);
+      }
+      intros.push({ codes, hrefs });
       continue;
     }
     if (token.type === "list" && Array.isArray(token.items)) {
-      for (const item of token.items) {
-        if (!item.text?.trim()) {
-          errors.push(`${context}: list item in "${currentSection.heading}" must not be empty`);
-          continue;
-        }
-        currentSection.itemCount++;
+      if (!currentSection) {
+        currentSection = { heading: "", hasHeading: false, items: [] };
+        sections.push(currentSection);
       }
+      for (const item of token.items) {
+        const itemCtx = `${context}: section "${currentSection.heading || sections.length - 1}" item[${currentSection.items.length}]`;
+        currentSection.items.push(analyzeListItem(item, itemCtx, errors));
+      }
+      continue;
     }
+    collectMarkdownInlineTokens([token], context, errors, [], []);
   }
 
-  const nonEmptySections = sections.filter((section) => section.itemCount > 0);
-  const itemCount = nonEmptySections.reduce((sum, section) => sum + section.itemCount, 0);
-  return { introCount, sections: nonEmptySections, itemCount, codes, hrefs };
+  const itemCount = sections.reduce((sum, section) => sum + section.items.length, 0);
+  const codes = [
+    ...intros.flatMap((intro) => intro.codes),
+    ...sections.flatMap((section) => section.items.flatMap((item) => item.codes)),
+  ];
+  const hrefs = [
+    ...intros.flatMap((intro) => intro.hrefs),
+    ...sections.flatMap((section) => section.items.flatMap((item) => item.hrefs)),
+  ];
+  return { intros, sections, itemCount, codes, hrefs };
 }
 
-export function buildReleaseMetadata(notes) {
-  const { itemCount } = analyzeReleaseMarkdown(notes.markdown);
+export function buildReleaseMetadata(notes, analysis = analyzeReleaseMarkdown(notes.markdown)) {
   return {
     version: notes.version,
     date: notes.date,
-    itemCount,
+    itemCount: analysis.itemCount,
     sourceDigest: notes.sourceDigest,
   };
 }
@@ -331,17 +402,17 @@ export function parseLocalizedMarkdownFile(raw, fileRel, errors) {
   };
 }
 
-function validateTokenParity(enAnalysis, locAnalysis, context, errors) {
-  const enCodes = sortedMultiset(enAnalysis.codes);
-  const locCodes = sortedMultiset(locAnalysis.codes);
+function validateTokenParity(enTokens, locTokens, context, errors) {
+  const enCodes = sortedMultiset(enTokens.codes);
+  const locCodes = sortedMultiset(locTokens.codes);
   if (enCodes.length !== locCodes.length || enCodes.some((code, idx) => code !== locCodes[idx])) {
     errors.push(
       `${context}: code span mismatch (expected [${enCodes.join(", ")}], got [${locCodes.join(", ")}])`,
     );
   }
 
-  const enHrefs = sortedMultiset(enAnalysis.hrefs);
-  const locHrefs = sortedMultiset(locAnalysis.hrefs);
+  const enHrefs = sortedMultiset(enTokens.hrefs);
+  const locHrefs = sortedMultiset(locTokens.hrefs);
   if (enHrefs.length !== locHrefs.length || enHrefs.some((href, idx) => href !== locHrefs[idx])) {
     errors.push(
       `${context}: link href mismatch (expected [${enHrefs.join(", ")}], got [${locHrefs.join(", ")}])`,
@@ -373,13 +444,21 @@ function validateLocalizedPayload(locale, raw, english, enAnalysis, fileRel, err
     return null;
   }
 
-  const beforeErrors = errors.length;
   const locAnalysis = analyzeReleaseMarkdown(parsed.markdown, fileRel, errors);
 
-  if (locAnalysis.introCount !== enAnalysis.introCount) {
+  if (locAnalysis.intros.length !== enAnalysis.intros.length) {
     errors.push(
-      `${fileRel}: intro paragraph count ${locAnalysis.introCount} does not match English (${enAnalysis.introCount})`,
+      `${fileRel}: intro paragraph count ${locAnalysis.intros.length} does not match English (${enAnalysis.intros.length})`,
     );
+  } else {
+    for (let i = 0; i < enAnalysis.intros.length; i++) {
+      validateTokenParity(
+        enAnalysis.intros[i],
+        locAnalysis.intros[i],
+        `${fileRel}: intro[${i}]`,
+        errors,
+      );
+    }
   }
 
   if (locAnalysis.sections.length !== enAnalysis.sections.length) {
@@ -387,19 +466,41 @@ function validateLocalizedPayload(locale, raw, english, enAnalysis, fileRel, err
       `${fileRel}: section count ${locAnalysis.sections.length} does not match English (${enAnalysis.sections.length})`,
     );
   } else {
-    for (let i = 0; i < enAnalysis.sections.length; i++) {
-      const enSec = enAnalysis.sections[i];
-      const locSec = locAnalysis.sections[i];
-      if (locSec.itemCount !== enSec.itemCount) {
+    for (let s = 0; s < enAnalysis.sections.length; s++) {
+      const enSec = enAnalysis.sections[s];
+      const locSec = locAnalysis.sections[s];
+      const secCtx = `${fileRel}: section "${locSec.heading || s}"`;
+      if (locSec.hasHeading !== enSec.hasHeading) {
         errors.push(
-          `${fileRel}: section "${locSec.heading || i}" has ${locSec.itemCount} items, expected ${enSec.itemCount}`,
+          `${secCtx}: heading presence (${String(locSec.hasHeading)}) does not match English (${String(enSec.hasHeading)})`,
         );
       }
+      if (locSec.items.length !== enSec.items.length) {
+        errors.push(`${secCtx}: has ${locSec.items.length} items, expected ${enSec.items.length}`);
+        continue;
+      }
+      for (let i = 0; i < enSec.items.length; i++) {
+        const enItem = enSec.items[i];
+        const locItem = locSec.items[i];
+        const itemCtx = `${secCtx} item[${i}]`;
+        if (locItem.hasLeadingTitle !== enItem.hasLeadingTitle) {
+          errors.push(
+            `${itemCtx}: leading bold title presence (${String(locItem.hasLeadingTitle)}) does not match English (${String(enItem.hasLeadingTitle)})`,
+          );
+        }
+        if (locItem.hasBody !== enItem.hasBody) {
+          errors.push(
+            `${itemCtx}: body prose presence (${String(locItem.hasBody)}) does not match English (${String(enItem.hasBody)})`,
+          );
+        }
+        if (locItem.paragraphCount !== enItem.paragraphCount) {
+          errors.push(
+            `${itemCtx}: paragraph count ${locItem.paragraphCount} does not match English (${enItem.paragraphCount})`,
+          );
+        }
+        validateTokenParity(enItem, locItem, itemCtx, errors);
+      }
     }
-  }
-
-  if (errors.length === beforeErrors) {
-    validateTokenParity(enAnalysis, locAnalysis, fileRel, errors);
   }
 
   return {
@@ -458,7 +559,7 @@ export function validateWhatsNew(options = {}) {
   }
 
   const enAnalysis = analyzeReleaseMarkdown(english.markdown, "CHANGELOG.md", errors);
-  if (enAnalysis.introCount === 0 && enAnalysis.itemCount === 0) {
+  if (enAnalysis.intros.length === 0 && enAnalysis.itemCount === 0) {
     errors.push(`CHANGELOG.md: release section ${cleanVersion} has no prose or list items`);
   }
 
@@ -544,12 +645,7 @@ export function loadWhatsNewBundle(rootDir, options = {}) {
   }
 
   const enAnalysis = analyzeReleaseMarkdown(english.markdown);
-  const meta = {
-    version: english.version,
-    date: english.date,
-    itemCount: enAnalysis.itemCount,
-    sourceDigest: english.sourceDigest,
-  };
+  const meta = buildReleaseMetadata(english, enAnalysis);
   const byLocale = new Map([["en", english]]);
   const pseudo = pseudoLocalizeWhatsNew(english);
 

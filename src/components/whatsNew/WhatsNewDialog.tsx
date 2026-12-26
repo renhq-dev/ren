@@ -1,4 +1,4 @@
-import { createMemo } from "solid-js";
+import { createMemo, createSignal } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
 import {
   createWhatsNewState,
@@ -29,6 +29,7 @@ export interface WhatsNewDialogProps {
 }
 
 export function WhatsNewDialog(props: WhatsNewDialogProps) {
+  const [interactive, setInteractive] = createSignal(false);
   const activeMeta = createMemo(() => (props.open ? props.meta : null));
   const onClose = createMemo(() => props.onClose);
   const onClick = createMemo(() => props.onClick);
@@ -38,6 +39,7 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
     open: () => activeMeta() !== null,
     meta: activeMeta,
     loader: () => props.loader,
+    readyToNotify: interactive,
     onDisplayed: () => onDisplayed()?.(),
   });
 
@@ -48,6 +50,7 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
       tone="canvas"
       byKeyboard={props.byKeyboard}
       motion={props.motion ?? (props.byKeyboard ? "none" : undefined)}
+      onInteractiveChange={setInteractive}
       class={`${styles.panel} ${props.isMobile ? styles.sheet : ""}`}
       aria-label={t("whatsNew.title")}
       returnFocus={props.getReturnFocusEl}

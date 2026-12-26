@@ -38,6 +38,7 @@ export interface WhatsNewStateOptions {
   readonly meta: Accessor<ReleaseMetadata | null>;
   readonly locale?: Accessor<RuntimeLocale>;
   readonly loader?: Accessor<WhatsNewLoader | undefined> | WhatsNewLoader;
+  readonly readyToNotify?: Accessor<boolean>;
   readonly onDisplayed?: () => void;
 }
 
@@ -204,6 +205,7 @@ export function createWhatsNewState(options: WhatsNewStateOptions): WhatsNewStat
   createEffect(() => {
     const current = state();
     if (!options.open() || current.kind !== "ready") return;
+    if (options.readyToNotify && !options.readyToNotify()) return;
     if (notifiedVersion === current.notes.version) return;
     notifiedVersion = current.notes.version;
     untrack(() => {

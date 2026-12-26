@@ -81,6 +81,7 @@ export interface DialogProps<T> extends Omit<
   canDismiss?: (() => boolean) | undefined;
   requestDismiss?: (() => boolean) | undefined;
   passKey?: ((e: KeyboardEvent) => boolean) | undefined;
+  onInteractiveChange?: ((interactive: boolean) => void) | undefined;
   ref?: ((el: HTMLDivElement) => void) | undefined;
   children: (value: Accessor<T>) => JSX.Element;
 }
@@ -105,6 +106,7 @@ export function Dialog<T>(props: DialogProps<T>) {
     "canDismiss",
     "requestDismiss",
     "passKey",
+    "onInteractiveChange",
     "onKeyDown",
     "ref",
     "class",
@@ -461,6 +463,10 @@ export function Dialog<T>(props: DialogProps<T>) {
       activeExit() !== "promote" &&
       local.motion !== "none" &&
       !prefersReducedMotion());
+  const interactive = createMemo(() => session.isOpen() && !sheetCatchable());
+  createRenderEffect(() => {
+    local.onInteractiveChange?.(interactive());
+  });
 
   return (
     <Show when={presence.mounted()}>

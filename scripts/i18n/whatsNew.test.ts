@@ -90,10 +90,48 @@ describe("whats-new markdown generator and validator", () => {
     expect(en.markdown).toContain("### Added");
     expect(en.markdown).toContain("### Fixed");
     expect(analyzeReleaseMarkdown(en.markdown)).toEqual({
-      introCount: 1,
+      intros: [{ codes: ["ren"], hrefs: ["https://renhq.dev/docs"] }],
       sections: [
-        { heading: "Added", itemCount: 3 },
-        { heading: "Fixed", itemCount: 1 },
+        {
+          heading: "Added",
+          hasHeading: true,
+          items: [
+            {
+              paragraphCount: 1,
+              hasLeadingTitle: true,
+              hasBody: true,
+              codes: ["v2", "ren"],
+              hrefs: ["https://renhq.dev/docs"],
+            },
+            {
+              paragraphCount: 2,
+              hasLeadingTitle: true,
+              hasBody: true,
+              codes: ["cmd"],
+              hrefs: [],
+            },
+            {
+              paragraphCount: 1,
+              hasLeadingTitle: false,
+              hasBody: true,
+              codes: [],
+              hrefs: [],
+            },
+          ],
+        },
+        {
+          heading: "Fixed",
+          hasHeading: true,
+          items: [
+            {
+              paragraphCount: 1,
+              hasLeadingTitle: false,
+              hasBody: true,
+              codes: [],
+              hrefs: [],
+            },
+          ],
+        },
       ],
       itemCount: 4,
       codes: ["ren", "v2", "ren", "cmd"],
@@ -126,7 +164,7 @@ describe("whats-new markdown generator and validator", () => {
     expect(pseudo.sourceDigest).toBe(en.sourceDigest);
 
     const pseudoAnalysis = analyzeReleaseMarkdown(pseudo.markdown);
-    expect(pseudoAnalysis.introCount).toBe(1);
+    expect(pseudoAnalysis.intros).toHaveLength(1);
     expect(pseudoAnalysis.itemCount).toBe(4);
     expect(pseudoAnalysis.codes).toEqual(["ren", "v2", "ren", "cmd"]);
     expect(pseudoAnalysis.hrefs).toEqual(["https://renhq.dev/docs", "https://renhq.dev/docs"]);
@@ -237,6 +275,91 @@ describe("whats-new markdown generator and validator", () => {
     expect(missingItem.errors.some((e: string) => e.includes("has 2 items, expected 3"))).toBe(
       true,
     );
+
+    const missingHeadingDir = makeTempFixture({
+      locales: {
+        ja: makeLocaleDoc(
+          { version: "0.2.0", locale: "ja", sourceDigest: en.sourceDigest },
+          validJaBody.replace("### 追加\n\n", ""),
+        ),
+      },
+    });
+    const missingHeading = validateWhatsNew({
+      rootDir: missingHeadingDir,
+      requiredLocales: ["en", "ja"],
+    });
+    expect(missingHeading.ok).toBe(false);
+    expect(missingHeading.errors.some((e: string) => e.includes("heading presence"))).toBe(true);
+
+    const missingTitleDir = makeTempFixture({
+      locales: {
+        ja: makeLocaleDoc(
+          { version: "0.2.0", locale: "ja", sourceDigest: en.sourceDigest },
+          validJaBody.replace("**設定**：", "設定："),
+        ),
+      },
+    });
+    const missingTitle = validateWhatsNew({
+      rootDir: missingTitleDir,
+      requiredLocales: ["en", "ja"],
+    });
+    expect(missingTitle.ok).toBe(false);
+    expect(missingTitle.errors.some((e: string) => e.includes("leading bold title presence"))).toBe(
+      true,
+    );
+
+    const titleOnlyDir = makeTempFixture({
+      locales: {
+        ja: makeLocaleDoc(
+          { version: "0.2.0", locale: "ja", sourceDigest: en.sourceDigest },
+          validJaBody.replace(
+            "- **マークダウンプレビュー（`v2`）**：`ren` で [ドキュメント](https://renhq.dev/docs) を開きます。",
+            "- **マークダウンプレビュー（`v2`）（`ren`）[ドキュメント](https://renhq.dev/docs)**：",
+          ),
+        ),
+      },
+    });
+    const titleOnly = validateWhatsNew({
+      rootDir: titleOnlyDir,
+      requiredLocales: ["en", "ja"],
+    });
+    expect(titleOnly.ok).toBe(false);
+    expect(titleOnly.errors.some((e: string) => e.includes("body prose presence"))).toBe(true);
+
+    const swappedCodesDir = makeTempFixture({
+      locales: {
+        ja: makeLocaleDoc(
+          { version: "0.2.0", locale: "ja", sourceDigest: en.sourceDigest },
+          validJaBody
+            .replace("`ren` で", "`cmd` で")
+            .replace("  `cmd` の詳細。", "  `ren` の詳細。"),
+        ),
+      },
+    });
+    const swappedCodes = validateWhatsNew({
+      rootDir: swappedCodesDir,
+      requiredLocales: ["en", "ja"],
+    });
+    expect(swappedCodes.ok).toBe(false);
+    expect(swappedCodes.errors.some((e: string) => e.includes("code span mismatch"))).toBe(true);
+
+    const missingParaDir = makeTempFixture({
+      locales: {
+        ja: makeLocaleDoc(
+          { version: "0.2.0", locale: "ja", sourceDigest: en.sourceDigest },
+          validJaBody.replace(
+            "- **設定**：落ち着いたレイアウト。\n\n  `cmd` の詳細。",
+            "- **設定**：`cmd` の落ち着いたレイアウト。",
+          ),
+        ),
+      },
+    });
+    const missingPara = validateWhatsNew({
+      rootDir: missingParaDir,
+      requiredLocales: ["en", "ja"],
+    });
+    expect(missingPara.ok).toBe(false);
+    expect(missingPara.errors.some((e: string) => e.includes("paragraph count"))).toBe(true);
 
     const missingLocaleResult = validateWhatsNew({ rootDir: okDir, allLocales: true });
     expect(missingLocaleResult.ok).toBe(false);

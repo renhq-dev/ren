@@ -9,6 +9,7 @@ import {
   type ReleaseMetadata,
 } from "../../lib/platform/changelog";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
+import { FakeAnimatable } from "../../test/waapi";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 
 const META: ReleaseMetadata = {
@@ -239,6 +240,150 @@ describe("WhatsNewDialog", () => {
     expect(document.querySelector("li")?.textContent?.trim()).toBe("機能：詳細です。");
     expect(document.querySelector("li strong")?.textContent).toBe("機能");
     expect(onDisplayed).toHaveBeenCalledOnce();
+  });
+
+  it("delays marking seen during mobile sheet swipe dismissal until caught back open, and never marks seen if dismissal completes", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const anims = new FakeAnimatable();
+    const origAnimate = Element.prototype.animate;
+    Element.prototype.animate = function (
+      kf: Keyframe[],
+      opts?: KeyframeAnimationOptions | number,
+    ) {
+      const options = typeof opts === "number" ? { duration: opts } : (opts ?? {});
+      return anims.animate(kf, options) as unknown as Animation;
+    };
+
+    const pointer = (target: EventTarget, type: string, x: number, y: number, id: number) => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
+      Object.defineProperty(e, "pointerId", { value: id });
+      Object.defineProperty(e, "isPrimary", { value: true });
+      Object.defineProperty(e, "pointerType", { value: "touch" });
+      target.dispatchEvent(e);
+      frames.flush();
+    };
+
+    try {
+      stubMatchMedia(() => false);
+      const pending = Promise.withResolvers<LazyWhatsNewModule>();
+      const loader = createWhatsNewLoader({
+        enabledLocales: ["en"],
+        loadModule: () => pending.promise,
+      });
+      const onDisplayed = vi.fn();
+      const [open, setOpen] = createSignal(true);
+
+      dispose = render(
+        () => (
+          <WhatsNewDialog
+            open={open()}
+            meta={META}
+            loader={loader}
+            isMobile
+            onDisplayed={onDisplayed}
+            onClose={() => setOpen(false)}
+          />
+        ),
+        container,
+      );
+      frames.flush();
+      frames.flush();
+      for (const a of Array.from(anims.running)) a.finish();
+
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      Object.defineProperty(dialog, "offsetHeight", { value: 400, configurable: true });
+      const heading = dialog.querySelector<HTMLElement>("h2")!;
+      heading.getBoundingClientRect = () => ({
+        left: 0,
+        top: 200,
+        right: 390,
+        bottom: 244,
+        width: 390,
+        height: 44,
+        x: 0,
+        y: 200,
+        toJSON: () => ({}),
+      });
+
+      pointer(heading, "pointerdown", 60, 220, 1);
+      pointer(window, "pointermove", 60, 320, 1);
+      pointer(window, "pointermove", 60, 440, 1);
+      pointer(window, "pointerup", 60, 440, 1);
+      expect(dialog.getAttribute("data-catchable")).toBe("true");
+
+      pending.resolve({ notes: NOTES });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(dialog.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull();
+      expect(onDisplayed).not.toHaveBeenCalled();
+
+      pointer(dialog, "pointerdown", 60, 220, 2);
+      pointer(window, "pointermove", 60, 200, 2);
+      pointer(window, "pointerup", 60, 200, 2);
+      for (const a of Array.from(anims.running)) a.finish();
+      expect(dialog.hasAttribute("data-catchable")).toBe(false);
+      expect(onDisplayed).toHaveBeenCalledOnce();
+
+      dispose();
+      dispose = null;
+      const pendingDismiss = Promise.withResolvers<LazyWhatsNewModule>();
+      const dismissLoader = createWhatsNewLoader({
+        enabledLocales: ["en"],
+        loadModule: () => pendingDismiss.promise,
+      });
+      const dismissedDisplayed = vi.fn();
+      const onClose2 = vi.fn(() => setOpen2(false));
+      const [open2, setOpen2] = createSignal(true);
+      dispose = render(
+        () => (
+          <WhatsNewDialog
+            open={open2()}
+            meta={META}
+            loader={dismissLoader}
+            isMobile
+            onDisplayed={dismissedDisplayed}
+            onClose={onClose2}
+          />
+        ),
+        container,
+      );
+      frames.flush();
+      frames.flush();
+      for (const a of Array.from(anims.running)) a.finish();
+
+      const dialog2 = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      Object.defineProperty(dialog2, "offsetHeight", { value: 400, configurable: true });
+      const heading2 = dialog2.querySelector<HTMLElement>("h2")!;
+      heading2.getBoundingClientRect = () => ({
+        left: 0,
+        top: 200,
+        right: 390,
+        bottom: 244,
+        width: 390,
+        height: 44,
+        x: 0,
+        y: 200,
+        toJSON: () => ({}),
+      });
+      pointer(heading2, "pointerdown", 60, 220, 3);
+      pointer(window, "pointermove", 60, 320, 3);
+      pointer(window, "pointermove", 60, 440, 3);
+      pointer(window, "pointerup", 60, 440, 3);
+      expect(dialog2.getAttribute("data-catchable")).toBe("true");
+
+      pendingDismiss.resolve({ notes: NOTES });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(dismissedDisplayed).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(1000);
+      for (const a of Array.from(anims.running)) a.finish();
+      expect(onClose2).toHaveBeenCalledOnce();
+      expect(dismissedDisplayed).not.toHaveBeenCalled();
+    } finally {
+      Element.prototype.animate = origAnimate;
+      vi.useRealTimers();
+    }
   });
 
   it("marks seen immediately when cached notes open and again after close and reopen", async () => {
