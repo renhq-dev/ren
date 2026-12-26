@@ -348,7 +348,6 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
         appUpdates={deps.appUpdates}
         onShowUpdateInSidebar={deps.onShowUpdateInSidebar}
         onWhatsNewViewed={deps.onWhatsNewViewed}
-        onRegisterCloseGuard={deps.onRegisterCloseGuard}
       />
     ),
   ),

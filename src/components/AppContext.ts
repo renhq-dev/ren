@@ -94,6 +94,7 @@ export interface AppContextValue {
   whatsNew: ReleaseMetadata | null;
   onCheckForUpdates: () => void;
   onShowUpdateInSidebar: () => void;
+  onOpenWhatsNew: (returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   onWhatsNewViewed: () => void;
   getWhatsNewReturnFocus: () => HTMLElement | null;
   bootPhase: Accessor<BootPhase>;

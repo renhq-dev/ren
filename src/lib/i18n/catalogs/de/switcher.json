@@ -21,6 +21,8 @@
   "switcher.action.openShortcuts.keywords": "Tastaturkurzbefehle, Tasten, Kurzbefehle",
   "switcher.action.openShortcuts.title": "Kurzbefehle",
   "switcher.action.openTerminals.title": "Terminals",
+  "switcher.action.openWhatsNew.keywords": "Änderungsprotokoll, Versionshinweise, Version",
+  "switcher.action.openWhatsNew.title": "Neuigkeiten",
   "switcher.action.toggleLeftSidebar.title": "Linke Seitenleiste umschalten",
   "switcher.action.toggleRightSidebar.title": "Rechte Seitenleiste umschalten",
   "switcher.actions.closeLabel": "Schnellwechsler schließen",

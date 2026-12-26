@@ -37,7 +37,7 @@ interface AppUpdateLifecycleOptions {
   connState: Accessor<string>;
   layout: Pick<ShellLayout, "isMobile" | "main" | "closeMobileLeftSidebar" | "openLeftSidebar">;
   overlays: {
-    openWhatsNew: (returnFocusEl: HTMLElement | null) => void;
+    openWhatsNew: (returnFocusEl: HTMLElement | null, byKeyboard?: boolean) => void;
     whatsNewReturnFocus: Accessor<HTMLElement | null>;
   };
   settings: {
@@ -89,10 +89,10 @@ export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
     dismissPostUpdate();
   };
 
-  const openWhatsNew = (returnFocusEl: HTMLElement | null = null) => {
+  const openWhatsNew = (returnFocusEl: HTMLElement | null = null, byKeyboard = false) => {
     if (!whatsNew) return;
     layout.closeMobileLeftSidebar();
-    overlays.openWhatsNew(resolveWhatsNewReturnFocus(returnFocusEl));
+    overlays.openWhatsNew(resolveWhatsNewReturnFocus(returnFocusEl), byKeyboard);
   };
 
   const whatsNewReturnFocus = () => resolveWhatsNewReturnFocus(overlays.whatsNewReturnFocus());

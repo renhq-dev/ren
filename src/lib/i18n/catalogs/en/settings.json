@@ -8,8 +8,6 @@
       "changelog": "External link to the full changelog"
     }
   },
-  "settings.about.heading": "About",
-  "settings.about.latestReleaseNotes": "Latest release notes",
   "settings.about.paseoCredit": "ren server is based on Paseo, © Paseo contributors, Apache License 2.0",
   "settings.about.upToDate": "Up to date",
   "settings.about.viewSource": "View source",

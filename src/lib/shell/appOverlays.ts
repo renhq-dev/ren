@@ -12,6 +12,7 @@ export function createAppOverlayStore() {
   let filePreviewReturnFocusEl: HTMLElement | null = null;
   const [visualDialog, setVisualDialog] = createSignal<VisualDialogTarget | null>(null);
   const [whatsNewOpen, setWhatsNewOpen] = createSignal(false);
+  const [whatsNewByKeyboard, setWhatsNewByKeyboard] = createSignal(false);
   let whatsNewReturnFocusEl: HTMLElement | null = null;
   const [worktreeSetupOpen, setWorktreeSetupOpen] = createSignal(false);
   const [worktreeSetupByKeyboard, setWorktreeSetupByKeyboard] = createSignal(false);
@@ -42,8 +43,10 @@ export function createAppOverlayStore() {
     openVisualDialog: (target: VisualDialogTarget) => setVisualDialog(target),
     closeVisualDialog: () => setVisualDialog(null),
     whatsNewOpen,
-    openWhatsNew: (returnFocusEl: HTMLElement | null = null) => {
+    whatsNewByKeyboard,
+    openWhatsNew: (returnFocusEl: HTMLElement | null = null, byKeyboard = false) => {
       whatsNewReturnFocusEl = returnFocusEl;
+      setWhatsNewByKeyboard(byKeyboard);
       setWhatsNewOpen(true);
     },
     whatsNewReturnFocus: () => whatsNewReturnFocusEl,

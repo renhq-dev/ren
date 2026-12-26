@@ -1185,8 +1185,6 @@ export const catalog: CompiledCatalog = {
   "settings.about.checkForUpdates": "Check for updates",
   "settings.about.earlierReleases":
     "Looking for earlier releases? <changelog>Full changelog</changelog>",
-  "settings.about.heading": "About",
-  "settings.about.latestReleaseNotes": "Latest release notes",
   "settings.about.paseoCredit":
     "ren server is based on Paseo, © Paseo contributors, Apache License 2.0",
   "settings.about.upToDate": "Up to date",
@@ -1920,6 +1918,8 @@ export const catalog: CompiledCatalog = {
   "switcher.action.openShortcuts.keywords": "Keyboard shortcuts, Keys, Hotkeys",
   "switcher.action.openShortcuts.title": "Shortcuts",
   "switcher.action.openTerminals.title": "Terminals",
+  "switcher.action.openWhatsNew.keywords": "Changelog, Release notes, Version",
+  "switcher.action.openWhatsNew.title": "What's new",
   "switcher.action.toggleLeftSidebar.title": "Toggle left sidebar",
   "switcher.action.toggleRightSidebar.title": "Toggle right sidebar",
   "switcher.actions.closeLabel": "Close quick switcher",

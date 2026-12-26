@@ -21,6 +21,8 @@
   "switcher.action.openShortcuts.keywords": "鍵盤快捷鍵, 按鍵, 熱鍵",
   "switcher.action.openShortcuts.title": "快捷鍵",
   "switcher.action.openTerminals.title": "終端機",
+  "switcher.action.openWhatsNew.keywords": "更新日誌, 發行說明, 版本",
+  "switcher.action.openWhatsNew.title": "新功能",
   "switcher.action.toggleLeftSidebar.title": "切換左側邊欄",
   "switcher.action.toggleRightSidebar.title": "切換右側邊欄",
   "switcher.actions.closeLabel": "關閉快速切換器",

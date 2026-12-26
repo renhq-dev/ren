@@ -4,8 +4,6 @@
     "rich": true,
     "message": "이전 버전을 찾고 계신가요? <changelog>전체 변경 로그</changelog>"
   },
-  "settings.about.heading": "정보",
-  "settings.about.latestReleaseNotes": "최신 릴리스 노트",
   "settings.about.paseoCredit": "ren server는 Paseo를 기반으로 합니다. © Paseo contributors, Apache License 2.0",
   "settings.about.upToDate": "최신 상태",
   "settings.about.viewSource": "소스 보기",

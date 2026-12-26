@@ -131,6 +131,7 @@ describe("quickSwitcher", () => {
       terminals: [makeTerminal("t1", "main", { title: "pnpm dev" })],
       hasRightSidebarContent: true,
       hasGit: true,
+      hasWhatsNew: true,
     });
     expect(find(items, "project:ghost")).toBeUndefined();
     expect(find(items, "project:notes")).toMatchObject({ location: { kind: "directory" } });
@@ -139,6 +140,13 @@ describe("quickSwitcher", () => {
     expect(titles(items, "gpu box")).toEqual(expect.arrayContaining(["GPU job", "ren"]));
     expect(titles(items, "git")[0]).toBe("Git changes");
     expect(titles(items, "cron")[0]).toBe("Schedules");
+    expect(titles(items, "changelog")[0]).toBe("What's new");
+    expect(titles(items, "release notes")[0]).toBe("What's new");
+    expect(find(items, "action:openWhatsNew")).toMatchObject({
+      kind: "action",
+      action: "openWhatsNew",
+      title: "What's new",
+    });
     expect(titles(items, "upgrade")[0]).toBe("Check for updates");
     expect(find(items, "action:checkForUpdates")).toMatchObject({
       kind: "action",
@@ -209,6 +217,7 @@ describe("quickSwitcher", () => {
     });
     expect(find(disabledComposerItems, "action:focusComposer")).toBeUndefined();
     expect(find(disabledComposerItems, "action:focusDetails")).toBeUndefined();
+    expect(find(disabledComposerItems, "action:openWhatsNew")).toBeUndefined();
     expect(find(disabledComposerItems, "action:toggleRightSidebar")).toBeDefined();
   });
 

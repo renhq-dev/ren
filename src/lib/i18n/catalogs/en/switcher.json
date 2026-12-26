@@ -21,6 +21,8 @@
   "switcher.action.openShortcuts.keywords": "Keyboard shortcuts, Keys, Hotkeys",
   "switcher.action.openShortcuts.title": "Shortcuts",
   "switcher.action.openTerminals.title": "Terminals",
+  "switcher.action.openWhatsNew.keywords": "Changelog, Release notes, Version",
+  "switcher.action.openWhatsNew.title": "What's new",
   "switcher.action.toggleLeftSidebar.title": "Toggle left sidebar",
   "switcher.action.toggleRightSidebar.title": "Toggle right sidebar",
   "switcher.actions.closeLabel": "Close quick switcher",

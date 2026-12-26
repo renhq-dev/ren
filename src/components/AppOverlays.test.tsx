@@ -1,9 +1,11 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
-import { createAppOverlayStore } from "../lib/shell/appOverlays";
+import { initI18n } from "../lib/i18n/runtime";
 import { buildNewThreadCatalog } from "../lib/locations/locationCatalog";
+import type { ReleaseMetadata } from "../lib/platform/changelog";
+import { createAppOverlayStore } from "../lib/shell/appOverlays";
 import * as quickSwitcher from "../lib/shell/quickSwitcher";
 import { stubMatchMedia } from "../test/domStubs";
 import { fakeDaemon } from "../test/fakeDaemon";
@@ -11,6 +13,10 @@ import { AppContext, type AppContextValue } from "./AppContext";
 import { AppOverlays } from "./AppOverlays";
 
 let dispose: (() => void) | null = null;
+
+beforeAll(async () => {
+  await initI18n();
+});
 
 beforeEach(() => {
   stubMatchMedia();
@@ -24,186 +30,200 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function createTestContext(
+  opts: {
+    sections?: () => { pinned: never[]; folders: never[]; inbox: never[] };
+    hasGit?: () => boolean;
+    overlays?: ReturnType<typeof createAppOverlayStore>;
+    whatsNew?: ReleaseMetadata | null;
+    onOpenWhatsNew?: (returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
+  } = {},
+) {
+  const overlays = opts.overlays ?? createAppOverlayStore();
+  overlays.removeSplash();
+  const emptyCatalog = buildNewThreadCatalog([], [], []);
+  const daemon = fakeDaemon({ connState: () => "connected" });
+
+  return {
+    daemon: daemon as never,
+    sidebar: { expandFolder: () => {} },
+    layout: {
+      isMobile: () => false,
+      main: () => undefined,
+      revealFolder: () => {},
+      toggleLeftSidebar: () => {},
+      toggleRightSidebar: () => {},
+      rightSidebarAvailable: () => false,
+    } as never,
+    navigation: {
+      sidebarSections: opts.sections ?? (() => ({ pinned: [], folders: [], inbox: [] })),
+      routeThreadId: () => null,
+      selectThread: () => {},
+      openLocation: () => {},
+      openNewThread: () => {},
+      nextAttentionThreadId: () => null,
+      isSelectable: () => true,
+    } as never,
+    newThread: {
+      effectiveSidebarState: () => DEFAULT_SIDEBAR_STATE,
+      primaryCatalog: () => emptyCatalog,
+      newThreadOpen: () => false,
+      focusComposer: () => {},
+      pendingThreadIds: () => new Set<string>(),
+    } as never,
+    locationGit: {
+      draft: () => null,
+      hasGit: opts.hasGit ?? (() => false),
+      location: () => null,
+      changesView: () => null,
+      changesMotion: () => undefined,
+      locationDiff: {
+        mode: () => "working",
+        files: () => [],
+        branch: () => null,
+        baseBranch: () => null,
+        selectedPath: () => null,
+        selectFile: () => {},
+        setMode: () => {},
+        loading: () => false,
+        error: () => null,
+        refresh: () => {},
+      } as never,
+      gitHistory: {
+        commits: () => [],
+        selectedSha: () => null,
+        selectedCommit: () => null,
+        files: () => [],
+        selectedPath: () => null,
+        loading: () => false,
+        error: () => null,
+        selectCommit: () => {},
+        selectFile: () => {},
+        refresh: () => {},
+      } as never,
+      changesReturnFocus: () => null,
+      setChangesView: () => {},
+      closeChanges: () => {},
+      openGit: () => {},
+    } as never,
+    threadDialogs: {
+      terminals: {
+        isOpen: () => false,
+        activeId: () => null,
+        quickCreateScope: () => null,
+        list: () => [],
+        groups: () => ({ local: [], other: [] }),
+        summarizeLocation: () => null,
+      },
+      terminalMotion: () => undefined,
+      pendingSignIn: () => null,
+      retrySignIn: () => {},
+      terminalReturnFocus: () => null,
+      closeTerminal: () => {},
+      openTerminal: () => {},
+      startSignIn: () => {},
+    } as never,
+    settings: {
+      open: () => false,
+      motion: () => undefined,
+      tab: () => "general",
+      setTab: () => {},
+      close: () => {},
+      returnFocus: () => null,
+      restoreFocus: () => true,
+      guard: () => true,
+      completeDiscard: () => {},
+      harnessCatalog: () => [],
+      alternateAccounts: () => [],
+      hosts: {
+        hosts: () => [],
+        primaryHost: () => null,
+        loaded: () => true,
+      } as never,
+      hostScope: () => null,
+      primaryClient: () => null,
+      entryPage: () => null,
+      clearEntryPage: () => {},
+      projectDefaults: {} as never,
+      client: () => null,
+      connected: () => true,
+      registerCloseGuard: () => () => {},
+      openSettings: () => {},
+      schedulesForHost: () => ({}) as never,
+      profiles: {} as never,
+    } as never,
+    attention: { markThreadRead: () => {} } as never,
+    overlays,
+    notices: {
+      reconnecting: () => false,
+      reconnectAction: () => "none",
+      noteReconnectRetry: () => {},
+    },
+    peek: {
+      open: () => false,
+      entry: () => null,
+      previousEntry: () => null,
+      threadId: () => null,
+      openedByKeyboard: () => false,
+      depth: () => 0,
+      previousThreadId: () => null,
+      promoting: () => false,
+      exitVariant: () => "dismiss",
+      restoreFocus: () => true,
+      returnFocusEl: () => null,
+      setPanel: () => {},
+      setAtBottom: () => {},
+      setReadyThreadId: () => {},
+      back: () => {},
+      close: () => {},
+      peek: () => {},
+      peekHarness: () => {},
+    } as never,
+    peekScope: {
+      catalog: () => [],
+      alternateAccounts: () => [],
+      hostInfo: () => null,
+      hostId: () => null,
+      offlineNotice: () => null,
+    } as never,
+    threadLookup: {
+      get: () => null,
+      byId: () => null,
+      request: () => {},
+    } as never,
+    harnessSubagents: {
+      subscription: () => null,
+      recover: () => {},
+      onTimeline: () => {},
+    } as never,
+    harnessCatalog: { catalog: () => [], refresh: () => {} } as never,
+    usage: { reports: () => [], refreshAll: async () => {} } as never,
+    apiKeys: {} as never,
+    skillCache: {} as never,
+    readyThread: () => null,
+    selectedThread: () => null,
+    summarizeThread: () => ({}) as never,
+    onOpenPeekedThread: () => {},
+    appUpdates: {} as never,
+    whatsNew: opts.whatsNew ?? null,
+    onCheckForUpdates: () => {},
+    onShowUpdateInSidebar: () => {},
+    onOpenWhatsNew: opts.onOpenWhatsNew ?? (() => {}),
+    onWhatsNewViewed: () => {},
+    getWhatsNewReturnFocus: overlays.whatsNewReturnFocus,
+    bootPhase: () => "ready",
+    splashError: () => ({ title: null, command: null, hint: null }),
+    onDialogClick: () => {},
+  } as unknown as AppContextValue;
+}
+
 describe("AppOverlays", () => {
   it("skips building Quick Switcher items while closed and rebuilds once opened", () => {
     const buildSpy = vi.spyOn(quickSwitcher, "buildQuickSwitcherItems");
     const [sections, setSections] = createSignal({ pinned: [], folders: [], inbox: [] });
     const [hasGit, setHasGit] = createSignal(false);
     const overlays = createAppOverlayStore();
-    overlays.removeSplash();
-    const emptyCatalog = buildNewThreadCatalog([], [], []);
-    const daemon = fakeDaemon({ connState: () => "connected" });
-
-    const appContext = {
-      daemon: daemon as never,
-      sidebar: { expandFolder: () => {} },
-      layout: {
-        isMobile: () => false,
-        main: () => undefined,
-        revealFolder: () => {},
-        toggleLeftSidebar: () => {},
-        toggleRightSidebar: () => {},
-        rightSidebarAvailable: () => false,
-      } as never,
-      navigation: {
-        sidebarSections: sections,
-        routeThreadId: () => null,
-        selectThread: () => {},
-        openLocation: () => {},
-        openNewThread: () => {},
-        nextAttentionThreadId: () => null,
-        isSelectable: () => true,
-      } as never,
-      newThread: {
-        effectiveSidebarState: () => DEFAULT_SIDEBAR_STATE,
-        primaryCatalog: () => emptyCatalog,
-        newThreadOpen: () => false,
-        focusComposer: () => {},
-        pendingThreadIds: () => new Set<string>(),
-      } as never,
-      locationGit: {
-        draft: () => null,
-        hasGit,
-        location: () => null,
-        changesView: () => null,
-        changesMotion: () => undefined,
-        locationDiff: {
-          mode: () => "working",
-          files: () => [],
-          branch: () => null,
-          baseBranch: () => null,
-          selectedPath: () => null,
-          selectFile: () => {},
-          setMode: () => {},
-          loading: () => false,
-          error: () => null,
-          refresh: () => {},
-        } as never,
-        gitHistory: {
-          commits: () => [],
-          selectedSha: () => null,
-          selectedCommit: () => null,
-          files: () => [],
-          selectedPath: () => null,
-          loading: () => false,
-          error: () => null,
-          selectCommit: () => {},
-          selectFile: () => {},
-          refresh: () => {},
-        } as never,
-        changesReturnFocus: () => null,
-        setChangesView: () => {},
-        closeChanges: () => {},
-        openGit: () => {},
-      } as never,
-      threadDialogs: {
-        terminals: {
-          isOpen: () => false,
-          activeId: () => null,
-          quickCreateScope: () => null,
-          list: () => [],
-          groups: () => ({ local: [], other: [] }),
-          summarizeLocation: () => null,
-        },
-        terminalMotion: () => undefined,
-        pendingSignIn: () => null,
-        retrySignIn: () => {},
-        terminalReturnFocus: () => null,
-        closeTerminal: () => {},
-        openTerminal: () => {},
-        startSignIn: () => {},
-      } as never,
-      settings: {
-        open: () => false,
-        motion: () => undefined,
-        tab: () => "general",
-        setTab: () => {},
-        close: () => {},
-        returnFocus: () => null,
-        restoreFocus: () => true,
-        guard: () => true,
-        completeDiscard: () => {},
-        harnessCatalog: () => [],
-        alternateAccounts: () => [],
-        hosts: {
-          hosts: () => [],
-          primaryHost: () => null,
-          loaded: () => true,
-        } as never,
-        hostScope: () => null,
-        primaryClient: () => null,
-        entryPage: () => null,
-        clearEntryPage: () => {},
-        projectDefaults: {} as never,
-        client: () => null,
-        connected: () => true,
-        registerCloseGuard: () => () => {},
-        openSettings: () => {},
-        schedulesForHost: () => ({}) as never,
-        profiles: {} as never,
-      } as never,
-      attention: { markThreadRead: () => {} } as never,
-      overlays,
-      notices: {
-        reconnecting: () => false,
-        reconnectAction: () => "none",
-        noteReconnectRetry: () => {},
-      },
-      peek: {
-        open: () => false,
-        entry: () => null,
-        previousEntry: () => null,
-        threadId: () => null,
-        openedByKeyboard: () => false,
-        depth: () => 0,
-        previousThreadId: () => null,
-        promoting: () => false,
-        exitVariant: () => "dismiss",
-        restoreFocus: () => true,
-        returnFocusEl: () => null,
-        setPanel: () => {},
-        setAtBottom: () => {},
-        setReadyThreadId: () => {},
-        back: () => {},
-        close: () => {},
-        peek: () => {},
-        peekHarness: () => {},
-      } as never,
-      peekScope: {
-        catalog: () => [],
-        alternateAccounts: () => [],
-        hostInfo: () => null,
-        hostId: () => null,
-        offlineNotice: () => null,
-      } as never,
-      threadLookup: {
-        get: () => null,
-        byId: () => null,
-        request: () => {},
-      } as never,
-      harnessSubagents: {
-        subscription: () => null,
-        recover: () => {},
-        onTimeline: () => {},
-      } as never,
-      harnessCatalog: { catalog: () => [], refresh: () => {} } as never,
-      usage: { reports: () => [], refreshAll: async () => {} } as never,
-      apiKeys: {} as never,
-      skillCache: {} as never,
-      readyThread: () => null,
-      selectedThread: () => null,
-      summarizeThread: () => ({}) as never,
-      onOpenPeekedThread: () => {},
-      appUpdates: {} as never,
-      whatsNew: null,
-      onCheckForUpdates: () => {},
-      onShowUpdateInSidebar: () => {},
-      onWhatsNewViewed: () => {},
-      getWhatsNewReturnFocus: () => null,
-      bootPhase: () => "ready",
-      splashError: () => ({ title: null, command: null, hint: null }),
-      onDialogClick: () => {},
-    } as unknown as AppContextValue;
+    const appContext = createTestContext({ sections, hasGit, overlays });
 
     dispose = render(
       () => (
@@ -230,5 +250,70 @@ describe("AppOverlays", () => {
     setSections({ pinned: [], folders: [], inbox: [] });
     setHasGit(true);
     expect(buildSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("wires Quick Switcher What's new action to WhatsNewDialog with keyboard motion and omits it when whatsNew is null", () => {
+    const overlays = createAppOverlayStore();
+    const onOpenWhatsNew = vi.fn((returnFocusEl?: HTMLElement | null, byKeyboard = false) => {
+      overlays.openWhatsNew(returnFocusEl ?? null, byKeyboard);
+    });
+    const whatsNewMeta: ReleaseMetadata = {
+      version: "0.3.0",
+      date: "2026-12-25",
+      itemCount: 1,
+      sourceDigest: "digest-030",
+    };
+
+    dispose = render(
+      () => (
+        <AppContext.Provider
+          value={createTestContext({ overlays, whatsNew: whatsNewMeta, onOpenWhatsNew })}
+        >
+          <AppOverlays />
+        </AppContext.Provider>
+      ),
+      document.body,
+    );
+
+    overlays.setQuickSwitcherOpen(true);
+    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    input.value = "changelog";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((el) =>
+      el.textContent?.includes("What's new"),
+    );
+    expect(option).toBeDefined();
+
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    expect(overlays.quickSwitcherOpen()).toBe(false);
+    expect(onOpenWhatsNew).toHaveBeenCalledWith(null, true);
+    expect(overlays.whatsNewOpen()).toBe(true);
+    expect(overlays.whatsNewByKeyboard()).toBe(true);
+    const whatsNewDialog = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="What\'s new"]',
+    );
+    expect(whatsNewDialog).not.toBeNull();
+    expect(whatsNewDialog!.dataset.motion).toBe("none");
+
+    dispose();
+    dispose = null;
+    document.body.replaceChildren();
+    overlays.closeWhatsNew();
+
+    dispose = render(
+      () => (
+        <AppContext.Provider value={createTestContext({ overlays, whatsNew: null })}>
+          <AppOverlays />
+        </AppContext.Provider>
+      ),
+      document.body,
+    );
+    overlays.setQuickSwitcherOpen(true);
+    const nullOptions = [...document.querySelectorAll<HTMLElement>('[role="option"]')].map(
+      (el) => el.textContent,
+    );
+    expect(nullOptions.some((text) => text?.includes("What's new"))).toBe(false);
   });
 });

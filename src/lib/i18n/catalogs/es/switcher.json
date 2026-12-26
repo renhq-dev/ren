@@ -21,6 +21,8 @@
   "switcher.action.openShortcuts.keywords": "Atajos de teclado, Teclas, Accesos rápidos",
   "switcher.action.openShortcuts.title": "Atajos",
   "switcher.action.openTerminals.title": "Terminales",
+  "switcher.action.openWhatsNew.keywords": "Historial de cambios, Notas de la versión, Versión",
+  "switcher.action.openWhatsNew.title": "Novedades",
   "switcher.action.toggleLeftSidebar.title": "Alternar barra lateral izquierda",
   "switcher.action.toggleRightSidebar.title": "Alternar barra lateral derecha",
   "switcher.actions.closeLabel": "Cerrar selector rápido",

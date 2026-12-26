@@ -73,37 +73,36 @@
   margin-top: var(--space-3);
 }
 
-@media (forced-colors: active) {
-  .checkButton[data-status="up-to-date"] {
-    border-color: ButtonBorder;
-  }
-
-  .statusIcon {
-    color: currentColor;
-  }
+.whatsNew {
+  margin: var(--space-6) var(--pad-row-x) 0;
 }
 
-.whatsNewView {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.whatsNewMeta {
+.whatsNewHeader {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
+  justify-content: space-between;
   gap: var(--space-1) var(--space-3);
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
-.whatsNewVersion {
+.whatsNewHeadingGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.whatsNewTitle {
+  margin: 0;
   font-family: var(--font-display);
-  font-size: var(--text-prose-h2);
-  line-height: var(--text-prose-h2-leading);
-  letter-spacing: var(--text-prose-h2-tracking);
+  font-size: var(--text-prose-h3);
+  line-height: var(--text-prose-h3-leading);
+  letter-spacing: var(--text-prose-h3-tracking);
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
   color: var(--text-primary);
 }
 
@@ -113,4 +112,46 @@
   letter-spacing: var(--text-sm-tracking);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.paseoFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-6) var(--pad-row-x) 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.paseoCredit {
+  margin: 0;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-prose-leading);
+  letter-spacing: var(--text-sm-tracking);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+@media (max-width: 767px) {
+  .whatsNew {
+    margin-top: var(--space-5);
+  }
+
+  .paseoFooter {
+    margin-top: var(--space-5);
+  }
+}
+
+@media (forced-colors: active) {
+  .checkButton[data-status="up-to-date"] {
+    border-color: ButtonBorder;
+  }
+
+  .statusIcon {
+    color: currentColor;
+  }
 }

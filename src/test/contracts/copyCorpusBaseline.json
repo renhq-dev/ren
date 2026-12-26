@@ -123,8 +123,7 @@
     "src/components/settings/AboutView.tsx": {
       "jsx:Pill:jsx-run": 1,
       "jsx:Pill:jsx-text": 1,
-      "jsx:span:jsx-run": 1,
-      "jsx:span:jsx-text": 2
+      "jsx:span:jsx-text": 1
     },
     "src/components/settings/AddAccountForm.tsx": {
       "jsx:input:jsx-attr:placeholder:template": 1

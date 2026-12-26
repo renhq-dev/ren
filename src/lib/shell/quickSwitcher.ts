@@ -37,6 +37,7 @@ export type QuickSwitcherAction =
   | "openTerminals"
   | "openSchedules"
   | "openShortcuts"
+  | "openWhatsNew"
   | "checkForUpdates"
   | "openSettings";
 
@@ -156,6 +157,7 @@ interface QuickSwitcherInput {
   canToggleRightSidebar?: boolean | undefined;
   hasGit: boolean;
   hasThread?: boolean | undefined;
+  hasWhatsNew?: boolean | undefined;
   canFocusComposer?: boolean | undefined;
   mac?: boolean | undefined;
   translator?: Translator | undefined;
@@ -237,6 +239,7 @@ const ACTION_ENGLISH_ALIASES: Readonly<Record<QuickSwitcherAction, readonly stri
   openTerminals: ["terminals", "terminal"],
   openSchedules: ["schedules", "scheduled", "threads", "recurring", "cron"],
   openShortcuts: ["shortcuts", "keyboard", "keys", "hotkeys"],
+  openWhatsNew: ["what's", "new", "whats", "changelog", "release", "notes", "version"],
   checkForUpdates: ["check", "for", "updates", "update", "version", "upgrade", "restart"],
   openSettings: ["settings", "profile"],
 };
@@ -480,6 +483,13 @@ function buildActionItems(
       null,
       true,
       "switcher.action.openShortcuts.keywords",
+    ],
+    [
+      "openWhatsNew",
+      "switcher.action.openWhatsNew.title",
+      null,
+      Boolean(input.hasWhatsNew),
+      "switcher.action.openWhatsNew.keywords",
     ],
     [
       "checkForUpdates",

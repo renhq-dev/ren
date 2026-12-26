@@ -1067,8 +1067,6 @@ export interface PlainMessageArgs {
   "schedules.weekday.recurring.wednesday": never;
   "schedules.zone.cityTime": { readonly city: string };
   "settings.about.checkForUpdates": never;
-  "settings.about.heading": never;
-  "settings.about.latestReleaseNotes": never;
   "settings.about.paseoCredit": never;
   "settings.about.upToDate": never;
   "settings.about.viewSource": never;
@@ -1705,6 +1703,8 @@ export interface PlainMessageArgs {
   "switcher.action.openShortcuts.keywords": never;
   "switcher.action.openShortcuts.title": never;
   "switcher.action.openTerminals.title": never;
+  "switcher.action.openWhatsNew.keywords": never;
+  "switcher.action.openWhatsNew.title": never;
   "switcher.action.toggleLeftSidebar.title": never;
   "switcher.action.toggleRightSidebar.title": never;
   "switcher.actions.closeLabel": never;

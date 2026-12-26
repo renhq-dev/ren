@@ -265,6 +265,7 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
             split.railRowActive ? { [split.railRowActive]: props.view === "about" } : undefined
           }
           data-settings-utility="about"
+          data-tooltip={t("settings.nav.about")}
           aria-label={t("settings.nav.aboutVersionAria", { version: __REN_VERSION__ })}
           aria-current={props.view === "about" ? "page" : undefined}
           disabled={props.disabled}

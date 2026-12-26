@@ -136,6 +136,7 @@ export function AppOverlays() {
       canToggleRightSidebar: app.layout.rightSidebarAvailable(),
       hasGit: app.locationGit.hasGit(),
       hasThread: Boolean(app.readyThread()),
+      hasWhatsNew: app.whatsNew !== null,
       canFocusComposer: queryComposerInput(app.layout.main()) !== null,
     });
   });
@@ -210,6 +211,7 @@ export function AppOverlays() {
       app.settings.openSettings("schedules", null, undefined, byKeyboard);
     else if (item.action === "openShortcuts")
       app.settings.openSettings("shortcuts", null, undefined, byKeyboard);
+    else if (item.action === "openWhatsNew") app.onOpenWhatsNew(null, byKeyboard);
     else if (item.action === "checkForUpdates") app.onCheckForUpdates();
     else if (item.action === "openSettings")
       app.settings.openSettings(null, null, undefined, byKeyboard);
@@ -299,6 +301,7 @@ export function AppOverlays() {
         open={app.overlays.whatsNewOpen()}
         meta={app.whatsNew}
         isMobile={app.layout.isMobile()}
+        byKeyboard={app.overlays.whatsNewByKeyboard()}
         getReturnFocusEl={app.getWhatsNewReturnFocus}
         onClick={app.onDialogClick}
         onDisplayed={app.onWhatsNewViewed}

@@ -21,6 +21,8 @@
   "switcher.action.openShortcuts.keywords": "键盘快捷键, 按键, 热键",
   "switcher.action.openShortcuts.title": "快捷键",
   "switcher.action.openTerminals.title": "终端",
+  "switcher.action.openWhatsNew.keywords": "更新日志, 发行说明, 版本",
+  "switcher.action.openWhatsNew.title": "新功能",
   "switcher.action.toggleLeftSidebar.title": "切换左侧边栏",
   "switcher.action.toggleRightSidebar.title": "切换右侧边栏",
   "switcher.actions.closeLabel": "关闭快速切换器",

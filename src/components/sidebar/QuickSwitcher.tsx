@@ -18,6 +18,7 @@ import BellDot from "lucide-solid/icons/bell-dot";
 import CalendarClock from "lucide-solid/icons/calendar-clock";
 import Folder from "lucide-solid/icons/folder";
 import GitCompareArrows from "lucide-solid/icons/git-compare-arrows";
+import Info from "lucide-solid/icons/info";
 import Keyboard from "lucide-solid/icons/keyboard";
 import MessageSquare from "lucide-solid/icons/message-square";
 import PanelLeft from "lucide-solid/icons/panel-left";
@@ -151,6 +152,7 @@ const ACTION_ICONS: Record<QuickSwitcherAction, typeof Search> = {
   openTerminals: Terminal,
   openSchedules: CalendarClock,
   openShortcuts: Keyboard,
+  openWhatsNew: Info,
   checkForUpdates: RefreshCw,
   openSettings: Settings,
 };

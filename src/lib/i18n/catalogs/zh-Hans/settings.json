@@ -4,8 +4,6 @@
     "rich": true,
     "message": "正在查找早期版本？<changelog>完整更新日志</changelog>"
   },
-  "settings.about.heading": "关于",
-  "settings.about.latestReleaseNotes": "最新发行说明",
   "settings.about.paseoCredit": "ren server 基于 Paseo 构建，© Paseo 贡献者，Apache License 2.0",
   "settings.about.upToDate": "已是最新",
   "settings.about.viewSource": "查看源码",

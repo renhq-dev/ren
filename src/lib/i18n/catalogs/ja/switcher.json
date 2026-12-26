@@ -21,6 +21,8 @@
   "switcher.action.openShortcuts.keywords": "キーボードショートカット, キー, ホットキー",
   "switcher.action.openShortcuts.title": "ショートカット",
   "switcher.action.openTerminals.title": "ターミナル",
+  "switcher.action.openWhatsNew.keywords": "変更履歴, リリースノート, バージョン",
+  "switcher.action.openWhatsNew.title": "新機能",
   "switcher.action.toggleLeftSidebar.title": "左サイドバーを切り替え",
   "switcher.action.toggleRightSidebar.title": "右サイドバーを切り替え",
   "switcher.actions.closeLabel": "クイックスイッチャーを閉じる",

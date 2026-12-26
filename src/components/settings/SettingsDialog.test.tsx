@@ -1028,18 +1028,13 @@ describe("SettingsDialog", () => {
     expect(document.activeElement).toBe(row("instructions"));
   });
 
-  it("drills into About › What's new in-container on desktop and mobile with Escape/Back focus restore and clean resets", async () => {
+  it("renders About ren with inline What's new on desktop and mobile, tooltip on rail version, and direct Escape handling", async () => {
     const onWhatsNewViewed = vi.fn();
     const { settings } = await open(false, "about", { onWhatsNewViewed });
-    const shell = dialog();
     const railRow = row("about");
-    const openWhatsNew = () =>
-      step(() => dialog().querySelector<HTMLElement>("[data-whats-new]")!.click());
-
-    await openWhatsNew();
-    expect(dialog()).toBe(shell);
-    expect(row("about")).toBe(railRow);
-    expect([crumbs(), title(), settings.open()]).toEqual([["About ren"], "What's new", true]);
+    expect(railRow.dataset.tooltip).toBe("About ren");
+    expect([crumbs(), title(), settings.open()]).toEqual([[], "About ren", true]);
+    expect(dialog().querySelector("[data-whats-new]")).toBeNull();
     await vi.waitFor(() =>
       expect(dialog().querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
     );
@@ -1047,55 +1042,18 @@ describe("SettingsDialog", () => {
     expect(button("Done")).toBeUndefined();
 
     await step(() => key("Escape"));
-    expect([settings.open(), crumbs(), title()]).toEqual([true, [], "About ren"]);
-    expect(document.activeElement).toBe(dialog().querySelector("[data-whats-new]"));
-
-    await openWhatsNew();
-    await step(() => back().click());
-    expect([settings.open(), crumbs(), title()]).toEqual([true, [], "About ren"]);
-    expect(document.activeElement).toBe(dialog().querySelector("[data-whats-new]"));
-
-    await openWhatsNew();
-    await step(() => row("general").click());
-    expect([settings.open(), settings.tab(), crumbs(), title()]).toEqual([
-      true,
-      "general",
-      [],
-      "General",
-    ]);
-    await step(() => row("about").click());
-    expect([crumbs(), title()]).toEqual([[], "About ren"]);
-    expect(dialog().querySelector("[data-whats-new]")).not.toBeNull();
-
-    await openWhatsNew();
-    await step(() => button("Close settings").click());
     expect(settings.open()).toBe(false);
-
-    await step(() => settings.openSettings("about"));
-    expect([crumbs(), title()]).toEqual([[], "About ren"]);
-    expect(dialog().querySelector("[data-whats-new]")).not.toBeNull();
 
     dispose?.();
     dispose = null;
 
     const mobile = await open(true, "about", { onWhatsNewViewed });
-    const mobileShell = dialog();
-    await openWhatsNew();
-    expect(dialog()).toBe(mobileShell);
-    expect([crumbs(), title(), mobile.settings.open()]).toEqual([
-      ["Settings", "About ren"],
-      "What's new",
-      true,
-    ]);
-
-    await step(() => key("Escape"));
-    expect([mobile.settings.open(), mobile.settings.tab(), crumbs(), title()]).toEqual([
-      true,
-      "about",
-      ["Settings"],
-      "About ren",
-    ]);
-    expect(document.activeElement).toBe(dialog().querySelector("[data-whats-new]"));
+    expect([crumbs(), title(), mobile.settings.open()]).toEqual([["Settings"], "About ren", true]);
+    expect(dialog().querySelector("[data-whats-new]")).toBeNull();
+    await vi.waitFor(() =>
+      expect(dialog().querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
+    );
+    expect(onWhatsNewViewed).toHaveBeenCalledTimes(2);
 
     await step(() => key("Escape"));
     expect([mobile.settings.open(), mobile.settings.tab()]).toEqual([true, "index"]);

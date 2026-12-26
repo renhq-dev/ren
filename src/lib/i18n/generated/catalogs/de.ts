@@ -1232,8 +1232,6 @@ export const catalog: CompiledCatalog = {
   "settings.about.checkForUpdates": "Nach Updates suchen",
   "settings.about.earlierReleases":
     "Auf der Suche nach früheren Versionen? <changelog>Vollständiges Änderungsprotokoll</changelog>",
-  "settings.about.heading": "Über",
-  "settings.about.latestReleaseNotes": "Neueste Versionshinweise",
   "settings.about.paseoCredit":
     "ren server basiert auf Paseo, © Paseo contributors, Apache License 2.0",
   "settings.about.upToDate": "Aktuell",
@@ -1999,6 +1997,8 @@ export const catalog: CompiledCatalog = {
   "switcher.action.openShortcuts.keywords": "Tastaturkurzbefehle, Tasten, Kurzbefehle",
   "switcher.action.openShortcuts.title": "Kurzbefehle",
   "switcher.action.openTerminals.title": "Terminals",
+  "switcher.action.openWhatsNew.keywords": "Änderungsprotokoll, Versionshinweise, Version",
+  "switcher.action.openWhatsNew.title": "Neuigkeiten",
   "switcher.action.toggleLeftSidebar.title": "Linke Seitenleiste umschalten",
   "switcher.action.toggleRightSidebar.title": "Rechte Seitenleiste umschalten",
   "switcher.actions.closeLabel": "Schnellwechsler schließen",

@@ -1253,8 +1253,6 @@ export const catalog: CompiledCatalog = {
   "settings.about.checkForUpdates": "Verificar atualizações",
   "settings.about.earlierReleases":
     "Procurando versões anteriores? <changelog>Registro completo de alterações</changelog>",
-  "settings.about.heading": "Sobre",
-  "settings.about.latestReleaseNotes": "Últimas notas de lançamento",
   "settings.about.paseoCredit":
     "ren server é baseado no Paseo, © colaboradores do Paseo, Apache License 2.0",
   "settings.about.upToDate": "Atualizado",
@@ -2018,6 +2016,8 @@ export const catalog: CompiledCatalog = {
   "switcher.action.openShortcuts.keywords": "Atalhos de teclado, Teclas",
   "switcher.action.openShortcuts.title": "Atalhos",
   "switcher.action.openTerminals.title": "Terminais",
+  "switcher.action.openWhatsNew.keywords": "Registro de alterações, Notas da versão, Versão",
+  "switcher.action.openWhatsNew.title": "Novidades",
   "switcher.action.toggleLeftSidebar.title": "Alternar barra lateral esquerda",
   "switcher.action.toggleRightSidebar.title": "Alternar barra lateral direita",
   "switcher.actions.closeLabel": "Fechar seletor rápido",

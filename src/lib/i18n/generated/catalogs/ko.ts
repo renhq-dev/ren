@@ -1156,8 +1156,6 @@ export const catalog: CompiledCatalog = {
   "settings.about.checkForUpdates": "업데이트 확인",
   "settings.about.earlierReleases":
     "이전 버전을 찾고 계신가요? <changelog>전체 변경 로그</changelog>",
-  "settings.about.heading": "정보",
-  "settings.about.latestReleaseNotes": "최신 릴리스 노트",
   "settings.about.paseoCredit":
     "ren server는 Paseo를 기반으로 합니다. © Paseo contributors, Apache License 2.0",
   "settings.about.upToDate": "최신 상태",
@@ -1885,6 +1883,8 @@ export const catalog: CompiledCatalog = {
   "switcher.action.openShortcuts.keywords": "키보드 단축키, 키, 단축키",
   "switcher.action.openShortcuts.title": "단축키",
   "switcher.action.openTerminals.title": "터미널",
+  "switcher.action.openWhatsNew.keywords": "변경 로그, 릴리스 노트, 버전",
+  "switcher.action.openWhatsNew.title": "새로운 기능",
   "switcher.action.toggleLeftSidebar.title": "왼쪽 사이드바 전환",
   "switcher.action.toggleRightSidebar.title": "오른쪽 사이드바 전환",
   "switcher.actions.closeLabel": "빠른 전환기 닫기",

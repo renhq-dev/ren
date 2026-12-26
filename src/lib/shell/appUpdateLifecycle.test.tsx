@@ -108,9 +108,12 @@ describe("createAppUpdateLifecycle", () => {
 
     lifecycle.openWhatsNew(trigger);
     expect(closeMobileLeftSidebar).toHaveBeenCalledOnce();
-    expect(openOverlay).toHaveBeenCalledWith(trigger);
+    expect(openOverlay).toHaveBeenCalledWith(trigger, false);
     expect(lifecycle.postUpdateNotes()).toEqual(META);
     expect(localStorage.getItem(WHATS_NEW_SEEN_VERSION_KEY)).toBe("0.2.0");
+
+    lifecycle.openWhatsNew(null, true);
+    expect(openOverlay).toHaveBeenLastCalledWith(null, true);
 
     lifecycle.dismissPostUpdate();
     expect(lifecycle.postUpdateNotes()).toBeNull();

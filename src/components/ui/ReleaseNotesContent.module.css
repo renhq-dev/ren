@@ -1,7 +1,11 @@
 @layer primitives {
+  .root {
+    min-width: 0;
+  }
+
   .bodyFrame {
     composes: focusFrame from "../../styles/scroll.module.css";
-    --focus-pane-radius: var(--radius-md);
+    --focus-pane-radius: var(--radius-focus-pane);
   }
 
   .bodyFrame:has(~ [data-dialog-footer]) {
@@ -18,31 +22,69 @@
     touch-action: pan-y;
   }
 
-  .body .notes > div {
+  .inline {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .inlineBody {
+    min-width: 0;
+    border-radius: var(--radius-xs);
+  }
+
+  .inlineLoading {
+    justify-content: flex-start;
+    padding: var(--space-2) 0;
+  }
+
+  .inlineError {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-2) 0;
+  }
+
+  .inlineErrorText {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-prose-leading);
+    letter-spacing: var(--text-sm-tracking);
+  }
+
+  .root .notes {
+    max-width: 60ch;
+  }
+
+  .root .notes > div {
     --md-block: var(--space-2);
     --md-subheading-above: var(--space-6);
-    --md-subheading-below: var(--gap-row);
-    --md-item: var(--gap-row);
+    --md-subheading-below: var(--space-2);
+    --md-item: var(--space-3);
     --md-item-block: var(--gap-inline);
-    --md-item-after-blocks: var(--gap-row);
+    --md-item-after-blocks: var(--space-3);
   }
 
-  .body .notes h3 {
-    font-size: var(--text-prose-h3);
-    line-height: var(--text-prose-h3-leading);
-    letter-spacing: var(--text-prose-h3-tracking);
+  .root .notes h3 {
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    font-weight: 500;
+    color: var(--text-muted);
   }
 
-  .body .notes ul {
+  .root .notes ul {
     padding-left: var(--space-4);
     list-style: disc;
   }
 
-  .body .notes :is(p, li) {
+  .root .notes :is(p, li) {
     text-wrap: pretty;
   }
 
-  .body .notes li::marker {
+  .root .notes li::marker {
     color: var(--text-muted);
   }
 
@@ -53,7 +95,7 @@
         calc(var(--space-5) + var(--sheet-safe-bottom, 0px));
     }
 
-    .body .notes > div {
+    .root .notes > div {
       --md-subheading-above: var(--space-5);
     }
   }

@@ -1174,8 +1174,6 @@ export const catalog: CompiledCatalog = {
   "settings.about.checkForUpdates": "更新を確認",
   "settings.about.earlierReleases":
     "以前のリリースをお探しですか？ <changelog>完全な変更履歴</changelog>",
-  "settings.about.heading": "このアプリについて",
-  "settings.about.latestReleaseNotes": "最新のリリースノート",
   "settings.about.paseoCredit":
     "ren server は Paseo をベースにしています（© Paseo contributors、Apache License 2.0）",
   "settings.about.upToDate": "最新",
@@ -1921,6 +1919,8 @@ export const catalog: CompiledCatalog = {
   "switcher.action.openShortcuts.keywords": "キーボードショートカット, キー, ホットキー",
   "switcher.action.openShortcuts.title": "ショートカット",
   "switcher.action.openTerminals.title": "ターミナル",
+  "switcher.action.openWhatsNew.keywords": "変更履歴, リリースノート, バージョン",
+  "switcher.action.openWhatsNew.title": "新機能",
   "switcher.action.toggleLeftSidebar.title": "左サイドバーを切り替え",
   "switcher.action.toggleRightSidebar.title": "右サイドバーを切り替え",
   "switcher.actions.closeLabel": "クイックスイッチャーを閉じる",

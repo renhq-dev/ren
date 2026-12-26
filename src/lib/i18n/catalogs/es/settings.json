@@ -4,8 +4,6 @@
     "rich": true,
     "message": "¿Buscas versiones anteriores? <changelog>Registro completo de cambios</changelog>"
   },
-  "settings.about.heading": "Acerca de",
-  "settings.about.latestReleaseNotes": "Notas de la última versión",
   "settings.about.paseoCredit": "ren server se basa en Paseo, © colaboradores de Paseo, Apache License 2.0",
   "settings.about.upToDate": "Actualizado",
   "settings.about.viewSource": "Ver código fuente",

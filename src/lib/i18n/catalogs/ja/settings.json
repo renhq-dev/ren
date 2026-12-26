@@ -4,8 +4,6 @@
     "rich": true,
     "message": "以前のリリースをお探しですか？ <changelog>完全な変更履歴</changelog>"
   },
-  "settings.about.heading": "このアプリについて",
-  "settings.about.latestReleaseNotes": "最新のリリースノート",
   "settings.about.paseoCredit": "ren server は Paseo をベースにしています（© Paseo contributors、Apache License 2.0）",
   "settings.about.upToDate": "最新",
   "settings.about.viewSource": "ソースを表示",

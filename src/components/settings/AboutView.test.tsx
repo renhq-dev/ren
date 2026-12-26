@@ -16,13 +16,12 @@ import { formatBuildTooltip } from "../../lib/platform/appUpdateState";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import {
   CHANGELOG_URL,
+  changelogUrlForVersion,
   type LocalizedReleaseNotes,
   type ReleaseMetadata,
 } from "../../lib/platform/changelog";
 import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";
 import type { ReleaseCheck } from "../../lib/platform/releaseCheck";
-import type { SettingsCloseGuard } from "../../lib/settings/settingsDirtyGuard";
-import { stubFrames } from "../../test/domStubs";
 import AboutView from "./AboutView";
 
 const CURRENT: BundleManifest = {
@@ -104,7 +103,6 @@ function mountAbout(
     });
   const onShowUpdateInSidebar = vi.fn();
   const onWhatsNewViewed = vi.fn();
-  let closeGuard: SettingsCloseGuard | null = null;
   dispose?.();
   dispose = render(
     () => (
@@ -114,9 +112,6 @@ function mountAbout(
         whatsNewLoader={opts.whatsNewLoader}
         onShowUpdateInSidebar={onShowUpdateInSidebar}
         onWhatsNewViewed={onWhatsNewViewed}
-        onRegisterCloseGuard={(guard) => {
-          closeGuard = guard;
-        }}
       />
     ),
     host,
@@ -131,7 +126,6 @@ function mountAbout(
     store,
     onShowUpdateInSidebar,
     onWhatsNewViewed,
-    getCloseGuard: () => closeGuard,
     button,
     status,
     alert,
@@ -139,13 +133,16 @@ function mountAbout(
 }
 
 describe("AboutView", () => {
-  it("renders version tooltip, Check for updates action, and Paseo attribution", async () => {
-    const { button, status } = mountAbout();
+  it("renders a single-row update card with version tooltip and quiet Paseo footer", async () => {
+    const { button, status } = mountAbout({ whatsNew: null });
     const version = host.querySelector<HTMLElement>("[data-tooltip]")!;
     expect(version.textContent).toBe(`ren server v${CURRENT.appVersion}`);
     expect(version.dataset.tooltip).toBe(formatBuildTooltip(CURRENT.bundleId, CURRENT.builtAt));
     expect(status()?.textContent).toBe("");
-    expect(button("Check for updates").disabled).toBe(false);
+    const checkBtn = button("Check for updates");
+    expect(checkBtn.disabled).toBe(false);
+    const groupCard = checkBtn.parentElement!.parentElement!;
+    expect(groupCard.children).toHaveLength(1);
     expect(host.textContent).toContain(
       "ren server is based on Paseo, © Paseo contributors, Apache License 2.0",
     );
@@ -153,12 +150,13 @@ describe("AboutView", () => {
       'a[href="https://github.com/getpaseo/paseo"]',
     );
     expect(sourceLink).not.toBeNull();
+    expect(groupCard.contains(sourceLink)).toBe(false);
     expect(sourceLink!.textContent).toContain("View source");
     expect(sourceLink!.target).toBe("_blank");
     expect(sourceLink!.rel).toBe("noopener noreferrer");
 
     const skewed = { ...CURRENT, appVersion: "0.2.0" };
-    mountAbout({ current: skewed, shell: { ...IOS, appVersion: "0.1.0" } });
+    mountAbout({ current: skewed, shell: { ...IOS, appVersion: "0.1.0" }, whatsNew: null });
     expect(host.querySelector<HTMLElement>("[data-tooltip]")?.textContent).toBe(
       "ren server v0.2.0, ren client v0.1.0",
     );
@@ -172,7 +170,7 @@ describe("AboutView", () => {
       fetchRelease: async () => published("0.3.0"),
     });
     await upgradedStore.checkManifestNow();
-    mountAbout({ store: upgradedStore });
+    mountAbout({ store: upgradedStore, whatsNew: null });
     expect(host.querySelector<HTMLElement>("[data-tooltip]")?.textContent).toBe(
       "ren server v0.3.0, ren client v0.2.0",
     );
@@ -184,6 +182,7 @@ describe("AboutView", () => {
     let hostAnswer: () => Promise<BundleManifest> = () => pendingHost.promise;
     const { button, status, onShowUpdateInSidebar } = mountAbout({
       host: () => hostAnswer(),
+      whatsNew: null,
     });
 
     const checkBtn = button("Check for updates");
@@ -261,6 +260,7 @@ describe("AboutView", () => {
       host: () => hostAnswer(),
       release: () => releaseAnswer(),
       checkNativeUpdate: () => nativeAnswer(),
+      whatsNew: null,
     });
 
     const checkBtn = button("Check for updates");
@@ -309,7 +309,7 @@ describe("AboutView", () => {
       current?: BundleManifest;
       shell?: NativeShell | null;
       host?: () => Promise<BundleManifest>;
-      release?: () => Promise<ReleaseCheck>;
+      release?: (force: boolean) => Promise<ReleaseCheck>;
       checkNativeUpdate?: () => Promise<NativeUpdateStatus | null>;
       expectedNotice: string;
     }> = [
@@ -344,7 +344,7 @@ describe("AboutView", () => {
     ];
 
     for (const entry of cases) {
-      const { store, button, onShowUpdateInSidebar } = mountAbout(entry);
+      const { store, button, onShowUpdateInSidebar } = mountAbout({ ...entry, whatsNew: null });
       button("Check for updates").click();
       await vi.waitFor(() => expect(onShowUpdateInSidebar).toHaveBeenCalledOnce());
       expect(store.notice(), entry.name).toBe(entry.expectedNotice);
@@ -362,6 +362,7 @@ describe("AboutView", () => {
     const pendingHost = Promise.withResolvers<BundleManifest>();
     const { store, button, onShowUpdateInSidebar } = mountAbout({
       host: () => pendingHost.promise,
+      whatsNew: null,
     });
 
     button("Check for updates").click();
@@ -376,8 +377,8 @@ describe("AboutView", () => {
     expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
   });
 
-  it("drills into What's new inline with async loading, marks seen only after display, handles error/retry and Escape/close guards with focus restore, and hides row when null", async () => {
-    const frames = stubFrames();
+  it("renders inline What's new with async loading, conditional version pill, error/retry focus recovery, undated releases, and null fallback", async () => {
+    const matchingCurrent: BundleManifest = { ...CURRENT, appVersion: "0.2.0" };
     const meta: ReleaseMetadata = {
       version: "0.2.0",
       date: "2026-12-24",
@@ -405,26 +406,32 @@ describe("AboutView", () => {
         return Promise.resolve({ notes });
       },
     });
-    const { onWhatsNewViewed, getCloseGuard } = mountAbout({
+    const { onWhatsNewViewed, button } = mountAbout({
+      current: matchingCurrent,
       whatsNew: meta,
       whatsNewLoader: loader,
     });
-    const rootChangelogLinks = host.querySelectorAll<HTMLAnchorElement>(
-      `a[href="${CHANGELOG_URL}"]`,
-    );
-    expect(rootChangelogLinks).toHaveLength(1);
-    expect(rootChangelogLinks[0]?.textContent).toContain("Full changelog");
 
-    const whatsNewRow = host.querySelector<HTMLButtonElement>("[data-whats-new]");
-    expect(whatsNewRow).not.toBeNull();
-    expect(whatsNewRow!.textContent).toContain("Dec 24, 2026");
-    expect(whatsNewRow!.textContent).not.toContain("Release notes for v0.2.0");
-    expect(whatsNewRow!.textContent).toContain("v0.2.0");
-    expect(getCloseGuard()?.("escape")).toBe(false);
-
-    whatsNewRow!.click();
+    expect(host.querySelector("[data-whats-new]")).toBeNull();
+    expect(button("Check for updates")).toBeDefined();
+    expect(host.querySelector('a[href="https://github.com/getpaseo/paseo"]')).not.toBeNull();
     expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
     expect(onWhatsNewViewed).not.toHaveBeenCalled();
+
+    const section = host.querySelector("section")!;
+    expect(section).not.toBeNull();
+    expect(section.querySelector("h3")?.textContent?.trim()).toBe("What's new");
+    expect(section.querySelector("time")?.textContent).toBe("Dec 24, 2026");
+    expect(section.querySelector("time")?.getAttribute("dateTime")).toBe("2026-12-24");
+    expect(section.textContent).not.toContain("v0.2.0");
+
+    const changelogLink = section.querySelector<HTMLAnchorElement>(
+      `a[href="${changelogUrlForVersion(meta.version)}"]`,
+    );
+    expect(changelogLink).not.toBeNull();
+    expect(changelogLink!.textContent).toContain("Full changelog");
+    expect(changelogLink!.target).toBe("_blank");
+    expect(changelogLink!.rel).toBe("noopener noreferrer");
 
     pending.resolve({ notes });
     await vi.waitFor(() =>
@@ -433,8 +440,6 @@ describe("AboutView", () => {
     expect(onWhatsNewViewed).toHaveBeenCalledOnce();
     const region = host.querySelector<HTMLElement>('[role="region"][aria-label="Release notes"]')!;
     expect(region.dataset.selectable).toBe("true");
-    expect(region.textContent).toContain("v0.2.0");
-    expect(region.textContent).toContain("Dec 24, 2026");
     expect([...region.querySelectorAll("h3")].map((el) => el.textContent?.trim())).toEqual([
       "Added",
     ]);
@@ -444,107 +449,66 @@ describe("AboutView", () => {
     expect(
       [...host.querySelectorAll("button")].find((el) => el.textContent?.trim() === "Done"),
     ).toBeUndefined();
-    expect(host.querySelector(`a[href^="${CHANGELOG_URL}"]`)).toBeNull();
-    expect(
-      [...host.querySelectorAll("a")].filter((el) => el.textContent?.includes("Full changelog")),
-    ).toHaveLength(0);
 
-    expect(getCloseGuard()?.("close")).toBe(false);
-    expect(getCloseGuard()?.("escape")).toBe(true);
-    expect(host.querySelector('[role="region"][aria-label="Release notes"]')).toBeNull();
-    frames.flush();
-    expect(document.activeElement).toBe(host.querySelector("[data-whats-new]"));
+    mountAbout({
+      current: { ...CURRENT, appVersion: "0.3.0" },
+      whatsNew: meta,
+      whatsNewLoader: loader,
+    });
+    expect(host.querySelector("section")?.textContent).toContain("v0.2.0");
 
     loader.clear();
     failNext = true;
-    const failed = mountAbout({ whatsNew: meta, whatsNewLoader: loader });
-    host.querySelector<HTMLButtonElement>("[data-whats-new]")!.click();
+    const failed = mountAbout({
+      current: matchingCurrent,
+      whatsNew: meta,
+      whatsNewLoader: loader,
+    });
     await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
     expect(failed.onWhatsNewViewed).not.toHaveBeenCalled();
-    expect(failed.getCloseGuard()?.("escape")).toBe(true);
-    expect(failed.onWhatsNewViewed).not.toHaveBeenCalled();
+    expect(failed.button("Check for updates")).toBeDefined();
+    expect(host.querySelector('a[href="https://github.com/getpaseo/paseo"]')).not.toBeNull();
 
+    const retryBtn = failed.button("Retry");
+    expect(retryBtn).toBeDefined();
+    retryBtn.focus();
     failNext = false;
-    host.querySelector<HTMLButtonElement>("[data-whats-new]")!.click();
+    retryBtn.click();
     await vi.waitFor(() =>
       expect(host.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
     );
     expect(failed.onWhatsNewViewed).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(
+      host.querySelector('[role="region"][aria-label="Release notes"]'),
+    );
 
     const undatedLoader = createWhatsNewLoader({
       enabledLocales: ["en"],
       loadModule: async () => ({ notes: { ...notes, date: null } }),
     });
-    mountAbout({ whatsNew: { ...meta, date: null }, whatsNewLoader: undatedLoader });
-    const undatedRow = host.querySelector<HTMLButtonElement>("[data-whats-new]");
-    expect(undatedRow).not.toBeNull();
-    expect(undatedRow!.textContent).toContain("Latest release notes");
-    expect(undatedRow!.textContent).toContain("v0.2.0");
-    undatedRow!.click();
+    mountAbout({
+      current: matchingCurrent,
+      whatsNew: { ...meta, date: null },
+      whatsNewLoader: undatedLoader,
+    });
     await vi.waitFor(() =>
       expect(host.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
     );
-    const undatedRegion = host.querySelector<HTMLElement>(
-      '[role="region"][aria-label="Release notes"]',
-    )!;
-    expect(undatedRegion.textContent).toContain("v0.2.0");
-    expect(undatedRegion.textContent).not.toContain("Dec 24, 2026");
+    expect(host.querySelector("section time")).toBeNull();
 
-    mountAbout({ whatsNew: null });
-    expect(host.querySelector("[data-whats-new]")).toBeNull();
-    const changelogLink = host.querySelector<HTMLAnchorElement>(
-      'a[href="https://renhq.dev/changelog"]',
-    );
-    expect(changelogLink).not.toBeNull();
-    expect(changelogLink!.textContent).toContain("Full changelog");
-    expect(changelogLink!.href).toBe(CHANGELOG_URL);
-    expect(changelogLink!.target).toBe("_blank");
-  });
-
-  it("does not hand off to the sidebar if an in-flight update check resolves while viewing What's new", async () => {
-    const pendingHost = Promise.withResolvers<BundleManifest>();
-    const meta: ReleaseMetadata = {
-      version: "0.2.0",
-      date: "2026-12-24",
-      itemCount: 1,
-      sourceDigest: "digest-020",
-    };
-    const loader = createWhatsNewLoader({
-      enabledLocales: ["en"],
-      loadModule: async () => ({
-        notes: {
-          version: "0.2.0",
-          locale: "en",
-          date: "2026-12-24",
-          sourceDigest: "digest-020",
-          markdown: "### Added\n\n- **Feature:** details",
-        },
-      }),
-    });
-    const { store, button, onShowUpdateInSidebar } = mountAbout({
-      whatsNew: meta,
-      whatsNewLoader: loader,
-      host: () => pendingHost.promise,
-    });
-
-    button("Check for updates").click();
-    expect(store.manualChecking()).toBe(true);
-
-    host.querySelector<HTMLButtonElement>("[data-whats-new]")!.click();
-    await vi.waitFor(() =>
-      expect(host.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
-    );
-
-    pendingHost.resolve(manifest("next-bundle"));
-    await vi.waitFor(() => expect(store.manualChecking()).toBe(false));
-    expect(store.notice()).toBe("update-ready");
-    expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
+    mountAbout({ current: matchingCurrent, whatsNew: null });
+    expect(host.querySelector("section")).toBeNull();
+    const fallbackChangelog = host.querySelector<HTMLAnchorElement>(`a[href="${CHANGELOG_URL}"]`);
+    expect(fallbackChangelog).not.toBeNull();
+    expect(fallbackChangelog!.textContent).toContain("Full changelog");
+    expect(fallbackChangelog!.target).toBe("_blank");
+    expect(host.querySelector('a[href="https://github.com/getpaseo/paseo"]')).not.toBeNull();
   });
 
   it("restores focus to Check for updates after fast and slow checks settle to up-to-date or error without stealing moved focus", async () => {
     vi.useFakeTimers();
     let hostAnswer: () => Promise<BundleManifest> = () => Promise.resolve(CURRENT);
-    const { button } = mountAbout({ host: () => hostAnswer() });
+    const { button } = mountAbout({ host: () => hostAnswer(), whatsNew: null });
 
     const checkBtn = button("Check for updates");
     checkBtn.focus();
