@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { initI18n, setLocale } from "../../lib/i18n/runtime";
+import { initI18n, setLocale, t } from "../../lib/i18n/runtime";
 import { createWhatsNewLoader, type LazyWhatsNewModule } from "../../lib/i18n/whats-new/loader";
 import {
   CHANGELOG_URL,
@@ -299,7 +299,9 @@ describe("WhatsNewDialog", () => {
 
     setOpen(true);
     await vi.waitFor(() =>
-      expect(document.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
+      expect(document.querySelector('[role="region"]')?.getAttribute("aria-label")).toBe(
+        t("ui.releaseNotes.regionLabel"),
+      ),
     );
     expect(document.querySelector("li")?.textContent).toBe("機能：詳細です。");
     expect(onDisplayed).toHaveBeenCalledOnce();
