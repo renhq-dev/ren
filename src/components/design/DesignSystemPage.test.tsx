@@ -220,6 +220,12 @@ describe("design workbench sections and URL state", () => {
 
     const stageSpecimen = host.querySelector<HTMLElement>('[data-specimen="stage-bar"]');
     expect(stageSpecimen?.textContent).not.toContain("28px corners");
+    const panesOpenTab = [...(stageSpecimen?.querySelectorAll('[role="radio"]') ?? [])].find(
+      (btn) => btn.textContent?.trim() === "Panes open",
+    ) as HTMLElement | undefined;
+    expect(panesOpenTab).toBeTruthy();
+    panesOpenTab!.click();
+    expect(stageSpecimen?.querySelector("header")).toBeTruthy();
     expect(stageSpecimen?.querySelector("header[data-docked]")).toBeNull();
 
     const leftSidebar = host.querySelector<HTMLElement>("[data-specimen-left-sidebar]");
@@ -263,7 +269,22 @@ describe("design workbench sections and URL state", () => {
 
     const switcher = host.querySelector<HTMLElement>("[data-specimen-quick-switcher]");
     expect(switcher?.textContent).toContain("Lint sweep");
-    expect(switcher?.textContent).toContain("Open Git changes");
+    expect(switcher?.textContent).toContain("Git changes");
+    const switcherInput = switcher?.querySelector<HTMLInputElement>('input[role="combobox"]');
+    expect(switcherInput).toBeTruthy();
+    const initialActiveId = switcherInput!.getAttribute("aria-activedescendant");
+    switcherInput!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    expect(switcherInput!.getAttribute("aria-activedescendant")).not.toBe(initialActiveId);
+    switcherInput!.value = "GPU Box";
+    switcherInput!.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(switcher?.textContent).toContain("Lint sweep");
+    switcherInput!.value = "d4c81e";
+    switcherInput!.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(switcher?.textContent).toContain("Lint sweep");
+    switcherInput!.value = "";
+    switcherInput!.dispatchEvent(new Event("input", { bubbles: true }));
     const archivedTab = [...(switcher?.querySelectorAll('[role="tab"]') ?? [])].find(
       (btn) => btn.textContent?.trim() === "Archived",
     ) as HTMLElement | undefined;

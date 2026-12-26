@@ -23,8 +23,6 @@ import Mic from "lucide-solid/icons/mic";
 import Plus from "lucide-solid/icons/plus";
 import Settings from "lucide-solid/icons/settings";
 import Square from "lucide-solid/icons/square";
-import SquarePen from "lucide-solid/icons/square-pen";
-import Terminal from "lucide-solid/icons/terminal";
 import { createRightSidebarView } from "../../lib/git/locationGitStore";
 import { WAVEFORM_BARS } from "../../lib/voice/dictation";
 import { glassSheen } from "../../lib/motion/glassSheen";
@@ -32,13 +30,16 @@ import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { splitDraftMentions, type DraftMentionBinding } from "../../lib/composer/mentions";
 import { findSkillTokens } from "../../lib/composer/skills";
 import { resolveThreadLocation } from "../../lib/locations/location";
-import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
+import { formatHarnessLabel, type HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { optionsToolbarMode, type OptionValues } from "../../lib/harnesses/options";
 import { composerPlaceholder } from "../../lib/composer/prompts";
 import { describeTransferBar, formatTransferTarget } from "../../lib/composer/pendingHarnessSwitch";
 import type { HostInfo } from "../../lib/daemon/hostRef";
 import { formatThreadStatusLabel, type ThreadStatusKind } from "../../lib/daemon/threads";
 import { i18n, t } from "../../lib/i18n/runtime";
+import { isImeComposing } from "../../lib/interaction/ime";
+import { isMac, shortcutKeysFor } from "../../lib/interaction/keyboardShortcuts";
+import { allEnabled, moveListIndex } from "../../lib/interaction/listNav";
 import { Keyed } from "../../lib/keyed";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
@@ -1501,10 +1502,8 @@ function RightSidebarSpecimen() {
 
 type SpecimenSwitcherTab = "active" | HistoryTab;
 
-const SWITCHER_ACTION_ICONS: Partial<Record<QuickSwitcherAction, typeof Terminal>> = {
-  newThread: SquarePen,
+const SWITCHER_ACTION_ICONS: Partial<Record<QuickSwitcherAction, typeof Settings>> = {
   openGitChanges: GitCompareArrows,
-  openTerminals: Terminal,
   openSettings: Settings,
 };
 
@@ -1601,7 +1600,7 @@ const SPECIMEN_HISTORY_CLIENT = {
         lastActivityAt: "2026-12-26T10:15:00.000Z",
       },
       {
-        providerId: "gemini",
+        providerId: "antigravity",
         providerLabel: "Antigravity",
         providerHandleId: "sess-ag-1",
         title: "Capture WebKit verification screenshots",
@@ -1611,7 +1610,9 @@ const SPECIMEN_HISTORY_CLIENT = {
     ];
     const entries = q
       ? all.filter((entry) =>
-          `${entry.title} ${entry.providerLabel} ${entry.cwd}`.toLowerCase().includes(q),
+          `${entry.title} ${formatHarnessLabel(entry.providerId, entry.providerLabel)} ${entry.providerLabel} ${entry.cwd}`
+            .toLowerCase()
+            .includes(q),
         )
       : all;
     return { entries, providerErrors: [] };
@@ -1631,7 +1632,10 @@ function QuickSwitcherSpecimen() {
   const optionId = (key: string) => `${listId}-${key}`;
   const tabId = (id: SpecimenSwitcherTab) => `${listId}-tab-${id}`;
   const panelId = (id: SpecimenSwitcherTab) => `${listId}-panel-${id}`;
+  let inputEl: HTMLInputElement | undefined;
   let lastPointerPos: { x: number; y: number } | null = null;
+  const mac = isMac();
+  const settingsShortcut = shortcutKeysFor("toggleSettings", mac);
 
   const tabs = createMemo<ReadonlyArray<{ id: SpecimenSwitcherTab; label: string }>>(() => [
     { id: "active", label: t("switcher.tabs.active") },
@@ -1653,7 +1657,7 @@ function QuickSwitcherSpecimen() {
       model: "claude-opus-4-1",
       harness: "claude",
       latestActivityAt: "2026-12-26T12:10:00.000Z",
-      keywords: ["radius", "ladder", "workbench"],
+      keywords: ["radius", "ladder", "workbench", "a3f9c2"],
     },
     {
       kind: "thread",
@@ -1669,7 +1673,7 @@ function QuickSwitcherSpecimen() {
       harness: "codex",
       latestActivityAt: "2026-12-26T12:12:00.000Z",
       hostLabel: "GPU Box",
-      keywords: ["lint", "sweep"],
+      keywords: ["lint", "sweep", "d4c81e", "GPU Box"],
     },
     {
       kind: "harnessSubagent",
@@ -1682,7 +1686,7 @@ function QuickSwitcherSpecimen() {
       shortId: "e91a04",
       status: "running",
       createdAt: "2026-12-26T12:11:00.000Z",
-      keywords: ["audit", "tokens"],
+      keywords: ["audit", "tokens", "e91a04"],
     },
     {
       kind: "thread",
@@ -1696,7 +1700,7 @@ function QuickSwitcherSpecimen() {
       model: "gemini-2.5-pro",
       harness: "gemini",
       latestActivityAt: "2026-12-26T11:30:00.000Z",
-      keywords: ["settings", "polarity"],
+      keywords: ["settings", "polarity", "b71e0a"],
     },
     {
       kind: "terminal",
@@ -1712,19 +1716,19 @@ function QuickSwitcherSpecimen() {
       kind: "action",
       key: "action:openGitChanges",
       action: "openGitChanges",
-      title: "Open Git changes",
+      title: t("switcher.action.openGitChanges.title"),
       detail: null,
-      shortcut: ["⌘", "G"],
-      keywords: ["git", "changes"],
+      shortcut: null,
+      keywords: ["git", "changes", "diff"],
     },
     {
       kind: "action",
       key: "action:openSettings",
       action: "openSettings",
-      title: "Open Settings",
+      title: t("switcher.action.openSettings.title"),
       detail: null,
-      shortcut: ["⌘", ","],
-      keywords: ["settings"],
+      shortcut: settingsShortcut.length > 0 ? settingsShortcut : null,
+      keywords: ["settings", "profile"],
     },
   ]);
 
@@ -1735,6 +1739,59 @@ function QuickSwitcherSpecimen() {
   const currentActive = createMemo(
     () => results().find((item) => item.key === activeKey()) ?? results()[0],
   );
+  const moveActive = (delta: number, wrap = true) => {
+    const list = results();
+    if (list.length === 0) return;
+    const current = currentActive();
+    const currentIndex = current ? list.indexOf(current) : -1;
+    let next: number;
+    if (Math.abs(delta) === 1 && wrap) {
+      next = moveListIndex(
+        allEnabled(list.length),
+        currentIndex,
+        delta > 0 ? "next" : "previous",
+        true,
+      );
+    } else {
+      const base = currentIndex === -1 ? (delta > 0 ? 0 : list.length - 1) : currentIndex + delta;
+      next = Math.max(0, Math.min(list.length - 1, base));
+    }
+    const nextItem = list[next];
+    if (nextItem) setActiveKey(nextItem.key);
+  };
+  const onPanelKeyDown = (e: KeyboardEvent) => {
+    if (isImeComposing(e)) return;
+    const plain = !e.shiftKey && !e.metaKey && !e.altKey && !e.ctrlKey;
+    const ctrlOnly = e.ctrlKey && !e.shiftKey && !e.metaKey && !e.altKey;
+    const lower = e.key.toLowerCase();
+    if (
+      (plain && (e.key === "ArrowDown" || e.key === "ArrowUp")) ||
+      (ctrlOnly && (lower === "n" || lower === "p"))
+    ) {
+      const hasOptions =
+        tab() === "active" ? results().length > 0 : Boolean(historyNav()?.hasOptions());
+      if (!hasOptions) return;
+      e.preventDefault();
+      if (e.target !== inputEl) inputEl?.focus({ preventScroll: true });
+      const delta = e.key === "ArrowDown" || lower === "n" ? 1 : -1;
+      if (tab() === "active") moveActive(delta);
+      else historyNav()?.move(delta);
+    } else if (plain && (e.key === "PageDown" || e.key === "PageUp")) {
+      const hasOptions =
+        tab() === "active" ? results().length > 0 : Boolean(historyNav()?.hasOptions());
+      if (!hasOptions) return;
+      e.preventDefault();
+      if (e.target !== inputEl) inputEl?.focus({ preventScroll: true });
+      const delta = e.key === "PageDown" ? 8 : -8;
+      if (tab() === "active") moveActive(delta, false);
+      else historyNav()?.move(delta, false);
+    } else if (plain && e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
+      if (tab() !== "active") {
+        e.preventDefault();
+        historyNav()?.activate();
+      }
+    }
+  };
   const historyTab = (): HistoryTab | null => {
     const current = tab();
     return current === "active" ? null : current;
@@ -1786,9 +1843,16 @@ function QuickSwitcherSpecimen() {
         </Button>
       </div>
       <WidthFrame>
-        <div class={styles.switcherPanel} data-specimen-quick-switcher="">
+        <div
+          class={styles.switcherPanel}
+          data-specimen-quick-switcher=""
+          onKeyDown={onPanelKeyDown}
+        >
           <SearchField
             variant="strip"
+            inputRef={(el) => {
+              inputEl = el;
+            }}
             query={query()}
             onQuery={setQuery}
             clear={phone() ? "text" : "icon"}

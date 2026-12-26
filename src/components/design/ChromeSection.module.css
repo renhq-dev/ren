@@ -45,7 +45,7 @@
 
 .paneSlice {
   --button-lg: var(--bar-button);
-  flex: 0 1 180px;
+  flex: 0 1 clamp(88px, 18%, 180px);
   min-width: 0;
   padding: var(--stage-top) var(--space-2) 0;
 }
@@ -60,7 +60,19 @@
 .topBar {
   composes: onGlass from "../../styles/material.module.css";
   --button-lg: var(--bar-button);
-  --bar-side: calc(var(--bar-button) * 3 + var(--bar-gap, 6px) + var(--space-2));
+  --bar-island-gap: var(--space-2);
+  --bar-start: calc(
+    var(--bar-start-slots, 2) * var(--button-lg) +
+      (var(--bar-start-slots, 2) - var(--bar-start-islands, 2)) * var(--bar-gap, 6px) +
+      (var(--bar-start-islands, 2) - 1) * var(--bar-island-gap)
+  );
+  --bar-end: calc(
+    var(--bar-end-slots, 1) * var(--button-lg) +
+      (var(--bar-end-slots, 1) - var(--bar-end-islands, 1)) * var(--bar-gap, 6px) +
+      (var(--bar-end-islands, 1) - 1) * var(--bar-island-gap)
+  );
+  --bar-side: max(var(--bar-start), var(--bar-end));
+  --bar-fit: calc(1000 * (100% - 2 * var(--space-2) - 2 * var(--bar-side)));
   position: absolute;
   top: 0;
   left: 0;
@@ -69,9 +81,22 @@
   height: var(--stage-bar-h);
   padding: var(--stage-top) var(--space-2) var(--stage-bar-pad);
   display: grid;
-  grid-template-columns: minmax(var(--bar-side), 1fr) minmax(0, auto) minmax(var(--bar-side), 1fr);
+  grid-template-columns:
+    minmax(min(var(--bar-side), max(var(--bar-start), var(--bar-side) + var(--bar-fit))), 1fr)
+    minmax(0, auto)
+    minmax(min(var(--bar-side), max(var(--bar-end), var(--bar-side) + var(--bar-fit))), 1fr);
   align-items: center;
   column-gap: var(--space-2);
+}
+
+.topBar:has(> .barStart > :nth-child(2)) {
+  --bar-start-slots: 3;
+  --bar-start-islands: 2;
+}
+
+.topBar:has(> .barEnd > :nth-child(2)) {
+  --bar-end-slots: 2;
+  --bar-end-islands: 2;
 }
 
 .barStart,
@@ -246,6 +271,8 @@
   --stage-top: var(--space-2);
   --stage-bottom: var(--space-2);
   --stage-bar-pad: var(--space-2);
+  --stage-bar-top: var(--space-2);
+  --stage-bar-h: calc(var(--stage-bar-top) + var(--bar-button) + var(--space-2));
   --chrome-lead: 0px;
   --safe-corner-left: 0px;
   width: var(--left-w);
