@@ -1,5 +1,3 @@
-export const GLASS_WITHOUT_ON_GLASS_ALLOWLIST = new Set<string>();
-
 export const STATIC_DOT_ALLOWLIST = new Set([
   "src/components/design/FoundationsSection.module.css .dot",
   "src/components/design/TimelineSection.module.css .stillDot",
@@ -20,13 +18,6 @@ export const RADIUS_FULL_BADGE_ALLOWLIST = new Set([
   "src/components/ui/Switch.module.css .switch",
 ]);
 
-export const SHEEN_GRADIENT_ALLOWLIST = new Set([
-  "src/App.module.css .railGlintBeam",
-  "src/components/design/FoundationsSection.module.css .rimGlint",
-]);
-
-export const UNLAYERED_UI_FILES_ALLOWLIST = new Set<string>();
-
 export const BACKDROP_FILTER_OWNER_ALLOWLIST = new Set([
   "src/App.module.css",
   "src/components/composer/Composer.module.css",
@@ -39,10 +30,6 @@ export const BACKDROP_FILTER_OWNER_ALLOWLIST = new Set([
   "src/components/ui/Overlay.module.css",
   "src/components/ui/SplitDialog.module.css",
 ]);
-
-export const RAW_CUBIC_BEZIER_ALLOWLIST = new Set<string>();
-
-export const NON_TOKEN_FONT_SIZE_ALLOWLIST = new Set<string>();
 
 export const INLINE_PROSE_RING_ALLOWLIST = new Set([
   "src/components/timeline/TimelineRow.module.css .threadMessagePrLink:focus-visible",

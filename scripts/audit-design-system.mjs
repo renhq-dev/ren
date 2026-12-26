@@ -165,7 +165,7 @@ function extractPrimitivesCatalogSection(markdown) {
   return nextHeading ? rest.slice(0, nextHeading.index) : rest;
 }
 
-export function auditPrimitiveCatalog(
+function auditPrimitiveCatalog(
   components,
   designDocMarkdown,
   allowlist = UI_CATALOG_INTERNAL_HELPER_ALLOWLIST,

@@ -1254,17 +1254,18 @@
       "return:template": 1
     },
     "src/styles/cssInvariants/allowlists.ts": {
-      "literal": 27
+      "literal": 25
     },
     "src/styles/cssInvariants/parse.ts": {
-      "literal": 62,
+      "literal": 15,
       "return:template": 2,
-      "template": 8
+      "template": 7
     },
     "src/test/assert.ts": {
       "template": 1
     },
     "src/test/ast.ts": {
+      "literal": 12,
       "template": 1
     },
     "src/test/builders.ts": {

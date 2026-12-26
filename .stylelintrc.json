@@ -13,6 +13,18 @@
     "font-family-no-missing-generic-family-keyword": true,
     "font-weight-notation": "numeric",
     "function-calc-no-unspaced-operator": true,
+    "function-disallowed-list": [
+      "cubic-bezier",
+      "color-mix",
+      "hsl",
+      "hsla",
+      "oklch",
+      "oklab",
+      "lab",
+      "lch",
+      "hwb",
+      "color"
+    ],
     "function-linear-gradient-no-nonstandard-direction": true,
     "function-name-case": "lower",
     "function-no-unknown": [
@@ -44,7 +56,27 @@
     "declaration-block-no-shorthand-property-overrides": true,
     "declaration-no-important": true,
     "declaration-property-value-disallowed-list": {
-      "font-weight": ["/^(?!(?:400|500|600|inherit)$).*$/"]
+      "/.+/": ["/\\bplus-lighter\\b/i"],
+      "font-weight": ["/^(?!(?:400|500|600|inherit)$)[\\s\\S]*$/"],
+      "font-size": ["/^(?!(?:inherit|var\\(\\s*--text-[\\w-]+\\s*\\))$)[\\s\\S]*$/"],
+      "transition": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
+      "transition-property": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
+      "filter": ["/\\b(?:brightness|blur)\\(/i"],
+      "/^(?:(?:row|column)-)?gap$/": ["/(?:^|\\s)(?:2|3|5|6|7|9|10)px(?:\\s|$)/"],
+      "/^(?!(?:-webkit-)?mask(?:-image)?$).+/": [
+        "/(?:^|[^&\\w-])#[0-9a-f]{3,8}\\b/i",
+        "/(?<![\\w-])rgba?\\(/i"
+      ],
+      "/^(?:-webkit-)?mask(?:-image)?$/": [
+        "/(?:^|[^&\\w-])#(?!000(?:000)?\\b)[0-9a-f]{3,8}\\b/i",
+        "/(?<![\\w-])rgba?\\((?!\\s*0(?:\\s*,\\s*|\\s+)0(?:\\s*,\\s*|\\s+)0(?:\\s*\\)|\\s*[,/]))/i"
+      ],
+      "border-radius": [
+        "/^(?!(?:(?:0|inherit|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\))(?:\\s+(?:0|inherit|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\))){0,3})$)[\\s\\S]*$/"
+      ],
+      "/^border-(?:(?:top|bottom)-(?:left|right)-|(?:start|end)-(?:start|end)-)radius$/": [
+        "/^(?!(?:(?:0|inherit|100%|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\))(?:\\s+(?:0|inherit|100%|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\)))?)$)[\\s\\S]*$/"
+      ]
     },
     "declaration-property-value-keyword-no-deprecated": true,
     "declaration-property-value-no-unknown": [
@@ -56,6 +88,7 @@
         }
       }
     ],
+    "property-disallowed-list": ["view-transition-name"],
     "property-no-deprecated": true,
     "property-no-unknown": [
       true,
@@ -69,7 +102,7 @@
     "value-no-vendor-prefix": true,
     "nesting-selector-no-missing-scoping-root": true,
     "selector-anb-no-unmatchable": true,
-    "selector-disallowed-list": ["/#(?!root\\b)/"],
+    "selector-disallowed-list": ["/#(?!root\\b)/", "/::view-transition/", "/\\*\\s*[+~]\\s*\\*/"],
     "selector-max-id": 1,
     "selector-no-vendor-prefix": true,
     "selector-pseudo-class-no-unknown": [
@@ -85,6 +118,7 @@
         "ignore": ["custom-elements"]
       }
     ],
+    "media-feature-name-disallowed-list": ["hover"],
     "media-feature-name-no-unknown": true,
     "media-feature-range-notation": "prefix",
     "media-query-no-invalid": true,
@@ -103,9 +137,158 @@
   },
   "overrides": [
     {
-      "files": ["src/App.module.css", "src/components/ui/Overlay.module.css"],
+      "files": ["src/styles/tokens.css"],
+      "rules": {
+        "function-disallowed-list": null,
+        "declaration-property-value-disallowed-list": {
+          "/.+/": ["/\\bplus-lighter\\b/i"],
+          "font-weight": ["/^(?!(?:400|500|600|inherit)$)[\\s\\S]*$/"],
+          "transition": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
+          "transition-property": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"]
+        }
+      }
+    },
+    {
+      "files": ["src/styles/material.module.css"],
+      "rules": {
+        "declaration-property-value-disallowed-list": {
+          "/.+/": ["/\\bplus-lighter\\b/i"],
+          "font-weight": ["/^(?!(?:400|500|600|inherit)$)[\\s\\S]*$/"],
+          "font-size": ["/^(?!(?:inherit|var\\(\\s*--text-[\\w-]+\\s*\\))$)[\\s\\S]*$/"],
+          "transition": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
+          "transition-property": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
+          "filter": ["/\\b(?:brightness|blur)\\(/i"],
+          "/^(?:(?:row|column)-)?gap$/": ["/(?:^|\\s)(?:2|3|5|6|7|9|10)px(?:\\s|$)/"],
+          "/^(?!(?:-webkit-)?mask(?:-image)?$).+/": [
+            "/(?:^|[^&\\w-])#[0-9a-f]{3,8}\\b/i",
+            "/(?<![\\w-])rgba?\\((?!\\s*var\\(--glass-sheen-(?:peak|tail)\\))/i"
+          ],
+          "/^(?:-webkit-)?mask(?:-image)?$/": [
+            "/(?:^|[^&\\w-])#(?!000(?:000)?\\b)[0-9a-f]{3,8}\\b/i",
+            "/(?<![\\w-])rgba?\\((?!\\s*0(?:\\s*,\\s*|\\s+)0(?:\\s*,\\s*|\\s+)0(?:\\s*\\)|\\s*[,/]))/i"
+          ],
+          "border-radius": [
+            "/^(?!(?:(?:0|inherit|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\))(?:\\s+(?:0|inherit|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\))){0,3})$)[\\s\\S]*$/"
+          ],
+          "/^border-(?:(?:top|bottom)-(?:left|right)-|(?:start|end)-(?:start|end)-)radius$/": [
+            "/^(?!(?:(?:0|inherit|100%|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\))(?:\\s+(?:0|inherit|100%|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\)))?)$)[\\s\\S]*$/"
+          ]
+        }
+      }
+    },
+    {
+      "files": ["src/components/timeline/CodeBlock.module.css"],
+      "rules": {
+        "declaration-property-value-disallowed-list": {
+          "/.+/": ["/\\bplus-lighter\\b/i"],
+          "font-weight": ["/^(?!(?:400|500|600|inherit)$)[\\s\\S]*$/"],
+          "font-size": ["/^(?!(?:inherit|var\\(\\s*--text-[\\w-]+\\s*\\))$)[\\s\\S]*$/"],
+          "transition": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
+          "transition-property": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
+          "filter": ["/\\b(?:brightness|blur)\\(/i"],
+          "/^(?:(?:row|column)-)?gap$/": ["/(?:^|\\s)(?:2|3|5|6|7|9|10)px(?:\\s|$)/"],
+          "/^(?!(?:color|(?:-webkit-)?mask(?:-image)?)$).+/": [
+            "/(?:^|[^&\\w-])#[0-9a-f]{3,8}\\b/i",
+            "/(?<![\\w-])rgba?\\(/i"
+          ],
+          "color": ["/(?<![\\w-])rgba?\\(/i"],
+          "/^(?:-webkit-)?mask(?:-image)?$/": [
+            "/(?:^|[^&\\w-])#(?!000(?:000)?\\b)[0-9a-f]{3,8}\\b/i",
+            "/(?<![\\w-])rgba?\\((?!\\s*0(?:\\s*,\\s*|\\s+)0(?:\\s*,\\s*|\\s+)0(?:\\s*\\)|\\s*[,/]))/i"
+          ],
+          "border-radius": [
+            "/^(?!(?:(?:0|inherit|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\))(?:\\s+(?:0|inherit|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\))){0,3})$)[\\s\\S]*$/"
+          ],
+          "/^border-(?:(?:top|bottom)-(?:left|right)-|(?:start|end)-(?:start|end)-)radius$/": [
+            "/^(?!(?:(?:0|inherit|100%|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\))(?:\\s+(?:0|inherit|100%|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\)))?)$)[\\s\\S]*$/"
+          ]
+        }
+      }
+    },
+    {
+      "files": ["src/App.module.css"],
+      "rules": {
+        "declaration-no-important": null,
+        "declaration-property-value-disallowed-list": {
+          "/.+/": ["/\\bplus-lighter\\b/i"],
+          "font-weight": ["/^(?!(?:400|500|600|inherit)$)[\\s\\S]*$/"],
+          "font-size": ["/^(?!(?:inherit|var\\(\\s*--text-[\\w-]+\\s*\\))$)[\\s\\S]*$/"],
+          "transition": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
+          "transition-property": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
+          "filter": ["/\\b(?:brightness|blur)\\(/i"],
+          "/^(?:(?:row|column)-)?gap$/": ["/(?:^|\\s)(?:2|3|5|6|7|9|10)px(?:\\s|$)/"],
+          "/^(?!(?:-webkit-)?mask(?:-image)?$).+/": [
+            "/(?:^|[^&\\w-])#[0-9a-f]{3,8}\\b/i",
+            "/(?<![\\w-])rgba?\\((?!\\s*var\\(--glass-sheen-(?:peak|tail)\\))/i"
+          ],
+          "/^(?:-webkit-)?mask(?:-image)?$/": [
+            "/(?:^|[^&\\w-])#(?!000(?:000)?\\b)[0-9a-f]{3,8}\\b/i",
+            "/(?<![\\w-])rgba?\\((?!\\s*0(?:\\s*,\\s*|\\s+)0(?:\\s*,\\s*|\\s+)0(?:\\s*\\)|\\s*[,/]))/i"
+          ],
+          "border-radius": [
+            "/^(?!(?:(?:0|inherit|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\))(?:\\s+(?:0|inherit|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\))){0,3})$)[\\s\\S]*$/"
+          ],
+          "/^border-(?:(?:top|bottom)-(?:left|right)-|(?:start|end)-(?:start|end)-)radius$/": [
+            "/^(?!(?:(?:0|inherit|100%|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\))(?:\\s+(?:0|inherit|100%|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\)))?)$)[\\s\\S]*$/"
+          ]
+        }
+      }
+    },
+    {
+      "files": ["src/components/ui/Overlay.module.css"],
       "rules": {
         "declaration-no-important": null
+      }
+    },
+    {
+      "files": ["src/components/design/**/*.css"],
+      "rules": {
+        "function-disallowed-list": [
+          "color-mix",
+          "hsl",
+          "hsla",
+          "oklch",
+          "oklab",
+          "lab",
+          "lch",
+          "hwb",
+          "color"
+        ],
+        "declaration-property-value-disallowed-list": {
+          "/.+/": ["/\\bplus-lighter\\b/i"],
+          "font-weight": ["/^(?!(?:400|500|600|inherit)$)[\\s\\S]*$/"],
+          "transition": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
+          "transition-property": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
+          "filter": ["/\\bbrightness\\(/i"],
+          "/^(?!(?:-webkit-)?mask(?:-image)?$).+/": [
+            "/(?:^|[^&\\w-])#[0-9a-f]{3,8}\\b/i",
+            "/(?<![\\w-])rgba?\\(/i"
+          ],
+          "/^(?:-webkit-)?mask(?:-image)?$/": [
+            "/(?:^|[^&\\w-])#(?!000(?:000)?\\b)[0-9a-f]{3,8}\\b/i",
+            "/(?<![\\w-])rgba?\\((?!\\s*0(?:\\s*,\\s*|\\s+)0(?:\\s*,\\s*|\\s+)0(?:\\s*\\)|\\s*[,/]))/i"
+          ]
+        }
+      }
+    },
+    {
+      "files": ["src/components/design/FoundationsSection.module.css"],
+      "rules": {
+        "declaration-property-value-disallowed-list": {
+          "/.+/": ["/\\bplus-lighter\\b/i"],
+          "font-weight": ["/^(?!(?:400|500|600|inherit)$)[\\s\\S]*$/"],
+          "transition": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
+          "transition-property": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
+          "filter": ["/\\bbrightness\\(/i"],
+          "/^(?!(?:-webkit-)?mask(?:-image)?$).+/": [
+            "/(?:^|[^&\\w-])#[0-9a-f]{3,8}\\b/i",
+            "/(?<![\\w-])rgba?\\((?!\\s*var\\(--glass-sheen-(?:peak|tail)\\))/i"
+          ],
+          "/^(?:-webkit-)?mask(?:-image)?$/": [
+            "/(?:^|[^&\\w-])#(?!000(?:000)?\\b)[0-9a-f]{3,8}\\b/i",
+            "/(?<![\\w-])rgba?\\((?!\\s*0(?:\\s*,\\s*|\\s+)0(?:\\s*,\\s*|\\s+)0(?:\\s*\\)|\\s*[,/]))/i"
+          ]
+        }
       }
     }
   ]

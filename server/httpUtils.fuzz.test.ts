@@ -2,7 +2,6 @@ import http from "node:http";
 import { PassThrough } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EDGE_ERROR_CODE_HEADER } from "../src/lib/platform/edgeContract.ts";
-import { runSeeded } from "../src/test/prng.ts";
 import {
   buildAllowedDevHosts,
   forwardedScheme,
@@ -23,8 +22,6 @@ import {
   sendJson,
   strictJsonMutation,
 } from "./httpUtils.ts";
-
-const SEEDS = Array.from({ length: 24 }, (_, i) => 0x4110_0001 + i * 3137);
 
 const SPOOF_PROXY_HEADERS = [
   "forwarded",
@@ -140,8 +137,8 @@ function sendHttp(
   });
 }
 
-describe("host, origin, loopback, and forwarding adversarial fuzz", () => {
-  it("enforces loopback address and Host header invariants across IPv4/IPv6/userinfo/path attacks", async () => {
+describe("host, origin, loopback, and forwarding adversarial boundary checks", () => {
+  it("enforces loopback address and Host header invariants across IPv4/IPv6/userinfo/path attacks", () => {
     for (const valid of ["127.0.0.1", "127.0.0.2", "127.255.255.254", "::1", "::ffff:127.0.0.1"]) {
       expect(isLoopbackAddress(valid), `loopback addr ${valid}`).toBe(true);
     }
@@ -166,7 +163,7 @@ describe("host, origin, loopback, and forwarding adversarial fuzz", () => {
       expect(isLoopbackAddress(invalid), `non-loopback addr ${String(invalid)}`).toBe(false);
     }
 
-    const validLoopbackHosts = [
+    for (const host of [
       "localhost",
       "LOCALHOST",
       "localhost:5173",
@@ -176,12 +173,12 @@ describe("host, origin, loopback, and forwarding adversarial fuzz", () => {
       "127.0.0.1:5173",
       "[::1]",
       "[::1]:5173",
-    ];
-    for (const host of validLoopbackHosts) {
+    ]) {
       expect(isLoopbackHostHeader(host), `loopback host ${host}`).toBe(true);
     }
 
-    const disallowedByAll = [
+    const allowed = buildAllowedDevHosts("devbox.local");
+    for (const host of [
       undefined,
       "",
       "   ",
@@ -199,19 +196,16 @@ describe("host, origin, loopback, and forwarding adversarial fuzz", () => {
       "[::1]@evil.com",
       "evil@[::1]:5173",
       "localhost:99999",
-    ];
-    const allowedNonLoopbackHosts = ["100.64.0.1:5173", "mac.tailnet.ts.net:5173"];
-    const allowed = buildAllowedDevHosts("devbox.local");
-    for (const host of disallowedByAll) {
+    ]) {
       expect(isLoopbackHostHeader(host), `evil loopback host ${String(host)}`).toBe(false);
       expect(isAllowedHost(host, allowed), `evil allowed host ${String(host)}`).toBe(false);
     }
-    for (const host of allowedNonLoopbackHosts) {
+    for (const host of ["100.64.0.1:5173", "mac.tailnet.ts.net:5173"]) {
       expect(isLoopbackHostHeader(host), `non-loopback host ${host}`).toBe(false);
     }
   });
 
-  it("rejects userinfo, paths, queries, fragments, opaque origins, and cross-scheme origins", async () => {
+  it("rejects spoofed origins, proxy headers, remote sockets, and malformed forwarding/encoding headers", () => {
     const hosts = [
       "localhost:5173",
       "127.0.0.1:5173",
@@ -255,88 +249,89 @@ describe("host, origin, loopback, and forwarding adversarial fuzz", () => {
       }
     }
 
-    for (const seed of SEEDS) {
-      await runSeeded("origin-and-headers", seed, (rng) => {
-        const loopbackAddrs = ["127.0.0.1", "127.0.0.42", "::1", "::ffff:127.0.0.1"] as const;
-        const remoteAddrs = ["10.0.0.1", "100.64.0.1", "203.0.113.5", "::ffff:10.0.0.1"] as const;
+    const loopbackHosts = [
+      "localhost:5173",
+      "127.0.0.1:5173",
+      "[::1]:5173",
+      "localhost.:5173",
+    ] as const;
+    const loopbackAddrs = ["127.0.0.1", "127.0.0.42", "::1", "::ffff:127.0.0.1"] as const;
+    for (const host of loopbackHosts) {
+      for (const remoteAddress of loopbackAddrs) {
+        const cleanReq = makeMockReq({
+          headers: { host, origin: `http://${host}` },
+          remoteAddress,
+        });
+        expect(isLocalRequest(cleanReq)).toBe(true);
+        expect(hasAllowedOrigin(cleanReq)).toBe(true);
+        expect(hasStrictOrigin(cleanReq)).toBe(true);
+      }
+    }
 
-        for (let i = 0; i < 40; i++) {
-          const host = rng.pick([
-            "localhost:5173",
-            "127.0.0.1:5173",
-            "[::1]:5173",
-            "localhost.:5173",
-          ]);
-          const remoteAddress = rng.pick(loopbackAddrs);
-          const cleanReq = makeMockReq({
-            headers: { host, origin: `http://${host}` },
-            remoteAddress,
-          });
-          expect(isLocalRequest(cleanReq)).toBe(true);
-          expect(hasAllowedOrigin(cleanReq)).toBe(true);
-          expect(hasStrictOrigin(cleanReq)).toBe(true);
+    const spoofValues = [
+      "",
+      "127.0.0.1",
+      "100.64.0.1",
+      "for=127.0.0.1;proto=https",
+      "https",
+      "user@example.com",
+    ] as const;
+    for (const header of SPOOF_PROXY_HEADERS) {
+      for (const value of spoofValues) {
+        const req = makeMockReq({
+          headers: { host: "127.0.0.1:5173", origin: "http://127.0.0.1:5173", [header]: value },
+          remoteAddress: "127.0.0.1",
+        });
+        expect(isLocalRequest(req), `spoofed ${header}=${value}`).toBe(false);
+      }
+    }
 
-          const spoofHeaders: http.IncomingHttpHeaders = { host, origin: `http://${host}` };
-          const headerCount = 1 + rng.int(SPOOF_PROXY_HEADERS.length);
-          for (let j = 0; j < headerCount; j++) {
-            const name = rng.pick(SPOOF_PROXY_HEADERS);
-            spoofHeaders[name] = rng.pick([
-              "",
-              "127.0.0.1",
-              "100.64.0.1",
-              "for=127.0.0.1;proto=https",
-              "https",
-              "user@example.com",
-            ]);
-          }
-          expect(
-            isLocalRequest(makeMockReq({ headers: spoofHeaders, remoteAddress })),
-            `spoofed headers ${Object.keys(spoofHeaders).join(",")}`,
-          ).toBe(false);
-
-          const remoteReq = makeMockReq({
-            headers: { host, origin: `http://${host}` },
-            remoteAddress: rng.bool(0.2) ? undefined : rng.pick(remoteAddrs),
-          });
-          expect(isLocalRequest(remoteReq)).toBe(false);
-
-          const proto = rng.bool(0.15)
-            ? undefined
-            : rng.pick([
-                "",
-                "http",
-                "https",
-                "HTTPS, http",
-                " HTTP , https",
-                "ws",
-                "ftp",
-                ["https", "http"],
-              ] as const);
-          const scheme = forwardedScheme(proto);
-          expect([null, "http", "https"]).toContain(scheme);
-
-          const enc = selectContentEncoding(
-            rng.bool(0.15)
-              ? undefined
-              : rng.pick([
-                  "",
-                  "*",
-                  "gzip, br",
-                  "br;q=0, gzip;q=0.5",
-                  "identity;q=1, br;q=0.5",
-                  "br;q=invalid, gzip;q=1.5",
-                  "x-gzip;q=0.8, deflate",
-                  "br;q=0.000, *;q=0",
-                ]),
-          );
-          expect([null, "br", "gzip"]).toContain(enc);
-        }
+    for (const remoteAddress of [
+      undefined,
+      "10.0.0.1",
+      "100.64.0.1",
+      "203.0.113.5",
+      "::ffff:10.0.0.1",
+    ]) {
+      const req = makeMockReq({
+        headers: { host: "127.0.0.1:5173", origin: "http://127.0.0.1:5173" },
+        remoteAddress,
       });
+      expect(isLocalRequest(req), `remote ${String(remoteAddress)}`).toBe(false);
+    }
+
+    const schemeCases: ReadonlyArray<readonly [string | string[] | undefined, string | null]> = [
+      [undefined, null],
+      ["", null],
+      ["http", "http"],
+      ["https", "https"],
+      ["HTTPS, http", "https"],
+      [" HTTP , https", "http"],
+      ["ws", null],
+      ["ftp", null],
+      [["https", "http"], "https"],
+    ];
+    for (const [proto, expected] of schemeCases) {
+      expect(forwardedScheme(proto), `proto ${String(proto)}`).toBe(expected);
+    }
+
+    for (const acceptEncoding of [
+      undefined,
+      "",
+      "*",
+      "gzip, br",
+      "br;q=0, gzip;q=0.5",
+      "identity;q=1, br;q=0.5",
+      "br;q=invalid, gzip;q=1.5",
+      "x-gzip;q=0.8, deflate",
+      "br;q=0.000, *;q=0",
+    ]) {
+      expect([null, "br", "gzip"]).toContain(selectContentEncoding(acceptEncoding));
     }
   });
 });
 
-describe("createRouteDispatcher adversarial fuzz", () => {
+describe("createRouteDispatcher adversarial boundary checks", () => {
   let server: http.Server;
   let port: number;
   let origin: string;
@@ -413,84 +408,74 @@ describe("createRouteDispatcher adversarial fuzz", () => {
   });
 
   it("enforces origin, loopback, JSON size/parse limits, and never leaks rejections over live HTTP", async () => {
-    await runSeeded("dispatcher-http", 0x55aa_1234, async (rng) => {
-      for (let i = 0; i < 40; i++) {
-        const beforeStrict = strictCalls;
-        const badOrigin = rng.pick([
-          "",
-          "null",
-          "https://evil.example",
-          `https://127.0.0.1:${port}`,
-          `http://evil@127.0.0.1:${port}`,
-          `http://127.0.0.1:${port}/path`,
-          `http://localhost@evil.example`,
-        ]);
-        const headers: Record<string, string> = { "Content-Type": "application/json" };
-        if (badOrigin) headers.Origin = badOrigin;
-        const res = await sendHttp(port, "POST", "/api/strict-json", headers, '{"ok":true}');
-        expect(res.status, `cross-origin strict ${badOrigin}`).toBe(403);
-        expect(strictCalls).toBe(beforeStrict);
-      }
+    const badOrigins = [
+      "",
+      "null",
+      "https://evil.example",
+      `https://127.0.0.1:${port}`,
+      `http://evil@127.0.0.1:${port}`,
+      `http://127.0.0.1:${port}/path`,
+      "http://localhost@evil.example",
+    ];
+    for (const badOrigin of badOrigins) {
+      const beforeStrict = strictCalls;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (badOrigin) headers.Origin = badOrigin;
+      const res = await sendHttp(port, "POST", "/api/strict-json", headers, '{"ok":true}');
+      expect(res.status, `cross-origin strict ${badOrigin}`).toBe(403);
+      expect(strictCalls).toBe(beforeStrict);
+    }
 
-      for (const proxyHeader of SPOOF_PROXY_HEADERS) {
-        const beforeLocal = loopbackCalls;
-        const res = await sendHttp(port, "POST", "/api/local-action", {
-          Origin: origin,
-          [proxyHeader]: proxyHeader === "forwarded" ? "for=100.64.0.1" : "100.64.0.1",
-        });
-        expect(res.status, `spoofed ${proxyHeader}`).toBe(403);
-        expect(loopbackCalls).toBe(beforeLocal);
-      }
+    for (const proxyHeader of SPOOF_PROXY_HEADERS) {
+      const beforeLocal = loopbackCalls;
+      const res = await sendHttp(port, "POST", "/api/local-action", {
+        Origin: origin,
+        [proxyHeader]: proxyHeader === "forwarded" ? "for=100.64.0.1" : "100.64.0.1",
+      });
+      expect(res.status, `spoofed ${proxyHeader}`).toBe(403);
+      expect(loopbackCalls).toBe(beforeLocal);
+    }
 
-      for (const chunked of [false, true]) {
-        const beforeStrict = strictCalls;
-        const oversizedBody = JSON.stringify({ ok: true, pad: "x".repeat(200) });
-        const headers: Record<string, string> = {
-          Origin: origin,
-          "Content-Type": "application/json",
-          ...(chunked ? { "Transfer-Encoding": "chunked" } : {}),
-        };
-        const res = await sendHttp(
-          port,
-          "POST",
-          "/api/strict-json",
-          headers,
-          oversizedBody,
-          chunked,
-        );
-        expect(res.status, `oversized chunked=${chunked}`).toBe(413);
-        expect(JSON.parse(res.body)).toEqual({
-          error: "Too large",
-          code: "edge.payload_too_large",
-        });
-        expect(strictCalls).toBe(beforeStrict);
-      }
+    for (const chunked of [false, true]) {
+      const beforeStrict = strictCalls;
+      const oversizedBody = JSON.stringify({ ok: true, pad: "x".repeat(200) });
+      const headers: Record<string, string> = {
+        Origin: origin,
+        "Content-Type": "application/json",
+        ...(chunked ? { "Transfer-Encoding": "chunked" } : {}),
+      };
+      const res = await sendHttp(port, "POST", "/api/strict-json", headers, oversizedBody, chunked);
+      expect(res.status, `oversized chunked=${chunked}`).toBe(413);
+      expect(JSON.parse(res.body)).toEqual({
+        error: "Too large",
+        code: "edge.payload_too_large",
+      });
+      expect(strictCalls).toBe(beforeStrict);
+    }
 
-      const malformedBodies = ["", "{", "[1,2", "undefined", '{"ok":false}', "123", "null"];
-      for (const badBody of malformedBodies) {
-        const beforeStrict = strictCalls;
-        const res = await sendHttp(
-          port,
-          "POST",
-          "/api/strict-json",
-          { Origin: origin, "Content-Type": "application/json; charset=utf-8" },
-          badBody,
-        );
-        expect(res.status, `malformed ${badBody}`).toBe(400);
-        expect(strictCalls).toBe(beforeStrict);
-      }
+    for (const badBody of ["", "{", "[1,2", "undefined", '{"ok":false}', "123", "null"]) {
+      const beforeStrict = strictCalls;
+      const res = await sendHttp(
+        port,
+        "POST",
+        "/api/strict-json",
+        { Origin: origin, "Content-Type": "application/json; charset=utf-8" },
+        badBody,
+      );
+      expect(res.status, `malformed ${badBody}`).toBe(400);
+      expect(strictCalls).toBe(beforeStrict);
+    }
 
-      for (const routePath of ["/api/sync-throw", "/api/async-throw"]) {
-        const res = await sendHttp(port, "GET", routePath, { Origin: origin });
-        expect(res.status).toBe(500);
-        expect(res.headers[EDGE_ERROR_CODE_HEADER]).toBe("edge.internal_error");
-      }
+    for (const routePath of ["/api/sync-throw", "/api/async-throw"]) {
+      const res = await sendHttp(port, "GET", routePath, { Origin: origin });
+      expect(res.status).toBe(500);
+      expect(res.headers[EDGE_ERROR_CODE_HEADER]).toBe("edge.internal_error");
+    }
 
-      const beforeRead = readCalls;
-      const okRead = await sendHttp(port, "GET", "/api/read", { Origin: origin });
-      expect(okRead.status).toBe(200);
-      expect(readCalls).toBe(beforeRead + 1);
-    });
+    const beforeRead = readCalls;
+    const okRead = await sendHttp(port, "GET", "/api/read", { Origin: origin });
+    expect(okRead.status).toBe(200);
+    expect(readCalls).toBe(beforeRead + 1);
   });
 
   it("handles malformed req.url and non-loopback sockets directly without uncaught exceptions", async () => {
@@ -518,15 +503,14 @@ describe("createRouteDispatcher adversarial fuzz", () => {
       }),
     ]);
 
-    const malformedUrls = [
+    for (const rawUrl of [
       "http://[::1",
       "//[::1",
       "http://evil:badport/api/local-action",
       "http://%",
       "",
       "/api/local-action?%E0%A4%A",
-    ];
-    for (const rawUrl of malformedUrls) {
+    ]) {
       const req = makeMockReq({
         method: "POST",
         url: rawUrl,

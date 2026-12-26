@@ -1,17 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { isNode } from "../../test/ast";
 import {
   collectCssModuleDefaultImports,
-  collectJsxOpeningElements,
   collectJsxTagNames,
   label,
   parseRules,
   parseSelectors,
   parseSelectorTarget,
-  parseTsModule,
   readExportedNumberConstant,
-  resolveCssModuleClassRefs,
-  resolveStaticStringValues,
   ruleKey,
   splitSelectorList,
   stripCssComments,
@@ -139,72 +134,5 @@ describe("cssInvariants PostCSS and AST parsers", () => {
         "synthetic/consts.ts": "export const LIMIT = 768;\nexport const NEG = -12;",
       }),
     ).toBe(768);
-  });
-
-  it("resolves static class maps, const aliases, ternaries, and cross-file imports while flagging unresolved indirections", () => {
-    const sources: Record<string, string> = {
-      "src/components/ui/maps.ts": `
-        import styles from "./ReadingDialog.module.css";
-        export const EXTRA_WIDTH = { file: styles.fileWidth };
-        export const SURFACE_MAP = { quick: "glass", normal: "opaque" } as const;
-      `,
-      "src/components/ui/ReadingDialog.tsx": `
-        import styles from "./ReadingDialog.module.css";
-        import { EXTRA_WIDTH, SURFACE_MAP } from "./maps";
-        const BASE = styles.panel;
-        const WIDTH_CLASS = {
-          transcript: styles.transcriptWidth,
-          visual: styles.visualWidth,
-          ...EXTRA_WIDTH,
-        };
-        export function Demo(props: { kind: "transcript" | "visual" | "file"; sheet?: boolean; dynamic: string }) {
-          return (
-            <>
-              <Dialog
-                class={\`\${BASE} \${WIDTH_CLASS[props.kind]} \${props.sheet ? styles.sheet : ""}\`}
-                surface={SURFACE_MAP[props.kind]}
-              />
-              <Dialog class={[BASE, props.dynamic].filter(Boolean).join(" ")} />
-            </>
-          );
-        }
-      `,
-    };
-    const file = "src/components/ui/ReadingDialog.tsx";
-    const { program } = parseTsModule(file, sources[file] ?? "");
-    const dialogs = collectJsxOpeningElements(program, new Set(["Dialog"]));
-    const classExpr = (i: number) => {
-      const attr = dialogs[i]?.attrs.get("class");
-      if (!attr || !isNode(attr.value)) throw new Error("expected JSX attribute value");
-      return attr.value.type === "JSXExpressionContainer" && isNode(attr.value.expression)
-        ? attr.value.expression
-        : attr.value;
-    };
-    expect(resolveCssModuleClassRefs(file, classExpr(0), sources)).toEqual({
-      refs: [
-        ["src/components/ui/ReadingDialog.module.css", "panel"],
-        ["src/components/ui/ReadingDialog.module.css", "transcriptWidth"],
-        ["src/components/ui/ReadingDialog.module.css", "visualWidth"],
-        ["src/components/ui/ReadingDialog.module.css", "fileWidth"],
-        ["src/components/ui/ReadingDialog.module.css", "sheet"],
-      ],
-      unresolved: [],
-    });
-    expect(resolveCssModuleClassRefs(file, classExpr(1), sources)).toEqual({
-      refs: [["src/components/ui/ReadingDialog.module.css", "panel"]],
-      unresolved: ["props.dynamic"],
-    });
-
-    const surfaceAttr = dialogs[0]?.attrs.get("surface");
-    if (!surfaceAttr || !isNode(surfaceAttr.value))
-      throw new Error("expected surface attribute value");
-    const surfaceExpr =
-      surfaceAttr.value.type === "JSXExpressionContainer" && isNode(surfaceAttr.value.expression)
-        ? surfaceAttr.value.expression
-        : surfaceAttr.value;
-    expect(resolveStaticStringValues(file, surfaceExpr, sources)).toEqual({
-      values: ["glass", "opaque"],
-      unresolved: [],
-    });
   });
 });

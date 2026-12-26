@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { VISUAL_THEME_VAR_NAMES } from "../../lib/visuals/visualTheme";
-import { isNode, walk, type AstNode } from "../../test/ast";
+import { isNode, parseTsModule, walk, type AstNode } from "../../test/ast";
 import {
   HIGH_CONTRAST,
   NON_TEST_SOURCES,
   parseRules,
-  parseTsModule,
   REDUCED_TRANSPARENCY,
   RULES,
   splitTopLevel,

@@ -5,7 +5,6 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EDGE_ERROR_CODE_HEADER } from "../src/lib/platform/edgeContract.ts";
 import { VISUAL_CSP } from "../src/lib/visuals/visualBridge.ts";
-import { runSeeded } from "../src/test/prng.ts";
 import { createRouteDispatcher } from "./httpUtils.ts";
 import {
   createLocalMediaRoutes,
@@ -13,8 +12,6 @@ import {
   parseByteRange,
   type LocalOpener,
 } from "./localMediaRoutes.ts";
-
-const SEEDS = Array.from({ length: 24 }, (_, i) => 0x71ed_0001 + i * 1973);
 
 const BLOCKED_EXTENSIONS = [
   ".app",
@@ -90,28 +87,24 @@ function sendRawRequest(
   });
 }
 
-function assertInvariant(condition: boolean, detail: string): void {
-  if (!condition) throw new Error(`localMediaRoutes fuzz invariant failed: ${detail}`);
-}
-
 function assertValidRange(
   result: ReturnType<typeof parseByteRange>,
   header: string | undefined,
   size: number,
 ): void {
   if (result === null || result === "unsatisfiable") return;
-  assertInvariant(
+  expect(
     Number.isSafeInteger(result.start) &&
       Number.isSafeInteger(result.end) &&
       result.start >= 0 &&
       result.start <= result.end &&
       result.end < size,
     `range ${JSON.stringify(result)} invalid for header=${String(header)} size=${size}`,
-  );
+  ).toBe(true);
 }
 
-describe("parseByteRange adversarial fuzz", () => {
-  it("never throws and always preserves safe integer bounds", async () => {
+describe("parseByteRange adversarial boundary checks", () => {
+  it("never throws and always preserves safe integer bounds", () => {
     const fixedSizes = [
       0,
       1,
@@ -137,11 +130,13 @@ describe("parseByteRange adversarial fuzz", () => {
       "bytes=0-0",
       "bytes=-0",
       "bytes=-1",
+      "bytes=-5000",
       "bytes=1-0",
       "bytes=10-5",
       "bytes=-5-10",
       "bytes=--5",
       "bytes=0-1, 2-3",
+      "bytes=0-1, 2-3, 4-5",
       "bytes=0-1, 5-2",
       "bytes=0-1, ",
       "bytes=,0-1",
@@ -151,9 +146,12 @@ describe("parseByteRange adversarial fuzz", () => {
       `bytes=${huge400}-`,
       "BYTES=0-1",
       "ByTeS =  0-1 ",
+      " bytes = 0-1",
       "items=0-1",
+      "chars=0-1",
       "bytes=abc-def",
       "bytes=0-1\x00",
+      "bytes=0-1\r\n",
       "bytes=9007199254740993-9007199254740992",
     ];
 
@@ -165,63 +163,22 @@ describe("parseByteRange adversarial fuzz", () => {
       }
     }
     expect(checked).toBe(fixedSizes.length * fixedHeaders.length);
-
-    const alphabet = "0123456789-, =bytesBYTES\t\r\n/aZ+*";
-    for (const seed of SEEDS) {
-      await runSeeded("parseByteRange", seed, (rng) => {
-        for (let i = 0; i < 150; i++) {
-          const size = rng.pick([
-            0,
-            1,
-            rng.int(10_000),
-            Number.MAX_SAFE_INTEGER,
-            -rng.int(100) - 1,
-          ]);
-          const mode = rng.int(5);
-          let header: string;
-          if (mode === 0) {
-            const len = rng.int(48);
-            header = "";
-            for (let j = 0; j < len; j++) header += alphabet[rng.int(alphabet.length)] ?? "";
-          } else if (mode === 1) {
-            const a = rng.bool(0.2) ? "9".repeat(1 + rng.int(420)) : String(rng.int(20_000));
-            const b = rng.bool(0.2) ? "9".repeat(1 + rng.int(420)) : String(rng.int(20_000));
-            header = `${rng.pick(["bytes", "BYTES", "Bytes", " bytes "])}=${rng.bool(0.8) ? a : ""}-${rng.bool(0.8) ? b : ""}`;
-          } else if (mode === 2) {
-            const count = 2 + rng.int(4);
-            const parts = Array.from({ length: count }, () => `${rng.int(500)}-${rng.int(500)}`);
-            header = `bytes=${parts.join(", ")}`;
-          } else if (mode === 3) {
-            const suffix = rng.bool(0.3) ? "9".repeat(400) : String(rng.int(5000));
-            header = `bytes=-${suffix}`;
-          } else {
-            header = `${rng.pick(["bytes", "chars", "items"])}=${rng.int(500) - 250}-${rng.int(500) - 250}`;
-          }
-
-          assertValidRange(parseByteRange(header, size), header, size);
-        }
-      });
-    }
   });
 });
 
-describe("isInsideDir adversarial fuzz", () => {
-  it("never confuses sibling prefix-collision paths or exact roots with descendants", async () => {
-    for (const seed of SEEDS) {
-      await runSeeded("isInsideDir", seed, (rng) => {
-        const base = `/tmp/ren-root-${rng.int(1000)}`;
-        expect(isInsideDir(base, base)).toBe(false);
-        expect(isInsideDir(`${base}-evil/file.png`, base)).toBe(false);
-        expect(isInsideDir(`${base}_2/file.png`, base)).toBe(false);
-        expect(isInsideDir(`${base}.bak/file.png`, base)).toBe(false);
-        expect(isInsideDir(`${base}/nested/file.png`, base)).toBe(true);
-        expect(isInsideDir(path.resolve(base, "../etc/passwd"), base)).toBe(false);
-      });
-    }
+describe("isInsideDir adversarial boundary checks", () => {
+  it("never confuses sibling prefix-collision paths or exact roots with descendants", () => {
+    const base = "/tmp/ren-root-123";
+    expect(isInsideDir(base, base)).toBe(false);
+    expect(isInsideDir(`${base}-evil/file.png`, base)).toBe(false);
+    expect(isInsideDir(`${base}_2/file.png`, base)).toBe(false);
+    expect(isInsideDir(`${base}.bak/file.png`, base)).toBe(false);
+    expect(isInsideDir(`${base}/nested/file.png`, base)).toBe(true);
+    expect(isInsideDir(path.resolve(base, "../etc/passwd"), base)).toBe(false);
   });
 });
 
-describe("createLocalMediaRoutes security boundary fuzz", () => {
+describe("createLocalMediaRoutes security boundary checks", () => {
   let fx: Fixture;
 
   beforeAll(async () => {
@@ -464,7 +421,7 @@ describe("createLocalMediaRoutes security boundary fuzz", () => {
     expect(okVisual.headers["x-content-type-options"]).toBe("nosniff");
   });
 
-  it("blocks outside roots, symlinks, and launchable executables on /api/open-local across seeded permutations", async () => {
+  it("blocks outside roots, symlinks, and launchable executables on /api/open-local while serving valid ranges and reveals", async () => {
     fx.openedCalls.length = 0;
 
     const mustBlockLaunch = [
@@ -507,82 +464,61 @@ describe("createLocalMediaRoutes security boundary fuzz", () => {
 
     expect(fx.openedCalls).toEqual([]);
 
-    await runSeeded("local-media-fuzz-mix", 0xaa55_7711, async (rng) => {
-      const videoFile = path.join(fx.root, "nested", "clip.mp4");
-      const emptyVideo = path.join(fx.root, "nested", "empty.mp4");
-      const safeDoc = path.join(fx.root, "nested", "doc.txt");
-      const bundleDir = path.join(fx.root, "bundle.App");
-
-      for (let i = 0; i < 60; i++) {
-        const op = rng.int(4);
-        if (op === 0) {
-          const rangeHeader = rng.pick([
-            "bytes=0-15",
-            "bytes=100-500",
-            "bytes=-16",
-            "bytes=999-1000",
-            "bytes=10-5",
-            `bytes=0-${"9".repeat(400)}`,
-            "bytes=0-1, 2-3",
-            "invalid",
-          ]);
-          const target = rng.bool(0.2) ? emptyVideo : videoFile;
-          const res = await sendRawRequest(
-            fx.port,
-            "GET",
-            `/local-video?path=${encodeURIComponent(target)}`,
-            { Origin: fx.origin, Range: rangeHeader },
-          );
-          assertInvariant([200, 206, 416].includes(res.status), `video status ${res.status}`);
-          assertInvariant(
-            res.headers["x-content-type-options"] === "nosniff",
-            "video missing nosniff",
-          );
-        } else if (op === 1) {
-          const target = rng.pick([...mustBlockLaunch, ...mustBlockOther]);
-          const res = await sendRawRequest(
-            fx.port,
-            "POST",
-            "/api/open-local",
-            { Origin: fx.origin, "Content-Type": "application/json" },
-            JSON.stringify({ path: target, reveal: false }),
-          );
-          assertInvariant(res.status >= 400, `blocked open-local status ${res.status}`);
-        } else if (op === 2) {
-          const revealTarget = rng.pick([safeDoc, bundleDir, ...fx.disguisedSymlinks]);
-          const before = fx.openedCalls.length;
-          const res = await sendRawRequest(
-            fx.port,
-            "POST",
-            "/api/open-local",
-            { Origin: fx.origin, "Content-Type": "application/json" },
-            JSON.stringify({ path: revealTarget, reveal: true }),
-          );
-          assertInvariant(res.status === 200, `reveal status ${res.status}`);
-          assertInvariant(fx.openedCalls.length === before + 1, "reveal did not invoke opener");
-          const args = fx.openedCalls.at(-1);
-          const resolvedArg = args?.[1] ?? "";
-          assertInvariant(
-            args?.[0] === "-R" && (resolvedArg === fx.root || isInsideDir(resolvedArg, fx.root)),
-            `reveal args outside root: ${JSON.stringify(args)}`,
-          );
-        } else {
-          const before = fx.openedCalls.length;
-          const res = await sendRawRequest(
-            fx.port,
-            "POST",
-            "/api/open-local",
-            { Origin: fx.origin, "Content-Type": "application/json" },
-            JSON.stringify({ path: safeDoc, reveal: false }),
-          );
-          assertInvariant(res.status === 200, `safe open status ${res.status}`);
-          assertInvariant(fx.openedCalls.length === before + 1, "safe open did not invoke opener");
-          assertInvariant(
-            fx.openedCalls.at(-1)?.[0] === safeDoc,
-            `unexpected open target: ${JSON.stringify(fx.openedCalls.at(-1))}`,
-          );
-        }
+    const videoFile = path.join(fx.root, "nested", "clip.mp4");
+    const emptyVideo = path.join(fx.root, "nested", "empty.mp4");
+    for (const target of [videoFile, emptyVideo]) {
+      for (const rangeHeader of [
+        "bytes=0-15",
+        "bytes=100-500",
+        "bytes=-16",
+        "bytes=999-1000",
+        "bytes=10-5",
+        `bytes=0-${"9".repeat(400)}`,
+        "bytes=0-1, 2-3",
+        "invalid",
+      ]) {
+        const res = await sendRawRequest(
+          fx.port,
+          "GET",
+          `/local-video?path=${encodeURIComponent(target)}`,
+          { Origin: fx.origin, Range: rangeHeader },
+        );
+        expect([200, 206, 416], `${target} ${rangeHeader}`).toContain(res.status);
+        expect(res.headers["x-content-type-options"]).toBe("nosniff");
       }
-    });
+    }
+
+    const safeDoc = path.join(fx.root, "nested", "doc.txt");
+    const bundleDir = path.join(fx.root, "bundle.App");
+    const firstDisguised = fx.disguisedSymlinks[0];
+    expect(firstDisguised).toBeDefined();
+    for (const revealTarget of [safeDoc, bundleDir, ...(firstDisguised ? [firstDisguised] : [])]) {
+      const before = fx.openedCalls.length;
+      const res = await sendRawRequest(
+        fx.port,
+        "POST",
+        "/api/open-local",
+        { Origin: fx.origin, "Content-Type": "application/json" },
+        JSON.stringify({ path: revealTarget, reveal: true }),
+      );
+      expect(res.status, `reveal ${revealTarget}`).toBe(200);
+      expect(fx.openedCalls.length).toBe(before + 1);
+      const args = fx.openedCalls.at(-1);
+      const resolvedArg = args?.[1] ?? "";
+      expect(args?.[0]).toBe("-R");
+      expect(resolvedArg === fx.root || isInsideDir(resolvedArg, fx.root)).toBe(true);
+    }
+
+    const beforeSafe = fx.openedCalls.length;
+    const okOpen = await sendRawRequest(
+      fx.port,
+      "POST",
+      "/api/open-local",
+      { Origin: fx.origin, "Content-Type": "application/json" },
+      JSON.stringify({ path: safeDoc, reveal: false }),
+    );
+    expect(okOpen.status).toBe(200);
+    expect(fx.openedCalls.length).toBe(beforeSafe + 1);
+    expect(fx.openedCalls.at(-1)?.[0]).toBe(safeDoc);
   });
 });

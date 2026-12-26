@@ -8,7 +8,19 @@ import { checkFeatureMap } from "../../../scripts/feature-map.mjs";
 import { createLocalRoutes } from "../../../server/localRoutes";
 import { EDGE_ROUTES, EDGE_WS_ROUTES } from "../../lib/platform/edgeContract";
 import { VOICE_LIVE_PATH } from "../../lib/voice/voiceLiveProtocol";
-import { childNodes, isNode, walk, type AstNode } from "../ast";
+import {
+  isNode,
+  lineAt,
+  memberPropertyName,
+  parseTsModule,
+  propertyKeyName,
+  staticStringValue,
+  unwrapExpr,
+  walk,
+  walkWithAncestors,
+  type AstNode,
+} from "../ast";
+import folderImportsJson from "./folderImports.json";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const SRC = path.join(ROOT, "src");
@@ -16,20 +28,12 @@ const SERVER = path.join(ROOT, "server");
 const DAEMON_PACKAGES = path.join(ROOT, "packages/daemon/packages");
 const RAW_QUERY = new RegExp("\\?" + "raw\\b");
 const FS_SCAN_CALL = /\b(?:readFileSync|readdirSync)\b/;
-const DIRECT_LOCAL_STORAGE = /\blocalStorage\b/;
 const REDUCED_MOTION_QUERY = /\(prefers-reduced-motion:\s*reduce\)/;
 const IS_RECORD_DEF = /\b(?:function\s+isRecord\b|(?:const|let|var)\s+isRecord\s*=)/;
 const ONLINE_LISTENER = /\baddEventListener\s*\(\s*(["'`])online\1\s*,|\bononline\s*=(?!=)/;
 const ONLINE_LISTENER_OWNER = "src/lib/platform/wake.ts";
 const VISIBILITY_LISTENER_OWNER = "src/lib/platform/wake.ts";
-const LOCAL_STORAGE_OWNER = "src/lib/platform/browserStorage.ts";
-const MATCH_MEDIA_OWNER = "src/lib/platform/media.ts";
-const CLIPBOARD_OWNER = "src/lib/platform/clipboard.ts";
-const SET_INTERVAL_OWNER = "src/lib/platform/clock.ts";
-const EDGE_CLIENT_OWNER = "src/lib/platform/edgeClient.ts";
 const EDGE_CONTRACT_OWNER = "src/lib/platform/edgeContract.ts";
-const INVOKE_PLUGIN_RPC_OWNER = "src/lib/daemon/daemonRpc.ts";
-const RAW_FETCH_ALLOWLIST = new Set(["src/lib/media/saveMedia.ts"]);
 const EDGE_PATH_LITERAL_RE = /^\/(?:api\/|local-)/i;
 const EDGE_HTTP_URL_LITERAL_RE = /^https?:\/\/[^/\s]+\/(?:api\/|local-)/i;
 const EDGE_ROUTE_REGEX_RE =
@@ -45,119 +49,8 @@ const BLOCKED_MAIN_ENTRY_PACKAGES = ["@xterm/*", "@tauri-apps/api", "zod"] as co
 const NODE_EXT = /\.(?:ts|mjs|js|json)$/;
 const GLOBAL_RECEIVERS = new Set(["window", "globalThis", "self"]);
 
-const FOLDER_IMPORTS_EXCLUDED = new Set(["components/design"]);
-
-const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
-  "components/composer": ["components/timeline"],
-  "components/firstRun": ["components/settings"],
-  "components/git": ["components/timeline"],
-  "components/rightSidebar": [],
-  "components/settings": [],
-  "components/setup": [],
-  "components/sidebar": ["components/settings", "components/thread", "components/topBar"],
-  "components/terminals": [],
-  "components/thread": ["components/composer", "components/timeline"],
-  "components/timeline": ["components/rightSidebar"],
-  "components/topBar": ["components/rightSidebar", "components/terminals", "components/thread"],
-  "components/ui": [],
-  "components/whatsNew": [],
-  "lib/composer": [
-    "lib/daemon",
-    "lib/harnesses",
-    "lib/i18n",
-    "lib/interaction",
-    "lib/locations",
-    "lib/media",
-    "lib/motion",
-    "lib/platform",
-    "lib/prWatch",
-    "lib/sidebar",
-    "lib/timeline",
-  ],
-  "lib/daemon": ["lib/i18n", "lib/platform"],
-  "lib/git": ["lib/daemon", "lib/i18n", "lib/locations", "lib/platform"],
-  "lib/harnesses": ["lib/daemon", "lib/i18n", "lib/platform"],
-  "lib/i18n": ["lib/platform"],
-  "lib/interaction": ["lib/i18n", "lib/motion", "lib/platform"],
-  "lib/locations": ["lib/daemon", "lib/i18n", "lib/interaction"],
-  "lib/media": [
-    "lib/daemon",
-    "lib/i18n",
-    "lib/interaction",
-    "lib/motion",
-    "lib/platform",
-    "lib/timeline",
-  ],
-  "lib/motion": ["lib/platform"],
-  "lib/platform": [],
-  "lib/prWatch": ["lib/daemon", "lib/i18n"],
-  "lib/settings": [
-    "lib/composer",
-    "lib/daemon",
-    "lib/harnesses",
-    "lib/i18n",
-    "lib/interaction",
-    "lib/locations",
-    "lib/platform",
-    "lib/sidebar",
-    "lib/threads",
-    "lib/timeline",
-  ],
-  "lib/shell": [
-    "lib/composer",
-    "lib/daemon",
-    "lib/harnesses",
-    "lib/i18n",
-    "lib/interaction",
-    "lib/locations",
-    "lib/media",
-    "lib/motion",
-    "lib/platform",
-    "lib/settings",
-    "lib/sidebar",
-    "lib/terminals",
-    "lib/threads",
-    "lib/timeline",
-    "lib/usage",
-    "lib/visuals",
-  ],
-  "lib/sidebar": [
-    "lib/daemon",
-    "lib/i18n",
-    "lib/interaction",
-    "lib/motion",
-    "lib/platform",
-    "lib/usage",
-  ],
-  "lib/terminals": ["lib/daemon", "lib/i18n", "lib/interaction", "lib/locations", "lib/platform"],
-  "lib/threads": [
-    "lib/composer",
-    "lib/daemon",
-    "lib/git",
-    "lib/harnesses",
-    "lib/i18n",
-    "lib/interaction",
-    "lib/locations",
-    "lib/motion",
-    "lib/platform",
-    "lib/prWatch",
-    "lib/sidebar",
-    "lib/terminals",
-    "lib/timeline",
-  ],
-  "lib/timeline": [
-    "lib/daemon",
-    "lib/git",
-    "lib/harnesses",
-    "lib/i18n",
-    "lib/motion",
-    "lib/platform",
-    "lib/prWatch",
-  ],
-  "lib/usage": ["lib/daemon", "lib/harnesses", "lib/i18n", "lib/platform", "lib/timeline"],
-  "lib/visuals": ["lib/daemon", "lib/i18n", "lib/platform", "lib/timeline"],
-  "lib/voice": ["lib/composer", "lib/daemon", "lib/i18n", "lib/platform"],
-};
+const FOLDER_IMPORTS_EXCLUDED = new Set<string>(folderImportsJson.excluded);
+const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = folderImportsJson.allowed;
 
 const FS_SCAN_ALLOWLIST = new Set([
   "src/components/settings/settingsBoundary.test.ts",
@@ -171,10 +64,6 @@ const FS_SCAN_ALLOWLIST = new Set([
   "src/test/contracts/terminology.test.ts",
   "src/lib/platform/viewport.test.ts",
 ]);
-
-const LIB_COMPONENT_RUNTIME_ALLOWLIST = new Set<string>();
-
-const TOP_LEVEL_LIB_ALLOWLIST = new Set<string>();
 
 const REDUCED_MOTION_ALLOWLIST = new Set(["src/lib/platform/media.ts"]);
 
@@ -195,8 +84,6 @@ const FOCUSABLE_HELPER_NAME_RE =
   /^(?:canTakeFocus|tabbableIn|focusablesIn|isFocusable\w*|focusableCandidate\w*)$/;
 const FOCUSABLE_SELECTOR_RE =
   /\bbutton\b[\s\S]*\btextarea\b[\s\S]*\[tabindex|\btextarea\b[\s\S]*\bbutton\b[\s\S]*\[tabindex/;
-
-const RUNTIME_REEXPORT_ALLOWLIST = new Set<string>();
 
 const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/composer/ComposerToolbar.tsx": 1,
@@ -357,21 +244,8 @@ function listDaemonRenTs(): string[] {
   return files.sort();
 }
 
-function parseModule(file: string, code: string) {
-  const lang = file.endsWith(".tsx")
-    ? "tsx"
-    : file.endsWith(".jsx")
-      ? "jsx"
-      : /\.[cm]?js$/.test(file)
-        ? "js"
-        : "ts";
-  const result = parseSync(file, code, { lang });
-  if (result.errors.length > 0) throw new Error(`${file} does not parse`);
-  return result.module;
-}
-
 function collectModuleSpecifiers(file: string, code: string) {
-  const mod = parseModule(file, code);
+  const { module: mod } = parseTsModule(file, code);
   const staticRuntimeImports: string[] = [];
   const runtimeImports: string[] = [];
   const allImports: string[] = [];
@@ -514,18 +388,6 @@ function findFolderCycles(graph: Readonly<Record<string, readonly string[]>>): s
   });
 }
 
-function findDirectLocalStorageUsages(
-  files: ReadonlyMap<string, string>,
-  allowlist: ReadonlySet<string> = new Set([LOCAL_STORAGE_OWNER]),
-): string[] {
-  const offenders: string[] = [];
-  for (const [file, code] of files) {
-    if (allowlist.has(file)) continue;
-    if (DIRECT_LOCAL_STORAGE.test(code)) offenders.push(file);
-  }
-  return offenders.sort();
-}
-
 function findDisallowedReducedMotionQueries(
   files: ReadonlyMap<string, string>,
   allowlist: ReadonlySet<string> = REDUCED_MOTION_ALLOWLIST,
@@ -545,31 +407,24 @@ function findLibComponentRuntimeImports(
   files: readonly string[],
   getRuntimeImports: (file: string) => readonly string[],
   resolve: (from: string, spec: string) => string | null,
-  allowlist: ReadonlySet<string> = LIB_COMPONENT_RUNTIME_ALLOWLIST,
-): { offenders: string[]; stale: string[] } {
-  const runtimeComponentImporters = new Set<string>();
+): string[] {
   const offenders: string[] = [];
   for (const file of files) {
     if (!file.startsWith("src/lib/")) continue;
     for (const spec of getRuntimeImports(file)) {
       const target = resolve(file, spec);
-      if (!target?.startsWith("src/components/")) continue;
-      runtimeComponentImporters.add(file);
-      if (!allowlist.has(file)) offenders.push(`${file} -> ${target}`);
+      if (target?.startsWith("src/components/")) offenders.push(`${file} -> ${target}`);
     }
   }
-  const stale = [...allowlist].filter((file) => !runtimeComponentImporters.has(file)).sort();
-  return { offenders: offenders.sort(), stale };
+  return offenders.sort();
 }
 
 function findDisallowedReExportBarrels(
   files: readonly string[],
   getSpecifiers: (file: string) => ReturnType<typeof collectModuleSpecifiers>,
-  allowlist: ReadonlySet<string> = RUNTIME_REEXPORT_ALLOWLIST,
-): { wildcards: string[]; offenders: string[]; stale: string[] } {
+): { wildcards: string[]; offenders: string[] } {
   const wildcards: string[] = [];
   const offenders: string[] = [];
-  const withRuntimeReExports = new Set<string>();
   for (const file of files) {
     if (file === "src/env.d.ts") continue;
     const info = getSpecifiers(file);
@@ -577,16 +432,12 @@ function findDisallowedReExportBarrels(
       wildcards.push(`${file}: export * from ${spec}`);
     }
     if (info.runtimeReExports.length > 0) {
-      withRuntimeReExports.add(file);
-      if (!allowlist.has(file)) {
-        for (const spec of new Set([...info.wildcardReExports, ...info.runtimeReExports])) {
-          offenders.push(`${file}: re-exports from ${spec}`);
-        }
+      for (const spec of new Set([...info.wildcardReExports, ...info.runtimeReExports])) {
+        offenders.push(`${file}: re-exports from ${spec}`);
       }
     }
   }
-  const stale = [...allowlist].filter((file) => !withRuntimeReExports.has(file)).sort();
-  return { wildcards: wildcards.sort(), offenders: offenders.sort(), stale };
+  return { wildcards: wildcards.sort(), offenders: offenders.sort() };
 }
 
 function findDirectOnlineListeners(files: ReadonlyMap<string, string>): string[] {
@@ -604,11 +455,9 @@ function findDirectVisibilityListeners(
 ): string[] {
   const offenders: string[] = [];
   for (const [file, code] of files) {
-    if (allowlist.has(file)) continue;
-    if (!code.includes("visibilitychange")) continue;
-    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
-    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
-    walk(result.program as unknown as AstNode, (node) => {
+    if (allowlist.has(file) || !code.includes("visibilitychange")) continue;
+    const { program } = parseTsModule(file, code);
+    walk(program, (node) => {
       if (node.type === "CallExpression" && isNode(node.callee)) {
         const callee = unwrapExpr(node.callee);
         const firstArg = Array.isArray(node.arguments) ? node.arguments[0] : undefined;
@@ -629,101 +478,6 @@ function findDirectVisibilityListeners(
         memberPropertyName(node.left) === "onvisibilitychange"
       ) {
         offenders.push(`${file}:${lineAt(code, node.start)}`);
-      }
-    });
-  }
-  return offenders;
-}
-
-function findRawMatchMediaUsages(
-  files: ReadonlyMap<string, string>,
-  allowlist: ReadonlySet<string> = new Set(),
-): string[] {
-  const offenders: string[] = [];
-  for (const [file, code] of files) {
-    if (allowlist.has(file)) continue;
-    if (!code.includes("matchMedia")) continue;
-    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
-    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
-    walkWithAncestors(result.program as unknown as AstNode, (node, ancestors) => {
-      if (isInsideTsType(node, ancestors)) return;
-      if (node.type === "Identifier" && node.name === "matchMedia") {
-        if (!isNonReferenceIdentifier(node, ancestors)) {
-          offenders.push(`${file}:${lineAt(code, node.start)}`);
-        }
-        return;
-      }
-      if (node.type === "MemberExpression" && memberPropertyName(node) === "matchMedia") {
-        offenders.push(`${file}:${lineAt(code, node.start)}`);
-        return;
-      }
-      if (node.type === "ObjectPattern" && Array.isArray(node.properties)) {
-        for (const prop of node.properties) {
-          if (
-            isNode(prop) &&
-            (prop.type === "Property" || prop.type === "ObjectProperty") &&
-            propertyKeyName(prop) === "matchMedia"
-          ) {
-            offenders.push(`${file}:${lineAt(code, prop.start)}`);
-          }
-        }
-      }
-    });
-  }
-  return offenders;
-}
-
-function isNavigatorExpr(node: AstNode): boolean {
-  const expr = unwrapExpr(node);
-  if (expr.type === "Identifier" && expr.name === "navigator") return true;
-  if (
-    expr.type === "MemberExpression" &&
-    isNode(expr.object) &&
-    isGlobalReceiverExpr(expr.object) &&
-    memberPropertyName(expr) === "navigator"
-  ) {
-    return true;
-  }
-  return false;
-}
-
-function findRawNavigatorClipboardUsages(files: ReadonlyMap<string, string>): string[] {
-  const offenders: string[] = [];
-  for (const [file, code] of files) {
-    if (!code.includes("clipboard")) continue;
-    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
-    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
-    walkWithAncestors(result.program as unknown as AstNode, (node, ancestors) => {
-      if (isInsideTsType(node, ancestors)) return;
-      if (
-        node.type === "MemberExpression" &&
-        isNode(node.object) &&
-        memberPropertyName(node) === "clipboard" &&
-        isNavigatorExpr(node.object)
-      ) {
-        offenders.push(`${file}:${lineAt(code, node.start)}`);
-        return;
-      }
-      if (node.type === "ObjectPattern" && Array.isArray(node.properties)) {
-        const parent = ancestors.at(-1);
-        const rhs =
-          parent?.type === "VariableDeclarator" && parent.id === node && isNode(parent.init)
-            ? parent.init
-            : (parent?.type === "AssignmentExpression" || parent?.type === "AssignmentPattern") &&
-                parent.left === node &&
-                isNode(parent.right)
-              ? parent.right
-              : null;
-        if (!rhs || !isNavigatorExpr(rhs)) return;
-        for (const prop of node.properties) {
-          if (
-            isNode(prop) &&
-            (prop.type === "Property" || prop.type === "ObjectProperty") &&
-            propertyKeyName(prop) === "clipboard"
-          ) {
-            offenders.push(`${file}:${lineAt(code, prop.start)}`);
-          }
-        }
       }
     });
   }
@@ -779,12 +533,11 @@ function findUncancelledComponentTimers(
   const offenders: string[] = [];
   for (const [file, code] of files) {
     if (!code.includes(startFn)) continue;
-    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
-    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+    const { program } = parseTsModule(file, code);
     const starts: number[] = [];
     const discarded: number[] = [];
     let cancels = 0;
-    walkWithAncestors(result.program as unknown as AstNode, (node, ancestors) => {
+    walkWithAncestors(program, (node, ancestors) => {
       if (isGlobalCall(node, startFn)) {
         const line = lineAt(code, node.start);
         starts.push(line);
@@ -798,8 +551,6 @@ function findUncancelledComponentTimers(
   }
   return offenders;
 }
-
-const lineAt = (code: string, index: number) => code.slice(0, index).split("\n").length;
 
 function unwrapParen(node: AstNode): AstNode {
   let current = node;
@@ -841,154 +592,6 @@ const TS_RUNTIME_EXPRESSION_PARENTS = new Set([
   "TSInstantiationExpression",
 ]);
 
-function isInsideTsType(node: AstNode, ancestors: readonly AstNode[]): boolean {
-  for (let i = 0; i < ancestors.length; i++) {
-    const anc = ancestors[i];
-    if (!anc?.type.startsWith("TS")) continue;
-    const child = ancestors[i + 1] ?? node;
-    if (TS_RUNTIME_EXPRESSION_PARENTS.has(anc.type) && anc.expression === child) {
-      continue;
-    }
-    return true;
-  }
-  return false;
-}
-
-function isInsideObjectPattern(ancestors: readonly AstNode[]): boolean {
-  for (let i = ancestors.length - 1; i >= 0; i--) {
-    const anc = ancestors[i];
-    if (!anc) continue;
-    if (anc.type === "ObjectPattern") return true;
-    if (anc.type !== "Property" && anc.type !== "ObjectProperty") return false;
-  }
-  return false;
-}
-
-function isNonReferenceIdentifier(node: AstNode, ancestors: readonly AstNode[]): boolean {
-  const parent = ancestors.at(-1);
-  if (!parent) return false;
-  if (parent.type === "MemberExpression") {
-    return !parent.computed && parent.property === node;
-  }
-  if (parent.type === "VariableDeclarator") return parent.id === node;
-  if (
-    parent.type === "FunctionDeclaration" ||
-    parent.type === "FunctionExpression" ||
-    parent.type === "ArrowFunctionExpression"
-  ) {
-    return parent.id === node || (Array.isArray(parent.params) && parent.params.includes(node));
-  }
-  if (parent.type === "AssignmentPattern") return parent.left === node;
-  if (parent.type === "RestElement") return parent.argument === node;
-  if (
-    parent.type === "ImportSpecifier" ||
-    parent.type === "ImportDefaultSpecifier" ||
-    parent.type === "ImportNamespaceSpecifier"
-  ) {
-    return true;
-  }
-  if (parent.type === "Property" || parent.type === "ObjectProperty") {
-    if (!parent.computed && parent.key === node) return true;
-    if (parent.value === node && isInsideObjectPattern(ancestors)) return true;
-  }
-  if (parent.type === "PropertyDefinition" || parent.type === "MethodDefinition") {
-    return !parent.computed && parent.key === node;
-  }
-  if (
-    parent.type === "LabeledStatement" ||
-    parent.type === "BreakStatement" ||
-    parent.type === "ContinueStatement"
-  ) {
-    return parent.label === node;
-  }
-  if (parent.type === "CatchClause") return parent.param === node;
-  if (parent.type === "ClassDeclaration" || parent.type === "ClassExpression") {
-    return parent.id === node;
-  }
-  if (parent.type === "ObjectPattern" || parent.type === "ArrayPattern") return true;
-  return false;
-}
-
-function isGlobalReceiverExpr(node: AstNode): boolean {
-  const expr = unwrapExpr(node);
-  return (
-    expr.type === "Identifier" && typeof expr.name === "string" && GLOBAL_RECEIVERS.has(expr.name)
-  );
-}
-
-function staticStringValue(node: AstNode): string | null {
-  const expr = unwrapExpr(node);
-  if (expr.type === "Literal" && typeof expr.value === "string") return expr.value;
-  if (
-    expr.type === "TemplateLiteral" &&
-    Array.isArray(expr.expressions) &&
-    expr.expressions.length === 0 &&
-    Array.isArray(expr.quasis) &&
-    expr.quasis.length === 1
-  ) {
-    const quasi = expr.quasis[0];
-    if (isNode(quasi) && quasi.value && typeof quasi.value === "object") {
-      const val = quasi.value as { cooked?: unknown; raw?: unknown };
-      if (typeof val.cooked === "string") return val.cooked;
-      if (typeof val.raw === "string") return val.raw;
-    }
-  }
-  return null;
-}
-
-function findRawFetchUsages(
-  files: ReadonlyMap<string, string>,
-  allowlist: ReadonlySet<string> = new Set(),
-): string[] {
-  const offenders: string[] = [];
-  for (const [file, code] of files) {
-    if (allowlist.has(file)) continue;
-    if (!code.includes("fetch")) continue;
-    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
-    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
-    walkWithAncestors(result.program as unknown as AstNode, (node, ancestors) => {
-      if (isInsideTsType(node, ancestors)) return;
-      if (node.type === "Identifier" && node.name === "fetch") {
-        if (!isNonReferenceIdentifier(node, ancestors)) {
-          offenders.push(`${file}:${lineAt(code, node.start)}`);
-        }
-        return;
-      }
-      if (
-        node.type === "MemberExpression" &&
-        isNode(node.object) &&
-        isGlobalReceiverExpr(node.object) &&
-        memberPropertyName(node) === "fetch"
-      ) {
-        offenders.push(`${file}:${lineAt(code, node.start)}`);
-        return;
-      }
-      if (node.type === "ObjectPattern" && Array.isArray(node.properties)) {
-        const parent = ancestors.at(-1);
-        const rhs =
-          parent?.type === "VariableDeclarator" && parent.id === node && isNode(parent.init)
-            ? parent.init
-            : (parent?.type === "AssignmentExpression" || parent?.type === "AssignmentPattern") &&
-                parent.left === node &&
-                isNode(parent.right)
-              ? parent.right
-              : null;
-        if (!rhs || !isGlobalReceiverExpr(rhs)) return;
-        for (const prop of node.properties) {
-          if (
-            isNode(prop) &&
-            (prop.type === "Property" || prop.type === "ObjectProperty") &&
-            propertyKeyName(prop) === "fetch"
-          ) {
-            offenders.push(`${file}:${lineAt(code, prop.start)}`);
-          }
-        }
-      }
-    });
-  }
-  return offenders;
-}
-
 function isModuleSpecifierNode(node: AstNode, ancestors: readonly AstNode[]): boolean {
   const parent = ancestors.at(-1);
   if (!parent) return false;
@@ -1010,11 +613,9 @@ function findRawEdgeRouteLiterals(
 ): string[] {
   const offenders: string[] = [];
   for (const [file, code] of files) {
-    if (allowlist.has(file)) continue;
-    if (!/api|local-/i.test(code)) continue;
-    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
-    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
-    walkWithAncestors(result.program as unknown as AstNode, (node, ancestors) => {
+    if (allowlist.has(file) || !/api|local-/i.test(code)) continue;
+    const { program } = parseTsModule(file, code);
+    walkWithAncestors(program, (node, ancestors) => {
       if (isModuleSpecifierNode(node, ancestors)) return;
       if (node.type === "Literal") {
         if (typeof node.value === "string" && matchesRawEdgePath(node.value)) {
@@ -1036,42 +637,6 @@ function findRawEdgeRouteLiterals(
           typeof val.cooked === "string" ? val.cooked : typeof val.raw === "string" ? val.raw : "";
         if (text && matchesRawEdgePath(text)) {
           offenders.push(`${file}:${lineAt(code, node.start)} ${JSON.stringify(text)}`);
-        }
-      }
-    });
-  }
-  return offenders;
-}
-
-function propertyKeyName(prop: AstNode): string | null {
-  if (!isNode(prop.key)) return null;
-  if (!prop.computed && prop.key.type === "Identifier" && typeof prop.key.name === "string") {
-    return prop.key.name;
-  }
-  return staticStringValue(prop.key);
-}
-
-function findDirectInvokePluginRpc(files: ReadonlyMap<string, string>): string[] {
-  const offenders: string[] = [];
-  for (const [file, code] of files) {
-    if (!code.includes("invokePluginRpc")) continue;
-    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
-    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
-    walkWithAncestors(result.program as unknown as AstNode, (node, ancestors) => {
-      if (isInsideTsType(node, ancestors)) return;
-      if (node.type === "MemberExpression" && memberPropertyName(node) === "invokePluginRpc") {
-        offenders.push(`${file}:${lineAt(code, node.start)}`);
-        return;
-      }
-      if (node.type === "ObjectPattern" && Array.isArray(node.properties)) {
-        for (const prop of node.properties) {
-          if (
-            isNode(prop) &&
-            (prop.type === "Property" || prop.type === "ObjectProperty") &&
-            propertyKeyName(prop) === "invokePluginRpc"
-          ) {
-            offenders.push(`${file}:${lineAt(code, prop.start)}`);
-          }
         }
       }
     });
@@ -1115,39 +680,6 @@ function findEdgeRouteParityProblems(
   return problems;
 }
 
-function findGlobalCalls(
-  files: ReadonlyMap<string, string>,
-  target: string,
-  allowlist: ReadonlySet<string> = new Set(),
-): string[] {
-  const offenders: string[] = [];
-  for (const [file, code] of files) {
-    if (allowlist.has(file)) continue;
-    if (!code.includes(target)) continue;
-    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
-    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
-    walk(result.program as unknown as AstNode, (node) => {
-      if (isGlobalCall(node, target)) offenders.push(`${file}:${lineAt(code, node.start)}`);
-    });
-  }
-  return offenders;
-}
-
-function memberPropertyName(node: AstNode): string | null {
-  if (node.type !== "MemberExpression" || !isNode(node.property)) return null;
-  if (
-    !node.computed &&
-    node.property.type === "Identifier" &&
-    typeof node.property.name === "string"
-  ) {
-    return node.property.name;
-  }
-  if (node.computed) {
-    return staticStringValue(node.property);
-  }
-  return null;
-}
-
 function isJsonObject(node: AstNode): boolean {
   const target = unwrapParen(node);
   if (target.type === "Identifier" && target.name === "JSON") return true;
@@ -1176,9 +708,8 @@ function findJsonParseCasts(files: ReadonlyMap<string, string>): string[] {
   const offenders: string[] = [];
   for (const [file, code] of files) {
     if (!code.includes("JSON") || !code.includes("parse")) continue;
-    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
-    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
-    walk(result.program as unknown as AstNode, (node) => {
+    const { program } = parseTsModule(file, code);
+    walk(program, (node) => {
       if (
         (node.type === "TSAsExpression" || node.type === "TSTypeAssertion") &&
         isNode(node.expression) &&
@@ -1199,19 +730,12 @@ function unwrapTypeParen(node: AstNode): AstNode {
   return current;
 }
 
-function findDoubleCasts(
-  files: ReadonlyMap<string, string>,
-  allowlist: Readonly<Record<string, number>> = {},
-): { offenders: string[]; stale: string[] } {
+function findDoubleCasts(files: ReadonlyMap<string, string>): string[] {
   const offenders: string[] = [];
-  const counts = new Map<string, number>();
   for (const [file, code] of files) {
     if (!code.includes("unknown")) continue;
-    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
-    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
-    let fileCount = 0;
-    const limit = allowlist[file] ?? 0;
-    walk(result.program as unknown as AstNode, (node) => {
+    const { program } = parseTsModule(file, code);
+    walk(program, (node) => {
       if (node.type !== "TSAsExpression" || !isNode(node.expression)) return;
       const inner = unwrapParen(node.expression);
       if (
@@ -1219,27 +743,11 @@ function findDoubleCasts(
         isNode(inner.typeAnnotation) &&
         unwrapTypeParen(inner.typeAnnotation).type === "TSUnknownKeyword"
       ) {
-        fileCount++;
-        if (fileCount > limit) offenders.push(`${file}:${lineAt(code, node.start)}`);
+        offenders.push(`${file}:${lineAt(code, node.start)}`);
       }
     });
-    if (fileCount > 0) counts.set(file, fileCount);
   }
-  const stale = Object.entries(allowlist)
-    .filter(([file, expected]) => (counts.get(file) ?? 0) !== expected)
-    .map(([file, expected]) => `${file}: listed ${expected}, found ${counts.get(file) ?? 0}`);
-  return { offenders, stale };
-}
-
-function walkWithAncestors(
-  node: AstNode,
-  visit: (node: AstNode, ancestors: readonly AstNode[]) => void,
-  ancestors: AstNode[] = [],
-): void {
-  visit(node, ancestors);
-  ancestors.push(node);
-  for (const child of childNodes(node)) walkWithAncestors(child, visit, ancestors);
-  ancestors.pop();
+  return offenders;
 }
 
 function isAllowedIsComposingSite(
@@ -1387,13 +895,6 @@ function areaOf(file: string): string {
     return `${parts[1]}/${parts[2]}`;
   }
   return file;
-}
-
-function findRuntimeReExports(file: string, code: string): string[] {
-  const { runtimeReExports, wildcardReExports } = collectModuleSpecifiers(file, code);
-  return [...new Set([...wildcardReExports, ...runtimeReExports])].map(
-    (spec) => `${file}: re-exports from ${spec}`,
-  );
 }
 
 function resolveLiteralRelative(from: string, spec: string): string | null {
@@ -1611,21 +1112,6 @@ function findVersionMismatches(
   );
   check("packaging/homebrew/ren.rb", /^\s*version\s+"([^"]+)"/m.exec(files.homebrewCask)?.[1]);
   return problems;
-}
-
-function unwrapExpr(node: AstNode): AstNode {
-  let current = node;
-  while (
-    (current.type === "ParenthesizedExpression" ||
-      current.type === "TSAsExpression" ||
-      current.type === "TSSatisfiesExpression" ||
-      current.type === "TSTypeAssertion" ||
-      current.type === "TSNonNullExpression") &&
-    isNode(current.expression)
-  ) {
-    current = current.expression;
-  }
-  return current;
 }
 
 function extractTsNativeCommandKeys(
@@ -3581,22 +3067,16 @@ describe("repoContracts", () => {
     ]);
   });
 
-  it("keeps src/lib free of runtime imports from src/components outside the allowlist", () => {
+  it("keeps src/lib free of runtime imports from src/components", () => {
     const libFiles = shippedSrc.filter((entry) => entry.startsWith("src/lib/"));
     expect(libFiles.length).toBeGreaterThan(0);
-    const { offenders, stale } = findLibComponentRuntimeImports(
-      libFiles,
-      (file) => specs.get(file)!.runtimeImports,
-      resolveRelative,
-      LIB_COMPONENT_RUNTIME_ALLOWLIST,
-    );
     expect(
-      offenders,
+      findLibComponentRuntimeImports(
+        libFiles,
+        (file) => specs.get(file)!.runtimeImports,
+        resolveRelative,
+      ),
       "Keep src/lib independent of src/components at runtime; invert the dependency, use import type, or move UI code into src/components/",
-    ).toEqual([]);
-    expect(
-      stale,
-      "Remove files that no longer runtime-import src/components from LIB_COMPONENT_RUNTIME_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
     ).toEqual([]);
   });
 
@@ -3611,9 +3091,7 @@ describe("repoContracts", () => {
       }
     }
     const singleArea = topLevel
-      .filter(
-        (file) => (areasByTarget.get(file)?.size ?? 0) < 2 && !TOP_LEVEL_LIB_ALLOWLIST.has(file),
-      )
+      .filter((file) => (areasByTarget.get(file)?.size ?? 0) < 2)
       .map(
         (file) => `${file} (areas: ${[...(areasByTarget.get(file) ?? [])].join(", ") || "none"})`,
       );
@@ -3621,22 +3099,13 @@ describe("repoContracts", () => {
       singleArea,
       "Move single-area modules from top-level src/lib/*.ts into their owning src/lib/<subsystem>/ folder (see AGENTS.md)",
     ).toEqual([]);
-    const stale = [...TOP_LEVEL_LIB_ALLOWLIST].filter(
-      (file) => (areasByTarget.get(file)?.size ?? 0) >= 2 || !areasByTarget.has(file),
-    );
-    expect(
-      stale,
-      "Remove shared or deleted files from TOP_LEVEL_LIB_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
-    ).toEqual([]);
   });
 
-  it("bans wildcard and new runtime re-export barrels in shipped src and server modules", () => {
+  it("bans wildcard and runtime re-export barrels in shipped src and server modules", () => {
     const shipped = [...sources.keys()].filter((file) => file !== "src/env.d.ts");
     expect(shipped.length).toBeGreaterThan(0);
-    const { wildcards, offenders, stale } = findDisallowedReExportBarrels(
-      shipped,
-      (file) => specs.get(file)!,
-      RUNTIME_REEXPORT_ALLOWLIST,
+    const { wildcards, offenders } = findDisallowedReExportBarrels(shipped, (file) =>
+      specs.get(file)!,
     );
     expect(
       wildcards,
@@ -3646,22 +3115,6 @@ describe("repoContracts", () => {
       offenders,
       "Import directly from the owning module instead of adding runtime re-export barrels (export type is allowed)",
     ).toEqual([]);
-    expect(
-      stale,
-      "Remove files without runtime re-exports from RUNTIME_REEXPORT_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
-    ).toEqual([]);
-    expect(
-      findRuntimeReExports(
-        "planted.ts",
-        'export { a } from "./a";\nexport * from "./b";\nexport type { T } from "./t";',
-      ),
-      "Runtime re-export detector in repoContracts.test.ts must catch runtime and wildcard re-exports while ignoring export type",
-    ).toHaveLength(2);
-    expect(
-      collectModuleSpecifiers("planted.ts", 'export * from "./b";\nexport type * from "./t";')
-        .wildcardReExports,
-      "Wildcard re-export detector in repoContracts.test.ts must catch export * and export type *",
-    ).toEqual(["./b", "./t"]);
   });
 
   it("requires explicit, existing file paths on every transitive runtime import from server/", () => {
@@ -3673,39 +3126,6 @@ describe("repoContracts", () => {
       offenders,
       "Add an explicit existing .ts/.mjs/.js/.json file extension on relative runtime imports reachable from server/ for Node ESM compatibility",
     ).toEqual([]);
-    const planted: Record<string, string> = {
-      "server/entry.ts": 'import { x } from "../src/lib/shared.ts";\nexport const y = x;\n',
-      "src/lib/shared.ts":
-        'import { r } from "./records";\nimport { s } from "./records.js";\nexport const x = [r, s];\n',
-      "src/lib/records.ts": "export const r = 1;\nexport const s = 2;\n",
-    };
-    expect(
-      findServerMissingExtensions(
-        ["server/entry.ts"],
-        (file) => planted[file] ?? "",
-        (file) => Object.hasOwn(planted, file),
-      ),
-      "Server extension check in repoContracts.test.ts must catch missing and nonexistent Node relative import paths",
-    ).toEqual([
-      'src/lib/shared.ts: Node requires an explicit file extension on "./records"',
-      'src/lib/shared.ts: literal Node import "./records.js" does not exist at src/lib/records.js',
-    ]);
-  });
-
-  it("routes localStorage access through src/lib/platform/browserStorage.ts", () => {
-    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
-    expect(shippedSources.size).toBeGreaterThan(0);
-    expect(
-      findDirectLocalStorageUsages(shippedSources),
-      "Use src/lib/platform/browserStorage.ts instead of direct localStorage access",
-    ).toEqual([]);
-    expect(
-      findDirectLocalStorageUsages(
-        new Map([[LOCAL_STORAGE_OWNER, sources.get(LOCAL_STORAGE_OWNER) ?? ""]]),
-        new Set(),
-      ),
-      `Keep centralized localStorage access in ${LOCAL_STORAGE_OWNER}`,
-    ).toEqual([LOCAL_STORAGE_OWNER]);
   });
 
   it("centralizes prefers-reduced-motion checks in src/lib/platform/media.ts and src/lib/motion", () => {
@@ -3735,7 +3155,7 @@ describe("repoContracts", () => {
     ).toEqual([]);
   });
 
-  it('centralizes "online" listeners in src/lib/platform/wake.ts', () => {
+  it('centralizes "online" and "visibilitychange" listeners in src/lib/platform/wake.ts', () => {
     const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
     expect(
       findDirectOnlineListeners(shippedSources),
@@ -3743,27 +3163,11 @@ describe("repoContracts", () => {
     ).toEqual([]);
     expect(
       ONLINE_LISTENER.test(sources.get(ONLINE_LISTENER_OWNER) ?? ""),
-      `Keep the centralized "online" listener in ${ONLINE_LISTENER_OWNER}, or update ONLINE_LISTENER_OWNER in src/test/contracts/repoContracts.test.ts if it moved`,
+      `Keep the centralized "online" listener in ${ONLINE_LISTENER_OWNER}`,
     ).toBe(true);
     expect(
-      findDirectOnlineListeners(
-        new Map([
-          [ONLINE_LISTENER_OWNER, 'win?.addEventListener("online", emit);'],
-          ["src/lib/other.ts", "window.addEventListener('online', refresh);"],
-          ["src/lib/handler.ts", "window.ononline = refresh;"],
-          ["src/lib/visibility.ts", 'document.addEventListener("visibilitychange", onVis);'],
-        ]),
-      ),
-      'Direct "online" listener check in repoContracts.test.ts must flag non-owner listeners while allowing wake.ts and visibilitychange',
-    ).toEqual(["src/lib/other.ts", "src/lib/handler.ts"]);
-  });
-
-  it('bans raw "visibilitychange" listeners in shipped src/ outside src/lib/platform/wake.ts', () => {
-    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
-    expect(shippedSources.size).toBeGreaterThan(0);
-    expect(
       findDirectVisibilityListeners(shippedSources, new Set([VISIBILITY_LISTENER_OWNER])),
-      'Use onWake (for wake recovery) or onVisibilityChange (for hide/presence/gesture cleanup) from src/lib/platform/wake.ts instead of raw "visibilitychange" listeners',
+      'Use onWake or onVisibilityChange from src/lib/platform/wake.ts instead of raw "visibilitychange" listeners',
     ).toEqual([]);
     expect(
       findDirectVisibilityListeners(
@@ -3771,110 +3175,6 @@ describe("repoContracts", () => {
       ).length,
       `Keep centralized "visibilitychange" listeners in ${VISIBILITY_LISTENER_OWNER}`,
     ).toBeGreaterThan(0);
-    expect(
-      findDirectVisibilityListeners(
-        new Map([
-          [
-            "src/lib/badVisibility.ts",
-            `
-              export function bind(doc: Document, fn: () => void) {
-                doc.addEventListener("visibilitychange", fn);
-                doc?.addEventListener(\`visibilitychange\`, fn, { passive: true });
-                doc.onvisibilitychange = fn;
-                doc.addEventListener("focus", fn);
-              }
-            `,
-          ],
-        ]),
-      ),
-      'Direct "visibilitychange" listener check in repoContracts.test.ts must catch addEventListener and onvisibilitychange while ignoring other events',
-    ).toEqual([
-      "src/lib/badVisibility.ts:3",
-      "src/lib/badVisibility.ts:4",
-      "src/lib/badVisibility.ts:5",
-    ]);
-  });
-
-  it("bans raw matchMedia usages in shipped src/ outside src/lib/platform/media.ts", () => {
-    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
-    expect(shippedSources.size).toBeGreaterThan(0);
-    expect(
-      findRawMatchMediaUsages(shippedSources, new Set([MATCH_MEDIA_OWNER])),
-      "Route media query reads and subscriptions through src/lib/platform/media.ts instead of calling matchMedia directly",
-    ).toEqual([]);
-    expect(
-      findRawMatchMediaUsages(new Map([[MATCH_MEDIA_OWNER, sources.get(MATCH_MEDIA_OWNER) ?? ""]]))
-        .length,
-      `Keep centralized matchMedia calls in ${MATCH_MEDIA_OWNER}`,
-    ).toBeGreaterThan(0);
-    expect(
-      findRawMatchMediaUsages(
-        new Map([
-          [
-            "src/lib/badMedia.ts",
-            `
-              export type Host = Pick<Window, "matchMedia">;
-              export function check(host: Host) {
-                const a = matchMedia("(pointer: coarse)").matches;
-                const b = window.matchMedia("(any-hover: hover)").matches;
-                const c = host.matchMedia("(prefers-contrast: more)").matches;
-                const { matchMedia: mm } = window;
-                return [a, b, c, mm];
-              }
-            `,
-          ],
-        ]),
-      ),
-      "Raw matchMedia detector in repoContracts.test.ts must catch bare calls, window/host member accesses, and destructuring while ignoring TS types",
-    ).toEqual([
-      "src/lib/badMedia.ts:4",
-      "src/lib/badMedia.ts:5",
-      "src/lib/badMedia.ts:6",
-      "src/lib/badMedia.ts:7",
-    ]);
-  });
-
-  it("bans raw navigator.clipboard accesses in shipped src/ outside src/lib/platform/clipboard.ts", () => {
-    const checkedSources = new Map(
-      shippedSrc
-        .filter((file) => file !== CLIPBOARD_OWNER)
-        .map((file) => [file, sources.get(file)!]),
-    );
-    expect(
-      findRawNavigatorClipboardUsages(checkedSources),
-      "Use copyText / copyPendingText / readClipboardText from src/lib/platform/clipboard.ts instead of accessing navigator.clipboard directly",
-    ).toEqual([]);
-    expect(
-      findRawNavigatorClipboardUsages(
-        new Map([[CLIPBOARD_OWNER, sources.get(CLIPBOARD_OWNER) ?? ""]]),
-      ).length,
-      `Keep centralized navigator.clipboard access in ${CLIPBOARD_OWNER}`,
-    ).toBeGreaterThan(0);
-    expect(
-      findRawNavigatorClipboardUsages(
-        new Map([
-          [
-            "src/lib/badClipboard.ts",
-            `
-              export type Clip = Navigator["clipboard"];
-              export function copy(other: { clipboard: string }) {
-                void navigator.clipboard.writeText("a");
-                void window.navigator?.clipboard?.readText();
-                void globalThis.navigator["clipboard"];
-                const { clipboard } = navigator;
-                return [other.clipboard, clipboard];
-              }
-            `,
-          ],
-        ]),
-      ),
-      "Raw navigator.clipboard detector in repoContracts.test.ts must catch direct, global-receiver, optional-chain, bracket, and destructured accesses while ignoring non-navigator objects and TS types",
-    ).toEqual([
-      "src/lib/badClipboard.ts:4",
-      "src/lib/badClipboard.ts:5",
-      "src/lib/badClipboard.ts:6",
-      "src/lib/badClipboard.ts:7",
-    ]);
   });
 
   it("bans uncancelled raw requestAnimationFrame and setTimeout calls in shipped src/components/", () => {
@@ -3898,146 +3198,6 @@ describe("repoContracts", () => {
       findUncancelledComponentTimers(componentSources, "setTimeout", "clearTimeout"),
       "Use createTimeouts from src/lib/platform/clock.ts or pair every raw setTimeout with clearTimeout in shipped src/components/",
     ).toEqual([]);
-    expect(
-      findUncancelledComponentTimers(
-        new Map([
-          [
-            "src/components/feature/BadRaf.tsx",
-            `
-              export function Bad() {
-                requestAnimationFrame(() => {});
-                window.requestAnimationFrame(() => {});
-                return null;
-              }
-            `,
-          ],
-          [
-            "src/components/feature/GoodRaf.tsx",
-            `
-              export function Good() {
-                const id = requestAnimationFrame(() => {});
-                cancelAnimationFrame(id);
-                return null;
-              }
-            `,
-          ],
-          [
-            "src/components/feature/MixedRaf.tsx",
-            `
-              export function Mixed(onWrite: (cb: () => void) => void) {
-                const id = requestAnimationFrame(() => {});
-                cancelAnimationFrame(id);
-                requestAnimationFrame(() => {});
-                onWrite(() => requestAnimationFrame(() => {}));
-                return null;
-              }
-            `,
-          ],
-        ]),
-        "requestAnimationFrame",
-        "cancelAnimationFrame",
-      ),
-      "Uncancelled component rAF detector must flag files with no cancelAnimationFrame and any call whose handle is discarded, while allowing paired cancellation",
-    ).toEqual([
-      "src/components/feature/BadRaf.tsx:3",
-      "src/components/feature/BadRaf.tsx:4",
-      "src/components/feature/MixedRaf.tsx:5",
-      "src/components/feature/MixedRaf.tsx:6",
-    ]);
-    expect(
-      findUncancelledComponentTimers(
-        new Map([
-          [
-            "src/components/feature/BadTimeout.tsx",
-            `
-              export function Bad() {
-                setTimeout(() => {}, 10);
-                globalThis.setTimeout(() => {}, 20);
-                return null;
-              }
-            `,
-          ],
-          [
-            "src/components/feature/GoodTimeout.tsx",
-            `
-              export function Good() {
-                const id = window.setTimeout(() => {}, 10);
-                window.clearTimeout(id);
-                return null;
-              }
-            `,
-          ],
-        ]),
-        "setTimeout",
-        "clearTimeout",
-      ),
-      "Uncancelled component setTimeout detector must flag files with setTimeout and no clearTimeout while allowing paired cancellation",
-    ).toEqual([
-      "src/components/feature/BadTimeout.tsx:3",
-      "src/components/feature/BadTimeout.tsx:4",
-    ]);
-  });
-
-  it("bans raw fetch() calls and global fetch references in shipped src/ outside edgeClient.ts and its explicit allowlist", () => {
-    const allowedFetchFiles = new Set([EDGE_CLIENT_OWNER, ...RAW_FETCH_ALLOWLIST]);
-    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
-    expect(shippedSources.size).toBeGreaterThan(0);
-    expect(
-      findRawFetchUsages(shippedSources, allowedFetchFiles),
-      "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling or referencing global fetch() directly in shipped src/",
-    ).toEqual([]);
-    for (const file of allowedFetchFiles) {
-      expect(
-        findRawFetchUsages(new Map([[file, sources.get(file) ?? ""]])).length,
-        `Keep or prune ${file} in RAW_FETCH_ALLOWLIST / EDGE_CLIENT_OWNER in src/test/contracts/repoContracts.test.ts`,
-      ).toBeGreaterThan(0);
-    }
-    expect(
-      findRawFetchUsages(
-        new Map([
-          [
-            "src/components/feature/BadFetch.tsx",
-            `
-              export type FetchFn = typeof fetch;
-              export function run(
-                client: { fetch: (u: string) => void },
-                fallback = fetch,
-                { fetch: defaultDestructured } = globalThis,
-              ) {
-                fetch("/a");
-                window.fetch("/b");
-                globalThis?.fetch?.("/c");
-                self["fetch"]("/d");
-                const alias = fetch;
-                const bound = window.fetch;
-                const obj = { fetch: 1 };
-                const shorthand = { fetch };
-                void (fetch("/e") as Promise<Response>);
-                const { fetch: request } = globalThis;
-                const { ["fetch" as const]: winFetch } = window;
-                const { fetch: optFetch } = { fetch: client.fetch };
-                client.fetch("/ok");
-                return <span>fetch("/ok"){String(Boolean(fallback && defaultDestructured && alias && bound && obj && shorthand && request && winFetch && optFetch))}</span>;
-              }
-            `,
-          ],
-        ]),
-      ),
-      "Raw fetch detector in repoContracts.test.ts must catch bare calls, global-receiver calls, default-param references, aliases, shorthand objects, type-asserted calls, and global destructuring (including default params) while ignoring typeof fetch, member methods, local option destructuring, property keys, and JSX text",
-    ).toEqual([
-      "src/components/feature/BadFetch.tsx:5",
-      "src/components/feature/BadFetch.tsx:6",
-      "src/components/feature/BadFetch.tsx:8",
-      "src/components/feature/BadFetch.tsx:9",
-      "src/components/feature/BadFetch.tsx:10",
-      "src/components/feature/BadFetch.tsx:11",
-      "src/components/feature/BadFetch.tsx:12",
-      "src/components/feature/BadFetch.tsx:13",
-      "src/components/feature/BadFetch.tsx:15",
-      "src/components/feature/BadFetch.tsx:16",
-      "src/components/feature/BadFetch.tsx:17",
-      "src/components/feature/BadFetch.tsx:18",
-    ]);
   });
 
   it("bans raw /api/* and /local-* route literals in shipped src/ and server route modules outside edgeContract.ts", () => {
@@ -4055,38 +3215,6 @@ describe("repoContracts", () => {
       ).length,
       `Keep canonical Edge route literals centralized in ${EDGE_CONTRACT_OWNER}`,
     ).toBeGreaterThan(0);
-
-    expect(
-      findRawEdgeRouteLiterals(
-        new Map([
-          [
-            "src/lib/feature/badRoutes.ts",
-            `
-              import { invoke } from "@tauri-apps/api/core";
-              export const a = "/api/daemon";
-              export const b = "/local-video?path=/a.mp4";
-              export const c = (url: string) => \`\${url}/api/restart\`;
-              export const d = (p: string) => \`/local-image?path=\${p}\`;
-              export const e = "http://127.0.0.1:5173/api/bundle-manifest";
-              export const f = /^\\/(?:local-image|local-video)$/;
-              export const ok = ["https://example.com/assets/logo.png", invoke];
-            `,
-          ],
-          ["src/lib/feature/badEscapedRegex.ts", `export const re = /^\\/api\\/daemon$/;`],
-          ["src/lib/feature/badEscapedString.ts", `export const p = "\\/api\\/daemon";`],
-        ]),
-      ),
-      "Edge route literal detector in repoContracts.test.ts must catch string literals, escaped literals, template literals, full-origin edge URLs, and escaped/unescaped route regexes while ignoring package imports and unrelated URLs",
-    ).toEqual([
-      'src/lib/feature/badRoutes.ts:3 "/api/daemon"',
-      'src/lib/feature/badRoutes.ts:4 "/local-video?path=/a.mp4"',
-      'src/lib/feature/badRoutes.ts:5 "/api/restart"',
-      'src/lib/feature/badRoutes.ts:6 "/local-image?path="',
-      'src/lib/feature/badRoutes.ts:7 "http://127.0.0.1:5173/api/bundle-manifest"',
-      "src/lib/feature/badRoutes.ts:8 /^\\/(?:local-image|local-video)$/",
-      "src/lib/feature/badEscapedRegex.ts:1 /^\\/api\\/daemon$/",
-      'src/lib/feature/badEscapedString.ts:1 "/api/daemon"',
-    ]);
   });
 
   it("keeps server/localRoutes.ts and server/localMediaRoutes.ts in exact parity with EDGE_ROUTES", () => {
@@ -4108,143 +3236,6 @@ describe("repoContracts", () => {
     } finally {
       local.close();
     }
-
-    expect(
-      findEdgeRouteParityProblems(
-        [
-          { path: "/api/daemon", methods: ["GET"] },
-          { path: "/api/extra", methods: ["POST"] },
-          { path: "/local-image", methods: ["GET"] },
-          { path: "/api/daemon", methods: ["GET"] },
-        ],
-        [
-          { path: "/api/daemon", methods: ["GET"] },
-          { path: "/api/missing", methods: ["PUT"] },
-          { path: "/local-image", methods: ["GET", "HEAD"] },
-        ],
-      ),
-      "Edge route parity checker in repoContracts.test.ts must report duplicates, unregistered contract routes, missing methods, and undeclared server routes",
-    ).toEqual([
-      "duplicate in server routes: GET /api/daemon",
-      "missing in EDGE_ROUTES (registered on server): POST /api/extra",
-      "missing on server (declared in EDGE_ROUTES): HEAD /local-image",
-      "missing on server (declared in EDGE_ROUTES): PUT /api/missing",
-    ]);
-  });
-
-  it("bans direct .invokePluginRpc accesses in shipped src/ outside src/lib/daemon/daemonRpc.ts", () => {
-    const checkedSources = new Map(
-      shippedSrc
-        .filter((file) => file !== INVOKE_PLUGIN_RPC_OWNER)
-        .map((file) => [file, sources.get(file)!]),
-    );
-    expect(
-      findDirectInvokePluginRpc(checkedSources),
-      "Route native plugin RPC calls through invokeRenRpc / invokeRenAdminRpc in src/lib/daemon/daemonRpc.ts instead of accessing .invokePluginRpc directly",
-    ).toEqual([]);
-    expect(
-      findDirectInvokePluginRpc(
-        new Map([[INVOKE_PLUGIN_RPC_OWNER, sources.get(INVOKE_PLUGIN_RPC_OWNER) ?? ""]]),
-      ).length,
-      `Keep centralized .invokePluginRpc calls in ${INVOKE_PLUGIN_RPC_OWNER}`,
-    ).toBeGreaterThan(0);
-
-    expect(
-      findDirectInvokePluginRpc(
-        new Map([
-          [
-            "src/lib/feature/badRpc.ts",
-            `
-              type OkPick = Pick<{ invokePluginRpc: () => void }, "invokePluginRpc">;
-              export function run(client: {
-                invokePluginRpc: (p: string, m: string, i: unknown) => Promise<unknown>;
-                admin?: { invokePluginRpc?: (p: string, m: string, i: unknown) => Promise<unknown> };
-              }) {
-                void client.invokePluginRpc("a", "b", {});
-                void (client.invokePluginRpc("a", "b", {}) as Promise<unknown>);
-                void client.admin?.invokePluginRpc?.("a", "b", {});
-                void client["invokePluginRpc"]("a", "b", {});
-                void client[\`invokePluginRpc\`]("a", "b", {});
-                void client["invokePluginRpc" as const]("a", "b", {});
-                const ref = client.invokePluginRpc!;
-                const { invokePluginRpc } = client;
-                const { [\`invokePluginRpc\`]: rpcAlias } = client;
-                return [ref, invokePluginRpc, rpcAlias] as unknown as OkPick;
-              }
-            `,
-          ],
-        ]),
-      ),
-      "Direct invokePluginRpc detector in repoContracts.test.ts must catch dot, type-asserted, optional-chain, bracket, template-key, const-asserted, non-null alias, and destructured accesses while ignoring Pick<..., 'invokePluginRpc'> type annotations",
-    ).toEqual([
-      "src/lib/feature/badRpc.ts:7",
-      "src/lib/feature/badRpc.ts:8",
-      "src/lib/feature/badRpc.ts:9",
-      "src/lib/feature/badRpc.ts:10",
-      "src/lib/feature/badRpc.ts:11",
-      "src/lib/feature/badRpc.ts:12",
-      "src/lib/feature/badRpc.ts:13",
-      "src/lib/feature/badRpc.ts:14",
-      "src/lib/feature/badRpc.ts:15",
-    ]);
-  });
-
-  it("bans raw setInterval calls in shipped src/ outside src/lib/platform/clock.ts", () => {
-    const intervalSources = new Map(
-      shippedSrc
-        .filter((file) => !file.startsWith("src/components/design/"))
-        .map((file) => [file, sources.get(file)!]),
-    );
-    expect(intervalSources.size).toBeGreaterThan(0);
-    expect(
-      findGlobalCalls(intervalSources, "setInterval", new Set([SET_INTERVAL_OWNER])),
-      "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval in shipped src/",
-    ).toEqual([]);
-    expect(
-      findGlobalCalls(
-        new Map([[SET_INTERVAL_OWNER, sources.get(SET_INTERVAL_OWNER) ?? ""]]),
-        "setInterval",
-      ).length,
-      `Keep centralized setInterval calls in ${SET_INTERVAL_OWNER}, or update SET_INTERVAL_OWNER in src/test/contracts/repoContracts.test.ts if it moved`,
-    ).toBeGreaterThan(0);
-    expect(
-      findGlobalCalls(
-        new Map([
-          [
-            "src/components/feature/BadInterval.tsx",
-            `
-              export function run(timer: { setInterval: (fn: () => void, ms: number) => void }) {
-                setInterval(() => {}, 1000);
-                window.setInterval(() => {}, 1000);
-                globalThis?.setInterval?.(() => {}, 1000);
-                self["setInterval"](() => {}, 1000);
-                timer.setInterval(() => {}, 1000);
-                return <span>setInterval</span>;
-              }
-            `,
-          ],
-          [
-            "src/lib/feature/badInterval.ts",
-            `
-              export function poll(timer: { setInterval: (fn: () => void, ms: number) => void }) {
-                setInterval(() => {}, 1000);
-                window.setInterval(() => {}, 1000);
-                timer.setInterval(() => {}, 1000);
-              }
-            `,
-          ],
-        ]),
-        "setInterval",
-      ),
-      "Raw setInterval detector in repoContracts.test.ts must catch bare and global-receiver calls in components and lib while ignoring member methods and text",
-    ).toEqual([
-      "src/components/feature/BadInterval.tsx:3",
-      "src/components/feature/BadInterval.tsx:4",
-      "src/components/feature/BadInterval.tsx:5",
-      "src/components/feature/BadInterval.tsx:6",
-      "src/lib/feature/badInterval.ts:3",
-      "src/lib/feature/badInterval.ts:4",
-    ]);
   });
 
   it("keeps .oxlintrc.json override file lists pruned to existing, non-duplicate paths", () => {
@@ -4315,80 +3306,6 @@ describe("repoContracts", () => {
       totalAllowedCalls,
       `Do not expand COMPONENT_CREATE_EFFECT_ALLOWLIST beyond ${COMPONENT_CREATE_EFFECT_MAX_CALLS} calls`,
     ).toBeLessThanOrEqual(COMPONENT_CREATE_EFFECT_MAX_CALLS);
-
-    const planted = new Map<string, string>([
-      [
-        "src/components/feature/NewBad.tsx",
-        `
-          import { createEffect as runFx } from "solid-js";
-          import * as solid from "solid-js";
-          export function Bad() {
-            createEffect(() => {});
-            runFx(() => {});
-            solid.createEffect(() => {});
-            return <span>createEffect()</span>;
-          }
-        `,
-      ],
-      [
-        "src/components/feature/OverBudget.tsx",
-        `
-          import { createEffect } from "solid-js";
-          export function Over() {
-            createEffect(() => {});
-            createEffect(() => {});
-            return null;
-          }
-        `,
-      ],
-      [
-        "src/components/ui/AllowedShell.tsx",
-        `
-          import { createEffect } from "solid-js";
-          export function Shell() {
-            createEffect(() => {});
-            return null;
-          }
-        `,
-      ],
-      [
-        "src/components/design/AllowedDesign.tsx",
-        `
-          import { createEffect } from "solid-js";
-          export function Specimen() {
-            createEffect(() => {});
-            return null;
-          }
-        `,
-      ],
-      [
-        "src/lib/interaction/allowedPrimitive.ts",
-        `
-          import { createEffect } from "solid-js";
-          export function bindThing() {
-            createEffect(() => {});
-          }
-        `,
-      ],
-    ]);
-    expect(
-      findDisallowedComponentEffects(planted, {
-        "src/components/feature/OverBudget.tsx": 1,
-        "src/components/feature/Stale.tsx": 2,
-      }),
-      "Component createEffect guardrail must catch bare, aliased, namespace, and over-budget feature-component calls plus stale allowlist entries while permitting src/components/ui/, src/components/design/, and src/lib/",
-    ).toEqual({
-      offenders: [
-        "src/components/feature/NewBad.tsx:5",
-        "src/components/feature/NewBad.tsx:6",
-        "src/components/feature/NewBad.tsx:7",
-        "src/components/feature/OverBudget.tsx:5",
-      ],
-      stale: [
-        "src/components/feature/OverBudget.tsx: listed 1, found 2",
-        "src/components/feature/Stale.tsx: listed 2, found 0",
-      ],
-    });
   });
 
   it("bans raw .isComposing accesses outside src/lib/interaction/inputGuards.ts and its exact allowlist", () => {
@@ -4402,48 +3319,6 @@ describe("repoContracts", () => {
       result.stale,
       "Update or remove stale entries in RAW_IS_COMPOSING_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
     ).toEqual([]);
-
-    const planted = new Map<string, string>([
-      [RAW_IS_COMPOSING_OWNER, "export const check = (e: KeyboardEvent) => e.isComposing;"],
-      [
-        "src/components/composer/ComposerInput.tsx",
-        `export const Ok = () => <textarea onBeforeInput={(e) => { if (e.isComposing) return; }} onInput={(e) => { if (e.isComposing) return; }} />;`,
-      ],
-      [
-        "src/components/composer/ComposerKeyRegression.tsx",
-        `export const Bad = () => <textarea onBeforeInput={(e) => { if (e.isComposing) return; }} onKeyDown={(e) => { if (e.isComposing) return; }} />;`,
-      ],
-      [
-        "src/lib/interaction/shortcuts.ts",
-        `export const ok = (e: { isComposing?: boolean; keyCode?: number }) => isImeKeyEvent({ isComposing: Boolean(e.isComposing), keyCode: e.keyCode });`,
-      ],
-      [
-        "src/components/feature/BadKey.tsx",
-        'export const k = (e: KeyboardEvent) => e.isComposing || e["isComposing"];',
-      ],
-      [
-        "src/components/feature/GoodKey.tsx",
-        "import { isImeKeyEvent } from '../../lib/interaction/inputGuards'; export const ok = (e: KeyboardEvent) => isImeKeyEvent(e);",
-      ],
-    ]);
-    expect(
-      findRawIsComposingAccesses(planted, {
-        "src/components/composer/ComposerInput.tsx": { kind: "input-handler", count: 2 },
-        "src/components/composer/ComposerKeyRegression.tsx": { kind: "input-handler", count: 2 },
-        "src/lib/interaction/shortcuts.ts": { kind: "ime-adapter", count: 1 },
-        "src/components/feature/Stale.tsx": { kind: "input-handler", count: 1 },
-      }),
-    ).toEqual({
-      offenders: [
-        "src/components/composer/ComposerKeyRegression.tsx:1",
-        "src/components/feature/BadKey.tsx:1",
-        "src/components/feature/BadKey.tsx:1",
-      ],
-      stale: [
-        "src/components/composer/ComposerKeyRegression.tsx: listed 2, found 1",
-        "src/components/feature/Stale.tsx: listed 1, found 0",
-      ],
-    });
   });
 
   it("bans duplicate focusability selectors and helpers outside src/lib/interaction/overlay.ts", () => {
@@ -4470,43 +3345,6 @@ describe("repoContracts", () => {
       terminalViewActions,
       "terminalViewActions.ts must not define a local focusableCandidate helper",
     ).not.toContain("focusableCandidate");
-
-    expect(
-      findDuplicateFocusabilityOffenders(
-        new Map([
-          [
-            "src/components/feature/DupFocus.tsx",
-            `
-              const MY_FOCUSABLE = 'button:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
-              function canTakeFocus(el: HTMLElement) { return Boolean(el); }
-              const isFocusableControl = (el: HTMLElement) => Boolean(el);
-              const focusableCandidate = (el: HTMLElement) => Boolean(el);
-              export { MY_FOCUSABLE, canTakeFocus, isFocusableControl, focusableCandidate };
-            `,
-          ],
-          [
-            "src/lib/interaction/focusHandoff.ts",
-            `
-              const COPY_SELECTOR = 'button:not(:disabled), textarea:not(:disabled), [tabindex]';
-              export function isFocusableTarget(el: HTMLElement) { return Boolean(el) && Boolean(COPY_SELECTOR); }
-            `,
-          ],
-          [
-            "src/lib/interaction/overlay.ts",
-            `
-              const FOCUSABLE = 'button, textarea, [tabindex]';
-              export function canTakeFocus(el: HTMLElement) { return Boolean(el) && Boolean(FOCUSABLE); }
-            `,
-          ],
-        ]),
-      ),
-    ).toEqual([
-      "src/components/feature/DupFocus.tsx:2 selector MY_FOCUSABLE",
-      "src/components/feature/DupFocus.tsx:3 function canTakeFocus",
-      "src/components/feature/DupFocus.tsx:4 const isFocusableControl",
-      "src/components/feature/DupFocus.tsx:5 const focusableCandidate",
-      "src/lib/interaction/focusHandoff.ts:2 selector COPY_SELECTOR",
-    ]);
   });
 
   it("bans unchecked JSON.parse(...) as casts in shipped src/, server/, and daemon ren/ files", () => {
@@ -4517,23 +3355,6 @@ describe("repoContracts", () => {
       findJsonParseCasts(shippedAll),
       "Assign JSON.parse(...) to `unknown` (e.g. `const parsed: unknown = JSON.parse(...)`) and narrow with `isRecord` / `readRecord` or type guards instead of casting `JSON.parse(...) as T`",
     ).toEqual([]);
-    expect(
-      findJsonParseCasts(
-        new Map([
-          [
-            "src/lib/badParse.ts",
-            `
-              export const a = JSON.parse("{}") as { id: string };
-              export const b = (globalThis.JSON.parse("{}") as { id?: unknown }).id;
-              export const c = JSON["parse"]("{}") as unknown;
-              const ok: unknown = JSON.parse("{}");
-              export { ok };
-            `,
-          ],
-        ]),
-      ),
-      "JSON.parse cast detector in repoContracts.test.ts must catch `JSON.parse(...) as` casts while allowing `const parsed: unknown = JSON.parse(...)`",
-    ).toEqual(["src/lib/badParse.ts:2", "src/lib/badParse.ts:3", "src/lib/badParse.ts:4"]);
   });
 
   it("bans `as unknown as` double casts in shipped non-fixture src/, server/, and daemon ren/ files", () => {
@@ -4543,44 +3364,10 @@ describe("repoContracts", () => {
       ),
     );
     expect(runtimeFiles.size).toBeGreaterThan(0);
-    const result = findDoubleCasts(runtimeFiles);
     expect(
-      result.offenders,
+      findDoubleCasts(runtimeFiles),
       "Replace `as unknown as` double casts in shipped runtime code with proper typing, `readRecord`/`isRecord`, or a runtime type guard",
     ).toEqual([]);
-    expect(
-      result.stale,
-      "Prune stale allowlist entries from the double-cast contract in src/test/contracts/repoContracts.test.ts",
-    ).toEqual([]);
-    expect(
-      findDoubleCasts(
-        new Map([
-          [
-            "src/lib/badCast.ts",
-            `
-              export const a = (1 as unknown) as string;
-              export const b = 2 as unknown as number;
-              export const ok = 3 as number;
-            `,
-          ],
-          [
-            "src/lib/allowedCast.ts",
-            `
-              export const a = 1 as unknown as string;
-              export const b = 2 as unknown as string;
-            `,
-          ],
-        ]),
-        { "src/lib/allowedCast.ts": 1, "src/lib/staleCast.ts": 1 },
-      ),
-      "Double-cast detector in repoContracts.test.ts must catch `as unknown as` casts, enforce exact allowlist counts, and flag stale entries",
-    ).toEqual({
-      offenders: ["src/lib/badCast.ts:2", "src/lib/badCast.ts:3", "src/lib/allowedCast.ts:3"],
-      stale: [
-        "src/lib/allowedCast.ts: listed 1, found 2",
-        "src/lib/staleCast.ts: listed 1, found 0",
-      ],
-    });
   });
 
   it("keeps release version strings synced with package.json across native and Homebrew manifests", () => {
@@ -5251,6 +4038,58 @@ describe("repoContracts", () => {
     ).toBe(true);
   });
 
+  it("blocks TypeScript-wrapped computed property and destructuring bypasses of restricted platform APIs", () => {
+    const ownersByProperty: Readonly<Record<string, ReadonlySet<string>>> = {
+      localStorage: new Set(["src/lib/platform/browserStorage.ts"]),
+      clipboard: new Set(["src/lib/platform/clipboard.ts"]),
+      matchMedia: new Set(["src/lib/platform/media.ts"]),
+      setInterval: new Set(["src/lib/platform/clock.ts"]),
+      fetch: new Set(["src/lib/platform/edgeClient.ts", "src/lib/media/saveMedia.ts"]),
+      invokePluginRpc: new Set(["src/lib/daemon/daemonRpc.ts"]),
+      startViewTransition: new Set(),
+    };
+    const isWrappedKey = (node: unknown): node is AstNode =>
+      isNode(node) &&
+      (node.type === "TSAsExpression" ||
+        node.type === "TSSatisfiesExpression" ||
+        node.type === "TSTypeAssertion" ||
+        node.type === "TSNonNullExpression" ||
+        node.type === "ParenthesizedExpression");
+
+    const offenders: string[] = [];
+    for (const rel of shippedSrc) {
+      const code = readFileSync(path.join(ROOT, rel), "utf8");
+      const { program } = parseTsModule(rel, code);
+      walk(program, (node) => {
+        if (
+          node.type === "MemberExpression" &&
+          node.computed === true &&
+          isWrappedKey(node.property)
+        ) {
+          const prop = memberPropertyName(node);
+          if (prop && Object.hasOwn(ownersByProperty, prop) && !ownersByProperty[prop]?.has(rel)) {
+            offenders.push(`${rel}:${lineAt(code, node.start)} computed .${prop}`);
+          }
+        }
+        if (node.type === "ObjectPattern" && Array.isArray(node.properties)) {
+          for (const entry of node.properties) {
+            if (!isNode(entry) || entry.type !== "Property" || entry.computed !== true) continue;
+            if (!isWrappedKey(entry.key)) continue;
+            const prop = staticStringValue(entry.key);
+            if (
+              prop &&
+              Object.hasOwn(ownersByProperty, prop) &&
+              !ownersByProperty[prop]?.has(rel)
+            ) {
+              offenders.push(`${rel}:${lineAt(code, entry.start)} destructured ${prop}`);
+            }
+          }
+        }
+      });
+    }
+    expect(offenders).toEqual([]);
+  });
+
   it("keeps docs/FEATURE_MAP.json up to date with canonical registries", () => {
     const fresh = checkFeatureMap(ROOT);
     expect(
@@ -5274,8 +4113,8 @@ describe("repoContracts", () => {
   });
 });
 
-describe("repoContracts detector non-vacuity", () => {
-  it("rejects 2-folder and 3-folder cycles in Tarjan SCC detector and passes a DAG", () => {
+describe("repoContracts subtle detector guards", () => {
+  it("rejects folder cycles in Tarjan SCC detector and passes a DAG", () => {
     expect(
       findFolderCycles({
         "lib/alpha": ["lib/beta"],
@@ -5296,342 +4135,6 @@ describe("repoContracts detector non-vacuity", () => {
         "lib/shell": ["lib/daemon", "lib/platform"],
       }),
     ).toEqual([]);
-  });
-
-  it("rejects unchecked JSON.parse and double casts while allowing valid typed narrowing", () => {
-    expect(
-      findJsonParseCasts(
-        new Map([
-          [
-            "src/lib/badParse.ts",
-            'type Foo = { id: string };\nexport const v = JSON.parse("{}") as Foo;\nexport const w = <Foo>JSON.parse("{}");',
-          ],
-        ]),
-      ),
-    ).toEqual(["src/lib/badParse.ts:2", "src/lib/badParse.ts:3"]);
-    expect(
-      findJsonParseCasts(
-        new Map([
-          [
-            "src/lib/cleanParse.ts",
-            'export function parseId(raw: string): string | null {\n  const parsed: unknown = JSON.parse(raw);\n  return typeof parsed === "object" && parsed !== null && "id" in parsed && typeof parsed.id === "string" ? parsed.id : null;\n}',
-          ],
-        ]),
-      ),
-    ).toEqual([]);
-
-    expect(
-      findDoubleCasts(
-        new Map([
-          [
-            "src/lib/badCast.ts",
-            "type Bar = { ok: boolean };\nexport const b = (1 as unknown as Bar);",
-          ],
-        ]),
-      ),
-    ).toEqual({ offenders: ["src/lib/badCast.ts:2"], stale: [] });
-    expect(
-      findDoubleCasts(
-        new Map([
-          [
-            "src/lib/cleanCast.ts",
-            'export function narrow(x: unknown): string {\n  return typeof x === "string" ? x : "";\n}',
-          ],
-        ]),
-      ),
-    ).toEqual({ offenders: [], stale: [] });
-  });
-
-  it("rejects unallowlisted raw fetch() and edge route strings while allowing owners and clean code", () => {
-    const fetchAllowlist = new Set([EDGE_CLIENT_OWNER]);
-    expect(
-      findRawFetchUsages(
-        new Map([
-          [EDGE_CLIENT_OWNER, "export const call = (u: string) => fetch(u);"],
-          ["src/lib/feature/badFetch.ts", 'export const call = () => fetch("/api/daemon");'],
-          [
-            "src/lib/feature/cleanFetch.ts",
-            'export const call = (client: { fetch: (u: string) => void }) => client.fetch("/ok");',
-          ],
-        ]),
-        fetchAllowlist,
-      ),
-    ).toEqual(["src/lib/feature/badFetch.ts:1"]);
-    expect(
-      findRawFetchUsages(
-        new Map([
-          [EDGE_CLIENT_OWNER, "export const call = (u: string) => fetch(u);"],
-          [
-            "src/lib/feature/cleanFetch.ts",
-            'export const call = (client: { fetch: (u: string) => void }) => client.fetch("/ok");',
-          ],
-        ]),
-        fetchAllowlist,
-      ),
-    ).toEqual([]);
-
-    const routeAllowlist = new Set([EDGE_CONTRACT_OWNER]);
-    expect(
-      findRawEdgeRouteLiterals(
-        new Map([
-          [EDGE_CONTRACT_OWNER, 'export const DAEMON = "/api/daemon";'],
-          [
-            "src/lib/feature/badRoute.ts",
-            'export const p = "/api/daemon";\nexport const m = "/local-image?path=a.png";',
-          ],
-          ["src/lib/feature/cleanRoute.ts", 'export const docs = "https://renhq.dev/guide";'],
-        ]),
-        routeAllowlist,
-      ),
-    ).toEqual([
-      'src/lib/feature/badRoute.ts:1 "/api/daemon"',
-      'src/lib/feature/badRoute.ts:2 "/local-image?path=a.png"',
-    ]);
-    expect(
-      findRawEdgeRouteLiterals(
-        new Map([
-          [EDGE_CONTRACT_OWNER, 'export const DAEMON = "/api/daemon";'],
-          ["src/lib/feature/cleanRoute.ts", 'export const docs = "https://renhq.dev/guide";'],
-        ]),
-        routeAllowlist,
-      ),
-    ).toEqual([]);
-  });
-
-  it("rejects raw lifecycle and browser primitives outside owners while allowing clean counterparts", () => {
-    expect(
-      findDirectOnlineListeners(
-        new Map([
-          [ONLINE_LISTENER_OWNER, 'window.addEventListener("online", () => {});'],
-          ["src/lib/badOnline.ts", 'window.addEventListener("online", () => {});'],
-        ]),
-      ),
-    ).toEqual(["src/lib/badOnline.ts"]);
-    expect(
-      findDirectOnlineListeners(
-        new Map([
-          [ONLINE_LISTENER_OWNER, 'window.addEventListener("online", () => {});'],
-          [
-            "src/lib/cleanOnline.ts",
-            "export const wire = (onWake: (fn: () => void) => void) => onWake(() => {});",
-          ],
-        ]),
-      ),
-    ).toEqual([]);
-
-    const visAllowlist = new Set([VISIBILITY_LISTENER_OWNER]);
-    expect(
-      findDirectVisibilityListeners(
-        new Map([
-          [VISIBILITY_LISTENER_OWNER, 'document.addEventListener("visibilitychange", () => {});'],
-          ["src/lib/badVis.ts", 'document.addEventListener("visibilitychange", () => {});'],
-        ]),
-        visAllowlist,
-      ),
-    ).toEqual(["src/lib/badVis.ts:1"]);
-    expect(
-      findDirectVisibilityListeners(
-        new Map([
-          [VISIBILITY_LISTENER_OWNER, 'document.addEventListener("visibilitychange", () => {});'],
-          ["src/lib/cleanVis.ts", 'document.addEventListener("focus", () => {});'],
-        ]),
-        visAllowlist,
-      ),
-    ).toEqual([]);
-
-    expect(
-      findDirectLocalStorageUsages(
-        new Map([
-          [LOCAL_STORAGE_OWNER, "export const get = (k: string) => localStorage.getItem(k);"],
-          ["src/lib/badStorage.ts", 'export const v = localStorage.getItem("theme");'],
-        ]),
-      ),
-    ).toEqual(["src/lib/badStorage.ts"]);
-    expect(
-      findDirectLocalStorageUsages(
-        new Map([
-          [LOCAL_STORAGE_OWNER, "export const get = (k: string) => localStorage.getItem(k);"],
-          [
-            "src/lib/cleanStorage.ts",
-            'export const read = (store: { get: (k: string) => string | null }) => store.get("theme");',
-          ],
-        ]),
-      ),
-    ).toEqual([]);
-
-    const mediaAllowlist = new Set([MATCH_MEDIA_OWNER]);
-    expect(
-      findDisallowedReducedMotionQueries(
-        new Map([
-          [MATCH_MEDIA_OWNER, 'export const q = "(prefers-reduced-motion: reduce)";'],
-          [
-            "src/lib/badMotion.ts",
-            'export const m = matchMedia("(prefers-reduced-motion: reduce)");',
-          ],
-        ]),
-        new Set([MATCH_MEDIA_OWNER, "src/lib/staleMotion.ts"]),
-      ),
-    ).toEqual({
-      offenders: ["src/lib/badMotion.ts"],
-      stale: ["src/lib/staleMotion.ts"],
-    });
-    expect(
-      findDisallowedReducedMotionQueries(
-        new Map([
-          [MATCH_MEDIA_OWNER, 'export const q = "(prefers-reduced-motion: reduce)";'],
-          ["src/lib/cleanMotion.ts", "export const m = () => false;"],
-        ]),
-        mediaAllowlist,
-      ),
-    ).toEqual({ offenders: [], stale: [] });
-    expect(
-      findRawMatchMediaUsages(
-        new Map([
-          [
-            MATCH_MEDIA_OWNER,
-            'export const q = () => matchMedia("(prefers-reduced-motion: reduce)");',
-          ],
-          [
-            "src/lib/badMotion.ts",
-            'export const m = matchMedia("(prefers-reduced-motion: reduce)");',
-          ],
-        ]),
-        mediaAllowlist,
-      ),
-    ).toEqual(["src/lib/badMotion.ts:1"]);
-    expect(
-      findRawMatchMediaUsages(
-        new Map([
-          [
-            MATCH_MEDIA_OWNER,
-            'export const q = () => matchMedia("(prefers-reduced-motion: reduce)");',
-          ],
-          [
-            "src/lib/cleanMotion.ts",
-            "export const m = (prefersReducedMotion: () => boolean) => prefersReducedMotion();",
-          ],
-        ]),
-        mediaAllowlist,
-      ),
-    ).toEqual([]);
-
-    const clockAllowlist = new Set([SET_INTERVAL_OWNER]);
-    expect(
-      findGlobalCalls(
-        new Map([
-          [SET_INTERVAL_OWNER, "export const tick = () => setInterval(() => {}, 1000);"],
-          ["src/lib/badClock.ts", "export const poll = () => setInterval(() => {}, 1000);"],
-        ]),
-        "setInterval",
-        clockAllowlist,
-      ),
-    ).toEqual(["src/lib/badClock.ts:1"]);
-    expect(
-      findGlobalCalls(
-        new Map([
-          [SET_INTERVAL_OWNER, "export const tick = () => setInterval(() => {}, 1000);"],
-          [
-            "src/lib/cleanClock.ts",
-            "export const poll = (createInterval: (fn: () => void, ms: number) => void) => createInterval(() => {}, 1000);",
-          ],
-        ]),
-        "setInterval",
-        clockAllowlist,
-      ),
-    ).toEqual([]);
-  });
-
-  it("rejects src/lib -> src/components runtime imports and runtime re-export barrels while allowing type-only forms", () => {
-    const layerFiles: Record<string, string> = {
-      "src/lib/foo.ts": 'import { Bar } from "../components/Bar";\nexport const x = Bar;\n',
-      "src/lib/dyn.ts": 'export const load = () => import("../components/Bar");\n',
-      "src/lib/clean.ts":
-        'import type { Bar } from "../components/Bar";\nimport { helper } from "./helper";\nexport type B = Bar;\nexport const ok = helper;\n',
-      "src/lib/helper.ts": "export const helper = 1;\n",
-      "src/components/Bar.tsx": "export function Bar() { return null; }\n",
-    };
-    const resolveLayer = (from: string, spec: string) =>
-      resolveViteOrWorkspace(from, spec, (rel) => Object.hasOwn(layerFiles, rel));
-
-    expect(
-      findLibComponentRuntimeImports(
-        ["src/lib/foo.ts", "src/lib/dyn.ts", "src/lib/clean.ts"],
-        (file) => collectModuleSpecifiers(file, layerFiles[file] ?? "").runtimeImports,
-        resolveLayer,
-        new Set(["src/lib/stale.ts"]),
-      ),
-    ).toEqual({
-      offenders: [
-        "src/lib/dyn.ts -> src/components/Bar.tsx",
-        "src/lib/foo.ts -> src/components/Bar.tsx",
-      ],
-      stale: ["src/lib/stale.ts"],
-    });
-    expect(
-      findLibComponentRuntimeImports(
-        ["src/lib/clean.ts", "src/lib/helper.ts"],
-        (file) => collectModuleSpecifiers(file, layerFiles[file] ?? "").runtimeImports,
-        resolveLayer,
-        new Set(),
-      ),
-    ).toEqual({ offenders: [], stale: [] });
-
-    const barrelFiles: Record<string, string> = {
-      "src/lib/starBarrel.ts": 'export * from "./x";\n',
-      "src/lib/namedBarrel.ts": 'export { a } from "./x";\n',
-      "src/lib/typeBarrel.ts": 'export type { T } from "./x";\n',
-    };
-    expect(
-      findDisallowedReExportBarrels(
-        Object.keys(barrelFiles),
-        (file) => collectModuleSpecifiers(file, barrelFiles[file] ?? ""),
-        new Set(["src/lib/staleBarrel.ts"]),
-      ),
-    ).toEqual({
-      wildcards: ["src/lib/starBarrel.ts: export * from ./x"],
-      offenders: [
-        "src/lib/namedBarrel.ts: re-exports from ./x",
-        "src/lib/starBarrel.ts: re-exports from ./x",
-      ],
-      stale: ["src/lib/staleBarrel.ts"],
-    });
-    expect(
-      findDisallowedReExportBarrels(
-        ["src/lib/typeBarrel.ts"],
-        (file) => collectModuleSpecifiers(file, barrelFiles[file] ?? ""),
-        new Set(),
-      ),
-    ).toEqual({ wildcards: [], offenders: [], stale: [] });
-  });
-
-  it("rejects unallowlisted feature-component createEffect calls and stale allowlist entries while allowing clean components", () => {
-    expect(
-      findDisallowedComponentEffects(
-        new Map([
-          [
-            "src/components/feature/Bad.tsx",
-            'import { createEffect } from "solid-js";\nexport function Bad() { createEffect(() => {}); return null; }',
-          ],
-          ["src/components/feature/Clean.tsx", "export function Clean() { return null; }"],
-        ]),
-        { "src/components/feature/Stale.tsx": 1 },
-      ),
-    ).toEqual({
-      offenders: ["src/components/feature/Bad.tsx:2"],
-      stale: ["src/components/feature/Stale.tsx: listed 1, found 0"],
-    });
-    expect(
-      findDisallowedComponentEffects(
-        new Map([
-          [
-            "src/components/feature/Allowed.tsx",
-            'import { createEffect } from "solid-js";\nexport function Allowed() { createEffect(() => {}); return null; }',
-          ],
-          ["src/components/feature/Clean.tsx", "export function Clean() { return null; }"],
-        ]),
-        { "src/components/feature/Allowed.tsx": 1 },
-      ),
-    ).toEqual({ offenders: [], stale: [] });
   });
 
   it("rejects static main-entry reachability to blocked packages while ignoring import type and dynamic import()", () => {

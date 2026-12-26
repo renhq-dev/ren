@@ -7,10 +7,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const OUTPUT_REL_PATH = "docs/FEATURE_MAP.json";
 
 const compareStrings = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-
-function sortUnique(values) {
-  return [...new Set(values)].sort(compareStrings);
-}
+const sortUnique = (values) => [...new Set(values)].sort(compareStrings);
 
 function sortDeep(value) {
   if (Array.isArray(value)) return value.map(sortDeep);
@@ -25,53 +22,49 @@ function sortDeep(value) {
 }
 
 function parseSource(rootDir, relPath) {
-  const fullPath = path.join(rootDir, relPath);
-  const code = fs.readFileSync(fullPath, "utf8");
-  const lang = relPath.endsWith(".tsx") ? "tsx" : "ts";
-  const result = parseSync(relPath, code, { lang });
-  if (result.errors.length > 0) {
-    throw new Error(`feature-map: failed to parse ${relPath}`);
-  }
+  const code = fs.readFileSync(path.join(rootDir, relPath), "utf8");
+  const result = parseSync(relPath, code, { lang: relPath.endsWith(".tsx") ? "tsx" : "ts" });
+  if (result.errors.length > 0) throw new Error(`feature-map: failed to parse ${relPath}`);
   return result;
 }
 
 function unwrapExpr(node) {
-  let current = node;
+  let cur = node;
   while (
-    current &&
-    (current.type === "TSAsExpression" ||
-      current.type === "TSSatisfiesExpression" ||
-      current.type === "TSTypeAssertion" ||
-      current.type === "TSNonNullExpression" ||
-      current.type === "ParenthesizedExpression")
+    cur &&
+    (cur.type === "TSAsExpression" ||
+      cur.type === "TSSatisfiesExpression" ||
+      cur.type === "TSTypeAssertion" ||
+      cur.type === "TSNonNullExpression" ||
+      cur.type === "ParenthesizedExpression")
   ) {
-    current = current.expression;
+    cur = cur.expression;
   }
-  return current;
+  return cur;
 }
 
 function readString(node, label) {
   const expr = unwrapExpr(node);
-  if (expr?.type === "Literal" && typeof expr.value === "string") {
-    return expr.value;
-  }
+  if (expr?.type === "Literal" && typeof expr.value === "string") return expr.value;
   if (expr?.type === "TemplateLiteral" && expr.expressions.length === 0) {
     return expr.quasis[0]?.value?.cooked ?? "";
   }
   throw new Error(`feature-map: expected string literal for ${label}`);
 }
 
-function readPropertyKey(prop, label) {
-  if (prop.type !== "Property") {
-    throw new Error(`feature-map: unsupported object entry ${prop.type} in ${label}`);
+function readObjectEntries(node, label) {
+  const obj = unwrapExpr(node);
+  if (obj?.type !== "ObjectExpression") {
+    throw new Error(`feature-map: expected object expression for ${label}`);
   }
-  if (!prop.computed && prop.key?.type === "Identifier") {
-    return prop.key.name;
-  }
-  if (!prop.computed) {
-    return readString(prop.key, `${label} key`);
-  }
-  throw new Error(`feature-map: unsupported computed key in ${label}`);
+  return obj.properties.map((prop) => {
+    if (prop.type !== "Property" || prop.computed) {
+      throw new Error(`feature-map: unsupported object entry in ${label}`);
+    }
+    const key =
+      prop.key?.type === "Identifier" ? prop.key.name : readString(prop.key, `${label} key`);
+    return [key, unwrapExpr(prop.value)];
+  });
 }
 
 function findVarInit(program, name, relPath) {
@@ -82,8 +75,7 @@ function findVarInit(program, name, relPath) {
         : stmt.type === "ExportNamedDeclaration" && stmt.declaration?.type === "VariableDeclaration"
           ? stmt.declaration
           : null;
-    if (!decl) continue;
-    for (const item of decl.declarations ?? []) {
+    for (const item of decl?.declarations ?? []) {
       if (item.id?.type === "Identifier" && item.id.name === name && item.init) {
         return unwrapExpr(item.init);
       }
@@ -92,69 +84,49 @@ function findVarInit(program, name, relPath) {
   throw new Error(`feature-map: missing ${name} in ${relPath}`);
 }
 
-function readObjectEntries(node, label) {
-  const obj = unwrapExpr(node);
-  if (obj?.type !== "ObjectExpression") {
-    throw new Error(`feature-map: expected object expression for ${label}`);
+function resolveRepoModule(rootDir, fromRelPath, specifier) {
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromRelPath), specifier));
+  for (const candidate of [base, `${base}.tsx`, `${base}.ts`]) {
+    const full = path.join(rootDir, candidate);
+    if (fs.existsSync(full) && fs.statSync(full).isFile()) return candidate;
   }
-  return obj.properties.map((prop) => [readPropertyKey(prop, label), unwrapExpr(prop.value)]);
-}
-
-function readStringArray(node, label) {
-  const arr = unwrapExpr(node);
-  if (arr?.type !== "ArrayExpression") {
-    throw new Error(`feature-map: expected array expression for ${label}`);
-  }
-  return arr.elements.map((el, index) => readString(el, `${label}[${index}]`));
+  throw new Error(`feature-map: could not resolve module ${specifier} from ${fromRelPath}`);
 }
 
 function extractFolderImports(rootDir) {
-  const relPath = "src/test/contracts/repoContracts.test.ts";
-  const { program } = parseSource(rootDir, relPath);
-  const allowed = {};
-  for (const [folder, value] of readObjectEntries(
-    findVarInit(program, "FOLDER_IMPORTS", relPath),
-    "FOLDER_IMPORTS",
-  )) {
-    allowed[folder] = sortUnique(readStringArray(value, `FOLDER_IMPORTS[${folder}]`));
-  }
-  const excludedInit = findVarInit(program, "FOLDER_IMPORTS_EXCLUDED", relPath);
-  if (
-    excludedInit?.type !== "NewExpression" ||
-    excludedInit.callee?.type !== "Identifier" ||
-    excludedInit.callee.name !== "Set" ||
-    excludedInit.arguments.length !== 1
-  ) {
-    throw new Error(`feature-map: expected Set(...) for FOLDER_IMPORTS_EXCLUDED in ${relPath}`);
-  }
-  const excluded = sortUnique(
-    readStringArray(excludedInit.arguments[0], "FOLDER_IMPORTS_EXCLUDED"),
+  const raw = JSON.parse(
+    fs.readFileSync(path.join(rootDir, "src/test/contracts/folderImports.json"), "utf8"),
   );
-  return { allowed, excluded };
+  const allowed = {};
+  for (const [folder, deps] of Object.entries(raw.allowed)) {
+    allowed[folder] = sortUnique(deps);
+  }
+  return { allowed, excluded: sortUnique(raw.excluded) };
 }
 
 function extractEdgeRoutes(rootDir) {
   const relPath = "src/lib/platform/edgeContract.ts";
   const { program } = parseSource(rootDir, relPath);
   const http = {};
-  for (const [routeKey, value] of readObjectEntries(
+  for (const [key, value] of readObjectEntries(
     findVarInit(program, "EDGE_ROUTES", relPath),
     "EDGE_ROUTES",
   )) {
-    const fields = Object.fromEntries(readObjectEntries(value, `EDGE_ROUTES.${routeKey}`));
-    const routePath = readString(fields.path, `EDGE_ROUTES.${routeKey}.path`);
-    const methods = fields.methods
-      ? sortUnique(readStringArray(fields.methods, `EDGE_ROUTES.${routeKey}.methods`))
-      : [readString(fields.method, `EDGE_ROUTES.${routeKey}.method`)];
-    http[routeKey] = { methods, path: routePath };
+    const fields = new Map(readObjectEntries(value, `EDGE_ROUTES.${key}`));
+    const methodsNode = fields.get("methods");
+    const methodNode = fields.get("method");
+    const methods = methodsNode
+      ? sortUnique(methodsNode.elements.map((el) => readString(el, `EDGE_ROUTES.${key}.methods`)))
+      : [readString(methodNode, `EDGE_ROUTES.${key}.method`)];
+    http[key] = { methods, path: readString(fields.get("path"), `EDGE_ROUTES.${key}.path`) };
   }
   const ws = {};
-  for (const [routeKey, value] of readObjectEntries(
+  for (const [key, value] of readObjectEntries(
     findVarInit(program, "EDGE_WS_ROUTES", relPath),
     "EDGE_WS_ROUTES",
   )) {
-    const fields = Object.fromEntries(readObjectEntries(value, `EDGE_WS_ROUTES.${routeKey}`));
-    ws[routeKey] = { path: readString(fields.path, `EDGE_WS_ROUTES.${routeKey}.path`) };
+    const fields = new Map(readObjectEntries(value, `EDGE_WS_ROUTES.${key}`));
+    ws[key] = { path: readString(fields.get("path"), `EDGE_WS_ROUTES.${key}.path`) };
   }
   return { http, ws };
 }
@@ -168,8 +140,7 @@ function collectStringConstants(program) {
         : stmt.type === "ExportNamedDeclaration" && stmt.declaration?.type === "VariableDeclaration"
           ? stmt.declaration
           : null;
-    if (!decl) continue;
-    for (const item of decl.declarations ?? []) {
+    for (const item of decl?.declarations ?? []) {
       if (item.id?.type !== "Identifier" || !item.init) continue;
       const expr = unwrapExpr(item.init);
       if (expr?.type === "Literal" && typeof expr.value === "string") {
@@ -206,9 +177,8 @@ function extractDaemonPlugins(rootDir) {
     for (const el of arr.elements) {
       if (el?.type === "SpreadElement" && el.argument?.type === "Identifier") {
         const spread = arrays.get(el.argument.name);
-        if (!spread) {
+        if (!spread)
           throw new Error(`feature-map: unresolved spread ${el.argument.name} in ${label}`);
-        }
         items.push(...spread);
         continue;
       }
@@ -219,9 +189,9 @@ function extractDaemonPlugins(rootDir) {
           throw new Error(`feature-map: unresolved identifier ${expr.name} in ${label}`);
         }
         items.push(resolved);
-        continue;
+      } else {
+        items.push(readString(expr, label));
       }
-      items.push(readString(expr, label));
     }
     return sortUnique(items);
   };
@@ -247,9 +217,7 @@ function extractDaemonPlugins(rootDir) {
     "REN_PLUGIN_RPC_SCHEMAS",
   )) {
     rpcMethods[pluginId] = sortUnique(
-      readObjectEntries(methodsNode, `REN_PLUGIN_RPC_SCHEMAS[${pluginId}]`).map(
-        ([method]) => method,
-      ),
+      readObjectEntries(methodsNode, `REN_PLUGIN_RPC_SCHEMAS[${pluginId}]`).map(([m]) => m),
     );
   }
 
@@ -262,23 +230,7 @@ function extractDynamicImportSpecifier(node) {
     expr?.type === "ArrowFunctionExpression" || expr?.type === "FunctionExpression"
       ? unwrapExpr(expr.body)
       : expr;
-  if (body?.type === "ImportExpression") {
-    return readString(body.source, "dynamic import");
-  }
-  return null;
-}
-
-function resolveRepoModule(rootDir, fromRelPath, specifier) {
-  const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromRelPath), specifier));
-  for (const candidate of [base, `${base}.tsx`, `${base}.ts`]) {
-    if (
-      fs.existsSync(path.join(rootDir, candidate)) &&
-      fs.statSync(path.join(rootDir, candidate)).isFile()
-    ) {
-      return candidate;
-    }
-  }
-  throw new Error(`feature-map: could not resolve module ${specifier} from ${fromRelPath}`);
+  return body?.type === "ImportExpression" ? readString(body.source, "dynamic import") : null;
 }
 
 function extractSettingsPages(rootDir) {
@@ -328,8 +280,7 @@ function extractSettingsPages(rootDir) {
         : stmt.type === "ExportNamedDeclaration" && stmt.declaration?.type === "VariableDeclaration"
           ? stmt.declaration
           : null;
-    if (!decl) continue;
-    for (const item of decl.declarations ?? []) {
+    for (const item of decl?.declarations ?? []) {
       if (item.id?.type !== "Identifier" || !item.init) continue;
       const spec = extractDynamicImportSpecifier(item.init);
       if (spec) loaders.set(item.id.name, spec);
@@ -346,10 +297,16 @@ function extractSettingsPages(rootDir) {
         `feature-map: expected define*Page call for SETTINGS_PAGE_DESCRIPTORS.${pageId}`,
       );
     }
-    const helper = value.callee.name;
-    const scope = helper === "defineAppPage" ? "app" : helper === "defineHostPage" ? "host" : null;
+    const scope =
+      value.callee.name === "defineAppPage"
+        ? "app"
+        : value.callee.name === "defineHostPage"
+          ? "host"
+          : null;
     if (!scope) {
-      throw new Error(`feature-map: unexpected settings page helper ${helper} for ${pageId}`);
+      throw new Error(
+        `feature-map: unexpected settings page helper ${value.callee.name} for ${pageId}`,
+      );
     }
     const loaderArg = unwrapExpr(value.arguments[2]);
     const specifier =
@@ -360,9 +317,7 @@ function extractSettingsPages(rootDir) {
       throw new Error(`feature-map: missing loader import for SETTINGS_PAGE_DESCRIPTORS.${pageId}`);
     }
     const meta = metaById.get(pageId);
-    if (!meta) {
-      throw new Error(`feature-map: page ${pageId} missing from ${tabsPath}`);
-    }
+    if (!meta) throw new Error(`feature-map: page ${pageId} missing from ${tabsPath}`);
     pages[pageId] = {
       group: meta.group,
       label: meta.label,
@@ -376,7 +331,6 @@ function extractSettingsPages(rootDir) {
       throw new Error(`feature-map: page ${pageId} missing from ${descriptorsPath}`);
     }
   }
-
   return pages;
 }
 
@@ -397,65 +351,47 @@ function extractShellCommands(rootDir) {
   const targets = { desktop: null, mobile: null };
   for (const match of rustSource.matchAll(blockRe)) {
     const target = match[1];
-    const body = match[2] ?? "";
     if (target === "desktop" || target === "mobile") {
-      targets[target] = sortUnique([...body.matchAll(/"([a-z0-9_]+)"/g)].map((m) => m[1]));
+      targets[target] = sortUnique(
+        [...(match[2] ?? "").matchAll(/"([a-z0-9_]+)"/g)].map((m) => m[1]),
+      );
     }
   }
   if (!targets.desktop || !targets.mobile) {
     throw new Error(`feature-map: missing desktop/mobile SHELL_COMMANDS in ${rustPath}`);
   }
-
-  return {
-    desktop: targets.desktop,
-    mobile: targets.mobile,
-    web,
-  };
+  return { desktop: targets.desktop, mobile: targets.mobile, web };
 }
 
 function extractQaScenarios(rootDir) {
   const indexPath = "scripts/qa-scenarios/index.ts";
   const indexParsed = parseSource(rootDir, indexPath);
-  const importMap = new Map();
+  const targetByLocalName = new Map();
   for (const imp of indexParsed.module.staticImports ?? []) {
-    const specifier = imp.moduleRequest?.value;
-    if (typeof specifier !== "string") continue;
+    const spec = imp.moduleRequest?.value;
+    if (typeof spec !== "string") continue;
     for (const entry of imp.entries ?? []) {
-      if (entry.isType || entry.importName?.kind !== "Name") continue;
-      importMap.set(entry.localName.value, {
-        exportedName: entry.importName.name,
-        file: resolveRepoModule(rootDir, indexPath, specifier),
-      });
+      if (!entry.isType && entry.importName?.kind === "Name") {
+        targetByLocalName.set(entry.localName.value, {
+          exportName: entry.importName.name,
+          file: resolveRepoModule(rootDir, indexPath, spec),
+        });
+      }
     }
   }
-
   const listNode = findVarInit(indexParsed.program, "QA_SCENARIOS", indexPath);
-  if (listNode?.type !== "ArrayExpression") {
-    throw new Error(`feature-map: expected array for QA_SCENARIOS in ${indexPath}`);
-  }
-
   const scenarios = {};
   for (const el of listNode.elements) {
-    const expr = unwrapExpr(el);
-    if (expr?.type !== "Identifier") {
-      throw new Error(`feature-map: expected scenario identifier in QA_SCENARIOS`);
-    }
-    const target = importMap.get(expr.name);
-    if (!target) {
-      throw new Error(`feature-map: unresolved QA scenario import ${expr.name}`);
-    }
-    const scenarioParsed = parseSource(rootDir, target.file);
-    const fields = Object.fromEntries(
-      readObjectEntries(
-        findVarInit(scenarioParsed.program, target.exportedName, target.file),
-        `${target.file}:${target.exportedName}`,
-      ),
-    );
-    const name = readString(fields.name, `${target.file}.name`);
+    const ref = targetByLocalName.get(unwrapExpr(el).name);
+    if (!ref) throw new Error(`feature-map: unresolved QA scenario in ${indexPath}`);
+    const parsed = parseSource(rootDir, ref.file);
+    const obj = findVarInit(parsed.program, ref.exportName, ref.file);
+    const fields = new Map(readObjectEntries(obj, `${ref.file}:${ref.exportName}`));
+    const name = readString(fields.get("name"), `${ref.file}:name`);
     scenarios[name] = {
-      description: readString(fields.description, `${target.file}.description`),
-      file: target.file,
-      preset: readString(fields.preset, `${target.file}.preset`),
+      description: readString(fields.get("description"), `${ref.file}:description`),
+      file: ref.file,
+      preset: readString(fields.get("preset"), `${ref.file}:preset`),
     };
   }
   return scenarios;
@@ -495,11 +431,7 @@ export function checkFeatureMap(rootDir = ROOT, actualOverride) {
       : fs.existsSync(outPath)
         ? fs.readFileSync(outPath, "utf8")
         : null;
-  return {
-    ok: actual === expected,
-    expected,
-    actual,
-  };
+  return { ok: actual === expected, expected, actual };
 }
 
 export function parseFeatureMapArgs(argv) {
@@ -522,13 +454,10 @@ function main() {
     console.log(`feature-map: ${OUTPUT_REL_PATH} is up to date.`);
     return;
   }
-  const output = formatFeatureMap(buildFeatureMap(ROOT));
-  fs.writeFileSync(outPath, output, "utf8");
+  fs.writeFileSync(outPath, formatFeatureMap(buildFeatureMap(ROOT)), "utf8");
   console.log(`feature-map: wrote ${OUTPUT_REL_PATH}`);
 }
 
 const isMain =
   process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
-if (isMain) {
-  main();
-}
+if (isMain) main();

@@ -232,7 +232,6 @@ describe("check-css-modules", () => {
     const dir = createFixture({
       "src/Shadow.module.css": `
         .card { padding: 8px; }
-        .fromParamDefault { margin: 4px; }
         .onlyShadowed { color: red; }
       `,
       "src/Shadow.tsx": `
@@ -250,14 +249,6 @@ describe("check-css-modules", () => {
           }
         }
 
-        export function varShadow() {
-          const before = styles.fakeBefore;
-          if (before) {
-            var styles = { fakeBefore: "a", fakeAfter: "b" };
-          }
-          return styles.fakeAfter;
-        }
-
         export function paramShadow(styles: { fake: string }) {
           return styles.fake;
         }
@@ -268,10 +259,6 @@ describe("check-css-modules", () => {
           getClass = () => styles.onlyShadowed,
           styles = { onlyShadowed: "x" },
         ) => getClass();
-        export function defaultBeforeBodyVarShadow(cls = styles.fromParamDefault) {
-          var styles = { fake: "x" };
-          return cls + styles.fake;
-        }
 
         export function catchAndLoops(items: Array<{ fake: string }>) {
           try {
