@@ -1,8 +1,10 @@
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
+import { clearCopyAnnouncement, copyAnnouncement } from "../../lib/copyFeedback";
+import { setLocale, t } from "../../lib/i18n/runtime";
 import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
-import { FileActionsMenu } from "./FileActions";
+import { CopyPathButton, FileActionsMenu } from "./FileActions";
 import { stubMatchMedia } from "../../test/domStubs";
 
 let dispose: (() => void) | null = null;
@@ -11,10 +13,12 @@ beforeEach(() => {
   stubMatchMedia();
 });
 
-afterEach(() => {
+afterEach(async () => {
+  clearCopyAnnouncement();
   dispose?.();
   dispose = null;
   document.body.replaceChildren();
+  await setLocale("en", "en");
   vi.unstubAllGlobals();
 });
 
@@ -63,5 +67,19 @@ describe("FileActionsMenu", () => {
     ];
     expect(document.activeElement).toBe(reopened.at(-1));
     expect(reopened.map((el) => el.tabIndex)).toEqual([-1, -1, 0]);
+  });
+
+  it("announces localized copied feedback when copying a path", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    await setLocale("en-XA", "en");
+    dispose = render(() => <CopyPathButton path="/tmp/readme.md" />, document.body);
+    const btn = document.querySelector<HTMLButtonElement>("button")!;
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(copyAnnouncement()?.message).toBe(t("common.actions.copied"));
   });
 });

@@ -77,13 +77,23 @@ export function FolderMenuRows(props: FolderMenuRowsProps) {
 
 export const requestNewFolder = (onSubmit: (name: string) => void) =>
   requestName({
-    title: t("ui.folderMenu.newFolderTitle"),
-    inputLabel: t("ui.folderMenu.newFolderInputLabel"),
-    placeholder: t("ui.folderMenu.newFolderPlaceholder"),
+    get title() {
+      return t("ui.folderMenu.newFolderTitle");
+    },
+    get inputLabel() {
+      return t("ui.folderMenu.newFolderInputLabel");
+    },
+    get placeholder() {
+      return t("ui.folderMenu.newFolderPlaceholder");
+    },
     maxLength: 48,
     initialValue: "",
-    submitLabel: t("ui.folderMenu.create"),
-    errorFallback: t("ui.folderMenu.createFailed"),
+    get submitLabel() {
+      return t("ui.folderMenu.create");
+    },
+    get errorFallback() {
+      return t("ui.folderMenu.createFailed");
+    },
     normalize: (value) => value.trim(),
     onSubmit,
   });

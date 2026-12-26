@@ -3,6 +3,7 @@ import { render } from "solid-js/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
+import { setLocale } from "../../lib/i18n/runtime";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import { ThreadTitleMenu } from "./ThreadTitleMenu";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -13,10 +14,11 @@ beforeEach(() => {
   stubMatchMedia();
 });
 
-afterEach(() => {
+afterEach(async () => {
   dispose?.();
   dispose = null;
   document.body.replaceChildren();
+  await setLocale("en", "en");
   vi.unstubAllGlobals();
 });
 
@@ -104,6 +106,12 @@ describe("ThreadTitleMenu", () => {
     const trigger = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Actions for retry-spec in oauth-tests"]',
     )!;
+    expect(trigger.textContent).toBe("retry-spec in oauth-tests");
+    await setLocale("en-XA", "en");
+    expect(trigger.textContent).toContain("retry-spec");
+    expect(trigger.textContent).toContain("oauth-tests");
+    expect(trigger.textContent).not.toBe("retry-spec in oauth-tests");
+    await setLocale("en", "en");
     expect(trigger.textContent).toBe("retry-spec in oauth-tests");
     trigger.click();
     await frame();

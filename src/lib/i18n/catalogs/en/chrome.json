@@ -349,19 +349,24 @@
       }
     }
   },
-  "chrome.threadTitle.inParent": {
-    "message": "in {mainThread}",
-    "description": "Enclosing thread suffix shown after a subagent title in the top bar pill",
+  "chrome.threadTitle.menuLabel": {
+    "message": "Thread menu",
+    "description": "Accessible label for the thread title popover dialog"
+  },
+  "chrome.threadTitle.subagentHeading": {
+    "rich": true,
+    "message": "<title></title><context> in {mainThread}</context>",
+    "description": "Visible top-bar heading combining a subagent title and its enclosing thread title",
+    "slots": {
+      "title": "Primary subagent title slot with reveal animation",
+      "context": "Secondary enclosing thread suffix"
+    },
     "placeholders": {
       "mainThread": {
         "type": "string",
         "description": "Enclosing thread display title"
       }
     }
-  },
-  "chrome.threadTitle.menuLabel": {
-    "message": "Thread menu",
-    "description": "Accessible label for the thread title popover dialog"
   },
   "chrome.threadTitle.titleInParent": {
     "message": "{title} in {mainThread}",

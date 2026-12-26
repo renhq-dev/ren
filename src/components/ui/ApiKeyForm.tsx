@@ -1,8 +1,8 @@
-import { createSignal, createUniqueId, onCleanup, onMount, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, onCleanup, onMount, Show } from "solid-js";
 import { normalizeKey } from "@ren/protocol/ren/credentials";
 import { CLAUDE_CONSOLE_KEYS_URL, GEMINI_KEY_URL } from "../../lib/usage/apiKeyFallback";
 import { errorText } from "../../lib/errorText";
-import { t } from "../../lib/i18n/runtime";
+import { i18n, t } from "../../lib/i18n/runtime";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import {
   blockRepeatedEnter,
@@ -27,11 +27,22 @@ interface ApiKeyFormProps {
   cancelLabel?: string;
 }
 
+type ApiKeyFormError = { kind: "empty" } | { kind: "submit"; err: unknown };
+
 export function ApiKeyForm(props: ApiKeyFormProps) {
   const hintId = createUniqueId();
   const isClaude = () => props.variant === "claude";
   const [value, setValue] = createSignal("");
-  const [error, setError] = createSignal<string | null>(null);
+  const [errorState, setErrorState] = createSignal<ApiKeyFormError | null>(null);
+  const error = createMemo(() => {
+    const current = errorState();
+    if (!current) return null;
+    if (current.kind === "empty") return t("ui.apiKeyForm.emptyError");
+    return errorText(current.err, {
+      fallback: t("ui.apiKeyForm.saveFailed"),
+      translator: i18n(),
+    });
+  });
   const [saving, setSaving] = createSignal(false);
   const slow = createDelayedPending(saving);
   let formEl: HTMLFormElement | undefined;
@@ -52,7 +63,7 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
     if (props.disabled || saving()) return;
     const apiKey = normalizeKey(value());
     if (!apiKey) {
-      setError(t("ui.apiKeyForm.emptyError"));
+      setErrorState({ kind: "empty" });
       inputEl?.focus();
       return;
     }
@@ -69,14 +80,14 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
     };
     stopFocusWatch = stopWatch;
     setSaving(true);
-    setError(null);
+    setErrorState(null);
     let failed = false;
     try {
       await props.onSubmit(apiKey);
       setValue("");
     } catch (err) {
       failed = true;
-      setError(errorText(err, { fallback: t("ui.apiKeyForm.saveFailed") }));
+      setErrorState({ kind: "submit", err });
     } finally {
       stopWatch();
       setSaving(false);
@@ -127,7 +138,7 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
         disabled={saving()}
         onInput={(e) => {
           setValue(e.currentTarget.value);
-          setError(null);
+          setErrorState(null);
         }}
       />
       <div class={styles.actions}>

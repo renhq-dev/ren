@@ -33,7 +33,7 @@ export function CopyPathButton(props: { path: string }) {
           ? t("ui.fileActions.copiedPath")
           : t("ui.fileActions.copyPathAria", { path: props.path })
       }
-      onClick={() => void feedback.copy(props.path)}
+      onClick={() => void feedback.copy(props.path, undefined, t("common.actions.copied"))}
     >
       <MiddleTruncate text={displayPath()} class={styles.pathText} />
       <CopyIcon copied={copied()} size={12} />
@@ -175,7 +175,7 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
               type="button"
               role="menuitem"
               class={rows.row}
-              onClick={() => void feedback.copy(file().path)}
+              onClick={() => void feedback.copy(file().path, undefined, t("common.actions.copied"))}
             >
               <span class={rows.rowLeft}>
                 <span class={`${rows.rowIcon} ${styles.menuIcon}`}>

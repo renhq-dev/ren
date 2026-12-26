@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, type JSX } from "solid-js";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import type { RenAgent } from "@ren/client";
 import { threadDisplayName } from "../../lib/daemon/threads";
@@ -14,6 +14,7 @@ import { STAGE_TITLE_FOCUS_KEY } from "../../lib/threads/mainFocus";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
+import { Localized } from "../ui/Localized";
 import styles from "./ThreadTitleMenu.module.css";
 
 const TITLE_MENU_FOCUS = [MENU_ITEMS];
@@ -89,6 +90,26 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
 
   let escapeStep: (() => boolean) | null = null;
 
+  const renderTitleSlot = () => (
+    <span class={styles.titleSlot}>
+      <span class={`${styles.title} ${titleReveal.revealing() ? styles.titleIn : ""}`}>
+        {title()}
+      </span>
+      <Show when={titleReveal.outgoing()}>
+        {(prev) => (
+          <span class={styles.titleOut} aria-hidden="true">
+            {prev()}
+          </span>
+        )}
+      </Show>
+    </span>
+  );
+
+  const subagentSlots = {
+    title: renderTitleSlot,
+    context: (children: JSX.Element) => <span class={styles.parent}>{children}</span>,
+  };
+
   return (
     <TopBarPopover
       open={props.open}
@@ -125,24 +146,13 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
       }
       trigger={
         <>
-          <span class={styles.titleSlot}>
-            <span class={`${styles.title} ${titleReveal.revealing() ? styles.titleIn : ""}`}>
-              {title()}
-            </span>
-            <Show when={titleReveal.outgoing()}>
-              {(prev) => (
-                <span class={styles.titleOut} aria-hidden="true">
-                  {prev()}
-                </span>
-              )}
-            </Show>
-          </span>
-          <Show when={props.parentTitle}>
+          <Show when={props.parentTitle} fallback={renderTitleSlot()}>
             {(parent) => (
-              <span class={styles.parent}>
-                {" "}
-                {t("chrome.threadTitle.inParent", { mainThread: parent() })}
-              </span>
+              <Localized
+                id="chrome.threadTitle.subagentHeading"
+                params={{ mainThread: parent() }}
+                slots={subagentSlots}
+              />
             )}
           </Show>
           <Show when={props.hostLabel}>

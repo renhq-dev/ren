@@ -63,7 +63,6 @@ export interface PlainMessageArgs {
   "chrome.threadTitle.actionsForOnHost": { readonly host: string; readonly title: string };
   "chrome.threadTitle.back": never;
   "chrome.threadTitle.backTo": { readonly title: string };
-  "chrome.threadTitle.inParent": { readonly mainThread: string };
   "chrome.threadTitle.menuLabel": never;
   "chrome.threadTitle.titleInParent": { readonly mainThread: string; readonly title: string };
   "chrome.topBar.activeSubagents": never;
@@ -980,6 +979,10 @@ export interface PlainMessageArgs {
 }
 
 export interface RichMessageSpec {
+  "chrome.threadTitle.subagentHeading": {
+    readonly params: { readonly mainThread: string };
+    readonly slots: "context" | "title";
+  };
   "common.help.docsOnly": { readonly params: never; readonly slots: "docs" };
   "common.help.learnMore": { readonly params: { readonly topic: string }; readonly slots: "docs" };
 }

@@ -1,6 +1,9 @@
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { requestName } from "../../lib/interaction/namePrompt";
+import { setLocale, t } from "../../lib/i18n/runtime";
+import { clearNameRequest, requestName } from "../../lib/interaction/namePrompt";
+import { ApiKeyForm } from "./ApiKeyForm";
+import { requestNewFolder } from "./FolderMenuRows";
 import { NameDialogHost } from "./NameDialog";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -13,10 +16,12 @@ beforeEach(() => {
   dispose = render(() => <NameDialogHost sheet={false} />, host);
 });
 
-afterEach(() => {
+afterEach(async () => {
+  clearNameRequest();
   dispose?.();
   dispose = null;
   document.body.innerHTML = "";
+  await setLocale("en", "en");
   vi.unstubAllGlobals();
 });
 
@@ -143,5 +148,68 @@ describe("NameDialog", () => {
     expect(input.getAttribute("aria-describedby")).toBeTruthy();
     type("Clients 2");
     expect(input.getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("re-translates requestNewFolder labels and fallback errors when locale changes while open", async () => {
+    requestNewFolder(() => {
+      throw new Error("");
+    });
+    await settle();
+
+    const input = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+    const formEl = document.querySelector<HTMLFormElement>('[role="dialog"] form')!;
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe("New folder");
+    expect(input.getAttribute("aria-label")).toBe("New folder name");
+
+    type("Trips");
+    formEl.requestSubmit();
+    await settle();
+    expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toBe(
+      "Couldn't create folder.",
+    );
+
+    await setLocale("en-XA", "en");
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe(
+      t("ui.folderMenu.newFolderTitle"),
+    );
+    expect(input.getAttribute("aria-label")).toBe(t("ui.folderMenu.newFolderInputLabel"));
+    expect(input.placeholder).toBe(t("ui.folderMenu.newFolderPlaceholder"));
+    expect(
+      document.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')
+        ?.textContent,
+    ).toBe(t("ui.folderMenu.create"));
+    expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toBe(
+      t("ui.folderMenu.createFailed"),
+    );
+  });
+
+  it("re-translates ApiKeyForm validation and save fallback errors when locale changes", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const cleanup = render(
+      () => <ApiKeyForm submitLabel="Save" onSubmit={() => Promise.reject(new Error(""))} />,
+      host,
+    );
+    try {
+      const formEl = host.querySelector<HTMLFormElement>("form")!;
+      const input = host.querySelector<HTMLInputElement>("input")!;
+      formEl.requestSubmit();
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe("Enter an API key.");
+
+      await setLocale("en-XA", "en");
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("ui.apiKeyForm.emptyError"));
+
+      await setLocale("en", "en");
+      input.value = "valid-key";
+      input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      formEl.requestSubmit();
+      await settle();
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe("Couldn't save the key.");
+
+      await setLocale("en-XA", "en");
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe(t("ui.apiKeyForm.saveFailed"));
+    } finally {
+      cleanup();
+    }
   });
 });

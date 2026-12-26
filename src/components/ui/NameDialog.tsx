@@ -8,7 +8,7 @@ import {
   untrack,
 } from "solid-js";
 import { errorText } from "../../lib/errorText";
-import { t } from "../../lib/i18n/runtime";
+import { i18n, t } from "../../lib/i18n/runtime";
 import { clearNameRequest, nameRequest, type NameRequest } from "../../lib/interaction/namePrompt";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { createDelayedPending } from "../../lib/pending";
@@ -39,7 +39,13 @@ function NameForm(props: NameFormProps) {
   const [value, setValue] = createSignal(initialValue);
   const saving = () => props.saving;
   const slow = createDelayedPending(saving);
-  const [error, setError] = createSignal<string | null>(null);
+  const [submitError, setSubmitError] = createSignal<{ err: unknown } | null>(null);
+  const error = createMemo(() => {
+    const failure = submitError();
+    return failure
+      ? errorText(failure.err, { fallback: props.request.errorFallback, translator: i18n() })
+      : null;
+  });
   const [discard, setDiscard] = createSignal(false);
   let inputEl: HTMLInputElement | undefined;
   let disposed = false;
@@ -79,14 +85,14 @@ function NameForm(props: NameFormProps) {
       return;
     }
     props.onSaving(true);
-    setError(null);
+    setSubmitError(null);
     try {
       await props.request.onSubmit(next);
       if (!disposed) props.onDone();
     } catch (err) {
       props.onSaving(false);
       if (disposed) return;
-      setError(errorText(err, { fallback: props.request.errorFallback }));
+      setSubmitError({ err });
       frames.replace(() => {
         const activeEl = document.activeElement;
         if (!activeEl || activeEl === document.body) inputEl?.focus();
@@ -129,10 +135,10 @@ function NameForm(props: NameFormProps) {
           onInput={(e) => {
             setDiscard(false);
             setValue(e.currentTarget.value);
-            if (error()) setError(null);
+            if (submitError()) setSubmitError(null);
           }}
         />
-        <ErrorBanner messageId={errorId} message={error()} onDismiss={() => setError(null)} />
+        <ErrorBanner messageId={errorId} message={error()} onDismiss={() => setSubmitError(null)} />
       </div>
       <DialogFooter
         confirm={
