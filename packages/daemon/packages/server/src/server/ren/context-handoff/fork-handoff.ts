@@ -194,6 +194,15 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
+function buildShellAwarePrefixRegex(prefix: string): string {
+  let out = "";
+  for (const ch of prefix) {
+    const escaped = escapeRegExp(ch);
+    out += /[\s()[\]{}$&;|*?'"`<>!~#]/u.test(ch) ? `\\\\?${escaped}` : escaped;
+  }
+  return out;
+}
+
 function buildPortableHandoffPathPattern(handoffsDir: string | undefined): RegExp | null {
   const raw = typeof handoffsDir === "string" ? handoffsDir.trim() : "";
   if (!raw) return null;
@@ -206,31 +215,38 @@ function buildPortableHandoffPathPattern(handoffsDir: string | undefined): RegEx
   const resolved = path.resolve(raw);
   addPrefix(resolved);
   try {
-    if (existsSync(resolved)) {
-      addPrefix(realpathSync(resolved));
-    } else {
-      const parent = path.dirname(resolved);
-      if (existsSync(parent)) {
-        addPrefix(path.join(realpathSync(parent), path.basename(resolved)));
-      }
+    let probe = resolved;
+    const tailSegments: string[] = [];
+    while (!existsSync(probe)) {
+      const parent = path.dirname(probe);
+      if (parent === probe) break;
+      tailSegments.unshift(path.basename(probe));
+      probe = parent;
+    }
+    if (existsSync(probe)) {
+      addPrefix(path.join(realpathSync(probe), ...tailSegments));
     }
   } catch {
     void 0;
   }
   if (prefixes.size === 0) return null;
   const sorted = [...prefixes].sort((left, right) => right.length - left.length);
-  const boundaryChars = String.raw`[/\\\s"'` + "`" + String.raw`<>)}\].,;:]`;
-  const pathTailChars = String.raw`[^\s"'` + "`" + String.raw`<>)}\],;:]`;
+  const boundaryChars = String.raw`[/\\\s"'` + "`" + String.raw`<>)}\],;:|&]|\.(?=\s|$)`;
+  const pathTailChar = String.raw`[^\s"'` + "`" + String.raw`<>)}\],;:|&.]|\.(?!\s|$)`;
   return new RegExp(
-    `(?:${sorted.map(escapeRegExp).join("|")})(?=$|${boundaryChars})(?:[/\\\\]${pathTailChars}*)?`,
+    `(?:${sorted.map(buildShellAwarePrefixRegex).join("|")})(?=$|${boundaryChars})(?:[/\\\\](?:${pathTailChar})*)?`,
     "gu",
   );
 }
 
+function scrubString(value: string, pattern: RegExp): string {
+  pattern.lastIndex = 0;
+  return pattern.test(value) ? value.replace(pattern, PORTABLE_HANDOFF_PATH_PLACEHOLDER) : value;
+}
+
 function scrubStringValues(value: unknown, pattern: RegExp): unknown {
   if (typeof value === "string") {
-    pattern.lastIndex = 0;
-    return pattern.test(value) ? value.replace(pattern, PORTABLE_HANDOFF_PATH_PLACEHOLDER) : value;
+    return scrubString(value, pattern);
   }
   if (Array.isArray(value)) {
     let changed = false;
@@ -247,9 +263,10 @@ function scrubStringValues(value: unknown, pattern: RegExp): unknown {
     const record = value as Record<string, unknown>;
     const copy: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(record)) {
-      const scrubbed = scrubStringValues(entry, pattern);
-      if (scrubbed !== entry) changed = true;
-      copy[key] = scrubbed;
+      const scrubbedKey = scrubString(key, pattern);
+      const scrubbedEntry = scrubStringValues(entry, pattern);
+      if (scrubbedKey !== key || scrubbedEntry !== entry) changed = true;
+      copy[scrubbedKey] = scrubbedEntry;
     }
     return changed ? copy : value;
   }
@@ -373,13 +390,19 @@ export async function buildUnifiedForkHandoff(
   const renderRows = scrubRowsForPortable(scopedRows, portablePathPattern);
   const curated = curateHandoffSource({ rows: renderRows });
 
-  const trimmedTitle = typeof input.agentTitle === "string" ? input.agentTitle.trim() : "";
+  const rawTitle = typeof input.agentTitle === "string" ? input.agentTitle.trim() : "";
+  const effectiveTitle =
+    rawTitle.length > 0
+      ? portablePathPattern
+        ? scrubString(rawTitle, portablePathPattern)
+        : rawTitle
+      : null;
   const totalUserTurns = countNonEmptyUserMessages(validProjectedRows);
   const scopedUserTurns =
     boundarySeq === null ? totalUserTurns : countNonEmptyUserMessages(scopedRows);
   const forkSource: ForkSourceMetadata = {
     agentId: input.agentId,
-    title: trimmedTitle.length > 0 ? trimmedTitle : null,
+    title: effectiveTitle,
     turnNumber: boundarySeq !== null ? (scopedUserTurns > 0 ? scopedUserTurns : null) : null,
     totalTurns: totalUserTurns > 0 ? totalUserTurns : null,
   };
@@ -425,7 +448,7 @@ export async function buildUnifiedForkHandoff(
     const attachment = renderVerbatimForkEnvelope({
       agentId: input.agentId,
       surface,
-      agentTitle: input.agentTitle ?? null,
+      agentTitle: effectiveTitle,
       cwd: effectiveCwd,
       epoch: revision,
       boundarySeq,
@@ -451,7 +474,7 @@ export async function buildUnifiedForkHandoff(
     agentId: input.agentId,
     surface,
     rows: portable ? renderRows : projected,
-    agentTitle: input.agentTitle ?? null,
+    agentTitle: effectiveTitle,
     cwd: effectiveCwd,
     epoch: revision,
     maxSeq: boundarySeq,
