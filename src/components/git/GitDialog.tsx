@@ -41,9 +41,10 @@ import { FileName } from "../ui/FileName";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import split from "../ui/SplitDialog.module.css";
 import type { TabItem } from "../ui/Tabs";
-import { BranchPill, GitRailHeader } from "./BranchPill";
+import { BranchPill, GitRailHeader, GitRefreshButton } from "./BranchPill";
 import { DiffViewButton } from "./gitNav";
 import { GitStepper } from "./GitStepper";
+import type { GitRefreshControl } from "./GitView";
 import styles from "./GitDialog.module.css";
 
 const GitView = lazy(() => import("./GitView"));
@@ -97,7 +98,10 @@ function GitLoadingHeader(props: GitWindowProps) {
   return (
     <Show when={!props.isMobile}>
       <div class={split.headers}>
-        <GitRailHeader branch={props.branch} />
+        <GitRailHeader
+          branch={props.branch}
+          action={<GitRefreshButton pending={false} disabled onRefresh={() => {}} />}
+        />
         <DialogHeader
           title={label()}
           closeLabel={t("git.dialog.close")}
@@ -109,7 +113,9 @@ function GitLoadingHeader(props: GitWindowProps) {
   );
 }
 
-function GitPhoneHeader(props: GitWindowProps) {
+function GitPhoneHeader(
+  props: GitWindowProps & { refreshControl: () => GitRefreshControl | null },
+) {
   const git = createGitSelection(props);
   const depth = git.depth;
   const value = createMemo(() => gitViewKey(props.view.tab, props.diff.mode()));
@@ -304,9 +310,18 @@ function GitPhoneHeader(props: GitWindowProps) {
         <Show
           when={stepper()}
           fallback={
-            <Show when={showOrder()}>
-              <DiffViewButton variant="header" resetKey={orderResetKey()} />
-            </Show>
+            <>
+              <Show when={depth() === 0}>
+                <GitRefreshButton
+                  pending={Boolean(props.refreshControl()?.pending())}
+                  onRefresh={(trigger) => props.refreshControl()?.refresh(trigger)}
+                  onFocusOut={() => props.refreshControl()?.clearFocusHold()}
+                />
+              </Show>
+              <Show when={showOrder()}>
+                <DiffViewButton variant="header" resetKey={orderResetKey()} />
+              </Show>
+            </>
           }
         >
           {(step) => (
@@ -346,6 +361,7 @@ function GitWindow(
   },
 ) {
   let focused: Element | null = null;
+  const [refreshControl, setRefreshControl] = createSignal<GitRefreshControl | null>(null);
 
   createComputed(
     on(
@@ -373,7 +389,7 @@ function GitWindow(
   return (
     <>
       <Show when={props.isMobile}>
-        <GitPhoneHeader {...props} />
+        <GitPhoneHeader {...props} refreshControl={refreshControl} />
       </Show>
       <div
         ref={(el) => {
@@ -388,7 +404,12 @@ function GitWindow(
           header={<GitLoadingHeader {...props} />}
           stageClass={props.isMobile ? undefined : split.paneOnly}
         >
-          <GitView {...props} view={props.view} stageRef={props.stageRef} />
+          <GitView
+            {...props}
+            view={props.view}
+            stageRef={props.stageRef}
+            onRefreshControl={setRefreshControl}
+          />
         </LazyBoundary>
       </div>
     </>

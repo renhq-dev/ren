@@ -4,12 +4,11 @@ import {
   createMemo,
   createSignal,
   on,
+  onCleanup,
   Show,
   untrack,
   type Accessor,
 } from "solid-js";
-import RefreshCw from "lucide-solid/icons/refresh-cw";
-import { isFocusLost } from "../../lib/interaction/focusHandoff";
 import { attachRovingTabIndex, LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
@@ -32,6 +31,7 @@ import {
   gitViewItems,
   gitViewKey,
   gitViewLabel,
+  isGitRefreshElement,
   selectGitView,
   shownChangePath,
   type ChangesView,
@@ -42,10 +42,10 @@ import {
 import { createDelayedPending, PANE_LOADING_DELAY_MS, useLoadingStart } from "../../lib/pending";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { i18n, t } from "../../lib/i18n/runtime";
-import { Button } from "../ui/Button";
 import { DialogHeader } from "../ui/DialogHeader";
 import { SectionHeader } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
+import { GitRefreshButton } from "./BranchPill";
 import { createCommitsState, CommitsHeader, CommitsRail, CommitsStage } from "./CommitsPane";
 import { FileDiff } from "./FileDiff";
 import { FileTree, type FileTreeFileDisplay, type FileTreeSection } from "./FileTree";
@@ -62,9 +62,16 @@ import {
 } from "./gitNav";
 import styles from "./GitView.module.css";
 
+export interface GitRefreshControl {
+  pending: () => boolean;
+  refresh: (trigger?: HTMLElement | null) => void;
+  clearFocusHold: () => void;
+}
+
 export type GitViewProps = Omit<GitDialogProps, "view"> & {
   view: ChangesView;
   stageRef: (el: HTMLElement) => void;
+  onRefreshControl?: ((control: GitRefreshControl | null) => void) | undefined;
 };
 
 function createChangesState(props: GitViewProps) {
@@ -503,26 +510,54 @@ export default function GitView(props: GitViewProps) {
     if (isCommits()) commits.setRailFocusInside(inside);
     else changes.setRailFocusInside(inside);
   };
+  const clearFocusHold = () => {
+    changes.setRailFocusInside(false);
+    commits.setRailFocusInside(false);
+  };
+  const syncFocusHold = () => {
+    const active = document.activeElement;
+    const inside = Boolean(active instanceof Node && railEl?.contains(active));
+    const commitsTab = untrack(isCommits);
+    changes.setRailFocusInside(inside && !commitsTab);
+    commits.setRailFocusInside(inside && commitsTab);
+  };
   const applyPendingRefresh = (trigger?: HTMLElement | null) => {
+    const wasPending = untrack(hasPendingRefresh);
     const wasFocused = Boolean(trigger && document.activeElement === trigger);
-    if (isCommits()) commits.applyPendingCommits();
-    else changes.applyPendingChanges();
-    if (!wasFocused) return;
+    clearFocusHold();
+    if (isCommits()) {
+      if (wasPending) commits.applyPendingCommits();
+      else void props.history.load();
+    } else if (wasPending) {
+      changes.applyPendingChanges();
+    } else {
+      props.diff.retry();
+    }
+    if (!wasFocused) {
+      syncFocusHold();
+      return;
+    }
     queueMicrotask(() => {
-      if (!isFocusLost()) return;
       const target =
         railEl?.querySelector<HTMLElement>(
           '[role="option"][aria-selected="true"],[role="treeitem"][aria-selected="true"]',
         ) ??
         railEl?.querySelector<HTMLElement>(
           '[role="option"][tabindex="0"],[role="treeitem"][tabindex="0"]',
-        ) ??
-        railEl
-          ?.closest<HTMLElement>(`.${split.rail}`)
-          ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+        );
       target?.focus({ preventScroll: true });
+      syncFocusHold();
     });
   };
+
+  untrack(() =>
+    props.onRefreshControl?.({
+      pending: hasPendingRefresh,
+      refresh: applyPendingRefresh,
+      clearFocusHold,
+    }),
+  );
+  onCleanup(() => props.onRefreshControl?.(null));
 
   return (
     <GitFrame
@@ -544,31 +579,18 @@ export default function GitView(props: GitViewProps) {
       }}
       onRailFocusIn={() => setActiveRailFocus(true)}
       onRailFocusOut={(e) => {
-        const next = e.relatedTarget;
-        if (!(next instanceof Node) || !railEl?.contains(next)) {
-          changes.setRailFocusInside(false);
-          commits.setRailFocusInside(false);
-        }
+        if (props.isMobile && isGitRefreshElement(e.relatedTarget)) return;
+        clearFocusHold();
       }}
       stageRef={props.stageRef}
       onSelect={(key) =>
         selectGitView({ view: props.view, diff: props.diff, key, onViewChange: props.onViewChange })
       }
-      railFooter={
-        <Show when={hasPendingRefresh()}>
-          <div class={styles.refreshFooter}>
-            <Button
-              size="sm"
-              variant="ghost"
-              class={styles.refreshBtn}
-              data-git-pending-refresh=""
-              onClick={(e) => applyPendingRefresh(e.currentTarget)}
-            >
-              <RefreshCw size={14} strokeWidth={1.85} aria-hidden="true" />
-              <span>{t("settings.actions.refresh")}</span>
-            </Button>
-          </div>
-        </Show>
+      railHeaderAction={
+        <GitRefreshButton
+          pending={hasPendingRefresh()}
+          onRefresh={(trigger) => applyPendingRefresh(trigger)}
+        />
       }
       header={
         <Show when={isCommits()} fallback={<ChangesHeader {...props} state={changes} />}>

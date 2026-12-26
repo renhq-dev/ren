@@ -303,16 +303,18 @@ describe("CommitsPane", () => {
       [...host.querySelectorAll<HTMLElement>('[aria-label="Commits"] [role="option"]')].map(
         (el) => el.dataset.key,
       );
+    const refreshSlot = host.querySelector<HTMLButtonElement>("[data-git-refresh]")!;
     const refreshBtn = () => host.querySelector<HTMLButtonElement>("[data-git-pending-refresh]");
 
+    expect(refreshSlot).not.toBeNull();
     expect(commitKeys()).toEqual([OWN.sha, BASE.sha]);
     expect(refreshBtn()).toBeNull();
 
     railBody.dispatchEvent(new Event("pointerenter"));
     history.setCommits([NEWER, OWN, BASE]);
     expect(commitKeys()).toEqual([OWN.sha, BASE.sha]);
-    expect(refreshBtn()).not.toBeNull();
-    expect(railBody.contains(refreshBtn())).toBe(true);
+    expect(refreshBtn()).toBe(refreshSlot);
+    expect(railBody.contains(refreshSlot)).toBe(false);
 
     railBody.dispatchEvent(new Event("pointerleave"));
     expect(commitKeys()).toEqual([NEWER.sha, OWN.sha, BASE.sha]);
@@ -324,10 +326,9 @@ describe("CommitsPane", () => {
     expect(headings()).toEqual(["This branch", "Basemain"]);
     expect(host.textContent).not.toContain("No commits on this branch yet");
     expect(document.activeElement).toBe(ownRow);
-    const btn = refreshBtn()!;
-    expect(btn).not.toBeNull();
-    btn.focus();
-    btn.click();
+    expect(refreshBtn()).toBe(refreshSlot);
+    refreshSlot.focus();
+    refreshSlot.click();
     await Promise.resolve();
     expect(host.textContent).toContain("No commits on this branch yet");
     expect(refreshBtn()).toBeNull();

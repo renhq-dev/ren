@@ -2,9 +2,28 @@
   flex-shrink: 0;
 }
 
+.railHeaderEnd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
 .railBranch {
   flex-shrink: 1;
+}
+
+.railBranch:last-child {
   margin-right: var(--space-1);
+}
+
+.refreshBtn {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.refreshBtnPending {
+  color: var(--accent-text);
 }
 
 .branch {

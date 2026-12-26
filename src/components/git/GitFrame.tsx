@@ -111,7 +111,7 @@ interface GitFrameProps {
   header: JSX.Element;
   rail: JSX.Element;
   railRef?: (el: HTMLDivElement | undefined) => void;
-  railFooter?: JSX.Element;
+  railHeaderAction?: JSX.Element;
   onRailPointerEnter?: (e: PointerEvent) => void;
   onRailPointerLeave?: () => void;
   onRailFocusIn?: () => void;
@@ -128,6 +128,22 @@ export function GitFrame(props: GitFrameProps) {
   const rail = children(() => props.rail);
   const stage = children(() => props.stage);
   const bindStage = (el: HTMLElement) => props.stageRef(el);
+  let railHeaderEl: HTMLDivElement | undefined;
+  let railColEl: HTMLDivElement | undefined;
+  let railBodyEl: HTMLDivElement | undefined;
+
+  const isInsideDesktopRailZone = (node: EventTarget | null) =>
+    node instanceof Node && Boolean(railColEl?.contains(node) || railHeaderEl?.contains(node));
+  const isInsideDesktopFocusZone = (node: EventTarget | null) =>
+    node instanceof Node && Boolean(railBodyEl?.contains(node) || railHeaderEl?.contains(node));
+  const onDesktopPointerLeave = (e: PointerEvent) => {
+    if (isInsideDesktopRailZone(e.relatedTarget)) return;
+    props.onRailPointerLeave?.();
+  };
+  const onDesktopFocusOut = (e: FocusEvent) => {
+    if (isInsideDesktopFocusZone(e.relatedTarget)) return;
+    props.onRailFocusOut?.(e);
+  };
 
   return (
     <Show
@@ -136,6 +152,7 @@ export function GitFrame(props: GitFrameProps) {
         <div class={styles.split}>
           <div
             ref={(el) => {
+              railBodyEl = el;
               props.railRef?.(el);
             }}
             class={styles.rail}
@@ -144,10 +161,13 @@ export function GitFrame(props: GitFrameProps) {
             onPointerEnter={(e) => props.onRailPointerEnter?.(e)}
             onPointerLeave={() => props.onRailPointerLeave?.()}
             onFocusIn={() => props.onRailFocusIn?.()}
-            onFocusOut={(e) => props.onRailFocusOut?.(e)}
+            onFocusOut={(e) => {
+              const next = e.relatedTarget;
+              if (next instanceof Node && railBodyEl?.contains(next)) return;
+              props.onRailFocusOut?.(e);
+            }}
           >
             {rail()}
-            {props.railFooter}
           </div>
           <div
             ref={(el) => bindStage(el)}
@@ -161,11 +181,25 @@ export function GitFrame(props: GitFrameProps) {
       }
     >
       <div class={split.headers}>
-        <GitRailHeader branch={props.branch} />
+        <GitRailHeader
+          ref={(el) => {
+            railHeaderEl = el;
+          }}
+          branch={props.branch}
+          action={props.railHeaderAction}
+          onPointerLeave={onDesktopPointerLeave}
+          onFocusOut={onDesktopFocusOut}
+        />
         {props.header}
       </div>
       <div class={split.split}>
-        <div class={split.rail}>
+        <div
+          ref={(el) => {
+            railColEl = el;
+          }}
+          class={split.rail}
+          onPointerLeave={onDesktopPointerLeave}
+        >
           <GitNav
             items={props.items}
             value={props.value}
@@ -175,17 +209,17 @@ export function GitFrame(props: GitFrameProps) {
           />
           <div
             ref={(el) => {
+              railBodyEl = el;
               props.railRef?.(el);
             }}
             class={styles.railBody}
             onPointerOver={(e) => props.onRailPointerEnter?.(e)}
             onPointerEnter={(e) => props.onRailPointerEnter?.(e)}
-            onPointerLeave={() => props.onRailPointerLeave?.()}
+            onPointerLeave={onDesktopPointerLeave}
             onFocusIn={() => props.onRailFocusIn?.()}
-            onFocusOut={(e) => props.onRailFocusOut?.(e)}
+            onFocusOut={onDesktopFocusOut}
           >
             {rail()}
-            {props.railFooter}
           </div>
         </div>
         <div class={`${split.pane} ${styles.stageClip}`}>
