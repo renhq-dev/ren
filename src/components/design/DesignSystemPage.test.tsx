@@ -120,9 +120,9 @@ describe("design workbench sections and URL state", () => {
       const baseCard = compare?.children[0] as HTMLElement | undefined;
       const tunedCard = compare?.children[1] as HTMLElement | undefined;
       expect(compare?.dataset.oklchChroma).toBe("100");
-      expect(baseCard?.style.getPropertyValue("--bg-canvas")).toBe("#151a20");
-      expect(tunedCard?.style.getPropertyValue("--bg-canvas")).toBe("#151a20");
-      expect(tunedCard?.style.getPropertyValue("--bg-raised")).toBe("#1a1f26");
+      expect(baseCard?.style.getPropertyValue("--bg-canvas")).toBe("#161a20");
+      expect(tunedCard?.style.getPropertyValue("--bg-canvas")).toBe("#161a20");
+      expect(tunedCard?.style.getPropertyValue("--bg-raised")).toBe("#1b1f26");
 
       const slider = host.querySelector<HTMLInputElement>("#oklch-chroma-slider");
       expect(slider).toBeTruthy();
@@ -131,13 +131,13 @@ describe("design workbench sections and URL state", () => {
 
       expect(compare?.dataset.oklchChroma).toBe("35");
       expect(document.documentElement.style.getPropertyValue("--bg-canvas")).toBe("");
-      expect(baseCard?.style.getPropertyValue("--bg-canvas")).toBe("#151a20");
+      expect(baseCard?.style.getPropertyValue("--bg-canvas")).toBe("#161a20");
       expect(tunedCard?.style.getPropertyValue("--bg-canvas")).toMatch(/^#[0-9a-f]{6}$/);
-      expect(tunedCard?.style.getPropertyValue("--bg-canvas")).not.toBe("#151a20");
+      expect(tunedCard?.style.getPropertyValue("--bg-canvas")).not.toBe("#161a20");
       expect(host.textContent).toContain("Cool slate vs graphite over --bg-raised");
       expect(host.textContent).not.toContain("over --bg-canvas");
-      expect(host.textContent).toContain("Base (--bg-raised): primary 14.5:1, muted-raised 6.8:1");
-      expect(host.textContent).toContain("(--bg-canvas) muted 6.0:1");
+      expect(host.textContent).toContain("Base (--bg-raised): primary 14.5:1, muted-raised 6.7:1");
+      expect(host.textContent).toContain("(--bg-canvas) muted 5.9:1");
     } finally {
       setSurface("slate", null);
       unbind();

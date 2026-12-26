@@ -36,14 +36,14 @@ const PLATFORM: &str = if cfg!(target_os = "ios") {
     "macos"
 };
 
-pub(crate) const SHELL_BG_RGB: (f64, f64, f64) = (13.0 / 255.0, 17.0 / 255.0, 22.0 / 255.0);
+pub(crate) const SHELL_BG_RGB: (f64, f64, f64) = (14.0 / 255.0, 17.0 / 255.0, 22.0 / 255.0);
 
 #[cfg(any(target_os = "ios", test))]
 pub(crate) fn chrome_bg_rgb(is_pad: bool) -> (f64, f64, f64) {
     if is_pad {
         SHELL_BG_RGB
     } else {
-        (21.0 / 255.0, 26.0 / 255.0, 32.0 / 255.0)
+        (22.0 / 255.0, 26.0 / 255.0, 32.0 / 255.0)
     }
 }
 
@@ -474,7 +474,7 @@ mod tests {
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let window: WindowConfig =
             serde_json::from_value(config["app"]["windows"][0].clone()).unwrap();
-        assert_eq!(window.background_color, Some(Color(21, 26, 32, 255)));
+        assert_eq!(window.background_color, Some(Color(22, 26, 32, 255)));
         let expected = if cfg!(target_os = "macos") {
             None
         } else {
@@ -500,7 +500,7 @@ mod tests {
     fn ipad_chrome_matches_the_shell_background() {
         assert_eq!(
             chrome_bg_rgb(true),
-            (13.0 / 255.0, 17.0 / 255.0, 22.0 / 255.0)
+            (14.0 / 255.0, 17.0 / 255.0, 22.0 / 255.0)
         );
     }
 
@@ -508,7 +508,7 @@ mod tests {
     fn iphone_chrome_matches_the_canvas_background() {
         assert_eq!(
             chrome_bg_rgb(false),
-            (21.0 / 255.0, 26.0 / 255.0, 32.0 / 255.0)
+            (22.0 / 255.0, 26.0 / 255.0, 32.0 / 255.0)
         );
     }
 }

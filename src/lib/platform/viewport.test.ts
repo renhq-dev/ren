@@ -507,7 +507,7 @@ describe("bindVisualViewport & keyboard.js", () => {
     safeTop = "80.6px";
     expect([getSafeTopInset(), attached.length]).toEqual([81, 1]);
 
-    const attrs = new Map([["content", "#0d1116"]]);
+    const attrs = new Map([["content", "#0e1116"]]);
     const target = new EventTarget();
     const mq = {
       matches: false,
@@ -525,39 +525,39 @@ describe("bindVisualViewport & keyboard.js", () => {
     );
     mq.matches = true;
     target.dispatchEvent(new Event("change"));
-    expect(attrs.get("content")).toBe("#151a20");
+    expect(attrs.get("content")).toBe("#161a20");
 
     expect([
       blendPhoneThemeColor(0),
       blendPhoneThemeColor(0.5),
       blendPhoneThemeColor(1),
       resolveThemeColor(false, 1),
-    ]).toEqual(["#151a20", "#101418", "#0b0d10", "#0d1116"]);
+    ]).toEqual(["#161a20", "#111418", "#0b0d10", "#0e1116"]);
 
     const sheetA = registerSheetThemeColor();
     const sheetB = registerSheetThemeColor();
     sheetA.setProgress(1);
     expect(attrs.get("content")).toBe("#0b0d10");
     sheetA.setProgress(0.5);
-    expect(attrs.get("content")).toBe("#101418");
+    expect(attrs.get("content")).toBe("#111418");
     sheetB.setProgress(1);
     expect(attrs.get("content")).toBe("#0b0d10");
     sheetB.dispose();
-    expect(attrs.get("content")).toBe("#101418");
+    expect(attrs.get("content")).toBe("#111418");
     sheetA.setProgress(0);
-    expect(attrs.get("content")).toBe("#151a20");
+    expect(attrs.get("content")).toBe("#161a20");
 
     sheetA.setProgress(1);
     expect(attrs.get("content")).toBe("#0b0d10");
     mq.matches = false;
     target.dispatchEvent(new Event("change"));
-    expect(attrs.get("content")).toBe("#0d1116");
+    expect(attrs.get("content")).toBe("#0e1116");
     sheetA.dispose();
 
     dispose();
     mq.matches = true;
     target.dispatchEvent(new Event("change"));
-    expect(attrs.get("content")).toBe("#0d1116");
+    expect(attrs.get("content")).toBe("#0e1116");
   });
 
   it("holds theme-color at #000000 under AMOLED across desktop, phone, and phone sheets and reverts on switch back to slate", () => {
@@ -568,7 +568,7 @@ describe("bindVisualViewport & keyboard.js", () => {
       resolveThemeColor(true, 1, "amoled"),
     ]).toEqual(["#000000", "#000000", "#000000", "#000000"]);
 
-    const attrs = new Map([["content", "#0d1116"]]);
+    const attrs = new Map([["content", "#0e1116"]]);
     const dataset: Record<string, string | undefined> = {};
     const target = new EventTarget();
     const mq = {
@@ -586,7 +586,7 @@ describe("bindVisualViewport & keyboard.js", () => {
     const unbindSurface = bindSurface(doc, { location: { search: "" } }, null);
     const unbindTheme = bindThemeColor(doc, { matchMedia: () => mq });
 
-    expect(attrs.get("content")).toBe("#0d1116");
+    expect(attrs.get("content")).toBe("#0e1116");
     setSurface("amoled", null);
     expect(attrs.get("content")).toBe("#000000");
 
@@ -602,11 +602,11 @@ describe("bindVisualViewport & keyboard.js", () => {
     expect(attrs.get("content")).toBe("#0b0d10");
 
     sheet.dispose();
-    expect(attrs.get("content")).toBe("#151a20");
+    expect(attrs.get("content")).toBe("#161a20");
 
     mq.matches = false;
     target.dispatchEvent(new Event("change"));
-    expect(attrs.get("content")).toBe("#0d1116");
+    expect(attrs.get("content")).toBe("#0e1116");
 
     unbindTheme();
     unbindSurface();

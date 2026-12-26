@@ -14,7 +14,7 @@ const BASE_THEME: ITheme = {
   scrollbarSliderBackground: "rgba(143, 151, 166, 0.24)",
   scrollbarSliderHoverBackground: "rgba(143, 151, 166, 0.4)",
   scrollbarSliderActiveBackground: "rgba(143, 151, 166, 0.5)",
-  black: "#2d343f",
+  black: "#2e343f",
   red: "#e48896",
   green: "#65b89e",
   yellow: "#d4ae6a",

@@ -1065,7 +1065,7 @@ describe("Dialog contract", () => {
       expect(document.querySelector("[data-dialog-backdrop]")).toBe(backdrop);
       expect(backdrop.getAttribute("data-state")).toBe("open");
       expect(anims.animations.some((a) => animTargets.get(a) === backdrop)).toBe(false);
-      expect(themeHistory.includes("#151a20")).toBe(false);
+      expect(themeHistory.includes("#161a20")).toBe(false);
       expect(meta.getAttribute("content")).toBe("#0b0d10");
 
       for (const a of Array.from(anims.running)) a.finish();
@@ -1099,7 +1099,7 @@ describe("Dialog contract", () => {
       await Promise.resolve();
       await Promise.resolve();
       expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
-      expect(meta.getAttribute("content")).toBe("#151a20");
+      expect(meta.getAttribute("content")).toBe("#161a20");
     } finally {
       Element.prototype.animate = origAnimate;
       unbindTheme();

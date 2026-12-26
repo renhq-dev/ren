@@ -90,7 +90,7 @@ Each note has one home, and other docs link to it instead of repeating it.
 ### Native vibrancy wash underlay during live resize
 - **Symptom:** On macOS, `WKWebView`'s remote layer tree commits asynchronously while AppKit advances `NSWindow` and `NSVisualEffectView` synchronously during live resize. With `drawsBackground = false`, growing edges briefly expose raw unwashed `Sidebar` vibrancy where CSS `.shell` has not yet painted.
 - **Upstream:** [WebKit 323132](https://bugs.webkit.org/show_bug.cgi?id=323132)
-- **Workaround:** `vibrancy.rs` inserts a synchronous AppKit wash `NSView` (`rgba(13, 17, 22, 0.52)` when vibrant and windowed; opaque `#0d1116` in fullscreen or Reduce Transparency) between `NSVisualEffectView` and the web view, and keeps `NSWindow.isOpaque = true` with `#0d1116` backing. CSS clears `.shell`'s background whenever `data-vibrancy="true"` is set outside fullscreen.
+- **Workaround:** `vibrancy.rs` inserts a synchronous AppKit wash `NSView` (`rgba(14, 17, 22, 0.52)` when vibrant and windowed; opaque `#0e1116` in fullscreen or Reduce Transparency) between `NSVisualEffectView` and the web view, and keeps `NSWindow.isOpaque = true` with `#0e1116` backing. CSS clears `.shell`'s background whenever `data-vibrancy="true"` is set outside fullscreen.
 - **Files:** `src-tauri/src/vibrancy.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/navigation.rs`, `src/App.module.css`
 - **Guard:** the wash tests in `src-tauri/src/vibrancy.rs`, fullscreen sync tests in `src-tauri/src/lib.rs`, and vibrancy script tests in `src-tauri/src/navigation.rs`
 - **Removable when:** Every supported macOS WebKit release keeps `WKWebView` live-resize presentation synchronized with window bounds without exposing unrendered edge strips.

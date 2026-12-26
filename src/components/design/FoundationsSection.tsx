@@ -364,7 +364,7 @@ export function FoundationsSection() {
   const paletteNote = createMemo(() =>
     surface() === "amoled"
       ? "Pure-black #000 canvas and frame with cool-neutral lifted surfaces along one OKLCH spine."
-      : "One OKLCH spine between 251 and 260 degrees whose chroma scales with lightness, keeping mid-grays crisp cool without drifting toward purple.",
+      : "One OKLCH spine between 258 and 263 degrees whose chroma scales with lightness, keeping mid-grays crisp cool without drifting toward purple.",
   );
 
   return (

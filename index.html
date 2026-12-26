@@ -7,7 +7,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="ren" />
-    <meta name="theme-color" content="#0d1116" />
+    <meta name="theme-color" content="#0e1116" />
     <meta name="color-scheme" content="dark" />
     <script>
       (function () {
@@ -51,7 +51,7 @@
           if (surface === "amoled") {
             meta.setAttribute("content", "#000000");
           } else if (window.matchMedia && window.matchMedia("(max-width: 767px)").matches) {
-            meta.setAttribute("content", "#151a20");
+            meta.setAttribute("content", "#161a20");
           }
         }
       })();
@@ -63,9 +63,9 @@
     <style>
       @layer reset {
         html { -webkit-text-size-adjust: 100%; }
-        html, body { background: #0d1116; margin: 0; width: 100%; height: 100%; overflow: hidden; -webkit-font-smoothing: antialiased; }
+        html, body { background: #0e1116; margin: 0; width: 100%; height: 100%; overflow: hidden; -webkit-font-smoothing: antialiased; }
         @media (max-width: 767px) {
-          html, body { background: #151a20; }
+          html, body { background: #161a20; }
         }
         html[data-surface="amoled"], html[data-surface="amoled"] body { background: #000; }
         body { position: fixed; top: 0; left: 0; right: 0; }
@@ -83,7 +83,7 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        background: #151a20;
+        background: #161a20;
         contain: layout style paint;
       }
       html[data-surface="amoled"] #ren-boot-splash {

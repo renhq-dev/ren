@@ -236,9 +236,9 @@ export function isTouchKeyboardOpen(): boolean {
   return isCoarsePointer() && readCurrentState(window.visualViewport).fullKeyboardOpen;
 }
 
-const PHONE_THEME_COLOR = "#151a20";
+const PHONE_THEME_COLOR = "#161a20";
 const PHONE_SHEET_THEME_COLOR = "#0b0d10";
-const WIDE_THEME_COLOR = "#0d1116";
+const WIDE_THEME_COLOR = "#0e1116";
 const BLACK_THEME_COLOR = "#000000";
 
 function parseHexRgb(hex: string): [number, number, number] {

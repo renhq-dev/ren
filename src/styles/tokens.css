@@ -13,18 +13,18 @@
 :root {
   color-scheme: dark;
 
-  --bg-canvas: #151a20;
-  --bg-shell: #0d1116;
+  --bg-canvas: #161a20;
+  --bg-shell: #0e1116;
   --bg-surface: #11151b;
-  --bg-raised: #1a1f26;
+  --bg-raised: #1b1f26;
   --bg-dialog-canvas: var(--bg-canvas);
-  --bg-control: #232a32;
+  --bg-control: #242932;
   --bg-hover: #1f242c;
-  --bg-active: #282f38;
-  --bg-surface-3: #2d343f;
-  --bg-surface-4: #3e4651;
+  --bg-active: #292f38;
+  --bg-surface-3: #2e343f;
+  --bg-surface-4: #3f4651;
   --bg-card-soft: var(--bg-canvas);
-  --bg-user-bubble: #202730;
+  --bg-user-bubble: #212730;
   --bg-group-card: color-mix(in srgb, var(--bg-control) 44%, var(--bg-raised));
   --bg-scrim: rgba(0, 0, 0, 0.5);
   --bg-media: #090c10;
@@ -38,11 +38,11 @@
   --surface-muted-ink: var(--text-muted);
   --text-placeholder: #7e8695;
 
-  --border-subtle: #232a32;
-  --border-default: #2b323c;
-  --border-strong: #3e4651;
-  --border-control: #6d7a8e;
-  --scrollbar-thumb: #657183;
+  --border-subtle: #242932;
+  --border-default: #2c323c;
+  --border-strong: #3f4651;
+  --border-control: #6e7a8e;
+  --scrollbar-thumb: #667183;
   --border-card: color-mix(in srgb, var(--border-default) 32%, transparent);
   --border-divider: color-mix(in srgb, var(--border-subtle) 78%, transparent);
   --code-card-border: var(--border-subtle);
@@ -181,18 +181,18 @@
   --radius-full: 9999px;
 
   --glass-micro-blur: blur(14px) saturate(125%);
-  --glass-pill-bg: rgba(31, 37, 46, 0.78);
+  --glass-pill-bg: rgba(32, 37, 46, 0.78);
   --glass-pill-blur: blur(20px) saturate(140%);
-  --glass-bar-bg: rgba(27, 33, 41, 0.78);
+  --glass-bar-bg: rgba(28, 33, 41, 0.78);
   --glass-bar-blur: blur(20px) saturate(134%);
-  --glass-queue-bg: rgba(22, 27, 34, 0.82);
-  --glass-smoked-bg: rgba(30, 36, 45, 0.86);
-  --glass-peek-bg: rgba(19, 24, 31, 0.88);
+  --glass-queue-bg: rgba(23, 27, 34, 0.82);
+  --glass-smoked-bg: rgba(31, 36, 45, 0.86);
+  --glass-peek-bg: rgba(20, 24, 31, 0.88);
   --glass-smoked-blur: blur(24px) saturate(130%);
-  --glass-rail-bg: rgba(20, 26, 34, 0.76);
+  --glass-rail-bg: rgba(21, 26, 34, 0.76);
   --glass-border-focus: rgba(255, 255, 255, 0.16);
-  --glass-hover: rgba(48, 56, 67, 0.8);
-  --glass-active: rgba(58, 67, 79, 0.81);
+  --glass-hover: rgba(49, 56, 67, 0.8);
+  --glass-active: rgba(59, 67, 79, 0.81);
   --glass-tint-rest: rgba(205, 228, 255, 0.055);
   --glass-tint-hover: rgba(205, 228, 255, 0.08);
   --glass-tint-active: rgba(205, 228, 255, 0.13);
@@ -229,9 +229,9 @@
     to top,
     var(--bg-canvas) 0%,
     var(--bg-canvas) 26%,
-    rgba(21, 26, 32, 0.86) 50%,
-    rgba(21, 26, 32, 0.36) 76%,
-    rgba(21, 26, 32, 0) 100%
+    rgba(22, 26, 32, 0.86) 50%,
+    rgba(22, 26, 32, 0.36) 76%,
+    rgba(22, 26, 32, 0) 100%
   );
   --edge-fade-top-bg: linear-gradient(
     to bottom,
@@ -241,10 +241,10 @@
   );
   --edge-fade-top-desktop-bg: linear-gradient(
     to bottom,
-    rgba(21, 26, 32, 0.94) 0%,
-    rgba(21, 26, 32, 0.78) 24%,
-    rgba(21, 26, 32, 0.34) 58%,
-    rgba(21, 26, 32, 0) 100%
+    rgba(22, 26, 32, 0.94) 0%,
+    rgba(22, 26, 32, 0.78) 24%,
+    rgba(22, 26, 32, 0.34) 58%,
+    rgba(22, 26, 32, 0) 100%
   );
   --edge-fade-top-mask-outer: linear-gradient(
     to bottom,
@@ -392,11 +392,11 @@
 }
 
 :root[data-vibrancy-active="true"] {
-  --bg-shell: rgba(13, 17, 22, 0.52);
+  --bg-shell: rgba(14, 17, 22, 0.52);
 }
 
 :root[data-vibrancy-active="true"][data-fullscreen="true"] {
-  --bg-shell: #0d1116;
+  --bg-shell: #0e1116;
 }
 
 :root[data-surface="amoled"] {
@@ -599,7 +599,7 @@
   }
 
   :root[data-vibrancy-active="true"] {
-    --bg-shell: #0d1116;
+    --bg-shell: #0e1116;
   }
 
   :root[data-surface="amoled"] {
@@ -646,8 +646,8 @@
 @media (prefers-contrast: more) {
   :root {
     --ring: var(--accent-hover);
-    --border-subtle: #2b323c;
-    --border-default: #3e4651;
+    --border-subtle: #2c323c;
+    --border-default: #3f4651;
     --border-control: var(--text-muted);
     --scrollbar-thumb: var(--text-muted);
     --border-card: var(--border-strong);

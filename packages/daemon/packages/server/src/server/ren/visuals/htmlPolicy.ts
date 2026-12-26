@@ -63,12 +63,12 @@ export const THEME_STYLE = `<style id="ren-visual-theme">
 :root {
   color-scheme: dark;
   --canvas-width: ${CANVAS_WIDTH}px;
-  --bg: #1a1f26;
-  --surface: #232a32;
-  --surface-subtle: #2d343f;
+  --bg: #1b1f26;
+  --surface: #242932;
+  --surface-subtle: #2e343f;
   --ink: #eef0f5;
   --muted: #b4bbca;
-  --hairline: #2b323c;
+  --hairline: #2c323c;
   --fill-muted: #4a5468;
   --ring: #6396d6;
   --accent: #7db1f2;
