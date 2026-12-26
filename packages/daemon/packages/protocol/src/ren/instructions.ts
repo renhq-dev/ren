@@ -1,32 +1,23 @@
+import type { z } from "zod";
+import type {
+  AppliedOpenSchema,
+  InstructionsChangeSchema,
+  InstructionsEntrySchema,
+  InstructionsFileSchema,
+  InstructionsScopeSchema,
+} from "./plugin-rpc-schemas.js";
 import { isRecord } from "./records.js";
 
 export const INSTRUCTIONS_PLUGIN_ID = "ren-instructions";
 export const MAX_INSTRUCTIONS = 4000;
 const APPLIED_LIMIT = 300;
 
-export type InstructionsScope = "harness" | "family" | "model";
-
-export interface InstructionsEntry {
-  text: string;
-  updatedAt: string;
-}
-
+export type InstructionsScope = z.infer<typeof InstructionsScopeSchema>;
+export type InstructionsEntry = z.infer<typeof InstructionsEntrySchema>;
 type InstructionsTable = Record<string, InstructionsEntry>;
-
-export interface InstructionsFile {
-  harnesses: InstructionsTable;
-  families: InstructionsTable;
-  models: InstructionsTable;
-}
-
-export type InstructionsChange =
-  | { scope: InstructionsScope; key: string; text: string }
-  | { scope: InstructionsScope; key: string; remove: true };
-
-export interface AppliedOpen {
-  provider: string;
-  at: string;
-}
+export type InstructionsFile = z.infer<typeof InstructionsFileSchema>;
+export type InstructionsChange = z.infer<typeof InstructionsChangeSchema>;
+export type AppliedOpen = z.infer<typeof AppliedOpenSchema>;
 
 export type AppliedOpens = Record<string, AppliedOpen>;
 
@@ -81,16 +72,6 @@ export function parseInstructionsFile(raw: unknown): InstructionsFile {
     families: parseTable(raw.families),
     models: parseTable(raw.models),
   };
-}
-
-export function parseInstructionsChange(raw: unknown): InstructionsChange | null {
-  if (!isRecord(raw)) return null;
-  const { scope, key } = raw;
-  if (scope !== "harness" && scope !== "family" && scope !== "model") return null;
-  if (!isKey(key)) return null;
-  if (raw.remove === true) return { scope, key, remove: true };
-  if (typeof raw.text !== "string" || raw.text.length > MAX_INSTRUCTIONS) return null;
-  return { scope, key, text: raw.text };
 }
 
 export function applyInstructionsChange(

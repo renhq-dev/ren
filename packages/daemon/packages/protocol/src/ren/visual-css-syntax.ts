@@ -6,7 +6,7 @@ export type CssToken =
   | { t: "hash"; v: string }
   | { t: "str"; v: string }
   | { t: "url"; v: string }
-  | { t: "bad" }
+  | { t: "bad"; kind?: "url" | "str" }
   | { t: "delim"; v: string }
   | { t: "num"; r: string }
   | { t: "pct"; r: string }
@@ -146,16 +146,16 @@ export function tokenizeCss(input: string): CssToken[] {
           return { t: "url", v: value };
         }
         badUrlRemnants();
-        return { t: "bad" };
+        return { t: "bad", kind: "url" };
       }
       if (c === '"' || c === "'" || c === "(" || isNonPrintable(c)) {
         badUrlRemnants();
-        return { t: "bad" };
+        return { t: "bad", kind: "url" };
       }
       if (c === "\\") {
         if (!validEscape(c, at(1))) {
           badUrlRemnants();
-          return { t: "bad" };
+          return { t: "bad", kind: "url" };
         }
         i++;
         value += escape();
@@ -191,7 +191,7 @@ export function tokenizeCss(input: string): CssToken[] {
       if (c === quote) return { t: "str", v: value };
       if (c === "\n") {
         i--;
-        return { t: "bad" };
+        return { t: "bad", kind: "str" };
       }
       if (c === "\\") {
         if (at() === "") continue;
@@ -307,7 +307,7 @@ export function parseComponents(tokens: CssToken[]): CssNode[] {
   const skipOverDeep = (close: string) => {
     const stack: string[] = [close];
     while (i < tokens.length && stack.length > 0) {
-      const tok = tokens[i++];
+      const tok = tokens.at(i++);
       if (!tok) break;
       if (tok.t === "{" || tok.t === "[" || tok.t === "(") {
         stack.push(CSS_CLOSERS[tok.t]);
@@ -322,7 +322,7 @@ export function parseComponents(tokens: CssToken[]): CssNode[] {
   const consume = (close: string | null, depth: number): CssNode[] => {
     const out: CssNode[] = [];
     while (i < tokens.length) {
-      const tok = tokens[i++];
+      const tok = tokens.at(i++);
       if (!tok) break;
       if (close !== null && tok.t === close) return out;
       if (tok.t === "{" || tok.t === "[" || tok.t === "(") {
@@ -356,8 +356,7 @@ function escapeCode(c: string): string {
 function serializeName(value: string, ident: boolean): string {
   let out = "";
   for (let i = 0; i < value.length; i++) {
-    const c = value[i];
-    if (c === undefined) continue;
+    const c = value.charAt(i);
     const code = c.charCodeAt(0);
     if (code === 0) out += "\uFFFD";
     else if (code <= 0x1f || code === 0x7f) out += escapeCode(c);
@@ -386,9 +385,9 @@ function serializeString(value: string): string {
 
 function serializeUnit(unit: string): string {
   const text = serializeIdent(unit);
-  const first = text[0];
-  if (first !== undefined && /^[eE](?:[0-9]|[+-][0-9])/.test(text))
-    return `${escapeCode(first)}${text.slice(1)}`;
+  if (/^[eE](?:[0-9]|[+-][0-9])/.test(text)) {
+    return `${escapeCode(text.charAt(0))}${text.slice(1)}`;
+  }
   return text;
 }
 

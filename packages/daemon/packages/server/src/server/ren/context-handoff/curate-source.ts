@@ -7,7 +7,10 @@ import type {
 } from "../../agent/agent-sdk-types.js";
 import type { ProjectedTimelineRow } from "../../agent/timeline-projection.js";
 import { curateProjectedActivityEntries } from "../../agent/activity-curator.js";
+import { sliceSafeHead, sliceSafeTail } from "../utils.js";
 import { escapeEnvelopeTags } from "./escape-inline.js";
+
+export { sliceSafeHead };
 
 declare const TIMELINE_REVISION_BRAND: unique symbol;
 
@@ -67,32 +70,11 @@ export function estimateTextTokens(text: string): number {
   return Math.ceil(Buffer.byteLength(text, "utf8") / 4);
 }
 
-function isHighSurrogate(code: number): boolean {
-  return code >= 0xd800 && code <= 0xdbff;
-}
-
-function isLowSurrogate(code: number): boolean {
-  return code >= 0xdc00 && code <= 0xdfff;
-}
-
-export function sliceSafeHead(text: string, maxChars: number): string {
-  if (typeof maxChars !== "number" || Number.isNaN(maxChars) || maxChars <= 0) return "";
-  if (text.length <= maxChars) return text;
-  let end = Math.floor(maxChars);
-  if (end <= 0) return "";
-  if (isHighSurrogate(text.charCodeAt(end - 1)) && isLowSurrogate(text.charCodeAt(end))) {
-    end -= 1;
-  }
-  return text.slice(0, end);
-}
-
 export function repairCuratorEllipsisSplit(text: string): string {
   return text.replace(SPLIT_HIGH_BEFORE_ELLIPSIS, "");
 }
 
-function isOptionalString(value: unknown): boolean {
-  return value === undefined || typeof value === "string";
-}
+const isOptStr = (value: unknown): boolean => value === undefined || typeof value === "string";
 
 function isValidToolCallDetail(detail: Record<string, unknown>): boolean {
   switch (detail.type) {
@@ -103,13 +85,13 @@ function isValidToolCallDetail(detail: Record<string, unknown>): boolean {
     case "write":
       return typeof detail.filePath === "string";
     case "search":
-      return isOptionalString(detail.query);
+      return isOptStr(detail.query);
     case "fetch":
-      return isOptionalString(detail.url);
+      return isOptStr(detail.url);
     case "worktree_setup":
-      return isOptionalString(detail.branchName);
+      return isOptStr(detail.branchName);
     case "plain_text":
-      return isOptionalString(detail.label) && isOptionalString(detail.text);
+      return isOptStr(detail.label) && isOptStr(detail.text);
     case "sub_agent":
     case "plan":
     case "unknown":
@@ -130,21 +112,20 @@ export function isValidTimelineItem(value: unknown): value is AgentTimelineItem 
       if (
         typeof value.name !== "string" ||
         typeof value.status !== "string" ||
-        !isOptionalString(value.callId) ||
+        !isOptStr(value.callId) ||
         (value.metadata !== undefined && !isRecord(value.metadata)) ||
         !isRecord(value.detail) ||
         !isValidToolCallDetail(value.detail)
       ) {
         return false;
       }
-      if (value.mcp !== undefined) {
-        if (
-          !isRecord(value.mcp) ||
+      if (
+        value.mcp !== undefined &&
+        (!isRecord(value.mcp) ||
           typeof value.mcp.server !== "string" ||
-          typeof value.mcp.tool !== "string"
-        ) {
-          return false;
-        }
+          typeof value.mcp.tool !== "string")
+      ) {
+        return false;
       }
       if (value.agentMessage !== undefined) {
         if (!isRecord(value.agentMessage)) return false;
@@ -153,8 +134,8 @@ export function isValidTimelineItem(value: unknown): value is AgentTimelineItem 
           if (
             !isRecord(sender) ||
             typeof sender.id !== "string" ||
-            !isOptionalString(sender.title) ||
-            !isOptionalString(value.agentMessage.text)
+            !isOptStr(sender.title) ||
+            !isOptStr(value.agentMessage.text)
           ) {
             return false;
           }
@@ -197,22 +178,13 @@ export function headTailTruncateText(
   const headBudget = Math.max(1, Math.ceil(available * 0.55));
   const tailBudget = Math.max(1, available - headBudget);
   const head = sliceSafeHead(text, headBudget);
-  let tailStart = Math.max(head.length, text.length - tailBudget);
-  if (
-    tailStart > 0 &&
-    tailStart < text.length &&
-    isLowSurrogate(text.charCodeAt(tailStart)) &&
-    isHighSurrogate(text.charCodeAt(tailStart - 1))
-  ) {
-    tailStart += 1;
-  }
-  const tail = text.slice(tailStart);
+  const tail = sliceSafeTail(text.slice(head.length), tailBudget);
   const omitted = Math.max(1, text.length - head.length - tail.length);
   const combined = `${head}\n[truncated ${omitted} chars]\n${tail}`;
-  if (combined.length <= limit) {
-    return { text: combined, truncated: true };
-  }
-  return { text: sliceSafeHead(combined, limit), truncated: true };
+  return {
+    text: combined.length <= limit ? combined : sliceSafeHead(combined, limit),
+    truncated: true,
+  };
 }
 
 export function tailTruncateText(text: string, maxChars: number): string {
@@ -220,23 +192,8 @@ export function tailTruncateText(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
   const limit = Math.floor(maxChars);
   if (limit <= 0) return "";
-  const takeTail = (budget: number): string => {
-    if (budget <= 0) return "";
-    let start = text.length - budget;
-    if (
-      start > 0 &&
-      start < text.length &&
-      isLowSurrogate(text.charCodeAt(start)) &&
-      isHighSurrogate(text.charCodeAt(start - 1))
-    ) {
-      start += 1;
-    }
-    return text.slice(start);
-  };
-  if (limit <= TRUNCATED_PREFIX.length) {
-    return takeTail(limit);
-  }
-  return `${TRUNCATED_PREFIX}${takeTail(limit - TRUNCATED_PREFIX.length)}`;
+  if (limit <= TRUNCATED_PREFIX.length) return sliceSafeTail(text, limit);
+  return `${TRUNCATED_PREFIX}${sliceSafeTail(text, limit - TRUNCATED_PREFIX.length)}`;
 }
 
 export function formatShellToolCallWithOutput(
@@ -451,15 +408,6 @@ export function extractToolOutputText(item: ToolCallTimelineItem): string {
 function formatRowForHandoff(
   row: ProjectedTimelineRow,
 ): { seq: number; text: string; truncated: boolean } | null {
-  if (
-    !isRecord(row) ||
-    typeof row.seqStart !== "number" ||
-    !Number.isSafeInteger(row.seqStart) ||
-    row.rejected === true ||
-    !isValidTimelineItem(row.item)
-  ) {
-    return null;
-  }
   const item = row.item;
   if (!SOURCE_KINDS.includes(item.type)) return null;
   const seq = row.seqStart;

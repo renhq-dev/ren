@@ -1,3 +1,16 @@
+import type { z } from "zod";
+import type {
+  CheckBriefSchema,
+  CheckStateSchema,
+  PrActivityTypeSchema,
+  PrStateSchema,
+  PrStatusSchema,
+  WakeEventSchema,
+  WakeViewSchema,
+  WatchedStatusSchema,
+  WatchViewSchema,
+} from "./plugin-rpc-schemas.js";
+
 export const PR_WATCH_PLUGIN_ID = "ren-pr-watch";
 
 export const WAKE_EVENTS = [
@@ -26,11 +39,15 @@ export const END_REASONS = [
 
 export type EndReason = (typeof END_REASONS)[number];
 
-export type CheckState = "pending" | "success" | "failure" | "neutral" | "skipped" | "cancelled";
-
-export type PrState = "open" | "merged" | "closed";
-
-export type PrActivityType = "review" | "review_comment" | "comment";
+export type CheckState = z.infer<typeof CheckStateSchema>;
+export type PrState = z.infer<typeof PrStateSchema>;
+export type PrActivityType = z.infer<typeof PrActivityTypeSchema>;
+export type CheckBrief = z.infer<typeof CheckBriefSchema>;
+export type WakeEvent = z.infer<typeof WakeEventSchema>;
+export type PrStatus = z.infer<typeof PrStatusSchema>;
+export type WakeView = z.infer<typeof WakeViewSchema>;
+export type WatchedStatus = z.infer<typeof WatchedStatusSchema>;
+export type WatchView = z.infer<typeof WatchViewSchema>;
 
 export interface PrRef {
   repo: string;
@@ -39,124 +56,6 @@ export interface PrRef {
 
 export interface EventRef extends PrRef {
   title: string;
-}
-
-interface TargetBrief {
-  name: string;
-  url: string | null;
-}
-
-export interface CheckBrief {
-  name: string;
-  url: string | null;
-  description: string | null;
-}
-
-export type WakeEvent =
-  | ({ kind: "check_failed"; headSha: string | null; pending: number } & EventRef & {
-        check: CheckBrief;
-      })
-  | ({
-      kind: "checks_finished";
-      headSha: string | null;
-      passed: number;
-      failed: CheckBrief[];
-      other: (CheckBrief & { state: CheckState })[];
-    } & EventRef)
-  | ({
-      kind: "review_or_comment";
-      author: string;
-      type: PrActivityType;
-      state: string | null;
-      path: string | null;
-      line: number | null;
-      url: string | null;
-      excerpt: string;
-    } & EventRef)
-  | ({ kind: "ready_to_merge"; headSha: string | null; mergeState: string } & EventRef)
-  | ({ kind: "conflicts"; headSha: string | null } & EventRef)
-  | ({
-      kind: "merged_or_closed";
-      state: "merged" | "closed";
-      mergeCommitSha: string | null;
-    } & EventRef)
-  | ({
-      kind: "workflow_finished";
-      workflow: string;
-      conclusion: string;
-      runId: number;
-      url: string | null;
-      sha: string;
-    } & EventRef)
-  | ({
-      kind: "after_merge";
-      target: string;
-      sha: string;
-      finished: TargetBrief[];
-      failed: TargetBrief[];
-      missing: string[];
-    } & EventRef)
-  | ({ kind: "watch_error"; message: string } & EventRef);
-
-export interface PrStatus {
-  url: string;
-  repo: string;
-  number: number;
-  title: string;
-  state: PrState;
-  isDraft: boolean;
-  headSha: string | null;
-  checks: {
-    total: number;
-    passed: number;
-    pending: number;
-    failed: CheckBrief[];
-    other: number;
-    ignored: number;
-  };
-  reviewDecision: string | null;
-  comments: number;
-  mergeStateStatus: string | null;
-  mergeable: string | null;
-  autoMerge: boolean;
-  inMergeQueue: boolean;
-  workflowRun: {
-    name: string;
-    status: string;
-    conclusion: string | null;
-    url: string | null;
-  } | null;
-  fetchedAt: string;
-  error: string | null;
-}
-
-export interface WakeView {
-  seq: number;
-  messageId: string;
-  at: string;
-  events: WakeEvent[];
-  ending: EndReason | null;
-}
-
-export interface WatchedStatus extends PrStatus {
-  watching: boolean;
-  afterMerge: string[] | null;
-}
-
-export interface WatchView {
-  id: string;
-  agentId: string;
-  prs: string[];
-  wakeOn: WakeEventKind[];
-  workflow: string | null;
-  ignore: string[];
-  startedAt: string;
-  status: "active" | "ended";
-  endReason: EndReason | null;
-  endedAt: string | null;
-  endDetail: string | null;
-  statuses: WatchedStatus[];
-  wakes: WakeView[];
 }
 
 export interface WatchSnapshot {

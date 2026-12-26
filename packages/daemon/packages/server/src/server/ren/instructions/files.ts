@@ -4,12 +4,12 @@ import {
   applyInstructionsChange,
   emptyInstructions,
   parseAppliedOpens,
-  parseInstructionsChange,
   parseInstructionsFile,
   recordAppliedOpen,
   type AppliedOpen,
   type InstructionsFile,
 } from "@ren/protocol/ren/instructions";
+import { InstructionsChangeSchema } from "@ren/protocol/ren/plugin-rpc-schemas";
 import { writeJsonAtomic } from "../json-file.js";
 import { renStateDir } from "../state-dir.js";
 import { createSerialQueue, errorCode } from "../utils.js";
@@ -52,8 +52,9 @@ export async function readAppliedOpen(
 export function createInstructionsWriter(file = instructionsFile()) {
   const enqueue = createSerialQueue();
   return async (raw: unknown): Promise<InstructionsFile> => {
-    const change = parseInstructionsChange(raw);
-    if (!change) throw new Error("Invalid instructions change");
+    const parsed = InstructionsChangeSchema.safeParse(raw);
+    if (!parsed.success) throw new Error("Invalid instructions change");
+    const change = parsed.data;
     return enqueue(async () => {
       const current = await readInstructionsStrict(file).catch((error: unknown) => {
         throw new Error("Couldn't read the saved instructions, so nothing was changed.", {

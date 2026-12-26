@@ -18,7 +18,7 @@ import {
   tokenizeCss,
   trimCssWs,
   type CssNode,
-} from "./visualCssSyntax";
+} from "@ren/protocol/ren/visual-css-syntax";
 
 function compoundEnd(nodes: readonly CssNode[], from: number): number {
   let i = from;

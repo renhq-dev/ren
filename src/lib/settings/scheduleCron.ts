@@ -1,3 +1,4 @@
+import { CRON_FIELD_BOUNDS, parseCronFieldValues } from "@ren/protocol/schedule/cron-expression";
 import { dateFormat, GREGORIAN_LATIN_LOCALE } from "../dateFormat";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -43,43 +44,18 @@ function formatOrdinal(day: number, translator: Translator): string {
   }
 }
 
-const CRON_FIELDS = [
-  { key: "schedules.validation.field.minute", min: 0, max: 59 },
-  { key: "schedules.validation.field.hour", min: 0, max: 23 },
-  { key: "schedules.validation.field.day", min: 1, max: 31 },
-  { key: "schedules.validation.field.month", min: 1, max: 12 },
-  { key: "schedules.validation.field.weekday", min: 0, max: 6 },
+const CRON_FIELD_KEYS = [
+  "schedules.validation.field.minute",
+  "schedules.validation.field.hour",
+  "schedules.validation.field.day",
+  "schedules.validation.field.month",
+  "schedules.validation.field.weekday",
 ] as const;
 
 const cronFields = (expression: string) => expression.trim().split(/\s+/).filter(Boolean);
 
 export function normalizeCronExpression(expression: string): string {
   return cronFields(expression).join(" ");
-}
-
-function parseCronField(source: string, min: number, max: number): number[] | null {
-  const values = new Set<number>();
-  for (const part of source.split(",")) {
-    const match = /^(?:(\*)|(\d+)(?:-(\d+))?)(?:\/([1-9]\d*))?$/.exec(part);
-    if (!match) return null;
-    const isWildcard = Boolean(match[1]);
-    const endMatch = match.at(3);
-    const stepMatch = match.at(4);
-    if (!isWildcard && stepMatch !== undefined && endMatch === undefined) return null;
-    const start = isWildcard ? min : Number(match[2]);
-    const end = isWildcard ? max : Number(endMatch ?? match[2]);
-    if (start < min || end > max || start > end) return null;
-    const step = stepMatch === undefined ? 1 : Number.parseInt(stepMatch, 10);
-    if (
-      !Number.isInteger(step) ||
-      step <= 0 ||
-      (stepMatch !== undefined && String(step) !== stepMatch)
-    ) {
-      return null;
-    }
-    for (let value = start; value <= end; value += step) values.add(value);
-  }
-  return [...values].sort((a, b) => a - b);
 }
 
 function evenStep(values: readonly number[], size: number): number | null {
@@ -215,11 +191,17 @@ export function parseCronCadence(expression: string): ParsedCronCadence {
     fields;
   const matchesEitherDay = !dayField.startsWith("*") && !weekdayField.startsWith("*");
   if (matchesEitherDay) return { kind: "unsupported", raw: expression };
-  const minutes = parseCronField(minuteField, 0, 59);
-  const hours = parseCronField(hourField, 0, 23);
-  const days = parseCronField(dayField, 1, 31);
-  const months = parseCronField(monthField, 1, 12);
-  const weekdays = parseCronField(weekdayField, 0, 6);
+  const minutes = CRON_FIELD_BOUNDS[0]
+    ? parseCronFieldValues(minuteField, CRON_FIELD_BOUNDS[0])
+    : null;
+  const hours = CRON_FIELD_BOUNDS[1] ? parseCronFieldValues(hourField, CRON_FIELD_BOUNDS[1]) : null;
+  const days = CRON_FIELD_BOUNDS[2] ? parseCronFieldValues(dayField, CRON_FIELD_BOUNDS[2]) : null;
+  const months = CRON_FIELD_BOUNDS[3]
+    ? parseCronFieldValues(monthField, CRON_FIELD_BOUNDS[3])
+    : null;
+  const weekdays = CRON_FIELD_BOUNDS[4]
+    ? parseCronFieldValues(weekdayField, CRON_FIELD_BOUNDS[4])
+    : null;
   if (!minutes || !hours || !days || !months || !weekdays) {
     return { kind: "unsupported", raw: expression };
   }
@@ -559,13 +541,14 @@ export function validateCronExpression(
   const fields = cronFields(expression);
   if (fields.length === 0) return translator.t("schedules.validation.enterWhen");
   if (fields.length !== 5) return translator.t("schedules.validation.fiveFields");
-  const parsed: number[][] = [];
-  for (let i = 0; i < CRON_FIELDS.length; i++) {
-    const spec = CRON_FIELDS[i];
+  const parsed: (readonly number[])[] = [];
+  for (let i = 0; i < CRON_FIELD_BOUNDS.length; i++) {
+    const spec = CRON_FIELD_BOUNDS[i];
+    const key = CRON_FIELD_KEYS[i];
     const field = fields[i];
-    if (!spec || field === undefined) continue;
-    const values = parseCronField(field, spec.min, spec.max);
-    if (!values) return translator.t(spec.key, { min: spec.min, max: spec.max });
+    if (!spec || !key || field === undefined) continue;
+    const values = parseCronFieldValues(field, spec);
+    if (!values) return translator.t(key, { min: spec.min, max: spec.max });
     parsed.push(values);
   }
   if (!fields[4]?.startsWith("*")) return null;

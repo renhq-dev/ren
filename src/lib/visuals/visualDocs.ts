@@ -1,7 +1,12 @@
 import { createByteLru } from "../byteLru";
 import { fetchLocalVisual } from "../platform/edgeClient";
 import { localVisualUrl } from "../platform/edgeContract";
-import { injectVisualBridge, stripVisualBridge, VISUAL_CSP } from "./visualBridge";
+import {
+  buildVisualBridge,
+  injectVisualBridge,
+  stripVisualBridge,
+  VISUAL_CSP,
+} from "./visualBridge";
 import { formatVisualThemeCss, type VisualThemeVars } from "./visualTheme";
 
 export const VISUAL_DOC_LIMIT = 48;
@@ -198,24 +203,26 @@ export function prepareVisualDoc(
   const Parser = (globalThis as { DOMParser?: HtmlParser }).DOMParser;
   if (typeof Parser !== "function") return null;
   const parser = new Parser();
-  const safe = parsedVisualIsSafe(parser.parseFromString(prepared, "text/html"), policy);
-  if (!safe) return null;
+  const parsedDoc = parser.parseFromString(prepared, "text/html");
+  if (!parsedVisualIsSafe(parsedDoc, policy)) return null;
 
   let themeStyleEnd: number | null = null;
-  const needleAt = prepared.indexOf(needle);
-  for (const candidateEnd of findThemeStyleEnds(prepared)) {
-    if (candidateEnd > needleAt) break;
-    const probed = `${prepared.slice(0, candidateEnd)}<style id="ren-visual-surface"></style>${prepared.slice(candidateEnd)}`;
-    const probedDoc = parser.parseFromString(probed, "text/html");
-    const probeStyle = probedDoc.querySelector("style#ren-visual-surface");
-    const prev = probeStyle?.previousElementSibling;
-    if (
-      parsedVisualIsSafe(probedDoc, policy) &&
-      prev?.localName === "style" &&
-      prev.getAttribute("id") === "ren-visual-theme"
-    ) {
-      themeStyleEnd = candidateEnd;
-      break;
+  if (parsedDoc.querySelector("style#ren-visual-theme")) {
+    const needleAt = prepared.indexOf(needle);
+    for (const candidateEnd of findThemeStyleEnds(prepared)) {
+      if (candidateEnd > needleAt) break;
+      const probed = `${prepared.slice(0, candidateEnd)}<style id="ren-visual-surface"></style>${prepared.slice(candidateEnd)}`;
+      const probedDoc = parser.parseFromString(probed, "text/html");
+      const probeStyle = probedDoc.querySelector("style#ren-visual-surface");
+      const prev = probeStyle?.previousElementSibling;
+      if (
+        parsedVisualIsSafe(probedDoc, policy) &&
+        prev?.localName === "style" &&
+        prev.getAttribute("id") === "ren-visual-theme"
+      ) {
+        themeStyleEnd = candidateEnd;
+        break;
+      }
     }
   }
   return { html: prepared, needle, themeStyleEnd };
@@ -241,7 +248,7 @@ type Request = (
   init: { signal: AbortSignal },
 ) => Promise<Pick<Response, "ok" | "headers" | "text">>;
 
-type Analyze<A> = (html: string, fetchToken: string) => A;
+type Analyze<A> = (html: string, fetchToken: string, strippedHtml?: string | null) => A;
 
 export type VisualDocEntry<A> = A & { template: VisualDocTemplate | null };
 
@@ -293,9 +300,10 @@ export function createVisualDocs<A extends object = object>(
         );
         if (signal.aborted || result.kind !== "text") return null;
         const rawHtml = new TextDecoder().decode(result.bytes);
+        const stripped = rawHtml.includes(bridgeNeedle(fetchToken)) ? null : rawHtml;
         const html = injectVisualBridge(rawHtml, fetchToken);
         const template = prepareVisualDoc(html, VISUAL_CSP, fetchToken);
-        const doc = { ...analyze(html, fetchToken), template } as VisualDoc;
+        const doc = { ...analyze(html, fetchToken, stripped), template } as VisualDoc;
         remember(key, doc, estimateVisualDocBytes(template, html));
         return doc;
       }
@@ -304,15 +312,20 @@ export function createVisualDocs<A extends object = object>(
         : await fetchLocalVisual(path, fetchToken, { signal });
       if (!res.ok) return null;
       const rawHtml = await res.text();
-      const hasTheme = findThemeStyleEnds(rawHtml, 1).length > 0;
-      const stripped = hasTheme ? stripVisualBridge(rawHtml, fetchToken) : null;
-      const html = stripped !== null ? injectVisualBridge(stripped, fetchToken) : rawHtml;
+      const stripped = stripVisualBridge(rawHtml, fetchToken);
+      let html = rawHtml;
+      if (stripped !== null && findThemeStyleEnds(stripped, 1).length > 0) {
+        const currentBridge = buildVisualBridge(fetchToken);
+        if (!rawHtml.includes(currentBridge)) {
+          html = injectVisualBridge(stripped, fetchToken);
+        }
+      }
       const template = prepareVisualDoc(
         html,
         res.headers.get("Content-Security-Policy"),
         fetchToken,
       );
-      const doc = { ...analyze(html, fetchToken), template } as VisualDoc;
+      const doc = { ...analyze(html, fetchToken, stripped), template } as VisualDoc;
       if (!signal.aborted) remember(key, doc, estimateVisualDocBytes(template, html));
       return doc;
     } catch {

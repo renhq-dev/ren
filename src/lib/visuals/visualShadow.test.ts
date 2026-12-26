@@ -580,4 +580,26 @@ describe("visual Shadow DOM mount", () => {
     Object.defineProperty(mathEl, "scrollWidth", { configurable: true, get: () => 250 });
     expect(() => roCb!()).not.toThrow();
   });
+
+  it("re-sanitizes modified #ren-visual-theme styles and flags foreign-content SMIL vectors as interactive", () => {
+    const doc = dom.window.document;
+    const clean = sanitizeVisual(page("<p>A</p>"), doc);
+    expect(clean.css).toContain(":host{--bg:#1b1f22}");
+
+    const hostile = parse(
+      '<!DOCTYPE html><html><head><style id="ren-visual-theme">:root{--bg:#1b1f22} .x{background:url(https://evil.test/x.png)}</style></head><body><p>B</p></body></html>',
+    );
+    const sanitizedHostile = sanitizeVisual(hostile, doc);
+    expect(sanitizedHostile.css).toContain(":host{--bg:#1b1f22}");
+    expect(sanitizedHostile.css).not.toContain("evil.test");
+
+    expect(
+      analyzeVisual(
+        served(
+          '<math><title><svg><set attributeName="onmouseover" to="javascript:alert(1)"/></svg></title></math>',
+        ),
+        TOKEN,
+      ),
+    ).toEqual({ mode: "interactive", visual: null });
+  });
 });

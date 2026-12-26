@@ -1,13 +1,6 @@
-import type {
-  CheckState,
-  EndReason,
-  PrActivityType,
-  PrState,
-  PrStatus,
-  WakeEvent,
-  WakeEventKind,
-  WakeView,
-} from "@ren/protocol/ren/pr-watch";
+import type { CheckState, PrActivityType, PrState, PrStatus } from "@ren/protocol/ren/pr-watch";
+import type { z } from "zod";
+import type { PrCursorSchema, WakeRecordSchema, WatchSchema } from "./store.js";
 
 export interface PrCheck {
   key: string;
@@ -74,45 +67,14 @@ export interface CommitTargets {
   parent: { oid: string; targets: CommitTarget[] } | null;
 }
 
-export interface PrCursor {
-  baselined: boolean;
-  head: string | null;
-  failedKeys: string[];
-  finishedChecks: string | null;
-  seenActivity: string[];
-  ready: boolean | null;
-  conflicting: boolean | null;
-  state: PrState | null;
-  mergeCommitSha: string | null;
-  mergedAt: number | null;
-  workflowRunId: number | null;
-  afterMerge: string[] | null;
-  afterMergeBase: string | null;
-  done: boolean;
-}
+export type PrCursor = z.infer<typeof PrCursorSchema>;
 
-export interface WakeRecord extends WakeView {
-  sent: boolean;
-}
+export type WakeRecord = z.infer<typeof WakeRecordSchema>;
 
-export interface Watch {
-  id: string;
-  agentId: string;
-  prs: string[];
-  wakeOn: WakeEventKind[];
-  workflow: string | null;
-  ignore: string[];
-  startedAt: string;
-  status: "active" | "ended";
-  endReason: EndReason | null;
-  endedAt: string | null;
-  endDetail: string | null;
-  seq: number;
+export type Watch = Omit<z.infer<typeof WatchSchema>, "cursors" | "statuses"> & {
   cursors: Partial<Record<string, PrCursor>>;
   statuses: Partial<Record<string, PrStatus>>;
-  pending: { events: WakeEvent[]; firstAt: number; ending: EndReason | null } | null;
-  wakes: WakeRecord[];
-}
+};
 
 export interface WatchStateFile {
   version: 1;

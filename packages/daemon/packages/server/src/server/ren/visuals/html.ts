@@ -1,6 +1,11 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import { extname } from "node:path";
 import {
+  DATA_SCRIPT_TYPES,
+  HTML_NS,
+  isInteractiveSvgAnimation,
+} from "@ren/protocol/ren/visual-policy";
+import {
   defaultTreeAdapter,
   parse,
   type DefaultTreeAdapterMap,
@@ -10,11 +15,8 @@ import {
 import {
   type AssetRefs,
   checkAssetRef,
-  DATA_SCRIPT_TYPES,
   EXTERNAL_URL_RE,
-  HTML_NS,
   IMAGE_MIME,
-  isSafeSmilTimingList,
   isUrlAttribute,
   localImagePath,
   MAX_HTML_BYTES,
@@ -25,7 +27,6 @@ import {
   scanCssSecurity,
   sniffImageMime,
   srcsetUrls,
-  SVG_ANIMATIONS,
   THEME_STYLE,
   VIEWPORT_HEIGHT_UNIT,
   viewportError,
@@ -125,9 +126,8 @@ function styleTextContent(el: HtmlElement): string {
   return out;
 }
 
-export function assertSandboxSafe(html: string): void {
+function assertSandboxSafeDoc(doc: DefaultTreeAdapterTypes.Document): void {
   const refs: AssetRefs = { external: new Set(), unresolved: new Set() };
-  const doc = parseHtml(html);
   for (const el of iterElements(doc, true)) {
     const tag = el.tagName.toLowerCase();
     if (tag === "style") {
@@ -165,6 +165,10 @@ export function assertSandboxSafe(html: string): void {
       `Asset references can't resolve inside visuals; inline them as data: URIs: ${[...refs.unresolved].join(", ")}`,
     );
   }
+}
+
+export function assertSandboxSafe(html: string): void {
+  assertSandboxSafeDoc(parseHtml(html));
 }
 
 async function inlineImage(raw: string): Promise<{ file: string; load: () => Promise<string> }> {
@@ -224,9 +228,11 @@ function findAttrEndOffset(html: string, start: number, limit: number): number {
   return i;
 }
 
-async function inlineLocalImages(html: string): Promise<string> {
+async function inlineLocalImagesFromDoc(
+  html: string,
+  doc: DefaultTreeAdapterTypes.Document,
+): Promise<{ html: string; changed: boolean }> {
   const candidates: { start: number; end: number; value: string }[] = [];
-  const doc = parseHtml(html, { sourceCodeLocationInfo: true });
   for (const el of iterElements(doc, true)) {
     if (el.tagName !== "img" || el.namespaceURI !== HTML_NS) continue;
     const src = el.attrs.find((attr) => !attr.prefix && attr.name === "src");
@@ -239,6 +245,7 @@ async function inlineLocalImages(html: string): Promise<string> {
     const end = Math.max(loc.endOffset, findAttrEndOffset(html, loc.startOffset, tagLimit));
     candidates.push({ start: loc.startOffset, end, value });
   }
+  if (candidates.length === 0) return { html, changed: false };
   candidates.sort((a, b) => a.start - b.start);
   const edits: { start: number; end: number; text: string }[] = [];
   const loaded = new Map<string, string>();
@@ -264,7 +271,7 @@ async function inlineLocalImages(html: string): Promise<string> {
     out += html.slice(cursor, edit.start) + edit.text;
     cursor = edit.end;
   }
-  return out + html.slice(cursor);
+  return { html: out + html.slice(cursor), changed: true };
 }
 
 function attrValue(el: HtmlElement, name: string): string | null {
@@ -281,14 +288,7 @@ function isBootstrap(el: HtmlElement): boolean {
   );
 }
 
-export function detectVisualMode(raw: string): VisualMode {
-  let doc: DefaultTreeAdapterTypes.Document;
-  try {
-    doc = parseHtml(raw);
-  } catch (err) {
-    if (err instanceof HtmlDepthError) return "interactive";
-    throw err;
-  }
+function detectVisualModeDoc(doc: DefaultTreeAdapterTypes.Document): VisualMode {
   for (const el of iterElements(doc, false)) {
     const tag = el.tagName.toLowerCase();
     if (el.attrs.some((attr) => attr.name.toLowerCase().startsWith("on"))) return "interactive";
@@ -300,17 +300,15 @@ export function detectVisualMode(raw: string): VisualMode {
     ) {
       return "interactive";
     }
-    if (SVG_ANIMATIONS.has(tag)) {
-      const target = attrValue(el, "attributename") ?? "";
-      if (target && (target.startsWith("on") || target === "href" || target === "xlink:href")) {
-        return "interactive";
-      }
-      if (
-        !isSafeSmilTimingList(attrValue(el, "begin")) ||
-        !isSafeSmilTimingList(attrValue(el, "end"))
-      ) {
-        return "interactive";
-      }
+    if (
+      isInteractiveSvgAnimation(
+        tag,
+        attrValue(el, "attributename"),
+        attrValue(el, "begin"),
+        attrValue(el, "end"),
+      )
+    ) {
+      return "interactive";
     }
     if (tag === "script" && !isBootstrap(el)) {
       if (!DATA_SCRIPT_TYPES.has(attrValue(el, "type") ?? "")) return "interactive";
@@ -319,28 +317,22 @@ export function detectVisualMode(raw: string): VisualMode {
   return "static";
 }
 
-export function injectTheme(raw: string, interactive = false): string {
-  const stripRanges: { start: number; end: number }[] = [];
-  const rawDoc = parseHtml(raw, { sourceCodeLocationInfo: true });
-  for (const el of iterElements(rawDoc, false)) {
-    if (!isBootstrap(el)) continue;
-    const loc = el.sourceCodeLocation;
-    if (!loc) continue;
-    stripRanges.push({ start: loc.startOffset, end: loc.endOffset });
+export function detectVisualMode(raw: string): VisualMode {
+  let doc: DefaultTreeAdapterTypes.Document;
+  try {
+    doc = parseHtml(raw);
+  } catch (err) {
+    if (err instanceof HtmlDepthError) return "interactive";
+    throw err;
   }
-  stripRanges.sort((a, b) => a.start - b.start);
-  let html = "";
-  let cursor = 0;
-  for (const range of stripRanges) {
-    if (range.start < cursor) continue;
-    let end = range.end;
-    while (end < raw.length && (raw[end] === "\n" || raw[end] === "\r")) end += 1;
-    html += raw.slice(cursor, range.start);
-    cursor = end;
-  }
-  html += raw.slice(cursor);
+  return detectVisualModeDoc(doc);
+}
 
-  const doc = parseHtml(html, { sourceCodeLocationInfo: true });
+function findThemeInsertionOffsets(doc: DefaultTreeAdapterTypes.Document): {
+  headEnd: number | null;
+  rootEnd: number | null;
+  doctypeEnd: number | null;
+} {
   let headEnd: number | null = null;
   let rootEnd: number | null = null;
   let doctypeEnd: number | null = null;
@@ -357,7 +349,39 @@ export function injectTheme(raw: string, interactive = false): string {
     if (el.tagName === "head" && headEnd === null) headEnd = startTag.endOffset;
     if (el.tagName === "html" && rootEnd === null) rootEnd = startTag.endOffset;
   }
+  return { headEnd, rootEnd, doctypeEnd };
+}
 
+function injectThemeFromDoc(
+  raw: string,
+  rawDoc: DefaultTreeAdapterTypes.Document,
+  interactive = false,
+): string {
+  const stripRanges: { start: number; end: number }[] = [];
+  for (const el of iterElements(rawDoc, false)) {
+    if (!isBootstrap(el)) continue;
+    const loc = el.sourceCodeLocation;
+    if (!loc) continue;
+    stripRanges.push({ start: loc.startOffset, end: loc.endOffset });
+  }
+  let html = raw;
+  let doc = rawDoc;
+  if (stripRanges.length > 0) {
+    stripRanges.sort((a, b) => a.start - b.start);
+    let stripped = "";
+    let cursor = 0;
+    for (const range of stripRanges) {
+      if (range.start < cursor) continue;
+      let end = range.end;
+      while (end < raw.length && (raw[end] === "\n" || raw[end] === "\r")) end += 1;
+      stripped += raw.slice(cursor, range.start);
+      cursor = end;
+    }
+    html = stripped + raw.slice(cursor);
+    doc = parseHtml(html, { sourceCodeLocationInfo: true });
+  }
+
+  const { headEnd, rootEnd, doctypeEnd } = findThemeInsertionOffsets(doc);
   const preamble = `<meta charset="utf-8">\n${interactive ? `${MODE_META}\n` : ""}${THEME_STYLE}`;
   if (headEnd !== null) {
     const rest = html.slice(headEnd).replace(/^\r?\n/, "");
@@ -371,6 +395,10 @@ export function injectTheme(raw: string, interactive = false): string {
   return `<!DOCTYPE html><html>${headBlock}<body>${html}</body></html>`;
 }
 
+export function injectTheme(raw: string, interactive = false): string {
+  return injectThemeFromDoc(raw, parseHtml(raw, { sourceCodeLocationInfo: true }), interactive);
+}
+
 export async function buildVisualHtml(
   raw: string,
   mode: VisualModeOption = "auto",
@@ -379,21 +407,28 @@ export async function buildVisualHtml(
   if (Buffer.byteLength(raw, "utf8") > MAX_HTML_BYTES) {
     throw new VisualValidationError(`HTML exceeds ${MAX_HTML_BYTES / 1048576} MiB.`);
   }
-  const rejectInteractive = (source: string) => {
-    if (mode === "static" && detectVisualMode(source) === "interactive") {
+  const rejectInteractive = (doc: DefaultTreeAdapterTypes.Document) => {
+    if (mode === "static" && detectVisualModeDoc(doc) === "interactive") {
       throw new VisualValidationError(
         'A static visual can\'t contain <script>, inline on* event handlers, <canvas>, or the interactive ren-visual-mode meta. Remove them, or pass mode "interactive" to render a prototype that opens in a dialog.',
       );
     }
   };
-  assertSandboxSafe(raw);
-  rejectInteractive(raw);
-  const themed = injectTheme(raw, mode === "interactive");
-  assertSandboxSafe(themed);
-  rejectInteractive(themed);
-  const html = await inlineLocalImages(themed);
-  if (Buffer.byteLength(html, "utf8") > MAX_HTML_BYTES) throw budgetError();
-  assertSandboxSafe(html);
-  rejectInteractive(html);
-  return html;
+  const rawDoc = parseHtml(raw, { sourceCodeLocationInfo: true });
+  assertSandboxSafeDoc(rawDoc);
+  rejectInteractive(rawDoc);
+  const themed = injectThemeFromDoc(raw, rawDoc, mode === "interactive");
+  const themedDoc = parseHtml(themed, { sourceCodeLocationInfo: true });
+  assertSandboxSafeDoc(themedDoc);
+  rejectInteractive(themedDoc);
+  const inlined = await inlineLocalImagesFromDoc(themed, themedDoc);
+  if (!inlined.changed) {
+    if (Buffer.byteLength(themed, "utf8") > MAX_HTML_BYTES) throw budgetError();
+    return themed;
+  }
+  if (Buffer.byteLength(inlined.html, "utf8") > MAX_HTML_BYTES) throw budgetError();
+  const finalDoc = parseHtml(inlined.html);
+  assertSandboxSafeDoc(finalDoc);
+  rejectInteractive(finalDoc);
+  return inlined.html;
 }

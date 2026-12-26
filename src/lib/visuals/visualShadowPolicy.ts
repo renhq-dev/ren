@@ -1,15 +1,9 @@
+import { HTML_NS, SVG_NS } from "@ren/protocol/ren/visual-policy";
 import { isSafeSvgDataUrl, VISUAL_ROOT_CLASS } from "./visualCssPolicy";
-
-export const HTML_NS = "http://www.w3.org/1999/xhtml";
-export const SVG_NS = "http://www.w3.org/2000/svg";
-export const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
-export const XLINK_NS = "http://www.w3.org/1999/xlink";
 
 const list = (...groups: readonly string[]): string[] =>
   groups.flatMap((group) => group.split(",").filter(Boolean));
 
-export const BOOTSTRAP_SCRIPTS = new Set(["ren-visual-links"]);
-export const DATA_SCRIPT_TYPES = new Set(["application/json", "application/ld+json"]);
 export const OPEN_TAGS = new Set(
   list("a,area,summary,details,label,input,button,select,textarea,option"),
 );
@@ -130,32 +124,8 @@ export const SVG_ATTRIBUTES = new Set([
   ),
 ]);
 
-export const SVG_ANIMATIONS = new Set(["animate", "animateTransform", "animateMotion", "set"]);
 export const SVG_ANIMATABLE_ATTRS = new Set(SVG_PRESENTATION.filter((name) => name !== "class"));
 const SVG_IMAGE_HREF = new Set(["image", "feImage"]);
-
-const SMIL_CLOCK =
-  /^[+-]?(?:(?:\d+:)?\d{1,2}:\d{2}(?:\.\d+)?|(?:\d+(?:\.\d+)?|\.\d+)(?:h|min|ms|s)?)$/i;
-const SMIL_SYNCBASE =
-  /^[a-z_][\w.-]*\.(?:begin|end|repeat\(\d+\))(?:\s*[+-]\s*(?:(?:\d+:)?\d{1,2}:\d{2}(?:\.\d+)?|(?:\d+(?:\.\d+)?|\.\d+)(?:h|min|ms|s)?))?$/i;
-const SMIL_WALLCLOCK = /^wallclock\([^)]*\)$/i;
-
-export function isSafeSmilTimingList(raw: string | null): boolean {
-  if (!raw) return true;
-  for (const part of raw.split(";")) {
-    const item = part.trim();
-    if (!item) continue;
-    if (
-      item.toLowerCase() !== "indefinite" &&
-      !SMIL_CLOCK.test(item) &&
-      !SMIL_SYNCBASE.test(item) &&
-      !SMIL_WALLCLOCK.test(item)
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
 
 const MATHML_ELEMENTS = new Set(
   list(
@@ -211,18 +181,4 @@ export function safeSvgHref(element: string, raw: string): string | null {
   if (element === "a") return safeLinkHref(value);
   if (value.startsWith("#")) return value;
   return SVG_IMAGE_HREF.has(element) ? safeImageSrc(value) : null;
-}
-
-export function isInteractiveSvgAnimation(
-  localName: string,
-  attributeName: string | null,
-  begin: string | null,
-  end: string | null,
-): boolean {
-  if (!SVG_ANIMATIONS.has(localName) && !SVG_ANIMATIONS.has(localName.toLowerCase())) return false;
-  const target = (attributeName ?? "").trim().toLowerCase();
-  if (target && (target.startsWith("on") || target === "href" || target === "xlink:href")) {
-    return true;
-  }
-  return !isSafeSmilTimingList(begin) || !isSafeSmilTimingList(end);
 }

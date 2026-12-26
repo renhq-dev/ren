@@ -3,12 +3,12 @@ import {
   applyInstructionsChange,
   emptyInstructions,
   parseAppliedOpens,
-  parseInstructionsChange,
   parseInstructionsFile,
   recordAppliedOpen,
   resolveLayers,
   type InstructionsFile,
 } from "./instructions.js";
+import { InstructionsChangeSchema } from "./plugin-rpc-schemas.js";
 
 const NOW = "2026-12-19T10:00:00.000Z";
 const entry = (text: string) => ({ text, updatedAt: NOW });
@@ -63,23 +63,32 @@ describe("instructions storage", () => {
   });
 
   it("accepts only well-formed changes", () => {
-    expect(parseInstructionsChange({ scope: "family", key: "opus", text: "x" })).toEqual({
-      scope: "family",
-      key: "opus",
-      text: "x",
-    });
-    expect(parseInstructionsChange({ scope: "model", key: "m", remove: true })).toEqual({
-      scope: "model",
-      key: "m",
-      remove: true,
-    });
-    expect(parseInstructionsChange({ scope: "profile", key: "x", text: "x" })).toBeNull();
-    expect(parseInstructionsChange({ scope: "family", key: " ", text: "x" })).toBeNull();
-    expect(parseInstructionsChange({ scope: "family", key: "opus" })).toBeNull();
     expect(
-      parseInstructionsChange({ scope: "family", key: "opus", text: "x".repeat(4001) }),
-    ).toBeNull();
-    expect(parseInstructionsChange(null)).toBeNull();
+      InstructionsChangeSchema.safeParse({ scope: "family", key: "opus", text: "x" }),
+    ).toMatchObject({
+      success: true,
+      data: { scope: "family", key: "opus", text: "x" },
+    });
+    expect(
+      InstructionsChangeSchema.safeParse({ scope: "model", key: "m", remove: true }),
+    ).toMatchObject({
+      success: true,
+      data: { scope: "model", key: "m", remove: true },
+    });
+    expect(
+      InstructionsChangeSchema.safeParse({ scope: "profile", key: "x", text: "x" }).success,
+    ).toBe(false);
+    expect(
+      InstructionsChangeSchema.safeParse({ scope: "family", key: " ", text: "x" }).success,
+    ).toBe(false);
+    expect(InstructionsChangeSchema.safeParse({ scope: "family", key: "opus" }).success).toBe(
+      false,
+    );
+    expect(
+      InstructionsChangeSchema.safeParse({ scope: "family", key: "opus", text: "x".repeat(4001) })
+        .success,
+    ).toBe(false);
+    expect(InstructionsChangeSchema.safeParse(null).success).toBe(false);
   });
 
   it("keeps the newest opens up to the cap", () => {

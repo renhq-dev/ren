@@ -6,7 +6,6 @@ import {
   emptyInstructions,
   instructionsEntry,
   parseAppliedOpens,
-  parseInstructionsChange,
   parseInstructionsFile,
   recordAppliedOpen,
   resolveLayers,
@@ -839,21 +838,10 @@ describe("protocol wire normalizers and Zod RPC schema fuzzing", () => {
             }
             if (totalEntries > 0) populatedFilesParsed += 1;
 
-            const parsedChange = parseInstructionsChange(rawChange);
             const zodChange = InstructionsChangeSchema.safeParse(rawChange);
-            if (parsedChange !== null && !zodChange.success) {
-              failFuzz(
-                "instructions",
-                seed,
-                "parseInstructionsChange accepted value rejected by Zod",
-                {
-                  rawChange,
-                  parsedChange,
-                },
-              );
-            }
-
-            const candidate = (parsedChange ?? rawChange) as InstructionsChange;
+            const candidate = (
+              zodChange.success ? zodChange.data : rawChange
+            ) as InstructionsChange;
             const snapshotBefore = JSON.stringify(file);
             const next = applyInstructionsChange(file, candidate, "2026-12-26T00:00:00.000Z");
             expect(JSON.stringify(file)).toBe(snapshotBefore);
@@ -956,7 +944,6 @@ describe("protocol wire normalizers and Zod RPC schema fuzzing", () => {
       );
       expect(mutated).toBe(empty);
       expect(Object.getPrototypeOf(mutated.harnesses)).toBe(Object.prototype);
-      expect(parseInstructionsChange({ scope: "harness", key, text: "evil" })).toBeNull();
       expect(
         InstructionsChangeSchema.safeParse({ scope: "harness", key, text: "evil" }).success,
       ).toBe(false);

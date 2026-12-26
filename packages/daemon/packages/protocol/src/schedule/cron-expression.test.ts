@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseCronExpression, validateCronExpression } from "./cron-expression.js";
+import {
+  CRON_FIELD_BOUNDS,
+  parseCronExpression,
+  parseCronFieldValues,
+  validateCronExpression,
+} from "./cron-expression.js";
 
 describe("cron expression parser", () => {
   it("matches structurally valid expressions", () => {
@@ -52,5 +57,12 @@ describe("cron expression parser", () => {
     expect(validateCronExpression("* * 31-1 * *")).toBe("Invalid cron day-of-month range");
     expect(validateCronExpression("* * * */0 *")).toBe("Invalid cron month step");
     expect(validateCronExpression("* * * * mon")).toBe("Invalid cron day-of-week value");
+  });
+
+  it("exposes sorted allowed values for shared field parsers", () => {
+    expect(parseCronFieldValues("30,0,15", CRON_FIELD_BOUNDS[0])).toEqual([0, 15, 30]);
+    expect(parseCronFieldValues("*/6", CRON_FIELD_BOUNDS[1])).toEqual([0, 6, 12, 18]);
+    expect(parseCronFieldValues("0/15", CRON_FIELD_BOUNDS[0])).toBeNull();
+    expect(parseCronFieldValues("60", CRON_FIELD_BOUNDS[0])).toBeNull();
   });
 });

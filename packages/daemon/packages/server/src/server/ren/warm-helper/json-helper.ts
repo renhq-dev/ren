@@ -93,15 +93,24 @@ function findExactModel(
   return direct ?? findNestedProviderModel(entries, provider, modelId);
 }
 
-function toCuratedCandidate(match: ModelMatch, preferLowThinking: boolean): HelperCandidate {
-  const thinkingOptionId = preferLowThinking ? selectLowThinkingOption(match.model) : undefined;
-  const modeId = selectSafeModeId(match.entry);
+function buildCandidate(
+  provider: string,
+  model: string | undefined,
+  thinkingOptionId: string | undefined,
+  entry?: ProviderSnapshotEntry,
+): HelperCandidate {
+  const modeId = selectSafeModeId(entry);
   return {
-    provider: match.entry.provider,
-    model: match.model.id,
+    provider,
+    ...(model ? { model } : {}),
     ...(thinkingOptionId ? { thinkingOptionId } : {}),
     ...(modeId ? { modeId } : {}),
   };
+}
+
+function toCuratedCandidate(match: ModelMatch, preferLowThinking: boolean): HelperCandidate {
+  const thinkingOptionId = preferLowThinking ? selectLowThinkingOption(match.model) : undefined;
+  return buildCandidate(match.entry.provider, match.model.id, thinkingOptionId, match.entry);
 }
 
 function dedupeCandidates(
@@ -132,57 +141,51 @@ function resolveConfiguredEntry(
     const modelEntry = configuredModel
       ? models.find((model) => model.id === configuredModel)
       : selectDefaultModel(models);
-    const modelId = configuredModel ?? modelEntry?.id;
-    const thinkingOptionId = resolveThinkingOptionId(modelEntry, configured.thinkingOptionId);
-    const modeId = selectSafeModeId(topLevel);
-    return {
+    return buildCandidate(
       provider,
-      ...(modelId ? { model: modelId } : {}),
-      ...(thinkingOptionId ? { thinkingOptionId } : {}),
-      ...(modeId ? { modeId } : {}),
-    };
+      configuredModel ?? modelEntry?.id,
+      resolveThinkingOptionId(modelEntry, configured.thinkingOptionId),
+      topLevel,
+    );
   }
 
   if (configuredModel) {
     const nested = findNestedProviderModel(modelEntries, provider, configuredModel);
     if (nested) {
-      const thinkingOptionId = resolveThinkingOptionId(nested.model, configured.thinkingOptionId);
-      const modeId = selectSafeModeId(nested.entry);
-      return {
-        provider: nested.entry.provider,
-        model: nested.model.id,
-        ...(thinkingOptionId ? { thinkingOptionId } : {}),
-        ...(modeId ? { modeId } : {}),
-      };
+      return buildCandidate(
+        nested.entry.provider,
+        nested.model.id,
+        resolveThinkingOptionId(nested.model, configured.thinkingOptionId),
+        nested.entry,
+      );
     }
   }
 
-  return {
-    provider,
-    ...(configuredModel ? { model: configuredModel } : {}),
-    ...(configured.thinkingOptionId ? { thinkingOptionId: configured.thinkingOptionId } : {}),
-  };
+  return buildCandidate(provider, configuredModel, configured.thinkingOptionId);
+}
+
+function enabledModelEntries(snapshot: RenProviderSnapshotResult): ProviderSnapshotEntry[] {
+  return snapshot.entries.filter((entry) => entry.enabled && (entry.models?.length ?? 0) > 0);
 }
 
 export function resolveConfiguredCandidates(
   snapshot: RenProviderSnapshotResult,
   configuredProviders: readonly ConfiguredCandidate[],
 ): HelperCandidate[] {
+  if (configuredProviders.length === 0) {
+    return findCuratedFallbacks(snapshot).map((match) => toCuratedCandidate(match, false));
+  }
   const enabledEntries = snapshot.entries.filter((entry) => entry.enabled);
   const modelEntries = enabledEntries.filter((entry) => (entry.models?.length ?? 0) > 0);
   const byProvider = new Map(enabledEntries.map((entry) => [entry.provider, entry]));
 
-  if (configuredProviders.length > 0) {
-    return dedupeCandidates(
-      configuredProviders.flatMap(
-        (configured) => resolveConfiguredEntry(configured, modelEntries, byProvider) ?? [],
-      ),
-      (candidate) =>
-        `${candidate.provider}\0${candidate.model ?? ""}\0${candidate.thinkingOptionId ?? ""}`,
-    );
-  }
-
-  return findCuratedFallbacks(snapshot).map((match) => toCuratedCandidate(match, false));
+  return dedupeCandidates(
+    configuredProviders.flatMap(
+      (configured) => resolveConfiguredEntry(configured, modelEntries, byProvider) ?? [],
+    ),
+    (candidate) =>
+      `${candidate.provider}\0${candidate.model ?? ""}\0${candidate.thinkingOptionId ?? ""}`,
+  );
 }
 
 export function resolvePinnedCandidates(
@@ -191,25 +194,23 @@ export function resolvePinnedCandidates(
   helper: Pick<WarmHelper, "skippedUntil">,
 ): HelperCandidate[] {
   const curated = findCuratedFallbacks(snapshot).map((match) => toCuratedCandidate(match, true));
-  let candidates: HelperCandidate[];
+  let candidates = curated;
   if (configuredModel) {
     const slash = configuredModel.indexOf("/");
     if (slash <= 0 || slash >= configuredModel.length - 1) return [];
     const provider = configuredModel.slice(0, slash);
     const modelId = configuredModel.slice(slash + 1);
-    const enabled = snapshot.entries.filter(
-      (entry) => entry.enabled && (entry.models?.length ?? 0) > 0,
-    );
+    const enabled = enabledModelEntries(snapshot);
     const match = findExactModel(enabled, provider, modelId);
-    const modeId = match
-      ? undefined
-      : selectSafeModeId(enabled.find((entry) => entry.provider === provider));
-    const pinned: HelperCandidate = match
+    const pinned = match
       ? toCuratedCandidate(match, true)
-      : { provider, model: modelId, ...(modeId ? { modeId } : {}) };
+      : buildCandidate(
+          provider,
+          modelId,
+          undefined,
+          enabled.find((entry) => entry.provider === provider),
+        );
     candidates = [pinned, ...curated];
-  } else {
-    candidates = curated;
   }
 
   return filterUnskipped(
@@ -294,36 +295,13 @@ function findBalancedContainerEnd(
   return -1;
 }
 
-function stripProtoKeys(root: unknown): void {
-  const stack: unknown[] = [root];
-  while (stack.length > 0) {
-    const current = stack.pop();
-    if (Array.isArray(current)) {
-      for (const item of current) {
-        if (item !== null && typeof item === "object") {
-          stack.push(item);
-        }
-      }
-    } else if (current !== null && typeof current === "object") {
-      const record = current as Record<string, unknown>;
-      if (Object.hasOwn(record, "__proto__")) {
-        Reflect.deleteProperty(record, "__proto__");
-      }
-      for (const value of Object.values(record)) {
-        if (value !== null && typeof value === "object") {
-          stack.push(value);
-        }
-      }
-    }
-  }
-}
-
 function parseJsonSafe(
   text: string,
 ): { ok: true; value: unknown } | { ok: false; skipInterior: boolean } {
   try {
-    const value: unknown = JSON.parse(text);
-    stripProtoKeys(value);
+    const value: unknown = JSON.parse(text, (key, val: unknown) =>
+      key === "__proto__" ? undefined : val,
+    );
     return { ok: true, value };
   } catch (error) {
     return { ok: false, skipInterior: error instanceof RangeError };
@@ -382,26 +360,20 @@ export function readJsonReply<T>(
       continue;
     }
     const ch = trimmed.charCodeAt(i);
-    if (ch === 0x5b) {
-      const end = findBalancedContainerEnd(trimmed, i, 0x5b, 0x5d, budget);
-      if (end === -1) continue;
-      attempts += 1;
-      const attempt = tryCandidate(trimmed.slice(i, end));
-      if (attempt.result !== null) return attempt.result;
-      if (attempt.skipInterior) {
-        i = end - 1;
-      }
-      continue;
-    }
-    if (ch !== 0x7b || !isJsonObjectStart(trimmed, i)) continue;
-    const end = findBalancedContainerEnd(trimmed, i, 0x7b, 0x7d, budget);
+    const closeCode = ch === 0x7b && isJsonObjectStart(trimmed, i) ? 0x7d : ch === 0x5b ? 0x5d : 0;
+    if (!closeCode) continue;
+    const end = findBalancedContainerEnd(trimmed, i, ch, closeCode, budget);
     if (end === -1) continue;
     attempts += 1;
-    const attempt = tryCandidate(trimmed.slice(i, end));
-    if (attempt.result !== null) return attempt.result;
-    if (attempt.skipInterior) {
-      i = end - 1;
+    const candidate = trimmed.slice(i, end);
+    if (ch === 0x5b) {
+      const parsed = parseJsonSafe(candidate);
+      if (parsed.ok || parsed.skipInterior) i = end - 1;
+      continue;
     }
+    const attempt = tryCandidate(candidate);
+    if (attempt.result !== null) return attempt.result;
+    if (attempt.skipInterior) i = end - 1;
   }
   return null;
 }

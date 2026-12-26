@@ -6,6 +6,7 @@ import type {
   PrStatus,
   WakeEvent,
 } from "@ren/protocol/ren/pr-watch";
+import { sliceSafeHead } from "../utils.js";
 import type {
   CommitTarget,
   CommitTargets,
@@ -123,14 +124,7 @@ function excerpt(body: string): string {
     .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (flat.length <= EXCERPT_CHARS) return flat;
-  let end = EXCERPT_CHARS - 1;
-  const lastCode = flat.charCodeAt(end - 1);
-  const nextCode = flat.charCodeAt(end);
-  if (lastCode >= 0xd800 && lastCode <= 0xdbff && nextCode >= 0xdc00 && nextCode <= 0xdfff) {
-    end -= 1;
-  }
-  return `${flat.slice(0, end)}…`;
+  return flat.length <= EXCERPT_CHARS ? flat : `${sliceSafeHead(flat, EXCERPT_CHARS - 1)}…`;
 }
 
 function isQuietReview(activity: PrActivity): boolean {

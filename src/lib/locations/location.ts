@@ -17,6 +17,7 @@ import {
 import { formatHomePath } from "../links";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
+import { parseGitRemoteLocation } from "@ren/protocol/git-remote";
 import { locationKey, type NewThreadLocation } from "@ren/protocol/ren/sidebar";
 
 type CatalogGroup = NewThreadCatalog["activeGroups"][number];
@@ -159,22 +160,18 @@ const REPO_HOSTS: Partial<Record<string, RepoHost>> = {
   "gitlab.com": "gitlab",
 };
 
-const REMOTE_RE =
-  /^(?:git@([^:/]+):|(?:https?|ssh):\/\/(?:git@)?([^/:]+)(?::\d+)?\/)(.+?)(?:\.git)?\/?$/i;
-
 export function parseRepoRemote(
   remoteUrl: string | null | undefined,
 ): { host: RepoHost; slug: string; url: string } | null {
-  const match = remoteUrl ? REMOTE_RE.exec(remoteUrl.trim()) : null;
-  if (!match) return null;
-  const domain = (match.at(1) ?? match.at(2) ?? "").toLowerCase();
-  const host = REPO_HOSTS[domain];
-  const slug = match[3];
-  if (!slug) return null;
-  const parts = slug.split("/");
-  if (!host || parts.some((part) => !part)) return null;
+  if (!remoteUrl) return null;
+  const parsed = parseGitRemoteLocation(remoteUrl);
+  if (!parsed) return null;
+  const host = REPO_HOSTS[parsed.host];
+  if (!host) return null;
+  const parts = parsed.path.split("/");
+  if (parts.some((part) => !part)) return null;
   if (host === "github" ? parts.length !== 2 : parts.length < 2) return null;
-  return { host, slug, url: `https://${domain}/${slug}` };
+  return { host, slug: parsed.path, url: `https://${parsed.host}/${parsed.path}` };
 }
 
 function countAheadBehind(git: RenWorkspace["gitRuntime"]): { ahead: number; behind: number } {

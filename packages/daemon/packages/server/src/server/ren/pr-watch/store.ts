@@ -6,6 +6,7 @@ import {
   PrStatusSchema,
   WakeEventKindSchema,
   WakeEventSchema,
+  WakeViewSchema,
 } from "@ren/protocol/ren/plugin-rpc-schemas";
 import { isRecord } from "@ren/protocol/ren/records";
 import { z } from "zod";
@@ -25,13 +26,8 @@ export function emptyState(): WatchStateFile {
   return { version: 1, watches: [] };
 }
 
-const WakeRecordSchema = z.object({
-  seq: z.number(),
-  messageId: z.string(),
-  at: z.string(),
-  events: z.array(WakeEventSchema),
+export const WakeRecordSchema = WakeViewSchema.extend({
   sent: z.boolean(),
-  ending: EndReasonSchema.nullable(),
 });
 
 const PendingBatchSchema = z
@@ -42,7 +38,7 @@ const PendingBatchSchema = z
   })
   .nullable();
 
-const PrCursorSchema = z.object({
+export const PrCursorSchema = z.object({
   baselined: z.boolean(),
   head: z.string().nullable(),
   failedKeys: z.array(z.string()),
@@ -59,7 +55,7 @@ const PrCursorSchema = z.object({
   done: z.boolean(),
 });
 
-const WatchSchema = z.object({
+export const WatchSchema = z.object({
   id: z.string(),
   agentId: z.string(),
   prs: z.array(z.string()),
@@ -76,7 +72,7 @@ const WatchSchema = z.object({
   statuses: z.record(z.string(), PrStatusSchema),
   pending: PendingBatchSchema,
   wakes: z.array(WakeRecordSchema),
-}) satisfies z.ZodType<Watch>;
+});
 
 export async function loadState(file: string): Promise<WatchStateFile> {
   let raw: string;

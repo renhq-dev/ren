@@ -1,28 +1,7 @@
 import { z } from "zod";
-import type { AutoPick } from "./auto-model.js";
-import {
-  API_KEY_HARNESSES,
-  HARNESS_KEY_MODES,
-  type HarnessKeyChange,
-  type HarnessKeyView,
-} from "./credentials.js";
-import {
-  MAX_INSTRUCTIONS,
-  type AppliedOpen,
-  type InstructionsChange,
-  type InstructionsFile,
-} from "./instructions.js";
-import {
-  END_REASONS,
-  WAKE_EVENTS,
-  type CheckBrief,
-  type PrStatus,
-  type WakeEvent,
-  type WakeView,
-  type WatchView,
-} from "./pr-watch.js";
-import type { SidebarSaveResult, SidebarState } from "./sidebar.js";
-import type { HostSkills, HostSkillsChange } from "./skills.js";
+import { API_KEY_HARNESSES, HARNESS_KEY_MODES } from "./credentials.js";
+import { MAX_INSTRUCTIONS } from "./instructions.js";
+import { END_REASONS, WAKE_EVENTS } from "./pr-watch.js";
 
 export const EmptyRpcInputSchema = z.strictObject({});
 
@@ -31,7 +10,7 @@ export const AutoPickSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("none") }),
   z.object({ kind: z.literal("loading") }),
   z.object({ kind: z.literal("not-installed") }),
-]) satisfies z.ZodType<AutoPick>;
+]);
 
 export const ApiKeyHarnessSchema = z.enum(API_KEY_HARNESSES);
 export const HarnessKeyModeSchema = z.enum(HARNESS_KEY_MODES);
@@ -41,11 +20,11 @@ export const HarnessKeyViewSchema = z.object({
   hint: z.string().nullable(),
   mode: HarnessKeyModeSchema,
   keySince: z.string().nullable(),
-}) satisfies z.ZodType<HarnessKeyView>;
+});
 
 export const HarnessKeyChangeSchema = HarnessKeyViewSchema.extend({
   changed: z.boolean(),
-}) satisfies z.ZodType<HarnessKeyChange>;
+});
 
 const MAX_INSTRUCTION_KEY_LENGTH = 200;
 const FORBIDDEN_RECORD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -66,7 +45,7 @@ export const InstructionsFileSchema = z.object({
   harnesses: z.record(z.string(), InstructionsEntrySchema),
   families: z.record(z.string(), InstructionsEntrySchema),
   models: z.record(z.string(), InstructionsEntrySchema),
-}) satisfies z.ZodType<InstructionsFile>;
+});
 
 export const InstructionsChangeSchema = z.union(
   [
@@ -82,12 +61,12 @@ export const InstructionsChangeSchema = z.union(
     }),
   ],
   { error: "Invalid instructions change" },
-) satisfies z.ZodType<InstructionsChange>;
+);
 
 export const AppliedOpenSchema = z.object({
   provider: z.string(),
   at: z.string(),
-}) satisfies z.ZodType<AppliedOpen>;
+});
 
 export const CheckStateSchema = z.enum([
   "pending",
@@ -118,7 +97,7 @@ export const CheckBriefSchema = z.object({
   name: z.string(),
   url: z.string().nullable(),
   description: z.string().nullable(),
-}) satisfies z.ZodType<CheckBrief>;
+});
 
 export const WakeEventSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -187,7 +166,7 @@ export const WakeEventSchema = z.discriminatedUnion("kind", [
     ...EventRefFields,
     message: z.string(),
   }),
-]) satisfies z.ZodType<WakeEvent>;
+]);
 
 export const PrStatusSchema = z.object({
   url: z.string(),
@@ -221,7 +200,7 @@ export const PrStatusSchema = z.object({
     .nullable(),
   fetchedAt: z.string(),
   error: z.string().nullable(),
-}) satisfies z.ZodType<PrStatus>;
+});
 
 export const WakeViewSchema = z.object({
   seq: z.number(),
@@ -229,7 +208,7 @@ export const WakeViewSchema = z.object({
   at: z.string(),
   events: z.array(WakeEventSchema),
   ending: EndReasonSchema.nullable(),
-}) satisfies z.ZodType<WakeView>;
+});
 
 export const WatchedStatusSchema = PrStatusSchema.extend({
   watching: z.boolean(),
@@ -250,16 +229,16 @@ export const WatchViewSchema = z.object({
   endDetail: z.string().nullable(),
   statuses: z.array(WatchedStatusSchema),
   wakes: z.array(WakeViewSchema),
-}) satisfies z.ZodType<WatchView>;
+});
 
-const SidebarFolderSchema = z.object({
+export const SidebarFolderSchema = z.object({
   id: z.string(),
   name: z.string(),
 });
 
-const SidebarSortModeSchema = z.enum(["attention", "recent", "name"]);
+export const SidebarSortModeSchema = z.enum(["attention", "recent", "name"]);
 
-const NewThreadLocationSchema = z.discriminatedUnion("kind", [
+export const NewThreadLocationSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("workspace"),
     workspaceId: z.string(),
@@ -281,13 +260,13 @@ const NewThreadLocationSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
-const HarnessDraftPrefSchema = z.object({
+export const HarnessDraftPrefSchema = z.object({
   modelId: z.string().exactOptional(),
   thinkingOptionId: z.string().nullable().exactOptional(),
   modeId: z.string().nullable().exactOptional(),
 });
 
-const ProjectDefaultSchema = z.discriminatedUnion("kind", [
+export const ProjectDefaultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("harness"), provider: z.string() }),
   z.object({ kind: z.literal("profile"), profileId: z.string() }),
 ]);
@@ -308,7 +287,7 @@ export const SidebarStateSchema = z.object({
   usageOrder: z.array(z.string()).exactOptional(),
   usageHidden: z.array(z.string()).exactOptional(),
   projectDefaults: z.record(z.string(), ProjectDefaultSchema).exactOptional(),
-}) satisfies z.ZodType<SidebarState>;
+});
 
 export const SidebarSaveInputSchema = SidebarStateSchema.partial().extend({
   rev: z.number(),
@@ -317,7 +296,7 @@ export const SidebarSaveInputSchema = SidebarStateSchema.partial().extend({
 export const SidebarSaveResultSchema = z.object({
   saved: z.boolean(),
   state: SidebarStateSchema,
-}) satisfies z.ZodType<SidebarSaveResult>;
+});
 
 export const HostSkillSchema = z.object({
   name: z.string(),
@@ -335,12 +314,12 @@ export const BuiltInSkillSchema = HostSkillSchema.extend({
 export const HostSkillsSchema = z.object({
   builtIn: z.array(BuiltInSkillSchema),
   personal: z.array(HostSkillSchema),
-}) satisfies z.ZodType<HostSkills>;
+});
 
 export const HostSkillsChangeSchema = z.object({
   skills: HostSkillsSchema,
   confirm: z.array(z.string()),
-}) satisfies z.ZodType<HostSkillsChange>;
+});
 
 export const REN_PLUGIN_RPC_SCHEMAS = {
   "ren-pr-watch": {

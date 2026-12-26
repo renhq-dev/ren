@@ -1,11 +1,12 @@
-interface CronFieldBounds {
-  min: number;
-  max: number;
-  name: string;
+export interface CronFieldBounds {
+  readonly min: number;
+  readonly max: number;
+  readonly name: string;
 }
 
 export interface CronFieldMatcher {
   isWildcard: boolean;
+  readonly values: readonly number[];
   matches(value: number): boolean;
 }
 
@@ -17,7 +18,7 @@ export interface ParsedCronExpression {
   dayOfWeek: CronFieldMatcher;
 }
 
-const CRON_FIELD_BOUNDS: CronFieldBounds[] = [
+export const CRON_FIELD_BOUNDS: readonly CronFieldBounds[] = [
   { min: 0, max: 59, name: "minute" },
   { min: 0, max: 23, name: "hour" },
   { min: 1, max: 31, name: "day-of-month" },
@@ -103,10 +104,22 @@ function parseField(source: string, bounds: CronFieldBounds): CronFieldMatcher {
 
   return {
     isWildcard: trimmed.startsWith("*"),
+    values: [...allowed].sort((a, b) => a - b),
     matches(value: number): boolean {
       return allowed.has(value);
     },
   };
+}
+
+export function parseCronFieldValues(
+  source: string,
+  bounds: CronFieldBounds,
+): readonly number[] | null {
+  try {
+    return parseField(source, bounds).values;
+  } catch {
+    return null;
+  }
 }
 
 export function parseCronExpression(expression: string): ParsedCronExpression {

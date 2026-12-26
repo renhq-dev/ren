@@ -1,3 +1,14 @@
+import {
+  BOOTSTRAP_SCRIPTS,
+  DATA_SCRIPT_TYPES,
+  HTML_NS,
+  isInteractiveSvgAnimation,
+  isSafeSmilTimingList,
+  MATHML_NS,
+  SVG_ANIMATIONS,
+  SVG_NS,
+  XLINK_NS,
+} from "@ren/protocol/ren/visual-policy";
 import { t } from "../i18n/runtime";
 import { openExternalUrl } from "../links";
 import { onSurfaceChange } from "../surface";
@@ -7,25 +18,16 @@ import { isSafeCssUrl, VISUAL_ROOT_CLASS } from "./visualCssPolicy";
 import {
   ARIA_OR_DATA_ATTR,
   BASE_SHADOW_CSS,
-  BOOTSTRAP_SCRIPTS,
-  DATA_SCRIPT_TYPES,
   DROP_ELEMENTS,
-  HTML_NS,
   isAllowedHtmlAttr,
   isAllowedVisualElement,
-  isInteractiveSvgAnimation,
-  isSafeSmilTimingList,
   MATHML_ATTRIBUTES,
-  MATHML_NS,
   OPEN_TAGS,
   safeImageSrc,
   safeLinkHref,
   safeSvgHref,
   SVG_ANIMATABLE_ATTRS,
-  SVG_ANIMATIONS,
   SVG_ATTRIBUTES,
-  SVG_NS,
-  XLINK_NS,
 } from "./visualShadowPolicy";
 import { formatVisualThemeCss, readBlackVisualThemeVars } from "./visualTheme";
 
@@ -52,7 +54,9 @@ export function detectVisualMode(doc: Document): VisualMode {
     if (name === "ren-visual-mode" && content === "interactive") return "interactive";
   }
   for (const script of Array.from(doc.querySelectorAll("script"))) {
-    if (BOOTSTRAP_SCRIPTS.has(script.getAttribute("id") ?? "")) continue;
+    if (script.namespaceURI === HTML_NS && BOOTSTRAP_SCRIPTS.has(script.getAttribute("id") ?? "")) {
+      continue;
+    }
     const type = (script.getAttribute("type") ?? "").trim().toLowerCase();
     if (!DATA_SCRIPT_TYPES.has(type)) return "interactive";
   }
@@ -62,7 +66,6 @@ export function detectVisualMode(doc: Document): VisualMode {
       if (attr.name.toLowerCase().startsWith("on")) return "interactive";
     }
     if (
-      el.namespaceURI === SVG_NS &&
       isInteractiveSvgAnimation(
         el.localName,
         el.getAttribute("attributeName"),
@@ -210,6 +213,25 @@ function cloneTree(fromRoot: Node, intoRoot: Node, target: Document): void {
   }
 }
 
+let cachedThemeRaw: string | null = null;
+let cachedThemeClean: string | null = null;
+let cachedThemeSheetCtor: unknown = null;
+
+function sanitizeVerifiedSheet(sheet: string, isTheme: boolean): string | null {
+  const sheetCtor = (globalThis as { CSSStyleSheet?: unknown }).CSSStyleSheet;
+  if (isTheme && sheet === cachedThemeRaw && sheetCtor === cachedThemeSheetCtor) {
+    return cachedThemeClean;
+  }
+  const clean = sanitizeStylesheet(sheet);
+  const verified = clean && verifyCss(clean) ? clean : null;
+  if (isTheme) {
+    cachedThemeRaw = sheet;
+    cachedThemeClean = verified;
+    cachedThemeSheetCtor = sheetCtor;
+  }
+  return verified;
+}
+
 export function sanitizeVisual(source: Document, target: Document): SanitizedVisual {
   const root = target.createElement("div");
   const body = (source as { body?: HTMLElement | null }).body ?? null;
@@ -225,8 +247,8 @@ export function sanitizeVisual(source: Document, target: Document): SanitizedVis
   const sanitizedSheets: string[] = [];
   let themeEnd: number | undefined;
   for (const { sheet, isTheme } of styleSources(source)) {
-    const clean = sanitizeStylesheet(sheet);
-    if (!clean || !verifyCss(clean)) continue;
+    const clean = sanitizeVerifiedSheet(sheet, isTheme);
+    if (!clean) continue;
     sanitizedSheets.push(clean);
     if (isTheme && themeEnd === undefined) {
       themeEnd = sanitizedSheets.join("\n").length;
@@ -236,8 +258,12 @@ export function sanitizeVisual(source: Document, target: Document): SanitizedVis
   return { css, ...(themeEnd !== undefined ? { themeEnd } : {}), content };
 }
 
-export function analyzeVisual(html: string, fetchToken: string): VisualAnalysis {
-  const stripped = stripVisualBridge(html, fetchToken);
+export function analyzeVisual(
+  html: string,
+  fetchToken: string,
+  preStripped?: string | null,
+): VisualAnalysis {
+  const stripped = preStripped !== undefined ? preStripped : stripVisualBridge(html, fetchToken);
   const Parser = (globalThis as { DOMParser?: typeof DOMParser }).DOMParser;
   if (stripped === null || !Parser || typeof document === "undefined") {
     return { mode: "interactive", visual: null };

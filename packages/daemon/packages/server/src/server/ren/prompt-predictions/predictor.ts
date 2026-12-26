@@ -22,6 +22,7 @@ import {
 } from "./habits.js";
 import { loadSnapshot } from "../auto-rpc.js";
 import { renStateDir } from "../state-dir.js";
+import { sliceSafeHead, sliceSafeTail, stripControlChars } from "../utils.js";
 import type { PredictionStore } from "./store.js";
 
 export const LOG_PREFIX = "[ren-prompt-predictions]";
@@ -153,41 +154,16 @@ export function resolvePredictionCandidates(
   return resolvePinnedCandidates(snapshot, configuredModel, helper);
 }
 
-function stripControlChars(text: string): string {
-  let out = "";
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) continue;
-    out += text.charAt(i);
-  }
-  return out;
-}
-
-function isSurrogatePairAt(text: string, highIndex: number): boolean {
-  if (highIndex < 0 || highIndex + 1 >= text.length) return false;
-  const high = text.charCodeAt(highIndex);
-  const low = text.charCodeAt(highIndex + 1);
-  return high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff;
-}
-
 function clipTail(text: string, maxChars: number): string {
   const trimmed = text.trim();
   if (trimmed.length <= maxChars) return trimmed;
-  let start = trimmed.length - (maxChars - 1);
-  if (start > 0 && isSurrogatePairAt(trimmed, start - 1)) {
-    start += 1;
-  }
-  return `…${trimmed.slice(start).trimStart()}`;
+  return `…${sliceSafeTail(trimmed, maxChars - 1).trimStart()}`;
 }
 
 function clipHead(text: string, maxChars: number): string {
   const normalized = text.replace(/\s+/g, " ").trim();
   if (normalized.length <= maxChars) return normalized;
-  let end = maxChars - 1;
-  if (end > 0 && isSurrogatePairAt(normalized, end - 1)) {
-    end -= 1;
-  }
-  return `${normalized.slice(0, end).trimEnd()}…`;
+  return `${sliceSafeHead(normalized, maxChars - 1).trimEnd()}…`;
 }
 
 function isScheduledSystemTrigger(item: TimelineEntryLike["item"] | undefined): boolean {

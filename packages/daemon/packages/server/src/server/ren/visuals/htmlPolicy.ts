@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tokenizeCss } from "@ren/protocol/ren/visual-css-syntax";
 
 export const CANVAS_WIDTH = 640;
 export const MAX_HTML_BYTES = 8 * 1024 * 1024;
@@ -9,9 +10,7 @@ export const MAX_HTML_DEPTH = 512;
 
 export class VisualValidationError extends Error {}
 
-export const HTML_NS = "http://www.w3.org/1999/xhtml";
 export const MODE_META = '<meta name="ren-visual-mode" content="interactive">';
-export const DATA_SCRIPT_TYPES = new Set(["application/json", "application/ld+json"]);
 
 export const IMAGE_MIME: Record<string, string> = {
   ".png": "image/png",
@@ -35,29 +34,6 @@ const CSS_URL_FUNCS = new Set([
   "cross-fade",
   "-webkit-cross-fade",
 ]);
-export const SVG_ANIMATIONS = new Set(["animate", "animatetransform", "animatemotion", "set"]);
-const SMIL_CLOCK =
-  /^[+-]?(?:(?:\d+:)?\d{1,2}:\d{2}(?:\.\d+)?|(?:\d+(?:\.\d+)?|\.\d+)(?:h|min|ms|s)?)$/i;
-const SMIL_SYNCBASE =
-  /^[a-z_][\w.-]*\.(?:begin|end|repeat\(\d+\))(?:\s*[+-]\s*(?:(?:\d+:)?\d{1,2}:\d{2}(?:\.\d+)?|(?:\d+(?:\.\d+)?|\.\d+)(?:h|min|ms|s)?))?$/i;
-const SMIL_WALLCLOCK = /^wallclock\([^)]*\)$/i;
-
-export function isSafeSmilTimingList(raw: string | null): boolean {
-  if (!raw) return true;
-  for (const part of raw.split(";")) {
-    const item = part.trim();
-    if (!item) continue;
-    if (
-      item.toLowerCase() !== "indefinite" &&
-      !SMIL_CLOCK.test(item) &&
-      !SMIL_SYNCBASE.test(item) &&
-      !SMIL_WALLCLOCK.test(item)
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
 
 export const THEME_STYLE = `<style id="ren-visual-theme">
 :root {
@@ -233,230 +209,98 @@ export function srcsetUrls(srcset: string): string[] {
 }
 
 export function scanCssSecurity(css: string, refs: AssetRefs): string | null {
-  const s = css.replace(/\r\n?|\f/g, "\n").replace(/\0/g, "\uFFFD");
-  const len = s.length;
-  let i = 0;
   let viewportUnit: string | null = null;
   let expectImportTarget = false;
   const funcStack: { name: string; argTokens: number }[] = [];
-  const at = (n = 0) => s[i + n] ?? "";
-  const isDigit = (c: string) => c >= "0" && c <= "9";
-  const isHex = (c: string) => isDigit(c) || (c >= "a" && c <= "f") || (c >= "A" && c <= "F");
-  const isWs = (c: string) => c === " " || c === "\t" || c === "\n";
-  const isNameStart = (c: string) =>
-    (c >= "a" && c <= "z") ||
-    (c >= "A" && c <= "Z") ||
-    c === "_" ||
-    (c !== "" && c.charCodeAt(0) >= 0x80);
-  const isName = (c: string) => isNameStart(c) || isDigit(c) || c === "-";
-  const validEscape = (a: string, b: string) => a === "\\" && b !== "\n";
-  const startsIdent = (a: string, b: string, c: string) =>
-    a === "-"
-      ? isNameStart(b) || b === "-" || validEscape(b, c)
-      : isNameStart(a) || validEscape(a, b);
-
-  const readEscape = (): string => {
-    const c = at();
-    if (c === "") return "\uFFFD";
-    if (isHex(c)) {
-      let hex = "";
-      while (hex.length < 6 && isHex(at())) hex += s[i++];
-      if (isWs(at())) i++;
-      const code = Number.parseInt(hex, 16);
-      if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return "\uFFFD";
-      return String.fromCodePoint(code);
-    }
-    i++;
-    return c;
-  };
-
-  const readIdent = (): string => {
-    let out = "";
-    while (i < len) {
-      const c = at();
-      if (isName(c)) {
-        out += c;
-        i++;
-      } else if (validEscape(c, at(1))) {
-        i++;
-        out += readEscape();
-      } else {
-        break;
-      }
-    }
-    return out;
-  };
-
-  const readString = (quote: string): string => {
-    let out = "";
-    while (i < len) {
-      const c = at();
-      i++;
-      if (c === quote) return out;
-      if (c === "\n") {
-        i--;
-        return out;
-      }
-      if (c === "\\") {
-        if (at() === "") continue;
-        if (at() === "\n") {
-          i++;
-          continue;
-        }
-        out += readEscape();
-        continue;
-      }
-      out += c;
-    }
-    return out;
-  };
-
-  const readUnquotedUrl = (): string => {
-    while (isWs(at())) i++;
-    let out = "";
-    while (i < len) {
-      const c = at();
-      if (c === ")") {
-        i++;
-        return out.trim();
-      }
-      if (c === "\\") {
-        if (validEscape(c, at(1))) {
-          i++;
-          out += readEscape();
-          continue;
-        }
-        i++;
-        continue;
-      }
-      out += c;
-      i++;
-    }
-    return out.trim();
-  };
-
   const noteArgToken = () => {
     const top = funcStack.at(-1);
     if (top) top.argTokens += 1;
   };
-
-  while (i < len) {
-    const c = at();
-    if (c === "/" && at(1) === "*") {
-      const end = s.indexOf("*/", i + 2);
-      i = end < 0 ? len : end + 2;
-      continue;
-    }
-    if (c === "<" && s.startsWith("<!--", i)) {
-      i += 4;
-      continue;
-    }
-    if (c === "-" && at(1) === "-" && at(2) === ">") {
-      i += 3;
-      continue;
-    }
-    if (isWs(c)) {
-      i++;
-      continue;
-    }
-    if (c === '"' || c === "'") {
-      i++;
-      const str = readString(c);
+  for (const tok of tokenizeCss(css)) {
+    if (tok.t === "ws" || tok.t === "cdo" || tok.t === "cdc") continue;
+    if (tok.t === "str") {
       noteArgToken();
       const top = funcStack.at(-1);
       if (expectImportTarget) {
         expectImportTarget = false;
-        checkAssetRef(str, refs, false);
+        checkAssetRef(tok.v, refs, false);
       } else if (
         top &&
         (top.name === "url" || top.name === "import-url" || CSS_URL_FUNCS.has(top.name))
       ) {
-        checkAssetRef(str, refs, top.name !== "import-url");
+        checkAssetRef(tok.v, refs, top.name !== "import-url");
       }
       continue;
     }
-    if (c === "@") {
-      i++;
+    if (tok.t === "url") {
+      const forImport = expectImportTarget;
       expectImportTarget = false;
-      if (startsIdent(at(), at(1), at(2))) {
-        if (readIdent().toLowerCase() === "import") expectImportTarget = true;
+      noteArgToken();
+      checkAssetRef(tok.v, refs, !forImport);
+      continue;
+    }
+    if (tok.t === "bad") {
+      const forImport = expectImportTarget;
+      expectImportTarget = false;
+      noteArgToken();
+      const top = funcStack.at(-1);
+      if (
+        tok.kind === "url" ||
+        forImport ||
+        (top && (top.name === "url" || top.name === "import-url" || CSS_URL_FUNCS.has(top.name)))
+      ) {
+        refs.unresolved.add("url(...)");
       }
       continue;
     }
-    if (c === ";") {
-      expectImportTarget = false;
-      i++;
+    if (tok.t === "at") {
+      expectImportTarget = tok.v.toLowerCase() === "import";
       continue;
     }
-    if (c === "(") {
+    if (tok.t === ";") {
+      expectImportTarget = false;
+      continue;
+    }
+    if (tok.t === "(") {
       noteArgToken();
       funcStack.push({ name: "", argTokens: 0 });
-      i++;
       continue;
     }
-    if (c === ")") {
+    if (tok.t === ")") {
       const popped = funcStack.pop();
       if (popped?.name === "attr" && popped.argTokens > 1) {
         refs.unresolved.add("attr(...)");
       }
-      i++;
       continue;
     }
-    if (
-      isDigit(c) ||
-      ((c === "+" || c === "-") && (isDigit(at(1)) || (at(1) === "." && isDigit(at(2))))) ||
-      (c === "." && isDigit(at(1)))
-    ) {
-      const numStart = i;
-      if (c === "+" || c === "-") i++;
-      while (isDigit(at())) i++;
-      if (at() === "." && isDigit(at(1))) {
-        i++;
-        while (isDigit(at())) i++;
-      }
-      if (
-        (at() === "e" || at() === "E") &&
-        (isDigit(at(1)) || ((at(1) === "+" || at(1) === "-") && isDigit(at(2))))
-      ) {
-        i += 2;
-        while (isDigit(at())) i++;
-      }
-      const numText = s.slice(numStart, i);
-      if (startsIdent(at(), at(1), at(2))) {
-        const unit = readIdent();
-        if (viewportUnit === null && VIEWPORT_HEIGHT_UNIT_NAME.test(unit)) {
-          viewportUnit = `${numText}${unit}`;
-        }
+    if (tok.t === "dim") {
+      if (viewportUnit === null && VIEWPORT_HEIGHT_UNIT_NAME.test(tok.u)) {
+        viewportUnit = `${tok.r}${tok.u}`;
       }
       noteArgToken();
       expectImportTarget = false;
       continue;
     }
-    if (startsIdent(c, at(1), at(2))) {
-      const ident = readIdent().toLowerCase();
-      if (at() === "(") {
-        i++;
-        const forImport = expectImportTarget;
-        expectImportTarget = false;
-        if (ident === "url") {
-          while (isWs(at())) i++;
-          if (at() === '"' || at() === "'") {
-            funcStack.push({ name: forImport ? "import-url" : "url", argTokens: 0 });
-          } else {
-            checkAssetRef(readUnquotedUrl(), refs, !forImport);
-          }
-        } else {
-          noteArgToken();
-          funcStack.push({ name: ident, argTokens: 0 });
-        }
+    if (tok.t === "fn") {
+      const ident = tok.v.toLowerCase();
+      const forImport = expectImportTarget;
+      expectImportTarget = false;
+      if (ident === "url") {
+        funcStack.push({ name: forImport ? "import-url" : "url", argTokens: 0 });
       } else {
         noteArgToken();
-        expectImportTarget = false;
+        funcStack.push({ name: ident, argTokens: 0 });
       }
       continue;
     }
     noteArgToken();
-    i++;
+    expectImportTarget = false;
+  }
+  while (funcStack.length > 0) {
+    const popped = funcStack.pop();
+    if (popped?.name === "attr" && popped.argTokens > 1) {
+      refs.unresolved.add("attr(...)");
+    }
   }
   return viewportUnit;
 }

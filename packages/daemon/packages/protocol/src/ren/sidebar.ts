@@ -1,59 +1,26 @@
+import type { z } from "zod";
+import type {
+  HarnessDraftPrefSchema,
+  NewThreadLocationSchema,
+  ProjectDefaultSchema,
+  SidebarFolderSchema,
+  SidebarSaveResultSchema,
+  SidebarSortModeSchema,
+  SidebarStateSchema,
+} from "./plugin-rpc-schemas.js";
 import { asRecord, isRecord } from "./records.js";
 
 export const SIDEBAR_PLUGIN_ID = "ren-sidebar";
 export const MAX_FOLDER_ID_LEN = 64;
 export const MAX_FOLDER_NAME_LEN = 48;
 
-export interface SidebarFolder {
-  id: string;
-  name: string;
-}
-
-export type SidebarSortMode = "attention" | "recent" | "name";
-
-export type NewThreadLocation =
-  | { kind: "workspace"; workspaceId: string; projectId?: string | null; label?: string }
-  | { kind: "worktree"; projectId: string; label?: string; serverId?: string }
-  | {
-      kind: "directory";
-      projectId?: string | null;
-      directoryPath: string;
-      label?: string;
-      serverId?: string;
-    };
-
-export interface HarnessDraftPref {
-  modelId?: string;
-  thinkingOptionId?: string | null;
-  modeId?: string | null;
-}
-
-export type ProjectDefault =
-  | { kind: "harness"; provider: string }
-  | { kind: "profile"; profileId: string };
-
-export interface SidebarState {
-  version: 1;
-  rev: number;
-  folders: SidebarFolder[];
-  agentFolders: Record<string, string>;
-  pinnedIds: string[];
-  unreadIds: string[];
-  sortMode: SidebarSortMode;
-  recentDestinations: NewThreadLocation[];
-  lastProvider: string | null;
-  providerPrefs: Record<string, HarnessDraftPref>;
-  usagePins?: string[];
-  usageUnpinned?: string[];
-  usageOrder?: string[];
-  usageHidden?: string[];
-  projectDefaults?: Record<string, ProjectDefault>;
-}
-
-export interface SidebarSaveResult {
-  saved: boolean;
-  state: SidebarState;
-}
+export type SidebarFolder = z.infer<typeof SidebarFolderSchema>;
+export type SidebarSortMode = z.infer<typeof SidebarSortModeSchema>;
+export type NewThreadLocation = z.infer<typeof NewThreadLocationSchema>;
+export type HarnessDraftPref = z.infer<typeof HarnessDraftPrefSchema>;
+export type ProjectDefault = z.infer<typeof ProjectDefaultSchema>;
+export type SidebarState = z.infer<typeof SidebarStateSchema>;
+export type SidebarSaveResult = z.infer<typeof SidebarSaveResultSchema>;
 
 export const DEFAULT_SIDEBAR_STATE: SidebarState = {
   version: 1,

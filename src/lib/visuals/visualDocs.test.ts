@@ -212,5 +212,22 @@ describe("visualDocs cache & multi-host loading", () => {
     expect(instantiateVisualDoc(commentedTemplate!, "tok-many-2", { "--bg": "#0f1217" })).toContain(
       '<style id="ren-visual-surface">:root{--bg:#0f1217;}</style>',
     );
+
+    const analyze = vi.fn((_html: string, _token: string, stripped?: string | null) => ({
+      stripped,
+    }));
+    const currentBridgeServer = vi.fn(async (url: string, _init: { signal: AbortSignal }) => {
+      const token = new URL(url, "http://ren.test").searchParams.get("token") ?? "";
+      return {
+        ok: true,
+        headers: new Headers({ "Content-Security-Policy": CSP }),
+        text: async () => injectVisualBridge(raw, token),
+      };
+    });
+    const currentDocs = createVisualDocs(VISUAL_DOC_LIMIT, currentBridgeServer, analyze);
+    const entry = await currentDocs.fetchDoc("/v/current.html");
+    expect(entry?.stripped).toBe(raw);
+    expect(analyze).toHaveBeenCalledTimes(1);
+    expect(analyze.mock.calls[0]?.[2]).toBe(raw);
   });
 });

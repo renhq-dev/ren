@@ -1,4 +1,4 @@
-import { significantNodes, type CssNode } from "./visualCssSyntax";
+import { significantNodes, type CssNode } from "@ren/protocol/ren/visual-css-syntax";
 
 export type CssUrlKind = "image" | "font" | "fragment";
 

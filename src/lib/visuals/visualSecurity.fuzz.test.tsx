@@ -8,7 +8,13 @@ import {
   isSafeCssUrl,
   isSafeSvgDataUrl,
 } from "./visualCssPolicy";
-import { parseComponents, significantNodes, tokenizeCss, type CssNode } from "./visualCssSyntax";
+import {
+  parseComponents,
+  significantNodes,
+  tokenizeCss,
+  type CssNode,
+} from "@ren/protocol/ren/visual-css-syntax";
+import { XLINK_NS } from "@ren/protocol/ren/visual-policy";
 import { instantiateVisualDoc, isAbsoluteUrl, prepareVisualDoc } from "./visualDocs";
 import {
   analyzeVisual,
@@ -17,7 +23,7 @@ import {
   sanitizeVisual,
   verifyCss,
 } from "./visualShadow";
-import { safeImageSrc, safeLinkHref, SVG_ANIMATABLE_ATTRS, XLINK_NS } from "./visualShadowPolicy";
+import { safeImageSrc, safeLinkHref, SVG_ANIMATABLE_ATTRS } from "./visualShadowPolicy";
 
 vi.mock("../links", () => ({ openExternalUrl: vi.fn(() => true) }));
 

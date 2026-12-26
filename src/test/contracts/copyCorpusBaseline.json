@@ -1740,11 +1740,6 @@
       "return:literal": 1,
       "return:template": 6
     },
-    "src/lib/visuals/visualCssSyntax.ts": {
-      "literal": 5,
-      "return:literal": 6,
-      "return:template": 11
-    },
     "src/lib/visuals/visualDocs.ts": {
       "literal": 4,
       "return:template": 2,
