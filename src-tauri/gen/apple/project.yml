@@ -84,8 +84,8 @@ targets:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: ren connects to the ren server on your Mac over your local network or tailnet.
         ITSAppUsesNonExemptEncryption: false
-        CFBundleShortVersionString: 0.3.0
-        CFBundleVersion: "0.3.0"
+        CFBundleShortVersionString: 0.4.0
+        CFBundleVersion: "0.4.0"
     entitlements:
       path: ren_iOS/ren_iOS.entitlements
     scheme:
