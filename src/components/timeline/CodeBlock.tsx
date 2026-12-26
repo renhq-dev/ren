@@ -137,9 +137,9 @@ export function CodeBlock(props: CodeBlockProps) {
       class={styles.card}
       role="region"
       aria-label={regionLabel()}
-      data-arrive={arrive && state.arriving() ? "materialize" : undefined}
-      onAnimationEnd={arrive ? state.settle : undefined}
-      onAnimationCancel={arrive ? state.settle : undefined}
+      data-arrive={state.arriving() ? "materialize" : undefined}
+      onAnimationEnd={state.settle}
+      onAnimationCancel={state.settle}
     >
       <div class={styles.header} data-search-skip="">
         <span

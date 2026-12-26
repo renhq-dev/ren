@@ -506,16 +506,10 @@ export function Markdown(props: MarkdownProps) {
           () => props.readFile,
           () => props.connected ?? true,
         );
-        const renderStatic = (next: readonly string[]) => {
-          if (
-            prevStaticBlocks &&
-            prevStaticBlocks.length === next.length &&
-            prevStaticBlocks.every((html, i) => html === next[i])
-          ) {
-            return;
-          }
+        const sameBlocks = (a: readonly string[], b: readonly string[]) =>
+          a.length === b.length && a.every((html, i) => html === b[i]);
+        const mountStatic = (next: readonly string[]) => {
           for (let i = 0; i < next.length; i++) {
-            if (prevStaticBlocks?.[i] === next[i] && root.children[i]) continue;
             const el =
               (root.children[i] as HTMLElement | undefined) ??
               root.appendChild(document.createElement("div"));
@@ -538,25 +532,34 @@ export function Markdown(props: MarkdownProps) {
             Boolean(untrack(() => props.liveArrival)),
           );
           if (!patcher && (hydrating || !streamed)) {
-            tableFades.keep(() => renderStatic(next));
-          } else {
-            tableFades.keep(() => {
-              if (!patcher) {
-                patcher = createBlockPatcher(
-                  root,
-                  blockClass,
-                  styles.newWord ?? "",
-                  styles.newChrome ?? "",
-                  tableFades.ignoredAttrsFor,
-                );
-                if (prevStaticBlocks) {
-                  patcher(prevStaticBlocks, true, false);
-                  prevStaticBlocks = null;
-                }
-              }
-              patcher(next, hydrating || !streamed, streaming);
-            });
+            if (!prevStaticBlocks) {
+              tableFades.keep(() => mountStatic(next));
+              mountListCode?.();
+              syncImages();
+              return;
+            }
+            if (sameBlocks(prevStaticBlocks, next)) {
+              mountListCode?.();
+              syncImages();
+              return;
+            }
           }
+          tableFades.keep(() => {
+            if (!patcher) {
+              patcher = createBlockPatcher(
+                root,
+                blockClass,
+                styles.newWord ?? "",
+                styles.newChrome ?? "",
+                tableFades.ignoredAttrsFor,
+              );
+              if (prevStaticBlocks) {
+                patcher(prevStaticBlocks, true, false);
+                prevStaticBlocks = null;
+              }
+            }
+            patcher(next, hydrating || !streamed, streaming);
+          });
           mountListCode?.();
           syncImages();
         });

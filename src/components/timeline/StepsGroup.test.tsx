@@ -6,6 +6,7 @@ import { makeToolCall } from "../../test/builders";
 import { createStepsGroupOpenState } from "../../lib/timeline/stepsGroupOpen";
 import { setLocale } from "../../lib/i18n/runtime";
 import { StepsGroup } from "./StepsGroup";
+import { ToolDetail } from "./ToolDetail";
 import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -666,13 +667,17 @@ describe("StepsGroup", () => {
     );
   });
 
-  it("renders settled historical steps without SwapLabel morphs while keeping morphs on live running-to-completed transitions", () => {
-    const animate = vi.fn(() => ({
-      cancel() {},
-      finish() {},
-      addEventListener() {},
-      removeEventListener() {},
-    }));
+  it("renders settled historical steps without SwapLabel morphs while keeping morphs on live steps and active PR watches", () => {
+    const animatedEls: Element[] = [];
+    const animate = vi.fn(function (this: Element) {
+      animatedEls.push(this);
+      return {
+        cancel() {},
+        finish() {},
+        addEventListener() {},
+        removeEventListener() {},
+      };
+    });
     Object.defineProperty(Element.prototype, "animate", { configurable: true, value: animate });
     try {
       const view = mountGroup(
@@ -682,16 +687,84 @@ describe("StepsGroup", () => {
         ],
         true,
       );
-      expect(animate).not.toHaveBeenCalled();
+      const settledBtn = host.querySelector<HTMLButtonElement>(
+        'button[data-step-key="call:settled"]',
+      )!;
+      const liveBtn = host.querySelector<HTMLButtonElement>('button[data-step-key="call:live"]')!;
+      expect(liveBtn.textContent).toContain("Running");
+      expect(animatedEls).toEqual([]);
 
       view.setItems([
         shell("settled", "git status", "completed", "clean", 0),
         shell("live", "pnpm test", "completed", "ok", 0),
       ]);
-      expect(animate).toHaveBeenCalled();
-      expect(host.textContent).toContain("Ran");
+      expect(liveBtn.textContent).toContain("Ran");
+      expect(animatedEls.some((el) => liveBtn.contains(el))).toBe(true);
+      expect(animatedEls.some((el) => settledBtn.contains(el))).toBe(false);
+
+      dispose?.();
+      dispose = null;
+      host.innerHTML = "";
+      animatedEls.length = 0;
+
+      const watchStep = toTimelineItem(
+        makeToolCall("w1", {
+          name: "mcp__ren__watch_pull_request",
+          status: "completed",
+          detail: {
+            type: "unknown",
+            input: { pr: "https://github.com/o/r/pull/7" },
+            output: { watchId: "watch-1", state: "active" },
+          },
+        }),
+        "w1",
+      );
+      const [ended, setEnded] = createSignal(false);
+      dispose = render(
+        () => (
+          <StepsGroup
+            items={[watchStep]}
+            cwd="/w"
+            prWatches={() => ({
+              status: ended() ? "ended" : "active",
+              endReason: ended() ? "merged" : null,
+              endDetail: null,
+              prs: ["https://github.com/o/r/pull/7"],
+              wakeOn: [],
+              workflow: null,
+              ignore: [],
+              afterMerge: null,
+            })}
+            onToggle={() => {}}
+          />
+        ),
+        host,
+      );
+      const watchBtn = host.querySelector<HTMLButtonElement>('button[data-step-key="call:w1"]')!;
+      expect(watchBtn.textContent).toContain("Watching");
+      setEnded(true);
+      expect(watchBtn.textContent).toContain("Watched");
+      expect(animatedEls.some((el) => watchBtn.contains(el))).toBe(true);
     } finally {
       Reflect.deleteProperty(Element.prototype, "animate");
     }
+  });
+
+  it("evaluates ToolDetail sections getter once per mount and once per update", () => {
+    const [output, setOutput] = createSignal("line 1");
+    let reads = 0;
+    const readSections = () => {
+      reads++;
+      return [
+        { kind: "heading" as const, text: "pnpm test" },
+        { kind: "text" as const, text: output() },
+      ];
+    };
+    dispose = render(() => <ToolDetail sections={readSections()} startAtEnd={false} />, host);
+    expect(reads).toBe(1);
+
+    setOutput("line 1\nline 2");
+    expect(reads).toBe(2);
+    expect(host.textContent).toContain("line 2");
   });
 });

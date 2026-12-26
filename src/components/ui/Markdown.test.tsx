@@ -80,4 +80,19 @@ describe("Markdown streaming wide table focus", () => {
     expect(document.body.textContent).toContain("Added");
     spy.mockRestore();
   });
+
+  it("preserves unchanged link nodes and keyboard focus when static markdown refreshes in place", () => {
+    const [text, setText] = createSignal("Read [guide](https://example.com) now.");
+    dispose = render(() => <Markdown text={text()} />, document.body);
+
+    const link = document.body.querySelector<HTMLAnchorElement>("a")!;
+    expect(link).not.toBeNull();
+    link.focus();
+    expect(document.activeElement).toBe(link);
+
+    setText("Read [guide](https://example.com) updated.");
+    expect(document.body.querySelector("a")).toBe(link);
+    expect(document.activeElement).toBe(link);
+    expect(document.body.textContent).toContain("updated.");
+  });
 });

@@ -373,7 +373,9 @@ function StepRow(props: StepRowProps) {
   });
   const startMs = createMemo(() => stepStartMs(props.item()));
   const live = () => slot().status === "running";
-  const animated = createMemo<boolean>((prev) => prev || live(), false);
+  const activeWatch = () =>
+    slot().icon === "watch" && description().verb === t("timeline.tool.verb.watch.running");
+  const animated = createMemo<boolean>((prev) => prev || live() || activeWatch(), false);
   const running = () => live() && !props.paused;
   const liveClock = createElapsedClock({
     startedAtMs: () => (live() ? startMs() : null),

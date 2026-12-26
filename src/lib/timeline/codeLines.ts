@@ -143,10 +143,17 @@ export function createCodeBlockLines(options: CodeBlockLinesOptions) {
     computeCodeLines(prev, loadedLanguage(), options.code()),
   );
   const lines = createMemo(() => lineState().lines);
-  const [arriving, setArriving] = createSignal(options.arrive);
-  const settle = (e: Pick<AnimationEvent, "target" | "currentTarget">) => {
-    if (e.target === e.currentTarget) setArriving(false);
-  };
+  const arrival = options.arrive
+    ? (() => {
+        const [arriving, setArriving] = createSignal(true);
+        const settle = (e: Pick<AnimationEvent, "target" | "currentTarget">) => {
+          if (e.target === e.currentTarget) setArriving(false);
+        };
+        return { arriving, settle };
+      })()
+    : null;
+  const arriving: Accessor<boolean> = arrival ? arrival.arriving : () => false;
+  const settle = arrival?.settle;
   const lineFade = createMemo<CodeLineFadeState>((prev) =>
     planCodeLineFade(
       prev,

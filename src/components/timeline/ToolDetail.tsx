@@ -81,14 +81,15 @@ const MAX_HEADER_HEADING_CHARS = 240;
 
 export function ToolDetail(props: ToolDetailProps) {
   let scrollEl: HTMLDivElement | undefined;
+  const sections = createMemo(() => props.sections);
   const keyed = createMemo(() => {
-    const list = props.sections;
+    const list = sections();
     const keys = toolSectionKeys(list);
     return list.map((section, i) => ({ key: keys[i] ?? `${section.kind}:${i}`, section }));
   });
-  const copyText = createMemo(() => formatToolSectionsForCopy(props.sections));
+  const copyText = createMemo(() => formatToolSectionsForCopy(sections()));
   const headerHeading = createMemo(() => {
-    const first = props.sections[0];
+    const first = sections()[0];
     return first?.kind === "heading" &&
       !first.text.includes("\n") &&
       first.text.length <= MAX_HEADER_HEADING_CHARS

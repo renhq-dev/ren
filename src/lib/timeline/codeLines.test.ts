@@ -193,10 +193,24 @@ describe("codeLines", () => {
 
     const selfTarget = {} as EventTarget;
     const childTarget = {} as EventTarget;
-    stream.state.settle({ target: childTarget, currentTarget: selfTarget });
+    stream.state.settle?.({ target: childTarget, currentTarget: selfTarget });
     expect(stream.state.arriving()).toBe(true);
-    stream.state.settle({ target: selfTarget, currentTarget: selfTarget });
+    stream.state.settle?.({ target: selfTarget, currentTarget: selfTarget });
     expect(stream.state.arriving()).toBe(false);
+
+    const settled = createRoot((dispose) => {
+      const state = createCodeBlockLines({
+        code: () => "const x = 1;",
+        language: () => null,
+        streaming: () => false,
+        hydrating: () => false,
+        arrive: false,
+      });
+      return { state, dispose };
+    });
+    expect(settled.state.arriving()).toBe(false);
+    expect(settled.state.settle).toBeUndefined();
+    settled.dispose();
 
     stream.setStreaming(false);
     stream.setCode("fn main() {\n    let x = 1;\n    let y = 2;\n}\n// settled");
