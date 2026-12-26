@@ -528,7 +528,7 @@ describe("composerDrafts property and stateful fuzz", () => {
     expect(checkedSeeds).toBe(DRAFT_OP_SEEDS.length);
   });
 
-  it("maintains valid draft state across multi-step edit, reject, restore, merge, and reconcile sequences", async () => {
+  it("maintains valid draft state and text preservation across multi-step edit, reject, restore, merge, and reconcile sequences", async () => {
     let totalSteps = 0;
 
     for (const seed of LIFECYCLE_SEEDS) {
@@ -541,6 +541,8 @@ describe("composerDrafts property and stateful fuzz", () => {
           totalSteps++;
           const action = rng.int(6);
           const ctx = `seed=${seed} step=${step} trace=${trace.slice(-8).join(" -> ")}`;
+          const prevText = draft.text.trim();
+          const prevFailedText = draft.failedSend?.text.trim() ?? "";
 
           if (action === 0) {
             const next = generateValidDraftContent(rng);
@@ -553,6 +555,7 @@ describe("composerDrafts property and stateful fuzz", () => {
             trace.push(`type(len=${next.text.length},m=${next.mentions.length})`);
           } else if (action === 1) {
             const sent = generateValidDraftContent(rng);
+            const sentTrimmed = sent.text.trim();
             const id = `m-${++msgSeq}`;
             draft = restoreRejectedSend(
               draft,
@@ -568,26 +571,97 @@ describe("composerDrafts property and stateful fuzz", () => {
               "network error",
             );
             trace.push(`reject(${id})`);
+            const combined = `${draft.failedSend?.text ?? ""}\n${draft.text}`;
+            if (prevText) {
+              assertInvariant(
+                draft.text.includes(prevText),
+                ctx,
+                `restoreRejectedSend lost user draft text`,
+              );
+            }
+            if (prevFailedText) {
+              assertInvariant(
+                combined.includes(prevFailedText),
+                ctx,
+                `restoreRejectedSend lost earlier failedSend text`,
+              );
+            }
+            if (sentTrimmed) {
+              assertInvariant(
+                combined.includes(sentTrimmed),
+                ctx,
+                `restoreRejectedSend lost rejected send text`,
+              );
+            }
           } else if (action === 2) {
             draft = restoreFailedSend(draft);
             trace.push("restoreFailed");
+            if (prevText) {
+              assertInvariant(
+                draft.text.includes(prevText),
+                ctx,
+                `restoreFailedSend lost current draft text`,
+              );
+            }
+            if (prevFailedText) {
+              assertInvariant(
+                draft.text.includes(prevFailedText),
+                ctx,
+                `restoreFailedSend lost failedSend text`,
+              );
+            }
           } else if (action === 3) {
             const msg = generateValidDraftContent(rng);
             const wire = serializeMentionsForWire(msg.text, msg.mentions);
+            const incoming = hydrateDraftFromWireText(wire.trim(), AGENT_POOL).text.trim();
             const merged = mergeSentMessage(draft, { text: wire }, AGENT_POOL);
             draft = merged.draft;
             trace.push(`merge(sel=${merged.selectFrom})`);
+            if (prevText) {
+              assertInvariant(
+                draft.text.includes(prevText),
+                ctx,
+                `mergeSentMessage lost current draft text`,
+              );
+            }
+            if (incoming) {
+              assertInvariant(
+                draft.text.includes(incoming),
+                ctx,
+                `mergeSentMessage lost incoming message text`,
+              );
+            }
           } else if (action === 4) {
             const ids = new Set<string>();
-            if (draft.rejectedSend && rng.bool(0.7)) ids.add(draft.rejectedSend.messageId);
-            if (draft.failedSend?.messageId && rng.bool(0.7)) ids.add(draft.failedSend.messageId);
+            const prevRejectedId = draft.rejectedSend?.messageId;
+            const prevFailedId = draft.failedSend?.messageId;
+            if (prevRejectedId && rng.bool(0.7)) ids.add(prevRejectedId);
+            if (prevFailedId && rng.bool(0.7)) ids.add(prevFailedId);
             if (rng.bool(0.3)) ids.add("unrelated-id");
+            const rejectedConfirmed = Boolean(prevRejectedId && ids.has(prevRejectedId));
+            const failedConfirmed = Boolean(prevFailedId && ids.has(prevFailedId));
+            const wasRestoredIntoDraft = Boolean(draft.rejectedSend?.restoredIntoDraft);
             draft = reconcileConfirmedSend(draft, ids);
             trace.push(`reconcile(${ids.size})`);
+            if (prevText && !(rejectedConfirmed && wasRestoredIntoDraft)) {
+              assertInvariant(
+                draft.text.includes(prevText),
+                ctx,
+                `reconcileConfirmedSend lost unconfirmed user draft text`,
+              );
+            }
+            if (prevFailedText && !failedConfirmed) {
+              assertInvariant(
+                (draft.failedSend?.text ?? "").includes(prevFailedText),
+                ctx,
+                `reconcileConfirmedSend lost unconfirmed failedSend text`,
+              );
+            }
           } else {
             const trimmed = trimWithMentions(draft.text, draft.mentions);
             draft = Object.assign({}, draft, { text: trimmed.text, mentions: trimmed.mentions });
             trace.push("trim");
+            assertInvariant(draft.text === prevText, ctx, `trimWithMentions altered trimmed text`);
           }
 
           assertValidMentions(draft.text, draft.mentions, ctx);
@@ -657,5 +731,60 @@ describe("composerDrafts property and stateful fuzz", () => {
       { start: 0, end: 6, label: "Alpha", threadId: "a1" },
       { start: 7, end: 12, label: "Beta", threadId: "b1" },
     ]);
+  });
+
+  it("regression: preserves earlier failedSend when a subsequent send is also rejected", () => {
+    const failedA = {
+      text: "first prompt @Alpha",
+      mentions: [{ start: 13, end: 19, label: "Alpha", threadId: THREAD_POOL[0]!.id }],
+      images: [makeImage("img-a")],
+      attachments: [makeAttachment("att-a")],
+      messageId: "m-a",
+    };
+    const afterFirstFail = restoreRejectedSend(
+      { ...EMPTY_DRAFT, text: "second prompt" },
+      failedA,
+      "offline 1",
+    );
+    expect(afterFirstFail.failedSend).toEqual(failedA);
+
+    const clearedForSendB: ThreadDraft = {
+      ...afterFirstFail,
+      text: "",
+      mentions: [],
+      images: [],
+      attachments: [],
+      error: null,
+      rejectedSend: null,
+    };
+    const failedB = {
+      text: "second prompt",
+      mentions: [],
+      images: [makeImage("img-b")],
+      attachments: [makeAttachment("att-b")],
+      messageId: "m-b",
+    };
+    const afterSecondFailEmpty = restoreRejectedSend(clearedForSendB, failedB, "offline 2");
+    expect(afterSecondFailEmpty.text).toBe("second prompt");
+    expect(afterSecondFailEmpty.failedSend).toEqual(failedA);
+
+    const recoveredEmpty = restoreFailedSend(afterSecondFailEmpty);
+    expect(recoveredEmpty.text).toBe("first prompt @Alpha\nsecond prompt");
+    assertValidMentions(recoveredEmpty.text, recoveredEmpty.mentions, "double-reject-empty");
+
+    const afterConfirmB = reconcileConfirmedSend(afterSecondFailEmpty, new Set(["m-b"]));
+    expect(afterConfirmB.text).toBe("");
+    expect(afterConfirmB.failedSend).toEqual(failedA);
+
+    const afterSecondFailWithNewDraft = restoreRejectedSend(
+      { ...clearedForSendB, text: "third prompt" },
+      failedB,
+      "offline 2",
+    );
+    expect(afterSecondFailWithNewDraft.text).toBe("third prompt");
+    expect(afterSecondFailWithNewDraft.failedSend?.text).toBe("first prompt @Alpha\nsecond prompt");
+    const recoveredAll = restoreFailedSend(afterSecondFailWithNewDraft);
+    expect(recoveredAll.text).toBe("first prompt @Alpha\nsecond prompt\nthird prompt");
+    assertValidMentions(recoveredAll.text, recoveredAll.mentions, "double-reject-nonempty");
   });
 });

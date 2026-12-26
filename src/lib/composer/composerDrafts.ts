@@ -215,11 +215,23 @@ export function restoreRejectedSend(
       attachments: sent.attachments,
       uploads: [],
       error,
-      failedSend: null,
+      failedSend: cur.failedSend,
       rejectedSend,
     };
   }
-  return { ...cur, error, failedSend: sent, rejectedSend };
+  const prevFailed = cur.failedSend;
+  const failedSend: FailedSendSnapshot = prevFailed
+    ? (() => {
+        const merged = joinDrafts(prevFailed, sent);
+        return {
+          text: merged.text,
+          mentions: merged.mentions,
+          images: [...prevFailed.images, ...sent.images],
+          attachments: mergeQueueAttachments(prevFailed.attachments, sent.attachments),
+        };
+      })()
+    : sent;
+  return { ...cur, error, failedSend, rejectedSend };
 }
 
 export function reconcileConfirmedSend(

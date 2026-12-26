@@ -200,7 +200,7 @@ function assertPermissionSafety(
   context: PickContext,
   target: HarnessSelection,
   entry: HarnessCatalogEntry | null,
-  explicitProfileMode: boolean,
+  explicitProfileMode: string | null | undefined,
   ctx: string,
 ): void {
   const offered = offeredPermissions(target.provider, entry, context.thread);
@@ -228,6 +228,35 @@ function assertPermissionSafety(
       plan.issue === "noPermissions",
       ctx,
       `expected issue="noPermissions" for empty modes, got ${plan.issue}`,
+    );
+    return;
+  }
+
+  const hasExplicitProfileMode = explicitProfileMode !== undefined && explicitProfileMode !== null;
+  if (hasExplicitProfileMode) {
+    const modeOffered = offered.some((m) => m.id === explicitProfileMode);
+    if (!modeOffered) {
+      assertInvariant(
+        plan.issue === "permissions" && plan.target.permissionId === null,
+        ctx,
+        `expected issue="permissions" for unavailable explicit profile mode ${JSON.stringify(explicitProfileMode)}, got issue=${plan.issue}`,
+      );
+      return;
+    }
+    assertInvariant(
+      plan.issue === null && plan.target.permissionId === explicitProfileMode,
+      ctx,
+      `explicit profile mode ${JSON.stringify(explicitProfileMode)} was not applied verbatim`,
+    );
+    return;
+  }
+
+  if (context.pendingHarnessSwitch?.provider === target.provider) {
+    assertInvariant(
+      target.permissionId === context.pendingHarnessSwitch.permissionId &&
+        target.looserThan === context.pendingHarnessSwitch.looserThan,
+      ctx,
+      `same-provider pending pick altered permissionId or looserThan`,
     );
     return;
   }
@@ -265,9 +294,6 @@ function assertPermissionSafety(
       `buildSwitchPayload leaked carried providerOptions`,
     );
   }
-
-  if (explicitProfileMode) return;
-  if (context.pendingHarnessSwitch?.provider === target.provider) return;
 
   const limitSources = context.pendingHarnessSwitch
     ? [
@@ -442,7 +468,7 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
               pickContext,
               modelAction.target,
               targetEntry,
-              false,
+              undefined,
               `${ctx} modelPick`,
             );
 
@@ -509,7 +535,7 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
               pickContext,
               profileAction.target,
               profEntry,
-              Boolean(profModeId),
+              profModeId,
               `${ctx} profilePick(mode=${JSON.stringify(profModeId)})`,
             );
           } else if (profileAction.kind === "live") {
@@ -674,7 +700,7 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
               `pick(${targetEntry.provider}:${targetModel.id}->${action?.kind ?? "null"})`,
             );
             if (action?.kind === "switch") {
-              assertPermissionSafety(pickCtx, action.target, targetEntry, false, ctx);
+              assertPermissionSafety(pickCtx, action.target, targetEntry, undefined, ctx);
               pendingHarnessSwitch = action.target;
             } else if (action?.kind === "live") {
               pendingHarnessSwitch = null;
@@ -743,13 +769,15 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
               trace.push(`blocked(${plan.issue})`);
             }
           } else {
-            const qEntry = rng.bool(0.5) ? rng.pick(entries) : null;
-            queuedSwitch = qEntry
-              ? {
-                  provider: qEntry.provider,
-                  ...(qEntry.modes.length > 0 ? { modeId: rng.pick(qEntry.modes).id } : {}),
-                }
-              : null;
+            if (!pendingHarnessSwitch) {
+              const qEntry = rng.bool(0.5) ? rng.pick(entries) : null;
+              queuedSwitch = qEntry
+                ? {
+                    provider: qEntry.provider,
+                    ...(qEntry.modes.length > 0 ? { modeId: rng.pick(qEntry.modes).id } : {}),
+                  }
+                : null;
+            }
             sending = rng.pick(SEND_STATES);
             trace.push(`env(q=${queuedSwitch?.provider ?? "none"},s=${sending})`);
           }
@@ -760,7 +788,57 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
     expect(sessionSteps).toBe(SESSION_SEEDS.length * 25);
   });
 
-  it("regression: rejects mismatched catalog entries in planHarnessSwitch and offeredPermissions, and falls back on empty profile modeId", () => {
+  it("enforces strictest home + queuedSwitch limit on every fresh switch without pending override", async () => {
+    let checked = 0;
+
+    for (const seed of SAFETY_SEEDS) {
+      await runSeeded("pendingHarnessSwitch-fresh-limits", seed, (rng) => {
+        const entries = makeCatalog(rng);
+        for (let trial = 0; trial < 20; trial++) {
+          const homeEntry = rng.pick(entries);
+          const thread = makeThread(rng, homeEntry);
+          const queuedEntry = rng.bool(0.6) ? rng.pick(entries) : null;
+          const queuedSwitch = queuedEntry
+            ? {
+                provider: queuedEntry.provider,
+                ...(queuedEntry.modes.length > 0 && rng.bool(0.85)
+                  ? { modeId: rng.pick(queuedEntry.modes).id }
+                  : {}),
+              }
+            : null;
+          const pickCtx: PickContext = {
+            thread,
+            pending: {},
+            pendingHarnessSwitch: null,
+            queuedSwitch,
+            sending: rng.pick(SEND_STATES),
+            entries,
+          };
+          const targetEntry = rng.pick(entries);
+          const targetModel = rng.pick(targetEntry.models);
+          const action = resolveModelPick(pickCtx, {
+            harness: targetEntry.provider,
+            modelId: targetModel.id,
+            savedReasoningId: "low",
+          });
+          if (action?.kind === "switch") {
+            checked++;
+            assertPermissionSafety(
+              pickCtx,
+              action.target,
+              targetEntry,
+              undefined,
+              `seed=${seed} trial=${trial} fresh(${thread.provider}:${thread.currentModeId} -> ${targetEntry.provider})`,
+            );
+          }
+        }
+      });
+    }
+
+    expect(checked).toBeGreaterThan(200);
+  });
+
+  it("regression: rejects mismatched catalog entries in planHarnessSwitch and offeredPermissions, and fails closed on empty profile modeId", () => {
     const claudeEntry: HarnessCatalogEntry = {
       provider: "claude",
       label: "Claude Code",
@@ -820,12 +898,18 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
         modeId: "",
       },
     );
-    expect(action).toMatchObject({
-      kind: "switch",
-      target: {
-        provider: "codex",
-        permissionId: "auto",
-      },
-    });
+    expect(action.kind).toBe("switch");
+    const target = action.kind === "switch" ? action.target : null;
+    expect(target).not.toBeNull();
+    expect(
+      planHarnessSwitch({
+        pendingHarnessSwitch: target!,
+        entry: codexEntry,
+        permissions: codexEntry.modes,
+        currentHarness: "claude",
+        running: false,
+        switchQueued: false,
+      }),
+    ).toMatchObject({ issue: "permissions", target: { permissionId: null } });
   });
 });

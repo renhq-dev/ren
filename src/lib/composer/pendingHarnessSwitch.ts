@@ -252,7 +252,7 @@ export function resolveProfilePick(context: PickContext, profile: Profile): Pick
       provider: harnessId,
       modelId,
       thinkingOptionId: reasoningId,
-      permissionId: profile.modeId || carryPermission(context, harnessId),
+      permissionId: profile.modeId ?? carryPermission(context, harnessId),
       providerOptions: options,
       ...readLooserThan(context, harnessId),
     },

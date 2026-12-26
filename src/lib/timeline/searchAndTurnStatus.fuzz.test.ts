@@ -422,7 +422,7 @@ describe("timelineSearch fuzz", () => {
           const locs = Array.from({ length: locCount }, (_, j) => ({
             seq: p * 10 + j + 1,
             role: rng.pick(["user", "assistant"] as const),
-            count: rng.pick([0, -1, 1, 2, 4]),
+            count: rng.pick([0, 0.5, -1, 1, 2.7, 4]),
           }));
           const cursorRoll = rng.int(5);
           const nextCursor =
@@ -479,11 +479,11 @@ describe("timelineSearch fuzz", () => {
           rawLocations.push({
             seq,
             role: rng.pick(["user", "assistant"] as const),
-            count: rng.pick([0, 1, 2, 3, 5]),
+            count: rng.pick([0, 0.5, 1, 2.4, 3, 5]),
           });
         }
-        const positiveLocations = rawLocations.filter((l) => l.count > 0);
-        const bySeq = new Map(positiveLocations.map((l) => [l.seq, l]));
+        const positiveLocations = rawLocations.filter((l) => Math.floor(l.count) > 0);
+        const bySeq = new Map(positiveLocations.map((l) => [l.seq, Math.floor(l.count)]));
 
         const assertValidMember = (m: SearchMatch | null, label: string) => {
           if (positiveLocations.length === 0) {
@@ -495,12 +495,12 @@ describe("timelineSearch fuzz", () => {
             return;
           }
           assertInvariant(m !== null, `${ctx} ${label}`, `expected non-null match`);
-          const loc = bySeq.get(m!.seq);
+          const count = bySeq.get(m!.seq);
           assertInvariant(
-            loc !== undefined &&
+            count !== undefined &&
               Number.isInteger(m!.occurrence) &&
               m!.occurrence >= 0 &&
-              m!.occurrence < loc.count,
+              m!.occurrence < count,
             `${ctx} ${label}`,
             `returned invalid match ${JSON.stringify(m)} against ${JSON.stringify(rawLocations)}`,
           );
@@ -539,14 +539,14 @@ describe("timelineSearch fuzz", () => {
 
         const counts = new Map<number, number>();
         for (const loc of rawLocations) {
-          if (rng.bool(0.5)) counts.set(loc.seq, rng.pick([-1, 0, 1, 3]));
+          if (rng.bool(0.5)) counts.set(loc.seq, rng.pick([-1, 0, 0.5, 1, 3.8]));
         }
         const reconciled = applyRenderedCounts(rawLocations, counts);
         for (const loc of reconciled) {
           assertInvariant(
-            loc.count > 0,
+            Number.isInteger(loc.count) && loc.count > 0,
             ctx,
-            `applyRenderedCounts kept non-positive count=${loc.count}`,
+            `applyRenderedCounts kept invalid count=${loc.count}`,
           );
         }
       });
@@ -555,7 +555,8 @@ describe("timelineSearch fuzz", () => {
     expect(checkedSeeds).toBe(NAV_SEEDS.length);
   });
 
-  it("regression: handles non-global regex, stale lastIndex, zero-length regex, and non-positive match counts", async () => {
+  it("regression: handles non-global regex, stale lastIndex, zero-length regex, huge queries, and fractional/non-positive counts", async () => {
+    expect(() => buildSearchPattern("a".repeat(40_000))).not.toThrow();
     expect(findTextMatches(["hello", " world"], /world/i)).toEqual([
       { start: { chunk: 1, offset: 1 }, end: { chunk: 1, offset: 6 } },
     ]);
@@ -572,13 +573,14 @@ describe("timelineSearch fuzz", () => {
     ]);
 
     expect(nearestMatch([{ seq: 1, role: "assistant", count: 0 }], 1)).toBeNull();
+    expect(nearestMatch([{ seq: 1, role: "assistant", count: 0.5 }], 1)).toBeNull();
     expect(
       retainMatch([{ seq: 1, role: "assistant", count: 2 }], { seq: 1, occurrence: -3 }),
     ).toEqual({ seq: 1, occurrence: 0 });
     expect(
       retainMatch(
         [
-          { seq: 1, role: "assistant", count: 0 },
+          { seq: 1, role: "assistant", count: 0.5 },
           { seq: 2, role: "assistant", count: 2 },
         ],
         { seq: 1, occurrence: 0 },
@@ -593,7 +595,8 @@ describe("timelineSearch fuzz", () => {
         epoch: "e1",
         locations: [
           { seq: 1, role: "assistant" as const, count: 0 },
-          { seq: 2, role: "assistant" as const, count: 2 },
+          { seq: 2, role: "assistant" as const, count: 0.5 },
+          { seq: 3, role: "assistant" as const, count: 2.9 },
         ],
         nextCursor: Number.NaN,
         error: null,
@@ -603,7 +606,7 @@ describe("timelineSearch fuzz", () => {
     expect(collected).toEqual({
       query: "q",
       epoch: "e1",
-      locations: [{ seq: 2, role: "assistant", count: 2 }],
+      locations: [{ seq: 3, role: "assistant", count: 2 }],
       truncated: false,
     });
   });

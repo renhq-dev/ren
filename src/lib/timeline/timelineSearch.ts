@@ -76,15 +76,31 @@ export function buildSearchPattern(query: string): RegExp | null {
   const words = query.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return null;
   const source = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
-  return new RegExp(source, "giu");
+  try {
+    return new RegExp(source, "giu");
+  } catch {
+    return null;
+  }
+}
+
+function validCount(count: number | undefined): number {
+  const value = count ?? 1;
+  if (!Number.isFinite(value)) return 0;
+  const floored = Math.floor(value);
+  return floored > 0 ? floored : 0;
 }
 
 export function findTextMatches(chunks: readonly string[], pattern: RegExp): TextMatch[] {
   if (chunks.length === 0) return [];
-  const re = new RegExp(
-    pattern.source,
-    pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`,
-  );
+  let re: RegExp;
+  try {
+    re = new RegExp(
+      pattern.source,
+      pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`,
+    );
+  } catch {
+    return [];
+  }
   const matches: TextMatch[] = [];
   let chunk = 0;
   let chunkStart = 0;
@@ -120,9 +136,9 @@ export async function collectSearchResults(
     if (page > 0 && next.epoch !== epoch) throw new Error(t("timeline.search.historyChanged"));
     epoch = next.epoch;
     for (const { seq, seqStart, role, count } of next.locations) {
-      const resolvedCount = count ?? 1;
-      if (!Number.isFinite(resolvedCount) || resolvedCount <= 0) continue;
-      locations.push({ seq: seqStart ?? seq, role, count: Math.floor(resolvedCount) });
+      const resolvedCount = validCount(count);
+      if (resolvedCount <= 0) continue;
+      locations.push({ seq: seqStart ?? seq, role, count: resolvedCount });
     }
     if (
       next.nextCursor === null ||
@@ -155,7 +171,7 @@ export function nearestMatch(
   locations: readonly SearchLocation[],
   anchorSeq: number | null,
 ): SearchMatch | null {
-  const valid = locations.filter(({ count }) => count > 0);
+  const valid = locations.filter(({ count }) => validCount(count) > 0);
   const location =
     (anchorSeq === null ? undefined : valid.find(({ seq }) => seq >= anchorSeq)) ?? valid.at(-1);
   return location ? { seq: location.seq, occurrence: 0 } : null;
@@ -166,10 +182,13 @@ export function retainMatch(
   active: SearchMatch | null,
 ): SearchMatch | null {
   if (!active) return null;
-  const location = locations.find(({ seq, count }) => seq === active.seq && count > 0);
+  const location = locations.find(({ seq, count }) => seq === active.seq && validCount(count) > 0);
   if (!location) return nearestMatch(locations, active.seq);
   const occurrence = Number.isFinite(active.occurrence) ? Math.floor(active.occurrence) : 0;
-  return { seq: active.seq, occurrence: Math.max(0, Math.min(occurrence, location.count - 1)) };
+  return {
+    seq: active.seq,
+    occurrence: Math.max(0, Math.min(occurrence, validCount(location.count) - 1)),
+  };
 }
 
 export function retryStep(
@@ -178,7 +197,7 @@ export function retryStep(
   delta: 1 | -1,
   wasLast: boolean,
 ): SearchMatch | null {
-  const valid = locations.filter(({ count }) => count > 0);
+  const valid = locations.filter(({ count }) => validCount(count) > 0);
   const kept = valid.find(({ seq }) => seq === target.seq);
   const location =
     kept ??
@@ -186,7 +205,7 @@ export function retryStep(
       ? (valid.find(({ seq }) => seq > target.seq) ?? valid[0])
       : (valid.findLast(({ seq }) => seq < target.seq) ?? valid.at(-1)));
   if (!location) return null;
-  const last = location.count - 1;
+  const last = validCount(location.count) - 1;
   if (delta < 0 && (!kept || wasLast)) return { seq: location.seq, occurrence: last };
   const occ = Number.isFinite(target.occurrence) ? Math.floor(target.occurrence) : 0;
   return { seq: location.seq, occurrence: kept ? Math.max(0, Math.min(occ, last)) : 0 };
@@ -197,18 +216,19 @@ export function stepMatch(
   active: SearchMatch,
   delta: 1 | -1,
 ): SearchMatch | null {
-  const valid = locations.filter(({ count }) => count > 0);
+  const valid = locations.filter(({ count }) => validCount(count) > 0);
   const index = valid.findIndex(({ seq }) => seq === active.seq);
   if (index < 0) return nearestMatch(valid, active.seq);
   const current = valid[index];
   if (!current) return null;
+  const currentCount = validCount(current.count);
   const occurrence = active.occurrence + delta;
-  if (occurrence >= 0 && occurrence < current.count) {
+  if (occurrence >= 0 && occurrence < currentCount) {
     return { seq: active.seq, occurrence };
   }
   const next = valid[(index + delta + valid.length) % valid.length];
   if (!next) return null;
-  return { seq: next.seq, occurrence: delta > 0 ? 0 : next.count - 1 };
+  return { seq: next.seq, occurrence: delta > 0 ? 0 : validCount(next.count) - 1 };
 }
 
 export function applyRenderedCounts(
@@ -216,7 +236,8 @@ export function applyRenderedCounts(
   counts: ReadonlyMap<number, number>,
 ): readonly SearchLocation[] {
   const next = locations.flatMap((location) => {
-    const count = counts.get(location.seq) ?? location.count;
+    const raw = counts.get(location.seq);
+    const count = validCount(raw === undefined ? location.count : raw);
     if (count <= 0) return [];
     return [count === location.count ? location : { ...location, count }];
   });
