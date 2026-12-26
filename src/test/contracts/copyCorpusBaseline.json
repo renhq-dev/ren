@@ -642,7 +642,9 @@
       "prop:titles:literal": 1
     },
     "src/components/settings/HarnessAccountsSection.tsx": {
-      "jsx:span:jsx-text": 1
+      "jsx:span:jsx-text": 1,
+      "prop:loginCommand:literal": 1,
+      "prop:logoutCommand:literal": 1
     },
     "src/components/settings/HarnessFields.tsx": {
       "template": 1

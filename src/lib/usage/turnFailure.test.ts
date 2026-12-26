@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { setLocale } from "../i18n/runtime";
 import {
   classifyTurnFailure,
   formatTurnFailureDiagnostic,
@@ -228,5 +229,20 @@ describe("parseTurnFailure", () => {
       diagnostic: null,
       code: null,
     });
+  });
+
+  it("recognizes incoming English Turn failed text under non-English locales", async () => {
+    await setLocale("en-XA");
+    try {
+      const rateLimit = resolveTimelineErrorCard({ text: "Turn failed", code: "rate_limit" });
+      expect(rateLimit.title).not.toBe("Turn failed");
+      expect(rateLimit.detail).toBeNull();
+
+      const errorBox = resolveErrorBoxCard("Turn failed");
+      expect(errorBox.title).not.toBe("Turn failed");
+      expect(errorBox.detail).toBeNull();
+    } finally {
+      await setLocale("en");
+    }
   });
 });

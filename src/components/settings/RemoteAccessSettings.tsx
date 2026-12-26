@@ -115,29 +115,27 @@ function describeAccess(status: RemoteAccessStatus): AccessCopy {
             title: t("settings.remoteAccess.status.activeTitle"),
             detail: t("settings.remoteAccess.status.activeDetail"),
           };
-    case "conflict":
+    case "conflict": {
+      const port = String(status.servePort);
       if (status.exposure === "public") {
         return {
           title: t("settings.remoteAccess.status.conflictPublicTitle"),
-          detail: t("settings.remoteAccess.status.conflictPublicDetail", {
-            port: status.servePort,
-          }),
+          detail: t("settings.remoteAccess.status.conflictPublicDetail", { port }),
         };
       }
       if (status.exposure === "tailnet") {
         return {
           title: t("settings.remoteAccess.status.conflictTailnetTitle"),
-          detail: t("settings.remoteAccess.status.conflictTailnetDetail", {
-            port: status.servePort,
-          }),
+          detail: t("settings.remoteAccess.status.conflictTailnetDetail", { port }),
         };
       }
       return {
-        title: t("settings.remoteAccess.status.conflictPortTitle", { port: status.servePort }),
+        title: t("settings.remoteAccess.status.conflictPortTitle", { port }),
         detail: status.conflict
           ? t("settings.remoteAccess.status.conflictPortDetailNamed", { service: status.conflict })
           : t("settings.remoteAccess.status.conflictPortDetailOther"),
       };
+    }
     default:
       return status.state satisfies never;
   }
@@ -240,14 +238,15 @@ function ActiveTurnOffCommand(props: { command: string }) {
 }
 
 function conflictSteps(status: RemoteAccessStatus) {
+  const port = String(status.servePort);
   const look = status.command ? [{ detail: t("settings.remoteAccess.conflictStepLook") }] : [];
   return [
     ...look,
     {
       detail:
         status.exposure === "public"
-          ? t("settings.remoteAccess.conflictStepFunnel", { port: status.servePort })
-          : t("settings.remoteAccess.conflictStepRemove", { port: status.servePort }),
+          ? t("settings.remoteAccess.conflictStepFunnel", { port })
+          : t("settings.remoteAccess.conflictStepRemove", { port }),
     },
     { detail: t("settings.remoteAccess.conflictStepRecheck") },
   ];
@@ -286,7 +285,7 @@ function AccessAside(props: { status: RemoteAccessStatus }) {
           {t("settings.remoteAccess.aside.httpsEnabled")}
         </EditorialStatus>
         <EditorialStatus>
-          {t("settings.remoteAccess.aside.portFree", { port: props.status.servePort })}
+          {t("settings.remoteAccess.aside.portFree", { port: String(props.status.servePort) })}
         </EditorialStatus>
         <AccessCommand status={props.status} />
       </Match>

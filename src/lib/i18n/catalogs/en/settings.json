@@ -274,37 +274,73 @@
   "settings.harnesses.accounts.addTitle": "Add account",
   "settings.harnesses.accounts.antigravityRule1": {
     "rich": true,
-    "message": "Antigravity terms prohibit pooling quota across accounts, and <cmd>agy</cmd> keeps a single sign-in slot per machine.",
+    "message": "Antigravity terms prohibit pooling quota across accounts, and <cmd>{command}</cmd> keeps a single sign-in slot per machine.",
     "description": "Explainer item describing why Antigravity supports one account per machine",
     "slots": {
-      "cmd": "Inline code formatting for the agy CLI command"
+      "cmd": "Inline code formatting for the CLI command"
+    },
+    "placeholders": {
+      "command": {
+        "type": "string",
+        "description": "Literal CLI command: agy"
+      }
     }
   },
   "settings.harnesses.accounts.antigravityRule2": {
     "rich": true,
-    "message": "To switch accounts manually, run <logout>agy logout</logout> and <login>agy login</login> in a terminal.",
+    "message": "To switch accounts manually, run <logout>{logoutCommand}</logout> and <login>{loginCommand}</login> in a terminal.",
     "description": "Explainer item describing how to switch Antigravity accounts manually",
     "slots": {
       "logout": "Inline code formatting for the logout command",
       "login": "Inline code formatting for the login command"
+    },
+    "placeholders": {
+      "logoutCommand": {
+        "type": "string",
+        "description": "Literal CLI command: agy logout"
+      },
+      "loginCommand": {
+        "type": "string",
+        "description": "Literal CLI command: agy login"
+      }
     }
   },
   "settings.harnesses.accounts.antigravityRule3": {
     "rich": true,
-    "message": "For extra capacity on this account, turn on AI credit overages in <cmd>agy</cmd> <settings>/settings</settings>.",
+    "message": "For extra capacity on this account, turn on AI credit overages in <cmd>{command}</cmd> <settings>{settingsCommand}</settings>.",
     "description": "Explainer item describing AI credit overages when Gemini API key fallback is not available",
     "slots": {
-      "cmd": "Inline code formatting for the agy CLI command",
-      "settings": "Inline code formatting for the /settings command"
+      "cmd": "Inline code formatting for the CLI command",
+      "settings": "Inline code formatting for the settings slash command"
+    },
+    "placeholders": {
+      "command": {
+        "type": "string",
+        "description": "Literal CLI command: agy"
+      },
+      "settingsCommand": {
+        "type": "string",
+        "description": "Literal slash command: /settings"
+      }
     }
   },
   "settings.harnesses.accounts.antigravityRule3WithApiKey": {
     "rich": true,
-    "message": "For extra capacity on this account, turn on AI credit overages in <cmd>agy</cmd> <settings>/settings</settings> or use the Gemini API key below.",
+    "message": "For extra capacity on this account, turn on AI credit overages in <cmd>{command}</cmd> <settings>{settingsCommand}</settings> or use the Gemini API key below.",
     "description": "Explainer item describing AI credit overages and Gemini API key fallback",
     "slots": {
-      "cmd": "Inline code formatting for the agy CLI command",
-      "settings": "Inline code formatting for the /settings command"
+      "cmd": "Inline code formatting for the CLI command",
+      "settings": "Inline code formatting for the settings slash command"
+    },
+    "placeholders": {
+      "command": {
+        "type": "string",
+        "description": "Literal CLI command: agy"
+      },
+      "settingsCommand": {
+        "type": "string",
+        "description": "Literal slash command: /settings"
+      }
     }
   },
   "settings.harnesses.accounts.checkingSignIn": "Checking sign-in…",
@@ -633,7 +669,7 @@
     "description": "Subtitle on the primary host remote access row when Tailscale already uses the serve port",
     "placeholders": {
       "port": {
-        "type": "number",
+        "type": "string",
         "description": "TCP port number configured in Tailscale"
       }
     }
@@ -948,7 +984,7 @@
     "description": "Status line indicating the remote access serve port is available",
     "placeholders": {
       "port": {
-        "type": "number",
+        "type": "string",
         "description": "TCP port number"
       }
     }
@@ -967,7 +1003,7 @@
     "description": "Resolution step when Tailscale Funnel is exposing the serve port publicly",
     "placeholders": {
       "port": {
-        "type": "number",
+        "type": "string",
         "description": "TCP port number"
       }
     }
@@ -979,7 +1015,7 @@
     "description": "Resolution step when Tailscale already serves another target on the port",
     "placeholders": {
       "port": {
-        "type": "number",
+        "type": "string",
         "description": "TCP port number"
       }
     }
@@ -1034,7 +1070,7 @@
     "description": "Conflict heading when another Tailscale service occupies the remote access port",
     "placeholders": {
       "port": {
-        "type": "number",
+        "type": "string",
         "description": "TCP port number"
       }
     }
@@ -1044,7 +1080,7 @@
     "description": "Conflict detail when Tailscale Funnel publicly exposes ren's port",
     "placeholders": {
       "port": {
-        "type": "number",
+        "type": "string",
         "description": "TCP port number"
       }
     }
@@ -1055,7 +1091,7 @@
     "description": "Conflict detail when an existing tailnet Serve entry points at ren's port",
     "placeholders": {
       "port": {
-        "type": "number",
+        "type": "string",
         "description": "TCP port number"
       }
     }

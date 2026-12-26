@@ -69,7 +69,7 @@ function summarizeRemoteAccess(status: RemoteAccessStatus | null): RemoteAccessR
       };
     }
     return {
-      subtitle: t("settings.hosts.remoteAccess.usesPort", { port: status.servePort }),
+      subtitle: t("settings.hosts.remoteAccess.usesPort", { port: String(status.servePort) }),
       state: t("settings.hosts.remoteAccess.state.needsSetup"),
       tone: "warn",
     };

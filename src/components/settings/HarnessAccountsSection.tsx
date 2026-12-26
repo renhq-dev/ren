@@ -1,5 +1,5 @@
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
-import { createMemo, createUniqueId, Match, Show, Switch } from "solid-js";
+import { createMemo, createUniqueId, Match, Show, Switch, type JSX } from "solid-js";
 import LogIn from "lucide-solid/icons/log-in";
 import Trash from "lucide-solid/icons/trash";
 import { ANTIGRAVITY_HARNESS_ID } from "../../lib/usage/apiKeyFallback";
@@ -44,6 +44,7 @@ interface HarnessAccountsSectionProps {
 }
 
 function AntigravityAccountsSection(props: { hasApiKey: boolean }) {
+  const codeSlot = (text: JSX.Element) => <code translate="no">{text}</code>;
   return (
     <>
       <ExplainerHeading
@@ -54,15 +55,17 @@ function AntigravityAccountsSection(props: { hasApiKey: boolean }) {
           <li>
             <Localized
               id="settings.harnesses.accounts.antigravityRule1"
-              slots={{ cmd: (text) => <code>{text}</code> }}
+              params={{ command: "agy" }}
+              slots={{ cmd: codeSlot }}
             />
           </li>
           <li>
             <Localized
               id="settings.harnesses.accounts.antigravityRule2"
+              params={{ logoutCommand: "agy logout", loginCommand: "agy login" }}
               slots={{
-                logout: (text) => <code>{text}</code>,
-                login: (text) => <code>{text}</code>,
+                logout: codeSlot,
+                login: codeSlot,
               }}
             />
           </li>
@@ -72,18 +75,20 @@ function AntigravityAccountsSection(props: { hasApiKey: boolean }) {
               fallback={
                 <Localized
                   id="settings.harnesses.accounts.antigravityRule3"
+                  params={{ command: "agy", settingsCommand: "/settings" }}
                   slots={{
-                    cmd: (text) => <code>{text}</code>,
-                    settings: (text) => <code>{text}</code>,
+                    cmd: codeSlot,
+                    settings: codeSlot,
                   }}
                 />
               }
             >
               <Localized
                 id="settings.harnesses.accounts.antigravityRule3WithApiKey"
+                params={{ command: "agy", settingsCommand: "/settings" }}
                 slots={{
-                  cmd: (text) => <code>{text}</code>,
-                  settings: (text) => <code>{text}</code>,
+                  cmd: codeSlot,
+                  settings: codeSlot,
                 }}
               />
             </Show>

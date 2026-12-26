@@ -1255,7 +1255,7 @@ export interface PlainMessageArgs {
   "settings.hosts.remoteAccess.state.needsSetup": never;
   "settings.hosts.remoteAccess.state.off": never;
   "settings.hosts.remoteAccess.state.public": never;
-  "settings.hosts.remoteAccess.usesPort": { readonly port: number };
+  "settings.hosts.remoteAccess.usesPort": { readonly port: string };
   "settings.hosts.remoteEmpty": never;
   "settings.hosts.remoteOffline": never;
   "settings.hosts.removeFailed": never;
@@ -1387,7 +1387,7 @@ export interface PlainMessageArgs {
   "settings.remoteAccess.aside.makePrivateStep1": never;
   "settings.remoteAccess.aside.makePrivateStep2": never;
   "settings.remoteAccess.aside.makePrivateTitle": never;
-  "settings.remoteAccess.aside.portFree": { readonly port: number };
+  "settings.remoteAccess.aside.portFree": { readonly port: string };
   "settings.remoteAccess.aside.signedOut": never;
   "settings.remoteAccess.aside.tailscaleInstalled": never;
   "settings.remoteAccess.aside.waitingForTailscale": never;
@@ -1397,10 +1397,10 @@ export interface PlainMessageArgs {
   "settings.remoteAccess.commandInspect": never;
   "settings.remoteAccess.commandTurnOff": never;
   "settings.remoteAccess.commandTurnOn": never;
-  "settings.remoteAccess.conflictStepFunnel": { readonly port: number };
+  "settings.remoteAccess.conflictStepFunnel": { readonly port: string };
   "settings.remoteAccess.conflictStepLook": never;
   "settings.remoteAccess.conflictStepRecheck": never;
-  "settings.remoteAccess.conflictStepRemove": { readonly port: number };
+  "settings.remoteAccess.conflictStepRemove": { readonly port: string };
   "settings.remoteAccess.copyAddress": never;
   "settings.remoteAccess.deviceGuideNote": never;
   "settings.remoteAccess.deviceGuideTitle": never;
@@ -1428,10 +1428,10 @@ export interface PlainMessageArgs {
   "settings.remoteAccess.status.activeTitle": never;
   "settings.remoteAccess.status.conflictPortDetailNamed": { readonly service: string };
   "settings.remoteAccess.status.conflictPortDetailOther": never;
-  "settings.remoteAccess.status.conflictPortTitle": { readonly port: number };
-  "settings.remoteAccess.status.conflictPublicDetail": { readonly port: number };
+  "settings.remoteAccess.status.conflictPortTitle": { readonly port: string };
+  "settings.remoteAccess.status.conflictPublicDetail": { readonly port: string };
   "settings.remoteAccess.status.conflictPublicTitle": never;
-  "settings.remoteAccess.status.conflictTailnetDetail": { readonly port: number };
+  "settings.remoteAccess.status.conflictTailnetDetail": { readonly port: string };
   "settings.remoteAccess.status.conflictTailnetTitle": never;
   "settings.remoteAccess.status.disconnectedDetail": never;
   "settings.remoteAccess.status.disconnectedTitle": never;
@@ -2517,17 +2517,20 @@ export interface RichMessageSpec {
   "common.help.learnMore": { readonly params: { readonly topic: string }; readonly slots: "docs" };
   "settings.about.earlierReleases": { readonly params: never; readonly slots: "changelog" };
   "settings.autoModel.usingRich": { readonly params: never; readonly slots: "target" };
-  "settings.harnesses.accounts.antigravityRule1": { readonly params: never; readonly slots: "cmd" };
+  "settings.harnesses.accounts.antigravityRule1": {
+    readonly params: { readonly command: string };
+    readonly slots: "cmd";
+  };
   "settings.harnesses.accounts.antigravityRule2": {
-    readonly params: never;
+    readonly params: { readonly loginCommand: string; readonly logoutCommand: string };
     readonly slots: "login" | "logout";
   };
   "settings.harnesses.accounts.antigravityRule3": {
-    readonly params: never;
+    readonly params: { readonly command: string; readonly settingsCommand: string };
     readonly slots: "cmd" | "settings";
   };
   "settings.harnesses.accounts.antigravityRule3WithApiKey": {
-    readonly params: never;
+    readonly params: { readonly command: string; readonly settingsCommand: string };
     readonly slots: "cmd" | "settings";
   };
   "settings.harnesses.createProfilePrompt": { readonly params: never; readonly slots: "action" };

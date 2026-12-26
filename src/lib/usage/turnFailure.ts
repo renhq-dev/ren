@@ -20,6 +20,9 @@ export interface TimelineErrorCardContent {
 export type TurnFailureKind = "sign_in" | "api_key" | "generic";
 
 const defaultErrorTitle = () => t("usage.turnFailure.defaultTitle");
+const RAW_DEFAULT_ERROR_TITLE_RE = /^turn failed$/i;
+const isDefaultErrorTitle = (text: string, fallbackTitle: string) =>
+  RAW_DEFAULT_ERROR_TITLE_RE.test(text) || text.toLowerCase() === fallbackTitle.toLowerCase();
 const CODE_RE = /^code: (\S+)$/;
 const LEAD_RE = /^([^:.\n]{1,48}):\s+(\S[\s\S]*)$/;
 const HEADING_PUNCTUATION_RE = /[.!?·•:]/;
@@ -158,7 +161,7 @@ export function resolveTimelineErrorCard(input: {
     if (rawDiagnostic) {
       return { title: rawText, detail: null, diagnostic: rawDiagnostic, code };
     }
-    if (rawText.toLowerCase() === fallbackTitle.toLowerCase()) {
+    if (isDefaultErrorTitle(rawText, fallbackTitle)) {
       return { title: codeTitle ?? fallbackTitle, detail: null, diagnostic: null, code };
     }
     return { title: rawText, detail: null, diagnostic: null, code };
@@ -207,7 +210,7 @@ export function resolveErrorBoxCard(text: string | undefined): TimelineErrorCard
     const cleaned = stripCliUsageCredits(only);
     return {
       title: fallbackTitle,
-      detail: cleaned.toLowerCase() === fallbackTitle.toLowerCase() ? null : cleaned,
+      detail: isDefaultErrorTitle(cleaned, fallbackTitle) ? null : cleaned,
       diagnostic: null,
       code: null,
     };

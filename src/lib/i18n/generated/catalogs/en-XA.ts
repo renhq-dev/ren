@@ -1363,13 +1363,13 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.accounts.addEllipsis": "[ÅÅdd ååççööüüñt… å]",
   "settings.harnesses.accounts.addTitle": "[ÅÅdd ååççööüüñt å]",
   "settings.harnesses.accounts.antigravityRule1":
-    "[ÅÅñtîîgrååvîîtý téérmš prööhîîbîît pöööölîîñg qüüöötåå ååçrööšš ååççööüüñtš, ååñd <cmd>åågý</cmd> kéééépš åå šîîñgléé šîîgñ-îîñ šlööt péér mååçhîîñéé.]",
+    "[ÅÅñtîîgrååvîîtý téérmš prööhîîbîît pöööölîîñg qüüöötåå ååçrööšš ååççööüüñtš, ååñd <cmd>{command}</cmd> kéééépš åå šîîñgléé šîîgñ-îîñ šlööt péér mååçhîîñéé.]",
   "settings.harnesses.accounts.antigravityRule2":
-    "[Töö šwîîtçh ååççööüüñtš mååñüüåållý, rüüñ <logout>åågý löögööüüt</logout> ååñd <login>åågý löögîîñ</login> îîñ åå téérmîîñåål.]",
+    "[Töö šwîîtçh ååççööüüñtš mååñüüåållý, rüüñ <logout>{logoutCommand}</logout> ååñd <login>{loginCommand}</login> îîñ åå téérmîîñåål.]",
   "settings.harnesses.accounts.antigravityRule3":
-    "[Föör ééxtråå çååpååçîîtý ööñ thîîš ååççööüüñt, tüürñ ööñ ÅÅÎÎ çréédîît öövééråågééš îîñ <cmd>åågý</cmd> <settings>/šééttîîñgš</settings>.]",
+    "[Föör ééxtråå çååpååçîîtý ööñ thîîš ååççööüüñt, tüürñ ööñ ÅÅÎÎ çréédîît öövééråågééš îîñ <cmd>{command}</cmd> <settings>{settingsCommand}</settings>.]",
   "settings.harnesses.accounts.antigravityRule3WithApiKey":
-    "[Föör ééxtråå çååpååçîîtý ööñ thîîš ååççööüüñt, tüürñ ööñ ÅÅÎÎ çréédîît öövééråågééš îîñ <cmd>åågý</cmd> <settings>/šééttîîñgš</settings> öör üüšéé théé Géémîîñîî ÅÅPÎÎ kééý béélööw.]",
+    "[Föör ééxtråå çååpååçîîtý ööñ thîîš ååççööüüñt, tüürñ ööñ ÅÅÎÎ çréédîît öövééråågééš îîñ <cmd>{command}</cmd> <settings>{settingsCommand}</settings> öör üüšéé théé Géémîîñîî ÅÅPÎÎ kééý béélööw.]",
   "settings.harnesses.accounts.checkingSignIn": "[Çhééçkîîñg šîîgñ-îîñ… üå]",
   "settings.harnesses.accounts.configDir": "[Çööñfîîg dîîrééçtöörý åé]",
   "settings.harnesses.accounts.default": "[Dééfååüült î]",

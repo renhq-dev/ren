@@ -1294,13 +1294,13 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.accounts.addEllipsis": "Add account…",
   "settings.harnesses.accounts.addTitle": "Add account",
   "settings.harnesses.accounts.antigravityRule1":
-    "Antigravity terms prohibit pooling quota across accounts, and <cmd>agy</cmd> keeps a single sign-in slot per machine.",
+    "Antigravity terms prohibit pooling quota across accounts, and <cmd>{command}</cmd> keeps a single sign-in slot per machine.",
   "settings.harnesses.accounts.antigravityRule2":
-    "To switch accounts manually, run <logout>agy logout</logout> and <login>agy login</login> in a terminal.",
+    "To switch accounts manually, run <logout>{logoutCommand}</logout> and <login>{loginCommand}</login> in a terminal.",
   "settings.harnesses.accounts.antigravityRule3":
-    "For extra capacity on this account, turn on AI credit overages in <cmd>agy</cmd> <settings>/settings</settings>.",
+    "For extra capacity on this account, turn on AI credit overages in <cmd>{command}</cmd> <settings>{settingsCommand}</settings>.",
   "settings.harnesses.accounts.antigravityRule3WithApiKey":
-    "For extra capacity on this account, turn on AI credit overages in <cmd>agy</cmd> <settings>/settings</settings> or use the Gemini API key below.",
+    "For extra capacity on this account, turn on AI credit overages in <cmd>{command}</cmd> <settings>{settingsCommand}</settings> or use the Gemini API key below.",
   "settings.harnesses.accounts.checkingSignIn": "Checking sign-in…",
   "settings.harnesses.accounts.configDir": "Config directory",
   "settings.harnesses.accounts.default": "Default",
