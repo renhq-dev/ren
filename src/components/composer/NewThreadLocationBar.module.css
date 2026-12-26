@@ -375,7 +375,7 @@
   .rowWrap .rowActionQuiet {
     position: absolute;
     top: 0;
-    right: calc(var(--pad-row-x) - 7px);
+    right: calc(var(--pad-row-x) - var(--icon-btn-outset-xs));
     bottom: 0;
     margin-block: auto;
     color: transparent;

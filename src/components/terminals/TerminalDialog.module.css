@@ -118,7 +118,7 @@ button.railRowMain::after {
 
 .railRowWrap .railClose {
   z-index: 1;
-  margin-right: calc(var(--pad-row-x) - 7px);
+  margin-right: calc(var(--pad-row-x) - var(--icon-btn-outset-xs));
 }
 
 .railRowWrap .railClose.railCloseArmed {
@@ -129,7 +129,7 @@ button.railRowMain::after {
   .railRowWrap .railClose:not(.railCloseArmed) {
     position: absolute;
     top: 50%;
-    right: calc(var(--pad-row-x) - 7px);
+    right: calc(var(--pad-row-x) - var(--icon-btn-outset-xs));
     margin-right: 0;
     transform: translateY(-50%);
     color: transparent;

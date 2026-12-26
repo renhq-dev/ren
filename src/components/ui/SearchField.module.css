@@ -134,7 +134,7 @@
   }
 
   .strip > .clearIcon:last-child {
-    margin-right: -9px;
+    margin-right: calc(-1 * var(--icon-btn-outset-xs));
   }
 
   .clear::before {
@@ -177,10 +177,6 @@
 
     .clear::before {
       content: "";
-    }
-
-    .strip > .clearIcon:last-child {
-      margin-right: -7px;
     }
   }
 

@@ -100,7 +100,7 @@
     flex-shrink: 0;
     width: 26px;
     height: 26px;
-    margin-left: -4px;
+    margin-left: calc(-1 * var(--icon-btn-outset-xs));
     border-radius: var(--radius-full);
     color: var(--dismiss-color, var(--text-muted));
     transition:

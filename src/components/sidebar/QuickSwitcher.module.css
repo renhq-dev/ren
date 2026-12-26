@@ -18,13 +18,7 @@
 }
 
 .close {
-  margin-right: -9px;
-}
-
-@media (max-width: 767px) {
-  .close {
-    margin-right: -7px;
-  }
+  margin-right: calc(-1 * var(--icon-btn-outset-xs));
 }
 
 .tabsRow {

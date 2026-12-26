@@ -214,7 +214,7 @@
 }
 
 .summaryOrder {
-  margin: -4px -4px -4px auto;
+  margin: -4px calc(-1 * var(--icon-btn-outset-xs)) -4px auto;
   color: var(--text-muted);
 }
 
@@ -341,7 +341,6 @@
 
 .rowChevron {
   flex-shrink: 0;
-  margin-right: -4px;
   color: var(--text-muted);
 }
 

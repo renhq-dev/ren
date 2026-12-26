@@ -8,7 +8,7 @@
   gap: var(--space-1);
   height: var(--turn-footer-h);
   margin-top: var(--turn-attach-gap);
-  margin-left: -7px;
+  margin-left: calc(-1 * var(--icon-btn-outset-xs));
 }
 
 .reserve {
@@ -29,7 +29,7 @@
 .right {
   justify-content: flex-end;
   margin-left: 0;
-  margin-right: -7px;
+  margin-right: calc(-1 * var(--icon-btn-outset-xs));
 }
 
 .right:not(:has(button, .actionReserve)) {

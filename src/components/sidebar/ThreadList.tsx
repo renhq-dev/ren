@@ -336,7 +336,6 @@ export function ThreadList(props: ThreadListProps) {
 
   const renderSectionHeader = (section: SidebarSectionKey, label: string) => (
     <SectionHeader
-      class={styles.sectionHeader}
       action={actionsFor(section)}
       data-flip-key={`section:${section}`}
       open={!props.collapsedSections[section]}

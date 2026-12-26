@@ -703,7 +703,7 @@
   display: none;
   flex-shrink: 0;
   margin-left: auto;
-  margin-right: -6px;
+  margin-right: calc(-1 * var(--icon-btn-outset-xs));
   color: var(--text-muted);
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;

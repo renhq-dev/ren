@@ -44,7 +44,7 @@
   gap: var(--space-1);
   flex-shrink: 0;
   margin-left: auto;
-  margin-right: -5px;
+  margin-right: calc(-1 * var(--icon-btn-outset-xs));
   --icon-hit-w: 34px;
 }
 

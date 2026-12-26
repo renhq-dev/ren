@@ -266,7 +266,7 @@
   --btn-ghost-hover: var(--bg-control);
   position: relative;
   z-index: 1;
-  margin-right: 2px;
+  margin-right: calc(var(--pad-row-x) - var(--icon-btn-outset-xs));
   flex-shrink: 0;
   color: var(--surface-muted-ink);
 }
@@ -284,7 +284,7 @@
   .rowWrap .rowAction {
     position: absolute;
     top: 0;
-    right: calc(var(--pad-row-x) - 7px);
+    right: calc(var(--pad-row-x) - var(--icon-btn-outset-xs));
     bottom: 0;
     margin: auto 0;
   }
@@ -292,13 +292,13 @@
   .folderWrap .rowAction {
     position: absolute;
     top: 0;
-    right: calc(var(--pad-row-x) - 7px);
+    right: calc(var(--pad-row-x) - var(--icon-btn-outset-xs));
     bottom: 0;
     margin: auto 0;
   }
 
   .folderWrap .folderAdd {
-    right: calc(var(--pad-row-x) + 21px);
+    right: calc(var(--pad-row-x) - var(--icon-btn-outset-xs) + 26px + var(--gap-list));
   }
 
   .rowWrap:hover .rowAction,
@@ -328,16 +328,6 @@
   .rowWrap .rowAction:hover:not(:disabled, [aria-disabled="true"]),
   .folderWrap .rowAction:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--text-primary);
-  }
-}
-
-@media (max-width: 767px) {
-  .sectionHeader {
-    --section-action-end: -3px;
-  }
-
-  .rowAction {
-    margin-right: 6px;
   }
 }
 

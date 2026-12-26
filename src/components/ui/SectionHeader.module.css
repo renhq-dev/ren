@@ -67,7 +67,7 @@
   }
 
   .action > .button:last-child {
-    margin-inline-end: var(--section-action-end, -7px);
+    margin-inline-end: calc(-1 * var(--icon-btn-outset-xs));
   }
 
   .header .button {

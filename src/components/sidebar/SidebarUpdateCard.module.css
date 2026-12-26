@@ -133,7 +133,7 @@
 
 .dismiss {
   flex-shrink: 0;
-  margin: -3px -4px -3px 0;
+  margin: -3px calc(-1 * var(--icon-btn-outset-xs)) -3px 0;
   color: var(--text-muted-raised);
 }
 
@@ -254,7 +254,7 @@
   align-items: center;
   gap: var(--gap-list);
   flex-shrink: 0;
-  margin: -3px -4px -3px 0;
+  margin: -3px calc(-1 * var(--icon-btn-outset-xs)) -3px 0;
 }
 
 .whatsNewView {
@@ -296,7 +296,7 @@
 
   .whatsNewActions {
     gap: var(--gap-row);
-    margin: 0 -4px 0 0;
+    margin: 0 calc(-1 * var(--icon-btn-outset-xs)) 0 0;
   }
 
   .header {
@@ -309,7 +309,7 @@
   }
 
   .dismiss {
-    margin: 0 -4px 0 0;
+    margin: 0 calc(-1 * var(--icon-btn-outset-xs)) 0 0;
   }
 
   .command {
