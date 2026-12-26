@@ -140,7 +140,8 @@ describe("visualDocs cache & multi-host loading", () => {
     const sized = createVisualDocs(48, server(), undefined, 2000);
     await sized.load("/v/a.html", "t");
     await sized.load("/v/b.html", "t");
-    expect(sized.trim(0)).toBe(2);
+    expect(sized.size()).toBe(2);
+    sized.clear();
     expect([sized.size(), sized.bytes()]).toEqual([0, 0]);
   });
 

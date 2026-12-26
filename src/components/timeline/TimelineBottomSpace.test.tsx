@@ -227,6 +227,7 @@ describe("Timeline bottom space and node stability", () => {
 
     setWaiting({
       label: "Waiting on 1 subagent…",
+      parts: ["1 subagent"],
       startedAtMs: Date.now(),
       targets: { threadIds: ["c1"], harnessSubagentIds: [], bgItemIds: [] },
       target: { kind: "menu" as const },

@@ -24,6 +24,7 @@ function createFakeEl(
   const styleProps = new Map<string, string>();
   const listeners = new Map<string, Set<() => void>>();
   const el = {
+    isConnected: true,
     scrollTop: initial.scrollTop ?? 0,
     scrollHeight: initial.scrollHeight ?? 0,
     clientHeight: initial.clientHeight ?? 0,
@@ -116,10 +117,13 @@ describe("scrollFade math & attachments", () => {
         }
       },
     );
+    let moObserved = 0;
     vi.stubGlobal(
       "MutationObserver",
       class {
-        observe() {}
+        observe() {
+          moObserved++;
+        }
         disconnect() {}
       },
     );
@@ -132,6 +136,7 @@ describe("scrollFade math & attachments", () => {
       attachScrollFade(el as unknown as HTMLElement, { contentEl: {} as HTMLElement });
       return d;
     });
+    expect(moObserved).toBe(0);
     flush();
     expect(attrs.has("data-scroll-fade")).toBe(false);
     el.scrollHeight = 420;
@@ -377,13 +382,14 @@ describe("scrollFade math & attachments", () => {
     disposeRoot();
   });
 
-  it("suspends scroll-fade mask during :focus-visible on self-ringed scrollers and preserves it on framed panes", () => {
+  it("suspends scroll-fade mask during :focus-visible on self-ringed scrollers, caches --focus-ring-frame, and preserves mask on framed panes", () => {
     const { flush } = stubFrames();
     let focusVisible = false;
     let frameFlag = "";
-    vi.stubGlobal("getComputedStyle", () => ({
+    const getComputedStyleSpy = vi.fn(() => ({
       getPropertyValue: (prop: string) => (prop === "--focus-ring-frame" ? frameFlag : ""),
     }));
+    vi.stubGlobal("getComputedStyle", getComputedStyleSpy);
 
     const region = createFakeEl({ scrollTop: 80, scrollHeight: 480, clientHeight: 200 });
     Object.assign(region.el, {
@@ -400,6 +406,15 @@ describe("scrollFade math & attachments", () => {
     region.el.dispatch("focus");
     expect(region.attrs.has("data-scroll-fade")).toBe(false);
     expect(region.styleProps.has("mask-image")).toBe(false);
+    expect(getComputedStyleSpy).toHaveBeenCalledTimes(1);
+
+    region.el.scrollTop = 120;
+    region.el.dispatch("scroll");
+    flush();
+    region.el.scrollTop = 160;
+    region.el.dispatch("scroll");
+    flush();
+    expect(getComputedStyleSpy).toHaveBeenCalledTimes(1);
 
     focusVisible = false;
     region.el.dispatch("blur");
@@ -418,17 +433,26 @@ describe("scrollFade math & attachments", () => {
     expect(region.attrs.get("data-scroll-fade")).toBe("y");
     expect(region.styleProps.has("mask-image")).toBe(true);
 
-    frameFlag = "1";
-    focusVisible = true;
-    region.el.dispatch("focus");
-    expect(region.attrs.get("data-scroll-fade")).toBe("y");
-    expect(region.styleProps.has("mask-image")).toBe(true);
-
     handle.stop();
     expect(region.listeners.get("focus")?.size ?? 0).toBe(0);
     expect(region.listeners.get("blur")?.size ?? 0).toBe(0);
     expect(region.listeners.get("keydown")?.size ?? 0).toBe(0);
     expect(region.listeners.get("pointerdown")?.size ?? 0).toBe(0);
+
+    frameFlag = "1";
+    const cssFramed = createFakeEl({ scrollTop: 80, scrollHeight: 480, clientHeight: 200 });
+    Object.assign(cssFramed.el, {
+      matches: (sel: string) => sel === ":focus-visible" && focusVisible,
+    });
+    const cssFramedHandle = attachScrollFade(cssFramed.el as unknown as HTMLElement, {
+      observeMutations: false,
+    });
+    flush();
+    focusVisible = true;
+    cssFramed.el.dispatch("focus");
+    expect(cssFramed.attrs.get("data-scroll-fade")).toBe("y");
+    expect(cssFramed.styleProps.has("mask-image")).toBe(true);
+    cssFramedHandle.stop();
 
     frameFlag = "";
     const framed = createFakeEl({ scrollTop: 80, scrollHeight: 480, clientHeight: 200 });

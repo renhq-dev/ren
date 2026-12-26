@@ -20,7 +20,6 @@ export interface ByteLru<V> {
   entries(): [string, V][];
   trim(targetBytes: number, keep?: (key: string) => boolean): number;
   prune(): number;
-  evictAll(): number;
 }
 
 interface ByteLruEntry<V> {
@@ -133,9 +132,6 @@ export function createByteLru<V>(options: ByteLruOptions<V>): ByteLru<V> {
     },
     prune() {
       return evictUntil(maxBytes, maxEntries);
-    },
-    evictAll() {
-      return evictUntil(0, 0);
     },
   };
 }

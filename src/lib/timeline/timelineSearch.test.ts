@@ -7,6 +7,7 @@ import {
   buildSearchPattern,
   canRetrySearch,
   collectSearchResults,
+  createLocationItemIndex,
   createSearchBarPresence,
   createTimelineSearch,
   findLocationItem,
@@ -129,6 +130,21 @@ describe("search helpers", () => {
     expect(
       findLocationItem([item("old", "user_message", 3, 3, "e0")], "e1", at(3, 1, "user")),
     ).toBeUndefined();
+
+    const indexed = createLocationItemIndex(rows, "e1");
+    expect(indexed(at(4))?.key).toBe("reply");
+    expect(indexed(at(9))?.key).toBe("reply");
+    expect(indexed(at(6, 1, "user"))?.key).toBe("steer");
+    expect(indexed(at(12))).toBeUndefined();
+    expect(
+      createLocationItemIndex([item("old", "user_message", 3, 3, "e0")], "e1")(at(3, 1, "user")),
+    ).toBeUndefined();
+
+    const overlapping = [
+      item("first", "assistant_message", 1, 5),
+      item("second", "assistant_message", 3, 4),
+    ];
+    expect(createLocationItemIndex(overlapping, "e1")(at(3))?.key).toBe("first");
   });
 
   it("addresses matches by the row that stays put while a message grows", async () => {

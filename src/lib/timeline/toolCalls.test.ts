@@ -6,7 +6,6 @@ import type { TimelineItem } from "./timeline";
 import {
   describeStep,
   describeStepSections,
-  reconcileToolSections,
   sameStepSlot,
   STEP_TIMER_MIN_MS,
   stepCompletedDurationMs,
@@ -17,7 +16,6 @@ import {
   stepSlot,
   toolSectionKeys,
 } from "./toolCalls";
-import { must } from "../../test/assert";
 
 const CWD = "/Users/sam/work/app";
 const call = (detail: Record<string, unknown>, rest: Partial<TimelineItem> = {}): TimelineItem => ({
@@ -260,7 +258,7 @@ describe("describeStep & stepSlot", () => {
   });
 });
 
-describe("describeStepSections & reconcileToolSections", () => {
+describe("describeStepSections & toolSectionKeys", () => {
   it("deduplicates shell/edit/JSON errors, unwraps JSON output, handles CR redraws, and cleans 400KB lines quickly", () => {
     const shell = { type: "shell", command: "make" };
     expect(
@@ -327,17 +325,7 @@ describe("describeStepSections & reconcileToolSections", () => {
     expect(performance.now() - start).toBeLessThan(500);
   });
 
-  it("preserves unchanged section, diff line, and field references across updates", () => {
-    const shell = { type: "shell", command: "make" };
-    const running = describeStepSections(call(shell, { status: "running" }));
-    expect(
-      reconcileToolSections(running, describeStepSections(call(shell, { status: "running" }))),
-    ).toBe(running);
-    const done = reconcileToolSections(
-      running,
-      describeStepSections(call({ ...shell, output: "ok" })),
-    );
-    expect([done[0] === running[0], done[1]]).toEqual([true, { kind: "text", text: "ok" }]);
+  it("assigns stable per-kind section slot keys", () => {
     expect(
       toolSectionKeys([
         { kind: "heading", text: "ls" },
@@ -346,36 +334,6 @@ describe("describeStepSections & reconcileToolSections", () => {
         { kind: "text", text: "b" },
       ]),
     ).toEqual(["heading:0", "text:0", "fields:0", "text:1"]);
-
-    const prevDiff = reconcileToolSections(
-      [],
-      [
-        {
-          kind: "diff",
-          lines: [
-            { kind: "context", text: "a" },
-            { kind: "remove", text: "b" },
-          ],
-        },
-      ],
-    );
-    const nextDiff = reconcileToolSections(prevDiff, [
-      {
-        kind: "diff",
-        lines: [
-          { kind: "context", text: "a" },
-          { kind: "add", text: "c" },
-          { kind: "remove", text: "b" },
-        ],
-      },
-    ]);
-    const prevFirst = must(prevDiff[0]);
-    const nextFirst = must(nextDiff[0]);
-    if (prevFirst.kind !== "diff" || nextFirst.kind !== "diff") throw new Error("expected diff");
-    expect([
-      nextFirst.lines[0] === prevFirst.lines[0],
-      nextFirst.lines[2] === prevFirst.lines[1],
-    ]).toEqual([true, true]);
   });
 
   it("strips one image placeholder per shown image and keeps surrounding text", () => {

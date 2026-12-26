@@ -632,55 +632,21 @@ function sanitizeHtmlBlocks(rawBlocks: readonly string[]): string[] {
   return markdownSanitizer.sanitizeBlocks(rawBlocks, undefined);
 }
 
-const BLOCK_CACHE_MAX = 1500;
 const DOC_CACHE_MAX = 400;
 export const MARKDOWN_CACHE_MAX_BYTES = 8 * 1024 * 1024;
-export const MARKDOWN_SUBCACHE_MAX_BYTES = MARKDOWN_CACHE_MAX_BYTES / 2;
-
-function estimateBlocksBytes(blocks: readonly string[], key: string): number {
-  let bytes = key.length * 2;
-  for (const block of blocks) bytes += block.length * 2;
-  return bytes;
-}
-
-const blockHtmlCache = createByteLru<string>({
-  maxBytes: MARKDOWN_SUBCACHE_MAX_BYTES,
-  maxEntries: BLOCK_CACHE_MAX,
-  sizeOf: (html, key) => (key.length + html.length) * 2,
-});
 
 const docBlocksCache = createByteLru<string[]>({
-  maxBytes: MARKDOWN_SUBCACHE_MAX_BYTES,
+  maxBytes: MARKDOWN_CACHE_MAX_BYTES,
   maxEntries: DOC_CACHE_MAX,
-  sizeOf: estimateBlocksBytes,
+  sizeOf: (blocks, key) => {
+    let bytes = key.length * 2;
+    for (const block of blocks) bytes += block.length * 2;
+    return bytes;
+  },
 });
 
-export function trimMarkdownCache(targetBytes: number): number {
-  const half = Math.max(0, Math.floor(targetBytes / 2));
-  return blockHtmlCache.trim(half) + docBlocksCache.trim(half);
-}
-
 export function clearMarkdownCache(): void {
-  blockHtmlCache.clear();
   docBlocksCache.clear();
-}
-
-export function markdownCacheStats(): {
-  entries: number;
-  bytes: number;
-  blockEntries: number;
-  blockBytes: number;
-  docEntries: number;
-  docBytes: number;
-} {
-  return {
-    entries: blockHtmlCache.size + docBlocksCache.size,
-    bytes: blockHtmlCache.bytes + docBlocksCache.bytes,
-    blockEntries: blockHtmlCache.size,
-    blockBytes: blockHtmlCache.bytes,
-    docEntries: docBlocksCache.size,
-    docBytes: docBlocksCache.bytes,
-  };
 }
 
 export type MarkdownLinks = TokensList["links"];
@@ -717,25 +683,10 @@ function withRenderRemote<T>(remote: boolean, run: () => T): T {
   }
 }
 
-function parseMarkdownHtml(markdown: string, remote: boolean): string {
+function parseTokensHtml(tokens: TokensList, remote: boolean): string {
   return withRenderRemote(remote, () =>
-    withTrustedRender(markdownSanitizer.isActive(), () =>
-      sanitizeHtml(marked.parse(markdown, { async: false })),
-    ),
+    withTrustedRender(markdownSanitizer.isActive(), () => sanitizeHtml(marked.parser(tokens))),
   );
-}
-
-export function renderMarkdown(markdown: string, options?: RenderMarkdownOptions): string {
-  const locale = i18n().locale;
-  const remote = Boolean(options?.remote);
-  const key = `${locale}\0${remote ? "rdoc" : "doc"}\0${markdown}`;
-  const cached = blockHtmlCache.get(key);
-  if (cached !== undefined) return cached;
-  const html = parseMarkdownHtml(markdown, remote);
-  if (!options?.streaming) {
-    blockHtmlCache.set(key, html);
-  }
-  return html;
 }
 
 export function hasHtmlToken(tokens: readonly unknown[]): boolean {
@@ -883,7 +834,7 @@ export function renderStreamingMarkdownBlocks(
   const remaining = tailTokens.slice(i).filter((t) => t.type !== "space" && t.type !== "def");
   let blocks: string[];
   if (stableBlocks.length === 0 && remaining.length <= 1) {
-    blocks = [renderMarkdown(markdown, { remote, streaming: true })];
+    blocks = [parseTokensHtml(tailTokens, remote)];
   } else {
     const tailBlocks = renderTokenList(remaining, tailTokens.links, remote);
     blocks = stableBlocks.length > 0 ? [...stableBlocks, ...tailBlocks] : tailBlocks;
@@ -909,42 +860,18 @@ export function renderMarkdownBlocks(markdown: string, options?: RenderMarkdownO
   if (cachedDoc !== undefined) return cachedDoc;
 
   const tokens: TokensList = marked.lexer(markdown);
-  const hasRefLinks = Object.keys(tokens.links).length > 0;
   const meaningful = tokens.filter((t) => t.type !== "space" && t.type !== "def");
   let result: string[];
   if (meaningful.length <= 1) {
-    const singleKey = `${locale}\0${remote ? "rdoc" : "doc"}\0${markdown}`;
-    const cachedSingle = blockHtmlCache.get(singleKey);
-    if (cachedSingle !== undefined) return [cachedSingle];
-    result = [parseMarkdownHtml(markdown, remote)];
+    result = [parseTokensHtml(tokens, remote)];
   } else {
     const hasHtml = hasHtmlToken(meaningful);
-    const cacheBlocks = !streaming && !hasRefLinks && !hasHtml;
-    const prefix = `${locale}\0${remote ? "r:" : ""}`;
-    const blockKey = (tok: Token) => `${prefix}${tok.type}\0${tok.raw}`;
     result = withRenderRemote(remote, () =>
       withTrustedRender(markdownSanitizer.isActive(), () => {
-        const blocks = meaningful.map((tok) =>
-          cacheBlocks ? blockHtmlCache.get(blockKey(tok)) : undefined,
+        const raw = meaningful.map((tok) =>
+          marked.parser(Object.assign([tok], { links: tokens.links })),
         );
-        const pending: number[] = [];
-        const raw: string[] = [];
-        for (const [i, html] of blocks.entries()) {
-          if (html !== undefined) continue;
-          const tok = meaningful[i];
-          if (!tok) continue;
-          pending.push(i);
-          raw.push(marked.parser(Object.assign([tok], { links: tokens.links })));
-        }
-        const clean = hasHtml ? raw.map(sanitizeHtml) : sanitizeHtmlBlocks(raw);
-        pending.forEach((index, k) => {
-          const html = clean[k];
-          if (html === undefined) return;
-          blocks[index] = html;
-          const tok = meaningful[index];
-          if (cacheBlocks && tok) blockHtmlCache.set(blockKey(tok), html);
-        });
-        return blocks.map((html) => html ?? "");
+        return hasHtml ? raw.map(sanitizeHtml) : sanitizeHtmlBlocks(raw);
       }),
     );
   }

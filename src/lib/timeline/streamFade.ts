@@ -429,6 +429,10 @@ export function createBlockPatcher(
     unwrapTimer = setTimeout(() => {
       unwrapTimer = null;
       if (disposed || !root.isConnected) return;
+      if (selectionIntersectsNode(root, root.ownerDocument)) {
+        scheduleUnwrap();
+        return;
+      }
       unwrapWordSpans(root);
       if (!root.querySelector("span[data-word]")) {
         hasWordSpans = false;

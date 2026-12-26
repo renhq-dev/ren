@@ -3,17 +3,16 @@ import { marked } from "marked";
 import {
   clearMarkdownCache,
   MARKDOWN_CACHE_MAX_BYTES,
-  MARKDOWN_SUBCACHE_MAX_BYTES,
-  markdownCacheStats,
-  renderMarkdown,
   renderMarkdownBlocks,
   renderStreamingMarkdownBlocks,
   resolveImageSrc,
-  trimMarkdownCache,
   type StreamingMarkdownState,
 } from "./markdown";
 import { completeStreamingMarkdown } from "./streamingMarkdown";
 import { must } from "../../test/assert";
+
+const renderMarkdown = (markdown: string, options?: { remote?: boolean }) =>
+  renderMarkdownBlocks(markdown, options).join("");
 
 describe("markdown rendering & security", () => {
   it("rewrites local/file:// image paths to /local-image and passes URLs/app paths through", () => {
@@ -362,7 +361,24 @@ describe("file links & thread links", () => {
 });
 
 describe("markdown byte cache", () => {
-  it("enforces combined and independent 4 MiB subcache budgets, trims, and protects settled docs from streaming churn", () => {
+  it("parses single-block markdown from already-lexed tokens without calling marked.parse", () => {
+    clearMarkdownCache();
+    const lexerSpy = vi.spyOn(marked, "lexer");
+    const parseSpy = vi.spyOn(marked, "parse");
+    try {
+      const blocks = renderMarkdownBlocks("Single **block** with `code`");
+      expect(blocks).toEqual([
+        '<p>Single <strong>block</strong> with <code translate="no">code</code></p>\n',
+      ]);
+      expect(lexerSpy).toHaveBeenCalledTimes(1);
+      expect(parseSpy).not.toHaveBeenCalled();
+    } finally {
+      lexerSpy.mockRestore();
+      parseSpy.mockRestore();
+    }
+  });
+
+  it("enforces bounded doc cache budget and protects settled docs from streaming churn", () => {
     clearMarkdownCache();
     const settled = "Settled anchor paragraph cache-sentinel-1\n\nSecond settled paragraph";
     const initial = renderMarkdownBlocks(settled);
@@ -380,25 +396,17 @@ describe("markdown byte cache", () => {
     }
 
     clearMarkdownCache();
-    const part = "m".repeat(450_000);
-    const rawKeep = `raw-keep-${part}`;
-    const rawRendered = renderMarkdown(rawKeep);
-    for (let i = 0; i < 6; i++) renderMarkdownBlocks(`doc-fill-${i}-${part}`);
-    expect(markdownCacheStats().docBytes).toBeLessThanOrEqual(MARKDOWN_SUBCACHE_MAX_BYTES);
-    expect(markdownCacheStats().blockEntries).toBe(1);
-
-    const parseSpy = vi.spyOn(marked, "parse");
-    try {
-      expect(renderMarkdown(rawKeep)).toBe(rawRendered);
-      expect(parseSpy).not.toHaveBeenCalled();
-    } finally {
-      parseSpy.mockRestore();
+    const part = "m".repeat(900_000);
+    const firstDoc = `doc-first-${part}`;
+    const firstRendered = renderMarkdownBlocks(firstDoc);
+    const countToExceedBudget = Math.ceil(MARKDOWN_CACHE_MAX_BYTES / (part.length * 4)) + 2;
+    for (let i = 0; i < countToExceedBudget; i++) {
+      renderMarkdownBlocks(`doc-fill-${i}-${part}`);
     }
+    expect(renderMarkdownBlocks(firstDoc)).not.toBe(firstRendered);
 
-    const target = Math.floor(MARKDOWN_CACHE_MAX_BYTES * 0.25);
-    trimMarkdownCache(target);
-    expect(markdownCacheStats().bytes).toBeLessThanOrEqual(target);
     clearMarkdownCache();
-    expect(markdownCacheStats().bytes).toBe(0);
+    const fresh = renderMarkdownBlocks(settled);
+    expect(fresh).not.toBe(initial);
   });
 });

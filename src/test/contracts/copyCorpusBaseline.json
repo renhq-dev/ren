@@ -1649,7 +1649,7 @@
     "src/lib/timeline/markdown.ts": {
       "literal": 5,
       "return:template": 18,
-      "template": 6,
+      "template": 5,
       "var:description:template": 2
     },
     "src/lib/timeline/searchHighlight.ts": {
@@ -1685,9 +1685,6 @@
       "literal": 1,
       "return:template": 1
     },
-    "src/lib/timeline/timelineSearch.ts": {
-      "return:literal": 1
-    },
     "src/lib/timeline/toolCalls.ts": {
       "prop:status:literal": 4,
       "return:literal": 1,
@@ -1705,9 +1702,6 @@
     "src/lib/timeline/turns.ts": {
       "return:literal": 4,
       "return:template": 2
-    },
-    "src/lib/timeline/waitingActivity.ts": {
-      "literal": 1
     },
     "src/lib/usage/apiKeyFallback.ts": {
       "prop:name:literal": 2,

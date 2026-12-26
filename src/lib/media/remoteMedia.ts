@@ -1,9 +1,12 @@
 import { createByteLru } from "../byteLru";
 import { fileBaseName, fileDirName, isAbsoluteFsPath, parseFileHref } from "../links";
+import { onVisibilityChange } from "../platform/wake";
 import type { RenDaemonClient } from "../daemon/daemon";
 
 export const MAX_REMOTE_IMAGE_BYTES = 8 * 1024 * 1024;
 export const REMOTE_IMAGE_CACHE_MAX_BYTES = 24 * 1024 * 1024;
+export const REMOTE_IMAGE_BG_TRIM_DELAY_MS = 15_000;
+const REMOTE_IMAGE_BG_TRIM_RATIO = 0.5;
 const REMOTE_IMAGE_TIMEOUT_MS = 20_000;
 const REMOTE_IMAGE_CACHE_LIMIT = 64;
 
@@ -29,6 +32,47 @@ const cache = createByteLru<RemoteImageEntry>({
 });
 
 const inflight = new Map<string, Promise<string | null>>();
+
+let bgTrimTimer: ReturnType<typeof setTimeout> | null = null;
+let stopBgVisibility: (() => void) | null = null;
+
+function cancelBgTrimTimer(): void {
+  if (bgTrimTimer === null) return;
+  clearTimeout(bgTrimTimer);
+  bgTrimTimer = null;
+}
+
+function stopBgTrim(): void {
+  cancelBgTrimTimer();
+  if (!stopBgVisibility) return;
+  stopBgVisibility();
+  stopBgVisibility = null;
+}
+
+function scheduleBgTrim(): void {
+  if (bgTrimTimer !== null || cache.size === 0) return;
+  bgTrimTimer = setTimeout(() => {
+    bgTrimTimer = null;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+      cache.trim(Math.floor(REMOTE_IMAGE_CACHE_MAX_BYTES * REMOTE_IMAGE_BG_TRIM_RATIO));
+      if (cache.size === 0) stopBgTrim();
+    }
+  }, REMOTE_IMAGE_BG_TRIM_DELAY_MS);
+}
+
+function ensureBgTrim(): void {
+  if (typeof document === "undefined") return;
+  if (!stopBgVisibility) {
+    stopBgVisibility = onVisibilityChange((hidden) => {
+      if (!hidden) {
+        cancelBgTrimTimer();
+        return;
+      }
+      scheduleBgTrim();
+    });
+  }
+  if (document.visibilityState === "hidden") scheduleBgTrim();
+}
 
 export function extractLocalMediaPath(href: string): string | null {
   const file = parseFileHref(href);
@@ -80,6 +124,7 @@ export function evictRemoteImage(hostId: string, path: string, expectedUrl?: str
   if (!existing) return;
   if (expectedUrl && existing.url !== expectedUrl) return;
   cache.delete(key);
+  if (cache.size === 0) stopBgTrim();
 }
 
 export function loadRemoteImage(
@@ -112,6 +157,7 @@ export function loadRemoteImage(
         return null;
       }
       urlToKey.set(url, key);
+      ensureBgTrim();
       return url;
     })
     .catch(() => null)
@@ -131,6 +177,7 @@ export function remoteImageCacheStats(): { entries: number; bytes: number } {
 }
 
 export function clearRemoteImageCache(): void {
+  stopBgTrim();
   cache.clear();
   urlToKey.clear();
   inflight.clear();

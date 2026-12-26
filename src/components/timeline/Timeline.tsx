@@ -44,7 +44,6 @@ import {
   type RewindMode,
 } from "../../lib/threads/threadActions";
 import type { StageGate } from "../../lib/timeline/stageSwitch";
-import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import { mergeOptimisticItems } from "../../lib/timeline/timelineReconcile";
 import { createTimelineActivity } from "../../lib/timeline/timelineActivity";
@@ -228,14 +227,10 @@ export function Timeline(props: TimelineProps) {
       props.threads?.find((thread) => thread.id === renderedThreadId()) ??
       (props.thread?.id === renderedThreadId() ? props.thread : null),
   );
-  const threadLabels = (t: { labels?: Record<string, string> } | null | undefined) => t?.labels;
-  const apiKeySpansLabel = createMemo(
-    () => threadLabels(renderedThread())?.[API_KEY_SPANS_LABEL] ?? null,
-  );
-  const apiKeyDividers = createMemo(() => {
-    const raw = apiKeySpansLabel();
-    return raw ? apiKeySwitchItems(parseApiKeySpans({ [API_KEY_SPANS_LABEL]: raw })) : [];
+  const apiKeyLabels = createMemo(() => renderedThread()?.labels, undefined, {
+    equals: (a, b) => a?.[API_KEY_SPANS_LABEL] === b?.[API_KEY_SPANS_LABEL],
   });
+  const apiKeyDividers = createMemo(() => apiKeySwitchItems(parseApiKeySpans(apiKeyLabels())));
   const timelineItems = createMemo(() => insertApiKeyDividers(displayedItems(), apiKeyDividers()));
 
   const isActiveView = () => renderedThreadId() === props.threadId && !switching();
@@ -265,9 +260,6 @@ export function Timeline(props: TimelineProps) {
     anchor: viewport,
   });
 
-  const threadNames = createMemo(() => buildThreadNameMap(props.threads), undefined, {
-    equals: sameThreadNames,
-  });
   const renderedCwd = createMemo(() => renderedThread()?.cwd ?? null);
   const renderedSkills = createMemo(() => {
     const thread = renderedThread();
@@ -775,7 +767,6 @@ export function Timeline(props: TimelineProps) {
             client={props.client}
             clientThreadId={props.threadId}
             threads={props.threads}
-            threadNames={threadNames()}
             skills={renderedSkills()}
             connState={shownConnState()}
             connected={connState() === "connected"}

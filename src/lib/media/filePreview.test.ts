@@ -23,7 +23,6 @@ import {
   sameLineRange,
   splitTokenLines,
   toLocalFileRef,
-  trimPreviewCache,
   type FileOrigin,
 } from "./filePreview";
 
@@ -156,7 +155,7 @@ describe("file preview cache", () => {
     expect(readCachedPreview("/big/2.ts")).toBeDefined();
     expect(readCachedPreview("/big/3.ts")).toBeDefined();
 
-    expect(trimPreviewCache(Math.floor(MAX_PREVIEW_CACHE_BYTES * 0.25))).toBe(2);
+    clearPreviewCache();
     expect(previewCacheStats()).toEqual({ entries: 0, bytes: 0 });
   });
 });

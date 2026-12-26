@@ -116,17 +116,6 @@ function setCachedDiff(key: string, files: readonly LocationDiffFile[]): void {
 const diffCacheKey = (hostId: string | null, cwd: string, ref: string | null) =>
   `${hostId ?? ""}\0${cwd}\0${ref ? "branch" : "uncommitted"}\0${ref ?? ""}`;
 
-export function trimLocationDiffCache(
-  targetBytes: number,
-  activeCwd: string | null = null,
-): number {
-  if (targetBytes === Number.POSITIVE_INFINITY) return 0;
-  return diffCache.trim(
-    targetBytes,
-    (key) => activeCwd !== null && key.split("\0")[1] === activeCwd,
-  );
-}
-
 export function locationDiffCacheStats(): { entries: number; bytes: number } {
   return { entries: diffCache.size, bytes: diffCache.bytes };
 }

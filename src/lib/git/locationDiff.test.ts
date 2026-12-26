@@ -24,7 +24,6 @@ import {
   splitFileExtension,
   splitFilePath,
   summarizeDiffFiles,
-  trimLocationDiffCache,
   type LocationDiffFile,
 } from "./locationDiff";
 import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
@@ -431,7 +430,7 @@ describe("createLocationDiffStore & byte cache", () => {
       setCwd("/repo/4");
       must(observers[3]).snapshot(ready([big("huge.ts", MAX_DIFF_CACHE_BYTES)]));
       expect(locationDiffCacheStats().entries).toBe(2);
-      expect(trimLocationDiffCache(Math.floor(MAX_DIFF_CACHE_BYTES * 0.25))).toBe(2);
+      clearLocationDiffCache();
       expect(locationDiffCacheStats()).toEqual({ entries: 0, bytes: 0 });
       expect(store.files()).toHaveLength(1);
     } finally {

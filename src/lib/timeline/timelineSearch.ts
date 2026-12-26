@@ -87,8 +87,7 @@ export function buildSearchPattern(query: string): RegExp | null {
   const words = query.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return null;
   const source = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
-  if (!compileRegExp(source, "giu")) return null;
-  return new RegExp(source, "giu");
+  return compileRegExp(source, "giu");
 }
 
 function validCount(count: number | undefined): number {
@@ -100,9 +99,9 @@ function validCount(count: number | undefined): number {
 
 export function findTextMatches(chunks: readonly string[], pattern: RegExp): TextMatch[] {
   if (chunks.length === 0) return [];
-  const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
-  const re = compileRegExp(pattern.source, flags);
+  const re = pattern.global ? pattern : compileRegExp(pattern.source, `${pattern.flags}g`);
   if (!re) return [];
+  re.lastIndex = 0;
   const matches: TextMatch[] = [];
   let chunk = 0;
   let chunkStart = 0;
@@ -116,13 +115,21 @@ export function findTextMatches(chunks: readonly string[], pattern: RegExp): Tex
     return { chunk, offset: at - chunkStart };
   };
   try {
-    for (const match of chunks.join("").matchAll(re)) {
-      if (match[0].length === 0) continue;
+    const text = chunks.length === 1 ? (chunks[0] ?? "") : chunks.join("");
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(text)) !== null) {
+      if (match[0].length === 0) {
+        if (re.lastIndex >= text.length) break;
+        re.lastIndex += re.unicode && (text.codePointAt(re.lastIndex) ?? 0) > 0xffff ? 2 : 1;
+        continue;
+      }
       const start = locate(match.index, false);
       matches.push({ start, end: locate(match.index + match[0].length, true) });
     }
   } catch {
     return [];
+  } finally {
+    re.lastIndex = 0;
   }
   return matches;
 }
@@ -171,6 +178,64 @@ export function findLocationItem(
       item.seqStart <= seq &&
       seq <= (item.seqEnd ?? item.seqStart),
   );
+}
+
+export function createLocationItemIndex(
+  items: readonly TimelineItem[],
+  epoch: string,
+): (location: Pick<SearchLocation, "seq" | "role">) => TimelineItem | undefined {
+  const build = (type: string) => {
+    const exact = new Map<number, TimelineItem>();
+    const list: TimelineItem[] = [];
+    let orderedDisjoint = true;
+    let prevEnd = Number.NEGATIVE_INFINITY;
+    for (const item of items) {
+      if (
+        item.type !== type ||
+        (item.epoch && item.epoch !== epoch) ||
+        item.seqStart === undefined
+      ) {
+        continue;
+      }
+      const start = item.seqStart;
+      const end = item.seqEnd ?? start;
+      if (end < start) continue;
+      if (!exact.has(start)) exact.set(start, item);
+      if (start <= prevEnd) orderedDisjoint = false;
+      prevEnd = Math.max(prevEnd, end);
+      list.push(item);
+    }
+    return (seq: number): TimelineItem | undefined => {
+      if (orderedDisjoint) {
+        const direct = exact.get(seq);
+        if (direct) return direct;
+        let lo = 0;
+        let hi = list.length - 1;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          const item = list[mid];
+          if (item?.seqStart === undefined) break;
+          const start = item.seqStart;
+          const end = item.seqEnd ?? start;
+          if (seq < start) hi = mid - 1;
+          else if (seq > end) lo = mid + 1;
+          else return item;
+        }
+        return undefined;
+      }
+      return list.find(
+        (item) =>
+          item.seqStart !== undefined &&
+          item.seqStart <= seq &&
+          seq <= (item.seqEnd ?? item.seqStart),
+      );
+    };
+  };
+  const byRole = {
+    user: build(ROLE_ITEM_TYPE.user),
+    assistant: build(ROLE_ITEM_TYPE.assistant),
+  };
+  return ({ seq, role }) => byRole[role](seq);
 }
 
 export function nearestMatch(

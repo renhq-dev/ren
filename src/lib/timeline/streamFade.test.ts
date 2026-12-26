@@ -197,11 +197,12 @@ describe("createBlockPatcher", () => {
       vi.advanceTimersByTime(UNWRAP_DELAY_MS);
       expect(root.querySelectorAll("span[data-word]")).toHaveLength(3);
       sel.removeAllRanges();
-      expect(unwrapWordSpans(root)).toBe(3);
+      vi.advanceTimersByTime(UNWRAP_DELAY_MS);
       expect([
         root.querySelectorAll("span[data-word]").length,
         root.querySelector("p > code") === code,
       ]).toEqual([0, true]);
+      expect(unwrapWordSpans(root)).toBe(0);
       patch.dispose();
     } finally {
       vi.useRealTimers();

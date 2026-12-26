@@ -174,10 +174,6 @@ export function forgetPreview(path: string): void {
   previewCache.delete(path);
 }
 
-export function trimPreviewCache(targetBytes: number): number {
-  return previewCache.trim(targetBytes);
-}
-
 export function clearPreviewCache(): void {
   previewCache.clear();
 }

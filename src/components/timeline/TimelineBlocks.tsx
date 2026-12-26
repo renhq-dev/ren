@@ -57,7 +57,6 @@ interface TimelineBlocksProps {
   client: RenDaemonClient | null;
   clientThreadId: string | null;
   threads?: readonly RenAgent[] | undefined;
-  threadNames?: ReadonlyMap<string, string>;
   skills: readonly SkillEntry[] | null;
   connState: DaemonConnState;
   connected?: boolean;
@@ -136,11 +135,9 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
     };
   });
   const blockKey = (block: TimelineBlock) => `${renderedId() ?? ""}:${block.key}`;
-  const threadNames = createMemo(
-    () => props.threadNames ?? buildThreadNameMap(props.threads),
-    undefined,
-    { equals: sameThreadNames },
-  );
+  const threadNames = createMemo(() => buildThreadNameMap(props.threads), undefined, {
+    equals: sameThreadNames,
+  });
   const currentThread = createMemo(() =>
     renderedId() ? (props.threads?.find((t) => t.id === renderedId()) ?? null) : null,
   );

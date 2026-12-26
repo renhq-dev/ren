@@ -39,10 +39,15 @@ function splitTrailingNewline(tokens: readonly CodeToken[]): {
 }
 
 function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean; isDiff: boolean }) {
-  const [fading, setFading] = createSignal(untrack(() => props.arrive));
-  const settle = (e: AnimationEvent) => {
-    if (e.target === e.currentTarget) setFading(false);
-  };
+  const arrival = untrack(() => props.arrive)
+    ? (() => {
+        const [fading, setFading] = createSignal(true);
+        const settle = (e: AnimationEvent) => {
+          if (e.target === e.currentTarget) setFading(false);
+        };
+        return { fading, settle };
+      })()
+    : null;
   const diffKind = createMemo(() => diffLineKind(props.tokens, props.isDiff));
   const display = createMemo(() =>
     props.isDiff
@@ -66,9 +71,9 @@ function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean; isDiff
     <span
       class={styles.line}
       data-diff={diffKind() === 1 ? "add" : diffKind() === -1 ? "del" : undefined}
-      data-arrive={fading() ? "materialize" : undefined}
-      onAnimationEnd={settle}
-      onAnimationCancel={settle}
+      data-arrive={arrival?.fading() ? "materialize" : undefined}
+      onAnimationEnd={arrival?.settle}
+      onAnimationCancel={arrival?.settle}
     >
       <Show
         when={diffParts()}
@@ -113,12 +118,13 @@ export function CodeBlock(props: CodeBlockProps) {
   const copiedAriaLabel = createMemo(() =>
     langLabel() ? t("timeline.code.copiedLang", { lang: langLabel() }) : t("timeline.code.copied"),
   );
+  const arrive = untrack(() => Boolean(props.arrive));
   const state = createCodeBlockLines({
     code: () => props.code,
     language,
     streaming: () => Boolean(props.streaming),
     hydrating: () => Boolean(props.hydrating),
-    arrive: untrack(() => Boolean(props.arrive)),
+    arrive,
   });
 
   createEffect(() => {
@@ -131,9 +137,9 @@ export function CodeBlock(props: CodeBlockProps) {
       class={styles.card}
       role="region"
       aria-label={regionLabel()}
-      data-arrive={state.arriving() ? "materialize" : undefined}
-      onAnimationEnd={state.settle}
-      onAnimationCancel={state.settle}
+      data-arrive={arrive && state.arriving() ? "materialize" : undefined}
+      onAnimationEnd={arrive ? state.settle : undefined}
+      onAnimationCancel={arrive ? state.settle : undefined}
     >
       <div class={styles.header} data-search-skip="">
         <span

@@ -35,7 +35,6 @@ import { primaryHostConfigStore } from "./lib/daemon/hostConfigStore";
 import { createPromptPredictionsStore } from "./lib/settings/promptPredictionsStore";
 import { createConnectionConfigSync } from "./lib/settings/connectionConfig";
 import { createSkillCache } from "./lib/composer/skills";
-import { createMemoryTrimCoordinator } from "./lib/memoryTrim";
 import { createOptimisticStore } from "./lib/composer/optimistic";
 import { createAppDaemon } from "./lib/shell/appDaemon";
 import { createAppUpdateLifecycle } from "./lib/shell/appUpdateLifecycle";
@@ -759,13 +758,8 @@ export default function App() {
     disposables: [usage, apiKeys.antigravity, apiKeys.claude, optimistic],
   });
   onMount(() => {
-    const memoryTrim = createMemoryTrimCoordinator({
-      doc: document,
-      activeCwd: () => locationGit.locationDiff.uncommitted.source().cwd,
-    });
     window.addEventListener("storage", newThread.handleStorageEvent);
     onCleanup(() => {
-      memoryTrim.dispose();
       window.removeEventListener("storage", newThread.handleStorageEvent);
     });
   });

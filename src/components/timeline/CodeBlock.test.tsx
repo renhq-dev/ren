@@ -144,4 +144,22 @@ describe("CodeBlock accessibility", () => {
     expect(findRowRanges(host, buildSearchPattern("old +new")!)).toHaveLength(1);
     expect(findRowRanges(host, buildSearchPattern("old+new")!)).toHaveLength(0);
   });
+
+  it("skips arrival attributes on static historical code blocks while keeping arrival and settle on live blocks", () => {
+    dispose = render(
+      () => (
+        <>
+          <CodeBlock lang="ts" code={"const a = 1;\nconst b = 2;"} />
+          <CodeBlock lang="ts" code={"const c = 3;"} arrive />
+        </>
+      ),
+      host,
+    );
+
+    const regions = [...host.querySelectorAll<HTMLElement>('[role="region"]')];
+    expect(regions[0]?.hasAttribute("data-arrive")).toBe(false);
+    expect(regions[1]?.getAttribute("data-arrive")).toBe("materialize");
+    regions[1]?.dispatchEvent(new Event("animationend"));
+    expect(regions[1]?.hasAttribute("data-arrive")).toBe(false);
+  });
 });

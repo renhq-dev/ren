@@ -494,14 +494,10 @@ export function Markdown(props: MarkdownProps) {
     <div
       ref={(root) => {
         const tableFades = createTableFades(root);
-        const patch = createBlockPatcher(
-          root,
-          styles.block ?? "",
-          styles.newWord ?? "",
-          styles.newChrome ?? "",
-          tableFades.ignoredAttrsFor,
-        );
-        onCleanup(patch.dispose);
+        let patcher: ReturnType<typeof createBlockPatcher> | null = null;
+        let prevStaticBlocks: readonly string[] | null = null;
+        const blockClass = styles.block ?? "";
+        onCleanup(() => patcher?.dispose());
         const listCode = untrack(() => props.listCode);
         const mountListCode = listCode && createListCode(root, listCode);
         const syncImages = createMarkdownImages(
@@ -510,6 +506,27 @@ export function Markdown(props: MarkdownProps) {
           () => props.readFile,
           () => props.connected ?? true,
         );
+        const renderStatic = (next: readonly string[]) => {
+          if (
+            prevStaticBlocks &&
+            prevStaticBlocks.length === next.length &&
+            prevStaticBlocks.every((html, i) => html === next[i])
+          ) {
+            return;
+          }
+          for (let i = 0; i < next.length; i++) {
+            if (prevStaticBlocks?.[i] === next[i] && root.children[i]) continue;
+            const el =
+              (root.children[i] as HTMLElement | undefined) ??
+              root.appendChild(document.createElement("div"));
+            el.className = blockClass;
+            el.innerHTML = next[i] ?? "";
+          }
+          while (root.children.length > next.length) {
+            root.lastElementChild?.remove();
+          }
+          prevStaticBlocks = next;
+        };
         createRenderEffect(() => {
           const next = blocks();
           const streaming = Boolean(props.streaming);
@@ -520,7 +537,26 @@ export function Markdown(props: MarkdownProps) {
             streaming,
             Boolean(untrack(() => props.liveArrival)),
           );
-          tableFades.keep(() => patch(next, hydrating || !streamed, streaming));
+          if (!patcher && (hydrating || !streamed)) {
+            tableFades.keep(() => renderStatic(next));
+          } else {
+            tableFades.keep(() => {
+              if (!patcher) {
+                patcher = createBlockPatcher(
+                  root,
+                  blockClass,
+                  styles.newWord ?? "",
+                  styles.newChrome ?? "",
+                  tableFades.ignoredAttrsFor,
+                );
+                if (prevStaticBlocks) {
+                  patcher(prevStaticBlocks, true, false);
+                  prevStaticBlocks = null;
+                }
+              }
+              patcher(next, hydrating || !streamed, streaming);
+            });
+          }
           mountListCode?.();
           syncImages();
         });

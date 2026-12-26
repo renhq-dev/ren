@@ -19,14 +19,12 @@ const {
   clearMarkdownCache,
   hasControlChar,
   MARKDOWN_CACHE_MAX_BYTES,
-  MARKDOWN_SUBCACHE_MAX_BYTES,
-  markdownCacheStats,
-  renderMarkdown,
   renderMarkdownBlocks,
   renderStreamingMarkdownBlocks,
   resolveImageSrc,
-  trimMarkdownCache,
 } = await import("./markdown");
+const renderMarkdown = (markdown: string, options?: { remote?: boolean }) =>
+  renderMarkdownBlocks(markdown, options).join("");
 const { completeStreamingMarkdown, PENDING_LINK_HREF } = await import("./streamingMarkdown");
 
 afterAll(() => {
@@ -565,11 +563,6 @@ describe("markdown & streaming adversarial security fuzzing", () => {
         const prewarmed = parts.map(
           (part, idx) => renderMarkdownBlocks(`${part}\n\n__pad_${idx}__`, { remote })[0] ?? "",
         );
-        const expectedMinCached = parts.some((p) => p.includes("<span")) ? 0 : parts.length;
-        expect(
-          markdownCacheStats().blockEntries,
-          `warm cache populated ${ctx}`,
-        ).toBeGreaterThanOrEqual(expectedMinCached);
         const withWarmBlocks = renderMarkdownBlocks(doc, { remote });
 
         expect(withWarmBlocks, `warm-vs-uncached ${ctx}`).toEqual(uncached);
@@ -598,36 +591,25 @@ describe("markdown & streaming adversarial security fuzzing", () => {
           state = renderStreamingMarkdownBlocks(state, completed, { remote });
           const html = state.blocks.join("\n");
           expect(collectDomViolations(html, remote, EMPTY_HOOKS), ctx).toEqual([]);
-          expect(markdownCacheStats().bytes, `streaming cache leak ${ctx}`).toBe(0);
         }
       }
     });
   });
 
-  it("keeps markdown cache byte budgets bounded under randomized cache pressure and trim calls", async () => {
+  it("evicts older markdown entries under randomized cache pressure beyond budget", async () => {
     await runSeeded("markdown-cache-budget", 0x4d44_4304, (rng) => {
       clearMarkdownCache();
-      const filler = "x".repeat(420_000);
-      for (let i = 0; i < 14; i++) {
+      const filler = "x".repeat(700_000);
+      const firstPayload = `## Doc 0\n\n${filler}-0\n\nTail 0`;
+      const firstResult = renderMarkdownBlocks(firstPayload, { remote: false });
+      const steps = Math.ceil(MARKDOWN_CACHE_MAX_BYTES / (filler.length * 2)) + 4;
+      for (let i = 1; i <= steps; i++) {
         const remote = rng.bool(0.5);
         const payload = `## Doc ${i}\n\n${filler}-${i}\n\nTail ${rng.int(1000)}`;
-        if (rng.bool(0.5)) {
-          renderMarkdown(payload, { remote });
-        } else {
-          renderMarkdownBlocks(payload, { remote });
-        }
-        const stats = markdownCacheStats();
-        const ctx = `step=${i} bytes=${stats.bytes} blockBytes=${stats.blockBytes} docBytes=${stats.docBytes}`;
-        expect(stats.blockBytes, ctx).toBeLessThanOrEqual(MARKDOWN_SUBCACHE_MAX_BYTES);
-        expect(stats.docBytes, ctx).toBeLessThanOrEqual(MARKDOWN_SUBCACHE_MAX_BYTES);
-        expect(stats.bytes, ctx).toBeLessThanOrEqual(MARKDOWN_CACHE_MAX_BYTES);
+        renderMarkdownBlocks(payload, { remote });
       }
-
-      const target = Math.floor(MARKDOWN_CACHE_MAX_BYTES * 0.15);
-      trimMarkdownCache(target);
-      expect(markdownCacheStats().bytes).toBeLessThanOrEqual(target);
+      expect(renderMarkdownBlocks(firstPayload, { remote: false })).not.toBe(firstResult);
       clearMarkdownCache();
-      expect(markdownCacheStats().bytes).toBe(0);
     });
   });
 

@@ -60,4 +60,24 @@ describe("Markdown streaming wide table focus", () => {
     expect(wrap.getAttribute("role")).toBe("region");
     expect(wrap.getAttribute("aria-label")).toBe("Scrollable table");
   });
+
+  it("renders static non-streaming markdown without instantiating template block patching and upgrades cleanly if streaming starts", () => {
+    const spy = vi.spyOn(document, "createElement");
+    const [text, setText] = createSignal("Hello **world**\n\nSecond paragraph.");
+    const [streaming, setStreaming] = createSignal(false);
+
+    dispose = render(() => <Markdown text={text()} streaming={streaming()} />, document.body);
+    const templatesBefore = spy.mock.calls.filter(([tag]) => tag === "template").length;
+    expect(templatesBefore).toBe(0);
+    expect(document.body.textContent).toContain("Hello world");
+    expect(document.body.textContent).toContain("Second paragraph.");
+    expect(document.body.querySelectorAll("span[data-word]")).toHaveLength(0);
+
+    setStreaming(true);
+    setText("Hello **world**\n\nSecond paragraph. Added");
+    const spans = document.body.querySelectorAll("span[data-word]");
+    expect(spans.length).toBeGreaterThan(0);
+    expect(document.body.textContent).toContain("Added");
+    spy.mockRestore();
+  });
 });

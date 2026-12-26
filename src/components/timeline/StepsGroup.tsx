@@ -123,16 +123,32 @@ function StepSwap(props: {
   stepKey: string;
   class: string | undefined;
   overflowTooltip?: boolean;
+  animated?: boolean;
 }) {
   return (
-    <SwapLabel
-      text={props.text}
-      resetKey={props.stepKey}
-      class={props.class}
-      textClass={styles.swapText}
-      outClass={styles.swapOut}
-      overflowTooltip={Boolean(props.overflowTooltip)}
-    />
+    <Show
+      when={props.animated}
+      fallback={
+        <span class={props.class}>
+          <span
+            class={styles.swapText}
+            data-tooltip={props.overflowTooltip ? props.text : undefined}
+            data-tooltip-overflow={props.overflowTooltip ? "true" : undefined}
+          >
+            {props.text}
+          </span>
+        </span>
+      }
+    >
+      <SwapLabel
+        text={props.text}
+        resetKey={props.stepKey}
+        class={props.class}
+        textClass={styles.swapText}
+        outClass={styles.swapOut}
+        overflowTooltip={Boolean(props.overflowTooltip)}
+      />
+    </Show>
   );
 }
 
@@ -141,6 +157,7 @@ function StepTarget(props: {
   stepKey: string;
   streams: boolean;
   arriving: boolean;
+  animated?: boolean;
   mirror?: boolean;
 }) {
   const arriving = untrack(() => props.arriving);
@@ -171,6 +188,7 @@ function StepTarget(props: {
             stepKey={props.stepKey}
             class={targetClass()}
             overflowTooltip={!props.mirror}
+            animated={Boolean(props.animated)}
           />
         }
       >
@@ -355,6 +373,7 @@ function StepRow(props: StepRowProps) {
   });
   const startMs = createMemo(() => stepStartMs(props.item()));
   const live = () => slot().status === "running";
+  const animated = createMemo<boolean>((prev) => prev || live(), false);
   const running = () => live() && !props.paused;
   const liveClock = createElapsedClock({
     startedAtMs: () => (live() ? startMs() : null),
@@ -435,6 +454,7 @@ function StepRow(props: StepRowProps) {
                 stepKey={props.item().key}
                 class={styles.verb}
                 overflowTooltip={!copy}
+                animated={animated()}
               />
               <Show when={description().target}>
                 <StepTarget
@@ -442,6 +462,7 @@ function StepRow(props: StepRowProps) {
                   stepKey={props.item().key}
                   streams={props.item().type === "reasoning"}
                   arriving={rowMounted && props.item().type !== "reasoning"}
+                  animated={animated()}
                   mirror={copy}
                 />
               </Show>

@@ -207,18 +207,31 @@ function applyOverflowFocus(el: HTMLElement, overflows: boolean, label: string):
   if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
 }
 
-function suspendsMaskOnFocus(el: HTMLElement): boolean {
-  try {
-    if (!el.matches(":focus-visible")) return false;
-  } catch {
-    return false;
-  }
-  if (typeof getComputedStyle !== "function") return true;
-  return getComputedStyle(el).getPropertyValue("--focus-ring-frame").trim() !== "1";
-}
-
 function resolveFocusLabel(label: FocusLabel | undefined): string | undefined {
   return typeof label === "function" ? label() : label;
+}
+
+function createOverflowFocusSync(el: HTMLElement, focusLabel: FocusLabel | undefined) {
+  if (!focusLabel) return null;
+  let lastOverflows: boolean | null = null;
+  let lastLabel: string | undefined;
+  return {
+    sync(metrics: ScrollFadeMetrics) {
+      const overflows =
+        metrics.clientSize > 0 && metrics.scrollSize - metrics.clientSize > EDGE_EPSILON;
+      const resolved = resolveFocusLabel(focusLabel);
+      if (lastOverflows !== overflows || (overflows && lastLabel !== resolved)) {
+        lastOverflows = overflows;
+        lastLabel = overflows ? resolved : undefined;
+        if (resolved) applyOverflowFocus(el, overflows, resolved);
+      }
+    },
+    clear() {
+      lastOverflows = null;
+      lastLabel = undefined;
+      clearOverflowFocus(el);
+    },
+  };
 }
 
 export function attachScrollFade(
@@ -228,10 +241,27 @@ export function attachScrollFade(
   const axis: ScrollFadeAxis = options.axis ?? "y";
   const maxFadePx = options.size ?? SCROLL_FADE_MD;
   const { readMetrics, focusLabel, framedFocus = false } = options;
+  const overflowFocus = createOverflowFocusSync(el, focusLabel);
   let last: ScrollFadeState | null = null;
-  let lastOverflows: boolean | null = null;
-  let lastFocusLabel: string | undefined;
-  let maskSuspended = framedFocus ? false : suspendsMaskOnFocus(el);
+  let framedFocusRing: boolean | null = framedFocus ? true : null;
+
+  const suspendsMaskOnFocus = (): boolean => {
+    if (framedFocusRing === true) return false;
+    try {
+      if (!el.matches(":focus-visible")) return false;
+    } catch {
+      return false;
+    }
+    if (framedFocusRing === null) {
+      if (typeof getComputedStyle !== "function") return true;
+      const isFramed = getComputedStyle(el).getPropertyValue("--focus-ring-frame").trim() === "1";
+      if (el.isConnected) framedFocusRing = isFramed;
+      return !isFramed;
+    }
+    return true;
+  };
+
+  let maskSuspended = suspendsMaskOnFocus();
 
   const applyMask = () => {
     if (!last || !last.active || maskSuspended) {
@@ -242,7 +272,7 @@ export function attachScrollFade(
   };
 
   const syncFocusMask = () => {
-    const nextSuspended = suspendsMaskOnFocus(el);
+    const nextSuspended = suspendsMaskOnFocus();
     if (nextSuspended === maskSuspended) return false;
     maskSuspended = nextSuspended;
     applyMask();
@@ -258,20 +288,11 @@ export function attachScrollFade(
 
   const handle = observeScroll(el, {
     contentEl: options.contentEl,
-    mutations: options.observeMutations ?? true,
+    mutations: options.observeMutations ?? !options.contentEl,
     update: () => {
       const metrics = readMetrics?.() ?? readAxisMetrics(el, axis);
-      if (focusLabel) {
-        const overflows =
-          metrics.clientSize > 0 && metrics.scrollSize - metrics.clientSize > EDGE_EPSILON;
-        const resolved = resolveFocusLabel(focusLabel);
-        if (lastOverflows !== overflows || (overflows && lastFocusLabel !== resolved)) {
-          lastOverflows = overflows;
-          lastFocusLabel = overflows ? resolved : undefined;
-          if (resolved) applyOverflowFocus(el, overflows, resolved);
-        }
-      }
-      const nextSuspended = framedFocus ? false : suspendsMaskOnFocus(el);
+      overflowFocus?.sync(metrics);
+      const nextSuspended = suspendsMaskOnFocus();
       const suspendedChanged = nextSuspended !== maskSuspended;
       maskSuspended = nextSuspended;
       const next = computeScrollFade(metrics, maxFadePx);
@@ -295,11 +316,7 @@ export function attachScrollFade(
         el.removeEventListener("pointerdown", onFocusChange);
       }
       clearScrollFadeStyles(el);
-      if (focusLabel) {
-        lastOverflows = null;
-        lastFocusLabel = undefined;
-        clearOverflowFocus(el);
-      }
+      overflowFocus?.clear();
     },
   });
 
@@ -357,22 +374,12 @@ function toggleFadeAttr(el: HTMLElement, name: string, on: boolean): void {
 
 export function attachEdgeFade(scrollEl: HTMLElement, options: EdgeFadeOptions): ScrollFadeHandle {
   const { frameEl, contentEl, suppressStart, suppressEnd, focusLabel } = options;
-  let lastOverflows: boolean | null = null;
-  let lastFocusLabel: string | undefined;
+  const overflowFocus = createOverflowFocusSync(scrollEl, focusLabel);
   const handle = observeScroll(scrollEl, {
     contentEl,
     update: () => {
       const metrics = readAxisMetrics(scrollEl, "y");
-      if (focusLabel) {
-        const overflows =
-          metrics.clientSize > 0 && metrics.scrollSize - metrics.clientSize > EDGE_EPSILON;
-        const resolved = resolveFocusLabel(focusLabel);
-        if (lastOverflows !== overflows || (overflows && lastFocusLabel !== resolved)) {
-          lastOverflows = overflows;
-          lastFocusLabel = overflows ? resolved : undefined;
-          if (resolved) applyOverflowFocus(scrollEl, overflows, resolved);
-        }
-      }
+      overflowFocus?.sync(metrics);
       const next = computeEdgeFade(metrics, {
         start: suppressStart?.() ?? false,
         end: suppressEnd?.() ?? false,
@@ -383,11 +390,7 @@ export function attachEdgeFade(scrollEl: HTMLElement, options: EdgeFadeOptions):
     clear: () => {
       frameEl.removeAttribute("data-fade-start");
       frameEl.removeAttribute("data-fade-end");
-      if (focusLabel) {
-        lastOverflows = null;
-        lastFocusLabel = undefined;
-        clearOverflowFocus(scrollEl);
-      }
+      overflowFocus?.clear();
     },
   });
   if (getOwner() && (suppressStart || suppressEnd || typeof focusLabel === "function")) {

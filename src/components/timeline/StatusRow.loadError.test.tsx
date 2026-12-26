@@ -38,6 +38,7 @@ describe("TurnStatusRow lazy WaitingMenu failure", () => {
 
     const [waiting, setWaiting] = createSignal<WaitingActivity>({
       label: "Waiting on 2 items",
+      parts: ["2 items"],
       startedAtMs: null,
       target: { kind: "menu" },
       targets: { threadIds: ["t1", "t2"], harnessSubagentIds: [], bgItemIds: [] },
@@ -79,6 +80,7 @@ describe("TurnStatusRow lazy WaitingMenu failure", () => {
 
     setWaiting({
       label: "Waiting on worker",
+      parts: ["worker"],
       startedAtMs: null,
       target: { kind: "thread", threadId: "t1", name: "worker" },
       targets: { threadIds: ["t1"], harnessSubagentIds: [], bgItemIds: [] },

@@ -245,6 +245,7 @@ describe("createTimelineActivity", () => {
     t.setItems([userAt("u1", "2026-12-16T10:00:00.000Z"), runningCmd, interim]);
     t.setWaiting({
       label: "Waiting on v0224 review…",
+      parts: ["v0224 review"],
       startedAtMs: Date.parse("2026-12-16T10:01:30.000Z"),
       targets: { threadIds: ["c1"], harnessSubagentIds: [], bgItemIds: [] },
       target: { kind: "thread" as const, threadId: "c1", name: "v0224 review" },
@@ -268,6 +269,7 @@ describe("createTimelineActivity", () => {
     t.setThreadStatus("idle");
     t.setWaiting({
       label: "Waiting on 2 subagents…",
+      parts: ["2 subagents"],
       startedAtMs: 5,
       targets: { threadIds: ["c1", "c2"], harnessSubagentIds: [], bgItemIds: [] },
       target: { kind: "menu" as const },
@@ -332,6 +334,7 @@ describe("createTimelineActivity", () => {
     const reply = (text: string) => toTimelineItem({ type: "assistant_message", text }, "a1");
     const subagent = {
       label: "Waiting on Scroll Regression Investigation…",
+      parts: ["Scroll Regression Investigation"],
       startedAtMs: null,
       targets: { threadIds: [], harnessSubagentIds: ["s1"], bgItemIds: [] },
       target: {
@@ -415,6 +418,7 @@ describe("createTimelineActivity", () => {
     t.setThreadStatus("running");
     t.setWaiting({
       label: "Waiting on qa…",
+      parts: ["qa"],
       startedAtMs: Date.parse("2026-12-24T10:02:00.000Z"),
       targets: { threadIds: ["c1"], harnessSubagentIds: [], bgItemIds: [] },
       target: { kind: "thread", threadId: "c1", name: "qa" },

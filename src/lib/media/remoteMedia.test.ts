@@ -5,6 +5,7 @@ import {
   loadRemoteImage,
   peekRemoteImage,
   pinRemoteImage,
+  REMOTE_IMAGE_BG_TRIM_DELAY_MS,
   REMOTE_IMAGE_CACHE_MAX_BYTES,
   remoteImageCacheStats,
   trimRemoteImageCache,
@@ -162,5 +163,69 @@ describe("remote image byte cache", () => {
 
     for (const release of releases.slice(2)) release();
     expect(remoteImageCacheStats()).toEqual({ entries: 3, bytes: chunk * 3 });
+  });
+
+  it("trims unpinned remote images after 15s hidden and cancels when visible again", async () => {
+    vi.useFakeTimers();
+    let visibilityState: DocumentVisibilityState = "visible";
+    const listeners = new Set<() => void>();
+    const fakeDoc = {
+      get visibilityState() {
+        return visibilityState;
+      },
+      addEventListener: vi.fn((type: string, fn: () => void) => {
+        if (type === "visibilitychange") listeners.add(fn);
+      }),
+      removeEventListener: vi.fn((type: string, fn: () => void) => {
+        if (type === "visibilitychange") listeners.delete(fn);
+      }),
+    };
+    const setVisibility = (next: DocumentVisibilityState) => {
+      visibilityState = next;
+      for (const fn of listeners) fn();
+    };
+    vi.stubGlobal("document", fakeDoc);
+
+    let seq = 0;
+    const revoked: string[] = [];
+    URL.createObjectURL = vi.fn(() => `blob:bg-${++seq}`);
+    URL.revokeObjectURL = vi.fn((url: string) => void revoked.push(url));
+
+    try {
+      const readFile = fakeReader({
+        "keep.png": 4 * 1024 * 1024,
+        "drop1.png": 8 * 1024 * 1024,
+        "drop2.png": 8 * 1024 * 1024,
+      });
+      const releaseKeep = pinRemoteImage("srv_1", "/img/keep.png");
+      const keepUrl = await loadRemoteImage("srv_1", "/img/keep.png", readFile);
+      const drop1Url = await loadRemoteImage("srv_1", "/img/drop1.png", readFile);
+      const drop2Url = await loadRemoteImage("srv_1", "/img/drop2.png", readFile);
+
+      setVisibility("hidden");
+      vi.advanceTimersByTime(REMOTE_IMAGE_BG_TRIM_DELAY_MS - 1);
+      expect(revoked).toEqual([]);
+
+      setVisibility("visible");
+      vi.advanceTimersByTime(REMOTE_IMAGE_BG_TRIM_DELAY_MS * 2);
+      expect(revoked).toEqual([]);
+
+      setVisibility("hidden");
+      vi.advanceTimersByTime(REMOTE_IMAGE_BG_TRIM_DELAY_MS);
+      expect(remoteImageCacheStats().bytes).toBeLessThanOrEqual(
+        Math.floor(REMOTE_IMAGE_CACHE_MAX_BYTES * 0.5),
+      );
+      expect(peekRemoteImage("srv_1", "/img/keep.png")).toBe(keepUrl);
+      expect(peekRemoteImage("srv_1", "/img/drop1.png")).toBeNull();
+      expect(peekRemoteImage("srv_1", "/img/drop2.png")).toBe(drop2Url);
+      expect(revoked).toEqual([drop1Url]);
+
+      releaseKeep();
+      clearRemoteImageCache();
+      expect(listeners.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 });

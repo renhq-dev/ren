@@ -475,6 +475,7 @@ describe("activeWork", () => {
     expect(withRunningCommands(null, [cmd1])).toBeNull();
     const base = {
       label: "Waiting on v0224 review…",
+      parts: ["v0224 review"],
       startedAtMs: 1_500,
       targets: { threadIds: ["t1"], harnessSubagentIds: [], bgItemIds: [] },
       target: { kind: "thread" as const, threadId: "t1", name: "v0224 review" },
@@ -489,6 +490,7 @@ describe("activeWork", () => {
     });
     const multi = {
       label: "Waiting on 2 subagents and a background task…",
+      parts: ["2 subagents", "a background task"],
       startedAtMs: null,
       targets: { threadIds: ["t1", "t2"], harnessSubagentIds: [], bgItemIds: ["b1"] },
       target: { kind: "menu" as const },
@@ -498,6 +500,7 @@ describe("activeWork", () => {
     );
     const withAndInName = {
       label: "Waiting on Build and test…",
+      parts: ["Build and test"],
       startedAtMs: null,
       targets: { threadIds: [], harnessSubagentIds: ["s1"], bgItemIds: [] },
       target: { kind: "harness" as const, subagentId: "s1", name: "Build and test" },

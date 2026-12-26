@@ -416,69 +416,6 @@ export function describeStepSections(
   return [...describeDetail(Object.fromEntries(unrepeated)), { kind: "error", text: error }];
 }
 
-type Field = [key: string, text: string];
-
-function sameLine(a: DiffLine, b: DiffLine): boolean {
-  if (a.kind === "gap" || b.kind === "gap") {
-    return a.kind === b.kind && (a as { count: number }).count === (b as { count: number }).count;
-  }
-  return a.kind === b.kind && a.text === b.text;
-}
-
-function sameField(a: Field, b: Field): boolean {
-  return a[0] === b[0] && a[1] === b[1];
-}
-
-function reuseEqual<T>(prev: readonly T[], next: readonly T[], same: (a: T, b: T) => boolean): T[] {
-  let start = 0;
-  return next.map((value) => {
-    for (let i = start; i < prev.length; i++) {
-      const candidate = prev[i];
-      if (candidate !== undefined && same(candidate, value)) {
-        start = i + 1;
-        return candidate;
-      }
-    }
-    return value;
-  });
-}
-
-function sameList<T>(a: readonly T[], b: readonly T[]): boolean {
-  return a.length === b.length && a.every((value, i) => value === b[i]);
-}
-
-function sameSection(a: ToolSection, b: ToolSection): boolean {
-  if (a.kind === "diff" && b.kind === "diff") {
-    return (
-      a.lines.length === b.lines.length &&
-      a.lines.every((line, i) => {
-        const other = b.lines[i];
-        return other !== undefined && sameLine(line, other);
-      })
-    );
-  }
-  if (a.kind === "fields" && b.kind === "fields") {
-    return (
-      a.fields.length === b.fields.length &&
-      a.fields.every((f, i) => {
-        const other = b.fields[i];
-        return other !== undefined && sameField(f, other);
-      })
-    );
-  }
-  return a.kind === b.kind && "text" in a && "text" in b && a.text === b.text;
-}
-
-function reuseParts(prev: ToolSection | undefined, next: ToolSection): ToolSection {
-  if (prev?.kind === "diff" && next.kind === "diff") {
-    return { kind: "diff", lines: reuseEqual(prev.lines, next.lines, sameLine) };
-  }
-  if (prev?.kind === "fields" && next.kind === "fields") {
-    return { kind: "fields", fields: reuseEqual(prev.fields, next.fields, sameField) };
-  }
-  return next;
-}
-
 export function toolSectionKeys(sections: readonly ToolSection[]): string[] {
   const seen = new Map<string, number>();
   return sections.map(({ kind }) => {
@@ -486,19 +423,4 @@ export function toolSectionKeys(sections: readonly ToolSection[]): string[] {
     seen.set(kind, n + 1);
     return `${kind}:${n}`;
   });
-}
-
-export function reconcileToolSections(
-  prev: readonly ToolSection[],
-  next: readonly ToolSection[],
-): readonly ToolSection[] {
-  const prevKeys = toolSectionKeys(prev);
-  const bySlot = new Map(prevKeys.map((key, i) => [key, prev[i]]));
-  const nextKeys = toolSectionKeys(next);
-  const result = next.map((section, i) => {
-    const key = nextKeys[i];
-    const old = key === undefined ? undefined : bySlot.get(key);
-    return old && sameSection(old, section) ? old : reuseParts(old, section);
-  });
-  return sameList(prev, result) ? prev : result;
 }

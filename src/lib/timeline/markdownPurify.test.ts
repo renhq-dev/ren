@@ -12,7 +12,9 @@ const dom = new JSDOM("<!DOCTYPE html><html><body></body></html>");
 vi.stubGlobal("window", dom.window);
 
 const { default: sharedPurify } = await import("dompurify");
-const { clearMarkdownCache, renderMarkdown, renderMarkdownBlocks } = await import("./markdown");
+const { clearMarkdownCache, renderMarkdownBlocks } = await import("./markdown");
+const renderMarkdown = (markdown: string, options?: { remote?: boolean }) =>
+  renderMarkdownBlocks(markdown, options).join("");
 
 afterAll(() => {
   vi.unstubAllGlobals();

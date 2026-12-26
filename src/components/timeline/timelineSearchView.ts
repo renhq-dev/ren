@@ -12,6 +12,7 @@ import {
 } from "../../lib/timeline/timelineEffects";
 import {
   buildSearchPattern,
+  createLocationItemIndex,
   createTimelineSearch,
   findLocationItem,
   resolveRevealTop,
@@ -79,11 +80,19 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
   const { session, anchor } = options;
   const [activeSearchKey, setActiveSearchKey] = createSignal<string>();
   let barEl: HTMLElement | undefined;
+  let cachedPattern: { query: string; pattern: RegExp | null } | null = null;
   let searchPaint: {
     results: unknown;
     ranges: Map<number, Range[]>;
     allRanges: readonly Range[];
   } | null = null;
+
+  const patternFor = (query: string): RegExp | null => {
+    if (cachedPattern?.query === query) return cachedPattern.pattern;
+    const pattern = buildSearchPattern(query);
+    cachedPattern = { query, pattern };
+    return pattern;
+  };
 
   const rowFor = (key: string) =>
     options.columnEl().querySelector(`[data-timeline-key="${CSS.escape(key)}"]`);
@@ -124,16 +133,17 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
     view: {
       anchorSeq: () => {
         const { top } = searchViewport();
+        const byKey = new Map(options.items().map((item) => [item.key, item]));
         for (const row of options.columnEl().querySelectorAll<HTMLElement>("[data-timeline-key]")) {
           if (row.getBoundingClientRect().bottom <= top) continue;
-          const item = options.items().find(({ key }) => key === row.dataset.timelineKey);
+          const item = byKey.get(row.dataset.timelineKey ?? "");
           if (item?.seqStart !== undefined) return item.seqStart;
         }
         return null;
       },
       ensureLoaded: session.ensureLoaded,
       measure: (location, { query, epoch }) => {
-        const pattern = buildSearchPattern(query);
+        const pattern = patternFor(query);
         const item = findLocationItem(options.items(), epoch, location);
         const row = item && rowFor(item.key);
         const ranges = pattern && row ? findRowRanges(row, pattern) : [];
@@ -154,9 +164,9 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
     activeSeq: number | undefined,
   ) => {
     const ranges = new Map<number, Range[]>();
-    const pattern = buildSearchPattern(query);
+    const pattern = patternFor(query);
     if (!pattern) return ranges;
-    const messages = options.items().filter(({ type }) => type.endsWith("_message"));
+    const locateItem = createLocationItemIndex(options.items(), epoch);
     const rows = new Map(
       Array.from(options.columnEl().querySelectorAll<HTMLElement>("[data-timeline-key]"), (row) => [
         row.dataset.timelineKey,
@@ -170,7 +180,8 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
     let total = 0;
     for (const { location } of nearestFirst) {
       if (total >= SEARCH_MAX_RANGES) break;
-      const row = rows.get(findLocationItem(messages, epoch, location)?.key);
+      const key = locateItem(location)?.key;
+      const row = key ? rows.get(key) : undefined;
       if (!row) continue;
       const found = findRowRanges(row, pattern);
       total += found.length;

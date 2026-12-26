@@ -174,7 +174,7 @@ const FS_SCAN_ALLOWLIST = new Set([
 
 const LIB_COMPONENT_RUNTIME_ALLOWLIST = new Set<string>();
 
-const TOP_LEVEL_LIB_ALLOWLIST = new Set(["src/lib/memoryTrim.ts"]);
+const TOP_LEVEL_LIB_ALLOWLIST = new Set<string>();
 
 const REDUCED_MOTION_ALLOWLIST = new Set(["src/lib/platform/media.ts"]);
 

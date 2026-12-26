@@ -43,7 +43,6 @@ import {
   splitFileExtension,
   splitFilePath,
   summarizeDiffFiles,
-  trimLocationDiffCache,
   type ChangesView,
   type LocationDiffFile,
 } from "./locationDiff";
@@ -701,46 +700,6 @@ describe("locationDiff cache budget and pure helpers fuzz", () => {
                   }
                 }
               });
-            } else if (op === 3) {
-              const target = rng.pick([
-                -100,
-                0,
-                1024,
-                Math.floor(MAX_DIFF_CACHE_BYTES * 0.25),
-                Math.floor(MAX_DIFF_CACHE_BYTES * 0.5),
-                MAX_DIFF_CACHE_BYTES,
-                Number.NaN,
-                Number.POSITIVE_INFINITY,
-                Number.NEGATIVE_INFINITY,
-              ]);
-              const active = rng.bool(0.5) ? null : rng.pick(cwds);
-              history.push(`trim(target=${String(target)},active=${String(active)})`);
-              const ctx = `seed=${seed} step=${step} history=${history.join(" -> ")}`;
-              withContext(ctx, () => {
-                const before = locationDiffCacheStats();
-                const evicted = trimLocationDiffCache(target, active);
-                const after = locationDiffCacheStats();
-                assertInvariant(
-                  evicted >= 0 && after.bytes <= before.bytes && after.entries <= before.entries,
-                  ctx,
-                  `trim was not monotonic: before=${JSON.stringify(before)} after=${JSON.stringify(after)} evicted=${evicted}`,
-                );
-                if (target === Number.POSITIVE_INFINITY) {
-                  assertInvariant(
-                    evicted === 0 && after.bytes === before.bytes,
-                    ctx,
-                    `Infinity trim evicted ${evicted} entries`,
-                  );
-                } else if (active === null) {
-                  const effectiveTarget =
-                    !Number.isFinite(target) || target <= 0 ? 0 : Math.floor(target);
-                  assertInvariant(
-                    after.bytes <= effectiveTarget,
-                    ctx,
-                    `unpinned trim left ${after.bytes} > ${effectiveTarget}`,
-                  );
-                }
-              });
             } else {
               history.push("clear()");
               const ctx = `seed=${seed} step=${step} history=${history.join(" -> ")}`;
@@ -942,28 +901,7 @@ describe("locationDiff cache budget and pure helpers fuzz", () => {
     expect(checkedFiles).toBe(DIFF_SEEDS.length * 15);
   });
 
-  it("regression: preserves cache on Infinity trim and normalizes malformed/out-of-order hunks", () => {
-    const { observers, observeDiff } = makeObserve();
-    const { dispose } = createRoot((d) => {
-      createLocationDiffStore({
-        client: () => ({ observeDiff }),
-        clientEpoch: () => 1,
-        connState: () => "connected",
-        cwd: () => "/repo/a",
-        enabled: () => true,
-      });
-      return { dispose: d };
-    });
-    try {
-      observers[0]!.snapshot(readySnapshot(makeSizedDiff("a.ts", 1024)));
-      const before = locationDiffCacheStats();
-      expect(before.entries).toBe(1);
-      expect(trimLocationDiffCache(Number.POSITIVE_INFINITY)).toBe(0);
-      expect(locationDiffCacheStats()).toEqual(before);
-    } finally {
-      dispose();
-    }
-
+  it("regression: normalizes malformed/out-of-order hunks", () => {
     const lines = keyedDiffLines(
       makeDiffFile("weird.ts", [
         {

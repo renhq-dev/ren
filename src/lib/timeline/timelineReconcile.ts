@@ -353,9 +353,10 @@ export function pruneRetiredTimelineItems<T extends readonly TimelineItem[]>(
   return kept.length === items.length ? items : kept;
 }
 
-export function stripReplacedTimelineKeys<T extends readonly TimelineItem[]>(
+function stripReplacedFrom<T extends readonly TimelineItem[]>(
   older: T,
   newer: readonly TimelineItem[],
+  includeToolCall?: (item: TimelineItem) => boolean,
 ): T | TimelineItem[] {
   if (older.length === 0 || newer.length === 0) return older;
   const replaced = new Set<string>();
@@ -366,14 +367,14 @@ export function stripReplacedTimelineKeys<T extends readonly TimelineItem[]>(
       sawSwitch = true;
       continue;
     }
-    if (isStableReplacementKey(item) && (!sawSwitch || item.type !== "tool_call")) {
-      if (item.type === "tool_call" && item.callId) {
-        const epochs = replacedCalls.get(item.callId);
-        if (epochs) epochs.add(item.epoch);
-        else replacedCalls.set(item.callId, new Set([item.epoch]));
-      } else {
-        replaced.add(item.key);
-      }
+    if (!isStableReplacementKey(item)) continue;
+    if (item.type === "tool_call") {
+      if (sawSwitch || !item.callId || (includeToolCall && !includeToolCall(item))) continue;
+      const epochs = replacedCalls.get(item.callId);
+      if (epochs) epochs.add(item.epoch);
+      else replacedCalls.set(item.callId, new Set([item.epoch]));
+    } else {
+      replaced.add(item.key);
     }
   }
   if (replaced.size === 0 && replacedCalls.size === 0) return older;
@@ -397,6 +398,13 @@ export function stripReplacedTimelineKeys<T extends readonly TimelineItem[]>(
   return kept.length === older.length ? older : kept;
 }
 
+export function stripReplacedTimelineKeys<T extends readonly TimelineItem[]>(
+  older: T,
+  newer: readonly TimelineItem[],
+): T | TimelineItem[] {
+  return stripReplacedFrom(older, newer);
+}
+
 export function filterTimelineOlderPrefix<T extends readonly TimelineItem[]>(
   prev: T,
   incoming: readonly TimelineItem[],
@@ -408,27 +416,6 @@ export function filterTimelineOlderPrefix<T extends readonly TimelineItem[]>(
   if (reset || !epoch || pageMinSeq <= 0 || prev.length === 0) {
     return [];
   }
-  const incomingStableKeys = new Set<string>();
-  const incomingCallIds = new Set<string>();
-  let sawSwitch = false;
-  for (const item of incoming) {
-    if (item.type === "provider_switch") {
-      sawSwitch = true;
-      continue;
-    }
-    if (
-      isStableReplacementKey(item) &&
-      (item.type !== "tool_call" ||
-        (!sawSwitch &&
-          sameTimelineEpoch(item.epoch, epoch) &&
-          (item.seqStart === undefined || item.seqStart < pageMinSeq)))
-    ) {
-      incomingStableKeys.add(item.key);
-      if (item.type === "tool_call" && item.callId) {
-        incomingCallIds.add(item.callId);
-      }
-    }
-  }
   const candidates = prev.filter(
     (item) =>
       item.epoch === epoch &&
@@ -437,16 +424,12 @@ export function filterTimelineOlderPrefix<T extends readonly TimelineItem[]>(
       !isRetiredItem(item, retirements),
   );
   if (candidates.length === 0) return [];
-  const olderSegStart = currentProviderSegmentStart(candidates);
-  const kept = candidates.filter(
-    (item, index) =>
-      !(
-        (incomingStableKeys.has(item.key) ||
-          (item.type === "tool_call" &&
-            item.callId !== undefined &&
-            incomingCallIds.has(item.callId))) &&
-        (item.type !== "tool_call" || index >= olderSegStart)
-      ),
+  const kept = stripReplacedFrom(
+    candidates,
+    incoming,
+    (item) =>
+      sameTimelineEpoch(item.epoch, epoch) &&
+      (item.seqStart === undefined || item.seqStart < pageMinSeq),
   );
   return kept.length === prev.length ? prev : kept;
 }

@@ -5,7 +5,7 @@ import { injectVisualBridge, stripVisualBridge, VISUAL_CSP } from "./visualBridg
 import { formatVisualThemeCss, type VisualThemeVars } from "./visualTheme";
 
 export const VISUAL_DOC_LIMIT = 48;
-export const VISUAL_DOC_MAX_BYTES = 12 * 1024 * 1024;
+const VISUAL_DOC_MAX_BYTES = 12 * 1024 * 1024;
 export const VISUAL_DOC_DEADLINE_MS = 10_000;
 const MAX_REMOTE_VISUAL_BYTES = 2 * 1024 * 1024;
 
@@ -396,7 +396,6 @@ export function createVisualDocs<A extends object = object>(
     load,
     size: () => docs.size,
     bytes: () => docs.bytes,
-    trim: (targetBytes: number) => docs.trim(targetBytes),
     clear: () => docs.clear(),
   };
 }

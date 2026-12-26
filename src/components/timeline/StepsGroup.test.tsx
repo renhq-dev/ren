@@ -665,4 +665,33 @@ describe("StepsGroup", () => {
       "/w/src/components/timeline/FilePreviewView.tsx\n\n- old\n+ new\n17 unchanged lines\n- a\n+ b",
     );
   });
+
+  it("renders settled historical steps without SwapLabel morphs while keeping morphs on live running-to-completed transitions", () => {
+    const animate = vi.fn(() => ({
+      cancel() {},
+      finish() {},
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    Object.defineProperty(Element.prototype, "animate", { configurable: true, value: animate });
+    try {
+      const view = mountGroup(
+        [
+          shell("settled", "git status", "completed", "clean", 0),
+          shell("live", "pnpm test", "running", ""),
+        ],
+        true,
+      );
+      expect(animate).not.toHaveBeenCalled();
+
+      view.setItems([
+        shell("settled", "git status", "completed", "clean", 0),
+        shell("live", "pnpm test", "completed", "ok", 0),
+      ]);
+      expect(animate).toHaveBeenCalled();
+      expect(host.textContent).toContain("Ran");
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "animate");
+    }
+  });
 });

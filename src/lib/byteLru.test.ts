@@ -108,11 +108,6 @@ describe("createByteLru", () => {
     expect(lru.has("c")).toBe(true);
     expect(lru.bytes).toBe(10);
 
-    expect(lru.evictAll()).toBe(1);
-    expect(lru.has("c")).toBe(false);
-    expect(lru.has("b")).toBe(true);
-    expect(lru.bytes).toBe(5);
-
     lru.clear();
     expect(lru.size).toBe(0);
     expect(lru.bytes).toBe(0);
