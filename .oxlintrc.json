@@ -774,10 +774,160 @@
     },
     {
       "files": [
+        "src/components/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "lucide-solid",
+                "message": "Use direct lucide-solid/icons/<kebab-name> imports."
+              },
+              {
+                "name": "@ren/client/internal/daemon-client",
+                "allowTypeImports": true,
+                "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts."
+              },
+              {
+                "name": "lucide-solid/icons/copy",
+                "allowTypeImports": true,
+                "message": "Use CopyIcon (src/components/ui/CopyIcon.tsx) or CopyButton (src/components/ui/CopyButton.tsx) instead of importing lucide-solid/icons/copy directly."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "**/lib/platform/clipboard",
+                  "**/lib/platform/clipboard.ts",
+                  "**/lib/platform/clipboard.js"
+                ],
+                "importNames": [
+                  "copyText",
+                  "copyPendingText"
+                ],
+                "allowTypeImports": true,
+                "message": "Use createCopyFeedback (src/lib/copyFeedback.ts) or CopyButton (src/components/ui/CopyButton.tsx) so copies emit announcePolite feedback instead of importing copyText/copyPendingText directly."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/components/ui/CopyIcon.tsx",
+        "src/components/settings/HarnessesSettings.tsx"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "lucide-solid",
+                "message": "Use direct lucide-solid/icons/<kebab-name> imports."
+              },
+              {
+                "name": "@ren/client/internal/daemon-client",
+                "allowTypeImports": true,
+                "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "**/lib/platform/clipboard",
+                  "**/lib/platform/clipboard.ts",
+                  "**/lib/platform/clipboard.js"
+                ],
+                "importNames": [
+                  "copyText",
+                  "copyPendingText"
+                ],
+                "allowTypeImports": true,
+                "message": "Use createCopyFeedback (src/lib/copyFeedback.ts) or CopyButton (src/components/ui/CopyButton.tsx) so copies emit announcePolite feedback instead of importing copyText/copyPendingText directly."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/components/timeline/TimelineRow.tsx",
+        "src/components/timeline/VisualDialog.tsx"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "lucide-solid",
+                "message": "Use direct lucide-solid/icons/<kebab-name> imports."
+              },
+              {
+                "name": "@ren/client/internal/daemon-client",
+                "allowTypeImports": true,
+                "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts."
+              },
+              {
+                "name": "lucide-solid/icons/copy",
+                "allowTypeImports": true,
+                "message": "Use CopyIcon (src/components/ui/CopyIcon.tsx) or CopyButton (src/components/ui/CopyButton.tsx) instead of importing lucide-solid/icons/copy directly."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/components/ui/ContextMenu.tsx"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "lucide-solid",
+                "message": "Use direct lucide-solid/icons/<kebab-name> imports."
+              },
+              {
+                "name": "@ren/client/internal/daemon-client",
+                "allowTypeImports": true,
+                "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "src/components/design/**/*.{ts,tsx}"
       ],
       "rules": {
-        "typescript/no-non-null-assertion": "off"
+        "typescript/no-non-null-assertion": "off",
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "lucide-solid",
+                "message": "Use direct lucide-solid/icons/<kebab-name> imports."
+              },
+              {
+                "name": "@ren/client/internal/daemon-client",
+                "allowTypeImports": true,
+                "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts."
+              }
+            ]
+          }
+        ]
       }
     },
     {

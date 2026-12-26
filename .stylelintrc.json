@@ -56,7 +56,11 @@
     "declaration-block-no-shorthand-property-overrides": true,
     "declaration-no-important": true,
     "declaration-property-value-disallowed-list": {
-      "/.+/": ["/\\bplus-lighter\\b/i"],
+      "/.+/": [
+        "/\\bplus-lighter\\b/i",
+        "/var\\(\\s*--dur-press\\s*\\)(?:[^,()]|\\((?:[^()]|\\([^()]*\\))*\\))*?(?<![\\w-])ease(?![\\w-])|(?<![\\w-])ease(?![\\w-])(?:[^,()]|\\((?:[^()]|\\([^()]*\\))*\\))*?var\\(\\s*--dur-press\\s*\\)/"
+      ],
+      "/^animation(?:-name)?$/": ["/(?<!global\\(\\s*)\\bren-fade-(?:in|out)\\b/"],
       "font-weight": ["/^(?!(?:400|500|600|inherit)$)[\\s\\S]*$/"],
       "font-size": ["/^(?!(?:inherit|var\\(\\s*--text-[\\w-]+\\s*\\))$)[\\s\\S]*$/"],
       "transition": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
@@ -102,7 +106,15 @@
     "value-no-vendor-prefix": true,
     "nesting-selector-no-missing-scoping-root": true,
     "selector-anb-no-unmatchable": true,
-    "selector-disallowed-list": ["/#(?!root\\b)/", "/::view-transition/", "/\\*\\s*[+~]\\s*\\*/"],
+    "selector-disallowed-list": [
+      "/#(?!root\\b)/",
+      "/::view-transition/",
+      "/\\*\\s*[+~]\\s*\\*/",
+      "/:has\\((?:[^()]|\\([^()]*\\))*(?:\\([^()]*)?\\[\\s*data-hover-glide-row\\b/i",
+      "/\\[(?:aria-hidden|inert)(?:\\s*[^\\]]*)?\\](?:[^,()]|\\((?:[^()]|\\([^()]*\\))*\\))*[\\s>+~]\\*(?!=)|:[a-z-]+\\((?:[^()]|\\([^()]*\\))*\\[(?:aria-hidden|inert)(?:\\s*[^\\]]*)?\\](?:[^()]|\\([^()]*\\))*\\)(?:[^,()]|\\((?:[^()]|\\([^()]*\\))*\\))*[\\s>+~]\\*(?!=)/i",
+      "/(?<!:not\\(\\s*)\\[data-vibrancy=[\"']?true[\"']?\\]/",
+      "/\\[data-vibrancy-active=[\"']?true[\"']?\\]\\)?(?:[^,()]|\\((?:[^()]|\\([^()]*\\))*\\))*:not\\(\\s*\\[data-surface=[\"']?amoled[\"']?\\]\\s*\\)|:not\\(\\s*\\[data-surface=[\"']?amoled[\"']?\\]\\s*\\)\\)?(?:[^,()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\[data-vibrancy-active=[\"']?true[\"']?\\]/"
+    ],
     "selector-max-id": 1,
     "selector-no-vendor-prefix": true,
     "selector-pseudo-class-no-unknown": [
@@ -152,7 +164,11 @@
       "files": ["src/styles/material.module.css"],
       "rules": {
         "declaration-property-value-disallowed-list": {
-          "/.+/": ["/\\bplus-lighter\\b/i"],
+          "/.+/": [
+            "/\\bplus-lighter\\b/i",
+            "/var\\(\\s*--dur-press\\s*\\)(?:[^,()]|\\((?:[^()]|\\([^()]*\\))*\\))*?(?<![\\w-])ease(?![\\w-])|(?<![\\w-])ease(?![\\w-])(?:[^,()]|\\((?:[^()]|\\([^()]*\\))*\\))*?var\\(\\s*--dur-press\\s*\\)/"
+          ],
+          "/^animation(?:-name)?$/": ["/(?<!global\\(\\s*)\\bren-fade-(?:in|out)\\b/"],
           "font-weight": ["/^(?!(?:400|500|600|inherit)$)[\\s\\S]*$/"],
           "font-size": ["/^(?!(?:inherit|var\\(\\s*--text-[\\w-]+\\s*\\))$)[\\s\\S]*$/"],
           "transition": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
@@ -180,7 +196,11 @@
       "files": ["src/components/timeline/CodeBlock.module.css"],
       "rules": {
         "declaration-property-value-disallowed-list": {
-          "/.+/": ["/\\bplus-lighter\\b/i"],
+          "/.+/": [
+            "/\\bplus-lighter\\b/i",
+            "/var\\(\\s*--dur-press\\s*\\)(?:[^,()]|\\((?:[^()]|\\([^()]*\\))*\\))*?(?<![\\w-])ease(?![\\w-])|(?<![\\w-])ease(?![\\w-])(?:[^,()]|\\((?:[^()]|\\([^()]*\\))*\\))*?var\\(\\s*--dur-press\\s*\\)/"
+          ],
+          "/^animation(?:-name)?$/": ["/(?<!global\\(\\s*)\\bren-fade-(?:in|out)\\b/"],
           "font-weight": ["/^(?!(?:400|500|600|inherit)$)[\\s\\S]*$/"],
           "font-size": ["/^(?!(?:inherit|var\\(\\s*--text-[\\w-]+\\s*\\))$)[\\s\\S]*$/"],
           "transition": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
@@ -210,7 +230,11 @@
       "rules": {
         "declaration-no-important": null,
         "declaration-property-value-disallowed-list": {
-          "/.+/": ["/\\bplus-lighter\\b/i"],
+          "/.+/": [
+            "/\\bplus-lighter\\b/i",
+            "/var\\(\\s*--dur-press\\s*\\)(?:[^,()]|\\((?:[^()]|\\([^()]*\\))*\\))*?(?<![\\w-])ease(?![\\w-])|(?<![\\w-])ease(?![\\w-])(?:[^,()]|\\((?:[^()]|\\([^()]*\\))*\\))*?var\\(\\s*--dur-press\\s*\\)/"
+          ],
+          "/^animation(?:-name)?$/": ["/(?<!global\\(\\s*)\\bren-fade-(?:in|out)\\b/"],
           "font-weight": ["/^(?!(?:400|500|600|inherit)$)[\\s\\S]*$/"],
           "font-size": ["/^(?!(?:inherit|var\\(\\s*--text-[\\w-]+\\s*\\))$)[\\s\\S]*$/"],
           "transition": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
@@ -256,6 +280,7 @@
         ],
         "declaration-property-value-disallowed-list": {
           "/.+/": ["/\\bplus-lighter\\b/i"],
+          "/^animation(?:-name)?$/": ["/(?<!global\\(\\s*)\\bren-fade-(?:in|out)\\b/"],
           "font-weight": ["/^(?!(?:400|500|600|inherit)$)[\\s\\S]*$/"],
           "transition": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
           "transition-property": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
@@ -276,6 +301,7 @@
       "rules": {
         "declaration-property-value-disallowed-list": {
           "/.+/": ["/\\bplus-lighter\\b/i"],
+          "/^animation(?:-name)?$/": ["/(?<!global\\(\\s*)\\bren-fade-(?:in|out)\\b/"],
           "font-weight": ["/^(?!(?:400|500|600|inherit)$)[\\s\\S]*$/"],
           "transition": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],
           "transition-property": ["/(?:^|,)\\s*all(?:\\s|,|$)/i"],

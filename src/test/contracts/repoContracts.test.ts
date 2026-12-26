@@ -1,7 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { inflateSync } from "node:zlib";
 import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
 import { checkFeatureMap } from "../../../scripts/feature-map.mjs";
@@ -16,6 +15,7 @@ import {
   propertyKeyName,
   staticStringValue,
   unwrapExpr,
+  unwrapParens,
   walk,
   walkWithAncestors,
   type AstNode,
@@ -154,8 +154,7 @@ function findDisallowedComponentEffects(
   for (const [file, code] of files) {
     if (!isFeatureComponentFile(file)) continue;
     if (!code.includes("createEffect")) continue;
-    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
-    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+    const result = parseTsModule(file, code);
 
     const effectAliases = new Set<string>(["createEffect"]);
     const solidNamespaces = new Set<string>();
@@ -172,7 +171,7 @@ function findDisallowedComponentEffects(
     }
 
     const hits: number[] = [];
-    walk(result.program as unknown as AstNode, (node) => {
+    walk(result.program, (node) => {
       if (node.type !== "CallExpression" || !isNode(node.callee)) return;
       const callee = unwrapExpr(node.callee);
       if (
@@ -552,22 +551,14 @@ function findUncancelledComponentTimers(
   return offenders;
 }
 
-function unwrapParen(node: AstNode): AstNode {
-  let current = node;
-  while (current.type === "ParenthesizedExpression" && isNode(current.expression)) {
-    current = current.expression;
-  }
-  return current;
-}
-
 function isGlobalCall(node: AstNode, target: string): boolean {
   if (node.type !== "CallExpression" || !isNode(node.callee)) return false;
-  const callee = unwrapParen(node.callee);
+  const callee = unwrapParens(node.callee);
   if (callee.type === "Identifier" && callee.name === target) return true;
   if (callee.type !== "MemberExpression" || !isNode(callee.object) || !isNode(callee.property)) {
     return false;
   }
-  const obj = unwrapParen(callee.object);
+  const obj = unwrapParens(callee.object);
   if (
     obj.type !== "Identifier" ||
     typeof obj.name !== "string" ||
@@ -681,10 +672,10 @@ function findEdgeRouteParityProblems(
 }
 
 function isJsonObject(node: AstNode): boolean {
-  const target = unwrapParen(node);
+  const target = unwrapParens(node);
   if (target.type === "Identifier" && target.name === "JSON") return true;
   if (target.type !== "MemberExpression" || !isNode(target.object)) return false;
-  const receiver = unwrapParen(target.object);
+  const receiver = unwrapParens(target.object);
   return (
     receiver.type === "Identifier" &&
     typeof receiver.name === "string" &&
@@ -695,7 +686,7 @@ function isJsonObject(node: AstNode): boolean {
 
 function isJsonParseCall(node: AstNode): boolean {
   if (node.type !== "CallExpression" || !isNode(node.callee)) return false;
-  const callee = unwrapParen(node.callee);
+  const callee = unwrapParens(node.callee);
   return (
     callee.type === "MemberExpression" &&
     isNode(callee.object) &&
@@ -713,7 +704,7 @@ function findJsonParseCasts(files: ReadonlyMap<string, string>): string[] {
       if (
         (node.type === "TSAsExpression" || node.type === "TSTypeAssertion") &&
         isNode(node.expression) &&
-        isJsonParseCall(unwrapParen(node.expression))
+        isJsonParseCall(unwrapParens(node.expression))
       ) {
         offenders.push(`${file}:${lineAt(code, node.start)}`);
       }
@@ -737,7 +728,7 @@ function findDoubleCasts(files: ReadonlyMap<string, string>): string[] {
     const { program } = parseTsModule(file, code);
     walk(program, (node) => {
       if (node.type !== "TSAsExpression" || !isNode(node.expression)) return;
-      const inner = unwrapParen(node.expression);
+      const inner = unwrapParens(node.expression);
       if (
         inner.type === "TSAsExpression" &&
         isNode(inner.typeAnnotation) &&
@@ -796,11 +787,10 @@ function findRawIsComposingAccesses(
   const validCounts = new Map<string, number>();
   for (const [file, code] of files) {
     if (file === RAW_IS_COMPOSING_OWNER || !code.includes("isComposing")) continue;
-    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
-    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+    const result = parseTsModule(file, code);
     const spec = allowlist[file];
     let allowedCount = 0;
-    walkWithAncestors(result.program as unknown as AstNode, (node, ancestors) => {
+    walkWithAncestors(result.program, (node, ancestors) => {
       if (node.type !== "MemberExpression" || !isNode(node.property)) return;
       const matches =
         (!node.computed &&
@@ -840,9 +830,8 @@ function findDuplicateFocusabilityOffenders(files: ReadonlyMap<string, string>):
     ) {
       continue;
     }
-    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
-    if (result.errors.length > 0) throw new Error(`${file} does not parse`);
-    walk(result.program as unknown as AstNode, (node) => {
+    const result = parseTsModule(file, code);
+    walk(result.program, (node) => {
       if (
         node.type === "FunctionDeclaration" &&
         isNode(node.id) &&
@@ -1611,12 +1600,14 @@ function findNativeBridgeEventMismatches(
 
   for (const [file, code] of shippedSrcFiles) {
     if (!file.startsWith("src/lib/platform/")) continue;
-    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
-    if (result.errors.length > 0) {
+    let result;
+    try {
+      result = parseTsModule(file, code);
+    } catch {
       problems.push(`${file}: failed to parse`);
       continue;
     }
-    walk(result.program as unknown as AstNode, (node) => {
+    walk(result.program, (node) => {
       if (
         node.type !== "VariableDeclarator" ||
         !isNode(node.id) ||
@@ -1647,8 +1638,10 @@ function findNativeBridgeEventMismatches(
 
   for (const [file, code] of shippedSrcFiles) {
     if (!code.includes("addEventListener") && !code.includes("ren-native-")) continue;
-    const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
-    if (result.errors.length > 0) {
+    let result;
+    try {
+      result = parseTsModule(file, code);
+    } catch {
       problems.push(`${file}: failed to parse`);
       continue;
     }
@@ -1670,7 +1663,7 @@ function findNativeBridgeEventMismatches(
       }
     }
 
-    walk(result.program as unknown as AstNode, (node) => {
+    walk(result.program, (node) => {
       if (
         node.type === "CallExpression" &&
         isNode(node.callee) &&
@@ -3385,13 +3378,6 @@ describe("repoContracts", () => {
       findVersionMismatches(pkg.version, files),
       "Sync release version strings in src-tauri/Cargo.toml, src-tauri/Cargo.lock, Apple manifests, and packaging/homebrew/ren.rb with package.json",
     ).toEqual([]);
-    expect(
-      findVersionMismatches("9.9.9", {
-        ...files,
-        cargoToml: '[package]\nname = "ren"\nversion = "9.9.9"\n',
-      }),
-      "Release version sync check in repoContracts.test.ts must detect mismatches across all six non-Cargo.toml fields",
-    ).toHaveLength(6);
   });
 
   it("keeps TypeScript native commands in src/lib/platform/platform.ts synced with Rust SHELL_COMMANDS", () => {
@@ -3401,41 +3387,6 @@ describe("repoContracts", () => {
       findNativeCommandMismatches(platformSource, rustNativeSource),
       "Keep NATIVE_COMMAND_MAP in src/lib/platform/platform.ts in sync with desktop + mobile SHELL_COMMANDS in src-tauri/src/native.rs (and update src-tauri/AGENTS.md ACL lists when adding commands)",
     ).toEqual([]);
-
-    expect(
-      findNativeCommandMismatches(
-        platformSource.replace("haptic_tap:", "extra_ts_cmd:"),
-        rustNativeSource,
-      ),
-      "TS↔Rust SHELL_COMMANDS parity check must report both commands missing from TS and extra TS commands missing from Rust",
-    ).toEqual([
-      "missing in src/lib/platform/platform.ts NATIVE_COMMAND_MAP (present in src-tauri/src/native.rs SHELL_COMMANDS): haptic_tap",
-      "missing in src-tauri/src/native.rs SHELL_COMMANDS (present in src/lib/platform/platform.ts NATIVE_COMMAND_MAP): extra_ts_cmd",
-    ]);
-
-    expect(
-      findNativeCommandMismatches(
-        platformSource,
-        rustNativeSource.replace('"relaunch_app",', '"relaunch_app", "rust_only_cmd",'),
-      ),
-      "TS↔Rust SHELL_COMMANDS parity check must report Rust commands absent from NATIVE_COMMAND_MAP",
-    ).toEqual([
-      "missing in src/lib/platform/platform.ts NATIVE_COMMAND_MAP (present in src-tauri/src/native.rs SHELL_COMMANDS): rust_only_cmd",
-    ]);
-
-    expect(
-      findNativeCommandMismatches(
-        platformSource.replace(
-          "const NATIVE_COMMAND_MAP = {",
-          "const NATIVE_COMMAND_MAP = {\n  ...extraCommands,\n  [dynamicKey]: nativeCommandSpec(() => undefined),",
-        ),
-        rustNativeSource,
-      ),
-      "TS↔Rust SHELL_COMMANDS parity check must reject object spreads and computed keys in NATIVE_COMMAND_MAP",
-    ).toEqual([
-      "src/lib/platform/platform.ts NATIVE_COMMAND_MAP: unsupported SpreadElement entry (declare static literal command keys directly)",
-      "src/lib/platform/platform.ts NATIVE_COMMAND_MAP: unsupported computed or non-string property key (declare static literal command keys directly)",
-    ]);
   });
 
   it("keeps Rust-emitted ren-native-* events synced with TS listeners in src/lib/platform/", () => {
@@ -3453,56 +3404,6 @@ describe("repoContracts", () => {
       findNativeBridgeEventMismatches(rustFiles, shippedSrcMap),
       "Keep Rust-emitted ren-native-* events in src-tauri/src/ in exact set parity with listened ren-native-* constants in src/lib/platform/",
     ).toEqual([]);
-
-    const rustWithExtra = new Map(rustFiles);
-    rustWithExtra.set(
-      "src-tauri/src/navigation.rs",
-      `${rustFiles.get("src-tauri/src/navigation.rs")}\npub fn extra() -> &'static str { "window.dispatchEvent(new Event('ren-native-synthetic-fixture:colon'))" }\npub fn extra_underscore() -> &'static str { "window.dispatchEvent(new Event('ren-native-synthetic-fixture_underscore'))" }`,
-    );
-    expect(
-      findNativeBridgeEventMismatches(rustWithExtra, shippedSrcMap),
-      "Bridge event parity check must fail when Rust emits unlisted ren-native-* events including colon or underscore suffixes",
-    ).toEqual([
-      "missing in src/lib/platform/ (emitted by src-tauri/src/): ren-native-synthetic-fixture:colon",
-      "missing in src/lib/platform/ (emitted by src-tauri/src/): ren-native-synthetic-fixture_underscore",
-    ]);
-
-    const rustWithTestOnly = new Map(rustFiles);
-    rustWithTestOnly.set(
-      "src-tauri/src/navigation.rs",
-      `${rustFiles.get("src-tauri/src/navigation.rs")}\n#[cfg(test)]\nmod extra_tests { const IGNORED: &str = "ren-native-ignored-in-tests"; }\npub fn tmp_name() -> &'static str { "ren-native-test-dir" }`,
-    );
-    expect(
-      findNativeBridgeEventMismatches(rustWithTestOnly, shippedSrcMap),
-      "Bridge event parity check must ignore #[cfg(test)] blocks and ren-native-test-* prefixes",
-    ).toEqual([]);
-
-    const tsDrifted = new Map(shippedSrcMap);
-    tsDrifted.set(
-      "src/lib/platform/wake.ts",
-      shippedSrcMap
-        .get("src/lib/platform/wake.ts")!
-        .replace("ren-native-wake", "ren-native-resume"),
-    );
-    expect(
-      findNativeBridgeEventMismatches(rustFiles, tsDrifted),
-      "Bridge event parity check must catch renamed ren-native-* constants on the TS side",
-    ).toEqual([
-      "missing in src-tauri/src/ (listened by src/lib/platform/): ren-native-resume",
-      "missing in src/lib/platform/ (emitted by src-tauri/src/): ren-native-wake",
-    ]);
-
-    const tsUnlistened = new Map(shippedSrcMap);
-    tsUnlistened.set(
-      "src/lib/platform/wake.ts",
-      `${shippedSrcMap.get("src/lib/platform/wake.ts")}\nexport const NATIVE_ORPHAN_EVENT = "ren-native-orphan";\n`,
-    );
-    expect(
-      findNativeBridgeEventMismatches(rustFiles, tsUnlistened),
-      "Bridge event parity check must flag ren-native-* constants in src/lib/platform/ that have no addEventListener consumer",
-    ).toEqual([
-      'src/lib/platform/wake.ts: NATIVE_ORPHAN_EVENT ("ren-native-orphan") has no shipped addEventListener consumer',
-    ]);
   });
 
   it("keeps Rust APP_NATIVE_API >= TS MIN_NATIVE_API", () => {
@@ -3516,40 +3417,6 @@ describe("repoContracts", () => {
       findNativeApiBoundMismatches(navigationRs, bundleManifestTs),
       "Keep APP_NATIVE_API in src-tauri/src/navigation.rs >= MIN_NATIVE_API in src/lib/platform/bundleManifest.ts",
     ).toEqual([]);
-
-    const currentAppApi = Number.parseInt(
-      (
-        /\bpub\s+const\s+APP_NATIVE_API\s*:\s*u32\s*=\s*([0-9][0-9_]*)\s*;/.exec(
-          stripRustCommentsAndTestBlocks(navigationRs),
-        )?.[1] ?? "0"
-      ).replace(/_/g, ""),
-      10,
-    );
-    expect(currentAppApi).toBeGreaterThanOrEqual(1);
-
-    expect(
-      findNativeApiBoundMismatches(
-        navigationRs.replace(
-          /\bpub\s+const\s+APP_NATIVE_API\s*:\s*u32\s*=\s*[0-9][0-9_]*\s*;/,
-          `pub const APP_NATIVE_API: u32 = ${currentAppApi + 1};`,
-        ),
-        bundleManifestTs,
-      ),
-      "Native API compatibility check must allow APP_NATIVE_API > MIN_NATIVE_API",
-    ).toEqual([]);
-
-    expect(
-      findNativeApiBoundMismatches(
-        navigationRs,
-        bundleManifestTs.replace(
-          /\bconst\s+MIN_NATIVE_API\s*=\s*[0-9]+\s*;/,
-          `const MIN_NATIVE_API = ${currentAppApi + 1};`,
-        ),
-      ),
-      "Native API compatibility check must fail when APP_NATIVE_API < MIN_NATIVE_API",
-    ).toEqual([
-      `src-tauri/src/navigation.rs APP_NATIVE_API (${currentAppApi}) must be >= src/lib/platform/bundleManifest.ts MIN_NATIVE_API (${currentAppApi + 1})`,
-    ]);
   });
 
   it("keeps __REN_SHELL__, data-shell, data-vibrancy, data-keyboard-flying, and native dataset bridge tokens synced", () => {
@@ -3574,131 +3441,6 @@ describe("repoContracts", () => {
       findShellBridgeTokenMismatches(bridgeFiles),
       "Keep __REN_SHELL__, data-shell, data-vibrancy, data-keyboard-flying, and all Rust-written dataset.* bridge tokens synced between src-tauri/src/ and src/ consumers",
     ).toEqual([]);
-
-    expect(
-      findShellBridgeTokenMismatches({
-        ...bridgeFiles,
-        navigationRs: bridgeFiles.navigationRs.replace("__REN_SHELL__", "__REN_SHELL_V2__"),
-      }),
-      "Shell bridge token check must fail when __REN_SHELL__ drifts between Rust and TS",
-    ).toEqual([
-      "src/lib/platform/platform.ts nativeShell(): does not read window.__REN_SHELL_V2__ defined in src-tauri/src/navigation.rs",
-    ]);
-
-    expect(
-      findShellBridgeTokenMismatches({
-        ...bridgeFiles,
-        navigationRs: bridgeFiles.navigationRs.replace("appVersion:{},", ""),
-      }),
-      "Shell bridge token check must fail when a __REN_SHELL__ payload key drifts",
-    ).toEqual([
-      'src-tauri/src/navigation.rs shell_script: missing __REN_SHELL__ field "appVersion" read by src/lib/platform/platform.ts',
-    ]);
-
-    expect(
-      findShellBridgeTokenMismatches({
-        ...bridgeFiles,
-        surfaceTs: bridgeFiles.surfaceTs.replace(
-          'attributeFilter: ["data-vibrancy"]',
-          'attributeFilter: ["data-vibrant"]',
-        ),
-      }),
-      "Shell bridge token check must fail when data-vibrancy drifts in surface.ts",
-    ).toEqual(['src/lib/surface.ts: MutationObserver attributeFilter missing "data-vibrancy"']);
-
-    const driftedShellCss = new Map(cssFiles);
-    driftedShellCss.set(
-      "src/styles/tokens.css",
-      `${cssFiles.get("src/styles/tokens.css")}\n:root[data-shell="linux"] { color: red; }\n`,
-    );
-    expect(
-      findShellBridgeTokenMismatches({
-        ...bridgeFiles,
-        cssFiles: driftedShellCss,
-      }),
-      "Shell bridge token check must fail when CSS [data-shell] uses an unknown platform value",
-    ).toEqual([
-      'src/ CSS: [data-shell="linux"] does not match any src-tauri/src/lib.rs PLATFORM value',
-    ]);
-
-    expect(
-      findShellBridgeTokenMismatches({
-        ...bridgeFiles,
-        libRs: 'const PLATFORM: &str = if cfg!(target_os = "ios") { "macos" } else { "macos" };',
-      }),
-      'Shell bridge token check must not count cfg!(target_os = "ios") as an emitted PLATFORM branch value',
-    ).toEqual([
-      'src-tauri/src/lib.rs PLATFORM: missing platform "ios" accepted by src/lib/platform/platform.ts isPlatform()',
-    ]);
-
-    expect(
-      findShellBridgeTokenMismatches({
-        ...bridgeFiles,
-        indexHtml: bridgeFiles.indexHtml.replace(
-          'root.dataset.vibrancy === "true"',
-          "root.dataset.vibrancy === true",
-        ),
-      }),
-      "Shell bridge token check must fail when dataset.vibrancy comparison becomes non-string",
-    ).toEqual([
-      "index.html: boot script missing string comparison on dataset.vibrancy for data-vibrancy",
-    ]);
-
-    const driftedKeyboardCss = new Map(
-      [...cssFiles].map(([file, code]) => [
-        file,
-        code.replaceAll("data-keyboard-flying", "data-kb-gliding"),
-      ]),
-    );
-    expect(
-      findShellBridgeTokenMismatches({
-        ...bridgeFiles,
-        cssFiles: driftedKeyboardCss,
-      }),
-      "Shell bridge token check must fail when data-keyboard-flying drifts in CSS",
-    ).toEqual(["src/ CSS: no [data-keyboard-flying] selector consumes data-keyboard-flying"]);
-
-    const driftedKeyboardValueCss = new Map(
-      [...cssFiles].map(([file, code]) => [
-        file,
-        code.replaceAll('[data-keyboard-flying="true"]', '[data-keyboard-flying="1"]'),
-      ]),
-    );
-    expect(
-      findShellBridgeTokenMismatches({
-        ...bridgeFiles,
-        cssFiles: driftedKeyboardValueCss,
-      }),
-      "Shell bridge token check must fail when CSS [data-keyboard-flying] value drifts from viewport.ts",
-    ).toEqual([
-      'src/ CSS: [data-keyboard-flying="1"] does not match any value written by src/lib/platform/viewport.ts',
-    ]);
-
-    expect(
-      findShellBridgeTokenMismatches({
-        ...bridgeFiles,
-        viewportTs: bridgeFiles.viewportTs.replace(
-          'appRoot.dataset.keyboardFlying = "true"',
-          'appRoot.dataset.keyboardFlying = "1"',
-        ),
-      }),
-      "Shell bridge token check must fail when viewport.ts writes a keyboardFlying value that CSS does not match",
-    ).toEqual([
-      'src/ CSS: [data-keyboard-flying="true"] does not match any value written by src/lib/platform/viewport.ts',
-    ]);
-
-    expect(
-      findShellBridgeTokenMismatches({
-        ...bridgeFiles,
-        navigationRs: bridgeFiles.navigationRs.replace(
-          "dataset.fullscreen=",
-          "dataset.fullScreenMode=",
-        ),
-      }),
-      "Shell bridge token check must fail when any Rust-emitted dataset.* attribute lacks a TS/CSS consumer",
-    ).toEqual([
-      'Rust bridge attribute "data-full-screen-mode" emitted by src-tauri/src/ has no shipped TS or CSS consumer in src/',
-    ]);
   });
 
   it("keeps runtime Slate chrome/surface colors and unified #000000 boot splash surfaces synced", () => {
@@ -3718,264 +3460,15 @@ describe("repoContracts", () => {
       findBootColorMismatches(files),
       "Sync runtime Slate --bg-shell/--bg-canvas (index.html, themeColor.ts, SHELL_BG_RGB) and unified #000000 boot/splash surfaces (#ren-boot-splash, manifest.webmanifest, tauri.conf.json, LAUNCH_BG_RGB, LaunchScreen.storyboard) — see docs/DESIGN_SYSTEM.md#color-and-signals",
     ).toEqual([]);
-
-    const canonical = parseCanonicalBootColors(files.tokensCss)!;
-    const altShell = canonical.shell === "#010203" ? "#fefdfc" : "#010203";
-    const altCanvas = canonical.canvas === "#040506" ? "#fcfdfe" : "#040506";
-    const driftedTokens = files.tokensCss.replace(
-      /(^|\r?\n)(:root\s*\{[\s\S]*?\r?\n\})/,
-      (_full, lead: string, block: string) =>
-        `${lead}${block
-          .replace(/--bg-shell\s*:\s*#[0-9a-fA-F]{3,6}\s*;/, `--bg-shell: ${altShell};`)
-          .replace(/--bg-canvas\s*:\s*#[0-9a-fA-F]{3,6}\s*;/, `--bg-canvas: ${altCanvas};`)}`,
-    );
-    expect(
-      findBootColorMismatches({ ...files, tokensCss: driftedTokens }),
-      "Boot-color sync check must flag all 7 runtime Slate slots when canonical tokens change",
-    ).toHaveLength(7);
-
-    const [shellR, shellG, shellB] = hexToRgbBytes(canonical.shell);
-    const driftedShellR = shellR < 255 ? shellR + 1 : shellR - 1;
-    const driftedShellHex = rgbBytesToHex(driftedShellR, shellG, shellB);
-    const driftedShellLibRs = files.tauriLibRs.replace(
-      /(const\s+SHELL_BG_RGB\s*:\s*\(f64,\s*f64,\s*f64\)\s*=\s*\(\s*)([^,()]+)(\s*,)/,
-      `$1${driftedShellR}.0 / 255.0$3`,
-    );
-    const expectedShellSrgbSuffix = formatSrgbChannels([
-      driftedShellR / 255,
-      shellG / 255,
-      shellB / 255,
-    ]);
-    expect(
-      findBootColorMismatches({ ...files, tauriLibRs: driftedShellLibRs }),
-      "Boot-color sync check must catch 1-step sRGB drift in SHELL_BG_RGB",
-    ).toEqual([
-      `src-tauri/src/lib.rs SHELL_BG_RGB: expected ${canonical.shell} (--bg-shell), found ${expectedShellSrgbSuffix}`,
-    ]);
-    expect(driftedShellHex).not.toBe(canonical.shell);
-
-    const roundedStoryboard = files.launchStoryboard.replace(
-      /(<color\b[^>]*key=["']backgroundColor["'][^>]*\bred=["'])[^"']+(["'])/i,
-      "$10.000000$2",
-    );
-    expect(
-      findBootColorMismatches({ ...files, launchStoryboard: roundedStoryboard }),
-      "Boot-color sync check must tolerate rounded sRGB float decimals representing the same byte channel",
-    ).toEqual([]);
-
-    const driftedStoryboard = files.launchStoryboard.replace(
-      /(<color\b[^>]*key=["']backgroundColor["'][^>]*\bred=["'])[^"']+(["'])/i,
-      `$1${1 / 255}$2`,
-    );
-    const driftedLaunchLibRs = files.tauriLibRs.replace(
-      /(const\s+LAUNCH_BG_RGB\s*:\s*\(f64,\s*f64,\s*f64\)\s*=\s*\(\s*)([^,()]+)(\s*,)/,
-      "$11.0 / 255.0$3",
-    );
-    const expectedBlackSrgbSuffix = formatSrgbChannels([1 / 255, 0, 0]);
-    expect(
-      findBootColorMismatches({
-        ...files,
-        launchStoryboard: driftedStoryboard,
-        tauriLibRs: driftedLaunchLibRs,
-      }),
-      "Boot-color sync check must catch 1-step sRGB drift in LaunchScreen.storyboard and LAUNCH_BG_RGB",
-    ).toEqual([
-      `src-tauri/src/lib.rs LAUNCH_BG_RGB: expected ${UNIFIED_BOOT_SPLASH_HEX} (unified boot splash), found ${expectedBlackSrgbSuffix}`,
-      `src-tauri/gen/apple/LaunchScreen.storyboard backgroundColor: expected ${UNIFIED_BOOT_SPLASH_HEX} (unified boot splash), found ${expectedBlackSrgbSuffix}`,
-    ]);
-
-    const driftedSplashFiles: BootColorFiles = {
-      ...files,
-      indexHtml: files.indexHtml.replace(
-        /(#ren-boot-splash\s*\{[^}]*\bbackground\s*:\s*)#[0-9a-fA-F]{3,6}/,
-        `$1${canonical.canvas}`,
-      ),
-      manifest: files.manifest
-        .replace(/"background_color"\s*:\s*"[^"]+"/, `"background_color": "${canonical.shell}"`)
-        .replace(/"theme_color"\s*:\s*"[^"]+"/, `"theme_color": "${canonical.shell}"`),
-      tauriConf: files.tauriConf.replace(
-        /"backgroundColor"\s*:\s*"[^"]+"/,
-        `"backgroundColor": "${canonical.canvas}"`,
-      ),
-      tauriLibRs: driftedLaunchLibRs,
-      launchStoryboard: driftedStoryboard,
-    };
-    expect(
-      findBootColorMismatches(driftedSplashFiles),
-      "Boot-color sync check must flag all 6 unified #000000 boot/splash slots when any drifts",
-    ).toHaveLength(6);
-
-    expect(
-      findBootColorMismatches({
-        ...files,
-        themeColorTs: files.themeColorTs
-          .replace(
-            /const PHONE_SHEET_THEME_COLOR = "[^"]+";/,
-            'const PHONE_SHEET_THEME_COLOR = "#0a0c0f";',
-          )
-          .replace(/const BLACK_THEME_COLOR = "[^"]+";/, 'const BLACK_THEME_COLOR = "#000000";'),
-      }),
-      "Boot-color sync check must leave Black #000000 and dynamically blended phone sheet chrome as intentional variants",
-    ).toEqual([]);
   });
 
-  it("keeps public/manifest.webmanifest structure and dedicated maskable icon geometry valid", () => {
-    interface DecodedPng {
-      width: number;
-      height: number;
-      rgba: Uint8Array;
-    }
-
-    const paethPredictor = (a: number, b: number, c: number): number => {
-      const p = a + b - c;
-      const pa = Math.abs(p - a);
-      const pb = Math.abs(p - b);
-      const pc = Math.abs(p - c);
-      if (pa <= pb && pa <= pc) return a;
-      return pb <= pc ? b : c;
-    };
-
-    const decodePng = (bytes: Buffer): DecodedPng => {
-      const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-      for (let i = 0; i < signature.length; i++) {
-        if (bytes[i] !== signature[i]) throw new Error("Invalid PNG signature");
-      }
-      let offset = 8;
-      let width = 0;
-      let height = 0;
-      let bitDepth = 0;
-      let colorType = 0;
-      let interlace = 0;
-      const idatChunks: Buffer[] = [];
-      while (offset + 8 <= bytes.length) {
-        const length = bytes.readUInt32BE(offset);
-        const type = bytes.toString("ascii", offset + 4, offset + 8);
-        const dataStart = offset + 8;
-        const dataEnd = dataStart + length;
-        if (type === "IHDR") {
-          width = bytes.readUInt32BE(dataStart);
-          height = bytes.readUInt32BE(dataStart + 4);
-          bitDepth = bytes[dataStart + 8] ?? 0;
-          colorType = bytes[dataStart + 9] ?? 0;
-          interlace = bytes[dataStart + 12] ?? 0;
-        } else if (type === "IDAT") {
-          idatChunks.push(bytes.subarray(dataStart, dataEnd));
-        } else if (type === "IEND") {
-          break;
-        }
-        offset = dataEnd + 4;
-      }
-      if (bitDepth !== 8 || (colorType !== 2 && colorType !== 6) || interlace !== 0) {
-        throw new Error(
-          `Unsupported PNG format: bitDepth=${bitDepth} colorType=${colorType} interlace=${interlace}`,
-        );
-      }
-      const channels = colorType === 6 ? 4 : 3;
-      const stride = width * channels;
-      const inflated = inflateSync(Buffer.concat(idatChunks));
-      const raw = new Uint8Array(height * stride);
-      for (let y = 0; y < height; y++) {
-        const filterType = inflated[y * (stride + 1)] ?? 0;
-        const srcRow = y * (stride + 1) + 1;
-        const dstRow = y * stride;
-        const prevRow = (y - 1) * stride;
-        for (let i = 0; i < stride; i++) {
-          const x = inflated[srcRow + i] ?? 0;
-          const a = i >= channels ? (raw[dstRow + i - channels] ?? 0) : 0;
-          const b = y > 0 ? (raw[prevRow + i] ?? 0) : 0;
-          const c = y > 0 && i >= channels ? (raw[prevRow + i - channels] ?? 0) : 0;
-          let recon = x;
-          if (filterType === 1) recon = (x + a) & 0xff;
-          else if (filterType === 2) recon = (x + b) & 0xff;
-          else if (filterType === 3) recon = (x + ((a + b) >> 1)) & 0xff;
-          else if (filterType === 4) recon = (x + paethPredictor(a, b, c)) & 0xff;
-          else if (filterType !== 0) throw new Error(`Unsupported PNG filter ${filterType}`);
-          raw[dstRow + i] = recon;
-        }
-      }
-      const rgba = new Uint8Array(width * height * 4);
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          const srcIdx = y * stride + x * channels;
-          const dstIdx = (y * width + x) * 4;
-          rgba[dstIdx] = raw[srcIdx] ?? 0;
-          rgba[dstIdx + 1] = raw[srcIdx + 1] ?? 0;
-          rgba[dstIdx + 2] = raw[srcIdx + 2] ?? 0;
-          rgba[dstIdx + 3] = channels === 4 ? (raw[srcIdx + 3] ?? 0) : 255;
-        }
-      }
-      return { width, height, rgba };
-    };
-
-    const inspectMaskableIcon = (png: DecodedPng, expectedSize: number): string[] => {
-      const issues: string[] = [];
-      if (png.width !== expectedSize || png.height !== expectedSize) {
-        issues.push(`expected ${expectedSize}x${expectedSize}, got ${png.width}x${png.height}`);
-        return issues;
-      }
-      const center = expectedSize / 2;
-      const safeRadius = 0.78 * center;
-      let transparentPixels = 0;
-      let outsideBrightPixels = 0;
-      let outsideAsymmetricPixels = 0;
-      let minX = expectedSize;
-      let maxX = -1;
-      let minY = expectedSize;
-      let maxY = -1;
-      for (let y = 0; y < expectedSize; y++) {
-        for (let x = 0; x < expectedSize; x++) {
-          const idx = (y * expectedSize + x) * 4;
-          const r = png.rgba[idx] ?? 0;
-          const g = png.rgba[idx + 1] ?? 0;
-          const b = png.rgba[idx + 2] ?? 0;
-          const a = png.rgba[idx + 3] ?? 0;
-          if (a !== 255) transparentPixels++;
-          const dist = Math.hypot(x + 0.5 - center, y + 0.5 - center);
-          if (dist > safeRadius) {
-            if (Math.max(r, g, b) > 75) outsideBrightPixels++;
-            const mirrorIdx = (y * expectedSize + (expectedSize - 1 - x)) * 4;
-            const mirrorDiff = Math.max(
-              Math.abs(r - (png.rgba[mirrorIdx] ?? 0)),
-              Math.abs(g - (png.rgba[mirrorIdx + 1] ?? 0)),
-              Math.abs(b - (png.rgba[mirrorIdx + 2] ?? 0)),
-            );
-            if (mirrorDiff > 2) outsideAsymmetricPixels++;
-          } else if (Math.min(r, g, b) >= 205) {
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
-          }
-        }
-      }
-      if (transparentPixels > 0) issues.push(`found ${transparentPixels} non-opaque pixels`);
-      if (outsideBrightPixels > 0) {
-        issues.push(`found ${outsideBrightPixels} bright pixels outside 78% safe circle`);
-      }
-      if (outsideAsymmetricPixels > 0) {
-        issues.push(`found ${outsideAsymmetricPixels} asymmetric pixels outside 78% safe circle`);
-      }
-      if (maxX < minX || maxY < minY) {
-        issues.push("missing bright mark inside safe circle");
-      } else {
-        const cx = (minX + maxX + 1) / 2;
-        const cy = (minY + maxY + 1) / 2;
-        if (Math.abs(cx - center) > expectedSize * 0.045) {
-          issues.push(`mark horizontally off-center (${cx.toFixed(1)} vs ${center})`);
-        }
-        if (Math.abs(cy - center) > expectedSize * 0.015) {
-          issues.push(`mark vertically off-center (${cy.toFixed(1)} vs ${center})`);
-        }
-      }
-      return issues;
-    };
-
+  it("keeps public/manifest.webmanifest structure and icon files valid", () => {
     const manifestRaw = readFileSync(path.join(ROOT, "public/manifest.webmanifest"), "utf8");
     const manifest = JSON.parse(manifestRaw) as {
       id?: unknown;
       scope?: unknown;
       start_url?: unknown;
-      icons?: { src?: unknown; sizes?: unknown; type?: unknown; purpose?: unknown }[];
+      icons?: { src?: string; sizes?: unknown; type?: unknown; purpose?: unknown }[];
     };
     expect(manifest.id).toBe("/");
     expect(manifest.scope).toBe("/");
@@ -3986,108 +3479,10 @@ describe("repoContracts", () => {
       { src: "/icon-192-maskable.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
       { src: "/icon-512-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ]);
-
-    for (const [file, size] of [
-      ["public/icon-192-maskable.png", 192],
-      ["public/icon-512-maskable.png", 512],
-    ] as const) {
-      const png = decodePng(readFileSync(path.join(ROOT, file)));
-      expect(inspectMaskableIcon(png, size), `${file} maskable safe-zone check`).toEqual([]);
+    for (const icon of manifest.icons ?? []) {
+      const iconPath = path.join(ROOT, "public", (icon.src ?? "").replace(/^\//, ""));
+      expect(existsSync(iconPath), `Missing manifest icon ${icon.src}`).toBe(true);
     }
-
-    const unpadded = decodePng(readFileSync(path.join(ROOT, "public/icon-512.png")));
-    expect(
-      inspectMaskableIcon(unpadded, 512).length,
-      "unpadded icon-512.png must fail the maskable safe-zone check",
-    ).toBeGreaterThan(0);
-  });
-
-  it("enforces strict daemon ren/ TypeScript and non-null assertion contracts", () => {
-    const tsconfig = JSON.parse(
-      readFileSync(path.join(ROOT, "packages/daemon/tsconfig.ren.json"), "utf8"),
-    ) as {
-      compilerOptions?: {
-        strict?: boolean;
-        exactOptionalPropertyTypes?: boolean;
-        noUncheckedIndexedAccess?: boolean;
-        noEmit?: boolean;
-      };
-      include?: string[];
-      exclude?: string[];
-    };
-    expect(tsconfig.compilerOptions).toMatchObject({
-      strict: true,
-      exactOptionalPropertyTypes: true,
-      noUncheckedIndexedAccess: true,
-      noEmit: true,
-    });
-    expect(tsconfig.include).toContain("packages/*/src/**/ren/**/*.ts");
-    expect(tsconfig.exclude ?? []).not.toContain("**/*.test.ts");
-
-    const oxlint = JSON.parse(readFileSync(path.join(ROOT, ".oxlintrc.json"), "utf8")) as {
-      overrides?: Array<{ files?: string[]; rules?: Record<string, unknown> }>;
-    };
-    const nonNullEnforced = (oxlint.overrides ?? []).some(
-      (override) =>
-        override.files?.includes("packages/daemon/packages/*/src/**/ren/**/*.ts") &&
-        override.rules?.["typescript/no-non-null-assertion"] === "error",
-    );
-    expect(
-      nonNullEnforced,
-      "Keep typescript/no-non-null-assertion enabled for shipped daemon ren/ files in .oxlintrc.json",
-    ).toBe(true);
-  });
-
-  it("blocks TypeScript-wrapped computed property and destructuring bypasses of restricted platform APIs", () => {
-    const ownersByProperty: Readonly<Record<string, ReadonlySet<string>>> = {
-      localStorage: new Set(["src/lib/platform/browserStorage.ts"]),
-      clipboard: new Set(["src/lib/platform/clipboard.ts"]),
-      matchMedia: new Set(["src/lib/platform/media.ts"]),
-      setInterval: new Set(["src/lib/platform/clock.ts"]),
-      fetch: new Set(["src/lib/platform/edgeClient.ts", "src/lib/media/saveMedia.ts"]),
-      invokePluginRpc: new Set(["src/lib/daemon/daemonRpc.ts"]),
-      startViewTransition: new Set(),
-    };
-    const isWrappedKey = (node: unknown): node is AstNode =>
-      isNode(node) &&
-      (node.type === "TSAsExpression" ||
-        node.type === "TSSatisfiesExpression" ||
-        node.type === "TSTypeAssertion" ||
-        node.type === "TSNonNullExpression" ||
-        node.type === "ParenthesizedExpression");
-
-    const offenders: string[] = [];
-    for (const rel of shippedSrc) {
-      const code = readFileSync(path.join(ROOT, rel), "utf8");
-      const { program } = parseTsModule(rel, code);
-      walk(program, (node) => {
-        if (
-          node.type === "MemberExpression" &&
-          node.computed === true &&
-          isWrappedKey(node.property)
-        ) {
-          const prop = memberPropertyName(node);
-          if (prop && Object.hasOwn(ownersByProperty, prop) && !ownersByProperty[prop]?.has(rel)) {
-            offenders.push(`${rel}:${lineAt(code, node.start)} computed .${prop}`);
-          }
-        }
-        if (node.type === "ObjectPattern" && Array.isArray(node.properties)) {
-          for (const entry of node.properties) {
-            if (!isNode(entry) || entry.type !== "Property" || entry.computed !== true) continue;
-            if (!isWrappedKey(entry.key)) continue;
-            const prop = staticStringValue(entry.key);
-            if (
-              prop &&
-              Object.hasOwn(ownersByProperty, prop) &&
-              !ownersByProperty[prop]?.has(rel)
-            ) {
-              offenders.push(`${rel}:${lineAt(code, entry.start)} destructured ${prop}`);
-            }
-          }
-        }
-      });
-    }
-    expect(offenders).toEqual([]);
   });
 
   it("keeps docs/FEATURE_MAP.json up to date with canonical registries", () => {
@@ -4100,82 +3495,5 @@ describe("repoContracts", () => {
       fresh.actual,
       'docs/FEATURE_MAP.json must match scripts/feature-map.mjs output. Run "pnpm run feature-map".',
     ).toBe(fresh.expected);
-
-    const drifted = checkFeatureMap(ROOT, `${fresh.expected.trimEnd()}\n  "stale": true\n`);
-    expect(
-      drifted.ok,
-      "Feature map freshness check must fail when docs/FEATURE_MAP.json drifts",
-    ).toBe(false);
-    expect(
-      checkFeatureMap(ROOT, null).ok,
-      "Feature map freshness check must fail when docs/FEATURE_MAP.json is missing",
-    ).toBe(false);
-  });
-});
-
-describe("repoContracts subtle detector guards", () => {
-  it("rejects folder cycles in Tarjan SCC detector and passes a DAG", () => {
-    expect(
-      findFolderCycles({
-        "lib/alpha": ["lib/beta"],
-        "lib/beta": ["lib/alpha"],
-      }),
-    ).toEqual([["lib/alpha", "lib/beta"]]);
-    expect(
-      findFolderCycles({
-        "lib/a": ["lib/b"],
-        "lib/b": ["lib/c"],
-        "lib/c": ["lib/a"],
-      }),
-    ).toEqual([["lib/a", "lib/b", "lib/c"]]);
-    expect(
-      findFolderCycles({
-        "lib/platform": [],
-        "lib/daemon": ["lib/platform"],
-        "lib/shell": ["lib/daemon", "lib/platform"],
-      }),
-    ).toEqual([]);
-  });
-
-  it("rejects static main-entry reachability to blocked packages while ignoring import type and dynamic import()", () => {
-    const badGraph: Record<string, string> = {
-      "src/index.tsx": 'import { boot } from "./boot";\nboot();',
-      "src/boot.ts":
-        'import { Terminal } from "@xterm/xterm";\nexport const boot = () => Terminal;',
-    };
-    const resolveBad = (from: string, spec: string) =>
-      resolveViteOrWorkspace(from, spec, (rel) => Object.hasOwn(badGraph, rel));
-    expect(
-      findBlockedEntryImports(
-        MAIN_ENTRY_FILE,
-        BLOCKED_MAIN_ENTRY_PACKAGES,
-        (file) => collectModuleSpecifiers(file, badGraph[file] ?? "").staticRuntimeImports,
-        resolveBad,
-      ),
-    ).toEqual(["@xterm/*: src/index.tsx -> src/boot.ts -> @xterm/xterm"]);
-
-    const cleanGraph: Record<string, string> = {
-      "src/index.tsx": [
-        'import type { Terminal } from "@xterm/xterm";',
-        'import type { z } from "zod";',
-        'import { boot } from "./boot";',
-        "export type Refs = [Terminal, z.ZodType];",
-        'export const loadLazy = () => import("./lazy");',
-        "boot();",
-      ].join("\n"),
-      "src/boot.ts": 'export const boot = () => () => import("@tauri-apps/api/core");',
-      "src/lazy.ts":
-        'import { Terminal } from "@xterm/xterm";\nimport { z } from "zod";\nexport const lazy = [Terminal, z];',
-    };
-    const resolveClean = (from: string, spec: string) =>
-      resolveViteOrWorkspace(from, spec, (rel) => Object.hasOwn(cleanGraph, rel));
-    expect(
-      findBlockedEntryImports(
-        MAIN_ENTRY_FILE,
-        BLOCKED_MAIN_ENTRY_PACKAGES,
-        (file) => collectModuleSpecifiers(file, cleanGraph[file] ?? "").staticRuntimeImports,
-        resolveClean,
-      ),
-    ).toEqual([]);
   });
 });

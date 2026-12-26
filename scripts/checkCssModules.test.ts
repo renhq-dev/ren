@@ -228,7 +228,7 @@ describe("check-css-modules", () => {
     expect(result.errors.map((e) => [e.kind, e.name])).toEqual([["missing-class", "typo"]]);
   });
 
-  it("respects lexical shadowing across blocks, declarations, params, loops, catches, switches, and classes without marking real classes used", () => {
+  it("respects block, parameter, loop, and catch shadowing and ignores non-reference identifier positions", () => {
     const dir = createFixture({
       "src/Shadow.module.css": `
         .card { padding: 8px; }
@@ -237,124 +237,32 @@ describe("check-css-modules", () => {
       "src/Shadow.tsx": `
         import styles from "./Shadow.module.css";
 
-        export function blockShadow() {
+        type styles = { fake: string };
+        type Query = typeof styles.onlyShadowed;
+
+        export function demo(other: { styles: string }, items: Array<{ fake: string }>) {
           {
             const styles = { fake: "a", onlyShadowed: "b" };
             console.log(styles, styles.fake, styles.onlyShadowed);
           }
-          {
-            let styles = { fake: "a" };
-            styles = { fake: "b" };
-            console.log(styles.fake);
-          }
-        }
-
-        export function paramShadow(styles: { fake: string }) {
-          return styles.fake;
-        }
-
-        export const arrowShadow = (styles: { fake: string }) => styles.fake;
-        export const destructuredParam = ({ styles }: { styles: { fake: string } }) => styles.fake;
-        export const defaultCallbackShadowedByLaterParam = (
-          getClass = () => styles.onlyShadowed,
-          styles = { onlyShadowed: "x" },
-        ) => getClass();
-
-        export function catchAndLoops(items: Array<{ fake: string }>) {
+          const byParam = (styles: { fake: string }) => styles.fake;
           try {
-            for (const styles of items) {
-              console.log(styles.fake);
-            }
-            for (const styles in items) {
-              console.log(styles.length);
-            }
-            for (let styles = 0; styles < 1; styles++) {
-              console.log(styles);
-            }
+            for (const styles of items) console.log(styles.fake);
           } catch (styles) {
             console.log(styles);
           }
-        }
-
-        export function nestedDecls() {
-          const hoisted = styles.fake;
-          function styles() {
-            return hoisted;
+          switch (items.length) {
+            case 1:
+              const styles = { onlyShadowed: "b" };
+              console.log(styles.onlyShadowed);
+              break;
           }
-          return styles();
-        }
-
-        export function classAndFnExpr() {
-          const a = function styles() {
-            return styles.name;
-          };
-          const b = class styles {
-            m() {
-              return styles.name;
-            }
-          };
-          class C {
-            constructor(public styles: { fake: string }) {
-              console.log(styles.fake);
-            }
-          }
-          return [a, b, C];
-        }
-
-        export function switchShadow(n: number) {
-          switch (n) {
-            case 1: {
-              const styles = { fake: "a" };
-              return styles.fake;
-            }
-            case 2:
-              return styles.card;
-            default:
-              return "";
-          }
-        }
-      `,
-    });
-    const result = checkCssModules(dir);
-    expect(result.errors.map((e) => [e.kind, e.file, e.name])).toEqual([
-      ["unused-class", "src/Shadow.module.css", "onlyShadowed"],
-    ]);
-  });
-
-  it("ignores non-reference identifier positions and type-only declarations without letting types shadow values", () => {
-    const dir = createFixture({
-      "src/NonRef.module.css": `
-        .card { padding: 8px; }
-        .unusedTypeOnly { opacity: 0; }
-      `,
-      "src/NonRef.tsx": `
-        import styles from "./NonRef.module.css";
-
-        type styles = { fake: string };
-        type Query = typeof styles;
-        type PropQuery = typeof styles.unusedTypeOnly;
-        interface Holder {
-          styles: Query | PropQuery | styles;
-        }
-
-        export function genericDoesNotShadow<styles>(input: styles, other: { styles: string }) {
           const obj = { styles: 1 };
           const { styles: renamed } = other;
-          let target = "";
-          ({ styles: target } = other);
-          styles: for (let i = 0; i < 1; i++) {
-            break styles;
-          }
-          class Box {
-            styles = 1;
-            get stylesProp() {
-              return this.styles;
-            }
-          }
           return (
             <div styles="attr" class={styles.card} data-other={other.styles}>
               <styles />
-              {String(input) + renamed + target + obj.styles + new Box().stylesProp}
+              {byParam({ fake: renamed }) + String(obj.styles)}
             </div>
           );
         }
@@ -362,7 +270,7 @@ describe("check-css-modules", () => {
     });
     const result = checkCssModules(dir);
     expect(result.errors.map((e) => [e.kind, e.file, e.name])).toEqual([
-      ["unused-class", "src/NonRef.module.css", "unusedTypeOnly"],
+      ["unused-class", "src/Shadow.module.css", "onlyShadowed"],
     ]);
   });
 

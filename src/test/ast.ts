@@ -28,7 +28,17 @@ export function walkWithAncestors(
   ancestors.pop();
 }
 
-export function parseTsModule(file: string, code: string) {
+export interface ParsedTsModule {
+  program: AstNode;
+  module: ReturnType<typeof parseSync>["module"];
+}
+
+const MAX_PARSE_CACHE_ENTRIES = 1024;
+const parseCache = new Map<string, { code: string; parsed: ParsedTsModule }>();
+
+export function parseTsModule(file: string, code: string): ParsedTsModule {
+  const cached = parseCache.get(file);
+  if (cached?.code === code) return cached.parsed;
   const lang = file.endsWith(".tsx")
     ? "tsx"
     : file.endsWith(".jsx")
@@ -38,17 +48,36 @@ export function parseTsModule(file: string, code: string) {
         : "ts";
   const result = parseSync(file, code, { lang });
   if (result.errors.length > 0) throw new Error(`${file} doesn't parse`);
-  return { program: result.program as unknown as AstNode, module: result.module };
+  const parsed: ParsedTsModule = {
+    program: result.program as unknown as AstNode,
+    module: result.module,
+  };
+  if (parseCache.size >= MAX_PARSE_CACHE_ENTRIES) {
+    const oldest = parseCache.keys().next().value;
+    if (oldest !== undefined) parseCache.delete(oldest);
+  }
+  parseCache.set(file, { code, parsed });
+  return parsed;
 }
 
 export function parseProgram(file: string, code: string): AstNode {
   return parseTsModule(file, code).program;
 }
 
+const PAREN_TYPE = "ParenthesizedExpression";
+
+export function unwrapParens(node: AstNode): AstNode {
+  let current = node;
+  while (current.type === PAREN_TYPE && isNode(current.expression)) {
+    current = current.expression;
+  }
+  return current;
+}
+
 export function unwrapExpr(node: AstNode): AstNode {
   let current = node;
   while (
-    (current.type === "ParenthesizedExpression" ||
+    (current.type === PAREN_TYPE ||
       current.type === "TSAsExpression" ||
       current.type === "TSSatisfiesExpression" ||
       current.type === "TSTypeAssertion" ||

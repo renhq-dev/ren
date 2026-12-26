@@ -264,10 +264,7 @@ export function parseSelectorTarget(selectorNode: SelectorNode): {
   return { target: `${primary}${pseudo}`, host: pseudo ? primary : null };
 }
 
-export function walkSelectorPart(
-  part: SelectorPartNode,
-  visit: (node: SelectorPartNode) => void,
-): void {
+function walkSelectorPart(part: SelectorPartNode, visit: (node: SelectorPartNode) => void): void {
   visit(part);
   for (const innerSelector of part.nodes ?? []) {
     for (const innerPart of innerSelector.nodes) {

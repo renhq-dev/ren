@@ -536,14 +536,10 @@ function validateLocalizedPayload(locale, raw, english, enAnalysis, fileRel, err
   };
 }
 
-export function validateWhatsNew(options = {}) {
-  const rootDir = options.rootDir ?? path.resolve(import.meta.dirname, "../..");
+function loadEnglishSource(rootDir, options, exact, errors) {
   const packageJsonPath = options.packageJsonPath ?? path.join(rootDir, "package.json");
   const changelogPath = options.changelogPath ?? path.join(rootDir, "CHANGELOG.md");
   const localesDir = options.localesDir ?? path.join(rootDir, DEFAULT_LOCALES_REL);
-  const requiredLocales =
-    options.requiredLocales ?? (options.allLocales ? SUPPORTED_LOCALES : ENABLED_LOCALES);
-  const errors = [];
 
   let targetVersion = options.version ?? null;
   if (!targetVersion) {
@@ -551,38 +547,65 @@ export function validateWhatsNew(options = {}) {
       const pkg = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
       targetVersion = pkg.version;
     } catch (err) {
-      errors.push(
+      errors?.push(
         `package.json: failed to read version: ${err instanceof Error ? err.message : String(err)}`,
       );
-      return { ok: false, errors, english: null, locales: new Map() };
+      return null;
     }
   }
 
-  const cleanVersion = normalizeVersion(targetVersion);
-  if (!cleanVersion) {
-    errors.push(`Invalid release version "${String(targetVersion)}"`);
-    return { ok: false, errors, english: null, locales: new Map() };
+  const cleanVersion = exact ? normalizeVersion(targetVersion) : targetVersion;
+  if (exact && !cleanVersion) {
+    errors?.push(`Invalid release version "${String(targetVersion)}"`);
+    return null;
   }
 
   let markdown;
   try {
     markdown = fs.readFileSync(changelogPath, "utf8");
   } catch (err) {
-    errors.push(
+    errors?.push(
       `CHANGELOG.md: failed to read: ${err instanceof Error ? err.message : String(err)}`,
     );
-    return { ok: false, errors, english: null, locales: new Map() };
+    return null;
   }
 
-  const english = parseEnglishWhatsNew(markdown, cleanVersion, { exact: true });
+  const english = parseEnglishWhatsNew(markdown, cleanVersion, { exact });
   if (!english) {
-    errors.push(
+    errors?.push(
       `CHANGELOG.md: missing non-empty release section matching exact version ${cleanVersion}`,
     );
-    return { ok: false, errors, english: null, locales: new Map() };
+    return null;
   }
 
-  const enAnalysis = analyzeReleaseMarkdown(english.markdown, "CHANGELOG.md", errors);
+  const enAnalysis = analyzeReleaseMarkdown(english.markdown, "CHANGELOG.md", errors ?? []);
+  return { localesDir, english, enAnalysis, cleanVersion };
+}
+
+function readValidatedLocaleFile(locale, filePath, english, enAnalysis, errors) {
+  const fileRel = `${DEFAULT_LOCALES_REL}/${locale}.md`;
+  let raw;
+  try {
+    raw = fs.readFileSync(filePath, "utf8");
+  } catch (err) {
+    errors.push(`${fileRel}: failed to read: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+  const beforeErrors = errors.length;
+  const validated = validateLocalizedPayload(locale, raw, english, enAnalysis, fileRel, errors);
+  return validated && errors.length === beforeErrors ? validated : null;
+}
+
+export function validateWhatsNew(options = {}) {
+  const rootDir = options.rootDir ?? path.resolve(import.meta.dirname, "../..");
+  const requiredLocales =
+    options.requiredLocales ?? (options.allLocales ? SUPPORTED_LOCALES : ENABLED_LOCALES);
+  const errors = [];
+
+  const source = loadEnglishSource(rootDir, options, true, errors);
+  if (!source) return { ok: false, errors, english: null, locales: new Map() };
+  const { localesDir, english, enAnalysis, cleanVersion } = source;
+
   if (enAnalysis.intros.length === 0 && enAnalysis.itemCount === 0) {
     errors.push(`CHANGELOG.md: release section ${cleanVersion} has no prose or list items`);
   }
@@ -605,70 +628,30 @@ export function validateWhatsNew(options = {}) {
   }
 
   const locales = new Map();
-  const checkedLocales = new Set([...requiredLocales, ...presentFiles.keys()]);
-
-  for (const locale of checkedLocales) {
+  for (const locale of new Set([...requiredLocales, ...presentFiles.keys()])) {
     if (locale === "en") {
       locales.set("en", english);
       continue;
     }
-
     const filePath = presentFiles.get(locale);
-    const fileRel = `${DEFAULT_LOCALES_REL}/${locale}.md`;
     if (!filePath) {
-      errors.push(`${fileRel}: missing localized release notes for enabled locale "${locale}"`);
-      continue;
-    }
-
-    let raw;
-    try {
-      raw = fs.readFileSync(filePath, "utf8");
-    } catch (err) {
       errors.push(
-        `${fileRel}: failed to read: ${err instanceof Error ? err.message : String(err)}`,
+        `${DEFAULT_LOCALES_REL}/${locale}.md: missing localized release notes for enabled locale "${locale}"`,
       );
       continue;
     }
-
-    const beforeErrors = errors.length;
-    const validated = validateLocalizedPayload(locale, raw, english, enAnalysis, fileRel, errors);
-    if (validated && errors.length === beforeErrors) {
-      locales.set(locale, validated);
-    }
+    const validated = readValidatedLocaleFile(locale, filePath, english, enAnalysis, errors);
+    if (validated) locales.set(locale, validated);
   }
 
   return { ok: errors.length === 0, errors, english, locales };
 }
 
 export function loadWhatsNewBundle(rootDir, options = {}) {
-  const packageJsonPath = options.packageJsonPath ?? path.join(rootDir, "package.json");
-  const changelogPath = options.changelogPath ?? path.join(rootDir, "CHANGELOG.md");
-  const localesDir = options.localesDir ?? path.join(rootDir, DEFAULT_LOCALES_REL);
-  const exact = options.exact === true;
+  const source = loadEnglishSource(rootDir, options, options.exact === true, null);
+  if (!source) return { meta: null, english: null, byLocale: new Map(), pseudo: null };
+  const { localesDir, english, enAnalysis } = source;
 
-  let targetVersion = options.version ?? null;
-  if (!targetVersion) {
-    try {
-      const pkg = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
-      targetVersion = pkg.version;
-    } catch {
-      return { meta: null, english: null, byLocale: new Map(), pseudo: null };
-    }
-  }
-
-  let markdown;
-  try {
-    markdown = fs.readFileSync(changelogPath, "utf8");
-  } catch {
-    return { meta: null, english: null, byLocale: new Map(), pseudo: null };
-  }
-
-  const english = parseEnglishWhatsNew(markdown, targetVersion, { exact });
-  if (!english) {
-    return { meta: null, english: null, byLocale: new Map(), pseudo: null };
-  }
-
-  const enAnalysis = analyzeReleaseMarkdown(english.markdown);
   const meta = buildReleaseMetadata(english, enAnalysis);
   const byLocale = new Map([["en", english]]);
   const pseudo = pseudoLocalizeWhatsNew(english);
@@ -680,23 +663,7 @@ export function loadWhatsNewBundle(rootDir, options = {}) {
       byLocale.set(locale, null);
       continue;
     }
-    const errors = [];
-    let raw;
-    try {
-      raw = fs.readFileSync(filePath, "utf8");
-    } catch {
-      byLocale.set(locale, null);
-      continue;
-    }
-    const validated = validateLocalizedPayload(
-      locale,
-      raw,
-      english,
-      enAnalysis,
-      `${DEFAULT_LOCALES_REL}/${locale}.md`,
-      errors,
-    );
-    byLocale.set(locale, validated && errors.length === 0 ? validated : null);
+    byLocale.set(locale, readValidatedLocaleFile(locale, filePath, english, enAnalysis, []));
   }
 
   return { meta, english, byLocale, pseudo };
@@ -764,7 +731,6 @@ function parseCliArgs(argv) {
   let changelogPath = null;
   let localesDir = null;
   let allLocales = false;
-  let exact = false;
 
   for (let i = 1; i < argv.length; i++) {
     const arg = argv[i];
@@ -772,11 +738,10 @@ function parseCliArgs(argv) {
     else if (arg === "--changelog") changelogPath = argv[++i] ?? "";
     else if (arg === "--locales-dir") localesDir = argv[++i] ?? "";
     else if (arg === "--all-locales") allLocales = true;
-    else if (arg === "--exact") exact = true;
     else throw new Error(`Unknown argument: ${arg}`);
   }
 
-  return { command, version, changelogPath, localesDir, allLocales, exact };
+  return { command, version, changelogPath, localesDir, allLocales };
 }
 
 function main() {
@@ -803,19 +768,7 @@ function main() {
     return;
   }
 
-  if (args.command === "extract") {
-    const bundle = loadWhatsNewBundle(rootDir, { ...opts, exact: args.exact });
-    if (!bundle.english) {
-      console.error("i18n:whats-new:extract: no matching release section found in CHANGELOG.md");
-      process.exit(1);
-    }
-    process.stdout.write(`${JSON.stringify(bundle.english, null, 2)}\n`);
-    return;
-  }
-
-  console.error(
-    "usage: node scripts/i18n/whats-new.mjs <check|extract> [--version <v>] [--all-locales]",
-  );
+  console.error("usage: node scripts/i18n/whats-new.mjs check [--version <v>] [--all-locales]");
   process.exit(1);
 }
 

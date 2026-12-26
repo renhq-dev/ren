@@ -24,26 +24,6 @@ const SKIP_CHILD_KEYS = new Set([
   "superTypeArguments",
 ]);
 
-const LEAF_NODES = new Set([
-  "BreakStatement",
-  "ContinueStatement",
-  "ImportDeclaration",
-  "ExportAllDeclaration",
-  "MetaProperty",
-  "PrivateIdentifier",
-  "Literal",
-  "ThisExpression",
-  "Super",
-  "DebuggerStatement",
-  "EmptyStatement",
-  "TemplateElement",
-  "JSXText",
-  "JSXEmptyExpression",
-  "JSXClosingElement",
-  "JSXOpeningFragment",
-  "JSXClosingFragment",
-]);
-
 const EXPRESSION_WRAPPERS = new Set([
   "ChainExpression",
   "ParenthesizedExpression",
@@ -54,7 +34,6 @@ const EXPRESSION_WRAPPERS = new Set([
   "TSNonNullExpression",
   "TSTypeAssertion",
   "TSInstantiationExpression",
-  "TSExportAssignment",
 ]);
 
 function walkFiles(dir, predicate, out = []) {
@@ -135,55 +114,21 @@ function parseCssModule(absPath) {
       const value = child.value.trim();
       if (COMPOSES_FROM_GLOBAL_RE.test(value)) continue;
       const fromMatch = COMPOSES_FROM_RE.exec(value);
-      if (fromMatch) {
-        const names = extractLocalComposesNames(fromMatch[1]);
-        const target = fromMatch[2];
-        if (target.startsWith(".") && names.length > 0) {
-          composes.push({
-            fromFile: absPath,
-            targetFile: path.resolve(path.dirname(absPath), target),
-            classNames: names,
-            line: declLine,
-          });
-        }
-      } else {
-        const names = extractLocalComposesNames(value);
-        if (names.length > 0) {
-          composes.push({
-            fromFile: absPath,
-            targetFile: absPath,
-            classNames: names,
-            line: declLine,
-          });
-        }
+      const target = fromMatch?.[2];
+      if (target && !target.startsWith(".")) continue;
+      const classNames = extractLocalComposesNames(fromMatch ? fromMatch[1] : value);
+      if (classNames.length > 0) {
+        composes.push({
+          fromFile: absPath,
+          targetFile: target ? path.resolve(path.dirname(absPath), target) : absPath,
+          classNames,
+          line: declLine,
+        });
       }
     }
   });
 
   return { defined, keyframes, composes };
-}
-
-function createLineCounter(code) {
-  const lineStarts = [0];
-  for (let i = 0; i < code.length; i++) {
-    const ch = code.charCodeAt(i);
-    if (ch === 13) {
-      if (code.charCodeAt(i + 1) === 10) i++;
-      lineStarts.push(i + 1);
-    } else if (ch === 10 || ch === 0x2028 || ch === 0x2029) {
-      lineStarts.push(i + 1);
-    }
-  }
-  return (offset) => {
-    let lo = 0;
-    let hi = lineStarts.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (lineStarts[mid] <= offset) lo = mid;
-      else hi = mid - 1;
-    }
-    return lo + 1;
-  };
 }
 
 function unwrapParens(node) {
@@ -206,48 +151,59 @@ function staticKeyName(node, computed) {
   return null;
 }
 
+function addPatternNames(node, out) {
+  if (!node) return;
+  if (node.type === "Identifier") out.add(node.name);
+  else if (node.type === "AssignmentPattern") addPatternNames(node.left, out);
+  else if (node.type === "RestElement") addPatternNames(node.argument, out);
+  else if (node.type === "ArrayPattern") {
+    for (const el of node.elements) addPatternNames(el, out);
+  } else if (node.type === "ObjectPattern") {
+    for (const prop of node.properties) {
+      addPatternNames(prop.type === "RestElement" ? prop.argument : prop.value, out);
+    }
+  }
+}
+
+function collectBlockBindings(statements, out) {
+  for (const stmt of statements) {
+    if (!stmt || stmt.declare) continue;
+    if (stmt.type === "VariableDeclaration") {
+      for (const decl of stmt.declarations) addPatternNames(decl.id, out);
+    } else if (
+      (stmt.type === "FunctionDeclaration" || stmt.type === "ClassDeclaration") &&
+      stmt.id?.type === "Identifier"
+    ) {
+      out.add(stmt.id.name);
+    }
+  }
+}
+
 function extendScope(shadowed, names) {
   return names.size === 0 ? shadowed : new Set([...shadowed, ...names]);
 }
 
-function collectPatternNames(node, out = new Set()) {
-  if (!node) return out;
-  if (node.type === "Identifier") out.add(node.name);
-  else if (node.type === "AssignmentPattern") collectPatternNames(node.left, out);
-  else if (node.type === "RestElement") collectPatternNames(node.argument, out);
-  else if (node.type === "TSParameterProperty") collectPatternNames(node.parameter, out);
-  else if (node.type === "ArrayPattern") {
-    for (const el of node.elements) collectPatternNames(el, out);
-  } else if (node.type === "ObjectPattern") {
-    for (const prop of node.properties) {
-      collectPatternNames(prop.type === "RestElement" ? prop.argument : prop.value, out);
+function createLineCounter(code) {
+  const starts = [0];
+  for (let i = 0; i < code.length; i++) {
+    const ch = code.charCodeAt(i);
+    if (ch === 13) {
+      if (code.charCodeAt(i + 1) === 10) i++;
+      starts.push(i + 1);
+    } else if (ch === 10 || ch === 0x2028 || ch === 0x2029) {
+      starts.push(i + 1);
     }
   }
-  return out;
-}
-
-function collectBlockBindings(statements, out = new Set()) {
-  for (const stmt of statements) {
-    if (!stmt || stmt.declare) continue;
-    const target =
-      (stmt.type === "ExportNamedDeclaration" || stmt.type === "ExportDefaultDeclaration") &&
-      stmt.exportKind !== "type"
-        ? stmt.declaration
-        : stmt;
-    if (!target || target.declare) continue;
-    if (target.type === "VariableDeclaration") {
-      for (const decl of target.declarations) collectPatternNames(decl.id, out);
-    } else if (
-      (target.type === "FunctionDeclaration" ||
-        target.type === "ClassDeclaration" ||
-        target.type === "TSEnumDeclaration" ||
-        target.type === "TSModuleDeclaration") &&
-      target.id?.type === "Identifier"
-    ) {
-      out.add(target.id.name);
+  return (offset) => {
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (starts[mid] <= offset) lo = mid;
+      else hi = mid - 1;
     }
-  }
-  return out;
+    return lo + 1;
+  };
 }
 
 function parseSourceFile(absPath, onImport, onUnsupported) {
@@ -285,17 +241,35 @@ function parseSourceFile(absPath, onImport, onUnsupported) {
   }
   if (bindings.size === 0) return;
 
-  const reportUnsupportedRef = (name, offset) =>
+  const isActive = (name, shadowed) => bindings.has(name) && !shadowed.has(name);
+  const reportRef = (name, offset) =>
     onUnsupported(lineOf(offset), `uses "${name}" without reading a class from it`);
+
+  const visitChildren = (node, shadowed) => {
+    for (const key in node) {
+      if (!Object.hasOwn(node, key) || SKIP_CHILD_KEYS.has(key)) continue;
+      const value = node[key];
+      if (!value || typeof value !== "object") continue;
+      if (Array.isArray(value)) {
+        for (let i = 0; i < value.length; i++) {
+          const item = value[i];
+          if (item && typeof item === "object" && typeof item.type === "string") {
+            visit(item, shadowed);
+          }
+        }
+      } else if (typeof value.type === "string") {
+        visit(value, shadowed);
+      }
+    }
+  };
 
   const visitPattern = (node, shadowed) => {
     if (!node || node.type === "Identifier") return;
     if (node.type === "AssignmentPattern") {
       visitPattern(node.left, shadowed);
       visit(node.right, shadowed);
-    } else if (node.type === "RestElement") {
-      visitPattern(node.argument, shadowed);
-    } else if (node.type === "ArrayPattern") {
+    } else if (node.type === "RestElement") visitPattern(node.argument, shadowed);
+    else if (node.type === "ArrayPattern") {
       for (const el of node.elements) visitPattern(el, shadowed);
     } else if (node.type === "ObjectPattern") {
       for (const prop of node.properties) {
@@ -305,27 +279,30 @@ function parseSourceFile(absPath, onImport, onUnsupported) {
           visitPattern(prop.value, shadowed);
         }
       }
-    } else if (node.type === "TSParameterProperty") {
-      for (const dec of node.decorators ?? []) visit(dec, shadowed);
-      visitPattern(node.parameter, shadowed);
     }
   };
 
   function visit(node, shadowed) {
-    if (!node || typeof node !== "object" || LEAF_NODES.has(node.type)) return;
+    if (!node || typeof node !== "object") return;
     if (EXPRESSION_WRAPPERS.has(node.type)) {
       visit(node.expression, shadowed);
       return;
     }
     switch (node.type) {
+      case "ImportDeclaration":
+      case "ExportAllDeclaration":
+      case "BreakStatement":
+      case "ContinueStatement":
+      case "Literal":
+      case "JSXText":
+      case "JSXClosingElement":
+        return;
       case "Identifier":
-        if (bindings.has(node.name) && !shadowed.has(node.name)) {
-          reportUnsupportedRef(node.name, node.start);
-        }
+        if (isActive(node.name, shadowed)) reportRef(node.name, node.start);
         return;
       case "MemberExpression": {
         const obj = unwrapParens(node.object);
-        if (obj?.type === "Identifier" && bindings.has(obj.name) && !shadowed.has(obj.name)) {
+        if (obj?.type === "Identifier" && isActive(obj.name, shadowed)) {
           const info = bindings.get(obj.name);
           const prop = node.computed ? unwrapParens(node.property) : node.property;
           const key = staticKeyName(prop, node.computed);
@@ -341,9 +318,10 @@ function parseSourceFile(absPath, onImport, onUnsupported) {
         if (node.computed) visit(node.property, shadowed);
         return;
       }
-      case "BlockStatement":
-      case "StaticBlock": {
-        const inner = extendScope(shadowed, collectBlockBindings(node.body));
+      case "BlockStatement": {
+        const names = new Set();
+        collectBlockBindings(node.body, names);
+        const inner = extendScope(shadowed, names);
         for (const stmt of node.body) visit(stmt, inner);
         return;
       }
@@ -364,26 +342,15 @@ function parseSourceFile(absPath, onImport, onUnsupported) {
         const head = node.type === "ForStatement" ? node.init : node.left;
         const names = new Set();
         if (head?.type === "VariableDeclaration") {
-          for (const decl of head.declarations) collectPatternNames(decl.id, names);
+          for (const decl of head.declarations) addPatternNames(decl.id, names);
         }
-        const loopScope = extendScope(shadowed, names);
-        if (node.type === "ForStatement") {
-          visit(node.init, loopScope);
-          visit(node.test, loopScope);
-          visit(node.update, loopScope);
-        } else {
-          visit(node.left, loopScope);
-          visit(node.right, loopScope);
-        }
-        visit(node.body, loopScope);
+        visitChildren(node, extendScope(shadowed, names));
         return;
       }
       case "CatchClause": {
-        const scope = node.param
-          ? extendScope(shadowed, collectPatternNames(node.param))
-          : shadowed;
-        if (node.param) visitPattern(node.param, scope);
-        visit(node.body, scope);
+        const names = new Set();
+        addPatternNames(node.param, names);
+        visit(node.body, extendScope(shadowed, names));
         return;
       }
       case "VariableDeclaration":
@@ -398,32 +365,15 @@ function parseSourceFile(absPath, onImport, onUnsupported) {
       case "ArrowFunctionExpression": {
         if (node.declare) return;
         const names = new Set();
-        if (node.type === "FunctionExpression" && node.id?.type === "Identifier") {
-          names.add(node.id.name);
-        }
-        for (const param of node.params) collectPatternNames(param, names);
+        for (const param of node.params) addPatternNames(param, names);
         const fnScope = extendScope(shadowed, names);
         for (const param of node.params) visitPattern(param, fnScope);
         visit(node.body, fnScope);
         return;
       }
-      case "ClassDeclaration":
-      case "ClassExpression": {
-        if (node.declare) return;
-        for (const dec of node.decorators ?? []) visit(dec, shadowed);
-        const classScope =
-          node.type === "ClassExpression" && node.id?.type === "Identifier"
-            ? extendScope(shadowed, new Set([node.id.name]))
-            : shadowed;
-        visit(node.superClass, classScope);
-        for (const member of node.body.body) visit(member, classScope);
-        return;
-      }
       case "MethodDefinition":
       case "PropertyDefinition":
-      case "AccessorProperty":
         if (node.declare) return;
-        for (const dec of node.decorators ?? []) visit(dec, shadowed);
         if (node.computed) visit(node.key, shadowed);
         visit(node.value, shadowed);
         return;
@@ -438,10 +388,8 @@ function parseSourceFile(absPath, onImport, onUnsupported) {
           }
         }
         return;
-      case "LabeledStatement":
-        visit(node.body, shadowed);
-        return;
       case "ExportNamedDeclaration":
+      case "ExportDefaultDeclaration":
         if (node.exportKind === "type") return;
         if (node.declaration) visit(node.declaration, shadowed);
         else if (!node.source) {
@@ -450,25 +398,16 @@ function parseSourceFile(absPath, onImport, onUnsupported) {
           }
         }
         return;
-      case "ExportDefaultDeclaration":
-        if (node.exportKind !== "type") visit(node.declaration, shadowed);
-        return;
       case "JSXOpeningElement": {
-        const tag = node.name;
-        if (tag?.type === "JSXIdentifier") {
-          if (/^[A-Z_$]/.test(tag.name) && bindings.has(tag.name) && !shadowed.has(tag.name)) {
-            reportUnsupportedRef(tag.name, tag.start);
-          }
-        } else if (tag?.type === "JSXMemberExpression") {
-          let root = tag.object;
-          while (root?.type === "JSXMemberExpression") root = root.object;
-          if (
-            root?.type === "JSXIdentifier" &&
-            bindings.has(root.name) &&
-            !shadowed.has(root.name)
-          ) {
-            reportUnsupportedRef(root.name, root.start);
-          }
+        let root = node.name;
+        const isMember = root?.type === "JSXMemberExpression";
+        while (root?.type === "JSXMemberExpression") root = root.object;
+        if (
+          root?.type === "JSXIdentifier" &&
+          (isMember || /^[A-Z_$]/.test(root.name)) &&
+          isActive(root.name, shadowed)
+        ) {
+          reportRef(root.name, root.start);
         }
         for (const attr of node.attributes) visit(attr, shadowed);
         return;
@@ -476,42 +415,8 @@ function parseSourceFile(absPath, onImport, onUnsupported) {
       case "JSXAttribute":
         visit(node.value, shadowed);
         return;
-      case "TSEnumDeclaration": {
-        if (node.declare || !node.body?.members) return;
-        const names = new Set();
-        for (const m of node.body.members) {
-          if (!m.computed && m.id?.type === "Identifier") names.add(m.id.name);
-        }
-        const scope = extendScope(shadowed, names);
-        for (const m of node.body.members) {
-          if (m.computed) visit(m.id, scope);
-          visit(m.initializer, scope);
-        }
-        return;
-      }
-      case "TSModuleDeclaration":
-        if (node.declare || !node.body) return;
-        if (node.body.type === "TSModuleBlock") {
-          const scope = extendScope(shadowed, collectBlockBindings(node.body.body));
-          for (const stmt of node.body.body) visit(stmt, scope);
-        } else {
-          visit(node.body, shadowed);
-        }
-        return;
       default:
-        if (node.type.startsWith("TS")) return;
-        for (const [key, value] of Object.entries(node)) {
-          if (SKIP_CHILD_KEYS.has(key) || !value || typeof value !== "object") continue;
-          if (Array.isArray(value)) {
-            for (const item of value) {
-              if (item && typeof item === "object" && typeof item.type === "string") {
-                visit(item, shadowed);
-              }
-            }
-          } else if (typeof value.type === "string") {
-            visit(value, shadowed);
-          }
-        }
+        if (!node.type.startsWith("TS")) visitChildren(node, shadowed);
     }
   }
 

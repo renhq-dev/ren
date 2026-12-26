@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { VISUAL_THEME_VAR_NAMES } from "../../lib/visuals/visualTheme";
-import { isNode, parseTsModule, walk, type AstNode } from "../../test/ast";
+import { isNode, parseTsModule, unwrapExpr, walk } from "../../test/ast";
 import {
   HIGH_CONTRAST,
   NON_TEST_SOURCES,
@@ -286,21 +286,6 @@ function resolveOpaqueHex(
   throw new Error(`Cannot resolve opaque color from "${valueOrToken}" -> "${resolved}"`);
 }
 
-function unwrapTsExpr(node: AstNode): AstNode {
-  let current = node;
-  while (
-    (current.type === "ParenthesizedExpression" ||
-      current.type === "TSAsExpression" ||
-      current.type === "TSSatisfiesExpression" ||
-      current.type === "TSNonNullExpression" ||
-      current.type === "TSTypeAssertion") &&
-    isNode(current.expression)
-  ) {
-    current = current.expression;
-  }
-  return current;
-}
-
 function readVisualThemeTokenMap(): readonly (readonly [string, string])[] {
   const file = "src/lib/visuals/visualTheme.ts";
   const source = NON_TEST_SOURCES[file];
@@ -310,11 +295,11 @@ function readVisualThemeTokenMap(): readonly (readonly [string, string])[] {
   walk(program, (node) => {
     if (node.type !== "VariableDeclarator" || !isNode(node.id) || !isNode(node.init)) return;
     if (node.id.type !== "Identifier" || node.id.name !== "VISUAL_THEME_TOKEN_MAP") return;
-    const arrayExpr = unwrapTsExpr(node.init);
+    const arrayExpr = unwrapExpr(node.init);
     if (arrayExpr.type !== "ArrayExpression" || !Array.isArray(arrayExpr.elements)) return;
     for (const el of arrayExpr.elements) {
       if (!isNode(el)) continue;
-      const tuple = unwrapTsExpr(el);
+      const tuple = unwrapExpr(el);
       if (tuple.type !== "ArrayExpression" || !Array.isArray(tuple.elements)) continue;
       const [first, second] = tuple.elements;
       if (

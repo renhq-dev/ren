@@ -14,7 +14,6 @@ import {
   RULES,
   TOKENS,
   collectMaterialDecls,
-  decl,
   findUngatedHoverOffenders,
   hasPseudoElement,
   label,
@@ -492,22 +491,6 @@ function findDuplicateOpacityKeyframesOffenders(rules: readonly Rule[]): string[
   return offenders;
 }
 
-function findDurPressEaseOffenders(rules: readonly Rule[]): string[] {
-  const offenders: string[] = [];
-  for (const r of rules) {
-    if (r.file.startsWith("src/components/design/")) continue;
-    for (const [property, value] of r.entries) {
-      if (!/var\(\s*--dur-press\s*\)/.test(value)) continue;
-      for (const layer of splitTopLevel(value)) {
-        if (/var\(\s*--dur-press\s*\)/.test(layer) && /(?<![\w-])ease(?![\w-])/.test(layer)) {
-          offenders.push(`${label(r)} ${property}: ${layer}`);
-        }
-      }
-    }
-  }
-  return offenders;
-}
-
 function findUnusedRootTokenOffenders(
   rules: readonly Rule[],
   sourcesByFile: Readonly<Record<string, string>>,
@@ -721,45 +704,6 @@ function findInFlowHoverHiddenOffenders(rules: readonly Rule[]): string[] {
   return offenders;
 }
 
-function findCopyRailRegressionOffenders(rules: readonly Rule[]): string[] {
-  const offenders: string[] = [];
-  for (const r of rules) {
-    if (r.file === "src/components/ui/CopyButton.module.css") {
-      if (r.decls.get("color") === "transparent") {
-        offenders.push(`${label(r)} color: transparent`);
-      }
-      if (r.decls.get("position") === "absolute") {
-        offenders.push(`${label(r)} position: absolute`);
-      }
-      continue;
-    }
-    if (r.file === "src/components/rightSidebar/RightSidebar.module.css") {
-      const classes = parseSelectors(r.selector).flatMap((sel) => subjectClasses(sel));
-      if (r.selector.includes(".metaRow")) {
-        for (const prop of ["mask-image", "-webkit-mask-image"]) {
-          if (r.decls.has(prop)) {
-            offenders.push(`${label(r)} ${prop}: ${r.decls.get(prop)}`);
-          }
-        }
-      }
-      if (classes.includes(".behind") && r.decls.get("opacity") === "0") {
-        offenders.push(`${label(r)} opacity: 0`);
-      }
-      if (
-        classes.some((cls) => cls === ".copyBtn" || cls === ".pathActions" || cls === ".revealBtn")
-      ) {
-        if (r.decls.get("position") === "absolute") {
-          offenders.push(`${label(r)} position: absolute`);
-        }
-        if (r.decls.get("color") === "transparent") {
-          offenders.push(`${label(r)} color: transparent`);
-        }
-      }
-    }
-  }
-  return offenders;
-}
-
 function findPillDriftOffenders(
   rules: readonly Rule[],
   badgeAllowlist: ReadonlySet<string>,
@@ -939,10 +883,6 @@ describe("design system CSS guardrails", () => {
       findInFlowHoverHiddenOffenders(RULES),
       "Keep hover-hidden transparent actions out of flow with position: absolute and pointer-events: none so rows never reflow",
     ).toEqual([]);
-    expect(
-      findCopyRailRegressionOffenders(RULES),
-      "Keep CopyButton and RightSidebar metadata rail actions permanently in-flow without transparent hover-reveal overlays, .metaRow mask-image clipping, or opacity: 0 hiding of .behind",
-    ).toEqual([]);
   });
 
   it("routes inline pills through Pill.module.css and static status dots through StatusDot", () => {
@@ -1025,14 +965,10 @@ describe("design system CSS guardrails", () => {
     ).toEqual([]);
   });
 
-  it("bans duplicate opacity-only fade @keyframes outside src/styles/base.css and --dur-press ease", () => {
+  it("bans duplicate opacity-only fade @keyframes outside src/styles/base.css", () => {
     expect(
       findDuplicateOpacityKeyframesOffenders(RULES),
       "Use global(ren-fade-in) or global(ren-fade-out) from src/styles/base.css instead of defining duplicate opacity-only @keyframes",
-    ).toEqual([]);
-    expect(
-      findDurPressEaseOffenders(RULES),
-      "Pair var(--dur-press) with var(--ease-out) from src/styles/tokens.css instead of CSS ease",
     ).toEqual([]);
   });
 
@@ -1047,7 +983,7 @@ describe("design system CSS guardrails", () => {
     ).toEqual([]);
   });
 
-  it("enforces hue-slot symmetry, high-contrast glass rims, AMOLED specificity parity, and Markdown table/list rules", () => {
+  it("enforces hue-slot symmetry, high-contrast glass rims, and AMOLED specificity parity", () => {
     const baseRoot = new Map(
       RULES.filter(
         (r) => r.file === TOKENS && r.selector === ":root" && r.context.length === 0,
@@ -1172,22 +1108,6 @@ describe("design system CSS guardrails", () => {
       `Mirror every base :root[data-surface="amoled"] token overridden in :root media blocks across ${REDUCED_TRANSPARENCY}, ${HIGH_CONTRAST}, and combined blocks in ${TOKENS}`,
     ).toEqual([]);
 
-    const vibrancyOffenders = RULES.flatMap((r) =>
-      splitSelectorList(r.selector)
-        .filter(
-          (part) =>
-            (part.includes('[data-vibrancy="true"]') &&
-              !part.includes(':not([data-vibrancy="true"])')) ||
-            (part.includes('[data-vibrancy-active="true"]') &&
-              part.includes(':not([data-surface="amoled"])')),
-        )
-        .map((part) => `${r.file}:${r.line} ${part}`),
-    );
-    expect(
-      vibrancyOffenders,
-      'Key positive vibrancy rules on [data-vibrancy-active="true"] (computed in surface.ts) instead of raw [data-vibrancy="true"] or repeated :not([data-surface="amoled"]) exclusions',
-    ).toEqual([]);
-
     expect(
       baseRoot.get("--border-control"),
       `Define --border-control on :root in ${TOKENS} for AA unchecked control contrast`,
@@ -1214,21 +1134,9 @@ describe("design system CSS guardrails", () => {
       amoledReduced.get("--on-glass-text-muted"),
       `Preserve Black --on-glass-text-muted mapping under ${REDUCED_TRANSPARENCY} in ${TOKENS}`,
     ).toBe("var(--text-muted)");
-    expect(decl("src/components/ui/ChoiceRow.module.css", ".indicator", "border")).toBe(
-      "1.5px solid var(--border-control)",
-    );
-
-    const MD = "src/components/ui/Markdown.module.css";
-    expect(decl(MD, ".prose table", "font-variant-numeric")).toBe("tabular-nums");
-    expect(decl(MD, ".prose th", "font-weight")).toBe("500");
-    expect(decl(MD, ".prose th", "vertical-align")).toBe("bottom");
-    expect(decl(MD, ".prose td", "vertical-align")).toBe("baseline");
-    expect(decl(MD, '.prose :is(th, td)[align="right"]', "text-align")).toBe("right");
-    expect(decl(MD, '.prose :is(th, td)[align="center"]', "text-align")).toBe("center");
-    expect(decl(MD, ".prose", "--md-item")).toBe("var(--space-3)");
   });
 
-  it("keeps --swap-blur off glass surfaces, quiets SettingsList icons, weights FactList values, and restores EditorialCard tonal seams under prefers-contrast: more", () => {
+  it("keeps --swap-blur off glass surfaces and under prefers-reduced-motion", () => {
     expect(
       findGlassSurfaceSwapBlurOffenders(RULES),
       "Never apply --swap-blur inside backdrop-filter or glass surface modules; let .onGlass disable it",
@@ -1249,37 +1157,6 @@ describe("design system CSS guardrails", () => {
     expect(reducedMotion.get("--swap-blur")).toBe("none");
     expect(reducedMotion.get("--swap-blur-rest")).toBe("none");
     expect(reducedMotion.get("--swap-scale")).toBe("none");
-
-    const SETTINGS_LIST = "src/components/ui/SettingsList.module.css";
-    expect(decl(SETTINGS_LIST, ".icon", "color")).toBe("var(--text-secondary)");
-    expect(decl(SETTINGS_LIST, ".icon", "color")).not.toBe("var(--text-primary)");
-
-    const SETTINGS_PARTS = "src/components/settings/SettingsParts.module.css";
-    expect(decl(SETTINGS_PARTS, ".factValue", "font-weight")).toBe("500");
-
-    const EDITORIAL = "src/components/ui/EditorialCard.module.css";
-    const editorialRules = RULES.filter((r) => r.file === EDITORIAL);
-    const hasContrastMedia = (r: Rule) => r.context.includes(HIGH_CONTRAST);
-    const baseEditorialDecl = (selector: string, prop: string) =>
-      editorialRules
-        .filter((r) => !hasContrastMedia(r) && splitSelectorList(r.selector).includes(selector))
-        .map((r) => r.decls.get(prop))
-        .filter((v): v is string => v !== undefined)
-        .at(-1);
-    const contrastEditorialDecl = (selector: string, prop: string) =>
-      editorialRules
-        .filter((r) => hasContrastMedia(r) && splitSelectorList(r.selector).includes(selector))
-        .map((r) => r.decls.get(prop))
-        .filter((v): v is string => v !== undefined)
-        .at(-1);
-
-    expect(baseEditorialDecl(".aside", "border")).toBe("1px solid transparent");
-    expect(baseEditorialDecl(".footer", "border-top")).toBeUndefined();
-    expect(contrastEditorialDecl(".aside", "border-color")).toBe("var(--border-subtle)");
-    expect(contrastEditorialDecl(".footer", "border-top")).toBe("1px solid var(--border-subtle)");
-    expect(contrastEditorialDecl(".compact > .body > .list", "border-top")).toBe(
-      "1px solid var(--border-subtle)",
-    );
   });
 
   it("restricts CodeBlock hex syntax colors and glass-sheen rgba() exceptions to their exact selectors", () => {

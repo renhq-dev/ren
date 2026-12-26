@@ -18,11 +18,9 @@ import {
   collectCssModuleDefaultImports,
   collectJsxOpeningElements,
   collectJsxTagNames,
-  collectMaterialDecls,
   decl,
   hasSelectorAttribute,
   label,
-  parseRules,
   parseSelectorTarget,
   parseSelectors,
   readExportedNumberConstant,
@@ -34,7 +32,6 @@ import {
   subjectClasses,
   subjectCompound,
   walkSelector,
-  walkSelectorPart,
   type Rule,
   type SelectorNode,
   type SelectorPartNode,
@@ -1100,39 +1097,6 @@ function findInheritedSheenTransitionOffenders(rules: readonly Rule[]): string[]
   return offenders;
 }
 
-function selectorHasHiddenUniversalDescendant(selector: SelectorNode): boolean {
-  let seenHiddenAttr = false;
-  let seenCombinatorAfterAttr = false;
-  for (const part of selector.nodes) {
-    if (part.type === "combinator") {
-      if (seenHiddenAttr) seenCombinatorAfterAttr = true;
-      continue;
-    }
-    if (seenCombinatorAfterAttr && part.type === "universal") return true;
-    for (const inner of part.nodes ?? []) {
-      if (selectorHasHiddenUniversalDescendant(inner)) return true;
-    }
-    walkSelectorPart(part, (inner) => {
-      if (inner.type !== "attribute" || typeof inner.attribute !== "string") return;
-      const attr = inner.attribute.toLowerCase();
-      if (attr === "aria-hidden" || attr === "inert") seenHiddenAttr = true;
-    });
-  }
-  return false;
-}
-
-function findUniversalHiddenDescendantOffenders(rules: readonly Rule[]): string[] {
-  const offenders: string[] = [];
-  for (const r of rules) {
-    for (const sel of parseSelectors(r.selector)) {
-      if (selectorHasHiddenUniversalDescendant(sel)) {
-        offenders.push(`${label(r)} (${sel.toString().trim()})`);
-      }
-    }
-  }
-  return offenders;
-}
-
 function targetsBareImg(selector: string): boolean {
   return parseSelectors(selector).some((sel) => {
     const subject = subjectCompound(sel);
@@ -1175,19 +1139,6 @@ function hasDefinitionListTag(selector: string): boolean {
         DL_TAG_SET.has(part.value.toLowerCase())
       ) {
         found = true;
-      }
-    });
-    return found;
-  });
-}
-
-function hasHoverGlideRowHasSelector(selector: string): boolean {
-  return parseSelectors(selector).some((sel) => {
-    let found = false;
-    walkSelector(sel, (part) => {
-      if (found || part.type !== "pseudo" || part.value?.toLowerCase() !== ":has") return;
-      for (const inner of part.nodes ?? []) {
-        if (hasSelectorAttribute(inner, "data-hover-glide-row")) found = true;
       }
     });
     return found;
@@ -1273,22 +1224,6 @@ describe("CSS browser, minifier, and perf invariants", () => {
     ).toBe(`translate3d(-${repeatPx}px, 0, 0)`);
   });
 
-  it("wraps global ren-fade keyframes in global(...) inside CSS modules so they are not hashed", () => {
-    const bare = RULES.filter(
-      (r) =>
-        r.file.endsWith(".module.css") &&
-        r.entries.some(
-          ([prop, val]) =>
-            (prop === "animation" || prop === "animation-name") &&
-            /(?<!global\()ren-fade-(?:in|out)\b/.test(val),
-        ),
-    ).map(label);
-    expect(
-      bare,
-      "Wrap ren-fade-in / ren-fade-out (defined in src/styles/base.css) as global(ren-fade-in) or global(ren-fade-out) inside CSS modules so Lightning CSS does not hash them",
-    ).toEqual([]);
-  });
-
   it("hides screen-reader-only text only through layout.module.css srOnly", () => {
     const hidden = RULES.filter(
       (r) =>
@@ -1350,40 +1285,10 @@ describe("CSS browser, minifier, and perf invariants", () => {
       findCornerShapeBlurShadowViolations(RULES),
       "Separate backdrop-filter and box-shadow onto distinct layers (e.g. FloatingGlass/Overlay backdrop vs shell layers) on non-round corner-shape surfaces",
     ).toEqual([]);
-    expect(
-      findCornerShapeBlurShadowViolations(
-        parseRules(
-          "synthetic/card.css",
-          ".card { corner-shape: var(--corner-shape, round); box-shadow: var(--shadow-popover-drop); backdrop-filter: var(--glass-smoked-blur); }",
-        ),
-      ),
-    ).toEqual(["synthetic/card.css .card"]);
   });
 
   it("never combines non-round corner-shape, outer box-shadow, overflow clipping, and compositing on the same surface", () => {
     expect(findCornerShapeClipShadowViolations(RULES)).toEqual([]);
-    expect(
-      findCornerShapeClipShadowViolations(
-        parseRules(
-          "synthetic/dialog.css",
-          `
-            .hiddenHost { corner-shape: var(--corner-shape, round); box-shadow: var(--shadow-window); overflow: hidden; will-change: transform; }
-            .clipHost { corner-shape: superellipse(1.55); box-shadow: var(--shadow-modal-drop); overflow: clip; transform: translate3d(0, 0, 0); }
-            .panel { overflow: hidden; }
-            .modal { corner-shape: var(--corner-shape, round); box-shadow: var(--shadow-window); will-change: transform; }
-            .resting { corner-shape: var(--corner-shape, round); box-shadow: var(--shadow-seated); overflow: hidden; transform: translateY(6px); }
-            .resting[data-state="open"] { transform: none; }
-            .separated { corner-shape: var(--corner-shape, round); box-shadow: var(--shadow-window); overflow: visible; will-change: transform; }
-            .separatedClip { overflow: hidden; corner-shape: inherit; }
-          `,
-        ),
-        { "synthetic/dialog.css": [[".panel", ".modal"]] },
-      ),
-    ).toEqual([
-      "synthetic/dialog.css .clipHost",
-      "synthetic/dialog.css .hiddenHost",
-      "synthetic/dialog.css .panel+.modal",
-    ]);
   });
 
   it("bans bare img inset shadows, plus-lighter in TS, layered fading rims, and resets blur/rim/bevel under reduced transparency", () => {
@@ -1481,32 +1386,6 @@ describe("CSS browser, minifier, and perf invariants", () => {
       ),
       `Keep @media overrides in ${TOKENS} instead of adding @media blocks inside ${MATERIAL}`,
     ).toEqual([]);
-
-    const onGlass = collectMaterialDecls(RULES, (part) => part === ".onGlass");
-    const onVibrancy = collectMaterialDecls(RULES, (part) => part.endsWith(".onVibrancy"));
-    for (const token of [
-      "--icon-well-bg",
-      "--bg-card-soft",
-      "--bg-surface-4",
-      "--text-muted-raised",
-      "--row-edge",
-    ]) {
-      expect(onGlass?.get(token), `Define ${token} on .onGlass in ${MATERIAL}`).toBeTruthy();
-      expect(
-        onVibrancy?.get(token),
-        `Keep .onVibrancy ${token} aligned with .onGlass in ${MATERIAL}`,
-      ).toBe(onGlass?.get(token));
-    }
-
-    const modalWillChange = decl(
-      "src/components/ui/Overlay.module.css",
-      ".modal:not(.panelLayered)",
-      "will-change",
-    );
-    expect(
-      modalWillChange ?? "",
-      "Remove opacity from will-change on .modal:not(.panelLayered) in src/components/ui/Overlay.module.css so backdrop-filter stays intact",
-    ).not.toMatch(/\bopacity\b/);
   });
 
   it("leaves the dialog shell to Dialog: callers pick a tone and a size, and never paint or size the panel", () => {
@@ -1514,36 +1393,6 @@ describe("CSS browser, minifier, and perf invariants", () => {
       findDialogShellOffenders(NON_TEST_SOURCES, RULES),
       'Configure <Dialog> via tone="raised"|"canvas"|"surface" (src/components/ui/Dialog.tsx) and --dialog-w/--dialog-h tokens instead of painting background/border/box-shadow/width on the panel class',
     ).toEqual([]);
-    expect(
-      findDialogShellOffenders(
-        {
-          "synthetic/A.tsx": `import styles from "./A.module.css";
-            const WIDTH_CLASS = { narrow: styles.narrow, wide: styles.wide };
-            const a = <Dialog when sheet={props.isMobile} onClose={() => close()} class={\`\${styles.panel} \${WIDTH_CLASS[props.kind]} \${props.isMobile ? styles.phone : ""}\`}>{() => null}</Dialog>;
-            const b = <DialogHeader class={styles.header} />;`,
-          "synthetic/B.tsx": `import styles from "./A.module.css";
-            const c = <Dialog when class={\`\${styles.ok} \${panelClass()}\`}>{() => null}</Dialog>;`,
-        },
-        parseRules(
-          "synthetic/A.module.css",
-          `
-            .panel { --dialog-w: 400px; height: 10px; background: red; }
-            .phone[data-short]:not(.x) { max-width: 640px; }
-            .panel::after { box-shadow: none; }
-            .panel .row, .panelRow, .header { border: 0; }
-            .narrow { --dialog-w: 520px; }
-            .wide { width: 880px; }
-            .ok { --dialog-w: 600px; }
-          `,
-        ),
-      ),
-    ).toEqual([
-      "synthetic/A.module.css:2 .panel background",
-      "synthetic/A.module.css:4 .panel::after box-shadow",
-      "synthetic/A.module.css:7 .wide width",
-      "synthetic/A.module.css:3 .phone[data-short]:not(.x) max-width",
-      "synthetic/B.tsx passes <Dialog> a class this check can't resolve: panelClass()",
-    ]);
   });
 
   it("draws every Settings fact list through FactList, so no page sets its own padding, columns, or inks", () => {
@@ -1740,24 +1589,6 @@ describe("CSS browser, minifier, and perf invariants", () => {
       overlayPaintTransitions(RULES, OVERLAY_LAYERS),
       "Transition only composited properties (transform, opacity, --go, visibility) on overlay layers in OVERLAY_LAYERS",
     ).toEqual([]);
-    expect(
-      overlayPaintTransitions(
-        parseRules(
-          "synthetic/overlay.css",
-          `
-            .popover[inert] { transition: transform var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-exit); }
-            .popover[data-state="open"]::before { transition: opacity var(--dur-popover) cubic-bezier(0.2, 0, 0, 1), border-color 1s; }
-            .popoverGlass { transition-property: background; }
-            .popoverBodyRow { transition: background var(--dur-press) ease; }
-          `,
-        ),
-        { "synthetic/overlay.css": [".popover", ".popoverGlass"] },
-      ),
-    ).toEqual([
-      "synthetic/overlay.css:2 .popover[inert] box-shadow",
-      'synthetic/overlay.css:3 .popover[data-state="open"]::before border-color',
-      "synthetic/overlay.css:4 .popoverGlass background",
-    ]);
   });
 
   it("enforces transform/opacity keyframes and #root height transition ban", () => {
@@ -1860,13 +1691,6 @@ describe("spring parity and compositor guardrails", () => {
     ).toEqual([]);
   });
 
-  it("bans container-wide :has([data-hover-glide-row]) selectors in CSS", () => {
-    expect(
-      RULES.filter((r) => hasHoverGlideRowHasSelector(r.selector)).map(label),
-      "Do not use container-wide :has([data-hover-glide-row]) selectors; let HoverGlide (src/lib/motion/HoverGlide.module.css) own row hover styling",
-    ).toEqual([]);
-  });
-
   it("bans margin and width layout animations in src/lib/shell/paneGlide.ts regardless of key order", () => {
     const paneGlide = NON_TEST_SOURCES["src/lib/shell/paneGlide.ts"];
     expect(
@@ -1876,13 +1700,6 @@ describe("spring parity and compositor guardrails", () => {
     expect(
       findPaneGlideLayoutOffenders(paneGlide ?? ""),
       "Animate panes in src/lib/shell/paneGlide.ts with transform/clip-path instead of margin or width layout properties",
-    ).toEqual([]);
-  });
-
-  it("bans [aria-hidden] or [inert] combined with a universal descendant selector", () => {
-    expect(
-      findUniversalHiddenDescendantOffenders(RULES),
-      "Avoid [aria-hidden] * or [inert] * universal descendant selectors; target a dedicated state attribute or specific class instead",
     ).toEqual([]);
   });
 

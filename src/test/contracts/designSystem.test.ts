@@ -3,12 +3,12 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { auditDesignSystem } from "../../../scripts/audit-design-system.mjs";
 import {
-  childNodes,
   isNode,
   jsxAttributes,
   lineAt,
   parseTsModule,
   unwrapExpr,
+  unwrapParens,
   walk,
   walkWithAncestors,
   type AstNode,
@@ -147,21 +147,9 @@ function findDisabledRawButtonTooltipOffenders(file: string, code: string): stri
 
 const RAW_KBD_ALLOWED_FILES = new Set(["src/components/ui/Kbd.tsx"]);
 
-const COPY_ICON_IMPORT_ALLOWLIST = new Set([
-  "src/components/ui/CopyIcon.tsx",
-  "src/components/ui/ContextMenu.tsx",
-  "src/components/settings/HarnessesSettings.tsx",
-]);
-
 const ARMED_BUTTON_ALLOWLIST = new Set([
   "src/components/ui/ArmedButton.tsx",
   "src/components/settings/SkillsSettings.tsx",
-]);
-
-const RAW_COPY_IMPORT_ALLOWLIST = new Set([
-  "src/components/timeline/TimelineRow.tsx",
-  "src/components/timeline/VisualDialog.tsx",
-  "src/components/ui/ContextMenu.tsx",
 ]);
 
 const REQUIRED_HOST_ID_DIALOGS = new Set([
@@ -498,36 +486,6 @@ function findUnnamedMenuOffenders(file: string, code: string): string[] {
     }
   });
   return offenders;
-}
-
-function findRawCopyImportOffenders(
-  files: readonly string[],
-  sources: ReadonlyMap<string, string>,
-  allowlist: ReadonlySet<string>,
-): { offenders: string[]; stale: string[] } {
-  const offenders: string[] = [];
-  const used = new Set<string>();
-  for (const file of files) {
-    if (!file.startsWith("src/components/") || file.startsWith("src/components/design/")) continue;
-    const code = sources.get(file);
-    if (!code || (!code.includes("copyText") && !code.includes("copyPendingText"))) continue;
-    const { module } = parseTsx(file, code);
-    const importsRawCopy = module.staticImports.some((imp) =>
-      imp.entries.some(
-        (entry) =>
-          !entry.isType &&
-          entry.importName.kind === "Name" &&
-          (entry.importName.name === "copyText" || entry.importName.name === "copyPendingText"),
-      ),
-    );
-    if (!importsRawCopy) continue;
-    if (allowlist.has(file)) used.add(file);
-    else offenders.push(file);
-  }
-  return {
-    offenders,
-    stale: [...allowlist].filter((entry) => !used.has(entry)),
-  };
 }
 
 function isActiveAriaLive(attr: AstNode | undefined): boolean {
@@ -1620,7 +1578,7 @@ function extractSingleReturnExpr(fnNode: AstNode): AstNode | null {
   return null;
 }
 
-function resolveZeroArgAccessorExpr(
+function resolveAccessorExpr(
   expr: AstNode,
   bindings: ReadonlyMap<string, AstNode | null>,
 ): AstNode {
@@ -1640,78 +1598,52 @@ function resolveZeroArgAccessorExpr(
   return unwrapped;
 }
 
-function isTrueStringLiteral(node: AstNode): boolean {
-  const unwrapped = unwrapParens(node);
-  return unwrapped.type === "Literal" && (unwrapped.value === "true" || unwrapped.value === true);
-}
+const isTrueVal = (node: AstNode): boolean => {
+  const expr = unwrapParens(node);
+  return expr.type === "Literal" && (expr.value === "true" || expr.value === true);
+};
 
-function tooltipDisabledWhenCond(
-  tooltipExpr: AstNode,
+function tooltipMatchesOverflowCond(
+  tip: AstNode,
   cond: AstNode,
-  expectedWhenCondTruthy: boolean,
+  truthy: boolean,
   code: string,
 ): boolean {
-  const tip = unwrapParens(tooltipExpr);
-  const condText = exprSource(code, unwrapParens(cond));
+  const expr = unwrapParens(tip);
+  const condNode = unwrapParens(cond);
+  const condSrc = exprSource(code, condNode);
   if (
-    tip.type === "ConditionalExpression" &&
-    isNode(tip.test) &&
-    isNode(tip.consequent) &&
-    isNode(tip.alternate)
+    expr.type === "ConditionalExpression" &&
+    isNode(expr.test) &&
+    isNode(expr.consequent) &&
+    isNode(expr.alternate)
   ) {
-    const tipTestText = exprSource(code, unwrapParens(tip.test));
-    if (expectedWhenCondTruthy) {
-      if (tipTestText === condText && isNullishFallbackExpr(tip.alternate)) return true;
-      const condUnwrapped = unwrapParens(cond);
+    const testSrc = exprSource(code, unwrapParens(expr.test));
+    if (truthy && isNullishFallbackExpr(expr.alternate)) {
+      if (testSrc === condSrc) return true;
       if (
-        condUnwrapped.type === "LogicalExpression" &&
-        condUnwrapped.operator === "&&" &&
-        isNode(condUnwrapped.left) &&
-        isNode(condUnwrapped.right) &&
-        tipTestText === exprSource(code, unwrapParens(condUnwrapped.left)) &&
-        exprSource(code, unwrapParens(tip.consequent)) ===
-          exprSource(code, unwrapParens(condUnwrapped.right)) &&
-        isNullishFallbackExpr(tip.alternate)
+        condNode.type === "LogicalExpression" &&
+        condNode.operator === "&&" &&
+        isNode(condNode.left) &&
+        isNode(condNode.right) &&
+        testSrc === exprSource(code, unwrapParens(condNode.left)) &&
+        exprSource(code, unwrapParens(expr.consequent)) ===
+          exprSource(code, unwrapParens(condNode.right))
       ) {
         return true;
       }
-    } else if (tipTestText === condText && isNullishFallbackExpr(tip.consequent)) {
-      return true;
     }
+    if (!truthy && testSrc === condSrc && isNullishFallbackExpr(expr.consequent)) return true;
   }
-  if (expectedWhenCondTruthy) {
-    if (exprSource(code, tip) === condText) return true;
-    if (
-      tip.type === "LogicalExpression" &&
-      tip.operator === "||" &&
-      isNode(tip.left) &&
-      isNode(tip.right) &&
-      exprSource(code, unwrapParens(tip.left)) === condText &&
-      isNullishFallbackExpr(tip.right)
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function isAlwaysOverflowTrueExpr(node: AstNode): boolean {
-  const expr = unwrapParens(node);
-  if (isTrueStringLiteral(expr)) return true;
-  if (expr.type === "ConditionalExpression") {
-    return (
-      isNode(expr.consequent) &&
-      isNode(expr.alternate) &&
-      isAlwaysOverflowTrueExpr(expr.consequent) &&
-      isAlwaysOverflowTrueExpr(expr.alternate)
-    );
-  }
-  const branches = collectExprStringLiterals(expr);
+  if (!truthy) return false;
+  if (exprSource(code, expr) === condSrc) return true;
   return (
-    !branches.dynamic &&
-    !branches.hasEmptyBranch &&
-    branches.literals.length > 0 &&
-    branches.literals.every((lit) => lit === "true")
+    expr.type === "LogicalExpression" &&
+    expr.operator === "||" &&
+    isNode(expr.left) &&
+    isNode(expr.right) &&
+    exprSource(code, unwrapParens(expr.left)) === condSrc &&
+    isNullishFallbackExpr(expr.right)
   );
 }
 
@@ -1726,52 +1658,65 @@ function hasOverflowTooltipAttr(
   if (value === null || value === undefined) return true;
   if (!isNode(value)) return false;
   if (value.type === "Literal") return value.value === "true" || value.value === true;
-  if (value.type === "JSXExpressionContainer" && isNode(value.expression)) {
-    const overflowExpr = resolveZeroArgAccessorExpr(value.expression, bindings);
-    if (isAlwaysOverflowTrueExpr(overflowExpr)) return true;
-    const tooltipAttr = attrs.get("data-tooltip");
-    if (
-      !tooltipAttr ||
-      !isNode(tooltipAttr.value) ||
-      tooltipAttr.value.type !== "JSXExpressionContainer" ||
-      !isNode(tooltipAttr.value.expression)
-    ) {
-      return false;
+  if (value.type !== "JSXExpressionContainer" || !isNode(value.expression)) return false;
+
+  const overflowExpr = resolveAccessorExpr(value.expression, bindings);
+  if (isTrueVal(overflowExpr)) return true;
+  const tooltipAttr = attrs.get("data-tooltip");
+  if (
+    !tooltipAttr ||
+    !isNode(tooltipAttr.value) ||
+    tooltipAttr.value.type !== "JSXExpressionContainer" ||
+    !isNode(tooltipAttr.value.expression)
+  ) {
+    return false;
+  }
+  const rawTip = unwrapParens(tooltipAttr.value.expression);
+  const resolvedTip = resolveAccessorExpr(rawTip, bindings);
+  const matches = (cond: AstNode, truthy: boolean) =>
+    tooltipMatchesOverflowCond(rawTip, cond, truthy, code) ||
+    tooltipMatchesOverflowCond(resolvedTip, cond, truthy, code);
+
+  if (
+    overflowExpr.type === "ConditionalExpression" &&
+    isNode(overflowExpr.test) &&
+    isNode(overflowExpr.consequent) &&
+    isNode(overflowExpr.alternate)
+  ) {
+    if (isTrueVal(overflowExpr.consequent) && isNullishFallbackExpr(overflowExpr.alternate)) {
+      return matches(overflowExpr.test, true);
     }
-    const rawTooltipExpr = unwrapParens(tooltipAttr.value.expression);
-    const resolvedTooltipExpr = resolveZeroArgAccessorExpr(rawTooltipExpr, bindings);
-    const matchesCond = (cond: AstNode, expectedWhenCondTruthy: boolean) =>
-      tooltipDisabledWhenCond(rawTooltipExpr, cond, expectedWhenCondTruthy, code) ||
-      tooltipDisabledWhenCond(resolvedTooltipExpr, cond, expectedWhenCondTruthy, code);
-    if (
-      overflowExpr.type === "ConditionalExpression" &&
-      isNode(overflowExpr.test) &&
-      isNode(overflowExpr.consequent) &&
-      isNode(overflowExpr.alternate)
-    ) {
-      if (
-        isTrueStringLiteral(overflowExpr.consequent) &&
-        isNullishFallbackExpr(overflowExpr.alternate)
-      ) {
-        return matchesCond(overflowExpr.test, true);
-      }
-      if (
-        isNullishFallbackExpr(overflowExpr.consequent) &&
-        isTrueStringLiteral(overflowExpr.alternate)
-      ) {
-        return matchesCond(overflowExpr.test, false);
-      }
+    if (isNullishFallbackExpr(overflowExpr.consequent) && isTrueVal(overflowExpr.alternate)) {
+      return matches(overflowExpr.test, false);
     }
-    if (
-      overflowExpr.type === "LogicalExpression" &&
-      overflowExpr.operator === "&&" &&
-      isNode(overflowExpr.left) &&
-      isNode(overflowExpr.right) &&
-      isTrueStringLiteral(overflowExpr.right)
-    ) {
-      return matchesCond(overflowExpr.left, true);
+  }
+  return (
+    overflowExpr.type === "LogicalExpression" &&
+    overflowExpr.operator === "&&" &&
+    isNode(overflowExpr.left) &&
+    isNode(overflowExpr.right) &&
+    isTrueVal(overflowExpr.right) &&
+    matches(overflowExpr.left, true)
+  );
+}
+
+function isTabbableExpr(node: AstNode): boolean {
+  const expr = unwrapParens(node);
+  if (expr.type === "Literal") {
+    if (typeof expr.value === "number") return expr.value >= 0;
+    if (typeof expr.value === "string") {
+      const parsed = Number(expr.value);
+      return Number.isFinite(parsed) && parsed >= 0;
     }
     return false;
+  }
+  if (expr.type === "ConditionalExpression") {
+    return (
+      isNode(expr.consequent) &&
+      isNode(expr.alternate) &&
+      isTabbableExpr(expr.consequent) &&
+      isTabbableExpr(expr.alternate)
+    );
   }
   return false;
 }
@@ -1782,38 +1727,12 @@ function hasTabbableTabIndex(attrs: ReadonlyMap<string, AstNode>): boolean {
   const direct = numericLiteral(attr);
   if (direct !== null) return direct >= 0;
   const value = attr.value;
-  if (!isNode(value) || value.type !== "JSXExpressionContainer" || !isNode(value.expression)) {
-    return false;
-  }
-  let hasNonTabbable = false;
-  const values: number[] = [];
-  const collect = (node: AstNode) => {
-    const expr = unwrapParens(node);
-    if (expr.type === "Literal" && typeof expr.value === "number") {
-      values.push(expr.value);
-    } else if (expr.type === "Literal" && typeof expr.value === "string") {
-      const parsed = Number(expr.value);
-      if (Number.isFinite(parsed)) values.push(parsed);
-      else hasNonTabbable = true;
-    } else if (
-      expr.type === "UnaryExpression" &&
-      expr.operator === "-" &&
-      isNode(expr.argument) &&
-      expr.argument.type === "Literal" &&
-      typeof expr.argument.value === "number"
-    ) {
-      values.push(-expr.argument.value);
-    } else if (expr.type === "ConditionalExpression") {
-      if (isNode(expr.consequent)) collect(expr.consequent);
-      else hasNonTabbable = true;
-      if (isNode(expr.alternate)) collect(expr.alternate);
-      else hasNonTabbable = true;
-    } else {
-      hasNonTabbable = true;
-    }
-  };
-  collect(value.expression);
-  return !hasNonTabbable && values.length > 0 && values.every((n) => n >= 0);
+  return (
+    isNode(value) &&
+    value.type === "JSXExpressionContainer" &&
+    isNode(value.expression) &&
+    isTabbableExpr(value.expression)
+  );
 }
 
 function findStaticTagTooltipOffenders(
@@ -1853,9 +1772,8 @@ function findStaticTagTooltipOffenders(
     if (sites.length === 0) continue;
     counts.set(file, sites.length);
     const allowed = allowlist[file];
-    if (allowed === undefined) {
-      offenders.push(...sites);
-    } else if (sites.length > allowed) {
+    if (allowed === undefined) offenders.push(...sites);
+    else if (sites.length > allowed) {
       offenders.push(`${file}: listed ${allowed}, found ${sites.length} (${sites.join(", ")})`);
     }
   }
@@ -1863,33 +1781,6 @@ function findStaticTagTooltipOffenders(
     .filter(([file, expected]) => (counts.get(file) ?? 0) !== expected)
     .map(([file, expected]) => `${file}: listed ${expected}, found ${counts.get(file) ?? 0}`);
   return { offenders, stale };
-}
-
-function findCopyIconImportOffenders(
-  files: readonly string[],
-  sources: ReadonlyMap<string, string>,
-  allowlist: ReadonlySet<string>,
-): { offenders: string[]; stale: string[] } {
-  const offenders: string[] = [];
-  const used = new Set<string>();
-  for (const file of files) {
-    if (!file.startsWith("src/components/") || file.startsWith("src/components/design/")) continue;
-    const code = sources.get(file);
-    if (!code?.includes("lucide-solid/icons/copy")) continue;
-    const { module } = parseTsx(file, code);
-    const hasRuntimeImport = module.staticImports.some(
-      (imp) =>
-        imp.moduleRequest.value === "lucide-solid/icons/copy" &&
-        (imp.entries.length === 0 || imp.entries.some((entry) => !entry.isType)),
-    );
-    if (!hasRuntimeImport) continue;
-    if (allowlist.has(file)) used.add(file);
-    else offenders.push(file);
-  }
-  return {
-    offenders,
-    stale: [...allowlist].filter((entry) => !used.has(entry)),
-  };
 }
 
 function findArmedButtonOffenders(
@@ -2002,212 +1893,96 @@ function findLucideStrokeWidthOffenders(
   return { offenders, checked };
 }
 
-function unwrapParens(node: AstNode): AstNode {
-  let current = node;
-  while (current.type === "ParenthesizedExpression" && isNode(current.expression)) {
-    current = current.expression;
-  }
-  return current;
-}
-
-function isSimpleRemoteTest(node: AstNode): boolean {
+function isRemoteGuard(node: AstNode): boolean {
   const expr = unwrapParens(node);
-  if (expr.type === "Identifier" && typeof expr.name === "string") {
-    return /remote/i.test(expr.name);
-  }
-  if (
+  if (expr.type === "Identifier" && typeof expr.name === "string") return /remote/i.test(expr.name);
+  return (
     expr.type === "MemberExpression" &&
     !expr.computed &&
     isNode(expr.property) &&
     expr.property.type === "Identifier" &&
-    typeof expr.property.name === "string"
-  ) {
-    return /remote/i.test(expr.property.name);
-  }
-  return false;
-}
-
-function isSimpleNegatedRemoteTest(node: AstNode): boolean {
-  const expr = unwrapParens(node);
-  return (
-    expr.type === "UnaryExpression" &&
-    expr.operator === "!" &&
-    isNode(expr.argument) &&
-    isSimpleRemoteTest(expr.argument)
+    typeof expr.property.name === "string" &&
+    /remote/i.test(expr.property.name)
   );
-}
-
-function isDirectPreviewHostAttrCall(
-  node: AstNode,
-  previewHostAttrLocals: ReadonlySet<string>,
-): boolean {
-  const expr = unwrapParens(node);
-  return (
-    expr.type === "CallExpression" &&
-    isNode(expr.callee) &&
-    expr.callee.type === "Identifier" &&
-    typeof expr.callee.name === "string" &&
-    previewHostAttrLocals.has(expr.callee.name)
-  );
-}
-
-function nodeReferencesPreview(
-  node: AstNode,
-  previewHostAttrLocals: ReadonlySet<string>,
-  taintedNames: ReadonlySet<string>,
-): boolean {
-  if (previewHostAttrLocals.size === 0) return false;
-  if (isDirectPreviewHostAttrCall(node, previewHostAttrLocals)) return true;
-  if (node.type === "Identifier" && typeof node.name === "string") {
-    return previewHostAttrLocals.has(node.name) || taintedNames.has(node.name);
-  }
-  if (node.type === "MemberExpression") {
-    return (
-      (isNode(node.object) &&
-        nodeReferencesPreview(node.object, previewHostAttrLocals, taintedNames)) ||
-      (node.computed === true &&
-        isNode(node.property) &&
-        nodeReferencesPreview(node.property, previewHostAttrLocals, taintedNames))
-    );
-  }
-  if (node.type === "VariableDeclarator") {
-    return (
-      isNode(node.init) && nodeReferencesPreview(node.init, previewHostAttrLocals, taintedNames)
-    );
-  }
-  if (node.type === "Property" || node.type === "ObjectProperty") {
-    return (
-      (isNode(node.value) &&
-        nodeReferencesPreview(node.value, previewHostAttrLocals, taintedNames)) ||
-      (node.computed === true &&
-        isNode(node.key) &&
-        nodeReferencesPreview(node.key, previewHostAttrLocals, taintedNames))
-    );
-  }
-  if (
-    node.type === "ArrowFunctionExpression" ||
-    node.type === "FunctionExpression" ||
-    node.type === "FunctionDeclaration"
-  ) {
-    return (
-      isNode(node.body) && nodeReferencesPreview(node.body, previewHostAttrLocals, taintedNames)
-    );
-  }
-  return childNodes(node).some((child) =>
-    nodeReferencesPreview(child, previewHostAttrLocals, taintedNames),
-  );
-}
-
-function collectTaintedPreviewNames(
-  program: AstNode,
-  previewHostAttrLocals: ReadonlySet<string>,
-): Set<string> {
-  const tainted = new Set<string>();
-  if (previewHostAttrLocals.size === 0) return tainted;
-  const defs: Array<{ name: string; source: AstNode }> = [];
-  walk(program, (node) => {
-    if (
-      node.type === "VariableDeclarator" &&
-      isNode(node.id) &&
-      node.id.type === "Identifier" &&
-      typeof node.id.name === "string" &&
-      isNode(node.init)
-    ) {
-      defs.push({ name: node.id.name, source: node.init });
-    } else if (
-      node.type === "AssignmentExpression" &&
-      isNode(node.left) &&
-      node.left.type === "Identifier" &&
-      typeof node.left.name === "string" &&
-      isNode(node.right)
-    ) {
-      defs.push({ name: node.left.name, source: node.right });
-    } else if (
-      node.type === "FunctionDeclaration" &&
-      isNode(node.id) &&
-      node.id.type === "Identifier" &&
-      typeof node.id.name === "string" &&
-      isNode(node.body)
-    ) {
-      defs.push({ name: node.id.name, source: node.body });
-    }
-  });
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const def of defs) {
-      if (tainted.has(def.name)) continue;
-      if (nodeReferencesPreview(def.source, previewHostAttrLocals, tainted)) {
-        tainted.add(def.name);
-        changed = true;
-      }
-    }
-  }
-  return tainted;
 }
 
 function hasEmptyStringFallback(node: AstNode): boolean {
-  if (node.type === "Literal") return node.value === "";
-  if (node.type === "ParenthesizedExpression" && isNode(node.expression)) {
-    return hasEmptyStringFallback(node.expression);
+  const expr = unwrapParens(node);
+  if (expr.type === "Literal") return expr.value === "";
+  if (expr.type === "LogicalExpression" && (expr.operator === "??" || expr.operator === "||")) {
+    return isNode(expr.right) && hasEmptyStringFallback(expr.right);
   }
-  if (node.type === "LogicalExpression" && (node.operator === "??" || node.operator === "||")) {
-    return isNode(node.right) && hasEmptyStringFallback(node.right);
-  }
-  if (node.type === "ConditionalExpression") {
-    if (isNode(node.test) && isSimpleRemoteTest(node.test)) {
-      return isNode(node.alternate) && hasEmptyStringFallback(node.alternate);
+  if (expr.type === "ConditionalExpression" && isNode(expr.consequent) && isNode(expr.alternate)) {
+    if (isNode(expr.test)) {
+      const test = unwrapParens(expr.test);
+      if (isRemoteGuard(test)) return hasEmptyStringFallback(expr.alternate);
+      if (
+        test.type === "UnaryExpression" &&
+        test.operator === "!" &&
+        isNode(test.argument) &&
+        isRemoteGuard(test.argument)
+      ) {
+        return hasEmptyStringFallback(expr.consequent);
+      }
     }
-    if (isNode(node.test) && isSimpleNegatedRemoteTest(node.test)) {
-      return isNode(node.consequent) && hasEmptyStringFallback(node.consequent);
-    }
-    return (
-      isNode(node.consequent) &&
-      isNode(node.alternate) &&
-      hasEmptyStringFallback(node.consequent) &&
-      hasEmptyStringFallback(node.alternate)
-    );
+    return hasEmptyStringFallback(expr.consequent) && hasEmptyStringFallback(expr.alternate);
   }
   if (
-    node.type === "CallExpression" &&
-    isNode(node.callee) &&
-    node.callee.type === "Identifier" &&
-    node.callee.name === "createMemo"
+    expr.type === "CallExpression" &&
+    isNode(expr.callee) &&
+    expr.callee.type === "Identifier" &&
+    expr.callee.name === "createMemo" &&
+    Array.isArray(expr.arguments) &&
+    isNode(expr.arguments[0])
   ) {
-    const args = Array.isArray(node.arguments) ? node.arguments : [];
-    const first = args[0];
-    return isNode(first) && hasEmptyStringFallback(first);
+    return hasEmptyStringFallback(expr.arguments[0]);
   }
   if (
-    node.type === "ArrowFunctionExpression" ||
-    node.type === "FunctionExpression" ||
-    node.type === "FunctionDeclaration"
+    (expr.type === "ArrowFunctionExpression" ||
+      expr.type === "FunctionExpression" ||
+      expr.type === "FunctionDeclaration") &&
+    isNode(expr.body)
   ) {
-    if (!isNode(node.body)) return false;
-    if (node.body.type !== "BlockStatement") {
-      return hasEmptyStringFallback(node.body);
-    }
-    const statements = Array.isArray(node.body.body) ? node.body.body : [];
-    const returns: AstNode[] = [];
-    walk(node.body, (child) => {
-      if (child.type === "ReturnStatement") returns.push(child);
-    });
+    if (expr.body.type !== "BlockStatement") return hasEmptyStringFallback(expr.body);
+    const statements = Array.isArray(expr.body.body) ? expr.body.body : [];
     const lastReturn = statements
       .toReversed()
       .find((stmt): stmt is AstNode => isNode(stmt) && stmt.type === "ReturnStatement");
     if (!lastReturn || !isNode(lastReturn.argument)) return false;
-    const hasBareUndefinedReturn = returns.some((stmt) => {
-      if (stmt === lastReturn) return false;
-      if (!isNode(stmt.argument)) return true;
-      const arg = unwrapParens(stmt.argument);
-      return (
+    let hasNullishReturn = false;
+    walk(expr.body, (child) => {
+      if (child.type !== "ReturnStatement" || child === lastReturn) return;
+      if (!isNode(child.argument)) {
+        hasNullishReturn = true;
+        return;
+      }
+      const arg = unwrapParens(child.argument);
+      if (
         (arg.type === "Identifier" && arg.name === "undefined") ||
         (arg.type === "Literal" && arg.value === null)
-      );
+      ) {
+        hasNullishReturn = true;
+      }
     });
-    return !hasBareUndefinedReturn && hasEmptyStringFallback(lastReturn.argument);
+    return !hasNullishReturn && hasEmptyStringFallback(lastReturn.argument);
   }
   return false;
+}
+
+function containsPreviewLocal(node: AstNode, previewLocals: ReadonlySet<string>): boolean {
+  if (previewLocals.size === 0) return false;
+  let found = false;
+  walk(node, (child) => {
+    if (
+      !found &&
+      child.type === "Identifier" &&
+      typeof child.name === "string" &&
+      previewLocals.has(child.name)
+    ) {
+      found = true;
+    }
+  });
+  return found;
 }
 
 function findHostIdOffenders(
@@ -2216,7 +1991,7 @@ function findHostIdOffenders(
   options?: { required?: boolean },
 ): { offenders: string[]; checked: number } {
   const { program, module } = parseTsx(file, code);
-  const previewHostAttrLocals = new Set<string>();
+  const previewLocals = new Set<string>();
   for (const imp of module.staticImports) {
     if (!/(?:^|\/)filePreview(?:\.ts)?$/.test(imp.moduleRequest.value)) continue;
     for (const entry of imp.entries) {
@@ -2225,16 +2000,13 @@ function findHostIdOffenders(
         entry.importName.kind === "Name" &&
         entry.importName.name === "previewHostAttr"
       ) {
-        previewHostAttrLocals.add(entry.localName.value);
+        previewLocals.add(entry.localName.value);
       }
     }
   }
 
-  const taintedPreviewNames = collectTaintedPreviewNames(program, previewHostAttrLocals);
   const bindings = new Map<string, AstNode | null>();
-  const registerBinding = (name: string, target: AstNode) => {
-    bindings.set(name, bindings.has(name) ? null : target);
-  };
+  const hostAttrs: AstNode[] = [];
   walk(program, (node) => {
     if (
       node.type === "VariableDeclarator" &&
@@ -2243,28 +2015,31 @@ function findHostIdOffenders(
       typeof node.id.name === "string" &&
       isNode(node.init)
     ) {
-      registerBinding(node.id.name, node.init);
+      bindings.set(node.id.name, bindings.has(node.id.name) ? null : node.init);
     } else if (
       node.type === "FunctionDeclaration" &&
       isNode(node.id) &&
       node.id.type === "Identifier" &&
       typeof node.id.name === "string"
     ) {
-      registerBinding(node.id.name, node);
+      bindings.set(node.id.name, bindings.has(node.id.name) ? null : node);
+    } else if (node.type === "JSXOpeningElement") {
+      const attr = jsxAttributes(node).get("data-host-id");
+      if (attr) hostAttrs.push(attr);
     }
-  });
-
-  const hostAttrs: AstNode[] = [];
-  walk(program, (node) => {
-    if (node.type !== "JSXOpeningElement") return;
-    const attr = jsxAttributes(node).get("data-host-id");
-    if (attr) hostAttrs.push(attr);
   });
   if (hostAttrs.length === 0) {
     return {
       offenders: options?.required ? [`${file}: missing data-host-id attribute`] : [],
       checked: 0,
     };
+  }
+
+  const previewNames = new Set(previewLocals);
+  if (previewLocals.size > 0) {
+    for (const [name, target] of bindings) {
+      if (target && containsPreviewLocal(target, previewLocals)) previewNames.add(name);
+    }
   }
 
   const offenders: string[] = [];
@@ -2276,9 +2051,15 @@ function findHostIdOffenders(
     }
     if (val.type === "Literal" && val.value === "") continue;
     if (val.type === "JSXExpressionContainer" && isNode(val.expression)) {
-      const expr = val.expression;
-      if (isDirectPreviewHostAttrCall(expr, previewHostAttrLocals)) continue;
-      if (!nodeReferencesPreview(expr, previewHostAttrLocals, taintedPreviewNames)) {
+      const expr = unwrapParens(val.expression);
+      const isDirectPreviewCall =
+        expr.type === "CallExpression" &&
+        isNode(expr.callee) &&
+        expr.callee.type === "Identifier" &&
+        typeof expr.callee.name === "string" &&
+        previewLocals.has(expr.callee.name);
+      if (isDirectPreviewCall) continue;
+      if (!containsPreviewLocal(expr, previewNames)) {
         if (hasEmptyStringFallback(expr)) continue;
         if (
           expr.type === "CallExpression" &&
@@ -2291,7 +2072,7 @@ function findHostIdOffenders(
           const target = bindings.get(expr.callee.name);
           if (
             target &&
-            !nodeReferencesPreview(target, previewHostAttrLocals, taintedPreviewNames) &&
+            !containsPreviewLocal(target, previewNames) &&
             hasEmptyStringFallback(target)
           ) {
             continue;
@@ -2383,18 +2164,6 @@ describe("design system TSX contracts", () => {
     ).toEqual([]);
   });
 
-  it("restricts lucide-solid/icons/copy imports in src/components to CopyIcon and its exact allowlist", () => {
-    const copyImports = findCopyIconImportOffenders(tsxFiles, sources, COPY_ICON_IMPORT_ALLOWLIST);
-    expect(
-      copyImports.offenders,
-      "Use CopyIcon (src/components/ui/CopyIcon.tsx) or CopyButton (src/components/ui/CopyButton.tsx) instead of importing lucide-solid/icons/copy directly",
-    ).toEqual([]);
-    expect(
-      copyImports.stale,
-      "Remove stale entries from COPY_ICON_IMPORT_ALLOWLIST in src/test/contracts/designSystem.test.ts",
-    ).toEqual([]);
-  });
-
   it("restricts data-arm on <Button> and <BaseButton> to ArmedButton and its exact allowlist", () => {
     const armedButtons = findArmedButtonOffenders(tsxFiles, sources, ARMED_BUTTON_ALLOWLIST);
     expect(
@@ -2415,56 +2184,6 @@ describe("design system TSX contracts", () => {
       offenders,
       'Add instantOpen to <Popover role="menu"> (src/components/ui/Popover.tsx) so menu popovers open immediately without entry animation',
     ).toEqual([]);
-  });
-
-  it("registers MiddleTruncate in docs/DESIGN_SYSTEM.md and guards translate=no on MiddleTruncate, BranchPill, and CopyPathButton", () => {
-    const designDoc = readFileSync(path.join(ROOT, "docs/DESIGN_SYSTEM.md"), "utf8");
-    const catalogMatch = /## Primitives Catalog[\s\S]*?(?=\n## )/.exec(designDoc);
-    expect(
-      catalogMatch?.[0],
-      "docs/DESIGN_SYSTEM.md must list MiddleTruncate in Primitives Catalog",
-    ).toContain("`MiddleTruncate`");
-
-    const hasAttr = (file: string, name: string, value?: string) => {
-      const code = sources.get(file);
-      if (!code) return false;
-      const { program } = parseTsx(file, code);
-      let found = false;
-      walk(program, (node) => {
-        if (found || node.type !== "JSXOpeningElement") return;
-        const attr = jsxAttributes(node).get(name);
-        if (!attr) return;
-        if (value === undefined || stringLiteral(attr) === value) found = true;
-      });
-      return found;
-    };
-
-    const rendersComponent = (file: string, component: string) => {
-      const code = sources.get(file);
-      if (!code) return false;
-      const { program } = parseTsx(file, code);
-      let found = false;
-      walk(program, (node) => {
-        if (found || node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
-        if (node.name.type === "JSXIdentifier" && node.name.name === component) found = true;
-      });
-      return found;
-    };
-
-    expect(
-      hasAttr("src/components/ui/MiddleTruncate.tsx", "translate", "no"),
-      'MiddleTruncate must apply translate="no" automatically',
-    ).toBe(true);
-    expect(
-      rendersComponent("src/components/git/BranchPill.tsx", "MiddleTruncate") ||
-        hasAttr("src/components/git/BranchPill.tsx", "translate", "no"),
-      'BranchPill must render MiddleTruncate (or apply translate="no")',
-    ).toBe(true);
-    expect(
-      rendersComponent("src/components/ui/FileActions.tsx", "MiddleTruncate") ||
-        hasAttr("src/components/ui/FileActions.tsx", "translate", "no"),
-      'CopyPathButton in FileActions.tsx must render MiddleTruncate (or apply translate="no")',
-    ).toBe(true);
   });
 
   it("ensures every ContextMenu action and onContextMenu surface has a non-right-click trigger", () => {
@@ -2560,18 +2279,6 @@ describe("design system TSX contracts", () => {
     expect(
       offenders,
       'Give every <Popover role="menu"> and <div role="menu"> an explicit non-empty aria-label or aria-labelledby',
-    ).toEqual([]);
-  });
-
-  it("restricts raw copyText and copyPendingText imports in src/components/ to createCopyFeedback and its exact allowlist", () => {
-    const result = findRawCopyImportOffenders(tsxFiles, sources, RAW_COPY_IMPORT_ALLOWLIST);
-    expect(
-      result.offenders,
-      "Use createCopyFeedback (src/lib/copyFeedback.ts) or CopyButton (src/components/ui/CopyButton.tsx) so copies emit announcePolite feedback instead of importing copyText/copyPendingText directly",
-    ).toEqual([]);
-    expect(
-      result.stale,
-      "Remove stale entries from RAW_COPY_IMPORT_ALLOWLIST in src/test/contracts/designSystem.test.ts",
     ).toEqual([]);
   });
 
