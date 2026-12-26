@@ -785,12 +785,11 @@ describe("createHostPool", () => {
         projectRootPath: "/srv/beta",
         projectKind: "non_git",
       } as RenProject;
-      must(peer.projectSubs[0]).emitUpdate({
-        type: "project_update",
-        payload: { event: "upsert", project: alpha },
-      });
+      peer.pushProject({ kind: "upsert", project: alpha });
       await flush();
-      expect(routing.getHostContext("srv_gpu").loaded).toBe(false);
+      const pendingCtx = routing.getHostContext("srv_gpu");
+      expect(pendingCtx.projects.map((p) => p.projectId)).toEqual(["alpha"]);
+      expect(pendingCtx.loaded).toBe(false);
 
       resolveList({ projects: [alpha, beta] });
       await flush();

@@ -1603,9 +1603,11 @@ describe("NewThreadLocationBar", () => {
 
     setCatalog(stagedProjectsRemote);
     expect(projectNames()).toEqual([]);
+    expect(row("Add project")).toBeUndefined();
 
     setCatalog(loadedRemote);
     expect(projectNames()).toEqual(["demo-b", "demo-a"]);
+    expect(row("Add project")).toBeDefined();
     type(search(), "feature");
     expect(projectNames()).toEqual(["demo-a"]);
     type(search(), "");

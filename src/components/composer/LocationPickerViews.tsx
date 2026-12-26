@@ -294,13 +294,15 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
         <InlineEmpty>{t("composer.location.noMatches", { query: props.query.trim() })}</InlineEmpty>
       </Show>
 
-      <div class={rows.divider} />
-      <PickRow
-        icon={<Plus size={14} strokeWidth={1.85} class={`${rows.rowIcon} ${styles.rowIcon}`} />}
-        title={t("composer.location.addProjectEllipsis")}
-        selected={false}
-        onClick={() => props.onOpenAdd()}
-      />
+      <Show when={props.catalog.loaded !== false}>
+        <div class={rows.divider} />
+        <PickRow
+          icon={<Plus size={14} strokeWidth={1.85} class={`${rows.rowIcon} ${styles.rowIcon}`} />}
+          title={t("composer.location.addProjectEllipsis")}
+          selected={false}
+          onClick={() => props.onOpenAdd()}
+        />
+      </Show>
     </div>
   );
 }
@@ -460,7 +462,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
           <Show
             when={props.browseChoice}
             fallback={
-              <Show when={!isSearching()}>
+              <Show when={!isSearching() && props.catalog.loaded !== false}>
                 <InlineEmpty>{t("composer.location.noProjectsYet")}</InlineEmpty>
               </Show>
             }
