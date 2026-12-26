@@ -1056,7 +1056,7 @@ function findThinFocusRingOffenders(
 function findRawBorderColorMixOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
   const BORDER_PROP_RE =
-    /^(?:border(?:-(?:top|right|bottom|left|inline|block|color))?|outline(?:-color)?)$/;
+    /^(?:border(?:-(?:(?:top|right|bottom|left)|(?:inline|block)(?:-(?:start|end))?)(?:-color)?|-color)?|outline(?:-color)?)$/;
   for (const r of rules) {
     if (r.file === TOKENS) continue;
     for (const [property, value] of r.entries) {
@@ -2355,5 +2355,377 @@ describe("design system CSS guardrails", () => {
     expect(contrastEditorialDecl(".compact > .body > .list", "border-top")).toBe(
       "1px solid var(--border-subtle)",
     );
+  });
+
+  it("scans a non-empty set of CSS sources and parsed rules", () => {
+    expect(Object.keys(CSS_SOURCES).length).toBeGreaterThan(0);
+    expect(RULES.length).toBeGreaterThan(0);
+  });
+});
+
+describe("designSystem CSS detector non-vacuity", () => {
+  it("catches glass compositions without onGlass and detects stale allowlist entries on clean rules", () => {
+    const rules = parseRules(
+      "synthetic/glass.module.css",
+      `
+        .bad { composes: glassBar from "../../styles/material.module.css"; }
+        .clean { composes: onGlass glassPill from "../../styles/material.module.css"; }
+      `,
+    );
+    expect(
+      findGlassWithoutOnGlassOffenders(rules, new Set(["synthetic/glass.module.css .clean"])),
+    ).toEqual({
+      offenders: ["synthetic/glass.module.css:2 .bad"],
+      stale: ["synthetic/glass.module.css .clean"],
+    });
+    expect(
+      findGlassWithoutOnGlassOffenders(
+        parseRules(
+          "synthetic/glassClean.module.css",
+          `.ok { composes: onGlass from "../../styles/material.module.css"; composes: glassMicro from "../../styles/material.module.css"; }`,
+        ),
+        new Set(),
+      ),
+    ).toEqual({ offenders: [], stale: [] });
+  });
+
+  it("catches literal colors and literal border-radius while passing token counterparts and exempt files", () => {
+    expect(
+      findLiteralColorOffenders(
+        parseRules(
+          "synthetic/litColorBad.module.css",
+          `.a { color: #ff0000; } .b { background: rgb(10, 20, 30); }`,
+        ),
+      ),
+    ).toEqual([
+      "synthetic/litColorBad.module.css:1 .a color: #ff0000",
+      "synthetic/litColorBad.module.css:1 .b background: rgb(10, 20, 30)",
+    ]);
+    expect(
+      findLiteralColorOffenders([
+        ...parseRules(
+          "synthetic/litColorClean.module.css",
+          `.ok { color: var(--text-primary); mask-image: linear-gradient(to left, transparent, #000); }`,
+        ),
+        ...parseRules(TOKENS, `:root { --accent: #3b82f6; }`),
+        ...parseRules(MATERIAL, `@layer primitives { .rim { color: rgba(255, 255, 255, 0.1); } }`),
+      ]),
+    ).toEqual([]);
+
+    expect(
+      findLiteralBorderRadiusOffenders(
+        parseRules(
+          "synthetic/radiusBad.module.css",
+          `.a { border-radius: 6px; } .b { border-start-end-radius: 4px; }`,
+        ),
+      ),
+    ).toEqual([
+      "synthetic/radiusBad.module.css:1 .a border-radius: 6px",
+      "synthetic/radiusBad.module.css:1 .b border-start-end-radius: 4px",
+    ]);
+    expect(
+      findLiteralBorderRadiusOffenders(
+        parseRules(
+          "synthetic/radiusClean.module.css",
+          `.a { border-radius: var(--radius-md); } .b { border-radius: calc(var(--radius-lg) - 1px); } .c { border-radius: 0; }`,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("catches unlayered UI primitives and unauthorized backdrop-filter owners and flags clean files in allowlists as stale", () => {
+    const uiRules = [
+      ...parseRules(
+        "src/components/ui/BadPrimitive.module.css",
+        `.unlayered { color: var(--text-primary); }`,
+      ),
+      ...parseRules(
+        "src/components/ui/CleanPrimitive.module.css",
+        `
+          @layer primitives { .layered { color: var(--text-primary); } }
+          @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        `,
+      ),
+    ];
+    expect(
+      findUnlayeredUiPrimitiveOffenders(
+        uiRules,
+        new Set(["src/components/ui/CleanPrimitive.module.css"]),
+      ),
+    ).toEqual({
+      offenders: ["src/components/ui/BadPrimitive.module.css:1 .unlayered"],
+      staleFiles: ["src/components/ui/CleanPrimitive.module.css"],
+    });
+    expect(
+      findUnlayeredUiPrimitiveOffenders(
+        parseRules(
+          "src/components/ui/CleanPrimitive.module.css",
+          `@layer primitives { .ok { color: var(--text-primary); } }`,
+        ),
+        new Set(),
+      ),
+    ).toEqual({ offenders: [], staleFiles: [] });
+
+    const blurRules = [
+      ...parseRules(
+        "src/components/feature/BadBlur.module.css",
+        `.shell { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }`,
+      ),
+      ...parseRules(
+        "src/components/feature/CleanBlur.module.css",
+        `.clear { -webkit-backdrop-filter: none; backdrop-filter: none; }`,
+      ),
+    ];
+    expect(
+      findBackdropFilterOwnerOffenders(
+        blurRules,
+        new Set(["src/components/feature/CleanBlur.module.css"]),
+      ),
+    ).toEqual({
+      offenders: ["src/components/feature/BadBlur.module.css:1 .shell"],
+      stale: ["src/components/feature/CleanBlur.module.css"],
+    });
+    expect(
+      findBackdropFilterOwnerOffenders(
+        parseRules(
+          "src/components/feature/CleanBlur.module.css",
+          `.clear { -webkit-backdrop-filter: none; backdrop-filter: none; }`,
+        ),
+        new Set(),
+      ),
+    ).toEqual({ offenders: [], stale: [] });
+  });
+
+  it("catches raw cubic-bezier, non-token font-size, and backdrop-ancestor will-change: opacity with clean and stale-allowlist checks", () => {
+    const bezierRules = parseRules(
+      "synthetic/ease.module.css",
+      `
+        .bad { transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+        .clean { transition: opacity var(--dur-press) var(--ease-out); }
+      `,
+    );
+    expect(
+      findRawCubicBezierOffenders(
+        bezierRules,
+        new Set(["synthetic/ease.module.css .clean transition"]),
+      ),
+    ).toEqual({
+      offenders: [
+        "synthetic/ease.module.css:2 .bad transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1)",
+      ],
+      stale: ["synthetic/ease.module.css .clean transition"],
+    });
+    expect(
+      findRawCubicBezierOffenders(
+        parseRules(
+          "synthetic/easeClean.module.css",
+          `.ok { transition: transform var(--dur-popover) var(--ease-out); }`,
+        ),
+        new Set(),
+      ),
+    ).toEqual({ offenders: [], stale: [] });
+
+    const fontRules = parseRules(
+      "synthetic/font.module.css",
+      `
+        .bad { font-size: 13px; }
+        .clean { font-size: var(--text-base); }
+      `,
+    );
+    expect(
+      findNonTokenFontSizeOffenders(fontRules, new Set(["synthetic/font.module.css .clean"])),
+    ).toEqual({
+      offenders: ["synthetic/font.module.css:2 .bad font-size: 13px"],
+      stale: ["synthetic/font.module.css .clean"],
+    });
+    expect(
+      findNonTokenFontSizeOffenders(
+        parseRules(
+          "synthetic/fontClean.module.css",
+          `.a { font-size: var(--text-sm); } .b { font-size: inherit; }`,
+        ),
+        new Set(),
+      ),
+    ).toEqual({ offenders: [], stale: [] });
+
+    expect(
+      findBackdropAncestorWillChangeOpacityOffenders(
+        parseRules(
+          "src/components/ui/Overlay.module.css",
+          `@layer primitives { .modal { will-change: transform, opacity; } }`,
+        ),
+      ),
+    ).toEqual(["src/components/ui/Overlay.module.css:1 .modal will-change: transform, opacity"]);
+    expect(
+      findBackdropAncestorWillChangeOpacityOffenders(
+        parseRules(
+          "src/components/ui/Overlay.module.css",
+          `
+            @layer primitives {
+              .modal { will-change: transform; }
+              .modal::before { will-change: opacity; }
+              .dialogGlass { will-change: opacity; }
+            }
+          `,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("catches thin focus rings, static status dots, and pill drift while flagging clean rules in allowlists as stale", () => {
+    const ringRules = parseRules(
+      "synthetic/ring.module.css",
+      `
+        .bad:focus-visible { outline: 1.5px solid var(--ring); }
+        .clean:focus-visible { outline: 2px solid var(--ring); }
+      `,
+    );
+    expect(
+      findThinFocusRingOffenders(
+        ringRules,
+        new Set(["synthetic/ring.module.css .clean:focus-visible"]),
+      ),
+    ).toEqual({
+      offenders: ["synthetic/ring.module.css:2 .bad:focus-visible"],
+      stale: ["synthetic/ring.module.css .clean:focus-visible"],
+    });
+    expect(
+      findThinFocusRingOffenders(
+        parseRules(
+          "synthetic/ringClean.module.css",
+          `.ok:focus-visible { outline: 2px solid var(--ring); }`,
+        ),
+        new Set(),
+      ),
+    ).toEqual({ offenders: [], stale: [] });
+
+    const dotRules = parseRules(
+      "synthetic/dot.module.css",
+      `
+        .badDot { width: 6px; height: 6px; border-radius: var(--radius-full); }
+        .cleanBtn { width: 28px; height: 28px; border-radius: var(--radius-full); }
+      `,
+    );
+    expect(
+      findStaticStatusDotOffenders(dotRules, new Set(["synthetic/dot.module.css .cleanBtn"])),
+    ).toEqual({
+      offenders: ["synthetic/dot.module.css:2 .badDot"],
+      stale: ["synthetic/dot.module.css .cleanBtn"],
+    });
+    expect(
+      findStaticStatusDotOffenders(
+        parseRules(
+          "synthetic/dotClean.module.css",
+          `.iconBtn { width: 24px; height: 24px; border-radius: var(--radius-full); }`,
+        ),
+        new Set(),
+      ),
+    ).toEqual({ offenders: [], stale: [] });
+
+    const pillRules = parseRules(
+      "synthetic/pill.module.css",
+      `
+        .badPill { padding: 0 8px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+        .cleanBtn { width: 28px; height: 28px; padding: 0; border-radius: var(--radius-full); background: var(--accent-soft); }
+      `,
+    );
+    expect(
+      findPillDriftOffenders(pillRules, new Set(["synthetic/pill.module.css .cleanBtn"])),
+    ).toEqual({
+      accentMixOffenders: [
+        "synthetic/pill.module.css:2 .badPill background: color-mix(in srgb, var(--accent) 14%, transparent)",
+      ],
+      badgeOffenders: ["synthetic/pill.module.css:2 .badPill"],
+      staleBadges: ["synthetic/pill.module.css .cleanBtn"],
+    });
+    expect(
+      findPillDriftOffenders(
+        [
+          ...parseRules(
+            "src/components/ui/Pill.module.css",
+            `@layer primitives { .pill { padding: 0 8px; border-radius: var(--radius-full); background: var(--accent-soft); } }`,
+          ),
+          ...parseRules(
+            "synthetic/pillClean.module.css",
+            `.iconBtn { width: 28px; height: 28px; padding: 0; border-radius: var(--radius-full); }`,
+          ),
+        ],
+        new Set(),
+      ),
+    ).toEqual({ accentMixOffenders: [], badgeOffenders: [], staleBadges: [] });
+  });
+
+  it("catches non-token color-mix, raw gap literals, and raw border/outline color-mix while passing clean tokens", () => {
+    expect(
+      findNonTokenColorMixOffenders(
+        parseRules(
+          "synthetic/mixBad.module.css",
+          `.box { background: color-mix(in srgb, var(--bg-surface) 80%, transparent); }`,
+        ),
+      ),
+    ).toEqual([
+      "synthetic/mixBad.module.css:1 .box background: color-mix(in srgb, var(--bg-surface) 80%, transparent)",
+    ]);
+    expect(
+      findNonTokenColorMixOffenders([
+        ...parseRules("synthetic/mixClean.module.css", `.box { background: var(--bg-card-soft); }`),
+        ...parseRules(
+          TOKENS,
+          `:root { --bg-card-soft: color-mix(in srgb, var(--bg-surface) 80%, transparent); }`,
+        ),
+      ]),
+    ).toEqual([]);
+
+    expect(
+      findRawGapLiteralOffenders(
+        parseRules(
+          "synthetic/gapBad.module.css",
+          `.a { gap: 6px; } .b { row-gap: 9px; } .c { column-gap: 10px; }`,
+        ),
+      ),
+    ).toEqual([
+      "synthetic/gapBad.module.css:1 .a gap: 6px",
+      "synthetic/gapBad.module.css:1 .b row-gap: 9px",
+      "synthetic/gapBad.module.css:1 .c column-gap: 10px",
+    ]);
+    expect(
+      findRawGapLiteralOffenders(
+        parseRules(
+          "synthetic/gapClean.module.css",
+          `.a { gap: var(--gap-inline); } .b { gap: var(--space-2); } .c { gap: 4px 8px; }`,
+        ),
+      ),
+    ).toEqual([]);
+
+    expect(
+      findRawBorderColorMixOffenders(
+        parseRules(
+          "synthetic/borderMixBad.module.css",
+          `
+            .a { border: 1px solid color-mix(in srgb, var(--border-default) 40%, transparent); }
+            .b { border-top-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+            .c { border-inline-start: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+            .d { outline-color: color-mix(in srgb, var(--ring) 60%, transparent); }
+          `,
+        ),
+      ),
+    ).toEqual([
+      "synthetic/borderMixBad.module.css:2 .a border: 1px solid color-mix(in srgb, var(--border-default) 40%, transparent)",
+      "synthetic/borderMixBad.module.css:3 .b border-top-color: color-mix(in srgb, var(--accent) 30%, transparent)",
+      "synthetic/borderMixBad.module.css:4 .c border-inline-start: 1px solid color-mix(in srgb, var(--accent) 30%, transparent)",
+      "synthetic/borderMixBad.module.css:5 .d outline-color: color-mix(in srgb, var(--ring) 60%, transparent)",
+    ]);
+    expect(
+      findRawBorderColorMixOffenders([
+        ...parseRules(
+          "synthetic/borderMixClean.module.css",
+          `.ok { border: 1px solid var(--border-card); outline: 2px solid var(--ring); }`,
+        ),
+        ...parseRules(
+          TOKENS,
+          `:root { --border-card: color-mix(in srgb, var(--border-default) 40%, transparent); }`,
+        ),
+      ]),
+    ).toEqual([]);
   });
 });

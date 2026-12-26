@@ -616,6 +616,12 @@ function findContentDialogHostIdOffenders(
 ): { offenders: string[]; staleAllowlist: string[] } {
   const offenders: string[] = [];
   const usedAllowlist = new Set<string>();
+  const fileSet = new Set(files);
+  for (const required of requiredDialogs) {
+    if (!fileSet.has(required) || !sources.has(required)) {
+      offenders.push(`${required}: required dialog not found`);
+    }
+  }
   for (const file of files) {
     if (
       !file.startsWith("src/components/") ||
@@ -3565,5 +3571,367 @@ describe("design system TSX contracts", () => {
       regressions,
       "Design-system drift exceeded checked-in ceilings; clean up the drift instead of raising ceilings (or ratchet ceilings downward as drift drops)",
     ).toEqual([]);
+  });
+
+  it("scans a non-empty set of src TSX files", () => {
+    expect(tsxFiles.length).toBeGreaterThan(0);
+    expect(sources.size).toBe(tsxFiles.length);
+  });
+});
+
+describe("designSystem TSX detector non-vacuity", () => {
+  it("catches native HTML title attributes and allows data-tooltip and iframe titles", () => {
+    expect(
+      findHtmlTitleOffenders(
+        "synthetic/TitleBad.tsx",
+        `export function Bad() { return <div title="x">Hover</div>; }`,
+      ),
+    ).toEqual(["synthetic/TitleBad.tsx:1 <div title=...>"]);
+
+    expect(
+      findHtmlTitleOffenders(
+        "synthetic/TitleClean.tsx",
+        `export function Clean() { return <div data-tooltip="x"><iframe title="Frame" /><DialogHeader title="Title" /></div>; }`,
+      ),
+    ).toEqual([]);
+  });
+
+  it("catches disabled raw buttons with data-tooltip and allows BaseButton or tooltip-free disabled buttons", () => {
+    expect(
+      findDisabledRawButtonTooltipOffenders(
+        "synthetic/BtnBad.tsx",
+        `export function Bad() { return <button disabled data-tooltip="x">Save</button>; }`,
+      ),
+    ).toEqual(["synthetic/BtnBad.tsx:1 <button disabled data-tooltip>"]);
+
+    expect(
+      findDisabledRawButtonTooltipOffenders(
+        "synthetic/BtnClean.tsx",
+        `export function Clean() { return <><BaseButton disabled data-tooltip="x">Save</BaseButton><button disabled>Plain</button><button data-tooltip="x">Active</button></>; }`,
+      ),
+    ).toEqual([]);
+  });
+
+  it("catches textarea role=combobox and allows input combobox or plain textarea", () => {
+    expect(
+      findTextareaComboboxOffenders(
+        "synthetic/ComboBad.tsx",
+        `export function Bad() { return <textarea role="combobox" />; }`,
+      ),
+    ).toEqual(['synthetic/ComboBad.tsx:1 <textarea role="combobox">']);
+
+    expect(
+      findTextareaComboboxOffenders(
+        "synthetic/ComboClean.tsx",
+        `export function Clean() { return <><input role="combobox" /><textarea aria-controls="suggestions" /></>; }`,
+      ),
+    ).toEqual([]);
+  });
+
+  it("catches unnamed menus and allows non-empty aria-label, aria-labelledby, or when-coupled labels", () => {
+    expect(
+      findUnnamedMenuOffenders(
+        "synthetic/MenuBad.tsx",
+        `export function Bad() { return <><div role="menu" /><Popover role="menu" when={true} /><MenuPopover when={true} /></>; }`,
+      ),
+    ).toEqual([
+      'synthetic/MenuBad.tsx:1 <div role="menu">',
+      'synthetic/MenuBad.tsx:1 <Popover role="menu">',
+      "synthetic/MenuBad.tsx:1 <MenuPopover>",
+    ]);
+
+    expect(
+      findUnnamedMenuOffenders(
+        "synthetic/MenuClean.tsx",
+        `
+          export function Clean(props: { target?: { name: string } }) {
+            return (
+              <>
+                <div role="menu" aria-label="Actions" />
+                <div role="menu" aria-labelledby="menu-title" />
+                <Popover role="menu" when={props.target} aria-label={props.target ? props.target.name : undefined} />
+              </>
+            );
+          }
+        `,
+      ),
+    ).toEqual([]);
+  });
+
+  it("catches live regions inside aria-hidden subtrees and allows visible or muted regions", () => {
+    expect(
+      findLiveInsideAriaHiddenOffenders(
+        "synthetic/HiddenLiveBad.tsx",
+        `
+          export function Bad(props: { mode: string }) {
+            return (
+              <>
+                <div aria-hidden="true"><span role="status">Saving</span></div>
+                <div aria-hidden="true"><span aria-live="polite">Updated</span></div>
+                <div aria-hidden><span aria-live={props.mode}>Dynamic</span></div>
+                <div aria-hidden="true"><BusyLabel busy label="Working">Run</BusyLabel></div>
+              </>
+            );
+          }
+        `,
+      ),
+    ).toEqual([
+      'synthetic/HiddenLiveBad.tsx:5 <span> inside aria-hidden="true"',
+      'synthetic/HiddenLiveBad.tsx:6 <span> inside aria-hidden="true"',
+      'synthetic/HiddenLiveBad.tsx:7 <span> inside aria-hidden="true"',
+      'synthetic/HiddenLiveBad.tsx:8 <BusyLabel> inside aria-hidden="true"',
+    ]);
+
+    expect(
+      findLiveInsideAriaHiddenOffenders(
+        "synthetic/HiddenLiveClean.tsx",
+        `
+          export function Clean() {
+            return (
+              <>
+                <div aria-hidden="false"><span role="status">Visible</span></div>
+                <div aria-hidden="true"><span aria-live="off">Muted</span></div>
+                <span aria-live="polite">Standalone</span>
+              </>
+            );
+          }
+        `,
+      ),
+    ).toEqual([]);
+  });
+
+  it("catches alerts inside menu or listbox and allows alerts outside composite roles or inside dialogs", () => {
+    expect(
+      findAlertInMenuOrListboxAndPopoverListboxOffenders(
+        "synthetic/AlertMenuBad.tsx",
+        `
+          export function Bad() {
+            return (
+              <>
+                <div role="menu" aria-label="Actions"><span role="alert">Fail</span></div>
+                <div role="listbox" aria-label="Choices"><span role="alert">Fail</span></div>
+              </>
+            );
+          }
+        `,
+      ),
+    ).toEqual([
+      'synthetic/AlertMenuBad.tsx:5 <span> inside role="menu"',
+      'synthetic/AlertMenuBad.tsx:6 <span> inside role="listbox"',
+    ]);
+
+    expect(
+      findAlertInMenuOrListboxAndPopoverListboxOffenders(
+        "synthetic/AlertMenuClean.tsx",
+        `
+          export function Clean(props: { err: string }) {
+            return (
+              <>
+                <div role="alert">{props.err}</div>
+                <div role="menu" aria-label="Actions">
+                  <div role="dialog"><ErrorBanner message={props.err} /></div>
+                </div>
+                <div role="listbox" aria-label="Choices">
+                  <div role="option">Item A</div>
+                </div>
+              </>
+            );
+          }
+        `,
+      ),
+    ).toEqual([]);
+  });
+
+  it("catches raw kbd, direct copy-icon imports, armed buttons, and static tag tooltips with clean and stale-allowlist counterparts", () => {
+    expect(
+      findRawKbdOffenders("synthetic/KbdBad.tsx", `export function Bad() { return <kbd>K</kbd>; }`),
+    ).toEqual(["synthetic/KbdBad.tsx:1 <kbd>"]);
+    expect(
+      findRawKbdOffenders(
+        "synthetic/KbdClean.tsx",
+        `export function Clean() { return <Kbd size="sm">K</Kbd>; }`,
+      ),
+    ).toEqual([]);
+
+    const copyFiles = new Map<string, string>([
+      [
+        "src/components/feature/Bad.tsx",
+        `import Copy from "lucide-solid/icons/copy"; export const Bad = () => <Copy size={14} />;`,
+      ],
+      [
+        "src/components/feature/Clean.tsx",
+        `import { CopyIcon } from "../ui/CopyIcon"; export const Clean = () => <CopyIcon />;`,
+      ],
+    ]);
+    expect(
+      findCopyIconImportOffenders(
+        [...copyFiles.keys()],
+        copyFiles,
+        new Set(["src/components/feature/Clean.tsx"]),
+      ),
+    ).toEqual({
+      offenders: ["src/components/feature/Bad.tsx"],
+      stale: ["src/components/feature/Clean.tsx"],
+    });
+    expect(
+      findCopyIconImportOffenders(["src/components/feature/Clean.tsx"], copyFiles, new Set()),
+    ).toEqual({ offenders: [], stale: [] });
+
+    const armFiles = new Map<string, string>([
+      [
+        "src/components/feature/BadArm.tsx",
+        `export function Bad() { return <Button data-arm="delete">Delete</Button>; }`,
+      ],
+      [
+        "src/components/feature/CleanArm.tsx",
+        `export function Clean() { return <><ArmedButton onConfirm={() => {}}>Delete</ArmedButton><Button role="menuitem" data-arm="ok">Menu</Button></>; }`,
+      ],
+    ]);
+    expect(
+      findArmedButtonOffenders(
+        [...armFiles.keys()],
+        armFiles,
+        new Set(["src/components/feature/CleanArm.tsx"]),
+      ),
+    ).toEqual({
+      offenders: ["src/components/feature/BadArm.tsx:1 <Button data-arm>"],
+      stale: ["src/components/feature/CleanArm.tsx"],
+    });
+    expect(
+      findArmedButtonOffenders(["src/components/feature/CleanArm.tsx"], armFiles, new Set()),
+    ).toEqual({ offenders: [], stale: [] });
+
+    const tooltipFiles = new Map<string, string>([
+      [
+        "src/components/feature/OverCap.tsx",
+        `export function Over() { return <><span data-tooltip="A">A</span><p data-tooltip="B">B</p></>; }`,
+      ],
+      [
+        "src/components/feature/CleanTip.tsx",
+        `export function Clean() { return <><span data-tooltip="Full" data-tooltip-overflow="true">Text</span><div data-tooltip="Focus" tabIndex={0}>Box</div></>; }`,
+      ],
+    ]);
+    expect(
+      findStaticTagTooltipOffenders([...tooltipFiles.keys()], tooltipFiles, {
+        "src/components/feature/OverCap.tsx": 1,
+        "src/components/feature/CleanTip.tsx": 1,
+      }),
+    ).toEqual({
+      offenders: [
+        "src/components/feature/OverCap.tsx: listed 1, found 2 (src/components/feature/OverCap.tsx:1 <span data-tooltip>, src/components/feature/OverCap.tsx:1 <p data-tooltip>)",
+      ],
+      stale: [
+        "src/components/feature/OverCap.tsx: listed 1, found 2",
+        "src/components/feature/CleanTip.tsx: listed 1, found 0",
+      ],
+    });
+    expect(
+      findStaticTagTooltipOffenders(["src/components/feature/CleanTip.tsx"], tooltipFiles, {}),
+    ).toEqual({ offenders: [], stale: [] });
+  });
+
+  it("catches missing data-host-id, missing required dialogs, and tainted nullable aliases while allowing explicit fallbacks", () => {
+    const dialogFiles = new Map<string, string>([
+      [
+        "src/components/feature/MissingHostDialog.tsx",
+        `export function Missing() { return <div data-selectable="true">Text</div>; }`,
+      ],
+      [
+        "src/components/feature/TaintedAliasDialog.tsx",
+        `
+          import { previewHostAttr } from "../../lib/media/filePreview";
+          export function Tainted(props: { target?: { local: boolean } }) {
+            const host = previewHostAttr(props.target);
+            return <div data-host-id={host ?? ""}><Markdown text="hi" /></div>;
+          }
+        `,
+      ],
+      [
+        "src/components/feature/CleanHostDialog.tsx",
+        `export function Clean(props: { hostId?: string }) { return <div data-host-id={props.hostId ?? ""}><Markdown text="hi" /></div>; }`,
+      ],
+    ]);
+    expect(
+      findContentDialogHostIdOffenders(
+        [...dialogFiles.keys()],
+        dialogFiles,
+        new Set(["src/components/feature/DeletedDialog.tsx"]),
+        new Set(["src/components/feature/CleanHostDialog.tsx"]),
+      ),
+    ).toEqual({
+      offenders: [
+        "src/components/feature/DeletedDialog.tsx: required dialog not found",
+        "src/components/feature/MissingHostDialog.tsx: missing data-host-id attribute",
+        'src/components/feature/TaintedAliasDialog.tsx:5 data-host-id lacks explicit "" fallback for local host',
+      ],
+      staleAllowlist: ["src/components/feature/CleanHostDialog.tsx"],
+    });
+
+    expect(
+      findContentDialogHostIdOffenders(
+        ["src/components/feature/CleanHostDialog.tsx"],
+        dialogFiles,
+        new Set(["src/components/feature/CleanHostDialog.tsx"]),
+        new Set(),
+      ),
+    ).toEqual({ offenders: [], staleAllowlist: [] });
+
+    expect(
+      findHostIdOffenders(
+        "synthetic/CleanHost.tsx",
+        `
+          import { previewHostAttr } from "../../lib/media/filePreview";
+          export function Clean(props: { hostId?: string; target?: { local: boolean } }) {
+            return (
+              <>
+                <div data-host-id="" />
+                <div data-host-id={props.hostId ?? ""} />
+                <div data-host-id={previewHostAttr(props.target)} />
+              </>
+            );
+          }
+        `,
+        { required: true },
+      ),
+    ).toEqual({ offenders: [], checked: 3 });
+  });
+
+  it("catches dynamic <For> inside interactive surfaces and passes clean <Keyed> or static arrays", () => {
+    const badFiles = new Map<string, string>([
+      [
+        "src/components/feature/BadPicker.tsx",
+        `
+          import { For } from "solid-js";
+          export function BadPicker(props: { rows: () => string[] }) {
+            return <PickerList label="Rows"><For each={props.rows()}>{(r) => <div>{r}</div>}</For></PickerList>;
+          }
+        `,
+      ],
+    ]);
+    expect(findInteractiveSurfaceForOffenders([...badFiles.keys()], badFiles)).toEqual([
+      "src/components/feature/BadPicker.tsx:4 <For> inside <PickerList>",
+    ]);
+
+    const cleanFiles = new Map<string, string>([
+      [
+        "src/components/feature/CleanPicker.tsx",
+        `
+          import { For } from "solid-js";
+          const STATIC = ["a", "b"] as const;
+          export function CleanPicker(props: { rows: () => string[] }) {
+            return (
+              <>
+                <PickerList label="Rows">
+                  <Keyed each={props.rows()} by={(r) => r}>{(r) => <div>{r()}</div>}</Keyed>
+                  <For each={STATIC}>{(s) => <div>{s}</div>}</For>
+                </PickerList>
+                <div><For each={props.rows()}>{(r) => <div>{r}</div>}</For></div>
+              </>
+            );
+          }
+        `,
+      ],
+    ]);
+    expect(findInteractiveSurfaceForOffenders([...cleanFiles.keys()], cleanFiles)).toEqual([]);
   });
 });

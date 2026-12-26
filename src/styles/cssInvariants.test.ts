@@ -2180,4 +2180,271 @@ describe("spring parity and compositor guardrails", () => {
       "synthetic/badPointerOnlyFocus.module.css:3 .row .action hides hover-revealed action without :focus-within/:focus-visible",
     ]);
   });
+
+  it("scans a non-empty set of CSS files and parsed rules", () => {
+    expect(CSS_FILES.length).toBeGreaterThan(0);
+    expect(RULES.length).toBeGreaterThan(0);
+  });
+});
+
+describe("cssInvariants detector non-vacuity", () => {
+  it("catches outline removal without a painting focus indicator and passes real indicators", () => {
+    const badRules = parseRules(
+      "synthetic/focusBad.module.css",
+      `
+        .bare { outline: none; }
+        .zeroShadow { outline: none; }
+        .zeroShadow:focus-visible { box-shadow: 0 0 0 0; }
+        .zeroBorder { outline: none; }
+        .zeroBorder:focus-visible { border: 0px solid; }
+      `,
+    );
+    const cleanRules = parseRules(
+      "synthetic/focusClean.module.css",
+      `
+        .btn { outline: none; }
+        .btn:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
+        .field { outline: none; }
+        .field:focus-visible { border: 2px solid var(--ring); }
+      `,
+    );
+    expect(
+      findOutlineNoneWithoutFocusIndicatorOffenders(
+        [...badRules, ...cleanRules],
+        new Set(["synthetic/focusClean.module.css .btn"]),
+        {},
+        {},
+      ),
+    ).toEqual({
+      offenders: [
+        "synthetic/focusBad.module.css:2 .bare outline: none",
+        "synthetic/focusBad.module.css:3 .zeroShadow outline: none",
+        "synthetic/focusBad.module.css:5 .zeroBorder outline: none",
+      ],
+      stale: ["synthetic/focusClean.module.css .btn"],
+    });
+
+    expect(findOutlineNoneWithoutFocusIndicatorOffenders(cleanRules, new Set(), {}, {})).toEqual({
+      offenders: [],
+      stale: [],
+    });
+  });
+
+  it("catches hover-only reveals lacking :focus-visible and passes reveals paired with :focus-visible", () => {
+    const badHover = parseRules(
+      "synthetic/hoverOnly.module.css",
+      `
+        @media (any-hover: hover) {
+          .card .btn { opacity: 0; }
+          .card:hover .btn { opacity: 1; }
+        }
+      `,
+    );
+    expect(findHoverOnlyRevealWithoutFocusOffenders(badHover)).toEqual([
+      "synthetic/hoverOnly.module.css:3 .card .btn hides hover-revealed action without :focus-within/:focus-visible",
+    ]);
+
+    const cleanHover = parseRules(
+      "synthetic/hoverFocusVisible.module.css",
+      `
+        @media (any-hover: hover) {
+          .card .btn { opacity: 0; }
+          .card:hover .btn,
+          .card .btn:focus-visible { opacity: 1; }
+        }
+      `,
+    );
+    expect(findHoverOnlyRevealWithoutFocusOffenders(cleanHover)).toEqual([]);
+  });
+
+  it("catches non-0s box-shadow transitions and allows 0s switches", () => {
+    const badShadow = parseRules(
+      "synthetic/boxShadowBad.module.css",
+      `
+        .a { transition: box-shadow 150ms; }
+        .b { transition-property: box-shadow; transition-duration: 120ms; }
+      `,
+    );
+    expect(findBoxShadowTransitionOffenders(badShadow)).toEqual([
+      "synthetic/boxShadowBad.module.css:2 .a box-shadow 150ms",
+      "synthetic/boxShadowBad.module.css:3 .b transition-property: box-shadow",
+    ]);
+
+    const cleanShadow = parseRules(
+      "synthetic/boxShadowClean.module.css",
+      `
+        .a { transition: box-shadow 0s; }
+        .b { transition-property: box-shadow; transition-duration: 0s; }
+        .c { transition: opacity 150ms var(--ease-out); }
+      `,
+    );
+    expect(findBoxShadowTransitionOffenders(cleanShadow)).toEqual([]);
+  });
+
+  it("catches WebKit corner-shape clip+shadow and blur+shadow hazards while passing separated or round-pill surfaces", () => {
+    expect(
+      findCornerShapeClipShadowViolations(
+        parseRules(
+          "synthetic/clipBad.module.css",
+          `
+            .surface {
+              corner-shape: superellipse(1.55);
+              overflow: hidden;
+              box-shadow: var(--shadow-window);
+              will-change: transform;
+            }
+          `,
+        ),
+      ),
+    ).toEqual(["synthetic/clipBad.module.css .surface"]);
+
+    expect(
+      findCornerShapeClipShadowViolations(
+        parseRules(
+          "synthetic/clipClean.module.css",
+          `
+            .outer {
+              corner-shape: superellipse(1.55);
+              overflow: visible;
+              box-shadow: var(--shadow-window);
+              will-change: transform;
+            }
+            .inner { corner-shape: inherit; overflow: hidden; }
+            .insetOnly {
+              corner-shape: superellipse(1.55);
+              overflow: hidden;
+              box-shadow: var(--glass-bevel);
+              will-change: transform;
+            }
+          `,
+        ),
+      ),
+    ).toEqual([]);
+
+    expect(
+      findCornerShapeBlurShadowViolations(
+        parseRules(
+          "synthetic/blurBad.module.css",
+          `
+            .card {
+              corner-shape: superellipse(1.55);
+              backdrop-filter: var(--glass-smoked-blur);
+              box-shadow: var(--shadow-popover-drop);
+            }
+          `,
+        ),
+      ),
+    ).toEqual(["synthetic/blurBad.module.css .card"]);
+
+    expect(
+      findCornerShapeBlurShadowViolations(
+        parseRules(
+          "synthetic/blurClean.module.css",
+          `
+            .pill {
+              border-radius: var(--radius-full);
+              backdrop-filter: var(--glass-pill-blur);
+              box-shadow: var(--shadow-popover-drop);
+            }
+            .backdrop { backdrop-filter: var(--glass-smoked-blur); }
+            .shell { box-shadow: var(--shadow-popover-drop); }
+          `,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("catches overlay exit curves, dialog shell overrides, and off-spec phone breakpoints while passing clean counterparts", () => {
+    const layers = { "synthetic/overlay.module.css": [".popover"] };
+    expect(
+      findOverlayExitCurveOffenders(
+        parseRules(
+          "synthetic/overlay.module.css",
+          `
+            .a { transition: opacity 150ms ease-in; }
+            .b { transition-property: transform; transition-timing-function: var(--ease-exit); }
+            .c { animation: fade 150ms ease-in; }
+          `,
+        ),
+        layers,
+      ),
+    ).toEqual([
+      "synthetic/overlay.module.css:2 .a transition: opacity 150ms ease-in",
+      "synthetic/overlay.module.css:3 .b transform uses exit curve: var(--ease-exit)",
+      "synthetic/overlay.module.css:4 .c animation: fade 150ms ease-in",
+    ]);
+    expect(
+      findOverlayExitCurveOffenders(
+        parseRules(
+          "synthetic/overlay.module.css",
+          `
+            .ok { transition: opacity 150ms var(--ease-exit), transform 180ms var(--ease-out); }
+          `,
+        ),
+        layers,
+      ),
+    ).toEqual([]);
+
+    const dialogTsx = {
+      "synthetic/Dlg.tsx": `
+        import styles from "./Dlg.module.css";
+        export const Bad = () => <Dialog when class={styles.bad}>{() => null}</Dialog>;
+      `,
+    };
+    expect(
+      findDialogShellOffenders(
+        dialogTsx,
+        parseRules(
+          "synthetic/Dlg.module.css",
+          `.bad { min-width: 320px; --edge-fade-surface: var(--bg-canvas); }`,
+        ),
+      ),
+    ).toEqual([
+      "synthetic/Dlg.module.css:1 .bad min-width",
+      "synthetic/Dlg.module.css:1 .bad --edge-fade-surface",
+    ]);
+    expect(
+      findDialogShellOffenders(
+        {
+          "synthetic/CleanDlg.tsx": `
+            import styles from "./CleanDlg.module.css";
+            export const Ok = () => <Dialog when class={styles.ok}>{() => null}</Dialog>;
+          `,
+        },
+        parseRules(
+          "synthetic/CleanDlg.module.css",
+          `.ok { --dialog-w: 560px; } .ok .body { border: 1px solid var(--border-subtle); }`,
+        ),
+      ),
+    ).toEqual([]);
+
+    expect(
+      findPhoneBreakpointOffenders(
+        parseRules(
+          "synthetic/bpBad.module.css",
+          `
+            @media (max-width: 768px) { .a { gap: 0; } }
+            @media (min-width: 767px) { .b { gap: 0; } }
+            @media (max-width: 600px) { .c { width: 44px; } }
+          `,
+        ),
+      ),
+    ).toEqual([
+      "synthetic/bpBad.module.css:2 .a: write the phone breakpoint as (max-width: 767px), not 768px",
+      "synthetic/bpBad.module.css:3 .b: write the phone breakpoint as (min-width: 768px), not 767px",
+      "synthetic/bpBad.module.css:4 .c: move the 44px touch size (width) to @media (max-width: 767px), not @media (max-width: 600px)",
+    ]);
+    expect(
+      findPhoneBreakpointOffenders(
+        parseRules(
+          "synthetic/bpClean.module.css",
+          `
+            @media (max-width: 767px) { .a { min-height: 44px; min-width: 44px; } }
+            @media (min-width: 768px) { .b { gap: var(--space-3); } }
+            @media (max-width: 480px) { .c { gap: var(--space-1); } }
+          `,
+        ),
+      ),
+    ).toEqual([]);
+  });
 });
