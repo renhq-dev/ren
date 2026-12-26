@@ -14,6 +14,7 @@ import {
   OpenCodeProviderOptionsSchema,
 } from "./providers/opencode/options.js";
 import { buildProviderRegistry } from "./provider-registry.js";
+import { createTestAgentClient } from "../test-utils/fake-agent-client.js";
 
 const hubPolicy = {
   preapproved: [{ kind: "mcp" as const, server: "hub", tool: "finish_execution" }],
@@ -258,13 +259,23 @@ describe("configured provider options", () => {
   test("a provider without option handling ignores the record", async () => {
     const logger = createTestLogger();
     const registry = buildProviderRegistry(logger, {
-      isDev: true,
-      providerOverrides: { mock: { options: { arbitrary: { base: true } } } },
+      pluginProviders: {
+        plain: {
+          id: "plain",
+          label: "Plain",
+          description: "Test provider without option handling",
+          defaultModeId: null,
+          modes: [],
+          supportsLaunchWrap: false,
+          createClient: () => createTestAgentClient("plain"),
+        },
+      },
+      providerOverrides: { plain: { options: { arbitrary: { base: true } } } },
     });
-    const session = await registry.mock
+    const session = await registry.plain
       .createClient(logger)
-      .createSession({ provider: "mock", cwd: "/tmp", providerOptions: { more: [1] } });
-    expect(session.provider).toBe("mock");
+      .createSession({ provider: "plain", cwd: "/tmp", providerOptions: { more: [1] } });
+    expect(session.provider).toBe("plain");
     await session.close();
   });
 

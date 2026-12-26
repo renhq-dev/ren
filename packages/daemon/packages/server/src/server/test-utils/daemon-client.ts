@@ -1,5 +1,6 @@
 import { connect } from "node:net";
 import { WebSocket } from "ws";
+import type { AgentSnapshotPayload } from "@ren/protocol/messages";
 import {
   DaemonClient as SharedDaemonClient,
   type DaemonClientConfig as SharedDaemonClientConfig,
@@ -36,5 +37,23 @@ export class DaemonClient extends SharedDaemonClient {
           ...(config.socketPath ? { createConnection: () => connect(config.socketPath!) } : {}),
         }) as unknown as WebSocketLike,
     });
+  }
+}
+
+export async function waitForAgentState(
+  client: SharedDaemonClient,
+  agentId: string,
+  predicate: (snapshot: AgentSnapshotPayload) => boolean,
+  timeout = 60_000,
+): Promise<AgentSnapshotPayload> {
+  const deadline = Date.now() + timeout;
+  while (true) {
+    const remaining = Math.max(1, deadline - Date.now());
+    const result = await client.fetchAgent({ agentId, timeout: remaining }).catch(() => null);
+    if (result && predicate(result.agent)) return result.agent;
+    if (Date.now() >= deadline) throw new Error(`Timed out waiting for agent ${agentId}`);
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.min(50, Math.max(1, deadline - Date.now()))),
+    );
   }
 }

@@ -29,7 +29,6 @@ import { isolateTestGitEnv } from "./git-test-env.js";
 const SUPPORTS_FETCH_PORCELAIN = isGitVersionAtLeast(await readGitVersion(), [2, 41]);
 import {
   runGitCommand,
-  snapshotGitCommandRuntimeMetrics,
   startGitCommandMetrics,
   stopGitCommandMetrics,
   waitForGitCommandMetricsIdle,
@@ -480,7 +479,6 @@ describe("Checkout Git spawn budgets", () => {
     });
     cleanups.push(() => service.dispose());
 
-    snapshotGitCommandRuntimeMetrics();
     startGitCommandMetrics();
 
     const checkout = await service.getCheckout(repoDir);
@@ -493,13 +491,9 @@ describe("Checkout Git spawn budgets", () => {
     await service.dispose();
 
     const metrics = stopGitCommandMetrics();
-    const runtimeMetrics = snapshotGitCommandRuntimeMetrics();
 
     expect(metrics.submitted).toBeGreaterThan(0);
     expect(metrics.submissions.filter((cmd) => cmd.provenance === "unattributed")).toEqual([]);
-    expect(
-      runtimeMetrics.provenanceTop.find(([label]) => label === "unattributed"),
-    ).toBeUndefined();
     expect(metrics.submissions.some((cmd) => cmd.provenance === "workspace-refresh:initial")).toBe(
       true,
     );
@@ -520,22 +514,17 @@ describe("Checkout Git spawn budgets", () => {
     });
     cleanups.push(() => service.dispose());
 
-    snapshotGitCommandRuntimeMetrics();
     startGitCommandMetrics();
     await Promise.all(repoDirs.map((dir) => registerAndAwaitGitSnapshot(service, dir, cleanups)));
     await waitForObservationReady(service, repoDirs.length);
     await service.dispose();
 
     const metrics = stopGitCommandMetrics();
-    const runtimeMetrics = snapshotGitCommandRuntimeMetrics();
 
     expect(metrics.submissions.filter((cmd) => cmd.provenance === "unattributed")).toEqual([]);
     expect(
       metrics.submissions.filter((cmd) => cmd.provenance === "workspace-observation:facts"),
     ).toEqual([]);
-    expect(
-      runtimeMetrics.provenanceTop.find(([label]) => label === "unattributed"),
-    ).toBeUndefined();
     expect(
       metrics.submissions.filter(
         (cmd) => cmd.args[0] === "for-each-ref" && cmd.provenance === "workspace-refresh:initial",
@@ -639,7 +628,6 @@ describe("Checkout Git spawn budgets", () => {
     });
     cleanups.push(() => service.dispose());
 
-    snapshotGitCommandRuntimeMetrics();
     startGitCommandMetrics();
     // Simulate cold reconciliation identities followed by concurrent snapshot hydration across all 5 worktrees.
     const checkouts = await Promise.all(worktreePaths.map((wt) => service.getCheckout(wt)));
@@ -652,7 +640,6 @@ describe("Checkout Git spawn budgets", () => {
       ),
     );
     const coldMetrics = stopGitCommandMetrics();
-    const runtimeMetrics = snapshotGitCommandRuntimeMetrics();
 
     for (let index = 0; index < worktreePaths.length; index += 1) {
       expect(checkouts[index]).toMatchObject({
@@ -676,9 +663,6 @@ describe("Checkout Git spawn budgets", () => {
     ).toBeLessThanOrEqual(1);
     expect(coldMetrics.commands.filter((c) => c.args[0] === "remote")).toHaveLength(0);
     expect(coldMetrics.submissions.filter((c) => c.provenance === "unattributed")).toEqual([]);
-    expect(
-      runtimeMetrics.provenanceTop.find(([label]) => label === "unattributed"),
-    ).toBeUndefined();
   });
 
   it("runs warm 5-worktree WorkspaceReconciliationService pass with 0 git spawns", async () => {

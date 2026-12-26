@@ -13,7 +13,6 @@ import { ProjectConfigStore } from "../../utils/ren-config-file.js";
 
 import {
   AGENT_PROVIDER_DEFINITIONS,
-  DEV_AGENT_PROVIDER_DEFINITIONS,
   getAgentProviderDefinition,
 } from "@ren/protocol/provider-manifest";
 import {
@@ -226,7 +225,7 @@ export function createProviderSnapshotManagerStub(): {
   const listModels = vi.fn<ProviderSnapshotManager["listModels"]>(async () => []);
   const listModes = vi.fn<ProviderSnapshotManager["listModes"]>(async () => []);
   const classifyMode = vi.fn<ProviderSnapshotManager["classifyMode"]>((input) => {
-    const definition = [...AGENT_PROVIDER_DEFINITIONS, ...DEV_AGENT_PROVIDER_DEFINITIONS].find(
+    const definition = AGENT_PROVIDER_DEFINITIONS.find(
       (candidate) => candidate.id === input.provider,
     );
     const availableModes = mergeAgentModeMetadata(input.availableModes, definition?.modes);

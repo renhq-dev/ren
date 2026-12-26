@@ -10,7 +10,7 @@ import { OpenCodeV2AgentClient } from "../agent/providers/opencode/v2/agent.js";
 import { V2Harness } from "../agent/providers/opencode/test-utils/v2-harness.js";
 import { createTestAgentClients } from "../test-utils/fake-agent-client.js";
 import { createTestRenDaemon } from "../test-utils/ren-daemon.js";
-import { DaemonClient } from "../test-utils/daemon-client.js";
+import { DaemonClient, waitForAgentState } from "../test-utils/daemon-client.js";
 
 /** A recipient whose first turn keeps running until the test ends it. Its provider can steer. */
 async function createWorkingRecipient(options: { olderClient?: boolean } = {}) {
@@ -71,7 +71,7 @@ async function createWorkingRecipient(options: { olderClient?: boolean } = {}) {
     });
     const sender = await client.createAgent({ provider: "claude", cwd: root });
     await client.sendMessage(recipient.id, "Long work");
-    await client.waitForAgentUpsert(recipient.id, (agent) => agent.status === "running");
+    await waitForAgentState(client, recipient.id, (agent) => agent.status === "running");
     return { client, runtime, recipient, sender, close };
   } catch (error) {
     await close();
@@ -196,7 +196,7 @@ test("ren.agents.ref().send with activeTurnBehavior queue works while running an
 
     // Finish turn 2 so the recipient returns to idle, then queue another non-agent prompt.
     runtime.finishExecution();
-    await client.waitForAgentUpsert(recipient.id, (agent) => agent.status === "idle");
+    await waitForAgentState(client, recipient.id, (agent) => agent.status === "idle");
 
     const startedAt = Date.now();
     const idleReceipt = await client.sendAgentMessage(recipient.id, "Immediate while idle", {
@@ -273,7 +273,7 @@ async function createModeBoundaryRecipient(input: {
       title: input.title,
     });
     await client.sendMessage(agent.id, input.initialPrompt);
-    await client.waitForAgentUpsert(agent.id, (snapshot) => snapshot.status === "running");
+    await waitForAgentState(client, agent.id, (snapshot) => snapshot.status === "running");
     const releaseTurn = (prompt: string) => {
       gates.get(prompt)?.release();
     };
@@ -321,7 +321,7 @@ test("a direct broader-mode send while a plan-mode message is queued runs as two
       prompt: "Inspect files read-only",
       modeId: "plan",
     });
-    await client.waitForAgentUpsert(agent.id, (snapshot) => snapshot.status === "idle");
+    await waitForAgentState(client, agent.id, (snapshot) => snapshot.status === "idle");
   } finally {
     await close();
   }
@@ -359,7 +359,7 @@ test("a direct bypassPermissions send while an implicit-mode message is queued o
       prompt: "Queued in existing mode",
       modeId: "bypassPermissions",
     });
-    await client.waitForAgentUpsert(agent.id, (snapshot) => snapshot.status === "idle");
+    await waitForAgentState(client, agent.id, (snapshot) => snapshot.status === "idle");
   } finally {
     await close();
   }
@@ -466,7 +466,7 @@ test("agent steer falls back to queue on a non-steering provider without interru
     });
     const sender = await client.createAgent({ provider: "claude", cwd: root });
     await client.sendMessage(recipient.id, "Long initial turn");
-    await client.waitForAgentUpsert(recipient.id, (agent) => agent.status === "running");
+    await waitForAgentState(client, recipient.id, (agent) => agent.status === "running");
 
     // Default omitted behavior and explicit steer both fall back to queue without interrupting.
     const defaultSteer = await client.sendAgentMessage(recipient.id, "Default steer note", {
@@ -479,7 +479,7 @@ test("agent steer falls back to queue on a non-steering provider without interru
     runtime.finishExecution();
     await expect.poll(() => runtime.prompts.length, { timeout: 10_000 }).toBe(2);
     expect(runtime.prompts[1]).toContain("Default steer note");
-    await client.waitForAgentUpsert(recipient.id, (agent) => agent.status === "running");
+    await waitForAgentState(client, recipient.id, (agent) => agent.status === "running");
 
     // Explicit interrupt still interrupts and starts a new turn.
     const interrupt = await client.sendAgentMessage(recipient.id, "Urgent stop", {

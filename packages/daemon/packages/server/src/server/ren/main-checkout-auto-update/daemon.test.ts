@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createIsolatedGitEnv } from "../../../utils/git-test-env.js";
-import { DaemonClient } from "../../test-utils/daemon-client.js";
+import { DaemonClient, waitForAgentState } from "../../test-utils/daemon-client.js";
 import { createTestAgentClient } from "../../test-utils/fake-agent-client.js";
 import { createTestRenDaemon, type TestRenDaemon } from "../../test-utils/ren-daemon.js";
 
@@ -125,7 +125,7 @@ it("updates the main checkout once the last running agent finishes", async () =>
   turnGate = Promise.withResolvers<void>();
   try {
     await client.sendMessage(agent.id, "Hold main checkout");
-    await client.waitForAgentUpsert(agent.id, (snapshot) => snapshot.status === "running");
+    await waitForAgentState(client, agent.id, (snapshot) => snapshot.status === "running");
 
     const second = publish("two");
     git(main, "fetch", "-q");
@@ -142,7 +142,7 @@ it("updates the main checkout once the last running agent finishes", async () =>
 
     turnGate.resolve();
     turnGate = null;
-    await client.waitForAgentUpsert(agent.id, (snapshot) => snapshot.status === "idle");
+    await waitForAgentState(client, agent.id, (snapshot) => snapshot.status === "idle");
 
     await expect.poll(head, { timeout: 15_000 }).toBe(second);
     await expect

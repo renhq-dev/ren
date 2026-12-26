@@ -1,5 +1,6 @@
-import { MockLoadTestAgentClient } from "./agent/providers/mock-load-test-agent.js";
 import { createRenApi } from "@ren/client";
+import type { AgentClient } from "./agent/agent-sdk-types.js";
+import { importSessionFromPersistence } from "./agent/provider-session-import.js";
 import type { AgentManager } from "./agent/agent-manager.js";
 import { AgentStorage } from "./agent/agent-storage.js";
 import { createTestLogger } from "../test-utils/test-logger.js";
@@ -16,7 +17,7 @@ import {
   TerminalStreamOpcode,
 } from "@ren/protocol/binary-frames/index";
 import { DaemonClient } from "./test-utils/daemon-client.js";
-import { createTestAgentClients } from "./test-utils/fake-agent-client.js";
+import { createTestAgentClient, createTestAgentClients } from "./test-utils/fake-agent-client.js";
 import { createTestRenDaemon } from "./test-utils/ren-daemon.js";
 import { withTimeout } from "../utils/promise-timeout.js";
 import {
@@ -1171,10 +1172,25 @@ test("provider child changes require explicit event ownership and leave an idle 
 });
 
 test("request outcomes for import and attention reach only their requesting socket", async () => {
+  const baseClaude = createTestAgentClient("claude");
+  const importableClaude: AgentClient = {
+    provider: baseClaude.provider,
+    capabilities: baseClaude.capabilities,
+    createSession: baseClaude.createSession.bind(baseClaude),
+    resumeSession: baseClaude.resumeSession.bind(baseClaude),
+    fetchCatalog: baseClaude.fetchCatalog?.bind(baseClaude),
+    isAvailable: baseClaude.isAvailable.bind(baseClaude),
+    importSession: (input, context) =>
+      importSessionFromPersistence({
+        provider: "claude",
+        request: input,
+        context,
+        resumeSession: baseClaude.resumeSession.bind(baseClaude),
+      }),
+  };
   const daemon = await createTestRenDaemon({
     mcpEnabled: false,
-    isDev: true,
-    agentClients: { mock: new MockLoadTestAgentClient() },
+    agentClients: { ...createTestAgentClients(), claude: importableClaude },
   });
   const requester = await SubscriptionPeer.connect(daemon.port, "reply-shared");
   const sibling = await SubscriptionPeer.connect(daemon.port, "reply-shared");
@@ -1201,7 +1217,7 @@ test("request outcomes for import and attention reach only their requesting sock
     await requester.request({
       type: "import_agent_request",
       requestId: "successful-import",
-      providerId: "mock",
+      providerId: "claude",
       providerHandleId: "saved-provider-session",
       cwd: daemon.workDir,
     });
@@ -1217,7 +1233,7 @@ test("request outcomes for import and attention reach only their requesting sock
       }),
     );
     const agent = await admin.createAgent({
-      provider: "mock",
+      provider: "claude",
       cwd: daemon.workDir,
       title: "Attention",
     });
@@ -1244,13 +1260,11 @@ test("request outcomes for import and attention reach only their requesting sock
 test("clearing a closed agent's attention does not resume its provider session", async () => {
   const daemon = await createTestRenDaemon({
     mcpEnabled: false,
-    isDev: true,
-    agentClients: { mock: new MockLoadTestAgentClient() },
   });
   const client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
   try {
     await client.connect();
-    const agent = await client.createAgent({ provider: "mock", cwd: daemon.workDir });
+    const agent = await client.createAgent({ provider: "codex", cwd: daemon.workDir });
     await daemon.daemon.agentManager.closeAgent(agent.id);
     await daemon.daemon.agentManager.markAgentUnread(agent.id);
     await client.clearAgentAttention(agent.id);
@@ -1264,26 +1278,24 @@ test("clearing a closed agent's attention does not resume its provider session",
   }
 });
 
-class SessionGoneAgentClient extends MockLoadTestAgentClient {
-  resumeCalls = 0;
-
-  override async resumeSession(): Promise<never> {
-    this.resumeCalls += 1;
-    throw new Error("Session not found");
-  }
-}
-
 test("clearing a closed agent's attention succeeds when its provider session is gone", async () => {
-  const agentClient = new SessionGoneAgentClient();
+  let resumeCalls = 0;
   const daemon = await createTestRenDaemon({
     mcpEnabled: false,
-    isDev: true,
-    agentClients: { mock: agentClient },
+    agentClients: {
+      ...createTestAgentClients(),
+      codex: createTestAgentClient("codex", {
+        beforeResumeSession: async () => {
+          resumeCalls += 1;
+          throw new Error("Session not found");
+        },
+      }),
+    },
   });
   const client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
   try {
     await client.connect();
-    const agent = await client.createAgent({ provider: "mock", cwd: daemon.workDir });
+    const agent = await client.createAgent({ provider: "codex", cwd: daemon.workDir });
     await daemon.daemon.agentManager.closeAgent(agent.id);
     await daemon.daemon.agentManager.markAgentUnread(agent.id);
     expect((await client.fetchAgent(agent.id))?.agent.requiresAttention).toBe(true);
@@ -1297,7 +1309,7 @@ test("clearing a closed agent's attention succeeds when its provider session is 
     const snapshot = await client.fetchAgent(agent.id);
     expect(snapshot?.agent.requiresAttention).toBe(false);
     expect(snapshot?.agent.status).toBe("closed");
-    expect(agentClient.resumeCalls).toBe(0);
+    expect(resumeCalls).toBe(0);
   } finally {
     await client.close();
     await daemon.close();

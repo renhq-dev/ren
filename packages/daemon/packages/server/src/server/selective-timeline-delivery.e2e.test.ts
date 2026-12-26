@@ -1,4 +1,16 @@
-import type { AgentStreamEvent, AgentSessionConfig } from "./agent/agent-sdk-types.js";
+import type {
+  AgentCapabilityFlags,
+  AgentClient,
+  AgentPersistenceHandle,
+  AgentPromptInput,
+  AgentRunOptions,
+  AgentRunResult,
+  AgentSession,
+  AgentSessionConfig,
+  AgentStreamEvent,
+  ConversationRewindCut,
+} from "./agent/agent-sdk-types.js";
+import { randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -8,10 +20,6 @@ import type { SessionOutboundMessage } from "@ren/protocol/messages";
 import { DaemonClient, type WebSocketLike } from "@ren/client/internal/daemon-client";
 import { WebSocket } from "ws";
 import { createTestRenDaemon, type TestRenDaemon } from "./test-utils/ren-daemon.js";
-import {
-  MockLoadTestAgentClient,
-  MockLoadTestAgentSession,
-} from "./agent/providers/mock-load-test-agent.js";
 
 interface MessageWaiter {
   predicate(message: SessionOutboundMessage): boolean;
@@ -179,15 +187,11 @@ async function connect(input: {
   return connected;
 }
 
-async function startDaemonWithMockAgents(
+async function restartDaemon(
   home: { renHomeRoot: string; cleanup: boolean } | Record<string, never> = {},
 ): Promise<void> {
   await daemon.close();
-  daemon = await createTestRenDaemon({
-    isDev: true,
-    agentClients: { mock: new MockLoadTestAgentClient() },
-    ...home,
-  });
+  daemon = await createTestRenDaemon(home);
 }
 
 async function connectForFreshness(clientId: string): Promise<ConnectedClient> {
@@ -196,10 +200,9 @@ async function connectForFreshness(clientId: string): Promise<ConnectedClient> {
 
 async function createChatAtHead(connected: ConnectedClient, title: string) {
   const agent = await connected.client.createAgent({
-    provider: "mock",
+    provider: "codex",
     cwd: "/tmp",
     title,
-    model: "ten-second-stream",
   });
   await daemon.daemon.agentManager.appendTimelineItem(agent.id, {
     type: "assistant_message",
@@ -211,7 +214,6 @@ async function createChatAtHead(connected: ConnectedClient, title: string) {
 }
 
 test("subscribing with a cursor answers whether each chat is at its head", async () => {
-  await startDaemonWithMockAgents();
   const connected = await connectForFreshness("freshness-loaded");
   const atHead = await createChatAtHead(connected, "At head");
   const staleSeq = await createChatAtHead(connected, "Stale seq");
@@ -250,12 +252,12 @@ test("subscribing with a cursor answers whether each chat is at its head", async
 
 test("subscribing with a cursor answers behind for a stored agent and leaves it unloaded", async () => {
   const renHomeRoot = await mkdtemp(path.join(os.tmpdir(), "ren-freshness-"));
-  await startDaemonWithMockAgents({ renHomeRoot, cleanup: false });
+  await restartDaemon({ renHomeRoot, cleanup: false });
   const before = await connectForFreshness("freshness-before-restart");
   const stored = await createChatAtHead(before, "Stored");
   before.close();
   await before.client.close();
-  await startDaemonWithMockAgents({ renHomeRoot, cleanup: true });
+  await restartDaemon({ renHomeRoot, cleanup: true });
   expect(daemon.daemon.agentManager.getAgent(stored.agentId)).toBeNull();
 
   const connected = await connectForFreshness("freshness-after-restart");
@@ -271,7 +273,6 @@ test("subscribing with a cursor answers behind for a stored agent and leaves it 
 });
 
 test("a page requested right behind the subscribe loses no row appended meanwhile", async () => {
-  await startDaemonWithMockAgents();
   const connected = await connectForFreshness("page-behind-subscribe");
   const { agentId } = await createChatAtHead(connected, "Page behind subscribe");
   connected.clear();
@@ -316,11 +317,6 @@ test("a page requested right behind the subscribe loses no row appended meanwhil
 });
 
 test("notification timeline items are sent only to clients that advertise support", async () => {
-  await daemon.close();
-  daemon = await createTestRenDaemon({
-    isDev: true,
-    agentClients: { mock: new MockLoadTestAgentClient() },
-  });
   const capable = await connect({
     clientId: "notification-capable",
     selective: false,
@@ -332,10 +328,9 @@ test("notification timeline items are sent only to clients that advertise suppor
     timelineNotifications: false,
   });
   const agent = await capable.client.createAgent({
-    provider: "mock",
+    provider: "codex",
     cwd: "/tmp",
     title: "Notification compatibility",
-    model: "ten-second-stream",
   });
   capable.clear();
   legacy.clear();
@@ -393,11 +388,6 @@ test("notification timeline items are sent only to clients that advertise suppor
 });
 
 test("plugin timeline items are sent only to clients that advertise support", async () => {
-  await daemon.close();
-  daemon = await createTestRenDaemon({
-    isDev: true,
-    agentClients: { mock: new MockLoadTestAgentClient() },
-  });
   const capable = await connect({
     clientId: "plugin-shared",
     selective: false,
@@ -409,10 +399,9 @@ test("plugin timeline items are sent only to clients that advertise support", as
     pluginTimelineItems: false,
   });
   const agent = await capable.client.createAgent({
-    provider: "mock",
+    provider: "codex",
     cwd: "/tmp",
     title: "Plugin compatibility",
-    model: "ten-second-stream",
   });
   capable.clear();
   legacy.clear();
@@ -483,8 +472,7 @@ test("plugin timeline items are sent only to clients that advertise support", as
 test("a rewind reaches every client that reads the agent", async () => {
   await daemon.close();
   daemon = await createTestRenDaemon({
-    isDev: true,
-    agentClients: { mock: new MockLoadTestAgentClient() },
+    agentClients: { codex: new ControllableTestAgentClient() },
   });
   const initiating = await connect({
     clientId: "rewind-initiating",
@@ -504,10 +492,9 @@ test("a rewind reaches every client that reads the agent", async () => {
     timelineReplacementInvalidation: true,
   });
   const agent = await initiating.client.createAgent({
-    provider: "mock",
+    provider: "codex",
     cwd: "/tmp",
     title: "Rewind routing",
-    model: "ten-second-stream",
   });
 
   await Promise.all([
@@ -679,43 +666,167 @@ test("real WebSocket sessions enforce selective delivery, retained resets, downg
   expect(downgradedDelivery.type).toBe("agent_stream");
 }, 30_000);
 
-// A provider adapter with controllable events and durable provider history.
-class CompatibilityProviderSession extends MockLoadTestAgentSession {
+const CONTROLLABLE_CAPABILITIES: AgentCapabilityFlags = {
+  supportsStreaming: true,
+  supportsSessionPersistence: true,
+  supportsDynamicModes: false,
+  supportsMcpServers: false,
+  supportsReasoningStream: true,
+  supportsToolInvocations: true,
+  supportsRewindConversation: true,
+  supportsRewindFiles: false,
+  supportsRewindBoth: false,
+};
+
+class ControllableTestAgentSession implements AgentSession {
+  readonly provider = "codex";
+  readonly capabilities = CONTROLLABLE_CAPABILITIES;
+  readonly id: string;
   private readonly observers = new Set<(event: AgentStreamEvent) => void>();
-  private readonly injectedHistory: AgentStreamEvent[] = [];
-  override subscribe(callback: (event: AgentStreamEvent) => void): () => void {
-    const unsubscribe = super.subscribe(callback);
+  private readonly history: AgentStreamEvent[] = [];
+  private activeTurnId: string | null = null;
+
+  constructor(
+    private readonly config: AgentSessionConfig,
+    sessionId = randomUUID(),
+  ) {
+    this.id = sessionId;
+  }
+
+  subscribe(callback: (event: AgentStreamEvent) => void): () => void {
     this.observers.add(callback);
     return () => {
-      unsubscribe();
       this.observers.delete(callback);
     };
   }
+
   push(event: AgentStreamEvent): void {
-    this.injectedHistory.push(event);
+    this.history.push(event);
     for (const callback of this.observers) callback(event);
   }
-  override async *streamHistory(): AsyncGenerator<AgentStreamEvent> {
-    yield* this.injectedHistory;
-    yield* super.streamHistory();
+
+  async run(prompt: AgentPromptInput, options?: AgentRunOptions): Promise<AgentRunResult> {
+    await this.startTurn(prompt, options);
+    return { sessionId: this.id, finalText: "", timeline: [] };
+  }
+
+  async startTurn(
+    prompt: AgentPromptInput,
+    options?: AgentRunOptions,
+  ): Promise<{ turnId: string }> {
+    const turnId = randomUUID();
+    this.activeTurnId = turnId;
+    const text = typeof prompt === "string" ? prompt : JSON.stringify(prompt);
+    this.push({ type: "turn_started", provider: this.provider, turnId });
+    this.push({
+      type: "timeline",
+      provider: this.provider,
+      turnId,
+      item: {
+        type: "user_message",
+        text,
+        messageId: randomUUID(),
+        ...(options?.clientMessageId ? { clientMessageId: options.clientMessageId } : {}),
+      },
+    });
+    return { turnId };
+  }
+
+  async interrupt(): Promise<void> {
+    const turnId = this.activeTurnId;
+    if (!turnId) return;
+    this.activeTurnId = null;
+    this.push({ type: "turn_canceled", provider: this.provider, reason: "Interrupted", turnId });
+  }
+
+  async revertConversation(input: { messageId: string }): Promise<ConversationRewindCut> {
+    const cutIndex = this.history.findIndex(
+      (event) =>
+        event.type === "timeline" &&
+        event.item.type === "user_message" &&
+        event.item.messageId === input.messageId,
+    );
+    if (cutIndex >= 0) {
+      this.history.splice(cutIndex);
+    }
+    return { kind: "at_target" };
+  }
+
+  async *streamHistory(): AsyncGenerator<AgentStreamEvent> {
+    yield* this.history;
+  }
+
+  async getRuntimeInfo() {
+    return {
+      provider: this.provider,
+      sessionId: this.id,
+      model: this.config.model ?? null,
+      modeId: this.config.modeId ?? null,
+    };
+  }
+
+  async getAvailableModes() {
+    return [];
+  }
+
+  async getCurrentMode() {
+    return this.config.modeId ?? null;
+  }
+
+  async setMode(modeId: string) {
+    this.config.modeId = modeId;
+  }
+
+  getPendingPermissions() {
+    return [];
+  }
+
+  async respondToPermission() {}
+
+  describePersistence(): AgentPersistenceHandle {
+    return { provider: this.provider, sessionId: this.id };
+  }
+
+  async close(): Promise<void> {
+    await this.interrupt();
+    this.observers.clear();
   }
 }
 
-class CompatibilityProvider extends MockLoadTestAgentClient {
-  session!: CompatibilityProviderSession;
-  override async createSession(config: AgentSessionConfig): Promise<CompatibilityProviderSession> {
-    this.session = new CompatibilityProviderSession({
-      config,
-      sessionId: "compat-provider-session",
-    });
+class ControllableTestAgentClient implements AgentClient {
+  readonly provider = "codex";
+  readonly capabilities = CONTROLLABLE_CAPABILITIES;
+  session!: ControllableTestAgentSession;
+
+  async createSession(config: AgentSessionConfig): Promise<ControllableTestAgentSession> {
+    this.session = new ControllableTestAgentSession(config);
     return this.session;
+  }
+
+  async resumeSession(
+    handle: AgentPersistenceHandle,
+    overrides?: Partial<AgentSessionConfig>,
+  ): Promise<ControllableTestAgentSession> {
+    this.session = new ControllableTestAgentSession(
+      { provider: this.provider, cwd: overrides?.cwd ?? "/tmp", ...overrides },
+      handle.sessionId,
+    );
+    return this.session;
+  }
+
+  async fetchCatalog() {
+    return { models: [], modes: [] };
+  }
+
+  async isAvailable() {
+    return true;
   }
 }
 
 test("plugin items are gated in provider child streams and child fetches", async () => {
   await daemon.close();
-  const provider = new CompatibilityProvider();
-  daemon = await createTestRenDaemon({ isDev: true, agentClients: { mock: provider } });
+  const provider = new ControllableTestAgentClient();
+  daemon = await createTestRenDaemon({ agentClients: { codex: provider } });
   const legacy = await connect({ clientId: "provider-shared", selective: false });
   const capable = await connect({
     clientId: "provider-shared",
@@ -723,9 +834,8 @@ test("plugin items are gated in provider child streams and child fetches", async
     pluginTimelineItems: true,
   });
   const agent = await capable.client.createAgent({
-    provider: "mock",
+    provider: "codex",
     cwd: "/tmp",
-    model: "ten-second-stream",
   });
   const plugin = {
     type: "plugin" as const,
@@ -735,20 +845,20 @@ test("plugin items are gated in provider child streams and child fetches", async
     version: 1,
     data: { text: "Provider notice" },
   };
-  provider.session.push({ type: "timeline", provider: "mock", item: plugin });
+  provider.session.push({ type: "timeline", provider: "codex", item: plugin });
   provider.session.push({
     type: "provider_subagent",
-    provider: "mock",
+    provider: "codex",
     event: { type: "upsert", id: "child", title: "Child", status: "running" },
   });
   provider.session.push({
     type: "provider_subagent",
-    provider: "mock",
+    provider: "codex",
     event: { type: "timeline", id: "child", item: plugin },
   });
   provider.session.push({
     type: "provider_subagent",
-    provider: "mock",
+    provider: "codex",
     event: {
       type: "timeline",
       id: "child",

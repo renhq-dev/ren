@@ -2,16 +2,6 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { Logger } from "pino";
 import type { ProcessEnvRecord } from "../server/ren-env.js";
 import {
-  GitCommandRuntimeMetricsWindow,
-  type GitCommandRuntimeMetricsSnapshot,
-} from "./git-command-runtime-metrics.js";
-import {
-  settleGitCommandTrace,
-  spawnGitCommandTrace,
-  startGitCommandTrace,
-  submitGitCommandTrace,
-} from "./git-command-trace.js";
-import {
   DEFAULT_GIT_LAUNCH_CONFIG_ENTRIES,
   toGitConfigArgs,
   readRepositoryRootGitDir,
@@ -33,23 +23,18 @@ export const DEFAULT_MAX_OUTPUT_BYTES = 20 * 1024 * 1024; // 20MB
 const DEFAULT_STDERR_LIMIT = 2048;
 
 let gitProcessScheduler = new GitProcessScheduler(resolveGitProcessPolicy({ env: process.env }));
-let gitRuntimeMetrics = createGitCommandRuntimeMetricsWindow(gitProcessScheduler.policy);
 const gitCommandPriority = new AsyncLocalStorage<GitProcessPriority>();
 
 export function runWithGitCommandPriority<T>(priority: GitProcessPriority, operation: () => T): T {
   return gitCommandPriority.run(priority, operation);
 }
 
-function createGitCommandRuntimeMetricsWindow(policy: GitProcessPolicy) {
-  return new GitCommandRuntimeMetricsWindow({
-    concurrencyLimit: policy.maxProcessConcurrency,
-    maxProcessesPerSecond: policy.maxProcessesPerSecond,
-  });
+export function getGitProcessPolicy(): GitProcessPolicy {
+  return gitProcessScheduler.policy;
 }
 
 export function configureGitProcessPolicy(policy: GitProcessPolicy): void {
   gitProcessScheduler = new GitProcessScheduler(policy);
-  gitRuntimeMetrics = createGitCommandRuntimeMetricsWindow(policy);
 }
 
 export interface GitCommandOptions {
@@ -232,13 +217,6 @@ function snapshotGitCommandMetricsState(state: GitCommandMetricsState): GitComma
   };
 }
 
-export function snapshotGitCommandRuntimeMetrics(): GitCommandRuntimeMetricsSnapshot {
-  return gitRuntimeMetrics.snapshotAndReset({
-    active: gitProcessScheduler.activeCount,
-    pending: gitProcessScheduler.pendingCount,
-  });
-}
-
 function submitGitCommandMetric(
   args: string[],
   cwd: string,
@@ -314,11 +292,6 @@ function executeGitCommand<Output>(
   // Read at submission: the scheduler may start the process from another async context.
   const repositoryRootGitDir = readRepositoryRootGitDir(options.cwd);
   const metricsState = submitGitCommandMetric(args, options.cwd, priority, submission.provenance);
-  const commandTrace = submitGitCommandTrace(args, options.cwd, {
-    active: gitProcessScheduler.activeCount,
-    pending: gitProcessScheduler.pendingCount,
-  });
-  const runtimeMetric = gitRuntimeMetrics.submit(getGitOperation(args), submission.provenance);
   const submittedMonotonicMs = performance.now();
   const spawnCommand = (launch: GitLaunch) => {
     let releaseProcessSlot!: () => void;
@@ -326,11 +299,6 @@ function executeGitCommand<Output>(
       releaseProcessSlot = resolve;
     });
     const resultPromise = new Promise<GitCommandResult<Output>>((resolve, reject) => {
-      startGitCommandTrace(commandTrace, {
-        active: gitProcessScheduler.activeCount,
-        pending: gitProcessScheduler.pendingCount,
-      });
-      gitRuntimeMetrics.start(runtimeMetric);
       const timeout = options.timeout ?? DEFAULT_TIMEOUT_MS;
       const maxOutputBytes = options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
       const maxStderrBytes = options.maxStderrBytes ?? DEFAULT_STDERR_LIMIT;
@@ -379,81 +347,32 @@ function executeGitCommand<Output>(
         callback();
       };
 
-      const finishMetricOnce = (
-        metric: GitCommandMetric,
-        timedOut = false,
-        suspend?: { spannedSuspend: boolean; suspendGapMs: number },
-      ) => {
+      const finishMetricOnce = (metric: GitCommandMetric) => {
         if (metricFinished) return;
         metricFinished = true;
         finishGitCommandMetric(metricsState, metric);
-        gitRuntimeMetrics.finish(runtimeMetric, {
-          success: metric.success,
-          timedOut,
-          ...(suspend?.spannedSuspend
-            ? { spannedSuspend: true, suspendGapMs: suspend.suspendGapMs }
-            : {}),
-        });
-      };
-
-      const settleTimeoutTrace = (
-        exitCode: number | null,
-        signal: NodeJS.Signals | null,
-        suspend?: { spannedSuspend: boolean; suspendGapMs: number },
-      ) => {
-        settleGitCommandTrace(commandTrace, {
-          outcome: "timed_out",
-          exitCode,
-          signal,
-          ...(suspend?.spannedSuspend
-            ? { spannedSuspend: true, suspendGapMs: suspend.suspendGapMs }
-            : {}),
-        });
       };
 
       const markProcessExited = (exitCode: number | null, signal: NodeJS.Signals | null) => {
         if (processExit) return;
         processExit = { exitCode, signal };
         const timedOut = timeoutError !== null;
-        const suspend = sharedSuspendGapDetector.measureOverlap(
-          submittedMonotonicMs,
-          performance.now(),
-        );
-        finishMetricOnce(
-          {
-            args,
-            cwd: options.cwd,
-            startedAtMs: startedAt,
-            durationMs: Date.now() - startedAt,
-            exitCode,
-            signal,
-            success:
-              !timedOut && !processError && (truncated || acceptExitCodes.includes(exitCode ?? -1)),
-          },
-          timedOut,
-          suspend,
-        );
+        finishMetricOnce({
+          args,
+          cwd: options.cwd,
+          startedAtMs: startedAt,
+          durationMs: Date.now() - startedAt,
+          exitCode,
+          signal,
+          success:
+            !timedOut && !processError && (truncated || acceptExitCodes.includes(exitCode ?? -1)),
+        });
         releaseProcessSlot();
-        if (timedOut) {
-          settleTimeoutTrace(exitCode, signal, suspend);
-        }
       };
 
       const rejectSpawnFailure = (error: unknown) => {
         processError = error instanceof Error ? error : new Error(String(error));
         markProcessExited(null, null);
-        const suspend = sharedSuspendGapDetector.measureOverlap(
-          submittedMonotonicMs,
-          performance.now(),
-        );
-        settleGitCommandTrace(commandTrace, {
-          outcome: "spawn_error",
-          exitCode: null,
-          signal: null,
-          ...(suspend.spannedSuspend
-            ? { spannedSuspend: true, suspendGapMs: suspend.suspendGapMs }
-            : {}),
-        });
         settle(() => reject(processError));
       };
 
@@ -466,10 +385,6 @@ function executeGitCommand<Output>(
           detached: process.platform !== "win32",
           stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
         });
-        spawnGitCommandTrace(commandTrace, child.pid);
-        if (commandTrace && child.pid === undefined) {
-          child.once("spawn", () => spawnGitCommandTrace(commandTrace, child.pid));
-        }
       } catch (error) {
         rejectSpawnFailure(error);
         return;
@@ -497,9 +412,6 @@ function executeGitCommand<Output>(
       timer = setTimeout(() => {
         timeoutError = new Error(`Git command timed out after ${timeout}ms: ${command}`);
         void terminate().finally(() => settle(() => reject(timeoutError)));
-        if (processExit) {
-          settleTimeoutTrace(processExit.exitCode, processExit.signal);
-        }
       }, timeout);
 
       stdout.on("data", (chunk: Buffer | string) => {
@@ -607,27 +519,9 @@ function executeGitCommand<Output>(
         }
 
         if (processError) {
-          settleGitCommandTrace(commandTrace, {
-            outcome: "spawn_error",
-            exitCode,
-            signal,
-            ...(suspend.spannedSuspend
-              ? { spannedSuspend: true, suspendGapMs: suspend.suspendGapMs }
-              : {}),
-          });
           settle(() => reject(processError));
           return;
         }
-
-        settleGitCommandTrace(commandTrace, {
-          outcome: "closed",
-          exitCode,
-          signal,
-          truncated,
-          ...(suspend.spannedSuspend
-            ? { spannedSuspend: true, suspendGapMs: suspend.suspendGapMs }
-            : {}),
-        });
 
         if (!truncated && !acceptExitCodes.includes(exitCode ?? -1)) {
           const stderrPreview = result.stderr.trim() || "(no stderr)";
@@ -657,12 +551,7 @@ function executeGitCommand<Output>(
       exited: spawned.then((scheduled) => scheduled.exited),
     };
   };
-  const promise = (submission.scheduler ?? gitProcessScheduler).run(startCommand, { priority });
-  gitRuntimeMetrics.observeLimiter(
-    gitProcessScheduler.activeCount,
-    gitProcessScheduler.pendingCount,
-  );
-  return promise;
+  return (submission.scheduler ?? gitProcessScheduler).run(startCommand, { priority });
 }
 
 interface GitLaunch {
@@ -706,8 +595,4 @@ export function runGitWithLiteralPaths(
 
 function formatGitCommand(args: string[]): string {
   return ["git", ...args].join(" ");
-}
-
-function getGitOperation(args: string[]): string {
-  return args[0] === "-c" ? (args[2] ?? "unknown") : (args[0] ?? "unknown");
 }

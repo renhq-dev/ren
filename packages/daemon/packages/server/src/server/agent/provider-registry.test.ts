@@ -524,19 +524,6 @@ test("builds registry with no overrides — same as built-in count", () => {
   expect(Object.keys(registry)).toHaveLength(AGENT_PROVIDER_DEFINITIONS.length);
 });
 
-test("includes mock provider only for development builds", () => {
-  expect(buildProviderRegistry(logger).mock).toBeUndefined();
-  expect(buildProviderRegistry(logger, { isDev: false }).mock).toBeUndefined();
-
-  const registry = buildProviderRegistry(logger, { isDev: true });
-
-  expect(registry.mock).toMatchObject({
-    id: "mock",
-    label: "Mock Load Test",
-    defaultModeId: "load-test",
-  });
-});
-
 test("built-in override applies command", () => {
   buildProviderRegistry(logger, {
     providerOverrides: {
@@ -646,7 +633,6 @@ test("new provider extending codex archives and unarchives its native sessions",
 
 test("launch-wrap support comes from the provider contract and follows extends", () => {
   const registry = buildProviderRegistry(logger, {
-    isDev: true,
     providerOverrides: {
       "my-claude": { extends: "claude", label: "My Claude" },
       "my-acp": { extends: "acp", label: "My ACP", command: ["my-acp", "--acp"] },
@@ -663,8 +649,6 @@ test("launch-wrap support comes from the provider contract and follows extends",
     opencode: true,
     pi: true,
     omp: true,
-    mock: false,
-    "mock-slow": false,
     "my-claude": true,
     "my-acp": true,
   });

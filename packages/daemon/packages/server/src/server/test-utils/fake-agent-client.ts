@@ -118,6 +118,7 @@ interface FakeAgentSessionOptions {
   onInterrupt?: () => void;
   beforeSetMode?: (modeId: string) => Promise<void>;
   historyEvents?: readonly AgentStreamEvent[];
+  resolveAssistantText?: (prompt: string) => string | undefined;
 }
 
 export interface TestAgentClientOptions {
@@ -131,6 +132,7 @@ export interface TestAgentClientOptions {
   beforeSetMode?: (modeId: string) => Promise<void>;
   supportsMcpServers?: boolean;
   historyEvents?: readonly AgentStreamEvent[];
+  resolveAssistantText?: (prompt: string) => string | undefined;
 }
 
 function createDeferred<T>(): Deferred<T> {
@@ -408,6 +410,7 @@ class FakeAgentSession implements AgentSession {
   private readonly onStartTurn: TestAgentClientOptions["onStartTurn"];
   private readonly beforeTurnComplete: ((prompt: AgentPromptInput) => Promise<void>) | undefined;
   private readonly historyEvents: readonly AgentStreamEvent[] | undefined;
+  private readonly resolveAssistantText: ((prompt: string) => string | undefined) | undefined;
 
   constructor(options: FakeAgentSessionOptions) {
     this.capabilities = {
@@ -425,6 +428,7 @@ class FakeAgentSession implements AgentSession {
     this.onStartTurn = options.onStartTurn;
     this.beforeTurnComplete = options.beforeTurnComplete;
     this.historyEvents = options.historyEvents;
+    this.resolveAssistantText = options.resolveAssistantText;
     this.historyPath = path.join(
       tmpdir(),
       "ren-fake-provider-history",
@@ -1101,6 +1105,10 @@ class FakeAgentSession implements AgentSession {
   }
 
   private buildAssistantText(prompt: string): string {
+    const custom = this.resolveAssistantText?.(prompt);
+    if (custom !== undefined) {
+      return custom;
+    }
     const lower = prompt.toLowerCase();
 
     // Special-case for tests that ask the agent to run pwd but use a placeholder in the
@@ -1352,6 +1360,7 @@ class FakeAgentClient implements AgentClient {
       onInterrupt: this.options.onInterrupt,
       beforeSetMode: this.options.beforeSetMode,
       historyEvents: this.options.historyEvents,
+      resolveAssistantText: this.options.resolveAssistantText,
     });
   }
 
@@ -1383,6 +1392,7 @@ class FakeAgentClient implements AgentClient {
       onInterrupt: this.options.onInterrupt,
       beforeSetMode: this.options.beforeSetMode,
       historyEvents: this.options.historyEvents,
+      resolveAssistantText: this.options.resolveAssistantText,
     });
   }
 

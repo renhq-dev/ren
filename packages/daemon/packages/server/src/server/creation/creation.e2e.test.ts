@@ -17,7 +17,6 @@ import type {
   SessionOutboundMessage,
 } from "@ren/protocol/messages";
 import type { AgentClient, AgentPromptInput, AgentTimelineItem } from "../agent/agent-sdk-types.js";
-import { MockLoadTestAgentClient } from "../agent/providers/mock-load-test-agent.js";
 import { readImageDimensions } from "../agent/image-dimensions.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { createTestAgentClient, createTestAgentClients } from "../test-utils/fake-agent-client.js";
@@ -412,6 +411,45 @@ test("combined worktree and agent creation owns setup on the workspace and repla
   }
 }, 60000);
 
+function resolveStructuredMetadataPrompt(prompt: string): string | undefined {
+  const hasBranchNamePrompt =
+    prompt.includes("Generate a title and a git branch name for a coding agent") &&
+    (prompt.includes("Return JSON only with fields 'title' and 'branch'.") ||
+      prompt.includes('"title"') ||
+      prompt.includes('"branch"'));
+  if (
+    !hasBranchNamePrompt &&
+    !(
+      prompt.includes("You must respond with JSON only that matches this JSON Schema") &&
+      prompt.includes('"title"') &&
+      prompt.includes('"branch"')
+    )
+  ) {
+    return undefined;
+  }
+  const seed =
+    prompt.match(/<user-prompt>\n([\s\S]*?)\n<\/user-prompt>/)?.[1]?.trim() ??
+    prompt.match(/<attachments>\n([\s\S]*?)\n<\/attachments>/)?.[1]?.trim() ??
+    "";
+  const firstLine =
+    seed
+      .split("\n")
+      .find((line) => line.trim().length > 0)
+      ?.trim() ?? "Mock task";
+  const title = firstLine
+    .replace(/^["'`]+|["'`]+$/g, "")
+    .replace(/\s+/g, " ")
+    .slice(0, 80)
+    .trim();
+  const branch =
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 100) || "mock-task";
+  return JSON.stringify({ title: title || "Mock task", branch });
+}
+
 test.each([
   ["workspace.create", "directory", "manual"],
   ["workspace.create", "directory", "automatic"],
@@ -429,8 +467,11 @@ test.each([
         renHomeRoot: root,
         workDir: cwd,
         cleanup: false,
-        isDev: true,
-        agentClients: { mock: new MockLoadTestAgentClient() },
+        agentClients: {
+          claude: createTestAgentClient("claude", {
+            resolveAssistantText: resolveStructuredMetadataPrompt,
+          }),
+        },
       });
       const client = new DaemonClient({
         url: `ws://127.0.0.1:${daemon.port}/ws`,
@@ -442,13 +483,13 @@ test.each([
         await client.connect();
         if (mode === "manual") {
           await client.patchDaemonConfig({
-            metadataGeneration: { providers: [{ provider: "mock", model: "ten-second-stream" }] },
+            metadataGeneration: { providers: [{ provider: "claude", model: "sonnet" }] },
           });
         }
         const agent = {
-          provider: "mock",
+          provider: "claude",
           cwd: sourceKind === "managed_directory" ? "" : cwd,
-          model: "ten-second-stream",
+          model: "sonnet",
           initialPrompt: "",
           images: [
             {
@@ -502,32 +543,29 @@ test.each([
     await mkdir(cwd);
     if (kind === "worktree") await initializeSetupRepository(cwd);
     const internalModels: Array<string | undefined> = [];
-    class RecordingMockClient extends MockLoadTestAgentClient {
-      override async createSession(
-        config: Parameters<MockLoadTestAgentClient["createSession"]>[0],
-        context?: Parameters<MockLoadTestAgentClient["createSession"]>[1],
-      ) {
-        if (config.internal) {
-          internalModels.push(config.model);
-        }
-        return super.createSession(config, context);
-      }
-    }
     try {
       const daemon = await createCreationDaemon({
         renHomeRoot: root,
         workDir: cwd,
         cleanup: false,
-        isDev: true,
-        agentClients: { mock: new RecordingMockClient() },
+        agentClients: {
+          opencode: createTestAgentClient("opencode", {
+            beforeCreateSession: async (config) => {
+              if (config.internal) {
+                internalModels.push(config.model);
+              }
+            },
+            resolveAssistantText: resolveStructuredMetadataPrompt,
+          }),
+        },
       });
       const client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
       try {
         await client.connect();
         const draft = {
-          provider: "mock",
+          provider: "opencode",
           cwd,
-          model: "ten-second-stream",
+          model: "test-model-alt",
           initialPrompt: '"Plan a library visit"',
         };
         const workspaceId =
@@ -554,7 +592,7 @@ test.each([
             { timeout: 5000 },
           )
           .toBe("Plan a library visit");
-        expect(internalModels).toEqual(["ten-second-stream"]);
+        expect(internalModels).toEqual(["test-model-alt"]);
       } finally {
         await client.close();
         await daemon.close();

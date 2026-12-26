@@ -1,5 +1,5 @@
-import { flushGitCommandTrace } from "../utils/git-command-trace.js";
 import {
+  getGitCommandMetrics,
   runWithGitCommandPriority,
   startGitCommandMetrics,
   stopGitCommandMetrics,
@@ -801,10 +801,7 @@ test.skipIf(process.platform !== "linux")(
     for (let index = 0; index < 5100; index++) {
       mkdirSync(path.join(cwd, `generated-${index}`));
     }
-    const trace = path.join(root, "git.jsonl");
-    writeFileSync(trace, "");
-    const previousTrace = process.env.REN_DAEMON_GIT_TRACE_FILE;
-    process.env.REN_DAEMON_GIT_TRACE_FILE = trace;
+    startGitCommandMetrics();
     let degraded = false;
     let suspended = false;
     const logger = pino(
@@ -824,10 +821,7 @@ test.skipIf(process.platform !== "linux")(
     );
     const service = new WorkspaceGitServiceImpl({ logger, renHome: path.join(root, "home") });
     const subscription = service.registerWorkspace({ cwd }, () => {});
-    const commandCount = async () => {
-      await flushGitCommandTrace();
-      return readFileSync(trace, "utf8").trim().split("\n").filter(Boolean).length;
-    };
+    const commandCount = () => getGitCommandMetrics().submitted;
     try {
       await expect
         .poll(
@@ -848,15 +842,15 @@ test.skipIf(process.platform !== "linux")(
       await expect
         .poll(() => service.getMetrics().workspaceRefreshInFlightCount, { timeout: 15_000 })
         .toBe(0);
-      const commandsWhileMissing = await commandCount();
+      const commandsWhileMissing = commandCount();
       await service.getSnapshot(cwd, {
         force: true,
         reason: "refresh-button",
       });
       await service.refresh(cwd);
-      expect(await commandCount()).toBe(commandsWhileMissing);
+      expect(commandCount()).toBe(commandsWhileMissing);
       await new Promise((resolve) => setTimeout(resolve, 16_000));
-      expect(await commandCount()).toBe(commandsWhileMissing);
+      expect(commandCount()).toBe(commandsWhileMissing);
 
       initializeRepo("restored");
       const snapshot = await service.getSnapshot(cwd, {
@@ -873,10 +867,11 @@ test.skipIf(process.platform !== "linux")(
     } finally {
       subscription.unsubscribe();
       await service.dispose();
-      // The diagnostic sink outlives Git commands and owns writes into this fixture.
-      await flushGitCommandTrace();
-      if (previousTrace === undefined) delete process.env.REN_DAEMON_GIT_TRACE_FILE;
-      else process.env.REN_DAEMON_GIT_TRACE_FILE = previousTrace;
+      await waitForGitCommandMetricsIdle({ quietMs: 50, timeoutMs: 5_000 }).catch(() => undefined);
+      try {
+        stopGitCommandMetrics();
+      } catch {
+      }
     }
   },
   60_000,

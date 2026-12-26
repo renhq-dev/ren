@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
 import { createTestRenDaemon, type TestRenDaemon } from "../test-utils/ren-daemon.js";
-import { DaemonClient } from "../test-utils/daemon-client.js";
+import { DaemonClient, waitForAgentState } from "../test-utils/daemon-client.js";
 
 function agentCommand(
   action: "logs" | "wait",
@@ -159,7 +159,7 @@ test("logs --follow preserves the same assistant text as one-shot logs", async (
       command: agentCommand("logs", { daemon, agentId: agent.id }),
       emit: async () => {
         await client.sendMessage(agent.id, "respond with exactly: ren-pr-cycle 한국어 보고서");
-        await client.waitForAgentUpsert(agent.id, (snapshot) => snapshot.status === "idle", 20_000);
+        await waitForAgentState(client, agent.id, (snapshot) => snapshot.status === "idle", 20_000);
         const transcript = await client.fetchAgentTimeline(agent.id, {
           direction: "tail",
           limit: 100,

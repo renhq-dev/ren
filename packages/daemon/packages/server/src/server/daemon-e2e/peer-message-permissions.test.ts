@@ -9,7 +9,7 @@ import { OpenCodeV2AgentClient } from "../agent/providers/opencode/v2/agent.js";
 import { V2Harness } from "../agent/providers/opencode/test-utils/v2-harness.js";
 import { createTestAgentClients } from "../test-utils/fake-agent-client.js";
 import { createTestRenDaemon } from "../test-utils/ren-daemon.js";
-import { DaemonClient } from "../test-utils/daemon-client.js";
+import { DaemonClient, waitForAgentState } from "../test-utils/daemon-client.js";
 
 async function createQuestionHarness() {
   const artifacts = path.resolve(".artifacts");
@@ -75,7 +75,7 @@ async function createQuestionHarness() {
       fields: [{ key: "color", title: "Color", type: "string" }],
     };
     runtime.push({ id: "question-created", created: 2, type: "form.created", data: { form } });
-    await client.waitForAgentUpsert(recipient.id, (agent) =>
+    await waitForAgentState(client, recipient.id, (agent) =>
       (agent.pendingPermissions ?? []).some((request) => request.id === "color-question"),
     );
     return {
@@ -115,7 +115,8 @@ test("an agent-sourced steer leaves the question pending and answerable", async 
       behavior: "allow",
       updatedInput: { answers: { Color: "Blue" } },
     });
-    await client.waitForAgentUpsert(
+    await waitForAgentState(
+      client,
       recipient.id,
       (agent) => (agent.pendingPermissions ?? []).length === 0 && agent.status === "idle",
     );

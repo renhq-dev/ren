@@ -410,16 +410,54 @@ describe("runGitCommand", () => {
   });
 
   it("binds queue provenance to a Git command runner", async () => {
-    const { createRunGitCommand, snapshotGitCommandRuntimeMetrics } = await loadRunGitCommand(1);
+    const { createRunGitCommand, startGitCommandMetrics, stopGitCommandMetrics } =
+      await loadRunGitCommand(1);
     enqueueSpawnBehaviors({ stdoutData: "ok" });
 
-    const runWorkspaceRefreshGitCommand = createRunGitCommand("workspace-refresh:watch");
-    await runWorkspaceRefreshGitCommand(["status"], { cwd: process.cwd() });
+    startGitCommandMetrics();
+    try {
+      const runWorkspaceRefreshGitCommand = createRunGitCommand("workspace-refresh:watch");
+      await runWorkspaceRefreshGitCommand(["status"], { cwd: process.cwd() });
 
-    expect(snapshotGitCommandRuntimeMetrics()).toMatchObject({
-      provenanceTop: [["workspace-refresh:watch", 1]],
-      pendingProvenanceTop: [],
-      activeProvenanceTop: [],
+      const metrics = stopGitCommandMetrics();
+      expect(metrics.submissions).toEqual([
+        expect.objectContaining({
+          args: ["status"],
+          provenance: "workspace-refresh:watch",
+        }),
+      ]);
+    } catch (error) {
+      try {
+        stopGitCommandMetrics();
+      } catch {
+      }
+      throw error;
+    }
+  });
+
+  it("does not accumulate command metrics across repeated invocations when metrics are stopped", async () => {
+    const { runGitCommand, getGitCommandMetrics } = await loadRunGitCommand(4);
+    const total = 200;
+    enqueueSpawnBehaviors(
+      ...Array.from({ length: total }, (_, index) => ({ stdoutData: `ok-${index}` })),
+    );
+
+    for (let index = 0; index < total; index += 1) {
+      const result = await runGitCommand(["status"], { cwd: process.cwd() });
+      expect(result.stdout).toBe(`ok-${index}`);
+    }
+
+    expect(getGitCommandMetrics()).toEqual({
+      commands: [],
+      submissions: [],
+      submitted: 0,
+      started: 0,
+      completed: 0,
+      active: 0,
+      pending: 0,
+      total: 0,
+      failed: 0,
+      maxConcurrent: 0,
     });
   });
 

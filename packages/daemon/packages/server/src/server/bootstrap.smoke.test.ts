@@ -31,10 +31,7 @@ import { createTestAgentClients } from "./test-utils/fake-agent-client.js";
 import { DaemonClient } from "./test-utils/daemon-client.js";
 import { isPlatform } from "../test-utils/platform.js";
 import { findFreePort } from "../test-utils/free-port.js";
-import {
-  configureGitProcessPolicy,
-  snapshotGitCommandRuntimeMetrics,
-} from "../utils/run-git-command.js";
+import { configureGitProcessPolicy, getGitProcessPolicy } from "../utils/run-git-command.js";
 import { DEFAULT_GIT_PROCESS_POLICY } from "../utils/git-process-scheduler.js";
 
 interface HeldAgentClose {
@@ -336,8 +333,8 @@ describe("ren-daemon daemon bootstrap", () => {
           })
         ).status,
       ).toBe(404);
-      expect(snapshotGitCommandRuntimeMetrics()).toMatchObject({
-        concurrencyLimit: 1,
+      expect(getGitProcessPolicy()).toMatchObject({
+        maxProcessConcurrency: 1,
         maxProcessesPerSecond: 5,
       });
       await expect(

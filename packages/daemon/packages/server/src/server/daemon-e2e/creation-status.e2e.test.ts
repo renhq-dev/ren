@@ -1,13 +1,17 @@
 import { expect, test } from "vitest";
 import { createDaemonTestContext } from "../test-utils/index.js";
-import { MockLoadTestAgentClient } from "../agent/providers/mock-load-test-agent.js";
+import { createTestAgentClients } from "../test-utils/fake-agent-client.js";
 import type { AgentSnapshotPayload } from "../messages.js";
 
 test("creation never regresses a running subscription to the pre-prompt idle snapshot", async () => {
+  const holdTurn = Promise.withResolvers<void>();
   const ctx = await createDaemonTestContext({
-    agentClients: { mock: new MockLoadTestAgentClient() },
+    agentClients: createTestAgentClients({
+      beforeTurnComplete: async () => {
+        await holdTurn.promise;
+      },
+    }),
     mcpEnabled: false,
-    isDev: true,
   });
   try {
     const workspace = await ctx.client.createWorkspace({
@@ -37,7 +41,7 @@ test("creation never regresses a running subscription to the pre-prompt idle sna
     }
     const agent = await ctx.client.createAgent({
       workspaceId: workspace.workspace.id,
-      provider: "mock",
+      provider: "codex",
       cwd: ctx.daemon.workDir,
       initialPrompt: "Work on this task",
     });
@@ -59,6 +63,7 @@ test("creation never regresses a running subscription to the pre-prompt idle sna
     );
     expect(timestamps).toEqual([...timestamps].sort((a, b) => a - b));
   } finally {
+    holdTurn.resolve();
     await ctx.cleanup();
   }
 }, 60_000);

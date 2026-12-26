@@ -20,7 +20,8 @@ import {
 } from "../utils/checkout-git.js";
 import {
   runGitCommand as runGitCommandReal,
-  snapshotGitCommandRuntimeMetrics,
+  startGitCommandMetrics,
+  stopGitCommandMetrics,
 } from "../utils/run-git-command.js";
 import {
   getWorkspaceGitObservationReensurePhaseMs,
@@ -355,7 +356,7 @@ describe("WorkspaceGitServiceImpl primitive refresh entrypoint", () => {
       ],
       { cwd: repoDir, stdio: "pipe" },
     );
-    snapshotGitCommandRuntimeMetrics();
+    startGitCommandMetrics();
     const service = createService({
       getCheckoutSnapshotFacts: getCheckoutSnapshotFactsUncached as never,
       getCheckoutStatus: getCheckoutStatusUncached as never,
@@ -367,12 +368,16 @@ describe("WorkspaceGitServiceImpl primitive refresh entrypoint", () => {
         reason: "provenance-test",
       });
 
-      const metrics = snapshotGitCommandRuntimeMetrics();
+      const metrics = stopGitCommandMetrics();
       expect(metrics.submitted).toBeGreaterThan(0);
-      expect(metrics.provenanceTop).toEqual([
-        ["workspace-refresh:provenance-test", metrics.submitted],
-      ]);
+      expect(metrics.submissions.every((s) => s.provenance === "workspace-refresh:provenance-test")).toBe(
+        true,
+      );
     } finally {
+      try {
+        stopGitCommandMetrics();
+      } catch {
+      }
       service.dispose();
       rmSync(tempDir, { recursive: true, force: true });
     }

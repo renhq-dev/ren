@@ -45,15 +45,12 @@ import { OmpAgentClient } from "./providers/omp/agent.js";
 import type { OmpRuntime } from "./providers/omp/runtime.js";
 import { PiRpcAgentClient } from "./providers/pi/agent.js";
 import { TraeACPAgentClient } from "./providers/trae-acp-agent.js";
-import { MockLoadTestAgentClient } from "./providers/mock-load-test-agent.js";
-import { MockSlowProviderClient } from "./providers/mock-slow-provider.js";
 import { convertLegacyOptions } from "./option-controls.js";
 import { mergeProviderOptions } from "./provider-options.js";
 import { findAcpCatalogEntry } from "@ren/protocol/acp-catalog";
 import {
   AGENT_PROVIDER_DEFINITIONS,
   BUILTIN_PROVIDER_IDS,
-  DEV_AGENT_PROVIDER_DEFINITIONS,
   getAgentProviderDefinition,
   type AgentProviderDefinition,
 } from "@ren/protocol/provider-manifest";
@@ -216,8 +213,6 @@ const PROVIDER_CLIENT_FACTORIES: Record<string, ProviderClientFactory> = {
       runtimeSettings,
       runtime: options?.ompRuntime,
     }),
-  mock: (logger) => new MockLoadTestAgentClient(logger),
-  "mock-slow": () => new MockSlowProviderClient(),
 };
 
 function getCursorACPCommand(
@@ -834,15 +829,10 @@ function buildResolvedBuiltinProviders(
     BuildProviderRegistryOptions,
     "workspaceGitService" | "managedProcesses" | "ompRuntime" | "openCodeBridge"
   >,
-  isDev: boolean,
 ): Map<string, ResolvedProvider> {
   const resolvedProviders = new Map<string, ResolvedProvider>();
 
-  const definitions = isDev
-    ? [...AGENT_PROVIDER_DEFINITIONS, ...DEV_AGENT_PROVIDER_DEFINITIONS]
-    : AGENT_PROVIDER_DEFINITIONS;
-
-  for (const definition of definitions) {
+  for (const definition of AGENT_PROVIDER_DEFINITIONS) {
     const override = providerOverrides[definition.id];
     const factory = getProviderClientFactory(definition.id);
     resolvedProviders.set(
@@ -985,17 +975,12 @@ export function buildProviderRegistry(
 ): Record<AgentProvider, ProviderDefinition> {
   const runtimeSettings = options?.runtimeSettings;
   const providerOverrides = options?.providerOverrides ?? {};
-  const resolvedProviders = buildResolvedBuiltinProviders(
-    providerOverrides,
-    runtimeSettings,
-    {
-      workspaceGitService: options?.workspaceGitService,
-      managedProcesses: options?.managedProcesses,
-      ompRuntime: options?.ompRuntime,
-      openCodeBridge: options?.openCodeBridge,
-    },
-    options?.isDev === true,
-  );
+  const resolvedProviders = buildResolvedBuiltinProviders(providerOverrides, runtimeSettings, {
+    workspaceGitService: options?.workspaceGitService,
+    managedProcesses: options?.managedProcesses,
+    ompRuntime: options?.ompRuntime,
+    openCodeBridge: options?.openCodeBridge,
+  });
   for (const [provider, definition] of Object.entries(options?.pluginProviders ?? {})) {
     if (resolvedProviders.has(provider)) {
       throw new Error(`Plugin provider '${provider}' conflicts with a built-in provider`);
