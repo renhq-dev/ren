@@ -10,9 +10,11 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: pre;
   }
 
   .extension {
     flex-shrink: 0;
+    white-space: pre;
   }
 }

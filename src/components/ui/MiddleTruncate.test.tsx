@@ -1,3 +1,4 @@
+import { For } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CopyPathButton } from "./FileActions";
@@ -18,6 +19,11 @@ describe("splitMiddleText", () => {
     const samples = [
       "main",
       "report.pdf",
+      "Default branch",
+      "Pasted text",
+      "Screen Shot 2026.png",
+      "a b c d e f g h",
+      "foo  bar  baz.txt",
       "feat/split",
       "feature/continuity-mobile-v",
       "list-日本語名称",
@@ -60,10 +66,52 @@ describe("splitMiddleText", () => {
     expect(splitMiddleText("feat/very-long-branch-name-for-testing-on-360px").end).toBe("-360px");
     expect(splitMiddleText("feat/ds-continuity-mobile-stepper").end).toBe("-stepper");
     expect(splitMiddleText("report.pdf")).toEqual({ start: "report", end: ".pdf" });
+    expect(splitMiddleText("Default branch")).toEqual({ start: "Default ", end: "branch" });
+    expect(splitMiddleText("Pasted text")).toEqual({ start: "Pasted ", end: "text" });
+    expect(splitMiddleText("Screen Shot 2026.png")).toEqual({
+      start: "Screen Shot ",
+      end: "2026.png",
+    });
+    expect(splitMiddleText("a b c d e f g h")).toEqual({
+      start: "a b c d e",
+      end: " f g h",
+    });
+    expect(splitMiddleText("foo  bar  baz.txt")).toEqual({
+      start: "foo  bar  baz",
+      end: ".txt",
+    });
   });
 });
 
 describe("MiddleTruncate", () => {
+  it("keeps boundary and consecutive spaces intact across split spans and tooltips", () => {
+    const samples = [
+      "Default branch",
+      "Pasted text",
+      "Screen Shot 2026.png",
+      "a b c d e f g h",
+      "foo  bar  baz.txt",
+    ];
+    dispose = render(
+      () => (
+        <div>
+          <For each={samples}>{(text) => <MiddleTruncate text={text} tooltip />}</For>
+        </div>
+      ),
+      document.body,
+    );
+    const items = Array.from(document.body.firstElementChild!.children) as HTMLElement[];
+    expect(items).toHaveLength(samples.length);
+    for (const [index, text] of samples.entries()) {
+      const el = items[index]!;
+      expect(el.getAttribute("translate")).toBe("no");
+      expect(el.textContent).toBe(text);
+      expect(el.getAttribute("data-tooltip")).toBe(text);
+      expect(el.getAttribute("data-tooltip-overflow")).toBe("true");
+      expect(el.children).toHaveLength(2);
+      expect(`${el.children[0]?.textContent ?? ""}${el.children[1]?.textContent ?? ""}`).toBe(text);
+    }
+  });
   it("applies translate=no, preserves full accessible/selectable text, and wires overflow tooltip", () => {
     const fullPath = "~/Developer/ren/src/components/ui/MiddleTruncate.tsx";
     dispose = render(() => <MiddleTruncate text={fullPath} tooltip />, document.body);

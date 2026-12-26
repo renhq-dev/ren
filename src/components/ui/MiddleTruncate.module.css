@@ -16,10 +16,11 @@
     flex: 0 1 auto;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: pre;
   }
 
   .end {
     flex: 0 0 auto;
-    white-space: nowrap;
+    white-space: pre;
   }
 }
