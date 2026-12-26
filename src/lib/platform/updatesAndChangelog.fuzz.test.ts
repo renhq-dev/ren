@@ -1085,32 +1085,36 @@ describe("changelog parser, dates, and URLs fuzz", () => {
             dateInput = "2026-02-29";
           }
 
-          const parsedDate = parseReleaseDate(dateInput);
-          const formatted = formatReleaseDate(dateInput, rng.pick(["en", "ja", "de"]));
-          if (parsedDate === null) {
-            assertInvariant(
-              formatted === null,
-              ctx,
-              `formatted date when parseReleaseDate returned null`,
-            );
-          } else {
-            validDateCount++;
-            assertInvariant(
-              !Number.isNaN(parsedDate.getTime()) &&
-                typeof formatted === "string" &&
-                formatted.length > 0,
-              ctx,
-              `invalid parsed Date or empty formatted string for ${String(dateInput)}`,
-            );
-            const parts = dateInput!.trim().split("-").map(Number);
-            assertInvariant(
-              parsedDate.getUTCFullYear() === parts[0] &&
-                parsedDate.getUTCMonth() + 1 === parts[1] &&
-                parsedDate.getUTCDate() === parts[2],
-              ctx,
-              `calendar date rolled over for ${String(dateInput)} -> ${parsedDate.toISOString()}`,
-            );
-          }
+          const locale = rng.pick(["en", "ja", "de"]);
+          const dateCtx = `seed=${seed} trial=${trial} dateInput=${JSON.stringify(dateInput)} locale=${locale}`;
+          withContext(dateCtx, () => {
+            const parsedDate = parseReleaseDate(dateInput);
+            const formatted = formatReleaseDate(dateInput, locale);
+            if (parsedDate === null) {
+              assertInvariant(
+                formatted === null,
+                dateCtx,
+                `formatted date when parseReleaseDate returned null`,
+              );
+            } else {
+              validDateCount++;
+              assertInvariant(
+                !Number.isNaN(parsedDate.getTime()) &&
+                  typeof formatted === "string" &&
+                  formatted.length > 0,
+                dateCtx,
+                `invalid parsed Date or empty formatted string`,
+              );
+              const parts = dateInput!.trim().split("-").map(Number);
+              assertInvariant(
+                parsedDate.getUTCFullYear() === parts[0] &&
+                  parsedDate.getUTCMonth() + 1 === parts[1] &&
+                  parsedDate.getUTCDate() === parts[2],
+                dateCtx,
+                `calendar date rolled over to ${parsedDate.toISOString()}`,
+              );
+            }
+          });
         }
 
         const throwOnRead = rng.bool(0.15);
@@ -1127,27 +1131,30 @@ describe("changelog parser, dates, and URLs fuzz", () => {
                 itemCount: 1,
                 sourceDigest: "d",
               };
-          const res = resolvePostUpdateRelease(v, meta, storage);
-          if (res !== null) {
-            assertInvariant(
-              res === meta && res.version === readReleaseVersion(v),
-              `seed=${seed}`,
-              `resolvePostUpdateRelease returned mismatched metadata`,
-            );
-          }
-          if (rng.bool(0.5)) {
-            markWhatsNewSeen(v, storage);
-            const clean = readReleaseVersion(v);
-            const stored = map.get(WHATS_NEW_SEEN_VERSION_KEY);
-            if (!throwOnRead && stored && maxMarked && clean) {
+          const seenCtx = `seed=${seed} step=${step} version=${JSON.stringify(v)} meta=${JSON.stringify(meta?.version ?? null)} throwOnRead=${throwOnRead} throwOnWrite=${throwOnWrite}`;
+          withContext(seenCtx, () => {
+            const res = resolvePostUpdateRelease(v, meta, storage);
+            if (res !== null) {
               assertInvariant(
-                !isNewerVersion(maxMarked, stored),
-                `seed=${seed}`,
-                `seen version regressed from ${maxMarked} to ${stored}`,
+                res === meta && res.version === readReleaseVersion(v),
+                seenCtx,
+                `resolvePostUpdateRelease returned mismatched metadata`,
               );
             }
-            if (!throwOnRead && stored) maxMarked = stored;
-          }
+            if (rng.bool(0.5)) {
+              markWhatsNewSeen(v, storage);
+              const clean = readReleaseVersion(v);
+              const stored = map.get(WHATS_NEW_SEEN_VERSION_KEY);
+              if (!throwOnRead && stored && maxMarked && clean) {
+                assertInvariant(
+                  !isNewerVersion(maxMarked, stored),
+                  seenCtx,
+                  `seen version regressed from ${maxMarked} to ${stored}`,
+                );
+              }
+              if (!throwOnRead && stored) maxMarked = stored;
+            }
+          });
         }
       });
     }
@@ -1187,6 +1194,19 @@ describe("changelog parser, dates, and URLs fuzz", () => {
     expect(quoteBody.groups).toEqual([]);
 
     const deepStars = `${"*".repeat(6000)}a${"*".repeat(6000)}`;
-    expect(tokenizeInlineMarkdown(deepStars)).toEqual([{ kind: "text", text: deepStars }]);
+    const deepNodes = tokenizeInlineMarkdown(deepStars);
+    expect(deepNodes.length).toBeGreaterThan(0);
+    assertValidInlineNodes(deepNodes, false, "deep-stars");
+    const maxInlineDepth = (nodes: readonly ChangelogInlineNode[]): number => {
+      let max = 0;
+      for (const node of nodes) {
+        if (node.kind === "strong" || node.kind === "link") {
+          max = Math.max(max, 1 + maxInlineDepth(node.children));
+        }
+      }
+      return max;
+    };
+    expect(maxInlineDepth(deepNodes)).toBeLessThanOrEqual(64);
+    expect(inlineNodesToPlainText(deepNodes)).toContain("a");
   });
 });

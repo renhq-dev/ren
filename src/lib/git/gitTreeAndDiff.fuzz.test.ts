@@ -423,25 +423,14 @@ describe("fileTree fuzz", () => {
 
           for (let step = 0; step < 18; step++) {
             const op = rng.int(5);
-            if (folderKeys.length > 0) {
-              const target = rng.pick(folderKeys);
-              if (op === 0) {
-                navHistory.push(`toggle(${target})`);
-                collapseState.toggle(target);
-              } else if (op === 1) {
-                navHistory.push(`collapse(${target})`);
-                collapseState.collapse(target);
-              } else if (op === 2) {
-                navHistory.push(`expand(${target})`);
-                collapseState.expand(target);
-              } else if (op === 3) {
-                navHistory.push(`expandMany(${target})`);
-                collapseState.expandMany([target]);
-              } else {
-                const nextScope = rng.pick(["s1", "s2"]);
-                navHistory.push(`scope(${nextScope})`);
-                setScope(nextScope);
-              }
+            const target = folderKeys.length > 0 ? rng.pick(folderKeys) : null;
+            const nextScope = rng.pick(["s1", "s2"]);
+            if (target !== null) {
+              if (op === 0) navHistory.push(`toggle(${target})`);
+              else if (op === 1) navHistory.push(`collapse(${target})`);
+              else if (op === 2) navHistory.push(`expand(${target})`);
+              else if (op === 3) navHistory.push(`expandMany(${target})`);
+              else navHistory.push(`scope(${nextScope})`);
             }
 
             const selectedPath = rng.bool(0.3) ? null : rng.pick(files).path;
@@ -459,6 +448,14 @@ describe("fileTree fuzz", () => {
             const ctx = `${baseCtx} step=${step} key=${JSON.stringify(key)} idx=${idx} ops=${navHistory.join(" -> ")}`;
 
             withContext(ctx, () => {
+              if (target !== null) {
+                if (op === 0) collapseState.toggle(target);
+                else if (op === 1) collapseState.collapse(target);
+                else if (op === 2) collapseState.expand(target);
+                else if (op === 3) collapseState.expandMany([target]);
+                else setScope(nextScope);
+              }
+
               const visible = flattenVisibleNavItems([tree], collapseState.collapsed());
               const visibleKeys = new Set(visible.map((item) => item.key));
               assertInvariant(
@@ -565,12 +562,14 @@ describe("fileTree fuzz", () => {
     const dupTree = buildFileTree([
       { path: "src/a.ts" },
       { path: "src/a.ts" },
-      { path: "src/a.ts" },
+      { path: "src/a.ts#1" },
     ]);
     const visible = flattenVisibleNavItems([dupTree], new Set());
     const fileKeys = visible.filter((item) => item.kind === "file").map((item) => item.key);
     expect(fileKeys[0]).toBe(fileNodeKey("src/a.ts"));
+    expect(fileKeys[2]).toBe(fileNodeKey("src/a.ts#1"));
     expect(new Set(fileKeys).size).toBe(3);
+    expect(resolveTreeTabbableKey(visible, null, "src/a.ts#1", [])).toBe(fileNodeKey("src/a.ts#1"));
     for (const key of fileKeys) {
       expect(key.includes("\0")).toBe(false);
     }

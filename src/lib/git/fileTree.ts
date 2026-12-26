@@ -115,10 +115,10 @@ function claimUniqueKey(usedKeys: Set<string>, baseKey: string): string {
     return baseKey;
   }
   let suffix = 1;
-  let candidate = `${baseKey}#${suffix}`;
+  let candidate = `dup:${suffix}:${baseKey}`;
   while (usedKeys.has(candidate)) {
     suffix++;
-    candidate = `${baseKey}#${suffix}`;
+    candidate = `dup:${suffix}:${baseKey}`;
   }
   usedKeys.add(candidate);
   return candidate;
