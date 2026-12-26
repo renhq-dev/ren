@@ -5,6 +5,7 @@ import styles from "./ChoiceRow.module.css";
 interface ChoiceRowProps {
   type: "radio" | "checkbox";
   card?: boolean;
+  keepOpen?: boolean | undefined;
   name?: string;
   checked: boolean;
   disabled?: boolean;
@@ -62,7 +63,7 @@ export function ChoiceRow(props: ChoiceRowProps) {
         data-selected={props.checked ? "" : undefined}
       >
         {control(`${styles.row} ${styles.cardHead}`)}
-        <Show when={props.checked}>
+        <Show when={props.checked || props.keepOpen}>
           <div class={styles.cardBody}>{props.children}</div>
         </Show>
       </div>

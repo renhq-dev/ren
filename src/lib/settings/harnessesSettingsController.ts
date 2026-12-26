@@ -11,6 +11,7 @@ import {
   describeHarnessVersion,
   harnessInstallUrl,
   isActiveHarness,
+  needsHarnessTurnedOn,
   placeHarness,
   reconcilePinnedHarnesses,
   type Harness,
@@ -229,7 +230,8 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
       .map((id) => byId.get(id))
       .filter((h): h is Harness => h !== undefined);
   });
-  const disabledCount = createMemo(() => listed().filter((h) => !h.enabled).length);
+  const showOffWarning = createMemo(() => needsHarnessTurnedOn(rawListed()));
+  const disabledCount = createMemo(() => rawListed().filter((h) => !h.enabled).length);
   const hosted = createMemo<readonly HostAddHarness[]>(() =>
     harnesses().flatMap((h) => {
       if (listedIds().has(h.provider)) return [];
@@ -395,6 +397,7 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
     accounts,
     accountsByParent,
     listed,
+    showOffWarning,
     disabledCount,
     hosted,
     find,

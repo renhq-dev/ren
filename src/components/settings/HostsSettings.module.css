@@ -28,14 +28,8 @@
 .stateText {
   flex-shrink: 0;
   color: var(--row-muted, var(--text-muted-raised));
-  white-space: nowrap;
-}
-
-.retry {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .drift {

@@ -451,8 +451,6 @@ export default function HostsSettings(props: HostsSettingsProps) {
                               null;
                             const showWord = () =>
                               status().tone !== "online" && status().tone !== "disabled" && !note();
-                            const retry = () =>
-                              status().tone === "retrying" ? status().label : null;
                             const drift = () =>
                               describeVersionDrift(host(), ctrl.primaryStore()?.summary()?.version);
                             const name = () => hostDisplayLabel(host());
@@ -484,7 +482,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                                       class={showWord() ? styles.stateText : styles.srOnly}
                                       data-tone={status().tone}
                                     >
-                                      {retry() ? t("settings.nav.hostOffline") : status().label}
+                                      {status().label}
                                     </span>
                                   </span>
                                   <span
@@ -497,13 +495,6 @@ export default function HostsSettings(props: HostsSettingsProps) {
                                   <Show when={drift()}>
                                     {(text) => (
                                       <span class={`${list.subtitle} ${styles.drift}`}>
-                                        {text()}
-                                      </span>
-                                    )}
-                                  </Show>
-                                  <Show when={retry()}>
-                                    {(text) => (
-                                      <span class={`${list.subtitle} ${styles.retry}`}>
                                         {text()}
                                       </span>
                                     )}

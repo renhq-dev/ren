@@ -482,5 +482,28 @@ describe("HarnessesSettings", () => {
     expect(
       Boolean(groupCard.compareDocumentPosition(warningHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
     ).toBe(true);
+    expect(s.container.textContent).toContain("1 off");
+    expect(s.container.textContent).toContain("1 harness is installed on the primary host");
+
+    setDetails(
+      new Map([
+        [
+          "antigravity",
+          {
+            installation: { inspection: { status: "not_installed" } },
+            updateCheck: null,
+          },
+        ],
+        [
+          "claude",
+          {
+            installation: { inspection: { status: "not_installed" } },
+            updateCheck: null,
+          },
+        ],
+      ]),
+    );
+    expect(rowIds()).toEqual(["antigravity", "claude"]);
+    expect(s.container.textContent).not.toContain("Turn on a harness to start threads");
   });
 });

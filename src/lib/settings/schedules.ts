@@ -195,9 +195,36 @@ export interface PinnedScheduleRunsState {
   scheduleId: string;
   revealEpoch: number;
   pinnedIds: readonly string[];
+  knownById: ReadonlyMap<string, ScheduleRun>;
   hadRuns: boolean;
   visible: readonly ScheduleRun[];
   deferredNewCount: number;
+}
+
+function capturePinnedScheduleRuns(
+  scheduleId: string,
+  revealEpoch: number,
+  freshRuns: readonly ScheduleRun[],
+): PinnedScheduleRunsState {
+  const knownById = new Map<string, ScheduleRun>();
+  const pinnedIds: string[] = [];
+  for (const run of freshRuns) {
+    if (!knownById.has(run.id)) {
+      knownById.set(run.id, run);
+      pinnedIds.push(run.id);
+    }
+  }
+  return {
+    scheduleId,
+    revealEpoch,
+    pinnedIds,
+    knownById,
+    hadRuns: pinnedIds.length > 0,
+    visible: pinnedIds
+      .map((id) => knownById.get(id))
+      .filter((run): run is ScheduleRun => run !== undefined),
+    deferredNewCount: 0,
+  };
 }
 
 export function reconcilePinnedScheduleRuns(
@@ -209,14 +236,11 @@ export function reconcilePinnedScheduleRuns(
   const shouldReset =
     !prev || prev.scheduleId !== scheduleId || prev.revealEpoch !== revealEpoch || !prev.hadRuns;
   if (shouldReset) {
-    return {
-      scheduleId,
-      revealEpoch,
-      pinnedIds: freshRuns.map((run) => run.id),
-      hadRuns: freshRuns.length > 0,
-      visible: freshRuns,
-      deferredNewCount: 0,
-    };
+    return capturePinnedScheduleRuns(scheduleId, revealEpoch, freshRuns);
+  }
+
+  if (freshRuns.length === 0) {
+    return capturePinnedScheduleRuns(scheduleId, revealEpoch, freshRuns);
   }
 
   const freshById = new Map<string, ScheduleRun>();
@@ -224,24 +248,23 @@ export function reconcilePinnedScheduleRuns(
     if (!freshById.has(run.id)) freshById.set(run.id, run);
   }
 
+  const overlapsFresh = prev.pinnedIds.some((id) => freshById.has(id));
+  if (!overlapsFresh) {
+    return capturePinnedScheduleRuns(scheduleId, revealEpoch, freshRuns);
+  }
+
+  const knownById = new Map(prev.knownById);
+  for (const [id, run] of freshById) {
+    knownById.set(id, run);
+  }
+
   const keptIds: string[] = [];
   const keptSet = new Set<string>();
   for (const id of prev.pinnedIds) {
-    if (freshById.has(id) && !keptSet.has(id)) {
+    if (knownById.has(id) && !keptSet.has(id)) {
       keptIds.push(id);
       keptSet.add(id);
     }
-  }
-
-  if (keptIds.length === 0) {
-    return {
-      scheduleId,
-      revealEpoch,
-      pinnedIds: freshRuns.map((run) => run.id),
-      hadRuns: freshRuns.length > 0,
-      visible: freshRuns,
-      deferredNewCount: 0,
-    };
   }
 
   let lastKeptIndex = -1;
@@ -266,7 +289,7 @@ export function reconcilePinnedScheduleRuns(
 
   const visible: ScheduleRun[] = [];
   for (const id of keptIds) {
-    const run = freshById.get(id);
+    const run = knownById.get(id);
     if (run) visible.push(run);
   }
 
@@ -274,6 +297,7 @@ export function reconcilePinnedScheduleRuns(
     scheduleId,
     revealEpoch,
     pinnedIds: keptIds,
+    knownById,
     hadRuns: true,
     visible,
     deferredNewCount,

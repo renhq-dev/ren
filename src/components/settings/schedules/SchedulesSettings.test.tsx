@@ -44,12 +44,14 @@ afterEach(() => {
   view = null;
 });
 
-function mountSchedules(initial: readonly Schedule[]) {
+function mountSchedules(initial: readonly Schedule[], opts: { hostId?: string | null } = {}) {
   const [schedules, setSchedules] = createSignal<readonly Schedule[] | null>(
     sortSchedules(initial),
   );
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const [open, setOpen] = createSignal(true);
+  const [hostId, setHostId] = createSignal<string | null>(opts.hostId ?? null);
+  const [clientEpoch, setClientEpoch] = createSignal(0);
   const retry = vi.fn();
 
   const store = {
@@ -74,9 +76,9 @@ function mountSchedules(initial: readonly Schedule[]) {
   view = mountSettings((onRegisterCloseGuard) => (
     <SchedulesSettings
       client={null}
-      clientEpoch={0}
+      clientEpoch={clientEpoch()}
       connState="connected"
-      hostId={null}
+      hostId={hostId()}
       readFile={null}
       projects={[]}
       profiles={[]}
@@ -93,7 +95,7 @@ function mountSchedules(initial: readonly Schedule[]) {
     />
   ));
 
-  return { view, setSchedules, setLoadError, setOpen, retry };
+  return { view, setSchedules, setLoadError, setOpen, setHostId, setClientEpoch, retry };
 }
 
 describe("SchedulesSettings stable ordering and error placement", () => {
@@ -172,6 +174,39 @@ describe("SchedulesSettings stable ordering and error placement", () => {
     setOpen(false);
     setOpen(true);
     expect(rowIds()).toEqual(["s4", "s3", "s2"]);
+  });
+
+  it("keeps remote schedule order pinned across unrelated peer epoch ticks and resets on host change", () => {
+    const s1 = makeSchedule("s1", {
+      title: "First",
+      status: "active",
+      nextRunAt: "2026-12-19T08:10:00.000Z",
+    });
+    const s2 = makeSchedule("s2", {
+      title: "Second",
+      status: "active",
+      nextRunAt: "2026-12-19T09:00:00.000Z",
+    });
+    const {
+      view: mounted,
+      setSchedules,
+      setClientEpoch,
+      setHostId,
+    } = mountSchedules([s1, s2], { hostId: "srv_peer_a" });
+    const rowIds = () =>
+      [...mounted.container.querySelectorAll<HTMLElement>("[data-schedule-id]")].map(
+        (el) => el.dataset.scheduleId,
+      );
+    expect(rowIds()).toEqual(["s1", "s2"]);
+
+    setSchedules(sortSchedules([{ ...s1, status: "paused", nextRunAt: null }, s2]));
+    expect(rowIds()).toEqual(["s1", "s2"]);
+
+    setClientEpoch((n) => n + 1);
+    expect(rowIds()).toEqual(["s1", "s2"]);
+
+    setHostId("srv_peer_b");
+    expect(rowIds()).toEqual(["s2", "s1"]);
   });
 
   it("keeps load errors prominent when no schedule rows are shown", () => {

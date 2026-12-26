@@ -53,7 +53,8 @@ export function normalizeHarnesses(
   return entries
     .map((entry) => {
       const prev = known.get(entry.provider);
-      const checking = entry.status === "loading" && prev !== undefined;
+      const checking =
+        entry.status === "loading" && prev !== undefined && prev.enabled === entry.enabled;
       const authStatus = checking ? prev.authStatus : entry.authStatus;
       return {
         provider: entry.provider,

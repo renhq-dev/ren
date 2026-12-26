@@ -130,13 +130,19 @@ function SpeechModelRow(props: SpeechModelRowProps) {
 
 const GEMINI_KEY_URL = "https://aistudio.google.com/apikey";
 
-function DaemonDictation(props: { store: SystemStore; connected: boolean }) {
+function DaemonDictation(props: {
+  store: SystemStore;
+  connected: boolean;
+  onReleaseDelete?: () => void;
+}) {
   const store = untrack(() => props.store);
   const deletion = createArmConfirm({
     targetKey: () => (props.connected ? "connected" : "disconnected"),
     onConfirm: (id) => {
       const model = store.models()?.find((entry) => entry.id === id);
-      if (model) void store.deleteModel(model);
+      if (!model) return;
+      if (model.inUse) props.onReleaseDelete?.();
+      void store.deleteModel(model);
     },
   });
   const models = () => store.models() ?? [];
@@ -434,6 +440,7 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
   const voice = getVoiceConfigStore();
   const [edit, setEdit] = createSignal<VoiceEdit>(NO_VOICE_EDIT);
   const [choice, setChoice] = createSignal<VoiceChoice | null>(null);
+  const [keepHostBodyOpen, setKeepHostBodyOpen] = createSignal(false);
   const [saveError, setSaveError] = createSignal<string | null>(null);
   const [saving, setSaving] = createSignal(false);
   const slow = createDelayedPending(saving);
@@ -455,6 +462,7 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
   const pick = (next: VoiceChoice) => {
     leaving.keep();
     setSaveError(null);
+    setKeepHostBodyOpen(false);
     setChoice(next);
   };
 
@@ -551,6 +559,7 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
                     <ChoiceRow
                       type="radio"
                       card
+                      keepOpen={id === "host" && keepHostBodyOpen()}
                       name="voice-engine"
                       checked={shown() === id}
                       disabled={saving() || unavailable(id)}
@@ -560,7 +569,11 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
                     >
                       <Switch>
                         <Match when={id === "host"}>
-                          <DaemonDictation store={store} connected={props.connected} />
+                          <DaemonDictation
+                            store={store}
+                            connected={props.connected}
+                            onReleaseDelete={() => setKeepHostBodyOpen(true)}
+                          />
                         </Match>
                         <Match when={id === "gemini"}>
                           <GeminiForm

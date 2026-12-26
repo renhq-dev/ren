@@ -32,7 +32,7 @@ export function createMergedList<T extends object>(deps: MergedListDeps<T>) {
   const items = (): T[] => {
     const local = deps.local();
     const channels = deps.peers();
-    if (channels.length === 0) return local;
+    if (channels.length === 0 && !deps.sort) return local;
     const primaryId = deps.primaryHostId();
     const peers = channels.map((peer) => ({ hostId: peer.hostId, items: deps.peerItems(peer) }));
     const previous = last;
@@ -47,10 +47,15 @@ export function createMergedList<T extends object>(deps: MergedListDeps<T>) {
     ) {
       return previous.result;
     }
-    const merged = [
-      ...local,
-      ...peers.flatMap((peer) => peer.items.map((item) => scopeItem(item, peer.hostId, primaryId))),
-    ];
+    const merged =
+      peers.length === 0
+        ? local
+        : [
+            ...local,
+            ...peers.flatMap((peer) =>
+              peer.items.map((item) => scopeItem(item, peer.hostId, primaryId)),
+            ),
+          ];
     const result = deps.sort ? deps.sort(merged) : merged;
     last = { local, primaryId, peers, result };
     return result;

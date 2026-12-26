@@ -78,6 +78,17 @@ describe("harness normalization, placement, and URL guards", () => {
       normalizeHarnesses([{ provider: "pi", status: "loading", enabled: true }], before),
     ).toEqual(before);
 
+    const disabledBefore = normalizeHarnesses(
+      [{ provider: "claude", status: "unavailable", enabled: false }],
+      [],
+    );
+    expect(
+      normalizeHarnesses(
+        [{ provider: "claude", status: "loading", enabled: true }],
+        disabledBefore,
+      )[0],
+    ).toMatchObject({ provider: "claude", enabled: true, status: "loading" });
+
     expect(
       describeFailedChecks(
         [harness(), harness({ provider: "omp", label: "Oh My Pi", enabled: false })],

@@ -166,7 +166,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
     items: () => store.schedules() ?? [],
     key: (schedule) => schedule.id,
     when: () => props.open && store.schedules() !== null,
-    resetKey: () => [props.hostId ?? "", props.clientEpoch].join(":"),
+    resetKey: () => props.hostId ?? "",
     onAdd: "append",
     onRemove: "drop",
   });

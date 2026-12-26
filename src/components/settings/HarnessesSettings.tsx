@@ -16,7 +16,6 @@ import {
   describeHarness,
   describeHarnessModels,
   isActiveHarness,
-  needsHarnessTurnedOn,
   type Harness,
 } from "../../lib/harnesses/harnessesAdmin";
 import { getHarnessesStore, type HarnessesStore } from "../../lib/harnesses/harnessesStore";
@@ -617,7 +616,7 @@ function HarnessesView(props: HarnessesViewProps) {
                 onClick={() => ctrl.setPage({ kind: "add" })}
               />
             </div>
-            <Show when={needsHarnessTurnedOn(ctrl.listed())}>
+            <Show when={ctrl.showOffWarning()}>
               <HarnessesOffWarningCard
                 count={ctrl.disabledCount()}
                 hostLabel={props.hostLabel}

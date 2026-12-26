@@ -2,7 +2,11 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
-import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
+import {
+  normalizeHarnesses,
+  type Harness,
+  type HarnessDetail,
+} from "../../lib/harnesses/harnessesAdmin";
 import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
 import { fakeStore } from "../settings/settingsTrail.fixtures";
 import { HarnessSetupView } from "./HarnessSetup";
@@ -286,5 +290,20 @@ describe("HarnessSetup", () => {
     expect(root.textContent).toContain("not signed in");
     expect(root.textContent).toContain("missing key");
     expect(root.querySelector("[data-blocked]")).toBeNull();
+  });
+
+  it("shows Checking instead of Unavailable when a disabled harness transitions to enabled loading", () => {
+    const initial = normalizeHarnesses(
+      [{ provider: "claude", label: "Claude Code", status: "unavailable", enabled: false }],
+      [],
+    );
+    const { root, setHarnesses } = mount(initial, details("installed", "claude"));
+    const enabling = normalizeHarnesses(
+      [{ provider: "claude", label: "Claude Code", status: "loading", enabled: true }],
+      initial,
+    );
+    setHarnesses(enabling);
+    expect(root.textContent).toContain("Checking");
+    expect(root.textContent).not.toContain("Unavailable");
   });
 });

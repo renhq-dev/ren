@@ -242,6 +242,58 @@ describe("ScheduleDetail earlier runs", () => {
     expect(host.querySelectorAll('[role="listitem"]')).toHaveLength(3);
     expect(host.querySelector('[role="listitem"]')?.textContent).toContain("Running");
   });
+
+  it("retains trailing visible runs when a 25-run window shifts on a background start and merges earlier pages without duplicates", async () => {
+    const baseRun = schedule.runs[0];
+    if (!baseRun) throw new Error("expected seed run");
+    const run = (n: number) => ({ ...baseRun, id: `r${n}`, text: `Run ${n}` });
+    const windowInitial = Array.from({ length: 25 }, (_, i) => run(30 - i));
+    const windowShifted = Array.from({ length: 25 }, (_, i) => run(31 - i));
+    const fullHistory = Array.from({ length: 31 }, (_, i) => run(31 - i));
+    const [current, setCurrent] = createSignal<Schedule>({
+      ...schedule,
+      runs: windowInitial,
+      hasEarlierRuns: true,
+    });
+    const loadEarlierRuns = vi.fn(async () => {
+      setCurrent((prev) => ({ ...prev, runs: fullHistory, hasEarlierRuns: false }));
+      return true;
+    });
+    dispose = render(
+      () => (
+        <ScheduleDetail
+          schedule={current()}
+          store={{ ...store, loadEarlierRuns }}
+          time={{ nowMs: Date.parse("2026-12-19T08:00:00.000Z"), timeZone: "UTC" }}
+          harnessCatalog={[]}
+          hostId={null}
+          readFile={null}
+          canOpenThread={() => false}
+          onOpenThread={() => {}}
+        />
+      ),
+      host,
+    );
+
+    const rowTexts = () =>
+      [...host.querySelectorAll<HTMLElement>('[role="listitem"]')].map((el) => el.textContent);
+    expect(rowTexts()).toHaveLength(25);
+    expect(rowTexts()[24]).toContain("Run 6");
+
+    setCurrent((prev) => ({ ...prev, isRunning: true, runs: windowShifted }));
+    expect(rowTexts()).toHaveLength(25);
+    expect(rowTexts()[0]).toContain("Run 30");
+    expect(rowTexts()[24]).toContain("Run 6");
+
+    const more = [...host.querySelectorAll("button")].find(
+      (b) => b.textContent === "Show earlier runs",
+    )!;
+    more.click();
+    await vi.waitFor(() => expect(rowTexts()).toHaveLength(30));
+    expect(rowTexts()[0]).toContain("Run 30");
+    expect(rowTexts()[24]).toContain("Run 6");
+    expect(rowTexts()[29]).toContain("Run 1");
+  });
 });
 
 describe("ScheduleDetail Model fact", () => {

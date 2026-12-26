@@ -107,6 +107,17 @@ const speechModel = (id: string, patch: Partial<SpeechModel> = {}): SpeechModel 
   status: "not_installed",
   ...patch,
 });
+const deleteModel = vi.fn(async (model: SpeechModel) => {
+  if (model.inUse) {
+    await hostConfig.patch({ features: { dictation: { enabled: false } } });
+  }
+  setModels(
+    (prev) =>
+      prev?.map((entry) =>
+        entry.id === model.id ? { ...entry, status: "not_installed", inUse: false } : entry,
+      ) ?? null,
+  );
+});
 const systemStore = fakeStore({
   models,
   pendingModels: () => new Set<string>(),
@@ -118,6 +129,7 @@ const systemStore = fakeStore({
     return enabled === undefined ? null : { enabled };
   },
   setDictationEnabled,
+  deleteModel,
 }) as unknown as SystemStore;
 vi.mock("../../lib/voice/voiceConfigStore", async (load) => ({
   ...(await load<object>()),
@@ -148,6 +160,7 @@ afterEach(() => {
   server.failGet = false;
   server.writes = [];
   setDictationEnabled.mockClear();
+  deleteModel.mockClear();
 });
 
 const open = async (outOfCredit: boolean, stored: StoredVoiceConfig = SAVED) => {
@@ -397,14 +410,25 @@ describe("DictationSettings", () => {
 
     toggle(container, "Other local models (2)").click();
     await tick();
-    setModels([
-      speechModel("Parakeet", { status: "not_installed", inUse: false }),
-      speechModel("Whisper", { status: "not_installed" }),
-      speechModel("Tiny", { status: "not_installed" }),
-    ]);
+
+    const deleteBtn = container.querySelector<HTMLButtonElement>('button[data-arm="Parakeet"]')!;
+    deleteBtn.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    deleteBtn.click();
     await tick();
+    expect(deleteBtn.getAttribute("data-armed")).toBe("true");
+    deleteBtn.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    deleteBtn.click();
+    await settle();
+
+    expect(deleteModel).toHaveBeenCalledOnce();
+    expect(choices(container)[2]?.checked).toBe(true);
+    expect(container.textContent).not.toContain("Unsaved");
     expect(cardTitles()).toEqual([["Parakeet"]]);
     expect(container.querySelector('button[aria-label="Download Parakeet"]')).not.toBeNull();
     expect(toggle(container, "Other local models (2)")).toBeDefined();
+
+    must(choices(container)[0], "choice 0").click();
+    await tick();
+    expect(container.querySelector('section[aria-label="Speech to text"]')).toBeNull();
   });
 });

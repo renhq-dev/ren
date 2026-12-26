@@ -1,8 +1,12 @@
 import type { HostSummary, RenWorkspace } from "@ren/client";
+import { createSignal } from "solid-js";
 import { parseHostTarget } from "@ren/protocol/host-target";
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "../i18n/messages.ts";
 import { sortMergedLocations } from "./daemon";
+import { asHostId, scopeRemoteLocation } from "./hostRef";
+import type { PeerChannel } from "./hostPool";
+import { createMergedList } from "./mergedList";
 import {
   buildHostFacts,
   describeHostError,
@@ -230,5 +234,21 @@ describe("host status", () => {
     ];
     expect(sortMergedLocations(connectOrderA, hostOrder).map((w) => w.id)).toEqual(expected);
     expect(sortMergedLocations(connectOrderB, hostOrder).map((w) => w.id)).toEqual(expected);
+
+    const [local] = createSignal<RenWorkspace[]>([loc("local_2"), loc("local_1")]);
+    const [peers, setPeers] = createSignal<readonly PeerChannel[]>([]);
+    const merged = createMergedList<RenWorkspace>({
+      local,
+      peers,
+      peerItems: (peer) => peer.locations(),
+      primaryHostId: () => asHostId("srv_primary"),
+      scope: scopeRemoteLocation,
+      sort: (items) => sortMergedLocations(items, hostOrder),
+    });
+    expect(merged.items().map((w) => w.id)).toEqual(["local_1", "local_2"]);
+    setPeers([{ hostId: asHostId("srv_alpha"), locations: () => [] } as unknown as PeerChannel]);
+    expect(merged.items().map((w) => w.id)).toEqual(["local_1", "local_2"]);
+    setPeers([]);
+    expect(merged.items().map((w) => w.id)).toEqual(["local_1", "local_2"]);
   });
 });
