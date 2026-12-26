@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SHEEN_PROXIMITY_PX, SHEEN_QUERIES } from "../../lib/motion/glassSheen";
 import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { onTooltipDismiss } from "../../lib/interaction/tooltip";
-import { bindThemeColor } from "../../lib/platform/viewport";
+import { bindThemeColor } from "../../lib/platform/themeColor";
 import { must } from "../../test/assert";
 import { Dialog } from "./Dialog";
 import overlay from "./Overlay.module.css";

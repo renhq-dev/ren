@@ -231,4 +231,22 @@ describe("createStageSwitch", () => {
     await Promise.resolve();
     expect(run).toHaveBeenCalledOnce();
   });
+
+  it("holds selected accessor keys together via holdRecord", () => {
+    const s = scene();
+    const [alpha, setAlpha] = createSignal("a1");
+    const [beta, setBeta] = createSignal(1);
+    const held = createRoot(() =>
+      s.stage.holdRecord({ alpha, beta, label: "raw" }, ["alpha", "beta"]),
+    );
+    expect([held.alpha(), held.beta()]).toEqual(["a1", 1]);
+    batch(() => {
+      setAlpha("b1");
+      setBeta(2);
+      s.go("b");
+    });
+    expect([held.alpha(), held.beta()]).toEqual(["a1", 1]);
+    s.load("b");
+    expect([held.alpha(), held.beta()]).toEqual(["b1", 2]);
+  });
 });

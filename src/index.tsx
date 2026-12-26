@@ -13,7 +13,7 @@ import {
 import type { RuntimeLocale } from "./lib/i18n/locales";
 import { startupText, type StartupMessageKey } from "./lib/i18n/startup";
 import { nativeShell, previewShell, startScreen, type LaunchScreen } from "./lib/platform/platform";
-import { bindThemeColor } from "./lib/platform/viewport";
+import { bindThemeColor } from "./lib/platform/themeColor";
 import { bindSurface } from "./lib/surface";
 import { bindContextMenus } from "./lib/interaction/contextMenu";
 import { bindWindowActive } from "./lib/platform/windowActive";

@@ -28,6 +28,26 @@ const MODEL_IN_USE = /selected for dictation/i;
 const isModelInUse = (err: unknown) => MODEL_IN_USE.test(errorText(err, { fallback: "" }));
 
 type RenFeatures = DaemonConfig["ren"];
+export type SystemToggleFeature = keyof RenFeatures;
+
+const FEATURE_ERROR_KEYS = {
+  threadTitles: {
+    on: "settings.system.error.turnOnThreadTitles",
+    off: "settings.system.error.turnOffThreadTitles",
+  },
+  visuals: {
+    on: "settings.system.error.turnOnVisuals",
+    off: "settings.system.error.turnOffVisuals",
+  },
+  mainCheckoutAutoUpdate: {
+    on: "settings.system.error.turnOnMainCheckoutUpdates",
+    off: "settings.system.error.turnOffMainCheckoutUpdates",
+  },
+  promptPredictions: {
+    on: "settings.system.error.turnOnPromptPredictions",
+    off: "settings.system.error.turnOffPromptPredictions",
+  },
+} as const;
 
 export function createSystemStore(client: RenDaemonClient) {
   const hostConfig = getHostConfigStore(client);
@@ -36,12 +56,10 @@ export function createSystemStore(client: RenDaemonClient) {
   const [models, setModels] = createSignal<readonly SpeechModel[] | null>(null);
   const [pendingModels, setPendingModels] = createSignal<ReadonlySet<string>>(new Set());
   const [summary, setSummary] = createSignal<DaemonSummary | null>(null);
-  const [pendingTitles, setPendingTitles] = createSignal<boolean | null>(null);
-  const [pendingVisuals, setPendingVisuals] = createSignal<boolean | null>(null);
-  const [pendingMainCheckoutAutoUpdate, setPendingMainCheckoutAutoUpdate] = createSignal<
-    boolean | null
-  >(null);
-  const [pendingPredictions, setPendingPredictions] = createSignal<boolean | null>(null);
+  const [pendingFeatures, setPendingFeatures] = createSignal<
+    ReadonlyMap<SystemToggleFeature, boolean>
+  >(new Map());
+  const pendingFeature = (feature: SystemToggleFeature) => pendingFeatures().get(feature) ?? null;
   const [savingPredictions, setSavingPredictions] = createSignal(false);
   const [savingTitles, setSavingTitles] = createSignal(false);
   const [diagnostics, setDiagnostics] = createSignal<string | null>(null);
@@ -190,15 +208,32 @@ export function createSystemStore(client: RenDaemonClient) {
     });
   };
 
-  const switchFeature = async (
-    feature: keyof RenFeatures,
-    problem: string,
-    enabled: boolean,
-    setPending: (value: boolean | null) => void,
-  ) => {
-    setPending(enabled);
-    await act(problem, () => patchFeature(feature, { enabled }));
-    setPending(null);
+  const readFeature = (feature: SystemToggleFeature) => {
+    const readers: Record<SystemToggleFeature, () => { enabled: boolean } | null | undefined> = {
+      threadTitles: titles,
+      visuals,
+      mainCheckoutAutoUpdate,
+      promptPredictions: predictions,
+    };
+    return readers[feature]();
+  };
+
+  const toggleFeature = async (feature: SystemToggleFeature) => {
+    const current = readFeature(feature);
+    if (!current || pendingFeatures().has(feature)) return;
+    const next = !current.enabled;
+    setPendingFeatures((prev) => new Map(prev).set(feature, next));
+    try {
+      await act(t(FEATURE_ERROR_KEYS[feature][next ? "on" : "off"]), () =>
+        patchFeature(feature, { enabled: next }),
+      );
+    } finally {
+      setPendingFeatures((prev) => {
+        const copy = new Map(prev);
+        copy.delete(feature);
+        return copy;
+      });
+    }
   };
 
   const changeModel = async (
@@ -277,10 +312,12 @@ export function createSystemStore(client: RenDaemonClient) {
     visuals,
     mainCheckoutAutoUpdate,
     predictions,
-    pendingTitles,
-    pendingVisuals,
-    pendingMainCheckoutAutoUpdate,
-    pendingPredictions,
+    pendingFeatures,
+    pendingFeature,
+    pendingTitles: () => pendingFeature("threadTitles"),
+    pendingVisuals: () => pendingFeature("visuals"),
+    pendingMainCheckoutAutoUpdate: () => pendingFeature("mainCheckoutAutoUpdate"),
+    pendingPredictions: () => pendingFeature("promptPredictions"),
     savingTitles,
     savingPredictions,
     diagnostics,
@@ -310,62 +347,11 @@ export function createSystemStore(client: RenDaemonClient) {
         await loadModels().catch(() => {});
       }
     },
-    toggleTitles: async () => {
-      const current = titles();
-      if (!current || pendingTitles() !== null) return;
-      const next = !current.enabled;
-      await switchFeature(
-        "threadTitles",
-        t(
-          next
-            ? "settings.system.error.turnOnThreadTitles"
-            : "settings.system.error.turnOffThreadTitles",
-        ),
-        next,
-        setPendingTitles,
-      );
-    },
-    toggleVisuals: async () => {
-      const current = visuals();
-      if (!current || pendingVisuals() !== null) return;
-      const next = !current.enabled;
-      await switchFeature(
-        "visuals",
-        t(next ? "settings.system.error.turnOnVisuals" : "settings.system.error.turnOffVisuals"),
-        next,
-        setPendingVisuals,
-      );
-    },
-    toggleMainCheckoutAutoUpdate: async () => {
-      const current = mainCheckoutAutoUpdate();
-      if (!current || pendingMainCheckoutAutoUpdate() !== null) return;
-      const next = !current.enabled;
-      await switchFeature(
-        "mainCheckoutAutoUpdate",
-        t(
-          next
-            ? "settings.system.error.turnOnMainCheckoutUpdates"
-            : "settings.system.error.turnOffMainCheckoutUpdates",
-        ),
-        next,
-        setPendingMainCheckoutAutoUpdate,
-      );
-    },
-    togglePredictions: async () => {
-      const current = predictions();
-      if (!current || pendingPredictions() !== null) return;
-      const next = !current.enabled;
-      await switchFeature(
-        "promptPredictions",
-        t(
-          next
-            ? "settings.system.error.turnOnPromptPredictions"
-            : "settings.system.error.turnOffPromptPredictions",
-        ),
-        next,
-        setPendingPredictions,
-      );
-    },
+    toggleFeature,
+    toggleTitles: () => toggleFeature("threadTitles"),
+    toggleVisuals: () => toggleFeature("visuals"),
+    toggleMainCheckoutAutoUpdate: () => toggleFeature("mainCheckoutAutoUpdate"),
+    togglePredictions: () => toggleFeature("promptPredictions"),
     autoPick: (pluginId: AutoPluginId) => fetchAutoPick(client.admin, pluginId),
     savePredictionModel: async (model: string | null, turnOn = false) => {
       if (savingPredictions()) return;

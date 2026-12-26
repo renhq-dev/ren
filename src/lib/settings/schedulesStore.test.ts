@@ -2,12 +2,7 @@ import { createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DaemonConnState } from "../daemon/daemon";
 import type { SchedulesClient, StoredSchedule } from "./schedules";
-import {
-  createSchedulesStore,
-  reduceScheduleMutation,
-  reduceScheduleRunsLoad,
-  reduceSchedulesLoad,
-} from "./schedulesStore";
+import { createSchedulesStore } from "./schedulesStore";
 import { must } from "../../test/assert";
 
 const START = Date.parse("2026-12-15T10:00:00.000Z");
@@ -372,42 +367,52 @@ describe("createSchedulesStore", () => {
     expect(store.nowMs()).toBe(START + 20_000);
   });
 
-  it("rejects concurrent schedule mutations and guards invalid load transitions", () => {
-    const idleLoad = { kind: "idle" as const };
-    expect(reduceSchedulesLoad(idleLoad, { type: "cancel" })).toBe(idleLoad);
-    expect(reduceSchedulesLoad(idleLoad, { type: "clear-error" })).toBe(idleLoad);
-    const failedLoad = reduceSchedulesLoad(idleLoad, { type: "fail", message: "boom" });
-    expect(reduceSchedulesLoad(failedLoad, { type: "cancel" })).toBe(failedLoad);
-    expect(reduceSchedulesLoad(failedLoad, { type: "clear-error" })).toEqual({ kind: "idle" });
+  it("rejects concurrent schedule mutations and runs loads while in flight", async () => {
+    const { api, store } = setup([stored("a"), stored("b")]);
+    await settle();
 
-    const idleMutation = { kind: "idle" as const, error: null };
-    const saving = reduceScheduleMutation(idleMutation, { type: "start-save" });
-    expect(saving).toEqual({ kind: "saving" });
-    expect(reduceScheduleMutation(saving, { type: "start-act", id: "a", action: "pause" })).toBe(
-      saving,
+    let resolveCreate!: () => void;
+    api.scheduleCreate.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCreate = () =>
+            resolve({
+              requestId: "",
+              schedule: stored("new", { updatedAt: "created" }),
+              error: null,
+            });
+        }),
     );
-    expect(reduceScheduleMutation(saving, { type: "start-run", id: "a" })).toBe(saving);
-    const failed = reduceScheduleMutation(saving, {
-      type: "fail",
-      error: { id: "a", title: "A", message: "nope" },
-    });
-    expect(reduceScheduleMutation(failed, { type: "clear-error" })).toEqual({
-      kind: "idle",
-      error: null,
-    });
 
-    const idleRuns = { kind: "idle" as const, error: null };
-    const loadingRuns = reduceScheduleRunsLoad(idleRuns, { type: "start", id: "a" });
-    expect(loadingRuns).toEqual({ kind: "loading", id: "a" });
-    expect(reduceScheduleRunsLoad(loadingRuns, { type: "start", id: "b" })).toBe(loadingRuns);
-    const failedRuns = reduceScheduleRunsLoad(loadingRuns, {
-      type: "fail",
-      error: { id: "a", title: "A", message: "timed out" },
-    });
-    expect(reduceScheduleRunsLoad(failedRuns, { type: "clear-error" })).toEqual({
-      kind: "idle",
-      error: null,
-    });
+    const creating = store.create(createInput);
+    expect(store.saving()).toBe(true);
+    await store.act("a", "pause");
+    await store.runNow("a");
+    expect(api.schedulePause).not.toHaveBeenCalled();
+    expect(api.scheduleRunOnce).not.toHaveBeenCalled();
+    resolveCreate();
+    await creating;
+    expect(store.saving()).toBe(false);
+
+    let resolveInspect!: () => void;
+    api.scheduleInspect.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveInspect = () =>
+            resolve({
+              requestId: "",
+              schedule: stored("a", { updatedAt: "v1" }),
+              error: null,
+            });
+        }),
+    );
+    const firstInspect = store.loadEarlierRuns("a");
+    expect(store.loadingRunsId()).toBe("a");
+    expect(await store.loadEarlierRuns("b")).toBe(false);
+    expect(api.scheduleInspect).toHaveBeenCalledTimes(1);
+    resolveInspect();
+    expect(await firstInspect).toBe(true);
+    expect(store.loadingRunsId()).toBeNull();
   });
 
   it("allows schedule mutations while earlier runs are loading without overwriting newer state", async () => {

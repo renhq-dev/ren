@@ -1,10 +1,13 @@
 import {
   createSignal,
   For,
+  Match,
   onCleanup,
   onMount,
   Show,
   splitProps,
+  Switch,
+  type Accessor,
   type JSX,
   type ParentProps,
 } from "solid-js";
@@ -21,7 +24,7 @@ import { Button, type ButtonProps } from "../ui/Button";
 import dialogHeader from "../ui/DialogHeader.module.css";
 import list from "../ui/SettingsList.module.css";
 import { SplitRow } from "../ui/SplitRow";
-import { ErrorBanner } from "../ui/States";
+import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
 import styles from "./SettingsParts.module.css";
 
 const SHORT_VIEWPORT_QUERY = "(max-height: 420px)";
@@ -167,6 +170,52 @@ export function FactList(props: ParentProps<{ facts?: readonly Fact[] }>) {
       </For>
       {props.children}
     </dl>
+  );
+}
+
+export interface SettingsAsyncViewProps<T> {
+  when: T | null | undefined | false;
+  loadingLabel: string;
+  connected?: boolean;
+  offlineFirst?: boolean;
+  offlineDetail?: string | null | undefined;
+  error?: string | null | undefined;
+  errorTitle?: string;
+  errorClass?: string | undefined;
+  retryDisabled?: boolean;
+  onRetry?: () => void;
+  children: JSX.Element | ((value: Accessor<NonNullable<T>>) => JSX.Element);
+}
+
+export function SettingsAsyncView<T>(props: SettingsAsyncViewProps<T>) {
+  const errorPane = () => (
+    <MessagePane error title={props.errorTitle ?? ""} detail={props.error} class={props.errorClass}>
+      <Show when={props.onRetry}>
+        {(retry) => (
+          <PaneAction disabled={props.retryDisabled} onClick={() => retry()()}>
+            {t("settings.actions.retry")}
+          </PaneAction>
+        )}
+      </Show>
+    </MessagePane>
+  );
+  const offlinePane = () => (
+    <MessagePane title={t("errors.common.notConnected")} detail={props.offlineDetail} />
+  );
+
+  return (
+    <Show
+      when={props.when}
+      fallback={
+        <Switch fallback={<LoadingPane label={props.loadingLabel} />}>
+          <Match when={props.offlineFirst && props.connected === false}>{offlinePane()}</Match>
+          <Match when={props.error}>{errorPane()}</Match>
+          <Match when={props.connected === false}>{offlinePane()}</Match>
+        </Switch>
+      }
+    >
+      {props.children}
+    </Show>
   );
 }
 

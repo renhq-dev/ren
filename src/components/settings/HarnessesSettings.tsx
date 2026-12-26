@@ -42,7 +42,7 @@ import { LiveDot } from "../ui/LiveDot";
 import list from "../ui/SettingsList.module.css";
 import { SplitRow } from "../ui/SplitRow";
 import split from "../ui/SplitRow.module.css";
-import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
+import { ErrorBanner, MessagePane, PaneAction } from "../ui/States";
 import { StatusDot } from "../ui/StatusDot";
 import { Switch as Toggle } from "../ui/Switch";
 import { AcpIcon } from "./AcpIcon";
@@ -54,7 +54,7 @@ import type {
   HarnessesEntryPage,
   SignInAccountRequest,
 } from "./SettingsDialog";
-import { AddRow, SettingsScroll } from "./SettingsParts";
+import { AddRow, SettingsAsyncView, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import { glideSettingsRows, glideSplitRows } from "./settingsGlide";
 import styles from "./HarnessesSettings.module.css";
@@ -547,29 +547,15 @@ function HarnessesView(props: HarnessesViewProps) {
   };
 
   const harnessList = () => (
-    <Show
+    <SettingsAsyncView
       when={store.harnesses()}
-      fallback={
-        <Switch fallback={<LoadingPane label={t("settings.harnesses.loading")} />}>
-          <Match when={store.loadError()}>
-            <MessagePane
-              error
-              title={t("settings.harnesses.loadErrorTitle")}
-              detail={store.loadError()}
-            >
-              <PaneAction disabled={!props.connected} onClick={() => void store.retry()}>
-                {t("settings.actions.retry")}
-              </PaneAction>
-            </MessagePane>
-          </Match>
-          <Match when={!props.connected}>
-            <MessagePane
-              title={t("errors.common.notConnected")}
-              detail={t("settings.harnesses.offlineDetail")}
-            />
-          </Match>
-        </Switch>
-      }
+      loadingLabel={t("settings.harnesses.loading")}
+      connected={props.connected}
+      offlineDetail={t("settings.harnesses.offlineDetail")}
+      error={store.loadError()}
+      errorTitle={t("settings.harnesses.loadErrorTitle")}
+      retryDisabled={!props.connected}
+      onRetry={() => void store.retry()}
     >
       <ErrorBanner
         class={parts.banner}
@@ -649,7 +635,7 @@ function HarnessesView(props: HarnessesViewProps) {
           </div>
         </SettingsScroll>
       </Show>
-    </Show>
+    </SettingsAsyncView>
   );
 
   return (

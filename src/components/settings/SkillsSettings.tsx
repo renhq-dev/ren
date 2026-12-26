@@ -1,16 +1,6 @@
-import {
-  createMemo,
-  createSignal,
-  Match,
-  onCleanup,
-  Show,
-  Switch,
-  untrack,
-  type JSX,
-} from "solid-js";
+import { createMemo, createSignal, onCleanup, Show, untrack, type JSX } from "solid-js";
 import type { BuiltInSkill, HostSkill } from "@ren/protocol/ren/skills";
 import { createArmConfirm } from "../../lib/interaction/confirm";
-import { createAnimationFrames } from "../../lib/platform/clock";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
@@ -23,6 +13,7 @@ import {
 import { getHostSkillsStore, type HostSkillsStore } from "../../lib/settings/hostSkillsStore";
 import { bindHostResource, bindVanishedDetailFallback } from "../../lib/settings/hostResource";
 import { useCloseGuard } from "../../lib/settings/settingsDirtyGuard";
+import { clearSearchOnEscape, createSettingsDrilldown } from "../../lib/settings/settingsListPage";
 import { Keyed } from "../../lib/keyed";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { createDelayedPending } from "../../lib/pending";
@@ -35,13 +26,13 @@ import { Localized } from "../ui/Localized";
 import { SearchField } from "../ui/SearchField";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
-import { ErrorBanner, InlineEmpty, LoadingPane, MessagePane, PaneAction } from "../ui/States";
+import { ErrorBanner, InlineEmpty, MessagePane } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
 import { glideSplitRows } from "./settingsGlide";
 import { SplitRow } from "../ui/SplitRow";
 import split from "../ui/SplitRow.module.css";
 import type { AdminSettingsProps } from "./SettingsDialog";
-import { FactList, FactRow, SettingsScroll } from "./SettingsParts";
+import { FactList, FactRow, SettingsAsyncView, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import styles from "./SkillsSettings.module.css";
 
@@ -300,12 +291,12 @@ function SkillDetail(props: {
 }
 
 function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
-  const frames = createAnimationFrames();
   const client = untrack(() => props.client);
   const store = getHostSkillsStore(client);
   const [query, setQuery] = createSignal("");
   const [selected, setSelected] = createSignal<string | null>(null);
   let viewEl: HTMLDivElement | undefined;
+  const drilldown = createSettingsDrilldown({ getRoot: () => viewEl });
   const switches = createSkillSwitches(store, () => viewEl);
   const turningOn = createDelayedPending(() => store.switching().size > 1);
 
@@ -328,14 +319,7 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
   const goBack = () => {
     const name = selected();
     setSelected(null);
-    frames.replace(() => {
-      const row = name && viewEl?.querySelector<HTMLElement>(`[data-skill="${CSS.escape(name)}"]`);
-      if (!row) return;
-      row.focus({ preventScroll: true });
-      if (typeof row.scrollIntoView === "function") {
-        row.scrollIntoView({ block: "nearest" });
-      }
-    });
+    if (name) drilldown.focusSelector(`[data-skill="${CSS.escape(name)}"]`, { reveal: true });
   };
 
   bindVanishedDetailFallback({
@@ -350,13 +334,8 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
     (reason) => {
       if (reason !== "escape") return false;
       if (selected() !== null) goBack();
-      else if (query()) {
-        const searchEl = viewEl?.querySelector<HTMLInputElement>('input[type="search"]') ?? null;
-        const clearEl = viewEl?.querySelector<HTMLElement>('button[data-search-clear="true"]');
-        const restoreSearch = Boolean(clearEl && document.activeElement === clearEl);
-        setQuery("");
-        if (restoreSearch) searchEl?.focus({ preventScroll: true });
-      } else return false;
+      else if (query()) clearSearchOnEscape(viewEl, () => setQuery(""));
+      else return false;
       return true;
     },
   );
@@ -495,29 +474,15 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
         disabled={!props.connected}
         onAction={() => void store.reload()}
       />
-      <Show
+      <SettingsAsyncView
         when={store.skills()}
-        fallback={
-          <Switch fallback={<LoadingPane label={t("settings.skills.loading")} />}>
-            <Match when={!props.connected}>
-              <MessagePane
-                title={t("errors.common.notConnected")}
-                detail={t("settings.skills.offlineDetail")}
-              />
-            </Match>
-            <Match when={store.loadError()}>
-              <MessagePane
-                error
-                title={t("settings.skills.loadErrorTitle")}
-                detail={store.loadError()}
-              >
-                <PaneAction onClick={() => void store.reload()}>
-                  {t("settings.actions.retry")}
-                </PaneAction>
-              </MessagePane>
-            </Match>
-          </Switch>
-        }
+        loadingLabel={t("settings.skills.loading")}
+        connected={props.connected}
+        offlineFirst
+        offlineDetail={t("settings.skills.offlineDetail")}
+        error={store.loadError()}
+        errorTitle={t("settings.skills.loadErrorTitle")}
+        onRetry={() => void store.reload()}
       >
         <Show when={openSkill()} fallback={listView()}>
           {(skill) => (
@@ -531,7 +496,7 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
             />
           )}
         </Show>
-      </Show>
+      </SettingsAsyncView>
     </div>
   );
 }

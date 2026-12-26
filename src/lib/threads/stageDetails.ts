@@ -21,7 +21,7 @@ interface StageInstructionsView {
 }
 
 interface RightSidebarStateOptions {
-  stage: Pick<StageSwitch, "createHeld"> & Partial<Pick<StageSwitch, "holding">>;
+  stage: Pick<StageSwitch, "holdRecord"> & Partial<Pick<StageSwitch, "holding">>;
   thread: Accessor<RenAgent | null>;
   shown: Accessor<boolean>;
   locationGit: Pick<
@@ -47,7 +47,7 @@ export interface RightSidebarState {
 
 export function createRightSidebarState(options: RightSidebarStateOptions) {
   const { locationGit, activity, instructions } = options;
-  const { createHeld } = options.stage;
+  const { holdRecord } = options.stage;
   const holding = () => options.stage.holding?.() ?? false;
   const next = createRightSidebarView({
     location: locationGit.location,
@@ -82,31 +82,26 @@ export function createRightSidebarState(options: RightSidebarStateOptions) {
   });
 
   const view: RightSidebarView = {
-    location: createHeld(next.location),
-    isGit: createHeld(next.isGit),
-    baseRef: createHeld(next.baseRef),
-    changes: createHeld(next.changes),
-    error: createHeld(next.error),
+    ...holdRecord(next, ["location", "isGit", "baseRef", "changes", "error"]),
     retry: next.retry,
   };
   const shownActivity: ThreadActivityStore = {
     ...options.relations,
-    bgItems: createHeld(activity.bgItems),
-    bgKnown: createHeld(activity.bgKnown),
-    stoppingIds: createHeld(activity.stoppingIds),
-    stopError: createHeld(activity.stopError),
+    ...holdRecord(activity, ["bgItems", "bgKnown", "stoppingIds", "stopError"]),
     stopWork: activity.stopWork,
     clearStopError: activity.clearStopError,
   };
   const heldWorktreeSetup: WorktreeSetupStore | undefined = options.worktreeSetup
     ? {
-        worktreeId: createHeld(options.worktreeSetup.worktreeId),
-        state: createHeld(options.worktreeSetup.state),
-        folded: createHeld(options.worktreeSetup.folded),
-        blockedConfig: createHeld(options.worktreeSetup.blockedConfig),
+        ...holdRecord(options.worktreeSetup, [
+          "worktreeId",
+          "state",
+          "folded",
+          "blockedConfig",
+          "starting",
+          "rerunError",
+        ]),
         refreshBlockedConfig: options.worktreeSetup.refreshBlockedConfig,
-        starting: createHeld(options.worktreeSetup.starting),
-        rerunError: createHeld(options.worktreeSetup.rerunError),
         dismiss: () => {
           if (!holding()) options.worktreeSetup?.dismiss();
         },
@@ -122,10 +117,7 @@ export function createRightSidebarState(options: RightSidebarStateOptions) {
       view,
       activity: shownActivity,
       worktreeSetup: heldWorktreeSetup,
-      host: createHeld(locationGit.host),
-      remote: createHeld(locationGit.remote),
-      draft: createHeld(locationGit.draft),
-      draftTarget: createHeld(locationGit.draftTarget),
+      ...holdRecord(locationGit, ["host", "remote", "draft", "draftTarget"]),
     },
   };
 }

@@ -86,6 +86,7 @@ import {
 } from "./lib/settings/settingsController";
 import { LeftSidebar } from "./components/sidebar/LeftSidebar";
 import { PaneResizer } from "./components/sidebar/PaneResizer";
+import { AppContext, type AppContextValue } from "./components/AppContext";
 import { AppMainStage, type AppMainStageHandle } from "./components/AppMainStage";
 import { AppOverlays } from "./components/AppOverlays";
 import { createOutOfQuotaTail } from "./components/timeline/OutOfQuotaTail";
@@ -851,243 +852,215 @@ export default function App() {
     });
   };
 
+  const appContext: AppContextValue = {
+    daemon,
+    sidebar,
+    layout,
+    navigation,
+    newThread,
+    locationGit,
+    worktreeSetup,
+    worktreeName: worktreeSetupName,
+    worktreeHostId: worktreeSetupHostId,
+    threadDialogs,
+    settings,
+    attention,
+    overlays,
+    notices,
+    peek,
+    peekScope,
+    threadLookup,
+    archivedThreads,
+    harnessSubagents,
+    harnessCatalog,
+    usage,
+    apiKeys,
+    skillCache,
+    optimistic,
+    promptPredictions,
+    threadActivity,
+    outOfQuotaTail,
+    threadScope,
+    presentedScope,
+    composerScope,
+    stage,
+    rightSidebar,
+    hasBooted,
+    selectedThread,
+    readyThread,
+    readyThreadId,
+    hostOffline: selected.hostOffline,
+    draftPresented,
+    presentedId,
+    presentedThread,
+    presentedNode,
+    presentedReturnTarget,
+    harnessBlocked,
+    hasRightSidebarContent,
+    topBar,
+    sameWorktreeThreads,
+    collapsedUpdateDot: updates.collapsedUpdateDot,
+    unreadThreadIds,
+    workingThreadIds,
+    waitingThreadIds,
+    timelineRefresh,
+    divergedIds,
+    appUpdates: updates.appUpdates,
+    whatsNew: __REN_WHATS_NEW_META__,
+    onCheckForUpdates: () => updates.checkForUpdates(true),
+    onShowUpdateInSidebar: updates.showUpdateInSidebar,
+    onWhatsNewViewed: updates.markWhatsNewViewed,
+    getWhatsNewReturnFocus: updates.whatsNewReturnFocus,
+    bootPhase: boot.phase,
+    splashError: boot.splashError,
+    threadActions: threadActions.handlers,
+    setDiverged,
+    onReadyTimelineChange: setReadyTimelineThreadId,
+    onOpenSubagent: openUnifiedSubagent,
+    onSelectThread: selectSubagentThread,
+    onOpenFiles: openFiles,
+    onOpenSetup: overlays.openWorktreeSetup,
+    onOpenTerminals: openTerminals,
+    onMainClick,
+    onDialogClick,
+    summarizeThread: threadLinks.summarizeThread,
+    onOpenPeekedThread: threadLinks.openThread,
+  };
+
   return (
     <PrimaryHostContext.Provider value={primaryHostId}>
       <InstructionsContext.Provider value={instructions}>
         <PrWatchContext.Provider value={prWatch}>
           <InvokedSubagentContext.Provider value={invokedSubagents}>
-            <div
-              ref={layout.refs.shell}
-              class={`${styles.shell} ${layout.draggingPane() ? styles.isDragging : ""}`}
-            >
-              <a href="#main-content" tabIndex={0} class={styles.skipLink} onClick={skipToMain}>
-                {t("chrome.app.skipToMainContent")}
-              </a>
-              <Show when={!layout.isMobile()}>
-                <TopChrome
-                  layout={layout}
-                  navigation={navigation}
-                  rightSidebar={rightSidebar}
-                  held={stage.holding()}
-                  onOpenSubagent={openUnifiedSubagent}
-                  onSelectThread={selectSubagentThread}
-                  onPeekThread={peek.peek}
-                  onOpenGit={locationGit.openGit}
-                  onOpenFiles={openFiles}
-                  onOpenSetup={overlays.openWorktreeSetup}
-                  newThreadOpen={draftPresented()}
-                  hasDraft={newThread.hasContent()}
-                  hasRightSidebarContent={hasRightSidebarContent()}
-                  harnessBlocked={harnessBlocked()}
-                  thread={presentedReadyThread()}
-                  sameWorktreeThreads={sameWorktreeThreads()}
-                  hasTerminals={threadDialogs.terminals.hasTerminals()}
-                  updateDot={updates.collapsedUpdateDot()}
-                  onOpenQuickSwitcher={openQuickSwitcher}
-                  onOpenTerminals={openTerminals}
-                  onClick={onMainClick}
-                />
-              </Show>
-              <div class={styles.titlebarDrag} aria-hidden="true" />
-              <Show when={layout.isMobile()}>
-                <div
-                  ref={layout.refs.scrim}
-                  class={styles.scrim}
-                  data-state={layout.mobileLeftSidebarOpen() ? "open" : "closed"}
-                  data-motion={layout.mobileLeftSidebarMotion()}
-                  aria-hidden={layout.mobileLeftSidebarOpen() ? "false" : "true"}
-                  onClick={() => layout.setMobileLeftSidebarOpen(false)}
-                />
-              </Show>
-
-              <LeftSidebar
-                layout={layout}
-                navigation={navigation}
-                daemon={daemon}
-                sidebar={sidebar}
-                newThread={newThread}
-                usage={usage}
-                appUpdates={updates.appUpdates}
-                updateFeedback={updates.manualUpdateCheck.feedback()}
-                postUpdateNotes={updates.postUpdateNotes()}
-                onCheckForUpdates={() => updates.checkForUpdates(false)}
-                onDismissUpdateError={updates.manualUpdateCheck.dismissError}
-                onOpenWhatsNew={updates.openWhatsNew}
-                onDismissWhatsNew={updates.dismissPostUpdate}
-                antigravityKeyView={apiKeys.antigravity.view()}
-                claudeKeyView={apiKeys.claude.view()}
-                reconnecting={hasBooted() && notices.reconnecting()}
-                listVisible={threadListVisible()}
-                searchActive={overlays.quickSwitcherOpen()}
-                findInThreadId={readyThread()?.id ?? null}
-                threadActions={threadActions.handlers}
-                onRegisterFlip={threadActions.registerSidebarFlip}
-                onFindInThread={findInThread}
-                onPeekThread={peek.peek}
-                onOpenQuickSwitcher={openQuickSwitcher}
-                onOpenSettings={openSettings}
-                onOpenHarness={(harnessId, opener, hostId) =>
-                  settings.openSettings({ tab: "harnesses", page: { harnessId } }, opener, hostId)
-                }
-                onClick={onDialogClick}
-              />
-
-              <Show when={layout.leftSidebarResizer()}>
-                <PaneResizer
-                  side="left"
-                  layout={layout}
-                  min={layout.leftMin}
-                  max={LEFT_MAX}
-                  width={layout.leftSidebarWidth()}
-                  onResizeBy={layout.resizeLeftBy}
-                />
-              </Show>
-
-              <AppMainStage
-                stores={{
-                  daemon,
-                  sidebar,
-                  layout,
-                  navigation,
-                  newThread,
-                  locationGit,
-                  threadDialogs,
-                  settings,
-                  attention,
-                  peek,
-                  skillCache,
-                  optimistic,
-                  promptPredictions,
-                  harnessCatalog,
-                  threadActivity,
-                  outOfQuotaTail,
-                }}
-                scopes={{
-                  thread: threadScope,
-                  presented: presentedScope,
-                  composer: composerScope,
-                }}
-                view={{
-                  stage,
-                  rightSidebar,
-                  hasBooted,
-                  selectedThread,
-                  readyThreadId,
-                  hostOffline: selected.hostOffline,
-                  draftPresented,
-                  presentedId,
-                  presentedThread,
-                  presentedNode,
-                  presentedReturnTarget,
-                  harnessBlocked,
-                  hasRightSidebarContent,
-                  topBar,
-                  sameWorktreeThreads,
-                  collapsedUpdateDot: updates.collapsedUpdateDot,
-                  unreadThreadIds,
-                  workingThreadIds,
-                  waitingThreadIds,
-                  timelineRefresh,
-                  divergedIds,
-                }}
-                notices={notices}
-                actions={{
-                  threadActions: threadActions.handlers,
-                  setDiverged,
-                  onReadyTimelineChange: setReadyTimelineThreadId,
-                  onOpenSubagent: openUnifiedSubagent,
-                  onSelectThread: selectSubagentThread,
-                  onOpenFiles: openFiles,
-                  onOpenSetup: overlays.openWorktreeSetup,
-                  onOpenTerminals: openTerminals,
-                  onMainClick,
-                }}
-                handleRef={setMainStage}
-              />
-
-              <Show when={layout.rightSidebarPresent()}>
-                <>
-                  <Show when={layout.rightSidebarResizer()}>
-                    <PaneResizer
-                      side="right"
-                      layout={layout}
-                      min={RIGHT_SIDEBAR_MIN}
-                      max={layout.maxRightSidebarWidth()}
-                      width={layout.effectiveRightSidebarWidth()}
-                      onResizeBy={layout.resizeRightSidebarBy}
-                    />
-                  </Show>
-                  <RightSidebarPanel
-                    ref={layout.refs.rightAside}
-                    thread={presentedReadyThread()}
+            <AppContext.Provider value={appContext}>
+              <div
+                ref={layout.refs.shell}
+                class={`${styles.shell} ${layout.draggingPane() ? styles.isDragging : ""}`}
+              >
+                <a href="#main-content" tabIndex={0} class={styles.skipLink} onClick={skipToMain}>
+                  {t("chrome.app.skipToMainContent")}
+                </a>
+                <Show when={!layout.isMobile()}>
+                  <TopChrome
+                    layout={layout}
+                    navigation={navigation}
                     rightSidebar={rightSidebar}
                     held={stage.holding()}
-                    newThreadOpen={draftPresented()}
-                    sameWorktreeThreads={sameWorktreeThreads()}
                     onOpenSubagent={openUnifiedSubagent}
                     onSelectThread={selectSubagentThread}
                     onPeekThread={peek.peek}
-                    onOpenFiles={(path, byKeyboard) => openFiles(path, null, byKeyboard)}
-                    onOpenGit={(tab, byKeyboard) => locationGit.openGit(tab, null, byKeyboard)}
+                    onOpenGit={locationGit.openGit}
+                    onOpenFiles={openFiles}
                     onOpenSetup={overlays.openWorktreeSetup}
-                    glide={
-                      layout.rightSidebarGliding()
-                        ? layout.rightSidebarSlot()
-                          ? "in"
-                          : "out"
-                        : undefined
-                    }
+                    newThreadOpen={draftPresented()}
+                    hasDraft={newThread.hasContent()}
+                    hasRightSidebarContent={hasRightSidebarContent()}
+                    harnessBlocked={harnessBlocked()}
+                    thread={presentedReadyThread()}
+                    sameWorktreeThreads={sameWorktreeThreads()}
+                    hasTerminals={threadDialogs.terminals.hasTerminals()}
+                    updateDot={updates.collapsedUpdateDot()}
+                    onOpenQuickSwitcher={openQuickSwitcher}
+                    onOpenTerminals={openTerminals}
                     onClick={onMainClick}
                   />
-                </>
-              </Show>
-            </div>
-            <AppOverlays
-              shell={{
-                daemon,
-                sidebar,
-                layout,
-                navigation,
-                newThread,
-                locationGit,
-                worktreeSetup,
-                worktreeName: worktreeSetupName,
-                worktreeHostId: worktreeSetupHostId,
-                threadDialogs,
-                settings,
-                attention,
-                overlays,
-                notices,
-              }}
-              threads={{
-                peek,
-                peekScope,
-                threadLookup,
-                archivedThreads,
-                harnessSubagents,
-                harnessCatalog,
-                usage,
-                apiKeys,
-                skillCache,
-                readyThread,
-                selectedThread,
-                summarizeThread: threadLinks.summarizeThread,
-                onOpenPeekedThread: threadLinks.openThread,
-              }}
-              updates={{
-                appUpdates: updates.appUpdates,
-                whatsNew: __REN_WHATS_NEW_META__,
-                onCheckForUpdates: () => updates.checkForUpdates(true),
-                onShowUpdateInSidebar: updates.showUpdateInSidebar,
-                onWhatsNewViewed: updates.markWhatsNewViewed,
-                getWhatsNewReturnFocus: updates.whatsNewReturnFocus,
-              }}
-              boot={{
-                phase: boot.phase,
-                splashError: boot.splashError,
-              }}
-              onDialogClick={onDialogClick}
-            />
+                </Show>
+                <div class={styles.titlebarDrag} aria-hidden="true" />
+                <Show when={layout.isMobile()}>
+                  <div
+                    ref={layout.refs.scrim}
+                    class={styles.scrim}
+                    data-state={layout.mobileLeftSidebarOpen() ? "open" : "closed"}
+                    data-motion={layout.mobileLeftSidebarMotion()}
+                    aria-hidden={layout.mobileLeftSidebarOpen() ? "false" : "true"}
+                    onClick={() => layout.setMobileLeftSidebarOpen(false)}
+                  />
+                </Show>
+
+                <LeftSidebar
+                  layout={layout}
+                  navigation={navigation}
+                  daemon={daemon}
+                  sidebar={sidebar}
+                  newThread={newThread}
+                  usage={usage}
+                  appUpdates={updates.appUpdates}
+                  updateFeedback={updates.manualUpdateCheck.feedback()}
+                  postUpdateNotes={updates.postUpdateNotes()}
+                  onCheckForUpdates={() => updates.checkForUpdates(false)}
+                  onDismissUpdateError={updates.manualUpdateCheck.dismissError}
+                  onOpenWhatsNew={updates.openWhatsNew}
+                  onDismissWhatsNew={updates.dismissPostUpdate}
+                  antigravityKeyView={apiKeys.antigravity.view()}
+                  claudeKeyView={apiKeys.claude.view()}
+                  reconnecting={hasBooted() && notices.reconnecting()}
+                  listVisible={threadListVisible()}
+                  searchActive={overlays.quickSwitcherOpen()}
+                  findInThreadId={readyThread()?.id ?? null}
+                  threadActions={threadActions.handlers}
+                  onRegisterFlip={threadActions.registerSidebarFlip}
+                  onFindInThread={findInThread}
+                  onPeekThread={peek.peek}
+                  onOpenQuickSwitcher={openQuickSwitcher}
+                  onOpenSettings={openSettings}
+                  onOpenHarness={(harnessId, opener, hostId) =>
+                    settings.openSettings({ tab: "harnesses", page: { harnessId } }, opener, hostId)
+                  }
+                  onClick={onDialogClick}
+                />
+
+                <Show when={layout.leftSidebarResizer()}>
+                  <PaneResizer
+                    side="left"
+                    layout={layout}
+                    min={layout.leftMin}
+                    max={LEFT_MAX}
+                    width={layout.leftSidebarWidth()}
+                    onResizeBy={layout.resizeLeftBy}
+                  />
+                </Show>
+
+                <AppMainStage handleRef={setMainStage} />
+
+                <Show when={layout.rightSidebarPresent()}>
+                  <>
+                    <Show when={layout.rightSidebarResizer()}>
+                      <PaneResizer
+                        side="right"
+                        layout={layout}
+                        min={RIGHT_SIDEBAR_MIN}
+                        max={layout.maxRightSidebarWidth()}
+                        width={layout.effectiveRightSidebarWidth()}
+                        onResizeBy={layout.resizeRightSidebarBy}
+                      />
+                    </Show>
+                    <RightSidebarPanel
+                      ref={layout.refs.rightAside}
+                      thread={presentedReadyThread()}
+                      rightSidebar={rightSidebar}
+                      held={stage.holding()}
+                      newThreadOpen={draftPresented()}
+                      sameWorktreeThreads={sameWorktreeThreads()}
+                      onOpenSubagent={openUnifiedSubagent}
+                      onSelectThread={selectSubagentThread}
+                      onPeekThread={peek.peek}
+                      onOpenFiles={(path, byKeyboard) => openFiles(path, null, byKeyboard)}
+                      onOpenGit={(tab, byKeyboard) => locationGit.openGit(tab, null, byKeyboard)}
+                      onOpenSetup={overlays.openWorktreeSetup}
+                      glide={
+                        layout.rightSidebarGliding()
+                          ? layout.rightSidebarSlot()
+                            ? "in"
+                            : "out"
+                          : undefined
+                      }
+                      onClick={onMainClick}
+                    />
+                  </>
+                </Show>
+              </div>
+              <AppOverlays />
+            </AppContext.Provider>
           </InvokedSubagentContext.Provider>
         </PrWatchContext.Provider>
       </InstructionsContext.Provider>

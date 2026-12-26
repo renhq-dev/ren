@@ -33,7 +33,7 @@ import {
   type RegisterCloseGuard,
   type SettingsCloseGuard,
 } from "./settingsDirtyGuard";
-import { createSettingsDirtyForm, createSettingsListFocus } from "./settingsListPage";
+import { createSettingsDirtyForm, createSettingsDrilldown } from "./settingsListPage";
 import { bindHostResource, bindVanishedDetailFallback } from "./hostResource";
 import { getSystemStore } from "./systemStore";
 
@@ -344,7 +344,12 @@ interface ProjectsViewControllerOptions {
 }
 
 export function createProjectsViewController(options: ProjectsViewControllerOptions) {
-  const listFocus = createSettingsListFocus();
+  let listEl: HTMLDivElement | undefined;
+  let listScrollEl: HTMLDivElement | undefined;
+  const drilldown = createSettingsDrilldown({
+    getRoot: () => listEl,
+    getScrollEl: () => listScrollEl,
+  });
   const { host } = options;
   const [view, setView] = createSignal<ProjectsPage>({ kind: "list" });
   const system = createMemo(() => {
@@ -367,23 +372,17 @@ export function createProjectsViewController(options: ProjectsViewControllerOpti
     buildNewThreadCatalog(host.projects(), host.locations(), host.threads()),
   );
 
-  let listEl: HTMLDivElement | undefined;
-  let listScrollEl: HTMLDivElement | undefined;
-
   const showList = (focusId: string | null = null, fallbackId: string | null = null) => {
     setView({ kind: "list" });
-    listFocus.restoreFocus(
-      () => listScrollEl,
-      () => {
-        const row = (id: string | null) =>
-          id ? listEl?.querySelector<HTMLElement>(`[data-project-row="${CSS.escape(id)}"]`) : null;
-        const addBtn =
-          (listEl?.closest<HTMLElement>('[role="dialog"]') ?? listEl)?.querySelector<HTMLElement>(
-            "[data-add-project]",
-          ) ?? null;
-        return [row(focusId), row(fallbackId), addBtn];
-      },
-    );
+    drilldown.restoreFocus(() => {
+      const row = (id: string | null) =>
+        id ? listEl?.querySelector<HTMLElement>(`[data-project-row="${CSS.escape(id)}"]`) : null;
+      const addBtn =
+        (listEl?.closest<HTMLElement>('[role="dialog"]') ?? listEl)?.querySelector<HTMLElement>(
+          "[data-add-project]",
+        ) ?? null;
+      return [row(focusId), row(fallbackId), addBtn];
+    });
   };
 
   const flow = createLocationFlow({
@@ -410,15 +409,15 @@ export function createProjectsViewController(options: ProjectsViewControllerOpti
   );
 
   const openAdd = () => {
-    listFocus.saveScroll(listScrollEl);
-    listFocus.clearNeighbor();
+    drilldown.saveScroll();
+    drilldown.clearNeighbor();
     flow.openAdd();
     setView({ kind: "add" });
   };
 
   const openEdit = (projectId: string) => {
-    listFocus.saveScroll(listScrollEl);
-    listFocus.rememberNeighbor(
+    drilldown.saveScroll();
+    drilldown.rememberNeighbor(
       rows().map((entry) => entry.projectId),
       projectId,
     );
@@ -426,7 +425,7 @@ export function createProjectsViewController(options: ProjectsViewControllerOpti
   };
 
   const finishEdit = (projectId: string) => {
-    const neighbor = listFocus.takeNeighbor();
+    const neighbor = drilldown.takeNeighbor();
     showList(projectId, neighbor);
   };
 
@@ -439,7 +438,7 @@ export function createProjectsViewController(options: ProjectsViewControllerOpti
   bindVanishedDetailFallback({
     inDetail: () => view().kind === "edit",
     found: () => editingId() !== null,
-    onVanished: () => showList(listFocus.takeNeighbor()),
+    onVanished: () => showList(drilldown.takeNeighbor()),
   });
 
   let childGuard: SettingsCloseGuard | null = null;

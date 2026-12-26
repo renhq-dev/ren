@@ -225,6 +225,50 @@ export function setUsageUnpinned(
   return next.length > 0 ? next : undefined;
 }
 
+function resolveUsageOrderIds(
+  reports: readonly UsageReportEntry[],
+  order: readonly string[] | undefined,
+  displayedIds?: readonly string[],
+): string[] {
+  return displayedIds && displayedIds.length > 0
+    ? [...displayedIds]
+    : orderUsageReports(reports, order).map((entry) => entry.id);
+}
+
+function planUsageReorder(ids: readonly string[], reportId: string, toIndex: number) {
+  const from = ids.indexOf(reportId);
+  if (from === -1 || ids.length < 2) return null;
+  const target = Math.max(0, Math.min(ids.length - 1, Math.trunc(toIndex)));
+  if (target === from) return null;
+  const anchorId = ids[target];
+  if (anchorId === undefined) return null;
+  return {
+    anchorId,
+    placement: target > from ? ("after" as const) : ("before" as const),
+    target,
+  };
+}
+
+function spliceUsageOrder(
+  order: readonly string[] | undefined,
+  ids: readonly string[],
+  reportId: string,
+  anchorId: string,
+  placement: "before" | "after",
+): string[] | null {
+  const next = [...new Set([...(order ?? []), ...ids])].filter((id) => id !== reportId);
+  const anchorIndex = next.indexOf(anchorId);
+  if (anchorIndex === -1) return null;
+  next.splice(anchorIndex + (placement === "after" ? 1 : 0), 0, reportId);
+  return next;
+}
+
+function resolveMoveTarget(ids: readonly string[], reportId: string, delta: -1 | 1): number | null {
+  const from = ids.indexOf(reportId);
+  const target = from + delta;
+  return from !== -1 && target >= 0 && target < ids.length ? target : null;
+}
+
 export function reorderUsageSource(
   order: readonly string[] | undefined,
   reports: readonly UsageReportEntry[],
@@ -232,19 +276,13 @@ export function reorderUsageSource(
   toIndex: number,
   displayedIds?: readonly string[],
 ): string[] {
-  const ids =
-    displayedIds && displayedIds.length > 0
-      ? [...displayedIds]
-      : orderUsageReports(reports, order).map((entry) => entry.id);
-  const from = ids.indexOf(reportId);
-  if (from === -1 || ids.length < 2) return [...(order ?? [])];
-  const target = Math.max(0, Math.min(ids.length - 1, Math.trunc(toIndex)));
-  if (target === from) return [...(order ?? [])];
-  const anchor = ids[target];
-  if (anchor === undefined) return [...(order ?? [])];
-  const next = [...new Set([...(order ?? []), ...ids])].filter((id) => id !== reportId);
-  next.splice(next.indexOf(anchor) + (target > from ? 1 : 0), 0, reportId);
-  return next;
+  const ids = resolveUsageOrderIds(reports, order, displayedIds);
+  const plan = planUsageReorder(ids, reportId, toIndex);
+  return (
+    (plan && spliceUsageOrder(order, ids, reportId, plan.anchorId, plan.placement)) ?? [
+      ...(order ?? []),
+    ]
+  );
 }
 
 export function moveUsageSource(
@@ -254,14 +292,11 @@ export function moveUsageSource(
   delta: -1 | 1,
   displayedIds?: readonly string[],
 ): string[] {
-  const ids =
-    displayedIds && displayedIds.length > 0
-      ? [...displayedIds]
-      : orderUsageReports(reports, order).map((entry) => entry.id);
-  const from = ids.indexOf(reportId);
-  const target = from + delta;
-  if (from === -1 || target < 0 || target >= ids.length) return [...(order ?? [])];
-  return reorderUsageSource(order, reports, reportId, target, ids);
+  const ids = resolveUsageOrderIds(reports, order, displayedIds);
+  const target = resolveMoveTarget(ids, reportId, delta);
+  return target === null
+    ? [...(order ?? [])]
+    : reorderUsageSource(order, reports, reportId, target, ids);
 }
 
 export function selectSidebarUsageSources(
@@ -395,29 +430,12 @@ export function applyUsagePin(state: SidebarState, input: UsagePinIntent): Sideb
 }
 
 export function applyUsageReorder(state: SidebarState, input: UsageReorderIntent): SidebarState {
-  const ids =
-    input.displayedIds && input.displayedIds.length > 0
-      ? [...input.displayedIds]
-      : orderUsageReports(input.reports, state.usageOrder).map((entry) => entry.id);
+  const ids = resolveUsageOrderIds(input.reports, state.usageOrder, input.displayedIds);
   if (!ids.includes(input.reportId)) return state;
-  const next = [...new Set([...(state.usageOrder ?? []), ...ids])].filter(
-    (id) => id !== input.reportId,
-  );
-  const anchorIndex = next.indexOf(input.anchorId);
-  if (anchorIndex === -1) {
-    return {
-      ...state,
-      usageOrder: reorderUsageSource(
-        state.usageOrder,
-        input.reports,
-        input.reportId,
-        input.fallbackIndex,
-        ids,
-      ),
-    };
-  }
-  next.splice(anchorIndex + (input.placement === "after" ? 1 : 0), 0, input.reportId);
-  return { ...state, usageOrder: next };
+  const usageOrder =
+    spliceUsageOrder(state.usageOrder, ids, input.reportId, input.anchorId, input.placement) ??
+    reorderUsageSource(state.usageOrder, input.reports, input.reportId, input.fallbackIndex, ids);
+  return { ...state, usageOrder };
 }
 
 export function toggleUsagePin(
@@ -439,23 +457,16 @@ export function reorderUsageReport(
   reports: readonly UsageReportEntry[],
   displayedIds?: readonly string[],
 ): void {
-  const initialIds =
-    displayedIds && displayedIds.length > 0
-      ? [...displayedIds]
-      : orderUsageReports(reports, sidebar.state().usageOrder).map((entry) => entry.id);
-  const from = initialIds.indexOf(reportId);
-  if (from === -1 || initialIds.length < 2) return;
-  const target = Math.max(0, Math.min(initialIds.length - 1, Math.trunc(toIndex)));
-  if (target === from) return;
-  const anchorId = initialIds[target];
-  if (anchorId === undefined) return;
+  const ids = resolveUsageOrderIds(reports, sidebar.state().usageOrder, displayedIds);
+  const plan = planUsageReorder(ids, reportId, toIndex);
+  if (!plan) return;
   sidebar.reorderUsage({
     reportId,
-    anchorId,
-    placement: target > from ? "after" : "before",
-    fallbackIndex: target,
+    anchorId: plan.anchorId,
+    placement: plan.placement,
+    fallbackIndex: plan.target,
     reports,
-    displayedIds: initialIds,
+    displayedIds: ids,
   });
 }
 
@@ -466,14 +477,9 @@ export function moveUsageReport(
   reports: readonly UsageReportEntry[],
   displayedIds?: readonly string[],
 ): void {
-  const initialIds =
-    displayedIds && displayedIds.length > 0
-      ? [...displayedIds]
-      : orderUsageReports(reports, sidebar.state().usageOrder).map((entry) => entry.id);
-  const from = initialIds.indexOf(reportId);
-  const target = from + delta;
-  if (from === -1 || target < 0 || target >= initialIds.length) return;
-  reorderUsageReport(sidebar, reportId, target, reports, initialIds);
+  const ids = resolveUsageOrderIds(reports, sidebar.state().usageOrder, displayedIds);
+  const target = resolveMoveTarget(ids, reportId, delta);
+  if (target !== null) reorderUsageReport(sidebar, reportId, target, reports, ids);
 }
 
 export function toggleUsageHidden(

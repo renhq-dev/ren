@@ -3,16 +3,18 @@ import { bindSurface, setSurface } from "../surface";
 import { addFlightPart, readTranslateY } from "./keyboardFlight";
 import {
   bindThemeColor,
-  bindVisualViewport,
   blendPhoneThemeColor,
+  registerSheetThemeColor,
+  resolveThemeColor,
+} from "./themeColor";
+import {
+  bindVisualViewport,
   computeVisualViewportState,
   getSafeTopInset,
   getVisualViewportBounds,
   isTouchKeyboardOpen,
   onVisualViewportResize,
   readNativeKeyboard,
-  registerSheetThemeColor,
-  resolveThemeColor,
   touchKeyboardOpen,
 } from "./viewport";
 import { must } from "../../test/assert";

@@ -39,12 +39,11 @@ import {
 } from "../../lib/harnesses/models";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createDelayedPending, PANE_LOADING_DELAY_MS } from "../../lib/pending";
+import { usePageCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import {
-  createDirtyGuard,
-  useCloseGuard,
-  usePageCloseGuard,
-  type RegisterCloseGuard,
-} from "../../lib/settings/settingsDirtyGuard";
+  createSettingsDirtyForm,
+  createSettingsDrilldown,
+} from "../../lib/settings/settingsListPage";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { CollapseToggle } from "../ui/CollapseToggle";
@@ -217,13 +216,13 @@ function InstructionsEditor(props: EditorProps) {
   const dirty = () => text() !== baseline();
   let fieldEl: HTMLTextAreaElement | undefined;
 
-  const leaving = createDirtyGuard({
+  const { leaving } = createSettingsDirtyForm({
     saving: busy,
     dirty,
     back: () => props.onBack(),
     close: () => props.onDiscardClose(),
+    registerCloseGuard: (guard) => props.onRegisterCloseGuard(guard),
   });
-  useCloseGuard((guard) => props.onRegisterCloseGuard(guard), leaving.guard);
 
   const remove = createArmConfirm({
     targetKey: () => (props.removable ? targetId(props.target) : null),
@@ -345,11 +344,11 @@ function InstructionsEditor(props: EditorProps) {
 }
 
 export default function InstructionsSettings(props: InstructionsSettingsProps) {
-  const frames = createAnimationFrames();
   const store = useInstructions();
   const [page, setPage] = createSignal<Page>({ kind: "list" });
   const [inactiveChoice, setInactiveChoice] = createSignal<boolean | null>(null);
   let viewEl: HTMLDivElement | undefined;
+  const drilldown = createSettingsDrilldown({ getRoot: () => viewEl });
 
   const hostConfig = createMemo(() => (props.client ? getHostConfigStore(props.client) : null));
   const threadPrompt = () => hostConfig()?.config()?.appendSystemPrompt ?? null;
@@ -410,15 +409,10 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
   );
 
   const focusRow = (id: string) =>
-    frames.replace(() => {
-      const find = (rowId: string) =>
-        viewEl?.querySelector<HTMLElement>(`[data-instructions-row="${CSS.escape(rowId)}"]`);
-      const row = find(id) ?? find(ADD_ROW);
-      row?.focus({ preventScroll: true });
-      if (row && typeof row.scrollIntoView === "function") {
-        row.scrollIntoView({ block: "nearest" });
-      }
-    });
+    drilldown.focusSelectors([
+      `[data-instructions-row="${CSS.escape(id)}"]`,
+      `[data-instructions-row="${CSS.escape(ADD_ROW)}"]`,
+    ]);
 
   const goBack = () => {
     const from = page();

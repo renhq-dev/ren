@@ -1,8 +1,6 @@
 import { createMemo, createSignal, Show, untrack } from "solid-js";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { t } from "../../lib/i18n/runtime";
-import { createAnimationFrames } from "../../lib/platform/clock";
-import { focusFirstAvailable, pickNeighbor } from "../../lib/interaction/focusHandoff";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { createDelayedPending } from "../../lib/pending";
 import { createProfileOptions } from "../../lib/settings/profileOptions";
@@ -13,6 +11,7 @@ import {
 } from "../../lib/settings/profileEditor";
 import { createProfileSession } from "../../lib/settings/profileSession";
 import { useCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
+import { createSettingsDrilldown } from "../../lib/settings/settingsListPage";
 import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
 import { EditToggle } from "../ui/ReorderControls";
 import { ErrorBanner } from "../ui/States";
@@ -35,29 +34,24 @@ interface ProfilesSettingsProps extends ProfilesSettingsData {
 }
 
 export default function ProfilesSettings(props: ProfilesSettingsProps) {
-  const frames = createAnimationFrames();
   let containerEl: HTMLDivElement | undefined;
   let listScrollEl: HTMLDivElement | undefined;
-  let listScrollTop = 0;
-  let deleteNeighborId: string | null = null;
   let newBtnEl: HTMLButtonElement | undefined;
+  const drilldown = createSettingsDrilldown({
+    getRoot: () => containerEl,
+    getScrollEl: () => listScrollEl,
+  });
 
   const isOffline = () => props.connState !== "connected" || !props.client;
 
-  const saveListScroll = () => {
-    listScrollTop = listScrollEl?.scrollTop ?? 0;
-  };
-
   const focusListTarget = (profileId: string | null) => {
-    frames.replace(() => {
-      if (listScrollEl) listScrollEl.scrollTop = listScrollTop;
+    const fallback = drilldown.takeNeighbor();
+    drilldown.restoreFocus(() => {
       const row = (id: string | null) =>
         id
           ? containerEl?.querySelector<HTMLButtonElement>(`[data-profile-row="${CSS.escape(id)}"]`)
           : null;
-      const fallback = deleteNeighborId;
-      deleteNeighborId = null;
-      focusFirstAvailable([row(profileId), row(fallback), newBtnEl], { reveal: true });
+      return [row(profileId), row(fallback), newBtnEl];
     });
   };
 
@@ -67,8 +61,10 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
     resetOptions: () => harnessOptions.reset(),
     upsert: (input, base) => props.profiles.save(input, base),
     remove: (id) => {
-      const ids = props.profiles.list().map((p) => p.id);
-      deleteNeighborId = pickNeighbor(ids, ids.indexOf(id));
+      drilldown.rememberNeighbor(
+        props.profiles.list().map((p) => p.id),
+        id,
+      );
       return props.profiles.remove(id);
     },
     move: (id, delta) => props.profiles.move(id, delta),
@@ -114,8 +110,8 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
   useCloseGuard((guard) => props.onRegisterCloseGuard(guard), session.guard);
 
   const openNew = () => {
-    saveListScroll();
-    deleteNeighborId = null;
+    drilldown.saveScroll();
+    drilldown.clearNeighbor();
     session.open(blankProfileDraft(props.harnessCatalog));
   };
   const setNewButton = (el: HTMLButtonElement) => {
@@ -196,9 +192,11 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
             newButtonRef={setNewButton}
             onNew={openNew}
             onEdit={(profile) => {
-              saveListScroll();
-              const ids = props.profiles.list().map((p) => p.id);
-              deleteNeighborId = pickNeighbor(ids, ids.indexOf(profile.id));
+              drilldown.saveScroll();
+              drilldown.rememberNeighbor(
+                props.profiles.list().map((p) => p.id),
+                profile.id,
+              );
               session.open(profileDraft(profile));
             }}
             onRetry={retryLoad}

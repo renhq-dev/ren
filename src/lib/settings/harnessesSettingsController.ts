@@ -22,11 +22,11 @@ import type { HarnessCatalogEntry } from "../harnesses/models";
 import { createArmConfirm } from "../interaction/confirm";
 import { createDelayedPending } from "../pending";
 import { copyPendingText } from "../platform/clipboard";
-import { createAnimationFrames } from "../platform/clock";
 import { harnessInstructionsSummary, parentHarnessOf } from "./instructions";
 import { useInstructions } from "./instructionsStore";
 import { bindVanishedDetailFallback } from "./hostResource";
 import { usePageCloseGuard, type RegisterCloseGuard } from "./settingsDirtyGuard";
+import { clearSearchOnEscape, createSettingsDrilldown } from "./settingsListPage";
 
 export type HarnessesPage =
   | { kind: "list" }
@@ -56,7 +56,8 @@ interface HarnessDetailControllerOptions {
 }
 
 export function createHarnessDetailController(options: HarnessDetailControllerOptions) {
-  const frames = createAnimationFrames();
+  let viewEl: HTMLDivElement | undefined;
+  const drilldown = createSettingsDrilldown({ getRoot: () => viewEl });
   const { store } = options;
   const harnessId = () => options.harness().provider;
   const detail = () => store.details().get(harnessId());
@@ -70,7 +71,6 @@ export function createHarnessDetailController(options: HarnessDetailControllerOp
   );
   const [copyError, setCopyError] = createSignal<string | null>(null);
   const [addingAccount, setAddingAccount] = createSignal(false);
-  let viewEl: HTMLDivElement | undefined;
   let detailMounted = true;
 
   const instructions = useInstructions();
@@ -140,13 +140,7 @@ export function createHarnessDetailController(options: HarnessDetailControllerOp
 
   const closeAddAccount = () => {
     setAddingAccount(false);
-    frames.replace(() => {
-      const row = viewEl?.querySelector<HTMLElement>("[data-add-account]");
-      row?.focus({ preventScroll: true });
-      if (row && typeof row.scrollIntoView === "function") {
-        row.scrollIntoView({ block: "nearest" });
-      }
-    });
+    drilldown.focusSelector("[data-add-account]", { reveal: true });
   };
 
   onCleanup(() => {
@@ -196,7 +190,8 @@ interface HarnessesViewControllerOptions {
 }
 
 export function createHarnessesViewController(options: HarnessesViewControllerOptions) {
-  const frames = createAnimationFrames();
+  let viewEl: HTMLDivElement | undefined;
+  const drilldown = createSettingsDrilldown({ getRoot: () => viewEl });
   const { store } = options;
   const initialEntry = untrack(options.entryPage);
   const [page, setPage] = createSignal<HarnessesPage>(
@@ -207,7 +202,6 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
     await store.refresh();
     await options.onAccountsChanged?.();
   });
-  let viewEl: HTMLDivElement | undefined;
   let viewMounted = true;
 
   const accounts = createMemo(() =>
@@ -264,13 +258,7 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
   };
 
   const focusInView = (selector: string, reveal = false) =>
-    frames.replace(() => {
-      const target = viewEl?.querySelector<HTMLElement>(selector);
-      target?.focus({ preventScroll: true });
-      if (reveal && target && typeof target.scrollIntoView === "function") {
-        target.scrollIntoView({ block: "nearest" });
-      }
-    });
+    drilldown.focusSelector(selector, { reveal });
 
   const openList = () => {
     setPage({ kind: "list" });
@@ -372,11 +360,7 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
     isNested: () => page().kind !== "list",
     back: () => {
       if (page().kind === "add" && addQuery()) {
-        const searchEl = viewEl?.querySelector<HTMLInputElement>('input[type="search"]') ?? null;
-        const clearEl = viewEl?.querySelector<HTMLElement>('button[data-search-clear="true"]');
-        const restoreSearch = Boolean(clearEl && document.activeElement === clearEl);
-        setAddQuery("");
-        if (restoreSearch) searchEl?.focus({ preventScroll: true });
+        clearSearchOnEscape(viewEl, () => setAddQuery(""));
         return;
       }
       goBack();

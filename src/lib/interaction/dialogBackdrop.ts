@@ -9,7 +9,7 @@ import {
   SHEET_EXIT_MS,
 } from "../motion/presence";
 import { prefersReducedMotion } from "../platform/media";
-import { registerSheetThemeColor } from "../platform/viewport";
+import { registerSheetThemeColor } from "../platform/themeColor";
 import {
   createSpringSlot,
   launchVelocity,

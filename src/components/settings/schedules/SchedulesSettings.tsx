@@ -1,13 +1,4 @@
-import {
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  Show,
-  untrack,
-  type Accessor,
-} from "solid-js";
+import { batch, createMemo, createSignal, Show, untrack, type Accessor } from "solid-js";
 import CalendarClock from "lucide-solid/icons/calendar-clock";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Pencil from "lucide-solid/icons/pencil";
@@ -35,16 +26,18 @@ import { useDialogTrail, useTrailRoot, useTrailStep } from "../../ui/DialogTrail
 import { ModelIcon } from "../../ui/ModelIcon";
 import { LiveDot } from "../../ui/LiveDot";
 import { glideSettingsRows } from "../settingsGlide";
-import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../../ui/States";
+import { ErrorBanner, MessagePane, PaneAction } from "../../ui/States";
 import { ScheduleDetail } from "./ScheduleDetail";
 import { ScheduleEditor, type ScheduleEditorStep } from "./ScheduleEditor";
 import type { HarnessCatalogEntry } from "../../../lib/harnesses/models";
+import { bindVanishedDetailFallback } from "../../../lib/settings/hostResource";
 import {
   useCloseGuard,
   type RegisterCloseGuard,
   type SettingsCloseGuard,
 } from "../../../lib/settings/settingsDirtyGuard";
-import { HeaderAddButton, SettingsScroll } from "../SettingsParts";
+import { createSettingsDrilldown } from "../../../lib/settings/settingsListPage";
+import { HeaderAddButton, SettingsAsyncView, SettingsScroll } from "../SettingsParts";
 import parts from "../SettingsParts.module.css";
 import list from "../../ui/SettingsList.module.css";
 import type { SchedulesSettingsData } from "../../../lib/settings/settingsData";
@@ -197,13 +190,13 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
     !editing() && selected() && !store.actionError() ? store.loadError() : null;
   let listEl: HTMLDivElement | undefined;
   let newEl: HTMLButtonElement | undefined;
-  let listScrollTop = 0;
+  const drilldown = createSettingsDrilldown({ getScrollEl: () => listEl });
   let editorGuard: SettingsCloseGuard | null = null;
   let editorStep: ScheduleEditorStep | null = null;
   let exitByKeyboard = false;
 
   const openSchedule = (id: string, byKeyboard: boolean) => {
-    listScrollTop = listEl?.scrollTop ?? 0;
+    drilldown.saveScroll();
     store.clearActionError();
     setOpenId(id);
     (byKeyboard ? trail?.backEl() : props.panelEl())?.focus({ preventScroll: true });
@@ -212,7 +205,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
   const showList = (byKeyboard: boolean) => {
     const id = openId();
     setOpenId(null);
-    if (listEl) listEl.scrollTop = listScrollTop;
+    drilldown.restoreScroll();
     const row =
       byKeyboard && id
         ? props.panelEl()?.querySelector<HTMLElement>(`[data-schedule-id="${CSS.escape(id)}"]`)
@@ -227,7 +220,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
   };
 
   const openEditor = (id: string | null, byKeyboard = false) => {
-    if (!id) listScrollTop = listEl?.scrollTop ?? 0;
+    if (!id) drilldown.saveScroll();
     store.clearActionError();
     setEditing({ id, byKeyboard });
   };
@@ -239,7 +232,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
       if (savedId) setOpenId(savedId);
     });
     if (wasNew && !savedId) {
-      if (listEl) listEl.scrollTop = listScrollTop;
+      drilldown.restoreScroll();
       ((byKeyboard ? newEl : null) ?? props.panelEl())?.focus({ preventScroll: true });
       return;
     }
@@ -314,11 +307,12 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
     },
   );
 
-  createEffect(
-    on(selected, (current, previous) => {
-      if (previous && !current && openId()) showList(false);
-    }),
-  );
+  bindVanishedDetailFallback({
+    inDetail: () => openId() !== null,
+    loaded: () => store.schedules() !== null,
+    found: () => selected() !== null,
+    onVanished: () => showList(false),
+  });
 
   const renderRow = (schedule: Accessor<Schedule>) => (
     <ScheduleRow
@@ -328,24 +322,6 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
       alternateAccounts={props.alternateAccounts}
       onOpen={(e) => openSchedule(schedule().id, isKeyboardActivation(e))}
     />
-  );
-
-  const renderStage = () => (
-    <Show
-      when={store.loadError()}
-      fallback={<LoadingPane label={t("settings.schedules.loading")} />}
-    >
-      {(message) => (
-        <MessagePane
-          error
-          title={t("settings.schedules.loadErrorTitle")}
-          detail={message()}
-          class={styles.stage}
-        >
-          <PaneAction onClick={store.retry}>{t("settings.actions.retry")}</PaneAction>
-        </MessagePane>
-      )}
-    </Show>
   );
 
   const renderEmpty = () => (
@@ -380,7 +356,14 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
         onAction={() => store.retry()}
         onDismiss={() => store.actionError() && store.clearActionError()}
       />
-      <Show when={store.schedules()} fallback={renderStage()}>
+      <SettingsAsyncView
+        when={store.schedules()}
+        loadingLabel={t("settings.schedules.loading")}
+        error={store.loadError()}
+        errorTitle={t("settings.schedules.loadErrorTitle")}
+        errorClass={styles.stage}
+        onRetry={store.retry}
+      >
         <Show when={hasScheduleRows()} fallback={editing() ? null : renderEmpty()}>
           <SettingsScroll
             ref={(el) => {
@@ -407,7 +390,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
             </div>
           </SettingsScroll>
         </Show>
-      </Show>
+      </SettingsAsyncView>
       <Show when={editing() ? null : selected()?.id} keyed>
         {(_id) => (
           <Show when={detail()}>

@@ -1432,7 +1432,7 @@
     "src/lib/platform/viewport.ts": {
       "literal": 6,
       "return:literal": 1,
-      "return:template": 2
+      "return:template": 1
     },
     "src/lib/platform/wheelPassthrough.ts": {
       "literal": 1

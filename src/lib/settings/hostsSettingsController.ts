@@ -17,7 +17,7 @@ import { createAnimationFrames, createInterval } from "../platform/clock";
 import { getRemoteAccessStore } from "../platform/remoteAccessStore";
 import type { HostsSettingsData } from "./settingsData";
 import type { RegisterCloseGuard } from "./settingsDirtyGuard";
-import { createSettingsDirtyForm, createSettingsListFocus } from "./settingsListPage";
+import { createSettingsDirtyForm, createSettingsDrilldown } from "./settingsListPage";
 import { bindHostResource, bindVanishedDetailFallback } from "./hostResource";
 import { daemonFacts } from "./systemAdmin";
 import { getSystemStore } from "./systemStore";
@@ -279,7 +279,13 @@ interface HostsSettingsControllerOptions {
 }
 
 export function createHostsSettingsController(options: HostsSettingsControllerOptions) {
-  const listFocus = createSettingsListFocus();
+  let viewEl: HTMLDivElement | undefined;
+  let listScrollEl: HTMLDivElement | undefined;
+  let addHostBtnEl: HTMLButtonElement | undefined;
+  const drilldown = createSettingsDrilldown({
+    getRoot: () => viewEl,
+    getScrollEl: () => listScrollEl,
+  });
   const [page, setPage] = createSignal<HostsPage>(
     untrack(options.entryPage) === "remote-access" ? { kind: "remote-access" } : { kind: "list" },
   );
@@ -323,36 +329,29 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
   });
 
   let disposed = false;
-  let viewEl: HTMLDivElement | undefined;
-  let listScrollEl: HTMLDivElement | undefined;
-  let addHostBtnEl: HTMLButtonElement | undefined;
   onCleanup(() => {
     disposed = true;
   });
 
   const showList = (focusId: string | null = null, fallbackId: string | null = null) => {
     setPage({ kind: "list" });
-    listFocus.restoreFocus(
-      () => listScrollEl,
-      () => {
-        const dialog = viewEl?.closest<HTMLElement>('[role="dialog"]') ?? viewEl;
-        const row = (id: string | null) =>
-          id
-            ? (viewEl?.querySelector<HTMLElement>(
-                `[data-host-row="${CSS.escape(id)}"] button:not([role="switch"])`,
-              ) ?? viewEl?.querySelector<HTMLElement>(`[data-host-row="${CSS.escape(id)}"]`))
-            : null;
-        const addBtn =
-          addHostBtnEl ?? dialog?.querySelector<HTMLElement>("[data-add-host]") ?? null;
-        return [row(focusId), row(fallbackId), addBtn];
-      },
-    );
+    drilldown.restoreFocus(() => {
+      const dialog = viewEl?.closest<HTMLElement>('[role="dialog"]') ?? viewEl;
+      const row = (id: string | null) =>
+        id
+          ? (viewEl?.querySelector<HTMLElement>(
+              `[data-host-row="${CSS.escape(id)}"] button:not([role="switch"])`,
+            ) ?? viewEl?.querySelector<HTMLElement>(`[data-host-row="${CSS.escape(id)}"]`))
+          : null;
+      const addBtn = addHostBtnEl ?? dialog?.querySelector<HTMLElement>("[data-add-host]") ?? null;
+      return [row(focusId), row(fallbackId), addBtn];
+    });
   };
 
   bindVanishedDetailFallback({
     inDetail: () => page().kind === "edit",
     found: () => editingHostId() !== null,
-    onVanished: () => showList(listFocus.takeNeighbor()),
+    onVanished: () => showList(drilldown.takeNeighbor()),
   });
 
   const listHidden = () =>
@@ -385,14 +384,14 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
   };
 
   const openAdd = () => {
-    listFocus.saveScroll(listScrollEl);
+    drilldown.saveScroll();
     setActionError(null);
     setPage({ kind: "add" });
   };
 
   const openEdit = (registrationId: string) => {
-    listFocus.saveScroll(listScrollEl);
-    listFocus.rememberNeighbor(
+    drilldown.saveScroll();
+    drilldown.rememberNeighbor(
       options.data().hosts.map((h) => h.registrationId),
       registrationId,
     );
@@ -400,7 +399,7 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
   };
 
   const removeEditedHost = (id: string) => {
-    listFocus.rememberNeighbor(
+    drilldown.rememberNeighbor(
       options.data().hosts.map((h) => h.registrationId),
       id,
     );
@@ -408,26 +407,23 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
   };
 
   const finishEdit = (registrationId: string, removed?: boolean) => {
-    const neighbor = listFocus.takeNeighbor();
+    const neighbor = drilldown.takeNeighbor();
     showList(removed ? neighbor : registrationId, neighbor);
   };
 
   const openRemoteAccess = () => {
-    listFocus.saveScroll(listScrollEl);
+    drilldown.saveScroll();
     setPage({ kind: "remote-access" });
   };
 
   const openDiagnostics = (text: string) => {
-    listFocus.saveScroll(listScrollEl);
+    drilldown.saveScroll();
     setPage({ kind: "diagnostics", text });
   };
 
   const backToSelector = (selector: string) => {
     setPage({ kind: "list" });
-    listFocus.restoreFocus(
-      () => listScrollEl,
-      () => [viewEl?.querySelector<HTMLElement>(selector)],
-    );
+    drilldown.restoreFocus(() => [viewEl?.querySelector<HTMLElement>(selector)]);
   };
 
   const showAddHost = createMemo(() => page().kind === "list");

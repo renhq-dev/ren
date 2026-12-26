@@ -333,6 +333,21 @@ describe("createSystemStore", () => {
     await peer.store.togglePredictions();
     expect(peer.store.predictions()?.enabled).toBe(false);
     expect(arePromptPredictionsEnabled()).toBe(true);
+
+    let finishToggle!: () => void;
+    const patchImpl = config.patch.getMockImplementation()!;
+    config.patch.mockImplementationOnce(
+      (patch) => new Promise((resolve) => (finishToggle = () => resolve(patchImpl(patch)))),
+    );
+    const toggling = store.toggleFeature("visuals");
+    expect(store.pendingFeature("visuals")).toBe(true);
+    expect(store.pendingVisuals()).toBe(true);
+    await store.toggleFeature("visuals");
+    expect(config.patch).toHaveBeenCalledTimes(5);
+    finishToggle();
+    await toggling;
+    expect(store.pendingFeature("visuals")).toBeNull();
+    expect(store.visuals()?.enabled).toBe(true);
   });
 
   it("keeps a switch where it was when the host refuses it, and keeps the edit when a title save fails", async () => {

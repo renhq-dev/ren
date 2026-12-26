@@ -32,6 +32,11 @@ import { errorText } from "../../lib/errorText";
 import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
+import {
+  createFocusWatch,
+  focusIfResting,
+  isRestingFocus,
+} from "../../lib/settings/settingsListPage";
 import { InlineExternalLink } from "../ui/InlineLink";
 import { Button } from "../ui/Button";
 import list from "../ui/SettingsList.module.css";
@@ -130,14 +135,8 @@ export function ApiKeySection(props: {
   let removeBtn: HTMLButtonElement | undefined;
   let focusOwner: "form" | "saved" | null = null;
   let modeSwitchFocusOwned = false;
-  let stopRemoveWatch: (() => void) | null = null;
-  let stopModeWatch: (() => void) | null = null;
-
-  const isRestingFocus = (anchor?: HTMLElement) => {
-    const active = document.activeElement;
-    const dialog = (anchor ?? modeRow ?? formCardEl ?? savedCardEl)?.closest('[role="dialog"]');
-    return !active || active === document.body || active === dialog;
-  };
+  const removeWatch = createFocusWatch();
+  const modeWatch = createFocusWatch();
 
   const onFocusIn = (e: FocusEvent) => {
     const target = e.target;
@@ -147,12 +146,6 @@ export function ApiKeySection(props: {
     else focusOwner = null;
   };
   bindEvent(() => document, "focusin", onFocusIn, true);
-  onCleanup(() => {
-    stopRemoveWatch?.();
-    stopRemoveWatch = null;
-    stopModeWatch?.();
-    stopModeWatch = null;
-  });
 
   const target = () => (onKey() ? "subscription" : "key");
   const asking = createMemo(() => {
@@ -161,60 +154,57 @@ export function ApiKeySection(props: {
   });
   const switchDisabled = () => change.busy() || removing() || !props.connected;
 
+  const focusSavedPrimary = (preferReplace: boolean, anchor: () => HTMLElement | undefined) =>
+    focusIfResting(
+      () =>
+        preferReplace && replaceBtn?.isConnected && !isDisabled(replaceBtn)
+          ? replaceBtn
+          : modeRow?.querySelector<HTMLElement>("[role=switch]"),
+      { anchor },
+    );
+
   const removal = createArmConfirm({
     targetKey: () => armKey(),
     onConfirm: () => {
       const initiator =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      const focusState = {
-        owned: focusOwner === "saved" || Boolean(initiator && savedCardEl?.contains(initiator)),
-        moved: false,
-      };
-      const onFocusMove = (e: FocusEvent) => {
-        focusState.moved = e.target !== initiator;
-        focusState.owned = e.target instanceof Node && Boolean(savedCardEl?.contains(e.target));
-      };
-      stopRemoveWatch?.();
-      document.addEventListener("focusin", onFocusMove, true);
-      const stopWatch = () => {
-        document.removeEventListener("focusin", onFocusMove, true);
-        if (stopRemoveWatch === stopWatch) stopRemoveWatch = null;
-      };
-      stopRemoveWatch = stopWatch;
-      setRemoving(true);
-      setActionError(null);
-      void (async () => {
-        let failed = false;
-        try {
-          await props.store.removeKey();
-        } catch (err) {
-          failed = true;
-          setActionError(t("settings.apiKey.removeFailed", { error: errorText(err) }));
-        } finally {
-          stopWatch();
-          setRemoving(false);
-        }
-        if (failed) {
-          if (
-            !focusState.moved &&
-            focusState.owned &&
-            removeBtn?.isConnected &&
-            !isDisabled(removeBtn) &&
-            isRestingFocus(removeBtn)
-          ) {
-            removeBtn.focus({ preventScroll: true });
+      void removeWatch.preserve({
+        container: () => savedCardEl,
+        initialOwned:
+          focusOwner === "saved" || Boolean(initiator && savedCardEl?.contains(initiator)),
+        run: async () => {
+          setRemoving(true);
+          setActionError(null);
+          try {
+            await props.store.removeKey();
+            return true;
+          } catch (err) {
+            setActionError(t("settings.apiKey.removeFailed", { error: errorText(err) }));
+            return false;
+          } finally {
+            setRemoving(false);
           }
-          return;
-        }
-        if (focusState.owned) {
-          queueMicrotask(() => {
-            if (!isRestingFocus(formCardEl)) return;
-            formCardEl?.querySelector<HTMLElement>("input:not(:disabled)")?.focus({
-              preventScroll: true,
+        },
+        onSettled: ({ owned, moved, value }) => {
+          if (!value) {
+            if (
+              !moved &&
+              owned &&
+              removeBtn?.isConnected &&
+              !isDisabled(removeBtn) &&
+              isRestingFocus(removeBtn)
+            ) {
+              removeBtn.focus({ preventScroll: true });
+            }
+            return;
+          }
+          if (owned) {
+            focusIfResting(() => formCardEl?.querySelector<HTMLElement>("input:not(:disabled)"), {
+              anchor: () => formCardEl,
             });
-          });
-        }
-      })();
+          }
+        },
+      });
     },
   });
 
@@ -236,10 +226,8 @@ export function ApiKeySection(props: {
   };
 
   const focusToggle = () =>
-    queueMicrotask(() => {
-      const active = document.activeElement;
-      if (active && !modeRow?.contains(active) && !isRestingFocus(modeRow)) return;
-      modeRow?.querySelector<HTMLElement>("[role=switch]")?.focus({ preventScroll: true });
+    focusIfResting(() => modeRow?.querySelector<HTMLElement>("[role=switch]"), {
+      allowInside: () => modeRow,
     });
   const cancelSwitch = (e?: MouseEvent) => {
     if (e && isKeyboardActivation(e)) ignoreHeldKey("Enter");
@@ -248,28 +236,20 @@ export function ApiKeySection(props: {
     focusToggle();
   };
   const toggleMode = (next: boolean) => {
-    const active = document.activeElement;
-    let owned = Boolean(modeRow?.contains(active)) || isRestingFocus(modeRow);
-    modeSwitchFocusOwned = owned;
-    const onFocusMove = (ev: FocusEvent) => {
-      const inRow = ev.target instanceof Node && Boolean(modeRow?.contains(ev.target));
-      owned = inRow;
-      modeSwitchFocusOwned = inRow;
-    };
-    stopModeWatch?.();
-    document.addEventListener("focusin", onFocusMove, true);
-    stopModeWatch = () => {
-      document.removeEventListener("focusin", onFocusMove, true);
-    };
-    void change
-      .request(next ? "key" : "subscription")
-      .finally(() => {
-        stopModeWatch?.();
-        stopModeWatch = null;
-      })
-      .then(() => {
+    const initialOwned =
+      Boolean(modeRow?.contains(document.activeElement)) || isRestingFocus(modeRow);
+    modeSwitchFocusOwned = initialOwned;
+    void modeWatch.preserve({
+      container: () => modeRow,
+      initialOwned,
+      onOwnershipChange: (owned) => {
+        modeSwitchFocusOwned = owned;
+      },
+      run: () => change.request(next ? "key" : "subscription"),
+      onSettled: ({ owned }) => {
         if (owned && !asking()) focusToggle();
-      });
+      },
+    });
   };
   const confirmSwitch = (e: MouseEvent) => {
     if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
@@ -285,18 +265,7 @@ export function ApiKeySection(props: {
   });
   bindObserver(
     () => !replacing(),
-    () => {
-      queueMicrotask(() => {
-        const active = document.activeElement;
-        const dialog = modeRow?.closest('[role="dialog"]');
-        if (active && active !== document.body && active !== dialog) return;
-        const target =
-          replaceBtn && replaceBtn.isConnected && !isDisabled(replaceBtn)
-            ? replaceBtn
-            : modeRow?.querySelector<HTMLElement>("[role=switch]");
-        target?.focus({ preventScroll: true });
-      });
-    },
+    () => focusSavedPrimary(true, () => modeRow),
     { defer: true },
   );
 
@@ -324,14 +293,7 @@ export function ApiKeySection(props: {
     await props.store.saveKey(apiKey);
     setReplacing(false);
     if (hadFormFocus && focusOwner === "form") {
-      queueMicrotask(() => {
-        if (!isRestingFocus(savedCardEl)) return;
-        const target =
-          wasReplacing && replaceBtn && replaceBtn.isConnected && !isDisabled(replaceBtn)
-            ? replaceBtn
-            : modeRow?.querySelector<HTMLElement>("[role=switch]");
-        target?.focus({ preventScroll: true });
-      });
+      focusSavedPrimary(wasReplacing, () => savedCardEl);
     }
   };
 
@@ -463,15 +425,9 @@ export function ApiKeySection(props: {
                       >
                         <Button
                           ref={(el) =>
-                            queueMicrotask(() => {
-                              if (!modeSwitchFocusOwned) return;
-                              if (
-                                !modeRow?.contains(document.activeElement) &&
-                                !isRestingFocus(modeRow)
-                              ) {
-                                return;
-                              }
-                              el.focus({ preventScroll: true });
+                            focusIfResting(() => el, {
+                              allowInside: () => modeRow,
+                              when: () => modeSwitchFocusOwned,
                             })
                           }
                           variant="ghost"

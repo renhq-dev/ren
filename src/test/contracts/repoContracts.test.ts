@@ -221,7 +221,6 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/settings/ModelField.tsx": 2,
   "src/components/settings/ThreadTitlesSection.tsx": 1,
   "src/components/settings/schedules/ScheduleEditor.tsx": 1,
-  "src/components/settings/schedules/SchedulesSettings.tsx": 1,
   "src/components/setup/ServerSetup.tsx": 1,
   "src/components/sidebar/QuickSwitcher.tsx": 1,
   "src/components/sidebar/SwitcherHistory.tsx": 2,
@@ -245,8 +244,8 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/topBar/TopChrome.tsx": 1,
 };
 
-const COMPONENT_CREATE_EFFECT_MAX_FILES = 44;
-const COMPONENT_CREATE_EFFECT_MAX_CALLS = 56;
+const COMPONENT_CREATE_EFFECT_MAX_FILES = 43;
+const COMPONENT_CREATE_EFFECT_MAX_CALLS = 55;
 
 function isFeatureComponentFile(file: string): boolean {
   return (
@@ -2943,7 +2942,7 @@ interface BootColorFiles {
   tokensCss: string;
   indexHtml: string;
   manifest: string;
-  viewportTs: string;
+  themeColorTs: string;
   tauriConf: string;
   tauriLibRs: string;
   launchStoryboard: string;
@@ -3151,14 +3150,14 @@ function findBootColorMismatches(files: BootColorFiles): string[] {
   }
 
   checkHex(
-    "src/lib/platform/viewport.ts WIDE_THEME_COLOR",
+    "src/lib/platform/themeColor.ts WIDE_THEME_COLOR",
     "--bg-shell",
-    extractTsStringConst(files.viewportTs, "src/lib/platform/viewport.ts", "WIDE_THEME_COLOR"),
+    extractTsStringConst(files.themeColorTs, "src/lib/platform/themeColor.ts", "WIDE_THEME_COLOR"),
   );
   checkHex(
-    "src/lib/platform/viewport.ts PHONE_THEME_COLOR",
+    "src/lib/platform/themeColor.ts PHONE_THEME_COLOR",
     "--bg-canvas",
-    extractTsStringConst(files.viewportTs, "src/lib/platform/viewport.ts", "PHONE_THEME_COLOR"),
+    extractTsStringConst(files.themeColorTs, "src/lib/platform/themeColor.ts", "PHONE_THEME_COLOR"),
   );
 
   try {
@@ -4920,7 +4919,7 @@ describe("repoContracts", () => {
       tokensCss: readFileSync(path.join(ROOT, "src/styles/tokens.css"), "utf8"),
       indexHtml: readFileSync(path.join(ROOT, "index.html"), "utf8"),
       manifest: readFileSync(path.join(ROOT, "public/manifest.webmanifest"), "utf8"),
-      viewportTs: readFileSync(path.join(ROOT, "src/lib/platform/viewport.ts"), "utf8"),
+      themeColorTs: readFileSync(path.join(ROOT, "src/lib/platform/themeColor.ts"), "utf8"),
       tauriConf: readFileSync(path.join(ROOT, "src-tauri/tauri.conf.json"), "utf8"),
       tauriLibRs: readFileSync(path.join(ROOT, "src-tauri/src/lib.rs"), "utf8"),
       launchStoryboard: readFileSync(
@@ -4930,7 +4929,7 @@ describe("repoContracts", () => {
     };
     expect(
       findBootColorMismatches(files),
-      "Sync runtime Slate --bg-shell/--bg-canvas (index.html, viewport.ts, SHELL_BG_RGB) and unified #000000 boot/splash surfaces (#ren-boot-splash, manifest.webmanifest, tauri.conf.json, LAUNCH_BG_RGB, LaunchScreen.storyboard) — see docs/DESIGN_SYSTEM.md#color-and-signals",
+      "Sync runtime Slate --bg-shell/--bg-canvas (index.html, themeColor.ts, SHELL_BG_RGB) and unified #000000 boot/splash surfaces (#ren-boot-splash, manifest.webmanifest, tauri.conf.json, LAUNCH_BG_RGB, LaunchScreen.storyboard) — see docs/DESIGN_SYSTEM.md#color-and-signals",
     ).toEqual([]);
 
     const canonical = parseCanonicalBootColors(files.tokensCss)!;
@@ -5022,7 +5021,7 @@ describe("repoContracts", () => {
     expect(
       findBootColorMismatches({
         ...files,
-        viewportTs: files.viewportTs
+        themeColorTs: files.themeColorTs
           .replace(
             /const PHONE_SHEET_THEME_COLOR = "[^"]+";/,
             'const PHONE_SHEET_THEME_COLOR = "#0a0c0f";',
