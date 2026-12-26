@@ -50,7 +50,7 @@ interface ShortcutGroupDef {
   readonly rows: readonly ShortcutRowDef[];
 }
 
-type FormattedPart = { caps: string[] } | { joiner: "or" | "/" };
+type FormattedPart = { caps: string[] } | { joiner: string };
 
 const MAC_CAPS: Record<string, string> = { mod: "⌘", alt: "⌥", shift: "⇧", ctrl: "⌃", enter: "↵" };
 const OTHER_CAPS: Record<string, string> = {
@@ -70,24 +70,34 @@ export function isMac(
   return /^(Mac|iPhone|iPad|iPod)/i.test(platform) || /Mac OS X|iPhone|iPad|iPod/.test(userAgent);
 }
 
-function formatCombo(keys: readonly string[], mac: boolean): string[] {
+function formatCombo(keys: readonly string[], mac: boolean, translator: Translator): string[] {
   const order = mac ? MAC_ORDER : OTHER_ORDER;
   const rank = (key: string) => {
     const index = order.indexOf(key);
     return index === -1 ? order.length : index;
   };
   const caps = mac ? MAC_CAPS : OTHER_CAPS;
-  return keys.toSorted((a, b) => rank(a) - rank(b)).map((key) => caps[key] ?? key);
+  return keys
+    .toSorted((a, b) => rank(a) - rank(b))
+    .map((key) =>
+      key === "click" ? translator.t("interaction.shortcuts.key.click") : (caps[key] ?? key),
+    );
 }
 
 export function formatShortcut(
   row: Pick<ShortcutRow, "keys" | "macKeys">,
   mac: boolean,
+  translator: Translator = i18n(),
 ): FormattedPart[] {
   const parts = (mac && row.macKeys) || row.keys;
-  return parts.map((part) =>
-    typeof part === "string" ? { joiner: part } : { caps: formatCombo(part, mac) },
-  );
+  return parts.map((part) => {
+    if (typeof part === "string") {
+      return {
+        joiner: part === "or" ? translator.t("interaction.shortcuts.joiner.or") : part,
+      };
+    }
+    return { caps: formatCombo(part, mac, translator) };
+  });
 }
 
 export function formatShortcutLabel(
@@ -212,12 +222,12 @@ const SHORTCUT_GROUP_DEFS: readonly ShortcutGroupDef[] = [
         id: "peekThread",
         actionKey: "interaction.shortcuts.row.peekThread.action",
         subtitleKey: "interaction.shortcuts.row.peekThread.subtitle",
-        keys: [["alt", "Click"]],
+        keys: [["alt", "click"]],
       },
       {
         actionKey: "interaction.shortcuts.row.peekOrOpenThreadLink.action",
         subtitleKey: "interaction.shortcuts.row.peekOrOpenThreadLink.subtitle",
-        keys: [["Click"], "/", ["mod", "Click"]],
+        keys: [["click"], "/", ["mod", "click"]],
       },
       {
         actionKey: "interaction.shortcuts.row.openPeekedThread.action",

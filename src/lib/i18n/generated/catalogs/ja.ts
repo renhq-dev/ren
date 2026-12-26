@@ -565,6 +565,8 @@ export const catalog: CompiledCatalog = {
   "interaction.shortcuts.group.navigation": "スレッド移動",
   "interaction.shortcuts.group.overlays": "オーバーレイ・クイックスイッチャー・ターミナル",
   "interaction.shortcuts.group.timeline": "タイムライン・検索",
+  "interaction.shortcuts.joiner.or": "または",
+  "interaction.shortcuts.key.click": "クリック",
   "interaction.shortcuts.messageSearchHint":
     "スレッド内で {keys} を押すとメッセージを検索できます。",
   "interaction.shortcuts.row.acceptPrediction.action": "プロンプト予測を採用または非表示にする",
@@ -2298,7 +2300,7 @@ export const catalog: CompiledCatalog = {
     "今すぐ続けるには Claude API キーを追加してください（トークン従量課金）。",
   "timeline.quota.claudeHasKey": "Claude API キーで続行します（トークン従量課金）。",
   "timeline.quota.claudeOnGeminiDetail":
-    "Claude モデルは Gemini API キーでは実行できません。{until} にもう一度送信してください。",
+    "Claude モデルは Gemini API キーでは実行できません。{until}もう一度送信してください。",
   "timeline.quota.claudeTitle": "Claude のクォータ上限に達しました",
   "timeline.quota.continueOnApiKey": "API キーで続行",
   "timeline.quota.geminiAddKey":
@@ -2310,8 +2312,8 @@ export const catalog: CompiledCatalog = {
   "timeline.quota.savedClaudeHint": "設定 › ハーネスで Claude Code 用に保存されました。",
   "timeline.quota.savedMeta": "設定 › ハーネスに保存済み",
   "timeline.quota.wait": "待機",
-  "timeline.quota.whenQuotaResets": "クォータがリセットされたら",
-  "timeline.quota.whenSubscriptionResets": "サブスクリプションの{reset}",
+  "timeline.quota.whenQuotaResets": "クォータがリセットされたら、",
+  "timeline.quota.whenSubscriptionResets": "サブスクリプションが {reset}されたら、",
   "timeline.rewind.bothDesc":
     "このメッセージとそれ以降を取り除いて入力欄に戻し、ファイルもこの時点の状態に復元します。同じターンに含まれる前のメッセージや返信がないメッセージも取り除かれる場合があります。",
   "timeline.rewind.bothLabel": "スレッドとファイル",

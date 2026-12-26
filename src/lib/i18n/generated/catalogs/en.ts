@@ -579,6 +579,8 @@ export const catalog: CompiledCatalog = {
   "interaction.shortcuts.group.navigation": "Thread navigation",
   "interaction.shortcuts.group.overlays": "Overlays, quick switcher & terminal",
   "interaction.shortcuts.group.timeline": "Timeline & search",
+  "interaction.shortcuts.joiner.or": "or",
+  "interaction.shortcuts.key.click": "Click",
   "interaction.shortcuts.messageSearchHint": "Press {keys} in a thread to search its messages.",
   "interaction.shortcuts.row.acceptPrediction.action": "Accept or dismiss a prompt prediction",
   "interaction.shortcuts.row.acceptPrediction.subtitle": "When the composer is empty",

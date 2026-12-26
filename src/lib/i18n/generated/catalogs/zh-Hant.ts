@@ -550,6 +550,8 @@ export const catalog: CompiledCatalog = {
   "interaction.shortcuts.group.navigation": "討論串導覽",
   "interaction.shortcuts.group.overlays": "覆蓋層、快速切換器與終端機",
   "interaction.shortcuts.group.timeline": "時間軸與搜尋",
+  "interaction.shortcuts.joiner.or": "或",
+  "interaction.shortcuts.key.click": "按一下",
   "interaction.shortcuts.messageSearchHint": "在討論串中按下 {keys} 以搜尋訊息。",
   "interaction.shortcuts.row.acceptPrediction.action": "套用或略過輸入預測",
   "interaction.shortcuts.row.acceptPrediction.subtitle": "當輸入欄為空時",
@@ -2180,7 +2182,7 @@ export const catalog: CompiledCatalog = {
   "timeline.quota.claudeAddKey": "新增 Claude API 金鑰以立即繼續，依 token 計費。",
   "timeline.quota.claudeHasKey": "使用您的 Claude API 金鑰繼續，依 token 計費。",
   "timeline.quota.claudeOnGeminiDetail":
-    "Claude 模型無法透過 Gemini API 金鑰執行。請於{until}再傳送。",
+    "Claude 模型無法透過 Gemini API 金鑰執行。請在{until}再傳送。",
   "timeline.quota.claudeTitle": "Claude 配額已用罄",
   "timeline.quota.continueOnApiKey": "使用 API 金鑰繼續",
   "timeline.quota.geminiAddKey": "新增 Gemini API 金鑰以立即繼續，依 token 計費。",
@@ -2192,7 +2194,7 @@ export const catalog: CompiledCatalog = {
   "timeline.quota.savedMeta": "已儲存在 設定 › 執行器",
   "timeline.quota.wait": "等待",
   "timeline.quota.whenQuotaResets": "配額重設時",
-  "timeline.quota.whenSubscriptionResets": "訂閱{reset}時",
+  "timeline.quota.whenSubscriptionResets": "訂閱於 {reset}時",
   "timeline.rewind.bothDesc":
     "移除此訊息與之後的所有內容，將它放回輸入區，並將檔案還原至此時間點。共用同一回合或未收到回覆的較早訊息也可能會一併移除。",
   "timeline.rewind.bothLabel": "討論串與檔案",

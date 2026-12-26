@@ -292,12 +292,16 @@ function inspectWhatsNewLoadersIsolation(code: string): string[] {
   return issues;
 }
 
+function compareCodeUnit(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function canonicalizeJson(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalizeJson);
   if (value !== null && typeof value === "object") {
     const record = value as Record<string, unknown>;
     const out: Record<string, unknown> = {};
-    for (const key of Object.keys(record).sort((a, b) => a.localeCompare(b))) {
+    for (const key of Object.keys(record).sort(compareCodeUnit)) {
       out[key] = canonicalizeJson(record[key]);
     }
     return out;
@@ -332,7 +336,7 @@ function normalizeCatalogEntry(raw: unknown): unknown {
 function normalizeDomainCatalog(filePath: string): Record<string, unknown> {
   const raw = JSON.parse(readFileSync(filePath, "utf8")) as Record<string, unknown>;
   const out: Record<string, unknown> = {};
-  for (const key of Object.keys(raw).sort((a, b) => a.localeCompare(b))) {
+  for (const key of Object.keys(raw).sort(compareCodeUnit)) {
     out[key] = normalizeCatalogEntry(raw[key]);
   }
   return out;
@@ -477,7 +481,7 @@ describe("i18n contracts", () => {
 
     const domains = readdirSync(path.join(ROOT, "src/lib/i18n/catalogs/en"))
       .filter((name) => name.endsWith(".json"))
-      .sort((a, b) => a.localeCompare(b))
+      .sort(compareCodeUnit)
       .map((name) => name.slice(0, -".json".length));
 
     const enDomainDigests = Object.fromEntries(
@@ -503,7 +507,7 @@ describe("i18n contracts", () => {
       expect(manifest.version).toBe(1);
       expect(manifest.locale).toBe(locale);
       expect(manifest.glossaryRevision).toBe(expectedGlossaryRev);
-      expect(Object.keys(manifest.catalogs).sort((a, b) => a.localeCompare(b))).toEqual(domains);
+      expect(Object.keys(manifest.catalogs).sort(compareCodeUnit)).toEqual(domains);
 
       for (const domain of domains) {
         const entry = manifest.catalogs[domain];

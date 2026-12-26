@@ -99,7 +99,7 @@
   "timeline.quota.savedMeta": "已保存在 设置 › 运行器",
   "timeline.quota.wait": "等待",
   "timeline.quota.whenQuotaResets": "额度重置后",
-  "timeline.quota.whenSubscriptionResets": "订阅{reset}后",
+  "timeline.quota.whenSubscriptionResets": "订阅于 {reset}后",
   "timeline.rewind.bothDesc": "移除此消息及其之后的所有内容，将其放回输入框，并将文件恢复至此状态。共享同一轮次或未获回复的较早消息也可能会被一并移除。",
   "timeline.rewind.bothLabel": "线程与文件",
   "timeline.rewind.closeLabel": "关闭回退",

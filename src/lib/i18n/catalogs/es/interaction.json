@@ -5,6 +5,8 @@
   "interaction.shortcuts.group.navigation": "Navegación de hilos",
   "interaction.shortcuts.group.overlays": "Paneles, selector rápido y terminal",
   "interaction.shortcuts.group.timeline": "Línea temporal y búsqueda",
+  "interaction.shortcuts.joiner.or": "o",
+  "interaction.shortcuts.key.click": "Clic",
   "interaction.shortcuts.messageSearchHint": "Pulsa {keys} en un hilo para buscar en sus mensajes.",
   "interaction.shortcuts.row.acceptPrediction.action": "Aceptar u ocultar una predicción de mensaje",
   "interaction.shortcuts.row.acceptPrediction.subtitle": "Cuando el editor está vacío",

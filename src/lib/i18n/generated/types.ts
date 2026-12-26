@@ -518,6 +518,8 @@ export interface PlainMessageArgs {
   "interaction.shortcuts.group.navigation": never;
   "interaction.shortcuts.group.overlays": never;
   "interaction.shortcuts.group.timeline": never;
+  "interaction.shortcuts.joiner.or": never;
+  "interaction.shortcuts.key.click": never;
   "interaction.shortcuts.messageSearchHint": { readonly keys: string };
   "interaction.shortcuts.row.acceptPrediction.action": never;
   "interaction.shortcuts.row.acceptPrediction.subtitle": never;

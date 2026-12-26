@@ -158,7 +158,7 @@
   "composer.queue.afterTurn": "En cola, se envía tras este turno",
   "composer.queue.alreadySending": "El mensaje en cola ya se está enviando.",
   "composer.queue.collapseStack": "Contraer pila ({count})",
-  "composer.queue.confirmRemove": "Confirmar eliminación",
+  "composer.queue.confirmRemove": "Confirmar retirada",
   "composer.queue.edit": "Editar",
   "composer.queue.editMessage": "Editar mensaje en cola",
   "composer.queue.held": "En cola, se envía después de tu próximo mensaje",

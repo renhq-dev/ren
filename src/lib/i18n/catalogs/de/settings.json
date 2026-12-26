@@ -31,7 +31,7 @@
   "settings.apiKey.claude.heading": "Claude-API-Schlüssel",
   "settings.apiKey.claude.step1": "Threads laufen wie gewohnt über dein Claude-Abo.",
   "settings.apiKey.claude.step2": "Wenn das Kontingent erschöpft ist, setzt „Mit API-Schlüssel fortfahren“ denselben Thread fort (Abrechnung pro Token).",
-  "settings.apiKey.claude.step3": "Schalte „API-Schlüssel verwenden“ hier jederzeit ein oder aus. Dies gilt für Threads auf dem Standard-Claude-Code-Konto des primären Hosts.",
+  "settings.apiKey.claude.step3": "Schalte „API-Schlüssel verwenden“ hier jederzeit ein oder aus. Dies gilt für Threads auf dem Standardkonto von Claude Code auf dem primären Host.",
   "settings.apiKey.claude.step4": "Alternative Konten bleiben bei ihrer eigenen Anmeldung.",
   "settings.apiKey.claude.subscriptionSubtitle": "Verwendet dein Claude-Abo",
   "settings.apiKey.formHint": "Wird erst verwendet, wenn du es einschaltest oder einen Thread ohne Kontingent fortsetzt.",

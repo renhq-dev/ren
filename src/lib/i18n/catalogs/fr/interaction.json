@@ -5,6 +5,8 @@
   "interaction.shortcuts.group.navigation": "Navigation des fils",
   "interaction.shortcuts.group.overlays": "Panneaux, sélecteur rapide et terminal",
   "interaction.shortcuts.group.timeline": "Chronologie et recherche",
+  "interaction.shortcuts.joiner.or": "ou",
+  "interaction.shortcuts.key.click": "Clic",
   "interaction.shortcuts.messageSearchHint": "Appuyez sur {keys} dans un fil pour rechercher dans ses messages.",
   "interaction.shortcuts.row.acceptPrediction.action": "Accepter ou masquer une prédiction de message",
   "interaction.shortcuts.row.acceptPrediction.subtitle": "Lorsque le champ de saisie est vide",

@@ -593,6 +593,8 @@ export const catalog: CompiledCatalog = {
   "interaction.shortcuts.group.navigation": "Thread-Navigation",
   "interaction.shortcuts.group.overlays": "Overlays, Schnellwechsler & Terminal",
   "interaction.shortcuts.group.timeline": "Zeitleiste & Suche",
+  "interaction.shortcuts.joiner.or": "oder",
+  "interaction.shortcuts.key.click": "Klick",
   "interaction.shortcuts.messageSearchHint":
     "Drücke {keys} in einem Thread, um seine Nachrichten zu durchsuchen.",
   "interaction.shortcuts.row.acceptPrediction.action":
@@ -1250,7 +1252,7 @@ export const catalog: CompiledCatalog = {
   "settings.apiKey.claude.step2":
     "Wenn das Kontingent erschöpft ist, setzt „Mit API-Schlüssel fortfahren“ denselben Thread fort (Abrechnung pro Token).",
   "settings.apiKey.claude.step3":
-    "Schalte „API-Schlüssel verwenden“ hier jederzeit ein oder aus. Dies gilt für Threads auf dem Standard-Claude-Code-Konto des primären Hosts.",
+    "Schalte „API-Schlüssel verwenden“ hier jederzeit ein oder aus. Dies gilt für Threads auf dem Standardkonto von Claude Code auf dem primären Host.",
   "settings.apiKey.claude.step4": "Alternative Konten bleiben bei ihrer eigenen Anmeldung.",
   "settings.apiKey.claude.subscriptionSubtitle": "Verwendet dein Claude-Abo",
   "settings.apiKey.formHint":
@@ -2391,7 +2393,7 @@ export const catalog: CompiledCatalog = {
   "timeline.quota.claudeHasKey":
     "Mit deinem Claude-API-Schlüssel fortfahren (Abrechnung pro Token).",
   "timeline.quota.claudeOnGeminiDetail":
-    "Claude-Modelle können nicht mit einem Gemini-API-Schlüssel ausgeführt werden. Sende erneut {until}.",
+    "Claude-Modelle können nicht mit einem Gemini-API-Schlüssel ausgeführt werden. Sende erneut, {until}.",
   "timeline.quota.claudeTitle": "Claude-Kontingent erschöpft",
   "timeline.quota.continueOnApiKey": "Mit API-Schlüssel fortfahren",
   "timeline.quota.geminiAddKey":
@@ -2913,9 +2915,9 @@ export const catalog: CompiledCatalog = {
   "usage.reset.compactWeekdayTime": "{weekday} {time}",
   "usage.reset.dateAtTime": "Zurücksetzung am {date} um {time}",
   "usage.reset.inDuration": "Zurücksetzung in {duration}",
-  "usage.reset.phrase.atTime": "Zurücksetzung um {time}",
-  "usage.reset.phrase.dateAtTime": "Zurücksetzung am {date} um {time}",
-  "usage.reset.phrase.weekdayAtTime": "Zurücksetzung {weekday} um {time}",
+  "usage.reset.phrase.atTime": "um {time} zurückgesetzt wird",
+  "usage.reset.phrase.dateAtTime": "am {date} um {time} zurückgesetzt wird",
+  "usage.reset.phrase.weekdayAtTime": "{weekday} um {time} zurückgesetzt wird",
   "usage.reset.soon": "Wird bald zurückgesetzt",
   "usage.reset.weekdayAtTime": "Zurücksetzung {weekday} um {time}",
   "usage.sidebar.balanceDetail": "{source}, {label} ({value})",

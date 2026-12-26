@@ -559,6 +559,8 @@ export const catalog: CompiledCatalog = {
   "interaction.shortcuts.group.navigation": "스레드 탐색",
   "interaction.shortcuts.group.overlays": "오버레이, 빠른 전환기 및 터미널",
   "interaction.shortcuts.group.timeline": "타임라인 및 검색",
+  "interaction.shortcuts.joiner.or": "또는",
+  "interaction.shortcuts.key.click": "클릭",
   "interaction.shortcuts.messageSearchHint": "스레드에서 {keys}를 눌러 메시지를 검색하세요.",
   "interaction.shortcuts.row.acceptPrediction.action": "프롬프트 예측 수락 또는 숨기기",
   "interaction.shortcuts.row.acceptPrediction.subtitle": "입력창이 비어 있을 때",
@@ -2258,7 +2260,7 @@ export const catalog: CompiledCatalog = {
   "timeline.quota.claudeAddKey": "지금 계속하려면 Claude API 키를 추가하세요(토큰당 과금).",
   "timeline.quota.claudeHasKey": "Claude API 키로 계속합니다(토큰당 과금).",
   "timeline.quota.claudeOnGeminiDetail":
-    "Claude 모델은 Gemini API 키로 실행할 수 없습니다. {until}에 다시 보내세요.",
+    "Claude 모델은 Gemini API 키로 실행할 수 없습니다. {until} 다시 보내세요.",
   "timeline.quota.claudeTitle": "Claude 할당량 소진",
   "timeline.quota.continueOnApiKey": "API 키로 계속",
   "timeline.quota.geminiAddKey": "지금 계속하려면 Gemini API 키를 추가하세요(토큰당 과금).",
@@ -2269,8 +2271,8 @@ export const catalog: CompiledCatalog = {
   "timeline.quota.savedClaudeHint": "설정 › 하네스에 Claude Code용으로 저장되었습니다.",
   "timeline.quota.savedMeta": "설정 › 하네스에 저장됨",
   "timeline.quota.wait": "대기",
-  "timeline.quota.whenQuotaResets": "할당량이 재설정되면",
-  "timeline.quota.whenSubscriptionResets": "구독 {reset} 시",
+  "timeline.quota.whenQuotaResets": "할당량이 초기화되면",
+  "timeline.quota.whenSubscriptionResets": "구독이 {reset}되면",
   "timeline.rewind.bothDesc":
     "이 메시지와 이후의 모든 내용을 제거하고 입력창으로 되돌리며 파일도 이 시점으로 복원합니다. 같은 턴을 공유하거나 답장을 받지 못한 이전 메시지도 함께 제거될 수 있습니다.",
   "timeline.rewind.bothLabel": "스레드와 파일",

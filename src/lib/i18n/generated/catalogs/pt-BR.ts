@@ -609,6 +609,8 @@ export const catalog: CompiledCatalog = {
   "interaction.shortcuts.group.navigation": "Navegação de threads",
   "interaction.shortcuts.group.overlays": "Sobreposições, seletor rápido e terminal",
   "interaction.shortcuts.group.timeline": "Linha do tempo e pesquisa",
+  "interaction.shortcuts.joiner.or": "ou",
+  "interaction.shortcuts.key.click": "Clique",
   "interaction.shortcuts.messageSearchHint":
     "Pressione {keys} em uma thread para pesquisar nas mensagens.",
   "interaction.shortcuts.row.acceptPrediction.action":
@@ -2941,9 +2943,9 @@ export const catalog: CompiledCatalog = {
   "usage.reset.compactWeekdayTime": "{weekday} {time}",
   "usage.reset.dateAtTime": "Renova em {date} às {time}",
   "usage.reset.inDuration": "Renova em {duration}",
-  "usage.reset.phrase.atTime": "renova às {time}",
-  "usage.reset.phrase.dateAtTime": "renova em {date} às {time}",
-  "usage.reset.phrase.weekdayAtTime": "renova {weekday} às {time}",
+  "usage.reset.phrase.atTime": "for renovada às {time}",
+  "usage.reset.phrase.dateAtTime": "for renovada em {date} às {time}",
+  "usage.reset.phrase.weekdayAtTime": "for renovada {weekday} às {time}",
   "usage.reset.soon": "Renova em breve",
   "usage.reset.weekdayAtTime": "Renova {weekday} às {time}",
   "usage.sidebar.balanceDetail": "{source}, {label} ({value})",

@@ -5,6 +5,8 @@
   "interaction.shortcuts.group.navigation": "Navegação de threads",
   "interaction.shortcuts.group.overlays": "Sobreposições, seletor rápido e terminal",
   "interaction.shortcuts.group.timeline": "Linha do tempo e pesquisa",
+  "interaction.shortcuts.joiner.or": "ou",
+  "interaction.shortcuts.key.click": "Clique",
   "interaction.shortcuts.messageSearchHint": "Pressione {keys} em uma thread para pesquisar nas mensagens.",
   "interaction.shortcuts.row.acceptPrediction.action": "Aceitar ou dispensar uma previsão de mensagem",
   "interaction.shortcuts.row.acceptPrediction.subtitle": "Quando o compositor está vazio",

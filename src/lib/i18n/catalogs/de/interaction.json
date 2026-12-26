@@ -5,6 +5,8 @@
   "interaction.shortcuts.group.navigation": "Thread-Navigation",
   "interaction.shortcuts.group.overlays": "Overlays, Schnellwechsler & Terminal",
   "interaction.shortcuts.group.timeline": "Zeitleiste & Suche",
+  "interaction.shortcuts.joiner.or": "oder",
+  "interaction.shortcuts.key.click": "Klick",
   "interaction.shortcuts.messageSearchHint": "Drücke {keys} in einem Thread, um seine Nachrichten zu durchsuchen.",
   "interaction.shortcuts.row.acceptPrediction.action": "Eingabevorschlag übernehmen oder ausblenden",
   "interaction.shortcuts.row.acceptPrediction.subtitle": "Wenn das Eingabefeld leer ist",

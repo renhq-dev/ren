@@ -549,6 +549,8 @@ export const catalog: CompiledCatalog = {
   "interaction.shortcuts.group.navigation": "线程导航",
   "interaction.shortcuts.group.overlays": "浮层、快速切换器与终端",
   "interaction.shortcuts.group.timeline": "时间线与搜索",
+  "interaction.shortcuts.joiner.or": "或",
+  "interaction.shortcuts.key.click": "点击",
   "interaction.shortcuts.messageSearchHint": "在线程中按 {keys} 搜索消息。",
   "interaction.shortcuts.row.acceptPrediction.action": "采纳或忽略输入预测",
   "interaction.shortcuts.row.acceptPrediction.subtitle": "当输入框为空时",
@@ -2187,7 +2189,7 @@ export const catalog: CompiledCatalog = {
   "timeline.quota.savedMeta": "已保存在 设置 › 运行器",
   "timeline.quota.wait": "等待",
   "timeline.quota.whenQuotaResets": "额度重置后",
-  "timeline.quota.whenSubscriptionResets": "订阅{reset}后",
+  "timeline.quota.whenSubscriptionResets": "订阅于 {reset}后",
   "timeline.rewind.bothDesc":
     "移除此消息及其之后的所有内容，将其放回输入框，并将文件恢复至此状态。共享同一轮次或未获回复的较早消息也可能会被一并移除。",
   "timeline.rewind.bothLabel": "线程与文件",

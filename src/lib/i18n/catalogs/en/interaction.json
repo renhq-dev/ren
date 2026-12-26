@@ -37,6 +37,14 @@
     "message": "Timeline & search",
     "description": "Keyboard shortcuts section heading for timeline scrolling and in-thread search"
   },
+  "interaction.shortcuts.joiner.or": {
+    "message": "or",
+    "description": "Conjunction joining alternative keyboard shortcuts in Settings"
+  },
+  "interaction.shortcuts.key.click": {
+    "message": "Click",
+    "description": "Mouse click keycap label in keyboard shortcuts"
+  },
   "interaction.shortcuts.messageSearchHint": {
     "message": "Press {keys} in a thread to search its messages.",
     "description": "Hint explaining how to open in-thread message search",

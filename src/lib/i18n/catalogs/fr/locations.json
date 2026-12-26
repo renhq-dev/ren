@@ -118,7 +118,7 @@
   "locations.onboarding.error.nameInvalid": "Le nom doit être un seul nom de répertoire, sans barres obliques.",
   "locations.onboarding.error.nameRequired": "Le nom est requis.",
   "locations.onboarding.error.noDirectoryAt": "Aucun répertoire à {path}.",
-  "locations.onboarding.error.noPermission": "Aucune permission pour créer {path}.",
+  "locations.onboarding.error.noPermission": "Aucune autorisation pour créer {path}.",
   "locations.onboarding.error.pathPrefix": "{field} doit commencer par / ou ~/.",
   "locations.onboarding.error.repoInvalid": "Saisissez un dépôt au format owner/repo ou une URL GitHub.",
   "locations.onboarding.error.repoRequired": "Le dépôt est requis.",

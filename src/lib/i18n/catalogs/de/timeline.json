@@ -88,7 +88,7 @@
   "timeline.preview.videoLoadErrorTitle": "Video konnte nicht geladen werden",
   "timeline.quota.claudeAddKey": "Füge einen Claude-API-Schlüssel hinzu, um sofort fortzufahren (Abrechnung pro Token).",
   "timeline.quota.claudeHasKey": "Mit deinem Claude-API-Schlüssel fortfahren (Abrechnung pro Token).",
-  "timeline.quota.claudeOnGeminiDetail": "Claude-Modelle können nicht mit einem Gemini-API-Schlüssel ausgeführt werden. Sende erneut {until}.",
+  "timeline.quota.claudeOnGeminiDetail": "Claude-Modelle können nicht mit einem Gemini-API-Schlüssel ausgeführt werden. Sende erneut, {until}.",
   "timeline.quota.claudeTitle": "Claude-Kontingent erschöpft",
   "timeline.quota.continueOnApiKey": "Mit API-Schlüssel fortfahren",
   "timeline.quota.geminiAddKey": "Füge einen Gemini-API-Schlüssel hinzu, um sofort fortzufahren (Abrechnung pro Token).",

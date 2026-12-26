@@ -191,6 +191,15 @@ describe("messageSearchHint", () => {
         shortcutDescriptorFor("quickSwitcher", pseudo).action,
       );
       expect(shortcutKeysFor("quickSwitcher", true)).toEqual(["⌘", "K"]);
+      expect(shortcutKeysFor("peekThread", true)).toEqual([
+        "⌥",
+        pseudo.t("interaction.shortcuts.key.click"),
+      ]);
+      expect(formatShortcut(SHORTCUT_BY_ID.newThread, true)).toEqual([
+        { caps: ["⌘", "N"] },
+        { joiner: pseudo.t("interaction.shortcuts.joiner.or") },
+        { caps: ["⇧", "⌘", "O"] },
+      ]);
     } finally {
       await setLocale("en", "en");
     }

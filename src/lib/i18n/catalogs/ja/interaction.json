@@ -5,6 +5,8 @@
   "interaction.shortcuts.group.navigation": "スレッド移動",
   "interaction.shortcuts.group.overlays": "オーバーレイ・クイックスイッチャー・ターミナル",
   "interaction.shortcuts.group.timeline": "タイムライン・検索",
+  "interaction.shortcuts.joiner.or": "または",
+  "interaction.shortcuts.key.click": "クリック",
   "interaction.shortcuts.messageSearchHint": "スレッド内で {keys} を押すとメッセージを検索できます。",
   "interaction.shortcuts.row.acceptPrediction.action": "プロンプト予測を採用または非表示にする",
   "interaction.shortcuts.row.acceptPrediction.subtitle": "入力欄が空のとき",

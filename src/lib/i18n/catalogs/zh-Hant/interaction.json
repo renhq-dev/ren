@@ -5,6 +5,8 @@
   "interaction.shortcuts.group.navigation": "討論串導覽",
   "interaction.shortcuts.group.overlays": "覆蓋層、快速切換器與終端機",
   "interaction.shortcuts.group.timeline": "時間軸與搜尋",
+  "interaction.shortcuts.joiner.or": "或",
+  "interaction.shortcuts.key.click": "按一下",
   "interaction.shortcuts.messageSearchHint": "在討論串中按下 {keys} 以搜尋訊息。",
   "interaction.shortcuts.row.acceptPrediction.action": "套用或略過輸入預測",
   "interaction.shortcuts.row.acceptPrediction.subtitle": "當輸入欄為空時",

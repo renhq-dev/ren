@@ -19,7 +19,7 @@
   "chrome.firstRun.open": "Abrir",
   "chrome.firstRun.openHarnesses": "Abrir harness",
   "chrome.firstRun.openHarnessesNeeds": "Abre Harness para ver qué necesita.",
-  "chrome.firstRun.pointExistingPlansDetail": "Inicia sesión con la suscripción o clave API que ya tienes.",
+  "chrome.firstRun.pointExistingPlansDetail": "Inicia sesión con la suscripción o clave de API que ya tienes.",
   "chrome.firstRun.pointExistingPlansTitle": "Usa tus planes existentes",
   "chrome.firstRun.pointStaysOnHostDetail": "La CLI se ejecuta allí, junto a tus archivos.",
   "chrome.firstRun.pointStaysOnHostTitle": "Permanece en {host}",

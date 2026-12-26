@@ -596,6 +596,8 @@ export const catalog: CompiledCatalog = {
   "interaction.shortcuts.group.navigation": "[Thrééååd ñååvîîgååtîîööñ]",
   "interaction.shortcuts.group.overlays": "[ÖÖvéérlååýš, qüüîîçk šwîîtçhéér & téérmîîñåål ü]",
   "interaction.shortcuts.group.timeline": "[Tîîméélîîñéé & šééåårçh]",
+  "interaction.shortcuts.joiner.or": "[öör î]",
+  "interaction.shortcuts.key.click": "[Çlîîçk åé]",
   "interaction.shortcuts.messageSearchHint":
     "[Prééšš {keys} îîñ åå thrééååd töö šééåårçh îîtš mééššåågééš.]",
   "interaction.shortcuts.row.acceptPrediction.action":
