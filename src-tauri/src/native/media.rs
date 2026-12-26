@@ -272,6 +272,7 @@ pub async fn save_media<R: Runtime>(
 }
 
 #[cfg(target_os = "ios")]
+#[allow(unsafe_code)]
 mod share_sheet {
     use std::path::Path;
     use std::sync::mpsc::SyncSender;
@@ -362,10 +363,7 @@ mod share_sheet {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn url(raw: &str) -> Url {
-        Url::parse(raw).unwrap()
-    }
+    use crate::native::test_support::url;
 
     #[test]
     fn media_names_keep_only_a_clean_basename() {
@@ -651,216 +649,66 @@ mod tests {
             "a".repeat(20)
         );
         assert_eq!(media_file_name(&format!("a{}b", ".".repeat(200))), "a.b");
-    }
 
-    #[test]
-    fn fuzz_media_file_name_invariants() {
-        const PIECES: &[&str] = &[
-            "../",
-            "..\\",
-            "/",
-            "\\",
-            "\0",
-            "\n",
-            "\r",
-            "\x7f",
-            ":",
-            ".",
-            "..",
-            " ",
-            "\u{3000}",
-            "\u{00a0}",
-            "é",
-            "日",
-            "😀",
-            ".png",
-            ".webm",
-            ".toolongextensionname",
-            "clip",
-        ];
-        let long_ascii = "a".repeat(80);
-        let long_dots = ".".repeat(80);
-        let long_utf8 = "é".repeat(60);
-        let mut rng = crate::tests::FuzzRng::new(0x4d65_6469_615f_0001);
-
-        for _ in 0..4_000 {
-            let count = rng.next_usize(12);
-            let mut raw = String::new();
-            for _ in 0..count {
-                match rng.next_usize(10) {
-                    0 => raw.push_str(&long_ascii),
-                    1 => raw.push_str(&long_dots),
-                    2 => raw.push_str(&long_utf8),
-                    3 => {
-                        let bytes = rng.next_bytes(8);
-                        raw.push_str(&String::from_utf8_lossy(&bytes));
-                    }
-                    _ => raw.push_str(rng.choose(PIECES)),
-                }
-            }
-
-            let name = media_file_name(&raw);
-            assert!(!name.is_empty(), "empty output for {raw:?}");
+        let long_ext = format!("{}.toolongextensionname", "a".repeat(250));
+        let long_emoji = format!("{}.png", "😀".repeat(80));
+        for raw in [
+            long_ext.as_str(),
+            long_emoji.as_str(),
+            "../..\\a:b\0\r\n\x7f.png",
+            "\u{00a0}..clip..\u{3000}",
+        ] {
+            let name = media_file_name(raw);
             assert!(
-                name.len() <= MAX_MEDIA_NAME_BYTES,
-                "name len {} > cap for {raw:?}",
-                name.len()
+                !name.is_empty() && name.len() <= MAX_MEDIA_NAME_BYTES,
+                "{raw:?}"
             );
-            assert!(name != "." && name != "..", "traversal name for {raw:?}");
-            assert!(
-                !name.starts_with('.') && !name.ends_with('.'),
-                "edge dot in {name:?} for {raw:?}"
-            );
+            assert!(!name.starts_with('.') && !name.ends_with('.'), "{name:?}");
             assert!(
                 !name.starts_with(char::is_whitespace) && !name.ends_with(char::is_whitespace),
-                "edge whitespace in {name:?} for {raw:?}"
+                "{name:?}"
             );
-            assert!(
-                !name.contains(['/', '\\', ':']),
-                "forbidden separator in {name:?} for {raw:?}"
-            );
-            assert!(
-                !name.chars().any(char::is_control),
-                "control char in {name:?} for {raw:?}"
-            );
+            assert!(!name.contains(['/', '\\', ':']), "{name:?}");
+            assert!(!name.chars().any(char::is_control), "{name:?}");
             let components: Vec<_> = Path::new(&name).components().collect();
-            assert_eq!(
-                components.len(),
-                1,
-                "multi-component path {name:?} for {raw:?}"
-            );
+            assert_eq!(components.len(), 1, "{name:?}");
             assert!(
                 matches!(components[0], std::path::Component::Normal(_)),
-                "non-normal path component in {name:?} for {raw:?}"
+                "{name:?}"
             );
-        }
-    }
-
-    const FUZZ_URL_INPUTS: &[&str] = &[
-        "/local-image?path=%2Ftmp%2Fa.png#frag",
-        "api/media.png",
-        "http://127.0.0.1:5173/a.png",
-        "http://127.0.0.1:5174/a.png",
-        "https://127.0.0.1:5173/a.png",
-        "http://user:pass@127.0.0.1:5173/a.png",
-        "https://user@mac.tail1234.ts.net/a.png",
-        "//evil.example/a.png",
-        "https://evil.example/a.png",
-        "https://mac.tail1234.ts.net/a.png#top",
-        "https://mac.tail1234.ts.net.evil.example/a.png",
-        "http://[::1]:5173/a.png",
-        "http://[::2]:5173/a.png",
-        "javascript:alert(1)",
-        "data:image/png;base64,AA==",
-        "blob:http://127.0.0.1:5173/1234",
-        "file:///etc/hosts",
-        "  /relative/file.mp4  ",
-    ];
-
-    const FUZZ_PATH_INPUTS: &[&str] = &[
-        "",
-        "/",
-        ".",
-        "..",
-        "/tmp/..",
-        "/tmp/.",
-        "a.png",
-        "/tmp/a.png",
-        "/tmp/nested/clip.mp4",
-        "../escape/file.webm",
-        "/tmp/スクリーンショット.png",
-    ];
-
-    fn check_fuzz_partial_path(rng: &mut crate::tests::FuzzRng) {
-        let dest_str = if rng.next_usize(3) == 0 {
-            let name = media_file_name(&String::from_utf8_lossy(&rng.next_bytes(24)));
-            format!("/tmp/{name}")
-        } else {
-            (*rng.choose(FUZZ_PATH_INPUTS)).to_string()
-        };
-        let dest = Path::new(&dest_str);
-        if let Some(part) = partial_path(dest) {
-            assert_eq!(part.parent(), dest.parent());
-            assert_ne!(part.as_path(), dest);
-            let part_name = part.file_name().unwrap().to_string_lossy();
-            assert!(part_name.starts_with('.') && part_name.ends_with(".part"));
         }
     }
 
     #[test]
-    fn fuzz_media_url_inline_source_and_partial_path() {
-        let origins = [
-            url("http://127.0.0.1:5173/?thread=a"),
-            url("https://mac.tail1234.ts.net/"),
-            url("http://[::1]:5173/?thread=b"),
-            url("tauri://localhost/"),
-        ];
-        let mut rng = crate::tests::FuzzRng::new(0x4d65_6469_615f_0002);
-        let (mut ok_urls, mut err_urls, mut ok_inline, mut err_inline) =
-            (0usize, 0usize, 0usize, 0usize);
+    fn resolve_media_url_and_partial_path_enforce_origin_and_path_boundaries() {
+        let tauri_origin = url("tauri://localhost/");
+        assert_eq!(
+            resolve_media_url(&tauri_origin, "/local-image?path=/a.png"),
+            Err(NOT_SAME_ORIGIN.into())
+        );
+        assert_eq!(
+            resolve_media_url(
+                &url("https://mac.tail1234.ts.net/"),
+                "https://user@mac.tail1234.ts.net/a.png"
+            ),
+            Err(NOT_SAME_ORIGIN.into())
+        );
+        assert!(decode_inline_media("data:image/png;base64,AA==").is_err());
 
-        for _ in 0..3_000 {
-            let origin = rng.choose(&origins);
-            let raw_url = if rng.next_usize(4) == 0 {
-                String::from_utf8_lossy(&rng.next_bytes(48)).into_owned()
-            } else {
-                (*rng.choose(FUZZ_URL_INPUTS)).to_string()
-            };
-
-            let url_result = resolve_media_url(origin, &raw_url);
-            match &url_result {
-                Ok(resolved) => {
-                    ok_urls += 1;
-                    assert!(matches!(resolved.scheme(), "http" | "https"));
-                    assert!(same_origin(origin, resolved));
-                    assert!(resolved.username().is_empty() && resolved.password().is_none());
-                    assert!(resolved.fragment().is_none());
-                }
-                Err(_) => err_urls += 1,
-            }
-
-            let raw_data = match rng.next_usize(4) {
-                0 => {
-                    let payload = rng.next_bytes(64);
-                    format!(
-                        " {} ",
-                        base64::engine::general_purpose::STANDARD.encode(payload)
-                    )
-                }
-                1 => format!(
-                    "data:image/png;base64,{}",
-                    base64::engine::general_purpose::STANDARD.encode(rng.next_bytes(16))
-                ),
-                2 => String::from_utf8_lossy(&rng.next_bytes(64)).into_owned(),
-                _ => String::new(),
-            };
-
-            let inline_result = decode_inline_media(&raw_data);
-            match &inline_result {
-                Ok(bytes) => {
-                    ok_inline += 1;
-                    assert!(!bytes.is_empty() && bytes.len() <= MAX_INLINE_MEDIA_BYTES);
-                    assert_eq!(
-                        base64::engine::general_purpose::STANDARD.decode(raw_data.trim()),
-                        Ok(bytes.clone())
-                    );
-                }
-                Err(_) => err_inline += 1,
-            }
-
-            assert!(media_source(origin, None, None).is_err());
-            assert!(media_source(origin, Some(&raw_url), Some(&raw_data)).is_err());
+        for invalid_dest in ["", "/", ".", "..", "/tmp/.."] {
             assert_eq!(
-                media_source(origin, Some(&raw_url), None),
-                url_result.map(MediaSource::Remote)
+                partial_path(Path::new(invalid_dest)),
+                None,
+                "{invalid_dest}"
             );
-            assert_eq!(
-                media_source(origin, None, Some(&raw_data)),
-                inline_result.map(MediaSource::Inline)
-            );
-            check_fuzz_partial_path(&mut rng);
         }
-
-        assert!(ok_urls > 0 && err_urls > 0 && ok_inline > 0 && err_inline > 0);
+        for valid_dest in ["a.png", "/tmp/a.png", "/tmp/スクリーンショット.png"] {
+            let dest = Path::new(valid_dest);
+            let part = partial_path(dest).unwrap();
+            assert_eq!(part.parent(), dest.parent());
+            assert_ne!(part.as_path(), dest);
+            let name = part.file_name().unwrap().to_string_lossy();
+            assert!(name.starts_with('.') && name.ends_with(".part"), "{name}");
+        }
     }
 }

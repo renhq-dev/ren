@@ -1,7 +1,11 @@
+#![deny(unsafe_code)]
+
 mod capability;
 #[cfg(any(target_os = "ios", test))]
+#[allow(unsafe_code)]
 mod ios;
 #[cfg(any(target_os = "ios", test))]
+#[allow(unsafe_code)]
 mod keyboard;
 #[cfg(any(target_os = "macos", test))]
 mod macos;
@@ -14,8 +18,10 @@ mod recovery;
 #[cfg(target_os = "macos")]
 mod runtime;
 #[cfg(any(target_os = "ios", test))]
+#[allow(unsafe_code)]
 mod trackpad;
 #[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
 mod vibrancy;
 
 #[cfg(target_os = "macos")]
@@ -98,14 +104,7 @@ pub(crate) fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub(crate) struct ServerPin(pub(crate) Mutex<Option<Url>>);
 
 impl ServerPin {
-    fn set<R: Runtime>(&self, app: &AppHandle<R>, server: &str) -> Result<(), probe::SetupError> {
-        let url = Url::parse(server).map_err(|_| {
-            probe::SetupError::with_params(
-                "invalid_address",
-                format!("{server} isn't a valid address."),
-                [("server", server)],
-            )
-        })?;
+    fn set<R: Runtime>(&self, app: &AppHandle<R>, url: Url) -> Result<(), probe::SetupError> {
         capability::grant_server(app, &url).map_err(|detail| {
             probe::SetupError::with_params("pin_failed", detail.clone(), [("detail", detail)])
         })?;
@@ -127,8 +126,8 @@ async fn probe_server<R: Runtime>(
     url: String,
     pin: tauri::State<'_, ServerPin>,
 ) -> Result<(), probe::SetupError> {
-    probe::probe(&url, Duration::from_secs(8)).await?;
-    pin.set(&app, &url)
+    let server = probe::probe(&url, Duration::from_secs(8)).await?;
+    pin.set(&app, server)
 }
 
 #[cfg(target_os = "macos")]
@@ -145,8 +144,9 @@ async fn local_server(
             let detail = err.to_string();
             probe::SetupError::with_params("internal", detail.clone(), [("detail", detail)])
         })??;
-    pin.set(&app, &server)?;
-    Ok(server)
+    let address = server.as_str().trim_end_matches('/').to_string();
+    pin.set(&app, server)?;
+    Ok(address)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -177,35 +177,23 @@ fn handle_page_load(
 ) {
     #[cfg(not(target_os = "macos"))]
     let _ = window;
+    let url = payload.url();
     match payload.event() {
-        PageLoadEvent::Started => {
-            let url = payload.url();
-            handle.state::<CommittedPage>().set_loading(url.clone());
-            let pinned = lock_unpoisoned(&handle.state::<ServerPin>().0).clone();
-            if is_trusted_recovery_commit(
-                url,
-                pinned.as_ref(),
-                &home_url(handle.config()),
-                tauri::is_dev(),
-            ) {
-                handle.state::<TerminateRecoveryGuard>().clear_pending();
-            }
-        }
-        PageLoadEvent::Finished => {
-            let url = payload.url();
-            handle.state::<CommittedPage>().set_committed(url.clone());
-            let pinned = lock_unpoisoned(&handle.state::<ServerPin>().0).clone();
-            if is_trusted_recovery_commit(
-                url,
-                pinned.as_ref(),
-                &home_url(handle.config()),
-                tauri::is_dev(),
-            ) {
-                handle.state::<TerminateRecoveryGuard>().clear_pending();
-            }
-            #[cfg(target_os = "macos")]
-            macos::on_page_load_finished(window, fullscreen_sync);
-        }
+        PageLoadEvent::Started => handle.state::<CommittedPage>().set_loading(url.clone()),
+        PageLoadEvent::Finished => handle.state::<CommittedPage>().set_committed(url.clone()),
+    }
+    let pinned = lock_unpoisoned(&handle.state::<ServerPin>().0).clone();
+    if is_trusted_recovery_commit(
+        url,
+        pinned.as_ref(),
+        &home_url(handle.config()),
+        tauri::is_dev(),
+    ) {
+        handle.state::<TerminateRecoveryGuard>().clear_pending();
+    }
+    #[cfg(target_os = "macos")]
+    if matches!(payload.event(), PageLoadEvent::Finished) {
+        macos::on_page_load_finished(window, fullscreen_sync);
     }
 }
 
@@ -414,54 +402,6 @@ pub fn run() {
 mod tests {
     use super::{LAUNCH_BG_RGB, main_window_config};
     use tauri::utils::config::{Color, WindowConfig};
-
-    pub(crate) struct FuzzRng(u64);
-
-    impl FuzzRng {
-        pub(crate) const fn new(seed: u64) -> Self {
-            Self(if seed == 0 {
-                0x9e37_79b9_7f4a_7c15
-            } else {
-                seed
-            })
-        }
-
-        pub(crate) fn next_u64(&mut self) -> u64 {
-            let mut x = self.0;
-            x ^= x << 13;
-            x ^= x >> 7;
-            x ^= x << 17;
-            self.0 = x;
-            x
-        }
-
-        pub(crate) fn next_u8(&mut self) -> u8 {
-            self.next_u64().to_le_bytes()[0]
-        }
-
-        pub(crate) fn next_usize(&mut self, bound: usize) -> usize {
-            assert!(bound > 0);
-            let bound = u64::try_from(bound).unwrap();
-            usize::try_from(self.next_u64() % bound).unwrap()
-        }
-
-        pub(crate) fn next_bool(&mut self) -> bool {
-            self.next_u64() & 1 == 1
-        }
-
-        pub(crate) fn choose<'a, T>(&mut self, items: &'a [T]) -> &'a T {
-            &items[self.next_usize(items.len())]
-        }
-
-        pub(crate) fn next_bytes(&mut self, max_len: usize) -> Vec<u8> {
-            let len = self.next_usize(max_len + 1);
-            let mut out = Vec::with_capacity(len);
-            for _ in 0..len {
-                out.push(self.next_u8());
-            }
-            out
-        }
-    }
 
     #[test]
     fn only_macos_drops_the_configured_window_background() {

@@ -98,28 +98,24 @@ pub async fn haptic_tap<R: Runtime>(webview: Webview<R>, style: HapticStyle) -> 
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ServerPin;
-    use crate::capability;
-    use auth::DENIED;
-    use media::{MAX_INLINE_MEDIA_BYTES, NOT_SAME_ORIGIN};
-    use serde_json::{Value, json};
-    use std::collections::BTreeSet;
-    use tauri::ipc::{CallbackFn, InvokeBody};
-    use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
-    use tauri::webview::InvokeRequest;
-    use tauri::{App, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-    use updater::{NO_UPDATE_READY, NativeUpdateStatus};
+pub(crate) mod test_support {
+    use crate::{CommittedPage, ServerPin, capability};
+    use tauri::test::{MockRuntime, mock_builder};
+    use tauri::{App, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-    fn url(raw: &str) -> Url {
+    use super::{
+        NativeUpdateState, clipboard_read, clipboard_write, haptic_tap, media, pick_directory,
+        updater,
+    };
+
+    pub(crate) fn url(raw: &str) -> Url {
         Url::parse(raw).unwrap()
     }
 
-    fn app() -> App<MockRuntime> {
+    pub(crate) fn app() -> App<MockRuntime> {
         mock_builder()
             .manage(ServerPin::default())
-            .manage(crate::CommittedPage::default())
+            .manage(CommittedPage::default())
             .manage(capability::ServerGrants::default())
             .manage(NativeUpdateState::default())
             .invoke_handler(tauri::generate_handler![
@@ -137,11 +133,34 @@ mod tests {
             .unwrap()
     }
 
-    fn window(app: &App<MockRuntime>, page: &str) -> WebviewWindow<MockRuntime> {
+    pub(crate) fn window(app: &App<MockRuntime>, page: &str) -> WebviewWindow<MockRuntime> {
         WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url(page)))
             .build()
             .unwrap()
     }
+
+    pub(crate) fn pin(app: &App<MockRuntime>, server: &str) {
+        use tauri::Manager;
+        let server = url(server);
+        capability::grant_server(app.handle(), &server).unwrap();
+        *app.state::<ServerPin>().0.lock().unwrap() = Some(server);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::capability;
+    use auth::DENIED;
+    use media::{MAX_INLINE_MEDIA_BYTES, NOT_SAME_ORIGIN};
+    use serde_json::{Value, json};
+    use std::collections::BTreeSet;
+    use tauri::ipc::{CallbackFn, InvokeBody};
+    use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response};
+    use tauri::webview::InvokeRequest;
+    use tauri::{Manager, WebviewWindow};
+    use test_support::{app, pin, url, window};
+    use updater::{NO_UPDATE_READY, NativeUpdateStatus};
 
     fn invoke_json(
         window: &WebviewWindow<MockRuntime>,
@@ -167,12 +186,6 @@ mod tests {
 
     fn invoke(window: &WebviewWindow<MockRuntime>, cmd: &str, body: Value) -> Result<(), String> {
         invoke_json(window, cmd, body).map(|_| ())
-    }
-
-    fn pin(app: &App<MockRuntime>, server: &str) {
-        let server = url(server);
-        capability::grant_server(app.handle(), &server).unwrap();
-        *app.state::<ServerPin>().0.lock().unwrap() = Some(server);
     }
 
     fn tap() -> Value {

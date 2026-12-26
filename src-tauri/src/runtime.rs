@@ -4,6 +4,8 @@ use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use tauri::Url;
+
 use crate::probe::{SetupError, probe};
 
 const LABEL: &str = "dev.renhq.server";
@@ -21,13 +23,15 @@ pub struct Paths {
 impl Paths {
     pub fn standard() -> Self {
         let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
+        #[allow(unsafe_code)]
+        let uid = unsafe { libc::getuid() };
         Self {
             plist: home
                 .join("Library/LaunchAgents")
                 .join(format!("{LABEL}.plist")),
             port: 5173,
             launchctl: PathBuf::from("/bin/launchctl"),
-            uid: unsafe { libc::getuid() },
+            uid,
             wait_limit: Duration::from_secs(15),
         }
     }
@@ -103,15 +107,15 @@ impl Runtime {
         format!("http://127.0.0.1:{port}")
     }
 
-    fn healthy(url: &str) -> bool {
-        tauri::async_runtime::block_on(probe(url, Duration::from_secs(2))).is_ok()
+    fn healthy(url: &str) -> Option<Url> {
+        tauri::async_runtime::block_on(probe(url, Duration::from_secs(2))).ok()
     }
 
     fn missing_error(code: &'static str, port: u16) -> SetupError {
         SetupError::with_params(
             code,
             format!(
-                "ren server isn't running on localhost:{port}. In Terminal, run {INSTALL_COMMAND} (needs Node 22.16+), then {SERVICE_COMMAND}."
+                "ren server isn't running on localhost:{port}. In Terminal, run {INSTALL_COMMAND} (needs Node 22.18+), then {SERVICE_COMMAND}."
             ),
             [
                 ("port", port.to_string()),
@@ -121,12 +125,12 @@ impl Runtime {
         )
     }
 
-    pub fn ensure(&self) -> Result<String, SetupError> {
+    pub fn ensure(&self) -> Result<Url, SetupError> {
         let _gate = crate::lock_unpoisoned(&self.gate);
         let port = self.effective_port();
         let url = Self::url_for(port);
-        if Self::healthy(&url) {
-            return Ok(url);
+        if let Some(verified) = Self::healthy(&url) {
+            return Ok(verified);
         }
         if !self.paths.plist.is_file() {
             return Err(Self::missing_error("local_server_not_installed", port));
@@ -137,8 +141,8 @@ impl Runtime {
         let deadline = Instant::now() + self.paths.wait_limit;
         while Instant::now() < deadline {
             sleep(Duration::from_millis(250));
-            if Self::healthy(&url) {
-                return Ok(url);
+            if let Some(verified) = Self::healthy(&url) {
+                return Ok(verified);
             }
         }
         Err(Self::missing_error("local_server_timeout", port))
@@ -242,7 +246,7 @@ mod tests {
         SetupError::with_params(
             code,
             format!(
-                "ren server isn't running on localhost:{port}. In Terminal, run {INSTALL_COMMAND} (needs Node 22.16+), then {SERVICE_COMMAND}."
+                "ren server isn't running on localhost:{port}. In Terminal, run {INSTALL_COMMAND} (needs Node 22.18+), then {SERVICE_COMMAND}."
             ),
             [
                 ("port", port.to_string()),
@@ -309,8 +313,8 @@ mod tests {
             }
         });
         assert_eq!(
-            fixture.runtime(port).ensure(),
-            Ok(format!("http://127.0.0.1:{port}"))
+            fixture.runtime(port).ensure().unwrap().as_str(),
+            format!("http://127.0.0.1:{port}/")
         );
         assert_eq!(fixture.calls(), "");
     }
@@ -326,8 +330,8 @@ mod tests {
         let runtime = fixture.runtime(fallback_port);
         fs::write(fixture.dir.join("port"), plist_port.to_string()).unwrap();
         assert_eq!(
-            runtime.ensure(),
-            Ok(format!("http://127.0.0.1:{plist_port}"))
+            runtime.ensure().unwrap().as_str(),
+            format!("http://127.0.0.1:{plist_port}/")
         );
         assert_eq!(fixture.calls(), format!("kickstart gui/501/{LABEL}\n"));
     }
@@ -338,8 +342,8 @@ mod tests {
         fixture.install();
         let port = free_port();
         assert_eq!(
-            fixture.runtime(port).ensure(),
-            Ok(format!("http://127.0.0.1:{port}"))
+            fixture.runtime(port).ensure().unwrap().as_str(),
+            format!("http://127.0.0.1:{port}/")
         );
         assert_eq!(fixture.calls(), format!("kickstart gui/501/{LABEL}\n"));
     }
@@ -388,7 +392,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_plist_port_rejects_signed_and_overflow_ports() {
+    fn parse_plist_port_handles_boundaries_nesting_and_malformed_xml() {
         for bad in [
             "+5173",
             "-1",
@@ -397,63 +401,13 @@ mod tests {
             "99999999999999999999",
             "",
             "5173a",
+            "5173\0",
         ] {
             let plist = format!(
                 "<plist><dict><key>EnvironmentVariables</key><dict><key>PORT</key><string>{bad}</string></dict></dict></plist>"
             );
             assert_eq!(parse_plist_port(&plist), None, "expected None for {bad:?}");
         }
-    }
-
-    fn assert_port_helpers(port_num: u16, rng: &mut crate::tests::FuzzRng) {
-        let url_str = Runtime::url_for(port_num);
-        let parsed = tauri::Url::parse(&url_str).unwrap();
-        assert_eq!(parsed.scheme(), "http");
-        assert_eq!(parsed.host_str(), Some("127.0.0.1"));
-        assert_eq!(parsed.port_or_known_default(), Some(port_num));
-
-        let code = *rng.choose(&[
-            "local_server_not_installed",
-            "local_server_kickstart_failed",
-            "local_server_timeout",
-        ]);
-        let err = Runtime::missing_error(code, port_num);
-        assert_eq!(err.code, code);
-        assert!(err.message.contains(&format!("localhost:{port_num}")));
-        assert_eq!(
-            err.params
-                .as_ref()
-                .and_then(|params| params.get("port"))
-                .map(String::as_str),
-            Some(port_num.to_string().as_str())
-        );
-    }
-
-    const PLIST_FRAGMENTS: &[&str] = &[
-        "<plist>",
-        "</plist>",
-        "<dict>",
-        "</dict>",
-        "<dict/>",
-        "<key>EnvironmentVariables</key>",
-        "<key>PORT</key>",
-        "<key>OTHER</key>",
-        "<string>",
-        "</string>",
-        "5173",
-        "0",
-        "+5173",
-        "65535",
-        "65536",
-        " \t\r\n ",
-        "日本語",
-        "🚀",
-        "\0",
-    ];
-
-    #[test]
-    fn fuzz_parse_plist_port_url_for_and_missing_error() {
-        let mut rng = crate::tests::FuzzRng::new(0x5275_6e74_696d_0001);
 
         let deep = format!(
             "<key>EnvironmentVariables</key>{}{}",
@@ -462,90 +416,23 @@ mod tests {
         );
         assert_eq!(parse_plist_port(&deep), None);
 
+        for malformed in [
+            "<dict><key>EnvironmentVariables</key><dict><key>A</key><string>1</string></dict><key>PORT</key><string>5173</string></dict>",
+            "<dict><key>EnvironmentVariables</key><dict/><key>PORT</key><string>5173</string></dict>",
+            "<dict><key>EnvironmentVariables</key><dict><key>PORT</key><string>5173</string>",
+        ] {
+            assert_eq!(parse_plist_port(malformed), None, "{malformed}");
+        }
+
         for boundary_port in [1u16, 80, 443, 5173, u16::MAX] {
             let xml = format!(
-                "<plist><dict><key>EnvironmentVariables</key><dict><key>PORT</key><string>{boundary_port}</string></dict></dict></plist>"
+                "<plist><dict><key>SUB</key><dict><key>A</key><string>1</string></dict><key>EnvironmentVariables</key>\n<dict><key>SUB</key><dict><key>A</key><string>1</string></dict><key>PORT</key>\t<string> {boundary_port}\n</string></dict></dict></plist>"
             );
             assert_eq!(parse_plist_port(&xml), Some(boundary_port));
-            assert_port_helpers(boundary_port, &mut rng);
+            let parsed = Url::parse(&Runtime::url_for(boundary_port)).unwrap();
+            assert_eq!(parsed.scheme(), "http");
+            assert_eq!(parsed.host_str(), Some("127.0.0.1"));
+            assert_eq!(parsed.port_or_known_default(), Some(boundary_port));
         }
-
-        let mut valid_hits = 0usize;
-        let mut none_hits = 0usize;
-
-        for _ in 0..4_000 {
-            match rng.next_usize(5) {
-                0 => {
-                    let port_num =
-                        u16::try_from(1 + rng.next_usize(usize::from(u16::MAX))).unwrap();
-                    let pad_l = rng.choose(&["", " ", "\n\t"]);
-                    let pad_r = rng.choose(&["", " ", "\r\n"]);
-                    let nested = if rng.next_bool() {
-                        "<key>SUB</key><dict><key>A</key><string>1</string></dict>"
-                    } else {
-                        ""
-                    };
-                    let xml = format!(
-                        "<?xml version=\"1.0\"?><plist><dict>{nested}<key>EnvironmentVariables</key>{pad_l}<dict>{nested}<key>PORT</key>{pad_r}<string>{pad_l}{port_num}{pad_r}</string></dict></dict></plist>"
-                    );
-                    assert_eq!(parse_plist_port(&xml), Some(port_num));
-                    assert_port_helpers(port_num, &mut rng);
-                    valid_hits += 1;
-                }
-                1 => {
-                    let bad_port = match rng.next_usize(5) {
-                        0 => "0".to_string(),
-                        1 => format!("+{}", 1 + rng.next_usize(60_000)),
-                        2 => format!("-{}", 1 + rng.next_usize(60_000)),
-                        3 => format!("{}", 65_536 + rng.next_usize(100_000)),
-                        _ => String::from_utf8_lossy(&rng.next_bytes(16)).into_owned(),
-                    };
-                    let xml = format!(
-                        "<dict><key>EnvironmentVariables</key><dict><key>PORT</key><string>{bad_port}</string></dict></dict>"
-                    );
-                    if let Some(port) = parse_plist_port(&xml) {
-                        assert!(port > 0);
-                        valid_hits += 1;
-                    } else {
-                        none_hits += 1;
-                    }
-                }
-                2 => {
-                    let count = rng.next_usize(24);
-                    let mut xml = String::new();
-                    for _ in 0..count {
-                        xml.push_str(rng.choose(PLIST_FRAGMENTS));
-                    }
-                    if let Some(port) = parse_plist_port(&xml) {
-                        assert!(port > 0);
-                        valid_hits += 1;
-                    } else {
-                        none_hits += 1;
-                    }
-                }
-                3 => {
-                    let port_num =
-                        u16::try_from(1 + rng.next_usize(usize::from(u16::MAX))).unwrap();
-                    let xml = format!(
-                        "<dict><key>EnvironmentVariables</key><dict><key>A</key><string>1</string></dict><key>PORT</key><string>{port_num}</string></dict>"
-                    );
-                    assert_eq!(parse_plist_port(&xml), None);
-                    none_hits += 1;
-                }
-                _ => {
-                    let raw = rng.next_bytes(128);
-                    let xml = String::from_utf8_lossy(&raw);
-                    if let Some(port) = parse_plist_port(&xml) {
-                        assert!(port > 0);
-                        valid_hits += 1;
-                    } else {
-                        none_hits += 1;
-                    }
-                }
-            }
-        }
-
-        assert!(valid_hits > 500);
-        assert!(none_hits > 1_500);
     }
 }

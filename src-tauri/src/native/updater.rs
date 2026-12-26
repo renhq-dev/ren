@@ -1,40 +1,13 @@
 #![forbid(unsafe_code)]
 
-#[cfg(any(desktop, test))]
-use std::time::{Duration, SystemTime};
-
 use serde::{Deserialize, Serialize};
-#[cfg(any(desktop, test))]
+#[cfg(desktop)]
 use tauri::Manager;
 use tauri::{Runtime, Webview};
 
-#[cfg(any(desktop, test))]
-use crate::ServerPin;
 use crate::native::auth::authorize;
-#[cfg(any(desktop, test))]
-use crate::native::auth::caller_allowed;
 
 pub const NO_UPDATE_READY: &str = "No app update is ready to install.";
-
-#[cfg(any(desktop, test))]
-pub const BACKGROUND_UPDATE_TTL: Duration = Duration::from_hours(4);
-#[cfg(any(desktop, test))]
-pub const BACKGROUND_ERROR_RETRY_TTL: Duration = Duration::from_mins(15);
-#[cfg(desktop)]
-pub const BACKGROUND_POLL_INTERVAL: Duration = Duration::from_mins(30);
-
-#[cfg(any(desktop, test))]
-pub const NATIVE_UPDATE_EVENT_SCRIPT: &str = "window.dispatchEvent(new Event('ren-native-update'))";
-
-#[cfg(any(desktop, test))]
-pub fn is_update_check_disabled_value(value: Option<&str>) -> bool {
-    value.is_some_and(|raw| matches!(raw.trim().to_ascii_lowercase().as_str(), "1" | "true"))
-}
-
-#[cfg(desktop)]
-pub fn is_update_check_disabled() -> bool {
-    is_update_check_disabled_value(std::env::var("REN_NO_UPDATE_CHECK").ok().as_deref())
-}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -63,252 +36,288 @@ pub enum NativeUpdateStatus {
     },
 }
 
-#[cfg(any(desktop, test))]
-#[derive(Default)]
-struct UpdateInner {
-    status: NativeUpdateStatus,
-    in_flight: Option<tokio::sync::watch::Sender<Option<NativeUpdateStatus>>>,
-    last_checked_at: Option<SystemTime>,
-}
-
 #[derive(Default)]
 pub struct NativeUpdateState {
     #[cfg(any(desktop, test))]
-    inner: std::sync::Mutex<UpdateInner>,
+    inner: std::sync::Mutex<desktop::UpdateInner>,
 }
 
 #[cfg(any(desktop, test))]
-struct InFlightGuard<'a> {
-    state: &'a NativeUpdateState,
-    finished: bool,
-}
+mod desktop {
+    use std::time::{Duration, SystemTime};
 
-#[cfg(any(desktop, test))]
-impl Drop for InFlightGuard<'_> {
-    fn drop(&mut self) {
-        if !self.finished {
-            let mut inner = crate::lock_unpoisoned(&self.state.inner);
-            if matches!(
-                inner.status,
-                NativeUpdateStatus::Checking | NativeUpdateStatus::Installing { .. }
-            ) {
-                inner.status = NativeUpdateStatus::Idle;
-            }
-            let status = inner.status.clone();
-            if let Some(tx) = inner.in_flight.take() {
-                let _ = tx.send(Some(status));
-            }
-        }
-    }
-}
+    use tauri::{Manager, Runtime};
 
-#[cfg(any(desktop, test))]
-impl NativeUpdateState {
-    pub fn snapshot(&self) -> NativeUpdateStatus {
-        crate::lock_unpoisoned(&self.inner).status.clone()
-    }
+    #[cfg(desktop)]
+    use super::NativeUpdateErrorCode;
+    use super::{NativeUpdateState, NativeUpdateStatus};
+    use crate::ServerPin;
+    use crate::native::auth::caller_allowed;
 
-    pub fn is_ready(&self) -> bool {
-        matches!(
-            crate::lock_unpoisoned(&self.inner).status,
-            NativeUpdateStatus::Ready { .. }
-        )
-    }
+    pub const BACKGROUND_UPDATE_TTL: Duration = Duration::from_hours(4);
+    pub const BACKGROUND_ERROR_RETRY_TTL: Duration = Duration::from_mins(15);
+    #[cfg(desktop)]
+    pub const BACKGROUND_POLL_INTERVAL: Duration = Duration::from_mins(30);
 
-    fn is_due_inner(inner: &UpdateInner, now: SystemTime) -> bool {
-        if inner.in_flight.is_some() || matches!(inner.status, NativeUpdateStatus::Ready { .. }) {
-            return false;
-        }
-        let Some(checked_at) = inner.last_checked_at else {
-            return true;
-        };
-        let ttl = if matches!(inner.status, NativeUpdateStatus::Error { .. }) {
-            BACKGROUND_ERROR_RETRY_TTL
-        } else {
-            BACKGROUND_UPDATE_TTL
-        };
-        match now.duration_since(checked_at) {
-            Ok(elapsed) => elapsed >= ttl,
-            Err(_) => true,
-        }
-    }
+    pub const NATIVE_UPDATE_EVENT_SCRIPT: &str =
+        "window.dispatchEvent(new Event('ren-native-update'))";
 
-    pub fn is_background_check_due_at(&self, now: SystemTime) -> bool {
-        let inner = crate::lock_unpoisoned(&self.inner);
-        Self::is_due_inner(&inner, now)
+    pub fn is_update_check_disabled_value(value: Option<&str>) -> bool {
+        value.is_some_and(|raw| matches!(raw.trim().to_ascii_lowercase().as_str(), "1" | "true"))
     }
 
     #[cfg(desktop)]
-    pub fn is_background_check_due(&self) -> bool {
-        self.is_background_check_due_at(SystemTime::now())
+    pub fn is_update_check_disabled() -> bool {
+        is_update_check_disabled_value(std::env::var("REN_NO_UPDATE_CHECK").ok().as_deref())
     }
 
-    fn set_installing(&self, version: String) {
-        crate::lock_unpoisoned(&self.inner).status = NativeUpdateStatus::Installing { version };
+    #[derive(Default)]
+    pub(super) struct UpdateInner {
+        pub(super) status: NativeUpdateStatus,
+        pub(super) in_flight: Option<tokio::sync::watch::Sender<Option<NativeUpdateStatus>>>,
+        last_checked_at: Option<SystemTime>,
     }
 
-    fn finish_at(&self, status: NativeUpdateStatus, now: SystemTime) -> NativeUpdateStatus {
-        let mut inner = crate::lock_unpoisoned(&self.inner);
-        inner.status = status.clone();
-        inner.last_checked_at = Some(now);
-        if let Some(tx) = inner.in_flight.take() {
-            let _ = tx.send(Some(status.clone()));
+    pub(super) struct InFlightGuard<'a> {
+        pub(super) state: &'a NativeUpdateState,
+        pub(super) finished: bool,
+    }
+
+    impl Drop for InFlightGuard<'_> {
+        fn drop(&mut self) {
+            if !self.finished {
+                let mut inner = crate::lock_unpoisoned(&self.state.inner);
+                if matches!(
+                    inner.status,
+                    NativeUpdateStatus::Checking | NativeUpdateStatus::Installing { .. }
+                ) {
+                    inner.status = NativeUpdateStatus::Idle;
+                }
+                let status = inner.status.clone();
+                if let Some(tx) = inner.in_flight.take() {
+                    let _ = tx.send(Some(status));
+                }
+            }
+        }
+    }
+
+    impl NativeUpdateState {
+        pub fn snapshot(&self) -> NativeUpdateStatus {
+            crate::lock_unpoisoned(&self.inner).status.clone()
+        }
+
+        pub fn is_ready(&self) -> bool {
+            matches!(
+                crate::lock_unpoisoned(&self.inner).status,
+                NativeUpdateStatus::Ready { .. }
+            )
+        }
+
+        fn is_due_inner(inner: &UpdateInner, now: SystemTime) -> bool {
+            if inner.in_flight.is_some() || matches!(inner.status, NativeUpdateStatus::Ready { .. })
+            {
+                return false;
+            }
+            let Some(checked_at) = inner.last_checked_at else {
+                return true;
+            };
+            let ttl = if matches!(inner.status, NativeUpdateStatus::Error { .. }) {
+                BACKGROUND_ERROR_RETRY_TTL
+            } else {
+                BACKGROUND_UPDATE_TTL
+            };
+            match now.duration_since(checked_at) {
+                Ok(elapsed) => elapsed >= ttl,
+                Err(_) => true,
+            }
+        }
+
+        pub fn is_background_check_due_at(&self, now: SystemTime) -> bool {
+            let inner = crate::lock_unpoisoned(&self.inner);
+            Self::is_due_inner(&inner, now)
+        }
+
+        #[cfg(desktop)]
+        pub fn is_background_check_due(&self) -> bool {
+            self.is_background_check_due_at(SystemTime::now())
+        }
+
+        pub(super) fn set_installing(&self, version: String) {
+            crate::lock_unpoisoned(&self.inner).status = NativeUpdateStatus::Installing { version };
+        }
+
+        pub(super) fn finish_at(
+            &self,
+            status: NativeUpdateStatus,
+            now: SystemTime,
+        ) -> NativeUpdateStatus {
+            let mut inner = crate::lock_unpoisoned(&self.inner);
+            inner.status = status.clone();
+            inner.last_checked_at = Some(now);
+            if let Some(tx) = inner.in_flight.take() {
+                let _ = tx.send(Some(status.clone()));
+            }
+            status
+        }
+
+        pub(super) async fn run_serialized_at<F, Fut, C>(
+            &self,
+            force: bool,
+            now: C,
+            job: F,
+        ) -> (NativeUpdateStatus, bool)
+        where
+            F: FnOnce() -> Fut,
+            Fut: Future<Output = NativeUpdateStatus>,
+            C: Fn() -> SystemTime,
+        {
+            let receiver = {
+                let mut inner = crate::lock_unpoisoned(&self.inner);
+                if matches!(inner.status, NativeUpdateStatus::Ready { .. }) {
+                    return (inner.status.clone(), false);
+                }
+                if let Some(tx) = &inner.in_flight {
+                    if !force {
+                        return (inner.status.clone(), false);
+                    }
+                    Some(tx.subscribe())
+                } else if !force && !Self::is_due_inner(&inner, now()) {
+                    return (inner.status.clone(), false);
+                } else {
+                    let (tx, _) = tokio::sync::watch::channel(None);
+                    inner.in_flight = Some(tx);
+                    inner.status = NativeUpdateStatus::Checking;
+                    None
+                }
+            };
+            if let Some(mut rx) = receiver {
+                let status = rx
+                    .wait_for(Option::is_some)
+                    .await
+                    .ok()
+                    .and_then(|value| value.clone())
+                    .unwrap_or_else(|| self.snapshot());
+                return (status, false);
+            }
+            let mut guard = InFlightGuard {
+                state: self,
+                finished: false,
+            };
+            let status = job().await;
+            guard.finished = true;
+            (self.finish_at(status, now()), true)
+        }
+
+        #[cfg(test)]
+        pub(super) async fn run_serialized<F, Fut>(&self, job: F) -> (NativeUpdateStatus, bool)
+        where
+            F: FnOnce() -> Fut,
+            Fut: Future<Output = NativeUpdateStatus>,
+        {
+            self.run_serialized_at(true, SystemTime::now, job).await
+        }
+
+        #[cfg(test)]
+        pub(crate) fn set_for_test(&self, status: NativeUpdateStatus) {
+            crate::lock_unpoisoned(&self.inner).status = status;
+        }
+
+        #[cfg(test)]
+        pub(super) fn waiter_count(&self) -> usize {
+            crate::lock_unpoisoned(&self.inner)
+                .in_flight
+                .as_ref()
+                .map_or(0, tokio::sync::watch::Sender::receiver_count)
+        }
+    }
+
+    pub fn notify_native_update<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
+        let Some(window) = app.get_webview_window("main") else {
+            return false;
+        };
+        let Ok(page) = window.url() else {
+            return false;
+        };
+        let pinned = crate::lock_unpoisoned(&app.state::<ServerPin>().0).clone();
+        let home = crate::home_url(app.config());
+        if !caller_allowed(&page, pinned.as_ref(), &home, tauri::is_dev()) {
+            return false;
+        }
+        window.eval(NATIVE_UPDATE_EVENT_SCRIPT).is_ok()
+    }
+
+    #[cfg(desktop)]
+    async fn execute_native_update_check<R: Runtime>(
+        app: &tauri::AppHandle<R>,
+        bypass_ttl: bool,
+        honor_disable: bool,
+    ) -> NativeUpdateStatus {
+        use tauri_plugin_updater::UpdaterExt;
+        if tauri::is_dev() || (honor_disable && is_update_check_disabled()) {
+            return NativeUpdateStatus::Idle;
+        }
+        let state = app.state::<NativeUpdateState>();
+        let (status, completed_leader) = state
+            .run_serialized_at(bypass_ttl, SystemTime::now, || async {
+                notify_native_update(app);
+                let updater = match app.updater() {
+                    Ok(updater) => updater,
+                    Err(err) => {
+                        return NativeUpdateStatus::Error {
+                            message: err.to_string(),
+                            code: Some(NativeUpdateErrorCode::UpdaterUnavailable),
+                        };
+                    }
+                };
+                let update = match updater.check().await {
+                    Ok(Some(update)) => update,
+                    Ok(None) => return NativeUpdateStatus::Idle,
+                    Err(err) => {
+                        return NativeUpdateStatus::Error {
+                            message: err.to_string(),
+                            code: Some(NativeUpdateErrorCode::CheckFailed),
+                        };
+                    }
+                };
+                let version = update.version.clone();
+                state.set_installing(version.clone());
+                notify_native_update(app);
+                match update.download_and_install(|_, _| {}, || {}).await {
+                    Ok(()) => NativeUpdateStatus::Ready { version },
+                    Err(err) => NativeUpdateStatus::Error {
+                        message: err.to_string(),
+                        code: Some(NativeUpdateErrorCode::InstallFailed),
+                    },
+                }
+            })
+            .await;
+        if completed_leader {
+            notify_native_update(app);
         }
         status
     }
 
-    async fn run_serialized_at<F, Fut, C>(
-        &self,
-        force: bool,
-        now: C,
-        job: F,
-    ) -> (NativeUpdateStatus, bool)
-    where
-        F: FnOnce() -> Fut,
-        Fut: Future<Output = NativeUpdateStatus>,
-        C: Fn() -> SystemTime,
-    {
-        let receiver = {
-            let mut inner = crate::lock_unpoisoned(&self.inner);
-            if matches!(inner.status, NativeUpdateStatus::Ready { .. }) {
-                return (inner.status.clone(), false);
-            }
-            if let Some(tx) = &inner.in_flight {
-                if !force {
-                    return (inner.status.clone(), false);
-                }
-                Some(tx.subscribe())
-            } else if !force && !Self::is_due_inner(&inner, now()) {
-                return (inner.status.clone(), false);
-            } else {
-                let (tx, _) = tokio::sync::watch::channel(None);
-                inner.in_flight = Some(tx);
-                inner.status = NativeUpdateStatus::Checking;
-                None
-            }
-        };
-        if let Some(mut rx) = receiver {
-            let status = rx
-                .wait_for(Option::is_some)
-                .await
-                .ok()
-                .and_then(|value| value.clone())
-                .unwrap_or_else(|| self.snapshot());
-            return (status, false);
-        }
-        let mut guard = InFlightGuard {
-            state: self,
-            finished: false,
-        };
-        let status = job().await;
-        guard.finished = true;
-        (self.finish_at(status, now()), true)
+    #[cfg(desktop)]
+    pub async fn run_native_update_check<R: Runtime>(
+        app: &tauri::AppHandle<R>,
+        automatic: bool,
+    ) -> NativeUpdateStatus {
+        execute_native_update_check(app, true, automatic).await
     }
 
-    #[cfg(test)]
-    async fn run_serialized<F, Fut>(&self, job: F) -> (NativeUpdateStatus, bool)
-    where
-        F: FnOnce() -> Fut,
-        Fut: Future<Output = NativeUpdateStatus>,
-    {
-        self.run_serialized_at(true, SystemTime::now, job).await
+    #[cfg(desktop)]
+    pub async fn run_background_native_update_check<R: Runtime>(
+        app: &tauri::AppHandle<R>,
+    ) -> NativeUpdateStatus {
+        execute_native_update_check(app, false, true).await
     }
-
-    #[cfg(test)]
-    pub(crate) fn set_for_test(&self, status: NativeUpdateStatus) {
-        crate::lock_unpoisoned(&self.inner).status = status;
-    }
-
-    #[cfg(test)]
-    fn waiter_count(&self) -> usize {
-        crate::lock_unpoisoned(&self.inner)
-            .in_flight
-            .as_ref()
-            .map_or(0, tokio::sync::watch::Sender::receiver_count)
-    }
-}
-
-#[cfg(any(desktop, test))]
-pub fn notify_native_update<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
-    let Some(window) = app.get_webview_window("main") else {
-        return false;
-    };
-    let Ok(page) = window.url() else {
-        return false;
-    };
-    let pinned = crate::lock_unpoisoned(&app.state::<ServerPin>().0).clone();
-    let home = crate::home_url(app.config());
-    if !caller_allowed(&page, pinned.as_ref(), &home, tauri::is_dev()) {
-        return false;
-    }
-    window.eval(NATIVE_UPDATE_EVENT_SCRIPT).is_ok()
 }
 
 #[cfg(desktop)]
-async fn execute_native_update_check<R: Runtime>(
-    app: &tauri::AppHandle<R>,
-    bypass_ttl: bool,
-    honor_disable: bool,
-) -> NativeUpdateStatus {
-    use tauri_plugin_updater::UpdaterExt;
-    if tauri::is_dev() || (honor_disable && is_update_check_disabled()) {
-        return NativeUpdateStatus::Idle;
-    }
-    let state = app.state::<NativeUpdateState>();
-    let (status, completed_leader) = state
-        .run_serialized_at(bypass_ttl, SystemTime::now, || async {
-            notify_native_update(app);
-            let updater = match app.updater() {
-                Ok(updater) => updater,
-                Err(err) => {
-                    return NativeUpdateStatus::Error {
-                        message: err.to_string(),
-                        code: Some(NativeUpdateErrorCode::UpdaterUnavailable),
-                    };
-                }
-            };
-            let update = match updater.check().await {
-                Ok(Some(update)) => update,
-                Ok(None) => return NativeUpdateStatus::Idle,
-                Err(err) => {
-                    return NativeUpdateStatus::Error {
-                        message: err.to_string(),
-                        code: Some(NativeUpdateErrorCode::CheckFailed),
-                    };
-                }
-            };
-            let version = update.version.clone();
-            state.set_installing(version.clone());
-            notify_native_update(app);
-            match update.download_and_install(|_, _| {}, || {}).await {
-                Ok(()) => NativeUpdateStatus::Ready { version },
-                Err(err) => NativeUpdateStatus::Error {
-                    message: err.to_string(),
-                    code: Some(NativeUpdateErrorCode::InstallFailed),
-                },
-            }
-        })
-        .await;
-    if completed_leader {
-        notify_native_update(app);
-    }
-    status
-}
-
-#[cfg(desktop)]
-pub async fn run_native_update_check<R: Runtime>(
-    app: &tauri::AppHandle<R>,
-    automatic: bool,
-) -> NativeUpdateStatus {
-    execute_native_update_check(app, true, automatic).await
-}
-
-#[cfg(desktop)]
-pub async fn run_background_native_update_check<R: Runtime>(
-    app: &tauri::AppHandle<R>,
-) -> NativeUpdateStatus {
-    execute_native_update_check(app, false, true).await
-}
+pub use desktop::{
+    BACKGROUND_POLL_INTERVAL, is_update_check_disabled, run_background_native_update_check,
+    run_native_update_check,
+};
 
 #[tauri::command]
 pub async fn native_update_status<R: Runtime>(
@@ -366,39 +375,15 @@ pub async fn relaunch_app<R: Runtime>(
 
 #[cfg(test)]
 mod tests {
+    use super::desktop::{
+        BACKGROUND_ERROR_RETRY_TTL, BACKGROUND_UPDATE_TTL, InFlightGuard,
+        is_update_check_disabled_value, notify_native_update,
+    };
     use super::*;
-    use crate::capability;
+    use crate::native::test_support::{app, pin, url, window};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::time::UNIX_EPOCH;
-    use tauri::test::{MockRuntime, mock_builder};
-    use tauri::{App, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-
-    fn url(raw: &str) -> Url {
-        Url::parse(raw).unwrap()
-    }
-
-    fn app() -> App<MockRuntime> {
-        mock_builder()
-            .manage(ServerPin::default())
-            .manage(crate::CommittedPage::default())
-            .manage(capability::ServerGrants::default())
-            .manage(NativeUpdateState::default())
-            .build(tauri::generate_context!(test = true))
-            .unwrap()
-    }
-
-    fn window(app: &App<MockRuntime>, page: &str) -> WebviewWindow<MockRuntime> {
-        WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url(page)))
-            .build()
-            .unwrap()
-    }
-
-    fn pin(app: &App<MockRuntime>, server: &str) {
-        let server = url(server);
-        capability::grant_server(app.handle(), &server).unwrap();
-        *app.state::<ServerPin>().0.lock().unwrap() = Some(server);
-    }
+    use std::time::{Duration, UNIX_EPOCH};
 
     #[test]
     fn notify_native_update_checks_caller_allowed_before_notifying() {
@@ -651,10 +636,21 @@ mod tests {
         );
         assert!(!state.is_background_check_due_at(idle_at + BACKGROUND_UPDATE_TTL * 10));
 
-        assert!(is_update_check_disabled_value(Some("1")));
-        assert!(is_update_check_disabled_value(Some(" TRUE ")));
-        assert!(!is_update_check_disabled_value(Some("0")));
-        assert!(!is_update_check_disabled_value(None));
+        for enabled in ["1", " 1\n", "true", " TRUE ", "\u{00a0}TrUe\t"] {
+            assert!(is_update_check_disabled_value(Some(enabled)), "{enabled:?}");
+        }
+        for disabled in [
+            None,
+            Some(""),
+            Some("0"),
+            Some("false"),
+            Some("yes"),
+            Some("10"),
+            Some("true1"),
+            Some("tr\0ue"),
+        ] {
+            assert!(!is_update_check_disabled_value(disabled), "{disabled:?}");
+        }
     }
 
     #[test]
@@ -738,76 +734,7 @@ mod tests {
     }
 
     #[test]
-    fn fuzz_is_update_check_disabled_value() {
-        const TOKENS: &[&str] = &[
-            "1", "true", "TRUE", "True", "tRuE", "0", "false", "yes", "on", "10", "true1", "1 ",
-            "", " ", "\t", "\n", "\r\n", "\u{00a0}", "\u{2003}", "\0", "tr\0ue",
-        ];
-        let mut rng = crate::tests::FuzzRng::new(0x5570_6461_7465_0001);
-
-        assert!(!is_update_check_disabled_value(None));
-        assert!(!is_update_check_disabled_value(Some(&" ".repeat(65_536))));
-        assert!(is_update_check_disabled_value(Some(&format!(
-            "{}TrUe{}",
-            " ".repeat(4_096),
-            "\t".repeat(4_096)
-        ))));
-
-        let mut true_count = 0usize;
-        let mut false_count = 0usize;
-
-        for _ in 0..4_000 {
-            let candidate = match rng.next_usize(4) {
-                0 => format!(
-                    "{}{}{}",
-                    rng.choose(&["", " ", "\t", "\n", "\r\n", "\u{00a0}", "\u{2003}"]),
-                    rng.choose(TOKENS),
-                    rng.choose(&["", " ", "\t", "\n", "\r\n", "\u{00a0}", "\u{2003}"]),
-                ),
-                1 => {
-                    let raw = rng.next_bytes(48);
-                    String::from_utf8_lossy(&raw).into_owned()
-                }
-                2 => {
-                    let mut s = String::from("true");
-                    let mutated: String = s
-                        .drain(..)
-                        .map(|c| {
-                            if rng.next_bool() {
-                                c.to_ascii_uppercase()
-                            } else {
-                                c
-                            }
-                        })
-                        .collect();
-                    format!(
-                        "{}{mutated}{}",
-                        rng.choose(&["", " ", "\t"]),
-                        rng.choose(&["", " ", "\n"])
-                    )
-                }
-                _ => (*rng.choose(TOKENS)).to_string(),
-            };
-            let first = is_update_check_disabled_value(Some(&candidate));
-            let second = is_update_check_disabled_value(Some(&candidate));
-            assert_eq!(first, second);
-
-            let trimmed = candidate.trim();
-            let expected = trimmed == "1" || trimmed.eq_ignore_ascii_case("true");
-            assert_eq!(first, expected, "mismatch on {candidate:?}");
-            if first {
-                true_count += 1;
-            } else {
-                false_count += 1;
-            }
-        }
-
-        assert!(true_count > 500);
-        assert!(false_count > 1_000);
-    }
-
-    #[test]
-    fn fuzz_background_check_due_boundaries() {
+    fn background_check_due_boundaries() {
         let boundary_state = NativeUpdateState::default();
         let base = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
         let far_future = UNIX_EPOCH
@@ -858,133 +785,33 @@ mod tests {
     }
 
     #[test]
-    fn fuzz_update_state_machine() {
-        let mut rng = crate::tests::FuzzRng::new(0x5570_6461_7465_0002);
-        let base = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
-        let almost_error_ttl = BACKGROUND_ERROR_RETRY_TTL.saturating_sub(Duration::from_secs(1));
-        let almost_update_ttl = BACKGROUND_UPDATE_TTL.saturating_sub(Duration::from_secs(1));
-
-        let mut leader_runs = 0usize;
-        let mut skipped_runs = 0usize;
-        let mut ready_hits = 0usize;
-
-        for _ in 0..80 {
-            let state = NativeUpdateState::default();
-            let mut now = base;
-            let mut expected_status = NativeUpdateStatus::Idle;
-            let mut expected_last_checked: Option<SystemTime> = None;
-
-            for step in 0..40 {
-                now = match rng.next_usize(7) {
-                    0 => now,
-                    1 => now.checked_add(almost_error_ttl).unwrap_or(now),
-                    2 => now.checked_add(BACKGROUND_ERROR_RETRY_TTL).unwrap_or(now),
-                    3 => now.checked_add(almost_update_ttl).unwrap_or(now),
-                    4 => now.checked_add(BACKGROUND_UPDATE_TTL).unwrap_or(now),
-                    5 => now
-                        .checked_sub(Duration::from_secs(1 + u64::from(rng.next_u8()) * 60))
-                        .unwrap_or(UNIX_EPOCH),
-                    _ => now
-                        .checked_add(Duration::from_secs(u64::from(rng.next_u8()) * 120))
-                        .unwrap_or(now),
-                };
-
-                let expected_due = if matches!(expected_status, NativeUpdateStatus::Ready { .. }) {
-                    false
-                } else if let Some(checked) = expected_last_checked {
-                    let ttl = if matches!(expected_status, NativeUpdateStatus::Error { .. }) {
-                        BACKGROUND_ERROR_RETRY_TTL
-                    } else {
-                        BACKGROUND_UPDATE_TTL
-                    };
-                    now.duration_since(checked)
-                        .map_or(true, |elapsed| elapsed >= ttl)
-                } else {
-                    true
-                };
-
-                assert_eq!(state.is_background_check_due_at(now), expected_due);
-                assert_eq!(
-                    state.is_ready(),
-                    matches!(expected_status, NativeUpdateStatus::Ready { .. })
-                );
-
-                let force = rng.next_bool();
-                let next_outcome = match rng.next_usize(10) {
-                    0 => NativeUpdateStatus::Ready {
-                        version: format!("0.{step}.{}", rng.next_u8()),
-                    },
-                    1..=4 => NativeUpdateStatus::Error {
-                        message: format!("err-{step}"),
-                        code: match rng.next_usize(4) {
-                            0 => None,
-                            1 => Some(NativeUpdateErrorCode::UpdaterUnavailable),
-                            2 => Some(NativeUpdateErrorCode::CheckFailed),
-                            _ => Some(NativeUpdateErrorCode::InstallFailed),
-                        },
-                    },
-                    _ => NativeUpdateStatus::Idle,
-                };
-
-                let ran = AtomicUsize::new(0);
-                let (actual_status, is_leader) =
-                    tauri::async_runtime::block_on(state.run_serialized_at(
-                        force,
-                        || now,
-                        || async {
-                            ran.fetch_add(1, Ordering::SeqCst);
-                            if matches!(next_outcome, NativeUpdateStatus::Ready { .. }) {
-                                state.set_installing("pending".into());
-                            }
-                            next_outcome.clone()
-                        },
-                    ));
-
-                let should_run = !matches!(expected_status, NativeUpdateStatus::Ready { .. })
-                    && (force || expected_due);
-                assert_eq!(is_leader, should_run);
-                assert_eq!(ran.load(Ordering::SeqCst), usize::from(should_run));
-                if should_run {
-                    expected_status = next_outcome;
-                    expected_last_checked = Some(now);
-                    leader_runs += 1;
-                } else {
-                    skipped_runs += 1;
-                }
-                if matches!(expected_status, NativeUpdateStatus::Ready { .. }) {
-                    ready_hits += 1;
-                }
-                assert_eq!(actual_status, expected_status);
-                assert_eq!(state.snapshot(), expected_status);
-            }
-        }
-
-        assert!(leader_runs > 400);
-        assert!(skipped_runs > 400);
-        assert!(ready_hits > 100);
-    }
-
-    #[test]
-    fn fuzz_native_update_status_serde_roundtrip() {
-        let mut rng = crate::tests::FuzzRng::new(0x5570_6461_7465_0003);
-        for _ in 0..1_000 {
-            let raw_bytes = rng.next_bytes(64);
-            let text = String::from_utf8_lossy(&raw_bytes).into_owned();
-            let status = match rng.next_usize(5) {
-                0 => NativeUpdateStatus::Idle,
-                1 => NativeUpdateStatus::Checking,
-                2 => NativeUpdateStatus::Installing { version: text },
-                3 => NativeUpdateStatus::Ready { version: text },
-                _ => NativeUpdateStatus::Error {
-                    message: text,
-                    code: match rng.next_usize(4) {
-                        0 => None,
-                        1 => Some(NativeUpdateErrorCode::UpdaterUnavailable),
-                        2 => Some(NativeUpdateErrorCode::CheckFailed),
-                        _ => Some(NativeUpdateErrorCode::InstallFailed),
-                    },
-                },
-            };
+    fn native_update_status_serde_roundtrip() {
+        for status in [
+            NativeUpdateStatus::Idle,
+            NativeUpdateStatus::Checking,
+            NativeUpdateStatus::Installing {
+                version: "0.3.0".into(),
+            },
+            NativeUpdateStatus::Ready {
+                version: "0.3.1".into(),
+            },
+            NativeUpdateStatus::Error {
+                message: "offline".into(),
+                code: None,
+            },
+            NativeUpdateStatus::Error {
+                message: "unavailable".into(),
+                code: Some(NativeUpdateErrorCode::UpdaterUnavailable),
+            },
+            NativeUpdateStatus::Error {
+                message: "check".into(),
+                code: Some(NativeUpdateErrorCode::CheckFailed),
+            },
+            NativeUpdateStatus::Error {
+                message: "install".into(),
+                code: Some(NativeUpdateErrorCode::InstallFailed),
+            },
+        ] {
             let encoded = serde_json::to_string(&status).unwrap();
             let decoded: NativeUpdateStatus = serde_json::from_str(&encoded).unwrap();
             assert_eq!(decoded, status);

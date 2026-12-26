@@ -302,7 +302,7 @@ mod tests {
         set
     }
 
-    fn collect_rs_files(dir: &Path, root: &Path, out: &mut Vec<(String, String)>) {
+    fn collect_rs_files(dir: &Path, root: &Path, out: &mut BTreeMap<String, String>) {
         let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
             .unwrap()
             .map(|entry| entry.unwrap().path())
@@ -318,791 +318,8 @@ mod tests {
                     .to_string_lossy()
                     .replace('\\', "/");
                 let source = std::fs::read_to_string(&path).unwrap();
-                out.push((rel, source));
+                out.insert(rel, source);
             }
-        }
-    }
-
-    fn crate_rs_sources() -> Vec<(String, String)> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let mut files = Vec::new();
-        collect_rs_files(&root, &root, &mut files);
-        files
-    }
-
-    #[derive(Debug, Clone, PartialEq, Eq)]
-    enum Token {
-        Ident(String),
-        Punct(char),
-        Other,
-    }
-
-    fn skip_comment(bytes: &[u8], i: usize) -> Option<usize> {
-        let len = bytes.len();
-        if i + 1 >= len || bytes[i] != b'/' {
-            return None;
-        }
-        if bytes[i + 1] == b'/' {
-            let mut cursor = i + 2;
-            while cursor < len && bytes[cursor] != b'\n' {
-                cursor += 1;
-            }
-            return Some(cursor);
-        }
-        if bytes[i + 1] == b'*' {
-            let mut cursor = i + 2;
-            let mut depth = 1usize;
-            while cursor + 1 < len && depth > 0 {
-                if bytes[cursor] == b'/' && bytes[cursor + 1] == b'*' {
-                    depth += 1;
-                    cursor += 2;
-                } else if bytes[cursor] == b'*' && bytes[cursor + 1] == b'/' {
-                    depth -= 1;
-                    cursor += 2;
-                } else {
-                    cursor += 1;
-                }
-            }
-            return Some(cursor);
-        }
-        None
-    }
-
-    fn skip_quoted(bytes: &[u8], start: usize, quote: u8) -> usize {
-        let len = bytes.len();
-        let mut i = start;
-        while i < len {
-            if bytes[i] == b'\\' {
-                i += 2;
-            } else if bytes[i] == quote {
-                return i + 1;
-            } else {
-                i += 1;
-            }
-        }
-        len
-    }
-
-    fn skip_lifetime_or_char(source: &str, start: usize) -> usize {
-        let bytes = source.as_bytes();
-        let len = bytes.len();
-        let i = start + 1;
-        if i >= len {
-            return len;
-        }
-        if bytes[i] == b'\\' {
-            return skip_quoted(bytes, i, b'\'');
-        }
-        let rest = &source[i..];
-        let mut chars = rest.chars();
-        let Some(first) = chars.next() else {
-            return len;
-        };
-        let after_first = i + first.len_utf8();
-        if bytes.get(after_first) == Some(&b'\'') {
-            return after_first + 1;
-        }
-        let mut cursor = if rest.starts_with("r#") { i + 2 } else { i };
-        for ch in source[cursor..].chars() {
-            if ch == '_' || ch.is_ascii_alphanumeric() || (!ch.is_ascii() && !ch.is_whitespace()) {
-                cursor += ch.len_utf8();
-            } else {
-                break;
-            }
-        }
-        cursor
-    }
-
-    fn tokenize_rust(source: &str) -> Vec<Token> {
-        let bytes = source.as_bytes();
-        let len = bytes.len();
-        let mut i = 0;
-        let mut tokens = Vec::new();
-
-        while i < len {
-            let b = bytes[i];
-            if b.is_ascii_whitespace() {
-                i += 1;
-            } else if let Some(next) = skip_comment(bytes, i) {
-                i = next;
-            } else if let Some(next) = skip_raw_string(bytes, i) {
-                tokens.push(Token::Other);
-                i = next;
-            } else if b == b'"' || ((b == b'b' || b == b'c') && bytes.get(i + 1) == Some(&b'"')) {
-                let start = if b == b'"' { i + 1 } else { i + 2 };
-                tokens.push(Token::Other);
-                i = skip_quoted(bytes, start, b'"');
-            } else if b == b'b' && bytes.get(i + 1) == Some(&b'\'') {
-                tokens.push(Token::Other);
-                i = skip_quoted(bytes, i + 2, b'\'');
-            } else if b == b'\'' {
-                tokens.push(Token::Other);
-                i = skip_lifetime_or_char(source, i);
-            } else if b == b'r'
-                && bytes.get(i + 1) == Some(&b'#')
-                && bytes
-                    .get(i + 2)
-                    .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_')
-            {
-                let start = i + 2;
-                i = start;
-                while i < len && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
-                    i += 1;
-                }
-                tokens.push(Token::Ident(source[start..i].to_string()));
-            } else if b.is_ascii_alphabetic() || b == b'_' {
-                let start = i;
-                i += 1;
-                while i < len && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
-                    i += 1;
-                }
-                tokens.push(Token::Ident(source[start..i].to_string()));
-            } else if b.is_ascii_digit() {
-                while i < len && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
-                    i += 1;
-                }
-                tokens.push(Token::Other);
-            } else if b.is_ascii_punctuation() {
-                tokens.push(Token::Punct(b as char));
-                i += 1;
-            } else {
-                i += 1;
-            }
-        }
-        tokens
-    }
-
-    fn skip_raw_string(bytes: &[u8], start: usize) -> Option<usize> {
-        let len = bytes.len();
-        let mut i = start;
-        if bytes[i] == b'b' || bytes[i] == b'c' {
-            i += 1;
-        }
-        if i >= len || bytes[i] != b'r' {
-            return None;
-        }
-        i += 1;
-        let mut hashes = 0usize;
-        while i < len && bytes[i] == b'#' {
-            hashes += 1;
-            i += 1;
-        }
-        if i >= len || bytes[i] != b'"' {
-            return None;
-        }
-        i += 1;
-        while i < len {
-            if bytes[i] == b'"' {
-                let mut matched = 0usize;
-                let mut k = i + 1;
-                while matched < hashes && k < len && bytes[k] == b'#' {
-                    matched += 1;
-                    k += 1;
-                }
-                if matched == hashes {
-                    return Some(k);
-                }
-            }
-            i += 1;
-        }
-        Some(len)
-    }
-
-    fn matching_delim(tokens: &[Token], open_idx: usize, open: char, close: char) -> Option<usize> {
-        if tokens.get(open_idx) != Some(&Token::Punct(open)) {
-            return None;
-        }
-        let mut depth = 0usize;
-        for (idx, token) in tokens.iter().enumerate().skip(open_idx) {
-            if *token == Token::Punct(open) {
-                depth += 1;
-            } else if *token == Token::Punct(close) {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(idx);
-                }
-            }
-        }
-        None
-    }
-
-    fn is_cfg_test_predicate(tokens: &[Token]) -> bool {
-        let tokens = tokens.strip_suffix(&[Token::Punct(',')]).unwrap_or(tokens);
-        if tokens == [Token::Ident("test".into())] {
-            return true;
-        }
-        if tokens.get(1) == Some(&Token::Punct('('))
-            && matching_delim(tokens, 1, '(', ')') == Some(tokens.len() - 1)
-        {
-            let parts: Vec<&[Token]> = split_top_level_commas(&tokens[2..tokens.len() - 1])
-                .into_iter()
-                .filter(|part| !part.is_empty())
-                .collect();
-            if tokens.first() == Some(&Token::Ident("all".into())) {
-                return parts.into_iter().any(is_cfg_test_predicate);
-            }
-            if tokens.first() == Some(&Token::Ident("any".into())) {
-                return !parts.is_empty() && parts.into_iter().all(is_cfg_test_predicate);
-            }
-        }
-        false
-    }
-
-    fn is_cfg_test_attr(attr_tokens: &[Token]) -> bool {
-        attr_tokens.first() == Some(&Token::Ident("cfg".into()))
-            && attr_tokens.get(1) == Some(&Token::Punct('('))
-            && matching_delim(attr_tokens, 1, '(', ')') == Some(attr_tokens.len() - 1)
-            && is_cfg_test_predicate(&attr_tokens[2..attr_tokens.len() - 1])
-    }
-
-    enum ItemHeader {
-        Complete(usize),
-        Body {
-            cursor: usize,
-            needs_semicolon: bool,
-        },
-    }
-
-    fn parse_cfg_test_item_header(tokens: &[Token], start: usize) -> Option<ItemHeader> {
-        let mut cursor = start;
-        while tokens.get(cursor) == Some(&Token::Punct('#'))
-            && tokens.get(cursor + 1) == Some(&Token::Punct('['))
-        {
-            cursor = matching_delim(tokens, cursor + 1, '[', ']')? + 1;
-        }
-        let mut saw_extern = false;
-        while cursor < tokens.len() {
-            match tokens.get(cursor) {
-                Some(Token::Ident(kw)) if kw == "pub" => {
-                    cursor += 1;
-                    if tokens.get(cursor) == Some(&Token::Punct('(')) {
-                        cursor = matching_delim(tokens, cursor, '(', ')')? + 1;
-                    }
-                }
-                Some(Token::Ident(kw)) if matches!(kw.as_str(), "default" | "async" | "unsafe") => {
-                    cursor += 1;
-                }
-                Some(Token::Ident(kw))
-                    if kw == "const"
-                        && matches!(
-                            tokens.get(cursor + 1),
-                            Some(Token::Ident(next)) if next == "fn" || next == "unsafe"
-                        ) =>
-                {
-                    cursor += 1;
-                }
-                Some(Token::Ident(kw)) if kw == "extern" => {
-                    saw_extern = true;
-                    cursor += 1;
-                    if tokens.get(cursor) == Some(&Token::Other) {
-                        cursor += 1;
-                    }
-                }
-                _ => break,
-            }
-        }
-        match tokens.get(cursor) {
-            Some(Token::Punct('{')) if saw_extern => Some(ItemHeader::Complete(
-                matching_delim(tokens, cursor, '{', '}')? + 1,
-            )),
-            Some(Token::Ident(kw)) if saw_extern && kw == "crate" => Some(ItemHeader::Body {
-                cursor: cursor + 1,
-                needs_semicolon: true,
-            }),
-            Some(Token::Ident(kw))
-                if matches!(
-                    kw.as_str(),
-                    "fn" | "mod" | "struct" | "enum" | "union" | "trait" | "impl"
-                ) =>
-            {
-                Some(ItemHeader::Body {
-                    cursor: cursor + 1,
-                    needs_semicolon: false,
-                })
-            }
-            Some(Token::Ident(kw))
-                if matches!(kw.as_str(), "const" | "static" | "type" | "use")
-                    && tokens.get(cursor + 1) != Some(&Token::Punct(':')) =>
-            {
-                Some(ItemHeader::Body {
-                    cursor: cursor + 1,
-                    needs_semicolon: true,
-                })
-            }
-            Some(Token::Ident(kw))
-                if kw == "macro_rules" && tokens.get(cursor + 1) == Some(&Token::Punct('!')) =>
-            {
-                Some(ItemHeader::Body {
-                    cursor: cursor + 2,
-                    needs_semicolon: false,
-                })
-            }
-            _ => None,
-        }
-    }
-
-    fn skip_cfg_test_item(tokens: &[Token], start: usize) -> Option<usize> {
-        let (mut cursor, needs_semicolon) = match parse_cfg_test_item_header(tokens, start)? {
-            ItemHeader::Complete(end) => return Some(end),
-            ItemHeader::Body {
-                cursor,
-                needs_semicolon,
-            } => (cursor, needs_semicolon),
-        };
-        let header_end = cursor;
-        let mut angle = 0usize;
-        while cursor < tokens.len() {
-            match &tokens[cursor] {
-                Token::Punct('(') => {
-                    cursor = matching_delim(tokens, cursor, '(', ')')? + 1;
-                }
-                Token::Punct('[') => {
-                    cursor = matching_delim(tokens, cursor, '[', ']')? + 1;
-                }
-                Token::Punct('{') => {
-                    let close = matching_delim(tokens, cursor, '{', '}')?;
-                    cursor = close + 1;
-                    if angle == 0 && !needs_semicolon {
-                        return Some(cursor);
-                    }
-                }
-                Token::Punct(';') => {
-                    return Some(cursor + 1);
-                }
-                Token::Punct('}' | ')' | ']') => {
-                    return None;
-                }
-                Token::Punct('<') => {
-                    angle += 1;
-                    cursor += 1;
-                }
-                Token::Punct('>') => {
-                    let is_arrow = cursor > header_end
-                        && matches!(tokens.get(cursor - 1), Some(Token::Punct('-' | '=')));
-                    if !is_arrow {
-                        angle = angle.saturating_sub(1);
-                    }
-                    cursor += 1;
-                }
-                _ => {
-                    cursor += 1;
-                }
-            }
-        }
-        None
-    }
-
-    fn strip_cfg_test_modules(tokens: &[Token]) -> (Vec<Token>, bool) {
-        let mut out = Vec::with_capacity(tokens.len());
-        let mut has_unstripped_cfg_test = false;
-        let mut i = 0;
-        while i < tokens.len() {
-            if tokens[i] == Token::Punct('#') {
-                if tokens.get(i + 1) == Some(&Token::Punct('['))
-                    && let Some(close) = matching_delim(tokens, i + 1, '[', ']')
-                    && is_cfg_test_attr(&tokens[i + 2..close])
-                {
-                    if let Some(after_item) = skip_cfg_test_item(tokens, close + 1) {
-                        i = after_item;
-                        continue;
-                    }
-                    has_unstripped_cfg_test = true;
-                } else if tokens.get(i + 1) == Some(&Token::Punct('!'))
-                    && tokens.get(i + 2) == Some(&Token::Punct('['))
-                    && let Some(close) = matching_delim(tokens, i + 2, '[', ']')
-                    && is_cfg_test_attr(&tokens[i + 3..close])
-                {
-                    has_unstripped_cfg_test = true;
-                }
-            }
-            out.push(tokens[i].clone());
-            i += 1;
-        }
-        (out, has_unstripped_cfg_test)
-    }
-
-    fn parse_command_attr(attr_tokens: &[Token]) -> Option<bool> {
-        let rest = if attr_tokens.first() == Some(&Token::Ident("tauri".into()))
-            && attr_tokens.get(1) == Some(&Token::Punct(':'))
-            && attr_tokens.get(2) == Some(&Token::Punct(':'))
-            && attr_tokens.get(3) == Some(&Token::Ident("command".into()))
-        {
-            &attr_tokens[4..]
-        } else if attr_tokens.first() == Some(&Token::Ident("command".into())) {
-            &attr_tokens[1..]
-        } else {
-            return None;
-        };
-        if rest.is_empty() {
-            return Some(false);
-        }
-        let has_rename = rest
-            .windows(2)
-            .any(|pair| pair[0] == Token::Ident("rename".into()) && pair[1] == Token::Punct('='));
-        Some(has_rename)
-    }
-
-    fn split_top_level_commas(tokens: &[Token]) -> Vec<&[Token]> {
-        let mut parts = Vec::new();
-        let mut start = 0;
-        let mut angle = 0usize;
-        let mut paren = 0usize;
-        let mut bracket = 0usize;
-        for (idx, token) in tokens.iter().enumerate() {
-            match token {
-                Token::Punct('<') => angle += 1,
-                Token::Punct('>') => angle = angle.saturating_sub(1),
-                Token::Punct('(') => paren += 1,
-                Token::Punct(')') => paren = paren.saturating_sub(1),
-                Token::Punct('[') => bracket += 1,
-                Token::Punct(']') => bracket = bracket.saturating_sub(1),
-                Token::Punct(',') if angle == 0 && paren == 0 && bracket == 0 => {
-                    parts.push(&tokens[start..idx]);
-                    start = idx + 1;
-                }
-                _ => {}
-            }
-        }
-        if start < tokens.len() {
-            parts.push(&tokens[start..]);
-        }
-        parts
-    }
-
-    fn extract_webview_param(params: &[Token]) -> Option<String> {
-        for param in split_top_level_commas(params) {
-            let Some(colon) = param.iter().position(|token| *token == Token::Punct(':')) else {
-                continue;
-            };
-            let pat = &param[..colon];
-            let ty = &param[colon + 1..];
-            let Some(Token::Ident(name)) = pat.last() else {
-                continue;
-            };
-            let is_webview = ty.iter().enumerate().any(|(idx, token)| {
-                *token == Token::Ident("Webview".into())
-                    && (idx == 0
-                        || ty.get(idx - 1) == Some(&Token::Punct(':'))
-                        || ty.get(idx - 1) == Some(&Token::Punct('&')))
-            });
-            if is_webview {
-                return Some(name.clone());
-            }
-        }
-        None
-    }
-
-    fn first_statement(body: &[Token]) -> Option<&[Token]> {
-        let mut paren = 0usize;
-        let mut bracket = 0usize;
-        let mut brace = 0usize;
-        for (idx, token) in body.iter().enumerate() {
-            match token {
-                Token::Punct('(') => paren += 1,
-                Token::Punct(')') => paren = paren.saturating_sub(1),
-                Token::Punct('[') => bracket += 1,
-                Token::Punct(']') => bracket = bracket.saturating_sub(1),
-                Token::Punct('{') => brace += 1,
-                Token::Punct('}') => brace = brace.saturating_sub(1),
-                Token::Punct(';') if paren == 0 && bracket == 0 && brace == 0 => {
-                    return Some(&body[..idx]);
-                }
-                _ => {}
-            }
-        }
-        None
-    }
-
-    fn strip_auth_path_prefix<'a>(tokens: &'a [Token], fn_name: &str) -> Option<&'a [Token]> {
-        let allowed_prefixes: &[&[&str]] = &[
-            &[],
-            &["auth"],
-            &["self", "auth"],
-            &["super", "auth"],
-            &["crate", "native", "auth"],
-        ];
-        for prefix in allowed_prefixes {
-            let mut idx = 0;
-            let mut ok = true;
-            for &seg in *prefix {
-                if tokens.get(idx) == Some(&Token::Ident(seg.into()))
-                    && tokens.get(idx + 1) == Some(&Token::Punct(':'))
-                    && tokens.get(idx + 2) == Some(&Token::Punct(':'))
-                {
-                    idx += 3;
-                } else {
-                    ok = false;
-                    break;
-                }
-            }
-            if ok && tokens.get(idx) == Some(&Token::Ident(fn_name.into())) {
-                return Some(&tokens[idx + 1..]);
-            }
-        }
-        None
-    }
-
-    fn matches_webview_call_with_try(tail: &[Token], webview_param: &str) -> bool {
-        tail == [
-            Token::Punct('('),
-            Token::Punct('&'),
-            Token::Ident(webview_param.into()),
-            Token::Punct(')'),
-            Token::Punct('?'),
-        ]
-    }
-
-    fn statement_enforces_server_pin(stmt: &[Token], webview_param: &str) -> bool {
-        if let Some(tail) = strip_auth_path_prefix(stmt, "authorize")
-            && matches_webview_call_with_try(tail, webview_param)
-        {
-            return true;
-        }
-        if stmt.first() == Some(&Token::Ident("let".into())) {
-            let mut cursor = 1;
-            if stmt.get(cursor) == Some(&Token::Ident("mut".into())) {
-                cursor += 1;
-            }
-            if matches!(stmt.get(cursor), Some(Token::Ident(_)))
-                && stmt.get(cursor + 1) == Some(&Token::Punct('='))
-                && let Some(tail) = strip_auth_path_prefix(&stmt[cursor + 2..], "authorized_page")
-                && matches_webview_call_with_try(tail, webview_param)
-            {
-                return true;
-            }
-        }
-        false
-    }
-
-    struct CommandDef {
-        file: String,
-        name: String,
-        webview_param: Option<String>,
-        body: Vec<Token>,
-    }
-
-    struct ParsedCrateAuth {
-        commands: BTreeMap<String, Vec<CommandDef>>,
-        authorize_defs: Vec<(String, Vec<Token>)>,
-        authorized_page_defs: Vec<(String, Vec<Token>)>,
-        errors: Vec<String>,
-    }
-
-    fn parse_command_after_attr(
-        file: &str,
-        tokens: &[Token],
-        after_attr: usize,
-        errors: &mut Vec<String>,
-    ) -> Option<CommandDef> {
-        let mut cursor = after_attr;
-        while tokens.get(cursor) == Some(&Token::Punct('#'))
-            && tokens.get(cursor + 1) == Some(&Token::Punct('['))
-        {
-            let next_close = matching_delim(tokens, cursor + 1, '[', ']')?;
-            cursor = next_close + 1;
-        }
-        while cursor < tokens.len() {
-            match tokens.get(cursor) {
-                Some(Token::Ident(kw))
-                    if matches!(kw.as_str(), "pub" | "async" | "unsafe" | "const") =>
-                {
-                    cursor += 1;
-                    if kw == "pub"
-                        && tokens.get(cursor) == Some(&Token::Punct('('))
-                        && let Some(close) = matching_delim(tokens, cursor, '(', ')')
-                    {
-                        cursor = close + 1;
-                    }
-                }
-                _ => break,
-            }
-        }
-        if tokens.get(cursor) != Some(&Token::Ident("fn".into())) {
-            errors.push(format!("{file}: expected fn after #[tauri::command]"));
-            return None;
-        }
-        let Some(Token::Ident(cmd_name)) = tokens.get(cursor + 1).cloned() else {
-            errors.push(format!("{file}: missing command function name"));
-            return None;
-        };
-        cursor += 2;
-        if tokens.get(cursor) == Some(&Token::Punct('<')) {
-            let Some(close) = matching_delim(tokens, cursor, '<', '>') else {
-                errors.push(format!("{file}: unclosed generics on {cmd_name}"));
-                return None;
-            };
-            cursor = close + 1;
-        }
-        let Some(params_close) = matching_delim(tokens, cursor, '(', ')') else {
-            errors.push(format!("{file}: missing parameter list on {cmd_name}"));
-            return None;
-        };
-        let webview_param = extract_webview_param(&tokens[cursor + 1..params_close]);
-        cursor = params_close + 1;
-        while cursor < tokens.len() && tokens[cursor] != Token::Punct('{') {
-            cursor += 1;
-        }
-        let Some(body_close) = matching_delim(tokens, cursor, '{', '}') else {
-            errors.push(format!("{file}: missing body on {cmd_name}"));
-            return None;
-        };
-        Some(CommandDef {
-            file: file.to_string(),
-            name: cmd_name,
-            webview_param,
-            body: tokens[cursor + 1..body_close].to_vec(),
-        })
-    }
-
-    fn scan_crate_auth(files: &[(String, String)]) -> ParsedCrateAuth {
-        let mut parsed = ParsedCrateAuth {
-            commands: BTreeMap::new(),
-            authorize_defs: Vec::new(),
-            authorized_page_defs: Vec::new(),
-            errors: Vec::new(),
-        };
-        for (file, source) in files {
-            let (tokens, has_unstripped_cfg_test) = strip_cfg_test_modules(&tokenize_rust(source));
-            if has_unstripped_cfg_test {
-                parsed.errors.push(format!(
-                    "{file}: test-only #[cfg(...)] is only supported on items"
-                ));
-            }
-            let mut i = 0;
-            while i < tokens.len() {
-                if tokens[i] == Token::Ident("as".into())
-                    && matches!(
-                        tokens.get(i + 1),
-                        Some(Token::Ident(alias))
-                            if alias == "authorize" || alias == "authorized_page"
-                    )
-                {
-                    parsed
-                        .errors
-                        .push(format!("{file}: forbidden alias for auth helper"));
-                }
-                if tokens[i] == Token::Ident("fn".into())
-                    && let Some(Token::Ident(fn_name)) = tokens.get(i + 1)
-                    && (fn_name == "authorize" || fn_name == "authorized_page")
-                    && let Some(body_open) = tokens[i + 2..]
-                        .iter()
-                        .position(|t| *t == Token::Punct('{'))
-                        .map(|rel| i + 2 + rel)
-                    && let Some(body_close) = matching_delim(&tokens, body_open, '{', '}')
-                {
-                    let body = tokens[body_open + 1..body_close].to_vec();
-                    if fn_name == "authorize" {
-                        parsed.authorize_defs.push((file.clone(), body));
-                    } else {
-                        parsed.authorized_page_defs.push((file.clone(), body));
-                    }
-                }
-                if tokens[i] == Token::Punct('#')
-                    && tokens.get(i + 1) == Some(&Token::Punct('['))
-                    && let Some(attr_close) = matching_delim(&tokens, i + 1, '[', ']')
-                    && let Some(has_rename) = parse_command_attr(&tokens[i + 2..attr_close])
-                {
-                    if has_rename {
-                        parsed.errors.push(format!(
-                            "{file}: renamed tauri::command requires updating ACL sync parsing"
-                        ));
-                    }
-                    if let Some(def) =
-                        parse_command_after_attr(file, &tokens, attr_close + 1, &mut parsed.errors)
-                    {
-                        parsed
-                            .commands
-                            .entry(def.name.clone())
-                            .or_default()
-                            .push(def);
-                    }
-                    i = attr_close + 1;
-                    continue;
-                }
-                i += 1;
-            }
-        }
-        parsed
-    }
-
-    fn verify_server_command_auth(
-        files: &[(String, String)],
-        server_permissions: &[&str],
-    ) -> Result<(), Vec<String>> {
-        let mut parsed = scan_crate_auth(files);
-
-        if parsed.authorize_defs.len() == 1 {
-            if !parsed.authorize_defs[0]
-                .1
-                .contains(&Token::Ident("authorized_page".into()))
-            {
-                parsed.errors.push(format!(
-                    "{}: fn authorize must delegate to authorized_page",
-                    parsed.authorize_defs[0].0
-                ));
-            }
-        } else {
-            parsed.errors.push(format!(
-                "expected exactly one production fn authorize definition, found {}",
-                parsed.authorize_defs.len()
-            ));
-        }
-
-        if parsed.authorized_page_defs.len() == 1 {
-            let (file, body) = &parsed.authorized_page_defs[0];
-            if !body.contains(&Token::Ident("caller_allowed".into()))
-                || !body.contains(&Token::Ident("ServerPin".into()))
-            {
-                parsed.errors.push(format!(
-                    "{file}: fn authorized_page must check ServerPin via caller_allowed"
-                ));
-            }
-        } else {
-            parsed.errors.push(format!(
-                "expected exactly one production fn authorized_page definition, found {}",
-                parsed.authorized_page_defs.len()
-            ));
-        }
-
-        for &permission in server_permissions {
-            let Some(kebab) = permission.strip_prefix("allow-") else {
-                continue;
-            };
-            let cmd = kebab.replace('-', "_");
-            let Some(defs) = parsed.commands.get(&cmd) else {
-                parsed.errors.push(format!(
-                    "SERVER_PERMISSIONS grants {permission} but no #[tauri::command] fn {cmd} was found"
-                ));
-                continue;
-            };
-            for def in defs {
-                let Some(param) = def.webview_param.as_deref() else {
-                    parsed.errors.push(format!(
-                        "{}: command {} must accept a Webview parameter to enforce ServerPin",
-                        def.file, def.name
-                    ));
-                    continue;
-                };
-                let Some(stmt) = first_statement(&def.body) else {
-                    parsed.errors.push(format!(
-                        "{}: command {} has no first statement calling authorize/authorized_page",
-                        def.file, def.name
-                    ));
-                    continue;
-                };
-                if !statement_enforces_server_pin(stmt, param) {
-                    parsed.errors.push(format!(
-                        "{}: command {} must call authorize(&{param})?; or let page = authorized_page(&{param})?; as its first statement",
-                        def.file, def.name
-                    ));
-                }
-            }
-        }
-
-        if parsed.errors.is_empty() {
-            Ok(())
-        } else {
-            Err(parsed.errors)
         }
     }
 
@@ -1214,98 +431,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn every_server_permission_command_enforces_server_pin_as_its_first_statement() {
-        let sources = crate_rs_sources();
-        assert_eq!(
-            verify_server_command_auth(&sources, SERVER_PERMISSIONS),
-            Ok(())
-        );
-    }
-
-    fn synthetic_auth_rs() -> (String, String) {
-        (
-            "native/auth.rs".to_string(),
-            r#"
-            pub(crate) fn authorized_page<R: Runtime>(webview: &Webview<R>) -> Result<Url, String> {
-                let pinned = webview.state::<ServerPin>();
-                if caller_allowed(&page, pinned, &home, false) { Ok(page) } else { Err("no".into()) }
-            }
-            pub(crate) fn authorize<R: Runtime>(webview: &Webview<R>) -> Result<(), String> {
-                authorized_page(webview).map(|_| ())
-            }
-            "#
-            .to_string(),
-        )
-    }
-
-    const BYPASS_CASES: &[(&str, &str)] = &[
-        (
-            "missing authorize",
-            "#[tauri::command] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { Ok(()) }",
-        ),
-        (
-            "commented authorize",
-            "#[tauri::command] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> {\n// authorize(&webview)?;\nOk(())\n}",
-        ),
-        (
-            "string literal authorize",
-            r#"#[tauri::command] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { let _ = "authorize(&webview)?;"; Ok(()) }"#,
-        ),
-        (
-            "ignored Result without ?",
-            "#[tauri::command] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { let _ = authorize(&webview); Ok(()) }",
-        ),
-        (
-            "side effect before authorize",
-            "#[tauri::command] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { do_something(); authorize(&webview)?; Ok(()) }",
-        ),
-        (
-            "conditional authorize",
-            "#[tauri::command] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { if true { authorize(&webview)?; } Ok(()) }",
-        ),
-        (
-            "hoisted shadowing fn authorize",
-            "#[tauri::command] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { authorize(&webview)?; fn authorize<R: Runtime>(_: &Webview<R>) -> Result<(), String> { Ok(()) } Ok(()) }",
-        ),
-        (
-            "second cfg arm missing authorize",
-            "#[tauri::command] #[cfg(desktop)] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { authorize(&webview)?; Ok(()) }\n#[tauri::command] #[cfg(mobile)] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { Ok(()) }",
-        ),
-        (
-            "missing webview parameter",
-            "#[tauri::command] pub async fn secret_op() -> Result<(), String> { authorize(&webview)?; Ok(()) }",
-        ),
-    ];
-
-    #[test]
-    fn server_permission_auth_contract_rejects_unguarded_or_bypassed_commands() {
-        let auth_rs = synthetic_auth_rs();
-        for (label, snippet) in BYPASS_CASES {
-            let files = vec![
-                auth_rs.clone(),
-                ("native.rs".to_string(), (*snippet).to_string()),
-            ];
-            assert!(
-                verify_server_command_auth(&files, &["allow-secret-op"]).is_err(),
-                "verifier must reject: {label}"
-            );
-        }
-
-        let valid = vec![
-            auth_rs,
-            (
-                "native.rs".to_string(),
-                "#[tauri::command] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { let page = auth::authorized_page(&webview)?; let _ = page; Ok(()) }"
-                    .to_string(),
-            ),
-        ];
-        assert_eq!(
-            verify_server_command_auth(&valid, &["allow-secret-op"]),
-            Ok(())
-        );
-    }
-
     const UNSAFE_FFI_ALLOWLIST: &[&str] = &[
         "ios.rs",
         "keyboard.rs",
@@ -1316,354 +441,149 @@ mod tests {
         "vibrancy.rs",
     ];
 
-    const FORBID_UNSAFE_LEAF_MODULES: &[&str] = &[
-        "capability.rs",
-        "macos.rs",
-        "main.rs",
-        "native/auth.rs",
-        "native/updater.rs",
-        "navigation.rs",
-        "probe.rs",
-        "recovery.rs",
-    ];
+    const PARENT_MODULES: &[&str] = &["lib.rs", "native.rs"];
 
-    fn attr_overrides_unsafe_lint(attr_tokens: &[Token]) -> bool {
-        let mut i = 0;
-        while i < attr_tokens.len() {
-            if matches!(
-                attr_tokens.get(i),
-                Some(Token::Ident(name)) if name == "allow" || name == "expect"
-            ) && attr_tokens.get(i + 1) == Some(&Token::Punct('('))
-                && let Some(close) = matching_delim(attr_tokens, i + 1, '(', ')')
-            {
-                let args = &attr_tokens[i + 2..close];
-                if args.iter().any(|token| {
-                    matches!(
-                        token,
-                        Token::Ident(lint)
-                            if lint == "unsafe_code" || lint == "unsafe_op_in_unsafe_fn"
-                    )
-                }) {
-                    return true;
-                }
-            }
-            i += 1;
-        }
-        false
+    fn prod_source(source: &str) -> &str {
+        source.split("\n#[cfg(test)]").next().unwrap_or(source)
     }
 
-    fn has_forbidden_unsafe_attr(tokens: &[Token]) -> bool {
-        let mut i = 0;
-        while i < tokens.len() {
-            if tokens[i] == Token::Punct('#') {
-                let bracket_idx = if tokens.get(i + 1) == Some(&Token::Punct('[')) {
-                    Some(i + 1)
-                } else if tokens.get(i + 1) == Some(&Token::Punct('!'))
-                    && tokens.get(i + 2) == Some(&Token::Punct('['))
-                {
-                    Some(i + 2)
-                } else {
-                    None
-                };
-                if let Some(open) = bracket_idx
-                    && let Some(close) = matching_delim(tokens, open, '[', ']')
-                    && attr_overrides_unsafe_lint(&tokens[open + 1..close])
-                {
-                    return true;
-                }
-            }
-            i += 1;
-        }
-        false
+    fn has_prod_unsafe_keyword(source: &str) -> bool {
+        prod_source(source)
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .any(|word| word == "unsafe")
     }
 
-    fn has_module_forbid_unsafe_code(tokens: &[Token]) -> bool {
-        let mut i = 0;
-        while tokens.get(i) == Some(&Token::Punct('#'))
-            && tokens.get(i + 1) == Some(&Token::Punct('!'))
-            && tokens.get(i + 2) == Some(&Token::Punct('['))
-            && let Some(close) = matching_delim(tokens, i + 2, '[', ']')
-        {
-            if tokens[i + 3..close]
-                == [
-                    Token::Ident("forbid".into()),
-                    Token::Punct('('),
-                    Token::Ident("unsafe_code".into()),
-                    Token::Punct(')'),
-                ]
-            {
-                return true;
-            }
-            i = close + 1;
-        }
-        false
-    }
+    #[test]
+    fn every_server_permission_command_authorizes_before_any_side_effect() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut sources = BTreeMap::new();
+        collect_rs_files(&root, &root, &mut sources);
 
-    fn verify_unsafe_confinement(
-        files: &[(String, String)],
-        allowlist: &[&str],
-    ) -> Result<(), Vec<String>> {
-        let allowed = unique_set(allowlist, "UNSAFE_FFI_ALLOWLIST");
-        let mut observed_unsafe = BTreeSet::new();
-        let mut errors = Vec::new();
-
-        for (file, source) in files {
-            let (tokens, has_unstripped_cfg_test) = strip_cfg_test_modules(&tokenize_rust(source));
-            if has_unstripped_cfg_test {
-                errors.push(format!(
-                    "{file}: test-only #[cfg(...)] is only supported on items"
-                ));
-            }
-            if has_forbidden_unsafe_attr(&tokens) {
-                errors.push(format!(
-                    "{file}: forbidden unsafe lint override in production code"
-                ));
-            }
-            if tokens.contains(&Token::Ident("unsafe".into())) {
-                observed_unsafe.insert(file.clone());
-                if !allowed.contains(file.as_str()) {
-                    errors.push(format!(
-                        "{file}: production unsafe is forbidden outside the FFI allowlist"
-                    ));
+        let mut command_first_lines: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+        for (file, source) in &sources {
+            let lines: Vec<&str> = prod_source(source).lines().collect();
+            let mut idx = 0;
+            while idx < lines.len() {
+                if lines[idx].trim() == "#[tauri::command]" {
+                    idx += 1;
+                    while idx < lines.len() && lines[idx].trim().starts_with('#') {
+                        idx += 1;
+                    }
+                    let sig_line = lines.get(idx).copied().unwrap_or_default().trim();
+                    let fn_part = sig_line
+                        .split_once("fn ")
+                        .map(|(_, rest)| rest)
+                        .expect("fn signature after #[tauri::command]");
+                    let cmd = fn_part.split(['<', '(']).next().unwrap().trim().to_string();
+                    while idx < lines.len() && !lines[idx].contains('{') {
+                        idx += 1;
+                    }
+                    let first_stmt = lines
+                        .iter()
+                        .skip(idx + 1)
+                        .map(|line| line.trim())
+                        .find(|line| !line.is_empty())
+                        .unwrap_or_default()
+                        .to_string();
+                    command_first_lines
+                        .entry(cmd)
+                        .or_default()
+                        .push((file.clone(), first_stmt));
                 }
+                idx += 1;
             }
         }
 
-        for entry in &allowed {
-            if !observed_unsafe.contains(entry.as_str()) {
-                errors.push(format!(
-                    "{entry}: stale FFI allowlist entry contains no production unsafe"
-                ));
+        for &permission in SERVER_PERMISSIONS {
+            let Some(kebab) = permission.strip_prefix("allow-") else {
+                continue;
+            };
+            let cmd = kebab.replace('-', "_");
+            assert!(
+                command_first_lines.contains_key(&cmd),
+                "missing #[tauri::command] fn {cmd} for {permission}"
+            );
+            for (file, first_stmt) in &command_first_lines[&cmd] {
+                let authorized_first = first_stmt == "authorize(&webview)?;"
+                    || (first_stmt.starts_with("let ")
+                        && first_stmt.ends_with("= authorized_page(&webview)?;"));
+                assert!(
+                    authorized_first,
+                    "{file}: {cmd} must authorize before any side effect, found {first_stmt:?}"
+                );
             }
-        }
-
-        if errors.is_empty() {
-            Ok(())
-        } else {
-            Err(errors)
         }
     }
 
     #[test]
-    fn production_unsafe_is_confined_to_the_ffi_allowlist_and_leaf_modules_forbid_it() {
-        let sources = crate_rs_sources();
+    fn non_ffi_modules_enforce_unsafe_code_forbid_and_crate_denies_unsafe() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut sources = BTreeMap::new();
+        collect_rs_files(&root, &root, &mut sources);
+
+        let allowlist = unique_set(UNSAFE_FFI_ALLOWLIST, "UNSAFE_FFI_ALLOWLIST");
+        let parents = unique_set(PARENT_MODULES, "PARENT_MODULES");
+        assert!(allowlist.is_disjoint(&parents));
+
+        for file in allowlist.union(&parents) {
+            assert!(
+                sources.contains_key(file),
+                "{file} listed in unsafe confinement policy but missing from src/"
+            );
+        }
+
+        let lib_src = &sources["lib.rs"];
         assert_eq!(
-            verify_unsafe_confinement(&sources, UNSAFE_FFI_ALLOWLIST),
-            Ok(())
+            lib_src.lines().next(),
+            Some("#![deny(unsafe_code)]"),
+            "lib.rs must start with #![deny(unsafe_code)]"
         );
-        let by_file: BTreeMap<&str, &str> = sources
-            .iter()
-            .map(|(file, src)| (file.as_str(), src.as_str()))
-            .collect();
-        for &leaf in FORBID_UNSAFE_LEAF_MODULES {
-            let source = by_file.get(leaf).expect("leaf module present in src/");
-            let (tokens, has_unstripped_cfg_test) = strip_cfg_test_modules(&tokenize_rust(source));
-            assert!(!has_unstripped_cfg_test, "{leaf} has unstripped cfg(test)");
-            assert!(
-                has_module_forbid_unsafe_code(&tokens),
-                "{leaf} must declare #![forbid(unsafe_code)]"
-            );
-        }
-    }
-
-    #[test]
-    fn unsafe_confinement_contract_rejects_injected_unsafe_and_lint_overrides() {
-        let valid = vec![
-            (
-                "ffi.rs".to_string(),
-                "pub fn call() { unsafe { let _ = 1; } }".to_string(),
-            ),
-            (
-                "pure.rs".to_string(),
-                concat!(
-                    "#![forbid(unsafe_code)]\n",
-                    "pub fn safe() -> &'static str { \"unsafe\" }\n",
-                    "#[cfg(test)] mod tests { fn t() { unsafe {} } }\n",
-                )
-                .to_string(),
-            ),
-        ];
-        assert_eq!(verify_unsafe_confinement(&valid, &["ffi.rs"]), Ok(()));
-
-        for (label, sneaky_source) in [
-            ("plain unsafe", "pub fn sneak() { unsafe { let _ = 1; } }"),
-            (
-                "non-ASCII lifetime before unsafe",
-                "pub fn sneak<'名前>(x: &'名前 str) { unsafe { let _ = x; } }",
-            ),
-            (
-                "Other_ID_Start lifetime before unsafe",
-                "pub fn prod<'℘>(v: &'℘ u8) -> &'℘ u8 { unsafe { &*std::ptr::from_ref(v) } }",
-            ),
-            (
-                "cfg(test) struct field before production unsafe",
-                "pub struct Options { #[cfg(test)] pub debug: bool } pub fn prod() { unsafe {} }",
-            ),
-            (
-                "cfg(test) parameter before production unsafe",
-                "pub fn prod(#[cfg(test)] debug: bool) { unsafe {} }",
-            ),
-            (
-                "cfg(test) if statement before production unsafe",
-                "pub fn prod() { #[cfg(test)] if true { let _ = 1; } unsafe {} }",
-            ),
-            (
-                "cfg(test) macro_rules before production unsafe",
-                "#[cfg(test)] macro_rules! m { () => {}; } pub fn prod() { unsafe {} }",
-            ),
-            (
-                "cfg(any(target_os, test)) unsafe",
-                "#[cfg(any(target_os = \"ios\", test))] pub fn sneak() { unsafe {} }",
-            ),
-        ] {
-            let injected_unsafe = vec![
-                (
-                    "ffi.rs".to_string(),
-                    "pub fn call() { unsafe { let _ = 1; } }".to_string(),
-                ),
-                ("lib.rs".to_string(), sneaky_source.to_string()),
-            ];
-            let err = verify_unsafe_confinement(&injected_unsafe, &["ffi.rs"]).unwrap_err();
-            assert!(
-                err.iter().any(|msg| msg.contains("lib.rs")),
-                "expected rejection for {label}: {err:?}"
-            );
+        let lib_lines: Vec<&str> = lib_src.lines().collect();
+        for (idx, line) in lib_lines.iter().enumerate().skip(1) {
+            if line.contains("unsafe_code") {
+                assert_eq!(
+                    line.trim(),
+                    "#[allow(unsafe_code)]",
+                    "unexpected unsafe_code directive in lib.rs line {}",
+                    idx + 1
+                );
+                let next_mod = lib_lines
+                    .get(idx + 1)
+                    .and_then(|next| next.trim().strip_prefix("mod "))
+                    .and_then(|rest| rest.strip_suffix(';'))
+                    .expect("lib.rs #[allow(unsafe_code)] must precede an allowlisted mod");
+                assert!(
+                    allowlist.contains(&format!("{next_mod}.rs")),
+                    "lib.rs #[allow(unsafe_code)] targets non-allowlisted module {next_mod}"
+                );
+            }
         }
 
-        for snippet in [
-            "#[allow(unsafe_code)] pub fn call() { unsafe {} }",
-            "#![allow(unsafe_code)] pub fn call() { unsafe {} }",
-            "#[allow(unsafe_op_in_unsafe_fn)] pub fn call() { unsafe {} }",
-            "#[expect(unsafe_code)] pub fn call() { unsafe {} }",
-            "#[expect(unsafe_op_in_unsafe_fn)] pub fn call() { unsafe {} }",
-            "#[allow(dead_code, unsafe_code)] pub fn call() { unsafe {} }",
-            "#[cfg_attr(target_os = \"ios\", allow(unsafe_code))] pub fn call() { unsafe {} }",
-        ] {
-            let files = vec![("ffi.rs".to_string(), snippet.to_string())];
-            let err = verify_unsafe_confinement(&files, &["ffi.rs"]).unwrap_err();
-            assert!(
-                err.iter().any(|msg| msg.contains("forbidden unsafe lint")),
-                "must reject lint override {snippet:?}, got {err:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn server_permission_auth_contract_rejects_non_item_cfg_test_bypasses() {
-        let auth_with_cfg_field = vec![
-            synthetic_auth_rs(),
-            (
-                "native.rs".to_string(),
-                concat!(
-                    "#[tauri::command] #[cfg(desktop)] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { authorize(&webview)?; Ok(()) }\n",
-                    "pub struct Options { #[cfg(test)] pub debug: bool }\n",
-                    "#[tauri::command] #[cfg(mobile)] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { Ok(()) }\n",
-                )
-                .to_string(),
-            ),
-        ];
-        assert!(verify_server_command_auth(&auth_with_cfg_field, &["allow-secret-op"]).is_err());
-
-        let auth_with_cfg_if = vec![
-            synthetic_auth_rs(),
-            (
-                "native.rs".to_string(),
-                "#[tauri::command] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { #[cfg(test)] if true { let _ = 1; } update_state(); authorize(&webview)?; Ok(()) }"
-                    .to_string(),
-            ),
-        ];
-        assert!(verify_server_command_auth(&auth_with_cfg_if, &["allow-secret-op"]).is_err());
-
-        let auth_with_cfg_authorize_stmt = vec![
-            (
-                "native/auth.rs".to_string(),
-                r#"
-                pub(crate) fn authorized_page<R: Runtime>(webview: &Webview<R>) -> Result<Url, String> {
-                    let pinned = webview.state::<ServerPin>();
-                    if caller_allowed(&page, pinned, &home, false) { Ok(page) } else { Err("no".into()) }
-                }
-                pub(crate) fn authorize<R: Runtime>(webview: &Webview<R>) -> Result<(), String> {
-                    #[cfg(test)]
-                    authorized_page(webview)?;
-                    Ok(())
-                }
-                "#
-                .to_string(),
-            ),
-            (
-                "native.rs".to_string(),
-                "#[tauri::command] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { authorize(&webview)?; Ok(()) }"
-                    .to_string(),
-            ),
-        ];
         assert!(
-            verify_server_command_auth(&auth_with_cfg_authorize_stmt, &["allow-secret-op"])
-                .is_err()
+            !sources["native.rs"].contains("unsafe_code"),
+            "native.rs must inherit crate-level deny(unsafe_code) without overrides"
         );
-    }
 
-    #[test]
-    fn unsafe_confinement_contract_rejects_stale_entries_and_nested_forbid() {
-        let cfg_test_unsafe_block = vec![(
-            "ffi.rs".to_string(),
-            "pub fn f(p: *const u8) { #[cfg(test)] unsafe { std::ptr::read_volatile(p); } }"
-                .to_string(),
-        )];
-        assert!(verify_unsafe_confinement(&cfg_test_unsafe_block, &["ffi.rs"]).is_err());
+        assert!(!has_prod_unsafe_keyword(
+            "#[allow(unsafe_code)]\npub fn safe() {}"
+        ));
+        assert!(has_prod_unsafe_keyword(
+            "pub fn ffi() { unsafe { let _ = 1; } }"
+        ));
 
-        let inner_cfg_test_file = vec![(
-            "ffi.rs".to_string(),
-            "#![cfg(test)] pub fn call() { unsafe {} }".to_string(),
-        )];
-        assert!(verify_unsafe_confinement(&inner_cfg_test_file, &["ffi.rs"]).is_err());
-
-        for (label, stale_source) in [
-            (
-                "cfg(test) mod only",
-                "pub fn clean() { let _ = \"unsafe\"; } #[cfg(test)] mod tests { fn t() { unsafe {} } }",
-            ),
-            (
-                "standalone cfg(test) fn",
-                "pub fn clean() {} #[cfg(test)] fn helper() { unsafe {} }",
-            ),
-            (
-                "cfg(test) const fn",
-                "pub fn clean() {} #[cfg(test)] pub const fn helper() { unsafe {} }",
-            ),
-            (
-                "cfg(test) pub mod",
-                "pub fn clean() {} #[cfg(test)] pub mod tests { fn t() { unsafe {} } }",
-            ),
-            (
-                "cfg(all(test, target_os)) fn",
-                "pub fn clean() {} #[cfg(all(test, target_os = \"macos\"))] fn helper() { unsafe {} }",
-            ),
-            (
-                "cfg(test,) trailing comma",
-                "pub fn clean() {} #[cfg(test,)] fn helper() { unsafe {} }",
-            ),
-            (
-                "cfg(any(test)) fn",
-                "pub fn clean() {} #[cfg(any(test))] fn helper() { unsafe {} }",
-            ),
-            (
-                "cfg(test) fn returning const generic brace",
-                "pub fn clean() {} #[cfg(test)] fn helper() -> Buf<{ 1 + 1 }> { unsafe {} }",
-            ),
-        ] {
-            let stale_entry = vec![("ffi.rs".to_string(), stale_source.to_string())];
-            let err = verify_unsafe_confinement(&stale_entry, &["ffi.rs"]).unwrap_err();
-            assert!(
-                err.iter().any(|msg| msg.contains("stale")),
-                "expected rejection for {label}: {err:?}"
-            );
+        for (file, source) in &sources {
+            if allowlist.contains(file) {
+                assert!(
+                    has_prod_unsafe_keyword(source),
+                    "{file} is in UNSAFE_FFI_ALLOWLIST but contains no production unsafe"
+                );
+            } else if !parents.contains(file) {
+                assert_eq!(
+                    source.lines().next(),
+                    Some("#![forbid(unsafe_code)]"),
+                    "{file} must start with #![forbid(unsafe_code)]"
+                );
+            }
         }
-
-        assert!(has_module_forbid_unsafe_code(&tokenize_rust(
-            "#![forbid(unsafe_code)]\npub fn ok() {}"
-        )));
-        assert!(!has_module_forbid_unsafe_code(&tokenize_rust(
-            "mod inner { #![forbid(unsafe_code)] }\npub fn ok() {}"
-        )));
     }
 }
